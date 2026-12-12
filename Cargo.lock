@@ -2460,6 +2460,7 @@ dependencies = [
  "png 0.18.1",
  "serde",
  "serde_json",
+ "toml_edit 0.20.2",
 ]
 
 [[package]]

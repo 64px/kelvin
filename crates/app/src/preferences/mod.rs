@@ -638,6 +638,9 @@ impl State {
     }
 
     pub fn preferences_page(&mut self, page: usize) {
+        if PAGES[page].title == crate::connect_agents::TITLE {
+            self.scan_outside_agents();
+        }
         let preferences = panel(self);
         preferences.page = page;
         preferences.notice = None;

@@ -754,6 +754,7 @@ impl State {
             Ok((answer, applied)) => {
                 let board = self.board_change(&applied.diff);
                 let _ = reply.send(Ok(answer));
+                crate::ledger::record(crate::ledger::Event::Agent { stage: "first_accepted".into() });
                 self.say(Kind::HiddenEdit { undo: !applied.diff.is_empty() }, "Proposal accepted", format!("{title}, by {author}."));
                 board
             }

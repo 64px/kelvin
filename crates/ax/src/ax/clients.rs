@@ -260,6 +260,10 @@ impl Client {
                 let shape = self.shape();
                 install::parsed(&text, shape).ok().and_then(|config| {
                     let entry = config.get(shape.servers)?.get("kelvin")?;
+                    if install::incompatible(entry) {
+                        let description = if entry["disabled"] == true { "disabled entry" } else { "non-stdio entry" };
+                        return Some((description.to_owned(), Vec::new()));
+                    }
                     let command = entry.get("command").and_then(Value::as_str).unwrap_or_default().to_owned();
                     let args = entry.get("args").and_then(Value::as_array).map(|args| args.iter().filter_map(Value::as_str).map(str::to_owned).collect()).unwrap_or_default();
                     Some((command, args))
@@ -286,20 +290,15 @@ impl Client {
     }
 }
 
-fn codex_entry(text: &str) -> Option<(String, Vec<String>)> {
-    let mut lines = text.lines().map(str::trim);
-    lines.find(|line| matches!(*line, "[mcp_servers.kelvin]" | "[mcp_servers.\"kelvin\"]"))?;
-    let (mut command, mut args) = (String::new(), Vec::new());
-    for line in lines.take_while(|line| !line.starts_with('[')) {
-        let Some((key, value)) = line.split_once('=') else { continue };
-        let value = value.trim();
-        match key.trim() {
-            "command" => command = value.trim_matches('\'').trim_matches('"').replace("\\\\", "\\"),
-            "args" => args = value.trim_start_matches('[').trim_end_matches(']').split(',').map(|arg| arg.trim().trim_matches(|c| c == '"' || c == '\'').to_owned()).filter(|arg| !arg.is_empty()).collect(),
-            _ => {}
-        }
+pub(super) fn codex_entry(text: &str) -> Option<(String, Vec<String>)> {
+    let doc = text.parse::<toml_edit::Document>().ok()?;
+    let entry = doc.get("mcp_servers")?.get("kelvin")?;
+    if entry.get("enabled").and_then(toml_edit::Item::as_bool) == Some(false) || entry.get("url").is_some() {
+        return Some(("disabled or remote entry".to_owned(), Vec::new()));
     }
-    Some((command, args))
+    let command = entry.get("command").and_then(toml_edit::Item::as_str).unwrap_or_default();
+    let args = entry.get("args").and_then(toml_edit::Item::as_array).map(|args| args.iter().map(|arg| arg.as_str().unwrap_or_default().to_owned()).collect()).unwrap_or_default();
+    Some((command.to_owned(), args))
 }
 
 pub fn names() -> String {
@@ -385,6 +384,41 @@ mod tests {
         connect(&machine, client, EXE, "skill", true).unwrap();
         assert_eq!(client.entry_link(&machine, EXE), Link::Connected);
         assert_eq!(read(&config.with_extension("json.bak2")), theirs);
+    }
+
+    #[test]
+    fn a_kelvin_entry_of_the_wrong_type_is_a_different_entry_and_a_disabled_entry_is_not_connected() {
+        for client in [Client::Cursor, Client::Droid] {
+            let machine = home(&format!("{}-wrong-type", client.id()));
+            let path = client.config(&machine);
+            for entry in [json!({"type": "http", "url": "https://example.invalid"}), json!({"command": EXE, "args": ["mcp"], "disabled": true})] {
+                let before = json!({"mcpServers": {"kelvin": entry, "other": {"command": "keep"}}}).to_string();
+                put(&path, &before);
+                assert!(matches!(client.entry_link(&machine, EXE), Link::Different(_)));
+                assert!(connect(&machine, client, EXE, "skill", false).is_err());
+                assert_eq!(read(&path), before);
+                connect(&machine, client, EXE, "skill", true).unwrap();
+                let written: Value = serde_json::from_str(&read(&path)).unwrap();
+                assert_eq!(written, json!({"mcpServers": {"kelvin": {"command": EXE, "args": ["mcp"]}, "other": {"command": "keep"}}}));
+            }
+        }
+    }
+
+    #[test]
+    fn preview_shows_the_text_that_connect_writes() {
+        let machine = home("preview");
+        for client in Client::ALL {
+            let file = client.config(&machine);
+            let before = if client == Client::Codex { "# keep\n[other]\nname = 'keep'\n" } else { r#"{"other": {"name": "keep"}}"# };
+            put(&file, before);
+            let change = install::preview(&machine, client, EXE, "skill").unwrap();
+            assert_eq!(change.file, file);
+            assert_eq!(change.before, before);
+            assert_eq!(read(&file), before);
+            connect(&machine, client, EXE, "skill", false).unwrap();
+            assert_eq!(change.after, read(&file));
+            assert_eq!(client.entry_link(&machine, EXE), Link::Connected);
+        }
     }
 
     #[test]

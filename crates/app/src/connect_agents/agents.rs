@@ -3,7 +3,7 @@ use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use kelvin_ax::ax::{Client, Link, Machine, Seen, connect, survey};
 
 use crate::shell::State;
-use crate::shell::agentbar::{self, agents::Like};
+use crate::shell::agentbar;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Progress {
@@ -26,20 +26,7 @@ pub struct Agents {
     pub machine: Option<Machine>,
     pub exe: Option<String>,
     pub rows: Vec<Row>,
-    pub inside: Vec<&'static str>,
-    pub files: bool,
     running: Option<Receiver<(Client, Result<(), String>)>>,
-    advance: bool,
-}
-
-pub fn inside_kelvin(client: Client) -> Option<&'static str> {
-    let like = match client {
-        Client::ClaudeCode => Like::Claude,
-        Client::Codex if !cfg!(windows) => Like::Codex,
-        Client::Droid => Like::Droid,
-        _ => return None,
-    };
-    Like::ALL.contains(&like).then_some(client.name())
 }
 
 impl Agents {
@@ -55,8 +42,7 @@ impl Agents {
                 seen,
             })
             .collect();
-        let inside = rows.iter().filter(|row| row.seen.found).filter_map(|row| inside_kelvin(row.seen.client)).collect();
-        Agents { machine: Some(machine), exe, rows, inside, files: false, running: None, advance: false }
+        Agents { machine: Some(machine), exe, rows, running: None }
     }
 
     pub fn of_this_computer() -> Agents {
@@ -79,14 +65,6 @@ impl Agents {
         self.rows.iter().filter(|row| row.seen.found)
     }
 
-    pub fn missing(&self) -> impl Iterator<Item = &Row> {
-        self.rows.iter().filter(|row| !row.seen.found)
-    }
-
-    pub fn ticked(&self) -> usize {
-        self.rows.iter().filter(|row| row.ticked && matches!(row.progress, Progress::Waiting)).count()
-    }
-
     pub fn busy(&self) -> bool {
         self.running.is_some()
     }
@@ -105,117 +83,62 @@ impl Agents {
         }
     }
 
-    fn failed(&self) -> bool {
-        self.rows.iter().any(|row| matches!(row.progress, Progress::Failed(_)))
-    }
 }
 
 fn run(machine: &Machine, client: Client, exe: &str, replace: bool) -> Result<(), String> {
     connect(machine, client, exe, &kelvin_ax::ax::shell::skill(), replace).map(|_| ()).map_err(|error| error.cause.to_string())
 }
 
-fn agents_of(s: &mut State) -> &mut Agents {
-    &mut s.connect_agents.as_mut().expect("connect agents is open").agents
-}
-
 impl State {
-    pub fn connect_agent_tick(&mut self, client: Client) {
-        let agents = agents_of(self);
-        if agents.exe.is_some()
-            && let Some(row) = agents.row(client)
-            && matches!(row.progress, Progress::Waiting | Progress::Failed(_))
-        {
-            row.ticked = !row.ticked;
-            row.progress = Progress::Waiting;
-        }
-    }
-
-    pub fn connect_agent_show_files(&mut self) {
-        let agents = agents_of(self);
-        agents.files = !agents.files;
-    }
-
-    pub fn connect_agent_connect(&mut self) {
-        let clients: Vec<(Client, bool)> = agents_of(self).rows.iter().filter(|row| row.ticked && row.progress == Progress::Waiting).map(|row| (row.seen.client, false)).collect();
-        self.connect(clients, true);
-    }
-
-    pub fn connect_agent_replace(&mut self, client: Client) {
-        self.connect(vec![(client, true)], false);
-    }
-
-    fn connect(&mut self, clients: Vec<(Client, bool)>, then_go_on: bool) {
-        let waker = self.waker.clone();
-        let agents = agents_of(self);
+    pub fn connect_agent(&mut self, client: Client, replace: bool) {
+        let Some(open) = self.connect_agents.as_mut() else { return };
+        let agents = &mut open.agents;
         let (Some(machine), Some(exe)) = (agents.machine.clone(), agents.exe.clone()) else { return };
-        if clients.is_empty() || agents.busy() {
+        if agents.busy() || (replace && open.replacing != Some(client)) {
             return;
         }
-        for (client, _) in &clients {
-            if let Some(row) = agents.row(*client) {
-                row.progress = Progress::Connecting;
-            }
+        let Some(row) = agents.row(client) else { return };
+        if !row.seen.found || row.progress == Progress::Connected {
+            return;
         }
-        agents.advance = then_go_on;
-        let (send, receive) = channel();
-        agents.running = Some(receive);
-        match waker {
-            Some(waker) => {
-                let work = move || {
-                    for (client, replace) in clients {
-                        let _ = send.send((client, run(&machine, client, &exe, replace)));
-                        waker();
-                    }
-                    drop(send);
-                    waker();
-                };
-                if rune::task::spawn("kelvin-connect-agents", work).is_err() {
-                    for row in &mut agents.rows {
-                        if row.progress == Progress::Connecting {
-                            row.progress = Progress::Failed("No thread was free. Try again.".to_owned());
-                        }
-                    }
-                    agents.running = None;
-                }
-            }
-            None => {
-                for (client, replace) in clients {
-                    let _ = send.send((client, run(&machine, client, &exe, replace)));
-                }
+        if replace && client.see(&machine, &exe, &kelvin_ax::ax::shell::skill()).link != row.seen.link {
+            row.progress = Progress::Failed("The entry changed. Choose Look again to refresh the list.".into());
+            return;
+        }
+        open.replacing = None;
+        open.preview = None;
+        row.progress = Progress::Connecting;
+        if let Some(waker) = self.waker.clone() {
+            let (send, receive) = channel();
+            let work = move || {
+                let _ = send.send((client, run(&machine, client, &exe, replace)));
                 drop(send);
-                poll(self);
+                waker();
+            };
+            if rune::task::spawn("kelvin-connect-agents", work).is_ok() {
+                agents.running = Some(receive);
+            } else {
+                agents.settle(client, Err("No thread was free. Try again.".into()));
             }
+        } else {
+            agents.settle(client, run(&machine, client, &exe, replace));
         }
     }
 }
 
 pub fn poll(s: &mut State) -> bool {
-    let mut changed = false;
-    let mut close = false;
-    {
-        let Some(open) = s.connect_agents.as_mut() else { return false };
-        let agents = &mut open.agents;
-        loop {
-            let Some(running) = agents.running.as_ref() else { break };
-            match running.try_recv() {
-                Ok((client, result)) => {
-                    agents.settle(client, result);
-                    changed = true;
-                }
-                Err(TryRecvError::Empty) => break,
-                Err(TryRecvError::Disconnected) => {
-                    agents.running = None;
-                    changed = true;
-                    if std::mem::take(&mut agents.advance) && !agents.failed() {
-                        close = true;
-                    }
-                    break;
-                }
+    let Some(open) = s.connect_agents.as_mut() else { return false };
+    let agents = &mut open.agents;
+    let Some(running) = &agents.running else { return false };
+    match running.try_recv() {
+        Ok((client, result)) => agents.settle(client, result),
+        Err(TryRecvError::Empty) => return false,
+        Err(TryRecvError::Disconnected) => {
+            if let Some(row) = agents.rows.iter_mut().find(|row| row.progress == Progress::Connecting) {
+                row.progress = Progress::Failed("Connection stopped. Look again to check the file.".into());
             }
         }
     }
-    if close {
-        s.connect_agents = None;
-    }
-    changed
+    agents.running = None;
+    true
 }

@@ -535,6 +535,9 @@ Produce PCB")),
     ("proposal", propose_move),
     ("agent-bar", agentbar::scenes::bar),
     ("agent-bar-empty", agentbar::scenes::empty),
+    ("agent-bar-none", agentbar::scenes::none),
+    ("agent-bar-first-use", agentbar::scenes::first_use),
+    ("agent-offer-toast", agentbar::scenes::offer),
     ("agent-bar-no-project", agentbar::scenes::no_project),
     ("agent-ghost", agentbar::scenes::ghost),
     ("agent-bar-waiting", agentbar::scenes::waiting),
@@ -1045,6 +1048,7 @@ Produce PCB")),
         s.ui.symbol_editor.base.params.appearance_color_theme = "_builtin_classic".into();
         s.rebuild_symbol(true);
     }),
+    ("preferences-agents", crate::connect_agents::scene),
     ("preferences-symbol-colors", crate::preferences::scenes::symbol_colors),
     ("preferences-theme-files", crate::preferences::scenes::theme_files),
     ("new-symbol", |s| {

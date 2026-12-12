@@ -499,16 +499,18 @@ fn found(p: &Preferences, t: &crate::theme::Theme, hits: &[(usize, usize)]) -> V
     rows
 }
 
-fn body(p: &Preferences, t: &crate::theme::Theme) -> El {
+fn body(s: &State, p: &Preferences) -> El {
+    let t = &s.theme;
     let rows = match p.matches() {
         Some(hits) => found(p, t, &hits),
+        None if PAGES[p.page].title == crate::connect_agents::TITLE => vec![crate::connect_agents::view(s)],
         None => (0..PAGES[p.page].rows.len()).map(|index| body_row(p, (p.page, index), t)).collect(),
     };
     col().grow(1.0).min_w(0.0).min_h(0.0).h_full().child(col().key("preferences-rows").grow(1.0).min_h(0.0).py(8.0).gap(4.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).children(rows))
 }
 
 pub fn view(s: &State, p: &Preferences, window: [f32; 2]) -> El {
-    let content = row().w_full().h_full().min_h(0.0).child(tree(p, &s.theme.c).h_full()).child(body(p, &s.theme));
+    let content = row().w_full().h_full().min_h(0.0).child(tree(p, &s.theme.c).h_full()).child(body(s, p));
     let spec = dialog_shell::Spec {
         key: "preferences",
         scrim: "preferences-scrim",

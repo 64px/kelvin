@@ -12,3 +12,4 @@ kelvin-render.workspace = true
 png.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+toml_edit = "0.20"

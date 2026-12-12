@@ -280,6 +280,9 @@ impl State {
                     Some(out) => super::agent::text(out.text(&report, &[])),
                     None => report,
                 }));
+                if reply.is_some() {
+                    crate::ledger::record(crate::ledger::Event::Agent { stage: "first_accepted".into() });
+                }
                 self.say(Kind::HiddenEdit { undo: true }, "Proposal accepted", format!("{label}. Undo takes it back."));
                 self.refresh_after(&applied.diff);
             }
