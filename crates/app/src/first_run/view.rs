@@ -1,6 +1,8 @@
 use kelvin_app::canvas;
 use kelvin_ax::ax::Link;
 use kelvin_engine::project::carry_over::{Failed, Ledger, Missing, Part, Problem};
+use kelvin_engine::project::platform::LocalTime;
+use kelvin_engine::text_eval::date;
 use rune::{Cursor, Drag, El, ScrollSpec, Tx, col, el, icon, row, spacer, text};
 use rune_kit::glyphs;
 
@@ -273,6 +275,10 @@ fn report_part_row(c: &Colors, part: Part, files: Option<&[std::path::PathBuf]>,
         .children(lines)
 }
 
+fn day_of(stamp: &str) -> String {
+    LocalTime::parse_backup_stamp(stamp).map_or_else(|| stamp.to_owned(), |at| date::format_date(date::ymd_to_days(at.year, at.month as i32, at.day as i32), "long"))
+}
+
 fn report_column(s: &State, ledger: &Ledger) -> El {
     let c = &s.theme.c;
     let mut rows: Vec<El> = Vec::new();
@@ -306,7 +312,7 @@ fn report_column(s: &State, ledger: &Ledger) -> El {
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
         .scroll(ScrollSpec { stick_bottom: false })
         .scroll_edge_fade(2.0 * space::ROW_PAD)
-        .child(heading(c, &format!("Brought over from {}.", ledger.source_name), &ledger.at))
+        .child(heading(c, &format!("Brought over from {}.", ledger.source_name), &day_of(&ledger.at)))
         .child(col().key("first-run-report-rows").mt(LEAD_GAP).gap(ROW_GAP).children(rows))
 }
 

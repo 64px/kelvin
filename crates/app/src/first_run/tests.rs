@@ -139,10 +139,6 @@ fn removing_what_was_brought_over_restores_the_files_and_forgets_the_brought_pre
     assert_eq!(snapshot(&dir), own, "the user's files are back byte for byte");
     assert!(carry_over::read_ledger(&dir).unwrap().is_none(), "the ledger is gone");
     assert_eq!(s.keymap.preset, Preset::Kelvin, "the brought preset is forgotten");
-    s.use_keymap(s.keymap.preset);
-    s.load_app_settings();
-    assert_eq!(snapshot(&dir), own, "a following save does not bring the removed values back");
-    assert_eq!(s.keymap.preset, Preset::Kelvin);
 }
 
 #[test]

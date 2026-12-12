@@ -293,7 +293,8 @@ impl State {
                 let open = FirstRun::report(dir, Environment::from_process(), ledger);
                 self.open_first_run(open);
             }
-            Ok(None) | Err(_) => {}
+            Ok(None) => {}
+            Err(error) => self.toast("The import report cannot be opened", error.to_string(), false),
         }
     }
 
@@ -492,15 +493,16 @@ impl State {
             None => carry_over::read_ledger(&dir).map(|ledger| ledger.map_or(false, |ledger| ledger.parts.keys)).unwrap_or(false),
         };
         match carry_over::undo(&dir) {
-            Ok(report) if report.failed.is_empty() => {
+            Ok(report) => {
                 if keys_came {
                     self.use_keymap(Preset::Kelvin);
                 }
                 self.load_app_settings();
-                self.close_first_run(false);
-                self.toast("Removed what was brought over. Kelvin's own settings are back.", "", false);
-            }
-            Ok(report) => {
+                if report.failed.is_empty() {
+                    self.close_first_run(false);
+                    self.toast("Removed what was brought over. Kelvin's own settings are back.", "", false);
+                    return;
+                }
                 let failures = report.failed.iter().map(|(path, cause)| format!("{}: {cause}", path.display())).collect::<Vec<_>>().join("\n");
                 self.toast("Some files were not removed", failures, false);
                 let open = run(self);
