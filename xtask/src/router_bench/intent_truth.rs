@@ -73,6 +73,10 @@ fn checked_set(values: &[String], classes: &BTreeMap<String, String>) -> Result<
 }
 
 impl Fixture {
+    fn mates(&self) -> BTreeMap<&str, &str> {
+        self.labels.iter().filter_map(|label| label.pair_mate.as_deref().map(|mate| (label.net.as_str(), mate))).collect()
+    }
+
     fn coverage(&self, slug: &str, split: &str, classes: &BTreeMap<String, String>) -> Result<BTreeMap<String, String>, String> {
         if self.board != slug || self.split != split || self.net_count != classes.len() || self.reviewed_by.trim().is_empty() {
             return Err(format!(
@@ -117,6 +121,12 @@ impl Fixture {
             }
             covered.insert(label.net.clone());
         }
+        let mates = self.mates();
+        for (&net, &mate) in &mates {
+            if roles[net] != "diff_pair" || mates.get(mate).copied() != Some(net) {
+                return Err(format!("{slug} pair assignment is not reciprocal for {net} and {mate}"));
+            }
+        }
         for net in covered {
             roles.entry(net).or_insert_with(|| "signal".into());
         }
@@ -147,7 +157,9 @@ fn report(board: &str, counts: &BTreeMap<String, Counts>, gate: bool) -> bool {
     ok
 }
 
-fn score(engine: &Engine, slug: &str, truth: BTreeMap<String, String>, totals: &mut BTreeMap<String, Counts>) -> Result<bool, String> {
+fn score(engine: &Engine, fixture: &Fixture, truth: BTreeMap<String, String>, totals: &mut BTreeMap<String, Counts>) -> Result<bool, String> {
+    let slug = fixture.board.as_str();
+    let expected_mates = fixture.mates();
     let mut predictions = BTreeMap::new();
     let mut args = json!({"only_non_signal":false,"full":true});
     let mut latency = 0.0;
@@ -167,7 +179,8 @@ fn score(engine: &Engine, slug: &str, truth: BTreeMap<String, String>, totals: &
             let net = entry["net"].as_str().ok_or("missing net name")?.to_string();
             let role = entry["role"].as_str().ok_or("missing role")?.to_string();
             let hard = entry["hard"].as_bool().ok_or("missing hard flag")?;
-            if !ROLES.contains(&role.as_str()) || predictions.insert(net, (role, hard)).is_some() {
+            let mate = entry["pair_mate"].as_str().map(str::to_owned);
+            if !ROLES.contains(&role.as_str()) || predictions.insert(net, (role, hard, mate)).is_some() {
                 return Err(format!("{slug} invalid role or duplicate prediction"));
             }
         }
@@ -179,10 +192,15 @@ fn score(engine: &Engine, slug: &str, truth: BTreeMap<String, String>, totals: &
         }
         args["cursor"] = page["next_cursor"].clone();
     }
+    let names: Names = engine.design().pcb().nets.iter().filter(|name| !name.is_empty()).cloned().collect();
+    if predictions.keys().ne(names.iter()) {
+        return Err(format!("{slug} prediction inventory differs from the board ({} vs {} names)", predictions.len(), names.len()));
+    }
     let mut counts = BTreeMap::new();
     let mut false_hard = 0;
+    let mut wrong_mates = 0;
     for (net, role) in &truth {
-        let (predicted, hard) = predictions.get(net).ok_or_else(|| format!("{slug} no prediction for {net}"))?;
+        let (predicted, hard, mate) = predictions.get(net).ok_or_else(|| format!("{slug} no prediction for {net}"))?;
         for group in [&mut counts, &mut *totals] {
             let c = group.entry(role.clone()).or_default();
             c.actual += 1;
@@ -191,12 +209,18 @@ fn score(engine: &Engine, slug: &str, truth: BTreeMap<String, String>, totals: &
         }
         let wrong_lock = *hard && role == "signal";
         false_hard += usize::from(wrong_lock);
-        if predicted != role || wrong_lock {
-            println!("{}", json!({"board":slug,"net":net,"label":role,"prediction":predicted,"hard":hard}));
+        let expected = expected_mates.get(net.as_str()).copied();
+        let wrong_mate = expected.is_some() && expected != mate.as_deref();
+        wrong_mates += usize::from(wrong_mate);
+        if predicted != role || wrong_lock || wrong_mate {
+            println!("{}", json!({"board":slug,"net":net,"label":role,"prediction":predicted,"hard":hard,"expected_mate":expected,"predicted_mate":mate}));
         }
     }
     report(slug, &counts, false);
-    println!("{}", json!({"board":slug,"covered":truth.len(),"latency_ms":latency,"false_hard":false_hard}));
+    println!(
+        "{}",
+        json!({"board":slug,"covered":truth.len(),"latency_ms":latency,"false_hard":false_hard,"labelled_pair_ends":expected_mates.len(),"wrong_pair_ends":wrong_mates})
+    );
     Ok(false_hard == 0
         && match slug {
             "vme" => latency <= 250.0,
@@ -235,7 +259,7 @@ pub(super) fn run(args: &[&str]) -> Result<bool, String> {
     if !options.remainder().is_empty() || board.is_some() == split.is_some() || sample.is_some() && board.is_none() || sample == Some(0) {
         return Err("specify one board or split, and sample only a single board".into());
     }
-    let mut seen = 0;
+    let mut seen = BTreeSet::new();
     let mut ok = true;
     let mut totals = BTreeMap::new();
     for row in rows::ROWS {
@@ -268,11 +292,13 @@ pub(super) fn run(args: &[&str]) -> Result<bool, String> {
             "{}",
             json!({"board":slug,"split":group,"nonempty":names.len(),"eligible":classes.len(),"covered":truth.len(),"unmatched_assignments":unmatched,"reviewed_by":fixture.reviewed_by})
         );
-        ok &= score(&engine, slug, truth, &mut totals)?;
-        seen += 1;
+        if !seen.insert(slug) {
+            return Err(format!("duplicate board {slug} in the intent split"));
+        }
+        ok &= score(&engine, &fixture, truth, &mut totals)?;
     }
-    if seen != if split.is_some() { 6 } else { 1 } || totals.is_empty() {
-        return Err(format!("incomplete intent evidence, read {seen} boards"));
+    if seen.len() != if split.is_some() { 6 } else { 1 } || totals.is_empty() {
+        return Err(format!("incomplete intent evidence, read {seen:?}"));
     }
     if let Some(group) = split {
         ok &= report(group, &totals, group == "holdout");
