@@ -545,7 +545,7 @@ fn breaches_of(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &[En
             fills.timing.bisections += 1;
             let first = first_prefix(log.len(), |len| job.stop() != Stop::Run || cut_at.entry(len).or_insert_with(|| pours_of(file, base_board, &log[..len], fills, rules, job).map_or_else(Vec::new, |poured| poured.cut.iter().map(|&(other, _)| other).collect())).contains(&net));
             let at = log[..first].iter().rposition(|entry| names(entry, &items))?;
-            let reason = format!("the route would cut a zone of {} off from its net", base_board.nets[net as usize]);
+            let reason = format!("PlaneSplit: the route would cut a zone of {} off from its net", base_board.nets[net as usize]);
             Some((at, Breach { reason, items, remedy: Remedy::Elsewhere }))
         })
         .collect();

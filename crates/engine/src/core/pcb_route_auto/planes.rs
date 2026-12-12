@@ -185,6 +185,12 @@ impl Penalty<'_> {
         })
     }
 
+    pub(in crate::core) fn transition(&self, from: PcbLayerId, to: PcbLayerId, at: V2) -> Option<u32> {
+        let old = self.map.reference(from, at);
+        let new = self.map.reference(to, at);
+        if new == 0 || old == new { Some(0) } else { self.cost }
+    }
+
     pub(in crate::core) fn step(&self, layer: PcbLayerId, from: V2, to: V2) -> Option<u32> {
         if from.x.div_euclid(CELL) == to.x.div_euclid(CELL) && from.y.div_euclid(CELL) == to.y.div_euclid(CELL) {
             return Some(0);

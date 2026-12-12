@@ -782,7 +782,11 @@ fn search_at(tool: &mut RouterTool, request: &Request<'_>, strict: bool, closed:
                 if next.slack < floor {
                     continue;
                 }
-                let next_cost = cost + via_cost + tight(via_slack) + tight(next.slack) + biased(other, x, y) + biased_via(x, y);
+                let split = if let Some(plane) = &request.plane {
+                    let Some(cost) = plane.transition(request.layers[layer as usize], request.layers[other as usize], place(x, y)) else { continue };
+                    cost * STEP
+                } else { 0 };
+                let next_cost = cost + split + via_cost + tight(via_slack) + tight(next.slack) + biased(other, x, y) + biased_via(x, y);
                 if next_cost < next.cost {
                     next.cost = next_cost;
                     next.from = 8 + layer;

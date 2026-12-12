@@ -66,7 +66,14 @@ pub(super) fn skipped(board: &Board, edges: &[UnconnectedEdge], nets: &Option<BT
             to: point(edge.target_pos),
             from_name: end_name(board, edge.source),
             to_name: end_name(board, edge.target),
-            reason: ENDS_IN_ZONE,
+            reason: match (board.item(edge.source), board.item(edge.target)) {
+                (Item::Zone(zone), Item::Pad(pad)) | (Item::Pad(pad), Item::Zone(zone))
+                    if zone.outline.first().is_some_and(|outline| crate::pcb::shape_geom::geom_chain(outline).point_inside(pad.pos, 0, false)) =>
+                {
+                    "ZoneKeepsPadOut: check the zone connection and pad clearance"
+                }
+                _ => ENDS_IN_ZONE,
+            },
         })
         .collect()
 }
