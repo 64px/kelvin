@@ -188,7 +188,7 @@ fn differs_list(s: &State, e: &Editor) -> El {
                 .child(mono(shown(&d.kicads), c));
             col().key(format!("diff-{}", d.id))
                 .child(main)
-                .child(row().px(24.0).pb(6.0).child(text(d.reason.to_owned()).font(ty::LABEL).color(c.ink_muted)))
+                .children((!d.reason.is_empty()).then(|| row().px(24.0).pb(6.0).child(text(d.reason.to_owned()).font(ty::LABEL).color(c.ink_muted))))
         })
         .collect::<Vec<_>>();
     col().key("hotkey-differs").px(0.0).grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).children(rows)

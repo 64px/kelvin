@@ -96,7 +96,7 @@ pub(super) fn command_meta(s: &State, action: Action, fallback: &str) -> String 
     if s.keymap.preset == Preset::Kelvin {
         let id = s.keymap.binding(action).id;
         let kicads = kicad_caps(id);
-        if !kicads.is_empty() && super::super::keymap::differs::DIFFERENCES.iter().any(|(differs_id, _)| *differs_id == id) {
+        if !kicads.is_empty() && super::super::keymap::differs::lacks_kicad_key(&s.keymap, id, rune::KeyPlatform::current()) {
             meta.push_str(" · KiCad: ");
             meta.push_str(&kicads.join("+"));
         }

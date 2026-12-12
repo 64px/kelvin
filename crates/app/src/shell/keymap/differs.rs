@@ -1,9 +1,7 @@
-use std::collections::HashSet;
-
-use kelvin_engine::action::table::ACTIONS;
+use kelvin_engine::action::find_action;
 use rune::{Chord, KeyPlatform};
 
-use super::{Keymap, Preset, ROWS, kicad_chord};
+use super::{Keymap, kicad_chord};
 
 pub(in crate::shell) const DIFFERENCES: &[(&str, &str)] = &[
     ("eeschema.EditorTool.showHierarchy", "Cmd+H hides the app on macOS."),
@@ -15,8 +13,29 @@ pub(in crate::shell) const DIFFERENCES: &[(&str, &str)] = &[
     ("common.SuiteControl.listHotKeys", "Cmd+F1 needs the Fn key and the system takes it; use the palette."),
 ];
 
+pub(in crate::shell) fn lacks_kicad_key(keymap: &Keymap, id: &str, platform: KeyPlatform) -> bool {
+    let Some(action) = find_action(id) else { return false };
+    let code = match platform {
+        KeyPlatform::Mac => action.default_hotkey_mac.unwrap_or(action.default_hotkey),
+        _ => action.default_hotkey,
+    };
+    let Some(want) = kicad_chord(code).and_then(|spec| spec.parse::<Chord>().ok()) else { return false };
+    let mut held = keymap
+        .binds
+        .iter()
+        .filter(|bind| bind.id == id)
+        .flat_map(|bind| bind.keys.chords_on(platform).iter().copied())
+        .chain(crate::simulator::keys::SIMULATOR_KEYS.iter().filter(|(sim, _, _)| *sim == id).filter_map(|(_, _, spec)| spec.parse::<Chord>().ok()));
+    !held.any(|chord| chord.same_keys(&want, platform))
+}
+
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
+
+    use kelvin_engine::action::table::ACTIONS;
+
+    use super::super::{Preset, ROWS};
     use super::*;
 
     #[test]
@@ -25,24 +44,9 @@ mod tests {
         let mac = KeyPlatform::Mac;
         let row_ids: HashSet<&str> = ROWS.iter().map(|row| row.1).filter(|id| !id.is_empty()).collect();
         let sim_ids: HashSet<&str> = crate::simulator::keys::SIMULATOR_KEYS.iter().map(|(id, _, _)| *id).collect();
-        let mut missing: HashSet<&str> = HashSet::new();
-        for action in ACTIONS {
-            if !row_ids.contains(action.name) && !sim_ids.contains(action.name) {
-                continue;
-            }
-            let code = action.default_hotkey_mac.unwrap_or(action.default_hotkey);
-            let Some(spec) = kicad_chord(code) else { continue };
-            let Ok(want) = spec.parse::<Chord>() else { continue };
-            let mut held = keymap
-                .binds
-                .iter()
-                .filter(|bind| bind.id == action.name)
-                .flat_map(|bind| bind.keys.chords_on(mac).iter().copied())
-                .chain(crate::simulator::keys::SIMULATOR_KEYS.iter().filter(|(id, _, _)| *id == action.name).filter_map(|(_, _, spec)| spec.parse::<Chord>().ok()));
-            if !held.any(|chord| chord.same_keys(&want, mac)) {
-                missing.insert(action.name);
-            }
-        }
+        let missing: HashSet<&str> = ACTIONS.iter().map(|action| action.name).filter(|name| (row_ids.contains(name) || sim_ids.contains(name)) && lacks_kicad_key(&keymap, name, mac)).collect();
+        assert!(lacks_kicad_key(&keymap, "common.Control.zoomFitScreen", KeyPlatform::Windows), "Windows has no Home key for Zoom to Fit");
+        assert!(!missing.contains("common.Control.zoomFitScreen"));
         let documented: HashSet<&str> = DIFFERENCES.iter().map(|(id, _)| *id).collect();
         assert_eq!(missing, documented);
         for (id, reason) in DIFFERENCES {

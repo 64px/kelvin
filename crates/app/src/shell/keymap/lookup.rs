@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use kelvin_engine::action::{BoundAction, find_action};
 use rune::KeyPlatform;
 
-use super::{Action, Binding, Keymap, ROWS, Row, differs::DIFFERENCES, kicad_caps, kicad_chord};
+use super::{Action, Binding, Keymap, ROWS, Row, differs::{DIFFERENCES, lacks_kicad_key}, kicad_caps, kicad_chord};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(in crate::shell) enum KeySource {
@@ -36,7 +36,10 @@ pub(in crate::shell) fn differing(keymap: &Keymap) -> Vec<Differing> {
         if !seen.insert(binding.id) {
             continue;
         }
-        let Some((_, reason)) = DIFFERENCES.iter().find(|(id, _)| *id == binding.id) else { continue };
+        if !lacks_kicad_key(keymap, binding.id, KeyPlatform::current()) {
+            continue;
+        }
+        let reason = DIFFERENCES.iter().find(|(id, _)| *id == binding.id).map_or("", |(_, reason)| *reason);
         rows.push(Differing { id: binding.id, label: binding.name.clone(), yours: keymap.caps(binding.action), kicads: kicad_caps(binding.id), reason });
     }
     rows
