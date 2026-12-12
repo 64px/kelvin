@@ -139,7 +139,7 @@ pub fn popover(s: &State, chooser: &Chooser, window: [f32; 2]) -> El {
     let close = chrome::icon_button(c, "chooser-columns-close".to_owned(), &glyphs::CLOSE, space::ICON_BUTTON, false)
         .label("Close columns").help("Close columns (Esc)").on_press(close_popover);
     let panel = col().key("chooser-columns-popover").pin(Some(x), Some(y), None, None)
-        .w(248.0).gap(6.0).p(10.0).fill(c.raised).radius(radius::SHEET)
+        .w(248.0).gap(6.0).padding(10.0).fill(c.raised).radius(radius::SHEET)
         .border(0.5, c.edge).shadow(24.0, 64.0, c.shadow).role("group").label("Columns")
         .child(row().h(space::ROW_H).items_center().child(text("Columns").font(ty::LABEL_STRONG).color(c.ink)).child(rune::spacer()).child(close))
         .children(rows)

@@ -691,7 +691,7 @@ pub fn view(s: &State, d: &Dialog, window: [f32; 2]) -> El {
         }
         None => (
             extra,
-            Some(("Cancel", close)),
+            Some(("Cancel", close as fn(&mut State))),
             dialog_shell::Primary::Built(
                 chrome::button_if(&s.theme.kit, "setup-ok", "OK", chrome::Weight::Primary, true)
                     .default_button()
