@@ -259,6 +259,7 @@ mod tests {
     use super::*;
 
     #[test]
+    #[ignore = "needs ngspice: set NGSPICE or put the program on PATH"]
     fn the_sim_answer_matches_the_closed_form_within_5_percent() {
         for seed in 0..20 {
             let mut rng = Rng::new(seed);

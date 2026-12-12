@@ -335,6 +335,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "needs ngspice and kicad-cli: put ngspice on PATH and set KICAD_CLI"]
     fn each_generator_makes_a_job_whose_answer_the_grader_accepts_from_a_reference_solution() {
         let mut setup_seed = None;
         for seed in 0..30 {
