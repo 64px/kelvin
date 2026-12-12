@@ -257,6 +257,10 @@ fn report_warning(c: &Colors, words: String) -> El {
         .child(text(words).font(ty::LABEL).color(c.ink).wrap().grow(1.0).min_w(0.0))
 }
 
+fn report_block(c: &Colors, key: String) -> El {
+    col().key(key).gap(step::S1).py(step::S2H).border_sides([0.0, 0.0, stroke::HAIRLINE, 0.0], c.rule)
+}
+
 fn report_part_row(c: &Colors, part: Part, files: Option<&[std::path::PathBuf]>, failed: &[&Failed]) -> El {
     let name = rows::part_name(part);
     let mut lines: Vec<El> = Vec::new();
@@ -270,7 +274,7 @@ fn report_part_row(c: &Colors, part: Part, files: Option<&[std::path::PathBuf]>,
         lines.push(report_warning(c, format!("Could not copy {file}: {}.", failure.error.trim_end_matches('.'))));
     }
     let tick = el().key(format!("first-run-report-ok-{part:?}")).size(16.0, 16.0).center().a11y_hidden().child(icon(&glyphs::CHECK_SMALL, 16.0).color(c.ink));
-    col().key(format!("first-run-report-{part:?}")).gap(step::S1)
+    report_block(c, format!("first-run-report-{part:?}"))
         .child(row().items_center().child(text(name).font(ty::BODY_MEDIUM).color(c.ink).grow(1.0).min_w(0.0)).children((files.is_some() && failed.is_empty()).then_some(tick)))
         .children(lines)
 }
@@ -300,20 +304,20 @@ fn report_column(s: &State, ledger: &Ledger) -> El {
             Missing::VariableUnset(name) => format!("Uses ${name}, which is not set."),
             Missing::NotFound => "This folder is not there.".to_owned(),
         };
-        rows.push(col().key(format!("first-run-report-missing-{at}")).gap(step::S1)
+        rows.push(report_block(c, format!("first-run-report-missing-{at}"))
             .child(text(missing.nickname.clone()).font(ty::BODY_MEDIUM).color(c.ink))
             .child(text(because).font(ty::LABEL).color(c.ink_muted).wrap())
-            .child(link(c, &format!("first-run-fix-{at}"), "Fix path").on_press(move |s: &mut State| s.first_run_fix_missing(at))));
+            .child(link(c, &format!("first-run-fix-{at}"), "Fix path").ml(-step::S2H).self_start().on_press(move |s: &mut State| s.first_run_fix_missing(at))));
     }
     if !ledger.report.left.is_empty() {
-        rows.push(text(format!("Left in KiCad: {}", ledger.report.left.join(", "))).font(ty::LABEL).color(c.ink_muted).wrap());
+        rows.push(text(format!("Left in KiCad: {}", ledger.report.left.join(", "))).font(ty::LABEL).color(c.ink_muted).wrap().pt(step::S2H));
     }
     col().key("first-run-report")
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
         .scroll(ScrollSpec { stick_bottom: false })
         .scroll_edge_fade(2.0 * space::ROW_PAD)
         .child(heading(c, &format!("Brought over from {}.", ledger.source_name), &day_of(&ledger.at)))
-        .child(col().key("first-run-report-rows").mt(LEAD_GAP).gap(ROW_GAP).children(rows))
+        .child(col().key("first-run-report-rows").mt(LEAD_GAP).border_sides([stroke::HAIRLINE, 0.0, 0.0, 0.0], c.rule).children(rows))
 }
 
 fn report_footer(s: &State, open: &FirstRun) -> El {
@@ -409,14 +413,16 @@ fn footer(s: &State, open: &FirstRun) -> El {
         .child(row().h(space::BUTTON_H).mx(ALT_BLEED).items_center().children(left).child(spacer()).children(right))
 }
 
-fn masthead(c: &Colors, step: Step) -> El {
-    let lit = match step {
-        Step::Kicad => 1,
-        Step::Ai => 2,
-        Step::Boards | Step::Failed => 3,
-    };
-    let marks = row().gap(DOT_GAP).a11y_hidden().children((0..3).map(|at| el().key(format!("first-run-dot-{at}")).size(DOT[0], DOT[1]).radius(radius::MARK).fill(if at < lit { c.ink } else { c.pressed }).motion(motion::MODERATE)));
-    row().key("first-run-masthead").items_center().child(wordmark(BRAND_W, c.ink)).child(spacer()).child(marks)
+fn masthead(c: &Colors, step: Option<Step>) -> El {
+    let marks = step.map(|step| {
+        let lit = match step {
+            Step::Kicad => 1,
+            Step::Ai => 2,
+            Step::Boards | Step::Failed => 3,
+        };
+        row().gap(DOT_GAP).a11y_hidden().children((0..3).map(move |at| el().key(format!("first-run-dot-{at}")).size(DOT[0], DOT[1]).radius(radius::MARK).fill(if at < lit { c.ink } else { c.pressed }).motion(motion::MODERATE)))
+    });
+    row().key("first-run-masthead").items_center().child(wordmark(BRAND_W, c.ink)).child(spacer()).children(marks)
 }
 
 fn panel(s: &State, open: &FirstRun) -> El {
@@ -438,7 +444,7 @@ fn panel(s: &State, open: &FirstRun) -> El {
         .role("region")
         .label("Set up Kelvin")
         .child(el().pin(Some(0.0), Some(0.0), Some(0.0), None).h(PAD_TOP).window_drag())
-        .child(masthead(c, open.step))
+        .child(masthead(c, open.report.is_none().then_some(open.step)))
         .children(open.report.as_ref().map(|ledger| el().key("first-run-report-area").grow(1.0).min_h(0.0).mt(CONTENT_TOP).child(report_column(s, ledger))))
         .children((open.report.is_none() && open.blocked.is_some()).then(|| el().key("first-run-gate-area").grow(1.0).min_h(0.0).mt(CONTENT_TOP).child(gate_column(s, open, open.blocked.as_ref().expect("blocked")))))
         .children((open.report.is_none() && open.blocked.is_none()).then(move || el().grow(1.0).min_h(0.0).mt(CONTENT_TOP).children(steps.map(|which| step_column(s, open, open.step, which)))))

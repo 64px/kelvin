@@ -230,7 +230,7 @@ pub fn too_new(s: &mut State) {
 pub fn report(s: &mut State) {
     let (_machine, _home, dir) = fixtures("report", &[]);
     let ledger = Ledger {
-        at: "2026-12-09 14:03".to_owned(),
+        at: "2026-12-09_140300".to_owned(),
         source: PathBuf::from("/Users/you/Library/Preferences/kicad/10.0"),
         source_name: "KiCad 10.0".to_owned(),
         parts: Parts { settings: true, keys: true, colours: true, libraries: true },
@@ -243,7 +243,7 @@ pub fn report(s: &mut State) {
                 (Part::Colours, vec![PathBuf::from("colors/Dracula.json"), PathBuf::from("colors/Work.json")]),
                 (Part::Libraries, vec![PathBuf::from("sym-lib-table"), PathBuf::from("fp-lib-table")]),
             ],
-            failed: vec![Failed { part: Part::Keys, path: PathBuf::from("user.hotkeys"), error: "Permission denied (os error 13)".to_owned() }],
+            failed: vec![Failed { part: Part::Keys, path: PathBuf::from("user.hotkeys"), error: "Permission denied".to_owned() }],
             left: vec!["Plugins and packages".to_owned(), "custom toolbars".to_owned()],
             library_failures: Vec::new(),
         },
