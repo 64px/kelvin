@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use super::State;
 use crate::project_manager::{files, tree_ops};
+use crate::shell::feedback::Kind;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Open {
@@ -51,10 +52,10 @@ pub fn run(s: &mut State, open: Open, file: &Path) {
             Some(Explorer::Command(command)) => {
                 if let Err(error) = spawn(&command) {
                     let program = kelvin_engine::command_line::command(&command).map(|started| started.get_program().to_string_lossy().into_owned()).unwrap_or_else(|| command.clone());
-                    s.toast("File explorer", format!("Could not start the file explorer program '{program}': {error}"), false);
+                    s.say(Kind::Refusal { near: None }, "File explorer", format!("Could not start the file explorer program '{program}': {error}"));
                 }
             }
-            Some(Explorer::Malformed) => s.toast("File explorer", "Missing/malformed file explorer argument '%F' in common settings.", false),
+            Some(Explorer::Malformed) => s.say(Kind::Refusal { near: None }, "File explorer", "Missing/malformed file explorer argument '%F' in common settings."),
             None => {}
         },
     }

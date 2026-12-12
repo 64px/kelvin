@@ -8,6 +8,7 @@ use serde_json::{Map, Value, json};
 
 use super::{Column, FieldsTable, TITLE, table};
 use crate::shell::State;
+use crate::shell::feedback::Kind;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Preset {
@@ -150,7 +151,7 @@ impl State {
             return;
         }
         if let Err(error) = self.engine_apply(Call { command: "bom_presets.set".into(), args: json!({ "bom_settings": view }) }) {
-            self.toast(TITLE, error, false);
+            self.say(Kind::Refusal { near: None }, TITLE, error);
         }
     }
 }

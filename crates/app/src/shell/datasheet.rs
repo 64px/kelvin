@@ -13,6 +13,7 @@ use kelvin_engine::sch::field::FieldId;
 use kelvin_engine::sch::connectivity::design::Design as TextResolver;
 
 use super::{State, View};
+use crate::shell::feedback::Kind;
 
 const NO_DATASHEET: &str = "No datasheet defined.";
 const NO_FOOTPRINT_DATASHEET: &str = "No datasheet found in the footprint.";
@@ -191,7 +192,7 @@ impl State {
         match self.datasheet() {
             None => {}
             Some(Err(reason)) if reason.is_empty() => {}
-            Some(Err(reason)) => self.toast("Show Datasheet", reason, false),
+            Some(Err(reason)) => self.say(Kind::Refusal { near: None }, "Show Datasheet", reason),
             Some(Ok(Document::Choose(pattern))) => self.datasheet_choice = Some(pattern),
             Some(Ok(found)) => self.open_document(found),
         }
@@ -212,7 +213,7 @@ impl State {
             }
             Launch::PdfViewer { program, file } => {
                 if run_pdf_viewer(&program, &file).is_err() {
-                    self.toast("Show Datasheet", format!("Problem while running the PDF viewer '{program}'."), false);
+                    self.say(Kind::Refusal { near: None }, "Show Datasheet", format!("Problem while running the PDF viewer '{program}'."));
                 }
             }
         }

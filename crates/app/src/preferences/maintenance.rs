@@ -16,6 +16,7 @@ use super::pages::Maintenance;
 use super::panel;
 use crate::dialogs::{app_settings, session_only};
 use crate::shell::State;
+use crate::shell::feedback::Kind;
 
 fn settings_dir() -> Option<PathBuf> {
     if session_only() { None } else { user_settings_dir() }
@@ -41,7 +42,7 @@ impl State {
                 p.stock_absent = 0;
                 p.notice = Some("Downloaded 3D models deleted. The 3D view shows stand-ins for them again.");
             }
-            Err(reason) => self.toast("Downloaded 3D models not deleted", reason, false),
+            Err(reason) => self.say(Kind::Refusal { near: None }, "Downloaded 3D models not deleted", reason),
         }
     }
 
@@ -52,7 +53,7 @@ impl State {
                 p.stock_absent = 0;
                 p.notice = Some("The 3D view offers those models again.");
             }
-            Err(reason) => self.toast("Missing models not forgotten", reason, false),
+            Err(reason) => self.say(Kind::Refusal { near: None }, "Missing models not forgotten", reason),
         }
     }
 

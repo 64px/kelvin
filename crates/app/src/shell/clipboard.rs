@@ -8,6 +8,7 @@ use kelvin_engine::pcb::layer::PcbLayerId;
 use super::palette::form::{Form, current_document};
 use crate::dialogs::pcb::paste_special::PASTE_SPECIAL;
 use super::{State, View, tools};
+use crate::shell::feedback::Kind;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Clip {
@@ -86,7 +87,7 @@ impl State {
             Ok(result) => Some(result["text"].as_str().unwrap_or_default().to_owned()),
             Err(error) => {
                 let words = self.command_error_words("clipboard.copy", &error);
-                self.toast("Not done", words, false);
+                self.say(Kind::Refusal { near: None }, "Not done", words);
                 None
             }
         }
@@ -111,7 +112,7 @@ impl State {
             Ok(result) => Some(result["text"].as_str().unwrap_or_default().to_owned()),
             Err(error) => {
                 let words = self.command_error_words("clipboard.copy_as_text", &error);
-                self.toast("Not done", words, false);
+                self.say(Kind::Refusal { near: None }, "Not done", words);
                 None
             }
         }

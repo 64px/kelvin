@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use super::plot::{Look, Margins};
 use super::{Measurement, Run, TITLE, Tuner, default_cursor_format, default_cursor_formats, sim};
 use crate::shell::State;
+use crate::shell::feedback::Kind;
 
 pub struct Tab {
     pub command: String,
@@ -153,8 +154,8 @@ impl State {
             kelvin_engine::atomic_file::write(file.as_ref(), reply["workbook"].as_str().unwrap_or_default().as_bytes()).map_err(|error| format!("{}: {error}", file.display()))
         });
         match saved {
-            Ok(()) => self.toast(TITLE, format!("Saved the workbook {}", file.display()), false),
-            Err(error) => self.toast(TITLE, error, false),
+            Ok(()) => self.say(Kind::Info, TITLE, format!("Saved the workbook {}", file.display())),
+            Err(error) => self.say(Kind::Refusal { near: None }, TITLE, error),
         }
     }
 
@@ -187,13 +188,13 @@ impl State {
     pub fn simulator_open_workbook(&mut self) {
         let Some(file) = self.workbook_file() else { return };
         if !file.is_file() {
-            self.toast(TITLE, format!("There is no workbook {}. Save one first.", file.display()), false);
+            self.say(Kind::Refusal { near: None }, TITLE, format!("There is no workbook {}. Save one first.", file.display()));
             return;
         }
         let reply = self.engine.as_ref().map(|engine| engine.query("sim.workbook", &json!({ "file": file.to_string_lossy() })));
         let reply = match reply {
             Some(Ok(reply)) => reply,
-            Some(Err(error)) => return self.toast(TITLE, error.to_string(), false),
+            Some(Err(error)) => return self.say(Kind::Refusal { near: None }, TITLE, error.to_string()),
             None => return,
         };
         let formats: Vec<[String; 2]> = reply["cursor_formats"].as_array().into_iter().flatten().map(|slot| [slot["x"].as_str(), slot["y"].as_str()].map(|format| format.unwrap_or("3~V").to_owned())).collect();
@@ -221,7 +222,7 @@ impl State {
         let simulator = sim(self);
         simulator.user_signals = reply["user_defined_signals"].as_array().into_iter().flatten().filter_map(|signal| signal.as_str().map(str::to_owned)).collect();
         if tabs.is_empty() {
-            return self.toast(TITLE, "The workbook has no analysis tab.", false);
+            return self.say(Kind::Refusal { near: None }, TITLE, "The workbook has no analysis tab.");
         }
         let count = tabs.iter().map(|tab| tab.cursors.len()).max().unwrap_or(0).max(2);
         let mut formats = if formats.len() >= 3 { formats } else { default_cursor_formats() };

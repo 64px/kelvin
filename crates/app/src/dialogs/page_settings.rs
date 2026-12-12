@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use super::{Button, Control, Dialog, Picker, Values, no_check, no_close, title_key, unchanged};
 use crate::shell::{PREVIEW, State};
 use crate::shell::palette::form::{self, Form};
+use crate::shell::feedback::Kind;
 
 const PAPERS: [&str; 15] = ["A5", "A4", "A3", "A2", "A1", "A0", "A", "B", "C", "D", "E", "USLetter", "USLegal", "USLedger", "User"];
 const PAPER_LABELS: [&str; 15] = [
@@ -230,7 +231,7 @@ pub fn browse(s: &State, tx: &mut rune::Tx) {
 pub fn chosen(s: &mut State, path: &std::path::Path) {
     let embed = s.palette.form.as_ref().filter(|form| form.dialog.is_some_and(is_page_settings)).is_some_and(|form| form.values().get("embed_drawing_sheet") == Some(&Value::Bool(true)));
     if let Err(error) = read_drawing_sheet(Some(path)) {
-        s.toast("Drawing sheet", format!("The drawing sheet could not be loaded: {error}."), false);
+        s.say(Kind::Refusal { near: None }, "Drawing sheet", format!("The drawing sheet could not be loaded: {error}."));
         return;
     }
     let Some(project) = s.engine.as_ref().and_then(|engine| engine.project.as_ref()) else { return };

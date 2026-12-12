@@ -13,6 +13,7 @@ use super::{Move, Placing, offset, refresh_shades, wired};
 use crate::shell::keymap::Action;
 use crate::shell::tools::{Active, editor, footprint_place, on_top, revision, symbol_draw};
 use crate::shell::{BoardChange, State, View, bell, palette};
+use crate::shell::feedback::Kind;
 
 const SHEET_ASIDE: i32 = 100_000_000;
 
@@ -61,7 +62,7 @@ pub fn turn(s: &mut State, command: &str, args: Value) -> bool {
             show_turned(s);
         }
         Ok(None) => {}
-        Err(error) => s.toast("Not done", error, false),
+        Err(error) => s.say(Kind::Refusal { near: None }, "Not done", error),
     }
     true
 }
@@ -128,7 +129,7 @@ pub(super) fn apply_move(s: &mut State, call: Call, held: Option<u64>) {
         return s.engine_call(call);
     }
     if let Err(error) = s.engine_apply_with(call, true) {
-        s.toast("Not done", error, false);
+        s.say(Kind::Refusal { near: None }, "Not done", error);
     }
 }
 
@@ -237,7 +238,7 @@ fn place_turned(s: &mut State, m: Move, placing: Placing) {
         s.symbol_editor.parts.iter().map(|part| part.id).filter(|id| !before.contains(id)).collect()
     } else {
         if let Err(error) = s.engine_apply(call) {
-            return s.toast("Not done", error, false);
+            return s.say(Kind::Refusal { near: None }, "Not done", error);
         }
         std::mem::take(&mut s.last_added).into_iter().collect()
     };
@@ -248,7 +249,7 @@ fn place_turned(s: &mut State, m: Move, placing: Placing) {
     for turn in &m.turns {
         let Some(call) = turn_call(s, turn, &ids, pivot) else { continue };
         if let Err(error) = s.engine_apply_with(call, true) {
-            s.toast("Not done", error, false);
+            s.say(Kind::Refusal { near: None }, "Not done", error);
         }
     }
     if aside != V2::ZERO {
@@ -256,7 +257,7 @@ fn place_turned(s: &mut State, m: Move, placing: Placing) {
         let (dx, dy) = ((f64::from(-aside.x) * nm).round() as i64, (f64::from(-aside.y) * nm).round() as i64);
         let moved: Vec<String> = ids.iter().map(Kiid::to_string).collect();
         if let Err(error) = s.engine_apply_with(Call { command: "item.move".into(), args: json!({ "ids": moved, "dx": dx, "dy": dy }) }, true) {
-            s.toast("Not done", error, false);
+            s.say(Kind::Refusal { near: None }, "Not done", error);
         }
     }
     settle(s);

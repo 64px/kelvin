@@ -13,6 +13,7 @@ use super::chrome::{caps, surface};
 use super::{State, View};
 use crate::dialogs::sch::find;
 use crate::theme::{Colors, motion, radius, text as ty};
+use crate::shell::feedback::Kind;
 
 const WIDTH: f32 = 620.0;
 const BUTTON: f32 = 28.0;
@@ -215,7 +216,7 @@ pub fn search(s: &mut State, forward: bool) {
         None if beside_the_frame(s) => return start_beside_the_frame(s, signature, args, forward),
         None => {
             if let Err(error) = s.engine_apply(Call { command: "board.find".into(), args }) {
-                s.toast("Find", error, false);
+                s.say(Kind::Refusal { near: None }, "Find", error);
                 return;
             }
             let hits = Rc::new(s.last_output["hits"].as_array().cloned().unwrap_or_default());

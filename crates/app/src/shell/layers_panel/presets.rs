@@ -13,6 +13,7 @@ use super::super::chrome::{icon_button, surface};
 use super::super::model::LayerId;
 use super::super::{State, View};
 use crate::theme::{motion, radius, space, text as ty};
+use crate::shell::feedback::Kind;
 
 const SWITCHER_W: f32 = 280.0;
 
@@ -180,7 +181,7 @@ fn write(s: &mut State, presets: &[LayerPreset]) -> bool {
     match s.engine_apply(call) {
         Ok(_) => true,
         Err(message) => {
-            s.toast("Layer presets", &message, false);
+            s.say(Kind::Refusal { near: None }, "Layer presets", &message);
             false
         }
     }
@@ -192,8 +193,8 @@ pub fn save_current(s: &mut State) {
         return;
     }
     if builtins().iter().any(|preset| preset.name == name) {
-        s.toast("Save Layer Preset", "Default presets cannot be modified.
-Please use a different name.", false);
+        s.say(Kind::Refusal { near: None }, "Save Layer Preset", "Default presets cannot be modified.
+Please use a different name.");
         return;
     }
     let saved = LayerPreset {

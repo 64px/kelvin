@@ -1,5 +1,7 @@
 // Port of KiCad 10.0.8 bitmap2component/bitmap2cmp_panel.cpp (OpenProjectFiles, OnSizeChangeX, OnSizeChangeY, OnSizeUnitChange, ToggleAspectRatioLock, OnNegativeClicked, OnThresholdChange, OnExportToFile, OnExportToClipboard, ExportToBuffer) and bitmap2component/bitmap2cmp_frame.cpp (OnLoadFile, the four Export functions): Tools > Image Converter.
 
+use crate::shell::feedback::Kind;
+
 pub mod scenes;
 #[cfg(test)]
 mod tests;
@@ -298,7 +300,7 @@ impl State {
         tx.open_file(options, |s: &mut State, result, _| match result {
             Ok(Some(path)) => s.image_converter_load(&path),
             Ok(None) => {}
-            Err(error) => s.toast("No file dialog", error.to_string(), false),
+            Err(error) => s.say(Kind::Refusal { near: None }, "No file dialog", error.to_string()),
         });
     }
 
@@ -440,7 +442,7 @@ impl State {
         tx.save_file(options, move |s: &mut State, result, _| match result {
             Ok(Some(path)) => s.image_converter_write(&path),
             Ok(None) => {}
-            Err(error) => s.toast("No file dialog", error.to_string(), false),
+            Err(error) => s.say(Kind::Refusal { near: None }, "No file dialog", error.to_string()),
         });
     }
 
