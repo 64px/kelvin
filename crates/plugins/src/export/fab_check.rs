@@ -1,5 +1,8 @@
 use std::collections::BTreeMap;
+use std::io::Read;
 use std::path::Path;
+
+use kelvin_engine::fab::bundle;
 
 use kelvin_engine::core::{DocId, Engine};
 use kelvin_engine::fab::canvas::Canvas;
@@ -269,7 +272,7 @@ pub(crate) fn fab_check(engine: &Engine, reach: &Reach, written: &mut Outputs, a
     let folder_arg = if args.folder.is_empty() { "fab".to_string() } else { args.folder.clone() };
     let refuse = |cause: String| Failure::new("the fab package cannot be read", OP, cause, "pass a folder inside the project, such as \"fab\"");
     let folder = outputs::inside(engine, OP, &folder_arg)?;
-    let Some((_, shared)) = engine.design().board.as_ref() else {
+    let Some((board_path, shared)) = engine.design().board.as_ref() else {
         return Err(Failure::new("no board", OP, "the open design has no board to compare the package with", "open a .kicad_pcb"));
     };
     let board: &Board = shared;
@@ -285,21 +288,45 @@ pub(crate) fn fab_check(engine: &Engine, reach: &Reach, written: &mut Outputs, a
     };
     let mut names = listed(&folder, "")?;
     let house = folder.join("gerbers");
-    if house.is_dir() && !names.iter().any(|name| classify_by_extension(name) == "gerber") {
+    let archives: Vec<_> = names.iter().filter(|name| extension(name) == "zip").cloned().collect();
+    let reports: Vec<_> = names.iter().filter(|name| name.ends_with("-report.json")).cloned().collect();
+    let packaged = house.is_dir() || !archives.is_empty() || !reports.is_empty();
+    if house.is_dir() {
         outputs::confined(engine, OP, &house)?;
         names.extend(listed(&house, "gerbers/")?);
     }
     names.sort();
+    let mut hashes = serde_json::Map::new();
+    let mut report = Value::Null;
     let mut reads: Vec<ReadFile> = Vec::new();
     for name in &names {
         let path = folder.join(name);
         outputs::confined(engine, OP, &path)?;
+        if extension(name) == "zip" {
+            continue;
+        }
+        if reports.contains(name) {
+            if reports.len() == 1 {
+                let mut bytes = Vec::new();
+                if std::fs::File::open(&path).and_then(|file| file.take(4 * 1024 * 1024 + 1).read_to_end(&mut bytes)).is_ok() && bytes.len() <= 4 * 1024 * 1024 {
+                    report = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+                }
+            }
+            continue;
+        }
         let bytes_len = std::fs::metadata(&path).map_or(0, |data| data.len());
         if bytes_len > MAX_FILE_BYTES {
             reads.push(ReadFile { name: name.clone(), kind: classify_by_extension(name), bytes: bytes_len, skipped: true, image: None, messages: Vec::new(), job_files: None });
             continue;
         }
-        let bytes = std::fs::read(&path).map_err(|error| refuse(format!("{}: {error}", path.display())))?;
+        let mut bytes = Vec::new();
+        std::fs::File::open(&path).and_then(|file| file.take(MAX_FILE_BYTES + 1).read_to_end(&mut bytes)).map_err(|error| refuse(format!("{}: {error}", path.display())))?;
+        if bytes.len() as u64 > MAX_FILE_BYTES {
+            return Err(refuse(format!("{name} grew beyond the file limit")));
+        }
+        if let Some(member) = name.strip_prefix("gerbers/") {
+            hashes.insert(member.to_string(), json!(bundle::digest(&bytes)));
+        }
         let kind = classify(name, &bytes);
         let (image, messages, job_files) = match kind {
             "gerber" => {
@@ -332,10 +359,12 @@ pub(crate) fn fab_check(engine: &Engine, reach: &Reach, written: &mut Outputs, a
     }
     if any_gerber {
         for layer in copper_stack(board) {
-            let found = reads.iter().filter(|read| read.kind == "gerber").any(|read| {
+            let found = reads.iter().filter(|read| read.kind == "gerber").filter(|read| {
                 read.image.as_ref().and_then(|image| image.file_function.as_ref()).is_some_and(|function| copper_layer_of(board, function) == Some(layer))
-            });
-            if !found {
+            }).count();
+            if found > 1 {
+                problems.push(problem("copper_layer_duplicate", format!("{found} Gerbers hold copper layer {}", layer.standard_name()), fix_fab.clone()));
+            } else if found == 0 {
                 problems.push(problem("copper_layer_missing", format!("no Gerber holds copper layer {}", layer.standard_name()), fix_fab.clone()));
             }
         }
@@ -390,7 +419,51 @@ pub(crate) fn fab_check(engine: &Engine, reach: &Reach, written: &mut Outputs, a
             }
         }
     }
+    let mut folder_status = if problems.is_empty() { "passed" } else { "failed" };
+    let mut zip_status = "unchecked";
+    let mut board_status = "unchecked";
+    if packaged {
+        let sources = [board_path.clone(), board_path.with_extension("kicad_pro"), board_path.with_extension("kicad_dru")];
+        for source in &sources {
+            outputs::confined(engine, OP, source)?;
+        }
+        let current = !engine.modified().contains(&DocId::Board)
+            && !engine.disk_changes().iter().any(|path| sources.contains(path))
+            && report["board"].as_str() == board_path.file_name().and_then(|name| name.to_str())
+            && bundle::revision(board_path).is_ok_and(|revision| revision == report["revision_blake3"]);
+        if !current || !report["files_blake3"].is_object() {
+            problems.push(problem("revision_unchecked", "The export report is missing or does not match the saved board and settings".into(), fix_fab.clone()));
+            if folder_status == "passed" {
+                folder_status = "unchecked";
+            }
+        } else {
+            board_status = match report["board_preflight"].as_str() {
+                Some("passed") => "passed",
+                Some("failed") => "failed",
+                _ => "unchecked",
+            };
+            if report["files_blake3"] != Value::Object(hashes) || reads.iter().any(|read| read.skipped && read.name.starts_with("gerbers/")) {
+                folder_status = "failed";
+                problems.push(problem("folder_differs", "The Gerber folder differs from the export".into(), fix_fab.clone()));
+            }
+            match (archives.as_slice(), report["zip_blake3"].as_str()) {
+                ([name], Some(hash)) if report["zip"].as_str() == Some(name.as_str()) => {
+                    match bundle::verify_zip(board, &folder.join(name), &report["files_blake3"], hash) {
+                        Ok(()) => zip_status = "passed",
+                        Err(error) => {
+                            zip_status = "failed";
+                            problems.push(problem("zip_differs", error.to_string(), fix_fab.clone()));
+                        }
+                    }
+                }
+                _ => problems.push(problem("zip_unchecked", "Expected one ZIP matching the export report".into(), fix_fab.clone())),
+            }
+        }
+    }
     let mut reply = json!({
+        "board_preflight": board_status,
+        "folder_check": folder_status,
+        "zip_check": zip_status,
         "folder": folder_arg,
         "ok": problems.is_empty(),
         "problems": problems,
@@ -560,6 +633,74 @@ mod tests {
         assert_eq!(reply["problems"], json!([]), "{reply:#}");
         let drilled: u64 = reply["files"].as_array().expect("files").iter().filter_map(|one| one["total"].as_u64()).sum();
         assert_eq!(drilled, 3, "{reply:#}");
+    }
+
+    #[test]
+    fn fab_check_rejects_replaced_archives_and_stale_revisions_even_when_the_folder_matches() {
+        use kelvin_engine::pcb::export::{archive, DateTime};
+        use std::fs;
+
+        let mut engine = seeded("fab-check-archive");
+        value(go(&mut engine, "return kelvin.fab({folder:'fab',house:'jlcpcb',drc:false,refill:false})", Mode::Apply));
+        let dir = engine.design().dir.clone();
+        let zip = dir.join("fab/t-jlcpcb-gerbers.zip");
+        let report = dir.join("fab/t-jlcpcb-report.json");
+        let original = fs::read(&zip).unwrap();
+        let manifest = fs::read(&report).unwrap();
+        let check = |engine: &mut Engine| value(go(engine, "return kelvin.fab.check({folder:'fab'})", Mode::Apply));
+        let good = check(&mut engine);
+        assert_eq!(good["ok"], true, "{good:#}");
+        assert_eq!(good["folder_check"], "passed");
+        assert_eq!(good["zip_check"], "passed");
+
+        let files = archive::unzip(&original).unwrap();
+        let copper = files.iter().position(|(_, data)| String::from_utf8_lossy(data).contains("Copper,L1,Top")).unwrap();
+        let drill = files.iter().position(|(_, data)| data.starts_with(b"M48") && data.windows(2).any(|w| w == b"X1")).unwrap();
+        fs::write(&zip, archive::zip(&[("README", b"hello")], &DateTime::now()).unwrap()).unwrap();
+        assert_eq!(check(&mut engine)["ok"], false);
+        let mut missing = files.clone();
+        missing.remove(copper);
+        let mut duplicate = files.clone();
+        duplicate.push(files[copper].clone());
+        let mut changed = files.clone();
+        let hole = changed[drill].1.windows(2).position(|w| w == b"X1").unwrap();
+        changed[drill].1[hole + 1] = b'2';
+        let mut swapped = files.clone();
+        let back = files.iter().position(|(_, data)| String::from_utf8_lossy(data).contains("Copper,L2,Bot")).unwrap();
+        swapped[back].1.clone_from(&files[copper].1);
+        for case in [missing, duplicate, changed, swapped] {
+            let rows: Vec<_> = case.iter().map(|(name, data)| (name.as_str(), data.as_slice())).collect();
+            let bytes = archive::zip(&rows, &DateTime::now()).unwrap();
+            fs::write(&zip, &bytes).unwrap();
+            let mut updated: Value = serde_json::from_slice(&manifest).unwrap();
+            updated["zip_blake3"] = json!(bundle::digest(&bytes));
+            fs::write(&report, updated.to_string()).unwrap();
+            let reply = check(&mut engine);
+            assert_eq!(reply["ok"], false, "{reply:#}");
+            assert_eq!(reply["folder_check"], "passed", "{reply:#}");
+            assert_eq!(checks(&reply), ["zip_differs"], "{reply:#}");
+        }
+        fs::write(&zip, original).unwrap();
+        let repacked = check(&mut engine);
+        assert_eq!(checks(&repacked), ["zip_differs"]);
+        fs::remove_file(&report).unwrap();
+        let unknown = check(&mut engine);
+        assert_eq!(unknown["ok"], false);
+        assert_eq!(unknown["zip_check"], "unchecked");
+        fs::write(&report, manifest).unwrap();
+        let loose = dir.join("fab/gerbers").join(&files[drill].0);
+        fs::write(&loose, b"M48\nM30\n").unwrap();
+        let reply = check(&mut engine);
+        assert_eq!(reply["zip_check"], "passed", "{reply:#}");
+        assert_eq!(reply["folder_check"], "failed", "{reply:#}");
+        assert_eq!(reply["ok"], false);
+        fs::write(loose, &files[drill].1).unwrap();
+        let board = dir.join("t.kicad_pcb");
+        fs::write(&board, DRILLED.replace("107.46 110", "107.47 110")).unwrap();
+        let stale = check(&mut Engine::open(&board).unwrap());
+        assert_eq!(stale["zip_check"], "unchecked", "{stale:#}");
+        assert_eq!(checks(&stale), ["revision_unchecked"]);
+        assert_eq!(stale["ok"], false);
     }
 
     #[test]
