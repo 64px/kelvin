@@ -169,3 +169,16 @@ pc-sh lock race, all retried in-loop). Verbatim decisive lines:
 Batch: merge t3/U1c, run theme-check (frame budget 4; grid replica says
 unchanged), the full app suite and scenes for these dialogs, and judge the
 renders and the unsure items above.
+
+## Lead's verdict
+
+Accepted with lead fixes (batch 7 and 8). The migration builds and passes the
+kelvin-app suite; `theme-check` counts 4 hand-built frames. Fixed by the lead:
+the library migration answers had gone into the More menu; the package progress
+panel showed a close button that did nothing while it ran; Preferences had lost
+the press on the invalid-field note (now a Show Field button); Undo and Redo of
+Assign Footprints had gone into the More menu (now in its toolbar); the library
+path column collapsed and the package details were cut at 960x640; four stale
+`scene-two-dialogs.txt` lines. Open for U1d: the one-dialog rule does not count
+a dialog that is inert under a modal.
+

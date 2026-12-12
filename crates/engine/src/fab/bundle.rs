@@ -12,7 +12,7 @@ use crate::pcb::net_settings::NetSettings;
 use crate::project::project_file::ProjectFile;
 
 use super::assembly::{assembly, parts, Assembly};
-use super::checks::{assembly_checks, board_checks, drc_checks, outline, Check, Level};
+use super::checks::{assembly_checks, board_checks, drc_checks, outline, produced_checks, Check, Level};
 use super::house::{safe_name, House};
 use super::order_sheet::order_sheet;
 use super::preflight::{self, Sheet};
@@ -109,7 +109,9 @@ fn design_rules(options: &Options, board: &Board) -> Vec<Check> {
     if options.check_zones {
         crate::pcb::zone_fill::fill_board_zones(&mut checked, &options.board);
     }
-    drc_checks(options.house, &options.board, &checked)
+    let mut checks = drc_checks(options.house, &options.board, &checked);
+    checks.extend(super::advice::advice_checks(&checked));
+    checks
 }
 
 pub fn build(options: &Options) -> Result<Bundle, FabError> {
@@ -147,6 +149,7 @@ pub fn build(options: &Options) -> Result<Bundle, FabError> {
 
     let produced = preflight::read(&files);
     let mut checks = board_checks(house, &board);
+    checks.extend(produced_checks(&board, &produced));
     checks.extend(not_filled);
     checks.extend(design_rules.into_iter().flatten());
     checks.extend(assembly_checks(house, &assembly));

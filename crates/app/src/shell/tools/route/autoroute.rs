@@ -154,10 +154,16 @@ fn finished(s: &mut State, items: Vec<Kiid>, shove: bool) {
     let output = std::mem::take(&mut s.last_output);
     let routed = output["routed"].as_u64().unwrap_or(0);
     let failed: Vec<Value> = output["failed"].as_array().cloned().unwrap_or_default();
+    let skipped: Vec<Value> = output["skipped"].as_array().cloned().unwrap_or_default();
+    let skipped_count = skipped.len();
     let stopped = output["cancelled"].as_bool().unwrap_or(false);
     let not_tried = output["not_tried_count"].as_u64().unwrap_or(0);
     s.last_output = output;
-    autoroute_card::report(s, routed, &failed);
+    let mut card_rows = failed.clone();
+    for entry in &skipped {
+        card_rows.push(json!({ "net": entry["net"], "reason": entry["reason"], "at": entry["from"], "to": entry["to"] }));
+    }
+    autoroute_card::report(s, routed, &card_rows);
     autoroute_card::offer_again(s, items, shove);
     if stopped {
         s.toast("Autoroute", format!("Stopped: {routed} routed, {not_tried} not tried."), false);
@@ -170,9 +176,11 @@ fn finished(s: &mut State, items: Vec<Kiid>, shove: bool) {
         }
         return;
     }
-    let text = match routed {
-        0 => "Nothing to route for the selection.".to_string(),
-        routed => format!("{routed} connections routed."),
+    let text = match (routed, skipped_count) {
+        (0, 0) => "Nothing to route for the selection.".to_string(),
+        (0, count) => format!("{count} connections end in a copper zone: add a via or a track to the pour."),
+        (routed, 0) => format!("{routed} connections routed."),
+        (routed, count) => format!("{routed} connections routed. {count} end in a copper zone."),
     };
     s.toast("Autoroute", text, false);
 }
@@ -258,16 +266,43 @@ mod tests {
     }
 
     #[test]
-    fn a_result_for_a_board_that_changed_while_it_routed_is_not_kept() {
+    fn an_edit_while_an_autoroute_runs_is_refused_and_the_result_is_kept() {
+        let (mut s, pad) = one_open_connection();
+        let before = s.engine.as_ref().unwrap().design().pcb().tracks.len();
+        s.set_selection(std::iter::once(pad).collect());
+        autoroute_selected(&mut s);
+        assert!(s.tools.autoroute_run.is_some(), "the run started");
+        let drawing = s.engine.as_ref().unwrap().design().pcb().drawings[0].uuid();
+        let refused = s.engine_apply(Call { command: "board_item.delete".into(), args: json!({ "ids": [drawing.to_string()] }) });
+        assert!(refused.unwrap_err().contains("locked"), "the edit is refused while the board is locked");
+        wait(&mut s);
+        let board = s.engine.as_ref().unwrap().design().pcb();
+        assert!(board.drawings.iter().any(|item| item.uuid() == drawing), "the refused delete did not happen");
+        assert!(board.tracks.len() > before, "the routes of the run are on the board: {} tracks, was {before}", board.tracks.len());
+        assert_eq!(s.last_output["routed"].as_u64(), Some(1), "{}", s.last_output);
+    }
+
+    #[test]
+    fn undo_while_an_autoroute_runs_is_refused() {
         let (mut s, pad) = one_open_connection();
         s.set_selection(std::iter::once(pad).collect());
         autoroute_selected(&mut s);
-        let drawing = s.engine.as_ref().unwrap().design().pcb().drawings[0].uuid();
-        s.engine_apply(Call { command: "board_item.delete".into(), args: json!({ "ids": [drawing.to_string()] }) }).unwrap();
-        let tracks = s.engine.as_ref().unwrap().design().pcb().tracks.len();
+        assert!(s.tools.autoroute_run.is_some(), "the run started");
+        assert!(s.history_apply(false).unwrap_err().contains("locked"), "undo is refused while the board is locked");
         wait(&mut s);
-        assert_eq!(s.engine.as_ref().unwrap().design().pcb().tracks.len(), tracks);
-        assert!(s.tools.active.is_none() && s.last_output.get("routed").is_none(), "{}", s.last_output);
+    }
+
+    #[test]
+    fn a_run_whose_connections_end_in_a_zone_says_so() {
+        let (mut s, _pad) = one_open_connection();
+        s.last_output = json!({
+            "routed": 0, "failed": [], "cancelled": false, "not_tried_count": 0,
+            "skipped": [{ "net": "GND", "from": [0, 0], "to": [1_000_000, 0], "from_name": "U1.1", "to_name": "zone F.Cu", "reason": "the connection ends in a copper zone: add a via or a track to the pour" }],
+        });
+        finished(&mut s, Vec::new(), false);
+        let said: Vec<&str> = s.ui.toasts.iter().map(|toast| toast.detail.as_str()).collect();
+        assert!(said.iter().any(|detail| detail.contains("end in a copper zone")), "{said:?}");
+        assert!(s.tools.autoroute_card.is_some(), "the card opens for the skipped connection");
     }
 
     #[test]

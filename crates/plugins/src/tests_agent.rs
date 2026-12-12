@@ -237,6 +237,48 @@ fn an_autoroute_that_fails_some_connections_says_which_even_if_the_script_return
     assert!(report["reports"].to_string().len() < 700, "{}", report["reports"].to_string().len());
 }
 
+const TWO_CONNECTIONS: &str = r#"(kicad_pcb
+	(version 20260206)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(general (thickness 1.6))
+	(paper "A4")
+	(layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+	(net 1 "GND")
+	(net 2 "A")
+	(net 3 "B")
+	(gr_rect (start 100 96) (end 140 130) (stroke (width 0.05) (type default)) (fill no) (layer "Edge.Cuts") (uuid "11111111-1111-1111-1111-111111111401"))
+	(zone (net "GND") (layer "F.Cu") (uuid "11111111-1111-1111-1111-111111111402") (hatch edge 0.5) (connect_pads yes (clearance 0.2)) (min_thickness 0.2) (filled_areas_thickness no) (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.3)) (polygon (pts (xy 100 100) (xy 120 100) (xy 120 110) (xy 100 110))))
+	(footprint "P" (layer "F.Cu") (uuid "22222222-0000-4000-8000-000000000001") (at 103 105)
+		(pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "GND") (uuid "22222222-0000-4000-8000-000000000002")))
+	(footprint "P" (layer "F.Cu") (uuid "22222222-0000-4000-8000-000000000003") (at 117 105)
+		(pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "GND") (uuid "22222222-0000-4000-8000-000000000004")))
+	(footprint "P" (layer "F.Cu") (uuid "22222222-0000-4000-8000-000000000005") (at 110 98)
+		(pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 2 "A") (uuid "22222222-0000-4000-8000-000000000006")))
+	(footprint "P" (layer "F.Cu") (uuid "22222222-0000-4000-8000-000000000007") (at 110 112)
+		(pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 2 "A") (uuid "22222222-0000-4000-8000-000000000008")))
+	(footprint "P" (layer "F.Cu") (uuid "22222222-0000-4000-8000-000000000009") (at 125 98)
+		(pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 3 "B") (uuid "22222222-0000-4000-8000-00000000000a")))
+	(footprint "P" (layer "F.Cu") (uuid "22222222-0000-4000-8000-00000000000b") (at 125 112)
+		(pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 3 "B") (uuid "22222222-0000-4000-8000-00000000000c")))
+)
+"#;
+
+#[test]
+fn a_do_that_autoroutes_shows_what_stayed_open() {
+    let file = crate::testing::scratch("autoroute-digest").join("t.kicad_pcb");
+    std::fs::write(&file, TWO_CONNECTIONS).unwrap();
+    let mut engine = Engine::open(&file).unwrap();
+    let outcome = go(&mut engine, "kelvin.apply('board.autoroute', {nets: ['A', 'B'], vias: false}); return 1;");
+    let report = crate::reply(&outcome);
+    let autoroute = &report["autoroute"];
+    assert_eq!((autoroute["routed"].as_u64(), autoroute["of"].as_u64(), autoroute["open_count"].as_u64()), (Some(1), Some(2), Some(1)), "{report}");
+    assert_eq!(autoroute["open"][0]["net"], "A", "{report}");
+    assert!(autoroute["open"][0]["why"].as_str().unwrap().contains("zone"), "{report}");
+    assert!(autoroute["open"][0]["from"].as_str().is_some_and(|name| !name.is_empty()), "{report}");
+    assert_eq!(report["left_undone"].as_u64(), Some(1), "the reports digest stays next to the autoroute digest: {report}");
+}
+
 const POWER_SCH: &str = r##"(kicad_sch (version 20260306) (generator "eeschema") (generator_version "10.0")
 (uuid "aaaaaaaa-0000-4000-8000-0000000000ff") (paper "A4")
 (lib_symbols

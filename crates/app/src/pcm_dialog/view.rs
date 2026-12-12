@@ -16,6 +16,7 @@ const HEIGHT: f32 = 760.0;
 const TOOLBAR_H: f32 = 52.0;
 const SIDE_W: f32 = 200.0;
 const LIST_W: f32 = 380.0;
+const DETAILS_W: f32 = 360.0;
 const ROW_H: f32 = 28.0;
 const PACKAGE_H: f32 = 64.0;
 const ICON: f32 = 40.0;
@@ -435,7 +436,10 @@ pub fn view(s: &State, p: &Pcm, window: [f32; 2]) -> El {
     let mut layer = Vec::new();
     let running = p.progress.as_ref().is_some_and(|progress| !progress.finished);
     let right = col().grow(1.0).min_w(0.0).min_h(0.0).h_full().children(pending_list(p, c)).child(details(p, c));
-    let body = row().grow(1.0).min_h(0.0).child(categories(p, c).h_full()).child(list(p, c).h_full().shrink()).child(right);
+    let width = dialog_shell::Width::Wide { ideal: WIDTH, max: WIDTH * 1.4 };
+    let (w, _) = dialog_shell::fit(window, &width, space::HEADER_H, space::DIALOG_FOOTER_H);
+    let list_w = LIST_W.min(w - SIDE_W - DETAILS_W);
+    let body = row().grow(1.0).min_h(0.0).child(categories(p, c).h_full()).child(list(p, c).w(list_w).h_full()).child(right);
     let bar = toolbar(p, c, &mut layer);
     let bar = if running { bar.inert() } else { bar };
     let body = if running { body.inert() } else { body };
@@ -450,7 +454,7 @@ pub fn view(s: &State, p: &Pcm, window: [f32; 2]) -> El {
         role: "dialog",
         title: TITLE.to_owned(),
         subject: None,
-        width: dialog_shell::Width::Wide { ideal: WIDTH, max: WIDTH * 1.4 },
+        width,
         height_hint: Some(HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H),
         top: None,
         click_outside: false,
