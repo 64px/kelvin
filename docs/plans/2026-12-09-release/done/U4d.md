@@ -9,4 +9,4 @@ Tests added: none; net_collision overlay count assertion updated 1 -> 2 for the 
 Scenes rendered and judged: none by this lane (no pictures available); lead to render the 22 Proof scenes before and after
 Deviations from the package: smallest edits in U4c1/U4f-adjacent files (palette/form.rs paper list, form_footer.rs counted label, chooser.rs empty state, tools/select.rs cells, tools/sheet.rs hover text, tools/net_collision.rs, tools/mod.rs status, design_blocks.rs panel, dialogs/page_settings.rs preview size); UI-b2-128 inspector Unit stays numeric (engine Int property)
 Unsure about: UI-b2-30 preview cause (red scribble) was not visible to this lane, enlargement only
-Lead's verdict:
+Lead's verdict: accepted into int/U-3 with lead fixes: compile errors; "Break association" was cut off the right edge of the sheet-sync dialog and now ends the template row. Batch record: docs/progress/release-U-3.md.

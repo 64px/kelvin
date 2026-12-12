@@ -95,3 +95,5 @@ the lead's batch judgement.
   old surfaces were checked by reading: the symbol checker test asserts on
   `lines`/`plain()` (unchanged), the remap test asserts the form opens
   (still true via `open_remap`). The lead's batch build is the first compile.
+
+Lead's verdict: accepted into int/U-3 with lead fixes: compile errors; symbol checker rows wrap again (long messages were cut off); theme-check. Batch record: docs/progress/release-U-3.md.
