@@ -73,7 +73,7 @@ pub fn variants(s: &mut State) {
 pub fn grouped(s: &mut State) {
     open_on_sheet(s);
     if s.fields_table.is_some() {
-        s.fields_table_group_symbols();
+        s.fields_table_apply_preset("Grouped By Value");
     }
 }
 
