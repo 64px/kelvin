@@ -717,7 +717,7 @@ fn whole_right(s: &State) -> String {
 fn selected_right(s: &State) -> String {
     let ids = routable(s);
     if ids.is_empty() {
-        "Nothing selected".to_string()
+        "None selected".to_string()
     } else if matches!(s.tools.autoroute.options.scope, Scope::Selected) {
         format!("{} {}", count_of(s), connections_word(count_of(s)))
     } else {

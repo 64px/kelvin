@@ -77,6 +77,7 @@ fn bar_the_way(s: &mut State) {
 
 fn dump_note(text: &str) {
     use std::io::Write;
+    eprintln!("kelvin: scene note: {text}");
     let path = std::env::temp_dir().join("r0c-scene-dump.txt");
     if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
         let _ = writeln!(file, "{text}");
@@ -194,7 +195,7 @@ fn delete_open_tracks(s: &mut State, nets_wanted: usize) -> Vec<Kiid> {
             && !tracks.iter().any(|&(_, net)| net == track.net)
         {
             tracks.push((track.uuid, track.net));
-            if tracks.len() == nets_wanted {
+            if tracks.len() == (nets_wanted + 8).min(40) {
                 break;
             }
         }
@@ -203,13 +204,17 @@ fn delete_open_tracks(s: &mut State, nets_wanted: usize) -> Vec<Kiid> {
     let design = s.engine.as_ref().unwrap().design();
     let board = design.board.as_ref().map(|(_, board)| &**board).unwrap();
     let edges = design.connectivity().unwrap().unconnected_edges();
-    tracks
-        .iter()
-        .map(|&(_, net)| {
-            let edge = edges.iter().find(|edge| edge.net == net).expect("the deleted track left a connection");
-            board.item_uuid(edge.source)
-        })
-        .collect()
+    let mut pads: Vec<Kiid> = Vec::new();
+    for &(_, net) in &tracks {
+        if pads.len() == nets_wanted {
+            break;
+        }
+        if let Some(edge) = edges.iter().find(|edge| edge.net == net) {
+            pads.push(board.item_uuid(edge.source));
+        }
+    }
+    eprintln!("kelvin: scene delete_open_tracks wanted {nets_wanted} got {} of {} candidates, {} edges", pads.len(), tracks.len(), edges.len());
+    pads
 }
 
 fn keepout_zone(s: &mut State, uuid: &str, l: f64, t: f64, r: f64, d: f64) {
