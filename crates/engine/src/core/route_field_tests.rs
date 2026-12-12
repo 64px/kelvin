@@ -215,25 +215,47 @@ fn the_field_and_the_router_agree_at_every_cell() {
     assert!(differ.is_empty(), "{} of {checked} cells differ, first {:?}", differ.len(), &differ[..differ.len().min(20)]);
 }
 
-fn channel(name: &str, gap: f64) -> Value {
+fn channel_items(net: &str, gap: f64) -> String {
     let pad = |index: u32, at: (f64, f64), net: &str, kind: &str, size: f64| {
         let (drill, layers) = if kind == "thru_hole" { ("(drill 1)", "*.Cu") } else { ("", "F.Cu") };
         format!("(footprint \"P\" (layer \"F.Cu\") (uuid \"abababab-0001-4000-8000-{index:012}\") (at {} {}) (pad \"1\" {kind} circle (at 0 0) (size {size} {size}) {drill} (layers \"{layers}\") (net \"{net}\") (uuid \"abababab-0002-4000-8000-{index:012}\"))) ", at.0, at.1)
     };
     let middle = 100.013;
-    let items = [
-        pad(1, (96.0, 100.0), "N", "smd", 0.8),
-        pad(2, (104.0, 100.0), "N", "smd", 0.8),
+    [
+        pad(1, (96.0, 100.0), net, "smd", 0.8),
+        pad(2, (104.0, 100.0), net, "smd", 0.8),
         pad(3, (100.0, middle - 15.0 - gap / 2.0), "P", "thru_hole", 30.0),
         pad(4, (100.0, middle + 15.0 + gap / 2.0), "Q", "thru_hole", 30.0),
     ]
-    .concat();
+    .concat()
+}
+
+fn channel(name: &str, gap: f64) -> Value {
+    let items = channel_items("N", gap);
     let rules = "(version 1)\n(rule w (constraint track_width (min 0.8mm) (opt 0.8mm)))\n(rule c (constraint clearance (min 0.4mm)))\n";
     let (mut engine, path) = on_disk(name, &items, rules, "{}");
     let output = engine.apply_batch(&[call("board.autoroute", json!({ "nets": ["N"], "variants": false }))]).unwrap().output.remove(0);
     engine.save().unwrap();
     assert!(!drc(&path).contains_key("Clearance"), "{name}");
     output
+}
+
+#[test]
+fn a_connection_that_fails_only_because_of_an_inferred_width_routes_at_the_class_width_and_says_so() {
+    for (name, gap, expected) in [("intent-mid", 1.09, (300_387 + 250_000) / 2), ("intent-relax", 1.065, 250_000)] {
+        let items = channel_items("VBUS", gap);
+        let rules = "(version 1)\n(rule c (constraint clearance (min 0.4mm)))\n";
+        let project = r#"{"net_settings":{"classes":[{"name":"Default","track_width":0.25}],"meta":{"version":5}}}"#;
+        let (mut engine, _) = on_disk(name, &items, rules, project);
+        let report = engine.apply_batch(&[call("board.autoroute", json!({"nets":["VBUS"], "variants":false, "vias":false}))]).unwrap().output.remove(0);
+        assert_eq!(report["routed"], 1, "{report}");
+        assert_eq!(report["intent"]["relaxed"][0]["net"], "VBUS", "{report}");
+        let widths: BTreeSet<_> = engine.design().pcb().tracks.iter().filter_map(|track| match track {
+            BoardTrack::Track(track) => Some(track.width),
+            _ => None,
+        }).collect();
+        assert_eq!(widths, BTreeSet::from([expected]), "{name} {report}");
+    }
 }
 
 #[test]
