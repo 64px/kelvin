@@ -249,7 +249,7 @@ fn scene_open_board(s: &mut State) {
             }
         }
         let classes: Vec<String> = board.legacy.net_classes.iter().map(|class| format!("{} clr={:?} tw={:?}", class.name, class.values.clearance, class.values.track_width)).collect();
-        dump_note(&format!("review-open outline lo={lo:?} hi={hi:?} polys={} classes={classes:?}", outline.outline_count()));
+        dump_note(&format!("review-open outline lo={lo:?} hi={hi:?} polys={} classes={classes:?} design_min_clr={} legacy_default={:?} legacy_min={:?}", outline.outline_count(), board.design.min_clearance, board.legacy.default_net_class.clearance, board.legacy.min_clearance));
     }
     bar_the_way(s);
     if let Some((_, a, b)) = edges
