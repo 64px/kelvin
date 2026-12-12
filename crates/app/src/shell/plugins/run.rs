@@ -94,7 +94,7 @@ impl State {
         }
     }
 
-    pub(super) fn step_plugin(&mut self) -> bool {
+    pub(in crate::shell) fn step_plugin(&mut self) -> bool {
         let Some(engine) = self.engine.as_mut() else { return false };
         let Some(session) = self.native.run.as_mut().and_then(|run| run.session.as_mut()) else { return false };
         match session.step(engine, STEP, false) {

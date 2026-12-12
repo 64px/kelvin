@@ -591,7 +591,7 @@ impl State {
         let fresh = || Box::new(RunCard { session, author: author.to_owned(), lines: Vec::new(), added: 0, changed: 0, removed: 0, steps: 0, at_depth: depth, person_changed: false });
         let card = self.agents.run_card.get_or_insert_with(fresh);
         if card.session != session {
-            *card = *fresh();
+            *card = fresh();
         }
         let line: String = label.chars().take(80).collect();
         card.lines.push((line.clone(), diff.added.len(), diff.modified.len(), diff.removed.len()));
