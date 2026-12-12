@@ -67,7 +67,7 @@ pub enum Message {
     Loaded { repository: String, result: Result<Vec<Row>, String>, reports: Vec<Report>, icons: BTreeMap<String, Vec<u8>> },
     Step { index: usize, step: Step, reports: Vec<Report> },
     Bytes { downloaded: u64, total: u64 },
-    Applied { installed: Vec<Row>, icons: BTreeMap<String, Vec<u8>> },
+    Applied { queued: bool, installed: Vec<Row>, icons: BTreeMap<String, Vec<u8>> },
     Fetched { url: String, result: Result<String, String> },
 }
 
@@ -163,14 +163,14 @@ fn apply(setup: &Setup, queue: &[Pending], cancel: &AtomicBool, tx: &Sender<Mess
         let _ = tx.send(Message::Step { index, step, reports });
     }
     setup.update_library_tables();
-    let _ = tx.send(Message::Applied { installed: installed_rows(setup), icons: installed_icons(setup) });
+    let _ = tx.send(Message::Applied { queued: true, installed: installed_rows(setup), icons: installed_icons(setup) });
 }
 
 fn install_file(setup: &Setup, path: &Path, cancel: &AtomicBool, tx: &Sender<Message>) {
     let bytes = std::fs::read(path);
     if cancel.load(Ordering::Relaxed) {
         let _ = tx.send(Message::Step { index: 0, step: Step::Cancelled, reports: vec![Report::Info("Cancelled by you.".to_owned())] });
-        let _ = tx.send(Message::Applied { installed: installed_rows(setup), icons: installed_icons(setup) });
+        let _ = tx.send(Message::Applied { queued: false, installed: installed_rows(setup), icons: installed_icons(setup) });
         return;
     }
     let (mut manager, _) = setup.manager();
@@ -186,7 +186,7 @@ fn install_file(setup: &Setup, path: &Path, cancel: &AtomicBool, tx: &Sender<Mes
     }
     let _ = tx.send(Message::Step { index: 0, step, reports });
     setup.update_library_tables();
-    let _ = tx.send(Message::Applied { installed: installed_rows(setup), icons: installed_icons(setup) });
+    let _ = tx.send(Message::Applied { queued: false, installed: installed_rows(setup), icons: installed_icons(setup) });
 }
 
 pub fn spawn(pcm: &mut Pcm, job: Job) {
@@ -287,12 +287,14 @@ pub fn drain(s: &mut State) -> bool {
                     progress.reports.extend(reports);
                 }
             }
-            Message::Applied { installed, icons } => {
+            Message::Applied { queued, installed, icons } => {
                 pcm.installed_rows = installed;
                 pcm.installed_icons = super::decode_icons(&icons);
                 if let Some(progress) = pcm.progress.as_mut() {
-                    let mut steps = progress.steps.iter();
-                    pcm.pending.retain(|_| steps.next().is_some_and(|(_, step)| *step == Step::Cancelled));
+                    if queued {
+                        let mut steps = progress.steps.iter();
+                        pcm.pending.retain(|_| steps.next().is_some_and(|(_, step)| *step == Step::Cancelled));
+                    }
                     progress.finished = true;
                 }
                 reload = true;
