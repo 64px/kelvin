@@ -192,6 +192,8 @@ pub(super) struct Work {
     pub(super) stamp_ns: u64,
     pub(super) search_ns: u64,
     pub(super) rule_border_tiles: usize,
+    pub(super) tile_hits: usize,
+    pub(super) tile_misses: usize,
 }
 
 impl Work {
@@ -203,6 +205,8 @@ impl Work {
         self.stamp_ns += other.stamp_ns;
         self.search_ns += other.search_ns;
         self.rule_border_tiles += other.rule_border_tiles;
+        self.tile_hits += other.tile_hits;
+        self.tile_misses += other.tile_misses;
     }
 }
 
@@ -316,10 +320,12 @@ impl Field<'_> {
         let key = Key { world: self.request.world, net: self.request.net, partner: self.request.partner, probe, corner, ends: self.request.own.as_ref().map_or(0, |own| own.ends) };
         if let Some(kept) = self.store.get(&key) {
             self.work.tiles += 1;
+            self.work.tile_hits += 1;
             self.work.obstacles += kept.obstacles;
             self.work.stamped += kept.stamped;
             return kept.cells();
         }
+        self.work.tile_misses += 1;
         let Work { obstacles, stamped, .. } = self.work;
         let cells = self.raster(probe, corner, self.pitch, reach);
         self.store.keep(key, &cells, self.work.obstacles - obstacles, self.work.stamped - stamped);
