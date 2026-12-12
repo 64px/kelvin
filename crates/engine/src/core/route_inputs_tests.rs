@@ -158,3 +158,85 @@ fn plan_only_reports_without_changing_the_board() {
     assert_eq!(output["connections"].as_u64(), Some(3), "{output}");
     assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
 }
+
+#[test]
+fn a_pad_on_a_net_with_a_pour_beside_it_is_connected_by_a_via() {
+    let items = [outline((90.0,90.0),(120.0,110.0)),
+        pour(1,"GND","B.Cu",(90.0,90.0),(120.0,110.0)).replace("(fill yes", "(fill yes (island_removal_mode 1)"),
+        smd(1,(100.0,100.0),(1.0,1.0),"GND")].concat();
+    let (mut engine, file) = on_disk("plane-drop", &items, "", "{}");
+    let source = std::fs::read(&file).unwrap();
+    engine.apply_batch(&[call("zone.fill",json!({}))]).unwrap();
+    let report = run(&mut engine,json!({"timing":true}));
+    assert_eq!(report["routed"],1,"{report}");
+    assert_eq!(report["vias"],1,"{report}");
+    let mut total = 0.0;
+    for item in engine.design().pcb().tracks.iter() {
+        match item {
+            BoardTrack::Via(v) => assert!(super::pcb_route_limits::apart(v.pos,V2::new(100_000_000,100_000_000)) <= 2_500_000.0),
+            BoardTrack::Track(t) => total += super::pcb_route_limits::apart(t.start,t.end),
+        }
+    }
+    assert!(total>0.0 && total<=1_500_000.0,"{total}");
+    engine.save().unwrap();
+    let saved = std::fs::read(&file).unwrap();
+    let duplicate = crate::test_ref::scratch("plane-drop-repeat").join("b.kicad_pcb");
+    std::fs::write(&duplicate, source).unwrap();
+    std::fs::write(duplicate.with_extension("kicad_pro"), "{}").unwrap();
+    let mut again = Engine::open(&duplicate).unwrap();
+    again.apply_batch(&[call("zone.fill",json!({}))]).unwrap();
+    run(&mut again,json!({}));
+    again.save().unwrap();
+    assert!(std::fs::read(duplicate).unwrap() == saved, "the saved plane drop changed");
+    let found = super::route_critic_tests::drc(&file);
+    for code in ["UnconnectedItems","DanglingVia","DanglingTrack","Clearance","StarvedThermal"] {
+        assert_eq!(found.get(code).copied().unwrap_or_default(),0,"{found:?}");
+    }
+}
+
+#[test]
+fn the_reference_net_of_a_cell_over_a_split_plane_changes_across_the_split() {
+    let items = [outline((90.0,90.0),(120.0,110.0)),
+        pour(1,"GND","B.Cu",(90.0,90.0),(104.5,110.0)),
+        pour(2,"VDD","B.Cu",(105.5,90.0),(120.0,110.0))].concat().replace("(fill yes", "(fill yes (island_removal_mode 1)");
+    let (mut engine, _) = on_disk("plane-slot", &items, "", "{}");
+    engine.apply_batch(&[call("zone.fill",json!({}))]).unwrap();
+    let board = engine.design().pcb();
+    let map = super::pcb_route_auto::planes::PlaneMap::new(board);
+    let site = |x| V2::new(x*1_000_000,100_000_000);
+    assert_eq!(map.reference(F_CU,site(101)),board.find_net_by_name("GND").unwrap());
+    assert_eq!(map.reference(F_CU,site(105)),-1);
+    assert_eq!(map.reference(F_CU,site(109)),board.find_net_by_name("VDD").unwrap());
+}
+
+#[test]
+fn a_clock_that_must_not_split_a_plane_stays_open_where_a_signal_can_cross() {
+    let items = [outline((90.0,90.0),(120.0,110.0)),
+        pour(1,"GND","B.Cu",(90.0,90.0),(104.5,110.0)),
+        pour(2,"VDD","B.Cu",(105.5,90.0),(120.0,110.0)),
+        smd(1,(103.0,100.0),(1.0,1.0),"A"), smd(2,(107.0,100.0),(1.0,1.0),"A")].concat().replace("(fill yes", "(fill yes (island_removal_mode 1)");
+    let (mut engine, _) = on_disk("plane-crossing", &items, "", "{}");
+    engine.apply_batch(&[call("zone.fill",json!({}))]).unwrap();
+    let clock = run(&mut engine,json!({"nets":["A"],"vias":false,"intent_overrides":[{"net":"A","role":"clock"}]}));
+    assert_eq!(clock["routed"],0,"{clock}");
+    assert_eq!(clock["failed"].as_array().unwrap().len(),1,"{clock}");
+    assert!(engine.design().pcb().tracks.is_empty());
+    let signal = run(&mut engine,json!({"nets":["A"],"vias":false,"variants":false}));
+    assert_eq!(signal["routed"],1,"{signal}");
+    assert_eq!(signal["vias"],0);
+}
+
+#[test]
+fn an_obstructed_plane_drop_names_the_unrouted_pad() {
+    let items = [outline((90.0,90.0),(120.0,110.0)),
+        pour(1,"GND","B.Cu",(90.0,90.0),(120.0,110.0)).replace("(fill yes", "(fill yes (island_removal_mode 1)"),
+        smd(1,(100.0,100.0),(1.0,1.0),"GND"),rule_area("block","not_allowed",(98.0,98.0),(102.0,102.0))].concat();
+    let (mut engine, _) = on_disk("plane-blocked", &items, "", "{}");
+    engine.apply_batch(&[call("zone.fill",json!({}))]).unwrap();
+    let report = run(&mut engine,json!({}));
+    assert_eq!(report["routed"],0,"{report}");
+    assert_eq!(report["connections"],1,"{report}");
+    assert_eq!(report["failed"][0]["net"],"GND");
+    assert!(report["failed"][0]["reason"].as_str().unwrap().starts_with("NoPlaneSite:"),"{report}");
+    assert!(engine.design().pcb().tracks.is_empty());
+}

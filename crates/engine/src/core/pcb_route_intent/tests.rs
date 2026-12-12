@@ -111,3 +111,86 @@ fn an_override_beats_a_rule_and_a_rule_beats_inference() {
         engine.apply_batch(&[call("board.autoroute", json!({"intent_rev":original["intent_rev"], "intent_overrides":[{"net":"VBUS","role":"signal"}]}))]).is_err()
     );
 }
+
+#[test]
+fn a_net_that_may_be_mains_stops_the_run_until_confirmed() {
+    let text = part(1, "J1", 100, &[("HV_BUS", "passive")]) + &part(2, "J2", 110, &[("HV_BUS", "passive")]);
+    let mut engine = board("intent-hv", &text);
+    let plan = engine.apply_batch(&[call("board.autoroute", json!({"plan_only":true}))]).unwrap().output.remove(0);
+    assert_eq!(plan["blocking"][0]["net"], "HV_BUS");
+    let Err(reason) = engine.apply_batch(&[call("board.autoroute", json!({}))]) else { panic!("ran without confirmation") };
+    assert!(reason.to_string().contains("HV_BUS"));
+    let report = engine.apply_batch(&[call("board.autoroute", json!({"confirm_hv":["HV_BUS"]}))]).unwrap().output.remove(0);
+    assert_eq!(report["routed"], 1, "{report}");
+}
+
+#[test]
+fn the_pcb_pd2_250_volt_row_and_ovii_impulse_keep_the_larger_clearance() {
+    let text = part(1, "J1", 100, &[("+230V", "passive")]);
+    let found = query(&text);
+    assert_eq!(found["nets"][0]["clearance_mm"], 1.5);
+}
+
+#[test]
+fn a_class_clearance_larger_than_the_standard_is_never_lowered() {
+    let text = part(1, "J1", 100, &[("+230V", "passive")]);
+    let project = r#"{"net_settings":{"classes":[{"name":"Default","clearance":3.0}],"meta":{"version":5}}}"#;
+    let (engine, _) = crate::core::route_critic_tests::on_disk("intent-class", &text, "", project);
+    let found = engine.query("board.autoroute_intent", &json!({})).unwrap();
+    assert_eq!(found["nets"][0]["clearance_mm"], 3.0);
+}
+
+#[test]
+fn a_buck_node_is_found_by_its_inductor_diode_and_sw_pin() {
+    let text = part(1, "U1", 100, &[("F", "output"), ("VIN", "power_in")]).replacen("(pintype", r#"(pinfunction "SW") (pintype"#, 1)
+        + &part(2, "L1", 108, &[("F", "passive")])
+        + &part(3, "D1", 110, &[("F", "passive")]);
+    let found = query(&text);
+    assert_eq!(found["nets"][0]["role"], "switch_node");
+    assert_eq!(found["nets"][0]["hard"], true);
+    assert_eq!(found["nets"][0]["preferred_width_mm"]["F.Cu"], 0.5);
+}
+
+#[test]
+fn an_op_amp_input_is_analog_and_a_supply_pin_is_not() {
+    let text = part(1, "U1", 100, &[("X", "input"), ("VDD", "power_in")]).replace("(pintype", r#"(pinfunction "IN+") (pintype"#);
+    let found = query(&text);
+    assert_eq!(found["nets"][0]["role"], "power");
+    assert_eq!(found["nets"][1]["role"], "analog_sensitive");
+    assert_eq!(found["nets"][1]["hard"], false);
+}
+
+#[test]
+fn an_antenna_pad_net_is_rf_and_its_track_is_protected() {
+    let text = part(1, "J1", 100, &[("FEED", "passive")]).replace("Package_Test:P", "Antenna:Chip");
+    let found = query(&text);
+    assert_eq!(found["nets"][0]["role"], "rf_protected");
+    assert_eq!(found["nets"][0]["protect"], true);
+}
+
+#[test]
+fn a_capacitor_is_joined_to_its_pin_before_a_shorter_signal() {
+    let ic = part(1, "U1", 100, &[("GND", "power_in"), ("VDD", "power_in")]);
+    let cap = part(2, "C1", 104, &[("VDD", "passive"), ("GND", "passive")]);
+    let supply = part(3, "U2", 115, &[("VDD", "power_out"), ("GND", "power_in")]);
+    let signal = part(4, "J1", 103, &[("A", "passive")]).replace("103 100", "103 95") + &part(5, "J2", 103, &[("A", "passive")]).replace("103 100", "103 96.5");
+    let shorter_rail = part(6, "J3", 110, &[("VBUS", "power_in")]).replace("110 100", "110 95")
+        + &part(7, "J4", 110, &[("VBUS", "power_out")]).replace("110 100", "110 96.5");
+    let mut engine = board("cap-first", &(ic + &cap + &supply + &signal + &shorter_rail));
+    let output = engine.apply_batch(&[call("board.autoroute", json!({"nets":["A","VDD","VBUS"],"timing":true}))]).unwrap().output.remove(0);
+    let order = output["timing"]["route_order"].as_array().unwrap();
+    assert_eq!(order[0], "VDD", "{output}");
+    assert!(order.iter().any(|n| n == "VBUS"), "{output}");
+    let b = engine.design().pcb();
+    let net = b.find_net_by_name("VDD").unwrap();
+    let mut total = 0.0;
+    for item in b.tracks.iter() {
+        if let crate::pcb::track::BoardTrack::Track(track) = item
+            && track.net == net
+            && track.start.x.min(track.end.x) < 104_000_000
+        {
+            total += crate::core::pcb_route_limits::apart(track.start, track.end);
+        }
+    }
+    assert!((2_000_000.0..=3_000_000.0).contains(&total), "{total}");
+}

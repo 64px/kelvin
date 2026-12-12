@@ -215,3 +215,6 @@ pub(super) fn finish(
         .collect();
     Ok((kept, short))
 }
+
+#[cfg(test)]
+mod tests;
