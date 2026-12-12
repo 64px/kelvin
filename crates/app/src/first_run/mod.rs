@@ -648,7 +648,7 @@ impl State {
                 (true, added) => format!("Kelvin added to {added} agents"),
             };
             self.close_first_run(false);
-            self.toast_with_action(format!("Brought over from {name}"), agents, ("See report", Action::KicadImport));
+            self.say_with_action(format!("Brought over from {name}"), agents, ("See report", Action::KicadImport));
             return;
         }
         match project {
