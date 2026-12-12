@@ -647,7 +647,7 @@ impl Draft {
             .gap(GAP)
             .items_center()
             .child(cell(ICON_W, el().w(ICON_W).h(ICON_W).radius(radius::MARK).fill(swatch(item, sub))))
-            .child(cell(LAYER_W, Cut::Middle.text(name.clone()).font(ty::LABEL).color(c.ink).max_lines(1).help(name)))
+            .child(cell(LAYER_W, Cut::Middle.text(name).font(ty::LABEL).color(c.ink).max_lines(1)))
             .child(cell(TYPE_W, kind))
             .child(cell(MATERIAL_CELL, material))
             .child(cell(THICKNESS_W, thickness))
