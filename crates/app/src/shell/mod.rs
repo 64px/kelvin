@@ -679,7 +679,7 @@ pub struct State {
     Tab pub local_origins: [V2; 5],
     Tab pub imperial_unit: Units,
     Tab pub idle_units: [(Units, Units); 6],
-    Window pub workspace: Box<workspace::Workspace>,
+    Window pub workspace: Box<workspace::Workspace>, Tab pub split: Box<workspace::split::Split>,
     Tab pub sync: Box<workspace::sync::Sync>,
 }
 }
@@ -726,7 +726,8 @@ pub fn init() -> State {
     s.load_app_settings();
     s.check_first_run();
     if let (true, Some((width, height))) = (args.headless(), args.size) {
-        let [_, _, free_w, free_h] = frame::Frame::of(&s, [width, height]).free();
+        s.ui.window_size = [width, height];
+        let [_, _, free_w, free_h] = frame::Frame::of(&s, s.ui.window_size).free();
         for canvas in &mut s.canvases {
             canvas.set_viewport([f64::from(free_w), f64::from(free_h)]);
         }
@@ -988,7 +989,7 @@ impl State {
             local_origins: [V2::ZERO; 5],
             imperial_unit: Units::Inch,
             idle_units: [(Units::Mm, Units::Inch); 6],
-            workspace: Box::default(),
+            workspace: Box::default(), split: Box::default(),
             sync: Box::default(),
         }
     }
@@ -1101,6 +1102,7 @@ impl State {
         crate::dialogs::pcb::migrate_3d_models::after_load(self);
         self.start_first_save_backup();
         workspace::sync::baseline(self);
+        workspace::split_memory::restore(self);
         self.clear_checks_for_a_new_document();
         kelvin_engine::trace::mark("install: done");
     }
@@ -1705,19 +1707,16 @@ impl State {
         if self.ui.view == view {
             return;
         }
-        let split_open = self.workspace.split.on;
+        let split_open = self.split.on;
         workspace::split::on_view_chosen(self, view);
         tools::close_cards(self);
         tools::selection_tool(self);
         self.idle_units[self.ui.view as usize] = (self.doc.cursor.units, self.imperial_unit);
         (self.doc.cursor.units, self.imperial_unit) = self.idle_units[view as usize];
         self.ui.view = view;
-        if split_open {
-            workspace::split::settle(self, false);
-        }
+        if split_open { workspace::split::view_changed(self); }
         self.checks_follow_view(view);
         self.ui.marquee = None;
-        self.doc.selection = None;
         let marked = std::mem::take(&mut self.probe_other);
         let probe = marked && (!matches!(view, View::Schematic | View::Board) || self.cross_probing().cross_probing_on_selection);
         if probe && view == View::Schematic {
@@ -1954,6 +1953,7 @@ impl State {
         if self.ds.is_some() && drawing_sheet_editor::run(self, a) {
             return;
         }
+        if a == Action::RouteAutoroute { workspace::split::focus(self, View::Board); }
         let view = self.ui.view.canvas();
         if self.ui.view == View::Footprint && tools::pad_action(self, a) {
             return;
@@ -2130,7 +2130,7 @@ impl State {
                     self.symbol_pin_library(pinned);
                 }
             }
-            Action::NewTab | Action::NextTab | Action::PreviousTab | Action::SplitView | Action::SplitViewModel | Action::SplitSchematic3d | Action::SwapSplitSides | Action::FullWidthPane | Action::ToggleBoardCheck | Action::ToggleBom | Action::CopyCircuit | Action::PasteCircuit => workspace::run(self, a),
+            Action::NewTab | Action::NextTab | Action::PreviousTab | Action::SplitView | Action::FocusLeftHalf | Action::FocusRightHalf | Action::SplitViewModel | Action::SplitSchematic3d | Action::SwapSplitSides | Action::SplitWithSchematic | Action::SplitWithBoard | Action::SplitWith3d | Action::CloseSplit | Action::FullWidthPane | Action::ToggleBoardCheck | Action::ToggleBom | Action::CopyCircuit | Action::PasteCircuit => workspace::run(self, a),
             Action::ViewBoard => self.set_view(View::Board),
             Action::ViewSchematic => self.set_view(View::Schematic),
             Action::FootprintEditor => self.show_footprint_editor(),
@@ -3088,9 +3088,9 @@ pub(super) fn canvas_key(s: &State) -> Option<String> {
 
 fn proposal_card(s: &State, frame: &frame::Frame) -> Option<El> {
     let proposal = s.doc.agent.proposal.as_ref()?;
-    let [_, _, free_w, _] = frame.free();
+    let [_, _, free_w, _] = frame.focus_rect(s);
     let width = agent::CARD_W.min((free_w - 2.0 * space::EDGE).max(0.0));
-    Some(frame.pin_in_free(row().key("proposal-row").justify_center().child(agent::proposal(s, proposal, width)), Some(56.0), Some(space::EDGE), None, Some(space::EDGE)))
+    Some(frame.pin_in_focus(s, row().key("proposal-row").justify_center().child(agent::proposal(s, proposal, width)), Some(56.0), Some(space::EDGE), None, Some(space::EDGE)))
 }
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
@@ -3132,7 +3132,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             .children(dock::right(s, &frame).map(|r| r.tab_index(6)))
             .children(dock::bottom(s, &frame).map(|b| b.tab_index(7)))
             .children(dock::splitters(s, &frame))
-            .children(workspace::bom::view(s).map(|b| chrome_stop(frame.pin_in_free(row().key("bom-row").justify_center().child(b), None, Some(e), Some(e + 8.0), Some(e)), 7)));
+            .children(workspace::bom::view(s).map(|b| chrome_stop(frame.pin_in_focus(s, row().key("bom-row").justify_center().child(b), None, Some(e), Some(e + 8.0), Some(e)), 7)));
     }
     if !welcome {
         root = root.child(titlebar::view(s, cx, &frame));
@@ -3140,7 +3140,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let strips = !s.manager.shown && !welcome;
     let mut free_notices = col().key("free-notices").gap(8.0).items_center();
     let mut has_notice = false;
-    if let Some(bar) = find_bar::view(s) {
+    if let Some(bar) = find_bar::view(s, &frame) {
         free_notices = free_notices.child(bar.tab_index(2));
         has_notice = true;
     }
@@ -3160,9 +3160,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .children(strips.then(|| board_strip::row_of(s, &frame)).flatten().map(|strip| chrome_stop(strip, 2)))
         .children(strips.then(|| gerbview::strip::row_of(s, &frame)).flatten().map(|strip| chrome_stop(strip, 2)))
         .children(strips.then(|| viewer3d::strip::row_of(s, &frame)).flatten().map(|strip| chrome_stop(strip, 2)))
-        .children(has_notice.then(|| frame.pin_in_free(free_notices, Some(56.0), Some(0.0), None, Some(0.0))))
+        .children(has_notice.then(|| frame.pin_in_focus(s, free_notices, Some(56.0), Some(0.0), None, Some(0.0))))
         .children(proposal_card(s, &frame))
-        .children(agentbar::view(s).map(|bar| frame.pin_in_free(row().key("agent-bar-row").justify_center().child(bar.tab_index(2)), None, Some(0.0), Some(agent_bottom), Some(0.0))))
+        .children(agentbar::view(s).map(|bar| frame.pin_in_focus(s, row().key("agent-bar-row").justify_center().child(bar.tab_index(2)), None, Some(0.0), Some(agent_bottom), Some(0.0))))
         .children(history::popover(s, &frame).map(|p| chrome_stop(p, 7)))
         .child(frame.pin_in_free(col().key("notices").gap(8.0).items_end().children(crate::support::card(s)).child(toasts::view(s)), None, Some(e), Some(12.0), None))
         .children((!welcome).then(|| chrome_stop(rail::view(s, &frame), 8)))

@@ -187,7 +187,7 @@ pub fn panel(s: &State, now: f64) -> Option<El> {
         Some((on, rows, until)) if *on == canvas && now < *until => rows.clone(),
         _ => Vec::new(),
     };
-    let stored = s.ui.docks[dock::kind_of(s.ui.view)].filter_open;
+    let stored = dock::layout_of(s).filter_open;
     let expanded = stored || (!flashed.is_empty() && s.ui.panels && dock::stored_open(s, Side::Right));
     let all = rows.iter().all(|&r| r == Row::Locked || !filter.is_off(canvas, r));
     let mut header = row()
@@ -228,20 +228,19 @@ pub fn toggle_filter(s: &mut State) {
     if !has_panel(s) {
         return;
     }
-    let kind = dock::kind_of(s.ui.view);
     let hidden = !s.ui.panels || !dock::stored_open(s, Side::Right);
+    let opened = hidden || !dock::layout_of(s).filter_open;
     if hidden {
         dock::set_open(s, Side::Right, true, dock::via_of(s));
     }
-    s.ui.docks[kind].filter_open = hidden || !s.ui.docks[kind].filter_open;
+    dock::layout_mut(s).filter_open = opened;
     dock::save(s);
 }
 
 fn show(s: &mut State, view: View, open: bool) {
     s.set_view(view);
-    let kind = dock::kind_of(view);
-    s.ui.docks[kind].inspector = true;
-    s.ui.docks[kind].filter_open = open;
+    dock::layout_mut(s).inspector = true;
+    dock::layout_mut(s).filter_open = open;
     dock::reflect(s);
 }
 

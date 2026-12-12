@@ -204,9 +204,9 @@ fn kux_whenever_the_sheet_is_shown_its_highlight_is_the_current_one() {
             7 => s.focus_on_items(if next(2) == 0 { Vec::new() } else { vec![every[next(every.len())].1] }),
             _ => {
                 if split::showing_both(&s) {
-                    s.workspace.split.full = Some(View::Board);
+                    s.split.full = Some(View::Board);
                 } else {
-                    s.workspace.split.full = None;
+                    s.split.full = None;
                 }
             }
         }

@@ -97,5 +97,9 @@ pub fn look_bar(s: &State) -> El {
         .child(divider(s, "viewer3d-look-gap-2"))
         .child(capture(s, Action::V3dCaptureStill, &icons::CAMERA, blocked))
         .child(capture(s, Action::V3dCaptureTurntable, &icons::TURNTABLE, blocked));
-    row().key("viewer3d-look-place").pin(None, None, Some(space::EDGE), Some(space::EDGE)).child(bar)
+    let [_, _, width, height] = crate::shell::frame::Frame::of(s, s.ui.window_size).focus_rect(s);
+    let clearance = super::studio::navigator_clearance(viewer, (height * viewer.scale).round() as i32);
+    let tools = rune::memo::layout_size("viewer3d-look").map_or(crate::shell::workspace::split::MIN_HALF, |[w, _]| w);
+    let bottom = if width < tools + space::EDGE + clearance { clearance + space::EDGE } else { space::EDGE };
+    row().key("viewer3d-look-place").pin(None, None, Some(space::EDGE), Some(bottom)).child(bar)
 }

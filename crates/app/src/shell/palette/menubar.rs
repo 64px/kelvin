@@ -3,7 +3,6 @@
 use kelvin_engine::action::find_action;
 use kelvin_engine::i18n::DEFAULT_LABEL;
 use kelvin_render::pcb::HighContrastMode;
-
 use super::super::keymap::{Action, Preset, kicad_caps};
 use super::super::language;
 use super::super::model::Units;
@@ -25,7 +24,6 @@ pub enum Item {
 
 use Item::*;
 pub(in crate::shell) mod manager;
-
 pub struct Menu(pub &'static str, pub &'static [Item]);
 
 pub const STEP: &str = " \u{203a} ";
@@ -156,7 +154,7 @@ pub const BOARD: &[Menu] = &[
             ),
             Sep,
             A("common.Control.showFootprintBrowser"),
-            A("common.Control.show3DViewer"),
+            A("common.Control.show3DViewer"), S("Split View", &split::SPLIT_MENU),
             Sep,
             A("common.Control.zoomInCenter"),
             A("common.Control.zoomOutCenter"),
@@ -408,7 +406,7 @@ pub const SCHEMATIC: &[Menu] = &[
                 ],
             ),
             Sep,
-            A("common.Control.showSymbolBrowser"),
+            A("common.Control.showSymbolBrowser"), S("Split View", &split::SPLIT_MENU),
             Sep,
             A("common.Control.zoomInCenter"),
             A("common.Control.zoomOutCenter"),
@@ -473,8 +471,7 @@ pub const SCHEMATIC: &[Menu] = &[
         &[
             A("eeschema.InspectionTool.showBusSyntaxHelp"),
             Sep,
-            A("eeschema.InspectionTool.runERC"),
-            A("common.Checker.prevMarker"),
+            A("eeschema.InspectionTool.runERC"), A("common.Checker.prevMarker"),
             A("common.Checker.nextMarker"),
             A("common.Checker.excludeMarker"),
             Sep,
@@ -822,6 +819,8 @@ const CHECKS: &[&str] = &[
 
 pub(in crate::shell) use super::menu::bar::checked;
 
+mod split;
+pub(crate) use split::split_rows;
 pub const VIEWER3D: &[Menu] = &[
     Menu("File", &[A("3DViewer.Control.exportImage"), Sep, Close]),
     Menu("Edit", &[A("3DViewer.Control.copyToClipboard")]),
@@ -874,7 +873,7 @@ pub const VIEWER3D: &[Menu] = &[
             Sep,
             A("kelvin.Shell.showSidebar"),
             L("common.Control.showProperties", "Show Inspector"),
-            A("kelvin.Shell.showBottomPanel"),
+            A("kelvin.Shell.showBottomPanel"), S("Split View", &split::SPLIT_MENU),
         ],
     ),
     Menu("Preferences", &[A("3DViewer.Control.toggleRaytacing"), A("common.SuiteControl.openPreferences"), Sep, Language]),
@@ -969,7 +968,7 @@ pub(crate) const EXTRA_ZONE_DISPLAY_MODES: [&str; 2] = ["pcbnew.Control.zoneDisp
 pub const BUTTON: &str = "menu-bar";
 
 fn shown(s: &State, name: &str) -> bool {
-    !(EXTRA_ZONE_DISPLAY_MODES.contains(&name) && !s.ui.advanced.extra_zone_display_modes) && !(name == PCB_DESIGN_BLOCK_PANEL && !s.ui.advanced.enable_pcb_design_blocks)
+    split::offered(s, name) && !(EXTRA_ZONE_DISPLAY_MODES.contains(&name) && !s.ui.advanced.extra_zone_display_modes) && !(name == PCB_DESIGN_BLOCK_PANEL && !s.ui.advanced.enable_pcb_design_blocks)
 }
 
 fn item_row(s: &State, label: String, target: Target, checked: Option<bool>) -> Row {
@@ -1016,6 +1015,7 @@ fn menu_rows(s: &State, items: &'static [Item]) -> Vec<Row> {
                 let target = target_of(s, name).unwrap_or(Target::Menu(name));
                 let checked = match target {
                     Target::Command(action) if CHECKS.contains(&name) => checked(s, action),
+                    Target::Command(action) => split::paired(s, action),
                     _ => None,
                 };
                 rows.push(item_row(s, s.tr(label).to_owned(), target, checked));
