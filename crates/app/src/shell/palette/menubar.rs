@@ -1055,24 +1055,7 @@ pub fn bar_rows(s: &State) -> Vec<Row> {
     rows
 }
 
-pub fn groups(s: &State, q: &str) -> Vec<Group> {
-    let mut groups: Vec<Group> = bar(s)
-        .iter()
-        .map(|menu| {
-            let mut hits = Vec::new();
-            search::walk(s, q, "", menu.1, &mut hits);
-            Group { title: s.tr(menu.0).to_owned(), hits }
-        })
-        .filter(|g| !g.hits.is_empty())
-        .collect();
-    for group in &mut groups {
-        group.hits.sort_by(|a, b| b.score.cmp(&a.score));
-    }
-    if !q.trim().is_empty() {
-        groups.sort_by(|a, b| b.hits.first().map_or(0, |hit| hit.score).cmp(&a.hits.first().map_or(0, |hit| hit.score)));
-    }
-    groups
-}
+pub use search::groups;
 
 mod paths;
 mod search;

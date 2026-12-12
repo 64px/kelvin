@@ -352,7 +352,7 @@ pub fn view(s: &State, window: [f32; 2]) -> Option<El> {
         row()
             .key(format!("sheet-sync-page-{i}"))
             .h(24.0)
-            .px(10.0)
+            .px(crate::theme::step::S2H)
             .items_center()
             .radius(radius::ROW)
             .cursor(Cursor::Pointer)

@@ -598,16 +598,7 @@ Produce PCB")),
     ("craft-guides-long", |s| tools::gap_guides_scene(s, 100_250_000, 0, 3.0)),
     ("craft-guides-rows", |s| tools::gap_guides_scene(s, 1_000_000, 1, 24.0)),
     ("craft-rubber", |s| tools::sheet_scene_at(s, [129.54, 129.54], 12.0)),
-    ("move-ratsnest", |s| {
-        s.ui.view = View::Board;
-        s.engine_call(Call { command: "board.delete_items".into(), args: json!({ "tracks": true, "zones": true }) });
-        while s.connecting.is_some() {
-            s.take_connected();
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-        s.ui.toasts.clear();
-        tools::courtyard_scene(s);
-    }),
+    ("move-ratsnest", stage::move_ratsnest),
     ("move-track-ratsnest", |s| {
         s.ui.view = View::Board;
         while s.connecting.is_some() {

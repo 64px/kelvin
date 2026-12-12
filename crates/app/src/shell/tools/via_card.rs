@@ -82,3 +82,23 @@ pub fn view(s: &State) -> Option<El> {
         .child(col().children(rows));
     Some(panel)
 }
+
+pub(super) fn via_pair(s: &State) -> Option<(String, String)> {
+    let copper: Vec<&str> = s.doc.layers.iter().filter(|row| kelvin_engine::settings::layer_id::is_copper_layer(i32::from(row.id.0))).map(|row| row.name.as_str()).collect();
+    let top = copper.iter().find(|name| **name == "F.Cu").or_else(|| copper.first())?;
+    let bottom = copper.iter().find(|name| **name == "B.Cu").or_else(|| copper.last())?;
+    Some((top.to_string(), bottom.to_string()))
+}
+
+pub(super) fn activate_via_copper(s: &mut State) {
+    let active_copper = s.doc.layer(s.doc.active_layer).is_some_and(|row| kelvin_engine::settings::layer_id::is_copper_layer(i32::from(row.id.0)));
+    if active_copper {
+        return;
+    }
+    let Some(top) = s.doc.layers.iter().find(|row| kelvin_engine::settings::layer_id::is_copper_layer(i32::from(row.id.0))).map(|row| row.id) else { return };
+    let was = s.doc.layer(s.doc.active_layer).map(|row| row.name.clone());
+    s.doc.active_layer = top;
+    if let (Some(was), Some((top_name, bottom_name))) = (was, via_pair(s)) {
+        s.toast("Place Vias", format!("Vias use the copper pair {top_name}/{bottom_name}; the active layer was {was}."), false);
+    }
+}

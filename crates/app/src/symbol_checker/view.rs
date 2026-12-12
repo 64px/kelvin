@@ -162,7 +162,7 @@ fn counts_row(entries: &[Entry], c: &Colors) -> El {
             return;
         }
         let label = if count == 1 { format!("1 {word}") } else { format!("{count} {word}s") };
-        segments.push(row().gap(6.0).items_center().child(mark_el(mark, c)).child(text(label).font(ty::LABEL).color(c.ink_muted)));
+        segments.push(row().gap(crate::theme::step::S1H).items_center().child(mark_el(mark, c)).child(text(label).font(ty::LABEL).color(c.ink_muted)));
     };
     segment(Mark::Error, errors, "error");
     segment(Mark::Warning, warnings, "warning");

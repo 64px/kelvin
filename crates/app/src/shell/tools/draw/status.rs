@@ -35,7 +35,7 @@ pub fn status(s: &State, d: &Draw) -> String {
         };
     }
     if d.kind == Kind::Via {
-        return match via_pair(s) {
+        return match super::super::via_card::via_pair(s) {
             Some((top, bottom)) => format!("{name} · {top}/{bottom} · {next}"),
             None => format!("{name} · {next}"),
         };

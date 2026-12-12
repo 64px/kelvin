@@ -133,6 +133,8 @@ pub struct FieldsTable {
     pub columns: Vec<Column>,
     pub rows: Vec<Row>,
     pub total: usize,
+    total_known: bool,
+    total_key: String,
     pub settings: Map<String, Value>,
     pub scope: Scope,
     pub document: Option<String>,
@@ -210,6 +212,11 @@ impl FieldsTable {
         args
     }
 
+    fn unfiltered_key(&self) -> String {
+        let grouped: Vec<&str> = self.columns.iter().filter(|c| c.group_by).map(|c| c.name.as_str()).collect();
+        format!("{}|{:?}|{:?}|{}|{}|{}|{:?}|{}", self.scope.name(), self.document, self.page, self.grouping(), self.includes_dnp(), self.includes_excluded_from_bom(), grouped, self.variants.current)
+    }
+
     fn preset(&self) -> Value {
         let mut preset = self.settings.clone();
         let fields: Vec<Value> = self.columns.iter().map(|c| json!({ "name": c.name, "label": c.label, "show": c.show, "group_by": c.group_by })).collect();
@@ -249,6 +256,8 @@ impl State {
             columns: Vec::new(),
             rows: Vec::new(),
             total: 0,
+            total_known: false,
+            total_key: String::new(),
             settings: Map::new(),
             scope: Scope::All,
             document,
@@ -289,14 +298,18 @@ impl State {
     }
 
     pub fn fields_table_load(&mut self) {
-        let Some(result) = self.fields_table_query(true) else { return };
+        let Some(result) = self.fields_table_query(true, false) else { return };
         self.fields_table_fill(&result);
     }
 
-    fn fields_table_query(&mut self, with_columns: bool) -> Option<Value> {
+    fn fields_table_query(&mut self, with_columns: bool, unfiltered: bool) -> Option<Value> {
         let t = self.fields_table.as_ref()?;
         let mut args = t.query_args();
-        if with_columns && !t.columns.is_empty() {
+        if unfiltered {
+            let mut preset = t.preset();
+            preset["filter_string"] = json!("");
+            args["preset"] = preset;
+        } else if with_columns && !t.columns.is_empty() {
             args["preset"] = t.preset();
         }
         match self.engine.as_ref().map(|engine| engine.query("symbol.fields_table", &args))? {
@@ -348,13 +361,18 @@ impl State {
         t.active = (t.active.0.min(last_row), t.active.1.min(last_column));
         if t.filter.text.trim().is_empty() {
             t.total = t.rows.len();
+            t.total_known = true;
+            t.total_key = t.unfiltered_key();
         } else {
-            let mut args = t.query_args();
-            let mut preset = t.preset();
-            preset["filter_string"] = json!("");
-            args["preset"] = preset;
-            if let Some(Ok(result)) = self.engine.as_ref().map(|engine| engine.query("symbol.fields_table", &args)) {
-                table(self).total = result["rows"].as_array().map_or(0, Vec::len);
+            let key = t.unfiltered_key();
+            if !t.total_known || t.total_key != key {
+                if let Some(result) = self.fields_table_query(false, true) {
+                    let total = result["rows"].as_array().map_or(0, Vec::len);
+                    let t = table(self);
+                    t.total = total;
+                    t.total_key = key;
+                    t.total_known = true;
+                }
             }
         }
     }
@@ -633,7 +651,7 @@ impl State {
         match result {
             Ok(description) => {
                 t.say(format!("{} {description}.", if redo { "Redone:" } else { "Undone:" }), false);
-                let natural = self.fields_table_query(false);
+                let natural = self.fields_table_query(false, false);
                 let t = table(self);
                 if let Some(natural) = natural {
                     let names: Vec<&str> = natural["columns"].as_array().into_iter().flatten().filter_map(|c| c["name"].as_str()).collect();

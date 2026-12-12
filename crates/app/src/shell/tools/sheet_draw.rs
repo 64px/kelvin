@@ -11,7 +11,6 @@ use kelvin_engine::core::Call;
 use kelvin_engine::geom::V2;
 use kelvin_engine::geom::point_types::PT_END;
 use kelvin_engine::kiid::Kiid;
-use kelvin_engine::sch::screen::SchItem;
 use kelvin_render::Emphasis;
 use rune::{Drag, El, Key, LineCap, Mods, Phase, Shape, Tx, canvas, text};
 use serde_json::json;
@@ -27,8 +26,11 @@ use super::{Active, screen, world};
 
 mod preview;
 mod scenes;
+mod unfold;
 use preview::preview;
 pub use scenes::{scene_unfold, scene_next_unit, scene_drag, scene_drag_collision, scene_sheet_import_staged, scene_image_staged, scene_label_staged, scene_class_label_form, scene_sheet_pin_template, scene_sheet_from_file, scene_sheet_form, scene_sheet_pin, wire_zoom};
+pub use unfold::start_unfold;
+use unfold::unfold_start;
 
 fn staged(s: &mut State, command: &str, args: serde_json::Value) {
     s.engine_call(Call { command: command.into(), args });
@@ -214,26 +216,6 @@ impl Draw {
         self.placing.is_some() || self.staged.is_some() || self.unfold.is_some() || self.block.is_some()
     }
 
-    pub fn unfold_member(&self) -> Option<&str> {
-        self.unfold.as_ref().map(|unfold| unfold.member.as_str())
-    }
-
-    pub fn unfold_bus_label(&self, s: &State) -> Option<String> {
-        let unfold = self.unfold.as_ref()?;
-        let document = sheet_of(s).0?;
-        let design = s.engine.as_ref()?.design();
-        let doc = design.document(&document).ok()?;
-        let screen = design.screen(doc);
-        let line = screen.items.iter().find_map(|item| match item {
-            SchItem::Line(line) if line.uuid == unfold.bus => Some((line.start, line.end)),
-            _ => None,
-        })?;
-        screen.items.iter().find_map(|item| match item {
-            SchItem::Label(label) if label.text.pos == line.0 || label.text.pos == line.1 => Some(label.text.text.clone()),
-            _ => None,
-        })
-    }
-
     pub fn first_point(&self) -> Option<V2> {
         self.segments.first().map(|segment| segment.0).or_else(|| self.corners.first().copied())
     }
@@ -416,11 +398,6 @@ impl Draw {
         self.segments[n - 1].0 = second.1 - delta_first;
         self.segments[n - 2].1 = first.0 + delta_second;
     }
-}
-
-fn unfold_start(origin: V2, toward: V2) -> V2 {
-    let delta = toward - origin;
-    V2::new(origin.x + if delta.x < 0 { -BUS_ENTRY } else { BUS_ENTRY }, origin.y + if delta.y < 0 { -BUS_ENTRY } else { BUS_ENTRY })
 }
 
 fn nm(p: V2) -> [i64; 2] {
@@ -990,33 +967,6 @@ pub fn find_bus(s: &State) -> Option<(Kiid, V2)> {
         _ => None,
     }?;
     Some((chosen.uuid, pointer.unwrap_or(chosen.start)))
-}
-
-pub fn start_unfold(s: &mut State, bus: Kiid, member: String, at: V2) {
-    use kelvin_engine::geom::seg::Seg;
-    use kelvin_engine::sch::items::LineLayer;
-    use kelvin_engine::sch::screen::SchItem;
-    if s.ui.view != View::Schematic || s.sheets.is_none() {
-        return;
-    }
-    let origin = {
-        let Some(engine) = s.engine.as_ref() else { return };
-        let design = engine.design();
-        let Some(doc) = sheet_of(s).0.and_then(|name| design.document(&name).ok()) else { return };
-        let line = design.screen(doc).items.iter().find_map(|item| match item {
-            SchItem::Line(line) if line.uuid == bus && line.layer == LineLayer::Bus => Some((line.start, line.end)),
-            _ => None,
-        });
-        let Some((start, end)) = line else { return };
-        Seg::new(start, end).nearest_point(at)
-    };
-    super::take_over(s);
-    s.ui.inspector_open = false;
-    let mut tool = Draw::new(Kind::Wire);
-    tool.unfold = Some(Unfold { bus, member, at, origin });
-    tool.cursor = Some((at, false));
-    tool.track(at);
-    s.tools.active = Some(Active::SheetDraw(tool));
 }
 
 pub fn start_block(s: &mut State, block: String, sheet: bool) {

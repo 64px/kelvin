@@ -384,6 +384,7 @@ use rune::{Color, Cursor, Cx, El, Icon, KeyEvent, LiveText, TextEdit, Tx, Waker,
 use serde_json::json;
 
 pub use model::LayerId;
+pub(crate) use model::BoardChange;
 pub use stage::canvases;
 pub use viewer3d::{Viewer3dGpu, preview::slot as footprint_3d_slot};
 
@@ -3532,36 +3533,4 @@ pub(crate) fn modal_open(s: &State) -> bool {
     s.start_wizard.is_some() || s.setup.is_some() || s.manager.prompt.is_some() || s.rule_editor.is_some() || s.fields_table.is_some() || s.pin_table.is_some() || s.symbol_checker.is_some() || s.lib_properties.is_some() || s.pad_table.is_some() || s.fp_fields.is_some() || s.lib_links.is_some() || s.lib_fields.is_some() || s.simulator.as_ref().is_some_and(|simulator| simulator.expanded) || s.board_statistics.is_some() || s.embedded_files.is_some() || s.database_settings.is_some() || s.syntax_help.is_some() || s.image_converter.is_some() || s.pcm.is_some() || s.remote_symbols.is_some() || s.check_job.is_some() || s.render_job.is_some() || s.job_settings.is_some() || s.destination_dialog.is_some() || s.preferences.is_some() || s.library_tables.is_some() || s.configure_paths.is_some() || s.edit_advanced_config.is_some() || s.bom_dialog.is_some() || s.sim_model_dialog.is_some() || s.assign.is_some() || s.footprint_viewer.is_some() || s.symbol_viewer.is_some() || s.viewer3d.export_dialog.is_some() || s.viewer3d.models_panel.is_some()
 }
 
-impl State {
-    pub fn switch_project(&mut self, path: Option<PathBuf>) {
-        self.kill_plugin_processes();
-        let mut fresh = State::blank();
-        workspace::hand_app_to(self, &mut fresh);
-        *self = fresh;
-        let Some(path) = path else { return };
-        match self.waker.clone() {
-            Some(waker) => self.open_project(path, waker),
-            None => self.pending = Some(path),
-        }
-    }
-}
 
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) enum BoardChange {
-    None,
-    Items(Vec<Kiid>),
-    Whole,
-}
-
-impl BoardChange {
-    fn and(self, other: BoardChange) -> BoardChange {
-        match (self, other) {
-            (BoardChange::None, other) | (other, BoardChange::None) => other,
-            (BoardChange::Items(mut ids), BoardChange::Items(more)) => {
-                ids.extend(more);
-                BoardChange::Items(ids)
-            }
-            _ => BoardChange::Whole,
-        }
-    }
-}

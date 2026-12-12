@@ -786,6 +786,11 @@ pub(super) fn duplicate_outside(s: &State, m: &Move) -> bool {
     lo.x + m.shown.x < outline.left() || lo.y + m.shown.y < outline.top() || hi.x + m.shown.x > outline.right() || hi.y + m.shown.y > outline.bottom()
 }
 
+pub(super) fn duplicating_status(s: &State, m: &Move) -> String {
+    let warn = if duplicate_outside(s, m) { " · outside the board outline" } else { "" };
+    format!("Duplicate · click to place the copy{warn} · Esc cancels the duplicate")
+}
+
 fn carry_overlay(s: &State, m: &Move) -> Vec<El> {
     let Some((cursor, _)) = m.cursor else { return Vec::new() };
     if m.shown == V2::ZERO {
