@@ -245,3 +245,27 @@ fn restore_rejects_changes_to_the_snapshot_or_the_files_present_and_missing_at_o
     assert!(history.restore_offer(&offer, &disk).unwrap_err().contains("refresh"));
     assert_eq!(std::fs::read_to_string(dir.join("board.kicad_sch")).unwrap(), "edit2");
 }
+
+#[test]
+fn restore_and_rollback_refuse_a_link_to_an_unrelated_directory() {
+    let temp = Temp::new();
+    let dir = project(&temp);
+    let history = LocalHistory::new(&dir);
+    write(&dir, "parts/other.kicad_sch", "draft");
+    assert!(snapshot_of(&dir, "draft"));
+    let outside = temp.path().join("outside");
+    std::fs::rename(dir.join("parts"), &outside).unwrap();
+    write(&outside, "other.kicad_sch", "keep");
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&outside, dir.join("parts")).unwrap();
+    #[cfg(windows)]
+    assert!(Command::new("cmd").current_dir(&dir).args(["/d", "/c", "mklink", "/J", "parts", "..\\outside"]).status().unwrap().success());
+    let error = history.restore_commit(&history.head_hash()).unwrap_err();
+    assert!(error.contains("Restore path is a link"), "{error}");
+    let backup = dir.join("_restore_backup_test");
+    write(&backup, "original", "original");
+    let to = dir.join("parts/other.kicad_sch");
+    let error = super::local_history::rollback(&[(to, Some(backup.join("original")))], &backup, std::io::Error::other("interrupted")).unwrap_err();
+    assert!(error.contains("rollback failed") && error.contains("Restore path is a link"), "{error}");
+    assert_eq!(std::fs::read_to_string(outside.join("other.kicad_sch")).unwrap(), "keep");
+}

@@ -1037,3 +1037,15 @@ KiCad has no bound in these four readers; it crashes or does not answer. The orc
 - Test: `a_destructive_default_has_no_enter_binding` (`crates/app/src/shell/confirm_tests.rs`).
 - Outputs: no file Kelvin writes differs and no number or order in an output differs. Only which reply Enter picks in a dialog whose default reply discards work differs.
 - Decided: 2026-12-10, package U2e (owner decision 1), through the U-2 lead; confirmed by the orchestrator (rule 37).
+
+### Local history restore protects unrelated files
+
+- Lane: independent card 01
+- Reason class: loses or corrupts work
+- KiCad source: `common/local_history.cpp`, lines 2448 to 2507, `RestoreCommit`
+- KiCad does: removes an existing `_restore_temp` tree, uses `_restore_discard` for rollback and removes the backups even if rollback fails.
+- Kelvin does: `restore_locked` and `overlay_snapshot` in `crates/engine/src/vcs/local_history.rs` reserve private directories, reject links and roll back only attempted replacements. Backups survive a failure. The CLI checks the offer again under the history lock.
+- Why: the audit lost a user's notes and overwrote a newer edit. A failed rollback could also destroy the last copy.
+- Test: `an_interrupted_restore_rolls_back_new_and_replaced_files_without_touching_old_scratch_names`, `a_restore_whose_rollback_fails_keeps_the_originals_and_names_their_folder`, `restore_and_rollback_refuse_a_link_to_an_unrelated_directory` and `restore_rejects_changes_to_the_snapshot_or_the_files_present_and_missing_at_offer_time`.
+- Outputs: successful restores copy the same snapshot bytes. Only scratch paths, retained backups and conflict handling differ.
+- Decided: 2026-12-12, orchestrator approval in BATCH at 23:50 UTC.

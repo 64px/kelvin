@@ -105,6 +105,7 @@ pub(super) fn collect_project_files(project: &Path) -> Vec<PathBuf> {
                 continue;
             }
             let Ok(kind) = entry.file_type() else { continue };
+            if kind.is_dir() && check_restore_path(path, &entry.path()).is_err() { continue; }
             if kind.is_dir() {
                 collect(&entry.path(), false, files);
             } else if kind.is_file() && name != "fp-info-cache" && is_kicad_project_file(&name) {
@@ -373,7 +374,7 @@ impl LocalHistory {
                     continue;
                 }
                 let Ok(kind) = entry.file_type() else { continue };
-                if kind.is_dir() {
+                if kind.is_dir() && check_restore_path(dir, &entry.path()).is_ok() {
                     find(&entry.path(), found);
                 } else if kind.is_file() && name.starts_with('~') && name.ends_with(".lck") && !crate::project::lockfile::is_held_by_this_user(&entry.path()) {
                     found.push(entry.path());
@@ -405,6 +406,7 @@ impl LocalHistory {
     }
 
     pub(super) fn restore_locked(&self, hash: &str, left_alone: &[String], expected: Option<&BTreeMap<String, Option<String>>>) -> Result<(), String> {
+        check_restore_path(&self.project, &self.project).map_err(|error| error.to_string())?;
         let locked = self.locked_files();
         if !locked.is_empty() {
             let list: String = locked.iter().map(|file| format!("\n  - {}", file.display())).collect();
@@ -419,7 +421,9 @@ impl LocalHistory {
         }
         let temp = reserve_directory(&self.project, "temp")?;
         let result = self.overlay_snapshot(hash, left_alone, expected, &temp.join("files"));
-        let _ = crate::fs_retry::remove_dir_all(&temp);
+        if check_restore_path(&self.project, &temp).is_ok() {
+            let _ = crate::fs_retry::remove_dir_all(&temp);
+        }
         result?;
         let result_files = collect_project_files(&self.project);
         self.commit_snapshot_locked(&result_files, &format!("Restored from {hash}"));
@@ -446,11 +450,10 @@ impl LocalHistory {
             let to = self.project.join(&relative);
             let saved = backup.join(&relative);
             let install = || -> std::io::Result<()> {
-                for path in to.ancestors().take_while(|path| *path != self.project) {
-                    if path.symlink_metadata().is_ok_and(|metadata| metadata.is_symlink()) {
-                        return Err(std::io::Error::other(format!("Restore path is a symbolic link: {}", path.display())));
-                    }
-                }
+                let source = temp.join(relative);
+                check_restore_path(&self.project, &source)?;
+                check_restore_path(&self.project, &to)?;
+                check_restore_path(&self.project, &saved)?;
                 let present = to.try_exists()?;
                 if present {
                     if !to.is_file() {
@@ -461,7 +464,7 @@ impl LocalHistory {
                 }
                 std::fs::create_dir_all(to.parent().unwrap())?;
                 replaced.push((to.clone(), present.then_some(saved)));
-                crate::atomic_file::copy(&temp.join(relative), &to)
+                crate::atomic_file::copy(&source, &to)
             };
             if let Err(error) = install() {
                 return rollback(&replaced, &backup, error);
@@ -469,6 +472,32 @@ impl LocalHistory {
         }
         Ok(())
     }
+}
+
+fn check_restore_path(root: &Path, path: &Path) -> std::io::Result<()> {
+    let relative = path.strip_prefix(root).map_err(std::io::Error::other)?;
+    if relative.components().any(|part| !matches!(part, std::path::Component::Normal(_))) {
+        return Err(std::io::Error::other("Invalid restore path"));
+    }
+    for entry in path.ancestors() {
+        match entry.symlink_metadata() {
+            Ok(metadata) => {
+                #[cfg(windows)]
+                let linked = std::os::windows::fs::MetadataExt::file_attributes(&metadata) & 0x400 != 0;
+                #[cfg(not(windows))]
+                let linked = metadata.is_symlink();
+                if linked {
+                    return Err(std::io::Error::other(format!("Restore path is a link: {}", entry.display())));
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+        if entry == root {
+            break;
+        }
+    }
+    Ok(())
 }
 
 fn reserve_directory(project: &Path, kind: &str) -> Result<PathBuf, String> {
@@ -492,10 +521,11 @@ fn reserve_directory(project: &Path, kind: &str) -> Result<PathBuf, String> {
 pub(super) fn rollback(replaced: &[(PathBuf, Option<PathBuf>)], backup: &Path, cause: std::io::Error) -> Result<(), String> {
     let mut failure = None;
     for (to, saved) in replaced.iter().rev() {
-        let result = match saved {
-            Some(path) => crate::atomic_file::copy(path, to),
+        let project = backup.parent().expect("restore backups belong to a project");
+        let result = check_restore_path(project, to).and_then(|_| match saved {
+            Some(path) => check_restore_path(project, path).and_then(|_| crate::atomic_file::copy(path, to)),
             None => std::fs::remove_file(to).or_else(|error| if error.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(error) }),
-        };
+        });
         if let Err(error) = result {
             failure = Some(error);
         }
@@ -505,8 +535,14 @@ pub(super) fn rollback(replaced: &[(PathBuf, Option<PathBuf>)], backup: &Path, c
 }
 
 fn relative_files(root: &Path, dir: &Path, found: &mut BTreeSet<String>) -> std::io::Result<()> {
+    check_restore_path(root.parent().unwrap(), dir)?;
     for entry in std::fs::read_dir(dir)? {
         let entry = entry?;
+        check_restore_path(root, &entry.path())?;
+        let name = entry.file_name().into_string().map_err(|_| std::io::Error::other("Invalid restore name"))?;
+        if name.contains(['\\', ':']) || dir == root && is_restore_protected_entry(&name.to_ascii_lowercase()) {
+            return Err(std::io::Error::other(format!("Invalid restore name: {name}")));
+        }
         let kind = entry.file_type()?;
         if kind.is_dir() {
             relative_files(root, &entry.path(), found)?;
