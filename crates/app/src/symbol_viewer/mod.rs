@@ -1,3 +1,4 @@
+use crate::shell::feedback::Kind;
 // Port of KiCad 10.0.8 eeschema/symbol_viewer_frame.cpp (ReCreateLibList, ReCreateSymbolList, ClickOnLibList, ClickOnSymbolList, SetSelectedSymbol,
 // SelectNextSymbol, SelectPreviousSymbol, onSelectSymbolUnit, onSelectSymbolBodyStyle, updatePreviewSymbol, updateUnitChoice, updateBodyStyleChoice,
 // DisplayLibInfos, OnCharHook) and eeschema/tools/symbol_editor_control.cpp (AddSymbolToSchematic) in Kelvin's look.
@@ -321,7 +322,7 @@ impl State {
         let Some(lib_id) = viewer.lib_id() else { return };
         let (unit, body_style) = (viewer.unit, viewer.body_style);
         if self.sheets.is_none() {
-            self.toast(TITLE, "No schematic currently open.", false);
+            self.say(Kind::Refusal { near: None }, TITLE, "No schematic currently open.");
             return;
         }
         self.symbol_viewer = None;

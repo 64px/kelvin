@@ -1,3 +1,4 @@
+use crate::shell::feedback::Kind;
 // Port of KiCad 10.0.8 pcbnew/footprint_viewer_frame.cpp (ReCreateLibraryList, ReCreateFootprintList, ClickOnLibList,
 // ClickOnFootprintList, SelectAndViewFootprint, AddFootprintToPCB, OnCharHook) in Kelvin's look.
 
@@ -368,7 +369,7 @@ impl State {
     pub fn fpv_add_to_board(&mut self) {
         let Some(lib_id) = self.footprint_viewer.as_ref().and_then(|viewer| viewer.lib_id()) else { return };
         if self.engine.as_ref().is_none_or(|engine| engine.design().board.is_none()) {
-            self.toast(TITLE, "No board currently open.", false);
+            self.say(Kind::Refusal { near: None }, TITLE, "No board currently open.");
             return;
         }
         self.footprint_viewer = None;

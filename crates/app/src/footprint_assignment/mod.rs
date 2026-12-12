@@ -1,3 +1,4 @@
+use crate::shell::feedback::Kind;
 // Port of KiCad 10.0.8 cvpcb/cvpcb_mainframe.cpp (the symbol, footprint and library lists, the filters, the status line,
 // SaveFootprintAssociation) and cvpcb/tools/cvpcb_association_tool.cpp over the engine's footprint assignment model.
 
@@ -155,12 +156,12 @@ impl State {
         let netlist = match read_components(engine) {
             Ok(netlist) => netlist,
             Err(error) => {
-                self.toast(TITLE, self.refusal_words(&error), false);
+                self.say(Kind::Refusal { near: None }, TITLE, self.refusal_words(&error));
                 return false;
             }
         };
         if netlist.components.is_empty() {
-            self.toast(TITLE, "The schematic has no symbol to assign a footprint to.", false);
+            self.say(Kind::Refusal { near: None }, TITLE, "The schematic has no symbol to assign a footprint to.");
             return false;
         }
         let original = netlist.components.iter().map(|component| component.fpid.format()).collect();

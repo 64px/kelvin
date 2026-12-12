@@ -1,3 +1,4 @@
+use crate::shell::feedback::Kind;
 // Port of KiCad 10.0.8 eeschema/dialogs/dialog_lib_fields_table.cpp: the fields of the library with Show, the filter, the scope, the sort, the edit of a cell, Add Field, Rename Field, Remove Field, OK and Apply.
 
 pub mod scenes;
@@ -320,7 +321,7 @@ impl LibFields {
 impl State {
     pub fn open_lib_fields(&mut self, related: bool) {
         let Some((library, symbol)) = self.symbol_library_target() else {
-            self.toast(TITLE, "Select a library first.", false);
+            self.say(Kind::Refusal { near: None }, TITLE, "Select a library first.");
             return;
         };
         let scope = if related && symbol.is_some() { Scope::Related } else { Scope::Whole };

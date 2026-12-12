@@ -1,3 +1,4 @@
+use crate::shell::feedback::Kind;
 // Port of KiCad 10.0.8 eeschema/dialogs/dialog_remote_symbol_config.cpp (the provider list, Add / Update, Remove, Refresh Metadata, Sign Out, destination, prefix, library table choice, Reset to Defaults, OK) and the sign-in and Sign Out of eeschema/widgets/panel_remote_symbol.cpp.
 // Forced by Rune: the Configure button of the panel in `remote_panel` opens this form.
 
@@ -338,7 +339,7 @@ impl State {
         tx.open_folder(options, move |s: &mut State, result, _| match result {
             Ok(Some(path)) => s.remote_symbols_choose_destination(&path),
             Ok(None) => {}
-            Err(error) => s.toast("No file dialog", error.to_string(), false),
+            Err(error) => s.say(Kind::Refusal { near: None }, "No file dialog", error.to_string()),
         });
     }
 

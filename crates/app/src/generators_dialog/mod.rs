@@ -1,3 +1,4 @@
+use crate::shell::feedback::Kind;
 // Port of KiCad 10.0.8 pcbnew/dialogs/dialog_generators.cpp (DIALOG_GENERATORS: one page for each generator name titled "<name> (<count>)", the columns of GetRowData, OnItemSelected, OnRebuildSelectedClick, OnRebuildTypeClick, OnRebuildAllClick) and pcbnew/tools/generator_tool.cpp (the modeless manager dialog).
 
 pub mod scenes;
@@ -53,7 +54,7 @@ impl State {
 
     pub fn open_generators_dialog(&mut self) {
         if self.engine.as_ref().and_then(|engine| engine.design().board.as_ref()).is_none_or(|(_, board)| board.generators.is_empty()) {
-            self.toast(TITLE, "The board has no generators.", false);
+            self.say(Kind::Refusal { near: None }, TITLE, "The board has no generators.");
             return;
         }
         if self.generators_dialog.is_none() {

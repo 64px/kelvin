@@ -1,3 +1,4 @@
+use crate::shell::feedback::Kind;
 // Port of KiCad 10.0.8 common/tool/embed_tool.cpp (EMBED_TOOL: AddFile, RemoveFile, GetFileList) and the extract action of common/tool/actions.cpp: the dialog that lists the embedded files of the board or the schematic and adds, removes and extracts them.
 
 pub mod scenes;
@@ -127,7 +128,7 @@ impl State {
             (View::Symbol, Some(_)) if self.symbol_editor.open.is_some() => Target::Symbol(self.symbol_editor.open.clone().unwrap_or_default()),
             (View::Footprint, Some(_)) if self.footprint_editor.open.is_some() => Target::Footprint(self.footprint_editor.open.clone().unwrap_or_default()),
             _ => {
-                self.toast(TITLE, "Open a board or a schematic first.", false);
+                self.say(Kind::Refusal { near: None }, TITLE, "Open a board or a schematic first.");
                 return;
             }
         };

@@ -12,6 +12,7 @@ use crate::shell::keymap::Action;
 use crate::shell::palette::menu::{Menu, Pick, Row as MenuItem};
 use crate::shell::State;
 use crate::vcs::{MenuAction, MenuRow, Mark, Section, tree_entry};
+use crate::shell::feedback::Kind;
 
 pub struct Row {
     pub item: TreeItem,
@@ -187,7 +188,7 @@ pub fn drawing_sheet_to_edit(s: &State) -> Option<PathBuf> {
 pub fn edit_drawing_sheet(s: &mut State) {
     let path = drawing_sheet_to_edit(s);
     if let Err(error) = start_drawing_sheet_editor(path.as_deref()) {
-        s.toast("Drawing Sheet Editor", format!("Could not start the drawing sheet editor: {error}"), false);
+        s.say(Kind::Refusal { near: None }, "Drawing Sheet Editor", format!("Could not start the drawing sheet editor: {error}"));
     }
 }
 
@@ -228,7 +229,7 @@ pub fn activate(s: &mut State, path: &Path) {
         FileKind::JobsetFile => super::jobset::open(s, &path),
         FileKind::DrawingSheet => {
             if let Err(error) = start_drawing_sheet_editor(Some(&path)) {
-                s.toast("Drawing Sheet Editor", format!("Could not start the drawing sheet editor: {error}"), false);
+                s.say(Kind::Refusal { near: None }, "Drawing Sheet Editor", format!("Could not start the drawing sheet editor: {error}"));
             }
         }
         _ => launch(&path),

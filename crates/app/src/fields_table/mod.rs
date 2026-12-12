@@ -1,3 +1,4 @@
+use crate::shell::feedback::Kind;
 // Port of KiCad 10.0.8 eeschema/dialogs/dialog_symbol_fields_table.cpp: the Edit tab of the symbol fields table, with its view controls (Show, Group by), the filter, the scope, Group symbols, the column sort, and the edit of a cell.
 
 mod export;
@@ -240,7 +241,7 @@ impl FieldsTable {
 impl State {
     pub fn open_fields_table(&mut self) {
         if self.engine.as_ref().is_none_or(|engine| engine.design().schematic.is_none()) {
-            self.toast(TITLE, "Open a project with a schematic first.", false);
+            self.say(Kind::Refusal { near: None }, TITLE, "Open a project with a schematic first.");
             return;
         }
         let (document, page) = form::sheet_of(self);

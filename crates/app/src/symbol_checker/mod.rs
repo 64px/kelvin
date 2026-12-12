@@ -1,3 +1,4 @@
+use crate::shell::feedback::Kind;
 // Port of KiCad 10.0.8 eeschema/tools/sch_inspection_tool.cpp (SCH_INSPECTION_TOOL::CheckSymbol: the messages of CheckLibSymbol in an HTML message box titled "Symbol Warnings", or the information "No symbol issues found.") for the symbol editor: Inspect > Symbol Checker.
 
 pub mod scenes;
@@ -87,7 +88,7 @@ impl State {
                 self.symbol_checker = Some(Box::new(SymbolChecker { lines, kit: kit(&self.theme.c) }));
                 self.ui.palette_open = false;
             }
-            Some(Err(error)) => self.toast("Symbol Checker", error.to_string(), false),
+            Some(Err(error)) => self.say(Kind::Refusal { near: None }, "Symbol Checker", error.to_string()),
             None => {}
         }
     }

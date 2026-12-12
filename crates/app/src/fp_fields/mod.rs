@@ -1,3 +1,4 @@
+use crate::shell::feedback::Kind;
 // Port of KiCad 10.0.8 pcbnew/dialogs/dialog_footprint_properties_fp_editor.cpp and pcbnew/dialogs/dialog_footprint_properties.cpp (the Fields page: the grid of PCB_FIELDS_GRID_TABLE with Add Field and Delete Field, OK and Cancel) for the footprint editor and for a footprint of the board.
 
 pub mod scenes;
@@ -164,7 +165,7 @@ impl State {
             return;
         }
         let Some(document) = self.footprint_editor.open.clone() else {
-            self.toast(TITLE, "Open a footprint first.", false);
+            self.say(Kind::Refusal { near: None }, TITLE, "Open a footprint first.");
             return;
         };
         self.show_fp_fields(document, None);
@@ -178,7 +179,7 @@ impl State {
         });
         match found {
             Some((reference, held)) => self.show_fp_fields(reference, Some(held)),
-            None => self.toast(TITLE, "Select a footprint first.", false),
+            None => self.say(Kind::Refusal { near: None }, TITLE, "Select a footprint first."),
         }
     }
 
@@ -186,7 +187,7 @@ impl State {
         let rows = match load(self, &document, board.as_ref()) {
             Ok(rows) => rows,
             Err(reason) => {
-                self.toast(TITLE, reason, false);
+                self.say(Kind::Refusal { near: None }, TITLE, reason);
                 return;
             }
         };

@@ -1,3 +1,4 @@
+use crate::shell::feedback::Kind;
 // Port of KiCad 10.0.8 3d-viewer/3d_canvas/eda_3d_canvas.cpp (SetView3D, the mouse handlers, DisplayStatus),
 // common/gal/hidpi_gl_3D_canvas.cpp (OnMouseMoveCamera, OnMouseWheelCamera), 3d-viewer/3d_viewer/tools/
 // eda_3d_controller.cpp (the actions of the 3D viewer), 3d-viewer/3d_viewer/eda_3d_viewer_frame.cpp (LoadSettings,
@@ -632,7 +633,7 @@ impl State {
                 let warning = built.warning.clone();
                 viewer.built = Some(built);
                 if let Some(warning) = warning {
-                    self.toast("3D view", warning, false);
+                    self.say(Kind::Info, "3D view", warning);
                 }
             }
             Err(message) => viewer.failed = Some(message),

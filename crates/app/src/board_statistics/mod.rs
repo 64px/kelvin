@@ -1,3 +1,4 @@
+use crate::shell::feedback::Kind;
 // Port of KiCad 10.0.8 pcbnew/dialogs/dialog_board_statistics.cpp (DIALOG_BOARD_STATISTICS: the three options, the report, saveReportClicked) and pcbnew/tools/board_inspection_tool.cpp (ShowBoardStatistics): Inspect > Board Statistics.
 
 pub mod scenes;
@@ -40,7 +41,7 @@ fn statistics(s: &mut State) -> &mut BoardStatistics {
 impl State {
     pub fn open_board_statistics(&mut self) {
         let Some(board) = self.engine.as_ref().filter(|engine| engine.design().board.is_some()) else {
-            self.toast(TITLE, "Open a project with a board first.", false);
+            self.say(Kind::Refusal { near: None }, TITLE, "Open a project with a board first.");
             return;
         };
         let file = board.design().file(DocId::Board).to_path_buf();
