@@ -41,3 +41,6 @@ Resume from this file.
 - W1C in batch 3: macOS `application:openURLs:` code needs a Mac compile and the by-hand proofs (SHELL-04, -06, -07). Its tests: 20 passed on seat-app2, three new ones seen failing when broken.
 
 Batch 5 sent 2026-12-12: W5A, W4A, rail text under Selection Filter fixed. Tests on int/W 82dae45a3: lib 9 passed, bin 1104 passed, 0 failed, 92 ignored; all gates 0 after docs/feedback-allow.txt took the two new v02 counts (palette/form_export.rs 3 to 6, shell/plugin_runner.rs 19 to 20). Batch 6 (W4B) must move those new calls to say().
+
+Batch 6, 2026-12-12: W4B with lead fixes, v02 b471445f1 merged, two faults from the orchestrator fixed (tool hint under the context menu, one-step history timeline; both tests seen failing). Tests on int/W ffaa14a71: lib 9 passed, bin 1106 passed, 0 failed, 92 ignored; all gates 0, feedback 0 calls. W5B resumed in its thread; W5C after it.
+Batch 6 sent after merging v02 (U-1 batch 7): lib 9 passed, bin 1108 passed, 0 failed, 92 ignored; all gates 0.

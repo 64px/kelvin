@@ -10,6 +10,7 @@ use super::super::State;
 use super::export::button;
 use super::inspect::scale;
 use crate::theme::{motion, radius, space, text as ty};
+use crate::shell::feedback::Kind;
 
 const SCOPES: [&str; 3] = ["Active layer", "All layers", "All visible layers"];
 const LABEL_W: f32 = 64.0;
@@ -83,7 +84,7 @@ impl State {
         let (x, y, rotation) = match values {
             Ok(values) => values,
             Err(message) => {
-                self.toast("Layers Display Parameters", &message, false);
+                self.say(Kind::Refusal { near: None }, "Layers Display Parameters", &message);
                 return;
             }
         };

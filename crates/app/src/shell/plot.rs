@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 
 use super::palette::form::{ExportSpec, Form, JobOption, JobSpec, no_preview, Runner, Task, Written};
 use super::{State, View};
+use crate::shell::feedback::Kind;
 
 const IU_PER_MM: f64 = 10_000.0;
 
@@ -244,11 +245,11 @@ impl State {
             return;
         }
         if self.ui.view != View::Schematic {
-            self.toast("Plot", "Open the schematic or the board to plot it.", false);
+            self.say(Kind::Refusal { near: None }, "Plot", "Open the schematic or the board to plot it.");
             return;
         }
         let Some(form) = Form::of_export(self, &SPEC) else {
-            self.toast("Plot", "The project has no schematic.", false);
+            self.say(Kind::Refusal { near: None }, "Plot", "The project has no schematic.");
             return;
         };
         self.ui.palette_open = true;

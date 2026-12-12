@@ -5,6 +5,7 @@ use kelvin_render::Camera;
 use rune::{ClipboardContent, ClipboardImage, Tx};
 
 use super::{SHEET, State};
+use crate::shell::feedback::Kind;
 
 const PIXELS_PER_INCH: f64 = 300.0;
 const LONGEST_SIDE: f64 = 5600.0;
@@ -30,9 +31,9 @@ impl State {
         match ClipboardImage::from_png(png) {
             Some(picture) => {
                 tx.copy_rich(ClipboardContent::default().with_image(picture));
-                self.toast(NAME, "The drawing of the sheet is on the clipboard.", false);
+                self.say(Kind::Info, NAME, "The drawing of the sheet is on the clipboard.");
             }
-            None => self.toast(NAME, "The image could not be copied to the clipboard.", false),
+            None => self.say(Kind::Refusal { near: None }, NAME, "The image could not be copied to the clipboard."),
         }
     }
 }

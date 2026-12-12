@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 use crate::shell::State;
 use crate::theme::{radius, space, text as ty};
+use crate::shell::feedback::Kind;
 
 const FILE: &str = "kelvin.json";
 const RUNNING: &str = env!("CARGO_PKG_VERSION");
@@ -133,7 +134,7 @@ pub fn notice(s: &State) -> Option<El> {
             .help("Open the release page in the browser")
             .on_press(move |s: &mut State| {
                 if !crate::remote_symbols::open_in_browser(&page) {
-                    s.toast("Update", format!("The release page could not be opened: {page}"), false);
+                    s.say(Kind::Refusal { near: None }, "Update", format!("The release page could not be opened: {page}"));
                 }
             })
             .child(rune::el().size(6.0, 6.0).radius(radius::FULL).fill(c.accent))

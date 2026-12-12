@@ -17,6 +17,7 @@ use super::text;
 use crate::dialogs::{Button, Control, Dialog, Picker, Values, no_close, title_key, subject_line};
 use crate::shell::State;
 use crate::shell::palette::form::Form;
+use crate::shell::feedback::Kind;
 
 const LENGTH: &str = "A length in nanometres.";
 const DEFAULT_FONT: &str = "Default Font";
@@ -211,11 +212,11 @@ pub fn open(s: &mut State) {
         return;
     }
     let [id] = ids.as_slice() else {
-        s.toast(FIELD_PROPERTIES.title, "Select one symbol, sheet or label first.", false);
+        s.say(Kind::Refusal { near: None }, FIELD_PROPERTIES.title, "Select one symbol, sheet or label first.");
         return;
     };
     if selected_rows(s, *id).is_empty() {
-        s.toast(FIELD_PROPERTIES.title, "The selected item has no fields.", false);
+        s.say(Kind::Refusal { near: None }, FIELD_PROPERTIES.title, "The selected item has no fields.");
         return;
     }
     crate::dialogs::open(s, if is_symbol(s, *id) { &FIELD_PROPERTIES } else { &ITEM_FIELD_PROPERTIES });
@@ -278,7 +279,7 @@ fn delete_field(s: &mut State) {
 fn choose_footprint(s: &mut State) {
     let Some(form) = s.palette.form.as_ref() else { return };
     if text(&form.values(), "field") != "Footprint" {
-        s.toast("Not the Footprint field", "Choose the Footprint field, then choose a footprint for it.", false);
+        s.say(Kind::Refusal { near: None }, "Not the Footprint field", "Choose the Footprint field, then choose a footprint for it.");
         return;
     }
     crate::shell::chooser::open_for_field(s, "text");

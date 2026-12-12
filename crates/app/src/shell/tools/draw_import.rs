@@ -64,9 +64,9 @@ pub fn place(s: &mut State) {
 fn commit(s: &mut State, args: Value, items: &[Drawing]) {
     let grouped = args["group"].as_bool().unwrap_or(false);
     match s.engine_apply(Call { command: Kind::ImportGraphics.command().into(), args }) {
-        Ok(Some((description, _))) => s.toast(description, summary(items, grouped), true),
+        Ok(Some((description, _))) => s.say(crate::shell::feedback::Kind::HiddenEdit { undo: true }, description, summary(items, grouped)),
         Ok(None) => {}
-        Err(error) => s.toast("Not done", error, false),
+        Err(error) => s.say(crate::shell::feedback::Kind::Refusal { near: None }, "Not done", error),
     }
     let added = std::mem::take(&mut s.last_added).into_iter().collect();
     s.set_selection(added);

@@ -9,6 +9,7 @@ use serde_json::json;
 use crate::dialogs::{Control, Dialog, Values, no_check, no_close, title_key, unchanged};
 use crate::shell::State;
 use crate::shell::palette::form::{Form, Pick};
+use crate::shell::feedback::Kind;
 
 static CONTROLS: [Control; 8] = [
     Control::new(ArgDef::new("parent", ArgKind::Text, ""), "Parent symbol", "").read_only(),
@@ -44,11 +45,11 @@ pub static UPDATE_SYMBOL_FIELDS: Dialog = Dialog {
 
 pub fn open(s: &mut State) {
     if s.symbol_editor.open.is_none() {
-        s.toast(UPDATE_SYMBOL_FIELDS.title, "Open a symbol first.", false);
+        s.say(Kind::Refusal { near: None }, UPDATE_SYMBOL_FIELDS.title, "Open a symbol first.");
         return;
     }
     if s.symbol_editor.parent.is_empty() {
-        s.toast(UPDATE_SYMBOL_FIELDS.title, "The open symbol has no parent symbol.", false);
+        s.say(Kind::Refusal { near: None }, UPDATE_SYMBOL_FIELDS.title, "The open symbol has no parent symbol.");
         return;
     }
     crate::dialogs::open(s, &UPDATE_SYMBOL_FIELDS);

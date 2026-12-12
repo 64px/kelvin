@@ -14,6 +14,7 @@ use kelvin_engine::project::platform::{LocalTime, local_time};
 use kelvin_engine::project::user_settings_dir;
 use kelvin_engine::settings::common_settings::new_common_settings;
 use kelvin_engine::vcs::{AUTOSAVE_BASELINE as BASELINE, AutosaveBlobs as Stored, HistoryConfig, HistoryFileData, HistoryManager, LocalHistory, RecoveryOffer, SaveJournal, autosave_snapshot as snapshot, autosave_write as write, project_file_names, relative_to_project as relative_to};
+use crate::shell::feedback::Kind;
 pub use kelvin_engine::vcs::restore_autosave_files as restore;
 
 use rune::Waker;
@@ -284,7 +285,7 @@ fn after_crash(s: &mut State, history: LocalHistory, offer: RecoveryOffer, then:
         match answer.reply {
             Reply::Yes => {
                 if let Err(error) = history.restore_commit_leaving(&head, &left_alone) {
-                    s.toast("Restore Failed", error, false);
+                    s.say(Kind::Refusal { near: None }, "Restore Failed", error);
                 }
             }
             Reply::No => {
@@ -378,7 +379,7 @@ impl State {
         }
         if std::mem::take(&mut self.autosave.failed) && !std::mem::replace(&mut self.autosave.reported, true) {
             let save = self.keymap.caps(Action::Save).join(if cfg!(target_os = "macos") { "" } else { "+" });
-            self.toast("Autosave failed", format!("Kelvin could not write its recovery copy of your unsaved changes. Save with {save} to keep them."), false);
+            self.say(Kind::Refusal { near: None }, "Autosave failed", format!("Kelvin could not write its recovery copy of your unsaved changes. Save with {save} to keep them."));
             return true;
         }
         if self.engine.as_ref().is_some_and(Engine::first_save_backup_running) {
@@ -598,7 +599,7 @@ impl State {
                 Reply::Cancel => Vec::new(),
             };
             if let Some(failure) = failures.first() {
-                s.toast("Auto-Save Recovery", failure, false);
+                s.say(Kind::Refusal { near: None }, "Auto-Save Recovery", failure);
             }
             then(s, answer.reply == Reply::Cancel);
         })

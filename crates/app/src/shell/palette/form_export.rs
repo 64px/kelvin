@@ -14,6 +14,7 @@ use super::super::job_run;
 use super::super::keymap::Action;
 use super::form::{Export, ExportSpec, Field, Form, Input, JobSpec, Outcome, Pick, Runner, Running, Task, Then, Written};
 use crate::theme::{Colors, radius, text as ty};
+use crate::shell::feedback::Kind;
 
 const FIELD_H: f32 = 32.0;
 const OUTPUT_KEY: &str = "arg-output";
@@ -426,7 +427,7 @@ pub(crate) fn off_the_frame<T: Send + 'static>(s: &mut State, title: &'static st
     });
     let taken: Then = Box::new(move |s, ended| match result.try_recv() {
         Ok(done) => then(s, done),
-        Err(_) => s.toast(title, ended.err().unwrap_or_else(|| "The job stopped.".to_owned()), false),
+        Err(_) => s.say(Kind::Refusal { near: None }, title, ended.err().unwrap_or_else(|| "The job stopped.".to_owned())),
     });
     beside(s, title, file, false, claimed, task, false, Some(taken));
     Ok(())
@@ -514,12 +515,12 @@ fn settle(s: &mut State, running: Running, result: Result<Written, String>) {
                     said = format!("{said} {}", notice.sentence);
                 }
                 if run_drc {
-                    s.toast_with_action(running.title, said, ("Run DRC", Action::RunDrc));
+                    s.say_with_action(running.title, said, ("Run DRC", Action::RunDrc));
                 } else {
-                    s.toast(running.title, said, false);
+                    s.say(Kind::Info, running.title, said);
                 }
             }
-            Err(message) => s.toast(running.title, plain(&message), false),
+            Err(message) => s.say(Kind::Info, running.title, plain(&message)),
         },
     }
 }
@@ -550,9 +551,9 @@ fn conclude(s: &mut State, written: Result<(String, Vec<String>), String>, opens
             if kept.is_none() {
                 let detail = if report || notes.is_empty() { wrote.clone() } else { format!("{wrote} {}", notes.join(" ")) };
                 if run_drc {
-                    s.toast_with_action(title, detail, ("Run DRC", Action::RunDrc));
+                    s.say_with_action(title, detail, ("Run DRC", Action::RunDrc));
                 } else {
-                    s.toast(title, detail, false);
+                    s.say(Kind::Info, title, detail);
                 }
             }
             let report = move |s: &mut State| {
