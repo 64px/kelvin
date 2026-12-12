@@ -1,4 +1,5 @@
-use super::super::keymap::Action;
+use super::super::habits::Habits;
+use super::super::keymap::{Action, Preset};
 use super::super::open::Opening;
 use super::super::{State, View};
 use super::Target;
@@ -34,6 +35,8 @@ pub fn disabled(s: &State, target: &Target) -> Option<&'static str> {
     match action {
         Action::EditAdvancedConfig if !crate::advanced_config_dialog::enabled() => Some("Set the environment variable KICAD_EDIT_ADVANCED_CFG to 1 to turn this command on."),
         Action::Undo | Action::Redo | Action::Save | Action::SelectAll | Action::Delete | Action::RunErc | Action::RunDrc if !open => Some("Open a project first."),
+        Action::WorkLikeKicad if s.keymap.preset == Preset::KiCad && s.ui.habits == Habits::KICAD => Some("Already on."),
+        Action::WorkLikeKelvin if s.keymap.preset == Preset::Kelvin && s.ui.habits == Habits::KELVIN => Some("Already on."),
         Action::Revert if !open => Some("Open a project first."),
         Action::ShowDatasheet if s.datasheet().is_none() => Some(if s.ui.view == View::Footprint { "Open a footprint first." } else { "Select a symbol first." }),
         Action::Revert if !engine.is_some_and(super::super::plot::unsaved) => Some("The project has no unsaved changes."),

@@ -11,6 +11,8 @@ pub mod scene_dir;
 mod netlist;
 mod selection_prune;
 pub(crate) mod habits;
+#[cfg(test)]
+mod work_like_tests;
 mod quit_editor;
 mod zoom_keys;
 mod fab_board;
@@ -1701,6 +1703,34 @@ impl State {
         }
     }
 
+    pub(crate) fn work_like(&mut self, kicad: bool, quiet: bool) {
+        let (preset, habits) = if kicad { (Preset::KiCad, habits::Habits::KICAD) } else { (Preset::Kelvin, habits::Habits::KELVIN) };
+        if !quiet && let Some(p) = self.preferences.as_mut() {
+            p.work_like = Some(preset);
+            p.habits = habits;
+            return;
+        }
+        self.work_like_in(preset, habits, quiet, keymap::session_settings_dir().as_deref());
+    }
+
+    pub(crate) fn work_like_in(&mut self, preset: Preset, habits: habits::Habits, quiet: bool, dir: Option<&std::path::Path>) {
+        self.use_keymap_in(preset, dir);
+        self.ui.habits = habits;
+        if let Some(dir) = dir {
+            habits.save(dir);
+        }
+        self.apply_habits();
+        if quiet {
+            return;
+        }
+        let title = "Keymap, scroll and motion";
+        match preset {
+            Preset::KiCad if habits == habits::Habits::KICAD => self.say_with_action(title, "Keys, scroll and motion now follow KiCad. Work like Kelvin undoes it.", ("See what differs", Action::ComingFromKicad)),
+            Preset::Kelvin if habits == habits::Habits::KELVIN => self.say(feedback::Kind::Info, title, "Keys, scroll and motion are Kelvin's again."),
+            _ => {}
+        }
+    }
+
     pub(crate) fn set_view(&mut self, view: View) {
         if self.ui.view == view {
             return;
@@ -2553,6 +2583,8 @@ impl State {
                 }
             }
             Action::VersionControl | Action::LocalHistory | Action::RestoreLocalHistory => self.vcs_toggle(crate::vcs::Section::Changes),
+            Action::WorkLikeKicad => self.work_like(true, false),
+            Action::WorkLikeKelvin => self.work_like(false, false),
             Action::SwitchKeymap => {
                 let preset = if self.keymap.preset == Preset::Kelvin { Preset::KiCad } else { Preset::Kelvin };
                 self.use_keymap(preset);

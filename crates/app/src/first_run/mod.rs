@@ -20,7 +20,7 @@ use rune::{El, FileDialogOptions, Key, KeyEvent, Tx, col};
 
 use crate::dialogs::session_only;
 use crate::preferences::appearance::{Choice, save_choice};
-use crate::shell::keymap::Preset;
+use crate::shell::keymap::{Action, Preset};
 use crate::shell::open::Opening;
 use crate::shell::{BOARD, State, View, confirm, toasts};
 use crate::theme::space;
@@ -407,9 +407,14 @@ impl State {
             return;
         }
         let (dir, project, keys) = (open.dir.clone(), open.board().map(|board| board.project.clone()), open.keys_came);
-        self.use_keymap(if keys { Preset::KiCad } else { Preset::Kelvin });
+        if !keys && open.needs_settings {
+            self.use_keymap(Preset::Kelvin);
+        }
         follow_system_by_default(self, &dir);
         self.load_app_settings();
+        if keys {
+            self.work_like(true, true);
+        }
         match project {
             Some(project) => {
                 run(self).phase = Phase::Opening { animate };
@@ -429,7 +434,7 @@ impl State {
         if let Some(waker) = self.waker.clone() {
             crate::update_notice::start(&mut self.updates, waker);
         }
-        if matches!(self.opening, Opening::Ready) && self.board_drawn() {
+        let (title, agents) = if matches!(self.opening, Opening::Ready) && self.board_drawn() {
             let [_, _, width, height] = crate::shell::frame::Frame::of(self, self.ui.window_size).free();
             self.canvases[BOARD].set_viewport([f64::from(width), f64::from(height)]);
             self.fit(View::Board, animate);
@@ -440,7 +445,16 @@ impl State {
                 (true, 1) => "Kelvin added to 1 agent".to_owned(),
                 (true, added) => format!("Kelvin added to {added} agents"),
             };
-            self.say(Kind::Info, format!("{name} opened"), agents);
+            (format!("{name} opened"), agents)
+        } else if open.keys_came && open.board().is_none() {
+            ("Brought over from KiCad".to_owned(), String::new())
+        } else {
+            return;
+        };
+        if open.keys_came {
+            self.say_with_action(title, format!("Keys, scroll and motion now follow KiCad. {agents}").trim_end(), ("See what differs", Action::ComingFromKicad));
+        } else {
+            self.say(Kind::Info, title, agents);
         }
     }
 }

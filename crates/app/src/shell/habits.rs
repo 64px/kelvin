@@ -11,6 +11,9 @@ pub struct Habits {
 }
 
 impl Habits {
+    pub const KICAD: Self = Self { two_finger_pans: false, smooth_motion: false };
+    pub const KELVIN: Self = Self { two_finger_pans: true, smooth_motion: true };
+
     pub(crate) fn defaults(dir: Option<&Path>) -> Habits {
         Habits {
             two_finger_pans: dir.is_none_or(|dir| !dir.join("kicad_common.json").exists()),

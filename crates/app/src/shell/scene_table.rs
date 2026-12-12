@@ -123,6 +123,10 @@ Produce PCB")),
     ("palette-empty", |s| s.ui.palette_open = true),
     ("palette-kicad-word", palette::scenes::kicad_word),
     ("palette-key-search", palette::scenes::key_search),
+    ("palette-work-like", |s| {
+        s.ui.palette_open = true;
+        s.ui.query = TextEdit::new("work like");
+    }),
     ("palette-commands", |s| {
         s.set_view(View::Schematic);
         s.ui.palette_open = true;

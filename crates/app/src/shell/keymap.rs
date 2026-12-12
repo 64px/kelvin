@@ -655,6 +655,8 @@ pub enum Action {
     DrawCloseOutline,
     DrawDimensionArrows,
     ComingFromKicad,
+    WorkLikeKicad,
+    WorkLikeKelvin,
     Command(&'static str),
 }
 
@@ -708,9 +710,15 @@ pub enum Preset {
 
 impl State {
     pub fn use_keymap(&mut self, preset: Preset) {
-        self.keymap = Keymap::new(preset);
-        if let Some(dir) = session_settings_dir() {
-            save_preset_in(&dir, preset);
+        self.use_keymap_in(preset, session_settings_dir().as_deref());
+    }
+
+    pub(super) fn use_keymap_in(&mut self, preset: Preset, dir: Option<&Path>) {
+        if let Some(dir) = dir {
+            save_preset_in(dir, preset);
+            self.keymap = Keymap::in_settings_dir(preset, Some(dir));
+        } else {
+            self.keymap = Keymap::new(preset);
         }
     }
 }
@@ -1455,6 +1463,8 @@ const ROWS: &[Row] = &[
     Row(Action::Command("pcbnew.EditorControl.EditFpInFpEditor"), "pcbnew.EditorControl.EditFpInFpEditor", "", "Edit", Scope::Board, "mod+e"),
     Row(Action::Command("pcbnew.TableEditor.editTable"), "pcbnew.TableEditor.editTable", "", "Edit", Scope::Board, "mod+e"),
     Row(Action::ComingFromKicad, "kelvin.Shell.comingFromKicad", "Coming from KiCad", "General", Scope::Everywhere, ""),
+    Row(Action::WorkLikeKicad, "kelvin.Shell.workLikeKicad", "Work like KiCad", "Preferences", Scope::Everywhere, ""),
+    Row(Action::WorkLikeKelvin, "kelvin.Shell.workLikeKelvin", "Work like Kelvin", "Preferences", Scope::Everywhere, ""),
 ];
 
 fn command_of(id: &str) -> Option<&'static str> {
