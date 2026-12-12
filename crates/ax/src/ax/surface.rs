@@ -116,7 +116,7 @@ fn render_schema() -> Value {
             "view": { "enum": ["board", "schematic"], "description": "Default board." },
             "focus": { "type": "string" },
             "violation": { "type": "integer" },
-            "finding": { "type": "string", "description": "A review finding id." },
+            "finding": { "type": "string" },
             "box": mm_box(),
             "sheet": { "type": "string", "description": "Page number." },
             "annotate": { "type": "array", "items": { "enum": ["refs", "nets", "drc", "ratsnest", "pads"] } },

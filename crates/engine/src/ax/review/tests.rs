@@ -295,3 +295,10 @@ fn what_the_review_cannot_judge_is_never_called_not_applicable() {
     }
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn a_crystal_whose_footprint_has_unnumbered_paste_pads_is_still_checked() {
+    let review = reviewed("stickhub", "paste-crystal");
+    let row = review.rubric.iter().find(|row| row.area == "crystal").unwrap();
+    assert_eq!((row.state, row.looked_at), ("checked", Some(1)), "Y1, the 12 MHz crystal: {row:?}");
+}
