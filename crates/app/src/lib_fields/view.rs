@@ -6,7 +6,7 @@ use rune::{Cursor, El, GrowthSpec, Key, KeyEvent, Tx, col, el, icon, row, spacer
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, Select, SelectAppearance, TextInput};
 
 use super::{Column, LibFields, Scope, Step, TITLE, cell_key, row_key, table};
-use crate::shell::chrome::group_label;
+use crate::shell::chrome::{Cut, group_label};
 use crate::shell::dialog_shell;
 use crate::shell::model::typed_text;
 use crate::shell::{State, icons};
@@ -261,7 +261,7 @@ fn field_row(t: &LibFields, at: usize, column: &Column, c: &Colors) -> El {
         .role("button")
         .label(format!("Edit field {}", column.label))
         .motion(motion::FAST)
-        .child(text(column.label.clone()).font(ty::LABEL).color(c.ink).truncate().grow(1.0).min_w(0.0))
+        .child(Cut::Tail.text(column.label.clone()).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0))
         .on_press(move |s: &mut State| s.lib_fields_select(at));
     let group = Checkbox::new(column.group).on_toggle(move |s: &mut State| s.lib_fields_group_by(at)).build(k).key(format!("libfields-group-{at}")).label(format!("Group by {}", column.label));
     let line = row().h(ROW_H).px(space::ROW_PAD).gap(8.0).items_center().child(show).child(group).child(name);
