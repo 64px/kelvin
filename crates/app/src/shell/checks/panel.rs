@@ -839,13 +839,13 @@ pub fn dock_body(s: &State, dock_w: f32) -> El {
                 .child(text(empty_page(s)).font(ty::LABEL).color(c.ink_muted).wrap())
         }))
         .children((!show_note && !s.checks.rows.is_empty()).then(|| list(s, c)));
+    let body = if super::comparing(s) {
+        col().grow(1.0).min_h(0.0).min_w(0.0).scroll(ScrollSpec { stick_bottom: false }).children(super::inspection(s, &k, c))
+    } else {
+        row().grow(1.0).min_h(0.0).min_w(0.0).child(area).child(detail_splitter(s, dock_w)).child(detail_pane(s, &k, c, dock_w))
+    };
     col().key("checks-dock")
         .grow(1.0).min_h(0.0).w_full().min_w(0.0)
         .children(progress_rule)
-        .child(
-            row().grow(1.0).min_h(0.0).min_w(0.0)
-                .child(area)
-                .child(detail_splitter(s, dock_w))
-                .child(detail_pane(s, &k, c, dock_w)),
-        )
+        .child(body)
 }

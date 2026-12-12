@@ -156,7 +156,7 @@ fn prop_row(s: &State, p: &Property, c: &Colors) -> El {
     let d = &s.ui.inspect;
     let locked = s.editing_object().is_some();
     let editing = !locked && d.row.as_deref() == Some(p.name.as_str()) && s.draft_live();
-    let label = s.tr(&p.name).to_owned();
+    let label = s.tr(p.label.as_deref().unwrap_or(&p.name)).to_owned();
     let toggle = p.edit == Edit::Toggle;
     let name = text(label.clone()).font(ty::LABEL).color(c.ink_muted).w(if toggle { WIDTH - 2.0 * space::ROW_PAD - 16.0 - SWITCH_W } else { NAME_WIDTH }).shrink().max_lines(1).truncate().help_when_truncated(label);
     let base = row().key(cell_key(&p.name)).min_h(space::ROW_H).px(space::ROW_PAD).py(crate::theme::step::HALF).gap(8.0).items_center().radius(radius::ROW).child(name);
@@ -256,11 +256,11 @@ fn title(s: &State, sel: &Selection, c: &Colors) -> El {
         .items_center()
         .child(
             col().min_w(0.0)
-                .shrink()
-                .child(row().gap(8.0).items_center().child(text(sel.reference.clone()).font(ty::BODY_STRONG).color(c.ink).truncate()).child(text(sel.kind.clone()).font(ty::LABEL).color(c.ink_muted)))
-                .children((!sel.value.is_empty()).then(|| text(sel.value.clone()).font(ty::LABEL).color(c.ink_muted).truncate())),
+                .child(text(sel.reference.clone()).font(ty::BODY_STRONG).color(c.ink).max_lines(1).truncate().help_when_truncated(sel.reference.clone()))
+                .children((!sel.value.is_empty()).then(|| text(sel.value.clone()).font(ty::LABEL).color(c.ink_muted).max_lines(1).truncate().help_when_truncated(sel.value.clone()))),
         )
         .child(spacer())
+        .child(text(sel.kind.clone()).font(ty::LABEL).color(c.ink_muted).max_lines(1).truncate())
         .child(
             icon_button(c, "inspector-hide".into(), &icons::PANEL_HIDE, space::ROW_H, false)
                 .label("Hide Inspector")

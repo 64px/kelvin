@@ -84,6 +84,7 @@ pub fn reference_image_point_editor(s: &mut State) {
     let image = s.last_added.first().copied();
     set_image_width_60mm(s, &png);
     s.set_selection(image.into_iter().collect());
+    s.ui.toasts.clear();
     let viewport = s.canvases[BOARD].viewport();
     s.canvases[BOARD].jump_to(([93_000_000.0, 52_000_000.0], viewport[0].max(1.0) / 80_000_000.0));
 }
@@ -279,4 +280,15 @@ pub fn nets_scene(s: &mut State) {
     for name in hidden {
         s.toggle_net_ratsnest(&name);
     }
+}
+
+pub fn move_ratsnest(s: &mut State) {
+    s.ui.view = View::Board;
+    s.engine_call(Call { command: "board.delete_items".into(), args: json!({ "tracks": true, "zones": true }) });
+    while s.connecting.is_some() {
+        s.take_connected();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    s.ui.toasts.clear();
+    tools::courtyard_scene(s);
 }

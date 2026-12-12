@@ -591,15 +591,7 @@ Produce PCB")),
     ("craft-guides-long", |s| tools::gap_guides_scene(s, 100_250_000, 0, 3.0)),
     ("craft-guides-rows", |s| tools::gap_guides_scene(s, 1_000_000, 1, 24.0)),
     ("craft-rubber", |s| tools::sheet_scene_at(s, [129.54, 129.54], 12.0)),
-    ("move-ratsnest", |s| {
-        s.ui.view = View::Board;
-        s.engine_call(Call { command: "board.delete_items".into(), args: json!({ "tracks": true, "zones": true }) });
-        while s.connecting.is_some() {
-            s.take_connected();
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-        tools::courtyard_scene(s);
-    }),
+    ("move-ratsnest", stage::move_ratsnest),
     ("move-track-ratsnest", |s| {
         s.ui.view = View::Board;
         while s.connecting.is_some() {
@@ -785,7 +777,7 @@ Produce PCB")),
         s.show_footprint_editor();
         s.open_library_footprint("footprints:TO-92".into(), true);
         let Some(document) = s.footprint_editor.open.clone() else { return };
-        s.engine_call(kelvin_engine::core::Call { command: "board.add_dimension_aligned".into(), args: serde_json::json!({ "document": document, "layer": "F.Fab", "start": [-2_540_000, 0], "end": [2_540_000, 0], "height": 2_800_000 }) });
+        s.engine_call(kelvin_engine::core::Call { command: "board.add_dimension_aligned".into(), args: serde_json::json!({ "document": document, "layer": "F.Fab", "start": [-2_540_000, 0], "end": [2_540_000, 0], "height": 6_000_000 }) });
         let dimension = s.last_added.first().copied();
         s.set_selection(dimension.into_iter().collect());
     }),
@@ -806,6 +798,7 @@ Produce PCB")),
             engine.design().footprint(doc).drawings.iter().find_map(|drawing| if let kelvin_engine::pcb::item::Drawing::Table(table) = drawing { Some(table.uuid) } else { None })
         });
         s.set_selection(table.into_iter().collect());
+        s.zoom_to_area(V2::new(-8_000_000, -8_000_000), V2::new(8_000_000, 9_000_000));
     }),
     ("page-settings-schematic", |s| {
         s.set_view(View::Schematic);

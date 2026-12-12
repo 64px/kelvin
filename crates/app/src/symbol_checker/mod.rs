@@ -14,7 +14,6 @@ use crate::shell::model::Units;
 use crate::shell::State;
 use crate::theme::kit;
 
-pub const WARNINGS: &str = "Symbol Warnings";
 pub const NO_ISSUES: &str = "No symbol issues found.";
 
 pub type Line = Vec<(String, bool)>;

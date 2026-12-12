@@ -46,7 +46,7 @@ use kelvin_engine::settings::kicad_settings::{KicadSettings, new_kicad_settings}
 use kelvin_engine::settings::params::Params;
 use kelvin_engine::settings::pcbnew_settings::{PcbnewSettings, new_pcbnew_settings};
 use kelvin_engine::settings::symbol_editor_settings::{SymbolEditorSettings, new_symbol_editor_settings};
-use kelvin_render::library::{color_preview, color_preview_sheet};
+use kelvin_render::library::{color_preview, color_preview_sheet, symbol_preview};
 use kelvin_render::pcb::ViewOptions;
 use rune::TextEdit;
 use rune_kit::Kit;
@@ -198,6 +198,11 @@ impl State {
 
     pub(crate) fn draw_color_preview(&mut self) {
         let on_sheet = self.preferences.as_ref().is_some_and(|preferences| PAGES[preferences.page].group == "Colors" && PAGES[preferences.page].file == File::Eeschema);
+        let on_symbol = self.preferences.as_ref().is_some_and(|preferences| PAGES[preferences.page].group == "Colors" && PAGES[preferences.page].file == File::SymbolEditor);
+        let board = || {
+            let view = ViewOptions { palette: self.ui.layer_colors.board(self.theme.c.appearance), theme: self.board_theme(), ..ViewOptions::default() };
+            color_preview(view, COLOR_PREVIEW_SIZE)
+        };
         let shown = if on_sheet {
             let colors = sheet_colors(self.ui.layer_colors, &self.theme.c, self.ui.user_theme.as_deref());
             let (appearance, overriding) = (&self.ui.eeschema, self.override_item_colors());
@@ -209,9 +214,33 @@ impl State {
                     render.override_item_colors = overriding;
                 })
             })
+        } else if on_symbol {
+            let pending = self.preferences.as_ref();
+            let use_scheme = pending.and_then(|p| p.json(File::SymbolEditor, "use_eeschema_color_settings")).and_then(Value::as_bool).unwrap_or(self.ui.symbol_editor.use_eeschema_color_settings);
+            let theme_name = pending.and_then(|p| p.json(File::SymbolEditor, "appearance.color_theme")).and_then(Value::as_str).unwrap_or_default().to_owned();
+            let (palette, user_theme) = match (use_scheme, theme_name.as_str()) {
+                (true, _) => (self.ui.layer_colors, self.ui.user_theme.clone()),
+                (false, "_builtin_classic") => (LayerPalette::KiCadClassic, None),
+                (false, "_builtin_default") => (LayerPalette::KiCad, None),
+                (false, file) => match self.theme_file(file) {
+                    Some(theme) => (LayerPalette::User, Some(theme.colors.clone())),
+                    None => (LayerPalette::KiCad, None),
+                },
+            };
+            let colors = sheet_colors(palette, &self.theme.c, user_theme.as_deref());
+            let overriding = self.override_item_colors();
+            self.symbol_view("Device", "R")
+                .ok()
+                .and_then(|lib| {
+                    symbol_preview(&lib, 1, 1, COLOR_PREVIEW_SIZE, |render| {
+                        render.apply_appearance(&self.ui.eeschema);
+                        render.layer_colors = colors.into_iter().collect();
+                        render.override_item_colors = overriding;
+                    })
+                })
+                .or_else(board)
         } else {
-            let view = ViewOptions { palette: self.ui.layer_colors.board(self.theme.c.appearance), theme: self.board_theme(), ..ViewOptions::default() };
-            color_preview(view, COLOR_PREVIEW_SIZE)
+            board()
         };
         let Some(shown) = shown else { return };
         let canvas = &mut self.canvases[PREVIEW];
@@ -694,6 +723,9 @@ impl State {
             }
             _ => {}
         }
+        if PAGES[page].group == "Colors" && PAGES[page].file == File::SymbolEditor {
+            self.draw_color_preview();
+        }
     }
 
     pub fn press_preference_swatch(&mut self, page: usize, row: usize) {
@@ -726,6 +758,9 @@ impl State {
         let preferences = panel(self);
         let Row::Name(_, path, _) = &PAGES[page].rows[row] else { return };
         preferences.put(PAGES[page].file, path, Value::String(value.to_owned()));
+        if PAGES[page].group == "Colors" && PAGES[page].file == File::SymbolEditor {
+            self.draw_color_preview();
+        }
     }
 
     pub fn preferences_preset(&mut self, page: usize, row: usize) {

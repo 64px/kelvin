@@ -744,21 +744,30 @@ fn choice(label: String, pick: Pick, checked: Option<bool>) -> Row {
     Row::Item { label, keys: Vec::new(), pick, disabled: None, checked }
 }
 
+fn unit_name(lib: &kelvin_engine::sch::LibSymbol, unit: i32) -> String {
+    let name = get_unit_display_name(lib, unit, false);
+    if name.starts_with("Unit ") {
+        format!("{name} ({unit})")
+    } else {
+        format!("Unit {name} ({unit})")
+    }
+}
+
 fn unit_rows(s: &State) -> Vec<Row> {
     let Some((id, symbol, lib)) = selected_placed_symbol(s) else { return Vec::new() };
     let missing = s.engine.as_ref().and_then(|engine| kelvin_engine::core::sch_symbol::unplaced_units_of_symbol(engine.design(), id)).unwrap_or_default();
     let mut rows: Vec<Row> = (1..=lib.unit_count)
         .map(|unit| {
-            let mut label = get_unit_display_name(lib, unit, false);
+            let mut label = unit_name(lib, unit);
             if !missing.contains(&unit) {
-                label.push_str(" (already placed)");
+                label.push_str(" (placed)");
             }
             choice(label, Pick::SymbolUnit(id, unit), Some(symbol.unit == unit))
         })
         .collect();
     if !missing.is_empty() {
         rows.push(Row::Separator);
-        rows.extend(missing.iter().map(|&unit| choice(format!("Place unit {}", get_unit_display_name(lib, unit, false)), Pick::PlaceUnit(id, unit), None)));
+        rows.extend(missing.iter().map(|&unit| choice(format!("Place {}", unit_name(lib, unit)), Pick::PlaceUnit(id, unit), None)));
     }
     rows
 }

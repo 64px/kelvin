@@ -82,6 +82,7 @@ pub struct Paint {
     pub opaque: bool,
     pub net_color: u16,
     pub transparency: u8,
+    pub tint: u32,
 }
 
 #[derive(Clone)]
@@ -220,6 +221,15 @@ impl RenderSettings {
             ItemClass::FilledShape => self.opacity.filled_shape,
             ItemClass::Other => 1.0,
         };
+        if paint.tint != 0 {
+            let tint = Color4d::new(
+                f64::from((paint.tint >> 16) & 0xff) / 255.0,
+                f64::from((paint.tint >> 8) & 0xff) / 255.0,
+                f64::from(paint.tint & 0xff) / 255.0,
+                1.0,
+            );
+            color = color.mix(&tint, 0.5);
+        }
         if paint.transparency > 0 {
             color.a *= 1.0 - f64::from(paint.transparency) / 100.0;
         }

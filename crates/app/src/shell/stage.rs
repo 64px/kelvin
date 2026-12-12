@@ -276,6 +276,9 @@ impl State {
     }
 
     pub(super) fn selection_bounds_in(&self, view: View) -> Option<(V2, V2)> {
+        if view == View::Footprint {
+            return self.footprint_editor.pcb.as_ref().and_then(|pcb| pcb.bounds(&self.canvases[FOOTPRINT].scene, &self.selected));
+        }
         match (view, &self.sheets, &self.pcb) {
             (View::Schematic, Some(sheets), _) => sheets.bounds(&self.canvases[SHEET].scene, &self.selected),
             (View::Board, _, Some(pcb)) => pcb.bounds(&self.canvases[BOARD].scene, &self.selected),

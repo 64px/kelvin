@@ -225,11 +225,11 @@ fn sign_in(s: &State, c: &Colors) -> El {
         c,
     );
     match f.connection() {
-        0 => col().gap(16.0).child(user).child(field(
+        0 => col().gap(16.0).child(user).child(col().gap(4.0).child(field(
             "Password or token",
-            well(c).child(input(&f.password, "clone-password", "Password or token", PASSWORD_HINT, c).secure().on_edit(|s: &mut State| &mut s.manager.cloning.password)),
+            well(c).child(input(&f.password, "clone-password", "Password or token", "Leave empty if the repository is public", c).secure().on_edit(|s: &mut State| &mut s.manager.cloning.password)),
             c,
-        )),
+        )).child(text(PASSWORD_HINT).font(ty::LABEL).color(c.ink_muted))),
         1 => {
             let key = input(&f.key, "clone-key", "Private key file", "No key: use the SSH agent", c)
                 .on_edit(|s: &mut State| &mut s.manager.cloning.key)
@@ -237,11 +237,11 @@ fn sign_in(s: &State, c: &Colors) -> El {
             let browse = button("clone-key-browse", "Browse\u{2026}", false, &s.theme.kit).on_press_tx(|_: &mut State, tx| pick_key(tx));
             let missing = (!f.key.text.trim().is_empty() && !f.key_readable).then(|| text("This file is missing or is not a private key.").font(ty::LABEL).color(c.error).wrap());
             let key_password = f.key_encrypted.then(|| {
-                field(
+                col().gap(4.0).child(field(
                     "Key password",
-                    well(c).child(input(&f.key_password, "clone-key-password", "Key password", PASSWORD_HINT, c).secure().on_edit(|s: &mut State| &mut s.manager.cloning.key_password)),
+                    well(c).child(input(&f.key_password, "clone-key-password", "Key password", "Enter the key password", c).secure().on_edit(|s: &mut State| &mut s.manager.cloning.key_password)),
                     c,
-                )
+                )).child(text(PASSWORD_HINT).font(ty::LABEL).color(c.ink_muted))
             });
             col().gap(16.0)
                 .child(user)
@@ -319,27 +319,24 @@ pub fn pane(s: &State, height: f32) -> El {
         .children((!f.url.text.trim().is_empty()).then(|| sign_in(s, c)))
         .child(field("Project folder name", well(c).child(name), c))
         .child(field("Folder", row().gap(8.0).child(well(c).grow(1.0).shrink().min_w(0.0).child(folder)).child(browse), c))
-        .child(checkbox(s.manager.new_folder, "Create a new folder for the project", c))
+        .child(checkbox(s.manager.new_folder, "Create a new folder for the project", c));
+    let footer = col().key("clone-footer").px(20.0).pt(12.0).pb(12.0).gap(8.0).border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
         .children(error)
         .child(row().gap(12.0).items_center().child(location.shrink().min_w(0.0)).child(spacer()).child(go));
-    face(col(), "pane-clone").key("pane-clone").h(height).child(col().key("clone-scroll").grow(1.0).shrink().child(form).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0))
+    face(col(), "pane-clone").key("pane-clone").h(height).child(col().key("clone-scroll").grow(1.0).shrink().child(form).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0)).child(footer)
 }
 
 pub fn scene(s: &mut State, name: &str) {
     show(s);
     let f = &mut s.manager.cloning;
-    let (address, user) = match name {
-        "clone-ssh" => ("ssh://git@git.example.com/studio/pic-programmer.git", "git"),
-        "clone-local" => ("/projects/pic-programmer-remote", ""),
-        "clone-error" => ("/projects/no-such-repository", ""),
-        _ => ("https://git.example.com/studio/pic-programmer.git", "jlee"),
+    let address = match name {
+        "clone-ssh" => "ssh://git@git.example.com/studio/pic-programmer.git",
+        "clone-local" => "/projects/pic-programmer-remote",
+        "clone-error" => "/projects/no-such-repository",
+        _ => "https://git.example.com/studio/pic-programmer.git",
     };
     f.url = TextEdit::new(address);
-    f.user = TextEdit::new(user);
     f.follow_address();
-    if name == "clone" {
-        f.password = TextEdit::new("secret");
-    }
     if name == "clone-error" {
         f.error = Some("fatal: repository '/projects/no-such-repository' does not exist".to_owned());
     }

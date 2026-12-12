@@ -29,13 +29,17 @@ pub fn toggle(s: &mut State) {
 }
 
 pub fn boxes(s: &State) -> Vec<((V2, V2), Color)> {
+    labelled_boxes(s).into_iter().map(|(rect, color, _)| (rect, color)).collect()
+}
+
+fn labelled_boxes(s: &State) -> Vec<((V2, V2), Color, Option<String>)> {
     if s.ui.view == View::Schematic {
         return sheet_boxes(s);
     }
     board_boxes(s)
 }
 
-fn sheet_boxes(s: &State) -> Vec<((V2, V2), Color)> {
+fn sheet_boxes(s: &State) -> Vec<((V2, V2), Color, Option<String>)> {
     let Some(sheets) = s.sheets.as_ref().filter(|_| s.ui.bounding_boxes) else { return Vec::new() };
     let scene = &s.canvases[SHEET].scene;
     let mut boxes = Vec::new();
@@ -51,27 +55,28 @@ fn sheet_boxes(s: &State) -> Vec<((V2, V2), Color)> {
             _ => None,
         });
         match symbol {
-            Some(parts) => boxes.extend(parts.into_iter().map(|rect| (rect, color))),
-            None => boxes.extend(sheets.bounds_of(scene, k).map(|rect| (rect, color))),
+            Some(parts) => boxes.extend(parts.into_iter().map(|(rect, label)| (rect, color, label))),
+            None => boxes.extend(sheets.bounds_of(scene, k).map(|rect| (rect, color, None))),
         }
     }
     boxes
 }
 
-fn symbol_boxes(schematic: &Schematic, screen: &Screen, resolver: &TextResolver, sheet: usize, symbol: &Symbol) -> Vec<(V2, V2)> {
+fn symbol_boxes(schematic: &Schematic, screen: &Screen, resolver: &TextResolver, sheet: usize, symbol: &Symbol) -> Vec<((V2, V2), Option<String>)> {
     let lib = screen.lib_symbols.get(&symbol.sch_symbol_library_name());
     let max_error = DrawingSettings::default().max_error;
     let sheet_screen = schematic.hierarchy[sheet].screen;
     let ends = |rect: Box2I| (rect.origin(), rect.end());
-    let mut boxes = vec![ends(symbol_body_bbox(symbol, lib, true, max_error))];
+    let reference = symbol.fields.iter().find(|field| field.id == kelvin_engine::sch::field::FieldId::Reference).map(|field| resolver.symbol_field_text(sheet_screen, symbol, field, sheet));
+    let mut boxes = vec![(ends(symbol_body_bbox(symbol, lib, true, max_error)), reference)];
     if let Some(lib) = lib {
         let shown = |item: &&LibItem| matches!(item, LibItem::Pin(pin) if pin.visible && (pin.unit == 0 || symbol.unit == 0 || pin.unit == symbol.unit) && (pin.body_style == 0 || symbol.body_style == 0 || pin.body_style == symbol.body_style));
         boxes.extend(lib.items.iter().filter(shown).filter_map(|item| match item {
-            LibItem::Pin(pin) => Some(ends(symbol_pin_bbox(symbol, lib, pin))),
+            LibItem::Pin(pin) => Some((ends(symbol_pin_bbox(symbol, lib, pin)), None)),
             _ => None,
         }));
     }
-    boxes.extend(symbol.fields.iter().filter(|field| field.text.visible && !field.private).map(|field| ends(symbol_field_bbox(symbol, field, &resolver.symbol_field_text(sheet_screen, symbol, field, sheet)))));
+    boxes.extend(symbol.fields.iter().filter(|field| field.text.visible && !field.private).map(|field| (ends(symbol_field_bbox(symbol, field, &resolver.symbol_field_text(sheet_screen, symbol, field, sheet))), None)));
     boxes
 }
 
@@ -96,24 +101,25 @@ pub fn hulls(s: &State) -> Vec<(Vec<V2>, Color)> {
         .collect()
 }
 
-fn board_boxes(s: &State) -> Vec<((V2, V2), Color)> {
+fn board_boxes(s: &State) -> Vec<((V2, V2), Color, Option<String>)> {
     let Some(host) = board::host(s).filter(|_| s.ui.bounding_boxes) else { return Vec::new() };
     let scene = &s.canvases[host.canvas].scene;
     let painted = painted_items(s, &host);
     let footprints: BTreeSet<usize> = painted.iter().filter_map(|&p| board::engine_item(p)).filter_map(|item| item.parent_footprint()).collect();
-    let mut out: Vec<((V2, V2), Color)> = painted
+    let mut out: Vec<((V2, V2), Color, Option<String>)> = painted
         .iter()
         .filter_map(|&p| {
             let item = board::engine_item(p)?;
             let rect = super::super::sheets::box_of(scene, host.pcb.handles(p))?;
-            Some((rect, if s.selected.contains(&host.top(item).uuid(host.board)) { SELECTED } else { ITEM }))
+            Some((rect, if s.selected.contains(&host.top(item).uuid(host.board)) { SELECTED } else { ITEM }, None))
         })
         .collect();
     for f in footprints {
         let fp = &host.board.footprints[f];
         let parts = (0..fp.pads.len()).map(|p| kelvin_render::pcb::ItemId::FpPad(f, p)).chain((0..fp.drawings.len()).map(|d| kelvin_render::pcb::ItemId::FpDrawing(f, d)));
         if let Some(rect) = parts.filter_map(|part| super::super::sheets::box_of(scene, host.pcb.handles(part))).reduce(super::super::sheets::join) {
-            out.push((rect, if s.selected.contains(&fp.uuid) { SELECTED } else { FOOTPRINT }));
+            let label = (!fp.reference().is_empty()).then(|| fp.reference().to_owned());
+            out.push((rect, if s.selected.contains(&fp.uuid) { SELECTED } else { FOOTPRINT }, label));
         }
     }
     out
@@ -124,15 +130,21 @@ pub fn line_width(s: &State) -> f32 {
 }
 
 pub fn overlay(s: &State) -> Vec<El> {
-    let boxes = boxes(s);
+    let boxes = labelled_boxes(s);
     if boxes.is_empty() {
         return Vec::new();
     }
-    let width = line_width(s);
-    let shape = boxes.into_iter().fold(Shape::new(), |shape, ((lo, hi), color)| {
+    let mut labels = Vec::new();
+    let shape = boxes.into_iter().fold(Shape::new(), |shape, ((lo, hi), color, label)| {
         let corners: Vec<[f32; 2]> = [lo, V2::new(hi.x, lo.y), hi, V2::new(lo.x, hi.y)].into_iter().map(|p| screen(s, p)).collect();
-        shape.stroke_with(corners, true, width, LineCap::Butt, color)
+        if let Some(label) = label {
+            labels.push((label, corners[0]));
+        }
+        shape.stroke_with(corners, true, 1.0, LineCap::Butt, color.alpha(0.55))
     });
-    let shape = hulls(s).into_iter().fold(shape, |shape, (points, color)| shape.stroke_with(points.into_iter().map(|p| screen(s, super::editor(s).mirror(s, p))).collect::<Vec<_>>(), true, width, LineCap::Butt, color));
-    vec![canvas(shape).key("bounding-boxes").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))]
+    let width = line_width(s);
+    let shape = hulls(s).into_iter().fold(shape, |shape, (points, color)| shape.stroke_with(points.into_iter().map(|p| screen(s, super::editor(s).mirror(s, p))).collect::<Vec<_>>(), true, width, LineCap::Butt, color.alpha(0.55)));
+    let mut out = vec![canvas(shape).key("bounding-boxes").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))];
+    out.extend(labels.into_iter().map(|(label, at)| super::draw_marks::value_pill(s, label, [at[0] + 2.0, at[1] - 18.0])));
+    out
 }

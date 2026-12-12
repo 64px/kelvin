@@ -116,7 +116,8 @@ impl FpFields {
 
     pub fn shown_text(&self, column: usize, raw: &str) -> String {
         match COLUMNS[column].kind {
-            Kind::Text | Kind::Angle => raw.to_owned(),
+            Kind::Text => raw.to_owned(),
+            Kind::Angle => if raw.parse::<f64>().is_ok() { format!("{raw}\u{b0}") } else { raw.to_owned() },
             Kind::Length => raw.parse::<i64>().map_or_else(|_| raw.to_owned(), |nm| exact_length(nm, self.display)),
             Kind::Flag => (if raw == "true" { "Yes" } else { "No" }).to_owned(),
         }
@@ -240,6 +241,7 @@ impl State {
     }
 
     pub fn fp_fields_begin(&mut self, row: usize, column: usize, typed: Option<&str>, tx: &mut Tx) {
+        let layers = if column == LAYER { pick::layer_choices(self, self.fp_fields.as_ref().is_some_and(|t| t.board.is_some())) } else { Vec::new() };
         let t = table(self);
         if row >= t.rows.len() {
             return;
@@ -249,7 +251,7 @@ impl State {
             return;
         }
         if column == LAYER {
-            t.pick = pick::open(t, row, column);
+            t.pick = pick::open(t, row, column, layers);
             t.cell = None;
             t.status = None;
             if let Some(index) = t.pick.as_ref().and_then(|pick| pick.index) {
@@ -270,7 +272,7 @@ impl State {
         edit.focused = true;
         t.edit = edit;
         t.cell = Some((row, column));
-        t.pick = pick::open(t, row, column);
+        t.pick = pick::open(t, row, column, layers);
         t.status = None;
         tx.focus_when_shown(view::EDIT, true);
     }

@@ -15,7 +15,6 @@ dialogs/pcb/cleanup_graphics.rs	whole design	1
 dialogs/pcb/cleanup_tracks.rs	whole design	1
 dialogs/pcb/design_block_properties.rs	whole design	1
 dialogs/pcb/filter_selection.rs	whole design	1
-dialogs/pcb/footprint_wizard.rs	wait	1
 dialogs/pcb/get_footprint.rs	whole design	1
 dialogs/pcb/import_netlist.rs	whole design	1
 dialogs/pcb/migrate_3d_models.rs	whole design	2

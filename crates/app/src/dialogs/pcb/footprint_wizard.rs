@@ -1,8 +1,5 @@
 // Port of KiCad 10.0.8 pcbnew/footprint_wizard_frame.cpp and pcbnew/tools/footprint_editor_control.cpp (CreateFootprint): the Footprint Wizard window with its wizard choice, its pages of parameters, Previous and Next page, Reset parameters and Export footprint to editor.
 
-use std::collections::HashMap;
-use std::sync::Mutex;
-
 use kelvin_engine::core::footprint_wizard::{Param, Units, WIZARD_NAMES, WizardDef, wizard};
 use kelvin_engine::library::LibraryKind;
 use rune::TextEdit;
@@ -52,7 +49,7 @@ pub static FOOTPRINT_WIZARD: Dialog = Dialog {
     key: title_key,
     check: no_check,
     apply: "Export Footprint to Editor",
-    buttons: &[Button { label: "Previous Page", press: previous_page }, Button { label: "Next Page", press: next_page }, Button { label: "Reset Parameters", press: reset }],
+    buttons: &[Button { label: "Back", press: previous_page }, Button { label: "Next", press: next_page }],
     default: None,
     modeless: false,
     selection: false,
@@ -79,17 +76,8 @@ fn shown(values: &Values, name: &str) -> bool {
     }
 }
 
-fn interned(text: String) -> &'static str {
-    static TEXTS: Mutex<Option<HashMap<String, &'static str>>> = Mutex::new(None);
-    let mut texts = TEXTS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    *texts.get_or_insert_default().entry(text).or_insert_with_key(|key| Box::leak(key.clone().into_boxed_str()))
-}
-
 fn label_of(param: &Param) -> &'static str {
-    match param.units {
-        Units::Bool | Units::Text | Units::Choice(_) => interned(format!("{}: {}", param.page, param.name)),
-        units => interned(format!("{}: {} ({})", param.page, param.name, units.text())),
-    }
+    param.name
 }
 
 fn layout(form: &mut Form) {
@@ -102,9 +90,18 @@ fn layout(form: &mut Form) {
         let Some(field) = form.fields.iter_mut().find(|field| field.def.name == *name) else { continue };
         let Some(param) = params.list.get(slot) else {
             field.label = String::new();
+            field.unit_text = None;
             continue;
         };
         field.label = label_of(param).to_owned();
+        field.unit_text = match param.units {
+            Units::Mm => Some("mm"),
+            Units::Mils => Some("mils"),
+            Units::Percent => Some("%"),
+            Units::Degrees => Some("\u{b0}"),
+            Units::Radians => Some("rad"),
+            _ => None,
+        };
         field.hint = (!param.hint.is_empty()).then(|| param.hint.to_owned());
         field.input = if param.units == Units::Bool { Input::Toggle(Some(param.truth())) } else { Input::Text(TextEdit::new(&param.raw)) };
     }
@@ -172,12 +169,4 @@ fn previous_page(s: &mut State) {
 
 fn next_page(s: &mut State) {
     go_to(s, 1);
-}
-
-fn reset(s: &mut State) {
-    let Some(form) = s.palette.form.as_mut() else { return };
-    let page = page_of(&form.values());
-    layout(form);
-    form.fill(PAGE, &page.to_string());
-    crate::shell::palette::form::check(s);
 }

@@ -35,7 +35,7 @@ pin_table/view.rs	2
 preferences/action_plugins.rs	5
 preferences/data_sources.rs	1
 preferences/field_names.rs	1
-preferences/view.rs	43
+preferences/view.rs	42
 project_manager/jobset.rs	17
 project_manager/new.rs	3
 project_manager/template_list.rs	2
@@ -106,7 +106,6 @@ symbol_editor/strip.rs	2
 symbol_editor/tree.rs	4
 symbol_viewer/view.rs	5
 syntax_help/view.rs	4
-update_notice.rs	2
 vcs/compare/view.rs	16
 vcs/panel.rs	7
 viewer3d/appearance.rs	4

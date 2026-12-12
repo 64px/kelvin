@@ -9,7 +9,7 @@ mod util;
 
 pub use presets::Preset;
 pub use canvas::StudioCanvas;
-pub use instances::{instances, Instances};
+pub use instances::{Instances, instances, model_bounds};
 pub use renderer::{place_key, Backdrop, ModelArrays, PlaceKey, Studio, View, OUTPUT_FORMAT};
 pub use scene::StudioScene;
 

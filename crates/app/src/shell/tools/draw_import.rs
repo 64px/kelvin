@@ -141,8 +141,6 @@ pub fn scene(s: &mut State, state: &str) {
             form.fill("recent", "logo.svg\noutline.dxf");
             if state == "position" {
                 form.choose("placement", "position");
-                form.fill("x", "40");
-                form.fill("y", "25");
             }
             if state == "browse"
                 && let Some(draft) = form.import.as_mut()

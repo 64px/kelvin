@@ -213,7 +213,7 @@ fn load_board(s: &State, form: &mut Form) {
     form.fill("drawing_sheet", &s.engine.as_ref().and_then(|engine| engine.project.as_ref()).map(|project| project.file.board_drawing_sheet_file()).unwrap_or_default());
 }
 
-pub const PREVIEW_SIZE: (u32, u32) = (420, 260);
+pub const PREVIEW_SIZE: (u32, u32) = (540, 300);
 
 pub fn file_options(s: &State) -> rune::FileDialogOptions {
     let directory = s.engine.as_ref().and_then(|engine| engine.project.as_ref()).map(|project| project.dir().to_path_buf());

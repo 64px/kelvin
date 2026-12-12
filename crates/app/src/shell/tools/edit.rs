@@ -52,6 +52,7 @@ pub struct Move {
     drop: Option<(Kiid, [V2; 2])>,
     individually: Option<Individually>,
     pub(super) shades: Vec<Vec<V2>>,
+    pub(super) shade_label: String,
     pub(super) dynamic_ratsnest: super::inline_drag::Lines,
     axis: AxisLock,
     api_client: Option<String>,
@@ -344,6 +345,7 @@ impl Move {
             drop: None,
             individually: None,
             shades: Vec::new(),
+            shade_label: String::new(),
             dynamic_ratsnest: Vec::new(),
             axis: AxisLock::default(),
             api_client: None,
@@ -587,11 +589,13 @@ fn drop_target(s: &State, ctrl: bool) -> Option<(Kiid, [V2; 2])> {
 
 pub(super) fn refresh_shades(s: &mut State) {
     let Some(Active::Move(m)) = &s.tools.active else { return };
-    let shades = super::courtyard::shades(s, &m.ids, offset(s, m), true);
     let (ids, shown) = (m.ids.clone(), editor(s).mirror(s, m.shown));
+    let (shades, shade_label) = super::courtyard::shades_and_label(s, &ids, offset(s, m), true);
+    let shade_label = shade_label.unwrap_or_default();
     let ratsnest = super::inline_drag::move_lines(s, &ids, shown);
     let Some(Active::Move(m)) = &mut s.tools.active else { return };
     m.shades = shades;
+    m.shade_label = shade_label;
     m.dynamic_ratsnest = ratsnest;
 }
 
@@ -768,6 +772,29 @@ pub(in crate::shell) fn commit(s: &mut State) {
     }
 }
 
+fn duplicate_reference(s: &State, originals: &[Kiid]) -> String {
+    let found = s.engine.as_ref().and_then(|engine| engine.design().board.as_ref()).and_then(|(_, board)| board.footprints.iter().find(|footprint| originals.contains(&footprint.uuid)).map(|footprint| footprint.reference().to_owned()));
+    found.filter(|reference| !reference.is_empty()).unwrap_or_else(|| "selection".to_owned())
+}
+
+pub(super) fn duplicate_outside(s: &State, m: &Move) -> bool {
+    if !matches!(m.placing, Some(Placing::Duplicate(..))) {
+        return false;
+    }
+    let Some((lo, hi)) = s.selection_bounds() else { return false };
+    let Some(board) = s.engine.as_ref().and_then(|engine| engine.design().board.as_ref()).map(|(_, board)| &**board) else { return false };
+    let outline = kelvin_engine::pcb::board_bbox::board_edges_bbox(board);
+    if outline.width() == 0 || outline.height() == 0 {
+        return false;
+    }
+    lo.x + m.shown.x < outline.left() || lo.y + m.shown.y < outline.top() || hi.x + m.shown.x > outline.right() || hi.y + m.shown.y > outline.bottom()
+}
+
+pub(super) fn duplicating_status(s: &State, m: &Move) -> String {
+    let warn = if duplicate_outside(s, m) { " · outside the board outline" } else { "" };
+    format!("Duplicate · click to place the copy{warn} · Esc cancels the duplicate")
+}
+
 fn carry_overlay(s: &State, m: &Move) -> Vec<El> {
     let Some((cursor, _)) = m.cursor else { return Vec::new() };
     if m.shown == V2::ZERO {
@@ -784,7 +811,10 @@ fn carry_overlay(s: &State, m: &Move) -> Vec<El> {
     shape = shape.line([at[0] - arm, at[1]], [at[0] + arm, at[1]], 2.0, LineCap::Round, c.accent).line([at[0], at[1] - arm], [at[0], at[1] + arm], 2.0, LineCap::Round, c.accent);
     let mut out = vec![canvas(shape).key("carry").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))];
     let nm = editor(s).nm_per_iu();
-    let words = format!("{} \u{b7} {}", dimension_label("x", f64::from(cursor.x) * nm, units(s), true), dimension_label("y", f64::from(cursor.y) * nm, units(s), true));
+    let words = match &m.placing {
+        Some(Placing::Duplicate(_, originals)) => format!("copy of {} \u{b7} {} \u{b7} {}", duplicate_reference(s, originals), dimension_label("x", f64::from(cursor.x) * nm, units(s), true), dimension_label("y", f64::from(cursor.y) * nm, units(s), true)),
+        _ => format!("{} \u{b7} {}", dimension_label("x", f64::from(cursor.x) * nm, units(s), true), dimension_label("y", f64::from(cursor.y) * nm, units(s), true)),
+    };
     out.push(draw_marks::value_pill(s, words, [at[0] + 12.0, at[1] + 12.0]));
     out
 }
@@ -793,6 +823,18 @@ pub fn overlay(s: &State, m: &Move) -> Vec<El> {
     let carried = m.placing.is_some();
     let mut out = if carried { carry_overlay(s, m) } else { Vec::new() };
     out.extend(super::courtyard::overlay(s, &m.shades));
+    if !m.shade_label.is_empty()
+        && let Some(first) = m.shades.first().filter(|outline| !outline.is_empty())
+    {
+        let mut acc = [0.0f32, 0.0f32];
+        for point in first {
+            let at = screen(s, editor(s).mirror(s, *point));
+            acc[0] += at[0];
+            acc[1] += at[1];
+        }
+        let count = first.len() as f32;
+        out.push(draw_marks::value_pill(s, m.shade_label.clone(), [acc[0] / count + 12.0, acc[1] / count + 12.0]));
+    }
     out.extend(super::inline_drag::overlay(s, &m.dynamic_ratsnest));
     out.extend(m.pattern_preview.iter().map(|moved| super::meander::moved_overlay(s, moved)));
     out.extend(super::net_collision::overlay(s, &m.net_collision));

@@ -1,8 +1,9 @@
+use kelvin_engine::geom::V2;
 use kelvin_engine::pcb::layer::PcbLayerId;
 use kelvin_engine::pcb::track::BoardTrack;
 use serde_json::{Value, json};
 
-use super::super::State;
+use super::super::{BOARD, State};
 use super::draw::Kind;
 use super::Active;
 use crate::shell::palette::form::Creating;
@@ -20,6 +21,13 @@ pub fn start_net(s: &State) -> Option<i32> {
     s.net.filter(|net| *net > 0).or_else(|| selected_net(s)).or(s.tools.zone_net)
 }
 
+fn net_under(s: &State, at: V2) -> Option<i32> {
+    let pcb = s.pcb.as_ref()?;
+    let canvas = &s.canvases[BOARD];
+    let slop = (4.0 / canvas.points_per_nm).round() as i32;
+    pcb.net_at(&canvas.scene, pcb.board(), at, slop)
+}
+
 pub fn ask(s: &mut State) {
     if s.ui.view == crate::shell::View::Footprint {
         return;
@@ -32,7 +40,7 @@ pub fn ask(s: &mut State) {
     let Some(template) = s.engine.as_ref().and_then(|engine| engine.zone_template(layer, rule_area)) else { return };
     let corner = |dx: i32, dy: i32| json!([first.x + dx, first.y + dy]);
     let base = json!({ "layer": name, "points": [corner(0, 0), corner(1_000_000, 0), corner(0, 1_000_000)] });
-    let net = if rule_area || !template.is_on_copper_layer() { 0 } else { start_net(s).unwrap_or(0) };
+    let net = if rule_area || !template.is_on_copper_layer() { 0 } else { net_under(s, first).or_else(|| start_net(s)).unwrap_or(0) };
     let command = if rule_area { "board.add_rule_area" } else { "board.add_zone" };
     let dialog = match (rule_area, template.is_on_copper_layer()) {
         (true, _) => &crate::dialogs::pcb::RULE_AREA_PROPERTIES,

@@ -60,10 +60,6 @@ fn button(a: &Assign, key: &'static str, title: &'static str, enabled: bool, pre
     Button::new(title).variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).disabled(!enabled).on_press(press).build(&a.kit).key(key)
 }
 
-fn danger_button(a: &Assign, key: &'static str, title: &'static str, enabled: bool, press: fn(&mut State)) -> El {
-    Button::new(title).variant(ButtonVariant::Danger).control_size(ControlSize::Regular).disabled(!enabled).on_press(press).build(&a.kit).key(key)
-}
-
 fn move_cursor(s: &mut State, down: bool, symbols: bool) {
     let Some(a) = assign(s) else { return };
     if symbols {
@@ -108,6 +104,15 @@ fn change_focus(s: &State, tx: &mut Tx, from: Pane, right: bool) {
     }
 }
 
+pub(crate) fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if ev.key == Key::Command('s') && s.assign.as_ref().is_some_and(|a| a.ask.is_none()) {
+        tx.instant();
+        s.fp_save(true);
+        return true;
+    }
+    false
+}
+
 fn list_keys(s: &mut State, ev: &KeyEvent, tx: &mut Tx, symbols: bool) -> bool {
     if ev.key == Key::Tab {
         change_focus(s, tx, if symbols { Pane::Symbols } else { Pane::Footprints }, !ev.mods.shift);
@@ -117,9 +122,6 @@ fn list_keys(s: &mut State, ev: &KeyEvent, tx: &mut Tx, symbols: bool) -> bool {
         Key::Down | Key::Up => move_cursor(s, ev.key == Key::Down, symbols),
         Key::Enter => s.fp_assign(),
         Key::Delete => s.fp_delete(),
-        Key::Command('s') => {
-            s.fp_save(false);
-        }
         Key::Command('z') => s.fp_undo(ev.mods.shift),
         _ => return false,
     }
@@ -161,6 +163,7 @@ fn symbol_line(s: &State, index: usize) -> El {
         .label(format!("{} {} {}", component.reference, component.value, shown))
         .on_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| list_keys(s, ev, tx, true))
         .on_press(move |s: &mut State| s.fp_select(index))
+        .child(el().w(8.0).h(8.0).radius(radius::FULL).fill(if changed { c.accent } else { Color::TRANSPARENT }))
         .child(text(component.reference.clone()).font(ty::LABEL_STRONG).color(c.ink).w(REFERENCE_W).shrink().truncate())
         .child(text(component.value.clone()).font(ty::LABEL).color(c.ink).w(VALUE_W).shrink().truncate())
         .child(text(shown).font(if changed { ty::LABEL_STRONG } else { ty::LABEL }).color(ink).truncate().min_w(0.0).grow(1.0))
@@ -459,7 +462,7 @@ fn toolbar(s: &State, a: &Assign) -> El {
         .child(button(a, "fp-equ", if a.equ.is_some() { "Footprints" } else { "Equivalence Files" }, true, |s| s.fp_equ_toggle()))
         .child(spacer())
         .child(button(a, "fp-delete", "Delete Assignment", true, |s| s.fp_delete()))
-        .child(danger_button(a, "fp-delete-all", "Delete All", true, |s| s.fp_ask_delete_all()))
+        .child(Button::new(format!("Remove all {} assignments", a.model.netlist.components.len() - a.unassigned())).variant(ButtonVariant::Danger).control_size(ControlSize::Regular).disabled(a.unassigned() == a.model.netlist.components.len()).on_press(|s: &mut State| s.fp_ask_delete_all()).build(&a.kit).key("fp-delete-all"))
 }
 
 pub fn view(s: &State, window: [f32; 2]) -> El {
@@ -487,17 +490,18 @@ pub fn view(s: &State, window: [f32; 2]) -> El {
         click_outside: false,
         close: Some(State::fp_close),
     };
+    let assigned = a.model.netlist.components.len() - a.unassigned();
     let line = match (a.ask, &a.message) {
-        (Some(Ask::DeleteAll), _) => "Delete all associations?".to_owned(),
+        (Some(Ask::DeleteAll), _) => format!("Remove all {assigned} assignments?"),
         (Some(Ask::Discard), _) => format!("Discard {} changed assignments?", a.changes()),
         (None, Some(message)) => message.clone(),
-        (None, None) => format!("{} symbols, {} changed", a.model.netlist.components.len(), a.changes()),
+        (None, None) => format!("{} symbols, {} changed \u{b7} Save writes the schematic and its file", a.model.netlist.components.len(), a.changes()),
     };
     let footer = match a.ask {
         Some(Ask::DeleteAll) => dialog_shell::Footer::Actions {
             summary: Some(line),
             error: false,
-            extra: vec![dialog_shell::Action::new("fp-confirm-delete-all", "Delete All", |s: &mut State, _tx| s.fp_delete_all()).danger()],
+            extra: vec![dialog_shell::Action::new("fp-confirm-delete-all", format!("Remove all {assigned} assignments"), |s: &mut State, _tx| s.fp_delete_all()).danger()],
             cancel: Some(("Keep", State::fp_keep_editing)),
             primary: dialog_shell::Primary::None,
         },
@@ -511,12 +515,9 @@ pub fn view(s: &State, window: [f32; 2]) -> El {
         None => dialog_shell::Footer::Actions {
             summary: Some(line),
             error: false,
-            extra: vec![
-                dialog_shell::Action::new("fp-save", "Save to Schematic", |s: &mut State, _tx| { s.fp_save(false); }),
-                dialog_shell::Action::new("fp-save-file", "Save to Schematic and File", |s: &mut State, _tx| { s.fp_save(true); }),
-            ],
+            extra: Vec::new(),
             cancel: Some(("Cancel", State::fp_close)),
-            primary: dialog_shell::Primary::Ready { key: "fp-ok".to_owned(), label: "OK".to_owned(), press: State::fp_save_and_close },
+            primary: dialog_shell::Primary::Ready { key: "fp-save".to_owned(), label: "Save to Schematic".to_owned(), press: |s| { s.fp_save(true); } },
         },
     };
     dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer)

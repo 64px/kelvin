@@ -833,17 +833,53 @@ fn table_scene(s: &mut State, picks: impl FnOnce(usize) -> Vec<usize>) {
 fn cells_overlay(s: &State) -> Vec<El> {
     let Some(host) = board::host(s).filter(|host| !host.footprint_editor && s.ui.view == View::Board) else { return Vec::new() };
     let c = &s.theme.c;
-    let mut shape = Shape::new();
-    let mut any = false;
-    for id in s.selected.iter() {
-        let Some((table, cell)) = board::cell_of(host.board, *id) else { continue };
-        let Some(b) = board::cell_box(host.board, table, cell) else { continue };
+    let corners_of = |b: &kelvin_engine::geom::box2::Box2I| {
         let (lo, hi) = (b.origin(), b.end());
-        let corners: Vec<[f32; 2]> = [lo, V2::new(hi.x, lo.y), hi, V2::new(lo.x, hi.y)].into_iter().map(|p| screen(s, p)).collect();
-        shape = shape.fill(corners.clone(), c.accent.alpha(0.18)).stroke_with(corners, true, 1.5, LineCap::Round, c.accent);
-        any = true;
+        [lo, V2::new(hi.x, lo.y), hi, V2::new(lo.x, hi.y)].into_iter().map(|p| screen(s, p)).collect::<Vec<_>>()
+    };
+    let mut tables: Vec<usize> = Vec::new();
+    for id in s.selected.iter() {
+        if let Some((table, _)) = board::cell_of(host.board, *id) && !tables.contains(&table) {
+            tables.push(table);
+        }
     }
-    if any { vec![canvas(shape).key("table-cells").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))] } else { Vec::new() }
+    if tables.is_empty() {
+        return Vec::new();
+    }
+    let pointer = s.ui.pointer.map(|point| world(s, point));
+    let mut shape = Shape::new();
+    let mut active: Option<(Vec<[f32; 2]>, String)> = None;
+    for &table in &tables {
+        let kelvin_engine::pcb::item::Drawing::Table(found) = &host.board.drawings[table] else { continue };
+        let columns = usize::try_from(found.col_count).unwrap_or(1).max(1);
+        for (index, cell) in found.cells.iter().enumerate() {
+            let Some(b) = board::cell_box(host.board, table, index) else { continue };
+            let corners = corners_of(&b);
+            shape = shape.stroke_with(corners.clone(), true, 1.0, LineCap::Butt, c.edge);
+            if !s.selected.contains(&cell.textbox.uuid) {
+                continue;
+            }
+            shape = shape.fill(corners.clone(), c.raised.alpha(0.6));
+            let under_pointer = pointer.is_some_and(|at| at.x >= b.x() && at.x <= b.end().x && at.y >= b.y() && at.y <= b.end().y);
+            if active.is_none() || under_pointer {
+                let words = cell.textbox.text.text.trim().to_owned();
+                let words = if words.is_empty() { format!("R{} C{}", index / columns + 1, index % columns + 1) } else { words };
+                active = Some((corners.clone(), words));
+                if under_pointer {
+                    break;
+                }
+            }
+        }
+    }
+    let mut out = Vec::new();
+    if let Some((corners, words)) = active {
+        shape = shape.stroke_with(corners.clone(), true, 2.0, LineCap::Butt, c.accent);
+        out.push(canvas(shape).key("table-cells").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)));
+        out.push(super::draw_marks::value_pill(s, words, [corners[0][0] + 4.0, corners[0][1] - 18.0]));
+    } else {
+        out.push(canvas(shape).key("table-cells").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)));
+    }
+    out
 }
 
 pub fn overlay(s: &State) -> Vec<El> {

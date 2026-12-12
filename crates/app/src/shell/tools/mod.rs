@@ -560,12 +560,6 @@ pub fn start_offset(s: &mut State) {
     s.tools.active = Some(Active::Measure(measure::Measure::offsetting()));
 }
 
-pub fn offset_scene(s: &mut State, from: [f32; 2], to: [f32; 2]) {
-    start_offset(s);
-    measure::click(s, from, Mods::default());
-    measure::click(s, to, Mods::default());
-}
-
 pub fn offset_pending(s: &State) -> Option<(kelvin_engine::geom::V2, kelvin_engine::geom::V2)> {
     match &s.tools.active {
         Some(Active::Measure(m)) => m.pending(),
@@ -582,10 +576,7 @@ pub fn offset_done(s: &mut State) {
 
 pub use microwave_line::start as start_microwave_line;
 
-pub fn microwave_line_scene(s: &mut State, from: [f32; 2], to: [f32; 2]) {
-    microwave_line::click(s, from, Mods::default());
-    microwave_line::moved(s, to, Mods::default());
-}
+pub use stage::{microwave_line_scene, offset_scene};
 
 pub fn probing(s: &State) -> bool {
     matches!(s.tools.active, Some(Active::Probe))
@@ -1310,6 +1301,7 @@ pub use bounding_boxes::toggle as toggle_bounding_boxes;
 
 pub fn overlay(s: &State) -> Vec<El> {
     let mut out = tool_overlay(s);
+    out.extend(footprint_place::array_overlay(s));
     out.extend(super::ghost_diff::overlay(s));
     out.extend(bounding_boxes::overlay(s));
     out.extend(group_frame::overlay(s));
@@ -1398,7 +1390,7 @@ pub fn status(s: &State) -> Option<String> {
         Some(Active::Measure(_)) => Action::Measure,
         Some(Active::MicrowaveLine(line)) => return Some(microwave_line::status(line).to_owned()),
         Some(Active::Move(m)) if m.pasting() => return Some("Paste · click to place · Esc cancels the paste".to_owned()),
-        Some(Active::Move(m)) if m.duplicating() => return Some("Duplicate · click to place the copy · Esc cancels the duplicate".to_owned()),
+        Some(Active::Move(m)) if m.duplicating() => return Some(edit::duplicating_status(s, m)),
         Some(Active::Move(m)) if m.placed_command().and_then(kelvin_engine::core::find_command).is_some() => {
             let title = m.placed_command().and_then(kelvin_engine::core::find_command).map_or("", |command| command.title);
             return Some(format!("{title} · click to place · Esc puts it back"));
@@ -1441,6 +1433,7 @@ pub fn status(s: &State) -> Option<String> {
         Some(Active::Route(r)) if r.routing() => format!("{name} · {}{}", s.tools.router_mode.label(), pair_card::suffix(s)),
         Some(Active::Route(_)) => format!("{name} · {}{} · click a pad, via or track to start", s.tools.router_mode.label(), pair_card::suffix(s)),
         Some(Active::SymbolDraw(d)) => format!("{name} · {}", d.hint()),
+        Some(Active::SheetDraw(d)) if d.unfold_member().is_some() => d.unfold_status(s).expect("the guard keeps a member"),
         Some(Active::SheetDraw(d)) if d.has_ghost() => name,
         Some(Active::SheetDraw(d)) => match super::sheet_sync::template(s, true) {
             Some((_, pin, _)) if sheet_drawing_kind(s) == Some(SheetDrawKind::SheetPin) => format!("{name} · click on the edge of the sheet to place {pin}"),

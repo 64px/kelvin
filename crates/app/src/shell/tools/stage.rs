@@ -37,3 +37,14 @@ pub fn sheet_scene_at(s: &mut State, at: [f64; 2], points_per_mm: f64) {
     s.run(Action::Move);
     edit::moved(s, screen(s, position + V2::new(6 * 12_700, 4 * 12_700)), rune::Mods::default());
 }
+
+pub fn offset_scene(s: &mut State, from: [f32; 2], to: [f32; 2]) {
+    start_offset(s);
+    measure::click(s, from, Mods::default());
+    measure::click(s, to, Mods::default());
+}
+
+pub fn microwave_line_scene(s: &mut State, from: [f32; 2], to: [f32; 2]) {
+    microwave_line::click(s, from, Mods::default());
+    microwave_line::moved(s, to, Mods::default());
+}

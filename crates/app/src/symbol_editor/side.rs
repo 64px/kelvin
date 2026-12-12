@@ -221,8 +221,8 @@ fn pin_row(s: &State, i: usize) -> El {
         .help("Select this pin on the drawing")
         .on_press(move |s: &mut State| s.select_symbol_part(id))
         .child(el().w(s.symbol_editor.number_width).child(text(number.clone()).font(ty::FIGURE).color(c.ink_muted).truncate()))
-        .child(el().grow(1.0).min_w(0.0).child(if name.is_empty() { text("\u{2014}").font(ty::LABEL).color(c.ink_muted) } else { text(name.clone()).font(ty::LABEL).color(c.ink) }.truncate()))
-        .child(text(kind.clone()).font(ty::LABEL).color(c.ink_muted))
+        .child(el().grow(1.0).min_w(0.0).child(if name.is_empty() { text("(no name)").font(ty::LABEL).color(c.ink_muted) } else { text(name.clone()).font(ty::LABEL).color(c.ink) }.truncate()))
+        .child(el().shrink().child(text(kind.clone()).font(ty::LABEL).color(c.ink_muted).help(format!("Electrical type: {kind}"))))
 }
 
 fn pins(s: &State, room: f32) -> El {

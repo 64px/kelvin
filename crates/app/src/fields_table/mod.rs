@@ -134,6 +134,8 @@ pub enum Step {
 pub struct FieldsTable {
     pub columns: Vec<Column>,
     pub rows: Vec<Row>,
+    grouped_rows: Vec<(usize, Option<String>)>,
+    pub total: usize,
     pub settings: Map<String, Value>,
     pub scope: Scope,
     pub document: Option<String>,
@@ -184,6 +186,36 @@ impl FieldsTable {
     pub fn sorted_by(&self) -> Option<(usize, bool)> {
         let ascending = self.settings.get("sort_asc").and_then(Value::as_bool).unwrap_or(true);
         self.columns.iter().position(|c| c.name == self.sort_field()).map(|at| (at, ascending))
+    }
+
+    fn index_groups(&mut self) {
+        self.grouped_rows.clear();
+        if !self.grouping() {
+            return;
+        }
+        let columns: Vec<_> = self.columns.iter().enumerate().filter_map(|(i, c)| c.group_by.then_some(i)).collect();
+        if columns.is_empty() {
+            return;
+        }
+        let mut previous: Option<&Row> = None;
+        for (i, row) in self.rows.iter().enumerate() {
+            let grouped = row.members.len() > 1;
+            if grouped && previous.is_none_or(|prev| columns.iter().any(|&c| prev.cells.get(c) != row.cells.get(c))) {
+                let value = columns.iter().filter_map(|&c| row.cells.get(c)).find(|cell| !cell.is_empty() && *cell != INDETERMINATE);
+                let count = row.members.len();
+                let label = match value {
+                    Some(value) => format!("{value} \u{2014} {count} symbols"),
+                    None => format!("{count} symbols"),
+                };
+                self.grouped_rows.push((i, Some(label)));
+            }
+            self.grouped_rows.push((i, None));
+            previous = grouped.then_some(row);
+        }
+    }
+
+    fn display_row(&self, i: usize) -> (usize, Option<&str>) {
+        self.grouped_rows.get(i).map_or((i, None), |(row, header)| (*row, header.as_deref()))
     }
 
     pub fn grouping(&self) -> bool {
@@ -249,6 +281,8 @@ impl State {
         self.fields_table = Some(Box::new(FieldsTable {
             columns: Vec::new(),
             rows: Vec::new(),
+            grouped_rows: Vec::new(),
+            total: 0,
             settings: Map::new(),
             scope: Scope::All,
             document,
@@ -289,14 +323,18 @@ impl State {
     }
 
     pub fn fields_table_load(&mut self) {
-        let Some(result) = self.fields_table_query(true) else { return };
+        let Some(result) = self.fields_table_query(true, false) else { return };
         self.fields_table_fill(&result);
     }
 
-    fn fields_table_query(&mut self, with_columns: bool) -> Option<Value> {
+    fn fields_table_query(&mut self, with_columns: bool, unfiltered: bool) -> Option<Value> {
         let t = self.fields_table.as_ref()?;
         let mut args = t.query_args();
-        if with_columns && !t.columns.is_empty() {
+        if unfiltered {
+            let mut preset = t.preset();
+            preset["filter_string"] = json!("");
+            args["preset"] = preset;
+        } else if with_columns && !t.columns.is_empty() {
             args["preset"] = t.preset();
         }
         match self.engine.as_ref().map(|engine| engine.query("symbol.fields_table", &args))? {
@@ -341,11 +379,17 @@ impl State {
             t.filter = TextEdit::new(settings.get("filter_string").and_then(Value::as_str).unwrap_or_default());
             t.settings = settings;
         }
+        t.index_groups();
         t.cell = None;
         t.selected = t.selected.filter(|at| *at < t.columns.len());
         let last_row = t.rows.len().saturating_sub(1);
         let last_column = t.columns.len().saturating_sub(1);
         t.active = (t.active.0.min(last_row), t.active.1.min(last_column));
+        if t.filter.text.trim().is_empty() {
+            t.total = t.rows.len();
+        } else if let Some(result) = self.fields_table_query(false, true) {
+            table(self).total = result["rows"].as_array().map_or(0, Vec::len);
+        }
     }
 
     pub fn close_fields_table(&mut self) {
@@ -622,7 +666,7 @@ impl State {
         match result {
             Ok(description) => {
                 t.say(format!("{} {description}.", if redo { "Redone:" } else { "Undone:" }), false);
-                let natural = self.fields_table_query(false);
+                let natural = self.fields_table_query(false, false);
                 let t = table(self);
                 if let Some(natural) = natural {
                     let names: Vec<&str> = natural["columns"].as_array().into_iter().flatten().filter_map(|c| c["name"].as_str()).collect();
