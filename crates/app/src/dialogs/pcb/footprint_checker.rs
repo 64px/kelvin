@@ -5,6 +5,7 @@ use serde_json::json;
 use crate::dialogs::{Button, Dialog, Values, no_check, title_key, unchanged};
 use crate::shell::State;
 use crate::shell::palette::form::Form;
+use crate::shell::feedback::Kind;
 
 const DELETED_ONE: &str = "Marker deleted";
 const DELETED_ALL: &str = "Markers deleted";
@@ -86,7 +87,7 @@ fn delete_marker(s: &mut State) {
     }
     stash(s, removed);
     s.set_selection(std::collections::HashSet::new());
-    s.toast(DELETED_ONE, "1 marker deleted.", true);
+    s.say(Kind::HiddenEdit { undo: true }, DELETED_ONE, "1 marker deleted.");
 }
 
 fn delete_all_markers(s: &mut State) {
@@ -101,7 +102,7 @@ fn delete_all_markers(s: &mut State) {
     form.checker = Some(Box::default());
     stash(s, removed);
     s.set_selection(std::collections::HashSet::new());
-    s.toast(DELETED_ALL, format!("{count} {} deleted.", if count == 1 { "marker" } else { "markers" }), true);
+    s.say(Kind::HiddenEdit { undo: true }, DELETED_ALL, format!("{count} {} deleted.", if count == 1 { "marker" } else { "markers" }));
 }
 
 pub fn restore_deleted(s: &mut State) -> bool {
@@ -114,7 +115,7 @@ pub fn restore_deleted(s: &mut State) -> bool {
     form.messages = removed.messages;
     form.targets = removed.targets;
     forget_toasts(s);
-    s.toast("Markers restored", "The deleted markers are back.", false);
+    s.say(Kind::Info, "Markers restored", "The deleted markers are back.");
     true
 }
 

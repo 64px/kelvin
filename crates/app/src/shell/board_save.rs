@@ -6,6 +6,7 @@ use kelvin_engine::core::DocId;
 use rune::{FileDialogOptions, Tx};
 
 use super::{State, View, workspace};
+use crate::shell::feedback::Kind;
 
 impl State {
     pub(super) fn request_save_board(&mut self, copy: bool) {
@@ -17,7 +18,7 @@ impl State {
         if ready {
             self.save_board_requested = Some(copy);
         } else {
-            self.toast("Save", "Open a board or a schematic first.", false);
+            self.say(Kind::Refusal { near: None }, "Save", "Open a board or a schematic first.");
         }
     }
 
@@ -55,10 +56,10 @@ impl State {
             let Some(engine) = self.engine.as_ref() else { return };
             match engine.save_schematic_copy(path) {
                 Ok((written, kept)) => {
-                    self.toast("Saved a copy", written.first().map(|file| file.display().to_string()).unwrap_or_default(), false);
+                    self.say(Kind::Info, "Saved a copy", written.first().map(|file| file.display().to_string()).unwrap_or_default());
                     self.warn_of_kept_sheets(&kept);
                 }
-                Err(error) => self.toast("Not saved", super::words::save_failure(&error.to_string(), false), false),
+                Err(error) => self.show_save_failed(&error.to_string()),
             }
             return;
         }
@@ -107,7 +108,7 @@ impl State {
         let Some(engine) = self.engine.as_ref() else { return };
         let (written, kept) = match engine.save_schematic_copy(path) {
             Ok(written) => written,
-            Err(error) => return self.toast("Not saved", super::words::save_failure(&error.to_string(), false), false),
+            Err(error) => return self.show_save_failed(&error.to_string()),
         };
         if !kept.is_empty() {
             return self.warn_of_kept_sheets(&kept);
@@ -119,7 +120,7 @@ impl State {
             Some(project) => crate::project_manager::open_in_place(self, project, false),
             None => self.switch_project(Some(root.clone())),
         }
-        self.toast("Saved", root.display().to_string(), false);
+        self.say(Kind::Saved, "Saved", root.display().to_string());
     }
 
     pub fn save_board_to(&mut self, path: &Path, copy: bool) {
@@ -168,11 +169,11 @@ impl State {
         let Some(engine) = self.engine.as_ref() else { return };
         let written = match engine.save_board_copy(path, engine.project.is_some()) {
             Ok(written) => written,
-            Err(error) => return self.toast("Not saved", super::words::save_failure(&error.to_string(), false), false),
+            Err(error) => return self.show_save_failed(&error.to_string()),
         };
         let Some(board) = written.first() else { return };
         if copy {
-            return self.toast("Saved a copy", board.display().to_string(), false);
+            return self.say(Kind::Info, "Saved a copy", board.display().to_string());
         }
         let board = board.clone();
         let project: Option<PathBuf> = written.iter().find(|file| file.extension().is_some_and(|extension| extension == "kicad_pro")).cloned();
@@ -181,6 +182,6 @@ impl State {
             Some(project) => crate::project_manager::open_in_place(self, project, false),
             None => self.switch_project(Some(board.clone())),
         }
-        self.toast("Saved", board.display().to_string(), false);
+        self.say(Kind::Saved, "Saved", board.display().to_string());
     }
 }

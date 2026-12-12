@@ -18,6 +18,7 @@ use super::palette::form::{ExportSpec, Extras, Form, JobSpec, Runner, Task, chip
 use super::{State, View};
 use crate::dialogs::save_app_settings;
 use crate::theme::{Colors, kit, text as ty};
+use crate::shell::feedback::Kind;
 
 const PLUGIN: &str = "plugin";
 const MAXIMUM_PLUGINS: usize = 8;
@@ -241,11 +242,11 @@ impl State {
         let (title, command) = typed(self);
         let mut list = exporters(self);
         if title.is_empty() {
-            self.toast("Export Netlist", "You must provide a netlist generator title", false);
+            self.say(Kind::Refusal { near: None }, "Export Netlist", "You must provide a netlist generator title");
         } else if list.iter().any(|(name, _)| *name == title) {
-            self.toast("Export Netlist", "This plugin already exists.", false);
+            self.say(Kind::Refusal { near: None }, "Export Netlist", "This plugin already exists.");
         } else if list.len() >= MAXIMUM_PLUGINS {
-            self.toast("Export Netlist", "Maximum number of plugins already added to dialog.", false);
+            self.say(Kind::Refusal { near: None }, "Export Netlist", "Maximum number of plugins already added to dialog.");
         } else {
             list.push((title, command));
             self.netlist_store_exporters(&list);
@@ -286,11 +287,11 @@ impl State {
 
     pub(super) fn export_netlist(&mut self) {
         if self.ui.view != View::Schematic {
-            self.toast("Export Netlist", "The netlist is made from the schematic: open the schematic first.", false);
+            self.say(Kind::Refusal { near: None }, "Export Netlist", "The netlist is made from the schematic: open the schematic first.");
             return;
         }
         let Some(form) = Form::of_export(self, &SPEC) else {
-            self.toast("Export Netlist", "The project has no schematic.", false);
+            self.say(Kind::Refusal { near: None }, "Export Netlist", "The project has no schematic.");
             return;
         };
         self.ui.palette_open = true;

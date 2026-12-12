@@ -6,6 +6,7 @@ use serde_json::Value;
 use crate::dialogs::{Button, Control, Dialog, Picker, Values, no_check, no_close, no_load, title_key, unchanged};
 use crate::shell::State;
 use crate::shell::palette::form::{self, Form};
+use crate::shell::feedback::Kind;
 
 const fn action(name: &'static str, label: &'static str) -> Control {
     Control::new(ArgDef::new(name, ArgKind::Bool, "").default("true"), label, "Actions")
@@ -65,7 +66,7 @@ fn preview(s: &mut State) {
     let mut args = args(&form.values(), form);
     args.insert("dry_run".into(), Value::Bool(true));
     if let Err(error) = s.engine_apply(Call { command: "board.cleanup_tracks_and_vias".into(), args: Value::Object(args) }) {
-        s.toast("Not done", error, false);
+        s.say(Kind::Refusal { near: None }, "Not done", error);
         return;
     }
     form::record_messages(s);

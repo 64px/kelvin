@@ -23,6 +23,7 @@ use crate::shell::keymap::Action;
 use crate::shell::layers_panel::{check_row, disclosure};
 use crate::shell::{State, View, icons};
 use crate::theme::{motion, radius, space, text as ty};
+use crate::shell::feedback::Kind;
 
 pub const WIDTH: f32 = 240.0;
 const SWATCH: f32 = 14.0;
@@ -329,13 +330,13 @@ impl State {
         self.viewer3d.preset_name = rune::TextEdit::new("");
         self.use_preset_3d(&name);
         if !save_settings(&self.viewer3d.cfg) {
-            self.toast("3D viewer presets", "The preset could not be written to the settings file.", false);
+            self.say(Kind::Refusal { near: None }, "3D viewer presets", "The preset could not be written to the settings file.");
         }
     }
 
     pub fn save_viewer3d_settings(&mut self) {
         if !crate::dialogs::session_only() && !save_settings(&self.viewer3d.cfg) {
-            self.toast("3D viewer settings", "The export size could not be written to the settings file.", false);
+            self.say(Kind::Refusal { near: None }, "3D viewer settings", "The export size could not be written to the settings file.");
         }
     }
 
@@ -348,7 +349,7 @@ impl State {
         });
         self.viewer3d.preset_mru.retain(|used| used != name);
         if !save_settings(&self.viewer3d.cfg) {
-            self.toast("3D viewer presets", "The preset could not be removed from the settings file.", false);
+            self.say(Kind::Refusal { near: None }, "3D viewer presets", "The preset could not be removed from the settings file.");
         }
     }
 
@@ -366,7 +367,7 @@ impl State {
         let Some(built) = &self.viewer3d.built else { return };
         let adapter = &built.adapter;
         if adapter.cfg.use_stackup_colors && IN_STACKUP_COLORS.contains(&layer) {
-            self.toast("Colors from the board stackup", "Uncheck 'Use board stackup colors' to allow color editing.", false);
+            self.say(Kind::Refusal { near: None }, "Colors from the board stackup", "Uncheck 'Use board stackup colors' to allow color editing.");
             return;
         }
         let current = colors_as_drawn(adapter).get(&layer).cloned().unwrap_or(Color4d::UNSPECIFIED);

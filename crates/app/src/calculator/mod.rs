@@ -1,3 +1,4 @@
+use crate::shell::feedback::Kind;
 mod form;
 mod format;
 mod help;
@@ -73,7 +74,7 @@ pub fn calc(s: &mut State) -> &mut Calculator {
 
 pub(super) fn report(result: Result<(), String>, s: &mut State) {
     if let Err(error) = result {
-        s.toast("Calculator settings not saved", format!("{error}. The values stay for this session; fix the folder to keep them."), false);
+        s.say(Kind::Refusal { near: None }, "Calculator settings not saved", format!("{error}. The values stay for this session; fix the folder to keep them."));
     }
 }
 

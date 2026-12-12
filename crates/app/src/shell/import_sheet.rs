@@ -2,6 +2,7 @@ use kelvin_engine::core::Call;
 use serde_json::json;
 
 use super::{State, View, tools};
+use crate::shell::feedback::Kind;
 
 impl State {
     pub fn open_sheet_import(&mut self) {
@@ -62,7 +63,7 @@ impl State {
 
     fn toast_cannot_use(&mut self, file: &std::path::Path) {
         let name = file.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_else(|| file.to_string_lossy().into_owned());
-        self.toast("Kelvin cannot use this file here.", format!("{name} is not a file that this view can import. Open a project with Open Project."), false);
+        self.say(Kind::Refusal { near: None }, "Kelvin cannot use this file here.", format!("{name} is not a file that this view can import. Open a project with Open Project."));
     }
 
     fn drop_form_file(&mut self, form_name: &str, field: &str, file: &std::path::Path) {
@@ -116,10 +117,10 @@ impl State {
         match self.engine_apply(call) {
             Ok(Some((description, _))) => {
                 let count = self.last_added.len();
-                self.toast(description, format!("{count} item{} imported.", if count == 1 { "" } else { "s" }), true);
+                self.say(Kind::HiddenEdit { undo: true }, description, format!("{count} item{} imported.", if count == 1 { "" } else { "s" }));
             }
             Ok(None) => {}
-            Err(error) => self.toast("Not done", error, false),
+            Err(error) => self.say(Kind::Refusal { near: None }, "Not done", error),
         }
         let added = std::mem::take(&mut self.last_added).into_iter().collect();
         self.set_selection(added);

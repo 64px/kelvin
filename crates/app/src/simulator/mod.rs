@@ -1,5 +1,7 @@
 // Port of KiCad 10.0.8 eeschema/sim/simulator_frame.cpp: the simulator window with its command, Run Simulation, the signals that the run offers, the plot of the chosen signals, the console and the netlist.
 
+use crate::shell::feedback::Kind;
+
 mod analysis;
 mod complete;
 mod analysis_view;
@@ -301,7 +303,7 @@ pub fn sim(s: &mut State) -> &mut Simulator {
 impl State {
     pub fn open_simulator(&mut self) {
         if self.engine.as_ref().is_none_or(|engine| engine.design().schematic.is_none()) {
-            self.toast(TITLE, "Open a project with a schematic first.", false);
+            self.say(Kind::Refusal { near: None }, TITLE, "Open a project with a schematic first.");
             return;
         }
         self.simulator = Some(Box::new(Simulator { tabs: vec![Tab::new("")], active: 0, command: TextEdit::new(""), chosen: Vec::new(), selected_signals: Vec::new(), signal_anchor: None, tuners: Vec::new(), measurements: Vec::new(), fourier: Vec::new(), format_form: None, analysis: None, user_signals: Vec::new(), measure_input: TextEdit::new(""), signal_input: TextEdit::new(""), editing_signal: None, syntax_help: false, run: None, running: None, rerun: false, stopped: false, error: None, path: saved_path(), path_input: TextEdit::new(&saved_path()), missing: None, workbook: None, save_as_requested: false, bottom: Bottom::Console, options: DEFAULT_OPTIONS, compat: job::project_compatibility(self.engine.as_ref()), cursors: vec![None; 2], cursor_signals: vec![None; 2], cursor_formats: default_cursor_formats(), cursor: 0, look: Look { legend: true, ..Look::default() }, zoom_undo: Vec::new(), zoom_redo: Vec::new(), side: true, expanded: false, console: true, kit: kit(&self.theme.c) }));
@@ -323,7 +325,7 @@ impl State {
         if let Some(file) = path_file()
             && let Err(error) = std::fs::write(&file, &path)
         {
-            self.toast(TITLE, format!("Could not save the ngspice path to '{}': {error}", file.display()), false);
+            self.say(Kind::Refusal { near: None }, TITLE, format!("Could not save the ngspice path to '{}': {error}", file.display()));
         }
         self.simulator_check_ngspice();
     }
@@ -407,7 +409,7 @@ impl State {
         let Some(run) = simulator.run.as_ref() else { return };
         let offered: Vec<String> = run.signals.iter().filter(|name| name.as_str() == signal || name.strip_prefix(signal).is_some_and(|rest| rest.starts_with(" ("))).cloned().collect();
         if offered.is_empty() {
-            self.toast(TITLE, &format!("{signal} is not a signal of this analysis."), false);
+            self.say(Kind::Refusal { near: None }, TITLE, &format!("{signal} is not a signal of this analysis."));
             return;
         }
         let added: Vec<String> = offered.into_iter().filter(|name| !simulator.chosen.contains(name)).collect();
@@ -429,7 +431,7 @@ impl State {
                 sim(self).tuners.push(Tuner::new(reference, symbol, number("value"), number("min"), number("max")));
                 self.simulator_run();
             }
-            Err(error) => self.toast(TITLE, error.to_string(), false),
+            Err(error) => self.say(Kind::Refusal { near: None }, TITLE, error.to_string()),
         }
     }
 
