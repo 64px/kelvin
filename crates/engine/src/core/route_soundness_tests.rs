@@ -30,7 +30,7 @@ fn a_pair_that_no_ban_can_fix_is_routed_as_two_single_nets() {
     let plan = Plan::read(board, engine.design().file(DocId::Board), &args).unwrap();
     let inputs = RouterInputs::of(engine.design(), engine.project.as_ref(), None, None);
     let limits: BTreeMap<usize, Limit> = (0..2).map(|index| (index, Limit { no_pair: true, ..Limit::default() })).collect();
-    let rules = RefCell::new(read_spec(&plan, board, &inputs));
+    let rules = RefCell::new(read_spec(&plan, board, &inputs, None));
     let laid = lay(&plan, board, &inputs, None, &limits, None, None, &Job::default(), &rules).unwrap();
     let mut routed: Vec<Vec<usize>> = laid.log.iter().map(|entry| entry.of.clone()).collect();
     routed.sort();
