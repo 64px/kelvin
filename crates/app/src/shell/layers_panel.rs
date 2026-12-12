@@ -10,7 +10,7 @@ use kelvin_render::pcb::HighContrastMode;
 use rune::{Color, Cursor, El, ScrollSpec, col, el, icon, row, spacer, text};
 use rune_kit::glyphs;
 
-use super::chrome::{RowState, caps, face, glide, hovered, icon_button, panel, row_state, swap, weighted};
+use super::chrome::{RowState, caps, disabled_with, face, glide, hovered, icon_button, panel, row_state, swap, weighted};
 use super::keymap::Action;
 use super::model::{LayerId, LayerRow};
 use super::{List, State, icons};
@@ -131,11 +131,11 @@ pub fn disclosure(s: &State, key: &str, title: &str, count: Option<usize>, open:
         .child(el().size(28.0, 24.0).center().child(icon(&glyphs::CHEVRON_DOWN, 16.0).color(c.ink_muted).rotate(if open { 0.0 } else { -std::f32::consts::FRAC_PI_2 }).rotate_motion(motion::FAST)))
 }
 
-fn choice(s: &State, key: &str, labels: [(&'static str, &'static str); 3], chosen: usize, pick: fn(&mut State, usize)) -> El {
+pub fn choice(s: &State, key: &str, labels: &[(&'static str, &'static str)], chosen: usize, pick: fn(&mut State, usize)) -> El {
     let c = &s.theme.c;
     let cell = CHOICE_W / labels.len() as f32;
     let mark = el().key(format!("{key}-mark")).pin(Some(chosen as f32 * cell + 2.0), Some(2.0), None, Some(2.0)).w(cell - 4.0).radius(radius::ROW - 2.0).fill(c.active).motion(motion::AT_ONCE);
-    let cells = labels.into_iter().enumerate().map(|(i, (label, tip))| {
+    let cells = labels.iter().enumerate().map(|(i, &(label, tip))| {
         el().key(format!("{key}-{i}"))
             .w(cell)
             .h_full()
@@ -173,6 +173,30 @@ pub fn check_row(s: &State, key: &str, label: &str, on: bool, keys: Vec<String>,
         .child(text(label.to_owned()).font(ty::LABEL).color(c.ink))
         .child(spacer())
         .child(caps(c, &keys))
+}
+
+pub fn radio_row(s: &State, key: &str, label: &str, on: bool, right: &str, enabled: bool, press: fn(&mut State)) -> El {
+    let c = &s.theme.c;
+    let dot = el().size(14.0, 14.0)
+        .center()
+        .radius(radius::FULL)
+        .border(1.0, if on { c.ink } else { c.ink_muted })
+        .child(el().size(6.0, 6.0).radius(radius::FULL).fill(c.ink).opacity(if on { 1.0 } else { 0.0 }).opacity_motion(motion::flip(on)));
+    let row = row().key(key.to_owned())
+        .h(space::ROW_H)
+        .px(8.0)
+        .gap(10.0)
+        .items_center()
+        .radius(radius::ROW)
+        .cursor(Cursor::Pointer)
+        .hover(c.hover)
+        .press(c.pressed)
+        .on_press(press)
+        .child(dot)
+        .child(text(label.to_owned()).font(ty::LABEL).color(c.ink))
+        .child(spacer())
+        .child(text(right.to_owned()).font(ty::FIGURE).color(c.ink_muted));
+    if enabled { row } else { disabled_with(row, None) }
 }
 
 fn display_options(s: &State) -> Vec<El> {
@@ -228,7 +252,7 @@ fn display_options(s: &State) -> Vec<El> {
         .child(text("Open Theme Folder").font(ty::LABEL).color(c.ink));
     vec![
         label,
-        row().px(8.0).pb(4.0).child(choice(s, "inactive", modes, chosen, |s, i| {
+        row().px(8.0).pb(4.0).child(choice(s, "inactive", &modes, chosen, |s, i| {
             s.appearance.high_contrast = appearance::mode_from_index(i as i64);
             s.show_appearance();
         })),

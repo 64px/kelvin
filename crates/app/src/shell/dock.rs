@@ -774,6 +774,9 @@ fn note(message: &str, c: &crate::theme::Colors) -> El {
 }
 
 fn header_of(s: &State, tab: BottomTab) -> Option<El> {
+    if matches!(tab, BottomTab::Autoroute) {
+        return super::tools::autoroute_dock_header(s);
+    }
     let count = match tab {
         BottomTab::Search => s.search_pane.as_ref().map(|pane| format!("{} results", pane.rows.len())),
         BottomTab::NetInspector => s.net_inspector.as_ref().map(|inspector| format!("{} nets", inspector.rows.len())),
@@ -786,7 +789,7 @@ fn body_of(s: &State, tab: BottomTab, width: f32) -> El {
     let c = &s.theme.c;
     let body = match tab {
         BottomTab::Checks => checks::dock_body(s, width),
-        BottomTab::Autoroute => super::tools::autoroute_card::body(s).unwrap_or_else(|| note("No autoroute run yet. Select items and run Route Autoroute.", c)),
+        BottomTab::Autoroute => super::tools::autoroute_dock_body(s).unwrap_or_else(|| note("No autoroute run yet. Choose Autoroute to route the board.", c)),
         BottomTab::Search => search_pane::view(s).unwrap_or_else(|| note("Nothing is being searched.", c)),
         BottomTab::NetInspector => net_inspector::view(s).unwrap_or_else(|| note("No net inspector is open.", c)),
         BottomTab::Console => console_body(s, c),

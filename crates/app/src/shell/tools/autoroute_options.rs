@@ -1,0 +1,157 @@
+use std::collections::BTreeSet;
+
+use kelvin_engine::kiid::Kiid;
+use serde_json::{Value, json};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum Scope {
+    Whole,
+    Selected,
+    Nets(BTreeSet<String>),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Favour {
+    FewerVias,
+    Balanced,
+    ShorterTracks,
+}
+
+impl Favour {
+    pub(super) fn via_cost(self) -> i64 {
+        match self {
+            Favour::FewerVias => 60_000_000,
+            Favour::Balanced => 30_000_000,
+            Favour::ShorterTracks => 12_000_000,
+        }
+    }
+
+    pub(super) fn index(self) -> usize {
+        match self {
+            Favour::FewerVias => 0,
+            Favour::Balanced => 1,
+            Favour::ShorterTracks => 2,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Limit {
+    None,
+    Minute,
+    FiveMinutes,
+    QuarterHour,
+}
+
+impl Limit {
+    pub(super) fn seconds(self) -> i64 {
+        match self {
+            Limit::None => 0,
+            Limit::Minute => 60,
+            Limit::FiveMinutes => 300,
+            Limit::QuarterHour => 900,
+        }
+    }
+
+    pub(super) fn index(self) -> usize {
+        match self {
+            Limit::None => 0,
+            Limit::Minute => 1,
+            Limit::FiveMinutes => 2,
+            Limit::QuarterHour => 3,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub(super) struct Options {
+    pub(super) scope: Scope,
+    pub(super) scope_set: bool,
+    pub(super) shove: bool,
+    pub(super) pairs: bool,
+    pub(super) vias: bool,
+    pub(super) favour: Favour,
+    pub(super) limit: Limit,
+    pub(super) preview: bool,
+    pub(super) full_check: bool,
+}
+
+impl Default for Options {
+    fn default() -> Options {
+        Options { scope: Scope::Whole, scope_set: false, shove: false, pairs: false, vias: true, favour: Favour::Balanced, limit: Limit::None, preview: true, full_check: true }
+    }
+}
+
+impl Options {
+    pub(super) fn scope_arguments(&self, selected: &[Kiid]) -> Value {
+        match &self.scope {
+            Scope::Whole => json!({}),
+            Scope::Selected => json!({ "items": selected.iter().map(Kiid::to_string).collect::<Vec<_>>() }),
+            Scope::Nets(nets) => json!({ "nets": nets.iter().collect::<Vec<_>>() }),
+        }
+    }
+
+    pub(super) fn arguments(&self, selected: &[Kiid]) -> Value {
+        let mut args = self.scope_arguments(selected);
+        if self.shove {
+            args["shove"] = Value::Bool(true);
+        }
+        if self.pairs {
+            args["pairs"] = Value::Bool(true);
+        }
+        if !self.vias {
+            args["vias"] = Value::Bool(false);
+        }
+        if self.favour != Favour::Balanced {
+            args["via_cost"] = json!(self.favour.via_cost());
+        }
+        if self.limit != Limit::None {
+            args["max_seconds"] = json!(self.limit.seconds());
+        }
+        if !self.full_check {
+            args["check"] = json!("fast");
+        }
+        args
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn options(scope: Scope) -> Options {
+        Options { scope, ..Options::default() }
+    }
+
+    #[test]
+    fn the_options_become_the_arguments_they_name() {
+        let selected = vec![Kiid::random(), Kiid::random()];
+        let whole = options(Scope::Whole);
+        assert_eq!(whole.arguments(&selected), json!({}));
+        assert_eq!(options(Scope::Selected).arguments(&selected), json!({ "items": selected.iter().map(Kiid::to_string).collect::<Vec<_>>() }));
+        let mut nets = BTreeSet::new();
+        nets.insert("VCC".to_string());
+        assert_eq!(options(Scope::Nets(nets)).arguments(&[]), json!({ "nets": ["VCC"] }));
+        let mut moved = whole.clone();
+        moved.shove = true;
+        moved.pairs = true;
+        moved.vias = false;
+        moved.full_check = false;
+        assert_eq!(moved.arguments(&[]), json!({ "shove": true, "pairs": true, "vias": false, "check": "fast" }));
+        for (favour, cost) in [(Favour::FewerVias, 60_000_000), (Favour::Balanced, 30_000_000), (Favour::ShorterTracks, 12_000_000)] {
+            let mut each = whole.clone();
+            each.favour = favour;
+            let sent = each.arguments(&[]);
+            if favour == Favour::Balanced {
+                assert_eq!(sent, json!({}), "the engine default is not sent");
+            } else {
+                assert_eq!(sent, json!({ "via_cost": cost }), "{favour:?}");
+            }
+        }
+        for (limit, seconds) in [(Limit::Minute, 60), (Limit::FiveMinutes, 300), (Limit::QuarterHour, 900)] {
+            let mut each = whole.clone();
+            each.limit = limit;
+            assert_eq!(each.arguments(&[]), json!({ "max_seconds": seconds }), "{limit:?}");
+        }
+    }
+}
