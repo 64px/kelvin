@@ -46,7 +46,7 @@ pub(super) fn cancel_variant(s: &mut State) {
     }
 }
 
-pub(super) fn close_cards(s: &mut State) {
+pub(crate) fn close_cards(s: &mut State) {
     via_card::close(s);
     via_net_card::close(s);
     break_card::close(s);

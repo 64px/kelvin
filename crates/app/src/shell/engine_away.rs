@@ -312,7 +312,7 @@ impl State {
             let name = call.command.clone();
             return match self.engine_apply(call) {
                 Ok(applied) => {
-                    self.toast_applied(&[name.as_str()], Ok(applied));
+                    self.say_applied(&[name.as_str()], Ok(applied));
                     then_ok(self)
                 }
                 Err(error) => then_failed(self, error),
@@ -545,7 +545,7 @@ impl State {
         }
         match self.history_ready() {
             Ok(()) => self.send_away(Preview::None, None, move |engine| Returned::History(redo, if redo { engine.redo() } else { engine.undo() })),
-            Err(reason) => self.history_toast(redo, Err(reason)),
+            Err(reason) => self.say_history(redo, Err(reason)),
         }
         true
     }
@@ -676,13 +676,13 @@ impl State {
                     call_failure = Some(error.clone());
                 }
                 if call_failure.is_none() || checked.is_none() {
-                    self.toast_applied(&calls.iter().map(|call| call.command.as_str()).collect::<Vec<_>>(), applied);
+                    self.say_applied(&calls.iter().map(|call| call.command.as_str()).collect::<Vec<_>>(), applied);
                 }
             }
             Returned::Scrubbed(applied) => drop(self.history_applied(applied)),
             Returned::History(redo, applied) => {
                 let applied = self.history_applied(applied);
-                self.history_toast(redo, applied);
+                self.say_history(redo, applied);
             }
             Returned::Script(session, progress) => self.plugin_stepped(session, progress),
             Returned::ScriptEnded(ran, seen) => self.plugin_ended(*ran, seen),
@@ -692,7 +692,7 @@ impl State {
                 let _ = self.history_applied(undone);
                 self.set_selection(HashSet::new());
                 let applied = self.engine_applied(&calls, applied);
-                self.toast_applied(&calls.iter().map(|call| call.command.as_str()).collect::<Vec<_>>(), applied);
+                self.say_applied(&calls.iter().map(|call| call.command.as_str()).collect::<Vec<_>>(), applied);
             }
         }
         self.defer_refresh = false;

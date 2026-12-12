@@ -406,7 +406,7 @@ pub fn run(engine: &Engine, args: SimRun, stop: impl Fn() -> bool + Sync) -> Res
 
 #[cfg(test)]
 mod tests {
-    use std::path::{Path, PathBuf};
+    use std::path::PathBuf;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
     use std::time::{Duration, Instant};
@@ -421,10 +421,8 @@ mod tests {
             return None;
         }
         let mut candidates: Vec<PathBuf> = ["/opt/homebrew/lib/libngspice.dylib", "/opt/homebrew/lib/libngspice.0.dylib", "/usr/local/lib/libngspice.dylib", "/usr/lib/libngspice.so", "/usr/lib/libngspice.so.0"].iter().map(PathBuf::from).collect();
-        if let Ok(cli) = std::env::var("KICAD_CLI") {
-            if let Some(dir) = Path::new(&cli).parent() {
-                candidates.push(dir.join("ngspice.dll"));
-            }
+        if let Some(dir) = kelvin_engine::project::env_vars::install_bin_dir() {
+            candidates.push(dir.join("ngspice.dll"));
         }
         candidates.into_iter().find(|path| path.is_file()).map(|path| path.display().to_string())
     }

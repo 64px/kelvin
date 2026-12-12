@@ -102,6 +102,22 @@ pub fn sync_off_checked(s: &mut State) {
     sync::check_now(s);
 }
 
+pub fn split_schematic_3d(s: &mut State) {
+    s.set_view(View::Schematic);
+    split::toggle_schematic_model(s);
+}
+
+pub fn split_3d_focused(s: &mut State) {
+    split_model(s);
+    split::focus(s, View::Board3d);
+}
+
+pub fn split_swapped(s: &mut State) {
+    s.set_view(View::Board);
+    split::toggle(s);
+    split::swap(s);
+}
+
 pub fn split_full(s: &mut State) {
     split_view(s);
     split::full_width(s);

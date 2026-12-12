@@ -45,7 +45,23 @@ The orchestrator's reading: the depth goes into interaction (what each action an
 - A drag shows the true result while it runs, not an outline of it.
 - A destructive result takes effect on release or on confirmation, never when a drag passes a threshold. Everything that an action changes, one undo restores. (Freiberg)
 - Feedback appears at the place of the action: an error marks its field, a copy shows a tick on its button. A toast is for results that have no place on screen. (Freiberg)
-- One rule for the answer to an edit (agent PG, 2026-12-01, audit F31). An edit that the user makes on the canvas, where the result is visible at the pointer or on the selection (place, draw, route, move, rotate, flip, paste), gets no toast: the picture is the answer, and Ctrl+Z and the History panel hold the undo. A delete and an autoplace keep the toast with Undo: the result is an absence or a small change that the eye can miss. An edit made in the inspector or in a dialog field shows its new value in place and gets no toast. An edit whose result is not visible at the pointer (annotate, update PCB, assign footprints, fill zones, cleanup, import) gets one toast with what changed and an Undo button; a dialog that shows a report puts one summary line above the detail. A refused edit says why, at the item or in the toast. The list of in-place commands is `ANSWERED_IN_PLACE` in `crates/app/src/shell/words.rs`.
+- One feedback system: every event names a `Kind` and speaks in exactly one surface, decided by `surface(kind)` in `crates/app/src/shell/feedback.rs` (`ROUTES`); `cargo xtask feedback` fails a new direct `toast(` outside that module. See `shell/feedback.rs` `ROUTES`:
+
+| Kind | Example | Speaks in | Never also |
+| --- | --- | --- | --- |
+| `CanvasEdit` | place, draw, route, move, rotate, flip, paste, wire, label, text, anything in `ANSWERED_IN_PLACE` | nowhere new (the picture; the rail's last-action slot updates quietly) | toast, pill |
+| `HiddenEdit` | annotate, update PCB, assign footprints, fill zones, cleanup, import, delete, autoplace | one toast with Undo (`title` = the command's title, `detail` = counts in the user's words) | the History popover, the rail text |
+| `Undo`, `Redo` | Cmd+Z | the rail's last-action slot for 2 s: "Undid: Move footprints" (names the document when it is not the focused editor) | toast |
+| `Refusal` | "Not done: the footprint is locked" | inline at the field or item when the event has one (`near: Option<Key>`), else one error toast that stays until dismissed or replaced | both |
+| `DialogResult` | a command run from a form or dialog that shows a report | the dialog's own report line | toast, History pop-up |
+| `CheckResult` | ERC or DRC finished | the Checks button in the bar (counts) and the dock header's stamp (W3B) | toast |
+| `Progress` | zone fill, autoplace, library load, export | the rail's job item (`background_jobs::status_item`) and the panel's own progress | toast "started" |
+| `Saved` | Cmd+S | the rail's "Edited"/"Saved" word, with a 1.2 s highlight | toast |
+| `SaveFailed`, `LoadFailed` | disk full, unreadable file | one error toast, stays; a failed project save keeps KiCad's error box with Save As | status line |
+| `Mode` | grid, snap, active layer, line mode changed | the rail field flashes (`status_flash`) | toast |
+| `ToolInstruction` | "Draw Lines, click the first point" | for the first three uses of a tool: the pointer hint, and the rail's tool slot shows only the tool name; afterwards the slot shows the sentence | both sentences at once |
+| `Info` | "Copied 3 items to the clipboard" for an action with no visible result | one toast, 4 s | status line |
+| `Agent` | an agent started, finished, proposes | the presence chip in the title bar (W1A) and the proposal card; never a toast | toast |
 - A tool that starts answers in the frame of its key or click, at the pointer: the first point of a line, wire or shape, the start of a route, the via that will be placed, the symbol or footprint that follows the pointer. For the first three uses of a tool in a session a hint sits beside the pointer, on the side away from the item, until the first click; after that the status bar holds it. (agent PG, 2026-12-01, audit F6, F7, F10, F25)
 - Zoom keeps the point under the pointer fixed. (Freiberg)
 

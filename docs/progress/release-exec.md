@@ -161,6 +161,9 @@ The owner's words: "can you just pause all the subagents? like literally just st
 | 2026-12-12 14:3x | R-1 3 sent back | c9ef519bc | not merged: kelvin-plugins run_stop_tests::a_command_that_ignores_the_wall_and_outlasts_the_grace_still_hands_back_its_result fails on c9ef519bc alone and passes on v02: host.rs `stoppable` cancels the job on the wall clock, breaking A-2's late-command contract. Fix: cancel only on the explicit interrupt |
 | 2026-12-12 15:0x | R-1 3 | 40fbf08bd | R0e (what an autoroute left open reaches the agent reply, `kelvin pcb autoroute` (new CLI command) and the app; preparation and plugin stop points; Stop or max_seconds no longer skips the zone refill; a stopped zone.fill changes nothing; a plugin stop no longer cancels later fills and routes; the plugin Stop cancels the running job only on the user's Stop (Clock::stopped), not at the wall limit). Lead: plugins 161/0, engine route set 238/0, ax 8/0, app autoroute+plugin 60/0; gates 0. Orchestrator: fix diff read, check passed on d6ebe3f1f, kelvin-plugins lib 161/0 on the merge, gates 0, agent-text cbda7ff9. Open: ConnectivityData::build runs 3 times per autoroute |
 | 2026-12-12 15:3x | T-C 9 | 429c162a8 | C6 (advice rows in the fab report: reference text off the silkscreen, vias in pads, copper balance; info or warn, never fail; copper drawn as shapes counts in the coverage). Via aspect ratio skipped (no house gives a figure). Lead: engine fab 56/0 on seat-eng, HEAD unchanged; gates 0. Orchestrator: merge diff read, check passed on 774981acb, gates 0 |
+| 2026-12-12 16:2x | W 5 | 4168d9323 | W5A (split view model, lead-built, 6 tests each seen failing), W4A (one feedback system: KiCad's save-failed box restored, history popover closes on Esc and outside click, hover pauses a toast, toasts keep arrival order, rail labels truncate; Ui.inspect boxed: State under its limit). New gate `xtask feedback` (allow list docs/feedback-allow.txt, may only shrink). Lead: app 1104 passed 0 failed on seat-app1 (int/W 82dae45a3, v02 9199152b3 merged); gates 0. Orchestrator: judged default, default-960, draw-menu, workspace-split, history-open; two faults to W's next batch (draw-menu hint pill under the context menu; unlabeled one-step history row); check passed on 8ca28e9e6, all gates 0 incl. feedback, agent-text cbda7ff9 |
+| 2026-12-12 16:1x | U-1 7 sent back | 276dcee77 | not merged: conflict with T-C 8 (T2b) in simulator/view.rs; my resolution (key handler on the dialog content) failed simulator_tests::the_simulator_keys_work_in_the_full_view_and_in_a_clicked_dock (click on the shell header). Back to U-1 to resolve through the shell |
+| 2026-12-12 16:4x | A-3 3 | 088095341 | A6b (kelvin.sim.run for agents, level all), A6c (render views 3D, layers, footprint, symbol; fab.check reads a house package's gerbers/ folder: no false no_fab_files on jlcpcb or outline_differs on CM5), A6d (datasheet pages and outline); SECURITY: `kelvin jobset run` refuses a jobset with special_execute below level all, no agent operation runs a jobset. Outside the group: footprint previews hide the drawing sheet and page lines (app chooser and viewer too), picture-only minimum line width in gerber/raster.rs, render refuses finding with a non-board view, tool text trimmed (tools/list 4487 of 4500 B, pin 8eeb1d08). Lead: PC ax 106, cli 77 + mcp 6, engine 2659, plugins 177, render 85, app 1090/1 (State). Orchestrator: diff read, check passed on 3708f354b, plugins lib 179/0, gates 0 except kicad-cli-check 1 (plugins/src/sim.rs test read KICAD_CLI): fixed in edc6ac7e0 through env_vars::install_bin_dir, check 0. Ruling: kelvin plugin run / plugin test refuse below level all (small A-3 batch to follow) |
 
 ## Router suite runs (three only: baseline, stage A sign-off, stage B sign-off)
 
@@ -219,8 +222,8 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | W1C | W | Ember | M | 3 | merged | W 3 | done/W1C.md |
 | W3B | W | Ember | L | 3 | merged | W 4 | done/W3B.md |
 | W3D | W | Ember | M | 3 | merged | W 4 | done/W3D.md |
-| W5A | W | Sonnet | L | 3 | todo | | |
-| W4A | W | Ember | L | 4 | todo | | |
+| W5A | W | Sonnet | L | 3 | merged | W 5 | done/W5A.md |
+| W4A | W | Ember | L | 4 | merged | W 5 | done/W4A.md |
 | W5B | W | Ember | M | 4 | todo | | |
 | W4B | W | Ember | L | 5 | todo | | |
 | W5C | W | Ember | M | 5 | todo | | |
@@ -325,9 +328,9 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | A7b | A-3 | Sonnet | L | 4 | merged | A-3 1 | done/A7b.md |
 | A6f | A-3 | Ember | S | 5 | merged | A-3 1 | done/A6f.md |
 | A7d | A-3 | Ember | L | 5 | todo | | |
-| A6b | A-3 | Ember | M | 9 | todo | | |
-| A6c | A-3 | Ember | M | 9 | todo | | |
-| A6d | A-3 | Ember | M | 9 | todo | | |
+| A6b | A-3 | Ember | M | 9 | merged | A-3 3 | done/A6b.md |
+| A6c | A-3 | Ember | M | 9 | merged | A-3 3 | done/A6c.md |
+| A6d | A-3 | Ember | M | 9 | merged | A-3 3 | done/A6d.md |
 | R0a | R-1 | Sonnet | M | 2 | merged | R-1 1 | done/R0a.md |
 | R0b | R-1 | Sonnet | L | 3 | merged | R-1 2 | done/R0b.md |
 | R0d | R-1 | Ember | S | 4 | todo | | |
