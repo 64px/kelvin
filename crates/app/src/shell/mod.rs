@@ -1782,8 +1782,8 @@ impl State {
 
     fn engine_command(&mut self, calls: &[Call], append_undo: bool) -> Result<engine_away::EngineCommand, String> {
         self.finish_edit();
-        if self.plugin_locks_board() {
-            return Err("A plugin is running: the board is locked until it ends.".to_owned());
+        if let Some(why) = self.board_lock() {
+            return Err(why.to_owned());
         }
         self.last_added.clear();
         let auto_fill = self.ui.pcbnew.editing_auto_fill_zones && self.ui.view != View::Footprint;
@@ -1914,8 +1914,8 @@ impl State {
 
     fn history_ready(&mut self) -> Result<(), &'static str> {
         self.finish_edit();
-        if self.plugin_locks_board() {
-            return Err("A plugin is running: the board is locked until it ends.");
+        if let Some(why) = self.board_lock() {
+            return Err(why);
         }
         Ok(())
     }

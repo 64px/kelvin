@@ -86,6 +86,8 @@ fn main() {
         kelvin_ax::ibom::run(&argv[3..])
     } else if argv.get(1).is_some_and(|command| command == "pcb") && argv.get(2).is_some_and(|command| command == "stitch") {
         kelvin_ax::stitch::run(&argv[3..])
+    } else if argv.get(1).is_some_and(|command| command == "pcb") && argv.get(2).is_some_and(|command| command == "autoroute") {
+        kelvin_ax::autoroute::run(&argv[3..])
     } else if argv.get(1).is_some_and(|command| command == "pcb") && argv.get(2).is_some_and(|command| command == "models") {
         kelvin_ax::models::run(&argv[3..])
     } else if argv.get(1).is_some_and(|command| command == "pcb") && argv.get(2).is_some_and(|command| command == "stackup") {
