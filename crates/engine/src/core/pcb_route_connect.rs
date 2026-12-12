@@ -149,7 +149,10 @@ pub(super) struct FieldStats {
     pub(super) ripped: usize,
     lay_ns: u64,
     widened: bool,
-    retry: bool,
+    rung: u8,
+    ladder_ns: u64,
+    ladder_attempts: usize,
+    attempt_width: i32,
     pub(super) relaxed: BTreeMap<crate::kiid::Kiid, Value>,
     lay: Lay,
     pub(super) neck: Option<Value>,
@@ -170,25 +173,50 @@ impl FieldStats {
     }
 
     pub(super) fn times(&self) -> Value {
-        json!({ "stamp_ms": self.work.stamp_ns as f64 / 1e6, "search_ms": self.work.search_ns as f64 / 1e6, "lay_ms": self.lay_ns as f64 / 1e6 })
+        json!({ "stamp_ms": self.work.stamp_ns as f64 / 1e6, "search_ms": self.work.search_ns as f64 / 1e6, "lay_ms": self.lay_ns as f64 / 1e6, "ladder_ms": self.ladder_ns as f64 / 1e6, "ladder_attempts": self.ladder_attempts })
     }
 }
 
 pub(super) fn field_route(worlds: &mut Worlds, board: &Board, connection: &Connection, layers: &Layers, plan: &Plan, stats: &mut FieldStats) -> Result<Vec<BoardChange>, String> {
     let before = stats.lay_ns;
     stats.widened = false;
+    stats.neck = None;
     let mut result = field_attempt(worlds, board, connection, layers, plan, stats);
     let split = plan.plane_cost && plan.net_intent(connection.net).is_some_and(|i| i.forbid_plane_split && i.inferred_role());
-    if let Err(why) = &result && (stats.widened || split) && !worlds.job.cancelled() {
-        worlds.clean()?;
-        stats.retry = true;
-        let retry = field_attempt(worlds, board, connection, layers, plan, stats);
-        stats.retry = false;
-        if let Ok(changes) = retry {
-            if let Some(track) = changes.iter().find_map(written) {
-                stats.relaxed.insert(track.uuid(), json!({"net":board.net_name(connection.net), "what":if split {"inferred plane split constraint"} else {"inferred width"}, "why":why}));
+    let neck = |stats: &FieldStats| stats.neck.as_ref().is_some_and(|n| n["short_nm"].as_i64().is_some_and(|s| s > 0));
+    if let Err(why) = &result && (stats.widened && neck(stats) || split) && !worlds.job.cancelled() {
+        let first_width = stats.attempt_width;
+        let begin = if stats.widened && neck(stats) { 1 } else { 2 };
+        let first_neck = stats.neck.clone();
+        let reason = why.clone();
+        for rung in begin..=2 {
+            worlds.clean()?;
+            let start = std::time::Instant::now();
+            stats.rung = rung;
+            let retry = field_attempt(worlds, board, connection, layers, plan, stats);
+            stats.rung = 0;
+            stats.ladder_attempts += 1;
+            stats.ladder_ns += start.elapsed().as_nanos() as u64;
+            if let Ok(changes) = retry {
+                if let Some(track) = changes.iter().find_map(written) {
+                    let what = if split && rung == 2 {
+                        "inferred plane split constraint".to_string()
+                    } else {
+                        format!("inferred width {} to {} nm", first_width, stats.attempt_width)
+                    };
+                    stats.relaxed.insert(track.uuid(), json!({"net":board.net_name(connection.net), "what":what, "why":reason}));
+                }
+                result = Ok(changes);
+                break;
             }
-            result = Ok(changes);
+            let advance = split || neck(stats);
+            stats.neck = first_neck.clone();
+            if !advance {
+                break;
+            }
+            if worlds.job.cancelled() {
+                return Err(STOPPED.to_string());
+            }
         }
     }
     if stats.lay_ns > before {
@@ -236,9 +264,11 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
     let (diameter, drill) = at_target.filter(|sizes| sizes.1 < at_source.1).map_or((at_source.1, at_source.2), |sizes| (sizes.1, sizes.2));
     let intent = plan.net_intent(connection.net);
     let base_width = intent.map_or(class_width, |i| i.width(class_width)).max(board_min);
-    let prefer = intent.filter(|i| !stats.retry && i.preferred(first, base_width) > base_width);
+    let prefer = intent.filter(|i| stats.rung != 2 && i.preferred(first, base_width) > base_width);
     let preferred = prefer.filter(|_| !worlds.rules.is_some_and(|rules| rules.borrow_mut().sizes(connection.net, first, connection.from).explicit_width));
     let class_width = preferred.map_or(base_width, |i| i.preferred(first, base_width));
+    let class_width = if stats.rung == 1 { base_width + (class_width - base_width) / 2 } else { class_width };
+    stats.attempt_width = class_width;
     stats.widened |= class_width > base_width;
     let floor = intent.map_or(board_min, |i| i.width(board_min)).max(board_min);
     let narrow = exit_width(&mut worlds.tool, connection, layers, &route_layers, class_width, floor.max(class_width / 2));
@@ -272,7 +302,7 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
     let allows = |layer: Option<PcbLayerId>, at: V2| banning.is_none_or(|rules| layer.map_or_else(|| rules.borrow_mut().allows_via(connection.net, at), |layer| rules.borrow_mut().allows_track(connection.net, layer, at)));
     let own = OwnEnds::of(board, &worlds.kept, connection.net, [connection.from, connection.to], gap, width, END_TRIM);
     let own_free = |at: V2| at_end(at) || own.as_ref().is_some_and(|own| own.free(at));
-    let request = field::Request { plane:plan.map.penalty(plan,connection.net,stats.retry && intent.is_some_and(|i| i.inferred_role())), job, no_via: &no_via, partner: None, net: net_handle(connection.net), from: connection.from, to: connection.to, source: layers.source.clone(), target: layers.target.clone(), layers: route_layers, width, diameter, drill, vias: layers.vias, via_cost: plan.via_cost, at_end: &at_end, own: own.as_ref().map(|own| own.probe(&own_free)), area: sized.is_some().then_some(&area), allows: banning.is_some().then_some(&allows), bias: layers.bias.as_ref() };
+    let request = field::Request { plane:plan.map.penalty(plan,connection.net,stats.rung == 2 && intent.is_some_and(|i| i.inferred_role())), job, no_via: &no_via, partner: None, net: net_handle(connection.net), from: connection.from, to: connection.to, source: layers.source.clone(), target: layers.target.clone(), layers: route_layers, width, diameter, drill, vias: layers.vias, via_cost: plan.via_cost, at_end: &at_end, own: own.as_ref().map(|own| own.probe(&own_free)), area: sized.is_some().then_some(&area), allows: banning.is_some().then_some(&allows), bias: layers.bias.as_ref() };
     stats.searched += 1;
     stats.neck = None;
     stats.narrowing = None;

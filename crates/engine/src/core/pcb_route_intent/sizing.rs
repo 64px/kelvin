@@ -43,7 +43,7 @@ pub(super) fn apply(board: &Board, inputs: &RouterInputs, nets: &mut BTreeMap<i3
             });
             continue;
         }
-        if !matches!(net.role, NetRole::Power | NetRole::SwitchNode) || net.width_nm.is_some() || !class.is_default() {
+        if !matches!(net.role, NetRole::Ground | NetRole::Power | NetRole::SwitchNode) {
             continue;
         }
         let current = *net.sizing.current_a.get_or_insert_with(|| {
@@ -57,6 +57,9 @@ pub(super) fn apply(board: &Board, inputs: &RouterInputs, nets: &mut BTreeMap<i3
         });
         if via.estimated_ampacity_a > 0.0 {
             net.sizing.min_vias_per_jump = Some((current / via.estimated_ampacity_a).ceil().max(1.0) as u32);
+        }
+        if net.width_nm.is_some() || !class.is_default() {
+            continue;
         }
         for layer in board.enabled_layers.cu_stack() {
             let thickness = stackup
@@ -79,6 +82,10 @@ pub(super) fn apply(board: &Board, inputs: &RouterInputs, nets: &mut BTreeMap<i3
 }
 
 impl NetIntent {
+    pub(in crate::core) fn vias(&self) -> u32 {
+        self.sizing.min_vias_per_jump.unwrap_or(1)
+    }
+
     pub(in crate::core) fn preferred(&self, layer: PcbLayerId, base: i32) -> i32 {
         self.width(base.max(self.sizing.widths.get(&layer).copied().unwrap_or_default()))
     }

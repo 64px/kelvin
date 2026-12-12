@@ -82,17 +82,24 @@ impl DesignIntent {
         self.nets.get(&net)
     }
 
-    pub(super) fn tier(&self, connection: &Connection) -> u8 {
+    pub(super) fn tier(&self, connection: &Connection) -> (u8, i64, i32) {
+        if super::pcb_route_auto::planes::is_drop(connection) {
+            return (0, 0, connection.net);
+        }
         let pad = |item| match item {
             ItemRef::Pad { footprint, pad } => Some((footprint as usize, pad as usize)),
             _ => None,
         };
         if let (Some(a), Some(b)) = (pad(connection.source), pad(connection.target)) {
-            if self.decoupling.iter().any(|p| (p.ic_pad == a && p.cap_pad == b) || (p.ic_pad == b && p.cap_pad == a)) {
-                return 0;
+            if let Some(pair) = self.decoupling.iter().find(|p| {
+                (p.ic_pad == a && p.cap_pad == b)
+                    || (p.ic_pad == b && p.cap_pad == a)
+                    || (connection.net == p.ground && ((p.ic_pad.0, p.cap_pad.0) == (a.0, b.0) || (p.ic_pad.0, p.cap_pad.0) == (b.0, a.0)))
+            }) {
+                return (0, pair.distance_nm, connection.net);
             }
         }
-        self.get(connection.net).map_or(4, |intent| intent.tier)
+        (self.get(connection.net).map_or(4, |intent| intent.tier), 0, 0)
     }
 
     pub(super) fn read(design: &Design, inputs: &RouterInputs, args: &Args) -> Result<Option<Arc<Self>>, CommandError> {

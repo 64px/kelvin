@@ -29,6 +29,7 @@ use super::design::DocId;
 use super::job::{Job, Phase, Stop};
 
 mod checkpoint;
+mod power;
 pub(super) mod planes;
 use checkpoint::Checkpoints;
 use super::pcb_autoroute::selected_items;
@@ -844,6 +845,10 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
     } else {
         Vec::new()
     };
+    let (power_changed, mut vias_short) = power::finish(plan,base_board,inputs,&mut log,&mut rules.borrow_mut(),&mut fills,job)?;
+    if power_changed {
+        tool = None;
+    }
     let mut read_back = ReadBack::default();
     let mut warnings_found = Vec::new();
     if job.stop() == Stop::Run {
@@ -884,12 +889,14 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
         pairs.clear();
         failed.clear();
         warnings_found.clear();
+        vias_short.clear();
         read_back = ReadBack::default();
     }
 
     let vias_placed = vias_in(&log);
     let routed: usize = log.iter().map(|entry| entry.of.len()).sum();
     let narrowed: Vec<Value> = log.iter().filter_map(|entry| entry.narrowed.clone()).collect();
+    let route_order: Vec<_> = log.iter().flat_map(|e|&e.of).map(|&i| plan.net_names[connections[i].net as usize].as_str()).collect();
     let unreached = not_tried(base_board, &plan.net_names, connections, &log, &failed);
     let changes: Vec<BoardChange> = log.into_iter().flat_map(|entry| entry.changes).collect();
     let explained = if plan.explain && !failed.is_empty() { explain(inputs, base_board, &changes, connections, &failed, job) } else { BTreeMap::new() };
@@ -937,6 +944,12 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
         warnings: warnings_found,
     };
     let mut output = serde_json::to_value(report).map_err(|error| CommandError::Refused(error.to_string()))?;
+    if plan.timing {
+        output["timing"]["route_order"] = json!(route_order);
+    }
+    if !vias_short.is_empty() {
+        output["vias_short"] = Value::Array(vias_short);
+    }
     if plan.prepared > 0 {
         output["warnings"].as_array_mut().expect("warnings array").push(json!({"code":"zones_filled_before_search","count":plan.prepared,"items":[]}));
     }
