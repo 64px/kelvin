@@ -71,6 +71,8 @@ Other paths to ngspice:
 - No agent operation runs a jobset: no engine command, MCP tool, script verb, IPC call or attached-app call reaches `jobset_run` (only the CLI and the app's Run Jobs, a person's click). Agent exports also refuse to write `.kicad_jobset` (`DESIGN_EXTENSIONS`, `plugins/src/outputs.rs`).
 - `kelvin.sim.run` is a script verb, not an engine operation, so it carries no effect list; it requires `programs.open`, which only level `all` grants. `a_session_below_level_all_starts_no_simulator` (cli mcp) now calls it at `project`.
 
+- `kelvin plugin run` and `plugin test` refuse a Python plugin under a `KELVIN_LEVEL` below `all` (orchestrator's ruling after batch 3, `ax/src/plugin.rs` `allowed_here`). JS plugins stay sandboxed and run as before. `kelvin plugin preview` never starts Python.
+
 ## A6d by hand
 
 `kelvin.datasheet({file: "formulas.pdf"})` on `kicad/pcb_calculator/docs/tracks_width_formulas.pdf`: `pages: 11`, `outline[13]`: 1 "Temperature Rise in PCB Traces", 8 "Appendices", 8 "An Interesting Observation", 8 "ANOVA Tables Related to the Various Analyses", 9 "Table 2", 9 "Regression ofLn(I)vsLn(DT),Ln(W), and Ln(Th), DN Data", 9 "Table 3", 9 "Effects of Introducing Dummy Variable, D, Into The Regression (Refer to Table 2)", 10 "Table 4", 10 "Regression ofLn(I)vsLn(DT) and Ln(A), IPC (External) Data", 10 "Table 5", 10 "IPC (External) Results Using A = W*Th.", 10 "(Note almost no new information is obtained.)". No heading repeats; the missing spaces are the PDF's text runs.
@@ -90,6 +92,5 @@ Other paths to ngspice:
 
 - Batches 1 and 2 are in `v02`. A7d waits on W4A (todo), the only package left. Agent text is at 4487 of 4500 B: a batch that adds a byte cuts one.
 - All lane worktrees of this group are removed.
-- `kelvin plugin run` and `plugin test` run a Python plugin under any `KELVIN_LEVEL` (the CLI passes level `all`). Same kind of door as the jobset; unchanged, asked the orchestrator.
 - A session below `all` can still write SPICE directives into a schematic; they run when a person or a level `all` session simulates it, as in KiCad.
 - A jobset's `special_copyfiles` job and destinations can write outside the project under any `KELVIN_LEVEL`, as every CLI export with `-o` can. Levels confine paths for agent sessions, not shell commands.

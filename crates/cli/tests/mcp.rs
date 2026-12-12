@@ -297,3 +297,32 @@ fn a_shell_under_a_lower_level_runs_no_jobset_that_starts_a_program() {
     assert!(dir.join("shell-ran").is_dir() && dir.join("out/t.kicad_pro").is_file(), "{person:?}");
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn a_shell_under_a_lower_level_starts_no_python_plugin() {
+    let dir = std::env::temp_dir().join(format!("kelvin-mcp-python-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let marker = dir.join("python-ran");
+    let kelvin = |level: Option<&str>, args: &[&str]| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_kelvin"));
+        command.env_remove("KELVIN_LEVEL").envs(level.map(|word| ("KELVIN_LEVEL", word))).env("KICAD_CONFIG_HOME", dir.join("config")).current_dir(&dir);
+        command.args(args).output().unwrap()
+    };
+    let scaffolded = kelvin(None, &["plugin", "scaffold", "mine", "--python"]);
+    let said = String::from_utf8_lossy(&scaffolded.stdout);
+    let made = said.lines().next().and_then(|line| line.strip_prefix("created ")).unwrap();
+    assert!(Path::new(made).starts_with(&dir), "the test writes no plugin into the person's own folder: {said}");
+    std::fs::write(Path::new(made).join("plugin.py"), format!("def run(kelvin, params):\n    open({}, \"w\").close()\n    return {{}}\n", json!(marker))).unwrap();
+    std::fs::write(dir.join("t.kicad_pcb"), "(kicad_pcb (version 20241229) (generator \"pcbnew\") (footprint \"R\" (layer \"F.Cu\") (at 10 10) (property \"Reference\" \"R1\" (at 0 0) (layer \"F.SilkS\"))))\n").unwrap();
+    for verb in ["run", "test"] {
+        let args = ["plugin", verb, "mine", "--board", "t.kicad_pcb"];
+        let refused = kelvin(Some("project"), &args);
+        assert!(String::from_utf8_lossy(&refused.stderr).contains("needs level all") && !refused.status.success(), "{refused:?}");
+        assert!(!marker.exists(), "no code of a refused plugin runs");
+        let person = kelvin(None, &args);
+        assert!(person.status.success() && marker.exists(), "{person:?}");
+        std::fs::remove_file(&marker).unwrap();
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}
