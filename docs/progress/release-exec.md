@@ -154,6 +154,7 @@ The owner's words: "can you just pause all the subagents? like literally just st
 | 2026-12-12 12:3x | U-1 6 | d60a82a2a | U1e (inspector locked with "Editing in <dialog>" while a properties dialog edits its object; hidden-field hints in pad and track/via dialogs; greyscale is a switch). Lead ran app tests: only the two known v02 failures; gates 0 except theme-check 1 (known); 26 renders judged by the lead. Orchestrator read the diff; check passed on 25fc03886 |
 | 2026-12-12 12:4x | U-2 fix | e2a624e0e | U3e test expectations (drawing_sheet wording; pcb_footprint_fields helper cut the message at "): ", engine text was intact); product fix: a refused agent batch showed the generic "cannot do this yet" because words::clean dropped the "Step N (cmd) failed:" clause, now kept (assert seen failing); three counts in full ink. Lead: engine lib 2647 passed 0 failed. Orchestrator: diff read, check passed on e0cabcc98, theme-check 0, comments/dead-pub/test-bar/file-size 0 |
 | 2026-12-12 13:0x | U-3 1b | 7b1e84478 | U4b follow-ups: stale-fit test expects the 6 % margin; preview fit covers every drawn text; footprint viewer dimension lines outside the footprint; one fit margin (fit_margin_px) on every path, FIT_MARGIN deleted (W and O-L told). staged_bounds box changes nothing (to be dropped in U-3 2); the State overage is O-L's (fix pending). Lead: app tests only the State failure; 5 renders judged. Orchestrator: diff read, check passed on 0ef1ed32f, theme-check/dead-pub/dup-fn/file-size 0 |
+| 2026-12-12 13:4x | A-1 5 | d00e16e15 | A9a (review: finding ids, evidence, rubric, kelvin.review(), render {finding}; lead fixes: no false "not applicable", paste-pad crystals seen); A9b not built, waits for the campaign (done/A9b.md). Orchestrator: diff read; found 16-bit finding ids can collide (render picks the first): fixed in 52ec69239 with -2/-3 suffixes, test seen failing; check passed, all gates 0, agent-text cbda7ff9 (4398 / 2499 B) |
 
 ## Router suite runs (three only: baseline, stage A sign-off, stage B sign-off)
 
@@ -167,6 +168,7 @@ Since 2026-12-10 07:5x the orchestrator also runs `cargo test --workspace --no-f
 
 | Date | v02 head | check | cheap gates |
 | --- | --- | --- | --- |
+| 2026-12-12 12:55 full suite (seat-app2) | 0ef1ed32f (after U-1 6, U-2 fix, U-3 1b) | engine 2647, app 1073 passed 1 failed, ax 98, cli 76 + mcp 5, plugins 156, xtask 112, render 85, all other crates passed | app: stack_tests State size only (O-L's fix pending). The two engine failures and the fit test of the 14:51 run are fixed |
 | 2026-12-10 13:23 full suite (seat-eng) | 0208eb89f (after U-2 1) | engine 2645, app 1059, ax 93, cli 73, plugins 152, xtask 112, render 84, all other crates passed; 0 failed | clean: the W3A and cli failures of 12:07 fixed (W 4; the cli stop test passed before A-2 10) |
 | 2026-12-10 12:07 full suite (seat-app1) | 4c9f37838 (after S-2 4) | engine 2631 passed 0 failed, app 1041 passed 5 failed, cli 72 passed 1 failed, plugins 151, xtask 112, all other crates passed | app: the five W3A failures, fixes pending in W batch 4. cli: jobs stop_on_a_job (A4b) depends on a 3 s wait, nothing routed on a loaded PC; to A-2. Engine clean (route_report fixed by S-2 4) |
 | 2026-12-10 10:31 full suite (seat-eng) | ae8861ead (after W 3) | engine 2620 passed 1 failed, app 1040 passed 5 failed, plugins 146, xtask 112, all other crates passed | app, from W3A (docks): State size over 28,864 B, first_picture canvas slot, two Esc-during-drag lifecycle tests, point_edit polygon drag; to W for batch 4. engine: route_report no_layer, fixed in S-2's pending batch 4. sch_highlight fixed (U-1 4) |
@@ -290,8 +292,8 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | A1a | A-1 | Sonnet | L | 1 | merged | A-1 1 | done/A1a.md |
 | A1b | A-1 | Ember | L | 2 | merged | A-1 2 | done/A1b.md |
 | A9c | A-1 | Ember | M | 3 | merged | A-1 3 | done/A9c.md |
-| A9a | A-1 | Ember | M | 9 | todo | | |
-| A9b | A-1 | Ember | M | 10 | todo | | |
+| A9a | A-1 | Ember | M | 9 | merged | A-1 5 | done/A9a.md |
+| A9b | A-1 | Ember | M | 10 | waits: campaign | | |
 | A9d | A-1 | Ember | M | 10 | todo | | |
 | A2b | A-2 | Ember | M | 1 | merged | A-2 1 | done/A2b.md |
 | A2a | A-2 | Sonnet | M | 2 | merged | A-2 2 | done/A2a.md (orchestrator-reviewed: 7b skipped on measurement, fix moved to A5's text) |
