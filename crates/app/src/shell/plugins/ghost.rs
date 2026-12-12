@@ -297,8 +297,14 @@ impl State {
                     Some(out) => super::agent::text(out.text(&report, &[])),
                     None => report,
                 }));
+                let changes = crate::shell::agent::changed(&applied.diff);
+                if let Some(shown) = &mut self.doc.agent.session
+                    && shown.name == author_name && shown.activity == "Working" && !changes.is_empty()
+                {
+                    shown.activity.clone_from(&changes);
+                }
                 if auto {
-                    self.record_run_step(session, &author_name, &applied.description, &applied.diff);
+                    self.record_run_step(session, &author_name, &changes, &applied.diff);
                 } else {
                     self.toast("Proposal accepted", format!("{label}. Undo takes it back."), true);
                 }
