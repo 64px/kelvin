@@ -213,8 +213,7 @@ Do not change the design files or the fab package. Finish with a short report na
     Ok(Draft { name: name.to_string(), prompt, expect: Expect::Fabcheck(wanted), seeding: Seeding { copy: Some(corpus().join(folder)), write } })
 }
 
-pub fn grade(_kicad: &Kicad, work: &Path, seed: &Path, job: &Job, wanted: &Wanted) -> Result<(Vec<Verdict>, serde_json::Value), String> {
-    let _ = job;
+pub fn grade(_kicad: &Kicad, work: &Path, seed: &Path, _job: &Job, wanted: &Wanted) -> Result<(Vec<Verdict>, serde_json::Value), String> {
     let fab = work.join("fab");
     let mut verdicts = Vec::new();
     let report = fs::read_to_string(work.join("fault.txt")).unwrap_or_default();

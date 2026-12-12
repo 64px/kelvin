@@ -216,7 +216,7 @@ pub fn grade(kicad: &Kicad, work: &Path, _seed: &Path, job: &Job, wanted: &Wante
     verdicts.push(Verdict::new("symbol pins", symbol_ok, format!("{} pins found, wanted {} named {}..", pins.len(), wanted.pins, wanted.pin_names.first().map_or("none", String::as_str))));
     let footprint_file = work.join("libs").join(format!("{}.pretty", wanted.library)).join(format!("{}.kicad_mod", wanted.part));
     let shape = library_shape(&footprint_file);
-    let geometry_ok = match &shape {
+    match &shape {
         Err(reason) => {
             verdicts.push(Verdict::new("footprint pads", false, format!("{} does not load as a footprint: {reason}", footprint_file.display())));
             false
@@ -245,9 +245,7 @@ pub fn grade(kicad: &Kicad, work: &Path, _seed: &Path, job: &Job, wanted: &Wante
             }
         }
     };
-    let loaded = load_check(kicad, work, job, wanted, &mut verdicts);
-    let _ = geometry_ok;
-    let _ = loaded;
+    load_check(kicad, work, job, wanted, &mut verdicts);
     Ok((verdicts, json!({"pins": wanted.pins, "package": package_name(wanted.package)})))
 }
 

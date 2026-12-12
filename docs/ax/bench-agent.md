@@ -48,12 +48,29 @@ The gate fails when any collected text contains a denied name from `xtask/checks
 | `route` | one of 8 corpus boards with all routing, its multi-pad nets or one net class removed | DRC with no new error, no unconnected item, footprints unmoved, schematic unchanged |
 | `review` | one of 6 corpus boards with 100 parts or more, with 4 to 6 planted defects | design files unchanged, `review.md` written, half of the planted defects named in `findings.json`; recall and precision are recorded |
 | `change` | a second session on a finished design job: put the power input on the left edge with the LED or header beside it | DRC and ERC, and the two positions |
+| `setup` | set the stackup, net classes, text variables and title block of a corpus project from a prose specification | the saved project file and board read back, and DRC still clean |
+| `library` | make a symbol and a footprint for a generated part (pin count, pitch and package by seed) | pin names and pad geometry against the specification, and ERC and DRC on a test schematic and board that use the part |
+| `sim` | a small RC or RLC circuit and a cutoff or resonance question | the reported answer and the saved netlist re-run in ngspice, each within 5 % of the closed form |
+| `fabcheck` | a board whose fabrication package holds one seeded fault | the named fault (one listed word) and the affected file |
+| `app` | the `change` and `review` jobs through the app's launch configuration on a headless session | the same checks as `change` and `review` |
 
 `--variant frozen` runs the three jobs of 2026-12-09 (design `sensor-node`, route `pic_programmer`, review `cm5_minima`) with their prompts verbatim, from `xtask/src/bench_agent/frozen/`.
 
 For route and review jobs the DRC and ERC are compared with the board before the agent started (route) or the untouched corpus board (review), because most corpus boards carry errors of their own. A finding is matched to a planted defect when it names one of its parts or nets, or points within 3 mm of it, and uses a word of the defect's kind. A finding that matches nothing planted but sits on a violation of the untouched board is not scored.
 
 A planted defect is not always a DRC violation: a narrow track on a board with a low minimum width, for example, is only visible to a reader.
+
+### The five families of A9d
+
+`setup` starts from a corpus project and asks for a new board stackup (2, 4 or 6 copper layers with named dielectric thicknesses), 2 to 4 net classes with track widths and clearances, two text variables and a title block title, all drawn by seed. The grader reads the net classes and text variables from the saved `.kicad_pro` and the copper layers, dielectric thicknesses and title from the saved `.kicad_pcb`, and the board must still pass DRC clean. Estimated cost about 0.6 USD per run (estimate, not measured).
+
+`library` asks for a symbol and a footprint for a generated part: 8 to 24 pins in a DIP, SOIC or QFN package form, with the pitch, row spacing, pad size and drill stated in the prompt and every pin named. The grader compares the symbol's pin numbers and names and the footprint's pad positions, sizes and drills with the specification, then places both in a test schematic and board of its own and requires ERC and DRC without errors. Estimated cost about 1.2 USD per run (estimate, not measured).
+
+`sim` gives a small RC or series RLC circuit with component values drawn by seed and asks for its cutoff or resonant frequency. The agent saves a SPICE netlist and an answer; the grader refuses any netlist with a `.control`, `.include` or `.lib` line or a `shell` or `system` command, re-runs the rest in a scratch folder under `ngspice -b` (the program named by `NGSPICE`, else `ngspice` on PATH) with its own sweep, and requires both the reported number and the netlist's own result within 5 % of the closed form. Without ngspice the grade fails and says why. Estimated cost about 0.3 USD per run (estimate, not measured).
+
+`fabcheck` takes a corpus board and a fabrication package generated from it with `kicad-cli`, with exactly one fault seeded by the generator: a missing layer file, a drill file in inches, an outline that does not close, swapped mask layers, or an empty silkscreen layer. The prompt lists the five fault words and the agent writes the one it found; the grader requires that word and independently checks the affected file, so naming a fault at random does not pass. Estimated cost about 0.4 USD per run (estimate, not measured).
+
+`app` is the `change` and `review` jobs run with the launch configuration the app uses: a headless `kelvin mcp <project>` server (no attached app, no window), no built-in tools (`--tools ""`), only the `mcp__kelvin` tools, strict MCP config, and the app's brief as the system prompt. The attach transport and the proposal card are not measured; there is no headless attach host to measure them with. Estimated cost about 1.5 USD per run (estimate, not measured).
 
 ## The grading environment
 
