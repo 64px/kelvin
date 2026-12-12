@@ -110,8 +110,8 @@ fn the_symbol_unit_submenu_lists_the_units_of_the_selected_symbol_and_a_pick_cha
         let (_, symbol, lib) = selected_placed_symbol(&s).unwrap();
         let unit = symbol.unit;
         let Some(Row::Item { label, .. }) = rows.iter().find(|row| matches!(row, Row::Item { checked: Some(true), .. })) else { panic!("the current unit is checked in {project}: {rows:?}") };
-        assert_eq!(label.chars().next(), Some(char::from(b'A' + (unit - 1) as u8)), "units are named by their letter: {label}");
-        assert!(label.ends_with("(already placed)"), "the symbol holds its own unit, as in KiCad");
+        assert!(label.starts_with(&format!("Unit {} ({unit})", char::from(b'A' + (unit - 1) as u8))), "a unit is named by its letter and number: {label}");
+        assert!(label.ends_with("(placed)"), "the symbol holds its own unit, as in KiCad");
         assert_eq!(rows.iter().filter(|row| matches!(row, Row::Item { pick: Pick::SymbolUnit(..), .. })).count() as i32, lib.unit_count);
         let target = (1..=lib.unit_count).find(|candidate| *candidate != unit).unwrap();
         super::super::pick(&mut s, &Pick::SymbolUnit(id, target), &mut rune::Tx::default());

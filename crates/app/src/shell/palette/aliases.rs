@@ -72,7 +72,7 @@ pub(super) fn command_hits(s: &State, all: Vec<Runnable>, pq: &Query, q: &str, l
         let by_keyword = kicad_words::words_of(&r.target).chain(plugin).filter_map(|word| fuzzy_score(pq, word)).map(|score| score + KEYWORD_BONUS).max();
         let Some((score, labelled)) = [(by_label, true), (by_name, false), (by_alias, false), (by_keyword, false)].into_iter().filter_map(|(score, labelled)| Some((score?, labelled))).reduce(|a, b| if b.0 > a.0 { b } else { a }) else { continue };
         let engine = if matches!(r.target, Target::Engine(_)) { ENGINE_RANK } else { 0 };
-        let exact = !q.trim().is_empty() && (r.name.is_some_and(|name| name.eq_ignore_ascii_case(q.trim())) || r.label.eq_ignore_ascii_case(q.trim()));
+        let exact = engine == 0 && !q.trim().is_empty() && (r.name.is_some_and(|name| name.eq_ignore_ascii_case(q.trim())) || r.label.eq_ignore_ascii_case(q.trim()));
         found.push((score + recency(s, &r.target) - engine + if exact { 100_000 } else { 0 }, r.label.len(), (at, labelled)));
     }
     let keyed = kicad_words::keyed(s, q, &all);
