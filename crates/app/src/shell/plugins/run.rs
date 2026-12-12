@@ -189,7 +189,7 @@ impl State {
                         Some(folder) => {
                             let count = ran.outputs.files.len();
                             let files = if count == 1 { "1 file".to_string() } else { format!("{count} files") };
-                            self.say(Kind::Info, format!("{} wrote {files}", run.title), format!("In {}", folder.display()))
+                            self.say(Kind::Info, format!("{} wrote {files}", run.title), folder.file_name().map_or_else(|| "In the output folder".to_owned(), |name| format!("In {}", name.to_string_lossy())))
                         }
                         None => self.say(Kind::Info, format!("{} changed nothing", run.title), "The design is as it was."),
                     },

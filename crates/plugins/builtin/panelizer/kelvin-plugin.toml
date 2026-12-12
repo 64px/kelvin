@@ -122,3 +122,10 @@ name = "drc"
 kind = "bool"
 label = "Run DRC on the panel"
 default = true
+
+[[params]]
+name = "output"
+kind = "string"
+label = "Panel file"
+description = "Path inside the project. Leave blank to write <board>-panel.kicad_pcb beside the board."
+default = ""
