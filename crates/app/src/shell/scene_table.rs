@@ -55,23 +55,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("zone-fill-jobs", background_jobs::fill_scene),
     ("pf-ux-notices", background_jobs::notices_scene),
     ("nets", stage::nets_scene),
-    ("net-row-colors", |s| {
-        s.set_view(View::Board);
-        s.appearance.tab = layers_panel::appearance::Tab::Nets;
-        let nets: Vec<i32> = s.doc.nets.iter().filter(|net| !net.name.is_empty()).map(|net| net.code).take(8).collect();
-        for (code, css) in nets.iter().zip(["rgb(230, 60, 60)", "rgb(60, 120, 240)", "rgb(60, 200, 120)", "rgb(240, 180, 40)"]) {
-            s.set_net_color(*code, css);
-        }
-        if let Some(power) = layers_panel::nets::class_names(s).iter().position(|name| name == "POWER") {
-            s.ui.layer_picker = Some(Box::new(inspector::color::Picker::new(kelvin_engine::settings::color4d::Color4d::from_string("rgb(190, 90, 220)"), kelvin_engine::settings::color4d::Color4d::UNSPECIFIED, inspector::color::Host::Class(power))));
-            s.apply_class_color();
-        }
-        s.appearance.net_color_mode = ratsnest::NetColorMode::All;
-        s.refresh_net_colors();
-        if let Some(&code) = nets.get(2) {
-            s.press_net_color(code);
-        }
-    }),
+    ("net-row-colors", stage::net_row_colors),
     ("net-display-options", |s| {
         s.set_view(View::Board);
         s.appearance.tab = layers_panel::appearance::Tab::Nets;
@@ -1299,6 +1283,8 @@ Produce PCB")),
     ("manager-template", |s| crate::project_manager::scene(s, "template")),
     ("manager-template-recent", |s| crate::project_manager::scene(s, "template-recent")),
     ("manager-template-search", |s| crate::project_manager::scene(s, "template-search")),
+    ("manager-new-fab", |s| crate::project_manager::scene(s, "new-fab")),
+    ("manager-new-fab-user", |s| crate::project_manager::scene(s, "new-fab-user")),
     ("manager-calculator", |s| crate::project_manager::scene(s, "calculator")),
     ("manager-vcs-menu", |s| crate::project_manager::scene(s, "vcs-menu")),
     ("manager-clone", |s| crate::project_manager::scene(s, "clone")),

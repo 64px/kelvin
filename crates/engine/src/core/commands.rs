@@ -406,6 +406,8 @@ pub static COMMANDS: &[CommandDef] = &[
     pcb_via::ADD_VIA,
     super::stitch_vias::STITCH_VIAS,
     super::stackup_preset::APPLY,
+    super::fab_apply::APPLY_HOUSE,
+    super::fab_apply::COPY_SETUP,
     super::impedance_targets::SET,
     pcb_draw::ADD_LINE,
     pcb_draw::ADD_RECTANGLE,

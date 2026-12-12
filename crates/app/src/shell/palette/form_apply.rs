@@ -8,6 +8,7 @@ pub(super) fn send_checked(s: &mut State, call: Call, then_steps: impl FnOnce(&m
     let Some(form) = s.palette.form.as_mut() else { return };
     form.applying = true;
     let (form_name, form_title, dialog_command) = (form.name, form.title, form.dialog.map(|dialog| dialog.command));
+    let fab_rows = (call.command == "fab.apply_house").then(|| call.args.clone());
     let then_ok = move |s: &mut State| {
         if same_form(s, form_name, form_title) {
             crate::dialogs::remember(s);
@@ -15,6 +16,9 @@ pub(super) fn send_checked(s: &mut State, call: Call, then_steps: impl FnOnce(&m
             s.ui.palette_open = false;
         }
         then_steps(s);
+        if let Some(args) = fab_rows {
+            super::fab_report::show(s, args);
+        }
     };
     let then_failed = move |s: &mut State, error: String| {
         let message = crate::dialogs::refusal_words(dialog_command, error.clone());

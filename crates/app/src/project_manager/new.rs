@@ -3,18 +3,22 @@
 
 use std::path::{Path, PathBuf};
 
-use kelvin_engine::core::project_op;
+use kelvin_engine::core::{Call, Engine, project_op};
+use kelvin_engine::fab::stackup::{PRESETS, Preset};
 use kelvin_engine::project::create::{new_project_file, overwritten_files};
 use kelvin_engine::project::env_vars::Environment;
-use kelvin_engine::project::template::TemplateFolders;
+use kelvin_engine::project::history::ManagerSettings;
+use kelvin_engine::project::template::{ProjectTemplate, TemplateFolders};
 use rune::{Cursor, El, TextEdit, col, el, icon, row, spacer, text, text_input};
-use rune_kit::glyphs;
+use rune_kit::{Select, SelectAppearance, glyphs};
 use serde_json::json;
 
-use super::{Pane, Prompt, default_folder};
+use super::{Pane, Prompt, Recent, default_folder};
 use crate::shell::State;
 use crate::shell::chrome::face;
 use crate::theme::{Colors, motion, radius, space, text as ty};
+
+const FAB_W: f32 = 320.0;
 
 pub fn load_templates(s: &mut State) {
     s.manager.template_folders = TemplateFolders::resolve(&Environment::from_process());
@@ -23,6 +27,62 @@ pub fn load_templates(s: &mut State) {
         s.manager.folder = TextEdit::new(default_folder(s).display().to_string());
     }
     s.manager.form_error = None;
+    s.manager.fab_choice = fab_index(&ManagerSettings::load().settings.values.kelvin_new_project_fab);
+    s.manager.copy_from = None;
+    s.manager.fab_menu_open = false;
+    s.manager.copy_menu_open = false;
+}
+
+fn fab_index(saved: &str) -> usize {
+    if saved == "none" {
+        return 0;
+    }
+    PRESETS.iter().position(|preset| preset.id == saved).map_or(1, |at| at + 1)
+}
+
+fn fab_preset(index: usize) -> Option<&'static Preset> {
+    PRESETS.get(index.checked_sub(1)?)
+}
+
+fn remember_fab(s: &State, preset: Option<&Preset>) {
+    if !super::session() {
+        return;
+    }
+    let mut settings = ManagerSettings::load();
+    settings.settings.values.kelvin_new_project_fab = preset.map_or_else(|| "none".to_string(), |preset| preset.id.to_string());
+    settings.save();
+}
+
+fn is_default_template(s: &State, template: &ProjectTemplate) -> bool {
+    s.manager.template_folders.default.as_deref() == Some(template.base_path.as_path())
+}
+
+fn apply_house_to(file: &Path, preset: &str) -> Result<(), String> {
+    let mut engine = Engine::open(file).map_err(|error| error.to_string())?;
+    engine
+        .apply_batch(&[Call { command: "fab.apply_house".to_string(), args: json!({ "stackup": preset, "apply": true, "mode": "new" }) }])
+        .map_err(|error| error.to_string())?;
+    engine.save().map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+fn copy_setup_to(file: &Path, from: &Path, replace_rules: bool) -> Result<(), String> {
+    let mut engine = Engine::open(file).map_err(|error| error.to_string())?;
+    engine
+        .apply_batch(&[Call { command: "project.copy_setup".to_string(), args: json!({ "from": from, "replace_rules": replace_rules }) }])
+        .map_err(|error| error.to_string())?;
+    engine.save().map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+fn recent_label(recent: &[Recent], at: usize) -> String {
+    let entry = &recent[at];
+    let shared = recent.iter().filter(|other| other.name == entry.name).count() > 1;
+    if shared {
+        format!("{} ({})", entry.name, entry.folder)
+    } else {
+        entry.name.clone()
+    }
 }
 
 pub(super) fn missing(s: &State) -> Option<&'static str> {
@@ -58,11 +118,38 @@ pub fn create(s: &mut State, overwrite: bool) {
     let args = json!({ "template": template.base_path, "path": file, "create_folder": false, "overwrite": true });
     match project_op("project.from_template", &args) {
         Ok(_) => {
+            let preset = fab_preset(s.manager.fab_choice);
+            remember_fab(s, preset);
+            let mut title = "Project made".to_string();
+            let mut sentences: Vec<String> = Vec::new();
+            let mut fab_rules_written = false;
+            if is_default_template(s, &template) {
+                if let Some(preset) = preset {
+                    match apply_house_to(&file, preset.id) {
+                        Ok(()) => {
+                            fab_rules_written = true;
+                            title = format!("Rules set from {}", preset.name);
+                            sentences.push("Change under Board Setup.".to_string());
+                        }
+                        Err(reason) => sentences.push(format!("The project was made; fab rules were not set: {reason}")),
+                    }
+                }
+            }
+            if let Some(source) = s.manager.copy_from.and_then(|at| s.manager.recent.get(at)).cloned() {
+                match copy_setup_to(&file, &source.file, fab_rules_written) {
+                    Ok(()) => sentences.push(format!("Setup copied from {}.", source.name)),
+                    Err(reason) => sentences.push(format!("The setup was not copied: {reason}")),
+                }
+            }
             super::template_list::remember(s, &template.base_path);
             s.manager.prompt = None;
             s.manager.form_error = None;
             s.manager.name = TextEdit::new("");
             super::open(s, &file, false);
+            if !sentences.is_empty() {
+                let detail = sentences.join(" ");
+                s.toast(title, detail, false);
+            }
         }
         Err(error) => s.manager.form_error = Some(error.to_string()),
     }
@@ -100,6 +187,69 @@ pub(super) fn checkbox(on: bool, label: &str, c: &Colors) -> El {
         .child(text(label.to_owned()).font(ty::LABEL).color(c.ink))
 }
 
+fn fab_row(s: &State, c: &Colors, layer: &mut Vec<El>) -> El {
+    let labels: Vec<&str> = std::iter::once("Not decided").chain(PRESETS.iter().map(|preset| preset.name)).collect();
+    let current = labels.get(s.manager.fab_choice).copied();
+    let select = Select::new("new-project-fab", &labels)
+        .appearance(SelectAppearance::Field)
+        .width(FAB_W)
+        .current(current)
+        .label("Fabricate with")
+        .open(s.manager.fab_menu_open)
+        .on_toggle(|s: &mut State| {
+            s.manager.fab_menu_open = !s.manager.fab_menu_open;
+            s.manager.copy_menu_open = false;
+        })
+        .on_close(|s: &mut State| s.manager.fab_menu_open = false)
+        .on_choose(|s: &mut State, choice, _| {
+            s.manager.fab_menu_open = false;
+            s.manager.fab_choice = if choice == "Not decided" {
+                0
+            } else {
+                PRESETS.iter().position(|preset| preset.name == choice).map_or(0, |at| at + 1)
+            };
+        })
+        .build(&s.theme.kit, layer);
+    let hint = s
+        .manager
+        .template
+        .and_then(|i| s.manager.templates.get(i))
+        .is_some_and(|template| !is_default_template(s, template));
+    col()
+        .gap(6.0)
+        .child(text("Fabricate with").font(ty::LABEL).color(c.ink_muted))
+        .child(select)
+        .children(hint.then(|| text("Used with the default template").font(ty::LABEL).color(c.ink_muted)))
+}
+
+fn copy_row(s: &State, c: &Colors, layer: &mut Vec<El>) -> El {
+    let mut labels: Vec<String> = vec!["None".to_string()];
+    labels.extend((0..s.manager.recent.len()).map(|at| recent_label(&s.manager.recent, at)));
+    let current = s.manager.copy_from.and_then(|at| labels.get(at + 1)).map(String::as_str);
+    let options: Vec<&str> = labels.iter().map(String::as_str).collect();
+    let select = Select::new("new-project-copy", &options)
+        .appearance(SelectAppearance::Field)
+        .width(FAB_W)
+        .current(current)
+        .label("Copy setup from")
+        .open(s.manager.copy_menu_open)
+        .on_toggle(|s: &mut State| {
+            s.manager.copy_menu_open = !s.manager.copy_menu_open;
+            s.manager.fab_menu_open = false;
+        })
+        .on_close(|s: &mut State| s.manager.copy_menu_open = false)
+        .on_choose(|s: &mut State, choice, _| {
+            s.manager.copy_menu_open = false;
+            s.manager.copy_from = if choice == "None" {
+                None
+            } else {
+                (0..s.manager.recent.len()).find(|&at| recent_label(&s.manager.recent, at) == choice)
+            };
+        })
+        .build(&s.theme.kit, layer);
+    field("Copy setup from", select, c)
+}
+
 pub fn button(key: &str, label: &str, primary: bool, k: &rune_kit::Kit) -> El {
     crate::shell::chrome::button(k, key, label, crate::shell::chrome::Weight::of(primary))
 }
@@ -114,7 +264,7 @@ fn location(s: &State, c: &Colors) -> El {
     text(shown).font(ty::MICRO).color(c.ink_muted).truncate()
 }
 
-pub fn pane(s: &State, height: f32) -> El {
+pub fn pane(s: &State, height: f32, layer: &mut Vec<El>) -> El {
     let c = &s.theme.c;
     let name = text_input(&s.manager.name, ty::BODY).color(c.ink)
         .key("project-name")
@@ -157,6 +307,8 @@ pub fn pane(s: &State, height: f32) -> El {
         .child(field("Project name", well(c).child(name), c))
         .child(field("Folder", row().gap(8.0).child(well(c).grow(1.0).shrink().min_w(0.0).child(folder)).child(browse), c))
         .child(checkbox(s.manager.new_folder, "Create a new folder for the project", c))
+        .child(fab_row(s, c, layer))
+        .child(copy_row(s, c, layer))
         .children(error)
         .children(reason)
         .child(

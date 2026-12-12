@@ -1,7 +1,11 @@
 use std::path::{Path, PathBuf};
 
+use kelvin_engine::core::Engine;
+use kelvin_engine::fab::choice;
 use kelvin_engine::jobs::jobset::Jobset;
+use kelvin_engine::pcb::design_settings::BoardDesignSettings;
 use kelvin_engine::project::backup::{AutoBackup, BackupFormat, BackupLocation};
+use kelvin_engine::project::template::{Category, ProjectTemplate, ensure_default_project_template};
 
 use super::{Ask, Pane, jobset, open, open_directory};
 use crate::shell::keymap::{Action, Scope};
@@ -127,4 +131,81 @@ fn kicad_control_openjobset_with_a_broken_file_opens_no_editor_and_reports_why()
     jobset::open(&mut s, &broken);
     assert!(s.manager.editor.is_none(), "a file that does not parse opens no editor");
     assert!(s.ui.toasts.last().is_some_and(|toast| toast.detail.starts_with("Cannot open broken.kicad_jobset")));
+}
+
+fn fab_state(scratch: &Scratch, template: ProjectTemplate, default_dir: PathBuf, name: &str) -> State {
+    let mut s = State::blank();
+    s.manager.templates = vec![template];
+    s.manager.template = Some(0);
+    s.manager.template_folders.default = Some(default_dir);
+    s.manager.name = rune::TextEdit::new(name);
+    s.manager.folder = rune::TextEdit::new(scratch.0.to_string_lossy().into_owned());
+    s.manager.new_folder = false;
+    s.manager.fab_choice = 1;
+    s
+}
+
+#[test]
+fn creating_from_the_default_template_sets_the_fab_rules() {
+    let scratch = Scratch::new("fab-default");
+    let default_dir = ensure_default_project_template(&scratch.0.join("templates")).unwrap();
+    let mut s = fab_state(
+        &scratch,
+        ProjectTemplate { base_path: default_dir.clone(), title: "default".to_string(), description: String::new(), icon: None, category: Category::System, error: None },
+        default_dir,
+        "board-a",
+    );
+    super::new::create(&mut s, false);
+    assert!(s.manager.form_error.is_none(), "{:?}", s.manager.form_error);
+    let toast = s.ui.toasts.iter().find(|toast| toast.title.starts_with("Rules set from")).expect("the notice");
+    assert_eq!(toast.detail, "Change under Board Setup.");
+    let engine = Engine::open(&scratch.0.join("board-a.kicad_pro")).unwrap();
+    let settings = BoardDesignSettings::load(engine.project.as_ref().map(|project| &project.file), engine.design().pcb());
+    assert_eq!(settings.track_min_width, 100_000);
+    assert_eq!(settings.solder_mask_min_width, 100_000);
+    assert_eq!(choice::read(&engine.project.as_ref().unwrap().file).unwrap().stackup.id, "jlcpcb-2");
+}
+
+#[test]
+fn the_copied_projects_rules_win_over_the_fab_rules() {
+    let scratch = Scratch::new("fab-copy-rules");
+    let default_dir = ensure_default_project_template(&scratch.0.join("templates")).unwrap();
+    let mine = "(version 1)\n(rule \"house style\" (constraint clearance (min 0.3mm)))\n";
+    scratch.file("source/source.kicad_pro", "{}\n");
+    scratch.file("source/source.kicad_dru", mine);
+    let mut s = fab_state(
+        &scratch,
+        ProjectTemplate { base_path: default_dir.clone(), title: "default".to_string(), description: String::new(), icon: None, category: Category::System, error: None },
+        default_dir,
+        "board-c",
+    );
+    s.manager.recent = vec![super::Recent { name: "source".to_string(), folder: "source".to_string(), file: scratch.0.join("source/source.kicad_pro"), exists: true }];
+    s.manager.copy_from = Some(0);
+    super::new::create(&mut s, false);
+    assert!(s.manager.form_error.is_none(), "{:?}", s.manager.form_error);
+    let engine = Engine::open(&scratch.0.join("board-c.kicad_pro")).unwrap();
+    assert!(engine.design().drc_rules.as_deref().is_some_and(|text| text.contains("house style")), "{:?}", engine.design().drc_rules);
+}
+
+#[test]
+fn creating_from_a_user_template_never_sets_the_fab_rules() {
+    let scratch = Scratch::new("fab-user");
+    let templates = scratch.0.join("templates");
+    let default_dir = ensure_default_project_template(&templates).unwrap();
+    let user_dir = templates.join("mine");
+    scratch.file("templates/mine/meta/info.html", "<html><head><title>Mine</title></head><body></body></html>");
+    scratch.file("templates/mine/mine.kicad_pro", "{}\n");
+    let mut s = fab_state(
+        &scratch,
+        ProjectTemplate { base_path: user_dir, title: "Mine".to_string(), description: String::new(), icon: None, category: Category::User, error: None },
+        default_dir,
+        "board-b",
+    );
+    super::new::create(&mut s, false);
+    assert!(s.manager.form_error.is_none(), "{:?}", s.manager.form_error);
+    assert!(s.ui.toasts.iter().all(|toast| !toast.title.starts_with("Rules set from")), "{:?}", s.ui.toasts);
+    let engine = Engine::open(&scratch.0.join("board-b.kicad_pro")).unwrap();
+    let settings = BoardDesignSettings::load(engine.project.as_ref().map(|project| &project.file), engine.design().pcb());
+    assert_eq!(settings.track_min_width, 200_000);
+    assert!(choice::read(&engine.project.as_ref().unwrap().file).is_none());
 }
