@@ -2,7 +2,7 @@
 // repository `<project>/.history`. The Git directory is `.history/.git` and the working directory is the project.
 // The saver registry and the autosave files are in `history_savers`, the size limit in `history_limit`.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -74,7 +74,7 @@ pub(super) fn is_project_directory(path: &Path) -> bool {
 }
 
 fn is_restore_protected_entry(name: &str) -> bool {
-    name == ".history" || name == ".git" || name == "_restore_backup" || name.starts_with("_restore_backup_") || name == "_restore_temp" || name == "_restore_discard" || name.ends_with(BACKUPS_SUFFIX)
+    name == ".history" || name == ".git" || name == "_restore_backup" || name.starts_with("_restore_backup_") || name == "_restore_temp" || name.starts_with("_restore_temp_") || name == "_restore_discard" || name.ends_with(BACKUPS_SUFFIX)
 }
 
 fn is_kicad_project_file(name: &str) -> bool {
@@ -386,7 +386,7 @@ impl LocalHistory {
     }
 
     fn extract_commit(&self, hash: &str, target: &Path) -> bool {
-        let index = self.history.join(".git").join("kelvin-restore-index");
+        let index = target.with_file_name("index");
         let env = [("GIT_INDEX_FILE", index.to_str().unwrap_or_default())];
         let prefix = format!("{}/", target.to_string_lossy().replace('\\', "/"));
         let read = self.git.run_with(&["read-tree", hash], &env, b"", None);
@@ -400,12 +400,16 @@ impl LocalHistory {
     }
 
     pub fn restore_commit_leaving(&self, hash: &str, left_alone: &[String]) -> Result<(), String> {
+        let _lock = HistoryLock::acquire(&self.history)?;
+        self.restore_locked(hash, left_alone, None)
+    }
+
+    pub(super) fn restore_locked(&self, hash: &str, left_alone: &[String], expected: Option<&BTreeMap<String, Option<String>>>) -> Result<(), String> {
         let locked = self.locked_files();
         if !locked.is_empty() {
             let list: String = locked.iter().map(|file| format!("\n  - {}", file.display())).collect();
             return Err(format!("Cannot restore - the following files are open by another user:{list}"));
         }
-        let _lock = HistoryLock::acquire(&self.history)?;
         if hash.starts_with('-') || !self.git.succeeds(&["cat-file", "-e", &format!("{hash}^{{commit}}")]) {
             return Err(format!("Commit not found {hash}"));
         }
@@ -413,68 +417,102 @@ impl LocalHistory {
         if !backup_files.is_empty() && self.commit_snapshot_locked(&backup_files, "Pre-restore backup") == SnapshotResult::Error {
             return Err("Failed to create pre-restore backup".to_string());
         }
-        let temp = self.project.join("_restore_temp");
+        let temp = reserve_directory(&self.project, "temp")?;
+        let result = self.overlay_snapshot(hash, left_alone, expected, &temp.join("files"));
         let _ = crate::fs_retry::remove_dir_all(&temp);
-        if std::fs::create_dir_all(&temp).is_err() {
-            return Err(format!("Failed to create temp directory {}", temp.display()));
-        }
-        if !self.extract_commit(hash, &temp) {
-            let _ = crate::fs_retry::remove_dir_all(&temp);
-            return Err("Extraction failed".to_string());
-        }
-        for path in left_alone {
-            let _ = std::fs::remove_file(temp.join(path));
-        }
-        let now = unix_now();
-        let stamp = format!("{}-{:03}", format_commit_date(now.as_secs() as i64).replace(' ', "T").replace(':', "-"), now.subsec_millis());
-        let backup = self.project.join(format!("_restore_backup_{stamp}"));
-        if overlay(&temp, &self.project, &backup).is_err() {
-            let _ = crate::fs_retry::remove_dir_all(&temp);
-            if backup.is_dir() {
-                let discard = self.project.join("_restore_discard");
-                let rolled_back = overlay(&backup, &self.project, &discard);
-                let _ = crate::fs_retry::remove_dir_all(&discard);
-                if let Err(error) = rolled_back {
-                    return Err(format!("Overlay failed and the rollback failed too ({error}). The replaced files are kept in {}", backup.display()));
-                }
-                let _ = crate::fs_retry::remove_dir_all(&backup);
-            }
-            return Err("Overlay failed, rolled back from backup".to_string());
-        }
-        let _ = crate::fs_retry::remove_dir_all(&temp);
+        result?;
         let result_files = collect_project_files(&self.project);
         self.commit_snapshot_locked(&result_files, &format!("Restored from {hash}"));
         self.tag_save_at_head("project");
         Ok(())
     }
-}
 
-fn relative_files(root: &Path, dir: &Path, found: &mut BTreeSet<String>) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
-    for entry in entries.flatten() {
-        let Ok(kind) = entry.file_type() else { continue };
-        if kind.is_dir() {
-            relative_files(root, &entry.path(), found);
-        } else if kind.is_file()
-            && let Ok(relative) = entry.path().strip_prefix(root)
-        {
-            found.insert(relative.to_string_lossy().replace('\\', "/"));
+    fn overlay_snapshot(&self, hash: &str, left_alone: &[String], expected: Option<&BTreeMap<String, Option<String>>>, temp: &Path) -> Result<(), String> {
+        std::fs::create_dir(temp).map_err(|error| error.to_string())?;
+        if !self.extract_commit(hash, temp) {
+            return Err("Extraction failed".to_string());
         }
+        let mut files = BTreeSet::new();
+        relative_files(temp, temp, &mut files).map_err(|error| error.to_string())?;
+        let backup = reserve_directory(&self.project, "backup")?;
+        if expected.is_some_and(|disk| !self.disk_matches(disk)) {
+            return Err(format!("Files changed. Reopen the project to refresh the offer. Draft snapshot: {hash}"));
+        }
+        let mut replaced = Vec::new();
+        for relative in files {
+            if left_alone.contains(&relative) {
+                continue;
+            }
+            let to = self.project.join(&relative);
+            let saved = backup.join(&relative);
+            let install = || -> std::io::Result<()> {
+                for path in to.ancestors().take_while(|path| *path != self.project) {
+                    if path.symlink_metadata().is_ok_and(|metadata| metadata.is_symlink()) {
+                        return Err(std::io::Error::other(format!("Restore path is a symbolic link: {}", path.display())));
+                    }
+                }
+                let present = to.try_exists()?;
+                if present {
+                    if !to.is_file() {
+                        return Err(std::io::Error::other(format!("Not a file: {}", to.display())));
+                    }
+                    std::fs::create_dir_all(saved.parent().unwrap())?;
+                    crate::atomic_file::copy(&to, &saved)?;
+                }
+                std::fs::create_dir_all(to.parent().unwrap())?;
+                replaced.push((to.clone(), present.then_some(saved)));
+                crate::atomic_file::copy(&temp.join(relative), &to)
+            };
+            if let Err(error) = install() {
+                return rollback(&replaced, &backup, error);
+            }
+        }
+        Ok(())
     }
 }
 
-fn overlay(source: &Path, project: &Path, backup: &Path) -> std::io::Result<()> {
-    let mut files = BTreeSet::new();
-    relative_files(source, source, &mut files);
-    for relative in files {
-        let (from, to) = (source.join(&relative), project.join(&relative));
-        if to.is_file() {
-            let saved = backup.join(&relative);
-            std::fs::create_dir_all(saved.parent().unwrap_or(backup))?;
-            std::fs::copy(&to, saved)?;
+fn reserve_directory(project: &Path, kind: &str) -> Result<PathBuf, String> {
+    let now = unix_now();
+    let stamp = format!("{}-{:03}", format_commit_date(now.as_secs() as i64).replace(' ', "T").replace(':', "-"), now.subsec_millis());
+    for attempt in 0..128 {
+        let mut name = format!("_restore_{kind}_{stamp}");
+        if attempt != 0 {
+            name.push_str(&format!("_{attempt}"));
         }
-        std::fs::create_dir_all(to.parent().unwrap_or(project))?;
-        std::fs::copy(from, to)?;
+        let path = project.join(name);
+        match std::fs::create_dir(&path) {
+            Ok(()) => return Ok(path),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(format!("{}: {error}", path.display())),
+        }
+    }
+    Err(format!("Cannot reserve a restore {kind} directory"))
+}
+
+pub(super) fn rollback(replaced: &[(PathBuf, Option<PathBuf>)], backup: &Path, cause: std::io::Error) -> Result<(), String> {
+    let mut failure = None;
+    for (to, saved) in replaced.iter().rev() {
+        let result = match saved {
+            Some(path) => crate::atomic_file::copy(path, to),
+            None => std::fs::remove_file(to).or_else(|error| if error.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(error) }),
+        };
+        if let Err(error) = result {
+            failure = Some(error);
+        }
+    }
+    let outcome = failure.map_or_else(|| "rolled back".to_owned(), |error| format!("rollback failed ({error})"));
+    Err(format!("Overlay failed ({cause}), {outcome}. The replaced files are kept in {}", backup.display()))
+}
+
+fn relative_files(root: &Path, dir: &Path, found: &mut BTreeSet<String>) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        if kind.is_dir() {
+            relative_files(root, &entry.path(), found)?;
+        } else if kind.is_file() {
+            found.insert(entry.path().strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/"));
+        }
     }
     Ok(())
 }
