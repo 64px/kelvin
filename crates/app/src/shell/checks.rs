@@ -257,6 +257,12 @@ pub fn scene(s: &mut State, name: &str) {
         }
         _ => {}
     }
+    if let Some(finished) = &mut s.checks.drc {
+        finished.seconds = 0.0;
+    }
+    if let Some(finished) = &mut s.checks.erc {
+        finished.seconds = 0.0;
+    }
 }
 
 fn hole_clearance_board_path() -> &'static str {
