@@ -12,6 +12,7 @@ use serde_json::{Map, Value};
 use super::super::State;
 use super::form::{Export, ExportSpec, Field, Form, Input, JobSpec, Outcome, Pick, Runner, Running, Task, Then, Written};
 use crate::theme::{Colors, radius, text as ty};
+use crate::shell::feedback::Kind;
 
 const FIELD_H: f32 = 32.0;
 const OUTPUT_KEY: &str = "arg-output";
@@ -420,7 +421,7 @@ pub(crate) fn off_the_frame<T: Send + 'static>(s: &mut State, title: &'static st
     });
     let taken: Then = Box::new(move |s, ended| match result.try_recv() {
         Ok(done) => then(s, done),
-        Err(_) => s.toast(title, ended.err().unwrap_or_else(|| "The job stopped.".to_owned()), false),
+        Err(_) => s.say(Kind::Refusal { near: None }, title, ended.err().unwrap_or_else(|| "The job stopped.".to_owned())),
     });
     beside(s, title, file, false, claimed, task, Some(taken));
     Ok(())
@@ -499,7 +500,7 @@ fn settle(s: &mut State, running: Running, result: Result<Written, String>) {
                 Ok((wrote, notes)) => format!("{wrote} {}", notes.join(" ")),
                 Err(message) => plain(&message),
             };
-            s.toast(running.title, said, false);
+            s.say(Kind::Info, running.title, said);
         }
     }
 }
@@ -522,7 +523,7 @@ fn conclude(s: &mut State, written: Result<(String, Vec<String>), String>, opens
             s.palette.form = None;
             s.ui.palette_open = false;
             if kept.is_none() {
-                s.toast(title, if report || notes.is_empty() { wrote.clone() } else { format!("{wrote} {}", notes.join(" ")) }, false);
+                s.say(Kind::Info, title, if report || notes.is_empty() { wrote.clone() } else { format!("{wrote} {}", notes.join(" ")) });
             }
             let report = move |s: &mut State| {
                 if let Some(mut form) = kept.take() {
