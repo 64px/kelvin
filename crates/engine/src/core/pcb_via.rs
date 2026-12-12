@@ -90,7 +90,7 @@ fn custom_via_size(args: &Args) -> Result<Option<(i32, i32)>, CommandError> {
         (Some(_), None) => Err(CommandError::argument("drill", "No via hole size defined.".to_string())),
         (None, Some(_)) => Err(CommandError::argument("diameter", "No via diameter defined.".to_string())),
         (Some(diameter), Some(drill)) if diameter <= drill => {
-            Err(CommandError::argument("drill", "Via hole size must be smaller than via diameter".to_string()))
+            Err(CommandError::argument("drill", "Via hole size must be smaller than via diameter.".to_string()))
         }
         (Some(diameter), Some(drill)) => Ok(Some((diameter, drill))),
         (None, None) => Ok(None),

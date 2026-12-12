@@ -1,12 +1,27 @@
 use std::collections::{BTreeMap, VecDeque};
 
 use kelvin_engine::ax::toon;
+use kelvin_plugins::REPLY_RESULT_BYTES;
 use serde_json::{Map, Value, json};
 
 use crate::do_tool::Answer;
 
 const LIMIT: usize = 200;
 const MAX_CHARS: usize = 64;
+const KEPT_LIMIT: usize = 8;
+
+pub fn kept_id(id: &str) -> bool {
+    id.strip_prefix('r').is_some_and(|digits| !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit()))
+}
+
+pub fn take_kept(reply: &mut Value, keys: &mut Keys) {
+    let Some(map) = reply.as_object_mut() else { return };
+    if let Some(Value::String(full)) = map.remove("result_kept") {
+        let id = keys.store_kept(full);
+        map.insert("result_id".into(), json!(id));
+        map.insert("hint".into(), json!(format!("do {{job: \"{id}\", from: 0}} reads the full result in pages of at most {REPLY_RESULT_BYTES} bytes")));
+    }
+}
 
 struct Held {
     reply: Value,
@@ -17,6 +32,16 @@ struct Held {
 pub struct Keys {
     order: VecDeque<String>,
     held: BTreeMap<String, Held>,
+    kept_order: VecDeque<String>,
+    kept: BTreeMap<String, String>,
+    kept_last: u64,
+    created: Option<Created>,
+}
+
+struct Created {
+    key: String,
+    path: String,
+    reply: Option<(String, Vec<String>)>,
 }
 
 pub fn key_of(given: &Map<String, Value>) -> Result<Option<String>, String> {
@@ -29,11 +54,56 @@ pub fn key_of(given: &Map<String, Value>) -> Result<Option<String>, String> {
 }
 
 impl Keys {
+    pub fn created(&self, key: &str, path: &str) -> Option<Option<Answer>> {
+        let created = self.created.as_ref().filter(|created| created.key == key && created.path == path)?;
+        Some(created.reply.as_ref().map(|(text, png_base64)| Answer { text: format!("repeated: true\n{text}"), png_base64: png_base64.clone() }))
+    }
+
+    pub fn store_created(&mut self, key: String, path: String) {
+        self.created = Some(Created { key, path, reply: None });
+    }
+
+    pub fn store_created_reply(&mut self, text: &str, png_base64: &[String]) {
+        if let Some(created) = &mut self.created {
+            created.reply = Some((text.to_owned(), png_base64.to_vec()));
+        }
+    }
+
     pub fn repeated(&self, key: &str) -> Option<Answer> {
         let held = self.held.get(key)?;
         let mut reply = held.reply.clone();
         reply["repeated"] = json!(true);
         Some(Answer { text: toon::to_string(&reply), png_base64: held.png_base64.clone() })
+    }
+
+    pub fn store_kept(&mut self, text: String) -> String {
+        self.kept_last += 1;
+        let id = format!("r{}", self.kept_last);
+        self.kept_order.push_back(id.clone());
+        self.kept.insert(id.clone(), text);
+        while self.kept_order.len() > KEPT_LIMIT {
+            if let Some(dropped) = self.kept_order.pop_front() {
+                self.kept.remove(&dropped);
+            }
+        }
+        id
+    }
+
+    pub fn kept_page(&self, id: &str, from: usize) -> Result<Value, String> {
+        let Some(text) = self.kept.get(id) else {
+            let held: Vec<&str> = self.kept_order.iter().map(String::as_str).collect();
+            return Err(format!("no kept result {id}; {}", if held.is_empty() { "no result is kept".to_owned() } else { format!("kept results are {}", held.join(", ")) }));
+        };
+        if from > text.len() {
+            return Err(format!("{id} has {} bytes; from: {from} is past the end", text.len()));
+        }
+        let start = text.floor_char_boundary(from);
+        let end = text.floor_char_boundary((start + REPLY_RESULT_BYTES).min(text.len()));
+        let mut page = json!({ "result_id": id, "from": start, "result": &text[start..end], "result_bytes": text.len() });
+        if end < text.len() {
+            page["next_from"] = json!(end);
+        }
+        Ok(page)
     }
 
     pub fn store(&mut self, key: String, reply: &Value, png_base64: Vec<String>) -> Option<String> {
@@ -54,7 +124,7 @@ impl Keys {
 mod tests {
     use serde_json::json;
 
-    use crate::do_keys::Keys;
+    use crate::do_keys::{Keys, take_kept};
     use crate::do_tool::{Answer, run};
 
     struct Fake {
@@ -120,5 +190,41 @@ mod tests {
         assert_eq!(state.executes, 202);
         let kept = call(&mut state, &mut keys, json!({ "code": "place", "key": "k200", "verify": "none" })).unwrap();
         assert!(kept.contains("repeated: true") && state.executes == 202, "{kept}");
+    }
+
+    #[test]
+    fn a_cut_script_result_can_be_read_to_the_end() {
+        let full = json!({ "refs": (0..2_000).map(|n| format!("R{n}")).collect::<Vec<_>>() }).to_string();
+        assert!(full.len() > 6_000 && full.len() <= 24_000, "{}", full.len());
+        let mut reply = json!({ "result": "cut", "result_bytes": full.len(), "result_kept": full.clone() });
+        let mut keys = Keys::default();
+        take_kept(&mut reply, &mut keys);
+        assert_eq!(reply["result_id"], json!("r1"));
+        assert!(reply.get("result_kept").is_none(), "{reply}");
+        assert!(reply["hint"].as_str().is_some_and(|hint| hint.contains("do {job: \"r1\", from: 0}")), "{reply}");
+        let mut joined = String::new();
+        let mut from = 0;
+        loop {
+            let page = keys.kept_page("r1", from).unwrap();
+            joined.push_str(page["result"].as_str().unwrap());
+            match page["next_from"].as_u64() {
+                Some(next) => from = next as usize,
+                None => break,
+            }
+        }
+        assert_eq!(joined, full);
+    }
+
+    #[test]
+    fn kept_results_keep_only_the_last_eight_and_name_the_held_ones() {
+        let mut keys = Keys::default();
+        for n in 0..9 {
+            assert_eq!(keys.store_kept(format!("result {n}")), format!("r{}", n + 1));
+        }
+        let dropped = keys.kept_page("r1", 0).unwrap_err();
+        assert!(dropped.contains("no kept result r1") && dropped.contains("r2") && dropped.contains("r9"), "{dropped}");
+        assert_eq!(keys.kept_page("r9", 0).unwrap()["result"], json!("result 8"));
+        let past = keys.kept_page("r9", 99).unwrap_err();
+        assert!(past.contains("past the end"), "{past}");
     }
 }

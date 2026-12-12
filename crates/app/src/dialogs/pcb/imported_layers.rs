@@ -12,7 +12,7 @@ use crate::shell::palette::form::{Form, Pick};
 const ROWS: usize = 96;
 const REQUIRED_MARK: &str = " *";
 const UNMATCHED: &str = "Unmatched";
-const MUST_MATCH: &str = "All required layers (marked with '*') must be matched. Please click 'Auto-Match Layers' to automatically match the remaining layers";
+const MUST_MATCH: &str = "All required layers (marked with '*') must be matched. Click Auto-Match Layers to match the remaining layers.";
 
 const fn names() -> [&'static str; ROWS] {
     let mut names = [""; ROWS];

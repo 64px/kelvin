@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use kelvin_engine::jobs::PcbPlot;
+use kelvin_engine::pcb::export::{Reporter, Severity};
 
 use crate::cli::argparse::{Arg, Command, Parsed, parse_float, parse_int};
 
@@ -39,6 +40,19 @@ pub enum Io {
     FileOrDirectory,
 }
 
+pub fn board_read_error(reporter: &Reporter) -> String {
+    reporter
+        .messages
+        .iter()
+        .rev()
+        .find(|(severity, _)| *severity == Severity::Error)
+        .map(|(_, message)| {
+            let text = message.trim_end_matches('\n');
+            text.strip_prefix("Failed to load board: ").unwrap_or(text).to_string()
+        })
+        .unwrap_or_else(|| "unknown error".to_string())
+}
+
 pub fn input(io: Io) -> Arg {
     match io {
         Io::File => Arg::positional("input", "INPUT_FILE", "Input file"),
@@ -50,7 +64,7 @@ pub fn input(io: Io) -> Arg {
 pub fn output(io: Io) -> Arg {
     match io {
         Io::File => Arg::string(&["-o", "--output"], "", "OUTPUT_FILE", "Output file"),
-        Io::Directory => Arg::string(&["-o", "--output"], "", "OUTPUT_DIR", "Output directory"),
+        Io::Directory => Arg::string(&["-o", "--output"], "", "OUTPUT_DIR", "Output folder"),
         Io::FileOrDirectory => Arg::string(&["-o", "--output"], "", "OUTPUT_FILE_OR_DIR", "Output file or directory"),
     }
 }

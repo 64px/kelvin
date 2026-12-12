@@ -42,7 +42,7 @@ fn export_footprints(commit: &mut Commit, args: &Args) -> Result<(), CommandErro
     let dir = library_dir(commit.design(), nickname)?;
     let board = commit.design().pcb();
     if board.footprints.is_empty() {
-        return Err(CommandError::Refused("No footprints to export!".to_string()));
+        return Err(CommandError::Refused("No footprints to export.".to_string()));
     }
     let context = FlipContext::new(board);
     let mut exports: Vec<(Kiid, String, Footprint)> = Vec::new();

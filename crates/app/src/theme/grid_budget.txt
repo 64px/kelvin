@@ -83,11 +83,10 @@ shell/plot_board.rs	1
 shell/plugins/assembly.rs	8
 shell/plugins/panel.rs	4
 shell/search_pane.rs	2
-shell/sheet_pin.rs	5
+shell/sheet_pin.rs	4
 shell/sheet_strip.rs	4
-shell/sheet_sync.rs	9
+shell/sheet_sync.rs	8
 shell/stage.rs	1
-shell/states_scene.rs	2
 shell/status_flash.rs	1
 shell/toasts.rs	2
 shell/tools/break_card.rs	1

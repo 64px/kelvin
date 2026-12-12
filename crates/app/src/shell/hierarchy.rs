@@ -122,7 +122,7 @@ fn header(s: &State, sheets: &Sheets, c: &Colors) -> El {
         .gap(2.0)
         .items_center()
         .child(text("Sheets").font(ty::LABEL_STRONG).color(c.ink))
-        .child(text(sheets.entries.len().to_string()).font(ty::FIGURE).color(c.ink_muted).ml(6.0))
+        .child(text(sheets.entries.len().to_string()).font(ty::FIGURE).color(c.ink).ml(6.0))
         .child(spacer())
         .child(nav("sheet-back", &icons::BACK, !sheets.back.is_empty(), Action::SheetBack))
         .child(nav("sheet-forward", &icons::FORWARD, !sheets.forward.is_empty(), Action::SheetForward))

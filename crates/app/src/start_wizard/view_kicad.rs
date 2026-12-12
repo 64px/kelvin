@@ -29,7 +29,7 @@ fn brings(contents: &SourceContents) -> String {
     if !contents.recent_projects.is_empty() {
         parts.push(count(contents.recent_projects.len(), "recent project"));
     }
-    if parts.is_empty() { "Preferences and colour themes".to_owned() } else { format!("Preferences, {}", parts.join(", ")) }
+    if parts.is_empty() { "Preferences and color themes".to_owned() } else { format!("Preferences, {}", parts.join(", ")) }
 }
 
 struct Option_ {

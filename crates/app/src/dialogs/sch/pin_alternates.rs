@@ -29,7 +29,7 @@ pub static PIN_ALTERNATES: Dialog = Dialog {
     changed,
     key: title_key,
     check: no_check,
-    apply: "OK",
+    apply: "Save alternate functions",
     buttons: &[],
     default: None,
     modeless: false,

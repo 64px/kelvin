@@ -5,6 +5,7 @@ use rune_kit::{Kit, Menu, MenuItem, glyphs};
 
 use super::State;
 use super::chrome::{self, Weight};
+use super::frame::BAR_H;
 use super::parts;
 use crate::theme::{Colors, motion, radius, space, text as ty};
 
@@ -39,6 +40,7 @@ pub struct Spec {
 pub enum Body {
     Scroll(El),
     Fill(El),
+    Pinned(El, El),
 }
 
 pub type Press = Rc<dyn Fn(&mut State, &mut Tx)>;
@@ -47,11 +49,23 @@ pub struct Action {
     pub key: String,
     pub label: String,
     pub press: Press,
+    pub danger: bool,
+    pub disabled: Option<String>,
 }
 
 impl Action {
     pub fn new(key: impl Into<String>, label: impl Into<String>, press: impl Fn(&mut State, &mut Tx) + 'static) -> Action {
-        Action { key: key.into(), label: label.into(), press: Rc::new(press) }
+        Action { key: key.into(), label: label.into(), press: Rc::new(press), danger: false, disabled: None }
+    }
+
+    pub fn danger(mut self) -> Action {
+        self.danger = true;
+        self
+    }
+
+    pub fn disabled(mut self, reason: impl Into<String>) -> Action {
+        self.disabled = Some(reason.into());
+        self
     }
 }
 
@@ -59,6 +73,7 @@ pub enum Primary {
     Ready { key: String, label: String, press: fn(&mut State) },
     Risky { key: String, label: String, press: fn(&mut State) },
     Blocked { key: String, label: String, reason: String },
+    Built(El),
     None,
 }
 
@@ -73,7 +88,7 @@ pub fn fit(window: [f32; 2], width: &Width, header_h: f32, footer_h: f32) -> (f3
         Width::Fixed(ideal) => ideal,
         Width::Wide { ideal, max } => (window[0] * WIDE_SHARE).min(max).max(ideal),
     };
-    let body = window[1] - 2.0 * space::EDGE - header_h - footer_h - 1.0;
+    let body = window[1] - BAR_H - space::STATUS_H - header_h - footer_h - 1.0;
     (ideal.clamp(MIN_WIDTH.min(widest), widest), body.max(0.0))
 }
 
@@ -86,13 +101,14 @@ pub fn dialog(s: &State, window: [f32; 2], spec: Spec, body: Body, footer: Foote
     let c = &s.theme.c;
     let (width, mut body_max) = fit(window, &spec.width, space::HEADER_H, space::DIALOG_FOOTER_H);
     if let Some(top) = spec.top {
-        body_max = (body_max - (top - space::EDGE)).max(0.0);
+        body_max = (body_max - (top - BAR_H)).max(0.0);
     }
     let close = spec.close;
     let mut layer = Vec::new();
     let body = match body {
         Body::Scroll(content) => col().key("dialog-body").w_full().max_h(body_max).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(FADE).child(content),
         Body::Fill(content) => col().key("dialog-body").w_full().h(spec.height_hint.map_or(body_max, |hint| hint.min(body_max))).child(content),
+        Body::Pinned(content, below) => col().key("dialog-body").w_full().max_h(body_max).child(col().w_full().min_h(0.0).shrink().scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(FADE).child(content)).child(below),
     };
     let sheet = col()
         .key(spec.key)
@@ -125,7 +141,7 @@ pub fn dialog(s: &State, window: [f32; 2], spec: Spec, body: Body, footer: Foote
         .on_wheel(|s: &mut State, e: rune::WheelEvent, tx: &mut Tx| s.palette.form.is_some() && super::stage::wheel_under_dialog(s, &e, tx))
         .child(match spec.top {
             Some(top) => el().w_full().pt(top).justify_center().items_start().child(sheet),
-            None => el().w_full().h_full().center().child(sheet),
+            None => el().w_full().h_full().pt(BAR_H).pb(space::STATUS_H).center().child(sheet),
         })
         .children(layer)
 }
@@ -168,18 +184,29 @@ fn foot(s: &State, footer: Footer, width: f32, layer: &mut Vec<El>) -> El {
     let color = if notice.is_some() { c.ink } else { color };
     let fixed = cancel.map(|(label, _)| label).into_iter().chain(match &primary {
         Primary::Ready { label, .. } | Primary::Risky { label, .. } | Primary::Blocked { label, .. } => Some(label.as_str()),
-        Primary::None => None,
-    });
-    let collapse = extra.len() > MAX_EXTRA || extra.len() == MAX_EXTRA && !words.is_empty() && crowded(width, extra.iter().map(|action| action.label.as_str()).chain(fixed));
-    let line = sentence(words, color);
+        Primary::Built(_) | Primary::None => None,
+    }).collect::<Vec<_>>();
+    let collapse = extra.len() > MAX_EXTRA || extra.len() == MAX_EXTRA && !words.is_empty() && crowded(width, extra.iter().map(|action| action.label.as_str()).chain(fixed.iter().copied()));
+    let (dangerous, routine): (Vec<Action>, Vec<Action>) = extra.into_iter().partition(|action| action.danger);
+    let no_room = !dangerous.is_empty() && notice.is_none() && crowded(width, dangerous.iter().map(|action| action.label.as_str()).chain(["More"]).chain(fixed.iter().copied()));
+    let line = if no_room { spacer() } else { sentence(words, color) };
     let bar = bar.child(if notice.is_some() { line.role("status") } else { line });
-    let bar = if collapse {
-        bar.child(more(s, extra, layer))
-    } else {
-        bar.children(extra.into_iter().map(|action| {
+    let bar = {
+        let rendered = |action: Action| {
             let press = action.press;
-            chrome::button(k, action.key, &action.label, Weight::Secondary).h(space::BUTTON_H).on_press_tx(move |s: &mut State, tx| press(s, tx))
-        }))
+            let weight = if action.danger { Weight::Danger } else { Weight::Secondary };
+            let button = chrome::button_if(k, action.key, &action.label, weight, action.disabled.is_none()).h(space::BUTTON_H);
+            let button = match &action.disabled {
+                Some(reason) => button.help(reason.clone()),
+                None => button,
+            };
+            button.on_press_tx(move |s: &mut State, tx| press(s, tx))
+        };
+        let bar = if collapse && !routine.is_empty() { bar.child(more(s, routine, layer)) } else { bar.children(routine.into_iter().map(rendered)) };
+        dangerous.into_iter().enumerate().fold(bar, |bar, (index, action)| {
+            let button = rendered(action);
+            bar.child(if index == 0 { button.ml(24.0 - space::BUTTON_GAP) } else { button })
+        })
     };
     let cancel = cancel.map(|(label, press)| chrome::button(k, "dialog-cancel", label, Weight::Secondary).h(space::BUTTON_H).on_press(press));
     bar.children(cancel).children(primary_button(k, primary))
@@ -188,7 +215,11 @@ fn foot(s: &State, footer: Footer, width: f32, layer: &mut Vec<El>) -> El {
 fn primary_button(k: &Kit, primary: Primary) -> Option<El> {
     let button = match primary {
         Primary::Ready { key, label, press } | Primary::Risky { key, label, press } => chrome::button(k, key, &label, Weight::Primary).default_button().on_press(press),
-        Primary::Blocked { key, label, .. } => chrome::button_if(k, key, &label, Weight::Primary, false),
+        Primary::Blocked { key, label, reason } => {
+            let button = chrome::button_if(k, key, &label, Weight::Primary, false);
+            if reason.is_empty() { button } else { button.help(reason) }
+        }
+        Primary::Built(button) => button,
         Primary::None => return None,
     };
     Some(button.h(space::PRIMARY_H))
@@ -213,12 +244,12 @@ mod tests {
 
     #[test]
     fn a_dialog_keeps_its_width_and_the_footer_in_the_window() {
-        assert_eq!(fit([960.0, 640.0], &Width::Fixed(600.0), 40.0, 56.0), (600.0, 519.0));
-        assert_eq!(fit([1440.0, 900.0], &Width::Fixed(300.0), 40.0, 56.0), (480.0, 779.0));
-        assert_eq!(fit([500.0, 640.0], &Width::Fixed(600.0), 40.0, 56.0), (436.0, 519.0));
-        assert_eq!(fit([2200.0, 1200.0], &Width::Wide { ideal: 860.0, max: 1400.0 }, 40.0, 56.0), (1400.0, 1079.0));
-        assert_eq!(fit([1440.0, 900.0], &Width::Wide { ideal: 860.0, max: 1400.0 }, 40.0, 56.0), (1036.8, 779.0));
-        assert_eq!(fit([960.0, 640.0], &Width::Wide { ideal: 860.0, max: 1400.0 }, 40.0, 56.0), (860.0, 519.0));
+        assert_eq!(fit([960.0, 640.0], &Width::Fixed(600.0), 40.0, 56.0), (600.0, 465.0));
+        assert_eq!(fit([1440.0, 900.0], &Width::Fixed(300.0), 40.0, 56.0), (480.0, 725.0));
+        assert_eq!(fit([500.0, 640.0], &Width::Fixed(600.0), 40.0, 56.0), (436.0, 465.0));
+        assert_eq!(fit([2200.0, 1200.0], &Width::Wide { ideal: 860.0, max: 1400.0 }, 40.0, 56.0), (1400.0, 1025.0));
+        assert_eq!(fit([1440.0, 900.0], &Width::Wide { ideal: 860.0, max: 1400.0 }, 40.0, 56.0), (1036.8, 725.0));
+        assert_eq!(fit([960.0, 640.0], &Width::Wide { ideal: 860.0, max: 1400.0 }, 40.0, 56.0), (860.0, 465.0));
     }
 
     #[test]

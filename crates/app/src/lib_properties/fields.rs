@@ -97,7 +97,7 @@ impl FieldDraft {
     }
 
     pub fn values(&self, display: Units) -> Result<FieldValues, String> {
-        let size = length_nm(self.size.text.trim(), display).filter(|size| *size > 0).ok_or_else(|| format!("The text size of the field {:?} is not a length above 0.", self.name.text))?;
+        let size = length_nm(self.size.text.trim(), display).filter(|size| *size > 0).ok_or_else(|| format!("The text size of the field '{}' must be a length above 0.", self.name.text))?;
         Ok(FieldValues {
             name: self.name.text.trim().to_owned(),
             text: self.text.text.clone(),

@@ -530,15 +530,14 @@ fn refresh_preview(s: &mut State) {
     let overriding = s.override_item_colors();
     let colors = sheet_colors(s.ui.layer_colors, &s.theme.c, s.ui.user_theme.as_deref());
     let appearance = &s.ui.eeschema;
-    let loaded = lib_id.clone().zip(s.engine.as_ref()).and_then(|(lib_id, engine)| engine.libraries().symbol(&lib_id).ok());
+    let found = lib_id.clone().zip(s.engine.as_ref()).map(|(lib_id, engine)| engine.libraries().symbol(&lib_id));
+    let load_error = found.as_ref().and_then(|found| found.as_ref().err()).map_or_else(String::new, |error| format!(": {error}"));
+    let loaded = found.and_then(Result::ok);
     let footprint = loaded.as_ref().and_then(|lib| lib.field_by_name("Footprint")).map(|field| field.text.text.clone()).unwrap_or_default();
-    let symbol_status = match (&lib_id, &loaded) {
-        (None, _) => "No symbol selected".to_owned(),
-        (Some(lib_id), None) => {
-            let (library, name) = lib_id.split_once(':').unwrap_or(("", lib_id));
-            format!("Error loading symbol {name} from library '{library}'.")
-        }
-        _ => String::new(),
+    let symbol_status = match lib_id.as_deref().map(|lib_id| lib_id.split_once(':').unwrap_or(("", lib_id))) {
+        None => "No symbol selected".to_owned(),
+        Some((library, name)) if loaded.is_none() => format!("Could not load symbol {name} from library '{library}'{load_error}. Choose another symbol or library."),
+        Some(_) => String::new(),
     };
     let footprint_status = match (&loaded, footprint.is_empty()) {
         (None, _) => "",
@@ -710,7 +709,7 @@ fn rows(s: &State, chooser: &Chooser) -> El {
                 (false, true) => "pin",
                 (false, false) => "pins",
             };
-            el().w(56.0).justify_end().child(text(format!("{} {noun}", hit.pins)).font(ty::FIGURE).color(c.ink_muted))
+            el().w(56.0).justify_end().child(text(format!("{} {noun}", hit.pins)).font(ty::FIGURE).color(c.ink))
         });
         base.pl(if member || chooser.grouped() { 28.0 } else { 8.0 })
             .children(lead)
@@ -944,7 +943,7 @@ pub fn view(s: &State, window_h: f32) -> Option<El> {
     let loaded = chooser.symbols().then(|| {
         let digits = s.engine.as_ref().map_or(0, |engine| engine.libraries().loaded_symbol_count()).to_string();
         let grouped: Vec<&str> = digits.as_bytes().rchunks(3).rev().map(|group| std::str::from_utf8(group).unwrap_or_default()).collect();
-        text(format!("{} symbols", grouped.join(","))).font(ty::FIGURE).color(c.ink_muted)
+        text(format!("{} symbols", grouped.join(","))).font(ty::FIGURE).color(c.ink)
     });
     let field = row().h(space::CONTROL).px(8.0).gap(8.0).items_center().radius(radius::ROW).fill(c.well).child(icon(&glyphs::SEARCH, 14.0).color(c.ink_muted)).child(input);
     let sheet = col()

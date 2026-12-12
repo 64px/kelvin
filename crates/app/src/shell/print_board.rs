@@ -97,10 +97,11 @@ fn send_to_printer(pdf: &Path, printer: &str, output_file: &str) -> Result<(), S
     if cfg!(target_os = "windows") {
         let _ = std::fs::remove_file(pdf.with_extension("print.ps1"));
     }
+    let program = command.get_program().to_string_lossy().into_owned();
     match result {
         Ok(output) if output.status.success() => Ok(()),
-        Ok(output) => Err(format!("The print command of the system failed: {}", String::from_utf8_lossy(&output.stderr).lines().next().unwrap_or("no message"))),
-        Err(error) => Err(format!("The print command of the system did not start: {error}.")),
+        Ok(output) => Err(format!("The print command '{program}' failed: {}", String::from_utf8_lossy(&output.stderr).lines().next().unwrap_or("no message"))),
+        Err(error) => Err(format!("The print command '{program}' did not start: {error}.")),
     }
 }
 

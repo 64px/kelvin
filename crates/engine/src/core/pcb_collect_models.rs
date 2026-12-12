@@ -96,6 +96,6 @@ fn collect_3d_models(commit: &mut Commit, _args: &Args) -> Result<(), CommandErr
             }
         })?;
     }
-    commit.output(json!({ "embedded": embedded, "message": format!("{embedded} 3D model(s) successfully embedded.") }));
+    commit.output(json!({ "embedded": embedded, "message": format!("{embedded} 3D models embedded.") }));
     Ok(())
 }

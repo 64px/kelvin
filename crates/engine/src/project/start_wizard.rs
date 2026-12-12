@@ -9,7 +9,7 @@ use super::env_vars::{Environment, versioned_env_var_name};
 use super::library_table::{LibraryTable, LibraryTableRow, LibraryTableType};
 use crate::settings::common_settings::new_common_settings;
 use crate::settings::kicad_settings::new_kicad_settings;
-use crate::settings::settings_manager::{KICAD_CONFIG_DIR, Platform, SETTINGS_VERSION, SettingsManager, calculate_user_settings_path, is_settings_path_valid, kicad_user_settings_path};
+use crate::settings::settings_manager::{KICAD_CONFIG_DIR, Platform, SettingsManager};
 
 pub const TABLE_TYPES: [LibraryTableType; 3] = [LibraryTableType::Symbol, LibraryTableType::Footprint, LibraryTableType::DesignBlock];
 const CHAINED_ROW_TYPE: &str = "Table";
@@ -160,23 +160,6 @@ pub fn stock_tables_missing(environment: &Environment, missing: &[LibraryTableTy
 
 pub fn settings_need_user_input(settings_dir: &Path) -> bool {
     !SettingsManager::new(settings_dir.to_path_buf()).settings_directory_valid()
-}
-
-pub fn previous_version_paths() -> Vec<PathBuf> {
-    let env = |name: &str| std::env::var(name).ok();
-    let mut base_paths = vec![calculate_user_settings_path(Platform::current(), &env, false, true)];
-    if std::env::var_os("KICAD_CONFIG_HOME").is_some() {
-        base_paths.push(calculate_user_settings_path(Platform::current(), &env, false, false));
-    }
-    let kicad = kicad_user_settings_path(Platform::current(), &env);
-    base_paths.push(kicad.clone());
-    let mut found = Vec::new();
-    let of_this_version = kicad.join(SETTINGS_VERSION);
-    if is_settings_path_valid(&of_this_version) {
-        found.push(of_this_version);
-    }
-    found.extend(SettingsManager::get_previous_version_paths(&base_paths));
-    found
 }
 
 pub fn source_name(path: &Path) -> String {

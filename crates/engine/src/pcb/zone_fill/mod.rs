@@ -619,7 +619,7 @@ fn fill_traced(board: &mut Board, rules: &FillRules, zones: &[u32], connectivity
     }
 
     if let Some(progress) = rules.progress {
-        progress.report("Building zone fills...");
+        progress.report("Building zone fills…");
         progress.set_max_progress(zones.len() as i32);
         progress.keep_refreshing();
     }

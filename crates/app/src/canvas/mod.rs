@@ -6,7 +6,7 @@ mod timer;
 mod wheel;
 
 use kelvin_engine::geom::V2;
-use kelvin_render::{Camera, Renderer, Scene, Stager};
+use kelvin_render::{Camera, Renderer, Scene, Stager, fit_margin_px};
 use rune::compose::DeviceKey;
 use rune::{Drag, El, MagnifyEvent, Phase, PointerButton, Spring, Tx, WheelEvent};
 
@@ -172,7 +172,8 @@ impl Canvas {
 
     pub fn framing(&self, min: V2, max: V2, insets: Insets) -> ([f64; 2], f64) {
         let [left, top, right, bottom] = insets;
-        let zoom = fit_scale(min, max, [self.viewport[0] - left - right, self.viewport[1] - top - bottom], FIT_MARGIN);
+        let available = [self.viewport[0] - left - right, self.viewport[1] - top - bottom];
+        let zoom = fit_scale(min, max, available, fit_margin_px(available));
         (self.centring(min, max, insets, zoom), zoom)
     }
 

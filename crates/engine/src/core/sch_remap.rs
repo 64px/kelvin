@@ -154,7 +154,7 @@ fn project_remap_symbols(commit: &mut Commit, _: &Args) -> Result<(), CommandErr
             }
         }
     }
-    message(&mut messages, "info", "Symbol library table mapping complete!".to_owned());
+    message(&mut messages, "info", "The symbols now use the new symbol library table.".to_owned());
     let remapped = changes.len();
     for (screen, id, new_id, mut entry) in changes {
         let doc = DocId::Screen(screen);

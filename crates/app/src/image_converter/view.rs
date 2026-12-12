@@ -1,18 +1,17 @@
 // Port of KiCad 10.0.8 bitmap2component/bitmap2cmp_panel_base.cpp: the image information, the output size, the options, the output format and the three pictures of the panel in Kelvin's look.
 
-use rune::{Cursor, Drag, El, Phase, ScrollSpec, SurfaceFit, col, el, row, spacer, text};
+use rune::{Cursor, Drag, El, Phase, ScrollSpec, SurfaceFit, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, RadioGroup, RadioItem, SegmentedControl, Select, SelectAppearance, TextInput};
 
 use super::{Axis, Format, ImageConverter, Tab, TITLE, UNITS};
 use crate::shell::State;
-use crate::shell::chrome::{caps, group_label};
+use crate::shell::chrome::{self, Weight, group_label};
+use crate::shell::dialog_shell::{Action, Body, Footer, Primary, Spec, Width, dialog};
 use crate::theme::{Colors, motion, radius, space, text as ty};
 use kelvin_engine::bitmap2component::image::{FOOTPRINT_LAYERS, SizeUnit};
 
 const WIDTH: f32 = 1040.0;
 const HEIGHT: f32 = 780.0;
-const HEADER_H: f32 = space::DIALOG_HEADER_H;
-const FOOTER_H: f32 = space::DIALOG_FOOTER_H;
 const SIDE_W: f32 = 340.0;
 const ROW_H: f32 = 28.0;
 const SLIDER_W: f32 = 300.0;
@@ -125,7 +124,7 @@ fn options(p: &ImageConverter, c: &Colors) -> El {
                 .gap(8.0)
                 .items_center()
                 .child(text("Black / white threshold").font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0).truncate())
-                .child(text(p.settings.threshold.to_string()).font(ty::FIGURE).color(c.ink_muted)),
+                .child(text(p.settings.threshold.to_string()).font(ty::FIGURE).color(c.ink)),
         )
         .child(row().px(space::ROW_PAD).items_center().child(slider(p, c)))
         .child(row().min_h(ROW_H + 4.0).px(space::ROW_PAD).items_center().child(negative))
@@ -161,9 +160,10 @@ fn format_group(p: &ImageConverter, c: &Colors, layer: &mut Vec<El>) -> El {
         .child(row().min_h(ROW_H + 8.0).px(space::ROW_PAD).gap(8.0).items_center().child(text("Layer").font(ty::LABEL).color(if footprint { c.ink } else { c.ink_muted }).w(48.0)).child(select))
 }
 
-fn side(s: &State, p: &ImageConverter, c: &Colors, room: f32, layer: &mut Vec<El>) -> El {
+fn side(s: &State, p: &ImageConverter, c: &Colors, layer: &mut Vec<El>) -> El {
     col().w(SIDE_W)
-        .h(room)
+        .h_full()
+        .min_h(0.0)
         .border_sides([0.0, 0.5, 0.0, 0.0], c.rule)
         .child(col().key("image-side").grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(information(p, c)).children(recent(s, p, c)).child(output_size(p, c)).child(options(p, c)).child(format_group(p, c, layer)))
 }
@@ -176,62 +176,39 @@ fn picture(p: &ImageConverter, c: &Colors) -> El {
     frame.child(el().key("image-picture").grow(1.0).min_h(0.0).pixels_fit(&p.pictures[p.tab.index()], SurfaceFit::Fit))
 }
 
-fn main_pane(p: &ImageConverter, c: &Colors, room: f32) -> El {
+fn main_pane(p: &ImageConverter, c: &Colors) -> El {
     let labels: Vec<&str> = Tab::ALL.iter().map(|tab| tab.label()).collect();
     let tabs = SegmentedControl::new(&labels, Some(p.tab.index())).label("Picture").width(Some(480.0)).on_pick(|s: &mut State, index, _| s.image_converter_tab(Tab::ALL[index])).build(&p.kit).key("image-tabs");
-    col().grow(1.0).min_w(0.0).h(room).child(row().h(52.0).px(16.0).items_center().child(tabs)).child(picture(p, c))
-}
-
-fn footer(p: &ImageConverter, c: &Colors) -> El {
-    let (message, ink) = match &p.status {
-        Some((text, error)) => (text.clone(), if *error { c.error } else { c.ink }),
-        None => (String::new(), c.ink_muted),
-    };
-    let loaded = p.image.is_some();
-    let file = Button::new("Export to File…").variant(ButtonVariant::Submit).disabled(!loaded).on_press_tx(|s: &mut State, tx| s.image_converter_export_file(tx)).build(&p.kit).key("image-export-file").default_button();
-    let clipboard = Button::new("Export to Clipboard").variant(ButtonVariant::Neutral).disabled(!loaded).on_press_tx(|s: &mut State, tx| s.image_converter_export_clipboard(tx)).build(&p.kit).key("image-export-clipboard");
-    row().h(FOOTER_H)
-        .px(16.0)
-        .gap(12.0)
-        .items_center()
-        .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
-        .child(text(message).font(ty::LABEL).color(ink).truncate().min_w(0.0).shrink())
-        .child(spacer())
-        .child(clipboard)
-        .child(file)
-        .child(Button::new("Close").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.close_image_converter()).build(&p.kit))
+    col().grow(1.0).min_w(0.0).min_h(0.0).h_full().child(row().h(52.0).px(16.0).items_center().child(tabs)).child(picture(p, c))
 }
 
 pub fn view(s: &State, p: &ImageConverter, window: [f32; 2]) -> El {
     let c = &s.theme.c;
-    let w = WIDTH.min(window[0] - 2.0 * space::EDGE);
-    let h = HEIGHT.min(window[1] - 2.0 * space::EDGE);
-    let room = h - FOOTER_H - HEADER_H;
     let mut layer = Vec::new();
-    let title = row().h(HEADER_H).px(16.0).gap(16.0).items_center().child(text(TITLE).font(ty::BODY_STRONG).color(c.ink)).child(spacer()).child(caps(c, &["Esc".into()]));
-    let body = row().h(room).child(side(s, p, c, room, &mut layer)).child(main_pane(p, c, room));
-    let sheet = col()
-        .key("image-converter")
-        .w(w)
-        .h(h)
-        .fill(c.raised)
-        .radius(radius::SHEET)
-        .border(0.5, c.edge)
-        .shadow(24.0, 64.0, c.shadow)
-        .clip_rounded(radius::SHEET)
-        .role("dialog")
-        .label(TITLE)
-        .child(title)
-        .child(body)
-        .child(footer(p, c));
-    el().key("image-converter-scrim")
-        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .fill(c.scrim)
-        .modal_tx(false, |s: &mut State, tx| {
-            tx.instant();
-            s.close_image_converter();
-        })
-        .center()
-        .child(sheet)
-        .children(layer)
+    let content = row().w_full().h_full().min_h(0.0).child(side(s, p, c, &mut layer)).child(main_pane(p, c));
+    let spec = Spec {
+        key: "image-converter",
+        scrim: "image-converter-scrim",
+        content: "image-converter-content",
+        role: "dialog",
+        title: TITLE.to_owned(),
+        subject: None,
+        width: Width::Fixed(WIDTH),
+        height_hint: Some(HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H),
+        top: None,
+        click_outside: false,
+        close: Some(State::close_image_converter),
+    };
+    let (summary, error) = match &p.status {
+        Some((words, error)) => (Some(words.clone()), *error),
+        None => (None, false),
+    };
+    let footer = Footer::Actions {
+        summary,
+        error,
+        extra: p.image.iter().map(|_| Action::new("image-export-clipboard", "Export to Clipboard", |s: &mut State, tx| s.image_converter_export_clipboard(tx))).collect(),
+        cancel: Some(("Close", State::close_image_converter)),
+        primary: Primary::Built(chrome::button_if(&s.theme.kit, "image-export-file", "Export to File\u{2026}", Weight::Primary, p.image.is_some()).default_button().on_press_tx(|s: &mut State, tx| s.image_converter_export_file(tx))),
+    };
+    dialog(s, window, spec, Body::Fill(content), footer).children(layer)
 }

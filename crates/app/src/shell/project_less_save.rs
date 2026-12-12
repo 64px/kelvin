@@ -35,7 +35,8 @@ pub(super) fn save_then(s: &mut State, editor: Editor, save: impl FnOnce(&mut St
         Reply::Yes | Reply::Cancel => {}
     })
     .icon(Icon::Warning)
-    .buttons(&[(Reply::Ok, "Create project file"), (Reply::No, "Save without them"), (Reply::Cancel, "Cancel")], Some(Reply::Ok));
+    .buttons(&[(Reply::Ok, "Create project file"), (Reply::No, "Save without them"), (Reply::Cancel, "Cancel")], Some(Reply::Ok))
+    .destructive(Reply::No);
     confirm::show(s, dialog);
 }
 

@@ -98,6 +98,8 @@ impl<'a> Index<'a> {
             net_color_index: &colors,
             selected_footprints: &selected,
             forced_transparency: &[],
+            world_per_pixel: 0.0,
+            net_labels: std::sync::Arc::new(HashSet::new()),
         };
         let mut painter = Painter::new(&state);
         let mut out = Vec::new();

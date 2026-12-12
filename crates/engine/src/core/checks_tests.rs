@@ -225,7 +225,7 @@ fn the_zone_refill_of_a_drc_run_reports_its_phases_and_a_cancelled_refill_leaves
     assert!(stored > 0);
     assert!(input.refill_zones(&cancelled).is_none());
     assert_eq!(fills(&input.board), stored);
-    assert_eq!(cancelled.message(), "Building zone fills...");
+    assert_eq!(cancelled.message(), "Building zone fills…");
 
     let reporter = ProgressReporter::new(REFILL_PHASES);
     let filled = DrcInput::new(&engine).unwrap().refill_zones(&reporter).expect("an uncancelled refill returns the filled board");

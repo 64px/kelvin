@@ -144,7 +144,7 @@ impl State {
                 s.gerbview.export = None;
                 s.toast("Exported to PCB Editor", path.display().to_string(), false);
             }
-            Err(_) => s.toast("Export to PCB Editor", format!("Failed to create file '{}'.", path.display()), false),
+            Err(error) => s.toast("Export to PCB Editor", format!("'{}' could not be written: {error}. Choose another folder.", path.display()), false),
         });
         if let Err(refusal) = refused {
             self.toast("Export to PCB Editor", refusal, false);
@@ -243,7 +243,7 @@ pub fn panel(s: &State, room: f32) -> Option<El> {
     let replace = file.exists();
     let file_name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let footer = row().px(8.0).pt(4.0).pb(8.0).gap(8.0).items_center()
-        .child(text(file.display().to_string()).font(ty::LABEL).color(c.ink_muted).truncate().help_when_truncated(file.display().to_string()).min_w(0.0).shrink())
+        .child(text(file.display().to_string()).font(ty::LABEL).color(c.ink).truncate().help_when_truncated(file.display().to_string()).min_w(0.0).shrink())
         .child(spacer())
         .child(button(&s.theme.kit, "gerber-export-reset", "Reset", false, |s: &mut State| {
             if let Some(export) = s.gerbview.export.as_mut() {

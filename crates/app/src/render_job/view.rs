@@ -2,13 +2,14 @@
 
 use std::ops::Range;
 
-use rune::{El, col, el, row, spacer, text};
-use rune_kit::{Button, ButtonVariant, Checkbox, Select, SegmentedControl, SelectAppearance, TextInput};
+use rune::{El, col, row, text};
+use rune_kit::{Checkbox, Select, SegmentedControl, SelectAppearance, TextInput};
 
 use super::{BACKGROUNDS, ELEVATION, FIELDS, FORMATS, HEIGHT, LIGHTS, PAN, PIVOT, RenderJob, ROTATION, SIDES, TITLE, WIDTH, ZOOM};
 use crate::shell::State;
-use crate::shell::chrome::{caps, group_label};
-use crate::theme::{Colors, radius, space, text as ty};
+use crate::shell::chrome::group_label;
+use crate::shell::dialog_shell::{Body, Footer, Primary, Spec, Width, dialog};
+use crate::theme::{Colors, space, text as ty};
 
 const ROW_H: f32 = 28.0;
 const LABEL_W: f32 = 132.0;
@@ -134,32 +135,32 @@ fn right(p: &RenderJob, c: &Colors, layer: &mut Vec<El>) -> El {
 pub fn view(s: &State, p: &RenderJob, window: [f32; 2]) -> El {
     let c = &s.theme.c;
     let mut layer = Vec::new();
-    let w = (2.0 * COLUMN_W + 2.0 * space::ROW_PAD).min(window[0] - 2.0 * space::EDGE);
-    let title = row().h(48.0).px(20.0).gap(16.0).items_center().child(text(TITLE).font(ty::BODY_STRONG).color(c.ink)).child(spacer()).child(caps(c, &["Esc".into()]));
-    let cancel = Button::new("Cancel").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.render_job_close()).build(&p.kit).key("render-cancel");
-    let ok = Button::new("OK").variant(ButtonVariant::Submit).on_press(|s: &mut State| s.render_job_ok()).build(&p.kit).key("render-ok");
     let body = row().px(12.0).gap(8.0).child(left(p, c, &mut layer)).child(right(p, c, &mut layer));
-    let sheet = col()
-        .key("render-job")
-        .w(w)
-        .fill(c.raised)
-        .radius(radius::SHEET)
-        .border(0.5, c.edge)
-        .shadow(24.0, 64.0, c.shadow)
-        .clip_rounded(radius::SHEET)
-        .role("dialog")
-        .label(TITLE)
-        .child(title)
-        .child(body)
-        .child(row().h(56.0).px(20.0).gap(8.0).items_center().child(spacer()).child(cancel).child(ok));
-    el().key("render-job-scrim")
-        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .fill(c.scrim)
-        .modal_tx(false, |s: &mut State, tx| {
-            tx.instant();
-            s.render_job_close();
-        })
-        .center()
-        .child(sheet)
-        .children(layer)
+    let content = col().w_full().child(body);
+    let spec = Spec {
+        key: "render-job",
+        scrim: "render-job-scrim",
+        content: "render-job-content",
+        role: "dialog",
+        title: TITLE.to_owned(),
+        subject: None,
+        width: Width::Fixed(2.0 * COLUMN_W + 2.0 * space::ROW_PAD),
+        height_hint: None,
+        top: None,
+        click_outside: false,
+        close: Some(State::render_job_close),
+    };
+    let primary = if p.output.text.trim().is_empty() {
+        Primary::Blocked { key: "render-ok".to_owned(), label: "OK".to_owned(), reason: "Enter the output file.".to_owned() }
+    } else {
+        Primary::Ready { key: "render-ok".to_owned(), label: "OK".to_owned(), press: State::render_job_ok }
+    };
+    let footer = Footer::Actions {
+        summary: None,
+        error: false,
+        extra: Vec::new(),
+        cancel: Some(("Cancel", State::render_job_close)),
+        primary,
+    };
+    dialog(s, window, spec, Body::Scroll(content), footer).children(layer)
 }

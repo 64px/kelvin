@@ -87,7 +87,7 @@ fn calculate(form: &mut Form, engine: &Engine) {
     form.memory[topology * 3] = number(&out["attenuation_db"]);
     form.memory[topology * 3 + 1] = number(&out["z_in_ohm"]);
     if out["error"].as_bool() == Some(true) {
-        form.note(MESSAGE, format!("Error! Attenuation more than {} dB", f(number(&out["minimum_attenuation_db"]))));
+        form.note(MESSAGE, format!("The attenuation is more than {} dB. Lower the attenuation and try again.", f(number(&out["minimum_attenuation_db"]))));
         form.set_text(R1, "--");
         form.set_text(R2, "--");
         form.set_text(R3, if topology == BRIDGE { "" } else { "--" });
