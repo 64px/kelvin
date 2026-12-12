@@ -20,3 +20,5 @@ Tests added: the two above, each seen failing: yes
 Lead's verdict: safe to merge (same copper, less stamping). The package stays open.
 Recovered StickHub peak live allocation of 86,472,110 bytes for the process, hash 06e00083c4bdd267, no new KiCad DRC issues. Byte0 peaked at 1,132,817,370 bytes with the cache disabled.
 Step 3's condition is false after step 2. Step 4 requires a step 3 measurement. Neither change ships in batch 5. Step 5 keeps the hit counters and the same copper on the five measured whole boards.
+
+5a5d927bc removes stale entries from both indexes on invalidation and eviction. Shrinking reach by 1 µm left a cached hit 500 nm inside the boundary (1 instead of 0). Restoring reach passed that assertion and 50 seeds × 200 operations × 20 tiles. The seat ran 16 tests in 52.70 s, all passed. Speed remains open.

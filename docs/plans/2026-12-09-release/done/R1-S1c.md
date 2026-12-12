@@ -1,7 +1,7 @@
 # R1-S1c Track width and via size follow the rule area, in the search and in the lay
 Lane: group R-2 lead (Sonnet)   Model: Sonnet 5.5   Branch: int/R-2   Commits: c90ea87f6, 9bd45d88e, 349752e57
 Files changed: pcb_route_spec.rs, pcb_route_field.rs, pcb_route_connect.rs, pcb_route_auto.rs, router/router_tool.rs, route_field_tests.rs, route_report_tests.rs, route_soundness_tests.rs, xtask/checks/dead-pub.txt
-Steps done: 2 to 9; 1 in part (tests and the before run of vme.byte0, recorded here).   Steps not done: none.
+Steps 2 to 9 implemented. Step 1 has tests and the Byte0 baseline. Batch 5 remains held pending the four new DRC comparisons.
 Step 7 (width change along the path) was first skipped as not needed. thor.bga32 then showed the need: the search planned a width per layer and area, the lay kept the start pad's width, 157 paths were found and 78 laid, and completion fell from 6 to 4 of 32. KiCad's placer changes the width mid-route only when the width is explicit, so the lay now sets the planned width before each leg and adds a waypoint where it changes.
 Ran (tree 39f0a8939 plus the soundness-test fix): cargo test -p kelvin-engine --lib -- route_ pcb_route tune pns_ -> 193 passed, 0 failed, 23 ignored; cargo test -p xtask router_ -> 17 passed
 Ran: xtask comments/swallow/dead-pub/dup-fn/file-size/test-bar/kicad-cli-check rc=0; cargo check --workspace --all-targets Finished
@@ -19,7 +19,7 @@ Ran: route-bench partial, before = v02 7374df6b6, after = tree 39f0a8939, seat-r
 Row not reached: vme.byte0 at least 6 of 9. What remains: 3 nets find no 100 um way out under the chip (escape patterns, R1-S7b) and 4 miss length_DDR_Byte0 (length tuning).
 Found, not fixed (for R1-S5a):
 - vme.byte0 /DDR4-PS.DQ0 is reported routed, and the check of the saved board says 33.9 mm against a 30.5 mm maximum. The check inside the run gives no maximum breach for the same copper.
-- "the route would cut a zone off" does not see a board via that loses its connection on one layer when the pour pulls back from a new track. thor has one such via after the run (net /CSI/CSIA_5V area); the untouched-tree baseline had one too.
+- "the route would cut a zone off" does not see a board via that loses its connection on one layer when the pour pulls back from a new track. thor has one such via after the run (net +3V3 at 122.8, 92.8 mm); the untouched-tree baseline had one too.
 - thor.bga32: 12 of 32 fail with "would cut a zone off".
 Tests added: the four above, each seen failing: yes
 Scenes rendered and judged: none
@@ -31,3 +31,7 @@ Unsure about: no_via keeps its ban radius from the start size, so beside a small
 Lead's verdict: written by the lead; for the orchestrator's review.
 Batch 5 recovery on 2026-12-12. The eight run.jsonl files under rows-39f0a8939 survived. Byte0 stamped 97,144,794 cells. Mixer still has two starved_thermal errors with unchanged copper. No jetson row ran in this batch.
 The final repeat at 164cd8ec6 never acquired its seat (exit 76). The engine and router harness match 3fb2e0d17 byte for byte. The test totals above come from the earlier run.
+
+54a14faf7 includes implicit keepouts, applies the check to paired routes and reports rule_border_tiles. The board-only test failed before the change. All 16 focused tests passed on seat-router.
+Step 6 control on 2026-12-12 used private KiCad and the VME project minimum of 0.3 mm. With two 0.2 mm drills, only the one outside the rule area failed drill_out_of_range. Removing the rule made both fail. Both user-files checks passed. Reports in r2-area-control-VbTrIn/{enabled,disabled}.json. The larger VME control timed out at 240 s.
+a19574c2b checks the writer's track order and rejects new thermal and dangling-via faults after refill. Board results pending.

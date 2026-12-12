@@ -47,4 +47,8 @@ Orchestrator: thread `7251b570-c231-4f37-b982-72f0ccc27bd5`.
 
 - The orchestrator held batch 5 at 09c1a90ac. Before resubmission, rerun Byte0, DDR4_24, Thor and mixer, plus the legacy Jetson eight-net row. The two VME violations are DQ0 at 33.9011 mm (max 30.5) and DQ13 at 35.6725 mm (max 32). Thor lost a connection to the old +3V3 via a416b6d1 at (122.8, 92.8) mm. Both mixer starved thermals are at C2.
 - S3b code is isolated at 53ece4943. The earlier optimized binary took 24,513 ms after Stop at 2 s on One-Air-Max (11 kept, 0 new DRC). The two new tests failed before checkpoints (40 and 16 connections, no stop), then 9 focused tests passed. Stop latency, first copper and the verify-time split remain unmeasured on the new code.
-- S4a must use unreviewed source labels. No independent labeller or hardware review is available in this run. Do not claim an independent holdout score.
+- An independent author is preparing S4a labels. No inference on the 18 boards before the label commit freezes. The default review status is unreviewed, so omit percentages from release notes.
+
+- d12f612fe separates the benchmark deadline from Stop and Discard. 54a14faf7 and 5a5d927bc cover board keepouts, border reporting, invalidation reach and index cleanup. 16 focused tests passed. Private KiCad confirmed that an area can lower the board drill minimum. See done/R1-S1c.md.
+- a19574c2b verifies writer order and after-refill changes. The perf build and rows use $TMP/r2-a19574c2b on seat-router. Check the log and seat lock before any restart. No resubmission yet.
+- Data-only hand samples sent for review under target/intent-sample. Thor has 883 eligible names, 293 matching assignments and 98 unmatched. VME has 1,333 eligible names and 256 pattern matches. Wait for the independent author's DRU exclusions.
