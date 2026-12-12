@@ -589,11 +589,11 @@ fn a_narrow_window_pauses_the_split_after_the_docks_give_way() {
         let mut rt = open_split_schematic(width, 900.0);
         frames(&mut rt, 2);
         let shown_inspector = rect_opt(&rt, "inspector-dock").map_or(0.0, |rect| rect[2]);
-        let mut seen = (false, true);
-        rt.update(|s: &mut State, _| seen = (s.workspace.split.on, super::workspace::split::active(s)));
+        let mut seen = ((false, true), [0.0, 0.0]);
+        rt.update(|s: &mut State, _| seen = ((s.workspace.split.on, super::workspace::split::active(s)), s.ui.window_size));
         assert!(rect_opt(&rt, "sidebar").is_none(), "{width} wide: the sidebar gives way first");
         assert!((shown_inspector - inspector_w).abs() <= 0.6, "{width} wide: the inspector is {shown_inspector}, hand-computed {inspector_w}");
-        assert_eq!(seen, (true, active), "{width} wide: the split stays on and is active={active}");
+        assert_eq!(seen.0, (true, active), "{width} wide: the split stays on and is active={active}; window_size={:?}", seen.1);
     }
 }
 
@@ -626,6 +626,8 @@ fn the_split_control_toggles_and_its_menu_lists_the_available_partners() {
     let press = |rt: &mut rune::Runtime<State>, rect: [f32; 4]| {
         rt.pointer_move(rect[0] + rect[2] / 2.0, rect[1] + rect[3] / 2.0);
         rt.pointer_down(rect[0] + rect[2] / 2.0, rect[1] + rect[3] / 2.0);
+        rt.pointer_up(rect[0] + rect[2] / 2.0, rect[1] + rect[3] / 2.0);
+        rt.frame(1.0 / 60.0);
         rt.frame(1.0 / 60.0);
     };
     press(&mut rt, toggle);
