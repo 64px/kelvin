@@ -167,6 +167,7 @@ pub struct Checks {
     pub ran_at: Box<Option<u64>>,
     scroll_to: Option<u32>,
     pub(super) erc_drawn: Vec<Option<ScreenMarker>>,
+    pub(super) deleted: Option<Box<super::edit::Deleted>>,
     pub comment: Option<CommentEdit>,
     pub inspection: Option<super::inspect::Inspection>,
     pub(super) save_asked: bool,
@@ -197,6 +198,7 @@ impl Default for Checks {
             ran_at: Box::new(None),
             scroll_to: None,
             erc_drawn: Vec::new(),
+            deleted: None,
             comment: None,
             inspection: None,
             save_asked: false,
@@ -393,6 +395,7 @@ impl State {
     }
 
     fn start_check(&mut self, checker: Checker, progress: Arc<ProgressReporter>, result: Receiver<Result<Outcome, String>>, phases: u64) {
+        self.forget_deleted_marker();
         self.checks.shown = checker;
         self.checks.problem = None;
         self.checks.running = Some(Running { checker, progress, result, started: self.ui.now, phases, busy: false });
@@ -668,6 +671,7 @@ impl State {
     }
 
     pub(in crate::shell) fn clear_checks_for_a_new_document(&mut self) {
+        self.forget_deleted_marker();
         self.checks = self.checks.cleared();
         self.checks_follow_view(self.ui.view);
         self.ui.selected_violation = None;
@@ -676,6 +680,7 @@ impl State {
 
     pub(in crate::shell) fn show_checker(&mut self, checker: Checker) {
         if self.checks.shown != checker {
+            self.forget_deleted_marker();
             self.checks.shown = checker;
             self.ui.selected_violation = None;
             self.sync_checks();

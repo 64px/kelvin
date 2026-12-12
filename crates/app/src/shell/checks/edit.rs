@@ -8,7 +8,9 @@ use std::sync::mpsc::{TryRecvError, channel};
 use kelvin_engine::core::Call;
 use kelvin_engine::core::checks::{CheckSettings, DrcInput, erc_input, erc_report_file};
 use kelvin_engine::jobs::{RPT_SEVERITY_EXCLUSION, RPT_SEVERITY_WARNING};
-use kelvin_engine::pcb::drc::marker_list::DrcMarkers;
+use kelvin_engine::pcb::drc::marker_list::{DrcMarker, DrcMarkers};
+use kelvin_engine::sch::erc::marker_list::ErcMarker;
+use kelvin_render::sch::ScreenMarker;
 use kelvin_engine::sch::erc::item::ErcCode;
 use kelvin_engine::sch::erc::settings::ErcSettings;
 use rune::{FileDialogOptions, PointerEvent, TextEdit, Tx};
@@ -348,26 +350,43 @@ fn open_setup(s: &mut State, page: &str) {
     }
 }
 
+enum Removed {
+    Electrical(ErcMarker, Option<ScreenMarker>),
+    Design(DrcMarker),
+}
+
+pub(super) struct Deleted {
+    index: usize,
+    counts: [usize; 3],
+    marker: Removed,
+    toast: u64,
+    revision: u64,
+}
+
 fn delete_marker(s: &mut State, id: u32) {
     let Some(index) = s.checks.index_of(s.checks.shown, id) else { return };
-    match s.checks.shown {
+    let Some(counts) = s.checks.badges().map(|badges| badges.map(|b| b.0)) else { return };
+    let marker = match s.checks.shown {
         Checker::Electrical => {
-            if let Some(raw) = s.checks.erc.as_ref().and_then(|f| f.markers.markers.get(index)).map(|m| m.raw) {
-                s.checks.forget_drawn(&[raw]);
-            }
-            if let Some(f) = s.checks.erc.as_mut() {
-                f.markers.delete(index);
-            }
+            let Some(f) = s.checks.erc.as_mut() else { return };
+            let marker = f.markers.markers[index].clone();
+            let drawn = s.checks.erc_drawn.get_mut(marker.raw).and_then(Option::take);
+            f.markers.delete(index);
+            Removed::Electrical(marker, drawn)
         }
         Checker::Design => {
-            if let Some(f) = s.checks.drc.as_mut() {
-                f.markers.delete(index);
-            }
+            let Some(f) = s.checks.drc.as_mut() else { return };
+            let marker = f.markers.markers[index].clone();
+            f.markers.delete(index);
+            Removed::Design(marker)
         }
-    }
+    };
     s.ui.selected_violation = None;
     s.checks.comment = None;
     s.show_markers();
+    let Some(engine) = s.engine.as_ref() else { return };
+    s.checks.deleted = Some(Box::new(Deleted { index, counts, marker, toast: s.ui.next_toast, revision: engine.revision() }));
+    s.say(super::super::feedback::Kind::HiddenEdit { undo: true }, "Marker deleted", "1 marker deleted.");
 }
 
 fn delete_all(s: &mut State, with_exclusions: bool) {
@@ -400,7 +419,43 @@ impl State {
         self.show_markers();
     }
 
+    pub(super) fn forget_deleted_marker(&mut self) {
+        if let Some(deleted) = self.checks.deleted.take() {
+            super::super::toasts::dismiss(&mut self.ui.toasts, deleted.toast, self.ui.now);
+        }
+    }
+
+    pub(in crate::shell) fn can_restore_marker(&self) -> bool {
+        self.checks.deleted.as_ref().is_some_and(|d| {
+            self.engine.as_ref().is_some_and(|engine| engine.revision() == d.revision)
+                && self.ui.toasts.iter().any(|t| t.id == d.toast && !t.leaving)
+        })
+    }
+
+    pub(in crate::shell) fn restore_marker(&mut self) -> bool {
+        if !self.can_restore_marker() { return false; }
+        let Some(deleted) = self.checks.deleted.take() else { return false };
+        super::super::toasts::dismiss(&mut self.ui.toasts, deleted.toast, self.ui.now);
+        match deleted.marker {
+            Removed::Electrical(marker, drawn) => {
+                let Some(f) = self.checks.erc.as_mut() else { return false };
+                if let Some(slot) = self.checks.erc_drawn.get_mut(marker.raw) { *slot = drawn; }
+                f.markers.markers.insert(deleted.index, marker);
+                [f.markers.errors, f.markers.warnings, f.markers.exclusions] = deleted.counts;
+            }
+            Removed::Design(marker) => {
+                let Some(f) = self.checks.drc.as_mut() else { return false };
+                f.markers.markers.insert(deleted.index, marker);
+                [f.markers.errors, f.markers.warnings, f.markers.exclusions] = deleted.counts;
+            }
+        }
+        self.show_markers();
+        self.say(super::super::feedback::Kind::Undo, "Marker restored", "");
+        true
+    }
+
     pub(in crate::shell) fn show_markers(&mut self) {
+        self.forget_deleted_marker();
         self.sync_checks();
         self.mark_board();
         let mut sheet_changed = false;
@@ -418,6 +473,9 @@ impl State {
     }
 
     pub(in crate::shell) fn sync_check_settings(&mut self) {
+        if !self.can_restore_marker() {
+            self.forget_deleted_marker();
+        }
         if self.checks.drc.is_none() && self.checks.erc.is_none() {
             return;
         }

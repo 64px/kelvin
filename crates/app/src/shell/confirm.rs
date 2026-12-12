@@ -591,20 +591,7 @@ fn list_view(s: &State, list: &List) -> El {
             }
         })
         .on_input_key(|s: &mut State, ev, tx| match ev.key {
-            Key::Down | Key::Up => {
-                step_list(s, if ev.key == Key::Down { 1 } else { -1 });
-                true
-            }
-            Key::Enter => {
-                tx.instant();
-                answer(s, Reply::Ok);
-                true
-            }
-            Key::Escape => {
-                tx.instant();
-                answer(s, Reply::Cancel);
-                true
-            }
+            Key::Down | Key::Up | Key::Enter | Key::Escape => on_key(s, ev, tx),
             _ => false,
         });
     let filter = row().h(space::CONTROL).px(8.0).items_center().radius(radius::ROW).fill(c.well).child(input);
@@ -639,7 +626,7 @@ fn list_view(s: &State, list: &List) -> El {
             .on_press(move |s: &mut State| select_list(s, index))
             .on_double_press(move |s: &mut State| {
                 select_list(s, index);
-                if s.confirm.open.as_ref().is_some_and(|dialog| dialog.details.is_none()) {
+                if s.confirm.open.as_ref().is_some_and(|dialog| dialog.details.is_none() && !dialog.is_destructive(Reply::Ok)) {
                     answer(s, Reply::Ok);
                 }
             })
@@ -792,16 +779,7 @@ pub fn view(s: &State, window: [f32; 2]) -> Option<rune::El> {
                 .caret(c.accent, c.accent_wash)
                 .on_edit(edit_access(|s: &mut State| &mut s.confirm.open.as_mut().and_then(|dialog| dialog.entry.as_mut()).expect("the entry is open while its input shows").edit))
                 .on_input_key(|s: &mut State, ev, tx| match ev.key {
-                    Key::Enter => {
-                        tx.instant();
-                        answer(s, Reply::Ok);
-                        true
-                    }
-                    Key::Escape => {
-                        tx.instant();
-                        answer(s, Reply::Cancel);
-                        true
-                    }
+                    Key::Enter | Key::Escape => on_key(s, ev, tx),
                     _ => false,
                 }),
         ));

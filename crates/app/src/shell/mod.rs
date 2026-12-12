@@ -1907,7 +1907,7 @@ impl State {
     }
 
     fn history(&mut self, redo: bool) {
-        if self.send_history_away(redo) {
+        if (!redo && self.restore_marker()) || self.send_history_away(redo) {
             return;
         }
         let applied = self.history_apply(redo);

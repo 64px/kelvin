@@ -682,7 +682,8 @@ fn marker_actions(s: &State, v: &Violation, k: &Kit) -> El {
         .child(button("checks-comment", if commented { "Edit comment" } else { "Add comment" }, CheckPick::Comment(id)))
         .children(inspect.map(|kind| button("checks-inspect", kind, CheckPick::Inspect(id))))
         .child(spacer())
-        .child(button("checks-delete", "Delete marker", CheckPick::Delete(id)))
+        .child(Button::new("Delete marker").variant(ButtonVariant::Danger).control_size(ControlSize::Regular)
+            .on_press(move |s: &mut State| pick_now(s, CheckPick::Delete(id))).build(k).key("checks-delete").ml(step::S6))
 }
 
 fn detail_marker(s: &State, v: &Violation, k: &Kit, c: &Colors) -> El {
