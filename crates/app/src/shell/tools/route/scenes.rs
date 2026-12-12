@@ -236,6 +236,10 @@ fn scene_open_board(s: &mut State) {
             .collect()
     };
     dump_note(&format!("review-open edges: {edges:?}"));
+    if let Some(desc) = s.engine.as_ref().and_then(|engine| engine.autoroute_input(&json!({})).ok()).and_then(|input| input.describe().ok()) {
+        let widths: Vec<String> = desc["nets"].as_array().map_or_else(Vec::new, |nets| nets.iter().map(|net| format!("{} class={} w={}", net["net"], net["class"], net["width_nm"])).collect());
+        dump_note(&format!("review-open describe widths: {widths:?}"));
+    }
     {
         let board = s.engine.as_ref().unwrap().design().pcb();
         let outline = kelvin_engine::pcb::board_outline::update_board_outline(board);
@@ -266,6 +270,56 @@ fn scene_open_board(s: &mut State) {
             flank_track(s, &format!("eeeeeeee-0000-4000-8000-{:012}", 503 + slot), x0, side, x1, layer);
         }
         dump_note(&format!("review-open flanks at {x},{y} offset=0.625"));
+    }
+    if let Some((_, a, b)) = edges.iter().find(|(net, _, _)| net == "/CLOCK-RB6") {
+        let (a, b) = (*a, *b);
+        let (x, y) = (f64::from(a.x) / 1e6, f64::from(a.y) / 1e6);
+        let end = if b.x >= a.x { x + 4.0 } else { x - 4.0 };
+        let (x0, x1) = if end < x { (end, x + 1.0) } else { (x - 1.0, end) };
+        for (slot, layer) in ["F.Cu", "F.Cu", "B.Cu", "B.Cu"].iter().enumerate() {
+            let side = if slot % 2 == 0 { y + 0.37 } else { y - 0.37 };
+            flank_track(s, &format!("eeeeeeee-0000-4000-8000-{:012}", 513 + slot), x0, side, x1, layer);
+        }
+        dump_note(&format!("review-open clock flanks at {x},{y} offset=0.37"));
+    }
+    let lone_pad: Option<(String, V2, Kiid)> = {
+        let board = s.engine.as_ref().unwrap().design().pcb();
+        board.footprints.iter().find_map(|footprint| {
+            footprint.pads.iter().find_map(|pad| {
+                if pad.net <= 0 {
+                    return None;
+                }
+                let net = &board.nets[pad.net as usize];
+                if net == "VCC" || net.starts_with("/VPP") {
+                    return None;
+                }
+                let incident: Vec<Kiid> = board.tracks.iter().filter_map(|track| match track {
+                    BoardTrack::Track(track) if track.start == pad.pos || track.end == pad.pos => Some(track.uuid),
+                    _ => None,
+                }).collect();
+                (incident.len() == 1).then(|| (net.clone(), pad.pos, incident[0]))
+            })
+        })
+    };
+    if let Some((net, at, track)) = lone_pad {
+        s.engine_apply(Call { command: "board_item.delete".into(), args: json!({ "ids": [track.to_string()] }) }).unwrap();
+        let (x, y) = (f64::from(at.x) / 1e6, f64::from(at.y) / 1e6);
+        let name = net.replace('"', "");
+        dump_note(&format!("review-open lone pad net={net} at={x},{y}"));
+        let text = format!(
+            "(zone (net \"{name}\") (layers \"F.Cu\" \"B.Cu\") (uuid \"eeeeeeee-0000-4000-8000-000000000507\") (hatch none 0.5) (priority 0) (connect_pads yes) (min_thickness 0.25) (filled_areas_thickness no) \
+             (keepout (tracks allowed) (vias allowed) (pads allowed) (copperpour allowed) (footprints allowed)) (polygon (pts (xy {} {}) (xy {} {}) (xy {} {}) (xy {} {}))))",
+            x - 4.0,
+            y - 4.0,
+            x + 0.5,
+            y - 4.0,
+            x + 0.5,
+            y + 0.5,
+            x - 4.0,
+            y + 0.5,
+        );
+        s.engine_apply(Call { command: "item.add".into(), args: json!({ "document": "pic_programmer.kicad_pcb", "text": text }) }).unwrap();
+        s.engine_apply(Call { command: "zone.fill".into(), args: json!({}) }).unwrap();
     }
     let island: Option<V2> = {
         let board = s.engine.as_ref().unwrap().design().pcb();
