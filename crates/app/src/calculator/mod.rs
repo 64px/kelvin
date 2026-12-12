@@ -282,6 +282,7 @@ pub fn view(s: &State, calculator: &Calculator, window: [f32; 2]) -> El {
         width: Width::Wide { ideal: 980.0, max: 1240.0 },
         height_hint: None,
         top: None,
+        side: false,
         click_outside: true,
         close: Some(close),
     };

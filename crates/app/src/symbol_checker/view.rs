@@ -141,7 +141,7 @@ fn mark_el(mark: Mark, c: &Colors) -> El {
     match mark {
         Mark::Error => severity_mark(Severity::Error, c),
         Mark::Warning => severity_mark(Severity::Warning, c),
-        Mark::Info => el().size(4.0, 4.0).radius(radius::PILL_FULL).fill(c.ink_muted),
+        Mark::Info => el().size(4.0, 4.0).radius(radius::FULL).fill(c.ink_muted),
     }
 }
 
@@ -179,7 +179,7 @@ fn entry_row(entry: &Entry, at: usize, c: &Colors) -> El {
             if word.is_empty() {
                 continue;
             }
-            words.push((word.clone(), *bold, spaced && !words.is_empty()));
+            words.push((word.to_owned(), *bold, spaced && !words.is_empty()));
             spaced = false;
         }
         spaced |= run.ends_with(' ');

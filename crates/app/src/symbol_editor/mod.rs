@@ -843,7 +843,7 @@ pub fn stage(s: &State) -> El {
     let (title, detail) = editor.problem.clone().unwrap_or_else(|| ("No symbol is open".to_owned(), "Type to filter the tree. Press Down, then Enter, to open a symbol.".to_owned()));
     let open = Button::new("Open a symbol\u{2026}")
         .variant(ButtonVariant::Submit)
-        .on_press_tx(|_, tx| tx.focus_when_shown(FILTER, false))
+        .on_press_tx(|_: &mut State, tx: &mut Tx| tx.focus_when_shown(FILTER, false))
         .build(&s.theme.kit)
         .key("sym-open-symbol");
     stage.center().child(col().items_center().gap(12.0).child(notice(s, "sym-notice", title, detail, false)).child(open))
