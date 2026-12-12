@@ -2,6 +2,7 @@
 // sheet, with the hierarchical labels that have no sheet pin, the sheet pins that have no label, and the pairs; the
 // buttons change the design at once.
 
+use crate::shell::chrome::Cut;
 use std::collections::BTreeSet;
 
 use kelvin_engine::core::Call;
@@ -330,7 +331,7 @@ fn sync_table(s: &State, page: &Page) -> El {
                 SyncRow::Label(k) => toggle_label(s, k),
                 SyncRow::Pin(k) => toggle_pin(s, k),
             })
-            .child(el().grow(1.0).min_w(0.0).child(text(name.clone()).font(if lit { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).truncate()))
+            .child(el().grow(1.0).min_w(0.0).child(Cut::Middle.text(name.clone()).font(if lit { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink)))
             .child(el().w(COL_PIN).child(text(pin_side.clone()).font(ty::LABEL).color(c.ink_muted)))
             .child(el().w(COL_LABEL).child(text(label_side.clone()).font(ty::LABEL).color(c.ink_muted)))
             .child(el().w(COL_STATE).child(text(state.clone()).font(ty::LABEL).color(c.ink_muted)))

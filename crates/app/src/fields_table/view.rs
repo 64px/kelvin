@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 eeschema/dialogs/dialog_symbol_fields_table_base.cpp, the Edit tab: the fields and the toolbar and the grid of the dialog in Kelvin's look.
 
+use crate::shell::chrome::Cut;
 use std::borrow::Cow;
 
 use rune::{Cursor, El, GrowthSpec, Key, KeyEvent, TextEdit, Tx, col, el, icon, row, text, text_input};
@@ -151,7 +152,7 @@ fn header(t: &FieldsTable, c: &Colors) -> El {
         let arrow = sorted.filter(|(current, _)| *current == at).map(|(_, ascending)| {
             icon(if ascending { &icons::MOVE_UP } else { &icons::MOVE_DOWN }, 12.0).color(c.ink_muted)
         });
-        let label = text(column.label.clone()).font(ty::LABEL_STRONG).color(c.ink).truncate();
+        let label = Cut::Tail.text(column.label.clone()).font(ty::LABEL_STRONG).color(c.ink);
         let head = row().key(format!("fields-head-{at}")).h(GRID_HEAD_H).px(space::ROW_PAD).gap(4.0).items_center().child(label).children(arrow);
         let head = sized(head, column);
         if column.name == "${ITEM_NUMBER}" {

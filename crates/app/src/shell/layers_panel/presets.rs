@@ -9,7 +9,7 @@ use rune::{Cursor, El, Key, KeyEvent, Tx, el, icon, row, spacer, text, text_inpu
 use rune_kit::glyphs;
 use serde_json::json;
 
-use super::super::chrome::{icon_button, surface};
+use super::super::chrome::{Cut, icon_button, surface};
 use super::super::model::LayerId;
 use super::super::{State, View};
 use crate::theme::{motion, radius, space, text as ty};
@@ -307,7 +307,7 @@ pub fn view(s: &State) -> Option<El> {
                 accept(s);
             })
             .child(el().w(space::DIALOG_PAD).children(lit.then(|| icon(&glyphs::CHECK, 14.0).color(c.ink))))
-            .child(text(name.clone()).font(if lit { ty::LABEL_STRONG } else { ty::LABEL }).color(if lit { c.ink } else { c.ink_muted }).truncate())
+            .child(Cut::Middle.text(name.clone()).font(if lit { ty::LABEL_STRONG } else { ty::LABEL }).color(if lit { c.ink } else { c.ink_muted }))
             .child(spacer())
     });
     let panel = surface(c)
@@ -400,7 +400,7 @@ pub fn rows(s: &State) -> Vec<El> {
                 .hover(c.hover).press(c.pressed)
                 .on_press(move |s: &mut State| apply(s, &name))
                 .child(el().w(16.0).children(on.then(|| icon(&glyphs::CHECK, 14.0).color(c.ink))))
-                .child(text(preset.name).font(ty::LABEL).color(c.ink).truncate())
+                .child(Cut::Middle.text(preset.name).font(ty::LABEL).color(c.ink))
                 .child(spacer())
                 .children((!preset.builtin).then(|| {
                     icon_button(c, format!("preset-delete-{removed}"), &glyphs::CLOSE, 24.0, false)

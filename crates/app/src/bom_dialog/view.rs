@@ -32,7 +32,7 @@ fn entry_row(d: &BomDialog, c: &Colors, index: usize, entry: &Entry) -> El {
         .label(entry.label())
         .fill(if on { c.accent_wash } else { rune::Color::TRANSPARENT })
         .on_press(move |s: &mut State| s.bom_dialog_select(index))
-        .child(text(entry.label()).font(ty::LABEL).color(ink).truncate().min_w(0.0))
+        .child(Cut::Middle.text(entry.label()).font(ty::LABEL).color(ink).min_w(0.0))
 }
 
 fn choose_generator(_: &mut State, tx: &mut Tx) {

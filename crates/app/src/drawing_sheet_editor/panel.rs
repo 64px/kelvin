@@ -7,7 +7,7 @@ use kelvin_engine::properties::units::{string_from_value, value_from_string};
 use rune::{Color, Cursor, El, Icon, TextEdit, col, edit_access, el, icon, row, spacer, text, text_input};
 use serde_json::{Value, json};
 
-use crate::shell::chrome::{caps, face, group_label, icon_button, pill, surface};
+use crate::shell::chrome::{Cut, caps, face, group_label, icon_button, pill, surface};
 use crate::shell::{Action, State, icons};
 use crate::theme::{Colors, motion, radius, space, text as ty};
 
@@ -307,7 +307,7 @@ fn control(s: &State, tab: Tab, i: usize, field: &Field, open: bool) -> El {
                 let ed = s.ds.as_mut().expect("the editor is open");
                 ed.open_choice = if ed.open_choice == Some((tab, i)) { None } else { Some((tab, i)) };
             })
-            .child(text(field.row.choice()).font(ty::LABEL).color(c.ink).grow(1.0).truncate())
+            .child(Cut::Tail.text(field.row.choice()).font(ty::LABEL).color(c.ink).grow(1.0))
             .child(crate::shell::chrome::choice_mark(c, open)),
         _ => {
             let input = text_input(&field.edit, ty::FIGURE)

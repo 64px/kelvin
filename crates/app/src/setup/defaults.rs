@@ -1,6 +1,7 @@
 // Port of KiCad 10.0.8 pcbnew/dialogs/panel_setup_defaults.cpp, pcbnew/dialogs/panel_setup_text_and_graphics.cpp and
 // pcbnew/dialogs/panel_setup_dimensions.cpp.
 
+use crate::shell::chrome::Cut;
 use kelvin_engine::core::setup::{LAYER_CLASSES, LINE_WIDTH_RANGE, TEXT_SIZE_RANGE, check_layer_class};
 use kelvin_engine::libeval::units::EdaUnits;
 use rune::{El, col, el, row, text};
@@ -134,7 +135,7 @@ impl Draft {
     pub fn view(&self, s: &State, k: &Kit, fault: Option<&Fault>, units: EdaUnits, layer: &mut Vec<El>) -> El {
         let c = &s.theme.c;
         let header = row().gap(8.0).child(el().w(ROW_LABEL_W)).children(COLUMNS.iter().enumerate().map(|(i, label)| {
-            row().w(if i < 4 { CELL_W } else { CHECK_W }).justify_center().child(text(*label).font(ty::LABEL).color(c.ink_muted).max_lines(1).truncate())
+            row().w(if i < 4 { CELL_W } else { CHECK_W }).justify_center().child(Cut::Tail.text(*label).font(ty::LABEL).color(c.ink_muted).max_lines(1))
         }));
         let rows = LAYER_CLASSES.iter().zip(&self.classes).enumerate().map(|(i, ((label, prefix, has_text), class))| {
             let key = format!("{prefix}_line_width");
@@ -161,7 +162,7 @@ impl Draft {
             row().gap(8.0)
                 .h(space::ROW_H + 4.0)
                 .items_center()
-                .child(text(*label).font(ty::LABEL).color(c.ink).w(ROW_LABEL_W).max_lines(1).truncate())
+                .child(Cut::Tail.text(*label).font(ty::LABEL).color(c.ink).w(ROW_LABEL_W).max_lines(1))
                 .children(cells)
         });
         let menu = s.setup.as_ref().and_then(|d| d.menu.clone());

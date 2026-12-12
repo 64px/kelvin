@@ -8,7 +8,7 @@ use rune::{Color, Cursor, El, ScrollSpec, Shape, canvas, col, el, row, spacer, t
 use rune_kit::glyphs;
 use serde_json::Value;
 
-use super::super::chrome::{Weight, button, icon_button, panel};
+use super::super::chrome::{Cut, Weight, button, icon_button, panel};
 use super::super::layers_panel::check_row;
 use super::super::{State, View};
 use super::draw::{circle, halo_stroke};
@@ -170,7 +170,7 @@ fn failure_row(s: &State, index: usize, failure: &Failure) -> El {
         .help(failure.reason.clone())
         .on_press(move |s: &mut State| reach(s, index))
         .children((!failure.net.is_empty()).then(|| text(super::super::net_name::display_net(&failure.net)).font(ty::LABEL).color(c.ink)))
-        .child(text(why(failure)).font(ty::FIGURE).color(c.ink_muted).truncate())
+        .child(Cut::Tail.text(why(failure)).font(ty::FIGURE).color(c.ink_muted))
 }
 
 pub fn necks(s: &State) -> Vec<(V2, String)> {

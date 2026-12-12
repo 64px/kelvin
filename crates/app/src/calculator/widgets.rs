@@ -1,3 +1,4 @@
+use crate::shell::chrome::Cut;
 use rune::{Align, Cursor, El, Side, col, el, icon, row, spacer, text, text_input};
 use rune_kit::glyphs;
 
@@ -18,7 +19,7 @@ pub fn section(title: &str, c: &Colors) -> El {
 }
 
 pub fn label(text_: &str, tip: &str, strong: bool, c: &Colors) -> El {
-    let e = text(text_.to_owned()).font(if strong { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink_muted).w(LABEL_W).truncate();
+    let e = Cut::Tail.text(text_.to_owned()).font(if strong { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink_muted).w(LABEL_W);
     if tip.is_empty() { e } else { e.help(tip.to_owned()) }
 }
 
@@ -163,7 +164,7 @@ pub fn choice_row(s: &State, calculator: &Calculator, form: &Form, choice: usize
                 .role("combobox")
                 .label(spec.label.trim_end_matches(':').to_owned())
                 .on_press(move |s: &mut State| calc(s).menu = Some(Menu::Choice(choice)))
-                .child(text(spec.options.get(form.choices[choice]).copied().unwrap_or("").to_owned()).font(ty::LABEL).color(c.ink).truncate())
+                .child(Cut::Tail.text(spec.options.get(form.choices[choice]).copied().unwrap_or("").to_owned()).font(ty::LABEL).color(c.ink))
                 .child(spacer())
                 .child(icon(&glyphs::CHEVRON_DOWN, 12.0).color(c.ink_muted)),
         )
@@ -266,7 +267,7 @@ pub fn menu(s: &State, calculator: &Calculator, form: &Form, open: Menu) -> El {
             .hover(c.hover).press(c.pressed)
             .cursor(Cursor::Pointer)
             .on_press(move |s: &mut State| report(calc(s).picked(open, index), s))
-            .child(text(item).font(ty::LABEL).color(c.ink).truncate())
+            .child(Cut::Tail.text(item).font(ty::LABEL).color(c.ink))
     });
     crate::shell::chrome::scrolled(col().key("calculator-menu")
         .min_w(width)

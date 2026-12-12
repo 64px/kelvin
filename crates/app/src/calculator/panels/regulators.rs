@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 pcb_calculator/calculator_panels/panel_regulator.cpp.
 
+use crate::shell::chrome::Cut;
 use kelvin_engine::calc::regulator::{RegulatorType, round_to};
 use kelvin_engine::core::Engine;
 use kelvin_engine::settings::pcb_calculator_settings::PcbCalculatorSettings;
@@ -298,7 +299,7 @@ fn selector(s: &State, calculator: &Calculator, form: &Form) -> El {
         .fill(if open { c.active } else { c.hover })
         .role("combobox")
         .label("Regulator")
-        .child(text(shown.to_owned()).font(ty::LABEL).color(c.ink).truncate())
+        .child(Cut::Tail.text(shown.to_owned()).font(ty::LABEL).color(c.ink))
         .child(spacer())
         .child(icon(&glyphs::CHEVRON_DOWN, 12.0).color(c.ink_muted));
     if empty {

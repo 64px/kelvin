@@ -1,7 +1,7 @@
 use rune::{Color, Cursor, El, col, el, icon, row, spacer, text};
 use rune_kit::glyphs;
 
-use super::super::chrome::{caps, face, glide, hovered, icon_button, panel, pill, swap, weighted};
+use super::super::chrome::{Cut, caps, face, glide, hovered, icon_button, panel, pill, swap, weighted};
 use super::super::keymap::Action;
 use super::super::layers_panel::disclosure;
 use super::super::stage::{notice, slot};
@@ -195,7 +195,7 @@ fn highlight_row(s: &State) -> Option<El> {
             .gap(8.0)
             .items_center()
             .child(text("Highlight").font(ty::LABEL).color(c.ink_muted))
-            .child(el().grow(1.0).min_w(0.0).child(text(shown.join(", ")).font(ty::LABEL_STRONG).color(c.ink).truncate()))
+            .child(el().grow(1.0).min_w(0.0).child(Cut::Middle.text(shown.join(", ")).font(ty::LABEL_STRONG).color(c.ink)))
             .child(icon_button(c, "gerber-highlight-clear".into(), &glyphs::CLOSE, 24.0, false).help("Clear Highlight").help_keys(s.keymap.caps(Action::GerbHighlightClear)).on_press(|s: &mut State| s.run(Action::GerbHighlightClear)))
     })
 }

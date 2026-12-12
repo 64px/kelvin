@@ -13,6 +13,7 @@ use kelvin_engine::sim::spice_value::{PFX_NONE, SpiceValue, SpiceValueFormat};
 
 use super::{Bottom, NOT_FOUND, Panel, Run, Simulator, TITLE, Trace, Tuner, default_cursor_format, format, format_slot, sim};
 use crate::shell::{List, State, chrome, dialog_shell, icons, parts};
+use crate::shell::chrome::Cut;
 use crate::theme::{Colors, motion, radius, space, text as ty};
 
 const WIDTH: f32 = 1180.0;
@@ -56,7 +57,7 @@ fn line_key(s: &State, i: usize) -> Cow<'_, str> {
 fn line_row(s: &State, i: usize) -> El {
     let c = &s.theme.c;
     let line = bottom_lines(s).get(i).cloned().unwrap_or_default();
-    row().h(ROW_H - 8.0).px(8.0).items_center().child(text(line).font(ty::FIGURE).color(c.ink_muted).truncate())
+    row().h(ROW_H - 8.0).px(8.0).items_center().child(Cut::Tail.text(line).font(ty::FIGURE).color(c.ink_muted))
 }
 
 const SWEEP_SWATCH_W: f32 = 16.0;
@@ -85,7 +86,7 @@ fn signal_row(c: &Colors, run: &Run, chosen: &[String], selected: &[String], sig
         .on_press_tx(move |s: &mut State, tx| s.simulator_signal_press(&name, tx.mods()))
         .on_secondary_press(move |s: &mut State, at, _| s.simulator_signal_menu(&menu_name, [at.x, at.y]))
         .child(swatch)
-        .child(text(signal.to_owned()).font(if drawn || selected_row { ty::LABEL_STRONG } else { ty::LABEL }).color(if drawn { c.ink } else { c.ink_muted }).truncate().min_w(0.0).shrink().help_when_truncated(signal.to_owned()));
+        .child(Cut::Middle.text(signal.to_owned()).font(if drawn || selected_row { ty::LABEL_STRONG } else { ty::LABEL }).color(if drawn { c.ink } else { c.ink_muted }).min_w(0.0).shrink());
     chrome::row_state(line, c, if selected_row { chrome::RowState::Selected } else { chrome::RowState::Rest })
 }
 
@@ -457,7 +458,7 @@ fn expression_row(c: &Colors, key: &str, expression: &str, result: &str, extra: 
         .px(12.0)
         .gap(12.0)
         .items_center()
-        .child(text(expression.to_owned()).font(ty::FIGURE).color(c.ink).truncate().min_w(0.0).grow(1.0))
+        .child(Cut::Middle.text(expression.to_owned()).font(ty::FIGURE).color(c.ink).min_w(0.0).grow(1.0))
         .child(text(result.to_owned()).font(ty::FIGURE).color(c.ink_muted))
         .children(extra)
         .child(pill(c, &format!("{key}-remove"), "\u{d7}", false, remove).w(24.0).px(0.0).justify_center())

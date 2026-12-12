@@ -9,7 +9,7 @@ use super::export::Tab;
 use super::panel::{Kind, PresetList, SIDE_W, presets};
 use super::{FieldsTable, table};
 use crate::shell::State;
-use crate::shell::chrome::group_label;
+use crate::shell::chrome::{Cut, group_label};
 use crate::theme::{Colors, motion, radius, space, text as ty};
 
 const ROW_H: f32 = 28.0;
@@ -45,7 +45,7 @@ fn delimiter(t: &FieldsTable, c: &Colors, name: &'static str, key: &'static str,
 
 fn keep(t: &FieldsTable, c: &Colors, name: &'static str, key: &'static str, on: bool, flip: fn(&mut State)) -> El {
     let check = Checkbox::new(on).on_toggle(flip).build(&t.kit).key(key).label(name);
-    row().h(ROW_H).px(space::ROW_PAD).gap(8.0).items_center().child(check).child(text(name).font(ty::LABEL).color(c.ink).truncate().grow(1.0).min_w(0.0))
+    row().h(ROW_H).px(space::ROW_PAD).gap(8.0).items_center().child(check).child(Cut::Middle.text(name).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0))
 }
 
 pub fn side(t: &FieldsTable, c: &Colors) -> El {
@@ -86,7 +86,7 @@ fn preview_key(_s: &State, i: usize) -> Cow<'_, str> {
 fn preview_line(s: &State, i: usize) -> El {
     let Some(t) = s.fields_table.as_ref() else { return el() };
     let line = t.export.preview.lines().nth(i).unwrap_or_default();
-    row().h(LINE_H).px(12.0).items_center().child(text(line.to_owned()).font(ty::MONO).color(s.theme.c.ink).truncate().grow(1.0).min_w(0.0))
+    row().h(LINE_H).px(12.0).items_center().child(Cut::Tail.text(line.to_owned()).font(ty::MONO).color(s.theme.c.ink).grow(1.0).min_w(0.0))
 }
 
 pub fn body(t: &FieldsTable, c: &Colors) -> El {

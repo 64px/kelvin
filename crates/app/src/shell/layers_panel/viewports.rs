@@ -2,11 +2,11 @@
 
 use kelvin_engine::core::Call;
 use kelvin_engine::project::project_file::Viewport2d;
-use rune::{Cursor, El, col, el, icon, row, spacer, text};
+use rune::{Cursor, El, col, el, icon, row, spacer};
 use rune_kit::glyphs;
 use serde_json::json;
 
-use super::super::chrome::icon_button;
+use super::super::chrome::{Cut, icon_button};
 use super::super::{BOARD, State, View};
 use super::disclosure;
 use super::presets::{Switcher, name_row};
@@ -128,7 +128,7 @@ fn viewport_row(s: &State, viewport: &Viewport2d, current: bool) -> El {
         .hover(c.hover).press(c.pressed)
         .on_press(move |s: &mut State| apply(s, &applied))
         .child(el().w(16.0).children(current.then(|| icon(&glyphs::CHECK, 14.0).color(c.ink))))
-        .child(text(viewport.name.clone()).font(ty::LABEL).color(c.ink).truncate())
+        .child(Cut::Middle.text(viewport.name.clone()).font(ty::LABEL).color(c.ink))
         .child(spacer())
         .child(
             icon_button(c, format!("viewport-delete-{}", viewport.name), &glyphs::CLOSE, 24.0, false)

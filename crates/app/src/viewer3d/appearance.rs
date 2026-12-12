@@ -17,7 +17,7 @@ use rune::{Align, Cursor, El, Key, Side, col, el, row, spacer, text, text_input}
 use rune_kit::{RadioItem, glyphs};
 
 use super::{Parts, Viewer3d, switcher::preset_label};
-use crate::shell::chrome::{face, icon_button, panel, swap};
+use crate::shell::chrome::{Cut, face, icon_button, panel, swap};
 use crate::shell::inspector::color::{self, Host, Picker};
 use crate::shell::keymap::Action;
 use crate::shell::layers_panel::{check_row, disclosure};
@@ -444,7 +444,7 @@ fn layer_row(s: &State, row_: &Row, adapter: &BoardAdapter, visible: &LayerFlags
         .items_center()
         .radius(radius::ROW)
         .children(swatches.then_some(swatch))
-        .child(el().grow(1.0).min_w(0.0).child(text(label.clone()).font(ty::LABEL).color(if shown || !*eye { c.ink } else { c.ink_muted }).truncate().help(tooltip.clone())))
+        .child(el().grow(1.0).min_w(0.0).child(Cut::Tail.text(label.clone()).font(ty::LABEL).color(if shown || !*eye { c.ink } else { c.ink_muted }).help(tooltip.clone())))
         .children(toggle)
 }
 

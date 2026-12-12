@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 kicad/dialogs/dialog_copyfiles_job_settings_base.cpp and dialog_executecommand_job_settings_base.cpp (the layout of the constructors) in Kelvin's look.
 
+use crate::shell::chrome::Cut;
 use rune::{Cursor, El, col, row, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, TextArea, TextInput};
 
@@ -41,8 +42,8 @@ fn variables(p: &JobSettings, c: &Colors) -> El {
                 .hover(c.hover).press(c.pressed)
                 .cursor(Cursor::Pointer)
                 .on_double_press(move |s: &mut State| s.job_settings_use_variable(at))
-                .child(text(name.clone()).font(ty::LABEL).color(c.ink).w(240.0).truncate())
-                .child(text(value.clone()).font(if runtime { ty::MICRO } else { ty::LABEL }).color(c.ink_muted).grow(1.0).min_w(0.0).truncate()),
+                .child(Cut::Middle.text(name.clone()).font(ty::LABEL).color(c.ink).w(240.0))
+                .child(Cut::Tail.text(value.clone()).font(if runtime { ty::MICRO } else { ty::LABEL }).color(c.ink_muted).grow(1.0).min_w(0.0)),
         );
     }
     col().px(20.0).pb(4.0).gap(4.0).child(text("Available text variables").font(ty::LABEL).color(c.ink)).child(rows)

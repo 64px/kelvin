@@ -1,3 +1,4 @@
+use crate::shell::chrome::Cut;
 use rune::{Cursor, El, col, el, icon, row, text};
 use rune_kit::glyphs;
 
@@ -36,8 +37,8 @@ fn recent(p: &StartWizard, c: &Colors, height: f32) -> El {
             .gap(step::HALF)
             .hover(c.hover)
             .press(c.pressed)
-            .child(text(project.name.clone()).font(ty::BODY_STRONG).color(c.ink).truncate())
-            .child(text(project.file.parent().map(|folder| p.shown(folder)).unwrap_or_default()).font(ty::LABEL).color(c.ink_muted).truncate_head());
+            .child(Cut::Middle.text(project.name.clone()).font(ty::BODY_STRONG).color(c.ink))
+            .child(Cut::Head.text(project.file.parent().map(|folder| p.shown(folder)).unwrap_or_default()).font(ty::LABEL).color(c.ink_muted));
         if at == 0 { face } else { face.border_sides([stroke::HAIRLINE, 0.0, 0.0, 0.0], c.rule) }
     });
     let body = if p.choices.recent.is_empty() {
@@ -63,7 +64,7 @@ fn demos(p: &StartWizard, c: &Colors, width: f32, height: f32) -> El {
         opens(c, format!("wizard-demo-{at}"), format!("Open the demo {}", project.name), project)
             .gap(step::S2)
             .child(tray)
-            .child(row().px(step::S1).gap(step::S2).items_center().child(text(project.name.clone()).font(ty::BODY_STRONG).color(c.ink).truncate().shrink().grow(1.0)).children(facts))
+            .child(row().px(step::S1).gap(step::S2).items_center().child(Cut::Middle.text(project.name.clone()).font(ty::BODY_STRONG).color(c.ink).shrink().grow(1.0)).children(facts))
     });
     let body = if p.choices.demos.is_empty() {
         panel(c).h(height).px(step::S4).py(step::S4).child(note(c, "This install of Kelvin has no demo projects."))

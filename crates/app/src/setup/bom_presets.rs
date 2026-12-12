@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 eeschema/dialogs/panel_bom_presets.cpp.
 
+use crate::shell::chrome::Cut;
 use kelvin_engine::settings::bom_settings::{BomFmtPreset, BomPreset};
 use kelvin_engine::settings::params::ParamValue;
 use rune::{Color, El, col, row, text};
@@ -99,7 +100,7 @@ fn list_view(c: &Colors, k: &Kit, title: &'static str, list: &List, which: Which
             .hover(c.hover).press(c.pressed)
             .role("option")
             .on_press(move |s: &mut State| draft(s).list(which).selected = Some(i))
-            .child(text(preset["name"].as_str().unwrap_or_default().to_owned()).font(ty::LABEL).color(c.ink).max_lines(1).truncate())
+            .child(Cut::Middle.text(preset["name"].as_str().unwrap_or_default().to_owned()).font(ty::LABEL).color(c.ink).max_lines(1))
     });
     let delete = IconButton::new(&icons::REMOVE)
         .variant(IconButtonVariant::Ghost)

@@ -14,7 +14,7 @@ use super::jobset_options::{self, Kind, chosen_layers, job_label, kind_of, label
 use super::new::button;
 use super::{Pane, Prompt, jobs};
 use crate::shell::State;
-use crate::shell::chrome::face;
+use crate::shell::chrome::{Cut, face};
 use crate::shell::palette::form::chip;
 use crate::theme::{Colors, motion, radius, space, text as ty};
 
@@ -411,7 +411,7 @@ fn job_row(i: usize, entry: &JobsetJob, last: bool, selected: bool, c: &Colors) 
         .label(description.clone())
         .on_press(move |s: &mut State| select(s, i))
         .child(text(format!("{}", i + 1)).font(ty::FIGURE).color(c.ink_muted).w(20.0))
-        .child(col().shrink().child(text(description).font(ty::LABEL_STRONG).color(c.ink).truncate()).child(text(source_of(&entry.job_type)).font(ty::MICRO).color(c.ink_muted).truncate()))
+        .child(col().shrink().child(Cut::Tail.text(description).font(ty::LABEL_STRONG).color(c.ink)).child(Cut::Tail.text(source_of(&entry.job_type)).font(ty::MICRO).color(c.ink_muted)))
         .child(spacer())
         .child(icon_button(format!("jobset-up-{i}"), &glyphs::CHEVRON_UP, "Move up", i > 0, c).on_press(move |s: &mut State| shift(s, i, -1)))
         .child(icon_button(format!("jobset-down-{i}"), &glyphs::CHEVRON_DOWN, "Move down", !last, c).on_press(move |s: &mut State| shift(s, i, 1)))
@@ -489,7 +489,7 @@ fn log_panel(s: &State, editor: &Editor, destination: &kelvin_engine::jobs::jobs
             .on_press(move |s: &mut State| select_log_job(s, k))
             .child(el().w(16.0).children(glyph.map(|(glyph, color)| icon(glyph, 14.0).color(color))))
             .child(text(format!("{}", k + 1)).font(ty::FIGURE).color(c.ink_muted).w(20.0))
-            .child(text(description).font(ty::LABEL).color(c.ink).truncate())
+            .child(Cut::Tail.text(description).font(ty::LABEL).color(c.ink))
             .child(spacer())
             .child(text(source_of(&job.job_type)).font(ty::MICRO).color(c.ink_muted))
     });
@@ -529,7 +529,7 @@ fn destination_row(i: usize, jobset: &Jobset, logged: bool, t: &crate::theme::Th
         .px(space::ROW_PAD)
         .gap(10.0)
         .items_center()
-        .child(col().shrink().child(text(name).font(ty::LABEL_STRONG).color(c.ink).truncate()).child(text(format!("{kind}: {} ({} {})", destination.output_path, count, if count == 1 { "job" } else { "jobs" })).font(ty::MICRO).color(c.ink_muted).truncate()))
+        .child(col().shrink().child(Cut::Middle.text(name).font(ty::LABEL_STRONG).color(c.ink)).child(Cut::Head.text(format!("{kind}: {} ({} {})", destination.output_path, count, if count == 1 { "job" } else { "jobs" })).font(ty::MICRO).color(c.ink_muted)))
         .child(spacer())
         .children(logged.then(|| button(&format!("jobset-destination-log-{i}"), "Log", false, &t.kit).on_press({
             let id = id.clone();
@@ -552,7 +552,7 @@ pub fn view(s: &State, editor: &Editor, height: f32) -> El {
         .items_center()
         .border_sides([0.0, 0.0, 0.5, 0.0], c.rule)
         .child(button("jobset-back", "Files", false, &s.theme.kit).on_press(|s: &mut State| s.manager.pane = Pane::Files))
-        .child(col().shrink().child(text(file_name(&editor.path)).font(ty::BODY_STRONG).color(c.ink).truncate()).child(text(if dirty { "Unsaved changes".to_owned() } else { editor.path.parent().map(|p| p.display().to_string()).unwrap_or_default() }).font(ty::MICRO).color(if dirty { c.warning } else { c.ink_muted }).truncate()))
+        .child(col().shrink().child(Cut::Middle.text(file_name(&editor.path)).font(ty::BODY_STRONG).color(c.ink)).child(Cut::Head.text(if dirty { "Unsaved changes".to_owned() } else { editor.path.parent().map(|p| p.display().to_string()).unwrap_or_default() }).font(ty::MICRO).color(if dirty { c.warning } else { c.ink_muted })))
         .child(spacer())
         .child(button("jobset-add", "Add job", false, &s.theme.kit).on_press(|s: &mut State| edit(s, |editor| editor.adding = !editor.adding)))
         .child(button("jobset-save", "Save", false, &s.theme.kit).on_press(|s: &mut State| {

@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 eeschema/dialogs/dialog_symbol_fields_table.cpp (onAddVariant, onDeleteVariant, onRenameVariant, onCopyVariant, onEditVariantDescription, syncVariantSelection): the variant strip of the table in Kelvin's look, a choice with Add, Rename, Copy, Description and Delete.
 
+use crate::shell::chrome::Cut;
 use kelvin_engine::core::Call;
 use rune::{El, Key, TextEdit, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Select, SelectAppearance, TextInput};
@@ -139,7 +140,7 @@ pub fn strip(t: &FieldsTable, c: &Colors, layer: &mut Vec<El>) -> El {
             let empty = entry.input.text.trim().is_empty() && entry.action != Action::Description;
             let ok = Button::new("Save variant name").control_size(ControlSize::Regular).disabled(empty).on_press(|s: &mut State| s.fields_table_variant_commit()).build(k).key("fields-variant-ok");
             let cancel = Button::new("Cancel").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| s.fields_table_variant_cancel()).build(k).key("fields-variant-cancel");
-            let error = entry.error.as_ref().map(|message| text(message.clone()).font(ty::LABEL).color(c.error).truncate().min_w(0.0).shrink());
+            let error = entry.error.as_ref().map(|message| Cut::Tail.text(message.clone()).font(ty::LABEL).color(c.error).min_w(0.0).shrink());
             line.child(input.grow(1.0).min_w(0.0)).child(ok).child(cancel).children(error)
         }
     }

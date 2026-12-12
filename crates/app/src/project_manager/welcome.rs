@@ -9,7 +9,7 @@ use super::plate::{self, Facts};
 use super::wordmark::wordmark;
 use super::{Pane, Recent};
 use crate::shell::{State, frame};
-use crate::shell::chrome::{caps, keycaps};
+use crate::shell::chrome::{Cut, caps, keycaps};
 use crate::shell::keymap::Action;
 use crate::theme::{Colors, motion, radius, text as ty};
 
@@ -309,8 +309,8 @@ fn card_view(card: &Card, index: usize, c: &Colors, tray_size: [f32; 2], units: 
         .child(
             col().px(4.0)
                 .gap(2.0)
-                .child(row().gap(8.0).items_center().child(text(card.name.clone()).font(ty::BODY_STRONG).color(c.ink).truncate().shrink()).children(tag).child(spacer()).children(aside))
-                .child(text(card.folder.clone()).font(ty::LABEL).color(c.ink_muted).truncate_middle()),
+                .child(row().gap(8.0).items_center().child(Cut::Middle.text(card.name.clone()).font(ty::BODY_STRONG).color(c.ink).shrink()).children(tag).child(spacer()).children(aside))
+                .child(Cut::Head.text(card.folder.clone()).font(ty::LABEL).color(c.ink_muted)),
         )
 }
 

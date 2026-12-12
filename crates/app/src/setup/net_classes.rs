@@ -1,6 +1,7 @@
 // Port of KiCad 10.0.8 common/dialogs/panel_setup_netclasses.cpp: the class grid as a list and the fields of the
 // selected class, the columns that each editor shows by default, and the pattern assignments.
 
+use crate::shell::chrome::Cut;
 use kelvin_engine::core::setup::{LINE_STYLES, NetClassRow, check_net_classes};
 use kelvin_engine::libeval::units::EdaUnits;
 use crate::shell::inspector::color::{self, Host, Picker};
@@ -174,7 +175,7 @@ impl Draft {
                     d.fault = None;
                     draft(s).selected = i;
                 })
-                .child(text(class.name.text.clone()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).max_lines(1).truncate())
+                .child(Cut::Middle.text(class.name.text.clone()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).max_lines(1))
         });
         let default = self.classes.get(selected).is_some_and(|class| class.name.text == DEFAULT);
         let last_other = self.classes.len().saturating_sub(2);

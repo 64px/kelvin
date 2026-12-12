@@ -7,7 +7,7 @@ use rune::{Cursor, El, Key, TextEdit, col, edit_access, el, icon, row, spacer, t
 use rune_kit::glyphs;
 use serde_json::{Value, json};
 
-use super::chrome::{face, icon_button, panel};
+use super::chrome::{Cut, face, icon_button, panel};
 use super::keymap::Action;
 use super::{State, icons};
 use crate::theme::{motion, radius, space, text as ty};
@@ -317,7 +317,7 @@ fn node_row(s: &State, navigator: &NetNavigator, index: usize, node: Node) -> El
         .help(label.clone())
         .on_press(move |s: &mut State| pick(s, index))
         .child(mark)
-        .child(el().grow(1.0).min_w(0.0).child(text(label).font(if lit { ty::LABEL_STRONG } else { ty::LABEL }).color(if chevron.is_some() { c.ink } else { c.ink_muted }).truncate()))
+        .child(el().grow(1.0).min_w(0.0).child(Cut::Middle.text(label).font(if lit { ty::LABEL_STRONG } else { ty::LABEL }).color(if chevron.is_some() { c.ink } else { c.ink_muted })))
 }
 
 fn header(s: &State, navigator: &NetNavigator) -> El {

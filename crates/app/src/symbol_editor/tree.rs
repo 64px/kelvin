@@ -7,7 +7,7 @@ use rune::{Color, Cursor, El, GrowthSpec, Key, col, edit_access, el, icon, row, 
 use rune_kit::glyphs;
 
 use super::{FILTER, TREE, WIDTH};
-use crate::shell::chrome::{face, glide, hovered};
+use crate::shell::chrome::{Cut, face, glide, hovered};
 use crate::shell::{List, State};
 use crate::theme::{motion, radius, space, text as ty};
 
@@ -90,7 +90,7 @@ fn tree_row(s: &State, i: usize) -> El {
                     crate::shell::palette::menu::open_tree_menu(s, [at.x, at.y], file, Some((LibraryKind::Symbol, menu_of.clone())))
                 })
                 .child(el().size(16.0, 16.0).center().child(chevron))
-                .child(el().grow(1.0).min_w(0.0).child(text(nickname.clone()).font(ty::LABEL).color(c.ink).truncate()))
+                .child(el().grow(1.0).min_w(0.0).child(Cut::Middle.text(nickname.clone()).font(ty::LABEL).color(c.ink)))
                 .children(pinned.then(|| text("Pinned").font(ty::MICRO).color(c.ink_muted)))
                 .children(failed.then(|| text("Not loaded").font(ty::LABEL).color(c.error)))
                 .children(matches.map(|n| text(n.to_string()).font(ty::FIGURE).color(c.ink)))

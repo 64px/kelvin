@@ -1,9 +1,9 @@
 // Port of KiCad 10.0.8 common/tool/selection_tool.cpp SELECTION_TOOL::doSelectionMenu: the menu of the items under the
 // cursor, the first nine numbered, "Select All" and "Show More Choices", with the pointed item brightened.
 
-use rune::{Color, Cursor, El, Key, KeyEvent, col, el, row, spacer, text};
+use rune::{Color, Cursor, El, Key, KeyEvent, col, el, row, spacer};
 
-use super::super::chrome::{caps, surface};
+use super::super::chrome::{Cut, caps, surface};
 use super::super::State;
 use super::select::{Modifiers, Picked, apply};
 use crate::shell::keymap::Action;
@@ -151,7 +151,7 @@ fn entry(s: &State, choice: Choice, label: String, cap: Option<String>) -> El {
             }
         })
         .on_press(move |s: &mut State| choose(s, choice))
-        .child(text(label).font(ty::LABEL).color(c.ink).truncate())
+        .child(Cut::Tail.text(label).font(ty::LABEL).color(c.ink))
         .child(spacer())
         .children(cap.map(|k| caps(c, &[k])))
 }

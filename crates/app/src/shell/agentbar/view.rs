@@ -3,7 +3,7 @@ use rune_kit::glyphs;
 
 use super::super::State;
 use super::super::agent::presence_dot;
-use super::super::chrome::{Weight, button_caps, caps, surface};
+use super::super::chrome::{Cut, Weight, button_caps, caps, surface};
 use super::super::keymap::Action;
 use super::super::open::Opening;
 use super::store::{Outcome, Turn};
@@ -61,7 +61,7 @@ fn elapsed(secs: u32) -> String {
 
 fn step_row(c: &Colors, key: String, words: &str, current: bool) -> El {
     let mark = if current { el().w(14.0).h(16.0).items_center().justify_center().child(presence_dot(c, true)) } else { el().w(14.0).h(16.0).items_center().justify_center().child(icon(&glyphs::CHECK_SMALL, 14.0).color(c.ink_muted)) };
-    row().key(key).gap(8.0).items_center().child(mark).child(text(words.to_owned()).font(ty::MONO).color(c.ink_muted).max_lines(1).truncate().shrink())
+    row().key(key).gap(8.0).items_center().child(mark).child(Cut::Tail.text(words.to_owned()).font(ty::MONO).color(c.ink_muted).max_lines(1).shrink())
 }
 
 fn waiting_row(s: &State, k: usize) -> El {
@@ -76,7 +76,7 @@ fn waiting_row(s: &State, k: usize) -> El {
         .radius(radius::CONTROL)
         .fill(c.accent_wash)
         .child(icon(&glyphs::SPARKLE, 14.0).color(c.accent))
-        .child(text(if stale { "The proposal no longer applies" } else { "The proposal is on the canvas above" }).font(ty::LABEL_STRONG).color(c.ink).max_lines(1).truncate().shrink())
+        .child(Cut::Tail.text(if stale { "The proposal no longer applies" } else { "The proposal is on the canvas above" }).font(ty::LABEL_STRONG).color(c.ink).max_lines(1).shrink())
         .child(spacer())
         .child(button(s, "agent-reject", if stale { "Dismiss" } else { "Reject" }, Action::RejectProposal, false))
         .children((!stale).then(|| button(s, "agent-accept", "Accept", Action::AcceptProposal, false)))
@@ -101,7 +101,7 @@ fn turn_view(s: &State, k: usize, turn: &Turn, last: bool) -> El {
         .gap(6.0)
         .child(row().gap(8.0).items_start().child(text("You").font(ty::LABEL_STRONG).color(c.ink_muted).w(SPEAKER).min_w(SPEAKER).pt(2.0)).child(text(turn.prompt.clone()).font(ty::BODY_MEDIUM).color(c.ink).max_lines(4).shrink()))
         .children((!turn.steps.is_empty()).then(|| steps.pl(INDENT)))
-        .children(answer.map(|answer| row().gap(8.0).items_start().child(text(turn.agent.clone()).font(ty::LABEL_STRONG).color(c.ink_muted).max_lines(1).truncate().w(SPEAKER).min_w(SPEAKER).pt(2.0)).child(answer.shrink())))
+        .children(answer.map(|answer| row().gap(8.0).items_start().child(Cut::Middle.text(turn.agent.clone()).font(ty::LABEL_STRONG).color(c.ink_muted).max_lines(1).w(SPEAKER).min_w(SPEAKER).pt(2.0)).child(answer.shrink())))
 }
 
 fn chip(s: &State) -> El {

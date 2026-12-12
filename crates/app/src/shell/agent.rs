@@ -2,7 +2,7 @@ use rune::{El, ScrollSpec, col, el, icon, row, spacer, text};
 use rune_kit::glyphs;
 
 use super::State;
-use super::chrome::surface;
+use super::chrome::{Cut, surface};
 use super::keymap::Action;
 use super::model::{AgentSession, Proposal};
 use crate::theme::{Colors, motion, radius, size as sizes, space, text as ty};
@@ -48,7 +48,7 @@ pub fn presence(s: &State, session: &AgentSession) -> El {
         .label(format!("{} is attached", session.name))
         .child(presence_dot(c, !pending))
         .child(text(session.name.clone()).font(ty::LABEL_STRONG).color(c.ink))
-        .child(text(doing).font(ty::LABEL).color(c.ink_muted).truncate().shrink())
+        .child(Cut::Tail.text(doing).font(ty::LABEL).color(c.ink_muted).shrink())
         .child(text(elapsed(session.elapsed_s)).font(ty::FIGURE).color(c.ink_muted))
 }
 
@@ -76,7 +76,7 @@ pub fn proposal(s: &State, p: &Proposal, width: f32) -> El {
     let c = &s.theme.c;
     let line = |(index, cmd): (usize, &String)| {
         let line = text(cmd.clone()).font(if index < p.files { ty::MONO } else { ty::LABEL }).help(cmd.clone());
-        if index < p.files { line.color(c.ink).wrap() } else { line.color(c.ink_muted).max_lines(1).truncate() }
+        if index < p.files { line.color(c.ink).wrap() } else { crate::shell::chrome::cut(line.color(c.ink_muted).max_lines(1), cmd, Cut::Middle) }
     };
     let commands = col()
         .key("proposal-lines")
@@ -100,7 +100,7 @@ pub fn proposal(s: &State, p: &Proposal, width: f32) -> El {
                 .pb(12.0)
                 .gap(6.0)
                 .child(row().gap(8.0).items_center().child(icon(&glyphs::SPARKLE, 14.0).color(c.ink)).child(text(format!("Proposal from {}", p.author)).font(ty::LABEL).color(c.ink_muted)))
-                .child(text(p.title.clone()).font(ty::BODY_STRONG).color(c.ink).truncate())
+                .child(Cut::Tail.text(p.title.clone()).font(ty::BODY_STRONG).color(c.ink))
                 .child(text(p.summary.clone()).font(ty::LABEL).color(c.ink_muted)),
         )
         .child(commands.mx(8.0))

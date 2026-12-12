@@ -159,7 +159,7 @@ fn template_row(s: &State, i: usize, key: String, c: &Colors) -> El {
             super::new::create(s, false);
         })
         .child(icon(&glyphs::FOLDER, 14.0).color(if on { c.ink } else { c.ink_muted }))
-        .child(text(t.title.clone()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).truncate().shrink())
+        .child(Cut::Middle.text(t.title.clone()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).shrink())
 }
 
 fn search_box(s: &State, c: &Colors) -> El {

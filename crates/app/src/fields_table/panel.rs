@@ -5,7 +5,7 @@ use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, IconButton, IconBut
 
 use super::presets::Preset;
 use super::{Column, FieldsTable, table};
-use crate::shell::chrome::group_label;
+use crate::shell::chrome::{Cut, group_label};
 use crate::shell::{State, icons};
 use crate::theme::{Colors, motion, radius, space, text as ty};
 
@@ -40,7 +40,7 @@ fn field_row(t: &FieldsTable, at: usize, column: &Column, c: &Colors) -> El {
         .label(format!("Edit field {}", column.label))
         .help(if selected { "Close the field." } else { "Rename, relabel, reorder or remove this field." })
         .motion(motion::FAST)
-        .child(text(column.label.clone()).font(ty::LABEL).color(c.ink).truncate().grow(1.0).min_w(0.0))
+        .child(Cut::Tail.text(column.label.clone()).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0))
         .on_press(move |s: &mut State| s.fields_table_select_field(at));
     let line = row().h(ROW_H).px(space::ROW_PAD).gap(8.0).items_center().radius(radius::TIP).hover(c.hover).press(c.pressed).child(show).child(name).child(group);
     let body = col().child(line);
@@ -159,7 +159,7 @@ fn include(t: &FieldsTable, c: &Colors) -> El {
         .build(k)
         .key("fields-include-bom")
         .label("Include symbols excluded from the BOM");
-    let line = |check: El, name: &str| row().h(ROW_H).px(space::ROW_PAD).gap(8.0).items_center().child(check).child(text(name.to_owned()).font(ty::LABEL).color(c.ink).truncate().grow(1.0).min_w(0.0));
+    let line = |check: El, name: &str| row().h(ROW_H).px(space::ROW_PAD).gap(8.0).items_center().child(check).child(Cut::Middle.text(name.to_owned()).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0));
     let probe = |key: &'static str, label: &'static str, on: bool, value: i32| {
         Checkbox::new(on).on_toggle(move |s: &mut State| s.fields_table_cross_probe(value)).build(k).key(key).label(label)
     };
@@ -269,7 +269,7 @@ fn preset_row(kind: Kind, at: usize, name: &str, on: bool, c: &Colors) -> El {
         .checked(on)
         .label(name.to_owned())
         .motion(motion::FAST)
-        .child(text(name.to_owned()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(if on { c.ink } else { c.ink_muted }).truncate().grow(1.0).min_w(0.0))
+        .child(Cut::Middle.text(name.to_owned()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(if on { c.ink } else { c.ink_muted }).grow(1.0).min_w(0.0))
         .on_press({
             let name = name.to_owned();
             move |s: &mut State| kind.apply(s, &name)

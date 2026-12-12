@@ -7,7 +7,7 @@ use kelvin_engine::sch::lib_symbol::str_num_cmp_ignore_case;
 use rune::{Cursor, El, Key, KeyEvent, TextEdit, Tx, col, edit_access, el, icon, row, spacer, text, text_input};
 use rune_kit::{Button, ButtonVariant, Checkbox, RadioGroup, RadioItem, glyphs};
 
-use super::chrome::{Weight, button_if};
+use super::chrome::{Cut, Weight, button_if};
 
 use super::State;
 use super::confirm_html::{self, Block};
@@ -599,7 +599,7 @@ fn list_view(s: &State, list: &List) -> El {
     let cells = |cells: &[String], strong: bool| {
         row().gap(8.0).children(cells.iter().take(list.headers.len().clamp(1, 2)).enumerate().map(|(column, cell)| {
             let font = if strong { ty::LABEL_STRONG } else { ty::LABEL };
-            let width = el().min_w(0.0).child(text(cell.clone()).font(font).color(if strong { c.ink_muted } else { c.ink }).truncate());
+            let width = el().min_w(0.0).child(Cut::Middle.text(cell.clone()).font(font).color(if strong { c.ink_muted } else { c.ink }));
             if !second { width.grow(1.0) } else if column == 0 { width.w(COLUMN_W) } else { width.grow(1.0) }
         }))
     };
@@ -675,7 +675,7 @@ fn reorder_view(s: &State, lists: &Reorderable) -> El {
                         }
                     }
                 })
-                .child(el().grow(1.0).min_w(0.0).child(text(item.clone()).font(ty::LABEL).color(c.ink).truncate()))
+                .child(el().grow(1.0).min_w(0.0).child(Cut::Middle.text(item.clone()).font(ty::LABEL).color(c.ink)))
         });
         let body = col().gap(2.0).children(rows);
         let body = if items.len() > LIST_ROWS { crate::shell::chrome::scrolled(body.max_h((space::ROW_H + 2.0) * LIST_ROWS as f32)) } else { body };

@@ -7,7 +7,7 @@ use rune::{Color, Cursor, El, GrowthSpec, Key, KeyEvent, Tx, col, el, row, space
 use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
 
 use super::{TITLE, Viewer};
-use crate::shell::chrome::group_label;
+use crate::shell::chrome::{Cut, group_label};
 use crate::shell::dialog_shell;
 use crate::shell::{PREVIEW, State};
 use crate::theme::{Colors, motion, radius, space, text as ty};
@@ -94,7 +94,7 @@ fn library_line(s: &State, index: usize) -> El {
         .focusable(true)
         .on_key(library_keys)
         .on_press(move |s: &mut State| s.fpv_click_library(&pick))
-        .child(text(entry.name.clone()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).truncate().min_w(0.0).grow(1.0))
+        .child(Cut::Middle.text(entry.name.clone()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).min_w(0.0).grow(1.0))
         .children(entry.pinned.then(|| text("Pinned").font(ty::MICRO).color(c.ink_muted)))
 }
 
@@ -126,7 +126,7 @@ fn footprint_line(s: &State, index: usize) -> El {
             s.fpv_click_footprint(&add);
             s.fpv_add_to_board();
         })
-        .child(text(entry.name.clone()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).truncate().min_w(0.0).grow(1.0))
+        .child(Cut::Middle.text(entry.name.clone()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).min_w(0.0).grow(1.0))
         .child(text(entry.pads.to_string()).font(ty::FIGURE).color(c.ink).w(28.0).shrink())
 }
 

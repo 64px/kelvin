@@ -11,7 +11,7 @@ use kelvin_engine::router::router_tool::{RouteMeter, RouteNet};
 use rune::{El, LineCap, Shape, canvas, col, el, row, text};
 
 use super::super::State;
-use super::super::chrome::surface;
+use super::super::chrome::{Cut, surface};
 use super::super::model::LayerId;
 use super::box_grid::BoxGrid;
 use super::{board, editor, measure, screen, world};
@@ -307,10 +307,10 @@ pub fn card(s: &State, hud: &Hud, cursor: V2, items: &[PreviewItem]) -> Option<E
     let strong = |words: String| el().child(text(words).font(ty::LABEL_STRONG.features("'tnum' 1")).color(c.ink));
     let between = |left: El, right: El| row().h(ROW).items_center().justify_between().gap(8.0).child(left).child(right);
     let swatch = el().w(8.0).h(8.0).radius(radius::MARK).fill(s.layer_color(LayerId(meter.layer.0 as u8))).a11y_hidden();
-    let layer = row().items_center().gap(6.0).min_w(0.0).child(swatch).child(text(lines.layer).font(ty::LABEL_STRONG).color(c.ink).truncate());
+    let layer = row().items_center().gap(6.0).min_w(0.0).child(swatch).child(Cut::Middle.text(lines.layer).font(ty::LABEL_STRONG).color(c.ink));
     let ohms = lines.impedance.unwrap_or_default();
-    let size = el().min_w(0.0).child(text(lines.size).font(ty::FIGURE).color(c.ink_muted).truncate());
-    let one_line = |words: String, font, color| row().items_center().min_w(0.0).child(text(words).font(font).color(color).truncate());
+    let size = el().min_w(0.0).child(Cut::Tail.text(lines.size).font(ty::FIGURE).color(c.ink_muted));
+    let one_line = |words: String, font, color| row().items_center().min_w(0.0).child(Cut::Middle.text(words).font(font).color(color));
     let mut rows: Vec<(f32, El)> = highlighted(s).into_iter().map(|name| (ROW, name)).collect();
     match lines.pair {
         Some(pair) => {

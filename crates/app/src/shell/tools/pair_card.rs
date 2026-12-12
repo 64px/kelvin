@@ -7,7 +7,7 @@ use kelvin_engine::project::layer_pairs::{LayerPair, LayerPairInfo};
 use rune::{Color, Cursor, El, Key, KeyEvent, TextEdit, Tx, col, edit_access, el, icon, row, spacer, text, text_input};
 use serde_json::{Value, json};
 
-use super::super::chrome::{self, surface};
+use super::super::chrome::{self, Cut, surface};
 use super::super::{List, State, View};
 use super::route;
 use super::size_card::{heading, menu_row};
@@ -261,7 +261,7 @@ fn preset_row(s: &State, layers: &[(PcbLayerId, String)], index: usize, info: &L
         .cursor(Cursor::Pointer)
         .focusable(true).role("menuitem")
         .on_press(move |s: &mut State| pick(s, &top, &bottom, true))
-        .child(text(label).font(ty::LABEL).color(c.ink).truncate());
+        .child(Cut::Tail.text(label).font(ty::LABEL).color(c.ink));
     let name_edit = text_input(s.tools.pair_names.get(index).unwrap_or(&s.palette.spare), ty::BODY)
         .color(c.ink)
         .key(format!("pair-name-{index}"))

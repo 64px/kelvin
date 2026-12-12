@@ -2,6 +2,7 @@
 // createNewSheetPinFromLabel): the pin takes the name and the shape of a hierarchical label of the sheet's schematic
 // that the sheet has no pin for; the side and the offset come from the click.
 
+use crate::shell::chrome::Cut;
 use kelvin_engine::core::Call;
 use kelvin_engine::kiid::Kiid;
 use rune::{Cursor, El, Key, TextEdit, col, edit_access, el, icon, row, text, text_input};
@@ -126,7 +127,7 @@ fn list(s: &State, prompt: &Prompt) -> El {
             .cursor(Cursor::Pointer)
             .fill(if lit { c.accent_wash } else { rune::Color::TRANSPARENT })
             .on_press(move |s: &mut State| pick(s, Some(i)))
-            .child(el().grow(1.0).min_w(0.0).child(text(name).font(if lit { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).truncate()))
+            .child(el().grow(1.0).min_w(0.0).child(Cut::Middle.text(name).font(if lit { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink)))
             .child(text(note).font(ty::LABEL).color(c.ink_muted))
     });
     col().key("sheet-pin-rows").gap(2.0).children(items)

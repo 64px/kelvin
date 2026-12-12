@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 pcbnew/dialogs/panel_setup_rules.cpp, and of common/scintilla_tricks.cpp (SCINTILLA_TRICKS::onScintillaUpdateUI: the brace highlight of "()"; onCharHook: the keys of the completion list and Ctrl+/) and pcbnew/dialogs/panel_setup_rules_base.cpp (the line number margin).
 
+use crate::shell::chrome::Cut;
 use kelvin_engine::core::Engine;
 use rune::{Color, Cursor, El, Key, Span, TextEdit, col, el, row, text, text_input};
 use rune_kit::{Button, ButtonVariant, Kit};
@@ -213,7 +214,7 @@ impl Draft {
                     }
                     d.accept();
                 })
-                .child(text(item.clone()).font(ty::MONO).color(c.ink).max_lines(1).truncate())
+                .child(Cut::Tail.text(item.clone()).font(ty::MONO).color(c.ink).max_lines(1))
         });
         Some(col().key("rules-complete").w(LIST_W).padding(4.0).radius(radius::TIP).fill(c.well).border(1.0, c.edge).pin(None, None, Some(16.0), Some(12.0)).children(rows))
     }

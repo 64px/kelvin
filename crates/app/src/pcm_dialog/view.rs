@@ -6,7 +6,7 @@ use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, Select, SelectAppea
 use super::manage::Manage;
 use super::{Category, Kind, Pcm, Row, Step, TITLE};
 use crate::shell::{State, icons};
-use crate::shell::chrome::group_label;
+use crate::shell::chrome::{Cut, group_label};
 use crate::shell::dialog_shell;
 use crate::theme::{Colors, motion, radius, space, text as ty};
 use kelvin_engine::project::pcm::PackageState;
@@ -81,7 +81,7 @@ fn categories(p: &Pcm, c: &Colors) -> El {
             tx.instant();
             s.pcm_category(category);
         })
-                .child(text(category.label()).font(if selected { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).grow(1.0).min_w(0.0).truncate())
+                .child(Cut::Middle.text(category.label()).font(if selected { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).grow(1.0).min_w(0.0))
                 .child(text(count.to_string()).font(ty::FIGURE).color(c.ink)),
         );
     }
@@ -120,11 +120,11 @@ fn package_row(p: &Pcm, c: &Colors, row_data: &Row, index: usize) -> El {
         .child(col().grow(1.0).min_w(0.0).gap(2.0).child(
             row().gap(8.0)
                 .items_center()
-                .child(text(row_data.package.name.clone()).font(ty::BODY_STRONG).color(c.ink).grow(1.0).min_w(0.0).truncate())
+                .child(Cut::Middle.text(row_data.package.name.clone()).font(ty::BODY_STRONG).color(c.ink).grow(1.0).min_w(0.0))
                 .child(text(version).font(ty::FIGURE).color(c.ink_muted))
                 .children((!label.is_empty()).then(|| text(label).font(ty::MICRO).color(if warn { c.warning } else { c.ink_muted }))),
         )
-        .child(text(format!("{} \u{b7} {}", row_data.package.author.name, row_data.package.description)).font(ty::LABEL).color(c.ink_muted).truncate().min_w(0.0)))
+        .child(Cut::Middle.text(format!("{} \u{b7} {}", row_data.package.author.name, row_data.package.description)).font(ty::LABEL).color(c.ink_muted).min_w(0.0)))
 }
 
 fn list(p: &Pcm, c: &Colors) -> El {
@@ -153,10 +153,10 @@ fn list(p: &Pcm, c: &Colors) -> El {
 
 fn fact(c: &Colors, name: &str, value: &str) -> El {
     let link = value.starts_with("http://") || value.starts_with("https://");
-    let line = row().gap(8.0).min_h(18.0).child(text(format!("{name}:")).font(ty::LABEL).color(c.ink_muted).w(120.0).truncate());
+    let line = row().gap(8.0).min_h(18.0).child(Cut::Tail.text(format!("{name}:")).font(ty::LABEL).color(c.ink_muted).w(120.0));
     if link {
         let url = value.to_owned();
-        line.child(text(value.to_owned()).font(ty::LABEL).color(c.accent).cursor(Cursor::Pointer).grow(1.0).min_w(0.0).truncate().on_press(move |_: &mut State| crate::project_manager::files::launch(std::path::Path::new(&url))))
+        line.child(Cut::Tail.text(value.to_owned()).font(ty::LABEL).color(c.accent).cursor(Cursor::Pointer).grow(1.0).min_w(0.0).on_press(move |_: &mut State| crate::project_manager::files::launch(std::path::Path::new(&url))))
     } else {
         line.child(text(value.to_owned()).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0).wrap())
     }
@@ -165,7 +165,7 @@ fn fact(c: &Colors, name: &str, value: &str) -> El {
 fn versions(p: &Pcm, c: &Colors, entry: &Row) -> El {
     let selected = p.version.as_deref();
     let mut table = col().key("pcm-versions").gap(0.0).border(0.5, c.edge).radius(radius::ROW).clip_rounded(radius::ROW);
-    let cell = |value: String, width: f32, ink, strong: bool| text(value).font(if strong { ty::LABEL_STRONG } else { ty::LABEL }).color(ink).w(width).truncate();
+    let cell = |value: String, width: f32, ink, strong: bool| Cut::Tail.text(value).font(if strong { ty::LABEL_STRONG } else { ty::LABEL }).color(ink).w(width);
     table = table.child(row().h(ROW_H).px(10.0).gap(8.0).items_center().fill(c.well).child(cell("Version".into(), 90.0, c.ink_muted, false)).child(cell("Download".into(), 80.0, c.ink_muted, false)).child(cell("Install".into(), 80.0, c.ink_muted, false)).child(cell("Compatible".into(), 80.0, c.ink_muted, false)).child(cell("Status".into(), 90.0, c.ink_muted, false)));
     for (index, version) in entry.package.versions.iter().filter(|v| v.compatible || p.show_all_versions).enumerate() {
         let on = selected == Some(version.version.as_str());
@@ -244,7 +244,7 @@ fn pending_list(p: &Pcm, c: &Colors) -> Option<El> {
                 .gap(8.0)
                 .items_center()
                 .child(text(action.kind.label()).font(ty::LABEL_STRONG).color(c.ink).w(80.0))
-                .child(text(action.package.name.clone()).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0).truncate())
+                .child(Cut::Middle.text(action.package.name.clone()).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0))
                 .child(text(version).font(ty::FIGURE).color(c.ink_muted))
                 .child(Button::new("Discard").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(move |s: &mut State| s.pcm_discard(Some(index))).build(&p.kit).key(format!("pcm-discard-{index}"))),
         );
@@ -314,7 +314,7 @@ fn progress(s: &State, p: &Pcm, c: &Colors, window: [f32; 2]) -> Option<El> {
             Step::Done => ("Done", c.ink),
             Step::Failed => ("Failed", c.error),
         };
-        steps = steps.child(row().h(ROW_H).gap(8.0).items_center().child(text(name.clone()).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0).truncate()).child(text(mark).font(ty::LABEL).color(ink)));
+        steps = steps.child(row().h(ROW_H).gap(8.0).items_center().child(Cut::Middle.text(name.clone()).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0)).child(text(mark).font(ty::LABEL).color(ink)));
     }
     let download_fraction = if progress.download_total == 0 { 0.0 } else { progress.downloaded as f32 / progress.download_total as f32 };
     let download_text = if progress.download_total == 0 { "No download in progress".to_owned() } else { format!("Downloaded {}/{} kB", (progress.downloaded + 999) / 1000, (progress.download_total + 999) / 1000) };
@@ -404,8 +404,8 @@ fn repositories(s: &State, p: &Pcm, m: &Manage, c: &Colors, window: [f32; 2]) ->
                 .hover(c.hover).press(c.pressed)
                 .cursor(Cursor::Pointer)
                 .on_press(move |s: &mut State| s.pcm_manage_select(index))
-                .child(text(name.clone()).font(ty::LABEL_STRONG).color(c.ink).w(200.0).truncate())
-                .child(text(url.clone()).font(ty::LABEL).color(c.ink_muted).grow(1.0).min_w(0.0).truncate()),
+                .child(Cut::Middle.text(name.clone()).font(ty::LABEL_STRONG).color(c.ink).w(200.0))
+                .child(Cut::Head.text(url.clone()).font(ty::LABEL).color(c.ink_muted).grow(1.0).min_w(0.0)),
         );
     }
     if m.rows.is_empty() {
