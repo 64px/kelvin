@@ -11,7 +11,7 @@ use rune::{Color, Cursor, El, Key, TextEdit, col, edit_access, el, icon, row, te
 use rune_kit::glyphs;
 use serde_json::{Map, Value, json};
 
-use super::super::dialog_shell::{Body, Primary, Spec, Width, dialog};
+use super::super::dialog_shell::{Primary, Spec, Width, dialog};
 use super::form_footer::{footer, primary_of};
 use super::super::parts;
 use super::form_export;
@@ -19,7 +19,7 @@ use super::form_import::{self, ImportDraft};
 use super::form_alternates::{self, AlternatesDraft};
 use super::form_table::{self, TableDraft};
 pub use super::form_report::Details;
-use super::form_report::report_panel;
+use super::form_report::with_report;
 use super::super::model::{Units, field_length, length};
 use super::super::origin::OriginTransforms;
 use super::super::{PREVIEW, State, View};
@@ -1621,19 +1621,19 @@ fn dialog_fields(s: &State, form: &Form, dialog: &Dialog, c: &Colors) -> El {
     let mut fields = col().key("arg-fields").w_full().px(space::DIALOG_PAD).py(crate::theme::step::S2H).gap(8.0);
     fields = fields.children(form_table::grid(form, c));
     let mut section = "";
+    let mut hinted: Vec<&str> = Vec::new();
     for (i, control) in dialog.controls.iter().enumerate() {
         if control.section == form_alternates::SECTION {
             continue;
         }
         if control.zone.is_some() || !(dialog.shown)(&values, control.def.name) || dialog.controls.iter().any(|other| other.beside.is_some_and(|(_, name)| name == control.def.name)) {
+            if !control.hidden_hint.is_empty() && !hinted.contains(&control.section) {
+                hinted.push(control.section);
+                fields = parts::headed(fields, control.section, &mut section, c).child(text(control.hidden_hint).font(ty::LABEL).color(c.ink_muted).wrap());
+            }
             continue;
         }
-        if control.section != section {
-            section = control.section;
-            if !section.is_empty() {
-                fields = fields.child(text(section).font(ty::LABEL_STRONG).color(c.ink_muted).pt(crate::theme::step::S1H));
-            }
-        }
+        fields = parts::headed(fields, control.section, &mut section, c);
         fields = fields.child(dialog_row(form, i, control.help, control.beside, control.browse, &s.theme));
     }
     fields = fields.children(form_alternates::section(form, dialog, &s.theme));
@@ -1679,7 +1679,6 @@ pub fn view(s: &State, form: &Form, window: [f32; 2], top: Option<f32>) -> El {
         .child(fields)
         .children(form.dialog.filter(|dialog| crate::dialogs::page_settings::is_page_settings(dialog)).map(|_| page_preview(c)))
         .children(below.map(|(line, _)| row().px(space::DIALOG_PAD).py(8.0).border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(line)))
-        .children(report_panel(form, c))
         .children(empty);
     let spec = Spec {
         key: "palette",
@@ -1694,7 +1693,7 @@ pub fn view(s: &State, form: &Form, window: [f32; 2], top: Option<f32>) -> El {
         click_outside: true,
         close: Some(super::dismiss),
     };
-    dialog(s, window, spec, Body::Scroll(content), footer(s, form)).on_key(|s: &mut State, ev, tx| match ev.key {
+    dialog(s, window, spec, with_report(form, content, c), footer(s, form)).on_key(|s: &mut State, ev, tx| match ev.key {
         Key::Enter => {
             tx.instant();
             enter(s);

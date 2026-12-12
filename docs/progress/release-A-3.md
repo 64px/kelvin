@@ -37,10 +37,10 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 | --- | --- | --- |
 | read | board.read, schematic.read, files.read | read boards, sheets and libraries, run checks, render, search |
 | design | read + board.write, schematic.write | change and save board and sheets; page settings, symbol place/update/unit/library links |
-| project | design + project.write, files.write | project settings, files inside the project folder, simulator, Git reads, local history snapshot/restore/tag |
-| all | project + network, programs.open | part search and download, Git writes (`vcs.add amend branch clone commit fetch init pin_* pull push rebase remote remove* reset_to_upstream revert switch`), Python plugins, paths outside the project folder |
+| project | design + project.write, files.write | project settings, files inside the project folder, Git reads, local history snapshot/restore/tag |
+| all | project + network, programs.open | part search and download, Git writes (`vcs.add amend branch clone commit fetch init pin_* pull push rebase remote remove* reset_to_upstream revert switch`), Python plugins, the simulator (every `sim.*`), paths outside the project folder |
 
-Gate rows: 11 read, 6 design, 84 project, 21 all. A command that is not in the file needs design, a query read; a file argument raises it to at least project.
+Gate rows: 11 read, 6 design, 69 project, 36 all. A command that is not in the file needs design, a query read; a file argument raises it to at least project.
 
 Decisions: attached sessions take the lowest of the hello level, `agents.json` `level` (default project) and the pin. `kelvin ax` shell commands keep every permission (a person runs them). AG-24: D3 default, no merge of an agent's file edits with a person's in 0.2.
 
@@ -48,6 +48,22 @@ Decisions: attached sessions take the lowest of the hello level, `agents.json` `
 
 A6e, A7b, A7c, A6f, A6a, A7a. Next: A7d (A7a, A7b, A7c, U1a now met; check W4A in `v02`), then A6b, A6c, A6d (late; wait on A-2's A4b and A8c).
 
+## Simulator fix (sent alone, based on `83e81a60a`)
+
+SPICE text can run programs: at level `project`, `sim.run` with a `.control` block or a measurement holding `; shell` ran a shell command. All 15 `RunsSimulator` rows now need `all`; `kelvin sch sim` refuses when `KELVIN_LEVEL` is below `all`. The orchestrator agreed: no filtering of SPICE text, a person's simulator window is unchanged.
+
+Other paths to ngspice:
+
+- JS plugin host: refuses every `RunsSimulator` operation at any level (`policy::refusal`).
+- Python plugins started by an agent: need `all` (`plugins/src/invoke.rs`).
+- IPC API (`crates/api`): no simulator code, cannot reach ngspice.
+- App: the simulator window is a person's; an attached agent goes through the same gate rows.
+
+## Later version
+
+- Simulation at `project` through a real netlist check or a sandboxed ngspice.
+
 ## Open
 
-- Nothing yet.
+- A session below `all` can still write SPICE directives into a schematic; they run when a person or a level `all` session simulates it, as in KiCad.
+- `kelvin jobset run` runs a jobset's `special_execute` programs under any `KELVIN_LEVEL`. Not an ngspice path; unchanged.

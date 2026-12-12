@@ -75,3 +75,61 @@ fn an_engine_command_stays_reachable_after_the_human_commands_and_names_no_engin
     assert!(hits.iter().all(|hit| !hit.meta.contains("symbol.") && !hit.meta.contains("eeschema.")), "{:?}", hits.iter().map(|hit| &hit.meta).collect::<Vec<_>>());
 }
 
+#[test]
+fn kicad_words_reach_the_command_a_kicad_user_means() {
+    let mut s = State::blank();
+    let cases: [(View, &str, Target); 10] = [
+        (View::Board, "Design Rules Checker", Target::Command(Action::RunDrc)),
+        (View::Board, "Fill All Zones", Target::Command(Action::Command("pcbnew.ZoneFiller.zoneFillAll"))),
+        (View::Board, "Update PCB from Schematic", Target::Command(Action::UpdatePcbFromSchematic)),
+        (View::Schematic, "Pcbnew", Target::Command(Action::ViewBoard)),
+        (View::Board, "Footprint Position File", Target::Command(Action::GeneratePosition)),
+        (View::Board, "Gerber Viewer", Target::Command(Action::ViewGerber)),
+        (View::Schematic, "CvPcb", Target::Command(Action::AssignFootprints)),
+        (View::Schematic, "Electrical Rules Checker", Target::Command(Action::RunErc)),
+        (View::Board, "3D Viewer", Target::Command(Action::View3d)),
+        (View::Board, "Eeschema", Target::Command(Action::ViewSchematic)),
+    ];
+    for (view, query, wanted) in cases {
+        let hit = first(&mut s, view, query);
+        assert_eq!(hit.target, wanted, "{query:?} reached {:?} ({})", hit.target, hit.label);
+    }
+}
+
+#[test]
+fn a_typed_key_finds_the_command_bound_to_it_in_either_keymap() {
+    let mut s = State::blank();
+    let hit = first(&mut s, View::Board, "ctrl+shift+f");
+    assert_eq!(hit.target, Target::Command(Action::ImportGraphics), "{:?}", hit.label);
+    assert!(hit.meta.starts_with("Key "), "{}", hit.meta);
+    let hit = first(&mut s, View::Board, "cmd+b");
+    assert_eq!(hit.target, Target::Command(Action::Command("pcbnew.ZoneFiller.zoneUnfillAll")), "{:?}", hit.label);
+    let bare = first(&mut s, View::Board, "x");
+    assert!(!bare.meta.starts_with("Key "), "bare x forced a key hit first: {} {:?}", bare.meta, bare.label);
+    let redo = first(&mut s, View::Board, "cmd+y");
+    assert_eq!(redo.target, Target::Command(Action::Redo), "{:?} {}", redo.label, redo.meta);
+    assert!(!redo.meta.starts_with("Key "), "KiCad's redo key resolved as the active key: {}", redo.meta);
+    let dir = crate::test_ref::scratch("palette-key-user");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("user.hotkeys"), "pcbnew.InteractiveDrawing.placeImportedGraphics\tCtrl+Alt+9\t\n").unwrap();
+    s.keymap = super::keymap::Keymap::in_settings_dir(super::keymap::Preset::Kelvin, Some(&dir));
+    let yours = first(&mut s, View::Board, "mod+alt+9");
+    assert_eq!(yours.target, Target::Command(Action::ImportGraphics), "{:?}", yours.label);
+    assert!(yours.meta.starts_with("Your key "), "{}", yours.meta);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn hotkey_differences_list_is_the_difference_of_the_two_tables() {
+    let keymap = super::keymap::Keymap::in_settings_dir(super::keymap::Preset::Kelvin, None);
+    let rows = super::keymap::differing(&keymap);
+    let listed: std::collections::HashSet<&str> = rows.iter().map(|row| row.id).collect();
+    for binding in &keymap.binds {
+        let differs = keymap.caps(binding.action) != super::keymap::kicad_caps(binding.id);
+        assert_eq!(listed.contains(binding.id), differs, "{}", binding.id);
+    }
+    assert!(listed.contains(&"kelvin.Shell.keymap"));
+    assert!(!listed.contains(&"common.Interactive.find"));
+    assert!(!listed.contains(&"common.Control.save"));
+}
+

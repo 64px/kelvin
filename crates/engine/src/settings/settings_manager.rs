@@ -261,35 +261,6 @@ impl SettingsManager {
         fs::create_dir_all(&directory)?;
         Ok(settings.save_to_file(Some(&directory), true))
     }
-
-    pub fn get_previous_version_paths(base_paths: &[PathBuf]) -> Vec<PathBuf> {
-        let mut found: Vec<PathBuf> = Vec::new();
-        let mut checked: Vec<&PathBuf> = Vec::new();
-        for base in base_paths {
-            if checked.contains(&base) {
-                continue;
-            }
-            checked.push(base);
-            let Ok(entries) = fs::read_dir(base) else {
-                continue;
-            };
-            for entry in entries.filter_map(Result::ok) {
-                let name = entry.file_name().to_string_lossy().into_owned();
-                if name != SETTINGS_VERSION && entry.path().is_dir() && compare_versions(&name, SETTINGS_VERSION) <= 0 && is_settings_path_valid(&entry.path()) {
-                    found.push(entry.path());
-                }
-            }
-            if is_settings_path_valid(base) {
-                found.push(base.clone());
-            }
-        }
-        found.retain(|path| path.file_name().is_some_and(|name| extract_version(&name.to_string_lossy()).is_some()));
-        found.sort_by(|a, b| {
-            let version = |path: &PathBuf| path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
-            compare_versions(&version(b), &version(a)).cmp(&0)
-        });
-        found
-    }
 }
 
 pub const LIBRARY_VARIABLES: [&str; 16] = [

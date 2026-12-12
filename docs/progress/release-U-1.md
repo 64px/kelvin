@@ -14,9 +14,10 @@ Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTIO
 | U0d | Ember | merged into `v02` | `U0d seeds sheet symbol footprint` (`...66d30df5`) | `t3/U0d` | 3 |
 | U0e | Ember | merged into `v02` | `U0e seeds board Gerber rules plugins` (`...1d6dabdd`) | `t3/U0e` | 3 |
 | U1a | lead | done, handed over |  | `t3/U1a` | 4 |
-| U1b | Ember | next, once U1a is in `v02` | | | |
-| U1e | Ember | waits on U1a and W3A (group W) | | | |
-| U1c | Ember | waits on U1a, U1b | | | |
+| U1b | Ember | accepted with lead fixes, handed over | `...622e643f` | `t3/U1b` | 5 |
+| U1e | Ember | accepted with lead fixes, handed over | `...59146314` | `t3/u1e-one-editor-per-object` | 6 |
+| U1f | Ember | done; lead review passed; verification in batch 7 | `...a137b94f` | `t3/U1f` | 7 |
+| U1c | Ember | resumed 12-12: code at 578eb6f81, not yet compiled | `...c397fdef` | `t3/U1c` | |
 | U1d | Ember | waits on U1a, U1b, U1c, U2h (group U-2) | | | |
 
 ## Decisions
@@ -24,10 +25,23 @@ Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTIO
 - U0f adds only the tokens that something uses today (`radius::ROW` 6, `space::STATUS_H` 26, `radius::BUTTON` 7, `space::ICON_BUTTON` 28, the last two in `chrome::button_face`). A `pub const` with no use fails `cargo xtask dead-pub`, and the others would be hidden by name clashes. Section 8.10 fixes their names and values; the first package that uses each one adds it (U1a most of them, U2b or U2h the segmented radii).
 - `~/kelvin-build/audit/ui/` is gone (the orchestrator said so). U0a's lane takes its numbers from its own first sweep and from `docs/audit/2026-12-09/ui-findings/`.
 
+## For other groups, before a lane touches a dialog
+
+- A local `fn dialog` or `let dialog` hides the shell's function: import `dialog_shell` and call `dialog_shell::dialog`. A form with a report passes `Body::Pinned(fields, report)` so the report stays above the footer.
+- Draw a dialog with `shell::dialog_shell::dialog(s, window, Spec, Body, Footer)`; do not build a scrim, sheet, header or footer by hand. `done/U1a.md` has the decisions. `cargo xtask theme-check` fails on a new hand-built frame (`HAND_BUILT_DIALOG_FRAMES`, which only shrinks).
+- `Primary::Blocked` with a sentence replaces a live button that cannot act; `Primary::Risky` relabels one that needs a warning. No "Esc" or "Enter" chip.
+- Rows: `parts::field_row`; section headings: `parts::section_heading`. Padding is `space::DIALOG_PAD`.
+- A toast raised while a dialog is open shows in the shell's footer; add nothing for it.
+- No second modal over a modal: `cargo xtask scenes` fails on it (`xtask/checks/scene-two-dialogs.txt` only shrinks).
+- A form dialog's footer words, primary and subject line are in `shell/palette/form_footer.rs` and the dialog's `load` function (`form.subject`).
+
 ## Open
 
+- 12-12: work resumed after the owner's pause of 12-10. Batch 5 is in v02 (7374df6b6). Finished U-1 lane worktrees (U0a to U0e, U1b) are removed; their branches stay.
 - 12-10: U0a to U0f and U1a are done. U0b to U0e went to the orchestrator as batch 3; U1a is batch 4. U-2, U-3 and the U1 followers build on `shell::dialog_shell` (see `done/U1a.md` for the API).
-- Next: U1b (Ember, after U1a is in `v02`), then U1c, U1e (also after W3A), U1d (after U1a to U1c and U2h).
+- Next: U1b is batch 5 (with the U1a fixes), sent. U1c, U1e and U1f are running; U1d after U1a to U1c and U2h.
+- Not U-1's, seen on plain v02: `state_stays_small...` fails (29,008 B against 28,864 on 83e81a60a), `canvas::physics_tests::a_fit_made_for_a_stale_size...` fails (83e81a60a), and `cargo xtask theme-check` counted 37 values in ink_muted against 34 (4fe61fb5f).
+- Scene determinism failures left for U1f: `database-settings-unreachable` and `board-setup-import` print a temp path with the process id; `board-statistics*` print the time.
 - The PC's KiCad install has no `demos` folder: no scene shows the demo cards of the first-run welcome. Batch 3 said it did; that was wrong.
-- For the owners: `produce-pcb` shows "from %s" and "Details: %s"; `plot-board-drc` and `workspace-circuit` fail the determinism probe on some runs (timing text); the studio 3D renderer draws speckles on the PC's Intel GPU.
+- For the owners: `produce-pcb` shows "from %s" and "Details: %s"; `workspace-circuit` fails the determinism probe on some runs; the studio 3D renderer draws speckles on the PC's Intel GPU.
 - Build only on `seat-app1` or `seat-app2`. Muse lanes end their turn when a seat run is in the background: say foreground only in every brief.
