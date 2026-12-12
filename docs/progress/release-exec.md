@@ -2,6 +2,12 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-12 · 21:43 UTC rule editor and presets
+
+U-3 received U4k1 at `59d94f661`. Its diff passed the whitespace check. Combining it with U1d at `7cec15bab` touched two conflicting sections in `setup/mod.rs`. The orchestrator sent U-3 a parsed reference at `~/kelvin-build/release-exec/inbox/setup-U1d-U4k1.rs`. Preserve the single field prompt, inline import, syntax pane, search and full-window fallback. The reference needs type checking and visual proof in the combined batch.
+
+The two new Astra 6.3 High assignments are [Kelvin U4k2 · rule editor and syntax help](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3Ab5052c34-d196-4700-aed6-e4656068abc6) on `t3/u4k2-rule-editor` and [Kelvin T4a · KiCad and Kelvin interaction presets](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3A0c327772-a199-4052-8e1e-fa94b8de60db) on `t3/work-like-kicad-t4a`. U-3 handles the former. T-C integrates the latter after O2a. O-L has O3c and O3d in progress. R-2 has S4b and S3c in progress. U-2 owns the remaining U2i sweep after combining the shared controls.
+
 ## 2026-12-12 · 21:41 UTC editor assignments
 
 U4c2 and U4c3 finished their lane work. The two slots went to [Kelvin U4n · plugins, console and remote libraries](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3Ab864fcd1-9947-48b9-adc2-7df419d14a26) on `t3/implement-u4n-plugins-console-remote` and [Kelvin U4l · Preferences pages](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3A42938d94-56a3-46bb-adfd-87bec139ab4e) on `t3/u4l-preferences`. Both run on Astra 6.3 High. O-L owns the First run settings. U4k2 follows U4k1.
@@ -356,7 +362,7 @@ State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (acc
 | T2b | T-C | Ember | M | 6 | merged | T-C 8 | done/T2b.md |
 | T3d | T-C | Ember | M | 6 | merged | T-C 7 | done/T3d.md |
 | C5 | T-C | Ember | M | 7 | lane | | done/C5.md at 27e3e2f65 |
-| T4a | T-C | Ember | S | 7 | todo | | |
+| T4a | T-C | Ember | S | 7 | lane | | |
 | U0f | U-1 | Sonnet | S | 1 | merged | U-1 1 | done/U0f.md |
 | U0a | U-1 | Ember | M | 2 | merged | U-1 2 | done/U0a.md (no exit-0 full sweep: draw-characteristics tint flake, noted in docs/screen-grades.md) |
 | U0b | U-1 | Ember | M | 3 | merged | U-1 3 | done/U0b.md |
@@ -396,9 +402,9 @@ State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (acc
 | U4c3 | U-3 | Ember | M | 6 | lane | | done/U4c3.md at d262c4e87 |
 | U4h | U-3 | Ember | S | 6 | lane | | done/U4h.md at 2a981695e |
 | U4i | U-3 | Ember | M | 6 | lane | | done/U4i.md at 38ce68a1e |
-| U4k1 | U-3 | Ember | L | 6 | lane | | |
+| U4k1 | U-3 | Ember | L | 6 | lane | | done/U4k1.md at 59d94f661 |
 | U4l | U-3 | Ember | L | 6 | lane | | |
-| U4k2 | U-3 | Ember | M | 7 | todo | | |
+| U4k2 | U-3 | Ember | M | 7 | lane | | |
 | U4g | U-3 | Ember | M | 8 | lane | | done/U4g.md at a7070a46b |
 | U4m | U-3 | Ember | M | 8 | lane | | |
 | U4n | U-3 | Ember | M | 8 | lane | | |
@@ -409,8 +415,8 @@ State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (acc
 | L3 | O-L | Ember | L | 5 | lane | | |
 | O3a | O-L | Ember | M | 5 | merged | O-L 2 | done/O3a.md |
 | O3b | O-L | Ember | M | 5 | lane | | |
-| O3c | O-L | Ember | M | 6 | todo | | |
-| O3d | O-L | Ember | M | 6 | todo | | |
+| O3c | O-L | Ember | M | 6 | lane | | |
+| O3d | O-L | Ember | M | 6 | lane | | |
 | L2 | O-L | owner | S | 7 | todo | | |
 | A1a | A-1 | Sonnet | L | 1 | merged | A-1 1 | done/A1a.md |
 | A1b | A-1 | Ember | L | 2 | merged | A-1 2 | done/A1b.md |
@@ -465,8 +471,8 @@ State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (acc
 | R1-S3a | R-2 | Sonnet | M | 7 | lane | R-2 5 held | done/R1-S3a.md at 09c1a90ac |
 | R1-S4a | R-2 | Sonnet | L | 7 | lane | | |
 | R1-S3b | R-2 | Sonnet | M | 8 | lane | | |
-| R1-S4b | R-2 | Ember | M | 8 | todo | | |
-| R1-S3c | R-2 | Sonnet | M | 9 | todo | | |
+| R1-S4b | R-2 | Ember | M | 8 | lane | | |
+| R1-S3c | R-2 | Sonnet | M | 9 | lane | | |
 | R1-X1 | R-2 | Sonnet | S | 9 | todo | | |
 | R1-S5a | R-2 | Sonnet | L | 10 | todo | | |
 | R1-S5b | R-2 | Ember | M | 11 | todo | | |
