@@ -159,6 +159,7 @@ The owner's words: "can you just pause all the subagents? like literally just st
 | 2026-12-12 14:0x | T-C 7 | c53cabd57 | T3d (palette and menu bar use one name per command: KiCad names and menu labels find the command, menu hits keep the "KiCad: <key>" note, only commands listed in the view). Lead: app bin 1078/1, lib 8/1, both v02's own then (fit test since fixed by U-3 1b; State size with O-L); gates 0. Orchestrator: diff read, file-size allow list shrinks, check passed on fe9290e6c, gates 0 |
 | 2026-12-12 14:4x | T-C 8 | 5e1a13625 | C3 (checks before export: produced-file checks, mask web against the house minimum, export toast offers Run DRC when the DRC is stale; a cancelled DRC no longer counts as current), T2b (key differences list follows the running platform, KiCad key names stay off the Mac, simulator keys R / Cmd-O / Cmd-N / Cmd-S reach the simulator). Lead: app 1088/1 (State only), engine fab 51/0, seat HEAD unchanged; gates 0. Orchestrator: merge diff read, file-size allow list shrinks, check passed on 63fbd3e82, gates 0 |
 | 2026-12-12 14:3x | R-1 3 sent back | c9ef519bc | not merged: kelvin-plugins run_stop_tests::a_command_that_ignores_the_wall_and_outlasts_the_grace_still_hands_back_its_result fails on c9ef519bc alone and passes on v02: host.rs `stoppable` cancels the job on the wall clock, breaking A-2's late-command contract. Fix: cancel only on the explicit interrupt |
+| 2026-12-12 15:0x | R-1 3 | 40fbf08bd | R0e (what an autoroute left open reaches the agent reply, `kelvin pcb autoroute` (new CLI command) and the app; preparation and plugin stop points; Stop or max_seconds no longer skips the zone refill; a stopped zone.fill changes nothing; a plugin stop no longer cancels later fills and routes; the plugin Stop cancels the running job only on the user's Stop (Clock::stopped), not at the wall limit). Lead: plugins 161/0, engine route set 238/0, ax 8/0, app autoroute+plugin 60/0; gates 0. Orchestrator: fix diff read, check passed on d6ebe3f1f, kelvin-plugins lib 161/0 on the merge, gates 0, agent-text cbda7ff9. Open: ConnectivityData::build runs 3 times per autoroute |
 
 ## Router suite runs (three only: baseline, stage A sign-off, stage B sign-off)
 
@@ -328,7 +329,7 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | R0a | R-1 | Sonnet | M | 2 | merged | R-1 1 | done/R0a.md |
 | R0b | R-1 | Sonnet | L | 3 | merged | R-1 2 | done/R0b.md |
 | R0d | R-1 | Ember | S | 4 | todo | | |
-| R0e | R-1 | Ember | M | 4 | todo | | |
+| R0e | R-1 | Ember | M | 4 | merged | R-1 3 | done/R0e.md |
 | R0c | R-1 | Ember | L | 5 | todo | | |
 | R1-S10a | R-1 | Sonnet | M | 8 | todo | | |
 | R1-S10b | R-1 | Sonnet | M | 11 | todo | | |
