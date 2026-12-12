@@ -220,6 +220,15 @@ fn an_attached_agent_exports_in_one_call_but_not_beside_its_own_unaccepted_chang
     let written = attached(&mut s, "execute", json!({ "code": "return kelvin.export.ibom().file" })).unwrap();
     assert!(written["text"].as_str().unwrap().contains("t-bom.html") && bom.is_file(), "{written}");
 
+    s.doc.agent.mode = crate::shell::model::AgentMode::ApplyThenReview;
+    let (reply, answer) = channel();
+    s.plugin_agent_call(1, "execute", &json!({ "code": MOVE_THEN_BOM }), reply);
+    while s.native.running() && s.agents.pending.is_none() {
+        s.step_plugin();
+    }
+    assert!(answer.try_recv().unwrap().unwrap_err().contains("not accepted"));
+    assert_eq!(x(&s), 110_130_000);
+
     let (mut s, plugin) = opened("review-export", &format!("kelvin.export.ibom(); {MOVE}"));
     let bom = writes_files(&mut s, &plugin);
     s.agents.sessions.push((1, "Probe".into(), 0.0));
@@ -234,7 +243,8 @@ fn an_attached_agent_exports_in_one_call_but_not_beside_its_own_unaccepted_chang
             s.step_plugin();
         }
         assert!(!bom.exists(), "a file reached disk before approval");
-        s.settle_proposal(accept);
+        use crate::shell::keymap::Action;
+        s.run(if accept { Action::AcceptProposal } else { Action::RejectProposal });
         finish(&mut s);
         assert_eq!(bom.exists(), accept);
         assert_eq!(x(&s), 110_130_000);
