@@ -1636,6 +1636,11 @@ fn dialog_fields(s: &State, form: &Form, dialog: &Dialog, c: &Colors) -> El {
         }
         fields = parts::headed(fields, control.section, &mut section, c);
         fields = fields.child(dialog_row(form, i, control.help, control.beside, control.browse, &s.theme));
+        if dialog.command == "board.place_tuning_pattern" && matches!(control.def.name, "target_length" | "target_delay")
+            && let Some(caption) = super::super::tools::meander::target_caption(s, &values, control.def.name)
+        {
+            fields = fields.child(text(caption).font(ty::FIGURE).color(c.ink_muted).wrap());
+        }
     }
     fields = fields.children(form_alternates::section(form, dialog, &s.theme));
     let zones = crate::dialogs::pcb::zone_manager::order(s, form);

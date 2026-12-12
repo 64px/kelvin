@@ -82,7 +82,7 @@ pub fn view(s: &State, frame: &Frame) -> El {
     let grid_label = s.tr("Grid");
     let zoom_label = s.tr("Zoom");
     let board = canvas && s.ui.view == View::Board && !s.doc.layers.is_empty();
-    let active = s.doc.layer(s.doc.active_layer).map(|l| l.name.clone()).unwrap_or_default();
+    let active = s.doc.layer(s.doc.active_layer).map(|l| format!("Active layer: {}", l.name)).unwrap_or_default();
     let drawn = canvas && match s.ui.view {
         View::Board => s.board_drawn(),
         View::Schematic => s.sheets.is_some(),

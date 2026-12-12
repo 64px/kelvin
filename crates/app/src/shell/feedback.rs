@@ -170,6 +170,11 @@ impl State {
 
     pub(crate) fn say_applied(&mut self, commands: &[&str], applied: Result<Option<(String, usize)>, String>) {
         match applied {
+            Ok(Some((description, _))) if matches!(commands, ["board.place_tuning_pattern"] | ["board.move_tuning_pattern"]) => {
+                if let Some(detail) = super::tools::meander::tuning_detail(self, commands[0] == "board.move_tuning_pattern") {
+                    self.say(Kind::HiddenEdit { undo: true }, description, detail);
+                }
+            }
             Ok(Some(_)) if commands.iter().all(|command| words::answers_in_place(command)) => {
                 self.say(Kind::CanvasEdit, "", "");
             }

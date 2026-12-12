@@ -58,7 +58,7 @@ mod delete_tool;
 mod highlight_net;
 pub(super) mod hint;
 mod local_ratsnest;
-mod meander;
+pub(super) mod meander;
 mod microwave_line;
 mod footprint_place;
 #[cfg(test)]
@@ -1397,6 +1397,7 @@ pub fn status(s: &State) -> Option<String> {
         }
         Some(Active::Measure(_)) => Action::Measure,
         Some(Active::MicrowaveLine(line)) => return Some(microwave_line::status(line).to_owned()),
+        Some(Active::Move(m)) if m.pattern_preview.is_some() => return Some("Move tuning pattern · click to place · Esc cancels".into()),
         Some(Active::Move(m)) if m.pasting() => return Some("Paste · click to place · Esc cancels the paste".to_owned()),
         Some(Active::Move(m)) if m.duplicating() => return Some("Duplicate · click to place the copy · Esc cancels the duplicate".to_owned()),
         Some(Active::Move(m)) if m.placed_command().and_then(kelvin_engine::core::find_command).is_some() => {

@@ -139,7 +139,10 @@ pub fn view(s: &State) -> Option<El> {
     if s.palette.menu.is_some() || matches!(&s.tools.active, Some(Active::Route(r)) if r.hud_shown()) {
         return None;
     }
-    let words = shown(s)?;
+    let words = match &s.tools.active {
+        Some(Active::Meander(m)) if s.palette.form.is_none() => super::meander::pointer_hint(m)?.to_owned(),
+        _ => shown(s)?,
+    };
     let point = s.ui.pointer.or(s.ui.pointer_held)?;
     let size = [words.chars().count() as f32 * CHAR_WIDTH + PAD, HEIGHT];
     let [x, y] = place(s, point, size, canvas(s).viewport());

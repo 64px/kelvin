@@ -274,9 +274,9 @@ pub fn overlay(s: &State, m: &Measure) -> Vec<El> {
 
 pub(super) fn readout(s: &State, strings: Vec<String>, origin: V2, end: V2, at: [f32; 2]) -> El {
     let c = &s.theme.c;
-    let width = 132.0;
+    let width = strings.iter().map(|line| line.chars().count() as f32 * 7.2 + 18.0).fold(132.0, f32::max);
     let height = LINE_PITCH * strings.len() as f32 + 8.0;
-    let pref = [if end.y < origin.y { -1 } else { 1 }, if end.x < origin.x { 1 } else { -1 }];
+    let pref = if super::tuning_tool(s) { [1, 1] } else { [if end.y < origin.y { -1 } else { 1 }, if end.x < origin.x { 1 } else { -1 }] };
     let viewport = super::canvas(s).viewport();
     let place = |q: [i32; 2]| {
         let x = if q[0] < 0 { at[0] + TEXT_OFFSET } else { at[0] - TEXT_OFFSET - width };
@@ -285,8 +285,9 @@ pub(super) fn readout(s: &State, strings: Vec<String>, origin: V2, end: V2, at: 
     };
     let fits = |p: [f32; 2]| p[0] >= 0.0 && p[1] >= 0.0 && p[0] + width <= viewport[0] as f32 && p[1] + height <= viewport[1] as f32;
     let candidates = [pref, [-pref[0], pref[1]], [pref[0], -pref[1]], [-pref[0], -pref[1]]];
-    let chosen = candidates.iter().copied().filter(|q| q[0] * pref[0] + q[1] * pref[1] >= 0 && fits(place(*q))).max_by_key(|q| q[0] * pref[0] + q[1] * pref[1]).unwrap_or(candidates[0]);
-    let p = place(chosen);
+    let mut p = candidates.into_iter().map(place).find(|&p| fits(p)).unwrap_or_else(|| place(pref));
+    p[0] = p[0].clamp(0.0, (viewport[0] as f32 - width).max(0.0));
+    p[1] = p[1].clamp(0.0, (viewport[1] as f32 - height).max(0.0));
     surface(c)
         .key("measure-readout")
         .pin(Some(p[0]), Some(p[1]), None, None)
