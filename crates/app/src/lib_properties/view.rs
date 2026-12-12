@@ -6,7 +6,7 @@ use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, SegmentedControl, T
 use super::fields;
 use super::{ATTRIBUTES, BODY, LibProperties, POWER, TITLE, Tab};
 use crate::shell::State;
-use crate::shell::chrome::group_label;
+use crate::shell::chrome::{Cut, group_label};
 use crate::shell::dialog_shell;
 use crate::theme::{Colors, space, text as ty};
 use kelvin_engine::sch::connectivity::design::letter_sub_reference;
@@ -68,7 +68,7 @@ fn general(p: &LibProperties, c: &Colors) -> El {
 fn field_row(p: &LibProperties, c: &Colors, at: usize) -> El {
     let draft = &p.fields[at];
     let name: El = if draft.mandatory {
-        row().w(fields_w::NAME).shrink().items_center().px(space::ROW_PAD).child(text(draft.name.text.clone()).font(ty::LABEL).color(c.ink).truncate())
+        row().w(fields_w::NAME).shrink().items_center().px(space::ROW_PAD).child(Cut::Middle.text(draft.name.text.clone()).font(ty::LABEL).color(c.ink))
     } else {
         input(p, &draft.name, format!("libprops-field-name-{at}"), "Field name", Some(fields_w::NAME), move |s| fields::name_edit(s, at))
     };
@@ -126,7 +126,7 @@ fn fields_tab(p: &LibProperties, c: &Colors) -> El {
             Some(width) => row().w(width).shrink(),
             None => row().grow(1.0).min_w(120.0),
         };
-        cell.child(text(title.to_owned()).font(ty::MICRO).color(c.ink_muted).truncate())
+        cell.child(Cut::Middle.text(title.to_owned()).font(ty::MICRO).color(c.ink_muted))
     };
     let heads = row()
         .h(28.0)
