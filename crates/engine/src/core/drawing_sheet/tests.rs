@@ -81,7 +81,7 @@ fn a_move_keeps_each_anchor() {
 fn a_property_that_is_out_of_range_says_so_as_the_panel_does() {
     let mut engine = engine("range");
     let error = error_of(&mut engine, "ds_item.set", json!({ "index": 3, "property": "line_width", "value": 11.0 }));
-    assert_eq!(error.to_string(), "property \"Line width\": Line width must be less than 10 mm.");
+    assert_eq!(error.to_string(), "The property 'Line width': Line width must be less than 10 mm.");
     let error = error_of(&mut engine, "ds_settings.set", json!({ "property": "default_text_width", "value": 0.0 }));
     assert!(error.to_string().contains("Text width must be at least 0.01 mm."), "{error}");
     let error = error_of(&mut engine, "ds_item.set", json!({ "index": 2, "property": "end_x", "value": "x" }));
