@@ -261,4 +261,9 @@ fn no_notice_when_the_run_is_fresh_and_clean() {
     let revision = s.engine.as_ref().unwrap().revision();
     let notice = super::super::super::job_run::drc_notice(&s.checks, revision).expect("a stale run is named");
     assert!(notice.run_drc);
+    s.run(Action::RunDrc);
+    s.run(Action::CancelCheck);
+    finish(&mut s);
+    assert_eq!(s.checks.finished().map(|(_, cancelled)| cancelled), Some(true));
+    assert!(s.checks.never_ran(), "a cancelled run proves nothing about the board");
 }

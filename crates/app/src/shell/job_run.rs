@@ -61,7 +61,8 @@ pub(super) fn drc_notice(checks: &Checks, revision: u64) -> Option<DrcNotice> {
         return Some(DrcNotice { sentence: "DRC has not run since your last edit. Run DRC from the Inspect menu.".to_owned(), run_drc: true });
     }
     let errors = checks.drc.as_ref().map_or(0, |finished| finished.markers.errors);
-    (errors > 0).then(|| DrcNotice { sentence: format!("DRC shows {errors} errors."), run_drc: false })
+    let noun = if errors == 1 { "error" } else { "errors" };
+    (errors > 0).then(|| DrcNotice { sentence: format!("DRC shows {errors} {noun}."), run_drc: false })
 }
 
 pub(super) fn notice_for(s: &State) -> Option<DrcNotice> {

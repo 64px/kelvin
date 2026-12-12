@@ -538,10 +538,7 @@ fn conclude(s: &mut State, written: Result<(String, Vec<String>), String>, opens
     match written {
         Ok((wrote, notes)) => {
             let report = spec.job.is_some_and(|job| !job.report.is_empty());
-            let notice = spec.job.filter(|job| job_run::wants_notice(job.name, format_label(form).as_deref())).and_then(|_| {
-                let revision = s.engine.as_ref()?.revision();
-                job_run::drc_notice(&s.checks, revision)
-            });
+            let notice = spec.job.filter(|job| job_run::wants_notice(job.name, format_label(form).as_deref())).and_then(|_| job_run::notice_for(s));
             let run_drc = notice.as_ref().is_some_and(|notice| notice.run_drc);
             let wrote = match &notice {
                 Some(notice) => format!("{wrote} {}", notice.sentence),

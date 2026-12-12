@@ -568,13 +568,14 @@ impl State {
         match result {
             Ok(Outcome::Design(finished, filled, of, revision)) => {
                 let finished_seconds = finished.seconds;
+                let cancelled = finished.cancelled;
                 self.checks.drc = Some(finished);
                 self.checks.done_at = self.ui.now;
                 let unchanged = self.engine.as_ref().is_none_or(|engine| engine.revision() == revision);
                 if let Some(filled) = filled {
                     self.keep_filled_zones(filled, &of, finished_seconds);
                 }
-                *self.checks.ran_at = Some(if unchanged { self.engine.as_ref().map_or(revision, |engine| engine.revision()) } else { revision });
+                *self.checks.ran_at = (!cancelled).then(|| if unchanged { self.engine.as_ref().map_or(revision, |engine| engine.revision()) } else { revision });
             }
             Ok(Outcome::Electrical(finished, drawn)) => {
                 self.checks.erc = Some(finished);
