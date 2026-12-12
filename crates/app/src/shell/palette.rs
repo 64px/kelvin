@@ -877,7 +877,7 @@ mod tests {
     fn a_row_of_the_area_replaces_a_row_of_every_area_with_the_same_name() {
         let mut s = State::blank();
         s.ui.query = TextEdit::new("calculator tools");
-        let calculators = |s: &State| hits(s).into_iter().filter(|h| h.label.rsplit(menubar::STEP).next() == Some("Calculator Tools")).map(|h| h.target).collect::<Vec<_>>();
+        let calculators = |s: &State| hits(s).into_iter().filter(|h| h.label.rsplit(super::menubar::STEP).next() == Some("Calculator Tools")).map(|h| h.target).collect::<Vec<_>>();
         s.manager.shown = true;
         assert_eq!(calculators(&s), [Target::Command(Action::ManagerCalculator)]);
         s.manager.shown = false;
