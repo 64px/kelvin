@@ -8,7 +8,9 @@ use std::sync::mpsc::{TryRecvError, channel};
 use kelvin_engine::core::Call;
 use kelvin_engine::core::checks::{CheckSettings, DrcInput, erc_input, erc_report_file};
 use kelvin_engine::jobs::{RPT_SEVERITY_EXCLUSION, RPT_SEVERITY_WARNING};
+use kelvin_engine::pcb::drc::code::DrcCode;
 use kelvin_engine::pcb::drc::marker_list::DrcMarkers;
+use kelvin_engine::pcb::text::FieldId;
 use kelvin_engine::sch::erc::item::ErcCode;
 use kelvin_engine::sch::erc::settings::ErcSettings;
 use rune::{FileDialogOptions, PointerEvent, TextEdit, Tx};
@@ -52,6 +54,7 @@ pub enum CheckPick {
     ExcludeMany(Vec<u32>),
     IncludeMany(Vec<u32>),
     AddPowerFlag(u32),
+    MoveLabel(u32),
 }
 
 pub struct Subject {
@@ -204,6 +207,9 @@ pub fn marker_menu(s: &mut State, id: u32, row: [f32; 4]) {
     if subject.erc == Some(ErcCode::PowerpinNotDriven) {
         rows.push(item("Add PWR_FLAG to this net", CheckPick::AddPowerFlag(id)));
     }
+    if marked_reference(s, id).is_some() {
+        rows.push(item("Move label off the pad", CheckPick::MoveLabel(id)));
+    }
     rows.push(item("Delete marker", CheckPick::Delete(id)));
     s.palette.menu = Some(Menu { at: [row[0], row[3]], rows, open: None, open_sub: None, clear: Some(row), anchor: None });
 }
@@ -245,6 +251,7 @@ fn run_pick(s: &mut State, choice: &CheckPick) {
         CheckPick::ExcludeMany(ids) => each_of(s, ids, true),
         CheckPick::IncludeMany(ids) => each_of(s, ids, false),
         CheckPick::AddPowerFlag(id) => add_power_flag(s, *id),
+        CheckPick::MoveLabel(id) => move_label(s, *id),
     }
 }
 
@@ -403,6 +410,42 @@ fn document_of_sheet(s: &State, sheet: &str) -> Option<String> {
     let schematic = design.schematic.as_ref()?;
     let entry = schematic.hierarchy.iter().find(|entry| entry.path.as_string() == sheet)?;
     Some(design.name(kelvin_engine::core::DocId::Screen(entry.screen)))
+}
+
+fn marked_reference(s: &State, id: u32) -> Option<&str> {
+    if s.checks.shown != Checker::Design {
+        return None;
+    }
+    let index = s.checks.index_of(Checker::Design, id)?;
+    let marker = s.checks.drc.as_ref()?.markers.markers.get(index)?;
+    if !matches!(marker.code, DrcCode::SilkMaskClearance | DrcCode::SilkClearance) {
+        return None;
+    }
+    let (_, board) = s.engine.as_ref()?.design().board.as_ref()?;
+    marker.node.items.iter().find_map(|(id, _)| {
+        board.footprints.iter().find(|fp| fp.field(FieldId::Reference).text.uuid == *id).map(|fp| fp.reference())
+    })
+}
+
+fn move_label(s: &mut State, id: u32) {
+    let Some(reference) = marked_reference(s, id).map(str::to_owned) else {
+        return s.toast("Label not moved", "The marked reference is no longer on the board.", false);
+    };
+    let board = s.engine.as_ref().unwrap().design().pcb();
+    if board.footprints.iter().filter(|fp| fp.reference() == reference).count() != 1 {
+        return s.toast("Label not moved", format!("More than one part has the reference {reference}."), false);
+    }
+    let call = Call { command: "board.tidy_silkscreen".into(), args: json!({ "refs": [reference], "apply": true }) };
+    match s.engine_apply(call) {
+        Ok(_) if s.last_output["moves"][0]["reference"] == reference => {
+            s.toast("Moved label", format!("{reference}'s label moved off the pad."), true);
+        }
+        Ok(_) => {
+            let reason = s.last_output["stays"][0]["why"].as_str().unwrap_or("The label is locked, hidden or already clear.").to_owned();
+            s.toast("Label not moved", reason, false);
+        }
+        Err(error) => s.toast("Label not moved", error, false),
+    }
 }
 
 fn delete_all(s: &mut State, with_exclusions: bool) {

@@ -209,6 +209,7 @@ mod pcb_cleanup_tracks;
 mod pcb_associations;
 mod pcb_reannotate;
 mod pcb_position_relative;
+mod pcb_tidy_silk;
 pub use pcb_position_relative::selection_anchor;
 pub use pcb_select_point::{Coverage, Flashes, PickGeometry, coverage, coverage_ratios, pad_flashes, text_box_hits, text_hits};
 pub use pcb_carry::{carry_connectivity, carry_connectivity_of_unique_items};

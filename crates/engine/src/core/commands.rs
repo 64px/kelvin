@@ -565,6 +565,7 @@ pub static COMMANDS: &[CommandDef] = &[
     super::pcb_reannotate::REANNOTATE,
     super::pcb_position_relative::POSITION_RELATIVE,
     super::pcb_position_relative::OFFSET,
+    super::pcb_tidy_silk::TIDY,
     super::pcb_specctra::IMPORT_SPECCTRA_SESSION,
     super::pcb_swap_nets::SWAP_PAD_NETS,
     super::pcb_swap_nets::SWAP_GATE_NETS,

@@ -357,6 +357,42 @@ pub(super) fn flag_direction(s: &mut State, dx: i32, dy: i32) {
     s.canvases[super::SHEET].jump_to(([254_000.0, 254_000.0], 0.004));
 }
 
+pub(super) fn silk_scene(s: &mut State, apply: bool) {
+    use kelvin_engine::core::Call;
+    use kelvin_engine::pcb::layer::F_SILKS;
+    use kelvin_engine::pcb::text::FieldId;
+    use serde_json::json;
+
+    s.set_view(super::View::Board);
+    let Some((_, board)) = s.engine.as_ref().and_then(|engine| engine.design().board.as_ref()) else { return };
+    let Some(fp) = board.footprints.iter().find(|fp| {
+        let text = &fp.field(FieldId::Reference).text;
+        fp.pads.len() == 2 && text.base.visible && !text.locked && text.layer == F_SILKS
+    }) else {
+        return s.toast("No two-pad part", "Open a board with front silkscreen reference labels.", false);
+    };
+    let center = fp.pos;
+    let reference = fp.reference().to_owned();
+    let id = fp.field(FieldId::Reference).text.uuid.to_string();
+    let pad = fp.pads[0].pos;
+    let calls = [("Position X", pad.x), ("Position Y", pad.y)].map(|(property, value)| Call {
+        command: "item.set".into(), args: json!({ "id": id, "property": property, "value": value }),
+    });
+    if let Err(error) = s.engine_apply_all(&calls) {
+        return s.toast("Label not placed", error, false);
+    }
+    if apply {
+        let call = Call { command: "board.tidy_silkscreen".into(), args: json!({ "refs": [reference], "apply": true }) };
+        match s.engine_apply(call) {
+            Err(error) => return s.toast("Label not moved", error, false),
+            Ok(None) => return s.toast("Label not moved", "No free place beside this part.", false),
+            Ok(Some(_)) => {}
+        }
+    }
+    let canvas = &mut s.canvases[super::BOARD];
+    canvas.jump_to(([f64::from(center.x), f64::from(center.y)], canvas.viewport()[0].max(1.0) / 30_000_000.0));
+}
+
 fn marked(s: &mut State, name: &str) {
     s.run(Action::RunErc);
     s.wait_for_check();
