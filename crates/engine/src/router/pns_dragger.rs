@@ -15,7 +15,7 @@ use super::pns_link_holder::LinkHolder;
 use super::pns_mouse_trail_tracer::MouseTrailTracer;
 use super::pns_node::{NodeId, World};
 use super::pns_optimizer::{Optimizer, LIMIT_CORNER_COUNT, MERGE_COLINEAR, MERGE_SEGMENTS};
-use super::pns_router::{commit_routing, DM_ARC, DM_CORNER, DM_FREE_ANGLE, DM_SEGMENT, DM_VIA};
+use super::pns_router::{commit_routing, DM_ANY, DM_ARC, DM_CORNER, DM_FREE_ANGLE, DM_SEGMENT, DM_VIA};
 use super::pns_routing_settings::PnsMode;
 use super::pns_segment::Segment;
 use super::pns_shove::{Shove, ShoveStatus, SHP_DONT_LOCK_ENDPOINTS, SHP_REVERSED, SHP_SHOVE};
@@ -35,6 +35,7 @@ pub struct Dragger {
     dragged_segment_index: i32,
     drag_status: bool,
     current_mode: PnsMode,
+    manual_walk: bool,
     last_valid_point: V2,
     dragged_items: ItemSet,
     free_angle_mode: bool,
@@ -57,6 +58,7 @@ impl Dragger {
             dragged_segment_index: 0,
             drag_status: false,
             current_mode: PnsMode::MarkObstacles,
+            manual_walk: false,
             last_valid_point: V2::ZERO,
             dragged_items: ItemSet::new(),
             free_angle_mode: false,
@@ -290,6 +292,7 @@ impl Dragger {
         self.last_node = None;
         self.dragged_items.clear();
         self.current_mode = ctx.settings.mode();
+        self.manual_walk = self.mode == DM_ANY && self.current_mode == PnsMode::Walkaround;
         self.free_angle_mode = self.mode & DM_FREE_ANGLE != 0;
         self.force_mark_obstacles_mode = false;
         self.last_valid_point = p;
@@ -712,6 +715,51 @@ impl Dragger {
         self.drag_status
     }
 
+    fn probe_walk(&mut self, ctx: &mut AlgoCtx<'_, '_>, p: V2) -> bool {
+        if p != self.last_valid_point {
+            let sweep = Segment::from_line(ctx.world, &self.dragged_line, Seg::new(self.last_valid_point, p));
+            if ctx.world.check_colliding(self.world, ItemRef::from(&sweep), ANY_T).is_some() {
+                return false;
+            }
+        }
+
+        let previous = self.last_node.take();
+        let items = std::mem::take(&mut self.dragged_items);
+        if self.drag_walkaround(ctx, p)
+            && !self.dragged_items.empty()
+            && ctx.world.check_colliding_set(self.current_node(), &self.dragged_items, ANY_T).is_none()
+        {
+            if let Some(node) = previous {
+                ctx.world.delete_node(node);
+            }
+            self.last_valid_point = p;
+            return true;
+        }
+
+        ctx.world.delete_node(self.last_node.take().expect("walkaround creates a branch"));
+        self.last_node = previous;
+        self.dragged_items = items;
+        self.drag_status = previous.is_some();
+        false
+    }
+
+    fn walk_to_boundary(&mut self, ctx: &mut AlgoCtx<'_, '_>, p: V2) -> bool {
+        if !self.probe_walk(ctx, p) {
+            let mut blocked = p;
+            for _ in 0..32 {
+                let valid = self.last_valid_point;
+                let mid = V2::new(valid.x.midpoint(blocked.x), valid.y.midpoint(blocked.y));
+                if mid == valid || mid == blocked {
+                    break;
+                }
+                if !self.probe_walk(ctx, mid) {
+                    blocked = mid;
+                }
+            }
+        }
+        self.drag_status
+    }
+
     pub fn fix_route(&mut self, ctx: &mut AlgoCtx<'_, '_>, force_commit: bool) -> bool {
         let node = self.current_node();
 
@@ -729,6 +777,10 @@ impl Dragger {
             return false;
         }
 
+        if self.manual_walk && matches!(self.mode, DM_CORNER | DM_SEGMENT) {
+            return false;
+        }
+
         self.drag(ctx, self.last_valid_point);
         let node = self.current_node();
 
@@ -742,6 +794,10 @@ impl Dragger {
 
     pub fn drag(&mut self, ctx: &mut AlgoCtx<'_, '_>, p: V2) -> bool {
         self.mouse_trail_tracer.add_trail_point(p);
+
+        if self.manual_walk && matches!(self.mode, DM_CORNER | DM_SEGMENT) {
+            return self.walk_to_boundary(ctx, p);
+        }
 
         let first_drag = self.last_node.is_none();
 

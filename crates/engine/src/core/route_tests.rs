@@ -931,3 +931,6 @@ pub(super) fn a_loan_job_stops_at_its_first_error_and_a_plugin_draft_lends_no_to
     idle.abort_draft(draft);
     assert!(idle.lend_route_start().is_some(), "after the draft the tool lends again");
 }
+
+#[path = "route_drag_tests.rs"]
+mod drag;

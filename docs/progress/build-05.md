@@ -1,0 +1,7 @@
+# 05 · Manual trace drop
+
+The recorded endpoint replay saved 15.1, 16, 17, 17.4, 17.5 and 15 mm for the same 18 mm request. The manual Walkaround path now checks a trace-width sweep from the previous valid cursor and probes the attempted geometry on sibling branches. At most 32 integer bisections follow a failed probe. The winning branch stays in the active tool until fix. The engine expires the tool when the board track storage changes and ends it before edits and undo. Replay mode 0, free angle, arcs, force handling and the automatic router retain their original paths.
+
+Static evidence on the Mac: 71 worktrees checked, no matching paths. git diff --check and rustfmt --edition 2024 --emit stdout on pns_dragger.rs and route_drag_tests.rs passed. No build or runtime result here.
+
+On the PC batch seat with its assigned environment run `blaze test -p kelvin-engine --lib drag`. For red, set self.manual_walk = false in Dragger::start and repeat the boundary test. For stale red, bypass end_route in Engine::apply_with and the tool invalidation on edit in the disposable test tree. Restore before green. Inspect the preview vertices, all six approaches, direct jump, overshoot, saved reopen and one undo. Run `python3 docs/audit/2026-12-12/routing.py --kelvin "$KELVIN_BIN"` with the owner's audit files and inspect all 18 observations. The first six must agree at or beyond 17.5 mm and short of 18. App readout, keyboard and dense-board timing remain with integration.
