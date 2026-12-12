@@ -304,7 +304,7 @@ fn active_layer_name(s: &State) -> Option<String> {
 
 pub fn start(s: &mut State, kind: Kind) {
     let footprint = s.ui.view == View::Footprint && s.footprint_editor.open.is_some() && footprint_kind(kind);
-    if !(s.ui.view == View::Board || footprint) || s.engine.is_none() {
+    if !(s.ui.view == View::Board || footprint) || s.engine.is_none() || s.refused_while_autorouting() {
         return;
     }
     if kind == Kind::Via {

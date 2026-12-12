@@ -1,6 +1,7 @@
 mod chord;
 mod dispatch;
 mod lookup;
+pub(super) mod differs;
 mod platform;
 pub mod editor;
 
@@ -8,7 +9,6 @@ use std::{collections::HashMap, path::{Path, PathBuf}};
 
 use kelvin_engine::action::hotkey_store::HotkeyStore;
 use kelvin_engine::action::hotkeys_basic::*;
-use kelvin_engine::action::action_manager::FrameType;
 use kelvin_engine::action::{BoundAction, default_bindings, find_action};
 use kelvin_engine::project::user_settings_dir;
 use rune::{KeyPlatform, Keybind};
@@ -17,7 +17,7 @@ pub use chord::kicad_chord;
 pub use lookup::pcb_action_named;
 pub(super) use lookup::{KeyHit, KeySource, action_named, differing};
 use super::{State, tools::edit_keys::Edit};
-pub use platform::{MAC_RESERVED, alt_name, kicad_caps, mod_name, session_settings_dir};
+pub use platform::{MAC_RESERVED, alt_name, kicad_caps, mod_name, needs_fn, session_settings_dir};
 use platform::{save_preset_in, saved_preset_in};
 use crate::dialogs::session_only;
 use crate::update_notice::{remember_in, section};
@@ -833,9 +833,9 @@ const ROWS: &[Row] = &[
     Row(Action::SaveAll, "common.Control.saveAll", "", "File", Scope::Everywhere, ""),
     Row(Action::ExpandAll, "common.Control.expandAll", "", "View", Scope::Everywhere, ""),
     Row(Action::CollapseAll, "common.Control.collapseAll", "", "View", Scope::Everywhere, ""),
-    Row(Action::ZoomFit, "common.Control.zoomFitScreen", "", "View", Scope::Everywhere, "shift+1"),
+    Row(Action::ZoomFit, "common.Control.zoomFitScreen", "", "View", Scope::Everywhere, "mod+0, shift+1"),
     Row(Action::ZoomSelection, "common.Control.zoomFitSelection", "", "View", Scope::Everywhere, "shift+2"),
-    Row(Action::ZoomIn, "common.Control.zoomIn", "", "View", Scope::Everywhere, "mod+equal"),
+    Row(Action::ZoomIn, "common.Control.zoomIn", "", "View", Scope::Everywhere, "mod+plus, mod+equal"),
     Row(Action::ZoomOut, "common.Control.zoomOut", "", "View", Scope::Everywhere, "mod+minus"),
     Row(Action::ToggleUnits, "common.Control.toggleUnits", "", "View", Scope::Everywhere, "mod+u"),
     Row(Action::InchUnits, "common.Control.imperialUnits", "", "View", Scope::Everywhere, ""),
@@ -950,8 +950,8 @@ const ROWS: &[Row] = &[
     Row(Action::DrawRadialDimension, "pcbnew.InteractiveDrawing.radialDimension", "", "Place", Scope::Board, ""),
     Row(Action::DrawLeader, "pcbnew.InteractiveDrawing.leader", "", "Place", Scope::Board, ""),
     Row(Action::DrawArcPosture, "pcbnew.InteractiveDrawing.arcPosture", "", "Place", Scope::Board, "slash"),
-    Row(Action::DrawWidthUp, "pcbnew.InteractiveDrawing.incWidth", "", "Place", Scope::Board, "bracketright"),
-    Row(Action::DrawWidthDown, "pcbnew.InteractiveDrawing.decWidth", "", "Place", Scope::Board, "bracketleft"),
+    Row(Action::DrawWidthUp, "pcbnew.InteractiveDrawing.incWidth", "", "Place", Scope::Board, "mod+plus, bracketright"),
+    Row(Action::DrawWidthDown, "pcbnew.InteractiveDrawing.decWidth", "", "Place", Scope::Board, "mod+minus, bracketleft"),
     Row(Action::DrawDeleteLastPoint, "pcbnew.InteractiveDrawing.deleteLastPoint", "", "Place", Scope::Board, "backspace"),
     Row(Action::DrawCloseOutline, "pcbnew.InteractiveDrawing.closeOutline", "", "Place", Scope::Board, ""),
     Row(Action::DrawDimensionArrows, "pcbnew.InteractiveDrawing.changeDimensionArrows", "", "Place", Scope::Board, ""),
@@ -1159,7 +1159,7 @@ const ROWS: &[Row] = &[
     Row(Action::FindNext, "common.Interactive.findNext", "", "Edit", Scope::Everywhere, "f3"),
     Row(Action::FindPrevious, "common.Interactive.findPrevious", "", "Edit", Scope::Everywhere, "shift+f3"),
     Row(Action::FindNextMarker, "common.Interactive.findNextMarker", "", "Edit", Scope::Schematic, "mod+shift+f3"),
-    Row(Action::ViewGerber, "kicad.Control.viewGerbers", "", "View", Scope::Everywhere, "mod+3"),
+    Row(Action::ViewGerber, "kicad.Control.viewGerbers", "", "View", Scope::Everywhere, "mod+g, mod+3"),
     Row(Action::GerbOpenAutodetected, "gerbview.Control.openAutodetected", "", "File", Scope::Gerber, "mod+o"),
     Row(Action::GerbOpenGerber, "gerbview.Control.openGerber", "", "File", Scope::Gerber, ""),
     Row(Action::GerbOpenDrill, "gerbview.Control.openDrillFile", "", "File", Scope::Gerber, ""),
@@ -1249,7 +1249,7 @@ const ROWS: &[Row] = &[
     Row(Action::V3dFetchModels, "kelvin.3DViewer.fetchStockModels", "Get missing 3D models from KiCad's library", "3D", Scope::Viewer3d, ""),
     Row(Action::V3dZoomInCenter, "common.Control.zoomInCenter", "", "3D", Scope::Everywhere, ""),
     Row(Action::V3dZoomOutCenter, "common.Control.zoomOutCenter", "", "3D", Scope::Everywhere, ""),
-    Row(Action::ZoomRedraw, "common.Control.zoomRedraw", "", "View", Scope::Everywhere, "f5"),
+    Row(Action::ZoomRedraw, "common.Control.zoomRedraw", "", "View", Scope::Everywhere, "mod+r, f5"),
     Row(Action::V3dPresetSwitcher, "kelvin.Shell.layerPresetSwitcher3d", "Switch layer preset", "3D", Scope::Viewer3d, "ctrl+tab"),
     Row(Action::V3dViewportSwitcher, "kelvin.Shell.viewportSwitcher3d", "Switch viewport", "3D", Scope::Viewer3d, "alt+tab"),
     Row(Action::V3dViewportSwitcher, "kelvin.Shell.viewportSwitcher3d", "Switch viewport", "3D", Scope::Viewer3d, "ctrl+shift+tab"),
@@ -1503,17 +1503,6 @@ pub struct Keymap {
     by_chord: HashMap<String, Vec<KeyHit>>,
 }
 
-fn frame_of(area: Area) -> Option<FrameType> {
-    match area {
-        Area::Board => Some(FrameType::PcbEditor),
-        Area::Schematic => Some(FrameType::Sch),
-        Area::Symbol => Some(FrameType::SchSymbolEditor),
-        Area::Gerber => Some(FrameType::Gerber),
-        Area::DrawingSheet => Some(FrameType::PlEditor),
-        Area::Manager | Area::Viewer3d => None,
-    }
-}
-
 impl Keymap {
     pub fn new(preset: Preset) -> Keymap {
         Keymap::in_settings_dir(preset, user_settings_dir().as_deref())
@@ -1547,6 +1536,12 @@ impl Keymap {
                     let chords: Vec<String> = [primary, alternate].into_iter().filter_map(kicad_chord).collect();
                     let spec = if chords.is_empty() { "none".to_owned() } else { chords.join(", ") };
                     keys = Keybind::new(&spec);
+                }
+                if matches!(action, Action::RepeatItem | Action::Command("pcbnew.PointEditor.addCorner")) {
+                    keys = keys.on(KeyPlatform::Mac, "f1");
+                }
+                if action == Action::ShowContextMenu {
+                    keys = keys.on(KeyPlatform::Mac, "none");
                 }
                 let keys = platform::mac_keys(action, keys);
                 Binding { action, id, command: command_of(id), name, group, scope, keys }

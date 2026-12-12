@@ -248,6 +248,31 @@ pub fn language_german(s: &mut State) {
     s.ui.query = TextEdit::new("/Sprache");
 }
 
+pub fn panel_preview_dark(s: &mut State) {
+    plugins::scenes::panel_preview(s);
+    s.show_appearance_of_app(crate::theme::Appearance::Cold);
+}
+
+pub fn fab_written_dark(s: &mut State) {
+    plugins::scenes::fab_written(s);
+    s.show_appearance_of_app(crate::theme::Appearance::Cold);
+}
+
+pub fn assembly_dark(s: &mut State) {
+    plugins::scenes::assembly(s);
+    s.show_appearance_of_app(crate::theme::Appearance::Cold);
+}
+
+pub fn proposal_dark(s: &mut State) {
+    plugins::scenes::proposal(s);
+    s.show_appearance_of_app(crate::theme::Appearance::Cold);
+}
+
+pub fn form_dark(s: &mut State) {
+    plugins::scenes::form(s);
+    s.show_appearance_of_app(crate::theme::Appearance::Cold);
+}
+
 pub fn nets_scene(s: &mut State) {
     s.set_view(View::Board);
     s.appearance.tab = layers_panel::appearance::Tab::Nets;

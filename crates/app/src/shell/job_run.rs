@@ -6,6 +6,9 @@ use std::time::{Duration, SystemTime};
 use kelvin_engine::pcb::export::Severity;
 use kelvin_engine::pcb::export::jobs::JobOutcome;
 
+use super::checks::Checks;
+use super::State;
+
 pub type Written = (Vec<String>, Vec<String>);
 
 pub fn started() -> SystemTime {
@@ -35,4 +38,34 @@ pub fn finish(outcome: JobOutcome, directory: &Path, started: SystemTime, file: 
         None => written_since(directory, started),
     };
     Ok((files, texts(Severity::Warning)))
+}
+
+pub(super) struct DrcNotice {
+    pub sentence: String,
+    pub run_drc: bool,
+}
+
+pub(super) fn wants_notice(job: &str, format: Option<&str>) -> bool {
+    match job {
+        "pcb.plot" | "pcb.drill" | "pcb.position" => true,
+        "pcb.export_3d" => matches!(format, Some("STEP" | "STPZ")),
+        _ => false,
+    }
+}
+
+pub(super) fn drc_notice(checks: &Checks, revision: u64) -> Option<DrcNotice> {
+    if checks.never_ran() {
+        return Some(DrcNotice { sentence: "DRC has not run on this board yet. Run DRC from the Inspect menu.".to_owned(), run_drc: true });
+    }
+    if checks.stale(revision) {
+        return Some(DrcNotice { sentence: "DRC has not run since your last edit. Run DRC from the Inspect menu.".to_owned(), run_drc: true });
+    }
+    let errors = checks.drc.as_ref().map_or(0, |finished| finished.markers.errors);
+    let noun = if errors == 1 { "error" } else { "errors" };
+    (errors > 0).then(|| DrcNotice { sentence: format!("DRC shows {errors} {noun}."), run_drc: false })
+}
+
+pub(super) fn notice_for(s: &State) -> Option<DrcNotice> {
+    let revision = s.engine.as_ref()?.revision();
+    drc_notice(&s.checks, revision)
 }

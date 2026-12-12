@@ -14,6 +14,7 @@ use super::pcb_route_auto::{AUTOROUTE, Plan, Routed, keep, route};
 use super::{CommandError, Engine, Stamp};
 use crate::kiid::Kiid;
 use crate::pcb::board::Board;
+use crate::progress_reporter::ProgressReporter;
 use crate::pcb::track::BoardTrack;
 
 pub struct AutorouteInput {
@@ -72,12 +73,12 @@ pub(super) const MERGE_AUTOROUTED: CommandDef = CommandDef {
     run: merge_autorouted,
 };
 
-fn merge_autorouted(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
+fn merge_autorouted(commit: &mut Commit, _args: &Args) -> Result<(), CommandError> {
     let routed = commit.take_pending_autoroute().ok_or_else(|| CommandError::Refused("no autoroute result waits".to_string()))?;
     let stale = !routed.changes.is_empty() && commit.design().pcb().zones.iter().any(|zone| zone.is_filled && !zone.is_rule_area);
     keep(commit, routed)?;
     if stale {
-        return super::commands::zone_fill(commit, args);
+        return super::commands::fill_zones(commit, ProgressReporter::new(1));
     }
     Ok(())
 }
