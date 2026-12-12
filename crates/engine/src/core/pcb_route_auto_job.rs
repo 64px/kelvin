@@ -44,8 +44,11 @@ impl Engine {
         let Some((_, board)) = &self.design().board else {
             return Err(CommandError::Refused("the design has no board".to_string()));
         };
-        let inputs = RouterInputs::of(self.design(), self.project.as_ref(), None, None);
+        let mut inputs = RouterInputs::of(self.design(), self.project.as_ref(), None, None);
         let intent = super::pcb_route_intent::DesignIntent::read(self.design(), &inputs, &args)?;
+        if let Some(intent) = &intent {
+            inputs.add_clearance_rules(&intent.clearance_rules(&args)?);
+        }
         Ok(AutorouteInput { args, intent, file: self.design().file(DocId::Board).to_path_buf(), board: board.clone(), inputs, of: self.stamp() })
     }
 

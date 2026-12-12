@@ -60,6 +60,7 @@ pub(super) struct NetSpec {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) struct Sizes {
+    pub(super) explicit_width: bool,
     pub(super) width: i32,
     pub(super) clearance: i32,
     pub(super) via_diameter: i32,
@@ -489,8 +490,10 @@ impl Spec {
         self.rules.with(|engine, expr| {
             let eval = |ty, item, other| engine.eval_rules(expr, ty, Some(item), other, layer);
             let clearance = eval(Clearance, a, None);
+            let width = eval(TrackWidth, a, b);
             Sizes {
-                width: size(engine, &eval(TrackWidth, a, b), fallback.width, min_width),
+                explicit_width: found(engine, &width) && width.parent_rule.is_some_and(|key| !engine.rules[key].is_implicit()),
+                width: size(engine, &width, fallback.width, min_width),
                 clearance: if found(engine, &clearance) && clearance.value.has_min() { clearance.value.min() } else { min_clearance },
                 via_diameter: size(engine, &eval(ViaDiameter, via, None), fallback.via_diameter, min_via),
                 via_drill: size(engine, &eval(HoleSize, via, None), fallback.via_drill, min_drill),

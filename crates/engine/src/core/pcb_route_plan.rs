@@ -88,7 +88,7 @@ pub(super) fn describe(board: &Board, plan: &Plan, spec: &mut Spec) -> Value {
                 "net": name(net),
                 "connections": connections,
                 "class": described.map(|net| net.class.as_str()),
-                "width_nm": plan.net_intent(net).map_or(sizes.width, |i| i.width(sizes.width)),
+                "width_nm": plan.net_intent(net).map_or(sizes.width, |i| if sizes.explicit_width { i.width(sizes.width) } else { i.preferred(layer, sizes.width) }),
                 "via_nm": sizes.via_diameter,
                 "partner": described.and_then(|net| net.partner).map(name),
             })
@@ -106,6 +106,7 @@ pub(super) fn describe(board: &Board, plan: &Plan, spec: &mut Spec) -> Value {
     let no_copper = plan.connections.iter().flat_map(|connection| [connection.source, connection.target]).filter(|&item| layers_of(board, item).is_empty()).count();
     json!({
         "intent": plan.intent.as_ref().map(|i| i.table(board)),
+        "blocking": plan.intent.as_ref().map_or_else(Vec::new, |i| i.blocking()),
         "connections": plan.connections.len(),
         "nets": nets,
         "layers": layers,

@@ -148,6 +148,9 @@ pub(super) struct FieldStats {
     tight: usize,
     pub(super) ripped: usize,
     lay_ns: u64,
+    widened: bool,
+    retry: bool,
+    pub(super) relaxed: BTreeMap<crate::kiid::Kiid, Value>,
     lay: Lay,
     pub(super) neck: Option<Value>,
     pub(super) narrowing: Option<Value>,
@@ -173,7 +176,20 @@ impl FieldStats {
 
 pub(super) fn field_route(worlds: &mut Worlds, board: &Board, connection: &Connection, layers: &Layers, plan: &Plan, stats: &mut FieldStats) -> Result<Vec<BoardChange>, String> {
     let before = stats.lay_ns;
-    let result = field_attempt(worlds, board, connection, layers, plan, stats);
+    stats.widened = false;
+    let mut result = field_attempt(worlds, board, connection, layers, plan, stats);
+    if let Err(why) = &result && stats.widened && !worlds.job.cancelled() {
+        worlds.clean()?;
+        stats.retry = true;
+        let retry = field_attempt(worlds, board, connection, layers, plan, stats);
+        stats.retry = false;
+        if let Ok(changes) = retry {
+            if let Some(track) = changes.iter().find_map(written) {
+                stats.relaxed.insert(track.uuid(), json!({"net":board.net_name(connection.net), "what":"inferred width", "why":why}));
+            }
+            result = Ok(changes);
+        }
+    }
     if stats.lay_ns > before {
         stats.lay.per_connection.push(stats.lay_ns - before);
     }
@@ -218,7 +234,11 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
     let class_width = at_target.map_or(at_source.0, |sizes| at_source.0.min(sizes.0));
     let (diameter, drill) = at_target.filter(|sizes| sizes.1 < at_source.1).map_or((at_source.1, at_source.2), |sizes| (sizes.1, sizes.2));
     let intent = plan.net_intent(connection.net);
-    let class_width = intent.map_or(class_width, |i| i.width(class_width)).max(board_min);
+    let base_width = intent.map_or(class_width, |i| i.width(class_width)).max(board_min);
+    let prefer = intent.filter(|i| !stats.retry && i.preferred(first, base_width) > base_width);
+    let preferred = prefer.filter(|_| !worlds.rules.is_some_and(|rules| rules.borrow_mut().sizes(connection.net, first, connection.from).explicit_width));
+    let class_width = preferred.map_or(base_width, |i| i.preferred(first, base_width));
+    stats.widened |= class_width > base_width;
     let floor = intent.map_or(board_min, |i| i.width(board_min)).max(board_min);
     let narrow = exit_width(&mut worlds.tool, connection, layers, &route_layers, class_width, floor.max(class_width / 2));
     let width = narrow.map_or(class_width, |(width, _)| width);
@@ -244,6 +264,7 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
     let sized = rules.filter(|rules| rules.borrow().sizes_vary()).map(|rules| (rules, rules.borrow_mut().reference(connection.net, first, connection.from)));
     let area = |layer: PcbLayerId, at: V2| {
         let (width, diameter, drill) = sized.map_or((width, diameter, drill), |(rules, reference)| rules.borrow_mut().fit(connection.net, layer, at, reference, (width, diameter, drill)));
+        let width = intent.map_or(width, |i| i.width(width)).max(board_min);
         field::Fit { width, diameter, drill, via: (diameter, drill) }
     };
     let banning = rules.filter(|rules| rules.borrow().has_disallows());

@@ -165,6 +165,7 @@ pub(super) const AUTOROUTE: CommandDef = CommandDef {
         ArgDef::new("max_seconds", ArgKind::Integer, "Stop searching after this many seconds, then check and keep what is routed. 0 means no limit. A stopped run is not repeatable: the result then depends on the machine.").default("0"),
         ArgDef::new("check", ArgKind::Text, "full: after the search, run the whole design rule check on the refilled result and list the new violations of codes the search does not guarantee in warnings. fast: skip that run.").values(&["full", "fast"]).default(r#""full""#),
         ArgDef::new("intent", ArgKind::Bool, "Use inferred routing priorities and constraints.").default("true"),
+        ArgDef::new("confirm_hv", ArgKind::Texts, "Confirm possible high-voltage nets for this run."),
         ArgDef::new("intent_rev", ArgKind::Text, "Require the revision returned by board.autoroute_intent."),
         ArgDef::new("intent_overrides", ArgKind::Json, "Per-net overrides for role, skip, protect, soft, width_mm, min_width_mm and max_skew_mm."),
         ArgDef::new("plan_only", ArgKind::Bool, "Read the board and the rules and report what a run would route and how, without searching or changing anything.").default("false"),
@@ -450,7 +451,17 @@ fn try_connection(worlds: &mut Worlds, board: &Board, connection: &Connection, l
         }
         worlds.tool.reset_sizes();
         worlds.tool.set_mode(mode);
+        let chosen = worlds.tool.size_choice();
+        if let Some(intent) = plan.net_intent(connection.net).filter(|i| i.min_width_nm.is_some() || i.width_nm.is_some()) {
+            let sizes = worlds.rules.expect("a planned connection has a spec").borrow_mut().sizes(connection.net, variant.layer, connection.from);
+            let width = intent.width(sizes.width).max(worlds.tool.board_min_track_width());
+            worlds.tool.change_sizes(|choice| {
+                choice.use_custom_sizes(Some(width), None, None);
+                choice.use_connected_track_width = false;
+            });
+        }
         let attempt = start_variant(&mut worlds.tool, connection, &variant).and_then(|()| finish_variant(&mut worlds.tool, connection, &variant));
+        worlds.tool.change_sizes(|choice| *choice = chosen);
         match attempt {
             Ok(()) => {
                 let changes = worlds.tool.take_changes();
@@ -548,7 +559,7 @@ fn autoroute(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let job = commit.run_job_arc();
     job.restart(u64::try_from(args.int("max_seconds")).ok().filter(|&seconds| seconds > 0).map(std::time::Duration::from_secs));
     let mut plan = Plan::read(&board.1, design.file(DocId::Board), args)?;
-    let inputs = RouterInputs::of(commit.design(), commit.project(), None, None);
+    let mut inputs = RouterInputs::of(commit.design(), commit.project(), None, None);
     let base = commit.design().pcb().clone();
     plan.set_intent(&base, DesignIntent::read(commit.design(), &inputs, args)?);
     if args.bool("plan_only") {
@@ -556,7 +567,9 @@ fn autoroute(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
         commit.output(describe(&base, &plan, &mut spec));
         return Ok(());
     }
-    let tool = if plan.shove {
+    let clearance = plan.intent.as_ref().map(|i| i.clearance_rules(args)).transpose()?.unwrap_or_default();
+    inputs.add_clearance_rules(&clearance);
+    let tool = if plan.shove && clearance.is_empty() {
         Some(command_tool(commit)?)
     } else {
         drop(commit.take_route_tool());
@@ -568,7 +581,7 @@ fn autoroute(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     if stale {
         return fill_zones(commit, ProgressReporter::new(1));
     }
-    if let Some(tool) = tool {
+    if let Some(tool) = tool.filter(|_| clearance.is_empty()) {
         commit.give_route_tool(tool);
     }
     Ok(())
@@ -815,7 +828,7 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
         close_open_lengths(plan, base_board, inputs, &windows, &mut laid, &mut closed, job);
         laid.tool = None;
     }
-    let Laid { mut log, mut failed, passes, spent, stages, necks, field: field_stats, per_connection, rebuilt, mut tool } = laid;
+    let Laid { mut log, mut failed, passes, spent, stages, necks, field: mut field_stats, per_connection, rebuilt, mut tool } = laid;
     let mut fills = checkpoints.fills;
     let mut pairs = if plan.pairs && !job.cancelled() {
         job.set_phase(Phase::Tuning);
@@ -918,6 +931,8 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
     let mut output = serde_json::to_value(report).map_err(|error| CommandError::Refused(error.to_string()))?;
     if let Some(intent) = &plan.intent {
         output["intent"] = intent.summary();
+        output["intent"]["relaxed"] = Value::Array(changes.iter().filter_map(super::pcb_route_limits::written)
+            .filter_map(|track| field_stats.relaxed.remove(&track.uuid())).collect());
     }
     Ok((Routed { changes, output }, tool))
 }

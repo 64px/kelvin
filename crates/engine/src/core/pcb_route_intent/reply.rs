@@ -36,6 +36,9 @@ impl DesignIntent {
                     "net":row.name, "role":row.role, "confidence":row.confidence, "evidence":row.evidence, "hard":row.hard,
                     "tier":row.tier, "protect":row.protect, "skip":row.skip, "pair_mate":row.pair_mate.map(|net|board.net_name(net)),
                     "max_skew_mm":row.max_skew_nm.map(|v| v as f64 / 1e6), "forbid_plane_split":row.forbid_plane_split,
+                    "current_a":row.sizing.current_a, "min_vias_per_jump":row.sizing.min_vias_per_jump,
+                    "preferred_width_mm":row.sizing.widths.iter().map(|(&layer,&width)|(board.layer_name(layer),f64::from(width)/1e6)).collect::<BTreeMap<_,_>>(),
+                    "clearance_mm":row.sizing.clearance_nm.map(|v| f64::from(v)/1e6),
                     "voltage":row.voltage, "width_mm":row.width_nm.map(|v| f64::from(v)/1e6), "min_width_mm":row.min_width_nm.map(|v| f64::from(v)/1e6)
                 })
             })
@@ -67,7 +70,7 @@ impl DesignIntent {
         let mut reply = json!({
             "intent_rev": self.revision, "board_only":self.board_only, "layers":layers.into_iter().map(shown).collect::<Vec<_>>(),
             "plane_layers":planes.into_iter().map(shown).collect::<Vec<_>>(), "total_nets":self.nets.len(),
-            "role_counts":counts, "warnings":warnings,"nets":[],"decoupling":[], "next_cursor":null
+            "role_counts":counts, "blocking":self.blocking(), "warnings":warnings,"nets":[],"decoupling":[], "next_cursor":null
         });
         let cap = if args.bool("full") { 32768 } else { 8192 };
         let mut used = reply.to_string().len();

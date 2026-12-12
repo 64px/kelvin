@@ -8,8 +8,9 @@ struct Override {
     min_width_mm: Option<f64>,
     width_mm: Option<f64>,
     max_skew_mm: Option<f64>,
+    current_a: Option<f64>,
     #[serde(default)]
-    protect: bool,
+    protect: Option<bool>,
     #[serde(default)]
     skip: bool,
     #[serde(default)]
@@ -42,7 +43,12 @@ pub(super) fn apply(board: &Board, nets: &mut BTreeMap<i32, NetIntent>, value: O
         } else if entry.soft {
             row.classify(row.role, row.confidence, true);
         }
-        row.protect = entry.protect;
+        row.demoted = entry.soft;
+        if entry.current_a.is_some_and(|a| !a.is_finite() || a <= 0.0) {
+            return Err(invalid("current_a must be a positive number"));
+        }
+        row.sizing.current_a = entry.current_a;
+        row.protect = entry.protect.unwrap_or(row.role == NetRole::RfProtected);
         row.skip = entry.skip;
         row.min_width_nm = entry.min_width_mm.map(length).transpose()?;
         row.width_nm = entry.width_mm.map(length).transpose()?;

@@ -449,7 +449,12 @@ fn fill_breaches(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &[Entry]
 
 pub(super) fn breaches(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &[Entry], fills: &mut BaseFills, job: &Job) -> Vec<(usize, Breach)> {
     fills.timing.calls += 1;
-    let found = breaches_of(plan, base_board, inputs, log, fills, job);
+    let mut found = breaches_of(plan, base_board, inputs, log, fills, job);
+    if found.is_empty() && job.stop() == Stop::Run && inputs.original_rules.is_some() {
+        let original = inputs.with_board_rules();
+        let mut baseline = BaseFills::default();
+        found = breaches_of(plan, base_board, &original, log, &mut baseline, job);
+    }
     if job.stop() != Stop::Run {
         return vec![(0, Breach { reason: String::new(), items: Vec::new(), remedy: Remedy::Discarded })];
     }

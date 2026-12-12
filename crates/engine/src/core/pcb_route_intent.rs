@@ -22,6 +22,7 @@ use super::{CommandError, Design};
 mod evidence;
 mod merge;
 mod reply;
+mod sizing;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Ord, PartialOrd)]
 #[serde(rename_all = "snake_case")]
@@ -46,7 +47,7 @@ struct Evidence {
     weight: f32,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug)]
 pub(super) struct NetIntent {
     pub(super) net: i32,
     name: String,
@@ -63,6 +64,8 @@ pub(super) struct NetIntent {
     pub(super) hard: bool,
     pub(super) min_width_nm: Option<i32>,
     pub(super) width_nm: Option<i32>,
+    sizing: sizing::Sizing,
+    demoted: bool,
 }
 
 #[derive(Debug)]
@@ -105,6 +108,7 @@ impl DesignIntent {
         let decoupling = decoupling_pairs(board, &rails, &parts);
         let mut nets = evidence::infer(design, inputs, board, &rails, &parts);
         let overridden = merge::apply(board, &mut nets, args.opt_json("intent_overrides"))?;
+        sizing::apply(board, inputs, &mut nets);
         let mut intent = Self { nets, decoupling, board_only: design.schematic.is_none(), overridden, revision: String::new() };
         let table = intent.table(board);
         let digest = serde_json::to_vec(&(&table, intent.pairs(board), args.opt_json("intent_overrides"))).map_err(|e| CommandError::Refused(e.to_string()))?;

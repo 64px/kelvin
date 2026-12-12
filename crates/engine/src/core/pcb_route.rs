@@ -149,6 +149,7 @@ pub(super) struct RouterInputs {
     project_file: Option<ProjectFile>,
     auto_track_width: bool,
     rules: Option<RulesText>,
+    pub(super) original_rules: Option<RulesText>,
     board_file: PathBuf,
     size_choice: Option<SizeChoice>,
     layer_pairs: Option<LayerPairSettings>,
@@ -171,10 +172,32 @@ impl RouterInputs {
             project_file: project.map(|p| p.file.clone()),
             auto_track_width: auto_track_width(project),
             rules: Some(design.rules_source().to_owned()),
+            original_rules: None,
             board_file: design.file(DocId::Board).to_path_buf(),
             size_choice,
             layer_pairs,
         }
+    }
+
+    pub(super) fn with_board_rules(&self) -> Self {
+        let mut original = self.clone();
+        if let Some(rules) = original.original_rules.take() {
+            original.rules = Some(rules);
+        }
+        original
+    }
+
+    pub(super) fn add_clearance_rules(&mut self, extra: &str) {
+        if extra.is_empty() {
+            return;
+        }
+        self.original_rules = self.rules.clone();
+        let rules = self.rules.as_mut().expect("the router received a rules source");
+        let text = rules.text.get_or_insert_with(String::new);
+        if text.trim().is_empty() {
+            text.push_str("(version 1)");
+        }
+        text.push_str(extra);
     }
 
     pub(super) fn project_file(&self) -> Option<&ProjectFile> {
