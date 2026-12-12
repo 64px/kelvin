@@ -19,6 +19,8 @@ use serde_json::{Value, json};
 use super::geometry::{self, Area, Obstacle, Obstacles, Shape};
 use crate::route_bench::track_length;
 
+mod power;
+
 const SAMPLE_NM: f64 = 250_000.0;
 const MARGIN_CAP: f64 = 3.0;
 const ACUTE_BELOW_DEGREES: f64 = 89.0;
@@ -312,6 +314,7 @@ fn pairs(engine: &Engine, nets: Option<&BTreeSet<i32>>) -> Vec<Value> {
 }
 
 struct Measured {
+    power_error: Option<String>,
     values: BTreeMap<&'static str, f64>,
     layer_mm: BTreeMap<String, f64>,
     pairs: Vec<Value>,
@@ -365,11 +368,12 @@ fn measure(engine: &Engine, clearance: Option<i32>, names: Option<&BTreeSet<Stri
         values.insert("coupled_share", least);
     }
     let lengths = net_lengths(board);
-    Measured { values, layer_mm, pairs: found_pairs, lengths }
+    let power_error = power::measure(engine, nets, &mut values).err();
+    Measured { values, layer_mm, pairs: found_pairs, lengths, power_error }
 }
 
 fn relative(result: &mut Measured, designer: &Measured, open: &BTreeSet<String>) {
-    for (name, of) in [("bend_ratio", "bend_count"), ("diag_cross_ratio", "courtyard_diagonal_crossing_mm"), ("length_ratio", "length_mm"), ("via_ratio", "via_count")] {
+    for (name, of) in [("decap_loop_ratio", "decap_loop_mm_median"), ("bend_ratio", "bend_count"), ("diag_cross_ratio", "courtyard_diagonal_crossing_mm"), ("length_ratio", "length_mm"), ("via_ratio", "via_count")] {
         if let (Some(&part), Some(&whole)) = (result.values.get(of), designer.values.get(of))
             && let Some(ratio) = super::record::ratio(part, whole)
         {
@@ -389,6 +393,9 @@ fn relative(result: &mut Measured, designer: &Measured, open: &BTreeSet<String>)
 
 fn shown(measured: &Measured) -> Value {
     let mut out = json!(measured.values);
+    if let Some(message) = &measured.power_error {
+        out["power_error"] = json!(message);
+    }
     out["layer_mm"] = json!(measured.layer_mm);
     out["pairs"] = json!(measured.pairs);
     out
