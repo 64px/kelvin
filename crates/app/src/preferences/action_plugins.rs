@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 pcbnew/dialogs/panel_pcbnew_action_plugins.cpp (TransferDataToWindow, TransferDataFromWindow, OnMoveUpButtonClick, OnMoveDownButtonClick, OnReloadButtonClick) and PCB_EDIT_FRAME::GetOrderedActionPlugins of pcbnew/toolbars_pcb_editor.cpp.
 
+use crate::shell::chrome::Cut;
 use rune::{Color, Cursor, El, SurfaceFit, col, el, icon, row, text};
 use rune_kit::Checkbox;
 use serde_json::{Value, json};
@@ -88,7 +89,7 @@ pub fn view(p: &Preferences, c: &Colors) -> El {
     let selected = p.plugin_selected.min(rows.len().saturating_sub(1));
     let python = rows.get(selected).is_some_and(|(entry, _)| p.plugin_python.contains(&entry.path));
     let empty = rows.is_empty().then(|| text("No action plugins are installed. Put them in the scripting folders and press Reload.").font(ty::LABEL).color(c.ink_muted).wrap().px(12.0).py(6.0));
-    let header_cell = |label: &str| text(label.to_owned()).font(ty::LABEL_STRONG).color(c.ink_muted).truncate();
+    let header_cell = |label: &str| Cut::Tail.text(label.to_owned()).font(ty::LABEL_STRONG).color(c.ink_muted);
     let header = row()
         .key("preferences-plugin-header")
         .px(space::ROW_PAD + 12.0)
@@ -121,10 +122,10 @@ pub fn view(p: &Preferences, c: &Colors) -> El {
             .checked(on)
             .label(entry.name.clone())
             .on_press(move |s: &mut State| s.plugin_select(index))
-            .child(row().gap(6.0).items_center().w(NAME_W).child(picture).child(text(entry.name).font(ty::LABEL).color(c.ink).truncate().grow(1.0).min_w(0.0)))
+            .child(row().gap(6.0).items_center().w(NAME_W).child(picture).child(Cut::Middle.text(entry.name).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0)))
             .child(row().w(SHOW_W).child(check))
-            .child(text(entry.class_name).font(ty::LABEL).color(c.ink_muted).w(CLASS_W).truncate())
-            .child(text(entry.description).font(ty::LABEL).color(c.ink_muted).truncate().grow(1.0).min_w(0.0))
+            .child(Cut::Middle.text(entry.class_name).font(ty::LABEL).color(c.ink_muted).w(CLASS_W))
+            .child(Cut::Tail.text(entry.description).font(ty::LABEL).color(c.ink_muted).grow(1.0).min_w(0.0))
     });
     let button = |key: &str, label: &str, on_press: fn(&mut State)| chip(format!("preferences-plugin-{key}"), label.to_owned(), false, c).on_press(on_press);
     let actions = row()
