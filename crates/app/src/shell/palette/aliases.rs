@@ -44,11 +44,18 @@ pub(super) fn best_for_id(s: &State, target: &Target, id: &str, query: &str) -> 
 pub(super) fn command_hits(s: &State, all: Vec<Runnable>, pq: &Query, q: &str, limit: usize) -> Vec<Hit> {
     let mut menus: Vec<Hit> = Vec::new();
     for group in menubar::groups(s, q) {
+        let prefix = format!("{}{}", group.title, menubar::STEP);
         for mut hit in group.hits {
             if matches!(hit.target, Target::Menu(_)) {
                 continue;
             }
-            hit.label = format!("{}{}{}", group.title, menubar::STEP, hit.label);
+            hit.matched.iter_mut().for_each(|at| *at += prefix.len());
+            hit.label.insert_str(0, &prefix);
+            if let Target::Command(action) = hit.target
+                && hit.meta.is_empty()
+            {
+                hit.meta = kicad_words::key_note(s, action).unwrap_or_default();
+            }
             let engine = if matches!(hit.target, Target::Engine(_)) { ENGINE_RANK } else { 0 };
             hit.score += recency(s, &hit.target) - engine;
             menus.push(hit);

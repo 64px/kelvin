@@ -121,14 +121,19 @@ fn typed_key(query: &str) -> Option<TypedKey> {
     (forced || single).then_some(TypedKey { chord, forced })
 }
 
+pub(super) fn key_note(s: &State, action: Action) -> Option<String> {
+    if s.keymap.preset != Preset::Kelvin {
+        return None;
+    }
+    let kicads = kicad_caps(s.keymap.binding(action).id);
+    (!kicads.is_empty() && kicads != s.keymap.caps(action)).then(|| format!("KiCad: {}", kicads.join("+")))
+}
+
 pub(super) fn command_meta(s: &State, action: Action, fallback: &str) -> String {
     let Some(mut meta) = menubar::path_of(s, action) else { return fallback.to_owned() };
-    if s.keymap.preset == Preset::Kelvin {
-        let kicads = kicad_caps(s.keymap.binding(action).id);
-        if !kicads.is_empty() && kicads != s.keymap.caps(action) {
-            meta.push_str(" · KiCad: ");
-            meta.push_str(&kicads.join("+"));
-        }
+    if let Some(note) = key_note(s, action) {
+        meta.push_str(" · ");
+        meta.push_str(&note);
     }
     meta
 }
