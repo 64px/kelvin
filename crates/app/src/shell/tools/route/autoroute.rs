@@ -28,7 +28,7 @@ impl AutorouteRun {
         AutorouteRun { job, pairs: Vec::new(), result, finished: Arc::default() }
     }
 
-    pub(super) fn spawned(job: Arc<Job>, pairs: Vec<(String, String)>, result: Receiver<Result<Autorouted, String>>, finished: Arc<AtomicBool>) -> AutorouteRun {
+    pub(in crate::shell::tools) fn spawned(job: Arc<Job>, pairs: Vec<(String, String)>, result: Receiver<Result<Autorouted, String>>, finished: Arc<AtomicBool>) -> AutorouteRun {
         AutorouteRun { job, pairs, result, finished }
     }
 

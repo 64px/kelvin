@@ -135,7 +135,7 @@ pub fn choice(s: &State, key: &str, labels: &[(&'static str, &'static str)], cho
     let c = &s.theme.c;
     let cell = CHOICE_W / labels.len() as f32;
     let mark = el().key(format!("{key}-mark")).pin(Some(chosen as f32 * cell + 2.0), Some(2.0), None, Some(2.0)).w(cell - 4.0).radius(radius::ROW - 2.0).fill(c.active).motion(motion::AT_ONCE);
-    let cells = labels.into_iter().enumerate().map(|(i, (label, tip))| {
+    let cells = labels.iter().enumerate().map(|(i, &(label, tip))| {
         el().key(format!("{key}-{i}"))
             .w(cell)
             .h_full()
