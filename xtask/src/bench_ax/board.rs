@@ -321,36 +321,25 @@ pub fn same_shape(a: &Shape, b: &Shape) -> Result<(), String> {
     }
 }
 
-pub fn board_title(path: &Path) -> Result<String, String> {
-    let source = read(path)?;
-    let root = sexpr::parse(&source).map_err(|e| format!("{}: {e}", path.display()))?;
-    Ok(root.child("title_block").and_then(|block| block.child("title")).map(|title| text_of(title, 0)).unwrap_or_default())
+pub struct BoardSetup {
+    pub title: String,
+    pub layers: Vec<String>,
+    pub stack: Vec<(String, f64)>,
 }
 
-pub fn copper_layer_names(path: &Path) -> Result<Vec<String>, String> {
+pub fn board_setup(path: &Path) -> Result<BoardSetup, String> {
     let source = read(path)?;
     let root = sexpr::parse(&source).map_err(|e| format!("{}: {e}", path.display()))?;
-    Ok(root
-        .child("layers")
-        .into_iter()
-        .flat_map(|layers| layers.children())
-        .map(|layer| text_of(layer, 0))
-        .filter(|name| name.ends_with(".Cu"))
-        .collect())
-}
-
-pub fn dielectric_thicknesses(path: &Path) -> Result<Vec<f64>, String> {
-    let source = read(path)?;
-    let root = sexpr::parse(&source).map_err(|e| format!("{}: {e}", path.display()))?;
-    Ok(root
-        .child("setup")
-        .and_then(|setup| setup.child("stackup"))
-        .into_iter()
-        .flat_map(|stackup| stackup.children())
-        .filter(|layer| layer.name() == "layer" && text_of(layer, 0).starts_with("dielectric"))
-        .filter_map(|layer| layer.child("thickness"))
-        .map(|thickness| number(thickness, 0))
-        .collect())
+    let title = root.child("title_block").and_then(|block| block.child("title")).map(|title| text_of(title, 0)).unwrap_or_default();
+    let layers = root.child("layers").into_iter().flat_map(|layers| layers.children())
+        .map(|layer| text_of(layer, 0)).filter(|name| name.ends_with(".Cu")).collect();
+    let stack = root.child("setup").and_then(|setup| setup.child("stackup"))
+        .into_iter().flat_map(|stackup| stackup.children())
+        .filter(|layer| layer.name() == "layer")
+        .map(|layer| (text_of(layer, 0), layer.child("thickness").map_or(0.0, |t| number(t, 0))))
+        .filter(|(name, _)| name.ends_with(".Cu") || name.starts_with("dielectric"))
+        .collect();
+    Ok(BoardSetup { title, layers, stack })
 }
 
 fn symbol_nodes<'a>(root: &'a List<'a>, name: &str) -> Vec<&'a List<'a>> {

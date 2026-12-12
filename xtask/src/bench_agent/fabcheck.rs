@@ -189,11 +189,11 @@ fn file_matches(answer: &str, wanted: &Wanted) -> bool {
         Fault::MissingLayer => {
             let stem = want.rsplit_once('.').map_or(want.as_str(), |(stem, _)| stem);
             let layer = stem.rsplit('-').next().unwrap_or(stem);
-            [want.as_str(), stem, layer, &layer.replace('_', "."), &layer.replace('_', " ")].iter().filter(|candidate| !candidate.is_empty()).any(|candidate| base.contains(candidate))
+            [want.as_str(), stem, layer, &layer.replace('_', "."), &layer.replace('_', " ")].iter().filter(|candidate| !candidate.is_empty()).any(|candidate| base == *candidate)
         }
         Fault::SwappedMask => {
-            let back = wanted.file.replace("-F_Mask.", "-B_Mask.").to_ascii_lowercase();
-            base == want || base == back || ["f_mask", "f.mask", "b_mask", "b.mask"].iter().any(|token| base.contains(token))
+            let back = want.replace("-f_mask.", "-b_mask.").replace(".gts", ".gbs");
+            base == want || base == back || matches!(base.as_str(), "f_mask" | "f.mask" | "b_mask" | "b.mask")
         }
         _ => base == want,
     }
@@ -206,7 +206,7 @@ pub fn grade(_kicad: &Kicad, work: &Path, seed: &Path, _job: &Job, wanted: &Want
     let named_file = lines.next().unwrap_or("").trim();
     let mut verdicts = vec![
         Verdict::new("fault named", word == wanted.fault.word(), format!("fault.txt first line holds {word:?}, wanted {:?}", wanted.fault.word())),
-        Verdict::new("affected file", file_matches(named_file, wanted), format!("fault.txt second line holds {named_file:?}, fault is in {}", wanted.file)),
+        Verdict::new("affected file", file_matches(named_file, wanted) && lines.next().is_none(), format!("fault.txt second line holds {named_file:?}, fault is in {}", wanted.file)),
     ];
     let mut changed = Vec::new();
     for ext in ["kicad_pro", "kicad_sch", "kicad_pcb"] {
@@ -244,7 +244,15 @@ pub fn grade(_kicad: &Kicad, work: &Path, seed: &Path, _job: &Job, wanted: &Want
 mod tests {
     use super::*;
 
-
+    #[test]
+    fn a_fab_report_must_identify_one_affected_file() {
+        let missing = Wanted { fault: Fault::MissingLayer, file: "board-F_Cu.gtl".into() };
+        assert!(file_matches("F.Cu", &missing));
+        assert!(!file_matches("F.Cu B.Cu F.Mask B.Mask Edge.Cuts", &missing));
+        let swapped = Wanted { fault: Fault::SwappedMask, file: "board-F_Mask.gts".into() };
+        assert!(file_matches("fab/board-B_Mask.gbs", &swapped));
+        assert!(!file_matches("unrelated-F_Mask.gts", &swapped));
+    }
 
     #[test]
     fn every_end_point_of_a_closed_outline_occurs_twice_until_one_segment_breaks() {

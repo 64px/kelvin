@@ -272,7 +272,7 @@ fn dry(plan: &Plan, root: &Path) -> Result<(), String> {
     let family = Family::parse(&first.family)?;
     let variant = super::suite::parse_variant(&first.variant)?;
     let source: Option<PathBuf> = match (family, variant) {
-        (Family::Change | Family::App, _) => Some(super::suite::design_source(plan.change_from.as_deref().ok_or("a change run in a suite needs change_from in the plan")?, &first.arm, variant, first.seed)?),
+        (Family::Change, _) => Some(super::suite::design_source(plan.change_from.as_deref().ok_or("a change run in a suite needs change_from in the plan")?, &first.arm, variant, first.seed)?),
         _ => None,
     };
     let order = Order { family, variant, seed: first.seed, source: source.as_deref(), arm: spec, repeat: first.repeat };

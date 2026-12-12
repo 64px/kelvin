@@ -6,7 +6,7 @@ use kelvin_engine::sexpr::{self, List};
 use serde_json::{Value, json};
 
 use super::design::{self, NetRule, PartRule, Pin};
-use super::spec::{Expect, Family, Job, Variant, glob};
+use super::spec::{Expect, Job, Variant, glob};
 use super::{app, change, fabcheck, library, review, route, setup, sim};
 use crate::bench_ax::board::{Part, Pcb, distance, parse_pcb, text_of};
 use crate::bench_ax::oracle::{self, Report};
@@ -341,7 +341,6 @@ pub(super) fn change_checks(kicad: &Kicad, work: &Path, name: &str, wanted: &cha
 
 pub struct Outcome {
     pub finished: bool,
-    pub family: Family,
     pub rules_exempt: bool,
     pub new_errors: usize,
     pub unconnected: usize,
@@ -409,7 +408,7 @@ pub fn grade(run_dir: &Path, job: &Job, stop: &str) -> Result<Value, String> {
     let new_parity = drc.parity.saturating_sub(base_drc.parity);
     let lib_warnings = (drc.library_warnings() + erc.library_warnings()).saturating_sub(base_drc.library_warnings() + base_erc.library_warnings());
     let rules_exempt = matches!(job.expect, Expect::Review(_) | Expect::Fabcheck(_)) || matches!(&job.expect, Expect::App(wanted) if matches!(wanted.kind, app::Kind::Review(_)));
-    let outcome = Outcome { finished, family: job.family, rules_exempt, new_errors: new_drc.len() + new_erc.len(), unconnected: drc.unconnected, new_parity, structure_ok: structure.iter().all(|v| v.ok) };
+    let outcome = Outcome { finished, rules_exempt, new_errors: new_drc.len() + new_erc.len(), unconnected: drc.unconnected, new_parity, structure_ok: structure.iter().all(|v| v.ok) };
     let pass = outcome.passes();
     let _ = fs::remove_dir_all(&kicad.scratch);
     Ok(json!({
@@ -432,7 +431,7 @@ fn corpus_folder(job: &Job) -> Result<PathBuf, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::bench_agent::spec::{Seeding, fill};
+    use crate::bench_agent::spec::{Family, Seeding, fill};
     use std::collections::BTreeSet;
 
     #[test]

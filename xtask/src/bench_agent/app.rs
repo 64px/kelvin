@@ -1,3 +1,4 @@
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -10,7 +11,6 @@ use super::spec::{Draft, Expect, Job};
 use super::{change, review};
 use crate::bench_ax::Verdict;
 
-
 #[derive(Serialize, Deserialize)]
 pub enum Kind {
     Change(change::Wanted),
@@ -22,9 +22,13 @@ pub struct Wanted {
     pub kind: Kind,
 }
 
+pub fn is_review(rng: &mut Rng) -> bool {
+    rng.flip()
+}
+
 pub fn generate(rng: &mut Rng, source: Option<&Path>) -> Result<Draft, String> {
-    if rng.flip() {
-        let draft = review::generate(rng)?;
+    if is_review(rng) {
+        let draft = review::generate(rng, true)?;
         let Expect::Review(wanted) = draft.expect else { return Err("the review job gave no review expectation".to_string()) };
         Ok(Draft { name: draft.name, prompt: draft.prompt, expect: Expect::App(Wanted { kind: Kind::Review(wanted) }), seeding: draft.seeding })
     } else {
@@ -33,6 +37,13 @@ pub fn generate(rng: &mut Rng, source: Option<&Path>) -> Result<Draft, String> {
         let Expect::Change(wanted) = draft.expect else { return Err("the change job gave no change expectation".to_string()) };
         Ok(Draft { name: draft.name, prompt: draft.prompt, expect: Expect::App(Wanted { kind: Kind::Change(wanted) }), seeding: draft.seeding })
     }
+}
+
+pub fn save_review(work: &Path, answer: &Value) -> Result<(), String> {
+    let Ok(reply) = serde_json::from_str::<Value>(answer.as_str().unwrap_or_default()) else { return Ok(()) };
+    let (Some(report), Some(findings)) = (reply["review"].as_str(), reply["findings"].as_array()) else { return Ok(()) };
+    fs::write(work.join("review.md"), report).map_err(|e| format!("save app review: {e}"))?;
+    crate::bench_ax::write_json(&work.join("findings.json"), &json!(findings))
 }
 
 fn budget_text(budget_usd: f64) -> String {
@@ -65,7 +76,6 @@ pub fn grade(kicad: &Kicad, work: &Path, seed: &Path, job: &Job, wanted: &Wanted
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
 
     #[test]
     fn the_app_launch_uses_the_app_flags_and_a_headless_server() {

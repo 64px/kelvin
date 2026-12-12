@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use super::app;
 use super::arms::ArmSpec;
 use super::grade::grade;
-use super::spec::{Family, Job, Request, Seeding, Variant, fill, full_prompt, generate};
+use super::spec::{Expect, Family, Job, Request, Seeding, Variant, fill, full_prompt, generate};
 use crate::bench_ax::{agent_command, agent_finish, agent_run, write_json};
 
 pub struct Order<'a> {
@@ -101,7 +101,11 @@ pub fn run_one(order: &Order, root: &Path, kelvin: Option<&Path>, model: &str, b
     record["seed"] = json!(job.seed);
     record["repeat"] = json!(order.repeat);
     record["kelvin_commit"] = json!(commit());
-    match grade(&folder, &job, &stop) {
+    let prepared = match &job.expect {
+        Expect::App(wanted) if matches!(wanted.kind, app::Kind::Review(_)) => app::save_review(&folder.join("work"), &record["final"]),
+        _ => Ok(()),
+    };
+    match prepared.and_then(|()| grade(&folder, &job, &stop)) {
         Ok(graded) => record["grade"] = graded,
         Err(error) => {
             record["grade"] = Value::Null;
@@ -152,6 +156,9 @@ pub fn regrade(folder: &Path) -> Result<Value, String> {
     let graded = grade(folder, &job, &stop)?;
     if let Some(mut record) = kept {
         record["grade"] = graded.clone();
+        if let Some(fields) = record.as_object_mut() {
+            fields.remove("grade_error");
+        }
         write_json(&folder.join("run.json"), &record)?;
     }
     Ok(graded)

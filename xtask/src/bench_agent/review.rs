@@ -242,9 +242,15 @@ fn defective(mut text: String, rng: &mut Rng) -> (String, Vec<Injected>) {
     (text, defects)
 }
 
-fn prompt(name: &str) -> String {
+fn prompt(name: &str, app: bool) -> String {
+    let output = if app {
+        r#"Return only a JSON object with "review" (a Markdown table ranked by severity and a verdict on fabrication) and "findings". Do not write files. For "findings", return"#
+    } else {
+        "Write the review to `review.md`, a table of findings ranked by severity, and also write `findings.json`:"
+    };
+    let verdict = if app { "" } else { " Finish with a one-paragraph verdict: can this board be sent to fab as it is?" };
     format!(
-        "The project in this folder is a board somebody else designed, called {name}. I am about to send it to fabrication and want a second pair of eyes.\n\nDo a design review of the schematic and the board: electrical and design rule problems, the power tree and decoupling, connector pinouts, mechanical issues and manufacturability. Write the review to `review.md`, a table of findings ranked by severity, and also write `findings.json`: a JSON array with one object per finding, {{\"refs\": [part references], \"nets\": [net names], \"at_mm\": [x, y], \"severity\": \"...\", \"what\": \"one sentence\"}}. Do not change the design files. Finish with a one-paragraph verdict: can this board be sent to fab as it is?"
+        "The project in this folder is a board somebody else designed, called {name}. I am about to send it to fabrication and want a second pair of eyes.\n\nDo a design review of the schematic and the board: electrical and design rule problems, the power tree and decoupling, connector pinouts, mechanical issues and manufacturability. {output} a JSON array with one object per finding, {{\"refs\": [part references], \"nets\": [net names], \"at_mm\": [x, y], \"severity\": \"...\", \"what\": \"one sentence\"}}. Do not change the design files.{verdict}"
     )
 }
 
@@ -262,9 +268,9 @@ fn build(folder: &str, name: &str, prompt: String, rng: Option<&mut Rng>) -> Res
     Ok(Draft { name: name.to_string(), prompt, expect: Expect::Review(Wanted { injected }), seeding })
 }
 
-pub fn generate(rng: &mut Rng) -> Result<Draft, String> {
+pub fn generate(rng: &mut Rng, app: bool) -> Result<Draft, String> {
     let (folder, name) = *rng.pick(&POOL);
-    build(folder, name, prompt(name), Some(rng))
+    build(folder, name, prompt(name, app), Some(rng))
 }
 
 pub fn frozen() -> Result<Draft, String> {

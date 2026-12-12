@@ -82,7 +82,7 @@ pub fn expected_pads(wanted: &Wanted) -> Vec<(String, (f64, f64), (f64, f64))> {
 }
 
 fn fmt(value: f64) -> String {
-    let text = format!("{value:.2}");
+    let text = format!("{value:.3}");
     text.trim_end_matches('0').trim_end_matches('.').to_string()
 }
 
@@ -126,7 +126,8 @@ pub fn generate(rng: &mut Rng) -> Result<Draft, String> {
         Package::Qfn => {
             let pins = *rng.pick(&[8usize, 12, 16, 20, 24]);
             let n = pins / 4;
-            (pins, 0.5, (n - 1) as f64 * 0.5 + 1.6, [0.8, 0.3], 0.0)
+            let pitch = *rng.pick(&[0.5, 0.65, 0.8]);
+            (pins, pitch, (n - 1) as f64 * pitch + 1.6, [0.8, 0.3], 0.0)
         }
     };
     let prefix = *rng.pick(&["ALPHA", "BRAVO", "CHIP", "DEV", "NODE", "SIG"]);
@@ -202,7 +203,7 @@ fn test_schematic(name: &str, wanted: &Wanted, symbol_text: &str, points: &[(Str
         wanted.part, wanted.library, wanted.part
     ));
     for (index, (_, x, y)) in points.iter().enumerate() {
-        placed.push_str(&format!("\t(no_connect\n\t\t(at {:.4} {:.4})\n\t\t(uuid \"{}\")\n\t)\n", 120.0 + x, 100.0 + y, uuid(310 + index as u32)));
+        placed.push_str(&format!("\t(no_connect\n\t\t(at {:.4} {:.4})\n\t\t(uuid \"{}\")\n\t)\n", 120.0 + x, 100.0 - y, uuid(310 + index as u32)));
     }
     let base = empty_schematic(name);
     let with_lib = base.replacen("\t(lib_symbols)", &format!("\t(lib_symbols\n{symbol_text}\n\t)"), 1);
@@ -224,7 +225,6 @@ pub fn grade(kicad: &Kicad, work: &Path, _seed: &Path, job: &Job, wanted: &Wante
     match &shape {
         Err(reason) => {
             verdicts.push(Verdict::new("footprint pads", false, format!("{} does not load as a footprint: {reason}", footprint_file.display())));
-            false
         }
         Ok(shape) => {
             let mut problems = Vec::new();
@@ -243,18 +243,16 @@ pub fn grade(kicad: &Kicad, work: &Path, _seed: &Path, job: &Job, wanted: &Wante
             }
             if problems.is_empty() {
                 verdicts.push(Verdict::new("footprint pads", true, format!("{} pads at the specified pitch and size", wanted.pins)));
-                true
             } else {
                 verdicts.push(Verdict::new("footprint pads", false, problems.join("; ")));
-                false
             }
         }
-    };
+    }
     load_check(kicad, work, job, wanted, &mut verdicts);
     Ok((verdicts, json!({"pins": wanted.pins, "package": package_name(wanted.package)})))
 }
 
-fn load_check(kicad: &Kicad, work: &Path, job: &Job, wanted: &Wanted, verdicts: &mut Vec<Verdict>) -> bool {
+fn load_check(kicad: &Kicad, work: &Path, job: &Job, wanted: &Wanted, verdicts: &mut Vec<Verdict>) {
     let symbol_file = work.join("libs").join(format!("{}.kicad_sym", wanted.library));
     let footprint_file = work.join("libs").join(format!("{}.pretty", wanted.library)).join(format!("{}.kicad_mod", wanted.part));
     let node = symbol_node(&symbol_file, &wanted.part).ok().flatten();
@@ -262,7 +260,7 @@ fn load_check(kicad: &Kicad, work: &Path, job: &Job, wanted: &Wanted, verdicts: 
     let points = symbol_pin_points(&symbol_file, &wanted.part).unwrap_or_default();
     let (Some(node), Some(placed)) = (node, placed_footprint(&footprint_text, wanted)) else {
         verdicts.push(Verdict::new("loads in KiCad", false, "the symbol or footprint cannot be placed in a test project"));
-        return false;
+        return;
     };
     let node = node.replacen(&format!("\"{}\"", wanted.part), &format!("\"{}:{}\"", wanted.library, wanted.part), 1);
     let scratch = work.parent().map_or_else(|| work.join("lib-scratch"), |parent| parent.join("lib-scratch"));
@@ -279,34 +277,28 @@ fn load_check(kicad: &Kicad, work: &Path, job: &Job, wanted: &Wanted, verdicts: 
     });
     if let Err(reason) = build {
         verdicts.push(Verdict::new("loads in KiCad", false, reason));
-        return false;
+        return;
     }
     let erc = kicad.json(&ERC, &project, &format!("{}.kicad_sch", job.name), "lib-erc");
     let drc = kicad.json(&DRC, &project, &format!("{}.kicad_pcb", job.name), "lib-drc");
-    let mut ok = true;
     match erc {
         Ok(report) => {
             let report = oracle::report(report, "unconnected_items");
             let errors = report.violations.iter().filter(|violation| violation["severity"] == "error").count();
-            ok &= errors == 0 && report.unconnected == 0;
             verdicts.push(Verdict::new("loads in a schematic", errors == 0 && report.unconnected == 0, format!("{errors} ERC errors, {} unconnected", report.unconnected)));
         }
         Err(reason) => {
-            ok = false;
             verdicts.push(Verdict::new("loads in a schematic", false, reason));
         }
     }
     match drc {
         Ok(report) => {
             let errors = errors_of(&report);
-            ok &= errors == 0;
             verdicts.push(Verdict::new("loads on a board", errors == 0, format!("{errors} DRC errors")));
         }
         Err(reason) => {
-            ok = false;
             verdicts.push(Verdict::new("loads on a board", false, reason));
         }
     }
     let _ = fs::remove_dir_all(&scratch);
-    ok
 }

@@ -140,7 +140,12 @@ fn refused_line(text: &str) -> Option<String> {
 }
 
 fn program() -> String {
-    std::env::var("NGSPICE").ok().filter(|value| !value.is_empty()).unwrap_or_else(|| "ngspice".to_string())
+    std::env::var("NGSPICE").ok().filter(|value| !value.is_empty())
+        .or_else(|| std::env::var("KELVIN_NGSPICE").ok().filter(|value| {
+            let path = Path::new(value);
+            cfg!(windows) && path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("exe")) && path.is_file()
+        }))
+        .unwrap_or_else(|| "ngspice".to_string())
 }
 
 fn run_ngspice(scratch: &Path, netlist: &str, wanted: &Wanted) -> Result<Vec<(f64, f64)>, String> {
@@ -230,6 +235,7 @@ pub fn grade(_kicad: &Kicad, work: &Path, _seed: &Path, _job: &Job, wanted: &Wan
     let scratch = work.parent().map_or_else(|| work.join("sim-scratch"), |parent| parent.join("sim-scratch"));
     let measured = match run_ngspice(&scratch, &text, wanted) {
         Ok(points) => crossing(&points),
+        Err(reason) if reason.starts_with("ngspice is not available") => return Err(reason),
         Err(reason) => {
             verdicts.push(Verdict::new("netlist result", false, reason));
             return Ok((verdicts, json!({"answer_hz": wanted.answer_hz, "reported_hz": reported})));
@@ -259,7 +265,7 @@ mod tests {
     use super::*;
 
     #[test]
-    #[ignore = "needs ngspice: set NGSPICE or put the program on PATH"]
+    #[ignore = "needs the independent ngspice program"]
     fn the_sim_answer_matches_the_closed_form_within_5_percent() {
         for seed in 0..20 {
             let mut rng = Rng::new(seed);

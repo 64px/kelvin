@@ -9,7 +9,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::arms;
+use super::{app, arms};
 use super::prng::{Rng, os_seed};
 use super::run::{self, Order};
 use super::spec::{Family, Variant};
@@ -100,6 +100,9 @@ impl Plan {
         for family in &self.families {
             Family::parse(family)?;
         }
+        if self.families.iter().any(|family| family == "app") && !self.arms.iter().any(|arm| arm == "kelvin") {
+            return Err("the app family needs the kelvin arm".into());
+        }
         if self.jobs_per_family == 0 || self.repeats == 0 || self.concurrency == 0 {
             return Err("jobs_per_family, repeats and concurrency must be at least 1".into());
         }
@@ -174,6 +177,9 @@ pub(crate) fn expand(plan: &Plan, root: &Path) -> Result<Vec<Expansion>, String>
     for arm in &plan.arms {
         let canonical = arms::by_name(arm)?.name.to_string();
         for family in &plan.families {
+            if family == "app" && canonical != "kelvin" {
+                continue;
+            }
             for repeat in 0..plan.repeats as u64 {
                 for seed in &seeds[family] {
                     runs.push(Expansion { arm: canonical.clone(), family: family.clone(), variant: variant.clone(), seed: *seed, repeat });
@@ -212,15 +218,23 @@ pub(crate) fn design_source(change_from: &Path, arm: &str, variant: Variant, see
     found.into_iter().next().ok_or_else(|| format!("no finished design run with seed {seed} under {} for arm {arm}", change_from.display()))
 }
 
+fn source_for(expansion: &Expansion, family: Family, variant: Variant, ctx: &Ctx) -> Result<Option<PathBuf>, String> {
+    match (family, variant) {
+        (_, Variant::Sealed) => ctx.sealed.clone().map(Some).ok_or_else(|| "a sealed suite needs sealed in the plan".into()),
+        (Family::App, Variant::Generated) if app::is_review(&mut Rng::new(expansion.seed)) => Ok(None),
+        (Family::Change | Family::App, Variant::Generated) => {
+            let root = ctx.change_from.as_deref().ok_or("a change run needs change_from in the plan (the root holding the finished design runs)")?;
+            design_source(root, &expansion.arm, variant, expansion.seed).map(Some)
+        }
+        _ => Ok(None),
+    }
+}
+
 pub(crate) fn real_runner(expansion: &Expansion, root: &Path, ctx: &Ctx) -> Result<Value, String> {
     let spec = arms::by_name(&expansion.arm)?;
     let family = Family::parse(&expansion.family)?;
     let variant = parse_variant(&expansion.variant)?;
-    let source: Option<PathBuf> = match (family, variant) {
-        (Family::Change | Family::App, _) => Some(design_source(ctx.change_from.as_deref().ok_or("a change run in a suite needs change_from in the plan (the root holding the finished design runs)")?, &expansion.arm, variant, expansion.seed)?),
-        (_, Variant::Sealed) => Some(ctx.sealed.clone().ok_or("a sealed suite needs sealed in the plan (the folder of the sealed specs)")?),
-        _ => None,
-    };
+    let source = source_for(expansion, family, variant, ctx)?;
     let order = Order { family, variant, seed: expansion.seed, source: source.as_deref(), arm: spec, repeat: expansion.repeat };
     run::run_one(&order, root, ctx.kelvin.as_deref(), &ctx.model, ctx.budget_usd, ctx.timeout)
 }
@@ -560,11 +574,7 @@ fn execute_inner(args: &[&str]) -> Result<ExitCode, String> {
             let spec = arms::by_name(&first.arm)?;
             let family = Family::parse(&first.family)?;
             let variant = parse_variant(&first.variant)?;
-            let source: Option<PathBuf> = match (family, variant) {
-                (Family::Change | Family::App, _) => Some(design_source(ctx.change_from.as_deref().ok_or("a change run in a suite needs change_from in the plan")?, &first.arm, variant, first.seed)?),
-                (_, Variant::Sealed) => Some(ctx.sealed.clone().ok_or("a sealed suite needs sealed in the plan")?),
-                _ => None,
-            };
+            let source = source_for(first, family, variant, &ctx)?;
             let order = Order { family, variant, seed: first.seed, source: source.as_deref(), arm: spec, repeat: first.repeat };
             println!("first run:");
             run::run(&order, &root, ctx.kelvin.as_deref(), &ctx.model, ctx.budget_usd, ctx.timeout, true)?;

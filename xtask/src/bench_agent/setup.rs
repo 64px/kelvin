@@ -8,7 +8,7 @@ use super::grade::Kicad;
 use super::prng::Rng;
 use super::spec::{Draft, Expect, Job, Seeding};
 use crate::bench_ax::Verdict;
-use crate::bench_ax::board::{board_title, copper_layer_names, dielectric_thicknesses};
+use crate::bench_ax::board::board_setup;
 use crate::bench_ax::corpus;
 
 #[derive(Serialize, Deserialize)]
@@ -116,13 +116,20 @@ pub fn grade(_kicad: &Kicad, work: &Path, _seed: &Path, job: &Job, wanted: &Want
     let variable_count = variables.map_or(0, |map| map.len());
     verdicts.push(Verdict::new("text variable set", variable_count == wanted.variables.len(), format!("{variable_count} variables, wanted {}", wanted.variables.len())));
     let board = work.join(format!("{}.kicad_pcb", job.name));
-    let layers = copper_layer_names(&board).unwrap_or_default();
-    let wanted_layers = layer_names(wanted.copper_layers);
-    verdicts.push(Verdict::new("copper layers", layers == wanted_layers, format!("found {layers:?}, wanted {wanted_layers:?}")));
-    let dielectrics = dielectric_thicknesses(&board).unwrap_or_default();
-    let dielectric_ok = dielectrics.len() == wanted.dielectrics.len() && dielectrics.iter().zip(&wanted.dielectrics).all(|(found, want)| near(*found, *want, 0.005));
-    verdicts.push(Verdict::new("dielectric thicknesses", dielectric_ok, format!("found {dielectrics:?} mm, wanted {:?} mm", wanted.dielectrics)));
-    let title = board_title(&board).unwrap_or_default();
-    verdicts.push(Verdict::new("title block", title == wanted.title, format!("found {title:?}, wanted {:?}", wanted.title)));
+    let setup = board_setup(&board)?;
+    let layers = layer_names(wanted.copper_layers);
+    verdicts.push(Verdict::new("copper layers", setup.layers == layers, format!("found {:?}, wanted {layers:?}", setup.layers)));
+    let mut stack = Vec::new();
+    for (index, layer) in layers.into_iter().enumerate() {
+        if index > 0 {
+            stack.push((format!("dielectric {index}"), wanted.dielectrics[index - 1]));
+        }
+        stack.push((layer, 0.035));
+    }
+    let ok = setup.stack.len() == stack.len() && setup.stack.iter().zip(&stack).all(|((name, thickness), (layer, mm))| {
+        name == layer && near(*thickness, *mm, if name.ends_with(".Cu") { 0.0005 } else { 0.005 })
+    });
+    verdicts.push(Verdict::new("stackup", ok, format!("found {:?}, wanted {stack:?} in mm", setup.stack)));
+    verdicts.push(Verdict::new("title block", setup.title == wanted.title, format!("found {:?}, wanted {:?}", setup.title, wanted.title)));
     Ok((verdicts, Value::Null))
 }

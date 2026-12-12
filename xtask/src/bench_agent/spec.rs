@@ -118,7 +118,7 @@ pub fn generate(request: &Request) -> Result<Generated, String> {
         (Variant::Frozen, family) => frozen(family)?,
         (Variant::Generated, Family::Design) => design::generate(&mut rng)?,
         (Variant::Generated, Family::Route) => route::generate(&mut rng)?,
-        (Variant::Generated, Family::Review) => review::generate(&mut rng)?,
+        (Variant::Generated, Family::Review) => review::generate(&mut rng, false)?,
         (Variant::Generated, Family::Change) => change::generate(request.source.ok_or("a change job needs --from <the run folder of a finished design job>")?)?,
         (Variant::Generated, Family::Setup) => setup::generate(&mut rng)?,
         (Variant::Generated, Family::Library) => library::generate(&mut rng)?,
@@ -174,6 +174,9 @@ fn sealed(family: Family, rng: &mut Rng, pool: &Path) -> Result<Draft, String> {
 
 pub fn full_prompt(job: &Job, spec: &ArmSpec) -> String {
     if job.variant != Variant::Frozen {
+        if matches!(&job.expect, Expect::App(wanted) if matches!(wanted.kind, app::Kind::Review(_))) {
+            return job.prompt.clone();
+        }
         if job.family == Family::App {
             return format!("{}\n\n{CLOSING}", job.prompt.trim());
         }
@@ -335,7 +338,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "needs ngspice and kicad-cli: put ngspice on PATH and set KICAD_CLI"]
+    #[ignore = "needs ngspice and kicad-cli"]
     fn each_generator_makes_a_job_whose_answer_the_grader_accepts_from_a_reference_solution() {
         let mut setup_seed = None;
         for seed in 0..30 {
@@ -367,11 +370,14 @@ mod tests {
         let text = fs::read_to_string(&board_path).unwrap();
         let text = crate::bench_ax::seed::replace_once(&text, "(title \"SERIAL PIC PROGRAMMER\")", &format!("(title \"{}\")", wanted.title)).unwrap();
         let text = crate::bench_ax::seed::replace_once(&text, "(thickness 1.51)", &format!("(thickness {})", wanted.dielectrics[0])).unwrap();
-        fs::write(&board_path, text).unwrap();
+        fs::write(&board_path, &text).unwrap();
         let graded = grade_run(&run_dir, &job, "success").unwrap();
         assert_eq!(graded["pass"], true, "setup reference: {graded}");
         let kicad = Kicad::new(&run_dir).unwrap();
-        let mut pro: Value = serde_json::from_str(&fs::read_to_string(&pro_path).unwrap()).unwrap();
+        fs::write(&board_path, text.replacen("(thickness 0.035)", "(thickness 0.07)", 1)).unwrap();
+        let (verdicts, _) = setup::grade(&kicad, &work, &seed_dir, &job, wanted).unwrap();
+        assert!(!failures(&verdicts).is_empty(), "setup grader accepted double copper thickness");
+        fs::write(&board_path, text).unwrap();
         pro["net_settings"]["classes"][0]["track_width"] = json!(pro["net_settings"]["classes"][0]["track_width"].as_f64().unwrap() + 0.5);
         fs::write(&pro_path, serde_json::to_string_pretty(&pro).unwrap()).unwrap();
         let (verdicts, _) = setup::grade(&kicad, &work, &seed_dir, &job, wanted).unwrap();
@@ -440,40 +446,32 @@ mod tests {
         assert!(verdicts.iter().any(|verdict| verdict.name == "reported answer" && !verdict.ok), "sim grader accepted a doubled answer: {:?}", failures(&verdicts));
         fs::remove_dir_all(&run_dir).unwrap();
 
-        let (mut fab_seed, mut empty_seed) = (None, None);
-        for seed in 0..40 {
-            let Ok(made) = make_job(&Request { family: Family::Fabcheck, variant: Variant::Generated, seed, source: None }) else { continue };
-            if let Expect::Fabcheck(wanted) = &made.job.expect {
-                if wanted.fault == fabcheck::Fault::MissingLayer && fab_seed.is_none() {
-                    fab_seed = Some(seed);
-                }
-                if wanted.fault == fabcheck::Fault::EmptySilk && empty_seed.is_none() {
-                    empty_seed = Some(seed);
-                }
+        for (seed, fault) in [(7, "missing-layer"), (0, "drill-units"), (2, "open-outline"), (5, "swapped-mask"), (4, "empty-silk")] {
+            let (job, run_dir) = filled(Family::Fabcheck, seed, None, "fabcheck").unwrap();
+            let Expect::Fabcheck(wanted) = &job.expect else { panic!("fabcheck seed gave no fabcheck wanted") };
+            let (work, seed_dir) = (run_dir.join("work"), run_dir.join("seed"));
+            let target = work.join("fab").join(&wanted.file);
+            match fault {
+                "missing-layer" => assert!(!target.exists()),
+                "drill-units" => assert!(fs::read_to_string(target).unwrap().lines().any(|line| line.starts_with("INCH"))),
+                "swapped-mask" => assert!(fs::read_to_string(target).unwrap().contains("Soldermask,Bot")),
+                "empty-silk" => assert!(!fs::read_to_string(target).unwrap().lines().any(|line| line.ends_with("D01*") || line.ends_with("D03*"))),
+                _ => {}
             }
-            if fab_seed.is_some() && empty_seed.is_some() {
-                break;
+            fs::write(work.join("fault.txt"), format!("{fault}\n{}\n", wanted.file)).unwrap();
+            let kicad = Kicad::new(&run_dir).unwrap();
+            if fault == "missing-layer" {
+                let graded = grade_run(&run_dir, &job, "success").unwrap();
+                assert_eq!(graded["pass"], true, "{fault} reference: {graded}");
+            } else {
+                let (verdicts, _) = fabcheck::grade(&kicad, &work, &seed_dir, &job, wanted).unwrap();
+                assert_eq!(failures(&verdicts), Vec::<String>::new(), "{fault}");
             }
+            fs::write(work.join("fault.txt"), format!("wrong\n{}\n", wanted.file)).unwrap();
+            let (verdicts, _) = fabcheck::grade(&kicad, &work, &seed_dir, &job, wanted).unwrap();
+            assert!(verdicts.iter().any(|v| v.name == "fault named" && !v.ok), "accepted a wrong fault for {fault}");
+            fs::remove_dir_all(&run_dir).unwrap();
         }
-        let (job, run_dir) = filled(Family::Fabcheck, fab_seed.expect("no missing-layer seed in 0..40"), None, "fabcheck").unwrap();
-        let Expect::Fabcheck(wanted) = &job.expect else { panic!("fabcheck seed gave no fabcheck wanted") };
-        let (work, seed_dir) = (run_dir.join("work"), run_dir.join("seed"));
-        fs::write(work.join("fault.txt"), format!("{}\n{}\n", wanted.fault.word(), wanted.file)).unwrap();
-        let graded = grade_run(&run_dir, &job, "success").unwrap();
-        assert_eq!(graded["pass"], true, "fabcheck reference: {graded}");
-        let kicad = Kicad::new(&run_dir).unwrap();
-        fs::write(work.join("fault.txt"), format!("empty-silk\n{}\n", wanted.file)).unwrap();
-        let (verdicts, _) = fabcheck::grade(&kicad, &work, &seed_dir, &job, wanted).unwrap();
-        assert!(verdicts.iter().any(|verdict| verdict.name == "fault named" && !verdict.ok), "fabcheck grader accepted a wrong fault word: {:?}", failures(&verdicts));
-        fs::remove_dir_all(&run_dir).unwrap();
-
-        let (job, run_dir) = filled(Family::Fabcheck, empty_seed.expect("no empty-silk seed in 0..40"), None, "fabempty").unwrap();
-        let Expect::Fabcheck(wanted) = &job.expect else { panic!("fabcheck seed gave no fabcheck wanted") };
-        let (work, seed_dir) = (run_dir.join("work"), run_dir.join("seed"));
-        fs::write(work.join("fault.txt"), format!("{}\n{}\n", wanted.fault.word(), wanted.file)).unwrap();
-        let graded = grade_run(&run_dir, &job, "success").unwrap();
-        assert_eq!(graded["pass"], true, "empty-silk reference: {graded}");
-        fs::remove_dir_all(&run_dir).unwrap();
 
         let mut app_seed = None;
         for seed in 0..40 {
@@ -497,9 +495,9 @@ mod tests {
             review::Kind::HoleAtEdge => "mounting hole at the board edge",
             review::Kind::SilkOverPad => "silk legend over a pad, solder mask problem",
         };
-        fs::write(work.join("review.md"), "# Review\n\nFindings below.\n").unwrap();
         let findings: Vec<Value> = review_wanted.injected.iter().map(|defect| json!({"refs": defect.refs, "nets": defect.nets, "at_mm": defect.at, "severity": "error", "what": sentence(defect.kind)})).collect();
-        fs::write(work.join("findings.json"), json!(findings).to_string()).unwrap();
+        let reply = json!({"review": "# Review\n\nFindings below.\n", "findings": findings});
+        app::save_review(&work, &json!(reply.to_string())).unwrap();
         let graded = grade_run(&run_dir, &job, "success").unwrap();
         assert_eq!(graded["pass"], true, "app reference: {graded}");
         let kicad = Kicad::new(&run_dir).unwrap();
