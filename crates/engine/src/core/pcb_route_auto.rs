@@ -29,6 +29,7 @@ use super::design::DocId;
 use super::job::{Job, Phase, Stop};
 
 mod checkpoint;
+pub(super) mod dfm;
 mod power;
 pub(super) mod planes;
 use checkpoint::Checkpoints;
@@ -159,6 +160,7 @@ pub(super) const AUTOROUTE: CommandDef = CommandDef {
         ArgDef::new("explain", ArgKind::Bool, "For each connection that failed, add the step that gave up, the work spent, and whether the pad can be left on any layer and a via placed near either end.").default("false"),
         ArgDef::new("shove", ArgKind::Bool, "Retry the connections that still fail in shove mode. Shove mode may move, merge or replace tracks and vias that were on the board before the call, of any net.").default("false"),
         ArgDef::new("field", ArgKind::Bool, "Search each connection over the clearance field of the board (all layers, vias anywhere) and lay the found path with the router.").default("true"),
+        ArgDef::new("dfm", ArgKind::Bool, "Check proposed manufacturing improvements on newly routed copper.").default("true"),
         ArgDef::new("plane_cost", ArgKind::Bool, "Avoid crossing gaps in the adjacent reference plane.").default("true"),
         ArgDef::new("via_cost", ArgKind::Integer, "The track length in nanometres that one via is worth to the field search: a longer way on one layer is taken up to this much before a via is placed.").default("30000000"),
         ArgDef::new("variants", ArgKind::Bool, "After the field search, try the fixed layer and via variants.").default("true"),
@@ -495,6 +497,7 @@ pub(super) struct Plan {
     pub(super) windows: BTreeMap<i32, Vec<Window>>,
     pub(super) intent: Option<Arc<DesignIntent>>,
     pub(super) map: Arc<planes::PlaneMap>,
+    pub(super) dfm: bool,
     pub(super) plane_cost: bool,
     pub(super) prepared: usize,
     pub(super) connections: Vec<Connection>,
@@ -553,7 +556,7 @@ impl Plan {
         let map = Arc::new(planes::PlaneMap::new(board));
         let planes = &map.planes;
         let layers_for = connections.iter().map(|connection| Layers { source: layers_of(board, connection.source), target: layers_of(board, connection.target), middle: middle.clone(), planes: planes.clone(), vias: args.bool("vias"), bias: None }).collect();
-        Ok(Plan { windows: BTreeMap::new(), experiment: Default::default(), intent: None, map, plane_cost:args.bool("plane_cost"), prepared:0, connections, layers_for, net_names: board.nets.clone(), vias: args.bool("vias"), pairs: args.bool("pairs"), shove: args.bool("shove"), explain: args.bool("explain"), timing: args.bool("timing"), field: args.bool("field"), variants: args.bool("variants"), via_cost: args.int("via_cost").clamp(0, 200_000_000), skew: args.opt_int("skew").map(|skew| skew.max(0)), file: file.to_path_buf(), skipped, full_check })
+        Ok(Plan { dfm:args.bool("dfm"), windows: BTreeMap::new(), experiment: Default::default(), intent: None, map, plane_cost:args.bool("plane_cost"), prepared:0, connections, layers_for, net_names: board.nets.clone(), vias: args.bool("vias"), pairs: args.bool("pairs"), shove: args.bool("shove"), explain: args.bool("explain"), timing: args.bool("timing"), field: args.bool("field"), variants: args.bool("variants"), via_cost: args.int("via_cost").clamp(0, 200_000_000), skew: args.opt_int("skew").map(|skew| skew.max(0)), file: file.to_path_buf(), skipped, full_check })
     }
 }
 
@@ -848,7 +851,10 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
         Vec::new()
     };
     let (power_changed, mut vias_short) = power::finish(plan,base_board,inputs,&mut log,&mut rules.borrow_mut(),&mut fills,job)?;
-    if power_changed {
+    let (reshaped, dfm) = if plan.dfm && !job.cancelled() && !log.is_empty() {
+        dfm::run(plan,base_board,inputs,&mut log,&rules.borrow(),&mut fills,job)
+    } else { (false,Value::Null) };
+    if power_changed || reshaped {
         tool = None;
     }
     let mut read_back = ReadBack::default();
@@ -948,6 +954,9 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
     let mut output = serde_json::to_value(report).map_err(|error| CommandError::Refused(error.to_string()))?;
     if plan.timing {
         output["timing"]["route_order"] = json!(route_order);
+    }
+    if stop == Stop::Run && !dfm.is_null() {
+        output["dfm"] = dfm;
     }
     if !vias_short.is_empty() {
         output["vias_short"] = Value::Array(vias_short);
