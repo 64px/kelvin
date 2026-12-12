@@ -218,7 +218,7 @@ pub fn popover(s: &State, frame: &Frame) -> Option<El> {
                     s.scrub_to(i + 1);
                 }
             })
-            .children(many.then(|| rune::icon(if expanded { &rune_kit::glyphs::CHEVRON_DOWN } else { &rune_kit::glyphs::CHEVRON_RIGHT }, 14.0).color(ink)))
+            .children(many.then(|| super::chrome::disclosure(c, expanded)))
             .child(text(label).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(ink).truncate().min_w(0.0).shrink())
             .child(el().grow(1.0))
             .child(text(right).font(ty::LABEL).color(ink));
