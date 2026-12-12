@@ -66,10 +66,10 @@ fn apply_house_to(file: &Path, preset: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn copy_setup_to(file: &Path, from: &Path) -> Result<(), String> {
+fn copy_setup_to(file: &Path, from: &Path, replace_rules: bool) -> Result<(), String> {
     let mut engine = Engine::open(file).map_err(|error| error.to_string())?;
     engine
-        .apply_batch(&[Call { command: "project.copy_setup".to_string(), args: json!({ "from": from }) }])
+        .apply_batch(&[Call { command: "project.copy_setup".to_string(), args: json!({ "from": from, "replace_rules": replace_rules }) }])
         .map_err(|error| error.to_string())?;
     engine.save().map_err(|error| error.to_string())?;
     Ok(())
@@ -122,10 +122,12 @@ pub fn create(s: &mut State, overwrite: bool) {
             remember_fab(s, preset);
             let mut title = "Project made".to_string();
             let mut sentences: Vec<String> = Vec::new();
+            let mut fab_rules_written = false;
             if is_default_template(s, &template) {
                 if let Some(preset) = preset {
                     match apply_house_to(&file, preset.id) {
                         Ok(()) => {
+                            fab_rules_written = true;
                             title = format!("Rules set from {}", preset.name);
                             sentences.push("Change under Board Setup.".to_string());
                         }
@@ -134,7 +136,7 @@ pub fn create(s: &mut State, overwrite: bool) {
                 }
             }
             if let Some(source) = s.manager.copy_from.and_then(|at| s.manager.recent.get(at)).cloned() {
-                match copy_setup_to(&file, &source.file) {
+                match copy_setup_to(&file, &source.file, fab_rules_written) {
                     Ok(()) => sentences.push(format!("Setup copied from {}.", source.name)),
                     Err(reason) => sentences.push(format!("The setup was not copied: {reason}")),
                 }

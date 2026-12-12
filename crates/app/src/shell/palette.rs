@@ -16,6 +16,7 @@ pub mod menu;
 pub mod menubar;
 mod kicad_words;
 mod aliases;
+mod fab_report;
 
 use kelvin_engine::core::{COMMANDS, CommandDef, find_command};
 use rune::{Cursor, El, Icon, Key, Span, TextEdit, Tx, col, el, icon, rich, row, spacer, text, text_input};

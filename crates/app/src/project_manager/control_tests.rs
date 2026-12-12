@@ -167,6 +167,27 @@ fn creating_from_the_default_template_sets_the_fab_rules() {
 }
 
 #[test]
+fn the_copied_projects_rules_win_over_the_fab_rules() {
+    let scratch = Scratch::new("fab-copy-rules");
+    let default_dir = ensure_default_project_template(&scratch.0.join("templates")).unwrap();
+    let mine = "(version 1)\n(rule \"house style\" (constraint clearance (min 0.3mm)))\n";
+    scratch.file("source/source.kicad_pro", "{}\n");
+    scratch.file("source/source.kicad_dru", mine);
+    let mut s = fab_state(
+        &scratch,
+        ProjectTemplate { base_path: default_dir.clone(), title: "default".to_string(), description: String::new(), icon: None, category: Category::System, error: None },
+        default_dir,
+        "board-c",
+    );
+    s.manager.recent = vec![super::Recent { name: "source".to_string(), folder: "source".to_string(), file: scratch.0.join("source/source.kicad_pro"), exists: true }];
+    s.manager.copy_from = Some(0);
+    super::new::create(&mut s, false);
+    assert!(s.manager.form_error.is_none(), "{:?}", s.manager.form_error);
+    let engine = Engine::open(&scratch.0.join("board-c.kicad_pro")).unwrap();
+    assert!(engine.design().drc_rules.as_deref().is_some_and(|text| text.contains("house style")), "{:?}", engine.design().drc_rules);
+}
+
+#[test]
 fn creating_from_a_user_template_never_sets_the_fab_rules() {
     let scratch = Scratch::new("fab-user");
     let templates = scratch.0.join("templates");

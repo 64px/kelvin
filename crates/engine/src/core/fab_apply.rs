@@ -56,6 +56,7 @@ pub(super) const COPY_SETUP: CommandDef = CommandDef {
             ArgKind::Texts,
             "Which parts: net_classes, text_variables, board_setup, rules_file, views, stackup. Default: all.",
         ),
+        ArgDef::new("replace_rules", ArgKind::Bool, "Take the source's rules file even when this project has one. Default false.").default("false"),
     ],
     kicad_actions: &[],
     run: copy_setup,
@@ -158,7 +159,7 @@ fn apply_house(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
             .ok()
             .and_then(choice::read)
             .map(|remembered| remembered.stackup)
-            .ok_or_else(|| CommandError::Refused("pick a stackup first: pass stackup: \"jlcpcb-2\", or choose one when the project is made".to_string()))?,
+            .ok_or_else(|| CommandError::Refused("pick a stackup first, for example jlcpcb-2, or choose one when the project is made".to_string()))?,
     };
     let apply = args.bool("apply");
     let new_board = args.text("mode") == "new";
@@ -312,7 +313,12 @@ fn copy_setup(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     }
     if has("board_setup") {
         match source.get("board.design_settings").cloned() {
-            Some(value) => {
+            Some(mut value) => {
+                let own = commit.project_file().ok().and_then(|file| file.get("board.design_settings.drc_exclusions").cloned());
+                if let Some(settings) = value.as_object_mut() {
+                    settings.remove("drc_exclusions");
+                    settings.extend(own.map(|exclusions| ("drc_exclusions".to_string(), exclusions)));
+                }
                 commit.edit_project(|file| {
                     file.set("board.design_settings", value);
                     Ok(())
@@ -323,7 +329,7 @@ fn copy_setup(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
         }
     }
     if has("rules_file") {
-        if !rules_empty(commit.design().drc_rules.as_deref()) {
+        if !args.bool("replace_rules") && !rules_empty(commit.design().drc_rules.as_deref()) {
             listed.push(part_row("rules_file", "kept: target already has rules".to_string()));
         } else {
             let rules_path = from.with_extension("kicad_dru");
@@ -502,7 +508,7 @@ mod tests {
         source.set("net_settings.classes", json!([{ "name": "Default" }, { "name": "Power" }]));
         source.set("net_settings.netclass_patterns", json!([{ "pattern": "GND", "netclass": "Power" }]));
         source.set("text_variables", json!({ "AUTHOR": "Ada", "REV": "3", "REVISION": "x" }));
-        source.set("board.design_settings", json!({ "rules": { "min_track_width": 0.33 } }));
+        source.set("board.design_settings", json!({ "rules": { "min_track_width": 0.33 }, "drc_exclusions": [["theirs", ""]] }));
         source.set("board.layer_presets", json!([{ "name": "Mine" }]));
         source.set("board.visible_layers", json!(["F.Cu"]));
         choice::write(&mut source, Preset::find("jlcpcb-2").unwrap());
@@ -515,6 +521,7 @@ mod tests {
         engine
             .apply_batch(&[call("text_variables.set", json!({ "variables": { "REV": "9", "MINE": "keep" } }))])
             .unwrap();
+        engine.project.as_mut().unwrap().file.set("board.design_settings.drc_exclusions", json!([["mine", ""]]));
         let sheets_before = project(&engine).get("sheets").cloned();
         let visible_before = project(&engine).get("board.visible_layers").cloned();
         let applied = engine
@@ -537,6 +544,7 @@ mod tests {
         assert_eq!(file.get("board.visible_layers").cloned(), visible_before);
         assert_eq!(file.get("board.layer_presets"), Some(&json!([{ "name": "Mine" }])));
         assert_eq!(settings(&engine).track_min_width, 330_000);
+        assert_eq!(file.get("board.design_settings.drc_exclusions"), Some(&json!([["mine", ""]])), "exclusions belong to this layout");
         assert_eq!(engine.design().drc_rules.as_deref(), Some(rules));
         assert_eq!(engine.design().pcb().design.board_thickness, Preset::find("jlcpcb-2").unwrap().thickness());
         assert!(engine.design().pcb().footprints.is_empty());
@@ -547,6 +555,10 @@ mod tests {
             .unwrap();
         assert_eq!(part(&rows(&again), "rules_file")["result"], json!("kept: target already has rules"));
         assert_eq!(engine.design().drc_rules.as_deref(), Some(rules));
+        engine
+            .apply_batch(&[call("project.copy_setup", json!({ "from": from, "parts": ["rules_file"], "replace_rules": true }))])
+            .unwrap();
+        assert!(engine.design().drc_rules.as_deref().is_some_and(|text| text.contains("\"other\"")));
     }
 
     #[test]
