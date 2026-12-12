@@ -48,7 +48,6 @@ pub struct Rebuild {
     pub snapshot: Arc<Board>,
     pub view: ViewOptions,
     pub viewport: [f64; 2],
-    pub margin: f64,
     pub carry: Option<Carry>,
     pub connected: Option<Connected>,
     pub rules: Rules,
@@ -128,7 +127,7 @@ pub fn spawn_rebuild(job: Rebuild, waker: Option<Waker>) -> Receiver<(Pcb, Scene
         .name("kelvin-board-rebuild".into())
         .spawn(move || {
             let connecting = job.connected.is_none().then(|| spawn_connectivity(job.snapshot.clone(), None));
-            let (mut pcb, mut scene) = Pcb::rebuilt(&job.snapshot, job.view, job.viewport, job.margin, job.carry);
+            let (mut pcb, mut scene) = Pcb::rebuilt(&job.snapshot, job.view, job.viewport, job.carry);
             pcb.hide_nets(&mut scene, job.hidden_nets);
             if let Some(connected) = job.connected.or_else(|| connecting.and_then(|connecting| connecting.recv().ok())) {
                 pcb.set_ratsnest_rules(&mut scene, job.rules);

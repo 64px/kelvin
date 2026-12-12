@@ -194,7 +194,7 @@ fn what_the_frame_thread_waits_for_on_the_jetson_board() {
     clock.rows.push(("zone fill: the frames while the engine merges the fills".to_owned(), worst));
     clock.on_the_frame("zone fill: the frame that applies the fills", || s.finish_edit());
 
-    clock.on_the_frame("history: entries of the bar for one frame", || history::view(&s).is_some());
+    clock.on_the_frame("history: entries of the slot for one frame", || history::last_action(&s).is_some());
     clock.on_the_frame("history: scrub back one entry", || s.scrub_to(0));
 
     clock.on_the_frame("libraries: start loading the footprint libraries", || library_load::start(&mut s, library_load::Then::Chooser));

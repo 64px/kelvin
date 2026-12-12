@@ -878,13 +878,17 @@ pub(super) fn set_item_property(commit: &mut Commit, id: Kiid, field: Option<&st
 }
 
 pub(super) fn zone_fill(commit: &mut Commit, _args: &Args) -> Result<(), CommandError> {
+    let job = commit.run_job_arc();
+    fill_zones(commit, crate::progress_reporter::ProgressReporter::watching(move || job.stop() != super::job::Stop::Run))
+}
+
+pub(super) fn fill_zones(commit: &mut Commit, progress: crate::progress_reporter::ProgressReporter) -> Result<(), CommandError> {
     let Some((path, board)) = &commit.design().board else {
         return Err(CommandError::Refused("the project has no board".to_string()));
     };
     crate::pcb::zone_fill::set_fill_memo_enabled(true);
     let mut filled = (**board).clone();
     let rules = commit.design().rules_source();
-    let progress = crate::progress_reporter::ProgressReporter::new(1);
     let report = if commit.design().keep_nets_on_commit {
         crate::pcb::zone_fill::fill_board_zones_without_teardrops_with_progress(&mut filled, path, &progress, rules.text, &rules.name)
     } else {
@@ -902,6 +906,9 @@ pub(super) fn zone_fill(commit: &mut Commit, _args: &Args) -> Result<(), Command
                 .map_or_else(|| zone.to_string(), |existing| if existing.name.is_empty() { zone.to_string() } else { existing.name.clone() })
         })
         .collect();
+    if progress.is_cancelled() {
+        return Err(CommandError::Refused("the zone fill was stopped: no zone changed".to_string()));
+    }
     merge_filled(commit, &filled)?;
     let mut output = serde_json::json!({ "zones": zones, "refused": refused });
     if !report.refused.is_empty() {

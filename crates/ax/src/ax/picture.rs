@@ -2,11 +2,16 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 mod save;
+#[cfg(test)]
+mod view_tests;
+mod views;
+
+use views::{render_3d, render_layers, render_library};
 
 pub use save::SavedPicture;
 use save::{Delivered, MarkArg, MarkDraw, MarkKind, SaveSpec, deliver, marks_bbox, resolve_save, targets, to_draw, validate_marks};
 
-use kelvin_engine::ax::{AxError, CheckArgs, CheckJob, Checked, Fault, Hint, Report, Violation, mm, sch_mm};
+use kelvin_engine::ax::{AxError, CheckArgs, CheckJob, Checked, Fault, Hint, Report, ReviewArgs, Violation, mm, sch_mm};
 use kelvin_engine::core::Engine;
 use kelvin_engine::font::{Glyph, Metrics, TextAttributes, get_font};
 use kelvin_engine::geom::V2;
@@ -22,6 +27,7 @@ use kelvin_engine::project::read_drawing_sheet;
 use kelvin_render::pcb::{BoardScene, Inputs, ItemId, Palette, ViewOptions, flash_reads_connectivity};
 use kelvin_render::sch::{Connectivity, SchRenderSettings, SchematicSettings, SheetContext, SheetScene, build_sheet_scene, sheet_nets};
 use kelvin_render::{Camera, Emphasis, Handle, Headless, LayerId, LayerStyle, Scene, Shape};
+
 use serde::{Deserialize, Serialize};
 
 const DEFAULT_SIZE: u32 = 800;
@@ -96,6 +102,8 @@ pub struct RenderArgs {
     focus: Option<String>,
     #[serde(default)]
     violation: Option<usize>,
+    #[serde(default)]
+    finding: Option<String>,
     #[serde(default, rename = "box")]
     area: Option<[f64; 4]>,
     #[serde(default)]
@@ -114,6 +122,19 @@ pub struct RenderArgs {
     save_size: Option<u32>,
     #[serde(default)]
     pub(super) changes: bool,
+    #[serde(default)]
+    side: Option<Side>,
+    #[serde(default)]
+    layers: Vec<String>,
+    #[serde(default)]
+    of: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Side {
+    Top,
+    Bottom,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -121,6 +142,10 @@ pub struct RenderArgs {
 pub enum View {
     Board,
     Schematic,
+    #[serde(rename = "3d")]
+    ThreeD,
+    Footprint,
+    Symbol,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -190,10 +215,22 @@ enum Spots {
     Empty,
 }
 
-pub fn start(engine: &Engine, views: &mut Views, args: RenderArgs) -> Result<Drawing, AxError> {
+pub fn start(engine: &Engine, views: &mut Views, mut args: RenderArgs) -> Result<Drawing, AxError> {
     let size = args.size.unwrap_or(DEFAULT_SIZE).min(MAX_SIZE);
     if size < 64 {
         return Err(AxError::argument("size", format!("{size} is under 64"), "leave it out for 800 pixels"));
+    }
+    let mut finding_said: Option<String> = None;
+    if let Some(wanted) = &args.finding {
+        let id = wanted.clone();
+        if args.focus.is_some() || args.violation.is_some() || !matches!(args.view, None | Some(View::Board)) || !args.layers.is_empty() {
+            return Err(AxError::argument("finding", "`finding` draws one board review finding", "leave focus, violation and view out, or pass view: board"));
+        }
+        let review = engine.ax().review(&ReviewArgs { checks: None, per_rule: None, pin: None, area: None, from: None })?;
+        let found = review.all.iter().find(|finding| finding.id == id).ok_or_else(|| AxError::argument("finding", format!("no finding {id}"), "kelvin.review() lists the finding ids"))?;
+        let [x, y] = found.at_mm;
+        args.marks.push(MarkArg { at: None, from: None, to: None, area: Some([x - 3.0, y - 3.0, x + 3.0, y + 3.0]), label: id.clone(), color: None });
+        finding_said = Some(format!("finding {id}: {}", found.what));
     }
     validate_marks(&args.marks)?;
     let save_size = args.save_size.unwrap_or(size).min(MAX_SAVE_SIZE);
@@ -202,6 +239,9 @@ pub fn start(engine: &Engine, views: &mut Views, args: RenderArgs) -> Result<Dra
     }
     let show = args.show.unwrap_or(true);
     let save = args.save.as_deref().map(|rel| resolve_save(engine, rel)).transpose()?;
+    if matches!(args.view, Some(View::ThreeD | View::Footprint | View::Symbol)) && args.violation.is_some() {
+        return Err(AxError::argument("violation", "violation numbers belong to a check picture", "leave violation out for this view"));
+    }
     let design = engine.design();
     let spot = args
         .violation
@@ -222,22 +262,35 @@ pub fn start(engine: &Engine, views: &mut Views, args: RenderArgs) -> Result<Dra
         (None, ..) if design.board.is_none() => View::Schematic,
         (None, ..) => View::Board,
     };
-    if args.sheet.is_some() && view == View::Board {
+    if args.sheet.is_some() && view != View::Schematic {
         return Err(AxError::argument("sheet", "sheet picks a schematic page", "pass view: schematic with it"));
     }
+    if !args.layers.is_empty() && view != View::Board {
+        return Err(AxError::argument("layers", "named layers draw on the board", "leave layers out for this view"));
+    }
+    if args.of.is_some() && !matches!(view, View::Footprint | View::Symbol) {
+        return Err(AxError::argument("of", "of names the library part of a footprint or symbol view", "pass view: footprint or symbol with it"));
+    }
+    if args.side.is_some() && view != View::ThreeD {
+        return Err(AxError::argument("side", "side picks the side of the 3D view", "pass view: \"3d\" with it"));
+    }
     match view {
+        View::Board if !args.layers.is_empty() => render_layers(engine, views, &args, size, save, show, save_size).map(|(picture, png)| Drawing::Done(picture, png)),
         View::Board => {
             let marks = to_draw(&args.marks, 1e6);
-            Ok(Drawing::Board(Box::new(board_draw(engine, views, &args, spot, size, marks, save, show, save_size)?)))
+            Ok(Drawing::Board(Box::new(board_draw(engine, views, &args, spot, finding_said, size, marks, save, show, save_size)?)))
         }
         View::Schematic => {
             let marks = to_draw(&args.marks, SCH_IU_PER_MM);
             render_sheet(engine, views, &args, spot, size, marks, save, show, save_size).map(|(picture, png)| Drawing::Done(picture, png))
         }
+        View::ThreeD => render_3d(engine, &args, size, save, show).map(|(picture, png)| Drawing::Done(picture, png)),
+        View::Footprint => render_library(engine, views, &args, size, save, show, true).map(|(picture, png)| Drawing::Done(picture, png)),
+        View::Symbol => render_library(engine, views, &args, size, save, show, false).map(|(picture, png)| Drawing::Done(picture, png)),
     }
 }
 
-fn board_draw(engine: &Engine, views: &Views, args: &RenderArgs, spot: Option<Violation>, size: u32, marks: Vec<MarkDraw>, save: Option<SaveSpec>, show: bool, save_size: u32) -> Result<BoardDraw, AxError> {
+fn board_draw(engine: &Engine, views: &Views, args: &RenderArgs, spot: Option<Violation>, finding_said: Option<String>, size: u32, marks: Vec<MarkDraw>, save: Option<SaveSpec>, show: bool, save_size: u32) -> Result<BoardDraw, AxError> {
     let (_, shared) = engine.design().board.as_ref().ok_or_else(AxError::no_board)?;
     let board: &Board = shared;
     let ax = engine.ax();
@@ -343,7 +396,10 @@ fn board_draw(engine: &Engine, views: &Views, args: &RenderArgs, spot: Option<Vi
         lit,
         layers,
         mark: spot.as_ref().map(|violation| (violation.n.to_string(), violation.at)),
-        said: spot.map(|violation| violation.said),
+        said: match spot {
+            Some(violation) => Some(violation.said),
+            None => finding_said,
+        },
         marks,
         save,
         show,

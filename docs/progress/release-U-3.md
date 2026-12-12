@@ -62,7 +62,25 @@ Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTIO
 - Seat: app tests 73 passed, 2 ignored; comments, test-bar, dead-pub, file-size, dup-fn, swallow 0. Mac seat: render --lib 85 passed, theme-check 1 problem (37 muted values, the same as `v02`).
 - Judged at 1440x900 light after the merge: edit-vertices, group-point-editor, point-editor, footprint-point-editor, footprint-text-box-point-editor, footprint-viewer, footprint-viewer-filtered, place-footprint-chooser, net-colors-shape, reference-image-point-editor.
 
+## After batch 1
+
+- Orchestrator reversed the preview-fit ruling: the fit covers every drawn text again (fa40a70db), and the footprint viewer's dimension lines sit outside the footprint.
+- The full suite on `v02` found `a_fit_made_for_a_stale_size_is_made_again_for_the_laid_out_one_unless_the_user_moved` failing: the test now expects the 6 percent margin (ec454cc6c). Every batch from now runs the whole `cargo test -p kelvin-app`, not a filter.
+- The U4j merge is started on branch `u3-wip-u4j` (checks.rs and library.rs resolved there, not compiled). Redo it on the new head.
+
+## Batch 1 follow-up (2026-12-12)
+
+- One fit margin (`fit_margin_px`) on open, rebuild, dock and first-run; `FIT_MARGIN` is gone (1d6599517). `dock.rs` is W's, `first_run/boards.rs` O-L's.
+- Seat (on `v02` 7374df6b6): app tests 1072 passed, 1 failed (`stack_tests`, State 29008 B), 92 ignored; file-size, dead-pub, dup-fn, comments, test-bar, swallow 0; theme-check 1 (the muted budget, fixed by `v02` since).
+- Boxing `staged_bounds` changes nothing: State measures 28720 B on the Mac with and without it.
+- Judged: footprint-viewer, footprint-viewer-filtered, place-footprint-chooser, board, first-run-3.
+
+## Batch 2 (in progress, branch `u3-batch2`)
+
+- U4j, U4d, U4f, U4c1, U4o, U4e merged and compiling. Lane branches of U4o and U4e are `t3/U4o` and `t3/U4e`.
+- Still to do: merge `int/U-3`, PC build, new tests seen failing once, app tests, gates, render and judge the scenes, verdicts in `done/`.
+
 ## Next
 
-1. Merge `v02`, then U4j, U4d, U4f, U4c1. Render their before pictures from `v02`. Conflicts to expect: `tools/draw.rs`, `tools/mod.rs`, `scene_table.rs`, `xtask/checks/file-size.txt` (set each entry to the real count, never above `v02`'s).
-2. Batch 2: U4j's three tests, `push_out_picks_the_smallest_exit` and `field_layer_choices_use_canonical_names_and_pin_the_current_once`, each seen failing once.
+1. Finish batch 2.
+2. U4c2, U4c3, U4h, U4i, U4k1, U4l, U4k2, U4g, U4m, U4n as their dependencies land.

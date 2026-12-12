@@ -19,7 +19,7 @@ const REPORTS_NO_OP: [&str; 9] = [
     "sheet.cleanup_pins",
 ];
 
-const ANSWERED_IN_PLACE: [&str; 21] = [
+const ANSWERED_IN_PLACE: [&str; 29] = [
     "board.add_",
     "board_item.",
     "footprint_item.",
@@ -41,6 +41,14 @@ const ANSWERED_IN_PLACE: [&str; 21] = [
     "symbol.place",
     "design_block.place",
     "sheet.add",
+    "clipboard.paste",
+    "circuit.paste",
+    "lib_item.paste",
+    "lib_item.duplicate",
+    "zone.duplicate",
+    "footprint.paste",
+    "footprint.duplicate",
+    "lib_symbol.duplicate",
 ];
 
 pub(crate) fn answers_in_place(command: &str) -> bool {
@@ -102,14 +110,9 @@ impl State {
         refusal(&self.names(), &message)
     }
 
-    pub(crate) fn toast_save_failed(&mut self, error: &str) {
+    pub(crate) fn show_save_failed(&mut self, error: &str) {
         eprintln!("kelvin: save failed: {error}");
         super::confirm::display_save_error(self, &save_failure(error, false));
-    }
-
-    pub(crate) fn toast_refusal(&mut self, title: &str, command: &str, error: &CommandError) {
-        let words = self.command_error_words(command, error);
-        self.toast(title.to_owned(), words, false);
     }
 }
 
@@ -212,6 +215,7 @@ fn not_yet(clause: &str) -> String {
 }
 
 fn clean(names: &Names, message: &str) -> String {
+    let message = message.split_once(") failed: ").filter(|(step, _)| step.starts_with("Step ")).map_or(message, |(_, reason)| reason);
     let message = message.trim().trim_end_matches('.');
     let clauses: Vec<&str> = message.split("; ").collect();
     let kept: Vec<String> = clauses.iter().filter(|clause| !clause.split_whitespace().any(is_engine_name)).map(|clause| not_yet(&with_names(names, clause))).collect();
@@ -235,6 +239,7 @@ fn sentence(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use kelvin_engine::core::BatchError;
 
     fn names() -> Names<'static> {
         Names { components: &[], design: None }
@@ -255,6 +260,8 @@ mod tests {
         assert_eq!(words, "Kelvin cannot do this yet: turning or flipping a table.", "{label}");
         let words = command_error(&names(), &CommandError::Refused("no footprint is selected; item.properties lists them".into()));
         assert_eq!(words, "No footprint is selected.", "{label}");
+        let step = BatchError { index: 0, command: "item.delete".into(), error: CommandError::Refused("The footprint is locked.".into()) };
+        assert_eq!(refusal(&names(), &step.to_string()), "The footprint is locked.", "{label}: a refused batch keeps its reason");
         let label = "a_reference_names_the_item";
         let id = Kiid::parse("8b4880ca-db5a-4633-9ff6-03dd4ebffa70").unwrap();
         let components = [ComponentEntry { reference: "C2".into(), value: String::new(), footprint: String::new(), footprint_id: Some(id), symbols: Vec::new() }];

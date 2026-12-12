@@ -10,15 +10,14 @@ use kelvin_engine::pcb::connectivity::build_connectivity;
 use kelvin_engine::geom::box2::Box2I;
 use kelvin_engine::pcb::board::Board;
 use kelvin_engine::pcb::footprint::Footprint;
-use kelvin_engine::pcb::item::Drawing;
 use kelvin_engine::pcb::item_bbox::footprint_bbox;
-use kelvin_engine::pcb::layer::{B_FAB, F_FAB};
 use kelvin_engine::project::drawing_sheet::DrawingSheet;
 use kelvin_engine::sch::hierarchy::{LoadedScreen, Schematic, TopLevel};
 use kelvin_engine::sch::lib_symbol::LibItem;
 use kelvin_engine::sch::screen::{PageInfo, SchItem, Screen, TitleBlock};
 use kelvin_engine::sch::symbol::{Symbol, SymbolPin};
 use kelvin_engine::sch::LibSymbol;
+use kelvin_engine::settings::layer_ids::LAYER_DRAWINGSHEET;
 
 use crate::pcb::{BoardScene, Inputs, Palette, ViewOptions};
 use crate::sch::{build_sheet_scene, Connectivity, PartHandles, SchRenderSettings, SchematicSettings, SheetContext};
@@ -205,16 +204,6 @@ pub fn footprints_preview(footprints: &[(&Footprint, u8)], palette: Palette, siz
     preview_of(footprints.iter().map(|&(footprint, transparency)| (footprint.clone(), transparency)).collect(), Vec::new(), palette, size)
 }
 
-fn without_fab_text(footprint: &Footprint) -> Footprint {
-    let fab = |layer| matches!(layer, F_FAB | B_FAB);
-    let mut framed = footprint.clone();
-    framed.drawings.retain(|drawing| !matches!(drawing, Drawing::Text(text) if fab(text.layer)));
-    for field in framed.fields.iter_mut().filter(|field| fab(field.text.layer)) {
-        field.text.base.visible = false;
-    }
-    framed
-}
-
 fn preview_of(footprints: Vec<(Footprint, u8)>, nets: Vec<String>, palette: Palette, size: (u32, u32)) -> Option<Preview> {
     let mut board = Board::default();
     let transparencies: Vec<u8> = footprints.iter().map(|(_, transparency)| *transparency).collect();
@@ -224,7 +213,7 @@ fn preview_of(footprints: Vec<(Footprint, u8)>, nets: Vec<String>, palette: Pale
     let inputs = Inputs::from_connectivity(&board, &connectivity);
     let mut bbox: Option<Box2I> = None;
     for footprint in &board.footprints {
-        let one = footprint_bbox(&board, &without_fab_text(footprint), true)?;
+        let one = footprint_bbox(&board, footprint, true)?;
         match bbox.as_mut() {
             Some(joined) => {
                 joined.merge(&one);
@@ -233,7 +222,9 @@ fn preview_of(footprints: Vec<(Footprint, u8)>, nets: Vec<String>, palette: Pale
         }
     }
     let camera = fit(&bbox?, size)?;
-    let view = ViewOptions { forced_transparency: std::sync::Arc::new(transparencies), palette, ..ViewOptions::default() };
+    let mut view = ViewOptions { forced_transparency: std::sync::Arc::new(transparencies), palette, ..ViewOptions::default() };
+    view.visibility.hidden_elements.extend([LAYER_DRAWINGSHEET]);
+    view.display.show_page_limits = false;
     let scene = BoardScene::build(&board, &inputs, view, camera.pixels_per_nm).scene;
     Some(Preview { scene, camera })
 }

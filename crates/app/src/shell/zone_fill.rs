@@ -26,7 +26,7 @@ impl State {
             return self.engine_call(Call { command: "zone.fill".into(), args: json!({}) });
         }
         if self.checks.fill.is_some() {
-            return self.toast("Fill all zones", "The zones are being filled already.", false);
+            return self.say(super::feedback::Kind::Info, "Fill all zones", "The zones are being filled already.");
         }
         let Some(Ok(input)) = self.engine.as_ref().map(|engine| engine.zone_fill_input()) else { return };
         let job = self.background_jobs.create("Fill all zones");
@@ -62,7 +62,7 @@ impl State {
         if let Some(run) = self.checks.fill.take() {
             run.progress.cancel();
             self.background_jobs.remove(&run.job);
-            self.toast("Fill all zones", "The project was left, so the running fill was stopped.", false);
+            self.say(super::feedback::Kind::Info, "Fill all zones", "The project was left, so the running fill was stopped.");
         }
         if let Some(running) = self.checks.running.take() {
             running.progress.cancel();
@@ -76,7 +76,7 @@ impl State {
     }
 
     pub(in crate::shell) fn take_zone_fill(&mut self) -> bool {
-        if self.away.is_some() || self.engine.as_ref().is_some_and(|engine| engine.drafting()) {
+        if self.away.is_some() || self.autoroute_locks_board() || self.engine.as_ref().is_some_and(|engine| engine.drafting()) {
             return false;
         }
         let Some(run) = &self.checks.fill else { return false };
@@ -89,8 +89,8 @@ impl State {
         self.background_jobs.remove(&run.job);
         match filled {
             Some(filled) => self.keep_filled_zones(filled, &run.of, run.started.elapsed().as_secs_f64()),
-            None if run.progress.is_cancelled() => self.toast("Fill all zones", "Canceled. The zones keep their fills.", false),
-            None => self.toast("Fill all zones", "The fill stopped before it finished.", false),
+            None if run.progress.is_cancelled() => self.say(super::feedback::Kind::Info, "Fill all zones", "Canceled. The zones keep their fills."),
+            None => self.say(super::feedback::Kind::Info, "Fill all zones", "The fill stopped before it finished."),
         }
         true
     }
@@ -108,10 +108,10 @@ impl State {
             self.defer_refresh = true;
             self.engine_call(Call { command: "zone.merge_filled".into(), args: json!({}) });
             if !refused.is_empty() {
-                self.toast("Hatched zone not filled", refused.into_iter().map(refused_zone_warning).collect::<Vec<_>>().join(" "), false);
+                self.say(super::feedback::Kind::Refusal { near: None }, "Hatched zone not filled", refused.into_iter().map(refused_zone_warning).collect::<Vec<_>>().join(" "));
             }
         } else {
-            self.toast("Fill all zones", format!("The board changed during the {seconds:.1} s of the fill, so the new fills were not kept. Fill again."), false);
+            self.say(super::feedback::Kind::Refusal { near: None }, "Fill all zones", format!("The board changed during the {seconds:.1} s of the fill, so the new fills were not kept. Fill again."));
         }
     }
 }

@@ -56,7 +56,7 @@ fn replace_presets(s: &mut State, infos: &[LayerPairInfo]) -> bool {
             true
         }
         Err(error) => {
-            s.toast_refusal(TITLE, "route.set_layer_pair", &error);
+            s.say_refusal(TITLE, "route.set_layer_pair", &error);
             false
         }
     }
@@ -119,7 +119,7 @@ pub fn cycle(s: &mut State) {
     if s.ui.view == View::Board
         && let Err(error) = route::session_step(s, "route.cycle_layer_pair", json!({}), TITLE)
     {
-        s.toast_refusal(TITLE, "route.set_layer_pair", &error);
+        s.say_refusal(TITLE, "route.set_layer_pair", &error);
     }
 }
 
@@ -127,7 +127,7 @@ fn pick(s: &mut State, top: &str, bottom: &str, close_after: bool) {
     match route::session_step(s, "route.set_layer_pair", json!({ "top": top, "bottom": bottom }), TITLE) {
         Ok(()) if close_after => close(s),
         Ok(()) => {}
-        Err(error) => s.toast_refusal(TITLE, "route.set_layer_pair", &error),
+        Err(error) => s.say_refusal(TITLE, "route.set_layer_pair", &error),
     }
 }
 

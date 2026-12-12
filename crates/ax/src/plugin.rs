@@ -91,6 +91,13 @@ pub fn find(argument: &str, project: Option<&Path>) -> Result<Plugin, Failure> {
     Ok(Registry::new(project).get(argument)?.clone())
 }
 
+fn allowed_here(plugin: &Plugin) -> Result<(), String> {
+    match plugin.manifest.runtime {
+        Runtime::Python => crate::access::shell_allows_programs(&plugin.manifest.id),
+        Runtime::Js => Ok(()),
+    }
+}
+
 #[derive(Default)]
 struct Options {
     positional: Vec<String>,
@@ -169,6 +176,7 @@ fn command(args: &[String]) -> Result<Ran, String> {
         "trust" => {
             let dir = PathBuf::from(argument()?);
             let plugin = Plugin::load(&dir, Scope::Project).map_err(said)?;
+            allowed_here(&plugin)?;
             kelvin_plugins::trust(&dir).map_err(said)?;
             ok(format!("trusted {} at {}\n", plugin.manifest.id, dir.display()))
         }
@@ -180,6 +188,7 @@ fn command(args: &[String]) -> Result<Ran, String> {
         "test" => {
             let board = board()?;
             let plugin = find(&argument()?, options.project.as_deref().or_else(|| board.parent())).map_err(said)?;
+            allowed_here(&plugin)?;
             let mut tested = test(&mut Runner::default(), &plugin, &board, &options.params, &options.select, Level::All).map_err(said)?;
             if let Some(png) = &tested.png {
                 let id = tested.report["plugin"].as_str().unwrap_or("plugin").split(' ').next().unwrap_or("plugin").to_string();
@@ -192,6 +201,7 @@ fn command(args: &[String]) -> Result<Ran, String> {
         "run" => {
             let board = board()?;
             let plugin = find(&argument()?, options.project.as_deref().or_else(|| board.parent())).map_err(said)?;
+            allowed_here(&plugin)?;
             let _claim = (!options.preview).then(|| crate::claim::take(&board)).transpose()?;
             let mut engine = open(&board).map_err(said)?;
             let mode = if options.preview { Mode::Preview } else { Mode::Apply };

@@ -96,7 +96,7 @@ interface KelvinExport {
   model(options: { format: "glb" | "pcb3d"; file?: string; components?: boolean; picture?: boolean }): { file: string; bytes: number };
   /** A PNG of board layers seen from the top, not mirrored: render copper, silkscreen or mask layers to png. layers are KiCad names such as ["F.Cu","Edge.Cuts"]; width 200 to 6000 px (default 2000); margin in mm around the outline (default 3 %), or box [x1,y1,x2,y2] in mm; file defaults to layers/<board>-<layers>.png. */
   layers(options: { layers: string[] | string; file?: string; width?: number; margin?: number; box?: [number, number, number, number]; picture?: boolean }): { file: string; layers: string[]; size: [number, number] };
-  /** The studio picture of the board; for a plain 3D render run `kelvin pcb render` in a shell instead (KiCad's renderer, with copper, mask and silkscreen). Seen from the top or the bottom, straight on (angled: true tilts it), width 200 to 4000 px; file defaults to 3d/<board>-<side>.png. */
+  /** The studio picture of the board; for a plain 3D render use render {view: "3d"} instead (KiCad's renderer, with copper, mask and silkscreen). Seen from the top or the bottom, straight on (angled: true tilts it), width 200 to 4000 px; file defaults to 3d/<board>-<side>.png. */
   render3d(options?: { side?: "top" | "bottom"; file?: string; width?: number; angled?: boolean; picture?: boolean }): { file: string; side: string; size: [number, number] };
 }
 
@@ -126,6 +126,19 @@ interface KelvinPanelOptions {
   rail?: number; gap?: number; tabs?: number; tabWidth?: number; biteDrill?: number; bitePitch?: number;
   fiducials?: boolean; tooling?: number; quarters?: number; alternate?: boolean; house?: string;
   also?: string; alsoCopies?: number; output?: string; drc?: boolean;
+}
+
+/**
+ * ngspice simulation of the open schematic, in-process: no shell and no file.
+ * Needs schematic.read and programs.open: SPICE text can run programs, so a session needs level all, as for every sim.* operation.
+ * A run never changes the design. The reply is bounded: at most 3 KB by default, 12 KB with detail: true, numbers rounded to
+ * 6 significant digits, each trace cut to points evenly spaced points (first, last, minimum and maximum kept).
+ * A run that outlives the call's wait is a job; stopping it returns ok: false with cancelled: true and the points taken so far.
+ * Example: kelvin.sim.run({command: ".tran 1u 5m", signals: ["V(out)"], measure: ["max V(out)"]}) on an RC low-pass with resistor R1 and capacitor C1.
+ */
+interface KelvinSim {
+  /** One analysis such as ".op", ".tran 1u 5m" or ".ac dec 10 1 1meg". Without command: the schematic's own simulation directive. signals are names as the reply lists them (such as "V(/out)"); an unknown signal is named in problems with the nearest names. measure holds simulator measurements such as "MAX V(/out)". tune maps a reference to a value such as {R1: "4.7k"}. fourier holds "SIGNAL=FUNDAMENTAL" entries such as "V(/out)=1k". timeout is seconds (default 30, at most 300); points is per trace (default 64, at most 256); detail raises the reply cap to 12 KB; ngspice names the shared library to load. */
+  run(options: { command?: string; signals?: string[]; measure?: string[]; tune?: Record<string, string | number>; fourier?: string[]; timeout?: number; points?: number; detail?: boolean; ngspice?: string }): { type: string; command: string; ok: boolean; cancelled?: boolean; signals: string[]; operating_points: { name: string; value: number; unit: string }[]; measurements: { expr: string; value: number | null; unit: string | null; text: string }[]; traces: { signal: string; unit: string; min: number | null; max: number | null; final: number | null; points: [number, number][] }[]; problems: string[] };
 }
 
 declare namespace kelvin {
@@ -203,6 +216,13 @@ declare namespace kelvin {
    * kelvin.rules()
    */
   function rules(): { min_track_mm: number; min_clearance_mm: number; min_via_diameter_mm: number; min_via_drill_mm: number; min_annular_mm: number; min_hole_to_hole_mm: number; min_copper_edge_mm: number; min_silk_clearance_mm: number; classes: { name: string; track_mm: number; clearance_mm: number; via_mm: number; via_drill_mm: number; nets: number; diff_width_mm?: number; diff_gap_mm?: number }[]; patterns: { pattern: string; class: string }[]; patterns_more?: number; classes_more?: number; layers: number; stackup: { layer: string; type: string; thickness_mm: number }[]; custom_rules: { file: string; rules: number } | "none"; severities_changed: string[] };
+
+  /**
+   * The design review: a rubric of what was checked, what was not and what does not apply, then findings with stable ids, evidence and a fix sentence.
+   * Findings page with from and next_from (at most about 2 KB a page); left_undone counts the findings past this page. A finding draws with render {finding: id}.
+   * kelvin.review({checks: ["power", "decoupling"]})
+   */
+  function review(options?: { box?: [number, number, number, number]; checks?: string[]; from?: number }): { rubric: { area: string; state: "checked" | "not checked" | "not applicable"; looked_at?: number; found?: number; why?: string }[]; findings: { id: string; n: number; check: string; severity: string; refs: string[]; nets: string[]; at_mm: [number, number]; what: string; evidence?: { measured: number; limit: number; unit: string }; fix: string }[]; left_undone: number; next_from?: number };
 
   namespace lib {
     /**
@@ -328,6 +348,19 @@ declare namespace kelvin {
 
   const parts: KelvinParts;
 
+  /**
+   * Reads a datasheet PDF in the project folder: with neither page nor find, the outline (headings with page numbers);
+   * with find, for each phrase the pages holding it and a snippet of each hit (at most max hits per phrase, default 5);
+   * with page, the text of one page in reading order, where a table row joins its cells with " | ". A page text over
+   * 3 KB is cut at a line boundary; pass next_from back as from with the same page for the rest. Needs files.read;
+   * a file outside the project folder needs level all.
+   * Example: kelvin.datasheet({file: "sensor.pdf", find: ["thermal resistance", "pin configuration"]})
+   */
+  function datasheet(options: { file: string; find?: string[]; page?: number; max?: number; from?: number }): { file: string; pages: number; outline: { page: number; title: string }[] } | { file: string; pages: number; found: { phrase: string; hits: { page: number; snippet: string }[]; total: number }[]; note?: string } | { file: string; page: number; pages: number; text: string; next_from?: number };
+
+  /** ngspice simulation of the open schematic; see KelvinSim. */
+  const sim: KelvinSim;
+
   /** Panels: plan returns the geometry and the mechanical problems; write saves <board>-panel.kicad_pcb with its project, runs DRC and compares it with the boards it holds. */
   const panel: {
     plan(options?: KelvinPanelOptions): { panel: [number, number, number, number]; size: [number, number]; boards: { source: number; rings: [number, number][][]; box: [number, number, number, number] }[]; rails: [number, number, number, number][]; tabs: { box: [number, number, number, number]; bites: [number, number][] }[]; material: [number, number][][]; scores: [number, number][][]; fiducials: [number, number][]; tooling: [number, number][]; biteDrill: number; toolingDrill: number; problems: { level: "error" | "warn"; text: string; at?: [number, number] }[] };
@@ -342,6 +375,14 @@ declare namespace kelvin {
    * kelvin.fab cannot be stopped while it runs.
    */
   function fab(options?: { house?: "kicad" | "jlcpcb" | "pcbway" | "oshpark"; folder?: string; layers?: string[]; refill?: boolean; drc?: boolean; smd_only?: boolean }): { house: string; folder: string; files: { path: string; bytes: number }[]; files_more?: number; ready: boolean; preflight: { check: string; status: string; detail: string }[]; next: string[]; would_write?: string };
+
+  namespace fab {
+    /**
+     * Reads a fab package folder (default "fab", with the gerbers/ folder of a fab house package) file by file and compares it with the open board, never with the board file on disk: per file its kind, layer function, bounding box in mm, flash, draw and region counts, and drill holes by diameter and plating. problems names a missing copper layer, a moved outline, a wrong drill count, an empty layer or an unreadable file, each with its fix; ok is true only when no problem was found, and never for a folder with no Gerber. With picture: true each Gerber is also drawn to <folder>/check/<file>.png (black on white, at most 1000 px on a side) and the first four pictures are shown; files limits the pictures to those file names. Files over 64 MB are listed as skipped with their size.
+     * Example: kelvin.fab.check({folder: "fab"}) after kelvin.fab wrote the folder.
+     */
+    function check(options?: { folder?: string; picture?: boolean; files?: string[] }): { folder: string; ok: boolean; problems: { check: string; detail: string; fix: string }[]; files: { file: string; kind: string; bytes: number; skipped?: boolean; function: string | null; units: string | null; bbox_mm: [number, number, number, number] | null; flashes: number; draws: number; regions: number; apertures: number; problems: string[]; holes?: { diameter_mm: number; count: number; plated: boolean | null }[]; total?: number; job_files?: number }[]; pictures?: string[]; pictures_shown?: number; would_write?: string[] };
+  }
 
   /**
    * Makes a connected schematic (and with board, a first board) from parts and nets in one call:

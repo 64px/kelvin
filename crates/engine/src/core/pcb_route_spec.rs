@@ -25,6 +25,7 @@ use crate::pcb::track::{BoardTrack, Track, Via};
 use crate::project::project_file::ProjectFile;
 
 use super::design::RulesText;
+use super::job::Job;
 use super::pcb_route_auto::Connection;
 
 const DUMMY_WIDTH: i32 = 200_000;
@@ -218,7 +219,7 @@ fn net_spec(engine: &DrcEngine, expr: &ExprBoard, net: i32, pads: &[ItemId], tra
     NetSpec { net, class, partner, length, skew, uncoupled_max, via_count_max }
 }
 
-fn read_nets(planned: &Board, design: &BoardDesignSettings, net_settings: &NetSettings, project: Option<&ProjectFile>, engine: &DrcEngine, nets: &BTreeSet<i32>, first_dummy: usize) -> BTreeMap<i32, NetSpec> {
+fn read_nets(planned: &Board, design: &BoardDesignSettings, net_settings: &NetSettings, project: Option<&ProjectFile>, engine: &DrcEngine, nets: &BTreeSet<i32>, first_dummy: usize, job: Option<&Job>) -> BTreeMap<i32, NetSpec> {
     let connectivity = ConnectivityData::build(&mut planned.clone());
     let expr = expression_board(planned, design, net_settings, &connectivity, project, first_dummy);
     expr.plan_from_to_paths();
@@ -230,13 +231,19 @@ fn read_nets(planned: &Board, design: &BoardDesignSettings, net_settings: &NetSe
             side.push(ItemId::Track(index as u32));
         }
     }
-    nets.iter()
-        .map(|&net| {
-            let pads: Vec<ItemId> = pads_of(planned, net).map(|(item, _)| item).collect();
-            let (existing, dummies) = tracks.get(&net).map_or((&[][..], &[][..]), |(existing, dummies)| (existing.as_slice(), dummies.as_slice()));
-            (net, net_spec(engine, &expr, net, &pads, existing, dummies))
-        })
-        .collect()
+    let mut specs: BTreeMap<i32, NetSpec> = BTreeMap::new();
+    for &net in nets {
+        if job.is_some_and(|job| job.cancelled()) {
+            break;
+        }
+        let pads: Vec<ItemId> = pads_of(planned, net).map(|(item, _)| item).collect();
+        let (existing, dummies) = tracks.get(&net).map_or((&[][..], &[][..]), |(existing, dummies)| (existing.as_slice(), dummies.as_slice()));
+        specs.insert(net, net_spec(engine, &expr, net, &pads, existing, dummies));
+        if let Some(job) = job {
+            job.step();
+        }
+    }
+    specs
 }
 
 fn reads_coordinates(expression: &str) -> bool {
@@ -380,7 +387,7 @@ fn window_json(window: &Window) -> Value {
 }
 
 impl Spec {
-    pub(super) fn read(board: &Board, file: &Path, project: Option<&ProjectFile>, rules: Option<&RulesText>, nets: &BTreeSet<i32>) -> Spec {
+    pub(super) fn read(board: &Board, file: &Path, project: Option<&ProjectFile>, rules: Option<&RulesText>, nets: &BTreeSet<i32>, job: Option<&Job>) -> Spec {
         let mut board = board.clone();
         text_vars::set_project(&mut board, file);
         board.synchronize_properties();
@@ -405,8 +412,8 @@ impl Spec {
             Some(rules) => DrcEngine::with_rules_text(&expr, rules.text.as_deref(), &rules.name),
             None => DrcEngine::with_rules_text(&expr, None, ""),
         };
-        let specs = read_nets(&planned, &design, &net_settings, project, &engine, nets, first_dummy);
-        let (areas, anti_track, exact_positions) = read_areas(&engine, &expr);
+        let specs = read_nets(&planned, &design, &net_settings, project, &engine, nets, first_dummy, job);
+        let (areas, anti_track, exact_positions) = if job.is_some_and(|job| job.cancelled()) { (Vec::new(), Vec::new(), false) } else { read_areas(&engine, &expr) };
         let state = expr.into_state();
 
         let spans: Vec<(i32, i64)> = nets.iter().map(|&net| (net, span(&board, net))).collect();

@@ -16,11 +16,11 @@ Build: `PC_SEAT=seat-app1 ~/kelvin-build/pc-sh int-T-C 'export KELVIN_REF=D:/kel
 | T2c | done, batch 3 | `...tc-lane-t2c-1` | `t3/tc-T2c` | 3 |
 | C1 | done, batch 4 | `...tc-lane-c1-1` | `t3/tc-C1` | 4 |
 | T4b | done, batch 6 | `thread:delegated-task:command%3Amcp%3Ae241c5f0-92d1-4b08-8036-888aca275e3f%3Adelegate-task%3Atc-lane-t4b-1` | `t3/tc-T4b` | 6 |
-| C3 | after C1; also W3C, W3B | | | |
-| C2 | after C3, A3e | | | |
-| C6 | after C3, C1 | | | |
-| T2b | after O3a, T2a, W1B | | | |
-| T3d | after T3a to T3c and O3a | | | |
+| C3 | done, batch 8 | `thread:delegated-task:command%3Amcp%3A1cc5e1c7-f365-4a4b-8f04-7d6555e5f2a3%3Adelegate-task%3Atc-lane-c3-1` | `t3/tc-C3` | 8 |
+| C2 | lane running (base includes C3) | `thread:delegated-task:command%3Amcp%3A8691df8e-7c80-42ab-a53a-8ba433861151%3Adelegate-task%3Atc-lane-c2-1` | `t3/tc-C2` | |
+| C6 | done, batch 9 | `thread:delegated-task:command%3Amcp%3A8691df8e-7c80-42ab-a53a-8ba433861151%3Adelegate-task%3Atc-lane-c6-1` | `t3/tc-C6` | 9 |
+| T2b | done, batch 8 | `thread:delegated-task:command%3Amcp%3Aab13b48e-740d-4505-b8ab-33c95f235f7b%3Adelegate-task%3Atc-lane-t2b-1` | `t3/tc-T2b` | 8 |
+| T3d | done, batch 7 | `thread:delegated-task:command%3Amcp%3Aab13b48e-740d-4505-b8ab-33c95f235f7b%3Adelegate-task%3Atc-lane-t3d-1` | `t3/tc-T3d` | 7 |
 | C4 | after W3C, C2 (lane shared with C6 where dependencies allow) | | | |
 | T4a | after O1, O2a, O3a, T2b, T2c (shared lane with T4b where possible) | | | |
 | C5 | after C4, W3C | | | |
@@ -45,6 +45,11 @@ Lane ids are `thread:delegated-task:command%3Amcp%3Aad877be2-3b05-4573-b391-6500
 - Batch 4: C1. After it, all nine other packages wait on groups W (W1B, W3A, W3B, W3C) and O-L (O2a, O3a): T2b (O3a, W1B), T3d (O3a), T4a (O2a, O3a, T2b), T4b (W3A), C3 (W3C, W3B), C2 and C6 (C3), C4 (W3C, C2), C5 (C4).
 - Batch 5: two app tests the orchestrator's full run found failing on v02. Neither was a code fault: `view_control_tests` expected the pointer warp without W1A's title bar (window y is canvas y + `frame::BAR_H`), `symbol_text_tests` clicked on a never-sized canvas, 6.4 m out, which S4a's 2.1 m length limit now refuses. Both tests changed and seen failing. W3C is in v02; C3 still waits on W3B.
 - Batch 6: T4b. The five app tests failing on it also fail on v02 without it (W3A; the orchestrator routed them to W).
+- Paused by the owner 2026-12-10 15:3x, resumed 2026-12-12: C3, T2b, T3d resumed in their threads; int/T-C merged v02 7374df6b6; the seven finished lanes' worktrees removed (branches kept). Order: C3, T2b, T3d, then C2, C6, C4, C5; T4a after O2a is fully merged.
+- Batch 7: T3d with three lead fixes (highlight offsets, KiCad key note on menu hits, menu hits only where the command is listed).
+- Batch 8: C3 and T2b with lead fixes (cancelled DRC, simulator key routing, per-platform differences list, key names off the Mac).
+- The PC seat lock failed once on 2026-12-12: compare `git rev-parse HEAD` at the start and end of a run, and treat exit 77 as no result.
+- Batch 9: C6 (advice rows) with copper shapes counted. Step 4 (via aspect ratio) skipped: no house page gives a plain figure.
 
 ## Seen in batch 3
 

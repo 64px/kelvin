@@ -1085,7 +1085,7 @@ fn the_fields_button_of_the_board_footprint_dialog_edits_the_fields_of_the_footp
 
 
 #[test]
-fn the_image_dialog_sets_the_scale_and_the_greyscale_button_turns_the_pixels_grey_on_ok_and_a_scale_that_is_too_small_is_refused() {
+fn the_image_dialog_sets_the_scale_and_the_greyscale_switch_turns_the_pixels_grey_on_ok_and_a_scale_that_is_too_small_is_refused() {
     let mut s = board();
     let directory = crate::test_ref::scratch("image-dialog");
     let file = directory.join("ref.png");
@@ -1102,7 +1102,7 @@ fn the_image_dialog_sets_the_scale_and_the_greyscale_button_turns_the_pixels_gre
     form::apply(&mut s);
     assert!(s.palette.form.is_some(), "a scale that is too small keeps the dialog open");
     s.palette.form.as_mut().unwrap().fill("scale", "2");
-    (crate::dialogs::sch::IMAGE_PROPERTIES.buttons[0].press)(&mut s);
+    s.palette.form.as_mut().unwrap().toggle("greyscale", true);
     assert_eq!(args(&s)["greyscale"], json!(true));
     form::apply(&mut s);
     assert!(s.palette.form.is_none());

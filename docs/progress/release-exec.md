@@ -3,7 +3,24 @@
 Orchestrator: thread `7251b570-c231-4f37-b982-72f0ccc27bd5` on the MacBook (Claude Opus 5.5). Started 2026-12-09 22:48 by `date`.
 Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `LEAD-BRIEF.md`. Each lead keeps `docs/progress/release-<group>.md`.
 
-## PAUSED 2026-12-10 15:3x by the owner
+## PAUSED again 2026-12-12 17:1x by the owner ("can you stop all work again. immediate stop")
+
+- Every lead task cancelled (W, U-1, U-2, U-3, R-2 interrupted; the others' runs had ended); no thread runs on the MacBook, mini or MMHV except the orchestrator (and the owner's own unrelated "Orchestra" thread). Liveness cron 0a6c5dc1 deleted. On the PC the four seat jobs (u3-batch2, int-T-C, base, int-R-2) and two orphaned seat builds (cargo + rustc in target-v02-seat-app2 and -seat-eng) were stopped and the seat locks removed. No Mac seat build ran.
+- v02 at the pause: d00f0d5b6 + A-3 5 record (2d964a04d is in; see the batch table). 101 of 165 packages merged. Last full suite (a88102c63): 0 failed.
+- Pending when work resumes: U-1 batch 7 (int/U-1 1e2dc01a7) merges clean and passes the gates on v02, but its app tests on the merged tree never ran (stopped); rerun `seatrun.sh "cargo test -p kelvin-app --no-fail-fast ..."` on the merge before landing. Leads' in-flight work: U-2 batch 2 verification, U-3 batch 2, W batch 6 (and the draw-menu hint and history-row faults), T-C batch 10 (C2), O-L batch 3 (State fix, import report compile fix), R-1 R0c (14 faults sent to its lane), R-2 S1c rows, A-1 A9d lane, A-3 A7d lane, U-1 U1d lane.
+- To resume: message each lead in its own thread (resume, never restart), re-create the liveness cron.
+
+## RESUMED 2026-12-12 11:2x by the owner
+
+The owner's words: "ok resume everything go implement everything we need to rip." All 11 leads with work were messaged in their own threads (thread ids take the form `thread:delegated-task:command%3Amcp%3Aecd49ecc-e32f-4985-8129-a149e4b0dc7a%3Adelegate-task%3A<task>`); the liveness cron is 0a6c5dc1 (hourly at :17). A-2 reports its group complete (15 of 15). Disk at resume: MacBook 26 GB free (the owner works on it), PC C 56 GB, D 119 GB.
+
+Owner's decision 2026-12-12 11:4x: no de-slop review pass before the release gate; the owner's own agent does the final pass ("if minute things, super minute things like small stuff can probably just be fixed there. this doesnt mean let bugs through"). Bugs are still found and fixed before merge. A tiny nit (wording, naming, a style detail with no effect on behaviour) does not send a batch back: it goes in the list below for that final pass.
+
+### Nits for the owner's final pass
+
+- `xtask` depends on `kelvin-render` (R1-S2d); AGENTS.md's layout table does not list it.
+
+## PAUSED 2026-12-10 15:3x by the owner (history)
 
 The owner's words: "can you just pause all the subagents? like literally just stop them ... i need to save my claude usage since i need to do work on a hackathon project."
 
@@ -31,6 +48,7 @@ The owner's words: "can you just pause all the subagents? like literally just st
 
 ## Surprises
 
+- **PC seat lock did not hold, 2026-12-12 13:28-13:42 (found by lead U-1).** seat-app1's reflog shows W5B (13:30:06) and u3-batch2 (13:30:14) checked out during one int-U-1 run (13:28:02 to 13:41:58); seat-app2 shows int-O-L at 13:41 inside T-C's 13:34 run and int-T-C at 13:48 inside O-L's run. Cause not found: the liveness test (tasklist and kill -0) works across ssh sessions when tested, and none of the runs detached. pc-sh now (backup pc-sh.bak-1212-lockcheck) logs every stale-lock takeover in C:/kelvin-build/pc-sh-run/lock-steals.log and checks at the end of each run that the seat's lock still holds its own pid, exiting 77 "CONTAMINATED" if not (tested on a scratch seat: normal run 0, lock removed mid-run 77). fullsuite.sh retries on 77. Later at 13:5x (lead U-3's report): the real gap is a PC script killed by process id (or hard-killed) while its build or render keeps running: the lock is left with a dead owner, the next call takes it, and the orphan keeps writing in the seat. A stopped pc-sh on the Mac does not cause it (tested: the PC script lives on and holds the lock until its command ends). pc-sh now (backup pc-sh.bak-1212-pretree) stops, on taking a seat, every process whose executable lies in that seat's target dir or whose command line names it, and logs it (tested with a stray exe: stopped and logged); the command runs in a child subshell whose Windows tree is killed on HUP/TERM/INT. Edit pc-sh only by writing a new file and renaming it over the old one: an in-place rewrite at 13:54 gave a running call a parse error. The 12:55 full suite (seat-app2 13:14:02 to 13:24:50) had no foreign checkout. T-C 7's lead run is suspect, so the full suite re-runs on 70ef805e4; O-L reruns its State-size verification.
 - MacBook disk, 2026-12-10 12:4x: target-seat-mac regrows about 5 GB in 20 minutes (incremental plus stale deps of other build configurations), and about 90 finished T3 lane worktrees hold 10 to 12 GB. mac-seat clears its incremental cache over 6 GB and its whole debug folder over 14 GB (one cold build), under the seat lock. Leads may remove their own finished lanes' worktrees.
 - My error, 2026-12-10 12:2x: during the S-2 5 merge a `&&` chain stopped at an empty check output, and the following `git stash pop` ran in the base worktree and applied the owner's old stash ("unverified: restored KiCad-parity/logic tests") there. Nothing reached v02. The base worktree was reset to its own commit, and the stash is still in the list, unchanged. Since then v02 is landed only through ~/kelvin-build/release-exec/land.sh (set -e, explicit paths, no stash: the README is restored from /tmp/owner-README-backup.md).
 - tmp-v02-seat-eng held 16 GB on 2026-12-10 10:4x: crates/plugins/src/testing.rs scratch() never removes its folders (2,262 kelvin-bad-call, 91 kelvin-trust-said-large of 66 MB each, more). Sent to S-2. pc-sh now removes scratch entries older than three hours once a seat's scratch passes 2 GB.
@@ -141,6 +159,20 @@ The owner's words: "can you just pause all the subagents? like literally just st
 | 2026-12-10 15:0x | A-2 12 | fc66b490f | A8b follow-up: a retried keyed `do {create: true}` returns the first result with `repeated: true` instead of "already exists"; a keyed create whose script failed runs the script again on retry without creating again (same key and path). New test seen failing on the old order. A-2 complete; only the live-agent measurements remain, after the full merge |
 | 2026-12-10 15:1x | A-3 2 | f155434eb | SECURITY (A-3 found, A7c): at the default level `project` an agent could run any shell command through SPICE text (`sim.run` with a .control block, or a measurement with `; shell`), reproduced with a harmless touch. Fix: all 15 RunsSimulator rows need `all`; `kelvin sch sim` refuses below `all` under KELVIN_LEVEL; test over every RunsSimulator operation, both new tests seen failing. Other ngspice paths: JS plugins refuse RunsSimulator at any level, agent-started Python plugins need `all`, IPC API has no simulator. No SPICE filtering (ruling). Simulation at `project` (netlist check or sandboxed ngspice) goes to a later version. Follow-up asked: `kelvin jobset run` runs special_execute programs under any KELVIN_LEVEL |
 | 2026-12-10 15:3x | U-1 5 | b7e2721c7 | U1b: 22 simple dialogs on the shell (lead fixes: it did not compile, Export to File default, Cancel on sheet pin, footer reasons, symbol checker overflow); U1a fixes: modal between title and status bar, one section heading, report pinned above footer, Preview changes no longer toasts "Nothing changed". Adds nothing to State (29,008 B as plain v02). Gates as v02 (theme-check 1); agent-text 73beb384. Open with U-1: U1e, U1f (modeless canvas input, chooser at 960x640, fixed scene time) |
+| 2026-12-12 12:3x | U-1 6 | d60a82a2a | U1e (inspector locked with "Editing in <dialog>" while a properties dialog edits its object; hidden-field hints in pad and track/via dialogs; greyscale is a switch). Lead ran app tests: only the two known v02 failures; gates 0 except theme-check 1 (known); 26 renders judged by the lead. Orchestrator read the diff; check passed on 25fc03886 |
+| 2026-12-12 12:4x | U-2 fix | e2a624e0e | U3e test expectations (drawing_sheet wording; pcb_footprint_fields helper cut the message at "): ", engine text was intact); product fix: a refused agent batch showed the generic "cannot do this yet" because words::clean dropped the "Step N (cmd) failed:" clause, now kept (assert seen failing); three counts in full ink. Lead: engine lib 2647 passed 0 failed. Orchestrator: diff read, check passed on e0cabcc98, theme-check 0, comments/dead-pub/test-bar/file-size 0 |
+| 2026-12-12 13:0x | U-3 1b | 7b1e84478 | U4b follow-ups: stale-fit test expects the 6 % margin; preview fit covers every drawn text; footprint viewer dimension lines outside the footprint; one fit margin (fit_margin_px) on every path, FIT_MARGIN deleted (W and O-L told). staged_bounds box changes nothing (to be dropped in U-3 2); the State overage is O-L's (fix pending). Lead: app tests only the State failure; 5 renders judged. Orchestrator: diff read, check passed on 0ef1ed32f, theme-check/dead-pub/dup-fn/file-size 0 |
+| 2026-12-12 13:4x | A-1 5 | d00e16e15 | A9a (review: finding ids, evidence, rubric, kelvin.review(), render {finding}; lead fixes: no false "not applicable", paste-pad crystals seen); A9b not built, waits for the campaign (done/A9b.md). Orchestrator: diff read; found 16-bit finding ids can collide (render picks the first): fixed in 52ec69239 with -2/-3 suffixes, test seen failing; check passed, all gates 0, agent-text cbda7ff9 (4398 / 2499 B) |
+| 2026-12-12 14:0x | T-C 7 | c53cabd57 | T3d (palette and menu bar use one name per command: KiCad names and menu labels find the command, menu hits keep the "KiCad: <key>" note, only commands listed in the view). Lead: app bin 1078/1, lib 8/1, both v02's own then (fit test since fixed by U-3 1b; State size with O-L); gates 0. Orchestrator: diff read, file-size allow list shrinks, check passed on fe9290e6c, gates 0 |
+| 2026-12-12 14:4x | T-C 8 | 5e1a13625 | C3 (checks before export: produced-file checks, mask web against the house minimum, export toast offers Run DRC when the DRC is stale; a cancelled DRC no longer counts as current), T2b (key differences list follows the running platform, KiCad key names stay off the Mac, simulator keys R / Cmd-O / Cmd-N / Cmd-S reach the simulator). Lead: app 1088/1 (State only), engine fab 51/0, seat HEAD unchanged; gates 0. Orchestrator: merge diff read, file-size allow list shrinks, check passed on 63fbd3e82, gates 0 |
+| 2026-12-12 14:3x | R-1 3 sent back | c9ef519bc | not merged: kelvin-plugins run_stop_tests::a_command_that_ignores_the_wall_and_outlasts_the_grace_still_hands_back_its_result fails on c9ef519bc alone and passes on v02: host.rs `stoppable` cancels the job on the wall clock, breaking A-2's late-command contract. Fix: cancel only on the explicit interrupt |
+| 2026-12-12 15:0x | R-1 3 | 40fbf08bd | R0e (what an autoroute left open reaches the agent reply, `kelvin pcb autoroute` (new CLI command) and the app; preparation and plugin stop points; Stop or max_seconds no longer skips the zone refill; a stopped zone.fill changes nothing; a plugin stop no longer cancels later fills and routes; the plugin Stop cancels the running job only on the user's Stop (Clock::stopped), not at the wall limit). Lead: plugins 161/0, engine route set 238/0, ax 8/0, app autoroute+plugin 60/0; gates 0. Orchestrator: fix diff read, check passed on d6ebe3f1f, kelvin-plugins lib 161/0 on the merge, gates 0, agent-text cbda7ff9. Open: ConnectivityData::build runs 3 times per autoroute |
+| 2026-12-12 15:3x | T-C 9 | 429c162a8 | C6 (advice rows in the fab report: reference text off the silkscreen, vias in pads, copper balance; info or warn, never fail; copper drawn as shapes counts in the coverage). Via aspect ratio skipped (no house gives a figure). Lead: engine fab 56/0 on seat-eng, HEAD unchanged; gates 0. Orchestrator: merge diff read, check passed on 774981acb, gates 0 |
+| 2026-12-12 16:2x | W 5 | 4168d9323 | W5A (split view model, lead-built, 6 tests each seen failing), W4A (one feedback system: KiCad's save-failed box restored, history popover closes on Esc and outside click, hover pauses a toast, toasts keep arrival order, rail labels truncate; Ui.inspect boxed: State under its limit). New gate `xtask feedback` (allow list docs/feedback-allow.txt, may only shrink). Lead: app 1104 passed 0 failed on seat-app1 (int/W 82dae45a3, v02 9199152b3 merged); gates 0. Orchestrator: judged default, default-960, draw-menu, workspace-split, history-open; two faults to W's next batch (draw-menu hint pill under the context menu; unlabeled one-step history row); check passed on 8ca28e9e6, all gates 0 incl. feedback, agent-text cbda7ff9 |
+| 2026-12-12 16:1x | U-1 7 sent back | 276dcee77 | not merged: conflict with T-C 8 (T2b) in simulator/view.rs; my resolution (key handler on the dialog content) failed simulator_tests::the_simulator_keys_work_in_the_full_view_and_in_a_clicked_dock (click on the shell header). Back to U-1 to resolve through the shell |
+| 2026-12-12 16:4x | A-3 3 | 088095341 | A6b (kelvin.sim.run for agents, level all), A6c (render views 3D, layers, footprint, symbol; fab.check reads a house package's gerbers/ folder: no false no_fab_files on jlcpcb or outline_differs on CM5), A6d (datasheet pages and outline); SECURITY: `kelvin jobset run` refuses a jobset with special_execute below level all, no agent operation runs a jobset. Outside the group: footprint previews hide the drawing sheet and page lines (app chooser and viewer too), picture-only minimum line width in gerber/raster.rs, render refuses finding with a non-board view, tool text trimmed (tools/list 4487 of 4500 B, pin 8eeb1d08). Lead: PC ax 106, cli 77 + mcp 6, engine 2659, plugins 177, render 85, app 1090/1 (State). Orchestrator: diff read, check passed on 3708f354b, plugins lib 179/0, gates 0 except kicad-cli-check 1 (plugins/src/sim.rs test read KICAD_CLI): fixed in edc6ac7e0 through env_vars::install_bin_dir, check 0. Ruling: kelvin plugin run / plugin test refuse below level all (small A-3 batch to follow) |
+| 2026-12-12 16:4x | A-3 4 | 6fa474f1b | SECURITY: `kelvin plugin run` and `kelvin plugin test` refuse a Python plugin under KELVIN_LEVEL below all before any of its code runs (JS plugins sandboxed, unchanged; unset behaves as before); mcp test fails without the gate. Lead: ax 106, cli 77 + mcp 7. Orchestrator: diff read, check passed on the merge, gates 0. Ruling: `kelvin plugin trust` below level all is refused too (A-3 follow-up) |
+| 2026-12-12 17:0x | A-3 5 | 83d565d69 | SECURITY: `kelvin plugin trust` refuses a Python plugin under KELVIN_LEVEL below all and records nothing (app Trust button unchanged; no agent tool records trust); test fails without the gate. Lead: mcp a_shell_under 3/0 on the Mac seat; gates 0. Orchestrator: diff read, check passed on the merge, gates 0 |
 
 ## Router suite runs (three only: baseline, stage A sign-off, stage B sign-off)
 
@@ -154,6 +186,10 @@ Since 2026-12-10 07:5x the orchestrator also runs `cargo test --workspace --no-f
 
 | Date | v02 head | check | cheap gates |
 | --- | --- | --- | --- |
+| 2026-12-12 16:49 full suite (seat-router, exit 0, no 77; the 16:23 try lost its ssh at 16:46 and was rerun) | a88102c63 (after W 5, A-3 3, A-3 4) | engine 2664, app 1104 + lib 9, ax 106, cli 77 + mcp 7, plugins 177, xtask 112, render 85, all other crates passed; 0 failed | first fully green suite of the release: the State size test passes since W 5 boxed Ui.inspect |
+| 2026-12-12 15:37 full suite (seat-router, exit 0, no 77) | 48a9bb13d (after T-C 8, R-1 3, T-C 9) | engine 2664, app 1090 passed 1 failed, ax 103, cli 76 + mcp 5, plugins 159, xtask 112, render 85, all other crates passed | app: stack_tests State size only (O-L's batch 3 pending) |
+| 2026-12-12 14:03 full suite (seat-app1, pc-sh with seat checks, exit 0, no 77) | 2f364c856 (after A-1 5, T-C 7) | engine 2653, app 1079 passed 1 failed, ax 99, cli 76 + mcp 5, plugins 157, xtask 112, render 85, all other crates passed | app: stack_tests State size only (O-L's fix being verified). A-1 5 and T-C 7 clean |
+| 2026-12-12 12:55 full suite (seat-app2) | 0ef1ed32f (after U-1 6, U-2 fix, U-3 1b) | engine 2647, app 1073 passed 1 failed, ax 98, cli 76 + mcp 5, plugins 156, xtask 112, render 85, all other crates passed | app: stack_tests State size only (O-L's fix pending). The two engine failures and the fit test of the 14:51 run are fixed |
 | 2026-12-10 13:23 full suite (seat-eng) | 0208eb89f (after U-2 1) | engine 2645, app 1059, ax 93, cli 73, plugins 152, xtask 112, render 84, all other crates passed; 0 failed | clean: the W3A and cli failures of 12:07 fixed (W 4; the cli stop test passed before A-2 10) |
 | 2026-12-10 12:07 full suite (seat-app1) | 4c9f37838 (after S-2 4) | engine 2631 passed 0 failed, app 1041 passed 5 failed, cli 72 passed 1 failed, plugins 151, xtask 112, all other crates passed | app: the five W3A failures, fixes pending in W batch 4. cli: jobs stop_on_a_job (A4b) depends on a 3 s wait, nothing routed on a loaded PC; to A-2. Engine clean (route_report fixed by S-2 4) |
 | 2026-12-10 10:31 full suite (seat-eng) | ae8861ead (after W 3) | engine 2620 passed 1 failed, app 1040 passed 5 failed, plugins 146, xtask 112, all other crates passed | app, from W3A (docks): State size over 28,864 B, first_picture canvas slot, two Esc-during-drag lifecycle tests, point_edit polygon drag; to W for batch 4. engine: route_report no_layer, fixed in S-2's pending batch 4. sch_highlight fixed (U-1 4) |
@@ -196,8 +232,8 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | W1C | W | Ember | M | 3 | merged | W 3 | done/W1C.md |
 | W3B | W | Ember | L | 3 | merged | W 4 | done/W3B.md |
 | W3D | W | Ember | M | 3 | merged | W 4 | done/W3D.md |
-| W5A | W | Sonnet | L | 3 | todo | | |
-| W4A | W | Ember | L | 4 | todo | | |
+| W5A | W | Sonnet | L | 3 | merged | W 5 | done/W5A.md |
+| W4A | W | Ember | L | 4 | merged | W 5 | done/W4A.md |
 | W5B | W | Ember | M | 4 | todo | | |
 | W4B | W | Ember | L | 5 | todo | | |
 | W5C | W | Ember | M | 5 | todo | | |
@@ -211,12 +247,12 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | C1 | T-C | Ember | M | 3 | merged | T-C 4 | done/C1.md |
 | T3c | T-C | Ember | S | 3 | merged | T-C 2 | done/T3c.md |
 | T4b | T-C | Ember | S | 3 | merged | T-C 6 | done/T4b.md |
-| C3 | T-C | Ember | M | 4 | todo | | |
+| C3 | T-C | Ember | M | 4 | merged | T-C 8 | done/C3.md |
 | C2 | T-C | Ember | L | 5 | todo | | |
-| C6 | T-C | Ember | M | 5 | todo | | |
+| C6 | T-C | Ember | M | 5 | merged | T-C 9 | done/C6.md |
 | C4 | T-C | Ember | M | 6 | todo | | |
-| T2b | T-C | Ember | M | 6 | todo | | |
-| T3d | T-C | Ember | M | 6 | todo | | |
+| T2b | T-C | Ember | M | 6 | merged | T-C 8 | done/T2b.md |
+| T3d | T-C | Ember | M | 6 | merged | T-C 7 | done/T3d.md |
 | C5 | T-C | Ember | M | 7 | todo | | |
 | T4a | T-C | Ember | S | 7 | todo | | |
 | U0f | U-1 | Sonnet | S | 1 | merged | U-1 1 | done/U0f.md |
@@ -227,7 +263,7 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | U0e | U-1 | Ember | L | 3 | merged | U-1 3 | done/U0e.md |
 | U1a | U-1 | Sonnet | L | 3 | merged | U-1 4 | done/U1a.md |
 | U1b | U-1 | Ember | L | 4 | merged | U-1 5 | done/U1b.md |
-| U1e | U-1 | Ember | M | 4 | todo | | |
+| U1e | U-1 | Ember | M | 4 | merged | U-1 6 | done/U1e.md |
 | U1c | U-1 | Ember | L | 5 | todo | | |
 | U1d | U-1 | Ember | L | 6 | todo | | |
 | U2a | U-2 | Ember | M | 4 | todo | | |
@@ -277,8 +313,8 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | A1a | A-1 | Sonnet | L | 1 | merged | A-1 1 | done/A1a.md |
 | A1b | A-1 | Ember | L | 2 | merged | A-1 2 | done/A1b.md |
 | A9c | A-1 | Ember | M | 3 | merged | A-1 3 | done/A9c.md |
-| A9a | A-1 | Ember | M | 9 | todo | | |
-| A9b | A-1 | Ember | M | 10 | todo | | |
+| A9a | A-1 | Ember | M | 9 | merged | A-1 5 | done/A9a.md |
+| A9b | A-1 | Ember | M | 10 | waits: campaign | | |
 | A9d | A-1 | Ember | M | 10 | todo | | |
 | A2b | A-2 | Ember | M | 1 | merged | A-2 1 | done/A2b.md |
 | A2a | A-2 | Sonnet | M | 2 | merged | A-2 2 | done/A2a.md (orchestrator-reviewed: 7b skipped on measurement, fix moved to A5's text) |
@@ -302,13 +338,13 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | A7b | A-3 | Sonnet | L | 4 | merged | A-3 1 | done/A7b.md |
 | A6f | A-3 | Ember | S | 5 | merged | A-3 1 | done/A6f.md |
 | A7d | A-3 | Ember | L | 5 | todo | | |
-| A6b | A-3 | Ember | M | 9 | todo | | |
-| A6c | A-3 | Ember | M | 9 | todo | | |
-| A6d | A-3 | Ember | M | 9 | todo | | |
+| A6b | A-3 | Ember | M | 9 | merged | A-3 3 | done/A6b.md |
+| A6c | A-3 | Ember | M | 9 | merged | A-3 3 | done/A6c.md |
+| A6d | A-3 | Ember | M | 9 | merged | A-3 3 | done/A6d.md |
 | R0a | R-1 | Sonnet | M | 2 | merged | R-1 1 | done/R0a.md |
 | R0b | R-1 | Sonnet | L | 3 | merged | R-1 2 | done/R0b.md |
 | R0d | R-1 | Ember | S | 4 | todo | | |
-| R0e | R-1 | Ember | M | 4 | todo | | |
+| R0e | R-1 | Ember | M | 4 | merged | R-1 3 | done/R0e.md |
 | R0c | R-1 | Ember | L | 5 | todo | | |
 | R1-S10a | R-1 | Sonnet | M | 8 | todo | | |
 | R1-S10b | R-1 | Sonnet | M | 11 | todo | | |

@@ -33,3 +33,10 @@ import netlist file update	import a netlist	do {plan: [{command: "board.import_n
 compare diff last commit git changes	compare with the last commit	do {plan: [{command: "vcs.diff", args: {staged: true}}]}
 list project templates	list project templates	do {plan: [{command: "project.templates", args: {}}]}
 place use design block	use a design block	do {plan: [{command: "design_block.place", args: {block: "Lib:Name", at: [0, 0]}}]}
+datasheet pdf page heading outline read text	read a datasheet	kelvin.datasheet
+absolute maximum ratings limits thermal resistance datasheet find	find the absolute maximum ratings of a part	kelvin.datasheet
+simulate ngspice tran ac op circuit analysis	simulate the circuit	kelvin.sim.run
+measure rise time max min transient overshoot	measure a rise time	kelvin.sim.run
+fab check gerber drill verify package	check the fab package	kelvin.fab.check
+3d board picture view render	look at the board in 3D	render {view: "3d"}
+review board findings rubric evidence	review the board	kelvin.review

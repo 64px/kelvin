@@ -1,11 +1,12 @@
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, channel};
 
-use kelvin_app::canvas::{FIT_MARGIN, fit_scale};
+use kelvin_app::canvas::fit_scale;
 use kelvin_engine::geom::V2;
 use kelvin_engine::pcb::board::Board as PcbBoard;
 use kelvin_engine::project::carry_over::Found;
 use kelvin_engine::settings::layer_ids::{LAYER_ANCHOR, LAYER_CURSOR, LAYER_DRAWINGSHEET, LAYER_DRAWINGSHEET_PAGE1, LAYER_DRAWINGSHEET_PAGEN, LAYER_PAGE_LIMITS, LAYER_POINTS, LAYER_RATSNEST};
+use kelvin_render::fit_margin_px;
 use kelvin_render::pcb::{BoardScene, Inputs, ViewOptions, Visibility};
 use rune::{Pixels, Waker};
 
@@ -128,9 +129,9 @@ fn show(s: &mut State, (board, low, high): Loaded) {
     let options = ViewOptions { visibility, palette: s.ui.layer_colors.board(s.theme.c.appearance), display: s.board_display_options(), theme: s.board_theme(), ..ViewOptions::default() };
     let canvas = &mut s.canvases[BOARD];
     let viewport = canvas.viewport();
-    let scale = if viewport[0] > 0.0 { fit_scale(low, high, viewport, FIT_MARGIN) } else { 1e-5 };
+    let scale = if viewport[0] > 0.0 { fit_scale(low, high, viewport, fit_margin_px(viewport)) } else { 1e-5 };
     canvas.scene = BoardScene::build(&board, &Inputs::default(), options, scale).scene;
-    let [side, above] = PADDING.map(|padding| padding - FIT_MARGIN);
+    let [side, above] = PADDING.map(|padding| (padding - fit_margin_px(viewport)).max(0.0));
     canvas.fit(low, high, [side, above, side, above]);
 }
 
