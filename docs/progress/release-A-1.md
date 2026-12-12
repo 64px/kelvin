@@ -10,8 +10,8 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 | --- | --- | --- | --- | --- |
 | A1a | lead | none | merged into v02 | `int/A-1`, record `done/A1a.md` |
 | A1b | Ember | A1a (merged) | batch 2 merged into v02 | `t3/a1b`, record `done/A1b.md` |
-| A9c | Ember | A1a, A1b (in int/A-1) | batch 3 handed over | `t3/a9c` from `71a6f94a6`; task `node:delegated-task:command%3Amcp%3A53da640c-68f8-484b-a3bb-f29592719674%3Adelegate-task%3Aa1-lane-a9c-1` |
-| A9a | Ember | A3d, A3c, A8c (in v02 at 4fe61fb5f) | lane running | `t3/a9a`; task `node:delegated-task:command%3Amcp%3Ac9545b4d-5408-4ee0-b0a6-d9bc948947a0%3Adelegate-task%3Aa1-lane-a9a-1` |
+| A9c | Ember | A1a, A1b (in int/A-1) | batch 3 merged into v02 | `t3/a9c` from `71a6f94a6`; task `node:delegated-task:command%3Amcp%3A53da640c-68f8-484b-a3bb-f29592719674%3Adelegate-task%3Aa1-lane-a9c-1` |
+| A9a | Ember | A3d, A3c, A8c (in v02 at 4fe61fb5f) | lane resumed 2026-12-12 after the owner's pause | `t3/a9a`; task `node:delegated-task:command%3Amcp%3Ac9545b4d-5408-4ee0-b0a6-d9bc948947a0%3Adelegate-task%3Aa1-lane-a9a-1` |
 | A9b | Ember | A1a, A9a, A3d, A7b, A3f | waits; decide from `docs/audit/2026-12-09/ax-transcripts.md` or wait for the campaign | |
 | A9d | Ember | A1a, A6b, A6c, A7a, A6f | waits | |
 
@@ -29,3 +29,4 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 - `agent-text` pins the served text. Every later change of that text (any group) needs `agent-text --update` and a reason line in the same commit, or the daily gate fails.
 - Batch 4 (2026-12-10): two design-job tests failed on the PC because KiCad's stock libraries there end lines with CRLF and A1a's symbol check wanted LF; every design job would have failed to generate on Windows. Fixed with a test. `seat-mac` alone does not show Windows faults.
 - Blocked: A9a on A8c; A9b on A7b and A9a; A9d on A6b, A6c, A6f, A7a. The orchestrator says when they are in `v02`.
+- 2026-12-12: the finished lanes' worktrees (a1b, a9c) were removed; their branches stay. Order from here: A9a, A9b, A9d.
