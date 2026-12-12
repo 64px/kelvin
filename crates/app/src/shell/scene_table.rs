@@ -1837,7 +1837,10 @@ Produce PCB")),
     ("embedded-files", crate::embedded_files::scenes::open),
     ("embedded-files-error", crate::embedded_files::scenes::error),
     ("database-settings", crate::database_settings::scenes::open),
-    ("database-settings-unreachable", crate::database_settings::scenes::unreachable),
+    ("database-settings-unreachable", |s| {
+        s.open_library_tables(kelvin_engine::library::LibraryKind::Symbol);
+        crate::database_settings::scenes::unreachable(s);
+    }),
     ("footprint-embedded-files", crate::embedded_files::scenes::footprint),
     ("board-statistics-options", crate::board_statistics::scenes::options),
     ("image-converter", crate::image_converter::scenes::open),
@@ -1850,7 +1853,10 @@ Produce PCB")),
     ("pcm-progress", crate::pcm_dialog::scenes::progress),
     ("pcm-progress-failed", crate::pcm_dialog::scenes::progress_failed),
     ("pcm-progress-download", crate::pcm_dialog::scenes::progress_download),
-    ("pcm-repositories", crate::pcm_dialog::scenes::repositories),
+    ("pcm-repositories", |s| {
+        crate::preferences::scenes::data_sources(s);
+        crate::pcm_dialog::scenes::repositories(s);
+    }),
     ("destination-folder", crate::destination_dialog::scenes::folder),
     ("destination-archive", crate::destination_dialog::scenes::archive),
     ("destination-relative", crate::destination_dialog::scenes::relative),
