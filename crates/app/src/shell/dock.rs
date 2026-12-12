@@ -11,6 +11,7 @@ use super::open::Opening;
 use super::workspace::split;
 use super::{State, View, checks, design_blocks, footprint_editor, gerbview, hierarchy, icons, inspector, layers_panel, net_inspector, net_navigator, search_pane, symbol_editor, viewer3d};
 use crate::theme::{motion, space, text as ty};
+use crate::shell::feedback::Kind;
 
 const DRAWER_TIME: f64 = 0.24;
 const MIN_CANVAS_W: f32 = 480.0;
@@ -477,7 +478,7 @@ pub fn set_open(s: &mut State, side: Side, open: bool, via: Via) {
 
 pub fn open_tab(s: &mut State, tab: BottomTab, via: Via) {
     if !tabs_of(s.ui.view).contains(&tab) {
-        s.toast(tab.label(), format!("{} is not available in this editor.", tab.label()), false);
+        s.say(Kind::Refusal { near: None }, tab.label(), format!("{} is not available in this editor.", tab.label()));
         return;
     }
     let window = s.ui.window_size;
@@ -495,7 +496,7 @@ pub fn open_tab(s: &mut State, tab: BottomTab, via: Via) {
 
 pub fn toggle_tab(s: &mut State, tab: BottomTab, via: Via) -> bool {
     if !tabs_of(s.ui.view).contains(&tab) {
-        s.toast(tab.label(), format!("{} is not available in this editor.", tab.label()), false);
+        s.say(Kind::Refusal { near: None }, tab.label(), format!("{} is not available in this editor.", tab.label()));
         return false;
     }
     let layout = &s.ui.docks[kind_of(s.ui.view)];

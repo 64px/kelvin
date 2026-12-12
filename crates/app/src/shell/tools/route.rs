@@ -20,6 +20,7 @@ use super::super::{BOARD, State};
 use super::super::model::LayerId;
 use super::grid::{self, Anchor, Snapper};
 use super::{Active, editor, route_hud, screen, world};
+use crate::shell::feedback::Kind;
 
 mod autoroute;
 mod loan;
@@ -206,7 +207,7 @@ pub fn route_selected(s: &mut State, from_end: bool) {
         Ok(answer) => answer,
         Err(error) => {
             let words = s.command_error_words("board.route_selected_anchors", &error);
-            s.toast("Not done", words, false);
+            s.say(Kind::Refusal { near: None }, "Not done", words);
             return;
         }
     };
@@ -217,7 +218,7 @@ pub fn route_selected(s: &mut State, from_end: bool) {
         .filter_map(|anchor| Some(V2::new(i32::try_from(anchor["at"][0].as_i64()?).ok()?, i32::try_from(anchor["at"][1].as_i64()?).ok()?)))
         .collect();
     if queue.is_empty() {
-        s.toast("Route Selected", "The selection has no unrouted connection.", false);
+        s.say(Kind::Info, "Route Selected", "The selection has no unrouted connection.");
         return;
     }
     s.tools.select.cancel();
@@ -420,7 +421,7 @@ pub fn settings_settled(s: &mut State, command: &str, settings: Value) {
         step(s, command, settings);
     } else if let Some(Err(error)) = s.engine.as_mut().map(|engine| engine.route_step(command, &settings)) {
         let words = s.command_error_words(command, &error);
-        s.toast("Router settings", words, false);
+        s.say(Kind::Refusal { near: None }, "Router settings", words);
     }
 }
 
@@ -441,7 +442,7 @@ pub fn action(s: &mut State, a: Action) -> bool {
     if a == Action::RouteAutoWidth {
         if let Err(error) = session_step(s, "route.set_sizes", json!({ "choice": "auto_toggle" }), "Track and via sizes") {
             let words = s.command_error_words("route.set_sizes", &error);
-            s.toast("Track and via sizes", words, false);
+            s.say(Kind::Refusal { near: None }, "Track and via sizes", words);
         }
         return true;
     }
@@ -607,7 +608,7 @@ pub fn session_step(s: &mut State, name: &str, args: Value, title: &str) -> Resu
     refresh_hud(s);
     let shown_in_card = s.tools.pair_card && name == "route.set_layer_pair";
     if let Some(note) = step.note.filter(|_| !shown_in_card) {
-        s.toast(title.to_owned(), note, false);
+        s.say(Kind::Info, title.to_owned(), note);
     }
     Ok(())
 }
@@ -688,7 +689,7 @@ fn shown(s: &mut State, name: &str, result: Result<kelvin_engine::core::RouteSte
                 }
             }
             if let Some(note) = step.note {
-                s.toast("Routing", note, false);
+                s.say(Kind::Info, "Routing", note);
             }
             if !step.routing && route(s).is_some_and(|r| r.dragging) {
                 s.tools.active = None;
@@ -705,7 +706,7 @@ fn shown(s: &mut State, name: &str, result: Result<kelvin_engine::core::RouteSte
             }
             refresh_hud(s);
             let words = s.command_error_words(name, &error);
-            s.toast("Not routed", words, false);
+            s.say(Kind::Refusal { near: None }, "Not routed", words);
             false
         }
     }

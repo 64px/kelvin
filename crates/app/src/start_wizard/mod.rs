@@ -1,3 +1,4 @@
+use crate::shell::feedback::Kind;
 // Port of KiCad 10.0.8 common/startwizard/startwizard.cpp (one page for each part that needs the user, Back, Next, Finish and Cancel with its question) and of the decisions of the panels of common/dialogs/panel_startwizard_settings_base.cpp and panel_startwizard_libraries_base.cpp.
 
 mod agents;
@@ -259,7 +260,7 @@ impl State {
 
     fn warn_of_incomplete_setup(&mut self, failures: &[String]) {
         if !failures.is_empty() {
-            self.toast("Some files were not written", failures.join("\n"), false);
+            self.say(Kind::Refusal { near: None }, "Some files were not written", failures.join("\n"));
         }
     }
 

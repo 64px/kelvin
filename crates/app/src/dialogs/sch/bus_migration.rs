@@ -9,6 +9,7 @@ use crate::dialogs::Values;
 use crate::shell::palette::form::Form;
 use crate::shell::palette::form_report::Details;
 use crate::shell::{State, View};
+use crate::shell::feedback::Kind;
 
 static CONTROLS: [Control; 2] = [
     Control::new(ArgDef::new("entry", ArgKind::Text, ""), "Bus", "").help("The bus whose vector bus labels conflict, with the sheet that holds it."),
@@ -48,7 +49,7 @@ fn entry_label(entry: &Value) -> String {
 
 pub fn open(s: &mut State) {
     let Some(first) = migrations(s).into_iter().next() else {
-        s.toast(MIGRATE_BUSES.title, "No bus needs migration.", false);
+        s.say(Kind::Info, MIGRATE_BUSES.title, "No bus needs migration.");
         return;
     };
     s.set_view(View::Schematic);

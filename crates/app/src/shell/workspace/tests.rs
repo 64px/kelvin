@@ -5,6 +5,7 @@ use serde_json::json;
 
 use super::*;
 use crate::shell::open;
+use crate::shell::feedback::Kind;
 
 fn demo_copy(name: &str, tag: &str) -> PathBuf {
     let source = crate::test_ref::reference("kicad/demos").join(name);
@@ -147,7 +148,7 @@ fn app_wide_state_follows_the_window_and_project_state_stays_in_its_tab() {
     s.ui.panels = false;
     delete_first_footprint(&mut s);
     assert!(s.ui.toasts.iter().any(|toast| toast.undo));
-    s.toast("Circuit copied", "", false);
+    s.say(Kind::Info, "Circuit copied", "");
     assert!(activate(&mut s, 0));
     assert!(!s.ui.toasts.iter().any(|toast| toast.undo), "an undo toast stays with the project whose history it undoes");
     assert!(s.ui.toasts.iter().any(|toast| toast.title == "Circuit copied"), "other toasts follow the window");

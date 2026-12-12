@@ -1,3 +1,4 @@
+use crate::shell::feedback::Kind;
 // Port of KiCad 10.0.8 pcbnew/drc/rule_editor/dialog_drc_rule_editor.cpp and common/dialogs/rule_editor_dialog_base.cpp: the DRC rule editor dialog, its tree buttons, Save, Close, and the rule file written through the engine.
 
 mod bitmaps;
@@ -139,13 +140,13 @@ pub fn node_title(tree: &RuleTree, panel: ConstraintName) -> &'static str {
 impl State {
     pub fn open_rule_editor(&mut self) {
         let Some(engine) = &self.engine else {
-            self.toast(TITLE, "Open a project first.", false);
+            self.say(Kind::Refusal { near: None }, TITLE, "Open a project first.");
             return;
         };
         let rules = match engine.query("drc_rules", &json!({})) {
             Ok(rules) => rules,
             Err(error) => {
-                self.toast(TITLE, self.refusal_words(&error), false);
+                self.say(Kind::Refusal { near: None }, TITLE, self.refusal_words(&error));
                 return;
             }
         };
@@ -364,7 +365,7 @@ impl State {
         e.tree = tree;
         self.write_rules();
         if let Some(note) = self.rule_editor.take().and_then(|e| e.note) {
-            self.toast(LABEL, note, false);
+            self.say(Kind::Info, LABEL, note);
         }
     }
 }

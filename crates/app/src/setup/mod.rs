@@ -1,3 +1,4 @@
+use crate::shell::feedback::Kind;
 // Port of KiCad 10.0.8 pcbnew/dialogs/dialog_board_setup.cpp, eeschema/dialogs/dialog_schematic_setup.cpp,
 // common/widgets/paged_dialog.cpp and pcbnew/dialogs/dialog_import_settings.cpp.
 
@@ -291,11 +292,11 @@ impl Page {
 impl State {
     pub fn open_setup(&mut self, kind: Kind) {
         let Some(engine) = &self.engine else {
-            self.toast(kind.title(), "Open a project first.", false);
+            self.say(Kind::Refusal { near: None }, kind.title(), "Open a project first.");
             return;
         };
         if engine.project.is_none() {
-            self.toast(kind.title(), "The design has no project file (.kicad_pro), so it has no project settings.", false);
+            self.say(Kind::Refusal { near: None }, kind.title(), "The design has no project file (.kicad_pro), so it has no project settings.");
             return;
         }
         let units = self.doc.cursor.units.eda();
@@ -405,7 +406,7 @@ impl State {
                 self.setup = None;
                 let sections = applied.diff.modified.len();
                 let noun = if sections == 1 { "section" } else { "sections" };
-                self.toast(label, format!("{sections} settings {noun} changed."), true);
+                self.say(Kind::HiddenEdit { undo: true }, label, format!("{sections} settings {noun} changed."));
                 self.refresh(crate::shell::BoardChange::None);
                 self.refresh_net_colors();
             }

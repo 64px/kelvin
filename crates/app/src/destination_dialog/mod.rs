@@ -1,3 +1,4 @@
+use crate::shell::feedback::Kind;
 // Port of KiCad 10.0.8 kicad/dialogs/dialog_destination.cpp (TransferDataToWindow, TransferDataFromWindow, onOutputPathBrowseClicked) and the destination part of kicad/dialogs/panel_jobset.cpp (OnAddDestinationClick, RemoveDestination).
 
 mod view;
@@ -105,7 +106,7 @@ impl State {
         let answer = move |s: &mut State, result: Result<Option<PathBuf>, String>| match result {
             Ok(Some(path)) => s.destination_choose_path(&path),
             Ok(None) => {}
-            Err(error) => s.toast("No file dialog", error, false),
+            Err(error) => s.say(Kind::Refusal { near: None }, "No file dialog", error),
         };
         if folder {
             let options = FileDialogOptions { title: "Select output directory".into(), directory: Some(absolute).filter(|path| path.is_dir()).or(project), ..FileDialogOptions::default() };

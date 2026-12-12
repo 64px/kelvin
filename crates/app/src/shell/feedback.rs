@@ -189,11 +189,7 @@ impl State {
         }
     }
 
-    pub(crate) fn toast(&mut self, title: impl Into<String>, detail: impl Into<String>, undo: bool) {
-        self.push_toast_kind(title.into(), detail.into(), undo, None, false);
-    }
-
-    pub(crate) fn toast_with_action(&mut self, title: impl Into<String>, detail: impl Into<String>, action: (&'static str, Action)) {
+    pub(crate) fn say_with_action(&mut self, title: impl Into<String>, detail: impl Into<String>, action: (&'static str, Action)) {
         self.push_toast_kind(title.into(), detail.into(), false, Some(action), false);
     }
 

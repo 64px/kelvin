@@ -1,3 +1,4 @@
+use crate::shell::feedback::Kind;
 // Port of KiCad 10.0.8 pcbnew/tools/drawing_tool.cpp (DrawLine, DrawRectangle, DrawCircle, DrawArc, drawShape and
 // drawArc: the clicks, the cancel and delete-last-point steps, the width keys, the 45-degree limit of a rectangle and
 // a circle), DrawZone with common/preview_items/polygon_geom_manager.cpp and pcbnew/tools/zone_create_helper.cpp (the
@@ -315,7 +316,7 @@ pub fn start(s: &mut State, kind: Kind) {
     }
     let source = if matches!(kind, Kind::ZoneCutout | Kind::ZoneSimilar) {
         let Some(zone) = selected_zone(s) else {
-            s.toast("Zone", "Select one zone first.", false);
+            s.say(Kind::Refusal { near: None }, "Zone", "Select one zone first.");
             return;
         };
         Some(zone)
@@ -727,12 +728,12 @@ fn step_via_size(s: &mut State, forward: bool) {
     match engine.route_step("route.set_sizes", &json!({ "choice": choice })) {
         Ok(step) => {
             if let Some(note) = step.note {
-                s.toast("Via size".to_owned(), note, false);
+                s.say(Kind::Mode, "Via size".to_owned(), note);
             }
         }
         Err(error) => {
             let words = s.command_error_words("route.set_sizes", &error);
-            s.toast("Not done".to_owned(), words, false);
+            s.say(Kind::Refusal { near: None }, "Not done".to_owned(), words);
         }
     }
 }

@@ -11,6 +11,7 @@ use super::text;
 use crate::dialogs::{Control, Dialog, Values, no_check, no_close, title_key};
 use crate::shell::State;
 use crate::shell::palette::form::Form;
+use crate::shell::feedback::Kind;
 
 static CONTROLS: [Control; 2] = [
     Control::new(ArgDef::new("pin", ArgKind::Text, ""), "Pin", "").help("A pin of the symbol that its library symbol gives alternate functions."),
@@ -65,11 +66,11 @@ pub fn rows(s: &State, id: Kiid) -> Vec<Value> {
 pub fn open(s: &mut State) {
     let ids = s.shown_selection();
     let [id] = ids.as_slice() else {
-        s.toast(PIN_ALTERNATES.title, "Select one symbol first.", false);
+        s.say(Kind::Refusal { near: None }, PIN_ALTERNATES.title, "Select one symbol first.");
         return;
     };
     if rows(s, *id).is_empty() {
-        s.toast(PIN_ALTERNATES.title, "No pin of the selected symbol has alternate functions.", false);
+        s.say(Kind::Info, PIN_ALTERNATES.title, "No pin of the selected symbol has alternate functions.");
         return;
     }
     crate::dialogs::open(s, &PIN_ALTERNATES);

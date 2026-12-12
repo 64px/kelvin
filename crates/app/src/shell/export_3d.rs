@@ -17,6 +17,7 @@ use super::export_studio::{self, PCB3D, STUDIO_GLB, Studio};
 use super::keymap::Action;
 use super::palette::form::{ExportSpec, Form, JobOption, JobSpec, Runner, Task, Written, no_preview};
 use super::State;
+use crate::shell::feedback::Kind;
 
 const FORMATS: [(&str, &str, Export3dFormat); 9] = [
     ("STEP", "step", Export3dFormat::Step),
@@ -328,7 +329,7 @@ fn run(engine: &Engine, board: &Path, modified: bool, args: &Value, file: &Path)
 impl State {
     pub(super) fn export_3d_model(&mut self) {
         let Some(form) = Form::of_export(self, &SPEC) else {
-            self.toast("Export 3D Model", "The project has no board.", false);
+            self.say(Kind::Refusal { near: None }, "Export 3D Model", "The project has no board.");
             return;
         };
         self.ui.palette_open = true;
@@ -339,9 +340,9 @@ impl State {
         match self.engine_apply(Call { command: "board.collect_3d_models".into(), args: json!({}) }) {
             Ok(_) => {
                 let message = self.last_output["message"].as_str().unwrap_or("No 3D model file was found to embed.").to_owned();
-                self.toast("Embed 3D Models", message, true);
+                self.say(Kind::HiddenEdit { undo: true }, "Embed 3D Models", message);
             }
-            Err(message) => self.toast("Embed 3D Models", message, false),
+            Err(message) => self.say(Kind::Refusal { near: None }, "Embed 3D Models", message),
         }
     }
 }

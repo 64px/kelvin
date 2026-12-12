@@ -4,6 +4,7 @@ use kelvin_engine::core::{DocId, Engine};
 use rune::{AppHandle, Tx};
 
 use super::{State, bell, confirm, modal_open, plot};
+use crate::shell::feedback::Kind;
 
 #[derive(Default)]
 pub struct Leaving {
@@ -131,13 +132,13 @@ fn ask(s: &mut State) {
     }
     if let Some((title, detail)) = close_settings_dialogs(s) {
         bell::ring();
-        s.toast(title, detail, false);
+        s.say(Kind::Refusal { near: None }, title, detail);
         return;
     }
     if let Some(running) = s.palette.exports.first() {
         let (title, detail) = ("Kelvin quits when the export is done", format!("{} is still writing {}.", running.title, running.target.display()));
         s.leaving.after_exports = true;
-        s.toast(title, detail, false);
+        s.say(Kind::Refusal { near: None }, title, detail);
         return;
     }
     s.manager.shown = false;
