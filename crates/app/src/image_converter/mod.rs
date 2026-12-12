@@ -1,5 +1,6 @@
-use crate::shell::feedback::Kind;
 // Port of KiCad 10.0.8 bitmap2component/bitmap2cmp_panel.cpp (OpenProjectFiles, OnSizeChangeX, OnSizeChangeY, OnSizeUnitChange, ToggleAspectRatioLock, OnNegativeClicked, OnThresholdChange, OnExportToFile, OnExportToClipboard, ExportToBuffer) and bitmap2component/bitmap2cmp_frame.cpp (OnLoadFile, the four Export functions): Tools > Image Converter.
+
+use crate::shell::feedback::Kind;
 
 pub mod scenes;
 #[cfg(test)]

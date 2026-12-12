@@ -1,5 +1,6 @@
-use crate::shell::feedback::Kind;
 // Port of KiCad 10.0.8 pcbnew/dialogs/dialog_board_statistics.cpp (DIALOG_BOARD_STATISTICS: the three options, the report, saveReportClicked) and pcbnew/tools/board_inspection_tool.cpp (ShowBoardStatistics): Inspect > Board Statistics.
+
+use crate::shell::feedback::Kind;
 
 pub mod scenes;
 mod view;

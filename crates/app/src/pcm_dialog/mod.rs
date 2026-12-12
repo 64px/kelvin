@@ -1,5 +1,6 @@
-use crate::shell::feedback::Kind;
 // Port of KiCad 10.0.8 kicad/pcm/dialogs/dialog_pcm.cpp (the repository choice, the package lists, the pending actions, Apply and Discard, Install from File), kicad/pcm/dialogs/panel_packages_view.cpp (the details, the versions, the action of a version, Update All, Download), kicad/pcm/dialogs/dialog_manage_repositories.cpp and kicad/pcm/pcm_task_manager.cpp (RunQueue): Tools > Plugin and Content Manager.
+
+use crate::shell::feedback::Kind;
 
 mod manage;
 pub mod scenes;

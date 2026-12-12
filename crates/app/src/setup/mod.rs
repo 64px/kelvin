@@ -1,6 +1,7 @@
-use crate::shell::feedback::Kind;
 // Port of KiCad 10.0.8 pcbnew/dialogs/dialog_board_setup.cpp, eeschema/dialogs/dialog_schematic_setup.cpp,
 // common/widgets/paged_dialog.cpp and pcbnew/dialogs/dialog_import_settings.cpp.
+
+use crate::shell::feedback::Kind;
 
 mod bom_presets;
 mod buses;

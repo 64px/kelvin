@@ -1,5 +1,6 @@
-use crate::shell::feedback::Kind;
 // Port of KiCad 10.0.8 pcbnew/dialogs/dialog_footprint_properties_fp_editor.cpp and pcbnew/dialogs/dialog_footprint_properties.cpp (the Fields page: the grid of PCB_FIELDS_GRID_TABLE with Add Field and Delete Field, OK and Cancel) for the footprint editor and for a footprint of the board.
+
+use crate::shell::feedback::Kind;
 
 pub mod scenes;
 pub mod pick;

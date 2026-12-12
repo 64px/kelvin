@@ -1,5 +1,6 @@
-use crate::shell::feedback::Kind;
 // Port of KiCad 10.0.8 kicad/dialogs/dialog_destination.cpp (TransferDataToWindow, TransferDataFromWindow, onOutputPathBrowseClicked) and the destination part of kicad/dialogs/panel_jobset.cpp (OnAddDestinationClick, RemoveDestination).
+
+use crate::shell::feedback::Kind;
 
 mod view;
 

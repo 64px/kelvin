@@ -1,5 +1,6 @@
-use crate::shell::feedback::Kind;
 // Port of KiCad 10.0.8 eeschema/tools/sch_inspection_tool.cpp (SCH_INSPECTION_TOOL::CheckSymbol: the messages of CheckLibSymbol in an HTML message box titled "Symbol Warnings", or the information "No symbol issues found.") for the symbol editor: Inspect > Symbol Checker.
+
+use crate::shell::feedback::Kind;
 
 pub mod scenes;
 mod view;

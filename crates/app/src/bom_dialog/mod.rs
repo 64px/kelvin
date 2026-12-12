@@ -1,5 +1,6 @@
-use crate::shell::feedback::Kind;
 // Port of KiCad 10.0.8 eeschema/dialogs/dialog_bom.cpp (the list of generator scripts, their nickname and command line, and the run of a generator over the intermediate netlist).
+
+use crate::shell::feedback::Kind;
 
 mod help;
 pub mod scenes;

@@ -1,6 +1,7 @@
-use crate::shell::feedback::Kind;
 // Port of KiCad 10.0.8 pagelayout_editor, the drawing sheet editor: a view of the shell on one `.kicad_wks` file. The design is the engine's
 // drawing sheet document; every change goes through its `ds_*` commands.
+
+use crate::shell::feedback::Kind;
 
 mod panel;
 #[cfg(test)]

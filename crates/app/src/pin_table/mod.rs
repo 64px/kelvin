@@ -1,5 +1,6 @@
-use crate::shell::feedback::Kind;
 // Port of KiCad 10.0.8 eeschema/dialogs/dialog_lib_edit_pin_table.cpp (DIALOG_LIB_EDIT_PIN_TABLE: the grid of pins, the filters, the summary, Add and Delete, OK and Cancel) for the symbol editor.
+
+use crate::shell::feedback::Kind;
 
 pub mod rows;
 pub mod scenes;

@@ -1,10 +1,11 @@
-use crate::shell::feedback::Kind;
 // Port of KiCad 10.0.8 3d-viewer/3d_canvas/eda_3d_canvas.cpp (SetView3D, the mouse handlers, DisplayStatus),
 // common/gal/hidpi_gl_3D_canvas.cpp (OnMouseMoveCamera, OnMouseWheelCamera), 3d-viewer/3d_viewer/tools/
 // eda_3d_controller.cpp (the actions of the 3D viewer), 3d-viewer/3d_viewer/eda_3d_viewer_frame.cpp (LoadSettings,
 // NewDisplay, setupUIConditions), 3d-viewer/dialogs/appearance_controls_3D.cpp (OnLayerVisibilityChanged for the
 // model layers) and 3d-viewer/3d_rendering/raytracing/shapes3D/bbox_3d_ray.cpp (BBOX_3D::Intersect): the 3D view of
 // the open board.
+
+use crate::shell::feedback::Kind;
 
 pub mod appearance;
 mod export;

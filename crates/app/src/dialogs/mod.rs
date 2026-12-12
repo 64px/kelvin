@@ -1,6 +1,7 @@
-use crate::shell::feedback::Kind;
 // Port of KiCad 10.0.8 common/dialog_shim.cpp (SaveControlState, LoadControlState) for the dialogs that set the
 // arguments of one engine command.
+
+use crate::shell::feedback::Kind;
 
 pub mod page_settings;
 pub mod pcb;

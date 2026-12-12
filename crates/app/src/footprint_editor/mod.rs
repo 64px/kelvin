@@ -1,7 +1,8 @@
-use crate::shell::feedback::Kind;
 // Port of KiCad 10.0.8 pcbnew/footprint_edit_frame.cpp (the footprint editor: the library tree beside a canvas that
 // shows the footprint on its own board) and common/lib_tree_model_adapter.cpp (UpdateSearchString: the rows of the
 // tree under its filter).
+
+use crate::shell::feedback::Kind;
 
 pub mod scenes;
 

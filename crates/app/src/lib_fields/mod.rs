@@ -1,5 +1,6 @@
-use crate::shell::feedback::Kind;
 // Port of KiCad 10.0.8 eeschema/dialogs/dialog_lib_fields_table.cpp: the fields of the library with Show, the filter, the scope, the sort, the edit of a cell, Add Field, Rename Field, Remove Field, OK and Apply.
+
+use crate::shell::feedback::Kind;
 
 pub mod scenes;
 mod view;

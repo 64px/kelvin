@@ -1,4 +1,3 @@
-use crate::shell::feedback::Kind;
 // Port of KiCad 10.0.8 pcbnew/tools/drawing_tool.cpp (DrawLine, DrawRectangle, DrawCircle, DrawArc, drawShape and
 // drawArc: the clicks, the cancel and delete-last-point steps, the width keys, the 45-degree limit of a rectangle and
 // a circle), DrawZone with common/preview_items/polygon_geom_manager.cpp and pcbnew/tools/zone_create_helper.cpp (the
@@ -7,6 +6,8 @@ use crate::shell::feedback::Kind;
 // common/preview_items/bezier_geom_manager.cpp and bezier_assistant.cpp (the four clicks, the chain) and PlaceVia
 // (a click places a via of the default size, as the command does), over the `board.add_*` commands of the engine.
 // The dimension tools are in draw_dimension.rs.
+
+use crate::shell::feedback::Kind;
 
 mod status;
 pub use status::status;

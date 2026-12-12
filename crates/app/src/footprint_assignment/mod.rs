@@ -1,6 +1,7 @@
-use crate::shell::feedback::Kind;
 // Port of KiCad 10.0.8 cvpcb/cvpcb_mainframe.cpp (the symbol, footprint and library lists, the filters, the status line,
 // SaveFootprintAssociation) and cvpcb/tools/cvpcb_association_tool.cpp over the engine's footprint assignment model.
+
+use crate::shell::feedback::Kind;
 
 pub mod equ_paths;
 pub mod scenes;

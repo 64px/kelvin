@@ -1,5 +1,6 @@
-use crate::shell::feedback::Kind;
 // Port of KiCad 10.0.8 eeschema/dialogs/dialog_sim_model.cpp (the model source, device, type, parameters, pin assignments and code preview of a symbol; OK writes the model into the symbol's fields).
+
+use crate::shell::feedback::Kind;
 
 pub mod scenes;
 mod view;

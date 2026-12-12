@@ -1,5 +1,6 @@
-use crate::shell::feedback::Kind;
 // Port of KiCad 10.0.8 eeschema/dialogs/dialog_edit_symbols_libid.cpp (the grid of library references, Map Orphans, Update symbol fields from new library, OK).
+
+use crate::shell::feedback::Kind;
 
 pub mod scenes;
 mod view;

@@ -1,5 +1,6 @@
-use crate::shell::feedback::Kind;
 // Port of KiCad 10.0.8 eeschema/dialogs/dialog_lib_symbol_properties.cpp (DIALOG_LIB_SYMBOL_PROPERTIES: the fields grid with Add, Delete, Move Up and Move Down, the symbol name, keywords and parent, the power symbol and attribute choices, the pin text options, the units and body styles, the footprint filters and the jumper pin groups; TransferDataFromWindow) for the symbol editor.
+
+use crate::shell::feedback::Kind;
 
 mod fields;
 pub mod scenes;

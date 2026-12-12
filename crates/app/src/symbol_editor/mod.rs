@@ -1,6 +1,7 @@
-use crate::shell::feedback::Kind;
 // Port of KiCad 10.0.8 eeschema/symbol_edit_frame.cpp (the symbol editor: the library tree beside a canvas that shows
 // the symbol) and common/lib_tree_model_adapter.cpp (UpdateSearchString: the rows of the tree under its filter).
+
+use crate::shell::feedback::Kind;
 
 mod edit;
 mod import;

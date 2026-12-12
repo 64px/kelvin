@@ -1,5 +1,6 @@
-use crate::shell::feedback::Kind;
 // Port of KiCad 10.0.8 pcbnew/dialogs/dialog_fp_edit_pad_table.cpp (DIALOG_FP_EDIT_PAD_TABLE: the grid of pads, the summary of pad numbers, OK and Cancel) for the footprint editor.
+
+use crate::shell::feedback::Kind;
 
 pub mod scenes;
 pub(crate) mod view;

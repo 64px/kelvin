@@ -1,5 +1,6 @@
-use crate::shell::feedback::Kind;
 // Port of KiCad 10.0.8 common/tool/embed_tool.cpp (EMBED_TOOL: AddFile, RemoveFile, GetFileList) and the extract action of common/tool/actions.cpp: the dialog that lists the embedded files of the board or the schematic and adds, removes and extracts them.
+
+use crate::shell::feedback::Kind;
 
 pub mod scenes;
 mod view;
