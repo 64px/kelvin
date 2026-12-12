@@ -106,7 +106,7 @@ pub fn empty_board(name: &str) -> String {
 
 fn empty_project(name: &str) -> String {
     format!(
-        "{{\n  \"meta\": {{ \"filename\": \"{name}.kicad_pro\", \"version\": 3 }},\n  \"net_settings\": {{\n    \"classes\": [{{ \"bus_width\": 12, \"clearance\": 0.25, \"diff_pair_gap\": 0.25, \"diff_pair_via_gap\": 0.25, \"diff_pair_width\": 0.25, \"line_style\": 0, \"microvia_diameter\": 0.508, \"microvia_drill\": 0.127, \"name\": \"Default\", \"pcb_color\": \"rgba(0, 0, 0, 0.000)\", \"priority\": 2147483647, \"schematic_color\": \"rgba(0, 0, 0, 0.000)\", \"track_width\": 0.25, \"tuning_profile\": \"\", \"via_diameter\": 0.8, \"via_drill\": 0.4, \"wire_width\": 6 }}],\n    \"meta\": {{ \"version\": 5 }},\n    \"net_colors\": {{}},\n    \"netclass_assignments\": {{}},\n    \"netclass_patterns\": []\n  }},\n  \"text_variables\": {{}}\n}}\n"
+        "{{\n  \"meta\": {{ \"filename\": \"{name}.kicad_pro\", \"version\": 3 }},\n  \"net_settings\": {{\n    \"classes\": [{{ \"bus_width\": 12, \"clearance\": 0.15, \"diff_pair_gap\": 0.25, \"diff_pair_via_gap\": 0.25, \"diff_pair_width\": 0.25, \"line_style\": 0, \"microvia_diameter\": 0.508, \"microvia_drill\": 0.127, \"name\": \"Default\", \"pcb_color\": \"rgba(0, 0, 0, 0.000)\", \"priority\": 2147483647, \"schematic_color\": \"rgba(0, 0, 0, 0.000)\", \"track_width\": 0.25, \"tuning_profile\": \"\", \"via_diameter\": 0.8, \"via_drill\": 0.4, \"wire_width\": 6 }}],\n    \"meta\": {{ \"version\": 5 }},\n    \"net_colors\": {{}},\n    \"netclass_assignments\": {{}},\n    \"netclass_patterns\": []\n  }},\n  \"text_variables\": {{}}\n}}\n"
     )
 }
 
