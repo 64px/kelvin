@@ -8,10 +8,7 @@ use super::chrome::{Cut, cut, icon_button};
 use super::home::shown;
 use crate::theme::{Colors, radius, space, step, text as ty};
 
-pub enum PathKind {
-    Folder,
-    Save,
-}
+pub use rune::FileDialogKind as PathKind;
 
 fn message(value: &str, kind: &PathKind) -> Option<String> {
     let value = value.trim();
@@ -20,6 +17,7 @@ fn message(value: &str, kind: &PathKind) -> Option<String> {
     }
     let path = Path::new(value);
     match kind {
+        PathKind::Open => (!path.is_file()).then(|| "Select an existing file.".to_owned()),
         PathKind::Folder => {
             if path.exists() && !path.is_dir() {
                 Some("That path is a file, not a folder.".to_owned())

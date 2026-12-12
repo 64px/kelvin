@@ -51,7 +51,7 @@ impl Form {
             None => {
                 let query = find_query(spec.query)?;
                 let (board, _) = engine.design().board.as_ref()?;
-                (query.name, query.title, query.args, board.with_extension(spec.files[0].0).to_string_lossy().into_owned(), None)
+                (query.name, query.title, query.args, board.with_extension(spec.files.first()?.0).to_string_lossy().into_owned(), None)
             }
         };
         let properties = schema(args)["properties"].clone();
@@ -619,18 +619,33 @@ fn export_path(s: &mut State) -> &mut TextEdit {
     }
 }
 
-fn browse_output(s: &mut State, tx: &mut Tx) {
-    let Some(export) = s.palette.form.as_ref().and_then(|form| form.export.as_ref()) else { return };
-    let current = PathBuf::from(&export.path.text);
-    let (label, extension) = export.spec.files[0];
-    let options = FileDialogOptions {
-        title: "Select output file".into(),
-        directory: current.parent().filter(|parent| parent.is_dir()).map(Path::to_path_buf),
-        file_name: current.file_name().map(|name| name.to_string_lossy().into_owned()),
-        ..FileDialogOptions::default()
+fn target_kind(form: &Form, export: &Export) -> PathKind {
+    match export.spec.job {
+        Some(job) if job.opens => PathKind::Open,
+        Some(job) if !job.file => PathKind::Folder,
+        Some(job) if job.name == "pcb.export_odb" && form.values().get("compression").is_some_and(|v| v == "none") => PathKind::Folder,
+        _ => PathKind::Save,
     }
-    .filter(label, &[extension]);
-    tx.save_file(options, |s: &mut State, result, _| {
+}
+
+fn browse_output(s: &mut State, tx: &mut Tx) {
+    let Some(form) = &s.palette.form else { return };
+    let Some(export) = &form.export else { return };
+    let kind = target_kind(form, export);
+    let current = Path::new(export.path.text.trim());
+    let directory = if current.is_dir() { Some(current) } else { current.parent().filter(|parent| parent.is_dir()) };
+    let mut options = FileDialogOptions {
+        title: export.spec.job.map_or("Select output file", |job| job.output).into(),
+        directory: directory.map(Path::to_path_buf),
+        ..FileDialogOptions::default()
+    };
+    if kind == PathKind::Save {
+        options.file_name = current.file_name().map(|name| name.to_string_lossy().into_owned());
+        if let Some(extension) = export.suffix.or_else(|| export.spec.files.first().map(|pair| pair.0)) {
+            options = options.filter(form.title, &[extension]);
+        }
+    }
+    let selected = |s: &mut State, result: rune::FileDialogResult, _: &mut Tx| {
         if let Ok(Some(path)) = result {
             if let Some(export) = s.palette.form.as_mut().and_then(|form| form.export.as_mut()) {
                 export.path.replace_text(path.to_string_lossy().into_owned());
@@ -638,7 +653,12 @@ fn browse_output(s: &mut State, tx: &mut Tx) {
             }
             super::form::check(s);
         }
-    });
+    };
+    match kind {
+        PathKind::Open => tx.open_file(options, selected),
+        PathKind::Folder => tx.open_folder(options, selected),
+        PathKind::Save => tx.save_file(options, selected),
+    }
 }
 
 pub fn output_field(form: &Form, c: &Colors) -> Option<El> {
@@ -677,7 +697,7 @@ pub fn output_field(form: &Form, c: &Colors) -> Option<El> {
             }
             _ => false,
         });
-    let boxed = path_field(c, OUTPUT_KEY, input, &export.path, PathKind::Save, export_path, browse_output);
+    let boxed = path_field(c, OUTPUT_KEY, input, &export.path, target_kind(form, export), export_path, browse_output);
     let also = export.spec.files.get(1..).unwrap_or_default();
     let note = if !about.is_empty() {
         about
