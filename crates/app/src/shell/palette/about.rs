@@ -9,7 +9,6 @@ use crate::theme::{Colors, radius, space, text as ty};
 
 const WIDTH: f32 = 640.0;
 const TITLE: &str = "Kelvin";
-const COPIED: &str = "Copied\u{2026}";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Tab {
@@ -51,12 +50,16 @@ pub fn version_info_data(title: &str) -> String {
     let profile = if cfg!(debug_assertions) { "debug" } else { "release" };
     let endianness = if cfg!(target_endian = "little") { "Little endian" } else { "Big endian" };
     let bitness = if cfg!(target_pointer_width = "64") { "64 bit" } else { "32 bit" };
+    let os = match std::env::consts::OS {
+        "macos" => "macOS",
+        other => other,
+    };
     format!(
         "Application: {title} {arch}\n\nVersion: {version}, {profile} build\nLibraries:\n\t{libs}\n\nPlatform: {os}, {bitness}, {endianness}\n\nBuild Info:\n\tKiCad: {kicad}\n\tKelvin: {kelvin}",
         arch = std::env::consts::ARCH,
         version = kelvin_engine::pcb::export::BUILD_VERSION,
         libs = lib_version(),
-        os = std::env::consts::OS,
+        os = os,
         kicad = kelvin_engine::pcb::export::MAJOR_MINOR_PATCH_VERSION,
         kelvin = env!("CARGO_PKG_VERSION"),
     )
@@ -130,13 +133,13 @@ fn body(tab: Tab, c: &Colors) -> El {
 }
 
 fn footer(about: &About) -> Footer {
-    let copy = Action::new("about-copy", if about.copied { COPIED } else { "Copy Version Info" }, |s: &mut State, tx: &mut Tx| {
+    let copy = Action::new("about-copy", "Copy Version Info", |s: &mut State, tx: &mut Tx| {
         tx.copy(version_info_data(TITLE));
         if let Some(about) = about_state(s) {
             about.copied = true;
         }
     });
-    Footer::Actions { summary: None, error: false, extra: vec![copy], cancel: None, primary: Primary::Ready { key: "about-ok".to_owned(), label: "Close".to_owned(), press: super::dismiss } }
+    Footer::Actions { summary: about.copied.then(|| "\u{2713} Copied".to_owned()), error: false, extra: vec![copy], cancel: None, primary: Primary::Ready { key: "about-ok".to_owned(), label: "Close".to_owned(), press: super::dismiss } }
 }
 
 pub fn scene(s: &mut State) {

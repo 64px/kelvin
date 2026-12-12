@@ -32,7 +32,7 @@ pub(super) const WIDTH: f32 = 600.0;
 const ITEM_H: f32 = space::CONTROL;
 const GROUP_H: f32 = space::ROW_H;
 const RECENT: usize = 5;
-const ENGINE_META: &str = "Engine command";
+const ENGINE_META: &str = "Agent";
 const ENGINE_RANK: i32 = 10_000;
 const KEYWORD_BONUS: i32 = 20;
 const SUGGESTED: [Action; 8] = [
@@ -112,18 +112,15 @@ struct Runnable {
     meta: String,
 }
 
+fn command_label<'a>(s: &'a State, name: &'a str) -> String {
+    super::chrome::ellipsis(s.tr(if name == "Select item(s)" { "Select Items" } else { name }))
+}
+
 fn runnables(s: &State, in_view: impl Fn(Scope) -> bool) -> Vec<Runnable> {
-    let meta = |b: &Binding| {
-        let meta = b.group.to_owned();
-        match s.checked(b.action) {
-            Some(on) => format!("{meta} \u{b7} {}", if on { "On" } else { "Off" }),
-            None => meta,
-        }
-    };
     let binds = &s.keymap.binds;
     let own = |b: &Binding| b.scope != Scope::Everywhere && in_view(b.scope);
     let replaced = |b: &Binding| b.scope == Scope::Everywhere && binds.iter().any(|o| own(o) && o.name == b.name);
-    let actions = binds.iter().filter(|b| in_view(b.scope) && !replaced(b)).map(|b| Runnable { target: Target::Command(b.action), label: super::chrome::ellipsis(s.tr(&b.name)), name: None, meta: meta(b) });
+    let actions = binds.iter().filter(|b| in_view(b.scope) && !replaced(b)).map(|b| Runnable { target: Target::Command(b.action), label: command_label(s, &b.name), name: None, meta: b.group.to_owned() });
     let commands = COMMANDS.iter().filter(|def| in_view(command_scope(def)) && Dialog::of_command(def.name).is_none()).map(|def: &'static CommandDef| Runnable {
         target: Target::Engine(def.name),
         label: def.title.to_owned(),
@@ -398,7 +395,8 @@ pub fn search(s: &State) -> Vec<Group> {
         let pick = |targets: &[Target]| -> Vec<Hit> {
             targets.iter().filter_map(|t| all.iter().find(|r| r.target == *t)).map(|r| hit(s, r.clone(), 0, Vec::new())).collect()
         };
-        groups.push(Group { title: "Recent".to_owned(), hits: pick(&s.palette.recent) });
+        let recent: Vec<Target> = s.palette.recent.iter().filter(|t| !matches!(t, Target::Engine(_))).cloned().collect();
+        groups.push(Group { title: "Recent".to_owned(), hits: pick(&recent) });
         let suggested: Vec<Target> = SUGGESTED.iter().map(|&a| Target::Command(a)).filter(|t| !s.palette.recent.contains(t)).collect();
         groups.push(Group { title: "Suggested".to_owned(), hits: pick(&suggested) });
         let plugins: Vec<Target> = natives(s).into_iter().map(|r| r.target).filter(|t| !s.palette.recent.contains(t)).take(RECENT).collect();
@@ -415,7 +413,8 @@ pub fn search(s: &State) -> Vec<Group> {
             let by_keyword = kicad_words::words_of(&r.target).chain(plugin).filter_map(|word| fuzzy_score(&pq, word)).map(|score| score + KEYWORD_BONUS).max();
             let Some((score, labelled)) = [(by_label, true), (by_name, false), (by_keyword, false)].into_iter().filter_map(|(score, labelled)| Some((score?, labelled))).reduce(|a, b| if b.0 > a.0 { b } else { a }) else { continue };
             let engine = if matches!(r.target, Target::Engine(_)) { ENGINE_RANK } else { 0 };
-            found.push((score + recency(s, &r.target) - engine, r.label.len(), (at, labelled)));
+            let exact = !q.trim().is_empty() && (r.name.is_some_and(|name| name.eq_ignore_ascii_case(q.trim())) || r.label.eq_ignore_ascii_case(q.trim()));
+            found.push((score + recency(s, &r.target) - engine + if exact { 100_000 } else { 0 }, r.label.len(), (at, labelled)));
         }
         let keyed = kicad_words::keyed(s, q, &all);
         let limit = if prefix.is_some() { 12 } else { 4 };
@@ -545,9 +544,20 @@ fn label(hit: &Hit, c: &Colors) -> El {
     let ink = if hit.disabled.is_some() { c.disabled_ink } else { c.ink };
     for &b in &hit.matched {
         let len = hit.label[b..].chars().next().map_or(1, char::len_utf8);
-        spans.push(Span { start: b as u32, end: (b + len) as u32, color: Some(ink), ..Span::default() });
+        spans.push(Span { start: b as u32, end: (b + len) as u32, color: Some(ink), ..Span::default() }.bold());
     }
     rich(hit.label.clone(), spans).font(ty::BODY).color(if hit.matched.is_empty() { ink } else { c.ink_muted }).max_lines(1).truncate()
+}
+
+fn state_of(s: &State, hit: &Hit) -> Option<bool> {
+    if hit.disabled.is_some() {
+        return None;
+    }
+    match &hit.target {
+        Target::Command(a) => s.checked(*a),
+        Target::Language(index) => super::language::languages().nth(*index).map(|(_, label)| s.is_selected_language(label)),
+        _ => None,
+    }
 }
 
 fn item(s: &State, hit: &Hit, index: usize, c: &Colors) -> El {
@@ -557,6 +567,14 @@ fn item(s: &State, hit: &Hit, index: usize, c: &Colors) -> El {
         _ => None,
     };
     let off = hit.disabled.is_some();
+    let chip = state_of(s, hit).map(|on| {
+        el().h(18.0)
+            .px(crate::theme::step::S1H)
+            .center()
+            .radius(radius::KEYCAP)
+            .fill(c.hover)
+            .child(text(if on { "On" } else { "Off" }).font(ty::MICRO).color(c.ink_muted))
+    });
     row().key(format!("hit{index}"))
         .h(ITEM_H)
         .px(12.0)
@@ -571,8 +589,12 @@ fn item(s: &State, hit: &Hit, index: usize, c: &Colors) -> El {
         })
         .child(icon(glyph_for(s, &hit.target), 16.0).color(if off { c.disabled_ink } else { c.ink_muted }))
         .child(el().grow(1.0).min_w(0.0).child(label(hit, c)))
-        .child(text(hit.meta.clone()).font(ty::LABEL).color(if off { c.disabled_ink } else { c.ink_muted }).max_w(if off { 260.0 } else { 320.0 }).truncate())
-        .children(keys.map(|k| row().w(84.0).justify_end().child(k)))
+        .child(row().w(200.0).justify_end().child(text(hit.meta.clone()).font(ty::LABEL).color(if off { c.disabled_ink } else { c.ink_muted }).max_w(200.0).truncate()))
+        .child(row().w(36.0).justify_center().children(chip))
+        .child(match keys {
+            Some(k) => row().w(84.0).justify_end().child(k),
+            None => el().w(84.0),
+        })
 }
 
 pub fn activate(s: &mut State, tx: &mut Tx) {
@@ -698,6 +720,11 @@ fn list(s: &State) -> El {
     let index = s.ui.palette_index.min(total.saturating_sub(1));
     if scope_of(&s.ui.query.text).0 == Some('/') {
         let (results, selected) = tree(s, groups, index);
+        let results = if s.partly_translated() {
+            col().w_full().child(results).child(row().px(12.0).pb(8.0).child(text(super::language::PARTLY_TRANSLATED).font(ty::LABEL).color(c.ink_muted)))
+        } else {
+            results
+        };
         return frame(s, results.py(crate::theme::step::HALF), (total == 0).then(|| empty(s)), selected.as_ref());
     }
     let mut rows = Vec::new();
@@ -752,6 +779,53 @@ fn empty(s: &State) -> El {
     row().h(ITEM_H * 2.0).px(12.0).items_center().child(text(hint).font(ty::BODY).color(s.theme.c.ink_muted))
 }
 
+fn cycle_mode(s: &mut State) {
+    let (current, text) = scope_of(&s.ui.query.text);
+    let body = text.to_owned();
+    let mut modes: Vec<Option<char>> = vec![None, Some('>'), Some('/'), Some('@')];
+    if nets_reachable(s) {
+        modes.push(Some('#'));
+    }
+    if !s.doc.violations.is_empty() {
+        modes.push(Some('!'));
+    }
+    let next = match modes.iter().position(|mode| *mode == current) {
+        Some(at) => modes[(at + 1) % modes.len()],
+        None => modes[1],
+    };
+    s.ui.query = TextEdit::new(match next {
+        Some(prefix) => format!("{prefix}{body}"),
+        None => body,
+    });
+    s.ui.palette_index = 0;
+}
+
+fn mode_pill(s: &State, c: &Colors) -> El {
+    let (prefix, word) = match scope_of(&s.ui.query.text).0 {
+        Some('>') => (Some('>'), "> commands"),
+        Some('/') => (Some('/'), "/ menus"),
+        Some('@') => (Some('@'), "@ parts"),
+        Some('#') => (Some('#'), "# nets"),
+        Some('!') => (Some('!'), "! checks"),
+        _ => (None, "Search"),
+    };
+    el().key("palette-mode")
+        .h(28.0)
+        .px(crate::theme::step::S2H)
+        .center()
+        .radius(radius::ROW)
+        .fill(if prefix.is_some() { c.active } else { rune::Color::TRANSPARENT })
+        .hover(c.hover)
+        .press(c.pressed)
+        .cursor(Cursor::Pointer)
+        .motion(motion::FAST)
+        .role("button")
+        .label(format!("Search mode: {word}"))
+        .help("Search mode")
+        .on_press(|s: &mut State| cycle_mode(s))
+        .child(text(word).font(ty::LABEL_STRONG).color(if prefix.is_some() { c.ink } else { c.ink_muted }))
+}
+
 fn frame(s: &State, results: El, empty: Option<El>, selected: Option<&Hit>) -> El {
     let c = &s.theme.c;
     let query = text_input(&s.ui.query, ty::QUERY).color(c.ink)
@@ -779,7 +853,7 @@ fn frame(s: &State, results: El, empty: Option<El>, selected: Option<&Hit>) -> E
         });
     col().key("palette-list")
         .w_full()
-        .child(row().h(44.0).px(12.0).gap(12.0).items_center().child(icon(&rune_kit::glyphs::SEARCH, 16.0).color(c.ink_muted)).child(query).child(caps(c, &["Esc".into()])))
+        .child(row().h(44.0).px(12.0).gap(12.0).items_center().child(icon(&rune_kit::glyphs::SEARCH, 16.0).color(c.ink_muted)).child(mode_pill(s, c)).child(query).child(caps(c, &["Esc".into()])))
         .child(el().h(0.5).fill(c.rule).my(crate::theme::step::HALF))
         .child(results)
         .children(empty)
@@ -838,7 +912,7 @@ pub fn view(s: &State, window_h: f32) -> El {
     el().key("palette-scrim")
         .transition(motion::at_once())
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .fill(c.scrim)
+        .fill(c.scrim.alpha(0.55))
         .modal_tx(true, |s: &mut State, tx| {
             tx.instant();
             dismiss(s);

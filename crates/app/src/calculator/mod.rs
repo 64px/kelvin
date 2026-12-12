@@ -14,10 +14,10 @@ use kelvin_engine::core::Engine;
 use kelvin_engine::settings::json_settings::JsonSettings;
 use kelvin_engine::settings::pcb_calculator_settings::{PcbCalculatorSettings, new_pcb_calculator_settings};
 use kelvin_engine::settings::settings_manager::{Platform, calculate_user_settings_path};
-use rune::{Cursor, El, ScrollSpec, col, el, icon, row, spacer, text};
-use rune_kit::glyphs;
+use rune::{Cursor, El, ScrollSpec, col, el, row, text};
 
 use crate::shell::State;
+use crate::shell::dialog_shell::{Body, Footer, Primary, Spec, Width, dialog};
 use crate::theme::{motion, radius, space, text as ty};
 use form::{Body, Event, Form, Panel};
 
@@ -215,10 +215,12 @@ fn nav_item(s: &State, index: usize, panel: &'static Panel, current: bool) -> El
         .child(text(panel.title.to_owned()).font(if current { ty::LABEL_STRONG } else { ty::LABEL }).color(if current { c.ink } else { c.ink_muted }))
 }
 
-fn nav(s: &State, calculator: &Calculator) -> El {
+fn nav(s: &State, calculator: &Calculator, titled: bool) -> El {
     let c = &s.theme.c;
     let mut column = col().key("calculator-nav").w(NAV_W).h_full().padding(space::EDGE).gap(2.0).fill(c.substrate).border_sides([0.0, 0.0, 0.5, 0.0], c.rule).scroll(ScrollSpec { stick_bottom: false });
-    column = column.child(row().h(space::CONTROL).px(space::ROW_PAD).items_center().child(text("Calculator Tools").font(ty::BODY_STRONG).color(c.ink)));
+    if titled {
+        column = column.child(row().h(space::CONTROL).px(space::ROW_PAD).items_center().child(text("Calculator Tools").font(ty::BODY_STRONG).color(c.ink)));
+    }
     let mut index = 0;
     for (group, pages) in panels::GROUPS {
         column = column.child(row().h(space::ROW_H + 8.0).px(space::ROW_PAD).items_end().pb(4.0).child(text(*group).font(ty::MICRO).color(c.ink_muted)));
@@ -247,38 +249,49 @@ fn body(s: &State, calculator: &Calculator) -> El {
             row().h(space::CONTROL + space::EDGE)
                 .px(space::EDGE * 2.0)
                 .items_center()
-                .child(text(form.panel.title.to_owned()).font(ty::BODY_STRONG).color(c.ink))
-                .child(spacer())
-                .children((!calculator.standalone).then(|| {
-                    el().key("calculator-close")
-                        .size(space::ROW_H, space::ROW_H)
-                        .center()
-                        .radius(radius::ROW)
-                        .hover(c.hover).press(c.pressed)
-                        .cursor(Cursor::Pointer)
-                        .help("Close the calculator")
-                        .role("button")
-                        .label("Close")
-                        .on_press(|s: &mut State| {
-                            report(calc(s).store(), s);
-                            s.calculator = None;
-                        })
-                        .child(icon(&glyphs::CLOSE, 14.0).color(c.ink_muted))
-                })),
+                .child(text(form.panel.title.to_owned()).font(ty::BODY_STRONG).color(c.ink)),
         )
         .child(col().key("calculator-scroll").grow(1.0).min_h(0.0).px(space::EDGE * 2.0).pb(space::EDGE * 2.0).scroll(ScrollSpec { stick_bottom: false }).child(content))
+}
+
+fn close(s: &mut State) {
+    report(calc(s).store(), s);
+    s.calculator = None;
 }
 
 pub fn view(s: &State, calculator: &Calculator, window: [f32; 2]) -> El {
     let c = &s.theme.c;
     let form = calculator.current();
     let menu = calculator.menu.map(|open| widgets::menu(s, calculator, form, open));
+    let dialogs = regulator_dialogs::view(s, form, window);
+    if calculator.standalone {
+        return el().key("calculator")
+            .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+            .fill(c.ground)
+            .child(row().w_full().h_full().child(nav(s, calculator, true)).child(body(s, calculator)))
+            .children(menu)
+            .children(dialogs);
+    }
+    let spec = Spec {
+        key: "calculator-dialog",
+        scrim: "calculator-scrim",
+        content: "calculator-sheet",
+        role: "dialog",
+        title: "Calculator Tools".to_owned(),
+        subject: None,
+        width: Width::Wide { ideal: 980.0, max: 1240.0 },
+        height_hint: None,
+        top: None,
+        click_outside: true,
+        close: Some(close),
+    };
+    let footer = Footer::Actions { summary: None, error: false, extra: Vec::new(), cancel: None, primary: Primary::Ready { key: "calculator-close".to_owned(), label: "Close".to_owned(), press: close } };
+    let sheet = dialog(s, window, spec, Body::Fill(row().w_full().h_full().child(nav(s, calculator, false)).child(body(s, calculator))), footer);
     el().key("calculator")
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .fill(c.ground)
-        .child(row().w_full().h_full().child(nav(s, calculator)).child(body(s, calculator)))
+        .child(sheet)
         .children(menu)
-        .children(regulator_dialogs::view(s, form, window))
+        .children(dialogs)
 }
 
 #[cfg(test)]
