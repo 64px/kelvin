@@ -90,23 +90,53 @@ fn visual_diff(report: &inspect::Inspection, c: &Colors) -> Option<El> {
         .fill(c.well)
         .clip_rounded(radius::ROW)
         .children(visual.drawn.then(|| rune::effect(kelvin_app::canvas::CANVAS_MARK + super::PREVIEW as u32).w_full().h_full()));
+    let caption = visual.caption();
+    let caption_line = row()
+        .key("checks-visual-caption")
+        .child(text(caption.clone()).font(ty::LABEL).color(c.ink_muted).truncate().shrink().help_when_truncated(caption));
+    let caption_line = match &visual.subject {
+        inspect::VisualSubject::Footprint { .. } => col()
+            .gap(2.0)
+            .child(row().gap(space::BUTTON_GAP).items_center()
+                .child(row().gap(space::BUTTON_GAP).items_center().child(el().size(space::ROW_PAD, space::ROW_PAD).radius(radius::FULL).fill(c.error)).child(text("Board").font(ty::LABEL).color(c.ink)))
+                .child(row().gap(space::BUTTON_GAP).items_center().child(el().size(space::ROW_PAD, space::ROW_PAD).radius(radius::FULL).fill(c.accent)).child(text("Library").font(ty::LABEL).color(c.ink))))
+            .child(caption_line),
+        inspect::VisualSubject::Symbol { .. } => caption_line,
+    };
     let chips = [(Shown::Schematic, visual.first_label()), (Shown::Both, "Both"), (Shown::Library, "Library")].map(|(shown, label)| {
         report_chip(format!("checks-visual-{label}"), label, visual.is_shown(shown), c, move |s: &mut State| s.set_visual_shown(shown))
     });
-    let slider = matches!(visual.subject, inspect::VisualSubject::Footprint { .. }).then(|| blend_slider(visual.blend, c));
-    Some(col().gap(6.0).child(canvas).children(slider).child(row().gap(2.0).role("tablist").label("Show").children(chips)))
+    let slider = (matches!(visual.subject, inspect::VisualSubject::Footprint { .. }) && visual.is_shown(Shown::Both)).then(|| blend_slider(visual.blend, c));
+    Some(col().gap(6.0).child(canvas).child(caption_line).children(slider).child(row().gap(2.0).role("tablist").label("Show").children(chips)))
 }
 
 fn blend_slider(blend: u8, c: &Colors) -> El {
     const TRACK_H: f32 = 4.0;
     const KNOB: f32 = 10.0;
+    const STEP: u8 = 5;
     let track = row()
         .key("checks-visual-blend")
         .items_center()
         .grow(1.0)
         .h(space::ROW_H)
         .cursor(Cursor::Grab)
+        .role("slider")
+        .label(format!("Blend board into library: {blend}%"))
         .help(format!("Blend the board footprint into the library footprint: {blend}%"))
+        .focusable(true)
+        .preserve_focus_on_press(true)
+        .on_key(move |s: &mut State, event: &rune::KeyEvent, _| {
+            if event.mods.cmd || event.mods.ctrl || event.mods.alt {
+                return false;
+            }
+            let next = match event.key {
+                Key::Left => blend.saturating_sub(STEP),
+                Key::Right => blend.saturating_add(STEP).min(100),
+                _ => return false,
+            };
+            s.set_visual_blend(next);
+            true
+        })
         .on_drag(|s: &mut State, d: &mut Drag, _| {
             if d.phase == Phase::Up && d.cancelled() {
                 return;
@@ -116,7 +146,11 @@ fn blend_slider(blend: u8, c: &Colors) -> El {
         .child(el().grow(f32::from(blend)).h(TRACK_H).radius(radius::MARK).fill(c.ink_muted))
         .child(el().size(KNOB, KNOB).radius(KNOB / 2.0).fill(c.ink))
         .child(el().grow(f32::from(100 - blend)).h(TRACK_H).radius(radius::MARK).fill(c.ink.alpha(0.1)));
-    row().gap(6.0).items_center().child(text("Board").font(ty::LABEL).color(c.ink_muted)).child(track).child(text("Library").font(ty::LABEL).color(c.ink_muted))
+    row()
+        .gap(6.0)
+        .items_center()
+        .child(track)
+        .child(text(format!("{blend}%")).key("checks-visual-blend-value").font(ty::FIGURE).color(c.ink_muted))
 }
 
 pub(super) fn inspection(s: &State, k: &Kit, c: &Colors) -> Option<El> {
@@ -153,11 +187,17 @@ pub(super) fn inspection(s: &State, k: &Kit, c: &Colors) -> Option<El> {
     let trace = col().shrink().max_h(260.0).scroll(ScrollSpec { stick_bottom: false }).child(trace);
     let visual = (page.title == "Visual").then(|| visual_diff(report, c)).flatten();
     let trace = if visual.is_some() { None } else { Some(trace) };
+    let verdict = report
+        .visual
+        .as_ref()
+        .and_then(|_| report.compare_verdict())
+        .map(|line| text(line).key("checks-inspection-verdict").font(ty::BODY_STRONG).color(c.ink).wrap());
     Some(
         col().key("checks-inspection")
             .gap(8.0)
             .transition(motion::fade(motion::FAST, motion::FAST_EXIT))
             .child(row().items_center().child(text(report.title.clone()).font(ty::LABEL_STRONG).color(c.ink)).child(spacer()).child(close))
+            .children(verdict)
             .children(pages)
             .children(layers)
             .children(answer)

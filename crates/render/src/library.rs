@@ -196,17 +196,22 @@ pub fn footprint_preview_with_pin_functions(footprint: &Footprint, palette: Pale
         });
         pad.net = code as i32;
     }
-    preview_of(vec![(shown, 0)], nets, palette, size)
+    preview_of(vec![(shown, 0, 0)], nets, palette, size)
 }
 
 pub fn footprints_preview(footprints: &[(&Footprint, u8)], palette: Palette, size: (u32, u32)) -> Option<Preview> {
-    preview_of(footprints.iter().map(|&(footprint, transparency)| (footprint.clone(), transparency)).collect(), Vec::new(), palette, size)
+    preview_of(footprints.iter().map(|&(footprint, transparency)| (footprint.clone(), transparency, 0)).collect(), Vec::new(), palette, size)
 }
 
-fn preview_of(footprints: Vec<(Footprint, u8)>, nets: Vec<String>, palette: Palette, size: (u32, u32)) -> Option<Preview> {
+pub fn footprints_preview_tinted(footprints: &[(&Footprint, u8, u32)], palette: Palette, size: (u32, u32)) -> Option<Preview> {
+    preview_of(footprints.iter().map(|&(footprint, transparency, tint)| (footprint.clone(), transparency, tint)).collect(), Vec::new(), palette, size)
+}
+
+fn preview_of(footprints: Vec<(Footprint, u8, u32)>, nets: Vec<String>, palette: Palette, size: (u32, u32)) -> Option<Preview> {
     let mut board = Board::default();
-    let transparencies: Vec<u8> = footprints.iter().map(|(_, transparency)| *transparency).collect();
-    board.footprints = footprints.into_iter().map(|(footprint, _)| footprint.into()).collect();
+    let transparencies: Vec<u8> = footprints.iter().map(|(_, transparency, _)| *transparency).collect();
+    let tints: Vec<u32> = footprints.iter().map(|(_, _, tint)| *tint).collect();
+    board.footprints = footprints.into_iter().map(|(footprint, _, _)| footprint.into()).collect();
     board.nets = nets;
     let connectivity = build_connectivity(&mut board);
     let inputs = Inputs::from_connectivity(&board, &connectivity);
@@ -221,7 +226,7 @@ fn preview_of(footprints: Vec<(Footprint, u8)>, nets: Vec<String>, palette: Pale
         }
     }
     let camera = fit(&bbox?, size)?;
-    let view = ViewOptions { forced_transparency: std::sync::Arc::new(transparencies), palette, ..ViewOptions::default() };
+    let view = ViewOptions { forced_transparency: std::sync::Arc::new(transparencies), footprint_tints: std::sync::Arc::new(tints), palette, ..ViewOptions::default() };
     let scene = BoardScene::build(&board, &inputs, view, camera.pixels_per_nm).scene;
     Some(Preview { scene, camera })
 }
