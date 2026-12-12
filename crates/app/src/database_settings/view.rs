@@ -5,7 +5,7 @@ use rune_kit::{Button, ButtonVariant, ControlSize};
 
 use super::{DatabaseSettingsDialog, TITLE};
 use crate::shell::State;
-use crate::shell::chrome::group_label;
+use crate::shell::chrome::{Cut, group_label};
 use crate::shell::dialog_shell::{Body, Footer, Primary, Spec, Width, dialog};
 use crate::theme::{Colors, text as ty};
 
@@ -14,7 +14,7 @@ const LABEL_W: f32 = 130.0;
 
 fn line(c: &Colors, label: &'static str, value: String, enabled: bool) -> El {
     let ink = if enabled { c.ink } else { c.ink_muted };
-    row().gap(12.0).px(16.0).min_h(26.0).items_center().child(text(label).font(ty::LABEL).color(c.ink_muted).w(LABEL_W)).child(text(value).font(ty::LABEL).color(ink).truncate().grow(1.0).min_w(0.0))
+    row().gap(12.0).px(16.0).min_h(26.0).items_center().child(text(label).font(ty::LABEL).color(c.ink_muted).w(LABEL_W)).child(Cut::Tail.text(value).font(ty::LABEL).color(ink).grow(1.0).min_w(0.0))
 }
 
 pub fn view(s: &State, d: &DatabaseSettingsDialog, window: [f32; 2]) -> El {
