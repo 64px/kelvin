@@ -1,11 +1,12 @@
 // Port of KiCad 10.0.8 pcbnew/pcb_fields_grid_table.cpp (the orientation cell is a GRID_CELL_COMBOBOX over 0, 90, -90 and 180
 // degrees) and pcbnew/grid_layer_box_helpers.cpp (the layer cell is a read-only GRID_CELL_LAYER_SELECTOR over all layers).
 
+use crate::shell::chrome::Cut;
 use kelvin_engine::pcb::layer::Lset;
 use kelvin_engine::settings::layer_id::layer_name;
 use std::borrow::Cow;
 
-use rune::{Color, Cursor, El, GrowthSpec, Key, KeyEvent, TextEdit, Tx, col, el, row, text};
+use rune::{Color, Cursor, El, GrowthSpec, Key, KeyEvent, TextEdit, Tx, col, el, row};
 
 use super::{FpFields, LAYER, ORIENTATION, cell_key, table};
 use crate::shell::{LayerId, State};
@@ -110,7 +111,7 @@ fn option_row(s: &State, at: usize) -> El {
         .role("option")
         .on_press_tx(move |s: &mut State, tx| s.fp_fields_choose(at, tx))
         .children(swatch)
-        .child(text(choice.label.clone()).font(ty::LABEL).color(c.ink).truncate())
+        .child(Cut::Middle.text(choice.label.clone()).font(ty::LABEL).color(c.ink))
 }
 
 pub fn view(s: &State, t: &FpFields) -> Option<El> {
