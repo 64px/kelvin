@@ -121,3 +121,6 @@ impl NetIntent {
         self.width_nm.unwrap_or(class).max(self.min_width_nm.unwrap_or_default())
     }
 }
+
+#[cfg(test)]
+mod tests;
