@@ -267,7 +267,7 @@ fn scene_open_board(s: &mut State) {
         flank_track(s, "eeeeeeee-0000-4000-8000-000000000506", x0, y - 0.425, x1, "B.Cu");
         let board = s.engine.as_ref().unwrap().design().pcb();
         let flanks: Vec<String> = board.tracks.iter().filter_map(|track| match track {
-            BoardTrack::Track(track) if track.uuid.to_string().starts_with("eeeeeeee") => Some(format!("{} {}..{} {} net={}", board.layer_name(track.layer), track.start, track.end, track.width, track.net)),
+            BoardTrack::Track(track) if track.uuid.to_string().starts_with("eeeeeeee") => Some(format!("{} {:?}..{:?} {} net={}", board.layer_name(track.layer), track.start, track.end, track.width, track.net)),
             _ => None,
         }).collect();
         dump_note(&format!("review-open flanks at {x},{y}: {flanks:?}"));
