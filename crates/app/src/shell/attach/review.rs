@@ -23,8 +23,9 @@ pub(in crate::shell) struct RunCard {
 
 #[derive(Default)]
 pub(in crate::shell) struct Review {
-    pub lines: Vec<String>,
+    pub summaries: Vec<String>,
     pub pictures: Vec<Pixels>,
+    pub items: Vec<String>,
 }
 
 fn compare(engine: Engine, dark: bool) -> Result<Review, String> {
@@ -33,7 +34,7 @@ fn compare(engine: Engine, dark: bool) -> Result<Review, String> {
         let pair = match target {
             Compared::Both(pair) => pair,
             Compared::OneSided { file, .. } => {
-                review.lines.push(format!("{file} has no saved version."));
+                review.summaries.push(format!("{file} has no saved version."));
                 continue;
             }
         };
@@ -43,8 +44,12 @@ fn compare(engine: Engine, dark: bool) -> Result<Review, String> {
         if diff.is_empty() {
             continue;
         }
-        review.lines.push(diff.headline());
-        review.lines.extend(diff.entries.into_iter().map(|entry| entry.headline));
+        review.summaries.push(format!("{} · {}", pair.name(), diff.headline()));
+        let count = diff.entries.len();
+        review.items.extend(diff.entries.into_iter().take(30).map(|entry| format!("{}  {}", entry.name, entry.headline)));
+        if count > 30 {
+            review.items.push(format!("{} more changes", count - 30));
+        }
         if let Some(picture) = picture {
             match picture.and_then(|png| kelvin_plugins::Image::decode(&png)) {
                 Ok(image) => {
@@ -52,15 +57,15 @@ fn compare(engine: Engine, dark: bool) -> Result<Review, String> {
                     pixels.set(image.size.0, image.size.1, image.rgba);
                     review.pictures.push(pixels);
                 }
-                Err(error) => review.lines.push(format!("Preview unavailable. {error}")),
+                Err(error) => review.summaries.push(format!("Preview unavailable. {error}")),
             }
         }
     }
     if engine.project_modified() || engine.drc_rules_modified() {
-        review.lines.push("Project settings or design rules changed.".into());
+        review.summaries.push("Project settings or design rules changed.".into());
     }
-    if review.lines.is_empty() {
-        review.lines.push("No differences from the saved design.".into());
+    if review.summaries.is_empty() {
+        review.summaries.push("No differences from the saved design.".into());
     }
     Ok(review)
 }

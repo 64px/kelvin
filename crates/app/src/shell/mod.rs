@@ -3153,6 +3153,12 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let strips = !s.manager.shown && !welcome;
     let mut free_notices = col().key("free-notices").gap(8.0).items_center();
     let mut has_notice = false;
+    if strips && window_w < titlebar::NARROW && s.agents.run_card.is_none() && s.doc.agent.proposal.is_none()
+        && let Some(session) = &s.doc.agent.session
+    {
+        free_notices = free_notices.child(agent::presence(s, session).fill(s.theme.c.panel));
+        has_notice = true;
+    }
     if let Some(bar) = find_bar::view(s) {
         free_notices = free_notices.child(bar.tab_index(2));
         has_notice = true;

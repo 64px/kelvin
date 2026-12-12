@@ -642,3 +642,11 @@ plot-board-drc	extra	small
 confirm-unsaved	extra	small	
 hotkeys	extra	small	
 board-footprint-properties	extra	dark	
+agent-presence	extra	small	Show the activity below the toolbar when the title bar has no room.
+agent-presence	shows	Moving 6 capacitors near U3	The activity comes from the call.
+agent-run	extra	small	Keep both decisions in reach.
+agent-run	shows	Undo run	The run has a decision.
+agent-run-stale	extra	small	Leave room for the warning and both decisions.
+agent-run-stale	shows	You changed the design during this run	Undo stops at the user's change.
+agent-run-history	shows	Claude, 12 steps	One row covers the run.
+agent-bar	extra	small	Both review modes fit.
