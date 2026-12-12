@@ -102,3 +102,10 @@ Other paths to ngspice:
 - All lane worktrees of this group are removed.
 - A session below `all` can still write SPICE directives into a schematic; they run when a person or a level `all` session simulates it, as in KiCad.
 - A jobset's `special_copyfiles` job and destinations can write outside the project under any `KELVIN_LEVEL`, as every CLI export with `-o` can. Levels confine paths for agent sessions, not shell commands.
+
+## Batch 6, A7d recovery
+
+A designer running a long job should choose a review mode once per project, see the changed items and pictures, then keep or undo the run once. Saving still needs a separate decision. Merged the existing lane through 54ab785f2. The inherited tests wait indefinitely if the first call reloads Review. Recovering the proof on seat-app1 and adding the missing picture.
+
+- Baseline on seat-app1 with a bounded receive in move_step, 5 passed and 2 failed. Both the save and interrupted undo proofs timed out after the first call restored Review. The old export test also never looked for the written file.
+- Lane dff710baf loads the project choice, splits a kept run from subsequent edits, checks staged paths before auto-apply, and pauses the script at a file operation. The comparison runs off the frame on a snapshot with dirty documents. The card uses the same pairs and renderer as A7b. Next come the mutation proofs, integrated tests, text pin and snapshots. Seat held by int-T-C at 19:18.
