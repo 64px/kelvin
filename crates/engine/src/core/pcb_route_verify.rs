@@ -372,7 +372,7 @@ struct Pours {
 fn pours_of(file: &Path, base_board: &Board, log: &[Entry], fills: &mut BaseFills, rules: Option<&RulesText>, job: &Job) -> Option<Pours> {
     let new = new_items(log);
     let after = board_with(base_board, log);
-    let laid: Vec<(&BoardTrack, _)> = after.tracks.iter().filter(|track| new.contains(&track.uuid())).map(|track| (track, track_bbox(&after, track))).collect();
+    let laid: Vec<_> = after.tracks.iter().filter(|track| new.contains(&track.uuid())).map(|track| (track.clone(), track_bbox(&after, track))).collect();
     let near = |zone: &Zone| -> Vec<Kiid> {
         let mut area = zone_bbox(zone);
         area.inflate_by(FILL_REACH);
