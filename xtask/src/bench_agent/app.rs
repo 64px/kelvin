@@ -141,3 +141,28 @@ pub fn grade(kicad: &Kicad, work: &Path, seed: &Path, job: &Job, wanted: &Wanted
         Kind::Review(wanted) => review_verdicts(kicad, job, seed, work, wanted),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn the_app_launch_uses_the_app_flags_and_a_headless_server() {
+        let run_dir = std::env::temp_dir().join(format!("kelvin-app-launch-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&run_dir);
+        fs::create_dir_all(run_dir.join("work")).unwrap();
+        let command = launch_command(&run_dir, Path::new("/bin/kelvin"), "model-x", 6.0).unwrap();
+        let args: Vec<String> = command.get_args().map(|arg| arg.to_string_lossy().into_owned()).collect();
+        assert!(args.windows(2).any(|pair| pair == ["--tools", ""]), "{args:?}");
+        assert!(args.windows(2).any(|pair| pair == ["--allowedTools", "mcp__kelvin"]), "{args:?}");
+        assert!(args.windows(2).any(|pair| pair == ["--append-system-prompt", kelvin_ax::attach::BRIEF]), "{args:?}");
+        assert!(args.iter().any(|arg| arg == "--strict-mcp-config"), "{args:?}");
+        assert!(!args.iter().any(|arg| arg == "--attach"), "{args:?}");
+        let config: Value = serde_json::from_str(&fs::read_to_string(run_dir.join("mcp.json")).unwrap()).unwrap();
+        let server = &config["mcpServers"]["kelvin"];
+        assert_eq!(server["command"], "/bin/kelvin");
+        assert_eq!(server["args"], json!(["mcp", run_dir.join("work").display().to_string()]));
+        fs::remove_dir_all(&run_dir).unwrap();
+    }
+}

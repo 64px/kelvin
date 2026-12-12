@@ -85,13 +85,13 @@ fn open_contour(text: &str) -> bool {
         let (Some(y_at), Some(d_at)) = (line[x_at..].find('Y').map(|at| x_at + at), line.find("D0")) else { continue };
         let x: i64 = line[x_at + 1..y_at].trim().parse().unwrap_or(0);
         let y: i64 = line[y_at + 1..d_at].trim().parse().unwrap_or(0);
-        match &line[d_at..d_at + 2] {
-            "D2" => {
+        match &line[d_at..d_at + 3] {
+            "D02" => {
                 close(&start, &last);
                 start = Some((x, y));
                 last = Some((x, y));
             }
-            "D1" => last = Some((x, y)),
+            "D01" => last = Some((x, y)),
             _ => {}
         }
     }

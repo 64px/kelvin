@@ -186,9 +186,16 @@ fn placed_footprint(text: &str, wanted: &Wanted) -> Option<String> {
 
 fn test_schematic(name: &str, wanted: &Wanted, symbol_text: &str, points: &[(String, f64, f64)]) -> String {
     let mut placed = format!(
-        "\t(symbol\n\t\t(lib_id \"{}:{}\")\n\t\t(at 120 100)\n\t\t(unit 1)\n\t\t(exclude_from_sim no)\n\t\t(in_bom yes)\n\t\t(on_board yes)\n\t\t(dnp no)\n\t\t(uuid \"{}\")\n\t\t(property \"Reference\" \"U1\"\n\t\t\t(at 120 92 0)\n\t\t\t(show_name no)\n\t\t\t(do_not_autoplace no)\n\t\t\t(effects (font (size 1.27 1.27)))\n\t\t)\n\t\t(property \"Value\" \"{}\"\n\t\t\t(at 120 108 0)\n\t\t\t(show_name no)\n\t\t\t(do_not_autoplace no)\n\t\t\t(effects (font (size 1.27 1.27)))\n\t\t)\n\t\t(property \"Footprint\" \"{}:{}\"\n\t\t\t(at 120 100 0)\n\t\t\t(show_name no)\n\t\t\t(do_not_autoplace no)\n\t\t\t(hide yes)\n\t\t\t(effects (font (size 1.27 1.27)))\n\t\t)\n\t\t(property \"Datasheet\" \"\"\n\t\t\t(at 120 100 0)\n\t\t\t(show_name no)\n\t\t\t(do_not_autoplace no)\n\t\t\t(hide yes)\n\t\t\t(effects (font (size 1.27 1.27)))\n\t\t)\n\t\t(instances\n\t\t\t(project \"{name}\"\n\t\t\t\t(path \"/{SHEET_UUID}\"\n\t\t\t\t\t(reference \"U1\")\n\t\t\t\t\t(unit 1)\n\t\t\t\t\t(value \"{}\")\n\t\t\t\t\t(footprint \"{}:{}\")\n\t\t\t\t)\n\t\t\t)\n\t\t)\n\t)\n",
-        wanted.library, wanted.part, uuid(301), wanted.part, wanted.library, wanted.part, wanted.part, wanted.library, wanted.part
+        "\t(symbol\n\t\t(lib_id \"{}:{}\")\n\t\t(at 120 100 0)\n\t\t(unit 1)\n\t\t(body_style 1)\n\t\t(exclude_from_sim no)\n\t\t(in_bom yes)\n\t\t(on_board yes)\n\t\t(in_pos_files yes)\n\t\t(dnp no)\n\t\t(uuid \"{}\")\n\t\t(property \"Reference\" \"U1\"\n\t\t\t(at 120 92 0)\n\t\t\t(show_name no)\n\t\t\t(do_not_autoplace no)\n\t\t\t(effects (font (size 1.27 1.27)))\n\t\t)\n\t\t(property \"Value\" \"{}\"\n\t\t\t(at 120 108 0)\n\t\t\t(show_name no)\n\t\t\t(do_not_autoplace no)\n\t\t\t(effects (font (size 1.27 1.27)))\n\t\t)\n\t\t(property \"Footprint\" \"{}:{}\"\n\t\t\t(at 120 100 0)\n\t\t\t(show_name no)\n\t\t\t(do_not_autoplace no)\n\t\t\t(hide yes)\n\t\t\t(effects (font (size 1.27 1.27)))\n\t\t)\n\t\t(property \"Datasheet\" \"\"\n\t\t\t(at 120 100 0)\n\t\t\t(show_name no)\n\t\t\t(do_not_autoplace no)\n\t\t\t(hide yes)\n\t\t\t(effects (font (size 1.27 1.27)))\n\t\t)\n",
+        wanted.library, wanted.part, uuid(301), wanted.part, wanted.library, wanted.part
     );
+    for (index, _) in points.iter().enumerate() {
+        placed.push_str(&format!("\t\t(pin \"{}\" (uuid \"{}\"))\n", index + 1, uuid(501 + index as u32)));
+    }
+    placed.push_str(&format!(
+        "\t\t(instances\n\t\t\t(project \"{name}\"\n\t\t\t\t(path \"/{SHEET_UUID}\"\n\t\t\t\t\t(reference \"U1\")\n\t\t\t\t\t(unit 1)\n\t\t\t\t\t(value \"{}\")\n\t\t\t\t\t(footprint \"{}:{}\")\n\t\t\t\t)\n\t\t\t)\n\t\t)\n\t)\n",
+        wanted.part, wanted.library, wanted.part
+    ));
     for (index, (_, x, y)) in points.iter().enumerate() {
         placed.push_str(&format!("\t(no_connect\n\t\t(at {:.4} {:.4})\n\t\t(uuid \"{}\")\n\t)\n", 120.0 + x, 100.0 + y, uuid(310 + index as u32)));
     }

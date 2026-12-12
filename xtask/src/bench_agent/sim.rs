@@ -226,6 +226,16 @@ pub fn grade(_kicad: &Kicad, work: &Path, _seed: &Path, _job: &Job, wanted: &Wan
 }
 
 #[cfg(test)]
+pub(crate) fn reference_netlist(wanted: &Wanted) -> String {
+    let (first, second, third) = match wanted.kind {
+        Kind::RcLowPass => (format!("R1 in out {}", wanted.resistance), format!("C1 out 0 {}", wanted.capacitance), String::new()),
+        Kind::RcHighPass => (format!("C1 in out {}", wanted.capacitance), format!("R1 out 0 {}", wanted.resistance), String::new()),
+        Kind::RlcSeries => (format!("L1 in a {}", wanted.inductance), format!("C1 a out {}", wanted.capacitance), format!("R1 out 0 {}", wanted.resistance)),
+    };
+    format!("reference sim\nVin in 0 ac 1\n{first}\n{second}\n{third}\n.end\n")
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -242,15 +252,6 @@ mod tests {
             assert!((measured - wanted.answer_hz).abs() <= 0.05 * wanted.answer_hz, "seed {seed}: measured {measured} Hz, closed form {} Hz", wanted.answer_hz);
             fs::remove_dir_all(&scratch).unwrap();
         }
-    }
-
-    pub fn reference_netlist(wanted: &Wanted) -> String {
-        let (first, second, third) = match wanted.kind {
-            Kind::RcLowPass => (format!("R1 in out {}", wanted.resistance), format!("C1 out 0 {}", wanted.capacitance), String::new()),
-            Kind::RcHighPass => (format!("C1 in out {}", wanted.capacitance), format!("R1 out 0 {}", wanted.resistance), String::new()),
-            Kind::RlcSeries => (format!("L1 in a {}", wanted.inductance), format!("C1 a out {}", wanted.capacitance), format!("R1 out 0 {}", wanted.resistance)),
-        };
-        format!("reference sim\nVin in 0 ac 1\n{first}\n{second}\n{third}\n.end\n")
     }
 
     #[test]

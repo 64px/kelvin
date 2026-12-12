@@ -26,7 +26,7 @@ pub(crate) struct Kicad {
 }
 
 impl Kicad {
-    fn new(run_dir: &Path) -> Result<Kicad, String> {
+    pub(crate) fn new(run_dir: &Path) -> Result<Kicad, String> {
         let scratch = run_dir.join("grade-scratch");
         if scratch.exists() {
             fs::remove_dir_all(&scratch).map_err(|e| format!("clear {}: {e}", scratch.display()))?;

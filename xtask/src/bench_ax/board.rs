@@ -334,7 +334,7 @@ pub fn copper_layer_names(path: &Path) -> Result<Vec<String>, String> {
         .child("layers")
         .into_iter()
         .flat_map(|layers| layers.children())
-        .map(|layer| text_of(layer, 1))
+        .map(|layer| text_of(layer, 0))
         .filter(|name| name.ends_with(".Cu"))
         .collect())
 }
@@ -359,7 +359,7 @@ fn symbol_nodes<'a>(root: &'a List<'a>, name: &str) -> Vec<&'a List<'a>> {
         return exact;
     }
     let prefix = format!("{name}_");
-    let units: Vec<&List> = root.children().filter(|item| item.name() == "symbol" && text_of(item, 0).starts_with(&prefix)).collect();
+    let units: Vec<&List> = exact.iter().flat_map(|item| item.children()).filter(|item| item.name() == "symbol" && text_of(item, 0).starts_with(&prefix)).collect();
     if units.is_empty() { exact } else { units }
 }
 
