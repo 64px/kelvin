@@ -13,6 +13,9 @@
 # courtyard_unrelated_segments, courtyard_off_angle_segments: segments caught by each of those two rules.
 # via_count, via_in_pad (via centre inside an SMD pad of any net), non_through_vias, length_mm, layer_mm. self_crossings: proper intersections, one net, one layer.
 # plane_gap_crossings: segments of unpoured nets beside a poured layer, sampled every 0.25 mm; one event per segment that starts in a gap, per entry into a gap, per change of pour net.
+# via_on_silk: via centres within 0.1 mm of visible Reference or Value text boxes on a silk side the via reaches.
+# via_near_hole: via centres under 0.5 mm from the edge of an NPTH or mounting hole, using the larger drill diameter.
+# dfm_margin_p10_change: result minus designer, with the same clearance denominator and cap.
 # dfm_margin_median, dfm_margin_p10: per segment, gap to other-net tracks, vias and pads over the board minimum clearance (Default class clearance if 0), capped at 3.0.
 # tombstone: advisory findings of the thermal review (one per pour that joins one pad of small two-pad parts solidly). tombstone_new: result minus designer.
 # skew_mm: the worst pair's |P - N| with pad-to-die lengths. coupled_share: the lowest pair's coupled share by the router's own share_of, pitch = class pair width + gap.
@@ -163,3 +166,16 @@ pic.power_vias_ok	power_vias_ok	>=	-	-	1	-	-	-	-
 sonde.decap_loop_ratio	decap_loop_ratio	<=	-	-	1.5	-	-	-	-
 sonde.power_width_ok	power_width_ok	>=	-	-	1	-	-	-	-
 sonde.power_vias_ok	power_vias_ok	>=	-	-	1	-	-	-	-
+pic.via_on_silk	via_on_silk	<=	-	-	0	-	-	-	-
+pic.via_near_hole	via_near_hole	<=	-	-	0	-	-	-	-
+pic.starved_thermal_new	starved_thermal_new	<=	-	-	0	-	-	-	-
+pic.dfm_margin_p10_change	dfm_margin_p10_change	>=	-	-	0	-	-	-	-
+sonde.via_on_silk	via_on_silk	<=	-	-	0	-	-	-	-
+sonde.via_near_hole	via_near_hole	<=	-	-	0	-	-	-	-
+sonde.starved_thermal_new	starved_thermal_new	<=	-	-	0	-	-	-	-
+sonde.dfm_margin_p10_change	dfm_margin_p10_change	>=	-	-	0	-	-	-	-
+ecc83.via_on_silk	via_on_silk	<=	-	-	0	-	-	-	-
+ecc83.via_near_hole	via_near_hole	<=	-	-	0	-	-	-	-
+ecc83.starved_thermal_new	starved_thermal_new	<=	-	-	0	-	-	-	-
+pic.via_ratio	via_ratio	<=	-	-	1.25	-	-	-	-
+sonde.via_ratio	via_ratio	<=	-	-	1.25	-	-	-	-

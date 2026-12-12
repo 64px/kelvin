@@ -332,13 +332,13 @@ fn direct_variants(layers: &Layers) -> impl Iterator<Item = Variant> + '_ {
     layers.source.iter().filter(|layer| layers.target.contains(layer)).map(|&layer| Variant { layer, hops: [None, None] })
 }
 
-fn free_sites(tool: &mut RouterTool, ban: &ViaBan, near: V2, toward: V2, net: i32, diameter: i32, drill: i32, ends: &[&Pad]) -> Vec<V2> {
+fn free_sites(plan:&Plan, tool: &mut RouterTool, ban: &ViaBan, near: V2, toward: V2, net: i32, diameter: i32, drill: i32, ends: &[&Pad]) -> Vec<V2> {
     let mut sites = Vec::new();
     for dx in -SITE_STEPS..=SITE_STEPS {
         for dy in -SITE_STEPS..=SITE_STEPS {
             let at = V2::new(near.x + dx * SITE_GRID, near.y + dy * SITE_GRID);
             let cost = f64::from(at.x - toward.x).hypot(f64::from(at.y - toward.y)) + f64::from(dx * SITE_GRID).hypot(f64::from(dy * SITE_GRID));
-            sites.push((cost.round() as i64, at.x, at.y));
+            sites.push((cost.round() as i64 + if plan.dfm { i64::from(plan.keepouts.extra(at)) * 50_000 } else { 0 }, at.x, at.y));
         }
     }
     sites.sort_unstable();
@@ -357,7 +357,7 @@ fn free_sites(tool: &mut RouterTool, ban: &ViaBan, near: V2, toward: V2, net: i3
     taken
 }
 
-fn hop_variants(tool: &mut RouterTool, laid: &[BoardChange], board: &Board, connection: &Connection, layers: &Layers) -> Vec<Variant> {
+fn hop_variants(plan:&Plan, tool: &mut RouterTool, laid: &[BoardChange], board: &Board, connection: &Connection, layers: &Layers) -> Vec<Variant> {
     let (Some(&from_layer), Some(&to_layer)) = (layers.source.first(), layers.target.first()) else { return Vec::new() };
     tool.reset_sizes();
     tool.set_active_layer(from_layer);
@@ -375,8 +375,8 @@ fn hop_variants(tool: &mut RouterTool, laid: &[BoardChange], board: &Board, conn
             _ => None,
         })
         .collect();
-    let near_end = free_sites(tool, &ban, connection.to, connection.from, connection.net, diameter, drill, &ends);
-    let near_start = free_sites(tool, &ban, connection.from, connection.to, connection.net, diameter, drill, &ends);
+    let near_end = free_sites(plan,tool, &ban, connection.to, connection.from, connection.net, diameter, drill, &ends);
+    let near_start = free_sites(plan,tool, &ban, connection.from, connection.to, connection.net, diameter, drill, &ends);
     let mut found = Vec::new();
     if direct_variants(layers).next().is_none() {
         found.extend(near_end.iter().chain(&near_start).map(|&at| Variant { layer: from_layer, hops: [Some(Hop { at, to: to_layer }), None] }));
@@ -442,7 +442,7 @@ fn try_connection(worlds: &mut Worlds, board: &Board, connection: &Connection, l
             if !std::mem::take(&mut hops_left) {
                 break;
             }
-            queue.extend(hop_variants(&mut worlds.tool, &worlds.kept, board, connection, layers));
+            queue.extend(hop_variants(plan,&mut worlds.tool, &worlds.kept, board, connection, layers));
             worlds.clean()?;
             continue;
         };
@@ -497,6 +497,7 @@ pub(super) struct Plan {
     pub(super) windows: BTreeMap<i32, Vec<Window>>,
     pub(super) intent: Option<Arc<DesignIntent>>,
     pub(super) map: Arc<planes::PlaneMap>,
+    pub(super) keepouts: Arc<dfm::keepouts::Keepouts>,
     pub(super) dfm: bool,
     pub(super) plane_cost: bool,
     pub(super) prepared: usize,
@@ -556,7 +557,7 @@ impl Plan {
         let map = Arc::new(planes::PlaneMap::new(board));
         let planes = &map.planes;
         let layers_for = connections.iter().map(|connection| Layers { source: layers_of(board, connection.source), target: layers_of(board, connection.target), middle: middle.clone(), planes: planes.clone(), vias: args.bool("vias"), bias: None }).collect();
-        Ok(Plan { dfm:args.bool("dfm"), windows: BTreeMap::new(), experiment: Default::default(), intent: None, map, plane_cost:args.bool("plane_cost"), prepared:0, connections, layers_for, net_names: board.nets.clone(), vias: args.bool("vias"), pairs: args.bool("pairs"), shove: args.bool("shove"), explain: args.bool("explain"), timing: args.bool("timing"), field: args.bool("field"), variants: args.bool("variants"), via_cost: args.int("via_cost").clamp(0, 200_000_000), skew: args.opt_int("skew").map(|skew| skew.max(0)), file: file.to_path_buf(), skipped, full_check })
+        Ok(Plan { keepouts:Arc::new(dfm::keepouts::Keepouts::new(board)), dfm:args.bool("dfm"), windows: BTreeMap::new(), experiment: Default::default(), intent: None, map, plane_cost:args.bool("plane_cost"), prepared:0, connections, layers_for, net_names: board.nets.clone(), vias: args.bool("vias"), pairs: args.bool("pairs"), shove: args.bool("shove"), explain: args.bool("explain"), timing: args.bool("timing"), field: args.bool("field"), variants: args.bool("variants"), via_cost: args.int("via_cost").clamp(0, 200_000_000), skew: args.opt_int("skew").map(|skew| skew.max(0)), file: file.to_path_buf(), skipped, full_check })
     }
 }
 
@@ -852,7 +853,7 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
     };
     let (power_changed, mut vias_short) = power::finish(plan,base_board,inputs,&mut log,&mut rules.borrow_mut(),&mut fills,job)?;
     let (reshaped, dfm) = if plan.dfm && !job.cancelled() && !log.is_empty() {
-        dfm::run(plan,base_board,inputs,&mut log,&rules.borrow(),&mut fills,job)
+        dfm::run(plan,base_board,inputs,&mut log,&mut rules.borrow_mut(),&mut fills,job)
     } else { (false,Value::Null) };
     if power_changed || reshaped {
         tool = None;

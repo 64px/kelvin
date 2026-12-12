@@ -11,6 +11,9 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
 mod acute;
+pub(in crate::core) mod keepouts;
+mod margin;
+mod small_parts;
 mod straighten;
 mod vias;
 
@@ -18,10 +21,14 @@ struct Edit {
     pass: &'static str,
     remove: BTreeSet<Kiid>,
     tracks: Vec<Track>,
+    via: Option<crate::pcb::track::Via>,
 }
 
 fn chains<'a>(board: &Board, tracks: &[&'a Track], net: i32) -> Vec<(Vec<&'a Track>, Vec<V2>)> {
     let key = |at: V2| (at.x, at.y);
+    if tracks.is_empty() {
+        return Vec::new();
+    }
     let mut fixed: BTreeSet<_> = board
         .footprints
         .iter()
@@ -79,6 +86,7 @@ fn chains<'a>(board: &Board, tracks: &[&'a Track], net: i32) -> Vec<(Vec<&'a Tra
 fn edit(pass: &'static str, run: &[&Track], path: &[V2], layer: PcbLayerId) -> Edit {
     Edit {
         pass,
+        via: None,
         remove: run.iter().map(|t| t.uuid).collect(),
         tracks: path
             .windows(2)
@@ -92,7 +100,14 @@ fn edit(pass: &'static str, run: &[&Track], path: &[V2], layer: PcbLayerId) -> E
     }
 }
 
-fn proposals(board: &Board, entry: &Entry, net: i32, pass: &str, held: &BTreeSet<Kiid>) -> Vec<Edit> {
+struct Manufacturing<'a> {
+    spec: &'a mut Spec,
+    gaps: Option<margin::Gaps>,
+    asymmetric: BTreeSet<(String, i32)>,
+    keepouts: &'a keepouts::Keepouts,
+}
+
+fn proposals(mfg: &mut Manufacturing, board: &Board, entry: &Entry, net: i32, pass: &str, held: &BTreeSet<Kiid>) -> Vec<Edit> {
     let mut tracks = Vec::new();
     let mut vias = Vec::new();
     for change in &entry.changes {
@@ -107,16 +122,49 @@ fn proposals(board: &Board, entry: &Entry, net: i32, pass: &str, held: &BTreeSet
         }
     }
     let mut edits = Vec::new();
+    if pass == "keepouts" {
+        return vias.into_iter().flat_map(|v| keepouts::sites(board, mfg.keepouts, v, &tracks)).collect();
+    }
+    if pass == "small_parts" {
+        return tracks
+            .into_iter()
+            .filter_map(|t| small_parts::narrow(board, t, mfg.spec, &mut mfg.asymmetric))
+            .collect();
+    }
+    if pass == "vias" && vias.len() < 2 {
+        return edits;
+    }
+    if pass == "acute" {
+        edits.extend(acute::branches(&tracks));
+    }
+    let mut shifts = Vec::new();
     for (run, points) in chains(board, &tracks, net) {
         let layer = run[0].layer;
         match pass {
+            "margin" => {
+                for (i, &track) in run.iter().enumerate() {
+                    if i == 0 || i + 1 == run.len() {
+                        continue;
+                    }
+                    let minimum = mfg.spec.sizes(net, layer, track.start).clearance;
+                    let gaps = mfg.gaps.get_or_insert_with(|| margin::Gaps::new(board));
+                    let Some((gap, delta)) = gaps.shift(track, minimum) else { continue };
+                    let mut p = points[i - 1..=i + 2].to_vec();
+                    p[1] = p[1] + delta;
+                    p[2] = p[2] + delta;
+                    if p.windows(2).any(|ab| ab[0] == ab[1]) {
+                        continue;
+                    }
+                    shifts.push(((gap, track.start.x, track.start.y), edit("margin", &run[i - 1..=i + 1], &p, layer)));
+                }
+            }
             "straighten" => {
                 for p in straighten::candidates(board, net, &points) {
                     edits.push(edit("straighten", &run, &p, layer));
                 }
             }
             "acute" => {
-                if let Some(p) = acute::bevel(&points) {
+                if let Some(p) = acute::bevel(&points).or_else(|| acute::centre_entry(board, run[0], &points)) {
                     edits.push(edit("acute", &run, &p, layer));
                 }
             }
@@ -134,6 +182,8 @@ fn proposals(board: &Board, entry: &Entry, net: i32, pass: &str, held: &BTreeSet
             _ => {}
         }
     }
+    shifts.sort_by_key(|(key, _)| *key);
+    edits.extend(shifts.into_iter().map(|(_, e)| e));
     edits
 }
 
@@ -144,6 +194,14 @@ fn trial(board: &Board, inputs: &RouterInputs, edit: &Edit, entry: &Entry, ids: 
     changed.changes.retain(|c| written(c).is_none_or(|t| !edit.remove.contains(&t.uuid())));
     let mut area = Box2I::default();
     let mut added = BTreeSet::new();
+    if let Some(via) = &edit.via {
+        let mut item = BoardTrack::Via(via.clone());
+        ids.assign(&mut item);
+        added.insert(item.uuid());
+        area.merge_point(via.pos);
+        after.tracks.push(item.clone());
+        changed.changes.push(BoardChange::Add { item, group: None });
+    }
     for track in &edit.tracks {
         let seg = Seg::new(track.start, track.end);
         if after.zones.iter().any(|z| {
@@ -193,7 +251,7 @@ fn transitions(plan: &Plan, track: &Track) -> usize {
     count
 }
 
-pub(super) fn run(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &mut Vec<Entry>, spec: &Spec, fills: &mut BaseFills, job: &Job) -> (bool, Value) {
+pub(super) fn run(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &mut Vec<Entry>, spec: &mut Spec, fills: &mut BaseFills, job: &Job) -> (bool, Value) {
     let mut work = log.clone();
     let held = log.iter().flat_map(|e| &e.changes).filter_map(replaced).collect();
     let mut ids = CopperIds::new(base, log.iter().flat_map(|e| &e.changes));
@@ -216,6 +274,12 @@ pub(super) fn run(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &mut Ve
         }
     }
     order.sort_unstable();
+    let mut mfg = Manufacturing {
+        spec,
+        gaps: None,
+        asymmetric: BTreeSet::new(),
+        keepouts: &plan.keepouts,
+    };
     let mut tried = BTreeMap::<_, usize>::new();
     let mut applied = BTreeMap::<_, usize>::new();
     let mut undone = Vec::new();
@@ -225,9 +289,9 @@ pub(super) fn run(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &mut Ve
             return (false, Value::Null);
         }
         let name = base.net_name(net);
-        for pass in ["straighten", "acute", "vias"] {
+        for pass in ["straighten", "acute", "vias", "margin", "small_parts", "keepouts"] {
             let mut used = BTreeSet::new();
-            for candidate in proposals(&board, &work[slot], net, pass, &held) {
+            for candidate in proposals(&mut mfg, &board, &work[slot], net, pass, &held) {
                 if job.cancelled() {
                     return (false, Value::Null);
                 }
@@ -253,6 +317,7 @@ pub(super) fn run(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &mut Ve
                         used.extend(candidate.remove);
                         work[slot] = entry;
                         board = board_with(base, &work);
+                        mfg.gaps = None;
                         *applied.entry(pass).or_default() += 1;
                         accepted.push((net, pass));
                     }
@@ -277,5 +342,22 @@ pub(super) fn run(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &mut Ve
             }
         }
     }
-    (kept, json!({"tried":tried,"applied":applied,"undone":undone,"skipped_length":skipped.len()}))
+    let asymmetry: Vec<_> = mfg
+        .asymmetric
+        .into_iter()
+        .map(|(part, net)| json!({"part":part,"net":base.net_name(net)}))
+        .collect();
+    let silk: Vec<_> = log
+        .iter()
+        .flat_map(|e| &e.changes)
+        .filter_map(written)
+        .filter_map(|t| match t {
+            BoardTrack::Via(v) if matches!(plan.keepouts.extra(v.pos), 6 | 14) => Some(json!({"at":[v.pos.x,v.pos.y],"net":base.net_name(v.net)})),
+            _ => None,
+        })
+        .collect();
+    (
+        kept,
+        json!({"pour_asymmetry":asymmetry,"via_on_silk":silk,"tried":tried,"applied":applied,"undone":undone,"skipped_length":skipped.len()}),
+    )
 }
