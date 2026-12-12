@@ -1,7 +1,7 @@
 use rune::{Color, Cursor, El, col, el, icon, row, spacer, text};
 use rune_kit::glyphs;
 
-use super::super::chrome::{Cut, caps, face, glide, hovered, icon_button, panel, pill, swap, weighted};
+use super::super::chrome::{Cut, face, glide, hovered, icon_button, panel, swap, weighted};
 use super::super::keymap::Action;
 use super::super::layers_panel::disclosure;
 use super::super::stage::{notice, slot};
@@ -43,6 +43,7 @@ fn layer_row(s: &State, slot: usize, role: &Role, core: Option<[bool; 2]>) -> El
     let Some(file) = g.slots[slot] else { return el() };
     let visible = g.files[file].visible;
     let active = g.active == slot;
+    let restored = g.restored.as_ref().is_some_and(|r| r.slot == Some(slot));
     let ink = if visible { c.ink } else { c.ink_muted };
     let eye = el().key(format!("gerber-eye{slot}"))
         .size(24.0, 24.0)
@@ -62,7 +63,8 @@ fn layer_row(s: &State, slot: usize, role: &Role, core: Option<[bool; 2]>) -> El
         .gap(10.0)
         .items_center()
         .radius(radius::ROW)
-        .fill(if active { c.accent_wash } else { Color::TRANSPARENT })
+        .fill(if restored { c.pressed } else if active { c.active } else { Color::TRANSPARENT })
+        .border(0.5, if restored { c.ink_muted } else { Color::TRANSPARENT })
         .motion(motion::FAST)
         .cursor(Cursor::Pointer)
         .press(c.pressed)
@@ -149,12 +151,12 @@ fn page_rows(s: &State) -> Vec<El> {
         (true, false) => "On, no sheet",
     };
     let mut rows = vec![
-        toggle_row(s, "gerber-page-sheet", "Border and Title Block", g.page_sheet, Action::GerbBorderTitleBlock),
-        value_row(s, "gerber-page-limits", "Page Limits", limits, g.page_limits && g.page_sheet, "The page limits show with the border and title block.", Action::GerbPageLimits),
+        toggle_row(s, "gerber-page-sheet", "Page border", g.page_sheet, Action::GerbBorderTitleBlock),
+        value_row(s, "gerber-page-limits", "Page limits", limits, g.page_limits && g.page_sheet, "Show the page border to see page limits.", Action::GerbPageLimits),
     ];
     if g.page_sheet {
         let sizes = [(Action::GerbPageFull, "Full"), (Action::GerbPageA4, "A4"), (Action::GerbPageA3, "A3"), (Action::GerbPageA2, "A2"), (Action::GerbPageA, "A"), (Action::GerbPageB, "B"), (Action::GerbPageC, "C")];
-        rows.push(row().h(space::ROW_H).pl(8.0).items_center().child(text("Page Size").font(ty::MICRO).color(c.ink_muted)));
+        rows.push(row().h(space::ROW_H).pl(8.0).items_center().child(text("Page size").font(ty::MICRO).color(c.ink_muted)));
         let chips = sizes.into_iter().map(|(action, label)| {
             let on = s.gerbview_checked(action) == Some(true);
             el().key(format!("gerber-page-size-{label}"))
@@ -170,10 +172,7 @@ fn page_rows(s: &State) -> Vec<El> {
                 .role("radio")
                 .checked(on)
                 .motion(motion::FAST)
-                .help(match action {
-                    Action::GerbPageFull => "Full size: 32 x 32 in".to_owned(),
-                    _ => format!("Size {label}"),
-                })
+                .help(super::page_label(super::page_size_of(action).expect("a page size action")))
                 .on_press(move |s: &mut State| s.run(action))
                 .child(text(label).font(ty::LABEL_STRONG).color(if on { c.ink } else { c.ink_muted }))
         });
@@ -245,21 +244,6 @@ pub fn view(s: &State, room: f32) -> El {
         .child(face(col(), "gerber-layers-face").child(header(s, c)).children(switch).child(list).child(col().px(4.0).pb(4.0).border_sides([0.5, 0.0, 0.0, 0.0], c.rule).pt(4.0).children(footer)))
 }
 
-fn measure_readout(s: &State) -> Option<El> {
-    let m = s.gerbview.measure.as_ref()?;
-    let c = &s.theme.c;
-    Some(
-        row().key("gerber-measure").pin(Some(0.0), Some(crate::shell::frame::BELOW_STRIP - crate::shell::frame::BAR_H), Some(0.0), None).justify_center().child(
-            pill(c)
-                .px(12.0)
-                .gap(10.0)
-                .child(text("Measure Tool").font(ty::LABEL_STRONG).color(c.ink))
-                .child(text("D 00000.000 mm   \u{394}X 00000.000   \u{394}Y 00000.000   -000.0\u{b0}").live_text(&m.text).font(ty::FIGURE).color(c.ink))
-                .child(caps(c, &["Esc".to_owned()])),
-        ),
-    )
-}
-
 pub fn stage(s: &State) -> El {
     let content = if s.gerbers_loading() && s.gerbview.loaded() == 0 {
         notice(s, "gerber-notice", "Reading Gerber files".into(), "The plot and drill files load in the background.".into(), true)
@@ -275,5 +259,5 @@ pub fn stage(s: &State) -> El {
     let centered = s.gerbview.loaded() == 0;
     let area = el().key("gerber-stage").w_full().h_full().on_drop_files(|s: &mut State, files, _| s.drop_gerbers(files));
     let area = if centered { area.center().child(content) } else { area.child(content) };
-    area.children(measure_readout(s))
+    area.children(super::measure::overlay(s)).children(super::reload::notice(s))
 }

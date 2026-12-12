@@ -8,7 +8,7 @@ use super::keymap::Action;
 use super::model::length;
 use super::status_flash::{Field, lit, mark, transient};
 use super::{State, View, viewer3d};
-use crate::theme::{motion, radius, space, step, text as ty};
+use crate::theme::{LayerPalette, motion, radius, space, step, text as ty};
 
 const GAP: f32 = step::S4 + step::HALF;
 const PAD_L: f32 = step::S4;
@@ -29,6 +29,7 @@ enum Slot {
     ZoomLabel,
     Cursor,
     Layer,
+    Restored,
     Transient,
     Modes,
     Tool,
@@ -37,6 +38,7 @@ enum Slot {
     JobsText,
     SchematicText,
     Page,
+    Paper,
     Viewer3d,
     Keymap,
     Update,
@@ -94,7 +96,13 @@ pub fn view(s: &State, frame: &Frame) -> El {
         View::Symbol => s.symbol_editor.drawn,
     };
     let show_grid = canvas && s.ui.view != View::Board3d;
-    let show_cursor = drawn && s.ui.view != View::Board3d;
+    let gerber = drawn && s.ui.view == View::Gerber;
+    let measure = s.gerbview.measure.as_ref().filter(|_| gerber).map(|m| m.readout(s.doc.cursor.units));
+    let restored = s.gerber_restore_notice().filter(|_| gerber);
+    let palette = s.gerber_palette();
+    let colors = (gerber && matches!(palette, LayerPalette::KiCad | LayerPalette::KiCadClassic))
+        .then(|| format!("Layer colors: {}", palette.name()));
+    let show_cursor = drawn && s.ui.view != View::Board3d && measure.is_none();
     let job = s.background_jobs.front();
     let tool_slot = if super::tools::pattern_preview_shown(s) { Slot::Pattern } else { Slot::Tool };
     let tool_words = super::tools::status(s);
@@ -103,7 +111,9 @@ pub fn view(s: &State, frame: &Frame) -> El {
         other => other.clone(),
     };
     let sheet_text = (s.ui.view == View::Schematic).then(|| s.sheets.as_ref().and_then(|sheets| sheets.status_text.clone())).flatten();
+    let page_slot = if gerber { Slot::Paper } else { Slot::Page };
     let page = match (s.ui.view, &s.sheets) {
+        (View::Gerber, _) if gerber && s.gerbview.page_sheet => Some(super::gerbview::page_label(s.gerbview.page_size)),
         (View::Schematic, Some(sheets)) if canvas => Some(format!("Page {} of {}", sheets.entries[sheets.current].page, sheets.entries.len())),
         _ => None,
     };
@@ -120,6 +130,15 @@ pub fn view(s: &State, frame: &Frame) -> El {
     if drawn {
         widths.push((Slot::Zoom, est("00000%")));
         widths.push((Slot::ZoomLabel, est(zoom_label) + step::S1H));
+    }
+    if let Some(words) = &colors {
+        widths.push((Slot::Layer, est(words) + step::S3 * 2.0 + step::S1));
+    }
+    if let Some(words) = restored {
+        widths.push((Slot::Restored, est(words) + step::S3));
+    }
+    if let Some(words) = &measure {
+        widths.push((Slot::Cursor, est_mono(words)));
     }
     if show_cursor {
         widths.push((Slot::Cursor, measured("rail-cursor", est_mono(&hud::cursor_sizing(s)))));
@@ -145,7 +164,7 @@ pub fn view(s: &State, frame: &Frame) -> El {
         widths.push((Slot::SchematicText, est(words)));
     }
     if let Some(words) = &page {
-        widths.push((Slot::Page, measured("rail-page", est(words))));
+        widths.push((page_slot, measured("rail-page", est(words))));
     }
     if viewer.is_some() {
         widths.push((Slot::Viewer3d, VIEWER_W));
@@ -183,6 +202,25 @@ pub fn view(s: &State, frame: &Frame) -> El {
             items.push(text("00000%").live_text(&s.zoom).font(ty::FIGURE).color(c.ink).key("rail-zoom"));
         }
     }
+    if let Some(words) = colors {
+        items.push(
+            row().key("gerber-layer-colors").h(space::RAIL_H - step::S1).px(step::S1H)
+                .items_center().radius(radius::ROW).fill(c.active).hover(c.hover).press(c.pressed)
+                .press_scale(motion::PRESS_SCALE).cursor(Cursor::Pointer).focusable(true)
+                .role("button").label(format!("{words}. Use Kelvin colors")).help("Use Kelvin layer colors")
+                .on_press(|s: &mut State| s.set_layer_palette(LayerPalette::Kelvin))
+                .gap(step::S1)
+                .child(text(words).font(ty::LABEL_STRONG).color(c.ink))
+                .child(rune::icon(&rune_kit::glyphs::CLOSE, step::S3).color(c.ink_muted)),
+        );
+    }
+    if let Some(words) = restored {
+        items.push(mark(text(words.to_owned()).font(ty::LABEL_STRONG).color(c.ink), true, c)
+            .key("gerber-restored").transition(motion::fade(motion::FAST, motion::FAST_EXIT)));
+    }
+    if let Some(words) = measure {
+        items.push(text(words).font(ty::MONO).color(c.ink).key("gerber-measure-deltas"));
+    }
     if show_cursor && has(Slot::Cursor) {
         items.push(text(hud::cursor_sizing(s)).live_text(&s.cursor).font(ty::MONO).color(c.ink).key("rail-cursor"));
     }
@@ -215,7 +253,7 @@ pub fn view(s: &State, frame: &Frame) -> El {
     if let Some(words) = sheet_text && has(Slot::SchematicText) {
         items.push(text(words).font(ty::LABEL).color(c.ink_muted));
     }
-    if let Some(words) = page && has(Slot::Page) {
+    if let Some(words) = page && has(page_slot) {
         items.push(text(words).font(ty::LABEL).color(c.ink_muted).key("rail-page"));
     }
     if let Some(viewer) = viewer && has(Slot::Viewer3d) {

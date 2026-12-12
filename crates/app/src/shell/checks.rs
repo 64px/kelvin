@@ -94,7 +94,7 @@ fn visual_diff(report: &inspect::Inspection, c: &Colors) -> Option<(El, El)> {
     let caption = visual.caption();
     let caption_line = row()
         .key("checks-visual-caption")
-        .child(text(caption.clone()).font(ty::LABEL).color(c.ink_muted).truncate().shrink().help_when_truncated(caption));
+        .child(text(caption.clone()).font(ty::LABEL).color(c.ink_muted).shrink().truncate().help_when_truncated(caption));
     let caption_line = match &visual.subject {
         inspect::VisualSubject::Footprint { .. } => col()
             .gap(2.0)

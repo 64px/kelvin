@@ -31,7 +31,7 @@ fn choice_row(c: &Colors, key: String, label: String, on: bool, edit: Value) -> 
     let line = row().key(key).h(ROW_H).px(space::ROW_PAD).items_center().radius(radius::ROW)
         .cursor(Cursor::Pointer).press(c.pressed).focusable(true).role("row").checked(on)
         .label(label.clone()).on_press(move |s: &mut State| s.sim_model_edit(edit.clone()))
-        .child(text(label.clone()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).truncate().min_w(0.0).help_when_truncated(label));
+        .child(text(label.clone()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).min_w(0.0).truncate().help_when_truncated(label));
     line.fill(if on { c.active } else { Color::TRANSPARENT })
 }
 

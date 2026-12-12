@@ -658,7 +658,7 @@ fn tuner_card(c: &Colors, k: &Kit, tuner: &Tuner, w: f32) -> El {
         .child(text("E-series").font(ty::LABEL).color(c.ink_muted)).child(series);
     let compact = w < TUNER_BREAK;
     let mut head = row().h(32.0).gap(space::BUTTON_GAP).items_center()
-        .child(text(reference.clone()).font(ty::MONO_STRONG).color(c.ink).truncate().min_w(0.0).grow(1.0).help_when_truncated(reference.clone()))
+        .child(text(reference.clone()).font(ty::MONO_STRONG).color(c.ink).min_w(0.0).grow(1.0).truncate().help_when_truncated(reference.clone()))
         .child(modes);
     let save = (!tuner.multi).then(|| {
         let save = reference.clone();

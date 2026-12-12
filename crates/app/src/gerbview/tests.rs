@@ -19,7 +19,7 @@ fn viewer() -> State {
 
 fn finish_loading(s: &mut State) {
     let steps = s.gerbview.loading.take().expect("a read was started").recv().expect("the reading thread answers");
-    s.install_gerbers(steps, false);
+    s.finish_gerbers(steps);
 }
 
 fn toast_detail(s: &State, title: &str) -> String {

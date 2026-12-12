@@ -53,7 +53,7 @@ pub(super) fn paper_list(field: &Field, index: usize, chosen: Option<usize>, c: 
                 changed(s, "paper");
             })
             .child(el().w(16.0).children(on.then(|| icon(&glyphs::CHECK, 14.0).color(c.ink))))
-            .child(text(name.to_owned()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).truncate())
+            .child(crate::shell::chrome::Cut::Tail.text(name.to_owned()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink))
             .child(el().grow(1.0))
             .child(text(dims.to_owned()).font(ty::FIGURE).color(c.ink_muted))
     };

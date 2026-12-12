@@ -140,7 +140,7 @@ fn mark_cell(t: &PinTable, shown_row: usize) -> El {
 fn count_cell(t: &PinTable, shown_row: usize, c: &Colors) -> El {
     let count = t.layout[shown_row].len();
     let label = if count == 1 { "1 pin".to_owned() } else { format!("{count} pins") };
-    row().w(COUNT_W).shrink().h(ROW_H - 2.0).px(space::ROW_PAD).items_center().child(text(label).font(ty::FIGURE).color(c.ink).truncate())
+    row().w(COUNT_W).shrink().h(ROW_H - 2.0).px(space::ROW_PAD).items_center().child(crate::shell::chrome::Cut::Tail.text(label).font(ty::FIGURE).color(c.ink))
 }
 
 fn grid_row(s: &State, shown_row: usize) -> El {
