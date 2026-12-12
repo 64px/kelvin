@@ -195,6 +195,7 @@ fn after_open(s: &mut State, ai: bool) {
     };
     let _open = s.first_run.take().expect("open");
     s.manager.shown = false;
+    s.opening = crate::shell::open::Opening::Ready;
     let [_, _, width, height] = crate::shell::frame::Frame::of(s, s.ui.window_size).free();
     s.canvases[crate::shell::BOARD].set_viewport([f64::from(width), f64::from(height)]);
     s.fit(View::Board, false);
