@@ -14,6 +14,9 @@ fn matching_count(n: usize) -> String {
 }
 
 fn missing_words(form: &Form, names: &[String]) -> String {
+    if form.dialog.is_some_and(|dialog| dialog.command == "lib_symbol.create") && names.iter().map(String::as_str).eq(["Symbol name"]) {
+        return "Enter a name to enable Create symbol.".to_owned();
+    }
     match (&form.export, names) {
         (_, []) => "Fill the required fields.".to_owned(),
         (Some(_), [one]) => format!("Enter the {}.", one.to_lowercase()),

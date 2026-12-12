@@ -36,7 +36,7 @@ pub use lib_shape_properties::LIB_SHAPE_PROPERTIES;
 pub use table_properties::TABLE_PROPERTIES;
 pub use new_symbol::NEW_SYMBOL;
 pub use pin_properties::PIN_PROPERTIES;
-pub use rescue::{REMAP_SYMBOLS, RESCUE_SYMBOLS, open_rescue};
+pub use rescue::{REMAP_SYMBOLS, RESCUE_SYMBOLS, open_remap, open_rescue};
 pub use update_from_pcb::UPDATE_FROM_PCB;
 pub use update_symbol_fields::UPDATE_SYMBOL_FIELDS;
 

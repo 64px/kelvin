@@ -2617,7 +2617,7 @@ impl State {
             Action::UpdateSchematicFromPcb => crate::dialogs::open(self, &crate::dialogs::sch::UPDATE_FROM_PCB),
             Action::RescueSymbols => crate::dialogs::sch::open_rescue(self),
             Action::ToggleOverrideItemColors => self.toggle_override_item_colors(),
-            Action::RemapSymbols => crate::dialogs::open(self, &crate::dialogs::sch::REMAP_SYMBOLS),
+            Action::RemapSymbols => crate::dialogs::sch::open_remap(self),
             Action::DiffSymbol => self.diff_selected_symbol(),
             Action::ComingFromKicad => palette::hotkeys::open_differs(self),
             Action::Hotkeys => palette::hotkeys::open(self),
