@@ -2,6 +2,14 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-12 · 21:41 UTC editor assignments
+
+U4c2 and U4c3 finished their lane work. The two slots went to [Kelvin U4n · plugins, console and remote libraries](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3Ab864fcd1-9947-48b9-adc2-7df419d14a26) on `t3/implement-u4n-plugins-console-remote` and [Kelvin U4l · Preferences pages](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3A42938d94-56a3-46bb-adfd-87bec139ab4e) on `t3/u4l-preferences`. Both run on Astra 6.3 High. O-L owns the First run settings. U4k2 follows U4k1.
+
+U-3 received U4g at `a7070a46b`. The diff passed whitespace checks. At integration, keep both Gerber restoration checks and replace the identical-image rule with a check for the restored file count. Single-layer Undo highlights the row. Clear-all Undo shows the count for three seconds. U-3 has the integration notes in the shared inbox.
+
+Mac storage remains tight. The orchestrator removed 83 old replay and budget test copies from the idle build seat and shared identical file blocks in 16 clean, merged S worktrees using APFS. All 16 stayed clean. Keep builds and large evidence on the PC.
+
 ## 2026-12-12 · 21:37 UTC A-1 batch 6 held
 
 A9d at `4e6fc4a8f` passed eight focused Windows tests in 442.07 s, including 20 ngspice seeds. All five families ran in dry mode. The app arm still writes `kelvin mcp <project>` to its server configuration. Its test expects that standalone server. A9d and A7a require the app's attached session. The app already starts its listener headlessly when `KELVIN_ATTACH_PORT` is set in `shell/mod.rs::setup`. A-1 resumed in place to connect both app job kinds and prove the transport on isolated fixtures. A9b remains conditional. No paid run started.
@@ -389,11 +397,11 @@ State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (acc
 | U4h | U-3 | Ember | S | 6 | lane | | done/U4h.md at 2a981695e |
 | U4i | U-3 | Ember | M | 6 | lane | | done/U4i.md at 38ce68a1e |
 | U4k1 | U-3 | Ember | L | 6 | lane | | |
-| U4l | U-3 | Ember | L | 6 | todo | | |
+| U4l | U-3 | Ember | L | 6 | lane | | |
 | U4k2 | U-3 | Ember | M | 7 | todo | | |
-| U4g | U-3 | Ember | M | 8 | lane | | |
+| U4g | U-3 | Ember | M | 8 | lane | | done/U4g.md at a7070a46b |
 | U4m | U-3 | Ember | M | 8 | lane | | |
-| U4n | U-3 | Ember | M | 8 | todo | | |
+| U4n | U-3 | Ember | M | 8 | lane | | |
 | L1 | O-L | Ember | M | 1 | merged | O-L 1 | done/L1.md (its README edit left out: public text waits for 0.2.0) |
 | O1 | O-L | Sonnet | L | 1 | merged | O-L 1 | done/O1.md (deviation user.hotkeys copied: approved by the orchestrator, package default) |
 | O2a | O-L | Ember | L | 3 | part 1 merged | O-L 2 | |
