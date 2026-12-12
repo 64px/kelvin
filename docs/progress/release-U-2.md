@@ -9,19 +9,19 @@ Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTIO
 | --- | --- | --- | --- | --- | --- |
 | U2a | nothing | in batch 2 | `u2-lead-U2a-1` | `t3/U2a` | 2 |
 | U2b | nothing | merged in `v02` | `u2-lead-U2b-1` | `t3/U2b` | 1 |
-| U2e | nothing | merged in `v02`; 5b open | `u2-lead-U2e-1` | `t3/U2e` | 1 |
+| U2e | nothing | merged in `v02`, 5b in batch 2 | `u2-lead-U2e-1` | `t3/U2e` | 1 |
 | U3a | U1a | 135 rows in `v02`, 56 in batch 2 | `u2-lead-U3a-1` | `t3/U3a` | 1 |
 | U2c, U2d | U2b | in batch 2 | `u2-lead-U2cd-1` | `t3/U2cd` | 2 |
 | U2g | U2b | in batch 2 | `u2-lead-U2g-1` | `t3/U2g` | 2 |
 | U2h | U2b | in batch 2 (U1d waits on it) | `u2-lead-U2h-1` | `t3/U2h` | 2 |
 | U2j | U2b | in batch 2, frame record in 2345ebf1b | `u2-lead-U2j-1` | `t3/U2j` | 2 |
-| U2f | U2a | lane running | `u2-lead-U2f-1` | `t3/u2f-numbers-units-names` | 3 |
-| U5 | U2b, U2d | lane running | `u2-lead-U5-1` | `t3/U5` | 3 |
+| U2f | U2a | received `f1ce6bbee`, integration pending | `u2-lead-U2f-1` | `t3/u2f-numbers-units-names` | 3 |
+| U5 | U2b, U2d | received `801d40d68`, integration pending | `u2-lead-U5-1` | `t3/U5` | 3 |
 | U2i | U2a | waits for U2f to land | | | |
-| U3c | W4A, W4B, U3a | independent worker | | | |
-| U3d | T2b (T-C) | independent worker | | | |
+| U3c | W4A, W4B, U3a | received `5bf2becb1`, integration pending | | `t3/kelvin-0-2-u3c-u3d-u3b` | 3 |
+| U3d | T2b (T-C) | received `5bf2becb1`, integration pending | | `t3/kelvin-0-2-u3c-u3d-u3b` | 3 |
 | U3e | U3a | merged in `v02`; its two red engine tests are fixed on `int/U-2-fix` | `u2-lead-U3e-1` | `t3/U3e` | 1 |
-| U3b | U3a, U3d | independent worker | | | |
+| U3b | U3a, U3d | received `5bf2becb1`, integration pending | | `t3/kelvin-0-2-u3c-u3d-u3b` | 3 |
 
 Group U-3 waits on U2b, U2d, U2e, U2f, U2g: those come first.
 
@@ -54,3 +54,8 @@ Group U-3 waits on U2b, U2d, U2e, U2f, U2g: those come first.
 - Compare eight valid workspace-sync-split pairs per curve on the same `b1281c413` source. Read `$TMP/u2-ease-b1281-143006` on seat-app2. The first four panel pairs differed twice. Attempt 5 exited with -1073741819 before the first frame.
 - Next, verify the merged build and scene fixes. U2e step 5b and the remaining U3a rows are unblocked. The parent owns the handoff from U2f, U5, U3b, U3c and U3d.
 - Applied the 56 deferred U3a rows to the new dialogs and confirmations. Updated the duplicate COPY-0249 in setup. Pending the pooled seat build and snapshots.
+- U2e 5b is in the working tree for mutation testing. Delete has danger text, a 24 pt gap and a one-marker undo tied to the toast and the current revision. The Checks summary replaces the detail footer when nothing is selected. List filters now use the same Enter guard as the dialog.
+- U5 arrived at `801d40d68`. Merge it after batch 2. Keep U1c's dialog frames for remote symbols and symbol viewer, and keep the dimension fallback with U5's fully opaque ink. Three conflicts in the trial merge.
+- Seat-app2 held by int-U-3, int-R-1 and u3-batch2 in succession. The A/B continuation retries exit 76 once per minute. The parent has the seat request.
+- Rechecked the saved batch renders under `pc/b3/shots`. In grid-menu-small the popup covered the current grid value. Anchored it to the actual rail control in `14501dde4`. Include grid-menu at both sizes in the rerun.
+- The parent routed U2f and U3c, U3d and U3b for batch 3. Preserve the current field controls, convert the workspace and zone fill exceptions to say, and keep the display layer names on the kit checkboxes. Then apply U2i, recalculate its 175-site inventory after the merges, and run the pooled tests, mutations and U5 matrix.
