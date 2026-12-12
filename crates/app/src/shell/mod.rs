@@ -726,7 +726,8 @@ pub fn init() -> State {
     s.load_app_settings();
     s.check_first_run();
     if let (true, Some((width, height))) = (args.headless(), args.size) {
-        let [_, _, free_w, free_h] = frame::Frame::of(&s, [width, height]).free();
+        s.ui.window_size = [width, height];
+        let [_, _, free_w, free_h] = frame::Frame::of(&s, s.ui.window_size).free();
         for canvas in &mut s.canvases {
             canvas.set_viewport([f64::from(free_w), f64::from(free_h)]);
         }

@@ -647,7 +647,7 @@ pub fn view(s: &State, frame: &Frame, scale: f32) -> El {
         .clip_rounded(0.0);
     let content = match (&s.opening, s.ui.view) {
         (_, View::Gerber) => gerbview::stage(s),
-        (Opening::Ready, View::Board | View::Schematic | View::Board3d) if super::workspace::split::active(s) => super::workspace::split::view(s),
+        (Opening::Ready, View::Board | View::Schematic | View::Board3d) if super::workspace::split::active(s) => super::workspace::split::view(s, frame),
         (Opening::Ready, View::Board3d) => viewer3d::stage(s),
         (Opening::Ready, View::Footprint) => footprint_editor::stage(s),
         (Opening::Ready, View::Symbol) => symbol_editor::stage(s),

@@ -447,13 +447,13 @@ fn entering(s: &State, left: f32, total: f32) -> f32 {
     from + (left - from) * dock::slide_progress(s.ui.now, started)
 }
 
-pub fn view(s: &State) -> El {
+pub fn view(s: &State, frame: &Frame) -> El {
     let split = split(s);
     let both = row().key("split").w_full().h_full();
     if let Some(view) = split.full {
         return both.child(pane(s, view, None));
     }
-    let free = Frame::of(s, s.ui.window_size).free();
+    let free = frame.free();
     let [[_, _, left, _], _] = halves(free, split.share);
     both.child(pane(s, split.left, Some(entering(s, left, free[2])))).child(divider(s)).child(pane(s, split.right, None))
 }
