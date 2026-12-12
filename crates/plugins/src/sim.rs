@@ -531,7 +531,7 @@ mod tests {
             let (reply, untouched) = handle.join().unwrap();
             (reply, untouched, asked.elapsed())
         });
-        eprintln!("stop took {:?}", halted);
+        assert!(halted < Duration::from_secs(10), "stop took {halted:?}");
         assert_eq!(reply["cancelled"], true, "{reply}");
         assert_eq!(reply["ok"], false, "{reply}");
         assert!(untouched);

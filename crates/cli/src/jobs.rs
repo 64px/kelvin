@@ -325,10 +325,7 @@ mod tests {
     fn a_sim_run_plan_step_runs_and_its_reply_is_capped() {
         let mut args = json!({ "command": ".tran 1u 1m", "signals": ["V(/out)"] });
         if kelvin_engine::sim::simulator::ngspice::Ngspice::locate_with(None).is_err() {
-            let Some(found) = ["/opt/homebrew/lib/libngspice.dylib", "/usr/local/lib/libngspice.dylib"].into_iter().find(|path| Path::new(path).is_file()) else {
-                eprintln!("ngspice not found; skipping");
-                return;
-            };
+            let found = ["/opt/homebrew/lib/libngspice.dylib", "/usr/local/lib/libngspice.dylib"].into_iter().find(|path| Path::new(path).is_file()).expect("ngspice is not installed for this test");
             args["ngspice"] = json!(found);
         }
         let project = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../plugins/tests/fixtures/sim-divider/sim-divider.kicad_pro");
