@@ -3,7 +3,7 @@
 use rune::{Color, Cursor, El, col, el, row, text};
 use serde_json::{Value, json};
 
-use super::super::State;
+use super::super::{State, parts};
 use super::form::{Form, changed, dialog_row};
 use crate::dialogs::Dialog;
 use crate::dialogs::sch::pin_properties::{shape_label, type_label};
@@ -126,7 +126,7 @@ pub fn section(form: &Form, dialog: &Dialog, t: &crate::theme::Theme) -> Option<
         .child(button("alt-add", "Add alternate", true, &t.kit).on_press(add))
         .child(if draft.selected.is_some() { button("alt-delete", "Delete alternate", true, &t.kit).on_press(delete) } else { button("alt-delete", "Delete alternate", false, &t.kit) });
     let editors = dialog.controls.iter().enumerate().filter(|(_, control)| control.section == SECTION && (dialog.shown)(&values, control.def.name)).map(|(at, control)| dialog_row(form, at, control.help, control.beside, control.browse, t));
-    Some(col().key("alternates").gap(crate::theme::step::S1H).w_full().child(text(SECTION).font(ty::LABEL_STRONG).color(c.ink_muted).pt(crate::theme::step::S1H)).child(head).child(el().radius(radius::ROW).w_full().child(col().w_full().children(rows))).children(empty).child(buttons).children(editors))
+    Some(col().key("alternates").gap(crate::theme::step::S1H).w_full().child(parts::section_heading(c, SECTION).pt(crate::theme::step::S1H)).child(head).child(el().radius(radius::ROW).w_full().child(col().w_full().children(rows))).children(empty).child(buttons).children(editors))
 }
 
 pub mod scenes {
