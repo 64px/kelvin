@@ -211,8 +211,8 @@ pub fn view(s: &State, cx: &Cx<State>, frame: &Frame) -> El {
     let editing = !s.manager.shown;
     let home = s.manager.shown && s.engine.is_none();
     let local = |x: f32| x - frame.bar_x();
-    let toggle_x = if frame.sidebar > 0.0 { frame.sidebar - OPEN_TOGGLE_INSET } else { lead_start(cx) };
-    let title_x = if frame.sidebar > 0.0 { frame.sidebar + 12.0 } else if editing { toggle_x + TOGGLE_BESIDE_TITLE } else { bare_title_x(cx, !home) };
+    let toggle_x = (frame.sidebar - OPEN_TOGGLE_INSET).max(lead_start(cx));
+    let title_x = if editing { (frame.sidebar + 12.0).max(toggle_x + TOGGLE_BESIDE_TITLE) } else if frame.sidebar > 0.0 { frame.sidebar + 12.0 } else { bare_title_x(cx, !home) };
     let right_w = cx.layout_size("bar-right").map_or(RIGHT_UNMEASURED, |[w, _]| w);
     let switch_end = window_w - space::EDGE - right_w - GAP;
     let switch_max = (switch_end - hud::SWITCH_W).max(title_x + TITLE_MIN + GAP);

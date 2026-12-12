@@ -691,6 +691,7 @@ pub fn left(s: &State, frame: &Frame) -> Option<El> {
     }
     let c = &s.theme.c;
     let content_h = frame.free()[3] + frame.dock;
+    let width = s.ui.slide.map_or(frame.sidebar, |slide| slide.from.sidebar.max(slide.to.sidebar));
     let body = if let Some(vcs) = crate::vcs::view(s, content_h) {
         col().key("sidebar-vcs").grow(1.0).min_h(96.0).min_w(0.0).child(vcs)
     } else {
@@ -707,7 +708,7 @@ pub fn left(s: &State, frame: &Frame) -> Option<El> {
                         .child(layers_panel::foot(s))
                 }
             }
-            View::Schematic => crate::shell::chrome::scrolled(col().key("sidebar-scroll").grow(1.0).min_h(0.0).min_w(0.0)).child(schematic_stack(s, frame.sidebar)),
+            View::Schematic => crate::shell::chrome::scrolled(col().key("sidebar-scroll").grow(1.0).min_h(0.0).min_w(0.0)).child(schematic_stack(s, width)),
             View::Gerber => col().grow(1.0).min_h(96.0).min_w(0.0).child(gerbview::panel(s, content_h)),
             View::Board3d => {
                 if s.viewer3d.panel_shown() {
@@ -727,7 +728,8 @@ pub fn left(s: &State, frame: &Frame) -> Option<El> {
             .w(frame.sidebar)
             .fill(c.panel)
             .border_sides([0.0, 0.5, 0.0, 0.0], c.rule)
-            .child(col().key("sidebar-body").h_full().w_full().pt(BAR_H).min_w(0.0).child(body)),
+            .clip_rounded(0.0)
+            .child(col().key("sidebar-body").pin(None, Some(0.0), Some(0.0), Some(0.0)).w(width).pt(BAR_H).min_w(0.0).child(body)),
     )
 }
 
@@ -750,7 +752,8 @@ pub fn right(s: &State, frame: &Frame) -> Option<El> {
         }
     };
     let filter = super::tools::filter::panel(s, s.ui.now);
-    let mut column = col().key("inspector-body").h_full().w_full().min_w(0.0).child(col().w_full().grow(1.0).min_h(0.0).min_w(0.0).child(body));
+    let width = s.ui.slide.map_or(frame.inspector, |slide| slide.from.inspector.max(slide.to.inspector));
+    let mut column = col().key("inspector-body").pin(Some(0.0), Some(0.0), None, Some(0.0)).w(width).min_w(0.0).child(col().w_full().grow(1.0).min_h(0.0).min_w(0.0).child(body));
     if let Some(filter) = filter {
         column = column.child(filter);
     }
@@ -761,6 +764,7 @@ pub fn right(s: &State, frame: &Frame) -> Option<El> {
             .w(frame.inspector)
             .fill(c.panel)
             .border_sides([0.0, 0.0, 0.0, 0.5], c.rule)
+            .clip_rounded(0.0)
             .child(column),
     )
 }
