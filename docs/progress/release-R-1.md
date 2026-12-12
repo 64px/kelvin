@@ -5,10 +5,10 @@ Lead thread: t3 worktree `int/R-1`. Orchestrator: thread 7251b570-c231-4f37-b982
 | Package | Builder | State | Branch | Batch |
 | --- | --- | --- | --- | --- |
 | R0a | lead | merged into v02 | int/R-1 | 1 |
-| R0b | lead | passed, handed over (with the `video` merge fix) | int/R-1 | 2 |
-| R0d | Ember | lead starts it after R0e and R0c (its second run and the notes describe the shipping router; R-2 holds the baseline) | | |
-| R0e | Ember (muse-ember-1.1) | running, thread "R0e router result reaches agent, CLI, user" (task node:delegated-task:command%3Amcp%3A65d980fe-6776-4947-9668-89c55133a291%3Adelegate-task%3Aa6c24119-a0c2-4545-8314-abc010003b80); plus the jetson preparation stop point and the plugin stop path | t3/R0e (`~/Honey/kelvin-wt/R0e`) | 3 |
-| R0c | Ember | starts when R0e is accepted (W3A is in) | | |
+| R0b | lead | merged into v02 (with the `video` merge fix) | int/R-1 | 2 |
+| R0d | Ember | lead starts it after R0c (its second run and the notes describe the shipping router; R-2 holds the baseline) | | |
+| R0e | Ember, fixes by lead | accepted, handed over | int/R-1 | 3 |
+| R0c | Ember (muse-ember-1.1) | running since 12-12, thread "R0c autoroute panel" (task node:delegated-task:command%3Amcp%3Aa3abe974-79eb-489a-ad61-61de31fba8c2%3Adelegate-task%3Ar1-r0c-lane-1) | t3/R0c (`~/Honey/kelvin-wt/R0c`), from int/R-1 | 4 |
 | R1-S10a, S10b | lead | wait on R0e, R0c steps 1-2, R1-S1a, R1-S4a (R-2) | | |
 | R1-S10c, S11a, S11b | Ember | not started | | |
 
@@ -44,4 +44,4 @@ route-bench `--router auto --kicad-drc` (perf), before (v02 router) to after: ex
 
 ## Resume here
 
-On R0e's completion: review its diff and record, batch it, then start R0c (brief must add `Routed.entries`, `Routed.shoved`, `not_applied`, `warnings`).
+On R0c's completion: check the engine steps 1 and 2 first, build once, run its named tests, render its scenes and judge them, batch it (4). Then R0d. R1-S10a and S10b wait on R1-S4a (R-2).
