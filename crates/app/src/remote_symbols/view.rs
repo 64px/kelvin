@@ -5,7 +5,7 @@ use rune_kit::{Button, ButtonVariant, ControlSize, SegmentedControl, TextInput};
 
 use super::{RemoteSymbols, TITLE, signed_in, status_of, title_of};
 use crate::shell::State;
-use crate::shell::chrome::group_label;
+use crate::shell::chrome::{Cut, group_label};
 use crate::shell::dialog_shell::{self, Action, Body, Footer, Primary, Spec, Width};
 use crate::theme::{Colors, text as ty};
 
@@ -53,8 +53,8 @@ fn provider_row(p: &RemoteSymbols, c: &Colors, at: usize) -> El {
         .role("option")
         .label(title_of(entry))
         .on_press(move |s: &mut State| s.remote_symbols_select(at))
-        .child(col().grow(1.0).min_w(0.0).child(text(title_of(entry)).font(ty::LABEL_STRONG).color(c.ink).truncate()).child(text(entry.metadata_url.clone()).font(ty::MICRO).color(c.ink_muted).truncate()))
-        .child(text(status).font(ty::LABEL).color(if signed_in(entry) { c.ink } else { c.ink_muted }).truncate());
+        .child(col().grow(1.0).min_w(0.0).child(Cut::Middle.text(title_of(entry)).font(ty::LABEL_STRONG).color(c.ink)).child(Cut::Head.text(entry.metadata_url.clone()).font(ty::MICRO).color(c.ink_muted)))
+        .child(Cut::Tail.text(status).font(ty::LABEL).color(if signed_in(entry) { c.ink } else { c.ink_muted }));
     if !selected {
         return head;
     }
