@@ -646,3 +646,18 @@ first-run-again	design	none
 first-run-again	grade	skip onboarding	
 first-run-report	design	none	
 first-run-report	grade	skip onboarding	
+first-run-intro	design	none	The scene supplies its own project or has none.
+first-run-intro	grade	skip onboarding	The first-run review covers this screen.
+first-run-opened-receipt	design	none	The scene supplies its own project or has none.
+first-run-opened-receipt	grade	skip onboarding	The first-run review covers this screen.
+first-run-checks-receipt	design	none	The scene supplies its own project or has none.
+first-run-checks-receipt	grade	skip onboarding	The first-run review covers this screen.
+welcome-first-run-bare	design	none	The scene supplies its own project or has none.
+welcome-first-run-bare	grade	skip onboarding	The first-run review covers this screen.
+open-slow	design	none	The scene supplies its own project or has none.
+open-slow	grade	skip onboarding	The first-run review covers this screen.
+open-slower	design	none	The scene supplies its own project or has none.
+open-slower	grade	skip onboarding	The first-run review covers this screen.
+open-old-format-notice	design	none	The scene supplies its own project or has none.
+open-old-format-notice	grade	skip onboarding	The first-run review covers this screen.
+first-run-intro	env	KELVIN_INTRO_FILM=assets/brand/film/kelvin-intro.mp4	Use the same film as the package.

@@ -653,6 +653,7 @@ pub struct State {
     Window pub system_dark: std::cell::Cell<Option<bool>>,
     Window pub(crate) reduced_motion: std::cell::Cell<bool>,
     Window pub support: crate::support::Support,
+    Tab pub(crate) receipt: Box<crate::receipt::Pending>,
     Tab pub intro: Option<crate::intro::Intro>,
     Tab pub check_job: Option<Box<crate::check_job::CheckJob>>,
     Tab pub render_job: Option<Box<crate::render_job::RenderJob>>,
@@ -724,6 +725,7 @@ pub fn init() -> State {
     s.calculator = calculator.map(Box::new);
     s.ui.advanced = kelvin_engine::project::advanced_config::AdvancedConfig::from_user_settings();
     s.load_app_settings();
+    crate::ledger::record(crate::ledger::Event::Session);
     s.check_first_run();
     if let (true, Some((width, height))) = (args.headless(), args.size) {
         let [_, _, free_w, free_h] = frame::Frame::of(&s, [width, height]).free();
@@ -960,6 +962,7 @@ impl State {
             system_dark: std::cell::Cell::new(None),
             reduced_motion: std::cell::Cell::new(false),
             support: Default::default(),
+            receipt: Box::default(),
             intro: None,
             check_job: None,
             render_job: None,
@@ -1105,19 +1108,6 @@ impl State {
         kelvin_engine::trace::mark("install: done");
     }
 
-    pub fn reopen(&mut self) {
-        self.finish_saving();
-        let Some(engine) = self.engine.as_ref() else { return };
-        let file = workspace::opened_file(self).unwrap_or_else(|| engine.design().file(DocId::DrawingSheet).to_path_buf());
-        match self.waker.clone() {
-            Some(waker) if !rune::is_headless() => self.opening = open::spawn(file, self.look(), waker),
-            _ => match open::open(&file, self.look(), None) {
-                Ok(opened) => self.install(opened),
-                Err(message) => self.opening = Opening::Failed { path: file, message },
-            },
-        }
-    }
-
     pub(crate) fn look(&self) -> Look {
         let viewport = self.canvases[BOARD].viewport();
         Look {
@@ -1261,7 +1251,10 @@ impl State {
             self.cover_picture = None;
             return true;
         }
-        let Opening::Loading { result, path, gpu, picture } = &mut self.opening else { return false };
+        let Opening::Loading { result, path, gpu, picture, clock } = &mut self.opening else { return false };
+        if matches!(clock, open::Clock::Staged(_)) {
+            return false;
+        }
         if let Some(sender) = gpu.take() {
             match self.canvases[BOARD].gpu.clone() {
                 Some(parts) => drop(sender.send(parts)),
@@ -1277,7 +1270,9 @@ impl State {
         match received {
             Ok(Ok(opened)) => {
                 let (capture, shown) = (picture.capture(self.adapter), picture.shown.take());
+                let elapsed = clock.elapsed(now);
                 self.install(opened);
+                crate::receipt::installed(self, elapsed);
                 self.canvases[BOARD].capture = capture;
                 self.canvases[BOARD].drawn_whole = false;
                 self.cover_picture = shown.map(|shown| (shown, now + COVER_PICTURE_SECONDS));
@@ -3049,7 +3044,7 @@ fn poll_shell(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     let built = s.take_3d_build(now) | s.take_studio_capture() | s.take_stock_models() | s.take_footprint_3d(now) | s.take_3d_export(tx) | s.take_models_browse(tx) | s.take_3d_scene_aim() | s.take_3d_scene_viewports() | s.viewer3d.step_move(now);
     let gerbers = s.take_gerbers(tx) | s.track_measure() | crate::navlib::poll(s);
     let called = s.agent_events() | agentbar::poll(s) | s.plugins_poll() | s.take_plugin_run() | s.take_api() | s.take_console_output();
-    let toasts_expired = feedback::poll(s, now, tx);
+    let toasts_expired = feedback::poll(s, now, tx) | crate::receipt::poll(s, now, tx);
     s.update_readouts();
     stage::stop_idle_auto_pan(s);
     let flashed = s.tick_cross_flash(now) | status_flash::tick(s, now, tx);

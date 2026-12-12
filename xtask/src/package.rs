@@ -3,9 +3,11 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::{env, fs};
 
+use kelvin_engine::project::paths::demo_project_in;
 use serde_json::{Value, json};
 
 const STOCK_FOLDERS: [&str; 7] = ["symbols", "footprints", "blocks", "template", "scripting", "schemas", "internat"];
+const DEMO_BOARDS: [&str; 2] = ["pic_programmer", "stickhub"];
 const OPTIONAL_STOCK_FOLDERS: [&str; 3] = ["3dmodels", "colors", "plugins"];
 const BUNDLE: &str = "Kelvin.app";
 const BUNDLE_ICON: &[u8] = include_bytes!("../../assets/Kelvin.icns");
@@ -38,20 +40,20 @@ fn parse(args: &[&str]) -> Result<Options, String> {
 }
 
 fn copy_tree(from: &Path, to: &Path) -> std::io::Result<u64> {
-    copy_tree_without(from, to, &[])
+    copy_tree_without(from, to, |_| false)
 }
 
-fn copy_tree_without(from: &Path, to: &Path, skipped: &[&str]) -> std::io::Result<u64> {
+fn copy_tree_without(from: &Path, to: &Path, skip: fn(&std::ffi::OsStr) -> bool) -> std::io::Result<u64> {
     fs::create_dir_all(to)?;
     let mut bytes = 0;
     for entry in fs::read_dir(from)? {
         let entry = entry?;
-        if skipped.iter().any(|name| entry.file_name() == *name) {
+        if skip(&entry.file_name()) {
             continue;
         }
         let target = to.join(entry.file_name());
         if entry.file_type()?.is_dir() {
-            bytes += copy_tree_without(&entry.path(), &target, skipped)?;
+            bytes += copy_tree_without(&entry.path(), &target, skip)?;
         } else {
             bytes += fs::copy(entry.path(), &target)?;
         }
@@ -153,6 +155,8 @@ fn stage(options: &Options) -> Result<(), String> {
     fs::copy(repository.join("LICENSE"), licenses.join("Kelvin-LICENSE.txt")).map_err(io("copy LICENSE"))?;
     fs::copy(repository.join("NOTICE"), licenses.join("Kelvin-NOTICE.txt")).map_err(io("copy NOTICE"))?;
     fs::copy(repository.join("docs").join("credits").join("KICAD-AUTHORS.txt"), licenses.join("KiCad-AUTHORS.txt")).map_err(io("copy KiCad authors"))?;
+    stage_demos(&share, &licenses)?;
+    fs::copy(repository.join("docs").join("credits").join("kicad-demos.md"), licenses.join("KiCad-Demos.md")).map_err(io("copy demo credits"))?;
     let film = share.join(INTRO_FILM.0);
     fs::create_dir_all(&film).map_err(io("create intro"))?;
     let bytes = fs::copy(repository.join("assets").join("brand").join("film").join(INTRO_FILM.1), film.join(INTRO_FILM.1)).map_err(io("copy the intro film"))?;
@@ -171,6 +175,22 @@ fn stage(options: &Options) -> Result<(), String> {
         println!("bundle {} signed ad hoc", bundle.display());
     }
     println!("package staged in {}", options.folder.display());
+    Ok(())
+}
+
+fn demo_skipped(name: &std::ffi::OsStr) -> bool {
+    let text = name.to_string_lossy();
+    text == ".history" || text == "fp-info-cache" || text.ends_with("-backups") || text.ends_with(".lck") || text.ends_with(".lock") || text.starts_with('~') || text.starts_with("._")
+}
+
+fn stage_demos(share: &Path, licenses: &Path) -> Result<(), String> {
+    let source = PathBuf::from(env::var_os("KELVIN_REF").ok_or("KELVIN_REF must name the KiCad reference directory")?).join("kicad");
+    fs::copy(source.join("LICENSE.CC-BY-SA-4.0"), licenses.join("LICENSE.CC-BY-SA-4.0")).map_err(io("copy KiCad demo licence"))?;
+    for name in DEMO_BOARDS {
+        let from = source.join("demos").join(name);
+        let bytes = copy_tree_without(&from, &share.join("demos").join(name), demo_skipped).map_err(io(name))?;
+        println!("demo {name}: {bytes} bytes");
+    }
     Ok(())
 }
 
@@ -193,7 +213,7 @@ fn stage_python(install: &Path, bin: &Path) -> Result<(), String> {
         }
     }
     for folder in ["Lib", "DLLs"] {
-        bytes += copy_tree_without(&source.join(folder), &runtime.join(folder), &PYTHON_SKIPPED).map_err(io("copy python libraries"))?;
+        bytes += copy_tree_without(&source.join(folder), &runtime.join(folder), |file| PYTHON_SKIPPED.iter().any(|name| file == *name)).map_err(io("copy python libraries"))?;
     }
     println!("python runtime for the BOM scripts: {} MB", bytes / 1_000_000);
     Ok(())
@@ -257,8 +277,6 @@ fn model_export_run(folder: &Path, scratch: &Path) -> Result<String, String> {
     if !stock_folder(folder).join("3dmodels").is_dir() {
         return Ok("not checked: the package was staged without --with-3dmodels".into());
     }
-    let demo = PathBuf::from(env::var("KELVIN_REF").expect("KELVIN_REF is set in .cargo/config.toml")).join("kicad").join("demos").join("pic_programmer");
-    copy_tree(&demo, &scratch.join("pic_programmer")).map_err(|error| format!("cannot copy {}: {error}", demo.display()))?;
     let output = scratch.join("pic_programmer.glb");
     let mut command = Command::new(program_folder(folder).join(program_name("kelvin")));
     command.args(["pcb", "export", "glb", "--output"]).arg(&output).arg(scratch.join("pic_programmer").join("pic_programmer.kicad_pcb")).env_clear().envs(["SystemRoot", "SYSTEMROOT", "WINDIR"].iter().filter_map(|name| env::var_os(name).map(|value| (*name, value))));
@@ -380,6 +398,29 @@ fn user_folder_run(folder: &Path) -> Result<String, String> {
     Ok(format!("none of {} program files names it", files.len()))
 }
 
+fn demos_run(folder: &Path, scratch: &Path) -> Result<String, String> {
+    let demos = stock_folder(folder).join("demos");
+    for file in [demos.join("stickhub/LICENSE.md"), license_folder(folder).join("KiCad-Demos.md"), license_folder(folder).join("LICENSE.CC-BY-SA-4.0")] {
+        if !file.is_file() {
+            return Err(format!("missing {}", file.display()));
+        }
+    }
+    for name in DEMO_BOARDS {
+        let project = demo_project_in(&demos, name).ok_or_else(|| format!("no project with its board in {}", demos.join(name).display()))?;
+        if name == "pic_programmer" && project != demos.join("pic_programmer/pic_programmer.kicad_pro") {
+            return Err(format!("unexpected project {}", project.display()));
+        }
+    }
+    let copy = scratch.join("pic_programmer");
+    copy_tree(&demos.join("pic_programmer"), &copy).map_err(io("copy the packaged PIC programmer"))?;
+    let answers = query(folder, scratch, &[("open", json!({"path": copy.join("pic_programmer.kicad_pro")}))])?;
+    let [answer] = answers.as_slice() else { return Err("expected one answer to open".into()) };
+    if !answer["result"].is_object() || answer["result"]["isError"].as_bool() == Some(true) {
+        return Err(format!("open pic_programmer: {answer}"));
+    }
+    Ok("both demo boards found, packaged pic_programmer opened".into())
+}
+
 pub fn check(folder: &str) -> ExitCode {
     let folder = PathBuf::from(folder);
     let scratch = env::temp_dir().join(format!("kelvin-package-check-{}", std::process::id()));
@@ -402,6 +443,7 @@ pub fn check(folder: &str) -> ExitCode {
     ];
     let answers = query(&folder, &scratch, &calls);
     let bom = bom_script_run(&folder, &scratch);
+    let demos = demos_run(&folder, &scratch);
     let models = model_export_run(&folder, &scratch);
     let _ = fs::remove_dir_all(&scratch);
     let answers = match answers {
@@ -412,7 +454,7 @@ pub fn check(folder: &str) -> ExitCode {
         }
     };
     let mut failed = false;
-    for (subject, outcome) in [("system libraries", system_libraries_run(&folder)), ("macOS version", minimum_system_run(&folder)), ("user folder", user_folder_run(&folder))] {
+    for (subject, outcome) in [("system libraries", system_libraries_run(&folder)), ("macOS version", minimum_system_run(&folder)), ("user folder", user_folder_run(&folder)), ("demos", demos)] {
         match outcome {
             Ok(text) => println!("{subject}: {text}"),
             Err(message) => {
