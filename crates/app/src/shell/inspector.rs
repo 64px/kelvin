@@ -12,7 +12,8 @@ mod value;
 use std::borrow::Cow;
 
 use kelvin_engine::libeval::units::{EdaDataType, EdaUnits, IuScale, PCB_IU_SCALE, SCH_IU_SCALE};
-use kelvin_engine::properties::units::{get_text, string_from_value};
+use kelvin_engine::properties::Display;
+use kelvin_engine::properties::units::{get_text, message_text_from_value};
 use rune::{Align, Color, Cursor, El, GrowthSpec, Key, KeyEvent, ScrollSpec, Side, Tx, col, el, icon, row, spacer, text, text_input};
 
 pub use edit::{Draft, Popup};
@@ -48,8 +49,8 @@ fn quiet(t: &str, help: &str, c: &Colors) -> El {
 }
 
 fn measure(scale: &IuScale, units: EdaUnits, iu: i64, data_type: EdaDataType, ink: Color, c: &Colors) -> El {
-    let figure = string_from_value(scale, units, iu as f64, false, data_type);
-    let unit = get_text(units, data_type);
+    let figure = message_text_from_value(scale, units, iu as f64, false, data_type);
+    let unit = get_text(units, data_type).replace("mils", "mil");
     row().gap(4.0).items_center().child(text(figure).font(ty::FIGURE).color(ink)).child(text(unit.trim().to_owned()).font(ty::LABEL).color(c.ink_muted))
 }
 
@@ -82,13 +83,10 @@ fn value(s: &State, p: &Property, ink: Color, c: &Colors) -> El {
         PropValue::Text(t) if p.name == super::props::HIERARCHICAL_PATH => plain(t, ink).truncate_head(),
         PropValue::Text(t) if t.is_empty() => quiet("\u{2014}", "This field is empty.", c),
         PropValue::Text(t) => plain(t, ink),
-        PropValue::Distance { iu, schematic, area: false } => {
-            let (figure, unit) = super::model::length(if *schematic { iu * 100 } else { *iu }, s.doc.cursor.units);
-            row().gap(4.0).items_center().child(text(figure).font(ty::FIGURE).color(ink)).child(text(unit).font(ty::LABEL).color(c.ink_muted))
-        }
-        PropValue::Distance { iu, schematic, area: true } => {
+        PropValue::Distance { iu, schematic, area } => {
             let scale = if *schematic { &SCH_IU_SCALE } else { &PCB_IU_SCALE };
-            measure(scale, s.doc.cursor.units.eda(), *iu, EdaDataType::Area, ink, c)
+            let data = if *area { EdaDataType::Area } else { EdaDataType::Distance };
+            measure(scale, s.doc.cursor.units.eda(), *iu, data, ink, c)
         }
         PropValue::Time { iu } => measure(&PCB_IU_SCALE, EdaUnits::Ps, *iu, EdaDataType::Time, ink, c),
         PropValue::Flag(on) if p.edit == Edit::Toggle => switch(Some(*on), c),
@@ -111,7 +109,7 @@ fn field_keys(s: &mut State, name: &str, ev: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Escape => s.cancel_edit(tx),
         Key::Tab => return s.travel(name, !ev.mods.shift, tx),
         Key::Up | Key::Down => {
-            let Some(next) = super::number_step::step_field(&s.ui.inspect.field.text, None, ev.key == Key::Up, ev.mods.shift) else { return false };
+            let Some(next) = super::number_step::step_field(&s.ui.inspect.field.text, field_unit(s).as_deref(), ev.key == Key::Up, ev.mods.shift) else { return false };
             s.ui.inspect.field.text = next;
             let end = s.ui.inspect.field.text.len();
             s.ui.inspect.field.set_selection(0, end);
@@ -132,11 +130,13 @@ fn cell_keys(s: &mut State, name: &str, ev: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-fn field_unit(s: &State, p: &Property) -> Option<String> {
-    match &p.value {
-        PropValue::Distance { area: true, .. } => Some(format!("{}\u{b2}", s.doc.cursor.units.short_name())),
-        PropValue::Distance { .. } => Some(s.doc.cursor.units.short_name().to_owned()),
-        PropValue::Time { .. } => Some("ps".to_owned()),
+fn field_unit(s: &State) -> Option<String> {
+    let unit = s.doc.cursor.units.short_name();
+    match s.ui.inspect.display? {
+        Display::Area => Some(super::model::area_unit(s.doc.cursor.units.eda()).to_owned()),
+        Display::Size | Display::Coord => Some(unit.to_owned()),
+        Display::Time => Some("ps".to_owned()),
+        Display::Degree | Display::Decidegree => Some("°".to_owned()),
         _ => None,
     }
 }
@@ -144,7 +144,8 @@ fn field_unit(s: &State, p: &Property) -> Option<String> {
 fn field(s: &State, name: &str, c: &Colors, unit: Option<String>) -> El {
     let refused = s.ui.inspect.error.is_some();
     let keys_for = name.to_owned();
-    let input = text_input(&s.ui.inspect.field, ty::FIGURE).color(c.ink)
+    let face = if s.ui.inspect.display == Some(Display::Coord) { ty::MONO } else { ty::FIGURE };
+    let input = text_input(&s.ui.inspect.field, face).color(c.ink)
         .key(FIELD)
         .label(name.to_owned())
         .single_line()
@@ -154,7 +155,7 @@ fn field(s: &State, name: &str, c: &Colors, unit: Option<String>) -> El {
         .on_edit(|s: &mut State| &mut s.ui.inspect.field)
         .on_input_change(|s: &mut State, _| s.ui.inspect.error = None)
         .on_input_key(move |s: &mut State, ev, tx| field_keys(s, &keys_for, ev, tx));
-    row().items_center()
+    row().items_center().gap(crate::theme::step::S1).grow(1.0).min_w(0.0)
         .px(space::ROW_PAD)
         .py(3.0)
         .radius(radius::TIP)
@@ -183,7 +184,7 @@ fn prop_row(s: &State, p: &Property, c: &Colors) -> El {
         edit => {
             let open = editing && d.popup.is_none() && *edit == Edit::Field;
             let cell = if open {
-                field(s, &p.name, c, field_unit(s, p))
+                field(s, &p.name, c, field_unit(s))
             } else if toggle {
                 row().grow(1.0).min_w(0.0).justify_end().child(value(s, p, c.ink, c))
             } else {

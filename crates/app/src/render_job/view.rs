@@ -16,14 +16,25 @@ const NUMBER_W: f32 = 76.0;
 const COLUMN_W: f32 = 480.0;
 
 fn number(p: &RenderJob, at: usize) -> El {
-    TextInput::new(&p.fields[at])
-        .width(Some(NUMBER_W))
+    let suffix = match at {
+        WIDTH | HEIGHT => Some("px"),
+        ELEVATION => Some("°"),
+        _ if (PIVOT..ROTATION).contains(&at) => Some(p.units.short_name()),
+        _ if (ROTATION..LIGHTS).contains(&at) => Some("°"),
+        _ => None,
+    };
+    let input = TextInput::new(&p.fields[at])
+        .width(Some(if suffix.is_some() { 96.0 } else { NUMBER_W }))
         .label(FIELDS[at].label)
         .text_style(ty::FIGURE)
         .height(ROW_H + 4.0)
         .invalid(p.error.as_ref().is_some_and(|(failed, _)| *failed == at))
-        .on_edit(move |s: &mut State| &mut s.render_job.as_mut().expect("open").fields[at])
-        .build(&p.kit)
+        .on_edit(move |s: &mut State| &mut s.render_job.as_mut().expect("open").fields[at]);
+    let input = match suffix {
+        Some(unit) => input.trailing(text(unit).font(ty::LABEL).color(p.kit.c.text_muted)),
+        None => input,
+    };
+    input.build(&p.kit)
         .key(format!("render-field-{at}"))
 }
 
@@ -36,12 +47,8 @@ fn field_error(p: &RenderJob, c: &Colors, fields: Range<usize>, line: El) -> El 
     col().child(line).children(message)
 }
 
-fn unit(c: &Colors, label: &'static str) -> El {
-    text(label).font(ty::LABEL).color(c.ink_muted)
-}
-
-fn triple(p: &RenderJob, c: &Colors, label: &str, first: usize, unit_label: &'static str) -> El {
-    field_error(p, c, first..first + 3, line(c, label, row().gap(8.0).items_center().child(number(p, first)).child(number(p, first + 1)).child(number(p, first + 2)).child(unit(c, unit_label))))
+fn triple(p: &RenderJob, c: &Colors, label: &str, first: usize) -> El {
+    field_error(p, c, first..first + 3, line(c, label, row().gap(8.0).items_center().child(number(p, first)).child(number(p, first + 1)).child(number(p, first + 2))))
 }
 
 fn check(p: &RenderJob, label: &'static str, key: &'static str, on: bool, toggle: fn(&mut RenderJob)) -> El {
@@ -62,7 +69,7 @@ fn left(p: &RenderJob, c: &Colors, layer: &mut Vec<El>) -> El {
         .build(&p.kit)
         .key("render-output");
     let format = SegmentedControl::new(&names(&FORMATS), Some(p.format)).label("Format").width(Some(160.0)).on_pick(|s: &mut State, at, _| s.render_job_set(move |p| p.format = at)).build(&p.kit).key("render-format");
-    let dimensions = row().gap(8.0).items_center().child(number(p, WIDTH)).child(unit(c, "px")).child(text("x").font(ty::LABEL).color(c.ink_muted)).child(number(p, HEIGHT)).child(unit(c, "px"));
+    let dimensions = row().gap(8.0).items_center().child(number(p, WIDTH)).child(text("x").font(ty::LABEL).color(c.ink_muted)).child(number(p, HEIGHT));
     let current = p.presets.get(p.preset).map(String::as_str);
     let preset = Select::new("render-preset", &p.presets)
         .appearance(SelectAppearance::Field)
@@ -119,16 +126,16 @@ fn right(p: &RenderJob, c: &Colors, layer: &mut Vec<El>) -> El {
         .child(field_error(p, c, ZOOM..ZOOM + 1, line(c, "Zoom", number(p, ZOOM))))
         .child(line(c, "Camera", projection))
         .child(group_label(c, "Positioning"))
-        .child(triple(p, c, "Pivot", PIVOT, "mm"))
-        .child(triple(p, c, "Pan", PAN, "mm"))
-        .child(triple(p, c, "Rotation", ROTATION, "\u{b0}"))
+        .child(triple(p, c, "Pivot", PIVOT))
+        .child(triple(p, c, "Pan", PAN))
+        .child(triple(p, c, "Rotation", ROTATION))
         .child(group_label(c, "Lights Intensity"))
         .child(field_error(p, c, LIGHTS..LIGHTS + 1, line(c, "Top", number(p, LIGHTS))))
         .child(field_error(p, c, LIGHTS + 1..LIGHTS + 2, line(c, "Bottom", number(p, LIGHTS + 1))))
         .child(field_error(p, c, LIGHTS + 2..LIGHTS + 3, line(c, "Side", number(p, LIGHTS + 2))))
         .child(field_error(p, c, LIGHTS + 3..LIGHTS + 4, line(c, "Camera", number(p, LIGHTS + 3))))
         .child(group_label(c, "Lights Position"))
-        .child(field_error(p, c, ELEVATION..ELEVATION + 1, line(c, "Side lights elevation", row().gap(8.0).items_center().child(number(p, ELEVATION)).child(unit(c, "\u{b0}")))))
+        .child(field_error(p, c, ELEVATION..ELEVATION + 1, line(c, "Side lights elevation", row().gap(8.0).items_center().child(number(p, ELEVATION)))))
 }
 
 pub fn view(s: &State, p: &RenderJob, window: [f32; 2]) -> El {

@@ -7,7 +7,8 @@ use kelvin_engine::geom::V2;
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::pcb::board::Board;
 use kelvin_engine::project::project_file::NetSettings;
-use kelvin_engine::libeval::units::EdaUnits;
+use kelvin_engine::libeval::units::{EdaDataType, EdaUnits, PCB_IU_SCALE, from_user_unit};
+use kelvin_engine::properties::units::{message_text_from_value, string_from_value};
 use kelvin_engine::sch::connectivity::netclass::NetClasses;
 use std::collections::{BTreeMap, HashMap};
 use rune::{Key, KeyEvent};
@@ -251,6 +252,10 @@ impl Units {
         }
     }
 
+    pub fn to_nm(self, value: f64) -> i64 {
+        from_user_unit(&PCB_IU_SCALE, self.eda(), value).round() as i64
+    }
+
     pub fn short_name(self) -> &'static str {
         match self {
             Units::Mm => "mm",
@@ -488,25 +493,11 @@ fn stackup_rank(id: LayerId) -> (u8, u8) {
 }
 
 pub fn length(nm: i64, units: Units) -> (String, &'static str) {
-    use kelvin_engine::libeval::units::{EdaDataType, EdaUnits, PCB_IU_SCALE};
-    use kelvin_engine::properties::units::message_text_from_value;
-    let (eda, unit) = match units {
-        Units::Mm => (EdaUnits::Mm, "mm"),
-        Units::Mil => (EdaUnits::Mils, "mil"),
-        Units::Inch => (EdaUnits::Inch, "in"),
-    };
-    (message_text_from_value(&PCB_IU_SCALE, eda, nm as f64, false, EdaDataType::Distance), unit)
+    (message_text_from_value(&PCB_IU_SCALE, units.eda(), nm as f64, false, EdaDataType::Distance), units.short_name())
 }
 
 pub fn field_length(nm: i64, units: Units) -> String {
-    use kelvin_engine::libeval::units::{EdaDataType, EdaUnits, PCB_IU_SCALE};
-    use kelvin_engine::properties::units::string_from_value;
-    let eda = match units {
-        Units::Mm => EdaUnits::Mm,
-        Units::Mil => EdaUnits::Mils,
-        Units::Inch => EdaUnits::Inch,
-    };
-    string_from_value(&PCB_IU_SCALE, eda, nm as f64, false, EdaDataType::Distance)
+    string_from_value(&PCB_IU_SCALE, units.eda(), nm as f64, false, EdaDataType::Distance)
 }
 
 pub fn length_text(nm: i64, units: Units) -> String {
@@ -514,15 +505,19 @@ pub fn length_text(nm: i64, units: Units) -> String {
     format!("{value} {unit}")
 }
 
+pub fn area_unit(units: EdaUnits) -> &'static str {
+    match units {
+        EdaUnits::Inch => "in²",
+        EdaUnits::Mils => "mil²",
+        _ => "mm²",
+    }
+}
+
 pub fn angle_text(degrees: f64) -> String {
-    use kelvin_engine::libeval::units::{EdaDataType, EdaUnits, PCB_IU_SCALE};
-    use kelvin_engine::properties::units::message_text_from_value;
     message_text_from_value(&PCB_IU_SCALE, EdaUnits::Degrees, degrees, true, EdaDataType::Unitless)
 }
 
 pub fn field_angle(degrees: f64) -> String {
-    use kelvin_engine::libeval::units::{EdaDataType, EdaUnits, PCB_IU_SCALE};
-    use kelvin_engine::properties::units::string_from_value;
     string_from_value(&PCB_IU_SCALE, EdaUnits::Degrees, degrees, false, EdaDataType::Unitless)
 }
 

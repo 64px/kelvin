@@ -8,7 +8,7 @@ use rune_kit::{RadioItem, glyphs};
 use super::super::chrome::{face, icon_button};
 use super::super::State;
 use super::export::button;
-use super::inspect::{scale, shown};
+use super::inspect::{GERB_SCALE, scale};
 use crate::theme::{radius, space, text as ty};
 
 const SCOPES: [&str; 3] = ["Active layer", "All layers", "All visible layers"];
@@ -22,7 +22,7 @@ pub struct DrawParams {
 }
 
 fn in_units(iu: i32, units: crate::shell::model::Units) -> String {
-    shown(iu, units)
+    kelvin_engine::properties::units::string_from_value(&GERB_SCALE, units.eda(), f64::from(iu), false, kelvin_engine::libeval::units::EdaDataType::Distance)
 }
 
 fn number(field: &TextEdit, name: &str) -> Result<f64, String> {
@@ -91,18 +91,13 @@ impl State {
 
 fn field(s: &State, key: &'static str, label: &'static str, unit: &'static str, pick: fn(&mut State) -> &mut TextEdit, edit: &TextEdit) -> El {
     let c = &s.theme.c;
-    let input = text_input(edit, ty::LABEL)
+    let input = text_input(edit, if unit == "°" { ty::FIGURE } else { ty::MONO })
         .color(c.ink)
         .key(key)
         .label(label)
         .single_line()
         .grow(1.0)
         .min_w(0.0)
-        .px(8.0)
-        .py(4.0)
-        .radius(radius::KEYCAP)
-        .fill(c.well)
-        .border(0.5, c.edge)
         .caret(c.accent, c.accent_wash)
         .on_edit(move |s: &mut State| pick(s))
         .on_input_key(|s: &mut State, ev, _| match ev.key {
@@ -117,8 +112,14 @@ fn field(s: &State, key: &'static str, label: &'static str, unit: &'static str, 
         .gap(8.0)
         .items_center()
         .child(text(label).font(ty::LABEL).color(c.ink_muted).w(LABEL_W))
-        .child(input)
-        .child(text(unit).font(ty::LABEL).color(c.ink_muted).w(28.0))
+        .child(row().grow(1.0).min_w(0.0).items_center().gap(crate::theme::step::S1)
+            .px(8.0)
+            .py(4.0)
+            .radius(radius::KEYCAP)
+            .fill(c.well)
+            .border(0.5, c.edge)
+            .child(input)
+            .child(text(unit).font(ty::LABEL).color(c.ink_muted)))
 }
 
 fn scope_row(s: &State, index: usize, chosen: bool) -> El {
@@ -160,7 +161,7 @@ pub fn panel(s: &State) -> Option<El> {
                 .child(layer)
                 .child(field(s, "gerber-draw-x", "Offset X", unit, |s| &mut s.gerbview.draw_params.as_mut().expect("the panel is open").offset_x, &params.offset_x))
                 .child(field(s, "gerber-draw-y", "Offset Y", unit, |s| &mut s.gerbview.draw_params.as_mut().expect("the panel is open").offset_y, &params.offset_y))
-                .child(field(s, "gerber-draw-rot", "Rotation", "deg", |s| &mut s.gerbview.draw_params.as_mut().expect("the panel is open").rotation, &params.rotation))
+                .child(field(s, "gerber-draw-rot", "Rotation", "°", |s| &mut s.gerbview.draw_params.as_mut().expect("the panel is open").rotation, &params.rotation))
                 .child(col().children((0..SCOPES.len()).map(|index| scope_row(s, index, params.scope == index))))
                 .child(footer),
         ),

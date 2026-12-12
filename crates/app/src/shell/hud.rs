@@ -127,7 +127,7 @@ pub(super) fn cursor_sizing(s: &State) -> String {
         _ => false,
     };
     if polar {
-        format!("X 00000.0000  Y 00000.0000  {unit}  r 00000.0000  theta -000.000")
+        format!("X 00000.0000  Y 00000.0000  {unit}  r 00000.0000  theta -000.000°")
     } else if s.local_origin() != V2::ZERO {
         format!("X 00000.0000  Y 00000.0000  {unit}  dx 00000.0000  dy 00000.0000")
     } else {

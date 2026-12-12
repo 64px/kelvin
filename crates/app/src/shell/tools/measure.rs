@@ -11,7 +11,6 @@ use rune::{Drag, El, LineCap, Mods, Phase, Shape, canvas, col, text};
 
 use super::super::State;
 use super::super::chrome::surface;
-use super::super::model::Units;
 use super::grid::{self, Anchor, Snapper};
 use super::{screen, world};
 use crate::theme::text as ty;
@@ -167,15 +166,15 @@ pub fn moved(s: &mut State, point: [f32; 2], mods: Mods) -> bool {
 }
 
 pub(super) fn units(s: &State) -> EdaUnits {
-    match s.doc.cursor.units {
-        Units::Mm => EdaUnits::Mm,
-        Units::Mil => EdaUnits::Mils,
-        Units::Inch => EdaUnits::Inch,
-    }
+    s.doc.cursor.units.eda()
 }
 
 pub fn dimension_label(prefix: &str, value: f64, units: EdaUnits, include_units: bool) -> String {
-    let number = message_text_from_value(&PCB_IU_SCALE, units, value, include_units, EdaDataType::Distance);
+    let number = if include_units && units == EdaUnits::Mils {
+        format!("{} mil", message_text_from_value(&PCB_IU_SCALE, units, value, false, EdaDataType::Distance))
+    } else {
+        message_text_from_value(&PCB_IU_SCALE, units, value, include_units, EdaDataType::Distance)
+    };
     let prefix = if prefix.is_empty() { String::new() } else { format!("{prefix}: ") };
     format!("{prefix}{number}")
 }
@@ -294,9 +293,9 @@ mod tests {
 
 #[test]
     fn dimension_strings_and_ticks() {
-        let label = "dimension_strings_read_as_kicad_writes_them";
+        let label = "dimension_strings_use_kicad_message_precision";
         let strings = dimension_strings(V2::new(0, 0), V2::new(3_000_000, -4_000_000), EdaUnits::Mm);
-        assert_eq!(strings, ["x: 3.000 mm", "y: -4.000 mm", "r: 5.000 mm", "angle: 53.1\u{b0}"].map(String::from), "{label}");
+        assert_eq!(strings, ["x: 3.0000 mm", "y: -4.0000 mm", "r: 5.0000 mm", "angle: 53.130\u{b0}"].map(String::from), "{label}");
         let label = "ticks_stay_ten_pixels_apart";
         assert_eq!(tick_format(1e-3, EdaUnits::Mm).0, 10_000.0, "{label}");
         assert_eq!(tick_format(1e-3, EdaUnits::Mils).0, 12_700.0, "{label}");

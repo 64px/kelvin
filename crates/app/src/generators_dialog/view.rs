@@ -28,6 +28,7 @@ fn header(c: &Colors) -> El {
 fn line(c: &Colors, panel: &GeneratorsDialog, row_of: &super::Row) -> El {
     let on = panel.selected.contains(&row_of.id);
     let id = row_of.id;
+    let net_label = crate::shell::net_name::display_net(&row_of.net);
     row().key(format!("generators-row-{id}"))
         .h(ROW_H)
         .px(12.0)
@@ -40,8 +41,8 @@ fn line(c: &Colors, panel: &GeneratorsDialog, row_of: &super::Row) -> El {
         .focusable(true)
         .role("option")
         .checked(on)
-        .label(format!("{} {}", crate::shell::net_name::display_net(&row_of.net), row_of.tuning))
-        .child(cell(crate::shell::net_name::display_net(&row_of.net), Some(NET_W), c.ink, ty::LABEL))
+        .label(format!("{net_label} {}", row_of.tuning))
+        .child(cell(net_label, Some(NET_W), c.ink, ty::LABEL))
         .child(cell(row_of.tuning.clone(), None, c.ink, ty::LABEL))
         .on_press_tx(move |s: &mut State, tx| {
             let mods = tx.mods();

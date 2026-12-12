@@ -11,7 +11,7 @@ use rune::{Color, El, TextEdit, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, Kit, Select, glyphs};
 use serde_json::{Value, json};
 
-use super::fields::{Length, input, units_label};
+use super::fields::{Length, input, unit_input, units_label};
 use super::{Body, Fault, body_mut, dialog, toggle_menu};
 use crate::shell::State;
 use crate::theme::{radius, text as ty};
@@ -44,7 +44,7 @@ const TYPE_W: f32 = 132.0;
 const MATERIAL_W: f32 = 112.0;
 const PICK_W: f32 = 28.0;
 const MATERIAL_CELL: f32 = MATERIAL_W + 2.0 + PICK_W;
-const THICKNESS_W: f32 = 64.0;
+const THICKNESS_W: f32 = 96.0;
 const LOCK_W: f32 = 20.0;
 const COLOR_W: f32 = 104.0;
 const NUMBER_W: f32 = 52.0;
@@ -453,7 +453,7 @@ impl Draft {
                 continue;
             }
             for j in 0..item.subs.len() {
-                rows.push(self.row_view(s, k, fault, layer, i, j));
+                rows.push(self.row_view(s, k, fault, layer, i, j, units));
             }
         }
         let unit = units_label(units);
@@ -464,8 +464,7 @@ impl Draft {
                 .gap(8.0)
                 .items_center()
                 .child(text(self.adjust_title(units)).font(ty::LABEL).color(c.ink))
-                .child(input(k, edit, "stackup-adjust".into(), false, THICKNESS_W, |s: &mut State| draft(s).adjust.as_mut().expect("the adjust field is open")))
-                .child(text(unit).font(ty::LABEL).color(c.ink_muted))
+                .child(unit_input(k, edit, "stackup-adjust".into(), false, THICKNESS_W, unit, |s: &mut State| draft(s).adjust.as_mut().expect("the adjust field is open")))
                 .child(Button::new("Apply adjustment").variant(ButtonVariant::Ghost).on_press(apply_adjust).build(k))
                 .child(Button::new("Cancel").variant(ButtonVariant::Neutral).on_press(|s: &mut State| draft(s).adjust = None).build(k)),
         };
@@ -500,7 +499,7 @@ impl Draft {
     fn adjust_title(&self, units: EdaUnits) -> String {
         let min = self.locked_thickness(units);
         if min == 0 {
-            format!("Enter board thickness in {}:", units_label(units))
+            "Board thickness".to_owned()
         } else {
             format!("Enter expected board thickness (min value {}):", string_from_value(&PCB_IU_SCALE, units, min as f64, true, EdaDataType::Distance))
         }
@@ -516,7 +515,7 @@ impl Draft {
             .sum()
     }
 
-    fn row_view(&self, s: &State, k: &Kit, fault: Option<&Fault>, layer: &mut Vec<El>, i: usize, j: usize) -> El {
+    fn row_view(&self, s: &State, k: &Kit, fault: Option<&Fault>, layer: &mut Vec<El>, i: usize, j: usize, units: EdaUnits) -> El {
         let c = &s.theme.c;
         let (item, sub) = (&self.items[i], &self.items[i].subs[j]);
         let menu = s.setup.as_ref().and_then(|d| d.menu.clone());
@@ -574,7 +573,7 @@ impl Draft {
         };
         let thickness: El = if item.thickness_editable() {
             let key = format!("stackup-thickness-{i}-{j}");
-            input(k, &sub.thickness.edit, key.clone(), invalid(&key), THICKNESS_W, move |s: &mut State| &mut draft(s).items[i].subs[j].thickness.edit)
+            unit_input(k, &sub.thickness.edit, key.clone(), invalid(&key), THICKNESS_W, units_label(units), move |s: &mut State| &mut draft(s).items[i].subs[j].thickness.edit)
         } else {
             el()
         };

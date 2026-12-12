@@ -60,8 +60,8 @@ const fn base() -> [Control; 20] {
     let mut controls = [text_field("title", "Title"); 20];
     controls[0] = Control::new(ArgDef::new("paper", ArgKind::Text, "").values(&PAPERS).default("\"A4\""), "Paper", "Paper").choices(&PAPER_LABELS);
     controls[1] = Control::new(ArgDef::new("orientation", ArgKind::Text, "").values(&["landscape", "portrait"]).default("\"landscape\""), "Orientation", "Paper").choices(&["Landscape", "Portrait"]);
-    controls[2] = Control::new(ArgDef::new("width", ArgKind::Integer, LENGTH).default("297000000"), "Width", "Custom paper size");
-    controls[3] = Control::new(ArgDef::new("height", ArgKind::Integer, LENGTH).default("210000000"), "Height", "Custom paper size");
+    controls[2] = Control::new(ArgDef::new("width", ArgKind::Integer, LENGTH).default("0"), "Width", "Custom paper size");
+    controls[3] = Control::new(ArgDef::new("height", ArgKind::Integer, LENGTH).default("0"), "Height", "Custom paper size");
     controls[4] = Control::new(ArgDef::new("drawing_sheet", ArgKind::Text, "").default("\"\""), "Drawing sheet file", "Drawing Sheet").picker(Picker::DrawingSheets("Default drawing sheet")).help("A .kicad_wks file of the project folder.");
     controls[5] = Control::new(ArgDef::new("embed_drawing_sheet", ArgKind::Bool, "").default("false"), "Embed file", "Drawing Sheet").help("Browse keeps a copy of the chosen file in the file of the document.");
     controls[6] = Control::new(ArgDef::new("drawing_sheet_source", ArgKind::Text, "").default("\"\""), "Embedded source", "Drawing Sheet");
@@ -188,8 +188,13 @@ fn fill_title_block(form: &mut Form, title: &str, date: &str, revision: &str, co
 fn fill_page(form: &mut Form, paper: &str, portrait: bool, width_mils: f64, height_mils: f64) {
     form.choose("paper", paper);
     form.choose("orientation", if portrait { "portrait" } else { "landscape" });
-    form.fill_length("width", (width_mils * 25_400.0).round() as i64);
-    form.fill_length("height", (height_mils * 25_400.0).round() as i64);
+    for (name, mils) in [("width", width_mils), ("height", height_mils)] {
+        let size = crate::shell::model::field_length((mils * 25_400.0).round() as i64, form.units);
+        form.fill(name, &size);
+        if let Some(field) = form.fields.iter_mut().find(|f| f.def.name == name) {
+            field.hint = Some(size);
+        }
+    }
 }
 
 fn load_schematic(s: &State, form: &mut Form) {

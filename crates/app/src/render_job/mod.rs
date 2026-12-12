@@ -77,6 +77,7 @@ pub const FIELDS: [Field; 17] = [
 ];
 
 pub struct RenderJob {
+    units: crate::shell::model::Units,
     pub index: usize,
     pub output: TextEdit,
     pub format: usize,
@@ -129,7 +130,9 @@ impl State {
             job.light_top_intensity[0], job.light_bottom_intensity[0], job.light_side_intensity[0], job.light_camera_intensity[0],
             f64::from(job.light_side_elevation),
         ];
+        let units = self.doc.cursor.units;
         let form = RenderJob {
+            units,
             index,
             output: TextEdit::new(&job.base.output_path),
             format: FORMATS.iter().position(|(_, format)| *format == job.format).unwrap_or(0),
@@ -146,7 +149,16 @@ impl State {
             anti_alias: job.anti_alias,
             post_process: job.post_process,
             unset_size: [job.width == 0, job.height == 0],
-            fields: numbers.iter().map(|value| TextEdit::new(&shown(*value))).collect(),
+            fields: numbers.into_iter().enumerate().map(|(at, value)| {
+                let text = if (PIVOT..ROTATION).contains(&at) {
+                    crate::shell::model::field_length((value * 1e6).round() as i64, units)
+                } else if (ROTATION..LIGHTS).contains(&at) || at == ELEVATION {
+                    crate::shell::model::field_angle(value)
+                } else {
+                    shown(value)
+                };
+                TextEdit::new(text)
+            }).collect(),
             error: None,
             kit: kit(&self.theme.c),
         };
@@ -169,7 +181,16 @@ impl State {
         let mut numbers = [0.0; FIELDS.len()];
         for (at, field) in FIELDS.iter().enumerate() {
             match form.fields[at].text.trim().parse::<f64>() {
-                Ok(value) if value.is_finite() => numbers[at] = if field.whole { value.round() } else { value }.clamp(field.low, field.high),
+                Ok(value) if value.is_finite() => {
+                    let value = if (PIVOT..ROTATION).contains(&at) {
+                        form.units.to_nm(value) as f64 / 1e6
+                    } else if field.whole {
+                        value.round()
+                    } else {
+                        value
+                    };
+                    numbers[at] = value.clamp(field.low, field.high);
+                }
                 _ => {
                     form.error = Some((at, "A number is needed.".to_owned()));
                     return;

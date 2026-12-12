@@ -1,2 +1,0 @@
-shell/net_navigator.rs	format!("net:{}", net.name)
-shell/net_navigator.rs	format!("sheet:{}:{}", net.name, sheet.path)

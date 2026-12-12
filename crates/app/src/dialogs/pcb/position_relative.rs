@@ -106,6 +106,10 @@ fn check(values: &Values) -> Option<(&'static str, String)> {
 }
 
 fn load(s: &State, form: &mut Form) {
+    for name in ["x", "y", "distance"] {
+        form.fill_length(name, 0);
+    }
+    form.fill_angle("theta", 0.0);
     form.fill_length("local_x", i64::from(s.local_origin().x));
     form.fill_length("local_y", i64::from(s.local_origin().y));
 }

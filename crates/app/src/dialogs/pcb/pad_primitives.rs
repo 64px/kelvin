@@ -4,18 +4,19 @@ use kelvin_engine::geom::V2;
 use kelvin_engine::pcb::padstack::Primitive;
 use kelvin_engine::pcb::shape::{FillType, ShapeType};
 use serde_json::{Value, json};
+use crate::shell::model::{Units, field_length};
 
 pub const HELP: &str = "One entry per primitive, separated by ;. Values in the Units setting, from the pad position. segment x1 y1 x2 y2 width; rect x1 y1 x2 y2 width filled|outline; circle cx cy ex ey width filled|outline; arc sx sy mx my ex ey width; poly width filled|outline x y x y x y.";
 
-fn nm(text: &str, units: crate::shell::model::Units) -> Result<i64, String> {
-    crate::shell::palette::form::length_nm(text, units).ok_or_else(|| format!("{text} is not a number"))
+fn nm(text: &str, units: Units) -> Result<i64, String> {
+    text.parse::<f64>().map(|value| units.to_nm(value)).map_err(|_| format!("{text} is not a number"))
 }
 
-fn mm(value: i32, units: crate::shell::model::Units) -> String {
-    crate::shell::model::field_length(i64::from(value), units)
+fn dimension(value: i32, units: Units) -> String {
+    field_length(i64::from(value), units)
 }
 
-fn numbers(words: &[&str], units: crate::shell::model::Units) -> Result<Vec<i64>, String> {
+fn numbers(words: &[&str], units: Units) -> Result<Vec<i64>, String> {
     words.iter().map(|word| nm(word, units)).collect()
 }
 
@@ -31,7 +32,7 @@ fn point(values: &[i64]) -> Value {
     json!([values[0], values[1]])
 }
 
-fn entry(text: &str, units: crate::shell::model::Units) -> Result<Value, String> {
+fn entry(text: &str, units: Units) -> Result<Value, String> {
     let words: Vec<&str> = text.split_whitespace().collect();
     let (kind, rest) = words.split_first().ok_or_else(|| "an entry is empty".to_owned())?;
     let wrong = |count: usize| format!("{kind} takes {count} values");
@@ -63,21 +64,21 @@ fn entry(text: &str, units: crate::shell::model::Units) -> Result<Value, String>
     }
 }
 
-pub fn parse(text: &str, units: crate::shell::model::Units) -> Result<Vec<Value>, String> {
+pub fn parse(text: &str, units: Units) -> Result<Vec<Value>, String> {
     text.split(';').filter(|part| !part.trim().is_empty()).map(|part| entry(part, units)).collect()
 }
 
-fn pair(point: V2, units: crate::shell::model::Units) -> String {
-    format!("{} {}", mm(point.x, units), mm(point.y, units))
+fn pair(point: V2, units: Units) -> String {
+    format!("{} {}", dimension(point.x, units), dimension(point.y, units))
 }
 
-pub fn format(primitives: &[Primitive], units: crate::shell::model::Units) -> String {
+pub fn format(primitives: &[Primitive], units: Units) -> String {
     let fill = |filled: bool| if filled { "filled" } else { "outline" };
     primitives
         .iter()
         .filter_map(|primitive| {
             let base = &primitive.shape.base;
-            let width = mm(base.stroke.width, units);
+            let width = dimension(base.stroke.width, units);
             let filled = fill(base.fill == FillType::FilledShape);
             Some(match base.shape {
                 ShapeType::Segment => format!("segment {} {} {width}", pair(base.start, units), pair(base.end, units)),

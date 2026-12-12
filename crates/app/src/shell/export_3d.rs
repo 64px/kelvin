@@ -183,7 +183,10 @@ fn notice(engine: &Engine) -> Option<String> {
 fn outline_error(board: &Board, tolerance: f64) -> Option<String> {
     let mut outline = ShapePolySet::new();
     let closed = build_board_outlines_reporting(board, &mut outline, mm_to_iu(0.05), mm_to_iu(tolerance), false, None);
-    (!closed).then(|| format!("Board outline is missing or not closed using {tolerance:.3} mm tolerance. Run DRC for a full analysis."))
+    (!closed).then(|| {
+        let shown = super::model::field_length(i64::from(mm_to_iu(tolerance)), super::model::Units::Mm);
+        format!("Board outline is missing or not closed using {shown} mm tolerance. Run DRC for a full analysis.")
+    })
 }
 
 fn choice(arg: &'static str, values: &[&str], chosen: usize) -> JobOption {

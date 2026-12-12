@@ -11,8 +11,8 @@ use serde_json::{Value, json};
 
 pub use view::view;
 
-use crate::shell::model::Units;
-use crate::shell::palette::form::{delay_ps, exact_length, length_nm};
+use crate::shell::model::{Units, field_length};
+use crate::shell::palette::form::{delay_ps, length_nm};
 use crate::shell::{State, View};
 use crate::theme::kit;
 
@@ -123,7 +123,7 @@ impl PadTable {
         }
         match COLUMNS[column].kind {
             Kind::Text => raw.to_owned(),
-            Kind::Length => raw.parse::<i64>().map_or_else(|_| if raw.is_empty() { String::new() } else { INDETERMINATE.to_owned() }, |nm| exact_length(nm, self.display)),
+            Kind::Length => raw.parse::<i64>().map_or_else(|_| if raw.is_empty() { String::new() } else { INDETERMINATE.to_owned() }, |nm| field_length(nm, self.display)),
             Kind::Delay if raw.is_empty() => String::new(),
             Kind::Delay => raw.parse::<i64>().map_or_else(|_| INDETERMINATE.to_owned(), |ps| format!("{ps} ps")),
             Kind::Choice(labels) => labels.iter().find(|(token, _)| *token == raw).map_or_else(|| raw.to_owned(), |(_, label)| (*label).to_owned()),

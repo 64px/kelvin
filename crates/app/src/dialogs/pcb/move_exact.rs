@@ -79,6 +79,11 @@ fn shown(values: &Values, name: &str) -> bool {
 }
 
 fn load(s: &State, form: &mut Form) {
+    for name in ["x", "y", "distance"] {
+        form.fill_length(name, 0);
+    }
+    form.fill_angle("theta", 0.0);
+    form.fill_angle("rotate", 0.0);
     form.fill_length("anchor_x", i64::from(s.local_origin().x));
     form.fill_length("anchor_y", i64::from(s.local_origin().y));
 }

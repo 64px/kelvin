@@ -726,7 +726,10 @@ impl Painter<'_> {
     }
 
     pub fn display_netname(&self, net: i32) -> String {
-        let name = self.st.inputs.net_names.get(&net).cloned().unwrap_or_else(|| self.net_name(net));
+        if let Some(name) = self.st.inputs.net_names.get(&net) {
+            return kelvin_engine::font::strings::unescape_string(name);
+        }
+        let name = self.net_name(net);
         kelvin_engine::font::strings::unescape_string(name.rsplit('/').next().unwrap_or(&name))
     }
 }

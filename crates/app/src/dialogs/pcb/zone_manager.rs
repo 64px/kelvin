@@ -187,7 +187,7 @@ pub fn facts(s: &State, uuid: &str) -> Option<Facts> {
     let (min_y, max_y) = points.iter().fold((i32::MAX, i32::MIN), |(lo, hi), p| (lo.min(p.y), hi.max(p.y)));
     Some(Facts {
         name: zone.name.clone(),
-        net: board.net_name(zone.net).to_owned(),
+        net: crate::shell::net_name::display_net(board.net_name(zone.net)),
         layers,
         area_mm2: (shoelace(points) - holes) / 1.0e12,
         centre_mm: (f64::from(min_x / 2 + max_x / 2) / 1.0e6, f64::from(min_y / 2 + max_y / 2) / 1.0e6),

@@ -287,7 +287,7 @@ fn node_row(s: &State, navigator: &NetNavigator, index: usize, node: Node) -> El
     let (depth, label, chevron, lit) = match node {
         Node::Net(n) => {
             let net = &navigator.nets[n];
-            (0, net.name.clone(), Some(navigator.is_open(&net_key(net), true)), false)
+            (0, super::net_name::display_net(&net.name), Some(navigator.is_open(&net_key(net), true)), false)
         }
         Node::Sheet(n, k) => {
             let net = &navigator.nets[n];

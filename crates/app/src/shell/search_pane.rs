@@ -347,7 +347,13 @@ fn cell(s: &State, pane: &SearchPane, hit: &Hit, column: usize, selected: bool) 
     let c = &s.theme.c;
     let words = hit.cells.get(column).cloned().unwrap_or_default();
     let ink = if selected || column == 0 { c.ink } else { c.ink_muted };
-    let label = text(words.clone()).font(if selected { ty::LABEL_STRONG } else { ty::LABEL }).color(ink);
+    let face = match pane.columns.get(column).map(String::as_str) {
+        Some("X" | "Y") => ty::MONO,
+        Some("Area" | "Priority") => ty::FIGURE,
+        _ if selected => ty::LABEL_STRONG,
+        _ => ty::LABEL,
+    };
+    let label = text(words.clone()).font(face).color(ink);
     let label = if pane.columns.get(column).is_some_and(|name| LIBRARY_NAMES.contains(&name.as_str())) { label.truncate_middle() } else { label.truncate() };
     slot(pane.view, pane.tab, column).child(label.help_when_truncated(words))
 }

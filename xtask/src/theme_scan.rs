@@ -13,8 +13,7 @@ const FRAME_TOUCH_BUDGET: &str = include_str!("../../crates/app/src/theme/frame_
 const HAND_BUILT_DIALOG_FRAMES: usize = 43;
 const BARE_TRUNCATE_BUDGET: usize = 203;
 const PATH_TEXT_BUDGET: usize = 5;
-const AD_HOC_DECIMALS: &str = include_str!("../../xtask/checks/ad-hoc-decimals.txt");
-const RAW_NET_DISPLAY: &str = include_str!("../../xtask/checks/raw-net-display.txt");
+const AD_HOC_DECIMALS: &str = include_str!("../checks/ad-hoc-decimals.txt");
 
 pub fn run(args: &[&str]) -> ExitCode {
     if !args.is_empty() {
@@ -43,7 +42,7 @@ pub fn run(args: &[&str]) -> ExitCode {
     bare_truncate_faults(&root, &mut problems);
     path_text_faults(&root, &mut problems);
     listed_faults(&root, ad_hoc_decimal, AD_HOC_DECIMALS, "ad_hoc_decimals", "format a length or angle with shell::model field_length, length_text or angle_text", &mut problems);
-    listed_faults(&root, raw_net_display, RAW_NET_DISPLAY, "raw_net_display", "show a net name with shell::net_name::display_net", &mut problems);
+    listed_faults(&root, raw_net_display, "", "raw_net_display", "show a net name with shell::net_name::display_net", &mut problems);
     glyph_faults(&root, &mut problems);
     zero_faults(&root, motion_faults, "use a token of crate::theme::motion", &mut problems);
     motion_literal_faults(&root, &mut problems);
@@ -177,28 +176,28 @@ fn bare_truncate_faults(root: &Path, problems: &mut Vec<String>) {
     }
 }
 
-fn ad_hoc_decimal(line: &str) -> Vec<&'static str> {
-    let mut found = Vec::new();
-    let mut from = 0;
-    while let Some(at) = line[from..].find(":.") {
-        let end = from + at + 2;
-        if line[end..].chars().next().is_some_and(|c| c.is_ascii_digit()) && line[..from + at].rfind('{').is_some_and(|open| !line[open..from + at].contains('}')) {
-            found.push("a hand-set decimal count");
+fn ad_hoc_decimal(line: &str) -> bool {
+    line.match_indices(":.").any(|(at, _)| {
+        line[at + 2..].starts_with(|c: char| c.is_ascii_digit())
+            && line[..at].rsplit_once('{').is_some_and(|(_, field)| !field.contains('}'))
+    })
+}
+
+fn raw_net_display(line: &str) -> bool {
+    const NAMES: &[&str] = &["net", "net_name", "net.name", "net.net_name", "row_of.net", "failure.net", "sel.reference", "highlight.net", "sheet_net", "facts.net"];
+    ["text(", "cell("].iter().any(|call| line.match_indices(*call).any(|(at, _)| {
+        if line[..at].ends_with(|c: char| c.is_alphanumeric() || c == '_') {
+            return false;
         }
-        from = end;
-    }
-    found
+        let arg = line[at + call.len()..].trim_start().trim_start_matches('&');
+        let name = arg.split([')', ',', ' ']).next().unwrap_or_default();
+        let name = name.split_once('(').map_or(name, |(method, _)| method.rsplit_once('.').map_or(method, |(receiver, _)| receiver));
+        NAMES.contains(&name) || (arg.starts_with("format!(") && !arg.contains("display_net(")
+            && (arg.contains("{net}") || arg.contains("{net_name}") || NAMES[2..].iter().any(|name| arg.contains(*name))))
+    }))
 }
 
-fn raw_net_display(line: &str) -> Vec<&'static str> {
-    if line.contains("display_net") || !(line.contains("text(") || line.contains("format!")) {
-        return Vec::new();
-    }
-    const NETS: [&str; 8] = ["net.name", "row_of.net", "failure.net", "sel.reference", "highlight.net", "sheet_net", "facts.net", "text(net)"];
-    NETS.iter().filter(|pattern| line.contains(**pattern)).map(|_| "a net name shown raw").collect()
-}
-
-fn listed_faults(root: &Path, check: fn(&str) -> Vec<&'static str>, list: &str, label: &str, fix: &str, problems: &mut Vec<String>) {
+fn listed_faults(root: &Path, check: fn(&str) -> bool, list: &str, label: &str, fix: &str, problems: &mut Vec<String>) {
     let allowed: std::collections::BTreeSet<&str> = list.lines().filter(|line| !line.is_empty()).collect();
     let mut files = Vec::new();
     sources(root, &mut files);
@@ -206,8 +205,9 @@ fn listed_faults(root: &Path, check: fn(&str) -> Vec<&'static str>, list: &str, 
     for file in &files {
         let text = std::fs::read_to_string(file).expect("a source file reads");
         for (_, line) in outside_tests(&text) {
-            if !check(line).is_empty() {
-                found.insert(format!("{}\t{}", file.strip_prefix(root).unwrap_or(file).display(), line.trim()));
+            if check(line) {
+                let path = file.strip_prefix(root).unwrap_or(file).to_string_lossy().replace('\\', "/");
+                found.insert(format!("{path}|{}", line.trim()));
             }
         }
     }

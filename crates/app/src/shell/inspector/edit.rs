@@ -27,6 +27,7 @@ pub struct Draft {
     pub row: Option<String>,
     pub ids: Vec<Kiid>,
     pub field: TextEdit,
+    pub display: Option<properties::Display>,
     pub error: Option<String>,
     pub popup: Option<Popup>,
 }
@@ -223,12 +224,17 @@ impl State {
                 let text = if self.is_pin_row(&ids) {
                     match &p.value {
                         PropValue::Text(text) => text.clone(),
-                        PropValue::Distance { iu, .. } => value::field_text(&PIN_TEXT_SIZE, &Value::Int(*iu as i32), self.doc_kind()),
+                        PropValue::Distance { iu, .. } => {
+                            self.ui.inspect.display = Some(PIN_TEXT_SIZE.display);
+                            value::field_text(&PIN_TEXT_SIZE, &Value::Int(*iu as i32), self.doc_kind())
+                        }
                         _ => String::new(),
                     }
                 } else {
-                    match self.front_value(&p.name) {
-                        Some(v) if p.value != PropValue::Mixed => props_text(self, &p.name, &v),
+                    let prop = self.picked(&ids).first().and_then(|front| properties::find_for(&front.cx(), &front.item, name)).map(|listed| listed.prop);
+                    self.ui.inspect.display = prop.map(|p| p.display);
+                    match (prop, self.front_value(name)) {
+                        (Some(prop), Some(v)) if p.value != PropValue::Mixed => value::field_text(prop, &v, self.doc_kind()),
                         _ => String::new(),
                     }
                 };
@@ -363,14 +369,5 @@ impl State {
         }
         self.commit_edit(tx);
         true
-    }
-}
-
-fn props_text(s: &State, name: &str, value: &Value) -> String {
-    let picked = s.picked(&s.ui.inspect.ids);
-    let Some(front) = picked.first() else { return String::new() };
-    match properties::find_for(&front.cx(), &front.item, name) {
-        Some(listed) => value::field_text(listed.prop, value, s.doc_kind()),
-        None => String::new(),
     }
 }

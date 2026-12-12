@@ -2,7 +2,7 @@
 
 use kelvin_engine::gerber::{ApertureKind, DrawItem, GerberImage, NET_COMPONENT, NET_NET, NET_PAD, Shape};
 use kelvin_engine::libeval::units::{EdaDataType, IuScale};
-use kelvin_engine::properties::units::string_from_value;
+use kelvin_engine::properties::units::message_text_from_value;
 use rune::{El, GrowthSpec, col, row, spacer, text};
 
 use super::super::chrome::{face, group_label, icon_button, panel};
@@ -18,8 +18,8 @@ const GERB_IU_PER_MM: f64 = 1e5;
 const GERB_IU_PER_MILS: f64 = GERB_IU_PER_MM * 0.0254;
 pub(super) const GERB_SCALE: IuScale = IuScale::new(GERB_IU_PER_MM);
 
-pub(super) fn shown(iu: i32, units: Units) -> String {
-    string_from_value(&GERB_SCALE, units.eda(), f64::from(iu), false, EdaDataType::Distance)
+fn shown(iu: i32, units: Units) -> String {
+    message_text_from_value(&GERB_SCALE, units.eda(), f64::from(iu), false, EdaDataType::Distance)
 }
 
 fn show_gbr_shape(image: &GerberImage, item: &DrawItem) -> String {
@@ -76,7 +76,7 @@ pub fn msg_panel_info(s: &State, slot: usize, image: &GerberImage, item: &DrawIt
     list.push((attribute.0, if attribute.1.is_empty() { "No attribute".to_owned() } else { attribute.1 }));
     list.push(("Layer".to_owned(), s.gerbview.role_name(slot)));
     let units = s.doc.cursor.units;
-    let at = |p: kelvin_engine::geom::V2| format!("({}, {})", shown(p.x, units), shown(p.y, units));
+    let at = |p: kelvin_engine::geom::V2| format!("({}, {}) {}", shown(p.x, units), shown(p.y, units), units.short_name());
     match &item.shape {
         Shape::Flash { position } => list.push(("Position".to_owned(), at(*position))),
         Shape::Line { start, end } | Shape::Arc { start, end, .. } => {

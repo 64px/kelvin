@@ -194,7 +194,7 @@ fn write(edited: Option<&Engine>, root: &Path, args: &Value, directory: &Path) -
         _ => SchPlotFormat::Pdf,
     };
     let mut settings = args.clone();
-    settings["min_pen_width"] = json!((args["min_pen_width"].as_f64().unwrap_or(84_700.0) / (IU_PER_MM / 1e6)).round() as i64);
+    settings["min_pen_width"] = json!((args["min_pen_width"].as_f64().unwrap_or(84_700.0) * (IU_PER_MM / 1e6)).round() as i64);
     let mut job = ExportSchPlot::new(plot_format);
     job.plot.read_params(&settings).map_err(|error| error.to_string())?;
     let snapshot = edited.map(|engine| Snapshot::of(engine, root)).transpose()?;

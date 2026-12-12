@@ -169,7 +169,7 @@ fn failure_row(s: &State, index: usize, failure: &Failure) -> El {
         .motion(motion::FAST)
         .help(failure.reason.clone())
         .on_press(move |s: &mut State| reach(s, index))
-        .children((!failure.net.is_empty()).then(|| text(super::super::net_name::display_net(&failure.net)).font(ty::MONO).color(c.ink)))
+        .children((!failure.net.is_empty()).then(|| text(super::super::net_name::display_net(&failure.net)).font(ty::LABEL).color(c.ink)))
         .child(text(why(failure)).font(ty::FIGURE).color(c.ink_muted).truncate())
 }
 

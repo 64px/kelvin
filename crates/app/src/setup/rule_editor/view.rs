@@ -27,18 +27,16 @@ const LABEL_W: f32 = 200.0;
 const INPUT_W: f32 = 120.0;
 const PROMPT_W: f32 = 420.0;
 const OVERLAY_INPUT_H: f32 = 28.0;
-const OVERLAY_UNIT_GAP: f32 = 6.0;
 
 fn section(c: &Colors, title: &str, body: El) -> El {
     col().gap(8.0).child(text(title.to_owned()).font(ty::LABEL_STRONG).color(c.ink)).child(body)
 }
 
-fn labelled(c: &Colors, label: &str, field: El, units: Option<&str>) -> El {
+fn labelled(c: &Colors, label: &str, field: El) -> El {
     row().gap(8.0)
         .items_center()
         .child(text(label.to_owned()).font(ty::LABEL).color(c.ink).w(LABEL_W).max_lines(1).truncate())
         .child(field)
-        .children(units.map(|u| text(u.to_owned()).font(ty::LABEL).color(c.ink_muted)))
 }
 
 fn toggle_menu(s: &mut State, key: &str) {
@@ -195,20 +193,18 @@ const VIA_TYPES: [(&str, ViaStyleType); 5] = [
     ("Buried", ViaStyleType::Buried),
 ];
 
-fn overlay_panel(c: &Colors, e: &RuleEditor, d: &Draft, overlay: &Overlay, input: El, unit: Option<&str>) -> El {
+fn overlay_panel(e: &RuleEditor, d: &Draft, overlay: &Overlay, input: El) -> El {
     let image = e.images.load(overlay.image);
     if rune::is_headless() {
         let _ = image.wait();
     }
     let [width, height] = overlay.size.map(|side| side as f32);
     let top = overlay.y_center as f32 - OVERLAY_INPUT_H / 2.0;
-    let unit = unit.map(|unit| text(unit).font(ty::LABEL).color(c.ink_muted).pin(Some(overlay.x_end as f32 + OVERLAY_UNIT_GAP), Some(top + 6.0), None, None));
     el().key(format!("rule-overlay-{}", d.id))
         .w(width)
         .h(height)
         .pixels(image.pixels())
         .child(input.pin(Some(overlay.x_start as f32), Some(top), None, None))
-        .children(unit)
 }
 
 fn panel_overlay(e: &RuleEditor, d: &Draft, panel: &bitmaps::Panel, placed: Vec<El>) -> El {
@@ -258,22 +254,23 @@ fn constraint_fields(c: &Colors, e: &RuleEditor, d: &Draft, layer: &mut Vec<El>)
             .on_edit(move |s: &mut State| text_field_mut(&mut draft_mut(s).fields, index))
             .on_change(|s: &mut State, _| edited(s))
             .on_submit(|s: &mut State, _| s.save_rule())
-            .build(k)
-            .key(format!("rule-field-{index}"));
+            .text_style(ty::FIGURE);
+        let input = match units {
+            Some(unit) => input.trailing(text(unit).font(ty::LABEL).color(c.ink_muted)),
+            None => input,
+        };
+        let input = input.build(k).key(format!("rule-field-{index}"));
         if let Some(slot) = panel.as_ref().and_then(|panel| panel.text.get(index)) {
             let top = slot.y_center as f32 - OVERLAY_INPUT_H / 2.0;
             if !slot.prefix.is_empty() {
                 placed.push(text(slot.prefix).font(ty::LABEL).color(c.ink_muted).pin(Some(slot.x_start as f32 - 16.0), Some(top + 6.0), None, None));
             }
-            if let Some(units) = units {
-                placed.push(text(units).font(ty::LABEL).color(c.ink_muted).pin(Some(slot.x_end as f32 + OVERLAY_UNIT_GAP), Some(top + 6.0), None, None));
-            }
             placed.push(at_slot(input, slot, OVERLAY_INPUT_H));
             continue;
         }
         body = match &overlay {
-            Some(overlay) => body.child(overlay_panel(c, e, d, overlay, input, units)),
-            None => body.child(labelled(c, &label, input, units)),
+            Some(overlay) => body.child(overlay_panel(e, d, overlay, input)),
+            None => body.child(labelled(c, &label, input)),
         };
     }
     if let Fields::ViaStyle { via_type, .. } = &d.fields {
@@ -290,7 +287,7 @@ fn constraint_fields(c: &Colors, e: &RuleEditor, d: &Draft, layer: &mut Vec<El>)
                 placed.push(text(slot.prefix).font(ty::LABEL).color(c.ink_muted).pin(Some(slot.x_start as f32 - 64.0), Some(slot.y_center as f32 - 8.0), None, None));
                 placed.push(at_slot(select, slot, OVERLAY_INPUT_H));
             }
-            None => body = body.child(labelled(c, "Via type", select, None)),
+            None => body = body.child(labelled(c, "Via type", select)),
         }
     }
     for (index, (label, checked)) in check_boxes(&d.fields).into_iter().enumerate() {

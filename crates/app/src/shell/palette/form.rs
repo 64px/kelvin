@@ -20,7 +20,7 @@ use super::form_alternates::{self, AlternatesDraft};
 use super::form_table::{self, TableDraft};
 pub use super::form_report::Details;
 use super::form_report::report_panel;
-use super::super::model::{Units, field_angle, field_length, length};
+use super::super::model::{Units, field_angle, field_length};
 use super::super::origin::OriginTransforms;
 use super::super::{PREVIEW, State, View};
 use kelvin_app::canvas::CANVAS_MARK;
@@ -53,6 +53,7 @@ pub struct Field {
     pub picks_shown: usize,
     pub source: Option<Pick>,
     pub by_label: bool,
+    selected_pick: Option<usize>,
     pub movable: bool,
     pub layer_commands: bool,
     pub swatch: bool,
@@ -242,7 +243,7 @@ impl Field {
 
     pub(super) fn new(def: &'static ArgDef, schema: Value) -> Field {
         let default: Option<Value> = def.default.and_then(|d| serde_json::from_str(d).ok());
-        let mut field = Field { def, schema, input: Input::Toggle(None), error: None, label: friendly_label(def.name), choice_labels: Vec::new(), follows: Vec::new(), hint: None, picks: Vec::new(), pick_empty: "", picks_shown: PICKS_SHOWN, source: None, by_label: false, movable: false, layer_commands: false, swatch: false, browse: false, three_state: false, read_only: false, coordinate: None, named: Vec::new() };
+        let mut field = Field { def, schema, input: Input::Toggle(None), error: None, label: friendly_label(def.name), choice_labels: Vec::new(), follows: Vec::new(), hint: None, picks: Vec::new(), pick_empty: "", picks_shown: PICKS_SHOWN, source: None, by_label: false, selected_pick: None, movable: false, layer_commands: false, swatch: false, browse: false, three_state: false, read_only: false, coordinate: None, named: Vec::new() };
         field.input = if field.kind() == Some("boolean") {
             Input::Toggle(default.and_then(|d| d.as_bool()).or(def.required.then_some(false)))
         } else if !field.choices().is_empty() {
@@ -261,6 +262,13 @@ impl Field {
     pub(crate) fn set_choices(&mut self, values: &[String], chosen: Option<usize>) {
         self.schema = json!({ "type": "string", "enum": values });
         self.input = Input::Choice(chosen);
+    }
+
+    fn set_text(&mut self, value: &str) -> bool {
+        let Input::Text(edit) = &mut self.input else { return false };
+        self.selected_pick = if self.by_label { self.picks.iter().position(|pick| pick.value == value) } else { None };
+        *edit = TextEdit::new(self.selected_pick.map_or(value, |at| self.picks[at].label.as_str()));
+        true
     }
 
     fn kind(&self) -> Option<&str> {
@@ -284,10 +292,12 @@ impl Field {
     }
 
     pub fn unit(&self, units: Units) -> Option<&'static str> {
-        if self.is_length() || self.holds_points() {
-            Some(length(0, units).1)
+        if self.is_length() || self.holds_points() || matches!(self.def.name, "hatch_offsets" | "primitives") {
+            Some(units.short_name())
+        } else if self.def.name == "min_island_area" {
+            Some(super::super::model::area_unit(units.eda()))
         } else if self.kind() == Some("number") && self.def.description.contains("degrees") {
-            Some("deg")
+            Some("°")
         } else if matches!(self.kind(), Some("integer" | "number")) && self.def.description.contains("percent") {
             Some("%")
         } else {
@@ -309,7 +319,7 @@ impl Field {
     fn placeholder(&self, units: Units) -> String {
         let default: Option<Value> = self.def.default.and_then(|d| serde_json::from_str(d).ok());
         match (default, self.is_length()) {
-            (Some(Value::Number(n)), true) => n.as_i64().map_or_else(|| n.to_string(), |nm| trim_zeros(&length(nm, units).0)),
+            (Some(Value::Number(n)), true) => n.as_i64().map_or_else(|| n.to_string(), |nm| field_length(nm, units)),
             (Some(Value::String(text)), _) => text,
             (Some(Value::Null) | None, _) => self.hint().to_owned(),
             (Some(value), _) => value.to_string(),
@@ -353,8 +363,11 @@ impl Field {
                     mapped = super::form_names::ids_of(&self.named, raw);
                     raw = &mapped;
                 }
-                if let Some(pick) = self.by_label.then(|| self.picks.iter().find(|pick| pick.label == raw)).flatten() {
-                    return Some(Value::String(pick.value.clone()));
+                if self.by_label {
+                    let selected = self.selected_pick.and_then(|at| self.picks.get(at)).filter(|pick| pick.label == raw);
+                    if let Some(pick) = selected.or_else(|| self.picks.iter().find(|pick| pick.label == raw)) {
+                        return Some(Value::String(pick.value.clone()));
+                    }
                 }
                 (!raw.is_empty()).then(|| self.internal(convert(&self.schema, raw, self.is_length(), units)))
             }
@@ -621,6 +634,7 @@ impl Form {
                             .collect();
                     }
                     Picker::Net(any) => {
+                        field.by_label = true;
                         field.pick_empty = any;
                         let mut nets: Vec<_> = s.doc.nets.iter().filter(|net| !net.name.is_empty()).collect();
                         nets.sort_by_key(|net| net.label().to_lowercase());
@@ -723,6 +737,7 @@ impl Form {
     pub fn saved(&self) -> Values {
         let saved = |f: &Field| match &f.input {
             Input::Text(edit) if f.is_length() => length_nm(edit.text.trim(), self.units).map(Value::from),
+            Input::Text(_) if f.by_label => f.value(self.units).or_else(|| Some(Value::String(String::new()))),
             Input::Text(edit) => Some(Value::String(edit.text.clone())),
             Input::Toggle(on) => on.map(Value::Bool),
             Input::Choice(index) => index.map(Value::from),
@@ -741,13 +756,16 @@ impl Form {
                 }
                 continue;
             }
+            if !is_length && let Some(Value::String(text)) = saved.get(f.def.name) {
+                f.set_text(text);
+                continue;
+            }
             match (&mut f.input, saved.get(f.def.name)) {
                 (Input::Text(edit), Some(Value::Number(n))) if is_length => {
                     if let Some(nm) = n.as_i64() {
                         *edit = TextEdit::new(&field_length(nm, units));
                     }
                 }
-                (Input::Text(edit), Some(Value::String(text))) if !is_length => *edit = TextEdit::new(text),
                 (Input::Toggle(on), Some(Value::Bool(saved))) => *on = Some(*saved),
                 (Input::Choice(index), Some(Value::Number(n))) => {
                     if let Some(i) = n.as_u64().map(|i| i as usize).filter(|&i| i < choices) {
@@ -818,13 +836,7 @@ impl Form {
     }
 
     pub fn fill(&mut self, name: &str, text: &str) -> bool {
-        match self.fields.iter_mut().find(|f| f.def.name == name).map(|f| &mut f.input) {
-            Some(Input::Text(edit)) => {
-                *edit = TextEdit::new(text);
-                true
-            }
-            _ => false,
-        }
+        self.fields.iter_mut().find(|f| f.def.name == name).is_some_and(|field| field.set_text(text))
     }
 
     pub fn call(&self) -> Call {
@@ -1263,7 +1275,8 @@ fn step_field(s: &mut State, index: usize, name: &'static str, up: bool, tens: b
 pub(super) fn text_field(field: &Field, index: usize, edit: &TextEdit, units: Units, c: &Colors) -> El {
     let name = field.def.name;
     let stepping = field.is_number();
-    let input = text_input(edit, ty::BODY).color(c.ink)
+    let face = if field.coordinate.is_some() || field.holds_points() { ty::MONO } else if stepping { ty::FIGURE } else { ty::BODY };
+    let input = text_input(edit, face).color(c.ink)
         .key(format!("arg-{}", field.def.name))
         .label(field.label.clone())
         .description(field.def.description)
@@ -1452,15 +1465,16 @@ fn picker_field(field: &Field, index: usize, edit: &TextEdit, input: El, open: b
         move |s: &mut State| {
             if let Some(form) = s.palette.form.as_mut() {
                 form.picker = None;
-                if let Input::Text(edit) = &mut form.fields[index].input {
-                    *edit = TextEdit::new(&value);
-                }
+                form.fields[index].set_text(&value);
             }
             changed(s, name);
         }
     };
     let empty = (!field.pick_empty.is_empty()).then(|| picker_chip(format!("pick-{name}-none"), field.pick_empty, None, edit.text.is_empty(), c).on_press(set(String::new())));
-    let chips = matching.into_iter().take(field.picks_shown).map(|(at, pick)| picker_chip(format!("pick-{name}-{at}"), &pick.label, pick.color, edit.text == if field.by_label { pick.label.as_str() } else { pick.value.as_str() }, c).on_press(set(if field.by_label { pick.label.clone() } else { pick.value.clone() })));
+    let chips = matching.into_iter().take(field.picks_shown).map(|(at, pick)| {
+        let selected = if field.by_label { field.selected_pick == Some(at) && edit.text == pick.label } else { edit.text == pick.value };
+        picker_chip(format!("pick-{name}-{at}"), &pick.label, pick.color, selected, c).on_press(set(pick.value.clone()))
+    });
     let tail = (more > 0).then(|| text(format!("{more} more: type to narrow")).font(ty::LABEL).color(c.ink_muted));
     let toggle = row().key(format!("pick-toggle-{name}"))
         .size(FIELD_H, FIELD_H)
@@ -1655,7 +1669,7 @@ pub(crate) fn engine_form(form: &Form) -> bool {
 }
 
 pub(crate) fn about_text(form: &Form) -> String {
-    let unit = length(0, form.units).1;
+    let unit = form.units.short_name();
     form.description.replace("in nanometres", &format!("in {unit}")).replace("nanometres", unit)
 }
 

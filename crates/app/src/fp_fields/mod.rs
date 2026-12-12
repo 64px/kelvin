@@ -11,8 +11,8 @@ use serde_json::{Value, json};
 
 pub use view::view;
 
-use crate::shell::model::Units;
-use crate::shell::palette::form::{exact_length, length_nm};
+use crate::shell::model::{Units, field_length};
+use crate::shell::palette::form::length_nm;
 use crate::shell::{State, View};
 use crate::theme::kit;
 
@@ -116,7 +116,7 @@ impl FpFields {
     pub fn shown_text(&self, column: usize, raw: &str) -> String {
         match COLUMNS[column].kind {
             Kind::Text | Kind::Angle => raw.to_owned(),
-            Kind::Length => raw.parse::<i64>().map_or_else(|_| raw.to_owned(), |nm| exact_length(nm, self.display)),
+            Kind::Length => raw.parse::<i64>().map_or_else(|_| raw.to_owned(), |nm| field_length(nm, self.display)),
             Kind::Flag => (if raw == "true" { "Yes" } else { "No" }).to_owned(),
         }
     }
