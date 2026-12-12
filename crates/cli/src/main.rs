@@ -56,13 +56,6 @@ fn main() {
     if argv.get(1).is_some_and(|command| command == "ax") {
         leave(kelvin_ax::ax::shell::run(&argv[2..]));
     }
-    if argv.get(1..3).is_some_and(|command| command == ["sch", "sim"])
-        && let Some(level) = leveled(&[]).1
-        && let Err(refused) = level.require(Level::All, "kelvin sch sim")
-    {
-        eprintln!("{refused}");
-        leave(2);
-    }
     if argv.get(1).is_some_and(|command| command == "api") {
         leave(kelvin_ax::cli::api::run(&argv[2..]));
     }
@@ -86,6 +79,8 @@ fn main() {
         kelvin_ax::ibom::run(&argv[3..])
     } else if argv.get(1).is_some_and(|command| command == "pcb") && argv.get(2).is_some_and(|command| command == "stitch") {
         kelvin_ax::stitch::run(&argv[3..])
+    } else if argv.get(1).is_some_and(|command| command == "pcb") && argv.get(2).is_some_and(|command| command == "autoroute") {
+        kelvin_ax::autoroute::run(&argv[3..])
     } else if argv.get(1).is_some_and(|command| command == "pcb") && argv.get(2).is_some_and(|command| command == "models") {
         kelvin_ax::models::run(&argv[3..])
     } else if argv.get(1).is_some_and(|command| command == "pcb") && argv.get(2).is_some_and(|command| command == "stackup") {

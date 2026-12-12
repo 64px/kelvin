@@ -7,6 +7,7 @@ mod export;
 pub mod format;
 mod image;
 pub(crate) mod job;
+pub(crate) mod keys;
 pub(crate) mod plot;
 pub mod menu;
 pub mod scenes;

@@ -137,7 +137,7 @@ pub struct Problem {
 }
 
 enum Outcome {
-    Design(Finished<DrcMarkers>, Option<(Board, Vec<Kiid>)>, Stamp),
+    Design(Finished<DrcMarkers>, Option<(Board, Vec<Kiid>)>, Stamp, u64),
     Electrical(Finished<ErcMarkers>, Vec<Option<ScreenMarker>>),
     Failed(CheckFailure),
 }
@@ -164,6 +164,7 @@ pub struct Checks {
     pub more_open: bool,
     pub detail_w: f32,
     pub done_at: f64,
+    pub ran_at: Box<Option<u64>>,
     scroll_to: Option<u32>,
     pub(super) erc_drawn: Vec<Option<ScreenMarker>>,
     pub comment: Option<CommentEdit>,
@@ -193,6 +194,7 @@ impl Default for Checks {
             more_open: false,
             detail_w: 340.0,
             done_at: 0.0,
+            ran_at: Box::new(None),
             scroll_to: None,
             erc_drawn: Vec::new(),
             comment: None,
@@ -246,6 +248,14 @@ impl Checks {
 
     pub fn page(&self) -> Section {
         self.pages[self.shown.index()]
+    }
+
+    pub fn stale(&self, revision: u64) -> bool {
+        (*self.ran_at).is_some_and(|ran| ran != revision)
+    }
+
+    pub fn never_ran(&self) -> bool {
+        self.ran_at.is_none()
     }
 
     pub fn ran(&self) -> bool {
@@ -400,7 +410,7 @@ impl State {
             return;
         }
         let Some(Ok(loaded)) = self.engine.as_ref().map(erc_input) else {
-            self.toast("No schematic", "The electrical rules check needs a schematic.", false);
+            self.say(super::super::feedback::Kind::Refusal { near: None }, "No schematic", "The electrical rules check needs a schematic.");
             return;
         };
         let units = self.report_units().1;
@@ -424,8 +434,8 @@ impl State {
             return;
         }
         let refill = self.checks.refill_zones;
-        let Some((of, Ok(mut input))) = self.engine.as_ref().map(|engine| (engine.stamp(), DrcInput::new(engine))) else {
-            self.toast("No board", "The design rules check needs a board.", false);
+        let Some((of, revision, Ok(mut input))) = self.engine.as_ref().map(|engine| (engine.stamp(), engine.revision(), DrcInput::new(engine))) else {
+            self.say(super::super::feedback::Kind::Refusal { near: None }, "No board", "The design rules check needs a board.");
             return;
         };
         let mut options = RunOptions {
@@ -436,7 +446,7 @@ impl State {
         if options.test_footprints {
             let refused = self.engine.as_ref().filter(|engine| engine.design().schematic.is_some()).and_then(|engine| input.use_open_schematic(engine).err());
             if let Some(error) = refused {
-                self.toast("Parity not tested", error.to_string(), false);
+                self.say(super::super::feedback::Kind::Refusal { near: None }, "Parity not tested", error.to_string());
                 options.test_footprints = false;
             }
         }
@@ -450,7 +460,7 @@ impl State {
                 Err(refused) => return Ok(Outcome::Failed(CheckFailure { text: refused.to_string(), rules: matches!(refused, DrcRefused::CustomRules(_)) })),
             };
             let seconds = started.elapsed().as_secs_f64();
-            Ok(Outcome::Design(Finished { markers, seconds, cancelled: reporter.is_cancelled() }, filled, of))
+            Ok(Outcome::Design(Finished { markers, seconds, cancelled: reporter.is_cancelled() }, filled, of, revision))
         });
         self.start_check(Checker::Design, progress, result);
     }
@@ -556,13 +566,16 @@ impl State {
         let Some(running) = self.checks.running.take() else { return };
         let checker = running.checker;
         match result {
-            Ok(Outcome::Design(finished, filled, of)) => {
+            Ok(Outcome::Design(finished, filled, of, revision)) => {
                 let finished_seconds = finished.seconds;
+                let cancelled = finished.cancelled;
                 self.checks.drc = Some(finished);
                 self.checks.done_at = self.ui.now;
+                let unchanged = self.engine.as_ref().is_none_or(|engine| engine.revision() == revision);
                 if let Some(filled) = filled {
                     self.keep_filled_zones(filled, &of, finished_seconds);
                 }
+                *self.checks.ran_at = (!cancelled).then(|| if unchanged { self.engine.as_ref().map_or(revision, |engine| engine.revision()) } else { revision });
             }
             Ok(Outcome::Electrical(finished, drawn)) => {
                 self.checks.erc = Some(finished);
@@ -572,14 +585,17 @@ impl State {
             Ok(Outcome::Failed(failure)) => {
                 self.checks.problem = Some(Problem { checker, text: failure.text, rules: failure.rules });
                 match checker {
-                    Checker::Design => self.checks.drc = None,
+                    Checker::Design => {
+                        self.checks.drc = None;
+                        *self.checks.ran_at = None;
+                    }
                     Checker::Electrical => self.checks.erc = None,
                 }
                 self.show_markers();
                 return;
             }
             Err(message) => {
-                self.toast(format!("{} not run", checker.short()), message, false);
+                self.say(super::super::feedback::Kind::Refusal { near: None }, format!("{} not run", checker.short()), message);
                 return;
             }
         };

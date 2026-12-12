@@ -1,14 +1,20 @@
-use kelvin_engine::core::{COMMANDS, Call, Draft, DraftMark, Engine, args::schema};
+use kelvin_engine::core::{COMMANDS, Call, Draft, DraftMark, Engine, args::schema, autoroute_digest};
 use kelvin_engine::geom::V2;
 use kelvin_engine::pcb::board_outline::board_polygon_outlines;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use kelvin_engine::parts::datasheet::text::Page;
 
 use kelvin_engine::progress_reporter::ProgressReporter;
 
 use crate::clock::{Clock, Limits};
+use crate::datasheet;
 use crate::error::Failure;
 use crate::export;
 use crate::facade;
@@ -38,6 +44,7 @@ pub(crate) struct HostState {
     pub(crate) calls: usize,
     pub(crate) changes: usize,
     pub(crate) reach: Reach,
+    pub(crate) datasheets: HashMap<PathBuf, Vec<Page>>,
     pub(crate) outputs: Outputs,
     pub(crate) clock: Arc<Clock>,
     pub(crate) interrupt: Option<Arc<ProgressReporter>>,
@@ -65,6 +72,7 @@ impl HostState {
             calls: 0,
             changes: 0,
             reach: Reach { external: script.external, dry: mode == Mode::Preview, reads: script.reads.clone() },
+            datasheets: HashMap::new(),
             outputs: Outputs::default(),
             clock,
             interrupt: None,
@@ -179,6 +187,7 @@ fn parse<T: serde::de::DeserializeOwned>(op: &str, args: Value) -> Result<T, Fai
 fn writes_or_starts(op: &str) -> Option<&'static str> {
     Some(match op {
         "export_fab" => "kelvin.export.fab",
+        "fab_check" => "kelvin.fab.check",
         "export_ibom" => "kelvin.export.ibom",
         "export_model" => "kelvin.export.model",
         "export_render3d" => "kelvin.export.render3d",
@@ -198,6 +207,33 @@ fn no_preview_download(target: &str) -> Failure {
         "an import downloads the part and keeps it in the parts cache before it can say what it would write",
         "run it without preview: true",
     )
+}
+
+fn stoppable<T>(engine: &mut Engine, stop: impl Fn() -> bool + Sync, run: impl FnOnce(&mut Engine) -> T) -> T {
+    let job = engine.run_job();
+    let done = AtomicBool::new(false);
+    let ran = std::thread::scope(|scope| {
+        let watcher = scope.spawn(|| {
+            loop {
+                if stop() {
+                    job.cancel();
+                    break;
+                }
+                if done.load(Ordering::Acquire) {
+                    break;
+                }
+                std::thread::park_timeout(std::time::Duration::from_millis(5));
+            }
+        });
+        let ran = run(engine);
+        done.store(true, Ordering::Release);
+        watcher.thread().unpark();
+        ran
+    });
+    if stop() {
+        engine.set_run_job(Default::default());
+    }
+    ran
 }
 
 pub(crate) fn plan_hint(name: &str) -> String {
@@ -359,6 +395,15 @@ impl Host<'_> {
                 let args = parse(op, args)?;
                 export::fab(self.engine, &self.state.reach, &mut self.state.outputs, args)
             }
+            "fab_check" => {
+                let args: export::FabCheckArgs = parse(op, args)?;
+                permissions.require(Permission::BoardRead, "kelvin.fab.check")?;
+                permissions.require(Permission::FilesRead, "kelvin.fab.check")?;
+                if args.picture {
+                    permissions.require(Permission::FilesWrite, "kelvin.fab.check")?;
+                }
+                export::fab_check(self.engine, &self.state.reach, &mut self.state.outputs, args)
+            }
             "export_ibom" => {
                 permissions.require(Permission::BoardRead, "kelvin.export.ibom")?;
                 permissions.require(Permission::FilesWrite, "kelvin.export.ibom")?;
@@ -403,6 +448,11 @@ impl Host<'_> {
                 permissions.require(Permission::FilesRead, "kelvin.parts.datasheet")?;
                 parts::datasheet(self.engine, &self.state.reach, parse(op, args)?)
             }
+            "datasheet_read" => {
+                permissions.require(Permission::FilesRead, "kelvin.datasheet")?;
+                let args = parse(op, args)?;
+                datasheet::datasheet(self.engine, &self.state.reach, &mut self.state.datasheets, permissions, args)
+            }
             "part_import" => {
                 permissions.require(Permission::Network, "kelvin.parts.import")?;
                 permissions.require(Permission::FilesWrite, "kelvin.parts.import")?;
@@ -413,6 +463,13 @@ impl Host<'_> {
                 permissions.require(Permission::FilesWrite, "kelvin.parts.create")?;
                 let args = parse(op, args)?;
                 parts::create(self.engine, &self.state.reach, &mut self.state.outputs, args)
+            }
+            "sim_run" => {
+                permissions.require(Permission::SchematicRead, "kelvin.sim.run")?;
+                permissions.require(Permission::ProgramsOpen, "kelvin.sim.run")?;
+                let args: crate::sim::SimRun = parse(op, args)?;
+                let (clock, interrupt, job) = (self.state.clock.clone(), self.state.interrupt.clone(), self.engine.run_job());
+                crate::sim::run(self.engine, args, move || job.cancelled() || interrupt.as_ref().is_some_and(|reporter| reporter.is_cancelled()) || clock.must_interrupt())
             }
             "blender_open" => {
                 permissions.require(Permission::ProgramsOpen, "kelvin.blender.open")?;
@@ -558,7 +615,8 @@ impl Host<'_> {
         let old = self.engine.design().board.as_ref().map(|(_, board)| board.clone());
         let (clock, interrupt) = (self.state.clock.clone(), self.state.interrupt.clone());
         let stop = || interrupt.as_ref().is_some_and(|interrupt| interrupt.is_cancelled()) || clock.must_interrupt();
-        let applied = self.engine.extend_draft_until(&mut self.state.draft, &calls, &stop).map_err(|error| {
+        let draft = &mut self.state.draft;
+        let applied = stoppable(self.engine, || clock.stopped(), |engine| engine.extend_draft_until(draft, &calls, &stop)).map_err(|error| {
             let cause = error.error.to_string();
             let given = apply.calls.get(error.index).map_or(&Value::Null, |call| &call.args);
             let hint = argument_hint(&cause, given).unwrap_or_else(|| match &error.error {
@@ -599,6 +657,17 @@ impl Host<'_> {
                     cursor = index + 1;
                     self.state.reports.push(crate::run::Report { command: name.to_string(), digest: value, output });
                 }
+            }
+        }
+        let mut cursor = 0;
+        for call in &calls {
+            if call.command != "board.autoroute" {
+                continue;
+            }
+            let hit = applied.output.iter().enumerate().skip(cursor).find_map(|(index, output)| output.get("connections").map(|_| (index, output)));
+            if let Some((index, output)) = hit {
+                cursor = index + 1;
+                self.state.outputs.autoroute.push(autoroute_digest(output, 20));
             }
         }
         let mut value = serde_json::to_value(applied).expect("engine results serialize");
@@ -697,6 +766,14 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn a_plugin_stop_cancels_the_running_job_and_leaves_the_next_call_a_fresh_one() {
+        let mut engine = crate::tests_agent::engine("plugin-stop-job");
+        let running = stoppable(&mut engine, || true, |engine| engine.run_job());
+        assert_eq!(running.stopped_because(), Some("stopped"));
+        assert!(!engine.run_job().cancelled());
+    }
 
     #[test]
     fn an_argument_hint_names_only_calls_the_script_api_declares() {
