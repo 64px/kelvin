@@ -7,6 +7,13 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 
 The owner's words: "ok resume everything go implement everything we need to rip." All 11 leads with work were messaged in their own threads (thread ids take the form `thread:delegated-task:command%3Amcp%3Aecd49ecc-e32f-4985-8129-a149e4b0dc7a%3Adelegate-task%3A<task>`); the liveness cron is 0a6c5dc1 (hourly at :17). A-2 reports its group complete (15 of 15). Disk at resume: MacBook 26 GB free (the owner works on it), PC C 56 GB, D 119 GB.
 
+Owner's decision 2026-12-12 11:4x: no de-slop review pass before the release gate; the owner's own agent does the final pass ("if minute things, super minute things like small stuff can probably just be fixed there. this doesnt mean let bugs through"). Bugs are still found and fixed before merge. A tiny nit (wording, naming, a style detail with no effect on behaviour) does not send a batch back: it goes in the list below for that final pass.
+
+### Nits for the owner's final pass
+
+- theme-check: 5 values drawn in ink_muted (symbol_editor/strip.rs:56, symbol_editor/tree.rs:183, library_tables/view.rs:151, pad_table/view.rs:187, vcs/compare/view.rs:601); U-2 is fixing them, remove this line when theme-check is 0.
+- `xtask` depends on `kelvin-render` (R1-S2d); AGENTS.md's layout table does not list it.
+
 ## PAUSED 2026-12-10 15:3x by the owner (history)
 
 The owner's words: "can you just pause all the subagents? like literally just stop them ... i need to save my claude usage since i need to do work on a hackathon project."
