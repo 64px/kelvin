@@ -66,3 +66,9 @@ Merged 3f05ae342, kept the wizard deleted and updated six message calls. File-si
 ## O2b and L3 integration
 
 The seat wrapper ended at 19:42:16 UTC with exit 0. The checkout did not change from 19:25:45 to 19:43:23. Batch 3 integration is `dff615610`. O2b `66b4f0188` merged in `64aab5da0` with the new `first-run-intro` scene and contract. Keep the old wizard and intro scene deleted. T-C acquired seat-app1 at 19:43. The next O-L turn needs focused O2a renders, O2b’s proof list including ECC83 and packaged demos, and L3 dry checks. See [L3](../plans/2026-12-09-release/done/L3.md). No release script edits here.
+
+## Recovery after the second disconnect
+
+The checkout log on seat-app1 went from T-C at 19:43:23 straight to A-3 at 21:24:59 UTC. The earlier retry never started. It left no proof4 status log. No lock steal was recorded. Keep `target/ol-proof/{batch3,before,run1}` for the prior evidence.
+The next job is `target/ol-proof/batch5.sh` on seat-app1 after T-C. It independently builds the batch 3 sources, then restores the integration tree for focused checks, mutations, smoke fixtures and renders. Its status log is in `$TMP/ol-proof5` on that seat. Do not rerun completed steps unnecessarily.
+O3b is staged separately. O3c and O3d are in the same worktree. O3c's intermediate patch is in `target/ol-proof/o3c-ready.patch`. Use the current worktree for integration. The package records list the unverified steps. Messages go in `~/kelvin-build/release-exec/inbox/O-L.tsv`.
