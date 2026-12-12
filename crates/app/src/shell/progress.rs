@@ -11,7 +11,7 @@ pub(crate) fn progress_row(c: &Colors, what: &str, count: Option<(u64, u64)>, fr
         label.push_str(&format!(" \u{b7} {done} of {total}"));
     }
     if let Some(elapsed) = elapsed {
-        label.push_str(&format!(" \u{b7} {} s", elapsed.as_secs()));
+        label.push_str(&format!(" \u{b7} {} s", if rune::is_headless() { 0 } else { elapsed.as_secs() }));
     }
     let value = fraction.or_else(|| count.and_then(|(done, total)| (total > 0).then_some(done as f32 / total as f32)));
     let bar = Progress::new(value.map(|at| at.clamp(0.0, 1.0))).build(&kit(c));
