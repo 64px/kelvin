@@ -289,7 +289,7 @@ fn scene_open_board(s: &mut State) {
                 y += 2_000_000;
             }
             best.map(|(_, at)| at)
-        })
+        }).flatten()
     };
     if let Some(at) = island {
         let (x, y) = (f64::from(at.x) / 1e6, f64::from(at.y) / 1e6);
