@@ -3,6 +3,17 @@
 Orchestrator: thread `7251b570-c231-4f37-b982-72f0ccc27bd5` on the MacBook (Claude Opus 5.5). Started 2026-12-09 22:48 by `date`.
 Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `LEAD-BRIEF.md`. Each lead keeps `docs/progress/release-<group>.md`.
 
+## RESUMED 2026-12-12 17:4x by the owner ("ok work on everything now")
+
+All 10 leads with work messaged in their threads; liveness cron recreated (hourly at :23). Before resuming, the PC seats' incremental caches (25.7 GB) and seat scratch older than 3 h were cleared (drive C 20 GB to 70 GB free), and the Mac seat's incremental cache (3.1 GB; MacBook 16 to 19 GB free).
+
+## PAUSED again 2026-12-12 17:1x by the owner ("can you stop all work again. immediate stop")
+
+- Every lead task cancelled (W, U-1, U-2, U-3, R-2 interrupted; the others' runs had ended); no thread runs on the MacBook, mini or MMHV except the orchestrator (and the owner's own unrelated "Orchestra" thread). Liveness cron 0a6c5dc1 deleted. On the PC the four seat jobs (u3-batch2, int-T-C, base, int-R-2) and two orphaned seat builds (cargo + rustc in target-v02-seat-app2 and -seat-eng) were stopped and the seat locks removed. No Mac seat build ran.
+- v02 at the pause: d00f0d5b6 + A-3 5 record (2d964a04d is in; see the batch table). 101 of 165 packages merged. Last full suite (a88102c63): 0 failed.
+- Was pending (merged 17:4x after its app tests passed): U-1 batch 7; rerun `seatrun.sh "cargo test -p kelvin-app --no-fail-fast ..."` on the merge before landing. Leads' in-flight work: U-2 batch 2 verification, U-3 batch 2, W batch 6 (and the draw-menu hint and history-row faults), T-C batch 10 (C2), O-L batch 3 (State fix, import report compile fix), R-1 R0c (14 faults sent to its lane), R-2 S1c rows, A-1 A9d lane, A-3 A7d lane, U-1 U1d lane.
+- To resume: message each lead in its own thread (resume, never restart), re-create the liveness cron.
+
 ## RESUMED 2026-12-12 11:2x by the owner
 
 The owner's words: "ok resume everything go implement everything we need to rip." All 11 leads with work were messaged in their own threads (thread ids take the form `thread:delegated-task:command%3Amcp%3Aecd49ecc-e32f-4985-8129-a149e4b0dc7a%3Adelegate-task%3A<task>`); the liveness cron is 0a6c5dc1 (hourly at :17). A-2 reports its group complete (15 of 15). Disk at resume: MacBook 26 GB free (the owner works on it), PC C 56 GB, D 119 GB.
@@ -164,6 +175,9 @@ The owner's words: "can you just pause all the subagents? like literally just st
 | 2026-12-12 16:2x | W 5 | 4168d9323 | W5A (split view model, lead-built, 6 tests each seen failing), W4A (one feedback system: KiCad's save-failed box restored, history popover closes on Esc and outside click, hover pauses a toast, toasts keep arrival order, rail labels truncate; Ui.inspect boxed: State under its limit). New gate `xtask feedback` (allow list docs/feedback-allow.txt, may only shrink). Lead: app 1104 passed 0 failed on seat-app1 (int/W 82dae45a3, v02 9199152b3 merged); gates 0. Orchestrator: judged default, default-960, draw-menu, workspace-split, history-open; two faults to W's next batch (draw-menu hint pill under the context menu; unlabeled one-step history row); check passed on 8ca28e9e6, all gates 0 incl. feedback, agent-text cbda7ff9 |
 | 2026-12-12 16:1x | U-1 7 sent back | 276dcee77 | not merged: conflict with T-C 8 (T2b) in simulator/view.rs; my resolution (key handler on the dialog content) failed simulator_tests::the_simulator_keys_work_in_the_full_view_and_in_a_clicked_dock (click on the shell header). Back to U-1 to resolve through the shell |
 | 2026-12-12 16:4x | A-3 3 | 088095341 | A6b (kelvin.sim.run for agents, level all), A6c (render views 3D, layers, footprint, symbol; fab.check reads a house package's gerbers/ folder: no false no_fab_files on jlcpcb or outline_differs on CM5), A6d (datasheet pages and outline); SECURITY: `kelvin jobset run` refuses a jobset with special_execute below level all, no agent operation runs a jobset. Outside the group: footprint previews hide the drawing sheet and page lines (app chooser and viewer too), picture-only minimum line width in gerber/raster.rs, render refuses finding with a non-board view, tool text trimmed (tools/list 4487 of 4500 B, pin 8eeb1d08). Lead: PC ax 106, cli 77 + mcp 6, engine 2659, plugins 177, render 85, app 1090/1 (State). Orchestrator: diff read, check passed on 3708f354b, plugins lib 179/0, gates 0 except kicad-cli-check 1 (plugins/src/sim.rs test read KICAD_CLI): fixed in edc6ac7e0 through env_vars::install_bin_dir, check 0. Ruling: kelvin plugin run / plugin test refuse below level all (small A-3 batch to follow) |
+| 2026-12-12 16:4x | A-3 4 | 6fa474f1b | SECURITY: `kelvin plugin run` and `kelvin plugin test` refuse a Python plugin under KELVIN_LEVEL below all before any of its code runs (JS plugins sandboxed, unchanged; unset behaves as before); mcp test fails without the gate. Lead: ax 106, cli 77 + mcp 7. Orchestrator: diff read, check passed on the merge, gates 0. Ruling: `kelvin plugin trust` below level all is refused too (A-3 follow-up) |
+| 2026-12-12 17:0x | A-3 5 | 83d565d69 | SECURITY: `kelvin plugin trust` refuses a Python plugin under KELVIN_LEVEL below all and records nothing (app Trust button unchanged; no agent tool records trust); test fails without the gate. Lead: mcp a_shell_under 3/0 on the Mac seat; gates 0. Orchestrator: diff read, check passed on the merge, gates 0 |
+| 2026-12-12 17:4x | U-1 7 | 1e2dc01a7 | U1f (chooser height cap, modeless dialog, fixed scene time), U1c (21 wide dialogs on the dialog shell, hand-built frames 23 to 4; lead fixes: migration answers and Undo/Redo no longer hidden in More, live close button on package progress, library path column, package details, stale scene lines; simulator keys on the shell container). Lead: app 1092/1 (State, since fixed by W 5), 156 renders judged. Orchestrator: merge with v02 clean, check passed, all gates 0 (theme-check after rebuilding xtask), app tests on the merged tree (seat-eng, 4f363b61d): bin 1106 passed 0 failed, lib 9, plugin_watch 3 |
 
 ## Router suite runs (three only: baseline, stage A sign-off, stage B sign-off)
 
@@ -177,6 +191,7 @@ Since 2026-12-10 07:5x the orchestrator also runs `cargo test --workspace --no-f
 
 | Date | v02 head | check | cheap gates |
 | --- | --- | --- | --- |
+| 2026-12-12 16:49 full suite (seat-router, exit 0, no 77; the 16:23 try lost its ssh at 16:46 and was rerun) | a88102c63 (after W 5, A-3 3, A-3 4) | engine 2664, app 1104 + lib 9, ax 106, cli 77 + mcp 7, plugins 177, xtask 112, render 85, all other crates passed; 0 failed | first fully green suite of the release: the State size test passes since W 5 boxed Ui.inspect |
 | 2026-12-12 15:37 full suite (seat-router, exit 0, no 77) | 48a9bb13d (after T-C 8, R-1 3, T-C 9) | engine 2664, app 1090 passed 1 failed, ax 103, cli 76 + mcp 5, plugins 159, xtask 112, render 85, all other crates passed | app: stack_tests State size only (O-L's batch 3 pending) |
 | 2026-12-12 14:03 full suite (seat-app1, pc-sh with seat checks, exit 0, no 77) | 2f364c856 (after A-1 5, T-C 7) | engine 2653, app 1079 passed 1 failed, ax 99, cli 76 + mcp 5, plugins 157, xtask 112, render 85, all other crates passed | app: stack_tests State size only (O-L's fix being verified). A-1 5 and T-C 7 clean |
 | 2026-12-12 12:55 full suite (seat-app2) | 0ef1ed32f (after U-1 6, U-2 fix, U-3 1b) | engine 2647, app 1073 passed 1 failed, ax 98, cli 76 + mcp 5, plugins 156, xtask 112, render 85, all other crates passed | app: stack_tests State size only (O-L's fix pending). The two engine failures and the fit test of the 14:51 run are fixed |
@@ -254,7 +269,8 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | U1a | U-1 | Sonnet | L | 3 | merged | U-1 4 | done/U1a.md |
 | U1b | U-1 | Ember | L | 4 | merged | U-1 5 | done/U1b.md |
 | U1e | U-1 | Ember | M | 4 | merged | U-1 6 | done/U1e.md |
-| U1c | U-1 | Ember | L | 5 | todo | | |
+| U1f | U-1 | Ember | S | 4 | merged | U-1 7 | done/U1f.md |
+| U1c | U-1 | Ember | L | 5 | merged | U-1 7 | done/U1c.md |
 | U1d | U-1 | Ember | L | 6 | todo | | |
 | U2a | U-2 | Ember | M | 4 | todo | | |
 | U2b | U-2 | Ember | M | 4 | merged | U-2 1 | done/U2b.md |

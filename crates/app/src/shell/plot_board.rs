@@ -528,6 +528,9 @@ pub mod scenes {
         open(s);
         s.run_drc();
         s.wait_for_check();
+        if let Some(finished) = &mut s.checks.drc {
+            finished.seconds = 0.0;
+        }
     }
 
     pub fn pdf(s: &mut State) {
