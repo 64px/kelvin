@@ -335,13 +335,8 @@ fn progress_panel(p: &Pcm, c: &Colors) -> Option<El> {
     } else {
         "Package changes applied"
     };
-    let action = if progress.finished {
-        Button::new("Done").variant(ButtonVariant::Submit).control_size(ControlSize::Regular).on_press(|s: &mut State| s.pcm_finish_progress()).build(&p.kit).key("pcm-progress-close")
-    } else {
-        Button::new("Cancel").disabled(cancelling).control_size(ControlSize::Regular).on_press(|s: &mut State| s.pcm_cancel_apply()).build(&p.kit).key("pcm-progress-cancel")
-    };
     Some(col().key("pcm-progress-panel").w_full().shrink().border_sides([0.5, 0.0, 0.0, 0.0], c.rule).px(20.0).py(10.0).gap(6.0)
-        .child(row().items_center().child(text(title).font(ty::LABEL_STRONG).color(c.ink)).child(spacer()).child(action))
+        .child(text(title).font(ty::LABEL_STRONG).color(c.ink))
         .child(steps).children((progress.download_total > 0).then_some(downloading)).child(overall).child(reports))
 }
 
@@ -480,8 +475,10 @@ pub fn view(s: &State, p: &Pcm, window: [f32; 2]) -> El {
     let apply_label = if pending == 0 { "Apply Pending Changes".to_owned() } else { format!("Apply Pending Changes ({pending})") };
     let primary = if p.manage.is_some() {
         dialog_shell::Primary::Ready { key: "pcm-repository-save".to_owned(), label: "Save".to_owned(), press: State::pcm_manage_save }
-    } else if p.progress.is_some() {
+    } else if running {
         dialog_shell::Primary::None
+    } else if p.progress.is_some() {
+        dialog_shell::Primary::Ready { key: "pcm-progress-close".to_owned(), label: "Done".to_owned(), press: State::pcm_finish_progress }
     } else if pending == 0 {
         dialog_shell::Primary::Blocked { key: "pcm-apply".to_owned(), label: apply_label, reason: "No pending changes to apply.".to_owned() }
     } else {
@@ -490,13 +487,24 @@ pub fn view(s: &State, p: &Pcm, window: [f32; 2]) -> El {
     let discard = dialog_shell::Action::new("pcm-discard-all", "Discard Pending Changes", |s: &mut State, _tx| s.pcm_discard(None));
     let discard = if pending == 0 || running { discard.disabled("No pending changes to discard.") } else { discard };
     let footer = if p.progress.is_some() {
-        dialog_shell::Footer::Actions { summary, error, extra: Vec::new(), cancel: None, primary }
+        let cancel = running.then(|| {
+            let action = dialog_shell::Action::new("pcm-progress-cancel", "Cancel", |s: &mut State, _| s.pcm_cancel_apply());
+            if p.cancel.load(std::sync::atomic::Ordering::Relaxed) { action.disabled("Cancelling…") } else { action }
+        });
+        dialog_shell::Footer::Actions { summary, error, extra: cancel.into_iter().collect(), cancel: None, primary }
     } else if p.manage.is_some() {
         dialog_shell::Footer::Actions { summary: None, error: false, extra: Vec::new(), cancel: Some(("Cancel", State::pcm_manage_cancel)), primary }
     } else {
         dialog_shell::Footer::Actions { summary, error, extra: vec![discard], cancel: Some(("Close", State::close_pcm)), primary }
     };
-    dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer)
-        .children(layer)
-
+    let dialog = dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer).children(layer);
+    if running {
+        dialog.on_key(|s: &mut State, event, _| {
+            if event.key != rune::Key::Escape { return false; }
+            s.pcm_cancel_apply();
+            true
+        })
+    } else {
+        dialog
+    }
 }

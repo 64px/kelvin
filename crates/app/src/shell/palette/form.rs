@@ -1,6 +1,5 @@
 use kelvin_engine::core::args::schema;
 use std::path::Path;
-
 use kelvin_engine::core::{ArgDef, Call, CommandDef, CommandError, Diff, DocId, Engine, find_command};
 use kelvin_engine::libeval::numeric::NumericEvaluator;
 use kelvin_engine::properties::CoordType;
@@ -13,7 +12,6 @@ use serde_json::{Map, Value, json};
 
 use super::super::dialog_shell::{Primary, Spec, dialog_with};
 use super::form_footer::{footer, primary_of};
-use super::super::parts;
 use super::form_export;
 use super::form_import::{self, ImportDraft};
 use super::form_alternates::{self, AlternatesDraft};
@@ -22,7 +20,7 @@ pub use super::form_report::Details;
 use super::form_report::with_report;
 use super::super::model::{Units, field_length, length};
 use super::super::origin::OriginTransforms;
-use super::super::{PREVIEW, State, View};
+use super::super::{PREVIEW, State, View, parts};
 use kelvin_app::canvas::CANVAS_MARK;
 use crate::dialogs::{Dialog, Picker, Values};
 use crate::theme::{Colors, motion, radius, space, text as ty};
@@ -554,7 +552,8 @@ impl Form {
             own_steps: Vec::new(),
             applying: false,
             subject: String::new(),
-            effect: true, help: None,
+            effect: true,
+            help: None,
         }
     }
 
