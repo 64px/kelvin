@@ -44,6 +44,7 @@ pub struct Finished {
 pub struct RemoteSymbols {
     pub settings: RemoteProviderSettings,
     pub selected: Option<usize>,
+    hovered: Option<usize>,
     pub address: TextEdit,
     pub name: TextEdit,
     pub destination: TextEdit,
@@ -150,6 +151,9 @@ impl RemoteSymbols {
         self.global = settings.add_to_global_table;
         self.settings = settings;
         self.selected = (!self.settings.last_used_provider_id.is_empty()).then(|| self.settings.providers.iter().position(|entry| entry.provider_id == self.settings.last_used_provider_id)).flatten();
+        if self.selected.is_none() && !self.settings.providers.is_empty() {
+            self.selected = Some(0);
+        }
         self.edit_selected();
     }
 
@@ -170,6 +174,7 @@ impl State {
         let mut dialog = RemoteSymbols {
             settings: RemoteProviderSettings::default(),
             selected: None,
+            hovered: None,
             address: TextEdit::new(""),
             name: TextEdit::new(""),
             destination: TextEdit::new(""),
@@ -199,7 +204,10 @@ impl State {
 
     pub fn remote_symbols_select(&mut self, at: usize) {
         let dialog = panel(self);
-        dialog.selected = if dialog.selected == Some(at) || at >= dialog.settings.providers.len() { None } else { Some(at) };
+        if dialog.busy() || dialog.selected == Some(at) || at >= dialog.settings.providers.len() {
+            return;
+        }
+        dialog.selected = Some(at);
         dialog.row_notice = None;
         dialog.edit_selected();
     }
@@ -214,6 +222,9 @@ impl State {
 
     pub fn remote_symbols_add(&mut self) {
         let dialog = panel(self);
+        if dialog.busy() {
+            return;
+        }
         let address = dialog.address.text.trim().to_owned();
         if address.is_empty() {
             dialog.address_error = Some("Enter the address of the provider.".to_owned());
@@ -239,12 +250,15 @@ impl State {
 
     pub fn remote_symbols_remove(&mut self) {
         let dialog = panel(self);
+        if dialog.busy() {
+            return;
+        }
         let Some(at) = dialog.selected.filter(|at| *at < dialog.settings.providers.len()) else { return };
         let removed = dialog.settings.providers.remove(at).provider_id;
         if dialog.settings.last_used_provider_id == removed {
             dialog.settings.last_used_provider_id.clear();
         }
-        dialog.selected = None;
+        dialog.selected = dialog.settings.providers.len().checked_sub(1).map(|last| at.min(last));
         dialog.row_notice = None;
         dialog.edit_selected();
     }
@@ -295,6 +309,9 @@ impl State {
 
     pub fn remote_symbols_sign_out(&mut self) {
         let dialog = panel(self);
+        if dialog.busy() {
+            return;
+        }
         let Some(at) = dialog.selected.filter(|at| *at < dialog.settings.providers.len()) else { return };
         let id = dialog.settings.providers[at].provider_id.clone();
         let stored = dialog.tokens.load_tokens(&id, ACCOUNT);
@@ -320,12 +337,10 @@ impl State {
 
     pub fn remote_symbols_reset(&mut self) {
         let dialog = panel(self);
-        let providers = std::mem::take(&mut dialog.settings.providers);
-        let last = std::mem::take(&mut dialog.settings.last_used_provider_id);
-        let mut defaults = RemoteProviderSettings::default();
-        defaults.providers = providers;
-        defaults.last_used_provider_id = last;
-        dialog.apply(defaults);
+        let defaults = RemoteProviderSettings::default();
+        dialog.destination.replace_text(&defaults.destination_dir);
+        dialog.prefix.replace_text(&defaults.library_prefix);
+        dialog.global = defaults.add_to_global_table;
         dialog.destination_error = None;
         dialog.prefix_error = None;
     }
