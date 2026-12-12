@@ -278,6 +278,14 @@
         s.doc.agent.mode = AgentMode::Review;
     }
 
+    fn wait_for_script(s: &mut State) {
+        let started = std::time::Instant::now();
+        while s.native.running() && s.agents.pending.is_none() {
+            assert!(started.elapsed().as_secs() < 30);
+            s.plugins_poll();
+        }
+    }
+
     fn move_step(s: &mut State) {
         let answer = ask(s, "edit", json!({ "calls": [{ "command": "item.move", "args": { "ids": ["pcb:U1"], "dx": "1mm" } }] }));
         let reply = answer.recv_timeout(std::time::Duration::from_secs(5)).unwrap().unwrap();
@@ -330,8 +338,14 @@
         assert!(saved.recv().unwrap().is_err());
         assert_eq!(std::fs::read(&board).unwrap(), before);
         let saved = ask(&mut s, "save", json!({}));
+        let engine = s.engine.as_mut().unwrap();
+        engine.apply_batch(&[Call { command: "schematic.set_page_settings".into(), args: json!({ "title": "Changed during review" }) }]).unwrap();
         s.settle_proposal(true);
-        saved.recv().unwrap().unwrap();
+        assert!(matches!(saved.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty)));
+        assert_eq!(std::fs::read(&board).unwrap(), before, "a stale approval wrote a file");
+        assert!(s.doc.agent.proposal.as_ref().unwrap().commands.iter().any(|path| path.ends_with(".kicad_sch")));
+        s.settle_proposal(true);
+        saved.try_recv().unwrap().unwrap();
         assert_ne!(std::fs::read(&board).unwrap(), before, "the accepted save wrote the file");
         std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
     }
@@ -347,6 +361,11 @@
         let revision = s.engine.as_ref().unwrap().revision();
         let answer = ask(&mut s, "edit", json!({ "calls": [{ "command": "item.move", "args": { "ids": ["pcb:U1"], "dx": "1mm" } }] }));
         let refused = answer.try_recv().unwrap().expect_err("level read refuses the move");
+        assert!(refused.contains("needs level design"), "{refused}");
+        let code = "const u = kelvin.footprint('U1'); kelvin.apply('item.move', {ids:[u.id], dx:mm(1)})";
+        let answer = ask(&mut s, "execute", json!({ "code": code }));
+        wait_for_script(&mut s);
+        let refused = answer.try_recv().unwrap().expect_err("read also refuses an edit in a script");
         assert!(refused.contains("needs level design"), "{refused}");
         assert_eq!(s.engine.as_ref().unwrap().revision(), revision);
         assert!(s.agents.run_card.is_none() && s.agents.pending.is_none());
@@ -365,11 +384,7 @@
         s.keep_agent_run();
         let code = "const u = kelvin.footprint('U1'); kelvin.apply('item.move', {ids:[u.id], dx:mm(1)}); return u.reference";
         let answer = ask(&mut s, "execute", json!({ "code": code, "why": "Move U1" }));
-        let started = std::time::Instant::now();
-        while s.native.running() {
-            assert!(started.elapsed().as_secs() < 30);
-            s.plugins_poll();
-        }
+        wait_for_script(&mut s);
         assert!(s.agents.pending.is_none());
         answer.recv_timeout(std::time::Duration::from_secs(5)).unwrap().unwrap();
         assert_eq!(u1_x(&s), start + 2_000_000);
@@ -402,11 +417,7 @@
         let file = project.with_file_name("review.html");
         let code = "kelvin.export.ibom({file:'review.html'}); kelvin.apply('item.move', {ids: ['U1'], dx: mm(1)}); return 1;";
         let answer = ask(&mut s, "execute", json!({ "code": code }));
-        let started = std::time::Instant::now();
-        while s.native.running() && s.agents.pending.is_none() {
-            assert!(started.elapsed().as_secs() < 30);
-            s.plugins_poll();
-        }
+        wait_for_script(&mut s);
         assert!(s.agents.pending.is_some(), "{:?}", answer.try_recv());
         assert!(!file.exists(), "the export ran before approval");
         s.settle_proposal(false);
