@@ -1,19 +1,23 @@
 // Port of KiCad 10.0.8 3d-viewer/dialogs/dialog_export_3d_image.cpp: the size and the resolution of the exported 3D view.
 
-use rune::{El, Key, TextEdit, col, row, text};
-use rune_kit::{Kit, TextInput};
+use std::path::{Path, PathBuf};
 
-use super::export::Request;
-use crate::shell::State;
-use crate::shell::chrome::group_label;
+use kelvin_engine::settings::eda_3d_viewer_settings::Eda3dViewerSettings;
+use rune::{El, FileDialogOptions, Key, TextEdit, Tx, col, el, row, text};
+use rune_kit::{Checkbox, Kit, TextInput};
+
+use super::export::{Format, Request};
+use crate::shell::chrome::{Weight, button};
 use crate::shell::dialog_shell::{self, Body, Footer, Primary, Spec, Width};
+use crate::shell::feedback::Kind;
 use crate::shell::palette::form::chip;
-use crate::theme::{Colors, kit, space, text as ty};
+use crate::shell::{State, checks, model::Severity, parts};
+use crate::theme::{Colors, kit, space, step, text as ty};
 
 const TITLE: &str = "Export 3D View";
-const WIDTH: f32 = 460.0;
-const LABEL_W: f32 = 110.0;
-const FIELD_W: f32 = 120.0;
+const WIDTH: f32 = 520.0;
+const LABEL_W: f32 = 76.0;
+const FIELD_W: f32 = 104.0;
 const SIZE_UNITS: [&str; 4] = ["pixels", "%", "mm", "in"];
 const RESOLUTION_UNITS: [&str; 2] = ["pixels/in", "pixels/mm"];
 const PIXELS: i32 = 0;
@@ -24,6 +28,7 @@ const PIXELS_PER_MM: i32 = 1;
 
 pub struct ExportDialog {
     pub(crate) kit: Kit,
+    destination: TextEdit,
     width: TextEdit,
     height: TextEdit,
     x_resolution: TextEdit,
@@ -41,6 +46,10 @@ fn number(edit: &TextEdit) -> Option<f64> {
 
 fn rounded(value: f64, digits: usize) -> String {
     format!("{value:.digits$}")
+}
+
+fn resolution(value: f64, units: i32) -> TextEdit {
+    TextEdit::new(rounded(value, if units == PIXELS_PER_MM { 3 } else { 0 }))
 }
 
 fn rounded_value(value: f64, digits: usize) -> f64 {
@@ -63,21 +72,40 @@ fn get_pixel_size(original: [u32; 2], width: f64, height: f64, x_resolution: f64
 }
 
 impl ExportDialog {
-    pub fn new(canvas: [u32; 2], width: i32, height: i32, x_resolution: f64, y_resolution: f64, size_units: i32, resolution_units: i32, lock_aspect_ratio: bool, kit: Kit) -> ExportDialog {
-        let width = if width > 0 { width } else { canvas[0] as i32 };
-        let height = if height > 0 { height } else { canvas[1] as i32 };
+    fn new(canvas: [u32; 2], destination: &Path, cfg: &Eda3dViewerSettings, kit: Kit) -> ExportDialog {
+        let width = if cfg.export_image_width > 0 { cfg.export_image_width } else { canvas[0] as i32 };
+        let height = if cfg.export_image_height > 0 { cfg.export_image_height } else { canvas[1] as i32 };
+        let resolution_units = cfg.export_image_resolution_units.clamp(0, 1);
         ExportDialog {
             kit,
+            destination: TextEdit::new(destination.display().to_string()),
             width: TextEdit::new(rounded(f64::from(width), 0)),
             height: TextEdit::new(rounded(f64::from(height), 0)),
-            x_resolution: TextEdit::new(rounded(x_resolution, 3)),
-            y_resolution: TextEdit::new(rounded(y_resolution, 3)),
-            size_units,
+            x_resolution: resolution(cfg.export_image_x_resolution, resolution_units),
+            y_resolution: resolution(cfg.export_image_y_resolution, resolution_units),
+            size_units: cfg.export_image_size_units.clamp(0, 3),
             resolution_units,
-            lock_aspect_ratio,
+            lock_aspect_ratio: cfg.export_image_lock_aspect_ratio,
             aspect_ratio: f64::from(width) / f64::from(height),
             original: canvas,
         }
+    }
+
+    fn path(&self) -> &Path {
+        Path::new(self.destination.text.trim())
+    }
+
+    fn has_filename(&self) -> bool {
+        self.path().file_name().is_some() && !self.destination.text.trim().ends_with(std::path::is_separator)
+    }
+
+    fn set_format(&mut self, format: Format) {
+        let extension = match format {
+            Format::Png => "png",
+            Format::Jpeg => "jpg",
+        };
+        let path = if self.has_filename() { self.path().with_extension(extension) } else { self.path().join("board").with_extension(extension) };
+        self.destination = TextEdit::new(path.display().to_string());
     }
 
     fn values(&self) -> Option<[f64; 4]> {
@@ -89,9 +117,23 @@ impl ExportDialog {
         Some(get_pixel_size(self.original, width, height, pixels_per_inch(x, self.resolution_units), pixels_per_inch(y, self.resolution_units), self.size_units))
     }
 
-    fn valid_size(&self) -> Option<[u32; 2]> {
-        let [width, height] = self.pixel_size()?;
-        (width >= 1 && height >= 1).then_some([width as u32, height as u32])
+    fn output(&self) -> Result<([u32; 2], PathBuf), &'static str> {
+        let path = self.path();
+        if !self.has_filename() {
+            return Err("Enter a filename.");
+        }
+        Format::of(path).ok_or("Use .png, .jpg or .jpeg.")?;
+        let [width, height] = self.pixel_size().ok_or("Enter numbers.")?;
+        if !(1..=i64::from(i32::MAX)).contains(&width) || !(1..=i64::from(i32::MAX)).contains(&height) {
+            return Err("Enter a valid size.");
+        }
+        let path = if path.extension().is_none() { path.with_extension("png") } else { path.to_owned() };
+        Ok(([width as u32, height as u32], path))
+    }
+
+    fn changes_aspect(&self, [width, height]: [u32; 2]) -> bool {
+        let [w, h] = self.original.map(u64::from);
+        (u64::from(width) * h).abs_diff(u64::from(height) * w) > w.max(h) / 2
     }
 
     fn width_changed(&mut self) {
@@ -139,8 +181,8 @@ impl ExportDialog {
         }
         let Some([_, _, x, y]) = self.values() else { return };
         let factor = if to == PIXELS_PER_MM { 1.0 / 25.4 } else { 25.4 };
-        self.x_resolution = TextEdit::new(rounded(x * factor, 3));
-        self.y_resolution = TextEdit::new(rounded(y * factor, 3));
+        self.x_resolution = resolution(x * factor, to);
+        self.y_resolution = resolution(y * factor, to);
     }
 }
 
@@ -151,18 +193,10 @@ fn dialog(s: &mut State) -> &mut ExportDialog {
 impl State {
     pub fn open_export_dialog(&mut self) {
         let canvas = [self.viewer3d.camera.window_size[0].max(1) as u32, self.viewer3d.camera.window_size[1].max(1) as u32];
-        let cfg = &self.viewer3d.cfg;
-        let dialog = ExportDialog::new(
-            canvas,
-            cfg.export_image_width,
-            cfg.export_image_height,
-            cfg.export_image_x_resolution,
-            cfg.export_image_y_resolution,
-            cfg.export_image_size_units.clamp(0, 3),
-            cfg.export_image_resolution_units.clamp(0, 1),
-            cfg.export_image_lock_aspect_ratio,
-            kit(&self.theme.c),
-        );
+        let destination = self.engine.as_ref().and_then(|engine| {
+            engine.project.as_ref().map(|project| &project.path).or_else(|| engine.design().board.as_ref().map(|(path, _)| path))
+        }).map_or_else(|| PathBuf::from("board.png"), |path| path.with_extension("png"));
+        let dialog = ExportDialog::new(canvas, &destination, &self.viewer3d.cfg, kit(&self.theme.c));
         self.viewer3d.export_dialog = Some(Box::new(dialog));
         self.ui.palette_open = false;
     }
@@ -173,7 +207,7 @@ impl State {
 
     pub fn export_dialog_ok(&mut self) {
         let Some(dialog) = self.viewer3d.export_dialog.take() else { return };
-        let (Some(size), Some([_, _, x, y])) = (dialog.valid_size(), dialog.values()) else {
+        let (Ok((size, path)), Some([_, _, x, y])) = (dialog.output(), dialog.values()) else {
             self.viewer3d.export_dialog = Some(dialog);
             return;
         };
@@ -186,12 +220,17 @@ impl State {
         cfg.export_image_resolution_units = dialog.resolution_units;
         cfg.export_image_lock_aspect_ratio = dialog.lock_aspect_ratio;
         self.save_viewer3d_settings();
-        self.request_3d_export(Request::File(size));
+        let path = match &self.engine {
+            Some(engine) if path.is_relative() => engine.design().dir.join(path),
+            _ => path,
+        };
+        self.request_3d_export(Request::File(size, path));
     }
 }
 
 fn labelled(c: &Colors, label: &'static str, control: El) -> El {
-    row().gap(12.0).items_center().px(space::ROW_PAD).min_h(32.0).child(row().w(LABEL_W).items_center().child(text(label).font(ty::LABEL).color(c.ink))).child(control)
+    let label = text(label).w(LABEL_W).font(ty::LABEL).color(c.ink_muted);
+    parts::field_row(label, control, false).min_h(space::ROW_H)
 }
 
 fn field(d: &ExportDialog, key: &'static str, label: &'static str, edit: fn(&mut State) -> &mut TextEdit, changed: fn(&mut State)) -> El {
@@ -201,7 +240,7 @@ fn field(d: &ExportDialog, key: &'static str, label: &'static str, edit: fn(&mut
         "export3d-x-resolution" => &d.x_resolution,
         _ => &d.y_resolution,
     };
-    TextInput::new(source).width(Some(FIELD_W)).label(label).text_style(ty::LABEL).height(28.0).on_edit(edit).on_change(move |s: &mut State, _| changed(s)).build(&d.kit).key(key)
+    TextInput::new(source).width(Some(FIELD_W)).label(label).text_style(ty::FIGURE).height(space::FIELD_H).on_edit(edit).on_change(move |s: &mut State, _| changed(s)).build(&d.kit).key(key)
 }
 
 fn choices(c: &Colors, key: &'static str, label: &'static str, names: &'static [&'static str], now: i32, pick: fn(&mut State, i32)) -> El {
@@ -210,36 +249,76 @@ fn choices(c: &Colors, key: &'static str, label: &'static str, names: &'static [
     )
 }
 
+fn choose_folder(s: &mut State, tx: &mut Tx) {
+    let d = dialog(s);
+    let path = d.path();
+    let (directory, name) = match path.file_name().filter(|_| d.has_filename()) {
+        Some(name) => (path.parent().map(Path::to_path_buf), name.to_owned()),
+        None => (Some(path.to_owned()), "board.png".into()),
+    };
+    let options = FileDialogOptions { title: "Choose destination folder".into(), directory, ..Default::default() };
+    tx.open_folder(options, move |s: &mut State, result, _| match result {
+        Ok(Some(folder)) => {
+            if let Some(d) = &mut s.viewer3d.export_dialog {
+                d.destination = TextEdit::new(folder.join(name).display().to_string());
+            }
+        }
+        Ok(None) => {}
+        Err(error) => s.say(Kind::Refusal { near: None }, "Can’t open the folder picker", format!("Enter the destination path instead. {error}")),
+    });
+}
+
+fn destination_fields(d: &ExportDialog, c: &Colors) -> El {
+    let path = TextInput::new(&d.destination)
+        .label("Destination").width(None).height(space::FIELD_H).text_style(ty::LABEL)
+        .on_edit(|s: &mut State| &mut dialog(s).destination)
+        .build(&d.kit).key("export3d-destination").help(d.destination.text.clone());
+    let browse = button(&d.kit, "export3d-folder", "Browse…", Weight::Secondary).h(space::BUTTON_H).on_press_tx(choose_folder);
+    let destination = row().grow(1.0).min_w(0.0).items_center().gap(space::BUTTON_GAP)
+        .child(el().grow(1.0).min_w(0.0).child(path))
+        .child(browse);
+    let formats = row().role("radiogroup").label("Format").gap(step::S1H).children([Format::Png, Format::Jpeg].map(|format| {
+        chip(format!("export3d-format-{}", format.name()), format.name().to_owned(), Format::of(d.path()) == Some(format), c)
+            .on_press(move |s: &mut State| dialog(s).set_format(format))
+    }));
+    col().gap(step::S1).child(labelled(c, "Destination", destination)).child(labelled(c, "Format", formats))
+}
+
 pub fn view(s: &State, window: [f32; 2]) -> Option<El> {
     let d = s.viewer3d.export_dialog.as_ref()?;
     let c = &s.theme.c;
-    let size = match d.pixel_size() {
-        Some([width, height]) => format!("{width} × {height} pixels"),
-        None => "Enter numbers.".to_owned(),
-    };
-    let lock = chip("export3d-lock".to_owned(), "Lock aspect ratio".to_owned(), d.lock_aspect_ratio, c).on_press(|s: &mut State| dialog(s).lock_toggled());
+    let output = d.output();
+    let warning = output.as_ref().is_ok_and(|(size, _)| d.changes_aspect(*size)).then(|| {
+        row().gap(space::ROW_PAD).items_center().role("status")
+            .child(checks::severity_mark(Severity::Warning, c))
+            .child(text("Width and height scale differently from the 3D view.").font(ty::LABEL).color(c.warning))
+    });
+    let lock = Checkbox::new(d.lock_aspect_ratio).label("Lock aspect ratio")
+        .on_toggle(|s: &mut State| dialog(s).lock_toggled()).build(&d.kit).key("export3d-lock");
+    let line = || row().gap(space::ROW_PAD).items_center().grow(1.0).min_w(0.0);
     let size_section = col()
-        .gap(4.0)
-        .child(group_label(c, "Image Size"))
-        .child(labelled(c, "Width:", row().gap(8.0).items_center().child(field(d, "export3d-width", "Width", |s| &mut dialog(s).width, |s| dialog(s).width_changed())).child(choices(c, "export3d-size-unit", "Size units", &SIZE_UNITS, d.size_units, |s, index| {
+        .gap(step::S1)
+        .child(parts::section_heading(c, "Image size"))
+        .child(labelled(c, "Width", line().child(field(d, "export3d-width", "Width", |s| &mut dialog(s).width, |s| dialog(s).width_changed())).child(choices(c, "export3d-size-unit", "Size units", &SIZE_UNITS, d.size_units, |s, index| {
             let dialog = dialog(s);
             let from = dialog.size_units;
             dialog.size_units = index;
             dialog.convert_size_units(from, index);
         }))))
-        .child(labelled(c, "Height:", row().gap(8.0).items_center().child(field(d, "export3d-height", "Height", |s| &mut dialog(s).height, |s| dialog(s).height_changed())).child(lock)))
-        .child(row().px(space::ROW_PAD).child(text(size).font(ty::LABEL).color(c.ink_muted)));
+        .child(labelled(c, "Height", line().child(field(d, "export3d-height", "Height", |s| &mut dialog(s).height, |s| dialog(s).height_changed())).child(lock)))
+        .children(warning);
     let resolution_section = col()
-        .gap(4.0)
-        .child(group_label(c, "Resolution"))
-        .child(labelled(c, "X resolution:", row().gap(8.0).items_center().child(field(d, "export3d-x-resolution", "X resolution", |s| &mut dialog(s).x_resolution, |_| {})).child(choices(c, "export3d-resolution-unit", "Resolution units", &RESOLUTION_UNITS, d.resolution_units, |s, index| {
+        .gap(step::S1)
+        .child(parts::section_heading(c, "Resolution"))
+        .child(labelled(c, "Horizontal", line().child(field(d, "export3d-x-resolution", "X resolution", |s| &mut dialog(s).x_resolution, |_| {})).child(choices(c, "export3d-resolution-unit", "Resolution units", &RESOLUTION_UNITS, d.resolution_units, |s, index| {
             let dialog = dialog(s);
             let from = dialog.resolution_units;
             dialog.resolution_units = index;
             dialog.convert_resolution_units(from, index);
         }))))
-        .child(labelled(c, "Y resolution:", field(d, "export3d-y-resolution", "Y resolution", |s| &mut dialog(s).y_resolution, |_| {})));
-    let content = col().w_full().py(8.0).gap(12.0).child(size_section).child(resolution_section);
+        .child(labelled(c, "Vertical", field(d, "export3d-y-resolution", "Y resolution", |s| &mut dialog(s).y_resolution, |_| {})));
+    let content = col().w_full().padding(space::DIALOG_PAD).gap(step::S3)
+        .child(destination_fields(d, c)).child(size_section).child(resolution_section);
     let spec = Spec {
         key: "export3d",
         scrim: "export3d-scrim",
@@ -253,20 +332,21 @@ pub fn view(s: &State, window: [f32; 2]) -> Option<El> {
         click_outside: false,
         close: Some(State::close_export_dialog),
     };
-    let primary = match (d.valid_size(), d.pixel_size()) {
-        (Some(_), _) => Primary::Ready { key: "export3d-ok".to_owned(), label: "OK".to_owned(), press: State::export_dialog_ok },
-        (None, None) => Primary::Blocked { key: "export3d-ok".to_owned(), label: "OK".to_owned(), reason: "Enter numbers.".to_owned() },
-        (None, Some(_)) => Primary::Blocked { key: "export3d-ok".to_owned(), label: "OK".to_owned(), reason: "Enter a valid size.".to_owned() },
+    let key = "export3d-ok".to_owned();
+    let label = Format::of(d.path()).map_or_else(|| "Export".to_owned(), |format| format!("Export {}", format.name()));
+    let (primary, summary) = match output {
+        Ok(([width, height], _)) => (Primary::Ready { key, label, press: State::export_dialog_ok }, Some(format!("{width} × {height} pixels"))),
+        Err(reason) => (Primary::Blocked { key, label, reason: reason.to_owned() }, None),
     };
     let footer = Footer::Actions {
-        summary: None,
+        summary,
         error: false,
         extra: Vec::new(),
         cancel: Some(("Cancel", State::close_export_dialog)),
         primary,
     };
     Some(dialog_shell::dialog(s, window, spec, Body::Scroll(content), footer).on_key(|s: &mut State, ev, tx| {
-        let ok = ev.key == Key::Enter && s.viewer3d.export_dialog.as_ref().is_some_and(|d| d.valid_size().is_some());
+        let ok = ev.key == Key::Enter && s.viewer3d.export_dialog.as_ref().is_some_and(|d| d.output().is_ok());
         if ok {
             tx.instant();
             s.export_dialog_ok();
@@ -292,20 +372,24 @@ mod tests {
     #[test]
     fn the_lock_keeps_the_aspect_ratio_and_a_change_of_units_keeps_the_size() {
         let state = crate::shell::State::blank();
-        let mut d = ExportDialog::new([1000, 500], 0, 0, 300.0, 300.0, PIXELS, 0, true, kit(&state.theme.c));
-        assert_eq!((d.width.text.as_str(), d.height.text.as_str(), d.x_resolution.text.as_str()), ("1000", "500", "300.000"));
+        let mut d = ExportDialog::new([1000, 500], Path::new("board.png"), &Eda3dViewerSettings::default(), kit(&state.theme.c));
+        assert_eq!((d.width.text.as_str(), d.height.text.as_str(), d.x_resolution.text.as_str()), ("1000", "500", "300"));
         d.width = TextEdit::new("2000");
         d.width_changed();
         assert_eq!(d.height.text, "1000");
+        assert!(!d.changes_aspect(d.output().unwrap().0));
         d.lock_toggled();
         d.height = TextEdit::new("300");
         d.height_changed();
         assert_eq!(d.width.text, "2000", "an unlocked height leaves the width");
+        assert!(d.changes_aspect(d.output().unwrap().0), "2000 by 300 no longer matches the 2:1 view");
         d.lock_toggled();
         assert_eq!(d.aspect_ratio, 2000.0 / 300.0, "locking again takes the ratio of the fields");
         d.convert_size_units(PIXELS, MM);
         assert_eq!(d.width.text, "169");
         d.convert_resolution_units(0, PIXELS_PER_MM);
         assert_eq!(d.x_resolution.text, "11.811");
+        d.convert_resolution_units(PIXELS_PER_MM, 0);
+        assert_eq!(d.x_resolution.text, "300");
     }
 }

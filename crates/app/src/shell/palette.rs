@@ -531,12 +531,27 @@ fn label(hit: &Hit, c: &Colors) -> El {
 
 fn item(s: &State, hit: &Hit, index: usize, c: &Colors) -> El {
     let keys = match &hit.target {
+        Target::Command(a @ Action::V3dViewportSwitcher) => {
+            let chords = s.keymap.binding(*a).keys.chords();
+            Some(row().items_center().gap(space::ROW_PAD).children(chords.iter().enumerate().flat_map(|(i, chord)| {
+                let or = (i > 0).then(|| text("or").font(ty::LABEL).color(c.ink_muted));
+                or.into_iter().chain([caps(c, &chord.keycaps_on(rune::KeyPlatform::current()))])
+            })))
+        }
         Target::Command(a) => Some(caps(c, &s.keymap.caps(*a))),
         Target::Menu(name) if s.keymap.preset == Preset::KiCad => Some(caps(c, &kicad_caps(name))),
         _ => None,
     };
     let off = hit.disabled.is_some();
-    row().key(format!("hit{index}"))
+    let grid = match hit.target {
+        Target::Command(action) if super::viewer3d::grid_type_of(action).is_some() => s.viewer3d_checked(action),
+        _ => None,
+    };
+    let mark = match grid {
+        Some(active) => icon(&rune_kit::glyphs::CHECK_SMALL, 16.0).color(c.ink).opacity(if active { 1.0 } else { 0.0 }),
+        None => icon(glyph_for(s, &hit.target), 16.0).color(if off { c.disabled_ink } else { c.ink_muted }),
+    };
+    let line = row().key(format!("hit{index}"))
         .h(ITEM_H)
         .px(12.0)
         .gap(12.0)
@@ -548,10 +563,17 @@ fn item(s: &State, hit: &Hit, index: usize, c: &Colors) -> El {
             s.ui.palette_index = index;
             activate(s, tx);
         })
-        .child(icon(glyph_for(s, &hit.target), 16.0).color(if off { c.disabled_ink } else { c.ink_muted }))
+        .child(mark)
         .child(el().grow(1.0).min_w(0.0).child(label(hit, c)))
-        .child(text(hit.meta.clone()).font(ty::LABEL).color(if off { c.disabled_ink } else { c.ink_muted }).max_w(if off { 260.0 } else { 320.0 }).truncate())
-        .children(keys.map(|k| row().w(84.0).justify_end().child(k)))
+        .children((grid.is_none() || off).then(|| {
+            let meta = text(hit.meta.clone()).font(ty::LABEL).color(if off { c.disabled_ink } else { c.ink_muted }).max_w(if off { 260.0 } else { 320.0 });
+            super::chrome::cut(meta, &hit.meta, super::chrome::Cut::Tail)
+        }))
+        .children(keys.map(|k| row().min_w(84.0).justify_end().child(k)));
+    match grid {
+        Some(active) => line.role("radio").label(hit.label.clone()).checked(active),
+        None => line,
+    }
 }
 
 pub fn activate(s: &mut State, tx: &mut Tx) {
