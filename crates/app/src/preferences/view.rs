@@ -338,7 +338,7 @@ fn layer_names(p: &Preferences, c: &Colors) -> El {
             .text_style(ty::LABEL)
             .height(28.0)
             .on_edit(move |s: &mut State| &mut s.preferences.as_mut().expect("open").layer_name_edits[index].1)
-            .on_change(move |s: &mut State, _| s.layer_name_edited(index))
+            .on_change(move |s: &mut State, _| s.layer_name_edited())
             .build(&p.kit)
             .key(format!("preferences-layer-name-{index}"));
         row().h(ROW_H).gap(10.0).px(12.0).items_center()
@@ -501,7 +501,7 @@ pub fn view(s: &State, p: &Preferences, window: [f32; 2]) -> El {
     } else {
         (p.notice.map(str::to_owned), false)
     };
-    let primary = if p.invalid.is_empty() {
+    let primary = if p.invalid.is_empty() && p.layer_name_error.is_none() {
         dialog_shell::Primary::Ready { key: "preferences-ok".to_owned(), label: "OK".to_owned(), press: State::preferences_ok }
     } else {
         dialog_shell::Primary::Blocked { key: "preferences-ok".to_owned(), label: "OK".to_owned(), reason: p.invalid_message() }

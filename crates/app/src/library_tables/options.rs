@@ -28,7 +28,7 @@ const CADSTAR_CHOICES: [Choice; 2] = [
     ("fplib", "Name of the footprint library related to the symbols in this library. You should create a separate entry for the CADSTAR PCB Archive (*.cpa) file in the footprint library tables. If none specified, 'cadstarpcblib' is assumed."),
 ];
 
-const INITIAL_HELP: &str = "Select an option in the list. Its row opens on the right, bound to that option.";
+const INITIAL_HELP: &str = "Select an option to edit its value.";
 const ROW_H: f32 = 36.0;
 const SECTION_H: f32 = 248.0;
 
@@ -91,8 +91,8 @@ impl State {
 
     pub fn options_choose(&mut self, choice: usize) {
         let Some(options) = panel(self).options.as_mut() else { return };
-        options.choice = Some(choice);
         let Some(&(name, _)) = options.choices.get(choice) else { return };
+        options.choice = Some(choice);
         let at = options.rows.iter().position(|cells| cells[0].text.trim() == name).unwrap_or_else(|| {
             options.rows.push([rune::TextEdit::new(name), rune::TextEdit::new("")]);
             options.rows.len() - 1
@@ -103,11 +103,13 @@ impl State {
     pub fn options_select(&mut self, row: usize) {
         if let Some(options) = panel(self).options.as_mut() {
             options.selected = Some(row);
+            options.choice = options.choices.iter().position(|(name, _)| *name == options.rows[row][0].text.trim());
         }
     }
 
     pub fn options_add_row(&mut self) {
         if let Some(options) = panel(self).options.as_mut() {
+            options.choice = None;
             options.rows.push([rune::TextEdit::new(""), rune::TextEdit::new("")]);
             options.selected = Some(options.rows.len() - 1);
         }
@@ -117,6 +119,7 @@ impl State {
         let Some(options) = panel(self).options.as_mut() else { return };
         let Some(row) = options.selected.filter(|row| *row < options.rows.len()) else { return };
         options.rows.remove(row);
+        options.choice = None;
         options.selected = (!options.rows.is_empty()).then(|| row.min(options.rows.len() - 1));
     }
 
@@ -124,9 +127,6 @@ impl State {
         panel(self).options = None;
     }
 
-    pub fn options_ok(&mut self) {
-        flush(panel(self));
-    }
 }
 
 pub fn flush(tables: &mut LibraryTables) {
@@ -189,14 +189,14 @@ fn choice_row(c: &Colors, options: &Options, index: usize) -> El {
         .on_press(move |s: &mut State| s.options_choose(index))
 }
 
-fn choices_pane(p: &LibraryTables, c: &Colors, options: &Options) -> El {
+fn choices_pane(c: &Colors, options: &Options) -> El {
     let help = options.choice.and_then(|choice| options.choices.get(choice)).map_or(INITIAL_HELP, |choice| choice.1);
     let list = col().gap(2.0).children((0..options.choices.len()).map(|index| choice_row(c, options, index)));
     col().w(300.0)
         .shrink()
         .gap(8.0)
         .child(group_label(c, "Option Choices"))
-        .child(list)
+        .child(list.grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }))
         .child(text(help).font(ty::LABEL).color(c.ink_muted).wrap())
 }
 
@@ -235,5 +235,5 @@ pub fn section(p: &LibraryTables, c: &Colors) -> El {
         .px(16.0)
         .py(8.0)
         .child(head)
-        .child(row().w_full().grow(1.0).min_h(0.0).gap(16.0).child(choices_pane(p, c, options)).child(grid_pane(p, c, options)))
+        .child(row().w_full().grow(1.0).min_h(0.0).gap(16.0).children((!options.choices.is_empty()).then(|| choices_pane(c, options))).child(grid_pane(p, c, options)))
 }

@@ -306,7 +306,7 @@ fn progress_panel(p: &Pcm, c: &Colors) -> Option<El> {
     let finished = progress.steps.iter().filter(|(_, step)| matches!(step, Step::Done | Step::Failed | Step::Cancelled)).count();
     let fraction = finished as f32 / total as f32;
     let failed = progress.steps.iter().any(|(_, step)| matches!(step, Step::Failed));
-    let mut steps = col().gap(4.0);
+    let mut steps = col().max_h(96.0).scroll(ScrollSpec { stick_bottom: false }).gap(4.0);
     for (name, step) in &progress.steps {
         let (mark, ink) = match step {
             Step::Waiting => ("Waiting\u{2026}", c.ink_muted),
@@ -320,19 +320,29 @@ fn progress_panel(p: &Pcm, c: &Colors) -> Option<El> {
     let download_fraction = if progress.download_total == 0 { 0.0 } else { progress.downloaded as f32 / progress.download_total as f32 };
     let download_text = if progress.download_total == 0 { "No download in progress".to_owned() } else { format!("Downloaded {}/{} kB", (progress.downloaded + 999) / 1000, (progress.download_total + 999) / 1000) };
     let downloading = row().gap(12.0).items_center().child(text(download_text).font(ty::FIGURE).color(c.ink_muted).w(220.0).shrink()).child(gauge(c, "pcm-download-fill", download_fraction, c.accent));
-    let overall = row().gap(12.0).items_center().child(text(format!("{finished}/{total} applied")).font(ty::LABEL).color(c.ink_muted).w(220.0).shrink()).child(gauge(c, "pcm-progress-fill", fraction, if failed { c.error } else { c.accent }));
+    let overall = row().gap(12.0).items_center().child(text(format!("{finished}/{total} processed")).font(ty::LABEL).color(c.ink_muted).w(220.0).shrink()).child(gauge(c, "pcm-progress-fill", fraction, if failed { c.error } else { c.accent }));
     let reports = col().key("pcm-reports").max_h(120.0).scroll(ScrollSpec { stick_bottom: true }).scroll_edge_fade(24.0).gap(2.0).children(progress.reports.iter().map(|report| match report {
         kelvin_engine::project::archiver::Report::Info(message) => text(message.clone()).font(ty::LABEL).color(c.ink_muted).wrap(),
         kelvin_engine::project::archiver::Report::Error(message) => text(error_words(p, message)).font(ty::LABEL).color(c.error).wrap(),
     }));
-    let action = if progress.finished {
-        Button::new("Close").variant(ButtonVariant::Submit).control_size(ControlSize::Regular).on_press(|s: &mut State| s.pcm_finish_progress()).build(&p.kit).key("pcm-progress-close")
+    let cancelling = p.cancel.load(std::sync::atomic::Ordering::Relaxed);
+    let title = if !progress.finished {
+        if cancelling { "Cancelling…" } else { "Applying package changes" }
+    } else if failed {
+        "Some package changes failed"
+    } else if progress.steps.iter().any(|(_, step)| *step == Step::Cancelled) {
+        "Package changes cancelled"
     } else {
-        Button::new("Cancel").control_size(ControlSize::Regular).on_press(|s: &mut State| s.pcm_cancel_apply()).build(&p.kit).key("pcm-progress-cancel")
+        "Package changes applied"
+    };
+    let action = if progress.finished {
+        Button::new("Done").variant(ButtonVariant::Submit).control_size(ControlSize::Regular).on_press(|s: &mut State| s.pcm_finish_progress()).build(&p.kit).key("pcm-progress-close")
+    } else {
+        Button::new("Cancel").disabled(cancelling).control_size(ControlSize::Regular).on_press(|s: &mut State| s.pcm_cancel_apply()).build(&p.kit).key("pcm-progress-cancel")
     };
     Some(col().key("pcm-progress-panel").w_full().shrink().border_sides([0.5, 0.0, 0.0, 0.0], c.rule).px(20.0).py(10.0).gap(6.0)
-        .child(row().items_center().child(text("Applying package changes").font(ty::LABEL_STRONG).color(c.ink)).child(spacer()).child(action))
-        .child(steps).child(downloading).child(overall).child(reports))
+        .child(row().items_center().child(text(title).font(ty::LABEL_STRONG).color(c.ink)).child(spacer()).child(action))
+        .child(steps).children((progress.download_total > 0).then_some(downloading)).child(overall).child(reports))
 }
 
 fn package_name(p: &Pcm, identifier: &str) -> String {
@@ -433,6 +443,7 @@ fn manage_panel(p: &Pcm, m: &Manage, c: &Colors) -> El {
 
 pub fn view(s: &State, p: &Pcm, window: [f32; 2]) -> El {
     let c = &s.theme.c;
+    if let Some(confirm) = confirm_close(s, p, c, window) { return confirm; }
     let mut layer = Vec::new();
     let running = p.progress.as_ref().is_some_and(|progress| !progress.finished);
     let right = col().grow(1.0).min_w(0.0).min_h(0.0).h_full().children(pending_list(p, c)).child(details(p, c));
@@ -441,8 +452,8 @@ pub fn view(s: &State, p: &Pcm, window: [f32; 2]) -> El {
     let list_w = LIST_W.min(w - SIDE_W - DETAILS_W);
     let body = row().grow(1.0).min_h(0.0).child(categories(p, c).h_full()).child(list(p, c).w(list_w).h_full()).child(right);
     let bar = toolbar(p, c, &mut layer);
-    let bar = if running { bar.inert() } else { bar };
-    let body = if running { body.inert() } else { body };
+    let bar = if p.progress.is_some() { bar.inert() } else { bar };
+    let body = if p.progress.is_some() { body.inert() } else { body };
     let content = match &p.manage {
         Some(manage) => col().w_full().h_full().min_h(0.0).child(manage_panel(p, manage, c)),
         None => col().w_full().h_full().min_h(0.0).child(bar).child(body).children(progress_panel(p, c)),
@@ -458,7 +469,7 @@ pub fn view(s: &State, p: &Pcm, window: [f32; 2]) -> El {
         height_hint: Some(HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H),
         top: None,
         click_outside: false,
-        close: Some(State::close_pcm),
+        close: if running { None } else if p.progress.is_some() { Some(State::pcm_finish_progress) } else { Some(State::close_pcm) },
     };
     let (summary, error) = match &p.status {
         Some((text, error)) => (Some(text.clone()), *error),
@@ -469,8 +480,8 @@ pub fn view(s: &State, p: &Pcm, window: [f32; 2]) -> El {
     let apply_label = if pending == 0 { "Apply Pending Changes".to_owned() } else { format!("Apply Pending Changes ({pending})") };
     let primary = if p.manage.is_some() {
         dialog_shell::Primary::Ready { key: "pcm-repository-save".to_owned(), label: "Save".to_owned(), press: State::pcm_manage_save }
-    } else if running {
-        dialog_shell::Primary::Blocked { key: "pcm-apply".to_owned(), label: apply_label, reason: "The package changes are still being applied.".to_owned() }
+    } else if p.progress.is_some() {
+        dialog_shell::Primary::None
     } else if pending == 0 {
         dialog_shell::Primary::Blocked { key: "pcm-apply".to_owned(), label: apply_label, reason: "No pending changes to apply.".to_owned() }
     } else {
@@ -478,12 +489,14 @@ pub fn view(s: &State, p: &Pcm, window: [f32; 2]) -> El {
     };
     let discard = dialog_shell::Action::new("pcm-discard-all", "Discard Pending Changes", |s: &mut State, _tx| s.pcm_discard(None));
     let discard = if pending == 0 || running { discard.disabled("No pending changes to discard.") } else { discard };
-    let footer = if p.manage.is_some() {
+    let footer = if p.progress.is_some() {
+        dialog_shell::Footer::Actions { summary, error, extra: Vec::new(), cancel: None, primary }
+    } else if p.manage.is_some() {
         dialog_shell::Footer::Actions { summary: None, error: false, extra: Vec::new(), cancel: Some(("Cancel", State::pcm_manage_cancel)), primary }
     } else {
         dialog_shell::Footer::Actions { summary, error, extra: vec![discard], cancel: Some(("Close", State::close_pcm)), primary }
     };
     dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer)
         .children(layer)
-        .children(confirm_close(s, p, c, window))
+
 }

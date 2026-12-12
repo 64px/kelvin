@@ -8,7 +8,7 @@ mod view;
 
 use rune_kit::Kit;
 
-pub use view::{PANE_W, pane, view, with_pane};
+pub use view::{pane, view, width};
 
 use crate::shell::State;
 use crate::theme::kit;

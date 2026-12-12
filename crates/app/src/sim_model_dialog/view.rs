@@ -4,7 +4,7 @@ use rune::{Color, Cursor, El, FileDialogOptions, ScrollSpec, Tx, col, el, row, s
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, TextInput};
 use serde_json::{Value, json};
 
-use super::{SimModelDialog, SimTarget, TITLE, sim_library_edit, sim_mut, sim_param_edit};
+use super::{SimModelDialog, SimTarget, TITLE, sim_library_edit, panel, sim_param_edit};
 use crate::shell::State;
 use crate::shell::chrome::group_label;
 use crate::shell::dialog_shell;
@@ -64,7 +64,7 @@ fn choose_library(_: &mut State, tx: &mut Tx) {
     let options = FileDialogOptions { title: "Select Library File".into(), ..FileDialogOptions::default() };
     tx.open_file(options, |s: &mut State, result: rune::FileDialogResult, _: &mut Tx| {
         if let Ok(Some(path)) = result {
-            let embed = sim_mut(s).embed;
+            let embed = panel(s).embed;
             s.sim_model_edit(json!({ "op": "set_library", "path": path.to_string_lossy(), "embed": embed }));
         }
     });
@@ -98,9 +98,7 @@ fn library_side(d: &SimModelDialog, c: &Colors) -> El {
             .min_w(0.0)
             .cursor(Cursor::Text)
             .on_press(|s: &mut State| {
-                if let Some(dialog) = s.sim_model_dialog.as_mut() {
-                    dialog.library_editing = true;
-                }
+                panel(s).library_editing = true;
             })
             .child(text(shortened(&d.library.text)).font(ty::FIGURE).color(c.ink).truncate())
     } else {

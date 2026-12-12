@@ -382,19 +382,22 @@ impl State {
     }
 
     pub fn lib_properties_ok(&mut self) {
-        if self.lib_properties.as_ref().is_some_and(|p| p.sim.is_some())
-            && let Err(error) = self.apply_sim_model()
-        {
-            props(self).status = Some((error, true));
-            return;
-        }
-        let calls = match self.lib_properties_calls() {
+        let mut calls = match self.lib_properties_calls() {
             Ok(calls) => calls,
             Err(reason) => {
                 props(self).status = Some((reason, true));
                 return;
             }
         };
+        if props(self).sim.is_some() {
+            match self.sim_model_call() {
+                Ok(call) => calls.insert(0, call),
+                Err(error) => {
+                    props(self).status = Some((error, true));
+                    return;
+                }
+            }
+        }
         let (library, renamed) = {
             let p = props(self);
             (p.library.clone(), calls.iter().find(|call| call.command == "lib_symbol.rename").map(|call| call.args["new_name"].as_str().unwrap_or_default().to_owned()))

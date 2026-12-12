@@ -311,20 +311,20 @@ fn tree_texts(path: &Path) -> Option<Vec<String>> {
     Some(out)
 }
 
-fn stacked_dialogs(tree: &serde_json::Value) -> usize {
-    let Some(elements) = tree.get("elements").and_then(|elements| elements.as_array()) else { return 0 };
-    elements
+fn stacked_dialogs(tree: &serde_json::Value) -> Option<usize> {
+    let elements = tree.get("elements")?.as_array()?;
+    Some(elements
         .iter()
         .filter(|element| {
             matches!(element.get("role").and_then(|role| role.as_str()), Some("dialog" | "alertdialog"))
                 && element.get("label").and_then(|label| label.as_str()).is_some_and(|label| !label.is_empty())
         })
-        .count()
+        .count())
 }
 
 fn dialog_count(path: &Path) -> Option<usize> {
     let text = std::fs::read_to_string(path).ok()?;
-    serde_json::from_str(&text).ok().map(|value| stacked_dialogs(&value))
+    serde_json::from_str(&text).ok().and_then(|value| stacked_dialogs(&value))
 }
 
 fn parse_two_dialogs(text: &str) -> Result<BTreeSet<String>, String> {
@@ -374,11 +374,11 @@ mod tests {
             {"path": "1/3", "role": "dialog", "label": "Options for Library 'x'", "inert": false},
             {"path": "1/4", "role": "region", "label": "Simulator"}
         ]});
-        assert_eq!(stacked_dialogs(&stacked), 2);
+        assert_eq!(stacked_dialogs(&stacked), Some(2));
         let single = serde_json::json!({"elements": [{"path": "1/2", "role": "alertdialog", "label": "Confirm"}]});
-        assert_eq!(stacked_dialogs(&single), 1);
+        assert_eq!(stacked_dialogs(&single), Some(1));
         let none = serde_json::json!({"elements": [{"path": "1/2", "role": "region", "label": "Simulator"}]});
-        assert_eq!(stacked_dialogs(&none), 0);
+        assert_eq!(stacked_dialogs(&none), Some(0));
     }
 
     #[test]

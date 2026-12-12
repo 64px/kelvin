@@ -579,6 +579,10 @@ fn the_symbol_properties_dialog_edits_the_simulation_model_of_a_library_symbol()
     assert_eq!(dialog.view["pins"].as_array().unwrap().len(), 2);
     s.sim_model_edit(json!({ "op": "set_param", "name": "r", "value": "4.7k" }));
     s.sim_model_edit(json!({ "op": "set_stored_in_value", "on": false }));
+    s.lib_properties.as_mut().unwrap().name = TextEdit::new("");
+    s.lib_properties_ok();
+    assert!(s.symbol_view("Device", "R").unwrap().field_by_name("Sim.Params").is_none(), "a refused edit must not write the model");
+    s.lib_properties.as_mut().unwrap().name = TextEdit::new("R");
     s.lib_properties_ok();
     assert!(s.lib_properties.is_none(), "the one OK of the properties also applies the simulation model");
     let symbol = s.symbol_view("Device", "R").unwrap();

@@ -12,9 +12,12 @@ use crate::theme::{Colors, radius, space, text as ty};
 
 const WIDTH: f32 = 760.0;
 const HEIGHT: f32 = 640.0;
-pub const PANE_W: f32 = 440.0;
+const PANE_W: f32 = 440.0;
+
+pub fn width(base: f32, open: bool) -> Width {
+    Width::Fixed(if open { base + PANE_W } else { base })
+}
 const PANE_MARKUP_W: f32 = 170.0;
-const PANE_BODY_H: f32 = 560.0;
 const MARKUP_W: f32 = 330.0;
 const ROW_H: f32 = 22.0;
 const BULLET: &str = "\u{2022}";
@@ -48,7 +51,7 @@ fn line(c: &Colors, k: &Kit, item: &Line, index: usize, markup_w: f32) -> El {
         Line::Paragraph(label, words) => col().gap(2.0).child(text(*label).font(ty::LABEL_STRONG).color(c.ink)).children((!words.is_empty()).then(|| text(*words).font(ty::LABEL).color(c.ink).wrap())),
         Line::Heading(words) => text(*words).font(ty::BODY_STRONG).color(c.ink).pt(8.0),
         Line::Bullet(words) => row().gap(8.0).child(text(BULLET).font(ty::LABEL).color(c.ink_muted)).child(text(*words).font(ty::LABEL).color(c.ink).wrap().grow(1.0).min_w(0.0)),
-        Line::Code(block) => row().items_start().gap(8.0).child(col().grow(1.0).min_w(0.0).fill(c.well).radius(radius::ROW).border(0.5, c.edge).px(10.0).py(8.0).children(block.lines().map(|code| text(code).font(ty::MONO).color(c.ink)))).child(copy_button(k, index, block)),
+        Line::Code(block) => row().items_start().gap(8.0).child(col().grow(1.0).min_w(0.0).fill(c.well).radius(radius::ROW).border(0.5, c.edge).px(10.0).py(8.0).children(block.lines().map(|code| text(code).font(ty::MONO).color(c.ink).wrap()))).child(copy_button(k, index, block)),
         Line::Quote(words) => row().px(14.0).child(text(*words).font(ty::LABEL).color(c.ink).wrap().grow(1.0).min_w(0.0)),
         Line::Text(words) => text(*words).font(ty::LABEL).color(c.ink).wrap(),
         Line::Item(words) => row().gap(8.0).child(text("\u{2022}").font(ty::LABEL).color(c.ink_muted)).child(text(*words).font(ty::MONO).color(c.ink).wrap().grow(1.0).min_w(0.0)),
@@ -58,17 +61,10 @@ fn line(c: &Colors, k: &Kit, item: &Line, index: usize, markup_w: f32) -> El {
 pub fn pane(s: &State, document: Document, close: fn(&mut State)) -> El {
     let c = &s.theme.c;
     let k = &s.theme.kit;
-    let body = col().key("syntax-pane-body").w_full().px(16.0).py(12.0).gap(4.0).max_h(PANE_BODY_H).scroll(ScrollSpec { stick_bottom: false }).children(document.lines().iter().enumerate().map(|(index, item)| line(c, k, item, index, PANE_MARKUP_W)));
+    let body = col().key("syntax-pane-body").w_full().px(16.0).py(12.0).gap(4.0).min_h(0.0).grow(1.0).scroll(ScrollSpec { stick_bottom: false }).children(document.lines().iter().enumerate().map(|(index, item)| line(c, k, item, index, PANE_MARKUP_W)));
     let button = chrome::icon_button(c, "syntax-pane-close".to_owned(), &glyphs::CLOSE, space::ICON_BUTTON, false).label("Close syntax help").help("Close syntax help (Esc)").on_press(close);
     let title = text(document.title()).font(ty::BODY_STRONG).color(c.ink).truncate();
-    col().key("syntax-pane").w(PANE_W).shrink().h_full().border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(parts::header_bar(c, title, button)).child(body)
-}
-
-pub fn with_pane(s: &State, document: Option<Document>, content: El, close: fn(&mut State)) -> El {
-    match document {
-        None => content,
-        Some(document) => row().w_full().items_start().child(content.grow(1.0).min_w(0.0)).child(pane(s, document, close)),
-    }
+    col().key("syntax-pane").w(PANE_W).h_full().border_sides([0.0, 0.0, 0.0, 0.5], c.rule).child(parts::header_bar(c, title, button)).child(body)
 }
 
 pub fn view(s: &State, p: &SyntaxHelp, window: [f32; 2]) -> El {
@@ -99,17 +95,17 @@ pub fn view(s: &State, p: &SyntaxHelp, window: [f32; 2]) -> El {
 
 #[cfg(test)]
 mod tests {
-    use super::PANE_W;
-    use crate::shell::dialog_shell::{Width, fit};
+    use super::width;
+    use crate::shell::dialog_shell::fit;
 
     #[test]
     fn side_pane_width_grows_and_returns() {
         let base = 600.0;
-        let (plain, _) = fit([2200.0, 1200.0], &Width::Fixed(base), 40.0, 56.0);
-        let (with_pane, _) = fit([2200.0, 1200.0], &Width::Fixed(base + PANE_W), 40.0, 56.0);
+        let (plain, _) = fit([2200.0, 1200.0], &width(base, false), 40.0, 56.0);
+        let (with_pane, _) = fit([2200.0, 1200.0], &width(base, true), 40.0, 56.0);
         assert_eq!(plain, 600.0);
         assert_eq!(with_pane, 1040.0);
-        let (narrow, _) = fit([960.0, 640.0], &Width::Fixed(base + PANE_W), 40.0, 56.0);
+        let (narrow, _) = fit([960.0, 640.0], &width(base, true), 40.0, 56.0);
         assert_eq!(narrow, 896.0);
     }
 }

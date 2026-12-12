@@ -626,6 +626,7 @@ fn page_view(s: &State, d: &Dialog, layer: &mut Vec<El>) -> El {
 }
 
 pub fn view(s: &State, d: &Dialog, window: [f32; 2]) -> El {
+    if let Some(prompt) = field_names::prompt(s, d, window) { return prompt; }
     let c = &s.theme.c;
     let mut layer = Vec::new();
     let body = match &d.import {
@@ -643,7 +644,7 @@ pub fn view(s: &State, d: &Dialog, window: [f32; 2]) -> El {
         .h_full()
         .border_sides([0.0, 0.5, 0.0, 0.0], c.rule)
         .child(tree(s, d, c));
-    let content = row().w_full().h_full().min_h(0.0).child(side).child(body).children(d.help.filter(|_| d.import.is_none()).map(|document| crate::syntax_help::pane(s, document, State::close_setup_syntax_pane)));
+    let content = row().w_full().h_full().min_h(0.0).children(d.import.is_none().then_some(side)).child(body).children(d.help.filter(|_| d.import.is_none()).map(|document| crate::syntax_help::pane(s, document, State::close_setup_syntax_pane)));
     fn close(s: &mut State) {
         if s.setup.as_ref().is_some_and(|d| d.import.is_some()) {
             import::close_import(s);
@@ -660,7 +661,7 @@ pub fn view(s: &State, d: &Dialog, window: [f32; 2]) -> El {
         role: "dialog",
         title: d.kind.title().to_owned(),
         subject: None,
-        width: dialog_shell::Width::Fixed(WIDTH + if d.help.is_some() && d.import.is_none() { crate::syntax_help::PANE_W } else { 0.0 }),
+        width: crate::syntax_help::width(WIDTH, d.help.is_some() && d.import.is_none()),
         height_hint: Some(HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H),
         top: None,
         click_outside: false,
@@ -713,5 +714,4 @@ pub fn view(s: &State, d: &Dialog, window: [f32; 2]) -> El {
     };
     dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer)
         .children(layer)
-        .children(field_names::prompt(s, d, window))
 }

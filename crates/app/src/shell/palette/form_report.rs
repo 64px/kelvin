@@ -140,7 +140,13 @@ fn table_panel(table: &Table, c: &Colors) -> El {
         .children(table.rows.iter().enumerate().map(|(at, row)| cells([&row[0], &row[1], &row[2], &row[3]], false).key(format!("details-table-row-{at}"))))
 }
 
-pub(super) fn with_report(form: &Form, content: El, c: &Colors) -> Body {
+pub(super) fn with_report(s: &State, form: &Form, content: El) -> Body {
+    let c = &s.theme.c;
+    if let Some(document) = form.help {
+        let fields = col().grow(1.0).min_w(0.0).h_full().scroll(rune::ScrollSpec { stick_bottom: false }).child(content).children(report_panel(form, c));
+        let pane = crate::syntax_help::pane(s, document, State::close_form_syntax_pane);
+        return Body::Fill(row().w_full().h_full().child(fields).child(pane));
+    }
     match report_panel(form, c) {
         Some(report) if form.details.is_none() => Body::Pinned(content, report),
         report => Body::Scroll(content.children(report)),

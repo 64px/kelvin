@@ -230,18 +230,6 @@ impl State {
         self.lib_properties_tab(crate::lib_properties::Tab::Simulation);
     }
 
-    pub fn lib_properties_sim_applied(&mut self) {
-        let (library, symbol) = {
-            let p = props(self);
-            (p.library.clone(), p.symbol.clone())
-        };
-        let Ok(symbol) = self.symbol_view(&library, &symbol) else { return };
-        let p = props(self);
-        let display = p.display;
-        p.fields = symbol.ordered_fields().into_iter().enumerate().map(|(at, field)| FieldDraft::of(field, at, display)).collect();
-        p.active_field = p.active_field.min(p.fields.len().saturating_sub(1));
-    }
-
     pub fn lib_properties_add_field(&mut self) {
         let p = props(self);
         let draft = FieldDraft::added(p.display);

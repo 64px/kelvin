@@ -13,49 +13,27 @@ use super::{State, View};
 use crate::shell::feedback::Kind;
 use crate::theme::{radius, space, text as ty};
 
-pub(super) enum ImportStep {
-    Main,
-    Choose { choices: Vec<Vec<String>>, selected: usize },
-    Layers { file: std::path::PathBuf },
-}
-
-impl ImportStep {
-    pub(super) fn previous(self) -> Option<ImportStep> {
-        match self {
-            ImportStep::Main => None,
-            ImportStep::Choose { .. } | ImportStep::Layers { .. } => Some(ImportStep::Main),
-        }
-    }
+pub(crate) enum ImportStep {
+    Choose { choices: Vec<(String, String)>, selected: usize },
+    Layers(Box<Form>),
 }
 
 pub(super) fn step_back(s: &mut State) -> bool {
     let Some(step) = s.palette.import_step.take() else { return false };
-    match step {
-        ImportStep::Main => false,
-        ImportStep::Choose { .. } => {
-            if let Some(form) = s.palette.form.as_mut() {
-                form.fill("sch_id", "");
-            }
-            true
-        }
-        ImportStep::Layers { .. } => {
-            let file = s.palette.import_layers.as_ref().map(|pending| pending.file.clone());
-            s.open_non_kicad_board();
-            if let (Some(file), Some(export)) = (file, s.palette.form.as_mut().and_then(|form| form.export.as_mut())) {
-                export.path = rune::TextEdit::new(file.to_string_lossy().into_owned());
-            }
-            super::palette::form::check(s);
-            true
-        }
+    if let ImportStep::Layers(form) = step {
+        s.palette.form = Some(*form);
+        s.palette.import_layers = None;
     }
+    super::palette::form::check(s);
+    true
 }
 
 pub(super) fn enter_choose(s: &mut State) {
     if let Some(ImportStep::Choose { choices, selected }) = &s.palette.import_step
-        && let Some(id) = choices.get(*selected).and_then(|pair| pair.first()).cloned()
+        && let Some((id, _)) = choices.get(*selected)
     {
         if let Some(form) = s.palette.form.as_mut() {
-            form.fill("sch_id", &id);
+            form.fill("sch_id", id);
         }
         s.palette.import_step = None;
     }
@@ -64,8 +42,7 @@ pub(super) fn enter_choose(s: &mut State) {
 pub(super) fn step_fields(s: &State, fields: El) -> El {
     let Some(ImportStep::Choose { choices, selected }) = &s.palette.import_step else { return fields };
     let c = &s.theme.c;
-    let rows = choices.iter().enumerate().map(|(index, pair)| {
-        let (id, name) = (pair.first().map_or("", String::as_str), pair.get(1).map_or("", String::as_str));
+    let rows = choices.iter().enumerate().map(|(index, (id, name))| {
         let on = index == *selected;
         let dot = el().size(16.0, 16.0).radius(radius::FULL).border(0.5, c.edge).center().children(on.then(|| el().size(8.0, 8.0).radius(radius::FULL).fill(c.accent)));
         row().key(format!("import-pair-{index}"))
@@ -145,18 +122,19 @@ fn choose_words(words: String) -> String {
     }
 }
 
-pub(super) fn project_choices(message: &str) -> Option<Vec<Vec<String>>> {
+pub(super) fn project_choices(message: &str) -> Option<Vec<(String, String)>> {
     let (_, choices) = message.split_once("combinations. Enter the id of the one to import in Schematic id: ")?;
     choices
         .split("), ")
         .map(|choice| {
             let (id, name) = choice.trim_end_matches(')').split_once(" (")?;
-            Some(vec![id.to_owned(), name.to_owned()])
+            Some((id.to_owned(), name.to_owned()))
         })
         .collect()
 }
 
-pub(super) fn choose_project(s: &mut State, choices: Vec<Vec<String>>) {
+pub(super) fn choose_project(s: &mut State, choices: Vec<(String, String)>) {
+    super::palette::form::check(s);
     s.palette.import_step = Some(ImportStep::Choose { choices, selected: 0 });
 }
 
@@ -233,9 +211,8 @@ pub mod scenes {
     }
 
     pub fn choose(s: &mut State) {
-        open(s);
-        let choices = [["a1b2c3", "Main board"], ["d4e5f6", "Power supply"], ["g7h8i9", "Sensor module"]].map(|pair| pair.map(str::to_owned).to_vec()).to_vec();
-        super::choose_project(s, choices);
+        let path = crate::test_ref::corpus("kicad/qa/data/pcbnew/plugins/easyedapro/ProProject_Scanning Tunneling Microscope OpenSTM_2023-09-02.zip");
+        enter_path(s, path);
     }
 
     pub fn report(s: &mut State) {
@@ -257,31 +234,19 @@ pub mod scenes {
 
 #[cfg(test)]
 mod tests {
-    use super::{ImportStep, choose_project, choose_words, project_choices, step_back};
-
-    #[test]
-    fn step_escape_goes_back_then_closes() {
-        let mut s = crate::shell::State::blank();
-        choose_project(&mut s, vec![vec!["a1".to_owned(), "Main".to_owned()]]);
-        assert!(step_back(&mut s), "the first escape goes back to the file step");
-        assert!(s.palette.import_step.is_none());
-        assert!(!step_back(&mut s), "the second escape closes the dialog");
-        assert_eq!(ImportStep::Choose { choices: Vec::new(), selected: 0 }.previous().map(|step| matches!(step, ImportStep::Main)), Some(true));
-        assert_eq!(ImportStep::Main.previous().map(|step| matches!(step, ImportStep::Main)), None);
-    }
-
+    use super::{ImportStep, choose_project, choose_words, project_choices};
 
     #[test]
     fn the_refusal_gives_the_ids_and_names_of_the_combinations_and_the_step_asks_which_one() {
         let words = choose_words("The project holds several schematics; set sch_id to one of: a1 (Main), b2 (Power)".to_owned());
         let choices = project_choices(&words).expect("the refusal names the combinations");
-        assert_eq!(choices, [["a1", "Main"], ["b2", "Power"]].map(|pair| pair.map(str::to_owned).to_vec()));
+        assert_eq!(choices, [("a1".to_owned(), "Main".to_owned()), ("b2".to_owned(), "Power".to_owned())]);
         assert_eq!(project_choices("No loader"), None);
         let mut s = crate::shell::State::blank();
         choose_project(&mut s, choices);
         let Some(ImportStep::Choose { choices, selected }) = &s.palette.import_step else { panic!("the refusal opens the choose step") };
         assert_eq!(*selected, 0);
-        assert_eq!(choices[0], ["a1", "Main"]);
+        assert_eq!(choices[0], ("a1".to_owned(), "Main".to_owned()));
     }
 
     #[test]

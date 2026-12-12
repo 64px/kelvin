@@ -45,3 +45,8 @@ Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTIO
 - The PC's KiCad install has no `demos` folder: no scene shows the demo cards of the first-run welcome. Batch 3 said it did; that was wrong.
 - For the owners: `produce-pcb` shows "from %s" and "Details: %s"; `workspace-circuit` fails the determinism probe on some runs; the studio 3D renderer draws speckles on the PC's Intel GPU.
 - Build only on `seat-app1` or `seat-app2`. Muse lanes end their turn when a seat run is in the background: say foreground only in every brief.
+
+## U1d, batch 8
+
+- 12-12. Astra 6.3 High resumed from 23cf52916. Engineers occasionally need a reference, picker or import step while editing. Keep the draft on screen, let Esc return to it, and commit once from the host.
+- Integrated landed v02 58487a06a into the lane at e9b4d5c12. U2h is still pending in int/U-2. Seat-app2 reported busy on int-U-2. Next are draft integrity, keyboard handling, the scene gate and visual checks.

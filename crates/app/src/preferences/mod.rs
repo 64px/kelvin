@@ -426,7 +426,7 @@ impl Preferences {
     }
 
     pub fn invalid_message(&self) -> String {
-        let Some(&(page, row)) = self.invalid.first() else { return String::new() };
+        let Some(&(page, row)) = self.invalid.first() else { return self.layer_name_error.clone().unwrap_or_default() };
         let entry = &PAGES[page];
         format!("\"{}\" on {}: {} is not a number.", entry.rows[row].label().unwrap_or_default(), entry.group, entry.title)
     }
@@ -779,7 +779,7 @@ impl State {
 
     fn preferences_ok_in(&mut self, dir: Option<&std::path::Path>) {
         let Some(mut preferences) = self.preferences.take() else { return };
-        if !preferences.invalid.is_empty() {
+        if !preferences.invalid.is_empty() || preferences.layer_name_error.is_some() {
             self.preferences = Some(preferences);
             return;
         }

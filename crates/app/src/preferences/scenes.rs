@@ -216,12 +216,12 @@ pub fn footprint_field_defaults(s: &mut State) {
 }
 
 pub fn footprint_layer_names(s: &mut State) {
-    page(s, 26);
+    titled(s, "Footprint Editor", "User Layer Names");
     for (layer, name) in [("User.1", "Assembly notes"), ("User.7", "Test points")] {
         let id = kelvin_engine::pcb::layer::PcbLayerId::name_to_layer(layer).expect("a user layer");
         let index = s.preferences.as_ref().expect("open").layer_name_edits.iter().position(|(candidate, _)| *candidate == id).expect("the layer has a field");
         s.preferences.as_mut().expect("open").layer_name_edits[index].1 = rune::TextEdit::new(name);
-        s.layer_name_edited(index);
+        s.layer_name_edited();
     }
 }
 

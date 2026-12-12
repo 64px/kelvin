@@ -3169,7 +3169,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .children(tools::layer(s))
         .children(s.calculator.as_ref().map(|calculator| crate::calculator::view(s, calculator, cx.layout_size("shell").unwrap_or([1280.0, window_h]))))
         .children(s.ui.palette_open.then(|| palette::view(s, window_h)))
-        .children(chooser::view(s, window_h, cx.layout("palette")))
+        .children(chooser::view(s, window_h))
         .children(sheet_pin::view(s, cx.layout_size("shell").unwrap_or([1440.0, window_h])))
         .children(sheet_sync::view(s, cx.layout_size("shell").unwrap_or([1440.0, window_h])))
         .children(palette::menu::view(s, cx.layout_size("shell").unwrap_or([1440.0, window_h]), s.palette.menu.as_ref().and_then(|menu| menu.anchor).and_then(|key| cx.layout(key))).filter(|_| !simulator_over))

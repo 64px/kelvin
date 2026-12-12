@@ -132,18 +132,21 @@ fn apply(setup: &Setup, queue: &[Pending], cancel: &AtomicBool, tx: &Sender<Mess
                     let mut latest = (0u64, 0u64);
                     let mut last_sent = std::time::Instant::now();
                     let outcome = manager
-                        .download_and_install_with_progress(&action.repository_id, &action.package.identifier, &action.version, action.kind == Kind::Update, &mut |done, total| {
+                        .download_and_install_with_progress(&action.repository_id, &action.package.identifier, &action.version, action.kind == Kind::Update, Some(cancel), &mut |done, total| {
                             latest = (done, total.unwrap_or(0));
                             if latest.1 > MIN_SHOWN_DOWNLOAD && last_sent.elapsed() >= REPORT_EVERY {
                                 last_sent = std::time::Instant::now();
                                 let _ = tx.send(Message::Bytes { downloaded: done, total: latest.1 });
                             }
-                        })
-                        .map_err(|e| e.to_string());
-                    if latest.1 > MIN_SHOWN_DOWNLOAD {
+                        });
+                    if matches!(outcome, Err(kelvin_engine::project::pcm::PcmError::Cancelled)) {
+                        let _ = tx.send(Message::Step { index, step: Step::Cancelled, reports: Vec::new() });
+                        continue;
+                    }
+                    if outcome.is_ok() && latest.1 > MIN_SHOWN_DOWNLOAD {
                         let _ = tx.send(Message::Bytes { downloaded: latest.1, total: latest.1 });
                     }
-                    outcome
+                    outcome.map_err(|e| e.to_string())
                 } else {
                     Err(format!("Unable to read the repository '{}'.", action.repository_name))
                 }
@@ -164,6 +167,7 @@ fn apply(setup: &Setup, queue: &[Pending], cancel: &AtomicBool, tx: &Sender<Mess
 }
 
 fn install_file(setup: &Setup, path: &Path, cancel: &AtomicBool, tx: &Sender<Message>) {
+    let bytes = std::fs::read(path);
     if cancel.load(Ordering::Relaxed) {
         let _ = tx.send(Message::Step { index: 0, step: Step::Cancelled, reports: vec![Report::Info("Cancelled by you.".to_owned())] });
         let _ = tx.send(Message::Applied { installed: installed_rows(setup), icons: installed_icons(setup) });
@@ -171,7 +175,7 @@ fn install_file(setup: &Setup, path: &Path, cancel: &AtomicBool, tx: &Sender<Mes
     }
     let (mut manager, _) = setup.manager();
     let _ = tx.send(Message::Step { index: 0, step: Step::Running, reports: Vec::new() });
-    let outcome = std::fs::read(path).map_err(|error| format!("The package archive could not be opened: {error}. Download it again.")).and_then(|bytes| manager.install_from_file(&bytes).map_err(|e| e.to_string()));
+    let outcome = bytes.map_err(|error| format!("The package archive could not be opened: {error}. Download it again.")).and_then(|bytes| manager.install_from_file(&bytes).map_err(|e| e.to_string()));
     let (step, reports) = match outcome {
         Ok((_, _, reports)) => (if reports.iter().any(|r| matches!(r, Report::Error(_))) { Step::Failed } else { Step::Done }, reports),
         Err(message) => (Step::Failed, vec![Report::Error(message)]),
@@ -286,8 +290,9 @@ pub fn drain(s: &mut State) -> bool {
             Message::Applied { installed, icons } => {
                 pcm.installed_rows = installed;
                 pcm.installed_icons = super::decode_icons(&icons);
-                pcm.pending.clear();
                 if let Some(progress) = pcm.progress.as_mut() {
+                    let mut steps = progress.steps.iter();
+                    pcm.pending.retain(|_| steps.next().is_some_and(|(_, step)| *step == Step::Cancelled));
                     progress.finished = true;
                 }
                 reload = true;

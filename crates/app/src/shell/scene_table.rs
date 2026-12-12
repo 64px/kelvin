@@ -1401,6 +1401,11 @@ Produce PCB")),
         sheets::scene_inside(s, true);
         s.probe_to(V2::new(350_000, 650_000), V2::new(1_250_000, 1_350_000), false);
     }),
+    ("sch-table-properties-syntax-help", |s| {
+        sheets::scene_inside(s, true);
+        s.item_action(model::ItemAction::TableProperties);
+        s.open_syntax_help(crate::syntax_help::Document::SchText);
+    }),
     ("sch-table-properties", |s| {
         sheets::scene_inside(s, true);
         s.item_action(model::ItemAction::TableProperties);
@@ -1805,6 +1810,7 @@ Produce PCB")),
     ("symbol-libraries-error", crate::library_tables::scenes::error),
     ("symbol-libraries-bad-row", crate::library_tables::scenes::bad_row),
     ("symbol-libraries-migrate", crate::library_tables::scenes::migrate),
+    ("symbol-library-options", crate::library_tables::scenes::symbol_options),
     ("footprint-library-options", crate::library_tables::scenes::options),
     ("symbol-libraries-nested", crate::library_tables::scenes::nested),
     ("symbol-libraries-filter", crate::library_tables::scenes::filter),

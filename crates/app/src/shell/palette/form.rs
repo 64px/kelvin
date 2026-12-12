@@ -11,7 +11,7 @@ use rune::{Color, Cursor, El, Key, TextEdit, col, edit_access, el, icon, row, te
 use rune_kit::glyphs;
 use serde_json::{Map, Value, json};
 
-use super::super::dialog_shell::{Primary, Spec, Width, dialog_with};
+use super::super::dialog_shell::{Primary, Spec, dialog_with};
 use super::form_footer::{footer, primary_of};
 use super::super::parts;
 use super::form_export;
@@ -115,7 +115,8 @@ pub struct Form {
     pub own_steps: Vec<(usize, usize)>,
     pub applying: bool,
     pub subject: String,
-    pub effect: bool, pub help: Option<crate::syntax_help::Document>,
+    pub effect: bool,
+    pub help: Option<crate::syntax_help::Document>,
 }
 
 #[derive(Default)]
@@ -1206,10 +1207,11 @@ pub fn record_report(s: &mut State, command: &str, dry_run: bool) {
 }
 
 pub fn enter(s: &mut State) {
-    crate::shell::import::enter_choose(s); let running = s.palette.form.as_ref().is_some_and(|form| form_export::is_running(&s.palette.exports, form));
+    let running = s.palette.form.as_ref().is_some_and(|form| form_export::is_running(&s.palette.exports, form));
     if s.palette.form.as_ref().is_some_and(|form| matches!(primary_of(form, running, false), Primary::Blocked { .. })) {
         return;
     }
+    crate::shell::import::enter_choose(s);
     match s.palette.form.as_ref().and_then(|f| f.dialog).and_then(|d| Some(&d.buttons[d.default?])) {
         Some(button) => (button.press)(s),
         None => apply(s),
@@ -1217,7 +1219,7 @@ pub fn enter(s: &mut State) {
 }
 
 pub fn close(s: &mut State) {
-    if crate::shell::import::step_back(s) { return; } crate::dialogs::remember(s);
+    crate::dialogs::remember(s);
     crate::dialogs::pcb::zone_manager::cancelled(s);
     let creating = s.palette.form.as_ref().is_some_and(|f| f.creating.is_some());
     let from_list = std::mem::take(&mut s.palette.form_from_list);
@@ -1243,7 +1245,6 @@ pub(crate) fn changed(s: &mut State, name: &'static str) {
     crate::dialogs::sch::change_symbols::sync_user_fields(s, name);
     crate::dialogs::sch::bus_migration::sync_sheet(s, name);
 }
-
 
 fn focus_on_press(label: El, name: &'static str) -> El {
     label.on_press_tx(move |_: &mut State, tx| tx.focus(format!("arg-{name}"), false))
@@ -1663,7 +1664,7 @@ pub(crate) fn about_text(form: &Form) -> String {
 
 pub fn view(s: &State, form: &Form, window: [f32; 2], top: Option<f32>) -> El {
     let c = &s.theme.c;
-    let about = (form.dialog.is_none() && !form.export.as_ref().is_some_and(|export| export.log.is_some())).then(|| el().w_full().px(space::DIALOG_PAD).pt(8.0).child(text(about_text(form)).font(ty::LABEL).color(c.ink_muted).w_full().max_lines(3)));
+    let about = (s.palette.import_step.is_none() && form.dialog.is_none() && !form.export.as_ref().is_some_and(|export| export.log.is_some())).then(|| el().w_full().px(space::DIALOG_PAD).pt(8.0).child(text(about_text(form)).font(ty::LABEL).color(c.ink_muted).w_full().max_lines(3)));
     let reported = form.export.as_ref().is_some_and(|export| export.log.is_some());
     let below = form.export.as_ref().and_then(|export| export.spec.job).and_then(|job| job.extras).and_then(|extras| (extras.below)(s, c));
     let fields = match form.dialog {
@@ -1672,12 +1673,12 @@ pub fn view(s: &State, form: &Form, window: [f32; 2], top: Option<f32>) -> El {
         None if reported => col().key("arg-fields"),
         None => col().key("arg-fields").w_full().px(space::DIALOG_PAD).py(crate::theme::step::S2H).gap(crate::theme::step::S3H).children(form_export::output_field(form, c)).children((0..form.fields.len()).filter(|&i| form.export.as_ref().is_none_or(|e| (e.spec.shown)(&Value::Object(form.values()), form.fields[i].def.name)) && !(form.import.is_some() && form.fields[i].def.name == "document")).map(|i| field_view(form, i, &s.theme))),
     };
-    let fields = crate::shell::import::step_fields(s, fields); let fields = if form.applying { fields.inert().opacity(crate::theme::motion::DISABLED_OPACITY) } else { fields };
+    let fields = if form.applying { fields.inert().opacity(crate::theme::motion::DISABLED_OPACITY) } else { fields };
     let empty = (form.fields.is_empty() && form.export.is_none() && form.dialog.is_none_or(|d| d.report.is_empty())).then(|| el().px(space::DIALOG_PAD).py(crate::theme::step::S2H).child(text("This command takes no arguments.").font(ty::BODY).color(c.ink_muted)));
     let content = col()
         .w_full()
         .children(about)
-        .child(fields)
+        .child(crate::shell::import::step_fields(s, fields))
         .children(form.dialog.filter(|dialog| crate::dialogs::page_settings::is_page_settings(dialog)).map(|_| page_preview(c)))
         .children(below.map(|(line, _)| row().px(space::DIALOG_PAD).py(8.0).border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(line)))
         .children(empty);
@@ -1688,13 +1689,13 @@ pub fn view(s: &State, form: &Form, window: [f32; 2], top: Option<f32>) -> El {
         role: "dialog",
         title: s.tr(form.dialog.map_or(form.title, |d| d.title)).to_owned(),
         subject: Some(form.subject.clone()).filter(|subject| !subject.is_empty()),
-        width: Width::Fixed(super::WIDTH + form.help.map_or(0.0, |_| crate::syntax_help::PANE_W)),
+        width: crate::syntax_help::width(super::WIDTH, form.help.is_some()),
         height_hint: None,
         top,
         click_outside: true,
         close: Some(super::dismiss),
     };
-    dialog_with(s, window, spec, with_report(form, crate::syntax_help::with_pane(s, form.help, content, State::close_form_syntax_pane), c), footer(s, form), form.dialog.is_none_or(|dialog| !dialog.modeless)).on_key(|s: &mut State, ev, tx| match ev.key {
+    dialog_with(s, window, spec, with_report(s, form, content), footer(s, form), form.dialog.is_none_or(|dialog| !dialog.modeless)).on_key(|s: &mut State, ev, tx| match ev.key {
         Key::Enter => {
             tx.instant();
             enter(s);
@@ -1702,7 +1703,7 @@ pub fn view(s: &State, form: &Form, window: [f32; 2], top: Option<f32>) -> El {
         }
         Key::Escape => {
             tx.instant();
-            if !s.escape_form_syntax_pane() { close(s); }
+            super::dismiss(s);
             true
         }
         _ => false,

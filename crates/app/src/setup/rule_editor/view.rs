@@ -626,11 +626,6 @@ fn blocked_reason(e: &RuleEditor) -> Option<String> {
 }
 
 fn close_or_dismiss_prompt(s: &mut State) {
-    if let Some(e) = s.rule_editor.as_mut()
-        && e.prompt.take().is_some()
-    {
-        return;
-    }
     if s.rule_editor.as_ref().is_some_and(|e| e.help) {
         s.close_rule_syntax_pane();
         return;
@@ -693,6 +688,7 @@ fn prompt(s: &State, p: &Prompt, window: [f32; 2]) -> El {
 }
 
 pub fn view(s: &State, e: &RuleEditor, window: [f32; 2]) -> El {
+    if let Some(p) = &e.prompt { return prompt(s, p, window); }
     let c = &s.theme.c;
     let mut layer = Vec::new();
     let content = match (e.selected, e.draft()) {
@@ -733,7 +729,7 @@ pub fn view(s: &State, e: &RuleEditor, window: [f32; 2]) -> El {
         role: "dialog",
         title: TITLE.to_owned(),
         subject: None,
-        width: dialog_shell::Width::Fixed(WIDTH + if e.help { crate::syntax_help::PANE_W } else { 0.0 }),
+        width: crate::syntax_help::width(WIDTH, e.help),
         height_hint: Some(HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H),
         top: None,
         click_outside: false,
@@ -783,5 +779,4 @@ pub fn view(s: &State, e: &RuleEditor, window: [f32; 2]) -> El {
     };
     dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(panes), footer)
         .children(layer)
-        .children(e.prompt.as_ref().map(|p| prompt(s, p, window)))
 }

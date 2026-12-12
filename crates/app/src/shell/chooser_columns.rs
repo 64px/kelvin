@@ -3,7 +3,7 @@
 use kelvin_engine::settings::eeschema_settings::new_eeschema_settings;
 use kelvin_engine::settings::pcbnew_settings::new_pcbnew_settings;
 use kelvin_engine::project::user_settings_dir;
-use rune::{Cursor, El, col, row, text};
+use rune::{El, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, glyphs};
 
 use super::chooser::Chooser;
@@ -13,7 +13,7 @@ use super::palette::Target;
 use super::State;
 use crate::dialogs::session_only;
 use crate::shell::chrome;
-use crate::theme::{Colors, kit, radius, space, text as ty};
+use crate::theme::{kit, radius, space, text as ty};
 
 pub const AVAILABLE: [&str; 2] = ["Item", "Description"];
 
@@ -52,13 +52,7 @@ pub fn open(s: &mut State) {
     }
 }
 
-pub fn toggle_popover(s: &mut State) {
-    if let Some(chooser) = s.chooser.as_mut().filter(|chooser| configurable(chooser)) {
-        chooser.columns_open = !chooser.columns_open;
-    }
-}
-
-pub fn close_popover(s: &mut State) {
+fn close_popover(s: &mut State) {
     if let Some(chooser) = s.chooser.as_mut() {
         chooser.columns_open = false;
     }
@@ -122,40 +116,33 @@ fn persist(footprints: bool, wanted: Vec<String>) {
     }
 }
 
-pub fn popover(s: &State, chooser: &Chooser, c: &Colors) -> El {
+pub(super) fn placement(anchor: Option<[f32; 4]>, [w, h]: [f32; 2], window: [f32; 2]) -> [f32; 2] {
+    let edge = space::EDGE;
+    let Some([x, y, width, height]) = anchor else { return [(window[0] - w) / 2.0, (window[1] - h) / 2.0] };
+    let left = if x + width / 2.0 < window[0] / 2.0 { x } else { x + width - w };
+    let below = y + height + 6.0;
+    let top = if below + h <= window[1] - edge { below } else { y - h - 6.0 };
+    [left.min(window[0] - w - edge).max(edge), top.min(window[1] - h - edge).max(edge)]
+}
+
+pub fn popover(s: &State, chooser: &Chooser, window: [f32; 2]) -> El {
+    let c = &s.theme.c;
     let k = kit(c);
+    let [x, y] = placement(rune::memo::layout("chooser-columns-button"), [248.0, 160.0], window);
     let wanted = shown(s, chooser);
     let rows = AVAILABLE.iter().enumerate().map(|(index, name)| {
         let on = wanted.iter().any(|candidate| candidate == name);
-        let check = Checkbox::new(on).on_toggle(move |s: &mut State| toggle(s, index)).build(&k).key(format!("chooser-column-check-{index}")).label((*name).to_owned());
-        row()
-            .key(format!("chooser-column-{index}"))
-            .h(space::ROW_H)
-            .px(8.0)
-            .gap(8.0)
-            .items_center()
-            .radius(radius::ROW)
-            .fill(if on { c.accent_wash } else { rune::Color::TRANSPARENT })
-            .hover(c.hover).press(c.pressed)
-            .cursor(Cursor::Pointer)
-            .on_press(move |s: &mut State| toggle(s, index))
-            .child(check)
-            .child(text((*name).to_owned()).font(ty::LABEL).color(c.ink))
+        Checkbox::new(on).disabled(index == 0).label(*name)
+            .on_toggle(move |s: &mut State| toggle(s, index)).build(&k)
+            .key(format!("chooser-column-check-{index}")).h(space::ROW_H)
     });
-    let close = chrome::icon_button(c, "chooser-columns-close".to_owned(), &glyphs::CLOSE, space::ICON_BUTTON, false).label("Close columns").help("Close columns (Esc)").on_press(|s: &mut State| close_popover(s));
-    col()
-        .key("chooser-columns-popover")
-        .w(280.0)
-        .gap(6.0)
-        .p(10.0)
-        .fill(c.raised)
-        .radius(radius::SHEET)
-        .border(0.5, c.edge)
-        .shadow(24.0, 64.0, c.shadow)
-        .role("menu")
-        .label("Columns")
+    let close = chrome::icon_button(c, "chooser-columns-close".to_owned(), &glyphs::CLOSE, space::ICON_BUTTON, false)
+        .label("Close columns").help("Close columns (Esc)").on_press(close_popover);
+    let panel = col().key("chooser-columns-popover").pin(Some(x), Some(y), None, None)
+        .w(248.0).gap(6.0).p(10.0).fill(c.raised).radius(radius::SHEET)
+        .border(0.5, c.edge).shadow(24.0, 64.0, c.shadow).role("group").label("Columns")
         .child(row().h(space::ROW_H).items_center().child(text("Columns").font(ty::LABEL_STRONG).color(c.ink)).child(rune::spacer()).child(close))
-        .child(text("Check the columns to show. The Item column always comes first.").font(ty::LABEL).color(c.ink_muted).wrap())
-        .child(col().gap(2.0).children(rows))
-        .child(Button::new("Reset columns").variant(ButtonVariant::Ghost).on_press(|s: &mut State| reset(s)).build(&k).key("chooser-columns-reset"))
+        .children(rows)
+        .child(Button::new("Reset columns").variant(ButtonVariant::Ghost).on_press(reset).build(&k).key("chooser-columns-reset"));
+    el().key("chooser-columns-layer").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).modal(true, close_popover).child(panel)
 }

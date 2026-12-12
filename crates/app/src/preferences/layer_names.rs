@@ -44,23 +44,21 @@ impl Preferences {
 }
 
 impl State {
-    pub fn layer_name_edited(&mut self, index: usize) {
-        let preferences = panel(self);
-        let Some((layer, edit)) = preferences.layer_name_edits.get(index) else { return };
-        let (layer, name) = (*layer, edit.text.trim().to_owned());
-        let mut names = preferences.layer_names();
-        names.remove(&layer.name());
-        if name.is_empty() {
-            preferences.layer_name_error = None;
-            preferences.store_layer_names(&names);
-            return;
+    pub fn layer_name_edited(&mut self) {
+        let p = panel(self);
+        let mut names = BTreeMap::new();
+        p.layer_name_error = None;
+        for (layer, edit) in &p.layer_name_edits {
+            let name = edit.text.trim();
+            if name.is_empty() {
+                continue;
+            }
+            if names.values().any(|other| other == name) {
+                p.layer_name_error = Some(format!("Choose a different name for {}. {name} is already in use.", layer.name()));
+                return;
+            }
+            names.insert(layer.name(), name.to_owned());
         }
-        if names.values().any(|other| *other == name) {
-            preferences.layer_name_error = Some(format!("Layer name {name} already in use."));
-            return;
-        }
-        preferences.layer_name_error = None;
-        names.insert(layer.name(), name);
-        preferences.store_layer_names(&names);
+        p.store_layer_names(&names);
     }
 }

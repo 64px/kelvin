@@ -788,7 +788,8 @@ pub(super) fn dismiss(s: &mut State) {
     } else if s.palette.hotkeys.take().is_some() {
         s.ui.palette_open = false;
     } else if s.palette.form.is_some() {
-        s.palette.import_step = None; form::close(s);
+        if s.escape_form_syntax_pane() || super::import::step_back(s) { return; }
+        form::close(s);
     } else {
         s.ui.palette_open = false;
     }

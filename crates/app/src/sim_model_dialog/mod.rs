@@ -65,23 +65,18 @@ pub struct SimModelDialog {
     pub kit: Kit,
 }
 
-pub fn sim_mut(s: &mut State) -> &mut SimModelDialog {
-    if s.sim_model_dialog.is_some() {
-        return s.sim_model_dialog.as_mut().expect("the Simulation Model Editor is open");
-    }
-    s.lib_properties.as_mut().expect("Symbol Properties is open").sim.as_mut().expect("the Simulation Model Editor is open")
-}
-
 fn panel(s: &mut State) -> &mut SimModelDialog {
-    sim_mut(s)
+    s.sim_model_dialog.as_deref_mut()
+        .or_else(|| s.lib_properties.as_mut()?.sim.as_deref_mut())
+        .expect("the Simulation Model Editor is open")
 }
 
 pub fn sim_library_edit(s: &mut State) -> &mut TextEdit {
-    &mut sim_mut(s).library
+    &mut panel(s).library
 }
 
 pub fn sim_param_edit(s: &mut State, index: usize) -> &mut TextEdit {
-    &mut sim_mut(s).params[index].edit
+    &mut panel(s).params[index].edit
 }
 
 fn refused(error: CommandError) -> String {
@@ -214,36 +209,25 @@ impl State {
         }
     }
 
-    pub fn apply_sim_model(&mut self) -> Result<(), String> {
+    pub(crate) fn sim_model_call(&mut self) -> Result<Call, String> {
         self.sim_model_edit(json!({ "op": "evaluate_params" }));
         if let Some(error) = panel(self).error.clone() {
             return Err(error);
         }
         let dialog = panel(self);
-        let call = Call { command: dialog.target.command().into(), args: dialog.target.args(&dialog.session) };
-        match self.engine_apply(call) {
-            Ok(Some((description, _))) => {
-                self.say(Kind::HiddenEdit { undo: true }, description, "The simulation model is written into the symbol.");
-                Ok(())
-            }
-            Ok(None) => Ok(()),
-            Err(error) => {
-                panel(self).error = Some(error.clone());
-                Err(error)
-            }
-        }
+        Ok(Call { command: dialog.target.command().into(), args: dialog.target.args(&dialog.session) })
     }
 
     pub fn apply_sim_model_dialog(&mut self) {
-        let library = matches!(panel(self).target, SimTarget::Library { .. });
-        if self.apply_sim_model().is_err() {
-            return;
-        }
-        if self.sim_model_dialog.is_some() {
-            self.close_sim_model_dialog();
-        }
-        if library {
-            self.lib_properties_sim_applied();
+        let Ok(call) = self.sim_model_call() else { return };
+        match self.engine_apply(call) {
+            Ok(applied) => {
+                if let Some((description, _)) = applied {
+                    self.say(Kind::HiddenEdit { undo: true }, description, "The simulation model is written into the symbol.");
+                }
+                self.close_sim_model_dialog();
+            }
+            Err(error) => panel(self).error = Some(error),
         }
     }
 }
