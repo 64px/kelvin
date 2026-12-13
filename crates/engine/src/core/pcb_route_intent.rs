@@ -72,7 +72,7 @@ pub(super) struct NetIntent {
 #[derive(Debug)]
 pub(super) struct DesignIntent {
     nets: BTreeMap<i32, NetIntent>,
-    decoupling: Vec<DecouplingPair>,
+    pub(super) decoupling: Vec<DecouplingPair>,
     board_only: bool,
     overridden: Vec<String>,
     pub(super) revision: String,

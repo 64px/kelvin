@@ -11,7 +11,10 @@ use super::pcb_route_spec::{Spec, Window};
 use super::pcb_route_tune::{Tuned, open_edges, tune};
 
 pub(super) fn read_spec(plan: &Plan, base_board: &Board, inputs: &RouterInputs, job: Option<&Job>) -> Spec {
-    let nets: BTreeSet<i32> = plan.connections.iter().map(|connection| connection.net).collect();
+    let mut nets: BTreeSet<i32> = plan.connections.iter().map(|connection| connection.net).collect();
+    if plan.vias && let Some(intent) = &plan.intent {
+        nets.extend(intent.decoupling.iter().map(|pair| pair.ground).filter(|net| plan.plane_nets.contains(net)));
+    }
     if let Some(job) = job {
         job.begin_phase(Phase::Reading, nets.len());
     }

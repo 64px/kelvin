@@ -39,7 +39,7 @@ pub(in crate::core::pcb_route_auto) fn drop_to_plane(
     let target: Vec<_> = zone.fills.keys().filter(|to| layers.target.contains(to) && **to != layer).map(|&to| zone.fill_poly_set(to)).collect();
     let mut sites: Vec<_> = (-10_i32..=10)
         .flat_map(|x| (-10_i32..=10).map(move |y| (x * x + y * y, x, y)))
-        .filter(|&(d, x, y)| d > 0 && d <= 100 && (x == 0 || y == 0 || x.abs() == y.abs()))
+        .filter(|&(d, _, _)| d > 0 && d <= 100)
         .collect();
     sites.sort_unstable();
     let mut reason = "no fill within 2.5 mm";
@@ -65,12 +65,18 @@ pub(in crate::core::pcb_route_auto) fn drop_to_plane(
             reason = "a via would break the rules";
             continue;
         }
-        if !worlds.tool.segment_free(from, at, layer, net_handle(net), width) {
+        let offset = match (x,y) {
+            (0,_) | (_,0) => V2::default(),
+            _ if x.abs() > y.abs() => V2::new(x.signum() * (x.abs() - y.abs()) * CELL, 0),
+            _ => V2::new(0, y.signum() * (y.abs() - x.abs()) * CELL),
+        };
+        let start = from + offset;
+        if !pad.hit_test(start, 0, PAD_ERROR) || !worlds.tool.segment_free(start, at, layer, net_handle(net), width) {
             reason = "the pad stub is blocked";
             continue;
         }
         let stub =
-            Track { start: from, end: at, mid: None, width, layer, net, locked: false, has_solder_mask: false, local_solder_mask_margin: None, uuid: Kiid::NIL };
+            Track { start, end: at, mid: None, width, layer, net, locked: false, has_solder_mask: false, local_solder_mask_margin: None, uuid: Kiid::NIL };
         let mut via = Via { pos: at, net, ..Via::new() };
         via.padstack.copper_layer_mut(F_CU).shape.size = V2::new(diameter, diameter);
         via.padstack.drill.start = F_CU;

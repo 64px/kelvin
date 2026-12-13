@@ -465,6 +465,7 @@ pub(super) struct Plan {
     pairs: bool,
     shove: bool,
     pub(super) protect: super::pcb_route_protect::Protect,
+    pub(super) plane_nets: BTreeSet<i32>,
     explain: bool,
     pub(super) timing: bool,
     pub(super) field: bool,
@@ -491,10 +492,10 @@ impl Plan {
 
     #[cfg(test)]
     pub(super) fn read(board: &Board, file: &std::path::Path, args: &Args) -> Result<Plan, CommandError> {
-        Self::read_with_cuts(board, file, args, None)
+        Self::read_with_cuts(board, file, args, None, None)
     }
 
-    pub(super) fn read_with_cuts(board: &Board, file: &std::path::Path, args: &Args, repair: Option<(&super::pcb_route_repair::Scope, &Board)>) -> Result<Plan, CommandError> {
+    pub(super) fn read_with_cuts(board: &Board, file: &std::path::Path, args: &Args, repair: Option<(&super::pcb_route_repair::Scope, &Board)>, intent: Option<&DesignIntent>) -> Result<Plan, CommandError> {
         let nets = args.opt_texts("nets").map(|_| super::pcb_route_protect::nets(board, args, "nets")).transpose()?;
         let protect = super::pcb_route_protect::Protect::read(board, args)?;
         let items = selected_items(board, args.opt_ids("items").unwrap_or(&[]))?;
@@ -506,6 +507,9 @@ impl Plan {
         let connectivity = ConnectivityData::build(&mut board.clone());
         let mut edges = connectivity.unconnected_edges();
         planes::isolated_pad_edges(board, &mut edges);
+        if repair.is_none() && items.is_empty() && args.opt_json("region_mm").is_none() && let Some(intent) = intent {
+            power::pair_zone_edges(board, &connectivity, intent, &mut edges);
+        }
         if let Some((scope, before)) = repair {
             scope.add_cut_edges(before, board, &connectivity, &mut edges);
         }
@@ -519,7 +523,9 @@ impl Plan {
         let map = Arc::new(planes::PlaneMap::new(board));
         let planes = &map.planes;
         let layers_for = connections.iter().map(|connection| Layers { source: layers_of(board, connection.source), target: layers_of(board, connection.target), middle: middle.clone(), planes: planes.clone(), vias: args.bool("vias"), bias: None, avoid_pour: None }).collect();
-        Ok(Plan { repair: None, keepouts:Arc::new(dfm::keepouts::Keepouts::new(board)), dfm:args.bool("dfm"), windows: BTreeMap::new(), experiment: Default::default(), intent: None, map, plane_cost:args.bool("plane_cost"), prepared:0, connections, layers_for, net_names: board.nets.clone(), vias: args.bool("vias"), pairs: args.bool("pairs"), shove: protect.shove_mode(), protect, explain: args.bool("explain"), timing: args.bool("timing"), field: args.bool("field"), variants: args.bool("variants"), via_cost: args.int("via_cost").clamp(0, 200_000_000), skew: args.opt_int("skew").map(|skew| skew.max(0)), file: file.to_path_buf(), skipped, full_check })
+        let plane_nets = board.zones.iter().filter(|z| items.is_empty() && args.opt_json("region_mm").is_none()
+            && z.net > 0 && z.is_filled && !z.is_rule_area && nets.as_ref().is_none_or(|selected| selected.contains(&z.net))).map(|z| z.net).collect();
+        Ok(Plan { plane_nets, repair: None, keepouts:Arc::new(dfm::keepouts::Keepouts::new(board)), dfm:args.bool("dfm"), windows: BTreeMap::new(), experiment: Default::default(), intent: None, map, plane_cost:args.bool("plane_cost"), prepared:0, connections, layers_for, net_names: board.nets.clone(), vias: args.bool("vias"), pairs: args.bool("pairs"), shove: protect.shove_mode(), protect, explain: args.bool("explain"), timing: args.bool("timing"), field: args.bool("field"), variants: args.bool("variants"), via_cost: args.int("via_cost").clamp(0, 200_000_000), skew: args.opt_int("skew").map(|skew| skew.max(0)), file: file.to_path_buf(), skipped, full_check })
     }
 }
 
@@ -809,7 +815,8 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
     let (reshaped, dfm) = if plan.dfm && !job.cancelled() && !log.is_empty() {
         dfm::run(plan,base_board,inputs,&mut log,&mut rules.borrow_mut(),&mut fills,job)
     } else { (false,Value::Null) };
-    if power_changed || reshaped {
+    let completed = power::complete(plan, base_board, inputs, &mut log, &mut failed, &rules, &mut fills, job)?;
+    if power_changed || reshaped || completed {
         tool = None;
     }
     let mut read_back = ReadBack::default();

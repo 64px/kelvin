@@ -76,6 +76,14 @@ pub(super) fn changes_by_net(plan: &Plan, base_board: &Board, log: Vec<Entry>) -
     let mut counts: BTreeMap<i32, usize> = BTreeMap::new();
     let mut order: Vec<i32> = Vec::new();
     for entry in &log {
+        if entry.of.is_empty() {
+            for item in entry.changes.iter().filter_map(super::pcb_route_limits::written) {
+                counts.entry(item.net()).or_insert_with(|| {
+                    order.push(item.net());
+                    0
+                });
+            }
+        }
         for &index in &entry.of {
             let net = plan.connections[index].net;
             let count = counts.entry(net).or_insert_with(|| {
