@@ -9,7 +9,6 @@ use super::super::keymap::mod_name;
 use super::form::{Form, check};
 use crate::theme::{Colors, radius, text as ty};
 
-const GRID_W: f32 = 576.0;
 const CELL_H: f32 = 34.0;
 const CELL_MIN_W: f32 = 48.0;
 
@@ -90,8 +89,8 @@ pub fn insert_line_break(s: &mut State, at: usize) {
     check(s);
 }
 
-fn cell_box(draft: &TableDraft, at: usize, width: f32, height: f32, c: &Colors) -> El {
-    let frame = row().key(format!("table-cell-box-{at}")).w(width).shrink().min_w(CELL_MIN_W).h(height).items_center().border(0.5, c.edge);
+fn cell_box(draft: &TableDraft, at: usize, weight: f32, height: f32, c: &Colors) -> El {
+    let frame = row().key(format!("table-cell-box-{at}")).grow(weight).min_w(CELL_MIN_W).h(height).items_center().border(0.5, c.edge);
     if draft.covered[at] {
         return frame.fill(c.rule);
     }
@@ -130,9 +129,7 @@ fn cell_box(draft: &TableDraft, at: usize, width: f32, height: f32, c: &Colors) 
 
 pub fn grid(form: &Form, c: &Colors) -> Option<El> {
     let draft = form.table.as_ref()?;
-    let total: f32 = draft.widths.iter().map(|w| *w as f32).sum::<f32>().max(1.0);
-    let widths: Vec<f32> = draft.widths.iter().map(|w| (*w as f32 / total * GRID_W).max(CELL_MIN_W)).collect();
-    let rows = (0..draft.rows).map(|r| row().w_full().children((0..draft.columns).map(|column| cell_box(draft, r * draft.columns + column, widths[column], CELL_H, c))));
+    let rows = (0..draft.rows).map(|r| row().w_full().children((0..draft.columns).map(|column| cell_box(draft, r * draft.columns + column, draft.widths[column].max(1) as f32, CELL_H, c))));
     Some(
         col().key("table-grid")
             .gap(crate::theme::step::S1H)
