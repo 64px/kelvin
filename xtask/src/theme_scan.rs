@@ -10,7 +10,7 @@ const FONTS: &[&[u8]] = &[
 
 const GRID_BUDGET: &str = include_str!("../../crates/app/src/theme/grid_budget.txt");
 const FRAME_TOUCH_BUDGET: &str = include_str!("../../crates/app/src/theme/frame_touch_budget.txt");
-const HAND_BUILT_DIALOG_FRAMES: usize = 3;
+const HAND_BUILT_DIALOG_FRAMES: usize = 2;
 const AD_HOC_DECIMALS: &str = include_str!("../checks/ad-hoc-decimals.txt");
 const PATH_TEXT_BUDGET: usize = 4;
 
