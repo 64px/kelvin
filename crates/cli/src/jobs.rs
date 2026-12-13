@@ -113,9 +113,16 @@ impl Running {
 
     pub(crate) fn status(&self) -> ToolOutput {
         let id = &self.id;
+        let checkpoint = self.job.latest().map_or_else(String::new, |snapshot| {
+            let state = if snapshot.unfilled { "preview, zones not filled" } else { "checked" };
+            format!(
+                "checkpoint: {} routed, {} vias, {} ms, {state}\n",
+                snapshot.routed, snapshot.vias, snapshot.elapsed_ms
+            )
+        });
         ToolOutput {
             text: format!(
-                "job: {id}\nstate: running\nphase: {}\nelapsed: {} s\ndesign: busy until it ends; nothing else can be read or changed meanwhile\nnext: do {{job: \"{id}\", wait: 120}} waits; do {{job: \"{id}\", stop: true}} stops it and keeps what is checked",
+                "job: {id}\nstate: running\nphase: {}\nelapsed: {} s\n{checkpoint}design: busy until it ends; nothing else can be read or changed meanwhile\nnext: do {{job: \"{id}\", wait: 120}} waits; do {{job: \"{id}\", stop: true}} stops it and keeps what is checked",
                 self.phase(),
                 self.started.elapsed().as_secs()
             ),
@@ -296,6 +303,71 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "release: scratch projects from route-bench contract"]
+    fn the_mcp_autoroute_contract_on_scratch_boards() {
+        let Some(path) = std::env::var_os("KELVIN_CONTRACT_BOARD") else { return };
+        let row = std::env::var("KELVIN_CONTRACT_ROW").unwrap();
+        against(&mut crate::session::Session::new(None), &crate::surface::tools(), |client| {
+            opened(client, &PathBuf::from(path));
+            let call = |client: &mut Client, args: Value| {
+                let (text, failed) = client.call("do", args);
+                assert!(!failed, "{text}");
+                text
+            };
+            let intent = call(
+                client,
+                json!({"code":"return kelvin.query('board.autoroute_intent',{limit:50})","verify":"none","wait":90}),
+            );
+            let full = call(
+                client,
+                json!({"code":"return kelvin.query('board.autoroute_intent',{limit:200,full:true})","verify":"none","wait":90}),
+            );
+            let field = |reply: &str, key: &str| {
+                reply
+                    .lines()
+                    .find_map(|line| line.trim().strip_prefix(key).map(|value| value.trim().trim_matches('"').to_owned()))
+            };
+            let revision = field(&intent, "intent_rev:").expect("missing revision");
+            let args = json!({"dry_run":true,"intent_rev":revision,"max_seconds":30});
+            let code = format!("kelvin.apply('board.autoroute', {args}); return 1");
+            let mut reply = call(client, json!({"code":code,"wait":1,"limit":600,"verify":"none"}));
+            let mut running = 0;
+            let mut stop = None;
+            while reply.contains("state: running") {
+                let job = field(&reply, "job:").unwrap();
+                running = running.max(reply.len());
+                let cancel = row == "onair" && stop.is_none();
+                if cancel {
+                    stop = Some(Instant::now());
+                }
+                reply = call(client, json!({"job":job,"wait":5,"stop":cancel}));
+            }
+            let elapsed = stop.map(|start| start.elapsed().as_secs_f64() * 1000.);
+            let run = field(&reply, "run_id:").unwrap_or_else(|| panic!("missing run_id: {reply}"));
+            let total: usize = field(&reply, "failed_total:").unwrap().parse().unwrap();
+            let js = format!(
+                r#"let n=0,c; do {{let p=kelvin.query('board.autoroute_failed',{{run_id:'{run}',limit:50,cursor:c}}); n+=p.failed.length;c=p.next_cursor;}} while(c);return n;"#
+            );
+            let pages = call(client, json!({"code":js,"verify":"none","wait":90}));
+            let got = field(&pages, "result:").and_then(|x| x.parse::<usize>().ok());
+            let mode = if row == "onair" { "discard" } else { "all" };
+            let code = format!("return kelvin.apply('board.autoroute_accept',{{run_id:'{run}',mode:'{mode}'}}).output[0]");
+            let accept = call(client, json!({"code":code,"verify":"none","wait":90}));
+            assert_eq!(field(&accept, "held:").as_deref(), Some("false"), "{accept}");
+            let data = json!({"identity":{"row":"contract","board":row},"contract":{"intent_bytes":intent.len(),"intent_full_bytes":full.len(),"status_running_bytes":(running>0).then_some(running),"terminal_bytes":reply.len(),"accept_bytes":accept.len(),"cancel_bytes":elapsed.map(|_|reply.len()),"cancel_ms":elapsed,"failed_pages_cover_all":got==Some(total)}});
+            println!("ROUTER_CONTRACT {data}");
+            assert_eq!(got, Some(total), "{pages}");
+            assert!(
+                intent.len() <= 8192 && full.len() <= 32768 && running <= 2048 && reply.len() <= 16384 && accept.len() <= 2048,
+                "{data}"
+            );
+            if row == "onair" {
+                assert!(elapsed.is_some() && reply.len() <= 4096, "{data}");
+            }
+        });
+    }
+
+    #[test]
     fn stop_on_a_job_ends_the_router_and_keeps_the_routed_part() {
         let project = crossed_board("jobs-stop", 60);
         against(&mut crate::session::Session::new(None), &crate::surface::tools(), |client| {
@@ -304,7 +376,9 @@ mod tests {
             let reached = |reply: &str| reply.lines().find_map(|line| line.strip_prefix("phase: Routing ")?.split(' ').next()?.parse::<u32>().ok());
             loop {
                 assert!(running.starts_with("job: j1\nstate: running\n"), "{running}");
-                if reached(&running).is_some_and(|connection| connection > 2) {
+                assert!(running.len() <= 2048, "{running}");
+                if reached(&running).is_some_and(|connection| connection > 2) && running.contains("checkpoint: ") {
+                    assert!(running.contains("ms, checked"), "{running}");
                     break;
                 }
                 running = client.call("do", json!({ "job": "j1", "wait": 1 })).0;

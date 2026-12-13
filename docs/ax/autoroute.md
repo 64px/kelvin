@@ -19,6 +19,8 @@ Use `do` with the open project. A job ID such as `j1` identifies a running call.
 5. Read `kelvin.query('board.autoroute_failed', {run_id:id,limit:50})` and follow `next_cursor` until null. Start at `failed_cursor` instead if you already read the first rows in the digest. The last four reports expire on a board edit.
 6. Keep the preview or use `mode:'discard'`. For a subset pass `mode:'keep_and_reroute',keep_nets:['GND']` and inspect the next call before running it. A shove or repair requires a whole result. One undo restores the board.
 
+On the Windows debug build, the Pic scratch project returned 2,285 bytes of intent, 296 bytes of running status, 8,172 bytes at completion and 1,384 bytes on Keep. The example targets were 1,270 bytes for intent and 1,749 for completion. We measured cancellation separately on One-Air-Max. Its reply used 3,748 bytes against the 697-byte example. Stop took 284 ms, above the 200 ms target.
+
 ## Routing options
 
 Scope defaults to the board. A net list, item list or region implies its matching scope. A region includes a connection when either endpoint is inside. Keep takes priority over unlock. Repair takes moved footprint references alone or with keep masks.

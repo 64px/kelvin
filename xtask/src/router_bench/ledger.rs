@@ -4,7 +4,15 @@ use serde_json::Value;
 
 pub(super) const COLUMNS: [&str; 10] = ["row_id", "metric", "op", "today", "stage_a", "stage_b", "designer", "last_green", "machine", "stage_c"];
 pub(super) const SPEED: [&str; 6] = ["ms", "seconds", "lay_ms_per_conn", "first_copper_s", "cancel_latency_ms", "repair_s"];
-const METRICS: [(&str, &str); 27] = [
+const METRICS: [(&str, &str); 35] = [
+    ("intent_bytes", "/contract/intent_bytes"),
+    ("intent_full_bytes", "/contract/intent_full_bytes"),
+    ("status_running_bytes", "/contract/status_running_bytes"),
+    ("terminal_bytes", "/contract/terminal_bytes"),
+    ("accept_bytes", "/contract/accept_bytes"),
+    ("cancel_bytes", "/contract/cancel_bytes"),
+    ("cancel_ms", "/contract/cancel_ms"),
+    ("failed_pages_cover_all", "/contract/failed_pages_cover_all"),
     ("ms", "/kelvin/repair/ms"),
     ("untouched", "/kelvin/repair/untouched"),
     ("unconnected_after", "/kelvin/repair/open_nets"),
@@ -277,6 +285,35 @@ fn median(runs: &[Value], row: &str, metric: &str) -> Option<f64> {
             worst = Some(worst.map_or(value, |old| if metric == "untouched" {old.min(value)} else {old.max(value)}));
         }
         return worst.filter(|_| moves.len() == if row == "repair" { 12 } else { 3 });
+    }
+    if row == "contract" {
+        let boards: &[&str] = if matches!(metric, "cancel_ms" | "cancel_bytes") {
+            &["onair"]
+        } else {
+            &["pic", "vme.byte0", "onair"]
+        };
+        let mut worst: Option<f64> = None;
+        for board in boards {
+            let mut measured = false;
+            for run in runs
+                .iter()
+                .filter(|r| matches_row(r, row) && r["identity"]["board"].as_str() == Some(*board))
+            {
+                let value = value_of(run, metric)?;
+                measured = true;
+                worst = Some(worst.map_or(value, |old| {
+                    if metric == "failed_pages_cover_all" {
+                        old.min(value)
+                    } else {
+                        old.max(value)
+                    }
+                }));
+            }
+            if !measured {
+                return None;
+            }
+        }
+        return worst;
     }
     if row == "diag" && metric == "complete" {
         let mut count = 0;
