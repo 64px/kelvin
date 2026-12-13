@@ -369,7 +369,7 @@ fn finish_variant(tool: &mut RouterTool, connection: &Connection, variant: &Vari
 
 fn try_connection(worlds: &mut Worlds, board: &Board, connection: &Connection, layers: &Layers, plan: &Plan, mode: PnsMode, stats: &mut FieldStats) -> Result<Vec<BoardChange>, String> {
     if planes::is_drop(connection) {
-        return planes::drop_to_plane(worlds, board, connection, layers, plan);
+        return planes::drop_to_plane(worlds, board, connection, layers, plan, None);
     }
     let vias = layers.vias;
     let work_start = pns_counters::get(Counter::CollisionPairs);

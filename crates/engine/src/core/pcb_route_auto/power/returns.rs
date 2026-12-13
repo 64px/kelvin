@@ -70,7 +70,11 @@ impl Check<'_> {
             }
         }
         if touched.is_empty() || self.job.cancelled() { return Ok(false); }
-        let board = board_with(self.base, &trial);
+        let mut board = board_with(self.base, &trial);
+        for zone in &mut board.zones {
+            if !zone.is_rule_area { zone.un_fill(); }
+        }
+        let Ok((board, _)) = planes::prepare(&board, self.inputs, self.job) else { return Ok(false) };
         let codes: Vec<_> = PLACEMENT.into_iter().chain(SIZES).collect();
         let Ok(issues) = Window::new(&board, self.inputs).check_edit(area, &codes, self.job) else { return Ok(false) };
         let blocked: BTreeSet<_> = issues.iter().flat_map(|v| &v.items).copied().collect();
@@ -124,19 +128,26 @@ impl Check<'_> {
             if board.tracks.iter().any(|t| matches!(t, BoardTrack::Via(v) if v.net == net && apart(v.pos,from) <= 1_500_000.0)) {
                 break;
             }
-            let mut tool = self.inputs.build(&board)?;
-            tool.use_command_settings();
-            let mut worlds = Worlds::new(tool, self.inputs, board.clone(), self.job);
-            worlds.rules = Some(self.rules);
-            let connection = Connection { net, source, target, from, to: from, length: 0 };
-            let layers = Layers { source: sides.clone(), target: zone.layers.cu_stack(), middle: Vec::new(), planes: Vec::new(), vias: true, bias: None, avoid_pour: None };
-            let Ok(changes) = planes::drop_to_plane(&mut worlds, &board, &connection, &layers, self.plan) else { continue };
-            if changes.iter().filter_map(written).any(|item| self.plan.protect.kept(&board, item)) { continue; }
-            let mut trial = log.clone();
-            trial.push(Entry { of: index.into_iter().collect(), changes, narrowed: None });
-            if self.valid(&mut trial) {
-                *log = trial;
-                return Ok(true);
+            let sizes = self.rules.borrow_mut().sizes(net, sides[0], from);
+            let intent = self.plan.net_intent(net).unwrap();
+            let wide = intent.preferred(sides[0], sizes.width);
+            let optional = !sizes.explicit_width && wide > intent.width(sizes.width);
+            for preferred in optional.then_some(Some(wide)).into_iter().chain([None]) {
+                if self.job.cancelled() { return Ok(false); }
+                let mut tool = self.inputs.build(&board)?;
+                tool.use_command_settings();
+                let mut worlds = Worlds::new(tool, self.inputs, board.clone(), self.job);
+                worlds.rules = Some(self.rules);
+                let connection = Connection { net, source, target, from, to: from, length: 0 };
+                let layers = Layers { source: sides.clone(), target: zone.layers.cu_stack(), middle: Vec::new(), planes: Vec::new(), vias: true, bias: None, avoid_pour: None };
+                let Ok(changes) = planes::drop_to_plane(&mut worlds, &board, &connection, &layers, self.plan, preferred) else { continue };
+                if changes.iter().filter_map(written).any(|item| self.plan.protect.kept(&board, item)) { continue; }
+                let mut trial = log.clone();
+                trial.push(Entry { of: index.into_iter().collect(), changes, narrowed: None });
+                if self.valid(&mut trial) {
+                    *log = trial;
+                    return Ok(true);
+                }
             }
         }
         Ok(false)
