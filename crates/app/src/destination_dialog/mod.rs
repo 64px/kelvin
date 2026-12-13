@@ -96,14 +96,15 @@ impl State {
     }
 
     pub fn destination_browse(&mut self, tx: &mut Tx) {
-        let form = panel(self);
-        let folder = form.destination.destination_type == DestinationType::Folder;
         let project = self.destination_project_dir();
         let form = panel(self);
+        let folder = form.destination.destination_type == DestinationType::Folder;
+        let id = form.destination.id.clone();
         let typed = form.path.text.replace("${KIPRJMOD}", &project.as_ref().map(|dir| dir.to_string_lossy().into_owned()).unwrap_or_default());
         let current = PathBuf::from(typed);
         let absolute = if current.is_absolute() { current } else { project.clone().unwrap_or_default().join(current) };
         let answer = move |s: &mut State, result: Result<Option<PathBuf>, String>| match result {
+            _ if s.destination_dialog.as_ref().is_none_or(|form| form.destination.id != id) => {}
             Ok(Some(path)) => s.destination_choose_path(&path),
             Ok(None) => {}
             Err(error) => s.say(Kind::Refusal { near: None }, "No file dialog", error),
