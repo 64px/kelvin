@@ -2,6 +2,12 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 09:14 UTC · Offline startup measurement
+
+145/165 original packages merged. Card 21 instrumentation 76eb97ad0 joins the daily workflow fixes in c167465ca. It separates the board frame, a single pick and a reversible edit. The first pad appeared as an alternate pick twice. Ten fault injections were refused. All eleven scans and the all-target check passed on the combined code. See build-21.md. No timing claim, desktop result or paid benchmark.
+
+Next in kelvin-wt/base are the router determinism checks, fresh-window comparison and local repair and power results. Retain the L2 owner checks, L3 and the conditional A9b campaign separately. No launch decision yet.
+
 ## 2026-12-13 09:08 UTC · Daily workflows
 
 145/165 original packages merged. Card 20 exposed three layout bugs. Change 38a495b5c keeps rule results and both plugin consent actions in view. Change 7942a8a36 keeps the requested version control panel visible at 960 pixels. All three tests failed on the old behavior. Windows passed the two focused groups of 53 and 29 tests, eight final checks and the workspace check. I inspected the repaired screens. See build-20.md for the exact scope and receipts. L2 and L3 remain open.

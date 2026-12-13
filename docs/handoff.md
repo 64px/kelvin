@@ -1,4 +1,12 @@
-# Kelvin: handoff after the gardening of 2026-12-09
+# Kelvin 0.2.0 release integration
+
+Resume from the newest entry in [release-exec.md](progress/release-exec.md). Its last table counts the original 165 packages. The [additional cards](progress/build-1212.md) have separate records. The earlier gardening notes below describe the starting point.
+
+Local branch `v02` on the MacBook holds the integrated work. Keep the uncommitted website, launch material, README and progress changes intact. Commit as hridaya423. Never publish or push to GitHub. The owner selected Astra 6.3 Low at standard speed for implementation. Use the file inbox in `~/kelvin-build/release-exec/inbox` for routine updates. Keep the four Windows build seats under the existing pc-sh locks. Check free space before starting any build.
+
+The router integration checkout is `~/Honey/kelvin-wt/base`. Retain the raw Windows records and inspect both independent KiCad findings and the routed files. L2 needs people and real hardware. Run the final L3 gates on the pinned candidate. The paid benchmark requires the owner's separate approval after integration. Return the results for the owner's final quality pass.
+
+## Gardening handoff from 2026-12-09
 
 The handoff before this one (the stop of 2026-11-23 and the speed phase): `git show 270597329:docs/handoff.md`. The project: `AGENTS.md`. The full log of this phase: `docs/progress/v02-orchestrator.md` (entries of 2026-12-08 and 2026-12-09).
 
