@@ -97,7 +97,7 @@ fn measures(family: &str, label: &str, rows: &[&Row]) -> Option<String> {
 
 fn table(rows: &[Row], wanted: impl Fn(&Row) -> bool) -> String {
     let mut groups: BTreeMap<(&str, &str), Vec<&Row>> = BTreeMap::new();
-    for row in rows.iter().filter(|row| wanted(row)) {
+    for row in rows.iter().filter(|row| wanted(row) && !(row.family == "sim" && row.record["grade_error"].is_string())) {
         groups.entry((&row.family, &row.label)).or_default().push(row);
     }
     if groups.is_empty() {
@@ -140,6 +140,11 @@ pub fn write(args: &[&str]) -> Result<(), String> {
     let sealed = rows.iter().any(|row| row.record["variant"] == "sealed");
     let mut text = String::from("# Agent benchmark\n\nEach cell of the columns from calls to wall s is median / worst.\n\n## Unseen jobs\n\n");
     text.push_str(&table(&rows, Row::headline));
+    for row in rows.iter().filter(|row| row.family == "sim") {
+        if let Some(reason) = row.record["grade_error"].as_str() {
+            text.push_str(&format!("\nUnverified sim run for {}, seed {}. {reason}\n", row.label, row.seed));
+        }
+    }
     text.push_str("\n## Tuning numbers\n\nFrozen jobs and the bench-ax tasks. Their text has been in the repository, so they rank nothing.\n\n");
     text.push_str(&table(&rows, |row| !row.headline()));
     if !sealed {

@@ -171,8 +171,12 @@ pub fn run(spec: &ArmSpec, run_dir: &Path, kelvin: Option<&Path>, model: &str, b
         ipc_launcher(run_dir)?;
         return Err("kicad-ipc runs manually on the Mac mini: follow ipc-launch.txt in the run folder and run the command that --dry prints".into());
     }
+    let command = command(spec, run_dir, kelvin, model, budget_usd)?;
+    finish(spec, run_dir, command, model, limit)
+}
+
+pub(crate) fn finish(spec: &ArmSpec, run_dir: &Path, mut command: Command, model: &str, limit: Duration) -> Result<Value, String> {
     let transcript = run_dir.join("transcript.jsonl");
-    let mut command = command(spec, run_dir, kelvin, model, budget_usd)?;
     command
         .stdin(File::open(run_dir.join("prompt.txt")).map_err(|e| e.to_string())?)
         .stdout(File::create(&transcript).map_err(|e| e.to_string())?)

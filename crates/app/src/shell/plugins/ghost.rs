@@ -90,6 +90,9 @@ pub struct Settled {
     report: Value,
     reply: Option<Sender<Result<Value, String>>>,
     named: Option<Out>,
+    session: u64,
+    author_name: String,
+    auto: bool,
 }
 
 impl Settled {
@@ -101,6 +104,8 @@ impl Settled {
 pub enum Change {
     Calls(Vec<kelvin_engine::core::Call>),
     Parked(Box<ParkedChange>),
+    File(String, Value),
+    Write,
 }
 
 fn placement(footprint: &Footprint) -> impl PartialEq + use<> {
@@ -226,7 +231,7 @@ impl State {
     pub(in crate::shell) fn ghost_board(&self) -> Option<Arc<Board>> {
         match &self.agents.pending.as_ref()?.change {
             Change::Parked(change) => change.board.clone(),
-            Change::Calls(_) => None,
+            Change::Calls(_) | Change::File(..) | Change::Write => None,
         }
     }
 
@@ -238,7 +243,7 @@ impl State {
         }
     }
 
-    pub(in crate::shell) fn settle_parked(&mut self, change: ParkedChange, reply: Option<Sender<Result<Value, String>>>, named: Option<Out>, accept: bool) {
+    pub(in crate::shell) fn settle_parked(&mut self, change: ParkedChange, reply: Option<Sender<Result<Value, String>>>, named: Option<Out>, accept: bool, session: u64) {
         let ParkedChange { parked, on_board, label, author, report, .. } = change;
         if !accept {
             let refusal = AxError::new(Fault::Refused, Some(&label), "the user rejected the proposal; nothing changed", "ask the user what to change, or propose something else");
@@ -253,20 +258,33 @@ impl State {
             }
             return;
         }
+        self.commit_parked(parked, label, author, session, false, reply, named, report);
+    }
+
+    pub(super) fn commit_parked(&mut self, parked: Parked, label: String, author: Author, session: u64, auto: bool, reply: Option<Sender<Result<Value, String>>>, named: Option<Out>, report: Value) {
+        let author_name = match &author {
+            Author::Agent { name } => name.clone(),
+            Author::Human => String::new(),
+        };
+        if auto {
+            self.start_run_step(session);
+        } else if let Some(engine) = self.engine.as_mut() {
+            engine.set_agent_run(Some(session * 2));
+        }
         if self.may_go_away() {
             self.send_away(Preview::None, None, move |engine| {
                 let applied = engine.commit_parked(parked, &label, author);
-                Returned::Settled(Box::new(Settled { applied, label, report, reply, named }))
+                Returned::Settled(Box::new(Settled { applied, label, report, reply, named, session, author_name, auto }))
             });
             return;
         }
         let Some(engine) = self.engine.as_mut() else { return };
         let applied = engine.commit_parked(parked, &label, author);
-        self.settled(Settled { applied, label, report, reply, named });
+        self.settled(Settled { applied, label, report, reply, named, session, author_name, auto });
     }
 
     pub(in crate::shell) fn settled(&mut self, settled: Settled) {
-        let Settled { applied, label, mut report, reply, named } = settled;
+        let Settled { applied, label, mut report, reply, named, session, author_name, auto } = settled;
         let answer = |value: Result<Value, String>| {
             if let Some(reply) = &reply {
                 let _ = reply.send(value);
@@ -280,7 +298,17 @@ impl State {
                     Some(out) => super::agent::text(out.text(&report, &[])),
                     None => report,
                 }));
-                self.say(Kind::HiddenEdit { undo: true }, "Proposal accepted", format!("{label}. Undo takes it back."));
+                let changes = crate::shell::agent::changed(&applied.diff);
+                if let Some(shown) = &mut self.doc.agent.session
+                    && shown.name == author_name && shown.activity == "Working" && !changes.is_empty()
+                {
+                    shown.activity.clone_from(&changes);
+                }
+                if auto {
+                    self.record_run_step(session, &author_name, &changes, &applied.diff);
+                } else {
+                    self.say(Kind::HiddenEdit { undo: true }, "Proposal accepted", format!("{label}. Undo takes it back."));
+                }
                 self.refresh_after(&applied.diff);
             }
             Err(stale) => {

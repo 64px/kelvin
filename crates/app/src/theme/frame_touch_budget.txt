@@ -109,6 +109,8 @@ shell/agentbar/store.rs	file	6
 shell/append_board.rs	whole design	1
 shell/attach.rs	wait	9
 shell/attach.rs	whole design	1
+shell/attach/benchmark.rs	file	1
+shell/attach/review.rs	wait	1
 shell/attach/sheet_ghost.rs	wait	1
 shell/attach/wire.rs	file	7
 shell/attach/wire.rs	wait	2
@@ -248,7 +250,6 @@ simulator/mod.rs	file	2
 simulator/mod.rs	whole design	2
 simulator/tabs.rs	file	1
 simulator/tabs.rs	whole design	2
-start_wizard/scenes.rs	file	2
 symbol_checker/mod.rs	whole design	1
 symbol_editor/edit.rs	whole design	1
 symbol_editor/import.rs	whole design	1

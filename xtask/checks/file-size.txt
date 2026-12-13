@@ -1,5 +1,5 @@
 crates/app/src/shell/dialog_tests.rs	1160
-crates/app/src/shell/keymap.rs	1534
+crates/app/src/shell/keymap.rs	1520
 crates/app/src/shell/mod.rs	3505
 crates/app/src/shell/palette/form.rs	1654
 crates/app/src/shell/palette/menu.rs	1302

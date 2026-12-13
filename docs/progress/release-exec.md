@@ -2,6 +2,33 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 01:18 UTC · First run and agent checks
+
+109 of 165 packages merged. O2a, A9d and A7d include the repeatable import and the corrected review screenshot. The app and CLI reruns plus the other completed binaries give 4,527 passes, zero failures and 275 ignored. This count combines completed targets and the targeted table retest without counting repetitions. Windows stopped the original app test process with heap corruption. The 32 tests nearest the crash passed twice on that executable. The complete app rerun finished with one obsolete test expectation. The table test now opens the Syntax Help pane after typing, dismisses it with Escape and commits the draft. A deliberate break failed before the restored test passed. No cause is established. Keep the crash open for the next full suite and release gate.
+
+Next, integrate the verified U-2 and U-3 work. Root has seat-eng after R-1. O-L has app1, then T-C. U-3 has app2. R-2 has the router seat. All active workers use Astra 6.3 Low at standard speed. Use the shared inbox. Keep the 3D comparison open on Intel. Never count a GPU switch as a fix. The six net-scoped move and rotation measurements permit S10b implementation only.
+
+## 2026-12-13 01:12 UTC · Windows integration hold
+
+106 of 165 packages merged. The detached base at `d9c20b894` has O2a, A9d and A7d under test on seat-app1. Preserve this checkout. The shared inbox lives at `~/kelvin-build/release-exec/inbox`. For the latest messages run its `show root` command.
+
+- Windows tree `edbfc1a8d` compiled with all targets. The import replay went from 4,910 changed pixels to zero, all eight sheet paths matched, and two ordinary imports still differed. All eight import scenes passed. A failed simulator exit with a complete output file was refused. All 20 real seeds and both attached jobs passed.
+- The workspace run reached 3,392 passes, 183 ignored and one CLI assertion failure across completed binaries. The app process also stopped with Windows heap corruption before reporting its totals. All 32 tests around that failure passed twice on the same executable. The cause remains open. The network guard recorded zero attempts. Preserve the original logs in `~/kelvin-build/release-exec/o2a-1213/root-65821dd18`.
+- Candidate `d9c20b894` updates the obsolete CLI assertion and describes save approvals. It settles the actual board comparison before the stale run screenshot. The first attempt captured the checking message instead of one board update. The frame scan counts the headless benchmark file read and the join after the worker has finished. Check `o2a-1213/retry.log` and `root-retry-ac94a0e12` for the new results.
+- U-2 handed off `25eef41c2` with 240 matrix renders. The two failed 3D progress comparisons each differ at the same 6,707 pixels on Intel UHD 770. Evidence is in `release-exec/studio`. Keep `e334f1bcd` out of the release. It switches adapters. U-3 batch 2 at `5fb6232af` passed ten retests. U-3 is integrating the remaining editor screens on app2.
+- Resume O-L for G6 and sample file safety after the app1 handoff. T-C follows with the overwrite, setup and editing checks. Eng goes to root after R-1. Sonde, pic and StickHub have six scoped movement and rotation baselines. These allow the S10b comparison only. X1 and stage sign-off remain open.
+- Follow-up work on `t3/integrate-independent-cards` reached `87a310f38`. Twelve independent cards passed. Card 08 needs an idle timing run. Loaded no-op p95 was 5.295 ms against 5 ms. Keep the follow-up work separate from v02.
+
+## 2026-12-13 00:23 UTC · Integration checks pending
+
+106 of 165 packages merged on `v02`. The detached base checkout at `cacee8e5b` combines O2a, the import replay correction, A9d and A7d. Keep these out of the count until the combined checks pass. Run `~/kelvin-build/release-exec/o2a-1213/proof.sh` through pc-sh on base once the next reserved seat opens. Preserve its printed scratch path. Recheck the resulting import pair and the review cards by eye. The script needs Windows, the standalone simulator, the stock reference projects and the private KiCad settings.
+
+The standalone simulator produced byte-identical 601-row sweeps on exit 0 and exit 7. The candidate now checks the exit before reading the file. It also shares the same brief between the app and offline benchmark host. The Mac source checks passed except for the prebuilt theme scanner using the old U1d grid budget. Its computed table matches the source. Run the rebuilt scanner as part of the Windows checks.
+
+O-L has the demo labels and package checks. T-C has the next board proofs. U-2 hands app2 to U-3. BATCH hands eng to R-1 for S10a and S10c. Resume U-3 and R-1 on their handoffs. Root takes the first free seat after these turns or after O-L on app1. Keep the router accuracy gate open. On VME DDR4_24 the private run at `f402e19b8` had zero new DRC errors and zero newly completed connections out of 22. The net-scoped nudge and rotation baseline belongs before S10b.
+
+Separate follow-up cards 01 to 13 passed 14 of 14 focused replays on the candidate against 14 failures on the baseline. Other verification is still running. Empty, throwing and invalid previews still create files on both trees. Carry these cases into card 14 after the release. No paid campaign ran.
+
 ## 2026-12-13 00:14 UTC · Dialog integration
 
 106 of 165 packages merged. U1d covers 11 flows. All 129 final images and 37 scripted trees had at most one named dialog. The previous gate read a nested tree shape that the app no longer emits. It now counts labelled dialogs in the flat element list, including inert ones. I reviewed the 43 main screenshots, the small schematic table and the dark simulator. The grid scanner on the Mac uses an older compiled budget. Its computed table matches the tighter checked-in budget byte for byte. The Windows batch passed the current scan.
@@ -341,6 +368,9 @@ The owner's words: "can you just pause all the subagents? like literally just st
 | 2026-12-13 00:12 | R-1 4 | 69911dec2 | R0c, setup, progress, selective Keep, split focus and the W7 palette fix. 55 app, 266 engine and 6 release runner tests passed. 13 scenes rendered and probed. |
 | 2026-12-13 00:12 | R-1 5 | d95a73489 | R0d baseline and scope only. 39 rows, 36 measured, zero overclaim. Independent pic DRC matched six open connections, no errors and 63 warnings. |
 | 2026-12-13 00:14 | U-1 8 | dfdafbe58 | U1d. Four deliberate breaks caught, 14 app tests and one xtask test passed. The final table filter rendered 15 scenes and probed five, with zero failures. |
+| 2026-12-13 01:18 | O-L 3 | cf5550245 | O2a. First run and report, with the packaged intro scene. The import replay at a76d0b3fa matched eight paths and every pixel. |
+| 2026-12-13 01:18 | A-1 6 | 7a5f7533e | A9d. Offline benchmark families and attached jobs. All 20 simulator seeds passed. A nonzero exit with a complete sweep was refused. |
+| 2026-12-13 01:18 | A-3 6 | afb440af1 | A7d. Review and undo a run. d9c20b894 settles the stale screen and corrects CLI approval checks. Three renders and the repeat passed. |
 
 ## Router suite runs (three only: baseline, stage A sign-off, stage B sign-off)
 
@@ -354,6 +384,7 @@ Since 2026-12-10 07:5x the orchestrator also runs `cargo test --workspace --no-f
 
 | Date | v02 head | check | cheap gates |
 | --- | --- | --- | --- |
+| 2026-12-13 01:18 on seat-app1 | 3aed2ba8a, app and CLI retested on d9c20b894 plus the table test correction | 4,527 passed, 0 failed, 275 ignored across the completed targets. Original app crash remains under investigation. | Workspace compiled. Nine checks passed after the frame scan update and offline guard test. |
 | 2026-12-12 23:38 full suite (seat-eng, exit 101) | 9252ab8a6 after W 7 | 4,505 passed, 1 failed, 272 ignored | Swap Sides failed menu parity on three views. Corrected and verified in the R0c candidate. |
 | 2026-12-12 16:49 full suite (seat-router, exit 0, no 77; the 16:23 try lost its ssh at 16:46 and was rerun) | a88102c63 (after W 5, A-3 3, A-3 4) | engine 2664, app 1104 + lib 9, ax 106, cli 77 + mcp 7, plugins 177, xtask 112, render 85, all other crates passed; 0 failed | first fully green suite of the release: the State size test passes since W 5 boxed Ui.inspect |
 | 2026-12-12 15:37 full suite (seat-router, exit 0, no 77) | 48a9bb13d (after T-C 8, R-1 3, T-C 9) | engine 2664, app 1090 passed 1 failed, ax 103, cli 76 + mcp 5, plugins 159, xtask 112, render 85, all other crates passed | app: stack_tests State size only (O-L's batch 3 pending) |
@@ -475,7 +506,7 @@ State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (acc
 | U4n | U-3 | Ember | M | 8 | lane | | done/U4n.md at 89382a8b4 |
 | L1 | O-L | Ember | M | 1 | merged | O-L 1 | done/L1.md (its README edit left out: public text waits for 0.2.0) |
 | O1 | O-L | Sonnet | L | 1 | merged | O-L 1 | done/O1.md (deviation user.hotkeys copied: approved by the orchestrator, package default) |
-| O2a | O-L | Ember | L | 3 | part 1 merged | O-L 2 | |
+| O2a | O-L | Ember | L | 3 | merged | O-L 3 | done/O2a.md |
 | O2b | O-L | Ember | L | 4 | lane | | done/O2b.md at 66b4f0188 |
 | L3 | O-L | Ember | L | 5 | lane | | |
 | O3a | O-L | Ember | M | 5 | merged | O-L 2 | done/O3a.md |
@@ -488,7 +519,7 @@ State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (acc
 | A9c | A-1 | Ember | M | 3 | merged | A-1 3 | done/A9c.md |
 | A9a | A-1 | Ember | M | 9 | merged | A-1 5 | done/A9a.md |
 | A9b | A-1 | Ember | M | 10 | waits: campaign | | |
-| A9d | A-1 | Ember | M | 10 | lane | | done/A9d.md at 4e6fc4a8f (attach pending) |
+| A9d | A-1 | Ember | M | 10 | merged | A-1 6 | done/A9d.md |
 | A2b | A-2 | Ember | M | 1 | merged | A-2 1 | done/A2b.md |
 | A2a | A-2 | Sonnet | M | 2 | merged | A-2 2 | done/A2a.md (orchestrator-reviewed: 7b skipped on measurement, fix moved to A5's text) |
 | A3e | A-2 | Ember | M | 2 | merged | A-2 2 | done/A3e.md |
@@ -510,7 +541,7 @@ State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (acc
 | A7a | A-3 | Ember | M | 4 | merged | A-3 1 | done/A7a.md |
 | A7b | A-3 | Sonnet | L | 4 | merged | A-3 1 | done/A7b.md |
 | A6f | A-3 | Ember | S | 5 | merged | A-3 1 | done/A6f.md |
-| A7d | A-3 | Ember | L | 5 | lane | | |
+| A7d | A-3 | Ember | L | 5 | merged | A-3 6 | done/A7d.md |
 | A6b | A-3 | Ember | M | 9 | merged | A-3 3 | done/A6b.md |
 | A6c | A-3 | Ember | M | 9 | merged | A-3 3 | done/A6c.md |
 | A6d | A-3 | Ember | M | 9 | merged | A-3 3 | done/A6d.md |

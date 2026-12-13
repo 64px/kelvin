@@ -38,6 +38,14 @@ fn who(entry: &Entry) -> String {
 }
 
 impl Engine {
+    pub fn aside_for_changes(&self) -> Engine {
+        let mut aside = self.aside();
+        aside.modified = self.modified.clone();
+        aside.project_modified = self.project_modified;
+        aside.drc_rules_modified = self.drc_rules_modified;
+        aside
+    }
+
     pub fn set_agent_run(&mut self, run: Option<u64>) {
         self.agent_run = run;
     }

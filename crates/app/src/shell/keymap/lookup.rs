@@ -3,7 +3,24 @@ use std::collections::{HashMap, HashSet};
 use kelvin_engine::action::{BoundAction, find_action};
 use rune::KeyPlatform;
 
-use super::{Action, Binding, Keymap, ROWS, Row, differs::{DIFFERENCES, lacks_kicad_key}, kicad_caps, kicad_chord};
+use super::{Action, Area, Binding, Scope, Keymap, ROWS, Row, differs::{DIFFERENCES, lacks_kicad_key}, kicad_caps, kicad_chord};
+
+impl Scope {
+    pub fn applies(self, area: Area) -> bool {
+        match self {
+            Scope::Everywhere => true,
+            Scope::Board => area == Area::Board,
+            Scope::BoardOrGerber => matches!(area, Area::Board | Area::Gerber),
+            Scope::Schematic => matches!(area, Area::Schematic | Area::Symbol),
+            Scope::Sheet => area == Area::Schematic,
+            Scope::Symbol => area == Area::Symbol,
+            Scope::Manager => area == Area::Manager,
+            Scope::Gerber => area == Area::Gerber,
+            Scope::DrawingSheet => area == Area::DrawingSheet,
+            Scope::Viewer3d => area == Area::Viewer3d,
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(in crate::shell) enum KeySource {
@@ -103,6 +120,15 @@ pub(super) fn index(binds: &[Binding], bound: &[BoundAction<'static>]) -> HashMa
 }
 
 impl Keymap {
+    pub fn binding(&self, action: Action) -> &Binding {
+        self.binds.iter().find(|b| b.action == action).expect("every action has a row")
+    }
+
+    pub fn caps(&self, action: Action) -> Vec<String> {
+        let platform = KeyPlatform::current();
+        self.binding(action).keys.chords_on(platform).first().map(|c| c.keycaps_on(platform)).unwrap_or_default()
+    }
+
     pub(in crate::shell) fn key_hits(&self, chord: &rune::Chord) -> &[KeyHit] {
         self.by_chord.get(&canon_chord(chord, KeyPlatform::current())).map_or(&[], Vec::as_slice)
     }

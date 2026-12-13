@@ -46,7 +46,7 @@ mod package_window_tests;
 mod interactive_bench;
 mod kelvin_json;
 mod simulator;
-mod start_wizard;
+mod connect_agents;
 mod first_run;
 mod support;
 mod intro;
@@ -128,6 +128,13 @@ fn scroll_argv() -> Vec<String> {
 }
 
 fn main() {
+    if std::env::args_os().nth(1).is_some_and(|arg| arg == "--bench-agent-host") {
+        if let Err(error) = shell::benchmark_host() {
+            eprintln!("Kelvin benchmark host: {error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     #[cfg(feature = "mem-probe")]
     kprobe::start();
     let _ = shell::STARTED.set(Instant::now());

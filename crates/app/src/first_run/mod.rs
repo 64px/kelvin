@@ -10,21 +10,21 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
 use kelvin_ax::ax::Client;
-use kelvin_engine::project::carry_over::{self, Found, Part, Parts, Report};
+use kelvin_engine::project::carry_over::{self, Found, Ledger, Part, Parts, Problem, Report, Scan};
 use kelvin_engine::project::env_vars::Environment;
 use kelvin_engine::project::library_table::LibraryTableType;
-use kelvin_engine::project::start_wizard::{apply_library_defaults, apply_settings_defaults, invalid_global_tables, settings_need_user_input};
+use kelvin_engine::project::start_wizard::{apply_library_defaults, apply_settings_defaults, installed_kicad, invalid_global_tables, settings_need_user_input};
 use kelvin_engine::project::user_settings_dir;
 use kelvin_engine::settings::settings_manager::Platform;
 use rune::{El, FileDialogOptions, Key, KeyEvent, Tx, col};
 
 use crate::dialogs::session_only;
 use crate::preferences::appearance::{Choice, save_choice};
-use crate::shell::keymap::Preset;
+use crate::connect_agents::Agents;
+use crate::shell::keymap::{Action, Preset};
 use crate::shell::open::Opening;
 use crate::shell::{BOARD, State, View, confirm, toasts};
 use crate::theme::space;
-use crate::start_wizard::Agents;
 
 pub use boards::Board;
 
@@ -36,6 +36,13 @@ pub enum Step {
     Ai,
     Boards,
     Failed,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Blocked {
+    NoKicad,
+    Unreadable,
+    TooNew,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -63,7 +70,14 @@ pub struct FirstRun {
     environment: Environment,
     needs_settings: bool,
     missing: Vec<LibraryTableType>,
-    scanning: Option<Receiver<Vec<Found>>>,
+    scanning: Option<Receiver<(Scan, Option<PathBuf>)>>,
+    pub blocked: Option<Blocked>,
+    pub unreadable: Vec<Problem>,
+    pub too_new: Vec<String>,
+    pub installed: Option<PathBuf>,
+    pub again: bool,
+    pub has_ledger: bool,
+    pub report: Option<Ledger>,
     pub found: Vec<Found>,
     pub source: usize,
     pub parts: Parts,
@@ -79,6 +93,7 @@ pub struct FirstRun {
     pub everything_failed: bool,
     added: usize,
     keys_came: bool,
+    held_bar: crate::shell::agentbar::Bar,
     phase: Phase,
     preview: boards::Preview,
     thumbs: boards::Thumbs,
@@ -91,12 +106,37 @@ impl FirstRun {
         if !needs_settings && missing.is_empty() {
             return None;
         }
-        Some(FirstRun {
+        Some(FirstRun::build(dir, environment, agents, false))
+    }
+
+    pub fn new_forced(dir: PathBuf, environment: Environment, agents: Agents, again: bool) -> FirstRun {
+        FirstRun::build(dir, environment, agents, again)
+    }
+
+    pub fn report(dir: PathBuf, environment: Environment, ledger: Ledger) -> FirstRun {
+        let mut open = FirstRun::build(dir, environment, Agents::default(), false);
+        open.has_ledger = true;
+        open.report = Some(ledger);
+        open
+    }
+
+    fn build(dir: PathBuf, environment: Environment, agents: Agents, again: bool) -> FirstRun {
+        let missing = invalid_global_tables(&dir);
+        let needs_settings = settings_need_user_input(&dir);
+        let has_ledger = carry_over::read_ledger(&dir).map(|ledger| ledger.is_some()).unwrap_or(false);
+        FirstRun {
             dir,
             environment,
             needs_settings,
             missing,
             scanning: None,
+            blocked: None,
+            unreadable: Vec::new(),
+            too_new: Vec::new(),
+            installed: None,
+            again,
+            has_ledger,
+            report: None,
             found: Vec::new(),
             source: 0,
             parts: Parts::default(),
@@ -112,10 +152,11 @@ impl FirstRun {
             everything_failed: false,
             added: 0,
             keys_came: false,
+            held_bar: Default::default(),
             phase: Phase::Choosing,
             preview: boards::Preview::default(),
             thumbs: boards::Thumbs::default(),
-        })
+        }
     }
 
     pub fn source(&self) -> Option<&Found> {
@@ -135,25 +176,50 @@ impl FirstRun {
     }
 
     pub fn first_step(&self) -> Step {
-        if self.found.is_empty() { Step::Ai } else { Step::Kicad }
+        if self.blocked.is_some() || !self.found.is_empty() { Step::Kicad } else { Step::Ai }
     }
 
     pub fn take_found(&mut self, found: Vec<Found>) {
-        self.found = found;
+        self.take_scan(Scan { found, ..Scan::default() }, None);
+    }
+
+    pub fn take_scan(&mut self, scan: Scan, installed: Option<PathBuf>) {
+        self.installed = installed;
+        self.too_new = scan.too_new;
+        self.unreadable = scan.unreadable;
+        self.found = scan.found;
         self.source = 0;
+        self.blocked = self.blocked_state();
         self.step = self.first_step();
         self.take_source();
+    }
+
+    fn blocked_state(&self) -> Option<Blocked> {
+        if !self.found.is_empty() {
+            return None;
+        }
+        if !self.unreadable.is_empty() {
+            return Some(Blocked::Unreadable);
+        }
+        if !self.too_new.is_empty() {
+            return Some(Blocked::TooNew);
+        }
+        Some(Blocked::NoKicad)
     }
 
     fn take_source(&mut self) {
         let libraries = !self.missing.is_empty();
         self.parts = match (self.source(), self.needs_settings) {
+            (Some(_), _) if self.again => Parts { settings: true, keys: true, colours: true, libraries: true },
             (Some(_), true) => Parts { settings: true, keys: true, colours: true, libraries },
             (Some(_), false) => Parts { libraries, ..Parts::default() },
             (None, _) => Parts::default(),
         };
         self.see_missing = false;
         self.boards = self.source().map_or_else(Vec::new, boards::of);
+        if self.boards.is_empty() {
+            self.boards = demo_boards();
+        }
         self.chosen = 0;
         self.thumbs = boards::Thumbs::default();
     }
@@ -161,6 +227,26 @@ impl FirstRun {
 
 fn run(s: &mut State) -> &mut FirstRun {
     s.first_run.as_mut().expect("the first run is open")
+}
+
+fn demo_boards() -> Vec<Board> {
+    ["pic_programmer", "stickhub"].iter().filter_map(|name| crate::project_manager::welcome::demo_project(name)).map(Board::new).collect()
+}
+
+fn begin_scan(s: &State, open: &mut FirstRun) {
+    let (send, receive) = channel();
+    let waker = s.waker.clone();
+    let spawned = rune::task::spawn("kelvin-first-run-scan", move || {
+        let scan = carry_over::scan(Platform::current(), &|name| std::env::var(name).ok());
+        let _ = send.send((scan, installed_kicad()));
+        if let Some(waker) = waker {
+            waker();
+        }
+    });
+    match spawned {
+        Ok(()) => open.scanning = Some(receive),
+        Err(_) => open.take_scan(carry_over::scan(Platform::current(), &|name| std::env::var(name).ok()), installed_kicad()),
+    }
 }
 
 impl State {
@@ -172,33 +258,56 @@ impl State {
         let Some(mut open) = FirstRun::new(dir, Environment::from_process(), Agents::default()) else { return };
         open.agents = Agents::of_this_computer();
         let first = open.needs_settings;
-        let (send, receive) = channel();
-        let waker = self.waker.clone();
-        let scan = move || carry_over::scan(Platform::current(), &|name| std::env::var(name).ok()).found;
-        let spawned = rune::task::spawn("kelvin-first-run-scan", move || {
-            let _ = send.send(scan());
-            if let Some(waker) = waker {
-                waker();
-            }
-        });
-        match spawned {
-            Ok(()) => open.scanning = Some(receive),
-            Err(_) => open.take_found(carry_over::scan(Platform::current(), &|name| std::env::var(name).ok()).found),
-        }
+        begin_scan(self, &mut open);
         self.open_first_run(open);
         if first {
             self.start_intro();
         }
     }
 
-    pub fn open_first_run(&mut self, open: FirstRun) {
+    pub fn open_first_run_again(&mut self) {
+        self.open_first_run_mode(true);
+    }
+
+    pub fn show_first_run(&mut self) {
+        self.open_first_run_mode(false);
+    }
+
+    fn open_first_run_mode(&mut self, again: bool) {
+        if self.first_run.is_some() || session_only() {
+            return;
+        }
+        let Some(dir) = user_settings_dir() else { return };
+        let mut open = FirstRun::new_forced(dir, Environment::from_process(), Agents::default(), again);
+        open.agents = Agents::of_this_computer();
+        begin_scan(self, &mut open);
+        self.open_first_run(open);
+    }
+
+    pub fn open_kicad_import(&mut self) {
+        if self.first_run.is_some() || session_only() {
+            return;
+        }
+        let Some(dir) = user_settings_dir() else { return };
+        match carry_over::read_ledger(&dir) {
+            Ok(Some(ledger)) => {
+                let open = FirstRun::report(dir, Environment::from_process(), ledger);
+                self.open_first_run(open);
+            }
+            Ok(None) => {}
+            Err(error) => self.say(Kind::Refusal { near: None }, "The import report cannot be opened", error.to_string()),
+        }
+    }
+
+    pub fn open_first_run(&mut self, mut open: FirstRun) {
         self.set_view(View::Board);
+        open.held_bar = std::mem::take(&mut self.agent_bar);
         self.first_run = Some(Box::new(open));
     }
 
     pub fn first_run_primary(&mut self, animate: bool) {
         let open = run(self);
-        if open.busy() || open.scanning.is_some() {
+        if open.busy() || open.scanning.is_some() || open.blocked.is_some() || open.report.is_some() {
             return;
         }
         match open.step {
@@ -262,6 +371,8 @@ impl State {
                     open.found.len() - 1
                 });
                 open.source = at;
+                open.blocked = None;
+                open.step = open.first_step();
                 open.take_source();
             }
             None => open.folder_error = true,
@@ -316,16 +427,131 @@ impl State {
         if open.busy() {
             return;
         }
-        let (dir, environment, tables) = (open.dir.clone(), open.environment.clone(), !open.missing.is_empty());
+        let (dir, environment, tables, fresh) = (open.dir.clone(), open.environment.clone(), !open.missing.is_empty(), open.needs_settings);
         apply_settings_defaults(&dir);
         let failures = if tables { apply_library_defaults(&dir, &environment) } else { Vec::new() };
         if !failures.is_empty() {
             self.say(Kind::Refusal { near: None }, "Some files were not written", failures.join("\n"));
         }
-        self.use_keymap(Preset::Kelvin);
+        if fresh {
+            self.use_keymap(Preset::Kelvin);
+        }
         follow_system_by_default(self, &dir);
         self.load_app_settings();
         self.close_first_run(false);
+    }
+
+    pub fn first_run_cancel(&mut self) {
+        if run(self).busy() {
+            return;
+        }
+        self.close_first_run(false);
+    }
+
+    pub fn first_run_report_done(&mut self) {
+        if run(self).busy() {
+            return;
+        }
+        self.close_first_run(false);
+    }
+
+    pub fn first_run_report_again(&mut self) {
+        if run(self).busy() {
+            return;
+        }
+        self.close_first_run(false);
+        self.open_first_run_again();
+    }
+
+    pub fn first_run_fix_missing(&mut self, at: usize) {
+        let open = run(self);
+        if open.busy() {
+            return;
+        }
+        let Some(ledger) = open.report.as_ref() else { return };
+        let Some(missing) = ledger.missing.get(at) else { return };
+        let (table, variable) = (missing.table, matches!(missing.because, carry_over::Missing::VariableUnset(_)));
+        self.close_first_run(false);
+        if variable {
+            self.open_configure_paths();
+        } else {
+            match table {
+                LibraryTableType::Symbol => self.open_library_tables(kelvin_engine::library::LibraryKind::Symbol),
+                LibraryTableType::Footprint => self.open_library_tables(kelvin_engine::library::LibraryKind::Footprint),
+                LibraryTableType::DesignBlock => self.open_library_tables(crate::library_tables::TableKind::DesignBlock),
+            }
+        }
+    }
+
+    pub fn first_run_remove(&mut self) {
+        let open = run(self);
+        if open.busy() {
+            return;
+        }
+        let dir = open.dir.clone();
+        let keys_came = match &open.report {
+            Some(ledger) => ledger.parts.keys,
+            None => carry_over::read_ledger(&dir).map(|ledger| ledger.map_or(false, |ledger| ledger.parts.keys)).unwrap_or(false),
+        };
+        match carry_over::undo(&dir) {
+            Ok(report) => {
+                if keys_came {
+                    self.use_keymap(Preset::Kelvin);
+                }
+                self.load_app_settings();
+                if report.failed.is_empty() {
+                    self.close_first_run(false);
+                    self.say(Kind::Info, "Removed what was brought over. Kelvin's own settings are back.", "");
+                    return;
+                }
+                let failures = report.failed.iter().map(|(path, cause)| format!("{}: {cause}", path.display())).collect::<Vec<_>>().join("\n");
+                self.say(Kind::Refusal { near: None }, "Some files were not removed", failures);
+                let open = run(self);
+                open.has_ledger = carry_over::read_ledger(&dir).map(|ledger| ledger.is_some()).unwrap_or(false);
+                if let Ok(Some(ledger)) = carry_over::read_ledger(&dir) {
+                    open.report = Some(ledger);
+                }
+            }
+            Err(carry_over::UndoError::NothingBrought) => {
+                run(self).has_ledger = false;
+                self.say(Kind::Info, "Nothing was brought over", "");
+            }
+            Err(carry_over::UndoError::Ledger(cause)) => {
+                self.say(Kind::Refusal { near: None }, "The record of what was brought over cannot be read", cause);
+            }
+        }
+    }
+
+    fn finish_gate(&mut self) {
+        if run(self).again {
+            self.close_first_run(false);
+        } else {
+            self.first_run_start_fresh();
+        }
+    }
+
+    pub fn first_run_gate_primary(&mut self, tx: &mut Tx) {
+        match run(self).blocked.clone() {
+            Some(Blocked::Unreadable) => self.first_run_browse_folder(tx),
+            Some(_) => self.first_run_gate_open_project(),
+            None => {}
+        }
+    }
+
+    pub fn first_run_gate_open_project(&mut self) {
+        self.finish_gate();
+        self.run(Action::OpenProject);
+    }
+
+    pub fn first_run_gate_new_project(&mut self) {
+        self.finish_gate();
+        self.run(Action::NewProject);
+    }
+
+    pub fn first_run_open_demo(&mut self, at: usize) {
+        let Some(project) = run(self).boards.get(at).map(|board| board.project.clone()) else { return };
+        self.finish_gate();
+        crate::project_manager::open(self, &project, false);
     }
 
     fn first_run_bring(&mut self, animate: bool) {
@@ -406,14 +632,29 @@ impl State {
         if open.busy() {
             return;
         }
-        let (dir, project, keys) = (open.dir.clone(), open.board().map(|board| board.project.clone()), open.keys_came);
-        self.use_keymap(if keys { Preset::KiCad } else { Preset::Kelvin });
+        let (dir, project, keys, again, fresh) = (open.dir.clone(), open.board().map(|board| board.project.clone()), open.keys_came, open.again, open.needs_settings);
+        if keys || fresh {
+            self.use_keymap(if keys { Preset::KiCad } else { Preset::Kelvin });
+        }
         follow_system_by_default(self, &dir);
         self.load_app_settings();
+        if again {
+            let open = run(self);
+            let name = open.source().map(|found| found.name.clone()).unwrap_or_else(|| "KiCad".to_owned());
+            let agents = match (open.ai, open.added) {
+                (false, _) => "AI is off".to_owned(),
+                (true, 0) => String::new(),
+                (true, 1) => "Kelvin added to 1 agent".to_owned(),
+                (true, added) => format!("Kelvin added to {added} agents"),
+            };
+            self.close_first_run(false);
+            self.say_with_action(format!("Brought over from {name}"), agents, ("See report", Action::KicadImport));
+            return;
+        }
         match project {
             Some(project) => {
                 run(self).phase = Phase::Opening { animate };
-                self.agent_bar = Default::default();
+                self.agent_bar = std::mem::take(&mut run(self).held_bar);
                 crate::project_manager::open(self, &project, false);
             }
             None => self.close_first_run(animate),
@@ -421,15 +662,18 @@ impl State {
     }
 
     fn close_first_run(&mut self, animate: bool) {
-        let Some(open) = self.first_run.take() else { return };
-        self.agent_bar = Default::default();
+        let Some(mut open) = self.first_run.take() else { return };
+        let opened = matches!(open.phase, Phase::Opening { .. });
+        if !opened {
+            self.agent_bar = std::mem::take(&mut open.held_bar);
+        }
         if crate::project_manager::welcome_shown(self) {
             crate::project_manager::welcome::open(self);
         }
         if let Some(waker) = self.waker.clone() {
             crate::update_notice::start(&mut self.updates, waker);
         }
-        if matches!(self.opening, Opening::Ready) && self.board_drawn() {
+        if opened && matches!(self.opening, Opening::Ready) && self.board_drawn() {
             let [_, _, width, height] = crate::shell::frame::Frame::of(self, self.ui.window_size).free();
             self.canvases[BOARD].set_viewport([f64::from(width), f64::from(height)]);
             self.fit(View::Board, animate);
@@ -472,15 +716,27 @@ pub fn root(s: &State, window: [f32; 2], reduced_motion: bool) -> El {
 
 pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(open) = s.first_run.as_ref() else { return false };
-    let (step, chosen, boards, ai) = (open.step, open.chosen, open.boards.len(), open.ai);
+    let (step, chosen, boards, ai, blocked, again_first, report) = (open.step, open.chosen, open.boards.len(), open.ai, open.blocked.is_some(), open.again && (open.blocked.is_some() || open.step == open.first_step()), open.report.is_some());
     match ev.key {
         Key::Enter => {
             tx.instant();
-            s.first_run_primary(false);
+            if report {
+                s.first_run_report_done();
+            } else if blocked {
+                s.first_run_gate_primary(tx);
+            } else {
+                s.first_run_primary(false);
+            }
         }
         Key::Escape => {
             tx.instant();
-            s.first_run_back();
+            if report {
+                s.first_run_report_done();
+            } else if again_first {
+                s.first_run_cancel();
+            } else {
+                s.first_run_back();
+            }
         }
         Key::Up | Key::Down if step == Step::Ai => {
             tx.instant();
@@ -502,15 +758,15 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
     if let Some(scanning) = &open.scanning {
         match scanning.try_recv() {
-            Ok(found) => {
+            Ok((scan, installed)) => {
                 open.scanning = None;
-                open.take_found(found);
+                open.take_scan(scan, installed);
                 tx.animated();
                 changed = true;
             }
             Err(TryRecvError::Disconnected) => {
                 open.scanning = None;
-                open.take_found(Vec::new());
+                open.take_scan(Scan::default(), None);
                 changed = true;
             }
             Err(TryRecvError::Empty) => {}

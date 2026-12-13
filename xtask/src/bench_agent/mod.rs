@@ -1,8 +1,11 @@
 pub(crate) mod arms;
+mod app;
 mod change;
 mod claim;
 mod design;
+mod fabcheck;
 mod grade;
+mod library;
 mod plan;
 mod prng;
 pub(crate) mod scoreboard;
@@ -10,6 +13,8 @@ mod report;
 mod review;
 mod route;
 mod run;
+mod setup;
+mod sim;
 mod spec;
 mod stats;
 mod suite;
@@ -32,7 +37,7 @@ const USAGE: &str = "usage: cargo xtask bench-agent list
        cargo xtask bench-agent nightly [--kelvin BIN] [--model MODEL] [--root DIR] [--runs DIR] [--date DATE] [--budget USD] [--dry]
        cargo xtask bench-agent scoreboard [--check] [--runs DIR] [--out FILE]
        cargo xtask bench-agent claim --baseline ARM --candidate ARM <results>...
-  <family> is design, route, review or change; ARM is kelvin, kelvin-bare, kelvin-cli, kicad-bare (alias kicad), kicad-skill, kicad-mcp or kicad-ipc.";
+  <family> is design, route, review, change, setup, library, sim, fabcheck or app; ARM is kelvin, kelvin-bare, kelvin-cli, kicad-bare (alias kicad), kicad-skill, kicad-mcp or kicad-ipc.";
 
 struct Flags<'a> {
     seed: Option<u64>,
@@ -121,7 +126,12 @@ fn list_arms() {
 
 fn list() {
     for family in Family::ALL {
-        let variants = if family == Family::Change { "generated, from a finished design run" } else { "generated, frozen" };
+        let variants = match family {
+            Family::Change => "generated, from a finished design run",
+            Family::App => "generated, from a finished design run or a corpus review",
+            Family::Setup | Family::Library | Family::Sim | Family::Fabcheck => "generated",
+            _ => "generated, frozen",
+        };
         println!("{:<8} {variants}", family.name());
     }
 }

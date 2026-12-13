@@ -161,6 +161,8 @@ pub enum Action {
     DiscardRoutes,
     AgentBar,
     StopAgent,
+    KeepAgentRun,
+    UndoAgentRun,
     SwitchKeymap,
     RunDrc,
     InspectClearance,
@@ -660,6 +662,10 @@ pub enum Action {
     DrawCloseOutline,
     DrawDimensionArrows,
     ComingFromKicad,
+    BringKicadSettingsAgain,
+    ShowFirstRun,
+    ConnectAgentOutside,
+    KicadImport,
     Command(&'static str),
 }
 
@@ -686,23 +692,6 @@ pub enum Area {
     Gerber,
     DrawingSheet,
     Viewer3d,
-}
-
-impl Scope {
-    pub fn applies(self, area: Area) -> bool {
-        match self {
-            Scope::Everywhere => true,
-            Scope::Board => area == Area::Board,
-            Scope::BoardOrGerber => matches!(area, Area::Board | Area::Gerber),
-            Scope::Schematic => matches!(area, Area::Schematic | Area::Symbol),
-            Scope::Sheet => area == Area::Schematic,
-            Scope::Symbol => area == Area::Symbol,
-            Scope::Manager => area == Area::Manager,
-            Scope::Gerber => area == Area::Gerber,
-            Scope::DrawingSheet => area == Area::DrawingSheet,
-            Scope::Viewer3d => area == Area::Viewer3d,
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -1018,6 +1007,8 @@ const ROWS: &[Row] = &[
     Row(Action::DiscardRoutes, "kelvin.Autoroute.discard", "Discard the previewed routes", "Route", Scope::Board, "mod+backspace"),
     Row(Action::AgentBar, "kelvin.Agent.bar", "Ask an agent", "Agent", Scope::Everywhere, "mod+j"),
     Row(Action::StopAgent, "kelvin.Agent.stop", "Stop the agent", "Agent", Scope::Everywhere, "mod+period"),
+    Row(Action::KeepAgentRun, "kelvin.Agent.keepRun", "Keep the agent's run", "Agent", Scope::Everywhere, "mod+shift+enter"),
+    Row(Action::UndoAgentRun, "kelvin.Agent.undoRun", "Undo the agent's run", "Agent", Scope::Everywhere, "mod+shift+backspace"),
     Row(Action::SwitchKeymap, "kelvin.Shell.keymap", "Switch between Kelvin and KiCad keys", "General", Scope::Everywhere, "alt+k"),
     Row(Action::RunDrc, "pcbnew.DRCTool.runDRC", "", "Inspect", Scope::Everywhere, ""),
     Row(Action::InspectClearance, "pcbnew.InspectionTool.InspectClearance", "", "Inspect", Scope::Board, ""),
@@ -1463,6 +1454,10 @@ const ROWS: &[Row] = &[
     Row(Action::Command("pcbnew.EditorControl.EditFpInFpEditor"), "pcbnew.EditorControl.EditFpInFpEditor", "", "Edit", Scope::Board, "mod+e"),
     Row(Action::Command("pcbnew.TableEditor.editTable"), "pcbnew.TableEditor.editTable", "", "Edit", Scope::Board, "mod+e"),
     Row(Action::ComingFromKicad, "kelvin.Shell.comingFromKicad", "Coming from KiCad", "General", Scope::Everywhere, ""),
+    Row(Action::BringKicadSettingsAgain, "kelvin.Shell.bringKicadSettingsAgain", "Bring in KiCad settings again", "General", Scope::Everywhere, ""),
+    Row(Action::ShowFirstRun, "kelvin.Shell.showFirstRun", "Show the first run screen", "General", Scope::Everywhere, ""),
+    Row(Action::ConnectAgentOutside, "kelvin.Shell.connectAgentOutside", "Connect an agent outside Kelvin", "General", Scope::Everywhere, ""),
+    Row(Action::KicadImport, "kelvin.Shell.kicadImport", "KiCad import", "General", Scope::Everywhere, ""),
 ];
 
 pub struct Keymap {
@@ -1519,15 +1514,6 @@ impl Keymap {
         let by_chord = lookup::index(&binds, &bound);
         let user = if preset == Preset::KiCad { bound } else { Vec::new() };
         Keymap { preset, binds, user, by_chord }
-    }
-
-    pub fn binding(&self, action: Action) -> &Binding {
-        self.binds.iter().find(|b| b.action == action).expect("every action has a row")
-    }
-
-    pub fn caps(&self, action: Action) -> Vec<String> {
-        let platform = KeyPlatform::current();
-        self.binding(action).keys.chords_on(platform).first().map(|c| c.keycaps_on(platform)).unwrap_or_default()
     }
 }
 #[cfg(test)]

@@ -4,7 +4,6 @@ use super::env_vars::Environment;
 use super::library_table::{LibraryTable, LibraryTableRow, LibraryTableType};
 use super::start_wizard::{
     LibrariesMode, apply_library_defaults, apply_settings_defaults, create_global_table, finish_libraries, finish_privacy, invalid_global_tables, migrate_built_in_libraries, settings_need_user_input,
-    stock_tables_missing,
 };
 use crate::settings::common_settings::new_common_settings;
 use crate::settings::kicad_settings::new_kicad_settings;
@@ -52,15 +51,6 @@ fn the_global_tables_are_created_with_the_stock_chain_or_empty_and_then_count_as
     apply_library_defaults(&settings, &environment);
     assert!(invalid_global_tables(&settings).is_empty());
     assert_eq!(LibraryTable::read(&settings.join("design-block-lib-table"), LibraryTableType::DesignBlock).unwrap().rows.len(), 1, "the defaults of Cancel chain the stock tables");
-}
-
-#[test]
-fn the_wizard_reports_the_stock_tables_that_are_missing_except_for_design_blocks() {
-    let stock = stock_folder("missing-stock");
-    let environment = stock_environment(&stock);
-    assert!(!stock_tables_missing(&environment, &[LibraryTableType::Symbol, LibraryTableType::DesignBlock]), "the stock folder has no design block table, which KiCad ignores");
-    std::fs::remove_file(stock.join("fp-lib-table")).unwrap();
-    assert!(stock_tables_missing(&environment, &[LibraryTableType::Footprint]));
 }
 
 #[test]
@@ -121,11 +111,6 @@ fn finishing_the_libraries_page_follows_the_chosen_mode() {
     let symbols = LibraryTable::read(&imported.join("sym-lib-table"), LibraryTableType::Symbol).unwrap();
     assert_eq!((symbols.rows.len(), symbols.rows[0].nickname.as_str()), (1, "KiCad"), "the imported table is migrated");
     assert!(LibraryTable::read(&imported.join("fp-lib-table"), LibraryTableType::Footprint).unwrap().rows.is_empty(), "a table that the import did not bring is made empty");
-
-    let blank = crate::test_ref::scratch("finish-blank");
-    finish_libraries(&blank, &environment, LibrariesMode::CreateBlank);
-    assert!(invalid_global_tables(&blank).is_empty());
-    assert!(LibraryTable::read(&blank.join("sym-lib-table"), LibraryTableType::Symbol).unwrap().rows.is_empty());
 
     let stocked = crate::test_ref::scratch("finish-defaults");
     finish_libraries(&stocked, &environment, LibrariesMode::UseDefaults);

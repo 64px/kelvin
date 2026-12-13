@@ -118,12 +118,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("palette-empty", |s| s.ui.palette_open = true),
     ("palette-kicad-word", palette::scenes::kicad_word),
     ("palette-key-search", palette::scenes::key_search),
-    ("palette-commands", |s| {
-        s.set_view(View::Schematic);
-        s.ui.palette_open = true;
-        s.ui.query = TextEdit::new(">sheet");
-        s.ui.palette_index = 1;
-    }),
+    ("palette-commands", stage::palette_commands),
     ("selection", select_first_component),
     ("edit-grids", |s| s.run(Action::EditGrids)),
     ("grid-menu", |s| palette::menu::open_grid_menu(s, [40.0, 1040.0])),
@@ -131,17 +126,11 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("parts-offer", |s| chooser_online::scene(s, "C25804", false, false)),
     ("parts-imported", |s| chooser_online::scene(s, "C900001", false, true)),
     ("parts-imported-footprint", |s| chooser_online::scene(s, "C900002", true, true)),
-    ("parts-imported-3d", |s| {
-        chooser_online::scene(s, "C900002", true, true);
-        chooser::show_3d(s, true);
-    }),
+    ("parts-imported-3d", stage::parts_imported_3d),
     ("parts-waiting", chooser_online::waiting_scene),
     ("parts-search", |s| chooser_online::scene(s, "AMS1117-3.3", false, true)),
     ("parts-offline", |s| chooser_online::scene(s, "C7777777", false, true)),
-    ("parts-search-dark", |s| {
-        chooser_online::scene(s, "AMS1117-3.3", false, true);
-        s.show_appearance_of_app(crate::theme::Appearance::Cold);
-    }),
+    ("parts-search-dark", stage::parts_search_dark),
     ("parts-offline-dark", |s| {
         chooser_online::scene(s, "C7777777", false, true);
         s.show_appearance_of_app(crate::theme::Appearance::Cold);
@@ -527,7 +516,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("find-replace-found", |s| find_replace_scene(s, "BAT43", "found")),
     ("find-replace-done", |s| find_replace_scene(s, "BAT43", "all")),
     ("find-replace-none", |s| find_replace_scene(s, "QQQ", "found")),
-    ("proposal", propose_move),
+    ("proposal", stage::propose_move),
     ("agent-bar", agentbar::scenes::bar),
     ("agent-bar-empty", agentbar::scenes::empty),
     ("agent-bar-no-project", agentbar::scenes::no_project),
@@ -538,14 +527,14 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("agent-ghost-removed", agentbar::scenes::removed),
     ("agent-ghost-stale", agentbar::scenes::stale),
     ("agent-ghost-stale-unplaced", agentbar::scenes::stale_before_the_ghost),
-    ("agent-bar-dark", |s| {
-        agentbar::scenes::bar(s);
-        s.show_appearance_of_app(crate::theme::Appearance::Cold);
-    }),
-    ("agent-ghost-dark", |s| {
-        agentbar::scenes::ghost(s);
-        s.show_appearance_of_app(crate::theme::Appearance::Cold);
-    }),
+    ("agent-presence", agentbar::scenes::presence_why),
+    ("agent-run", agentbar::scenes::run_card),
+    ("agent-run-stale", agentbar::scenes::run_card_stale),
+    ("agent-run-split", stage::agent_run_split),
+    ("agent-run-history", stage::agent_run_history),
+    ("agent-run-dark", stage::agent_run_dark),
+    ("agent-bar-dark", stage::agent_bar_dark),
+    ("agent-ghost-dark", stage::agent_ghost_dark),
     ("collapsed", |s| {
         s.ui.hierarchy_open = false;
         s.ui.layers_open = false;
@@ -1834,6 +1823,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("remote-panel-showing", crate::remote_panel::scenes::showing),
     ("remote-panel-preparing", crate::remote_panel::scenes::preparing),
     ("remote-panel-failed", crate::remote_panel::scenes::failed),
+    ("first-run-intro", crate::first_run::scenes::intro),
     ("first-run-1", crate::first_run::scenes::kicad),
     ("first-run-1-choose-parts", crate::first_run::scenes::choose_parts),
     ("first-run-1-two-versions", crate::first_run::scenes::two_versions),
@@ -1843,15 +1833,17 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("first-run-3", crate::first_run::scenes::board_list),
     ("first-run-3-second-board", crate::first_run::scenes::second_board),
     ("first-run-failed-part", crate::first_run::scenes::failed_part),
-    ("start-wizard", crate::start_wizard::scenes::welcome),
-    ("start-wizard-kicad", crate::start_wizard::scenes::kicad),
-    ("start-wizard-kicad-none", crate::start_wizard::scenes::kicad_none),
-    ("start-wizard-agents", crate::start_wizard::scenes::agents),
-    ("start-wizard-agents-connected", crate::start_wizard::scenes::agents_connected),
-    ("start-wizard-agents-files", crate::start_wizard::scenes::agents_files),
-    ("start-wizard-start", crate::start_wizard::scenes::start),
-    ("start-wizard-cancel", crate::start_wizard::scenes::asking),
-    ("intro", crate::start_wizard::scenes::intro),
+    ("first-run-2-no-agent-found", crate::first_run::scenes::no_agent_found),
+    ("first-run-2-replaces-entry", crate::first_run::scenes::replaces_entry),
+    ("first-run-3-no-board", crate::first_run::scenes::no_board),
+    ("first-run-opened", crate::first_run::scenes::opened),
+    ("first-run-opened-no-ai", crate::first_run::scenes::opened_no_ai),
+    ("first-run-none", crate::first_run::scenes::none),
+    ("first-run-none-installed", crate::first_run::scenes::none_installed),
+    ("first-run-unreadable", crate::first_run::scenes::unreadable),
+    ("first-run-too-new", crate::first_run::scenes::too_new),
+    ("first-run-again", crate::first_run::scenes::again),
+    ("first-run-report", crate::first_run::scenes::report),
     ("support-prompt", crate::support::scene),
     ("remote-symbols", crate::remote_symbols::scenes::open),
     ("remote-symbols-empty", crate::remote_symbols::scenes::empty),

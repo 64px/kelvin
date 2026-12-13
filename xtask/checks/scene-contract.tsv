@@ -49,7 +49,6 @@ project-long-name	design	longname
 welcome	design	none+recents	
 welcome-dark	design	none	
 welcome-first-run	design	none	
-intro	design	none	
 first-run-1	design	none	
 first-run-1-choose-parts	design	none	
 first-run-1-two-versions	design	none	
@@ -59,14 +58,6 @@ first-run-2-no-ai	design	none
 first-run-3	design	none	
 first-run-3-second-board	design	none	
 first-run-failed-part	design	none	
-start-wizard	design	none	
-start-wizard-agents	design	none	
-start-wizard-agents-connected	design	none	
-start-wizard-agents-files	design	none	
-start-wizard-cancel	design	none	
-start-wizard-kicad	design	none	
-start-wizard-kicad-none	design	none	
-start-wizard-start	design	none	
 plugin-form	extra	x2	
 point-editor-arc-keep-radius	extra	x2	
 produce-pcb	extra	x2	
@@ -93,8 +84,6 @@ pcm	extra	small
 preferences	extra	small	
 first-run-1	extra	small	
 first-run-1	extra	dark	
-start-wizard	extra	small	
-start-wizard	extra	wide	
 symbol-libraries	extra	small	
 symbol-libraries	extra	wide	
 sim-model-editor	needs	ngspice	
@@ -260,7 +249,6 @@ split-board-3d	needs	models
 welcome	grade	skip onboarding	
 welcome-dark	grade	skip onboarding	
 welcome-first-run	grade	skip onboarding	
-intro	grade	skip onboarding	
 first-run-1	grade	skip onboarding	
 first-run-1-choose-parts	grade	skip onboarding	
 first-run-1-two-versions	grade	skip onboarding	
@@ -270,14 +258,6 @@ first-run-2-no-ai	grade	skip onboarding
 first-run-3	grade	skip onboarding	
 first-run-3-second-board	grade	skip onboarding	
 first-run-failed-part	grade	skip onboarding	
-start-wizard	grade	skip onboarding	
-start-wizard-agents	grade	skip onboarding	
-start-wizard-agents-connected	grade	skip onboarding	
-start-wizard-agents-files	grade	skip onboarding	
-start-wizard-cancel	grade	skip onboarding	
-start-wizard-kicad	grade	skip onboarding	
-start-wizard-kicad-none	grade	skip onboarding	
-start-wizard-start	grade	skip onboarding	
 board-new	grade	skip onboarding	
 sheet-new	grade	skip onboarding	
 symbol-new	grade	skip onboarding	
@@ -703,3 +683,42 @@ selection	extra	matrix	U5 editor
 workspace-split	extra	matrix	U5 editor
 board-new	extra	matrix	U5 editor
 footprint-open	extra	matrix	U5 editor
+first-run-2-no-agent-found	design	none
+first-run-2-no-agent-found	grade	skip onboarding
+first-run-2-replaces-entry	design	none
+first-run-2-replaces-entry	grade	skip onboarding
+first-run-3-no-board	design	none
+first-run-3-no-board	grade	skip onboarding
+first-run-opened	design	none
+first-run-opened	grade	skip onboarding
+first-run-opened-no-ai	design	none
+first-run-opened-no-ai	grade	skip onboarding
+first-run-none	design	none
+first-run-none	grade	skip onboarding
+first-run-none-installed	design	none
+first-run-none-installed	grade	skip onboarding
+first-run-unreadable	design	none
+first-run-unreadable	grade	skip onboarding
+first-run-too-new	design	none
+first-run-too-new	grade	skip onboarding
+first-run-again	design	none
+first-run-again	grade	skip onboarding
+first-run-report	design	none
+first-run-report	grade	skip onboarding
+first-run-intro	design	none	The scene supplies its own project or has none.
+first-run-intro	grade	skip onboarding	The first-run review covers this screen.
+first-run-intro	env	KELVIN_INTRO_FILM=assets/brand/film/kelvin-intro.mp4	Use the same film as the package.
+agent-presence	extra	small	Show the activity below the toolbar when the title bar has no room.
+agent-presence	shows	Moving 6 capacitors near U3	The activity comes from the call.
+agent-run	extra	small	Keep both decisions in reach.
+agent-run	shows	Undo run	The run has a decision.
+agent-run-stale	extra	small	Leave room for the warning and both decisions.
+agent-run-stale	shows	You changed the design during this run	Undo stops at the user's change.
+agent-run-stale	shows	1 board update from the schematic	Wait for the board check after the manual deletion.
+agent-run-split	shows	Undo run	Keep run decisions in the focused board pane.
+agent-run-history	shows	Claude, 12 steps	One row covers the run.
+agent-bar	extra	small	Both review modes fit.
+agent-presence	extra	dark	The activity stays legible in the dark theme.
+agent-run-stale	extra	dark	The warning stays legible in the dark theme.
+agent-run-history	extra	small	The folded run fits in a narrow window.
+agent-run-history	extra	dark	The current run stays legible in the dark theme.

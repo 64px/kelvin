@@ -1,10 +1,11 @@
 use rune::{Cursor, El, Key, ScrollSpec, col, edit_access, el, icon, row, spacer, text, text_input};
-use rune_kit::glyphs;
+use rune_kit::{SegmentedControl, glyphs};
 
 use super::super::State;
 use super::super::agent::presence_dot;
 use super::super::chrome::{Cut, Weight, button_caps, caps, surface};
 use super::super::keymap::Action;
+use super::super::model::AgentMode;
 use super::super::open::Opening;
 use super::store::{Outcome, Turn};
 use super::{choose_next, close, new_conversation, shown_path, submit};
@@ -34,7 +35,7 @@ pub fn review_transcript_h(s: &State) -> f32 {
 }
 
 fn on_key(s: &mut State, ev: &rune::KeyEvent, tx: &mut rune::Tx) -> bool {
-    let passed = s.keymap.actions(ev, tx, s.area()).into_iter().find(|action| matches!(action, Action::AcceptProposal | Action::RejectProposal | Action::StopAgent | Action::AgentBar));
+    let passed = s.keymap.actions(ev, tx, s.area()).into_iter().find(|action| matches!(action, Action::AcceptProposal | Action::RejectProposal | Action::StopAgent | Action::AgentBar | Action::KeepAgentRun | Action::UndoAgentRun));
     if let Some(action) = passed {
         tx.instant();
         s.run(action);
@@ -134,6 +135,33 @@ fn chip(s: &State) -> El {
 
 fn button(s: &State, key: &str, label: &str, action: Action, primary: bool) -> El {
     button_caps(&s.theme.kit, &s.theme.c, key, label, s.keymap.caps(action), Weight::of(primary)).on_press(move |s: &mut State| s.run(action))
+}
+
+fn settings_row(s: &State) -> El {
+    let c = &s.theme.c;
+    let selected = match s.doc.agent.mode {
+        AgentMode::Review => 0,
+        AgentMode::ApplyThenReview => 1,
+    };
+    let segments = SegmentedControl::new(&["Review each change", "Apply, review at the end"], Some(selected))
+        .fit()
+        .label("Agent changes")
+        .on_pick(|s: &mut State, i, tx| {
+            if tx.by_keys() {
+                tx.instant();
+            }
+            super::set_mode(s, if i == 0 { AgentMode::Review } else { AgentMode::ApplyThenReview });
+        })
+        .build(&s.theme.kit)
+        .key("agent-mode");
+    row().key("agent-settings")
+        .px(space::DIALOG_PAD)
+        .py(space::ROW_PAD)
+        .gap(space::ROW_PAD)
+        .items_center()
+        .child(segments)
+        .child(spacer())
+        .child(text(format!("Level: {}", s.agent_bar.level.name())).font(ty::LABEL).color(c.ink_muted).help("The level an agent session runs at, set when it starts"))
 }
 
 fn input_row(s: &State) -> El {
@@ -282,10 +310,11 @@ pub fn view(s: &State) -> Option<El> {
         .transition(motion::at_once())
         .role("dialog")
         .label("Ask an agent")
-        .children(talked.then(|| transcript(s, waiting)))
+        .children((talked && s.agents.run_card.is_none()).then(|| transcript(s, waiting)))
         .children(waiting.then(|| col().key("agent-waiting").px(WAITING_PAD).py(WAITING_PAD).child(waiting_row(s, turns.len().saturating_sub(1)))))
         .children(talked.then(|| el().h(1.0).mx(space::ROW_PAD).fill(c.rule)))
         .children(problem)
+        .children((project && !waiting && s.agents.run_card.is_none()).then(|| settings_row(s)))
         .child(body);
     if card {
         panel = panel.on_key(|s: &mut State, ev: &rune::KeyEvent, tx: &mut rune::Tx| {

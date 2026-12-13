@@ -3,8 +3,8 @@ use rune::{Cursor, El, col, el, icon, row, spacer, text};
 use rune_kit::glyphs;
 
 use super::agents::{Progress, Row};
-use super::view::{Weight, button, note, panel, section, tick};
-use super::{StartWizard, marks};
+use super::kit::{Weight, button, note, panel, section, tick};
+use super::{ConnectAgents, marks};
 use crate::shell::State;
 use crate::shell::chrome::{Cut, caps};
 use crate::shell::keymap::Action;
@@ -27,7 +27,7 @@ fn changes(row: &Row) -> String {
     }
 }
 
-fn status(p: &StartWizard, c: &Colors, entry: &Row) -> Option<El> {
+fn status(p: &ConnectAgents, c: &Colors, entry: &Row) -> Option<El> {
     let client = entry.seen.client;
     Some(match (&entry.progress, &entry.seen.link) {
         (Progress::Connected, _) => row().gap(step::S1H).items_center().child(icon(&glyphs::CHECK, step::S3H).color(c.wire)).child(text("Connected").font(ty::BODY_MEDIUM).color(c.wire)),
@@ -35,18 +35,18 @@ fn status(p: &StartWizard, c: &Colors, entry: &Row) -> Option<El> {
         (Progress::Failed(_), _) => row().child(text("Not connected").font(ty::BODY_MEDIUM).color(c.error)),
         (Progress::Waiting, Link::Different(_)) => {
             let replace = button(c, &format!("wizard-replace-{}", client.id()), "Replace", Weight::Secondary, p.agents.exe.is_some() && !p.agents.busy());
-            row().child(replace.label(format!("Replace the kelvin entry of {}", client.name())).on_press(move |s: &mut State| s.start_wizard_replace(client)))
+            row().child(replace.label(format!("Replace the kelvin entry of {}", client.name())).on_press(move |s: &mut State| s.connect_agent_replace(client)))
         }
         _ => return None,
     })
 }
 
-fn found_row(p: &StartWizard, c: &Colors, entry: &Row, first: bool) -> El {
+fn found_row(p: &ConnectAgents, c: &Colors, entry: &Row, first: bool) -> El {
     let client = entry.seen.client;
     let waiting = matches!(entry.progress, Progress::Waiting | Progress::Failed(_));
     let tickable = waiting && p.agents.exe.is_some() && !matches!(entry.seen.link, Link::Different(_));
     let mark = if tickable {
-        tick(c, format!("wizard-tick-{}", client.id()), format!("Connect {}", client.name()), entry.ticked).on_press(move |s: &mut State| s.start_wizard_tick(client))
+        tick(c, format!("wizard-tick-{}", client.id()), format!("Connect {}", client.name()), entry.ticked).on_press(move |s: &mut State| s.connect_agent_tick(client))
     } else {
         el().w(MARK_W)
     };
@@ -87,7 +87,7 @@ fn spoken(names: &[&str], last: &str) -> String {
     }
 }
 
-fn list(p: &StartWizard, c: &Colors) -> El {
+fn list(p: &ConnectAgents, c: &Colors) -> El {
     let found: Vec<&Row> = p.agents.found().collect();
     let missing: Vec<&Row> = p.agents.missing().collect();
     let title = match found.len() {
@@ -103,7 +103,7 @@ fn list(p: &StartWizard, c: &Colors) -> El {
         let one = if names.len() == 1 { "it" } else { "one" };
         let words = format!("{lead} {}. Install {one} later and add the command under \u{201c}Any other agent\u{201d}.", spoken(&names, "and"));
         let label = if p.agents.files { "Hide files" } else { "Show files" };
-        let toggle = button(c, "wizard-files", label, Weight::Quiet, true).on_press(|s: &mut State| s.start_wizard_show_files());
+        let toggle = button(c, "wizard-files", label, Weight::Quiet, true).on_press(|s: &mut State| s.connect_agent_show_files());
         let files = p.agents.files.then(|| col().gap(step::S1).children(missing.iter().map(|entry| missing_row(c, entry))));
         col().gap(step::S1)
             .pt(step::S2)
@@ -115,7 +115,7 @@ fn list(p: &StartWizard, c: &Colors) -> El {
     col().gap(step::S2).child(head).children(rows).children(no_command).children(rest)
 }
 
-fn aside(s: &State, p: &StartWizard, c: &Colors) -> El {
+fn aside(s: &State, p: &ConnectAgents, c: &Colors) -> El {
     let keys = s.keymap.caps(Action::AgentBar);
     let inside = (!p.agents.inside.is_empty()).then(|| {
         let names = spoken(&p.agents.inside, "or");
@@ -159,6 +159,6 @@ fn aside(s: &State, p: &StartWizard, c: &Colors) -> El {
     col().gap(step::S4).w(ASIDE_W).pt(HEAD_H + step::S2).children(inside).child(other)
 }
 
-pub fn view(s: &State, p: &StartWizard, c: &Colors, width: f32) -> El {
+pub fn view(s: &State, p: &ConnectAgents, c: &Colors, width: f32) -> El {
     row().gap(32.0).items_start().child(list(p, c).w(width - ASIDE_W - 32.0)).child(aside(s, p, c))
 }
