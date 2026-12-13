@@ -90,3 +90,5 @@ Three repeats per board, no KiCad. Each set used one stripped fixture. There wer
 - CM5 singles first 193/229 twice then 199/243. After trims 197, 197, 203. Distinct first 178/194 twice then 178/198. Searches with no path 23, 23, 26. Seven discards each in 64.517, 60.384, 62.924 ms. Median lay 0.959, 1.008, 0.864 ms. Wall share 0.840%, 0.875%, 0.876%. Retained 32, 32, 38 of 198. File and copper repeat failed on the third timed stop. These observations cannot establish fixed-work determinism.
 
 OnAir clears 90% on all attempts. CM5 misses, even though distinct endpoints clear 90% on two trials. Neither approaches 25% of wall time. Keep singles on hold and the pair experiment in Stage C under the existing decision. Raw records in ~/kelvin-build/release-exec/rows-8697a6f0a.
+
+Correction to the 8697a6f0a control. The file named vme.rebuild.jsonl is a third ordinary sample. R1-S1d removed its temporary environment reader after the original measurements. It provides no evidence about forced rebuild cost. Only a run with the explicit --force-rebuild argument and a positive field.forced_rebuilds count can establish that comparison.
