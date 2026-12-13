@@ -3,8 +3,10 @@ use std::collections::BTreeMap;
 use serde_json::Value;
 
 pub(super) const COLUMNS: [&str; 10] = ["row_id", "metric", "op", "today", "stage_a", "stage_b", "designer", "last_green", "machine", "stage_c"];
-pub(super) const SPEED: [&str; 6] = ["ms", "seconds", "lay_ms_per_conn", "first_copper_s", "cancel_latency_ms", "repair_s"];
-const METRICS: [(&str, &str); 27] = [
+pub(super) const SPEED: [&str; 7] = ["ms_p95", "ms", "seconds", "lay_ms_per_conn", "first_copper_s", "cancel_latency_ms", "repair_s"];
+const METRICS: [(&str, &str); 29] = [
+    ("ms_p95", "/window/ms_p95"),
+    ("equal_full", "/window/equal_full"),
     ("ms", "/kelvin/repair/ms"),
     ("untouched", "/kelvin/repair/untouched"),
     ("unconnected_after", "/kelvin/repair/open_nets"),
@@ -297,6 +299,9 @@ fn median(runs: &[Value], row: &str, metric: &str) -> Option<f64> {
         return (count > 0).then(|| f64::from(complete) / f64::from(count));
     }
     let mut values: Vec<f64> = runs.iter().filter(|run| run["identity"]["row"].as_str() == Some(row)).filter_map(|run| value_of(run, metric)).collect();
+    if metric == "equal_full" {
+        return values.into_iter().min_by(f64::total_cmp);
+    }
     values.sort_by(f64::total_cmp);
     (!values.is_empty()).then(|| values[(values.len() - 1) / 2])
 }
@@ -441,6 +446,17 @@ sonde.completion\tcompletion\t>=\t0.958\t0.958\t1.0\t-\t-\t-\t-\n";
         assert!(report.fails(true));
         let report = ledger.check(&[run(3.0, 1.0, 0)], Stage::A);
         assert_eq!(report.verdicts[0].state, State::Red);
+    }
+
+    #[test]
+    fn one_missed_window_fails_even_if_the_median_is_perfect_and_timing_is_loaded() {
+        let ledger = Ledger::parse(include_str!("../../checks/router-targets.tsv")).unwrap();
+        let sample = |ratio: f64| json!({"identity":{"row":"window","quiet":false},"window":{"equal_full":ratio,"ms_p95":5}});
+        let runs = [sample(1.0), sample(199.0 / 200.0), sample(1.0)];
+        let report = ledger.check(&runs, Stage::B);
+        let state = |id: &str| report.verdicts.iter().find(|v| v.row_id == id).unwrap().state;
+        assert_eq!(state("window.equal_full"), State::Red);
+        assert_eq!(state("window.ms_p95"), State::Indicative);
     }
 
     #[test]

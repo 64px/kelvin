@@ -683,7 +683,7 @@ fn step_record(engine: &mut Engine, edges: &[Edge], mode: &str) -> Result<Value,
 }
 
 pub fn run(args: &[&str]) -> ExitCode {
-    if matches!(args.first(), Some(&("whole" | "partial" | "synthetic" | "check" | "record" | "check-ledger" | "compare" | "child" | "intent-truth" | "--probe"))) {
+    if matches!(args.first(), Some(&("whole" | "partial" | "synthetic" | "check" | "record" | "check-ledger" | "compare" | "child" | "intent-truth" | "window" | "--probe"))) {
         return crate::router_bench::run(args);
     }
     let options = match parse(args) {

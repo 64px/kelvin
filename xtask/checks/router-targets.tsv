@@ -172,6 +172,8 @@ sonde.existing_copper_changed	existing_copper_changed	==	-	-	0	-	-	-	-
 onair.existing_copper_changed	existing_copper_changed	==	-	-	0	-	-	-	-
 keep.rerun_changes_kept	rerun_changes_kept	==	-	-	0	-	-	-	-
 accept.partial_equals_manual	partial_equals_manual	==	-	-	1	-	-	-	-
+window.equal_full	equal_full	==	-	-	1	-	-	-	-
+window.ms_p95	ms_p95	<=	-	-	100	-	-	-	-
 diag.complete	complete	==	-	-	1	-	-	-	-
 diag.fix_true	fix_true	==	-	-	1	-	-	-	-
 pic.via_on_silk	via_on_silk	<=	-	-	0	-	-	-	-

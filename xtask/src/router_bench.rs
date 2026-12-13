@@ -25,6 +25,7 @@ mod geometry;
 pub(crate) mod strip;
 
 const USAGE: &str = "usage: route-bench whole|partial|synthetic [--set small|medium|large|xl|stop|nudge|reroute-part|repair|repair-paired|power]... [--row NAME] [--board SUBSTRING] [--repeat N] [--timeout SECONDS] [--args JSON] [--direction-factor N] [--turn-factor N] [--shove-first] [--force-rebuild|--compare-rebuild] [--cancel-after S] [--discard-after S] [--keep DIR] [--out-dir DIR] [--no-kicad-drc] [--determinism] [--threads N] [--require-release]
+       route-bench window --out-dir DIR
        route-bench check|record --stage A|B --from RUN.jsonl [--ledger FILE] [--close]
        route-bench check-ledger --base REV [--ledger FILE]
        route-bench --probe refill|area|protect --board SLUG
@@ -153,10 +154,38 @@ fn load_average_1m() -> f64 {
     0.0
 }
 
+fn other_seats(dir: &Path, own: &str) -> std::io::Result<u32> {
+    let mut count = 0;
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        if let Some(seat) = name.to_string_lossy().strip_prefix("lock-")
+            && seat.starts_with("seat-") && seat != own && entry.file_type()?.is_dir()
+        {
+            count += 1;
+        }
+    }
+    Ok(count)
+}
+
 fn slots_in_use() -> u32 {
-    let Some(home) = env::var_os("HOME").or_else(|| env::var_os("USERPROFILE")) else { return 0 };
-    let count = fs::read_dir(PathBuf::from(home).join("kelvin-build").join("slots")).map_or(0, |entries| entries.count());
-    u32::try_from(count).unwrap_or(u32::MAX)
+    if cfg!(windows) {
+        let cwd = env::current_dir().ok();
+        let seat = cwd.as_deref().and_then(Path::file_name).and_then(|name| name.to_str()).and_then(|s| s.strip_prefix("v02-"));
+        return other_seats(Path::new("C:/kelvin-build/pc-sh-run"), seat.unwrap_or("")).unwrap_or(u32::MAX);
+    }
+    let Some(home) = env::var_os("HOME") else { return u32::MAX };
+    match fs::read_dir(PathBuf::from(home).join("kelvin-build").join("slots")) {
+        Ok(entries) => u32::try_from(entries.count()).unwrap_or(u32::MAX),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => 0,
+        Err(_) => u32::MAX,
+    }
+}
+
+fn sample_load(id: &mut Identity) {
+    id.slots_in_use = id.slots_in_use.max(slots_in_use());
+    id.load_average_1m = id.load_average_1m.max(load_average_1m());
+    id.quiet &= id.slots_in_use == 0 && id.machine.cpus > 0 && id.load_average_1m < id.machine.cpus as f64;
 }
 
 fn identity(options: &Options) -> Result<Identity, String> {
@@ -171,10 +200,7 @@ fn identity(options: &Options) -> Result<Identity, String> {
         kicad_cli_version = String::from_utf8_lossy(&output.stdout).trim().to_string();
     }
     let machine = Machine { os: env::consts::OS.to_string(), arch: env::consts::ARCH.to_string(), cpus: std::thread::available_parallelism().map_or(0, usize::from), ram_gb: ram_gb() };
-    let load_average_1m = load_average_1m();
-    let slots_in_use = slots_in_use();
-    let quiet = slots_in_use == 0 && (machine.cpus == 0 || load_average_1m < machine.cpus as f64);
-    Ok(Identity { schema: SCHEMA, commit, dirty, build: build.to_string(), machine, kicad_cli_version, quiet, load_average_1m, slots_in_use, ..Identity::default() })
+    Ok(Identity { schema: SCHEMA, commit, dirty, build: build.to_string(), machine, kicad_cli_version, quiet: !dirty && !cfg!(debug_assertions), ..Identity::default() })
 }
 
 fn corpus() -> Result<PathBuf, String> {
@@ -194,7 +220,9 @@ fn child_run(args: &[&str]) -> Result<(), String> {
     let source = child::source_of(row, &corpus()?);
     let run = child::Run { row, options: &options, source, dir: PathBuf::from(dir), cache: options.out_dir.join("designer"), expected_input };
     let mut record = Record { identity, ..Record::default() };
+    sample_load(&mut record.identity);
     let outcome = child::run(&run, &mut record);
+    sample_load(&mut record.identity);
     child::finish(&run, record, outcome)
 }
 
@@ -262,6 +290,36 @@ fn summary(record: &Value) -> String {
 
 fn append(path: &Path, text: &str) -> Result<(), String> {
     fs::OpenOptions::new().create(true).append(true).open(path).and_then(|mut file| file.write_all(text.as_bytes())).map_err(|e| format!("write {}: {e}", path.display()))
+}
+
+fn window(dir: &str) -> Result<bool, String> {
+    let mut id = identity(&parse(&["--no-kicad-drc"])?)?;
+    id.row = "window".into();
+    let dir = Path::new(dir);
+    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let evidence = dir.canonicalize().map_err(|e| e.to_string())?;
+    let mut command = Command::new("cargo");
+    command.args(["test", "-p", "kelvin-engine", "--lib"]);
+    if !cfg!(debug_assertions) {
+        command.args(["--profile", "perf"]);
+    }
+    command.args(["--", "--exact", "core::pcb_route_verify::window::tests::a_window_check_equals_the_full_check_inside_the_window"]);
+    let path = evidence.join("window.jsonl");
+    if path.try_exists().map_err(|e| e.to_string())? {
+        return Err(format!("{} already exists, use a fresh evidence directory", path.display()));
+    }
+    sample_load(&mut id);
+    let status = command.env("KELVIN_ROUTE_EVIDENCE", &evidence).status().map_err(|e| e.to_string())?;
+    sample_load(&mut id);
+    if !status.success() {
+        return Ok(false);
+    }
+    let raw = fs::read_to_string(&path).map_err(|e| format!("read {}: {e}", path.display()))?;
+    let mut row: Value = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
+    row["identity"] = json!(id);
+    append(&dir.join("run.jsonl"), &format!("{row}\n"))?;
+    println!("{row}");
+    Ok(true)
 }
 
 fn suite(command: &str, rest: &[&str]) -> Result<bool, String> {
@@ -408,6 +466,7 @@ fn compare_command(rest: &[&str]) -> Result<bool, String> {
 
 pub fn run(args: &[&str]) -> ExitCode {
     let outcome = match args {
+        ["window", "--out-dir", dir] => window(dir),
         ["--probe", kind, "--board", slug] => probe::run(kind, slug),
         ["intent-truth", rest @ ..] => intent_truth::run(rest),
         ["child", rest @ ..] => child_run(rest).map(|()| true),
@@ -438,4 +497,20 @@ fn a_changed_file_fails_determinism_even_when_copper_matches() {
     compare_repeats(&mut records, Some(1));
     assert_eq!(records[0]["repeat"]["deterministic"], false);
     assert_eq!(records[1]["repeat"]["threads_equal"], false);
+}
+
+#[test]
+fn a_busy_windows_seat_keeps_other_seats_timings_out_of_the_release_gate() {
+    let dir = env::temp_dir().join(format!("route-seats-{}", std::process::id()));
+    assert!(other_seats(&dir, "seat-router").is_err());
+    fs::create_dir(&dir).unwrap();
+    fs::create_dir(dir.join("lock-seat-router")).unwrap();
+    fs::write(dir.join("lock-steals.log"), "").unwrap();
+    assert_eq!(other_seats(&dir, "seat-router").unwrap(), 0);
+    for seat in ["seat-app1", "seat-app2", "seat-eng"] {
+        fs::create_dir(dir.join(format!("lock-{seat}"))).unwrap();
+    }
+    let count = other_seats(&dir, "seat-router").unwrap();
+    fs::remove_dir_all(dir).unwrap();
+    assert_eq!(count, 3);
 }
