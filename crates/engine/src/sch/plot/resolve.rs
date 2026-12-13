@@ -568,6 +568,10 @@ impl PlotContext<'_> {
         let mut text = unescape_string(raw);
         if has_text_vars(&text) {
             let resolver = |token: &mut String| -> bool {
+                if let Some((reference, _)) = token.split_once(':') {
+                    *token = format!("<Unresolved: {reference}>");
+                    return true;
+                }
                 if SHEET_MANDATORY_FIELDS.iter().any(|id| *token == id.canonical_name().to_uppercase()) {
                     token.clear();
                     return true;

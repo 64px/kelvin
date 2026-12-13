@@ -355,11 +355,21 @@ impl OutlineFont {
         (scaled, font_units)
     }
 
+    pub(crate) fn vertical_metrics(&self) -> (i16, i16) {
+        // Forced by FreeType: USE_TYPO_METRICS applies even to version 3 OS/2 tables.
+        let use_typo = self.face.raw_face().table(Tag::from_bytes(b"OS/2")).and_then(|data| data.get(63)).is_some_and(|flags| flags & 0x80 != 0);
+        match self.face.tables().os2 {
+            Some(os2) if use_typo => (os2.typographic_ascender(), os2.typographic_descender()),
+            _ => (self.face.ascender(), self.face.descender()),
+        }
+    }
+
     fn scales(&self, char_size: i32) -> Scales {
         let scaled = (char_size as i64 * GLYPH_RESOLUTION + 36) / 72;
         let advance = ft_div_fix(scaled, self.units_per_em);
-        let ascender = (ft_mul_fix(self.face.ascender() as i64, advance) + 63) & !63;
-        let descender = ft_mul_fix(self.face.descender() as i64, advance) & !63;
+        let (ascent, descent) = self.vertical_metrics();
+        let ascender = (ft_mul_fix(ascent as i64, advance) + 63) & !63;
+        let descender = ft_mul_fix(descent as i64, advance) & !63;
         Scales { char_size, pixels: scaled, advance, ascender: ascender as i32, descender: descender as i32 }
     }
 

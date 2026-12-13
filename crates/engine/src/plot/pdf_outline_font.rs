@@ -52,7 +52,7 @@ impl PdfOutlineFontSubset {
     fn new(font: Arc<OutlineFont>, subset_index: usize) -> PdfOutlineFontSubset {
         let face = font.face();
         let units_per_em = if face.units_per_em() > 0 { face.units_per_em() as f64 } else { 1000.0 };
-        let hhea = &face.tables().hhea;
+        let (ascent, descent) = font.vertical_metrics();
         let bbox = face.global_bounding_box();
         let mut flags = 32;
         if face.is_monospaced() {
@@ -69,8 +69,8 @@ impl PdfOutlineFontSubset {
             cid_to_unicode: vec![Vec::new()],
             glyph_map: BTreeMap::new(),
             units_per_em,
-            ascent: units_to_pdf(hhea.ascender as f64, units_per_em),
-            descent: units_to_pdf(hhea.descender as f64, units_per_em),
+            ascent: units_to_pdf(ascent as f64, units_per_em),
+            descent: units_to_pdf(descent as f64, units_per_em),
             cap_height: units_to_pdf(bbox.y_max as f64, units_per_em),
             italic_angle: if font.face_is_italic() || font.is_italic() { -12.0 } else { 0.0 },
             stem_v: if font.is_bold() { 140.0 } else { 80.0 },

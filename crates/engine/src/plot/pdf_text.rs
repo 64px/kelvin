@@ -35,19 +35,9 @@ fn rotated(mut v: V2, angle: EdaAngle) -> V2 {
     v
 }
 
-fn space_tokens(text: &str) -> Vec<String> {
-    let mut tokens = Vec::new();
-    let mut current = String::new();
-    for c in text.chars() {
-        current.push(c);
-        if c == ' ' {
-            tokens.push(std::mem::take(&mut current));
-        }
-    }
-    if !current.is_empty() {
-        tokens.push(current);
-    }
-    tokens
+fn space_tokens(text: &str) -> Vec<&str> {
+    let end = (text.trim_end_matches(' ').len() + 1).min(text.len());
+    text[..end].split_inclusive(' ').collect()
 }
 
 struct WordContext<'a> {
@@ -335,8 +325,8 @@ impl PdfPlotter {
             VAlign::Bottom => {}
         }
         for word in space_tokens(text) {
-            let params = compute_text_parameters(&self.base, word_pos, &word, orient, t_size, mirrored, HAlign::Left, VAlign::Bottom, width, italic);
-            let mut bbox = V2::new(font.string_boundary_limits(&word, t_size, width, bold, italic, metrics).x, 0);
+            let params = compute_text_parameters(&self.base, word_pos, word, orient, t_size, mirrored, HAlign::Left, VAlign::Bottom, width, italic);
+            let mut bbox = V2::new(font.string_boundary_limits(word, t_size, width, bold, italic, metrics).x, 0);
             if mirrored {
                 bbox.x = -bbox.x;
             }
@@ -356,7 +346,7 @@ impl PdfPlotter {
                 font_name,
                 general(params.height_factor, 6),
                 general(params.widening_factor * 100.0, 6),
-                encode_string(&word)
+                encode_string(word)
             );
             self.base.write(&s);
         }
@@ -392,7 +382,7 @@ impl PdfPlotter {
             if node.has_content() {
                 for word in space_tokens(node.text()) {
                     next_position = self.render_word(
-                        &word,
+                        word,
                         next_position,
                         current_size,
                         base_bold || current_style.bold(),
@@ -458,5 +448,8 @@ mod tests {
     fn space_tokens_keep_delimiters() {
         assert_eq!(space_tokens("a  b"), vec!["a ", " ", "b"]);
         assert_eq!(space_tokens(" a"), vec![" ", "a"]);
+        assert_eq!(space_tokens("See:   "), vec!["See: "]);
+        assert_eq!(space_tokens("   "), vec![" "]);
+        assert_eq!(space_tokens(""), Vec::<&str>::new());
     }
 }
