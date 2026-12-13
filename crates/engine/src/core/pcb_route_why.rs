@@ -1,7 +1,7 @@
 use crate::geom::V2;
 use crate::kiid::Kiid;
 use crate::pcb::board::Board;
-use crate::pcb::expr::item::{ItemId, each_item};
+use crate::pcb::expr::item::{ItemId, find_by_uuid};
 use crate::pcb::layer::{B_CU, EDGE_CUTS, F_CU, PcbLayerId};
 use crate::project::Project;
 use crate::router::pns_item::{BoardItemRef, NetHandle};
@@ -56,12 +56,7 @@ fn of_net(board: &Board, net: i32) -> String {
 }
 
 pub(super) fn item_name(board: &Board, uuid: Kiid) -> String {
-    let mut found = None;
-    each_item(board, &mut |item| {
-        if found.is_none() && item.uuid(board) == uuid {
-            found = Some(item);
-        }
-    });
+    let found = find_by_uuid(board, &uuid);
     let reference = |footprint: u32| board.footprints[footprint as usize].reference().to_string();
     match found {
         Some(ItemId::Pad { footprint, pad }) => {

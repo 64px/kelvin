@@ -1,0 +1,268 @@
+board = "royalblue"
+split = "holdout"
+net_count = 68
+reviewed_by = "unreviewed"
+
+# U4 shares the SPI header and adds two flash data lines. U6 translates the target SWD signals.
+# J6 and the two 300 pF capacitors connect the NFC antenna to U1.
+# Only the Debugger D+ and D- assignments in USB_DIFF exist on this PCB.
+
+[[labels]]
+net = "+BATT"
+role = "power"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Connectors/ANALOG.A0"
+role = "analog_sensitive"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Connectors/ANALOG.A1"
+role = "analog_sensitive"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Connectors/ANALOG.A2"
+role = "analog_sensitive"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Connectors/ANALOG.A3"
+role = "analog_sensitive"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Connectors/ANALOG.A4"
+role = "analog_sensitive"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Connectors/ANALOG.A5"
+role = "analog_sensitive"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Connectors/I2C.SCL"
+role = "clock"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Connectors/SPI.MISO"
+role = "high_speed_bus"
+bus_group = "FLASH"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Connectors/SPI.MOSI"
+role = "high_speed_bus"
+bus_group = "FLASH"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Connectors/SPI.SCK"
+role = "clock"
+bus_group = "FLASH"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Debugger/D+"
+role = "diff_pair"
+pair_mate = "/Debugger/D-"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Debugger/D-"
+role = "diff_pair"
+pair_mate = "/Debugger/D+"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Debugger/SWD_TRG.SWDCLK"
+role = "clock"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Debugger/SWD_TRG.~{RESET}"
+role = "reset_strap"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Debugger/TRG_SWDCLK_NRF52"
+role = "clock"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Debugger/TRG_~{RESET}_NRF52"
+role = "reset_strap"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Debugger/USB.VBUS"
+role = "power"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Debugger/nRF52_VDD"
+role = "power"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/nPM1300/NPM1300.SCL"
+role = "clock"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/nRF54L15/D2_FLASH"
+role = "high_speed_bus"
+bus_group = "FLASH"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/nRF54L15/D3_FLASH"
+role = "high_speed_bus"
+bus_group = "FLASH"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/nRF54L15/~{CS}_FLASH"
+role = "high_speed_bus"
+bus_group = "FLASH"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "GND"
+role = "ground"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(J6-Pin_2)"
+role = "rf_protected"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(J6-Pin_4)"
+role = "rf_protected"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(J8-SWCLK)"
+role = "clock"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(J8-~{RESET})"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(JP1-A)"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U1-P1.00{slash}XL1)"
+role = "clock"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U1-P1.01{slash}XL2)"
+role = "clock"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U2-SW2)"
+role = "switch_node"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U2-VSET2)"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U5-DEC1)"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U5-DEC3)"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U5-DEC4)"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U5-DECUSB)"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U5-XC1)"
+role = "clock"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U5-XC2)"
+role = "clock"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "VBUS"
+role = "power"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "VDD"
+role = "power"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "VSYS"
+role = "power"
+source = "schematic"
+reviewed_by = "unreviewed"

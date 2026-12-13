@@ -3,6 +3,18 @@ use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
 use crate::progress_reporter::ProgressReporter;
+use crate::router::pns_kicad_iface::BoardChange;
+
+#[derive(Debug)]
+pub struct Checkpoint {
+    pub unfilled: bool,
+    pub clean_len: usize,
+    pub routed: usize,
+    pub vias: usize,
+    pub length_nm: i64,
+    pub elapsed_ms: u64,
+    pub changes: Arc<Vec<BoardChange>>,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Stop {
@@ -56,7 +68,10 @@ pub struct Job {
     deadline: Mutex<Option<Instant>>,
     ceiling: Mutex<Option<Instant>>,
     history: Mutex<Vec<(Phase, Duration)>>,
-    reporters: Mutex<Vec<Weak<ProgressReporter>>>,
+    reporters: Mutex<Vec<(Weak<ProgressReporter>, Stop)>>,
+    checkpoint: Mutex<Option<Arc<Checkpoint>>>,
+    #[cfg(test)]
+    pub(super) stop_at_checkpoint: Option<usize>,
 }
 
 impl Default for Job {
@@ -79,6 +94,7 @@ impl Job {
     }
 
     pub fn restart(&self, limit: Option<Duration>) {
+        self.clear_checkpoint();
         let now = Instant::now();
         *self.started.lock().expect("the start lock is not poisoned") = now;
         *self.deadline.lock().expect("the deadline lock is not poisoned") = limit.map(|limit| now + limit);
@@ -100,19 +116,45 @@ impl Job {
             ceiling: Mutex::new(None),
             history: Mutex::new(Vec::new()),
             reporters: Mutex::new(Vec::new()),
+            checkpoint: Mutex::new(None),
+            #[cfg(test)]
+            stop_at_checkpoint: None,
         }
+    }
+
+    pub(super) fn clear_checkpoint(&self) {
+        self.checkpoint.lock().expect("checkpoint lock").take();
+    }
+
+    pub(super) fn publish(&self, checkpoint: Arc<Checkpoint>) -> bool {
+        let mut slot = self.checkpoint.lock().expect("checkpoint lock");
+        if self.stop() != Stop::Run {
+            return false;
+        }
+        *slot = Some(checkpoint);
+        true
+    }
+
+    pub fn latest(&self) -> Option<Arc<Checkpoint>> {
+        self.checkpoint.lock().expect("checkpoint lock").clone()
     }
 
     pub fn cancel(&self) {
         self.stop.fetch_max(Stop::Finish as u8, Ordering::Relaxed);
         let _ = self.cause.compare_exchange(RUNNING, STOPPED_BY_USER, Ordering::Relaxed, Ordering::Relaxed);
+        self.cancel_reporters();
     }
 
     pub fn discard(&self) {
         self.stop.store(Stop::Discard as u8, Ordering::Relaxed);
         let _ = self.cause.compare_exchange(RUNNING, STOPPED_BY_USER, Ordering::Relaxed, Ordering::Relaxed);
+        self.clear_checkpoint();
+        self.cancel_reporters();
+    }
+
+    fn cancel_reporters(&self) {
         let reporters = self.reporters.lock().expect("the reporter lock is not poisoned");
-        for reporter in reporters.iter().filter_map(Weak::upgrade) {
+        for reporter in reporters.iter().filter(|(_, stop)| self.stop() >= *stop).filter_map(|(weak, _)| weak.upgrade()) {
             reporter.cancel();
         }
     }
@@ -199,11 +241,15 @@ impl Job {
     }
 
     pub fn reporter(&self) -> Arc<ProgressReporter> {
+        self.reporter_until(Stop::Discard)
+    }
+
+    pub(super) fn reporter_until(&self, stop: Stop) -> Arc<ProgressReporter> {
         let reporter = Arc::new(ProgressReporter::default());
         let mut reporters = self.reporters.lock().expect("the reporter lock is not poisoned");
-        reporters.retain(|known| known.strong_count() > 0);
-        reporters.push(Arc::downgrade(&reporter));
-        if self.discarded() {
+        reporters.retain(|(known, _)| known.strong_count() > 0);
+        reporters.push((Arc::downgrade(&reporter), stop));
+        if self.stop() >= stop {
             reporter.cancel();
         }
         reporter

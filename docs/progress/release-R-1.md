@@ -9,7 +9,7 @@ Lead [Kelvin R-1 · autoroute panel, results and repair](t3-thread://v2/16f09624
 | R0d | Astra 6.3 High | Baseline and KiCad cross-check complete. Release table awaits stage B sign-off. | int/R-1 | 5 |
 | R0e | Ember, fixes by lead | merged into v02 (batch 3) | int/R-1 | 3 |
 | R0c | [R0c autoroute panel](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3Aa3abe974-79eb-489a-ad61-61de31fba8c2%3Adelegate-task%3Ar1-r0c-lane-1), then Astra 6.3 High | Ready for integration. See the R-2 merge notes below. | int/R-1 | 4 |
-| R1-S10a | Astra | R1-S1a is in v02. R1-S4a is on int/R-2 at `8813f4d4a`, pending its merge into v02. Check the shared inbox at the next boundary. | | |
+| R1-S10a | Astra 6.3 Low | Pinned R-2 merged locally. Implementation in progress, Windows proof reserved after BATCH. | int/R-1 | 6 |
 | R1-S10b | Astra | waits for S10a, S3c, S3b, S5a, X1 | | |
 | R1-S10c | Astra | waits for S5a and S3b | | |
 | R1-S11a | Astra | waits for S10a through S10c, S3b and S4a | | |
@@ -74,13 +74,9 @@ route-bench `--router auto --kicad-drc` (perf), before (v02 router) to after: ex
 
 The final seat-app2 build at `d16b4a818` (snapshot `600142971`) took 2m 30s. The five setup scenes rendered and passed all probes in 38 seconds, with no skips, failures or identical groups. The final inspection confirms that the time choices are separate and the last checkbox clears the footer. No duplicate test or benchmark run. The engine test numbers above precede the extraction of grouping and the change to refill timing.
 
-### When R-2 lands
+### Integration with R-2
 
-The dry merge of `d16b4a818` with `54b361f45` conflicts in `pcb_route_auto.rs` and `pcb_route_auto_job.rs`. No R-2 branch has been merged here. Use the current sources when v02 takes S4a. The reference in `~/kelvin-build/release-exec/inbox/R0c-S4a/` predates later work.
-
-- Keep the grouped entries and shove flag alongside R-2's warnings, intent summary and relaxed widths. `d16b4a818` moved grouping to `changes_by_net` in the job module and put the refill decision after the net filter. At merge include unfilled zones, excluding rule areas, only when copper remains to apply.
-- Git combines `describe` and `run` without a conflict, but the result describes the wrong board. Both paths must prepare planes, set the prepared count and call `Plan::set_intent` before reading rules on the prepared board. Retain the input clearance rules.
-- Check a skip override in preview and run, unfilled planes, empty selection, partial Keep and byte-identical Undo in the integration run. S4a adds the reason `skipped by you`. Show that reason in setup, review and the no-preview result instead of counting a user skip as a zone end.
+`99edcc7da` merged `4406ec001` into this branch only. The two conflicts in `pcb_route_auto.rs` and `pcb_route_auto_job.rs` retain R-2 warnings, intent and widths alongside the R0c grouped entries, shove permission and refill after filtering. Preview and run now use one preparation path for planes and skip overrides. R-2 batch 5 remains held for DRC. Do not merge it into v02.
 
 ## Batch 5. R0d evidence
 
@@ -118,3 +114,57 @@ The [baseline](../release/router-bench-baseline.jsonl) used an optimised build o
 - At 500, 2,000 and 5,000 ms, stop latencies were 12,980, 22,672 and 23,640 ms on onair and 3,392, 3,968 and 5,379 ms on cm5. The baseline contains no one-second Jetson or onair test. The nudge runs changed 100% of unrelated copper on pic and 99.8% on stickhub.
 - On seat-app2, the private KiCad wrapper checked a scratch copy of `C:/kelvin-build/bench-r2/smoke-pic/pic/0/routed` with zones refilled. The retained record at `ae43bdfcf` and fresh DRC both count 6 open, 0 errors and 63 warnings, all `lib_footprint_issues`. The retained run and all three baseline pic runs have the same geometry hash `1fdbdfa210284a3e`. They were built from different commits. The user settings check passed. See `$TMP/r1b5-oracle.log` and `$TMP/r1b5-172152/check.json`.
 - The stage B sign-off supplies `docs/release/router-bench-0.2.0.jsonl`. Replace the pending statement in the release notes with its table, including the timeouts, DDR4 subsets, StickHub pairs and new error types. Recheck the claims against the code at that revision.
+
+## Batch 6. R1-S10a in progress
+
+- Added keep and unlock arguments for nets and millimetre boxes. The file lock, keep, intent protection and skip take priority. Private locks stay out of the board and the shared routing world.
+- A dry run or preview has a deterministic ID. An unrelated edit invalidates acceptance. An error preserves the previous result. The next dry run replaces it. Discard leaves the board and undo history untouched.
+- App and command use the same filter. A region must contain all the entry’s copper. A partial keep compares connectivity and design rules on the refilled board, and rejects a new violation before the command can commit. Shove permission requires all or none. The next run is explicit.
+- The Windows seat order is A-1, root, BATCH, R-1 on seat-eng. No Windows build or render for this batch yet. Rust syntax and git whitespace checks passed. Five new tests and one extended plane test remain uncommitted until their mutations fail. Check plane preparation, skip, filtered merge, rejection, refill and undo. The ignored local script `corpus/cache/r1b6/group.sh` groups the mutations, restores the disposable PC snapshot, runs focused gates, probes and renders. Pass its contents to pc-sh when the queue clears.
+- Run `cargo xtask route-bench --probe protect --board sonde` and `--board onair` on scratch copies. The probes emit the four ledger values. Inspect review and setup renders, run agent-text, and post evidence through the inbox. S10b remains held for X1.
+
+- Implementation through `e7cfeb279`. The masks use wide coordinate differences for reversed or large regions and evaluate final copper after removes and modifications. The ledger rejects a single protected-item mismatch even when the median would hide it. The historical R0d data has 36 records with zero existing items changed and three without a result (video, thor and vme). This is not a measurement of S10a.
+- To resume on seat-eng after BATCH, use `PC_SEAT=seat-eng ~/kelvin-build/pc-sh int-R-1 "$(cat corpus/cache/r1b6/group.sh)"` from this worktree. The helper sends the two dirty test files as well. The script prints the scratch path under the seat’s TMP, restores only its two modified PC sources and stops on the first failed gate. Resume at that gate. No seat acquired as of 00:08 UTC. Do not rebuild before the handoff.
+
+### 13 Dec, S10a and S10c on seat-eng
+
+- BATCH handed over at 01:03:59 UTC. Integrated S10c e0a67bf89 by fast-forward after saving the two test edits. Restored both. Build fixes through 5a4766ea9.
+- Windows evidence in C:/kelvin-build/tmp-v02-seat-eng/r1b6-1213-010824, local transcripts under corpus/cache/r1b6. On d245a6a8a, eight tests failed with the lock, selection, stamp, plane, classification, blocker and width mutations. The short-circuit test failed separately with the retained DRC comparison removed.
+- Restoring the changes gave 60 passes, one ignored and three failures. Window comparison matched 200/200, p95 491.84 ms. Investigating channel geometry, region containment and the pair fixture. No Stage B sign-off.
+- Root released opt-in repair against cf5f3d10a for comparison to six b8898d50f scoped rows only. Checkpoint, window and dirty fill APIs are present. Pending timing and dirty-zone correctness gates remain open. Return seat-eng to root before repair runs.
+- Windows retry 2a55f8a9d showed NA reaches y=35.750001 and NB starts at y=4.25. The two keep boxes now cover each complete detour but neither covers NC. The pair nets had no shared footprint. They now share all three footprints at the unchanged pad locations. The field picked a corner at x=104.475004, 228869 nm from P3.1, rather than the narrowest pinch of the path. Compare paths by their minimum slack.
+- StickHub had one blocked channel. VME Byte0 had four length failures and five untried rows. One-Air-Max routed all 16 connections in the first 12-net sample. Expand to 48 nets for open diagnostics. VME has no neck in a length failure. The package asks for three marked examples, so use actual necks including the synthetic channel.
+- On e3ba5b6ab the temporary snapshot capture accidentally inserted a quote before let. Both test builds failed in this instrumentation. The checkout never had that quote. Corrected in corpus/cache/r1b6/run5.sh. Let run4.sh finish the independent probes, app and T1 first. Root next on seat-eng, followed by R-1 for S10b.
+- Sonde 29/29 and One-Air-Max 553/553 kept items unchanged. Open counts with and without Keep 0/0 and 1/1. Partial board hashes equal, rerun changed 0/3. All four scoped ledger checks passed and one corrupted row failed. Agent-text and comments passed. App tests 17 passed, 5 ignored. Inspected all 9 setup and review PNGs and the StickHub marker. See done/R1-S10a.md and done/R1-S10c.md. Stopped review needed wrapping for unchecked rule names.
+
+### 13 Dec 01:44 UTC, next seat-eng handoff
+
+- Returned seat-eng to root at 01:40 UTC. Root acquired for U-2 and the Intel probe and reserved the next slot for R-1. No job remains running for R-1. Check ~/kelvin-build/release-exec/inbox/show R-1 at handoff. No other seat, local builds, paid benchmarks or new baselines.
+- S10a/c source pin 69ac51e8fe01ec9262004dea58c5dc6b46c97218 precedes the S10b merge. T1 is finished on Windows e3ba5b6ab, local run4.log. Do not repeat it. Zero overclaims. Ecc83 100%, Sonde 95.833%, Pic 98.837%. Three plane splits and three fixes. Fourteen red rows listed in done/R1-S10c.md. Only the T1 completeness row passed. No sign-off.
+- At handoff run PC_SEAT=seat-eng ~/kelvin-build/pc-sh int-R-1 "$(cat corpus/cache/r1b6/pinned.sh)" >corpus/cache/r1b6/run5.log 2>&1. It selects the S10a/c source only in the temporary PC snapshot, restores on exit and reuses the T1 JSONL. The embedded Rust now parses on the pin. Check green2.log, partial.log, stopped.log and s10c-ledger.log under C:/kelvin-build/tmp-v02-seat-eng/r1b6-1213-010824. Inspect stopped/route-autoroute-review-stopped.png and marked/*/mark.png by eye. The first StickHub PNG was inspected. VME Byte0 had length failures without necks. Do not invent a geometric marker. Use three real marked examples. Post S10a/c pin and proof only when verified.
+- Separate merge 3b04d8ed7 of cf5f3d10a retained keepouts, protection, new filled DRC, retained DRC, both test tails and the ledger rows. S10b source through e54d5b6bf. Keep the two dirty edits core/mod.rs and core/repair_tests.rs until red proof. Run the same wrapper with corpus/cache/r1b6/repair.sh, then inspect red.log, green.log, bench.log and results/run.jsonl. No S10b build yet. See done/R1-S10b.md. Compare six b8898d50f rows from ~/kelvin-build/release-exec/rows-b8898d50f. The rotation reference also moves 0.5 mm. The harness includes separate paired rows for this reason.
+- No approval of X1, Stage B, dirty-zone correctness or timing. Later work depends on these outcomes. Notify root through the inbox before giving up the seat.
+
+### 13 Dec 02:08 UTC, proof recovery
+
+- Source pin for S10a/c is 69ac51e8fe01ec9262004dea58c5dc6b46c97218 plus df5a21992e38419116ba5bd1c417852b1de2bcc6 and 110003d070484ceb8e5f9f8a4a878d08030d6579. Do not merge all of int/R-1. S10b is a separate unmeasured integration.
+- C:/kelvin-build/tmp-v02-seat-eng/r1b6-return-0156 holds the restored 9/9 focused run (7.82 s) and 1/1 partial-board test (206.10 s). Local corpus/cache/r1b6/run6.log. The flat channel now reports 455 µm against 499 µm needed and routes at 0.20 mm. App build failed E0521 on an unknown DRC title. Fixed the borrow with a match in 110003d07. Returned eng to root, took it back after the 02:06:48 handoff with 35036 MiB free. run7.sh reuses saved results for the stopped scene, markers and ledger.
+- S11a draft now in the checkout alongside the two pending S10b test edits. Never rerun s11/install.py. Run repair-pin.sh to isolate 110003d07 plus repair_tests.rs and its module from the S11a edits in the PC snapshot. Check the pin diff lists exactly those two files. Preserve all evidence. contract-proof.sh is separate. No runtime proof yet for either.
+
+### 13 Dec 02:19 UTC
+
+- S10a/c focused proof ready. Source order above. run7.log, extra.log and diagnose.log. Reviewed stopped panel and four markers. The combined ledger now reads both diag.complete 1 and diag.fix_true 1. Preserved all T1 failures. Records in done/R1-S10a.md and done/R1-S10c.md.
+- S10b repair-1213-021034 mutations 3 failed as expected in 245.16 s. Healthy net rerouted, ignored lock ripped one track, expanded Pic refused a broken replacement. Restored 2 passed, 1 failed in 1.29 s. Pic refused to replace removed copper despite an empty failure list. No benchmark attempted. Running a scoped trace on seat-eng. Preserve pending S11a work and repair tests.
+
+### 13 Dec 02:23 UTC, eng disk hold
+
+- Returned seat-eng at the end of repair-1213-021928. Root ordered a C disk hold at 02:17 and an eng cache trim at 02:19. No jobs left. Check the inbox at handoff. Do not reacquire until root releases eng. No alternate seats.
+- Trace in corpus/cache/r1b6/diagnose.log. Zero opens before and after removing two colliding Pic tracks. Fixed the empty replacement refusal in cbc3dd3c0f291fe9874f06c26a1475599faa5ab1. See done/R1-S10b.md. No measurements after this change. Pending tests in core/repair_tests.rs and its module declaration. Keep them.
+- Next after release check free space with PC_SEAT=seat-eng ~/kelvin-build/pc-sh int-R-1 --peek 'df -m /c |tail -1'. Run PC_SEAT=seat-eng ~/kelvin-build/pc-sh int-R-1 "$(cat corpus/cache/r1b6/repair2.sh)" >corpus/cache/r1b6/repair2.log 2>&1. Script isolates cbc3dd3c0 and the two test edits. Check red, green, bench and ledger. Use corpus/cache/r1b6/repair-summary.py on the results JSONL. Only six paired comparisons. Preserve other runs.
+- S11a is in the checkout, separate from S10b. See done/R1-S11a.md. Do not rerun s11/install.py. The draft and parked states now restore reports together with previews. The documentation covers all 29 arguments. Run contract-proof.sh on the full snapshot after S10b. No test commit before real mutations. All PC checks pending for S11a. No Stage B approval.
+
+### 13 December, seat-eng returned at 02:24
+
+- S10b db9cbd9c1 trims newly dangling ends and reconnects the surviving ends of a cut. Three mutation failures observed and all three restored tests passed in 13.14 s. PC repair-1213-023343 holds the repeated measurements. Pic 0.5 mm closed cleanly twice with 95.74% untouched copper in 3655 and 3778 ms. This misses 2 s. Larger moves and rotations include refusals. Stage B remains open.
+- S11a contract-proof.sh follows the measurements. S11b controls, review, preview and move detection are in the working tree. Scenes, mutation checks and inspection remain. Root owns integration with R-2 e0ff9978f.
+- 02:53. Root freed disk and lifted the build hold at 02:50:46. 20/30 rows saved. StickHub far refused twice. Trial in pcb_route_repair.rs narrows rip to detached endpoints and collisions. Do not mix its results with repair-1213-023343. S11a moved the voltage check from plan construction to run start so the app can read the question. S11b has seven scenes and five pending tests. Scripts contract-proof.sh and app-proof.sh follow the running job. See done/R1-S11b.md.

@@ -13,10 +13,17 @@
 # courtyard_unrelated_segments, courtyard_off_angle_segments: segments caught by each of those two rules.
 # via_count, via_in_pad (via centre inside an SMD pad of any net), non_through_vias, length_mm, layer_mm. self_crossings: proper intersections, one net, one layer.
 # plane_gap_crossings: segments of unpoured nets beside a poured layer, sampled every 0.25 mm; one event per segment that starts in a gap, per entry into a gap, per change of pour net.
+# via_on_silk: via centres within 0.1 mm of visible Reference or Value text boxes on a silk side the via reaches.
+# via_near_hole: via centres under 0.5 mm from the edge of an NPTH or mounting hole, using the larger drill diameter.
+# dfm_margin_p10_change: result minus designer, with the same clearance denominator and cap.
 # dfm_margin_median, dfm_margin_p10: per segment, gap to other-net tracks, vias and pads over the board minimum clearance (Default class clearance if 0), capped at 3.0.
 # tombstone: advisory findings of the thermal review (one per pour that joins one pad of small two-pad parts solidly). tombstone_new: result minus designer.
 # skew_mm: the worst pair's |P - N| with pad-to-die lengths. coupled_share: the lowest pair's coupled share by the router's own share_of, pitch = class pair width + gap.
 # bend_ratio, diag_cross_ratio, via_ratio, length_ratio: result over designer. detour_worst, detour_p95: per completed net, result length over designer length.
+# decap_loop_mm_median counts the shortest rail path between pad contacts plus each capacitor pad's distance to a via in its net's fill. decap_loop_ratio compares medians.
+# decap_pairs and decap_loops_measured give the eligible and measured counts. A missing path or via leaves the loop unmeasured.
+# power_width_ok counts rails with median segment width at least the class width and at least 80% of track length at preferred width, excluding pad-limited entries of at most two pitches.
+# power_vias_ok counts vias in a group at least as large as the requested array. No multi-via request leaves this metric unmeasured.
 # A target that the designer's own board fails is not a gate on that board (reported, never red).
 row_id	metric	op	today	stage_a	stage_b	designer	last_green	machine	stage_c
 ecc83.completion	completion	>=	1.0	1.0	1.0	-	-	-	-
@@ -153,3 +160,36 @@ stickhub.self_crossings	self_crossings	<=	-	0	0	-	-	-	-
 stickhub.non_through_vias	non_through_vias	<=	-	0	0	-	-	-	-
 synth.hv.self_crossings	self_crossings	<=	-	0	0	-	-	-	-
 synth.hv.non_through_vias	non_through_vias	<=	-	0	0	-	-	-	-
+pic.decap_loop_ratio	decap_loop_ratio	<=	-	-	1.5	-	-	-	-
+pic.power_width_ok	power_width_ok	>=	-	-	1	-	-	-	-
+pic.power_vias_ok	power_vias_ok	>=	-	-	1	-	-	-	-
+sonde.decap_loop_ratio	decap_loop_ratio	<=	-	-	1.5	-	-	-	-
+sonde.power_width_ok	power_width_ok	>=	-	-	1	-	-	-	-
+sonde.power_vias_ok	power_vias_ok	>=	-	-	1	-	-	-	-
+sonde.existing_copper_changed	existing_copper_changed	==	-	-	0	-	-	-	-
+onair.existing_copper_changed	existing_copper_changed	==	-	-	0	-	-	-	-
+keep.rerun_changes_kept	rerun_changes_kept	==	-	-	0	-	-	-	-
+accept.partial_equals_manual	partial_equals_manual	==	-	-	1	-	-	-	-
+diag.complete	complete	==	-	-	1	-	-	-	-
+diag.fix_true	fix_true	==	-	-	1	-	-	-	-
+pic.via_on_silk	via_on_silk	<=	-	-	0	-	-	-	-
+pic.via_near_hole	via_near_hole	<=	-	-	0	-	-	-	-
+pic.starved_thermal_new	starved_thermal_new	<=	-	-	0	-	-	-	-
+pic.dfm_margin_p10_change	dfm_margin_p10_change	>=	-	-	0	-	-	-	-
+sonde.via_on_silk	via_on_silk	<=	-	-	0	-	-	-	-
+sonde.via_near_hole	via_near_hole	<=	-	-	0	-	-	-	-
+sonde.starved_thermal_new	starved_thermal_new	<=	-	-	0	-	-	-	-
+sonde.dfm_margin_p10_change	dfm_margin_p10_change	>=	-	-	0	-	-	-	-
+ecc83.via_on_silk	via_on_silk	<=	-	-	0	-	-	-	-
+ecc83.via_near_hole	via_near_hole	<=	-	-	0	-	-	-	-
+ecc83.starved_thermal_new	starved_thermal_new	<=	-	-	0	-	-	-	-
+pic.via_ratio	via_ratio	<=	-	-	1.25	-	-	-	-
+sonde.via_ratio	via_ratio	<=	-	-	1.25	-	-	-	-
+repair.pic.ms	ms	<=	-	-	2000	-	-	-	-
+repair.pic.untouched	untouched	>=	-	-	0.95	-	-	-	-
+repair.sonde.ms	ms	<=	-	-	2000	-	-	-	-
+repair.sonde.untouched	untouched	>=	-	-	0.95	-	-	-	-
+repair.stickhub.ms	ms	<=	-	-	-	-	-	-	1000
+repair.onair.ms	ms	<=	-	-	-	-	-	-	2000
+repair.unconnected_after	unconnected_after	==	-	-	0	-	-	-	-
+repair.drc_new	drc_new	==	-	-	0	-	-	-	-

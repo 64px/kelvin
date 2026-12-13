@@ -3,7 +3,17 @@ use std::collections::BinaryHeap;
 
 use super::levels::{Levels, Spot};
 use super::open::{Entry, Open};
-use super::{stamp, CAP, TILE};
+use super::grid::{Grid, Window};
+use super::{stamp, Field, Request, TileStore, Work, CAP, PITCH, TILE};
+use crate::core::job::Job;
+use crate::core::pcb_route::RouterInputs;
+use crate::core::pcb_route_auto::Worlds;
+use crate::core::route_critic_tests::on_disk;
+use crate::kiid::Kiid;
+use crate::pcb::layer::{B_CU, F_CU, PcbLayerId};
+use crate::pcb::track::{BoardTrack, Track, Via};
+use crate::router::pns_kicad_iface::{net_handle, BoardChange};
+use crate::router::router_tool::{FieldProbe, RouterTool};
 use crate::geom::seg::Seg;
 use crate::geom::shape::ShapeRef;
 use crate::geom::shape_arc::ShapeArc;
@@ -121,4 +131,159 @@ fn the_levels_of_the_neck_search_give_the_spots_in_the_order_of_one_heap() {
             }
         }
     }
+}
+
+const SPOT: i32 = 1_000_000;
+
+fn pads(seed: u64) -> String {
+    let mut dice = Dice(seed);
+    (0..30)
+        .map(|index| {
+            let (x, y) = (90 + dice.roll(30), 90 + dice.roll(30));
+            format!(
+                "(footprint \"P\" (layer \"F.Cu\") (uuid \"cccccccc-0001-4000-8000-{index:012}\") (at {x} {y}) (pad \"1\" smd rect (at 0 0) (size 0.4 0.4) (layers \"F.Cu\") (net \"N{}\") (uuid \"cccccccc-0002-4000-8000-{index:012}\"))) ",
+                index % 6
+            )
+        })
+        .collect()
+}
+
+fn walked(dice: &mut Dice, net: i32) -> BoardChange {
+    let at = |dice: &mut Dice| V2::new((90 + dice.roll(30) as i32) * SPOT, (90 + dice.roll(30) as i32) * SPOT);
+    let start = at(dice);
+    if dice.roll(4) == 0 {
+        let mut via = Via::new();
+        (via.pos, via.net, via.uuid) = (start, net, Kiid::random());
+        let stack = via.padstack.copper_layer_mut(F_CU);
+        stack.shape.size = V2::new(600_000, 600_000);
+        via.padstack.drill.size = V2::new(300_000, 300_000);
+        return BoardChange::Add { item: BoardTrack::Via(via), group: None };
+    }
+    let end = V2::new(start.x + (dice.roll(9) as i32 - 4) * SPOT, start.y + (dice.roll(9) as i32 - 4) * SPOT);
+    segment(start, end, net, if dice.roll(2) == 0 { F_CU } else { B_CU })
+}
+
+fn segment(start: V2, end: V2, net: i32, layer: PcbLayerId) -> BoardChange {
+    let track = Track { start, mid: None, end, width: 200_000, layer, has_solder_mask: false, local_solder_mask_margin: None, net, locked: false, uuid: Kiid::random() };
+    BoardChange::Add { item: BoardTrack::Track(track), group: None }
+}
+
+fn lay(worlds: &mut Worlds, change: BoardChange) {
+    let mut kept = worlds.kept.clone();
+    kept.push(change);
+    worlds.reset(kept).unwrap();
+}
+
+fn tile_of(tool: &mut RouterTool, store: &mut TileStore, reuse: bool, net: i32, probe: FieldProbe, corner: V2) -> (Box<[i32]>, usize) {
+    let job = Job::default();
+    let no_via = |_: V2| false;
+    let at_end = |_: V2| false;
+    let request = Request { keepouts:None, experiment: Default::default(), plane:None, job: &job, no_via: &no_via, net: net_handle(net), partner: None, from: corner, to: corner, source: vec![F_CU], target: vec![F_CU], layers: vec![F_CU, B_CU], width: 200_000, diameter: 600_000, drill: 300_000, vias: true, via_cost: 0, at_end: &at_end, own: None, area: None, allows: None, bias: None };
+    let radius = match probe {
+        FieldProbe::Track { width, .. } => width / 2,
+        FieldProbe::Via { diameter, .. } => diameter / 2,
+    };
+    let window = Window { min_x: 0, max_x: TILE - 1, min_y: 0, max_y: TILE - 1 };
+    let clearance = tool.max_clearance().max(tool.hole_to_hole_min());
+    let mut field = Field { clearance, tool, request: &request, pitch: PITCH, tiles: Vec::new(), track_grid: Grid::new(window, 2), via_grid: Grid::new(window, 1), via_tiles: Vec::new(), allowed_grid: Grid::new(window, 1), allowed_tiles: Vec::new(), closed: &[], store, reuse, work: Work::default() };
+    let cells = field.board_tile(probe, 0, 0, radius);
+    (cells, field.work.tile_hits)
+}
+
+fn spots(dice: &mut Dice, count: usize) -> Vec<(i32, FieldProbe, V2)> {
+    (0..count)
+        .map(|_| {
+            let probe = match dice.roll(3) {
+                0 => FieldProbe::Via { diameter: 600_000, drill: 300_000 },
+                1 => FieldProbe::Track { layer: B_CU, width: 250_000 },
+                _ => FieldProbe::Track { layer: F_CU, width: 150_000 },
+            };
+            let corner = V2::new((91 + dice.roll(27) as i32) * SPOT, (91 + dice.roll(27) as i32) * SPOT);
+            (1 + dice.roll(6) as i32, probe, corner)
+        })
+        .collect()
+}
+
+#[test]
+fn a_cached_tile_equals_a_fresh_tile_after_any_sequence_of_commits_rips_and_resets() {
+    let project = r#"{"meta":{"filename":"b.kicad_pro","version":3},"net_settings":{"classes":[{"name":"Default","clearance":0.3,"track_width":0.2,"via_diameter":0.6,"via_drill":0.3,"priority":2147483647}],"meta":{"version":4}}}"#;
+    let (engine, _) = on_disk("tile-cache", &pads(7), "", project);
+    let board = engine.design().pcb();
+    let inputs = RouterInputs::of(engine.design(), engine.project.as_ref(), None, None);
+    let job = Job::default();
+    let mut worlds = Worlds::new(inputs.build(board).unwrap(), &inputs, board.clone(), &job);
+    let mut store = TileStore::default();
+    let corner = V2::new(60 * SPOT, 60 * SPOT);
+    let probe = FieldProbe::Track { layer: F_CU, width: 200_000 };
+    let clearance = worlds.tool.max_clearance().max(worlds.tool.hole_to_hole_min());
+    let edge = corner.x - clearance - CAP - 200_000 + 500;
+    tile_of(&mut worlds.tool, &mut store, true, 1, probe, corner);
+    lay(&mut worlds, segment(V2::new(edge, corner.y), V2::new(edge, corner.y + TILE * PITCH), 2, F_CU));
+    store.sync(board, &worlds.kept);
+    let (cached, hits) = tile_of(&mut worlds.tool, &mut store, true, 1, probe, corner);
+    assert_eq!(hits, 0, "a track 500 nm inside the invalidation boundary must evict this tile");
+    assert_eq!(cached, tile_of(&mut worlds.tool, &mut store, false, 1, probe, corner).0);
+    for seed in 1..=50u64 {
+        let mut dice = Dice(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15));
+        let mut worlds = Worlds::new(inputs.build(board).unwrap(), &inputs, board.clone(), &job);
+        let mut store = TileStore::default();
+        let tiles = spots(&mut dice, 20);
+        for step in 0..200 {
+            match dice.roll(8) {
+                0 if !worlds.kept.is_empty() => {
+                    let rest = worlds.kept[..dice.roll(worlds.kept.len() as u32) as usize].to_vec();
+                    worlds.reset(rest).unwrap();
+                }
+                1 if !worlds.kept.is_empty() => {
+                    let mut rest = worlds.kept.clone();
+                    rest.remove(dice.roll(rest.len() as u32) as usize);
+                    worlds.reset(rest).unwrap();
+                }
+                2 | 3 => {
+                    let (net, probe, corner) = tiles[dice.roll(tiles.len() as u32) as usize];
+                    let radius = match probe {
+                        FieldProbe::Track { width, .. } => width / 2,
+                        FieldProbe::Via { diameter, .. } => diameter / 2,
+                    };
+                    let layer = match probe {
+                        FieldProbe::Track { layer, .. } => layer,
+                        FieldProbe::Via { .. } => F_CU,
+                    };
+                    let edge = corner.x - (radius + 300_000 + CAP - 500) - 100_000;
+                    let other = 1 + net % 6;
+                    lay(&mut worlds, segment(V2::new(edge, corner.y), V2::new(edge, corner.y + TILE * PITCH), other, layer));
+                }
+                _ => {
+                    let net = 1 + dice.roll(6) as i32;
+                    lay(&mut worlds, walked(&mut dice, net));
+                }
+            }
+            store.sync(board, &worlds.kept);
+            for (index, &(net, probe, corner)) in tiles.iter().enumerate() {
+                let (kept, _) = tile_of(&mut worlds.tool, &mut store, true, net, probe, corner);
+                let (fresh, _) = tile_of(&mut worlds.tool, &mut store, false, net, probe, corner);
+                assert_eq!(kept, fresh, "seed {seed} step {step} tile {index}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_committed_net_far_from_a_tile_does_not_empty_it() {
+    let (engine, _) = on_disk("tile-far", &pads(3), "", "{}");
+    let board = engine.design().pcb();
+    let inputs = RouterInputs::of(engine.design(), engine.project.as_ref(), None, None);
+    let job = Job::default();
+    let mut worlds = Worlds::new(inputs.build(board).unwrap(), &inputs, board.clone(), &job);
+    let mut store = TileStore::default();
+    let (probe, corner) = (FieldProbe::Track { layer: F_CU, width: 200_000 }, V2::new(95 * SPOT, 95 * SPOT));
+    let ask = |worlds: &mut Worlds, store: &mut TileStore| {
+        store.sync(board, &worlds.kept);
+        tile_of(&mut worlds.tool, store, true, 1, probe, corner).1
+    };
+    assert_eq!(ask(&mut worlds, &mut store), 0);
+    lay(&mut worlds, segment(V2::new(115 * SPOT, 95 * SPOT), V2::new(115 * SPOT, 97 * SPOT), 2, F_CU));
+    assert_eq!(ask(&mut worlds, &mut store), 1, "copper 20 mm away");
+    lay(&mut worlds, segment(V2::new(95 * SPOT, 95 * SPOT), V2::new(96 * SPOT, 95 * SPOT), 2, F_CU));
+    assert_eq!(ask(&mut worlds, &mut store), 0, "copper across the tile");
 }

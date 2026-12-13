@@ -55,11 +55,15 @@ pub(super) fn point_of(value: &Value) -> Option<V2> {
     Some(V2::new(i32::try_from(value[0].as_i64()?).ok()?, i32::try_from(value[1].as_i64()?).ok()?))
 }
 
-fn neck(value: &Value) -> Option<Neck> {
+fn neck(entry: &Value) -> Option<Neck> {
+    let value = &entry["neck"];
     Some(Neck {
         at: point_of(&value["at"])?,
         layer: value["layer"].as_str().map(str::to_owned),
-        short_um: (value["short_nm"].as_i64()?.max(0) + 999) / 1000,
+        short_um: match (entry["need_um"].as_i64(), entry["gap_um"].as_i64()) {
+            (Some(need), Some(gap)) => (need - gap).max(0),
+            _ => (value["short_nm"].as_i64()?.max(0) + 999) / 1000,
+        },
         blocker: value["blocker_net"].as_str().filter(|net| !net.is_empty()).map(str::to_owned),
     })
 }
@@ -72,7 +76,7 @@ pub(super) fn failure_of(entry: &Value) -> Option<Failure> {
         reason: entry["reason"].as_str().unwrap_or_default().to_owned(),
         at: point_of(&entry["at"])?,
         to: point_of(&entry["to"]),
-        neck: neck(&entry["neck"]),
+        neck: neck(entry),
         joined: false,
     })
 }

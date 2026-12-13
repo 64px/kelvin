@@ -84,7 +84,17 @@ fn summary(digest: &Value) -> String {
         list.as_array()
             .into_iter()
             .flatten()
-            .map(|row| format!("  {}  {} to {}: {}\n", row["net"].as_str().unwrap_or_default(), row["from"].as_str().unwrap_or_default(), row["to"].as_str().unwrap_or_default(), row["why"].as_str().unwrap_or_default()))
+            .map(|row| {
+                let text = |key: &str| row[key].as_str().unwrap_or_default();
+                let mut line = format!("  {}  {} to {}: {}", text("net"), text("from"), text("to"), text("why"));
+                for key in ["kind", "blocker", "fix"] {
+                    if let Some(value) = row[key].as_str() {
+                        line.push_str(&format!("  {key}={value}"));
+                    }
+                }
+                line.push('\n');
+                line
+            })
             .collect::<String>()
     };
     out.push_str(&rows(&digest["open"]));

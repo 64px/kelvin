@@ -19,6 +19,8 @@ use serde_json::{Value, json};
 use super::geometry::{self, Area, Obstacle, Obstacles, Shape};
 use crate::route_bench::track_length;
 
+mod power;
+
 const SAMPLE_NM: f64 = 250_000.0;
 const MARGIN_CAP: f64 = 3.0;
 const ACUTE_BELOW_DEGREES: f64 = 89.0;
@@ -312,10 +314,56 @@ fn pairs(engine: &Engine, nets: Option<&BTreeSet<i32>>) -> Vec<Value> {
 }
 
 struct Measured {
+    power_error: Option<String>,
     values: BTreeMap<&'static str, f64>,
     layer_mm: BTreeMap<String, f64>,
     pairs: Vec<Value>,
     lengths: BTreeMap<String, f64>,
+}
+
+fn via_keepouts(board: &Board, nets: Option<&BTreeSet<i32>>, values: &mut BTreeMap<&'static str, f64>) {
+    use kelvin_engine::pcb::item_bbox::text_bbox;
+    use kelvin_engine::pcb::layer::{B_CU, B_SILKS, F_CU, F_SILKS};
+    use kelvin_engine::pcb::text::FieldId;
+    let mut silk = Vec::new();
+    let mut holes = Vec::new();
+    for fp in &board.footprints {
+        for field in &fp.fields {
+            let text = &field.text;
+            if matches!(field.id, FieldId::Reference | FieldId::Value)
+                && text.base.visible
+                && !text.base.text.is_empty()
+                && matches!(text.layer, F_SILKS | B_SILKS)
+            {
+                silk.push((
+                    if text.layer == F_SILKS { F_CU } else { B_CU },
+                    text_bbox(board, Some(fp), text).inflated_by(100_000),
+                ));
+            }
+        }
+        for pad in &fp.pads {
+            let size = pad.padstack.drill.size;
+            if pad.attribute == PadAttrib::Npth || fp.reference().starts_with('H') && size.x > 0 {
+                holes.push((pad.pos, size.x.max(size.y) / 2 + 500_000));
+            }
+        }
+    }
+    let (mut on_silk, mut near_hole) = (0, 0);
+    for track in &board.tracks {
+        let BoardTrack::Via(via) = track else { continue };
+        if nets.is_some_and(|set| !set.contains(&via.net)) {
+            continue;
+        }
+        let layers = via_layers(board, track);
+        on_silk += usize::from(silk.iter().any(|(layer, area)| layers.contains(layer) && area.contains(via.pos)));
+        near_hole += usize::from(
+            holes
+                .iter()
+                .any(|&(at, r)| (via.pos - at).squared_euclidean_norm() < i64::from(r) * i64::from(r)),
+        );
+    }
+    values.insert("via_on_silk", on_silk as f64);
+    values.insert("via_near_hole", near_hole as f64);
 }
 
 fn measure(engine: &Engine, clearance: Option<i32>, names: Option<&BTreeSet<String>>) -> Measured {
@@ -344,6 +392,7 @@ fn measure(engine: &Engine, clearance: Option<i32>, names: Option<&BTreeSet<Stri
         inside_pad += usize::from(smd.iter().any(|pad| pad.hit_test(via.pos, 0, board.design.max_error)));
         blind += usize::from(via.via_type != ViaType::Through);
     }
+    via_keepouts(board,nets,&mut values);
     values.insert("via_count", f64::from(vias));
     values.insert("via_in_pad", inside_pad as f64);
     values.insert("non_through_vias", blind as f64);
@@ -365,16 +414,20 @@ fn measure(engine: &Engine, clearance: Option<i32>, names: Option<&BTreeSet<Stri
         values.insert("coupled_share", least);
     }
     let lengths = net_lengths(board);
-    Measured { values, layer_mm, pairs: found_pairs, lengths }
+    let power_error = power::measure(engine, nets, &mut values).err();
+    Measured { values, layer_mm, pairs: found_pairs, lengths, power_error }
 }
 
 fn relative(result: &mut Measured, designer: &Measured, open: &BTreeSet<String>) {
-    for (name, of) in [("bend_ratio", "bend_count"), ("diag_cross_ratio", "courtyard_diagonal_crossing_mm"), ("length_ratio", "length_mm"), ("via_ratio", "via_count")] {
+    for (name, of) in [("decap_loop_ratio", "decap_loop_mm_median"), ("bend_ratio", "bend_count"), ("diag_cross_ratio", "courtyard_diagonal_crossing_mm"), ("length_ratio", "length_mm"), ("via_ratio", "via_count")] {
         if let (Some(&part), Some(&whole)) = (result.values.get(of), designer.values.get(of))
             && let Some(ratio) = super::record::ratio(part, whole)
         {
             result.values.insert(name, ratio);
         }
+    }
+    if let (Some(&after), Some(&before)) = (result.values.get("dfm_margin_p10"), designer.values.get("dfm_margin_p10")) {
+        result.values.insert("dfm_margin_p10_change", after - before);
     }
     if let (Some(&after), Some(&before)) = (result.values.get("tombstone"), designer.values.get("tombstone")) {
         result.values.insert("tombstone_new", after - before);
@@ -389,6 +442,9 @@ fn relative(result: &mut Measured, designer: &Measured, open: &BTreeSet<String>)
 
 fn shown(measured: &Measured) -> Value {
     let mut out = json!(measured.values);
+    if let Some(message) = &measured.power_error {
+        out["power_error"] = json!(message);
+    }
     out["layer_mm"] = json!(measured.layer_mm);
     out["pairs"] = json!(measured.pairs);
     out

@@ -158,3 +158,162 @@ fn plan_only_reports_without_changing_the_board() {
     assert_eq!(output["connections"].as_u64(), Some(3), "{output}");
     assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
 }
+
+#[test]
+fn a_pad_on_a_net_with_a_pour_beside_it_is_connected_by_a_via() {
+    let items = [outline((90.0,90.0),(120.0,110.0)),
+        pour(1,"GND","B.Cu",(90.0,90.0),(120.0,110.0)).replace("(fill yes", "(fill yes (island_removal_mode 1)"),
+        smd(1,(100.0,100.0),(1.0,1.0),"GND")].concat();
+    let (mut engine, file) = on_disk("plane-drop", &items, "", "{}");
+    let source = std::fs::read(&file).unwrap();
+    let before = crate::pcb::write_board(engine.design().pcb());
+    let input = engine.autoroute_input(&json!({})).unwrap();
+    assert_eq!(input.describe().unwrap()["connections"], 1);
+    let preview = input.run(&super::job::Job::default()).unwrap();
+    assert_eq!(preview.output()["routed"], 1);
+    assert!(preview.output()["warnings"].as_array().unwrap().iter().any(|warning| warning["code"] == "zones_filled_before_search"));
+    assert_eq!(crate::pcb::write_board(engine.design().pcb()), before);
+    assert!(engine.hand_over_autorouted(preview));
+    engine.apply_batch(&[call("board.merge_autorouted", json!({"nets":[]}))]).unwrap();
+    assert_eq!(crate::pcb::write_board(engine.design().pcb()), before);
+    engine.apply_batch(&[call("zone.fill",json!({}))]).unwrap();
+    let report = run(&mut engine,json!({"timing":true}));
+    assert_eq!(report["routed"],1,"{report}");
+    assert_eq!(report["vias"],1,"{report}");
+    let mut total = 0.0;
+    for item in engine.design().pcb().tracks.iter() {
+        match item {
+            BoardTrack::Via(v) => assert!(super::pcb_route_limits::apart(v.pos,V2::new(100_000_000,100_000_000)) <= 2_500_000.0),
+            BoardTrack::Track(t) => total += super::pcb_route_limits::apart(t.start,t.end),
+        }
+    }
+    assert!(total>0.0 && total<=1_500_000.0,"{total}");
+    engine.save().unwrap();
+    let saved = std::fs::read(&file).unwrap();
+    let duplicate = crate::test_ref::scratch("plane-drop-repeat").join("b.kicad_pcb");
+    std::fs::write(&duplicate, source).unwrap();
+    std::fs::write(duplicate.with_extension("kicad_pro"), "{}").unwrap();
+    let mut again = Engine::open(&duplicate).unwrap();
+    again.apply_batch(&[call("zone.fill",json!({}))]).unwrap();
+    run(&mut again,json!({}));
+    again.save().unwrap();
+    assert!(std::fs::read(duplicate).unwrap() == saved, "the saved plane drop changed");
+    let found = super::route_critic_tests::drc(&file);
+    for code in ["UnconnectedItems","DanglingVia","DanglingTrack","Clearance","StarvedThermal"] {
+        assert_eq!(found.get(code).copied().unwrap_or_default(),0,"{found:?}");
+    }
+}
+
+#[test]
+fn the_reference_net_of_a_cell_over_a_split_plane_changes_across_the_split() {
+    let items = [outline((90.0,90.0),(120.0,110.0)),
+        pour(1,"GND","B.Cu",(90.0,90.0),(104.5,110.0)),
+        pour(2,"VDD","B.Cu",(105.5,90.0),(120.0,110.0))].concat().replace("(fill yes", "(fill yes (island_removal_mode 1)");
+    let (mut engine, _) = on_disk("plane-slot", &items, "", "{}");
+    engine.apply_batch(&[call("zone.fill",json!({}))]).unwrap();
+    let board = engine.design().pcb();
+    let map = super::pcb_route_auto::planes::PlaneMap::new(board);
+    let site = |x| V2::new(x*1_000_000,100_000_000);
+    assert_eq!(map.reference(F_CU,site(101)),board.find_net_by_name("GND").unwrap());
+    assert_eq!(map.reference(F_CU,site(105)),-1);
+    assert_eq!(map.reference(F_CU,site(109)),board.find_net_by_name("VDD").unwrap());
+}
+
+#[test]
+fn a_clock_that_must_not_split_a_plane_stays_open_where_a_signal_can_cross() {
+    let items = [outline((90.0,90.0),(120.0,110.0)),
+        pour(1,"GND","B.Cu",(90.0,90.0),(104.5,110.0)),
+        pour(2,"VDD","B.Cu",(105.5,90.0),(120.0,110.0)),
+        smd(1,(103.0,100.0),(1.0,1.0),"A"), smd(2,(107.0,100.0),(1.0,1.0),"A")].concat().replace("(fill yes", "(fill yes (island_removal_mode 1)");
+    let (mut engine, _) = on_disk("plane-crossing", &items, "", "{}");
+    engine.apply_batch(&[call("zone.fill",json!({}))]).unwrap();
+    let clock = run(&mut engine,json!({"nets":["A"],"vias":false,"intent_overrides":[{"net":"A","role":"clock"}]}));
+    assert_eq!(clock["routed"],0,"{clock}");
+    assert_eq!(clock["failed"].as_array().unwrap().len(),1,"{clock}");
+    assert!(engine.design().pcb().tracks.is_empty());
+    let signal = run(&mut engine,json!({"nets":["A"],"vias":false,"variants":false}));
+    assert_eq!(signal["routed"],1,"{signal}");
+    assert_eq!(signal["vias"],0);
+}
+
+#[test]
+fn an_obstructed_plane_drop_names_the_unrouted_pad() {
+    let items = [outline((90.0,90.0),(120.0,110.0)),
+        pour(1,"GND","B.Cu",(90.0,90.0),(120.0,110.0)).replace("(fill yes", "(fill yes (island_removal_mode 1)"),
+        smd(1,(100.0,100.0),(1.0,1.0),"GND"),rule_area("block","not_allowed",(98.0,98.0),(102.0,102.0))].concat();
+    let (mut engine, _) = on_disk("plane-blocked", &items, "", "{}");
+    engine.apply_batch(&[call("zone.fill",json!({}))]).unwrap();
+    let report = run(&mut engine,json!({}));
+    assert_eq!(report["routed"],0,"{report}");
+    assert_eq!(report["connections"],1,"{report}");
+    assert_eq!(report["failed"][0]["net"],"GND");
+    assert!(report["failed"][0]["reason"].as_str().unwrap().starts_with("NoPlaneSite:"),"{report}");
+    assert!(engine.design().pcb().tracks.is_empty());
+}
+
+#[test]
+fn a_channel_that_is_44_micrometres_too_narrow_is_reported_with_its_gap_and_a_fix_that_works() {
+    let pad = |i, at, size, net| smd(i, at, size, net).replace("(pad ", &format!("(property \"Reference\" \"P{i}\" (at 0 -2 0) (layer \"F.Fab\")) (pad "));
+    let items = [
+        outline((97.0, 95.0), (113.0, 105.0)),
+        pad(1, (100.0, 100.0), (1.0, 1.0), "A"),
+        pad(2, (110.0, 100.0), (1.0, 1.0), "A"),
+        pad(3, (105.0, 97.38625), (1.0, 4.7725), "WALL"),
+        pad(4, (105.0, 102.61375), (1.0, 4.7725), "WALL"),
+    ].concat();
+    let route = |tag: &str, width| {
+        let (mut engine, _) = on_disk(tag, &items, "", &project(width, 0.125, 0.15));
+        run(&mut engine, json!({"nets":["A"], "vias":false, "variants":false, "intent":false}))
+    };
+    let before = route("diag-before", 0.25);
+    let row = &before["failed"][0];
+    assert_eq!(row["kind"], "blocked_channel", "{before}");
+    assert_eq!(row["gap_um"], 455, "{row}");
+    assert_eq!(row["need_um"], 499, "{row}");
+    assert!(matches!(row["blocker"].as_str().unwrap().split_whitespace().nth(1), Some("P3.1" | "P4.1")), "{row}");
+    let width: f64 = row["fix"].as_str().unwrap().split_whitespace().nth(1).unwrap().parse().unwrap();
+    assert_eq!(width, 0.20);
+    let after = route("diag-after", width);
+    assert_eq!(after["routed"], 1, "{after}");
+    assert_eq!(after["failed"], json!([]));
+    println!("{}", json!({"identity":{"row":"diag"},"diag":{"fix_true":1}}));
+}
+
+#[test]
+fn a_three_pad_branch_rejects_an_open_overrun_but_allows_an_unfinished_minimum() {
+    let items = [
+        smd(1, (100.0, 100.0), (1.0, 1.0), "N"),
+        smd(2, (112.0, 100.0), (1.0, 1.0), "N"),
+        smd(3, (106.0, 110.0), (1.0, 1.0), "N"),
+    ].concat();
+    for (name, min, max, partial, complete) in [("branch-max", 0, 10, true, true), ("branch-min", 25, 30, false, true), ("branch-fit", 15, 25, false, false)] {
+        let rules = format!(r#"(version 1)
+(rule window (condition "A.NetName == 'N'") (constraint length (min {min}mm) (max {max}mm)))"#);
+        let (engine, file) = on_disk(name, &items, &rules, "{}");
+        let board = engine.design().pcb();
+        let inputs = RouterInputs::of(engine.design(), engine.project.as_ref(), None, None);
+        let plan = Plan::read(board, &file, &Args::parse(AUTOROUTE.args, &json!({})).unwrap()).unwrap();
+        let node = V2::new(106_000_000, 100_000_000);
+        let mut changes = Vec::new();
+        for (i, end) in [V2::new(100_000_000,100_000_000), V2::new(112_000_000,100_000_000), V2::new(106_000_000,110_000_000)].into_iter().enumerate() {
+            let track = Track {
+                uuid: Kiid::random(), locked: false, net: board.find_net_by_name("N").unwrap(), start: node, end, mid: None, width: 200_000,
+                layer: F_CU, has_solder_mask: false, local_solder_mask_margin: None,
+            };
+            changes.push(BoardChange::Add {item: BoardTrack::Track(track), group: None});
+            if i == 0 {
+                continue;
+            }
+            let log = [Entry {of: (0..i).collect(), changes: changes.clone(), narrowed: None}];
+            let failures = super::pcb_route_verify::breaches(&plan, board, &inputs, &log, &mut Default::default(), &Default::default());
+            let reasons: Vec<_> = failures.iter().map(|(at,b)| (*at,b.reason.as_str())).collect();
+            if if i == 1 {partial} else {complete} {
+                assert_eq!(reasons.len(), 1, "{name} {i} {reasons:?}");
+                assert_eq!(reasons[0].0, 0);
+                assert!(reasons[0].1.starts_with("the length rule cannot be met"), "{reasons:?}");
+            } else {
+                assert!(reasons.is_empty(), "{name} {i} {reasons:?}");
+            }
+        }
+    }
+}

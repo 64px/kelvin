@@ -19,5 +19,6 @@ kelvin-ax.workspace = true
 serde.workspace = true
 kelvin-render.workspace = true
 serde_json.workspace = true
+toml = "0.8"
 miniz_oxide.workspace = true
 png.workspace = true

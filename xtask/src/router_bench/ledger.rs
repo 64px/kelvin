@@ -3,8 +3,13 @@ use std::collections::BTreeMap;
 use serde_json::Value;
 
 pub(super) const COLUMNS: [&str; 10] = ["row_id", "metric", "op", "today", "stage_a", "stage_b", "designer", "last_green", "machine", "stage_c"];
-pub(super) const SPEED: [&str; 5] = ["seconds", "lay_ms_per_conn", "first_copper_s", "cancel_latency_ms", "repair_s"];
-const METRICS: [(&str, &str); 19] = [
+pub(super) const SPEED: [&str; 6] = ["ms", "seconds", "lay_ms_per_conn", "first_copper_s", "cancel_latency_ms", "repair_s"];
+const METRICS: [(&str, &str); 27] = [
+    ("ms", "/kelvin/repair/ms"),
+    ("untouched", "/kelvin/repair/untouched"),
+    ("unconnected_after", "/kelvin/repair/open_nets"),
+    ("complete", "/diag/complete"),
+    ("fix_true", "/diag/fix_true"),
     ("completion", "/completion"),
     ("seconds", "/time/seconds"),
     ("vias", "/vias/placed"),
@@ -21,6 +26,9 @@ const METRICS: [(&str, &str); 19] = [
     ("deterministic", "/repeat/deterministic"),
     ("timeout", "/timeout"),
     ("lay_ms_per_conn", "/time/lay_ms_per_conn"),
+    ("existing_copper_changed", "/existing/existing_copper_changed"),
+    ("rerun_changes_kept", "/existing/rerun_changes_kept"),
+    ("partial_equals_manual", "/existing/partial_equals_manual"),
     ("existing_changed", "/existing/existing_changed"),
     ("peak_live_bytes", "/time/peak_live_bytes"),
     ("open_after", "/kicad/open_after"),
@@ -70,11 +78,12 @@ pub(super) struct Verdict {
 pub(super) struct Report {
     pub verdicts: Vec<Verdict>,
     pub overclaimed: Vec<String>,
+    pub changed_copper: Vec<String>,
 }
 
 impl Report {
     pub(super) fn fails(&self, close: bool) -> bool {
-        !self.overclaimed.is_empty() || self.verdicts.iter().any(|v| (v.state == State::Red && v.was_green) || (close && matches!(v.state, State::Red | State::NotMeasured | State::Indicative)))
+        !self.overclaimed.is_empty() || !self.changed_copper.is_empty() || self.verdicts.iter().any(|v| (v.state == State::Red && v.was_green) || (close && matches!(v.state, State::Red | State::NotMeasured | State::Indicative)))
     }
 }
 
@@ -166,6 +175,14 @@ impl Ledger {
 
     pub(super) fn check(&self, runs: &[Value], stage: Stage) -> Report {
         let overclaimed: BTreeMap<&str, ()> = runs.iter().filter(|run| run["overclaim"].as_u64().is_some_and(|n| n > 0)).filter_map(|run| Some((run["identity"]["row"].as_str()?, ()))).collect();
+        let changed_copper: std::collections::BTreeSet<_> = runs.iter().filter_map(|run| {
+            let args = &run["identity"]["args"];
+            let repair = args["moved"].as_array().is_some_and(|names| !names.is_empty());
+            let unlocked = repair || args["shove"] == true || ["unlock_nets", "unlock_regions_mm"].iter().any(|key| args[*key].as_array().is_some_and(|items| !items.is_empty()));
+            let changed = |name: &str| run["existing"][name].as_u64().is_some_and(|count| count > 0);
+            let failed = (repair && run["kelvin"]["repair"]["protected_changed"] != 0) || (!unlocked && changed("existing_changed")) || changed("existing_copper_changed") || changed("rerun_changes_kept") || run["existing"]["partial_equals_manual"] == false;
+            run["identity"]["row"].as_str().filter(|_| failed)
+        }).collect();
         let verdicts = self
             .lines()
             .filter_map(|line| {
@@ -174,8 +191,12 @@ impl Ledger {
                 let measured = median(runs, row, &line.cells[1]);
                 let designer = designer_value(runs, row, &line.cells[1]).or_else(|| filled(&line.cells[6]).and_then(|cell| cell.parse().ok()));
                 let uncalibrated = is_quality(&line.cells[1]) && matches!((designer, target.parse::<f64>()), (Some(value), Ok(bound)) if !line.holds(value, bound));
-                let quiet = runs.iter().filter(|run| run["identity"]["row"].as_str() == Some(row)).all(|run| run["identity"]["quiet"].as_bool() == Some(true));
-                let state = if overclaimed.contains_key(row) {
+                let quiet = runs.iter().filter(|run| matches_row(run,row)).all(|run| run["identity"]["quiet"].as_bool() == Some(true));
+                let invalid = runs.iter().filter(|run| matches_row(run, row)).any(|run| {
+                    let name = run["identity"]["row"].as_str().unwrap_or_default();
+                    overclaimed.contains_key(name) || changed_copper.contains(name)
+                });
+                let state = if invalid {
                     State::Red
                 } else if uncalibrated {
                     State::NotCalibrated
@@ -191,7 +212,7 @@ impl Ledger {
                 Some(Verdict { row_id: line.cells[0].clone(), state, measured, target: format!("{} {target}", line.cells[2]), was_green: filled(&line.cells[7]).is_some() })
             })
             .collect();
-        Report { verdicts, overclaimed: overclaimed.keys().map(|row| row.to_string()).collect() }
+        Report { verdicts, changed_copper: changed_copper.into_iter().map(str::to_owned).collect(), overclaimed: overclaimed.keys().map(|row| row.to_string()).collect() }
     }
 
     pub(super) fn record(&mut self, runs: &[Value], stage: Stage) -> usize {
@@ -240,7 +261,41 @@ pub(super) fn metric_names() -> impl Iterator<Item = &'static str> {
     METRICS.iter().map(|(name, _)| *name)
 }
 
+fn matches_row(run: &Value, row: &str) -> bool {
+    let Some(name) = run["identity"]["row"].as_str() else { return false };
+    name == row || name.split_once(".repair-").is_some_and(|(board,motion)| matches!(motion, "move" | "rotate" | "far") && (row == "repair" || row.strip_prefix("repair.") == Some(board)))
+}
+
 fn median(runs: &[Value], row: &str, metric: &str) -> Option<f64> {
+    if row == "repair" || row.starts_with("repair.") {
+        let mut worst: Option<f64> = None;
+        let mut moves = std::collections::BTreeSet::new();
+        for run in runs.iter().filter(|run| matches_row(run,row)) {
+            let name = run["identity"]["row"].as_str()?;
+            moves.insert(name);
+            let value = value_of(run, metric)?;
+            worst = Some(worst.map_or(value, |old| if metric == "untouched" {old.min(value)} else {old.max(value)}));
+        }
+        return worst.filter(|_| moves.len() == if row == "repair" { 12 } else { 3 });
+    }
+    if row == "diag" && metric == "complete" {
+        let mut count = 0;
+        let mut complete = 0;
+        for run in runs {
+            for key in ["failed", "skipped", "not_tried"] {
+                for entry in run["kelvin"][key].as_array().into_iter().flatten() {
+                    count += 1;
+                    let named = |key: &str| entry[key].as_str().is_some_and(|s| !s.is_empty());
+                    if named("kind") && (named("blocker") || named("blocker_reason"))
+                        && (named("fix") || named("fix_reason"))
+                        && (entry["kind"] != "blocked_channel" || entry["gap_um"].is_i64() && entry["need_um"].is_i64()) {
+                        complete += 1;
+                    }
+                }
+            }
+        }
+        return (count > 0).then(|| f64::from(complete) / f64::from(count));
+    }
     let mut values: Vec<f64> = runs.iter().filter(|run| run["identity"]["row"].as_str() == Some(row)).filter_map(|run| value_of(run, metric)).collect();
     values.sort_by(f64::total_cmp);
     (!values.is_empty()).then(|| values[(values.len() - 1) / 2])

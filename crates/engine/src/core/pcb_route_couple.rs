@@ -39,7 +39,9 @@ pub(super) struct Group {
     pub(super) connections: Vec<usize>,
 }
 
-pub(super) fn groups(connections: &[Connection], names: &[String]) -> Vec<Group> {
+pub(super) fn groups(plan: &Plan) -> Vec<Group> {
+    let connections = &plan.connections;
+    let names = &plan.net_names;
     let wanted: BTreeSet<i32> = connections.iter().map(|connection| connection.net).collect();
     let mut found = Vec::new();
     let mut taken = BTreeSet::new();
@@ -49,6 +51,9 @@ pub(super) fn groups(connections: &[Connection], names: &[String]) -> Vec<Group>
             continue;
         }
         let Some(other) = names.iter().position(|name| *name == partner).map(|code| code as i32) else { continue };
+        if plan.intent.is_some() && (!wanted.contains(&other) || plan.net_intent(net).and_then(|i| i.pair_mate) != Some(other) || plan.net_intent(other).and_then(|i| i.pair_mate) != Some(net)) {
+            continue;
+        }
         let nets = if polarity == 1 { [net, other] } else { [other, net] };
         taken.extend(nets);
         let connections = (0..connections.len()).filter(|&index| nets.contains(&connections[index].net)).collect();
@@ -173,8 +178,10 @@ fn trunks(worlds: &mut Worlds, board: &Board, plan: &Plan, legs: &[PairLeg], sta
     let (mut entries, mut done) = (Vec::new(), Vec::new());
     for leg in legs {
         let before = worlds.kept.len();
-        let Ok(changes) = field_leg(worlds, board, plan, leg, stats) else { continue };
-        if lands(&changes, &plan.connections[leg.p], &plan.connections[leg.n], leg) {
+        let Ok((changes, vias)) = field_leg(worlds, board, plan, leg, stats) else { continue };
+        let landed = lands(&changes, &plan.connections[leg.p], &plan.connections[leg.n], leg);
+        stats.pair_landing(board.net_name(plan.connections[leg.p].net),landed,vias);
+        if landed {
             done.extend([leg.p, leg.n]);
             entries.push(Entry { of: vec![leg.p, leg.n], changes, narrowed: None });
         } else if worlds.kept.len() > before && worlds.forget(&changes).is_err() {
@@ -363,14 +370,14 @@ pub(super) fn match_lengths(plan: &Plan, board: &Board, inputs: &RouterInputs, s
 
 fn tune_pairs(plan: &Plan, board: &Board, inputs: &RouterInputs, spec: &Spec, log: &mut [Entry], job: &Job) -> Vec<Pair> {
     let mut pairs = Vec::new();
-    for group in groups(&plan.connections, &board.nets) {
+    for group in groups(plan) {
         let slots: Vec<usize> = (0..log.len()).filter(|&slot| log[slot].of.iter().any(|index| group.connections.contains(index))).collect();
         let routed: usize = slots.iter().map(|&slot| log[slot].of.len()).sum();
         if routed < group.connections.len() {
             continue;
         }
         let kept: Vec<BoardChange> = log.iter().flat_map(|entry| entry.changes.clone()).collect();
-        let limit = plan.skew.or_else(|| group.nets.iter().find_map(|&net| spec.net(net)?.skew.as_ref()?.window.max)).unwrap_or(DEFAULT_SKEW);
+        let limit = plan.skew.or_else(|| group.nets.iter().find_map(|&net| spec.net(net)?.skew.as_ref()?.window.max)).or_else(|| group.nets.iter().filter_map(|&net| plan.net_intent(net)?.max_skew_nm).min()).unwrap_or(DEFAULT_SKEW);
         let before = group.nets.map(|net| length_of(board, &kept, net));
         let mut pair = Pair { nets: group.nets, connection: group.connections[0], limit, tuned: Vec::new(), unmet: None };
         if (before[0] - before[1]).abs() > limit {

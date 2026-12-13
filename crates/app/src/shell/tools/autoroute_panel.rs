@@ -683,7 +683,12 @@ fn found_section(s: &State) -> El {
             if rules > 0 {
                 rows.push(found_row(s, "Length rules", rules.to_string(), false));
             }
-            let skipped = found["skipped"].as_array().map_or(0, Vec::len);
+            let entries = found["skipped"].as_array().map_or(&[][..], Vec::as_slice);
+            let excluded = entries.iter().filter(|entry| entry["reason"] == "skipped by you").count();
+            if excluded > 0 {
+                rows.push(found_row(s, "Skipped by you", excluded.to_string(), false));
+            }
+            let skipped = entries.len() - excluded;
             if skipped > 0 {
                 let value = if skipped == 1 { "1 connection ends in a copper zone".to_string() } else { format!("{skipped} connections end in a copper zone") };
                 rows.push(found_row(s, "Not routed", value, true));

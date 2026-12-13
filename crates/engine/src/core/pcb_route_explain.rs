@@ -70,3 +70,75 @@ pub(super) fn explain(inputs: &RouterInputs, base: &Board, kept: &[BoardChange],
     }
     found
 }
+
+pub(super) fn diagnose(board: &Board, plan: &super::pcb_route_auto::Plan, index: usize, spec: &mut super::pcb_route_spec::Spec, entry: &mut Value) {
+    use super::pcb_route_fix::{FailureKind, fix_for};
+    use super::pcb_route_report::FailureDiagnostic;
+    use super::pcb_route_why::item_name;
+    use crate::kiid::Kiid;
+    use crate::pcb::expr::item::find_by_uuid;
+
+    let connection = &plan.connections[index];
+    let layers = &plan.layers_for[index];
+    let neck = &entry["neck"];
+    let at = match (neck["at"][0].as_i64(), neck["at"][1].as_i64()) {
+        (Some(x), Some(y)) => V2::new(x as i32, y as i32),
+        _ => connection.from,
+    };
+    let layer = match neck["layer"].as_str() {
+        Some(name) => board.enabled_layers.cu_stack().into_iter().find(|&id| board.layer_name(id) == name),
+        None => layers.source.first().copied(),
+    };
+    let via = neck["via"] == true;
+    let reason = entry["reason"].as_str().unwrap_or_default();
+    let mut d = FailureDiagnostic::new(reason, neck, at, layer.filter(|_| !via).map(|id| board.layer_name(id)));
+    let uuid = neck["blocker_uuid"].as_str().and_then(Kiid::parse);
+    let item = uuid.and_then(|id| find_by_uuid(board, &id));
+    if let Some(id) = uuid.filter(|_| item.is_some()) {
+        d.identify(item_name(board, id));
+    } else if let Some(name) = neck["blocker_net"].as_str() {
+        d.identify(name.to_owned());
+    }
+    let mut explicit_width = false;
+    let mut classes = None;
+    if let Some(layer) = layer
+        && (!neck.is_null() || reason.starts_with("the start point has no room"))
+    {
+        let sizes = spec.sizes(connection.net, layer, at);
+        explicit_width = sizes.explicit_width;
+        if let Some(rule) = spec.forbidden_by(connection.net, layer, at, via) {
+            d.kind = FailureKind::RuleForbids;
+            d.identify(rule);
+        } else if let (Some(width), Some(short)) = (neck["width_nm"].as_i64(), neck["short_nm"].as_i64()) {
+            let need = neck["needed_nm"].as_i64().map_or(width + 2 * i64::from(sizes.clearance), |reach| 2 * reach);
+            let gap = (need - 2 * short).max(0);
+            d.need_um = Some((need + 999) / 1000);
+            d.gap_um = Some(gap / 1000);
+            let other = neck["blocker_net"].as_str().and_then(|name| board.find_net_by_name(name));
+            classes = Some(json!({"clearance_nm": (need-width).max(0)/2, "net_class":spec.class_name(connection.net), "blocker_class":other.map(|n|spec.class_name(n))}));
+        }
+    }
+    fix_for(&mut d, board, plan, index, at, item, entry, explicit_width);
+    if d.kind == FailureKind::PlaneSplit
+        && d.blocker.is_none()
+        && let Some(layer) = layer
+    {
+        let reference = plan.map.reference(layer, at);
+        if reference > 0 {
+            d.identify(format!("reference plane {}", board.net_name(reference)));
+        }
+    }
+    if reason.is_empty() || reason == "no path" {
+        entry["reason"] = json!("The search found no route within its limits.");
+    }
+    if let Some(reason) = entry["reason"].as_str().filter(|reason| reason.chars().count() > 160) {
+        entry["reason"] = json!(reason.chars().take(159).collect::<String>() + "…");
+    }
+    if let Some(classes) = classes {
+        entry["clearance"] = classes;
+    }
+    entry["from"] = entry["at"].clone();
+    if let Value::Object(fields) = json!(d) {
+        entry.as_object_mut().unwrap().extend(fields);
+    }
+}

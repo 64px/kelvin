@@ -230,15 +230,21 @@ mod engine_route;
 pub(crate) use engine_open::board_item_map;
 use engine_open::{drawing_sheet_engine, no_libraries, read_project_settings, reload_drawing_sheet};
 mod pcb_route_auto;
+mod pcb_route_intent;
 mod pcb_route_close;
 mod pcb_route_connect;
 mod pcb_route_couple;
 mod pcb_route_explain;
+mod pcb_route_fix;
 mod pcb_route_field;
 mod pcb_place_near;
 mod pcb_route_why;
 mod pcb_route_pairs;
 mod pcb_route_plan;
+mod pcb_route_protect;
+mod pcb_route_repair;
+#[cfg(test)]
+mod repair_tests;
 mod pcb_route_check;
 mod pcb_route_report;
 pub use pcb_route_report::digest as autoroute_digest;
@@ -501,7 +507,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::pcb::design_settings::BoardDesignSettings;
-
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -746,7 +751,7 @@ pub struct Engine {
     empty_drawing_sheet_pending: bool,
     free_pads: bool,
     pending_fill: Option<Board>,
-    pending_autoroute: Option<pcb_route_auto::Routed>,
+    pending_autoroute: Option<Arc<Autorouted>>,
     drafting: Option<BTreeSet<DocId>>,
     agent_run: Option<u64>,
     pending_marks: Vec<String>,

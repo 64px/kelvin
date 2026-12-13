@@ -97,7 +97,7 @@ impl Engine {
                 }
             }
         }
-        let (pickers, output, files) = self.run_with(&tx.calls, typed, lend, &|| false)?;
+        let (pickers, output, files) = self.run_with(&tx.calls, typed, lend, true, &|| false)?;
         if fills_dirty {
             self.dirty_zones.clear();
         }
@@ -207,11 +207,11 @@ impl Engine {
     }
 
     pub(super) fn run(&mut self, calls: &[Call], typed: typed_items::Typed) -> Result<(Vec<Picker>, Vec<Value>, Vec<crate::design_block::FileOp>), BatchError> {
-        self.run_with(calls, typed, false, &|| false)
+        self.run_with(calls, typed, false, false, &|| false)
     }
 
     pub(super) fn run_stopping(&mut self, calls: &[Call], typed: typed_items::Typed, stop: &dyn Fn() -> bool) -> Result<(Vec<Picker>, Vec<Value>, Vec<crate::design_block::FileOp>), BatchError> {
-        self.run_with(calls, typed, false, stop)
+        self.run_with(calls, typed, false, false, stop)
     }
 
     pub(super) fn lends_route_tool(&mut self, calls: &[Call]) -> bool {
@@ -228,7 +228,7 @@ impl Engine {
         known && self.route.tool.as_mut().is_some_and(|tool| tool.idle())
     }
 
-    pub(super) fn run_with(&mut self, calls: &[Call], typed: typed_items::Typed, lend: bool, stop: &dyn Fn() -> bool) -> Result<(Vec<Picker>, Vec<Value>, Vec<crate::design_block::FileOp>), BatchError> {
+    pub(super) fn run_with(&mut self, calls: &[Call], typed: typed_items::Typed, lend: bool, publish: bool, stop: &dyn Fn() -> bool) -> Result<(Vec<Picker>, Vec<Value>, Vec<crate::design_block::FileOp>), BatchError> {
         let current_track_width = self.route_sizes().chosen_track_width();
         let reuses = calls.iter().all(|call| pcb_route::REUSING_COMMANDS.contains(&call.command.as_str())) && !calls.is_empty();
         if !lend {
@@ -237,7 +237,12 @@ impl Engine {
         let mut lent = if lend { self.route.tool.take() } else { None };
         let saved = lent.as_mut().map(|tool| (tool.size_choice(), tool.layer_pairs(), tool.settings()));
         let shape = (reuses && self.design.board.is_some()).then(|| route_steps::BoardShape::of(self.design.pcb()));
-        let mut commit = Commit::new(&mut self.design, self.project.as_ref()).with_typed(typed).with_autoplace_hooks(self.autoplace_hooks.clone()).with_current_track_width(current_track_width).with_free_pads(self.free_pads).with_pending_fill(self.pending_fill.take()).with_pending_autoroute(self.pending_autoroute.take()).with_route_tool(lent.take()).with_run_job(self.run_job.clone());
+        let stamp = self.stamp();
+        let mut commit = Commit::new(&mut self.design, self.project.as_ref()).with_typed(typed).with_autoplace_hooks(self.autoplace_hooks.clone()).with_current_track_width(current_track_width).with_free_pads(self.free_pads).with_pending_fill(self.pending_fill.take()).with_route_tool(lent.take()).with_run_job(self.run_job.clone());
+        if calls.len() == 1 {
+            commit.route_stamp = Some(stamp);
+            commit.pending_autoroute = self.pending_autoroute.clone();
+        }
         match catch_unwind(AssertUnwindSafe(|| run_calls(&mut commit, calls, stop))) {
             Ok(Ok(())) => {}
             Ok(Err(error)) => {
@@ -258,6 +263,9 @@ impl Engine {
                 }
                 return Err(BatchError { index, command, error: CommandError::Internal(text) });
             }
+        }
+        if publish && calls.len() == 1 {
+            self.pending_autoroute = commit.pending_autoroute.take();
         }
         let kept = commit.take_route_tool();
         let Finished { mut pickers, edited, outputs, files } = commit.finish();

@@ -20,6 +20,11 @@ pub enum Class {
     Connector,
     Passive,
     Other,
+    Inductor,
+    Diode,
+    Transistor,
+    Antenna,
+    RfConnector,
 }
 
 pub fn pin_type(pad: &Pad) -> &str {
@@ -58,6 +63,23 @@ pub fn class_of(design: &Design, names: &Names, footprint: &Footprint) -> Class 
     let footprint_id = footprint.fpid.format();
     let footprint_library = footprint_id.split(':').next().unwrap_or_default().to_ascii_lowercase();
     let symbol_library = symbol.as_ref().map(|(library, _)| library.to_ascii_lowercase()).unwrap_or_default();
+    let id = footprint_id.to_ascii_lowercase();
+    if id.contains("antenna") {
+        return Class::Antenna;
+    }
+    let coax = words(&footprint_id).any(|word| matches!(word.as_str(), "sma" | "smb" | "mmcx" | "ufl" | "coax" | "coaxial"));
+    if reference != "D" && (coax || id.contains("u.fl") || id.contains("u_fl")) {
+        return Class::RfConnector;
+    }
+    if reference == "L" || footprint_library.starts_with("inductor") || id.contains(":l_") {
+        return Class::Inductor;
+    }
+    if reference == "D" {
+        return Class::Diode;
+    }
+    if reference == "Q" {
+        return Class::Transistor;
+    }
     let capacitor_reference = CAPACITOR_REFERENCES.contains(&reference.as_str());
     let capacitor_library = footprint_library.starts_with("capacitor") || symbol.as_ref().is_some_and(|(library, item)| library.eq_ignore_ascii_case("device") && item.starts_with('C') && !item.starts_with("Crystal"));
     if footprint.pads.len() == 2 && (capacitor_reference || capacitor_library) {

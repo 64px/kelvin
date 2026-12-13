@@ -43,8 +43,15 @@ pub struct ViolatingRule {
 
 pub const NO_PROVIDER: u8 = u8::MAX;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum MeasuredBound {
+    Min,
+    Max,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Violation {
+    pub(crate) measured_bound: Option<MeasuredBound>,
     pub code: DrcCode,
     pub message: String,
     pub items: Vec<Kiid>,
@@ -59,7 +66,7 @@ pub struct Violation {
 
 impl Violation {
     pub fn new(code: DrcCode, items: Vec<Kiid>, position: V2, layer: MarkerLayer) -> Violation {
-        Violation { code, message: String::new(), items, rule: None, position, layer, excluded: false, comment: String::new(), path: None, provider: NO_PROVIDER }
+        Violation { code, measured_bound: None, message: String::new(), items, rule: None, position, layer, excluded: false, comment: String::new(), path: None, provider: NO_PROVIDER }
     }
 
     pub fn set_error_detail(&mut self, detail: &str) {

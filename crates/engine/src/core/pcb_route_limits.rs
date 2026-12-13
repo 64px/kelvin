@@ -220,3 +220,26 @@ pub(super) fn replaced(change: &BoardChange) -> Option<Kiid> {
         _ => None,
     }
 }
+
+pub(super) struct CopperIds(HashSet<Kiid>);
+
+impl CopperIds {
+    pub(super) fn new<'a>(board: &Board, pending: impl IntoIterator<Item = &'a BoardChange>) -> Self {
+        let mut used: HashSet<_> = pending.into_iter().filter_map(written).map(BoardTrack::uuid).collect();
+        crate::pcb::expr::item::each_item(board, &mut |item| {
+            used.insert(item.uuid(board));
+        });
+        Self(used)
+    }
+
+    pub(super) fn assign(&mut self, item: &mut BoardTrack) {
+        let (id, content) = match item {
+            BoardTrack::Track(t) => (&mut t.uuid, format!("track {} {} {} {} {} {} {} None", t.net, t.layer.0, t.width, t.start.x, t.start.y, t.end.x, t.end.y)),
+            BoardTrack::Via(v) => {
+                let content = format!("via {} {} {} {} {}", v.net, v.pos.x, v.pos.y, v.width(crate::pcb::layer::F_CU), v.padstack.drill.size.x);
+                (&mut v.uuid, content)
+            }
+        };
+        *id = (0u32..).map(|copy| Kiid::from_name(&format!("{content} {copy}"))).find(|id| self.0.insert(*id)).expect("fewer than 2^32 copies of one copper item");
+    }
+}

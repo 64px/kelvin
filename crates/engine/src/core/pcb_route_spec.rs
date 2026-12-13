@@ -60,11 +60,20 @@ pub(super) struct NetSpec {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) struct Sizes {
+    pub(super) explicit_width: bool,
     pub(super) width: i32,
     pub(super) clearance: i32,
     pub(super) via_diameter: i32,
     pub(super) via_drill: i32,
     pub(super) pair_gap: Option<i32>,
+}
+
+const NOWHERE: V2 = V2 { x: i32::MIN / 2, y: i32::MIN / 2 };
+
+#[derive(Clone, Copy)]
+pub(super) struct Reference {
+    width: i32,
+    plain: Sizes,
 }
 
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -451,6 +460,10 @@ impl Spec {
         Key { net, layer: layer.0, reach, inside, exactly_at: on_an_edge.then_some((at.x, at.y)) }
     }
 
+    pub(super) fn class_name(&self, net: i32) -> String {
+        self.classes.get(net as usize).unwrap_or(&self.rules.net_settings.default_net_class).name()
+    }
+
     fn evaluate_sizes(&mut self, net: i32, layer: PcbLayerId, at: V2) -> Sizes {
         use DrcConstraintType::*;
         self.evaluations += 1;
@@ -481,8 +494,10 @@ impl Spec {
         self.rules.with(|engine, expr| {
             let eval = |ty, item, other| engine.eval_rules(expr, ty, Some(item), other, layer);
             let clearance = eval(Clearance, a, None);
+            let width = eval(TrackWidth, a, b);
             Sizes {
-                width: size(engine, &eval(TrackWidth, a, b), fallback.width, min_width),
+                explicit_width: found(engine, &width) && width.parent_rule.is_some_and(|key| !engine.rules[key].is_implicit()),
+                width: size(engine, &width, fallback.width, min_width),
                 clearance: if found(engine, &clearance) && clearance.value.has_min() { clearance.value.min() } else { min_clearance },
                 via_diameter: size(engine, &eval(ViaDiameter, via, None), fallback.via_diameter, min_via),
                 via_drill: size(engine, &eval(HoleSize, via, None), fallback.via_drill, min_drill),
@@ -499,6 +514,61 @@ impl Spec {
         let sizes = self.evaluate_sizes(net, layer, at);
         self.sizes.insert(key, sizes);
         sizes
+    }
+
+    pub(super) fn sizes_vary(&self) -> bool {
+        use DrcConstraintType::*;
+        self.has_rule(&[TrackWidth, ViaDiameter, HoleSize, DiffPairGap])
+    }
+
+    pub(super) fn has_disallows(&self) -> bool {
+        use crate::libeval::drc_rule::{DRC_DISALLOW_TRACKS, DRC_DISALLOW_VIAS};
+        !self.anti_track.is_empty() || self.rules.engine.rules.iter().any(|rule| {
+            rule.find_constraint(DrcConstraintType::Disallow).is_some_and(|constraint| {
+                !rule.is_implicit() || constraint.disallow_flags & (DRC_DISALLOW_TRACKS | DRC_DISALLOW_VIAS) != 0
+            })
+        })
+    }
+
+    fn has_rule(&self, kinds: &[DrcConstraintType]) -> bool {
+        let engine = &self.rules.engine;
+        engine.rules.iter().filter(|rule| !rule.is_implicit()).any(|rule| kinds.iter().any(|&kind| rule.find_constraint(kind).is_some()))
+    }
+
+    pub(super) fn reference(&mut self, net: i32, layer: PcbLayerId, from: V2) -> Reference {
+        Reference { width: self.sizes(net, layer, from).width, plain: self.sizes(net, layer, NOWHERE) }
+    }
+
+    pub(super) fn fit(&mut self, net: i32, layer: PcbLayerId, at: V2, reference: Reference, own: (i32, i32, i32)) -> (i32, i32, i32) {
+        let here = self.sizes(net, layer, at);
+        let pick = |here: i32, reference: i32, own: i32| if here == reference { own } else { here };
+        (pick(here.width, reference.width, own.0), pick(here.via_diameter, reference.plain.via_diameter, own.1), pick(here.via_drill, reference.plain.via_drill, own.2))
+    }
+
+    pub(super) fn pair_gap(&mut self, net: i32, layer: PcbLayerId, at: V2, reference: Reference, own: i32) -> i32 {
+        self.sizes(net, layer, at).pair_gap.filter(|&here| Some(here) != reference.plain.pair_gap).unwrap_or(own)
+    }
+
+    pub(super) fn forbidden_by(&mut self, net: i32, layer: PcbLayerId, at: V2, via: bool) -> Option<String> {
+        if !self.has_disallows() {
+            return None;
+        }
+        let sizes = self.sizes(net, layer, at);
+        let item = if via {
+            self.rules.set_via(net, at, Some((sizes.via_diameter, sizes.via_drill)));
+            self.rules.dummy(VIA)
+        } else {
+            self.rules.set_track(TRACK_A, net, layer, at, sizes.width);
+            self.rules.dummy(TRACK_A)
+        };
+        self.rules.with(|engine, expr| {
+            let direct = engine.eval_rules(expr, DrcConstraintType::Disallow, Some(item), None, UNDEFINED_LAYER);
+            let hole = via.then(|| engine.eval_hole_proxy_rules(expr, DrcConstraintType::Disallow, item, UNDEFINED_LAYER));
+            std::iter::once(direct).chain(hole).find_map(|constraint| {
+                let rule = &engine.rules[constraint.parent_rule?];
+                (constraint.disallow_flags != 0 && found(engine, &constraint) && !rule.is_implicit()).then(|| rule.name.clone())
+            })
+        })
     }
 
     fn evaluate_track(&mut self, net: i32, layer: PcbLayerId, at: V2, width: i32) -> bool {
@@ -553,9 +623,13 @@ impl Spec {
         allowed
     }
 
-    pub(super) fn order(&self, connections: &[Connection]) -> Vec<usize> {
+    pub(super) fn order(&self, connections: &[Connection], intent: Option<&super::pcb_route_intent::DesignIntent>) -> Vec<usize> {
         let ways: Vec<(i32, i64)> = connections.iter().map(|connection| (connection.net, connection.length)).collect();
-        rank(&self.nets, &ways)
+        let mut order = rank(&self.nets, &ways);
+        if let Some(intent) = intent {
+            order.sort_by_key(|&index| intent.tier(&connections[index]));
+        }
+        order
     }
 
     pub(super) fn json(&self) -> Value {

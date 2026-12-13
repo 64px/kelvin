@@ -1,0 +1,3797 @@
+board = "vme"
+split = "dev"
+net_count = 1333
+reviewed_by = "unreviewed"
+sampled_nets = [
+    "/SFP0/SFP_VCCR",
+    "/SFP0/SFP_VCCT",
+    "/SFP0_MODABS",
+    "/SFP1/SFP_VCCR",
+    "/SFP1/SFP_VCCT",
+    "/SFP1_RSSI",
+    "/SWITCH0_N",
+    "/VMEF.AM1",
+    "/VMEF.D30",
+    "/VMEF.GA0",
+    "/VMEF.GA2",
+    "/clocks/FPGA-PS_CLKREF",
+    "/clocks/PLLDAC_OUT1",
+    "/clocks/PLLDAC_OUT2",
+    "/ddr4-ps/DDR4-PS_VREF0",
+    "/ddr4-ps/DDR4-PS_VREF1",
+    "/ddr4-ps/DDR4-PS_ZQ0",
+    "/ddr4-ps/DDR4-PS_ZQ1",
+    "/fp_connectors/FP_VDD",
+    "/fpga/F_P0.BUNCHCLK2",
+    "/fpga/F_P0.TTC_DATA0",
+    "/fpga/F_P0.TURNCLK1",
+    "/fpga/PS_UART_TXD",
+    "/fpga/USERIO_A.DIR3",
+    "/fpga/USERIO_A.IO10",
+    "/fpga/USERIO_A.IO13",
+    "/fpga/USERIO_A.IO15",
+    "/fpga/USERIO_A.IO23",
+    "/fpga/USERIO_A.IO30",
+    "/fpga/USERIO_A.IO31",
+    "/fpga/USERIO_A.IO6",
+    "/fpga/fpga-config/JTAG_TMS",
+    "/fpga/fpga-config/PS_ERR_OUT",
+    "/fpga/fpga-config/PS_MODE0",
+    "/fpga/fpga-hp-banks/F_FP_LED0_DATA",
+    "/fpga/fpga-hp-banks/F_IOEXP_ALL_OE_N",
+    "/fpga/fpga-hp-banks/F_IOEXP_FPIO_D",
+    "/fpga/fpga-hp-banks/F_IOEXP_FPIO_RCLK",
+    "/fpga/fpga-hp-banks/F_IOEXP_GPIO_D",
+    "/fpga/fpga-hp-banks/F_IOEXP_GPIO_Q",
+    "/fpga/fpga-hp-banks/F_IOEXP_HWBYTE2_RCLK",
+    "/fpga/fpga-hp-banks/F_IOEXP_VME_RCLK",
+    "/fpga/fpga-hp-banks/F_IOEXP_VME_SCLK",
+    "/fpga/fpga-hp-banks/F_PERST_N",
+    "/fpga/fpga-hp-banks/F_WRCLK_SPI_MISO",
+    "/io_drivers_fp/F_IO11",
+    "/io_drivers_fp/F_IO12",
+    "/io_drivers_fp/F_IO15",
+    "/io_drivers_fp/F_IO19",
+    "/io_drivers_fp/F_IO20",
+    "/io_drivers_fp/F_IO24",
+    "/io_drivers_fp/F_IO31",
+    "/io_drivers_fp/F_IO5",
+    "/io_drivers_fp/I_IOEXP_RCLK",
+    "/io_drivers_fp/bank0/EN1",
+    "/io_drivers_fp/bank0/EN3",
+    "/io_drivers_fp/bank0/OUT2",
+    "/io_drivers_fp/bank0/OUT3",
+    "/io_drivers_fp/bank0/TERM_EN3",
+    "/io_drivers_fp/bank1/OUT5",
+    "/io_drivers_fp/bank1/TERM_EN3",
+    "/io_drivers_fp/bank1/TERM_EN5",
+    "/io_drivers_fp/bank2/EN3",
+    "/io_drivers_fp/bank2/EN7",
+    "/io_drivers_fp/bank2/OUT5",
+    "/io_drivers_fp/bank3/EN0",
+    "/io_drivers_fp/bank3/OUT2",
+    "/io_drivers_fp/bank3/OUT6",
+    "/io_drivers_fp/bank3/OUT7",
+    "/io_drivers_fp/bank3/TERM_EN4",
+    "/io_drivers_fp/bank3/TERM_EN6",
+    "/io_drivers_pp/bank0/OUT0",
+    "/io_drivers_pp/bank0/OUT1",
+    "/io_drivers_pp/bank0/OUT2",
+    "/io_drivers_pp/bank0/OUT4",
+    "/io_drivers_pp/bank0/OUT5",
+    "/io_drivers_pp/bank1/OUT0",
+    "/io_drivers_pp/bank1/OUT1",
+    "/io_drivers_pp/bank1/OUT2",
+    "/io_drivers_pp/bank1/OUT3",
+    "/io_drivers_pp/bank1/OUT4",
+    "/io_drivers_pp/bank1/OUT5",
+    "/io_drivers_pp/bank1/OUT6",
+    "/io_drivers_pp/bank1/OUT7",
+    "/io_drivers_pp/bank2/OUT0",
+    "/io_drivers_pp/bank2/OUT2",
+    "/io_drivers_pp/bank2/OUT3",
+    "/io_drivers_pp/bank2/OUT5",
+    "/io_drivers_pp/bank2/OUT6",
+    "/io_drivers_pp/bank2/OUT7",
+    "/io_drivers_pp/bank3/OUT0",
+    "/io_drivers_pp/bank3/OUT1",
+    "/io_drivers_pp/bank3/OUT3",
+    "/io_drivers_pp/bank3/OUT4",
+    "/io_drivers_pp/bank3/OUT5",
+    "/io_drivers_pp/bank3/OUT6",
+    "/io_drivers_pp/bank3/OUT7",
+    "/power-supply-1/P1V8AUX_PG",
+    "/power-supply-3/5VPG",
+    "/slow_gpio/GPIO_OUT5",
+    "/slow_gpio/GPIO_OUT6",
+    "/slow_gpio/GPIO_OUT7",
+    "/slow_gpio/I_IOEXP_RCLK",
+    "/slow_gpio/I_IOEXP_SCLK",
+    "/user_interface/USB_VBUS",
+    "/vme_interface/F_HWBYTE.H1_4",
+    "/vme_interface/F_HWBYTE.H1_OE_N",
+    "/vme_interface/F_HWBYTE.H2_1",
+    "/vme_interface/F_HWBYTE.H2_6",
+    "/vme_interface/F_HWBYTE.H2_7",
+    "/vme_interface/F_HWBYTE.H2_OE_N",
+    "/vme_interface/F_HWBYTE.L1_1",
+    "/vme_interface/F_HWBYTE.L1_OE_N",
+    "/vme_interface/F_HWBYTE.L2_3",
+    "/vme_interface/HWBYTE.H1_2",
+    "/vme_interface/HWBYTE.H1_5",
+    "/vme_interface/HWBYTE.H1_7",
+    "/vme_interface/HWBYTE.H2_0",
+    "/vme_interface/HWBYTE.H2_2",
+    "/vme_interface/HWBYTE.H2_6",
+    "/vme_interface/HWBYTE.L1_0",
+    "/vme_interface/HWBYTE.L1_1",
+    "/vme_interface/HWBYTE.L1_4",
+    "/vme_interface/HWBYTE.L2_2",
+    "/vme_interface/I_HWBYTE2_RCLK",
+    "/vme_interface/I_IOEXP_RCLK",
+    "/vme_interface/VMEPX_USERIO_A.IO14",
+    "/vme_interface/VMEPX_USERIO_A.IO22",
+    "/vme_interface/VMEPX_USERIO_A.IO24",
+    "/vme_interface/VMEPX_USERIO_A.IO5",
+    "/vme_interface/VMEPX_USERIO_A.IO9",
+    "GNDA",
+    "Net-(C299-Pad1)",
+    "Net-(D44A-COMAC)",
+    "Net-(IC109-B5)",
+    "Net-(IC119-A)",
+    "Net-(IC121-IN-)",
+    "Net-(IC123-1B4)",
+    "Net-(IC127-1Y)",
+    "Net-(IC132-4Y)",
+    "Net-(IC133-4Y)",
+    "Net-(IC40-RT{slash}CLK)",
+    "Net-(IC62-3Y)",
+    "Net-(IC83-A)",
+    "Net-(J5-RS0)",
+    "Net-(LD2-C)",
+    "Net-(OSC4-VDD)",
+    "Net-(T55-D)",
+    "Net-(T9-D)",
+    "VTT_DDR4-PS",
+]
+explicit_nets = [
+    "/DDR4-PS.A0",
+    "/DDR4-PS.A1",
+    "/DDR4-PS.A10",
+    "/DDR4-PS.A11",
+    "/DDR4-PS.A12",
+    "/DDR4-PS.A13",
+    "/DDR4-PS.A2",
+    "/DDR4-PS.A3",
+    "/DDR4-PS.A4",
+    "/DDR4-PS.A5",
+    "/DDR4-PS.A6",
+    "/DDR4-PS.A7",
+    "/DDR4-PS.A8",
+    "/DDR4-PS.A9",
+    "/DDR4-PS.ACTN",
+    "/DDR4-PS.BA0",
+    "/DDR4-PS.BA1",
+    "/DDR4-PS.BG0",
+    "/DDR4-PS.CASN",
+    "/DDR4-PS.CKE",
+    "/DDR4-PS.CK_N",
+    "/DDR4-PS.CK_P",
+    "/DDR4-PS.CSN",
+    "/DDR4-PS.DM0",
+    "/DDR4-PS.DM1",
+    "/DDR4-PS.DM2",
+    "/DDR4-PS.DM3",
+    "/DDR4-PS.DQ0",
+    "/DDR4-PS.DQ1",
+    "/DDR4-PS.DQ10",
+    "/DDR4-PS.DQ11",
+    "/DDR4-PS.DQ12",
+    "/DDR4-PS.DQ13",
+    "/DDR4-PS.DQ14",
+    "/DDR4-PS.DQ15",
+    "/DDR4-PS.DQ16",
+    "/DDR4-PS.DQ17",
+    "/DDR4-PS.DQ18",
+    "/DDR4-PS.DQ19",
+    "/DDR4-PS.DQ2",
+    "/DDR4-PS.DQ20",
+    "/DDR4-PS.DQ21",
+    "/DDR4-PS.DQ22",
+    "/DDR4-PS.DQ23",
+    "/DDR4-PS.DQ24",
+    "/DDR4-PS.DQ25",
+    "/DDR4-PS.DQ26",
+    "/DDR4-PS.DQ27",
+    "/DDR4-PS.DQ28",
+    "/DDR4-PS.DQ29",
+    "/DDR4-PS.DQ3",
+    "/DDR4-PS.DQ30",
+    "/DDR4-PS.DQ31",
+    "/DDR4-PS.DQ4",
+    "/DDR4-PS.DQ5",
+    "/DDR4-PS.DQ6",
+    "/DDR4-PS.DQ7",
+    "/DDR4-PS.DQ8",
+    "/DDR4-PS.DQ9",
+    "/DDR4-PS.DQS_N0",
+    "/DDR4-PS.DQS_N1",
+    "/DDR4-PS.DQS_N2",
+    "/DDR4-PS.DQS_N3",
+    "/DDR4-PS.DQS_P0",
+    "/DDR4-PS.DQS_P1",
+    "/DDR4-PS.DQS_P2",
+    "/DDR4-PS.DQS_P3",
+    "/DDR4-PS.RASN",
+    "/DDR4-PS.WEN",
+    "/FP_IO0",
+    "/FP_IO1",
+    "/FP_IO10",
+    "/FP_IO11",
+    "/FP_IO12",
+    "/FP_IO13",
+    "/FP_IO14",
+    "/FP_IO15",
+    "/FP_IO16",
+    "/FP_IO17",
+    "/FP_IO18",
+    "/FP_IO19",
+    "/FP_IO2",
+    "/FP_IO20",
+    "/FP_IO21",
+    "/FP_IO22",
+    "/FP_IO23",
+    "/FP_IO24",
+    "/FP_IO25",
+    "/FP_IO26",
+    "/FP_IO27",
+    "/FP_IO28",
+    "/FP_IO29",
+    "/FP_IO3",
+    "/FP_IO30",
+    "/FP_IO31",
+    "/FP_IO4",
+    "/FP_IO5",
+    "/FP_IO6",
+    "/FP_IO7",
+    "/FP_IO8",
+    "/FP_IO9",
+    "/PCIE.PER_N",
+    "/PCIE.PER_P",
+    "/PCIE.PET_N",
+    "/PCIE.PET_P",
+    "/PCIE.REFCLK_N",
+    "/PCIE.REFCLK_P",
+    "/PP_OUT0",
+    "/PP_OUT1",
+    "/PP_OUT10",
+    "/PP_OUT11",
+    "/PP_OUT12",
+    "/PP_OUT13",
+    "/PP_OUT14",
+    "/PP_OUT15",
+    "/PP_OUT16",
+    "/PP_OUT17",
+    "/PP_OUT18",
+    "/PP_OUT19",
+    "/PP_OUT2",
+    "/PP_OUT20",
+    "/PP_OUT21",
+    "/PP_OUT22",
+    "/PP_OUT23",
+    "/PP_OUT24",
+    "/PP_OUT25",
+    "/PP_OUT26",
+    "/PP_OUT27",
+    "/PP_OUT28",
+    "/PP_OUT29",
+    "/PP_OUT3",
+    "/PP_OUT30",
+    "/PP_OUT31",
+    "/PP_OUT4",
+    "/PP_OUT5",
+    "/PP_OUT6",
+    "/PP_OUT7",
+    "/PP_OUT8",
+    "/PP_OUT9",
+    "/SFP0.RX_N",
+    "/SFP0.RX_P",
+    "/SFP0.TX_N",
+    "/SFP0.TX_P",
+    "/SFP0/SFP_RD_C_N",
+    "/SFP0/SFP_RD_C_P",
+    "/SFP0/SFP_TD_C_N",
+    "/SFP0/SFP_TD_C_P",
+    "/SFP1.RX_N",
+    "/SFP1.RX_P",
+    "/SFP1.TX_N",
+    "/SFP1.TX_P",
+    "/SFP1/SFP_RD_C_N",
+    "/SFP1/SFP_RD_C_P",
+    "/SFP1/SFP_TD_C_N",
+    "/SFP1/SFP_TD_C_P",
+    "/WR_CLK.AUX_N",
+    "/WR_CLK.AUX_P",
+    "/WR_CLK.HELPER_N",
+    "/WR_CLK.HELPER_P",
+    "/WR_CLK.MAIN_N",
+    "/WR_CLK.MAIN_P",
+    "/WR_CLK.SFP_N",
+    "/WR_CLK.SFP_P",
+    "/clocks/FPGA-PL_CLKSYS_N",
+    "/clocks/FPGA-PL_CLKSYS_P",
+    "/clocks/TRAFO1_N",
+    "/clocks/TRAFO1_P",
+    "/clocks/WR_CLK_SFP_AC_N",
+    "/clocks/WR_CLK_SFP_AC_P",
+    "/fpga/GTH_BCLK_B1_N",
+    "/fpga/GTH_BCLK_B1_P",
+    "/fpga/GTH_BCLK_B2_N",
+    "/fpga/GTH_BCLK_B2_P",
+    "/fpga/fpga-hp-banks/HP132",
+    "/fpga/fpga-hp-banks/HP4",
+    "/fpga/fpga-hp-banks/HP50",
+    "/fpga/fpga-hp-banks/HP54",
+    "/fpga/fpga-hp-banks/HP55",
+    "/fpga/fpga-hp-banks/HP72",
+    "/fpga/fpga-hp-banks/HP9",
+    "/fpga/fpga-hp-banks/HP98",
+    "/fpga/fpga-mgts/BCLK_B1_DBG_N",
+    "/fpga/fpga-mgts/BCLK_B1_DBG_P",
+    "/fpga/fpga-mgts/BCLK_B2_DBG_N",
+    "/fpga/fpga-mgts/BCLK_B2_DBG_P",
+    "/fpga/fpga-mgts/IC121_O1_N",
+    "/fpga/fpga-mgts/IC121_O1_P",
+    "/fpga/fpga-mgts/IC122_O1_N",
+    "/fpga/fpga-mgts/IC122_O1_P",
+    "/fpga/fpga-mgts/SansDAC_BCLK_B1_N",
+    "/fpga/fpga-mgts/SansDAC_BCLK_B1_P",
+    "/fpga/fpga-mgts/SansDAC_BCLK_B2_N",
+    "/fpga/fpga-mgts/SansDAC_BCLK_B2_P",
+    "/pcie_connector/PCIE_PER_AC_N",
+    "/pcie_connector/PCIE_PER_AC_P",
+    "/pcie_connector/PCIE_PET_AC_N",
+    "/pcie_connector/PCIE_PET_AC_P",
+    "/user_interface/USB_D_N",
+    "/user_interface/USB_D_P",
+    "/vme_interface/LVDS_BUNCHCLK1_N",
+    "/vme_interface/LVDS_BUNCHCLK1_P",
+    "/vme_interface/LVDS_BUNCHCLK2_N",
+    "/vme_interface/LVDS_BUNCHCLK2_P",
+    "/vme_interface/LVDS_TURNCLK1_N",
+    "/vme_interface/LVDS_TURNCLK1_P",
+    "/vme_interface/LVDS_TURNCLK2_N",
+    "/vme_interface/LVDS_TURNCLK2_P",
+    "/vme_interface/RS485_DATA0_N",
+    "/vme_interface/RS485_DATA0_P",
+    "/vme_interface/RS485_DATA1_N",
+    "/vme_interface/RS485_DATA1_P",
+    "/vme_interface/TTC_DATA0_N",
+    "/vme_interface/TTC_DATA0_P",
+    "/vme_interface/TTC_DATA1_N",
+    "/vme_interface/TTC_DATA1_P",
+    "/vme_interface/vme_buffers_addr/VMEPX.A1",
+    "/vme_interface/vme_buffers_addr/VMEPX.A10",
+    "/vme_interface/vme_buffers_addr/VMEPX.A11",
+    "/vme_interface/vme_buffers_addr/VMEPX.A12",
+    "/vme_interface/vme_buffers_addr/VMEPX.A13",
+    "/vme_interface/vme_buffers_addr/VMEPX.A14",
+    "/vme_interface/vme_buffers_addr/VMEPX.A15",
+    "/vme_interface/vme_buffers_addr/VMEPX.A16",
+    "/vme_interface/vme_buffers_addr/VMEPX.A17",
+    "/vme_interface/vme_buffers_addr/VMEPX.A18",
+    "/vme_interface/vme_buffers_addr/VMEPX.A19",
+    "/vme_interface/vme_buffers_addr/VMEPX.A2",
+    "/vme_interface/vme_buffers_addr/VMEPX.A20",
+    "/vme_interface/vme_buffers_addr/VMEPX.A21",
+    "/vme_interface/vme_buffers_addr/VMEPX.A22",
+    "/vme_interface/vme_buffers_addr/VMEPX.A23",
+    "/vme_interface/vme_buffers_addr/VMEPX.A24",
+    "/vme_interface/vme_buffers_addr/VMEPX.A25",
+    "/vme_interface/vme_buffers_addr/VMEPX.A26",
+    "/vme_interface/vme_buffers_addr/VMEPX.A27",
+    "/vme_interface/vme_buffers_addr/VMEPX.A28",
+    "/vme_interface/vme_buffers_addr/VMEPX.A29",
+    "/vme_interface/vme_buffers_addr/VMEPX.A3",
+    "/vme_interface/vme_buffers_addr/VMEPX.A30",
+    "/vme_interface/vme_buffers_addr/VMEPX.A31",
+    "/vme_interface/vme_buffers_addr/VMEPX.A4",
+    "/vme_interface/vme_buffers_addr/VMEPX.A5",
+    "/vme_interface/vme_buffers_addr/VMEPX.A6",
+    "/vme_interface/vme_buffers_addr/VMEPX.A7",
+    "/vme_interface/vme_buffers_addr/VMEPX.A8",
+    "/vme_interface/vme_buffers_addr/VMEPX.A9",
+    "/vme_interface/vme_buffers_addr/VMEPX.AM0",
+    "/vme_interface/vme_buffers_addr/VMEPX.AM1",
+    "/vme_interface/vme_buffers_addr/VMEPX.AM2",
+    "/vme_interface/vme_buffers_addr/VMEPX.AM3",
+    "/vme_interface/vme_buffers_addr/VMEPX.AM4",
+    "/vme_interface/vme_buffers_addr/VMEPX.AM5",
+    "/vme_interface/vme_buffers_addr/VMEPX.AS_N",
+    "/vme_interface/vme_buffers_addr/VMEPX.BERR_N",
+    "/vme_interface/vme_buffers_addr/VMEPX.BG3IN",
+    "/vme_interface/vme_buffers_addr/VMEPX.BG3OUT",
+    "/vme_interface/vme_buffers_addr/VMEPX.BR3",
+    "/vme_interface/vme_buffers_addr/VMEPX.D0",
+    "/vme_interface/vme_buffers_addr/VMEPX.D1",
+    "/vme_interface/vme_buffers_addr/VMEPX.D10",
+    "/vme_interface/vme_buffers_addr/VMEPX.D11",
+    "/vme_interface/vme_buffers_addr/VMEPX.D12",
+    "/vme_interface/vme_buffers_addr/VMEPX.D13",
+    "/vme_interface/vme_buffers_addr/VMEPX.D14",
+    "/vme_interface/vme_buffers_addr/VMEPX.D15",
+    "/vme_interface/vme_buffers_addr/VMEPX.D16",
+    "/vme_interface/vme_buffers_addr/VMEPX.D17",
+    "/vme_interface/vme_buffers_addr/VMEPX.D18",
+    "/vme_interface/vme_buffers_addr/VMEPX.D19",
+    "/vme_interface/vme_buffers_addr/VMEPX.D2",
+    "/vme_interface/vme_buffers_addr/VMEPX.D20",
+    "/vme_interface/vme_buffers_addr/VMEPX.D21",
+    "/vme_interface/vme_buffers_addr/VMEPX.D22",
+    "/vme_interface/vme_buffers_addr/VMEPX.D23",
+    "/vme_interface/vme_buffers_addr/VMEPX.D24",
+    "/vme_interface/vme_buffers_addr/VMEPX.D25",
+    "/vme_interface/vme_buffers_addr/VMEPX.D26",
+    "/vme_interface/vme_buffers_addr/VMEPX.D27",
+    "/vme_interface/vme_buffers_addr/VMEPX.D28",
+    "/vme_interface/vme_buffers_addr/VMEPX.D29",
+    "/vme_interface/vme_buffers_addr/VMEPX.D3",
+    "/vme_interface/vme_buffers_addr/VMEPX.D30",
+    "/vme_interface/vme_buffers_addr/VMEPX.D31",
+    "/vme_interface/vme_buffers_addr/VMEPX.D4",
+    "/vme_interface/vme_buffers_addr/VMEPX.D5",
+    "/vme_interface/vme_buffers_addr/VMEPX.D6",
+    "/vme_interface/vme_buffers_addr/VMEPX.D7",
+    "/vme_interface/vme_buffers_addr/VMEPX.D8",
+    "/vme_interface/vme_buffers_addr/VMEPX.D9",
+    "/vme_interface/vme_buffers_addr/VMEPX.DS0_N",
+    "/vme_interface/vme_buffers_addr/VMEPX.DS1_N",
+    "/vme_interface/vme_buffers_addr/VMEPX.DTACK_N",
+    "/vme_interface/vme_buffers_addr/VMEPX.GA0",
+    "/vme_interface/vme_buffers_addr/VMEPX.GA1",
+    "/vme_interface/vme_buffers_addr/VMEPX.GA2",
+    "/vme_interface/vme_buffers_addr/VMEPX.GA3",
+    "/vme_interface/vme_buffers_addr/VMEPX.GA4",
+    "/vme_interface/vme_buffers_addr/VMEPX.GAP",
+    "/vme_interface/vme_buffers_addr/VMEPX.IACKIN_N",
+    "/vme_interface/vme_buffers_addr/VMEPX.IACKOUT_N",
+    "/vme_interface/vme_buffers_addr/VMEPX.IACK_N",
+    "/vme_interface/vme_buffers_addr/VMEPX.IRQ_N1",
+    "/vme_interface/vme_buffers_addr/VMEPX.IRQ_N2",
+    "/vme_interface/vme_buffers_addr/VMEPX.IRQ_N3",
+    "/vme_interface/vme_buffers_addr/VMEPX.IRQ_N4",
+    "/vme_interface/vme_buffers_addr/VMEPX.IRQ_N5",
+    "/vme_interface/vme_buffers_addr/VMEPX.IRQ_N6",
+    "/vme_interface/vme_buffers_addr/VMEPX.IRQ_N7",
+    "/vme_interface/vme_buffers_addr/VMEPX.LWORD_N",
+    "/vme_interface/vme_buffers_addr/VMEPX.RETRY_N",
+    "/vme_interface/vme_buffers_addr/VMEPX.SYSCLK",
+    "/vme_interface/vme_buffers_addr/VMEPX.SYSRESET",
+    "/vme_interface/vme_buffers_addr/VMEPX.TCK",
+    "/vme_interface/vme_buffers_addr/VMEPX.TDI",
+    "/vme_interface/vme_buffers_addr/VMEPX.TDO",
+    "/vme_interface/vme_buffers_addr/VMEPX.TMS",
+    "/vme_interface/vme_buffers_addr/VMEPX.TRST",
+    "/vme_interface/vme_buffers_addr/VMEPX.WRITE_N",
+    "/vme_interface/vme_p1_p2/VMEPX.ACFAIL",
+    "/vme_interface/vme_p1_p2/VMEPX.BBSY",
+    "/vme_interface/vme_p1_p2/VMEPX.BCLR",
+    "/vme_interface/vme_p1_p2/VMEPX.BG0IN",
+    "/vme_interface/vme_p1_p2/VMEPX.BG1IN",
+    "/vme_interface/vme_p1_p2/VMEPX.BG2IN",
+    "/vme_interface/vme_p1_p2/VMEPX.BR0",
+    "/vme_interface/vme_p1_p2/VMEPX.BR1",
+    "/vme_interface/vme_p1_p2/VMEPX.BR2",
+    "/vme_interface/vme_p1_p2/VMEPX.SERA",
+    "/vme_interface/vme_p1_p2/VMEPX.SERB",
+    "/vme_interface/vme_p1_p2/VMEPX.SYSFAIL",
+]
+
+# The DDR4 length rules separate command and byte groups. CK and each DQS strobe are paired.
+# The 50 Ω rules cover the two 32-line single-ended interfaces. The FPGA_HP nets are spare pads.
+# VMEPX includes backplane transfers, geographic address straps, clocks, resets and sideband signals.
+# The differential rules also cover the clock, PCIe, SFP, USB, LVDS, RS485 and TTC pairs.
+# The front-panel and patch-panel data paths continue through the driver banks.
+# Direction and termination enables belong to the slow control chain.
+# SW2 sets the VME base address. SFP1_RSSI connects to LOS and the IC52 digital input.
+# R100 sets the IC40 oscillator rate. RT/CLK has no external clock driver.
+# Only the missing mates of sampled conductors appear outside the two coverage lists.
+
+[[labels]]
+net = "/DDR4-PS.A0"
+role = "high_speed_bus"
+bus_group = "DDR4_CMD"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.A1"
+role = "high_speed_bus"
+bus_group = "DDR4_CMD"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.A10"
+role = "high_speed_bus"
+bus_group = "DDR4_CMD"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.A11"
+role = "high_speed_bus"
+bus_group = "DDR4_CMD"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.A12"
+role = "high_speed_bus"
+bus_group = "DDR4_CMD"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.A13"
+role = "high_speed_bus"
+bus_group = "DDR4_CMD"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.A2"
+role = "high_speed_bus"
+bus_group = "DDR4_CMD"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.A3"
+role = "high_speed_bus"
+bus_group = "DDR4_CMD"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.A4"
+role = "high_speed_bus"
+bus_group = "DDR4_CMD"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.A5"
+role = "high_speed_bus"
+bus_group = "DDR4_CMD"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.A6"
+role = "high_speed_bus"
+bus_group = "DDR4_CMD"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.A7"
+role = "high_speed_bus"
+bus_group = "DDR4_CMD"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.A8"
+role = "high_speed_bus"
+bus_group = "DDR4_CMD"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.A9"
+role = "high_speed_bus"
+bus_group = "DDR4_CMD"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.ACTN"
+role = "high_speed_bus"
+bus_group = "DDR4_CMD"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.BA0"
+role = "high_speed_bus"
+bus_group = "DDR4_CMD"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.BA1"
+role = "high_speed_bus"
+bus_group = "DDR4_CMD"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.BG0"
+role = "high_speed_bus"
+bus_group = "DDR4_CMD"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.CASN"
+role = "high_speed_bus"
+bus_group = "DDR4_CMD"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.CKE"
+role = "high_speed_bus"
+bus_group = "DDR4_CMD"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.CK_N"
+role = "diff_pair"
+pair_mate = "/DDR4-PS.CK_P"
+bus_group = "DDR4_CMD"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.CK_P"
+role = "diff_pair"
+pair_mate = "/DDR4-PS.CK_N"
+bus_group = "DDR4_CMD"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.CSN"
+role = "high_speed_bus"
+bus_group = "DDR4_CMD"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.DM0"
+role = "high_speed_bus"
+bus_group = "DDR4_BYTE0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.DM1"
+role = "high_speed_bus"
+bus_group = "DDR4_BYTE1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.DM2"
+role = "high_speed_bus"
+bus_group = "DDR4_BYTE2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.DM3"
+role = "high_speed_bus"
+bus_group = "DDR4_BYTE3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.DQ0"
+role = "high_speed_bus"
+bus_group = "DDR4_BYTE0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.DQ1"
+role = "high_speed_bus"
+bus_group = "DDR4_BYTE0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.DQ10"
+role = "high_speed_bus"
+bus_group = "DDR4_BYTE1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.DQ11"
+role = "high_speed_bus"
+bus_group = "DDR4_BYTE1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.DQ12"
+role = "high_speed_bus"
+bus_group = "DDR4_BYTE1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.DQ13"
+role = "high_speed_bus"
+bus_group = "DDR4_BYTE1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.DQ14"
+role = "high_speed_bus"
+bus_group = "DDR4_BYTE1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.DQ15"
+role = "high_speed_bus"
+bus_group = "DDR4_BYTE1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.DQ16"
+role = "high_speed_bus"
+bus_group = "DDR4_BYTE2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.DQ17"
+role = "high_speed_bus"
+bus_group = "DDR4_BYTE2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.DQ18"
+role = "high_speed_bus"
+bus_group = "DDR4_BYTE2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.DQ19"
+role = "high_speed_bus"
+bus_group = "DDR4_BYTE2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.DQ2"
+role = "high_speed_bus"
+bus_group = "DDR4_BYTE0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.DQ20"
+role = "high_speed_bus"
+bus_group = "DDR4_BYTE2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.DQ21"
+role = "high_speed_bus"
+bus_group = "DDR4_BYTE2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.DQ22"
+role = "high_speed_bus"
+bus_group = "DDR4_BYTE2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.DQ23"
+role = "high_speed_bus"
+bus_group = "DDR4_BYTE2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.DQ24"
+role = "high_speed_bus"
+bus_group = "DDR4_BYTE3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.DQ25"
+role = "high_speed_bus"
+bus_group = "DDR4_BYTE3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.DQ26"
+role = "high_speed_bus"
+bus_group = "DDR4_BYTE3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.DQ27"
+role = "high_speed_bus"
+bus_group = "DDR4_BYTE3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.DQ28"
+role = "high_speed_bus"
+bus_group = "DDR4_BYTE3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.DQ29"
+role = "high_speed_bus"
+bus_group = "DDR4_BYTE3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.DQ3"
+role = "high_speed_bus"
+bus_group = "DDR4_BYTE0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.DQ30"
+role = "high_speed_bus"
+bus_group = "DDR4_BYTE3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.DQ31"
+role = "high_speed_bus"
+bus_group = "DDR4_BYTE3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.DQ4"
+role = "high_speed_bus"
+bus_group = "DDR4_BYTE0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.DQ5"
+role = "high_speed_bus"
+bus_group = "DDR4_BYTE0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.DQ6"
+role = "high_speed_bus"
+bus_group = "DDR4_BYTE0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.DQ7"
+role = "high_speed_bus"
+bus_group = "DDR4_BYTE0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.DQ8"
+role = "high_speed_bus"
+bus_group = "DDR4_BYTE1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.DQ9"
+role = "high_speed_bus"
+bus_group = "DDR4_BYTE1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.DQS_N0"
+role = "diff_pair"
+pair_mate = "/DDR4-PS.DQS_P0"
+bus_group = "DDR4_BYTE0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.DQS_N1"
+role = "diff_pair"
+pair_mate = "/DDR4-PS.DQS_P1"
+bus_group = "DDR4_BYTE1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.DQS_N2"
+role = "diff_pair"
+pair_mate = "/DDR4-PS.DQS_P2"
+bus_group = "DDR4_BYTE2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.DQS_N3"
+role = "diff_pair"
+pair_mate = "/DDR4-PS.DQS_P3"
+bus_group = "DDR4_BYTE3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.DQS_P0"
+role = "diff_pair"
+pair_mate = "/DDR4-PS.DQS_N0"
+bus_group = "DDR4_BYTE0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.DQS_P1"
+role = "diff_pair"
+pair_mate = "/DDR4-PS.DQS_N1"
+bus_group = "DDR4_BYTE1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.DQS_P2"
+role = "diff_pair"
+pair_mate = "/DDR4-PS.DQS_N2"
+bus_group = "DDR4_BYTE2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.DQS_P3"
+role = "diff_pair"
+pair_mate = "/DDR4-PS.DQS_N3"
+bus_group = "DDR4_BYTE3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.RASN"
+role = "high_speed_bus"
+bus_group = "DDR4_CMD"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DDR4-PS.WEN"
+role = "high_speed_bus"
+bus_group = "DDR4_CMD"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/FP_IO0"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/FP_IO1"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/FP_IO10"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/FP_IO11"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/FP_IO12"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/FP_IO13"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/FP_IO14"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/FP_IO15"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/FP_IO16"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/FP_IO17"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/FP_IO18"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/FP_IO19"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/FP_IO2"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/FP_IO20"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/FP_IO21"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/FP_IO22"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/FP_IO23"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/FP_IO24"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/FP_IO25"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/FP_IO26"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/FP_IO27"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/FP_IO28"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/FP_IO29"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/FP_IO3"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/FP_IO30"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/FP_IO31"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/FP_IO4"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/FP_IO5"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/FP_IO6"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/FP_IO7"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/FP_IO8"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/FP_IO9"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/PCIE.PER_N"
+role = "diff_pair"
+pair_mate = "/PCIE.PER_P"
+bus_group = "PCIE"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/PCIE.PER_P"
+role = "diff_pair"
+pair_mate = "/PCIE.PER_N"
+bus_group = "PCIE"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/PCIE.PET_N"
+role = "diff_pair"
+pair_mate = "/PCIE.PET_P"
+bus_group = "PCIE"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/PCIE.PET_P"
+role = "diff_pair"
+pair_mate = "/PCIE.PET_N"
+bus_group = "PCIE"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/PCIE.REFCLK_N"
+role = "diff_pair"
+pair_mate = "/PCIE.REFCLK_P"
+bus_group = "PCIE"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/PCIE.REFCLK_P"
+role = "diff_pair"
+pair_mate = "/PCIE.REFCLK_N"
+bus_group = "PCIE"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/PP_OUT0"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/PP_OUT1"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/PP_OUT10"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/PP_OUT11"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/PP_OUT12"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/PP_OUT13"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/PP_OUT14"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/PP_OUT15"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/PP_OUT16"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/PP_OUT17"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/PP_OUT18"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/PP_OUT19"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/PP_OUT2"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/PP_OUT20"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/PP_OUT21"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/PP_OUT22"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/PP_OUT23"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/PP_OUT24"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/PP_OUT25"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/PP_OUT26"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/PP_OUT27"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/PP_OUT28"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/PP_OUT29"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/PP_OUT3"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/PP_OUT30"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/PP_OUT31"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/PP_OUT4"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/PP_OUT5"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/PP_OUT6"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/PP_OUT7"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/PP_OUT8"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/PP_OUT9"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SFP0.RX_N"
+role = "diff_pair"
+pair_mate = "/SFP0.RX_P"
+bus_group = "SFP0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SFP0.RX_P"
+role = "diff_pair"
+pair_mate = "/SFP0.RX_N"
+bus_group = "SFP0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SFP0.TX_N"
+role = "diff_pair"
+pair_mate = "/SFP0.TX_P"
+bus_group = "SFP0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SFP0.TX_P"
+role = "diff_pair"
+pair_mate = "/SFP0.TX_N"
+bus_group = "SFP0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SFP0/SFP_RD_C_N"
+role = "diff_pair"
+pair_mate = "/SFP0/SFP_RD_C_P"
+bus_group = "SFP0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SFP0/SFP_RD_C_P"
+role = "diff_pair"
+pair_mate = "/SFP0/SFP_RD_C_N"
+bus_group = "SFP0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SFP0/SFP_TD_C_N"
+role = "diff_pair"
+pair_mate = "/SFP0/SFP_TD_C_P"
+bus_group = "SFP0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SFP0/SFP_TD_C_P"
+role = "diff_pair"
+pair_mate = "/SFP0/SFP_TD_C_N"
+bus_group = "SFP0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SFP0/SFP_VCCR"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SFP0/SFP_VCCT"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SFP0_MODABS"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SFP1.RX_N"
+role = "diff_pair"
+pair_mate = "/SFP1.RX_P"
+bus_group = "SFP1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SFP1.RX_P"
+role = "diff_pair"
+pair_mate = "/SFP1.RX_N"
+bus_group = "SFP1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SFP1.TX_N"
+role = "diff_pair"
+pair_mate = "/SFP1.TX_P"
+bus_group = "SFP1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SFP1.TX_P"
+role = "diff_pair"
+pair_mate = "/SFP1.TX_N"
+bus_group = "SFP1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SFP1/SFP_RD_C_N"
+role = "diff_pair"
+pair_mate = "/SFP1/SFP_RD_C_P"
+bus_group = "SFP1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SFP1/SFP_RD_C_P"
+role = "diff_pair"
+pair_mate = "/SFP1/SFP_RD_C_N"
+bus_group = "SFP1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SFP1/SFP_TD_C_N"
+role = "diff_pair"
+pair_mate = "/SFP1/SFP_TD_C_P"
+bus_group = "SFP1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SFP1/SFP_TD_C_P"
+role = "diff_pair"
+pair_mate = "/SFP1/SFP_TD_C_N"
+bus_group = "SFP1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SFP1/SFP_VCCR"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SFP1/SFP_VCCT"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SFP1_RSSI"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SWITCH0_N"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/VMEF.AM1"
+role = "high_speed_bus"
+bus_group = "VMEF.CTRL"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/VMEF.D30"
+role = "high_speed_bus"
+bus_group = "VMEF.D"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/VMEF.GA0"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/VMEF.GA2"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/WR_CLK.AUX_N"
+role = "diff_pair"
+pair_mate = "/WR_CLK.AUX_P"
+bus_group = "WR_CLK"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/WR_CLK.AUX_P"
+role = "diff_pair"
+pair_mate = "/WR_CLK.AUX_N"
+bus_group = "WR_CLK"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/WR_CLK.HELPER_N"
+role = "diff_pair"
+pair_mate = "/WR_CLK.HELPER_P"
+bus_group = "WR_CLK"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/WR_CLK.HELPER_P"
+role = "diff_pair"
+pair_mate = "/WR_CLK.HELPER_N"
+bus_group = "WR_CLK"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/WR_CLK.MAIN_N"
+role = "diff_pair"
+pair_mate = "/WR_CLK.MAIN_P"
+bus_group = "WR_CLK"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/WR_CLK.MAIN_P"
+role = "diff_pair"
+pair_mate = "/WR_CLK.MAIN_N"
+bus_group = "WR_CLK"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/WR_CLK.SFP_N"
+role = "diff_pair"
+pair_mate = "/WR_CLK.SFP_P"
+bus_group = "WR_CLK"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/WR_CLK.SFP_P"
+role = "diff_pair"
+pair_mate = "/WR_CLK.SFP_N"
+bus_group = "WR_CLK"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/clocks/FPGA-PL_CLKSYS_N"
+role = "diff_pair"
+pair_mate = "/clocks/FPGA-PL_CLKSYS_P"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/clocks/FPGA-PL_CLKSYS_P"
+role = "diff_pair"
+pair_mate = "/clocks/FPGA-PL_CLKSYS_N"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/clocks/FPGA-PS_CLKREF"
+role = "clock"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/clocks/PLLDAC_OUT1"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/clocks/PLLDAC_OUT2"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/clocks/TRAFO1_N"
+role = "diff_pair"
+pair_mate = "/clocks/TRAFO1_P"
+bus_group = "WR_CLK"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/clocks/TRAFO1_P"
+role = "diff_pair"
+pair_mate = "/clocks/TRAFO1_N"
+bus_group = "WR_CLK"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/clocks/WR_CLK_SFP_AC_N"
+role = "diff_pair"
+pair_mate = "/clocks/WR_CLK_SFP_AC_P"
+bus_group = "WR_CLK"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/clocks/WR_CLK_SFP_AC_P"
+role = "diff_pair"
+pair_mate = "/clocks/WR_CLK_SFP_AC_N"
+bus_group = "WR_CLK"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/ddr4-ps/DDR4-PS_VREF0"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/ddr4-ps/DDR4-PS_VREF1"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/ddr4-ps/DDR4-PS_ZQ0"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/ddr4-ps/DDR4-PS_ZQ1"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fp_connectors/FP_VDD"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/F_P0.BUNCHCLK2"
+role = "clock"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/F_P0.TTC_DATA0"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/F_P0.TURNCLK1"
+role = "clock"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/GTH_BCLK_B1_N"
+role = "diff_pair"
+pair_mate = "/fpga/GTH_BCLK_B1_P"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/GTH_BCLK_B1_P"
+role = "diff_pair"
+pair_mate = "/fpga/GTH_BCLK_B1_N"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/GTH_BCLK_B2_N"
+role = "diff_pair"
+pair_mate = "/fpga/GTH_BCLK_B2_P"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/GTH_BCLK_B2_P"
+role = "diff_pair"
+pair_mate = "/fpga/GTH_BCLK_B2_N"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/PS_UART_TXD"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/USERIO_A.DIR3"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/USERIO_A.IO10"
+role = "high_speed_bus"
+bus_group = "USERIO_A"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/USERIO_A.IO13"
+role = "high_speed_bus"
+bus_group = "USERIO_A"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/USERIO_A.IO15"
+role = "high_speed_bus"
+bus_group = "USERIO_A"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/USERIO_A.IO23"
+role = "high_speed_bus"
+bus_group = "USERIO_A"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/USERIO_A.IO30"
+role = "high_speed_bus"
+bus_group = "USERIO_A"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/USERIO_A.IO31"
+role = "high_speed_bus"
+bus_group = "USERIO_A"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/USERIO_A.IO6"
+role = "high_speed_bus"
+bus_group = "USERIO_A"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/fpga-config/JTAG_TMS"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/fpga-config/PS_ERR_OUT"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/fpga-config/PS_MODE0"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/fpga-hp-banks/F_FP_LED0_DATA"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/fpga-hp-banks/F_IOEXP_ALL_OE_N"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/fpga-hp-banks/F_IOEXP_FPIO_D"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/fpga-hp-banks/F_IOEXP_FPIO_RCLK"
+role = "clock"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/fpga-hp-banks/F_IOEXP_GPIO_D"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/fpga-hp-banks/F_IOEXP_GPIO_Q"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/fpga-hp-banks/F_IOEXP_HWBYTE2_RCLK"
+role = "clock"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/fpga-hp-banks/F_IOEXP_VME_RCLK"
+role = "clock"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/fpga-hp-banks/F_IOEXP_VME_SCLK"
+role = "clock"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/fpga-hp-banks/F_PERST_N"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/fpga-hp-banks/F_WRCLK_SPI_MISO"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/fpga-hp-banks/HP132"
+role = "signal"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/fpga-hp-banks/HP4"
+role = "signal"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/fpga-hp-banks/HP50"
+role = "signal"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/fpga-hp-banks/HP54"
+role = "signal"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/fpga-hp-banks/HP55"
+role = "signal"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/fpga-hp-banks/HP72"
+role = "signal"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/fpga-hp-banks/HP9"
+role = "signal"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/fpga-hp-banks/HP98"
+role = "signal"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/fpga-mgts/BCLK_B1_DBG_N"
+role = "diff_pair"
+pair_mate = "/fpga/fpga-mgts/BCLK_B1_DBG_P"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/fpga-mgts/BCLK_B1_DBG_P"
+role = "diff_pair"
+pair_mate = "/fpga/fpga-mgts/BCLK_B1_DBG_N"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/fpga-mgts/BCLK_B2_DBG_N"
+role = "diff_pair"
+pair_mate = "/fpga/fpga-mgts/BCLK_B2_DBG_P"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/fpga-mgts/BCLK_B2_DBG_P"
+role = "diff_pair"
+pair_mate = "/fpga/fpga-mgts/BCLK_B2_DBG_N"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/fpga-mgts/IC121_O1_N"
+role = "diff_pair"
+pair_mate = "/fpga/fpga-mgts/IC121_O1_P"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/fpga-mgts/IC121_O1_P"
+role = "diff_pair"
+pair_mate = "/fpga/fpga-mgts/IC121_O1_N"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/fpga-mgts/IC122_O1_N"
+role = "diff_pair"
+pair_mate = "/fpga/fpga-mgts/IC122_O1_P"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/fpga-mgts/IC122_O1_P"
+role = "diff_pair"
+pair_mate = "/fpga/fpga-mgts/IC122_O1_N"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/fpga-mgts/SansDAC_BCLK_B1_N"
+role = "diff_pair"
+pair_mate = "/fpga/fpga-mgts/SansDAC_BCLK_B1_P"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/fpga-mgts/SansDAC_BCLK_B1_P"
+role = "diff_pair"
+pair_mate = "/fpga/fpga-mgts/SansDAC_BCLK_B1_N"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/fpga-mgts/SansDAC_BCLK_B2_N"
+role = "diff_pair"
+pair_mate = "/fpga/fpga-mgts/SansDAC_BCLK_B2_P"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/fpga/fpga-mgts/SansDAC_BCLK_B2_P"
+role = "diff_pair"
+pair_mate = "/fpga/fpga-mgts/SansDAC_BCLK_B2_N"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_fp/F_IO11"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_fp/F_IO12"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_fp/F_IO15"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_fp/F_IO19"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_fp/F_IO20"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_fp/F_IO24"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_fp/F_IO31"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_fp/F_IO5"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_fp/I_IOEXP_RCLK"
+role = "clock"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_fp/bank0/EN1"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_fp/bank0/EN3"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_fp/bank0/OUT2"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_fp/bank0/OUT3"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_fp/bank0/TERM_EN3"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_fp/bank1/OUT5"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_fp/bank1/TERM_EN3"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_fp/bank1/TERM_EN5"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_fp/bank2/EN3"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_fp/bank2/EN7"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_fp/bank2/OUT5"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_fp/bank3/EN0"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_fp/bank3/OUT2"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_fp/bank3/OUT6"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_fp/bank3/OUT7"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_fp/bank3/TERM_EN4"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_fp/bank3/TERM_EN6"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_pp/bank0/OUT0"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_pp/bank0/OUT1"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_pp/bank0/OUT2"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_pp/bank0/OUT4"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_pp/bank0/OUT5"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_pp/bank1/OUT0"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_pp/bank1/OUT1"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_pp/bank1/OUT2"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_pp/bank1/OUT3"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_pp/bank1/OUT4"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_pp/bank1/OUT5"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_pp/bank1/OUT6"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_pp/bank1/OUT7"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_pp/bank2/OUT0"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_pp/bank2/OUT2"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_pp/bank2/OUT3"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_pp/bank2/OUT5"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_pp/bank2/OUT6"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_pp/bank2/OUT7"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_pp/bank3/OUT0"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_pp/bank3/OUT1"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_pp/bank3/OUT3"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_pp/bank3/OUT4"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_pp/bank3/OUT5"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_pp/bank3/OUT6"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/io_drivers_pp/bank3/OUT7"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/pcie_connector/PCIE_PER_AC_N"
+role = "diff_pair"
+pair_mate = "/pcie_connector/PCIE_PER_AC_P"
+bus_group = "PCIE"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/pcie_connector/PCIE_PER_AC_P"
+role = "diff_pair"
+pair_mate = "/pcie_connector/PCIE_PER_AC_N"
+bus_group = "PCIE"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/pcie_connector/PCIE_PET_AC_N"
+role = "diff_pair"
+pair_mate = "/pcie_connector/PCIE_PET_AC_P"
+bus_group = "PCIE"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/pcie_connector/PCIE_PET_AC_P"
+role = "diff_pair"
+pair_mate = "/pcie_connector/PCIE_PET_AC_N"
+bus_group = "PCIE"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/power-supply-1/P1V8AUX_PG"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/power-supply-3/5VPG"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/slow_gpio/GPIO_OUT5"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/slow_gpio/GPIO_OUT6"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/slow_gpio/GPIO_OUT7"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/slow_gpio/I_IOEXP_RCLK"
+role = "clock"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/slow_gpio/I_IOEXP_SCLK"
+role = "clock"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/user_interface/USB_D_N"
+role = "diff_pair"
+pair_mate = "/user_interface/USB_D_P"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/user_interface/USB_D_P"
+role = "diff_pair"
+pair_mate = "/user_interface/USB_D_N"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/user_interface/USB_VBUS"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/F_HWBYTE.H1_4"
+role = "high_speed_bus"
+bus_group = "F_HWBYTE.H1"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/F_HWBYTE.H1_OE_N"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/F_HWBYTE.H2_1"
+role = "high_speed_bus"
+bus_group = "F_HWBYTE.H2"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/F_HWBYTE.H2_6"
+role = "high_speed_bus"
+bus_group = "F_HWBYTE.H2"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/F_HWBYTE.H2_7"
+role = "high_speed_bus"
+bus_group = "F_HWBYTE.H2"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/F_HWBYTE.H2_OE_N"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/F_HWBYTE.L1_1"
+role = "high_speed_bus"
+bus_group = "F_HWBYTE.L1"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/F_HWBYTE.L1_OE_N"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/F_HWBYTE.L2_3"
+role = "high_speed_bus"
+bus_group = "F_HWBYTE.L2"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/HWBYTE.H1_2"
+role = "high_speed_bus"
+bus_group = "HWBYTE.H1"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/HWBYTE.H1_5"
+role = "high_speed_bus"
+bus_group = "HWBYTE.H1"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/HWBYTE.H1_7"
+role = "high_speed_bus"
+bus_group = "HWBYTE.H1"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/HWBYTE.H2_0"
+role = "high_speed_bus"
+bus_group = "HWBYTE.H2"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/HWBYTE.H2_2"
+role = "high_speed_bus"
+bus_group = "HWBYTE.H2"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/HWBYTE.H2_6"
+role = "high_speed_bus"
+bus_group = "HWBYTE.H2"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/HWBYTE.L1_0"
+role = "high_speed_bus"
+bus_group = "HWBYTE.L1"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/HWBYTE.L1_1"
+role = "high_speed_bus"
+bus_group = "HWBYTE.L1"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/HWBYTE.L1_4"
+role = "high_speed_bus"
+bus_group = "HWBYTE.L1"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/HWBYTE.L2_2"
+role = "high_speed_bus"
+bus_group = "HWBYTE.L2"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/I_HWBYTE2_RCLK"
+role = "clock"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/I_IOEXP_RCLK"
+role = "clock"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/LVDS_BUNCHCLK1_N"
+role = "diff_pair"
+pair_mate = "/vme_interface/LVDS_BUNCHCLK1_P"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/LVDS_BUNCHCLK1_P"
+role = "diff_pair"
+pair_mate = "/vme_interface/LVDS_BUNCHCLK1_N"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/LVDS_BUNCHCLK2_N"
+role = "diff_pair"
+pair_mate = "/vme_interface/LVDS_BUNCHCLK2_P"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/LVDS_BUNCHCLK2_P"
+role = "diff_pair"
+pair_mate = "/vme_interface/LVDS_BUNCHCLK2_N"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/LVDS_TURNCLK1_N"
+role = "diff_pair"
+pair_mate = "/vme_interface/LVDS_TURNCLK1_P"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/LVDS_TURNCLK1_P"
+role = "diff_pair"
+pair_mate = "/vme_interface/LVDS_TURNCLK1_N"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/LVDS_TURNCLK2_N"
+role = "diff_pair"
+pair_mate = "/vme_interface/LVDS_TURNCLK2_P"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/LVDS_TURNCLK2_P"
+role = "diff_pair"
+pair_mate = "/vme_interface/LVDS_TURNCLK2_N"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/RS485_DATA0_N"
+role = "diff_pair"
+pair_mate = "/vme_interface/RS485_DATA0_P"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/RS485_DATA0_P"
+role = "diff_pair"
+pair_mate = "/vme_interface/RS485_DATA0_N"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/RS485_DATA1_N"
+role = "diff_pair"
+pair_mate = "/vme_interface/RS485_DATA1_P"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/RS485_DATA1_P"
+role = "diff_pair"
+pair_mate = "/vme_interface/RS485_DATA1_N"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/TTC_DATA0_N"
+role = "diff_pair"
+pair_mate = "/vme_interface/TTC_DATA0_P"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/TTC_DATA0_P"
+role = "diff_pair"
+pair_mate = "/vme_interface/TTC_DATA0_N"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/TTC_DATA1_N"
+role = "diff_pair"
+pair_mate = "/vme_interface/TTC_DATA1_P"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/TTC_DATA1_P"
+role = "diff_pair"
+pair_mate = "/vme_interface/TTC_DATA1_N"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/VMEPX_USERIO_A.IO14"
+role = "high_speed_bus"
+bus_group = "VMEPX_USERIO_A"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/VMEPX_USERIO_A.IO22"
+role = "high_speed_bus"
+bus_group = "VMEPX_USERIO_A"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/VMEPX_USERIO_A.IO24"
+role = "high_speed_bus"
+bus_group = "VMEPX_USERIO_A"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/VMEPX_USERIO_A.IO5"
+role = "high_speed_bus"
+bus_group = "VMEPX_USERIO_A"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/VMEPX_USERIO_A.IO9"
+role = "high_speed_bus"
+bus_group = "VMEPX_USERIO_A"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.A1"
+role = "high_speed_bus"
+bus_group = "VMEPX.A"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.A10"
+role = "high_speed_bus"
+bus_group = "VMEPX.A"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.A11"
+role = "high_speed_bus"
+bus_group = "VMEPX.A"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.A12"
+role = "high_speed_bus"
+bus_group = "VMEPX.A"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.A13"
+role = "high_speed_bus"
+bus_group = "VMEPX.A"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.A14"
+role = "high_speed_bus"
+bus_group = "VMEPX.A"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.A15"
+role = "high_speed_bus"
+bus_group = "VMEPX.A"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.A16"
+role = "high_speed_bus"
+bus_group = "VMEPX.A"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.A17"
+role = "high_speed_bus"
+bus_group = "VMEPX.A"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.A18"
+role = "high_speed_bus"
+bus_group = "VMEPX.A"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.A19"
+role = "high_speed_bus"
+bus_group = "VMEPX.A"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.A2"
+role = "high_speed_bus"
+bus_group = "VMEPX.A"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.A20"
+role = "high_speed_bus"
+bus_group = "VMEPX.A"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.A21"
+role = "high_speed_bus"
+bus_group = "VMEPX.A"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.A22"
+role = "high_speed_bus"
+bus_group = "VMEPX.A"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.A23"
+role = "high_speed_bus"
+bus_group = "VMEPX.A"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.A24"
+role = "high_speed_bus"
+bus_group = "VMEPX.A"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.A25"
+role = "high_speed_bus"
+bus_group = "VMEPX.A"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.A26"
+role = "high_speed_bus"
+bus_group = "VMEPX.A"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.A27"
+role = "high_speed_bus"
+bus_group = "VMEPX.A"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.A28"
+role = "high_speed_bus"
+bus_group = "VMEPX.A"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.A29"
+role = "high_speed_bus"
+bus_group = "VMEPX.A"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.A3"
+role = "high_speed_bus"
+bus_group = "VMEPX.A"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.A30"
+role = "high_speed_bus"
+bus_group = "VMEPX.A"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.A31"
+role = "high_speed_bus"
+bus_group = "VMEPX.A"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.A4"
+role = "high_speed_bus"
+bus_group = "VMEPX.A"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.A5"
+role = "high_speed_bus"
+bus_group = "VMEPX.A"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.A6"
+role = "high_speed_bus"
+bus_group = "VMEPX.A"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.A7"
+role = "high_speed_bus"
+bus_group = "VMEPX.A"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.A8"
+role = "high_speed_bus"
+bus_group = "VMEPX.A"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.A9"
+role = "high_speed_bus"
+bus_group = "VMEPX.A"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.AM0"
+role = "high_speed_bus"
+bus_group = "VMEPX.CTRL"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.AM1"
+role = "high_speed_bus"
+bus_group = "VMEPX.CTRL"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.AM2"
+role = "high_speed_bus"
+bus_group = "VMEPX.CTRL"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.AM3"
+role = "high_speed_bus"
+bus_group = "VMEPX.CTRL"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.AM4"
+role = "high_speed_bus"
+bus_group = "VMEPX.CTRL"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.AM5"
+role = "high_speed_bus"
+bus_group = "VMEPX.CTRL"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.AS_N"
+role = "high_speed_bus"
+bus_group = "VMEPX.CTRL"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.BERR_N"
+role = "high_speed_bus"
+bus_group = "VMEPX.CTRL"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.BG3IN"
+role = "signal"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.BG3OUT"
+role = "signal"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.BR3"
+role = "signal"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.D0"
+role = "high_speed_bus"
+bus_group = "VMEPX.D"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.D1"
+role = "high_speed_bus"
+bus_group = "VMEPX.D"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.D10"
+role = "high_speed_bus"
+bus_group = "VMEPX.D"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.D11"
+role = "high_speed_bus"
+bus_group = "VMEPX.D"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.D12"
+role = "high_speed_bus"
+bus_group = "VMEPX.D"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.D13"
+role = "high_speed_bus"
+bus_group = "VMEPX.D"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.D14"
+role = "high_speed_bus"
+bus_group = "VMEPX.D"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.D15"
+role = "high_speed_bus"
+bus_group = "VMEPX.D"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.D16"
+role = "high_speed_bus"
+bus_group = "VMEPX.D"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.D17"
+role = "high_speed_bus"
+bus_group = "VMEPX.D"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.D18"
+role = "high_speed_bus"
+bus_group = "VMEPX.D"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.D19"
+role = "high_speed_bus"
+bus_group = "VMEPX.D"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.D2"
+role = "high_speed_bus"
+bus_group = "VMEPX.D"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.D20"
+role = "high_speed_bus"
+bus_group = "VMEPX.D"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.D21"
+role = "high_speed_bus"
+bus_group = "VMEPX.D"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.D22"
+role = "high_speed_bus"
+bus_group = "VMEPX.D"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.D23"
+role = "high_speed_bus"
+bus_group = "VMEPX.D"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.D24"
+role = "high_speed_bus"
+bus_group = "VMEPX.D"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.D25"
+role = "high_speed_bus"
+bus_group = "VMEPX.D"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.D26"
+role = "high_speed_bus"
+bus_group = "VMEPX.D"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.D27"
+role = "high_speed_bus"
+bus_group = "VMEPX.D"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.D28"
+role = "high_speed_bus"
+bus_group = "VMEPX.D"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.D29"
+role = "high_speed_bus"
+bus_group = "VMEPX.D"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.D3"
+role = "high_speed_bus"
+bus_group = "VMEPX.D"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.D30"
+role = "high_speed_bus"
+bus_group = "VMEPX.D"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.D31"
+role = "high_speed_bus"
+bus_group = "VMEPX.D"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.D4"
+role = "high_speed_bus"
+bus_group = "VMEPX.D"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.D5"
+role = "high_speed_bus"
+bus_group = "VMEPX.D"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.D6"
+role = "high_speed_bus"
+bus_group = "VMEPX.D"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.D7"
+role = "high_speed_bus"
+bus_group = "VMEPX.D"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.D8"
+role = "high_speed_bus"
+bus_group = "VMEPX.D"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.D9"
+role = "high_speed_bus"
+bus_group = "VMEPX.D"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.DS0_N"
+role = "high_speed_bus"
+bus_group = "VMEPX.CTRL"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.DS1_N"
+role = "high_speed_bus"
+bus_group = "VMEPX.CTRL"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.DTACK_N"
+role = "high_speed_bus"
+bus_group = "VMEPX.CTRL"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.GA0"
+role = "reset_strap"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.GA1"
+role = "reset_strap"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.GA2"
+role = "reset_strap"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.GA3"
+role = "reset_strap"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.GA4"
+role = "reset_strap"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.GAP"
+role = "reset_strap"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.IACKIN_N"
+role = "signal"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.IACKOUT_N"
+role = "signal"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.IACK_N"
+role = "signal"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.IRQ_N1"
+role = "signal"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.IRQ_N2"
+role = "signal"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.IRQ_N3"
+role = "signal"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.IRQ_N4"
+role = "signal"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.IRQ_N5"
+role = "signal"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.IRQ_N6"
+role = "signal"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.IRQ_N7"
+role = "signal"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.LWORD_N"
+role = "high_speed_bus"
+bus_group = "VMEPX.CTRL"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.RETRY_N"
+role = "high_speed_bus"
+bus_group = "VMEPX.CTRL"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.SYSCLK"
+role = "clock"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.SYSRESET"
+role = "reset_strap"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.TCK"
+role = "clock"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.TDI"
+role = "signal"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.TDO"
+role = "signal"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.TMS"
+role = "signal"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.TRST"
+role = "reset_strap"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_buffers_addr/VMEPX.WRITE_N"
+role = "high_speed_bus"
+bus_group = "VMEPX.CTRL"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_p1_p2/VMEPX.ACFAIL"
+role = "signal"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_p1_p2/VMEPX.BBSY"
+role = "signal"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_p1_p2/VMEPX.BCLR"
+role = "signal"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_p1_p2/VMEPX.BG0IN"
+role = "signal"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_p1_p2/VMEPX.BG1IN"
+role = "signal"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_p1_p2/VMEPX.BG2IN"
+role = "signal"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_p1_p2/VMEPX.BR0"
+role = "signal"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_p1_p2/VMEPX.BR1"
+role = "signal"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_p1_p2/VMEPX.BR2"
+role = "signal"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_p1_p2/VMEPX.SERA"
+role = "signal"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_p1_p2/VMEPX.SERB"
+role = "signal"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/vme_interface/vme_p1_p2/VMEPX.SYSFAIL"
+role = "signal"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "GNDA"
+role = "ground"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(C299-Pad1)"
+role = "switch_node"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(D44A-COMAC)"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(IC109-B5)"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(IC119-A)"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(IC121-IN+)"
+role = "diff_pair"
+pair_mate = "Net-(IC121-IN-)"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(IC121-IN-)"
+role = "diff_pair"
+pair_mate = "Net-(IC121-IN+)"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(IC123-1B4)"
+role = "high_speed_bus"
+bus_group = "HWBYTE.L1"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(IC127-1Y)"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(IC132-4Y)"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(IC133-4Y)"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(IC40-RT{slash}CLK)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(IC62-3Y)"
+role = "high_speed_bus"
+bus_group = "PP_OUT"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(IC83-A)"
+role = "high_speed_bus"
+bus_group = "FP_IO"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(J5-RS0)"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(LD2-C)"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(OSC4-VDD)"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(T55-D)"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(T9-D)"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "VTT_DDR4-PS"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"

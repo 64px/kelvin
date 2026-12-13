@@ -110,7 +110,9 @@ pub fn finished(s: &mut State) {
     let output = std::mem::take(&mut s.last_output);
     let routed = output["routed"].as_u64().unwrap_or(0);
     let failed: Vec<Value> = output["failed"].as_array().cloned().unwrap_or_default();
-    let skipped_count = output["skipped"].as_array().map_or(0, Vec::len);
+    let entries = output["skipped"].as_array().map_or(&[][..], Vec::as_slice);
+    let excluded = entries.iter().filter(|entry| entry["reason"] == "skipped by you").count();
+    let skipped_count = entries.len() - excluded;
     let stopped = output["cancelled"].as_bool().unwrap_or(false);
     let not_tried = output["not_tried_count"].as_u64().unwrap_or(0);
     let card_rows = autoroute_card::rows_of(&output);
@@ -127,12 +129,15 @@ pub fn finished(s: &mut State) {
         }
         return;
     }
-    let text = match (routed, skipped_count) {
+    let mut text = match (routed, skipped_count) {
         (0, 0) => "Nothing to route for the selection.".to_string(),
         (0, count) => format!("{count} connections end in a copper zone: add a via or a track to the pour."),
         (routed, 0) => format!("{routed} connections routed."),
         (routed, count) => format!("{routed} connections routed. {count} end in a copper zone."),
     };
+    if excluded > 0 {
+        text.push_str(&format!(" {excluded} skipped by you."));
+    }
     s.say(Kind::Info, "Autoroute", text);
 }
 

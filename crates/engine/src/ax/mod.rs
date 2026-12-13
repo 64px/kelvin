@@ -13,7 +13,7 @@ mod measure;
 mod names;
 mod narrow;
 mod reference;
-mod region;
+pub(crate) mod region;
 mod saved;
 pub mod review;
 mod scene;
@@ -44,8 +44,7 @@ pub use find::{Around, Cell, DEFAULT_LIMIT, DEFAULT_RADIUS_MM, Found, Glob, Kind
 pub use handles::handle;
 pub use library::{FootprintCard, Hit, LibHits, LibList, LibRow, ModelRow, LibPadRow, Pick, PinRow, SymbolCard, find_cards, footprint_card, libraries_list, pick, symbol_card};
 pub use measure::{Coverage, Gap, Named, Neck, TrackWidths};
-pub use names::{Names, SymbolAt, id_of};
-pub(crate) use names::pad_label;
+pub use names::{Names, SymbolAt, id_of, pad_label};
 pub use reference::{Doc, DocArg, engine_docs, recipe_for, search, unknown_name};
 pub use review::{Evidence, Finding, Review, ReviewArgs, RubricRow, Severity};
 pub use units::facade_lengths;

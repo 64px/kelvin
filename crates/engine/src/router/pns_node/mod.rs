@@ -419,6 +419,10 @@ impl<'r> World<'r> {
         resolver.clearance(a, Some(b), use_clearance_epsilon)
     }
 
+    pub fn max_clearance(&self, node: NodeId) -> i32 {
+        self.node(node).max_clearance
+    }
+
     pub fn set_max_clearance(&mut self, node: NodeId, clearance: i32) {
         self.node_mut(node).max_clearance = clearance;
     }

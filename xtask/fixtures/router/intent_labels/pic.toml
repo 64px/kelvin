@@ -1,0 +1,115 @@
+board = "pic"
+split = "dev"
+net_count = 34
+reviewed_by = "unreviewed"
+
+# U2 buffers the clock between the PC and the programming sockets.
+# The switched 13 V programming supply reaches MCLR through R18.
+
+[[labels]]
+net = "/CLOCK-RB6"
+role = "clock"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/PC-CLOCK-OUT"
+role = "clock"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/VPP{slash}MCLR"
+role = "reset_strap"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/pic_sockets/VCC_PIC"
+role = "power"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "GND"
+role = "ground"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(C5-Pad1)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(D1-A)"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(D1-K)"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(D10-A)"
+role = "switch_node"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(D6-A)"
+role = "clock"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(Q2-C)"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(R13-Pad1)"
+role = "clock"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(R15-Pad1)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(R16-Pad1)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U4-FB+)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U4-Vc)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "VCC"
+role = "power"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "VPP"
+role = "power"
+source = "schematic"
+reviewed_by = "unreviewed"

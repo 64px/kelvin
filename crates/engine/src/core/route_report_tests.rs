@@ -15,7 +15,7 @@ use super::job::{Job, Phase};
 use super::pcb_route::RouterInputs;
 use super::pcb_route_auto::{AUTOROUTE, Entry, Plan, Routed, rippable};
 use super::pcb_route_close::read_spec;
-use super::pcb_route_field::{Request, TileStore, WorldStamp, search};
+use super::pcb_route_field::{Request, TileStore, search};
 use super::pcb_tests::call;
 use super::route_critic_tests::{on_disk, run_with};
 use super::route_inputs_tests::a_pad_outside_a_poured_zone;
@@ -41,7 +41,7 @@ fn a_stop_inside_a_search_ends_it_within_one_batch_of_expansions() {
     let net = board.find_net_by_name("N").unwrap();
     let job = Job::default();
     job.cancel();
-    let request = Request { job: &job, world: WorldStamp::of(&[]), no_via: &|_| true, net: net_handle(net), partner: None, from: V2::new(96_000_000, 100_000_000), to: V2::new(104_000_000, 100_000_000), source: vec![F_CU], target: vec![F_CU], layers: vec![F_CU], width: 800_000, diameter: 600_000, drill: 300_000, vias: false, via_cost: 0, at_end: &|_| false, own: None, bias: None };
+    let request = Request { keepouts:None, experiment: Default::default(), plane: None, job: &job, no_via: &|_| true, net: net_handle(net), partner: None, from: V2::new(96_000_000, 100_000_000), to: V2::new(104_000_000, 100_000_000), source: vec![F_CU], target: vec![F_CU], layers: vec![F_CU], width: 800_000, diameter: 600_000, drill: 300_000, vias: false, via_cost: 0, at_end: &|_| false, own: None, area: None, allows: None, bias: None };
     let Err(blocked) = search(&mut tool, &request, false, &[], &mut TileStore::default()) else { panic!("the walls leave no room") };
     assert!(blocked.cancelled);
     assert!(blocked.work.expanded <= 4096, "{}", blocked.work.expanded);
@@ -233,7 +233,7 @@ fn a_merge_skips_and_reports_a_change_that_names_a_missing_item() {
     let missing = Kiid::random();
     let changed = segment((101_000_000, 101_000_000), (102_000_000, 101_000_000));
     let kept = segment((101_000_000, 103_000_000), (102_000_000, 103_000_000));
-    engine.pending_autoroute = Some(Routed { changes: vec![BoardChange::Remove(missing), BoardChange::Modify(changed.clone()), add(&kept)], entries: Vec::new(), shoved: false, output: json!({}) });
+    engine.pending_autoroute = Some(std::sync::Arc::new(super::Autorouted { of: engine.stamp(), dry_run: false, routed: Routed { repair: None, changes: vec![BoardChange::Remove(missing), BoardChange::Modify(changed.clone()), add(&kept)], entries: Vec::new(), shoved: false, output: json!({}) } }));
     let output = engine.apply_batch(&[call("board.merge_autorouted", json!({}))]).unwrap().output.remove(0);
     assert_eq!(output["not_applied"], json!([missing.to_string(), changed.uuid().to_string()]));
     assert!(engine.design().pcb().tracks.iter().any(|track| track.uuid() == kept.uuid()));
@@ -245,7 +245,7 @@ fn a_stopped_job_still_refills_the_zones_around_the_merged_routes() {
     engine.apply_batch(&[call("zone.fill", json!({}))]).unwrap();
     let before = engine.design().pcb().zones[0].fills.clone();
     let track = segment((105_000_000, 105_000_000), (115_000_000, 105_000_000));
-    engine.pending_autoroute = Some(Routed { changes: vec![add(&track)], entries: Vec::new(), shoved: false, output: json!({}) });
+    engine.pending_autoroute = Some(std::sync::Arc::new(super::Autorouted { of: engine.stamp(), dry_run: false, routed: Routed { repair: None, changes: vec![add(&track)], entries: Vec::new(), shoved: false, output: json!({}) } }));
     engine.run_job().cancel();
     engine.apply_batch(&[call("board.merge_autorouted", json!({}))]).unwrap();
     assert_ne!(engine.design().pcb().zones[0].fills, before);

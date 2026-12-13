@@ -19,10 +19,10 @@ const COUPLED_GAP_MM: f64 = 0.6;
 const COUPLED_STEP_MM: f64 = 0.25;
 const DRIVER_MIN_PADS: usize = 4;
 
-fn is_crystal(footprint: &Footprint, rails: &Rails) -> bool {
+pub(crate) fn is_crystal(footprint: &Footprint, rails: &Rails) -> bool {
     let library = footprint.fpid.format().to_ascii_lowercase();
     let named = matches!(letters(footprint.reference()).as_str(), "Y" | "X" | "XTAL") || library.contains("crystal");
-    named && !library.contains("oscillator") && footprint.pads.iter().filter(|pad| !pad.number.is_empty()).count() <= 4 && !footprint.pads.iter().any(|pad| rails.is_power(pad.net))
+    named && !library.contains("oscillator") && (2..=4).contains(&footprint.pads.iter().map(|pad| pad.number.as_str()).filter(|n| !n.is_empty()).collect::<BTreeSet<_>>().len()) && !footprint.pads.iter().any(|pad| rails.is_power(pad.net))
 }
 
 fn hull_area_mm2(points: &[V2]) -> f64 {
@@ -124,7 +124,7 @@ pub fn interface_of(name: &str) -> Interface {
     }
 }
 
-fn limit_of(interface: Interface) -> Option<(f64, &'static str)> {
+pub(crate) fn limit_of(interface: Interface) -> Option<(f64, &'static str)> {
     match interface {
         Interface::Usb2 => Some((USB2_SKEW_MM, "USB 2.0, TI SPRAAR7J")),
         Interface::Serial => Some((SERIAL_SKEW_MM, "high-speed serial, TI SPRAAR7J")),

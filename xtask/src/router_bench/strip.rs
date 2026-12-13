@@ -24,11 +24,17 @@ pub(crate) fn strip_copper(engine: &mut Engine, nets: Option<&BTreeSet<i32>>) ->
     Ok(())
 }
 
-pub(super) fn nudge(engine: &mut Engine, reference: &str, dx_nm: i64) -> Result<(), String> {
+pub(super) fn nudge(engine: &mut Engine, reference: &str, dx_nm: i64, rotate: bool) -> Result<(), String> {
     let board = engine.design().pcb();
     let found = board.footprints.iter().find(|footprint| footprint.reference() == reference).ok_or_else(|| format!("the board has no footprint {reference}"))?;
     let id = found.uuid.to_string();
-    apply(engine, "item.move", json!({ "ids": [id], "dx": dx_nm })).map(drop)
+    if dx_nm != 0 {
+        apply(engine, "item.move", json!({ "ids": [id], "dx": dx_nm }))?;
+    }
+    if rotate {
+        apply(engine, "board_item.rotate", json!({ "ids": [id], "angle": 90 }))?;
+    }
+    Ok(())
 }
 
 #[derive(Default)]

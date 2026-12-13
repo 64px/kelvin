@@ -163,3 +163,31 @@ fn autoroute_selected(commit: &mut Commit, args: &Args) -> Result<(), CommandErr
     commit.output(json!({ "routed": routed, "failed": failed }));
     Ok(())
 }
+
+pub(super) const AUTOROUTE_INTENT: QueryDef = QueryDef {
+    name: "board.autoroute_intent",
+    effects: &[],
+    scope: ReadScope::Board,
+    title: "Inspect routing intent",
+    description: "Read net roles, evidence, routing order and constraints before routing. Results are ordered by net name.",
+    args: &[
+        ArgDef::new("nets", ArgKind::Texts, "Restrict the table to these net names."),
+        ArgDef::new("intent_overrides", ArgKind::Json, "Array of per-net role, routing and sizing overrides."),
+        ArgDef::new("only_non_signal", ArgKind::Bool, "Omit plain signals.").default("true"),
+        ArgDef::new("limit", ArgKind::Integer, "Maximum nets per page.").default("50"),
+        ArgDef::new("cursor", ArgKind::Text, "Continue from next_cursor."),
+        ArgDef::new("scope", ArgKind::Text, "Read the open board.").values(&["board"]),
+        ArgDef::new("full", ArgKind::Bool, "Raise the page size from 8 to 32 KiB.").default("false"),
+    ],
+    run: autoroute_intent,
+};
+
+fn autoroute_intent(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
+    let design = engine.design();
+    if design.board.is_none() {
+        return Err(CommandError::Refused("the design has no board".into()));
+    }
+    let inputs = super::pcb_route::RouterInputs::of(design, engine.project.as_ref(), None, None);
+    let intent = super::pcb_route_intent::DesignIntent::read(design, &inputs, args)?.expect("intent is enabled for its query");
+    intent.page(design.pcb(), args)
+}

@@ -307,7 +307,7 @@ fn not_routed_section(s: &State, review: &AutorouteReview) -> Option<El> {
     }
     if let Some(entries) = output["skipped"].as_array() {
         for (index, entry) in entries.iter().enumerate() {
-            rows.push(open_row(s, format!("autoroute-not-routed-skipped-{index}"), entry["net"].as_str().unwrap_or_default().to_owned(), format!("{} to {}", entry["from_name"].as_str().unwrap_or_default(), entry["to_name"].as_str().unwrap_or_default()), "ends in a copper zone".to_string(), true, fly_point, index));
+            rows.push(open_row(s, format!("autoroute-not-routed-skipped-{index}"), entry["net"].as_str().unwrap_or_default().to_owned(), format!("{} to {}", entry["from_name"].as_str().unwrap_or_default(), entry["to_name"].as_str().unwrap_or_default()), entry["reason"].as_str().unwrap_or("ends in a copper zone").to_owned(), true, fly_point, index));
         }
     }
     if let Some(entries) = output["not_tried"].as_array() {
@@ -355,7 +355,7 @@ fn checks_section(s: &State, review: &AutorouteReview) -> El {
         .enumerate()
         .map(|(index, entry)| {
             let code = entry["code"].as_str().unwrap_or_default();
-            let title = DrcCode::from_settings_key(code).map_or_else(|| code.to_string(), |code| code.title().to_string());
+            let title = DrcCode::from_settings_key(code).map_or_else(|| if code == "zones_filled_before_search" { "Zones filled before routing".into() } else { code.to_string() }, |code| code.title().to_string());
             row().key(format!("autoroute-warning-{index}"))
                 .min_h(space::ROW_H)
                 .px(8.0)
@@ -371,9 +371,15 @@ fn checks_section(s: &State, review: &AutorouteReview) -> El {
         .collect();
     let verified = &output["verified"];
     if !verified["full_check"].as_bool().unwrap_or(false) {
-        let codes: Vec<&str> = verified["not_checked_in_search"].as_array().map_or_else(Vec::new, |codes| codes.iter().take(4).filter_map(|code| code.as_str()).collect());
+        let codes: Vec<_> = verified["not_checked_in_search"].as_array().into_iter().flatten()
+            .filter_map(Value::as_str)
+            .map(|key| match DrcCode::from_settings_key(key) {
+                Some(code) => code.title(),
+                None => key,
+            })
+            .collect();
         if !codes.is_empty() {
-            rows.push(row().px(8.0).py(4.0).child(text(format!("Not checked: {}", codes.join(", "))).font(ty::LABEL).color(c.ink).wrap()));
+            rows.push(row().px(8.0).py(4.0).child(text(format!("Not checked: {}", codes.join(", "))).font(ty::LABEL).color(c.ink).min_w(0.0).grow(1.0).wrap()));
         }
     } else if warnings.is_empty() {
         rows.push(row().px(8.0).py(4.0).child(text("No new violation in any rule".to_string()).font(ty::LABEL).color(c.ink)));
@@ -445,7 +451,7 @@ pub(super) fn keep(s: &mut State) {
     if s.tools.autoroute.review.as_ref().is_none_or(|review| review.ticked.is_empty()) {
         return;
     }
-    let review = s.tools.autoroute.review.take().unwrap();
+    let mut review = s.tools.autoroute.review.take().unwrap();
     let (vias, _) = ticked_stats(&review);
     let rows = route_rows(&review);
     let ticked_rows = rows.iter().filter(|row| row_ticked(&review, row)).count();
@@ -458,6 +464,10 @@ pub(super) fn keep(s: &mut State) {
     }
     let args = if all_kept { json!({}) } else { json!({ "nets": ticked }) };
     if !super::route::apply_autoroute(s, Call { command: "board.merge_autorouted".into(), args }) {
+        if let Some(done) = s.engine.as_mut().and_then(|engine| engine.take_back_autorouted()) {
+            review.done = done;
+            s.tools.autoroute.review = Some(review);
+        }
         return;
     }
     let output = std::mem::take(&mut s.last_output);

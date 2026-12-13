@@ -170,6 +170,14 @@ impl RouterTool {
         self.iface().size_choice().clone()
     }
 
+    pub fn set_track_width(&mut self, width: i32) {
+        self.with(|_, router, _| {
+            let mut sizes = router.sizes().clone();
+            (sizes.track_width, sizes.track_width_is_explicit) = (width, true);
+            router.update_sizes(&sizes);
+        });
+    }
+
     pub fn layer_pairs(&self) -> LayerPairSettings {
         self.state.layer_pairs.clone()
     }
@@ -312,6 +320,10 @@ impl RouterTool {
         self.with(|iface, _, _| iface.hole_to_hole_min())
     }
 
+    pub fn max_clearance(&mut self) -> i32 {
+        self.with(|_, router, _| router.get_world().max_clearance(super::pns_node::World::ROOT))
+    }
+
     pub fn min_clearance(&mut self) -> i32 {
         self.with(|iface, _, _| iface.min_clearance())
     }
@@ -320,8 +332,8 @@ impl RouterTool {
         self.with(|_, router, _| router.update_sizes(&super::pns_sizes_settings::SizesSettings::default()));
     }
 
-    pub fn keep_vias_at_board_minimum(&mut self) {
-        self.with(|_, _, state| state.vias_at_least_board_minimum = true);
+    pub fn keep_vias_at_board_minimum(&mut self, keep: bool) {
+        self.with(|_, _, state| state.vias_at_least_board_minimum = keep);
     }
 
     pub fn reset_session(&mut self, size_choice: SizeChoice, layer_pairs: LayerPairSettings, settings: super::pns_routing_settings::RoutingSettings) {

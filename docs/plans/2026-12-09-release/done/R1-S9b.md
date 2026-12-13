@@ -1,0 +1,14 @@
+# R1-S9b Manufacturing margins and via placement
+Lane: R-2   Model: Astra 6.3   Branch: int/R-2   Commit: a66ff021c
+Files changed: 13, led by pcb_route_auto/dfm, pcb_route_field, pcb_route_auto/power, router_bench/score and router-targets.tsv.
+Steps done: initial implementation of clearance shifts, short necks, keepout costs, via movement, metrics and ledger. Open: test mutations, engine versus scorer gaps, timing and board results.
+Anchors: field and site choice charge six steps for silk and eight for mounting holes. The via trial moves both legs and keeps the pad and connector bans. The short entry uses the same cut function as power routing. The margin index uses pad polygons and copper radii by layer.
+Ran: no proof on this code yet. The active PC binary predates it.
+Tests added: three cases awaiting mutation proof. Further checks needed for via relocation and foreign fills.
+Scenes: none.
+Deviations: margin edits apply only to interior segments. Candidates are sorted by gap within one entry. The ledger compares the p10 difference with zero. ECC83 has zero designer vias so its existing zero-via count gate applies. Pic and sonde also have via ratio gates.
+Unsure about: cost on large boards, coverage of mixed-width branches, and geometry of entries to small parts.
+Lead's verdict: open.
+
+ff3b3f9e2 adds tried, applied, undone and median ratios before and after on eligible nets. Protects other connections at a via and pads approached by a margin edit. No result yet.
+b8898d50f. Margin step, split, silk penalty and pad ban mutations failed in r2-dfm-red.log and r2-dfm-guards-red.log. Restored r2-dfm-guards-green.log passed 28/28. The silk via moved both legs to the nearest 0.1 mm grid site. The pad centre remained forbidden.
