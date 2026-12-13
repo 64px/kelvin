@@ -136,14 +136,8 @@ Produce PCB")),
     ("parts-search", |s| chooser_online::scene(s, "AMS1117-3.3", false, true)),
     ("parts-offline", |s| chooser_online::scene(s, "C7777777", false, true)),
     ("parts-search-dark", stage::parts_search_dark),
-    ("parts-offline-dark", |s| {
-        chooser_online::scene(s, "C7777777", false, true);
-        s.show_appearance_of_app(crate::theme::Appearance::Cold);
-    }),
-    ("parts-imported-dark", |s| {
-        chooser_online::scene(s, "C900001", false, true);
-        s.show_appearance_of_app(crate::theme::Appearance::Cold);
-    }),
+    ("parts-offline-dark", |s| stage::dark(s, |s| chooser_online::scene(s, "C7777777", false, true))),
+    ("parts-imported-dark", |s| stage::dark(s, |s| chooser_online::scene(s, "C900001", false, true))),
     ("chooser-columns", |s| {
         chooser::scene(s, "resistor", false);
         s.run(Action::SelectLibTreeColumns);
@@ -289,10 +283,7 @@ Produce PCB")),
     }),
     ("toast-long-title", |s| s.say(Kind::HiddenEdit { undo: true }, "Update or change footprints from the library", "2 items changed.")),
     ("toast-action", |s| s.say_with_action("Fabrication files written", "12 files in fab/.", ("Open project folder", keymap::Action::BrowseProject))),
-    ("hotkey-feedback", |s| {
-        s.ui.common.input_hotkey_feedback = true;
-        s.run(Action::MagneticSnapAllLayers);
-    }),
+    ("hotkey-feedback", stage::hotkey_feedback),
     ("dialog-applying", palette::form_apply::scene_applying),
     ("zone-manager", |s| {
         overlapping_zones(s);
@@ -422,8 +413,8 @@ Produce PCB")),
         palette::form::check(s);
     }),
     ("board-group-entered", stage::board_group_entered),
-    ("footprint-wizard", |s| footprint_wizard_scene(s, false)),
-    ("footprint-wizard-page-2", |s| footprint_wizard_scene(s, true)),
+    ("footprint-wizard", |s| stage::footprint_wizard_scene(s, false)),
+    ("footprint-wizard-page-2", |s| stage::footprint_wizard_scene(s, true)),
     ("footprint-checker", footprint_editor::scenes::checker),
     ("footprint-checker-chosen", footprint_editor::scenes::checker_chosen),
     ("outset-error", |s| dialog_scene(s, Action::OutsetItems, &[("width", "0")], &["round_to_grid"])),
@@ -524,6 +515,9 @@ Produce PCB")),
     ("proposal", stage::propose_move),
     ("agent-bar", agentbar::scenes::bar),
     ("agent-bar-empty", agentbar::scenes::empty),
+    ("agent-bar-none", agentbar::scenes::none),
+    ("agent-bar-first-use", agentbar::scenes::first_use),
+    ("agent-offer-toast", agentbar::scenes::offer),
     ("agent-bar-no-project", agentbar::scenes::no_project),
     ("agent-ghost", agentbar::scenes::ghost),
     ("agent-bar-waiting", agentbar::scenes::waiting),
@@ -1011,6 +1005,19 @@ Produce PCB")),
         s.ui.symbol_editor.base.params.appearance_color_theme = "_builtin_classic".into();
         s.rebuild_symbol(true);
     }),
+    ("welcome-newer-kicad", crate::first_run::newer::scene),
+    ("preferences-first-run", crate::preferences::scenes::first_run),
+    ("board-empty", |s| super::stage::empty_scene(s, false)),
+    ("board-empty-with-schematic", |s| super::stage::empty_scene(s, true)),
+    ("chooser-no-results", |s| chooser::scene(s, "xyz-no-library-result", false)),
+    ("ai-off-main", crate::ai_switch::off_scene),
+    ("ai-on-main", |s| {
+        s.ui.palette_open = true;
+        s.ui.query = TextEdit::new("agent");
+    }),
+    ("ai-off-preferences", crate::ai_switch::preferences_scene),
+    ("ai-turn-off-confirm", crate::ai_switch::confirm_scene),
+    ("preferences-agents", crate::connect_agents::scene),
     ("preferences-symbol-colors", crate::preferences::scenes::symbol_colors),
     ("preferences-theme-files", crate::preferences::scenes::theme_files),
     ("new-symbol", |s| {
@@ -1224,28 +1231,14 @@ Produce PCB")),
         setup_page(s, Action::SchematicSetup, "Field Name Templates");
         crate::setup::scene_field_names_space(s);
     }),
-    ("appearance-dark", |s| {
-        s.ui.view = View::Board;
-        s.show_appearance_of_app(crate::theme::Appearance::Cold);
-    }),
-    ("appearance-dark-sheet", |s| {
-        s.set_view(View::Schematic);
-        s.show_appearance_of_app(crate::theme::Appearance::Cold);
-    }),
-    ("appearance-dark-dialog", |s| {
-        crate::board_statistics::scenes::open(s);
-        s.show_appearance_of_app(crate::theme::Appearance::Cold);
-    }),
-    ("appearance-dark-3d", |s| {
-        s.run(Action::View3d);
-        s.show_appearance_of_app(crate::theme::Appearance::Cold);
-    }),
-    ("welcome-dark", |s| {
-        crate::project_manager::welcome::scene(s);
-        s.show_appearance_of_app(crate::theme::Appearance::Cold);
-    }),
+    ("appearance-dark", |s| stage::dark(s, |s| s.ui.view = View::Board)),
+    ("appearance-dark-sheet", |s| stage::dark(s, |s| s.set_view(View::Schematic))),
+    ("appearance-dark-dialog", |s| stage::dark(s, crate::board_statistics::scenes::open)),
+    ("appearance-dark-3d", |s| stage::dark(s, |s| { s.run(Action::View3d); })),
+    ("welcome-dark", |s| stage::dark(s, crate::project_manager::welcome::scene)),
     ("welcome", crate::project_manager::welcome::scene),
-    ("welcome-first-run", crate::project_manager::welcome::scene),
+    ("welcome-first-run", crate::project_manager::welcome::scene_first_run),
+    ("welcome-first-run-bare", crate::project_manager::welcome::scene_bare),
     ("manager", |s| crate::project_manager::scene(s, "manager")),
     ("manager-jobset-unsaved", |s| crate::project_manager::scene(s, "jobset-unsaved")),
     ("manager-files", |s| crate::project_manager::scene(s, "files")),
@@ -1273,7 +1266,7 @@ Produce PCB")),
     ("manager-clone-local", |s| crate::project_manager::scene(s, "clone-local")),
     ("manager-clone-error", |s| crate::project_manager::scene(s, "clone-error")),
     ("checks-sheet", |s| checks::scene(s, "sheet")),
-    ("gerber-empty", |s| s.ui.view = View::Gerber),
+    ("gerber-empty", stage::gerber_empty),
     ("collect-3d-models", |s| s.run(Action::CollectModels)),
     ("sheet-markers", |s| {
         s.set_view(View::Schematic);
@@ -1841,6 +1834,11 @@ Produce PCB")),
     ("first-run-2-replaces-entry", crate::first_run::scenes::replaces_entry),
     ("first-run-3-no-board", crate::first_run::scenes::no_board),
     ("first-run-opened", crate::first_run::scenes::opened),
+    ("first-run-opened-receipt", crate::first_run::scenes::opened_receipt),
+    ("first-run-checks-receipt", crate::first_run::scenes::checks_receipt),
+    ("open-slow", |s| super::stage::slow_scene(s, 3.0)),
+    ("open-slower", |s| super::stage::slow_scene(s, 12.0)),
+    ("open-old-format-notice", crate::receipt::old_format_scene),
     ("first-run-opened-no-ai", crate::first_run::scenes::opened_no_ai),
     ("first-run-none", crate::first_run::scenes::none),
     ("first-run-none-installed", crate::first_run::scenes::none_installed),

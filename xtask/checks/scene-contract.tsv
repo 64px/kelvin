@@ -722,3 +722,22 @@ selection	extra	matrix	U5 editor
 workspace-split	extra	matrix	U5 editor
 board-new	extra	matrix	U5 editor
 footprint-open	extra	matrix	U5 editor
+first-run-opened-receipt	design	none	The scene supplies its own project or has none.
+first-run-opened-receipt	grade	skip onboarding	The first-run review covers this screen.
+first-run-checks-receipt	design	none	The scene supplies its own project or has none.
+first-run-checks-receipt	grade	skip onboarding	The first-run review covers this screen.
+welcome-first-run-bare	design	none	The scene supplies its own project or has none.
+welcome-first-run-bare	grade	skip onboarding	The first-run review covers this screen.
+open-slow	design	none	The scene supplies its own project or has none.
+open-slow	grade	skip onboarding	The first-run review covers this screen.
+open-slower	design	none	The scene supplies its own project or has none.
+open-slower	grade	skip onboarding	The first-run review covers this screen.
+open-old-format-notice	design	none	The scene supplies its own project or has none.
+open-old-format-notice	grade	skip onboarding	The first-run review covers this screen.
+board-empty	design	none	The scene supplies its own project or has none.
+board-empty-with-schematic	design	none	The scene supplies its own project or has none.
+preferences-first-run	design	none	The scene supplies its own project or has none.
+welcome-newer-kicad	design	none	The scene supplies its own project or has none.
+preferences-agents	design	none	The scene supplies its own project or has none.
+ai-off-preferences	design	none	The scene supplies its own project or has none.
+ai-turn-off-confirm	design	none	The scene supplies its own project or has none.

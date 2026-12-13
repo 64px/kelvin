@@ -132,10 +132,10 @@ impl State {
             Surface::Nowhere | Surface::DialogReport | Surface::StatusChip | Surface::StatusJob | Surface::Hint => {}
             Surface::ToastOnce => {
                 let undo = matches!(kind, Kind::HiddenEdit { undo: true });
-                self.push_toast_kind(title, detail, undo, None, false, None);
+                self.push_toast_kind(title, detail, undo, None, false, None, None);
             }
             Surface::ToastSticky => {
-                self.push_toast_kind(title, detail, false, None, true, None);
+                self.push_toast_kind(title, detail, false, None, true, None, None);
             }
             Surface::StatusCaption => {
                 let text = if detail.is_empty() { title } else { format!("{title} {detail}") };
@@ -153,7 +153,7 @@ impl State {
             }
             Surface::StatusFlash => match mode_field(&title, &detail) {
                 Some(field) => self.ui.status_flash = Some((field, now)),
-                None => self.push_toast_kind(title, detail, false, None, false, None),
+                None => self.push_toast_kind(title, detail, false, None, false, None, None),
             },
         }
     }
@@ -171,7 +171,7 @@ impl State {
     }
 
     pub(crate) fn say_error(&mut self, issue: Explained) {
-        self.push_toast_kind(issue.title, issue.cause, false, issue.next, true, Some(issue.details));
+        self.push_toast_kind(issue.title, issue.cause, false, issue.next, true, Some(issue.details), None);
     }
 
     pub(crate) fn say_applied(&mut self, commands: &[&str], applied: Result<Option<(String, usize)>, String>) {
@@ -195,10 +195,14 @@ impl State {
     }
 
     pub(crate) fn say_with_action(&mut self, title: impl Into<String>, detail: impl Into<String>, action: (&'static str, Action)) {
-        self.push_toast_kind(title.into(), detail.into(), false, Some(action), false, None);
+        self.push_toast_kind(title.into(), detail.into(), false, Some(action), false, None, None);
     }
 
-    fn push_toast_kind(&mut self, title: String, detail: String, undo: bool, action: Option<(&'static str, Action)>, sticky: bool, details: Option<String>) {
+    pub(crate) fn toast_for(&mut self, title: impl Into<String>, detail: impl Into<String>, action: Option<(&'static str, Action)>, lifetime: f64) {
+        self.push_toast_kind(title.into(), detail.into(), false, action, false, None, Some(lifetime));
+    }
+
+    fn push_toast_kind(&mut self, title: String, detail: String, undo: bool, action: Option<(&'static str, Action)>, sticky: bool, details: Option<String>, lifetime: Option<f64>) {
         let id = self.ui.next_toast;
         self.ui.next_toast += 1;
         let now = self.ui.now;
@@ -218,6 +222,7 @@ impl State {
                 held: 0.0,
                 started: false,
                 announced: false,
+                lifetime,
             },
             now,
         );
@@ -543,6 +548,7 @@ mod tests {
             held: 0.0,
             started: false,
             announced: false,
+            lifetime: None,
         };
         let mut toasts: Vec<Toast> = Vec::new();
         toasts::push(&mut toasts, make(1, "First", false), 0.0);

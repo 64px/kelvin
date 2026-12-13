@@ -16,7 +16,7 @@ mod run;
 mod setup;
 mod sim;
 mod spec;
-mod stats;
+pub(crate) mod stats;
 mod suite;
 
 use std::fs;

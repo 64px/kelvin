@@ -1,6 +1,7 @@
 #[cfg(feature = "mem-probe")]
 mod kprobe;
 mod autosave;
+mod smoke;
 mod navlib;
 mod report_dialog;
 mod board_statistics;
@@ -48,6 +49,9 @@ mod kelvin_json;
 mod simulator;
 mod connect_agents;
 mod first_run;
+mod ai_switch;
+mod ledger;
+mod receipt;
 mod support;
 mod intro;
 mod theme;
@@ -70,6 +74,7 @@ struct ShellCompositor {
     canvas: CanvasCompositor<State>,
     viewer3d: Viewer3dGpu,
     drawn: bool,
+    smoke: Option<smoke::Smoke>,
     adapter: Option<(DeviceKey, u64)>,
 }
 
@@ -79,7 +84,7 @@ impl Compositor<State> for ShellCompositor {
     }
 
     fn animating(&self) -> bool {
-        self.canvas.animating()
+        self.smoke.is_some() || self.canvas.animating()
     }
 
     fn summary(&mut self, device: &wgpu::Device) -> Option<String> {
@@ -111,6 +116,9 @@ impl Compositor<State> for ShellCompositor {
         };
         self.adapter = Some((key, adapter));
         shell::after_frame(f.rt, adapter);
+        if let Some(smoke) = &mut self.smoke {
+            smoke.frame(f);
+        }
         #[cfg(feature = "mem-probe")]
         kprobe::frame(f.device);
         #[cfg(windows)]
@@ -135,6 +143,13 @@ fn main() {
         }
         return;
     }
+    if std::env::args_os().nth(1).is_some_and(|arg| arg == "--list-scenes") {
+        for (name, _) in shell::SCENES {
+            println!("{name}");
+        }
+        return;
+    }
+    let smoke = smoke::start();
     #[cfg(feature = "mem-probe")]
     kprobe::start();
     let _ = shell::STARTED.set(Instant::now());
@@ -156,7 +171,7 @@ fn main() {
     {
         let arguments: Vec<String> = std::env::args().collect();
         let paths: Vec<std::path::PathBuf> = arguments.iter().skip(1).filter(|argument| !argument.starts_with('-')).map(std::path::PathBuf::from).collect();
-        let helper = arguments.iter().any(|argument| matches!(argument.as_str(), "--scene" | "--snap" | "--new-drawing-sheet" | "--calculator")) || shell::gerbview::is_gerber_set(&paths);
+        let helper = smoke.is_some() || arguments.iter().any(|argument| matches!(argument.as_str(), "--scene" | "--snap" | "--new-drawing-sheet" | "--calculator")) || shell::gerbview::is_gerber_set(&paths);
         if !helper && !rune::single_instance("dev.kelvin.Kelvin") {
             return;
         }
@@ -187,6 +202,6 @@ fn main() {
         let handle = app.handle();
         app.on_window(shell::frame::window_hook(handle))
     };
-    let app = app.compositor(ShellCompositor { canvas: CanvasCompositor::new(shell::canvases, shell::workspace::parked_scenes), viewer3d: Viewer3dGpu::default(), drawn: false, adapter: None });
+    let app = app.compositor(ShellCompositor { canvas: CanvasCompositor::new(shell::canvases, shell::workspace::parked_scenes), viewer3d: Viewer3dGpu::default(), drawn: false, smoke, adapter: None });
     rune::run_windows(move |displays| [rune::WindowSpec::from_app("main", shell::frame::placed(app, saved, displays))]);
 }

@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 pub use clients::{Client, Link, Machine, Os, Seen, find_program, search_dirs, survey};
-pub use install::connect;
+pub use install::{Preview, connect, disconnect, preview};
 pub use picture::{Drawing, Picture, RenderArgs, Views};
 pub use reply::{Format, Out, Syntax, format_of, parse, syntax_of};
 pub use surface::{SCRIPTED, TOOLS, ToolDef};

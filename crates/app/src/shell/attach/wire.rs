@@ -3,7 +3,7 @@ use std::fs::OpenOptions;
 use std::io::{self, BufRead, BufReader, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -38,11 +38,17 @@ impl Event {
 pub struct Token {
     text: String,
     file: Option<PathBuf>,
+    port: u16,
+    closed: Arc<AtomicBool>,
 }
 
 impl Token {
     pub fn text(&self) -> &str {
         &self.text
+    }
+
+    pub(crate) fn lifetime(&self) -> std::sync::Weak<AtomicBool> {
+        Arc::downgrade(&self.closed)
     }
 
     pub fn remove(&self) {
@@ -57,6 +63,9 @@ impl Token {
 impl Drop for Token {
     fn drop(&mut self) {
         self.remove();
+        self.closed.store(true, Ordering::Release);
+        let address = ([127, 0, 0, 1], self.port).into();
+        let _ = TcpStream::connect_timeout(&address, Duration::from_millis(100));
     }
 }
 
@@ -147,25 +156,43 @@ pub fn listen(port: u16, folder: Option<&Path>, waker: Waker) -> io::Result<List
             false
         }
     });
-    let token = Arc::new(Token { text, file });
-    let expected: Arc<str> = token.text.as_str().into();
+    let closed = Arc::new(AtomicBool::new(false));
+    let stopping = closed.clone();
+    let expected: Arc<str> = text.as_str().into();
     let (send, events) = channel();
+    let token = Token { text, file, port, closed };
     std::thread::Builder::new().name("kelvin-attach".into()).spawn(move || {
         let open = Arc::new(AtomicUsize::new(0));
         let waiting = Waiting::default();
-        for (n, stream) in listener.incoming().flatten().enumerate() {
+        let mut connections = Vec::<std::sync::Weak<TcpStream>>::new();
+        for (n, incoming) in listener.incoming().enumerate() {
+            if stopping.load(Ordering::Acquire) {
+                break;
+            }
+            let Ok(stream) = incoming else { continue };
+            let Ok(active) = stream.try_clone().map(Arc::new) else { continue };
+            connections.retain(|socket| socket.strong_count() > 0);
+            connections.push(Arc::downgrade(&active));
             let session = n as u64 + 1;
             let Ok(held) = stream.try_clone() else { continue };
             waiting.add(session, held);
             let (send, waker, expected, open, waiting) = (send.clone(), waker.clone(), expected.clone(), open.clone(), waiting.clone());
             if let Err(error) = std::thread::Builder::new().name("kelvin-agent".into()).spawn(move || {
                 serve(session, stream, &expected, (&waiting, &open), &send, &waker);
+                drop(active);
                 waiting.leave(session);
             }) {
                 eprintln!("kelvin: `kelvin mcp --attach` cannot serve a connection, its thread did not start: {error}");
             }
         }
+        for socket in connections.into_iter().filter_map(|weak| weak.upgrade()) {
+            let _ = socket.shutdown(Shutdown::Both);
+        }
+        drop(listener);
+        drop(stopping);
+        waker();
     })?;
+    let token = Arc::new(token);
     Ok(Listening { port, token, events })
 }
 

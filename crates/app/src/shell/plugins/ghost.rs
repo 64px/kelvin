@@ -298,6 +298,9 @@ impl State {
                     Some(out) => super::agent::text(out.text(&report, &[])),
                     None => report,
                 }));
+                if reply.is_some() {
+                    crate::ledger::record(crate::ledger::Event::Agent { stage: "first_accepted".into() });
+                }
                 let changes = crate::shell::agent::changed(&applied.diff);
                 if let Some(shown) = &mut self.doc.agent.session
                     && shown.name == author_name && shown.activity == "Working" && !changes.is_empty()

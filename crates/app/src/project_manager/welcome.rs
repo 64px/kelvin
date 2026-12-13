@@ -2,16 +2,18 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::SystemTime;
 
+use kelvin_engine::project::paths::demo_project_in;
 use rune::{Cursor, El, Pixels, col, el, icon, row, spacer, text};
 use rune_kit::glyphs;
 
 use super::plate::{self, Facts};
 use super::wordmark::wordmark;
 use super::{Pane, Recent};
+use crate::shell::model::Units;
 use crate::shell::{State, frame};
 use crate::shell::chrome::{Cut, caps, keycaps};
 use crate::shell::keymap::Action;
-use crate::theme::{Colors, motion, radius, text as ty};
+use crate::theme::{Colors, motion, radius, step, text as ty};
 
 const COLUMN: f32 = 1056.0;
 const GUTTER: f32 = 32.0;
@@ -62,12 +64,15 @@ pub struct Card {
 pub struct Welcome {
     pub cards: Vec<Card>,
     pub demos_installed: bool,
+    pub(super) demo_root: Option<PathBuf>,
+    pub newer: crate::first_run::newer::Newer,
     drawn: Option<Receiver<(usize, Option<plate::Picture>)>>,
 }
 
 impl Default for Welcome {
     fn default() -> Welcome {
-        Welcome { cards: Vec::new(), demos_installed: demo_folder().is_some(), drawn: None }
+        let demo_root = demo_folder();
+        Welcome { newer: Default::default(), cards: Vec::new(), demos_installed: demo_root.is_some(), demo_root, drawn: None }
     }
 }
 
@@ -115,15 +120,11 @@ pub(super) fn demo_folder_in(stock: Option<PathBuf>) -> Option<PathBuf> {
 
 fn demos() -> Vec<PathBuf> {
     let Some(folder) = demo_folder() else { return Vec::new() };
-    DEMOS.iter().filter_map(|name| demo_in(&folder, name)).collect()
-}
-
-fn demo_in(folder: &Path, name: &str) -> Option<PathBuf> {
-    std::fs::read_dir(folder.join(name)).ok()?.flatten().map(|entry| entry.path()).find(|path| kelvin_engine::vcs::is_project_file(path) && path.with_extension("kicad_pcb").is_file())
+    DEMOS.iter().filter_map(|name| demo_project_in(&folder, name)).collect()
 }
 
 pub fn demo_project(name: &str) -> Option<PathBuf> {
-    demo_in(&demo_folder()?, name)
+    demo_project_in(&demo_folder()?, name)
 }
 
 fn cards(recent: &[Recent]) -> Vec<Card> {
@@ -168,12 +169,13 @@ pub fn poll(s: &mut State) -> bool {
     if !s.manager.shown || s.manager.pane != Pane::Welcome {
         return false;
     }
+    let newer = s.manager.welcome.newer.poll();
     if s.manager.welcome.drawn.is_none() {
         draw_in_background(s);
-        return false;
+        return newer;
     }
     let done: Vec<(usize, Option<plate::Picture>)> = s.manager.welcome.drawn.as_ref().map(|drawn| drawn.try_iter().collect()).unwrap_or_default();
-    let changed = !done.is_empty();
+    let changed = newer || !done.is_empty();
     for (index, picture) in done {
         if let Some(card) = s.manager.welcome.cards.get_mut(index) {
             place(card, picture);
@@ -182,14 +184,44 @@ pub fn poll(s: &mut State) -> bool {
     changed
 }
 
-pub fn scene(s: &mut State) {
-    open(s);
+fn staged(s: &mut State, cards: Vec<Card>, demos: bool) {
+    s.switch_project(None);
+    s.workspace = Box::default();
+    s.manager.files = None;
+    s.manager.shown = true;
+    s.manager.pane = Pane::Welcome;
+    s.manager.welcome.cards = cards;
+    s.manager.welcome.demos_installed = demos;
     for card in &mut s.manager.welcome.cards {
+        card.folder = match card.kind {
+            Kind::Recent => format!("~/Projects/{}", card.name),
+            Kind::Demo => format!("demos/{}", card.project.parent().and_then(Path::file_name).unwrap_or_default().to_string_lossy()),
+        };
         let picture = plate::draw(&card.board, ROOM, MARGIN);
         place(card, picture);
     }
     let (_, drawn) = channel();
     s.manager.welcome.drawn = Some(drawn);
+}
+
+pub fn scene(s: &mut State) {
+    let cards = ["pic_programmer/pic_programmer.kicad_pro", "stickhub/StickHub.kicad_pro", "ecc83/ecc83-pp.kicad_pro"]
+        .iter()
+        .map(|file| card(Path::new(crate::test_ref::demo_for("welcome", file)), Kind::Recent))
+        .collect();
+    staged(s, cards, true);
+}
+
+pub fn scene_first_run(s: &mut State) {
+    let cards = [("stickhub", "StickHub"), ("pic_programmer", "pic_programmer")].map(|(folder, name)| {
+        let project = demo_project(folder).unwrap_or_else(|| crate::test_ref::demo_for("welcome-first-run", &format!("{folder}/{name}.kicad_pro")).into());
+        card(&project, Kind::Demo)
+    }).into_iter().collect();
+    staged(s, cards, true);
+}
+
+pub fn scene_bare(s: &mut State) {
+    staged(s, Vec::new(), false);
 }
 
 fn search(s: &State, c: &Colors) -> El {
@@ -256,16 +288,25 @@ fn actions(s: &State, c: &Colors) -> El {
         .child(action(s, c, Action::CloneProject, "Clone repository\u{2026}", false))
 }
 
-fn size_text(width_nm: i64, height_nm: i64, units: crate::shell::model::Units) -> String {
-    let (width, unit) = crate::shell::model::length(width_nm, units);
-    format!("{width} \u{d7} {} {unit}", crate::shell::model::length(height_nm, units).0)
+fn want_unit(s: &State) -> Units {
+    match s.ui.pcbnew.base.system_units {
+        kelvin_engine::settings::app_settings::EDA_UNITS_MILS => Units::Mil,
+        0 => Units::Inch,
+        _ => Units::Mm,
+    }
+}
+
+fn millimetres(nm: i64, unit: Units) -> String {
+    let precision = if unit == Units::Inch { 2 } else { 1 };
+    let value = kelvin_engine::properties::units::to_user_unit(&kelvin_engine::libeval::units::PCB_IU_SCALE, unit.eda(), nm as f64);
+    format!("{value:.precision$}")
 }
 
 fn layers(count: i32) -> String {
     if count == 1 { "1 layer".into() } else { format!("{count} layers") }
 }
 
-fn tray(card: &Card, c: &Colors, size: [f32; 2], units: crate::shell::model::Units) -> El {
+fn tray(card: &Card, c: &Colors, size: [f32; 2], unit: Units) -> El {
     let base = el()
         .h(size[1])
         .radius(radius::PLATE)
@@ -278,12 +319,12 @@ fn tray(card: &Card, c: &Colors, size: [f32; 2], units: crate::shell::model::Uni
             .child(
                 row().pin(Some(16.0), None, Some(16.0), Some(13.0))
                     .items_center()
-                    .child(text(size_text(shown.facts.width_nm, shown.facts.height_nm, units)).font(ty::SPECIMEN).color(c.ink))
+                    .child(text(format!("{} \u{d7} {} {}", millimetres(shown.facts.width_nm, unit), millimetres(shown.facts.height_nm, unit), unit.short_name())).font(ty::SPECIMEN).color(c.ink))
                     .child(spacer())
                     .child(text(layers(shown.facts.copper_layers)).font(ty::SPECIMEN).color(c.ink_muted)),
             ),
         Plate::Drawing => base,
-        Plate::Missing => base.child(el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).center().child(text("No board in this project. Create one from the board actions.").font(ty::LABEL).color(c.ink_muted))),
+        Plate::Missing => base.child(el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).center().child(text("No board in this project yet. Open the project to add one.").font(ty::LABEL).color(c.ink_muted).wrap().align(rune::Align::Center)).px(step::S3)),
     }
 }
 
@@ -291,7 +332,7 @@ fn fit(picture: [f32; 2], tray: [f32; 2]) -> f32 {
     ((tray[0] - 2.0 * TRAY_PAD + 2.0 * MARGIN) / picture[0]).min((tray[1] - LABEL_BAND - 2.0 * TRAY_PAD + 2.0 * MARGIN) / picture[1]).min(1.0)
 }
 
-fn card_view(card: &Card, index: usize, c: &Colors, tray_size: [f32; 2], units: crate::shell::model::Units) -> El {
+fn card_view(card: &Card, index: usize, c: &Colors, tray_size: [f32; 2], unit: Units) -> El {
     let project = card.project.clone();
     let tag = (card.kind == Kind::Demo).then(|| text("Demo").font(ty::LABEL).color(c.ink_muted));
     let aside = (!card.edited.is_empty()).then(|| text(card.edited.clone()).font(ty::FIGURE).color(c.ink_muted));
@@ -305,7 +346,7 @@ fn card_view(card: &Card, index: usize, c: &Colors, tray_size: [f32; 2], units: 
         .label(format!("Open {}", card.name))
         .on_press(move |s: &mut State| super::open(s, &project, false))
         .focus_ring(2.0, 3.0, c.accent)
-        .child(tray(card, c, tray_size, units))
+        .child(tray(card, c, tray_size, unit))
         .child(
             col().px(4.0)
                 .gap(2.0)
@@ -320,12 +361,13 @@ fn shelf(s: &State, c: &Colors, width: f32, tray_h: f32) -> Option<El> {
         return None;
     }
     let tray_size = [(width - CARD_GAP * (CARDS as f32 - 1.0)) / CARDS as f32, tray_h];
+    let unit = want_unit(s);
     let title = if cards.iter().any(|card| card.kind == Kind::Recent) { "Recent projects" } else { "Demo projects" };
     let shelf = col().key("welcome-shelf")
         .w(width)
         .gap(14.0)
         .child(row().px(4.0).child(text(title).font(ty::LABEL_STRONG).color(c.ink_muted)))
-        .child(row().gap(CARD_GAP).items_start().children(cards.iter().enumerate().map(|(index, card)| card_view(card, index, c, tray_size, s.doc.cursor.units))));
+        .child(row().gap(CARD_GAP).items_start().children(cards.iter().enumerate().map(|(index, card)| card_view(card, index, c, tray_size, unit))));
     Some(shelf)
 }
 
@@ -389,8 +431,24 @@ pub fn view(s: &State, window: [f32; 2]) -> El {
         .child(wordmark(MARK_W, c.ink))
         .child(el().h(if roomy { 40.0 } else { 28.0 }))
         .child(actions(s, c))
+        .children(crate::first_run::newer::view(s))
+        .children(shelf.is_none().then(|| el().h(step::S4)))
+        .children(shelf.is_none().then(|| text("No boards yet. Open a project, or start a new one.").font(ty::LABEL).color(c.ink_muted)))
         .children(shelf.is_some().then(|| el().h(if roomy { 72.0 } else { 40.0 })))
         .children(shelf)
         .child(el().grow(1.0))
         .child(footer(s, c, width, first_run))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn board_size_uses_the_users_length_unit() {
+        assert_eq!(millimetres(12_700_000, Units::Mm), "12.7", "12.7 mm by hand");
+        assert_eq!(millimetres(12_700_000, Units::Inch), "0.50", "12.7 mm is half an inch by hand");
+        assert_eq!(millimetres(25_400, Units::Mil), "1.0", "25_400 nm is one mil by hand");
+        assert_eq!(Units::Inch.short_name(), "in");
+    }
 }

@@ -533,7 +533,7 @@ impl State {
                 crate::project_manager::close_current(s);
                 crate::project_manager::launch(s);
             } else {
-                s.opening = open::spawn(path, s.look(), waker);
+                s.opening = open::spawn(path, s.look(), waker, s.ui.now);
             }
         });
     }

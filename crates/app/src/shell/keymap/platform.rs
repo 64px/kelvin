@@ -8,7 +8,7 @@ use crate::dialogs::session_only;
 use crate::update_notice::{remember_in, section};
 use rune::{ChordKey, KeyPlatform, Keybind};
 
-use super::{Action, Preset, kicad_chord};
+use super::{Action, Keymap, Preset, kicad_chord};
 
 pub const MAC_RESERVED: &[&str] = &[
     "mod+h", "mod+m", "mod+w", "mod+q", "mod+space", "ctrl+space", "mod+tab", "mod+backquote", "mod+shift+3", "mod+shift+4",
@@ -88,3 +88,12 @@ pub(super) fn save_preset_in(dir: &Path, preset: Preset) {
     remember_in(dir, super::SETTINGS_SECTION, super::PRESET_KEY, json!(preset.key()));
 }
 
+
+impl crate::State {
+    pub fn use_keymap(&mut self, preset: Preset) {
+        self.keymap = Keymap::new(preset);
+        if let Some(dir) = session_settings_dir() {
+            save_preset_in(&dir, preset);
+        }
+    }
+}

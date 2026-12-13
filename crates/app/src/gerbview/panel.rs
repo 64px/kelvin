@@ -265,7 +265,7 @@ pub fn stage(s: &State) -> El {
         notice(s, "gerber-notice", "Reading Gerber files".into(), "The plot and drill files load in the background.".into(), true)
     } else if s.gerbview.loaded() == 0 {
         notice(s, "gerber-notice", "No Gerber files are open".into(), "Drop Gerber, drill, job, or zip files here. Kelvin also opens them from its command line.".into(), false).child(
-            crate::shell::chrome::button(&crate::theme::kit(&s.theme.c), "gerber-open", &s.action_name(Action::GerbOpenAutodetected), crate::shell::chrome::Weight::Secondary)
+            crate::shell::chrome::button(&crate::theme::kit(&s.theme.c), "gerber-open", "Open Gerber Files…", crate::shell::chrome::Weight::Secondary)
                 .on_press(|s: &mut State| s.run(Action::GerbOpenAutodetected))
                 .mt(6.0),
         )

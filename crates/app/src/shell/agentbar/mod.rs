@@ -66,6 +66,7 @@ pub struct Running {
 #[derive(Default)]
 pub struct Bar {
     pub open: bool,
+    sent: bool,
     pub card_bottom: Option<f32>,
     pub edit: TextEdit,
     pub home: Option<Home>,
@@ -152,6 +153,59 @@ pub(super) fn follow_project(s: &mut State) {
     bar.chosen = remembered.unwrap_or(0);
 }
 
+pub(crate) enum Offer {
+    Waiting(f64),
+    Scanning(std::sync::mpsc::Receiver<Option<String>>),
+}
+
+pub(crate) fn agent_offer(s: &mut State, now: f64, tx: &mut rune::Tx) -> bool {
+    if !s.ui.ai { return false; }
+    let Some(offer) = &s.receipt.offer else { return false };
+    if s.agent_bar.open || s.agent_bar.sent || s.first_run.is_some() || s.engine.is_none() {
+        s.receipt.offer = None;
+        return false;
+    }
+    if !s.ui.toasts.is_empty() {
+        return false;
+    }
+    match offer {
+        Offer::Waiting(due) if now < *due => tx.wake_at(*due),
+        Offer::Waiting(_) => {
+            let Some(wake) = s.waker.clone() else { return false };
+            let (send, receive) = std::sync::mpsc::channel();
+            s.receipt.offer = Some(Offer::Scanning(receive));
+            kelvin_engine::threads::run_on_thread_or_here("kelvin-agent-offer", move || {
+                let mut bar = Bar::default();
+                bar.scan();
+                let _ = send.send(bar.agent().map(|agent| agent.name.clone()));
+                wake();
+            });
+        }
+        Offer::Scanning(result) => {
+            let name = match result.try_recv() {
+                Err(TryRecvError::Empty) => return false,
+                Err(TryRecvError::Disconnected) => None,
+                Ok(name) => name,
+            };
+            s.receipt.offer = None;
+            if let Some(name) = name {
+                let ledger = crate::ledger::read();
+                if !ledger.agents.contains_key("offered") && !ledger.agents.contains_key("first_message") {
+                    crate::ledger::record(crate::ledger::Event::Agent { stage: "found".into() });
+                    offer_toast(s, &name);
+                    crate::ledger::record(crate::ledger::Event::Agent { stage: "offered".into() });
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+fn offer_toast(s: &mut State, name: &str) {
+    s.say_with_action(format!("{name} is on this computer."), "Ask it about your board. It sees the board through Kelvin and changes nothing until you accept.", ("Open the agent bar", super::keymap::Action::AgentBar));
+}
+
 pub fn toggle(s: &mut State) {
     if s.agent_bar.open {
         s.agent_bar.open = false;
@@ -164,6 +218,10 @@ pub fn toggle(s: &mut State) {
     if let Some(&(session, _, _)) = s.agents.sessions.last() {
         s.agent_bar.level = s.level_of(session);
     }
+    if !s.agent_bar.agents.is_empty() {
+        crate::ledger::record(crate::ledger::Event::Agent { stage: "found".into() });
+    }
+    s.agent_bar.sent = crate::ledger::read().agents.contains_key("first_message");
     s.agent_bar.open = true;
     s.agent_bar.edit.focused = true;
 }
@@ -236,6 +294,10 @@ pub fn submit(s: &mut State) {
     bar.conversation.agent = Some(agent.name.clone());
     match started {
         Ok(process) => {
+            if !bar.sent {
+                bar.sent = true;
+                crate::ledger::record(crate::ledger::Event::Agent { stage: "first_message".into() });
+            }
             bar.conversation.turns.push(Turn { agent: agent.name.clone(), prompt, steps: Vec::new(), reply: String::new(), outcome: Outcome::Running });
             bar.running = Some(Running { process, run, started: now, sessions: Vec::new(), reader_done: false });
             bar.edit = TextEdit::new("");

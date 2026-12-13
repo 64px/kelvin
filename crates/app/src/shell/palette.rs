@@ -77,6 +77,7 @@ pub struct Session {
     Tab pub form: Option<form::Form>,
     Tab pub form_from_list: bool,
     Window pub recent: Vec<Target>,
+    Window pub saw_kicad_keys: bool,
     Window pub spare: TextEdit,
     Window pub list_orders: std::collections::HashMap<&'static str, Vec<String>>,
     Window pub recent_lengths: std::collections::HashMap<&'static str, Vec<i32>>,
@@ -128,7 +129,7 @@ fn runnables(s: &State, in_view: impl Fn(Scope) -> bool) -> Vec<Runnable> {
     let own = |b: &Binding| b.scope != Scope::Everywhere && in_view(b.scope);
     let replaced = |b: &Binding| b.scope == Scope::Everywhere && binds.iter().any(|o| own(o) && o.name == b.name);
     let board_visible = super::workspace::split::shows(s, View::Board);
-    let actions = binds.iter().filter(|b| (in_view(b.scope) || (board_visible && b.action == Action::RouteAutoroute)) && !replaced(b)).map(|b| Runnable { target: Target::Command(b.action), label: super::chrome::ellipsis(s.tr(&b.name)), name: None, aliases: aliases::words(s, &Target::Command(b.action)), meta: meta(b) });
+    let actions = binds.iter().filter(|b| (in_view(b.scope) || (board_visible && b.action == Action::RouteAutoroute)) && !replaced(b) && crate::ai_switch::visible(s, b.action)).map(|b| Runnable { target: Target::Command(b.action), label: super::chrome::ellipsis(s.tr(&b.name)), name: None, aliases: aliases::words(s, &Target::Command(b.action)), meta: meta(b) });
     let commands = COMMANDS.iter().filter(|def| in_view(command_scope(def)) && Dialog::of_command(def.name).is_none()).map(|def: &'static CommandDef| Runnable {
         target: Target::Engine(def.name),
         label: def.title.to_owned(),
@@ -400,12 +401,17 @@ pub fn search(s: &State) -> Vec<Group> {
     let mut groups = Vec::new();
     let pq = prepared(q);
     let all = if q.is_empty() || wants('>') { runnables(s, in_view) } else { Vec::new() };
+    if wants('>') && !s.ui.ai && (q.eq_ignore_ascii_case("agent") || q.eq_ignore_ascii_case("ai")) {
+        let hits = all.into_iter().filter(|r| r.target == Target::Command(Action::TurnAiOn)).map(|r| hit(s, r, 0, Vec::new())).collect();
+        return vec![Group { title: "Commands".to_owned(), hits }];
+    }
     if q.is_empty() && prefix.is_none() {
         let pick = |targets: &[Target]| -> Vec<Hit> {
             targets.iter().filter_map(|t| all.iter().find(|r| r.target == *t)).map(|r| hit(s, r.clone(), 0, Vec::new())).collect()
         };
         groups.push(Group { title: "Recent".to_owned(), hits: pick(&s.palette.recent) });
-        let suggested: Vec<Target> = SUGGESTED.iter().map(|&a| Target::Command(a)).filter(|t| !s.palette.recent.contains(t)).collect();
+        let coming = (s.keymap.preset == Preset::Kelvin && !s.palette.saw_kicad_keys).then_some(Action::ComingFromKicad);
+        let suggested: Vec<Target> = SUGGESTED.into_iter().chain(coming).map(Target::Command).filter(|t| !s.palette.recent.contains(t)).collect();
         groups.push(Group { title: "Suggested".to_owned(), hits: pick(&suggested) });
         let plugins: Vec<Target> = natives(s).into_iter().map(|r| r.target).filter(|t| !s.palette.recent.contains(t)).take(RECENT).collect();
         groups.push(Group { title: "Plugins".to_owned(), hits: pick(&plugins) });
@@ -875,6 +881,7 @@ mod tests {
         let _ = std::fs::remove_file(&sheet);
         let views = [(View::Board, false), (View::Schematic, false), (View::Symbol, false), (View::Gerber, false), (View::Board3d, false), (View::Board, true)];
         for (label, target) in rows.into_iter().chain(commands) {
+            s.ui.ai = target != Target::Command(Action::TurnAiOn);
             let label = crate::shell::chrome::ellipsis(&label);
             let reached = views.into_iter().any(|(view, manager)| {
                 s.ui.view = view;

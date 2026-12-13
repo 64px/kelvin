@@ -573,6 +573,7 @@ impl State {
             Ok(Outcome::Design(finished, filled, of, revision)) => {
                 let finished_seconds = finished.seconds;
                 let cancelled = finished.cancelled;
+                let violations = finished.markers.errors + finished.markers.warnings;
                 self.checks.drc = Some(finished);
                 self.checks.done_at = self.ui.now;
                 let unchanged = self.engine.as_ref().is_none_or(|engine| engine.revision() == revision);
@@ -580,6 +581,9 @@ impl State {
                     self.keep_filled_zones(filled, &of, finished_seconds);
                 }
                 *self.checks.ran_at = (!cancelled).then(|| if unchanged { self.engine.as_ref().map_or(revision, |engine| engine.revision()) } else { revision });
+                if !cancelled {
+                    crate::receipt::check_finished(self, (finished_seconds * 1000.0).round() as u64, violations);
+                }
             }
             Ok(Outcome::Electrical(finished, drawn)) => {
                 self.checks.erc = Some(finished);

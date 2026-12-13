@@ -134,6 +134,11 @@ pub(crate) fn copy_writable(from: &Path, to: &Path) {
     }
 }
 
+pub(crate) fn demo_copies() -> PathBuf {
+    remove_at_exit();
+    copies_of_this_process().join("demo-copies")
+}
+
 fn copies_of_this_process() -> PathBuf {
     std::env::temp_dir().join(format!("kelvin-reference-{}", std::process::id()))
 }

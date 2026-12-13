@@ -33,6 +33,21 @@ pub fn empty(s: &mut State) {
     opened(s, Vec::new());
 }
 
+pub fn none(s: &mut State) {
+    empty(s);
+    s.agent_bar.problem = Some(super::agents::CODEX_UNFENCED_ON_WINDOWS.to_owned());
+}
+
+pub fn first_use(s: &mut State) {
+    s.set_view(View::Board);
+    opened(s, vec![agent(Like::Claude, "Claude Code")]);
+}
+
+pub fn offer(s: &mut State) {
+    s.set_view(View::Board);
+    super::offer_toast(s, "Claude Code");
+}
+
 pub fn no_project(s: &mut State) {
     opened(s, vec![agent(Like::Claude, "Claude"), agent(Like::Codex, "Codex")]);
 }

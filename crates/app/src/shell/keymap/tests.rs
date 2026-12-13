@@ -1,4 +1,6 @@
+use super::platform::save_preset_in;
 use super::*;
+use kelvin_engine::action::default_bindings;
 use rune::{KeyEvent, Tx};
 
 #[test]

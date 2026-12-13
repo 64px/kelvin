@@ -218,9 +218,10 @@ fn no_agent(s: &State) -> El {
     let c = &s.theme.c;
     let config = s.agent_bar.home.as_ref().map(|home| shown_path(&home.config)).unwrap_or_default();
     card("agent-none")
-        .child(text("No agent found on this computer").font(ty::BODY_STRONG).color(c.ink))
-        .child(text("Kelvin hands your request to Claude Code, Codex or Droid when one is installed, or to an agent you list in").font(ty::BODY).color(c.ink_muted).max_lines(3))
+        .child(text("No agent found on this computer.").font(ty::BODY_STRONG).color(c.ink))
+        .child(text("Kelvin works without one. To use the bar, install Claude Code, Codex or Droid, or list another agent in the file below.").font(ty::BODY).color(c.ink_muted).max_lines(3))
         .child(text(config).font(ty::MONO).color(c.ink).max_lines(3))
+        .children(s.agent_bar.problem.as_deref().filter(|why| *why == super::agents::CODEX_UNFENCED_ON_WINDOWS).map(|why| text(why.to_owned()).font(ty::BODY).color(c.ink_muted).wrap()))
         .child(
             row().pt(6.0)
                 .gap(6.0)
@@ -241,9 +242,29 @@ fn no_agent(s: &State) -> El {
                         .child(text("Look again").font(ty::LABEL_STRONG).color(c.ink))
                         .on_press(|s: &mut State| s.agent_bar.scan()),
                 )
+                .child(button(s, "agent-connect-outside", "Connect agents outside Kelvin", Action::ConnectAgentOutside, false))
                 .child(spacer())
                 .child(close_hint(c)),
         )
+}
+
+const SUGGESTIONS: [&str; 3] = [
+    "Review this board and list the three biggest risks.",
+    "Check the power nets and tell me what looks wrong.",
+    "Try an edit: add a ground pour on the bottom layer.",
+];
+
+fn suggestions(c: &Colors) -> El {
+    col().px(space::ROW_PAD).pb(space::ROW_PAD).children(SUGGESTIONS.into_iter().enumerate().map(|(at, prompt)| {
+        let label = if at == 2 { format!("{prompt} This arrives as a proposal you accept or reject.") } else { prompt.to_owned() };
+        row().key(format!("agent-suggestion-{at}")).min_h(space::ROW_H).px(space::ROW_PAD).items_center()
+            .radius(radius::ROW).hover(c.hover).press(c.pressed).cursor(Cursor::Pointer).focusable(true).role("button").label(label.clone())
+            .child(text(label).font(ty::LABEL).color(c.ink_muted).wrap())
+            .on_press(move |s: &mut State| {
+                s.agent_bar.edit = rune::TextEdit::new(prompt);
+                s.agent_bar.edit.focused = true;
+            })
+    }))
 }
 
 fn transcript(s: &State, waiting: bool) -> El {
@@ -287,7 +308,7 @@ fn transcript(s: &State, waiting: bool) -> El {
 
 pub fn view(s: &State) -> Option<El> {
     let bar = &s.agent_bar;
-    if !bar.open {
+    if !bar.open || (!s.ui.ai && s.first_run.is_none()) {
         return None;
     }
     let c = &s.theme.c;
@@ -295,7 +316,7 @@ pub fn view(s: &State) -> Option<El> {
     let project = s.engine.is_some() || s.first_run.is_some();
     let waiting = super::waiting(s);
     let talked = project && !turns.is_empty();
-    let problem = bar.problem.as_ref().filter(|_| project).map(|problem| row().key("agent-problem").px(space::DIALOG_PAD).py(8.0).gap(8.0).items_start().child(icon(&glyphs::CIRCLE_X, 14.0).color(c.warning)).child(text(problem.clone()).font(ty::LABEL).color(c.ink).max_lines(3).shrink()));
+    let problem = bar.problem.as_ref().filter(|why| project && (why.as_str() != super::agents::CODEX_UNFENCED_ON_WINDOWS || !bar.agents.is_empty())).map(|problem| row().key("agent-problem").px(space::DIALOG_PAD).py(8.0).gap(8.0).items_start().child(icon(&glyphs::CIRCLE_X, 14.0).color(c.warning)).child(text(problem.clone()).font(ty::LABEL).color(c.ink).max_lines(3).shrink()));
     let (body, card) = match (project, bar.agents.is_empty()) {
         (false, _) => (no_project(s), true),
         (true, true) => (no_agent(s), true),
@@ -315,7 +336,8 @@ pub fn view(s: &State) -> Option<El> {
         .children(talked.then(|| el().h(1.0).mx(space::ROW_PAD).fill(c.rule)))
         .children(problem)
         .children((project && !waiting && s.agents.run_card.is_none()).then(|| settings_row(s)))
-        .child(body);
+        .child(body)
+        .children((!bar.sent && s.agents.run_card.is_none() && !card && !talked && !waiting).then(|| suggestions(c)));
     if card {
         panel = panel.on_key(|s: &mut State, ev: &rune::KeyEvent, tx: &mut rune::Tx| {
             let closes = ev.key == Key::Escape;

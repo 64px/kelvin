@@ -6,7 +6,7 @@ use kelvin_engine::text_eval::date;
 use rune::{Cursor, Drag, El, ScrollSpec, Tx, col, el, icon, row, spacer, text};
 use rune_kit::glyphs;
 
-use super::boards::{self, Board, Plate};
+use super::boards::{self, Board, Plate, Source};
 use super::{Blocked, FirstRun, Step, rows};
 use crate::project_manager::wordmark::wordmark;
 use crate::shell::{BOARD, State, agentbar, canvases};
@@ -130,24 +130,35 @@ fn facts(board: &Board) -> String {
     let Plate::Shown(thumb) = &board.plate else {
         return match board.plate {
             Plate::Denied => "Allow it in System Settings, Privacy and Security, Files and Folders.".to_owned(),
-            _ => board.edited.clone(),
+            _ => match &board.source {
+                Source::Demo => "Demo".into(),
+                Source::User(edited) => edited.clone(),
+            },
         };
     };
     let footprints = thumb.facts.footprints;
     let plural = if footprints == 1 { "" } else { "s" };
     let layers = thumb.facts.copper_layers;
-    let edited = if board.edited.is_empty() { String::new() } else { format!(", {}", board.edited) };
-    format!("{footprints} footprint{plural}, {layers} copper layers{edited}")
+    let facts = format!("{footprints} footprint{plural}, {layers} copper layers");
+    match &board.source {
+        Source::Demo => format!("Demo · {facts}"),
+        Source::User(edited) if !edited.is_empty() => format!("{facts}, {edited}"),
+        Source::User(_) => facts,
+    }
 }
 
-fn board_row(c: &Colors, at: usize, board: &Board, on: bool, demo: bool) -> El {
+fn board_row(c: &Colors, at: usize, board: &Board, on: bool, open_now: bool) -> El {
+    let label = match board.source {
+        Source::Demo => format!("{} demo", board.name),
+        Source::User(_) => board.name.clone(),
+    };
     let face = row().key(format!("first-run-board-{at}"))
         .padding(step::S2)
         .gap(step::S3)
         .items_center()
         .radius(radius::PANEL)
         .role("radio")
-        .label(board.name.clone())
+        .label(label)
         .checked(on)
         .cursor(Cursor::Pointer)
         .press_scale(motion::CARD_PRESS_SCALE)
@@ -155,7 +166,7 @@ fn board_row(c: &Colors, at: usize, board: &Board, on: bool, demo: bool) -> El {
         .focus_ring(2.0, 2.0, c.accent)
         .child(tray(c, board))
         .child(col().grow(1.0).min_w(0.0).child(crate::shell::chrome::cut(text(board.name.clone()).font(ty::BODY_MEDIUM).color(c.ink), &board.name, crate::shell::chrome::Cut::Middle)).child(text(facts(board)).font(ty::LABEL).color(c.ink_muted).wrap().max_lines(3)));
-    let face = if demo { face.on_press(move |s: &mut State| s.first_run_open_demo(at)) } else { face.on_press(move |s: &mut State| s.first_run_pick_board(at)) };
+    let face = if open_now { face.on_press(move |s: &mut State| s.first_run_open_demo(at)) } else { face.on_press(move |s: &mut State| s.first_run_pick_board(at)) };
     if on { face.border(stroke::RING, c.ink) } else { face.border(stroke::RING, rune::Color::TRANSPARENT).hover(c.hover).press(c.pressed) }
 }
 
@@ -337,7 +348,7 @@ fn step_column(s: &State, open: &FirstRun, shown: Step, which: Step) -> El {
         Step::Kicad => ("We found your KiCad.", "All of this comes with you. Kelvin only reads your KiCad folder and never changes it.".to_owned(), rows::view(s, open)),
         Step::Ai => ("Use AI in Kelvin?", "Agents can read your design, run the checks and propose edits. Kelvin works the same without them.".to_owned(), ai_step(open, c)),
         Step::Boards => {
-            let lead = if open.boards.is_empty() { "Kelvin found no recent board." } else { "Your last boards from KiCad. Pick one." };
+            let lead = if !open.has_recent_board { "Kelvin found no recent board." } else { "Your last boards from KiCad. Pick one." };
             ("Open a board.", lead.to_owned(), boards_step(open, c))
         }
         Step::Failed => ("Some of it did not come over.", "The rest is in place. Your KiCad folder is unchanged.".to_owned(), failed_step(open, c)),

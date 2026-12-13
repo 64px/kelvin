@@ -70,6 +70,10 @@ impl Workspace {
         self.active
     }
 
+    pub(crate) fn parked_mut(&mut self) -> impl Iterator<Item = &mut State> {
+        self.tabs.iter_mut().filter_map(|tab| tab.parked.as_deref_mut())
+    }
+
     pub(crate) fn parked(&self) -> impl Iterator<Item = &State> {
         self.tabs.iter().filter_map(|tab| tab.parked.as_deref())
     }

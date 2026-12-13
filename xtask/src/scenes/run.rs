@@ -269,7 +269,7 @@ fn checks_root() -> Option<PathBuf> {
     }
 }
 
-fn list_scenes(app: &Path, scratch: &Path) -> Result<Vec<String>, String> {
+pub(crate) fn list_scenes(app: &Path, scratch: &Path) -> Result<Vec<String>, String> {
     if let Err(error) = std::fs::create_dir_all(scratch) {
         return Err(format!("cannot make {}: {error}", scratch.display()));
     }

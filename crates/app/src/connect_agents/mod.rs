@@ -5,80 +5,71 @@ mod view_agents;
 #[cfg(test)]
 mod tests;
 
-use rune::{El, ScrollSpec, col, el, row, spacer, text};
+use kelvin_ax::ax::{Client, Machine, Preview, preview};
 
 use crate::shell::State;
-use crate::theme::{radius, step, stroke, text as ty};
 
-pub use agents::Agents;
-pub use agents::poll;
+pub use agents::{Agents, poll};
+pub use view_agents::view;
 
-const HEAD_H: f32 = 128.0;
-const ACTIONS_H: f32 = 72.0;
+pub const TITLE: &str = "Agents outside Kelvin";
 
+#[derive(Default)]
 pub struct ConnectAgents {
     pub agents: Agents,
+    replacing: Option<Client>,
+    preview: Option<(Client, Result<Preview, String>)>,
 }
 
 impl State {
     pub fn open_connect_agents(&mut self) {
-        if self.connect_agents.is_some() {
-            return;
+        if self.preferences.is_none() {
+            self.open_preferences();
         }
-        self.connect_agents = Some(Box::new(ConnectAgents { agents: Agents::of_this_computer() }));
+        self.preferences_page(crate::preferences::pages::page_index(TITLE));
     }
 
-    pub fn close_connect_agents(&mut self) {
+    pub fn scan_outside_agents(&mut self) {
+        if !self.ui.ai || crate::dialogs::session_only() {
+            return;
+        }
         if self.connect_agents.as_ref().is_some_and(|open| open.agents.busy()) {
             return;
         }
-        self.connect_agents = None;
+        let mut agents = Agents::of_this_computer();
+        agents.keep_only(&[]);
+        self.connect_agents = Some(Box::new(ConnectAgents { agents, ..Default::default() }));
+    }
+
+    fn show_change(&mut self, client: Client) {
+        let Some(open) = &mut self.connect_agents else { return };
+        if open.preview.take().is_some_and(|(shown, _)| client == shown) {
+            return;
+        }
+        let (Some(machine), Some(exe)) = (&open.agents.machine, &open.agents.exe) else { return };
+        let change = preview(machine, client, exe, &kelvin_ax::ax::shell::skill()).map_err(|error| error.cause.to_string());
+        open.preview = Some((client, change));
+    }
+
+    fn replace_outside(&mut self, client: Option<Client>) {
+        if let Some(open) = &mut self.connect_agents {
+            open.replacing = client;
+        }
     }
 }
 
-pub fn view(s: &State, open: &ConnectAgents, window: [f32; 2]) -> El {
-    let c = &s.theme.c;
-    let width = (window[0] * 0.72).clamp(760.0, 1080.0).min((window[0] - 96.0).max(320.0));
-    let height = (window[1] - 160.0).max(400.0);
-    let body_h = (height - HEAD_H - ACTIONS_H).max(180.0);
-    let busy = open.agents.busy();
-    let ticked = open.agents.ticked();
-    let label = match ticked {
-        _ if busy => "Connecting\u{2026}".to_owned(),
-        0 => "Connect".to_owned(),
-        1 => "Connect 1 agent".to_owned(),
-        n => format!("Connect {n} agents"),
-    };
-    let cancel = kit::button(c, "connect-agents-cancel", "Cancel", kit::Weight::Quiet, !busy).on_press(|s: &mut State| s.close_connect_agents());
-    let connect = kit::button(c, "connect-agents-connect", label, kit::Weight::Primary, !busy && ticked > 0).on_press(|s: &mut State| s.connect_agent_connect());
-    let head = col()
-        .px(step::S6)
-        .pt(step::S6)
-        .pb(step::S4)
-        .gap(step::S2)
-        .child(text("Connect your agents").font(ty::DISPLAY).color(c.ink))
-        .child(text("Let your coding agents read, check and edit your boards. Nothing is written until you connect.").font(ty::LEAD).color(c.ink_muted).wrap());
-    let sheet = col()
-        .key("connect-agents")
-        .w(width)
-        .h(height)
-        .fill(c.raised)
-        .radius(radius::SHEET)
-        .border(0.5, c.edge)
-        .shadow(24.0, 64.0, c.shadow)
-        .clip_rounded(radius::SHEET)
-        .role("dialog")
-        .label("Connect an agent outside Kelvin")
-        .child(head)
-        .child(col().key("connect-agents-body").h(body_h).px(step::S6).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(step::S6).child(view_agents::view(s, open, c, width)))
-        .child(row().h(ACTIONS_H).px(step::S6).gap(step::S2).items_center().border_sides([stroke::HAIRLINE, 0.0, 0.0, 0.0], c.rule).child(cancel).child(spacer()).child(connect.min_w(104.0)));
-    el().key("connect-agents-scrim")
-        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .fill(c.scrim)
-        .modal_tx(false, |s: &mut State, tx| {
-            tx.instant();
-            s.close_connect_agents();
-        })
-        .center()
-        .child(sheet)
+pub fn scene(s: &mut State) {
+    use crate::shell::keymap::Action;
+
+    s.run(Action::ConnectAgentOutside);
+    let home = std::env::temp_dir().join(format!("kelvin-outside-{}", std::process::id()));
+    let mut machine = Machine::at(&home);
+    machine.os = kelvin_ax::ax::Os::Mac;
+    machine.app_data = home.join("Library/Application Support");
+    std::fs::create_dir_all(home.join(".claude")).expect("Claude fixture");
+    std::fs::create_dir_all(home.join(".cursor")).expect("Cursor fixture");
+    std::fs::write(Client::Cursor.config(&machine), r#"{"mcpServers":{"kelvin":{"command":"/usr/local/bin/kelvin-old","args":["mcp"]}}}"#).expect("Cursor entry");
+    let mut agents = Agents::of(machine, Some("/Applications/Kelvin.app/Contents/MacOS/kelvin".to_owned()));
+    agents.keep_only(&[]);
+    s.connect_agents = Some(Box::new(ConnectAgents { agents, replacing: Some(Client::Cursor), preview: None }));
 }

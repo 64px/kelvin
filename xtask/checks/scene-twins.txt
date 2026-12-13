@@ -1,0 +1,3 @@
+# scene [other scene] finding-id. A single scene matches the bare window.
+# With no recent files or installed demos the default window is the bare Welcome screen.
+welcome-first-run-bare unfiled

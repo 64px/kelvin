@@ -70,7 +70,6 @@ fn close_settings_dialogs(s: &mut State) -> Option<(&'static str, String)> {
     if let Some(unanswered) = ask_about_dialog_edits(s) {
         return Some(("Answer the question, then quit again", unanswered.into()));
     }
-    if s.connect_agents.is_some() { s.close_connect_agents(); }
     s.setup = None;
     s.manager.prompt = None;
     if s.fields_table.is_some() { s.close_fields_table(); }

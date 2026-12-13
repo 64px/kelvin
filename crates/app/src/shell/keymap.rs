@@ -9,7 +9,7 @@ pub mod editor;
 use std::{collections::HashMap, path::{Path, PathBuf}};
 
 use kelvin_engine::action::hotkeys_basic::*;
-use kelvin_engine::action::{BoundAction, default_bindings, find_action};
+use kelvin_engine::action::{BoundAction, find_action};
 use kelvin_engine::project::user_settings_dir;
 use rune::{KeyPlatform, Keybind};
 use serde_json::{Value, json};
@@ -19,9 +19,9 @@ pub(super) use import::kicad_hotkeys_of;
 use import::{UserHotkeys, command_of, frame_of, kicad_hotkeys};
 pub use lookup::pcb_action_named;
 pub(super) use lookup::{KeyHit, KeySource, action_named, differing};
-use super::{State, tools::edit_keys::Edit};
+use super::tools::edit_keys::Edit;
 pub use platform::{MAC_RESERVED, alt_name, kicad_caps, mod_name, needs_fn, session_settings_dir};
-use platform::{save_preset_in, saved_preset_in};
+use platform::saved_preset_in;
 use crate::dialogs::session_only;
 use crate::update_notice::{remember_in, section};
 
@@ -665,6 +665,8 @@ pub enum Action {
     BringKicadSettingsAgain,
     ShowFirstRun,
     ConnectAgentOutside,
+    TurnAiOn,
+    TurnAiOff,
     KicadImport,
     Command(&'static str),
 }
@@ -698,15 +700,6 @@ pub enum Area {
 pub enum Preset {
     Kelvin,
     KiCad,
-}
-
-impl State {
-    pub fn use_keymap(&mut self, preset: Preset) {
-        self.keymap = Keymap::new(preset);
-        if let Some(dir) = session_settings_dir() {
-            save_preset_in(&dir, preset);
-        }
-    }
 }
 
 pub struct Binding {
@@ -1456,6 +1449,8 @@ const ROWS: &[Row] = &[
     Row(Action::ComingFromKicad, "kelvin.Shell.comingFromKicad", "Coming from KiCad", "General", Scope::Everywhere, ""),
     Row(Action::BringKicadSettingsAgain, "kelvin.Shell.bringKicadSettingsAgain", "Bring in KiCad settings again", "General", Scope::Everywhere, ""),
     Row(Action::ShowFirstRun, "kelvin.Shell.showFirstRun", "Show the first run screen", "General", Scope::Everywhere, ""),
+    Row(Action::TurnAiOn, "kelvin.Shell.enableAi", "Turn AI on", "General", Scope::Everywhere, ""),
+    Row(Action::TurnAiOff, "kelvin.Shell.disableAi", "Turn AI off", "General", Scope::Everywhere, ""),
     Row(Action::ConnectAgentOutside, "kelvin.Shell.connectAgentOutside", "Connect an agent outside Kelvin", "General", Scope::Everywhere, ""),
     Row(Action::KicadImport, "kelvin.Shell.kicadImport", "KiCad import", "General", Scope::Everywhere, ""),
 ];

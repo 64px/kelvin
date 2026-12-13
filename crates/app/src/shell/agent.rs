@@ -144,6 +144,9 @@ pub fn proposal(s: &State, p: &Proposal, width: f32) -> El {
 }
 
 pub(super) fn proposal_card(s: &State, frame: &super::frame::Frame) -> Option<El> {
+    if !crate::ai_switch::on(s) {
+        return None;
+    }
     let proposal = s.doc.agent.proposal.as_ref()?;
     let [_, _, free_w, _] = frame.focus_rect(s);
     let width = CARD_W.min((free_w - 2.0 * space::EDGE).max(0.0));
@@ -152,7 +155,7 @@ pub(super) fn proposal_card(s: &State, frame: &super::frame::Frame) -> Option<El
 
 pub(super) fn agent_run_card(s: &State, frame: &super::frame::Frame, notices: Option<[f32; 2]>) -> Option<El> {
     let card = s.agents.run_card.as_ref()?;
-    if s.doc.agent.proposal.is_some() {
+    if !crate::ai_switch::on(s) || s.doc.agent.proposal.is_some() {
         return None;
     }
     let [_, _, free_w, free_h] = frame.focus_rect(s);

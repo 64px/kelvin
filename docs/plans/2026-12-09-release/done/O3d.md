@@ -1,0 +1,10 @@
+# O3d The AI switch
+
+O-L, Astra 6.3 High, branch `int/O-L`. An existing installation without a saved choice keeps AI on. The listener waits until the first screen closes. The first run writes the choice before it connects clients.
+Guards cover palette commands and key searches, shortcut dispatch and command execution, the bar and its offer, proposals, the outside-agent page and the attach listener. Menus reference no agent actions in this tree. The app keeps the current switch in its window state.
+Turning off stops active and parked tabs, clears pending proposals, closes the listener and its sockets and drops the token. The confirmation lists files with a matching entry. Keep them is the safe default.
+The installer had no removal routine. A new one removes a matching entry, rechecks the file before writing and saves a numbered backup. It leaves a different entry, other servers and unrelated settings alone. Standalone CLI use stays available.
+On d8bfde881 all three tests failed under mutation and passed restored. The opt-out check bound the released port and found no token. Keep left the file byte-identical. Remove preserved a backup. Inspected ai-off-main, ai-on-main, ai-off-preferences and ai-turn-off-confirm under target/ol-proof/run5. The original search also matched board.inject_marker. The stricter check failed on that result. With the fix, agent and ai each return only Turn AI on. Inspected the corrected ai-off-main in target/ol-proof/run6. Going back to Start fresh preserves No AI. Keep them is the default.
+The interactive Mac pass stays with the owner. No window or paid agent run here.
+Turning AI off removes the token and wakes the listener. Re-enabling waits for the old sockets and listener to close before opening a new port. The frame loop no longer joins the listener thread.
+On d9766cca2 a temporary probe connected a real loopback peer, turned AI off and immediately on, then confirmed the original token file was gone, the peer had closed and the new listener used a different token. All five app checks passed, including both AI tests, report privacy and state size. Theme-check reported zero problems.

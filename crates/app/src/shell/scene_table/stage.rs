@@ -254,6 +254,11 @@ pub fn language_german(s: &mut State) {
     s.ui.query = TextEdit::new("/Sprache");
 }
 
+pub fn dark(s: &mut State, stage: fn(&mut State)) {
+    stage(s);
+    s.show_appearance_of_app(crate::theme::Appearance::Cold);
+}
+
 pub fn panel_preview_dark(s: &mut State) {
     plugins::scenes::panel_preview(s);
     s.show_appearance_of_app(crate::theme::Appearance::Cold);
@@ -395,6 +400,11 @@ pub fn agent_ghost_dark(s: &mut State) {
     s.show_appearance_of_app(crate::theme::Appearance::Cold);
 }
 
+pub fn hotkey_feedback(s: &mut State) {
+    s.ui.common.input_hotkey_feedback = true;
+    s.run(Action::MagneticSnapAllLayers);
+}
+
 pub fn parts_imported_3d(s: &mut State) {
     chooser_online::scene(s, "C900002", true, true);
     chooser::show_3d(s, true);
@@ -403,4 +413,24 @@ pub fn parts_imported_3d(s: &mut State) {
 pub fn parts_search_dark(s: &mut State) {
     chooser_online::scene(s, "AMS1117-3.3", false, true);
     s.show_appearance_of_app(crate::theme::Appearance::Cold);
+}
+
+pub fn gerber_empty(s: &mut State) {
+    s.manager.shown = false;
+    s.ui.view = View::Gerber;
+}
+
+pub fn footprint_wizard_scene(s: &mut State, second_page: bool) {
+    s.show_footprint_editor();
+    s.run(Action::Command("pcbnew.ModuleEditor.createFootprint"));
+    if let Some(form) = s.palette.form.as_mut() {
+        form.choose("wizard", "QFN");
+        if let Some(dialog) = form.dialog {
+            (dialog.changed)(form, "wizard");
+        }
+        if second_page {
+            form.fill("page", "1");
+        }
+    }
+    palette::form::check(s);
 }

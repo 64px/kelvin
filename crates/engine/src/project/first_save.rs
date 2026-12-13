@@ -89,11 +89,7 @@ fn into_local_history(directory: &Path, location: BackupLocation) -> Option<Path
     if links_a_project_file(directory) {
         return None;
     }
-    let location = match location {
-        BackupLocation::ProjectDir => 0,
-        BackupLocation::UserDir => 1,
-    };
-    let config = HistoryConfig::from_settings(true, 0, location, HistoryConfig::default().user_settings);
+    let config = history_config(location);
     let history = LocalHistory::with_config(directory, config.clone());
     let asked = Instant::now();
     while !history.mark_the_files_on_disk_as_saved(HISTORY_TITLE) {
@@ -105,12 +101,40 @@ fn into_local_history(directory: &Path, location: BackupLocation) -> Option<Path
     history.tag_head(HISTORY_TAG).then(|| local_history_dir(&config, directory))
 }
 
-fn already_in_local_history(directory: &Path, location: BackupLocation) -> bool {
+fn history_config(location: BackupLocation) -> HistoryConfig {
     let location = match location {
         BackupLocation::ProjectDir => 0,
         BackupLocation::UserDir => 1,
     };
-    LocalHistory::with_config(directory, HistoryConfig::from_settings(true, 0, location, HistoryConfig::default().user_settings)).has_tag(HISTORY_TAG)
+    HistoryConfig::from_settings(true, 0, location, HistoryConfig::default().user_settings)
+}
+
+fn already_in_local_history(directory: &Path, location: BackupLocation) -> bool {
+    LocalHistory::with_config(directory, history_config(location)).has_tag(HISTORY_TAG)
+}
+
+fn zip_copy(folder: &Path, prefix: &str) -> Option<PathBuf> {
+    std::fs::read_dir(folder).ok()?.flatten().find_map(|entry| {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        (name.starts_with(prefix) && name.ends_with(".zip")).then(|| entry.path())
+    })
+}
+
+pub fn existing_copy(project: &Path, location: BackupLocation) -> Option<PathBuf> {
+    let directory = project.parent()?;
+    let folder = backup::backup_root(project, location)?;
+    let stem = project.file_stem()?.to_string_lossy();
+    let prefix = format!("{stem}{MARK}");
+    if let Some(copy) = zip_copy(&folder, &prefix)
+        && let Ok(bytes) = std::fs::read(&copy)
+        && let Ok(entries) = super::zip::entries(&bytes)
+        && entries.iter().any(|entry| entry.name == project.file_name().unwrap_or_default().to_string_lossy())
+        && entries.iter().any(|entry| entry.name == format!("{stem}.kicad_pcb"))
+    {
+        return Some(copy);
+    }
+    already_in_local_history(directory, location).then(|| local_history_dir(&history_config(location), directory))
 }
 
 pub fn backup_before_first_save(project_file: &Path, settings: &AutoBackup, now: LocalTime) -> Result<Option<PathBuf>, BackupFailed> {
@@ -121,11 +145,7 @@ pub fn backup_before_first_save(project_file: &Path, settings: &AutoBackup, now:
         return Ok(None);
     };
     let prefix = format!("{}{MARK}", stem.to_string_lossy());
-    let zipped = std::fs::read_dir(&folder).into_iter().flatten().flatten().any(|entry| {
-        let name = entry.file_name().to_string_lossy().into_owned();
-        name.starts_with(&prefix) && name.ends_with(".zip")
-    });
-    if zipped {
+    if zip_copy(&folder, &prefix).is_some() {
         return Ok(None);
     }
     if settings.format == BackupFormat::Incremental {
@@ -178,7 +198,9 @@ mod tests {
         std::os::unix::fs::symlink(directory.join("on-a-drive-that-is-gone"), directory.join("shared.kicad_sym")).unwrap();
 
         assert_eq!(backup_before_first_save(&project, &settings(false, BackupFormat::Zip), at(1)).unwrap(), None);
+        assert_eq!(existing_copy(&project, BackupLocation::ProjectDir), None);
         let written = backup_before_first_save(&project, &settings(true, BackupFormat::Zip), at(2)).unwrap().expect("the first save backs up");
+        assert_eq!(existing_copy(&project, BackupLocation::ProjectDir).as_ref(), Some(&written));
         assert_eq!(written, directory.join("amp-backups").join("amp-before-kelvin-2026-12-04_010202.zip"));
         std::fs::write(directory.join("amp.kicad_pcb"), "(kicad_pcb changed)").unwrap();
         assert_eq!(backup_before_first_save(&project, &settings(true, BackupFormat::Zip), at(3)).unwrap(), None, "one backup for each project");
@@ -194,6 +216,7 @@ mod tests {
         let (directory, project) = project("history");
         let incremental = settings(true, BackupFormat::Incremental);
         assert_eq!(backup_before_first_save(&project, &incremental, at(1)).unwrap(), Some(directory.join(".history")));
+        assert_eq!(existing_copy(&project, incremental.location), Some(directory.join(".history")));
         assert!(!directory.join("amp-backups").exists());
         std::fs::write(directory.join("amp.kicad_pcb"), "(kicad_pcb changed)").unwrap();
         assert_eq!(backup_before_first_save(&project, &incremental, at(2)).unwrap(), None, "one backup for each project");

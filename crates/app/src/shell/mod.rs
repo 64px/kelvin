@@ -527,6 +527,8 @@ pub struct Ui {
     Window pub common: Box<CommonSettings>,
     Window pub toolbars: Box<toolbar_config::Toolbars>,
     Window pub eeschema: Box<EeschemaSettings>,
+    Window pub ai: bool,
+    Window pub hints_on: bool,
     Window pub move_keeps_wires: bool,
     Window pub pcbnew: Box<PcbnewSettings>,
     Window pub symbol_editor: Box<SymbolEditorSettings>,
@@ -606,7 +608,7 @@ pub struct State {
     Tab datasheet_choice: Option<std::path::PathBuf>,
     Tab save_board_requested: Option<bool>,
     Tab keep_view: Option<View>,
-    Tab first_frame: bool,
+    Tab pub first_frame: bool,
     Tab loads_wait: bool,
     Tab cover_picture: Option<(first_picture::Shown, f64)>,
     Tab timed: bool,
@@ -658,10 +660,12 @@ pub struct State {
     Tab pub remote_panel: Option<Box<crate::remote_panel::RemotePanel>>,
     Tab pub connect_agents: Option<Box<crate::connect_agents::ConnectAgents>>,
     Window pub first_run: Option<Box<crate::first_run::FirstRun>>,
+    Window pub retiring_listener: Option<std::sync::Weak<std::sync::atomic::AtomicBool>>,
     Window pub follow_system: bool,
     Window pub system_dark: std::cell::Cell<Option<bool>>,
     Window pub(crate) reduced_motion: std::cell::Cell<bool>,
     Window pub support: crate::support::Support,
+    Tab pub(crate) receipt: Box<crate::receipt::Pending>,
     Tab pub intro: Option<crate::intro::Intro>,
     Tab pub check_job: Option<Box<crate::check_job::CheckJob>>,
     Tab pub render_job: Option<Box<crate::render_job::RenderJob>>,
@@ -763,9 +767,9 @@ pub fn init() -> State {
         }
         return s;
     }
-    if !crate::project_manager::claim_at_launch(&mut s, &path) {
+    let Some(path) = crate::project_manager::demo::launch_file(&mut s, path) else {
         return s;
-    }
+    };
     let scene_needs_design = args.scene.as_deref().is_some_and(|scene| scene != "default");
     let at_once = scene_needs_design || (args.script.is_none() && args.strip.is_none() && (args.snap.is_some() || args.tree.is_some()));
     if at_once {
@@ -845,6 +849,8 @@ impl State {
                 common: Box::default(),
                 toolbars: Box::default(),
                 eeschema: Box::default(),
+                ai: true,
+                hints_on: true,
                 move_keeps_wires: crate::preferences::wires::at_start(),
                 pcbnew: Box::default(),
                 symbol_editor: Box::default(),
@@ -967,10 +973,12 @@ impl State {
             remote_panel: None,
             connect_agents: None,
             first_run: None,
+            retiring_listener: None,
             follow_system: false,
             system_dark: std::cell::Cell::new(None),
             reduced_motion: std::cell::Cell::new(false),
             support: Default::default(),
+            receipt: Box::default(),
             intro: None,
             check_job: None,
             render_job: None,
@@ -1007,19 +1015,14 @@ impl State {
 
 pub fn setup(s: &mut State, waker: Waker) {
     crate::intro::wake(s, waker.clone());
-    if !s.support.helper_launch && (!rune::is_headless() || std::env::var_os(attach::PORT_VAR).is_some()) {
-        match attach::listen(attach::port(), kelvin_engine::project::user_settings_dir().as_deref(), waker.clone()) {
-            Ok(listening) => s.agents.listening(listening),
-            Err(error) if !cfg!(test) => eprintln!("kelvin: agents cannot attach on port {}: {error}", attach::port()),
-            Err(_) => {}
-        }
-    }
     if let Some(path) = s.pending.take() {
         s.open_project(path, waker.clone());
     }
     s.background_jobs.set_notify(Some(waker.clone()));
     s.start_launch_services(waker.clone());
     s.waker = Some(waker);
+    s.start_agent_listener();
+    crate::first_run::newer::start(s);
     s.start_first_save_backup();
     s.sync_api_server();
     s.start_queued_gerbers();
@@ -1260,7 +1263,10 @@ impl State {
             self.cover_picture = None;
             return true;
         }
-        let Opening::Loading { result, path, gpu, picture } = &mut self.opening else { return false };
+        let Opening::Loading { result, path, gpu, picture, clock } = &mut self.opening else { return false };
+        if matches!(clock, open::Clock::Staged(_)) {
+            return false;
+        }
         if let Some(sender) = gpu.take() {
             match self.canvases[BOARD].gpu.clone() {
                 Some(parts) => drop(sender.send(parts)),
@@ -1276,7 +1282,9 @@ impl State {
         match received {
             Ok(Ok(opened)) => {
                 let (capture, shown) = (picture.capture(self.adapter), picture.shown.take());
+                let elapsed = clock.elapsed(now);
                 self.install(opened);
+                crate::receipt::installed(self, elapsed);
                 self.canvases[BOARD].capture = capture;
                 self.canvases[BOARD].drawn_whole = false;
                 self.cover_picture = shown.map(|shown| (shown, now + COVER_PICTURE_SECONDS));
@@ -1933,6 +1941,9 @@ impl State {
     }
 
     pub fn run(&mut self, a: Action) {
+        if !crate::ai_switch::visible(self, a) {
+            return;
+        }
         let before = self.ui.common.input_hotkey_feedback.then(|| status_flash::shown(self));
         self.run_unflashed(a);
         if let Some(before) = before {
@@ -2589,6 +2600,8 @@ impl State {
             Action::BringKicadSettingsAgain => self.open_first_run_again(),
             Action::KicadImport => self.open_kicad_import(),
             Action::ShowFirstRun => self.show_first_run(),
+            Action::TurnAiOn => crate::ai_switch::set(self, true),
+            Action::TurnAiOff => crate::ai_switch::set(self, false),
             Action::ConnectAgentOutside => self.open_connect_agents(),
             Action::Hotkeys => palette::hotkeys::open(self),
             Action::About => palette::about::open(self),
@@ -2878,7 +2891,8 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         if ev.key != rune::Key::Escape && s.auto_repeat.stale(&ev.key, tools::now_ms() as i64) { return true; }
         if tools::on_key(s, ev, tx) { return true; }
     }
-    let candidates = s.keymap.actions(ev, tx, s.area());
+    let mut candidates = s.keymap.actions(ev, tx, s.area());
+    candidates.retain(|action| crate::ai_switch::visible(s, *action));
     let Some(a) = candidates.iter().copied().find(|a| palette::disabled(s, &palette::Target::Command(*a)).is_none()).or_else(|| candidates.first().copied()) else { return false };
     if candidates.contains(&Action::Undo) && crate::dialogs::pcb::footprint_checker::restore_deleted(s) { return true; }
     if (palette::blocks_canvas_keys(s, tx) && a != Action::Palette) || modal { return false; }
@@ -3040,7 +3054,7 @@ fn poll_shell(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     let built = s.take_3d_build(now) | s.take_studio_capture() | s.take_stock_models() | s.take_footprint_3d(now) | s.take_3d_export(tx) | s.take_models_browse(tx) | s.take_3d_scene_aim() | s.take_3d_scene_viewports() | s.viewer3d.step_move(now);
     let gerbers = s.take_gerbers(tx) | s.track_measure() | crate::navlib::poll(s);
     let called = s.agent_events() | agentbar::poll(s) | s.plugins_poll() | s.take_plugin_run() | s.take_api() | s.take_console_output();
-    let toasts_expired = feedback::poll(s, now, tx);
+    let toasts_expired = feedback::poll(s, now, tx) | crate::receipt::poll(s, now, tx);
     s.update_readouts();
     stage::stop_idle_auto_pan(s);
     let flashed = s.tick_cross_flash(now) | status_flash::tick(s, now, tx);
@@ -3213,7 +3227,6 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .children(s.edit_advanced_config.as_ref().map(|p| crate::advanced_config_dialog::view(s, p, cx.layout_size("shell").unwrap_or([1280.0, window_h]))))
         .children(s.bom_dialog.as_ref().map(|d| crate::bom_dialog::view(s, d, cx.layout_size("shell").unwrap_or([1280.0, window_h]))))
         .children(s.sim_model_dialog.as_ref().map(|d| crate::sim_model_dialog::view(s, d, cx.layout_size("shell").unwrap_or([1280.0, window_h]))))
-        .children(s.connect_agents.as_ref().map(|p| crate::connect_agents::view(s, p, cx.layout_size("shell").unwrap_or([1280.0, window_h]))))
         .children(confirm::view(s, cx.layout_size("shell").unwrap_or([1280.0, window_h])))
         .children(crate::report_dialog::view(s, cx.layout_size("shell").unwrap_or([1280.0, window_h])))
         .children(s.ui.control_states.then(|| states_scene::view(s)))
@@ -3234,21 +3247,6 @@ fn select_footprints(s: &mut State, references: &[&str]) {
 fn dialog_scene(s: &mut State, action: Action, typed: &[(&str, &str)], switched: &[&'static str]) {
     select_footprints(s, &["U1", "U2"]);
     fill_dialog(s, action, typed, switched);
-}
-
-fn footprint_wizard_scene(s: &mut State, second_page: bool) {
-    s.show_footprint_editor();
-    s.run(Action::Command("pcbnew.ModuleEditor.createFootprint"));
-    if let Some(form) = s.palette.form.as_mut() {
-        form.choose("wizard", "QFN");
-        if let Some(dialog) = form.dialog {
-            (dialog.changed)(form, "wizard");
-        }
-        if second_page {
-            form.fill("page", "1");
-        }
-    }
-    palette::form::check(s);
 }
 
 fn repeat_layout_scene(s: &mut State) {
@@ -3474,7 +3472,7 @@ fn close_up_3d(s: &mut State) {
 }
 
 pub(crate) fn modal_open(s: &State) -> bool {
-    s.connect_agents.is_some() || s.setup.is_some() || s.manager.prompt.is_some() || s.rule_editor.is_some() || s.fields_table.is_some() || s.pin_table.is_some() || s.symbol_checker.is_some() || s.lib_properties.is_some() || s.pad_table.is_some() || s.fp_fields.is_some() || s.lib_links.is_some() || s.lib_fields.is_some() || s.simulator.as_ref().is_some_and(|simulator| simulator.expanded) || s.board_statistics.is_some() || s.embedded_files.is_some() || s.database_settings.is_some() || s.syntax_help.is_some() || s.image_converter.is_some() || s.pcm.is_some() || s.remote_symbols.is_some() || s.check_job.is_some() || s.render_job.is_some() || s.job_settings.is_some() || s.destination_dialog.is_some() || s.preferences.is_some() || s.library_tables.is_some() || s.configure_paths.is_some() || s.edit_advanced_config.is_some() || s.bom_dialog.is_some() || s.sim_model_dialog.is_some() || s.assign.is_some() || s.footprint_viewer.is_some() || s.symbol_viewer.is_some() || s.viewer3d.export_dialog.is_some() || s.viewer3d.models_panel.is_some()
+    s.setup.is_some() || s.manager.prompt.is_some() || s.rule_editor.is_some() || s.fields_table.is_some() || s.pin_table.is_some() || s.symbol_checker.is_some() || s.lib_properties.is_some() || s.pad_table.is_some() || s.fp_fields.is_some() || s.lib_links.is_some() || s.lib_fields.is_some() || s.simulator.as_ref().is_some_and(|simulator| simulator.expanded) || s.board_statistics.is_some() || s.embedded_files.is_some() || s.database_settings.is_some() || s.syntax_help.is_some() || s.image_converter.is_some() || s.pcm.is_some() || s.remote_symbols.is_some() || s.check_job.is_some() || s.render_job.is_some() || s.job_settings.is_some() || s.destination_dialog.is_some() || s.preferences.is_some() || s.library_tables.is_some() || s.configure_paths.is_some() || s.edit_advanced_config.is_some() || s.bom_dialog.is_some() || s.sim_model_dialog.is_some() || s.assign.is_some() || s.footprint_viewer.is_some() || s.symbol_viewer.is_some() || s.viewer3d.export_dialog.is_some() || s.viewer3d.models_panel.is_some()
 }
 
 impl State {

@@ -27,6 +27,7 @@ pub struct Toast {
     pub held: f64,
     pub started: bool,
     pub announced: bool,
+    pub lifetime: Option<f64>,
 }
 
 pub fn shown(toasts: &[Toast]) -> Option<usize> {
@@ -70,13 +71,14 @@ pub fn expire(toasts: &mut Vec<Toast>, now: f64) -> bool {
     let Some(at) = shown(toasts) else { return false };
     let head = &mut toasts[at];
     let running = !head.sticky && head.started && head.hover_since.is_none();
+    let lifetime = head.lifetime.unwrap_or(LIFETIME);
     let age = now - head.born - head.held;
     let mut changed = false;
-    if running && !head.leaving && age >= LIFETIME {
+    if running && !head.leaving && age >= lifetime {
         head.leaving = true;
         changed = true;
     }
-    if running && age >= LIFETIME + LEAVE {
+    if running && age >= lifetime + LEAVE {
         toasts.remove(at);
         changed = true;
     }
@@ -93,7 +95,8 @@ pub fn hover(toast: &mut Toast, inside: bool, now: f64) {
 }
 
 pub fn ends_at(toast: &Toast) -> Option<f64> {
-    (!toast.sticky && toast.started && toast.hover_since.is_none()).then(|| toast.born + toast.held + if toast.leaving { LIFETIME + LEAVE } else { LIFETIME })
+    let lifetime = toast.lifetime.unwrap_or(LIFETIME);
+    (!toast.sticky && toast.started && toast.hover_since.is_none()).then(|| toast.born + toast.held + if toast.leaving { lifetime + LEAVE } else { lifetime })
 }
 
 pub fn announce_words(toast: &Toast) -> String {

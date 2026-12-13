@@ -163,7 +163,14 @@ fn body_row(p: &Preferences, at: (usize, usize), t: &crate::theme::Theme) -> El 
             let kind = *kind;
             let asking = kind == Maintenance::ResetAll && p.confirm_reset;
             let button = chip(format!("preferences-maintain-{page}-{index}"), (*label).to_owned(), asking, c);
-            let button = if kind == Maintenance::BrowsePython {
+            if kind == Maintenance::RemoveImport && !p.can_remove_import {
+                return row().items_center().px(space::ROW_PAD).py(crate::theme::step::HALF).gap(8.0)
+                    .child(button.disabled(true).opacity(crate::theme::motion::DISABLED_OPACITY))
+                    .child(text("Nothing was brought over.").font(ty::LABEL).color(c.ink_muted).wrap());
+            }
+            let button = if kind == Maintenance::SaveReport {
+                button.on_press_tx(|_: &mut State, tx| crate::first_run::report::save(tx))
+            } else if kind == Maintenance::BrowsePython {
                 button.on_press_tx(|_: &mut State, tx| super::plugin_status::browse_python(tx))
             } else {
                 button.on_press(move |s: &mut State| s.preferences_maintain(kind))
@@ -195,9 +202,11 @@ fn body_row(p: &Preferences, at: (usize, usize), t: &crate::theme::Theme) -> El 
             let check = Checkbox::new(p.flag(item, file)).disabled(p.greyed(page, index)).on_toggle(move |s: &mut State| s.preferences_toggle(page, index)).build(&p.kit).key(format!("preferences-check-{page}-{index}")).label(*label);
             row().gap(8.0).items_center().px(space::ROW_PAD).min_h(ROW_H).child(check).child(text(*label).font(ty::LABEL).color(c.ink).wrap().grow(1.0).min_w(0.0))
         }
-        Row::KelvinUpdates => {
-            let check = Checkbox::new(p.updates).on_toggle(move |s: &mut State| s.preferences_toggle(page, index)).build(&p.kit).key(format!("preferences-check-{page}-{index}")).label("Check for Kelvin updates on startup");
-            row().gap(8.0).items_center().px(space::ROW_PAD).min_h(ROW_H).child(check).child(text("Check for Kelvin updates on startup").font(ty::LABEL).color(c.ink).wrap().grow(1.0).min_w(0.0))
+        Row::KelvinUpdates | Row::PointerHints => {
+            let label = item.label().unwrap_or_default();
+            let on = if matches!(item, Row::PointerHints) { p.hints_on } else { p.updates };
+            let check = Checkbox::new(on).on_toggle(move |s: &mut State| s.preferences_toggle(page, index)).build(&p.kit).key(format!("preferences-check-{page}-{index}")).label(label);
+            row().gap(8.0).items_center().px(space::ROW_PAD).min_h(ROW_H).child(check).child(text(label).font(ty::LABEL).color(c.ink).wrap().grow(1.0).min_w(0.0))
         }
         Row::KelvinModelCache => {
             let line = match p.stock_models {
@@ -494,9 +503,11 @@ fn found(p: &Preferences, t: &crate::theme::Theme, hits: &[(usize, usize)]) -> V
     rows
 }
 
-fn body(p: &Preferences, t: &crate::theme::Theme) -> El {
+fn body(s: &State, p: &Preferences) -> El {
+    let t = &s.theme;
     let rows = match p.matches() {
         Some(hits) => found(p, t, &hits),
+        None if PAGES[p.page].title == crate::connect_agents::TITLE => vec![crate::connect_agents::view(s)],
         None => (0..PAGES[p.page].rows.len()).map(|index| body_row(p, (p.page, index), t)).collect(),
     };
     col().grow(1.0).min_w(0.0).min_h(0.0).h_full().child(crate::shell::chrome::scrolled(col().key("preferences-rows").grow(1.0).min_h(0.0).py(8.0).gap(4.0)).children(rows))
@@ -504,7 +515,7 @@ fn body(p: &Preferences, t: &crate::theme::Theme) -> El {
 
 pub fn view(s: &State, p: &Preferences, window: [f32; 2]) -> El {
     let nav = tree(p, &s.theme.c).h_full();
-    let content = row().w_full().h_full().min_h(0.0).child(if p.grid_form.is_some() { nav.inert() } else { nav }).child(body(p, &s.theme));
+    let content = row().w_full().h_full().min_h(0.0).child(if p.grid_form.is_some() { nav.inert() } else { nav }).child(body(s, p));
     let spec = dialog_shell::Spec {
         key: "preferences",
         scrim: "preferences-scrim",
