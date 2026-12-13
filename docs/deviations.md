@@ -1037,3 +1037,11 @@ KiCad has no bound in these four readers; it crashes or does not answer. The orc
 - Test: `a_destructive_default_has_no_enter_binding` (`crates/app/src/shell/confirm_tests.rs`).
 - Outputs: no file Kelvin writes differs and no number or order in an output differs. Only which reply Enter picks in a dialog whose default reply discards work differs.
 - Decided: 2026-12-10, package U2e (owner decision 1), through the U-2 lead; confirmed by the orchestrator (rule 37).
+
+## New Jobset and unsaved edits in 0.2.0
+
+The project manager used to remove the selected file before writing an empty jobset. If the temporary file could not be created, the original was lost. Creating a jobset at the open editor’s path could also empty the disk file while the editor still showed the old contents.
+
+Kelvin writes the empty jobset to a sibling file and replaces the chosen entry only after the write and flush succeed. A new jobset still replaces a link. An ordinary save still follows it. With pending edits, Kelvin asks before creating a different file and refuses to replace the edited file. The empty jobset format is unchanged.
+
+The release orchestrator reproduced both losses on Windows on 2026-12-13. The regression tests are `failing_to_create_a_replacement_jobset_keeps_the_previous_file` and `creating_a_jobset_waits_for_unsaved_edits_before_replacing_any_file` in `crates/app/src/project_manager/control_tests.rs`.

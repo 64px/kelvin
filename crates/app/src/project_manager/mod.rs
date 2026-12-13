@@ -64,7 +64,7 @@ pub enum Prompt {
     Missing { file: String },
     Failed { title: String, message: String },
     ChooseEditor { files: Vec<PathBuf> },
-    UnsavedJobset { file: String, next: PathBuf },
+    UnsavedJobset { file: String, next: PathBuf, create: bool },
     Name { kind: NameKind, path: PathBuf },
 }
 

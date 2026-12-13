@@ -52,6 +52,37 @@ fn kicad_control_newjobs_asks_for_a_file_and_replaces_an_existing_one_with_an_em
 }
 
 #[test]
+fn failing_to_create_a_replacement_jobset_keeps_the_previous_file() {
+    let scratch = Scratch::new("jobset-replace");
+    let path = scratch.0.canonicalize().unwrap().join(format!("{}.kicad_jobset", "x".repeat(235)));
+    std::fs::write(&path, "previous content").unwrap();
+    let mut s = State::blank();
+    jobset::create(&mut s, &path);
+    assert_eq!(std::fs::read_to_string(&path).as_deref().ok(), Some("previous content"));
+    assert!(s.manager.editor.is_none());
+    assert_eq!(s.ui.toasts.last().unwrap().title, "Not saved");
+}
+
+#[test]
+fn creating_a_jobset_waits_for_unsaved_edits_before_replacing_any_file() {
+    let scratch = Scratch::new("jobset-unsaved");
+    let path = scratch.file("release.kicad_jobset", "previous content");
+    let mut s = State::blank();
+    let current = scratch.file("open.kicad_jobset", "{}");
+    jobset::open(&mut s, &current);
+    jobset::add(&mut s, "pcb_drc");
+    jobset::create(&mut s, &current);
+    assert_eq!(std::fs::read_to_string(&current).unwrap(), "{}");
+    assert!(s.manager.editor.as_ref().unwrap().dirty());
+    assert!(s.manager.prompt.is_none());
+    jobset::create(&mut s, &path);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "previous content");
+    jobset::open_after_unsaved(&mut s, false);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), Jobset::new(Vec::new(), Vec::new()).to_text());
+    assert_eq!(s.manager.editor.as_ref().unwrap().path, path);
+}
+
+#[test]
 fn kicad_control_openproject_and_opendemoproject_ask_with_the_right_start_folder() {
     let mut s = State::blank();
     assert_eq!(row_of(&s, Action::OpenProject), ("kicad.Control.openProject", Scope::Everywhere));
@@ -126,7 +157,9 @@ fn kicad_control_openjobset_with_a_broken_file_opens_no_editor_and_reports_why()
     let broken = scratch.file("broken.kicad_jobset", "[1, 2");
     jobset::open(&mut s, &broken);
     assert!(s.manager.editor.is_none(), "a file that does not parse opens no editor");
-    assert!(s.ui.toasts.last().is_some_and(|toast| toast.detail.starts_with("Cannot open broken.kicad_jobset")));
+    let toast = s.ui.toasts.last().expect("invalid jobset");
+    assert_eq!(toast.detail, "broken.kicad_jobset is not a valid jobset. Check the file or open another jobset.");
+    assert_eq!(toast.details.as_deref(), Some("EOF while parsing a list at line 1 column 5"));
 }
 
 #[test]

@@ -1,6 +1,6 @@
 // Port of KiCad 10.0.8 kicad/dialogs/panel_jobset.cpp (PANEL_JOBSET): the jobs and the destinations of a jobset file, with Save Jobset and Generate All Destinations.
 
-use crate::shell::explain::{ErrorKind, describe, details, explain};
+use crate::shell::explain::{ErrorKind, Explained, describe, details, explain};
 use std::path::{Path, PathBuf};
 
 use kelvin_engine::jobs::jobset::{DestinationType, Jobset, JobsetJob};
@@ -57,49 +57,69 @@ impl Editor {
 }
 
 pub fn open(s: &mut State, path: &Path) {
-    if let Some(editor) = s.manager.editor.as_ref() {
-        if editor.path == path {
-            s.manager.pane = Pane::Jobset;
-            return;
-        }
-        if editor.dirty() {
-            s.manager.prompt = Some(Prompt::UnsavedJobset { file: file_name(&editor.path), next: path.to_path_buf() });
-            return;
-        }
+    if s.manager.editor.as_ref().is_some_and(|editor| editor.path == path) {
+        s.manager.pane = Pane::Jobset;
+    } else if !ask_unsaved(s, path, false) {
+        load(s, path);
     }
-    load(s, path);
+}
+
+fn ask_unsaved(s: &mut State, path: &Path, create: bool) -> bool {
+    let Some(editor) = s.manager.editor.as_ref().filter(|editor| editor.dirty()) else { return false };
+    if create && kelvin_engine::same_file_on_disk(&editor.path, path) {
+        s.manager.pane = Pane::Jobset;
+        s.say(crate::shell::feedback::Kind::Refusal { near: None }, "Unsaved changes", "Save your changes or choose a different name for the new jobset.");
+    } else {
+        s.manager.prompt = Some(Prompt::UnsavedJobset { file: file_name(&editor.path), next: path.to_path_buf(), create });
+    }
+    true
 }
 
 pub fn create(s: &mut State, path: &Path) {
-    if path.exists() && let Err(error) = std::fs::remove_file(path) {
-        s.say_error(explain(ErrorKind::CannotWrite, &error.to_string(), Some(path)));
-        return;
+    if !ask_unsaved(s, path, true) {
+        create_empty(s, path);
     }
-    match kelvin_engine::atomic_file::write(path.as_ref(), Jobset::new(Vec::new(), Vec::new()).to_text().as_bytes()) {
-        Ok(()) => open(s, path),
+}
+
+fn create_empty(s: &mut State, path: &Path) {
+    let jobset = Jobset::new(Vec::new(), Vec::new());
+    match kelvin_engine::atomic_file::replace_entry(path, jobset.to_text().as_bytes()) {
+        Ok(()) => show_jobset(s, path, jobset),
         Err(error) => s.say_error(explain(ErrorKind::CannotWrite, &error.to_string(), Some(path))),
     }
 }
 
 pub fn open_after_unsaved(s: &mut State, save_first: bool) {
-    let Some(Prompt::UnsavedJobset { next, .. }) = s.manager.prompt.take() else { return };
+    let Some(Prompt::UnsavedJobset { next, create, .. }) = s.manager.prompt.take() else { return };
     if save_first && !save(s) {
         s.manager.pane = Pane::Jobset;
-        return;
+    } else if create {
+        create_empty(s, &next);
+    } else {
+        load(s, &next);
     }
-    load(s, &next);
 }
 
 fn load(s: &mut State, path: &Path) {
-    let loaded = std::fs::read_to_string(path).map_err(|error| error.to_string()).and_then(|text| Jobset::parse(&text).map(|jobset| (text, jobset)).map_err(|error| error.to_string()));
-    match loaded {
-        Ok((_, jobset)) => {
-            let saved = jobset.to_text();
-            s.manager.editor = Some(Box::new(Editor { path: path.to_path_buf(), jobset, saved, adding: false, adding_destination: false, error: None, selected: None, options: Vec::new(), log: None }));
-            s.manager.pane = Pane::Jobset;
-        }
-        Err(error) => s.say_error(explain(ErrorKind::CannotRead, &error.to_string(), Some(path))),
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) => return s.say_error(explain(ErrorKind::CannotRead, &error.to_string(), Some(path))),
+    };
+    match Jobset::parse(&text) {
+        Ok(jobset) => show_jobset(s, path, jobset),
+        Err(error) => s.say_error(Explained {
+            title: "Cannot open jobset".into(),
+            cause: format!("{} is not a valid jobset. Check the file or open another jobset.", file_name(path)),
+            next: None,
+            details: error.to_string(),
+        }),
     }
+}
+
+fn show_jobset(s: &mut State, path: &Path, jobset: Jobset) {
+    let saved = jobset.to_text();
+    s.manager.editor = Some(Box::new(Editor { path: path.to_path_buf(), jobset, saved, adding: false, adding_destination: false, error: None, selected: None, options: Vec::new(), log: None }));
+    s.manager.pane = Pane::Jobset;
 }
 
 fn file_name(path: &Path) -> String {

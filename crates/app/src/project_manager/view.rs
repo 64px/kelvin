@@ -287,9 +287,9 @@ fn prompt_card(s: &State, p: &Prompt) -> El {
             ],
             )
         }
-        Prompt::UnsavedJobset { file, next } => (
+        Prompt::UnsavedJobset { file, next, create } => (
             "Unsaved changes".into(),
-            format!("Save the changes to {} before opening {}?", shown(std::path::Path::new(file)), next.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()),
+            format!("Save the changes to {} before {} {}?", shown(std::path::Path::new(file)), if *create { "creating" } else { "opening" }, next.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()),
             vec![
                 button("prompt-cancel", "Cancel", false, &s.theme.kit).on_press(|s: &mut State| {
                     s.manager.prompt = None;

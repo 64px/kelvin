@@ -87,7 +87,7 @@ preferences/scenes.rs	file	1
 project_manager/demo.rs	file	1
 project_manager/files.rs	file	1
 project_manager/files.rs	process	2
-project_manager/jobset.rs	file	6
+project_manager/jobset.rs	file	5
 project_manager/mod.rs	file	2
 project_manager/mod.rs	settings	4
 project_manager/plate.rs	file	1
