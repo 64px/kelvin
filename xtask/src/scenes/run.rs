@@ -354,7 +354,13 @@ pub fn run(args: &[&str]) -> ExitCode {
     while let Some(arg) = rest.next() {
         match *arg {
             "--matrix" => matrix = true,
-            "--only" => only = rest.next().map(|value| value.to_string()),
+            "--only" => {
+                let Some(value) = rest.next().filter(|value| !value.trim().is_empty() && !value.starts_with("--")) else {
+                    eprintln!("scenes: --only requires a scene name or substring");
+                    return ExitCode::FAILURE;
+                };
+                only = Some(value.to_string());
+            }
             "--jobs" => match rest.next().and_then(|value| value.parse::<usize>().ok()) {
                 Some(value) if value > 0 => jobs = value,
                 _ => {
@@ -510,6 +516,11 @@ pub fn run(args: &[&str]) -> ExitCode {
         })
         .cloned()
         .collect();
+    if selected.is_empty() {
+        eprintln!("scenes: no scenes match the selected filters (matrix={matrix}, only={only:?})");
+        remove_quiet(&work);
+        return ExitCode::FAILURE;
+    }
     println!(
         "scenes: machine {}, {} listed, {} selected, jobs {jobs}, app {}",
         machine_name(),
