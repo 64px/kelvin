@@ -1,7 +1,6 @@
 use std::path::Path;
 
 use kelvin_ax::ax::Syntax;
-use kelvin_ax::do_keys::key_of;
 use kelvin_ax::do_tool::{self, Answer};
 use kelvin_engine::ax::toon;
 use serde_json::{Value, json};
@@ -190,28 +189,33 @@ fn do_local(session: &mut Session, _: &str, mut args: Value) -> Result<ToolOutpu
         Some(other) => return Err(format!("do: create takes true or false, not {other}")),
     };
     let path = path.map(|path| path.as_str().map(str::to_owned).ok_or("do: path is the text of a file or folder path")).transpose()?;
-    let recover = args.as_object_mut().and_then(|given| given.remove("recover")).is_some_and(|value| value == true);
-    if recover && args.as_object().is_some_and(|given| !given.is_empty()) {
+    let recover = match args.as_object_mut().and_then(|given| given.remove("recover")) {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(value)) => value,
+        Some(other) => return Err(format!("do: recover takes true or false, not {other}")),
+    };
+    if recover && (create || args.as_object().is_some_and(|given| !given.is_empty())) {
         return Err("do: recover takes no other argument than path".to_owned());
     }
     let mut created = String::new();
-    let mut keeps_reply = false;
+    let mut retried_create = false;
     if create {
         let Some(path) = path else { return Err("do: create: true needs a path to make the new project at".to_owned()) };
-        let key = args.as_object().map(key_of).transpose()?.flatten();
-        let no_action = ["code", "plan", "plugin", "undo"].iter().all(|key| args.get(key).is_none_or(Value::is_null)) && args.get("save") != Some(&Value::Bool(true));
-        keeps_reply = no_action || args.get("preview") != Some(&Value::Bool(true));
-        let before = key.as_deref().and_then(|key| session.keys.created(key, &path));
+        let (key, no_action) = do_tool::validate_create(&args)?;
+        let before = key.as_deref().map(|key| session.keys.created(key, &path, &args)).transpose()?.flatten();
         let digest = match before {
-            Some(Some(first)) if keeps_reply => return Ok(output_of(first)),
-            Some(_) => None,
+            Some(Some(first)) => return Ok(output_of(first)),
+            Some(_) => {
+                retried_create = true;
+                None
+            }
             None => {
                 if session.has_unsaved() && !is_open(session, &path) {
                     return Err(UNSAVED.to_owned());
                 }
                 let digest = agent_create(session, "open", json!({ "path": path }))?;
                 if let Some(key) = key {
-                    session.keys.store_created(key, path);
+                    session.keys.store_created(key, path, &args);
                 }
                 Some(digest)
             }
@@ -222,12 +226,17 @@ fn do_local(session: &mut Session, _: &str, mut args: Value) -> Result<ToolOutpu
         }
         let stem = session.opened.as_ref().and_then(|opened| opened.file_stem()).map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default();
         let files = ["kicad_pro", "kicad_sch", "kicad_pcb"].map(|extension| format!("{stem}.{extension}"));
-        created = format!("{}\n", toon::to_string(&json!({ "created": files })));
+        if !retried_create {
+            created = format!("{}\n", toon::to_string(&json!({ "created": files })));
+        }
     } else if let Some(path) = path
         && !is_open(session, &path)
     {
         if session.has_unsaved() {
             return Err(UNSAVED.to_owned());
+        }
+        if let Some(key) = args["key"].as_str() {
+            session.keys.check_new_project(key)?;
         }
         agent_open(session, "open", json!({ "path": path }))?;
     }
@@ -255,7 +264,7 @@ fn do_local(session: &mut Session, _: &str, mut args: Value) -> Result<ToolOutpu
     {
         reply.text = format!("{note}\n{}", reply.text);
     }
-    if keeps_reply {
+    if create {
         session.keys.store_created_reply(&reply.text, &reply.png_base64);
     }
     Ok(reply)
@@ -334,6 +343,38 @@ mod tests {
     }
 
     #[test]
+    fn refused_create_requests_leave_the_path_session_and_retry_key_untouched() {
+        let dir = crate::replay::scratch("cli-create-preview");
+        let path = dir.join("project/New.kicad_pro");
+        let change = super::tools().into_iter().find(|tool| tool.name == "do").unwrap();
+        let mut session = Session::new(None);
+        for mut args in [
+            json!({"preview":true}),
+            json!({"preview":true,"code":"return 7"}),
+            json!({"preview":true,"code":"throw Error('stop')"}),
+            json!({"preview":"yes"}),
+            json!({"unexpected":true}),
+            json!({"plan":[{"command":"unknown"}]}),
+            json!({"plan":[{"command":"unknown"}],"code":"return 1"}),
+            json!({"recover":true}),
+            json!({"verify":"maybe"}),
+        ] {
+            args["path"] = json!(path);
+            args["create"] = json!(true);
+            args["key"] = json!("first");
+            let result = (change.call)(&mut session, "do", args.clone());
+            assert!(!path.parent().unwrap().exists(), "created a directory for {args}");
+            assert!(result.is_err() && session.opened.is_none() && session.engine.is_none(), "{args}");
+        }
+        (change.call)(&mut session, "do", json!({"path":path,"create":true,"key":"first"})).unwrap();
+        for extension in ["kicad_pro", "kicad_sch", "kicad_pcb"] {
+            assert!(std::fs::metadata(path.with_extension(extension)).unwrap().len() > 0);
+        }
+        drop(session);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn a_retried_keyed_create_returns_the_first_result() {
         let dir = crate::replay::scratch("cli-create-retry");
         let change = super::tools().into_iter().find(|tool| tool.name == "do").unwrap();
@@ -345,11 +386,15 @@ mod tests {
         let coded = json!({ "path": dir.join("coded.kicad_pro"), "create": true, "key": "coded", "code": "return 7" });
         let first = call(coded.clone()).unwrap();
         assert!(first.contains("created[3]") && first.contains("result: 7"), "{first}");
+        let mut different = coded.clone();
+        different["code"] = json!("return 8");
+        assert!(call(different).unwrap_err().contains("different request"));
         assert_eq!(call(coded).unwrap(), format!("repeated: true\n{first}"));
         let throws = json!({ "path": dir.join("throws.kicad_pro"), "create": true, "key": "throws", "code": "throw new Error('boom')" });
-        for _ in 0..2 {
+        for first in [true, false] {
             let failed = call(throws.clone()).unwrap_err();
-            assert!(failed.contains("created[3]") && failed.contains("boom"), "{failed}");
+            assert_eq!(failed.contains("created[3]"), first, "{failed}");
+            assert!(failed.contains("boom"), "{failed}");
         }
         std::fs::remove_dir_all(dir).unwrap();
     }

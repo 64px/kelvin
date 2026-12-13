@@ -374,3 +374,69 @@ fn finished_calls_do_not_wait_for_more_input() {
     });
     assert!(p95[0] <= 5220 && p95[1] < 10000, "{p95:?}");
 }
+
+#[test]
+fn a_retry_cannot_change_the_request_or_claim_an_undone_save() {
+    let dir = std::env::temp_dir().join(format!("kelvin-key-retry-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let board = dir.join("retry.kicad_pcb");
+    std::fs::write(&board, r#"(kicad_pcb (version 20260206) (generator "pcbnew") (generator_version "10.0") (general (thickness 1.6)) (paper "A4") (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user)))"#).unwrap();
+    let mut client = Client::start_with(&board, &[], &[]);
+    let title = |name: &str| json!({
+        "key": "single", "save": true, "verify": "none",
+        "plan": [{"command": "board.set_page_settings", "args": {"title": name}}]
+    });
+    client.text("do", title("ALPHA")).unwrap();
+    let alpha = std::fs::read_to_string(&board).unwrap();
+    assert!(alpha.contains("(title \"ALPHA\")"), "{alpha}");
+    let conflict = client.text("do", title("BETA")).unwrap_err();
+    assert!(conflict.starts_with("do: this key was used for a different request"), "{conflict}");
+    assert_eq!(std::fs::read_to_string(&board).unwrap(), alpha);
+    client.text("do", json!({"undo": "undo", "save": true, "verify": "none"})).unwrap();
+    let undone = std::fs::read_to_string(&board).unwrap();
+    assert!(!undone.contains("ALPHA") && !undone.contains("BETA"), "{undone}");
+    let replay = client.text("do", title("ALPHA")).unwrap();
+    for line in ["repeated: true", "applied: false", "saved: false", "original_revision: 1", "current_revision: 2"] {
+        assert!(replay.lines().any(|actual| actual == line), "{replay}");
+    }
+    assert!(!replay.contains("written") && !replay.contains("ALPHA"), "{replay}");
+    assert_eq!(std::fs::read_to_string(&board).unwrap(), undone);
+    let other = dir.join("second").join("retry.kicad_pcb");
+    std::fs::create_dir(other.parent().unwrap()).unwrap();
+    std::fs::copy(&board, &other).unwrap();
+    let mut redirected = title("ALPHA");
+    redirected["path"] = json!(other);
+    assert!(client.text("do", redirected).unwrap_err().contains("different request or project"));
+    client.text("open", json!({"path":other})).unwrap();
+    assert!(client.text("do", title("ALPHA")).unwrap_err().contains("different request or project"));
+    assert_eq!(std::fs::read_to_string(&other).unwrap(), undone);
+    drop(client);
+    let mut reopened = Client::start_with(&board, &[], &[]);
+    reopened.text("do", json!({"plan": [{"command": "board.set_page_settings", "args": {"comment1": "reopened"}}], "save": true, "verify": "none"})).unwrap();
+    let disk = std::fs::read_to_string(&board).unwrap();
+    assert!(disk.contains("reopened") && !disk.contains("ALPHA") && !disk.contains("BETA"), "{disk}");
+    drop(reopened);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_blocked_save_keeps_the_edit_in_memory_and_a_retry_leaves_the_file_alone() {
+    let dir = copy_demo("stickhub");
+    let board = dir.join("StickHub.kicad_pcb");
+    let original = std::fs::read(&board).unwrap();
+    let mut client = Client::start_with(&dir.join("StickHub.kicad_pro"), &[], &[]);
+    let change = json!({"key":"shift", "code":r#"kelvin.apply("item.move",{ids:["U1"],dx:mm(1)})"#, "save":true});
+    let reply = client.text("do", change.clone()).unwrap();
+    for field in ["applied: true", "persisted: false", "blocked: true", "replayed: false"] {
+        assert!(reply.lines().any(|line| line == field), "{reply}");
+    }
+    assert!(reply.contains("new_error") && reply.contains("Do not repeat the edit."), "{reply}");
+    assert_eq!(std::fs::read(&board).unwrap(), original);
+    let retry = client.text("do", change).unwrap();
+    for field in ["original_save_blocked: true", "applied: false", "saved: false", "replayed: true", "original_revision: 1", "current_revision: 1"] {
+        assert!(retry.lines().any(|line| line == field), "{retry}");
+    }
+    assert_eq!(std::fs::read(&board).unwrap(), original);
+    drop(client);
+    std::fs::remove_dir_all(dir).unwrap();
+}
