@@ -69,3 +69,11 @@ Same executable, whole --row stickhub --repeat 3. Each repeat yielded the same f
 All three trials found the same 13 pair paths and accepted 5. The pair placer takes one attempt per path. Per positive net, /D+ 0/1, /U1D+ 1/2, /U2D+ 1/2, /U4D+ 1/4, /U6D+ 1/2, /U7D+ 1/2. No found path for /U3D+ or /U5D+. Singles first 786/1,049, any 799/1,049. Of 771 trim failures per run, 733 missed the endpoint, 22 hit a plane split and 16 ended without a matching item or collided with a pad. These counts include retries.
 
 Recommendation for the lead under the 90% rule is to test exact waypoints and legalise the resulting pair with Shove and Optimizer in S7a. Acceptance fails on StickHub pairs despite Byte0 accepting every single placement. Neither row reaches 25% of wall time in placement. Neither justifies skipping the local check or parallel legalisation for cost. Shared load, two pair names without found paths and the pending CM5 and OnAir trials limit generalisation.
+
+### Shove control and decision
+
+StickHub --shove-first --no-kicad-drc on ba8e8312c. Snapping with Shove accepted the same 5 of 13 pair paths on the same six names. Singles first 579/1,025 and any 779/1,025. Combined first 584/1,038 and any 784/1,038. Kelvin reported 105 retained in 423.578 s. No private DRC on this timing control. Placement took 4.757 s, 1.123% of wall, median 2.181 ms, p95 17.192 ms, maximum 140.734 ms.
+
+Neon's 02:30 UTC advice and the release lead's ruling on 2026-12-13 leave the production placer unchanged. Conditional go for exact pair waypoints with Shove and Optimizer in Stage C only. Hold singles. Keep the 90% first-try rule separate for singles and pairs, exclude search misses and distinguish repeated attempts from distinct connections. The control did not rescue the pair failures.
+
+No cost bypass. Keep the 25% wall-time threshold. Neon also recommends requiring material absolute cost on a quiet post-cache run, with median lay above 5 ms or projected lay above 30 s for 3,000 connections. Current shared timings do not clear rule-board risk. CM5, OnAir, rebuild controls and the distinction between endpoint misses and expensive discarded commits remain open.
