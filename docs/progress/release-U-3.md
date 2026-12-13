@@ -116,6 +116,12 @@ At the earlier review, before the final render:
 - Inspected all 25 PNGs in that directory under fixed. All 24 probes passed, none skipped, all 49 GPU logs report the RTX 4070 Ti. The two bus states show Migrate 1 bus then Close. Footprint Associations has an enabled Close. All seven assignment states fit. The three comparison panels show the library issue or identical result. The four array states show the grid, circular preview, invalid input and small frame. The five table states show edit, edited, filter, grouped and empty results. Both Symbol Properties panels and the via net chooser are legible.
 - The recovered app.log reports 1,128 passed, 95 ignored and one failure. Windows refused to remove the assignment test directory while local history was still writing. Seven static checks passed. The theme scanner counted file access and an engine query in dialog_tests/frame.rs as live frame work. c5657c152 joins the history writer and names the test module frame_tests.rs. No budget changes. Production sources match the reviewed renders.
 
+## Batch 2 retest, 2026-12-13
+
+On seat-app2, snapshot parent c72a0e849c231259fbc81aa0d17f1940eae8e5d6 passed theme-check with 0 problems. The combined project_less_save_tests and dialog_tests::frame_tests filters passed 10 of 10 in 3.25 s, 0 ignored, 1,199 filtered. The previous directory cleanup failure did not recur. The run covered a cancelled schematic save from Board and its successful retry, no-effect Close by click and Enter, and migration of two buses without a third edit. Logs are C:/kelvin-build/tmp-v02-seat-app2/u3-review/theme-retest.log and save-retest.log.
+
+U4c1, U4d, U4e, U4f, U4j and U4o are ready for integration. This reran the failed checks only. The original two failing screenshots were overwritten, and matching before and dark captures are incomplete. The remaining editor work continues separately on int/U-3.
+
 ## Integration through 89230c498
 
 The isolated u3-batch2 checkout holds c72a0e849. The last PC run ended at 22:06. Retest theme-check and the save and frame tests there after U-1 and U-2 release seat-app2. The app and pictures have no production changes since that run.
@@ -130,7 +136,7 @@ Through 0b077c68b the group includes U1d cf7128187, v02 4771f8b3d with R0c and R
 
 ## Next
 
-On December 13 at 00:17 UTC U-2 confirmed its PC job was still running. U-3 has the next seat-app2 reservation. Signal root in the inbox on acquisition and release and preserve its following workspace slot. From int-U-3 set O=$(git rev-parse --git-dir)/u3-proof. After the U-2 handoff run PC_SEAT=seat-app2 ~/kelvin-build/pc-sh u3-batch2 "$(cat "$O/retest.sh")". That script verifies the snapshot parent and runs only the two outstanding checks. Report this isolated batch separately.
+On December 13 U-2 released seat-app2 at 01:01 UTC. Merged 25eef41c2 including 78933dfc9 at e71992777. Kept the snapped via target in crosshair and hint, Gerber flip and clipping, narrow property labels, table fitting, simulator analysis and chooser footer. 89c1a9ae2 reserves space for block and unfold buttons. Running the workspace check and original BOM test now. Notify root before releasing the slot. Root owns the two 3D repeat failures in u2-u5-16705 and u2-u5-23705. Keep the existing GPU and probes.
 
 For the later integrated turn, the private proof directory contains picker.rs and siblings.rs to append temporarily to shell/plugins/panel.rs and crates/plugins/src/tests.rs on the PC. They cover project switches, sibling collisions, source protection and placement copies. mutations.py has engine, first and second phases. Each matched its intended source once in --check mode. Restore the snapshot between phases. None has run on the PC yet. editor.sh in the same private folder contains workspace, theme, BOM, plugin, engine, first, second, green and focused commands. Stage the proof files only in the reserved PC scratch folder under u3-editors. Run each mutation phase in a fresh pc-sh snapshot, then inspect the failures and rerun green.
 
