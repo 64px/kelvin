@@ -5,7 +5,7 @@ use super::Engine;
 #[derive(Clone, Debug)]
 pub struct Stamp {
     engine: Arc<()>,
-    revision: u64,
+    pub(super) revision: u64,
 }
 
 impl PartialEq for Stamp {

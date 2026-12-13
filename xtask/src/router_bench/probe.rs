@@ -13,6 +13,9 @@ use super::{child, corpus, rows};
 pub(super) fn run(kind: &str, slug: &str) -> Result<bool, String> {
     let row = rows::named(slug).ok_or_else(|| format!("unknown board {slug}"))?;
     let file = child::source_of(row, &corpus()?);
+    if kind == "protect" {
+        return super::protect::run(slug, &file);
+    }
     let engine = Engine::open(&file).map_err(|e| e.to_string())?;
     let board = engine.design().pcb();
     if kind == "area" {
@@ -31,7 +34,7 @@ pub(super) fn run(kind: &str, slug: &str) -> Result<bool, String> {
         return Ok(true);
     }
     if kind != "refill" {
-        return Err("expected refill or area".into());
+        return Err("expected refill, area or protect".into());
     }
     let mut zones: Vec<_> = board.zones.iter().enumerate().filter(|(_, z)| !z.is_rule_area).map(|(i, _)| i as u32).collect();
     if zones.is_empty() {

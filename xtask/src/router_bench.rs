@@ -16,6 +16,7 @@ mod gate;
 mod intent_truth;
 mod ledger;
 mod probe;
+mod protect;
 mod reasons;
 mod record;
 pub(crate) mod rows;

@@ -235,6 +235,7 @@ mod pcb_place_near;
 mod pcb_route_why;
 mod pcb_route_pairs;
 mod pcb_route_plan;
+mod pcb_route_protect;
 mod pcb_route_check;
 mod pcb_route_report;
 pub use pcb_route_report::digest as autoroute_digest;
@@ -741,7 +742,7 @@ pub struct Engine {
     empty_drawing_sheet_pending: bool,
     free_pads: bool,
     pending_fill: Option<Board>,
-    pending_autoroute: Option<pcb_route_auto::Routed>,
+    pending_autoroute: Option<Arc<Autorouted>>,
     drafting: Option<BTreeSet<DocId>>,
     agent_run: Option<u64>,
     pending_marks: Vec<String>,

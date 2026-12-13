@@ -74,7 +74,7 @@ pub(super) struct DesignIntent {
     decoupling: Vec<DecouplingPair>,
     board_only: bool,
     overridden: Vec<String>,
-    revision: String,
+    pub(super) revision: String,
 }
 
 impl DesignIntent {

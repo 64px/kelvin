@@ -136,7 +136,7 @@ pub(super) const AUTOROUTE: CommandDef = CommandDef {
                   a pad which leaves no room for the class width gets a narrower track, never below half of that width or \
                   the board minimum: narrowed lists those. A pad can reach a pour on another layer by a short stub and via. The skipped \
                   list covers other zone and shape ends. With plan_only nothing is searched or changed, and the output says what a run would route. Tracks \
-                  and vias that were on the board before the call stay as they are, the same items, unless shove is set. \
+                  and vias that were on the board before the call stay as they are, the same items, unless shove or an unlock is set. Keep wins over unlock. \
                   The result is checked before it is kept: a route that would add a clearance, hole, edge, solder mask, \
                   disallow, track or via size, length, skew, via count or differential pair violation, or cut a zone off from \
                   its net, is routed again without the layer or the vias that did it, or is reported as failed. A violation \
@@ -158,6 +158,11 @@ pub(super) const AUTOROUTE: CommandDef = CommandDef {
         ArgDef::new("pairs", ArgKind::Bool, "Route the two nets of a differential pair (names ending in +/-, P/N or _P/_N) as a pair: coupled where it fits, each net alone with its own via at pad escapes, splits and necks, then the shorter net gets a meander until the lengths match. The output lists each pair with its coupled share, lengths, skew and vias.").default("false"),
         ArgDef::new("skew", ArgKind::Integer, "With pairs: the largest difference between the track lengths of a pair's two nets, in nanometres. Without it, the board's skew rule, else 150000."),
         ArgDef::new("explain", ArgKind::Bool, "For each connection that failed, add the step that gave up, the work spent, and whether the pad can be left on any layer and a via placed near either end.").default("false"),
+        ArgDef::new("keep_nets", ArgKind::Texts, "Protect the existing tracks and vias of these nets. Keep wins over unlock."),
+        ArgDef::new("keep_regions_mm", ArgKind::Json, "Protect whole items whose bounding boxes meet any [x1,y1,x2,y2] box in this list, in mm. Keep wins over unlock."),
+        ArgDef::new("unlock_nets", ArgKind::Texts, "Allow shove on these nets except kept or file-locked items."),
+        ArgDef::new("unlock_regions_mm", ArgKind::Json, "Allow shove on items meeting any [x1,y1,x2,y2] box in this list, in mm, except kept or file-locked items."),
+        ArgDef::new("dry_run", ArgKind::Bool, "Run this command alone to hold the result without editing. Use its run_id with board.autoroute_accept.").default("false"),
         ArgDef::new("shove", ArgKind::Bool, "Retry the connections that still fail in shove mode. Shove mode may move, merge or replace tracks and vias that were on the board before the call, of any net.").default("false"),
         ArgDef::new("field", ArgKind::Bool, "Search each connection over the clearance field of the board (all layers, vias anywhere) and lay the found path with the router.").default("true"),
         ArgDef::new("dfm", ArgKind::Bool, "Check proposed manufacturing improvements on newly routed copper.").default("true"),
@@ -506,6 +511,7 @@ pub(super) struct Plan {
     pub(super) vias: bool,
     pairs: bool,
     shove: bool,
+    pub(super) protect: super::pcb_route_protect::Protect,
     explain: bool,
     timing: bool,
     pub(super) field: bool,
@@ -531,17 +537,8 @@ impl Plan {
     }
 
     pub(super) fn read(board: &Board, file: &std::path::Path, args: &Args) -> Result<Plan, CommandError> {
-        let nets = match args.opt_texts("nets") {
-            Some(names) => {
-                let mut codes = BTreeSet::new();
-                for name in names {
-                    let code = board.find_net_by_name(name).ok_or_else(|| CommandError::argument("nets", format!("the board has no net {name:?}")))?;
-                    codes.insert(code);
-                }
-                Some(codes)
-            }
-            None => None,
-        };
+        let nets = args.opt_texts("nets").map(|_| super::pcb_route_protect::nets(board, args, "nets")).transpose()?;
+        let protect = super::pcb_route_protect::Protect::read(board, args)?;
         let items = selected_items(board, args.opt_ids("items").unwrap_or(&[]))?;
         let full_check = match args.opt_text("check") {
             None | Some("full") => true,
@@ -556,7 +553,7 @@ impl Plan {
         let map = Arc::new(planes::PlaneMap::new(board));
         let planes = &map.planes;
         let layers_for = connections.iter().map(|connection| Layers { source: layers_of(board, connection.source), target: layers_of(board, connection.target), middle: middle.clone(), planes: planes.clone(), vias: args.bool("vias"), bias: None }).collect();
-        Ok(Plan { dfm:args.bool("dfm"), windows: BTreeMap::new(), experiment: Default::default(), intent: None, map, plane_cost:args.bool("plane_cost"), prepared:0, connections, layers_for, net_names: board.nets.clone(), vias: args.bool("vias"), pairs: args.bool("pairs"), shove: args.bool("shove"), explain: args.bool("explain"), timing: args.bool("timing"), field: args.bool("field"), variants: args.bool("variants"), via_cost: args.int("via_cost").clamp(0, 200_000_000), skew: args.opt_int("skew").map(|skew| skew.max(0)), file: file.to_path_buf(), skipped, full_check })
+        Ok(Plan { dfm:args.bool("dfm"), windows: BTreeMap::new(), experiment: Default::default(), intent: None, map, plane_cost:args.bool("plane_cost"), prepared:0, connections, layers_for, net_names: board.nets.clone(), vias: args.bool("vias"), pairs: args.bool("pairs"), shove: protect.shove_mode(), protect, explain: args.bool("explain"), timing: args.bool("timing"), field: args.bool("field"), variants: args.bool("variants"), via_cost: args.int("via_cost").clamp(0, 200_000_000), skew: args.opt_int("skew").map(|skew| skew.max(0)), file: file.to_path_buf(), skipped, full_check })
     }
 }
 
@@ -593,19 +590,23 @@ fn autoroute(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     }
     let clearance = plan.intent.as_ref().map(|i| i.clearance_rules(args)).transpose()?.unwrap_or_default();
     inputs.add_clearance_rules(&clearance);
-    let tool = if plan.shove && prepared == 0 && clearance.is_empty() {
+    let reusable = plan.shove && prepared == 0 && clearance.is_empty() && !args.bool("dry_run") && base.tracks.iter().all(|item| plan.movable(&base, item));
+    let tool = if reusable {
         Some(command_tool(commit)?)
     } else {
         drop(commit.take_route_tool());
         None
     };
     let (routed, tool) = route(&plan, &base, &inputs, tool, job.as_ref())?;
-    let stale = !routed.changes.is_empty() && base.zones.iter().any(|zone| zone.is_filled && !zone.is_rule_area);
-    keep(commit, routed)?;
+    if args.bool("dry_run") {
+        return super::pcb_route_auto_job::hold(commit, routed, args, plan.intent.as_deref());
+    }
+    let stale = !routed.changes.is_empty() && base.zones.iter().any(|zone| !zone.is_rule_area);
+    keep(commit, routed, false)?;
     if stale {
         return fill_zones(commit, ProgressReporter::new(1));
     }
-    if let Some(tool) = tool.filter(|_| clearance.is_empty()) {
+    if let Some(tool) = tool.filter(|_| reusable) {
         commit.give_route_tool(tool);
     }
     Ok(())
@@ -632,8 +633,11 @@ fn drop_stale(board: &Board, changes: &mut Vec<BoardChange>) -> Vec<String> {
     stale
 }
 
-pub(super) fn keep(commit: &mut Commit, mut routed: Routed) -> Result<(), CommandError> {
+pub(super) fn keep(commit: &mut Commit, mut routed: Routed, strict: bool) -> Result<(), CommandError> {
     let stale = drop_stale(commit.design().pcb(), &mut routed.changes);
+    if strict && !stale.is_empty() {
+        return Err(CommandError::Refused("the board changed since the run; run again".into()));
+    }
     if !stale.is_empty() {
         routed.output["not_applied"] = json!(stale);
     }
@@ -655,21 +659,6 @@ pub(super) struct Laid {
     tool: Option<RouterTool>,
 }
 
-fn build_world(plan: &Plan, base_board: &Board, inputs: &RouterInputs) -> Result<(RouterTool, Board), CommandError> {
-    let mut board = base_board.clone();
-    if !plan.shove {
-        for track in board.tracks.iter_mut() {
-            match track {
-                BoardTrack::Track(track) => track.locked = true,
-                BoardTrack::Via(via) => via.locked = true,
-            }
-        }
-    }
-    let mut tool = inputs.build(&board)?;
-    tool.use_command_settings();
-    Ok((tool, board))
-}
-
 pub(super) fn lay(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: Option<RouterTool>, limits: &BTreeMap<usize, Limit>, before: Option<Laid>, checkpoints: &mut Checkpoints, job: &Job, rules: &RefCell<Spec>) -> Result<Laid, CommandError> {
     if before.is_none() && job.cancelled() {
         return Ok(Laid { log: Vec::new(), failed: BTreeMap::new(), passes: Vec::new(), spent: BTreeMap::new(), stages: BTreeMap::new(), necks: BTreeMap::new(), field: FieldStats::default(), per_connection: json!({ "median_ms": 0.0, "p95_ms": 0.0, "max_ms": 0.0 }), rebuilt: false, tool });
@@ -683,11 +672,16 @@ pub(super) fn lay(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: 
 
     let (tool, world_board) = match tool {
         Some(tool) => (tool, base_board.clone()),
-        None => build_world(plan, base_board, inputs)?,
+        None => {
+            let board = plan.world_board(base_board);
+            let mut tool = inputs.build(&board)?;
+            tool.use_command_settings();
+            (tool, board)
+        }
     };
     let mut main = Worlds::new(tool, inputs, world_board, job);
     main.rules = Some(rules);
-    main.untouchable = base_board.tracks.iter().filter(|track| !*shove || plan.net_intent(track.net()).is_some_and(|i| i.protect || i.skip)).map(BoardTrack::uuid).collect();
+    main.untouchable = base_board.tracks.iter().filter(|track| !plan.movable(base_board, track)).map(BoardTrack::uuid).collect();
     let mut log: Vec<Entry> = Vec::new();
     let mut failed: BTreeMap<usize, String> = BTreeMap::new();
     let mut passes = Vec::new();

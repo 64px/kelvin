@@ -163,3 +163,7 @@ pic.power_vias_ok	power_vias_ok	>=	-	-	1	-	-	-	-
 sonde.decap_loop_ratio	decap_loop_ratio	<=	-	-	1.5	-	-	-	-
 sonde.power_width_ok	power_width_ok	>=	-	-	1	-	-	-	-
 sonde.power_vias_ok	power_vias_ok	>=	-	-	1	-	-	-	-
+sonde.existing_copper_changed	existing_copper_changed	==	-	-	0	-	-	-	-
+onair.existing_copper_changed	existing_copper_changed	==	-	-	0	-	-	-	-
+keep.rerun_changes_kept	rerun_changes_kept	==	-	-	0	-	-	-	-
+accept.partial_equals_manual	partial_equals_manual	==	-	-	1	-	-	-	-

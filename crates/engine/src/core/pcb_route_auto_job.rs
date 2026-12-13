@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::args::{ArgDef, ArgKind, Args};
 use super::commands::CommandDef;
@@ -30,8 +30,9 @@ pub struct AutorouteInput {
 }
 
 pub struct Autorouted {
-    routed: Routed,
-    of: Stamp,
+    pub(super) routed: Routed,
+    pub(super) of: Stamp,
+    pub(super) dry_run: bool,
 }
 
 impl Engine {
@@ -55,10 +56,18 @@ impl Engine {
         Ok(AutorouteInput { args, intent, file: self.design().file(DocId::Board).to_path_buf(), board: board.clone(), inputs, of: self.stamp() })
     }
 
+    pub fn take_back_autorouted(&mut self) -> Option<Autorouted> {
+        let pending = self.pending_autoroute.as_ref()?;
+        if pending.dry_run || pending.of != self.stamp() || Arc::strong_count(pending) != 1 {
+            return None;
+        }
+        Arc::into_inner(self.pending_autoroute.take()?)
+    }
+
     pub fn hand_over_autorouted(&mut self, done: Autorouted) -> bool {
         let current = done.of == self.stamp();
         if current {
-            self.pending_autoroute = Some(done.routed);
+            self.pending_autoroute = Some(Arc::new(done));
         }
         current
     }
@@ -139,7 +148,7 @@ impl AutorouteInput {
         let (base, mut plan) = self.prepare(job)?;
         plan.experiment = super::pcb_route_field::Experiment { direction: direction.into(), turns: turns.into(), shove_first };
         let (routed, _) = route(&plan, &base, &self.inputs, None, job)?;
-        Ok(Autorouted { routed, of: self.of })
+        Ok(Autorouted::new(routed, self.of, &self.board, &self.args, self.intent.as_deref()))
     }
 }
 
@@ -147,28 +156,138 @@ pub(super) const MERGE_AUTOROUTED: CommandDef = CommandDef {
     name: "board.merge_autorouted",
     effects: &[],
     title: "Autoroute",
-    description: "Internal: puts the tracks that a background autoroute made (`Engine::hand_over_autorouted`) into the board as one undo step. It fails without them. With `nets`, only the routes of those nets are put on the board; a run that moved existing tracks refuses a part.",
+    description: "Internal: puts the tracks that a background autoroute made (`Engine::hand_over_autorouted`) into the board as one undo step. It fails without them. With `nets`, only the routes of those nets are put on the board; a run that allowed existing tracks to move cannot be kept in part.",
     args: &[ArgDef::new("nets", ArgKind::Texts, "Net names to keep: only the routes of these nets are put on the board. Without it, or with every net of the run, the whole run is kept.")],
     kicad_actions: &[],
     run: merge_autorouted,
 };
 
+pub(super) const AUTOROUTE_ACCEPT: CommandDef = CommandDef {
+    name: "board.autoroute_accept",
+    effects: &[],
+    title: "Accept autoroute",
+    description: "Apply a held autoroute as one undo step, discard it or keep a subset. keep_and_reroute returns the next call without starting it. Run this command on its own.",
+    args: &[
+        ArgDef::new("run_id", ArgKind::Text, "The run_id of the held autoroute.").required(),
+        ArgDef::new("mode", ArgKind::Text, "Keep all, discard, or keep selected nets and whole routes inside a box.").values(&["all", "discard", "keep_and_reroute"]).default(r#""all""#),
+        ArgDef::new("keep_nets", ArgKind::Texts, "Keep the routes of these nets."),
+        ArgDef::new("keep_regions_mm", ArgKind::Json, "List of [x1,y1,x2,y2] boxes in mm. Keep a route if one box contains all its copper."),
+    ],
+    kicad_actions: &[],
+    run: merge_autorouted,
+};
+
+impl Autorouted {
+    fn new(mut routed: Routed, of: Stamp, board: &Board, args: &Args, intent: Option<&super::pcb_route_intent::DesignIntent>) -> Self {
+        use crate::project::backup::sha256_hex;
+        let revision = intent.map_or("", |i| i.revision.as_str());
+        let board_id = sha256_hex(crate::pcb::write_board(board).as_bytes());
+        let mut canonical = BTreeMap::new();
+        for def in AUTOROUTE.args {
+            let key = def.name;
+            let value = match def.kind {
+                ArgKind::Bool => json!(args.bool(key)),
+                ArgKind::Integer => json!(args.opt_int(key)),
+                ArgKind::Ids => json!(args.opt_ids(key).map(|ids| ids.iter().map(Kiid::to_string).collect::<Vec<_>>())),
+                ArgKind::Text => json!(args.opt_text(key)),
+                ArgKind::Texts => json!(args.opt_texts(key)),
+                ArgKind::Json => json!(args.opt_json(key)),
+                _ => unreachable!("unsupported autoroute argument {key}"),
+            };
+            canonical.insert(key, value);
+        }
+        let key = json!([board_id, of.revision, canonical, revision]).to_string();
+        routed.output["run_id"] = json!(&sha256_hex(key.as_bytes())[..12]);
+        routed.output["held"] = json!(true);
+        Self { routed, of, dry_run: args.bool("dry_run") }
+    }
+}
+
+pub(super) fn hold(commit: &mut Commit, routed: Routed, args: &Args, intent: Option<&super::pcb_route_intent::DesignIntent>) -> Result<(), CommandError> {
+    let of = commit.route_stamp.clone().ok_or_else(|| CommandError::Refused("Run a dry autoroute on its own.".into()))?;
+    let done = Autorouted::new(routed, of, commit.design().pcb(), args, intent);
+    commit.output(done.output().clone());
+    commit.pending_autoroute = Some(Arc::new(done));
+    Ok(())
+}
+
 fn merge_autorouted(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
-    let mut routed = commit.take_pending_autoroute().ok_or_else(|| CommandError::Refused("no autoroute result waits".to_string()))?;
-    let chosen: Option<BTreeSet<&str>> = args.opt_texts("nets").map(|names| names.iter().map(String::as_str).collect());
-    let keep_all = chosen.as_ref().is_none_or(|chosen| routed.entries.iter().all(|entry| chosen.contains(entry.net_name.as_str())));
-    if !keep_all && routed.shoved {
-        return Err(CommandError::Refused("A run that moved existing tracks is kept or discarded as a whole.".to_string()));
+    let done = commit.pending_autoroute.take().ok_or_else(|| CommandError::Refused("no autoroute result waits".into()))?;
+    if Some(&done.of) != commit.route_stamp.as_ref() {
+        return Err(CommandError::Refused("the board changed since the run; run again".into()));
     }
-    if let Some(chosen) = &chosen
-        && !keep_all
-    {
-        routed.changes = routed.entries.iter().filter(|entry| chosen.contains(entry.net_name.as_str())).flat_map(|entry| entry.changes.iter().cloned()).collect();
+    let accept = args.declares("run_id");
+    if done.dry_run && !accept {
+        return Err(CommandError::Refused("Use board.autoroute_accept with the run_id of this dry run.".into()));
     }
-    let stale = !routed.changes.is_empty() && commit.design().pcb().zones.iter().any(|zone| !zone.is_rule_area);
-    keep(commit, routed)?;
+    let board = commit.design().pcb();
+    let mask = super::pcb_route_protect::Protect::read(board, args)?;
+    let names = if accept {
+        if done.output()["run_id"] != args.text("run_id") {
+            return Err(CommandError::Refused("run_id does not match the held autoroute".into()));
+        }
+        if args.text("mode") != "keep_and_reroute" && (args.opt_texts("keep_nets").is_some() || args.opt_json("keep_regions_mm").is_some()) {
+            return Err(CommandError::Refused("Use keep_and_reroute to select nets or regions.".into()));
+        }
+        if args.text("mode") == "discard" {
+            commit.output(json!({"discarded":true,"held":false}));
+            return Ok(());
+        }
+        None
+    } else {
+        args.opt_texts("nets")
+    };
+    let selective = if accept { args.text("mode") == "keep_and_reroute" } else { names.is_some() };
+    let selected = |entry: &RoutedNet| !selective || names.map_or_else(|| mask.selects(board, entry), |names| names.contains(&entry.net_name));
+    let partial = done.entries().iter().any(|entry| !selected(entry));
+    if partial && done.shoved() {
+        return Err(CommandError::Refused("You allowed existing tracks to move. Keep or discard the whole run.".into()));
+    }
+    let changes = if partial {
+        done.entries().iter().filter(|entry| selected(entry)).flat_map(|entry| entry.changes.iter().cloned()).collect()
+    } else {
+        done.routed.changes.clone()
+    };
+    let mut routed = Routed { changes, entries: Vec::new(), shoved: done.shoved(), output: done.output().clone() };
+    if accept || partial {
+        let mut kept = BTreeSet::new();
+        let mut reroute = BTreeSet::new();
+        for entry in done.entries() {
+            if selected(entry) {
+                kept.insert(&entry.net_name);
+            } else {
+                reroute.insert(entry.net_name.as_str());
+            }
+        }
+        for field in ["failed", "not_tried"] {
+            for row in done.output()[field].as_array().into_iter().flatten() {
+                if let Some(net) = row["net"].as_str() {
+                    reroute.insert(net);
+                }
+            }
+        }
+        routed.output = json!({"kept":kept,"reroute_nets":reroute,"held":false});
+        if !accept {
+            for field in ["failed", "not_tried", "skipped"] {
+                routed.output[field] = done.output()[field].clone();
+            }
+        }
+        if !reroute.is_empty() {
+            routed.output["next"] = json!(format!("board.autoroute {}",json!({"nets":reroute,"keep_nets":kept})));
+        }
+    } else if let Some(output) = routed.output.as_object_mut() {
+        output.remove("run_id");
+        output.remove("held");
+    }
+    let before = (partial && !routed.changes.is_empty()).then(|| board.clone());
+    let stale = !routed.changes.is_empty() && board.zones.iter().any(|zone| !zone.is_rule_area);
+    keep(commit, routed, accept || partial)?;
     if stale {
-        return super::commands::fill_zones(commit, ProgressReporter::new(1));
+        super::commands::fill_zones(commit, ProgressReporter::new(1))?;
+    }
+    if let Some(before) = before {
+        let inputs = RouterInputs::of(commit.design(), commit.project(), None, None);
+        super::pcb_route_verify::check_retained(commit.design().file(DocId::Board), &inputs, before, commit.design().pcb())?;
     }
     Ok(())
 }

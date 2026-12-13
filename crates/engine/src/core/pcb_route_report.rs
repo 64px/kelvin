@@ -206,6 +206,10 @@ pub fn digest(output: &Value, max_rows: usize) -> Value {
         "length_mm": in_mm(output["length_nm"].as_i64().unwrap_or(0)),
         "seconds": tenth(output["elapsed_ms"].as_u64().unwrap_or(0) as f64 / 1e3),
     });
+    if output["held"] == true {
+        out["run_id"] = output["run_id"].clone();
+        out["held"] = json!(true);
+    }
     if !skipped.is_empty() {
         out["skipped"] = json!(skipped);
     }

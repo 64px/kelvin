@@ -9,7 +9,7 @@ Lead [Kelvin R-1 · autoroute panel, results and repair](t3-thread://v2/16f09624
 | R0d | Astra 6.3 High | Baseline and KiCad cross-check complete. Release table awaits stage B sign-off. | int/R-1 | 5 |
 | R0e | Ember, fixes by lead | merged into v02 (batch 3) | int/R-1 | 3 |
 | R0c | [R0c autoroute panel](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3Aa3abe974-79eb-489a-ad61-61de31fba8c2%3Adelegate-task%3Ar1-r0c-lane-1), then Astra 6.3 High | Ready for integration. See the R-2 merge notes below. | int/R-1 | 4 |
-| R1-S10a | Astra | R1-S1a is in v02. R1-S4a is on int/R-2 at `8813f4d4a`, pending its merge into v02. Check the shared inbox at the next boundary. | | |
+| R1-S10a | Astra 6.3 Low | Pinned R-2 merged locally. Implementation in progress, Windows proof reserved after BATCH. | int/R-1 | 6 |
 | R1-S10b | Astra | waits for S10a, S3c, S3b, S5a, X1 | | |
 | R1-S10c | Astra | waits for S5a and S3b | | |
 | R1-S11a | Astra | waits for S10a through S10c, S3b and S4a | | |
@@ -74,13 +74,9 @@ route-bench `--router auto --kicad-drc` (perf), before (v02 router) to after: ex
 
 The final seat-app2 build at `d16b4a818` (snapshot `600142971`) took 2m 30s. The five setup scenes rendered and passed all probes in 38 seconds, with no skips, failures or identical groups. The final inspection confirms that the time choices are separate and the last checkbox clears the footer. No duplicate test or benchmark run. The engine test numbers above precede the extraction of grouping and the change to refill timing.
 
-### When R-2 lands
+### Integration with R-2
 
-The dry merge of `d16b4a818` with `54b361f45` conflicts in `pcb_route_auto.rs` and `pcb_route_auto_job.rs`. No R-2 branch has been merged here. Use the current sources when v02 takes S4a. The reference in `~/kelvin-build/release-exec/inbox/R0c-S4a/` predates later work.
-
-- Keep the grouped entries and shove flag alongside R-2's warnings, intent summary and relaxed widths. `d16b4a818` moved grouping to `changes_by_net` in the job module and put the refill decision after the net filter. At merge include unfilled zones, excluding rule areas, only when copper remains to apply.
-- Git combines `describe` and `run` without a conflict, but the result describes the wrong board. Both paths must prepare planes, set the prepared count and call `Plan::set_intent` before reading rules on the prepared board. Retain the input clearance rules.
-- Check a skip override in preview and run, unfilled planes, empty selection, partial Keep and byte-identical Undo in the integration run. S4a adds the reason `skipped by you`. Show that reason in setup, review and the no-preview result instead of counting a user skip as a zone end.
+`99edcc7da` merged `4406ec001` into this branch only. The two conflicts in `pcb_route_auto.rs` and `pcb_route_auto_job.rs` retain R-2 warnings, intent and widths alongside the R0c grouped entries, shove permission and refill after filtering. Preview and run now use one preparation path for planes and skip overrides. R-2 batch 5 remains held for DRC. Do not merge it into v02.
 
 ## Batch 5. R0d evidence
 
@@ -118,3 +114,11 @@ The [baseline](../release/router-bench-baseline.jsonl) used an optimised build o
 - At 500, 2,000 and 5,000 ms, stop latencies were 12,980, 22,672 and 23,640 ms on onair and 3,392, 3,968 and 5,379 ms on cm5. The baseline contains no one-second Jetson or onair test. The nudge runs changed 100% of unrelated copper on pic and 99.8% on stickhub.
 - On seat-app2, the private KiCad wrapper checked a scratch copy of `C:/kelvin-build/bench-r2/smoke-pic/pic/0/routed` with zones refilled. The retained record at `ae43bdfcf` and fresh DRC both count 6 open, 0 errors and 63 warnings, all `lib_footprint_issues`. The retained run and all three baseline pic runs have the same geometry hash `1fdbdfa210284a3e`. They were built from different commits. The user settings check passed. See `$TMP/r1b5-oracle.log` and `$TMP/r1b5-172152/check.json`.
 - The stage B sign-off supplies `docs/release/router-bench-0.2.0.jsonl`. Replace the pending statement in the release notes with its table, including the timeouts, DDR4 subsets, StickHub pairs and new error types. Recheck the claims against the code at that revision.
+
+## Batch 6. R1-S10a in progress
+
+- Added keep and unlock arguments for nets and millimetre boxes. The file lock, keep, intent protection and skip take priority. Private locks stay out of the board and the shared routing world.
+- A dry run or preview has a deterministic ID. An unrelated edit invalidates acceptance. An error preserves the previous result. The next dry run replaces it. Discard leaves the board and undo history untouched.
+- App and command use the same filter. A region must contain all the entry’s copper. A partial keep compares connectivity and design rules on the refilled board, and rejects a new violation before the command can commit. Shove permission requires all or none. The next run is explicit.
+- The Windows seat order is A-1, root, BATCH, R-1 on seat-eng. No Windows build or render for this batch yet. Rust syntax and git whitespace checks passed. Keep the first four new tests uncommitted until their mutations fail. Check plane preparation, skip, filtered merge, rejection, refill and undo. The ignored local script `corpus/cache/r1b6/group.sh` groups the mutations, restores the disposable PC snapshot, runs focused gates, probes and renders. Pass its contents to pc-sh when the queue clears.
+- Run `cargo xtask route-bench --probe protect --board sonde` and `--board onair` on scratch copies. The probes emit the four ledger values. Inspect review and setup renders, run agent-text, and post evidence through the inbox. S10b remains held for X1.

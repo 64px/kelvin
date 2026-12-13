@@ -219,7 +219,7 @@ fn routes_section(s: &State, review: &AutorouteReview) -> El {
     col().key("autoroute-routes-section")
         .child(head)
         .child(col().key("autoroute-routes").max_h(space::ROW_H * ROUTES_SHOWN).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).children(list))
-        .children(review.done.shoved().then(|| row().px(space::ROW_PAD).py(4.0).child(text("This run moved existing tracks, so it is kept or discarded as a whole.".to_string()).font(ty::LABEL).color(c.ink_muted).wrap())))
+        .children(review.done.shoved().then(|| row().px(space::ROW_PAD).py(4.0).child(text("You allowed existing tracks to move. Keep or discard the whole run.".to_string()).font(ty::LABEL).color(c.ink_muted).wrap())))
 }
 
 fn pad_at(s: &State, name: &str) -> Option<V2> {
@@ -305,7 +305,7 @@ fn not_routed_section(s: &State, review: &AutorouteReview) -> Option<El> {
     }
     if let Some(entries) = output["skipped"].as_array() {
         for (index, entry) in entries.iter().enumerate() {
-            rows.push(open_row(s, format!("autoroute-not-routed-skipped-{index}"), entry["net"].as_str().unwrap_or_default().to_owned(), format!("{} to {}", entry["from_name"].as_str().unwrap_or_default(), entry["to_name"].as_str().unwrap_or_default()), "ends in a copper zone".to_string(), true, fly_point, index));
+            rows.push(open_row(s, format!("autoroute-not-routed-skipped-{index}"), entry["net"].as_str().unwrap_or_default().to_owned(), format!("{} to {}", entry["from_name"].as_str().unwrap_or_default(), entry["to_name"].as_str().unwrap_or_default()), entry["reason"].as_str().unwrap_or("ends in a copper zone").to_owned(), true, fly_point, index));
         }
     }
     if let Some(entries) = output["not_tried"].as_array() {
@@ -353,7 +353,7 @@ fn checks_section(s: &State, review: &AutorouteReview) -> El {
         .enumerate()
         .map(|(index, entry)| {
             let code = entry["code"].as_str().unwrap_or_default();
-            let title = DrcCode::from_settings_key(code).map_or_else(|| code.to_string(), |code| code.title().to_string());
+            let title = DrcCode::from_settings_key(code).map_or_else(|| if code == "zones_filled_before_search" { "Zones filled before routing".into() } else { code.to_string() }, |code| code.title().to_string());
             row().key(format!("autoroute-warning-{index}"))
                 .min_h(space::ROW_H)
                 .px(8.0)
@@ -443,7 +443,7 @@ pub(super) fn keep(s: &mut State) {
     if s.tools.autoroute.review.as_ref().is_none_or(|review| review.ticked.is_empty()) {
         return;
     }
-    let review = s.tools.autoroute.review.take().unwrap();
+    let mut review = s.tools.autoroute.review.take().unwrap();
     let (vias, _) = ticked_stats(&review);
     let rows = route_rows(&review);
     let ticked_rows = rows.iter().filter(|row| row_ticked(&review, row)).count();
@@ -473,7 +473,13 @@ pub(super) fn keep(s: &mut State) {
                 super::route::hand_over(s, [at].into());
             }
         }
-        Err(error) => s.say(Kind::Refusal { near: None }, "Not done", error),
+        Err(error) => {
+            if let Some(done) = s.engine.as_mut().and_then(|engine| engine.take_back_autorouted()) {
+                review.done = done;
+                s.tools.autoroute.review = Some(review);
+            }
+            s.say(Kind::Refusal { near: None }, "Not done", error);
+        }
     }
 }
 

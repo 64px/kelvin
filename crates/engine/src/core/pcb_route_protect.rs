@@ -1,0 +1,95 @@
+use std::collections::BTreeSet;
+
+use super::CommandError;
+use super::args::Args;
+use super::pcb_route_auto::{Plan, RoutedNet};
+use crate::geom::{V2, box2::Box2I};
+use crate::pcb::{board::Board, item_bbox::track_bbox, track::BoardTrack, units::mm_to_iu};
+use crate::router::pns_kicad_iface::BoardChange;
+
+#[derive(Clone, Default)]
+pub(super) struct Protect {
+    keep_nets: BTreeSet<i32>,
+    keep: Vec<Box2I>,
+    unlock_nets: BTreeSet<i32>,
+    unlock: Vec<Box2I>,
+    shove: bool,
+}
+
+fn regions(args: &Args, key: &str) -> Result<Vec<Box2I>, CommandError> {
+    let Some(value) = args.opt_json(key) else { return Ok(Vec::new()) };
+    let invalid = || CommandError::argument(key, "expected a list of [x1, y1, x2, y2] boxes in millimetres within board coordinates".into());
+    value.as_array().ok_or_else(invalid)?.iter().map(|row| {
+        let [x1,y1,x2,y2] = row.as_array().ok_or_else(invalid)?.as_slice() else { return Err(invalid()) };
+        let coord = |v: &serde_json::Value| v.as_f64().filter(|n| (n * 1e6).abs() <= i32::MAX as f64).map(mm_to_iu).ok_or_else(invalid);
+        let mut bbox = Box2I::default();
+        bbox.compute(&[V2::new(coord(x1)?, coord(y1)?), V2::new(coord(x2)?, coord(y2)?)]);
+        Ok(bbox)
+    }).collect()
+}
+
+pub(super) fn nets(board: &Board, args: &Args, key: &str) -> Result<BTreeSet<i32>, CommandError> {
+    args.opt_texts(key).unwrap_or_default().iter().map(|name| {
+        board.find_net_by_name(name).ok_or_else(|| CommandError::argument(key, format!("the board has no net {name:?}")))
+    }).collect()
+}
+
+impl Protect {
+    pub(super) fn read(board: &Board, args: &Args) -> Result<Self, CommandError> {
+        let mut mask = Self::default();
+        if args.declares("keep_nets") {
+            mask.keep_nets = nets(board, args, "keep_nets")?;
+            mask.keep = regions(args, "keep_regions_mm")?;
+        }
+        if args.declares("unlock_nets") {
+            mask.unlock_nets = nets(board, args, "unlock_nets")?;
+            mask.unlock = regions(args, "unlock_regions_mm")?;
+        }
+        mask.shove = args.declares("shove") && args.bool("shove");
+        Ok(mask)
+    }
+
+    pub(super) fn shove_mode(&self) -> bool {
+        self.shove || !self.unlock_nets.is_empty() || !self.unlock.is_empty()
+    }
+
+    pub(super) fn selects(&self, board: &Board, entry: &RoutedNet) -> bool {
+        self.keep_nets.contains(&entry.net) || (!entry.changes.is_empty() && self.keep.iter().any(|region| {
+            entry.changes.iter().all(|change| match change {
+                BoardChange::Add { item, .. } | BoardChange::Modify(item) => region.contains_box(&track_bbox(board, item)),
+                _ => false,
+            })
+        }))
+    }
+
+    fn movable(&self, board: &Board, item: &BoardTrack) -> bool {
+        let locked = match item {
+            BoardTrack::Track(track) => track.locked,
+            BoardTrack::Via(via) => via.locked,
+        };
+        if locked || self.keep_nets.contains(&item.net()) {
+            return false;
+        }
+        let meets = |regions: &[Box2I]| regions.iter().any(|region| region.intersects(&track_bbox(board, item)));
+        !meets(&self.keep) && (self.shove || self.unlock_nets.contains(&item.net()) || meets(&self.unlock))
+    }
+}
+
+impl Plan {
+    pub(super) fn movable(&self, board: &Board, item: &BoardTrack) -> bool {
+        self.protect.movable(board, item) && !self.net_intent(item.net()).is_some_and(|intent| intent.protect || intent.skip)
+    }
+
+    pub(super) fn world_board(&self, base: &Board) -> Board {
+        let mut board = base.clone();
+        for item in board.tracks.iter_mut() {
+            if !self.movable(base, item) {
+                match item {
+                    BoardTrack::Track(track) => track.locked = true,
+                    BoardTrack::Via(via) => via.locked = true,
+                }
+            }
+        }
+        board
+    }
+}

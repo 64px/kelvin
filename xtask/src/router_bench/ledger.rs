@@ -4,7 +4,7 @@ use serde_json::Value;
 
 pub(super) const COLUMNS: [&str; 10] = ["row_id", "metric", "op", "today", "stage_a", "stage_b", "designer", "last_green", "machine", "stage_c"];
 pub(super) const SPEED: [&str; 5] = ["seconds", "lay_ms_per_conn", "first_copper_s", "cancel_latency_ms", "repair_s"];
-const METRICS: [(&str, &str); 19] = [
+const METRICS: [(&str, &str); 22] = [
     ("completion", "/completion"),
     ("seconds", "/time/seconds"),
     ("vias", "/vias/placed"),
@@ -21,6 +21,9 @@ const METRICS: [(&str, &str); 19] = [
     ("deterministic", "/repeat/deterministic"),
     ("timeout", "/timeout"),
     ("lay_ms_per_conn", "/time/lay_ms_per_conn"),
+    ("existing_copper_changed", "/existing/existing_copper_changed"),
+    ("rerun_changes_kept", "/existing/rerun_changes_kept"),
+    ("partial_equals_manual", "/existing/partial_equals_manual"),
     ("existing_changed", "/existing/existing_changed"),
     ("peak_live_bytes", "/time/peak_live_bytes"),
     ("open_after", "/kicad/open_after"),

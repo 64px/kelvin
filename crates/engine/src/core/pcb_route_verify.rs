@@ -431,6 +431,36 @@ fn fill_issue(violation: &Violation) -> FillIssue {
     (identity(violation), layer)
 }
 
+pub(super) fn check_retained(file: &Path, inputs: &RouterInputs, before: Board, after: &Board) -> Result<(), super::CommandError> {
+    let job = Job::default();
+    let zones: Vec<_> = before.zones.iter().enumerate().filter(|(_, zone)| !zone.is_rule_area).map(|(i, _)| i as u32).collect();
+    let (missing, before) = missing_connections(file, before, &zones, inputs.rules(), &job);
+    let mut remaining = missing;
+    for edge in ConnectivityData::build(&mut after.clone()).unconnected_edges() {
+        let count = remaining.entry(edge.net).or_default();
+        if *count == 0 {
+            return Err(super::CommandError::Refused(format!("Keeping this selection would disconnect {}", after.net_name(edge.net))));
+        }
+        *count -= 1;
+    }
+    let check = |board| violations(file, inputs.project_file(), inputs.rules(), board, None, &zones, &job);
+    let mut allowed = BTreeMap::<FillIssue, usize>::new();
+    for issue in check(before) {
+        *allowed.entry(fill_issue(&issue)).or_default() += 1;
+    }
+    for issue in check(after.clone()) {
+        if issue.code == DrcCode::UnconnectedItems {
+            continue;
+        }
+        let count = allowed.entry(fill_issue(&issue)).or_default();
+        if *count == 0 {
+            return Err(super::CommandError::Refused(format!("Keeping this selection would add a design rule violation: {}", issue.code.title())));
+        }
+        *count -= 1;
+    }
+    Ok(())
+}
+
 fn length_breaches(plan: &Plan, inputs: &RouterInputs, log: &[Entry], board: &Board, job: &Job) -> Vec<(usize, Breach)> {
     let (file, project, rules) = (plan.file.as_path(), inputs.project_file(), inputs.rules());
     if !plan.windows.is_empty() && let Some(rules) = rules {
