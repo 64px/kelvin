@@ -79,6 +79,11 @@ pub(super) fn footer(s: &State, form: &Form) -> Footer {
     let running = form_export::is_running(&s.palette.exports, form);
     let finished = form.export.as_ref().is_some_and(|export| export.log.is_some());
     let mut extra = Vec::new();
+    if s.palette.import_step.is_some() {
+        extra.push(Action::new("import-back", "Back", |s: &mut State, _tx| {
+            crate::shell::import::step_back(s);
+        }));
+    }
     if let Some(dialog) = form.dialog {
         for (i, button) in dialog.buttons.iter().enumerate().filter(|&(i, _)| dialog.default != Some(i)) {
             let press = button.press;
@@ -100,7 +105,7 @@ pub(super) fn footer(s: &State, form: &Form) -> Footer {
             extra.push(Action::new("dialog-apply", dialog.apply, |s: &mut State, _| apply(s)));
         }
     }
-    let cancel: Option<(&'static str, fn(&mut State))> = (form.dialog.is_some() || !finished).then_some((if running { "Close" } else { "Cancel" }, close));
+    let cancel: Option<(&'static str, fn(&mut State))> = (s.palette.import_step.is_none() && (form.dialog.is_some() || !finished)).then_some((if running { "Close" } else { "Cancel" }, close));
     let risk = form.export.as_ref().and_then(|export| export.spec.job).and_then(|job| job.extras).and_then(|extras| (extras.risk)(s));
     let primary = primary_of(form, running, risk.is_some());
     let summary = if matches!(primary, Primary::Risky { .. }) { risk } else { footer_words(s, form) };

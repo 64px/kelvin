@@ -54,6 +54,14 @@ pub fn migrate(s: &mut State) {
     s.library_tables_migrate();
 }
 
+pub fn symbol_options(s: &mut State) {
+    symbols(s);
+    s.library_tables_select(0);
+    super::edit_of(s, 0, super::FORMAT).clone_from(&TextEdit::new("CADSTAR Schematic Archive"));
+    s.library_tables_edit_options();
+    s.options_choose(0);
+}
+
 pub fn options(s: &mut State) {
     s.open_library_tables(LibraryKind::Footprint);
     s.library_tables_select(0);

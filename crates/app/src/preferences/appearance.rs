@@ -128,6 +128,9 @@ impl State {
         for open in open.into_iter().flatten() {
             *open = kit.clone();
         }
+        if let Some(model) = self.lib_properties.as_mut().and_then(|open| open.sim.as_mut()) {
+            model.kit = kit.clone();
+        }
         if let Some(panel) = self.viewer3d.models_panel.as_mut() {
             if let Some(select) = panel.select.as_mut() {
                 select.kit = kit.clone();
