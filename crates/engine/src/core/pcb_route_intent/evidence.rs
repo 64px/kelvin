@@ -197,8 +197,29 @@ fn buses(resolver: &crate::sch::connectivity::design::Design<'_>) -> Buses {
     buses
 }
 
-fn parallel_runs(groups: impl IntoIterator<Item = Vec<usize>>, endpoints: &[BTreeSet<usize>], nets: &[String]) -> BTreeSet<usize> {
+fn numbered_run(ids: &[usize], nets: &[String]) -> bool {
+    let mut counts = BTreeMap::new();
+    ids.iter().any(|&id| {
+        let name = nets[id].as_str();
+        let prefix = name.trim_end_matches(|c: char| c.is_ascii_digit());
+        if prefix == name {
+            return false;
+        }
+        let count = counts.entry(prefix).or_insert(0);
+        *count += 1;
+        *count >= 3
+    })
+}
+
+fn parallel_runs(
+    groups: impl IntoIterator<Item = Vec<usize>>,
+    endpoints: &[BTreeSet<usize>],
+    nets: &[String],
+    held: &BTreeSet<usize>,
+    unread: &BTreeSet<usize>,
+) -> (BTreeSet<usize>, BTreeSet<usize>) {
     let mut lines = BTreeSet::new();
+    let mut banks = BTreeSet::new();
     for members in groups.into_iter().filter(|ids| ids.len() >= 3) {
         let mut frequency = BTreeMap::new();
         for &id in &members {
@@ -215,23 +236,81 @@ fn parallel_runs(groups: impl IntoIterator<Item = Vec<usize>>, endpoints: &[BTre
                 }
             }
         }
-        for ids in shared.values().filter(|ids| ids.len() >= 3) {
-            let mut counts = BTreeMap::new();
-            if ids.iter().any(|&id| {
-                let name = nets[id].as_str();
-                let prefix = name.trim_end_matches(|c: char| c.is_ascii_digit());
-                if prefix == name {
-                    return false;
-                }
-                let count = counts.entry(prefix).or_insert(0);
-                *count += 1;
-                *count >= 3
-            }) {
-                lines.extend(ids.iter().copied());
+        for ids in shared.values().filter(|ids| ids.len() >= 3 && numbered_run(ids, nets)) {
+            let (bank, rest): (Vec<usize>, Vec<usize>) = ids.iter().partition(|&&id| held.contains(&id));
+            let (doubt, bus): (Vec<usize>, Vec<usize>) = rest.into_iter().partition(|id| unread.contains(id));
+            let run = |members: &[usize]| members.len() >= 3 && numbered_run(members, nets);
+            lines.extend(bus);
+            if run(&bank) {
+                banks.extend(bank);
+            } else {
+                lines.extend(bank);
+            }
+            if !run(&doubt) {
+                lines.extend(doubt);
             }
         }
     }
-    lines
+    (lines, banks)
+}
+
+fn transceiver_port(function: &str) -> Option<(&str, u8, &str)> {
+    let port = function.trim_start_matches(|c: char| c.is_ascii_digit());
+    let (&side, index) = port.as_bytes().split_first()?;
+    (matches!(side, b'A' | b'B') && !index.is_empty() && index.iter().all(u8::is_ascii_digit))
+        .then(|| (&function[..function.len() - port.len()], side, &port[1..]))
+}
+
+fn held_at_rail(board: &Board, rails: &Rails, parts: &Parts) -> (BTreeSet<usize>, BTreeSet<usize>) {
+    let rail = |net: i32| rails.rail(net) != Rail::Signal || ground_named(board.net_name(net));
+    let mut pulled = BTreeSet::new();
+    let mut set = BTreeSet::new();
+    let mut loud = BTreeSet::new();
+    let mut read = BTreeSet::new();
+    let mut ports = BTreeMap::<_, Vec<(u8, usize)>>::new();
+    for (f, footprint) in board.footprints.iter().enumerate() {
+        let letters = footprint.reference().trim_end_matches(|c: char| c.is_ascii_digit());
+        let pull = letters == "R" && footprint.pads.len() == 2 && footprint.pads.iter().any(|p| p.net > 0 && rail(p.net));
+        let setter = letters == "SW" || parts.is(f, Class::Connector);
+        let quiet = pull || (letters != "R" && matches!(parts.class[f], Class::Active | Class::Other | Class::Connector));
+        let reader = letters != "R" && matches!(parts.class[f], Class::Active | Class::Other);
+        for pad in footprint.pads.iter().filter(|p| p.net > 0 && !rail(p.net)) {
+            let net = pad.net as usize;
+            if pull {
+                pulled.insert(net);
+            }
+            if setter {
+                set.insert(net);
+            }
+            if !quiet || matches!(pad.pin_type.as_str(), "output" | "tri_state" | "open_collector" | "open_emitter" | "power_out") {
+                loud.insert(net);
+            }
+            if reader && matches!(pad.pin_type.as_str(), "input" | "bidirectional") {
+                read.insert(net);
+            }
+            if parts.is(f, Class::Active)
+                && let Some((group, side, index)) = transceiver_port(&pad.pin_function)
+            {
+                ports.entry((f, group, index)).or_default().push((side, net));
+            }
+        }
+    }
+    let (held, unread): (BTreeSet<usize>, BTreeSet<usize>) =
+        pulled.into_iter().filter(|net| set.contains(net) && !loud.contains(net)).partition(|net| read.contains(net));
+    let mut mirrored = held.clone();
+    for nets in ports.values() {
+        if let [(a, x), (b, y)] = nets.as_slice()
+            && a != b
+            && x != y
+        {
+            for (near, far) in [(x, y), (y, x)] {
+                if held.contains(far) && !loud.contains(near) && read.contains(near) {
+                    mirrored.insert(*near);
+                }
+            }
+        }
+    }
+    (mirrored, unread)
 }
 
 pub(super) fn infer(design: &Design, inputs: &RouterInputs, board: &Board, rails: &Rails, parts: &Parts, buses: &Buses) -> BTreeMap<i32, NetIntent> {
@@ -301,12 +380,16 @@ pub(super) fn infer(design: &Design, inputs: &RouterInputs, board: &Board, rails
             (name.as_str(), id)
         })
         .collect();
-    let numbered = parallel_runs(families.into_values(), &endpoints, &board.nets);
-    let bundled = parallel_runs(
+    let (held, unread) = held_at_rail(board, rails, parts);
+    let (numbered, numbered_banks) = parallel_runs(families.into_values(), &endpoints, &board.nets, &held, &unread);
+    let (bundled, bundled_banks) = parallel_runs(
         buses.bundles.iter().map(|bundle| bundle.iter().filter_map(|name| names.get(name.as_str()).copied()).collect()),
         &endpoints,
         &board.nets,
+        &held,
+        &unread,
     );
+    let strapped: BTreeSet<usize> = numbered_banks.union(&bundled_banks).filter(|&&id| !numbered.contains(&id) && !bundled.contains(&id)).copied().collect();
     let mains = mains(design);
     let mut nets = BTreeMap::new();
     for (&name, &index) in &names {
@@ -430,6 +513,8 @@ pub(super) fn infer(design: &Design, inputs: &RouterInputs, board: &Board, rails
             } else {
                 (Clock, 0.55, "net_name", leaf.into())
             }
+        } else if strapped.contains(&index) && !buses.lines.contains(name) {
+            (ResetStrap, 0.75, "footprint", format!("{leaf} held at a rail beside a parallel run"))
         } else if buses.lines.contains(name) || !reset && bundled.contains(&index) {
             (HighSpeedBus, 0.80, "sch_bus", leaf.into())
         } else if numbered.contains(&index) {
@@ -492,7 +577,7 @@ impl Pins {
                 if ["CLK", "SCK", "XTAL", "OSC"].iter().any(|token| function.ends_with(token)) {
                     self.clock = Some(pin.into());
                 }
-                if matches!(function, "RST" | "NRST" | "MCLR" | "RESET" | "BOOT" | "NWP" | "MODE") {
+                if function == "BOOT" || reset_pin(&upper) {
                     self.reset = Some(pin.into());
                 }
                 if ["AIN", "ADC", "VIN+", "VIN-", "INP", "INN", "IN+", "IN-", "VREF", "SENSE", "AUDIO"]
@@ -533,6 +618,16 @@ impl Pins {
             .any(|prefix| name.starts_with(prefix))
             .then(|| (AnalogSensitive, 0.60, "net_name", name.into()))
     }
+}
+
+fn reset_pin(function: &str) -> bool {
+    function.split(|c: char| !c.is_ascii_alphanumeric()).any(|token| {
+        let token = token.trim_end_matches(|c: char| c.is_ascii_digit());
+        [Some(token), token.strip_suffix('N')]
+            .into_iter()
+            .flatten()
+            .any(|word| matches!(word, "RST" | "NRST" | "MCLR" | "RESET" | "NWP" | "MODE"))
+    })
 }
 
 fn pair_marked(name: &str) -> bool {

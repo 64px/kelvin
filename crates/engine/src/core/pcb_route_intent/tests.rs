@@ -710,3 +710,105 @@ fn complementary_pin_functions_pair_two_single_pad_module_nets_softly() {
         assert_eq!(row["role"], "signal");
     }
 }
+
+fn with_functions(text: String, functions: &[(&str, &str)]) -> String {
+    functions.iter().fold(text, |text, (net, function)| {
+        text.replace(&format!(r#"(net "{net}") (pintype"#), &format!(r#"(net "{net}") (pinfunction "{function}") (pintype"#))
+    })
+}
+
+#[test]
+fn a_pulled_address_bank_beside_a_data_bus_is_a_strap_and_driven_or_unset_runs_stay_buses() {
+    let connector = part(1, "J1", 100, &[
+        ("GA0", "bidirectional"), ("GA1", "bidirectional"), ("GA2", "bidirectional"),
+        ("D0", "bidirectional"), ("D1", "bidirectional"), ("D2", "bidirectional"),
+        ("Q0", "bidirectional"), ("Q1", "bidirectional"), ("Q2", "bidirectional"),
+    ]);
+    let buffer = with_functions(
+        part(2, "U1", 140, &[
+            ("GA0", "bidirectional"), ("GA1", "bidirectional"), ("GA2", "bidirectional"),
+            ("F_GA0", "bidirectional"), ("F_GA1", "bidirectional"), ("F_GA2", "bidirectional"),
+            ("D0", "bidirectional"), ("D1", "bidirectional"), ("D2", "bidirectional"),
+            ("Q0", "output"), ("Q1", "output"), ("Q2", "output"),
+            ("E0", "bidirectional"), ("E1", "bidirectional"), ("E2", "bidirectional"),
+            ("VDD", "power_in"),
+        ]),
+        &[("GA0", "1B1"), ("GA1", "1B2"), ("GA2", "1B3"), ("F_GA0", "1A1"), ("F_GA1", "1A2"), ("F_GA2", "1A3")],
+    );
+    let reader = part(3, "U2", 190, &[
+        ("F_GA0", "input"), ("F_GA1", "input"), ("F_GA2", "input"),
+        ("D0", "bidirectional"), ("D1", "bidirectional"), ("D2", "bidirectional"),
+        ("E0", "bidirectional"), ("E1", "bidirectional"), ("E2", "bidirectional"),
+        ("VDD", "power_in"),
+    ]);
+    let pulls: String = ["GA0", "GA1", "GA2", "Q0", "Q1", "Q2", "E0", "E1", "E2"]
+        .iter()
+        .enumerate()
+        .map(|(i, &net)| part(10 + i, &format!("R{}", 10 + i), 100 + 4 * i, &[(net, "passive"), ("GND", "passive")]))
+        .collect();
+    let found = query(&(connector + &buffer + &reader + &pulls));
+    let rows = found["nets"].as_array().unwrap();
+    let row = |name: &str| rows.iter().find(|row| row["net"] == name).unwrap();
+    for name in ["GA0", "GA1", "GA2", "F_GA0", "F_GA1", "F_GA2"] {
+        assert_eq!(row(name)["role"], "reset_strap", "{name}");
+        assert_eq!(row(name)["hard"], false, "{name}");
+        assert_eq!(row(name)["tier"], 5, "{name}");
+        assert_eq!(row(name)["evidence"][0]["source"], "footprint", "{name}");
+    }
+    for name in ["D0", "D1", "D2", "Q0", "Q1", "Q2", "E0", "E1", "E2"] {
+        assert_eq!(row(name)["role"], "high_speed_bus", "{name}");
+    }
+}
+
+#[test]
+fn a_mode_or_reset_pin_function_marks_a_strap_but_a_bootstrap_or_modem_pin_does_not() {
+    let pins = [("M0", "PS_MODE0"), ("M1", "MODE/S-CONF"), ("M2", "RSTn"), ("M3", "GP3/MCLR_4"), ("M4", "BOOT_A"), ("M5", "TX_MODEM")];
+    let mut list = pins.map(|(net, _)| (net, "input")).to_vec();
+    list.push(("VDD", "power_in"));
+    let text = with_functions(part(1, "U1", 100, &list), &pins);
+    let found = query(&text);
+    let rows = found["nets"].as_array().unwrap();
+    for (net, function) in pins {
+        let row = rows.iter().find(|row| row["net"] == net).unwrap();
+        if matches!(net, "M4" | "M5") {
+            assert_eq!(row["role"], "signal", "{function}");
+        } else {
+            assert_eq!(row["role"], "reset_strap", "{function}");
+            assert_eq!(row["evidence"][0]["source"], "pin_type", "{function}");
+            assert_eq!(row["hard"], false, "{function}");
+        }
+    }
+}
+
+#[test]
+fn a_pulled_run_on_imported_unspecified_pins_stays_signal_while_a_typed_reader_keeps_its_bank() {
+    let connector = part(1, "J1", 100, &[
+        ("S0", "bidirectional"), ("S1", "bidirectional"), ("S2", "bidirectional"),
+        ("IO18", "unspecified"), ("IO19", "unspecified"), ("IO20", "unspecified"),
+        ("D0", "unspecified"), ("D1", "unspecified"), ("D2", "unspecified"),
+    ]);
+    let reader = part(2, "U1", 140, &[("S0", "input"), ("S1", "input"), ("S2", "input"), ("VDD", "power_in")]);
+    let module = part(3, "U2", 180, &[
+        ("IO18", "unspecified"), ("IO19", "unspecified"), ("IO20", "unspecified"),
+        ("D0", "unspecified"), ("D1", "unspecified"), ("D2", "unspecified"),
+        ("VDD", "unspecified"),
+    ]);
+    let pulls: String = ["S0", "S1", "S2", "IO18", "IO19", "IO20"]
+        .iter()
+        .enumerate()
+        .map(|(i, &net)| part(10 + i, &format!("R{}", 10 + i), 100 + 4 * i, &[(net, "input"), ("GND", "input")]))
+        .collect();
+    let found = query(&(connector + &reader + &module + &pulls));
+    let rows = found["nets"].as_array().unwrap();
+    let row = |name: &str| rows.iter().find(|row| row["net"] == name).unwrap();
+    for name in ["S0", "S1", "S2"] {
+        assert_eq!(row(name)["role"], "reset_strap", "{name}");
+    }
+    for name in ["IO18", "IO19", "IO20"] {
+        assert_eq!(row(name)["role"], "signal", "{name}");
+        assert_eq!(row(name)["hard"], false, "{name}");
+    }
+    for name in ["D0", "D1", "D2"] {
+        assert_eq!(row(name)["role"], "high_speed_bus", "{name}");
+    }
+}
