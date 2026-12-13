@@ -2,6 +2,16 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 06:50 UTC · Repair consistency and first verified copper
+
+145/165 merged. Candidate 44e466a84 in kelvin-wt/base stays separate. No new stage approval. Retain the PC control binaries and keep app2 idle for card 08 once the other seats clear.
+
+S10b. 34fbe713e invalidates pours after removing tracks. Previously Pic could accept a 2 mm move in memory and refuse it after refill. The old code failed the comparison. The fix passed 15 focused tests and six source checks. Pic and Sonde retained 95.74% and 95.26% on the 0.5 mm moves, with identical hashes and zero new DRC, acute junctions, protected edits or overclaims. Both 2 mm moves remain blocked. See studio/route/repair-refill.jsonl.
+
+S3b and S11b. 96221bb9f checks the first connection before waiting for a group. The original failed the Stop test. The first trial double-counted an island on a single connection. Restored after correcting that case, 40 focused tests passed. Shared Windows debug first verified copper fell from 374 to 79 ms on ECC83, 624 to 200 on Sonde and 2,964 to 450 on Pic. Rendered frame and quiet timing remain open.
+
+S1c. Experiment 879a15f1d preserved 4/9 without the retry and reached 5/9 with DQ6 in 158.421 s on the frozen input. No added DRC, existing edits or overclaims. Keep this off the candidate. Diagnostics on experiment/measure-1213, see studio/route/sixth.sh.
+
 ## 2026-12-13 06:17 UTC · Original Byte0 input and Pic junction
 
 145/165 merged. No new router stage sign-off. The following results are on the integration candidate through 4904fa338. Preserve this head if the later bridge trial fails. Follow-up cards remain on t3/integrate-independent-cards. Keep seat-app2 warm for the card 08 idle run after R-2 hands back.
@@ -704,10 +714,10 @@ State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (acc
 | R0e | R-1 | Ember | M | 4 | merged | R-1 3 | done/R0e.md |
 | R0c | R-1 | Ember | L | 5 | merged | R-1 4 | done/R0c.md |
 | R1-S10a | R-1 | Sonnet | M | 8 | lane |  | done/R1-S10a.md at 755b23a40 |
-| R1-S10b | R-1 | Sonnet | M | 11 | lane | | done/R1-S10b.md at bd1297d79, near budget and Pic angle passed, far moves open |
+| R1-S10b | R-1 | Sonnet | M | 11 | lane | | done/R1-S10b.md at 44e466a84, near moves and refill parity passed, far moves open |
 | R1-S10c | R-1 | Ember | M | 11 | lane |  | done/R1-S10c.md at 755b23a40 |
 | R1-S11a | R-1 | Ember | M | 12 | lane | | done/R1-S11a.md at 2684518ef, optimized timing pending |
-| R1-S11b | R-1 | Astra | L | 13 | lane | | done/R1-S11b.md at 8c90cbde1, preview latency open |
+| R1-S11b | R-1 | Astra | L | 13 | lane | | done/R1-S11b.md at 96221bb9f, preview latency open |
 | R1-S2a | R-2 | Sonnet | L | 1 | merged | R-2 1 | done/R1-S2a.md |
 | R1-S1d | R-2 | Ember | S | 2 | merged | R-2 1 | done/R1-S1d.md |
 | R1-S2b | R-2 | Sonnet | M | 2 | merged | R-2 1 | done/R1-S2b.md |
@@ -716,7 +726,7 @@ State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (acc
 | R1-S1a | R-2 | Sonnet | M | 4 | merged | R-2 3 | done/R1-S1a.md |
 | R1-gate | R-2 | Ember | S | 4 | merged | R-2 2 | done/R1-gate.md |
 | R1-S1b | R-2 | Sonnet | M | 5 | merged | R-2 4 | done/R1-S1b.md |
-| R1-S1c | R-2 | Sonnet | L | 6 | lane | R-2 5 held | done/R1-S1c.md at 4904fa338, frozen Byte0 4/9 |
+| R1-S1c | R-2 | Sonnet | L | 6 | lane | R-2 5 held | done/R1-S1c.md at 44e466a84, frozen Byte0 4/9, experiment 5/9 |
 | R1-S3a | R-2 | Sonnet | M | 7 | lane | R-2 5 held | done/R1-S3a.md at 19ac09384 |
 | R1-S4a | R-2 | Sonnet | L | 7 | lane |  | done/R1-S4a.md at 19ac09384 |
 | R1-S3b | R-2 | Sonnet | M | 8 | lane |  | done/R1-S3b.md at cc60ba7d9 |
