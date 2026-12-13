@@ -937,6 +937,7 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
         output["intent"] = intent.summary();
         output["intent"]["relaxed"] = Value::Array(changes.iter().filter_map(super::pcb_route_limits::written)
             .filter_map(|track| field_stats.relaxed.remove(&track.uuid())).collect());
+        output["intent"]["analog_close"] = intent.analog_close(base_board, &changes);
     }
     let mut routed = Routed { repair: plan.repair.as_ref().map(|s|s.region), changes, entries, shoved: plan.shove, output };
     if let Some(scope) = &plan.repair { scope.finish(base_board,&mut routed,job)?; }

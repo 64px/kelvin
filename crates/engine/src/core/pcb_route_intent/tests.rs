@@ -211,6 +211,107 @@ fn an_antenna_pad_net_is_rf_and_its_track_is_protected() {
     assert_eq!(found["nets"][0]["protect"], true);
 }
 
+fn close_parallel_nm(board: &crate::pcb::board::Board, victim: i32, aggressor: i32) -> f64 {
+    use crate::pcb::track::{BoardTrack, Track};
+    let tracks = |net: i32| board.tracks.iter().filter_map(move |t| match t {
+        BoardTrack::Track(t) if t.net == net && t.mid.is_none() => Some(t),
+        _ => None,
+    });
+    let along = |t: &Track| (f64::from(t.end.x - t.start.x), f64::from(t.end.y - t.start.y));
+    let mut total = 0.0;
+    for v in tracks(victim) {
+        let (vx, vy) = along(v);
+        let length = vx.hypot(vy);
+        let (ux, uy) = (vx / length, vy / length);
+        for a in tracks(aggressor).filter(|a| a.layer == v.layer) {
+            let (ax, ay) = along(a);
+            if (ux * ay - uy * ax).abs() > 1e-6 * ax.hypot(ay) {
+                continue;
+            }
+            let (sx, sy) = (f64::from(a.start.x - v.start.x), f64::from(a.start.y - v.start.y));
+            let (ex, ey) = (f64::from(a.end.x - v.start.x), f64::from(a.end.y - v.start.y));
+            let gap = (ux * sy - uy * sx).abs() - f64::from(v.width + a.width) / 2.0;
+            if gap >= 3.0 * f64::from(v.width) {
+                continue;
+            }
+            let (p, q) = (ux * sx + uy * sy, ux * ex + uy * ey);
+            total += (p.max(q).min(length) - p.min(q).max(0.0)).max(0.0);
+        }
+    }
+    total
+}
+
+fn analog_beside_clock(name: &str, analog: impl Fn(usize, &str, usize) -> String) -> crate::core::Engine {
+    let small = |text: String| text.replace("(size 1 1)", "(size 0.4 0.4)");
+    let clock = |index, reference, x| small(part(index, reference, x, &[("XO", "output")]).replace("(pintype", r#"(pinfunction "CLK") (pintype"#));
+    let text = small(analog(1, "U3", 100))
+        + &small(analog(2, "U4", 125))
+        + &clock(3, "U1", 100).replace("(at 100 100)", "(at 100 100.6)")
+        + &clock(4, "U2", 125).replace("(at 125 100)", "(at 125 100.6)");
+    board(name, &text)
+}
+
+fn role_of(engine: &crate::core::Engine, net: &str) -> Value {
+    let roles = engine.query("board.autoroute_intent", &json!({"only_non_signal":false})).unwrap();
+    roles["nets"].as_array().unwrap().iter().find(|n| n["net"] == net).unwrap().clone()
+}
+
+fn copper(engine: &crate::core::Engine, rename: Option<(&str, &str)>) -> Vec<(String, String, (i32, i32), (i32, i32), i32)> {
+    use crate::pcb::track::BoardTrack;
+    let pcb = engine.design().pcb();
+    let mut tracks: Vec<_> = pcb
+        .tracks
+        .iter()
+        .filter_map(|t| match t {
+            BoardTrack::Track(t) => {
+                let net = pcb.net_name(t.net);
+                let net = rename.filter(|(from, _)| *from == net).map_or(net, |(_, to)| to);
+                Some((net.to_owned(), pcb.layer_name(t.layer), (t.start.x, t.start.y), (t.end.x, t.end.y), t.width))
+            }
+            _ => None,
+        })
+        .collect();
+    tracks.sort();
+    tracks
+}
+
+#[test]
+fn a_pin_evidenced_analog_input_keeps_three_widths_from_a_clock_laid_beside_it() {
+    let mut engine = analog_beside_clock("analog-guard", |index, reference, x| {
+        part(index, reference, x, &[("AIN0", "input")]).replace("(pintype", r#"(pinfunction "AIN0") (pintype"#)
+    });
+    let row = role_of(&engine, "AIN0");
+    assert_eq!((row["role"].clone(), row["tier"].clone(), row["evidence"][0]["source"].clone()), (json!("analog_sensitive"), json!(1), json!("pin_type")), "{row}");
+    assert_eq!(role_of(&engine, "XO")["role"], "clock");
+    let out = engine.apply_batch(&[call("board.autoroute", json!({}))]).unwrap().output.remove(0);
+    assert_eq!(out["routed"], 2, "{out}");
+    let pcb = engine.design().pcb();
+    let (victim, aggressor) = (pcb.find_net_by_name("AIN0").unwrap(), pcb.find_net_by_name("XO").unwrap());
+    let close = close_parallel_nm(pcb, victim, aggressor);
+    assert!(close <= 5_000_000.0, "AIN0 runs {} mm within 3W of the clock: {out}", close / 1e6);
+    assert!(out["intent"]["analog_close"].as_array().unwrap().iter().all(|n| n["guarded"] == true), "{out}");
+    engine.undo().unwrap();
+    assert_eq!(engine.design().pcb().tracks.len(), 0, "the guarded run is one undo step");
+}
+
+#[test]
+fn a_name_only_analog_net_routes_as_a_signal_and_only_shows_its_close_run() {
+    let named = |index, reference: &str, x| part(index, reference, x, &[("AIN0", "passive")]);
+    let mut engine = analog_beside_clock("analog-named", named);
+    let row = role_of(&engine, "AIN0");
+    assert_eq!((row["role"].clone(), row["tier"].clone(), row["evidence"][0]["source"].clone()), (json!("analog_sensitive"), json!(4), json!("net_name")), "{row}");
+    let out = engine.apply_batch(&[call("board.autoroute", json!({}))]).unwrap().output.remove(0);
+    assert_eq!(out["routed"], 2, "{out}");
+    let shown = out["intent"]["analog_close"].as_array().unwrap();
+    assert_eq!((shown.len(), shown[0]["net"].clone(), shown[0]["guarded"].clone()), (1, json!("AIN0"), json!(false)), "{out}");
+    assert!(shown[0]["confidence"].as_f64().unwrap() < 0.65 && shown[0]["close_mm"].as_f64().unwrap() > 0.0, "{out}");
+    assert_eq!(out["intent"]["relaxed"], json!([]), "{out}");
+    let mut plain = analog_beside_clock("analog-plain", |index, reference: &str, x| named(index, reference, x).replace("AIN0", "SIG0"));
+    assert_eq!(role_of(&plain, "SIG0")["role"], "signal");
+    plain.apply_batch(&[call("board.autoroute", json!({}))]).unwrap();
+    assert_eq!(copper(&engine, None), copper(&plain, Some(("SIG0", "AIN0"))), "a name-only analog net routes exactly as a plain signal");
+}
+
 #[test]
 fn a_capacitor_is_joined_to_its_pin_before_a_shorter_signal() {
     let ic = part(1, "U1", 100, &[("GND", "power_in"), ("VDD", "power_in")]);

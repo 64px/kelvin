@@ -17,6 +17,8 @@ mod small_parts;
 mod straighten;
 mod vias;
 
+const CROWDING_NOISE_NM: i64 = 50_000;
+
 struct Edit {
     tee: Option<(Kiid, V2)>,
     pass: &'static str,
@@ -271,6 +273,20 @@ fn transitions(plan: &Plan, track: &Track) -> usize {
     count
 }
 
+fn crowds_more(plan: &Plan, board: &Board, net: i32, edit: &Edit) -> bool {
+    let (Some(intent), Some(first)) = (&plan.intent, edit.tracks.first()) else { return false };
+    let Some(guard) = intent.guard(net, first.width, || board.tracks.iter()) else { return false };
+    let removed: i64 = board
+        .tracks
+        .iter()
+        .filter_map(|t| match t {
+            BoardTrack::Track(t) if edit.remove.contains(&t.uuid) => Some(guard.crowded_nm(t)),
+            _ => None,
+        })
+        .sum();
+    edit.tracks.iter().map(|t| guard.crowded_nm(t)).sum::<i64>() > removed + CROWDING_NOISE_NM
+}
+
 pub(super) fn run(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &mut Vec<Entry>, spec: &mut Spec, fills: &mut BaseFills, job: &Job) -> (bool, Value) {
     let mut work = log.clone();
     let held = log.iter().flat_map(|e| &e.changes).filter_map(replaced).collect();
@@ -343,6 +359,8 @@ pub(super) fn run(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &mut Ve
                     .sum::<usize>();
                 let result = if candidate.tracks.iter().map(|t| transitions(plan, t)).sum::<usize>() > old {
                     Err("additional plane crossing".to_string())
+                } else if crowds_more(plan, &board, net, &candidate) {
+                    Err("closer to an analog or clock net".to_string())
                 } else {
                     trial(&board, inputs, &candidate, &work[slot], &mut ids, job)
                 };

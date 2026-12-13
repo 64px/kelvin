@@ -12,6 +12,8 @@ const HARD_AT: &[(NetRole, f32)] = &[
     (RfProtected, 0.88),
 ];
 
+pub(super) const ANALOG_SOFT_FLOOR: f32 = 0.65;
+
 impl NetIntent {
     pub(super) fn classify(&mut self, role: NetRole, confidence: f32, soft: bool) {
         self.confidence = confidence;
@@ -20,7 +22,7 @@ impl NetIntent {
         self.forbid_plane_split = self.hard && matches!(self.role, Clock | DiffPair);
         self.tier = match self.role {
             Ground | Power | SwitchNode | HighVoltage => 1,
-            AnalogSensitive if confidence >= 0.65 => 1,
+            AnalogSensitive if confidence >= ANALOG_SOFT_FLOOR => 1,
             Clock | DiffPair => 2,
             HighSpeedBus if confidence >= 0.75 => 3,
             ResetStrap => 5,

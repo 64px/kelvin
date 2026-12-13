@@ -93,6 +93,7 @@ pub(super) struct Request<'r> {
     pub(super) area: Option<&'r dyn Fn(PcbLayerId, V2) -> Fit>,
     pub(super) allows: Option<&'r dyn Fn(Option<PcbLayerId>, V2) -> bool>,
     pub(super) bias: Option<&'r Bias>,
+    pub(super) guard: Option<&'r super::pcb_route_intent::Guard>,
     pub(super) job: &'r Job,
 }
 
@@ -698,6 +699,7 @@ fn search_at(tool: &mut RouterTool, request: &Request<'_>, strict: bool, closed:
     let reuse = pitch == PITCH && tool.clearances_read_only_item_classes();
     let clearance = tool.max_clearance().max(tool.hole_to_hole_min()).max(request.own.as_ref().map_or(0, |own| own.ends.gap));
     let mut field = Field { clearance, tool, request, pitch, tiles: Vec::new(), track_grid: Grid::new(window, request.layers.len()), via_grid: Grid::new(window, 1), via_tiles: Vec::new(), allowed_grid: Grid::new(window, 1), allowed_tiles: Vec::new(), closed, store, reuse, work: Work::default() };
+    let guarded = |layer: u8, x: i32, y: i32| if request.guard.is_some_and(|guard| guard.crowds(request.layers[layer as usize], place(x, y))) { STEP } else { 0 };
     let mut open = Open::default();
     let entry = |cost: u32, layer: u8, x: i32, y: i32| {
         let (distance, change) = (octile(goal.0 - x, goal.1 - y), if is_target[layer as usize] { 0 } else { via_cost });
@@ -769,7 +771,7 @@ fn search_at(tool: &mut RouterTool, request: &Request<'_>, strict: bool, closed:
             } else {0};
             let axis = request.experiment.direction_cost(request.layers[layer as usize], direction);
             let turn = turn + turn * request.experiment.turns / 100;
-            let next_cost = cost + split + axis + if direction % 2 == 0 { STEP } else { DIAGONAL } + turn + tight(next.slack) + biased(layer, nx, ny);
+            let next_cost = cost + split + axis + if direction % 2 == 0 { STEP } else { DIAGONAL } + turn + tight(next.slack) + biased(layer, nx, ny) + guarded(layer, nx, ny);
             if next_cost < next.cost {
                 next.cost = next_cost;
                 next.from = direction;

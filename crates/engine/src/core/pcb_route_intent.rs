@@ -19,10 +19,13 @@ use super::pcb_route_auto::{Connection, planes};
 use super::{CommandError, Design};
 
 mod evidence;
+mod guard;
 mod merge;
 mod reply;
 mod rules;
 mod sizing;
+
+pub(super) use guard::Guard;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Ord, PartialOrd)]
 #[serde(rename_all = "snake_case")]
