@@ -293,7 +293,7 @@ impl Session {
         {
             self.state.outputs.changed = crate::changed::properties(was, now);
         }
-        let marked = result.is_ok() && diff.is_empty() && draft.has_checkpoints();
+        let marked = result.is_ok() && diff.is_empty() && (draft.has_checkpoints() || draft.has_route_changes());
         match self.mode {
             Mode::Apply | Mode::Park if marked => {
                 engine.commit_draft(draft, &self.label, self.author);

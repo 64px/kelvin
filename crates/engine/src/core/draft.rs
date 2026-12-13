@@ -66,6 +66,10 @@ impl Draft {
         )
     }
 
+    pub fn has_route_changes(&self) -> bool {
+        !self.held_routes.is_empty()
+    }
+
     pub fn has_checkpoints(&self) -> bool {
         !self.checkpoints.is_empty()
     }
