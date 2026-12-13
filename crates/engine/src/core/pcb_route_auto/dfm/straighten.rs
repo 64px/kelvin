@@ -1,8 +1,9 @@
 use crate::core::pcb_route_limits::apart;
-use crate::geom::{V2, seg::Seg};
+use crate::geom::{V2, seg::Seg, shape_poly_set::ShapePolySet};
 use crate::pcb::board::Board;
 use crate::pcb::footprint_courtyard::courtyard;
 use crate::pcb::layer::{B_CRTYD, F_CRTYD};
+use std::collections::BTreeSet;
 
 fn length(points: &[V2]) -> f64 {
     points.windows(2).map(|p| apart(p[0], p[1])).sum()
@@ -20,21 +21,38 @@ fn bend_count(points: &[V2]) -> usize {
         .count()
 }
 
-fn crossing(board: &Board, net: i32, points: &[V2]) -> f64 {
-    let mut total = 0.0;
-    for pair in points.windows(2) {
-        let seg = Seg::new(pair[0], pair[1]);
-        let delta = seg.b - seg.a;
-        let angle = f64::from(delta.y).atan2(f64::from(delta.x)).to_degrees();
-        if board.footprints.iter().any(|f| {
-            let off = (angle - f.orient.degrees()).rem_euclid(45.0);
-            (!f.pads.iter().any(|p| p.net == net) || (off > 0.5 && off < 44.5))
-                && [F_CRTYD, B_CRTYD].into_iter().any(|layer| courtyard(f, layer).collide_seg(&seg, 0, None, None))
-        }) {
-            total += apart(seg.a, seg.b);
-        }
+pub(super) struct Courtyards(Vec<(ShapePolySet, f64, BTreeSet<i32>)>);
+
+impl Courtyards {
+    pub(super) fn new(board: &Board) -> Self {
+        Self(
+            board
+                .footprints
+                .iter()
+                .flat_map(|f| {
+                    let nets: BTreeSet<i32> = f.pads.iter().map(|p| p.net).collect();
+                    [F_CRTYD, B_CRTYD].map(|layer| (courtyard(f, layer), f.orient.degrees(), nets.clone()))
+                })
+                .collect(),
+        )
     }
-    total
+
+    pub(super) fn across(&self, net: i32, segs: impl Iterator<Item = Seg>) -> f64 {
+        segs.filter(|seg| {
+            let delta = seg.b - seg.a;
+            let angle = f64::from(delta.y).atan2(f64::from(delta.x)).to_degrees();
+            self.0.iter().any(|(polygon, orient, nets)| {
+                let off = (angle - orient).rem_euclid(45.0);
+                (!nets.contains(&net) || (off > 0.5 && off < 44.5)) && polygon.collide_seg(seg, 0, None, None)
+            })
+        })
+        .map(|seg| apart(seg.a, seg.b))
+        .sum()
+    }
+
+    fn crossing(&self, net: i32, points: &[V2]) -> f64 {
+        self.across(net, points.windows(2).map(|p| Seg::new(p[0], p[1])))
+    }
 }
 
 fn miter(points: &[V2]) -> Vec<V2> {
@@ -51,7 +69,7 @@ fn miter(points: &[V2]) -> Vec<V2> {
     result
 }
 
-pub(super) fn candidates(board: &Board, net: i32, path: &[V2]) -> Vec<Vec<V2>> {
+pub(super) fn candidates(courtyards: &Courtyards, net: i32, path: &[V2]) -> Vec<Vec<V2>> {
     let a = path[0];
     let b = *path.last().unwrap();
     if a == b || path.len() < 3 {
@@ -76,7 +94,7 @@ pub(super) fn candidates(board: &Board, net: i32, path: &[V2]) -> Vec<Vec<V2>> {
         p != path
             && count <= original + 1
             && length(p) <= max
-            && (count < original || *before.get_or_insert_with(|| crossing(board, net, path)) > crossing(board, net, p))
+            && (count < original || *before.get_or_insert_with(|| courtyards.crossing(net, path)) > courtyards.crossing(net, p))
     });
     bends
 }

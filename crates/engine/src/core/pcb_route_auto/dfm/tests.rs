@@ -8,7 +8,7 @@ fn mm(x: i32, y: i32) -> V2 {
 
 #[test]
 fn a_miter_keeps_the_ends_but_never_buys_a_straighter_path_with_more_than_five_percent_length() {
-    let board = Board::default();
+    let board = straighten::Courtyards::new(&Board::default());
     let a = mm(0, 0);
     let b = mm(10, 6);
     let too_long = [a, mm(3, 3), mm(4, 3), mm(7, 6), b];
@@ -19,6 +19,40 @@ fn a_miter_keeps_the_ends_but_never_buys_a_straighter_path_with_more_than_five_p
     let short = [a, V2::new(750_000, 750_000), V2::new(1_750_000, 750_000), V2::new(2_500_000, 1_500_000), low];
     let candidates = straighten::candidates(&board, 1, &short);
     assert_eq!(candidates[0], [a, V2::new(9_250_000, 0), V2::new(10_000_000, 750_000), low]);
+}
+
+#[test]
+fn a_margin_shift_that_slants_two_legs_into_another_parts_courtyard_is_refused() {
+    let (engine, _) = on_disk(
+        "dfm-courtyard",
+        r#"
+        (footprint "Package_Test:Other" (layer "F.Cu")(at 103 100)(uuid "91876543-0000-4000-8000-000000000010")
+        (pad "1" smd rect (at 0 0)(size 1 1)(layers "F.Cu")(net "B")(uuid "91876543-0000-4000-8000-000000000011"))
+        (fp_rect (start -1 -1) (end 1 1) (stroke (width 0.05) (type solid)) (fill none) (layer "F.CrtYd") (uuid "91876543-0000-4000-8000-000000000012")))
+        (segment (start 100 98)(end 103 98)(width 0.2)(layer "F.Cu")(net "A")(uuid "91876543-0000-4000-8000-000000000001"))
+        (segment (start 103 98)(end 106 98)(width 0.2)(layer "F.Cu")(net "A")(uuid "91876543-0000-4000-8000-000000000002"))"#,
+        "",
+        "{}",
+    );
+    let board = engine.design().pcb();
+    let tracks: Vec<_> = board
+        .tracks
+        .iter()
+        .filter_map(|item| match item {
+            BoardTrack::Track(t) => Some(t),
+            _ => None,
+        })
+        .collect();
+    let net = tracks[0].net;
+    let courtyards = straighten::Courtyards::new(board);
+    let into = [mm(100, 98), V2::new(103_000_000, 99_500_000), mm(106, 98)];
+    let slanted = edit("margin", &tracks, &into, F_CU);
+    let crossing = courtyards.across(net, slanted.tracks.iter().map(|t| Seg::new(t.start, t.end)));
+    assert!((crossing - 2.0 * 3_354_101.966).abs() < 1.0, "{crossing}");
+    assert!(adds_courtyard_crossing(&courtyards, &slanted, net, &tracks));
+    assert!(!adds_courtyard_crossing(&courtyards, &edit("acute", &tracks, &into, F_CU), net, &tracks));
+    let away = edit("margin", &tracks, &[mm(100, 98), V2::new(103_000_000, 97_900_000), mm(106, 98)], F_CU);
+    assert!(!adds_courtyard_crossing(&courtyards, &away, net, &tracks));
 }
 
 #[test]

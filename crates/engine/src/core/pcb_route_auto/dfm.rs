@@ -109,6 +109,7 @@ struct Manufacturing<'a> {
     gaps: Option<margin::Gaps>,
     asymmetric: BTreeSet<(String, i32)>,
     keepouts: &'a keepouts::Keepouts,
+    courtyards: straighten::Courtyards,
 }
 
 fn proposals(mfg: &mut Manufacturing, board: &Board, entry: &Entry, net: i32, pass: &str, held: &BTreeSet<Kiid>) -> Vec<Edit> {
@@ -169,7 +170,7 @@ fn proposals(mfg: &mut Manufacturing, board: &Board, entry: &Entry, net: i32, pa
                 }
             }
             "straighten" => {
-                for p in straighten::candidates(board, net, &points) {
+                for p in straighten::candidates(&mfg.courtyards, net, &points) {
                     edits.push(edit("straighten", &run, &p, layer));
                 }
             }
@@ -259,6 +260,12 @@ fn trial(board: &Board, inputs: &RouterInputs, edit: &Edit, entry: &Entry, ids: 
     Ok(changed)
 }
 
+fn adds_courtyard_crossing(courtyards: &straighten::Courtyards, edit: &Edit, net: i32, removed: &[&Track]) -> bool {
+    matches!(edit.pass, "straighten" | "margin")
+        && courtyards.across(net, edit.tracks.iter().map(|t| Seg::new(t.start, t.end)))
+            > courtyards.across(net, removed.iter().map(|t| Seg::new(t.start, t.end)))
+}
+
 fn transitions(plan: &Plan, track: &Track) -> usize {
     let delta = track.end - track.start;
     let steps = i64::from(delta.euclidean_norm() / 100_000 + 1);
@@ -273,17 +280,10 @@ fn transitions(plan: &Plan, track: &Track) -> usize {
     count
 }
 
-fn crowds_more(plan: &Plan, board: &Board, net: i32, edit: &Edit) -> bool {
+fn crowds_more(plan: &Plan, board: &Board, net: i32, edit: &Edit, old: &[&Track]) -> bool {
     let (Some(intent), Some(first)) = (&plan.intent, edit.tracks.first()) else { return false };
     let Some(guard) = intent.guard(net, first.width, || board.tracks.iter()) else { return false };
-    let removed: i64 = board
-        .tracks
-        .iter()
-        .filter_map(|t| match t {
-            BoardTrack::Track(t) if edit.remove.contains(&t.uuid) => Some(guard.crowded_nm(t)),
-            _ => None,
-        })
-        .sum();
+    let removed: i64 = old.iter().map(|track| guard.crowded_nm(track)).sum();
     edit.tracks.iter().map(|t| guard.crowded_nm(t)).sum::<i64>() > removed + CROWDING_NOISE_NM
 }
 
@@ -329,6 +329,7 @@ pub(super) fn run(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &mut Ve
         gaps: before,
         asymmetric: BTreeSet::new(),
         keepouts: &plan.keepouts,
+        courtyards: straighten::Courtyards::new(&board),
     };
     let mut tried = BTreeMap::<_, usize>::new();
     let mut applied = BTreeMap::<_, usize>::new();
@@ -349,17 +350,20 @@ pub(super) fn run(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &mut Ve
                     continue;
                 }
                 *tried.entry(candidate.pass).or_default() += 1;
-                let old = board
+                let removed: Vec<&Track> = board
                     .tracks
                     .iter()
                     .filter_map(|t| match t {
-                        BoardTrack::Track(t) if candidate.remove.contains(&t.uuid) => Some(transitions(plan, t)),
+                        BoardTrack::Track(t) if candidate.remove.contains(&t.uuid) => Some(t),
                         _ => None,
                     })
-                    .sum::<usize>();
+                    .collect();
+                let old = removed.iter().map(|t| transitions(plan, t)).sum::<usize>();
                 let result = if candidate.tracks.iter().map(|t| transitions(plan, t)).sum::<usize>() > old {
                     Err("additional plane crossing".to_string())
-                } else if crowds_more(plan, &board, net, &candidate) {
+                } else if adds_courtyard_crossing(&mfg.courtyards, &candidate, net, &removed) {
+                    Err("additional courtyard crossing".to_string())
+                } else if crowds_more(plan, &board, net, &candidate, &removed) {
                     Err("closer to an analog or clock net".to_string())
                 } else {
                     trial(&board, inputs, &candidate, &work[slot], &mut ids, job)
