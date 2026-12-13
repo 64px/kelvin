@@ -11,3 +11,5 @@ Unsure about: full-board island prevention, cross-layer return changes and the e
 Lead's verdict: open.
 
 f402e19b8 perf refill probe, seed 1, 20 samples per board, shared PC. One-Air-Max 34 zones, median 17.5854 ms, p95 80.3831, max 405.8438. RoyalBlue 267 zones, median 13.8977 ms, p95 16.6843, max 93.8384. Local footprint groups R16/U1 521.18/357.03 ms and C4/U5 378.66/371.92 ms. Probe records in ~/kelvin-build/release-exec/intent/f402e19b8.
+fd9b88c8f PC 34444, private KiCad. Same project SHA-256 per pair. On then off. Sonde B.Cu plane, 2/2 GND cuts, 21/21 refills, 1106/1155 ms refill, 46/48 closed both. StickHub F.Cu and B.Cu planes, 34/69 cuts, 170/318 refills, 16192/30438 ms refill, 104/96 of 128 closed. Off had 64 GND and 5 +1V8 cuts. On had 34 GND cuts.
+No new isolated copper, starved thermals, DRC, existing changes or overclaims in these four records. Cuts fell 0% and 50.72%, both below 95%. Counts include repeated checkpoint detections. A reference-layer crossing cost cannot prevent every same-layer GND pour cut or via disruption. No tuning. OnAir, CM5 and RoyalBlue controls pending.
