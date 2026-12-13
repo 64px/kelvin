@@ -108,6 +108,11 @@ pub fn start_mark(s: &State, at: [f32; 2]) -> El {
     canvas(shape).key("start-mark").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
 }
 
+pub(super) fn via_target(s: &State) -> Option<[f32; 2]> {
+    let Some(super::Active::Draw(d)) = &s.tools.active else { return None };
+    (d.kind == Kind::Via && d.cursor.is_some()).then(|| screen(s, editor(s).mirror(s, d.end)))
+}
+
 pub fn via(s: &State, d: &Draw, mut out: Vec<El>) -> Vec<El> {
     if d.cursor.is_none() {
         return out;

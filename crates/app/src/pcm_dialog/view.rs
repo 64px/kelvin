@@ -54,7 +54,7 @@ fn status_name(status: kelvin_engine::project::pcm_data::VersionStatus) -> &'sta
 }
 
 fn categories(p: &Pcm, c: &Colors) -> El {
-    let mut list = col().w(SIDE_W).scroll(ScrollSpec { stick_bottom: false }).border_sides([0.0, 0.5, 0.0, 0.0], c.rule).py(4.0);
+    let mut list = crate::shell::chrome::scrolled(col().w(SIDE_W)).border_sides([0.0, 0.5, 0.0, 0.0], c.rule).py(4.0);
     for (index, category) in Category::ALL.into_iter().enumerate() {
         if index == 0 {
             list = list.child(group_label(c, "Repository"));
@@ -130,7 +130,7 @@ fn package_row(p: &Pcm, c: &Colors, row_data: &Row, index: usize) -> El {
 fn list(p: &Pcm, c: &Colors) -> El {
     let rows = p.rows();
     let updatable = p.updatable().len();
-    let mut body = col().key("pcm-list").grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).py(6.0);
+    let mut body = crate::shell::chrome::scrolled(col().key("pcm-list").grow(1.0).min_h(0.0)).py(6.0);
     for (index, entry) in rows.iter().enumerate() {
         body = body.child(package_row(p, c, entry, index));
     }
@@ -228,7 +228,7 @@ fn details(p: &Pcm, c: &Colors) -> El {
     let note = (!compatible && !version.is_empty() && action.is_some_and(|a| a != Kind::Uninstall)).then(|| text("This version does not match your Kelvin version or platform.").font(ty::LABEL).color(c.warning));
     let controls = row().gap(12.0).items_center().child(show_all).children(installed.then_some(pin)).child(spacer()).child(download).child(run);
     let versions = col().gap(8.0).px(20.0).py(12.0).border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(versions(p, c, entry)).children(note).child(controls);
-    col().grow(1.0).min_w(0.0).child(col().key("pcm-info").grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(info)).children(p.progress.is_none().then_some(versions))
+    col().grow(1.0).min_w(0.0).child(crate::shell::chrome::scrolled(col().key("pcm-info").grow(1.0).min_h(0.0)).child(info)).children(p.progress.is_none().then_some(versions))
 }
 
 fn pending_list(p: &Pcm, c: &Colors) -> Option<El> {
@@ -306,7 +306,7 @@ fn progress_panel(p: &Pcm, c: &Colors) -> Option<El> {
     let finished = progress.steps.iter().filter(|(_, step)| matches!(step, Step::Done | Step::Failed | Step::Cancelled)).count();
     let fraction = finished as f32 / total as f32;
     let failed = progress.steps.iter().any(|(_, step)| matches!(step, Step::Failed));
-    let mut steps = col().max_h(96.0).scroll(ScrollSpec { stick_bottom: false }).gap(4.0);
+    let mut steps = crate::shell::chrome::scrolled(col().max_h(96.0)).gap(4.0);
     for (name, step) in &progress.steps {
         let (mark, ink) = match step {
             Step::Waiting => ("Waiting\u{2026}", c.ink_muted),
@@ -433,7 +433,7 @@ fn manage_panel(p: &Pcm, m: &Manage, c: &Colors) -> El {
         .child(small("Remove", "pcm-repository-remove", |s| s.pcm_manage_remove()));
     let error = m.error.clone().map(|message| row().px(20.0).child(text(message).font(ty::LABEL).color(c.error).wrap()));
     let head = row().h(40.0).px(20.0).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.rule).child(text("Manage Repositories").font(ty::BODY_STRONG).color(c.ink));
-    col().key("pcm-manage-panel").w_full().h_full().min_h(0.0).child(head).child(col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).child(rows).child(order).child(tools).children(error))
+    col().key("pcm-manage-panel").w_full().h_full().min_h(0.0).child(head).child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(rows).child(order).child(tools).children(error))
 }
 
 pub fn view(s: &State, p: &Pcm, window: [f32; 2]) -> El {

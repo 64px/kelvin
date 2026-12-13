@@ -1573,7 +1573,7 @@ pub(crate) fn about_text(form: &Form) -> String {
 
 pub fn view(s: &State, form: &Form, window: [f32; 2], top: Option<f32>) -> El {
     let c = &s.theme.c;
-    let about = (s.palette.import_step.is_none() && form.dialog.is_none() && !form.export.as_ref().is_some_and(|export| export.log.is_some())).then(|| el().w_full().px(space::DIALOG_PAD).pt(8.0).child(text(about_text(form)).font(ty::LABEL).color(c.ink_muted).w_full().max_lines(3)));
+    let about = (s.palette.import_step.is_none() && form.dialog.is_none() && !form.export.as_ref().is_some_and(|export| export.log.is_some())).then(|| el().w_full().px(space::DIALOG_PAD).pt(8.0).child(text(about_text(form)).font(ty::LABEL).color(c.ink_muted).w_full().wrap()));
     let reported = form.export.as_ref().is_some_and(|export| export.log.is_some());
     let below = form.export.as_ref().and_then(|export| export.spec.job).and_then(|job| job.extras).and_then(|extras| (extras.below)(s, c));
     let mut layer = Vec::new();

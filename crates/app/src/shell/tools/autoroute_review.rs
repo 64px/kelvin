@@ -10,7 +10,7 @@ use kelvin_engine::pcb::drc::code::DrcCode;
 use kelvin_engine::pcb::layer::F_CU;
 use kelvin_engine::pcb::track::BoardTrack;
 use kelvin_engine::router::pns_kicad_iface::BoardChange;
-use rune::{Cursor, El, LineCap, Shape, ScrollSpec, canvas, col, el, icon, row, spacer, text};
+use rune::{Cursor, El, LineCap, Shape, canvas, col, el, icon, row, spacer, text};
 use rune_kit::glyphs;
 use serde_json::{Value, json};
 
@@ -427,13 +427,13 @@ pub(super) fn body(s: &State) -> El {
         .min_h(0.0)
         .min_w(0.0)
         .h_full()
-        .child(col().key("autoroute-review-left").grow(1.0).min_w(0.0).min_h(0.0).h_full().scroll(ScrollSpec { stick_bottom: false })
+        .child(scrolled(col().key("autoroute-review-left").grow(1.0).min_w(0.0).min_h(0.0).h_full())
             .child(routes_section(s, review))
             .children(not_routed_section(s, review))
             .children(narrowed_section(s, review)))
         .child(el().w(1.0).h_full().fill(c.rule))
         .child(col().key("autoroute-review-right").w(232.0).shrink().h_full().min_h(0.0)
-            .child(col().key("autoroute-review-right-body").w_full().grow(1.0).min_w(0.0).min_h(0.0).px(8.0).pt(4.0).scroll(ScrollSpec { stick_bottom: false })
+            .child(scrolled(col().key("autoroute-review-right-body").w_full().grow(1.0).min_w(0.0).min_h(0.0).px(8.0).pt(4.0))
                 .child(title_block(s, review))
                 .child(checks_section(s, review)))
             .child(col().key("autoroute-review-buttons").px(16.0).pb(8.0).gap(8.0)

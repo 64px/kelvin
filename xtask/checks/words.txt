@@ -39,10 +39,8 @@ crates/app/src/gerbview/export.rs|raw-error|'{}' could not be written: {error}. 
 crates/app/src/gerbview/mod.rs|raw-error|{error}. Drop the files on the Gerber view instead.
 crates/app/src/image_converter/mod.rs|raw-error|error.to_string()
 crates/app/src/lib_links/mod.rs|identifier|lib_id
-crates/app/src/library_tables/options.rs|modifier|Append Selected Option
 crates/app/src/library_tables/options.rs|modifier|Option
 crates/app/src/library_tables/options.rs|modifier|Option Choices
-crates/app/src/library_tables/options.rs|modifier|Select an Option Choice in the list above, and then click the Append Selected Option button.
 crates/app/src/pcm_dialog/mod.rs|raw-error|Could not save the list of installed packages: {error}
 crates/app/src/pcm_dialog/mod.rs|raw-error|error.to_string()
 crates/app/src/preferences/appearance.rs|raw-error|The choice could not be saved: {error}. Try again.
@@ -74,7 +72,7 @@ crates/app/src/shell/plugin_runner.rs|raw-error|The backup of the board did not 
 crates/app/src/shell/print_board.rs|identifier|print_output_file
 crates/app/src/shell/print_board.rs|identifier|printer_name
 crates/app/src/shell/saving.rs|raw-error|Your files are saved. Kelvin could not write the record it uses to recover an interrupted save.\n{error}
-crates/app/src/shell/tools/route/autoroute.rs|raw-error|error.to_string()
+crates/app/src/shell/tools/autoroute_panel.rs|raw-error|error.to_string()
 crates/app/src/shell/tools/sheet_draw.rs|raw-error|error.to_string()
 crates/app/src/simulator/export.rs|raw-error|Cannot write {}: {error}
 crates/app/src/simulator/mod.rs|identifier|x_axis

@@ -636,7 +636,8 @@ autosave-recovery	design	pic_programmer+autosave
 autosave-recovery-none	design	pic_programmer+autosave	
 recover-unsaved	design	pic_programmer+autosave	
 recover-unsaved-newer-files	design	pic_programmer+autosave	
-vcs-error	shows	does not appear to be a git repository	
+vcs-error	shows	Git could not reach the remote repository. Check the remote address and branch.	actionable cause
+vcs-error	shows	Details	raw git output is available
 cancel-open	alias	welcome-first-run	Cancel Open ends on the welcome screen, which is the first-run screen when no project is recent
 update-footprints	extra	small	
 reannotate	extra	small	
@@ -647,7 +648,8 @@ board-footprint-properties	extra	dark
 autoplace-progress	shows	Autoplacing footprints	progress row names the job and its count
 autoplace-progress	shows	Cancel	progress row cancel works
 route-autoroute-running	shows	5 of 12	progress row count
-route-autoroute-running	shows	Cancel	progress row cancel works
+route-autoroute-running	shows	Stop	stop and keep checked routes
+route-autoroute-stopping	shows	Discard	drop the partial result
 remote-panel-preparing	shows	Contacting	progress row names the provider host
 remote-panel-preparing	shows	Cancel	preparing can be canceled
 remote-panel-showing	shows	Showing the Example Parts page	showing names the provider

@@ -45,7 +45,7 @@ pub fn view(s: &State) -> Option<El> {
     let tool_runs = tool_runs(s);
     let viewport = s.canvases[frame(s).0].viewport();
     s.ui.pointer?;
-    let mut p = screen(s, s.tools.snapped.pointer(s)?);
+    let mut p = super::draw_marks::via_target(s).or_else(|| s.tools.snapped.pointer(s).map(|at| screen(s, at)))?;
     if s.ui.view == View::Gerber {
         let [w, h] = viewport.map(|v| v as f32);
         if s.gerbview.flip {

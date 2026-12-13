@@ -746,7 +746,7 @@ pub fn view(s: &State, d: &Dialog, window: [f32; 2]) -> El {
             extra,
             Some(("Cancel", close as fn(&mut State))),
             dialog_shell::Primary::Built(
-                chrome::button_if(&s.theme.kit, "setup-ok", "OK", chrome::Weight::Primary, true)
+                chrome::button_if(&s.theme.kit, "setup-ok", "Apply settings", chrome::Weight::Primary, true)
                     .default_button()
                     .on_press_tx(|s: &mut State, tx| {
                         s.apply_setup();

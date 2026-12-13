@@ -8,7 +8,7 @@ use kelvin_engine::library::{LibraryKind, LibraryManager};
 use kelvin_engine::sch::lib_symbol::{PowerKind, str_num_cmp_ignore_case};
 use kelvin_engine::sch::screen::SchItem;
 use kelvin_render::library::{board_preview, footprint_preview, schematic_preview, symbol_preview};
-use rune::{Cursor, El, Key, ScrollSpec, TextEdit, col, edit_access, el, icon, row, spacer, text, text_input};
+use rune::{Cursor, El, Key, TextEdit, col, edit_access, el, icon, row, spacer, text, text_input};
 use rune_kit::{Button, ButtonVariant, ControlSize, glyphs};
 use serde_json::json;
 
@@ -957,8 +957,8 @@ pub fn view(s: &State, window_h: f32) -> Option<El> {
             .fill(c.raised).radius(radius::SHEET).border(0.5, c.edge).shadow(24.0, 64.0, c.shadow)
             .role("region").label(title).child(head).child(field)
             .child(row().grow(1.0).min_h(0.0).gap(16.0).items_start()
-                .child(col().grow(1.0).min_w(0.0).max_h(room).scroll(ScrollSpec { stick_bottom: false }).child(rows(s, chooser, room)).child(detail(s, chooser)))
-                .child(col().max_h(room).scroll(ScrollSpec { stick_bottom: false }).child(preview(s, chooser))));
+                .child(crate::shell::chrome::scrolled(col().grow(1.0).min_w(0.0).max_h(room)).child(rows(s, chooser, room)).child(detail(s, chooser)))
+                .child(crate::shell::chrome::scrolled(col().max_h(room)).child(preview(s, chooser))));
         return Some(el().key("chooser-popover-layer").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
             .modal(true, close).child(panel).children(columns));
     }

@@ -1,6 +1,6 @@
 # Group U-2: Screens, shared parts, copy, themes
 
-Lead: Astra 6.3 High on the MacBook Pro, branch `int/U-2`, symlink `~/Honey/kelvin-wt/int-U-2`. Seat `seat-app2` only. Orchestrator thread `7251b570-c231-4f37-b982-72f0ccc27bd5`.
+Lead: Astra 6.3 Low on the MacBook Pro, branch `int/U-2`, symlink `~/Honey/kelvin-wt/int-U-2`. Seat `seat-app2` only. Orchestrator thread `7251b570-c231-4f37-b982-72f0ccc27bd5`.
 Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTION.md`, the packages, `done/U1a.md`.
 
 ## Packages
@@ -15,13 +15,13 @@ Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTIO
 | U2g | U2b | in batch 2 | `u2-lead-U2g-1` | `t3/U2g` | 2 |
 | U2h | U2b | in batch 2 (U1d waits on it) | `u2-lead-U2h-1` | `t3/U2h` | 2 |
 | U2j | U2b | in batch 2, frame record in 2345ebf1b | `u2-lead-U2j-1` | `t3/U2j` | 2 |
-| U2f | U2a | integrated at `5bfa6c7a9`, proof pending | `u2-lead-U2f-1` | `t3/u2f-numbers-units-names` | 3 |
-| U5 | U2b, U2d | integrated at `231096a0f`, proof pending | `u2-lead-U5-1` | `t3/U5` | 3 |
-| U2i | U2a | 217 sites at `d95cb8e7d`, proof pending | | `int/U-2` | 3 |
-| U3c | W4A, W4B, U3a | integrated at `4b14c478d`, proof pending | | `t3/kelvin-0-2-u3c-u3d-u3b` | 3 |
-| U3d | T2b (T-C) | integrated at `4b14c478d`, proof pending | | `t3/kelvin-0-2-u3c-u3d-u3b` | 3 |
+| U2f | U2a | integrated at `5bfa6c7a9`, reviewed below | `u2-lead-U2f-1` | `t3/u2f-numbers-units-names` | 3 |
+| U5 | U2b, U2d | integrated at `231096a0f`, reviewed below | `u2-lead-U5-1` | `t3/U5` | 3 |
+| U2i | U2a | 217 sites at `d95cb8e7d`, reviewed below | | `int/U-2` | 3 |
+| U3c | W4A, W4B, U3a | integrated at `4b14c478d`, reviewed below | | `t3/kelvin-0-2-u3c-u3d-u3b` | 3 |
+| U3d | T2b (T-C) | integrated at `4b14c478d`, reviewed below | | `t3/kelvin-0-2-u3c-u3d-u3b` | 3 |
 | U3e | U3a | merged in `v02`; its two red engine tests are fixed on `int/U-2-fix` | `u2-lead-U3e-1` | `t3/U3e` | 1 |
-| U3b | U3a, U3d | integrated at `4b14c478d`, proof pending | | `t3/kelvin-0-2-u3c-u3d-u3b` | 3 |
+| U3b | U3a, U3d | integrated at `4b14c478d`, reviewed below | | `t3/kelvin-0-2-u3c-u3d-u3b` | 3 |
 
 Group U-3 waits on U2b, U2d, U2e, U2f, U2g: those come first.
 
@@ -83,3 +83,13 @@ Group U-3 waits on U2b, U2d, U2e, U2f, U2g: those come first.
 - At d16c820ee removed two duplicate tooltip assignments and separated the 3D layer description from its cut label. U-1 held the seat for several runs from 23:21. A short gap at 23:59 ended in exit 76 before the build started. No U-2 run to duplicate.
 - Merged v02 27f9ec1ac in 87ba32d53. Preserved W5B focus and flash visibility, U5 inspection dimming and U2h active tool labels, counting their space in the toolbar layout. Retained the shared panel motion and exported MIN_CANVAS_W. Include split layout tests, the split toolbar shots and workspace-sync-split in the pooled proof.
 - When R0c lands, use the shared net_name::display_net for card endpoints and panel and review labels and filtering, retaining stored IDs. The parent left a reference in inbox/R0c-U2. Do not substitute an earlier stage.rs over the current flash logic.
+- PC snapshot 11feb7174 stopped at a borrowed substitution value passed twice by reference. Fixed in 9b6ea81c9. Snapshot d1b2a377f in seat-app2 scratch u2-u5-16705 built in 73 s. The seven deliberate app mutations each failed their named test, including the empty job picker indexing panic. Restore tests, probes, scans and scenes follow in the same job.
+- Integrated c4cb50797 at 3a3b685f1 and 4771f8b3d at d44b46fd0 while the PC ran. Kept decoded router labels and endpoints, shared progress, split and flash helpers, anchored chooser placement, column popovers, inline settings and unit fields. f3a46f39c makes Stop visible and checks Discard while stopping. Rerun merged app, focused scenes, gates and tests after the first job. Current U-2 seat goes to U-3 next.
+- Batch 2 ready through 1d778ec2e. PC d1b2a377f restored 54 app checks and 1 renderer check, all passed. Picker regression committed as a519173fb. Seven scripted paths and nine screenshots confirmed Browse, the Gerber footer and the empty agent message. Both glossary mutations failed and both restored tests passed. Gate probes caught all four violations. Restored words 95 allowed, comments and file-size clean. Theme scan found four new hand-formatted dimensions in footprint_viewer/mod.rs, 51 against 47. Fix before batch 3.
+- Inspected 92 direct PNGs and 35 seeded pictures, including native detail crops. No warnings or escaped net names in their trees. Of 22 seeded probes, 3d-capture-progress differed on the board and vcs-error expected obsolete raw Git text. Rerun both. Fixes through 489b315d6 cover the VCS check, 960×600 plot label collisions and inspector and plugin widths. Matrix review underway. Builds run only on seat-app2.
+- Small matrix review found cropped Passive labels in Symbol Library Browser and a unit ending at x966 on a 960 pt window. 4c28957e3 uses the canvas viewport and the rendered symbol bounds. b283b4c42 shares inspector width. 489b315d6 also fixes two oversize actions and the Fab Bundle link. Next verify all three on the merged branch.
+- Matrix complete on d1b2a377f, 240/240, no skips or failures. All reviewed. PC b439e6e4a from f6804f1d2 in u2-u5-23705 started the targeted merged checks. Release the seat to U-3 and signal root once the repairs are verified.
+
+- Merged b439e6e4a passed 52 app tests, 0 failed, 1 ignored release-only real router run. That includes the import, board lock and picker regressions. Inspected 28 direct and 44 seeded renders. The console, symbol preview, coordinate suffixes and VCS check are fixed. Four captures share the same progress strip, SHA1 prefix 300058bc84. Both 3D repeats differed only inside the board preview. Root has the report. No Mac run.
+- Final source 78933dfc9 on PC snapshot 73dea5eb1 in u2-u5-26582. After R0c and U1d, fixed four missing fades, used the engine formatter for R0c precision and removed two stale glossary exceptions. Theme-check passed with 47 decimals, 4 path exceptions, 0 raw net names and 0 bare truncations. Words passed with 93 allowed, file-size 0 problems, comments 0 forbidden. All six direct pictures and ten via renders reviewed. Four via probes passed.
+- Final via, hint, board lock and inspector tests passed 8/8. Released seat-app2 to U-3. The six batch 3 packages are ready. Root owns the 3D renderer issue. PC evidence under C:/kelvin-build/tmp-v02-seat-app2 has u2-u5-16705/3d-capture.log and u2-u5-23705/3d-capture-progress.log. Under each run, pairs/<log stem>/ and its probe/ contain 3d-capture-progress.png, .json and .err.

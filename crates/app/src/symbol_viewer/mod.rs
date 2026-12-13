@@ -7,11 +7,12 @@ use crate::shell::feedback::Kind;
 pub mod scenes;
 pub mod view;
 
+use kelvin_engine::geom::V2;
 use kelvin_engine::library::LibraryKind;
 use kelvin_engine::library::pattern::CombinedMatcher;
 use kelvin_engine::sch::connectivity::design::letter_sub_reference;
 use kelvin_engine::sch::lib_symbol::{LibSymbol, str_num_cmp_ignore_case};
-use kelvin_render::library::symbol_preview;
+use kelvin_render::library::symbol_editor_scene;
 use rune::TextEdit;
 use rune_kit::Kit;
 
@@ -54,7 +55,7 @@ pub struct Viewer {
     pub body_style_labels: Vec<String>,
     pub unit_menu: bool,
     pub body_style_menu: bool,
-    preview_scale: Option<f64>,
+    preview_bounds: Option<(V2, V2)>,
     pub reveal: bool,
     pub kit: Kit,
 }
@@ -123,7 +124,7 @@ impl State {
             body_style_labels: Vec::new(),
             unit_menu: false,
             body_style_menu: false,
-            preview_scale: None,
+            preview_bounds: None,
             reveal: true,
             kit,
         }));
@@ -138,11 +139,8 @@ impl State {
                 tx.scroll_into_view(view::symbol_row_key(at, &viewer.symbol));
             }
         }
-        if let (Some(scale), Some([w, h])) = (viewer.preview_scale, rune::memo::layout_size("sv-preview"))
-            && w > 0.0 && h > 0.0
-        {
-            let fit = (f64::from(w) / f64::from(PREVIEW_SIZE.0)).min(f64::from(h) / f64::from(PREVIEW_SIZE.1));
-            self.canvases[PREVIEW].points_per_nm = scale * fit;
+        if let Some((min, max)) = viewer.preview_bounds {
+            self.canvases[PREVIEW].fit(min, max, [0.0; 4]);
         }
     }
 
@@ -304,21 +302,21 @@ impl State {
         let electrical_types = appearance.lib_view_show_pin_electrical_type;
         let (units, bodies) = loaded.as_ref().map(|symbol| (unit_labels(symbol), body_style_labels(symbol))).unwrap_or_default();
         let shown = loaded.and_then(|symbol| {
-            symbol_preview(&symbol, unit, body_style, PREVIEW_SIZE, |render| {
+            symbol_editor_scene(&symbol, unit, body_style, |render| {
                 render.apply_appearance(appearance);
                 render.show_pins_electrical_type = electrical_types;
                 render.layer_colors = colors.into_iter().collect();
                 render.override_item_colors = overriding;
             })
         });
-        let preview_scale = shown.as_ref().map(|p| p.camera.pixels_per_nm);
+        let preview_bounds = shown.as_ref().map(|p| (p.min, p.max));
         if let Some(shown) = shown {
             let canvas = &mut self.canvases[PREVIEW];
             canvas.scene = shown.scene;
-            canvas.jump_to((shown.camera.center, shown.camera.pixels_per_nm));
+            canvas.fit(shown.min, shown.max, [0.0; 4]);
         }
         let viewer = tool(self);
-        viewer.preview_scale = preview_scale;
+        viewer.preview_bounds = preview_bounds;
         viewer.unit_labels = units;
         viewer.body_style_labels = bodies;
     }

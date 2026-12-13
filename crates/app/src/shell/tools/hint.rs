@@ -147,7 +147,7 @@ pub fn view(s: &State) -> Option<El> {
         Some(Active::Meander(m)) if s.palette.form.is_none() => super::meander::pointer_hint(m)?.to_owned(),
         _ => shown(s)?,
     };
-    let point = s.ui.pointer.or(s.ui.pointer_held)?;
+    let point = super::draw_marks::via_target(s).or(s.ui.pointer).or(s.ui.pointer_held)?;
     if matches!(s.tools.active, Some(Active::Probe | Active::Tune)) {
         let mut viewport = canvas(s).viewport();
         let free = crate::shell::frame::Frame::of(s, s.ui.window_size).free();

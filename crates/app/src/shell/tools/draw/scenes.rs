@@ -66,8 +66,11 @@ pub fn scene(s: &mut State, kind: Kind, state: &str) {
             if kind == Kind::Via && let Some(engine) = &s.engine {
                 d.via_size = engine.via_size();
             }
-            d.cursor = Some((at(8.0, -3.0), None));
             d.end = at(8.0, -3.0);
+            d.cursor = Some((d.end, None));
+            if state == "started" {
+                s.ui.pointer = Some(screen(s, d.end));
+            }
         }
         (_, Kind::DimAligned | Kind::DimOrthogonal) => {
             d.points = vec![at(-14.0, 2.0), at(10.0, -6.0)];

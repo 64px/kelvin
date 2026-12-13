@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use kelvin_engine::library::TABLE_ROW_TYPE;
 use kelvin_engine::project::library_table::{format_options, parse_options};
-use rune::{Cursor, El, ScrollSpec, col, el, row, text};
+use rune::{Cursor, El, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
 
 use super::{FORMAT, LibraryTables, NICKNAME, OPTIONS, TableKind, URI, panel};
@@ -196,7 +196,7 @@ fn choices_pane(c: &Colors, options: &Options) -> El {
         .shrink()
         .gap(8.0)
         .child(group_label(c, "Option Choices"))
-        .child(list.grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }))
+        .child(crate::shell::chrome::scrolled(list.grow(1.0).min_h(0.0)))
         .child(text(help).font(ty::LABEL).color(c.ink_muted).wrap())
 }
 
@@ -221,7 +221,7 @@ fn grid_pane(p: &LibraryTables, c: &Colors, options: &Options) -> El {
         row().key(format!("options-row-{index}")).h(ROW_H).px(4.0).gap(8.0).items_center().fill(if on { c.accent_wash } else { rune::Color::TRANSPARENT }).child(el().w(200.0).shrink().child(cell(p, options, index, 0))).child(cell(p, options, index, 1))
     });
     let buttons = row().gap(8.0).child(tool(p, "options-add", "Add Row", true, |s| s.options_add_row())).child(tool(p, "options-delete", "Delete Row", options.selected.is_some(), |s| s.options_delete()));
-    col().grow(1.0).min_w(0.0).gap(6.0).child(head).child(col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).children(lines)).child(buttons)
+    col().grow(1.0).min_w(0.0).gap(6.0).child(head).child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).children(lines)).child(buttons)
 }
 
 pub fn section(p: &LibraryTables, c: &Colors) -> El {

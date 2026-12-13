@@ -182,10 +182,10 @@ fn prop_row(s: &State, p: &Property, c: &Colors) -> El {
     let editing = !locked && d.row.as_deref() == Some(p.name.as_str()) && s.draft_live();
     let label = s.tr(p.label.as_deref().unwrap_or(&p.name)).to_owned();
     let toggle = p.edit == Edit::Toggle;
-    let name = text(label.clone()).font(ty::LABEL).color(c.ink_muted).max_lines(1).truncate().help_when_truncated(label);
-    let name = if toggle { name.grow(1.0).min_w(0.0) } else { name.w(NAME_WIDTH) };
+    let name = Cut::Tail.text(label).font(ty::LABEL).color(c.ink_muted).shrink().max_lines(1);
+    let name = if toggle { name.grow(1.0).min_w(0.0) } else { name.w_frac(0.5).max_w(NAME_WIDTH) };
     let base = |control| super::parts::field_row(name, control, false)
-        .key(cell_key(&p.name)).min_h(space::ROW_H).px(space::ROW_PAD).py(crate::theme::step::HALF).gap(space::ROW_PAD).radius(radius::ROW);
+        .key(cell_key(&p.name)).min_h(space::ROW_H).px(space::ROW_PAD).py(crate::theme::step::HALF).gap(8.0).radius(radius::ROW);
     let line = match &p.edit {
         _ if locked => {
             let shown = if toggle {
@@ -301,7 +301,7 @@ const ACTION_BUTTONS: usize = 2;
 fn action_link(s: &State, action: ItemAction, reference: &str) -> El {
     let c = &s.theme.c;
     row().key(format!("inspector-{action:?}"))
-        .w((WIDTH - 8.0) / ACTIONS_PER_ROW as f32)
+        .w_frac(1.0 / ACTIONS_PER_ROW as f32)
         .h(space::ROW_H)
         .px(8.0)
         .items_center()
@@ -313,7 +313,7 @@ fn action_link(s: &State, action: ItemAction, reference: &str) -> El {
         .label(action.label())
         .help(action.help(reference))
         .on_press(move |s: &mut State| s.item_action(action))
-        .child(Cut::Tail.text(super::chrome::ellipsis(action.label())).font(ty::LABEL).color(c.ink))
+        .child(Cut::Tail.text(super::chrome::ellipsis(action.label())).font(ty::LABEL).color(c.ink).min_w(0.0).shrink())
 }
 
 fn stand_in_row(s: &State, note: &StandInNote, c: &Colors) -> El {
@@ -391,7 +391,7 @@ fn selected_group(s: &State) -> Option<(usize, kelvin_engine::geom::V2)> {
     Some((count, lo))
 }
 
-fn kv_row(s: &State, label: &str, shown: String, unit: Option<&'static str>, c: &Colors) -> El {
+fn kv_row(label: &str, shown: String, unit: Option<&'static str>, c: &Colors) -> El {
     let value = match unit {
         Some(unit) => row().gap(4.0).items_center().child(text(shown).font(ty::FIGURE).color(c.ink)).child(text(unit.to_owned()).font(ty::LABEL).color(c.ink_muted)),
         None => text(shown).font(ty::FIGURE).color(c.ink),
@@ -402,7 +402,7 @@ fn kv_row(s: &State, label: &str, shown: String, unit: Option<&'static str>, c: 
         .px(space::ROW_PAD)
         .gap(8.0)
         .items_center()
-        .child(Cut::Tail.text(label.to_owned()).font(ty::LABEL).color(c.ink_muted).w(NAME_WIDTH).shrink().max_lines(1))
+        .child(Cut::Tail.text(label.to_owned()).font(ty::LABEL).color(c.ink_muted).w_frac(0.5).max_w(NAME_WIDTH).shrink().max_lines(1))
         .child(value)
 }
 
@@ -430,9 +430,9 @@ fn group_section(s: &State, c: &Colors) -> Option<El> {
             .w_full()
             .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
             .child(group_label(c, "Group"))
-            .child(kv_row(s, "Members", count.to_string(), None, c))
-            .child(kv_row(s, "Origin X", x, Some(xu), c))
-            .child(kv_row(s, "Origin Y", y, Some(yu), c))
+            .child(kv_row("Members", count.to_string(), None, c))
+            .child(kv_row("Origin X", x, Some(xu), c))
+            .child(kv_row("Origin Y", y, Some(yu), c))
             .child(row().px(8.0).py(8.0).child(done)),
     )
 }
