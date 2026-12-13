@@ -686,3 +686,43 @@ fn plated_ends_can_change_side_between_a_ground_strip_and_a_front_barrier() {
         assert_eq!(issues.get(code), None, "{issues:?}");
     }
 }
+
+#[test]
+fn two_front_barriers_need_a_via_at_each_end_to_keep_ground_connected() {
+    let plated = |index, y| pad(index, (110., y), "A").replace(
+        r#"smd rect (at 0 0) (size 1 1) (layers "F.Cu")"#,
+        r#"thru_hole circle (at 0 0) (size 1.6 1.6) (drill 0.8) (layers "*.Cu" "*.Mask")"#,
+    );
+    let barrier = |id, a, b| format!(r#"(zone (net "") (layer "F.Cu") (uuid "eeeeeeee-0000-4000-8000-00000000040{id}")
+        (hatch edge 0.5) (keepout (tracks not_allowed) (vias not_allowed) (pads allowed) (copperpour allowed) (footprints allowed))
+        (polygon (pts (xy 100 {a}) (xy 120 {a}) (xy 120 {b}) (xy 100 {b}))))"#);
+    let items = [
+        r#"(gr_rect (start 100 96) (end 120 118) (stroke (width 0.05) (type default)) (fill no) (layer "Edge.Cuts") (uuid "eeeeeeee-0000-4000-8000-000000000401"))
+        (zone (net "GND") (layer "B.Cu") (uuid "eeeeeeee-0000-4000-8000-000000000402") (hatch edge 0.5) (connect_pads yes (clearance 0.508)) (min_thickness 0.254) (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.3)) (polygon (pts (xy 100 105) (xy 120 105) (xy 120 109) (xy 100 109))))"#.to_string(),
+        barrier(3, 100, 101),
+        barrier(4, 113, 114),
+        pad(1, (103., 107.), "GND").replace("F.Cu", "B.Cu"),
+        pad(2, (117., 107.), "GND").replace("F.Cu", "B.Cu"),
+        plated(3, 98.),
+        plated(4, 116.),
+    ].concat();
+    let project = r#"{"meta":{"filename":"b.kicad_pro","version":3},"net_settings":{"meta":{"version":4},"classes":[{"name":"Default","clearance":0.254,"track_width":0.635,"via_diameter":0.8,"via_drill":0.4,"priority":2147483647}]}}"#;
+    let (mut engine, file) = on_disk("zone-two-barriers", &items, "", project);
+    let report = engine.apply_batch(&[call("board.autoroute", json!({"nets":["A"],"timing":true}))]).unwrap().output.remove(0);
+    assert_eq!(report["timing"]["verify"]["repair_candidates_by_net"]["GND"]["same_layer_track"], 1, "{report}");
+    assert_eq!(report["routed"], 1, "{report}");
+    let mut vias = Vec::new();
+    for item in engine.design().pcb().tracks.iter() {
+        match item {
+            BoardTrack::Via(v) => vias.push(v.pos.y),
+            BoardTrack::Track(t) => assert_eq!(t.width, 635_000),
+        }
+    }
+    vias.sort_unstable();
+    assert!(matches!(vias.as_slice(), [a, b] if (101_000_000..=104_000_000).contains(a) && (110_000_000..113_000_000).contains(b)), "{vias:?}");
+    engine.save().unwrap();
+    let issues = super::route_critic_tests::drc(&file);
+    for code in ["UnconnectedItems", "Clearance", "AllowedItems", "DanglingVia", "DanglingTrack", "IsolatedCopper", "ShortingItems"] {
+        assert_eq!(issues.get(code), None, "{issues:?}");
+    }
+}

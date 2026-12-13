@@ -471,14 +471,19 @@ pub(super) fn change_side(worlds: &mut Worlds, board: &Board, plan: &Plan, index
     let mut layers = plan.layers_for[index].clone();
     let sides = layers.source.clone();
     let neck = stats.neck.take();
-    for start in 0..2 {
+    let bridge = (!crossing.short && plan.repair.is_none() && sides.contains(&crossing.side)).then_some((crossing.side, crossing.side));
+    for (source, target) in [(sides[0], sides[1]), (sides[1], sides[0])].into_iter().chain(bridge) {
         if worlds.job.cancelled() {
             return Err(STOPPED.to_string());
         }
         worlds.clean()?;
-        layers.source = vec![sides[start]];
-        layers.target = vec![sides[1 - start]];
+        layers.source = vec![source];
+        layers.target = vec![target];
         match route_on(worlds, board, &plan.connections[index], &layers, sides.clone(), plan, stats, Some(crossing)) {
+            Err(why) if why != STOPPED && source == target => {
+                stats.neck = neck;
+                return Err(format!("{reason}; neither single-via direction worked at the original width; two-via bridge: {why}"));
+            }
             Err(why) if why != STOPPED => continue,
             result => return result,
         }
@@ -528,12 +533,25 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
     let source_pad = pads[0].as_ref().filter(|hit| hit(connection.from, 0));
     let target_pad = pads[1].as_ref().filter(|hit| hit(connection.to, 0));
     let ban = ViaBan::of(board, &worlds.kept, diameter, drill, worlds.tool.hole_to_hole_min());
-    let cut_end = crossing.map(|c| {
+    let bridge = crossing.is_some() && layers.source == layers.target;
+    let reach = if bridge { apart(connection.from, connection.to) / 3.0 } else { 0.0 };
+    let tile_diagonal = f64::from(field::TILE * field::PITCH) * std::f64::consts::SQRT_2;
+    let tile_reach = (reach + tile_diagonal).min(reach * 1.5 - 1.0);
+    let bridge_end = |at| {
+        if apart(connection.from, at) <= reach {
+            Some(0_usize)
+        } else if apart(connection.to, at) <= reach {
+            Some(1)
+        } else {
+            None
+        }
+    };
+    let cut_end = crossing.filter(|_| !bridge).map(|c| {
         let end = if first == c.side { connection.from } else { connection.to };
         let reach = apart(connection.from, connection.to) / if c.short { 3.0 } else { 2.0 };
         (end, reach)
     });
-    let no_via = |at: V2| cut_end.is_some_and(|(end, reach)| apart(end, at) > reach) || !ban.clear(at) || pads.iter().flatten().any(|hit| hit(at, diameter / 2));
+    let no_via = |at: V2| (bridge && bridge_end(at).is_none()) || cut_end.is_some_and(|(end, reach)| apart(end, at) > reach) || !ban.clear(at) || pads.iter().flatten().any(|hit| hit(at, diameter / 2));
     let on_source = |at: V2| source_pad.is_some_and(|hit| hit(at, 0));
     let on_target = |at: V2| target_pad.is_some_and(|hit| hit(at, 0));
     let by_the_end = |at: V2| on_target(at) || i64::from(at.x - connection.to.x).abs().max(i64::from(at.y - connection.to.y).abs()) < END_TRIM;
@@ -549,11 +567,14 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
         field::Fit { width, diameter, drill, via: (diameter, drill) }
     };
     let banning = rules.filter(|rules| rules.borrow().has_disallows());
-    let allows = |layer: Option<PcbLayerId>, at: V2| banning.is_none_or(|rules| layer.map_or_else(|| rules.borrow_mut().allows_via(connection.net, at), |layer| rules.borrow_mut().allows_track(connection.net, layer, at)));
+    let allows = |layer: Option<PcbLayerId>, at: V2| {
+        (!bridge || layer != Some(first) || apart(connection.from, at).min(apart(connection.to, at)) <= tile_reach)
+            && banning.is_none_or(|rules| layer.map_or_else(|| rules.borrow_mut().allows_via(connection.net, at), |layer| rules.borrow_mut().allows_track(connection.net, layer, at)))
+    };
     let end_pads = [source_pad.map(|_| connection.source), target_pad.map(|_| connection.target)];
     let own = OwnEnds::of(board, &worlds.kept, connection.net, [connection.from, connection.to], end_pads, gap, width, END_TRIM);
     let own_free = |at: V2| at_end(at) || own.as_ref().is_some_and(|own| own.free(at));
-    let request = field::Request { keepouts:plan.dfm.then_some(plan.keepouts.as_ref()), experiment: plan.experiment, plane:plan.map.penalty(plan,connection.net,stats.rung == 2 && intent.is_some_and(|i| i.inferred_role()),layers.avoid_pour.map(|net| (first, net))), job, no_via: &no_via, partner: None, net: net_handle(connection.net), from: connection.from, to: connection.to, source: layers.source.clone(), target: layers.target.clone(), layers: route_layers, width, diameter, drill, vias: layers.vias, via_cost: plan.via_cost, at_end: &at_end, own: own.as_ref().map(|own| own.probe(&own_free)), area: sized.is_some().then_some(&area), allows: banning.is_some().then_some(&allows), bias: layers.bias.as_ref() };
+    let request = field::Request { keepouts:plan.dfm.then_some(plan.keepouts.as_ref()), experiment: plan.experiment, plane:plan.map.penalty(plan,connection.net,stats.rung == 2 && intent.is_some_and(|i| i.inferred_role()),layers.avoid_pour.map(|net| (first, net))), job, no_via: &no_via, partner: None, net: net_handle(connection.net), from: connection.from, to: connection.to, source: layers.source.clone(), target: layers.target.clone(), layers: route_layers, width, diameter, drill, vias: layers.vias, via_cost: plan.via_cost, at_end: &at_end, own: own.as_ref().map(|own| own.probe(&own_free)), area: sized.is_some().then_some(&area), allows: (bridge || banning.is_some()).then_some(&allows), bias: layers.bias.as_ref() };
     stats.searched += 1;
     stats.neck = None;
     stats.narrowing = None;
@@ -659,16 +680,25 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
                         }
                     }
                     if let Some(original) = crossing_width {
-                        let mut vias = 0;
+                        let mut vias = [0; 2];
                         let valid = changes.iter().all(|change| match change {
-                            BoardChange::Add { item: BoardTrack::Track(t), .. } => t.net == connection.net && t.width == original,
+                            BoardChange::Add { item: BoardTrack::Track(t), .. } => {
+                                t.net == connection.net && t.width == original
+                                    && (!bridge || t.layer != found.start_layer || bridge_end(t.start).is_some_and(|end| bridge_end(t.end) == Some(end)))
+                            }
                             BoardChange::Add { item: BoardTrack::Via(v), .. } => {
-                                vias += 1;
+                                let end = if bridge { bridge_end(v.pos) } else { Some(0) };
+                                let Some(end) = end else { return false };
+                                vias[end] += 1;
                                 v.net == connection.net
                             }
                             _ => false,
                         });
-                        if !valid || vias != 1 {
+                        if bridge && (!valid || vias != [1, 1]) {
+                            stats.lay.discard(worlds)?;
+                            return Err("PlaneSplit: the bridge needs the original width and one via near each end".into());
+                        }
+                        if !bridge && (!valid || vias != [1, 0]) {
                             stats.lay.discard(worlds)?;
                             return Err("PlaneSplit: the detour changed width or did not use exactly one via".to_string());
                         }
