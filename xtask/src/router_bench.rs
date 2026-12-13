@@ -28,7 +28,7 @@ const USAGE: &str = "usage: route-bench whole|partial|synthetic [--set small|med
        route-bench window --out-dir DIR
        route-bench check|record --stage A|B --from RUN.jsonl [--ledger FILE] [--close]
        route-bench check-ledger --base REV [--ledger FILE]
-       route-bench --probe refill|area|protect --board SLUG
+       route-bench --probe refill|area|protect|margin --board SLUG
        route-bench intent-truth (--board SLUG | --split SPLIT) [--sample-labels COUNT --seed N]
        route-bench compare A.jsonl B.jsonl [--board SUBSTRING]";
 

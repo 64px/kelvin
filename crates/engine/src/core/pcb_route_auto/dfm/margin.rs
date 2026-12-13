@@ -115,3 +115,15 @@ impl Gaps {
         (step > 0 && gap >= minimum).then(|| (gap, normal.resize(if gaps[0] < gaps[1] { step } else { -step })))
     }
 }
+
+impl crate::core::Engine {
+    pub fn route_margin_gaps_nm(&self, reach: i32) -> Vec<Option<i32>> {
+        let board = self.design().pcb();
+        let gaps = Gaps::new(board);
+        board.tracks.iter().map(|item| {
+            let BoardTrack::Track(track) = item else { return None };
+            let ([a, b], _) = gaps.sides(track, reach.clamp(0, i32::MAX - track.width / 2))?;
+            Some(a.min(b).max(0))
+        }).collect()
+    }
+}
