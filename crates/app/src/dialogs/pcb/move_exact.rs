@@ -79,6 +79,11 @@ fn shown(values: &Values, name: &str) -> bool {
 }
 
 fn load(s: &State, form: &mut Form) {
+    for name in ["x", "y", "distance"] {
+        form.fill_length(name, 0);
+    }
+    form.fill_angle("theta", 0.0);
+    form.fill_angle("rotate", 0.0);
     form.fill_length("anchor_x", i64::from(s.local_origin().x));
     form.fill_length("anchor_y", i64::from(s.local_origin().y));
 }
@@ -93,7 +98,7 @@ fn changed(form: &mut Form, name: &str) {
                 let r = x.hypot(y);
                 let q = if r != 0.0 { EdaAngle::from_vector_d(V2D::new(x, y)).as_degrees() } else { 0.0 };
                 form.fill_length("distance", r.round() as i64);
-                form.fill_number("theta", q);
+                form.fill_angle("theta", q);
             } else {
                 let (x, y) = offset(&values);
                 form.fill_length("x", x);

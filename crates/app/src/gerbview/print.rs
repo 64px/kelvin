@@ -1,15 +1,19 @@
 // Port of KiCad 10.0.8 gerbview/dialogs/dialog_print_gerbview.cpp (GERBVIEW_CONTROL::Print) and the options of common/dialogs/dialog_print_generic.cpp that the viewer shows.
 
+use std::path::PathBuf;
+
 use kelvin_engine::print::gerber::{GerbviewPrintoutSettings, PrintLayer, gerbview_print_plan, plot_pdf};
 use kelvin_engine::print::{MAX_SCALE, MIN_SCALE, PaperSize, ScaleChoice};
 use kelvin_engine::settings::color4d::Color4d;
-use rune::{Cursor, El, Key, ScrollSpec, TextEdit, col, el, icon, row, spacer, text, text_input};
-use rune_kit::glyphs;
+use rune::{Cursor, El, FileDialogOptions, Key, TextEdit, Tx, col, row, spacer, text, text_input};
+use rune_kit::{Checkbox, RadioItem, glyphs};
 
-use super::super::chrome::{face, icon_button};
+use super::super::chrome::{Cut, cut, face, icon_button};
+use super::super::home::shown;
+use super::super::path_field::{PathKind, path_field};
 use super::super::State;
 use super::export::button;
-use crate::theme::{Colors, motion, radius, space, text as ty};
+use crate::theme::{Colors, radius, space, text as ty};
 use crate::shell::feedback::Kind;
 
 const A4_PORTRAIT: PaperSize = PaperSize { width_inches: 8.268, height_inches: 11.693 };
@@ -24,6 +28,7 @@ pub struct Print {
     pub(super) black_white: bool,
     pub(super) scale: usize,
     pub(super) custom: TextEdit,
+    pub(super) output: TextEdit,
 }
 
 impl Print {
@@ -41,7 +46,8 @@ impl State {
         self.show_gerbers();
         let checked = self.gerbview.slots.iter().map(|file| file.is_some()).collect();
         let defaults = GerbviewPrintoutSettings::default();
-        self.gerbview.print = Some(Print { checked, mirror: defaults.mirror, black_white: defaults.base.black_white, scale: 0, custom: TextEdit::new("1.000000") });
+        let output = self.gerbview.mru.join(OUTPUT_FILE);
+        self.gerbview.print = Some(Print { checked, mirror: defaults.mirror, black_white: defaults.base.black_white, scale: 0, custom: TextEdit::new("1.000000"), output: TextEdit::new(output.display().to_string()) });
     }
 
     fn scale_value(&mut self) -> f64 {
@@ -85,30 +91,40 @@ impl State {
         let plan = gerbview_print_plan(&layers, &settings, A4_PORTRAIT);
         let colors: Vec<Color4d> = (0..g.slots.len()).map(|slot| g.layer_color(slot).with_alpha(1.0)).collect();
         let pdf = plot_pdf(&layers, &plan, &colors, "Print");
-        let path = g.mru.join(OUTPUT_FILE);
+        let typed = print.output.text.trim();
+        let path = if typed.is_empty() { g.mru.join(OUTPUT_FILE) } else { PathBuf::from(typed) };
         match std::fs::write(&path, pdf) {
-            Ok(()) => self.say(Kind::Info, "Printed", format!("{} pages: {}", plan.len(), path.display())),
+            Ok(()) => self.say(Kind::Info, "Printed", format!("{} pages in {}.", plan.len(), shown(&path))),
             Err(_) => self.say(Kind::Refusal { near: None }, "Print", "There was a problem printing."),
         }
     }
 }
 
-fn checkbox(on: bool, round: bool, c: &Colors) -> El {
-    el().size(16.0, 16.0)
-        .radius(if round { 8.0 } else { radius::KEYCAP })
-        .border(0.5, if on { c.accent } else { c.edge })
-        .fill(if on { c.accent } else { c.well })
-        .center()
-        .child(icon(&glyphs::CHECK_SMALL, 16.0).color(c.accent_ink).opacity(if on { 1.0 } else { 0.0 }).opacity_motion(motion::flip(on)))
-}
-
-fn choice_row(s: &State, key: String, label: &str, on: bool, round: bool, press: impl Fn(&mut State) + 'static) -> El {
-    let c = &s.theme.c;
-    row().key(key).h(space::ROW_H).px(space::ROW_PAD).gap(8.0).items_center().radius(radius::ROW).hover(c.hover).press(c.pressed).cursor(Cursor::Pointer).on_press(press).child(checkbox(on, round, c)).child(text(label.to_owned()).font(ty::LABEL).color(c.ink).truncate().min_w(0.0).shrink())
-}
-
 fn group(c: &Colors, label: &str) -> El {
     row().h(space::ROW_H).px(space::ROW_PAD).items_center().child(text(label.to_owned()).font(ty::LABEL_STRONG).color(c.ink_muted))
+}
+
+fn print_output(s: &mut State) -> &mut TextEdit {
+    &mut s.gerbview.print.as_mut().expect("the card is open").output
+}
+
+fn browse_output(s: &mut State, tx: &mut Tx) {
+    let Some(print) = s.gerbview.print.as_ref() else { return };
+    let current = PathBuf::from(print.output.text.trim());
+    let options = FileDialogOptions {
+        title: "Select output file".into(),
+        directory: current.parent().filter(|parent| parent.is_dir()).map(PathBuf::from),
+        file_name: Some(current.file_name().map_or_else(|| OUTPUT_FILE.to_owned(), |name| name.to_string_lossy().into_owned())),
+        ..FileDialogOptions::default()
+    }
+    .filter("PDF files", &["pdf"]);
+    tx.save_file(options, |s: &mut State, result, _| {
+        if let Ok(Some(path)) = result {
+            if let Some(print) = s.gerbview.print.as_mut() {
+                print.output.replace_text(path.to_string_lossy().into_owned());
+            }
+        }
+    });
 }
 
 pub fn panel(s: &State) -> Option<El> {
@@ -119,13 +135,18 @@ pub fn panel(s: &State) -> Option<El> {
     let slots: Vec<usize> = (0..s.gerbview.slots.len()).filter(|&slot| s.gerbview.file_at(slot).is_some()).collect();
     let layers = slots.iter().map(|&slot| {
         let name = s.gerbview.file_at(slot).map(|file| std::path::Path::new(&file.name).file_name().map_or_else(|| file.name.clone(), |n| n.to_string_lossy().into_owned())).unwrap_or_default();
-        choice_row(s, format!("gerber-print-layer{slot}"), &name, print.checked.get(slot).copied().unwrap_or(false), false, move |s: &mut State| {
+        let on = print.checked.get(slot).copied().unwrap_or(false);
+        row().key(format!("gerber-print-layer{slot}")).h(space::ROW_H).px(space::ROW_PAD).gap(8.0).items_center().radius(radius::ROW).hover(c.hover).press(c.pressed).cursor(Cursor::Pointer).on_press(move |s: &mut State| {
             if let Some(print) = s.gerbview.print.as_mut() {
                 print.checked[slot] = !print.checked[slot];
             }
-        })
+        }).child(Checkbox::new(on).label(name).on_toggle(move |s: &mut State| {
+            if let Some(print) = s.gerbview.print.as_mut() {
+                print.checked[slot] = !print.checked[slot];
+            }
+        }).build(&s.theme.kit).key(format!("gerber-print-layer{slot}-box")))
     });
-    let list = col().px(4.0).children(layers).max_h(space::ROW_H * LIST_ROWS).scroll(ScrollSpec { stick_bottom: false });
+    let list = crate::shell::chrome::scrolled(col().px(4.0).children(layers).max_h(space::ROW_H * LIST_ROWS));
     let all = |on: bool| {
         move |s: &mut State| {
             let loaded: Vec<bool> = s.gerbview.slots.iter().map(|file| file.is_some()).collect();
@@ -135,24 +156,36 @@ pub fn panel(s: &State) -> Option<El> {
         }
     };
     let select = row().px(8.0).py(4.0).gap(8.0).items_center().child(button(&s.theme.kit, "gerber-print-all", "Select all", false, all(true))).child(button(&s.theme.kit, "gerber-print-none", "Deselect all", false, all(false)));
-    let mirror = choice_row(s, "gerber-print-mirror".into(), "Print mirrored", print.mirror, false, |s: &mut State| {
+    let mirror = row().key("gerber-print-mirror").h(space::ROW_H).px(space::ROW_PAD).gap(8.0).items_center().radius(radius::ROW).hover(c.hover).press(c.pressed).cursor(Cursor::Pointer).on_press(|s: &mut State| {
         if let Some(print) = s.gerbview.print.as_mut() {
             print.mirror = !print.mirror;
         }
-    });
+    }).child(Checkbox::new(print.mirror).label("Print mirrored").on_toggle(|s: &mut State| {
+        if let Some(print) = s.gerbview.print.as_mut() {
+            print.mirror = !print.mirror;
+        }
+    }).build(&s.theme.kit).key("gerber-print-mirror-box"));
     let modes = (0..MODES.len()).map(|index| {
-        choice_row(s, format!("gerber-print-mode{index}"), MODES[index], print.black_white == (index == 1), true, move |s: &mut State| {
+        row().key(format!("gerber-print-mode{index}")).h(space::ROW_H).px(space::ROW_PAD).gap(8.0).items_center().radius(radius::ROW).hover(c.hover).press(c.pressed).cursor(Cursor::Pointer).on_press(move |s: &mut State| {
             if let Some(print) = s.gerbview.print.as_mut() {
                 print.black_white = index == 1;
             }
-        })
+        }).child(RadioItem::new(MODES[index], print.black_white == (index == 1)).on_select(move |s: &mut State| {
+            if let Some(print) = s.gerbview.print.as_mut() {
+                print.black_white = index == 1;
+            }
+        }).build(&s.theme.kit).key(format!("gerber-print-mode{index}-box")))
     });
     let scales = (0..SCALES.len()).map(|index| {
-        choice_row(s, format!("gerber-print-scale{index}"), SCALES[index], print.scale == index, true, move |s: &mut State| {
+        row().key(format!("gerber-print-scale{index}")).h(space::ROW_H).px(space::ROW_PAD).gap(8.0).items_center().radius(radius::ROW).hover(c.hover).press(c.pressed).cursor(Cursor::Pointer).on_press(move |s: &mut State| {
             if let Some(print) = s.gerbview.print.as_mut() {
                 print.scale = index;
             }
-        })
+        }).child(RadioItem::new(SCALES[index], print.scale == index).on_select(move |s: &mut State| {
+            if let Some(print) = s.gerbview.print.as_mut() {
+                print.scale = index;
+            }
+        }).build(&s.theme.kit).key(format!("gerber-print-scale{index}-box")))
     });
     let custom = text_input(&print.custom, ty::LABEL).color(c.ink)
         .key("gerber-print-custom")
@@ -175,14 +208,28 @@ pub fn panel(s: &State) -> Option<El> {
             _ => false,
         });
     let custom_row = row().h(28.0).px(12.0).gap(8.0).items_center().child(text("Scale").font(ty::LABEL).color(c.ink_muted)).child(custom);
-    let file = s.gerbview.mru.join(OUTPUT_FILE);
+    let output_input = text_input(&print.output, ty::LABEL).color(c.ink)
+        .key("gerber-print-output")
+        .label("Output file")
+        .single_line()
+        .grow(1.0)
+        .min_w(0.0)
+        .caret(c.accent, c.accent_wash)
+        .on_edit(print_output);
+    let output_row = col().px(12.0).gap(4.0)
+        .child(text("Output file").font(ty::LABEL).color(c.ink_muted))
+        .child(path_field(c, "gerber-print-output", output_input, &print.output, PathKind::Save, print_output, browse_output));
+    let fallback = print.output.text.trim().is_empty().then(|| {
+        let file = s.gerbview.mru.join(OUTPUT_FILE);
+        cut(text(shown(&file)).font(ty::LABEL).color(c.ink), &file.display().to_string(), Cut::Middle).min_w(0.0).shrink()
+    });
     let footer = row()
         .px(8.0)
         .pt(4.0)
         .pb(8.0)
         .gap(8.0)
         .items_center()
-        .child(text(file.display().to_string()).font(ty::LABEL).color(c.ink).truncate().help_when_truncated(file.display().to_string()).min_w(0.0).shrink())
+        .children(fallback)
         .child(spacer())
         .child(button(&s.theme.kit, "gerber-print-run", "Print", true, |s: &mut State| s.run_gerber_print()).help("Write one PDF page for each checked layer"));
     Some(
@@ -199,6 +246,7 @@ pub fn panel(s: &State) -> Option<El> {
                 .child(group(c, "Scale"))
                 .children(scales)
                 .children((print.scale == 2).then_some(custom_row))
+                .child(output_row)
                 .child(footer),
         ),
     )

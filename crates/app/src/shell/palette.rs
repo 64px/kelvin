@@ -17,6 +17,7 @@ pub mod menubar;
 mod kicad_words;
 mod aliases;
 
+use crate::shell::chrome::Cut;
 use kelvin_engine::core::{COMMANDS, CommandDef, find_command};
 use rune::{Cursor, El, Icon, Key, Span, TextEdit, Tx, col, el, icon, rich, row, spacer, text, text_input};
 
@@ -528,7 +529,7 @@ fn label(hit: &Hit, c: &Colors) -> El {
         let len = hit.label[b..].chars().next().map_or(1, char::len_utf8);
         spans.push(Span { start: b as u32, end: (b + len) as u32, color: Some(ink), ..Span::default() });
     }
-    rich(hit.label.clone(), spans).font(ty::BODY).color(if hit.matched.is_empty() { ink } else { c.ink_muted }).max_lines(1).truncate()
+    crate::shell::chrome::cut(rich(hit.label.clone(), spans).font(ty::BODY).color(if hit.matched.is_empty() { ink } else { c.ink_muted }).max_lines(1), &hit.label, Cut::Tail)
 }
 
 fn item(s: &State, hit: &Hit, index: usize, c: &Colors) -> El {
@@ -552,7 +553,7 @@ fn item(s: &State, hit: &Hit, index: usize, c: &Colors) -> El {
         })
         .child(icon(glyph_for(s, &hit.target), 16.0).color(if off { c.disabled_ink } else { c.ink_muted }))
         .child(el().grow(1.0).min_w(0.0).child(label(hit, c)))
-        .child(text(hit.meta.clone()).font(ty::LABEL).color(if off { c.disabled_ink } else { c.ink_muted }).max_w(if off { 260.0 } else { 320.0 }).truncate())
+        .child(crate::shell::chrome::cut(text(hit.meta.clone()).font(ty::LABEL).color(if off { c.disabled_ink } else { c.ink_muted }).max_w(if off { 260.0 } else { 320.0 }), &hit.meta, crate::shell::chrome::Cut::Tail))
         .children(keys.map(|k| row().w(84.0).justify_end().child(k)))
 }
 
@@ -605,7 +606,7 @@ pub fn open_form(s: &mut State, name: &str) {
 
 fn footer(s: &State, selected: Option<&Hit>, c: &Colors) -> El {
     let hint = |keys: &[&str], words: String| {
-        row().gap(crate::theme::step::S1H).items_center().child(caps(c, &keys.iter().map(|k| (*k).to_owned()).collect::<Vec<_>>())).child(text(words).font(ty::LABEL).color(c.ink_muted).truncate())
+        row().gap(crate::theme::step::S1H).items_center().child(caps(c, &keys.iter().map(|k| (*k).to_owned()).collect::<Vec<_>>())).child(Cut::Tail.text(words).font(ty::LABEL).color(c.ink_muted))
     };
     let reason = selected.and_then(|h| h.disabled).filter(|_| scope_of(&s.ui.query.text).0 == Some('/'));
     let selected = selected.filter(|h| h.disabled.is_none());
@@ -619,7 +620,7 @@ fn footer(s: &State, selected: Option<&Hit>, c: &Colors) -> El {
         .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
         .children(selected.map(|h| hint(&["Enter"], verb(s, h))))
         .child(hint(&["\u{2191}", "\u{2193}"], "Move".into()))
-        .children(reason.map(|r| text(r).font(ty::LABEL).color(c.ink_muted).truncate()))
+        .children(reason.map(|r| Cut::Tail.text(r).font(ty::LABEL).color(c.ink_muted)))
         .child(spacer())
         .children(scopes)
 }
@@ -669,7 +670,7 @@ fn tree(s: &State, groups: Vec<Group>, index: usize) -> (El, Option<Hit>) {
             },
         )
         .virtual_rows_version(version);
-    (col().key("palette-tree").w_full().h(room).scroll(rune::ScrollSpec { stick_bottom: false }).child(rows), selected)
+    (crate::shell::chrome::scrolled(col().key("palette-tree").w_full().h(room)).child(rows), selected)
 }
 
 fn list(s: &State) -> El {

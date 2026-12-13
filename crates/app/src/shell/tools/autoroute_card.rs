@@ -1,10 +1,11 @@
 use std::collections::VecDeque;
 
-use kelvin_engine::font::strings::unescape_string as display_net;
+use crate::shell::chrome::{Cut, scrolled};
+use crate::shell::net_name::display_net;
 use kelvin_engine::core::job::{Job, Stop};
 use kelvin_engine::geom::V2;
 use kelvin_engine::pcb::board_connected_item::ItemRef;
-use rune::{Color, Cursor, El, ScrollSpec, Shape, canvas, col, el, row, spacer, text};
+use rune::{Color, Cursor, El, Shape, canvas, col, el, row, spacer, text};
 use rune_kit::glyphs;
 use serde_json::Value;
 
@@ -93,7 +94,7 @@ pub(super) fn failure_target(failure: &Failure) -> (V2, Option<V2>) {
 pub(super) fn fly_to_point(s: &mut State, at: V2, narrow: Option<V2>) {
     let seen = editor(s).mirror(s, narrow.unwrap_or(at));
     let canvas = &mut s.canvases[super::super::BOARD];
-    canvas.fly_to(([f64::from(seen.x), f64::from(seen.y)], canvas.points_per_nm), motion::MODERATE);
+    canvas.fly_to(([f64::from(seen.x), f64::from(seen.y)], canvas.points_per_nm), motion::MODERATE.into());
 }
 
 pub fn report(s: &mut State, routed: u64, failed: &[Value]) {
@@ -155,7 +156,7 @@ pub(super) fn why(failure: &Failure) -> String {
     match failure.open_neck() {
         Some(neck) => {
             let place = neck.layer.as_ref().map_or_else(|| "for a via".to_owned(), |layer| format!("on {layer}"));
-            let by = neck.blocker.as_ref().map(|net| format!(" by {net}")).unwrap_or_default();
+            let by = neck.blocker.as_ref().map(|net| format!(" by {}", display_net(net))).unwrap_or_default();
             format!("no room {place}{by} ({} µm)", neck.short_um)
         }
         None if failure.reason.is_empty() => "no route found".to_owned(),
@@ -185,8 +186,8 @@ fn failure_row(s: &State, index: usize, failure: &Failure) -> El {
         .help(failure.reason.clone())
         .on_press(move |s: &mut State| reach(s, index))
         .children((!failure.net.is_empty()).then(|| text(display_net(&failure.net)).font(ty::MONO).color(c.ink)))
-        .children((!failure.from_name.is_empty() || !failure.to_name.is_empty()).then(|| text(format!("{} to {}", display_net(&failure.from_name), display_net(&failure.to_name))).font(ty::FIGURE).color(c.ink).truncate()))
-        .child(text(why(failure)).font(ty::FIGURE).color(c.ink_muted).truncate().grow(1.0).min_w(0.0))
+        .children((!failure.from_name.is_empty() || !failure.to_name.is_empty()).then(|| Cut::Tail.text(format!("{} to {}", display_net(&failure.from_name), display_net(&failure.to_name))).font(ty::FIGURE).color(c.ink)))
+        .child(Cut::Tail.text(why(failure)).font(ty::FIGURE).color(c.ink_muted).grow(1.0).min_w(0.0))
 }
 
 pub fn necks(s: &State) -> Vec<(V2, String)> {
@@ -231,24 +232,16 @@ pub fn running(s: &State) -> bool {
 fn progress_view(s: &State, job: &Job) -> El {
     let c = &s.theme.c;
     let (done, total) = job.progress();
-    let elapsed = job.elapsed();
-    let clock = format!("{}:{:02}", elapsed.as_secs() / 60, elapsed.as_secs() % 60);
-    let counted = job.stop() == Stop::Run && job.phase().counts_connections();
-    let (title, line) = match job.stop() {
-        Stop::Run if job.phase().counts_connections() => (job.label().to_owned(), format!("{done} of {total} connections \u{b7} {clock}")),
-        Stop::Run => (job.label().to_owned(), clock),
-        _ => ("Stopping: checking what is routed".to_string(), "Esc again drops it".to_string()),
+    let counted = job.stop() == Stop::Run && job.phase().counts_connections() && total > 0;
+    let title = match job.stop() {
+        Stop::Run => job.label().to_owned(),
+        Stop::Finish => "Stopping: checking what is routed (Esc again to drop it)".to_owned(),
+        Stop::Discard => "Stopping".to_owned(),
     };
-    let bar = if counted && total > 0 {
-        let fraction = (done as f32 / total as f32).clamp(0.0, 1.0);
-        row().h(2.0).mx(space::ROW_PAD).my(4.0)
-            .child(el().grow(fraction).h_full().fill(c.ink))
-            .child(el().grow(1.0 - fraction).h_full().fill(c.rule))
-    } else {
-        el().h(2.0).mx(space::ROW_PAD).my(4.0).fill(c.rule).looping(motion::breathe(1.0, 0.35))
-    };
-    let button: El = match job.stop() {
-        Stop::Run => icon_button(c, "autoroute-stop".into(), &glyphs::CLOSE, 24.0, false).help("Stop and keep the checked routes (Esc)").label("Stop").on_press(|s: &mut State| { stop_autoroute(s); }),
+    let count = counted.then_some((done as u64, total as u64));
+    let fraction = counted.then_some(done as f32 / total as f32);
+    let cancel: El = match job.stop() {
+        Stop::Run => button(&s.theme.kit, "autoroute-stop", "Stop", Weight::Secondary).help("Stop and keep the checked routes (Esc)").on_press(|s: &mut State| { stop_autoroute(s); }),
         Stop::Finish => button(&s.theme.kit, "autoroute-discard-run", "Discard", Weight::Secondary).help("Drop everything and return now (Esc)").on_press(|s: &mut State| { stop_autoroute(s); }),
         Stop::Discard => button_if(&s.theme.kit, "autoroute-discard-run", "Discard", Weight::Secondary, false).help("Drop everything and return now (Esc)"),
     };
@@ -257,16 +250,7 @@ fn progress_view(s: &State, job: &Job) -> El {
         .w_full()
         .padding(4.0)
         .role("status")
-        .child(
-            row()
-                .min_h(space::ROW_H)
-                .px(space::ROW_PAD)
-                .items_center()
-                .child(col().shrink().child(text(title).font(ty::LABEL_STRONG).color(c.ink).wrap()).child(text(line).font(ty::FIGURE).color(c.ink_muted)))
-                .child(spacer())
-                .child(button),
-        )
-        .child(bar)
+        .child(row().px(space::ROW_PAD).py(4.0).child(super::super::progress::progress_row(c, &title, count, fraction, Some(job.elapsed()), Some(cancel)).grow(1.0)))
 }
 
 fn held_view(s: &State) -> El {
@@ -314,7 +298,7 @@ pub fn body(s: &State) -> Option<El> {
                 .child(icon_button(c, "autoroute-close".into(), &glyphs::CLOSE, 24.0, false).help("Close").label("Close").on_press(|s: &mut State| close(s))),
         )
         .child(el().h(1.0).mx(space::ROW_PAD).my(4.0).fill(c.rule))
-        .child(col().key("autoroute-failures").max_h(space::ROW_H * LIST_ROWS).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).children(rows))
+        .child(scrolled(col().key("autoroute-failures").max_h(space::ROW_H * LIST_ROWS)).children(rows))
         .child(another);
     Some(panel)
 }

@@ -21,8 +21,8 @@ fn row_of(path: &str) -> usize {
 
 #[test]
 fn the_status_line_says_why_external_plugins_are_not_available_and_which_python_it_found() {
-    assert_eq!(status(false, "C:/missing/python.exe"), "KiCad API is not enabled; external Python plugins will not be available");
-    assert_eq!(status(true, "C:/missing/python.exe"), "No valid Python interpreter chosen; external Python plugins will not be available");
+    assert_eq!(status(false, "C:/missing/python.exe"), "Enable the KiCad API to run external Python plugins.");
+    assert_eq!(status(true, "C:/missing/python.exe"), "Choose a Python 3 interpreter to run external plugins.");
     #[cfg(windows)]
     {
         let folder = crate::test_ref::scratch("python-status");
@@ -32,7 +32,7 @@ fn the_status_line_says_why_external_plugins_are_not_available_and_which_python_
             path.to_string_lossy().into_owned()
         };
         assert_eq!(status(true, &fake("python3.bat", "Python 3.11.4")), "Found Python 3.11.4");
-        assert_eq!(status(true, &fake("python2.bat", "Python 2.7.18")), "Not a valid Python 3 interpreter");
+        assert_eq!(status(true, &fake("python2.bat", "Python 2.7.18")), "python2.bat is not a usable Python 3 interpreter. Choose a Python 3 executable.");
         let _ = std::fs::remove_dir_all(&folder);
     }
 }

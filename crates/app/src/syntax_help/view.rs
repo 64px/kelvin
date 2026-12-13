@@ -1,6 +1,6 @@
 // Port of KiCad 10.0.8 include/html_message_box.h (HTML_MESSAGE_BOX): the Syntax Help window in Kelvin's look.
 
-use rune::{El, ScrollSpec, Tx, col, el, row, text};
+use rune::{El, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit, glyphs};
 
 use super::{Document, Line, Span, SyntaxHelp};
@@ -61,15 +61,15 @@ fn line(c: &Colors, k: &Kit, item: &Line, index: usize, markup_w: f32) -> El {
 pub fn pane(s: &State, document: Document, close: fn(&mut State)) -> El {
     let c = &s.theme.c;
     let k = &s.theme.kit;
-    let body = col().key("syntax-pane-body").w_full().px(16.0).py(12.0).gap(4.0).min_h(0.0).grow(1.0).scroll(ScrollSpec { stick_bottom: false }).children(document.lines().iter().enumerate().map(|(index, item)| line(c, k, item, index, PANE_MARKUP_W)));
+    let body = crate::shell::chrome::scrolled(col().key("syntax-pane-body").w_full().px(16.0).py(12.0).gap(4.0).min_h(0.0).grow(1.0)).children(document.lines().iter().enumerate().map(|(index, item)| line(c, k, item, index, PANE_MARKUP_W)));
     let button = chrome::icon_button(c, "syntax-pane-close".to_owned(), &glyphs::CLOSE, space::ICON_BUTTON, false).label("Close syntax help").help("Close syntax help (Esc)").on_press(close);
-    let title = text(document.title()).font(ty::BODY_STRONG).color(c.ink).truncate();
+    let title = crate::shell::chrome::Cut::Tail.text(document.title()).font(ty::BODY_STRONG).color(c.ink);
     col().key("syntax-pane").w(PANE_W).h_full().border_sides([0.0, 0.0, 0.0, 0.5], c.rule).child(parts::header_bar(c, title, button)).child(body)
 }
 
 pub fn view(s: &State, p: &SyntaxHelp, window: [f32; 2]) -> El {
     let c = &s.theme.c;
-    let body = col().key("syntax-help-body").w_full().grow(1.0).min_h(0.0).px(16.0).py(12.0).gap(4.0).scroll(ScrollSpec { stick_bottom: false }).children(p.document.lines().iter().enumerate().map(|(index, item)| line(c, &p.kit, item, index, MARKUP_W)));
+    let body = crate::shell::chrome::scrolled(col().key("syntax-help-body").w_full().grow(1.0).min_h(0.0).px(16.0).py(12.0).gap(4.0)).children(p.document.lines().iter().enumerate().map(|(index, item)| line(c, &p.kit, item, index, MARKUP_W)));
     let spec = Spec {
         key: "syntax-help",
         scrim: "syntax-help-scrim",

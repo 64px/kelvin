@@ -1,7 +1,8 @@
 use crate::shell::feedback::Kind;
 use std::collections::{BTreeMap, BTreeSet};
 
-use kelvin_engine::font::strings::unescape_string as display_net;
+use crate::shell::chrome::{Cut, scrolled};
+use crate::shell::net_name::display_net;
 use kelvin_engine::core::{Autorouted, Call, RoutedNet};
 use kelvin_engine::geom::V2;
 use kelvin_engine::geom::box2::Box2I;
@@ -9,7 +10,7 @@ use kelvin_engine::pcb::drc::code::DrcCode;
 use kelvin_engine::pcb::layer::F_CU;
 use kelvin_engine::pcb::track::BoardTrack;
 use kelvin_engine::router::pns_kicad_iface::BoardChange;
-use rune::{Cursor, El, LineCap, Shape, ScrollSpec, canvas, col, el, icon, row, spacer, text};
+use rune::{Cursor, El, LineCap, Shape, canvas, col, el, icon, row, spacer, text};
 use rune_kit::glyphs;
 use serde_json::{Value, json};
 
@@ -168,7 +169,7 @@ fn route_row_el(s: &State, review: &AutorouteReview, route: &RouteRow) -> El {
         .on_press(move |s: &mut State| toggle_row(s, names.clone()))
         .on_hover_change(move |s: &mut State, inside, _tx| set_hover(s, inside.then(|| label.clone())))
         .child(mark)
-        .child(text(display_net(&route.label)).font(ty::MONO).color(c.ink).truncate().grow(1.0).min_w(0.0))
+        .child(Cut::Middle.text(display_net(&route.label)).font(ty::MONO).color(c.ink).grow(1.0).min_w(0.0))
         .child(text(format!("{} {} \u{b7} {} mm \u{b7} {} {}", connections, connections_word(connections), length_mm(length), vias, if vias == 1 { "via" } else { "vias" })).font(ty::FIGURE).color(c.ink));
     if shoved { disabled_with(el, None) } else { el }
 }
@@ -219,7 +220,7 @@ fn routes_section(s: &State, review: &AutorouteReview) -> El {
         .children((!review.done.shoved()).then(|| text_button("autoroute-none", "None", names, false)));
     col().key("autoroute-routes-section")
         .child(head)
-        .child(col().key("autoroute-routes").max_h(space::ROW_H * ROUTES_SHOWN).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).children(list))
+        .child(scrolled(col().key("autoroute-routes").max_h(space::ROW_H * ROUTES_SHOWN)).children(list))
         .children(review.done.shoved().then(|| row().px(space::ROW_PAD).py(4.0).child(text("You allowed existing tracks to move. Keep or discard the whole run.".to_string()).font(ty::LABEL).color(c.ink).wrap())))
 }
 
@@ -261,8 +262,8 @@ fn open_row(s: &State, key: String, net: String, middle: String, reason: String,
         .press(c.pressed)
         .on_press(move |s: &mut State| press(s, index))
         .children((!net.is_empty()).then(|| text(display_net(&net)).font(ty::MONO).color(c.ink)))
-        .child(text(display_net(&middle)).font(ty::FIGURE).color(c.ink).truncate())
-        .child(text(reason).font(ty::FIGURE).color(if reason_warn { c.warning } else { c.ink }).truncate().grow(1.0).min_w(0.0))
+        .child(Cut::Middle.text(display_net(&middle)).font(ty::FIGURE).color(c.ink))
+        .child(Cut::Tail.text(reason).font(ty::FIGURE).color(if reason_warn { c.warning } else { c.ink }).grow(1.0).min_w(0.0))
 }
 
 fn fly_failed(s: &mut State, index: usize) {
@@ -332,7 +333,7 @@ fn narrowed_section(s: &State, review: &AutorouteReview) -> Option<El> {
                 .gap(8.0)
                 .items_center()
                 .child(text(display_net(entry["net"].as_str().unwrap_or_default())).font(ty::MONO).color(s.theme.c.ink))
-                .child(text(format!("{} to {}: {} mm instead of {} mm", display_net(entry["from"].as_str().unwrap_or_default()), display_net(entry["to"].as_str().unwrap_or_default()), mm_trim(entry["width_nm"].as_i64().unwrap_or(0)), mm_trim(entry["class_width_nm"].as_i64().unwrap_or(0)))).font(ty::FIGURE).color(s.theme.c.ink).truncate())
+                .child(Cut::Tail.text(format!("{} to {}: {} mm instead of {} mm", display_net(entry["from"].as_str().unwrap_or_default()), display_net(entry["to"].as_str().unwrap_or_default()), mm_trim(entry["width_nm"].as_i64().unwrap_or(0)), mm_trim(entry["class_width_nm"].as_i64().unwrap_or(0)))).font(ty::FIGURE).color(s.theme.c.ink))
         })
         .collect();
     Some(col().key("autoroute-narrowed-section").child(heading_row(s, "Narrower than the net class".to_string(), Some(narrowed.len()))).children(rows))
@@ -426,13 +427,13 @@ pub(super) fn body(s: &State) -> El {
         .min_h(0.0)
         .min_w(0.0)
         .h_full()
-        .child(col().key("autoroute-review-left").grow(1.0).min_w(0.0).min_h(0.0).h_full().scroll(ScrollSpec { stick_bottom: false })
+        .child(scrolled(col().key("autoroute-review-left").grow(1.0).min_w(0.0).min_h(0.0).h_full())
             .child(routes_section(s, review))
             .children(not_routed_section(s, review))
             .children(narrowed_section(s, review)))
         .child(el().w(1.0).h_full().fill(c.rule))
         .child(col().key("autoroute-review-right").w(232.0).shrink().h_full().min_h(0.0)
-            .child(col().key("autoroute-review-right-body").w_full().grow(1.0).min_w(0.0).min_h(0.0).px(8.0).pt(4.0).scroll(ScrollSpec { stick_bottom: false })
+            .child(scrolled(col().key("autoroute-review-right-body").w_full().grow(1.0).min_w(0.0).min_h(0.0).px(8.0).pt(4.0))
                 .child(title_block(s, review))
                 .child(checks_section(s, review)))
             .child(col().key("autoroute-review-buttons").px(16.0).pb(8.0).gap(8.0)

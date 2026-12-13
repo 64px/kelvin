@@ -9,7 +9,7 @@ use super::plate::{self, Facts};
 use super::wordmark::wordmark;
 use super::{Pane, Recent};
 use crate::shell::{State, frame};
-use crate::shell::chrome::{caps, keycaps};
+use crate::shell::chrome::{Cut, caps, keycaps};
 use crate::shell::keymap::Action;
 use crate::theme::{Colors, motion, radius, text as ty};
 
@@ -256,15 +256,16 @@ fn actions(s: &State, c: &Colors) -> El {
         .child(action(s, c, Action::CloneProject, "Clone repository\u{2026}", false))
 }
 
-fn millimetres(nm: i64) -> String {
-    format!("{:.1}", nm as f64 / 1e6)
+fn size_text(width_nm: i64, height_nm: i64, units: crate::shell::model::Units) -> String {
+    let (width, unit) = crate::shell::model::length(width_nm, units);
+    format!("{width} \u{d7} {} {unit}", crate::shell::model::length(height_nm, units).0)
 }
 
 fn layers(count: i32) -> String {
     if count == 1 { "1 layer".into() } else { format!("{count} layers") }
 }
 
-fn tray(card: &Card, c: &Colors, size: [f32; 2]) -> El {
+fn tray(card: &Card, c: &Colors, size: [f32; 2], units: crate::shell::model::Units) -> El {
     let base = el()
         .h(size[1])
         .radius(radius::PLATE)
@@ -277,7 +278,7 @@ fn tray(card: &Card, c: &Colors, size: [f32; 2]) -> El {
             .child(
                 row().pin(Some(16.0), None, Some(16.0), Some(13.0))
                     .items_center()
-                    .child(text(format!("{} \u{d7} {} mm", millimetres(shown.facts.width_nm), millimetres(shown.facts.height_nm))).font(ty::SPECIMEN).color(c.ink))
+                    .child(text(size_text(shown.facts.width_nm, shown.facts.height_nm, units)).font(ty::SPECIMEN).color(c.ink))
                     .child(spacer())
                     .child(text(layers(shown.facts.copper_layers)).font(ty::SPECIMEN).color(c.ink_muted)),
             ),
@@ -290,7 +291,7 @@ fn fit(picture: [f32; 2], tray: [f32; 2]) -> f32 {
     ((tray[0] - 2.0 * TRAY_PAD + 2.0 * MARGIN) / picture[0]).min((tray[1] - LABEL_BAND - 2.0 * TRAY_PAD + 2.0 * MARGIN) / picture[1]).min(1.0)
 }
 
-fn card_view(card: &Card, index: usize, c: &Colors, tray_size: [f32; 2]) -> El {
+fn card_view(card: &Card, index: usize, c: &Colors, tray_size: [f32; 2], units: crate::shell::model::Units) -> El {
     let project = card.project.clone();
     let tag = (card.kind == Kind::Demo).then(|| text("Demo").font(ty::LABEL).color(c.ink_muted));
     let aside = (!card.edited.is_empty()).then(|| text(card.edited.clone()).font(ty::FIGURE).color(c.ink_muted));
@@ -304,12 +305,12 @@ fn card_view(card: &Card, index: usize, c: &Colors, tray_size: [f32; 2]) -> El {
         .label(format!("Open {}", card.name))
         .on_press(move |s: &mut State| super::open(s, &project, false))
         .focus_ring(2.0, 3.0, c.accent)
-        .child(tray(card, c, tray_size))
+        .child(tray(card, c, tray_size, units))
         .child(
             col().px(4.0)
                 .gap(2.0)
-                .child(row().gap(8.0).items_center().child(text(card.name.clone()).font(ty::BODY_STRONG).color(c.ink).truncate().shrink()).children(tag).child(spacer()).children(aside))
-                .child(text(card.folder.clone()).font(ty::LABEL).color(c.ink_muted).truncate_middle()),
+                .child(row().gap(8.0).items_center().child(Cut::Middle.text(card.name.clone()).font(ty::BODY_STRONG).color(c.ink).shrink()).children(tag).child(spacer()).children(aside))
+                .child(Cut::Head.text(card.folder.clone()).font(ty::LABEL).color(c.ink_muted)),
         )
 }
 
@@ -324,7 +325,7 @@ fn shelf(s: &State, c: &Colors, width: f32, tray_h: f32) -> Option<El> {
         .w(width)
         .gap(14.0)
         .child(row().px(4.0).child(text(title).font(ty::LABEL_STRONG).color(c.ink_muted)))
-        .child(row().gap(CARD_GAP).items_start().children(cards.iter().enumerate().map(|(index, card)| card_view(card, index, c, tray_size))));
+        .child(row().gap(CARD_GAP).items_start().children(cards.iter().enumerate().map(|(index, card)| card_view(card, index, c, tray_size, s.doc.cursor.units))));
     Some(shelf)
 }
 

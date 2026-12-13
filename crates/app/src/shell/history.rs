@@ -10,7 +10,7 @@ use super::engine_away::{Preview, Returned};
 use super::frame::Frame;
 use super::State;
 use super::View;
-use super::chrome::{caps, surface};
+use super::chrome::{Cut, caps, surface};
 use super::keymap::Action;
 use crate::theme::{motion, radius, space, text as ty};
 
@@ -170,7 +170,7 @@ pub fn popover(s: &State, frame: &Frame) -> Option<El> {
             .label(entry.label.clone())
             .on_press(move |s: &mut State| s.scrub_to(i + 1))
             .children(indent.then(|| el().w(16.0)))
-            .child(text(entry.label.clone()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(ink).truncate().min_w(0.0).shrink())
+            .child(Cut::Tail.text(entry.label.clone()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(ink).min_w(0.0).shrink())
             .child(el().grow(1.0))
             .child(text(entry.author.clone()).font(ty::LABEL).color(ink))
     };
@@ -219,7 +219,7 @@ pub fn popover(s: &State, frame: &Frame) -> Option<El> {
                 }
             })
             .children(many.then(|| super::chrome::disclosure(c, expanded)))
-            .child(text(label).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(ink).truncate().min_w(0.0).shrink())
+            .child(Cut::Tail.text(label).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(ink).min_w(0.0).shrink())
             .child(el().grow(1.0))
             .child(text(right).font(ty::LABEL).color(ink));
         rows.push(row_el);

@@ -1,0 +1,14 @@
+# U2c One checkbox, one radio, one switch
+Lane: U-2 Ember lane   Model: Ember 1.1   Branch: t3/U2cd   Commits: 571437c32..571437c32 (+ this record)
+Files changed: 10, largest: shell/palette/form.rs (85), gerbview/print.rs (53), shell/palette/form_many.rs (27), project_manager/new.rs (21), project_manager/jobset.rs (14)
+Steps done: 1 to 4
+Steps not done: none (step 3 helpers in start_wizard stay with O2a; see Deviations)
+Anchors that had moved or were gone: form.rs toggle_field now at 1365, three-state mark at 1560 (was 1538), layers_panel check_row mark neutral ink already; agentbar/view.rs:63 is the completed-step mark of step_row, not a current-model menu mark; project_manager/new.rs checkbox also served repository.rs clone pane (converted there too)
+Ran: PC_SEAT=seat-app2 pc-sh U2cd (one call: U2d test + mutation + cargo check -p kelvin-app -p xtask --all-targets; check re-run foreground after the first call output was lost with its session) -> "Finished `dev` profile [unoptimized] target(s) in 41.94s" CHECK_EXIT:0
+Tests added: none (package names none)
+Scenes rendered and judged: none by the lane (brief: lead renders at batch)
+Deviations from the package: start_wizard radio_mark/tick and step badge left to O2a (Shares owns the file), so CHECK_SMALL remains at start_wizard/view.rs:81,122 besides the agentbar step mark at shell/agentbar/view.rs:63 (a status mark, no press, kept as a leading check). agentbar row is not a menu row any more. Nested kit controls (form_many items, jobset layer rows, three-state box) carry hide_label and the same press as their row; pointer press lands on the topmost handler only, so the row still toggles once. Jobset Toggle On/Off button became a Switch (finding UI-b3-47). toggle_field keeps a muted Default word only when unset; Switch is the kit standard appearance (28x16) matching the old hand-built track, not the compact 36x16 of sync/vcs
+Unsure about: three_state_field uses kit Checkbox indeterminate with glyphs::DASH for Leave unchanged (kit draws the given glyph at 14pt in a filled box; Yes is the default check); nested kit + row presses share one action but keyboard focus now lands on the kit control inside those rows instead of the row, and two focus stops existed before in form_many (row focusable removed). Kit Checkbox label line-height is 24 in 28pt rows; lead to judge in pictures (layers panel, jobset checklist rows are 24 high with px padding)
+Lead's verdict: accepted in batch 2
+Batch 2 visual review. I checked the saved control-states, confirm-unsaved, new-symbol, edit-text-graphics, update-footprints and reannotate renders. Checked, unchecked and disabled controls are distinguishable. The small dialogs keep their action row.
+On the merged build I checked board-setup, job-copy-files, gerber-print, preferences-mouse, draw-zone-settings and dark control-states. The checkbox glyphs fit the 24 pt layer rows. Radio and switch states remain distinct.

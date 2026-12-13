@@ -7,11 +7,12 @@ use crate::shell::feedback::Kind;
 pub mod scenes;
 pub mod view;
 
+use kelvin_engine::geom::V2;
 use kelvin_engine::library::LibraryKind;
 use kelvin_engine::library::pattern::CombinedMatcher;
 use kelvin_engine::sch::connectivity::design::letter_sub_reference;
 use kelvin_engine::sch::lib_symbol::{LibSymbol, str_num_cmp_ignore_case};
-use kelvin_render::library::symbol_preview;
+use kelvin_render::library::symbol_editor_scene;
 use rune::TextEdit;
 use rune_kit::Kit;
 
@@ -54,7 +55,7 @@ pub struct Viewer {
     pub body_style_labels: Vec<String>,
     pub unit_menu: bool,
     pub body_style_menu: bool,
-    pub drawn: bool,
+    preview_bounds: Option<(V2, V2)>,
     pub reveal: bool,
     pub kit: Kit,
 }
@@ -123,7 +124,7 @@ impl State {
             body_style_labels: Vec::new(),
             unit_menu: false,
             body_style_menu: false,
-            drawn: false,
+            preview_bounds: None,
             reveal: true,
             kit,
         }));
@@ -132,12 +133,14 @@ impl State {
 
     pub fn reveal_symbol_viewer(&mut self, tx: &mut rune::Tx) {
         let Some(viewer) = self.symbol_viewer.as_mut() else { return };
-        if !std::mem::take(&mut viewer.reveal) {
-            return;
+        if std::mem::take(&mut viewer.reveal) {
+            tx.scroll_into_view(view::library_row_key(&viewer.library));
+            if let Some(at) = viewer.symbol_index() {
+                tx.scroll_into_view(view::symbol_row_key(at, &viewer.symbol));
+            }
         }
-        tx.scroll_into_view(view::library_row_key(&viewer.library));
-        if let Some(at) = viewer.symbol_index() {
-            tx.scroll_into_view(view::symbol_row_key(at, &viewer.symbol));
+        if let Some((min, max)) = viewer.preview_bounds {
+            self.canvases[PREVIEW].fit(min, max, [0.0; 4]);
         }
     }
 
@@ -299,21 +302,21 @@ impl State {
         let electrical_types = appearance.lib_view_show_pin_electrical_type;
         let (units, bodies) = loaded.as_ref().map(|symbol| (unit_labels(symbol), body_style_labels(symbol))).unwrap_or_default();
         let shown = loaded.and_then(|symbol| {
-            symbol_preview(&symbol, unit, body_style, PREVIEW_SIZE, |render| {
+            symbol_editor_scene(&symbol, unit, body_style, |render| {
                 render.apply_appearance(appearance);
                 render.show_pins_electrical_type = electrical_types;
                 render.layer_colors = colors.into_iter().collect();
                 render.override_item_colors = overriding;
             })
         });
-        let drawn = shown.is_some();
+        let preview_bounds = shown.as_ref().map(|p| (p.min, p.max));
         if let Some(shown) = shown {
             let canvas = &mut self.canvases[PREVIEW];
             canvas.scene = shown.scene;
-            canvas.jump_to((shown.camera.center, shown.camera.pixels_per_nm));
+            canvas.fit(shown.min, shown.max, [0.0; 4]);
         }
         let viewer = tool(self);
-        viewer.drawn = drawn;
+        viewer.preview_bounds = preview_bounds;
         viewer.unit_labels = units;
         viewer.body_style_labels = bodies;
     }

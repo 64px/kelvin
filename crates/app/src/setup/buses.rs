@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 eeschema/dialogs/panel_setup_buses.cpp.
 
+use crate::shell::chrome::Cut;
 use kelvin_engine::core::setup::check_bus_aliases;
 use rune::{Color, El, Icon, TextEdit, col, row, text};
 use rune_kit::{IconButton, IconButtonVariant, Kit};
@@ -115,7 +116,7 @@ impl Draft {
             let chosen = self.member.is_some_and(|i| i < alias.members.len());
             col()
                 .gap(8.0)
-                .child(text(format!("Members of '{}'", alias.name.text)).font(ty::LABEL_STRONG).color(c.ink).max_lines(1).truncate())
+                .child(Cut::Middle.text(format!("Members of '{}'", alias.name.text)).font(ty::LABEL_STRONG).color(c.ink).max_lines(1))
                 .children((!alias.members.is_empty()).then(|| head(c, "Net or Nested Bus Name")))
                 .children(members)
                 .child(row().pt(4.0).gap(4.0).child(button(k, &icons::ADD, "Add Member", true, add_member)).child(button(k, &icons::REMOVE, "Remove Member", chosen, remove_member)))

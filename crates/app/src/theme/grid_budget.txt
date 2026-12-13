@@ -57,7 +57,7 @@ setup/severities.rs	1
 setup/stackup.rs	3
 shell/agent.rs	4
 shell/agentbar/view.rs	14
-shell/autoplace.rs	2
+shell/autoplace.rs	1
 shell/background_jobs.rs	2
 shell/board_strip.rs	4
 shell/checks.rs	9

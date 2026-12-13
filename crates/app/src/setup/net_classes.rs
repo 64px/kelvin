@@ -1,6 +1,7 @@
 // Port of KiCad 10.0.8 common/dialogs/panel_setup_netclasses.cpp: the class grid as a list and the fields of the
 // selected class, the columns that each editor shows by default, and the pattern assignments.
 
+use crate::shell::chrome::Cut;
 use kelvin_engine::core::setup::{LINE_STYLES, NetClassRow, check_net_classes};
 use kelvin_engine::libeval::units::EdaUnits;
 use crate::shell::inspector::color::{self, Host, Picker};
@@ -11,7 +12,7 @@ use rune::{Color, Cursor, El, TextEdit, col, el, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, IconButton, IconButtonVariant, Kit, Select, glyphs};
 use serde_json::{Value, json};
 
-use super::fields::{INPUT_W, Length, input, labelled_at, optional, units_label};
+use super::fields::{INPUT_W, Length, input, unit_input, labelled_at, optional, units_label};
 use super::{Body, Fault, body_mut, dialog, toggle_menu};
 use crate::shell::{State, icons};
 use crate::theme::{Colors, radius, space, text as ty};
@@ -174,7 +175,7 @@ impl Draft {
                     d.fault = None;
                     draft(s).selected = i;
                 })
-                .child(text(class.name.text.clone()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).max_lines(1).truncate())
+                .child(Cut::Middle.text(class.name.text.clone()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).max_lines(1))
         });
         let default = self.classes.get(selected).is_some_and(|class| class.name.text == DEFAULT);
         let last_other = self.classes.len().saturating_sub(2);
@@ -277,8 +278,8 @@ impl Draft {
             if *board == self.schematic {
                 continue;
             }
-            let field = input(k, &class.lengths[index].edit, format!("classes[{selected}].{key}"), invalid(key), INPUT_W, move |s: &mut State| &mut draft(s).classes[selected].lengths[index].edit);
-            rows.push(field_row(c, label, field, Some(unit)));
+            let field = unit_input(k, &class.lengths[index].edit, format!("classes[{selected}].{key}"), invalid(key), INPUT_W, unit, move |s: &mut State| &mut draft(s).classes[selected].lengths[index].edit);
+            rows.push(field_row(c, label, field, None));
         }
         if self.schematic {
             let menu = dialog_menu(s);

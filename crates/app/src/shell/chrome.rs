@@ -1,4 +1,4 @@
-use rune::{Color, Cursor, El, Icon, Shadow, TextStyle, col, el, icon, row, text};
+use rune::{Color, Cursor, El, Icon, ScrollSpec, Shadow, TextStyle, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Kit};
 
 use super::{List, State};
@@ -55,7 +55,7 @@ pub fn button_caps_if(k: &Kit, c: &Colors, key: impl Into<String>, label: &str, 
     let button = Button::new(owned.clone())
         .variant(weight.variant())
         .disabled(!enabled)
-        .label_with(move |font, ink| row().gap(8.0).items_center().min_w(0.0).child(text(owned).font(font).color(ink).truncate().min_w(0.0)).child(keycaps(&c, &caps, ink, ink.alpha(0.12))))
+        .label_with(move |font, ink| row().gap(8.0).items_center().min_w(0.0).child(Cut::Tail.text(owned).font(font).color(ink).min_w(0.0)).child(keycaps(&c, &caps, if weight == Weight::Primary { ink.alpha(0.6) } else { ink }, ink.alpha(0.12))))
         .build(k)
         .key(key.into());
     if enabled { button.press_scale(motion::PRESS_SCALE) } else { button }
@@ -138,6 +138,29 @@ pub fn keycaps(c: &Colors, caps: &[String], ink: Color, fill: Color) -> El {
     }))
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cut {
+    Tail,
+    Middle,
+    Head,
+}
+
+impl Cut {
+    pub fn text(self, value: impl Into<String>) -> El {
+        let full = value.into();
+        cut(text(full.clone()), full, self)
+    }
+}
+
+pub fn cut(label: El, text: impl Into<String>, how: Cut) -> El {
+    let label = match how {
+        Cut::Tail => label.truncate(),
+        Cut::Middle => label.truncate_middle(),
+        Cut::Head => label.truncate_head(),
+    };
+    label.help_when_truncated(text)
+}
+
 pub fn ellipsis(label: &str) -> String {
     label.replace("...", "\u{2026}")
 }
@@ -147,8 +170,8 @@ pub fn caps(c: &Colors, caps: &[String]) -> El {
 }
 
 pub fn weighted(content: &str, regular: TextStyle, strong: TextStyle, on: bool, color: Color) -> El {
-    el().child(text(content.to_owned()).font(strong).color(Color::TRANSPARENT).truncate().a11y_hidden())
-        .child(text(content.to_owned()).font(if on { strong } else { regular }).color(color).truncate().pin(Some(0.0), Some(0.0), Some(0.0), None))
+    el().child(text(content.to_owned()).font(strong).color(Color::TRANSPARENT).truncate_middle().a11y_hidden())
+        .child(Cut::Middle.text(content).font(if on { strong } else { regular }).color(color).pin(Some(0.0), Some(0.0), Some(0.0), None))
 }
 
 fn swap_face(glyph: &'static Icon, size: f32, color: Color, shown: bool) -> El {
@@ -236,22 +259,50 @@ pub fn icon_button(c: &Colors, key: String, glyph: &'static Icon, size: f32, act
     glyph_button(c, key, glyph, size, 16.0, active)
 }
 
+pub(super) const TOOL_CHIP_MAX: f32 = 144.0;
+
+pub fn tool_chip(c: &Colors, key: String, name: &str) -> El {
+    row().key(key)
+        .max_w(TOOL_CHIP_MAX)
+        .h(24.0)
+        .px(space::ROW_PAD)
+        .items_center()
+        .radius(radius::CHIP)
+        .fill(c.active)
+        .child(Cut::Tail.text(ellipsis(name)).font(ty::LABEL_STRONG).color(c.ink).max_lines(1).shrink().min_w(0.0))
+}
+
 fn glyph_button(c: &Colors, key: String, glyph: &'static Icon, size: f32, glyph_size: f32, active: bool) -> El {
     button_face(c, key, size, active).child(icon(glyph, glyph_size).color(if active { c.ink } else { c.ink_muted }))
 }
 
+pub fn pressable(e: El, c: &Colors) -> El {
+    e.hover(c.hover).press(c.pressed).press_scale(motion::PRESS_SCALE).motion(motion::FAST)
+}
+
+const RING_SIZE: f32 = 34.0;
+
+pub fn ring(c: &Colors, at: [f32; 2], t: f32) -> El {
+    let (scale, opacity) = motion::ring_pose(t);
+    el().key("violation-ring")
+        .pin(Some(at[0] - RING_SIZE / 2.0), Some(at[1] - RING_SIZE / 2.0), None, None)
+        .size(RING_SIZE, RING_SIZE)
+        .radius(radius::FULL)
+        .fill(c.warning.alpha(0.12))
+        .border(crate::theme::stroke::RING, c.warning)
+        .scale(scale)
+        .opacity(opacity)
+        .a11y_hidden()
+}
+
 fn button_face(c: &Colors, key: String, size: f32, active: bool) -> El {
     let r = if (space::ICON_BUTTON..space::CONTROL).contains(&size) { radius::BUTTON } else { radius::ROW };
-    let face = el().key(key)
+    let face = pressable(el().key(key)
         .size(size, size)
         .center()
         .radius(r)
-        .fill(Color::TRANSPARENT)
-        .hover(c.hover)
-        .press(c.pressed)
-        .press_scale(motion::PRESS_SCALE)
-        .cursor(Cursor::Pointer)
-        .motion(motion::FAST);
+        .fill(Color::TRANSPARENT), c)
+        .cursor(Cursor::Pointer);
     row_state(face, c, if active { RowState::Selected } else { RowState::Rest })
 }
 
@@ -269,4 +320,55 @@ pub fn sort_mark(c: &Colors, ascending: bool) -> El {
 
 pub fn group_label(c: &Colors, title: &str) -> El {
     row().h(space::ROW_H).px(space::ROW_PAD).items_center().child(text(title.to_owned()).font(ty::MICRO).color(c.ink_muted))
+}
+
+pub fn scrolled(e: El) -> El {
+    e.scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0)
+}
+
+fn rows_height(room: f32, row_h: f32, count: usize) -> f32 {
+    let rows = (room / row_h).floor().max(0.0) as usize;
+    rows.min(count) as f32 * row_h
+}
+
+pub fn scrolled_rows(e: El, room: f32, row_h: f32, count: usize) -> El {
+    e.h(rows_height(room, row_h, count)).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use rune::{Cx, El, Env, Runtime, col, row, text};
+
+    use super::{Cut, cut, rows_height};
+    use crate::theme::text as ty;
+
+    const LONG: &str = "a-very-long-footprint-name-for-kelvin";
+
+    struct Boxed {
+        w: f32,
+    }
+
+    fn view(s: &Boxed, _: &mut Cx<Boxed>) -> El {
+        col().size(400.0, 100.0).child(row().size(s.w, 20.0).child(cut(text(LONG.to_owned()).key("cell").font(ty::BODY), LONG, Cut::Tail).shrink()))
+    }
+
+    #[test]
+    fn cut_attaches_the_full_text_when_the_line_is_cut() {
+        let mut rt = Runtime::new(Boxed { w: 60.0 }, view, (400.0, 100.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        let cell = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("cell")).expect("the cell is in the tree");
+        assert_eq!(cell.help.as_deref(), Some(LONG), "cut short in 60 pt, the cell offers its whole text");
+        rt.update(|s, _| s.w = 380.0);
+        rt.frame(0.0);
+        let cell = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("cell")).expect("the cell is in the tree");
+        assert_eq!(cell.help, None, "the whole text shows in 380 pt, so no tooltip");
+    }
+
+    #[test]
+    fn rows_height_floors_to_whole_rows_and_caps_at_the_count() {
+        assert_eq!(rows_height(300.0, 28.0, 20), 280.0);
+        assert_eq!(rows_height(100.0, 28.0, 20), 84.0);
+        assert_eq!(rows_height(300.0, 28.0, 4), 112.0);
+        assert_eq!(rows_height(27.0, 28.0, 20), 0.0);
+    }
 }

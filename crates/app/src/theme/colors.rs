@@ -53,7 +53,7 @@ pub struct Colors {
     pub accent: Color,
     pub accent_ink: Color,
     pub accent_wash: Color,
-    pub primary: Color,
+    pub primary_fill: Color,
     pub primary_ink: Color,
     pub error: Color,
     pub warning: Color,
@@ -68,20 +68,21 @@ pub struct Colors {
 
 impl Colors {
     pub fn cold() -> Colors {
+        let ground = oklch(0.16, 0.013, HUE);
         let ink = oklch(0.935, 0.006, HUE);
         Colors {
             appearance: Appearance::Cold,
-            ground: oklch(0.16, 0.013, HUE),
+            ground,
             substrate: oklch(0.185, 0.011, HUE),
             panel: oklch(0.215, 0.014, HUE),
             raised: oklch(0.25, 0.015, HUE),
             overlay: oklch(0.29, 0.016, HUE),
-            edge: ink.alpha(0.085),
+            edge: ink.alpha(0.14),
             rule: ink.alpha(0.06),
             hover: ink.alpha(0.06),
-            active: ink.alpha(0.1),
-            pressed: ink.alpha(0.115),
-            selected_wash: ink.alpha(0.1),
+            active: ink.alpha(0.12),
+            pressed: ink.alpha(0.14),
+            selected_wash: ink.alpha(0.12),
             selected_bar: ink,
             disabled_ink: ink.alpha(0.45),
             read_only_ink: ink,
@@ -90,28 +91,29 @@ impl Colors {
             well: oklch(0.185, 0.013, HUE),
             ink,
             ink_muted: oklch(0.715, 0.014, HUE),
-            accent: oklch(0.82, 0.085, 232.0),
-            accent_ink: oklch(0.21, 0.035, 232.0),
-            accent_wash: oklcha(0.82, 0.085, 232.0, 0.14),
-            primary: oklch(0.82, 0.085, 232.0),
-            primary_ink: oklch(0.21, 0.035, 232.0),
+            accent: oklch(0.74, 0.12, 48.0),
+            accent_ink: oklch(0.22, 0.035, 48.0),
+            accent_wash: oklcha(0.74, 0.12, 48.0, 0.14),
+            primary_fill: ink,
+            primary_ink: ground,
             error: oklch(0.7, 0.16, 22.0),
             warning: oklch(0.82, 0.13, 82.0),
             guide: oklch(0.76, 0.22, 345.0),
             guide_ink: oklch(0.18, 0.05, 345.0),
             wire: oklch(0.78, 0.1, 160.0),
             bus: oklch(0.72, 0.11, 262.0),
-            shadow: oklcha(0.08, 0.02, HUE, 0.42),
+            shadow: oklcha(0.08, 0.02, HUE, 0.16),
             scrim: oklcha(0.1, 0.015, HUE, 0.5),
             axes: [[224, 107, 97], [115, 194, 133], [115, 158, 242]],
         }
     }
 
     pub fn porcelain() -> Colors {
+        let ground = oklch(0.972, 0.004, PORCELAIN_HUE);
         let ink = oklch(0.215, 0.006, PORCELAIN_HUE);
         Colors {
             appearance: Appearance::Porcelain,
-            ground: oklch(0.972, 0.004, PORCELAIN_HUE),
+            ground,
             substrate: oklch(0.958, 0.005, PORCELAIN_HUE),
             panel: oklch(0.985, 0.003, PORCELAIN_HUE),
             raised: oklch(0.995, 0.002, PORCELAIN_HUE),
@@ -133,8 +135,8 @@ impl Colors {
             accent: oklch(0.62, 0.135, 48.0),
             accent_ink: oklch(0.99, 0.004, PORCELAIN_HUE),
             accent_wash: ink.alpha(0.07),
-            primary: ink,
-            primary_ink: oklch(0.99, 0.004, PORCELAIN_HUE),
+            primary_fill: ink,
+            primary_ink: ground,
             error: oklch(0.55, 0.19, 25.0),
             warning: oklch(0.62, 0.13, 70.0),
             guide: oklch(0.55, 0.25, 350.0),

@@ -42,7 +42,7 @@ pub fn disabled(s: &State, target: &Target) -> Option<&'static str> {
         Action::Revert if !open => Some("Open a project first."),
         Action::ShowDatasheet if s.datasheet().is_none() => Some(if s.ui.view == View::Footprint { "Open a footprint first." } else { "Select a symbol first." }),
         Action::Revert if !engine.is_some_and(super::super::plot::unsaved) => Some("The project has no unsaved changes."),
-        Action::Undo if !engine.is_some_and(|e| e.can_undo()) => Some("Nothing to undo."),
+        Action::Undo if !s.can_restore_marker() && !engine.is_some_and(|e| e.can_undo()) => Some("Nothing to undo."),
         Action::Redo if !engine.is_some_and(|e| e.can_redo()) => Some("Nothing to redo."),
         Action::SelectAll | Action::Delete if !has_elements(s) => Some("The document has no items."),
         Action::RunErc if engine.is_none_or(|e| e.design().schematic.is_none()) => Some("The project has no schematic."),

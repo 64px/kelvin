@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 pcbnew/dialogs/dialog_gencad_export_options.cpp (DIALOG_GENCAD_EXPORT_OPTIONS), pcbnew/exporters/export_d356.cpp (GenD356File), pcbnew/dialogs/dialog_gen_footprint_position.cpp (GenFootprintsReport), pcbnew/exporters/export_footprint_associations.cpp (ExportCmpFile) and pcbnew/build_BOM_from_board.cpp (GenBOMFileFromBoard): the file dialogs of the board outputs without an own dialog class.
 
+use crate::shell::explain::{ErrorKind, explain};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -248,7 +249,7 @@ fn run_d356(engine: &Engine, args: &Value, file: &Path) -> Result<Task, String> 
 fn run_gencad(engine: &Engine, args: &Value, file: &Path) -> Result<Task, String> {
     let board = board_path(engine).ok_or("The project has no board.")?;
     let mut job = ExportPcbGencad::default();
-    job.read_params(args).map_err(|error| error.to_string())?;
+    job.read_params(args).map_err(|error| explain(ErrorKind::Job, &error.to_string(), None).cause)?;
     job.filename = board.to_string_lossy().into_owned();
     job.base.output_path = file.to_string_lossy().into_owned();
     let file = file.to_path_buf();
@@ -260,9 +261,9 @@ fn run_gencad(engine: &Engine, args: &Value, file: &Path) -> Result<Task, String
 
 fn write_file(file: &Path, text: &str) -> Result<Written, String> {
     if let Some(directory) = file.parent() {
-        std::fs::create_dir_all(directory).map_err(|error| format!("'{}' could not be written: {error}. Choose another output folder.", file.display()))?;
+        std::fs::create_dir_all(directory).map_err(|error| explain(ErrorKind::CannotWrite, &error.to_string(), Some(file)).cause)?;
     }
-    atomic_file::write(file, kelvin_engine::richio::text_mode(text).as_bytes()).map_err(|error| format!("'{}' could not be written: {error}. Choose another output folder.", file.display()))?;
+    atomic_file::write(file, kelvin_engine::richio::text_mode(text).as_bytes()).map_err(|error| explain(ErrorKind::CannotWrite, &error.to_string(), Some(file)).cause)?;
     Ok((vec![file.to_string_lossy().into_owned()], Vec::new()))
 }
 
@@ -284,7 +285,7 @@ fn run_cmp(engine: &Engine, _: &Value, file: &Path) -> Result<Task, String> {
         if let Some(directory) = file.parent() {
             let _ = std::fs::create_dir_all(directory);
         }
-        recreate_cmp_file(&board, &file).map_err(|error| format!("'{}' could not be written: {error}. Choose another output folder.", file.display()))?;
+        recreate_cmp_file(&board, &file).map_err(|error| explain(ErrorKind::CannotWrite, &error.to_string(), Some(&file)).cause)?;
         Ok((vec![file.to_string_lossy().into_owned()], Vec::new()))
     }))
 }

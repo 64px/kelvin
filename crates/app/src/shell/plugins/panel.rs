@@ -4,13 +4,13 @@ use kelvin_plugins::{ParamKind, Runtime, Scope};
 use rune::{Color, Cursor, El, FileDialogOptions, Key, KeyEvent, ScrollSpec, Tx, col, el, row, spacer, text, text_input};
 use rune_kit::glyphs;
 
-use super::super::chrome::{self, Weight, panel};
+use super::super::chrome::{self, Cut, Weight, cut, panel};
 use super::super::keymap::Action;
 use super::super::{State, inspector};
 use super::params::{Consent, Field, abilities};
 use crate::project_manager::files;
 use crate::theme::{Colors, motion, radius, space, step, text as ty};
-use crate::shell::feedback::Kind;
+use crate::shell::explain::{ErrorKind, describe, details, explain};
 
 const NAME_W: f32 = 112.0;
 const UNIT_W: f32 = 20.0;
@@ -122,7 +122,7 @@ impl State {
                 }
                 self.run_panel_plugin();
             }
-            Err(failure) => self.say(Kind::Refusal { near: None }, "Not trusted", failure.to_string()),
+            Err(failure) => self.say_error(explain(ErrorKind::Plugin, &failure.to_string(), None)),
         }
     }
 }
@@ -335,7 +335,7 @@ fn suggestions(s: &State, at: usize, c: &Colors) -> Option<El> {
             .press(c.pressed)
             .cursor(Cursor::Pointer)
             .on_press(move |s: &mut State| s.pick_suggestion(at, chosen.clone()))
-            .child(text(name).font(ty::MONO).color(c.ink).truncate())
+            .child(Cut::Middle.text(name).font(ty::MONO).color(c.ink))
     });
     Some(col().ml(space::ROW_PAD + NAME_W + 8.0).mr(space::ROW_PAD).mb(4.0).padding(2.0).radius(radius::ROW).fill(c.well).children(rows))
 }
@@ -358,20 +358,16 @@ fn report(s: &State, c: &Colors) -> Option<El> {
         let picture = said.picture.as_ref().map(|picture| row().key("plugin-picture").pb(4.0).child(el().w_full().radius(radius::TIP).border(0.5, c.edge).pixels(picture).role("img").label("The result of the run")));
         return Some(block.children(said.summary.iter().map(|words| line(words.clone(), c.ink, ty::LABEL))).children(said.lines.iter().map(|words| line(words.clone(), c.ink_muted, ty::MONO))).children(written(&said.files, c)).children(picture));
     };
-    let mut letters = failure.error.chars();
-    let error: String = letters.next().map(char::to_uppercase).into_iter().flatten().chain(letters).collect();
+    let issue = describe(ErrorKind::Plugin, &failure.to_string(), None);
     let field = panel.fields.iter().find(|field| field.param.name == failure.target);
-    let target = field.map_or_else(|| failure.target.clone(), |field| field.param.title());
-    let title = if target.is_empty() { error } else { format!("{error} \u{b7} {target}") };
-    let hinted_by_field = field.is_some_and(|field| field.param.kind == ParamKind::Ref && field.text.text.trim().is_empty() && s.selected_references().is_empty());
-    let hint = if hinted_by_field { String::new() } else { failure.hint.clone() };
-    Some(
-        block
-            .role("alert")
-            .child(line(title, c.error, ty::LABEL_STRONG))
-            .child(line(failure.cause.split("\n  at line:").next().unwrap_or_default().to_string(), c.ink, ty::MONO))
-            .children((!hint.is_empty()).then(|| line(hint, c.ink_muted, ty::LABEL))),
-    )
+    let cause = if let Some(field) = field {
+        format!("Check the value of {} and run the plugin again.", field.param.title())
+    } else if failure.error == "plugin removed" {
+        "The plugin folder is gone. Close this panel and refresh the plugin list.".to_owned()
+    } else {
+        issue.cause
+    };
+    Some(block.role("alert").child(line(issue.title, c.error, ty::LABEL_STRONG)).child(line(cause, c.ink, ty::LABEL)).child(details(&issue.details, c)))
 }
 
 fn file_name(path: &Path) -> String {
@@ -379,7 +375,7 @@ fn file_name(path: &Path) -> String {
 }
 
 fn link(key: String, words: String, target: PathBuf, c: &Colors) -> El {
-    row()
+    row().w_full()
         .key(key)
         .h(space::ROW_H)
         .px(space::ROW_PAD)
@@ -392,12 +388,12 @@ fn link(key: String, words: String, target: PathBuf, c: &Colors) -> El {
         .role("button")
         .help(target.display().to_string())
         .on_press(move |_: &mut State| files::launch(&target))
-        .child(text(words).font(ty::LABEL).color(c.accent).truncate())
+        .child(Cut::Middle.text(words).font(ty::LABEL).color(c.accent).min_w(0.0).shrink())
 }
 
 fn written(found: &[PathBuf], c: &Colors) -> Option<El> {
     let folder = found.first()?.parent()?.to_path_buf();
-    let names = found.iter().take(WRITTEN).map(|path| row().child(text(file_name(path)).font(ty::MONO).color(c.ink).truncate()));
+    let names = found.iter().take(WRITTEN).map(|path| { let name = file_name(path); row().child(cut(text(name.clone()).font(ty::MONO).color(c.ink), &name, Cut::Middle)) });
     let more = found.len().saturating_sub(WRITTEN);
     let openable = found.iter().find(|path| path.extension().is_some_and(|extension| extension == "html")).or_else(|| found.iter().find(|path| path.extension().is_some_and(|extension| extension == "png")));
     let open = openable.map(|path| link("plugin-open-file".into(), format!("Open {}", file_name(path)), path.clone(), c));
@@ -480,8 +476,8 @@ pub(in crate::shell) fn view(s: &State) -> Option<El> {
         .child(
             col().min_w(0.0)
                 .shrink()
-                .child(text(name.clone()).font(ty::BODY_STRONG).color(c.ink).truncate())
-                .child(text(kind).font(ty::LABEL).color(c.ink_muted).wrap().max_lines(3)),
+                .child(Cut::Middle.text(name.clone()).font(ty::BODY_STRONG).color(c.ink))
+                .child(text(kind.clone()).font(ty::LABEL).color(c.ink_muted).wrap().max_lines(3).help_when_truncated(kind)),
         )
         .child(spacer())
         .child(
@@ -492,7 +488,7 @@ pub(in crate::shell) fn view(s: &State) -> Option<El> {
                 .help("Close plugin")
                 .on_press(|s: &mut State| s.close_plugin()),
         );
-    let about = (!description.is_empty()).then(|| row().px(12.0).pb(8.0).child(text(description).font(ty::LABEL).color(c.ink_muted).wrap().max_lines(3).grow(1.0).min_w(0.0)));
+    let about = (!description.is_empty()).then(|| row().px(12.0).pb(8.0).child(text(description.clone()).font(ty::LABEL).color(c.ink_muted).wrap().max_lines(3).help_when_truncated(description).grow(1.0).min_w(0.0)));
     let consent = panel.consent.as_ref().zip(plugin);
     let fields = (!panel.fields.is_empty() && consent.is_none()).then(|| {
         col().px(4.0)

@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 eeschema/dialogs/dialog_export_netlist.cpp (NETLIST_DIALOG) and eeschema/eeschema_jobs_handler.cpp (JobExportNetlist): Export Netlist as the argument form of the netlist job, one output folder and the file that the chosen format names.
 
+use crate::shell::explain::{ErrorKind, explain};
 use std::path::Path;
 
 use kelvin_ax::cli::execute;
@@ -107,12 +108,12 @@ fn run_plugin(engine: &Engine, args: &Value, directory: &Path) -> Result<Task, S
     Ok(Box::new(move || -> Result<Written, String> {
         let reply = schematic.query("sch.bom_netlist", &json!({})).map_err(|error| match error {
             CommandError::Refused(reason) => reason.replace("Generating BOM", "Exporting netlist"),
-            other => other.to_string(),
+            other => explain(ErrorKind::Engine(&super::words::Names { components: &[], design: Some(schematic.design()) }, &other), &other.to_string(), None).cause,
         })?;
         let xml = reply["xml"].as_str().unwrap_or_default();
         let project_dir = reply["project_dir"].as_str().unwrap_or_default().trim_end_matches(['/', '\\']).to_owned();
-        std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
-        std::fs::write(&intermediate, xml).map_err(|error| error.to_string())?;
+        std::fs::create_dir_all(&directory).map_err(|error| explain(ErrorKind::CannotWrite, &error.to_string(), Some(&directory)).cause)?;
+        std::fs::write(&intermediate, xml).map_err(|error| explain(ErrorKind::CannotWrite, &error.to_string(), Some(&intermediate)).cause)?;
         let mut files = vec![intermediate.to_string_lossy().into_owned()];
         let mut notes = Vec::new();
         if !command.is_empty() {
@@ -123,7 +124,7 @@ fn run_plugin(engine: &Engine, args: &Value, directory: &Path) -> Result<Task, S
             notes.extend(result.errors);
             if result.code != 0 {
                 let output = notes.join(" ");
-                return Err(if output.is_empty() { format!("The netlist exporter failed with code {}. Check the exporter command and try again.", result.code) } else { format!("The netlist exporter failed: {}. Check the exporter command and try again.", output.trim_end_matches('.')) });
+                return Err(explain(ErrorKind::Plugin, &format!("Netlist exporter exited with {}: {output}", result.code), None).cause);
             }
             notes.push("Done.".to_owned());
             if final_file.is_file() {
@@ -151,8 +152,8 @@ fn run(engine: &Engine, args: &Value, directory: &Path) -> Result<Task, String> 
         let directory = directory.to_path_buf();
         return Ok(Box::new(move || -> Result<Written, String> {
             let text = with_netlist(&root, |netlist| netlist.write_spice_from_sheet(format, &page))?;
-            std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
-            kelvin_engine::richio::write_text(&file, text.as_bytes()).map_err(|error| error.to_string())?;
+            std::fs::create_dir_all(&directory).map_err(|error| explain(ErrorKind::CannotWrite, &error.to_string(), Some(&directory)).cause)?;
+            kelvin_engine::richio::write_text(&file, text.as_bytes()).map_err(|error| explain(ErrorKind::CannotWrite, &error.to_string(), Some(&file)).cause)?;
             Ok((vec![file.to_string_lossy().into_owned()], Vec::new()))
         }));
     }
@@ -161,7 +162,7 @@ fn run(engine: &Engine, args: &Value, directory: &Path) -> Result<Task, String> 
         let outcome = execute(&words);
         if outcome.code != 0 {
             let message: Vec<&str> = outcome.stderr.lines().chain(outcome.stdout.lines()).map(str::trim).filter(|line| !line.is_empty()).collect();
-            return Err(message.join(" "));
+            return Err(explain(ErrorKind::Job, &message.join(" "), Some(&file)).cause);
         }
         Ok((vec![file.to_string_lossy().into_owned()], Vec::new()))
     }))

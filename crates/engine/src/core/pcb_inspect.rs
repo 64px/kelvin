@@ -38,7 +38,7 @@ pub(super) const STATISTICS: QueryDef = QueryDef {
                   board size and areas, minimum track width, clearance and drill, footprint counts by type and side, \
                   pad and via counts by type, and the drill holes. Values carry their units as text.",
     args: &[
-        ArgDef::new("units", ArgKind::Text, "The units of the values.").default("\"mm\"").values(&["mm", "in"]),
+        ArgDef::new("units", ArgKind::Text, "The units of the values.").default("\"mm\"").values(&["mm", "mil", "in"]),
         ArgDef::new("exclude_footprints_without_pads", ArgKind::Bool, "Leave out footprints that have no pad.").default("false"),
         ArgDef::new("subtract_holes_from_board", ArgKind::Bool, "Subtract the holes from the board area.").default("false"),
         ArgDef::new("subtract_holes_from_copper", ArgKind::Bool, "Subtract the holes from the copper areas.").default("false"),
@@ -57,7 +57,11 @@ fn statistics(engine: &Engine, args: &Args) -> Result<Json, CommandError> {
         subtract_holes_from_board_area: args.bool("subtract_holes_from_board"),
         subtract_holes_from_copper_areas: args.bool("subtract_holes_from_copper"),
     };
-    let units = if args.text("units") == "mm" { Units::Mm } else { Units::Inch };
+    let units = match args.text("units") {
+        "mm" => Units::Mm,
+        "mil" => Units::Mil,
+        _ => Units::Inch,
+    };
     let board_name = design.file(DocId::Board).file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default();
     let project_name = engine.project.as_ref().map_or_else(|| board_name.clone(), |project| project.name.clone());
     let default_clearance = engine

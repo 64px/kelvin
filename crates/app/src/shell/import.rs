@@ -59,8 +59,8 @@ pub(super) fn step_fields(s: &State, fields: El) -> El {
             .checked(on)
             .label(format!("{name} ({id})"))
             .child(dot)
-            .child(text(name.to_owned()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).grow(1.0).min_w(0.0).truncate())
-            .child(text(id.to_owned()).font(ty::MONO).color(c.ink_muted).truncate())
+            .child(super::chrome::Cut::Middle.text(name.to_owned()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).grow(1.0).min_w(0.0))
+            .child(super::chrome::Cut::Middle.text(id.to_owned()).font(ty::MONO).color(c.ink_muted))
             .on_press(move |s: &mut State| {
                 if let Some(ImportStep::Choose { selected, .. }) = &mut s.palette.import_step {
                     *selected = index;

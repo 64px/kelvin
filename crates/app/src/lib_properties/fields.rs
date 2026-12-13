@@ -7,8 +7,8 @@ use serde_json::{Value, json};
 
 use super::{LibProperties, props};
 use crate::shell::State;
-use crate::shell::model::Units;
-use crate::shell::palette::form::{exact_length, length_nm};
+use crate::shell::model::{Units, field_length};
+use crate::shell::palette::form::length_nm;
 use kelvin_engine::core::Call;
 
 pub const H_ALIGN: [&str; 3] = ["left", "center", "right"];
@@ -70,7 +70,7 @@ impl FieldDraft {
             v,
             italic: text.italic,
             bold: text.bold,
-            size: TextEdit::new(&exact_length(i64::from(text.size.x) * 100, display)),
+            size: TextEdit::new(&field_length(i64::from(text.size.x) * 100, display)),
             vertical: text.angle.rem_euclid(180.0) != 0.0,
             original: None,
         };
@@ -90,7 +90,7 @@ impl FieldDraft {
             v: 1,
             italic: false,
             bold: false,
-            size: TextEdit::new(&exact_length(NEW_SIZE_NM, display)),
+            size: TextEdit::new(&field_length(NEW_SIZE_NM, display)),
             vertical: false,
             original: None,
         }

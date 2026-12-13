@@ -1,3 +1,4 @@
+use crate::shell::chrome::Cut;
 use std::collections::HashSet;
 use std::thread::JoinHandle;
 
@@ -411,7 +412,7 @@ fn quiet_pill(c: &Colors, words: String, dot: rune::Color) -> El {
         .help(words.clone())
         .transition(motion::fade(motion::MODERATE, motion::FAST_EXIT))
         .child(el().size(size::STATUS_DOT, size::STATUS_DOT).radius(radius::FULL).fill(dot).a11y_hidden())
-        .child(text(words).font(ty::LABEL).color(c.ink_muted).truncate().max_w(size::POPOVER_W - space::DIALOG_PAD * 2.0))
+        .child(Cut::Tail.text(words).font(ty::LABEL).color(c.ink_muted).max_w(size::POPOVER_W - space::DIALOG_PAD * 2.0))
 }
 
 pub fn view(s: &State) -> Option<El> {

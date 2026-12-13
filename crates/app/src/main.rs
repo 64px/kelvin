@@ -118,6 +118,15 @@ impl Compositor<State> for ShellCompositor {
     }
 }
 
+fn scroll_argv() -> Vec<String> {
+    let mut argv: Vec<String> = std::env::args().skip(1).collect();
+    if !argv.iter().any(|argument| argument == "--scroll-bars") {
+        argv.push("--scroll-bars".into());
+        argv.push("always".into());
+    }
+    argv
+}
+
 fn main() {
     if std::env::args_os().nth(1).is_some_and(|arg| arg == "--bench-agent-host") {
         if let Err(error) = shell::benchmark_host() {
@@ -165,7 +174,7 @@ fn main() {
         hold_input: Some(shell::holds_input),
         ..AppSpec::new("Kelvin", (1440.0, 900.0), shell::init, shell::view)
     };
-    let app = rune::App::new(spec).modifier_keys().standard_menus().guard_close(shell::leaving::holds, shell::leaving::asked).on_close(shell::leaving::left).on_quit(shell::leaving::left).on_open_file(shell::os_open::open_from_os).on_reopen(shell::os_open::reopened);
+    let app = rune::App::new(spec).args(scroll_argv()).modifier_keys().standard_menus().guard_close(shell::leaving::holds, shell::leaving::asked).on_close(shell::leaving::left).on_quit(shell::leaving::left).on_open_file(shell::os_open::open_from_os).on_reopen(shell::os_open::reopened);
     shell::leaving::connect(&app.handle());
     shell::native_menu::connect(&app.handle());
     let app = if cfg!(target_os = "macos") { app.titlebar(shell::titlebar::mac_titlebar()) } else { app };

@@ -1,12 +1,12 @@
 // Port of KiCad 10.0.8 eeschema/dialogs/dialog_sim_model_base.cpp: the source, device and type lists, the parameter grid, the pin assignments, the code preview and the Value option of the Simulation Model Editor in Kelvin's look.
 
-use rune::{Color, Cursor, El, FileDialogOptions, ScrollSpec, Tx, col, el, row, spacer, text};
+use rune::{Color, Cursor, El, FileDialogOptions, Tx, col, el, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, TextInput};
 use serde_json::{Value, json};
 
 use super::{SimModelDialog, SimTarget, TITLE, sim_library_edit, panel, sim_param_edit};
 use crate::shell::State;
-use crate::shell::chrome::group_label;
+use crate::shell::chrome::{Cut, group_label};
 use crate::shell::dialog_shell;
 use crate::shell::palette::form::chip;
 use crate::theme::{Colors, radius, space, text as ty};
@@ -40,16 +40,16 @@ fn choice_row(c: &Colors, key: String, label: String, on: bool, edit: Value) -> 
         .label(label.clone())
         .fill(if on { c.accent_wash } else { Color::TRANSPARENT })
         .on_press(move |s: &mut State| s.sim_model_edit(edit.clone()))
-        .child(text(label).font(ty::LABEL).color(c.ink).truncate().min_w(0.0))
+        .child(Cut::Tail.text(label).font(ty::LABEL).color(c.ink).min_w(0.0))
 }
 
 fn whole_rows_list(key: &'static str, rows: Vec<El>, visible: usize) -> El {
     let shown = rows.len().clamp(1, visible.max(1));
-    col().key(key).h(shown as f32 * ROW_H).shrink().min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).children(rows)
+    crate::shell::chrome::scrolled(col().key(key).h(shown as f32 * ROW_H).shrink().min_h(0.0)).children(rows)
 }
 
 fn scroll_list(key: &'static str, rows: Vec<El>) -> El {
-    col().key(key).grow(rows.len().max(1) as f32).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).children(rows)
+    crate::shell::chrome::scrolled(col().key(key).grow(rows.len().max(1) as f32).min_h(0.0)).children(rows)
 }
 
 fn source_switch(d: &SimModelDialog, c: &Colors) -> El {
@@ -68,13 +68,6 @@ fn choose_library(_: &mut State, tx: &mut Tx) {
             s.sim_model_edit(json!({ "op": "set_library", "path": path.to_string_lossy(), "embed": embed }));
         }
     });
-}
-
-fn shortened(path: &str) -> String {
-    let chars: Vec<char> = path.chars().collect();
-    let tail: String = chars[chars.len() - (LIBRARY_PATH_CHARS - 1)..].iter().collect();
-    let whole_names = tail.find(['\\', '/']).map_or(tail.as_str(), |at| &tail[at..]);
-    format!("\u{2026}{whole_names}")
 }
 
 fn library_side(d: &SimModelDialog, c: &Colors) -> El {
@@ -100,7 +93,7 @@ fn library_side(d: &SimModelDialog, c: &Colors) -> El {
             .on_press(|s: &mut State| {
                 panel(s).library_editing = true;
             })
-            .child(text(shortened(&d.library.text)).font(ty::FIGURE).color(c.ink).truncate())
+            .child(Cut::Head.text(&d.library.text).font(ty::FIGURE).color(c.ink))
     } else {
         input.grow(1.0).min_w(0.0)
     };
@@ -283,13 +276,13 @@ fn params_list(d: &SimModelDialog, c: &Colors) -> El {
                     .px(24.0)
                     .gap(12.0)
                     .items_center()
-                    .child(text(text_of(param, "label").to_owned()).font(ty::LABEL).color(c.ink).truncate().grow(1.0).min_w(0.0))
+                    .child(Cut::Tail.text(text_of(param, "label").to_owned()).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0))
                     .child(param_input(d, c, position, param))
-                    .child(text(hint).font(ty::MICRO).color(c.ink_muted).w(120.0).shrink().truncate()),
+                    .child(Cut::Tail.text(hint).font(ty::MICRO).color(c.ink_muted).w(120.0).shrink()),
             );
         }
     }
-    col().key("sim-params").grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).children(sections)
+    crate::shell::chrome::scrolled(col().key("sim-params").grow(1.0).min_h(0.0)).children(sections)
 }
 
 fn pins(d: &SimModelDialog, c: &Colors) -> El {
@@ -313,12 +306,12 @@ fn pins(d: &SimModelDialog, c: &Colors) -> El {
                 .px(12.0)
                 .gap(8.0)
                 .items_center()
-                .child(text(text_of(pin, "label").to_owned()).font(ty::FIGURE).color(c.ink).w(150.0).shrink().truncate())
+                .child(Cut::Middle.text(text_of(pin, "label").to_owned()).font(ty::FIGURE).color(c.ink).w(150.0).shrink())
                 .child(row().gap(4.0).items_center().children(pills))
         })
         .collect();
     let height = (ROW_H + 8.0 + lines.len() as f32 * (ROW_H + 4.0)).min(PINS_H);
-    col().h(height).shrink().border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(group_label(c, "Pin assignments")).child(col().key("sim-pins").grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).children(lines))
+    col().h(height).shrink().border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(group_label(c, "Pin assignments")).child(crate::shell::chrome::scrolled(col().key("sim-pins").grow(1.0).min_h(0.0)).children(lines))
 }
 
 fn code(d: &SimModelDialog, c: &Colors) -> El {
@@ -326,7 +319,7 @@ fn code(d: &SimModelDialog, c: &Colors) -> El {
     let enabled = d.view["store_enabled"] == true;
     let label = text_of(&d.view, "store_label").to_owned();
     let check = Checkbox::new(store).disabled(!enabled).on_toggle(move |s: &mut State| s.sim_model_edit(json!({ "op": "set_stored_in_value", "on": !store }))).build(&d.kit).key("sim-store-in-value").label(label.clone());
-    let preview = col()
+    let preview = crate::shell::chrome::scrolled(col()
         .key("sim-code")
         .h(if d.view["ibis"].is_object() { IBIS_CODE_H } else { CODE_H })
         .shrink()
@@ -335,15 +328,14 @@ fn code(d: &SimModelDialog, c: &Colors) -> El {
         .border(0.5, c.edge)
         .px(8.0)
         .py(8.0)
-        .scroll(ScrollSpec { stick_bottom: false })
-        .scroll_edge_fade(24.0)
+        )
         .child(text(text_of(&d.view, "code").to_owned()).font(ty::FIGURE).color(c.ink).wrap());
     col()
         .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
         .px(12.0)
         .py(8.0)
         .gap(8.0)
-        .child(row().h(ROW_H).gap(8.0).items_center().child(check).child(text(label).font(ty::LABEL).color(if enabled { c.ink } else { c.ink_muted }).truncate().grow(1.0).min_w(0.0)))
+        .child(row().h(ROW_H).gap(8.0).items_center().child(check).child(Cut::Tail.text(label).font(ty::LABEL).color(if enabled { c.ink } else { c.ink_muted }).grow(1.0).min_w(0.0)))
         .child(text("Code preview").font(ty::MICRO).color(c.ink_muted))
         .child(preview)
 }
@@ -376,7 +368,7 @@ pub fn view(s: &State, d: &SimModelDialog, window: [f32; 2]) -> El {
         error: d.error.is_some(),
         extra: Vec::new(),
         cancel: Some(("Cancel", State::close_sim_model_dialog)),
-        primary: dialog_shell::Primary::Ready { key: "sim-ok".to_owned(), label: "OK".to_owned(), press: State::apply_sim_model_dialog },
+        primary: dialog_shell::Primary::Ready { key: "sim-ok".to_owned(), label: "Save model".to_owned(), press: State::apply_sim_model_dialog },
     };
     dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer)
 }

@@ -21,6 +21,9 @@ use crate::theme::{motion, radius, space, text as ty};
 const HIT_SLOP_POINTS: f64 = 4.0;
 
 pub fn canvases(s: &mut State) -> &mut [Canvas] {
+    let preview = tools::draw_tool(s).is_some_and(|d| d.dims_board());
+    s.canvases[BOARD].scene.dim_preview = preview && s.ui.view == View::Board;
+    s.canvases[FOOTPRINT].scene.dim_preview = preview && s.ui.view == View::Footprint;
     &mut s.canvases
 }
 
@@ -99,7 +102,7 @@ impl State {
             pcb.select_footprints(&mut self.canvases[BOARD].scene, &board, &emphasis.selected);
         }
         if let Some(pcb) = self.pcb.as_mut() {
-            pcb.emphasize(&mut self.canvases[BOARD].scene, &emphasis.brightened, &emphasis.nets);
+            pcb.emphasize(&mut self.canvases[BOARD].scene, &emphasis.brightened, &emphasis.nets, emphasis.dim);
         }
         self.sync_marker_path();
         let symbol = &self.symbol_editor;
@@ -108,7 +111,7 @@ impl State {
         if let Some(pcb) = fe.pcb.as_mut() {
             let mut lit = HashSet::clone(&self.selected);
             lit.extend(self.pad_table.as_ref().and_then(|table| table.rows.get(table.active.0)).and_then(|draft| Kiid::parse(&draft.id)));
-            pcb.emphasize(&mut self.canvases[FOOTPRINT].scene, &lit, &[]);
+            pcb.emphasize(&mut self.canvases[FOOTPRINT].scene, &lit, &[], true);
         }
     }
 
@@ -116,10 +119,11 @@ impl State {
         let selected = if self.flash_hides(View::Board) { Default::default() } else { self.selected.clone() };
         let mut brightened = HashSet::clone(&selected);
         brightened.extend(self.ghost_lit().into_iter().flatten().copied());
-        brightened.extend(super::tools::brightened(self));
+        let (hover, dim) = tools::inspect_emphasis(self);
+        brightened.extend(hover);
         brightened.extend(self.focus_items.iter().copied());
         let nets = self.net.into_iter().chain(self.also_nets.iter().copied()).collect();
-        super::pcb::BoardEmphasis { selected, brightened, nets }
+        super::pcb::BoardEmphasis { selected, brightened, nets, dim }
     }
 
     pub fn set_net(&mut self, net: Option<i32>) {
@@ -378,7 +382,7 @@ impl State {
         let scale = editor.ratio(lo, hi, screen).filter(|_| zoom).map_or(canvas.points_per_nm, |ratio| canvas.points_per_nm / ratio);
         let target = (canvas.centring(lo, hi, insets, scale), scale);
         canvas.fitted = false;
-        if animate { canvas.fly_to(target, motion::SLOW) } else { canvas.jump_to(target) }
+        if animate { canvas.fly_to(target, motion::SLOW.into()) } else { canvas.jump_to(target) }
     }
 
     pub fn go_to(&mut self, lo: V2, hi: V2, animate: bool) {
@@ -397,7 +401,7 @@ impl State {
         let scale = if now <= target && now >= target / GO_TO_KEEP { now } else { target };
         let target = (canvas.centring(lo, hi, insets, scale), scale);
         canvas.fitted = false;
-        if animate { canvas.fly_to(target, motion::SLOW) } else { canvas.jump_to(target) }
+        if animate { canvas.fly_to(target, motion::SLOW.into()) } else { canvas.jump_to(target) }
     }
 
     pub(super) fn panel_insets(&self, _view: View) -> Insets {
@@ -462,7 +466,7 @@ impl State {
         let canvas = &mut self.canvases[index];
         if animate && canvas.viewport()[0] > 0.0 {
             let target = canvas.framing(lo, hi, insets);
-            canvas.fly_to(target, motion::SLOW);
+            canvas.fly_to(target, motion::SLOW.into());
         } else {
             canvas.fit(lo, hi, insets);
         }
@@ -683,6 +687,12 @@ pub(super) fn canvas_overlays(s: &State, canvas_shown: bool) -> Vec<El> {
     let mut out: Vec<El> = tools::grid(s).into_iter().collect();
     out.extend(tools::cursor(s).filter(|_| canvas_shown));
     out.extend(s.ui.marquee.map(|m| marquee(s, m)));
+    if let Some((at, started)) = s.ui.ring {
+        let t = ((s.ui.now - started) / f64::from(motion::RING_SECS)) as f32;
+        if t < 1.0 {
+            out.push(super::chrome::ring(&s.theme.c, at, t.clamp(0.0, 1.0)));
+        }
+    }
     out.extend(tools::overlay(s));
     out.extend(super::autoplace::overlay(s));
     out.extend(super::plugins::overlay(s));

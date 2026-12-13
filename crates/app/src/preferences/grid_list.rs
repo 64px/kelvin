@@ -9,8 +9,8 @@ use serde_json::Value;
 use super::pages::{File, PAGES};
 use super::{Preferences, panel};
 use crate::shell::State;
-use crate::shell::model::Units;
-use crate::shell::palette::form::{exact_length, length_nm};
+use crate::shell::model::{Units, field_length};
+use crate::shell::palette::form::length_nm;
 
 const LIST: &str = "window.grid.sizes";
 const INDEX_PATHS: [&str; 8] = [
@@ -60,11 +60,6 @@ pub fn label_of(grid: &Grid, file: File, units: Units) -> String {
     let secondary = if units == Units::Mm { EdaUnits::Mils } else { EdaUnits::Mm };
     let name = if grid.name.is_empty() { String::new() } else { format!("{}: ", grid.name) };
     format!("{name}{} ({})", message_text(grid, &scale, primary), message_text(grid, &scale, secondary))
-}
-
-fn plain_millimetres(value: f64) -> String {
-    let text = format!("{value:.6}");
-    text.trim_end_matches('0').trim_end_matches('.').to_owned()
 }
 
 fn clamp_index(preferences: &Preferences, file: File, path: &str, len: usize) -> usize {
@@ -128,12 +123,12 @@ impl State {
         let list = preferences.grid_list(preferences.grid_file());
         let Some(grid) = list.get(preferences.grid_selected) else { return };
         let linked = grid.x == grid.y;
-        let millimetres = |size: &str| exact_length(crate::shell::grid_nm(size), units);
+        let display = |size: &str| field_length(crate::shell::grid_nm(size), units);
         preferences.grid_form = Some(GridForm {
             editing: Some(preferences.grid_selected),
             name: TextEdit::new(grid.name.clone()),
-            x: TextEdit::new(millimetres(&grid.x)),
-            y: TextEdit::new(if linked { String::new() } else { millimetres(&grid.y) }),
+            x: TextEdit::new(display(&grid.x)),
+            y: TextEdit::new(if linked { String::new() } else { display(&grid.y) }),
             linked,
             error: None,
         });
@@ -153,7 +148,7 @@ impl State {
         let file = preferences.grid_file();
         let units = preferences.units_of(file);
         let Some(form) = preferences.grid_form.as_mut() else { return };
-        let parse = |text: &str| length_nm(text.trim(), units).map(|nm| nm as f64 / 1e6).filter(|value| (MIN_MM..=MAX_MM).contains(value));
+        let parse = |text: &str| length_nm(text.trim(), units).filter(|nm| (MIN_MM..=MAX_MM).contains(&(*nm as f64 / 1e6)));
         let Some(x) = parse(&form.x.text) else {
             form.error = Some("Grid size X out of range.".to_owned());
             return;
@@ -163,7 +158,7 @@ impl State {
             form.error = Some("Grid size Y out of range.".to_owned());
             return;
         };
-        let grid = Grid::new(form.name.text.trim(), &plain_millimetres(x), &plain_millimetres(y));
+        let grid = Grid::new(form.name.text.trim(), &field_length(x, Units::Mm), &field_length(y, Units::Mm));
         let editing = form.editing;
         let old = preferences.grid_list(file);
         if editing.is_some_and(|row| old.get(row) == Some(&grid)) {

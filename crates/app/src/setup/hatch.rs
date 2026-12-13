@@ -1,11 +1,12 @@
 // Port of KiCad 10.0.8 pcbnew/dialogs/panel_setup_zone_hatch_offsets.cpp.
 
+use crate::shell::chrome::Cut;
 use kelvin_engine::libeval::units::EdaUnits;
 use rune::{El, col, row, text};
 use rune_kit::Kit;
 use serde_json::{Value, json};
 
-use super::fields::{INPUT_W, Length, input, required, units_label};
+use super::fields::{INPUT_W, Length, unit_input, required, units_label};
 use super::{Body, Fault, body_mut};
 use crate::shell::State;
 use crate::theme::text as ty;
@@ -70,17 +71,12 @@ impl Draft {
         let rows = self.layers.iter().enumerate().map(|(i, l)| {
             let field = |key: String, length: &Length, pick: fn(&mut Offset) -> &mut Length| {
                 let invalid = fault.is_some_and(|f| f.field == key);
-                row()
-                    .gap(4.0)
-                    .w(INPUT_W + 32.0)
-                    .items_center()
-                    .child(input(k, &length.edit, key, invalid, INPUT_W, move |s: &mut State| &mut pick(&mut draft(s).layers[i]).edit))
-                    .child(text(unit).font(ty::LABEL).color(c.ink_muted))
+                unit_input(k, &length.edit, key, invalid, INPUT_W + 32.0, unit, move |s: &mut State| &mut pick(&mut draft(s).layers[i]).edit)
             };
             row()
                 .gap(8.0)
                 .items_center()
-                .child(text(l.name.clone()).font(ty::LABEL).color(c.ink).w(LAYER_W).max_lines(1).truncate())
+                .child(Cut::Middle.text(l.name.clone()).font(ty::LABEL).color(c.ink).w(LAYER_W).max_lines(1))
                 .child(field(format!("hatch-x-{}", l.layer), &l.x, |o| &mut o.x))
                 .child(field(format!("hatch-y-{}", l.layer), &l.y, |o| &mut o.y))
         });

@@ -292,7 +292,7 @@ fn matching_delimiter(source: &str, open: usize, opening: char, closing: char) -
     None
 }
 
-fn past_literal(source: &str, at: usize) -> Option<usize> {
+pub(crate) fn past_literal(source: &str, at: usize) -> Option<usize> {
     let bytes = source.as_bytes();
     match bytes[at] {
         b'"' => {
@@ -311,10 +311,10 @@ fn past_literal(source: &str, at: usize) -> Option<usize> {
         b'/' if bytes.get(at + 1) == Some(&b'*') => {
             let (mut depth, mut cursor) = (0, at);
             while cursor < bytes.len() {
-                if source[cursor..].starts_with("/*") {
+                if bytes[cursor..].starts_with(b"/*") {
                     depth += 1;
                     cursor += 2;
-                } else if source[cursor..].starts_with("*/") {
+                } else if bytes[cursor..].starts_with(b"*/") {
                     depth -= 1;
                     cursor += 2;
                     if depth == 0 {

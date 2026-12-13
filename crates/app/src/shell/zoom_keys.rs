@@ -11,7 +11,7 @@ impl State {
         let canvas = &mut self.canvases[view];
         let inside = pointer.filter(|point| point[0] >= 0.0 && point[1] >= 0.0 && point[0] <= canvas.viewport()[0] && point[1] <= canvas.viewport()[1]);
         let target = canvas.zoom_target(inside, factor, self.ui.common.input_center_on_zoom);
-        if self.ui.by_key { canvas.jump_to(target) } else { canvas.fly_to(target, motion::MODERATE) }
+        if self.ui.by_key { canvas.jump_to(target) } else { canvas.fly_to(target, motion::MODERATE.into()) }
         if at_pointer && self.ui.common.input_center_on_zoom {
             let [width, height] = self.canvases[view].viewport();
             self.warp_pointer([width as f32 / 2.0, height as f32 / 2.0]);

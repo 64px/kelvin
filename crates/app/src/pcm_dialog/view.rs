@@ -6,7 +6,7 @@ use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, Select, SelectAppea
 use super::manage::Manage;
 use super::{Category, Kind, Pcm, Row, Step, TITLE};
 use crate::shell::{State, icons};
-use crate::shell::chrome::group_label;
+use crate::shell::chrome::{Cut, group_label};
 use crate::shell::dialog_shell;
 use crate::theme::{Colors, motion, radius, space, step, text as ty};
 use kelvin_engine::project::pcm::PackageState;
@@ -54,7 +54,7 @@ fn status_name(status: kelvin_engine::project::pcm_data::VersionStatus) -> &'sta
 }
 
 fn categories(p: &Pcm, c: &Colors) -> El {
-    let mut list = col().w(SIDE_W).scroll(ScrollSpec { stick_bottom: false }).border_sides([0.0, 0.5, 0.0, 0.0], c.rule).py(4.0);
+    let mut list = crate::shell::chrome::scrolled(col().w(SIDE_W)).border_sides([0.0, 0.5, 0.0, 0.0], c.rule).py(4.0);
     for (index, category) in Category::ALL.into_iter().enumerate() {
         if index == 0 {
             list = list.child(group_label(c, "Repository"));
@@ -81,7 +81,7 @@ fn categories(p: &Pcm, c: &Colors) -> El {
             tx.instant();
             s.pcm_category(category);
         })
-                .child(text(category.label()).font(if selected { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).grow(1.0).min_w(0.0).truncate())
+                .child(Cut::Middle.text(category.label()).font(if selected { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).grow(1.0).min_w(0.0))
                 .child(text(count.to_string()).font(ty::FIGURE).color(c.ink)),
         );
     }
@@ -120,17 +120,17 @@ fn package_row(p: &Pcm, c: &Colors, row_data: &Row, index: usize) -> El {
         .child(col().grow(1.0).min_w(0.0).gap(2.0).child(
             row().gap(8.0)
                 .items_center()
-                .child(text(row_data.package.name.clone()).font(ty::BODY_STRONG).color(c.ink).grow(1.0).min_w(0.0).truncate())
+                .child(Cut::Middle.text(row_data.package.name.clone()).font(ty::BODY_STRONG).color(c.ink).grow(1.0).min_w(0.0))
                 .child(text(version).font(ty::FIGURE).color(c.ink_muted))
                 .children((!label.is_empty()).then(|| text(label).font(ty::MICRO).color(if warn { c.warning } else { c.ink_muted }))),
         )
-        .child(text(format!("{} \u{b7} {}", row_data.package.author.name, row_data.package.description)).font(ty::LABEL).color(c.ink_muted).truncate().min_w(0.0)))
+        .child(Cut::Middle.text(format!("{} \u{b7} {}", row_data.package.author.name, row_data.package.description)).font(ty::LABEL).color(c.ink_muted).min_w(0.0)))
 }
 
 fn list(p: &Pcm, c: &Colors) -> El {
     let rows = p.rows();
     let updatable = p.updatable().len();
-    let mut body = col().key("pcm-list").grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).py(6.0);
+    let mut body = crate::shell::chrome::scrolled(col().key("pcm-list").grow(1.0).min_h(0.0)).py(6.0);
     for (index, entry) in rows.iter().enumerate() {
         body = body.child(package_row(p, c, entry, index));
     }
@@ -153,10 +153,10 @@ fn list(p: &Pcm, c: &Colors) -> El {
 
 fn fact(c: &Colors, name: &str, value: &str) -> El {
     let link = value.starts_with("http://") || value.starts_with("https://");
-    let line = row().gap(8.0).min_h(18.0).child(text(format!("{name}:")).font(ty::LABEL).color(c.ink_muted).w(120.0).truncate());
+    let line = row().gap(8.0).min_h(18.0).child(Cut::Tail.text(format!("{name}:")).font(ty::LABEL).color(c.ink_muted).w(120.0));
     if link {
         let url = value.to_owned();
-        line.child(text(value.to_owned()).font(ty::LABEL).color(c.accent).cursor(Cursor::Pointer).grow(1.0).min_w(0.0).truncate().on_press(move |_: &mut State| crate::project_manager::files::launch(std::path::Path::new(&url))))
+        line.child(Cut::Tail.text(value.to_owned()).font(ty::LABEL).color(c.accent).cursor(Cursor::Pointer).grow(1.0).min_w(0.0).on_press(move |_: &mut State| crate::project_manager::files::launch(std::path::Path::new(&url))))
     } else {
         line.child(text(value.to_owned()).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0).wrap())
     }
@@ -165,7 +165,7 @@ fn fact(c: &Colors, name: &str, value: &str) -> El {
 fn versions(p: &Pcm, c: &Colors, entry: &Row) -> El {
     let selected = p.version.as_deref();
     let mut table = col().key("pcm-versions").gap(0.0).border(0.5, c.edge).radius(radius::ROW).clip_rounded(radius::ROW);
-    let cell = |value: String, width: f32, ink, strong: bool| text(value).font(if strong { ty::LABEL_STRONG } else { ty::LABEL }).color(ink).w(width).truncate();
+    let cell = |value: String, width: f32, ink, strong: bool| Cut::Tail.text(value).font(if strong { ty::LABEL_STRONG } else { ty::LABEL }).color(ink).w(width);
     table = table.child(row().h(ROW_H).px(10.0).gap(8.0).items_center().fill(c.well).child(cell("Version".into(), 90.0, c.ink_muted, false)).child(cell("Download".into(), 80.0, c.ink_muted, false)).child(cell("Install".into(), 80.0, c.ink_muted, false)).child(cell("Compatible".into(), 80.0, c.ink_muted, false)).child(cell("Status".into(), 90.0, c.ink_muted, false)));
     for (index, version) in entry.package.versions.iter().filter(|v| v.compatible || p.show_all_versions).enumerate() {
         let on = selected == Some(version.version.as_str());
@@ -225,10 +225,10 @@ fn details(p: &Pcm, c: &Colors) -> El {
     let show_all = Checkbox::new(p.show_all_versions).label("Show all versions").on_toggle(|s: &mut State| s.pcm_show_all_versions()).build(&p.kit).key("pcm-show-all");
     let installed = matches!(entry.state, PackageState::Installed | PackageState::UpdateAvailable);
     let pin = Checkbox::new(entry.pinned).label("Pin this version").on_toggle(|s: &mut State| s.pcm_pin()).build(&p.kit).key("pcm-pin");
-    let note = (!compatible && !version.is_empty() && action.is_some_and(|a| a != Kind::Uninstall)).then(|| text("This version does not match your KiCad version or platform.").font(ty::LABEL).color(c.warning));
+    let note = (!compatible && !version.is_empty() && action.is_some_and(|a| a != Kind::Uninstall)).then(|| text("This version does not match your Kelvin version or platform.").font(ty::LABEL).color(c.warning));
     let controls = row().gap(12.0).items_center().child(show_all).children(installed.then_some(pin)).child(spacer()).child(download).child(run);
     let versions = col().gap(8.0).px(20.0).py(12.0).border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(versions(p, c, entry)).children(note).child(controls);
-    col().grow(1.0).min_w(0.0).child(col().key("pcm-info").grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(info)).children(p.progress.is_none().then_some(versions))
+    col().grow(1.0).min_w(0.0).child(crate::shell::chrome::scrolled(col().key("pcm-info").grow(1.0).min_h(0.0)).child(info)).children(p.progress.is_none().then_some(versions))
 }
 
 fn pending_list(p: &Pcm, c: &Colors) -> Option<El> {
@@ -244,7 +244,7 @@ fn pending_list(p: &Pcm, c: &Colors) -> Option<El> {
                 .gap(8.0)
                 .items_center()
                 .child(text(action.kind.label()).font(ty::LABEL_STRONG).color(c.ink).w(80.0))
-                .child(text(action.package.name.clone()).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0).truncate())
+                .child(Cut::Middle.text(action.package.name.clone()).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0))
                 .child(text(version).font(ty::FIGURE).color(c.ink_muted))
                 .child(Button::new("Discard").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(move |s: &mut State| s.pcm_discard(Some(index))).build(&p.kit).key(format!("pcm-discard-{index}"))),
         );
@@ -277,7 +277,7 @@ fn toolbar(p: &Pcm, c: &Colors, layer: &mut Vec<El>) -> El {
     let refresh = Button::new("Refresh").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).disabled(p.repositories.is_empty() || p.loading).on_press(|s: &mut State| s.pcm_load(true)).build(&p.kit).key("pcm-refresh");
     let manage = Button::new("Manage…").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| s.pcm_manage_open()).build(&p.kit).key("pcm-manage");
     let from_file = Button::new("Install from File…").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press_tx(|s: &mut State, tx| s.pcm_choose_archive(tx)).build(&p.kit).key("pcm-from-file");
-    let directory = Button::new("Open Package Directory").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| {
+    let directory = Button::new("Open Package Folder").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| {
         if let Some(p) = s.pcm.as_mut() {
             let path = p.setup.third_party.clone();
             p.status = if path.is_dir() { crate::project_manager::files::launch(&path); None } else { Some((format!("Package directory '{}' does not exist.", path.display()), true)) };
@@ -306,7 +306,7 @@ fn progress_panel(p: &Pcm, c: &Colors) -> Option<El> {
     let finished = progress.steps.iter().filter(|(_, step)| matches!(step, Step::Done | Step::Failed | Step::Cancelled)).count();
     let fraction = finished as f32 / total as f32;
     let failed = progress.steps.iter().any(|(_, step)| matches!(step, Step::Failed));
-    let mut steps = col().max_h(96.0).scroll(ScrollSpec { stick_bottom: false }).gap(4.0);
+    let mut steps = crate::shell::chrome::scrolled(col().max_h(96.0)).gap(4.0);
     for (name, step) in &progress.steps {
         let (mark, ink) = match step {
             Step::Waiting => ("Waiting\u{2026}", c.ink_muted),
@@ -315,7 +315,7 @@ fn progress_panel(p: &Pcm, c: &Colors) -> Option<El> {
             Step::Failed => ("Failed", c.error),
             Step::Cancelled => ("Cancelled", c.ink_muted),
         };
-        steps = steps.child(row().h(ROW_H).gap(8.0).items_center().child(text(name.clone()).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0).truncate()).child(text(mark).font(ty::LABEL).color(ink)));
+        steps = steps.child(row().h(ROW_H).gap(8.0).items_center().child(Cut::Middle.text(name.clone()).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0)).child(text(mark).font(ty::LABEL).color(ink)));
     }
     let download_fraction = if progress.download_total == 0 { 0.0 } else { progress.downloaded as f32 / progress.download_total as f32 };
     let download_text = if progress.download_total == 0 { "No download in progress".to_owned() } else { format!("Downloaded {}/{} kB", (progress.downloaded + 999) / 1000, (progress.download_total + 999) / 1000) };
@@ -384,7 +384,7 @@ fn confirm_close(s: &State, p: &Pcm, c: &Colors, window: [f32; 2]) -> Option<El>
 }
 
 fn manage_panel(p: &Pcm, m: &Manage, c: &Colors) -> El {
-    let mut rows = col().key("pcm-repository-rows").h(220.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).mx(20.0).border(0.5, c.edge).radius(radius::ROW);
+    let mut rows = crate::shell::chrome::scrolled(col().key("pcm-repository-rows").h(220.0)).mx(20.0).border(0.5, c.edge).radius(radius::ROW);
     for (index, (name, url)) in m.rows.iter().enumerate() {
         let selected = m.selected == Some(index);
         rows = rows.child(
@@ -397,12 +397,12 @@ fn manage_panel(p: &Pcm, m: &Manage, c: &Colors) -> El {
                 .hover(c.hover).press(c.pressed)
                 .cursor(Cursor::Pointer)
                 .on_press(move |s: &mut State| s.pcm_manage_select(index))
-                .child(text(name.clone()).font(ty::LABEL_STRONG).color(c.ink).w(200.0).truncate())
-                .child(text(url.clone()).font(ty::LABEL).color(c.ink_muted).grow(1.0).min_w(0.0).truncate()),
+                .child(Cut::Middle.text(name.clone()).font(ty::LABEL_STRONG).color(c.ink).w(200.0))
+                .child(Cut::Head.text(url.clone()).font(ty::LABEL).color(c.ink_muted).grow(1.0).min_w(0.0)),
         );
     }
     if m.rows.is_empty() {
-        rows = rows.child(row().px(12.0).py(12.0).child(text("No repositories.").font(ty::LABEL).color(c.ink_muted)));
+        rows = rows.child(row().px(12.0).py(12.0).child(text("No repositories. Add a repository to see its packages.").font(ty::LABEL).color(c.ink_muted)));
     }
     let url = TextInput::new(&m.url)
         .width(None)
@@ -433,7 +433,7 @@ fn manage_panel(p: &Pcm, m: &Manage, c: &Colors) -> El {
         .child(small("Remove", "pcm-repository-remove", |s| s.pcm_manage_remove()));
     let error = m.error.clone().map(|message| row().px(20.0).child(text(message).font(ty::LABEL).color(c.error).wrap()));
     let head = row().h(40.0).px(20.0).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.rule).child(text("Manage Repositories").font(ty::BODY_STRONG).color(c.ink));
-    col().key("pcm-manage-panel").w_full().h_full().min_h(0.0).child(head).child(col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).child(rows).child(order).child(tools).children(error))
+    col().key("pcm-manage-panel").w_full().h_full().min_h(0.0).child(head).child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(rows).child(order).child(tools).children(error))
 }
 
 pub fn view(s: &State, p: &Pcm, window: [f32; 2]) -> El {

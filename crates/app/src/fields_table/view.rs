@@ -1,8 +1,9 @@
 // Port of KiCad 10.0.8 eeschema/dialogs/dialog_symbol_fields_table_base.cpp, the Edit tab: the fields and the toolbar and the grid of the dialog in Kelvin's look.
 
+use crate::shell::chrome::Cut;
 use std::borrow::Cow;
 
-use rune::{Cursor, El, GrowthSpec, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text, text_input};
+use rune::{Cursor, El, GrowthSpec, Key, KeyEvent, Tx, col, el, icon, row, text, text_input};
 use rune_kit::{Checkbox, Select, SelectAppearance, TextInput};
 
 use super::export::Tab;
@@ -147,7 +148,7 @@ fn header(t: &FieldsTable, c: &Colors) -> El {
         let arrow = sorted.filter(|(current, _)| *current == at).map(|(_, ascending)| {
             icon(if ascending { &icons::MOVE_UP } else { &icons::MOVE_DOWN }, 12.0).color(c.ink_muted)
         });
-        let label = text(column.label.clone()).font(ty::LABEL_STRONG).color(c.ink).truncate();
+        let label = Cut::Tail.text(column.label.clone()).font(ty::LABEL_STRONG).color(c.ink);
         let head = row().key(format!("fields-head-{at}")).h(GRID_HEAD_H).px(space::ROW_PAD).gap(4.0).items_center().child(label).children(arrow);
         let head = sized(head, column);
         if column.name == "${ITEM_NUMBER}" {
@@ -171,7 +172,7 @@ fn grid(_s: &State, t: &FieldsTable, c: &Colors) -> El {
         return col().grow(1.0).center().gap(4.0).child(text("No column is shown").font(ty::BODY_STRONG).color(c.ink)).child(text("Tick Show next to a field to see its column.").font(ty::LABEL).color(c.ink_muted));
     }
     let rows = col().key("fields-rows").growth(GrowthSpec::default()).virtual_rows(t.rows.len(), ROW_H, grid_key, grid_row);
-    col().grow(1.0).min_h(0.0).child(header(t, c)).child(col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(rows))
+    col().grow(1.0).min_h(0.0).child(header(t, c)).child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(rows))
 }
 
 fn toolbar(t: &FieldsTable, c: &Colors, layer: &mut Vec<El>) -> El {

@@ -67,8 +67,15 @@ struct Rendered {
     problem: Option<String>,
 }
 
+const MATRIX: [&str; 6] = ["small-light", "small-dark", "wide-light", "wide-dark", "x2", "x2-dark"];
+
 fn kind_view(kind: &str) -> (&'static str, &'static str, &'static str) {
     match kind {
+        "small-light" => ("960x600", "1", "light"),
+        "small-dark" => ("960x600", "1", "dark"),
+        "wide-light" => ("2560x1440", "1", "light"),
+        "wide-dark" => ("2560x1440", "1", "dark"),
+        "x2-dark" => ("1440x900", "2", "dark"),
         "small" => ("960x640", "1", "light"),
         "wide" => ("2200x1200", "1", "light"),
         "dark" => ("1440x900", "1", "dark"),
@@ -342,15 +349,17 @@ pub fn run(args: &[&str]) -> ExitCode {
     let mut jobs: usize = 2;
     let mut out_dir: Option<PathBuf> = None;
     let mut allow_skip = false;
+    let mut matrix = false;
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         match *arg {
+            "--matrix" => matrix = true,
             "--only" => only = rest.next().map(|value| value.to_string()),
             "--jobs" => match rest.next().and_then(|value| value.parse::<usize>().ok()) {
                 Some(value) if value > 0 => jobs = value,
                 _ => {
                     eprintln!(
-                        "usage: cargo xtask scenes [--only SUBSTR] [--jobs N] [--out DIR] [--allow-skip]"
+                        "usage: cargo xtask scenes [--matrix] [--only SUBSTR] [--jobs N] [--out DIR] [--allow-skip]"
                     );
                     return ExitCode::FAILURE;
                 }
@@ -359,7 +368,7 @@ pub fn run(args: &[&str]) -> ExitCode {
             "--allow-skip" => allow_skip = true,
             _ => {
                 eprintln!(
-                    "usage: cargo xtask scenes [--only SUBSTR] [--jobs N] [--out DIR] [--allow-skip]"
+                    "usage: cargo xtask scenes [--matrix] [--only SUBSTR] [--jobs N] [--out DIR] [--allow-skip]"
                 );
                 return ExitCode::FAILURE;
             }
@@ -493,6 +502,9 @@ pub fn run(args: &[&str]) -> ExitCode {
     let selected: Vec<String> = listed
         .iter()
         .filter(|scene| {
+            !matrix || contract.get(*scene).is_some_and(|rule| rule.extras.contains("matrix"))
+        })
+        .filter(|scene| {
             only.as_ref()
                 .is_none_or(|substr| scene.contains(substr.as_str()))
         })
@@ -542,11 +554,13 @@ pub fn run(args: &[&str]) -> ExitCode {
                             });
                         continue;
                     }
-                    let mut kinds = vec!["main".to_string()];
-                    for extra in EXTRAS {
-                        if rule.extras.contains(extra) {
-                            kinds.push((*extra).to_string());
-                        }
+                    let mut kinds = Vec::new();
+                    if !matrix {
+                        kinds.push("main");
+                        kinds.extend(EXTRAS.into_iter().filter(|&kind| kind != "matrix" && rule.extras.contains(kind)));
+                    }
+                    if rule.extras.contains("matrix") {
+                        kinds.extend(MATRIX.into_iter().filter(|&kind| matrix || !rule.extras.contains(kind)));
                     }
                     for kind in kinds {
                         let suffix = if kind == "main" {
@@ -565,7 +579,7 @@ pub fn run(args: &[&str]) -> ExitCode {
                             &tree,
                             &err,
                             scene,
-                            &kind,
+                            kind,
                             &rule,
                         );
                         records
@@ -573,7 +587,7 @@ pub fn run(args: &[&str]) -> ExitCode {
                             .expect("the record list is not poisoned")
                             .push(Rendered {
                                 scene: scene.clone(),
-                                kind,
+                                kind: kind.to_string(),
                                 png: ok.then_some(png),
                                 tree: Some(tree),
                                 skipped: false,

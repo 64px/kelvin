@@ -17,6 +17,7 @@ pub struct Toast {
     pub id: u64,
     pub title: String,
     pub detail: String,
+    pub details: Option<String>,
     pub undo: bool,
     pub action: Option<(&'static str, Action)>,
     pub born: f64,
@@ -140,7 +141,8 @@ pub fn view(s: &State) -> El {
             }
         });
     }
-    card = card.child(text(t.detail.clone()).font(ty::LABEL).color(c.ink_muted).wrap());
+    card = card.child(text(t.detail.clone()).font(ty::LABEL).color(c.ink_muted).wrap())
+        .children(t.details.as_deref().map(|raw| super::explain::details(raw, c)));
     if t.sticky {
         card = card.child(
             row()

@@ -5,10 +5,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::Duration;
 
-use kelvin_engine::font::strings::unescape_string as display_net;
+use crate::shell::chrome::{Cut, scrolled};
+use crate::shell::net_name::display_net;
 use kelvin_engine::core::Call;
 use kelvin_engine::core::job::Job;
 use kelvin_engine::kiid::Kiid;
+use kelvin_engine::plot::fmt::fixed;
 use rune::{Cursor, El, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::{TextInput, glyphs};
 use serde_json::{Value, json};
@@ -82,18 +84,18 @@ pub(super) fn routes_word(count: usize) -> &'static str {
 }
 
 pub(super) fn mm_two(nm: i64) -> String {
-    format!("{:.2}", nm as f64 / 1e6)
+    fixed(nm as f64 / 1e6, 2)
 }
 
 pub(super) fn mm_trim(nm: i64) -> String {
-    let text = format!("{:.3}", nm as f64 / 1e6);
+    let text = fixed(nm as f64 / 1e6, 3);
     text.trim_end_matches('0').trim_end_matches('.').to_owned()
 }
 
 pub(super) fn length_mm(nm: i64) -> String {
     let mm = nm as f64 / 1e6;
     if mm < 100.0 {
-        return format!("{mm:.1}");
+        return fixed(mm, 1);
     }
     let whole = mm.round() as i64;
     let digits = whole.to_string();
@@ -110,9 +112,9 @@ pub(super) fn length_mm(nm: i64) -> String {
 pub(super) fn seconds_text(elapsed_ms: u64) -> String {
     let seconds = elapsed_ms as f64 / 1000.0;
     if seconds < 10.0 {
-        format!("{seconds:.1}").trim_end_matches(".0").to_owned()
+        fixed(seconds, 1).trim_end_matches(".0").to_owned()
     } else {
-        format!("{seconds:.0}")
+        fixed(seconds, 0)
     }
 }
 
@@ -572,7 +574,7 @@ fn net_row(s: &State, name: String, connections: usize, ticked: bool) -> El {
         .press(c.pressed)
         .on_press(move |s: &mut State| toggle_net(s, &pressed))
         .child(mark)
-        .child(text(display_net(&name)).font(ty::MONO).color(c.ink).truncate().grow(1.0).min_w(0.0))
+        .child(Cut::Middle.text(display_net(&name)).font(ty::MONO).color(c.ink).grow(1.0).min_w(0.0))
         .child(text(connections.to_string()).font(ty::FIGURE).color(c.ink))
 }
 
@@ -631,7 +633,7 @@ fn chosen_section(s: &State) -> El {
         .child(heading(s, "Chosen nets"))
         .child(row().px(8.0).pb(4.0).child(filter))
         .children((!chips.is_empty()).then(|| row().key("autoroute-classes").px(8.0).pb(4.0).gap(4.0).items_center().children(chips)))
-        .child(col().key("autoroute-nets").max_h(space::ROW_H * ROWS_SHOWN).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).children(shown))
+        .child(scrolled(col().key("autoroute-nets").max_h(space::ROW_H * ROWS_SHOWN)).children(shown))
         .children(empty.filter(|words| !words.is_empty()).map(|words| row().px(8.0).py(4.0).child(text(words).font(ty::LABEL).color(c.ink_muted))))
 }
 
@@ -697,7 +699,7 @@ fn found_section(s: &State) -> El {
 
 fn left_cell(s: &State) -> El {
     let nets = matches!(s.tools.autoroute.options.scope, Scope::Nets(_));
-    col().key("autoroute-left").grow(1.0).min_w(0.0).min_h(0.0).h_full().scroll(ScrollSpec { stick_bottom: false })
+    scrolled(col().key("autoroute-left").grow(1.0).min_w(0.0).min_h(0.0).h_full())
         .children(nets.then(|| chosen_section(s)))
         .child(found_section(s))
 }

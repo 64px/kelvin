@@ -1,11 +1,11 @@
 // Port of KiCad 10.0.8 eeschema/dialogs/dialog_remote_symbol_config.cpp (the controls of the constructor), arranged for the task: add a provider by its address, act on the row of a provider, say where the libraries go.
 
-use rune::{Cursor, El, ScrollSpec, col, row, spacer, text};
+use rune::{Cursor, El, col, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, SegmentedControl, TextInput};
 
 use super::{RemoteSymbols, TITLE, signed_in, status_of, title_of};
 use crate::shell::State;
-use crate::shell::chrome::group_label;
+use crate::shell::chrome::{Cut, group_label};
 use crate::shell::dialog_shell::{self, Action, Body, Footer, Primary, Spec, Width};
 use crate::theme::{Colors, text as ty};
 
@@ -47,14 +47,14 @@ fn provider_row(p: &RemoteSymbols, c: &Colors, at: usize) -> El {
         .px(20.0)
         .gap(12.0)
         .items_center()
-        .fill(if selected { c.accent.alpha(0.12) } else { c.well.alpha(0.0) })
+        .fill(if selected { c.selected_wash } else { c.well.alpha(0.0) })
         .hover(c.hover).press(c.pressed)
         .cursor(Cursor::Pointer)
         .role("option")
         .label(title_of(entry))
         .on_press(move |s: &mut State| s.remote_symbols_select(at))
-        .child(col().grow(1.0).min_w(0.0).child(text(title_of(entry)).font(ty::LABEL_STRONG).color(c.ink).truncate()).child(text(entry.metadata_url.clone()).font(ty::MICRO).color(c.ink_muted).truncate()))
-        .child(text(status).font(ty::LABEL).color(if signed_in(entry) { c.ink } else { c.ink_muted }).truncate());
+        .child(col().grow(1.0).min_w(0.0).child(Cut::Middle.text(title_of(entry)).font(ty::LABEL_STRONG).color(c.ink)).child(Cut::Head.text(entry.metadata_url.clone()).font(ty::MICRO).color(c.ink_muted)))
+        .child(Cut::Tail.text(status).font(ty::LABEL).color(if signed_in(entry) { c.ink } else { c.ink_muted }));
     if !selected {
         return head;
     }
@@ -83,13 +83,13 @@ fn provider_row(p: &RemoteSymbols, c: &Colors, at: usize) -> El {
         .child(spacer())
         .child(small(p, "Remove provider", "remote-remove", true, |s| s.remote_symbols_remove()));
     let named = row().px(20.0).pb(8.0).gap(8.0).items_center().child(text("Name").font(ty::LABEL).color(c.ink_muted).w(48.0)).child(name.grow(1.0).min_w(0.0));
-    col().fill(c.accent.alpha(0.06)).child(head).child(named).children(notice).child(actions)
+    col().fill(c.hover).child(head).child(named).children(notice).child(actions)
 }
 
 fn providers(p: &RemoteSymbols, c: &Colors) -> El {
     let open = p.selected.is_some() as usize;
     let height = (p.settings.providers.len().max(1) as f32 * ROW_H_LIST + open as f32 * (OPEN_EXTRA + if p.row_notice.is_some() { 26.0 } else { 0.0 })).clamp(96.0, LIST_H);
-    let mut list = col().key("remote-provider-rows").h(height).scroll(ScrollSpec { stick_bottom: false }).border_sides([0.5, 0.0, 0.5, 0.0], c.rule);
+    let mut list = crate::shell::chrome::scrolled(col().key("remote-provider-rows").h(height)).border_sides([0.5, 0.0, 0.5, 0.0], c.rule);
     for at in 0..p.settings.providers.len() {
         list = list.child(provider_row(p, c, at));
     }
@@ -110,8 +110,8 @@ fn adding(p: &RemoteSymbols, c: &Colors) -> El {
         .on_submit(|s: &mut State, _| s.remote_symbols_add())
         .build(&p.kit)
         .key("remote-address");
-    let add = Button::new("Add provider").variant(ButtonVariant::Submit).control_size(ControlSize::Regular).disabled(p.address.text.trim().is_empty()).on_press(|s: &mut State| s.remote_symbols_add()).build(&p.kit).key("remote-add");
-    let error = p.address_error.clone().map(|value| row().px(20.0).pb(4.0).child(text(value).font(ty::MICRO).color(c.error)));
+    let add = Button::new("Add provider").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).disabled(p.address.text.trim().is_empty()).on_press(|s: &mut State| s.remote_symbols_add()).build(&p.kit).key("remote-add");
+    let error = p.address_error.clone().map(|value| row().px(20.0).pb(4.0).child(text(value).font(ty::MICRO).color(c.error).wrap().grow(1.0).min_w(0.0)));
     col().child(row().px(20.0).py(8.0).gap(8.0).items_center().child(address.grow(1.0).min_w(0.0)).child(add)).children(error)
 }
 
@@ -129,8 +129,16 @@ fn libraries(p: &RemoteSymbols, c: &Colors) -> El {
 
 pub fn view(s: &State, p: &RemoteSymbols, window: [f32; 2]) -> El {
     let c = &s.theme.c;
+    let busy = p.busy().then(|| {
+        let cancel = small(p, "Cancel", "remote-busy-cancel", true, |s: &mut State| s.remote_symbols_cancel());
+        row()
+            .px(20.0)
+            .pb(4.0)
+            .child(crate::shell::progress::progress_row(c, if p.refreshing { "Refreshing details" } else { "Signing in" }, None, None, p.busy_since.map(|started| started.elapsed()), Some(cancel)).grow(1.0))
+    });
     let content = col()
         .w_full()
+        .children(busy)
         .child(group_label(c, "Providers").px(12.0))
         .child(providers(p, c))
         .child(adding(p, c))

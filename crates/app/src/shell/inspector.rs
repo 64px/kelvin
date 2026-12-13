@@ -12,13 +12,14 @@ mod value;
 use std::borrow::Cow;
 
 use kelvin_engine::libeval::units::{EdaDataType, EdaUnits, IuScale, PCB_IU_SCALE, SCH_IU_SCALE};
-use kelvin_engine::properties::units::{get_text, string_from_value};
+use kelvin_engine::properties::Display;
+use kelvin_engine::properties::units::{get_text, message_text_from_value};
 use rune::{Align, Color, Cursor, El, GrowthSpec, Key, KeyEvent, ScrollSpec, Side, Tx, col, el, icon, row, spacer, text, text_input};
 
 pub use edit::{Draft, Popup};
 pub use scenes::{long_sheet_path, scene};
 
-use super::chrome::{face, group_label, icon_button, panel};
+use super::chrome::{Cut, face, group_label, icon_button, panel};
 use super::keymap::Action;
 use super::model::{PropValue, Property, Selection, StandInNote, ItemAction};
 use super::props::Edit;
@@ -48,8 +49,8 @@ fn quiet(t: &str, help: &str, c: &Colors) -> El {
 }
 
 fn measure(scale: &IuScale, units: EdaUnits, iu: i64, data_type: EdaDataType, ink: Color, c: &Colors) -> El {
-    let figure = string_from_value(scale, units, iu as f64, false, data_type);
-    let unit = get_text(units, data_type);
+    let figure = message_text_from_value(scale, units, iu as f64, false, data_type);
+    let unit = get_text(units, data_type).replace("mils", "mil");
     row().gap(4.0).items_center().child(text(figure).font(ty::FIGURE).color(ink)).child(text(unit.trim().to_owned()).font(ty::LABEL).color(c.ink_muted))
 }
 
@@ -79,16 +80,13 @@ pub(crate) fn switch(on: Option<bool>, c: &Colors) -> El {
 
 fn value(s: &State, p: &Property, ink: Color, c: &Colors) -> El {
     match &p.value {
-        PropValue::Text(t) if p.name == super::props::HIERARCHICAL_PATH => plain(t, ink).truncate_head(),
+        PropValue::Text(t) if p.name == super::props::HIERARCHICAL_PATH => Cut::Head.text(t).font(ty::LABEL).color(ink),
         PropValue::Text(t) if t.is_empty() => quiet("\u{2014}", "This field is empty.", c),
         PropValue::Text(t) => plain(t, ink),
-        PropValue::Distance { iu, schematic, area: false } => {
-            let (figure, unit) = super::model::length(if *schematic { iu * 100 } else { *iu }, s.doc.cursor.units);
-            row().gap(4.0).items_center().child(text(figure).font(ty::FIGURE).color(ink)).child(text(unit).font(ty::LABEL).color(c.ink_muted))
-        }
-        PropValue::Distance { iu, schematic, area: true } => {
+        PropValue::Distance { iu, schematic, area } => {
             let scale = if *schematic { &SCH_IU_SCALE } else { &PCB_IU_SCALE };
-            measure(scale, s.doc.cursor.units.eda(), *iu, EdaDataType::Area, ink, c)
+            let data = if *area { EdaDataType::Area } else { EdaDataType::Distance };
+            measure(scale, s.doc.cursor.units.eda(), *iu, data, ink, c)
         }
         PropValue::Time { iu } => measure(&PCB_IU_SCALE, EdaUnits::Ps, *iu, EdaDataType::Time, ink, c),
         PropValue::Flag(on) if p.edit == Edit::Toggle => switch(Some(*on), c),
@@ -111,7 +109,7 @@ fn field_keys(s: &mut State, name: &str, ev: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Escape => s.cancel_edit(tx),
         Key::Tab => return s.travel(name, !ev.mods.shift, tx),
         Key::Up | Key::Down => {
-            let Some(next) = super::number_step::step_field(&s.ui.inspect.field.text, None, ev.key == Key::Up, ev.mods.shift) else { return false };
+            let Some(next) = super::number_step::step_field(&s.ui.inspect.field.text, field_unit(s).as_deref(), ev.key == Key::Up, ev.mods.shift) else { return false };
             s.ui.inspect.field.text = next;
             let end = s.ui.inspect.field.text.len();
             s.ui.inspect.field.set_selection(0, end);
@@ -132,24 +130,39 @@ fn cell_keys(s: &mut State, name: &str, ev: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-fn field(s: &State, name: &str, c: &Colors) -> El {
+fn field_unit(s: &State) -> Option<String> {
+    let unit = s.doc.cursor.units.short_name();
+    match s.ui.inspect.display? {
+        Display::Area => Some(super::model::area_unit(s.doc.cursor.units.eda()).to_owned()),
+        Display::Size | Display::Coord => Some(unit.to_owned()),
+        Display::Time => Some("ps".to_owned()),
+        Display::Degree | Display::Decidegree => Some("°".to_owned()),
+        _ => None,
+    }
+}
+
+fn field(s: &State, name: &str, c: &Colors, unit: Option<String>) -> El {
     let refused = s.ui.inspect.error.is_some();
     let keys_for = name.to_owned();
-    text_input(&s.ui.inspect.field, ty::FIGURE).color(c.ink)
+    let face = if s.ui.inspect.display == Some(Display::Coord) { ty::MONO } else { ty::FIGURE };
+    let input = text_input(&s.ui.inspect.field, face).color(c.ink)
         .key(FIELD)
         .label(name.to_owned())
         .single_line()
         .grow(1.0)
         .min_w(0.0)
+        .caret(c.accent, c.accent_wash)
+        .on_edit(|s: &mut State| &mut s.ui.inspect.field)
+        .on_input_change(|s: &mut State, _| s.ui.inspect.error = None)
+        .on_input_key(move |s: &mut State, ev, tx| field_keys(s, &keys_for, ev, tx));
+    row().items_center().gap(crate::theme::step::S1).grow(1.0).min_w(0.0)
         .px(space::ROW_PAD)
         .py(3.0)
         .radius(radius::TIP)
         .fill(c.well)
         .border(1.0, if refused { c.error } else { c.accent })
-        .caret(c.accent, c.accent_wash)
-        .on_edit(|s: &mut State| &mut s.ui.inspect.field)
-        .on_input_change(|s: &mut State, _| s.ui.inspect.error = None)
-        .on_input_key(move |s: &mut State, ev, tx| field_keys(s, &keys_for, ev, tx))
+        .child(input)
+        .children(unit.map(|unit| text(unit).font(ty::LABEL).color(c.ink_muted)))
 }
 
 fn prop_row(s: &State, p: &Property, c: &Colors) -> El {
@@ -158,7 +171,8 @@ fn prop_row(s: &State, p: &Property, c: &Colors) -> El {
     let editing = !locked && d.row.as_deref() == Some(p.name.as_str()) && s.draft_live();
     let label = s.tr(&p.name).to_owned();
     let toggle = p.edit == Edit::Toggle;
-    let name = text(label.clone()).font(ty::LABEL).color(c.ink_muted).w(if toggle { WIDTH - 2.0 * space::ROW_PAD - 16.0 - SWITCH_W } else { NAME_WIDTH }).shrink().max_lines(1).truncate().help_when_truncated(label);
+    let name = Cut::Tail.text(label).font(ty::LABEL).color(c.ink_muted).shrink().max_lines(1);
+    let name = if toggle { name.w(WIDTH - 2.0 * space::ROW_PAD - 16.0 - SWITCH_W) } else { name.w_frac(0.5).max_w(NAME_WIDTH) };
     let base = row().key(cell_key(&p.name)).min_h(space::ROW_H).px(space::ROW_PAD).py(crate::theme::step::HALF).gap(8.0).items_center().radius(radius::ROW).child(name);
     let line = match &p.edit {
         _ if locked => {
@@ -180,7 +194,7 @@ fn prop_row(s: &State, p: &Property, c: &Colors) -> El {
         edit => {
             let open = editing && d.popup.is_none() && *edit == Edit::Field;
             let cell = if open {
-                field(s, &p.name, c)
+                field(s, &p.name, c, field_unit(s))
             } else if toggle {
                 row().grow(1.0).min_w(0.0).justify_end().child(value(s, p, c.ink, c))
             } else {
@@ -257,8 +271,8 @@ fn title(s: &State, sel: &Selection, c: &Colors) -> El {
         .child(
             col().min_w(0.0)
                 .shrink()
-                .child(row().gap(8.0).items_center().child(text(sel.reference.clone()).font(ty::BODY_STRONG).color(c.ink).truncate()).child(text(sel.kind.clone()).font(ty::LABEL).color(c.ink_muted)))
-                .children((!sel.value.is_empty()).then(|| text(sel.value.clone()).font(ty::LABEL).color(c.ink_muted).truncate())),
+                .child(row().gap(8.0).items_center().child(Cut::Middle.text(super::net_name::display_net(&sel.reference)).font(ty::BODY_STRONG).color(c.ink)).child(text(sel.kind.clone()).font(ty::LABEL).color(c.ink_muted)))
+                .children((!sel.value.is_empty()).then(|| Cut::Middle.text(sel.value.clone()).font(ty::LABEL).color(c.ink_muted))),
         )
         .child(spacer())
         .child(
@@ -277,7 +291,7 @@ const ACTION_BUTTONS: usize = 2;
 fn action_link(s: &State, action: ItemAction, reference: &str) -> El {
     let c = &s.theme.c;
     row().key(format!("inspector-{action:?}"))
-        .w((WIDTH - 8.0) / ACTIONS_PER_ROW as f32)
+        .w_frac(1.0 / ACTIONS_PER_ROW as f32)
         .h(space::ROW_H)
         .px(8.0)
         .items_center()
@@ -289,7 +303,7 @@ fn action_link(s: &State, action: ItemAction, reference: &str) -> El {
         .label(action.label())
         .help(action.help(reference))
         .on_press(move |s: &mut State| s.item_action(action))
-        .child(text(super::chrome::ellipsis(action.label())).font(ty::LABEL).color(c.ink).truncate())
+        .child(Cut::Tail.text(super::chrome::ellipsis(action.label())).font(ty::LABEL).color(c.ink).min_w(0.0).shrink())
 }
 
 fn stand_in_row(s: &State, note: &StandInNote, c: &Colors) -> El {
@@ -311,7 +325,7 @@ fn stand_in_row(s: &State, note: &StandInNote, c: &Colors) -> El {
         .gap(8.0)
         .items_center()
         .child(el().size(8.0, 8.0).radius(radius::FULL).fill(c.warning))
-        .child(text(format!("{}: {}", if note.in_view { "Synthesized 3D" } else { "No 3D model" }, note.package)).font(ty::LABEL).color(c.ink).truncate().shrink().min_w(0.0));
+        .child(Cut::Middle.text(format!("{}: {}", if note.in_view { "Synthesized 3D" } else { "No 3D model" }, note.package)).font(ty::LABEL).color(c.ink).shrink().min_w(0.0));
     let estimated = note.height_estimated.then(|| row().h(space::ROW_H).pl(16.0).items_center().child(text("Estimated height").font(ty::LABEL).color(c.ink)));
     let highlight = row()
         .h(space::ROW_H)
@@ -367,7 +381,7 @@ fn selected_group(s: &State) -> Option<(usize, kelvin_engine::geom::V2)> {
     Some((count, lo))
 }
 
-fn kv_row(s: &State, label: &str, shown: String, unit: Option<&'static str>, c: &Colors) -> El {
+fn kv_row(label: &str, shown: String, unit: Option<&'static str>, c: &Colors) -> El {
     let value = match unit {
         Some(unit) => row().gap(4.0).items_center().child(text(shown).font(ty::FIGURE).color(c.ink)).child(text(unit.to_owned()).font(ty::LABEL).color(c.ink_muted)),
         None => text(shown).font(ty::FIGURE).color(c.ink),
@@ -378,7 +392,7 @@ fn kv_row(s: &State, label: &str, shown: String, unit: Option<&'static str>, c: 
         .px(space::ROW_PAD)
         .gap(8.0)
         .items_center()
-        .child(text(label.to_owned()).font(ty::LABEL).color(c.ink_muted).w(NAME_WIDTH).shrink().max_lines(1).truncate())
+        .child(Cut::Tail.text(label.to_owned()).font(ty::LABEL).color(c.ink_muted).w_frac(0.5).max_w(NAME_WIDTH).shrink().max_lines(1))
         .child(value)
 }
 
@@ -406,9 +420,9 @@ fn group_section(s: &State, c: &Colors) -> Option<El> {
             .w_full()
             .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
             .child(group_label(c, "Group"))
-            .child(kv_row(s, "Members", count.to_string(), None, c))
-            .child(kv_row(s, "Origin X", x, Some(xu), c))
-            .child(kv_row(s, "Origin Y", y, Some(yu), c))
+            .child(kv_row("Members", count.to_string(), None, c))
+            .child(kv_row("Origin X", x, Some(xu), c))
+            .child(kv_row("Origin Y", y, Some(yu), c))
             .child(row().px(8.0).py(8.0).child(done)),
     )
 }
@@ -438,7 +452,7 @@ pub fn view(s: &State, sel: &Selection) -> El {
             .items_center()
             .fill(c.well)
             .child(text("Editing in").font(ty::LABEL).color(c.ink_muted))
-            .child(text(title).font(ty::LABEL).color(c.ink).min_w(0.0).truncate())
+            .child(Cut::Middle.text(title).font(ty::LABEL).color(c.ink).min_w(0.0))
     });
     panel(c)
         .key("inspector")

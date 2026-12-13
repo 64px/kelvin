@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 common/dialogs/panel_setup_severities.cpp.
 
+use crate::shell::chrome::Cut;
 use rune::{El, GrowthSpec, col, row, text};
 use rune_kit::{Kit, SegmentedControl};
 use serde_json::{Map, Value, json};
@@ -104,7 +105,7 @@ fn rule_row(s: &State, k: &Kit, rule: &Rule, index: usize) -> El {
             .h(ROW_H)
             .gap(12.0)
             .items_center()
-            .child(text(rule.title.clone()).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0).max_lines(1).truncate())
+            .child(Cut::Tail.text(rule.title.clone()).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0).max_lines(1))
             .child(choice),
     )
 }

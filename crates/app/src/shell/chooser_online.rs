@@ -1,3 +1,4 @@
+use crate::shell::chrome::Cut;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
@@ -316,13 +317,13 @@ fn line(s: &State, chooser: &Chooser, at: usize) -> El {
 }
 
 fn words(value: String, color: rune::Color) -> El {
-    el().grow(1.0).min_w(0.0).child(text(value).font(ty::LABEL).color(color).truncate())
+    el().grow(1.0).min_w(0.0).child(Cut::Middle.text(value).font(ty::LABEL).color(color))
 }
 
 fn offer(c: &Colors, base: El, label: String, hint: &str) -> El {
     base.label(label.clone())
         .child(icon(&icons::PACKAGE, 14.0).color(c.ink_muted))
-        .child(el().grow(1.0).min_w(0.0).child(text(label).font(ty::LABEL_STRONG).color(c.ink).truncate()))
+        .child(el().grow(1.0).min_w(0.0).child(Cut::Middle.text(label).font(ty::LABEL_STRONG).color(c.ink)))
         .child(text(hint.to_owned()).font(ty::LABEL).color(c.ink_muted))
 }
 

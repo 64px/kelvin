@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 pcb_calculator/calculator_panels/panel_electrical_spacing_ipc2221.cpp.
 
+use crate::shell::chrome::Cut;
 use kelvin_engine::core::Engine;
 use kelvin_engine::settings::pcb_calculator_settings::PcbCalculatorSettings;
 use rune::{El, col, el, row, text};
@@ -78,7 +79,7 @@ fn cell(content: String, width: f32, strong: bool, s: &State) -> El {
         .h(space::ROW_H)
         .px(8.0)
         .items_center()
-        .child(text(content).font(if strong { ty::LABEL_STRONG } else { ty::FIGURE }).color(if strong { c.ink_muted } else { c.ink }).truncate())
+        .child(Cut::Tail.text(content).font(if strong { ty::LABEL_STRONG } else { ty::FIGURE }).color(if strong { c.ink_muted } else { c.ink }))
 }
 
 fn view(s: &State, calculator: &Calculator, form: &Form) -> El {

@@ -3,7 +3,7 @@
 use kelvin_engine::font::strings::{EscapeContext, escape_string};
 use kelvin_engine::libeval::numeric::NumericEvaluator;
 use kelvin_engine::libeval::units::{EdaDataType, EdaUnits, IuScale, PCB_IU_SCALE, SCH_IU_SCALE, double_value_from_string_units, format_g};
-use kelvin_engine::properties::units::{get_text, string_from_value, value_from_string};
+use kelvin_engine::properties::units::{string_from_value, value_from_string};
 use kelvin_engine::properties::value::Rgba;
 use kelvin_engine::properties::{Display, PropError, Property as Prop, Value, ValueKind};
 use kelvin_engine::sch::common::unescape_string;
@@ -45,15 +45,6 @@ fn data_type(display: Display) -> EdaDataType {
     if display == Display::Area { EdaDataType::Area } else { EdaDataType::Distance }
 }
 
-fn with_label(figure: String, units: EdaUnits, data: EdaDataType) -> String {
-    if figure.is_empty() {
-        return figure;
-    }
-    let label = get_text(units, data);
-    let label = label.trim_start();
-    if matches!(units, EdaUnits::Degrees | EdaUnits::Percent) { format!("{figure}{label}") } else { format!("{figure} {label}") }
-}
-
 fn decidegrees(display: Display) -> f64 {
     if display == Display::Decidegree { 10.0 } else { 1.0 }
 }
@@ -69,13 +60,13 @@ pub fn field_text(prop: &Prop, value: &Value, doc: Doc) -> String {
         Display::Size | Display::Coord | Display::Area => {
             let data = data_type(prop.display);
             let shown = doc.origin.filter(|_| prop.display == Display::Coord).map_or(n, |origin| origin.to_display(n, prop.coord));
-            with_label(string_from_value(doc.scale(), doc.units, shown, false, data), doc.units, data)
+            string_from_value(doc.scale(), doc.units, shown, false, data)
         }
         Display::Degree | Display::Decidegree => {
             let degrees = if matches!(value, Value::Angle(_)) { n } else { n / decidegrees(prop.display) };
-            with_label(string_from_value(doc.scale(), EdaUnits::Degrees, degrees, false, EdaDataType::Distance), EdaUnits::Degrees, EdaDataType::Distance)
+            super::super::model::field_angle(degrees)
         }
-        Display::Time => with_label(string_from_value(doc.scale(), EdaUnits::Ps, n, false, EdaDataType::Distance), EdaUnits::Ps, EdaDataType::Distance),
+        Display::Time => string_from_value(doc.scale(), EdaUnits::Ps, n, false, EdaDataType::Time),
         Display::Ratio => format_g(n, 6),
         Display::Net | Display::Default => match value {
             Value::Double(v) | Value::OptDouble(Some(v)) => trimmed(*v),
@@ -210,14 +201,14 @@ mod tests {
         let shifted = Doc { origin, ..MM };
         let position_x = Prop { name: "Position X", kind: ValueKind::Int, display: Display::Coord, coord: CoordType::AbsX, ..D };
         let position_y = Prop { name: "Position Y", coord: CoordType::AbsY, ..position_x };
-        assert_eq!(field_text(&position_x, &Value::Int(12_500_000), MM), "12.5 mm");
-        assert_eq!(field_text(&position_x, &Value::Int(12_500_000), shifted), "-2.5 mm");
-        assert_eq!(field_text(&position_y, &Value::Int(23_000_000), shifted), "3 mm");
+        assert_eq!(field_text(&position_x, &Value::Int(12_500_000), MM), "12.5");
+        assert_eq!(field_text(&position_x, &Value::Int(12_500_000), shifted), "-2.5");
+        assert_eq!(field_text(&position_y, &Value::Int(23_000_000), shifted), "3");
         assert_eq!(parse(&position_x, "-2.5", shifted), Ok(Value::Int(12_500_000)));
         assert_eq!(parse(&position_y, "3", shifted), Ok(Value::Int(23_000_000)));
         assert_eq!(parse(&position_x, "-2.5", MM), Ok(Value::Int(-2_500_000)));
         let size = prop(ValueKind::Int, Display::Size);
-        assert_eq!(field_text(&size, &Value::Int(12_500_000), shifted), "12.5 mm");
+        assert_eq!(field_text(&size, &Value::Int(12_500_000), shifted), "12.5");
     }
 
     #[test]
@@ -234,12 +225,12 @@ mod tests {
         assert_eq!(parse(&prop(ValueKind::OptInt, Display::Size), " ", MM), Ok(Value::OptInt(None)));
         assert_eq!(parse(&width, "50", SCH_MILS), Ok(Value::Int(12_700)));
     }),
-            ("editor_text_carries_the_unit_label", || {
+            ("editor_text_leaves_the_unit_to_the_trailing_label", || {
         let width = prop(ValueKind::Int, Display::Size);
-        assert_eq!(field_text(&width, &Value::Int(250_000), MM), "0.25 mm");
-        assert_eq!(field_text(&width, &Value::Int(12_700), SCH_MILS), "50 mils");
-        assert_eq!(field_text(&prop(ValueKind::Double, Display::Degree), &Value::Double(90.0), MM), "90\u{b0}");
-        assert_eq!(field_text(&prop(ValueKind::Int, Display::Decidegree), &Value::Int(900), MM), "90\u{b0}");
+        assert_eq!(field_text(&width, &Value::Int(250_000), MM), "0.25");
+        assert_eq!(field_text(&width, &Value::Int(12_700), SCH_MILS), "50");
+        assert_eq!(field_text(&prop(ValueKind::Double, Display::Degree), &Value::Double(90.0), MM), "90");
+        assert_eq!(field_text(&prop(ValueKind::Int, Display::Decidegree), &Value::Int(900), MM), "90");
         assert_eq!(field_text(&prop(ValueKind::OptInt, Display::Size), &Value::OptInt(None), MM), "");
     }),
             ("angles_scale_to_the_property", || {

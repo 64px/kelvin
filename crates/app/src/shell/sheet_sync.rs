@@ -2,12 +2,13 @@
 // sheet, with the hierarchical labels that have no sheet pin, the sheet pins that have no label, and the pairs; the
 // buttons change the design at once.
 
+use crate::shell::chrome::Cut;
 use std::collections::BTreeSet;
 
 use kelvin_engine::core::Call;
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::sch::screen::SchItem;
-use rune::{Cursor, El, ScrollSpec, col, el, row, spacer, text};
+use rune::{Cursor, El, col, el, row, spacer, text};
 use serde_json::{Value, json};
 
 use super::State;
@@ -301,11 +302,11 @@ fn pair_list(s: &State, pairs: &[Pair], on: &BTreeSet<usize>) -> El {
             .fill(if lit { c.accent_wash } else { rune::Color::TRANSPARENT })
             .hover(c.hover).press(c.pressed)
             .on_press(move |s: &mut State| toggle_pair(s, i))
-            .child(el().grow(1.0).min_w(0.0).child(text(pair.label.text.clone()).font(if lit { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).truncate()))
+            .child(el().grow(1.0).min_w(0.0).child(Cut::Middle.text(pair.label.text.clone()).font(if lit { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink)))
             .child(text(pair.label.shape.replace('_', " ")).font(ty::LABEL).color(c.ink_muted))
     });
-    let empty = pairs.is_empty().then(|| text("None").font(ty::LABEL).color(c.ink_muted));
-    col().grow(1.0).min_w(0.0).gap(4.0).child(text("Matching sheet pins and hierarchical labels".to_owned()).font(ty::LABEL_STRONG).color(c.ink)).child(col().h(96.0).scroll(ScrollSpec { stick_bottom: false }).gap(2.0).children(rows).children(empty))
+    let empty = pairs.is_empty().then(|| text("No matching sheet pins. Connect a pin and its label, then synchronize.").wrap().font(ty::LABEL).color(c.ink_muted));
+    col().grow(1.0).min_w(0.0).gap(4.0).child(text("Matching sheet pins and hierarchical labels".to_owned()).font(ty::LABEL_STRONG).color(c.ink)).child(crate::shell::chrome::scrolled(col().h(96.0)).gap(2.0).children(rows).children(empty))
 }
 
 fn list(s: &State, title: &str, entries: &[Entry], on: &BTreeSet<usize>, labels: bool) -> El {
@@ -327,11 +328,11 @@ fn list(s: &State, title: &str, entries: &[Entry], on: &BTreeSet<usize>, labels:
             .fill(if lit { c.accent_wash } else { rune::Color::TRANSPARENT })
             .hover(c.hover).press(c.pressed)
             .on_press(move |s: &mut State| if labels { toggle_label(s, i) } else { toggle_pin(s, i) })
-            .child(el().grow(1.0).min_w(0.0).child(text(entry.text.clone()).font(if lit { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).truncate()))
+            .child(el().grow(1.0).min_w(0.0).child(Cut::Middle.text(entry.text.clone()).font(if lit { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink)))
             .child(text(entry.shape.replace('_', " ")).font(ty::LABEL).color(c.ink_muted))
     });
-    let empty = entries.is_empty().then(|| text("None").font(ty::LABEL).color(c.ink_muted));
-    col().grow(1.0).min_w(0.0).gap(4.0).child(text(title.to_owned()).font(ty::LABEL_STRONG).color(c.ink)).child(col().h(132.0).scroll(ScrollSpec { stick_bottom: false }).gap(2.0).children(rows).children(empty))
+    let empty = entries.is_empty().then(|| text(if labels { "No unmatched labels." } else { "No unmatched sheet pins." }).wrap().font(ty::LABEL).color(c.ink_muted));
+    col().grow(1.0).min_w(0.0).gap(4.0).child(text(title.to_owned()).font(ty::LABEL_STRONG).color(c.ink)).child(crate::shell::chrome::scrolled(col().h(132.0)).gap(2.0).children(rows).children(empty))
 }
 
 pub fn view(s: &State, window: [f32; 2]) -> Option<El> {

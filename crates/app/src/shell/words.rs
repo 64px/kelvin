@@ -149,7 +149,7 @@ pub(crate) fn field_note(names: &Names, message: &str) -> String {
 
 const BACKUP_FAILED: &str = "Kelvin could not write its backup";
 
-fn io_reason(reason: &str) -> String {
+pub(super) fn io_reason(reason: &str) -> String {
     if reason.starts_with(BACKUP_FAILED) {
         return reason.trim_end_matches('.').to_owned();
     }

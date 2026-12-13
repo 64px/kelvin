@@ -1,3 +1,4 @@
+use crate::shell::chrome::Cut;
 use std::path::PathBuf;
 
 use kelvin_engine::project::user_settings_dir;
@@ -173,7 +174,7 @@ fn differs_note(s: &State, c: &Colors) -> El {
 fn differs_list(s: &State, e: &Editor) -> El {
     let c = &s.theme.c;
     let filter = e.filter.text.trim().to_lowercase();
-    let mono = |t: String, c: &Colors| el().w(KEY_W).child(text(t).font(ty::MONO).color(c.ink).max_lines(1).truncate());
+    let mono = |t: String, c: &Colors| el().w(KEY_W).child(crate::shell::chrome::cut(text(t.clone()).font(ty::MONO).color(c.ink).max_lines(1), &t, crate::shell::chrome::Cut::Tail));
     let shown = |caps: &[String]| if caps.is_empty() { "None".to_owned() } else { caps.join("+") };
     let rows = differing(&s.keymap)
         .into_iter()
@@ -184,7 +185,7 @@ fn differs_list(s: &State, e: &Editor) -> El {
                 .px(24.0)
                 .gap(12.0)
                 .items_center()
-                .child(el().w(COMMAND_W).child(text(s.tr(&d.label).to_owned()).font(ty::BODY).color(c.ink).max_lines(1).truncate().help_when_truncated(s.tr(&d.label).to_owned())))
+                .child(el().w(COMMAND_W).child(crate::shell::chrome::cut(text(s.tr(&d.label).to_owned()).font(ty::BODY).color(c.ink).max_lines(1), s.tr(&d.label), crate::shell::chrome::Cut::Tail)))
                 .child(mono(shown(&d.yours), c))
                 .child(mono(shown(&d.kicads), c));
             col().key(format!("diff-{}", d.id))
@@ -192,7 +193,7 @@ fn differs_list(s: &State, e: &Editor) -> El {
                 .children((!d.reason.is_empty()).then(|| row().px(24.0).pb(8.0).child(text(d.reason.to_owned()).font(ty::LABEL).color(c.ink_muted))))
         })
         .collect::<Vec<_>>();
-    col().key("hotkey-differs").px(0.0).grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).children(rows)
+    crate::shell::chrome::scrolled(col().key("hotkey-differs").px(0.0).grow(1.0).min_h(0.0)).children(rows)
 }
 
 fn filter(e: &Editor, c: &Colors) -> El {
@@ -301,15 +302,15 @@ fn line(s: &State, index: usize) -> El {
                 .px(8.0)
                 .gap(12.0)
                 .items_center()
-                .child(el().w(COMMAND_W).child(text(label.to_owned()).font(ty::BODY).color(c.ink).max_lines(1).truncate()))
-                .child(el().w(KEY_W).child(text(caps).font(ty::MONO).color(c.ink).max_lines(1).truncate()))
+                .child(el().w(COMMAND_W).child(crate::shell::chrome::cut(text(label.to_owned()).font(ty::BODY).color(c.ink).max_lines(1), label, crate::shell::chrome::Cut::Tail)))
+                .child(el().w(KEY_W).child(crate::shell::chrome::cut(text(caps.clone()).font(ty::MONO).color(c.ink).max_lines(1), &caps, crate::shell::chrome::Cut::Tail)))
                 .child(el().w(KEY_W))
                 .child(el().grow(1.0).min_w(0.0))
         }
         Line::Hotkey(i, j) => {
             let [label, key, alt, description] = e.columns((i, j));
             let on = e.selected == Some((i, j));
-            let mono = |t: String| el().w(KEY_W).child(text(t).font(ty::MONO).color(c.ink).max_lines(1).truncate());
+            let mono = |t: String| el().w(KEY_W).child(Cut::Tail.text(t).font(ty::MONO).color(c.ink).max_lines(1));
             let action_name = e.store.actions[e.store.get_sections()[i].hot_keys[j].actions[0]].action.name;
             let also = also_names(s, action_name);
             let also = (!also.is_empty()).then(|| format!("Also: {}", also.join(", ")));
@@ -336,7 +337,7 @@ fn line(s: &State, index: usize) -> El {
                     }
                     start_capture(s, tx, false);
                 })
-                .child(el().w(COMMAND_W).child(text(label).font(ty::BODY).color(c.ink).max_lines(1).truncate()))
+                .child(el().w(COMMAND_W).child(Cut::Tail.text(label).font(ty::BODY).color(c.ink).max_lines(1)))
                 .child(mono(key))
                 .child(mono(alt))
                 .child(el().grow(1.0).min_w(0.0).child(text(description.clone()).font(ty::LABEL).color(c.ink_muted).max_lines(1).truncate().help_when_truncated(description.clone())));
@@ -367,7 +368,7 @@ fn list(e: &Editor) -> El {
             line,
         )
         .virtual_rows_version(version);
-    col().key("hotkey-list").px(8.0).grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).child(rows)
+    crate::shell::chrome::scrolled(col().key("hotkey-list").px(8.0).grow(1.0).min_h(0.0)).child(rows)
 }
 
 fn row_actions(e: &Editor, t: &crate::theme::Theme) -> El {
@@ -587,7 +588,7 @@ pub fn scene_conflict(s: &mut State) {
     if let Some(e) = editor(s)
         && let Some(at) = e.selected
     {
-        e.edit_item(at, kelvin_engine::action::hotkeys_basic::key_code_from_key_name("Ctrl+S"), false);
+        e.edit_item(at, kelvin_engine::action::hotkeys_basic::MD_CTRL + 'S' as i32, false);
     }
 }
 

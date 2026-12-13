@@ -20,6 +20,9 @@ mod bom;
 mod import;
 mod import_board;
 mod job_run;
+mod mode_chip;
+pub mod net_name;
+pub(crate) mod progress;
 mod plot;
 mod plot_board;
 mod print_board;
@@ -29,6 +32,8 @@ mod attach;
 pub(crate) use attach::benchmark::serve as benchmark_host;
 pub(crate) mod checks;
 pub(crate) mod chrome;
+pub(crate) mod home;
+pub(crate) mod path_field;
 #[path = "../gerbview/mod.rs"]
 pub(crate) mod gerbview;
 mod api_actions;
@@ -60,6 +65,8 @@ mod sch_highlight;
 mod edit_tail;
 pub(crate) mod engine_away;
 pub(crate) mod words;
+pub(crate) mod names;
+pub(crate) mod explain;
 pub(crate) mod workspace;
 pub use engine_away::{holds, holds_input};
 mod history;
@@ -504,6 +511,7 @@ pub struct Ui {
     Window pub next_toast: u64,
     Window pub now: f64,
     Window pub status_flash: Option<(status_flash::Field, f64)>,
+    Window pub ring: Option<([f32; 2], f64)>,
     Window pub feedback: Box<feedback::Feedback>,
     Tab pub marquee: Option<[f32; 4]>,
     Window pub by_key: bool,
@@ -821,6 +829,7 @@ impl State {
                 next_toast: 1,
                 now: 0.0,
                 status_flash: None,
+                ring: None,
                 feedback: Box::default(),
                 marquee: None,
                 by_key: false,
@@ -1888,7 +1897,7 @@ impl State {
     }
 
     fn history(&mut self, redo: bool) {
-        if self.send_history_away(redo) {
+        if (!redo && self.restore_marker()) || self.send_history_away(redo) {
             return;
         }
         let applied = self.history_apply(redo);
@@ -2701,7 +2710,7 @@ impl State {
                 if polar {
                     let [dx, dy] = shown.to_display_rel([(w[0] - f64::from(origin.x)) * unit_nm * mirror, (w[1] - f64::from(origin.y)) * unit_nm]);
                     let theta = (-dy).atan2(dx).to_degrees();
-                    format!("X {x}  Y {y}  {unit}  r {}  theta {theta:.3}", length(dx.hypot(dy).round() as i64, units).0)
+                    format!("X {x}  Y {y}  {unit}  r {}  theta {}", length(dx.hypot(dy).round() as i64, units).0, model::angle_text(theta))
                 } else if origin != V2::ZERO {
                     let [dx, dy] = shown.to_display_rel([(w[0] * unit_nm - f64::from(origin.x) * unit_nm) * mirror, w[1] * unit_nm - f64::from(origin.y) * unit_nm]);
                     format!("X {x}  Y {y}  {unit}  dx {}  dy {}", length(dx.round() as i64, units).0, length(dy.round() as i64, units).0)
@@ -2824,19 +2833,13 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if !modal_open(s) && !s.confirm.is_open() && let Some(taken) = crate::vcs::compare::on_key(s, ev, tx) {
         return taken;
     }
-    if palette::menu::bar_key(s, ev, tx) {
-        return true;
-    }
+    if palette::menu::bar_key(s, ev, tx) { return true; }
     s.finish_edit();
     if !key_beside_rebuild(s, ev, tx) {
         s.finish_board_rebuild();
     }
-    if confirm::on_key(s, ev, tx) {
-        return true;
-    }
-    if s.first_run.is_some() {
-        return crate::first_run::on_key(s, ev, tx);
-    }
+    if confirm::on_key(s, ev, tx) { return true; }
+    if s.first_run.is_some() { return crate::first_run::on_key(s, ev, tx); }
     if s.ui.feedback.history_open && ev.key == rune::Key::Escape {
         history::close(s);
         return true;
@@ -2871,11 +2874,9 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     }
     s.auto_repeat.released();
-    if !palette::blocks_canvas_keys(s, tx) && !modal && ev.key != rune::Key::Escape && s.auto_repeat.stale(&ev.key, tools::now_ms() as i64) {
-        return true;
-    }
-    if !palette::blocks_canvas_keys(s, tx) && !modal && tools::on_key(s, ev, tx) {
-        return true;
+    if !palette::blocks_canvas_keys(s, tx) && !modal {
+        if ev.key != rune::Key::Escape && s.auto_repeat.stale(&ev.key, tools::now_ms() as i64) { return true; }
+        if tools::on_key(s, ev, tx) { return true; }
     }
     let candidates = s.keymap.actions(ev, tx, s.area());
     let Some(a) = candidates.iter().copied().find(|a| palette::disabled(s, &palette::Target::Command(*a)).is_none()).or_else(|| candidates.first().copied()) else { return false };
@@ -3085,6 +3086,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         return drawing_sheet_editor::view(s, cx);
     }
     s.reduced_motion.set(cx.is_reduced_motion());
+    crate::theme::motion::set_reduced(cx.is_reduced_motion());
     let system_dark = cx.system_dark();
     if s.system_dark.replace(Some(system_dark)) != Some(system_dark)
         && s.follow_system
@@ -3094,7 +3096,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
     cx.help_look(crate::theme::help_look(&s.theme));
     cx.web_focus();
-    cx.focus_ring(2.0, 1.0, s.theme.c.accent);
+    cx.focus_ring(2.0, 1.0, s.theme.c.focus_ring);
     if !modal_open(s) && !s.confirm.is_open() && let Some(compare) = crate::vcs::compare::view(s, cx) {
         return compare;
     }
@@ -3274,17 +3276,6 @@ fn multichannel_scene(s: &mut State, action: &'static str, select_reference: boo
     s.set_selection(reference.into_iter().filter(|_| select_reference).collect());
     s.run(Action::Command(action));
     let _ = std::fs::remove_dir_all(&dir);
-}
-
-fn paste_special_scene(s: &mut State) {
-    let path = std::path::Path::new(crate::test_ref::demo("pic_programmer/pic_programmer.kicad_pro"));
-    let Ok(opened) = open::open(path, s.look(), None) else { return };
-    s.install(opened);
-    s.set_view(View::Board);
-    select_footprints(s, &["U1"]);
-    if let Some(text) = s.selection_text_at(None) {
-        s.open_paste_special(&text, None);
-    }
 }
 
 fn board_fields_scene(s: &mut State, edited: bool) {

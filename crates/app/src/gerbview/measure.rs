@@ -79,7 +79,7 @@ impl State {
         let distance = (dx as f64).hypot(dy as f64).round() as i64;
         let angle = (dy as f64).atan2(dx as f64).to_degrees();
         let (d, unit) = length(distance, units);
-        m.text.set(format!("D {d} {unit}   \u{394}X {}   \u{394}Y {}   {angle:.1}\u{b0}", length(dx, units).0, length(dy, units).0));
+        m.text.set(format!("D {d} {unit}   \u{394}X {}   \u{394}Y {}   {}", length(dx, units).0, length(dy, units).0, crate::shell::model::angle_text(angle)));
         let end = m.end;
         self.draw_ruler(Some((origin, end)));
     }

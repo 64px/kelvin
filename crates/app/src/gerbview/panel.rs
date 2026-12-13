@@ -1,7 +1,7 @@
-use rune::{Color, Cursor, El, ScrollSpec, col, el, icon, row, spacer, text};
+use rune::{Color, Cursor, El, col, el, icon, row, spacer, text};
 use rune_kit::glyphs;
 
-use super::super::chrome::{caps, face, glide, hovered, icon_button, panel, pill, swap, weighted};
+use super::super::chrome::{Cut, caps, face, glide, hovered, icon_button, panel, pill, swap, weighted};
 use super::super::keymap::Action;
 use super::super::layers_panel::disclosure;
 use super::super::stage::{notice, slot};
@@ -185,7 +185,7 @@ fn page_rows(s: &State) -> Vec<El> {
 fn highlight_row(s: &State) -> Option<El> {
     let c = &s.theme.c;
     let h = &s.gerbview.highlight;
-    let what = [("Net", h.net.clone()), ("Component", h.component.clone()), ("Attribute", h.attribute.clone()), ("D code", if h.dcode > 0 { format!("D{}", h.dcode) } else { String::new() })];
+    let what = [("Net", crate::shell::net_name::display_net(&h.net)), ("Component", h.component.clone()), ("Attribute", h.attribute.clone()), ("D code", if h.dcode > 0 { format!("D{}", h.dcode) } else { String::new() })];
     let shown: Vec<String> = what.into_iter().filter(|(_, v)| !v.is_empty()).map(|(k, v)| format!("{k} {v}")).collect();
     (!shown.is_empty()).then(|| {
         row().key("gerber-highlight")
@@ -195,7 +195,7 @@ fn highlight_row(s: &State) -> Option<El> {
             .gap(8.0)
             .items_center()
             .child(text("Highlight").font(ty::LABEL).color(c.ink_muted))
-            .child(el().grow(1.0).min_w(0.0).child(text(shown.join(", ")).font(ty::LABEL_STRONG).color(c.ink).truncate()))
+            .child(el().grow(1.0).min_w(0.0).child(Cut::Middle.text(shown.join(", ")).font(ty::LABEL_STRONG).color(c.ink)))
             .child(icon_button(c, "gerber-highlight-clear".into(), &glyphs::CLOSE, 24.0, false).help("Clear Highlight").help_keys(s.keymap.caps(Action::GerbHighlightClear)).on_press(|s: &mut State| s.run(Action::GerbHighlightClear)))
     })
 }
@@ -236,7 +236,7 @@ pub fn view(s: &State, room: f32) -> El {
         .collect();
     let fixed = space::CONTROL + if switch.is_some() { space::ROW_H + 4.0 } else { 0.0 } + footer.len() as f32 * space::ROW_H + 8.0;
     let list = col().key("gerber-rows").px(4.0).pb(4.0).child(glide(List::Gerbers, hover, space::ROW_H, count, rows, c));
-    let list = list.max_h((room - fixed).max(space::ROW_H)).scroll(ScrollSpec { stick_bottom: false });
+    let list = crate::shell::chrome::scrolled(list.max_h((room - fixed).max(space::ROW_H)));
     panel(c)
         .key("gerber-layers")
         .w_full()

@@ -1,14 +1,14 @@
 // Port of KiCad 10.0.8 eeschema/dialogs/dialog_lib_symbol_properties_base.cpp: the tabs, fields grid and buttons of the dialog in Kelvin's look.
 
-use rune::{El, ScrollSpec, col, el, row, text};
+use rune::{El, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, SegmentedControl, TextInput};
 
 use super::fields;
 use super::{ATTRIBUTES, BODY, LibProperties, POWER, TITLE, Tab};
 use crate::shell::State;
-use crate::shell::chrome::group_label;
+use crate::shell::chrome::{Cut, group_label};
 use crate::shell::dialog_shell;
-use crate::theme::{Colors, radius, space, text as ty};
+use crate::theme::{Colors, space, text as ty};
 use kelvin_engine::sch::connectivity::design::letter_sub_reference;
 
 const WIDTH: f32 = 1240.0;
@@ -68,7 +68,7 @@ fn general(p: &LibProperties, c: &Colors) -> El {
 fn field_row(p: &LibProperties, c: &Colors, at: usize) -> El {
     let draft = &p.fields[at];
     let name: El = if draft.mandatory {
-        row().w(fields_w::NAME).shrink().items_center().px(space::ROW_PAD).child(text(draft.name.text.clone()).font(ty::LABEL).color(c.ink).truncate())
+        row().w(fields_w::NAME).shrink().items_center().px(space::ROW_PAD).child(Cut::Middle.text(draft.name.text.clone()).font(ty::LABEL).color(c.ink))
     } else {
         input(p, &draft.name, format!("libprops-field-name-{at}"), "Field name", Some(fields_w::NAME), move |s| fields::name_edit(s, at))
     };
@@ -126,7 +126,7 @@ fn fields_tab(p: &LibProperties, c: &Colors) -> El {
             Some(width) => row().w(width).shrink(),
             None => row().grow(1.0).min_w(120.0),
         };
-        cell.child(text(title.to_owned()).font(ty::MICRO).color(c.ink_muted).truncate())
+        cell.child(Cut::Middle.text(title.to_owned()).font(ty::MICRO).color(c.ink_muted))
     };
     let heads = row()
         .h(28.0)
@@ -145,7 +145,7 @@ fn fields_tab(p: &LibProperties, c: &Colors) -> El {
         .child(head("Rotated", Some(fields_w::FLAG)))
         .child(head(&format!("Size ({})", p.length_unit()), Some(fields_w::SIZE)))
         .child(el().w(fields_w::ACTIONS).shrink());
-    let rows = col().key("libprops-fields").grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).children((0..p.fields.len()).map(|at| field_row(p, c, at)));
+    let rows = crate::shell::chrome::scrolled(col().key("libprops-fields").grow(1.0).min_h(0.0)).children((0..p.fields.len()).map(|at| field_row(p, c, at)));
     let add = row()
         .h(48.0)
         .px(12.0)
@@ -215,11 +215,11 @@ fn units(p: &LibProperties, c: &Colors) -> El {
 
 fn tab_body(s: &State, p: &LibProperties, c: &Colors) -> El {
     match p.tab {
-        Tab::General => col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(general(p, c)),
+        Tab::General => crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(general(p, c)),
         Tab::Fields => fields_tab(p, c),
-        Tab::Units => col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(units(p, c)),
-        Tab::Filters => col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(list(p, c, "filters", &p.filters, "Footprint filter", super::filter_edit, "Add filter", Some("A filter limits the footprints that the chooser offers for this symbol. * and ? match.")).child(el())),
-        Tab::Jumpers => col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(
+        Tab::Units => crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(units(p, c)),
+        Tab::Filters => crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(list(p, c, "filters", &p.filters, "Footprint filter", super::filter_edit, "Add filter", Some("A filter limits the footprints that the chooser offers for this symbol. * and ? match.")).child(el())),
+        Tab::Jumpers => crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(
             col().child(row().px(24.0).py(12.0).child(flag(p, p.jumpers, "All pins with duplicate numbers are jumpers", "libprops-jumpers", false, |s| s.lib_properties_flip("jumpers")))).child(list(
                 p,
                 c,
@@ -272,7 +272,7 @@ pub fn view(s: &State, p: &LibProperties, window: [f32; 2]) -> El {
         error,
         extra: Vec::new(),
         cancel: Some(("Cancel", State::close_lib_properties)),
-        primary: dialog_shell::Primary::Ready { key: "libprops-ok".to_owned(), label: "OK".to_owned(), press: State::lib_properties_ok },
+        primary: dialog_shell::Primary::Ready { key: "libprops-ok".to_owned(), label: "Save properties".to_owned(), press: State::lib_properties_ok },
     };
     dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer)
 }

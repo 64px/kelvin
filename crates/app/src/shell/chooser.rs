@@ -8,7 +8,7 @@ use kelvin_engine::library::{LibraryKind, LibraryManager};
 use kelvin_engine::sch::lib_symbol::{PowerKind, str_num_cmp_ignore_case};
 use kelvin_engine::sch::screen::SchItem;
 use kelvin_render::library::{board_preview, footprint_preview, schematic_preview, symbol_preview};
-use rune::{Cursor, El, Key, ScrollSpec, TextEdit, col, edit_access, el, icon, row, spacer, text, text_input};
+use rune::{Cursor, El, Key, TextEdit, col, edit_access, el, icon, row, spacer, text, text_input};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, glyphs};
 use serde_json::json;
 
@@ -54,6 +54,7 @@ pub struct Chooser {
     pub footprint_drawn: bool,
     pub units_open: Vec<String>,
     pub online: super::chooser_online::Online,
+    pub at: Option<[f32; 2]>,
     previewed: Option<(String, i32, bool)>,
     preview_due: u8,
 }
@@ -72,7 +73,7 @@ pub struct Unfold {
 impl Chooser {
     fn new(power: bool) -> Chooser {
         let start = if power { "power " } else { "" };
-        Chooser { filter: TextEdit::new(start), hits: Vec::new(), total: 0, cursor: 0, power, unfold: None, blocks: None, footprint: String::new(), drawn: false, footprints: false, for_field: None, tab3d: false, expanded: Vec::new(), columns_open: false, keep: false, all_units: true, symbol_status: String::new(), footprint_status: "", footprint_drawn: false, units_open: Vec::new(), online: Default::default(), previewed: None, preview_due: 0 }
+        Chooser { filter: TextEdit::new(start), hits: Vec::new(), total: 0, cursor: 0, power, unfold: None, blocks: None, footprint: String::new(), drawn: false, footprints: false, for_field: None, tab3d: false, expanded: Vec::new(), columns_open: false, keep: false, all_units: true, symbol_status: String::new(), footprint_status: "", footprint_drawn: false, units_open: Vec::new(), online: Default::default(), at: None, previewed: None, preview_due: 0 }
     }
 
     pub fn hit(&self) -> Option<&SearchHit> {
@@ -100,12 +101,16 @@ impl Chooser {
     }
 }
 
+fn show(s: &mut State, chooser: Chooser) {
+    s.chooser = Some(Chooser { at: s.ui.pointer_window, ..chooser });
+}
+
 pub fn open(s: &mut State, power: bool) {
     if s.ui.view != View::Schematic || s.engine.is_none() {
         return;
     }
     tools::selection_tool(s);
-    s.chooser = Some(Chooser::new(power));
+    show(s, Chooser::new(power));
     check_libraries(s, LibraryKind::Symbol);
     search_again(s);
 }
@@ -114,9 +119,7 @@ pub fn open_footprints(s: &mut State) {
     if s.ui.view != View::Board || s.engine.is_none() {
         return;
     }
-    let mut chooser = Chooser::new(false);
-    chooser.footprints = true;
-    s.chooser = Some(chooser);
+    show(s, Chooser { footprints: true, ..Chooser::new(false) });
     check_libraries(s, LibraryKind::Footprint);
     search_again(s);
 }
@@ -125,10 +128,7 @@ pub fn open_for_field(s: &mut State, field: &'static str) {
     if s.engine.is_none() {
         return;
     }
-    let mut chooser = Chooser::new(false);
-    chooser.footprints = true;
-    chooser.for_field = Some(field);
-    s.chooser = Some(chooser);
+    show(s, Chooser { footprints: true, for_field: Some(field), ..Chooser::new(false) });
     check_libraries(s, LibraryKind::Footprint);
     search_again(s);
 }
@@ -161,9 +161,7 @@ pub fn open_blocks(s: &mut State, sheet: bool) {
         return;
     }
     tools::selection_tool(s);
-    let mut chooser = Chooser::new(false);
-    chooser.blocks = Some(Blocks { sheet, pool });
-    s.chooser = Some(chooser);
+    show(s, Chooser { blocks: Some(Blocks { sheet, pool }), ..Chooser::new(false) });
     search_again(s);
 }
 
@@ -207,9 +205,7 @@ pub fn open_unfold(s: &mut State) {
         return;
     }
     tools::selection_tool(s);
-    let mut chooser = Chooser::new(false);
-    chooser.unfold = Some(Unfold { bus, at, members });
-    s.chooser = Some(chooser);
+    show(s, Chooser { unfold: Some(Unfold { bus, at, members }), ..Chooser::new(false) });
     search_again(s);
 }
 
@@ -697,11 +693,11 @@ fn rows(s: &State, chooser: &Chooser, body_max: f32) -> El {
             .on_press(move |s: &mut State| pick(s, Some(i)));
         let base = if chooser.browsing() { base.on_secondary_press(|s: &mut State, at, _| super::palette::menu::open_tree_menu(s, [at.x, at.y], None, None)) } else { base };
         if header {
-            return base.cursor(Cursor::Default).child(el().grow(1.0).min_w(0.0).child(text(hit.name.clone()).font(ty::LABEL_STRONG).color(c.ink_muted).truncate()));
+            return base.cursor(Cursor::Default).child(el().grow(1.0).min_w(0.0).child(super::chrome::Cut::Middle.text(hit.name.clone()).font(ty::LABEL_STRONG).color(c.ink_muted)));
         }
         if library {
             let chevron = icon(if hit.pins == 1 { &glyphs::CHEVRON_DOWN } else { &glyphs::CARET_RIGHT }, 12.0).color(c.ink_muted);
-            return base.child(chevron).child(el().grow(1.0).min_w(0.0).child(text(hit.name.clone()).font(ty::LABEL_STRONG).color(c.ink).truncate()));
+            return base.child(chevron).child(el().grow(1.0).min_w(0.0).child(super::chrome::Cut::Middle.text(hit.name.clone()).font(ty::LABEL_STRONG).color(c.ink)));
         }
         let units = if chooser.symbols() { s.engine.as_ref().map_or(0, |engine| units_of(engine.libraries(), hit)) } else { 0 };
         let lead = chooser.symbols().then(|| {
@@ -727,7 +723,7 @@ fn rows(s: &State, chooser: &Chooser, body_max: f32) -> El {
         base.pl(if member || chooser.grouped() { 28.0 } else { 8.0 })
             .children(lead)
             .child(el().w(if chooser.unfold.is_some() { 130.0 } else { 200.0 }).child(marked_name(&hit.name, &chooser.filter.text, c).font(if lit { ty::LABEL_STRONG } else { ty::LABEL }).truncate_middle().help_when_truncated(hit.name.clone())))
-            .child(el().grow(1.0).min_w(0.0).child(text(if chooser.unfold.is_some() || (with_description && (member || !chooser.browsing())) { described(hit, repeated.contains(hit.name.as_str())) } else if member { String::new() } else { hit.library.clone() }).font(ty::LABEL).color(c.ink_muted).truncate()))
+            .child(el().grow(1.0).min_w(0.0).child(super::chrome::Cut::Tail.text(if chooser.unfold.is_some() || (with_description && (member || !chooser.browsing())) { described(hit, repeated.contains(hit.name.as_str())) } else if member { String::new() } else { hit.library.clone() }).font(ty::LABEL).color(c.ink_muted)))
             .children(count)
     });
     let header = header_on.then(|| {
@@ -975,8 +971,8 @@ pub fn view(s: &State, window_h: f32) -> Option<El> {
             .fill(c.raised).radius(radius::SHEET).border(0.5, c.edge).shadow(24.0, 64.0, c.shadow)
             .role("region").label(title).child(head).child(field)
             .child(row().grow(1.0).min_h(0.0).gap(16.0).items_start()
-                .child(col().grow(1.0).min_w(0.0).max_h(room).scroll(ScrollSpec { stick_bottom: false }).child(rows(s, chooser, room)).child(detail(s, chooser)))
-                .child(col().max_h(room).scroll(ScrollSpec { stick_bottom: false }).child(preview(s, chooser))));
+                .child(crate::shell::chrome::scrolled(col().grow(1.0).min_w(0.0).max_h(room)).child(rows(s, chooser, room)).child(detail(s, chooser)))
+                .child(crate::shell::chrome::scrolled(col().max_h(room)).child(preview(s, chooser))));
         return Some(el().key("chooser-popover-layer").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
             .modal(true, close).child(panel).children(columns));
     }
@@ -990,11 +986,14 @@ pub fn view(s: &State, window_h: f32) -> Option<El> {
         .child(if chooser.unfold.is_some() {
             col().gap(0.0).max_h(body_max).child(rows(s, chooser, body_max)).child(detail(s, chooser))
         } else {
-            row().gap(16.0).items_start().min_h(BODY_MIN_H.min(body_max)).max_h(body_max).child(col().grow(1.0).min_w(0.0).child(rows(s, chooser, body_max)).child(detail(s, chooser))).child(col().max_h(body_max).scroll(ScrollSpec { stick_bottom: false }).child(preview(s, chooser)))
+            row().gap(16.0).items_start().min_h(BODY_MIN_H.min(body_max)).max_h(body_max).child(col().grow(1.0).min_w(0.0).child(rows(s, chooser, body_max)).child(detail(s, chooser))).child(super::chrome::scrolled(col().max_h(body_max)).child(preview(s, chooser)))
         })
         .children(chooser.symbols().then(|| buttons(s, chooser)));
+    let body = match chooser.at.zip(rune::memo::layout_size("shell")).map(|(point, window)| super::palette::menu::place_popup([point[0], point[1], point[0], point[1]], [if chooser.unfold.is_some() { WIDTH } else { WIDTH_WITH_PREVIEW }, fixed_h + body_max], None, window)) {
+        Some([x, y]) => el().pin(Some(x), Some(y), None, None).child(sheet),
+        None => el().w_full().pt(top).justify_center().items_start().child(sheet),
+    };
     Some(el().key("chooser-scrim").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).fill(c.scrim)
         .modal_tx(true, |s: &mut State, tx| { tx.instant(); close(s); })
-        .child(el().w_full().pt(top).justify_center().items_start().child(sheet))
-        .children(columns))
+        .child(body).children(columns))
 }

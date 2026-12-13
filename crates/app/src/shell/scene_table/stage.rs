@@ -288,6 +288,30 @@ pub fn nets_scene(s: &mut State) {
     }
 }
 
+pub fn paste_special(s: &mut State) {
+    let path = std::path::Path::new(crate::test_ref::demo("pic_programmer/pic_programmer.kicad_pro"));
+    let Ok(opened) = open::open(path, s.look(), None) else { return };
+    s.install(opened);
+    s.set_view(View::Board);
+    select_footprints(s, &["U1"]);
+    if let Some(text) = s.selection_text_at(None) {
+        s.open_paste_special(&text, None);
+    }
+}
+
+pub fn paste_carry(s: &mut State) {
+    s.ui.view = View::Board;
+    select_footprints(s, &["U1"]);
+    let reference = s.engine.as_ref().and_then(|engine| engine.design().pcb().footprints.iter().find(|footprint| footprint.reference() == "U1").map(|footprint| footprint.pos));
+    if let Some(text) = s.selection_text_at(reference) {
+        let [w, h] = s.canvases[BOARD].viewport();
+        let point = [(w * 0.65) as f32, (h * 0.6) as f32];
+        s.ui.pointer = Some(point);
+        s.paste_text(&text);
+        tools::moved(s, point, &mut Tx::default());
+    }
+}
+
 pub fn move_ratsnest_scene(s: &mut State) {
     s.ui.view = View::Board;
     s.engine_call(Call { command: "board.delete_items".into(), args: json!({ "tracks": true, "zones": true }) });

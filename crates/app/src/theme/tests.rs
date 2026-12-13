@@ -89,6 +89,25 @@ fn the_state_ladder_sits_apart_from_the_ground_in_both_themes() {
 }
 
 #[test]
+fn the_primary_pair_reads_on_the_ground_in_both_themes_without_a_hue() {
+    let luminance = |c: rune::Color| 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+    let contrast = |a: rune::Color, b: rune::Color| {
+        let (x, y) = (luminance(a), luminance(b));
+        (x.max(y) + 0.05) / (x.min(y) + 0.05)
+    };
+    for appearance in super::Appearance::ALL {
+        let c = appearance.colors();
+        assert!(contrast(c.primary_fill, c.ground) >= 4.5, "{}: the primary fill reads on the ground", appearance.name());
+        assert!(contrast(c.primary_ink, c.primary_fill) >= 4.5, "{}: the primary ink reads on its fill", appearance.name());
+        let spread = c.primary_fill.r.max(c.primary_fill.g).max(c.primary_fill.b) - c.primary_fill.r.min(c.primary_fill.g).min(c.primary_fill.b);
+        assert!(spread < 0.09, "{}: the primary fill carries no hue ({spread})", appearance.name());
+        let [_, a, b, _] = c.accent.to_oklab();
+        let hue = b.atan2(a).to_degrees();
+        assert!((hue - 48.0).abs() < 1.0, "{}: expected orange data marks, got hue {hue}", appearance.name());
+    }
+}
+
+#[test]
 fn kit_controls_draw_focus_in_the_ring_ink_not_the_accent() {
     for appearance in super::Appearance::ALL {
         let theme = super::Theme::of(appearance);

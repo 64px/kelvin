@@ -11,7 +11,7 @@ use serde_json::json;
 
 use super::preview;
 use crate::shell::State;
-use crate::shell::chrome::group_label;
+use crate::shell::chrome::{Cut, group_label};
 use crate::shell::dialog_shell::{Action, Body, Footer, Primary, Spec, Width, dialog};
 use crate::shell::palette::form::chip;
 use crate::theme::{Colors, kit, radius, size as sizes, space, text as ty};
@@ -398,14 +398,14 @@ pub fn view(s: &State, window: [f32; 2]) -> Option<El> {
                     .items_center()
                     .px(space::ROW_PAD)
                     .child(el().size(sizes::STATUS_DOT, sizes::STATUS_DOT).radius(radius::FULL).fill(c.warning))
-                    .child(text(format!("Not found: {tried}")).font(ty::LABEL).color(c.ink_muted).truncate().shrink())
+                    .child(Cut::Head.text(format!("Not found: {tried}")).font(ty::LABEL).color(c.ink_muted).shrink())
                     .help(tried)
             }))
         }))
     };
     let in_view = s.viewer3d.shown_parts().synthesized();
     let synthesized = p.stand_in.as_ref().and_then(|stand_in| stand_in.found).map(|(package, height_estimated)| {
-        let line = |words: String| text(words).font(ty::LABEL).color(c.ink_muted).truncate().shrink();
+        let line = |words: String| Cut::Tail.text(words).font(ty::LABEL).color(c.ink_muted).shrink();
         let marked = row()
             .gap(8.0)
             .items_center()
@@ -453,9 +453,9 @@ pub fn view(s: &State, window: [f32; 2]) -> Option<El> {
         close: Some(State::close_footprint_models),
     };
     let primary = if valid {
-        Primary::Ready { key: "models-ok".to_owned(), label: "OK".to_owned(), press: State::footprint_models_ok }
+        Primary::Ready { key: "models-ok".to_owned(), label: "Save model choices".to_owned(), press: State::footprint_models_ok }
     } else {
-        Primary::Blocked { key: "models-ok".to_owned(), label: "OK".to_owned(), reason: "Enter numbers only; opacity is 0 to 1.".to_owned() }
+        Primary::Blocked { key: "models-ok".to_owned(), label: "Save model choices".to_owned(), reason: "Enter numbers only; opacity is 0 to 1.".to_owned() }
     };
     let footer = Footer::Actions {
         summary: None,

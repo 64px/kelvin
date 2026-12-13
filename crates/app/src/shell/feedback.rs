@@ -1,3 +1,4 @@
+use crate::shell::explain::{ErrorKind, Explained, explain};
 use kelvin_engine::core::CommandError;
 use rune::{LiveRegion, Tx};
 
@@ -131,10 +132,10 @@ impl State {
             Surface::Nowhere | Surface::DialogReport | Surface::StatusChip | Surface::StatusJob | Surface::Hint => {}
             Surface::ToastOnce => {
                 let undo = matches!(kind, Kind::HiddenEdit { undo: true });
-                self.push_toast_kind(title, detail, undo, None, false);
+                self.push_toast_kind(title, detail, undo, None, false, None);
             }
             Surface::ToastSticky => {
-                self.push_toast_kind(title, detail, false, None, true);
+                self.push_toast_kind(title, detail, false, None, true, None);
             }
             Surface::StatusCaption => {
                 let text = if detail.is_empty() { title } else { format!("{title} {detail}") };
@@ -152,7 +153,7 @@ impl State {
             }
             Surface::StatusFlash => match mode_field(&title, &detail) {
                 Some(field) => self.ui.status_flash = Some((field, now)),
-                None => self.push_toast_kind(title, detail, false, None, false),
+                None => self.push_toast_kind(title, detail, false, None, false, None),
             },
         }
     }
@@ -165,8 +166,12 @@ impl State {
     }
 
     pub(crate) fn say_refusal(&mut self, title: &str, command: &str, error: &CommandError) {
-        let words = self.command_error_words(command, error);
-        self.say(Kind::Refusal { near: None }, title, words);
+        let issue = explain(ErrorKind::Engine(&self.names(), error), &format!("{title} ({command}): {error}"), None);
+        self.say_error(issue);
+    }
+
+    pub(crate) fn say_error(&mut self, issue: Explained) {
+        self.push_toast_kind(issue.title, issue.cause, false, issue.next, true, Some(issue.details));
     }
 
     pub(crate) fn say_applied(&mut self, commands: &[&str], applied: Result<Option<(String, usize)>, String>) {
@@ -190,10 +195,10 @@ impl State {
     }
 
     pub(crate) fn say_with_action(&mut self, title: impl Into<String>, detail: impl Into<String>, action: (&'static str, Action)) {
-        self.push_toast_kind(title.into(), detail.into(), false, Some(action), false);
+        self.push_toast_kind(title.into(), detail.into(), false, Some(action), false, None);
     }
 
-    fn push_toast_kind(&mut self, title: String, detail: String, undo: bool, action: Option<(&'static str, Action)>, sticky: bool) {
+    fn push_toast_kind(&mut self, title: String, detail: String, undo: bool, action: Option<(&'static str, Action)>, sticky: bool, details: Option<String>) {
         let id = self.ui.next_toast;
         self.ui.next_toast += 1;
         let now = self.ui.now;
@@ -203,6 +208,7 @@ impl State {
                 id,
                 title,
                 detail,
+                details,
                 undo,
                 action,
                 born: now,
@@ -527,6 +533,7 @@ mod tests {
             id,
             title: title.to_owned(),
             detail: String::new(),
+            details: None,
             undo: false,
             action: None,
             born: 0.0,

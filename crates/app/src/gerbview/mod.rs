@@ -584,9 +584,23 @@ impl State {
 
     fn install_gerbers(&mut self, steps: Vec<load::Step>, at_once: bool) {
         let before = self.gerbview.loaded();
+        let mut failed: Option<crate::shell::explain::Explained> = None;
         for report in self.gerbview.apply(steps) {
-            let detail = report.lines.iter().take(3).cloned().collect::<Vec<_>>().join(" ");
-            self.say(crate::shell::feedback::Kind::Info, report.title, detail);
+            match report {
+                load::Report::Failure(issue) => match &mut failed {
+                    Some(first) => {
+                        first.details.push_str(&format!("\n{}: {}", issue.cause, issue.details));
+                    }
+                    None => failed = Some(issue),
+                },
+                load::Report::Messages { title, lines } => {
+                    let detail = lines.into_iter().take(3).collect::<Vec<_>>().join(" ");
+                    self.say(crate::shell::feedback::Kind::Info, title, detail);
+                }
+            }
+        }
+        if let Some(issue) = failed {
+            self.say_error(issue);
         }
         self.rebuild_gerbers();
         if self.gerbview.loaded() > before {
@@ -724,7 +738,7 @@ impl State {
             entries.push((Action::GerbHighlightComponent, format!("Highlight Items of Component '{}'", attributes.component)));
         }
         if attributes.kind & NET_NET != 0 {
-            entries.push((Action::GerbHighlightNet, format!("Highlight Items of Net '{}'", kelvin_engine::font::strings::unescape_string(&attributes.net_name))));
+            entries.push((Action::GerbHighlightNet, format!("Highlight Items of Net '{}'", crate::shell::net_name::display_net(&attributes.net_name))));
         }
         if let Some(aperture) = aperture {
             if !aperture.function.is_empty() {

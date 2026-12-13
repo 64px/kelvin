@@ -23,8 +23,8 @@ pub fn start(s: &mut State, clearance: bool, first: Option<Kiid>) {
     }
     super::end_active(s);
     s.tools.select.cancel();
-    s.set_selection(first.into_iter().collect());
     s.tools.active = Some(Active::InspectPick(InspectPick { clearance, first, hover: None }));
+    s.set_selection(first.into_iter().collect());
 }
 
 pub fn hint(pick: &InspectPick) -> &'static str {
@@ -82,9 +82,8 @@ pub fn click(s: &mut State, point: [f32; 2]) {
     let Some(id) = item_at(s, point, clearance) else { return };
     match (clearance, first) {
         (true, None) => {
-            s.set_selection([id].into_iter().collect());
             s.tools.active = Some(Active::InspectPick(InspectPick { clearance, first: Some(id), hover: None }));
-            s.emphasize();
+            s.set_selection([id].into_iter().collect());
         }
         (true, Some(first)) if first == id => {
             end(s);
@@ -143,10 +142,10 @@ fn end(s: &mut State) {
     s.set_selection(Default::default());
 }
 
-pub fn brightened(s: &State) -> Option<Kiid> {
+pub fn inspect_emphasis(s: &State) -> (Option<Kiid>, bool) {
     match &s.tools.active {
-        Some(Active::InspectPick(pick)) => pick.hover,
-        _ => None,
+        Some(Active::InspectPick(pick)) => (pick.hover, pick.first.is_some()),
+        _ => (None, true),
     }
 }
 

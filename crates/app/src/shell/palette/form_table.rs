@@ -139,7 +139,7 @@ pub fn grid(form: &Form, c: &Colors, window: [f32; 2]) -> Option<El> {
             .gap(crate::theme::step::S1H)
             .w_full()
             .child(parts::section_heading(c, "Cell contents"))
-            .child(el().w_full().scroll_x().radius(radius::ROW).child(col().w(available.max(CELL_MIN_W * draft.columns as f32)).children(rows)))
+            .child(el().w_full().scroll_x().scroll_edge_fade(24.0).radius(radius::ROW).child(col().w(available.max(CELL_MIN_W * draft.columns as f32)).children(rows)))
             .child(text(format!("{}+Enter breaks the line (shown as \\n). ${{REF:FIELD}} shows a field of the {} REF.", mod_name(), if form.name == "table.edit" { "symbol" } else { "footprint" })).font(ty::LABEL).color(c.ink_muted).wrap()),
     )
 }
