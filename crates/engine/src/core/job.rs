@@ -7,6 +7,7 @@ use crate::router::pns_kicad_iface::BoardChange;
 
 #[derive(Debug)]
 pub struct Checkpoint {
+    pub unfilled: bool,
     pub clean_len: usize,
     pub routed: usize,
     pub vias: usize,

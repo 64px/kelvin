@@ -28,7 +28,9 @@ pub(super) fn nudge(engine: &mut Engine, reference: &str, dx_nm: i64, rotate: bo
     let board = engine.design().pcb();
     let found = board.footprints.iter().find(|footprint| footprint.reference() == reference).ok_or_else(|| format!("the board has no footprint {reference}"))?;
     let id = found.uuid.to_string();
-    apply(engine, "item.move", json!({ "ids": [id], "dx": dx_nm }))?;
+    if dx_nm != 0 {
+        apply(engine, "item.move", json!({ "ids": [id], "dx": dx_nm }))?;
+    }
     if rotate {
         apply(engine, "board_item.rotate", json!({ "ids": [id], "angle": 90 }))?;
     }

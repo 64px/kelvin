@@ -19,7 +19,7 @@ const ENDS_IN_ZONE: &str = "the connection ends in a copper zone: add a via or a
 pub(super) struct Skipped {
     #[serde(flatten)]
     diagnostic: super::pcb_route_report::FailureDiagnostic,
-    net: String,
+    pub(super) net: String,
     from: [i32; 2],
     to: [i32; 2],
     from_name: String,
@@ -122,7 +122,7 @@ pub(super) fn describe(board: &Board, plan: &Plan, spec: &mut Spec) -> Value {
     let pairs: Vec<Value> = groups(plan).into_iter().map(|group| json!([name(group.nets[0]), name(group.nets[1])])).collect();
     let length_rules = plan.connections.iter().map(|connection| connection.net).collect::<BTreeSet<_>>().into_iter().filter(|&net| spec.net(net).is_some_and(|net| !net.length.is_empty())).count();
     let no_copper = plan.connections.iter().flat_map(|connection| [connection.source, connection.target]).filter(|&item| layers_of(board, item).is_empty()).count();
-    json!({
+    let mut result = json!({
         "intent": plan.intent.as_ref().map(|i| i.table(board)),
         "blocking": plan.intent.as_ref().map_or_else(Vec::new, |i| i.blocking()),
         "connections": plan.connections.len(),
@@ -132,7 +132,9 @@ pub(super) fn describe(board: &Board, plan: &Plan, spec: &mut Spec) -> Value {
         "skipped": plan.skipped,
         "length_rules": length_rules,
         "unrouted_pads_without_copper_layer": no_copper,
-    })
+    });
+    if let Some(scope) = &plan.repair { result["repair"] = scope.report(); }
+    result
 }
 
 impl Plan {

@@ -185,3 +185,11 @@ ecc83.via_near_hole	via_near_hole	<=	-	-	0	-	-	-	-
 ecc83.starved_thermal_new	starved_thermal_new	<=	-	-	0	-	-	-	-
 pic.via_ratio	via_ratio	<=	-	-	1.25	-	-	-	-
 sonde.via_ratio	via_ratio	<=	-	-	1.25	-	-	-	-
+repair.pic.ms	ms	<=	-	-	2000	-	-	-	-
+repair.pic.untouched	untouched	>=	-	-	0.95	-	-	-	-
+repair.sonde.ms	ms	<=	-	-	2000	-	-	-	-
+repair.sonde.untouched	untouched	>=	-	-	0.95	-	-	-	-
+repair.stickhub.ms	ms	<=	-	-	-	-	-	-	1000
+repair.onair.ms	ms	<=	-	-	-	-	-	-	2000
+repair.unconnected_after	unconnected_after	==	-	-	0	-	-	-	-
+repair.drc_new	drc_new	==	-	-	0	-	-	-	-

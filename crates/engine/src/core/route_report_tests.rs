@@ -233,7 +233,7 @@ fn a_merge_skips_and_reports_a_change_that_names_a_missing_item() {
     let missing = Kiid::random();
     let changed = segment((101_000_000, 101_000_000), (102_000_000, 101_000_000));
     let kept = segment((101_000_000, 103_000_000), (102_000_000, 103_000_000));
-    engine.pending_autoroute = Some(std::sync::Arc::new(super::Autorouted { of: engine.stamp(), dry_run: false, routed: Routed { changes: vec![BoardChange::Remove(missing), BoardChange::Modify(changed.clone()), add(&kept)], entries: Vec::new(), shoved: false, output: json!({}) } }));
+    engine.pending_autoroute = Some(std::sync::Arc::new(super::Autorouted { of: engine.stamp(), dry_run: false, routed: Routed { repair: None, changes: vec![BoardChange::Remove(missing), BoardChange::Modify(changed.clone()), add(&kept)], entries: Vec::new(), shoved: false, output: json!({}) } }));
     let output = engine.apply_batch(&[call("board.merge_autorouted", json!({}))]).unwrap().output.remove(0);
     assert_eq!(output["not_applied"], json!([missing.to_string(), changed.uuid().to_string()]));
     assert!(engine.design().pcb().tracks.iter().any(|track| track.uuid() == kept.uuid()));
@@ -245,7 +245,7 @@ fn a_stopped_job_still_refills_the_zones_around_the_merged_routes() {
     engine.apply_batch(&[call("zone.fill", json!({}))]).unwrap();
     let before = engine.design().pcb().zones[0].fills.clone();
     let track = segment((105_000_000, 105_000_000), (115_000_000, 105_000_000));
-    engine.pending_autoroute = Some(std::sync::Arc::new(super::Autorouted { of: engine.stamp(), dry_run: false, routed: Routed { changes: vec![add(&track)], entries: Vec::new(), shoved: false, output: json!({}) } }));
+    engine.pending_autoroute = Some(std::sync::Arc::new(super::Autorouted { of: engine.stamp(), dry_run: false, routed: Routed { repair: None, changes: vec![add(&track)], entries: Vec::new(), shoved: false, output: json!({}) } }));
     engine.run_job().cancel();
     engine.apply_batch(&[call("board.merge_autorouted", json!({}))]).unwrap();
     assert_ne!(engine.design().pcb().zones[0].fills, before);

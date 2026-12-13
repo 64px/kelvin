@@ -182,6 +182,10 @@ pub(super) fn run(run: &Run, record: &mut Record) -> Result<(), String> {
             }
             Some(names.iter().map(|name| name.to_string()).collect())
         }
+        Scope::Repair { footprint, dx, rotate } => {
+            strip::nudge(&mut engine, footprint, dx, rotate)?;
+            Some(part_nets(designer_board, footprint)?)
+        }
         Scope::ReroutePart { footprint, rotate } => {
             let names = part_nets(designer_board, footprint)?;
             if names.is_empty() {
@@ -198,7 +202,9 @@ pub(super) fn run(run: &Run, record: &mut Record) -> Result<(), String> {
     };
     let (designer_length, designer_vias, designer_nets) = lengths(designer_board, named.as_ref());
     let stripped_nets = named.as_ref().map(|names| score::codes(engine.design().pcb(), names));
-    strip::strip_copper(&mut engine, stripped_nets.as_ref())?;
+    if !matches!(row.scope, Scope::Repair { .. }) {
+        strip::strip_copper(&mut engine, stripped_nets.as_ref())?;
+    }
     strip::apply(&mut engine, "zone.fill", json!({}))?;
     engine.save().map_err(|e| format!("save the stripped board: {e}"))?;
     let board = engine.design().pcb();
@@ -236,6 +242,7 @@ pub(super) fn run(run: &Run, record: &mut Record) -> Result<(), String> {
     }
     match row.scope {
         Scope::Partial(names) => args["nets"] = json!(names),
+        Scope::Repair { footprint, .. } => args["moved"] = json!([footprint]),
         Scope::ReroutePart { .. } => args["nets"] = json!(named),
         _ => {}
     }
@@ -270,8 +277,13 @@ pub(super) fn run(run: &Run, record: &mut Record) -> Result<(), String> {
     if !engine.hand_over_autorouted(done) {
         return Err("the board changed while it routed".to_string());
     }
-    let report = strip::apply(&mut engine, "board.merge_autorouted", json!({}))?;
-    strip::apply(&mut engine, "zone.fill", json!({}))?;
+    let repair = matches!(row.scope, Scope::Repair { .. });
+    let merge = Instant::now();
+    let mut report = strip::apply(&mut engine, "board.merge_autorouted", json!({}))?;
+    let repair_seconds = routed.seconds + merge.elapsed().as_secs_f64();
+    if !repair {
+        strip::apply(&mut engine, "zone.fill", json!({}))?;
+    }
     engine.save().map_err(|e| format!("save the routed board: {e}"))?;
     let routed_board = strip::snapshot(&trial, &dir.join("routed"));
     let after_report = match options.kicad_drc {
@@ -280,7 +292,7 @@ pub(super) fn run(run: &Run, record: &mut Record) -> Result<(), String> {
     };
     let after = after_report.as_ref().map(strip::counts);
     let board = engine.design().pcb();
-    let kelvin_routed = report["routed"].as_u64().unwrap_or(0);
+    let kelvin_routed = report["repair"]["connections_closed"].as_u64().or_else(|| report["routed"].as_u64()).unwrap_or(0);
     if kelvin_routed > 0 && record.first_copper_s.is_none() {
         record.first_copper_s = Some(routed.seconds);
     }
@@ -342,8 +354,37 @@ pub(super) fn run(run: &Run, record: &mut Record) -> Result<(), String> {
     let was = Engine::open(&stripped_board).map_err(|e| format!("open the stripped board: {e}"))?;
     let now = Engine::open(&routed_board).map_err(|e| format!("open the routed board: {e}"))?;
     record.existing = Some(Existing { existing_changed: score::changed(was.design().pcb(), now.design().pcb()) });
-    if let Scope::Nudge { footprint } | Scope::ReroutePart { footprint, .. } = row.scope {
-        record.nudge = Some(nudge_report(designer_board, board, footprint, routed.seconds)?);
+    if repair {
+        let original = was.design().pcb();
+        let saved = now.design().pcb();
+        let region = &report["repair"]["region"];
+        let coord = |i: usize| region[i].as_i64().and_then(|v| i32::try_from(v).ok()).ok_or("missing repair bounds");
+        let mut area = kelvin_engine::geom::box2::Box2I::default();
+        area.set_origin(kelvin_engine::geom::V2::new(coord(0)?,coord(1)?));
+        area.set_end(kelvin_engine::geom::V2::new(coord(2)?,coord(3)?));
+        let protected = |board: &Board| {
+            let mut subset = board.clone();
+            subset.tracks.retain(|item| {
+                let locked = match item { BoardTrack::Track(t) => t.locked, BoardTrack::Via(v) => v.locked };
+                locked || !area.contains_box(&kelvin_engine::pcb::item_bbox::track_bbox(board,item))
+            });
+            subset
+        };
+        let (prior, current) = (protected(original), protected(saved));
+        report["repair"]["protected_changed"] = json!(score::changed(&prior,&current) + score::changed(&current,&prior));
+        let mut changed = score::changed(original, saved);
+        let old: BTreeSet<_> = original.tracks.iter().map(BoardTrack::uuid).collect();
+        changed += saved.tracks.iter().filter(|track| !old.contains(&track.uuid())).count();
+        report["repair"]["untouched"] = json!(record::ratio(changed as f64, original.tracks.len() as f64).map(|share| 1.0-share));
+        report["repair"]["ms"] = json!(repair_seconds * 1000.0);
+        if let (Some(open),Some(moved)) = (&open,&named) {
+            let left: Vec<_> = open.intersection(moved).collect();
+            report["repair"]["open_nets"] = json!(left.len());
+            report["repair"]["unconnected_after"] = json!(left);
+        }
+    }
+    if let Scope::Repair { footprint, .. } | Scope::Nudge { footprint } | Scope::ReroutePart { footprint, .. } = row.scope {
+        record.nudge = Some(nudge_report(designer_board, board, footprint, if repair {repair_seconds} else {routed.seconds})?);
     }
     record.kelvin = report;
     write(run, record)?;

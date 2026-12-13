@@ -237,6 +237,9 @@ mod pcb_route_why;
 mod pcb_route_pairs;
 mod pcb_route_plan;
 mod pcb_route_protect;
+mod pcb_route_repair;
+#[cfg(test)]
+mod repair_tests;
 mod pcb_route_check;
 mod pcb_route_report;
 pub use pcb_route_report::digest as autoroute_digest;

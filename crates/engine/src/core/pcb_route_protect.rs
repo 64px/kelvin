@@ -82,23 +82,28 @@ impl Protect {
         })
     }
 
-    fn movable(&self, board: &Board, item: &BoardTrack) -> bool {
+    pub(super) fn kept(&self, board: &Board, item: &BoardTrack) -> bool {
         let locked = match item {
             BoardTrack::Track(track) => track.locked,
             BoardTrack::Via(via) => via.locked,
         };
-        if locked || self.keep_nets.contains(&item.net()) {
-            return false;
-        }
-        let bbox = (!self.keep.is_empty() || !self.unlock.is_empty()).then(|| track_bbox(board, item));
-        let meets = |regions: &[Box2I]| bbox.is_some_and(|bbox| regions.iter().any(|region| region.intersects(&bbox)));
-        !meets(&self.keep) && (self.shove || self.unlock_nets.contains(&item.net()) || meets(&self.unlock))
+        locked || self.keep_nets.contains(&item.net()) || Self::meets(board,item,&self.keep)
+    }
+
+    fn meets(board: &Board, item: &BoardTrack, regions: &[Box2I]) -> bool {
+        if regions.is_empty() { return false; }
+        let bbox = track_bbox(board,item);
+        regions.iter().any(|region| region.intersects(&bbox))
+    }
+
+    fn movable(&self, board: &Board, item: &BoardTrack) -> bool {
+        !self.kept(board,item) && (self.shove || self.unlock_nets.contains(&item.net()) || Self::meets(board,item,&self.unlock))
     }
 }
 
 impl Plan {
     pub(super) fn movable(&self, board: &Board, item: &BoardTrack) -> bool {
-        self.protect.movable(board, item) && !self.net_intent(item.net()).is_some_and(|intent| intent.protect || intent.skip)
+        self.protect.movable(board, item) && self.repair.as_ref().is_none_or(|scope| scope.region.contains_box(&track_bbox(board,item))) && !self.net_intent(item.net()).is_some_and(|intent| intent.protect || intent.skip)
     }
 
     pub(super) fn world_board(&self, base: &Board) -> Board {

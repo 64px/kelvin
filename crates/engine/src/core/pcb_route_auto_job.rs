@@ -10,7 +10,7 @@ use super::commit::Commit;
 use super::design::DocId;
 use super::job::Job;
 use super::pcb_route::RouterInputs;
-use super::pcb_route_auto::{AUTOROUTE, Entry, Plan, Routed, RoutedNet, keep, route};
+use super::pcb_route_auto::{AUTOROUTE, Entry, Plan, Routed, RoutedNet, route};
 use super::pcb_route_close::read_spec;
 use super::pcb_route_plan::describe;
 use super::{CommandError, Engine, Stamp};
@@ -127,11 +127,7 @@ impl Autorouted {
 
 impl AutorouteInput {
     fn prepare(&self, job: &Job) -> Result<(Board, Plan), CommandError> {
-        let (base, prepared) = super::pcb_route_auto::planes::prepare(&self.board, &self.inputs, job);
-        let mut plan = Plan::read(&base, &self.file, &self.args)?;
-        plan.prepared = prepared;
-        plan.set_intent(&base, self.intent.clone());
-        Ok((base, plan))
+        super::pcb_route_repair::prepare(&self.board,&self.file,&self.args,&self.inputs,self.intent.clone(),job)
     }
 
     pub fn describe(&self) -> Result<Value, CommandError> {
@@ -243,6 +239,9 @@ fn merge_autorouted(commit: &mut Commit, args: &Args) -> Result<(), CommandError
         .filter(|entry| !selective || names.map_or_else(|| mask.selects(board, entry), |names| names.contains(&entry.net_name)))
         .map(|entry| entry.net).collect();
     let partial = selected.len() < done.entries().len();
+    if partial && done.routed.repair.is_some() {
+        return Err(CommandError::Refused("Keep or discard the whole repair.".into()));
+    }
     if partial && done.shoved() {
         return Err(CommandError::Refused("You allowed existing tracks to move. Keep or discard the whole run.".into()));
     }
@@ -251,7 +250,7 @@ fn merge_autorouted(commit: &mut Commit, args: &Args) -> Result<(), CommandError
     } else {
         done.routed.changes.clone()
     };
-    let mut routed = Routed { changes, entries: Vec::new(), shoved: done.shoved(), output: done.output().clone() };
+    let mut routed = Routed { repair: done.routed.repair, changes, entries: Vec::new(), shoved: done.shoved(), output: done.output().clone() };
     if accept || partial {
         let mut kept = BTreeSet::new();
         let mut reroute = BTreeSet::new();
@@ -282,6 +281,9 @@ fn merge_autorouted(commit: &mut Commit, args: &Args) -> Result<(), CommandError
         output.remove("run_id");
         output.remove("held");
     }
+    if routed.repair.is_some() {
+        return super::pcb_route_repair::apply_repair(commit,routed);
+    }
     let before = (partial && !routed.changes.is_empty()).then(|| board.clone());
     let stale = !routed.changes.is_empty() && board.zones.iter().any(|zone| !zone.is_rule_area);
     keep(commit, routed, accept || partial)?;
@@ -292,5 +294,39 @@ fn merge_autorouted(commit: &mut Commit, args: &Args) -> Result<(), CommandError
         let inputs = RouterInputs::of(commit.design(), commit.project(), None, None);
         super::pcb_route_verify::check_retained(commit.design().file(DocId::Board), &inputs, before, commit.design().pcb())?;
     }
+    Ok(())
+}
+
+fn drop_stale(board: &Board, changes: &mut Vec<BoardChange>) -> Vec<String> {
+    let mut known: HashSet<Kiid> = board.tracks.iter().map(BoardTrack::uuid).chain(board.footprints.iter().map(|footprint| footprint.uuid)).collect();
+    let mut stale = Vec::new();
+    changes.retain(|change| {
+        let (id, found) = match change {
+            BoardChange::Add { item, .. } => {
+                known.insert(item.uuid());
+                (item.uuid(), true)
+            }
+            BoardChange::Remove(uuid) => (*uuid, known.remove(uuid)),
+            BoardChange::Modify(item) => (item.uuid(), known.contains(&item.uuid())),
+            BoardChange::MoveFootprint { uuid, .. } => (*uuid, known.contains(uuid)),
+        };
+        if !found {
+            stale.push(id.to_string());
+        }
+        found
+    });
+    stale
+}
+
+pub(super) fn keep(commit: &mut Commit, mut routed: Routed, strict: bool) -> Result<(), CommandError> {
+    let stale = drop_stale(commit.design().pcb(), &mut routed.changes);
+    if strict && !stale.is_empty() {
+        return Err(CommandError::Refused("the board changed since the run; run again".into()));
+    }
+    if !stale.is_empty() {
+        routed.output["not_applied"] = json!(stale);
+    }
+    super::pcb_route::apply(commit, routed.changes)?;
+    commit.output(routed.output);
     Ok(())
 }

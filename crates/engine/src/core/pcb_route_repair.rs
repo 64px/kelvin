@@ -1,0 +1,267 @@
+use std::collections::{BTreeSet, HashSet};
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Instant;
+
+use serde_json::{Value, json};
+
+use super::CommandError;
+use super::args::Args;
+use super::job::{Job, Stop};
+use super::pcb_route::RouterInputs;
+use super::pcb_route_auto::{Plan, Routed, planes};
+use super::pcb_route_intent::DesignIntent;
+use super::pcb_route_protect::Protect;
+use super::pcb_route_verify::{PLACEMENT, window::Window};
+use crate::geom::box2::Box2I;
+use crate::kiid::Kiid;
+use crate::pcb::board::Board;
+use crate::pcb::board_connected_item::ItemRef;
+use crate::pcb::connectivity::ConnectivityData;
+use crate::pcb::item_bbox::{footprint_bbox, track_bbox};
+use crate::router::pns_kicad_iface::BoardChange;
+
+#[derive(Clone)]
+pub(super) struct Scope {
+    pub(super) region: Box2I,
+    ripped: Vec<Kiid>,
+    nets: BTreeSet<i32>,
+    kept: usize,
+    scope_ms: f64,
+    window_ms: f64,
+}
+
+impl Scope {
+    fn read(board: &Board, args: &Args, inputs: &RouterInputs, intent: Option<&DesignIntent>, job: &Job) -> Result<Option<Self>, CommandError> {
+        let Some(names) = args.opt_texts("moved") else { return Ok(None) };
+        let start = Instant::now();
+        if names.is_empty()
+            || args.opt_texts("nets").is_some()
+            || args.opt_ids("items").is_some()
+            || args.opt_texts("unlock_nets").is_some()
+            || args.opt_json("unlock_regions_mm").is_some()
+        {
+            return Err(CommandError::argument(
+                "moved",
+                "select one or more references without nets, items or unlock arguments".into(),
+            ));
+        }
+        let mut region = Box2I::default();
+        let mut owners = HashSet::new();
+        let mut items = HashSet::new();
+        let mut nets = BTreeSet::new();
+        for name in names {
+            let mut matches = board.footprints.iter().enumerate().filter(|(_, fp)| fp.reference() == name);
+            let Some((index, fp)) = matches.next() else {
+                return Err(CommandError::argument("moved", format!("no footprint {name}")));
+            };
+            if matches.next().is_some() {
+                return Err(CommandError::argument("moved", format!("more than one footprint named {name}")));
+            }
+            owners.insert(index as u32);
+            items.insert(fp.uuid);
+            region.merge(&footprint_bbox(board, fp, false).ok_or_else(|| CommandError::argument("moved", format!("no geometry for {name}")))?);
+            for pad in fp.pads.iter() {
+                items.insert(pad.uuid);
+                if pad.net > 0 {
+                    nets.insert(pad.net);
+                }
+            }
+        }
+        let halo = ((region.width() as f64).hypot(region.height() as f64) / 2.).round() as i32;
+        region.inflate_by(halo.max(3_000_000));
+        let window = Instant::now();
+        let findings = Window::new(board, inputs).check_window(region, board.enabled_layers, &PLACEMENT, job);
+        let conflicts: HashSet<_> = findings
+            .violations
+            .iter()
+            .filter(|v| v.items.iter().any(|id| items.contains(id)))
+            .flat_map(|v| v.items.iter().copied())
+            .collect();
+        let window_ms = window.elapsed().as_secs_f64() * 1000.;
+        let touches = |item| matches!(item,ItemRef::Pad { footprint, .. } if owners.contains(&footprint));
+        let edges = ConnectivityData::build(&mut board.clone()).unconnected_edges();
+        let mut damaged: BTreeSet<_> = edges
+            .iter()
+            .filter(|edge| {
+                nets.contains(&edge.net)
+                    && (touches(edge.source) || touches(edge.target) || region.contains(edge.source_pos) || region.contains(edge.target_pos))
+            })
+            .map(|edge| edge.net)
+            .collect();
+        let broken = damaged.clone();
+        let protect = Protect::read(board, args)?;
+        let mut ripped = Vec::new();
+        let mut kept = 0;
+        for item in board.tracks.iter() {
+            if !region.contains_box(&track_bbox(board, item)) {
+                continue;
+            }
+            let net = item.net();
+            if (broken.contains(&net) || conflicts.contains(&item.uuid()))
+                && !protect.kept(board, item)
+                && !intent.and_then(|i| i.get(net)).is_some_and(|i| i.protect || i.skip)
+            {
+                ripped.push(item.uuid());
+                if net > 0 {
+                    damaged.insert(net);
+                }
+            } else {
+                kept += 1;
+            }
+        }
+        if job.stop() != Stop::Run {
+            return Err(CommandError::Refused("repair stopped before routing".into()));
+        }
+        Ok(Some(Self {
+            region,
+            ripped,
+            nets: damaged,
+            kept,
+            scope_ms: start.elapsed().as_secs_f64() * 1000. - window_ms,
+            window_ms,
+        }))
+    }
+
+    pub(super) fn report(&self) -> Value {
+        let r = self.region;
+        json!({"region":[r.left(),r.top(),r.right(),r.bottom()],"ripped":self.ripped.len(),"kept_in_region":self.kept,
+            "scope_ms":self.scope_ms,"window_ms":self.window_ms,"status":if self.nets.is_empty() {"nothing to repair"} else {"planned"}})
+    }
+
+    pub(super) fn finish(&self, original: &Board, result: &mut Routed, job: &Job) -> Result<(), CommandError> {
+        let outside = result.changes.iter().any(|change| match change {
+            BoardChange::Add { item, .. } | BoardChange::Modify(item) => !self.region.contains_box(&track_bbox(original, item)),
+            BoardChange::Remove(id) => original
+                .tracks
+                .iter()
+                .find(|item| item.uuid() == *id)
+                .is_some_and(|item| !self.region.contains_box(&track_bbox(original, item))),
+            BoardChange::MoveFootprint { .. } => true,
+        });
+        if outside {
+            return Err(CommandError::Refused(
+                "the repair would extend beyond the local area; the board was left unchanged".into(),
+            ));
+        }
+        if job.stop() != Stop::Run {
+            return Err(CommandError::Refused("Repair stopped before verification".into()));
+        }
+        if !self.ripped.is_empty() && (result.output["failed"].as_array().is_some_and(|rows| !rows.is_empty()) || result.changes.is_empty()) {
+            return Err(CommandError::Refused(format!(
+                "the repair could not replace all removed copper: {}",
+                result.output["failed"]
+            )));
+        }
+        result.shoved |= !self.ripped.is_empty();
+        result.changes.splice(..0, self.ripped.iter().copied().map(BoardChange::Remove));
+        result.output["repair"] = self.report();
+        result.output["repair"]["route_ms"] = json!(job.elapsed().as_secs_f64() * 1000. - self.scope_ms - self.window_ms);
+        if !self.nets.is_empty() {
+            result.output["repair"]["status"] = json!(if result.changes.is_empty() { "no local route" } else { "routed" });
+        }
+        Ok(())
+    }
+}
+
+pub(super) fn prepare(
+    board: &Board,
+    file: &Path,
+    args: &Args,
+    inputs: &RouterInputs,
+    intent: Option<Arc<DesignIntent>>,
+    job: &Job,
+) -> Result<(Board, Plan), CommandError> {
+    let scope = Scope::read(board, args, inputs, intent.as_deref(), job)?;
+    let mut stripped;
+    let source = if let Some(scope) = &scope {
+        stripped = board.clone();
+        let removed: HashSet<_> = scope.ripped.iter().copied().collect();
+        stripped.tracks.retain(|item| !removed.contains(&item.uuid()));
+        &stripped
+    } else {
+        board
+    };
+    let (base, prepared) = planes::prepare(source, inputs, job);
+    let mut plan = Plan::read(&base, file, args)?;
+    plan.prepared = prepared;
+    plan.set_intent(&base, intent);
+    if let Some(scope) = scope {
+        let mut index = 0;
+        plan.layers_for.retain(|_| {
+            let edge = &plan.connections[index];
+            index += 1;
+            scope.nets.contains(&edge.net) && scope.region.contains(edge.from) && scope.region.contains(edge.to)
+        });
+        plan.connections
+            .retain(|edge| scope.nets.contains(&edge.net) && scope.region.contains(edge.from) && scope.region.contains(edge.to));
+        plan.skipped
+            .retain(|skip| board.find_net_by_name(&skip.net).is_some_and(|net| scope.nets.contains(&net)));
+        plan.repair = Some(scope);
+    }
+    Ok((base, plan))
+}
+
+pub(super) fn apply_repair(commit: &mut super::commit::Commit, mut routed: Routed) -> Result<(), CommandError> {
+    let before = commit.design().pcb().clone();
+    let file = commit.design().file(super::design::DocId::Board).to_owned();
+    let bounds = routed.repair.expect("repair bounds");
+    let changed = !routed.changes.is_empty();
+    super::pcb_route::apply(commit, routed.changes)?;
+    let start = Instant::now();
+    let board = commit.design().pcb();
+    let zones: Vec<_> = board
+        .zones
+        .iter()
+        .enumerate()
+        .filter(|(_, z)| !z.is_rule_area && (!z.is_filled || bounds.intersects(&crate::pcb::board_bbox::zone_bbox(z))))
+        .map(|(i, _)| i as u32)
+        .collect();
+    if changed && !zones.is_empty() {
+        let mut filled = board.clone();
+        let rules = commit.design().rules_source();
+        let progress = crate::progress_reporter::ProgressReporter::new(1);
+        let report = crate::pcb::zone_fill::fill_board_zones_subset_with_progress(&mut filled, &file, &zones, &progress, rules.text, &rules.name);
+        if !report.refused.is_empty() || progress.is_cancelled() {
+            return Err(CommandError::Refused("Could not refill the repair area. The board was left unchanged.".into()));
+        }
+        super::commands::merge_filled(commit, &filled)?;
+    }
+    routed.output["repair"]["fill_ms"] = json!(start.elapsed().as_secs_f64() * 1000.);
+    let start = Instant::now();
+    let closed = if changed {
+        let inputs = RouterInputs::of(commit.design(), commit.project(), None, None);
+        super::pcb_route_verify::check_retained(&file, &inputs, before, commit.design().pcb())?
+    } else {
+        0
+    };
+    routed.output["repair"]["connections_closed"] = json!(closed);
+    routed.output["repair"]["verify_ms"] = json!(start.elapsed().as_secs_f64() * 1000.);
+    routed.output["repair"]["drc_new"] = json!(0);
+    commit.output(routed.output);
+    Ok(())
+}
+
+impl Scope {
+    pub(super) fn publish(&self, log: &[super::pcb_route_auto::Entry], job: &Job) {
+        if log.is_empty() || job.stop() != Stop::Run {
+            return;
+        }
+        let changes: Vec<_> = self
+            .ripped
+            .iter()
+            .copied()
+            .map(BoardChange::Remove)
+            .chain(log.iter().flat_map(|entry| entry.changes.iter().cloned()))
+            .collect();
+        job.publish(Arc::new(super::job::Checkpoint {
+            unfilled: true,
+            clean_len: 0,
+            routed: log.iter().map(|entry| entry.of.len()).sum(),
+            vias: super::pcb_route_auto::vias_in(log),
+            length_nm: super::pcb_route_report::added_length(&changes),
+            elapsed_ms: job.elapsed().as_millis() as u64,
+            changes: Arc::new(changes),
+        }));
+    }
+}

@@ -431,7 +431,7 @@ fn fill_issue(violation: &Violation) -> FillIssue {
     (identity(violation), layer)
 }
 
-pub(super) fn check_retained(file: &Path, inputs: &RouterInputs, before: Board, after: &Board) -> Result<(), super::CommandError> {
+pub(super) fn check_retained(file: &Path, inputs: &RouterInputs, before: Board, after: &Board) -> Result<usize, super::CommandError> {
     let job = Job::default();
     let zones: Vec<_> = before.zones.iter().enumerate().filter(|(_, zone)| !zone.is_rule_area).map(|(i, _)| i as u32).collect();
     let (missing, before) = missing_connections(file, before, &zones, inputs.rules(), &job);
@@ -458,7 +458,7 @@ pub(super) fn check_retained(file: &Path, inputs: &RouterInputs, before: Board, 
         }
         *count -= 1;
     }
-    Ok(())
+    Ok(remaining.values().sum())
 }
 
 fn fill_breaches(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &[Entry], fills: &mut BaseFills, job: &Job, filled: Board, zones: &[u32]) -> Vec<(usize, Breach)> {
@@ -558,7 +558,11 @@ fn breaches_of(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &[En
     let codes: Vec<DrcCode> = PLACEMENT.iter().chain(&PAIRED).chain(&SIZES).copied().collect();
     let start = Instant::now();
     let board = board_with(base_board, log);
-    let found = violations(file, project, rules, board, Some(&codes), &[], job);
+    let found = if let Some(scope) = &plan.repair {
+        window::Window::new(&board, inputs).check_window(scope.region,board.enabled_layers,&codes,job).violations
+    } else {
+        violations(file, project, rules, board, Some(&codes), &[], job)
+    };
     fills.timing.violations_s += start.elapsed().as_secs_f64();
     if job.stop() != Stop::Run {
         return Vec::new();

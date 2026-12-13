@@ -45,7 +45,7 @@ use super::pcb_route_spec::{Spec, Window};
 use super::pcb_route_explain::explain;
 use super::pcb_route_limits::{Limit, ViaBan, apart, apply_to_board, built_on, limit, narrowed, refuse};
 use super::pcb_route_verify::{BaseFills, Breach, Remedy, breaches, warnings};
-use super::pcb_route::{apply, command_tool, RouterInputs};
+use super::pcb_route::{command_tool, RouterInputs};
 use super::CommandError;
 
 pub(super) struct Worlds<'a> {
@@ -151,6 +151,7 @@ pub(super) const AUTOROUTE: CommandDef = CommandDef {
                   full, warnings lists every other code that the new copper adds. A run can take minutes on a large board \
                   (the Jetson baseboard took 209 s for 8 connections): pass `max_seconds`, and read `stopped` and `failed`.",
     args: &[
+        ArgDef::new("moved", ArgKind::Texts, "Repair local copper around these moved footprint references. Use alone or with keep masks."),
         ArgDef::new("nets", ArgKind::Texts, "Net names: only connections of these nets are routed."),
         ArgDef::new("items", ArgKind::Ids, "Pads, footprints, tracks and vias: only connections that touch them are routed."),
         ArgDef::new("vias", ArgKind::Bool, "Try through vias: to change layers, and to pass under or over an obstacle.").default("true"),
@@ -491,12 +492,13 @@ fn octile_length(from: V2, to: V2) -> i64 {
     dx.max(dy) + dx.min(dy) * 41_421 / 100_000
 }
 
-fn vias_in(log: &[Entry]) -> usize {
+pub(super) fn vias_in(log: &[Entry]) -> usize {
     log.iter().flat_map(|entry| &entry.changes).filter(|change| matches!(change, BoardChange::Add { item: BoardTrack::Via(_), .. })).count()
 }
 
 #[derive(Clone)]
 pub(super) struct Plan {
+    pub(super) repair: Option<super::pcb_route_repair::Scope>,
     pub(super) experiment: super::pcb_route_field::Experiment,
     pub(super) windows: BTreeMap<i32, Vec<Window>>,
     pub(super) intent: Option<Arc<DesignIntent>>,
@@ -553,7 +555,7 @@ impl Plan {
         let map = Arc::new(planes::PlaneMap::new(board));
         let planes = &map.planes;
         let layers_for = connections.iter().map(|connection| Layers { source: layers_of(board, connection.source), target: layers_of(board, connection.target), middle: middle.clone(), planes: planes.clone(), vias: args.bool("vias"), bias: None }).collect();
-        Ok(Plan { keepouts:Arc::new(dfm::keepouts::Keepouts::new(board)), dfm:args.bool("dfm"), windows: BTreeMap::new(), experiment: Default::default(), intent: None, map, plane_cost:args.bool("plane_cost"), prepared:0, connections, layers_for, net_names: board.nets.clone(), vias: args.bool("vias"), pairs: args.bool("pairs"), shove: protect.shove_mode(), protect, explain: args.bool("explain"), timing: args.bool("timing"), field: args.bool("field"), variants: args.bool("variants"), via_cost: args.int("via_cost").clamp(0, 200_000_000), skew: args.opt_int("skew").map(|skew| skew.max(0)), file: file.to_path_buf(), skipped, full_check })
+        Ok(Plan { repair: None, keepouts:Arc::new(dfm::keepouts::Keepouts::new(board)), dfm:args.bool("dfm"), windows: BTreeMap::new(), experiment: Default::default(), intent: None, map, plane_cost:args.bool("plane_cost"), prepared:0, connections, layers_for, net_names: board.nets.clone(), vias: args.bool("vias"), pairs: args.bool("pairs"), shove: protect.shove_mode(), protect, explain: args.bool("explain"), timing: args.bool("timing"), field: args.bool("field"), variants: args.bool("variants"), via_cost: args.int("via_cost").clamp(0, 200_000_000), skew: args.opt_int("skew").map(|skew| skew.max(0)), file: file.to_path_buf(), skipped, full_check })
     }
 }
 
@@ -567,6 +569,7 @@ pub struct RoutedNet {
 
 #[derive(Debug)]
 pub(super) struct Routed {
+    pub(super) repair: Option<crate::geom::box2::Box2I>,
     pub(super) changes: Vec<BoardChange>,
     pub(super) entries: Vec<RoutedNet>,
     pub(super) shoved: bool,
@@ -579,10 +582,8 @@ fn autoroute(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let job = commit.run_job_arc();
     job.restart(u64::try_from(args.int("max_seconds")).ok().filter(|&seconds| seconds > 0).map(std::time::Duration::from_secs));
     let mut inputs = RouterInputs::of(commit.design(), commit.project(), None, None);
-    let (base, prepared) = planes::prepare(&board.1, &inputs, job.as_ref());
-    let mut plan = Plan::read(&base, design.file(DocId::Board), args)?;
-    plan.prepared = prepared;
-    plan.set_intent(&base, DesignIntent::read(commit.design(), &inputs, args)?);
+    let intent = DesignIntent::read(design,&inputs,args)?;
+    let (base, plan) = super::pcb_route_repair::prepare(&board.1, design.file(DocId::Board),args,&inputs,intent,&job)?;
     if args.bool("plan_only") {
         let mut spec = read_spec(&plan, &base, &inputs, Some(job.as_ref()));
         commit.output(describe(&base, &plan, &mut spec));
@@ -590,7 +591,7 @@ fn autoroute(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     }
     let clearance = plan.intent.as_ref().map(|i| i.clearance_rules(args)).transpose()?.unwrap_or_default();
     inputs.add_clearance_rules(&clearance);
-    let reusable = plan.shove && prepared == 0 && clearance.is_empty() && !args.bool("dry_run") && base.tracks.iter().all(|item| plan.movable(&base, item));
+    let reusable = plan.repair.is_none() && plan.shove && plan.prepared == 0 && clearance.is_empty() && !args.bool("dry_run") && base.tracks.iter().all(|item| plan.movable(&base, item));
     let tool = if reusable {
         Some(command_tool(commit)?)
     } else {
@@ -601,48 +602,15 @@ fn autoroute(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     if args.bool("dry_run") {
         return super::pcb_route_auto_job::hold(commit, routed, args, plan.intent.as_deref());
     }
+    if routed.repair.is_some() { return super::pcb_route_repair::apply_repair(commit,routed); }
     let stale = !routed.changes.is_empty() && base.zones.iter().any(|zone| !zone.is_rule_area);
-    keep(commit, routed, false)?;
+    super::pcb_route_auto_job::keep(commit, routed, false)?;
     if stale {
         return fill_zones(commit, ProgressReporter::new(1));
     }
     if let Some(tool) = tool.filter(|_| reusable) {
         commit.give_route_tool(tool);
     }
-    Ok(())
-}
-
-fn drop_stale(board: &Board, changes: &mut Vec<BoardChange>) -> Vec<String> {
-    let mut known: HashSet<Kiid> = board.tracks.iter().map(BoardTrack::uuid).chain(board.footprints.iter().map(|footprint| footprint.uuid)).collect();
-    let mut stale = Vec::new();
-    changes.retain(|change| {
-        let (id, found) = match change {
-            BoardChange::Add { item, .. } => {
-                known.insert(item.uuid());
-                (item.uuid(), true)
-            }
-            BoardChange::Remove(uuid) => (*uuid, known.remove(uuid)),
-            BoardChange::Modify(item) => (item.uuid(), known.contains(&item.uuid())),
-            BoardChange::MoveFootprint { uuid, .. } => (*uuid, known.contains(uuid)),
-        };
-        if !found {
-            stale.push(id.to_string());
-        }
-        found
-    });
-    stale
-}
-
-pub(super) fn keep(commit: &mut Commit, mut routed: Routed, strict: bool) -> Result<(), CommandError> {
-    let stale = drop_stale(commit.design().pcb(), &mut routed.changes);
-    if strict && !stale.is_empty() {
-        return Err(CommandError::Refused("the board changed since the run; run again".into()));
-    }
-    if !stale.is_empty() {
-        routed.output["not_applied"] = json!(stale);
-    }
-    apply(commit, routed.changes)?;
-    commit.output(routed.output);
     Ok(())
 }
 
@@ -804,6 +772,7 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
     job.begin_phase(Phase::Routing, connections.len());
     let mut checkpoints = Checkpoints::default();
     let mut laid = lay(plan, base_board, inputs, tool, &limits, None, &mut checkpoints, job, &rules)?;
+    if let Some(scope) = &plan.repair { scope.publish(&laid.log,job); }
     let mut closed = BTreeSet::new();
     close_open_lengths(plan, base_board, inputs, &mut laid, &mut closed, job);
     while job.stop() == Stop::Run && laid.log != checkpoints.clean {
@@ -975,7 +944,9 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
         output["intent"]["relaxed"] = Value::Array(changes.iter().filter_map(super::pcb_route_limits::written)
             .filter_map(|track| field_stats.relaxed.remove(&track.uuid())).collect());
     }
-    Ok((Routed { changes, entries, shoved: plan.shove, output }, tool))
+    let mut routed = Routed { repair: plan.repair.as_ref().map(|s|s.region), changes, entries, shoved: plan.shove, output };
+    if let Some(scope) = &plan.repair { scope.finish(base_board,&mut routed,job)?; }
+    Ok((routed, tool))
 }
 
 fn close_open_lengths(plan: &Plan, base_board: &Board, inputs: &RouterInputs, laid: &mut Laid, closed: &mut BTreeSet<i32>, job: &Job) {

@@ -20,7 +20,7 @@ impl Default for Checkpoints {
 
 impl Checkpoints {
     pub(super) fn consider(&mut self, plan: &Plan, board: &Board, inputs: &RouterInputs, log: &[Entry], job: &Job) {
-        if log.len() <= self.clean.len() || job.cancelled() {
+        if plan.repair.is_some() || log.len() <= self.clean.len() || job.cancelled() {
             return;
         }
         let delay = if self.last.is_zero() { 2 } else { 10 };
@@ -40,6 +40,7 @@ impl Checkpoints {
             if read.unjoined == 0 && read.dangling_removed == 0 && job.stop() == Stop::Run {
                 let changes: Vec<_> = checked.iter().flat_map(|entry| entry.changes.iter().cloned()).collect();
                 let snapshot = Arc::new(Checkpoint {
+                    unfilled: false,
                     clean_len: checked.len(),
                     routed: checked.iter().map(|entry| entry.of.len()).sum(),
                     vias: vias_in(&checked),
