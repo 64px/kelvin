@@ -173,3 +173,43 @@ fn trimming_a_shared_prefix_retains_the_entire_run_at_its_original_width() {
     let wide = Track { start: mm(100, 100), width: 300_000, ..tail.clone() };
     assert!(acute::branches(board, &[&wide]).is_empty());
 }
+
+#[test]
+fn an_overlapping_branch_meets_the_unchanged_trunk_at_a_right_angle() {
+    let (engine, _) = on_disk(
+        "dfm-overlap-tee",
+        r#"
+        (segment (start 100 100)(end 104 100)(width 0.2)(layer "F.Cu")(net "A")(uuid "71876543-0000-4000-8000-000000000011"))
+        (segment (start 101 100)(end 100 100)(width 0.2)(layer "F.Cu")(net "A")(uuid "71876543-0000-4000-8000-000000000012"))
+        (segment (start 101 100)(end 103 102)(width 0.2)(layer "F.Cu")(net "A")(uuid "71876543-0000-4000-8000-000000000013"))"#,
+        "",
+        "{}",
+    );
+    let board = engine.design().pcb();
+    let tracks: Vec<_> = board
+        .tracks
+        .iter()
+        .filter_map(|item| match item {
+            BoardTrack::Track(t) if t.end != mm(104, 100) => Some(t),
+            _ => None,
+        })
+        .collect();
+    let candidate = acute::branches(board, &tracks).into_iter().find(|e| e.tee.is_some()).unwrap();
+    let inputs = RouterInputs::of(engine.design(), engine.project.as_ref(), None, None);
+    let changes = tracks.iter().map(|t| BoardChange::Add { item: BoardTrack::Track((*t).clone()), group: None }).collect();
+    let entry = Entry { of: vec![0], changes, narrowed: None };
+    let mut ids = CopperIds::new(board, &entry.changes);
+    let edited = trial(board, &inputs, &candidate, &entry, &mut ids, &Job::default()).unwrap();
+    let segments: Vec<_> = edited
+        .changes
+        .iter()
+        .filter_map(written)
+        .filter_map(|t| match t {
+            BoardTrack::Track(t) => Some((t.start, t.end)),
+            _ => None,
+        })
+        .collect();
+    let contact = V2::new(101_500_000, 100_000_000);
+    let corner = V2::new(101_500_000, 100_500_000);
+    assert_eq!(segments, [(contact, corner), (corner, mm(103, 102))]);
+}

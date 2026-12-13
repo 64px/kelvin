@@ -92,6 +92,7 @@ pub(super) fn sites(board: &Board, keepouts: &Keepouts, via: &Via, tracks: &[&Tr
             continue;
         }
         edits.push(super::Edit {
+            tee: None,
             pass: "keepouts",
             tracks: changed,
             remove: [via.uuid, legs[0].uuid, legs[1].uuid].into(),

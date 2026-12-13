@@ -18,6 +18,7 @@ mod straighten;
 mod vias;
 
 struct Edit {
+    tee: Option<(Kiid, V2)>,
     pass: &'static str,
     remove: BTreeSet<Kiid>,
     tracks: Vec<Track>,
@@ -85,6 +86,7 @@ fn chains<'a>(board: &Board, tracks: &[&'a Track], net: i32) -> Vec<(Vec<&'a Tra
 
 fn edit(pass: &'static str, run: &[&Track], path: &[V2], layer: PcbLayerId) -> Edit {
     Edit {
+        tee: None,
         pass,
         via: None,
         remove: run.iter().map(|t| t.uuid).collect(),
@@ -221,9 +223,13 @@ fn trial(board: &Board, inputs: &RouterInputs, edit: &Edit, entry: &Entry, ids: 
         }) {
             return Err("foreign zone fill".into());
         }
-        if after.tracks.iter().any(|t| {
-            matches!(t, BoardTrack::Track(t) if t.net == track.net && track.layer == t.layer &&
-            seg.intersect(&Seg::new(t.start,t.end),true,false).is_some())
+        if after.tracks.iter().any(|item| {
+            let BoardTrack::Track(t) = item else { return false };
+            t.net == track.net
+                && track.layer == t.layer
+                && seg
+                    .intersect(&Seg::new(t.start, t.end), true, false)
+                    .is_some_and(|at| edit.tee != Some((t.uuid, at)) || at != track.start || (t.end - t.start).dot(track.end - track.start) != 0)
         }) {
             return Err("same-net crossing".into());
         }

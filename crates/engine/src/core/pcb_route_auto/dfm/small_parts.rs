@@ -49,6 +49,7 @@ pub(super) fn narrow(board: &Board, track: &Track, spec: &mut Spec, asymmetric: 
         }
         let (neck, trunk) = super::super::power::split_entry(track, source.pos, width, 500_000.0)?;
         return Some(Edit {
+            tee: None,
             pass: "small_parts",
             via: None,
             remove: [track.uuid].into(),
