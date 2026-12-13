@@ -44,6 +44,12 @@ pub fn decompress_and_decode(compressed_encoded_data: &str, stored_hash: &str, a
     (test_hash == stored_hash).then_some((data, new_hash))
 }
 
+pub fn upgrade_legacy_hash(compressed_encoded_data: &str, stored_hash: &mut String) {
+    if stored_hash.len() == SHA256_HEX_LENGTH && let Some((_, digest)) = decompress_and_decode(compressed_encoded_data, stored_hash, false) {
+        *stored_hash = digest;
+    }
+}
+
 fn temporary_file_name(cache_directory: &Path, name: &str, data: &[u8], hash: &str) -> Option<PathBuf> {
     let directory = cache_directory.join("embed");
     let directory = if fs::create_dir_all(&directory).is_ok() { directory } else { std::env::temp_dir() };

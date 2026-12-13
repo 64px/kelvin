@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use crate::font::outline::EmbeddingPermission;
 use crate::font::{Font, get_font};
-use crate::import::common::embedded_files::{compress_and_encode, register_font_files};
+use crate::import::common::embedded_files::{compress_and_encode, register_font_files, upgrade_legacy_hash};
 
 use super::item::Drawing;
 use super::lexer::{Lexer, Result, Tok};
@@ -143,7 +143,8 @@ impl Parser<'_> {
                     _ => return Err(self.lx.expecting("checksum, data or name")),
                 }
             }
-            if let Some(file) = file {
+            if let Some(mut file) = file {
+                upgrade_legacy_hash(&file.compressed_encoded_data, &mut file.data_hash);
                 add_file(files, file);
             }
         }

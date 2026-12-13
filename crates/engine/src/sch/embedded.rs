@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::import::common::embedded_files::register_font_files;
+use crate::import::common::embedded_files::{register_font_files, upgrade_legacy_hash};
 use crate::sexpr::{List, Writer};
 
 use super::read::{R, expect_list, parse_err, string_arg, token};
@@ -79,7 +79,8 @@ pub fn parse_embedded(list: &List<'_>, files: &mut EmbeddedFiles) -> R<()> {
                 _ => return Err(parse_err(entry.span.start, "Expecting checksum, data or name")),
             }
         }
-        if let Some(file) = file {
+        if let Some(mut file) = file {
+            upgrade_legacy_hash(&file.compressed_encoded_data, &mut file.data_hash);
             files.0.insert(file.name.clone(), file);
         }
     }
