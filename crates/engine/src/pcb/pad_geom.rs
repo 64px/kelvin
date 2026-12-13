@@ -281,9 +281,7 @@ impl Pad {
         if !self.is_on_layer(layer) {
             return false;
         }
-        let delta = V2L::from(position - self.pos);
-        let bounding_radius = (self.bounding_radius(max_error) + accuracy) as i64;
-        if delta.squared_euclidean_norm() > bounding_radius * bounding_radius {
+        if !self.in_hit_radius(position, self.bounding_radius(max_error) + accuracy) {
             return false;
         }
         let mut poly = ShapePolySet::new();
@@ -291,18 +289,33 @@ impl Pad {
         poly.contains(position, -1, accuracy, false)
     }
 
-    pub fn hit_test(&self, position: V2, accuracy: i32, max_error: i32) -> bool {
-        let delta = V2L::from(position - self.pos);
-        let bounding_radius = (self.bounding_radius(max_error) + accuracy) as i64;
-        if delta.squared_euclidean_norm() > bounding_radius * bounding_radius {
-            return false;
-        }
-        let contains = self.padstack.unique_layers().into_iter().any(|layer| {
+    fn hit_polygons(&self, max_error: i32) -> impl Iterator<Item = ShapePolySet> + '_ {
+        self.padstack.unique_layers().into_iter().map(move |layer| {
             let mut poly = ShapePolySet::new();
             self.transform_shape_to_polygon(&mut poly, layer, 0, max_error, ErrorLoc::Inside, max_error);
-            poly.contains(position, -1, accuracy, false)
-        });
-        contains || self.effective_hole_shape().collide_point(position, accuracy, None, None)
+            poly
+        })
+    }
+
+    fn in_hit_radius(&self, position: V2, radius: i32) -> bool {
+        V2L::from(position - self.pos).squared_euclidean_norm() <= i64::from(radius).pow(2)
+    }
+
+    pub fn hit_test(&self, position: V2, accuracy: i32, max_error: i32) -> bool {
+        self.in_hit_radius(position, self.bounding_radius(max_error) + accuracy)
+            && (self.hit_polygons(max_error).any(|poly| poly.contains(position, -1, accuracy, false))
+                || self.effective_hole_shape().collide_point(position, accuracy, None, None))
+    }
+
+    pub(crate) fn hit_tester(&self, max_error: i32) -> impl Fn(V2, i32) -> bool + '_ {
+        let radius = self.bounding_radius(max_error);
+        let polygons: Vec<_> = self.hit_polygons(max_error).collect();
+        let hole = self.effective_hole_shape();
+        move |position, accuracy| {
+            self.in_hit_radius(position, radius + accuracy)
+                && (polygons.iter().any(|poly| poly.contains(position, -1, accuracy, false))
+                    || hole.collide_point(position, accuracy, None, None))
+        }
     }
 
     fn build_effective_shape(&self, layer: PcbLayerId, max_error: i32) -> ShapeCompound {

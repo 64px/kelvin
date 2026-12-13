@@ -6,7 +6,6 @@ use crate::geom::V2;
 use crate::pcb::board::Board;
 use crate::pcb::board_connected_item::{Item, ItemRef};
 use crate::pcb::layer::PcbLayerId;
-use crate::pcb::pad::Pad;
 use crate::pcb::track::BoardTrack;
 use crate::router::pns_kicad_iface::{net_handle, BoardChange};
 use crate::router::pns_routing_settings::PnsMode;
@@ -403,17 +402,16 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
     let width = narrow.map_or(class_width, |(width, _)| width);
     let sizes = ((width, diameter, drill) != at_source).then_some((width, diameter, drill));
     let pad_of = |item: ItemRef| match board.item(item) {
-        Item::Pad(pad) => Some(pad),
+        Item::Pad(pad) => Some(pad.hit_tester(PAD_ERROR)),
         _ => None,
     };
-    let (source_pad, target_pad) = (pad_of(connection.source), pad_of(connection.target));
-    let pads: Vec<(&Pad, i32)> = [source_pad, target_pad].into_iter().flatten().map(|pad| (pad, pad.bounding_radius(PAD_ERROR) + diameter)).collect();
-    let source_pad = source_pad.filter(|pad| pad.hit_test(connection.from, 0, PAD_ERROR));
-    let target_pad = target_pad.filter(|pad| pad.hit_test(connection.to, 0, PAD_ERROR));
+    let pads = [pad_of(connection.source), pad_of(connection.target)];
+    let source_pad = pads[0].as_ref().filter(|hit| hit(connection.from, 0));
+    let target_pad = pads[1].as_ref().filter(|hit| hit(connection.to, 0));
     let ban = ViaBan::of(board, &worlds.kept, diameter, drill, worlds.tool.hole_to_hole_min());
-    let no_via = |at: V2| !ban.clear(at) || pads.iter().any(|&(pad, reach)| (at.x - pad.pos.x).abs() <= reach && (at.y - pad.pos.y).abs() <= reach && pad.hit_test(at, diameter / 2, PAD_ERROR));
-    let on_source = |at: V2| source_pad.is_some_and(|pad| pad.hit_test(at, 0, PAD_ERROR));
-    let on_target = |at: V2| target_pad.is_some_and(|pad| pad.hit_test(at, 0, PAD_ERROR));
+    let no_via = |at: V2| !ban.clear(at) || pads.iter().flatten().any(|hit| hit(at, diameter / 2));
+    let on_source = |at: V2| source_pad.is_some_and(|hit| hit(at, 0));
+    let on_target = |at: V2| target_pad.is_some_and(|hit| hit(at, 0));
     let by_the_end = |at: V2| on_target(at) || i64::from(at.x - connection.to.x).abs().max(i64::from(at.y - connection.to.y).abs()) < END_TRIM;
     let at_end = |at: V2| on_source(at) || by_the_end(at);
     stats.tiles.sync(board, &worlds.kept);
@@ -697,16 +695,16 @@ pub(super) fn field_leg(worlds: &mut Worlds, board: &Board, plan: &Plan, leg: &s
     started.map_err(|failure| failure.reason)?;
     let middle = |a: V2, b: V2| V2::new(((i64::from(a.x) + i64::from(b.x)) / 2) as i32, ((i64::from(a.y) + i64::from(b.y)) / 2) as i32);
     let (from, to) = (middle(p.from, leg.n_from), middle(p.to, leg.n_to));
-    let ends: Vec<&Pad> = [p.source, p.target, n.source, n.target]
+    let ends: Vec<_> = [p.source, p.target, n.source, n.target]
         .into_iter()
         .filter_map(|item| match board.item(item) {
-            Item::Pad(pad) => Some(pad),
+            Item::Pad(pad) => Some(pad.hit_tester(PAD_ERROR)),
             _ => None,
         })
         .collect();
     let pair_via = 2 * via + via_gap;
     let ban = ViaBan::of(board, &worlds.kept, pair_via, via + via_gap + drill, worlds.tool.hole_to_hole_min());
-    let no_via = |at: V2| !ban.clear(at) || ends.iter().any(|pad| pad.hit_test(at, pair_via / 2, PAD_ERROR));
+    let no_via = |at: V2| !ban.clear(at) || ends.iter().any(|hit| hit(at, pair_via / 2));
     stats.tiles.sync(board, &worlds.kept);
     let sized = worlds.rules.filter(|rules| rules.borrow().sizes_vary()).map(|rules| (rules, rules.borrow_mut().reference(p.net, first, from)));
     let area = |layer: PcbLayerId, at: V2| {
