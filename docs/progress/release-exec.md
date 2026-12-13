@@ -2,6 +2,12 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 04:29 UTC · VME length measurement
+
+The router candidate through e253007ec includes the R-2 spacing check through 93369bb5d. The job keeps the strict apply path from R-1. See studio/pc-stale-proof.log for both stale fill mutations, 11 restored tests and the workspace check. The new combined run is in studio/pc-join-hv.log. The branch v02 remains at 145 merged packages.
+
+174e625d9. Reconstructed the recorded path on each net using the actual stripped PCB, project and rules verified by SHA-256, with nominal 80 µm width and 600 µm vias. Before the fix both paths skipped their entire inner run. A separate bent path with a dead end also failed. The net-only graph now excludes foreign fills. DQ3 measured 26.617326 mm with all 21 inner pieces. DQ4 measured 19.440154 mm. The first replay expected six inner pieces and got five. The follow-up identified the exact omission from x=163.269139 to 163.274238 mm, inside the radius of the via at the first point. Eight tests passed with two ignored. See studio/pc-dq-replay.log and studio/pc-dq-inner.log. Neither path meets the 29.5 mm minimum. A fresh VME route, Stop, whole-project refill and KiCad checks are still needed.
+
 ## 2026-12-13 04:18 UTC · Router measurements and holds
 
 145 of 165 on v02. The detached base at cf3228c2b includes R-2 through 508eb6ece and R-1 through 028449d12. The integrated job retains force_rebuild and applies the requested clearance rules and preset. Six repair checks are red. R-1 is trying a narrower repair. The Jetson 466 changed items remain a blocker. A refill-only control found the same count including two possible saved via changes, but the original routed UUID evidence is missing. See int/R-2 4478608ca.

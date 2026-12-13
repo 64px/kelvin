@@ -9,7 +9,6 @@ Ran: mutation no area sizes -> a_rule_area_that_asks_for_a_smaller_via_... FAILE
 Ran: unfixed lay -> a_track_takes_each_layers_rule_width_after_a_via FAILED (B.Cu 250 um for 150); no width breaks -> a_track_narrows_inside_a_rule_area_and_nowhere_else FAILED (one 150 um run over the whole board)
 Ran: route-bench whole ecc83|pic|mixer|cm5 -> result_hash equal to v02: 3e8384747918e318, 0b9dc49840bf75e0, 0f6944afc22a220c, a8dcd7de9c854feb
 Ran: route-bench partial, before = v02 7374df6b6, after = tree 39f0a8939, seat-router, shared machine so times are indicative:
-
 | Row | Routed before | Routed after | New DRC before -> after | Seconds before -> after |
 | --- | --- | --- | --- | --- |
 | vme.byte0 (9) | 1 | 2 | 0 -> 1 (length, see below) | 80 -> 100 |
@@ -38,3 +37,4 @@ Jetson 8 f402e19b8 private legacy run. 6 of 8, 235.269 s, hash 9ddf031638174ec6.
 Jetson control stripped the same eight nets then ran only zone.fill. It changed 466 via layer overrides. Of these, 464 were internal and two would change saved forced flashes. No other copper edits in the control. The legacy harness discarded the routed board. Equal totals cannot establish identical UUIDs or excuse the two possible saved edits. Keep Jetson open pending a retained board comparison.
 ba8e8312c Byte0 3 private repeats, each rule_border_tiles 3397, 1/9 retained, no new DRC, changed existing items or overclaims. All 9 initial paths accepted first try. Copper hashes agree but stripped and routed files differ in 32 hidden-field UUIDs. See docs/progress/router-risk-experiments.md.
 4aa182d6f Thor BGA32 private KiCad. Timed out at 936.644 s wall, retained 10/32. Opens 32 to 22. via_dangling 0 to 0. Zero new DRC, added errors, existing changes or overclaims. Copper c41df6d4f13bef73. JSONL SHA-256 73ac85592ab5f036d2cbc8a27ddfc9b273bf0918828f8dc3e2a3f165a55ca0f3.
+174e625d9. Stale foreign fills bypassed both vias during fromTo measurement. Windows replay before the fix selected 0/21 DQ3 and 0/6 DQ4 inner segments. After the fix only a 5,099 nm stub inside a via was omitted. See the 04:29 entry in release-exec.md. Both nets still require tuning.
