@@ -1,0 +1,24 @@
+# Router risk measurements
+
+The release lead owns the decision. Keep the 90% first-placement and 25% wall-time thresholds. The deciding StickHub pair and Byte0 repeats remain open. The rows below are diagnostics.
+
+Windows seat-router, 32 logical CPUs, 64 GB, shared load, perf profile. Executable from f402e19b8361d5fe61ba8b894635299400a4705f, SHA-256 1756623d2f9d2c899ebc4efaa10158a53a2cba8a17add3dd51ff4f6ea803e505. The 2 mm nudge records identify the later checkout 6abc61e26. The executable hash matched before running them. Raw records in ~/kelvin-build/release-exec/rows-f402e19b8.
+
+## Placement
+
+Run `xtask route-bench --set jetson --router auto --kicad-drc` and `xtask route-bench partial --row vme.ddr4_24`. Counts include retries. Neither row attempted pairs. The 3,000 projection multiplies the measured median by 3,000 and omits all other work.
+
+| Row | Single first / accepted / found | Placement ms median / p95 / max | Total placement s / wall s | Search + stamp s | 3,000 estimate s |
+| --- | --- | --- | --- | --- | --- |
+| Jetson 8 | 14 / 18 / 57 | 3.904 / 2057.920 / 2057.920 | 7.012 / 235.269 | 99.309 | 11.712 |
+| VME DDR4_24 | 20 / 20 / 21 | 25.991 / 41.001 / 83.175 | 0.562 / 253.262 | 125.282 | 77.974 |
+
+Jetson recorded 111 trims missing the endpoint and 10 plane splits. Six of eight connections closed. Two routes would sever +1V8. Private KiCad added only two unconnected items against the designer. The raw existing-change count was 466 and needs a refill control. Six bisections cost 62.281 s. VME accepted 20 first placements and retained none after verification. Placement acceptance alone cannot predict board completion.
+
+## Full rerun after moving one part
+
+Run `xtask route-bench whole --row pic.nudge` with the default private KiCad checks. This S2a baseline strips all copper after a 2 mm move. X1 net-scoped movement and rotation use separate rows.
+
+| Row | Seconds | Open before / after | New DRC | Unrelated copper changed |
+| --- | --- | --- | --- | --- |
+| Pic U5 | 32.204 | 86 / 1 | 0 | 100% |
