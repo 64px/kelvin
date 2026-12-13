@@ -2,6 +2,10 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 12:14 UTC · Router verification
+
+v02 remains at dcec758de. The candidate through e19c22634 is on experiment/router-pins-1213. Byte0 reached 6/9 once on 0b2090de9. The second run and the Jetson controls are in pc-cap-release.log and pc-jetson-control.log. See pc-unread.log for S4a and pc-margin-boards.log for the S9a and S9b follow-up. The 13 router records remain partial.
+
 ## 2026-12-13 11:45 UTC · Verification in progress
 
 Local v02 is dcec758de. The branch experiment/router-pins-1213 holds the length, analog and courtyard candidates. See the S1c, S4b, S9a and L3 records. Windows logs under release-exec/studio/ are pc-cap-release.log, pc-guard-boards.log, pc-court-boards.log and pc-rule-trial.log. The rule cache is a separate experiment. Preserve the measurement controls. Keep 149 verified until the targets pass. No paid benchmark or release signoff.
@@ -816,9 +820,9 @@ The table distinguishes work still to start (`todo`), work under verification (`
 | R1-S1a | R-2 | Sonnet | M | 4 | merged | R-2 3 | done/R1-S1a.md |
 | R1-gate | R-2 | Ember | S | 4 | merged | R-2 2 | done/R1-gate.md |
 | R1-S1b | R-2 | Sonnet | M | 5 | merged | R-2 4 | done/R1-S1b.md |
-| R1-S1c | R-2 | Sonnet | L | 6 | partial | Router 13 Dec | done/R1-S1c.md. Rule-area sizing and bans. Byte0 four of nine, target six. |
+| R1-S1c | R-2 | Sonnet | L | 6 | partial | Router 13 Dec | done/R1-S1c.md. Rule-area sizing and bans. Byte0 six of nine on the first production run, repeat pending. |
 | R1-S3a | R-2 | Sonnet | M | 7 | partial | Router 13 Dec | done/R1-S3a.md. Stamp cache and area invalidation. Full comparison and speed pending. |
-| R1-S4a | R-2 | Sonnet | L | 7 | partial | Router 13 Dec | done/R1-S4a.md. 188 development mismatches. Accuracy and independent review pending. |
+| R1-S4a | R-2 | Sonnet | L | 7 | partial | Router 13 Dec | done/R1-S4a.md. 172 development mismatches on the candidate. Accuracy and independent review pending. |
 | R1-S3b | R-2 | Sonnet | M | 8 | partial | Router 13 Dec | done/R1-S3b.md. Six Stop rows in 69 to 120 ms with clean DRC. Quiet controls pending. |
 | R1-S4b | R-2 | Ember | M | 8 | partial | Router 13 Dec | done/R1-S4b.md. Overrides and clearance checks. Real-board classification gates open. |
 | R1-S3c | R-2 | Sonnet | M | 9 | partial | Router 13 Dec | done/R1-S3c.md. Local checks matched 200 of 200 comparisons. Area and refill trials remain. |

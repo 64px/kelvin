@@ -11,7 +11,6 @@ Scenes: none.
 Deviations: report pair endpoint disagreements separately from role precision and recall. No release percentages.
 Unsure about: frozen split results, inference latency and impact on completion.
 Lead's verdict: open.
-
 Optimized f402e19b8. Both seed-1 samples matched 150/150 with the frozen TOMLs. The gate failed. Raw SHA-checked JSONL remains under ~/kelvin-build/release-exec/intent/f402e19b8. No external review or release percentages.
 Coverage dev 848, holdout 937, synthetic 47. VME 481 of 1333 eligible and 1800 nonempty, Thor 445 of 883 and 1387 nonempty. Stale class keys 98 on Thor and 2 on RoyalBlue. VME's separate author inventory stays in label-work.
 Holdout counts below are correct / predicted / labelled. Every role with 20 or more labels missed precision or recall.
@@ -38,3 +37,4 @@ Root at 422983c4a. The synthetic split passed. Development and holdout failed ac
 13 Dec. Resolve variable-valued global power symbols against the connected net. The unmodified classifier returned signal for AUXILIARY. After the fix the expanded rail is power and /child/AUXILIARY stays signal. All 24 intent tests and six source checks passed.
 studio/route/intentvar and studio/pc-intentvar.log. All 531 development and 61 synthetic output rows matched the prior run excluding latency. The synthetic gate passed. Development accuracy still failed, with zero false hard classifications. No holdout run.
 13 Dec, 168322f33. Complementary pin functions on a shared footprint support a soft pair. Four deliberate breaks failed. All 25 tests passed after restoration. On development data 168/170 pair ends now match, up from 140, with no newly wrong roles or false hard constraints. Development accuracy still fails. Synthetic results unchanged. See studio/route/pinfunc/. No holdout run. At b1ad67e0d, scoping vector names to sheets and checking for parallel numbered nets reduced development mismatches from 358 to 188 with zero new misses. Two deliberate breaks failed. Restored 27/27. Accuracy and independent review remain open. See studio/route/bus4/.
+f7df15aa3. A strap bank needs a pull, a setting contact and a reader. Imported pins with unspecified direction gave three false straps on OnAir. The three new tests failed before each fix. Restored 32/32 and six source checks passed. Development mismatches fell from 188 to 172 with no new misses or false hard constraints. Synthetic results unchanged. Development accuracy still fails. No holdout access. See studio/route/{bus4,strap,unread}.
