@@ -399,7 +399,7 @@ fn add_power_flag(s: &mut State, id: u32) {
             let net = s.last_output["net"].as_str().unwrap_or_default().to_string();
             let detail = if net.is_empty() { "Run ERC again to confirm.".to_string() } else { format!("on net {net}. Run ERC again to confirm.") };
             s.say_with_action("PWR_FLAG added", detail, ("Run ERC", Action::RunErc));
-        }
+        },
         |s, error| s.say(Kind::Refusal { near: None }, "PWR_FLAG not added", error),
     );
 }
