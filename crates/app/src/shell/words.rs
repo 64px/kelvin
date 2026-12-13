@@ -19,7 +19,7 @@ const REPORTS_NO_OP: [&str; 9] = [
     "sheet.cleanup_pins",
 ];
 
-const ANSWERED_IN_PLACE: [&str; 29] = [
+const ANSWERED_IN_PLACE: [&str; 32] = [
     "board.add_",
     "board_item.",
     "footprint_item.",
@@ -39,6 +39,9 @@ const ANSWERED_IN_PLACE: [&str; 29] = [
     "rule_area.",
     "sheet_pin.",
     "symbol.place",
+    "symbol.add_power_flag",
+    "symbol.set_footprint_defaults",
+    "board.tidy_silkscreen",
     "design_block.place",
     "sheet.add",
     "clipboard.paste",

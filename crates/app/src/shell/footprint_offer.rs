@@ -74,7 +74,7 @@ fn offer_pair(s: &mut State, lib_id: String, footprint: String) -> bool {
 }
 
 pub(super) fn show_next(s: &mut State) -> bool {
-    if s.ui.feedback.footprint_project.is_none() {
+    if s.away.is_some() || s.ui.feedback.footprint_project.is_none() {
         return false;
     }
     let open = s.engine.as_ref().and_then(|engine| engine.project.as_ref());
