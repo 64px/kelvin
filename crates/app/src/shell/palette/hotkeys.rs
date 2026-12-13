@@ -360,7 +360,7 @@ fn line(s: &State, index: usize) -> El {
                 .child(el().w(COMMAND_W).child(Cut::Tail.text(label).font(ty::BODY).color(c.ink).max_lines(1)))
                 .child(mono(key))
                 .child(mono(alt))
-                .child(el().grow(1.0).min_w(0.0).child(text(description.clone()).font(ty::LABEL).color(c.ink_muted).wrap().max_lines(2).help_when_truncated(description)));
+                .child(text(description.clone()).font(ty::LABEL).color(c.ink_muted).grow(1.0).min_w(0.0).wrap().max_lines(2).help_when_truncated(description));
             if needs_fn_note(s, action_name) {
                 row = row.help("Needs the Fn key on a MacBook");
             }
@@ -375,7 +375,7 @@ fn list(e: &Editor, c: &Colors) -> El {
         return el().grow(1.0).center().child(text("No matching hotkeys").font(ty::LABEL).color(c.ink_muted));
     }
     let rows = col()
-        .key("hotkey-rows")
+        .key("hotkey-rows").w_full()
         .growth(GrowthSpec::default())
         .virtual_rows(
             count,
@@ -390,7 +390,7 @@ fn list(e: &Editor, c: &Colors) -> El {
             line,
         )
         .virtual_rows_version(&e.shown);
-    crate::shell::chrome::scrolled(col().key("hotkey-list").px(8.0).grow(1.0).min_h(0.0)).child(rows)
+    crate::shell::chrome::scrolled(col().key("hotkey-list").w_full().px(8.0).grow(1.0).min_h(0.0)).child(rows)
 }
 
 fn more(s: &State, e: &Editor, layer: &mut Vec<El>) -> El {
