@@ -757,9 +757,9 @@ pub fn init() -> State {
         }
         return s;
     }
-    if !crate::project_manager::claim_at_launch(&mut s, &path) {
+    let Some(path) = crate::project_manager::demo::launch_file(&mut s, path) else {
         return s;
-    }
+    };
     let scene_needs_design = args.scene.as_deref().is_some_and(|scene| scene != "default");
     let at_once = scene_needs_design || (args.script.is_none() && args.strip.is_none() && (args.snap.is_some() || args.tree.is_some()));
     if at_once {

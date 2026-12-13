@@ -57,10 +57,12 @@ fn words(count: usize, noun: &str) -> String {
 }
 
 pub(crate) fn first_open(s: &mut State, project: &Path, pressed: Instant, imported: Option<(String, usize)>, animate: bool) {
-    crate::project_manager::open(s, project, false);
-    if s.manager.project() == Some(project) && !matches!(s.opening, Opening::Ready) {
-        s.receipt.open_timer = Some(FirstOpen { pressed, imported, animate });
-    }
+    crate::project_manager::demo::prepare(s, crate::project_manager::project_of(project), move |s, file| {
+        crate::project_manager::open_prepared(s, file.clone(), false);
+        if s.manager.project() == Some(file.as_path()) && !matches!(s.opening, Opening::Ready) {
+            s.receipt.open_timer = Some(FirstOpen { pressed, imported, animate });
+        }
+    });
 }
 
 pub(crate) fn installed(s: &mut State, elapsed: f64) {
@@ -69,7 +71,7 @@ pub(crate) fn installed(s: &mut State, elapsed: f64) {
     let Some(engine) = &s.engine else { return };
     let Some((file, board)) = &engine.design().board else { return };
     let project = engine.project.as_ref().map_or(file.as_path(), |project| project.path.as_path());
-    let own = crate::project_manager::welcome::demo_folder().is_none_or(|demos| !project.starts_with(demos));
+    let own = !crate::project_manager::demo::is_copy(project);
     let (footprints, layers) = (board.footprints.len(), board.copper_layer_count);
     ledger::record(Event::FirstBoard { own, open_ms: press_to_live_board_ms, footprints, layers });
     if own && s.ui.ai && !crate::dialogs::session_only() {

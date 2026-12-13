@@ -84,6 +84,7 @@ preferences/mod.rs	settings	1
 preferences/plugin_status.rs	process	1
 preferences/plugin_status.rs	wait	1
 preferences/scenes.rs	file	1
+project_manager/demo.rs	file	1
 project_manager/files.rs	file	1
 project_manager/files.rs	process	2
 project_manager/jobset.rs	file	6

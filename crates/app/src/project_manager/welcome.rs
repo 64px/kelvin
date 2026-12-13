@@ -64,13 +64,15 @@ pub struct Card {
 pub struct Welcome {
     pub cards: Vec<Card>,
     pub demos_installed: bool,
+    pub(super) demo_root: Option<PathBuf>,
     pub newer: crate::first_run::newer::Newer,
     drawn: Option<Receiver<(usize, Option<plate::Picture>)>>,
 }
 
 impl Default for Welcome {
     fn default() -> Welcome {
-        Welcome { newer: Default::default(), cards: Vec::new(), demos_installed: demo_folder().is_some(), drawn: None }
+        let demo_root = demo_folder();
+        Welcome { newer: Default::default(), cards: Vec::new(), demos_installed: demo_root.is_some(), demo_root, drawn: None }
     }
 }
 

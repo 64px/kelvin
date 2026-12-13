@@ -128,3 +128,21 @@ fn kicad_control_openjobset_with_a_broken_file_opens_no_editor_and_reports_why()
     assert!(s.manager.editor.is_none(), "a file that does not parse opens no editor");
     assert!(s.ui.toasts.last().is_some_and(|toast| toast.detail.starts_with("Cannot open broken.kicad_jobset")));
 }
+
+#[test]
+fn reopening_a_demo_preserves_the_installed_files_and_edits_to_earlier_copies() {
+    let stock = Scratch::new("demo-source");
+    let project = stock.file("board.kicad_pro", "{}");
+    let board = stock.file("board.kicad_pcb", "installed");
+    stock.file("parts.pretty/R.kicad_mod", "local part");
+    let projects = Scratch::new("demo-copies");
+    let first = super::demo::copy_into(&project, &projects.0).unwrap();
+    assert_eq!(first, projects.0.join("board/board.kicad_pro"));
+    std::fs::write(first.with_extension("kicad_pcb"), "my edits").unwrap();
+    let second = super::demo::copy_into(&project, &projects.0).unwrap();
+    assert_eq!(second, projects.0.join("board 2/board.kicad_pro"));
+    assert_eq!(std::fs::read_to_string(first.with_extension("kicad_pcb")).unwrap(), "my edits");
+    assert_eq!(std::fs::read_to_string(second.with_extension("kicad_pcb")).unwrap(), "installed");
+    assert_eq!(std::fs::read_to_string(second.parent().unwrap().join("parts.pretty/R.kicad_mod")).unwrap(), "local part");
+    assert_eq!(std::fs::read_to_string(board).unwrap(), "installed");
+}

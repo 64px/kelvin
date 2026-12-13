@@ -244,7 +244,7 @@ fn run(s: &mut State) -> &mut FirstRun {
 }
 
 fn demo_boards() -> Vec<Board> {
-    ["pic_programmer", "stickhub"].iter().filter_map(|name| crate::project_manager::welcome::demo_project(name)).map(Board::new).collect()
+    ["pic_programmer", "stickhub"].iter().filter_map(|name| crate::project_manager::welcome::demo_project(name)).map(Board::demo).collect()
 }
 
 fn begin_scan(s: &State, open: &mut FirstRun) {
