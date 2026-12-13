@@ -159,9 +159,14 @@ fn resolve(s: &mut State, path: PathBuf, ready: impl FnOnce(&mut State, PathBuf,
 
 pub(crate) fn reopen(s: &mut State, file: PathBuf, reload: impl FnOnce(&mut State, PathBuf) + 'static) {
     let tab = s.workspace.active();
+    let original = s.engine.as_ref().map(|engine| engine.stamp());
     let current = s.manager.project().map(Path::to_path_buf);
     resolve(s, file.clone(), move |s, resolved, _| {
         if s.workspace.active() != tab || s.manager.project() != current.as_deref() {
+            return;
+        }
+        if s.engine.as_ref().map(|engine| engine.stamp()) != original {
+            s.say(super::Kind::Refusal { near: None }, "Project not reloaded", "The design changed while the file was opening. Reload again to discard those changes.");
             return;
         }
         if resolved == file {
