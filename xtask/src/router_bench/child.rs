@@ -25,6 +25,7 @@ pub(super) struct Run<'a> {
     pub source: PathBuf,
     pub dir: PathBuf,
     pub cache: PathBuf,
+    pub expected_input: &'a str,
 }
 
 struct Routed {
@@ -156,8 +157,22 @@ fn write(run: &Run, record: &Record) -> Result<(), String> {
     std::fs::write(run.dir.join("record.json"), text).map_err(|e| format!("write the record: {e}"))
 }
 
+fn fingerprint(board: &Path) -> Result<(String, String), String> {
+    let digest = |file: &Path| std::fs::read(file).map(|bytes| sha256_hex(&bytes)).map_err(|e| format!("read {}: {e}",file.display()));
+    let pcb = digest(board)?;
+    let mut project = pcb.clone();
+    for ext in ["kicad_pro", "kicad_prl", "kicad_dru"] {
+        let file = board.with_extension(ext);
+        if file.try_exists().map_err(|e| e.to_string())? {
+            project.push_str(ext);
+            project.push_str(&digest(&file)?);
+        }
+    }
+    Ok((sha256_hex(project.as_bytes()), pcb))
+}
+
 pub(super) fn run(run: &Run, record: &mut Record) -> Result<(), String> {
-    let Run { row, options, source, dir, cache } = run;
+    let Run { row, options, source, dir, cache, expected_input } = run;
     let limit = Duration::from_secs(options.timeout.unwrap_or(row.timeout_s));
     let kicad_limit = limit.max(Duration::from_secs(900));
     let stem = source.file_stem().expect("a board has a name").to_string_lossy().to_string();
@@ -172,43 +187,57 @@ pub(super) fn run(run: &Run, record: &mut Record) -> Result<(), String> {
     };
     let designer = Engine::open(&designer_copy).map_err(|e| format!("open the designer board: {e}"))?;
     let designer_board = designer.design().pcb();
-    let trial = strip::snapshot(source, &dir.join("trial"));
-    let mut engine = Engine::open(&trial).map_err(|e| format!("open: {e}"))?;
     let named: Option<BTreeSet<String>> = match row.scope {
         Scope::Partial(names) => {
-            let board = engine.design().pcb();
-            if let Some(missing) = names.iter().find(|name| board.find_net_by_name(name).is_none()) {
+            if let Some(missing) = names.iter().find(|name| designer_board.find_net_by_name(name).is_none()) {
                 return Err(format!("the board has no net {missing}"));
             }
             Some(names.iter().map(|name| name.to_string()).collect())
         }
-        Scope::Repair { footprint, dx, rotate } => {
-            strip::nudge(&mut engine, footprint, dx, rotate)?;
-            Some(part_nets(designer_board, footprint)?)
-        }
-        Scope::ReroutePart { footprint, rotate } => {
+        Scope::Repair { footprint, .. } | Scope::ReroutePart { footprint, .. } => {
             let names = part_nets(designer_board, footprint)?;
             if names.is_empty() {
                 return Err(format!("{footprint} has no named nets"));
             }
-            strip::nudge(&mut engine, footprint, 500_000, rotate)?;
             Some(names)
-        }
-        Scope::Nudge { footprint } => {
-            strip::nudge(&mut engine, footprint, NUDGE_NM, false)?;
-            None
         }
         _ => None,
     };
     let (designer_length, designer_vias, designer_nets) = lengths(designer_board, named.as_ref());
-    let stripped_nets = named.as_ref().map(|names| score::codes(engine.design().pcb(), names));
-    if !matches!(row.scope, Scope::Repair { .. }) {
-        strip::strip_copper(&mut engine, stripped_nets.as_ref())?;
+    let fixture_dir = options.out_dir.join(row.name).join("0").join("fixture");
+    let fixture = if record.identity.repeat == 0 {
+        let file = strip::snapshot(source, &fixture_dir);
+        let mut engine = Engine::open(&file).map_err(|e| format!("open: {e}"))?;
+        match row.scope {
+            Scope::Repair { footprint, dx, rotate } => strip::nudge(&mut engine, footprint, dx, rotate)?,
+            Scope::ReroutePart { footprint, rotate } => strip::nudge(&mut engine, footprint, 500_000, rotate)?,
+            Scope::Nudge { footprint } => strip::nudge(&mut engine, footprint, NUDGE_NM, false)?,
+            _ => {}
+        }
+        let stripped_nets = named.as_ref().map(|names| score::codes(engine.design().pcb(), names));
+        if !matches!(row.scope, Scope::Repair { .. }) {
+            strip::strip_copper(&mut engine, stripped_nets.as_ref())?;
+        }
+        strip::apply(&mut engine, "zone.fill", json!({}))?;
+        engine.save().map_err(|e| format!("save the stripped board: {e}"))?;
+        file
+    } else {
+        fixture_dir.join(source.file_name().ok_or("missing board name")?)
+    };
+    let (project_sha256, board_sha256) = fingerprint(&fixture)?;
+    if record.identity.repeat != 0 && project_sha256 != *expected_input {
+        return Err("the stripped fixture changed between repeats".into());
     }
-    strip::apply(&mut engine, "zone.fill", json!({}))?;
-    engine.save().map_err(|e| format!("save the stripped board: {e}"))?;
+    let trial = strip::snapshot(&fixture, &dir.join("trial"));
+    if fingerprint(&trial)?.0 != project_sha256 {
+        return Err("trial project differs from the stripped fixture".into());
+    }
+    crate::route_bench::counting(true);
+    let mut engine = Engine::open(&trial).map_err(|e| format!("open the trial: {e}"))?;
     let board = engine.design().pcb();
     let input = |open_before| Input {
+        project_sha256,
+        board_sha256,
         nets: board.nets.len().saturating_sub(1),
         pads: board.footprints.iter().map(|footprint| footprint.pads.len()).sum(),
         layers: board.enabled_layers.cu_stack().len(),
@@ -232,7 +261,6 @@ pub(super) fn run(run: &Run, record: &mut Record) -> Result<(), String> {
     };
     record.input = Some(input(stripped.as_ref().map(|c| c.unconnected)));
     write(run, record)?;
-    drop(engine);
 
     let mut args: Value = serde_json::from_str(row.args).map_err(|e| e.to_string())?;
     if let Some(extra) = &options.args {
@@ -252,8 +280,6 @@ pub(super) fn run(run: &Run, record: &mut Record) -> Result<(), String> {
         record.identity.args["experiment"] = json!({"axis_extra":options.direction, "turn_extra":options.turns, "shove_first":options.shove_first});
     }
 
-    crate::route_bench::counting(true);
-    let mut engine = Engine::open(&trial).map_err(|e| format!("reopen: {e}"))?;
     let waits = Waits {
         timeout: limit,
         cancel_after: match row.scope {

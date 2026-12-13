@@ -22,6 +22,7 @@ use crate::pcb::drc::run::run_tests;
 use crate::pcb::item::{PCB_ARC_T, PCB_PAD_T, PCB_TRACE_T, PCB_VIA_T};
 use crate::pcb::item_bbox::track_bbox;
 use crate::pcb::layer::Lset;
+use crate::pcb::shared::Shared;
 use crate::pcb::text_vars;
 use crate::pcb::track::BoardTrack;
 use crate::pcb::zone::{TeardropType, Zone};
@@ -329,9 +330,16 @@ pub(super) struct BaseFills {
     connectivity: BTreeMap<Vec<u32>, BTreeSet<FillIssue>>,
     refilled: bool,
     original: Option<Box<BaseFills>>,
+    dfm_fill: Option<(Shared<Vec<BoardTrack>>, Shared<Vec<Zone>>)>,
 }
 
 impl BaseFills {
+    pub(super) fn use_verified_fill(&mut self, board: &mut Board) {
+        if let Some((tracks, zones)) = self.dfm_fill.take() && tracks == board.tracks {
+            board.zones = zones;
+        }
+    }
+
     pub(super) fn refilled(&self) -> bool {
         self.refilled
     }
@@ -581,7 +589,12 @@ fn breaches_of(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &[En
         return Vec::new();
     }
     if poured.cut.is_empty() {
-        return fill_breaches(plan, base_board, inputs, log, fills, job, poured.filled, &poured.zones);
+        let geometry = plan.dfm.then(|| (poured.filled.tracks.clone(), poured.filled.zones.clone()));
+        let found = fill_breaches(plan, base_board, inputs, log, fills, job, poured.filled, &poured.zones);
+        if found.is_empty() && !job.cancelled() {
+            fills.dfm_fill = geometry;
+        }
+        return found;
     }
     fills.timing.island_cuts += poured.cut.len();
     let mut cut_at: BTreeMap<usize, Vec<i32>> = BTreeMap::new();

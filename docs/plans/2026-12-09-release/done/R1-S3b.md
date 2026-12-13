@@ -11,3 +11,10 @@ Deviations: the verified log is copied because later rip-up can replace its entr
 Unsure about: time in a DRC pass or zone refill after the first stop, pending measurement.
 Lead's verdict: open.
 VME DDR4_24 f402e19b8 took 253.262 s wall. 12 checks, 59.470 s in checkpoints, 72.357 s in violations, 6.716 s in pours, 0 bisections. Times overlap. 19699b09d skips repeat verification of identical published entries and reuses the original-rule cache, with its time included. Proof pending.
+
+b8898d50f private KiCad, single shared-PC observations at 500, 2000 and 5000 ms. OnAir stop latency 44.157, 191.337 and 4.871 ms, kept 0, 0 and 32. CM5 stop latency 29.250, 7.334 and 185.840 ms, kept 0, 8 and 16. All six kept boards have zero new DRC and overclaims. The 2000 ms OnAir check now returns before first copper. Quiet-machine and repeat proofs remain open.
+ba8e8312c StickHub 3 runs, violations/pours/bisection seconds 2.956/5.542/23.169, 2.566/5.458/24.811, 2.465/6.733/32.945. Bisection shares 5.196%, 6.038%, 7.150%. Below 15% here. OnAir, CM5, interf_u pending.
+8697a6f0a 120 s Finish controls without KiCad. Violations / pours / bisection seconds by trial.
+OnAir 0.489/7.669/15.516, 0.324/17.782/68.325, 0.449/9.763/19.054. Shares 12.923%, 56.920%, 15.872%. 7, 16, 7 cuts.
+CM5 1.078/7.742/22.204, 1.125/8.068/23.822, 1.272/8.368/26.838. Shares 18.485%, 19.834%, 22.354%. 8 cuts each.
+Bisection count equals island cuts on each. The old timer included direct attribution. These early stops cross 15%. Full controls and Neon's ruling needed before changing cut search.

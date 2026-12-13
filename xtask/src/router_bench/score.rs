@@ -314,7 +314,7 @@ fn pairs(engine: &Engine, nets: Option<&BTreeSet<i32>>) -> Vec<Value> {
 }
 
 struct Measured {
-    power_error: Option<String>,
+    decoupling: Result<Vec<Value>, String>,
     values: BTreeMap<&'static str, f64>,
     layer_mm: BTreeMap<String, f64>,
     pairs: Vec<Value>,
@@ -414,8 +414,8 @@ fn measure(engine: &Engine, clearance: Option<i32>, names: Option<&BTreeSet<Stri
         values.insert("coupled_share", least);
     }
     let lengths = net_lengths(board);
-    let power_error = power::measure(engine, nets, &mut values).err();
-    Measured { values, layer_mm, pairs: found_pairs, lengths, power_error }
+    let decoupling = power::measure(engine, nets, &mut values);
+    Measured { values, layer_mm, pairs: found_pairs, lengths, decoupling }
 }
 
 fn relative(result: &mut Measured, designer: &Measured, open: &BTreeSet<String>) {
@@ -440,11 +440,12 @@ fn relative(result: &mut Measured, designer: &Measured, open: &BTreeSet<String>)
     }
 }
 
-fn shown(measured: &Measured) -> Value {
+fn shown(measured: &Measured, loops: Vec<Value>) -> Value {
     let mut out = json!(measured.values);
-    if let Some(message) = &measured.power_error {
+    if let Err(message) = &measured.decoupling {
         out["power_error"] = json!(message);
     }
+    out["decoupling"] = Value::Array(loops);
     out["layer_mm"] = json!(measured.layer_mm);
     out["pairs"] = json!(measured.pairs);
     out
@@ -453,10 +454,13 @@ fn shown(measured: &Measured) -> Value {
 pub(crate) fn score(designer: &Engine, result: &Engine, project: &Path, nets: Option<&BTreeSet<String>>, open: &BTreeSet<String>) -> Value {
     let started = std::time::Instant::now();
     let clearance = minimum_clearance(project);
-    let reference = measure(designer, clearance, nets);
+    let mut reference = measure(designer, clearance, nets);
     let mut routed = measure(result, clearance, nets);
+    let [before, after] = power::compare_loops(
+        designer.design().pcb(), result.design().pcb(), reference.decoupling.as_deref().unwrap_or_default(), &mut reference.values, &mut routed.values,
+    );
     relative(&mut routed, &reference, open);
-    json!({ "designer": shown(&reference), "result": shown(&routed), "scorer_s": started.elapsed().as_secs_f64() })
+    json!({ "designer": shown(&reference, before), "result": shown(&routed, after), "scorer_s": started.elapsed().as_secs_f64() })
 }
 
 #[cfg(test)]
@@ -481,6 +485,40 @@ mod tests {
 
     fn segment(n: u8, from: (f64, f64), to: (f64, f64)) -> String {
         segment_of(n, 1, from, to)
+    }
+
+    #[test]
+    fn a_four_mm_rail_with_three_and_two_mm_plane_legs_is_a_nine_mm_loop() {
+        let pads = r#"
+            (footprint "p" (layer "F.Cu") (at 0 0) (property "Reference" "U1" (at 0 0) (layer "F.SilkS"))
+                (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "VDD")))
+            (footprint "p" (layer "F.Cu") (at 2 2) (property "Reference" "C1" (at 0 0) (layer "F.SilkS"))
+                (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "VDD"))
+                (pad "2" smd rect (at 0 4) (size 1 1) (layers "F.Cu") (net 2 "GND")))
+            (via (at 5 2) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 1))
+            (via (at 2 8) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 2))"#;
+        let zone = |net, name, points| format!(r#"(zone (net {net}) (net_name "{name}") (layer "B.Cu") (hatch edge 0.5)
+            (connect_pads (clearance 0.2)) (min_thickness 0.2) (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.3))
+            (polygon (pts {points})) (filled_polygon (layer "B.Cu") (pts {points})))"#);
+        let items = pads.to_string() + &segment(1, (0.,0.), (4.,0.)) + &segment(2, (2.,0.), (2.,2.)) + &segment(4, (2.,2.), (5.,2.))
+            + &segment_of(3, 2, (2.,6.), (2.,8.)) + &zone(2,"GND","(xy 1 7)(xy 3 7)(xy 3 9)(xy 1 9)");
+        let names = r#"(net 1 "VDD")(net 2 "GND")"#;
+        let (one_dir, one) = board_file("one-plane", names, &items);
+        let (two_dir, two) = board_file("two-planes", names, &(items + &zone(1,"VDD","(xy 4 1)(xy 6 1)(xy 6 3)(xy 4 3)")));
+        let pairs = [json!({"ic_pad":"U1.1","cap_pad":"C1.1","rail":"VDD","ground":"GND"})];
+        let (mut before, mut after) = (BTreeMap::new(), BTreeMap::new());
+        let [a,b] = power::compare_loops(two.design().pcb(), one.design().pcb(), &pairs, &mut before, &mut after);
+        assert_eq!(a[0]["loop_mm"], 9.0);
+        assert_eq!(b[0]["loop_mm"], Value::Null);
+        assert_eq!(after["decap_missing_supply_vias"], 1.0);
+        assert_eq!(after["decap_missing_ground_vias"], 0.0);
+        assert_eq!(before["decap_loops_matched"], 0.0);
+        assert!(!before.contains_key("decap_loop_mm_median"));
+        assert_eq!(after["decap_rail_mm_median"], 4.0);
+        drop((one, two));
+        for dir in [one_dir,two_dir] {
+            std::fs::remove_dir_all(dir).expect("remove the scratch folder");
+        }
     }
 
     #[test]

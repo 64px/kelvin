@@ -134,9 +134,6 @@ fn proposals(mfg: &mut Manufacturing, board: &Board, entry: &Entry, net: i32, pa
     if pass == "vias" && vias.len() < 2 {
         return edits;
     }
-    if pass == "acute" {
-        edits.extend(acute::branches(&tracks));
-    }
     let mut shifts = Vec::new();
     for (run, points) in chains(board, &tracks, net) {
         let layer = run[0].layer;
@@ -191,6 +188,9 @@ fn proposals(mfg: &mut Manufacturing, board: &Board, entry: &Entry, net: i32, pa
             _ => {}
         }
     }
+    if pass == "acute" {
+        edits.extend(acute::branches(board, &tracks));
+    }
     shifts.sort_by_key(|(key, _)| *key);
     edits.extend(shifts.into_iter().map(|(_, e)| e));
     edits
@@ -235,6 +235,14 @@ fn trial(board: &Board, inputs: &RouterInputs, edit: &Edit, entry: &Entry, ids: 
         after.tracks.push(item.clone());
         changed.changes.push(BoardChange::Add { item, group: None });
     }
+    if matches!(edit.pass, "margin" | "keepouts" | "straighten" | "acute")
+        && after
+            .tracks
+            .iter()
+            .any(|t| matches!(t, BoardTrack::Track(t) if added.contains(&t.uuid) && acute::sharp_joint(&after,t)))
+    {
+        return Err("acute junction".into());
+    }
     let codes: Vec<_> = PLACEMENT.into_iter().chain(SIZES).collect();
     let result = Window::new(&after, inputs).check_window(area.inflated_by(2_000_000), after.enabled_layers, &codes, job);
     if !result.undecided.is_empty() {
@@ -265,6 +273,7 @@ pub(super) fn run(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &mut Ve
     let held = log.iter().flat_map(|e| &e.changes).filter_map(replaced).collect();
     let mut ids = CopperIds::new(base, log.iter().flat_map(|e| &e.changes));
     let mut board = board_with(base, log);
+    fills.use_verified_fill(&mut board);
     let mut order = Vec::new();
     let mut skipped = BTreeSet::new();
     for (slot, entry) in log.iter().enumerate() {
@@ -338,7 +347,7 @@ pub(super) fn run(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &mut Ve
                     Ok(entry) => {
                         used.extend(candidate.remove);
                         work[slot] = entry;
-                        board = board_with(base, &work);
+                        board.tracks = board_with(base, &work).tracks;
                         mfg.gaps = None;
                         *applied.entry(pass).or_default() += 1;
                         accepted.push((net, pass));

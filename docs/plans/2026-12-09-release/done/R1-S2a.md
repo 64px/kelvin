@@ -18,3 +18,5 @@ Unsure about: the stage columns and "red" for unmeasured rows (package asks Neon
 Unsure about: a PC run must stay attached to its SSH session: detached with nohup on the PC, later child processes die with 0xC0000142.
 Fixed after the first baseline run: boards were compared by net code, which differs per file; now by name (test boards_that_number_their_nets_differently_are_compared_by_net_name, seen failing: yes).
 Lead's verdict: built by the lead; accepted in batch 1 once the baseline matches the spec within tolerance
+
+8697a6f0a. Repeat zero saves the stripped fixture once in its fresh row directory. Every repeat, including zero, checks its own copy against the SHA-256 of the board and sidecars. The parent passes the first input digest to later children. The exit status now fails repeated output byte differences. The test that changes one byte with equal copper failed when the file check was removed. Restored r2-loops-green.log 5/5. Byte0 import differences remain recorded separately in router-risk-experiments.md. Reopen and stale fixture controls pending.

@@ -1,6 +1,6 @@
 // Port of KiCad 10.0.8 pcbnew/connectivity/from_to_cache.cpp.
 
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::{Arc, Mutex};
 
 use crate::libeval::units::wild_compare_string;
@@ -47,18 +47,6 @@ fn pad_name(board: &Board, pad: ItemRef) -> String {
     format!("{}-{}", footprint.reference(), footprint.pads[pad as usize].number)
 }
 
-fn pads_of_net(board: &Board, net: i32) -> Vec<ItemRef> {
-    if net <= 0 {
-        return Vec::new();
-    }
-    board
-        .footprints
-        .iter()
-        .enumerate()
-        .flat_map(|(f, footprint)| footprint.pads.iter().enumerate().filter(move |(_, pad)| pad.net == net).map(move |(p, _)| ItemRef::Pad { footprint: f as u32, pad: p as u32 }))
-        .collect()
-}
-
 fn unique_path_between_nodes(list: &CnList, u: ItemId, v: ItemId) -> (PathStatus, Vec<ItemId>) {
     let mut queue: VecDeque<Vec<ItemId>> = VecDeque::from([vec![u]]);
     let mut out_path = Vec::new();
@@ -100,28 +88,42 @@ fn paths_between(endpoints: &[FtEndpoint], nets_taken_as_routed: bool, board: &B
             path_items: BTreeSet::new(),
         })
         .collect();
+    let mut targets = BTreeMap::<ItemRef, usize>::new();
+    let mut planned = BTreeMap::<i32, Vec<ItemRef>>::new();
+    for endpoint in endpoints.iter().filter(|e| wild_compare_string(to, &e.name, false)) {
+        let matches = targets.entry(endpoint.parent).or_default();
+        *matches += 1;
+        if nets_taken_as_routed && *matches == 1 {
+            let net = board.item_net(endpoint.parent);
+            if net > 0 {
+                planned.entry(net).or_default().push(endpoint.parent);
+            }
+        }
+    }
     for path in &mut paths {
+        let connected;
+        let cluster = if nets_taken_as_routed {
+            planned.get(&path.net).map(Vec::as_slice).unwrap_or_default()
+        } else {
+            connected = connectivity.connected_items_clean(board, path.from, false, true);
+            connected.as_slice()
+        };
         let mut count = 0;
-        let from_name = pad_name(board, path.from);
-        let cluster = if nets_taken_as_routed { pads_of_net(board, path.net) } else { connectivity.connected_items_clean(board, path.from, false, true) };
-        for pitem in cluster {
-            if pitem == path.from || !matches!(pitem, ItemRef::Pad { .. }) {
+        for &pitem in cluster {
+            if pitem == path.from {
                 continue;
             }
-            let to_name = pad_name(board, pitem);
-            for endpoint in endpoints.iter().filter(|e| e.parent == pitem) {
-                if wild_compare_string(to, &endpoint.name, false) {
-                    count += 1;
-                    path.to = Some(endpoint.parent);
-                    path.from_name = from_name.clone();
-                    path.to_name = to_name.clone();
-                    path.from_wildcard = from.to_string();
-                    path.to_wildcard = to.to_string();
-                    if count >= 2 {
-                        path.to = None;
-                    }
-                }
+            let Some(&matches) = targets.get(&pitem) else { continue };
+            count += matches;
+            if count > 1 {
+                path.to = None;
+                break;
             }
+            path.to = Some(pitem);
+            path.from_name = pad_name(board, path.from);
+            path.to_name = pad_name(board, pitem);
+            path.from_wildcard = from.to_string();
+            path.to_wildcard = to.to_string();
         }
     }
     let algo = &connectivity.algo;
@@ -244,6 +246,22 @@ mod tests {
             assert_eq!((path.from_name.as_str(), path.to_name.as_str()), ("R1-1", "R3-1"));
         }
         assert!(!on("R1-1", "R3*"));
+    }
+
+    #[test]
+    fn a_planned_path_excludes_the_source_and_counts_both_matches_of_a_wildcard() {
+        let mut board = crate::pcb::parse_board(BOARD).unwrap();
+        board.tracks.clear();
+        let mut cache = FromToCache::default();
+        cache.rebuild(&board);
+        cache.take_nets_as_routed();
+        let shared = Mutex::new(Some(cache));
+        let connectivity = ConnectivityData::default();
+        let on = |footprint, to| FromToCache::is_on_from_to_path(&shared, &board, &connectivity, ItemRef::Pad { footprint, pad: 0 }, "R1-1", to);
+        assert_eq!([on(0, "R2"), on(1, "R2"), on(2, "R2")], [true, true, false]);
+        assert!(!on(0, "R1-1"));
+        assert!(!on(0, "R2*"));
+        assert!(!on(0, "R*-1"));
     }
 
     #[test]

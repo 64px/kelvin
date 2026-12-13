@@ -294,3 +294,35 @@ fn a_power_good_output_does_not_size_the_control_net_as_a_supply() {
     assert_eq!(found["nets"][0]["current_a"], Value::Null);
     assert_eq!(found["nets"][1]["role"], "power");
 }
+
+#[test]
+fn bare_sense_pin_suffixes_do_not_couple_two_independent_traces() {
+    let pins = [("SRP", "passive"), ("SRN", "passive"), ("DATA_P", "passive"), ("DATA_N", "passive")];
+    let found = query(&(part(1, "U1", 100, &pins) + &part(2, "J1", 120, &pins)));
+    let rows = found["nets"].as_array().unwrap();
+    assert_eq!(rows.len(), 4);
+    for row in rows {
+        match row["net"].as_str().unwrap() {
+            "SRP" | "SRN" => {
+                assert_eq!(row["role"], "signal");
+                assert_eq!(row["pair_mate"], Value::Null);
+            }
+            "DATA_P" => assert_eq!(row["pair_mate"], "DATA_N"),
+            "DATA_N" => assert_eq!(row["pair_mate"], "DATA_P"),
+            other => panic!("{other}"),
+        }
+    }
+}
+
+#[test]
+fn duplicate_pad_numbers_cannot_extend_a_pair_through_a_series_component() {
+    let text = part(1, "U1", 100, &[("PCIE_TX_P", "output"), ("PCIE_TX_N", "output")])
+        + &part(2, "C1", 105, &[("PCIE_TX_P", "passive"), ("NEXT_P", "passive")]).replace("(pad \"2\"", "(pad \"1\"")
+        + &part(3, "C2", 110, &[("PCIE_TX_N", "passive"), ("NEXT_N", "passive")])
+        + &part(4, "J1", 115, &[("NEXT_P", "passive"), ("NEXT_N", "passive")]);
+    let found = query(&text);
+    for row in &found["nets"].as_array().unwrap()[2..4] {
+        assert_eq!(row["role"], "signal");
+        assert_eq!(row["pair_mate"], Value::Null);
+    }
+}

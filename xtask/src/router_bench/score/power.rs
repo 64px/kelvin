@@ -17,6 +17,17 @@ type Node = (i32, i32, PcbLayerId);
 type Copper = BTreeMap<Node, Vec<(Node, u64)>>;
 
 fn graph(board: &Board, net: i32) -> Copper {
+    let mut endpoints = BTreeMap::<PcbLayerId, BTreeSet<(i32, i32)>>::new();
+    for item in board.tracks.iter().filter(|item| item.net() == net) {
+        match item {
+            BoardTrack::Track(t) => endpoints.entry(t.layer).or_default().extend([(t.start.x, t.start.y), (t.end.x, t.end.y)]),
+            BoardTrack::Via(v) => {
+                for layer in via_layers(board, item) {
+                    endpoints.entry(layer).or_default().insert((v.pos.x, v.pos.y));
+                }
+            }
+        }
+    }
     let mut paths = Copper::new();
     let mut link = |a, b, length| {
         paths.entry(a).or_default().push((b, length));
@@ -24,7 +35,24 @@ fn graph(board: &Board, net: i32) -> Copper {
     };
     for item in board.tracks.iter().filter(|item| item.net() == net) {
         match item {
-            BoardTrack::Track(t) => link((t.start.x, t.start.y, t.layer), (t.end.x, t.end.y, t.layer), track_length(item).round() as u64),
+            BoardTrack::Track(t) if t.mid.is_some() => link((t.start.x, t.start.y, t.layer), (t.end.x, t.end.y, t.layer), track_length(item).round() as u64),
+            BoardTrack::Track(t) => {
+                let line = kelvin_engine::geom::seg::Seg::new(t.start, t.end);
+                let a = (t.start.x, t.start.y);
+                let b = (t.end.x, t.end.y);
+                let mut last: Option<V2> = None;
+                for &(x, y) in endpoints[&t.layer].range(a.min(b)..=a.max(b)) {
+                    let p = V2::new(x, y);
+                    if !line.contains(p) {
+                        continue;
+                    }
+                    if let Some(prev) = last {
+                        let d = p - prev;
+                        link((prev.x, prev.y, t.layer), (x, y, t.layer), d.euclidean_norm() as u64);
+                    }
+                    last = Some(p);
+                }
+            }
             BoardTrack::Via(v) => {
                 for l in via_layers(board, item).windows(2) {
                     link((v.pos.x, v.pos.y, l[0]), (v.pos.x, v.pos.y, l[1]), 0);
@@ -72,7 +100,20 @@ fn plane_sites(board: &Board, net: i32) -> Vec<V2> {
         .collect()
 }
 
-fn loops(board: &Board, pairs: &[Value], nets: Option<&BTreeSet<i32>>, out: &mut BTreeMap<&'static str, f64>) {
+#[derive(Default)]
+struct Sample {
+    rail: Option<f64>,
+    supply_via: Option<f64>,
+    ground_via: Option<f64>,
+}
+
+impl Sample {
+    fn complete(&self) -> Option<f64> {
+        Some(self.rail? + self.supply_via? + self.ground_via?)
+    }
+}
+
+fn samples(board: &Board, pairs: &[Value]) -> Vec<Sample> {
     let mut pads = BTreeMap::new();
     for fp in &board.footprints {
         for (i, pad) in fp.pads.iter().enumerate() {
@@ -82,29 +123,61 @@ fn loops(board: &Board, pairs: &[Value], nets: Option<&BTreeSet<i32>>, out: &mut
     let find = |v: &Value| pads.get(v.as_str()?).copied().flatten();
     let mut paths = BTreeMap::new();
     let mut sites = BTreeMap::new();
-    let mut samples = Vec::new();
-    let mut eligible = 0;
-    for pair in pairs {
-        let Some(net) = pair["rail"].as_str().and_then(|name| board.find_net_by_name(name)) else { continue };
-        if nets.is_some_and(|nets| !nets.contains(&net)) {
-            continue;
+    let mut distance = |pad: &Pad| {
+        sites.entry(pad.net).or_insert_with(|| plane_sites(board, pad.net)).iter().map(|p| (*p - pad.pos).euclidean_norm()).min().map(|d| f64::from(d) / 1e6)
+    };
+    pairs
+        .iter()
+        .map(|pair| {
+            let Some((cap, rail)) = find(&pair["cap_pad"]).filter(|(_, p)| pair["rail"] == board.net_name(p.net)) else { return Sample::default() };
+            let ground = cap.pads.iter().find(|p| p.net != rail.net && pair["ground"] == board.net_name(p.net));
+            let copper = find(&pair["ic_pad"])
+                .filter(|(_, ic)| ic.net == rail.net)
+                .and_then(|(_, ic)| path(paths.entry(rail.net).or_insert_with(|| graph(board, rail.net)), ic, rail, board.design.max_error));
+            Sample { rail: copper.map(|nm| nm / 1e6), supply_via: distance(rail), ground_via: ground.and_then(&mut distance) }
+        })
+        .collect()
+}
+
+pub(super) fn compare_loops(
+    designer: &Board,
+    routed: &Board,
+    pairs: &[Value],
+    before: &mut BTreeMap<&'static str, f64>,
+    after: &mut BTreeMap<&'static str, f64>,
+) -> [Vec<Value>; 2] {
+    let reference = samples(designer, pairs);
+    let result = samples(routed, pairs);
+    let describe = |own: &[Sample], other: &[Sample], out: &mut BTreeMap<&'static str, f64>| {
+        let mut rails = Vec::new();
+        let mut loops = Vec::new();
+        let mut rows = Vec::new();
+        for ((a, b), pair) in own.iter().zip(other).zip(pairs) {
+            if let (Some(length), Some(_)) = (a.rail, b.rail) {
+                rails.push(length);
+            }
+            if let (Some(length), Some(_)) = (a.complete(), b.complete()) {
+                loops.push(length);
+            }
+            rows.push(json!({"ic_pad":pair["ic_pad"],"cap_pad":pair["cap_pad"],"rail":pair["rail"],"ground":pair["ground"],
+                "rail_mm":a.rail,"supply_via_mm":a.supply_via,"ground_via_mm":a.ground_via,"loop_mm":a.complete()}));
         }
-        eligible += 1;
-        let Some((_, ic)) = find(&pair["ic_pad"]) else { continue };
-        let Some((cap, rail)) = find(&pair["cap_pad"]) else { continue };
-        let Some(ground) = cap.pads.iter().find(|p| p.net != rail.net && pair["ground"] == board.net_name(p.net)) else { continue };
-        let Some(copper) = path(paths.entry(net).or_insert_with(|| graph(board, net)), ic, rail, board.design.max_error) else { continue };
-        let mut distance = |pad: &Pad| sites.entry(pad.net).or_insert_with(|| plane_sites(board, pad.net)).iter().map(|p| (*p - pad.pos).euclidean_norm()).min();
-        if let (Some(a), Some(b)) = (distance(rail), distance(ground)) {
-            samples.push((copper + f64::from(a) + f64::from(b)) / 1e6);
+        out.insert("decap_pairs", own.len() as f64);
+        out.insert("decap_rail_paths", own.iter().filter(|s| s.rail.is_some()).count() as f64);
+        out.insert("decap_missing_supply_vias", own.iter().filter(|s| s.supply_via.is_none()).count() as f64);
+        out.insert("decap_missing_ground_vias", own.iter().filter(|s| s.ground_via.is_none()).count() as f64);
+        out.insert("decap_loops_measured", own.iter().filter(|s| s.complete().is_some()).count() as f64);
+        out.insert("decap_rails_matched", rails.len() as f64);
+        out.insert("decap_loops_matched", loops.len() as f64);
+        for (name, values) in [("decap_rail_mm_median", &mut rails), ("decap_loop_mm_median", &mut loops)] {
+            if !values.is_empty() {
+                values.sort_by(f64::total_cmp);
+                out.insert(name, crate::route_bench::percentile(values, 0.5));
+            }
         }
-    }
-    out.insert("decap_pairs", eligible as f64);
-    out.insert("decap_loops_measured", samples.len() as f64);
-    if !samples.is_empty() {
-        samples.sort_by(f64::total_cmp);
-        out.insert("decap_loop_mm_median", crate::route_bench::percentile(&samples, 0.5));
-    }
+        rows
+    };
+    [describe(&reference, &result, before), describe(&result, &reference, after)]
 }
 
 fn pad_limited(board: &Board, track: &Track, preferred: i32, length: f64) -> bool {
@@ -136,7 +209,7 @@ fn array_ok(via: &Via, others: &[&Via], wanted: usize, gap: i32) -> bool {
     group.len() >= wanted
 }
 
-pub(super) fn measure(engine: &Engine, nets: Option<&BTreeSet<i32>>, out: &mut BTreeMap<&'static str, f64>) -> Result<(), String> {
+pub(super) fn measure(engine: &Engine, nets: Option<&BTreeSet<i32>>, out: &mut BTreeMap<&'static str, f64>) -> Result<Vec<Value>, String> {
     let board = engine.design().pcb();
     let mut args = json!({"full":true});
     let mut pairs = Vec::new();
@@ -207,6 +280,8 @@ pub(super) fn measure(engine: &Engine, nets: Option<&BTreeSet<i32>>, out: &mut B
     if jumps > 0 {
         out.insert("power_vias_ok", arrays as f64 / jumps as f64);
     }
-    loops(board, &pairs, nets, out);
-    Ok(())
+    if let Some(nets) = nets {
+        pairs.retain(|pair| pair["rail"].as_str().and_then(|name| board.find_net_by_name(name)).is_some_and(|net| nets.contains(&net)));
+    }
+    Ok(pairs)
 }

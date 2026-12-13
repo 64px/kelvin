@@ -664,7 +664,7 @@ pub(super) fn search(tool: &mut RouterTool, request: &Request<'_>, strict: bool,
         Err(blocked) => &mut blocked.work,
     };
     work.add(before);
-    work.search_ns = started.elapsed().as_nanos() as u64;
+    work.search_ns = (started.elapsed().as_nanos() as u64).saturating_sub(work.stamp_ns);
     outcome
 }
 

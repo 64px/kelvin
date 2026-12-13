@@ -21,7 +21,9 @@
 # skew_mm: the worst pair's |P - N| with pad-to-die lengths. coupled_share: the lowest pair's coupled share by the router's own share_of, pitch = class pair width + gap.
 # bend_ratio, diag_cross_ratio, via_ratio, length_ratio: result over designer. detour_worst, detour_p95: per completed net, result length over designer length.
 # decap_loop_mm_median counts the shortest rail path between pad contacts plus each capacitor pad's distance to a via in its net's fill. decap_loop_ratio compares medians.
-# decap_pairs and decap_loops_measured give the eligible and measured counts. A missing path or via leaves the loop unmeasured.
+# decap_pairs fixes the designer pin pairs on both boards. decap_rail_paths and decap_loops_measured count each board separately.
+# decap_missing_supply_vias and decap_missing_ground_vias count absent plane legs. Both loop medians use only decap_loops_matched complete pairs.
+# decap_rail_mm_median uses decap_rails_matched connected pairs. It is diagnostic. Without matched loops the loop ratio is unavailable.
 # power_width_ok counts rails with median segment width at least the class width and at least 80% of track length at preferred width, excluding pad-limited entries of at most two pitches.
 # power_vias_ok counts vias in a group at least as large as the requested array. No multi-via request leaves this metric unmeasured.
 # A target that the designer's own board fails is not a gate on that board (reported, never red).

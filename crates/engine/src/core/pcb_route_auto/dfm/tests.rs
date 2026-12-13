@@ -110,23 +110,66 @@ fn a_shortcut_hitting_another_nets_via_preserves_the_original_chain() {
         .collect();
     let candidate = edit("straighten", &tracks, &[mm(100, 100), mm(106, 100)], F_CU);
     let inputs = RouterInputs::of(engine.design(), engine.project.as_ref(), None, None);
-    let changes = tracks
-        .iter()
-        .map(|t| BoardChange::Add {
-            item: BoardTrack::Track((*t).clone()),
-            group: None,
-        })
-        .collect();
-    let entry = Entry {
-        of: vec![0],
-        changes,
-        narrowed: None,
-    };
+    let changes = tracks.iter().map(|t| BoardChange::Add { item: BoardTrack::Track((*t).clone()), group: None }).collect();
+    let entry = Entry { of: vec![0], changes, narrowed: None };
     let mut ids = CopperIds::new(board, &entry.changes);
     let why = trial(board, &inputs, &candidate, &entry, &mut ids, &Job::default()).err().unwrap();
-    assert!(
-        ["Clearance violation", "Shorting items", "Items shorting two nets"].contains(&why.as_str()),
-        "{why}"
-    );
+    assert!(["Clearance violation", "Shorting items", "Items shorting two nets"].contains(&why.as_str()), "{why}");
     assert_eq!(crate::pcb::write_board(board), before);
+}
+
+#[test]
+fn an_acute_join_between_entries_keeps_the_shared_pad_fixed() {
+    let (engine, _) = on_disk(
+        "dfm-split-entry",
+        r#"
+        (segment (start 100 100)(end 104 100)(width 0.2)(layer "F.Cu")(net "A")(uuid "71876543-0000-4000-8000-000000000011"))
+        (segment (start 100 100)(end 103 103)(width 0.2)(layer "F.Cu")(net "A")(uuid "71876543-0000-4000-8000-000000000012"))"#,
+        "",
+        "{}",
+    );
+    let board = engine.design().pcb();
+    let diagonal = board
+        .tracks
+        .iter()
+        .find_map(|item| match item {
+            BoardTrack::Track(t) if t.end == mm(103, 103) => Some(t),
+            _ => None,
+        })
+        .unwrap();
+    assert!(acute::sharp_joint(board, diagonal));
+    let edits = acute::branches(board, &[diagonal]);
+    assert_eq!(edits.len(), 1);
+    let edit = &edits[0];
+    assert_eq!(edit.remove, BTreeSet::from([diagonal.uuid]));
+    let joint = V2::new(100_000_000, 100_500_000);
+    let legs: Vec<_> = edit.tracks.iter().map(|t| (t.start, t.end)).collect();
+    assert_eq!(legs, [(mm(100, 100), joint), (joint, mm(103, 103))]);
+}
+
+#[test]
+fn trimming_a_shared_prefix_retains_the_entire_run_at_its_original_width() {
+    let (engine, _) = on_disk(
+        "dfm-overlap",
+        r#"
+        (segment (start 100 100)(end 104 100)(width 0.2)(layer "F.Cu")(net "A")(uuid "71876543-0000-4000-8000-000000000011"))
+        (segment (start 101 100)(end 100 100)(width 0.2)(layer "F.Cu")(net "A")(uuid "71876543-0000-4000-8000-000000000012"))"#,
+        "",
+        "{}",
+    );
+    let board = engine.design().pcb();
+    let tracks: Vec<_> = board
+        .tracks
+        .iter()
+        .filter_map(|item| match item {
+            BoardTrack::Track(t) => Some(t),
+            _ => None,
+        })
+        .collect();
+    let edits = acute::branches(board, &tracks);
+    assert_eq!(edits.len(), 1);
+    let tail = &edits[0].tracks[0];
+    assert_eq!((tail.start, tail.end, tail.width), (mm(101, 100), mm(104, 100), 200_000));
+    let wide = Track { start: mm(100, 100), width: 300_000, ..tail.clone() };
+    assert!(acute::branches(board, &[&wide]).is_empty());
 }

@@ -64,6 +64,8 @@ pub(super) struct Machine {
 
 #[derive(Serialize)]
 pub(super) struct Input {
+    pub project_sha256: String,
+    pub board_sha256: String,
     pub nets: usize,
     pub pads: usize,
     pub layers: usize,

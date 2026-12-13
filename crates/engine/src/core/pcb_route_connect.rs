@@ -104,8 +104,20 @@ fn field_layers(layers: &Layers) -> Vec<PcbLayerId> {
     found
 }
 
+type Ends = (i32, ItemRef, ItemRef);
+type PathKey = (Ends, Option<Ends>);
+
+fn path_ends(c: &Connection) -> Ends {
+    (c.net, c.source.min(c.target), c.source.max(c.target))
+}
+
 #[derive(Default)]
 struct Lay {
+    first_paths: BTreeMap<PathKey, (usize, bool)>,
+    single_misses: usize,
+    pair_misses: usize,
+    discard_ns: u64,
+    discards: usize,
     found: usize,
     accepted: usize,
     first: usize,
@@ -118,6 +130,27 @@ struct Lay {
 }
 
 impl Lay {
+    fn found_path(&mut self, key: PathKey) {
+        self.found += 1;
+        self.first_paths.entry(key).or_insert((self.found, false));
+    }
+
+    fn accepted_first(&mut self, key: PathKey) {
+        self.first += 1;
+        let (ordinal, accepted) = self.first_paths.get_mut(&key).expect("an accepted path was found");
+        if *ordinal == self.found {
+            *accepted = true;
+        }
+    }
+
+    fn discard(&mut self, worlds: &mut Worlds) -> Result<(), String> {
+        let start = std::time::Instant::now();
+        worlds.discard()?;
+        self.discards += 1;
+        self.discard_ns += start.elapsed().as_nanos() as u64;
+        Ok(())
+    }
+
     fn reject(&mut self, reason: &str) {
         let kind = reason.split(" at (").next().unwrap_or(reason);
         *self.failures.entry(kind.to_string()).or_default() += 1;
@@ -127,12 +160,23 @@ impl Lay {
         let pair_found = self.pairs.values().map(|p|p[0]).sum::<usize>();
         let pair_accepted = self.pairs.values().map(|p|p[1]).sum::<usize>();
         let pairs: BTreeMap<_,_> = self.pairs.iter().map(|(name, &[found, accepted])| (name, json!({"found":found, "accepted":accepted}))).collect();
+        let distinct = |paired: bool, no_path: usize| {
+            let records = self.first_paths.iter().filter(|((_, other), _)| other.is_some() == paired);
+            let found = records.clone().count();
+            let first = records.filter(|(_, (_, accepted))| *accepted).count();
+            json!({"found":found, "accepted_first_try":first,"no_path_searches":no_path})
+        };
         let mut result = json!({
+            "distinct_singles":distinct(false,self.single_misses), "distinct_pairs":distinct(true,self.pair_misses),
             "found":self.found, "tries":self.tries, "accepted_first_try":self.first, "accepted":self.accepted,
             "rejected_after_all_trims":self.found - self.accepted, "rounds":self.rounds, "trim_failures":self.failures,
             "single_found":self.found-pair_found, "single_accepted":self.accepted-pair_accepted, "single_first":self.first-pair_accepted,
             "pair_found":pair_found, "pair_accepted":pair_accepted, "pairs":pairs,
         });
+        if timing {
+            result["discard_ms"] = json!(self.discard_ns as f64 / 1e6);
+            result["discards"] = json!(self.discards);
+        }
         if timing && !self.per_connection.is_empty() {
             let mut times = self.per_connection.clone();
             times.sort_unstable();
@@ -168,11 +212,11 @@ pub(super) struct FieldStats {
 }
 
 impl FieldStats {
-    pub(super) fn pair_landing(&mut self, pair: &str, landed: bool, vias: usize) {
+    pub(super) fn pair_landing(&mut self, pair: &str, landed: bool, vias: usize, p: &Connection, n: &Connection) {
         if landed {
             self.lay.pairs.get_mut(pair).expect("the field found a pair path")[1] += 1;
             self.lay.accepted += 1;
-            self.lay.first += 1;
+            self.lay.accepted_first((path_ends(p), Some(path_ends(n))));
             self.laid += 1;
             self.vias += vias;
         } else {
@@ -328,7 +372,11 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
     let mut stuck = None;
     let (mut strict, mut rounds, mut guessed) = (false, 0, false);
     loop {
-        let found = match field::search(&mut worlds.tool, &request, strict, &closed, &mut stats.tiles) {
+        let search = field::search(&mut worlds.tool, &request, strict, &closed, &mut stats.tiles);
+        if search.as_ref().is_err_and(|blocked| !blocked.cancelled) {
+            stats.lay.single_misses += 1;
+        }
+        let found = match search {
             Ok(found) => found,
             Err(blocked) if blocked.cancelled => {
                 stats.work.add(blocked.work);
@@ -353,7 +401,7 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
             }
         };
         stats.work.add(found.work);
-        stats.lay.found += 1;
+        stats.lay.found_path((path_ends(connection), None));
         stats.lay.rounds += usize::from(strict || rounds > 0);
         let near_end = |point: &Waypoint| point.via_to.is_none() && by_the_end(point.at);
         let first = found.points.iter().take_while(|point| point.via_to.is_none() && on_source(point.at)).count();
@@ -389,18 +437,20 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
                     if changes.iter().filter_map(written).any(|item| matches!(item, BoardTrack::Via(via) if no_via(via.pos))) {
                         stats.lay.reject("the router moved a via to a place that takes none");
                         reasons.push("the router moved a via to a place that takes none".to_string());
-                        worlds.discard()?;
+                        stats.lay.discard(worlds)?;
                         continue;
                     }
                     if request.plane.as_ref().is_some_and(|plane| plane.crosses(&changes,connection.net)) {
                         stats.lay.reject("PlaneSplit");
                         reasons.push("PlaneSplit: the laid track crosses a gap in the reference plane".into());
-                        worlds.discard()?;
+                        stats.lay.discard(worlds)?;
                         continue;
                     }
                     worlds.keep(&changes)?;
                     stats.lay.accepted += 1;
-                    stats.lay.first += usize::from(trim == 0);
+                    if trim == 0 {
+                        stats.lay.accepted_first((path_ends(connection), None));
+                    }
                     stats.found += 1;
                     stats.laid += 1;
                     stats.vias += found.vias;
@@ -593,6 +643,7 @@ pub(super) fn field_leg(worlds: &mut Worlds, board: &Board, plan: &Plan, leg: &s
     let found = match field::search(&mut worlds.tool, &request, false, &[], &mut stats.tiles) {
         Ok(found) => found,
         Err(blocked) => {
+            stats.lay.pair_misses += usize::from(!blocked.cancelled);
             stats.work.add(blocked.work);
             return Err(match blocked.neck {
                 Some(neck) => format!(
@@ -610,7 +661,7 @@ pub(super) fn field_leg(worlds: &mut Worlds, board: &Board, plan: &Plan, leg: &s
     };
     stats.work.add(found.work);
     stats.found += 1;
-    stats.lay.found += 1;
+    stats.lay.found_path((path_ends(p), Some(path_ends(n))));
     stats.lay.tries += 1;
     let pair = board.net_name(p.net).to_string();
     stats.lay.pairs.entry(pair).or_default()[0] += 1;

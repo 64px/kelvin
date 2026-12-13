@@ -12,3 +12,5 @@ Lead's verdict: open.
 
 ff3b3f9e2 adds tried, applied, undone and median ratios before and after on eligible nets. Protects other connections at a via and pads approached by a margin edit. No result yet.
 b8898d50f. Margin step, split, silk penalty and pad ban mutations failed in r2-dfm-red.log and r2-dfm-guards-red.log. Restored r2-dfm-guards-green.log passed 28/28. The silk via moved both legs to the nearest 0.1 mm grid site. The pad centre remained forbidden.
+
+b8898d50f default ECC83 / Sonde / Pic. Margin applied/tried 1/1, 9/23, 31/63. Reverted 0 / 14 / 32. Eligible median before 3 / 3 / 1.868 and after 3 on all. Board p10 versus designer still misses at -0.215 / -0.969 / -1.342. Vias 0 / 1 / 0, zero in pads or on silk, zero tombstones.

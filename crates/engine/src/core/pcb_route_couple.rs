@@ -180,7 +180,7 @@ fn trunks(worlds: &mut Worlds, board: &Board, plan: &Plan, legs: &[PairLeg], sta
         let before = worlds.kept.len();
         let Ok((changes, vias)) = field_leg(worlds, board, plan, leg, stats) else { continue };
         let landed = lands(&changes, &plan.connections[leg.p], &plan.connections[leg.n], leg);
-        stats.pair_landing(board.net_name(plan.connections[leg.p].net),landed,vias);
+        stats.pair_landing(board.net_name(plan.connections[leg.p].net), landed, vias, &plan.connections[leg.p], &plan.connections[leg.n]);
         if landed {
             done.extend([leg.p, leg.n]);
             entries.push(Entry { of: vec![leg.p, leg.n], changes, narrowed: None });

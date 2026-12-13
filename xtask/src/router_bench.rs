@@ -24,7 +24,7 @@ pub(crate) mod score;
 mod geometry;
 pub(crate) mod strip;
 
-const USAGE: &str = "usage: route-bench whole|partial|synthetic [--set small|medium|large|xl|stop|nudge|reroute-part|repair|repair-paired]... [--row NAME] [--board SUBSTRING] [--repeat N] [--timeout SECONDS] [--args JSON] [--direction-factor N] [--turn-factor N] [--shove-first] [--cancel-after S] [--discard-after S] [--keep DIR] [--out-dir DIR] [--no-kicad-drc] [--determinism] [--threads N] [--require-release]
+const USAGE: &str = "usage: route-bench whole|partial|synthetic [--set small|medium|large|xl|stop|nudge|reroute-part|repair|repair-paired|power]... [--row NAME] [--board SUBSTRING] [--repeat N] [--timeout SECONDS] [--args JSON] [--direction-factor N] [--turn-factor N] [--shove-first] [--cancel-after S] [--discard-after S] [--keep DIR] [--out-dir DIR] [--no-kicad-drc] [--determinism] [--threads N] [--require-release]
        route-bench check|record --stage A|B --from RUN.jsonl [--ledger FILE] [--close]
        route-bench check-ledger --base REV [--ledger FILE]
        route-bench --probe refill|area|protect --board SLUG
@@ -175,7 +175,7 @@ fn corpus() -> Result<PathBuf, String> {
 }
 
 fn child_run(args: &[&str]) -> Result<(), String> {
-    let [name, dir, repeat, identity, rest @ ..] = args else { return Err("child takes a row, a folder, a repeat and an identity".to_string()) };
+    let [name, dir, repeat, identity, expected_input, rest @ ..] = args else { return Err("child takes a row, a folder, a repeat, an identity and an input digest".to_string()) };
     let options = parse(rest)?;
     let row = rows::named(name).ok_or_else(|| format!("no row {name}"))?;
     let mut identity: Identity = serde_json::from_str(identity).map_err(|e| e.to_string())?;
@@ -185,13 +185,13 @@ fn child_run(args: &[&str]) -> Result<(), String> {
     identity.repeat = repeat.parse().map_err(|_| "the repeat is a number")?;
     identity.args = serde_json::from_str(row.args).map_err(|e| e.to_string())?;
     let source = child::source_of(row, &corpus()?);
-    let run = child::Run { row, options: &options, source, dir: PathBuf::from(dir), cache: options.out_dir.join("designer") };
+    let run = child::Run { row, options: &options, source, dir: PathBuf::from(dir), cache: options.out_dir.join("designer"), expected_input };
     let mut record = Record { identity, ..Record::default() };
     let outcome = child::run(&run, &mut record);
     child::finish(&run, record, outcome)
 }
 
-fn spawn(row: &Row, repeat: u32, identity: &str, rest: &[&str], options: &Options, threads: Option<u32>) -> Value {
+fn spawn(row: &Row, repeat: u32, identity: &str, rest: &[&str], options: &Options, threads: Option<u32>, expected_input: &str) -> Value {
     let dir = options.out_dir.join(row.name).join(repeat.to_string());
     let route = Duration::from_secs(options.timeout.unwrap_or(row.timeout_s));
     let limit = route + route.max(Duration::from_secs(900)) * 3 + Duration::from_secs(900);
@@ -209,7 +209,7 @@ fn spawn(row: &Row, repeat: u32, identity: &str, rest: &[&str], options: &Option
         Err(e) => return failed(format!("own program: {e}")),
     };
     let mut command = Command::new(exe);
-    command.args(["route-bench", "child", row.name]).arg(&dir).arg(repeat.to_string()).arg(identity).args(rest);
+    command.args(["route-bench", "child", row.name]).arg(&dir).arg(repeat.to_string()).arg(identity).arg(expected_input).args(rest);
     if let Some(threads) = threads {
         command.env("RAYON_NUM_THREADS", threads.to_string());
     }
@@ -281,19 +281,24 @@ fn suite(command: &str, rest: &[&str]) -> Result<bool, String> {
         }
         let runs = options.repeat.max(if options.determinism { 2 } else { 1 });
         let threads_run = (options.determinism && options.threads.is_some()).then_some(1);
-        let mut records: Vec<Value> = (0..runs)
-            .map(|repeat| {
-                let threads = options.threads.filter(|_| threads_run.is_none_or(|at| at == repeat as usize));
-                spawn(row, repeat, &identity, &forwarded, &options, threads)
-            })
-            .collect();
+        let mut records = Vec::<Value>::new();
+        for repeat in 0..runs {
+            let threads = options.threads.filter(|_| threads_run.is_none_or(|at| at == repeat as usize));
+            let expected = records.first().and_then(|record| record["input"]["project_sha256"].as_str()).unwrap_or("-");
+            if repeat != 0 && expected == "-" {
+                clean = false;
+                break;
+            }
+            let record = spawn(row, repeat, &identity, &forwarded, &options, threads, expected);
+            records.push(record);
+        }
         compare_repeats(&mut records, threads_run);
         for record in &records {
             let line = record.to_string();
             println!("{line}");
             append(&run_file, &format!("{line}\n"))?;
             append(&summary_file, &summary(record))?;
-            clean &= record["error"].is_null();
+            clean &= record["error"].is_null() && (runs == 1 || record["repeat"]["deterministic"] == true);
         }
     }
     eprintln!("route-bench: records in {}", run_file.display());
@@ -409,4 +414,17 @@ pub fn run(args: &[&str]) -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+#[test]
+fn a_changed_file_fails_determinism_even_when_copper_matches() {
+    use kelvin_engine::project::backup::sha256_hex;
+    let record = |board: &[u8]| json!({"repeat":{"file_sha256":sha256_hex(board), "result_hash":"same"}});
+    let mut records = [record(b"(kicad_pcb)"), record(b"(kicad_pcb)")];
+    compare_repeats(&mut records, Some(1));
+    assert_eq!(records[0]["repeat"]["deterministic"], true);
+    records[1] = record(b"(kicad_pcb )");
+    compare_repeats(&mut records, Some(1));
+    assert_eq!(records[0]["repeat"]["deterministic"], false);
+    assert_eq!(records[1]["repeat"]["threads_equal"], false);
 }
