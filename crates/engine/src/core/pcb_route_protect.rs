@@ -19,7 +19,11 @@ pub(super) struct Protect {
 fn regions(args: &Args, key: &str) -> Result<Vec<Box2I>, CommandError> {
     let Some(value) = args.opt_json(key) else { return Ok(Vec::new()) };
     let invalid = || CommandError::argument(key, "expected a list of [x1, y1, x2, y2] boxes in millimetres within board coordinates".into());
-    value.as_array().ok_or_else(invalid)?.iter().map(|row| {
+    value.as_array().ok_or_else(invalid)?.iter().map(|row|region(row,key)).collect()
+}
+
+pub(super) fn region(row:&serde_json::Value,key:&str)->Result<Box2I,CommandError>{
+    let invalid=||CommandError::argument(key,"expected [x1,y1,x2,y2] in millimetres within board coordinates".into());
         let [x1,y1,x2,y2] = row.as_array().ok_or_else(invalid)?.as_slice() else { return Err(invalid()) };
         let coord = |v: &serde_json::Value| v.as_f64().filter(|n| (n * 1e6).abs() <= i32::MAX as f64).map(mm_to_iu).ok_or_else(invalid);
         let mut bbox = Box2I::default();
@@ -27,7 +31,7 @@ fn regions(args: &Args, key: &str) -> Result<Vec<Box2I>, CommandError> {
         bbox.set_end(V2::new(coord(x2)?, coord(y2)?));
         bbox.normalize();
         Ok(bbox)
-    }).collect()
+
 }
 
 pub(super) fn nets(board: &Board, args: &Args, key: &str) -> Result<BTreeSet<i32>, CommandError> {
@@ -62,24 +66,7 @@ impl Protect {
         if self.keep.is_empty() {
             return false;
         }
-        let mut seen = HashSet::new();
-        let mut bounds = Box2I::default();
-        let mut any = false;
-        for change in entry.changes.iter().rev() {
-            match change {
-                BoardChange::Remove(id) => { seen.insert(*id); }
-                BoardChange::Add { item, .. } | BoardChange::Modify(item) => {
-                    if seen.insert(item.uuid()) {
-                        bounds.merge(&track_bbox(board, item));
-                        any = true;
-                    }
-                }
-                BoardChange::MoveFootprint { .. } => return false,
-            }
-        }
-        any && self.keep.iter().any(|region| {
-            region.left() <= bounds.left() && region.top() <= bounds.top() && region.right() >= bounds.right() && region.bottom() >= bounds.bottom()
-        })
+        self.keep.iter().any(|region| entry.inside(board, region))
     }
 
     pub(super) fn kept(&self, board: &Board, item: &BoardTrack) -> bool {
@@ -117,5 +104,30 @@ impl Plan {
             }
         }
         board
+    }
+}
+
+impl RoutedNet {
+    pub fn inside(&self, board: &Board, region: &Box2I) -> bool {
+        let mut seen = HashSet::new();
+        let mut bounds = Box2I::default();
+        let mut any = false;
+        for change in self.changes.iter().rev() {
+            match change {
+                BoardChange::Remove(id) => {
+                    seen.insert(*id);
+                }
+                BoardChange::Add { item, .. } | BoardChange::Modify(item) => {
+                    if seen.insert(item.uuid()) {
+                        bounds.merge(&track_bbox(board, item));
+                        any = true;
+                    }
+                }
+                BoardChange::MoveFootprint { .. } => return false,
+            }
+        }
+        any && {
+            region.left() <= bounds.left() && region.top() <= bounds.top() && region.right() >= bounds.right() && region.bottom() >= bounds.bottom()
+        }
     }
 }

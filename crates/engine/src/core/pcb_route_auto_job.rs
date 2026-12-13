@@ -45,15 +45,12 @@ impl Engine {
     }
 
     pub fn autoroute_input(&self, args: &Value) -> Result<AutorouteInput, CommandError> {
-        let args = Args::parse(AUTOROUTE.args, args)?;
+        let args = super::pcb_route_contract::parse(args)?;
         let Some((_, board)) = &self.design().board else {
             return Err(CommandError::Refused("the design has no board".to_string()));
         };
-        let mut inputs = RouterInputs::of(self.design(), self.project.as_ref(), None, None);
+        let inputs = RouterInputs::of(self.design(), self.project.as_ref(), None, None);
         let intent = super::pcb_route_intent::DesignIntent::read(self.design(), &inputs, &args)?;
-        if let Some(intent) = &intent {
-            inputs.add_clearance_rules(&intent.clearance_rules(&args)?);
-        }
         Ok(AutorouteInput { args, intent, file: self.design().file(DocId::Board).to_path_buf(), board: board.clone(), inputs, of: self.stamp() })
     }
 
@@ -68,6 +65,7 @@ impl Engine {
     pub fn hand_over_autorouted(&mut self, done: Autorouted) -> bool {
         let current = done.of == self.stamp();
         if current {
+            self.remember_route(done.output());
             self.pending_autoroute = Some(Arc::new(done));
         }
         current
@@ -134,17 +132,23 @@ impl AutorouteInput {
         let job = Job::default();
         let (base, plan) = self.prepare(&job)?;
         let mut spec = read_spec(&plan, &base, &self.inputs, Some(&job));
-        Ok(describe(&base, &plan, &mut spec))
+        let mut output = describe(&base, &plan, &mut spec);
+        output["preset"] = super::pcb_route_contract::preset(&self.args);
+        Ok(output)
     }
 
     pub fn run(self, job: &Job) -> Result<Autorouted, CommandError> {
         self.run_experiment(job, 0, 0, false)
     }
 
-    pub fn run_experiment(self, job: &Job, direction: u8, turns: u8, shove_first: bool) -> Result<Autorouted, CommandError> {
+    pub fn run_experiment(mut self, job: &Job, direction: u8, turns: u8, shove_first: bool) -> Result<Autorouted, CommandError> {
+        if let Some(intent) = &self.intent {
+            self.inputs.add_clearance_rules(&intent.clearance_rules(&self.args)?);
+        }
         let (base, mut plan) = self.prepare(job)?;
         plan.experiment = super::pcb_route_field::Experiment { direction: direction.into(), turns: turns.into(), shove_first };
-        let (routed, _) = route(&plan, &base, &self.inputs, None, job)?;
+        let (mut routed, _) = route(&plan, &base, &self.inputs, None, job)?;
+        routed.output["preset"] = super::pcb_route_contract::preset(&self.args);
         Ok(Autorouted::new(routed, self.of, &self.board, &self.args, self.intent.as_deref()))
     }
 }
@@ -176,25 +180,7 @@ pub(super) const AUTOROUTE_ACCEPT: CommandDef = CommandDef {
 
 impl Autorouted {
     fn new(mut routed: Routed, of: Stamp, board: &Board, args: &Args, intent: Option<&super::pcb_route_intent::DesignIntent>) -> Self {
-        use crate::project::backup::sha256_hex;
-        let revision = intent.map_or("", |i| i.revision.as_str());
-        let board_id = sha256_hex(crate::pcb::write_board(board).as_bytes());
-        let mut canonical = BTreeMap::new();
-        for def in AUTOROUTE.args {
-            let key = def.name;
-            let value = match def.kind {
-                ArgKind::Bool => json!(args.bool(key)),
-                ArgKind::Integer => json!(args.opt_int(key)),
-                ArgKind::Ids => json!(args.opt_ids(key).map(|ids| ids.iter().map(Kiid::to_string).collect::<Vec<_>>())),
-                ArgKind::Text => json!(args.opt_text(key)),
-                ArgKind::Texts => json!(args.opt_texts(key)),
-                ArgKind::Json => json!(args.opt_json(key)),
-                _ => unreachable!("unsupported autoroute argument {key}"),
-            };
-            canonical.insert(key, value);
-        }
-        let key = json!([board_id, of.revision, canonical, revision]).to_string();
-        routed.output["run_id"] = json!(&sha256_hex(key.as_bytes())[..12]);
+        routed.output["run_id"] = run_id(board, args, intent, of.revision);
         routed.output["held"] = json!(true);
         Self { routed, of, dry_run: args.bool("dry_run") }
     }
@@ -281,7 +267,6 @@ fn merge_autorouted(commit: &mut Commit, args: &Args) -> Result<(), CommandError
             routed.output["next"] = json!(format!("board.autoroute {}",json!({"nets":reroute,"keep_nets":kept})));
         }
     } else if let Some(output) = routed.output.as_object_mut() {
-        output.remove("run_id");
         output.remove("held");
     }
     if routed.repair.is_some() {
@@ -332,4 +317,26 @@ pub(super) fn keep(commit: &mut Commit, mut routed: Routed, strict: bool) -> Res
     super::pcb_route::apply(commit, routed.changes)?;
     commit.output(routed.output);
     Ok(())
+}
+
+pub(super) fn run_id(board: &Board, args: &Args, intent: Option<&super::pcb_route_intent::DesignIntent>, revision_number: u64) -> Value {
+    use crate::project::backup::sha256_hex;
+    let revision = intent.map_or("", |i| i.revision.as_str());
+    let board_id = sha256_hex(crate::pcb::write_board(board).as_bytes());
+    let mut canonical = BTreeMap::new();
+    for def in AUTOROUTE.args {
+        let key = def.name;
+        let value = match def.kind {
+            ArgKind::Bool => json!(args.bool(key)),
+            ArgKind::Integer => json!(args.opt_int(key)),
+            ArgKind::Ids => json!(args.opt_ids(key).map(|ids| ids.iter().map(Kiid::to_string).collect::<Vec<_>>())),
+            ArgKind::Text => json!(args.opt_text(key)),
+            ArgKind::Texts => json!(args.opt_texts(key)),
+            ArgKind::Json => json!(args.opt_json(key)),
+            _ => unreachable!("unsupported autoroute argument {key}"),
+        };
+        canonical.insert(key, value);
+    }
+    let key = json!([board_id, revision_number, canonical, revision]).to_string();
+    json!(&sha256_hex(key.as_bytes())[..12])
 }

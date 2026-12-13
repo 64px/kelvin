@@ -124,6 +124,7 @@ pub(super) fn describe(board: &Board, plan: &Plan, spec: &mut Spec) -> Value {
     let no_copper = plan.connections.iter().flat_map(|connection| [connection.source, connection.target]).filter(|&item| layers_of(board, item).is_empty()).count();
     let mut result = json!({
         "intent": plan.intent.as_ref().map(|i| i.table(board)),
+        "intent_summary": plan.intent.as_ref().map(|i| i.summary()),
         "blocking": plan.intent.as_ref().map_or_else(Vec::new, |i| i.blocking()),
         "connections": plan.connections.len(),
         "nets": nets,

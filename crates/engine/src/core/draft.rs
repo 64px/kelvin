@@ -10,6 +10,7 @@ use super::{Applied, Author, BatchError, Call, Checkpoint, CommandError, Diff, E
 #[derive(Debug)]
 pub struct Draft {
     pickers: Vec<Picker>,
+    held_routes: Vec<super::pcb_route_contract::Held>,
     dirty_zones: BTreeSet<Kiid>,
     modified: BTreeSet<DocId>,
     project_modified: bool,
@@ -22,11 +23,12 @@ pub struct Draft {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct DraftMark(usize, usize, bool);
+pub struct DraftMark(usize, usize, bool, usize);
 
 #[derive(Debug)]
 pub struct Parked {
     draft: Draft,
+    routes: Option<super::pcb_route_contract::Held>,
     revision: u64,
 }
 
@@ -56,7 +58,12 @@ pub(super) const BUSY: &str = "a plugin run is in progress; wait for it or cance
 
 impl Draft {
     pub fn mark(&self) -> DraftMark {
-        DraftMark(self.pickers.len(), self.named.ids.len(), self.named.renets_connected)
+        DraftMark(
+            self.pickers.len(),
+            self.named.ids.len(),
+            self.named.renets_connected,
+            self.held_routes.len(),
+        )
     }
 
     pub fn has_checkpoints(&self) -> bool {
@@ -85,6 +92,7 @@ impl Engine {
         self.drafting = Some(BTreeSet::new());
         Ok(Draft {
             pickers: Vec::new(),
+            held_routes: Vec::new(),
             dirty_zones: self.dirty_zones.clone(),
             modified: self.modified.clone(),
             project_modified: self.project_modified,
@@ -122,6 +130,12 @@ impl Engine {
                 }
             }
         }
+        let route = calls.len() == 1
+            && matches!(
+                calls[0].command.as_str(),
+                "board.autoroute" | "board.autoroute_accept" | "board.merge_autorouted"
+            );
+        let previous = (route || !self.autoroute_reports.is_empty()).then(|| self.held_routes());
         let (pickers, output, files) = self.run_stopping(&calls, typed_items::Typed::default(), stop)?;
         if !files.is_empty() {
             self.put_back(pickers);
@@ -129,13 +143,25 @@ impl Engine {
             let command = calls.get(index).map_or_else(String::new, |call| call.command.clone());
             return Err(BatchError { index, command, error: CommandError::Refused("the command writes files outside the design".to_string()) });
         }
+        if let Some(previous) = previous
+            && (route || !pickers.is_empty())
+        {
+            draft.held_routes.push(previous);
+        }
         let description = super::describe(&calls);
         draft.named.join(Named::of(&calls));
         if pickers.is_empty() {
+            if route && calls[0].command!="board.autoroute_accept" && let Some(report)=output.first(){self.remember_route(report);}
             return Ok(Applied { revision: self.revision, description, diff: Diff::default(), output });
         }
         let diff = self.diff(&pickers);
         self.record(&pickers, &diff);
+        if route
+            && calls[0].command != "board.autoroute_accept"
+            && let Some(report) = output.first()
+        {
+            self.remember_route(report);
+        }
         if fills_dirty {
             draft.dirty_zones.clear();
         }
@@ -168,6 +194,10 @@ impl Engine {
     }
 
     pub fn rewind_draft(&mut self, draft: &mut Draft, mark: DraftMark) {
+        if mark.3 < draft.held_routes.len() {
+            self.restore_routes(draft.held_routes[mark.3].clone());
+            draft.held_routes.truncate(mark.3);
+        }
         draft.named.ids.truncate(mark.1);
         draft.named.renets_connected = mark.2;
         if mark.0 >= draft.pickers.len() {
@@ -215,12 +245,23 @@ impl Engine {
     }
 
     pub fn abort_draft(&mut self, draft: Draft) {
+        if let Some(previous) = draft.held_routes.first() {
+            self.restore_routes(previous.clone());
+        }
         self.take_back(draft);
     }
 
     pub fn park_draft(&mut self, draft: Draft) -> Parked {
+        let routes = (!draft.held_routes.is_empty()).then(|| self.held_routes());
+        if let Some(previous) = draft.held_routes.first() {
+            self.restore_routes(previous.clone());
+        }
         let draft = self.take_back(draft);
-        Parked { draft, revision: self.revision }
+        Parked {
+            draft,
+            routes,
+            revision: self.revision,
+        }
     }
 
     fn take_back(&mut self, mut draft: Draft) -> Draft {
@@ -266,6 +307,9 @@ impl Engine {
             draft.pickers = self.put_back(std::mem::take(&mut draft.pickers));
             let diff = self.diff(&draft.pickers);
             self.record(&draft.pickers, &diff);
+        }
+        if let Some(routes) = parked.routes {
+            self.restore_routes(routes);
         }
         Ok(self.commit_draft(draft, label, author))
     }

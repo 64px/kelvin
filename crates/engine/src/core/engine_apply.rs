@@ -131,10 +131,22 @@ impl Engine {
             self.reread_parts_library();
         }
         if pickers.is_empty() {
+            if tx.calls.len() == 1
+                && tx.calls[0].command == "board.autoroute"
+                && let Some(report) = output.first()
+            {
+                self.remember_route(report);
+            }
             return Ok(Applied { revision: self.revision, description: tx.label, diff: Diff::default(), output });
         }
         let diff = self.diff(&pickers);
         self.record(&pickers, &diff);
+        if tx.calls.len() == 1
+            && matches!(tx.calls[0].command.as_str(), "board.autoroute" | "board.merge_autorouted")
+            && let Some(report) = output.first()
+        {
+            self.remember_route(report);
+        }
         if !tx.calls.iter().all(|call| pcb_zone_damage::FILL_COMMANDS.contains(&call.command.as_str())) {
             pcb_zone_damage::mark_dirty(&self.design, &pickers, &mut self.dirty_zones);
         }
@@ -211,7 +223,7 @@ impl Engine {
     }
 
     pub(super) fn run_stopping(&mut self, calls: &[Call], typed: typed_items::Typed, stop: &dyn Fn() -> bool) -> Result<(Vec<Picker>, Vec<Value>, Vec<crate::design_block::FileOp>), BatchError> {
-        self.run_with(calls, typed, false, false, stop)
+        self.run_with(calls, typed, false, true, stop)
     }
 
     pub(super) fn lends_route_tool(&mut self, calls: &[Call]) -> bool {
@@ -340,6 +352,7 @@ impl Engine {
     }
 
     pub(super) fn record(&mut self, pickers: &[Picker], diff: &Diff) {
+        self.autoroute_reports.clear();
         let from = self.revision;
         self.next_revision();
         let board = self.design.board.is_some().then(|| self.design.name(DocId::Board));
@@ -371,7 +384,12 @@ pub(super) fn run_calls(commit: &mut Commit, calls: &[Call], stop: &dyn Fn() -> 
             None => match find_command(&call.command) {
                 Some(def) => {
                     let staged = commit.staged_files();
-                    let ran = Args::parse(def.args, &call.args).and_then(|args| (def.run)(commit, &args));
+                    let parsed = if def.name == "board.autoroute" {
+                        super::pcb_route_contract::parse(&call.args)
+                    } else {
+                        Args::parse(def.args, &call.args)
+                    };
+                    let ran = parsed.and_then(|args| (def.run)(commit, &args));
                     debug_assert!(commit.staged_files() == staged || def.effects.contains(&Effect::StagesFiles), "{} stages files and does not declare Effect::StagesFiles", def.name);
                     ran
                 }

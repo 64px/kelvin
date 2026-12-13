@@ -151,6 +151,9 @@ pub(super) const AUTOROUTE: CommandDef = CommandDef {
                   full, warnings lists every other code that the new copper adds. A run can take minutes on a large board \
                   (the Jetson baseboard took 209 s for 8 connections): pass `max_seconds`, and read `stopped` and `failed`.",
     args: &[
+        ArgDef::new("scope", ArgKind::Text, "Route the board or restrict connections to items, nets or a region.").values(&["board","selection","nets","region"]).default(r#""board""#),
+        ArgDef::new("region_mm", ArgKind::Json, "Include connections with either end in [x1,y1,x2,y2] in millimetres."),
+        ArgDef::new("preset", ArgKind::Text, "Choose routing effort. Explicit options override the preset.").values(&["fast","balanced","thorough"]).default(r#""balanced""#),
         ArgDef::new("moved", ArgKind::Texts, "Repair local copper around these moved footprint references. Use alone or with keep masks."),
         ArgDef::new("nets", ArgKind::Texts, "Net names: only connections of these nets are routed."),
         ArgDef::new("items", ArgKind::Ids, "Pads, footprints, tracks and vias: only connections that touch them are routed."),
@@ -559,6 +562,10 @@ impl Plan {
                 edges.push(cut);
             }
         }
+        if let Some(region) = args.opt_json("region_mm") {
+            let bounds = super::pcb_route_protect::region(region, "region_mm")?;
+            edges.retain(|edge| bounds.contains(edge.source_pos) || bounds.contains(edge.target_pos));
+        }
         let connections = connections(board, &edges, &nets, &items);
         let skipped = skipped(board, &edges, &nets, &items);
         let middle = search_layers(board);
@@ -596,7 +603,9 @@ fn autoroute(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let (base, plan) = super::pcb_route_repair::prepare(&board.1, design.file(DocId::Board),args,&inputs,intent,&job)?;
     if args.bool("plan_only") {
         let mut spec = read_spec(&plan, &base, &inputs, Some(job.as_ref()));
-        commit.output(describe(&base, &plan, &mut spec));
+        let mut output = describe(&base, &plan, &mut spec);
+        output["preset"] = super::pcb_route_contract::preset(args);
+        commit.output(output);
         return Ok(());
     }
     let clearance = plan.intent.as_ref().map(|i| i.clearance_rules(args)).transpose()?.unwrap_or_default();
@@ -608,7 +617,13 @@ fn autoroute(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
         drop(commit.take_route_tool());
         None
     };
-    let (routed, tool) = route(&plan, &base, &inputs, tool, job.as_ref())?;
+    let (mut routed, tool) = route(&plan, &base, &inputs, tool, job.as_ref())?;
+    routed.output["preset"] = super::pcb_route_contract::preset(args);
+    if !args.bool("dry_run") {
+        if let Some(stamp) = &commit.route_stamp {
+            routed.output["run_id"] = super::pcb_route_auto_job::run_id(commit.design().pcb(), args, plan.intent.as_deref(), stamp.revision);
+        }
+    }
     if args.bool("dry_run") {
         return super::pcb_route_auto_job::hold(commit, routed, args, plan.intent.as_deref());
     }
