@@ -906,7 +906,7 @@ Produce PCB")),
     ("ds-keywords", |s| drawing_sheet_editor::scene(s, "keywords")),
     ("ds-append", |s| drawing_sheet_editor::scene(s, "append")),
     ("kicad-keys", |s| {
-        s.keymap = Keymap::new(Preset::KiCad);
+        s.keymap = Keymap::new(keymap::Preset::KiCad);
         s.ui.palette_open = true;
         s.ui.query = TextEdit::new(">zoom");
     }),

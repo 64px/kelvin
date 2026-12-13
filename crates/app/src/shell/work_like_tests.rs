@@ -43,7 +43,7 @@ fn work_like_kicad_sets_keys_scroll_and_motion_and_work_like_kelvin_restores_the
         assert_eq!(fs::read(dir.join("kicad_common.json")).unwrap(), common);
         assert_eq!(fs::read_to_string(dir.join("user.hotkeys")).unwrap(), HOTKEYS);
         for canvas in &mut s.canvases {
-            canvas.fly_to(([100.0, 200.0], canvas.points_per_nm), crate::theme::motion::SLOW);
+            canvas.fly_to(([100.0, 200.0], canvas.points_per_nm), crate::theme::motion::SLOW.into());
             assert_eq!(canvas.flying(), on);
         }
     }
