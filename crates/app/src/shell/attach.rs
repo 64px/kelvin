@@ -197,7 +197,7 @@ fn reply_value(reply: Reply) -> Value {
 
 impl State {
     pub(crate) fn start_agent_listener(&mut self) {
-        if self.support.helper_launch || (rune::is_headless() && std::env::var_os(PORT_VAR).is_none()) {
+        if self.retiring_listener.is_some() || self.support.helper_launch || (rune::is_headless() && std::env::var_os(PORT_VAR).is_none()) {
             return;
         }
         if let Some(waker) = self.waker.clone() {
@@ -224,6 +224,10 @@ impl State {
     }
 
     pub fn agent_events(&mut self) -> bool {
+        if self.retiring_listener.as_ref().is_some_and(|listener| listener.strong_count() == 0) {
+            self.retiring_listener = None;
+            self.start_agent_listener();
+        }
         let mut changed = self.agent_joined(false);
         let fresh: Vec<Event> = self.agents.events.as_ref().map(|events| events.try_iter().collect()).unwrap_or_default();
         changed |= !fresh.is_empty();

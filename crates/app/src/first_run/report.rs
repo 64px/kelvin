@@ -5,6 +5,7 @@ use crate::ledger::{self, Ledger};
 use crate::receipt::format_ms;
 use crate::shell::State;
 use crate::shell::feedback::Kind;
+use crate::shell::palette::form_export;
 
 fn report(ledger: &Ledger) -> String {
     let today = LocalTime::now();
@@ -57,31 +58,40 @@ fn report(ledger: &Ledger) -> String {
 pub fn save(tx: &mut Tx) {
     let options = FileDialogOptions { title: "Save my setup report".into(), file_name: Some("kelvin-setup-report.txt".into()), ..Default::default() }.filter("Text files", &["txt"]);
     tx.save_file(options, |s: &mut State, result, _| {
-        let error = match result {
+        let path = match result {
             Ok(None) => return,
-            Ok(Some(path)) => match kelvin_engine::atomic_file::write_text(&path, &report(&ledger::read())) {
-                Ok(()) => return s.say(Kind::Info, "Setup report saved", path.display().to_string()),
-                Err(error) => error.to_string(),
-            },
-            Err(error) => error.to_string(),
+            Ok(Some(path)) => path,
+            Err(error) => return s.say(Kind::SaveFailed, "Setup report was not saved", error.to_string()),
         };
-        s.say(Kind::SaveFailed, "Setup report was not saved", error);
+        let target = path.clone();
+        let work = move || kelvin_engine::atomic_file::write_text(&target, &report(&ledger::read())).map(|()| target);
+        let finish = |s: &mut State, written: std::io::Result<std::path::PathBuf>| match written {
+            Ok(file) => s.say(Kind::Info, "Setup report saved", file.display().to_string()),
+            Err(error) => s.say(Kind::SaveFailed, "Setup report was not saved", error.to_string()),
+        };
+        if let Err(error) = form_export::off_the_frame(s, "Save setup report", path, work, finish) {
+            s.say(Kind::SaveFailed, "Setup report was not saved", error);
+        }
     });
 }
 
 #[cfg(test)]
-#[test]
-fn contains_no_path_and_no_project_name() {
-    let dir = crate::test_ref::scratch("secret-project");
-    let name = dir.join("secret-project.kicad_pro").display().to_string();
-    let held = serde_json::json!({"onboarding": {
-        "found": {"versions": ["10.0", name], "parts": 3, "at": 0},
-        "first_board": {"own": true, "open_ms": 380, "footprints": 63, "layers": 2, "at": 1},
-        "old_format_told": [name], "agents": {(name.clone()): 5}, "reopened": {(name.clone()): 1}
-    }});
-    std::fs::write(dir.join("kelvin.json"), held.to_string()).unwrap();
-    let text = report(&ledger::read_in(&dir));
-    assert!(text.lines().any(|line| line == "KiCad found: 10.0"));
-    assert!(text.lines().any(|line| line == "First board: your own, opened in 0.38 s, 63 footprints, 2 layers"));
-    assert!(!text.contains("secret-project") && !text.contains(['/', '\\']), "{text}");
+mod tests {
+    use super::*;
+
+    #[test]
+    fn contains_no_path_and_no_project_name() {
+        let dir = crate::test_ref::scratch("secret-project");
+        let name = dir.join("secret-project.kicad_pro").display().to_string();
+        let held = serde_json::json!({"onboarding": {
+            "found": {"versions": ["10.0", name], "parts": 3, "at": 0},
+            "first_board": {"own": true, "open_ms": 380, "footprints": 63, "layers": 2, "at": 1},
+            "old_format_told": [name], "agents": {(name.clone()): 5}, "reopened": {(name.clone()): 1}
+        }});
+        std::fs::write(dir.join("kelvin.json"), held.to_string()).unwrap();
+        let text = report(&ledger::read_in(&dir));
+        assert!(text.lines().any(|line| line == "KiCad found: 10.0"));
+        assert!(text.lines().any(|line| line == "First board: your own, opened in 0.38 s, 63 footprints, 2 layers"));
+        assert!(!text.contains("secret-project") && !text.contains(['/', '\\']), "{text}");
+    }
 }

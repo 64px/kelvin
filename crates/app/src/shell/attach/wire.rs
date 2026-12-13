@@ -40,12 +40,15 @@ pub struct Token {
     file: Option<PathBuf>,
     port: u16,
     closed: Arc<AtomicBool>,
-    listener: Option<std::thread::JoinHandle<()>>,
 }
 
 impl Token {
     pub fn text(&self) -> &str {
         &self.text
+    }
+
+    pub(crate) fn lifetime(&self) -> std::sync::Weak<AtomicBool> {
+        Arc::downgrade(&self.closed)
     }
 
     pub fn remove(&self) {
@@ -61,11 +64,8 @@ impl Drop for Token {
     fn drop(&mut self) {
         self.remove();
         self.closed.store(true, Ordering::Release);
-        let Some(listener) = self.listener.take() else { return };
         let address = ([127, 0, 0, 1], self.port).into();
-        if TcpStream::connect_timeout(&address, Duration::from_millis(100)).is_ok() {
-            let _ = listener.join();
-        }
+        let _ = TcpStream::connect_timeout(&address, Duration::from_millis(100));
     }
 }
 
@@ -160,8 +160,8 @@ pub fn listen(port: u16, folder: Option<&Path>, waker: Waker) -> io::Result<List
     let stopping = closed.clone();
     let expected: Arc<str> = text.as_str().into();
     let (send, events) = channel();
-    let mut token = Token { text, file, port, closed, listener: None };
-    let thread = std::thread::Builder::new().name("kelvin-attach".into()).spawn(move || {
+    let token = Token { text, file, port, closed };
+    std::thread::Builder::new().name("kelvin-attach".into()).spawn(move || {
         let open = Arc::new(AtomicUsize::new(0));
         let waiting = Waiting::default();
         let mut connections = Vec::<std::sync::Weak<TcpStream>>::new();
@@ -188,8 +188,10 @@ pub fn listen(port: u16, folder: Option<&Path>, waker: Waker) -> io::Result<List
         for socket in connections.into_iter().filter_map(|weak| weak.upgrade()) {
             let _ = socket.shutdown(Shutdown::Both);
         }
+        drop(listener);
+        drop(stopping);
+        waker();
     })?;
-    token.listener = Some(thread);
     let token = Arc::new(token);
     Ok(Listening { port, token, events })
 }

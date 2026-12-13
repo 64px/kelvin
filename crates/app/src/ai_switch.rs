@@ -51,6 +51,9 @@ pub fn apply(s: &mut State, enabled: bool) -> bool {
         s.ui.ai = true;
         s.start_agent_listener();
     } else {
+        if let Some(token) = &s.agents.token {
+            s.retiring_listener = Some(token.lifetime());
+        }
         stop(s);
         for tab in s.workspace.parked_mut() {
             stop(tab);
@@ -141,7 +144,7 @@ mod tests {
         assert!(commands.contains(&Target::Command(Action::TurnAiOn)));
         for word in ["agent", "ai"] {
             s.ui.query = rune::TextEdit::new(word);
-            assert_eq!(palette::hits(&s).first().map(|hit| &hit.target), Some(&Target::Command(Action::TurnAiOn)));
+            assert_eq!(palette::hits(&s).into_iter().map(|hit| hit.target).collect::<Vec<_>>(), [Target::Command(Action::TurnAiOn)]);
         }
         s.run(Action::AgentBar);
         assert!(!s.agent_bar.open);
@@ -153,7 +156,11 @@ mod tests {
         assert!(token.exists());
         apply(&mut s, false);
         assert!(!token.exists());
-        assert!(std::net::TcpListener::bind(("127.0.0.1", port)).is_ok(), "the listener released its port");
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while let Err(error) = std::net::TcpListener::bind(("127.0.0.1", port)) {
+            assert!(std::time::Instant::now() < deadline, "listener did not release its port: {error}");
+            std::thread::yield_now();
+        }
     }
 
     #[test]
