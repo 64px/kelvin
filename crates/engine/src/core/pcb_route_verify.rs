@@ -11,6 +11,9 @@ use crate::kiid::Kiid;
 use crate::libeval::drc_rule::{ConstraintOption, DrcConstraintType, Severity};
 use crate::libeval::units::EdaUnits;
 use crate::pcb::board::Board;
+use crate::pcb::board_connected_item::Item;
+use crate::pcb::pad::PadAttrib;
+use crate::router::pns_kicad_iface::BoardChange;
 use crate::pcb::board_bbox::zone_bbox;
 use crate::pcb::connectivity::ConnectivityData;
 use crate::pcb::drc::code::DrcCode;
@@ -57,6 +60,7 @@ const FILL_REACH: i32 = 5_000_000;
 pub(super) enum Remedy {
     Elsewhere,
     AroundPour(i32),
+    ChangeSide,
     NoVias,
     Refuse,
     Discarded,
@@ -126,6 +130,27 @@ pub(super) fn board_with(base_board: &Board, log: &[Entry]) -> Board {
 
 fn names(entry: &Entry, items: &[Kiid]) -> bool {
     entry.changes.iter().filter_map(written).any(|item| items.contains(&item.uuid()))
+}
+
+fn cut_remedy(plan: &Plan, board: &Board, entry: &Entry, net: i32) -> Remedy {
+    let [index] = entry.of.as_slice() else { return Remedy::Elsewhere };
+    let layers = &plan.layers_for[*index];
+    if !plan.field || !plan.plane_cost || layers.source != layers.target {
+        return Remedy::Elsewhere;
+    }
+    if let [side] = layers.source.as_slice() {
+        if entry.changes.iter().filter_map(written).all(|item| matches!(item, BoardTrack::Track(t) if t.layer == *side && t.net != net)) {
+            return Remedy::AroundPour(net);
+        }
+    }
+    let connection = &plan.connections[*index];
+    if layers.vias && layers.source.len() == 2 && connection.net != net
+        && [connection.source, connection.target].into_iter().all(|end| matches!(board.item(end), Item::Pad(pad) if pad.attribute == PadAttrib::Pth))
+        && entry.changes.iter().all(|change| matches!(change, BoardChange::Add { item: BoardTrack::Track(t), .. } if t.net == connection.net))
+    {
+        return Remedy::ChangeSide;
+    }
+    Remedy::Elsewhere
 }
 
 fn first_prefix(len: usize, mut broken: impl FnMut(usize) -> bool) -> usize {
@@ -638,12 +663,7 @@ fn breaches_of(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &[En
                 *counts.entry(kind).or_default() += 1;
             }
             let reason = format!("PlaneSplit: the route would cut a zone of {} off from its net", base_board.nets[net as usize]);
-            let retry = plan.field && plan.plane_cost && log[at].of.len() == 1 && {
-                let layers = &plan.layers_for[log[at].of[0]];
-                layers.source.len() == 1 && layers.source == layers.target
-                    && log[at].changes.iter().filter_map(written).all(|item| matches!(item, BoardTrack::Track(t) if t.layer == layers.source[0] && t.net != net))
-            };
-            let remedy = if retry { Remedy::AroundPour(net) } else { Remedy::Elsewhere };
+            let remedy = cut_remedy(plan, base_board, &log[at], net);
             Some((at, Breach { reason, items, remedy }))
         })
         .collect())

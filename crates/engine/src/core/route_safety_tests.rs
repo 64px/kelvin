@@ -637,3 +637,43 @@ fn a_proven_plane_cut_can_go_around_the_end_of_the_same_layer_pour() {
     assert_eq!(issues.get("UnconnectedItems"), None, "{issues:?}");
     assert_eq!(issues.get("Clearance"), None, "{issues:?}");
 }
+
+#[test]
+fn plated_ends_can_change_side_between_a_ground_strip_and_a_front_barrier() {
+    let plated = |index, y| pad(index, (110., y), "A").replace(
+        r#"smd rect (at 0 0) (size 1 1) (layers "F.Cu")"#,
+        r#"thru_hole circle (at 0 0) (size 1.6 1.6) (drill 0.8) (layers "*.Cu" "*.Mask")"#,
+    );
+    let items = [
+        r#"(gr_rect (start 100 96) (end 120 118) (stroke (width 0.05) (type default)) (fill no) (layer "Edge.Cuts") (uuid "eeeeeeee-0000-4000-8000-000000000401"))
+        (zone (net "GND") (layer "B.Cu") (uuid "eeeeeeee-0000-4000-8000-000000000402") (hatch edge 0.5) (connect_pads yes (clearance 0.508)) (min_thickness 0.254) (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.3)) (polygon (pts (xy 100 100) (xy 120 100) (xy 120 105) (xy 100 105))))
+        (zone (net "") (layer "F.Cu") (uuid "eeeeeeee-0000-4000-8000-000000000403") (hatch edge 0.5) (keepout (tracks not_allowed) (vias not_allowed) (pads allowed) (copperpour allowed) (footprints allowed)) (polygon (pts (xy 100 111) (xy 120 111) (xy 120 112) (xy 100 112))))"#.to_string(),
+        pad(1, (103., 102.), "GND").replace("F.Cu", "B.Cu"),
+        pad(2, (117., 102.), "GND").replace("F.Cu", "B.Cu"),
+        plated(3, 98.),
+        plated(4, 116.),
+    ].concat();
+    let project = r#"{"meta":{"filename":"b.kicad_pro","version":3},"net_settings":{"meta":{"version":4},"classes":[{"name":"Default","clearance":0.254,"track_width":0.635,"via_diameter":0.8,"via_drill":0.4,"priority":2147483647}]}}"#;
+    let (mut clear, _) = on_disk("zone-clear-side", &items.replace("not_allowed", "allowed"), "", project);
+    let direct = clear.apply_batch(&[call("board.autoroute", json!({"nets":["A"]}))]).unwrap().output.remove(0);
+    assert_eq!(direct["routed"], 1, "{direct}");
+    assert!(clear.design().pcb().tracks.iter().all(|item| matches!(item, BoardTrack::Track(t) if t.layer == F_CU && t.width == 635_000)), "{direct}");
+    let (mut engine, file) = on_disk("zone-change-side", &items, "", project);
+    let report = engine.apply_batch(&[call("board.autoroute", json!({"nets":["A"],"timing":true}))]).unwrap().output.remove(0);
+    assert_eq!(report["timing"]["verify"]["repair_candidates_by_net"]["GND"]["same_layer_track"], 1, "{report}");
+    assert_eq!(report["routed"], 1, "{report}");
+    let pcb = engine.design().pcb();
+    let mut vias = Vec::new();
+    for item in pcb.tracks.iter() {
+        match item {
+            BoardTrack::Via(v) => vias.push(v.pos.y),
+            BoardTrack::Track(t) => assert_eq!(t.width, 635_000),
+        }
+    }
+    assert!(matches!(vias.as_slice(), [y] if (100_000_000..111_000_000).contains(y)), "{vias:?}");
+    engine.save().unwrap();
+    let issues = super::route_critic_tests::drc(&file);
+    for code in ["UnconnectedItems", "Clearance", "AllowedItems", "DanglingVia", "DanglingTrack", "IsolatedCopper", "ShortingItems"] {
+        assert_eq!(issues.get(code), None, "{issues:?}");
+    }
+}
