@@ -55,7 +55,7 @@ fn choices(s: &State, id: List, key: &'static str, rows: Vec<El>, empty: &str, r
 
 fn whole_rows_list(key: &'static str, rows: Vec<El>, visible: usize) -> El {
     let shown = rows.len().clamp(1, visible.max(1));
-    crate::shell::chrome::scrolled(col().key(key).h(shown as f32 * ROW_H).min_h(0.0)).children(rows)
+    crate::shell::chrome::scrolled(col().key(key).h(shown as f32 * ROW_H).shrink().min_h(0.0)).children(rows)
 }
 
 fn scroll_list(key: &'static str, rows: Vec<El>) -> El {
@@ -224,9 +224,12 @@ fn param_input(d: &SimModelDialog, c: &Colors, index: usize, param: &Value, hint
             .text_style(ty::FIGURE)
             .height(space::FIELD_H)
             .on_edit(move |s: &mut State| sim_param_edit(s, index))
-            .on_change(move |s: &mut State, _| s.sim_model_param_edited(index))
-            .on_submit(|s: &mut State, _| s.sim_model_edit(json!({ "op": "evaluate_params" })))
-            .build(&d.kit)
+            .on_change(move |s: &mut State, _| s.sim_model_param_edited(index));
+        let input = match d.target {
+            SimTarget::Instance { .. } => input.on_submit(|s: &mut State, _| s.sim_model_edit(json!({ "op": "evaluate_params" }))),
+            SimTarget::Library { .. } => input,
+        };
+        let input = input.build(&d.kit)
             .key(format!("sim-param-{name}"));
         return input.w(200.0);
     }

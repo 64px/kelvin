@@ -851,6 +851,7 @@ pub fn view(s: &State, window: [f32; 2]) -> El {
     let width = dialog_shell::Width::Wide { ideal: WIDTH, max: WIDTH * 1.4 };
     let (w, body_max) = dialog_shell::fit(window, &width, space::HEADER_H, space::DIALOG_FOOTER_H);
     let body_h = (HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H).min(body_max);
+    let analysis = s.simulator.as_ref().is_some_and(|simulator| simulator.analysis.is_some());
     let body = dialog_shell::Body::FillWithHeaderActions { content: content(s, w, body_h), actions: header_actions(s, true) };
     let spec = dialog_shell::Spec {
         key: "simulator",
@@ -871,7 +872,7 @@ pub fn view(s: &State, window: [f32; 2]) -> El {
         Some(simulator) if simulator.error.is_none() => simulator.run.as_ref().map_or_else(String::new, |run| format!("{} \u{b7} {} plotted", run.command, run.traces.len())),
         _ => String::new(),
     };
-    let footer = if s.simulator.as_ref().is_some_and(|simulator| simulator.analysis.is_some()) {
+    let footer = if analysis {
         dialog_shell::Footer::Actions {
             summary: Some(line).filter(|line| !line.is_empty()),
             error: false,

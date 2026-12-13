@@ -710,7 +710,7 @@ pub fn view(s: &State, e: &RuleEditor, window: [f32; 2]) -> El {
                 )
                 .child(content),
         );
-    let panes = row().w_full().h_full().min_h(0.0).child(side).child(body).children(e.help.then(|| crate::syntax_help::pane(s, crate::syntax_help::Document::DrcRules, State::close_rule_syntax_pane)));
+    let panes = row().w_full().h_full().min_h(0.0).children((!e.help || w >= WIDTH).then_some(side)).child(body).children(e.help.then(|| crate::syntax_help::pane(s, crate::syntax_help::Document::DrcRules, State::close_rule_syntax_pane)));
     let spec = dialog_shell::Spec {
         key: "rule-editor",
         scrim: "rule-editor-scrim",

@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use super::palette::form::{ExportSpec, Form, JobSpec, always, no_preview, Runner};
 use super::{State, View};
 use crate::shell::feedback::Kind;
-use crate::theme::{radius, space, text as ty};
+use crate::theme::{radius, space, step, text as ty};
 
 pub(crate) enum ImportStep {
     Choose { choices: Vec<(String, String)>, selected: usize },
@@ -48,7 +48,7 @@ pub(super) fn step_fields(s: &State, fields: El) -> El {
         row().key(format!("import-pair-{index}"))
             .h(36.0)
             .px(space::DIALOG_PAD)
-            .gap(crate::theme::step::S2H)
+            .gap(step::S2H)
             .items_center()
             .radius(radius::ROW)
             .fill(if on { c.accent_wash } else { rune::Color::TRANSPARENT })
@@ -67,7 +67,7 @@ pub(super) fn step_fields(s: &State, fields: El) -> El {
                 }
             })
     });
-    col().key("import-choose").w_full().gap(crate::theme::step::S1H).py(crate::theme::step::S2H)
+    col().key("import-choose").w_full().gap(step::S1H).py(step::S2H)
         .child(text("This project file contains multiple board and schematic combinations. Choose which one to import.").font(ty::LABEL).color(c.ink_muted).wrap().px(space::DIALOG_PAD))
         .children(rows)
 }
