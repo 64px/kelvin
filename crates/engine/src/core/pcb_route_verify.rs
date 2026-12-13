@@ -300,6 +300,9 @@ pub(super) struct VerifyTiming {
     bisections: usize,
     island_cuts: usize,
     island_cuts_by_net: BTreeMap<String, usize>,
+    checkpoint_cuts_by_net: BTreeMap<String, usize>,
+    consecutive_checkpoint_cuts: usize,
+    repair_candidates_by_net: BTreeMap<String, BTreeMap<&'static str, usize>>,
     refill_s: f64,
     violations_s: f64,
     pours_s: f64,
@@ -334,10 +337,28 @@ pub(super) struct BaseFills {
     connectivity: BTreeMap<Vec<u32>, BTreeSet<FillIssue>>,
     refilled: bool,
     original: Option<Box<BaseFills>>,
+    previous_checkpoint_cuts: BTreeSet<String>,
     dfm_fill: Option<(Shared<Vec<BoardTrack>>, Shared<Vec<Zone>>)>,
 }
 
 impl BaseFills {
+    pub(super) fn checkpoint_clean(&mut self, plan: &Plan, board: &Board, inputs: &RouterInputs, log: &[Entry], job: &Job) -> bool {
+        let before = plan.timing.then(|| self.timing.island_cuts_by_net.clone());
+        let clean = is_clean(plan, board, inputs, log, self, job);
+        if let Some(before) = before {
+            let mut current = BTreeSet::new();
+            for (net, count) in &self.timing.island_cuts_by_net {
+                if before.get(net) != Some(count) {
+                    *self.timing.checkpoint_cuts_by_net.entry(net.clone()).or_default() += 1;
+                    self.timing.consecutive_checkpoint_cuts += usize::from(self.previous_checkpoint_cuts.contains(net));
+                    current.insert(net.clone());
+                }
+            }
+            self.previous_checkpoint_cuts = current;
+        }
+        clean
+    }
+
     pub(super) fn use_verified_fill(&mut self, board: &mut Board) {
         if let Some((tracks, zones)) = self.dfm_fill.take() && tracks == board.tracks {
             board.zones = zones;
@@ -602,6 +623,19 @@ fn breaches_of(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &[En
             fills.timing.cut_bisection_s += seconds;
             fills.timing.bisection_s += seconds;
             let at = log[..first].iter().rposition(|entry| names(entry, &items))?;
+            if plan.timing {
+                let mut track = false;
+                let mut via = false;
+                for item in log[at].changes.iter().filter_map(written).filter(|item| items.contains(&item.uuid())) {
+                    match item {
+                        BoardTrack::Track(_) => track = true,
+                        BoardTrack::Via(_) => via = true,
+                    }
+                }
+                let kind = if track && via { "mixed" } else if track { "same_layer_track" } else { "via" };
+                let counts = fills.timing.repair_candidates_by_net.entry(base_board.nets[net as usize].clone()).or_default();
+                *counts.entry(kind).or_default() += 1;
+            }
             let reason = format!("PlaneSplit: the route would cut a zone of {} off from its net", base_board.nets[net as usize]);
             Some((at, Breach { reason, items, remedy: Remedy::Elsewhere }))
         })
@@ -687,7 +721,7 @@ mod tests {
         use crate::core::pcb_route_auto::AUTOROUTE;
         use crate::core::route_safety_tests::zone_board;
         use crate::router::pns_kicad_iface::BoardChange;
-        use super::{BaseFills, Entry, Plan, RouterInputs, breaches, is_clean};
+        use super::{BaseFills, Entry, Plan, RouterInputs, breaches};
 
         for (tag, end, clean) in [("cut", 112., false), ("whole", 105., true), ("original", 108., false)] {
             let parts = [segment(1, (110., 98.), (110., 100.)), segment(2, (110., 100.), (110., end))];
@@ -708,7 +742,7 @@ mod tests {
                 inputs.add_clearance_rules(r#"
 (rule "trial" (constraint clearance (min 0.2mm)))"#);
             }
-            let args = Args::parse(AUTOROUTE.args, &json!({"nets":["A"],"vias":false})).unwrap();
+            let args = Args::parse(AUTOROUTE.args, &json!({"nets":["A"],"vias":false,"timing":true})).unwrap();
             let plan = Plan::read(&base, &file, &args).unwrap();
             let log: Vec<_> = tracks.into_iter().map(|item| Entry {
                 changes: vec![BoardChange::Add { item, group: None }], of: vec![0], narrowed: None,
@@ -716,7 +750,11 @@ mod tests {
             assert_eq!(log.len(), 2);
             let job = Job::default();
             let mut fills = BaseFills::default();
-            assert_eq!(is_clean(&plan, &base, &inputs, &log, &mut fills, &job), clean);
+            for _ in 0..2 {
+                assert_eq!(fills.checkpoint_clean(&plan, &base, &inputs, &log, &job), clean);
+            }
+            assert_eq!(fills.timing.consecutive_checkpoint_cuts, usize::from(!clean));
+            assert_eq!(fills.timing.checkpoint_cuts_by_net.get("GND").copied(), (!clean).then_some(2));
             assert_eq!(fills.timing.bisections, 0);
             assert_eq!(fills.original.is_some(), tag == "original");
             let found = breaches(&plan, &base, &inputs, &log, &mut fills, &job);
@@ -724,6 +762,8 @@ mod tests {
             if !clean {
                 assert_eq!(found[0].0, 1, "{tag}: {}", found[0].1.reason);
                 assert_eq!(fills.timing.bisections, 1);
+                assert_eq!(fills.timing.repair_candidates_by_net["GND"]["same_layer_track"], 1);
+                assert_eq!(fills.timing.island_cuts_by_net["GND"], 3);
             }
         }
     }
