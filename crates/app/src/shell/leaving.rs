@@ -4,6 +4,7 @@ use kelvin_engine::core::{DocId, Engine};
 use rune::{AppHandle, Tx};
 
 use super::{State, bell, confirm, modal_open, plot};
+use crate::project_manager::jobset;
 use crate::shell::feedback::Kind;
 
 #[derive(Default)]
@@ -179,15 +180,24 @@ fn library_unsaved(engine: &Engine) -> bool {
 
 impl State {
     pub(crate) fn unsaved_work(&self) -> bool {
+        self.unsaved_project() || self.unsaved_jobset().is_some()
+    }
+
+    pub(super) fn unsaved_jobset(&self) -> Option<&jobset::Editor> {
+        self.manager.editor.as_deref().filter(|editor| editor.dirty())
+    }
+
+    pub(super) fn unsaved_project(&self) -> bool {
         self.engine.as_ref().is_some_and(|engine| plot::unsaved(engine) || library_unsaved(engine) || engine.settings_modified()) || (self.symbol_editor.schematic_symbol.is_some() && self.symbol_editor.edited)
     }
 
     pub(crate) fn before_leaving_the_project(&mut self, then: impl FnOnce(&mut State) + 'static) {
-        self.before_dropping_the_project("closing", |s| s.save_now() && !s.unsaved_work(), then);
+        self.before_dropping_the_project("closing", |s| s.save_now() && !s.unsaved_project(), then);
     }
 
     pub(crate) fn before_dropping_the_project(&mut self, doing: &'static str, save: impl FnOnce(&mut State) -> bool + 'static, then: impl FnOnce(&mut State) + 'static) {
         self.ask_to_save(doing, save, move |s| {
+            s.manager.editor = None;
             s.forget_work_beside_the_frame();
             s.write_view_settings();
             s.close_autosave(false);
@@ -196,7 +206,7 @@ impl State {
     }
 
     pub(crate) fn before_quitting_the_tab(&mut self, then: impl FnOnce(&mut State) + 'static) {
-        self.ask_to_save("closing", |s| s.save_now() && !s.unsaved_work(), then);
+        self.ask_to_save("closing", |s| s.save_now() && !s.unsaved_project(), then);
     }
 
     fn ask_to_save(&mut self, doing: &'static str, save: impl FnOnce(&mut State) -> bool + 'static, leave: impl FnOnce(&mut State) + 'static) {
@@ -208,7 +218,13 @@ impl State {
         if self.symbol_editor.schematic_symbol.is_some() && self.symbol_editor.edited {
             return self.can_close_symbol_from_schematic(move |s| s.ask_to_save(doing, save, leave));
         }
-        if !self.unsaved_work() {
+        let leave = move |s: &mut State| {
+            let Some(editor) = s.unsaved_jobset() else { return leave(s) };
+            let name = editor.path.file_name().unwrap_or_default().to_string_lossy();
+            let message = format!("Save changes to \"{name}\" before {doing}?");
+            confirm::handle_unsaved_changes(s, &message, jobset::save, leave);
+        };
+        if !self.unsaved_project() {
             return leave(self);
         }
         let name = self.engine.as_ref().and_then(|engine| engine.project.as_ref()?.path.file_name()).map_or_else(|| self.doc.project.clone(), |name| name.to_string_lossy().into_owned());
