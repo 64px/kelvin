@@ -2,6 +2,14 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 07:37 UTC · Controlled comparisons
+
+145/165 merged. R1-S2a follow-up b0ac483d7 rejects mismatched hashes in the comparison report and labels older input records. Windows passed 14 tests and six scans. The report excluded the fresh VME import, retained both frozen runs and preserved the original baseline self-comparison. RoyalBlue had four differing hidden field UUIDs. Treat its two measurements separately.
+
+Keep the remaining router work off v02. 618a7a19b corrected stale clearance and retained identical VME Byte0 copper, four of nine, no new DRC or overclaims. The optimized shared run slowed from 137.158 to 739.376 s. StickHub retained 103/128 and took 391.023 s. Experimental branch experiment/per-query-1213 at 2576fd207 adds reuse within one fixed via query and a rule-area name index. Both mutations of the index failed as intended. The restored filters passed 17 tests, two ignored. Await frozen comparisons in studio/route/pc-optimized-field.log. R-2 owns seat-router and its separate plane controls.
+
+Card 08 on 87a310f38 failed idle p95 at 5.220 ms for a no-op. U1 passed at 5.694 ms. Trial 247a779fd on t3/integrate-independent-cards passed eight sandbox, 13 CLI and eight MCP cases plus 14 exact reply comparisons. Recheck idle p95 using studio/card08-script-idle.sh. Keep the cards separate.
+
 ## 2026-12-13 07:10 UTC · Clearance and hierarchical nets
 
 145 of 165 merged. The local candidate in kelvin-wt/base now includes b73ebcc47. Preserve experiment/field-geometry-1213 at 30fbaf178 for an isolated comparison. The measured VME input is still the 54bcee63… project, with the experimental reverse retry off.
