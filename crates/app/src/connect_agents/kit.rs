@@ -16,7 +16,7 @@ pub enum Weight {
 pub fn button(c: &Colors, key: &str, label: impl Into<String>, weight: Weight, enabled: bool) -> El {
     let label = label.into();
     let (fill, ink, over, down) = match weight {
-        Weight::Primary => (c.primary, c.primary_ink, c.ground.alpha(0.1), c.ground.alpha(0.18)),
+        Weight::Primary => (c.primary_fill, c.primary_ink, c.ground.alpha(0.1), c.ground.alpha(0.18)),
         Weight::Secondary => (c.raised, c.ink, c.hover, c.pressed),
         Weight::Quiet => (rune::Color::TRANSPARENT, c.ink_muted, c.hover, c.pressed),
     };
@@ -55,7 +55,7 @@ pub fn note(c: &Colors, words: impl Into<String>) -> El {
 
 pub fn tick(c: &Colors, key: String, label: String, on: bool) -> El {
     let mark = el().size(TICK, TICK).radius(radius::CHECK).center();
-    let mark = if on { mark.fill(c.primary).child(icon(&glyphs::CHECK_SMALL, step::S3).color(c.primary_ink)) } else { mark.border(stroke::RING, c.ink.alpha(0.28)) };
+    let mark = if on { mark.fill(c.primary_fill).child(icon(&glyphs::CHECK_SMALL, step::S3).color(c.primary_ink)) } else { mark.border(stroke::RING, c.ink.alpha(0.28)) };
     el().key(key)
         .size(step::S6, step::S6)
         .center()
