@@ -122,6 +122,13 @@ fn a_board_rectangle_wider_than_the_integer_range_is_normalised_with_kicads_wrap
 }
 
 #[test]
+fn a_track_longer_than_the_integer_range_still_reaches_the_pad_at_its_far_end() {
+    let mut board = parse_board(include_str!("data/weird/limits/spans_everything.kicad_pcb")).unwrap();
+    let connectivity = build_connectivity(&mut board);
+    assert_eq!(connectivity.unconnected_count(false), 1);
+}
+
+#[test]
 fn a_hole_with_no_copper_takes_no_net_from_a_numbered_net() {
     let pad = |name: &str, size: f64| format!("(pad \"{name}\" np_thru_hole circle (at 0 0) (size {size} {size}) (drill 3.2) (layers F&B.Cu *.Mask) (net 1 \"x\"))");
     let text = format!(

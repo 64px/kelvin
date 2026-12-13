@@ -1,6 +1,6 @@
 // Port of KiCad 10.0.8 pcbnew/pcb_track.cpp (GetEffectiveShape, GetBoundingBox, IsOnLayer, IsTented, HitTest, GetSolderMaskExpansion, GetDrillValue, IsBackdrilledOrPostMachined, GetZoneLayerOverride) and pcbnew/pcb_track.h (ConditionallyFlashed), with LAYER_RANGE::Contains from include/layer_range.h.
 
-use crate::geom::box2::Box2I;
+use crate::geom::box2::{Box2I, box2i_safe_pos_size};
 use crate::geom::eda_angle::{EdaAngle as GeomAngle, ANGLE_0, ANGLE_360};
 use crate::geom::shape::Shape as GeomShape;
 use crate::geom::shape_arc::ShapeArc;
@@ -84,7 +84,7 @@ impl Track {
         xmax = xmax.wrapping_add(radius);
         ymin = ymin.wrapping_sub(radius);
         xmin = xmin.wrapping_sub(radius);
-        box2i_safe(V2::new(xmin, ymin), V2L::new(xmax as i64 - xmin as i64 + 1, ymax as i64 - ymin as i64 + 1))
+        box2i_safe_pos_size(V2::new(xmin, ymin), V2L::new(xmax as i64 - xmin as i64 + 1, ymax as i64 - ymin as i64 + 1))
     }
 
     pub fn hit_test(&self, position: V2, accuracy: i32) -> bool {
@@ -111,11 +111,6 @@ impl Track {
         }
         hittest <= arc_angle
     }
-}
-
-fn box2i_safe(pos: V2, size: V2L) -> Box2I {
-    let clamp = |v: i64| v.clamp(i32::MIN as i64, i32::MAX as i64);
-    Box2I::new(pos, V2L::new(clamp(size.x), clamp(size.y)))
 }
 
 impl Via {
@@ -207,7 +202,7 @@ impl Via {
         let radius = (widest + 1) / 2;
         let (xmin, ymin) = (self.pos.x.wrapping_sub(radius), self.pos.y.wrapping_sub(radius));
         let (xmax, ymax) = (self.pos.x.wrapping_add(radius), self.pos.y.wrapping_add(radius));
-        box2i_safe(V2::new(xmin, ymin), V2L::new(xmax as i64 - xmin as i64 + 1, ymax as i64 - ymin as i64 + 1))
+        box2i_safe_pos_size(V2::new(xmin, ymin), V2L::new(xmax as i64 - xmin as i64 + 1, ymax as i64 - ymin as i64 + 1))
     }
 
     pub fn hit_test(&self, position: V2, accuracy: i32) -> bool {

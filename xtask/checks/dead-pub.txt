@@ -55,7 +55,6 @@ crates/engine/src/geom/arc_chord_params.rs::chord_length	no caller outside test 
 crates/engine/src/geom/arc_chord_params.rs::chord_midpoint	no caller outside test code today; kept (the checks lane removes no code)
 crates/engine/src/geom/arc_chord_params.rs::chord_unit_vec	no caller outside test code today; kept (the checks lane removes no code)
 crates/engine/src/geom/arc_chord_params.rs::normal_unit_vec	no caller outside test code today; kept (the checks lane removes no code)
-crates/engine/src/geom/box2.rs::box2i_safe_pos_size	no caller outside test code today; kept (the checks lane removes no code)
 crates/engine/src/geom/box2.rs::intersects_rotated	unwired KiCad port: KiCad BOX2I rotated intersection in libs/kimath/include/math/box2.h
 crates/engine/src/geom/box2.rs::squared_diagonal	no caller outside test code today; kept (the checks lane removes no code)
 crates/engine/src/geom/convert_basic_shapes_to_polygon.rs::RECT_NO_CHAMFER	no caller outside test code today; kept (the checks lane removes no code)

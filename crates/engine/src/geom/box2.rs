@@ -701,16 +701,6 @@ impl Box2D {
     }
 }
 
-pub fn box2i_safe(input: &Box2D) -> Box2I {
-    let high = i32::MAX as f64;
-    let low = -i32::MAX as f64;
-    let left = input.left().clamp(low, high) as i32;
-    let top = input.top().clamp(low, high) as i32;
-    let right = input.right().clamp(low, high) as i64;
-    let bottom = input.bottom().clamp(low, high) as i64;
-    Box2I::new(V2::new(left, top), V2L::new(right - left as i64, bottom - top as i64))
-}
-
 pub fn box2i_safe_pos_size(pos: V2, size: V2L) -> Box2I {
     let high = i32::MAX as i64;
     let low = -i32::MAX as i64;
