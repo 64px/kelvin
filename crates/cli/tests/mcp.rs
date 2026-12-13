@@ -364,10 +364,11 @@ fn finished_calls_do_not_wait_for_more_input() {
             times[i % 2].push(micros);
         }
     }
-    for (mut samples, limit) in times.into_iter().zip([5000, 10000]) {
+    let p95 = times.map(|mut samples| {
         eprintln!("warm microseconds {samples:?}");
         samples.sort_unstable();
         eprintln!("p50 {} p95 {} max {}", samples[249], samples[474], samples[499]);
-        assert!(samples[474] < limit);
-    }
+        samples[474]
+    });
+    assert!(p95[0] < 5000 && p95[1] < 10000, "{p95:?}");
 }
