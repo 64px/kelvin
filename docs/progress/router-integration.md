@@ -59,3 +59,25 @@ The 049d6d447 power changes are newer than the repeat runs. Keep their results s
 - All 18 intent fixtures had zero false hard classifications. Accuracy failed on the development and holdout sets. The independent labels lack engineering review. Do not claim that inference meets the release target.
 - The ledger comparison flagged the exact six-of-nine correction described above. No other target was relaxed. The separate contract report passed every size limit and returned all failed pages. No release timing or full stage result is claimed here.
 - At 4b4c4e4a3 all six optimized reruns matched the saved file hashes from the repair and power runs. Full repair times were 804 and 755 ms on PIC and 326 and 367 ms on Sonde (near then far). Routing alone took 220 to 538 ms. These shared-machine times do not establish the quiet gate. Sonde far retained 67.77%. StickHub closed 35 of 45 and OnAir 49 of 72, with one acute junction each. See route/rails-374e8c606.jsonl.
+
+## Sonde repair after a 2 mm move
+
+The 95% target allows ten edits among 211 original items. On this input a valid track and via repair requires at least 15 edits with the footprint position, nets and zones fixed. The best possible retention is at most 92.89%. Both repeats changed 68 items. The lower bound leaves 53 edits to investigate. It does not establish that a 15-edit route exists.
+
+The moved board has SHA-256 `46e4b09e32d2b23cd31cf097161d8a4231a08a3898dee675c60db289242ac6fa`. U1 sits at (129, 82.55) mm. Each point below lies inside an original track and a different net’s through pad, outside its drill. Check the squared distance to the track segment against its squared half-width. Check the pad against a horizontal segment extending 0.4 mm either side of its centre, with radius 0.8 mm and drill radius 0.4 mm. All nine tracks must change.
+
+| Track UUID prefix | Pad | x (nm) | y (nm) |
+| --- | --- | ---: | ---: |
+| 4982a716 | U1.8 | 137485000 | 97409000 |
+| e7ed3fb3 | U1.8 | 137551100 | 97193100 |
+| 0740703e | U1.10 | 136525000 | 93345000 |
+| 6a5c6b5f | U1.7 | 129943800 | 97205800 |
+| e91ed180 | U1.10 | 136525000 | 91948000 |
+| 3385afc4 | U1.12 | 136022000 | 88392000 |
+| c455cd91 | U1.12 | 136525000 | 88265000 |
+| 6619e9d0 | U1.13 | 136683750 | 84423250 |
+| 74dcb082 | U1.10 | 137485000 | 93281500 |
+
+U1 pins 1, 3, 5, 8, 12 and 14 each have a remote peer and no contact with any same-net pad, track, via or zone. Each belongs to a different net from the other five and from the nine shorted tracks. Each needs at least one more edit. The sole zone is GND.
+
+Run `python3 ~/kelvin-build/release-exec/inbox/sonde-bound.py` against the pinned board and both records in `studio/route/repair-straight.jsonl`. The script checks the hash and uses exact rational distances. The original target still fails.
