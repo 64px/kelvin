@@ -5,11 +5,11 @@ fn acute(u: V2, v: V2) -> bool {
     (u.dot(v) as f64) > 89_f64.to_radians().cos() * f64::from(u.euclidean_norm()) * f64::from(v.euclidean_norm())
 }
 
-fn octilinear(v: V2) -> bool {
+pub(super) fn octilinear(v: V2) -> bool {
     v.x == 0 || v.y == 0 || v.x.abs() == v.y.abs()
 }
 
-fn step(v: V2) -> V2 {
+pub(super) fn step(v: V2) -> V2 {
     V2::new(v.x.signum(), v.y.signum())
 }
 

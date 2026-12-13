@@ -128,3 +128,28 @@ fn a_silk_via_moves_both_legs_one_grid_step_outside_the_reference() {
     }));
     assert!(keepouts::sites(&branched, &keepouts::Keepouts::new(&branched), via.unwrap(), &legs).is_empty());
 }
+
+#[test]
+fn a_margin_shift_slides_the_middle_of_a_miter_along_its_legs_so_every_segment_keeps_its_angle() {
+    let at = |x: f64, y: f64| V2::new((x * 1e6).round() as i32, (y * 1e6).round() as i32);
+    let up = V2::new(0, 100_000);
+    assert_eq!(
+        margin::moved(&[at(0.0, 0.0), at(1.0, 1.0), at(4.0, 1.0), at(5.0, 0.0)], up),
+        Some(vec![at(0.0, 0.0), at(1.1, 1.1), at(3.9, 1.1), at(5.0, 0.0)])
+    );
+    let up_left = V2::new(-70_711, 70_711);
+    assert_eq!(
+        margin::moved(&[at(0.0, 0.0), at(1.0, 0.0), at(3.0, 2.0), at(4.0, 2.0)], up_left),
+        Some(vec![at(0.0, 0.0), at(0.858578, 0.0), at(2.858578, 2.0), at(4.0, 2.0)])
+    );
+    assert_eq!(
+        margin::moved(&[at(0.0, 0.0), at(2.0, 0.0), at(4.0, 2.0), at(5.0, 1.0)], V2::new(-70_710, 70_711)),
+        Some(vec![at(0.0, 0.0), at(1.85858, 0.0), at(3.92929, 2.07071), at(5.0, 1.0)])
+    );
+    assert_eq!(margin::moved(&[at(0.0, 0.0), at(0.05, 0.05), at(4.0, 0.05), at(4.05, 0.0)], -up), None);
+    assert_eq!(margin::moved(&[at(0.0, 0.0), at(1.0, 0.0), at(3.0, 1.0), at(4.0, 1.0)], up), None);
+    assert_eq!(
+        margin::moved(&[at(0.0, 0.0), at(2.0, 1.0), at(5.0, 3.0), at(9.0, 4.0)], up),
+        Some(vec![at(0.0, 0.0), at(2.0, 1.1), at(5.0, 3.1), at(9.0, 4.0)])
+    );
+}

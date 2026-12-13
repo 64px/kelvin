@@ -7,6 +7,8 @@ use crate::pcb::{
 };
 use std::collections::BTreeMap;
 
+use super::acute::{octilinear, step};
+
 struct Layer {
     tree: RTree<usize, i64>,
     edges: Vec<(i32, Seg, i32)>,
@@ -114,6 +116,36 @@ impl Gaps {
         let step = (preferred - gap).min((gaps[0] - gaps[1]).abs() / 2).min(150_000);
         (step > 0 && gap >= minimum).then(|| (gap, normal.resize(if gaps[0] < gaps[1] { step } else { -step })))
     }
+}
+
+fn slide(path: [V2; 4], delta: V2) -> Option<Vec<V2>> {
+    let [p0, p1, p2, p3] = path;
+    let (u, d, w) = (step(p1 - p0), step(p2 - p1), step(p3 - p2));
+    let (cu, cw) = (u.cross(d), w.cross(d));
+    let toward = u.dot(delta).signum();
+    if cu == 0 || cw == 0 || toward == 0 {
+        return None;
+    }
+    let diagonal = if d.x != 0 && d.y != 0 { std::f64::consts::SQRT_2 } else { 1.0 };
+    let mut a = toward * (f64::from(delta.x).hypot(f64::from(delta.y)) * diagonal / cu.abs() as f64).floor() as i64;
+    if a * cu % cw != 0 {
+        a -= toward;
+    }
+    let c = a * cu / cw;
+    let moved = [p0, p1 + u * i32::try_from(a).ok()?, p2 + w * i32::try_from(c).ok()?, p3];
+    (a != 0 && step(moved[1] - moved[0]) == u && step(moved[2] - moved[1]) == d && step(moved[3] - moved[2]) == w).then(|| moved.to_vec())
+}
+
+pub(super) fn moved(path: &[V2], delta: V2) -> Option<Vec<V2>> {
+    let path: [V2; 4] = path.try_into().ok()?;
+    if path.windows(2).all(|p| octilinear(p[1] - p[0])) {
+        return slide(path, delta);
+    }
+    let mut pivoted = path;
+    pivoted[1] = pivoted[1] + delta;
+    pivoted[2] = pivoted[2] + delta;
+    let slanted = |p: &[V2]| p.windows(2).filter(|p| !octilinear(p[1] - p[0])).count();
+    (pivoted.windows(2).all(|p| p[0] != p[1]) && slanted(&pivoted) <= slanted(&path)).then(|| pivoted.to_vec())
 }
 
 impl crate::core::Engine {

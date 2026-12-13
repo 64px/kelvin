@@ -151,19 +151,18 @@ fn proposals(mfg: &mut Manufacturing, board: &Board, entry: &Entry, net: i32, pa
                     let minimum = mfg.spec.sizes(net, layer, track.start).clearance;
                     let gaps = mfg.gaps.get_or_insert_with(|| margin::Gaps::new(board));
                     let Some((gap, delta)) = gaps.shift(track, minimum) else { continue };
-                    let mut p = points[i - 1..=i + 2].to_vec();
-                    p[1] = p[1] + delta;
-                    p[2] = p[2] + delta;
-                    let shifted = Seg::new(p[1], p[2]);
+                    let old = &points[i - 1..=i + 2];
+                    let Some(p) = margin::moved(old, delta) else { continue };
+                    let nearest = |path: &[V2], at: V2| path.windows(2).map(|s| Seg::new(s[0], s[1]).squared_distance(at)).min().unwrap_or(i64::MAX);
                     let approaches_pad = board.footprints.iter().flat_map(|f| &f.pads).any(|pad| {
                         if pad.net != net || !pad.is_on_layer(layer) || pad.pos == p[0] || pad.pos == p[3] {
                             return false;
                         }
                         let radius = i64::from(pad.bounding_radius(board.design.max_error)) + i64::from(track.width / 2 + minimum);
-                        let distance = shifted.squared_distance(pad.pos);
-                        distance < radius * radius && distance < Seg::new(track.start, track.end).squared_distance(pad.pos)
+                        let distance = nearest(&p, pad.pos);
+                        distance < radius * radius && distance < nearest(old, pad.pos)
                     });
-                    if approaches_pad || p.windows(2).any(|ab| ab[0] == ab[1]) {
+                    if approaches_pad {
                         continue;
                     }
                     shifts.push(((gap, track.start.x, track.start.y), edit("margin", &run[i - 1..=i + 1], &p, layer)));
