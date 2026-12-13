@@ -2,6 +2,14 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 03:14 UTC · Release evidence
+
+145 of 165 merged. L3 is still open. The draft used the December 8 rehearsal hashes and the Windows size check missed the wording in the notes. The package checks now distinguish MB and MiB, require the archive byte counts and compare the notes, checksum list and actual files. Windows now reports the extracted file bytes. Three mutations failed, all three restored tests passed and the archive fixture rejected size, content and checksum-list changes. See done/L3.md and pc-archive-fixed.log.
+
+G12 still fails on the committed README and pending release figures. Its existing scoreboard is from November 30. The server lists 4 tools by default and 676 with the full option. Leave the working README and progress files intact. Use the final release measurements when they exist.
+
+Router measurements are in progress. The earlier rebuild environment switch had no reader. Do not count vme.rebuild as an independent forced rebuild. See int/R-2 at 132d4bb35. The stamp regression failed with 13 hits instead of 9 and passed on restoration alongside the arc test. Compare 8697a6f0a and 22ec7d70c on the same input before adopting the change. Keep test runs on a shared PC separate from speed sign-off.
+
 ## 2026-12-13 03:04 UTC · Editors and project tools
 
 145 of 165 packages merged. U-3 batches 2 and 3 cover 16 editor packages. T-C batches 11 and 12 cover project creation, schematic and board edits, and interaction presets. The launch checks, agent campaign and 17 routing packages remain open.
