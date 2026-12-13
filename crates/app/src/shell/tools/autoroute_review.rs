@@ -369,9 +369,12 @@ fn checks_section(s: &State, review: &AutorouteReview) -> El {
         .collect();
     let verified = &output["verified"];
     if !verified["full_check"].as_bool().unwrap_or(false) {
-        let codes: Vec<&str> = verified["not_checked_in_search"].as_array().map_or_else(Vec::new, |codes| codes.iter().take(4).filter_map(|code| code.as_str()).collect());
+        let codes: Vec<_> = verified["not_checked_in_search"].as_array().into_iter().flatten()
+            .filter_map(Value::as_str)
+            .map(|key| DrcCode::from_settings_key(key).map_or(key, DrcCode::title))
+            .collect();
         if !codes.is_empty() {
-            rows.push(row().px(8.0).py(2.0).child(text(format!("Not checked: {}", codes.join(", "))).font(ty::LABEL).color(c.ink_muted).wrap()));
+            rows.push(row().px(8.0).py(2.0).child(text(format!("Not checked: {}", codes.join(", "))).font(ty::LABEL).color(c.ink_muted).min_w(0.0).grow(1.0).wrap()));
         }
     } else if warnings.is_empty() {
         rows.push(row().px(8.0).py(2.0).child(text("No new violation in any rule".to_string()).font(ty::LABEL).color(c.ink_muted)));
