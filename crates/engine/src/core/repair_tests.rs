@@ -110,7 +110,7 @@ fn a_repair_after_a_move_matches_a_repair_after_an_explicit_refill() {
     };
     let raw = outcome(false);
     let filled = outcome(true);
-    assert_eq!(raw.is_ok(), filled.is_ok(), "inconsistent repair after refill");
+    assert!(raw.is_ok(), "{:?}", raw.as_ref().err());
     assert_eq!(raw, filled);
 }
 

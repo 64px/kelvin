@@ -430,7 +430,39 @@ fn repair_bends(board: &Board, connection: &Connection, points: &[Waypoint]) -> 
     Some([first, last].map(|y| Waypoint { at: axes(V2::new(offset, y)), via_to: None, via_size: None, width: None }))
 }
 
+fn repair_tee(board: &Board, plan: &Plan, edge: &Connection, layers: &Layers, kept: &[BoardChange]) -> Option<V2> {
+    let region = plan.repair.as_ref()?.region;
+    let (Item::Pad(_), Item::Track(target)) = (board.item(edge.source), board.item(edge.target)) else { return None };
+    let [.., first, middle, last] = kept else { return None };
+    let track = |change: &BoardChange| match change {
+        BoardChange::Add { item: BoardTrack::Track(t), .. }
+            if t.net == edge.net && t.layer == target.layer && t.mid.is_none() => Some((t.start, t.end)),
+        _ => None,
+    };
+    let (a, b) = track(first)?;
+    let (c, d) = track(middle)?;
+    let (e, f) = track(last)?;
+    if !layers.source.contains(&target.layer) || b != c || d != e || (edge.to != a && edge.to != f) {
+        return None;
+    }
+    let axes = |p: V2| if c.x == d.x { p } else { V2::new(p.y, p.x) };
+    let [a, c, d, f, pad] = [a, c, d, f, edge.from].map(axes);
+    let between = |x, l: i32, r: i32| l.min(r) < x && x < l.max(r);
+    if c.x != d.x || a.y != c.y || f.y != d.y || !between(pad.y, c.y, d.y)
+        || !between(c.x, a.x, pad.x) || !between(c.x, f.x, pad.x)
+    {
+        return None;
+    }
+    let at = axes(V2::new(c.x, pad.y));
+    region.contains(at).then_some(at)
+}
+
 fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers: &Layers, route_layers: Vec<PcbLayerId>, plan: &Plan, stats: &mut FieldStats) -> Result<Vec<BoardChange>, String> {
+    let mut branch = *connection;
+    if let Some(at) = repair_tee(board, plan, connection, layers, &worlds.kept) {
+        branch.to = at;
+    }
+    let connection = &branch;
     let Some(&first) = layers.source.iter().find(|layer| route_layers.contains(layer)) else { return Err("the start pad is on no signal layer".to_string()) };
     let tool = &mut worlds.tool;
     tool.reset_sizes();
