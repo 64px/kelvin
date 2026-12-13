@@ -2,6 +2,11 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 17:35 UTC · Footprints, text cutouts and mask export
+
+- L3 G4. 184a453f6 fixed the missed J1 warning. 25fd2c399 fixed the rotated Sofle RGB cutout. Retests matched ten USB jobs and both RGB comparisons. All 301 available DRC reports and all 6,769 zones matched on the combined run. 3a952291c fixed the mask artwork. All six affected jobs matched, with zero boundary distance in the separate font check.
+- G7. Source and alias checks passed on the staged changes. The full Windows comparison started at 17:25 UTC. The independent projects are running from the earlier binaries. Check [the gate log](release-checks.md) for focused retests and remaining discrepancies. No paid campaign.
+
 ## 2026-12-13 17:18 UTC · Board checks and zone fills
 
 - L3 G4. e139e34b5 restored two unassigned copper violations. e6193c6c0 restored the inverter refill. The combined run matched all 301 available reports and 6,769 zones. The [gate log](release-checks.md) separates KiCad variability from remaining mismatches.
