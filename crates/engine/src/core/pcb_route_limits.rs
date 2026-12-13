@@ -17,10 +17,18 @@ use crate::router::pns_kicad_iface::BoardChange;
 use super::pcb_route_auto::{Connection, Entry, Layers, PAD_ERROR, Plan};
 use super::pcb_route_verify::{Breach, Remedy};
 
+#[derive(Clone, Copy)]
+pub(super) struct Crossing {
+    pub(super) width: i32,
+    pub(super) side: PcbLayerId,
+    pub(super) short: bool,
+}
+
 #[derive(Default)]
 pub(super) struct Limit {
     pub(super) banned: Vec<PcbLayerId>,
     pub(super) avoid_pour: Option<i32>,
+    pub(super) crossing: Option<Crossing>,
     pub(super) no_vias: bool,
     pub(super) no_pair: bool,
     pub(super) refused: bool,
@@ -176,16 +184,29 @@ pub(super) fn limit(limits: &mut BTreeMap<usize, Limit>, entry: &Entry, breach: 
             changed |= !std::mem::replace(&mut limit.no_pair, true);
             continue;
         }
+        if breach.remedy == Remedy::ChangeSide && !limit.no_vias && limit.banned.len() == 1
+            && let Some(crossing) = &mut limit.crossing && !crossing.short
+            && entry.changes.iter().filter_map(written).any(|item| matches!(item, BoardTrack::Via(_)))
+        {
+            crossing.short = true;
+            changed = true;
+            continue;
+        }
         match (breach.remedy, broke) {
             (Remedy::AroundPour(net), _) if limit.avoid_pour.is_none() => {
                 limit.avoid_pour = Some(net);
                 changed = true;
             }
-            (Remedy::Elsewhere, Some(BoardTrack::Track(track))) if !limit.banned.contains(&track.layer) => {
+            (Remedy::Elsewhere | Remedy::ChangeSide, Some(BoardTrack::Track(track))) if !limit.banned.contains(&track.layer) => {
+                if breach.remedy == Remedy::ChangeSide && limit.banned.is_empty()
+                    && entry.changes.iter().filter_map(written).all(|item| matches!(item, BoardTrack::Track(t) if t.layer == track.layer && t.width == track.width))
+                {
+                    limit.crossing = Some(Crossing { width: track.width, side: track.layer, short: false });
+                }
                 limit.banned.push(track.layer);
                 changed = true;
             }
-            (Remedy::Elsewhere, Some(BoardTrack::Via(_))) | (Remedy::NoVias, _) if !limit.no_vias => {
+            (Remedy::Elsewhere | Remedy::ChangeSide, Some(BoardTrack::Via(_))) | (Remedy::NoVias, _) if !limit.no_vias => {
                 limit.no_vias = true;
                 changed = true;
             }

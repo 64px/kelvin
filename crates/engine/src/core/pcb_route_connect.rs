@@ -14,7 +14,7 @@ use crate::router::router_tool::{LayerEvent, RouterTool};
 
 use super::pcb_route_auto::{Connection, Layers, Plan, Worlds, PAD_ERROR};
 use super::pcb_route_field::{self as field, OwnEnds, Waypoint};
-use super::pcb_route_limits::{ViaBan, written};
+use super::pcb_route_limits::{Crossing, ViaBan, apart, written};
 use super::pcb_route_plan::end_name;
 
 pub(super) const STOPPED: &str = "stopped";
@@ -292,14 +292,14 @@ fn field_attempt(worlds: &mut Worlds, board: &Board, connection: &Connection, la
     every.extend(shared);
     every.sort_by_key(|layer| layer.0);
     if every != quiet && !layers.source.iter().any(|layer| quiet.contains(layer)) {
-        return route_on(worlds, board, connection, layers, every, plan, stats);
+        return route_on(worlds, board, connection, layers, every, plan, stats, None);
     }
-    let first = route_on(worlds, board, connection, layers, quiet.clone(), plan, stats);
+    let first = route_on(worlds, board, connection, layers, quiet.clone(), plan, stats, None);
     if first.is_ok() || every == quiet || worlds.job.cancelled() {
         return first;
     }
     let neck = stats.neck.clone();
-    let second = route_on(worlds, board, connection, layers, every, plan, stats);
+    let second = route_on(worlds, board, connection, layers, every, plan, stats, None);
     if second.is_ok() {
         return second;
     }
@@ -374,7 +374,27 @@ fn repair_bends(board: &Board, connection: &Connection, points: &[Waypoint]) -> 
     Some([first, last].map(|y| Waypoint { at: axes(V2::new(offset, y)), via_to: None, via_size: None, width: None }))
 }
 
-fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers: &Layers, route_layers: Vec<PcbLayerId>, plan: &Plan, stats: &mut FieldStats) -> Result<Vec<BoardChange>, String> {
+pub(super) fn change_side(worlds: &mut Worlds, board: &Board, plan: &Plan, index: usize, crossing: Crossing, stats: &mut FieldStats, reason: String) -> Result<Vec<BoardChange>, String> {
+    let mut layers = plan.layers_for[index].clone();
+    let sides = layers.source.clone();
+    let neck = stats.neck.take();
+    for start in 0..2 {
+        if worlds.job.cancelled() {
+            return Err(STOPPED.to_string());
+        }
+        worlds.clean()?;
+        layers.source = vec![sides[start]];
+        layers.target = vec![sides[1 - start]];
+        match route_on(worlds, board, &plan.connections[index], &layers, sides.clone(), plan, stats, Some(crossing)) {
+            Err(why) if why != STOPPED => continue,
+            result => return result,
+        }
+    }
+    stats.neck = neck;
+    Err(format!("{reason}; neither single-via direction worked at the original width"))
+}
+
+fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers: &Layers, route_layers: Vec<PcbLayerId>, plan: &Plan, stats: &mut FieldStats, crossing: Option<Crossing>) -> Result<Vec<BoardChange>, String> {
     let Some(&first) = layers.source.iter().find(|layer| route_layers.contains(layer)) else { return Err("the start pad is on no signal layer".to_string()) };
     let tool = &mut worlds.tool;
     tool.reset_sizes();
@@ -398,8 +418,9 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
     stats.attempt_width = class_width;
     stats.widened |= class_width > base_width;
     let floor = intent.map_or(board_min, |i| i.width(board_min)).max(board_min);
-    let narrow = exit_width(&mut worlds.tool, connection, layers, &route_layers, class_width, floor.max(class_width / 2));
-    let width = narrow.map_or(class_width, |(width, _)| width);
+    let crossing_width = crossing.map(|c| c.width);
+    let narrow = if crossing_width.is_some() { None } else { exit_width(&mut worlds.tool, connection, layers, &route_layers, class_width, floor.max(class_width / 2)) };
+    let width = crossing_width.or(narrow.map(|(width, _)| width)).unwrap_or(class_width);
     let sizes = ((width, diameter, drill) != at_source).then_some((width, diameter, drill));
     let pad_of = |item: ItemRef| match board.item(item) {
         Item::Pad(pad) => Some(pad.hit_tester(PAD_ERROR)),
@@ -409,7 +430,12 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
     let source_pad = pads[0].as_ref().filter(|hit| hit(connection.from, 0));
     let target_pad = pads[1].as_ref().filter(|hit| hit(connection.to, 0));
     let ban = ViaBan::of(board, &worlds.kept, diameter, drill, worlds.tool.hole_to_hole_min());
-    let no_via = |at: V2| !ban.clear(at) || pads.iter().flatten().any(|hit| hit(at, diameter / 2));
+    let cut_end = crossing.map(|c| {
+        let end = if first == c.side { connection.from } else { connection.to };
+        let reach = apart(connection.from, connection.to) / if c.short { 3.0 } else { 2.0 };
+        (end, reach)
+    });
+    let no_via = |at: V2| cut_end.is_some_and(|(end, reach)| apart(end, at) > reach) || !ban.clear(at) || pads.iter().flatten().any(|hit| hit(at, diameter / 2));
     let on_source = |at: V2| source_pad.is_some_and(|hit| hit(at, 0));
     let on_target = |at: V2| target_pad.is_some_and(|hit| hit(at, 0));
     let by_the_end = |at: V2| on_target(at) || i64::from(at.x - connection.to.x).abs().max(i64::from(at.y - connection.to.y).abs()) < END_TRIM;
@@ -515,8 +541,23 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
                         });
                         if !fits || !(1..=3).contains(&changes.len()) {
                             stats.lay.reject("the local detour did not fit in three tracks");
-                            worlds.discard()?;
+                            stats.lay.discard(worlds)?;
                             continue;
+                        }
+                    }
+                    if let Some(original) = crossing_width {
+                        let mut vias = 0;
+                        let valid = changes.iter().all(|change| match change {
+                            BoardChange::Add { item: BoardTrack::Track(t), .. } => t.net == connection.net && t.width == original,
+                            BoardChange::Add { item: BoardTrack::Via(v), .. } => {
+                                vias += 1;
+                                v.net == connection.net
+                            }
+                            _ => false,
+                        });
+                        if !valid || vias != 1 {
+                            stats.lay.discard(worlds)?;
+                            return Err("the detour changed width or did not use exactly one via".to_string());
                         }
                     }
                     if changes.iter().filter_map(written).any(|item| matches!(item, BoardTrack::Via(via) if no_via(via.pos))) {

@@ -670,6 +670,12 @@ pub(super) fn lay(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: 
         let routed = match limit {
             Some(limit) if limit.refused || layers[index].source.is_empty() || layers[index].target.is_empty() => Err(limit.because.clone()),
             _ => try_connection(&mut main, base_board, &connections[index], &layers[index], plan, PnsMode::Walkaround, &mut field_stats)
+                .or_else(|reason| match limit.filter(|limit| limit.banned.len() == 1).and_then(|limit| limit.crossing) {
+                    Some(crossing) if reason != STOPPED && layers[index].vias => {
+                        super::pcb_route_connect::change_side(&mut main, base_board, plan, index, crossing, &mut field_stats, reason)
+                    }
+                    _ => Err(reason),
+                })
                 .map_err(|reason| match limit {
                     Some(limit) if reason != STOPPED => format!("{}; {reason}", limit.because),
                     _ => reason,
