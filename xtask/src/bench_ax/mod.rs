@@ -16,7 +16,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 pub use agent::{Arm, MODEL};
-pub(crate) use agent::{DEFAULT_BUDGET_USD, command as agent_command, run as agent_run};
+pub(crate) use agent::{DEFAULT_BUDGET_USD, command as agent_command, finish as agent_finish, run as agent_run};
 
 const USAGE: &str = "usage: cargo xtask bench-ax tasks
        cargo xtask bench-ax prepare <task> <arm> <dir>

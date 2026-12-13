@@ -15,6 +15,7 @@ use crate::bench_ax::{DEFAULT_BUDGET_USD, MODEL, write_json};
 
 const NIGHTLY_BUDGET_USD: f64 = 20.0;
 const NIGHTLY_ARM: &str = "kelvin";
+const NIGHTLY_FAMILIES: [Family; 4] = [Family::Design, Family::Route, Family::Review, Family::Change];
 const SEEDS_POLICY: &str = "fresh each night: seeds are drawn from the operating system when the night starts, written into plan.lock.json in the suite root and into this file; a resumed night reuses the seeds in its lock file, and a new night in a new root draws new seeds";
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -110,7 +111,7 @@ pub(crate) fn streak_after(previous: Option<String>, count: usize, signature: Op
 pub(crate) fn nightly_plan(kelvin: Option<PathBuf>, model: Option<String>, budget_usd: f64, root: &Path) -> Plan {
     Plan {
         arms: vec![NIGHTLY_ARM.to_string()],
-        families: Family::ALL.iter().map(|family| family.name().to_string()).collect(),
+        families: NIGHTLY_FAMILIES.iter().map(|family| family.name().to_string()).collect(),
         jobs_per_family: 3,
         repeats: 1,
         model,
@@ -152,7 +153,7 @@ pub(crate) fn load_runs(dir: &Path) -> Result<Vec<NightResult>, String> {
 
 fn build_result(date: &str, model: &str, budget_usd: f64, exit_code: i32, expansions: &[Expansion], records: &[Value]) -> NightResult {
     let mut families = Vec::new();
-    for family in Family::ALL {
+    for family in NIGHTLY_FAMILIES {
         let name = family.name();
         let seeds: Vec<u64> = expansions.iter().filter(|run| run.family == name).map(|run| run.seed).collect();
         let runs = records

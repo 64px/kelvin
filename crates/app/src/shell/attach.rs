@@ -19,6 +19,7 @@ use super::plugins::Change;
 use super::{BoardChange, State, View};
 use crate::shell::feedback::Kind;
 
+pub(super) mod benchmark;
 #[cfg(test)]
 mod do_tests;
 pub(super) mod level;
