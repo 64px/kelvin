@@ -11,3 +11,4 @@ Unsure about: coverage on boards with track-to-middle contacts and no plane vias
 Lead's verdict: open.
 
 b8898d50f default ECC83 / Sonde / Pic. Power width compliance unmeasured / 1 / 0.5. No decap loops measured or power vias requiring an array on these rows. Zero ladder time. The separate StickHub J1 netmove used 35 ladder attempts in 8.415 s with DFM disabled. See the X1 baseline for its scope.
+e9cbe4e16 follows clarification 74dad63e5. Match designer pin pairs, count both plane legs and the rail separately, and use only jointly complete loops for the comparison. Splits straight segments at interior branch endpoints. Removing the 3 mm supply leg yielded 6 instead of 9 mm in r2-loops-red.log. Restored r2-loops-green.log passed 5/5, including the board with no supply zone. New power rows select GND and main supplies on StickHub and OnAir. Board results pending.
