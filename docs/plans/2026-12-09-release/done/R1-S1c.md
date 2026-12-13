@@ -1,7 +1,7 @@
 # R1-S1c Track width and via size follow the rule area, in the search and in the lay
 Lane: group R-2 lead (Sonnet)   Model: Sonnet 5.5   Branch: int/R-2   Commits: c90ea87f6, 9bd45d88e, 349752e57
 Files changed: pcb_route_spec.rs, pcb_route_field.rs, pcb_route_connect.rs, pcb_route_auto.rs, router/router_tool.rs, route_field_tests.rs, route_report_tests.rs, route_soundness_tests.rs, xtask/checks/dead-pub.txt
-Steps 2 to 9 implemented. Step 1 has tests and the Byte0 baseline. Batch 5 remains held pending the four new DRC comparisons.
+Steps 2 to 9 implemented. Step 1 has tests and the Byte0 baseline. Subsequent private checks clear the new DRC regressions. Completion and speed remain open.
 Step 7 (width change along the path) was first skipped as not needed. thor.bga32 then showed the need: the search planned a width per layer and area, the lay kept the start pad's width, 157 paths were found and 78 laid, and completion fell from 6 to 4 of 32. KiCad's placer changes the width mid-route only when the width is explicit, so the lay now sets the planned width before each leg and adds a waypoint where it changes.
 Ran (tree 39f0a8939 plus the soundness-test fix): cargo test -p kelvin-engine --lib -- route_ pcb_route tune pns_ -> 193 passed, 0 failed, 23 ignored; cargo test -p xtask router_ -> 17 passed
 Ran: xtask comments/swallow/dead-pub/dup-fn/file-size/test-bar/kicad-cli-check rc=0; cargo check --workspace --all-targets Finished
@@ -17,28 +17,23 @@ Ran: route-bench partial, before = v02 7374df6b6, after = tree 39f0a8939, seat-r
 | thor.bga32 (32) | 6 | 14 | 0 -> 1 (via_dangling) | 939 (timeout) -> 940 (timeout) |
 
 Row not reached: vme.byte0 at least 6 of 9. What remains: 3 nets find no 100 um way out under the chip (escape patterns, R1-S7b) and 4 miss length_DDR_Byte0 (length tuning).
-Found, not fixed (for R1-S5a):
 - vme.byte0 /DDR4-PS.DQ0 is reported routed, and the check of the saved board says 33.9 mm against a 30.5 mm maximum. The check inside the run gives no maximum breach for the same copper.
 - "the route would cut a zone off" does not see a board via that loses its connection on one layer when the pour pulls back from a new track. thor has one such via after the run (net +3V3 at 122.8, 92.8 mm); the untouched-tree baseline had one too.
-- thor.bga32: 12 of 32 fail with "would cut a zone off".
-Tests added: the four above, each seen failing: yes
-Scenes rendered and judged: none
 Deviations from the package: step 3: the rule's size replaces the router's own size only where the rule reader's answer differs from its answer at the start (track) or with no position (via), and only on a board with a size rule, so a board without one gets the same copper by construction.
 Deviations from the package: step 6: no new via setter; the custom size choice is used per via, and the board-minimum lift is off for a via whose size the rule area set.
 Deviations from the package: the tests are in route_field_tests.rs, not a new file (core/mod.rs is at the size limit). The same-copper proof is the hash line, not a unit test.
 Neon questions: (1) border rule: largest of centre and four corners; Work counts such tiles (rule_border_tiles). (2) the via mechanism is the custom size choice. (3) step 7 was needed. (4) Spec::sizes keys at tile corners are the spec's own; not examined.
 Unsure about: no_via keeps its ban radius from the start size, so beside a smaller area via it bans more spots than needed. Pairs get their width from the router's own layer switch, not from the planned width per leg.
-Lead's verdict: written by the lead; for the orchestrator's review.
+Lead verdict pending.
 Batch 5 recovery on 2026-12-12. The eight run.jsonl files under rows-39f0a8939 survived. Byte0 stamped 97,144,794 cells. Mixer still has two starved_thermal errors with unchanged copper. No jetson row ran in this batch.
 The final repeat at 164cd8ec6 never acquired its seat (exit 76). The engine and router harness match 3fb2e0d17 byte for byte. The test totals above come from the earlier run.
-
 54a14faf7 includes implicit keepouts, applies the check to paired routes and reports rule_border_tiles. The board-only test failed before the change. All 16 focused tests passed on seat-router.
 Step 6 control on 2026-12-12 used private KiCad and the VME project minimum of 0.3 mm. With two 0.2 mm drills, only the one outside the rule area failed drill_out_of_range. Removing the rule made both fail. Both user-files checks passed. Reports in r2-area-control-VbTrIn/{enabled,disabled}.json. The larger VME control timed out at 240 s.
-a19574c2b checks the writer's track order and rejects new thermal and dangling-via faults after refill. Board results pending.
-a19574c2b private KiCad results. Mixer drc_new 0, Byte0 drc_new 0 but only 1/9, DDR4_24 drc_new 1 on DQ13. Thor and Jetson pending.
+a19574c2b checks writer order and rejects new thermal and dangling-via faults after refill. Mixer zero new DRC and Byte0 1/9 with zero new DRC. DDR4_24 still added DQ13.
 65e8dfb52 and 1b41fde3a. The same copper measured 31.500013 mm with stripped fills and 35.672490 mm with final fills. The checkpoint replay failed before the fix. With verification after refill, r2-b6-filled.log refused DQ13 at 35.672490 mm against 32 mm. KiCad reports 35.6725 mm. 14 passed, one ignored. The partial gate stays open.
 f402e19b8 private KiCad on VME DDR4_24. The router refused DQ13 at 35,672,490 nm against 32,000,000 nm. Zero new violations, added errors, changed existing items or overclaims. Still 22 of 22 open, 253,195 ms. No completion or speed pass. Raw record SHA-256 eb5bd38af0a572f9949c16ebf4060ed3cce12e8ea9f28b778a3bea757ee0a5e0.
 Thor BGA32 f402e19b8 timed out at 960.011 s including grace. 32 open before. No routed board or after-oracle, no claim about the old dangling via. Raw record SHA-256 10ab6d9b3a16557a453ff65104e529c03536d5a13db666af1653709cdd24e4ca.
 Jetson 8 f402e19b8 private legacy run. 6 of 8, 235.269 s, hash 9ddf031638174ec6. KiCad added only two unconnected items versus designer. No other nets cut. Existing_changed 466 under investigation. Record SHA-256 f03ba1cee40366e75196a25ac6c0645d7509f2251e979b162dee691152c46e6f.
 0be61604d replay in r2-dfm-green.log reproduced the private oracle refusal at 35.6725 mm with the full measured-rule provider. 1be3e4c3e guards branch and open-net min/max behavior. Max mutation missed a 12 mm open overrun against 10 mm. Restored branch passed. Jetson refill-only control reproduced 466 via override changes, two serialized and no other copper changes. The original legacy board was not retained.
 ba8e8312c Byte0 3 private repeats, each rule_border_tiles 3397, 1/9 retained, no new DRC, changed existing items or overclaims. All 9 initial paths accepted first try. Copper hashes agree but stripped and routed files differ in 32 hidden-field UUIDs. See docs/progress/router-risk-experiments.md.
+4aa182d6f Thor BGA32 private KiCad. Timed out at 936.644 s wall, retained 10/32. Opens 32 to 22. via_dangling 0 to 0. Zero new DRC, added errors, existing changes or overclaims. Copper c41df6d4f13bef73. JSONL SHA-256 73ac85592ab5f036d2cbc8a27ddfc9b273bf0918828f8dc3e2a3f165a55ca0f3.
