@@ -38,7 +38,7 @@ impl NetIntent {
 fn family(net: &str) -> Option<&str> {
     let prefix = net.trim_end_matches(|c: char| c.is_ascii_digit());
     let leaf = prefix.rsplit('/').next()?;
-    (net != prefix && !leaf.is_empty() && leaf.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))).then_some(prefix)
+    (net != prefix && !leaf.is_empty() && leaf.bytes().all(|b| b.is_ascii_alphabetic() || b == b'_')).then_some(prefix)
 }
 
 fn mains(design: &Design) -> BTreeMap<String, f64> {
@@ -140,6 +140,27 @@ pub(super) fn infer(design: &Design, inputs: &RouterInputs, board: &Board, rails
             (name.as_str(), id)
         })
         .collect();
+    let mut numbered = BTreeSet::new();
+    for members in families.values().filter(|ids| ids.len() >= 3) {
+        let mut frequency = BTreeMap::new();
+        for &id in members {
+            for &part in &endpoints[id] {
+                *frequency.entry(part).or_insert(0) += 1;
+            }
+        }
+        let mut shared = BTreeMap::<_, Vec<usize>>::new();
+        for &id in members {
+            let mut parts = endpoints[id].iter().filter(|&part| frequency[part] >= 3);
+            while let Some(&a) = parts.next() {
+                for &b in parts.clone() {
+                    shared.entry((a, b)).or_default().push(id);
+                }
+            }
+        }
+        for ids in shared.values().filter(|ids| ids.len() >= 3) {
+            numbered.extend(ids.iter().copied());
+        }
+    }
     let buses = buses(design);
     let mains = mains(design);
     let mut nets = BTreeMap::new();
@@ -257,10 +278,7 @@ pub(super) fn infer(design: &Design, inputs: &RouterInputs, board: &Board, rails
             }
         } else if buses.contains(leaf) || buses.contains(name) {
             (HighSpeedBus, 0.80, "sch_bus", leaf.into())
-        } else if family(name)
-            .and_then(|prefix| families.get(prefix))
-            .is_some_and(|family| family.iter().filter(|&&other| common(other)).take(3).count() == 3)
-        {
+        } else if numbered.contains(&index) {
             (HighSpeedBus, 0.60, "net_name", leaf.into())
         } else if ["RST", "RESET", "BOOT0", "NRST"].iter().any(|word| upper.contains(word)) {
             (ResetStrap, 0.60, "net_name", leaf.into())
