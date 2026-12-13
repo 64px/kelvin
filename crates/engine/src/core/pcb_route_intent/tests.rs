@@ -475,3 +475,34 @@ fn a_supply_pad_facing_its_capacitors_same_layer_pour_gets_a_real_rail() {
     engine.save().unwrap();
     assert_eq!(crate::core::route_critic_tests::drc(&file).get("UnconnectedItems"), Some(&1));
 }
+
+#[test]
+fn complementary_pin_functions_pair_two_single_pad_module_nets_softly() {
+    let module = |nets: [&str; 2], functions: [&str; 2]| {
+        let mut text = part(1, "Module1", 100, &[(nets[0], "bidirectional"), (nets[1], "bidirectional")]);
+        for (net, function) in nets.iter().zip(functions) {
+            text = text.replace(&format!(r#"(net "{net}")"#), &format!(r#"(net "{net}") (pinfunction "{function}")"#));
+        }
+        query(&text)
+    };
+    let found = module(["/CM5/DPHY1_P.C_N", "/CM5/DPHY1_P.C_P"], ["MIPI1_C_N", "MIPI1_C_P"]);
+    let rows = found["nets"].as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    for (row, mate) in rows.iter().zip(["/CM5/DPHY1_P.C_P", "/CM5/DPHY1_P.C_N"]) {
+        assert_eq!(row["role"], "diff_pair");
+        assert_eq!(row["pair_mate"], mate);
+        assert_eq!(row["hard"], false);
+    }
+    for (nets, functions) in [(["DATA_N", "DATA_P"], ["GPIO1", "GPIO2"]), (["DATA_N", "DATA_P"], ["SRN", "SRP"])] {
+        for row in module(nets, functions)["nets"].as_array().unwrap() {
+            assert_eq!(row["role"], "signal");
+            assert_eq!(row["pair_mate"], Value::Null);
+        }
+    }
+    let ambiguous = part(1, "Module1", 100, &[("A_P", "bidirectional"), ("OTHER", "bidirectional"), ("A_N", "bidirectional")])
+        .replace("(pintype", r#"(pinfunction "TX_P") (pintype"#)
+        .replace(r#"(net "A_N") (pinfunction "TX_P")"#, r#"(net "A_N") (pinfunction "TX_N")"#);
+    for row in query(&ambiguous)["nets"].as_array().unwrap() {
+        assert_eq!(row["role"], "signal");
+    }
+}

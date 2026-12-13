@@ -137,6 +137,7 @@ pub(super) fn infer(design: &Design, inputs: &RouterInputs, board: &Board, rails
     let mut pins = vec![Pins::default(); board.nets.len()];
     let mut crystals = BTreeSet::new();
     let mut oscillator_pins = BTreeSet::new();
+    let mut pin_pairs = BTreeSet::new();
     for (f, footprint) in board.footprints.iter().enumerate() {
         let crystal = (parts.is(f, Class::Other) || parts.is(f, Class::Active)) && is_crystal(footprint, rails);
         let oscillator = footprint.fpid.format().to_ascii_lowercase().contains("oscillator");
@@ -150,6 +151,20 @@ pub(super) fn infer(design: &Design, inputs: &RouterInputs, board: &Board, rails
                 crystals.insert(pad.net);
             } else if oscillator {
                 oscillator_pins.insert(pad.net);
+            }
+        }
+        let mut functions = BTreeMap::<&str, i32>::new();
+        for pad in footprint.pads.iter().filter(|p| p.net > 0 && pair_marked(&p.pin_function)) {
+            let net = functions.entry(&pad.pin_function).or_insert(pad.net);
+            if *net != pad.net {
+                *net = 0;
+            }
+        }
+        for (&function, &net) in &functions {
+            if let Some(&other) = functions.get(match_dp_suffix(function).1.as_str())
+                && net > 0 && other > 0 && other != net
+            {
+                pin_pairs.insert((net, other));
             }
         }
     }
@@ -227,10 +242,14 @@ pub(super) fn infer(design: &Design, inputs: &RouterInputs, board: &Board, rails
         let symbol = rails.symbols.contains_key(&unescape_string(name)) || rails.symbols.contains_key(name);
         let zone = zones.contains(&net);
         let common = |other: usize| endpoints[index].intersection(&endpoints[other]).take(2).count() == 2;
-        let (polarity, complement, base) = match_dp_suffix(name);
-        let marked = base.ends_with('_') || name[base.len()..].starts_with(['+', '-']) || limit_of(interface_of(name)).is_some();
+        let (polarity, complement, _) = match_dp_suffix(name);
+        let marked = pair_marked(name);
+        let pinned = |other: usize| pin_pairs.contains(&(net, other as i32));
         let mate = names.get(complement.as_str()).copied().filter(|&id| {
-            polarity != 0 && (pair_class || pair_rule.is_some() && cues.get(&(id as i32)).and_then(|cue| cue.pair.as_ref()).is_some() || marked && common(id))
+            polarity != 0
+                && (pair_class
+                    || pair_rule.is_some() && cues.get(&(id as i32)).and_then(|cue| cue.pair.as_ref()).is_some()
+                    || marked && (common(id) || pinned(id)))
         });
         let mut row = NetIntent {
             net,
@@ -311,7 +330,11 @@ pub(super) fn infer(design: &Design, inputs: &RouterInputs, board: &Board, rails
             row.pair_mate = Some(mate as i32);
             row.max_skew_nm = limit_of(interface_of(name)).map(|(limit, _)| (limit * 1e6).round() as i64);
             let strong = row.max_skew_nm.is_some() || class.to_ascii_lowercase().contains("diff");
-            (DiffPair, if strong { 0.92 } else { 0.75 }, "pair_name", complement)
+            if common(mate) {
+                (DiffPair, if strong { 0.92 } else { 0.75 }, "pair_name", complement)
+            } else {
+                (DiffPair, 0.75, "pin_type", complement)
+            }
         } else if crystals.contains(&net) {
             (Clock, 0.90, "crystal", leaf.into())
         } else if ["CLK", "CLOCK", "SCK", "XTAL"].iter().any(|word| upper.contains(word)) {
@@ -423,4 +446,9 @@ impl Pins {
             .any(|prefix| name.starts_with(prefix))
             .then(|| (AnalogSensitive, 0.60, "net_name", name.into()))
     }
+}
+
+fn pair_marked(name: &str) -> bool {
+    let (polarity, _, base) = match_dp_suffix(name);
+    polarity != 0 && (base.ends_with('_') || name[base.len()..].starts_with(['+', '-']) || limit_of(interface_of(name)).is_some())
 }
