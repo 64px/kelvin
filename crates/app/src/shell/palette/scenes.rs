@@ -315,7 +315,7 @@ pub fn context_zoom(s: &mut State) {
 pub fn context_grid(s: &mut State) {
     context_menu(s);
     if let Some(menu) = s.palette.menu.as_mut() {
-        menu.open = menu.rows.iter().position(|r| matches!(r, super::menu::Row::Submenu { .. }));
+        menu.open = menu.rows.iter().position(|r| matches!(r, super::menu::Row::Submenu { title: "Grid", .. }));
     }
 }
 
