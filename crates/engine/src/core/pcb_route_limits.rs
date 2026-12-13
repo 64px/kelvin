@@ -20,6 +20,7 @@ use super::pcb_route_verify::{Breach, Remedy};
 #[derive(Default)]
 pub(super) struct Limit {
     pub(super) banned: Vec<PcbLayerId>,
+    pub(super) avoid_pour: Option<i32>,
     pub(super) no_vias: bool,
     pub(super) no_pair: bool,
     pub(super) refused: bool,
@@ -131,6 +132,7 @@ pub(super) fn narrowed(plan: &Plan, limits: &BTreeMap<usize, Limit>) -> Vec<Laye
                     side.retain(|layer| !limit.banned.contains(layer));
                 }
                 layers.vias &= !limit.no_vias;
+                layers.avoid_pour = limit.avoid_pour;
             }
             layers
         })
@@ -175,6 +177,10 @@ pub(super) fn limit(limits: &mut BTreeMap<usize, Limit>, entry: &Entry, breach: 
             continue;
         }
         match (breach.remedy, broke) {
+            (Remedy::AroundPour(net), _) if limit.avoid_pour.is_none() => {
+                limit.avoid_pour = Some(net);
+                changed = true;
+            }
             (Remedy::Elsewhere, Some(BoardTrack::Track(track))) if !limit.banned.contains(&track.layer) => {
                 limit.banned.push(track.layer);
                 changed = true;

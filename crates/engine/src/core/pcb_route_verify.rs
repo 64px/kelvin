@@ -56,6 +56,7 @@ const FILL_REACH: i32 = 5_000_000;
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Remedy {
     Elsewhere,
+    AroundPour(i32),
     NoVias,
     Refuse,
     Discarded,
@@ -637,7 +638,13 @@ fn breaches_of(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &[En
                 *counts.entry(kind).or_default() += 1;
             }
             let reason = format!("PlaneSplit: the route would cut a zone of {} off from its net", base_board.nets[net as usize]);
-            Some((at, Breach { reason, items, remedy: Remedy::Elsewhere }))
+            let retry = plan.field && plan.plane_cost && log[at].of.len() == 1 && {
+                let layers = &plan.layers_for[log[at].of[0]];
+                layers.source.len() == 1 && layers.source == layers.target
+                    && log[at].changes.iter().filter_map(written).all(|item| matches!(item, BoardTrack::Track(t) if t.layer == layers.source[0] && t.net != net))
+            };
+            let remedy = if retry { Remedy::AroundPour(net) } else { Remedy::Elsewhere };
+            Some((at, Breach { reason, items, remedy }))
         })
         .collect())
 }

@@ -214,6 +214,7 @@ pub(super) struct Layers {
     pub(super) planes: Vec<PcbLayerId>,
     pub(super) vias: bool,
     pub(super) bias: Option<Bias>,
+    pub(super) avoid_pour: Option<i32>,
 }
 
 #[derive(Clone, PartialEq)]
@@ -436,7 +437,7 @@ fn try_connection(worlds: &mut Worlds, board: &Board, connection: &Connection, l
             Err(why) => by_field = Some(why),
         }
     }
-    if !plan.variants {
+    if !plan.variants || layers.avoid_pour.is_some() {
         return Err(by_field.unwrap_or(reason));
     }
     let mut queue: VecDeque<Variant> = direct_variants(layers).collect();
@@ -472,7 +473,7 @@ fn try_connection(worlds: &mut Worlds, board: &Board, connection: &Connection, l
         match attempt {
             Ok(()) => {
                 let changes = worlds.tool.take_changes();
-                if plan.map.penalty(plan,connection.net,false).is_some_and(|plane| plane.crosses(&changes,connection.net)) {
+                if plan.map.penalty(plan,connection.net,false,None).is_some_and(|plane| plane.crosses(&changes,connection.net)) {
                     reason = "PlaneSplit: crossing a gap in the reference plane".into();
                     worlds.discard()?;
                     continue;
@@ -563,7 +564,7 @@ impl Plan {
         let middle = search_layers(board);
         let map = Arc::new(planes::PlaneMap::new(board));
         let planes = &map.planes;
-        let layers_for = connections.iter().map(|connection| Layers { source: layers_of(board, connection.source), target: layers_of(board, connection.target), middle: middle.clone(), planes: planes.clone(), vias: args.bool("vias"), bias: None }).collect();
+        let layers_for = connections.iter().map(|connection| Layers { source: layers_of(board, connection.source), target: layers_of(board, connection.target), middle: middle.clone(), planes: planes.clone(), vias: args.bool("vias"), bias: None, avoid_pour: None }).collect();
         Ok(Plan { keepouts:Arc::new(dfm::keepouts::Keepouts::new(board)), dfm:args.bool("dfm"), windows: BTreeMap::new(), experiment: Default::default(), intent: None, map, plane_cost:args.bool("plane_cost"), prepared:0, connections, layers_for, net_names: board.nets.clone(), vias: args.bool("vias"), pairs: args.bool("pairs"), shove: args.bool("shove"), explain: args.bool("explain"), timing: args.bool("timing"), field: args.bool("field"), variants: args.bool("variants"), via_cost: args.int("via_cost").clamp(0, 200_000_000), skew: args.opt_int("skew").map(|skew| skew.max(0)), file: file.to_path_buf(), skipped, full_check })
     }
 }
