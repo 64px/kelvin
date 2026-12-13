@@ -341,6 +341,62 @@ fn repair_via_entry(board: &Board, connection: &Connection, points: &[Waypoint])
     Some(path)
 }
 
+fn repair_pour_bends(board: &Board, plan: &Plan, edge: &Connection, tool: &mut RouterTool, width: i32) -> Option<[Waypoint; 2]> {
+    let region = plan.repair.as_ref()?.region;
+    let (Item::Track(source), Item::Track(target)) = (board.item(edge.source), board.item(edge.target)) else { return None };
+    if source.layer != target.layer || source.mid.is_some() || target.mid.is_some() {
+        return None;
+    }
+    let shared = |item| item == edge.source || item == edge.target;
+    if !plan.connections.iter().any(|other| other.net == edge.net && (
+        matches!(other.source, ItemRef::Pad { .. }) && shared(other.target)
+        || matches!(other.target, ItemRef::Pad { .. }) && shared(other.source)
+    )) {
+        return None;
+    }
+    let (a, b) = (edge.from, edge.to);
+    let vertical = a.y.abs_diff(b.y) > a.x.abs_diff(b.x);
+    let axes = |p: V2| if vertical { p } else { V2::new(p.y, p.x) };
+    let (a, b) = (axes(a), axes(b));
+    let mut side = 0;
+    for (track, end) in [(source, a), (target, b)] {
+        let (p, q) = (axes(track.start), axes(track.end));
+        let other = if p == end { q } else if q == end { p } else { return None };
+        let direction = end.x.checked_sub(other.x)?.signum();
+        if direction == 0 || side != 0 && side != direction {
+            return None;
+        }
+        side = direction;
+    }
+    let mid = axes(V2::new(a.x.midpoint(b.x), a.y.midpoint(b.y)));
+    let layer = source.layer;
+    let pad = board.footprints.iter().flat_map(|fp| &fp.pads)
+        .find(|p| p.net > 0 && p.net != edge.net && p.hit_test_on_layer(mid, 0, layer, PAD_ERROR))?;
+    let bbox = crate::pcb::item_bbox::pad_bbox(pad, board.design.max_error);
+    let (lo, hi) = if vertical { (bbox.left(), bbox.right()) } else { (bbox.top(), bbox.bottom()) };
+    let (near, far) = if side > 0 { (lo, hi) } else { (hi, lo) };
+    let zone = board.zones.iter().find(|z| {
+        if z.is_rule_area || !z.is_filled || z.net != pad.net || !z.layers.contains(layer) {
+            return false;
+        }
+        let reach = i64::from(z.thermal_gap) + i64::from(z.min_thickness / 2);
+        i32::try_from(i64::from(near) - i64::from(side) * reach)
+            .is_ok_and(|x| z.hit_test_filled_area(layer, axes(V2::new(x, axes(pad.pos).y)), 0))
+    })?;
+    let reach = [zone.thermal_gap, zone.min_thickness, zone.clearance, width / 2].map(i64::from).into_iter().sum::<i64>();
+    let offset = i32::try_from(i64::from(far) + i64::from(side) * reach).ok()?;
+    if (side > 0 && offset <= a.x.max(b.x)) || (side < 0 && offset >= a.x.min(b.x)) {
+        return None;
+    }
+    let path = [edge.from, axes(V2::new(offset, a.y)), axes(V2::new(offset, b.y)), edge.to];
+    if path.iter().any(|&at| !region.contains(at))
+        || path.windows(2).any(|leg| !tool.segment_free(leg[0], leg[1], layer, net_handle(edge.net), width))
+    {
+        return None;
+    }
+    Some([path[1], path[2]].map(|at| Waypoint { at, via_to: None, via_size: None, width: None }))
+}
+
 fn repair_bends(board: &Board, connection: &Connection, points: &[Waypoint]) -> Option<[Waypoint; 2]> {
     if !matches!((connection.source, connection.target), (ItemRef::Track(_), ItemRef::Track(_)))
         || points.iter().any(|p| p.via_to.is_some() || p.width.is_some())
@@ -374,6 +430,33 @@ fn repair_bends(board: &Board, connection: &Connection, points: &[Waypoint]) -> 
     Some([first, last].map(|y| Waypoint { at: axes(V2::new(offset, y)), via_to: None, via_size: None, width: None }))
 }
 
+fn repair_tee(board: &Board, plan: &Plan, edge: &Connection, layers: &Layers, kept: &[BoardChange]) -> Option<V2> {
+    let region = plan.repair.as_ref()?.region;
+    let (Item::Pad(_), Item::Track(target)) = (board.item(edge.source), board.item(edge.target)) else { return None };
+    let [.., first, middle, last] = kept else { return None };
+    let track = |change: &BoardChange| match change {
+        BoardChange::Add { item: BoardTrack::Track(t), .. }
+            if t.net == edge.net && t.layer == target.layer && t.mid.is_none() => Some((t.start, t.end)),
+        _ => None,
+    };
+    let (a, b) = track(first)?;
+    let (c, d) = track(middle)?;
+    let (e, f) = track(last)?;
+    if !layers.source.contains(&target.layer) || b != c || d != e || (edge.to != a && edge.to != f) {
+        return None;
+    }
+    let axes = |p: V2| if c.x == d.x { p } else { V2::new(p.y, p.x) };
+    let [a, c, d, f, pad] = [a, c, d, f, edge.from].map(axes);
+    let between = |x, l: i32, r: i32| l.min(r) < x && x < l.max(r);
+    if c.x != d.x || a.y != c.y || f.y != d.y || !between(pad.y, c.y, d.y)
+        || !between(c.x, a.x, pad.x) || !between(c.x, f.x, pad.x)
+    {
+        return None;
+    }
+    let at = axes(V2::new(c.x, pad.y));
+    region.contains(at).then_some(at)
+}
+
 pub(super) fn change_side(worlds: &mut Worlds, board: &Board, plan: &Plan, index: usize, crossing: Crossing, stats: &mut FieldStats, reason: String) -> Result<Vec<BoardChange>, String> {
     let mut layers = plan.layers_for[index].clone();
     let sides = layers.source.clone();
@@ -395,6 +478,11 @@ pub(super) fn change_side(worlds: &mut Worlds, board: &Board, plan: &Plan, index
 }
 
 fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers: &Layers, route_layers: Vec<PcbLayerId>, plan: &Plan, stats: &mut FieldStats, crossing: Option<Crossing>) -> Result<Vec<BoardChange>, String> {
+    let mut branch = *connection;
+    if let Some(at) = repair_tee(board, plan, connection, layers, &worlds.kept) {
+        branch.to = at;
+    }
+    let connection = &branch;
     let Some(&first) = layers.source.iter().find(|layer| route_layers.contains(layer)) else { return Err("the start pad is on no signal layer".to_string()) };
     let tool = &mut worlds.tool;
     tool.reset_sizes();
@@ -501,7 +589,14 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
         let kept = found.points.len() - found.points[first..].iter().rev().take_while(|point| near_end(point)).count();
         let started = std::time::Instant::now();
         let bends = plan.repair.as_ref().filter(|_| !plan.experiment.shove_first && found.vias == 0 && kept - first >= 2)
-            .and_then(|_| repair_bends(board, connection, &found.points[first..kept]))
+            .and_then(|_| {
+                if plan.plane_cost && layers.avoid_pour.is_none() && !strict && rounds == 0 && sized.is_none()
+                    && let Some(bends) = repair_pour_bends(board, plan, connection, &mut worlds.tool, width)
+                {
+                    return Some(bends);
+                }
+                repair_bends(board, connection, &found.points[first..kept])
+            })
             .filter(|p| p.as_slice() != &found.points[first..kept]);
         let trims = [&found.points[first..kept], &found.points[first..], &found.points[..]];
         let entry = plan.repair.as_ref().filter(|_| !plan.experiment.shove_first)
