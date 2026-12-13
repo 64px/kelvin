@@ -21,3 +21,5 @@ Check round trips for the two stored nets /VPP/MCLR and /VPP{slash}MCLR with ide
 Lead's verdict: pending U-2 batch.
 
 PC snapshot d1b2a377f. Swapping the length and angle formatters and bypassing net decoding failed all three corresponding tests. Restoring the source passed the 54 focused app checks. Five temporary probes passed. They distinguished the two raw names behind /VPP/MCLR, applied nonzero offsets and reopened both move dialogs at zero, read and halved a square inch in mils and inches, and round-tripped the preference and plot widths in mm, mils and inches. The two workspace and zone fill exceptions now follow say.
+
+Inspected the 15 named scenes, move-exact, position-relative, render-job-invalid, board-setup-sizes and board-setup-constraints. The reference and offset fields separate the unit from the value, including negative entries. Invalid zoom has a message below the value. No stored slash escapes in 92 direct trees. The gate probe caught a raw reference and a literal precision. The unmodified scan found no raw names but 51 decimal sites against 47 allowed. Four new footprint preview measurements now use length and length_text in 6f8609029.

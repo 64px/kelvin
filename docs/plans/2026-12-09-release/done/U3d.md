@@ -14,3 +14,5 @@ Unsure about: Check grid label widths on both platforms and the binding shown af
 Lead's verdict: pending U-2
 
 PC snapshot d1b2a377f passed the drawing sheet grid, macOS glyph and conflicting binding tests in the 54 focused checks. The available host runs Windows. No Mac screenshots.
+
+Inspected hotkeys, hotkeys-changed, hotkeys-conflict, kicad-keys, preferences-mouse, table-properties, symbol-context-menu and manager-jobset. Redo Last Zoom shows Shift+F9 with the edit marker. The conflict offers both resolution choices, and the mouse preference uses Alt, Ctrl and Shift without clipping. The context menu separates modifiers from their key. No duplicate key column.

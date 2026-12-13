@@ -12,3 +12,5 @@ Scenes rendered and judged: none required.
 Deviations from the package: Reused the dup-fn literal reader and made its nested comment scan safe for UTF-8. The glossary follows the merged “Open Folder in Finder” and “Open Folder in File Explorer” labels.
 Unsure about: The source scan recognizes err, error and e by spelling. It cannot infer types or inspect runtime text. Some helper calls accept internal keys. Reconcile stale entries from other lanes and add words to any external gate runner.
 Lead's verdict: pending U-2
+
+PC d1b2a377f. Removing the ellipsis rule failed visible_literals_report. Bypassing the stale entry check failed an_exception_cannot. Both restored tests passed. The gate rejected “Output directory” at crates/app/src/shell/net_name.rs line 1 as a term violation. Restored words reported 95 allowed and 0 problems.
