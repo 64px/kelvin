@@ -14,7 +14,7 @@ use kelvin_render::gerber::{PageLook, SheetVars, view_scale};
 use super::super::keymap::Action;
 use super::super::{GERBER, State, View};
 use super::load::Loaded;
-use super::{GERBER_DRAWLAYERS_COUNT, Gerbview, Highlight, rgba, theme, to_rgb};
+use super::{GERBER_DRAWLAYERS_COUNT, Gerbview, Highlight, rgba, to_rgb};
 use crate::shell::{dock, feedback::Kind, status_flash};
 use crate::theme::{LayerPalette, schematic::to_color4d};
 use rune::{LiveRegion, Tx};

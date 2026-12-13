@@ -1,4 +1,4 @@
-use rune::{Color, Cursor, El, col, el, icon, row, spacer, text};
+use rune::{Color, Cursor, El, col, el, row, spacer, text};
 use rune_kit::glyphs;
 
 use super::super::chrome::{Cut, face, glide, hovered, icon_button, panel, swap, weighted};

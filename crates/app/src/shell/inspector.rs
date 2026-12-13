@@ -278,17 +278,18 @@ fn entry_row(s: &State, i: usize) -> El {
 }
 
 fn title(s: &State, sel: &Selection, c: &Colors) -> El {
-    super::parts::header_bar(c,
-            col().min_w(0.0)
-                .shrink()
-                .child(row().gap(8.0).items_center().child(Cut::Middle.text(super::net_name::display_net(&sel.reference)).font(ty::BODY_STRONG).color(c.ink)).child(text(sel.kind.clone()).font(ty::LABEL).color(c.ink_muted)))
-                .children((!sel.value.is_empty()).then(|| Cut::Middle.text(sel.value.clone()).font(ty::LABEL).color(c.ink_muted))),
-            icon_button(c, "inspector-hide".into(), &icons::PANEL_HIDE, space::ROW_H, false)
-                .label("Hide Inspector")
-                .help("Hide Inspector")
-                .help_keys(s.keymap.caps(Action::ToggleInspector))
-                .on_press(|s: &mut State| s.run(Action::ToggleInspector)),
-        )
+    super::parts::header_bar(
+        c,
+        col().min_w(0.0)
+            .shrink()
+            .child(row().gap(8.0).items_center().child(Cut::Middle.text(super::net_name::display_net(&sel.reference)).font(ty::BODY_STRONG).color(c.ink)).child(text(sel.kind.clone()).font(ty::LABEL).color(c.ink_muted)))
+            .children((!sel.value.is_empty()).then(|| Cut::Middle.text(sel.value.clone()).font(ty::LABEL).color(c.ink_muted))),
+        icon_button(c, "inspector-hide".into(), &icons::PANEL_HIDE, space::ROW_H, false)
+            .label("Hide Inspector")
+            .help("Hide Inspector")
+            .help_keys(s.keymap.caps(Action::ToggleInspector))
+            .on_press(|s: &mut State| s.run(Action::ToggleInspector)),
+    )
 }
 
 const ACTIONS_PER_ROW: usize = 2;

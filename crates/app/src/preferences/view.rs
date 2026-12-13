@@ -295,7 +295,7 @@ fn body_row(s: &State, p: &Preferences, at: (usize, usize), layer: &mut Vec<El>)
         Row::LayerColors | Row::SchematicColors | Row::GerberColors | Row::FootprintColors | Row::SheetColors => colors(p, c, file, layer),
         Row::GridList => grid_list(s, p, c),
         Row::LayerNames => layer_names(p, c),
-        Row::TextItems => text_items(p, c, layer),
+        Row::TextItems => text_items(p, layer),
         Row::Toolbars(editor) => toolbars(p, c, *editor),
         Row::DataSources => super::data_sources::view(p, c),
         Row::FieldNames => super::field_names::view(p, c),
@@ -388,7 +388,7 @@ fn toolbars(p: &Preferences, c: &Colors, editor: ToolbarEditor) -> El {
         .child(row().key("preferences-toolbar-hits").flex_wrap().gap(6.0).px(space::ROW_PAD).children(hits))
 }
 
-fn text_items(p: &Preferences, c: &Colors, layer: &mut Vec<El>) -> El {
+fn text_items(p: &Preferences, layer: &mut Vec<El>) -> El {
     let items = p.text_items.iter().enumerate().map(|(item, edit)| {
         let input = TextInput::new(edit)
             .width(Some(TEXT_W))

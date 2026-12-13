@@ -1,7 +1,6 @@
 // Port of KiCad 10.0.8 common/widgets/unit_binder.cpp (GetValue, SetValue, IsNull) and
 // common/widgets/margin_offset_binder.cpp for the fields of the setup pages.
 
-use crate::shell::chrome::Cut;
 use kelvin_engine::libeval::numeric::NumericEvaluator;
 use kelvin_engine::libeval::units::{EdaDataType, EdaUnits, IuScale, PCB_IU_SCALE, SCH_IU_SCALE, double_value_from_string_units, format_g};
 use kelvin_engine::properties::units::{string_from_value, value_from_string};

@@ -1,7 +1,7 @@
 // Port of KiCad 10.0.8 common/dialogs/panel_setup_severities.cpp.
 
 use crate::shell::chrome::Cut;
-use rune::{El, GrowthSpec, col, row, text};
+use rune::{El, GrowthSpec, col, row};
 use rune_kit::{Kit, SegmentedControl};
 use serde_json::{Map, Value, json};
 

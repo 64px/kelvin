@@ -44,7 +44,7 @@ pub use load::Kind;
 pub(super) use display::{page_label, page_size_of};
 pub use measure::Measure;
 pub use inspect::right;
-pub use panel::{WIDTH, stage, view as panel};
+pub use panel::{stage, view as panel};
 pub use roles::Side;
 
 pub const GERBER_DRAWLAYERS_COUNT: usize = 128;
