@@ -82,8 +82,8 @@ pub fn take(s: &mut State) -> bool {
         return false;
     }
     let Some(run) = &mut s.tools.autoroute_run else { return false };
-    if run.job.discarded() {
-        run.preview = None;
+    let preview_changed = if run.job.discarded() {
+        run.preview.take().is_some()
     } else if let Some(checkpoint) = run.job.latest()
         && run
             .preview
@@ -92,10 +92,13 @@ pub fn take(s: &mut State) -> bool {
     {
         let piece = super::super::autoroute_review::piece(String::new(), &checkpoint.changes);
         run.preview = Some((checkpoint.clean_len, std::time::Instant::now(), piece));
-    }
+        true
+    } else {
+        false
+    };
     let done = match run.result.try_recv() {
         Ok(done) => done,
-        Err(TryRecvError::Empty) => return false,
+        Err(TryRecvError::Empty) => return preview_changed,
         Err(TryRecvError::Disconnected) => Err("The autoroute stopped before it finished.".to_string()),
     };
     let run = s.tools.autoroute_run.take().unwrap();

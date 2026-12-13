@@ -329,7 +329,8 @@ fn scene_autoroute_review(s: &mut State, kind: &str) {
             job.step();
         }
         s.tools.autoroute_run = Some(super::AutorouteRun::shown(job));
-        take_autoroute(s);
+        assert!(take_autoroute(s), "the first checked preview must request a frame");
+        assert!(!take_autoroute(s), "an unchanged preview must not request another frame");
         let frame = s.tools.autoroute_run.as_ref().unwrap().preview.as_ref().unwrap().2.frame;
         crate::shell::dock::open_tab(s, crate::shell::dock::BottomTab::Autoroute, crate::shell::dock::Via::Key);
         frame_routes(s, frame);
