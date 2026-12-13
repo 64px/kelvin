@@ -2,7 +2,9 @@
 
 Branch `t3/integrate-independent-cards` includes `5bc1d5074` on `27f9ec1ac`. The source plan and audit stay in the owner's checkout. See build-01.md through build-13.md for the individual mutations.
 
-**Twelve cards passed their independent checks. Card 08 remains open on latency.** Both the loaded and idle PC runs missed the 5 ms no-op target. The seat went back to root and R-1 at 01:03 UTC on 13 December. No merge to v02.
+**The owner accepted card 08 at the measured 5.220 ms idle no-op p95.** The original goal was below 5 ms. Cards 01 through 13 are separate from the original 165 packages.
+
+The Windows batch on d49c44ad6 passed 157 engine tests, 25 plugin tests, 13 AX tests, 13 CLI tests, 2 help tests, 8 MCP tests and 3 claim and statistics tests. The filters left 43 engine tests and one MCP timing test ignored. The quality gate rejected console output in three tests. On c142074fd the two benchmarks write optional evidence to new files, and the picture test no longer logs a path. The picture case and 8 MCP tests passed again. All nine source checks passed. See ~/kelvin-build/release-exec/studio/pc-card-join.log and pc-card-scans.log.
 
 Final Rust and JavaScript source is `5bf9b10ffc19b36cafc313039be56356ceb6fc45`. The final seat snapshot came from `5bca75f3e0ba60a7cdc083c1461a7f344ae7b4bf`, which adds only this record. Evidence lives in `~/kelvin-build/release-exec/batch1212-inspected/`. The archive `proof.tgz` holds logs and raw samples, `final/` holds inspected PNGs and `harness/` holds disposable scripts and copies of the audit fixtures. Run the mutation scripts only inside a disposable seat snapshot.
 
