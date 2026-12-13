@@ -77,3 +77,7 @@ StickHub --shove-first --no-kicad-drc on ba8e8312c. Snapping with Shove accepted
 Neon's 02:30 UTC advice and the release lead's ruling on 2026-12-13 leave the production placer unchanged. Conditional go for exact pair waypoints with Shove and Optimizer in Stage C only. Hold singles. Keep the 90% first-try rule separate for singles and pairs, exclude search misses and distinguish repeated attempts from distinct connections. The control did not rescue the pair failures.
 
 No cost bypass. Keep the 25% wall-time threshold. Neon also recommends requiring material absolute cost on a quiet post-cache run, with median lay above 5 ms or projected lay above 30 s for 3,000 connections. Current shared timings do not clear rule-board risk. CM5, OnAir, rebuild controls and the distinction between endpoint misses and expensive discarded commits remain open.
+
+### Repeat input control
+
+8697a6f0a on seat-router. ECC83 twice with the private oracle reproduced the literal file from ba8e8312c. A child given an incorrect digest refused to route. Both Byte0 timing repeats read project SHA-256 54bcee63e529c5960c92f2e90f1cd62bcb8984b70e6df4151599abcf3543eae4 and board SHA-256 9e16051fe783d1cb7ae28bdee0b85400a5126b7d7afb049dee96a32422b82b7c. Both saved 24f9e3fc0d9e61c26b569de52b2f23c8da2bd6acb846db68f316354b13bd6eaa and copper 854eddeab6b1ed56. Both placed 9/9 first and retained 1. Wall 131.054 and 133.440 s, placement 0.343 and 0.287 s. These two runs omit KiCad and cannot replace the private checks.
