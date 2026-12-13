@@ -22,6 +22,7 @@ use super::{CommandError, Design};
 mod evidence;
 mod merge;
 mod reply;
+mod rules;
 mod sizing;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Ord, PartialOrd)]
@@ -115,7 +116,7 @@ impl DesignIntent {
         let decoupling = decoupling_pairs(board, &rails, &parts);
         let mut nets = evidence::infer(design, inputs, board, &rails, &parts);
         let overridden = merge::apply(board, &mut nets, args.opt_json("intent_overrides"))?;
-        sizing::apply(board, inputs, &mut nets);
+        sizing::apply(board, inputs, &parts, &mut nets);
         let mut intent = Self { nets, decoupling, board_only: design.schematic.is_none(), overridden, revision: String::new() };
         let table = intent.table(board);
         let digest = serde_json::to_vec(&(&table, intent.pairs(board), args.opt_json("intent_overrides"))).map_err(|e| CommandError::Refused(e.to_string()))?;
