@@ -312,7 +312,7 @@ fn unplaced_top() -> f32 {
     rune::memo::layout("proposal").map_or(below_strip, |[_, y, _, h]| (y + h + space::BUTTON_GAP - super::frame::BAR_H).max(below_strip))
 }
 
-fn to_screen(s: &State, at: V2) -> [f32; 2] {
+pub(in crate::shell) fn to_screen(s: &State, at: V2) -> [f32; 2] {
     screen(s, board_tool::mirror(s, at))
 }
 
@@ -328,7 +328,7 @@ fn outline(mut shape: Shape, points: &[[f32; 2]], color: rune::Color) -> Shape {
     shape
 }
 
-fn draw(s: &State, mut shape: Shape, piece: &Piece, fill: rune::Color, edge: rune::Color) -> Shape {
+pub(in crate::shell) fn draw(s: &State, mut shape: Shape, piece: &Piece, fill: rune::Color, edge: rune::Color) -> Shape {
     let scale = s.canvases[super::BOARD].points_per_nm as f32;
     for mark in &piece.marks {
         shape = match mark {
@@ -356,7 +356,7 @@ fn draw(s: &State, mut shape: Shape, piece: &Piece, fill: rune::Color, edge: run
     shape
 }
 
-fn struck(s: &State, mut shape: Shape, piece: &Piece, color: rune::Color) -> Shape {
+pub(in crate::shell) fn struck(s: &State, mut shape: Shape, piece: &Piece, color: rune::Color) -> Shape {
     let points = frame_points(s, &piece.frame);
     shape = shape.line(points[0], points[2], OUTLINE, LineCap::Round, color);
     shape.line(points[1], points[3], OUTLINE, LineCap::Round, color)

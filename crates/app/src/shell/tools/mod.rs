@@ -4,6 +4,11 @@
 // in the status bar (`EDA_DRAW_FRAME::PushTool`).
 
 pub(super) mod autoroute_card;
+pub(super) mod autoroute_options;
+pub(super) mod autoroute_panel;
+pub(super) mod autoroute_review;
+mod marker;
+use self::marker::marker_at;
 pub mod hover;
 mod cursors;
 pub mod edit_keys;
@@ -189,6 +194,7 @@ pub struct Tools {
     via_nets: Option<via_net_card::ViaNets>,
     autoroute_card: Option<autoroute_card::AutorouteCard>,
     autoroute_run: Option<route::AutorouteRun>,
+    autoroute: autoroute_panel::AutorouteState,
     pub select: select::Select,
     router_mode: route::Mode,
     tuning: Option<Box<serde_json::Value>>,
@@ -208,42 +214,6 @@ pub struct Tools {
 
 fn canvas(s: &State) -> &Canvas {
     &s.canvases[grid_view::frame(s).0]
-}
-
-const MARKER_HIT_POINTS: f64 = 6.0;
-const MARKER_BODY: f64 = 13.0;
-const SCH_MARKER_SCALE: f64 = 1500.0;
-const BOARD_MARKER_SCALE_NM: f64 = 162_500.0;
-
-pub(super) fn marker_at(s: &State, local: [f32; 2]) -> Option<u32> {
-    let board = match s.ui.view {
-        View::Board => true,
-        View::Schematic => false,
-        _ => return None,
-    };
-    if (s.checks.shown == super::checks::Checker::Design) != board {
-        return None;
-    }
-    let points_per_nm = canvas(s).points_per_nm;
-    let scale = if board { BOARD_MARKER_SCALE_NM / (points_per_nm * 25.4e6 / 72.0).sqrt() } else { SCH_MARKER_SCALE };
-    let (body, pad) = (MARKER_BODY * scale, MARKER_HIT_POINTS / points_per_nm);
-    let sheet = s.sheets.as_ref().and_then(|sheets| sheets.entries.get(sheets.current)).map(|entry| entry.path.as_str());
-    let at = editor(s).mirror(s, world(s, local));
-    let listed = |id: u32| s.checks.rows.iter().any(|row| matches!(row, super::checks::Row::Marker(m) if *m == id));
-    s.doc
-        .violations
-        .iter()
-        .filter(|v| match &v.place {
-            super::model::Place::Board { marker } => board && *marker,
-            super::model::Place::Sheet(path) => !board && Some(path.as_str()) == sheet,
-        })
-        .filter(|v| listed(v.id))
-        .filter_map(|v| {
-            let (dx, dy) = (f64::from(at.x - v.at.x), f64::from(at.y - v.at.y));
-            (dx.abs() <= body + pad && dy >= -pad && dy <= body + pad).then_some((v.id, dx.hypot(dy)))
-        })
-        .min_by(|a, b| a.1.total_cmp(&b.1))
-        .map(|(id, _)| id)
 }
 
 pub fn world(s: &State, point: [f32; 2]) -> V2 {
@@ -455,6 +425,9 @@ fn on_cancel(s: &mut State) {
         None if s.tools.autoroute_run.is_some() => {
             route::stop_autoroute(s);
         }
+        None if s.tools.autoroute.open || s.tools.autoroute.review.is_some() => {
+            autoroute_panel::close(s);
+        }
         None if s.tools.autoroute_card.is_some() => autoroute_card::close(s),
         None if !s.selected.is_empty() => s.set_selection(Default::default()),
         None if in_group => s.leave_group(false),
@@ -508,6 +481,9 @@ fn on_tool_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     if via_net_card::on_key(s, ev, tx) {
+        return true;
+    }
+    if autoroute_panel::on_key(s, ev, tx) {
         return true;
     }
     if s.tools.select.clarify.is_some() {
@@ -1011,14 +987,16 @@ pub use meander::scene as tune_scene;
 
 pub use autoroute_card::follow_board as autoroute_follow_board;
 pub use autoroute_card::running as autoroute_running;
+pub use autoroute_panel::{dock_body as autoroute_dock_body, dock_header as autoroute_dock_header};
+pub use autoroute_review::open as autoroute_review_open;
 
 #[cfg(test)]
-pub use autoroute_card::{again as autoroute_again, moves as autoroute_moves, necks as autoroute_necks, reach as reach_failed_connection, report as autoroute_card_report, summary as autoroute_summary, toggle_moves as toggle_autoroute_moves};
+pub use autoroute_card::{again as autoroute_again, necks as autoroute_necks, reach as reach_failed_connection, report as autoroute_card_report, summary as autoroute_summary};
+
+#[cfg(test)]
+pub use autoroute_panel::{shove as autoroute_shove, start_now as autoroute_now, toggle_shove as toggle_autoroute_shove};
 
 pub use route::{forget_autoroute, take_autoroute};
-
-#[cfg(test)]
-pub use route::autoroute_selected;
 
 #[cfg(test)]
 pub use route::finish_by_hand as finish_failed_autoroute;
@@ -1314,6 +1292,7 @@ pub fn overlay(s: &State) -> Vec<El> {
     out.extend(bounding_boxes::overlay(s));
     out.extend(group_frame::overlay(s));
     out.extend(autoroute_card::overlay(s));
+    out.extend(autoroute_review::overlay(s));
     out.extend(hint::view(s));
     out
 }

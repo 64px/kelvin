@@ -526,8 +526,18 @@ impl Plan {
 }
 
 #[derive(Debug)]
+pub struct RoutedNet {
+    pub net: i32,
+    pub net_name: String,
+    pub connections: usize,
+    pub changes: Vec<BoardChange>,
+}
+
+#[derive(Debug)]
 pub(super) struct Routed {
     pub(super) changes: Vec<BoardChange>,
+    pub(super) entries: Vec<RoutedNet>,
+    pub(super) shoved: bool,
     pub(super) output: Value,
 }
 
@@ -836,7 +846,7 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
     let routed: usize = log.iter().map(|entry| entry.of.len()).sum();
     let narrowed: Vec<Value> = log.iter().filter_map(|entry| entry.narrowed.clone()).collect();
     let unreached = not_tried(base_board, &plan.net_names, connections, &log, &failed);
-    let changes: Vec<BoardChange> = log.into_iter().flat_map(|entry| entry.changes).collect();
+    let (changes, entries) = super::pcb_route_auto_job::changes_by_net(plan, base_board, log);
     let explained = if plan.explain && !failed.is_empty() { explain(inputs, base_board, &changes, connections, &failed, job) } else { BTreeMap::new() };
     let failures: Vec<Value> = failed
         .iter()
@@ -882,7 +892,7 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
         warnings: warnings_found,
     };
     let output = serde_json::to_value(report).map_err(|error| CommandError::Refused(error.to_string()))?;
-    Ok((Routed { changes, output }, tool))
+    Ok((Routed { changes, entries, shoved: plan.shove, output }, tool))
 }
 
 fn close_open_lengths(plan: &Plan, base_board: &Board, inputs: &RouterInputs, windows: &BTreeMap<i32, Vec<Window>>, laid: &mut Laid, closed: &mut BTreeSet<i32>, job: &Job) {
