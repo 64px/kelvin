@@ -140,8 +140,16 @@ impl Job {
     }
 
     pub fn cancel(&self) {
+        self.finish(STOPPED_BY_USER);
+    }
+
+    pub fn finish_on_timeout(&self) {
+        self.finish(STOPPED_BY_TIME);
+    }
+
+    fn finish(&self, cause: u8) {
         self.stop.fetch_max(Stop::Finish as u8, Ordering::Relaxed);
-        let _ = self.cause.compare_exchange(RUNNING, STOPPED_BY_USER, Ordering::Relaxed, Ordering::Relaxed);
+        let _ = self.cause.compare_exchange(RUNNING, cause, Ordering::Relaxed, Ordering::Relaxed);
         self.cancel_reporters();
     }
 

@@ -59,6 +59,26 @@ fn discarding_a_job_cancels_the_reporters_that_its_checks_hold() {
 }
 
 #[test]
+fn a_benchmark_timeout_interrupts_the_fill_but_leaves_verification_running() {
+    use super::job::Stop;
+    let job = Job::default();
+    let fill = job.reporter_until(Stop::Finish);
+    let verify = job.reporter();
+    job.bound(Duration::ZERO);
+    assert!(job.cancelled());
+    job.finish_on_timeout();
+    assert_eq!(job.stop(), Stop::Finish);
+    assert_eq!(job.stopped_because(), Some("time_limit"));
+    assert!(fill.is_cancelled());
+    assert!(!verify.is_cancelled());
+    job.discard();
+    job.finish_on_timeout();
+    assert_eq!(job.stop(), Stop::Discard);
+    assert_eq!(job.stopped_because(), Some("discarded"));
+    assert!(verify.is_cancelled());
+}
+
+#[test]
 fn the_job_reports_its_phases_in_order() {
     use super::route_safety_tests::pad;
     use Phase::{Checking, Finishing, Reading, Routing, RoutingAgain};

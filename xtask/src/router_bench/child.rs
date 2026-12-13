@@ -86,6 +86,7 @@ fn route(engine: &Engine, args: &Value, waits: &Waits, options: &Options) -> Res
         }
         if !timed_out && elapsed >= waits.timeout {
             timed_out = true;
+            job.finish_on_timeout();
         }
         if elapsed >= waits.timeout + GRACE {
             break None;
