@@ -54,7 +54,7 @@ pub(super) fn sites(board: &Board, keepouts: &Keepouts, via: &Via, tracks: &[&Tr
     }
     if board.tracks.iter().any(|item| {
         matches!(item, crate::pcb::track::BoardTrack::Track(t) if t.net == via.net && !legs.iter().any(|leg| leg.uuid == t.uuid)
-            && (t.start == via.pos || t.end == via.pos))
+            && via.is_on_layer(t.layer, board) && t.hit_test(via.pos, via.width(t.layer) / 2))
     }) {
         return Vec::new();
     }
