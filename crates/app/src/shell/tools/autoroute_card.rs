@@ -1,14 +1,15 @@
 use std::collections::VecDeque;
 
-use super::super::net_name::display_net;
+use crate::shell::chrome::{Cut, scrolled};
+use crate::shell::net_name::display_net;
 use kelvin_engine::core::job::{Job, Stop};
 use kelvin_engine::geom::V2;
 use kelvin_engine::pcb::board_connected_item::ItemRef;
-use rune::{Color, Cursor, El, ScrollSpec, Shape, canvas, col, el, row, spacer, text};
+use rune::{Color, Cursor, El, Shape, canvas, col, el, row, spacer, text};
 use rune_kit::glyphs;
 use serde_json::Value;
 
-use super::super::chrome::{Cut, Weight, button, button_if, icon_button, panel};
+use super::super::chrome::{Weight, button, button_if, icon_button, panel};
 use super::super::{State, View};
 use super::draw::{circle, halo_stroke};
 use super::route::{hand_over, stop_autoroute};
@@ -155,7 +156,7 @@ pub(super) fn why(failure: &Failure) -> String {
     match failure.open_neck() {
         Some(neck) => {
             let place = neck.layer.as_ref().map_or_else(|| "for a via".to_owned(), |layer| format!("on {layer}"));
-            let by = neck.blocker.as_ref().map(|net| format!(" by {}", super::super::net_name::display_net(net))).unwrap_or_default();
+            let by = neck.blocker.as_ref().map(|net| format!(" by {}", display_net(net))).unwrap_or_default();
             format!("no room {place}{by} ({} µm)", neck.short_um)
         }
         None if failure.reason.is_empty() => "no route found".to_owned(),
@@ -239,7 +240,7 @@ fn progress_view(s: &State, job: &Job) -> El {
     };
     let count = counted.then_some((done as u64, total as u64));
     let fraction = counted.then_some(done as f32 / total as f32);
-    let button: El = match job.stop() {
+    let cancel: El = match job.stop() {
         Stop::Run => icon_button(c, "autoroute-stop".into(), &glyphs::CLOSE, 24.0, false).help("Stop and keep the checked routes (Esc)").label("Stop").on_press(|s: &mut State| { stop_autoroute(s); }),
         Stop::Finish => button(&s.theme.kit, "autoroute-discard-run", "Discard", Weight::Secondary).help("Drop everything and return now (Esc)").on_press(|s: &mut State| { stop_autoroute(s); }),
         Stop::Discard => button_if(&s.theme.kit, "autoroute-discard-run", "Discard", Weight::Secondary, false).help("Drop everything and return now (Esc)"),
@@ -249,7 +250,7 @@ fn progress_view(s: &State, job: &Job) -> El {
         .w_full()
         .padding(4.0)
         .role("status")
-        .child(row().px(space::ROW_PAD).py(4.0).child(super::super::progress::progress_row(c, &title, count, fraction, Some(job.elapsed()), Some(button)).grow(1.0)))
+        .child(row().px(space::ROW_PAD).py(4.0).child(super::super::progress::progress_row(c, &title, count, fraction, Some(job.elapsed()), Some(cancel)).grow(1.0)))
 }
 
 fn held_view(s: &State) -> El {
@@ -297,7 +298,7 @@ pub fn body(s: &State) -> Option<El> {
                 .child(icon_button(c, "autoroute-close".into(), &glyphs::CLOSE, 24.0, false).help("Close").label("Close").on_press(|s: &mut State| close(s))),
         )
         .child(el().h(1.0).mx(space::ROW_PAD).my(4.0).fill(c.rule))
-        .child(col().key("autoroute-failures").max_h(space::ROW_H * LIST_ROWS).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).children(rows))
+        .child(scrolled(col().key("autoroute-failures").max_h(space::ROW_H * LIST_ROWS)).children(rows))
         .child(another);
     Some(panel)
 }

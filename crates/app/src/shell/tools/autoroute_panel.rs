@@ -5,7 +5,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::Duration;
 
-use super::super::net_name::display_net;
+use crate::shell::chrome::{Cut, scrolled};
+use crate::shell::net_name::display_net;
 use kelvin_engine::core::Call;
 use kelvin_engine::core::job::Job;
 use kelvin_engine::kiid::Kiid;
@@ -20,7 +21,7 @@ use super::super::layers_panel::{check_row, choice, disclosure, radio_row};
 use super::route;
 use super::super::View;
 use super::super::checks::panel_kit;
-use super::super::chrome::{Cut, Weight, button_caps_if};
+use super::super::chrome::{Weight, button_caps_if};
 use super::super::parts::section_heading;
 use super::super::State;
 use crate::theme::{motion, radius, space, step, text as ty};
@@ -572,7 +573,7 @@ fn net_row(s: &State, name: String, connections: usize, ticked: bool) -> El {
         .press(c.pressed)
         .on_press(move |s: &mut State| toggle_net(s, &pressed))
         .child(mark)
-        .child(Cut::Tail.text(display_net(&name)).font(ty::MONO).color(c.ink).grow(1.0).min_w(0.0))
+        .child(Cut::Middle.text(display_net(&name)).font(ty::MONO).color(c.ink).grow(1.0).min_w(0.0))
         .child(text(connections.to_string()).font(ty::FIGURE).color(c.ink))
 }
 
@@ -631,7 +632,7 @@ fn chosen_section(s: &State) -> El {
         .child(heading(s, "Chosen nets"))
         .child(row().px(8.0).pb(4.0).child(filter))
         .children((!chips.is_empty()).then(|| row().key("autoroute-classes").px(8.0).pb(4.0).gap(4.0).items_center().children(chips)))
-        .child(col().key("autoroute-nets").max_h(space::ROW_H * ROWS_SHOWN).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).children(shown))
+        .child(scrolled(col().key("autoroute-nets").max_h(space::ROW_H * ROWS_SHOWN)).children(shown))
         .children(empty.filter(|words| !words.is_empty()).map(|words| row().px(8.0).py(4.0).child(text(words).font(ty::LABEL).color(c.ink_muted))))
 }
 

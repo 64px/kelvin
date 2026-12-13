@@ -1,7 +1,8 @@
 use crate::shell::feedback::Kind;
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::super::net_name::display_net;
+use crate::shell::chrome::{Cut, scrolled};
+use crate::shell::net_name::display_net;
 use kelvin_engine::core::{Autorouted, Call, RoutedNet};
 use kelvin_engine::geom::V2;
 use kelvin_engine::geom::box2::Box2I;
@@ -18,7 +19,7 @@ use super::autoroute_panel::{Pairs, connections_word, length_mm, mm_trim, routes
 use super::super::State;
 use super::super::View;
 use super::super::checks::panel_kit;
-use super::super::chrome::{Cut, Weight, button, button_caps_if, disabled_with};
+use super::super::chrome::{Weight, button, button_caps_if, disabled_with};
 use super::super::ghost_diff::{Mark, Piece, draw, struck, to_screen};
 use super::super::keymap::Action;
 use super::super::parts::section_heading;
@@ -168,7 +169,7 @@ fn route_row_el(s: &State, review: &AutorouteReview, route: &RouteRow) -> El {
         .on_press(move |s: &mut State| toggle_row(s, names.clone()))
         .on_hover_change(move |s: &mut State, inside, _tx| set_hover(s, inside.then(|| label.clone())))
         .child(mark)
-        .child(Cut::Tail.text(display_net(&route.label)).font(ty::MONO).color(c.ink).grow(1.0).min_w(0.0))
+        .child(Cut::Middle.text(display_net(&route.label)).font(ty::MONO).color(c.ink).grow(1.0).min_w(0.0))
         .child(text(format!("{} {} \u{b7} {} mm \u{b7} {} {}", connections, connections_word(connections), length_mm(length), vias, if vias == 1 { "via" } else { "vias" })).font(ty::FIGURE).color(c.ink));
     if shoved { disabled_with(el, None) } else { el }
 }
@@ -219,7 +220,7 @@ fn routes_section(s: &State, review: &AutorouteReview) -> El {
         .children((!review.done.shoved()).then(|| text_button("autoroute-none", "None", names, false)));
     col().key("autoroute-routes-section")
         .child(head)
-        .child(col().key("autoroute-routes").max_h(space::ROW_H * ROUTES_SHOWN).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).children(list))
+        .child(scrolled(col().key("autoroute-routes").max_h(space::ROW_H * ROUTES_SHOWN)).children(list))
         .children(review.done.shoved().then(|| row().px(space::ROW_PAD).py(4.0).child(text("You allowed existing tracks to move. Keep or discard the whole run.".to_string()).font(ty::LABEL).color(c.ink).wrap())))
 }
 
@@ -261,7 +262,7 @@ fn open_row(s: &State, key: String, net: String, middle: String, reason: String,
         .press(c.pressed)
         .on_press(move |s: &mut State| press(s, index))
         .children((!net.is_empty()).then(|| text(display_net(&net)).font(ty::MONO).color(c.ink)))
-        .child(Cut::Tail.text(display_net(&middle)).font(ty::FIGURE).color(c.ink))
+        .child(Cut::Middle.text(display_net(&middle)).font(ty::FIGURE).color(c.ink))
         .child(Cut::Tail.text(reason).font(ty::FIGURE).color(if reason_warn { c.warning } else { c.ink }).grow(1.0).min_w(0.0))
 }
 
