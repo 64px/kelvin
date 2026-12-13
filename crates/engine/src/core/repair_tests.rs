@@ -65,6 +65,16 @@ fn a_repair_leaves_a_locked_and_a_kept_track_in_the_halo_alone() {
 #[test]
 #[ignore = "routes the pic_programmer corpus board"]
 fn moving_a_part_and_repairing_touches_only_copper_near_it() {
+    repair_pic(json!({"moved":["U5"]}));
+}
+
+#[test]
+#[ignore = "routes the pic_programmer corpus board"]
+fn repairing_without_dfm_avoids_an_acute_tee_after_the_last_via() {
+    repair_pic(json!({"moved":["U5"],"dfm":false}));
+}
+
+fn repair_pic(args: serde_json::Value) {
     let path = crate::test_ref::reference("kicad/demos/pic_programmer");
     let dir = crate::test_ref::scratch("repair-pic");
     for entry in std::fs::read_dir(path).unwrap() {
@@ -81,7 +91,7 @@ fn moving_a_part_and_repairing_touches_only_copper_near_it() {
     let mut region = footprint_bbox(&before, fp, false).unwrap();
     let halo = ((region.width() as f64).hypot(region.height() as f64) / 2.).round() as i32;
     region.inflate_by(halo.max(3_000_000));
-    let result = engine.apply_batch(&[call("board.autoroute", json!({"moved":["U5"]}))]).unwrap();
+    let result = engine.apply_batch(&[call("board.autoroute", args)]).unwrap();
     let report = &result.output[0];
     assert_eq!(
         report["repair"]["region"],
@@ -98,6 +108,20 @@ fn moving_a_part_and_repairing_touches_only_copper_near_it() {
     assert!(changed * 20 <= before.tracks.len(), "{changed} of {}", before.tracks.len());
     assert_eq!(report["repair"]["status"], "routed");
     assert!(changed > 2);
+    let junction = crate::geom::V2::new(210_185_000, 118_110_000);
+    let mut legs = Vec::new();
+    for item in &after.tracks {
+        let crate::pcb::track::BoardTrack::Track(track) = item else { continue };
+        if track.start == junction {
+            legs.push(track.end - junction);
+        } else if track.end == junction {
+            legs.push(track.start - junction);
+        }
+    }
+    assert_eq!(legs.len(), 3);
+    for (i, leg) in legs.iter().enumerate() {
+        assert!(legs[i + 1..].iter().all(|&other| leg.dot(other) <= 0), "acute VCC_PIC junction: {legs:?}");
+    }
     assert!(report["repair"]["ripped"].as_u64().unwrap() < changed as u64);
     assert_eq!(report["repair"]["drc_new"], 0, "{report}");
     let nets: std::collections::BTreeSet<_> = fp.pads.iter().map(|pad| pad.net).filter(|&net| net > 0).collect();

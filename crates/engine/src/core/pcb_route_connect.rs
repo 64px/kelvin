@@ -308,6 +308,40 @@ fn field_attempt(worlds: &mut Worlds, board: &Board, connection: &Connection, la
     first
 }
 
+fn repair_via_entry(board: &Board, connection: &Connection, points: &[Waypoint]) -> Option<Vec<Waypoint>> {
+    let via = points.last()?;
+    let layer = via.via_to?;
+    let Item::Track(track) = board.item(connection.target) else { return None };
+    let end = connection.to;
+    if track.layer != layer || track.mid.is_some() || (end != track.start && end != track.end) {
+        return None;
+    }
+    let delta = via.at - end;
+    let offset = match delta.x.abs().cmp(&delta.y.abs()) {
+        std::cmp::Ordering::Less => V2::new(0, delta.y - delta.y.signum() * delta.x.abs()),
+        std::cmp::Ordering::Greater => V2::new(delta.x - delta.x.signum() * delta.y.abs(), 0),
+        std::cmp::Ordering::Equal => return None,
+    };
+    let mut sharp = false;
+    for item in &board.tracks {
+        let BoardTrack::Track(t) = item else { continue };
+        if t.net != connection.net || t.layer != layer || (t.start != end && t.end != end) {
+            continue;
+        }
+        let leg = t.mid.unwrap_or(if end == t.start { t.end } else { t.start }) - end;
+        if leg.dot(offset) > 0 {
+            return None;
+        }
+        sharp |= leg.dot(delta - offset) > 0;
+    }
+    if !sharp {
+        return None;
+    }
+    let mut path = points.to_vec();
+    path.push(Waypoint { at: end + offset, via_to: None, via_size: None, width: None });
+    Some(path)
+}
+
 fn repair_bends(board: &Board, connection: &Connection, points: &[Waypoint]) -> Option<[Waypoint; 2]> {
     if !matches!((connection.source, connection.target), (ItemRef::Track(_), ItemRef::Track(_)))
         || points.iter().any(|p| p.via_to.is_some() || p.width.is_some())
@@ -446,7 +480,9 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
             .and_then(|_| repair_bends(board, connection, &found.points[first..kept]))
             .filter(|p| p.as_slice() != &found.points[first..kept]);
         let trims = [&found.points[first..kept], &found.points[first..], &found.points[..]];
-        for (trim, points) in bends.as_ref().map(|p| p.as_slice()).into_iter().chain(trims).enumerate() {
+        let entry = plan.repair.as_ref().filter(|_| !plan.experiment.shove_first)
+            .and_then(|_| repair_via_entry(board, connection, trims[0]));
+        for (trim, points) in bends.as_ref().map(|p| p.as_slice()).into_iter().chain(entry.as_deref()).chain(trims).enumerate() {
             if job.cancelled() {
                 return Err(STOPPED.to_string());
             }
