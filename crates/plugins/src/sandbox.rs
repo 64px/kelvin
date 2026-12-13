@@ -324,8 +324,7 @@ fn eval_function<'js>(ctx: &Ctx<'js>, file: &str, source: String) -> Result<Func
 fn compile<'js>(ctx: &Ctx<'js>, request: &JsRequest) -> Result<Function<'js>, CaughtError<'js>> {
     let source = module_syntax(&request.source);
     let expression = source.trim().trim_end_matches(';');
-    let statement = matches!(expression.split_ascii_whitespace().next(), Some("const" | "var" | "return" | "throw" | "if" | "for" | "while" | "switch" | "try" | "do" | "debugger"));
-    if !expression.is_empty() && !statement
+    if !expression.is_empty()
         && let Ok(function) = eval_function(ctx, &request.file, format!("(async function (kelvin, params) {{ return (\n{expression}\n); }})"))
     {
         return Ok(function);
@@ -408,10 +407,7 @@ fn code_lines(source: &str) -> Vec<bool> {
     starts
 }
 
-fn module_syntax(source: &str) -> std::borrow::Cow<'_, str> {
-    if !source.starts_with("export ") && !source.contains("\nexport ") {
-        return std::borrow::Cow::Borrowed(source);
-    }
+fn module_syntax(source: &str) -> String {
     let lines: Vec<String> = source
         .split('\n')
         .zip(code_lines(source))
@@ -427,7 +423,7 @@ fn module_syntax(source: &str) -> std::borrow::Cow<'_, str> {
             }
         })
         .collect();
-    std::borrow::Cow::Owned(lines.join("\n"))
+    lines.join("\n")
 }
 
 fn position(stack: &str, file: &str) -> Option<(u32, u32)> {
