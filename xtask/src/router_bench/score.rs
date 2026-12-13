@@ -591,3 +591,37 @@ mod tests {
         std::fs::remove_dir_all(&dir).expect("remove the scratch folder");
     }
 }
+
+pub(super) fn compare_margins(engine: &Engine, file: &Path, slug: &str) -> Result<bool, String> {
+    let board = engine.design().pcb();
+    let clearance = minimum_clearance(&file.with_extension("kicad_pro")).ok_or("missing project minimum")?;
+    let reach = (f64::from(clearance) * MARGIN_CAP) as i32;
+    let gaps = engine.route_margin_gaps_nm(reach);
+    let layers = obstacles(board);
+    let mut tracks: Vec<_> = board.tracks.iter().enumerate().filter_map(|(i, item)| match item {
+        BoardTrack::Track(t) if t.net > 0 => Some((i, t)),
+        _ => None,
+    }).collect();
+    tracks.sort_by_cached_key(|(i, _)| kelvin_engine::project::backup::sha256_hex(format!("1:{}", board.tracks[*i].uuid()).as_bytes()));
+    tracks.truncate(200);
+    if slug == "sonde" && tracks.len() != 200 {
+        return Err(format!("expected 200 Sonde segments, found {}", tracks.len()));
+    }
+    let mut max_delta = 0.0_f64;
+    let mut mismatches = 0;
+    for &(i, t) in &tracks {
+        let measured = gaps[i].ok_or_else(|| format!("no engine gap for track {i}"))?;
+        let layer = layers.get(&t.layer).ok_or("missing scorer layer")?;
+        let expected = layer.nearest_gap(Seg::new(t.start, t.end), t.width / 2, t.net, reach).unwrap_or(f64::from(reach));
+        let delta = (f64::from(measured) - expected).abs();
+        max_delta = max_delta.max(delta);
+        if delta > 1_000.0 {
+            if mismatches < 5 {
+                eprintln!("track {i} engine {measured} nm scorer {expected} nm");
+            }
+            mismatches += 1;
+        }
+    }
+    println!("{}", json!({"board":slug,"seed":1,"tracks":tracks.len(),"reach_nm":reach,"max_delta_nm":max_delta,"mismatches":mismatches}));
+    Ok(!tracks.is_empty() && mismatches == 0)
+}

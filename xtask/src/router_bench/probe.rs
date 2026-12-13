@@ -15,6 +15,9 @@ pub(super) fn run(kind: &str, slug: &str) -> Result<bool, String> {
     let file = child::source_of(row, &corpus()?);
     let engine = Engine::open(&file).map_err(|e| e.to_string())?;
     let board = engine.design().pcb();
+    if kind == "margin" {
+        return super::score::compare_margins(&engine, &file, slug);
+    }
     if kind == "area" {
         let middle = board_edges_bbox(board).centre();
         let (x, y) = (f64::from(middle.x) / 1e6, f64::from(middle.y) / 1e6);
@@ -31,7 +34,7 @@ pub(super) fn run(kind: &str, slug: &str) -> Result<bool, String> {
         return Ok(true);
     }
     if kind != "refill" {
-        return Err("expected refill or area".into());
+        return Err("expected refill, margin or area".into());
     }
     let mut zones: Vec<_> = board.zones.iter().enumerate().filter(|(_, z)| !z.is_rule_area).map(|(i, _)| i as u32).collect();
     if zones.is_empty() {
