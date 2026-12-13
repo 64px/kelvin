@@ -8,7 +8,7 @@ use kelvin_ax::access::Level;
 use kelvin_ax::attach::tool_name;
 use kelvin_ax::ax::{Out, Reply, Started, Syntax, TOOLS, Views, base64, format_of, syntax_of};
 use kelvin_engine::ax::{self as facade, AxError, CheckedSave, Doc, Fault, batch_error};
-use kelvin_engine::core::{Applied, Author, COMMANDS, Call, Diff, DocId, Editor, Engine, QUERIES, describe};
+use kelvin_engine::core::{Applied, Author, COMMANDS, Call, DocId, Editor, Engine, QUERIES, describe};
 use kelvin_engine::geom::V2;
 use kelvin_engine::kiid::Kiid;
 use rune::Waker;

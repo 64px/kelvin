@@ -14,7 +14,7 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 | A6a | Ember | 4 | A2a, A3a, A7c (all in int/A-3) | done, batch 1 (done/A6a.md) | `t3/a6a` merged |
 | A7a | Ember | 4 | A1a, A2a, A3a, A7c (all in int/A-3) | done, batch 1 (done/A7a.md) | `t3/a7a` merged |
 | A6f | Ember | 5 | A3c (in v02) | done, batch 1 (done/A6f.md) | `t3/a6f` merged |
-| A7d | Ember, resumed on Astra 6.3 High | 5 | A7a, A7b, A7c, U1a (U-1), W4A (W) | verifying batch 6 | `t3/a7d` integrated |
+| A7d | Ember, resumed on Astra 6.3 High | 5 | A7a, A7b, A7c, U1a (U-1), W4A (W) | ready, batch 6 | `t3/a7d` integrated |
 | A6b | Ember | 9 | A3c, A4a, A4b, A6a, A8c | accepted, batch 3 (done/A6b.md) | `t3/a6b` merged |
 | A6c | Ember | 9 | A3d, A3e, A8c | accepted, batch 3 (done/A6c.md) | `t3/a6c` merged |
 | A6d | Ember | 9 | A3c, A8c | accepted, batch 3 (done/A6d.md) | `t3/a6d` merged |
@@ -118,3 +118,6 @@ A designer running a long job should choose a review mode once per project, see 
 - The PC measured tools/list at 4432 B and instructions at 2499 B. Pin and reason integrated from 633b710d7. The seat scratch folder holds `a7d-{base,initial,red,restored,text}.log`.
 - After T-C and O-L finished, the integrated c5a59e9d5 ran on seat-app1. The CLI surface tests passed 3/3, the MCP design change and save passed 1/1 and agent-text matched the pin with no denied names. Local and attached tools/list measured 4432 B and 4121 B. The app built and the job exited 0. Run, presence and bar produced 9, 3 and 7 PNGs with 11 probes and zero failures.
 - Judged the 19 images in PC seat scratch `a7d-shots`. Fixed the notice overlap, clipped project title and hidden part names at caa68d921, merged at 3c721847b. T-C took the next slot before the corrected scenes.
+- Merged 27f9ec1ac at 06e73a164. Kept the focused bar, find and presence notices, automatic script tracking and manual acceptance feedback. Replaced the stale file approval toast with a refusal. No toast calls remain in changed app files.
+- At 4a5f310d4, after O-L, 53 app tests passed, 0 failed and 2 were ignored in 11.47 s. App build and 20 PNGs across 12 probes passed. Judged all in PC seat scratch `a7d-final`, including focused split review. Logs `a7d-final.log` and `a7d-final-agent-*.log`. Released to T-C. Removed an unused import after the build.
+- A7d ready. See `docs/plans/2026-12-09-release/done/A7d.md`. At the combined merge preserve the moved proposal card alongside the focused run card. Combined A9d host remains outside this proof.
