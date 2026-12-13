@@ -14,3 +14,5 @@ Unsure about: The source scan recognizes err, error and e by spelling. It cannot
 Lead's verdict: pending U-2
 
 PC d1b2a377f. Removing the ellipsis rule failed visible_literals_report. Bypassing the stale entry check failed an_exception_cannot. Both restored tests passed. The gate rejected “Output directory” at crates/app/src/shell/net_name.rs line 1 as a term violation. Restored words reported 95 allowed and 0 problems.
+
+Merging U1d removed two library option literals. The router moved its existing error conversion from tools/route/autoroute.rs to tools/autoroute_panel.rs. 4f5238de2 removed the two stale entries and followed the remaining call. The glossary list shrinks to 93.
