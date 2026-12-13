@@ -525,7 +525,7 @@ pub(super) struct Plan {
     shove: bool,
     pub(super) protect: super::pcb_route_protect::Protect,
     explain: bool,
-    timing: bool,
+    pub(super) timing: bool,
     pub(super) field: bool,
     variants: bool,
     pub(super) via_cost: i64,
@@ -797,6 +797,7 @@ pub(super) fn lay(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: 
 pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: Option<RouterTool>, job: &Job) -> Result<(Routed, Option<RouterTool>), CommandError> {
     let _deterministic = time_limit::deterministic();
     job.clear_checkpoint();
+    super::pcb_route_verify::high_voltage::check(plan, base_board, &[], inputs, job)?;
     let rules = RefCell::new(read_spec(plan, base_board, inputs, Some(job)));
     let mut ordered = if job.cancelled() { plan.clone() } else { plan.in_order(&rules.borrow().order(&plan.connections, plan.intent.as_deref())) };
     ordered.windows = length_windows(&ordered, &rules.borrow());
@@ -894,6 +895,9 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
                 break;
             }
         }
+        if !log.is_empty() && log != checkpoints.clean {
+            super::pcb_route_verify::high_voltage::check(plan, base_board, &log, inputs, job)?;
+        }
         if plan.full_check && job.stop() == Stop::Run {
             warnings_found = warnings(plan, base_board, inputs, &log, &mut fills, job);
         }
@@ -963,6 +967,7 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
     let mut output = serde_json::to_value(report).map_err(|error| CommandError::Refused(error.to_string()))?;
     if plan.timing {
         output["timing"]["route_order"] = json!(route_order);
+        output["timing"]["plane_layers"] = json!(plan.planes().iter().map(|layer| layer.name()).collect::<Vec<_>>());
     }
     if stop == Stop::Run && !dfm.is_null() {
         output["dfm"] = dfm;

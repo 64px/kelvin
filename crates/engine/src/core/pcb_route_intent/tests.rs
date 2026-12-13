@@ -192,6 +192,10 @@ fn an_op_amp_input_is_analog_and_a_supply_pin_is_not() {
     assert_eq!(found["nets"][0]["role"], "power");
     assert_eq!(found["nets"][1]["role"], "analog_sensitive");
     assert_eq!(found["nets"][1]["hard"], false);
+    assert_eq!(found["nets"][1]["tier"], 1);
+    let named = query(&part(2, "J1", 115, &[("AIN0", "passive")]));
+    assert_eq!(named["nets"][0]["role"], "analog_sensitive");
+    assert_eq!(named["nets"][0]["tier"], 4);
 }
 
 #[test]

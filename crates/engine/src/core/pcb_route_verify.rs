@@ -1,3 +1,4 @@
+pub(super) mod high_voltage;
 pub(super) mod window;
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -307,6 +308,7 @@ pub(super) struct VerifyTiming {
     refills: usize,
     bisections: usize,
     island_cuts: usize,
+    island_cuts_by_net: BTreeMap<String, usize>,
     refill_s: f64,
     violations_s: f64,
     pours_s: f64,
@@ -619,6 +621,11 @@ fn breaches_of(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &[En
         return found;
     }
     fills.timing.island_cuts += poured.cut.len();
+    if plan.timing {
+        for &(net, _) in &poured.cut {
+            *fills.timing.island_cuts_by_net.entry(base_board.nets[net as usize].clone()).or_default() += 1;
+        }
+    }
     if !locate {
         return None;
     }

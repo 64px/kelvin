@@ -19,7 +19,8 @@ impl NetIntent {
         self.hard = !soft && HARD_AT.iter().any(|&(candidate, floor)| candidate == self.role && confidence >= floor);
         self.forbid_plane_split = self.hard && matches!(self.role, Clock | DiffPair);
         self.tier = match self.role {
-            Ground | Power | SwitchNode | HighVoltage | AnalogSensitive => 1,
+            Ground | Power | SwitchNode | HighVoltage => 1,
+            AnalogSensitive if confidence >= 0.65 => 1,
             Clock | DiffPair => 2,
             HighSpeedBus if confidence >= 0.75 => 3,
             ResetStrap => 5,
