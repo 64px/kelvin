@@ -43,6 +43,14 @@
 6. **Scorer rows.** `decap_loop_mm`: for each `DecouplingPair` the length of copper between the IC pad and the capacitor pad plus the distance from each capacitor pad to the nearest via into a plane of its net (a proxy for the loop's inductance; its definition is written in the TSV header like the others of R1-S2b). `power_width_ok` and `power_vias_ok` as in Outcome. Add them to `router_bench/score.rs` (a small shared edit with R1-S2b, which lands first) and seed the ledger.
 7. **Run** `route-bench` on the T1 rows, `StickHub` partial, `One-Air-Max` partial nets: no row red; print the three new rows and the time of the ladder.
 
+### When a plane is absent
+
+The two reference boards cannot supply the full loop comparison. On 2026-12-13 each KiCad demo had a single zone, GND on B.Cu. The source board SHA-256 prefixes were `d0dee876715f` for Sonde and `1ca70b620506` for PIC. Neither board has a supply plane.
+
+Count eligible pairs, connected rail paths, missing plane vias and complete loops separately on the original and routed boards. If either side lacks a complete loop, leave that pair out of both loop samples. Report an unavailable ratio when no matched loops remain. Never score a missing via as zero distance or mark the 1.5× gate passed without a comparison.
+
+For those boards also compare IC-to-capacitor rail copper on the same connected pin pairs and report the missing paths. This measures the part of the route the boards support. Keep the loop gate open and check the complete formula independently on a board with both planes and known path lengths.
+
 ## Proof
 
 - The three tests of step 1, each with the mutation named.
