@@ -2,6 +2,14 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 04:18 UTC · Router measurements and holds
+
+145 of 165 on v02. The detached base at cf3228c2b includes R-2 through 508eb6ece and R-1 through 028449d12. The integrated job retains force_rebuild and applies the requested clearance rules and preset. Six repair checks are red. R-1 is trying a narrower repair. The Jetson 466 changed items remain a blocker. A refill-only control found the same count including two possible saved via changes, but the original routed UUID evidence is missing. See int/R-2 4478608ca.
+
+Thor retained 10 of 32 connections with no new KiCad errors before timing out. The synthetic spacing case and six eligible holdout roles still miss. Holdouts have no engineering sign-off. The optimized shared Windows area probe passed 200 comparisons. One-Air-Max 10 mm p95 was 124.607 ms. Quiet speed proof is still outstanding. See done/R1-S3c.md.
+
+Isolated trace 0c66883ff on the saved VME input measured 25.419 and 18.004 mm of new track for DQ3 and DQ4. The rule selected 2.298 and 2.099 mm. The trace used no KiCad oracle. Keep it off v02. Evidence is in ~/kelvin-build/release-exec/studio/route/dq34. The pitch experiment at adc80552b is separate. The seat-app1 stale-fill proof runs the new test with refill disabled and with in-memory rules ignored before restoration.
+
 ## 2026-12-13 04:00 UTC · Router gate
 
 The Windows reproduction caught six ways a failed run could change the stored targets. All six now fail both commands without changing the target copy. A clean control still records improvements. All 19 router harness tests and 11 scans passed. No ledger target loosened. See done/R1-gate.md. The 145 merged records still exclude outstanding routing work.
