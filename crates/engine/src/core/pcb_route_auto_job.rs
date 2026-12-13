@@ -1,21 +1,24 @@
-use std::collections::HashSet;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use serde_json::Value;
 
-use super::args::Args;
+use super::args::{ArgDef, ArgKind, Args};
 use super::commands::CommandDef;
 use super::commit::Commit;
 use super::design::DocId;
 use super::job::Job;
 use super::pcb_route::RouterInputs;
-use super::pcb_route_auto::{AUTOROUTE, Plan, Routed, keep, route};
+use super::pcb_route_auto::{AUTOROUTE, Entry, Plan, Routed, RoutedNet, keep, route};
+use super::pcb_route_close::read_spec;
+use super::pcb_route_plan::describe;
 use super::{CommandError, Engine, Stamp};
 use crate::kiid::Kiid;
 use crate::pcb::board::Board;
 use crate::progress_reporter::ProgressReporter;
 use crate::pcb::track::BoardTrack;
+use crate::router::pns_kicad_iface::BoardChange;
 
 pub struct AutorouteInput {
     args: Args,
@@ -55,7 +58,65 @@ impl Engine {
     }
 }
 
+pub(super) fn changes_by_net(plan: &Plan, base_board: &Board, log: Vec<Entry>) -> (Vec<BoardChange>, Vec<RoutedNet>) {
+    let mut counts: BTreeMap<i32, usize> = BTreeMap::new();
+    let mut order: Vec<i32> = Vec::new();
+    for entry in &log {
+        for &index in &entry.of {
+            let net = plan.connections[index].net;
+            let count = counts.entry(net).or_insert_with(|| {
+                order.push(net);
+                0
+            });
+            *count += 1;
+        }
+    }
+    let changes: Vec<BoardChange> = log.into_iter().flat_map(|entry| entry.changes).collect();
+    let mut net_of_item: HashMap<Kiid, i32> = base_board.tracks.iter().map(|item| (item.uuid(), item.net())).collect();
+    let mut grouped: BTreeMap<i32, Vec<BoardChange>> = BTreeMap::new();
+    for change in &changes {
+        let net = match change {
+            BoardChange::Add { item, .. } => {
+                net_of_item.insert(item.uuid(), item.net());
+                Some(item.net())
+            }
+            BoardChange::Modify(item) => Some(item.net()),
+            BoardChange::Remove(uuid) => net_of_item.get(uuid).copied(),
+            BoardChange::MoveFootprint { .. } => None,
+        };
+        if let Some(net) = net {
+            grouped.entry(net).or_default().push(change.clone());
+        }
+    }
+    let entries: Vec<RoutedNet> = order
+        .iter()
+        .map(|&net| RoutedNet { net, net_name: plan.net_names[net as usize].clone(), connections: counts[&net], changes: grouped.remove(&net).unwrap_or_default() })
+        .collect();
+    (changes, entries)
+}
+
+impl Autorouted {
+    pub fn output(&self) -> &Value {
+        &self.routed.output
+    }
+
+    pub fn entries(&self) -> &[RoutedNet] {
+        &self.routed.entries
+    }
+
+    pub fn shoved(&self) -> bool {
+        self.routed.shoved
+    }
+}
+
 impl AutorouteInput {
+    pub fn describe(&self) -> Result<Value, CommandError> {
+        let plan = Plan::read(&self.board, &self.file, &self.args)?;
+        let job = Job::default();
+        let mut spec = read_spec(&plan, &self.board, &self.inputs, Some(&job));
+        Ok(describe(&self.board, &plan, &mut spec))
+    }
+
     pub fn run(self, job: &Job) -> Result<Autorouted, CommandError> {
         let plan = Plan::read(&self.board, &self.file, &self.args)?;
         let (routed, _) = route(&plan, &self.board, &self.inputs, None, job)?;
@@ -67,14 +128,24 @@ pub(super) const MERGE_AUTOROUTED: CommandDef = CommandDef {
     name: "board.merge_autorouted",
     effects: &[],
     title: "Autoroute",
-    description: "Internal: puts the tracks that a background autoroute made (`Engine::hand_over_autorouted`) into the board as one undo step. It fails without them.",
-    args: &[],
+    description: "Internal: puts the tracks that a background autoroute made (`Engine::hand_over_autorouted`) into the board as one undo step. It fails without them. With `nets`, only the routes of those nets are put on the board; a run that moved existing tracks refuses a part.",
+    args: &[ArgDef::new("nets", ArgKind::Texts, "Net names to keep: only the routes of these nets are put on the board. Without it, or with every net of the run, the whole run is kept.")],
     kicad_actions: &[],
     run: merge_autorouted,
 };
 
-fn merge_autorouted(commit: &mut Commit, _args: &Args) -> Result<(), CommandError> {
-    let routed = commit.take_pending_autoroute().ok_or_else(|| CommandError::Refused("no autoroute result waits".to_string()))?;
+fn merge_autorouted(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
+    let mut routed = commit.take_pending_autoroute().ok_or_else(|| CommandError::Refused("no autoroute result waits".to_string()))?;
+    let chosen: Option<BTreeSet<&str>> = args.opt_texts("nets").map(|names| names.iter().map(String::as_str).collect());
+    let keep_all = chosen.as_ref().is_none_or(|chosen| routed.entries.iter().all(|entry| chosen.contains(entry.net_name.as_str())));
+    if !keep_all && routed.shoved {
+        return Err(CommandError::Refused("A run that moved existing tracks is kept or discarded as a whole.".to_string()));
+    }
+    if let Some(chosen) = &chosen
+        && !keep_all
+    {
+        routed.changes = routed.entries.iter().filter(|entry| chosen.contains(entry.net_name.as_str())).flat_map(|entry| entry.changes.iter().cloned()).collect();
+    }
     let stale = !routed.changes.is_empty() && commit.design().pcb().zones.iter().any(|zone| zone.is_filled && !zone.is_rule_area);
     keep(commit, routed)?;
     if stale {

@@ -591,39 +591,25 @@ Produce PCB")),
     ("craft-guides-long", |s| tools::gap_guides_scene(s, 100_250_000, 0, 3.0)),
     ("craft-guides-rows", |s| tools::gap_guides_scene(s, 1_000_000, 1, 24.0)),
     ("craft-rubber", |s| tools::sheet_scene_at(s, [129.54, 129.54], 12.0)),
-    ("move-ratsnest", |s| {
-        s.ui.view = View::Board;
-        s.engine_call(Call { command: "board.delete_items".into(), args: json!({ "tracks": true, "zones": true }) });
-        while s.connecting.is_some() {
-            s.take_connected();
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-        tools::courtyard_scene(s);
-    }),
-    ("move-track-ratsnest", |s| {
-        s.ui.view = View::Board;
-        while s.connecting.is_some() {
-            s.take_connected();
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-        let Some(board) = s.engine.as_ref().map(|e| e.design().pcb()) else { return };
-        let Some((track, from)) = board.tracks.iter().find_map(|track| if let kelvin_engine::pcb::track::BoardTrack::Track(t) = track { (t.net > 0 && t.mid.is_none() && (t.end - t.start).x.abs() > 2_000_000).then_some((t.uuid, t.start)) } else { None }) else { return };
-        let away = from + V2::new(-14_000_000, 10_000_000);
-        s.ui.pcbnew.pcb_display_ratsnest_footprint = true;
-        s.set_selection(std::iter::once(track).collect());
-        s.canvases[BOARD].jump_to(([f64::from(from.x) - 7_000_000.0, f64::from(from.y) + 5_000_000.0], 300.0 / 30_000_000.0));
-        s.ui.pointer = Some(tools::screen(s, from));
-        tools::start_move(s);
-        let target = tools::screen(s, away);
-        tools::moved(s, target, &mut rune::Tx::default());
-    }),
+    ("move-ratsnest", stage::move_ratsnest_scene),
+    ("move-track-ratsnest", stage::move_track_ratsnest_scene),
     ("clarify-highlight", tools::clarify_highlight_scene),
     ("route-tool-idle", |s| tools::route_scene(s, "idle")),
     ("route-tool", |s| tools::route_scene(s, "head")),
     ("route-selected", |s| tools::route_scene(s, "selected")),
-    ("route-autoroute-failed", |s| tools::route_scene(s, "autoroute")),
+    ("route-autoroute-setup", |s| tools::route_scene(s, "autoroute-setup")),
+    ("route-autoroute-setup-pairs", |s| tools::route_scene(s, "autoroute-setup-pairs")),
+    ("route-autoroute-setup-nothing-selected", |s| tools::route_scene(s, "autoroute-setup-nothing")),
+    ("route-autoroute-setup-nets", |s| tools::route_scene(s, "autoroute-setup-nets")),
+    ("route-autoroute-setup-reading", |s| tools::route_scene(s, "autoroute-setup-reading")),
     ("route-autoroute-running", |s| tools::route_scene(s, "autoroute-running")),
     ("route-autoroute-checking", |s| tools::route_scene(s, "autoroute-checking")),
+    ("route-autoroute-stopping", |s| tools::route_scene(s, "autoroute-stopping")),
+    ("route-autoroute-review", |s| tools::route_scene(s, "autoroute-review")),
+    ("route-autoroute-review-open", |s| tools::route_scene(s, "autoroute-review-open")),
+    ("route-autoroute-review-stopped", |s| tools::route_scene(s, "autoroute-review-stopped")),
+    ("route-autoroute-review-shoved", |s| tools::route_scene(s, "autoroute-review-shoved")),
+    ("route-autoroute-open", |s| tools::route_scene(s, "autoroute")),
     ("route-shove", |s| tools::route_scene(s, "shove")),
     ("route-pair", |s| tools::route_scene(s, "pair")),
     ("route-highlight", |s| tools::route_scene(s, "highlight")),

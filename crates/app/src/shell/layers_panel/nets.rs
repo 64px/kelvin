@@ -277,7 +277,7 @@ fn net_display(s: &State) -> El {
             .child(row().h(CHOICE_ROW_H).px(8.0).child(choice(
                 s,
                 "net-colors",
-                [("All", "Net and netclass colors are shown on all copper items"), ("Ratsnest", "Net and netclass colors are shown on the ratsnest only"), ("None", "Net and netclass colors are not shown")],
+                &[("All", "Net and netclass colors are shown on all copper items"), ("Ratsnest", "Net and netclass colors are shown on the ratsnest only"), ("None", "Net and netclass colors are not shown")],
                 colors,
                 pick_net_colors,
             )))
@@ -285,7 +285,7 @@ fn net_display(s: &State) -> El {
             .child(row().h(CHOICE_ROW_H).px(8.0).child(choice(
                 s,
                 "ratsnest-display",
-                [("All", "Show ratsnest lines to items on all layers"), ("Visible", "Show ratsnest lines to items on visible layers"), ("None", "Hide all ratsnest lines")],
+                &[("All", "Show ratsnest lines to items on all layers"), ("Visible", "Show ratsnest lines to items on visible layers"), ("None", "Hide all ratsnest lines")],
                 ratsnest,
                 pick_ratsnest,
             )))
