@@ -224,3 +224,67 @@ fn a_two_mm_pic_repair_stays_within_the_edit_budget_and_undo_restores_copper() {
     std::fs::remove_dir_all(dir).unwrap();
     assert!(edits > 0 && edits * 20 <= before.tracks.len(), "{edits} edits for {} tracks", before.tracks.len());
 }
+
+#[test]
+fn a_track_that_turned_onto_the_old_pad_stays_and_gains_one_stub_at_its_own_width() {
+    let items = [
+        footprint(1, (10., 10.), &pair_pad(1, "A")),
+        footprint(2, (10., 12.5), &pair_pad(2, "A")),
+        r#"(segment (start 10 12.5) (end 10 10) (width 0.4) (layer "F.Cu") (net "A") (uuid "eeeeeeee-0000-4000-8000-000000000100"))"#.to_string(),
+    ]
+    .concat();
+    let mut engine = board("repair-turn", &items);
+    let id = engine.design().pcb().footprints[0].uuid;
+    engine
+        .apply_batch(&[call("item.move", json!({"ids":[id.to_string()],"dx":2_000_000}))])
+        .unwrap();
+    let before = engine.design().pcb().clone();
+    let result = engine.apply_batch(&[call("board.autoroute", json!({"moved":["P1"],"dfm":false}))]).unwrap();
+    assert_eq!(result.output[0]["repair"]["ripped"], 0, "{}", result.output[0]);
+    let after = engine.design().pcb();
+    assert!(before.tracks.iter().all(|track| after.tracks.contains(track)));
+    let added: Vec<_> = after.tracks.iter().filter(|track| !before.tracks.contains(track)).collect();
+    let [crate::pcb::track::BoardTrack::Track(stub)] = added.as_slice() else { panic!("{added:?}") };
+    assert_eq!((stub.start, stub.end), (crate::geom::V2::new(10_000_000, 10_000_000), crate::geom::V2::new(12_000_000, 10_000_000)));
+    assert_eq!((stub.width, stub.layer), (400_000, crate::pcb::layer::F_CU));
+    assert!(
+        crate::pcb::connectivity::ConnectivityData::build(&mut after.clone())
+            .unconnected_edges()
+            .is_empty()
+    );
+    engine.undo().unwrap();
+    assert_eq!(write_board(engine.design().pcb()), write_board(&before));
+}
+
+#[test]
+fn a_turn_whose_stub_would_cross_other_copper_is_still_ripped_and_rerouted() {
+    let items = [
+        footprint(1, (10., 10.), &pair_pad(1, "A")),
+        footprint(2, (10., 12.5), &pair_pad(2, "A")),
+        footprint(3, (11., 9.5), &pair_pad(3, "B")),
+        footprint(4, (11., 10.5), &pair_pad(4, "B")),
+        r#"(segment (start 10 12.5) (end 10 10) (width 0.25) (layer "F.Cu") (net "A") (uuid "eeeeeeee-0000-4000-8000-000000000100"))"#.to_string(),
+        r#"(segment (start 11 9.5) (end 11 10.5) (width 0.25) (layer "F.Cu") (net "B") (uuid "eeeeeeee-0000-4000-8000-000000000101"))"#.to_string(),
+    ]
+    .concat();
+    let mut engine = board("repair-turn-blocked", &items);
+    let id = engine.design().pcb().footprints[0].uuid;
+    engine
+        .apply_batch(&[call("item.move", json!({"ids":[id.to_string()],"dx":2_000_000}))])
+        .unwrap();
+    let before = engine.design().pcb().clone();
+    let result = engine.apply_batch(&[call("board.autoroute", json!({"moved":["P1"],"dfm":false}))]).unwrap();
+    assert_eq!(result.output[0]["repair"]["ripped"], 1, "{}", result.output[0]);
+    let after = engine.design().pcb();
+    let on = |board: &crate::pcb::board::Board, name: &str| {
+        let net = board.find_net_by_name(name).unwrap();
+        board.tracks.iter().filter(|track| track.net() == net).cloned().collect::<Vec<_>>()
+    };
+    assert_eq!(on(after, "B"), on(&before, "B"));
+    assert!(on(&before, "A").iter().all(|track| !after.tracks.contains(track)));
+    assert!(
+        crate::pcb::connectivity::ConnectivityData::build(&mut after.clone())
+            .unconnected_edges()
+            .is_empty()
+    );
+}

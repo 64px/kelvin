@@ -11,6 +11,7 @@ use super::job::{Job, Stop};
 use super::pcb_route::RouterInputs;
 use super::pcb_route_auto::{Plan, Routed, planes};
 use super::pcb_route_intent::DesignIntent;
+use super::pcb_route_limits::CopperIds;
 use super::pcb_route_protect::Protect;
 use super::pcb_route_verify::{PLACEMENT, window::Window};
 use crate::geom::box2::Box2I;
@@ -45,6 +46,33 @@ fn crosses_pad_row(fp: &crate::pcb::footprint::Footprint, track: &Track, end: V2
                     || start.x == end.x && other.pos.x == pad.pos.x && across(start.y, tip.y, other.pos.y)
             })
     })
+}
+
+fn turn_stubs(board: &Board, inputs: &RouterInputs, region: Box2I, turns: &[(u32, V2, V2)], job: &Job) -> Result<Vec<(u32, BoardTrack)>, CommandError> {
+    let mut trial = board.clone();
+    trial.zones.retain(|zone| zone.is_rule_area);
+    let mut stubs = Vec::new();
+    let mut ids = CopperIds::new(board, []);
+    let mut area = Box2I::default();
+    for &(index, tip, pad) in turns {
+        let BoardTrack::Track(track) = &board.tracks[index as usize] else { continue };
+        let mut stub = BoardTrack::Track(Track { start: tip, mid: None, end: pad, locked: false, ..track.clone() });
+        let bbox = track_bbox(board, &stub);
+        if !region.contains_box(&bbox) {
+            continue;
+        }
+        ids.assign(&mut stub);
+        area.merge(&bbox);
+        trial.tracks.push(stub.clone());
+        stubs.push((index, stub));
+    }
+    if stubs.is_empty() {
+        return Ok(stubs);
+    }
+    let added: BTreeSet<_> = stubs.iter().map(|(_, stub)| stub.uuid()).collect();
+    let Ok(window) = Window::for_edit(&trial, inputs, Some(&added)) else { return Ok(Vec::new()) };
+    let found = window.check_edit(area, &PLACEMENT, job).map_err(CommandError::Refused)?;
+    Ok(stubs.into_iter().filter(|(_, stub)| !found.iter().any(|v| v.items.contains(&stub.uuid()))).collect())
 }
 
 impl Scope {
@@ -93,12 +121,13 @@ impl Scope {
             .filter(|v| v.items.iter().any(|id| items.contains(id)))
             .flat_map(|v| v.items.iter().copied())
             .collect();
-        let window_ms = window.elapsed().as_secs_f64() * 1000.;
+        let mut window_ms = window.elapsed().as_secs_f64() * 1000.;
         let touches = |item| matches!(item,ItemRef::Pad { footprint, .. } if owners.contains(&footprint));
         let connectivity = ConnectivityData::build(&mut board.clone());
         let edges = connectivity.unconnected_edges();
         let mut damaged = BTreeSet::new();
         let mut detached = HashSet::new();
+        let mut turns: Vec<(u32, V2, V2)> = Vec::new();
         for edge in edges {
             if !nets.contains(&edge.net) || (!touches(edge.source) && !touches(edge.target)) {
                 continue;
@@ -118,7 +147,24 @@ impl Scope {
                         if leg.cross(gap) == 0 && leg.dot(gap) > 0 {
                             continue;
                         }
+                        if leg.dot(gap) >= 0 && (gap.x == 0 || gap.y == 0) {
+                            if !turns.iter().any(|&(turn, ..)| turn == index) {
+                                turns.push((index, tip, pad.pos));
+                            }
+                            continue;
+                        }
                     }
+                    detached.insert(board.tracks[index as usize].uuid());
+                }
+            }
+        }
+        let mut stubs = Vec::new();
+        if !turns.is_empty() {
+            let window = Instant::now();
+            stubs = turn_stubs(board, inputs, region, &turns, job)?;
+            window_ms += window.elapsed().as_secs_f64() * 1000.;
+            for &(index, ..) in &turns {
+                if !stubs.iter().any(|&(stub, _)| stub == index) {
                     detached.insert(board.tracks[index as usize].uuid());
                 }
             }
@@ -128,12 +174,13 @@ impl Scope {
         let mut trims = Vec::new();
         let mut candidates = Vec::new();
         let mut kept = 0;
+        let can_edit = |item: &BoardTrack| !protect.kept(board, item) && !intent.and_then(|i| i.get(item.net())).is_some_and(|i| i.protect || i.skip);
         for (index, item) in board.tracks.iter().enumerate() {
             if !region.contains_box(&track_bbox(board, item)) {
                 continue;
             }
             let net = item.net();
-            let editable = !protect.kept(board, item) && !intent.and_then(|i| i.get(net)).is_some_and(|i| i.protect || i.skip);
+            let editable = can_edit(item);
             if editable && (detached.contains(&item.uuid()) || conflicts.contains(&item.uuid())) {
                 ripped.push(item.uuid());
                 if net > 0 {
@@ -146,7 +193,12 @@ impl Scope {
                 kept += 1;
             }
         }
-        let conflicts_only = ripped.iter().all(|id| conflicts.contains(id));
+        stubs.retain(|(index, _)| {
+            let item = &board.tracks[*index as usize];
+            can_edit(item) && !ripped.contains(&item.uuid())
+        });
+        let anchored: HashSet<_> = stubs.iter().map(|&(index, _)| board.tracks[index as usize].uuid()).collect();
+        let conflicts_only = stubs.is_empty() && ripped.iter().all(|id| conflicts.contains(id));
         if conflicts_only && !ripped.is_empty() {
             let mut removed: HashSet<_> = ripped.iter().copied().collect();
             let mut cut = board.clone();
@@ -189,7 +241,7 @@ impl Scope {
             let editable: HashSet<_> = candidates.iter().map(|(_, item)| item.uuid()).collect();
             for (index, item) in candidates {
                 let BoardTrack::Track(track) = item else { continue };
-                if ripped.contains(&track.uuid) || track.mid.is_some() || !damaged.contains(&track.net) {
+                if ripped.contains(&track.uuid) || anchored.contains(&track.uuid) || track.mid.is_some() || !damaged.contains(&track.net) {
                     continue;
                 }
                 let id = ItemRef::Track(index as u32);
@@ -277,6 +329,7 @@ impl Scope {
                 }
             }
         }
+        trims.extend(stubs.into_iter().map(|(_, item)| BoardChange::Add { item, group: None }));
         if job.stop() != Stop::Run {
             return Err(CommandError::Refused("repair stopped before routing".into()));
         }
