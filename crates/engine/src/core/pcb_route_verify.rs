@@ -302,6 +302,8 @@ pub(super) struct VerifyTiming {
     violations_s: f64,
     pours_s: f64,
     bisection_s: f64,
+    fill_issue_bisection_s: f64,
+    cut_bisection_s: f64,
     pub(super) checkpoint_s: f64,
 }
 
@@ -439,7 +441,7 @@ fn fill_issue(violation: &Violation) -> FillIssue {
     (identity(violation), layer)
 }
 
-fn fill_breaches(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &[Entry], fills: &mut BaseFills, job: &Job, filled: Board, zones: &[u32]) -> Vec<(usize, Breach)> {
+fn fill_breaches(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &[Entry], fills: &mut BaseFills, job: &Job, filled: Board, zones: &[u32], locate: bool) -> Assessment {
     let (file, project, rules) = (plan.file.as_path(), inputs.project_file(), inputs.rules());
     let codes = [DrcCode::DanglingVia, DrcCode::StarvedThermal, DrcCode::SoldermaskBridge];
     let final_codes: Vec<_> = codes.iter().chain(&MEASURED).chain(&PAIRED).copied().collect();
@@ -449,21 +451,21 @@ fn fill_breaches(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &[Entry]
     let mut found = violations(file, project, rules, filled.clone(), Some(&final_codes), zones, job);
     if job.stop() != Stop::Run {
         fills.timing.violations_s += start.elapsed().as_secs_f64();
-        return Vec::new();
+        return Some(Vec::new());
     }
     if found.iter().any(|v| MEASURED.contains(&v.code) || PAIRED.contains(&v.code)) {
         let between: Vec<_> = MEASURED.iter().chain(&PAIRED).copied().collect();
         let before = fills.violations.get_or_insert_with(|| violations(file, project, rules, base.clone(), Some(&between), &[], job));
         if job.stop() != Stop::Run {
             fills.timing.violations_s += start.elapsed().as_secs_f64();
-            return Vec::new();
+            return Some(Vec::new());
         }
         let after = After::of(plan, filled, log);
         let mut refused = after.outside_lengths(before, &found);
         refused.extend(after.added(file, project, rules, before, &found));
         if !refused.is_empty() || job.stop() != Stop::Run {
             fills.timing.violations_s += start.elapsed().as_secs_f64();
-            return refused;
+            return Some(refused);
         }
         found.retain(|v| codes.contains(&v.code));
     }
@@ -473,7 +475,9 @@ fn fill_breaches(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &[Entry]
         found.retain(|v| !before.contains(&fill_issue(v)));
     }
     fills.timing.violations_s += start.elapsed().as_secs_f64();
-    let start = Instant::now();
+    if !locate && !found.is_empty() {
+        return None;
+    }
     let mut prefixes = BTreeMap::<usize, BTreeSet<FillIssue>>::new();
     let mut refused = Vec::new();
     for violation in found {
@@ -486,37 +490,50 @@ fn fill_breaches(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &[Entry]
         } else {
             let issue = fill_issue(&violation);
             fills.timing.bisections += 1;
+            let start = Instant::now();
             let first = first_prefix(log.len(), |len| {
                 job.stop() != Stop::Run || prefixes.entry(len).or_insert_with(|| check(refill(&mut fills.timing, board_with(base, &log[..len]))).iter().map(fill_issue).collect()).contains(&issue)
             });
+            let seconds = start.elapsed().as_secs_f64();
+            fills.timing.fill_issue_bisection_s += seconds;
+            fills.timing.bisection_s += seconds;
             refused.push((first - 1, Breach::of(violation, Remedy::Refuse)));
         }
     }
-    fills.timing.bisection_s += start.elapsed().as_secs_f64();
-    refused
+    Some(refused)
+}
+
+type Assessment = Option<Vec<(usize, Breach)>>;
+
+pub(super) fn is_clean(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &[Entry], fills: &mut BaseFills, job: &Job) -> bool {
+    assess(plan, base_board, inputs, log, fills, job, false).is_some_and(|found| found.is_empty())
 }
 
 pub(super) fn breaches(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &[Entry], fills: &mut BaseFills, job: &Job) -> Vec<(usize, Breach)> {
+    assess(plan, base_board, inputs, log, fills, job, true).expect("repair checks locate every breach")
+}
+
+fn assess(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &[Entry], fills: &mut BaseFills, job: &Job, locate: bool) -> Assessment {
     fills.timing.calls += 1;
-    let mut found = breaches_of(plan, base_board, inputs, log, fills, job);
-    if found.is_empty() && job.stop() == Stop::Run && inputs.original_rules.is_some() {
+    let mut found = breaches_of(plan, base_board, inputs, log, fills, job, locate);
+    if found.as_ref().is_some_and(Vec::is_empty) && job.stop() == Stop::Run && inputs.original_rules.is_some() {
         let original = inputs.with_board_rules();
         let baseline = fills.original.get_or_insert_with(Box::default);
         std::mem::swap(&mut fills.timing, &mut baseline.timing);
-        found = breaches_of(plan, base_board, &original, log, baseline, job);
+        found = breaches_of(plan, base_board, &original, log, baseline, job, locate);
         std::mem::swap(&mut fills.timing, &mut baseline.timing);
         fills.refilled |= baseline.refilled;
     }
     if job.stop() != Stop::Run {
-        return vec![(0, Breach { reason: String::new(), items: Vec::new(), remedy: Remedy::Discarded })];
+        return Some(vec![(0, Breach { reason: String::new(), items: Vec::new(), remedy: Remedy::Discarded })]);
     }
     found
 }
 
-fn breaches_of(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &[Entry], fills: &mut BaseFills, job: &Job) -> Vec<(usize, Breach)> {
+fn breaches_of(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &[Entry], fills: &mut BaseFills, job: &Job, locate: bool) -> Assessment {
     let new = new_items(log);
     if new.is_empty() {
-        return Vec::new();
+        return Some(Vec::new());
     }
     let (file, project, rules) = (plan.file.as_path(), inputs.project_file(), inputs.rules());
     let of_new = |violation: &Violation| violation.items.iter().any(|id| new.contains(id));
@@ -539,45 +556,49 @@ fn breaches_of(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &[En
     let found = violations(file, project, rules, board, Some(&codes), &[], job);
     fills.timing.violations_s += start.elapsed().as_secs_f64();
     if job.stop() != Stop::Run {
-        return Vec::new();
+        return Some(Vec::new());
     }
     let placed: Vec<Violation> = found.iter().filter(|violation| (PLACEMENT.contains(&violation.code) || PAIRED.contains(&violation.code) || SIZES.contains(&violation.code)) && of_new(violation)).cloned().collect();
     if !placed.is_empty() {
-        return attributed(placed);
+        return Some(attributed(placed));
     }
     let start = Instant::now();
     let poured = pours_of(file, base_board, log, fills, rules, job);
     fills.timing.pours_s += start.elapsed().as_secs_f64();
     let Some(poured) = poured else {
-        return fill_breaches(plan, base_board, inputs, log, fills, job, board_with(base_board, log), &[]);
+        return fill_breaches(plan, base_board, inputs, log, fills, job, board_with(base_board, log), &[], locate);
     };
     if job.stop() != Stop::Run {
-        return Vec::new();
+        return Some(Vec::new());
     }
     if poured.cut.is_empty() {
         let geometry = plan.dfm.then(|| (poured.filled.tracks.clone(), poured.filled.zones.clone()));
-        let found = fill_breaches(plan, base_board, inputs, log, fills, job, poured.filled, &poured.zones);
-        if found.is_empty() && !job.cancelled() {
+        let found = fill_breaches(plan, base_board, inputs, log, fills, job, poured.filled, &poured.zones, locate);
+        if found.as_ref().is_some_and(Vec::is_empty) && !job.cancelled() {
             fills.dfm_fill = geometry;
         }
         return found;
     }
     fills.timing.island_cuts += poured.cut.len();
+    if !locate {
+        return None;
+    }
     let mut cut_at: BTreeMap<usize, Vec<i32>> = BTreeMap::new();
-    let start = Instant::now();
-    let cuts = poured
+    Some(poured
         .cut
         .into_iter()
         .filter_map(|(net, items)| {
             fills.timing.bisections += 1;
+            let start = Instant::now();
             let first = first_prefix(log.len(), |len| job.stop() != Stop::Run || cut_at.entry(len).or_insert_with(|| pours_of(file, base_board, &log[..len], fills, rules, job).map_or_else(Vec::new, |poured| poured.cut.iter().map(|&(other, _)| other).collect())).contains(&net));
+            let seconds = start.elapsed().as_secs_f64();
+            fills.timing.cut_bisection_s += seconds;
+            fills.timing.bisection_s += seconds;
             let at = log[..first].iter().rposition(|entry| names(entry, &items))?;
             let reason = format!("PlaneSplit: the route would cut a zone of {} off from its net", base_board.nets[net as usize]);
             Some((at, Breach { reason, items, remedy: Remedy::Elsewhere }))
         })
-        .collect();
-    fills.timing.bisection_s += start.elapsed().as_secs_f64();
-    cuts
+        .collect())
 }
 
 pub(super) fn guaranteed_codes() -> BTreeSet<DrcCode> {
@@ -651,6 +672,53 @@ mod tests {
             "(segment (start {} {}) (end {} {}) (width 0.2) (layer \"F.Cu\") (net \"A\") (uuid \"eeeeeeee-0000-4000-8000-0000000003{index:02}\")) ",
             a.0, a.1, b.0, b.1
         )
+    }
+
+    #[test]
+    fn a_checkpoint_rejects_a_cut_without_locating_the_culprit_but_repair_finds_it() {
+        use crate::core::args::Args;
+        use crate::core::pcb_route_auto::AUTOROUTE;
+        use crate::core::route_safety_tests::zone_board;
+        use crate::router::pns_kicad_iface::BoardChange;
+        use super::{BaseFills, Entry, Plan, RouterInputs, breaches, is_clean};
+
+        for (tag, end, clean) in [("cut", 112., false), ("whole", 105., true), ("original", 108., false)] {
+            let parts = [segment(1, (110., 98.), (110., 100.)), segment(2, (110., 100.), (110., end))];
+            let (mut engine, file) = zone_board(&format!("checkpoint-{tag}"), (110., end), &parts);
+            if tag == "original" {
+                let text = r#"(version 1)
+(rule "project" (constraint clearance (min 3mm)))"#;
+                engine.apply_batch(&[call("drc_rules.set", json!({"text": text}))]).unwrap();
+            }
+            let mut base = engine.design().pcb().clone();
+            let mut tracks = std::mem::take(&mut base.tracks).into_inner();
+            tracks.sort_by_key(|item| match item {
+                super::BoardTrack::Track(t) => t.start.y.min(t.end.y),
+                super::BoardTrack::Via(_) => unreachable!(),
+            });
+            let mut inputs = RouterInputs::of(engine.design(), engine.project.as_ref(), None, None);
+            if tag == "original" {
+                inputs.add_clearance_rules(r#"
+(rule "trial" (constraint clearance (min 0.2mm)))"#);
+            }
+            let args = Args::parse(AUTOROUTE.args, &json!({"nets":["A"],"vias":false})).unwrap();
+            let plan = Plan::read(&base, &file, &args).unwrap();
+            let log: Vec<_> = tracks.into_iter().map(|item| Entry {
+                changes: vec![BoardChange::Add { item, group: None }], of: vec![0], narrowed: None,
+            }).collect();
+            assert_eq!(log.len(), 2);
+            let job = Job::default();
+            let mut fills = BaseFills::default();
+            assert_eq!(is_clean(&plan, &base, &inputs, &log, &mut fills, &job), clean);
+            assert_eq!(fills.timing.bisections, 0);
+            assert_eq!(fills.original.is_some(), tag == "original");
+            let found = breaches(&plan, &base, &inputs, &log, &mut fills, &job);
+            assert_eq!(found.is_empty(), clean);
+            if !clean {
+                assert_eq!(found[0].0, 1, "{tag}: {}", found[0].1.reason);
+                assert_eq!(fills.timing.bisections, 1);
+            }
+        }
     }
 
     #[test]
