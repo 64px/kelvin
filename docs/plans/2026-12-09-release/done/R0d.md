@@ -11,3 +11,5 @@ Scenes rendered and judged: none. Documentation only.
 Deviations from the package: the baseline measured stop at 0.5, 2 and 5 seconds on onair and cm5. No one-second Jetson measurement. No new baseline.
 Unsure about: the retained pic board comes from ae43bdfcf and matches the baseline geometry hash. The shipping code and the stage B measurements must be checked together before publication.
 Lead's verdict: baseline and text ready in batch 5. The orchestrator reviews the final figures at stage B.
+
+13 December. Removed three pre-release routing figures from the main notes. They lacked measurements on the release build and mixed full and partial runs. Corrected the area-size and pair-skew limits against pcb_route_spec, pcb_route_connect and pcb_route_couple. Final stage B records and review of the figures remain open.
