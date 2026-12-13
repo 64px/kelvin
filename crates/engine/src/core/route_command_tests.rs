@@ -485,3 +485,15 @@ fn the_autorouter_places_no_via_among_the_contacts_of_an_edge_connector() {
     let outside = |at: V2| at.x < 25_800_000 || at.x > 37_200_000 || at.y < 6_800_000 || at.y > 13_200_000;
     assert!(vias.iter().all(|&at| outside(at)), "{vias:?}");
 }
+
+#[test]
+fn the_lay_counters_add_up() {
+    let mut engine = pair_board("route-lay-counts");
+    let result = engine.apply_batch(&[call("board.autoroute", json!({"nets":["CLK_P","CLK_N"],"pairs":true,"timing":true,"intent":false}))]).unwrap();
+    let lay = &result.output[0]["field"]["lay"];
+    let count = |field:&str| lay[field].as_u64().unwrap();
+    let (first, accepted, found) = (count("accepted_first_try"),count("accepted"),count("found"));
+    assert!(first > 0 && first <= accepted && accepted <= found, "{lay}");
+    assert_eq!(accepted + count("rejected_after_all_trims"),found,"{lay}");
+    assert!(count("pair_found") > 0 && count("pair_accepted") <= count("pair_found"),"{lay}");
+}

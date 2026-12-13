@@ -1,0 +1,132 @@
+use super::*;
+use crate::core::route_critic_tests::on_disk;
+use crate::pcb::layer::F_CU;
+
+fn mm(x: i32, y: i32) -> V2 {
+    V2::new(x * 1_000_000, y * 1_000_000)
+}
+
+#[test]
+fn a_miter_keeps_the_ends_but_never_buys_a_straighter_path_with_more_than_five_percent_length() {
+    let board = Board::default();
+    let a = mm(0, 0);
+    let b = mm(10, 6);
+    let too_long = [a, mm(3, 3), mm(4, 3), mm(7, 6), b];
+    assert!(straighten::candidates(&board, 1, &too_long).is_empty());
+    let low = V2::new(10_000_000, 1_500_000);
+    let clean = [a, V2::new(500_000, 500_000), mm(1, 1), V2::new(1_500_000, 1_500_000), low];
+    assert!(straighten::candidates(&board, 1, &clean).is_empty());
+    let short = [a, V2::new(750_000, 750_000), V2::new(1_750_000, 750_000), V2::new(2_500_000, 1_500_000), low];
+    let candidates = straighten::candidates(&board, 1, &short);
+    assert_eq!(candidates[0], [a, V2::new(9_250_000, 0), V2::new(10_000_000, 750_000), low]);
+}
+
+#[test]
+fn an_eighty_five_degree_joint_is_bevelled_without_changing_the_two_ends() {
+    let a = mm(5, 0);
+    let b = V2::new(437_443, 5_000_000);
+    let points = acute::bevel(&[a, mm(0, 0), b]).unwrap();
+    assert_eq!(points.len(), 4);
+    assert_eq!((points[0], points[1], points[3]), (a, V2::new(500_000, 0), b));
+    assert!(points[2].x.abs_diff(43578) <= 1 && points[2].y.abs_diff(498097) <= 1);
+}
+
+#[test]
+fn a_via_in_the_middle_of_an_edit_is_a_fixed_end_even_when_both_tracks_share_a_layer() {
+    let (engine, _) = on_disk(
+        "dfm-branch",
+        r#"
+        (segment (start 100 100)(end 102 102)(width 0.2)(layer "F.Cu")(net "A")(uuid "51876543-0000-4000-8000-000000000001"))
+        (segment (start 102 102)(end 105 100)(width 0.2)(layer "F.Cu")(net "A")(uuid "51876543-0000-4000-8000-000000000002"))
+        (via (at 102 102)(size 0.6)(drill 0.3)(layers "F.Cu" "B.Cu")(net "A")(uuid "51876543-0000-4000-8000-000000000003"))"#,
+        "",
+        "{}",
+    );
+    let board = engine.design().pcb();
+    let tracks: Vec<_> = board
+        .tracks
+        .iter()
+        .filter_map(|item| match item {
+            BoardTrack::Track(t) if t.layer == F_CU => Some(t),
+            _ => None,
+        })
+        .collect();
+    let paths = chains(board, &tracks, tracks[0].net);
+    assert_eq!(paths.len(), 2);
+    assert!(paths.iter().all(|(_, p)| p.len() == 2 && p.contains(&mm(102, 102))));
+}
+
+#[test]
+fn a_bridge_can_lose_both_vias_only_when_the_other_layer_joins_both_ends() {
+    let (engine, _) = on_disk(
+        "dfm-bridge",
+        r#"
+        (segment (start 100 100)(end 102 100)(width 0.2)(layer "F.Cu")(net "A")(uuid "61876543-0000-4000-8000-000000000001"))
+        (segment (start 102 100)(end 105 100)(width 0.2)(layer "B.Cu")(net "A")(uuid "61876543-0000-4000-8000-000000000002"))
+        (segment (start 105 100)(end 107 100)(width 0.2)(layer "F.Cu")(net "A")(uuid "61876543-0000-4000-8000-000000000003"))
+        (via (at 102 100)(size 0.6)(drill 0.3)(layers "F.Cu" "B.Cu")(net "A")(uuid "61876543-0000-4000-8000-000000000004"))
+        (via (at 105 100)(size 0.6)(drill 0.3)(layers "F.Cu" "B.Cu")(net "A")(uuid "61876543-0000-4000-8000-000000000005"))"#,
+        "",
+        "{}",
+    );
+    let board = engine.design().pcb();
+    let mut legs = Vec::new();
+    let mut holes = Vec::new();
+    for item in &board.tracks {
+        match item {
+            BoardTrack::Track(t) => legs.push(t),
+            BoardTrack::Via(v) => holes.push(v),
+        }
+    }
+    let bridge = legs.iter().find(|t| t.layer != F_CU).unwrap();
+    let path = [mm(102, 100), mm(105, 100)];
+    assert_eq!(vias::bridge(&[*bridge], &holes, &path, &legs), Some(F_CU));
+    assert_eq!(vias::bridge(&[*bridge], &holes[..1], &path, &legs), None);
+    assert_eq!(vias::bridge(&[*bridge], &holes, &path, &legs[..2]), None);
+}
+
+#[test]
+fn a_shortcut_hitting_another_nets_via_preserves_the_original_chain() {
+    let (engine, _) = on_disk(
+        "dfm-undo",
+        r#"
+        (footprint "Package_Test:Source" (layer "F.Cu")(at 100 100)(uuid "81876543-0000-4000-8000-000000000010")
+        (pad "1" smd rect (at 0 0)(size 1 1)(layers "F.Cu")(net "A")(uuid "81876543-0000-4000-8000-000000000011")))
+        (segment (start 100 100)(end 103 103)(width 0.2)(layer "F.Cu")(net "A")(uuid "81876543-0000-4000-8000-000000000001"))
+        (segment (start 103 103)(end 106 100)(width 0.2)(layer "F.Cu")(net "A")(uuid "81876543-0000-4000-8000-000000000002"))
+        (via (at 103 100)(free yes)(size 0.8)(drill 0.4)(layers "F.Cu" "B.Cu")(net "B")(uuid "81876543-0000-4000-8000-000000000003"))"#,
+        "",
+        "{}",
+    );
+    let board = engine.design().pcb();
+    let before = crate::pcb::write_board(board);
+    let tracks: Vec<_> = board
+        .tracks
+        .iter()
+        .filter_map(|i| match i {
+            BoardTrack::Track(t) => Some(t),
+            _ => None,
+        })
+        .collect();
+    let candidate = edit("straighten", &tracks, &[mm(100, 100), mm(106, 100)], F_CU);
+    let inputs = RouterInputs::of(engine.design(), engine.project.as_ref(), None, None);
+    let changes = tracks
+        .iter()
+        .map(|t| BoardChange::Add {
+            item: BoardTrack::Track((*t).clone()),
+            group: None,
+        })
+        .collect();
+    let entry = Entry {
+        of: vec![0],
+        changes,
+        narrowed: None,
+    };
+    let mut ids = CopperIds::new(board, &entry.changes);
+    let why = trial(board, &inputs, &candidate, &entry, &mut ids, &Job::default()).err().unwrap();
+    assert!(
+        ["Clearance violation", "Shorting items", "Items shorting two nets"].contains(&why.as_str()),
+        "{why}"
+    );
+    assert_eq!(crate::pcb::write_board(board), before);
+}

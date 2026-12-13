@@ -395,3 +395,9 @@ pub(super) fn run(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &mut Ve
         json!({"margin":margin,"pour_asymmetry":asymmetry,"via_on_silk":silk,"tried":tried,"applied":applied,"undone":undone,"skipped_length":skipped.len()}),
     )
 }
+
+#[cfg(test)]
+mod tests;
+
+#[cfg(test)]
+mod manufacturing_tests;
