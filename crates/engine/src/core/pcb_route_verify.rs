@@ -328,6 +328,7 @@ pub(super) struct BaseFills {
     violations: Option<Vec<Violation>>,
     connectivity: BTreeMap<Vec<u32>, BTreeSet<FillIssue>>,
     refilled: bool,
+    original: Option<Box<BaseFills>>,
 }
 
 impl BaseFills {
@@ -492,8 +493,11 @@ pub(super) fn breaches(plan: &Plan, base_board: &Board, inputs: &RouterInputs, l
     let mut found = breaches_of(plan, base_board, inputs, log, fills, job);
     if found.is_empty() && job.stop() == Stop::Run && inputs.original_rules.is_some() {
         let original = inputs.with_board_rules();
-        let mut baseline = BaseFills::default();
-        found = breaches_of(plan, base_board, &original, log, &mut baseline, job);
+        let baseline = fills.original.get_or_insert_with(Box::default);
+        std::mem::swap(&mut fills.timing, &mut baseline.timing);
+        found = breaches_of(plan, base_board, &original, log, baseline, job);
+        std::mem::swap(&mut fills.timing, &mut baseline.timing);
+        fills.refilled |= baseline.refilled;
     }
     if job.stop() != Stop::Run {
         return vec![(0, Breach { reason: String::new(), items: Vec::new(), remedy: Remedy::Discarded })];

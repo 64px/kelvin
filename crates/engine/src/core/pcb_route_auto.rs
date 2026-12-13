@@ -209,7 +209,7 @@ pub(super) struct Layers {
     pub(super) bias: Option<Bias>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub(super) struct Entry {
     pub(super) of: Vec<usize>,
     pub(super) changes: Vec<BoardChange>,
@@ -803,7 +803,7 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
     let mut laid = lay(plan, base_board, inputs, tool, &limits, None, &mut checkpoints, job, &rules)?;
     let mut closed = BTreeSet::new();
     close_open_lengths(plan, base_board, inputs, &mut laid, &mut closed, job);
-    while job.stop() == Stop::Run {
+    while job.stop() == Stop::Run && laid.log != checkpoints.clean {
         job.set_phase(Phase::Checking);
         let mut found = breaches(plan, base_board, inputs, &laid.log, &mut checkpoints.fills, job);
         if job.stop() != Stop::Run {
