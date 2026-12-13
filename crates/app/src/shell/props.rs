@@ -1,5 +1,6 @@
 use std::collections::{BTreeSet, HashSet};
 
+use kelvin_engine::plot::fmt::fixed;
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::libeval::layers::layer_name;
 use kelvin_engine::libeval::units::format_g;
@@ -279,7 +280,7 @@ fn measured_row(dimension: &Dimension) -> Option<Property> {
     if measured <= 0.0 {
         return None;
     }
-    Some(Property { name: "Measured".into(), label: None, value: PropValue::Text(format!("{:.4} in \u{b7} {:.4} mm", measured / 25_400_000.0, measured / 1_000_000.0)), edit: Edit::ReadOnly(None) })
+    Some(Property { name: "Measured".into(), label: None, value: PropValue::Text(format!("{} in \u{b7} {} mm", fixed(measured / 25_400_000.0, 4), fixed(measured / 1_000_000.0, 4))), edit: Edit::ReadOnly(None) })
 }
 
 const FIELDS: &str = "Fields";

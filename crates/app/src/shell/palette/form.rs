@@ -1320,7 +1320,7 @@ pub(super) fn text_field(field: &Field, index: usize, edit: &TextEdit, units: Un
     let percent = (name == "custom_scale").then(|| {
         use kelvin_engine::print::{MAX_SCALE, MIN_SCALE};
         let scale = field.value(units).map_or(Some(1.0), |value| value.as_f64())?.clamp(MIN_SCALE, MAX_SCALE);
-        Some(text(format!("= {}%", trim_zeros(&format!("{:.4}", scale * 100.0)))).font(ty::FIGURE).color(c.ink_muted))
+        Some(text(format!("= {}%", trim_zeros(&kelvin_engine::plot::fmt::fixed(scale * 100.0, 4)))).font(ty::FIGURE).color(c.ink_muted))
     }).flatten();
     let boxed = super::super::chrome::field_state(
         row().key(format!("arg-box-{}", field.def.name))

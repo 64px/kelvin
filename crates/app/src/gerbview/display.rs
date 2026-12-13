@@ -3,6 +3,7 @@
 use std::path::Path;
 use std::process::Command;
 
+use kelvin_engine::plot::fmt::fixed;
 use kelvin_engine::drawing_sheet::{PageInfo, PageSizeType};
 use kelvin_engine::geom::V2;
 use kelvin_engine::gerber::IU_PER_MM;
@@ -80,7 +81,7 @@ pub(in crate::shell) fn page_label(size: PageSizeType) -> String {
         PageSizeType::A | PageSizeType::B | PageSizeType::C | PageSizeType::D | PageSizeType::E => {
             format!("{name} (ANSI) {}×{} in", page.height_mils / 1000.0, page.width_mils / 1000.0)
         }
-        _ => format!("{name} {:.0}×{:.0} mm", page.height_mm(), page.width_mm()),
+        _ => format!("{name} {}×{} mm", fixed(page.height_mm(), 0), fixed(page.width_mm(), 0)),
     }
 }
 

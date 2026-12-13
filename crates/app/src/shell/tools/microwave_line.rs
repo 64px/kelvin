@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 pcbnew/microwave/microwave_tool.cpp MICROWAVE_TOOL::drawMicrowaveInductor (the first click or the start of a drag sets the origin, the second click or the end of the drag sets the end and asks for the inductor between the two points, the tool starts again) with the preview of common/preview_items/centreline_rect_item.cpp (a rectangle of aspect 0.5 along the centre line).
 
+use kelvin_engine::plot::fmt::fixed;
 use kelvin_engine::geom::V2;
 use kelvin_engine::geom::geometry_utils::get_vector_snapped45;
 use rune::{Color, Drag, El, LineCap, Mods, Phase, Shape, canvas};
@@ -166,7 +167,7 @@ pub fn overlay(s: &State, line: &Line) -> Vec<El> {
     let shape = Shape::new().fill(corners.clone(), fill).line(screen(s, origin), screen(s, line.end), 1.0, LineCap::Butt, stroke).stroke_with(corners, true, 1.0, LineCap::Butt, stroke);
     out.push(canvas(shape).key("microwave-line").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)));
     let length = (line.end - origin).euclidean_norm() as f64;
-    let words = format!("Length {:.2} mm · Gap {:.2} mm", length / 1e6, f64::from(line.gap) / 1e6);
+    let words = format!("Length {} mm · Gap {} mm", fixed(length / 1e6, 2), fixed(f64::from(line.gap) / 1e6, 2));
     out.push(super::measure::readout(s, vec![words], origin, line.end, screen(s, line.end)));
     out
 }
