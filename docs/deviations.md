@@ -1058,3 +1058,5 @@ The project manager used to remove the selected file before writing an empty job
 Kelvin writes the empty jobset to a sibling file and replaces the chosen entry only after the write and flush succeed. A new jobset still replaces a link. An ordinary save still follows it. With pending edits, Kelvin asks before creating a different file and refuses to replace the edited file. The empty jobset format is unchanged.
 
 The release orchestrator reproduced both losses on Windows on 2026-12-13. The regression tests are `failing_to_create_a_replacement_jobset_keeps_the_previous_file` and `creating_a_jobset_waits_for_unsaved_edits_before_replacing_any_file` in `crates/app/src/project_manager/control_tests.rs`.
+
+The jobset editor now belongs to its project tab. A clean board can still have an edited jobset. Closing, replacing or quitting asks about those edits separately after the project prompt. Cancel and failed saves keep the tab open. The status rail includes jobset edits.
