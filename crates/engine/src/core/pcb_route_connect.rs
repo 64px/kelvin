@@ -410,6 +410,16 @@ fn repair_bends(board: &Board, connection: &Connection, points: &[Waypoint]) -> 
     let offset = points.iter().map(|p| axes(p.at).x)
         .filter(|&x| x < a.x.min(b.x) || x > a.x.max(b.x))
         .max_by_key(|&x| x.abs_diff(a.x).min(x.abs_diff(b.x)))?;
+    let faces_away = |anchor: ItemRef, end: V2| {
+        let Item::Track(t) = board.item(anchor) else { return false };
+        let (p, q) = (axes(t.start), axes(t.end));
+        let other = if p == end { q } else if q == end { p } else { return false };
+        t.mid.is_none() && other.x.abs_diff(end.x) == other.y.abs_diff(end.y)
+            && other.x.cmp(&end.x) == end.x.cmp(&offset)
+    };
+    if a.x == b.x && a.y != b.y && faces_away(connection.source, a) && faces_away(connection.target, b) {
+        return Some([a.y, b.y].map(|y| Waypoint { at: axes(V2::new(offset, y)), via_to: None, via_size: None, width: None }));
+    }
     let direction = b.y.checked_sub(a.y)?.signum();
     let bend = |anchor: ItemRef, end: V2, near: V2, sign: i32| {
         if let Item::Track(track) = board.item(anchor) && track.mid.is_none() {
@@ -601,7 +611,15 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
         let trims = [&found.points[first..kept], &found.points[first..], &found.points[..]];
         let entry = plan.repair.as_ref().filter(|_| !plan.experiment.shove_first)
             .and_then(|_| repair_via_entry(board, connection, trims[0]));
-        for (trim, points) in bends.as_ref().map(|p| p.as_slice()).into_iter().chain(entry.as_deref()).chain(trims).enumerate() {
+        let direct = plan.repair.is_some() && !plan.experiment.shove_first && !trims[0].is_empty()
+            && (connection.from.x == connection.to.x || connection.from.y == connection.to.y)
+            && matches!((connection.source, connection.target),
+                (ItemRef::Pad { .. }, ItemRef::Track(_)) | (ItemRef::Track(_), ItemRef::Pad { .. }))
+            && layers.target.contains(&found.start_layer)
+            && found.points.iter().all(|p| p.via_to.is_none() && p.width.is_none())
+            && worlds.tool.segment_free(connection.from, connection.to, found.start_layer, net_handle(connection.net), width);
+        let shortcut = bends.as_ref().map(|p| p.as_slice()).or_else(|| direct.then_some(&[][..]));
+        for (trim, points) in shortcut.into_iter().chain(entry.as_deref()).chain(trims).enumerate() {
             if job.cancelled() {
                 return Err(STOPPED.to_string());
             }
@@ -628,7 +646,7 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
             match outcome {
                 Ok(()) => {
                     let changes = worlds.tool.take_changes();
-                    if trim == 0 && bends.is_some() && let Some(scope) = &plan.repair {
+                    if trim == 0 && shortcut.is_some() && let Some(scope) = &plan.repair {
                         let fits = changes.iter().all(|change| {
                             let BoardChange::Add { item, .. } = change else { return false };
                             matches!(item, BoardTrack::Track(t) if t.net == connection.net && t.layer == found.start_layer && t.width == width)

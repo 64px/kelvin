@@ -104,10 +104,21 @@ impl Scope {
                 continue;
             }
             damaged.insert(edge.net);
-            for item in [edge.source, edge.target] {
+            for (item, other, pos) in [(edge.source, edge.target, edge.source_pos), (edge.target, edge.source, edge.target_pos)] {
                 if let ItemRef::Track(index) = item
-                    && connectivity.test_track_endpoint_dangling(board, item, true).is_some()
+                    && let Some(tip) = connectivity.test_track_endpoint_dangling(board, item, true)
                 {
+                    if let (Item::Track(track), Item::Pad(pad)) = (board.item(item), board.item(other))
+                        && track.mid.is_none() && board.item_layer_set(other).contains(track.layer)
+                        && region.contains(tip) && region.contains(pad.pos)
+                        && tip == pos
+                    {
+                        let leg = tip - if track.start == tip { track.end } else { track.start };
+                        let gap = pad.pos - tip;
+                        if leg.cross(gap) == 0 && leg.dot(gap) > 0 {
+                            continue;
+                        }
+                    }
                     detached.insert(board.tracks[index as usize].uuid());
                 }
             }
