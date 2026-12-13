@@ -490,10 +490,10 @@ impl Plan {
 
     #[cfg(test)]
     pub(super) fn read(board: &Board, file: &std::path::Path, args: &Args) -> Result<Plan, CommandError> {
-        Self::read_with_cuts(board, file, args, Vec::new())
+        Self::read_with_cuts(board, file, args, None)
     }
 
-    pub(super) fn read_with_cuts(board: &Board, file: &std::path::Path, args: &Args, cuts: Vec<crate::pcb::connectivity::UnconnectedEdge>) -> Result<Plan, CommandError> {
+    pub(super) fn read_with_cuts(board: &Board, file: &std::path::Path, args: &Args, repair: Option<(&super::pcb_route_repair::Scope, &Board)>) -> Result<Plan, CommandError> {
         let nets = args.opt_texts("nets").map(|_| super::pcb_route_protect::nets(board, args, "nets")).transpose()?;
         let protect = super::pcb_route_protect::Protect::read(board, args)?;
         let items = selected_items(board, args.opt_ids("items").unwrap_or(&[]))?;
@@ -502,12 +502,11 @@ impl Plan {
             Some("fast") => false,
             Some(other) => return Err(CommandError::argument("check", format!("{other:?} is not a check: use full or fast"))),
         };
-        let mut edges = ConnectivityData::build(&mut board.clone()).unconnected_edges();
+        let connectivity = ConnectivityData::build(&mut board.clone());
+        let mut edges = connectivity.unconnected_edges();
         planes::isolated_pad_edges(board, &mut edges);
-        for cut in cuts {
-            if !edges.iter().any(|edge| edge.net == cut.net) {
-                edges.push(cut);
-            }
+        if let Some((scope, before)) = repair {
+            scope.add_cut_edges(before, board, &connectivity, &mut edges);
         }
         if let Some(region) = args.opt_json("region_mm") {
             let bounds = super::pcb_route_protect::region(region, "region_mm")?;

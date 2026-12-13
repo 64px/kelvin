@@ -16,7 +16,7 @@ use super::pcb_route_verify::{PLACEMENT, window::Window};
 use crate::geom::box2::Box2I;
 use crate::kiid::Kiid;
 use crate::pcb::board::Board;
-use crate::pcb::board_connected_item::ItemRef;
+use crate::pcb::board_connected_item::{Item, ItemRef};
 use crate::pcb::connectivity::{ConnectivityData, UnconnectedEdge};
 use crate::pcb::item_bbox::{footprint_bbox, track_bbox};
 use crate::pcb::track::BoardTrack;
@@ -158,6 +158,33 @@ impl Scope {
                 }
             }
         }
+        if !conflicts_only {
+            for (index, item) in candidates {
+                let BoardTrack::Track(track) = item else { continue };
+                if track.mid.is_some() || !damaged.contains(&track.net) {
+                    continue;
+                }
+                let id = ItemRef::Track(index as u32);
+                let Some(free) = connectivity.test_track_endpoint_dangling(board, id, true) else { continue };
+                let joint = if free == track.start { track.end } else { track.start };
+                let pads = connectivity.connected_pads(id);
+                let neighbors = connectivity.connected_tracks(id);
+                if let ([pad], [other]) = (pads.as_slice(), neighbors.as_slice())
+                    && touches(*pad)
+                    && let Item::Pad(p) = board.item(*pad)
+                    && p.net == track.net && p.hit_test(joint, 0, super::pcb_route_auto::PAD_ERROR)
+                    && let Item::Track(next) = board.item(*other)
+                    && next.net == track.net && (next.start == joint || next.end == joint)
+                    && !ripped.contains(&next.uuid) && connectivity.connected_pads(*other).contains(pad)
+                    && connectivity.connected_tracks(*other).iter().any(|neighbor| {
+                        matches!(board.item(*neighbor), Item::Track(t) if t.net == track.net && ripped.contains(&t.uuid))
+                    })
+                {
+                    ripped.push(track.uuid);
+                    kept -= 1;
+                }
+            }
+        }
         if job.stop() != Stop::Run {
             return Err(CommandError::Refused("repair stopped before routing".into()));
         }
@@ -172,7 +199,7 @@ impl Scope {
         }))
     }
 
-    fn cut_edges(&self, before: &Board, after: &Board) -> Vec<UnconnectedEdge> {
+    pub(super) fn add_cut_edges(&self, before: &Board, after: &Board, connectivity: &ConnectivityData, edges: &mut Vec<UnconnectedEdge>) {
         let removed: HashSet<_> = self.ripped.iter().copied().collect();
         let mut cuts = HashSet::new();
         for item in before.tracks.iter().filter(|item| removed.contains(&item.uuid())) {
@@ -192,21 +219,36 @@ impl Scope {
                 }
             }
         }
-        ends.into_iter()
-            .filter_map(|(net, ends)| {
-                let [(source, source_pos), (target, target_pos)] = ends.as_slice() else {
-                    return None;
+        for (net, ends) in ends {
+            let [(source, source_pos), (target, target_pos)] = ends.as_slice() else { continue };
+            if source == target || source_pos == target_pos {
+                continue;
+            }
+            let mut existing = edges.iter().filter(|edge| edge.net == net);
+            if let Some(edge) = existing.next() {
+                let anchor = match (edge.source, edge.target) {
+                    (ItemRef::Pad { .. }, ItemRef::Track(_)) => (edge.target, edge.target_pos),
+                    (ItemRef::Track(_), ItemRef::Pad { .. }) => (edge.source, edge.source_pos),
+                    _ => continue,
                 };
-                (source != target && source_pos != target_pos).then_some(UnconnectedEdge {
-                    net,
-                    source: *source,
-                    target: *target,
-                    source_pos: *source_pos,
-                    target_pos: *target_pos,
-                    visible: true,
-                })
-            })
-            .collect()
+                if self.conflicts_only || existing.next().is_some() || !ends.contains(&anchor)
+                    || !self.region.contains(edge.source_pos) || !self.region.contains(edge.target_pos)
+                    || !ends.iter().all(|&(item, point)| connectivity.test_track_endpoint_dangling(after, item, true) == Some(point))
+                {
+                    continue;
+                }
+            } else if !self.conflicts_only {
+                continue;
+            }
+            edges.push(UnconnectedEdge {
+                net,
+                source: *source,
+                target: *target,
+                source_pos: *source_pos,
+                target_pos: *target_pos,
+                visible: true,
+            });
+        }
     }
 
     pub(super) fn report(&self) -> Value {
@@ -287,12 +329,8 @@ pub(super) fn prepare(
         board
     };
     let (base, prepared) = planes::prepare(source, inputs, job).map_err(CommandError::Refused)?;
-    let cuts = scope
-        .as_ref()
-        .filter(|scope| scope.conflicts_only && !scope.ripped.is_empty())
-        .map(|scope| scope.cut_edges(board, &base))
-        .unwrap_or_default();
-    let mut plan = Plan::read_with_cuts(&base, file, args, cuts)?;
+    let repair = scope.as_ref().filter(|scope| !scope.ripped.is_empty()).map(|scope| (scope, board));
+    let mut plan = Plan::read_with_cuts(&base, file, args, repair)?;
     plan.prepared = prepared;
     plan.set_intent(&base, intent);
     if let Some(scope) = scope {
