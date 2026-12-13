@@ -2,6 +2,14 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 02:04 UTC · Combined verification
+
+109 of 165 merged. Detached base `0869b0b0c` integrates 12 U-2 and four O-L packages plus L3 tooling. PC snapshot `676389ce5` has the same Git tree. Its diagnostic build succeeded. I opened the simulated import failure and the run comparison failure in regular, narrow and split views. Details hides the internal string and the import notice offers Retry. The wording check found two further raw errors. `cf90a56ef` addresses the setup report. O-L is fixing demo copy errors and the distinction between a real installed example, a link to one and a path with a parent component. Repeat the checks on the restored build before merging.
+
+The root job on app1 logs to `~/kelvin-build/release-exec/studio/pc-ol.log`. Keep the two Intel 3D results separate pending the shader comparison. Verify the restored suite on the next corrected tree with the O-L filesystem cases. T-C has app1 after root for the hard-link and preset cases. Its dry merge must keep the fab preset and copy controls, existing keymap import, Gerber empty scene and both footprint wizard scenes. U-3 on app2 owns the wide Preferences crash and the via and layer pictures. Preserve the setting for vias only, with unchanged file and print output.
+
+R-1 holds eng. Its S10a/c branch includes unverified R-2 changes. R-2 owns the router seat. All three Byte0 repeats accepted nine initial single paths and retained only one of nine with no added DRC. The board import regenerated 32 hidden field IDs. Reuse a frozen stripped input per scenario across repetitions, first repetition included. Keep raw input and output hashes, verify each scratch copy and report import variance separately. No change to the port, thresholds or prior results.
+
 ## 2026-12-13 01:29 UTC · Controls and router measurements
 
 109 of 165 merged on `v02`. The detached base at `74dad63e5` carries U-2 batches 2 and 3 and the S5b measurement clarification. Keep the 12 additional U-2 packages out of the count until the combined checks pass. The integration removes the unused MONO_STRONG style. Restore it with the U-3 consumers in the simulator and probe. The PC run script is `~/kelvin-build/release-exec/studio/all.sh`. Run on seat-eng after R-1, then return the seat for the three router repairs. The first build is diagnostic. Use the restored build for verification.
