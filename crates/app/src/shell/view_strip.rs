@@ -12,8 +12,7 @@ pub fn buttons(s: &State, key: &'static str, editor: ToolbarEditor, glyph: &dyn 
     slot_buttons(s, key, toolbar_config::slots(s, editor), glyph, running, mark)
 }
 
-pub(super) fn fit_slots(s: &State, editor: ToolbarEditor, room: &mut f32) -> (Vec<Slot>, Vec<Action>) {
-    let mut slots = toolbar_config::slots(s, editor);
+pub(super) fn fit_slots(s: &State, mut slots: Vec<Slot>, room: &mut f32) -> (Vec<Slot>, Vec<Action>) {
     let cut = slots.iter().position(|slot| {
         *room -= match slot {
             Slot::Action(_) => toolbar_button(s) + 2.0,
@@ -61,9 +60,14 @@ fn slot_buttons(s: &State, key: &'static str, slots: Vec<Slot>, glyph: &dyn Fn(A
 
 fn strip(s: &State, width: f32, key: &'static str, editor: ToolbarEditor, glyph: fn(Action) -> Option<&'static Icon>) -> El {
     let size = toolbar_button(s);
+    let slots = toolbar_config::slots(s, editor);
+    let running = |action| menubar::checked(s, action) == Some(true);
     let mut room = width - 16.0 - size;
-    let (slots, hidden) = fit_slots(s, editor, &mut room);
-    let mut items = slot_buttons(s, key, slots, &glyph, &|action| menubar::checked(s, action) == Some(true), &|_| None);
+    if slots.iter().any(|slot| matches!(slot, Slot::Action(action) if running(*action))) {
+        room -= super::chrome::TOOL_CHIP_MAX + 2.0;
+    }
+    let (slots, hidden) = fit_slots(s, slots, &mut room);
+    let mut items = slot_buttons(s, key, slots, &glyph, &running, &|_| None);
     if !hidden.is_empty() {
         const MORE: &str = "viewer-tools-more";
         let open = s.palette.menu.as_ref().is_some_and(|menu| menu.anchor == Some(MORE));

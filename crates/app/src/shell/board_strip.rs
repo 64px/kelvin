@@ -5,7 +5,7 @@ use super::icons;
 use super::keymap::Action;
 use super::palette;
 use super::tools;
-use super::toolbar_config::{Slot, ToolbarEditor};
+use super::toolbar_config::{self, Slot, ToolbarEditor};
 use super::{State, View, frame};
 use crate::theme::space;
 
@@ -237,14 +237,14 @@ fn strip(s: &State, width: f32) -> Option<El> {
     items.push(select);
     let mut chipped = running.is_none();
     let editor = if footprint { ToolbarEditor::Footprint } else { ToolbarEditor::Board };
-    let mut room = width - 24.0 - 2.0 * size;
-    let (slots, hidden) = super::view_strip::fit_slots(s, editor, &mut room);
+    let mut room = width - 26.0 - 2.0 * size - if running.is_none() { 60.0 } else { super::chrome::TOOL_CHIP_MAX };
+    let (slots, hidden) = super::view_strip::fit_slots(s, toolbar_config::slots(s, editor), &mut room);
     for (i, slot) in slots.into_iter().enumerate() {
         match slot {
             Slot::Gap => items.push(el().key(format!("board-tools-gap-{i}")).w(1.0).h(16.0).mx(3.0).fill(c.edge)),
             Slot::Spacer(width) => items.push(el().key(format!("board-tools-space-{i}")).w(width.max(0) as f32).h(1.0)),
             Slot::Action(action) => {
-                if running == Some(action) {
+                if !chipped && running == Some(action) {
                     items.push(tool_chip(c, "board-tool-chip".into(), &s.action_name(action)));
                     chipped = true;
                 }

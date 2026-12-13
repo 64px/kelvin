@@ -127,7 +127,7 @@ fn strip(s: &State, free_w: f32) -> Option<El> {
             .help_keys(s.keymap.caps(action))
             .on_press(move |s: &mut State| s.run(action))
     };
-    let room = free_w;
+    let room = free_w - if running.is_none() { 60.0 } else { super::chrome::TOOL_CHIP_MAX };
     let fits = if room >= FULL_WIDTH * size / 28.0 { usize::MAX } else { (((room - 8.0) / (size + 2.0)).floor() as usize).max(8) - 6 };
     let mut items: Vec<El> = Vec::new();
     let mut chipped = false;
