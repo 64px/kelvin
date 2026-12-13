@@ -155,3 +155,10 @@ The [baseline](../release/router-bench-baseline.jsonl) used an optimised build o
 
 - S10a/c focused proof ready. Source order above. run7.log, extra.log and diagnose.log. Reviewed stopped panel and four markers. The combined ledger now reads both diag.complete 1 and diag.fix_true 1. Preserved all T1 failures. Records in done/R1-S10a.md and done/R1-S10c.md.
 - S10b repair-1213-021034 mutations 3 failed as expected in 245.16 s. Healthy net rerouted, ignored lock ripped one track, expanded Pic refused a broken replacement. Restored 2 passed, 1 failed in 1.29 s. Pic refused to replace removed copper despite an empty failure list. No benchmark attempted. Running a scoped trace on seat-eng. Preserve pending S11a work and repair tests.
+
+### 13 Dec 02:23 UTC, eng disk hold
+
+- Returned seat-eng at the end of repair-1213-021928. Root ordered a C disk hold at 02:17 and an eng cache trim at 02:19. No jobs left. Check the inbox at handoff. Do not reacquire until root releases eng. No alternate seats.
+- Trace in corpus/cache/r1b6/diagnose.log. Zero opens before and after removing two colliding Pic tracks. Fixed the empty replacement refusal in cbc3dd3c0f291fe9874f06c26a1475599faa5ab1. See done/R1-S10b.md. No measurements after this change. Pending tests in core/repair_tests.rs and its module declaration. Keep them.
+- Next after release check free space with PC_SEAT=seat-eng ~/kelvin-build/pc-sh int-R-1 --peek 'df -m /c |tail -1'. Run PC_SEAT=seat-eng ~/kelvin-build/pc-sh int-R-1 "$(cat corpus/cache/r1b6/repair2.sh)" >corpus/cache/r1b6/repair2.log 2>&1. Script isolates cbc3dd3c0 and the two test edits. Check red, green, bench and ledger. Use corpus/cache/r1b6/repair-summary.py on the results JSONL. Only six paired comparisons. Preserve other runs.
+- S11a is in the checkout, separate from S10b. See done/R1-S11a.md. Do not rerun s11/install.py. The draft and parked states now restore reports together with previews. The documentation covers all 29 arguments. Run contract-proof.sh on the full snapshot after S10b. No test commit before real mutations. All PC checks pending for S11a. No Stage B approval.
