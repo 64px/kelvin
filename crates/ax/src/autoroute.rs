@@ -211,6 +211,9 @@ mod tests {
 	(net 3 "B")
 	(gr_rect (start 100 96) (end 140 130) (stroke (width 0.05) (type default)) (fill no) (layer "Edge.Cuts") (uuid "11111111-1111-1111-1111-111111111401"))
 	(zone (net "GND") (layer "F.Cu") (uuid "11111111-1111-1111-1111-111111111402") (hatch edge 0.5) (connect_pads yes (clearance 0.2)) (min_thickness 0.2) (filled_areas_thickness no) (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.3)) (polygon (pts (xy 100 100) (xy 120 100) (xy 120 110) (xy 100 110))))
+	(zone (net "") (layer "F.Cu") (uuid "11111111-1111-1111-1111-111111111403") (hatch edge 0.5)
+        (keepout (tracks not_allowed) (vias not_allowed) (pads allowed) (copperpour allowed) (footprints allowed))
+        (polygon (pts (xy 108 111) (xy 112 111) (xy 112 113) (xy 108 113))))
 	(footprint "P" (layer "F.Cu") (uuid "22222222-0000-4000-8000-000000000001") (at 103 105)
 		(property "Reference" "U1" (at 0 0 0) (layer "F.SilkS") (uuid "33333333-0000-4000-8000-000000000001"))
 		(pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "GND") (uuid "22222222-0000-4000-8000-000000000002")))
@@ -246,11 +249,26 @@ mod tests {
     #[test]
     fn an_autorouted_board_is_saved_with_a_backup_and_reports_what_stayed_open() {
         let file = board("autoroute-cli-save");
+        std::fs::write(file.with_extension("kicad_pro"), "{}").unwrap();
         let outcome = run(&words(&file, &["--net", "A", "--net", "B", "--no-vias", "--max-seconds", "30"]));
         assert_eq!(outcome.code, 0, "{}{}", outcome.stdout, outcome.stderr);
         assert!(outcome.stdout.contains("routed 1 of 2"), "{}", outcome.stdout);
         assert!(outcome.stdout.contains("  A  "), "{}", outcome.stdout);
         let saved = std::fs::read_to_string(&file).unwrap();
+        let dir = file.parent().unwrap();
+        let backups = dir.join("b-backups");
+        let original = if backups.is_dir() {
+            let archive = std::fs::read_dir(backups).unwrap().map(|e| e.unwrap().path())
+                .find(|p| p.extension().is_some_and(|ext| ext == "zip")).unwrap();
+            kelvin_engine::gerber::zip_entries(&std::fs::read(archive).unwrap()).unwrap().into_iter()
+                .find(|entry| entry.name == "b.kicad_pcb").unwrap().data
+        } else {
+            let show = std::process::Command::new("git").arg("-C").arg(dir.join(".history"))
+                .args(["show", "Save_before-kelvin_1:b.kicad_pcb"]).output().unwrap();
+            assert!(show.status.success(), "{}", String::from_utf8_lossy(&show.stderr));
+            show.stdout
+        };
+        assert_eq!(original, BOARD.as_bytes());
         assert_ne!(saved, BOARD, "the routed track was saved");
         assert!(saved.contains("(segment"), "{saved}");
         std::fs::remove_dir_all(file.parent().unwrap()).unwrap();
