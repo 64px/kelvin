@@ -11,3 +11,4 @@ Unsure about: the bridge trial moves the existing path to the opposite layer. It
 Lead's verdict: open.
 
 ff3b3f9e2 measures bends by the score's 0.5 to 179.5 degree rule. Subdividing a collinear run does not make it a candidate. Tests pending.
+b8898d50f. r2-dfm-red.log exposed the length, bevel, branch and bridge mutations. For shortcut rollback, an unanchored track could inherit the crossing via's net. Anchoring the source to an A pad and making the B via free reproduces the actual short. Removing the window rejection then failed in r2-dfm-guards-red.log. Restored r2-dfm-guards-green.log passed 28/28.

@@ -11,3 +11,4 @@ Unsure about: cost on large boards, coverage of mixed-width branches, and geomet
 Lead's verdict: open.
 
 ff3b3f9e2 adds tried, applied, undone and median ratios before and after on eligible nets. Protects other connections at a via and pads approached by a margin edit. No result yet.
+b8898d50f. Margin step, split, silk penalty and pad ban mutations failed in r2-dfm-red.log and r2-dfm-guards-red.log. Restored r2-dfm-guards-green.log passed 28/28. The silk via moved both legs to the nearest 0.1 mm grid site. The pad centre remained forbidden.

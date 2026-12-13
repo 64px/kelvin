@@ -22,3 +22,4 @@ Wrong or missing mates dev 78/170, holdout 190/298. False hard classifications d
 
 d40a55cbf reports per-source counts, wrong hard roles, no-connect and single-pad counts, and separates missing, incorrect and asymmetric pair mates. Omitted covered signals have source implicit_signal. Gate and denominator unchanged.
 6e69815e0 adds pad-evaluated DRU pair and timing cues, class geometry, distinct crystal pins and one-hop series paths. Skew wins over the interface estimate. No re-score yet. Name-only clocks still score 0.55, below the written 0.60 floor. No label changes.
+1be3e4c3e and b8898d50f. DRU skew of 0.125 mm, series endpoints, a power-good signal and a power_out switch node failed under mutations and passed restored. The restored 28/28 includes the VME paging test. No new split result yet.
