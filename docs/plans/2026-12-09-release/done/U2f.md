@@ -19,3 +19,5 @@ Deviations from the package: kept the HTML and table-cell decoders because they 
 Unsure about: reconcile the two KEEP lines in shell/workspace/mod.rs and shell/zone_fill.rs that use say on int/U-2 and toast here. Keep U2a field styling and the U2f suffixes when resolving shared view edits.
 Check round trips for the two stored nets /VPP/MCLR and /VPP{slash}MCLR with identical labels, mil and inch zone areas, plot widths and preference values.
 Lead's verdict: pending U-2 batch.
+
+PC snapshot d1b2a377f. Swapping the length and angle formatters and bypassing net decoding failed all three corresponding tests. Restoring the source passed the 54 focused app checks. Five temporary probes passed. They distinguished the two raw names behind /VPP/MCLR, applied nonzero offsets and reopened both move dialogs at zero, read and halved a square inch in mils and inches, and round-tripped the preference and plot widths in mm, mils and inches. The two workspace and zone fill exceptions now follow say.

@@ -16,3 +16,5 @@ Deviations from the package: W4B uses Action. Capture offers Retry. Other sites 
 Deviations from the package: job_title uses the engine description and returns String. Unknown item kinds borrow their input. The standalone proposal retains decisions when no waiting agent bar is visible.
 Unsure about: Verify help access and wrapping at smaller sizes, general job and plugin messages, and the state size budget after adding details. The scanner cannot establish coverage of dynamic fallbacks.
 Lead's verdict: pending U-2
+
+On PC snapshot d1b2a377f both deliberate changes failed their respective tests. The cause exposed the full path and the global label appeared as local. Restoring both passed the pooled app run, 54 passed and 0 failed.

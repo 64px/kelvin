@@ -12,3 +12,5 @@ Batch scenes: hotkeys, hotkeys-changed, hotkeys-conflict, kicad-keys, preference
 Deviations from the package: The grid preferences had no separate keys column. They now draw the current keycaps alongside the plain labels. Static preferences call const platform helpers. U3b moves the modifier budget from theme-check to words as specified.
 Unsure about: Check grid label widths on both platforms and the binding shown after reassignment.
 Lead's verdict: pending U-2
+
+PC snapshot d1b2a377f passed the drawing sheet grid, macOS glyph and conflicting binding tests in the 54 focused checks. The available host runs Windows. No Mac screenshots.
