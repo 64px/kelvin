@@ -112,7 +112,8 @@ pub(super) fn infer(design: &Design, inputs: &RouterInputs, board: &Board, rails
     let direct = endpoints.clone();
     for (f, fp) in board.footprints.iter().enumerate() {
         let [a, b] = fp.pads.as_slice() else { continue };
-        if !(matches!(parts.class[f], Class::Passive | Class::Capacitor) || fp.reference().trim_end_matches(|c: char| c.is_ascii_digit()) == "R")
+        if a.number.is_empty() || b.number.is_empty() || a.number == b.number || a.net == b.net
+            || !(matches!(parts.class[f], Class::Passive | Class::Capacitor) || fp.reference().trim_end_matches(|c: char| c.is_ascii_digit()) == "R")
             || [a, b]
                 .iter()
                 .any(|p| p.net <= 0 || rails.rail(p.net) != Rail::Signal || ground_named(board.net_name(p.net)))
@@ -161,9 +162,10 @@ pub(super) fn infer(design: &Design, inputs: &RouterInputs, board: &Board, rails
         let symbol = rails.symbols.contains_key(&unescape_string(name)) || rails.symbols.contains_key(name);
         let zone = zones.contains(&net);
         let common = |other: usize| endpoints[index].intersection(&endpoints[other]).take(2).count() == 2;
-        let (polarity, complement, _) = match_dp_suffix(name);
+        let (polarity, complement, base) = match_dp_suffix(name);
+        let marked = base.ends_with('_') || name[base.len()..].starts_with(['+', '-']) || limit_of(interface_of(name)).is_some();
         let mate = names.get(complement.as_str()).copied().filter(|&id| {
-            polarity != 0 && (common(id) || pair_class || pair_rule.is_some() && cues.get(&(id as i32)).and_then(|cue| cue.pair.as_ref()).is_some())
+            polarity != 0 && (pair_class || pair_rule.is_some() && cues.get(&(id as i32)).and_then(|cue| cue.pair.as_ref()).is_some() || marked && common(id))
         });
         let mut row = NetIntent {
             net,
