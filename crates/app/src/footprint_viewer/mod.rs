@@ -2,6 +2,7 @@
 // ClickOnFootprintList, SelectAndViewFootprint, AddFootprintToPCB, OnCharHook) in Kelvin's look.
 
 use crate::shell::feedback::Kind;
+use crate::shell::model::{length, length_text};
 
 pub mod scenes;
 pub mod view;
@@ -329,13 +330,14 @@ impl State {
         let seg = |scene: &mut Scene, a: V2, b: V2| {
             scene.insert(layer, &Shape::Segment { a, b, width: pen });
         };
+        let units = self.doc.cursor.units;
         let mut below = Vec::new();
         if let Some(body) = body {
             let y = outer.bottom() + gap;
             seg(&mut shown.scene, V2::new(body.left(), y), V2::new(body.right(), y));
             seg(&mut shown.scene, V2::new(body.left(), y - tick), V2::new(body.left(), y + tick));
             seg(&mut shown.scene, V2::new(body.right(), y - tick), V2::new(body.right(), y + tick));
-            below.push(format!("{:.2} x {:.2} mm", body.width() as f64 / 1e6, body.height() as f64 / 1e6));
+            below.push(format!("{} × {}", length(i64::from(body.width()), units).0, length_text(i64::from(body.height()), units)));
         }
         match pitch {
             Some((a, b, dist)) if a.y == b.y => {
@@ -343,16 +345,16 @@ impl State {
                 seg(&mut shown.scene, V2::new(a.x, y), V2::new(b.x, y));
                 seg(&mut shown.scene, V2::new(a.x, y - tick), V2::new(a.x, y + tick));
                 seg(&mut shown.scene, V2::new(b.x, y - tick), V2::new(b.x, y + tick));
-                dim_text(&mut shown.scene, layer, &format!("{:.2} mm", dist / 1e6), V2::new((a.x + b.x) / 2, y - text_h), text_h);
+                dim_text(&mut shown.scene, layer, &length_text(dist.round() as i64, units), V2::new((a.x + b.x) / 2, y - text_h), text_h);
             }
             Some((a, b, dist)) if a.x == b.x => {
                 let x = outer.left() - gap;
                 seg(&mut shown.scene, V2::new(x, a.y), V2::new(x, b.y));
                 seg(&mut shown.scene, V2::new(x - tick, a.y), V2::new(x + tick, a.y));
                 seg(&mut shown.scene, V2::new(x - tick, b.y), V2::new(x + tick, b.y));
-                dim_text(&mut shown.scene, layer, &format!("{:.2} mm", dist / 1e6), V2::new(x - px(32.0), (a.y + b.y) / 2), text_h);
+                dim_text(&mut shown.scene, layer, &length_text(dist.round() as i64, units), V2::new(x - px(32.0), (a.y + b.y) / 2), text_h);
             }
-            Some((_, _, dist)) => below.push(format!("pitch {:.2} mm", dist / 1e6)),
+            Some((_, _, dist)) => below.push(format!("pitch {}", length_text(dist.round() as i64, units))),
             None => {}
         }
         if !below.is_empty() {
