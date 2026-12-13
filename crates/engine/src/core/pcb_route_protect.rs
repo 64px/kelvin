@@ -23,7 +23,9 @@ fn regions(args: &Args, key: &str) -> Result<Vec<Box2I>, CommandError> {
         let [x1,y1,x2,y2] = row.as_array().ok_or_else(invalid)?.as_slice() else { return Err(invalid()) };
         let coord = |v: &serde_json::Value| v.as_f64().filter(|n| (n * 1e6).abs() <= i32::MAX as f64).map(mm_to_iu).ok_or_else(invalid);
         let mut bbox = Box2I::default();
-        bbox.compute(&[V2::new(coord(x1)?, coord(y1)?), V2::new(coord(x2)?, coord(y2)?)]);
+        bbox.set_origin(V2::new(coord(x1)?, coord(y1)?));
+        bbox.set_end(V2::new(coord(x2)?, coord(y2)?));
+        bbox.normalize();
         Ok(bbox)
     }).collect()
 }
@@ -75,7 +77,9 @@ impl Protect {
                 BoardChange::MoveFootprint { .. } => return false,
             }
         }
-        any && self.keep.iter().any(|region| region.contains_box(&bounds))
+        any && self.keep.iter().any(|region| {
+            region.left() <= bounds.left() && region.top() <= bounds.top() && region.right() >= bounds.right() && region.bottom() >= bounds.bottom()
+        })
     }
 
     fn movable(&self, board: &Board, item: &BoardTrack) -> bool {

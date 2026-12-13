@@ -27,7 +27,7 @@ pub(crate) mod strip;
 const USAGE: &str = "usage: route-bench whole|partial|synthetic [--set small|medium|large|xl|stop|nudge]... [--row NAME] [--board SUBSTRING] [--repeat N] [--timeout SECONDS] [--args JSON] [--direction-factor N] [--turn-factor N] [--shove-first] [--cancel-after S] [--discard-after S] [--keep DIR] [--out-dir DIR] [--no-kicad-drc] [--determinism] [--threads N] [--require-release]
        route-bench check|record --stage A|B --from RUN.jsonl [--ledger FILE] [--close]
        route-bench check-ledger --base REV [--ledger FILE]
-       route-bench --probe refill|area --board SLUG
+       route-bench --probe refill|area|protect --board SLUG
        route-bench intent-truth (--board SLUG | --split SPLIT) [--sample-labels COUNT --seed N]
        route-bench compare A.jsonl B.jsonl [--board SUBSTRING]";
 
@@ -343,11 +343,14 @@ fn ledger_command(command: &str, rest: &[&str]) -> Result<bool, String> {
     for row in &report.overclaimed {
         println!("overclaim: {row} claims connections that KiCad still counts as open");
     }
+    for row in &report.changed_copper {
+        println!("copper mismatch: {row} changed protected copper or wrote a different subset");
+    }
     if command == "record" {
         let raised = ledger.record(&runs, stage);
         fs::write(&file, ledger.format()).map_err(|e| format!("write {}: {e}", file.display()))?;
         println!("record: {raised} last_green values raised in {}", file.display());
-        return Ok(report.overclaimed.is_empty());
+        return Ok(report.overclaimed.is_empty() && report.changed_copper.is_empty());
     }
     let count = |state| report.verdicts.iter().filter(|v| v.state == state).count();
     println!("check: {} green, {} red, {} n/a, {} indicative", count(State::Green), count(State::Red), count(State::NotMeasured), count(State::Indicative));

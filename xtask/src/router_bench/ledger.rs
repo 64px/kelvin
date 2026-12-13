@@ -73,11 +73,12 @@ pub(super) struct Verdict {
 pub(super) struct Report {
     pub verdicts: Vec<Verdict>,
     pub overclaimed: Vec<String>,
+    pub changed_copper: Vec<String>,
 }
 
 impl Report {
     pub(super) fn fails(&self, close: bool) -> bool {
-        !self.overclaimed.is_empty() || self.verdicts.iter().any(|v| (v.state == State::Red && v.was_green) || (close && matches!(v.state, State::Red | State::NotMeasured | State::Indicative)))
+        !self.overclaimed.is_empty() || !self.changed_copper.is_empty() || self.verdicts.iter().any(|v| (v.state == State::Red && v.was_green) || (close && matches!(v.state, State::Red | State::NotMeasured | State::Indicative)))
     }
 }
 
@@ -169,6 +170,13 @@ impl Ledger {
 
     pub(super) fn check(&self, runs: &[Value], stage: Stage) -> Report {
         let overclaimed: BTreeMap<&str, ()> = runs.iter().filter(|run| run["overclaim"].as_u64().is_some_and(|n| n > 0)).filter_map(|run| Some((run["identity"]["row"].as_str()?, ()))).collect();
+        let changed_copper: std::collections::BTreeSet<_> = runs.iter().filter_map(|run| {
+            let args = &run["identity"]["args"];
+            let unlocked = args["shove"] == true || ["unlock_nets", "unlock_regions_mm"].iter().any(|key| args[*key].as_array().is_some_and(|items| !items.is_empty()));
+            let changed = |name: &str| run["existing"][name].as_u64().is_some_and(|count| count > 0);
+            let failed = (!unlocked && changed("existing_changed")) || changed("existing_copper_changed") || changed("rerun_changes_kept") || run["existing"]["partial_equals_manual"] == false;
+            run["identity"]["row"].as_str().filter(|_| failed)
+        }).collect();
         let verdicts = self
             .lines()
             .filter_map(|line| {
@@ -178,7 +186,7 @@ impl Ledger {
                 let designer = designer_value(runs, row, &line.cells[1]).or_else(|| filled(&line.cells[6]).and_then(|cell| cell.parse().ok()));
                 let uncalibrated = is_quality(&line.cells[1]) && matches!((designer, target.parse::<f64>()), (Some(value), Ok(bound)) if !line.holds(value, bound));
                 let quiet = runs.iter().filter(|run| run["identity"]["row"].as_str() == Some(row)).all(|run| run["identity"]["quiet"].as_bool() == Some(true));
-                let state = if overclaimed.contains_key(row) {
+                let state = if overclaimed.contains_key(row) || changed_copper.contains(row) {
                     State::Red
                 } else if uncalibrated {
                     State::NotCalibrated
@@ -194,7 +202,7 @@ impl Ledger {
                 Some(Verdict { row_id: line.cells[0].clone(), state, measured, target: format!("{} {target}", line.cells[2]), was_green: filled(&line.cells[7]).is_some() })
             })
             .collect();
-        Report { verdicts, overclaimed: overclaimed.keys().map(|row| row.to_string()).collect() }
+        Report { verdicts, changed_copper: changed_copper.into_iter().map(str::to_owned).collect(), overclaimed: overclaimed.keys().map(|row| row.to_string()).collect() }
     }
 
     pub(super) fn record(&mut self, runs: &[Value], stage: Stage) -> usize {
