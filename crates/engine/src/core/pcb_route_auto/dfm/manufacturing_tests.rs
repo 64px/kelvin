@@ -35,16 +35,27 @@ fn two_parallel_tracks_at_the_minimum_gain_exactly_one_tenth_of_a_millimetre() {
 
 #[test]
 fn a_half_millimetre_entry_leaves_the_rest_of_the_wide_track_unchanged() {
-    let (engine, _) = on_disk(
+    let part = |n, x, other| format!(r#"
+        (footprint "R" (layer "F.Cu") (at {x} 100) (uuid "31876543-0000-4000-8000-0000000000{n}0")
+            (pad "1" smd rect (at 0 0) (size 0.6 0.6) (layers "F.Cu") (net "A") (uuid "31876543-0000-4000-8000-0000000000{n}1"))
+            (pad "2" smd rect (at 0 2) (size 0.6 0.6) (layers "F.Cu") (net "{other}") (uuid "31876543-0000-4000-8000-0000000000{n}2")))"#);
+    let (engine, file) = on_disk(
         "dfm-entry",
-        r#"
-        (segment (start 100 100)(end 108 100)(width 0.8)(layer "F.Cu")(net "A")(uuid "31876543-0000-4000-8000-000000000003"))"#,
+        &(part(1, 100, "C") + &part(2, 108, "B") + r#"
+        (segment (start 100 100)(end 108 100)(width 0.8)(layer "F.Cu")(net "A")(uuid "31876543-0000-4000-8000-000000000003"))
+        (segment (start 108 102)(end 112 102)(width 0.25)(layer "F.Cu")(net "B")(uuid "31876543-0000-4000-8000-000000000004"))"#),
         "",
         "{}",
     );
-    let board = engine.design().pcb();
-    let BoardTrack::Track(track) = &board.tracks[0] else { panic!() };
-    let (neck, trunk) = super::super::power::split_entry(track, track.end, 250_000, 500_000.0).unwrap();
+    let mut board = engine.design().pcb().clone();
+    board.footprints.sort_by_key(|f| f.pos.x);
+    let track = board.tracks.iter().find_map(|item| match item {
+        BoardTrack::Track(t) if t.width == 800_000 => Some(t),
+        _ => None,
+    }).unwrap();
+    let mut spec = Spec::read(&board, &file, None, None, &BTreeSet::from([track.net]), None);
+    let edit = small_parts::narrow(&board, track, &mut spec, &mut BTreeSet::new()).unwrap();
+    let [neck, trunk] = edit.tracks.as_slice() else { panic!() };
     assert_eq!((neck.start, neck.end, neck.width), (track.end, V2::new(107_500_000, 100_000_000), 250_000));
     assert_eq!((trunk.start, trunk.end, trunk.width, trunk.layer), (neck.end, track.start, 800_000, F_CU));
 }
@@ -108,4 +119,12 @@ fn a_silk_via_moves_both_legs_one_grid_step_outside_the_reference() {
     let ban = crate::core::pcb_route_limits::ViaBan::of(&board, &[], 600_000, 300_000, 0);
     assert!(!ban.clear(V2::new(104_000_000, 100_000_000)));
     assert!(ban.clear(V2::new(106_000_000, 100_000_000)));
+    let mut branched = board.clone();
+    branched.tracks.push(BoardTrack::Track(Track {
+        uuid: Kiid::NIL,
+        start: site + V2::new(-1_000_000, 390_000),
+        end: site + V2::new(1_000_000, 390_000),
+        ..legs[0].clone()
+    }));
+    assert!(keepouts::sites(&branched, &keepouts::Keepouts::new(&branched), via.unwrap(), &legs).is_empty());
 }

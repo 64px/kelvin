@@ -34,14 +34,14 @@ pub(super) fn narrow(board: &Board, track: &Track, spec: &mut Spec, asymmetric: 
             asymmetric.insert((part.reference().to_owned(), track.net));
             continue;
         }
-        let width = board
+        let Some(width) = board
             .tracks
             .iter()
             .filter_map(|t| match t {
                 BoardTrack::Track(t) if t.layer == layer && t.net == other.net && (t.start == other.pos || t.end == other.pos) => Some(t.width),
                 _ => None,
             })
-            .max()?;
+            .max() else { continue };
         let sizes = spec.sizes(track.net, layer, source.pos);
         let width = width.max(sizes.width);
         if sizes.explicit_width || i64::from(track.width) * 5 <= i64::from(width) * 6 {
