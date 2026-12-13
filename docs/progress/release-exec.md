@@ -2,6 +2,14 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 01:29 UTC · Controls and router measurements
+
+109 of 165 merged on `v02`. The detached base at `74dad63e5` carries U-2 batches 2 and 3 and the S5b measurement clarification. Keep the 12 additional U-2 packages out of the count until the combined checks pass. The integration removes the unused MONO_STRONG style. Restore it with the U-3 consumers in the simulator and probe. The PC run script is `~/kelvin-build/release-exec/studio/all.sh`. Run on seat-eng after R-1, then return the seat for the three router repairs. The first build is diagnostic. Use the restored build for verification.
+
+U-3 at `0ec6e914d` has the same first-run and agent merge as base. Its Windows checks continue. For O-L, regenerate the dry merge in `release-exec/studio/ol` from the latest tips before applying any resolutions. Keep both the benchmark host and the scene list, one proposal card in the focused pane, the AI visibility checks, error details and toast lifetime. O-L then T-C share app1.
+
+Router development and synthetic records at `b8898d50f` and `ba8e8312c` match in all 494 rows after excluding only latency. VME took 224.377 ms against 1,033.719 ms before indexing. This does not close the holdout. Sonde and PIC each have one GND zone and no supply plane. S5b must report the missing legs, with matched rail lengths separate from the unmeasurable two-plane ratio. No change to the release threshold.
+
 ## 2026-12-13 01:18 UTC · First run and agent checks
 
 109 of 165 packages merged. O2a, A9d and A7d include the repeatable import and the corrected review screenshot. The app and CLI reruns plus the other completed binaries give 4,527 passes, zero failures and 275 ignored. This count combines completed targets and the targeted table retest without counting repetitions. Windows stopped the original app test process with heap corruption. The 32 tests nearest the crash passed twice on that executable. The complete app rerun finished with one obsolete test expectation. The table test now opens the Syntax Help pane after typing, dismisses it with Escape and commits the draft. A deliberate break failed before the restored test passed. No cause is established. Keep the crash open for the next full suite and release gate.
@@ -470,49 +478,49 @@ State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (acc
 | U1e | U-1 | Ember | M | 4 | merged | U-1 6 | done/U1e.md |
 | U1c | U-1 | Ember | L | 5 | merged | U-1 7 | done/U1c.md |
 | U1d | U-1 | Ember | L | 6 | merged | U-1 8 | done/U1d.md |
-| U2a | U-2 | Ember | M | 4 | lane | | |
+| U2a | U-2 | Ember | M | 4 | lane |  | done/U2a.md at 25eef41c2 |
 | U2b | U-2 | Ember | M | 4 | merged | U-2 1 | done/U2b.md |
 | U2e | U-2 | Ember | M | 4 | merged | U-2 1 | done/U2e.md |
-| U2c | U-2 | Ember | S | 5 | lane | | |
-| U2d | U-2 | Ember | M | 5 | lane | | |
-| U2f | U-2 | Ember | M | 5 | lane | | done/U2f.md at f1ce6bbee |
-| U2g | U-2 | Ember | M | 5 | lane | | |
-| U2h | U-2 | Ember | M | 5 | lane | | |
-| U2i | U-2 | Ember | M | 5 | lane | | |
-| U2j | U-2 | Ember | M | 5 | lane | | |
+| U2c | U-2 | Ember | S | 5 | lane |  | done/U2c.md at 25eef41c2 |
+| U2d | U-2 | Ember | M | 5 | lane |  | done/U2d.md at 25eef41c2 |
+| U2f | U-2 | Ember | M | 5 | lane |  | done/U2f.md at 25eef41c2 |
+| U2g | U-2 | Ember | M | 5 | lane |  | done/U2g.md at 25eef41c2 |
+| U2h | U-2 | Ember | M | 5 | lane |  | done/U2h.md at 25eef41c2 |
+| U2i | U-2 | Ember | M | 5 | lane |  | done/U2i.md at 25eef41c2 |
+| U2j | U-2 | Ember | M | 5 | lane |  | done/U2j.md at 25eef41c2 |
 | U3a | U-2 | Ember | L | 6 | merged | U-2 1 | done/U3a.md |
-| U5 | U-2 | Ember | M | 6 | lane | | done/U5.md at 801d40d68 |
-| U3c | U-2 | Ember | M | 7 | lane | | done/U3c.md at 5bf2becb1 |
-| U3d | U-2 | Ember | S | 7 | lane | | done/U3d.md at 5bf2becb1 |
+| U5 | U-2 | Ember | M | 6 | lane |  | done/U5.md at 25eef41c2 |
+| U3c | U-2 | Ember | M | 7 | lane |  | done/U3c.md at 25eef41c2 |
+| U3d | U-2 | Ember | S | 7 | lane |  | done/U3d.md at 25eef41c2 |
 | U3e | U-2 | Ember | M | 7 | merged | U-2 1 | done/U3e.md |
-| U3b | U-2 | Ember | M | 8 | lane | | done/U3b.md at 5bf2becb1 |
+| U3b | U-2 | Ember | M | 8 | lane |  | done/U3b.md at 25eef41c2 |
 | U4a | U-3 | Ember | L | 4 | merged | U-3 1 | done/U4a.md |
 | U4b | U-3 | Ember | M | 4 | merged | U-3 1 | done/U4b.md (fit fix pending) |
-| U4j | U-3 | Ember | S | 4 | lane | | |
-| U4c1 | U-3 | Ember | L | 5 | lane | | |
-| U4d | U-3 | Ember | M | 5 | lane | | |
-| U4e | U-3 | Ember | M | 5 | lane | | |
-| U4f | U-3 | Ember | M | 5 | lane | | |
-| U4o | U-3 | Ember | M | 5 | lane | | |
-| U4c2 | U-3 | Ember | M | 6 | lane | | done/U4c2.md at 461c73ed4 |
-| U4c3 | U-3 | Ember | M | 6 | lane | | done/U4c3.md at d262c4e87 |
-| U4h | U-3 | Ember | S | 6 | lane | | done/U4h.md at 2a981695e |
-| U4i | U-3 | Ember | M | 6 | lane | | done/U4i.md at 38ce68a1e |
-| U4k1 | U-3 | Ember | L | 6 | lane | | done/U4k1.md at 59d94f661 |
-| U4l | U-3 | Ember | L | 6 | lane | | done/U4l.md at 50f999c39 |
-| U4k2 | U-3 | Ember | M | 7 | lane | | done/U4k2.md at d9b2f06b6 |
-| U4g | U-3 | Ember | M | 8 | lane | | done/U4g.md at a7070a46b |
-| U4m | U-3 | Ember | M | 8 | lane | | done/U4m.md at 5539cb7fa |
-| U4n | U-3 | Ember | M | 8 | lane | | done/U4n.md at 89382a8b4 |
+| U4j | U-3 | Ember | S | 4 | lane |  | done/U4j.md at 0ec6e914d |
+| U4c1 | U-3 | Ember | L | 5 | lane |  | done/U4c1.md at 0ec6e914d |
+| U4d | U-3 | Ember | M | 5 | lane |  | done/U4d.md at 0ec6e914d |
+| U4e | U-3 | Ember | M | 5 | lane |  | done/U4e.md at 0ec6e914d |
+| U4f | U-3 | Ember | M | 5 | lane |  | done/U4f.md at 0ec6e914d |
+| U4o | U-3 | Ember | M | 5 | lane |  | done/U4o.md at 0ec6e914d |
+| U4c2 | U-3 | Ember | M | 6 | lane |  | done/U4c2.md at 0ec6e914d |
+| U4c3 | U-3 | Ember | M | 6 | lane |  | done/U4c3.md at 0ec6e914d |
+| U4h | U-3 | Ember | S | 6 | lane |  | done/U4h.md at 0ec6e914d |
+| U4i | U-3 | Ember | M | 6 | lane |  | done/U4i.md at 0ec6e914d |
+| U4k1 | U-3 | Ember | L | 6 | lane |  | done/U4k1.md at 0ec6e914d |
+| U4l | U-3 | Ember | L | 6 | lane |  | done/U4l.md at 0ec6e914d |
+| U4k2 | U-3 | Ember | M | 7 | lane |  | done/U4k2.md at 0ec6e914d |
+| U4g | U-3 | Ember | M | 8 | lane |  | done/U4g.md at 0ec6e914d |
+| U4m | U-3 | Ember | M | 8 | lane |  | done/U4m.md at 0ec6e914d |
+| U4n | U-3 | Ember | M | 8 | lane |  | done/U4n.md at 0ec6e914d |
 | L1 | O-L | Ember | M | 1 | merged | O-L 1 | done/L1.md (its README edit left out: public text waits for 0.2.0) |
 | O1 | O-L | Sonnet | L | 1 | merged | O-L 1 | done/O1.md (deviation user.hotkeys copied: approved by the orchestrator, package default) |
 | O2a | O-L | Ember | L | 3 | merged | O-L 3 | done/O2a.md |
-| O2b | O-L | Ember | L | 4 | lane | | done/O2b.md at 66b4f0188 |
-| L3 | O-L | Ember | L | 5 | lane | | |
+| O2b | O-L | Ember | L | 4 | lane |  | done/O2b.md at 389b9fb0c |
+| L3 | O-L | Ember | L | 5 | lane |  | done/L3.md at 389b9fb0c |
 | O3a | O-L | Ember | M | 5 | merged | O-L 2 | done/O3a.md |
-| O3b | O-L | Ember | M | 5 | lane | | |
-| O3c | O-L | Ember | M | 6 | lane | | |
-| O3d | O-L | Ember | M | 6 | lane | | |
+| O3b | O-L | Ember | M | 5 | lane |  | done/O3b.md at 389b9fb0c |
+| O3c | O-L | Ember | M | 6 | lane |  | done/O3c.md at 389b9fb0c |
+| O3d | O-L | Ember | M | 6 | lane |  | done/O3d.md at 389b9fb0c |
 | L2 | O-L | owner | S | 7 | todo | | |
 | A1a | A-1 | Sonnet | L | 1 | merged | A-1 1 | done/A1a.md |
 | A1b | A-1 | Ember | L | 2 | merged | A-1 2 | done/A1b.md |
@@ -550,9 +558,9 @@ State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (acc
 | R0d | R-1 | Ember | S | 4 | partial | R-1 5 | done/R0d.md, stage B pending |
 | R0e | R-1 | Ember | M | 4 | merged | R-1 3 | done/R0e.md |
 | R0c | R-1 | Ember | L | 5 | merged | R-1 4 | done/R0c.md |
-| R1-S10a | R-1 | Sonnet | M | 8 | lane | | |
+| R1-S10a | R-1 | Sonnet | M | 8 | lane |  | done/R1-S10a.md at 755b23a40 |
 | R1-S10b | R-1 | Sonnet | M | 11 | todo | | |
-| R1-S10c | R-1 | Ember | M | 11 | todo | | |
+| R1-S10c | R-1 | Ember | M | 11 | lane |  | done/R1-S10c.md at 755b23a40 |
 | R1-S11a | R-1 | Ember | M | 12 | todo | | |
 | R1-S11b | R-1 | Ember | L | 13 | todo | | |
 | R1-S2a | R-2 | Sonnet | L | 1 | merged | R-2 1 | done/R1-S2a.md |
@@ -563,14 +571,14 @@ State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (acc
 | R1-S1a | R-2 | Sonnet | M | 4 | merged | R-2 3 | done/R1-S1a.md |
 | R1-gate | R-2 | Ember | S | 4 | merged | R-2 2 | done/R1-gate.md |
 | R1-S1b | R-2 | Sonnet | M | 5 | merged | R-2 4 | done/R1-S1b.md |
-| R1-S1c | R-2 | Sonnet | L | 6 | lane | R-2 5 held | done/R1-S1c.md at 09c1a90ac |
-| R1-S3a | R-2 | Sonnet | M | 7 | lane | R-2 5 held | done/R1-S3a.md at 09c1a90ac |
-| R1-S4a | R-2 | Sonnet | L | 7 | lane | | |
-| R1-S3b | R-2 | Sonnet | M | 8 | lane | | |
-| R1-S4b | R-2 | Ember | M | 8 | lane | | |
-| R1-S3c | R-2 | Sonnet | M | 9 | lane | | |
-| R1-X1 | R-2 | Sonnet | S | 9 | lane | | |
-| R1-S5a | R-2 | Sonnet | L | 10 | lane | | |
-| R1-S5b | R-2 | Ember | M | 11 | todo | | |
-| R1-S9a | R-2 | Sonnet | L | 11 | todo | | |
-| R1-S9b | R-2 | Ember | M | 12 | todo | | |
+| R1-S1c | R-2 | Sonnet | L | 6 | lane | R-2 5 held | done/R1-S1c.md at 19ac09384 |
+| R1-S3a | R-2 | Sonnet | M | 7 | lane | R-2 5 held | done/R1-S3a.md at 19ac09384 |
+| R1-S4a | R-2 | Sonnet | L | 7 | lane |  | done/R1-S4a.md at 19ac09384 |
+| R1-S3b | R-2 | Sonnet | M | 8 | lane |  | done/R1-S3b.md at 19ac09384 |
+| R1-S4b | R-2 | Ember | M | 8 | lane |  | done/R1-S4b.md at 19ac09384 |
+| R1-S3c | R-2 | Sonnet | M | 9 | lane |  | done/R1-S3c.md at 19ac09384 |
+| R1-X1 | R-2 | Sonnet | S | 9 | lane |  | done/R1-X1.md at 19ac09384 |
+| R1-S5a | R-2 | Sonnet | L | 10 | lane |  | done/R1-S5a.md at 19ac09384 |
+| R1-S5b | R-2 | Ember | M | 11 | lane |  | done/R1-S5b.md at 19ac09384 |
+| R1-S9a | R-2 | Sonnet | L | 11 | lane |  | done/R1-S9a.md at 19ac09384 |
+| R1-S9b | R-2 | Ember | M | 12 | lane |  | done/R1-S9b.md at 19ac09384 |
