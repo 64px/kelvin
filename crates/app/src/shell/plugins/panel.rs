@@ -369,7 +369,7 @@ fn file_name(path: &Path) -> String {
 }
 
 fn link(key: String, words: String, target: PathBuf, c: &Colors) -> El {
-    row()
+    row().w_full()
         .key(key)
         .h(space::ROW_H)
         .px(space::ROW_PAD)
@@ -382,7 +382,7 @@ fn link(key: String, words: String, target: PathBuf, c: &Colors) -> El {
         .role("button")
         .help(target.display().to_string())
         .on_press(move |_: &mut State| files::launch(&target))
-        .child(cut(text(words.clone()).font(ty::LABEL).color(c.accent), &words, Cut::Middle))
+        .child(Cut::Middle.text(words).font(ty::LABEL).color(c.accent).min_w(0.0).shrink())
 }
 
 fn written(found: &[PathBuf], c: &Colors) -> Option<El> {

@@ -291,7 +291,7 @@ const ACTION_BUTTONS: usize = 2;
 fn action_link(s: &State, action: ItemAction, reference: &str) -> El {
     let c = &s.theme.c;
     row().key(format!("inspector-{action:?}"))
-        .w((WIDTH - 8.0) / ACTIONS_PER_ROW as f32)
+        .w_frac(1.0 / ACTIONS_PER_ROW as f32)
         .h(space::ROW_H)
         .px(8.0)
         .items_center()
@@ -303,7 +303,7 @@ fn action_link(s: &State, action: ItemAction, reference: &str) -> El {
         .label(action.label())
         .help(action.help(reference))
         .on_press(move |s: &mut State| s.item_action(action))
-        .child(Cut::Tail.text(super::chrome::ellipsis(action.label())).font(ty::LABEL).color(c.ink))
+        .child(Cut::Tail.text(super::chrome::ellipsis(action.label())).font(ty::LABEL).color(c.ink).min_w(0.0).shrink())
 }
 
 fn stand_in_row(s: &State, note: &StandInNote, c: &Colors) -> El {
