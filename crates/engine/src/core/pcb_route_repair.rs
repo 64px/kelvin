@@ -324,6 +324,13 @@ pub(super) fn prepare(
         stripped = board.clone();
         let removed: HashSet<_> = scope.ripped.iter().copied().collect();
         stripped.tracks.retain(|item| !removed.contains(&item.uuid()));
+        if !removed.is_empty() {
+            for zone in &mut stripped.zones {
+                if !zone.is_rule_area && scope.region.intersects(&crate::pcb::board_bbox::zone_bbox(zone)) {
+                    zone.un_fill();
+                }
+            }
+        }
         &stripped
     } else {
         board

@@ -74,7 +74,7 @@ fn repairing_without_dfm_avoids_an_acute_tee_after_the_last_via() {
     repair_pic(json!({"moved":["U5"],"dfm":false}));
 }
 
-fn repair_pic(args: serde_json::Value) {
+fn moved_pic(dx: i32) -> (Engine, std::path::PathBuf) {
     let path = crate::test_ref::reference("kicad/demos/pic_programmer");
     let dir = crate::test_ref::scratch("repair-pic");
     for entry in std::fs::read_dir(path).unwrap() {
@@ -85,9 +85,39 @@ fn repair_pic(args: serde_json::Value) {
     }
     let mut engine = Engine::open(&dir.join("pic_programmer.kicad_pro")).unwrap();
     let id = engine.design().pcb().footprints.iter().find(|fp| fp.reference() == "U5").unwrap().uuid;
-    engine.apply_batch(&[call("item.move", json!({"ids":[id.to_string()],"dx":500_000}))]).unwrap();
+    engine.apply_batch(&[call("item.move", json!({"ids":[id.to_string()],"dx":dx}))]).unwrap();
+    (engine, dir)
+}
+
+#[test]
+#[ignore = "routes the pic_programmer corpus board"]
+fn a_repair_after_a_move_matches_a_repair_after_an_explicit_refill() {
+    let outcome = |refill| {
+        let (mut engine, dir) = moved_pic(2_000_000);
+        if refill {
+            engine.apply_batch(&[call("zone.fill", json!({}))]).unwrap();
+        }
+        let before = write_board(engine.design().pcb());
+        let repair = engine.apply_batch(&[call("board.autoroute", json!({"moved":["U5"],"dfm":false}))]);
+        let result = repair.map(|_| {
+            let tracks = engine.design().pcb().tracks.clone();
+            engine.undo().unwrap();
+            tracks
+        }).map_err(|error| error.to_string());
+        assert_eq!(write_board(engine.design().pcb()), before);
+        std::fs::remove_dir_all(dir).unwrap();
+        result
+    };
+    let raw = outcome(false);
+    let filled = outcome(true);
+    assert_eq!(raw.is_ok(), filled.is_ok(), "inconsistent repair after refill");
+    assert_eq!(raw, filled);
+}
+
+fn repair_pic(args: serde_json::Value) {
+    let (mut engine, dir) = moved_pic(500_000);
     let before = engine.design().pcb().clone();
-    let fp = before.footprints.iter().find(|fp| fp.uuid == id).unwrap();
+    let fp = before.footprints.iter().find(|fp| fp.reference() == "U5").unwrap();
     let mut region = footprint_bbox(&before, fp, false).unwrap();
     let halo = ((region.width() as f64).hypot(region.height() as f64) / 2.).round() as i32;
     region.inflate_by(halo.max(3_000_000));
