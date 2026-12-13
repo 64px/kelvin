@@ -2,6 +2,7 @@ use super::*;
 use crate::shell::feedback::Kind;
 
 mod stage;
+use stage::{close_up_3d, turned_3d};
 pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("default", |_| {}),
     ("window-focus", |s| s.ui.panels = false),
@@ -57,24 +58,12 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("pf-ux-notices", background_jobs::notices_scene),
     ("nets", stage::nets_scene),
     ("net-row-colors", stage::net_row_colors),
-    ("net-display-options", |s| {
-        s.set_view(View::Board);
-        s.appearance.tab = layers_panel::appearance::Tab::Nets;
-        s.appearance.net_display_open = true;
-        layers_panel::nets::pick_ratsnest(s, 1);
-    }),
+    ("net-display-options", stage::net_display_options),
     ("produce-pcb", plot_board::scenes::produce),
     ("report-html", crate::report_dialog::scenes::html),
     ("report-book", crate::report_dialog::scenes::book),
-    ("layer-menu", |s| {
-        s.set_view(View::Board);
-        layers_panel::layer_menu::open(s, [110.0, 172.0]);
-    }),
-    ("nets-filtered", |s| {
-        s.set_view(View::Board);
-        s.appearance.tab = layers_panel::appearance::Tab::Nets;
-        s.net_filter = TextEdit::new("v");
-    }),
+    ("layer-menu", stage::layer_menu),
+    ("nets-filtered", stage::nets_filtered),
     ("palette", |s| {
         s.ui.palette_open = true;
         s.ui.query = TextEdit::new("r1");

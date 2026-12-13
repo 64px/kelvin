@@ -19,18 +19,9 @@ mod block;
 pub(crate) mod board;
 mod clarify;
 mod courtyard;
-pub use courtyard::scene as courtyard_scene;
+pub use courtyard::{scene as courtyard_scene, take_courtyards};
 #[cfg(test)]
 pub use courtyard::conflicting_pair;
-
-pub fn take_courtyards(s: &mut State) -> bool {
-    if !courtyard::landed(s) {
-        return false;
-    }
-    edit::refresh_shades(s);
-    route::reshade(s);
-    true
-}
 mod draw;
 mod drill_origin;
 mod zoom_area;
@@ -121,8 +112,7 @@ pub use sheet_draw::Kind as SheetDrawKind;
 pub use symbol_draw::Kind as SymbolDrawKind;
 pub use filter::Row;
 pub use grid::Anchor;
-pub use select::lone_field as owner_of_field;
-pub use select::{Area, Lasso, Mode, Modifiers, Picked, select_poly};
+pub use select::{Area, Lasso, Mode, Modifiers, Picked, lone_field as owner_of_field, select_poly};
 pub use sheet::{SheetEditor, label_of as sheet_item_label};
 pub use symbol::SymbolEditor;
 
@@ -283,20 +273,7 @@ pub fn dispatch(s: &mut State, event: ToolEvent, tx: &mut Tx) -> bool {
 }
 
 pub fn primary(s: &mut State, d: &Drag, tx: &mut Tx) {
-    if s.ui.view == View::Board && s.tools.autoroute.review.as_ref().is_some_and(|r|r.drawing) {
-        match d.phase {
-            Phase::Down | Phase::Move => s.ui.marquee=Some([d.start_x,d.start_y,d.x,d.y]),
-            Phase::Up => {
-                s.ui.marquee=None;
-                if d.cancelled() {
-                    if let Some(review)=s.tools.autoroute.review.as_mut(){review.drawing=false;}
-                } else {
-                    let a=board::mirror(s,world(s,[d.start_x,d.start_y]));
-                    let b=board::mirror(s,world(s,[d.x,d.y]));
-                    autoroute_keep::select(s,a,b);
-                }
-            }
-        }
+    if autoroute_keep::drag(s, d) {
         return;
     }
     s.palette.alt_down = None;
@@ -442,9 +419,7 @@ fn on_moved(s: &mut State, point: [f32; 2], tx: &mut Tx) {
 }
 
 fn on_cancel(s: &mut State) {
-    if let Some(review)=s.tools.autoroute.review.as_mut().filter(|r|r.drawing){
-        review.drawing=false;
-        s.ui.marquee=None;
+    if autoroute_keep::cancel(s) {
         return;
     }
     if s.tools.select.clarify.is_some() || s.tools.select.lasso.is_some() {

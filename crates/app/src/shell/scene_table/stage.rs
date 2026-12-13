@@ -489,3 +489,38 @@ pub fn footprint_wizard_scene(s: &mut State, second_page: bool) {
     }
     palette::form::check(s);
 }
+
+pub(super) fn turned_3d(s: &mut State, actions: &[Action]) {
+    s.run(Action::View3d);
+    for &action in actions {
+        s.run(action);
+    }
+    for action in [Action::V3dRotateXccw, Action::V3dRotateXccw, Action::V3dRotateXccw, Action::V3dRotateZccw, Action::V3dRotateZccw] {
+        s.run(action);
+    }
+}
+
+pub(super) fn close_up_3d(s: &mut State) {
+    turned_3d(s, &[]);
+    for _ in 0..5 {
+        s.run(Action::ZoomIn);
+    }
+}
+
+pub(super) fn net_display_options(s: &mut State) {
+    s.set_view(View::Board);
+    s.appearance.tab = layers_panel::appearance::Tab::Nets;
+    s.appearance.net_display_open = true;
+    layers_panel::nets::pick_ratsnest(s, 1);
+}
+
+pub(super) fn layer_menu(s: &mut State) {
+    s.set_view(View::Board);
+    layers_panel::layer_menu::open(s, [110.0, 172.0]);
+}
+
+pub(super) fn nets_filtered(s: &mut State) {
+    s.set_view(View::Board);
+    s.appearance.tab = layers_panel::appearance::Tab::Nets;
+    s.net_filter = TextEdit::new("v");
+}

@@ -100,8 +100,13 @@ pub fn warm(s: &State) {
     }
 }
 
-pub fn landed(s: &State) -> bool {
-    s.tools.courtyards.landed.swap(false, Ordering::AcqRel) && s.tools.courtyards.wanted.get()
+pub fn take_courtyards(s: &mut State) -> bool {
+    if !s.tools.courtyards.landed.swap(false, Ordering::AcqRel) || !s.tools.courtyards.wanted.get() {
+        return false;
+    }
+    super::edit::refresh_shades(s);
+    super::route::reshade(s);
+    true
 }
 
 fn hatch_runs(mut shape: Shape, outlines: &[Vec<[f32; 2]>], lo: [f32; 2], hi: [f32; 2], color: rune::Color) -> Shape {

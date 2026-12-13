@@ -1,5 +1,6 @@
-use super::autoroute_panel;
-use crate::shell::{State, feedback::Kind};
+use super::{autoroute_panel, board, world};
+use rune::{Drag, Phase};
+use crate::shell::{State, View, feedback::Kind};
 use kelvin_engine::{
     core::Call,
     geom::{V2, box2::Box2I},
@@ -11,6 +12,30 @@ pub(super) fn arm(s: &mut State) {
         review.drawing = true;
         s.say(Kind::Info, "Keep area", "Drag a box around the routes to keep.");
     }
+}
+
+pub(super) fn cancel(s: &mut State) -> bool {
+    let Some(review) = s.tools.autoroute.review.as_mut().filter(|r| r.drawing) else { return false };
+    review.drawing = false;
+    s.ui.marquee = None;
+    true
+}
+
+pub(super) fn drag(s: &mut State, d: &Drag) -> bool {
+    if s.ui.view != View::Board || !s.tools.autoroute.review.as_ref().is_some_and(|r| r.drawing) {
+        return false;
+    }
+    match d.phase {
+        Phase::Down | Phase::Move => s.ui.marquee = Some([d.start_x, d.start_y, d.x, d.y]),
+        Phase::Up if d.cancelled() => return cancel(s),
+        Phase::Up => {
+            s.ui.marquee = None;
+            let from = board::mirror(s, world(s, [d.start_x, d.start_y]));
+            let to = board::mirror(s, world(s, [d.x, d.y]));
+            select(s, from, to);
+        }
+    }
+    true
 }
 
 pub(super) fn select(s: &mut State, from: V2, to: V2) {
@@ -38,7 +63,7 @@ pub(super) fn reroute(s: &mut State, retry: Option<(String, f64)>) {
     if !s.engine.as_mut().is_some_and(|engine| engine.hand_over_autorouted(review.done)) {
         return s.say(Kind::Refusal { near: None }, "Autoroute", "The board changed. Run again.");
     }
-    if let Err(error) = s.engine_apply(Call {
+    if !super::route::apply_autoroute(s, Call {
         command: "board.autoroute_accept".into(),
         args: accept,
     }) {
@@ -46,7 +71,7 @@ pub(super) fn reroute(s: &mut State, retry: Option<(String, f64)>) {
             review.done = done;
             s.tools.autoroute.review = Some(review);
         }
-        return s.say(Kind::Refusal { near: None }, "Not done", error);
+        return;
     }
     let mut options = s.tools.autoroute.options.clone();
     let mut nets = s.last_output["reroute_nets"].clone();

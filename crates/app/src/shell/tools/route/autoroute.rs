@@ -8,11 +8,23 @@ use kelvin_engine::core::job::{Job, Stop};
 use kelvin_engine::geom::V2;
 use serde_json::{Value, json};
 
-use super::super::Active;
-use super::super::autoroute_card;
+use super::super::{Active, autoroute_card, autoroute_keep, autoroute_panel, autoroute_repair, autoroute_review};
 use super::super::super::State;
 use super::{Route, advance};
 use crate::shell::feedback::Kind;
+
+pub(super) fn action(s: &mut State, action: super::Action) -> bool {
+    use super::Action;
+    match action {
+        Action::RepairMoved => autoroute_repair::start(s),
+        Action::KeepRouteArea if autoroute_review::open(s) => autoroute_keep::arm(s),
+        Action::KeepRoutes if autoroute_review::open(s) => autoroute_review::keep(s),
+        Action::DiscardRoutes if autoroute_review::open(s) => autoroute_review::discard(s),
+        Action::RouteAutoroute => autoroute_panel::open(s),
+        _ => return false,
+    }
+    true
+}
 
 pub struct AutorouteRun {
     pub(in crate::shell::tools) job: Arc<Job>,
@@ -118,8 +130,12 @@ pub fn take(s: &mut State) -> bool {
     true
 }
 
+pub(in crate::shell::tools) fn commit_routes(s: &mut State, call: Call) -> Result<bool, String> {
+    s.engine_apply(call).map(|edit| edit.is_some())
+}
+
 pub(in crate::shell::tools) fn apply_autoroute(s: &mut State, call: Call) -> bool {
-    match s.engine_apply(call) {
+    match commit_routes(s, call) {
         Ok(_) => true,
         Err(error) => {
             s.say(Kind::Refusal { near: None }, "Not done", error);

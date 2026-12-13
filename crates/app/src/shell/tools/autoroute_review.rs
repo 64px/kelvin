@@ -15,7 +15,7 @@ use rune_kit::glyphs;
 use serde_json::{Value, json};
 
 use super::autoroute_card;
-use super::autoroute_panel::{Pairs, connections_word, length_mm, mm_trim, routes_word, seconds_text};
+use super::autoroute_panel::{Pairs, connections_word, length_mm, mm_trim, mm_two, routes_word, seconds_text};
 use super::super::State;
 use super::super::View;
 use super::super::checks::panel_kit;
@@ -319,12 +319,14 @@ fn not_routed_section(s: &State, review: &AutorouteReview) -> Option<El> {
             let Some(failure) = autoroute_card::failure_of(entry) else { continue };
             let middle = format!("{} to {}", failure.from_name, failure.to_name);
             rows.push(open_row(s, format!("autoroute-not-routed-failed-{index}"), failure.net.clone(), middle, autoroute_card::why(&failure), false, fly_failed, index));
-            if let (Some(gap),Some(need))=(entry["gap_um"].as_f64(),entry["need_um"].as_f64()){
-                let blocker=entry["blocker"].as_str().unwrap_or("The channel");
-                rows.push(text(format!("{blocker} leaves {:.2} mm, needs {:.2} mm",gap/1000.,need/1000.)).px(8.0).font(ty::LABEL).color(s.theme.c.ink_muted).wrap());
+            if let (Some(gap), Some(need)) = (entry["gap_um"].as_f64(), entry["need_um"].as_f64()) {
+                let blocker = entry["blocker"].as_str().unwrap_or("The channel");
+                let gap = mm_two((gap * 1000.).round() as i64);
+                let need = mm_two((need * 1000.).round() as i64);
+                rows.push(text(format!("{blocker} leaves {gap} mm, needs {need} mm")).px(8.0).font(ty::LABEL).color(s.theme.c.ink).wrap());
             }
             if let Some(fix) = entry["fix"].as_str() {
-                rows.push(text(fix.to_string()).px(8.0).font(ty::LABEL).color(s.theme.c.ink_muted).wrap());
+                rows.push(text(fix.to_string()).px(8.0).font(ty::LABEL).color(s.theme.c.ink).wrap());
                 if !review.done.shoved()
                     && let Some(width) = fix
                         .strip_prefix("Allow ")
@@ -336,7 +338,7 @@ fn not_routed_section(s: &State, review: &AutorouteReview) -> Option<El> {
                         button(
                             &s.theme.kit,
                             format!("autoroute-width-{index}"),
-                            &format!("Route again with {width:.2} mm"),
+                            &format!("Route again with {} mm", mm_trim((width * 1e6).round() as i64)),
                             Weight::Secondary,
                         )
                         .on_press(move |s: &mut State| super::autoroute_keep::reroute(s, Some((net.clone(), width)))),

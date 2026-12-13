@@ -84,11 +84,11 @@ pub(super) fn finish(s: &mut State, done: Autorouted, name: &str) {
     if !s.engine.as_mut().is_some_and(|engine| engine.hand_over_autorouted(done)) {
         return s.say(Kind::Refusal { near: None }, "Repair", "The board changed. Run again.");
     }
-    match s.engine_apply(Call {
+    match super::route::commit_routes(s, Call {
         command: "board.merge_autorouted".into(),
         args: json!({}),
     }) {
-        Ok(Some(_)) => {
+        Ok(true) => {
             let n = s.last_output["repair"]["connections_closed"].as_u64().unwrap_or(0);
             let detail = if n == 0 {
                 format!("Repaired copper around {name}")
@@ -97,7 +97,7 @@ pub(super) fn finish(s: &mut State, done: Autorouted, name: &str) {
             };
             s.say(Kind::HiddenEdit { undo: true }, "Repair", detail);
         }
-        Ok(None) => s.say(Kind::Info, "Repair", format!("No copper changed around {name}.")),
+        Ok(false) => s.say(Kind::Info, "Repair", format!("No copper changed around {name}.")),
         Err(error) => s.say(Kind::Refusal { near: None }, "Repair", error),
     }
 }

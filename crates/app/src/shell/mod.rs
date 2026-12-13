@@ -3444,23 +3444,6 @@ fn select_first_component(s: &mut State) {
     }
 }
 
-fn turned_3d(s: &mut State, actions: &[Action]) {
-    s.run(Action::View3d);
-    for &action in actions {
-        s.run(action);
-    }
-    for action in [Action::V3dRotateXccw, Action::V3dRotateXccw, Action::V3dRotateXccw, Action::V3dRotateZccw, Action::V3dRotateZccw] {
-        s.run(action);
-    }
-}
-
-fn close_up_3d(s: &mut State) {
-    turned_3d(s, &[]);
-    for _ in 0..5 {
-        s.run(Action::ZoomIn);
-    }
-}
-
 pub(crate) fn modal_open(s: &State) -> bool {
     s.setup.is_some() || s.manager.prompt.is_some() || s.rule_editor.is_some() || s.fields_table.is_some() || s.pin_table.is_some() || s.symbol_checker.is_some() || s.lib_properties.is_some() || s.pad_table.is_some() || s.fp_fields.is_some() || s.lib_links.is_some() || s.lib_fields.is_some() || s.simulator.as_ref().is_some_and(|simulator| simulator.expanded) || s.board_statistics.is_some() || s.embedded_files.is_some() || s.database_settings.is_some() || s.syntax_help.is_some() || s.image_converter.is_some() || s.pcm.is_some() || s.remote_symbols.is_some() || s.check_job.is_some() || s.render_job.is_some() || s.job_settings.is_some() || s.destination_dialog.is_some() || s.preferences.is_some() || s.library_tables.is_some() || s.configure_paths.is_some() || s.edit_advanced_config.is_some() || s.bom_dialog.is_some() || s.sim_model_dialog.is_some() || s.assign.is_some() || s.footprint_viewer.is_some() || s.symbol_viewer.is_some() || s.viewer3d.export_dialog.is_some() || s.viewer3d.models_panel.is_some()
 }

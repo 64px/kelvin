@@ -77,6 +77,20 @@ pub fn session_settings_dir() -> Option<PathBuf> {
     (!session_only()).then(user_settings_dir).flatten()
 }
 
+impl Keymap {
+    pub fn new(preset: Preset) -> Keymap {
+        Keymap::in_settings_dir(preset, user_settings_dir().as_deref())
+    }
+
+    pub fn at_start(settings_dir: Option<&Path>) -> Keymap {
+        Keymap::in_settings_dir(settings_dir.map_or(Preset::Kelvin, saved_preset_in), settings_dir)
+    }
+
+    pub fn in_settings_dir(preset: Preset, settings_dir: Option<&Path>) -> Keymap {
+        Keymap::with_hotkeys(preset, Some(super::import::kicad_hotkeys(settings_dir)))
+    }
+}
+
 pub(super) fn saved_preset_in(dir: &Path) -> Preset {
     let saved = section(dir, SETTINGS_SECTION).get(PRESET_KEY).cloned();
     match saved {

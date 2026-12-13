@@ -23,7 +23,7 @@ use super::{Active, editor, route_hud, screen, world};
 use crate::shell::feedback::Kind;
 
 mod autoroute;
-pub(super) use autoroute::apply_autoroute;
+pub(super) use autoroute::{apply_autoroute, commit_routes};
 mod loan;
 mod scenes;
 mod worker;
@@ -460,6 +460,9 @@ pub fn action(s: &mut State, a: Action) -> bool {
         step_selection(s, a);
         return true;
     }
+    if autoroute::action(s, a) {
+        return true;
+    }
     let routing = route(s).is_some_and(|r| r.routing);
     let (name, args) = match a {
         Action::RouteSingleTrack | Action::RouteDiffPair => {
@@ -474,26 +477,6 @@ pub fn action(s: &mut State, a: Action) -> bool {
         }
         Action::BreakTrack => {
             break_track(s);
-            return true;
-        }
-        Action::RepairMoved => {
-            super::autoroute_repair::start(s);
-            return true;
-        }
-        Action::KeepRouteArea if super::autoroute_review::open(s) => {
-            super::autoroute_keep::arm(s);
-            return true;
-        }
-        Action::KeepRoutes if super::autoroute_review::open(s) => {
-            super::autoroute_review::keep(s);
-            return true;
-        }
-        Action::DiscardRoutes if super::autoroute_review::open(s) => {
-            super::autoroute_review::discard(s);
-            return true;
-        }
-        Action::RouteAutoroute => {
-            super::autoroute_panel::open(s);
             return true;
         }
         Action::RouteSelected | Action::RouteSelectedFromEnd => {

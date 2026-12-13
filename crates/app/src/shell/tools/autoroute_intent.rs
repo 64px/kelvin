@@ -1,11 +1,13 @@
 use crate::shell::{
     State,
-    chrome::{Weight, button},
+    chrome::{Cut, Weight, button, scrolled},
+    net_name::display_net,
     dock,
     layers_panel::disclosure,
 };
 use crate::theme::{space, text as ty};
-use rune::{El, ScrollSpec, col, row, spacer, text};
+use kelvin_engine::plot::fmt::fixed;
+use rune::{El, col, row, spacer, text};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -59,7 +61,7 @@ pub(super) fn banner(s: &State) -> Option<El> {
             .px(8.0)
             .py(4.0)
             .child(
-                text(format!("Check before routing. {net} {reason}"))
+                text(format!("Check before routing. {} {reason}", display_net(&net)))
                     .font(ty::LABEL_STRONG)
                     .color(s.theme.c.ink)
                     .wrap(),
@@ -142,7 +144,7 @@ fn intent_row(s: &State, entry: &Value) -> Option<El> {
     } else {
         "Soft"
     };
-    let voltage = entry["voltage"].as_f64().map_or_else(String::new, |v| format!("  {v:.1} V"));
+    let voltage = entry["voltage"].as_f64().map_or_else(String::new, |v| format!("  {} V", fixed(v, 1)));
     let evidence = entry["evidence"]
         .as_array()
         .into_iter()
@@ -156,13 +158,13 @@ fn intent_row(s: &State, entry: &Value) -> Option<El> {
     Some(
         col()
             .px(8.0)
-            .py(3.0)
+            .py(4.0)
             .min_w(0.0)
             .child(
                 row()
                     .gap(8.0)
                     .items_center()
-                    .child(text(net.to_owned()).font(ty::MONO).color(c.ink).min_w(0.0).grow(1.0).truncate())
+                    .child(Cut::Middle.text(display_net(net)).font(ty::MONO).color(c.ink).min_w(0.0).grow(1.0))
                     .child(
                         text(format!("{label}  {certainty}  {hard}{voltage}{changed}"))
                             .font(ty::LABEL)
@@ -170,7 +172,7 @@ fn intent_row(s: &State, entry: &Value) -> Option<El> {
                     )
                     .child(
                         button(&s.theme.kit, format!("autoroute-edit-{net}"), "…", Weight::Secondary)
-                            .label(format!("Edit {net}"))
+                            .label(format!("Edit {}", display_net(net)))
                             .on_press(move |s: &mut State| {
                                 let current = &mut s.tools.autoroute.options.intent.editing;
                                 *current = (current.as_deref() != Some(&name)).then(|| name.clone());
@@ -178,11 +180,9 @@ fn intent_row(s: &State, entry: &Value) -> Option<El> {
                     ),
             )
             .child(
-                text(evidence.clone())
+                Cut::Tail.text(format!("{}% confidence · {evidence}", fixed(confidence * 100., 0)))
                     .font(ty::LABEL)
-                    .color(c.ink_muted)
-                    .truncate()
-                    .help(format!("{confidence:.0}% confidence · {evidence}", confidence = confidence * 100.)),
+                    .color(c.ink),
             )
             .children((choices.editing.as_deref() == Some(net)).then(|| editor(s, net, entry, edit))),
     )
@@ -232,9 +232,7 @@ pub(super) fn section(s: &State) -> El {
                 .children((!a.options.intent.edits.is_empty() || !a.options.intent.confirmed.is_empty()).then_some(reset)),
         )
         .children(open.then(|| {
-            col()
-                .max_h(space::ROW_H * 16.)
-                .scroll(ScrollSpec { stick_bottom: false })
+            scrolled(col().key("autoroute-intent-rows").max_h(space::ROW_H * 16.))
                 .children((summary["board_only"] == true).then(|| {
                     text("No schematic. Only the surest board clues set hard rules.")
                         .font(ty::LABEL)

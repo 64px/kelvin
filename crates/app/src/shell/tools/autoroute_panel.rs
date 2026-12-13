@@ -824,8 +824,10 @@ fn right_cell(s: &State) -> El {
         .child(row().pb(4.0).child(choice(s, "autoroute-favour", &[("Fewer vias", "A via costs as much as 60 mm of track"), ("Balanced", "A via costs as much as 30 mm of track"), ("Shorter", "Shorter tracks. A via costs as much as 12 mm of track")], o.favour.index(), pick_favour)))
         .child(scope_label(s, "Time limit"))
         .child(row().pb(4.0).child(choice(s, "autoroute-limit", &[("None", "No time limit"), ("1 min", "Stop after 1 minute and keep what is routed"), ("5 min", "Stop after 5 minutes and keep what is routed"), ("15 min", "Stop after 15 minutes and keep what is routed")], o.limit.index(), pick_limit)))
-        .child(check_row(s, "autoroute-preview", "Show the routes before keeping them", o.preview, Vec::new(), toggle_preview))
-        .child(check_row(s, "autoroute-full-check", "Check the result against every design rule (slower)", o.full_check, Vec::new(), toggle_full_check));
+        .child(check_row(s, "autoroute-preview", "Preview before keeping", o.preview, Vec::new(), toggle_preview)
+            .help("Show the proposed routes before adding them to the board."))
+        .child(check_row(s, "autoroute-full-check", "Check all rules (slower)", o.full_check, Vec::new(), toggle_full_check)
+            .help("Check the result against every design rule."));
     let status = status_text(s);
     let count = count_of(s);
     let label = if a.found().is_some() { format!("Route {count} {}", connections_word(count)) } else { "Route".to_string() };

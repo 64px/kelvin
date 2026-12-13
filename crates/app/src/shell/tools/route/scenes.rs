@@ -73,11 +73,7 @@ pub fn scene(s: &mut State, kind: &str) {
                 .find(|fp| fp.reference() == "U5")
                 .unwrap()
                 .uuid;
-            s.engine_apply(Call {
-                command: "item.move".into(),
-                args: json!({"ids":[id.to_string()],"dx":500000,"dy":0}),
-            })
-            .unwrap();
+            scene_edit(s, "item.move", json!({"ids":[id.to_string()],"dx":500000,"dy":0}));
         }
         "autoroute-running-preview" | "autoroute-review-fix" | "autoroute-keep-area" => scene_autoroute_review(s, kind),
         "autoroute" => scene_autoroute(s),
@@ -234,8 +230,12 @@ fn scene_autoroute_setup(s: &mut State, kind: &str) {
     }
 }
 
+fn scene_edit(s: &mut State, command: &str, args: serde_json::Value) {
+    s.engine_apply(Call { command: command.into(), args }).unwrap();
+}
+
 fn remove_tracks(s: &mut State, ids: Vec<String>) {
-    s.engine_apply(Call { command: "board_item.delete".into(), args: json!({ "ids": ids }) }).unwrap();
+    scene_edit(s, "board_item.delete", json!({ "ids": ids }));
 }
 
 pub(super) fn delete_open_tracks(s: &mut State, nets_wanted: usize) {
@@ -475,35 +475,12 @@ pub fn pair_dimensions_scene(s: &mut State) {
 }
 
 pub(super) fn route_fixture(s: &mut State, voltage: bool) {
-    let root = std::env::temp_dir().join(format!("route-scene-{}-{voltage}", std::process::id()));
-    std::fs::create_dir_all(&root).unwrap();
-    let project = root.join("b.kicad_pro");
-    let path = root.join("b.kicad_pcb");
-    if voltage {
-        let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../xtask/fixtures/router/synth_hv_creepage");
-        std::fs::copy(source.with_extension("kicad_pro"), &project).unwrap();
-        std::fs::copy(source.with_extension("kicad_pcb"), &path).unwrap();
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let project = root.join(if voltage {
+        "../../xtask/fixtures/router/synth_hv_creepage.kicad_pro"
     } else {
-        std::fs::write(&project, r#"{"meta":{"filename":"b.kicad_pro","version":3},"board":{"design_settings":{"rules":{"min_track_width":0.15}}},"net_settings":{"classes":[{"name":"Default","clearance":0.125,"track_width":0.25,"via_diameter":0.8,"via_drill":0.4,"priority":2147483647}],"meta":{"version":4}}}"#).unwrap();
-        let mut board = kelvin_engine::pcb::write_board(&kelvin_engine::pcb::board::Board::default());
-        board.truncate(board.rfind(')').unwrap());
-        board.push_str(r#"(gr_rect (start 97 95) (end 113 105) (stroke (width 0.05) (type default)) (fill no) (layer "Edge.Cuts") (uuid "eeeeeeee-0003-4000-8000-000000000001"))"#);
-        for (i, (x, y, h, net)) in [
-            (100., 100., 1., "A"),
-            (110., 100., 1., "A"),
-            (105., 97.38625, 4.7725, "WALL"),
-            (105., 102.61375, 4.7725, "WALL"),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            board.push_str(&format!(r#"(footprint "P" (layer "F.Cu") (uuid "eeeeeeee-0001-4000-8000-{i:012}") (at {x} {y})
-                (property "Reference" "TP{i}" (at 0 -2 0) (layer "F.Fab") (uuid "eeeeeeee-0004-4000-8000-{i:012}") (effects (font (size 1 1) (thickness 0.15))))
-                (pad "1" smd rect (at 0 0) (size 1 {h}) (layers "F.Cu") (net "{net}") (uuid "eeeeeeee-0002-4000-8000-{i:012}")))"#));
-        }
-        board.push(')');
-        std::fs::write(&path, board).unwrap();
-    }
+        "tests/fixtures/autoroute/b.kicad_pro"
+    });
     s.install(crate::shell::open::open(&project, s.look(), None).unwrap());
     s.ui.view = crate::shell::View::Board;
     s.tools.active = None;

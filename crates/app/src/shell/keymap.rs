@@ -5,15 +5,14 @@ mod lookup;
 pub(super) mod differs;
 mod platform;
 pub mod editor;
-use std::{collections::HashMap, path::Path};
+use std::collections::HashMap;
 
 use kelvin_engine::action::{BoundAction, find_action};
-use kelvin_engine::project::user_settings_dir;
 use rune::{KeyPlatform, Keybind};
 pub use chord::kicad_chord;
 pub use import::command_scope;
 pub(super) use import::kicad_hotkeys_of;
-use import::{UserHotkeys, command_of, frame_of, kicad_hotkeys};
+use import::{UserHotkeys, command_of, frame_of};
 pub use lookup::pcb_action_named;
 pub(super) use lookup::{KeyHit, KeySource, action_named, differing};
 use super::tools::edit_keys::Edit;
@@ -1465,18 +1464,6 @@ pub struct Keymap {
 }
 
 impl Keymap {
-    pub fn new(preset: Preset) -> Keymap {
-        Keymap::in_settings_dir(preset, user_settings_dir().as_deref())
-    }
-
-    pub fn at_start(settings_dir: Option<&Path>) -> Keymap {
-        Keymap::in_settings_dir(settings_dir.map_or(Preset::Kelvin, platform::saved_preset_in), settings_dir)
-    }
-
-    pub fn in_settings_dir(preset: Preset, settings_dir: Option<&Path>) -> Keymap {
-        Keymap::with_hotkeys(preset, Some(kicad_hotkeys(settings_dir)))
-    }
-
     pub(super) fn with_hotkeys(preset: Preset, user: Option<UserHotkeys>) -> Keymap {
         let (kicad, bound) = match user {
             Some(user) => (Some(user.keys), user.bound),
