@@ -2,6 +2,16 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 03:39 UTC · Router integration held
+
+145 of 165 merged on v02 at ac20ca6fb. The combined router candidate is in the detached base checkout. It includes int/R-1 through 39b7dc96c and int/R-2 through f909eb658. Preserve the newer work on both branches. Read ~/kelvin-build/release-exec/inbox with its show script. Builders use Astra 6.3 Low at standard speed.
+
+The first combined Windows suite passed 244 engine tests and failed three, with 24 ignored. All 15 harness tests and four AX tests passed. See ~/kelvin-build/release-exec/studio/join-red.log for the layer widths, zone preparation and retry phases. The first scans caught a 1,001-line file and three tests printing measurements. The next workspace check and all 11 source checks passed. The later changes to local DRC, progress phases and measurement collection still need their own proof.
+
+Commit 83e853b76 keeps the endpoint radius and pad identities in the tile key. Omitting the radius produced −300,000 nm against a fresh 60,000 nm. Skipping preparation reported an extra ground connection. Both mutations failed on seat-app1, then all five focused tests passed on the restored tree. The zone test checks a saved board after refill. See studio/pc-cache-repro.log and PC scratch cache-repro-5bf447f75.
+
+On seat-app2, the VME Byte0 control and exact-stamp variant used the same input and produced the same copper and board bytes, one of nine complete and no new KiCad errors. This paired diagnostic does not close stage A or B. See studio/route/pc-parity.log. Do not take shared-seat times as release evidence.
+
 ## 2026-12-13 03:14 UTC · Release evidence
 
 145 of 165 merged. L3 is still open. The draft used the December 8 rehearsal hashes and the Windows size check missed the wording in the notes. The package checks now distinguish MB and MiB, require the archive byte counts and compare the notes, checksum list and actual files. Windows now reports the extracted file bytes. Three mutations failed, all three restored tests passed and the archive fixture rejected size, content and checksum-list changes. See done/L3.md and pc-archive-fixed.log.

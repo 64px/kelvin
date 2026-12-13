@@ -11,3 +11,5 @@ Unsure about: full-board island prevention, cross-layer return changes and the e
 Lead's verdict: open.
 
 f402e19b8 perf refill probe, seed 1, 20 samples per board, shared PC. One-Air-Max 34 zones, median 17.5854 ms, p95 80.3831, max 405.8438. RoyalBlue 267 zones, median 13.8977 ms, p95 16.6843, max 93.8384. Local footprint groups R16/U1 521.18/357.03 ms and C4/U5 378.66/371.92 ms. Probe records in ~/kelvin-build/release-exec/intent/f402e19b8.
+
+83e853b76. A prefilled ground pour removes a redundant route. Check the saved result after refill with A alone and all nets selected. Disabling preparation exposed two connections instead of one. Restored on Windows seat-app1, cache-repro-5bf447f75. Both modes routed A alone and left no open nets.

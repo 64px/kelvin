@@ -9,13 +9,11 @@ Ran: mutation no area sizes -> a_rule_area_that_asks_for_a_smaller_via_... FAILE
 Ran: unfixed lay -> a_track_takes_each_layers_rule_width_after_a_via FAILED (B.Cu 250 um for 150); no width breaks -> a_track_narrows_inside_a_rule_area_and_nowhere_else FAILED (one 150 um run over the whole board)
 Ran: route-bench whole ecc83|pic|mixer|cm5 -> result_hash equal to v02: 3e8384747918e318, 0b9dc49840bf75e0, 0f6944afc22a220c, a8dcd7de9c854feb
 Ran: route-bench partial, before = v02 7374df6b6, after = tree 39f0a8939, seat-router, shared machine so times are indicative:
-
 | Row | Routed before | Routed after | New DRC before -> after | Seconds before -> after |
 | --- | --- | --- | --- | --- |
 | vme.byte0 (9) | 1 | 2 | 0 -> 1 (length, see below) | 80 -> 100 |
 | vme.ddr4_24 (22) | 0 | 1 | 0 -> 1 | 118 -> 238 |
 | thor.bga32 (32) | 6 | 14 | 0 -> 1 (via_dangling) | 939 (timeout) -> 940 (timeout) |
-
 Row not reached: vme.byte0 at least 6 of 9. What remains: 3 nets find no 100 um way out under the chip (escape patterns, R1-S7b) and 4 miss length_DDR_Byte0 (length tuning).
 Found, not fixed (for R1-S5a):
 - vme.byte0 /DDR4-PS.DQ0 is reported routed, and the check of the saved board says 33.9 mm against a 30.5 mm maximum. The check inside the run gives no maximum breach for the same copper.
@@ -31,7 +29,6 @@ Unsure about: no_via keeps its ban radius from the start size, so beside a small
 Lead's verdict: written by the lead; for the orchestrator's review.
 Batch 5 recovery on 2026-12-12. The eight run.jsonl files under rows-39f0a8939 survived. Byte0 stamped 97,144,794 cells. Mixer still has two starved_thermal errors with unchanged copper. No jetson row ran in this batch.
 The final repeat at 164cd8ec6 never acquired its seat (exit 76). The engine and router harness match 3fb2e0d17 byte for byte. The test totals above come from the earlier run.
-
 54a14faf7 includes implicit keepouts, applies the check to paired routes and reports rule_border_tiles. The board-only test failed before the change. All 16 focused tests passed on seat-router.
 Step 6 control on 2026-12-12 used private KiCad and the VME project minimum of 0.3 mm. With two 0.2 mm drills, only the one outside the rule area failed drill_out_of_range. Removing the rule made both fail. Both user-files checks passed. Reports in r2-area-control-VbTrIn/{enabled,disabled}.json. The larger VME control timed out at 240 s.
 a19574c2b checks the writer's track order and rejects new thermal and dangling-via faults after refill. Board results pending.

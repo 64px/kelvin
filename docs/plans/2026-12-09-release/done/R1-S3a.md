@@ -23,3 +23,5 @@ Step 3's condition is false after step 2. Step 4 requires a step 3 measurement. 
 
 5a5d927bc removes stale entries from both indexes on invalidation and eviction. Shrinking reach by 1 µm left a cached hit 500 nm inside the boundary (1 instead of 0). Restoring reach passed that assertion and 50 seeds × 200 operations × 20 tiles. The seat ran 16 tests in 52.70 s, all passed. Speed remains open.
 8697a6f0a Byte0 timing controls. Normal stamp 15.651, 15.004 and 14.731 s. The third record is named vme.rebuild but the temporary S1d environment reader had been removed. All three 0 hits, 0 misses, 3,397 rule border tiles, 122,484,654 cells stamped. Copper 854eddeab6b1ed56 in each. No forced rebuild was exercised. No speed pass.
+
+83e853b76. The cache now distinguishes endpoint pads and the same-net exemption radius. Windows seat-app1, cache-repro-5bf447f75. Holding the radius constant left −300,000 nm against a fresh 60,000 nm after adding a 2 mm track 20 mm away. The restored test compared every cell, checked hits on reuse and rollback, and passed with the two earlier cache properties. The larger key counts toward the byte budget. Throughput and capacity remain open.
