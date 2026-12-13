@@ -2,6 +2,12 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 10:09 UTC · Router code in v02
+
+149/165 original packages meet their package checks. The branch also includes the current code of 13 partial router packages. See [router integration](router-integration.md) for the saved-board hashes, corrections and open targets. The engine and app tree tested at 374e8c606 is unchanged by the CLI fixture and backup check at c1913c871. The latter passed the workspace check and seven source checks. The remaining three packages are L2, L3 and conditional A9b. No release sign-off.
+
+Next work includes the single PIC ground cut, VME Byte0, the large Sonde move, power and intent accuracy. Keep alternative routes and placement strategies behind their experiment boundaries. Preserve the owner checklist, quiet tests and the single paid campaign decision. Do not publish.
+
 ## 2026-12-13 09:48 UTC · Router integration
 
 The original count remains 145/165 on v02. The router candidate in kelvin-wt/base is 374e8c606. See [the joined checks](router-integration.md). Corrected an unclassified plane detour and power cleanup widening a relaxed route. Both tests failed on 7dea4cb04 and passed on 422983c4a with 112 passes overall. The subsequent repair changes passed all nine repair tests and eight KiCad comparisons. All four moves now connect. The Sonde 2 mm move still changes too much copper.
@@ -505,6 +511,7 @@ The owner's words: "can you just pause all the subagents? like literally just st
 
 | Date | Batch | Head | Packages |
 | --- | --- | --- | --- |
+| 2026-12-13 10:09 | Router 13 Dec | c1913c871 | S10a, S10c, S11a and S11b verified. Thirteen partial router records remain open. See router-integration.md. |
 | 2026-12-09 23:2x | U-1 1 | int/U-1 eb5cec75c | U0f (sampled by the orchestrator: diff and record match the package) |
 | 2026-12-09 23:2x | A-2 1 | int/A-2 b984fac7f | A2b (sampled: record complete, sent back once by the lead, each new test seen failing) |
 | 2026-12-09 23:3x | A-1 1 | int/A-1 68a03319a | A1a (sampled: record complete; no paid run) |
@@ -624,7 +631,7 @@ Since 2026-12-10 07:5x the orchestrator also runs `cargo test --workspace --no-f
 
 ## Packages (165)
 
-State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (accepted, in a batch), `merged`.
+The table distinguishes work still to start (`todo`), work under verification (`lane`), an accepted batch (`batch`), code integrated with open package checks (`partial`) and verified packages on v02 (`merged`).
 
 | Package | Group | Original builder | Size | Level | State | Batch | Record |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -766,14 +773,14 @@ State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (acc
 | A6d | A-3 | Ember | M | 9 | merged | A-3 3 | done/A6d.md |
 | R0a | R-1 | Sonnet | M | 2 | merged | R-1 1 | done/R0a.md |
 | R0b | R-1 | Sonnet | L | 3 | merged | R-1 2 | done/R0b.md |
-| R0d | R-1 | Ember | S | 4 | partial | R-1 5 | done/R0d.md, stage B pending |
+| R0d | R-1 | Ember | S | 4 | partial | Router 13 Dec | done/R0d.md. Baseline and limitations recorded. Final stage figures pending. |
 | R0e | R-1 | Ember | M | 4 | merged | R-1 3 | done/R0e.md |
 | R0c | R-1 | Ember | L | 5 | merged | R-1 4 | done/R0c.md |
-| R1-S10a | R-1 | Sonnet | M | 8 | lane |  | done/R1-S10a.md at 755b23a40 |
-| R1-S10b | R-1 | Sonnet | M | 11 | lane | | done/R1-S10b.md at 44e466a84, near moves and refill parity passed, far moves open |
-| R1-S10c | R-1 | Ember | M | 11 | lane |  | done/R1-S10c.md at 755b23a40 |
-| R1-S11a | R-1 | Ember | M | 12 | lane | | done/R1-S11a.md at 2684518ef, optimized timing pending |
-| R1-S11b | R-1 | Astra | L | 13 | lane | | done/R1-S11b.md at 96221bb9f, preview latency open |
+| R1-S10a | R-1 | Sonnet | M | 8 | merged | Router 13 Dec | done/R1-S10a.md. Keep and protection verified on Sonde and One-Air-Max. |
+| R1-S10b | R-1 | Sonnet | M | 11 | partial | Router 13 Dec | done/R1-S10b.md. Both move distances connected. Sonde 2 mm exceeds the edit budget. |
+| R1-S10c | R-1 | Ember | M | 11 | merged | Router 13 Dec | done/R1-S10c.md. Open connections report a blocker and a fix or explain missing evidence. |
+| R1-S11a | R-1 | Ember | M | 12 | merged | Router 13 Dec | done/R1-S11a.md. Agent contract and paging verified. Quiet repeat timing remains with stage sign-off. |
+| R1-S11b | R-1 | Astra | L | 13 | merged | Router 13 Dec | done/R1-S11b.md. Setup and review integrated. Live preview and focus checks passed. |
 | R1-S2a | R-2 | Sonnet | L | 1 | merged | R-2 1 | done/R1-S2a.md |
 | R1-S1d | R-2 | Ember | S | 2 | merged | R-2 1 | done/R1-S1d.md |
 | R1-S2b | R-2 | Sonnet | M | 2 | merged | R-2 1 | done/R1-S2b.md |
@@ -782,14 +789,14 @@ State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (acc
 | R1-S1a | R-2 | Sonnet | M | 4 | merged | R-2 3 | done/R1-S1a.md |
 | R1-gate | R-2 | Ember | S | 4 | merged | R-2 2 | done/R1-gate.md |
 | R1-S1b | R-2 | Sonnet | M | 5 | merged | R-2 4 | done/R1-S1b.md |
-| R1-S1c | R-2 | Sonnet | L | 6 | lane | R-2 5 held | done/R1-S1c.md at 44e466a84, frozen Byte0 4/9, experiment 5/9 |
-| R1-S3a | R-2 | Sonnet | M | 7 | lane | R-2 5 held | done/R1-S3a.md at b73ebcc47, corpus comparison pending |
-| R1-S4a | R-2 | Sonnet | L | 7 | lane |  | done/R1-S4a.md at b73ebcc47, holdout below target |
-| R1-S3b | R-2 | Sonnet | M | 8 | lane |  | done/R1-S3b.md at cc60ba7d9 |
-| R1-S4b | R-2 | Ember | M | 8 | lane |  | done/R1-S4b.md at 19ac09384 |
-| R1-S3c | R-2 | Sonnet | M | 9 | lane |  | done/R1-S3c.md at 19ac09384 |
-| R1-X1 | R-2 | Sonnet | S | 9 | lane |  | done/R1-X1.md at 7d053cb88 |
-| R1-S5a | R-2 | Sonnet | L | 10 | lane |  | done/R1-S5a.md at cc60ba7d9 |
-| R1-S5b | R-2 | Ember | M | 11 | lane |  | done/R1-S5b.md at cc60ba7d9 |
-| R1-S9a | R-2 | Sonnet | L | 11 | lane |  | done/R1-S9a.md at 19ac09384 |
-| R1-S9b | R-2 | Ember | M | 12 | lane |  | done/R1-S9b.md at 19ac09384 |
+| R1-S1c | R-2 | Sonnet | L | 6 | partial | Router 13 Dec | done/R1-S1c.md. Rule-area sizing and bans. Byte0 four of nine, target six. |
+| R1-S3a | R-2 | Sonnet | M | 7 | partial | Router 13 Dec | done/R1-S3a.md. Stamp cache and area invalidation. Full comparison and speed pending. |
+| R1-S4a | R-2 | Sonnet | L | 7 | partial | Router 13 Dec | done/R1-S4a.md. No false hard classifications. Accuracy and independent review pending. |
+| R1-S3b | R-2 | Sonnet | M | 8 | partial | Router 13 Dec | done/R1-S3b.md. Stop returns checked copper. Full cancellation and timing rows pending. |
+| R1-S4b | R-2 | Ember | M | 8 | partial | Router 13 Dec | done/R1-S4b.md. Overrides and clearance checks. Real-board classification gates open. |
+| R1-S3c | R-2 | Sonnet | M | 9 | partial | Router 13 Dec | done/R1-S3c.md. Local checks matched 200 of 200 comparisons. Area and refill trials remain. |
+| R1-X1 | R-2 | Sonnet | S | 9 | partial | Router 13 Dec | done/R1-X1.md. Keep production placement. Pair-only trial deferred to stage C. Quiet controls pending. |
+| R1-S5a | R-2 | Sonnet | L | 10 | partial | Router 13 Dec | done/R1-S5a.md. Sonde closed all 48. PIC has one open. Prevention rate pending. |
+| R1-S5b | R-2 | Ember | M | 11 | partial | Router 13 Dec | done/R1-S5b.md. Ten StickHub supply paths. Width and comparable loop targets remain. |
+| R1-S9a | R-2 | Sonnet | L | 11 | partial | Router 13 Dec | done/R1-S9a.md. Track cleanup and via bridges. Acute junctions remain. |
+| R1-S9b | R-2 | Ember | M | 12 | partial | Router 13 Dec | done/R1-S9b.md. Clearance and via checks. Measured silk conflicts remain. |

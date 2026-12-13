@@ -46,6 +46,16 @@ The 2 mm Sonde move still exceeds its budget. A timing claim requires an idle ma
 
 ## Integration decisions
 
-The Byte0 stage B target is exactly six of nine. A decimal threshold of 0.667 requires seven. I approved the change to 0.6666666666666666 to match the package. No previous passing result was reset.
+The Byte0 stage A target is exactly six of nine. A decimal threshold of 0.667 requires seven. I approved the change to 0.6666666666666666 to match the package. No previous passing result was reset.
 
 The 049d6d447 power changes are newer than the repeat runs. Keep their results separate. The S5b check found ten of ten StickHub supply paths, one comparable loop, ten opens and one width pass in four. The full stage measurements and quiet timing checks remain open. No approval to publish or to run the paid agent campaign follows from these measurements.
+
+
+## Final checks before the local merge
+
+- The 374e8c606 whole-board rerun reproduced all six c41dd483b input, result and saved-file hashes. No added KiCad DRC errors, changed existing items or overclaims. See route/determinism-374e8c606.jsonl.
+- The first joined run on 7dea4cb04 had 110 passes, 16 ignored and two failures. A fallback changed the selected width within a narrow route. A rejected layer change lacked a plane-split diagnostic. After 422983c4a, 112 engine, 23 app and 26 harness tests passed. The engine ignored 16 and the app ignored five. The offline guard recorded zero attempts.
+- The first AX filter selected zero tests. The corrected filter found three failures on a board the improved router could finish. See done/R0e.md for the revised fixture and byte check. The four CLI and five job tests passed. The separate contract harness ran the ignored MCP case on three scratch boards.
+- All 18 intent fixtures had zero false hard classifications. Accuracy failed on the development and holdout sets. The independent labels lack engineering review. Do not claim that inference meets the release target.
+- The ledger comparison flagged the exact six-of-nine correction described above. No other target was relaxed. The separate contract report passed every size limit and returned all failed pages. No release timing or full stage result is claimed here.
+- At 4b4c4e4a3 all six optimized reruns matched the saved file hashes from the repair and power runs. Full repair times were 804 and 755 ms on PIC and 326 and 367 ms on Sonde (near then far). Routing alone took 220 to 538 ms. These shared-machine times do not establish the quiet gate. Sonde far retained 67.77%. StickHub closed 35 of 45 and OnAir 49 of 72, with one acute junction each. See route/rails-374e8c606.jsonl.
