@@ -531,7 +531,7 @@ impl CnList {
     pub fn add_zone_layer_slot(&mut self, board: &Board, parent: ItemRef, layer: PcbLayerId) -> ItemId {
         let Item::Zone(zone) = board.item(parent) else { unreachable!() };
         let mut item = CnItem::new(board, parent, PCB_ZONE_T, false);
-        item.bbox = zone_bbox(zone);
+        item.bbox = zone_poly_bbox(zone);
         item.set_layers(layer, layer);
         let id = self.push_item(item);
         self.add_item_to_tree(id);
@@ -641,6 +641,14 @@ impl CnList {
     pub fn valid_flags(&self) -> Vec<bool> {
         self.items.iter().map(|i| i.valid).collect()
     }
+}
+
+fn zone_poly_bbox(zone: &crate::pcb::zone::Zone) -> Box2I {
+    let mut bbox = Box2I::default();
+    if let Some(main) = zone.outline.first() {
+        bbox.compute(&main.points);
+    }
+    bbox
 }
 
 pub fn zone_bbox(zone: &crate::pcb::zone::Zone) -> Box2I {
