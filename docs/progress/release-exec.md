@@ -2,6 +2,10 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 11:32 UTC · Repairs and bus detection
+
+149 of 165 verified. Thirteen router packages are partial. L2, L3 and the conditional A9b decision remain. On b1ad67e0d the combined run passed 32 tests with five ignored. The workspace check and all eleven source checks passed. See [board results and limits](router-integration.md). The separate length experiment at 6c27bf63d reached 6/9 on VME Byte0 once. Verify a clean production port before counting that. The first analog spacing proposals still fail on the final approach to the pad. No paid run.
+
 ## 2026-12-13 11:06 UTC · Module pin evidence
 
 149/165 verified. The new S4a evidence fixed 28 missed CM5 pair ends. Development accuracy still fails. The power ordering and first repair-turn proposals failed actual board comparisons. Keep them out. See [router evidence](router-integration.md). Continue with the separate bus, silk, length and analog candidates. No paid run.
@@ -796,7 +800,7 @@ The table distinguishes work still to start (`todo`), work under verification (`
 | R0e | R-1 | Ember | M | 4 | merged | R-1 3 | done/R0e.md |
 | R0c | R-1 | Ember | L | 5 | merged | R-1 4 | done/R0c.md |
 | R1-S10a | R-1 | Sonnet | M | 8 | merged | Router 13 Dec | done/R1-S10a.md. Keep and protection verified on Sonde and One-Air-Max. |
-| R1-S10b | R-1 | Sonnet | M | 11 | partial | Router 13 Dec | done/R1-S10b.md. Sonde 2 mm needs at least 15 edits, budget 10, actual 68. |
+| R1-S10b | R-1 | Sonnet | M | 11 | partial | Router 13 Dec | done/R1-S10b.md. Sonde 2 mm needs at least 15 edits, budget 10, actual 66. PIC 16 of 376. |
 | R1-S10c | R-1 | Ember | M | 11 | merged | Router 13 Dec | done/R1-S10c.md. Open connections report a blocker and a fix or explain missing evidence. |
 | R1-S11a | R-1 | Ember | M | 12 | merged | Router 13 Dec | done/R1-S11a.md. Agent contract and paging verified. Quiet repeat timing remains with stage sign-off. |
 | R1-S11b | R-1 | Astra | L | 13 | merged | Router 13 Dec | done/R1-S11b.md. Setup and review integrated. Live preview and focus checks passed. |
@@ -810,7 +814,7 @@ The table distinguishes work still to start (`todo`), work under verification (`
 | R1-S1b | R-2 | Sonnet | M | 5 | merged | R-2 4 | done/R1-S1b.md |
 | R1-S1c | R-2 | Sonnet | L | 6 | partial | Router 13 Dec | done/R1-S1c.md. Rule-area sizing and bans. Byte0 four of nine, target six. |
 | R1-S3a | R-2 | Sonnet | M | 7 | partial | Router 13 Dec | done/R1-S3a.md. Stamp cache and area invalidation. Full comparison and speed pending. |
-| R1-S4a | R-2 | Sonnet | L | 7 | partial | Router 13 Dec | done/R1-S4a.md. Variable power symbols resolved. Accuracy and independent review pending. |
+| R1-S4a | R-2 | Sonnet | L | 7 | partial | Router 13 Dec | done/R1-S4a.md. 188 development mismatches. Accuracy and independent review pending. |
 | R1-S3b | R-2 | Sonnet | M | 8 | partial | Router 13 Dec | done/R1-S3b.md. Six Stop rows in 69 to 120 ms with clean DRC. Quiet controls pending. |
 | R1-S4b | R-2 | Ember | M | 8 | partial | Router 13 Dec | done/R1-S4b.md. Overrides and clearance checks. Real-board classification gates open. |
 | R1-S3c | R-2 | Sonnet | M | 9 | partial | Router 13 Dec | done/R1-S3c.md. Local checks matched 200 of 200 comparisons. Area and refill trials remain. |
