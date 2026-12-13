@@ -13,4 +13,4 @@ gerber-cleared-all-undo, gerber-page-a4, gerber-page-a3, gerber-kicad, gerber-pa
 gerber-palette, gerber-page-palette
 Deviations: approved shell and renderer hooks. PageInfo::standard gives ANSI A 8.5×11 in and B 11×17 in, correcting the brief's A example.
 Unsure about: A real native Locate dialog and files with no D-codes.
-Lead's verdict: integrated in batch 3. Final recheck in progress.
+Lead's verdict: accepted in batch 3. The 41-scene recheck passed. See [evidence](../../../progress/release-U-3.md).

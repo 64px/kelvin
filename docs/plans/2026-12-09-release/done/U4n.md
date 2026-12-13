@@ -13,4 +13,4 @@ python-console, database-settings, database-settings-unreachable, remote-symbols
 remote-symbols-invalid, remote-symbols-failed, remote-symbols-signing-in
 Deviations from the package: approved builtin/panelizer/{kelvin-plugin.toml,index.js} add optional project-relative output. Variable-height assembly and provider rows use Rune matched hover with shared row states. Assembly offers a copy and keeps the original save warning.
 Unsure about: The offline fixtures leave live ODBC, embedded Python and interactive authentication unverified.
-Lead's verdict: integrated in batch 3. Final recheck in progress.
+Lead's verdict: accepted in batch 3. The 41-scene recheck passed. See [evidence](../../../progress/release-U-3.md).

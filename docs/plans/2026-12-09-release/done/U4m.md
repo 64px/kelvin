@@ -18,4 +18,4 @@ placement-files, export-ipc2581, export-odb, export-gencad, export-idf
 export-vrml, export-3d-model, export-netlist, export-netlist-spice, export-netlist-plugin
 Deviations from the package: U2a provides chrome::scrolled and U3c provides explain and form_names::choice.
 Unsure about: System printing needs an interactive session. KiCad serializes custom job quality as basic.
-Lead's verdict: integrated in batch 3. Final recheck in progress.
+Lead's verdict: accepted in batch 3. The 41-scene recheck passed. See [evidence](../../../progress/release-U-3.md).

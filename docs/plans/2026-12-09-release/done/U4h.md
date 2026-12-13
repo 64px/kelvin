@@ -13,4 +13,4 @@ Scenes rendered and judged: 36 PNGs in D:/kelvin/u3-editor-proof/screens, revise
 3d-menu, gerber-menu
 Deviations from the package: minimal shared hooks in shell/keymap.rs and shell/palette.rs for the two shortcuts and the grid check. viewer3d/mod.rs exposes the grid mapping to the shell. No change to the separate STEP export.
 Unsure about: Root retains the separate 3D capture and progress repeat discrepancies.
-Lead's verdict: integrated in batch 3. Final recheck in progress.
+Lead's verdict: accepted in batch 3. The 41-scene recheck passed. See [evidence](../../../progress/release-U-3.md).

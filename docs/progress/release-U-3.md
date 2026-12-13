@@ -181,6 +181,10 @@ A delayed archive picker used to write old.zip/ into a different folder destinat
 
 At 8193d767223ee1ca38586792b08e99a640f525ac cargo check --workspace --all-targets passed. All nine xtask gates passed with zero problems. The logs in C:/kelvin-build/tmp-v02-seat-app2/u3-editors use the names theme-check, words, file-size, test-bar, dead-pub, dup-fn, comments, swallow and feedback with a .log extension. Words has 93 allowed entries. The size and dead-pub lists only shrank.
 
-## Next
+## Batch 3 recheck
 
-Inspect the revised frames under D:/kelvin/u3-editor-proof/recheck and recheck.log. Notify root before seat handoff. Keep the original crash evidence and U-2 3D pairs.
+At 8193d7672, recheck.log reports 41 selected, 141 rendered, 0 skipped, 20 probed, 0 failures and 0 identical groups in 160 seconds. Inspected all 141 frames under D:/kelvin/u3-editor-proof/recheck on twelve sheets and both old-skool-via-color frames at native size. U1 pad numbers 5 through 8 stay black on red as the adjacent via rings change color. The via net names remain faint on the pale rings.
+
+The narrow Grid menu shows grid values. The Gerber title clears the strip, the palettes keep their footers, the track error wraps and the control chart fits. Assembly shows Both, Front and Back. Preferences hotkey descriptions fit their column. Only the layer deletion confirmation appears, with Cancel and Delete Items. Wide light Preferences rendered on retry. The original Windows crash remains unexplained. Root retains the separate U-2 3D repeat investigation. No adapter or probe changes.
+
+Accepted U4c2, U4c3, U4g, U4h, U4i, U4k1, U4k2, U4l, U4m and U4n with the limits in their done records. Released seat-app2 to root.

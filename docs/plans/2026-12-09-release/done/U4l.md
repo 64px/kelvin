@@ -19,4 +19,4 @@ preferences-footprint-display, preferences-drawing-sheet-display, preferences-pl
 preferences-3d-lights, preferences-mouse, preferences-hotkeys, preferences-symbol-colors, preferences-mouse-resets
 Deviations from the package: the PCM check means installed. No separate enable flag exists. Disable applies on Save until reload for a matched registered plugin. Unregistered failures have details only. Symbol keeps its schematic link and independent KiCad theme choices.
 Unsure about: Windows access violation on the first wide render. Keep the crash evidence even after a successful retry.
-Lead's verdict: integrated in batch 3. Final recheck in progress.
+Lead's verdict: accepted in batch 3. The 41-scene recheck passed. See [evidence](../../../progress/release-U-3.md).

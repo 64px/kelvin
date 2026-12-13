@@ -15,4 +15,4 @@ simulator-op, simulator-tabs, simulator-probe, simulator-tune, simulator-cursors
 simulator-tran, simulator-tune-multi, simulator-tune-wide, simulator-measure, simulator-format
 Deviations from the package: KiCad parity for UI-b6-32. KiCad 10.0.8 eeschema/dialogs/dialog_sim_format_value.cpp:94 clamps digits to 1–9, as does Kelvin. The hint explains that 0 uses 1. The 8 px command inset already comes from Rune Kit (2 px spacer plus 6 px gap).
 Unsure about: Native macOS and Linux installations were unavailable. The search tests use temporary directory trees.
-Lead's verdict: integrated in batch 3. Final recheck in progress.
+Lead's verdict: accepted in batch 3. The 41-scene recheck passed. See [evidence](../../../progress/release-U-3.md).
