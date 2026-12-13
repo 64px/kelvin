@@ -527,3 +527,38 @@ fn pns_mark_violations_keeps_padstack_via_shape() {
     assert!(!vias.is_empty(), "Via was not highlighted as a violation");
     assert!(vias.iter().all(|(_, has_shape)| *has_shape), "Highlighted front/inner/back via has no resolvable shape");
 }
+
+#[test]
+fn temporary_clearance_follows_start_x_in_both_query_orders() {
+    use crate::core::design::RulesText;
+    use crate::router::pns_kicad_iface::{PcbnewRuleResolver, net_handle};
+    use crate::router::pns_node::RuleResolver;
+
+    let mut board = Board::default();
+    board.nets.extend(["A".to_string(), "B".to_string()]);
+    let text = r#"(version 1)
+(rule "base" (constraint clearance (min 0.4mm)))
+(rule "wide" (condition "A.Start_X == 1mm") (constraint clearance (min 0.9mm)))
+"#;
+    let rules = BoardRules::new(&board, None, Some(&RulesText { text: Some(text.into()), name: "position.kicad_dru".into() }));
+    let track = |net, x| {
+        let mut segment = Segment::new(Seg::new(V2::new(x, 0), V2::new(x, 1_000_000)), net_handle(net));
+        segment.base.set_layer(0);
+        segment.set_width(200_000);
+        segment
+    };
+    let fixed = track(2, 9_000_000);
+    let ask = |resolver: &PcbnewRuleResolver<'_>, x| {
+        let moving = track(1, x);
+        resolver.clearance(ItemRef::from(&moving), Some(ItemRef::from(&fixed)), false)
+    };
+    for (x, expected) in [(2_000_000, 400_000), (1_000_000, 900_000)] {
+        assert_eq!(ask(&PcbnewRuleResolver::new(&rules, &board), x), expected);
+    }
+    for (a, b) in [(2_000_000, 1_000_000), (1_000_000, 2_000_000)] {
+        let resolver = PcbnewRuleResolver::new(&rules, &board);
+        for x in [a, b, a] {
+            assert_eq!(ask(&resolver, x), if x == 1_000_000 { 900_000 } else { 400_000 }, "start x = {x}");
+        }
+    }
+}

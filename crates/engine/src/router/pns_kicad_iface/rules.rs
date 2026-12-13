@@ -8,7 +8,7 @@ use std::path::Path;
 
 use crate::core::design::RulesText;
 use crate::geom::V2;
-use crate::libeval::drc_rule::DrcConstraintType;
+use crate::libeval::drc_rule::{DrcConstraintType, DrcRuleCondition};
 use crate::pcb::board::Board;
 use crate::pcb::component_class::{combined_component_classes, ComponentClassSettings};
 use crate::pcb::board_connected_item::ItemRef as CnItemRef;
@@ -62,6 +62,7 @@ pub struct BoardRules {
     appended: RefCell<HashMap<Kiid, u32>>,
     state: RefCell<Option<ExprState>>,
     engine: DrcEngine,
+    pub(in crate::router) class_only_clearances: bool,
     first_dummy: usize,
     has_connectivity: bool,
 }
@@ -127,10 +128,14 @@ impl BoardRules {
             Some(rules) => DrcEngine::with_rules_text(&expr, rules.text.as_deref(), &rules.name),
             None => DrcEngine::with_rules_text(&expr, None, ""),
         };
+        let class_only_clearances = [DrcConstraintType::Clearance, DrcConstraintType::HoleClearance, DrcConstraintType::HoleToHole, DrcConstraintType::EdgeClearance, DrcConstraintType::PhysicalClearance, DrcConstraintType::PhysicalHoleClearance]
+            .into_iter()
+            .flat_map(|kind| engine.constraints(kind))
+            .all(|constraint| engine.condition(constraint).is_none_or(DrcRuleCondition::reads_only_item_classes));
         drop(engine_span);
         let state = expr.into_state();
         let (connectivity, appended) = (RefCell::new(connectivity), RefCell::default());
-        BoardRules { board: RefCell::new(board), design, net_settings, connectivity, appended, state: RefCell::new(Some(state)), engine, first_dummy, has_connectivity }
+        BoardRules { board: RefCell::new(board), design, net_settings, connectivity, appended, state: RefCell::new(Some(state)), engine, class_only_clearances, first_dummy, has_connectivity }
     }
 
     pub fn from_file(board: &Board, project: Option<&ProjectFile>, rules_path: Option<&Path>) -> BoardRules {

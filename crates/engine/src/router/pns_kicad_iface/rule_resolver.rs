@@ -264,7 +264,7 @@ impl RuleResolver for PcbnewRuleResolver<'_> {
     fn clearance(&self, a: ItemRef<'_>, b: Option<ItemRef<'_>>, use_clearance_epsilon: bool) -> i32 {
         let both_owned = b.is_some_and(|b| a.id.is_some() && b.id.is_some());
         let owned_key = b.and_then(|b| Some((a.id?.min(b.id?), a.id?.max(b.id?), use_clearance_epsilon)));
-        let temp_key = b.filter(|_| !both_owned).map(|b| {
+        let temp_key = b.filter(|_| !both_owned && self.rules.class_only_clearances).map(|b| {
             let (sa, sb) = (TempSide::of(a), TempSide::of(b));
             if sb < sa { (sb, sa, use_clearance_epsilon) } else { (sa, sb, use_clearance_epsilon) }
         });
