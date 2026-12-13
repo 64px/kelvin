@@ -175,7 +175,7 @@ pub mod scenes {
             form.toggle("show_import_issues", false);
         }
         form::check(s);
-        form::enter(s);
+        kelvin_engine::kiid::with_scene_ids(|| form::enter(s));
     }
 }
 
