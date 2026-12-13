@@ -255,11 +255,35 @@ fn existing(board: &Board) -> Existing {
     }
 }
 
-fn existing_changed(before: &Existing, after: &Existing, nets: &BTreeSet<i32>) -> usize {
+fn existing_changed(before: &Existing, after: &Existing, nets: &BTreeSet<i32>, board: &Board) -> (usize, Value) {
+    use kelvin_engine::pcb::pad::ZoneLayerOverride;
+    let mut overrides = 0;
+    let mut serialized = 0;
+    let layers = board.enabled_layers.cu_stack();
+    for (uuid, track) in &before.copper {
+        let (BoardTrack::Via(old), Some(BoardTrack::Via(new))) = (track, after.copper.get(uuid)) else { continue };
+        if old.zone_layer_overrides == new.zone_layer_overrides {
+            continue;
+        }
+        let mut normalized = old.clone();
+        normalized.zone_layer_overrides = new.zone_layer_overrides.clone();
+        if &normalized == new {
+            overrides += 1;
+            let flashed = Some(ZoneLayerOverride::ForceFlashed);
+            if old.padstack.remove_unconnected() && layers.iter().any(|&layer| {
+                (old.zone_layer_overrides.get(layer) == flashed) != (new.zone_layer_overrides.get(layer) == flashed)
+            }) {
+                serialized += 1;
+            }
+        }
+    }
     let changed = before.copper.iter().filter(|(uuid, track)| after.copper.get(*uuid) != Some(*track)).count();
     let strangers = after.copper.iter().filter(|(uuid, track)| !before.copper.contains_key(*uuid) && !nets.contains(&track_net(track))).count();
     let regrouped = before.groups.iter().filter(|(uuid, members)| after.groups.get(*uuid) != Some(*members)).count();
-    changed + strangers + regrouped
+    (changed + strangers + regrouped, json!({
+        "changed_or_removed":changed, "unrelated_additions":strangers, "regrouped":regrouped,
+        "via_override_only":overrides, "saved_via_override_changes":serialized
+    }))
 }
 
 pub(crate) fn result_hash(board: &Board) -> String {
@@ -471,7 +495,7 @@ fn run_board(options: &Options, set: &str, name: &str, root: &Path, scratch: &Pa
     let done = engine.design().pcb();
     let routed_now = reference_of(done, &nets);
     let hash = result_hash(done);
-    let moved = existing_changed(&was, &existing(done), &nets);
+    let (moved, changes) = existing_changed(&was, &existing(done), &nets, done);
     let skew = if set == "pairs" { pair_skew(done, &nets) } else { Value::Null };
     let complete: BTreeSet<i32> = nets.iter().copied().filter(|net| !remaining.iter().any(|e| e.net == *net)).collect();
     let (mut length, mut vias, mut segments) = (0.0, 0, 0);
@@ -552,6 +576,7 @@ fn run_board(options: &Options, set: &str, name: &str, root: &Path, scratch: &Pa
         "peak_live_bytes": peak,
         "result_hash": hash,
         "existing_changed": moved,
+        "existing_change_detail": changes,
         "segments": segments,
         "vias": vias,
         "designer_vias": designer_vias,

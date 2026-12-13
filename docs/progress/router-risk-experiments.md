@@ -22,3 +22,6 @@ Run `xtask route-bench whole --row pic.nudge` with the default private KiCad che
 | Row | Seconds | Open before / after | New DRC | Unrelated copper changed |
 | --- | --- | --- | --- | --- |
 | Pic U5 | 32.204 | 86 / 1 | 0 | 100% |
+| StickHub J1 | 323.118 | 128 / 23 | 0 | 99.798% |
+
+The Jetson no-routing control used the same eight nets and deleted their copper, then called only zone.fill. All 466 changed vias differed solely in zone-layer overrides. Two changed a forced flash the writer would serialize. The remaining 464 differences were internal. This control cannot identify the changed UUIDs on the original routed board because the legacy harness deleted it after scoring. The raw count remains 466.
