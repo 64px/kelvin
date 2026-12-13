@@ -202,9 +202,10 @@ fn an_acute_join_between_entries_keeps_the_shared_pad_fixed() {
     assert_eq!(edits.len(), 1);
     let edit = &edits[0];
     assert_eq!(edit.remove, BTreeSet::from([diagonal.uuid]));
-    let joint = V2::new(100_000_000, 100_500_000);
+    let notch = V2::new(100_000_000, 100_500_000);
+    let rejoin = V2::new(100_500_000, 100_500_000);
     let legs: Vec<_> = edit.tracks.iter().map(|t| (t.start, t.end)).collect();
-    assert_eq!(legs, [(mm(100, 100), joint), (joint, mm(103, 103))]);
+    assert_eq!(legs, [(mm(100, 100), notch), (notch, rejoin), (rejoin, mm(103, 103))]);
 }
 
 #[test]
@@ -305,4 +306,74 @@ fn a_retraced_diagonal_leaves_the_trunk_at_right_angles_without_losing_the_far_e
     let contact = V2::new(100_255_000, 100_255_000);
     let elbow = V2::new(100_450_000, 100_060_000);
     assert_eq!(segments, [(contact, elbow, 300_000), (elbow, V2::new(102_000_000, 100_060_000), 300_000)]);
+}
+
+fn octilinear(path: &[V2]) -> bool {
+    path.windows(2).all(|p| {
+        let d = p[1] - p[0];
+        d.x == 0 || d.y == 0 || d.x.abs() == d.y.abs()
+    })
+}
+
+#[test]
+fn a_forty_five_degree_corner_is_bevelled_with_a_right_angle_and_a_135_degree_joint() {
+    let axial_first = acute::bevel(&[mm(5, 0), mm(0, 0), mm(5, 5)]).unwrap();
+    assert_eq!(axial_first, [mm(5, 0), V2::new(500_000, 0), V2::new(500_000, 500_000), mm(5, 5)]);
+    let diagonal_first = acute::bevel(&[mm(5, 5), mm(0, 0), mm(5, 0)]).unwrap();
+    assert_eq!(diagonal_first, [mm(5, 5), V2::new(500_000, 500_000), V2::new(500_000, 0), mm(5, 0)]);
+    let short_diagonal = acute::bevel(&[mm(5, 0), mm(0, 0), V2::new(600_000, -600_000)]).unwrap();
+    assert_eq!(short_diagonal, [mm(5, 0), V2::new(300_000, 0), V2::new(300_000, -300_000), V2::new(600_000, -600_000)]);
+    assert!(octilinear(&axial_first) && octilinear(&diagonal_first) && octilinear(&short_diagonal));
+}
+
+#[test]
+fn an_axial_track_leaving_a_diagonal_neighbour_at_45_degrees_rejoins_its_own_line_at_135_degrees() {
+    let (engine, _) = on_disk(
+        "dfm-octilinear-branch",
+        r#"
+        (segment (start 100 100)(end 103 103)(width 0.2)(layer "F.Cu")(net "A")(uuid "71876543-0000-4000-8000-000000000011"))
+        (segment (start 100 100)(end 104 100)(width 0.2)(layer "F.Cu")(net "A")(uuid "71876543-0000-4000-8000-000000000012"))"#,
+        "",
+        "{}",
+    );
+    let board = engine.design().pcb();
+    let axial = board
+        .tracks
+        .iter()
+        .find_map(|item| match item {
+            BoardTrack::Track(t) if t.end == mm(104, 100) => Some(t),
+            _ => None,
+        })
+        .unwrap();
+    let edits = acute::branches(board, &[axial]);
+    let [edit] = edits.as_slice() else { panic!("expected one branch repair") };
+    let path: Vec<_> = std::iter::once(edit.tracks[0].start).chain(edit.tracks.iter().map(|t| t.end)).collect();
+    assert_eq!(path, [mm(100, 100), V2::new(100_250_000, 99_750_000), V2::new(100_500_000, 100_000_000), mm(104, 100)]);
+    assert!(octilinear(&path));
+}
+
+#[test]
+fn a_pad_entry_at_45_degrees_is_recentred_with_octilinear_copper_or_left_alone() {
+    let (engine, _) = on_disk(
+        "dfm-octilinear-entry",
+        r#"
+        (footprint "Package_Test:Long" (layer "F.Cu")(at 100 100)(uuid "81876543-0000-4000-8000-000000000020")
+        (pad "1" smd rect (at 0 0)(size 3 1)(layers "F.Cu")(net "A")(uuid "81876543-0000-4000-8000-000000000021")))
+        (segment (start 100 100)(end 120 120)(width 0.2)(layer "F.Cu")(net "A")(uuid "81876543-0000-4000-8000-000000000022"))"#,
+        "",
+        "{}",
+    );
+    let board = engine.design().pcb();
+    let track = board
+        .tracks
+        .iter()
+        .find_map(|item| match item {
+            BoardTrack::Track(t) => Some(t),
+            _ => None,
+        })
+        .unwrap();
+    let long = acute::centre_entry(board, track, &[mm(100, 100), mm(120, 120)]).unwrap();
+    assert_eq!(long, [mm(100, 100), V2::new(101_600_000, 100_000_000), V2::new(101_600_000, 101_600_000), mm(120, 120)]);
+    assert!(octilinear(&long));
+    assert_eq!(acute::centre_entry(board, track, &[mm(100, 100), mm(110, 110)]), None);
 }

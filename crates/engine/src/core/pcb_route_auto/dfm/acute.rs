@@ -5,17 +5,32 @@ fn acute(u: V2, v: V2) -> bool {
     (u.dot(v) as f64) > 89_f64.to_radians().cos() * f64::from(u.euclidean_norm()) * f64::from(v.euclidean_norm())
 }
 
+fn octilinear(v: V2) -> bool {
+    v.x == 0 || v.y == 0 || v.x.abs() == v.y.abs()
+}
+
+fn step(v: V2) -> V2 {
+    V2::new(v.x.signum(), v.y.signum())
+}
+
+fn span(v: V2) -> i32 {
+    v.x.abs().max(v.y.abs())
+}
+
 pub(super) fn bevel(path: &[V2]) -> Option<Vec<V2>> {
     let mut points = vec![path[0]];
     for triple in path.windows(3) {
         let corner = triple[1];
         let u = triple[0] - corner;
         let v = triple[2] - corner;
-        if acute(u, v) {
+        if !acute(u, v) || (octilinear(u) && octilinear(v) && u.cross(v) == 0) {
+            points.push(corner);
+        } else if octilinear(u) && octilinear(v) {
+            let radius = 500_000.min(span(u) / 2).min(span(v) / 2);
+            points.extend([corner + step(u) * radius, corner + step(v) * radius]);
+        } else {
             let radius = 500_000.min(u.euclidean_norm().min(v.euclidean_norm()) / 2);
             points.extend([corner + u.resize(radius), corner + v.resize(radius)]);
-        } else {
-            points.push(corner);
         }
     }
     points.push(*path.last()?);
@@ -39,9 +54,14 @@ pub(super) fn centre_entry(board: &crate::pcb::board::Board, track: &crate::pcb:
             let (along, across) = if size.x > size.y { (forward.x, forward.y) } else { (forward.y, forward.x) };
             let reach = size.x.max(size.y) / 2 + track.width / 2;
             if size.x != size.y && along.abs() > reach && across != 0 && along.abs() >= across.abs() {
-                let step = if size.x > size.y { V2::new(reach, 0) } else { V2::new(0, reach) };
-                let point = at + rotate_point(step * along.signum(), pad.padstack.orientation);
-                if !acute(at - point, result[1] - point) {
+                let axis = if size.x > size.y { V2::new(reach, 0) } else { V2::new(0, reach) };
+                let point = at + rotate_point(axis * along.signum(), pad.padstack.orientation);
+                if octilinear(leg) {
+                    if (point.x == at.x || point.y == at.y) && leg.x.abs() == leg.y.abs() {
+                        result.insert(1, point);
+                        result.insert(2, at + step(leg) * reach);
+                    }
+                } else if !acute(at - point, result[1] - point) {
                     result.insert(1, point);
                 }
             }
@@ -93,13 +113,11 @@ fn tee(track: &Track, trunk: &Track, end: V2, dir: V2, tracks: &[&Track]) -> Opt
     } else {
         return None;
     };
-    let span = |v: V2| v.x.abs().max(v.y.abs());
     let remaining = span(trunk.end - trunk.start) - span(dir);
     let shift = (remaining / 2).min(500_000.min(span(branch) / 2) / scale);
     if shift <= 0 {
         return None;
     }
-    let step = |v: V2| V2::new(v.x.signum(), v.y.signum());
     let start = end + step(dir) * shift;
     let elbow = end + step(branch) * (shift * scale);
     let mut candidate = super::edit("acute", &[track, next], &[start, elbow, far], track.layer);
@@ -125,6 +143,16 @@ pub(super) fn branches(board: &crate::pcb::board::Board, tracks: &[&crate::pcb::
                 continue;
             }
             let normal = other.perpendicular();
+            if octilinear(dir) && octilinear(other) {
+                let scale = if other.x == 0 || other.y == 0 { 1 } else { 2 };
+                let shift = 500_000.min(span(dir) / 2) / scale;
+                let side = step(normal) * normal.dot(dir).signum() as i32;
+                if shift <= 0 || legs.iter().any(|&(leg, _)| acute(leg, side)) {
+                    continue;
+                }
+                edits.push(super::edit("acute", &[track], &[at, at + side * shift, at + step(dir) * (shift * scale), end], track.layer));
+                continue;
+            }
             let length = 500_000.min(dir.euclidean_norm() / 2).min(other.euclidean_norm() / 2);
             let offset = normal.resize(length * normal.dot(dir).signum() as i32);
             if offset == V2::ZERO || acute(-offset, dir - offset) || legs.iter().any(|&(leg, _)| acute(leg, offset)) {
