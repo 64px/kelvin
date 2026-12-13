@@ -25,3 +25,4 @@ interf timed out at 906.273 s, 164 to 37 open, 127 kept with no new DRC, existin
 Thor BGA32 private 4aa182d6f. 42 calls, 177 cuts, 24 bisections. Violations 57.604 s, pours 129.299, cut bisection 122.721 (13.102% of wall), fill issue bisection 15.546. Timed out, 10 kept.
 
 84a42daec. The old progress check expected Checking even when retrying a rejected track left no copper. The test now distinguishes an empty retry from one that retains a valid second route. Changing RoutingAgain to Routing failed the first history. Both restored histories passed on seat-app1 in window-proof-3eab451a2/focused.log.
+fd9b88c8f. Full Sonde plane cost on/off, cut attribution 0.665/0.690 s, 8.063/9.333% wall. Full StickHub 10.523/19.245 s, 2.946/2.611%. Below 15%. OnAir and CM5 full controls pending.
