@@ -19,6 +19,7 @@ pub(in crate::core::pcb_route_auto) fn drop_to_plane(
     connection: &Connection,
     layers: &Layers,
     plan: &Plan,
+    prefer_wide: bool,
 ) -> Result<Vec<BoardChange>, String> {
     let ItemRef::Zone(index) = connection.target else { unreachable!() };
     let zone = &board.zones[index as usize];
@@ -43,7 +44,11 @@ pub(in crate::core::pcb_route_auto) fn drop_to_plane(
         .collect();
     sites.sort_unstable();
     let mut reason = "no fill within 2.5 mm";
-    for (d, x, y) in sites {
+    let preferred = if prefer_wide && !sizes.explicit_width {
+        plan.net_intent(net).map_or(width, |i| i.preferred(layer, width))
+    } else { width };
+    let widths = (preferred > width).then_some(preferred).into_iter().chain([width]);
+    for (width, &(d, x, y)) in widths.flat_map(|w| sites.iter().map(move |site| (w, site))) {
         if worlds.job.cancelled() {
             return Err(STOPPED.into());
         }

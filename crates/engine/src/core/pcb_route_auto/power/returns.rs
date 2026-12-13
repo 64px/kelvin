@@ -70,7 +70,11 @@ impl Check<'_> {
             }
         }
         if touched.is_empty() || self.job.cancelled() { return Ok(false); }
-        let board = board_with(self.base, &trial);
+        let mut board = board_with(self.base, &trial);
+        for zone in &mut board.zones {
+            if !zone.is_rule_area { zone.un_fill(); }
+        }
+        let Ok((board, _)) = planes::prepare(&board, self.inputs, self.job) else { return Ok(false) };
         let codes: Vec<_> = PLACEMENT.into_iter().chain(SIZES).collect();
         let Ok(issues) = Window::new(&board, self.inputs).check_edit(area, &codes, self.job) else { return Ok(false) };
         let blocked: BTreeSet<_> = issues.iter().flat_map(|v| &v.items).copied().collect();
@@ -130,7 +134,7 @@ impl Check<'_> {
             worlds.rules = Some(self.rules);
             let connection = Connection { net, source, target, from, to: from, length: 0 };
             let layers = Layers { source: sides.clone(), target: zone.layers.cu_stack(), middle: Vec::new(), planes: Vec::new(), vias: true, bias: None, avoid_pour: None };
-            let Ok(changes) = planes::drop_to_plane(&mut worlds, &board, &connection, &layers, self.plan) else { continue };
+            let Ok(changes) = planes::drop_to_plane(&mut worlds, &board, &connection, &layers, self.plan, true) else { continue };
             if changes.iter().filter_map(written).any(|item| self.plan.protect.kept(&board, item)) { continue; }
             let mut trial = log.clone();
             trial.push(Entry { of: index.into_iter().collect(), changes, narrowed: None });
