@@ -119,6 +119,13 @@ impl Compositor<State> for ShellCompositor {
 }
 
 fn main() {
+    if std::env::args_os().nth(1).is_some_and(|arg| arg == "--bench-agent-host") {
+        if let Err(error) = shell::benchmark_host() {
+            eprintln!("Kelvin benchmark host: {error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     #[cfg(feature = "mem-probe")]
     kprobe::start();
     let _ = shell::STARTED.set(Instant::now());

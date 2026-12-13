@@ -72,7 +72,9 @@ The estimates below are per job. The campaign will measure actual cost. Until th
 
 `fabcheck` (0.40 USD) inserts one fault into a KiCad export. A layer is missing, the drill uses inches, the outline is open, the mask files are swapped or a silk layer is empty. The two lines of `fault.txt` must identify the fault and the affected file. The design and fabrication files must stay unchanged.
 
-`app` (1.50 USD) uses the Kelvin arm alone. The seed selects a review or a change. Changes need a finished design run with the same seed under `change_from`. Reviews use a corpus project. The headless server runs as `kelvin mcp <project>` with the app’s brief, strict MCP configuration and only the `mcp__kelvin` tools. Those tools cannot write arbitrary files, so the harness saves the JSON reply’s `review` and `findings` as `review.md` and `findings.json` for the regular review grader. This measures the launch settings and excludes the attach transport and proposal card.
+`app` (1.50 USD) uses the Kelvin arm alone. The seed selects a review or a change. Changes need a finished design run with the same seed under `change_from`. Reviews use a corpus project. Build `kelvin-app` beside the `kelvin` binary passed to `--kelvin`. The runner starts a private offline copy of the app without a window. It opens only the job’s `work` project and listens on an ephemeral loopback port. The agent gets the app brief and only `mcp__kelvin` tools through `kelvin mcp --attach <port>`. The token travels in the process environment. Even `--dry` opens and closes the host, stopping before the agent starts. A missing host is a setup error.
+
+The host rejects review edits and accepts change proposals through the same decision handler as the app. The agent still has to request a save. The host refuses external programs, project switching and writes outside the copied project. The harness saves the review reply’s `review` and `findings` as `review.md` and `findings.json` for the regular grader. The run record includes the number of attached calls and proposals. An agent run with no attached call reports `attach_error`.
 
 ## The grading environment
 

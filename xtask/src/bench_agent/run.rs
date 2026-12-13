@@ -30,6 +30,9 @@ pub(crate) fn run_folder(root: &Path, arm: &str, family: Family, variant: Varian
 }
 
 pub fn make(order: &Order, folder: &Path) -> Result<Job, String> {
+    if order.family == Family::App && order.arm.name != "kelvin" {
+        return Err("the app family runs with the kelvin arm and the app launch configuration".into());
+    }
     let made = generate(&Request { family: order.family, variant: order.variant, seed: order.seed, source: order.source })?;
     for name in ["seed", "work", "client", "bin"] {
         let old = folder.join(name);
@@ -49,7 +52,7 @@ pub fn save_job(job: &Job, folder: &Path) -> Result<(), String> {
 
 fn printed(command: &Command, folder: &Path) -> String {
     let words: Vec<String> = std::iter::once(command.get_program()).chain(command.get_args()).map(|word| format!("{:?}", word.to_string_lossy())).collect();
-    let environment: Vec<String> = command.get_envs().filter(|(name, _)| *name != "PATH").map(|(name, value)| format!("{}={}", name.to_string_lossy(), value.unwrap_or_default().to_string_lossy())).collect();
+    let environment: Vec<String> = command.get_envs().filter(|(name, value)| *name != "PATH" && *name != kelvin_ax::attach::TOKEN_VAR && value.is_some()).map(|(name, value)| format!("{}={}", name.to_string_lossy(), value.unwrap_or_default().to_string_lossy())).collect();
     format!(
         "would run, in {}:\n  {}\n  environment: {}\n  PATH starts with {}\n  prompt on stdin: {}",
         command.get_current_dir().unwrap_or(folder).display(),
@@ -85,16 +88,22 @@ pub fn run_one(order: &Order, root: &Path, kelvin: Option<&Path>, model: &str, b
     let folder = run_folder(root, order.arm.name, order.family, order.variant, order.seed, order.repeat);
     fs::create_dir_all(&folder).map_err(|e| format!("create {}: {e}", folder.display()))?;
     let job = make(order, &folder)?;
+    save_job(&job, &folder)?;
     let mut record = if order.family == Family::App {
-        if order.arm.name != "kelvin" {
-            return Err("the app family runs with the kelvin arm and the app launch configuration".into());
+        let (host, command) = app::launch(&folder, kelvin, model, budget_usd)?;
+        let mut record = agent_finish(&order.arm, &folder, command, model, limit)?;
+        record["mcp_tools"] = json!("default");
+        match host.finish() {
+            Ok(stats) if stats["calls"].as_u64().unwrap_or(0) > 0 => record["attach"] = stats,
+            result => {
+                record["stop"] = json!("attach_error");
+                record["attach_error"] = json!(result.err().unwrap_or_else(|| "the benchmark host received no attached tool calls".into()));
+            }
         }
-        let command = app::launch_command(&folder, kelvin.ok_or("the app family needs --kelvin BIN")?, model, budget_usd)?;
-        agent_finish(&order.arm, &folder, command, model, limit)?
+        record
     } else {
         agent_run(&order.arm, &folder, kelvin, model, budget_usd, limit)?
     };
-    save_job(&job, &folder)?;
     let stop = record["stop"].as_str().unwrap_or("").to_string();
     record["family"] = json!(job.family.name());
     record["variant"] = json!(job.variant.name());
@@ -127,19 +136,21 @@ pub fn run(order: &Order, root: &Path, kelvin: Option<&Path>, model: &str, budge
     if dry {
         fs::create_dir_all(&folder).map_err(|e| format!("create {}: {e}", folder.display()))?;
         let job = make(order, &folder)?;
-        let command = if order.family == Family::App {
-            if order.arm.name != "kelvin" {
-                return Err("the app family runs with the kelvin arm and the app launch configuration".into());
-            }
-            app::launch_command(&folder, kelvin.ok_or("the app family needs --kelvin BIN")?, model, budget_usd)?
-        } else {
-            agent_command(&order.arm, &folder, kelvin, model, budget_usd)?
-        };
-        println!("{}", printed(&command, &folder));
         save_job(&job, &folder)?;
+        if order.family == Family::App {
+            let (host, command) = app::launch(&folder, kelvin, model, budget_usd)?;
+            println!("{}", printed(&command, &folder));
+            host.finish()?;
+        } else {
+            let command = agent_command(&order.arm, &folder, kelvin, model, budget_usd)?;
+            println!("{}", printed(&command, &folder));
+        }
         return Ok(());
     }
     let record = run_one(order, root, kelvin, model, budget_usd, limit)?;
+    if let Some(error) = record["attach_error"].as_str() {
+        return Err(format!("app attachment failed: {error}"));
+    }
     let grade_text = match record.get("grade_error") {
         Some(error) => format!("grade error: {error}"),
         None => format!("pass {}", record["grade"]["pass"]),
