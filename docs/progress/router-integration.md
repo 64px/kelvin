@@ -134,3 +134,11 @@ The optimized runs below used a shared Windows PC. The timings cannot establish 
 The PIC bevel change split 328 segments into 338. The median margin per segment fell from 2.820 to 2.006 times required clearance. Reopening both files with the release scorer showed an unchanged length-weighted median of 1.480, weighted lower tenth of 1.079 and minimum of 1.000. No segment was under the limit. The official score still counts each segment equally. See `studio/pc-margin-source.log`.
 
 After sliding clearance adjustments along adjacent legs, the PIC median recovered to 2.500. The lower tenth improved from 1.130 to 1.160 on PIC and 1.107 to 1.112 on Sonde relative to the initial geometry controls. The power samples moved the other way. StickHub fell from 1.058 to 1.023 and OnAir from 1.347 to 1.326. The gate stays open.
+
+The three whole boards and two partial power rows at 342c96889 had identical inputs, saved file hashes and result hashes to e19c22634. No new KiCad violations or changed existing tracks. The combined run passed 75 focused tests with five ignored, the workspace check and all 11 source checks. The classifier still misses 134 development labels. These checks do not grade the holdout or replace the stage measurements.
+
+### Thor timeout
+
+With the same project digest 591ece2f81 and the 900 s limit, fdc4fb32e produced no result within the 60 s grace period. At 1398de87e the runner requested Finish at the deadline. It returned four connections in 902.672 s. KiCad counted 28 still open and no added errors. No existing copper changed. The older 10/32 result remains out of reach on this run.
+
+An extra check of retained copper before a late retry at 599ffbd32 yielded the same file hash 42fd15c7263b in 903.567 s. Excluded that experiment. See `cap-release/thor.jsonl`, `thor-finish.jsonl` and `thor-retain.jsonl`. All three runs count as timeouts.

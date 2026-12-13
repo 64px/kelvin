@@ -2,6 +2,15 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 13:30 UTC · Router integration
+
+Local release code through 342c96889. The package count stays at 149 verified, 13 partial router packages, L2, L3 and conditional A9b. No paid campaign. Consult [the router record](router-integration.md) and [release gates](release-checks.md). Raw logs live under ~/kelvin-build/release-exec/studio.
+
+- S1c reached 6/9 twice on Byte0. Jetson 6/8 and the wider DDR4 group 7/22 had no new KiCad violations or existing edits. Thor remains below its earlier result.
+- S2a now requests the last verified result at the deadline. Thor returned 4/32 after previously returning nothing. KiCad found no added violations. The discarded 599ffbd32 trial saved identical copper. Keep the 900 s limit and investigate the retry loop before calling this a pass.
+- S4a corrected 54 of 188 development mismatches without introducing new ones. The independent review remains open. S4b still needs better evidence for the default mixed board. S9a and S9b improved whole-board geometry and retain open quality targets.
+- pc-pin-merge.log on the final code has 75 passes and five ignored. The workspace check and all 11 source checks passed. All five board pairs in route/pin-boards reproduced their result and saved file hashes. No full release verdict.
+
 ## 2026-12-13 12:14 UTC · Router verification
 
 v02 remains at dcec758de. The candidate through e19c22634 is on experiment/router-pins-1213. Byte0 reached 6/9 once on 0b2090de9. The second run and the Jetson controls are in pc-cap-release.log and pc-jetson-control.log. See pc-unread.log for S4a and pc-margin-boards.log for the S9a and S9b follow-up. The 13 router records remain partial.
@@ -820,14 +829,14 @@ The table distinguishes work still to start (`todo`), work under verification (`
 | R1-S1a | R-2 | Sonnet | M | 4 | merged | R-2 3 | done/R1-S1a.md |
 | R1-gate | R-2 | Ember | S | 4 | merged | R-2 2 | done/R1-gate.md |
 | R1-S1b | R-2 | Sonnet | M | 5 | merged | R-2 4 | done/R1-S1b.md |
-| R1-S1c | R-2 | Sonnet | L | 6 | partial | Router 13 Dec | done/R1-S1c.md. Rule-area sizing and bans. Byte0 six of nine on the first production run, repeat pending. |
+| R1-S1c | R-2 | Sonnet | L | 6 | partial | Router 13 Dec | done/R1-S1c.md. Rule-area sizing and bans. Byte0 6/9 twice. Jetson 6/8 and VME DDR4 7/22. Thor timed out at 4/32, below the previous 10. |
 | R1-S3a | R-2 | Sonnet | M | 7 | partial | Router 13 Dec | done/R1-S3a.md. Stamp cache and area invalidation. Full comparison and speed pending. |
-| R1-S4a | R-2 | Sonnet | L | 7 | partial | Router 13 Dec | done/R1-S4a.md. 172 development mismatches on the candidate. Accuracy and independent review pending. |
+| R1-S4a | R-2 | Sonnet | L | 7 | partial | Router 13 Dec | done/R1-S4a.md. 134 development mismatches. Accuracy and independent review pending. |
 | R1-S3b | R-2 | Sonnet | M | 8 | partial | Router 13 Dec | done/R1-S3b.md. Six Stop rows in 69 to 120 ms with clean DRC. Quiet controls pending. |
 | R1-S4b | R-2 | Ember | M | 8 | partial | Router 13 Dec | done/R1-S4b.md. Overrides and clearance checks. Real-board classification gates open. |
 | R1-S3c | R-2 | Sonnet | M | 9 | partial | Router 13 Dec | done/R1-S3c.md. Local checks matched 200 of 200 comparisons. Area and refill trials remain. |
 | R1-X1 | R-2 | Sonnet | S | 9 | partial | Router 13 Dec | done/R1-X1.md. Keep production placement. Pair-only trial deferred to stage C. Quiet controls pending. |
 | R1-S5a | R-2 | Sonnet | L | 10 | partial | Router 13 Dec | done/R1-S5a.md. Sonde 48/48 and PIC 86/86 twice. Prevention rate pending. |
 | R1-S5b | R-2 | Ember | M | 11 | partial | Router 13 Dec | done/R1-S5b.md. Ten StickHub supply paths. Width and comparable loop targets remain. |
-| R1-S9a | R-2 | Sonnet | L | 11 | partial | Router 13 Dec | done/R1-S9a.md. Both power rows have zero acute junctions. Whole-board geometry pending. |
+| R1-S9a | R-2 | Sonnet | L | 11 | partial | Router 13 Dec | done/R1-S9a.md. Five repeated pairs with zero acute junctions. PIC and Sonde miss the courtyard limit. |
 | R1-S9b | R-2 | Ember | M | 12 | partial | Router 13 Dec | done/R1-S9b.md. Clearance and via checks. Measured silk conflicts remain. |
