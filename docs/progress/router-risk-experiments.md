@@ -81,3 +81,12 @@ No cost bypass. Keep the 25% wall-time threshold. Neon also recommends requiring
 ### Repeat input control
 
 8697a6f0a on seat-router. ECC83 twice with the private oracle reproduced the literal file from ba8e8312c. A child given an incorrect digest refused to route. Both Byte0 timing repeats read project SHA-256 54bcee63e529c5960c92f2e90f1cd62bcb8984b70e6df4151599abcf3543eae4 and board SHA-256 9e16051fe783d1cb7ae28bdee0b85400a5126b7d7afb049dee96a32422b82b7c. Both saved 24f9e3fc0d9e61c26b569de52b2f23c8da2bd6acb846db68f316354b13bd6eaa and copper 854eddeab6b1ed56. Both placed 9/9 first and retained 1. Wall 131.054 and 133.440 s, placement 0.343 and 0.287 s. These two runs omit KiCad and cannot replace the private checks.
+
+### Two-minute Finish controls on 8697a6f0a
+
+Three repeats per board, no KiCad. Each set used one stripped fixture. There were no pair attempts. Search failures are excluded from placement denominators. Distinct counts collapse repeated endpoints across rounds.
+
+- OnAir singles first 343/375, 235/250, 324/352. After trims 350, 237, 329. Distinct first 273/282, 222/227, 273/282. Searches with no path 176, 74, 162. Discards 9, 0, 9 in 60.846, 0, 77.571 ms. Median lay 0.601, 0.428, 0.510 ms. Wall share 0.574%, 0.326%, 0.542%. Retained 32/298 each, identical copper and files.
+- CM5 singles first 193/229 twice then 199/243. After trims 197, 197, 203. Distinct first 178/194 twice then 178/198. Searches with no path 23, 23, 26. Seven discards each in 64.517, 60.384, 62.924 ms. Median lay 0.959, 1.008, 0.864 ms. Wall share 0.840%, 0.875%, 0.876%. Retained 32, 32, 38 of 198. File and copper repeat failed on the third timed stop. These observations cannot establish fixed-work determinism.
+
+OnAir clears 90% on all attempts. CM5 misses, even though distinct endpoints clear 90% on two trials. Neither approaches 25% of wall time. Keep singles on hold and the pair experiment in Stage C under the existing decision. Raw records in ~/kelvin-build/release-exec/rows-8697a6f0a.
