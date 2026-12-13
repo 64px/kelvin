@@ -5,12 +5,11 @@ mod lookup;
 pub(super) mod differs;
 mod platform;
 pub mod editor;
-use std::{collections::HashMap, path::{Path, PathBuf}};
+use std::{collections::HashMap, path::Path};
 
 use kelvin_engine::action::{BoundAction, find_action};
 use kelvin_engine::project::user_settings_dir;
 use rune::{KeyPlatform, Keybind};
-use serde_json::{Value, json};
 pub use chord::kicad_chord;
 pub use import::command_scope;
 pub(super) use import::kicad_hotkeys_of;
@@ -20,11 +19,6 @@ pub(super) use lookup::{KeyHit, KeySource, action_named, differing};
 use super::tools::edit_keys::Edit;
 pub use platform::{MAC_RESERVED, alt_name, kicad_caps, mod_name, needs_fn, session_settings_dir};
 use platform::saved_preset_in;
-use crate::dialogs::session_only;
-use crate::update_notice::{remember_in, section};
-
-const SETTINGS_SECTION: &str = "keymap";
-const PRESET_KEY: &str = "preset";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Action {
@@ -667,6 +661,8 @@ pub enum Action {
     TurnAiOff,
     KicadImport,
     UseFootprintDefault,
+    WorkLikeKicad,
+    WorkLikeKelvin,
     Command(&'static str),
 }
 
@@ -1453,6 +1449,8 @@ const ROWS: &[Row] = &[
     Row(Action::ConnectAgentOutside, "kelvin.Shell.connectAgentOutside", "Connect an agent outside Kelvin", "General", Scope::Everywhere, ""),
     Row(Action::KicadImport, "kelvin.Shell.kicadImport", "KiCad import", "General", Scope::Everywhere, ""),
     Row(Action::UseFootprintDefault, "kelvin.Schematic.useFootprintDefault", "Use footprint default", "Edit", Scope::Schematic, ""),
+    Row(Action::WorkLikeKicad, "kelvin.Shell.workLikeKicad", "Work like KiCad", "Preferences", Scope::Everywhere, ""),
+    Row(Action::WorkLikeKelvin, "kelvin.Shell.workLikeKelvin", "Work like Kelvin", "Preferences", Scope::Everywhere, ""),
 ];
 
 pub struct Keymap {

@@ -481,6 +481,15 @@ pub fn search(s: &State) -> Vec<Group> {
     groups
 }
 
+impl State {
+    fn step_palette(&mut self, delta: isize) {
+        let n = hits(self).len() as isize;
+        if n > 0 {
+            self.ui.palette_index = (self.ui.palette_index as isize + delta).rem_euclid(n) as usize;
+        }
+    }
+}
+
 pub fn hits(s: &State) -> Vec<Hit> {
     search(s).into_iter().flat_map(|g| g.hits).collect()
 }

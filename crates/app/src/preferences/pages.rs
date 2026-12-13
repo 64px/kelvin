@@ -82,6 +82,7 @@ pub enum Row {
     PointerHints,
     KelvinModelCache,
     MoveKeepsWires,
+    WorkLike,
     Habit(&'static str, &'static str),
     Hotkeys,
 }
@@ -199,7 +200,8 @@ static VERSION_CONTROL: [Row; 7] = [
     Row::Text("Author e-mail", "git.authorEmail"),
 ];
 
-static MOUSE: [Row; 23] = [
+static MOUSE: [Row; 24] = [
+    Row::WorkLike,
     Row::Group("Pan and Zoom"),
     Row::Check("Center and warp cursor on zoom", "input.center_on_zoom"),
     Row::Check("Automatically pan while moving object", "input.auto_pan"),
@@ -873,6 +875,7 @@ impl Row {
     pub fn label(&self) -> Option<&'static str> {
         match self {
             Row::Group(_) | Row::Note(_) | Row::LayerColors | Row::SchematicColors | Row::GerberColors | Row::FootprintColors | Row::SheetColors | Row::GridList | Row::LayerNames | Row::PythonStatus | Row::ApiStatus | Row::ActionPlugins | Row::Toolbars(_) | Row::DataSources | Row::FieldNames | Row::Hotkeys => None,
+            Row::WorkLike => Some("Work like KiCad / Work like Kelvin"),
             Row::Adapter => Some("Graphics adapter"),
             Row::Appearance => Some("Appearance"),
             Row::PointerHints => Some("Show hints beside the pointer"),

@@ -29,7 +29,7 @@ struct OldFormat {
 
 struct FirstOpen {
     pressed: Instant,
-    imported: Option<(String, usize)>,
+    imported: Option<(String, usize, bool)>,
     animate: bool,
 }
 
@@ -56,7 +56,7 @@ fn words(count: usize, noun: &str) -> String {
     format!("{out} {noun}{}", if count == 1 { "" } else { "s" })
 }
 
-pub(crate) fn first_open(s: &mut State, project: &Path, pressed: Instant, imported: Option<(String, usize)>, animate: bool) {
+pub(crate) fn first_open(s: &mut State, project: &Path, pressed: Instant, imported: Option<(String, usize, bool)>, animate: bool) {
     crate::project_manager::demo::prepare(s, crate::project_manager::project_of(project), move |s, file| {
         crate::project_manager::open_prepared(s, file.clone(), false);
         if s.manager.project() == Some(file.as_path()) && !matches!(s.opening, Opening::Ready) {
@@ -92,13 +92,18 @@ pub(crate) fn installed(s: &mut State, elapsed: f64) {
     }
 }
 
-pub(crate) fn opened(s: &mut State, name: &str, ms: u64, footprints: usize, layers: i32, imported: Option<(String, usize)>) {
+pub(crate) fn opened(s: &mut State, name: &str, ms: u64, footprints: usize, layers: i32, imported: Option<(String, usize, bool)>) {
     let mut detail = format!("{}, {}.", words(footprints, "footprint"), words(layers as usize, "layer"));
-    if let Some((source, parts)) = imported {
+    let mut action = ("Run checks", Action::RunDrc);
+    if let Some((source, parts, keys)) = imported {
         detail.push_str(&format!(" Brought over from {source}: {}.", words(parts, "part")));
+        if keys {
+            detail.push_str(" Keys, scroll and motion now follow KiCad.");
+            action = ("See what differs", Action::ComingFromKicad);
+        }
     }
     s.receipt.check = Some(s.ui.next_toast);
-    s.toast_for(format!("{name} opened in {}", format_ms(ms)), detail, Some(("Run checks", Action::RunDrc)), 8.0);
+    s.toast_for(format!("{name} opened in {}", format_ms(ms)), detail, Some(action), 8.0);
 }
 
 pub(crate) fn check_finished(s: &mut State, ms: u64, violations: usize) {

@@ -690,12 +690,16 @@ impl State {
         }
         let (dir, project, keys, again, fresh) = (open.dir.clone(), open.board().map(|board| board.project.clone()), open.keys_came, open.again, open.needs_settings);
         let custom_keys = open.source().filter(|_| keys).map_or(0, |found| found.keys.custom);
-        if keys || fresh {
-            self.use_keymap(if keys { Preset::KiCad } else { Preset::Kelvin });
-            ledger::record(Event::Keymap { preset: if keys { "kicad".to_owned() } else { "kelvin".to_owned() }, custom_keys });
-        }
         follow_system_by_default(self, &dir);
         self.load_app_settings();
+        if keys || fresh {
+            if keys {
+                self.work_like(true, true);
+            } else {
+                self.use_keymap(Preset::Kelvin);
+            }
+            ledger::record(Event::Keymap { preset: if keys { "kicad".to_owned() } else { "kelvin".to_owned() }, custom_keys });
+        }
         if again || project.is_none() {
             let open = run(self);
             let name = open.source().map(|found| found.name.clone()).unwrap_or_else(|| "KiCad".to_owned());
@@ -707,7 +711,9 @@ impl State {
             };
             let imported = !open.imported.is_empty();
             self.close_first_run();
-            if imported {
+            if keys {
+                self.say_with_action(format!("Brought over from {name}"), format!("Keys, scroll and motion now follow KiCad. {agents}").trim_end(), ("See what differs", Action::ComingFromKicad));
+            } else if imported {
                 self.say_with_action(format!("Brought over from {name}"), agents, ("See report", Action::KicadImport));
             }
             return;
@@ -715,7 +721,7 @@ impl State {
         if let Some(project) = project {
             let open = run(self);
             let pressed = open.pressed.take().unwrap_or_else(Instant::now);
-            let imported = open.source().filter(|_| !open.imported.is_empty()).map(|found| (found.name.clone(), open.imported.len()));
+            let imported = open.source().filter(|_| !open.imported.is_empty()).map(|found| (found.name.clone(), open.imported.len(), keys));
             self.close_first_run();
             crate::receipt::first_open(self, &project, pressed, imported, animate);
         }

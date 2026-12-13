@@ -223,7 +223,7 @@ pub fn opened_receipt(s: &mut State) {
     s.manager.shown = false;
     let (_, board) = s.engine.as_ref().unwrap().design().board.as_ref().unwrap();
     let (footprints, layers) = (board.footprints.len(), board.copper_layer_count);
-    crate::receipt::opened(s, "pic_programmer", 380, footprints, layers, Some(("KiCad 10.0".to_owned(), 4)));
+    crate::receipt::opened(s, "pic_programmer", 380, footprints, layers, Some(("KiCad 10.0".to_owned(), 3, false)));
 }
 
 pub fn checks_receipt(s: &mut State) {
