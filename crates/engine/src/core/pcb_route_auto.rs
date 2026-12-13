@@ -815,7 +815,7 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
     let (reshaped, dfm) = if plan.dfm && !job.cancelled() && !log.is_empty() {
         dfm::run(plan,base_board,inputs,&mut log,&mut rules.borrow_mut(),&mut fills,job)
     } else { (false,Value::Null) };
-    let completed = power::complete(plan, base_board, inputs, &mut log, &mut failed, &rules, &mut fills, job)?;
+    let completed = power::complete(plan, base_board, inputs, &mut log, &mut failed, &field_stats.relaxed, &rules, &mut fills, job)?;
     if power_changed || reshaped || completed {
         tool = None;
     }

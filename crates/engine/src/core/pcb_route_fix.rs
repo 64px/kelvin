@@ -233,6 +233,7 @@ mod tests {
             ("the router moved a via to a place that takes none", Unknown),
             ("PlaneSplit: the laid track crosses a gap in the reference plane", PlaneSplit),
             ("PlaneSplit: crossing a gap in the reference plane", PlaneSplit),
+            ("PlaneSplit: the detour changed width or did not use exactly one via", PlaneSplit),
             ("no path within {budget} cells of search", Unknown),
             ("no path within {} mm of the connection", Unknown),
             ("NoPlaneSite: no fill within 2.5 mm", NoPlaneSite),

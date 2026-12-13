@@ -652,7 +652,7 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
                         });
                         if !valid || vias != 1 {
                             stats.lay.discard(worlds)?;
-                            return Err("the detour changed width or did not use exactly one via".to_string());
+                            return Err("PlaneSplit: the detour changed width or did not use exactly one via".to_string());
                         }
                     }
                     if changes.iter().filter_map(written).any(|item| matches!(item, BoardTrack::Via(via) if no_via(via.pos))) {

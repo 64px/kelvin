@@ -11,6 +11,7 @@ struct Check<'a> {
     rules: &'a RefCell<Spec>,
     fills: &'a mut BaseFills,
     job: &'a Job,
+    relaxed: &'a BTreeMap<Kiid, Value>,
 }
 
 impl Check<'_> {
@@ -35,6 +36,9 @@ impl Check<'_> {
         let mut area = Box2I::default();
         for entry in &mut trial {
             if self.job.cancelled() { return Ok(false); }
+            if entry.changes.iter().filter_map(written).any(|item| self.relaxed.contains_key(&item.uuid())) {
+                continue;
+            }
             let net = match entry.of.as_slice() {
                 [index] => self.plan.connections[*index].net,
                 [] => match entry.changes.iter().find_map(written) {
@@ -156,11 +160,11 @@ impl Check<'_> {
 
 pub(in crate::core::pcb_route_auto) fn complete(
     plan: &Plan, base: &Board, inputs: &RouterInputs, log: &mut Vec<Entry>, failed: &mut BTreeMap<usize, String>,
-    rules: &RefCell<Spec>, fills: &mut BaseFills, job: &Job,
+    relaxed: &BTreeMap<Kiid, Value>, rules: &RefCell<Spec>, fills: &mut BaseFills, job: &Job,
 ) -> Result<bool, CommandError> {
     let Some(intent) = &plan.intent else { return Ok(false) };
     if plan.repair.is_some() || !plan.full_check || job.cancelled() { return Ok(false); }
-    let mut check = Check { plan, base, inputs, rules, fills, job };
+    let mut check = Check { plan, base, inputs, rules, fills, job, relaxed };
     if !plan.vias || plan.plane_nets.is_empty() || intent.decoupling.is_empty() { return check.widen(log); }
     let mut changed = false;
     for index in failed.keys().copied().collect::<Vec<_>>() {
