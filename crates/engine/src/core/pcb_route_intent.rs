@@ -12,7 +12,6 @@ use crate::pcb::board_connected_item::ItemRef;
 use crate::pcb::drc::dp_suffix::match_dp_suffix;
 use crate::pcb::net_settings::NetSettings;
 use crate::project::backup::sha256_hex;
-use crate::sch::connectivity::netclass::for_each_bus_member;
 
 use super::args::Args;
 use super::pcb_route::RouterInputs;
@@ -112,9 +111,9 @@ impl DesignIntent {
         }
         let board = design.pcb();
         let mut rails = Rails::of(design, board);
-        evidence::resolved_power(design, board, &mut rails);
+        let buses = evidence::resolved_evidence(design, board, &mut rails);
         let parts = Parts::of(design, &Names::for_design(design), board);
-        let mut nets = evidence::infer(design, inputs, board, &rails, &parts);
+        let mut nets = evidence::infer(design, inputs, board, &rails, &parts, &buses);
         let overridden = merge::apply(board, &mut nets, args.opt_json("intent_overrides"))?;
         for row in nets.values() {
             rails.of[row.net as usize] = match row.role {

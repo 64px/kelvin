@@ -360,6 +360,109 @@ fn three_numbered_lines_need_the_same_two_footprints_to_form_a_bus() {
 }
 
 #[test]
+fn vector_and_alias_members_stay_on_the_sheet_that_drives_the_bus() {
+    let dir = crate::test_ref::scratch("intent-sheet-bus");
+    let root = dir.join("drivers.kicad_sch");
+    std::fs::write(&root, r#"(kicad_sch (version 20260306) (generator "eeschema")
+        (uuid "746f5742-ce3c-46e4-ab77-e2b0fd446c7e") (lib_symbols)
+        (sheet (at 120 90) (size 30 30) (uuid "00000000-0000-4000-8000-000000000400")
+            (property "Sheetname" "memory" (at 120 89 0))
+            (property "Sheetfile" "memory.kicad_sch" (at 120 121 0))
+            (instances (project "drivers" (path "/746f5742-ce3c-46e4-ab77-e2b0fd446c7e" (page "2")))))
+        (sheet (at 160 90) (size 30 30) (uuid "00000000-0000-4000-8000-000000000401")
+            (property "Sheetname" "other" (at 160 89 0))
+            (property "Sheetfile" "other.kicad_sch" (at 160 121 0))
+            (instances (project "drivers" (path "/746f5742-ce3c-46e4-ab77-e2b0fd446c7e" (page "3")))))
+        (sheet_instances (path "/" (page "1"))))"#).unwrap();
+    std::fs::write(dir.join("memory.kicad_sch"), r#"(kicad_sch (version 20260306) (generator "eeschema")
+        (uuid "00000000-0000-4000-8000-000000000500") (lib_symbols)
+        (bus_alias "AUX" (members "STROBE"))
+        (bus_alias "LINES" (members "DATA[1..0]" "ENABLE" "nRST"))
+        (bus (pts (xy 100 80) (xy 120 80)) (stroke (width 0) (type default)) (uuid "00000000-0000-4000-8000-000000000011"))
+        (label "PORT{LINES}" (at 100 80 0) (uuid "00000000-0000-4000-8000-000000000012"))
+        (bus (pts (xy 100 85) (xy 120 85)) (stroke (width 0) (type default)) (uuid "00000000-0000-4000-8000-000000000013"))
+        (label "LINK{WORD[0..1] READY}" (at 100 85 0) (uuid "00000000-0000-4000-8000-000000000014"))
+        (bus (pts (xy 100 90) (xy 120 90)) (stroke (width 0) (type default)) (uuid "00000000-0000-4000-8000-000000000001"))
+        (label "DQ[0..7]" (at 100 90 0) (uuid "00000000-0000-4000-8000-000000000002"))
+        (bus (pts (xy 100 95) (xy 120 95)) (stroke (width 0) (type default)) (uuid "00000000-0000-4000-8000-000000000003"))
+        (label "{AUX}" (at 100 95 0) (uuid "00000000-0000-4000-8000-000000000004"))
+        (wire (pts (xy 100 100) (xy 110 100)) (stroke (width 0) (type default)) (uuid "00000000-0000-4000-8000-000000000005"))
+        (label "DQ7" (at 100 100 0) (uuid "00000000-0000-4000-8000-000000000006")))"#).unwrap();
+    std::fs::write(dir.join("other.kicad_sch"), r#"(kicad_sch (version 20260306) (generator "eeschema")
+        (uuid "00000000-0000-4000-8000-000000000501") (lib_symbols)
+        (wire (pts (xy 100 100) (xy 110 100)) (stroke (width 0) (type default)) (uuid "00000000-0000-4000-8000-000000000007"))
+        (label "DQ7" (at 100 100 0) (uuid "00000000-0000-4000-8000-000000000008"))
+        (wire (pts (xy 100 105) (xy 110 105)) (stroke (width 0) (type default)) (uuid "00000000-0000-4000-8000-000000000009"))
+        (label "STROBE" (at 100 105 0) (uuid "00000000-0000-4000-8000-000000000010")))"#).unwrap();
+    let pins = [
+        "/memory/DQ0", "/memory/DQ7", "/memory/STROBE", "/memory/DQ8", "/other/DQ7", "/other/STROBE",
+        "/memory/PORT.DATA0", "/memory/PORT.ENABLE", "/memory/PORT.nRST", "/memory/LINK.WORD1", "/memory/LINK.READY", "/other/PORT.DATA0",
+    ];
+    let mut engine = board("sheet-bus", &part(1, "J1", 100, &pins.map(|name| (name, "passive"))));
+    engine.design.schematic = Some(crate::sch::eeschema_helpers::load_schematic(&root).unwrap().schematic);
+    std::fs::remove_dir_all(dir).unwrap();
+    let result = engine.query("board.autoroute_intent", &json!({"only_non_signal":false})).unwrap();
+    let rows = result["nets"].as_array().unwrap();
+    assert_eq!(rows.len(), pins.len());
+    for name in pins {
+        let row = rows.iter().find(|row| row["net"] == name).unwrap();
+        if name == "/memory/PORT.nRST" {
+            assert_eq!(row["role"], "reset_strap");
+        } else if matches!(name, "/memory/DQ0" | "/memory/DQ7") {
+            assert_eq!(row["role"], "high_speed_bus", "{name}");
+            assert_eq!(row["evidence"][0]["source"], "sch_bus");
+            assert!((row["confidence"].as_f64().unwrap() - 0.80).abs() < 1e-6);
+            assert_eq!(row["tier"], 3);
+            assert_eq!(row["hard"], false);
+        } else {
+            assert_eq!(row["role"], "signal", "{name}");
+        }
+    }
+}
+
+#[test]
+fn alias_members_are_bus_lines_only_where_three_numbered_lines_link_the_same_parts() {
+    let dir = crate::test_ref::scratch("intent-alias-bundle");
+    let root = dir.join("crate.kicad_sch");
+    std::fs::write(&root, r#"(kicad_sch (version 20260306) (generator "eeschema")
+        (uuid "746f5742-ce3c-46e4-ab77-e2b0fd446c7f") (lib_symbols)
+        (sheet (at 120 90) (size 30 30) (uuid "00000000-0000-4000-8000-000000000600")
+            (property "Sheetname" "backplane" (at 120 89 0))
+            (property "Sheetfile" "backplane.kicad_sch" (at 120 121 0))
+            (instances (project "crate" (path "/746f5742-ce3c-46e4-ab77-e2b0fd446c7f" (page "2")))))
+        (sheet_instances (path "/" (page "1"))))"#).unwrap();
+    std::fs::write(dir.join("backplane.kicad_sch"), r#"(kicad_sch (version 20260306) (generator "eeschema")
+        (uuid "00000000-0000-4000-8000-000000000700") (lib_symbols)
+        (bus_alias "VME" (members "VME.A[0..2]" "VME.WRITE_N" "VME.IRQ_N[1..2]" "VME.TMS" "VME.RESET"))
+        (bus (pts (xy 100 80) (xy 120 80)) (stroke (width 0) (type default)) (uuid "00000000-0000-4000-8000-000000000021"))
+        (label "{VME}" (at 100 80 0) (uuid "00000000-0000-4000-8000-000000000022"))
+        (bus (pts (xy 100 90) (xy 120 90)) (stroke (width 0) (type default)) (uuid "00000000-0000-4000-8000-000000000023"))
+        (label "FP[0..1]" (at 100 90 0) (uuid "00000000-0000-4000-8000-000000000024")))"#).unwrap();
+    let leaves = ["VME.A0", "VME.A1", "VME.A2", "VME.WRITE_N", "VME.IRQ_N1", "VME.IRQ_N2", "VME.TMS", "FP0", "FP1", "VME.RESET"];
+    let names = leaves.map(|leaf| format!("/backplane/{leaf}"));
+    let pins = |picked: &[usize]| picked.iter().map(|&i| (names[i].as_str(), "bidirectional")).collect::<Vec<_>>();
+    let text = part(1, "P1", 100, &pins(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9])) + &part(2, "U1", 130, &pins(&[0, 1, 2, 3, 9])) + &part(3, "U2", 150, &pins(&[4, 5, 6]));
+    let mut engine = board("alias-bundle", &text);
+    engine.design.schematic = Some(crate::sch::eeschema_helpers::load_schematic(&root).unwrap().schematic);
+    std::fs::remove_dir_all(dir).unwrap();
+    let result = engine.query("board.autoroute_intent", &json!({"only_non_signal":false})).unwrap();
+    let rows = result["nets"].as_array().unwrap();
+    assert_eq!(rows.len(), 10);
+    for row in rows {
+        let leaf = row["net"].as_str().unwrap().trim_start_matches("/backplane/");
+        if matches!(leaf, "VME.A0" | "VME.A1" | "VME.A2" | "VME.WRITE_N" | "FP0" | "FP1") {
+            assert_eq!(row["role"], "high_speed_bus", "{leaf}");
+            assert_eq!(row["evidence"][0]["source"], "sch_bus", "{leaf}");
+            assert!((row["confidence"].as_f64().unwrap() - 0.80).abs() < 1e-6, "{leaf}");
+        } else if leaf == "VME.RESET" {
+            assert_eq!(row["role"], "reset_strap");
+        } else {
+            assert_eq!(row["role"], "signal", "{leaf}");
+        }
+    }
+}
+
+#[test]
 fn a_global_power_symbol_drives_only_its_expanded_project_net() {
     let dir = crate::test_ref::scratch("intent-variable-power");
     let root = dir.join("drivers.kicad_sch");

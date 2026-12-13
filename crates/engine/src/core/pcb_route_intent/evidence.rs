@@ -42,17 +42,26 @@ fn family(net: &str) -> Option<&str> {
     (net != prefix && !leaf.is_empty() && leaf.bytes().all(|b| b.is_ascii_alphabetic() || b == b'_')).then_some(prefix)
 }
 
-pub(super) fn resolved_power(design: &Design, board: &Board, rails: &mut Rails) {
+#[derive(Default)]
+pub(super) struct Buses {
+    lines: BTreeSet<String>,
+    bundles: Vec<BTreeSet<String>>,
+}
+
+pub(super) fn resolved_evidence(design: &Design, board: &Board, rails: &mut Rails) -> Buses {
     use crate::ctext::has_text_vars;
-    use crate::sch::connectivity::{connection::escape_net_name, design::Design as Resolver};
+    use crate::sch::connectivity::connection::escape_net_name;
+    use crate::sch::connectivity::design::Design as Resolver;
     use crate::sch::lib_symbol::PowerKind;
 
-    let Some(schematic) = &design.schematic else { return };
+    let Some(schematic) = &design.schematic else { return Buses::default() };
     let variable_power = rails.symbols.keys().any(|name| has_text_vars(name));
-    if !variable_power && !schematic.screens.iter().any(|s| s.screen.lib_symbols.values().any(|lib| lib.power == PowerKind::Local)) {
-        return;
-    }
+    let local_power = schematic.screens.iter().any(|s| s.screen.lib_symbols.values().any(|lib| lib.power == PowerKind::Local));
     let resolver = Resolver::new(schematic, Vec::new(), design.text_vars.clone());
+    let members = buses(&resolver);
+    if !variable_power && !local_power {
+        return members;
+    }
     let graph = crate::core::sch_connection::recalculate(design, &resolver);
     for ((name, _), groups) in graph.net_map.iter() {
         for &sg in groups {
@@ -83,6 +92,7 @@ pub(super) fn resolved_power(design: &Design, board: &Board, rails: &mut Rails) 
             }
         }
     }
+    members
 }
 
 fn mains(design: &Design) -> BTreeMap<String, f64> {
@@ -119,20 +129,110 @@ fn mains(design: &Design) -> BTreeMap<String, f64> {
     rated
 }
 
-fn buses(design: &Design) -> BTreeSet<String> {
-    let mut names = BTreeSet::new();
-    for alias in design.schematic.iter().flat_map(|s| &s.screens).flat_map(|s| &s.screen.bus_aliases) {
-        for member in &alias.members {
-            for_each_bus_member(member, &mut |name| {
-                names.insert(name.to_owned());
-                names.insert(format!("{}.{name}", alias.name));
-            });
+fn buses(resolver: &crate::sch::connectivity::design::Design<'_>) -> Buses {
+    use crate::sch::bus_aliases::bus_alias_cache;
+    use crate::sch::connectivity::connection::{ConnectionType, Connections, escape_net_name, parse_bus_group};
+    use crate::sch::{label::LabelKind, screen::SchItem};
+
+    let mut declarations = BTreeSet::new();
+    for (sheet, instance) in resolver.sheets.iter().enumerate() {
+        let path = resolver.path_human_readable(sheet, false, true);
+        let mut add = |text: &str, context: usize, global: bool| {
+            if !text.contains(['[', '{']) { return; }
+            let shown = resolver.field_shown_text(text, context);
+            if crate::ctext::has_text_vars(&shown) { return; }
+            declarations.insert((if global { String::new() } else { path.clone() }, shown));
+        };
+        for (index, item) in resolver.sheet_screen(sheet).items.iter().enumerate() {
+            match item {
+                SchItem::Label(label) if label.kind != LabelKind::Directive => {
+                    add(&label.text.text, sheet, label.kind == LabelKind::Global);
+                }
+                SchItem::Sheet(child) => {
+                    for pin in &child.pins {
+                        let context = if crate::ctext::has_text_vars(&pin.text.text) {
+                            resolver.child_sheet(sheet, (instance.screen, index)).unwrap_or(sheet)
+                        } else { sheet };
+                        add(&pin.text.text, context, false);
+                    }
+                }
+                _ => {}
+            }
         }
     }
-    names
+
+    let mut conns = Connections { aliases: bus_alias_cache(&resolver.schematic.bus_aliases), ..Connections::default() };
+    let mut buses = Buses::default();
+    for (path, text) in declarations {
+        conns.list.clear();
+        let root = conns.create(None, 0);
+        conns.configure_from_label(root, &escape_net_name(&text));
+        let standalone_alias = conns.kind(root) == ConnectionType::BusGroup && parse_bus_group(&text).is_some_and(|(prefix, terms)| {
+            prefix.is_empty() && terms.len() == 1 && conns.aliases.contains_key(&terms[0])
+        });
+        let declared_vector = conns.kind(root) == ConnectionType::Bus;
+        let mut bundle = BTreeSet::new();
+        let mut pending = vec![root];
+        while let Some(bus) = pending.pop() {
+            let vector = conns.kind(bus) == ConnectionType::Bus;
+            for &member in &conns.get(bus).members {
+                if conns.is_bus(member) {
+                    pending.push(member);
+                } else if vector || (bus == root && standalone_alias) {
+                    let name = format!("{path}{}", conns.name(member, true));
+                    if declared_vector {
+                        buses.lines.insert(name);
+                    } else {
+                        bundle.insert(name);
+                    }
+                }
+            }
+        }
+        if !bundle.is_empty() {
+            buses.bundles.push(bundle);
+        }
+    }
+    buses
 }
 
-pub(super) fn infer(design: &Design, inputs: &RouterInputs, board: &Board, rails: &Rails, parts: &Parts) -> BTreeMap<i32, NetIntent> {
+fn parallel_runs(groups: impl IntoIterator<Item = Vec<usize>>, endpoints: &[BTreeSet<usize>], nets: &[String]) -> BTreeSet<usize> {
+    let mut lines = BTreeSet::new();
+    for members in groups.into_iter().filter(|ids| ids.len() >= 3) {
+        let mut frequency = BTreeMap::new();
+        for &id in &members {
+            for &part in &endpoints[id] {
+                *frequency.entry(part).or_insert(0) += 1;
+            }
+        }
+        let mut shared = BTreeMap::<_, Vec<usize>>::new();
+        for &id in &members {
+            let mut parts = endpoints[id].iter().filter(|&part| frequency[part] >= 3);
+            while let Some(&a) = parts.next() {
+                for &b in parts.clone() {
+                    shared.entry((a, b)).or_default().push(id);
+                }
+            }
+        }
+        for ids in shared.values().filter(|ids| ids.len() >= 3) {
+            let mut counts = BTreeMap::new();
+            if ids.iter().any(|&id| {
+                let name = nets[id].as_str();
+                let prefix = name.trim_end_matches(|c: char| c.is_ascii_digit());
+                if prefix == name {
+                    return false;
+                }
+                let count = counts.entry(prefix).or_insert(0);
+                *count += 1;
+                *count >= 3
+            }) {
+                lines.extend(ids.iter().copied());
+            }
+        }
+    }
+    lines
+}
+
+pub(super) fn infer(design: &Design, inputs: &RouterInputs, board: &Board, rails: &Rails, parts: &Parts, buses: &Buses) -> BTreeMap<i32, NetIntent> {
     let mut endpoints = vec![BTreeSet::new(); board.nets.len()];
     let mut pins = vec![Pins::default(); board.nets.len()];
     let mut crystals = BTreeSet::new();
@@ -199,34 +299,19 @@ pub(super) fn infer(design: &Design, inputs: &RouterInputs, board: &Board, rails
             (name.as_str(), id)
         })
         .collect();
-    let mut numbered = BTreeSet::new();
-    for members in families.values().filter(|ids| ids.len() >= 3) {
-        let mut frequency = BTreeMap::new();
-        for &id in members {
-            for &part in &endpoints[id] {
-                *frequency.entry(part).or_insert(0) += 1;
-            }
-        }
-        let mut shared = BTreeMap::<_, Vec<usize>>::new();
-        for &id in members {
-            let mut parts = endpoints[id].iter().filter(|&part| frequency[part] >= 3);
-            while let Some(&a) = parts.next() {
-                for &b in parts.clone() {
-                    shared.entry((a, b)).or_default().push(id);
-                }
-            }
-        }
-        for ids in shared.values().filter(|ids| ids.len() >= 3) {
-            numbered.extend(ids.iter().copied());
-        }
-    }
-    let buses = buses(design);
+    let numbered = parallel_runs(families.into_values(), &endpoints, &board.nets);
+    let bundled = parallel_runs(
+        buses.bundles.iter().map(|bundle| bundle.iter().filter_map(|name| names.get(name.as_str()).copied()).collect()),
+        &endpoints,
+        &board.nets,
+    );
     let mains = mains(design);
     let mut nets = BTreeMap::new();
     for (&name, &index) in &names {
         let net = index as i32;
         let leaf = name.rsplit('/').next().unwrap_or(name);
         let upper = leaf.to_ascii_uppercase();
+        let reset = ["RST", "RESET", "BOOT0", "NRST"].iter().any(|word| upper.contains(word));
         let effective = classes.effective_net_class(name);
         let class = effective.name();
         let class_name = class.to_ascii_lowercase();
@@ -343,11 +428,11 @@ pub(super) fn infer(design: &Design, inputs: &RouterInputs, board: &Board, rails
             } else {
                 (Clock, 0.55, "net_name", leaf.into())
             }
-        } else if buses.contains(leaf) || buses.contains(name) {
+        } else if buses.lines.contains(name) || !reset && bundled.contains(&index) {
             (HighSpeedBus, 0.80, "sch_bus", leaf.into())
         } else if numbered.contains(&index) {
             (HighSpeedBus, 0.60, "net_name", leaf.into())
-        } else if ["RST", "RESET", "BOOT0", "NRST"].iter().any(|word| upper.contains(word)) {
+        } else if reset {
             (ResetStrap, 0.60, "net_name", leaf.into())
         } else {
             (Signal, 0.0, "net_name", leaf.into())
