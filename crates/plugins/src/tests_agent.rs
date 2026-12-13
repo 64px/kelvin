@@ -265,6 +265,22 @@ const TWO_CONNECTIONS: &str = r#"(kicad_pcb
 "#;
 
 #[test]
+fn a_dry_route_survives_until_the_next_script_accepts_it() {
+    let file = crate::testing::scratch("autoroute-held").join("t.kicad_pcb");
+    std::fs::write(&file, TWO_CONNECTIONS).unwrap();
+    let mut engine = Engine::open(&file).unwrap();
+    let before = kelvin_engine::pcb::write_board(engine.design().pcb());
+    let preview = value(go(&mut engine, "return kelvin.apply('board.autoroute', {nets:['B'], dry_run:true, vias:false});"));
+    let id = preview["output"][0]["run_id"].as_str().unwrap();
+    assert_eq!(kelvin_engine::pcb::write_board(engine.design().pcb()), before);
+    let kept = value(go(&mut engine, &format!("return kelvin.apply('board.autoroute_accept', {{run_id:'{id}', mode:'all'}});")));
+    assert_eq!(kept["output"][0]["kept"], json!(["B"]));
+    assert_ne!(kelvin_engine::pcb::write_board(engine.design().pcb()), before);
+    engine.undo().unwrap();
+    assert_eq!(kelvin_engine::pcb::write_board(engine.design().pcb()), before);
+}
+
+#[test]
 fn a_do_that_autoroutes_shows_what_stayed_open() {
     let file = crate::testing::scratch("autoroute-digest").join("t.kicad_pcb");
     std::fs::write(&file, TWO_CONNECTIONS).unwrap();
