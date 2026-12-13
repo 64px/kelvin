@@ -9,3 +9,5 @@ Scenes: none.
 Deviations: margin edits apply only to interior segments. Candidates are sorted by gap within one entry. The ledger compares the p10 difference with zero. ECC83 has zero designer vias so its existing zero-via count gate applies. Pic and sonde also have via ratio gates.
 Unsure about: cost on large boards, coverage of mixed-width branches, and geometry of entries to small parts.
 Lead's verdict: open.
+
+ff3b3f9e2 adds tried, applied, undone and median ratios before and after on eligible nets. Protects other connections at a via and pads approached by a margin edit. No result yet.

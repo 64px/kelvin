@@ -12,3 +12,5 @@ Lead's verdict: open.
 
 f402e19b8 synthetic correct / predicted / labelled. Analog 1/1/2, clock 1/1/2, ground 4/4/4, high voltage 2/2/2, bus 0/8/0, power 1/1/1, signal 28/30/36.
 Holdout missed all seven roles with 20 or more labels. SW_PUSH_SMALL matched the SMA substring. The three false hard RF nets on kit_dev were /IRQ-4, /IRQ-5 and Net-(ABRT_SW101-Pad1). ef03f4a20 now checks RF tokens and keeps name-only evidence soft. Retest pending. Labels unchanged.
+
+6e69815e0 reads explicit Output Current, Current per Pin, Current Rating and fuse values in A or mA. RegulatorData has reference voltage and adjust-pin current only, no rated load. Never use iadj as a rated output. A named global mains symbol can now supply its Voltage field. Structural switch nodes precede pin-type power. Proof pending.

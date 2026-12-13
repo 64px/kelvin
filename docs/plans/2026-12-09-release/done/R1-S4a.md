@@ -19,3 +19,6 @@ Holdout counts below are correct / predicted / labelled. Every role with 20 or m
 - power 27/48/43, reset_strap 14/15/50, signal 236/600/337.
 - Under 20 labels, ground 6/6/7, rf_protected 0/4/2, switch_node 1/1/15.
 Wrong or missing mates dev 78/170, holdout 190/298. False hard classifications dev 0, holdout 3 on kit_dev, synthetic 0. First page VME 70.7761 ms and Thor 44.3446 ms on shared PC.
+
+d40a55cbf reports per-source counts, wrong hard roles, no-connect and single-pad counts, and separates missing, incorrect and asymmetric pair mates. Omitted covered signals have source implicit_signal. Gate and denominator unchanged.
+6e69815e0 adds pad-evaluated DRU pair and timing cues, class geometry, distinct crystal pins and one-hop series paths. Skew wins over the interface estimate. No re-score yet. Name-only clocks still score 0.55, below the written 0.60 floor. No label changes.

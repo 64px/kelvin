@@ -9,3 +9,5 @@ Scenes: none. No GUI or snapshots in this assignment.
 Deviations: the specified 10 by 6 mm path grows from 12.4853 to 15.1213 mm with the 1.5 mm miter. It cannot pass 1.05 times original length. Use this as the rejection case and 10 by 1.5 mm as the acceptable case. Production direction factor remains 1.0 until the written sweep passes.
 Unsure about: the bridge trial moves the existing path to the opposite layer. It cannot find a detour around an obstacle. Branch and length protection need corpus proof. No stage verdict.
 Lead's verdict: open.
+
+ff3b3f9e2 measures bends by the score's 0.5 to 179.5 degree rule. Subdividing a collinear run does not make it a candidate. Tests pending.
