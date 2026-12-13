@@ -407,7 +407,7 @@ pub(super) fn view(s: &State) -> Option<El> {
     let close = chrome::icon_button(c, "assembly-close".into(), &glyphs::CLOSE, space::ICON_BUTTON, false).focusable(true).role("button").label("Close the assembly view").help("Close").on_press(State::close_assembly);
     let head = parts::header_bar(c, title, close);
     let sides = [Facing::Both, Facing::Front, Facing::Back];
-    let facing = SegmentedControl::new(&["Both sides", "Front", "Back"], sides.iter().position(|side| *side == assembly.facing))
+    let facing = SegmentedControl::new(&["Both", "Front", "Back"], sides.iter().position(|side| *side == assembly.facing))
         .label("Side")
         .width(None)
         .on_pick(move |s: &mut State, index, _| s.face_assembly(sides[index]))
