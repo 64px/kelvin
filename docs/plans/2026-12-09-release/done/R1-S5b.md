@@ -9,3 +9,5 @@ Scenes: none.
 Deviations: score copper paths over track endpoints. Missing paths or plane vias leave the loop unmeasured. Report measured and eligible counts. An empty array denominator stays unmeasured.
 Unsure about: coverage on boards with track-to-middle contacts and no plane vias.
 Lead's verdict: open.
+
+b8898d50f default ECC83 / Sonde / Pic. Power width compliance unmeasured / 1 / 0.5. No decap loops measured or power vias requiring an array on these rows. Zero ladder time. The separate StickHub J1 netmove used 35 ladder attempts in 8.415 s with DFM disabled. See the X1 baseline for its scope.

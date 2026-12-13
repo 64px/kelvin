@@ -15,10 +15,13 @@ Orchestrator: thread `7251b570-c231-4f37-b982-72f0ccc27bd5`.
 | R1-gate | Ember | merged for batch 2 with one lead fix (`--close` fails on loaded speed rows); step 5 not done by the orchestrator's ruling | [lane](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A8b527d01-44a9-46be-bfad-212e688d8b32%3Adelegate-task%3Ar2-lane-gate-1), t3/R1-gate | 2 |
 | R1-S1a | lead | built on v02 with R0a and R0b, tests each seen failing, board proof run; waits for the orchestrator | int/R-2 | 3 |
 | R1-S1b | lead | built, tests seen failing, five-board comparison run; step 5 (check after the lay) dropped with numbers; sent in batch 4 | int/R-2 | 4 |
-| R1-S1c | lead | built with step 7; thor 6 -> 14 of 32; vme.byte0 2 of 9 (target 6, needs S7b and length tuning) | int/R-2 | 5 |
+| R1-S1c | lead | held for correctness. Mixer and VME private checks clean after fixes, Byte0 1/9, Thor timed out | int/R-2 | 5 |
 | R1-S3a | lead | PARTIAL: steps 1 and 2; same copper, stickhub stamp 244 -> 201 s (target 3.0); step 3 threshold not met, step 4 requires its measurement | int/R-2 | 5 (steps 1, 2) |
-| R1-S4a, S3b, S3c, X1, S5a, S9a | lead | todo | | |
-| R1-S4b, S5b, S9b | Ember | todo | | |
+| R1-S3b, S3c | Astra | six clean stops and 200 window comparisons, bisection timings open | int/R-2 | 6 |
+| R1-S4a, S4b | Astra | frozen labels, original holdout failed, dev retest underway | int/R-2 | 6 |
+| R1-X1 | Astra | nudge baselines complete, placement and timing experiments running | int/R-2 | 6 |
+| R1-S5a, S5b | Astra | drops, planes and width ladder implemented, paired checks open | int/R-2 | 6 |
+| R1-S9a, S9b | Astra | T1 missed acute and margin targets, shared-pad repair under test | int/R-2 | 6 |
 
 ## Decisions
 
@@ -106,3 +109,4 @@ Orchestrator: thread `7251b570-c231-4f37-b982-72f0ccc27bd5`.
 - 67686 completed on b8898d50f. Optimized build 6m26s. Seven SHA-verified records and two split logs saved under ~/kelvin-build/release-exec/{rows-b8898d50f,intent/b8898d50f}. Nudge results sent to root. No new DRC or unrelated edits on the six scoped rows. S4a dev no false hard, 30 missing mates, VME first page 1033.719 ms. No holdout retest. Checking planned from-to searches in pcb/connectivity/from_to_cache.rs. Session 72016 mutation r2-planned-red.log.
 - 29a06f061 indexes planned from-to targets. Counting aliases as a single wildcard hit failed R2* in r2-planned-red.log. Restored r2-planned-green.log passed 7/7. Session 49155 finished all six T1 comparisons and six stops with the verified b8898d50f executable. SHA-checked records in ~/kelvin-build/release-exec/rows-b8898d50f. See S3b, S9a and S9b for results.
 - Acute joints across entries now use incident same-net tracks on the same layer and preserve the fixed shared endpoint. Halving the displacement to 250 µm failed at 100.25 versus 100.5 mm in r2-junction-red.log. Restored r2-junction-green.log passed 12/12. Corpus proof pending.
+- ba8e8312cd9b251c2fa3d89cd4ca5b20825ec962 clean perf batch, PC session 85007. Output $TMP/r2-ba8e8312c. Dev and synthetic, private ECC83, Sonde and Pic, three repeats each of Byte0 and StickHub, then StickHub shove-first without DRC. No holdout here. The new local pair tests and suffix guard postdate this build.
