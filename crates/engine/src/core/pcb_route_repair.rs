@@ -14,23 +14,37 @@ use super::pcb_route_intent::DesignIntent;
 use super::pcb_route_protect::Protect;
 use super::pcb_route_verify::{PLACEMENT, window::Window};
 use crate::geom::box2::Box2I;
+use crate::geom::V2;
 use crate::kiid::Kiid;
 use crate::pcb::board::Board;
 use crate::pcb::board_connected_item::{Item, ItemRef};
 use crate::pcb::connectivity::{ConnectivityData, UnconnectedEdge};
 use crate::pcb::item_bbox::{footprint_bbox, track_bbox};
-use crate::pcb::track::BoardTrack;
+use crate::pcb::track::{BoardTrack, Track};
 use crate::router::pns_kicad_iface::BoardChange;
 
 #[derive(Clone)]
 pub(super) struct Scope {
     pub(super) region: Box2I,
     ripped: Vec<Kiid>,
+    trims: Vec<BoardChange>,
     conflicts_only: bool,
     nets: BTreeSet<i32>,
     kept: usize,
     scope_ms: f64,
     window_ms: f64,
+}
+
+fn crosses_pad_row(fp: &crate::pcb::footprint::Footprint, track: &Track, end: V2, tip: V2, width: i32) -> bool {
+    let start = if track.start == end { track.end } else { track.start };
+    let across = |a: i32, b: i32, p: i32| a.min(b) < p && p < a.max(b);
+    fp.pads.iter().any(|pad| {
+        pad.net != track.net && pad.hit_test_on_layer(tip, width / 2, track.layer, super::pcb_route_auto::PAD_ERROR)
+            && fp.pads.iter().any(|other| {
+                start.y == end.y && other.pos.y == pad.pos.y && across(start.x, tip.x, other.pos.x)
+                    || start.x == end.x && other.pos.x == pad.pos.x && across(start.y, tip.y, other.pos.y)
+            })
+    })
 }
 
 impl Scope {
@@ -100,6 +114,7 @@ impl Scope {
         }
         let protect = Protect::read(board, args)?;
         let mut ripped = Vec::new();
+        let mut trims = Vec::new();
         let mut candidates = Vec::new();
         let mut kept = 0;
         for (index, item) in board.tracks.iter().enumerate() {
@@ -159,16 +174,74 @@ impl Scope {
             }
         }
         if !conflicts_only {
+            let removed: HashSet<_> = ripped.iter().copied().collect();
+            let editable: HashSet<_> = candidates.iter().map(|(_, item)| item.uuid()).collect();
             for (index, item) in candidates {
                 let BoardTrack::Track(track) = item else { continue };
-                if track.mid.is_some() || !damaged.contains(&track.net) {
+                if ripped.contains(&track.uuid) || track.mid.is_some() || !damaged.contains(&track.net) {
                     continue;
                 }
                 let id = ItemRef::Track(index as u32);
+                let deleted = |other| matches!(board.item(other), Item::Track(t) if removed.contains(&t.uuid));
+                if connectivity.connected_pads(id).is_empty()
+                    && let [a, b] = connectivity.connected_tracks(id).as_slice()
+                    && deleted(*a) != deleted(*b)
+                    && let Item::Track(bend) = board.item(if deleted(*a) { *a } else { *b })
+                    && bend.net == track.net && bend.layer == track.layer && bend.mid.is_none() && bend.width > track.width
+                    && bend.start.x.abs_diff(bend.end.x) == bend.start.y.abs_diff(bend.end.y)
+                    && let Some(end) = connectivity.test_track_endpoint_dangling_without(board, id, true, &deleted)
+                    && let Some((_, tip)) = [(bend.start, bend.end), (bend.end, bend.start)].into_iter().find(|&(p, _)| p == end)
+                    && owners.iter().any(|&i| crosses_pad_row(&board.footprints[i as usize], track, end, tip, bend.width))
+                {
+                    ripped.push(track.uuid);
+                    kept -= 1;
+                    let far = connectivity.connected_tracks(if deleted(*a) { *a } else { *b });
+                    for run in far.into_iter().filter(|&n| deleted(n)) {
+                        let Item::Track(run_track) = board.item(run) else { continue };
+                        if run_track.mid.is_some() || run_track.net != track.net || run_track.layer != track.layer
+                            || (run_track.start != tip && run_track.end != tip)
+                        {
+                            continue;
+                        }
+                        for tail in connectivity.connected_tracks(run) {
+                            let Item::Track(t) = board.item(tail) else { continue };
+                            if t.net == track.net && editable.contains(&t.uuid) && !ripped.contains(&t.uuid)
+                                && t.mid.is_none() && t.layer == track.layer && t.start.x.abs_diff(t.end.x) == t.start.y.abs_diff(t.end.y)
+                                && [t.start, t.end].iter().any(|&p| p == run_track.start || p == run_track.end)
+                                && connectivity.connected_tracks(tail).len() == 2 && connectivity.connected_pads(tail).is_empty()
+                            {
+                                ripped.push(t.uuid);
+                                kept -= 1;
+                            }
+                        }
+                    }
+                    continue;
+                }
                 let Some(free) = connectivity.test_track_endpoint_dangling(board, id, true) else { continue };
                 let joint = if free == track.start { track.end } else { track.start };
                 let pads = connectivity.connected_pads(id);
                 let neighbors = connectivity.connected_tracks(id);
+                if let ([pad], [other]) = (pads.as_slice(), neighbors.as_slice())
+                    && touches(*pad)
+                    && let Item::Pad(p) = board.item(*pad)
+                    && p.net == track.net
+                    && let Item::Track(neighbor) = board.item(*other)
+                    && (neighbor.start == joint || neighbor.end == joint)
+                    && p.pos != joint && p.pos != free
+                    && !p.hit_test(joint, 0, super::pcb_route_auto::PAD_ERROR)
+                    && crate::geom::seg::Seg::new(free, joint).contains(p.pos)
+                    && !p.hit_test(free, track.width / 2, super::pcb_route_auto::PAD_ERROR)
+                {
+                    let mut shortened = track.clone();
+                    if free == track.start {
+                        shortened.start = p.pos;
+                    } else {
+                        shortened.end = p.pos;
+                    }
+                    trims.push(BoardChange::Modify(BoardTrack::Track(shortened)));
+                    kept -= 1;
+                    continue;
+                }
                 if let ([pad], [other]) = (pads.as_slice(), neighbors.as_slice())
                     && touches(*pad)
                     && let Item::Pad(p) = board.item(*pad)
@@ -182,6 +255,14 @@ impl Scope {
                 {
                     ripped.push(track.uuid);
                     kept -= 1;
+                    if editable.contains(&next.uuid) && next.mid.is_none()
+                        && board.tracks.iter().filter(|t| t.net() == track.net && removed.contains(&t.uuid())).nth(1).is_some()
+                        && connectivity.connected_pads(*other) == [*pad]
+                        && connectivity.connected_tracks(*other).iter().all(|&n| n == id || deleted(n))
+                    {
+                        ripped.push(next.uuid);
+                        kept -= 1;
+                    }
                 }
             }
         }
@@ -192,11 +273,55 @@ impl Scope {
             region,
             conflicts_only,
             ripped,
+            trims,
             nets: damaged,
             kept,
             scope_ms: start.elapsed().as_secs_f64() * 1000. - window_ms,
             window_ms,
         }))
+    }
+
+    fn reconnect_branch(&self, after: &Board, connectivity: &ConnectivityData, edges: &mut [UnconnectedEdge], net: i32, ends: &[(ItemRef, V2)]) {
+        let mut unused = ends.iter().copied().filter(|&(item, point)| {
+            connectivity.test_track_endpoint_dangling(after, item, true) == Some(point)
+                && !edges.iter().any(|e| e.net == net && (e.source_pos == point || e.target_pos == point))
+        });
+        if let Some((item, point)) = unused.next() && unused.next().is_none() {
+            let cluster = connectivity.connected_items_clean(after, item, false, true);
+            let mut best = None;
+            for (index, edge) in edges.iter().enumerate().filter(|(_, e)| e.net == net) {
+                let (anchor, pos, pad) = match (edge.source, edge.target) {
+                    (ItemRef::Pad { .. }, ItemRef::Track(_)) => (edge.target, edge.target_pos, edge.source_pos),
+                    (ItemRef::Track(_), ItemRef::Pad { .. }) => (edge.source, edge.source_pos, edge.target_pos),
+                    _ => continue,
+                };
+                if !ends.contains(&(anchor, pos)) || !self.region.contains(pad) {
+                    continue;
+                }
+                let bridge = edges.iter().any(|e| e.net == net
+                    && matches!((e.source, e.target), (ItemRef::Track(_), ItemRef::Track(_)))
+                    && self.region.contains(e.source_pos) && self.region.contains(e.target_pos) &&
+                    (e.source == anchor && cluster.contains(&e.target) || e.target == anchor && cluster.contains(&e.source)));
+                if bridge || cluster.contains(&anchor) && edges.iter().filter(|e| e.net == net && self.region.contains(e.source_pos) && self.region.contains(e.target_pos) &&
+                    (e.source_pos == pos || e.target_pos == pos)).count() > 1
+                {
+                    let key = ((pad - point).euclidean_norm(), index, bridge);
+                    if best.is_none_or(|prior| key < prior) { best = Some(key); }
+                }
+            }
+            if let Some((_, index, bridge)) = best {
+                let edge = &mut edges[index];
+                if matches!(edge.source, ItemRef::Pad { .. }) {
+                    (edge.target, edge.target_pos) = (item, point);
+                    if bridge {
+                        std::mem::swap(&mut edge.source, &mut edge.target);
+                        std::mem::swap(&mut edge.source_pos, &mut edge.target_pos);
+                    }
+                } else {
+                    (edge.source, edge.source_pos) = (item, point);
+                }
+            }
+        }
     }
 
     pub(super) fn add_cut_edges(&self, before: &Board, after: &Board, connectivity: &ConnectivityData, edges: &mut Vec<UnconnectedEdge>) {
@@ -220,6 +345,9 @@ impl Scope {
             }
         }
         for (net, ends) in ends {
+            if ends.len() >= 2 {
+                self.reconnect_branch(after, connectivity, edges, net, &ends);
+            }
             let [(source, source_pos), (target, target_pos)] = ends.as_slice() else { continue };
             if source == target || source_pos == target_pos {
                 continue;
@@ -294,7 +422,7 @@ impl Scope {
             ));
         }
         result.shoved |= !self.ripped.is_empty();
-        result.changes.splice(..0, self.ripped.iter().copied().map(BoardChange::Remove));
+        result.changes.splice(..0, self.ripped.iter().copied().map(BoardChange::Remove).chain(self.trims.iter().cloned()));
         result.output["repair"] = self.report();
         result.output["repair"]["route_ms"] = json!(job.elapsed().as_secs_f64() * 1000. - self.scope_ms - self.window_ms);
         if !self.nets.is_empty() {
@@ -322,6 +450,7 @@ pub(super) fn prepare(
     let mut stripped;
     let source = if let Some(scope) = &scope {
         stripped = board.clone();
+        super::pcb_route_limits::apply_to_board(&mut stripped, &scope.trims);
         let removed: HashSet<_> = scope.ripped.iter().copied().collect();
         stripped.tracks.retain(|item| !removed.contains(&item.uuid()));
         if !removed.is_empty() {
@@ -351,6 +480,41 @@ pub(super) fn prepare(
             .retain(|edge| scope.nets.contains(&edge.net) && scope.region.contains(edge.from) && scope.region.contains(edge.to));
         plan.skipped
             .retain(|skip| board.find_net_by_name(&skip.net).is_some_and(|net| scope.nets.contains(&net)));
+        for edge in &mut plan.connections {
+            if let (Item::Track(a), Item::Track(b)) = (base.item(edge.source), base.item(edge.target))
+                && a.mid.is_none() && b.mid.is_none() && a.layer == b.layer && a.width == b.width
+                && a.start.x != a.end.x && a.start.y != a.end.y && (b.start.x == b.end.x || b.start.y == b.end.y)
+                && scope.trims.iter().any(|change| matches!(change, BoardChange::Modify(t) if t.net() == edge.net))
+            {
+                std::mem::swap(&mut edge.source, &mut edge.target);
+                std::mem::swap(&mut edge.from, &mut edge.to);
+            }
+        }
+        for (edge, layers) in plan.connections.iter().zip(&mut plan.layers_for) {
+            if let (Item::Track(track), Item::Pad(_)) = (base.item(edge.source), base.item(edge.target))
+                && layers.vias && layers.target.len() == 2 && layers.target.contains(&track.layer)
+                && board.tracks.iter().any(|t| matches!(t, BoardTrack::Track(t) if t.net == edge.net && scope.ripped.contains(&t.uuid)
+                    && t.width < track.width && (t.start == edge.from || t.end == edge.from)))
+                && plan.connections.iter().any(|other| other.net == edge.net && matches!((other.source, other.target), (ItemRef::Track(_), ItemRef::Track(_))))
+            {
+                layers.target.retain(|&layer| layer != track.layer);
+            }
+            for (at, choices) in [(edge.from, &mut layers.source), (edge.to, &mut layers.target)] {
+                if let Some(via) = base.tracks.iter().find_map(|t| match t {
+                    BoardTrack::Via(v) if v.net == edge.net && v.pos == at => Some(v),
+                    _ => None,
+                }) {
+                    let mut cut = board.tracks.iter().filter_map(|item| match item {
+                        BoardTrack::Track(t) if t.net == via.net && (t.start == via.pos || t.end == via.pos)
+                            && scope.ripped.contains(&t.uuid) => Some(t.layer),
+                        _ => None,
+                    });
+                    if let Some(layer) = cut.next() && cut.next().is_none() && base.enabled_layers.contains(layer) {
+                        *choices = vec![layer];
+                    }
+                }
+            }
+        }
         plan.repair = Some(scope);
     }
     Ok((base, plan))
@@ -408,6 +572,7 @@ impl Scope {
             .iter()
             .copied()
             .map(BoardChange::Remove)
+            .chain(self.trims.iter().cloned())
             .chain(log.iter().flat_map(|entry| entry.changes.iter().cloned()))
             .collect();
         job.publish(Arc::new(super::job::Checkpoint {

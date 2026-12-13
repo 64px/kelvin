@@ -74,17 +74,17 @@ fn repairing_without_dfm_avoids_an_acute_tee_after_the_last_via() {
     repair_pic(json!({"moved":["U5"],"dfm":false}));
 }
 
-fn moved_pic(dx: i32) -> (Engine, std::path::PathBuf) {
-    let path = crate::test_ref::reference("kicad/demos/pic_programmer");
-    let dir = crate::test_ref::scratch("repair-pic");
+fn moved_part(name: &str, reference: &str, dx: i32) -> (Engine, std::path::PathBuf) {
+    let path = crate::test_ref::reference(&format!("kicad/demos/{name}"));
+    let dir = crate::test_ref::scratch("repair-moved");
     for entry in std::fs::read_dir(path).unwrap() {
         let entry = entry.unwrap();
         if entry.path().is_file() {
             std::fs::copy(entry.path(), dir.join(entry.file_name())).unwrap();
         }
     }
-    let mut engine = Engine::open(&dir.join("pic_programmer.kicad_pro")).unwrap();
-    let id = engine.design().pcb().footprints.iter().find(|fp| fp.reference() == "U5").unwrap().uuid;
+    let mut engine = Engine::open(&dir.join(format!("{name}.kicad_pro"))).unwrap();
+    let id = engine.design().pcb().footprints.iter().find(|fp| fp.reference() == reference).unwrap().uuid;
     engine.apply_batch(&[call("item.move", json!({"ids":[id.to_string()],"dx":dx}))]).unwrap();
     (engine, dir)
 }
@@ -93,7 +93,7 @@ fn moved_pic(dx: i32) -> (Engine, std::path::PathBuf) {
 #[ignore = "routes the pic_programmer corpus board"]
 fn a_repair_after_a_move_matches_a_repair_after_an_explicit_refill() {
     let outcome = |refill| {
-        let (mut engine, dir) = moved_pic(2_000_000);
+        let (mut engine, dir) = moved_part("pic_programmer", "U5", 2_000_000);
         if refill {
             engine.apply_batch(&[call("zone.fill", json!({}))]).unwrap();
         }
@@ -114,8 +114,26 @@ fn a_repair_after_a_move_matches_a_repair_after_an_explicit_refill() {
     assert_eq!(raw, filled);
 }
 
+#[test]
+#[ignore = "routes the sonde xilinx corpus board"]
+fn moving_sonde_two_mm_reconnects_cut_branches_and_undo_restores_every_track() {
+    let (mut engine, dir) = moved_part("sonde xilinx", "U1", 2_000_000);
+    let before = write_board(engine.design().pcb());
+    let result = engine.apply_batch(&[call("board.autoroute", json!({"moved":["U1"],"dfm":false}))]).unwrap();
+    let report = &result.output[0]["repair"];
+    assert_eq!(report["status"], "routed");
+    let after = engine.design().pcb();
+    let fp = after.footprints.iter().find(|fp| fp.reference() == "U1").unwrap();
+    let open = crate::pcb::connectivity::ConnectivityData::build(&mut after.clone()).unconnected_edges();
+    assert!(open.iter().all(|e| !fp.pads.iter().any(|pad| pad.net == e.net)));
+    assert_ne!(write_board(engine.design().pcb()), before);
+    engine.undo().unwrap();
+    assert_eq!(write_board(engine.design().pcb()), before);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 fn repair_pic(args: serde_json::Value) {
-    let (mut engine, dir) = moved_pic(500_000);
+    let (mut engine, dir) = moved_part("pic_programmer", "U5", 500_000);
     let before = engine.design().pcb().clone();
     let fp = before.footprints.iter().find(|fp| fp.reference() == "U5").unwrap();
     let mut region = footprint_bbox(&before, fp, false).unwrap();
