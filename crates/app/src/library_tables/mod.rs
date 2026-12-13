@@ -266,6 +266,7 @@ impl State {
 
     pub fn library_tables_tab(&mut self, tab: usize) {
         let tables = panel(self);
+        options::flush(tables);
         tables.tab = tab;
         tables.selected = None;
         tables.invalid = None;
@@ -285,8 +286,15 @@ impl State {
 
     pub fn library_tables_select(&mut self, row: usize) {
         let tables = panel(self);
+        let section_open = tables.options.is_some();
+        if section_open {
+            options::flush(tables);
+        }
         tables.selected = Some(row);
         tables.invalid = None;
+        if section_open {
+            options::reload_selected(tables);
+        }
     }
 
     pub fn library_tables_toggle(&mut self, row: usize, visible: bool) {
@@ -325,6 +333,7 @@ impl State {
     }
 
     pub fn library_tables_add_existing(&mut self, path: &Path) {
+        options::flush(panel(self));
         let tables = panel(self);
         let tab = tables.tab;
         let name = path.file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default();
@@ -344,6 +353,7 @@ impl State {
     }
 
     pub fn library_tables_remove(&mut self) {
+        options::flush(panel(self));
         let tables = panel(self);
         tables.migration = None;
         let tab = tables.tab;
@@ -356,6 +366,7 @@ impl State {
     }
 
     pub fn library_tables_move(&mut self, up: bool) {
+        options::flush(panel(self));
         let tables = panel(self);
         tables.migration = None;
         let tab = tables.tab;
@@ -368,6 +379,7 @@ impl State {
     }
 
     pub fn library_tables_reset(&mut self) {
+        options::flush(panel(self));
         let tables = panel(self);
         tables.migration = None;
         let rows = stock_rows(tables.kind);
@@ -525,6 +537,9 @@ impl State {
     }
 
     pub fn library_tables_ok(&mut self) {
+        if let Some(tables) = self.library_tables.as_mut() {
+            options::flush(tables);
+        }
         if !self.library_tables_verify() {
             return;
         }

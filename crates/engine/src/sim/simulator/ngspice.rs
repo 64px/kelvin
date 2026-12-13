@@ -2,7 +2,7 @@
 // `ngSpice_Circ`, runs it in the background thread of the library with `bg_run`, and reads the plots with
 // `ngSpice_AllPlots`, `ngSpice_AllVecs` and `ngGet_Vec_Info`. Kelvin does the same.
 
-use std::ffi::{CStr, CString, c_char, c_int, c_void};
+use std::ffi::{CStr, CString, OsString, c_char, c_int, c_void};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -116,8 +116,17 @@ const LOAD_FAILED: &str = "Unable to load ngspice shared library. Please check y
 
 #[cfg(windows)]
 const LIBRARY_NAMES: &[&str] = &["ngspice.dll"];
+#[cfg(any(target_os = "macos", test))]
+const MAC_NAMES: &[&str] = &["libngspice.dylib", "libngspice.0.dylib"];
+#[cfg(any(target_os = "macos", test))]
+const MAC_FOLDERS: &[&str] = &[
+    "/opt/homebrew/lib",
+    "/usr/local/lib",
+    "/Applications/KiCad/KiCad.app/Contents/PlugIns/sim",
+    "/Applications/KiCad/KiCad.app/Contents/Frameworks",
+];
 #[cfg(target_os = "macos")]
-const LIBRARY_NAMES: &[&str] = &["libngspice.dylib", "libngspice.0.dylib"];
+const LIBRARY_NAMES: &[&str] = MAC_NAMES;
 #[cfg(all(unix, not(target_os = "macos")))]
 const LIBRARY_NAMES: &[&str] = &["libngspice.so", "libngspice.so.0"];
 
@@ -203,16 +212,40 @@ extern "C" fn background_thread_running(finished: bool, _id: c_int, _user: *mut 
     0
 }
 
-fn library_folders(named: Option<&Path>) -> Vec<PathBuf> {
-    let mut folders: Vec<PathBuf> = Vec::new();
-    folders.extend(named.and_then(Path::parent).map(Path::to_path_buf));
+fn candidate_folders(directory: Option<PathBuf>, path: Option<OsString>) -> Vec<PathBuf> {
+    let mut folders: Vec<PathBuf> = directory.into_iter().collect();
     if let Some(dir) = std::env::current_exe().ok().and_then(|exe| exe.parent().map(Path::to_path_buf)) {
         folders.extend([dir.join("ngspice").join("bin"), dir.join("ngspice"), dir]);
     }
     folders.extend(crate::project::env_vars::install_bin_dir());
-    let path = std::env::var_os("PATH").unwrap_or_default();
-    folders.extend(std::env::split_paths(&path));
+    #[cfg(target_os = "macos")]
+    folders.extend(MAC_FOLDERS.iter().map(PathBuf::from));
+    #[cfg(target_os = "linux")]
+    folders.extend(["/usr/lib", "/usr/lib/x86_64-linux-gnu", "/usr/local/lib"].map(PathBuf::from));
+    if let Some(path) = path {
+        folders.extend(std::env::split_paths(&path));
+    }
     folders
+}
+
+fn locate_from_env(env: impl Fn(&str) -> Option<OsString>, names: &[&str]) -> Result<Ngspice, SimError> {
+    let mut directory = None;
+    if let Some(library) = env("KELVIN_NGSPICE").map(PathBuf::from) {
+        if library.is_dir() {
+            directory = Some(library);
+        } else if library.extension().is_some_and(|ext| !ext.eq_ignore_ascii_case("exe")) {
+            return if library.is_file() { Ok(Ngspice { library }) } else { Err(SimError(format!("KELVIN_NGSPICE names '{}', which is not a file", library.display()))) };
+        }
+    }
+    lookup(candidate_folders(directory, env("PATH")), names)
+}
+
+fn lookup(folders: Vec<PathBuf>, names: &[&str]) -> Result<Ngspice, SimError> {
+    folders.into_iter()
+        .flat_map(|dir| names.iter().map(move |name| dir.join(name)))
+        .find(|candidate| candidate.is_file())
+        .map(|library| Ngspice { library })
+        .ok_or_else(|| SimError(NOT_FOUND.to_string()))
 }
 
 fn open_library(path: &Path) -> Result<libloading::Library, SimError> {
@@ -433,16 +466,7 @@ impl Ngspice {
             let library = PathBuf::from(path.trim());
             return if library.is_file() { Ok(Ngspice { library }) } else { Err(SimError(format!("'{}' is not a file.", library.display()))) };
         }
-        let from_env = std::env::var_os("KELVIN_NGSPICE").map(PathBuf::from).filter(|path| path.extension().is_some_and(|ext| !ext.eq_ignore_ascii_case("exe")));
-        if let Some(library) = from_env {
-            return if library.is_file() { Ok(Ngspice { library }) } else { Err(SimError(format!("KELVIN_NGSPICE names '{}', which is not a file", library.display()))) };
-        }
-        library_folders(None)
-            .into_iter()
-            .flat_map(|dir| LIBRARY_NAMES.iter().map(move |name| dir.join(name)))
-            .find(|candidate| candidate.is_file())
-            .map(|library| Ngspice { library })
-            .ok_or_else(|| SimError(NOT_FOUND.to_string()))
+        locate_from_env(|key| std::env::var_os(key), LIBRARY_NAMES)
     }
 
     pub fn run(&self, session: &Session) -> Result<SimResults, SimError> {
@@ -557,5 +581,39 @@ impl SimResults {
             SimType::Tran => "time".to_string(),
             _ => String::new(),
         }
+    }
+}
+
+#[cfg(test)]
+mod discovery_tests {
+    use super::*;
+
+    #[test]
+    fn kelvin_ngspice_directory_wins_over_path() {
+        let root = std::env::temp_dir().join(crate::kiid::Kiid::random().to_string());
+        let dir = root.join("ngspice.bundle");
+        std::fs::create_dir_all(&dir).unwrap();
+        let expected = dir.join("libngspice.dylib");
+        std::fs::write(&expected, []).unwrap();
+        std::fs::write(root.join("libngspice.dylib"), []).unwrap();
+        let found = locate_from_env(|key| match key {
+            "KELVIN_NGSPICE" => Some(dir.clone().into_os_string()),
+            "PATH" => Some(root.clone().into_os_string()),
+            _ => None,
+        }, MAC_NAMES);
+        std::fs::remove_dir_all(root).unwrap();
+        assert_eq!(found.unwrap().library, expected);
+    }
+
+    #[test]
+    fn mac_search_finds_the_versioned_library_in_kicad_frameworks() {
+        let root = std::env::temp_dir().join(crate::kiid::Kiid::random().to_string());
+        let expected = root.join("Applications/KiCad/KiCad.app/Contents/Frameworks/libngspice.0.dylib");
+        std::fs::create_dir_all(expected.parent().unwrap()).unwrap();
+        std::fs::write(&expected, []).unwrap();
+        let folders = MAC_FOLDERS.iter().map(|dir| root.join(dir.trim_start_matches('/'))).collect();
+        let found = lookup(folders, MAC_NAMES);
+        std::fs::remove_dir_all(root).unwrap();
+        assert_eq!(found.unwrap().library, expected);
     }
 }

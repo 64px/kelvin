@@ -52,6 +52,7 @@ pub struct Job {
     total: AtomicUsize,
     phase: AtomicU8,
     started: Mutex<Instant>,
+    held: Mutex<Option<Duration>>,
     deadline: Mutex<Option<Instant>>,
     ceiling: Mutex<Option<Instant>>,
     history: Mutex<Vec<(Phase, Duration)>>,
@@ -94,6 +95,7 @@ impl Job {
             total: AtomicUsize::new(0),
             phase: AtomicU8::new(Phase::Reading as u8),
             started: Mutex::new(created),
+            held: Mutex::new(None),
             deadline: Mutex::new(limit.map(|limit| created + limit)),
             ceiling: Mutex::new(None),
             history: Mutex::new(Vec::new()),
@@ -186,7 +188,14 @@ impl Job {
     }
 
     pub fn elapsed(&self) -> Duration {
+        if let Some(held) = *self.held.lock().expect("the held lock is not poisoned") {
+            return held;
+        }
         self.started.lock().expect("the start lock is not poisoned").elapsed()
+    }
+
+    pub fn freeze_elapsed(&self, elapsed: Duration) {
+        *self.held.lock().expect("the held lock is not poisoned") = Some(elapsed);
     }
 
     pub fn reporter(&self) -> Arc<ProgressReporter> {

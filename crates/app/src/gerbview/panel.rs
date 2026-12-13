@@ -1,7 +1,7 @@
-use rune::{Color, Cursor, El, ScrollSpec, col, el, icon, row, spacer, text};
+use rune::{Color, Cursor, El, col, el, row, spacer, text};
 use rune_kit::glyphs;
 
-use super::super::chrome::{caps, face, glide, hovered, icon_button, panel, pill, swap, weighted};
+use super::super::chrome::{Cut, face, glide, hovered, icon_button, panel, swap, weighted};
 use super::super::keymap::Action;
 use super::super::layers_panel::disclosure;
 use super::super::stage::{notice, slot};
@@ -43,6 +43,7 @@ fn layer_row(s: &State, slot: usize, role: &Role, core: Option<[bool; 2]>) -> El
     let Some(file) = g.slots[slot] else { return el() };
     let visible = g.files[file].visible;
     let active = g.active == slot;
+    let restored = g.restored.as_ref().is_some_and(|r| r.slot == Some(slot));
     let ink = if visible { c.ink } else { c.ink_muted };
     let eye = el().key(format!("gerber-eye{slot}"))
         .size(24.0, 24.0)
@@ -62,7 +63,8 @@ fn layer_row(s: &State, slot: usize, role: &Role, core: Option<[bool; 2]>) -> El
         .gap(10.0)
         .items_center()
         .radius(radius::ROW)
-        .fill(if active { c.accent_wash } else { Color::TRANSPARENT })
+        .fill(if restored { c.pressed } else if active { c.active } else { Color::TRANSPARENT })
+        .border(0.5, if restored { c.ink_muted } else { Color::TRANSPARENT })
         .motion(motion::FAST)
         .cursor(Cursor::Pointer)
         .press(c.pressed)
@@ -149,12 +151,12 @@ fn page_rows(s: &State) -> Vec<El> {
         (true, false) => "On, no sheet",
     };
     let mut rows = vec![
-        toggle_row(s, "gerber-page-sheet", "Border and Title Block", g.page_sheet, Action::GerbBorderTitleBlock),
-        value_row(s, "gerber-page-limits", "Page Limits", limits, g.page_limits && g.page_sheet, "The page limits show with the border and title block.", Action::GerbPageLimits),
+        toggle_row(s, "gerber-page-sheet", "Page border", g.page_sheet, Action::GerbBorderTitleBlock),
+        value_row(s, "gerber-page-limits", "Page limits", limits, g.page_limits && g.page_sheet, "Show the page border to see page limits.", Action::GerbPageLimits),
     ];
     if g.page_sheet {
         let sizes = [(Action::GerbPageFull, "Full"), (Action::GerbPageA4, "A4"), (Action::GerbPageA3, "A3"), (Action::GerbPageA2, "A2"), (Action::GerbPageA, "A"), (Action::GerbPageB, "B"), (Action::GerbPageC, "C")];
-        rows.push(row().h(space::ROW_H).pl(8.0).items_center().child(text("Page Size").font(ty::MICRO).color(c.ink_muted)));
+        rows.push(row().h(space::ROW_H).pl(8.0).items_center().child(text("Page size").font(ty::MICRO).color(c.ink_muted)));
         let chips = sizes.into_iter().map(|(action, label)| {
             let on = s.gerbview_checked(action) == Some(true);
             el().key(format!("gerber-page-size-{label}"))
@@ -170,10 +172,7 @@ fn page_rows(s: &State) -> Vec<El> {
                 .role("radio")
                 .checked(on)
                 .motion(motion::FAST)
-                .help(match action {
-                    Action::GerbPageFull => "Full size: 32 x 32 in".to_owned(),
-                    _ => format!("Size {label}"),
-                })
+                .help(super::page_label(super::page_size_of(action).expect("a page size action")))
                 .on_press(move |s: &mut State| s.run(action))
                 .child(text(label).font(ty::LABEL_STRONG).color(if on { c.ink } else { c.ink_muted }))
         });
@@ -185,7 +184,7 @@ fn page_rows(s: &State) -> Vec<El> {
 fn highlight_row(s: &State) -> Option<El> {
     let c = &s.theme.c;
     let h = &s.gerbview.highlight;
-    let what = [("Net", h.net.clone()), ("Component", h.component.clone()), ("Attribute", h.attribute.clone()), ("D code", if h.dcode > 0 { format!("D{}", h.dcode) } else { String::new() })];
+    let what = [("Net", crate::shell::net_name::display_net(&h.net)), ("Component", h.component.clone()), ("Attribute", h.attribute.clone()), ("D code", if h.dcode > 0 { format!("D{}", h.dcode) } else { String::new() })];
     let shown: Vec<String> = what.into_iter().filter(|(_, v)| !v.is_empty()).map(|(k, v)| format!("{k} {v}")).collect();
     (!shown.is_empty()).then(|| {
         row().key("gerber-highlight")
@@ -195,7 +194,7 @@ fn highlight_row(s: &State) -> Option<El> {
             .gap(8.0)
             .items_center()
             .child(text("Highlight").font(ty::LABEL).color(c.ink_muted))
-            .child(el().grow(1.0).min_w(0.0).child(text(shown.join(", ")).font(ty::LABEL_STRONG).color(c.ink).truncate()))
+            .child(el().grow(1.0).min_w(0.0).child(Cut::Middle.text(shown.join(", ")).font(ty::LABEL_STRONG).color(c.ink)))
             .child(icon_button(c, "gerber-highlight-clear".into(), &glyphs::CLOSE, 24.0, false).help("Clear Highlight").help_keys(s.keymap.caps(Action::GerbHighlightClear)).on_press(|s: &mut State| s.run(Action::GerbHighlightClear)))
     })
 }
@@ -236,7 +235,7 @@ pub fn view(s: &State, room: f32) -> El {
         .collect();
     let fixed = space::CONTROL + if switch.is_some() { space::ROW_H + 4.0 } else { 0.0 } + footer.len() as f32 * space::ROW_H + 8.0;
     let list = col().key("gerber-rows").px(4.0).pb(4.0).child(glide(List::Gerbers, hover, space::ROW_H, count, rows, c));
-    let list = list.max_h((room - fixed).max(space::ROW_H)).scroll(ScrollSpec { stick_bottom: false });
+    let list = crate::shell::chrome::scrolled(list.max_h((room - fixed).max(space::ROW_H)));
     panel(c)
         .key("gerber-layers")
         .w_full()
@@ -245,27 +244,12 @@ pub fn view(s: &State, room: f32) -> El {
         .child(face(col(), "gerber-layers-face").child(header(s, c)).children(switch).child(list).child(col().px(4.0).pb(4.0).border_sides([0.5, 0.0, 0.0, 0.0], c.rule).pt(4.0).children(footer)))
 }
 
-fn measure_readout(s: &State) -> Option<El> {
-    let m = s.gerbview.measure.as_ref()?;
-    let c = &s.theme.c;
-    Some(
-        row().key("gerber-measure").pin(Some(0.0), Some(crate::shell::frame::BELOW_STRIP - crate::shell::frame::BAR_H), Some(0.0), None).justify_center().child(
-            pill(c)
-                .px(12.0)
-                .gap(10.0)
-                .child(text("Measure Tool").font(ty::LABEL_STRONG).color(c.ink))
-                .child(text("D 00000.000 mm   \u{394}X 00000.000   \u{394}Y 00000.000   -000.0\u{b0}").live_text(&m.text).font(ty::FIGURE).color(c.ink))
-                .child(caps(c, &["Esc".to_owned()])),
-        ),
-    )
-}
-
 pub fn stage(s: &State) -> El {
     let content = if s.gerbers_loading() && s.gerbview.loaded() == 0 {
         notice(s, "gerber-notice", "Reading Gerber files".into(), "The plot and drill files load in the background.".into(), true)
     } else if s.gerbview.loaded() == 0 {
         notice(s, "gerber-notice", "No Gerber files are open".into(), "Drop Gerber, drill, job, or zip files here. Kelvin also opens them from its command line.".into(), false).child(
-            crate::shell::chrome::button(&crate::theme::kit(&s.theme.c), "gerber-open", &s.action_name(Action::GerbOpenAutodetected), crate::shell::chrome::Weight::Secondary)
+            crate::shell::chrome::button(&crate::theme::kit(&s.theme.c), "gerber-open", "Open Gerber Files…", crate::shell::chrome::Weight::Secondary)
                 .on_press(|s: &mut State| s.run(Action::GerbOpenAutodetected))
                 .mt(6.0),
         )
@@ -275,5 +259,5 @@ pub fn stage(s: &State) -> El {
     let centered = s.gerbview.loaded() == 0;
     let area = el().key("gerber-stage").w_full().h_full().on_drop_files(|s: &mut State, files, _| s.drop_gerbers(files));
     let area = if centered { area.center().child(content) } else { area.child(content) };
-    area.children(measure_readout(s))
+    area.children(super::measure::overlay(s)).children(super::reload::notice(s))
 }

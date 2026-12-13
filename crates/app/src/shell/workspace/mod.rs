@@ -70,6 +70,10 @@ impl Workspace {
         self.active
     }
 
+    pub(crate) fn parked_mut(&mut self) -> impl Iterator<Item = &mut State> {
+        self.tabs.iter_mut().filter_map(|tab| tab.parked.as_deref_mut())
+    }
+
     pub(crate) fn parked(&self) -> impl Iterator<Item = &State> {
         self.tabs.iter().filter_map(|tab| tab.parked.as_deref())
     }
@@ -152,7 +156,7 @@ pub fn tabs(s: &State) -> Vec<TabInfo> {
     if w.tabs.len() < 2 {
         let title = if s.doc.project.is_empty() && matches!(s.opening, Opening::Empty) { "Kelvin".to_owned() } else { title_of(s) };
         let memory = w.tabs.first().map_or(Memory::Unknown, |tab| tab.memory);
-        return vec![TabInfo { index: 0, title, unsaved: s.doc.dirty || s.symbol_editor.edited, active: true, memory, agent: s.agents.waits_for_review().map(str::to_owned) }];
+        return vec![TabInfo { index: 0, title, unsaved: s.doc.dirty || s.symbol_editor.edited || s.unsaved_jobset().is_some(), active: true, memory, agent: s.agents.waits_for_review().map(str::to_owned) }];
     }
     w.tabs
         .iter()
@@ -160,7 +164,7 @@ pub fn tabs(s: &State) -> Vec<TabInfo> {
         .map(|(index, tab)| {
             let state = tab.parked.as_deref().unwrap_or(s);
             let agent = state.agents.waits_for_review().map(str::to_owned);
-            TabInfo { index, title: title_of(state), unsaved: state.doc.dirty || state.symbol_editor.edited, active: index == w.active, memory: tab.memory, agent }
+            TabInfo { index, title: title_of(state), unsaved: state.doc.dirty || state.symbol_editor.edited || state.unsaved_jobset().is_some(), active: index == w.active, memory: tab.memory, agent }
         })
         .collect()
 }

@@ -25,7 +25,7 @@ const ARGS: [ArgDef; 14] = [
     ArgDef::new("page_size", ArgKind::Text, "").values(&["auto", "A4", "A"]).default("\"auto\""),
     ArgDef::new("black_and_white", ArgKind::Bool, "").default("false"),
     ArgDef::new("use_background_color", ArgKind::Bool, "").default("true"),
-    ArgDef::new("min_pen_width", ArgKind::Number, "").default("0.0847"),
+    ArgDef::new("min_pen_width", ArgKind::Integer, "A length in nanometres.").default("84700"),
     ArgDef::new("color_theme", ArgKind::Text, ""),
     ArgDef::new("variant_name", ArgKind::Text, "None chosen plots the default variant."),
     ArgDef::new("dxf_units", ArgKind::Text, "").values(&["inch", "mm"]).default("\"inch\""),
@@ -70,7 +70,7 @@ pub(super) const SPEC: ExportSpec = ExportSpec {
         ("page_size", "Page size"),
         ("black_and_white", "Black and white"),
         ("use_background_color", "Plot background color"),
-        ("min_pen_width", "Minimum line width (mm)"),
+        ("min_pen_width", "Minimum line width"),
         ("color_theme", "Color theme"),
         ("variant_name", "Design variant"),
         ("dxf_units", "DXF export units"),
@@ -195,7 +195,7 @@ fn write(edited: Option<&Engine>, root: &Path, args: &Value, directory: &Path) -
         _ => SchPlotFormat::Pdf,
     };
     let mut settings = args.clone();
-    settings["min_pen_width"] = json!((args["min_pen_width"].as_f64().unwrap_or(0.0847) * IU_PER_MM).round() as i64);
+    settings["min_pen_width"] = json!((args["min_pen_width"].as_f64().unwrap_or(84_700.0) * (IU_PER_MM / 1e6)).round() as i64);
     let mut job = ExportSchPlot::new(plot_format);
     job.plot.read_params(&settings).map_err(|error| error.to_string())?;
     let snapshot = edited.map(|engine| Snapshot::of(engine, root)).transpose()?;

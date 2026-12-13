@@ -1,11 +1,11 @@
 // Port of KiCad 10.0.8 pcbnew/pcb_fields_grid_table.cpp (the orientation cell is a GRID_CELL_COMBOBOX over 0, 90, -90 and 180
 // degrees) and pcbnew/grid_layer_box_helpers.cpp (the layer cell is a read-only GRID_CELL_LAYER_SELECTOR over all layers).
 
+use crate::shell::chrome::Cut;
 use kelvin_engine::pcb::layer::Lset;
-use kelvin_engine::settings::layer_id::layer_name;
 use std::borrow::Cow;
 
-use rune::{Color, Cursor, El, GrowthSpec, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, row, text};
+use rune::{Color, Cursor, El, GrowthSpec, Key, KeyEvent, TextEdit, Tx, col, el, row, text};
 
 use super::{FpFields, LAYER, ORIENTATION, cell_key, table};
 use crate::shell::{LayerId, State};
@@ -30,22 +30,41 @@ pub struct Pick {
     pub choices: Vec<Choice>,
 }
 
-pub fn layer_choices() -> Vec<Choice> {
-    Lset(u128::MAX).ui_order().into_iter().map(|id| Choice { label: layer_name(id.0), value: layer_name(id.0), layer: Some(id.0) }).collect()
+pub fn layer_choices(s: &State, on_board: bool) -> Vec<Choice> {
+    let board = if on_board {
+        s.engine.as_ref().and_then(|e| e.design().board.as_ref()).map(|(_, b)| &**b)
+    } else {
+        s.footprint_editor.board.as_ref()
+    };
+    match board {
+        Some(board) => board.enabled_layers.ui_order().into_iter().map(|id| Choice { label: board.layer_name(id), value: id.name(), layer: Some(id.0) }).collect(),
+        None => Lset(u128::MAX).ui_order().into_iter().map(|id| Choice { label: id.standard_name(), value: id.name(), layer: Some(id.0) }).collect(),
+    }
 }
 
 fn orientation_choices() -> Vec<Choice> {
     ORIENTATIONS.iter().map(|angle| Choice { label: format!("{angle}°"), value: (*angle).to_owned(), layer: None }).collect()
 }
 
-pub fn open(t: &FpFields, row: usize, column: usize) -> Option<Pick> {
-    let choices = match column {
-        LAYER => layer_choices(),
+pub fn open(t: &FpFields, row: usize, column: usize, layers: Vec<Choice>) -> Option<Pick> {
+    let mut choices = match column {
+        LAYER => layers,
         ORIENTATION => orientation_choices(),
         _ => return None,
     };
     let current = &t.rows[row].cells[column];
     let index = choices.iter().position(|choice| choice.value == *current);
+    if column == LAYER {
+        match index {
+            Some(0) => {}
+            Some(at) => {
+                let choice = choices.remove(at);
+                choices.insert(0, choice);
+            }
+            None => choices.insert(0, Choice { label: current.clone(), value: current.clone(), layer: None }),
+        }
+        return Some(Pick { row, column, index: Some(0), choices });
+    }
     Some(Pick { row, column, index, choices })
 }
 
@@ -97,6 +116,8 @@ fn option_row(s: &State, at: usize) -> El {
     let c = &s.theme.c;
     let Some(pick) = s.fp_fields.as_ref().and_then(|t| t.pick.as_ref()) else { return el() };
     let choice = &pick.choices[at];
+    let checked = pick.column == LAYER && at == 0;
+    let mark = el().w(14.0).children(checked.then(|| text("\u{2713}").font(ty::LABEL_STRONG).color(c.ink)));
     let swatch = choice.layer.map(|layer| el().size(12.0, 12.0).radius(radius::KEYCAP).fill(s.layer_color(LayerId(layer as u8))).border(0.5, c.edge));
     row().key(option_key(at))
         .h(space::ROW_H)
@@ -109,15 +130,16 @@ fn option_row(s: &State, at: usize) -> El {
         .cursor(Cursor::Pointer)
         .role("option")
         .on_press_tx(move |s: &mut State, tx| s.fp_fields_choose(at, tx))
+        .child(mark)
         .children(swatch)
-        .child(text(choice.label.clone()).font(ty::LABEL).color(c.ink).truncate())
+        .child(Cut::Middle.text(choice.label.clone()).font(ty::LABEL).color(c.ink))
 }
 
 pub fn view(s: &State, t: &FpFields) -> Option<El> {
     let pick = t.pick.as_ref()?;
     let c = &s.theme.c;
     let rows = col().key(LIST).growth(GrowthSpec::default()).virtual_rows(pick.choices.len(), space::ROW_H, |_: &State, at| Cow::Owned(option_key(at)), option_row);
-    let body = col().max_h(space::ROW_H * VISIBLE_ROWS).shrink().min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).child(rows);
+    let body = crate::shell::chrome::scrolled(col().max_h(space::ROW_H * VISIBLE_ROWS).shrink().min_h(0.0)).child(rows);
     let popup = col()
         .key("fpf-pick")
         .w(WIDTH)

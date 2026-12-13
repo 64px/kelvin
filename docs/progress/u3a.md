@@ -27,7 +27,7 @@
 | COPY-0042 | ERR | `app/src/shell/library_open.rs:53` | done |
 | COPY-0043 | ERR | `app/src/shell/print_board.rs:102` | done |
 | COPY-0044 | ERR | `app/src/viewer3d/studio.rs:411` | done |
-| COPY-0045 | ERR | `app/src/setup/import.rs:79` | skipped: file in U1b/U1c (group U-1) |
+| COPY-0045 | ERR | `app/src/setup/import.rs:79` | done in batch 2 |
 | COPY-0046 | ERR | `app/src/dialogs/page_settings.rs:233` | done |
 | COPY-0047 | ERR | `app/src/shell/words.rs:214` | done |
 | COPY-0084 | ERR | `app/src/lib_properties/fields.rs:100` | done |
@@ -39,7 +39,7 @@
 | COPY-0094 | TERM | `app/src/project_manager/files.rs:317` | done |
 | COPY-0095 | TERM | `app/src/project_manager/tree_ops.rs:102` | done |
 | COPY-0096 | TERM | `app/src/project_manager/tree_ops.rs:102` | done |
-| COPY-0097 | TERM | `app/src/pcm_dialog/view.rs:280` | skipped: file in U1b/U1c (group U-1) |
+| COPY-0097 | TERM | `app/src/pcm_dialog/view.rs:280` | done in batch 2 |
 | COPY-0098 | TERM | `app/src/preferences/pages.rs:153` | done |
 | COPY-0099 | TERM | `app/src/preferences/pages.rs:153` | done |
 | COPY-0100 | TERM | `app/src/shell/plugin_directory.rs:37` | done |
@@ -49,8 +49,8 @@
 | COPY-0107 | TERM | `app/src/shell/import.rs:58` | done |
 | COPY-0108 | TERM | `app/src/fields_table/panel.rs:294` | done by someone else: already Delete preset |
 | COPY-0109 | TERM | `app/src/shell/tools/pair_card.rs:250` | done |
-| COPY-0110 | TERM | `app/src/setup/import.rs:27` | skipped: file in U1b/U1c (group U-1) |
-| COPY-0111 | TERM | `app/src/setup/import.rs:28` | skipped: file in U1b/U1c (group U-1) |
+| COPY-0110 | TERM | `app/src/setup/import.rs:27` | done in batch 2 |
+| COPY-0111 | TERM | `app/src/setup/import.rs:28` | done in batch 2 |
 | COPY-0112 | VAGUE | `app/src/dialogs/page_settings.rs:120` | done |
 | COPY-0113 | VAGUE | `app/src/dialogs/pcb/board_footprint_properties.rs:59` | done |
 | COPY-0114 | VAGUE | `app/src/dialogs/pcb/design_block_properties.rs:64` | done |
@@ -78,73 +78,73 @@
 | COPY-0136 | VAGUE | `app/src/dialogs/sch/pin_alternates.rs:32` | done |
 | COPY-0137 | VAGUE | `app/src/dialogs/sch/pin_properties.rs:80` | done |
 | COPY-0138 | VAGUE | `app/src/dialogs/sch/table_properties.rs:54` | done |
-| COPY-0139 | VAGUE | `app/src/advanced_config_dialog/view.rs:65` | skipped: file in U1b/U1c (group U-1) |
-| COPY-0140 | VAGUE | `app/src/calculator/regulator_dialogs.rs:140` | skipped: file in U1b/U1c (group U-1) |
-| COPY-0141 | VAGUE | `app/src/check_job/view.rs:62` | skipped: file in U1b/U1c (group U-1) |
-| COPY-0142 | VAGUE | `app/src/configure_paths/view.rs:79` | skipped: file in U1b/U1c (group U-1) |
-| COPY-0143 | VAGUE | `app/src/destination_dialog/view.rs:50` | skipped: file in U1b/U1c (group U-1) |
-| COPY-0144 | VAGUE | `app/src/embedded_files/view.rs:94` | skipped: file in U1b/U1c (group U-1) |
+| COPY-0139 | VAGUE | `app/src/advanced_config_dialog/view.rs:65` | done in batch 2 |
+| COPY-0140 | VAGUE | `app/src/calculator/regulator_dialogs.rs:140` | done in batch 2 |
+| COPY-0141 | VAGUE | `app/src/check_job/view.rs:62` | done in batch 2 |
+| COPY-0142 | VAGUE | `app/src/configure_paths/view.rs:79` | done in batch 2 |
+| COPY-0143 | VAGUE | `app/src/destination_dialog/view.rs:50` | done in batch 2 |
+| COPY-0144 | VAGUE | `app/src/embedded_files/view.rs:94` | done in batch 2 |
 | COPY-0145 | VAGUE | `app/src/fields_table/variants.rs:140` | done |
-| COPY-0146 | VAGUE | `app/src/footprint_assignment/view.rs:487` | skipped: file in U1b/U1c (group U-1) |
-| COPY-0147 | VAGUE | `app/src/fp_fields/view.rs:192` | skipped: file in U1b/U1c (group U-1) |
-| COPY-0148 | VAGUE | `app/src/job_settings/view.rs:104` | skipped: file in U1b/U1c (group U-1) |
-| COPY-0149 | VAGUE | `app/src/lib_fields/view.rs:350` | skipped: file in U1b/U1c (group U-1) |
-| COPY-0150 | VAGUE | `app/src/lib_links/view.rs:84` | skipped: file in U1b/U1c (group U-1) |
-| COPY-0151 | VAGUE | `app/src/lib_properties/view.rs:251` | skipped: file in U1b/U1c (group U-1) |
-| COPY-0152 | VAGUE | `app/src/library_tables/options.rs:220` | skipped: file in U1b/U1c (group U-1) |
-| COPY-0153 | VAGUE | `app/src/library_tables/view.rs:207` | skipped: file in U1b/U1c (group U-1) |
-| COPY-0154 | VAGUE | `app/src/pad_table/view.rs:202` | skipped: file in U1b/U1c (group U-1) |
-| COPY-0155 | VAGUE | `app/src/pin_table/view.rs:315` | skipped: file in U1b/U1c (group U-1) |
-| COPY-0156 | VAGUE | `app/src/preferences/view.rs:367` | skipped: file in U1b/U1c (group U-1) |
-| COPY-0157 | VAGUE | `app/src/preferences/view.rs:385` | skipped: file in U1b/U1c (group U-1) |
-| COPY-0158 | VAGUE | `app/src/preferences/view.rs:524` | skipped: file in U1b/U1c (group U-1) |
+| COPY-0146 | VAGUE | `app/src/footprint_assignment/view.rs:487` | done in batch 2 |
+| COPY-0147 | VAGUE | `app/src/fp_fields/view.rs:192` | done in batch 2 |
+| COPY-0148 | VAGUE | `app/src/job_settings/view.rs:104` | done in batch 2 |
+| COPY-0149 | VAGUE | `app/src/lib_fields/view.rs:350` | done in batch 2 |
+| COPY-0150 | VAGUE | `app/src/lib_links/view.rs:84` | done in batch 2 |
+| COPY-0151 | VAGUE | `app/src/lib_properties/view.rs:251` | done in batch 2 |
+| COPY-0152 | VAGUE | `app/src/library_tables/options.rs:220` | done in batch 2 |
+| COPY-0153 | VAGUE | `app/src/library_tables/view.rs:207` | done in batch 2 |
+| COPY-0154 | VAGUE | `app/src/pad_table/view.rs:202` | done in batch 2 |
+| COPY-0155 | VAGUE | `app/src/pin_table/view.rs:315` | done in batch 2 |
+| COPY-0156 | VAGUE | `app/src/preferences/view.rs:367` | done in batch 2 |
+| COPY-0157 | VAGUE | `app/src/preferences/view.rs:385` | done in batch 2 |
+| COPY-0158 | VAGUE | `app/src/preferences/view.rs:524` | done in batch 2 |
 | COPY-0159 | VAGUE | `app/src/project_manager/view.rs:278` | done |
 | COPY-0160 | VAGUE | `app/src/project_manager/view.rs:335` | done |
-| COPY-0161 | VAGUE | `app/src/render_job/view.rs:140` | skipped: file in U1b/U1c (group U-1) |
-| COPY-0162 | VAGUE | `app/src/setup/mod.rs:605` | skipped: file in U1b/U1c (group U-1) |
+| COPY-0161 | VAGUE | `app/src/render_job/view.rs:140` | done in batch 2 |
+| COPY-0162 | VAGUE | `app/src/setup/mod.rs:605` | done in batch 2 |
 | COPY-0163 | VAGUE | `app/src/setup/stackup.rs:455` | done |
 | COPY-0164 | VAGUE | `app/src/shell/chooser_columns.rs:176` | done |
 | COPY-0165 | VAGUE | `app/src/shell/inspector/color.rs:320` | done |
 | COPY-0166 | VAGUE | `app/src/shell/palette/about.rs:151` | done |
-| COPY-0167 | VAGUE | `app/src/sim_model_dialog/view.rs:361` | skipped: file in U1b/U1c (group U-1) |
+| COPY-0167 | VAGUE | `app/src/sim_model_dialog/view.rs:361` | done in batch 2 |
 | COPY-0168 | VAGUE | `app/src/simulator/analysis_view.rs:198` | done |
-| COPY-0169 | VAGUE | `app/src/simulator/view.rs:354` | skipped: file in U1b/U1c (group U-1) |
-| COPY-0170 | VAGUE | `app/src/viewer3d/export_dialog.rs:248` | skipped: file in U1b/U1c (group U-1) |
-| COPY-0171 | VAGUE | `app/src/viewer3d/models_panel.rs:448` | skipped: file in U1b/U1c (group U-1) |
-| COPY-0172 | VAGUE | `app/src/viewer3d/select_model.rs:340` | skipped: file in U1b/U1c (group U-1) |
-| COPY-0173 | VAGUE | `app/src/shell/confirm.rs:140` | skipped: shell/confirm.rs with U2e |
-| COPY-0174 | VAGUE | `app/src/shell/confirm.rs:222` | skipped: shell/confirm.rs with U2e |
-| COPY-0175 | VAGUE | `app/src/shell/confirm.rs:310` | skipped: shell/confirm.rs with U2e |
-| COPY-0176 | VAGUE | `app/src/shell/confirm.rs:310` | skipped: shell/confirm.rs with U2e |
-| COPY-0177 | VAGUE | `app/src/shell/confirm.rs:445` | skipped: shell/confirm.rs with U2e |
-| COPY-0178 | VAGUE | `app/src/shell/confirm.rs:470` | skipped: shell/confirm.rs with U2e |
-| COPY-0179 | VAGUE | `app/src/shell/confirm.rs:481` | skipped: shell/confirm.rs with U2e |
-| COPY-0180 | VAGUE | `app/src/shell/confirm.rs:608` | skipped: shell/confirm.rs with U2e |
-| COPY-0181 | VAGUE | `app/src/shell/confirm.rs:668` | skipped: shell/confirm.rs with U2e |
-| COPY-0182 | VAGUE | `app/src/shell/confirm.rs:158` | skipped: shell/confirm.rs with U2e |
-| COPY-0183 | VAGUE | `app/src/shell/confirm.rs:159` | skipped: shell/confirm.rs with U2e |
-| COPY-0184 | VAGUE | `app/src/shell/confirm.rs:160` | skipped: shell/confirm.rs with U2e |
-| COPY-0185 | VAGUE | `app/src/shell/confirm.rs:161` | skipped: shell/confirm.rs with U2e |
+| COPY-0169 | VAGUE | `app/src/simulator/view.rs:354` | done in batch 2 |
+| COPY-0170 | VAGUE | `app/src/viewer3d/export_dialog.rs:248` | done in batch 2 |
+| COPY-0171 | VAGUE | `app/src/viewer3d/models_panel.rs:448` | done in batch 2 |
+| COPY-0172 | VAGUE | `app/src/viewer3d/select_model.rs:340` | done in batch 2 |
+| COPY-0173 | VAGUE | `app/src/shell/confirm.rs:140` | done in batch 2 |
+| COPY-0174 | VAGUE | `app/src/shell/confirm.rs:222` | done in batch 2 |
+| COPY-0175 | VAGUE | `app/src/shell/confirm.rs:310` | done in batch 2 |
+| COPY-0176 | VAGUE | `app/src/shell/confirm.rs:310` | done in batch 2 |
+| COPY-0177 | VAGUE | `app/src/shell/confirm.rs:445` | done in batch 2 |
+| COPY-0178 | VAGUE | `app/src/shell/confirm.rs:470` | done in batch 2 |
+| COPY-0179 | VAGUE | `app/src/shell/confirm.rs:481` | done in batch 2 |
+| COPY-0180 | VAGUE | `app/src/shell/confirm.rs:608` | done in batch 2 |
+| COPY-0181 | VAGUE | `app/src/shell/confirm.rs:668` | done in batch 2 |
+| COPY-0182 | VAGUE | `app/src/shell/confirm.rs:158` | done in batch 2 |
+| COPY-0183 | VAGUE | `app/src/shell/confirm.rs:159` | done in batch 2 |
+| COPY-0184 | VAGUE | `app/src/shell/confirm.rs:160` | done in batch 2 |
+| COPY-0185 | VAGUE | `app/src/shell/confirm.rs:161` | done in batch 2 |
 | COPY-0186 | VAGUE | `app/src/project_manager/mod.rs:479` | done |
 | COPY-0187 | VAGUE | `app/src/project_manager/tree_ops.rs:152` | done |
-| COPY-0188 | VAGUE | `app/src/destination_dialog/view.rs:44` | skipped: file in U1b/U1c (group U-1) |
-| COPY-0189 | VAGUE | `app/src/destination_dialog/view.rs:45` | skipped: file in U1b/U1c (group U-1) |
-| COPY-0190 | VAGUE | `app/src/setup/rule_editor/view.rs:687` | skipped: file in U1b/U1c (group U-1) |
-| COPY-0191 | VAGUE | `app/src/setup/rule_editor/view.rs:688` | skipped: file in U1b/U1c (group U-1) |
+| COPY-0188 | VAGUE | `app/src/destination_dialog/view.rs:44` | done in batch 2 |
+| COPY-0189 | VAGUE | `app/src/destination_dialog/view.rs:45` | done in batch 2 |
+| COPY-0190 | VAGUE | `app/src/setup/rule_editor/view.rs:687` | done in batch 2 |
+| COPY-0191 | VAGUE | `app/src/setup/rule_editor/view.rs:688` | done in batch 2 |
 | COPY-0192 | VAGUE | `app/src/shell/palette/hotkeys.rs:346` | done |
 | COPY-0193 | VAGUE | `app/src/shell/palette/hotkeys.rs:351` | done |
-| COPY-0194 | VAGUE | `app/src/library_tables/view.rs:187` | skipped: file in U1b/U1c (group U-1) |
-| COPY-0195 | VAGUE | `app/src/library_tables/view.rs:187` | skipped: file in U1b/U1c (group U-1) |
+| COPY-0194 | VAGUE | `app/src/library_tables/view.rs:187` | done in batch 2 |
+| COPY-0195 | VAGUE | `app/src/library_tables/view.rs:187` | done in batch 2 |
 | COPY-0196 | VAGUE | `app/src/gerbview/draw_params.rs:157` | done |
-| COPY-0197 | VAGUE | `app/src/lib_fields/view.rs:349` | skipped: file in U1b/U1c (group U-1) |
+| COPY-0197 | VAGUE | `app/src/lib_fields/view.rs:349` | done in batch 2 |
 | COPY-0198 | VAGUE | `app/src/shell/palette/form.rs:1692` | done |
-| COPY-0199 | EMPTY | `app/src/embedded_files/view.rs:72` | skipped: file in U1b/U1c (group U-1) |
+| COPY-0199 | EMPTY | `app/src/embedded_files/view.rs:72` | done in batch 2 |
 | COPY-0200 | EMPTY | `app/src/setup/embedded.rs:84` | done |
-| COPY-0201 | EMPTY | `app/src/pcm_dialog/view.rs:414` | skipped: file in U1b/U1c (group U-1) |
-| COPY-0202 | EMPTY | `app/src/preferences/view.rs:349` | skipped: file in U1b/U1c (group U-1) |
+| COPY-0201 | EMPTY | `app/src/pcm_dialog/view.rs:414` | done in batch 2 |
+| COPY-0202 | EMPTY | `app/src/preferences/view.rs:349` | done in batch 2 |
 | COPY-0203 | EMPTY | `app/src/project_manager/new.rs:73` | done |
-| COPY-0204 | EMPTY | `app/src/shell/sheet_sync.rs:305` | skipped: file in U1b/U1c (group U-1) |
-| COPY-0205 | EMPTY | `app/src/shell/sheet_sync.rs:331` | skipped: file in U1b/U1c (group U-1) |
+| COPY-0204 | EMPTY | `app/src/shell/sheet_sync.rs:305` | done in batch 2 |
+| COPY-0205 | EMPTY | `app/src/shell/sheet_sync.rs:331` | done in batch 2 |
 | COPY-0206 | EMPTY | `app/src/project_manager/new.rs:108` | done |
 | COPY-0207 | EMPTY | `app/src/project_manager/welcome.rs:288` | done |
 | COPY-0208 | TONE | `app/src/calculator/panels/rf_attenuators.rs:90` | done |
@@ -187,7 +187,7 @@
 | COPY-0282 | KICAD | `app/src/shell/import.rs:83` | done |
 | COPY-0283 | KICAD | `app/src/project_manager/mod.rs:479` | done |
 | COPY-0284 | KICAD | `app/src/pcm_dialog/mod.rs:397` | done |
-| COPY-0285 | KICAD | `app/src/pcm_dialog/view.rs:228` | skipped: file in U1b/U1c (group U-1) |
+| COPY-0285 | KICAD | `app/src/pcm_dialog/view.rs:228` | done in batch 2 |
 | COPY-0286 | KICAD | `app/src/bom_dialog/help.rs:23` | done |
 | COPY-0287 | KICAD | `app/src/bom_dialog/help.rs:26` | done |
 | COPY-0288 | KICAD | `app/src/bom_dialog/help.rs:32` | done |
@@ -196,4 +196,4 @@
 | COPY-0291 | KICAD | `app/src/pcm_dialog/work.rs:34` | done |
 | COPY-0292 | KICAD | `app/src/pcm_dialog/work.rs:35` | done |
 
-Repeated sites also changed: COPY-0100 second toast title in shell/plugin_directory.rs; COPY-0103 placeholder in shell/plot.rs, shell/plot_board.rs, shell/fab_board.rs; COPY-0279 ok_or strings in viewer3d/stock_models.rs (forget_absent_stock_models, clear_stock_models). The COPY-0249 EXTENDED copy in setup/field_names.rs stays with U1b (excluded file).
+Repeated sites also changed: COPY-0100 second toast title in shell/plugin_directory.rs; COPY-0103 placeholder in shell/plot.rs, shell/plot_board.rs, shell/fab_board.rs; COPY-0279 ok_or strings in viewer3d/stock_models.rs (forget_absent_stock_models, clear_stock_models). Batch 2 also updates the repeated COPY-0249 in setup/field_names.rs.

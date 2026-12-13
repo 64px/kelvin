@@ -615,10 +615,14 @@ fn view(setup: &Setup, mgr: &mut SimLibMgr, session: &Session, notes: Vec<String
             json!({ "pin": number, "name": name, "label": label, "model_pin": model.find_model_pin_index(number) })
         })
         .collect();
-    let (library_names, resolved) = {
+    let (library_names, descriptions, resolved) = {
         let resolved = if library_path.is_empty() { String::new() } else { mgr.resolve_library_path(&library_path, &mut Reporter::default()) };
-        let names = mgr.libraries.get(&resolved).map(|library| library.model_names.clone()).unwrap_or_default();
-        (names, resolved)
+        let library = mgr.libraries.get(&resolved);
+        let names = library.map(|library| library.model_names.clone()).unwrap_or_default();
+        let descriptions: Vec<_> = library.into_iter().flat_map(|library| &library.models).map(|model| {
+            model.as_ref().map(|model| model.get_device_info().description)
+        }).collect();
+        (names, descriptions, resolved)
     };
     let primary = if model.has_primary_value() {
         let param = model.get_param(0);
@@ -644,7 +648,7 @@ fn view(setup: &Setup, mgr: &mut SimLibMgr, session: &Session, notes: Vec<String
         "stored_in_value": session.stored,
         "store_label": primary.1,
         "store_enabled": primary.0,
-        "library": { "path": library_path, "resolved": resolved, "models": library_names, "model": selected_name },
+        "library": { "path": library_path, "resolved": resolved, "models": library_names, "descriptions": descriptions, "model": selected_name },
         "ibis": ibis::view(mgr, session, &model),
         "raw_spice": matches!(model.kind, Kind::RawSpice),
         "message": messages.join("\n"),
@@ -676,6 +680,7 @@ fn model_editor_reply(setup: &Setup, args: &Args) -> Result<Value, CommandError>
     let mut shown = view(setup, &mut mgr, &session, notes);
     if !args.opt_bool("library_models").unwrap_or(true) {
         shown["library"]["models"] = json!([]);
+        shown["library"]["descriptions"] = json!([]);
     }
     Ok(json!({ "session": session_json(&session), "view": shown }))
 }

@@ -10,7 +10,9 @@ const FONTS: &[&[u8]] = &[
 
 const GRID_BUDGET: &str = include_str!("../../crates/app/src/theme/grid_budget.txt");
 const FRAME_TOUCH_BUDGET: &str = include_str!("../../crates/app/src/theme/frame_touch_budget.txt");
-const HAND_BUILT_DIALOG_FRAMES: usize = 4;
+const HAND_BUILT_DIALOG_FRAMES: usize = 2;
+const AD_HOC_DECIMALS: &str = include_str!("../checks/ad-hoc-decimals.txt");
+const PATH_TEXT_BUDGET: usize = 4;
 
 pub fn run(args: &[&str]) -> ExitCode {
     if !args.is_empty() {
@@ -36,11 +38,17 @@ pub fn run(args: &[&str]) -> ExitCode {
     dialog_frame_faults(&root, &mut problems);
     zero_faults(&root, disabled_opacity_faults, "use shell::chrome::disabled_with: the ink at 45 percent, with no fill", &mut problems);
     muted_value_faults(&root, &mut problems);
+    bare_truncate_faults(&root, &mut problems);
+    path_text_faults(&root, &mut problems);
+    listed_faults(&root, ad_hoc_decimal, AD_HOC_DECIMALS, "ad_hoc_decimals", "format a length or angle with shell::model field_length, length_text or angle_text", &mut problems);
+    listed_faults(&root, raw_net_display, "", "raw_net_display", "show a net name with shell::net_name::display_net", &mut problems);
     glyph_faults(&root, &mut problems);
     zero_faults(&root, motion_faults, "use a token of crate::theme::motion", &mut problems);
+    motion_literal_faults(&root, &mut problems);
     hover_faults(&root, &mut problems);
     text_input_faults(&root, &mut problems);
     tab_faults(&root, &mut problems);
+    scroll_no_fade_faults(&root, &mut problems);
     grid_budget_faults(&root, &mut problems);
     frame_touch_faults(&root, &mut problems);
     for problem in &problems {
@@ -138,6 +146,102 @@ fn dialog_frame_faults(root: &Path, problems: &mut Vec<String>) {
         problems.push(format!("{} hand-built dialog frames, {HAND_BUILT_DIALOG_FRAMES} allowed: draw a new dialog with shell::dialog_shell::dialog\n{}", found.len(), found.join("\n")));
     } else if found.len() < HAND_BUILT_DIALOG_FRAMES {
         problems.push(format!("{} hand-built dialog frames, {HAND_BUILT_DIALOG_FRAMES} in the budget: lower it", found.len()));
+    }
+}
+
+fn bare_truncate_faults(root: &Path, problems: &mut Vec<String>) {
+    let mut files = Vec::new();
+    sources(root, &mut files);
+    let mut found = Vec::new();
+    for file in &files {
+        let text = std::fs::read_to_string(file).expect("a source file reads");
+        for (no, line) in outside_tests(&text) {
+            if file.ends_with("shell/chrome.rs") && line.trim_start().starts_with("Cut::") && line.contains("=> label.") {
+                continue;
+            }
+            for call in [".truncate()", ".truncate_middle()", ".truncate_head()"] {
+                for (at, _) in line.match_indices(call) {
+                    let rest = &line[at + call.len()..];
+                    if !rest.starts_with(".help_when_truncated(") && !rest.starts_with(".a11y_hidden()") {
+                        found.push(format!("{}:{no}: a truncate with no tooltip; use shell::chrome::cut", file.strip_prefix(root).unwrap_or(file).display()));
+                    }
+                }
+            }
+        }
+    }
+    println!("bare_truncate: {}", found.len());
+    problems.extend(found);
+}
+
+fn ad_hoc_decimal(line: &str) -> bool {
+    line.match_indices(":.").any(|(at, _)| {
+        line[at + 2..].starts_with(|c: char| c.is_ascii_digit())
+            && line[..at].rsplit_once('{').is_some_and(|(_, field)| !field.contains('}'))
+    })
+}
+
+fn raw_net_display(line: &str) -> bool {
+    const NAMES: &[&str] = &["net", "net_name", "net.name", "net.net_name", "row_of.net", "failure.net", "sel.reference", "highlight.net", "sheet_net", "facts.net"];
+    ["text(", "cell("].iter().any(|call| line.match_indices(*call).any(|(at, _)| {
+        if line[..at].ends_with(|c: char| c.is_alphanumeric() || c == '_') {
+            return false;
+        }
+        let arg = line[at + call.len()..].trim_start().trim_start_matches('&');
+        let name = arg.split([')', ',', ' ']).next().unwrap_or_default();
+        let name = name.split_once('(').map_or(name, |(method, _)| method.rsplit_once('.').map_or(method, |(receiver, _)| receiver));
+        NAMES.contains(&name) || (arg.starts_with("format!(") && !arg.contains("display_net(")
+            && (arg.contains("{net}") || arg.contains("{net_name}") || NAMES[2..].iter().any(|name| arg.contains(*name))))
+    }))
+}
+
+fn listed_faults(root: &Path, check: fn(&str) -> bool, list: &str, label: &str, fix: &str, problems: &mut Vec<String>) {
+    let allowed: std::collections::BTreeSet<&str> = list.lines().filter(|line| !line.is_empty()).collect();
+    let mut files = Vec::new();
+    sources(root, &mut files);
+    let mut found: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    for file in &files {
+        let text = std::fs::read_to_string(file).expect("a source file reads");
+        for (_, line) in outside_tests(&text) {
+            if check(line) {
+                let path = file.strip_prefix(root).unwrap_or(file).to_string_lossy().replace('\\', "/");
+                found.insert(format!("{path}|{}", line.trim()));
+            }
+        }
+    }
+    println!("{label}: {} now, {} in the list", found.len(), allowed.len());
+    let new: Vec<&String> = found.iter().filter(|entry| !allowed.contains(entry.as_str())).collect();
+    if !new.is_empty() {
+        problems.push(format!("{} places {label} allows no new one; {fix}:\n{}", new.len(), new.iter().map(|entry| entry.to_string()).collect::<Vec<_>>().join("\n")));
+    }
+    let stale: Vec<&&str> = allowed.iter().filter(|entry| !found.contains(**entry)).collect();
+    if !stale.is_empty() {
+        problems.push(format!("{} stale {label} entries; remove them from xtask/checks:\n{}", stale.len(), stale.iter().map(|entry| entry.to_string()).collect::<Vec<_>>().join("\n")));
+    }
+}
+
+fn path_texts(line: &str) -> Vec<&'static str> {
+    if line.contains("shown(") || !(line.contains(".display()") || line.contains(".to_string_lossy()")) {
+        return Vec::new();
+    }
+    let mut from = 0;
+    while let Some(at) = line[from..].find("text(") {
+        let start = from + at;
+        let before = line.as_bytes().get(start.wrapping_sub(1)).copied();
+        if start == 0 || before.is_some_and(|byte| !byte.is_ascii_alphanumeric() && byte != b'_') {
+            return vec!["a path in a text label"];
+        }
+        from = start + "text(".len();
+    }
+    Vec::new()
+}
+
+fn path_text_faults(root: &Path, problems: &mut Vec<String>) {
+    let found = faults(root, path_texts, "use shell::home::shown");
+    println!("path_text: {} now, {PATH_TEXT_BUDGET} in the budget", found.len());
+    if found.len() > PATH_TEXT_BUDGET {
+        problems.push(format!("{} paths in text labels, {PATH_TEXT_BUDGET} allowed; the last ones:\n{}", found.len(), found.iter().rev().take(5).cloned().collect::<Vec<_>>().join("\n")));
+    } else if found.len() < PATH_TEXT_BUDGET {
+        problems.push(format!("{} paths in text labels, {PATH_TEXT_BUDGET} in the budget: lower it", found.len()));
     }
 }
 
@@ -270,6 +374,40 @@ fn glyph_faults(root: &Path, problems: &mut Vec<String>) {
 
 fn motion_faults(line: &str) -> Vec<&'static str> {
     ["Spring::new(", "Spring::smooth(", "Spring::snappy(", "Curve::tween(", "Easing::"].iter().filter(|call| line.contains(**call)).map(|_| "motion literal").collect()
+}
+
+const MOTION_LITERAL_BUDGET: usize = 0;
+
+fn motion_literal_faults(root: &Path, problems: &mut Vec<String>) {
+    fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
+        for entry in std::fs::read_dir(dir).expect("the source folder reads") {
+            let path = entry.expect("an entry").path();
+            if path.is_dir() {
+                walk(&path, out);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                out.push(path);
+            }
+        }
+    }
+    let mut files = Vec::new();
+    walk(root, &mut files);
+    let motion = root.join("theme/motion.rs");
+    let mut hits: Vec<String> = Vec::new();
+    let mut total = 0usize;
+    for file in files {
+        if file == motion {
+            continue;
+        }
+        let text = std::fs::read_to_string(&file).expect("a source file reads");
+        let n = text.matches("Spring::new(").count() + text.matches("Curve::tween(").count();
+        if n > 0 {
+            total += n;
+            hits.push(format!("{}: {n}", file.strip_prefix(root).unwrap_or(&file).display()));
+        }
+    }
+    if total > MOTION_LITERAL_BUDGET {
+        problems.push(format!("{total} motion literals, {MOTION_LITERAL_BUDGET} allowed; use a token of crate::theme::motion:\n{}", hits.join("\n")));
+    }
 }
 
 fn chain_around(text: &str, at: usize) -> &str {
@@ -525,6 +663,24 @@ fn frame_touch_faults(root: &Path, problems: &mut Vec<String>) {
     }
     if !found.is_empty() {
         problems.push(format!("{}\nthe budget as it stands now (theme/frame_touch_budget.txt):\n{table}", found.join("\n")));
+    }
+}
+
+fn scroll_no_fade_faults(root: &Path, problems: &mut Vec<String>) {
+    let mut files = Vec::new();
+    sources(root, &mut files);
+    for file in files {
+        let rel = file.strip_prefix(root).unwrap_or(&file).display().to_string().replace('\\', "/");
+        if rel == "shell/chrome.rs" {
+            continue;
+        }
+        let text = std::fs::read_to_string(&file).expect("a source file reads");
+        let code = text.split("#[cfg(test)]").next().unwrap_or(&text);
+        for (at, _) in code.match_indices(".scroll(").chain(code.match_indices(".scroll_x(")).chain(code.match_indices(".scroll_xy(")) {
+            if !chain_around(code, at).contains(".scroll_edge_fade(") {
+                problems.push(format!("{rel}:{}: a scroll region with no edge fade; wrap it with shell::chrome::scrolled", code[..at].matches('\n').count() + 1));
+            }
+        }
     }
 }
 

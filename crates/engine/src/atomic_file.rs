@@ -93,12 +93,20 @@ pub fn write_text(path: &Path, text: &str) -> io::Result<()> {
 
 pub(crate) fn write_with(path: &Path, fill: impl FnOnce(&mut File) -> io::Result<()>) -> io::Result<()> {
     crate::frame_guard::touch("file write", || path.display().to_string());
-    let target = resolve_symlink_target(path);
-    refuse_read_only(&target)?;
-    let (mut file, temp) = open_unique_sibling_temp(&target)?;
+    write_to(&resolve_symlink_target(path), fill)
+}
+
+pub fn replace_entry(path: &Path, contents: &[u8]) -> io::Result<()> {
+    crate::frame_guard::touch("file write", || path.display().to_string());
+    write_to(path, |file| file.write_all(contents))
+}
+
+fn write_to(target: &Path, fill: impl FnOnce(&mut File) -> io::Result<()>) -> io::Result<()> {
+    refuse_read_only(target)?;
+    let (mut file, temp) = open_unique_sibling_temp(target)?;
     let written = fill(&mut file).and_then(|()| flush_to_disk(&file));
     drop(file);
-    written.and_then(|()| commit_temp(&temp, &target)).inspect_err(|_| {
+    written.and_then(|()| commit_temp(&temp, target)).inspect_err(|_| {
         let _ = fs::remove_file(&temp);
     })
 }

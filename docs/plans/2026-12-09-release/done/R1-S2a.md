@@ -1,4 +1,5 @@
 # R1-S2a The router benchmark: whole board, partial sets, synthetic boards, and the ledger
+13 December. b0ac483d7. Mismatched inputs previously changed the mean completion and time ratio. Removing the check reproduced both errors. Windows 2e531ea19 passed 14 harness tests and six scans. The original baseline compared to itself showed warnings and ratio 1.000. The real mismatched VME input was excluded. Frozen inputs reported 4/9 each and ratio 5.391. See studio/pc-input-{compare,checks}.log.
 Lane: group R-2 lead thread   Model: Sonnet 5.5   Branch: int/R-2   Commits: 5db6e8bb2..dea16586d
 Files changed: 14, child.rs 374, router_bench.rs 340, ledger.rs 294, record.rs 190, strip.rs 123
 Steps done: 1-8, 11.   Steps not done: 9 (Ember lane of R1-S2c seeds the rows), 10 (baseline runs now on the PC; result goes in the batch message).

@@ -1,3 +1,4 @@
+use crate::shell::explain::{ErrorKind, Explained, explain};
 use kelvin_engine::core::CommandError;
 use rune::{LiveRegion, Tx};
 
@@ -87,11 +88,16 @@ pub(crate) const SAVED_HOLD: f64 = 1.2;
 #[derive(Default)]
 pub struct Feedback {
     pub history_open: bool,
+    pub history_expanded: Option<usize>,
     pub caption_flash: Option<(String, f64)>,
     pub caption_seen: Option<(String, String)>,
     pub caption_at: Option<f64>,
     pub saved_at: Option<f64>,
     pub inline: Option<(String, String)>,
+    pub footprint_offer: Option<(String, String)>,
+    pub footprint_project: Option<std::path::PathBuf>,
+    pub footprint_offers: Vec<(String, String)>,
+    pub footprint_offered: std::collections::HashSet<String>,
 }
 
 fn joined(title: &str, detail: &str) -> String {
@@ -130,10 +136,10 @@ impl State {
             Surface::Nowhere | Surface::DialogReport | Surface::StatusChip | Surface::StatusJob | Surface::Hint => {}
             Surface::ToastOnce => {
                 let undo = matches!(kind, Kind::HiddenEdit { undo: true });
-                self.push_toast_kind(title, detail, undo, None, false);
+                self.push_toast_kind(title, detail, undo, None, false, None, None);
             }
             Surface::ToastSticky => {
-                self.push_toast_kind(title, detail, false, None, true);
+                self.push_toast_kind(title, detail, false, None, true, None, None);
             }
             Surface::StatusCaption => {
                 let text = if detail.is_empty() { title } else { format!("{title} {detail}") };
@@ -151,7 +157,7 @@ impl State {
             }
             Surface::StatusFlash => match mode_field(&title, &detail) {
                 Some(field) => self.ui.status_flash = Some((field, now)),
-                None => self.push_toast_kind(title, detail, false, None, false),
+                None => self.push_toast_kind(title, detail, false, None, false, None, None),
             },
         }
     }
@@ -164,12 +170,20 @@ impl State {
     }
 
     pub(crate) fn say_refusal(&mut self, title: &str, command: &str, error: &CommandError) {
-        let words = self.command_error_words(command, error);
-        self.say(Kind::Refusal { near: None }, title, words);
+        let issue = explain(ErrorKind::Engine(&self.names(), error), &format!("{title} ({command}): {error}"), None);
+        self.say_error(issue);
+    }
+
+    pub(crate) fn say_error(&mut self, issue: Explained) {
+        self.push_toast_kind(issue.title, issue.cause, false, issue.next, true, Some(issue.details), None);
     }
 
     pub(crate) fn say_applied(&mut self, commands: &[&str], applied: Result<Option<(String, usize)>, String>) {
         match applied {
+            Ok(Some((description, _))) if matches!(commands, ["board.place_tuning_pattern"] | ["board.move_tuning_pattern"]) => {
+                let detail = super::tools::meander::tuning_detail(self, commands[0] == "board.move_tuning_pattern").unwrap_or_default();
+                self.say(Kind::HiddenEdit { undo: true }, description, detail);
+            }
             Ok(Some(_)) if commands.iter().all(|command| words::answers_in_place(command)) => {
                 self.say(Kind::CanvasEdit, "", "");
             }
@@ -189,10 +203,14 @@ impl State {
     }
 
     pub(crate) fn say_with_action(&mut self, title: impl Into<String>, detail: impl Into<String>, action: (&'static str, Action)) {
-        self.push_toast_kind(title.into(), detail.into(), false, Some(action), false);
+        self.push_toast_kind(title.into(), detail.into(), false, Some(action), false, None, None);
     }
 
-    fn push_toast_kind(&mut self, title: String, detail: String, undo: bool, action: Option<(&'static str, Action)>, sticky: bool) {
+    pub(crate) fn toast_for(&mut self, title: impl Into<String>, detail: impl Into<String>, action: Option<(&'static str, Action)>, lifetime: f64) {
+        self.push_toast_kind(title.into(), detail.into(), false, action, false, None, Some(lifetime));
+    }
+
+    fn push_toast_kind(&mut self, title: String, detail: String, undo: bool, action: Option<(&'static str, Action)>, sticky: bool, details: Option<String>, lifetime: Option<f64>) {
         let id = self.ui.next_toast;
         self.ui.next_toast += 1;
         let now = self.ui.now;
@@ -202,6 +220,7 @@ impl State {
                 id,
                 title,
                 detail,
+                details,
                 undo,
                 action,
                 born: now,
@@ -211,6 +230,7 @@ impl State {
                 held: 0.0,
                 started: false,
                 announced: false,
+                lifetime,
             },
             now,
         );
@@ -236,6 +256,9 @@ pub(crate) fn saved_lit(s: &State) -> bool {
 
 pub(crate) fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     let mut changed = toasts::expire(&mut s.ui.toasts, now);
+    if super::footprint_offer::show_next(s) {
+        changed = true;
+    }
     if let Some(due) = toasts::shown(&s.ui.toasts).and_then(|at| toasts::ends_at(&s.ui.toasts[at])) {
         tx.wake_at(due);
     }
@@ -526,6 +549,7 @@ mod tests {
             id,
             title: title.to_owned(),
             detail: String::new(),
+            details: None,
             undo: false,
             action: None,
             born: 0.0,
@@ -535,6 +559,7 @@ mod tests {
             held: 0.0,
             started: false,
             announced: false,
+            lifetime: None,
         };
         let mut toasts: Vec<Toast> = Vec::new();
         toasts::push(&mut toasts, make(1, "First", false), 0.0);

@@ -245,9 +245,9 @@ impl Painter<'_> {
                 let Some(pad) = fp.pads.iter().find(|p| p.number == number) else { return self.board_text_var(token) };
                 let name = self.net_name(pad.net);
                 *token = if t.starts_with("SHORT_NET_NAME") {
-                    name.rsplit('/').next().unwrap_or("").to_string()
+                    kelvin_engine::font::strings::unescape_string(name.rsplit('/').next().unwrap_or(""))
                 } else if t.starts_with("NET_NAME") {
-                    name
+                    kelvin_engine::font::strings::unescape_string(&name)
                 } else if t.starts_with("NET_CLASS") {
                     "Default".into()
                 } else {
@@ -430,7 +430,13 @@ impl Painter<'_> {
         if field.is_some() && !text.base.visible {
             return;
         }
-        self.class = ItemClass::Other;
+        self.class = if self.st.display.plotting || self.st.display.printing {
+            ItemClass::Other
+        } else if matches!(field, Some(FieldId::Reference | FieldId::Value)) {
+            ItemClass::Field
+        } else {
+            ItemClass::Text
+        };
         self.deps |= deps::VISIBILITY | deps::ACTIVE_LAYER;
         if field.is_some() {
             self.deps |= deps::SELECTION;

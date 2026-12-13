@@ -1,7 +1,6 @@
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::PathBuf;
 
-use kelvin_engine::sch::common::unescape_string;
 use kelvin_plugins::{Failure, Image, Outcome, Param, ParamKind, Permission, Plugin, Runtime, SELECTION, Trust};
 use rune::{Pixels, TextEdit};
 use serde_json::{Map, Value};
@@ -12,7 +11,9 @@ use super::ghost::result_lines;
 
 const SUGGESTIONS: usize = 6;
 
+#[derive(Default)]
 pub struct Said {
+    pub(super) details_open: bool,
     pub failure: Option<Failure>,
     pub summary: Vec<String>,
     pub lines: Vec<String>,
@@ -23,11 +24,12 @@ pub struct Said {
 
 impl Said {
     pub fn failed(failure: Failure) -> Said {
-        Said { failure: Some(failure), summary: Vec::new(), lines: Vec::new(), cancelled: false, files: Vec::new(), picture: None }
+        eprintln!("kelvin: {failure}");
+        Said { failure: Some(failure), ..Said::default() }
     }
 
     pub fn cancelled() -> Said {
-        Said { failure: None, summary: Vec::new(), lines: Vec::new(), cancelled: true, files: Vec::new(), picture: None }
+        Said { cancelled: true, ..Said::default() }
     }
 
     pub fn of(ran: &Outcome) -> Said {
@@ -43,7 +45,7 @@ impl Said {
         let report = kelvin_plugins::outcome(ran);
         let summary: Vec<String> = report["result"]["summary"].as_array().into_iter().flatten().filter_map(|line| line.as_str()).map(str::to_string).collect();
         let lines = if summary.is_empty() { result_lines(&report) } else { Vec::new() };
-        Said { failure: None, summary, lines, cancelled: false, files, picture }
+        Said { summary, lines, files, picture, ..Said::default() }
     }
 }
 
@@ -166,6 +168,12 @@ impl Panel {
         hasher.finish()
     }
 
+    pub(super) fn remembered_house(&mut self, house: &str) {
+        if let Some(field) = self.fields.iter_mut().find(|field| field.param.name == "house") {
+            field.text = TextEdit::new(house);
+        }
+    }
+
     pub fn values(&self) -> Map<String, Value> {
         self.fields
             .iter()
@@ -189,7 +197,7 @@ impl State {
             if self.doc.nets.iter().any(|net| net.name == typed) {
                 continue;
             }
-            if let Some(net) = self.doc.nets.iter().find(|net| unescape_string(&net.name) == typed) {
+            if let Some(net) = self.doc.nets.iter().find(|net| super::super::net_name::display_net(&net.name) == typed) {
                 values.insert(field.param.name.clone(), Value::String(net.name.clone()));
             }
         }
@@ -199,7 +207,7 @@ impl State {
     pub(super) fn plugin_suggestions(&self, at: usize) -> Vec<String> {
         let Some(field) = self.native.panel.as_ref().and_then(|panel| panel.fields.get(at)) else { return Vec::new() };
         let names: Box<dyn Iterator<Item = String> + '_> = match field.param.kind {
-            ParamKind::Net => Box::new(self.doc.nets.iter().map(|net| unescape_string(&net.name))),
+            ParamKind::Net => Box::new(self.doc.nets.iter().map(|net| super::super::net_name::display_net(&net.name))),
             ParamKind::Layer => Box::new(self.doc.layers.iter().map(|layer| layer.name.to_string())),
             _ => return Vec::new(),
         };

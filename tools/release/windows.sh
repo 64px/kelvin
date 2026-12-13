@@ -21,15 +21,15 @@ t package-check cargo run -q --release --locked --bin xtask -- package-check "$o
 cp -r "$KELVIN_REF/kicad/demos/pic_programmer" "$scratch/pic_programmer"
 snap() { local name=$1; shift; timeout 180 "$out/Kelvin/bin/kelvin-app.exe" "$@" --size 1440x900 --scale 1 --snap "$out/win-$name.png" > "$scratch/$name.log" 2>&1 || { tail -20 "$scratch/$name.log"; return 1; }; }
 t snap-wizard snap wizard --scene first-run-1 --at 1
-t snap-intro snap intro --scene intro --at 6
+t snap-intro snap intro --scene first-run-intro --at 6
 t snap-board snap board --at 3 "$scratch/pic_programmer/pic_programmer.kicad_pro"
 
 cd "$out"
-echo "signing: none, waiting on a decision"
+echo "Windows package is unsigned"
 t archive "$sevenzip" a -bso0 -bsp0 -t7z -mx=5 -mmt=8 -sfx7z.sfx "$exe" Kelvin
 t unpack "$sevenzip" x -bso0 -bsp0 -y "-o$scratch/unpacked" "$exe"
+find "$scratch/unpacked/Kelvin" -type f -printf '%s\n' | awk '{ total += $1 } END { if (!total) exit 1; printf "Windows unpacked bytes = %.0f\n", total }'
 "$scratch/unpacked/Kelvin/bin/kelvin.exe" version
-du -sm Kelvin
-ls -l "$exe"
+stat -c '%n archive bytes = %s' "$exe"
 sha256sum "$exe"
 rm -rf "$scratch"

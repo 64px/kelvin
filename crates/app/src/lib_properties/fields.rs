@@ -7,8 +7,8 @@ use serde_json::{Value, json};
 
 use super::{LibProperties, props};
 use crate::shell::State;
-use crate::shell::model::Units;
-use crate::shell::palette::form::{exact_length, length_nm};
+use crate::shell::model::{Units, field_length};
+use crate::shell::palette::form::length_nm;
 use kelvin_engine::core::Call;
 
 pub const H_ALIGN: [&str; 3] = ["left", "center", "right"];
@@ -70,7 +70,7 @@ impl FieldDraft {
             v,
             italic: text.italic,
             bold: text.bold,
-            size: TextEdit::new(&exact_length(i64::from(text.size.x) * 100, display)),
+            size: TextEdit::new(&field_length(i64::from(text.size.x) * 100, display)),
             vertical: text.angle.rem_euclid(180.0) != 0.0,
             original: None,
         };
@@ -90,7 +90,7 @@ impl FieldDraft {
             v: 1,
             italic: false,
             bold: false,
-            size: TextEdit::new(&exact_length(NEW_SIZE_NM, display)),
+            size: TextEdit::new(&field_length(NEW_SIZE_NM, display)),
             vertical: false,
             original: None,
         }
@@ -227,24 +227,7 @@ pub fn calls(p: &LibProperties, symbol: &str, on: &impl Fn(&str, &str, Value) ->
 
 impl State {
     pub fn lib_properties_edit_sim_model(&mut self) {
-        let p = props(self);
-        if p.fields.iter().any(|draft| draft.changed(p.display)) || !p.removed.is_empty() {
-            p.status = Some(("Press OK to keep the field changes, then edit the simulation model: the editor reads the symbol as the library holds it.".to_owned(), true));
-            return;
-        }
-        self.open_library_sim_model_dialog();
-    }
-
-    pub fn lib_properties_sim_applied(&mut self) {
-        let (library, symbol) = {
-            let p = props(self);
-            (p.library.clone(), p.symbol.clone())
-        };
-        let Ok(symbol) = self.symbol_view(&library, &symbol) else { return };
-        let p = props(self);
-        let display = p.display;
-        p.fields = symbol.ordered_fields().into_iter().enumerate().map(|(at, field)| FieldDraft::of(field, at, display)).collect();
-        p.active_field = p.active_field.min(p.fields.len().saturating_sub(1));
+        self.lib_properties_tab(crate::lib_properties::Tab::Simulation);
     }
 
     pub fn lib_properties_add_field(&mut self) {

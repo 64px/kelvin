@@ -154,7 +154,7 @@ fn forget(s: &mut State) -> Vec<ChangedElsewhere> {
 
 fn save_before_reload(s: &mut State) -> bool {
     let marks = forget(s);
-    let saved = s.save_now() && !s.unsaved_work();
+    let saved = s.save_now() && !s.unsaved_project();
     if !saved {
         let active = s.workspace.active;
         if let Some(tab) = s.workspace.tabs.get_mut(active) {
@@ -232,6 +232,8 @@ pub(crate) fn ask(s: &mut State) {
 fn reload(s: &mut State) {
     let Some(file) = opened_file(s) else { return };
     let title = tabs(s).get(s.workspace.active).map(|tab| tab.title.clone()).unwrap_or_default();
-    crate::project_manager::open_in_place(s, file, true);
-    s.say(Kind::Info, "Reloaded", format!("{title} now holds the files as they are on disk."));
+    crate::project_manager::demo::reopen(s, file, move |s, file| {
+        crate::project_manager::open_in_place(s, file, true);
+        s.say(Kind::Info, "Reloaded", format!("{title} now holds the files as they are on disk."));
+    });
 }

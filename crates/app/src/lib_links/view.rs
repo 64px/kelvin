@@ -1,6 +1,6 @@
 // Port of KiCad 10.0.8 eeschema/dialogs/dialog_edit_symbols_libid_base.cpp: the grid of Symbols, Current Library Reference and New Library Reference with its buttons in Kelvin's look.
 
-use rune::{El, ScrollSpec, col, row, text};
+use rune::{El, col, row, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, TextInput};
 
 use super::{LibLinks, TITLE, edit_of};
@@ -72,7 +72,7 @@ pub fn view(s: &State, links: &LibLinks, window: [f32; 2]) -> El {
     let body = if links.rows.is_empty() {
         col().grow(1.0).center().gap(4.0).child(text("The schematic has no symbol").font(ty::BODY_STRONG).color(c.ink)).child(text("Place a symbol to see its library reference here.").font(ty::LABEL).color(c.ink_muted))
     } else {
-        col().key("links-rows").grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).children((0..links.rows.len()).map(|index| line(links, c, index)))
+        crate::shell::chrome::scrolled(col().key("links-rows").grow(1.0).min_h(0.0)).children((0..links.rows.len()).map(|index| line(links, c, index)))
     };
     let content = col().w_full().h_full().min_h(0.0).child(head).child(body).child(toolbar(links));
     let spec = dialog_shell::Spec {
@@ -97,7 +97,7 @@ pub fn view(s: &State, links: &LibLinks, window: [f32; 2]) -> El {
         error,
         extra: Vec::new(),
         cancel: Some(("Cancel", State::close_lib_links)),
-        primary: dialog_shell::Primary::Ready { key: "links-ok".to_owned(), label: "OK".to_owned(), press: State::lib_links_ok },
+        primary: dialog_shell::Primary::Ready { key: "links-ok".to_owned(), label: "Save links".to_owned(), press: State::lib_links_ok },
     };
     dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer)
 }

@@ -1,17 +1,18 @@
 // Port of KiCad 10.0.8 kicad/tools/kicad_manager_control.cpp (NewFromRepository) and common/dialogs/git/dialog_git_repository.cpp.
 
+use crate::shell::explain::{ErrorKind, Explained, explain, details};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
 use kelvin_engine::core::vcs_call;
 use kelvin_engine::vcs::{ConnType, address_conn_type, has_key_password, is_private_key_encrypted, remote_user, repository_name};
 use rune::{El, ScrollSpec, TextEdit, col, row, spacer, text, text_input};
-use rune_kit::SegmentedControl;
+use rune_kit::{Checkbox, SegmentedControl};
 use serde_json::{Value, json};
 
-use super::new::{button, checkbox, field, well};
+use super::new::{button, field, well};
 use super::{Pane, default_folder};
-use crate::shell::chrome::face;
+use crate::shell::chrome::{Cut, face};
 use crate::shell::State;
 use crate::theme::{Colors, kit, text as ty};
 use crate::shell::feedback::Kind;
@@ -37,6 +38,7 @@ pub struct Form {
     pub key_readable: bool,
     pub key_encrypted: bool,
     pub error: Option<String>,
+    details: Option<String>,
     job: Option<Job>,
 }
 
@@ -54,12 +56,18 @@ impl Default for Form {
             key_readable: false,
             key_encrypted: false,
             error: None,
+            details: None,
             job: None,
         }
     }
 }
 
 impl Form {
+    fn failed(&mut self, issue: Explained) {
+        self.error = Some(issue.cause);
+        self.details = Some(issue.details);
+    }
+
     pub fn connection(&self) -> usize {
         self.kind.unwrap_or_else(|| match address_conn_type(self.url.text.trim()) {
             ConnType::Https => 0,
@@ -140,6 +148,7 @@ fn arguments(form: &Form, target: &Path) -> Value {
 }
 
 pub fn start(s: &mut State) {
+    s.manager.cloning.details = None;
     if s.manager.cloning.busy() {
         return;
     }
@@ -153,7 +162,7 @@ pub fn start(s: &mut State) {
         return;
     }
     if let Err(error) = std::fs::create_dir_all(&target) {
-        s.manager.cloning.error = Some(format!("Folder '{}' could not be created: {error}. Make sure you have write permissions and try again.", target.display()));
+        s.manager.cloning.failed(explain(ErrorKind::CannotWrite, &error.to_string(), Some(&target)));
         return;
     }
     let args = arguments(&s.manager.cloning, &target);
@@ -196,7 +205,7 @@ pub fn take(s: &mut State) -> bool {
     let target = job.target.clone();
     s.manager.cloning.job = None;
     match result {
-        Err(error) => s.manager.cloning.error = Some(error),
+        Err(error) => s.manager.cloning.failed(explain(ErrorKind::Network, &error, None)),
         Ok(value) => {
             let first = value["projects"].as_array().and_then(|projects| projects.first()).and_then(Value::as_str).map(str::to_owned);
             match first {
@@ -225,11 +234,11 @@ fn sign_in(s: &State, c: &Colors) -> El {
         c,
     );
     match f.connection() {
-        0 => col().gap(16.0).child(user).child(field(
+        0 => col().gap(16.0).child(user).child(col().gap(4.0).child(field(
             "Password or token",
-            well(c).child(input(&f.password, "clone-password", "Password or token", PASSWORD_HINT, c).secure().on_edit(|s: &mut State| &mut s.manager.cloning.password)),
+            well(c).child(input(&f.password, "clone-password", "Password or token", "Leave empty if the repository is public", c).secure().on_edit(|s: &mut State| &mut s.manager.cloning.password)),
             c,
-        )),
+        )).child(text(PASSWORD_HINT).font(ty::LABEL).color(c.ink_muted))),
         1 => {
             let key = input(&f.key, "clone-key", "Private key file", "No key: use the SSH agent", c)
                 .on_edit(|s: &mut State| &mut s.manager.cloning.key)
@@ -237,11 +246,11 @@ fn sign_in(s: &State, c: &Colors) -> El {
             let browse = button("clone-key-browse", "Browse\u{2026}", false, &s.theme.kit).on_press_tx(|_: &mut State, tx| pick_key(tx));
             let missing = (!f.key.text.trim().is_empty() && !f.key_readable).then(|| text("This file is missing or is not a private key.").font(ty::LABEL).color(c.error).wrap());
             let key_password = f.key_encrypted.then(|| {
-                field(
+                col().gap(4.0).child(field(
                     "Key password",
-                    well(c).child(input(&f.key_password, "clone-key-password", "Key password", PASSWORD_HINT, c).secure().on_edit(|s: &mut State| &mut s.manager.cloning.key_password)),
+                    well(c).child(input(&f.key_password, "clone-key-password", "Key password", "Enter the key password", c).secure().on_edit(|s: &mut State| &mut s.manager.cloning.key_password)),
                     c,
-                )
+                )).child(text(PASSWORD_HINT).font(ty::LABEL).color(c.ink_muted))
             });
             col().gap(16.0)
                 .child(user)
@@ -301,8 +310,8 @@ pub fn pane(s: &State, height: f32) -> El {
     let folder = input(&s.manager.folder, "clone-folder", "Folder", "", c).on_edit(|s: &mut State| &mut s.manager.folder);
     let browse = button("clone-browse-folder", "Browse\u{2026}", false, &s.theme.kit).on_press(|s: &mut State| super::ask_folder(s));
     let shown = if s.manager.new_folder { target(s) } else { PathBuf::from(s.manager.folder.text.trim()) };
-    let location = text(if f.name.text.trim().is_empty() && s.manager.new_folder { "Enter the address of the repository.".to_owned() } else { shown.display().to_string() }).font(ty::MICRO).color(c.ink_muted).truncate();
-    let error = f.error.clone().map(|e| text(e).font(ty::LABEL).color(c.error).wrap());
+    let location = Cut::Middle.text(if f.name.text.trim().is_empty() && s.manager.new_folder { "Enter the address of the repository.".to_owned() } else { shown.display().to_string() }).font(ty::MICRO).color(c.ink_muted);
+    let error = f.error.clone().map(|e| row().gap(crate::theme::space::ROW_PAD).child(text(e).font(ty::LABEL).color(c.error).shrink().wrap()).children(f.details.as_deref().map(|raw| details(raw, c))));
     let label = if f.busy() { "Cloning\u{2026}" } else { "Clone" };
     let go = button("clone-start", label, true, &s.theme.kit).on_press(|s: &mut State| start(s));
     let form = col()
@@ -319,28 +328,25 @@ pub fn pane(s: &State, height: f32) -> El {
         .children((!f.url.text.trim().is_empty()).then(|| sign_in(s, c)))
         .child(field("Project folder name", well(c).child(name), c))
         .child(field("Folder", row().gap(8.0).child(well(c).grow(1.0).shrink().min_w(0.0).child(folder)).child(browse), c))
-        .child(checkbox(s.manager.new_folder, "Create a new folder for the project", c))
+        .child(Checkbox::new(s.manager.new_folder).label("Create a new folder for the project").on_toggle(|s: &mut State| s.manager.new_folder = !s.manager.new_folder).build(&s.theme.kit).key("new-folder"));
+    let footer = col().key("clone-footer").px(20.0).pt(12.0).pb(12.0).gap(8.0).border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
         .children(error)
         .child(row().gap(12.0).items_center().child(location.shrink().min_w(0.0)).child(spacer()).child(go));
-    face(col(), "pane-clone").key("pane-clone").h(height).child(col().key("clone-scroll").grow(1.0).shrink().child(form).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0))
+    face(col(), "pane-clone").key("pane-clone").h(height).child(col().key("clone-scroll").grow(1.0).shrink().child(form).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0)).child(footer)
 }
 
 pub fn scene(s: &mut State, name: &str) {
     show(s);
     let f = &mut s.manager.cloning;
-    let (address, user) = match name {
-        "clone-ssh" => ("ssh://git@git.example.com/studio/pic-programmer.git", "git"),
-        "clone-local" => ("/projects/pic-programmer-remote", ""),
-        "clone-error" => ("/projects/no-such-repository", ""),
-        _ => ("https://git.example.com/studio/pic-programmer.git", "jlee"),
+    let address = match name {
+        "clone-ssh" => "ssh://git@git.example.com/studio/pic-programmer.git",
+        "clone-local" => "/projects/pic-programmer-remote",
+        "clone-error" => "/projects/no-such-repository",
+        _ => "https://git.example.com/studio/pic-programmer.git",
     };
     f.url = TextEdit::new(address);
-    f.user = TextEdit::new(user);
     f.follow_address();
-    if name == "clone" {
-        f.password = TextEdit::new("secret");
-    }
     if name == "clone-error" {
-        f.error = Some("fatal: repository '/projects/no-such-repository' does not exist".to_owned());
+        f.failed(explain(ErrorKind::Network, "fatal: repository '/projects/no-such-repository' does not exist", None));
     }
 }

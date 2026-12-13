@@ -8,7 +8,8 @@ use rune::{Cursor, El, GrowthSpec, ScrollSpec, col, icon, row, text, text_input}
 use rune_kit::{SegmentedControl, glyphs};
 
 use super::new::{button, well};
-use crate::shell::chrome::{glide, group_label, hovered};
+use crate::shell::chrome::{Cut, cut, glide, group_label, hovered};
+use crate::shell::home::shown;
 use crate::shell::{List, State};
 use crate::theme::{Colors, kit, radius, space, text as ty};
 
@@ -68,6 +69,7 @@ fn persist(s: &State) {
 pub fn load(s: &mut State) {
     let settings = ManagerSettings::load();
     let values = &settings.settings.values;
+    s.manager.fab_choice = super::new::fab_index(&values.kelvin_new_project_fab);
     let browsed = PathBuf::from(&values.template_browsed_path);
     s.manager.template_browsed = (!values.template_browsed_path.is_empty() && browsed.is_dir()).then_some(browsed);
     s.manager.template_filter = Filter::from_choice(values.template_filter);
@@ -158,7 +160,7 @@ fn template_row(s: &State, i: usize, key: String, c: &Colors) -> El {
             super::new::create(s, false);
         })
         .child(icon(&glyphs::FOLDER, 14.0).color(if on { c.ink } else { c.ink_muted }))
-        .child(text(t.title.clone()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).truncate().shrink())
+        .child(Cut::Middle.text(t.title.clone()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).shrink())
 }
 
 fn search_box(s: &State, c: &Colors) -> El {
@@ -210,16 +212,16 @@ fn list(s: &State, c: &Colors) -> El {
 }
 
 fn other_folder(s: &State, c: &Colors) -> El {
-    let (shown, set) = match &s.manager.template_browsed {
-        Some(path) => (path.display().to_string(), true),
-        None => ("No other folder".to_owned(), false),
+    let (label, full, set) = match &s.manager.template_browsed {
+        Some(path) => (shown(path), path.display().to_string(), true),
+        None => ("No other folder".to_owned(), "No other folder".to_owned(), false),
     };
     let browse = button("template-browse", "Browse\u{2026}", false, &s.theme.kit).on_press(|s: &mut State| super::ask_template_folder(s));
     let clear = button("template-clear", "Clear", false, &s.theme.kit).opacity(if set { 1.0 } else { 0.4 }).on_press(|s: &mut State| clear_browsed(s));
     col().key("template-other")
         .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
         .child(group_label(c, "Other folder"))
-        .child(row().px(space::ROW_PAD).child(text(shown).font(ty::MICRO).color(c.ink_muted).truncate().shrink().min_w(0.0)))
+        .child(row().px(space::ROW_PAD).child(cut(text(label).font(ty::MICRO).color(c.ink_muted), &full, Cut::Middle).shrink().min_w(0.0)))
         .child(row().px(space::ROW_PAD).py(6.0).gap(8.0).child(browse).child(clear))
 }
 

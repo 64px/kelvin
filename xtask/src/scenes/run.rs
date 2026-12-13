@@ -67,8 +67,15 @@ struct Rendered {
     problem: Option<String>,
 }
 
+const MATRIX: [&str; 6] = ["small-light", "small-dark", "wide-light", "wide-dark", "x2", "x2-dark"];
+
 fn kind_view(kind: &str) -> (&'static str, &'static str, &'static str) {
     match kind {
+        "small-light" => ("960x600", "1", "light"),
+        "small-dark" => ("960x600", "1", "dark"),
+        "wide-light" => ("2560x1440", "1", "light"),
+        "wide-dark" => ("2560x1440", "1", "dark"),
+        "x2-dark" => ("1440x900", "2", "dark"),
         "small" => ("960x640", "1", "light"),
         "wide" => ("2200x1200", "1", "light"),
         "dark" => ("1440x900", "1", "dark"),
@@ -162,6 +169,12 @@ fn render_one(
         Ok(file) => file,
         Err(error) => return fail(format!("cannot write the error file: {error}")),
     };
+    let output = scratch.join("render");
+    if let Err(error) = std::fs::create_dir(&output) {
+        return fail(format!("cannot prepare fresh scene output: {error}"));
+    }
+    let png = output.join("scene.png");
+    let tree = output.join("scene.json");
     let mut command = Command::new(app);
     command
         .args([
@@ -179,9 +192,9 @@ fn render_one(
             "always",
         ])
         .arg("--snap")
-        .arg(out_png)
+        .arg(&png)
         .arg("--tree")
-        .arg(out_tree)
+        .arg(&tree)
         .env("KELVIN_OFFLINE", "1")
         .env("KELVIN_SCENE_DIR", scratch.join("scene-dir"))
         .env("KICAD_CONFIG_HOME", &config)
@@ -224,22 +237,22 @@ fn render_one(
             Err(error) => break Err(format!("cannot wait for the app: {error}")),
         }
     };
-    remove_quiet(&scratch);
-    match status {
+    let result = match status {
         Err(text) => fail(text),
-        Ok(status) => {
-            if !out_png.is_file() {
-                fail(format!(
-                    "wrote no PNG (exit {})",
-                    status
-                        .code()
-                        .map_or_else(|| "signal".into(), |code| code.to_string())
-                ))
-            } else {
-                (true, String::new())
-            }
+        Ok(status) if !status.success() => {
+            let stage = if png.is_file() { "after writing PNG" } else { "before writing PNG" };
+            let code = status.code().map_or_else(|| "signal".into(), |code| code.to_string());
+            fail(format!("renderer failed {stage} (exit {code})"))
         }
-    }
+        Ok(_) if !png.is_file() => fail("wrote no PNG".into()),
+        Ok(_) if !tree.is_file() => fail("wrote no tree JSON".into()),
+        Ok(_) => match std::fs::copy(&tree, out_tree).and_then(|_| std::fs::copy(&png, out_png)) {
+            Ok(_) => (true, String::new()),
+            Err(error) => fail(format!("cannot save scene output: {error}")),
+        },
+    };
+    remove_quiet(&scratch);
+    result
 }
 
 fn scene_setup_line(err_path: &Path) -> Option<String> {
@@ -262,7 +275,7 @@ fn checks_root() -> Option<PathBuf> {
     }
 }
 
-fn list_scenes(app: &Path, scratch: &Path) -> Result<Vec<String>, String> {
+pub(crate) fn list_scenes(app: &Path, scratch: &Path) -> Result<Vec<String>, String> {
     if let Err(error) = std::fs::create_dir_all(scratch) {
         return Err(format!("cannot make {}: {error}", scratch.display()));
     }
@@ -342,15 +355,23 @@ pub fn run(args: &[&str]) -> ExitCode {
     let mut jobs: usize = 2;
     let mut out_dir: Option<PathBuf> = None;
     let mut allow_skip = false;
+    let mut matrix = false;
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         match *arg {
-            "--only" => only = rest.next().map(|value| value.to_string()),
+            "--matrix" => matrix = true,
+            "--only" => {
+                let Some(value) = rest.next().filter(|value| !value.trim().is_empty() && !value.starts_with("--")) else {
+                    eprintln!("scenes: --only requires a scene name or substring");
+                    return ExitCode::FAILURE;
+                };
+                only = Some(value.to_string());
+            }
             "--jobs" => match rest.next().and_then(|value| value.parse::<usize>().ok()) {
                 Some(value) if value > 0 => jobs = value,
                 _ => {
                     eprintln!(
-                        "usage: cargo xtask scenes [--only SUBSTR] [--jobs N] [--out DIR] [--allow-skip]"
+                        "usage: cargo xtask scenes [--matrix] [--only SUBSTR] [--jobs N] [--out DIR] [--allow-skip]"
                     );
                     return ExitCode::FAILURE;
                 }
@@ -359,7 +380,7 @@ pub fn run(args: &[&str]) -> ExitCode {
             "--allow-skip" => allow_skip = true,
             _ => {
                 eprintln!(
-                    "usage: cargo xtask scenes [--only SUBSTR] [--jobs N] [--out DIR] [--allow-skip]"
+                    "usage: cargo xtask scenes [--matrix] [--only SUBSTR] [--jobs N] [--out DIR] [--allow-skip]"
                 );
                 return ExitCode::FAILURE;
             }
@@ -493,11 +514,19 @@ pub fn run(args: &[&str]) -> ExitCode {
     let selected: Vec<String> = listed
         .iter()
         .filter(|scene| {
+            !matrix || contract.get(*scene).is_some_and(|rule| rule.extras.contains("matrix"))
+        })
+        .filter(|scene| {
             only.as_ref()
                 .is_none_or(|substr| scene.contains(substr.as_str()))
         })
         .cloned()
         .collect();
+    if selected.is_empty() {
+        eprintln!("scenes: no scenes match the selected filters (matrix={matrix}, only={only:?})");
+        remove_quiet(&work);
+        return ExitCode::FAILURE;
+    }
     println!(
         "scenes: machine {}, {} listed, {} selected, jobs {jobs}, app {}",
         machine_name(),
@@ -542,11 +571,13 @@ pub fn run(args: &[&str]) -> ExitCode {
                             });
                         continue;
                     }
-                    let mut kinds = vec!["main".to_string()];
-                    for extra in EXTRAS {
-                        if rule.extras.contains(extra) {
-                            kinds.push((*extra).to_string());
-                        }
+                    let mut kinds = Vec::new();
+                    if !matrix {
+                        kinds.push("main");
+                        kinds.extend(EXTRAS.into_iter().filter(|&kind| kind != "matrix" && rule.extras.contains(kind)));
+                    }
+                    if rule.extras.contains("matrix") {
+                        kinds.extend(MATRIX.into_iter().filter(|&kind| matrix || !rule.extras.contains(kind)));
                     }
                     for kind in kinds {
                         let suffix = if kind == "main" {
@@ -565,7 +596,7 @@ pub fn run(args: &[&str]) -> ExitCode {
                             &tree,
                             &err,
                             scene,
-                            &kind,
+                            kind,
                             &rule,
                         );
                         records
@@ -573,7 +604,7 @@ pub fn run(args: &[&str]) -> ExitCode {
                             .expect("the record list is not poisoned")
                             .push(Rendered {
                                 scene: scene.clone(),
-                                kind,
+                                kind: kind.to_string(),
                                 png: ok.then_some(png),
                                 tree: Some(tree),
                                 skipped: false,

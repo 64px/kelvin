@@ -1,3 +1,4 @@
+ai_switch.rs	file	2
 autosave.rs	file	8
 autosave.rs	settings	3
 autosave.rs	wait	6
@@ -8,6 +9,7 @@ bom_dialog/scenes.rs	whole design	1
 calculator/form.rs	whole design	1
 calculator/mod.rs	settings	1
 calculator/regulator_book.rs	file	1
+connect_agents/mod.rs	file	3
 database_settings/mod.rs	settings	1
 database_settings/scenes.rs	file	2
 dialogs/mod.rs	settings	4
@@ -15,7 +17,6 @@ dialogs/pcb/cleanup_graphics.rs	whole design	1
 dialogs/pcb/cleanup_tracks.rs	whole design	1
 dialogs/pcb/design_block_properties.rs	whole design	1
 dialogs/pcb/filter_selection.rs	whole design	1
-dialogs/pcb/footprint_wizard.rs	wait	1
 dialogs/pcb/get_footprint.rs	whole design	1
 dialogs/pcb/import_netlist.rs	whole design	1
 dialogs/pcb/migrate_3d_models.rs	whole design	2
@@ -46,6 +47,7 @@ fields_table/presets.rs	whole design	3
 fields_table/scenes.rs	whole design	1
 fields_table/variants.rs	whole design	4
 first_run/boards.rs	file	2
+first_run/report.rs	file	1
 first_run/scenes.rs	file	3
 footprint_assignment/mod.rs	wait	1
 footprint_assignment/mod.rs	whole design	2
@@ -81,17 +83,19 @@ preferences/mod.rs	settings	1
 preferences/plugin_status.rs	process	1
 preferences/plugin_status.rs	wait	1
 preferences/scenes.rs	file	1
+project_manager/demo.rs	file	1
 project_manager/files.rs	file	1
 project_manager/files.rs	process	2
-project_manager/jobset.rs	file	6
+project_manager/jobset.rs	file	5
 project_manager/mod.rs	file	2
 project_manager/mod.rs	settings	4
 project_manager/plate.rs	file	1
+project_manager/new.rs	whole design	1
 project_manager/repository.rs	file	2
 project_manager/tree_ops.rs	file	2
 project_manager/tree_ops.rs	process	4
 project_manager/tree_ops.rs	settings	2
-project_manager/welcome.rs	file	2
+project_manager/welcome.rs	file	1
 remote_panel/host.rs	file	1
 remote_panel/interactive.rs	file	5
 remote_panel/interactive.rs	wait	2
@@ -110,6 +114,8 @@ shell/agentbar/store.rs	file	6
 shell/append_board.rs	whole design	1
 shell/attach.rs	wait	9
 shell/attach.rs	whole design	1
+shell/attach/benchmark.rs	file	1
+shell/attach/review.rs	wait	1
 shell/attach/sheet_ghost.rs	wait	1
 shell/attach/wire.rs	file	7
 shell/attach/wire.rs	wait	2
@@ -206,6 +212,7 @@ shell/search_pane.rs	whole design	1
 shell/sheet_pin.rs	whole design	1
 shell/sheet_sync.rs	whole design	1
 shell/sheets.rs	wait	1
+shell/stage.rs	file	1
 shell/stage.rs	whole design	1
 shell/sync_selection.rs	whole design	1
 shell/toolbar_config.rs	file	1
@@ -249,7 +256,8 @@ simulator/mod.rs	file	2
 simulator/mod.rs	whole design	2
 simulator/tabs.rs	file	1
 simulator/tabs.rs	whole design	2
-start_wizard/scenes.rs	file	2
+smoke.rs	file	2
+smoke.rs	process	1
 symbol_checker/mod.rs	whole design	1
 symbol_editor/edit.rs	whole design	1
 symbol_editor/import.rs	whole design	1

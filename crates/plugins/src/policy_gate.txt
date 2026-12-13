@@ -50,6 +50,7 @@ library.search | reads any | refused - | alone false | ContactsLibraryServer |  
 part.import | reads - | refused download | alone true | StagesFiles,DownloadsPart |  | all
 part.search | reads network | refused - | alone false | SearchesParts |  | all
 plot_settings.set | reads - | refused - | alone false |  | output_directory:Target | project
+project.copy_setup | reads - | refused file | alone false |  | from:Path | project
 project.create | reads - | refused - | alone false | StagesFiles |  | project
 project.remap_symbols | reads - | refused - | alone false | StagesFiles |  | project
 project.rescue_candidates | reads schematic.read | refused - | alone false | ContactsLibraryServer |  | read
@@ -77,6 +78,7 @@ sim.tuner | reads any | refused simulator | alone false | RunsSimulator |  | all
 sim.update_tuner_value | reads - | refused simulator | alone false | RunsSimulator |  | all
 sim.workbook | reads any | refused simulator | alone false | RunsSimulator | file:Path | all
 sim.workbook_text | reads any | refused simulator | alone false | RunsSimulator |  | all
+symbol.add_power_flag | reads - | refused - | alone false | ContactsLibraryServer |  | design
 symbol.auto_assign_footprints | reads - | refused - | alone false |  | equivalence_files:Reads | project
 symbol.import_footprint_assignments | reads - | refused file | alone false |  | file:Path | project
 symbol.library_links | reads schematic.read | refused - | alone false | ContactsLibraryServer |  | read

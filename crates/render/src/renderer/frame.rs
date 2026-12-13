@@ -63,12 +63,17 @@ impl Renderer {
             let lift = |c: f32| c + (toward - c) * amount;
             let [r, g, b] = style.color;
             let paint = painted_layers.iter().position(|&p| p == i).map_or(-1, |k| k as i32);
+            let color = if view.dim_normal != 0 && paint < 0 && !scene.layers[i].backdrop {
+                crate::scene::dim_ink(style.color, scene.background)
+            } else {
+                style.color
+            };
             let mode = scene.layers[i].knockout.map_or(0, |k| if k.clear { 2 } else { 1 });
             let (slice, lane) = ((channel / 4) as i32, (channel % 4) as i32);
             Tone {
                 head: [slice, lane, slot, mode],
                 run: [0; 4],
-                color: [r, g, b, style.opacity.clamp(0.0, 1.0)],
+                color: [color[0], color[1], color[2], style.opacity.clamp(0.0, 1.0)],
                 bright: [lift(r), lift(g), lift(b), 1.0],
                 paint: [paint, i32::from(tinted[i]), i32::from(last), i32::from(scene.layers[i].diff)],
             }
@@ -212,7 +217,7 @@ impl Renderer {
             }));
         }
         let mut colours = self.key[view_bytes..].to_vec();
-        colours.extend_from_slice(bytemuck::cast_slice(&[u32::from(scene.dim_normal), scene.faint_alpha.to_bits(), scene.min_line_px.to_bits()]));
+        colours.extend_from_slice(bytemuck::cast_slice(&[view.dim_normal, scene.dim_override.unwrap_or(-1.0).to_bits(), scene.faint_alpha.to_bits(), scene.min_line_px.to_bits()]));
         if colours != self.overview_colours {
             self.overview_outdated = true;
             self.overview_colours = colours;

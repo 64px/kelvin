@@ -1,6 +1,6 @@
-use kelvin_engine::jobs::{RPT_SEVERITY_ERROR, RPT_SEVERITY_EXCLUSION, RPT_SEVERITY_WARNING};
-use rune::{Align, Color, Cursor, Drag, El, GrowthSpec, Icon, Key, KeyEvent, Phase, ScrollSpec, Side, Tx, col, el, icon, row, spacer, text};
-use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, Kit, Progress, SegmentedControl, TextInput};
+use kelvin_engine::jobs::{RPT_SEVERITY_ERROR, RPT_SEVERITY_WARNING};
+use rune::{Align, Color, Cursor, Drag, El, GrowthSpec, Icon, Key, KeyEvent, Phase, Side, Tx, col, el, icon, row, spacer, text};
+use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, Kit, SegmentedControl, TextInput};
 
 use super::edit::{CheckPick, pick, pick_now};
 use super::run::{Checker, Problem, Row, Section, without_severity};
@@ -257,7 +257,7 @@ pub fn dock_header(s: &State, dock_w: f32) -> El {
             .build(&k)
             .key("checks-run")
     };
-    let stamp = show_stamp.then(|| text(stamp_text(s)).font(ty::LABEL).color(c.ink_muted).truncate().key("checks-stamp"));
+    let stamp = show_stamp.then(|| stamp_text(s)).map(|words| crate::shell::chrome::cut(text(words.clone()).font(ty::LABEL).color(c.ink_muted), &words, crate::shell::chrome::Cut::Tail).key("checks-stamp"));
     row().key("checks-header")
         .h(space::CONTROL)
         .px(step::S4)
@@ -350,7 +350,7 @@ fn group_row(s: &State, key: String, title: String, count: u32, first: Option<u3
         .pb(step::HALF)
         .role("heading")
         .label(format!("{title}, {count}"))
-        .child(text(title).font(ty::LABEL).color(c.ink_muted).truncate().shrink())
+        .child(crate::shell::chrome::cut(text(title.clone()).font(ty::LABEL).color(c.ink_muted), &title, crate::shell::chrome::Cut::Tail).shrink())
         .child(spacer())
         .child(text(count.to_string()).font(ty::FIGURE).color(c.ink));
     match first {
@@ -379,7 +379,7 @@ fn ignored_row(s: &State, index: usize, c: &Colors) -> El {
         .on_secondary_press(move |s: &mut State, at, _| super::edit::ignored_menu(s, index, [at.x, at.y]))
         .help("Right-click to change the severity of this test")
         .child(el().size(step::S2H, step::S2H).center().child(el().size(6.0, 1.5).radius(radius::FULL).fill(c.ink_muted)))
-        .child(text(title).font(ty::LABEL).color(c.ink_muted).truncate().shrink())
+        .child(crate::shell::chrome::cut(text(title.clone()).font(ty::LABEL).color(c.ink_muted), &title, crate::shell::chrome::Cut::Tail).shrink())
 }
 
 fn violation_row(s: &State, v: &Violation, c: &Colors) -> El {
@@ -421,10 +421,10 @@ fn violation_row(s: &State, v: &Violation, c: &Colors) -> El {
         .child(el().w(MARK_CELL).center().child(severity_mark(v.severity, c)))
         .child(
             row().w(ITEM_CELL).gap(step::S1).items_center()
-                .child(text(label).font(ty::LABEL_STRONG).color(if v.severity == Severity::Exclusion { c.ink_muted } else { c.ink }).truncate().shrink())
+                .child(crate::shell::chrome::cut(text(label.clone()).font(ty::LABEL_STRONG).color(if v.severity == Severity::Exclusion { c.ink_muted } else { c.ink }), &label, crate::shell::chrome::Cut::Tail).shrink())
                 .children(extra.map(|extra| text(extra).font(ty::FIGURE).color(c.ink_muted))),
         )
-        .child(text(message).font(if selected { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink_muted).truncate().grow(1.0).shrink().min_w(0.0))
+        .child(crate::shell::chrome::cut(text(message.clone()).font(if selected { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink_muted), &message, crate::shell::chrome::Cut::Tail).grow(1.0).shrink().min_w(0.0))
         .children(commented.then(|| icon(&icons::ANNOTATE, 12.0).color(c.ink_muted).a11y_hidden()))
         .child(row().w(LOC_CELL).justify_end().child(text(location(s, v)).font(ty::FIGURE).color(c.ink_muted)))
 }
@@ -534,14 +534,15 @@ fn list(s: &State, c: &Colors) -> El {
     let count = s.checks.rows.len();
     let rows = col().key("violations").growth(GrowthSpec::default()).virtual_rows(count, space::ROW_H, |s: &State, i| list_key(s, i).into(), list_row);
     let body = col().px(step::S1).pb(step::S1).child(glide(List::Checks, hover, space::ROW_H, count, [rows], c));
-    col().key("checks-list")
-        .grow(1.0).min_h(0.0).min_w(0.0)
-        .role("listbox")
-        .label("Markers")
-        .focusable(true)
-        .on_key(list_keys)
-        .scroll(ScrollSpec { stick_bottom: false })
-        .child(body)
+    crate::shell::chrome::scrolled(
+        col().key("checks-list")
+            .grow(1.0).min_h(0.0).min_w(0.0)
+            .role("listbox")
+            .label("Markers")
+            .focusable(true)
+            .on_key(list_keys),
+    )
+    .child(body)
 }
 
 fn problem_card(k: &Kit, c: &Colors, problem: &Problem) -> El {
@@ -571,19 +572,20 @@ fn problem_card(k: &Kit, c: &Colors, problem: &Problem) -> El {
         )
 }
 
-fn progress_block(s: &State, k: &Kit, c: &Colors) -> Option<El> {
+fn progress_block(s: &State, c: &Colors) -> Option<El> {
     let running = s.checks.running.as_ref().filter(|running| running.busy)?;
     let phase = running.progress.message();
     let phase = if phase.is_empty() { "Starting\u{2026}".to_owned() } else { phase };
     let fraction = running.progress.fraction().map(|f| f as f32);
+    let count = (running.phases > 0).then_some((fraction.map_or(0, |at| (at as f64 * running.phases as f64).round() as u64).min(running.phases), running.phases));
+    let elapsed = std::time::Duration::from_secs_f64((s.ui.now - running.started).max(0.0));
     Some(
         col().key("checks-progress")
             .transition(motion::enter_only(motion::FAST))
             .px(step::S4)
             .pb(step::S3)
             .gap(step::S1)
-            .child(text(phase).font(ty::LABEL).color(c.ink).wrap())
-            .child(Progress::new(fraction).build(k).label(format!("{} progress", running.checker.short()))),
+            .child(crate::shell::progress::progress_row(c, &phase, count, fraction, Some(elapsed), None)),
     )
 }
 
@@ -680,7 +682,8 @@ fn marker_actions(s: &State, v: &Violation, k: &Kit) -> El {
         .child(button("checks-comment", if commented { "Edit comment" } else { "Add comment" }, CheckPick::Comment(id)))
         .children(inspect.map(|kind| button("checks-inspect", kind, CheckPick::Inspect(id))))
         .child(spacer())
-        .child(button("checks-delete", "Delete marker", CheckPick::Delete(id)))
+        .child(Button::new("Delete marker").variant(ButtonVariant::Danger).control_size(ControlSize::Regular)
+            .on_press(move |s: &mut State| pick_now(s, CheckPick::Delete(id))).build(k).key("checks-delete").ml(step::S6))
 }
 
 fn detail_marker(s: &State, v: &Violation, k: &Kit, c: &Colors) -> El {
@@ -740,7 +743,7 @@ fn detail_summary(s: &State, k: &Kit, c: &Colors) -> El {
         .child(text(stamp_text(s)).font(ty::LABEL).color(c.ink_muted).wrap())
         .children(rules.into_iter().map(|(rule, count)| {
             row().gap(step::S2H).items_center()
-                .child(text(rule).font(ty::LABEL).color(c.ink_muted).truncate().shrink())
+                .child(crate::shell::chrome::cut(text(rule.clone()).font(ty::LABEL).color(c.ink_muted), &rule, crate::shell::chrome::Cut::Tail).shrink())
                 .child(spacer())
                 .child(text(count.to_string()).font(ty::FIGURE).color(c.ink))
         }))
@@ -762,7 +765,7 @@ fn detail_pane(s: &State, k: &Kit, c: &Colors, dock_w: f32) -> El {
     let body = col().gap(step::S4).child(body).children(super::inspection(s, k, c));
     col().key("checks-detail-pane")
         .w(width).min_w(0.0)
-        .child(col().grow(1.0).min_h(0.0).px(step::S4).py(step::S3).scroll(ScrollSpec { stick_bottom: false }).child(body))
+        .child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0).px(step::S4).py(step::S3)).child(body))
 }
 
 fn detail_splitter(s: &State, dock_w: f32) -> El {
@@ -832,20 +835,20 @@ pub fn dock_body(s: &State, dock_w: f32) -> El {
         .px(step::S1)
         .pt(step::S1)
         .children(problem.map(|problem| problem_card(&k, c, problem)))
-        .children(progress_block(s, &k, c))
+        .children(progress_block(s, c))
         .children(show_note.then(|| note_block(s, &k, c)))
         .children(show_empty.then(|| {
             col().key("checks-empty").px(step::S3).py(step::S2)
                 .child(text(empty_page(s)).font(ty::LABEL).color(c.ink_muted).wrap())
         }))
         .children((!show_note && !s.checks.rows.is_empty()).then(|| list(s, c)));
+    let body = if super::comparing(s) {
+        crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0).min_w(0.0)).children(super::inspection(s, &k, c))
+    } else {
+        row().grow(1.0).min_h(0.0).min_w(0.0).child(area).child(detail_splitter(s, dock_w)).child(detail_pane(s, &k, c, dock_w))
+    };
     col().key("checks-dock")
         .grow(1.0).min_h(0.0).w_full().min_w(0.0)
         .children(progress_rule)
-        .child(
-            row().grow(1.0).min_h(0.0).min_w(0.0)
-                .child(area)
-                .child(detail_splitter(s, dock_w))
-                .child(detail_pane(s, &k, c, dock_w)),
-        )
+        .child(body)
 }

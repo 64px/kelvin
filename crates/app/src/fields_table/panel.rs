@@ -1,11 +1,11 @@
 // Port of KiCad 10.0.8 eeschema/dialogs/dialog_symbol_fields_table_base.cpp: the view controls grid (Show, Group by, label), the Add, Rename and Remove Field buttons, and the DNP and BOM items of the menu, as a list that opens its field in place.
 
-use rune::{Color, Cursor, El, Key, ScrollSpec, col, row, spacer, text};
+use rune::{Color, Cursor, El, Key, col, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, IconButton, IconButtonVariant, TextInput};
 
 use super::presets::Preset;
 use super::{Column, FieldsTable, table};
-use crate::shell::chrome::group_label;
+use crate::shell::chrome::{Cut, group_label};
 use crate::shell::{State, icons};
 use crate::theme::{Colors, motion, radius, space, text as ty};
 
@@ -40,9 +40,9 @@ fn field_row(t: &FieldsTable, at: usize, column: &Column, c: &Colors) -> El {
         .label(format!("Edit field {}", column.label))
         .help(if selected { "Close the field." } else { "Rename, relabel, reorder or remove this field." })
         .motion(motion::FAST)
-        .child(text(column.label.clone()).font(ty::LABEL).color(c.ink).truncate().grow(1.0).min_w(0.0))
+        .child(Cut::Tail.text(column.label.clone()).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0))
         .on_press(move |s: &mut State| s.fields_table_select_field(at));
-    let line = row().h(ROW_H).px(space::ROW_PAD).gap(8.0).items_center().child(show).child(name).child(group);
+    let line = row().h(ROW_H).px(space::ROW_PAD).gap(8.0).items_center().radius(radius::TIP).hover(c.hover).press(c.pressed).child(show).child(name).child(group);
     let body = col().child(line);
     if !selected {
         return body;
@@ -159,7 +159,7 @@ fn include(t: &FieldsTable, c: &Colors) -> El {
         .build(k)
         .key("fields-include-bom")
         .label("Include symbols excluded from the BOM");
-    let line = |check: El, name: &str| row().h(ROW_H).px(space::ROW_PAD).gap(8.0).items_center().child(check).child(text(name.to_owned()).font(ty::LABEL).color(c.ink).truncate().grow(1.0).min_w(0.0));
+    let line = |check: El, name: &str| row().h(ROW_H).px(space::ROW_PAD).gap(8.0).items_center().child(check).child(Cut::Middle.text(name.to_owned()).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0));
     let probe = |key: &'static str, label: &'static str, on: bool, value: i32| {
         Checkbox::new(on).on_toggle(move |s: &mut State| s.fields_table_cross_probe(value)).build(k).key(key).label(label)
     };
@@ -269,7 +269,7 @@ fn preset_row(kind: Kind, at: usize, name: &str, on: bool, c: &Colors) -> El {
         .checked(on)
         .label(name.to_owned())
         .motion(motion::FAST)
-        .child(text(name.to_owned()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(if on { c.ink } else { c.ink_muted }).truncate().grow(1.0).min_w(0.0))
+        .child(Cut::Middle.text(name.to_owned()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(if on { c.ink } else { c.ink_muted }).grow(1.0).min_w(0.0))
         .on_press({
             let name = name.to_owned();
             move |s: &mut State| kind.apply(s, &name)
@@ -279,7 +279,7 @@ fn preset_row(kind: Kind, at: usize, name: &str, on: bool, c: &Colors) -> El {
 pub fn presets(t: &FieldsTable, list: &PresetList, c: &Colors) -> El {
     let (k, kind) = (&t.kit, list.kind);
     let rows = list.presets.iter().enumerate().map(|(at, preset)| preset_row(kind, at, &preset.name, list.current == Some(at), c));
-    let rows = col().px(4.0).max_h(ROW_H * 5.0).scroll(ScrollSpec { stick_bottom: false }).children(rows);
+    let rows = crate::shell::chrome::scrolled(col().px(4.0).max_h(ROW_H * 5.0)).children(rows);
     let title = row().h(space::ROW_H).px(space::ROW_PAD).items_center().child(text(list.title).font(ty::MICRO).color(c.ink_muted)).child(spacer()).children(list.current.is_none().then(|| text(kind.custom()).font(ty::MICRO).color(c.ink_muted)));
     let user = list.current.and_then(|at| list.presets.get(at)).is_some_and(|p| !p.read_only);
     let actions = match list.naming {
@@ -342,7 +342,7 @@ pub fn controls(t: &FieldsTable, c: &Colors) -> El {
         .child(presets(t, &PresetList { kind: Kind::Bom, title: "Preset", presets: &t.presets, current: t.current_preset(), naming: t.naming.as_ref(), error: t.preset_error.as_ref() }, c))
         .child(group_label(c, "Fields"))
         .child(titles)
-        .child(col().grow(1.0).min_h(0.0).px(4.0).scroll(ScrollSpec { stick_bottom: false }).children(rows))
+        .child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0).px(4.0)).children(rows))
         .child(add_field(t, c))
         .child(include(t, c))
 }

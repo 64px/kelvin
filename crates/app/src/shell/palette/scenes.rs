@@ -15,6 +15,10 @@ pub fn key_search(s: &mut State) {
     query(s, "ctrl+shift+f");
 }
 
+pub fn work_like(s: &mut State) {
+    query(s, "work like");
+}
+
 fn query(s: &mut State, text: &str) {
     s.ui.palette_open = true;
     s.ui.query = TextEdit::new(text);
@@ -315,7 +319,7 @@ pub fn context_zoom(s: &mut State) {
 pub fn context_grid(s: &mut State) {
     context_menu(s);
     if let Some(menu) = s.palette.menu.as_mut() {
-        menu.open = menu.rows.iter().position(|r| matches!(r, super::menu::Row::Submenu { .. }));
+        menu.open = menu.rows.iter().position(|r| matches!(r, super::menu::Row::Submenu { title: "Grid", .. }));
     }
 }
 

@@ -37,3 +37,46 @@ pub fn sheet_scene_at(s: &mut State, at: [f64; 2], points_per_mm: f64) {
     s.run(Action::Move);
     edit::moved(s, screen(s, position + V2::new(6 * 12_700, 4 * 12_700)), rune::Mods::default());
 }
+
+pub fn offset_scene(s: &mut State, from: [f32; 2], to: [f32; 2]) {
+    start_offset(s);
+    measure::click(s, from, Mods::default());
+    measure::click(s, to, Mods::default());
+}
+
+pub fn microwave_line_scene(s: &mut State, from: [f32; 2], to: [f32; 2]) {
+    microwave_line::click(s, from, Mods::default());
+    microwave_line::moved(s, to, Mods::default());
+}
+
+pub fn table_properties_scene(s: &mut State, filled: bool) {
+    let layer = s.doc.layer(s.doc.active_layer).map(|row| row.name.clone()).unwrap_or_default();
+    s.engine_call(kelvin_engine::core::Call { command: "board.add_table".into(), args: serde_json::json!({ "layer": layer, "start": [146_000_000, 80_000_000], "end": [236_000_000, 98_000_000] }) });
+    let added = std::mem::take(&mut s.last_added).into_iter().collect();
+    s.set_selection(added);
+    s.item_action(crate::shell::model::ItemAction::TableProperties);
+    let samples = ["Layer", "Width", "Clearance", "Note", "F.Cu", "0.25", "0.2", "Signal", "In1.Cu", "0.2", "0.2", "Ground\\nplane", "B.Cu", "0.25", "${R1:VALUE}", ""];
+    if let Some(draft) = s.palette.form.as_mut().and_then(|form| form.table.as_mut()).filter(|_| filled) {
+        for (cell, sample) in draft.cells.iter_mut().zip(samples) {
+            *cell = rune::TextEdit::new(sample);
+        }
+    }
+    crate::shell::palette::form::check(s);
+}
+
+pub fn group_properties_scene(s: &mut State) {
+    let mut ids = Vec::new();
+    for (y, width) in [(90_000_000_i64, 250_000_i64), (93_000_000, 400_000)] {
+        s.engine_call(kelvin_engine::core::Call { command: "board.add_track".into(), args: serde_json::json!({ "layer": "F.Cu", "start": [150_000_000, y], "end": [160_000_000, y], "width": width }) });
+        ids.extend(std::mem::take(&mut s.last_added));
+    }
+    let ids: Vec<String> = ids.iter().map(ToString::to_string).collect();
+    s.engine_call(kelvin_engine::core::Call { command: "board_item.group".into(), args: serde_json::json!({ "ids": ids }) });
+    s.engine_call(kelvin_engine::core::Call { command: "board_group.set".into(), args: serde_json::json!({ "id": s.engine.as_ref().map(|engine| engine.design().pcb().groups[0].uuid.to_string()), "name": "Power stage", "library_link": "Blocks:Buck" }) });
+    let member = s.engine.as_ref().and_then(|engine| engine.design().pcb().groups[0].members.first().copied());
+    s.set_selection(member.into_iter().collect());
+    s.run(crate::shell::keymap::Action::GroupProperties);
+    if let Some(details) = s.palette.form.as_mut().and_then(|form| form.details.as_deref_mut()) {
+        details.selected = Some(1);
+    }
+}

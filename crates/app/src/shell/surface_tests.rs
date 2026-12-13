@@ -71,7 +71,10 @@ fn walk(rt: &mut rune::Runtime<State>, shift: bool) -> Vec<String> {
     for _ in 0..400 {
         press(rt, Key::Tab, shift);
         let Some(path) = focused(rt) else { continue };
-        let path = path.strip_suffix("/inspector-field").map_or(path.clone(), str::to_owned);
+        let path = match path.strip_suffix("/inspector-field") {
+            Some(wrapper) => parent_of(wrapper).to_owned(),
+            None => path,
+        };
         if seen.first() == Some(&path) {
             return seen;
         }

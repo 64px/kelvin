@@ -23,20 +23,15 @@ use crate::pcb::padstack::DrillShape;
 use crate::pcb::setup::StackupItemType;
 use crate::pcb::text_polygons::text_to_polygon;
 use crate::pcb::track::{BoardTrack, Via, ViaType};
-use crate::pcb::units::{IU_PER_MILS, IU_PER_MM};
+use crate::libeval::units::{EdaDataType as DataType, EdaUnits, PCB_IU_SCALE};
 
 use super::{DateTime, BUILD_VERSION};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Units {
     Mm,
+    Mil,
     Inch,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum DataType {
-    Distance,
-    Area,
 }
 
 #[derive(Default)]
@@ -499,37 +494,13 @@ pub(crate) fn compute_board_statistics(board: &Board, options: &BoardStatisticsO
     data
 }
 
-fn exponent3(value: f64) -> String {
-    crate::plot::fmt::exponent(value, 3)
-}
-
 fn message_text_from_value(units: Units, value: f64, data_type: DataType) -> String {
-    let short_form = data_type == DataType::Area;
-    let to_user = |v: f64| match units {
-        Units::Mm => v / IU_PER_MM,
-        Units::Inch => v / IU_PER_MILS / 1000.0,
+    let units = match units {
+        Units::Mm => EdaUnits::Mm,
+        Units::Mil => EdaUnits::Mils,
+        Units::Inch => EdaUnits::Inch,
     };
-    let value = if short_form { to_user(to_user(value)) } else { to_user(value) };
-    let decimals = if short_form { 3 } else { 4 };
-    let mut text = format!("{value:.decimals$}");
-    if value != 0.0 && !text.chars().any(|ch| ('1'..='9').contains(&ch)) {
-        text = exponent3(value);
-    }
-    if short_form && units == Units::Mm {
-        let chars: Vec<char> = text.chars().collect();
-        let length = chars.len();
-        if length > 4 && chars[length - 4] == '.' && chars[length - 1] == '0' {
-            text.pop();
-        }
-    }
-    text.push_str(match units {
-        Units::Mm => " mm",
-        Units::Inch => " in",
-    });
-    if short_form {
-        text.push('²');
-    }
-    text
+    crate::properties::units::message_text_from_value(&PCB_IU_SCALE, units, value, true, data_type)
 }
 
 fn append_table(rows: &[Vec<String>], use_first_col_as_label: bool, out: &mut String) {

@@ -1,4 +1,5 @@
 use crate::shell::feedback::Kind;
+pub(crate) mod demo;
 pub mod files;
 #[cfg(test)]
 mod control_tests;
@@ -59,11 +60,11 @@ pub struct Recent {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Prompt {
     Locked { file: PathBuf, user: String, host: String },
-    Overwrite { project: PathBuf, files: Vec<String> },
+    Overwrite { project: PathBuf, files: Vec<PathBuf> },
     Missing { file: String },
     Failed { title: String, message: String },
     ChooseEditor { files: Vec<PathBuf> },
-    UnsavedJobset { file: String, next: PathBuf },
+    UnsavedJobset { file: String, next: PathBuf, create: bool },
     Name { kind: NameKind, path: PathBuf },
 }
 
@@ -98,6 +99,10 @@ pub struct Manager {
     Window pub template_search: TextEdit,
     Window pub template_browsed: Option<PathBuf>,
     Window pub template_recent: Vec<PathBuf>,
+    Window pub fab_choice: usize,
+    Window pub fab_menu_open: bool,
+    Window pub copy_from: Option<usize>,
+    Window pub copy_menu_open: bool,
     Window pub name: TextEdit,
     Window pub folder: TextEdit,
     Window pub new_folder: bool,
@@ -110,7 +115,7 @@ pub struct Manager {
     Window pub prompt: Option<Prompt>,
     Window jobs: Option<jobs::Run>,
     Window pub run_logs: Vec<(PathBuf, kelvin_ax::cli::jobset_run::DestinationRunLog)>,
-    Window pub editor: Option<Box<jobset::Editor>>,
+    Tab pub editor: Option<Box<jobset::Editor>>,
     Window pub scene_dir: Option<crate::shell::scene_dir::SceneDir>,
     Window pub welcome: welcome::Welcome,
     Window editing: Vec<PathBuf>,
@@ -133,6 +138,10 @@ impl Default for Manager {
             template_search: TextEdit::new(""),
             template_browsed: None,
             template_recent: Vec::new(),
+            fab_choice: 1,
+            fab_menu_open: false,
+            copy_from: None,
+            copy_menu_open: false,
             name: TextEdit::new(""),
             folder: TextEdit::new(""),
             new_folder: true,
@@ -280,11 +289,10 @@ pub(crate) fn close_current(s: &mut State) {
 }
 
 pub fn open(s: &mut State, path: &Path, override_foreign: bool) {
-    let file = project_of(path);
-    if !file.exists() {
-        s.manager.prompt = Some(Prompt::Missing { file: file.display().to_string() });
-        return;
-    }
+    demo::prepare(s, path.to_owned(), move |s, file| open_prepared(s, file, override_foreign));
+}
+
+pub(crate) fn open_prepared(s: &mut State, file: PathBuf, override_foreign: bool) {
     if s.manager.project() == Some(file.as_path()) {
         s.manager.shown = false;
         return;
@@ -636,6 +644,15 @@ pub fn scene(s: &mut State, name: &str) {
             s.manager.name = TextEdit::new("shield-rev-b");
             s.manager.template_search = TextEdit::new("arduino");
             template_list::refilter(s);
+        }
+        "new-fab" => {
+            s.manager.name = TextEdit::new("my-board");
+        }
+        "new-fab-user" => {
+            if let Some(at) = s.manager.templates.iter().position(|t| t.title != "default") {
+                s.manager.template = Some(at);
+            }
+            s.manager.name = TextEdit::new("my-board");
         }
         "calculator" => s.run(Action::ManagerCalculator),
         "vcs-menu" => {

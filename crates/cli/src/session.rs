@@ -189,9 +189,11 @@ fn output_of(reply: ax::Reply) -> ToolOutput {
 
 fn attached_note(tool: &str) -> &'static str {
     match tool {
-        "edit" => " Attached: a design change is a proposal, and the call returns when the user accepts or rejects it. A lone export or part import that changes nothing in the design runs without review. Cancelling the call withdraws the proposal.",
-        "execute" => " Attached: a run that changes the design is a proposal, and the call returns when the user accepts or rejects it. A run that changes nothing does not wait, so its file writes are not reviewed; preview writes nothing. After a change, a run cannot write files. Cancelling the call withdraws the proposal.",
-        "plugin" => " Attached: a `run` that changes the design is a proposal that waits for the user; other actions and preview runs do not wait. A Python plugin's own use of files, network and programs is not reviewed. Cancelling the call withdraws the proposal.",
+        "render" => " Attached: in run mode saving an image waits for approval.",
+        "save" => " Attached: in run mode saving the design waits for approval.",
+        "edit" => " Attached: the user reviews each change or the whole run. File operations may require approval. Cancelling the call withdraws the proposal.",
+        "execute" => " Attached: the user reviews each change or the whole run. In run mode file writes wait for approval. Preview writes nothing. After a change, a run cannot write files. Cancelling the call withdraws the proposal.",
+        "plugin" => " Attached: the user reviews changes individually or by run. File operations may require approval. A Python plugin's own use of files, network and programs is not reviewed. Cancelling the call withdraws the proposal.",
         _ => "",
     }
 }
@@ -683,10 +685,12 @@ mod tests {
         let names: Vec<&str> = tools.iter().map(|tool| tool.name.as_str()).collect();
         assert_eq!(names, ["summary", "check", "render", "edit", "search", "save", "undo", "execute", "plugin"]);
         let noted: Vec<&str> = tools.iter().filter(|tool| tool.description.contains(" Attached: ")).map(|tool| tool.name.as_str()).collect();
-        assert_eq!(noted, ["edit", "execute", "plugin"]);
+        assert_eq!(noted, ["render", "edit", "save", "execute", "plugin"]);
         let said = |name: &str| tools.iter().find(|tool| tool.name == name).unwrap().description.clone();
-        assert!(said("edit").contains("runs without review"));
-        assert!(said("execute").contains("file writes are not reviewed"));
+        assert!(said("render").contains("in run mode saving an image waits for approval"));
+        assert!(said("save").contains("in run mode saving the design waits for approval"));
+        assert!(said("edit").contains("reviews each change or the whole run"));
+        assert!(said("execute").contains("In run mode file writes wait for approval. Preview writes nothing."));
         assert!(said("plugin").contains("A Python plugin's own use of files, network and programs is not reviewed."));
         let listed: Vec<Value> = tools.iter().map(crate::mcp::list_entry).collect();
         let bytes = serde_json::to_vec(&json!({ "tools": listed })).unwrap().len();

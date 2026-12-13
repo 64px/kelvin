@@ -19,6 +19,7 @@ pub struct CanvasCompositor<S> {
     kept: fn(&S) -> Vec<u64>,
     gpu: Option<Gpu>,
     moving: bool,
+    snapshot: bool,
     stats: FrameStats,
 }
 
@@ -34,7 +35,8 @@ struct Gpu {
 
 impl<S: 'static> CanvasCompositor<S> {
     pub fn new(access: fn(&mut S) -> &mut [Canvas], kept: fn(&S) -> Vec<u64>) -> CanvasCompositor<S> {
-        CanvasCompositor { access, kept, gpu: None, moving: false, stats: FrameStats::default() }
+        let snapshot = std::env::args_os().any(|arg| arg == "--snap");
+        CanvasCompositor { access, kept, gpu: None, moving: false, snapshot, stats: FrameStats::default() }
     }
 }
 
@@ -175,6 +177,9 @@ impl<S: 'static> CanvasCompositor<S> {
             self.moving |= moved;
             let Some(rect) = slot else { continue };
             let renderer = renderer.get_or_insert_with(|| Renderer::new(device));
+            if self.snapshot {
+                renderer.set_full_draw_ms(0.0);
+            }
             if canvas.stager.as_ref().is_none_or(|stager| !renderer.makes(stager)) {
                 canvas.stager = Some(renderer.stager(device, queue));
             }

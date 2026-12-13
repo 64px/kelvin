@@ -20,8 +20,7 @@ use crate::shell::{HEADLESS_OPEN_AT, State};
 pub const PREVIEW_MARK: u32 = 0x6B34;
 const TILT: f32 = -0.7;
 const TURN: f32 = 0.6;
-const FRAMING: f32 = 0.45;
-const WIDE_FRAMING: f32 = 1.3;
+const FILL: f32 = 0.8;
 
 pub struct Preview3d {
     pub lib_id: String,
@@ -31,7 +30,6 @@ pub struct Preview3d {
     pub gizmo: SpheresGizmo,
     pub generation: u64,
     pub scale: f32,
-    framing: f32,
     pub moving: bool,
     running: Option<Receiver<Result<Built, String>>>,
     cache: Option<((PathBuf, bool), Arc<Mutex<ModelCache>>)>,
@@ -47,7 +45,6 @@ impl Default for Preview3d {
             gizmo: SpheresGizmo::default(),
             generation: 0,
             scale: 1.0,
-            framing: FRAMING,
             moving: false,
             running: None,
             cache: None,
@@ -105,6 +102,7 @@ pub fn slot() -> El {
         .key("footprint-3d")
         .w_full()
         .h_full()
+        .help("Drag to rotate")
         .on_drag(|s: &mut State, d: &mut Drag, tx: &mut Tx| {
             s.viewer3d.preview.drag(d);
             tx.live_only();
@@ -116,18 +114,31 @@ pub fn slot() -> El {
         })
 }
 
+fn sphere(min: [f32; 3], max: [f32; 3]) -> ([f32; 3], f32) {
+    let center = [(min[0] + max[0]) / 2.0, (min[1] + max[1]) / 2.0, (min[2] + max[2]) / 2.0];
+    let size = [max[0] - min[0], max[1] - min[1], max[2] - min[2]];
+    (center, 0.5 * (size[0] * size[0] + size[1] * size[1] + size[2] * size[2]).sqrt())
+}
+
+fn fit_factor(window: [i32; 2], radius: f32) -> f32 {
+    let aspect = if window[0] > 0 && window[1] > 0 { window[0] as f32 / window[1] as f32 } else { 1.6 };
+    let tan_v = 22.5f32.to_radians().tan();
+    let fit_tan = tan_v.min(tan_v * aspect);
+    let dist = radius / (fit_tan * FILL);
+    ((2.0 * RANGE_SCALE_3D) / dist).clamp(0.5, 50.0)
+}
+
 impl State {
     pub fn start_footprint_3d(&mut self, lib_id: &str) {
         if self.viewer3d.preview.covers(lib_id) {
             return;
         }
         let footprint = self.engine.as_ref().map(|engine| engine.libraries().footprint(lib_id).map_err(|error| error.to_string()));
-        self.start_preview(lib_id, footprint, false);
+        self.start_preview(lib_id, footprint);
     }
 
-    pub(super) fn start_preview(&mut self, key: &str, footprint: Option<Result<Footprint, String>>, wide: bool) {
+    pub(super) fn start_preview(&mut self, key: &str, footprint: Option<Result<Footprint, String>>) {
         let viewer = &mut self.viewer3d;
-        viewer.preview.framing = if wide { WIDE_FRAMING } else { FRAMING };
         viewer.preview.running = None;
         viewer.preview.built = None;
         viewer.preview.failed = None;
@@ -196,11 +207,16 @@ impl State {
         match result {
             Ok(mut built) => {
                 built.adapter.cfg = cfg;
+                let window = preview.camera.window_size;
                 preview.camera = TrackBall::new(2.0 * RANGE_SCALE_3D);
-                preview.camera.set_board_look_at_pos(built.adapter.board_center);
+                let (center, radius) = match kelvin_render::model3d::pbr::model_bounds(&built.adapter, &built.studio) {
+                    Some((min, max)) => sphere(min, max),
+                    None => sphere(built.adapter.board_bounding_box.min, built.adapter.board_bounding_box.max),
+                };
+                preview.camera.set_board_look_at_pos(center);
                 preview.camera.rotate_x(TILT);
                 preview.camera.rotate_z(TURN);
-                preview.camera.zoom(preview.framing);
+                preview.camera.zoom(fit_factor(window, radius));
                 preview.generation += 1;
                 preview.built = Some(built);
             }

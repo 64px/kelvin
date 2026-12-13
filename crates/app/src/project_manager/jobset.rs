@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 kicad/dialogs/panel_jobset.cpp (PANEL_JOBSET): the jobs and the destinations of a jobset file, with Save Jobset and Generate All Destinations.
 
+use crate::shell::explain::{ErrorKind, Explained, describe, details, explain};
 use std::path::{Path, PathBuf};
 
 use kelvin_engine::jobs::jobset::{DestinationType, Jobset, JobsetJob};
@@ -7,13 +8,13 @@ use kelvin_engine::jobs::{Job, REGISTERED_TYPES};
 use kelvin_engine::kiid::Kiid;
 use rune::{Cursor, El, ScrollSpec, TextEdit, col, el, icon, row, spacer, text, text_input};
 use serde_json::{Number, Value};
-use rune_kit::glyphs;
+use rune_kit::{Checkbox, Switch, glyphs};
 
 use super::jobset_options::{self, Kind, chosen_layers, job_label, kind_of, label, parse_list, placement, shown, toggled_layers};
 use super::new::button;
 use super::{Pane, Prompt, jobs};
 use crate::shell::State;
-use crate::shell::chrome::face;
+use crate::shell::chrome::{Cut, face};
 use crate::shell::palette::form::chip;
 use crate::theme::{Colors, motion, radius, space, text as ty};
 
@@ -21,6 +22,7 @@ pub struct Editor {
     pub path: PathBuf,
     pub jobset: Jobset,
     saved: String,
+    dirty: bool,
     pub adding: bool,
     pub adding_destination: bool,
     pub error: Option<String>,
@@ -51,54 +53,74 @@ fn parse_like(original: &Value, text: &str) -> Result<Value, String> {
 
 impl Editor {
     pub fn dirty(&self) -> bool {
-        self.jobset.to_text() != self.saved
+        self.dirty
     }
 }
 
 pub fn open(s: &mut State, path: &Path) {
-    if let Some(editor) = s.manager.editor.as_ref() {
-        if editor.path == path {
-            s.manager.pane = Pane::Jobset;
-            return;
-        }
-        if editor.dirty() {
-            s.manager.prompt = Some(Prompt::UnsavedJobset { file: file_name(&editor.path), next: path.to_path_buf() });
-            return;
-        }
+    if s.manager.editor.as_ref().is_some_and(|editor| editor.path == path) {
+        s.manager.pane = Pane::Jobset;
+    } else if !ask_unsaved(s, path, false) {
+        load(s, path);
     }
-    load(s, path);
+}
+
+fn ask_unsaved(s: &mut State, path: &Path, create: bool) -> bool {
+    let Some(editor) = s.manager.editor.as_ref().filter(|editor| editor.dirty()) else { return false };
+    if create && kelvin_engine::same_file_on_disk(&editor.path, path) {
+        s.manager.pane = Pane::Jobset;
+        s.say(crate::shell::feedback::Kind::Refusal { near: None }, "Unsaved changes", "Save your changes or choose a different name for the new jobset.");
+    } else {
+        s.manager.prompt = Some(Prompt::UnsavedJobset { file: file_name(&editor.path), next: path.to_path_buf(), create });
+    }
+    true
 }
 
 pub fn create(s: &mut State, path: &Path) {
-    if path.exists() && std::fs::remove_file(path).is_err() {
-        s.say(crate::shell::feedback::Kind::Refusal { near: None }, "Jobset", format!("Cannot replace {}", file_name(path)));
-        return;
+    if !ask_unsaved(s, path, true) {
+        create_empty(s, path);
     }
-    match kelvin_engine::atomic_file::write(path.as_ref(), Jobset::new(Vec::new(), Vec::new()).to_text().as_bytes()) {
-        Ok(()) => open(s, path),
-        Err(error) => s.say(crate::shell::feedback::Kind::Refusal { near: None }, "Jobset", format!("Cannot create {}: {error}", file_name(path))),
+}
+
+fn create_empty(s: &mut State, path: &Path) {
+    let jobset = Jobset::new(Vec::new(), Vec::new());
+    match kelvin_engine::atomic_file::replace_entry(path, jobset.to_text().as_bytes()) {
+        Ok(()) => show_jobset(s, path, jobset),
+        Err(error) => s.say_error(explain(ErrorKind::CannotWrite, &error.to_string(), Some(path))),
     }
 }
 
 pub fn open_after_unsaved(s: &mut State, save_first: bool) {
-    let Some(Prompt::UnsavedJobset { next, .. }) = s.manager.prompt.take() else { return };
+    let Some(Prompt::UnsavedJobset { next, create, .. }) = s.manager.prompt.take() else { return };
     if save_first && !save(s) {
         s.manager.pane = Pane::Jobset;
-        return;
+    } else if create {
+        create_empty(s, &next);
+    } else {
+        load(s, &next);
     }
-    load(s, &next);
 }
 
 fn load(s: &mut State, path: &Path) {
-    let loaded = std::fs::read_to_string(path).map_err(|error| error.to_string()).and_then(|text| Jobset::parse(&text).map(|jobset| (text, jobset)).map_err(|error| error.to_string()));
-    match loaded {
-        Ok((_, jobset)) => {
-            let saved = jobset.to_text();
-            s.manager.editor = Some(Box::new(Editor { path: path.to_path_buf(), jobset, saved, adding: false, adding_destination: false, error: None, selected: None, options: Vec::new(), log: None }));
-            s.manager.pane = Pane::Jobset;
-        }
-        Err(error) => s.say(crate::shell::feedback::Kind::Refusal { near: None }, "Jobset", format!("Cannot open {}: {error}", file_name(path))),
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) => return s.say_error(explain(ErrorKind::CannotRead, &error.to_string(), Some(path))),
+    };
+    match Jobset::parse(&text) {
+        Ok(jobset) => show_jobset(s, path, jobset),
+        Err(error) => s.say_error(Explained {
+            title: "Cannot open jobset".into(),
+            cause: format!("{} is not a valid jobset. Check the file or open another jobset.", file_name(path)),
+            next: None,
+            details: error.to_string(),
+        }),
     }
+}
+
+fn show_jobset(s: &mut State, path: &Path, jobset: Jobset) {
+    let saved = jobset.to_text();
+    s.manager.editor = Some(Box::new(Editor { path: path.to_path_buf(), jobset, saved, dirty: false, adding: false, adding_destination: false, error: None, selected: None, options: Vec::new(), log: None }));
+    s.manager.pane = Pane::Jobset;
 }
 
 fn file_name(path: &Path) -> String {
@@ -112,24 +134,33 @@ fn edit(s: &mut State, change: impl FnOnce(&mut Editor)) {
     }
 }
 
+fn edit_jobset(s: &mut State, change: impl FnOnce(&mut Editor)) {
+    edit(s, |editor| {
+        change(editor);
+        editor.dirty = editor.jobset.to_text() != editor.saved;
+    });
+}
+
 pub fn save(s: &mut State) -> bool {
     let Some(editor) = s.manager.editor.as_mut() else { return false };
     let text = editor.jobset.to_text();
     match kelvin_engine::atomic_file::write(&editor.path, text.as_bytes()) {
         Ok(()) => {
             editor.saved = text;
+            editor.dirty = false;
             editor.error = None;
             true
         }
         Err(error) => {
-            editor.error = Some(format!("Cannot write {}: {error}", file_name(&editor.path)));
+            let issue = explain(ErrorKind::CannotWrite, &error.to_string(), Some(&editor.path));
+            s.say_error(issue);
             false
         }
     }
 }
 
 pub(crate) fn add(s: &mut State, job_type: &'static str) {
-    edit(s, |editor| {
+    edit_jobset(s, |editor| {
         if let Some(job) = Job::create(job_type) {
             editor.jobset.jobs.push(JobsetJob { id: Kiid::random().to_string(), job_type: job_type.to_owned(), description: String::new(), job });
         }
@@ -138,7 +169,7 @@ pub(crate) fn add(s: &mut State, job_type: &'static str) {
 }
 
 pub(crate) fn store_destination(s: &mut State, index: Option<usize>, destination: kelvin_engine::jobs::jobset::JobsetDestination) {
-    edit(s, |editor| {
+    edit_jobset(s, |editor| {
         editor.adding_destination = false;
         match index.filter(|at| *at < editor.jobset.destinations.len()) {
             Some(at) => editor.jobset.destinations[at] = destination,
@@ -148,7 +179,7 @@ pub(crate) fn store_destination(s: &mut State, index: Option<usize>, destination
 }
 
 pub(crate) fn remove_destination(s: &mut State, index: usize) {
-    edit(s, |editor| {
+    edit_jobset(s, |editor| {
         if index < editor.jobset.destinations.len() {
             editor.jobset.destinations.remove(index);
         }
@@ -156,11 +187,20 @@ pub(crate) fn remove_destination(s: &mut State, index: usize) {
 }
 
 pub(crate) fn refresh_options(s: &mut State, index: usize) {
-    if let Some(editor) = s.manager.editor.as_mut() {
+    edit_jobset(s, |editor| {
         editor.selected = None;
         editor.options.clear();
-    }
+    });
     select(s, index);
+}
+
+fn settings_dialog(job_type: &str) -> Option<fn(&mut State, usize)> {
+    match job_type {
+        "pcb_render" => Some(State::render_job_open),
+        "special_copyfiles" | "special_execute" => Some(State::job_settings_open),
+        "pcb_drc" | "sch_erc" | "pcb_export_stats" => Some(State::check_job_open),
+        _ => None,
+    }
 }
 
 pub(crate) fn select(s: &mut State, index: usize) {
@@ -193,7 +233,7 @@ pub(crate) fn select(s: &mut State, index: usize) {
 }
 
 fn change(s: &mut State, k: usize, toggled: bool) {
-    edit(s, |editor| {
+    edit_jobset(s, |editor| {
         let Some(field) = editor.options.get(k) else { return };
         let value = if toggled { Ok(Value::Bool(!field.value.as_bool().unwrap_or(false))) } else { parse_like(&field.value, &field.edit.text) };
         match value {
@@ -204,11 +244,11 @@ fn change(s: &mut State, k: usize, toggled: bool) {
 }
 
 fn pick(s: &mut State, k: usize, value: Value) {
-    edit(s, |editor| commit(editor, k, value));
+    edit_jobset(s, |editor| commit(editor, k, value));
 }
 
 fn toggle_layer(s: &mut State, k: usize, name: &str) {
-    edit(s, |editor| {
+    edit_jobset(s, |editor| {
         let Some(field) = editor.options.get(k) else { return };
         let value = toggled_layers(&field.value, name);
         commit(editor, k, value);
@@ -229,7 +269,8 @@ fn commit(editor: &mut Editor, k: usize, value: Value) {
     let Value::Object(mut settings) = entry.job.to_settings() else { return };
     settings.insert(field.key.clone(), value);
     if let Err(error) = entry.job.read_params(&Value::Object(settings)) {
-        editor.error = Some(error.to_string());
+        eprintln!("kelvin: {error}");
+        editor.error = Some(format!("Check the value of {} and try again.", field.label));
     }
 }
 
@@ -279,7 +320,7 @@ pub(crate) fn job_setting(s: &State, job: usize, key: &str) -> Value {
 }
 
 pub(crate) fn remove(s: &mut State, index: usize) {
-    edit(s, |editor| {
+    edit_jobset(s, |editor| {
         editor.selected = None;
         editor.options.clear();
         let id = editor.jobset.jobs.remove(index).id;
@@ -290,7 +331,7 @@ pub(crate) fn remove(s: &mut State, index: usize) {
 }
 
 pub(crate) fn shift(s: &mut State, index: usize, by: isize) {
-    edit(s, |editor| {
+    edit_jobset(s, |editor| {
         let to = index.saturating_add_signed(by);
         if to < editor.jobset.jobs.len() {
             editor.jobset.jobs.swap(index, to);
@@ -323,16 +364,20 @@ fn icon_button(key: String, glyph: &'static rune::Icon, help: &str, enabled: boo
         .child(icon(glyph, 14.0).color(if enabled { c.ink_muted } else { c.rule }))
 }
 
-fn layer_checklist(k: usize, names: &[String], on: &[kelvin_engine::pcb::layer::PcbLayerId], label: &str, c: &Colors) -> El {
+fn layer_checklist(s: &State, k: usize, names: &[String], on: &[kelvin_engine::pcb::layer::PcbLayerId], label: &str, kit: &rune_kit::Kit, c: &Colors) -> El {
     let (copper, technical): (Vec<&String>, Vec<&String>) = names.iter().partition(|name| name.ends_with(".Cu"));
     let column = |names: Vec<&String>| {
         col().gap(1.0).shrink().min_w(0.0).children(
             names
                 .into_iter()
                 .map(|name| {
-                    let chosen = kelvin_engine::pcb::layer::PcbLayerId::name_to_layer(name).is_some_and(|layer| on.contains(&layer));
+                    let layer = kelvin_engine::pcb::layer::PcbLayerId::name_to_layer(name);
+                    let chosen = layer.is_some_and(|layer| on.contains(&layer));
+                    let display = layer.map_or_else(|| name.clone(), |layer| {
+                        s.engine.as_ref().and_then(|engine| engine.design().board.as_ref()).map_or_else(|| layer.standard_name(), |(_, board)| crate::shell::names::layer_name(board, layer))
+                    });
                     let pressed = name.clone();
-                    let mark = el().size(16.0, 16.0).center().radius(radius::KEYCAP).border(1.0, if chosen { c.accent } else { c.edge }).fill(if chosen { c.accent } else { rune::Color::TRANSPARENT }).motion(motion::FAST);
+                    let toggled = name.clone();
                     row().key(format!("jobset-option-{k}-{name}"))
                         .h(space::ROW_H - 4.0)
                         .px(6.0)
@@ -341,11 +386,9 @@ fn layer_checklist(k: usize, names: &[String], on: &[kelvin_engine::pcb::layer::
                         .radius(radius::ROW)
                         .hover(c.hover).press(c.pressed)
                         .cursor(Cursor::Pointer)
-                        .role("checkbox")
-                        .label(name.clone())
                         .on_press(move |s: &mut State| toggle_layer(s, k, &pressed))
-                        .child(mark.children(chosen.then(|| icon(&glyphs::CHECK_SMALL, 12.0).color(c.accent_ink))))
-                        .child(text(name.clone()).font(ty::LABEL).color(c.ink))
+                        .child(Checkbox::new(chosen).label(display.clone()).hide_label().on_toggle(move |s: &mut State| toggle_layer(s, k, &toggled)).build(kit).key(format!("jobset-option-{k}-{name}-box")))
+                        .child(text(display.clone()).font(ty::LABEL).color(c.ink).shrink().truncate().help_when_truncated(display))
                 })
                 .collect::<Vec<El>>(),
         )
@@ -353,14 +396,15 @@ fn layer_checklist(k: usize, names: &[String], on: &[kelvin_engine::pcb::layer::
     row().role("group").label(label.to_owned()).gap(28.0).items_start().grow(1.0).shrink().min_w(0.0).px(6.0).py(6.0).radius(radius::ROW).fill(c.well).border(0.5, c.edge).child(column(copper)).child(column(technical))
 }
 
-fn option_row(k: usize, field: &OptionField, t: &crate::theme::Theme) -> El {
+fn option_row(s: &State, k: usize, field: &OptionField) -> El {
+    let t = &s.theme;
     let c = &t.c;
     let label = field.label.clone();
     let chips = |children: Vec<El>| row().role("radiogroup").label(label.clone()).flex_wrap().gap(6.0).grow(1.0).shrink().min_w(0.0).children(children);
     let input = match &field.kind {
         Kind::Toggle => {
             let on = field.value.as_bool().unwrap_or(false);
-            button(&format!("jobset-option-{k}"), if on { "On" } else { "Off" }, on, &t.kit).on_press(move |s: &mut State| change(s, k, true))
+            Switch::new(on).label(label.clone()).hide_label().on_toggle(move |s: &mut State| change(s, k, true)).build(&t.kit).key(format!("jobset-option-{k}"))
         }
         Kind::Choice(choices) => chips(
             choices
@@ -372,7 +416,7 @@ fn option_row(k: usize, field: &OptionField, t: &crate::theme::Theme) -> El {
                 })
                 .collect(),
         ),
-        Kind::Layers(names) => layer_checklist(k, names, &chosen_layers(&field.value), &field.label, c),
+        Kind::Layers(names) => layer_checklist(s, k, names, &chosen_layers(&field.value), &field.label, &t.kit, c),
         Kind::Fixed => text(jobset_options::choice_label(&field.value)).font(ty::LABEL).color(c.ink).grow(1.0),
         Kind::Text | Kind::List => row().h(space::CONTROL).px(10.0).items_center().grow(1.0).shrink().min_w(0.0).radius(radius::ROW).fill(c.well).border(0.5, c.edge).child(
             text_input(&field.edit, ty::BODY).color(c.ink)
@@ -405,7 +449,7 @@ fn job_row(i: usize, entry: &JobsetJob, last: bool, selected: bool, c: &Colors) 
         .label(description.clone())
         .on_press(move |s: &mut State| select(s, i))
         .child(text(format!("{}", i + 1)).font(ty::FIGURE).color(c.ink_muted).w(20.0))
-        .child(col().shrink().child(text(description).font(ty::LABEL_STRONG).color(c.ink).truncate()).child(text(entry.job_type.clone()).font(ty::MICRO).color(c.ink_muted).truncate()))
+        .child(col().shrink().child(Cut::Tail.text(description).font(ty::LABEL_STRONG).color(c.ink)).child(Cut::Tail.text(source_of(&entry.job_type)).font(ty::MICRO).color(c.ink_muted)))
         .child(spacer())
         .child(icon_button(format!("jobset-up-{i}"), &glyphs::CHEVRON_UP, "Move up", i > 0, c).on_press(move |s: &mut State| shift(s, i, -1)))
         .child(icon_button(format!("jobset-down-{i}"), &glyphs::CHEVRON_DOWN, "Move down", !last, c).on_press(move |s: &mut State| shift(s, i, 1)))
@@ -413,7 +457,7 @@ fn job_row(i: usize, entry: &JobsetJob, last: bool, selected: bool, c: &Colors) 
 }
 
 fn type_row(job_type: &'static str, c: &Colors) -> El {
-    let description = Job::create(job_type).map(|job| job.default_description()).unwrap_or_default();
+    let description = crate::shell::names::job_title(job_type);
     row().key(format!("jobset-type-{job_type}"))
         .h(space::ROW_H)
         .px(space::ROW_PAD)
@@ -428,7 +472,7 @@ fn type_row(job_type: &'static str, c: &Colors) -> El {
         .on_press(move |s: &mut State| add(s, job_type))
         .child(text(description).font(ty::LABEL).color(c.ink))
         .child(spacer())
-        .child(text(job_type).font(ty::MICRO).color(c.ink_muted))
+        .child(text(source_of(job_type)).font(ty::MICRO).color(c.ink_muted))
 }
 
 fn section(title: &str, count: usize, c: &Colors) -> El {
@@ -437,9 +481,9 @@ fn section(title: &str, count: usize, c: &Colors) -> El {
 
 fn source_of(job_type: &str) -> &'static str {
     if job_type.starts_with("pcb_") {
-        "PCB"
+        "Board"
     } else if job_type.starts_with("sch_") {
-        "SCH"
+        "Schematic"
     } else {
         ""
     }
@@ -483,11 +527,19 @@ fn log_panel(s: &State, editor: &Editor, destination: &kelvin_engine::jobs::jobs
             .on_press(move |s: &mut State| select_log_job(s, k))
             .child(el().w(16.0).children(glyph.map(|(glyph, color)| icon(glyph, 14.0).color(color))))
             .child(text(format!("{}", k + 1)).font(ty::FIGURE).color(c.ink_muted).w(20.0))
-            .child(text(description).font(ty::LABEL).color(c.ink).truncate())
+            .child(Cut::Tail.text(description).font(ty::LABEL).color(c.ink))
             .child(spacer())
             .child(text(source_of(&job.job_type)).font(ty::MICRO).color(c.ink_muted))
     });
-    let messages = jobs.get(selected).and_then(|job| log.jobs.iter().find(|entry| entry.id == job.id)).map(|entry| entry.messages.as_str()).filter(|messages| !messages.is_empty()).unwrap_or("No output messages");
+    let result = jobs.get(selected).and_then(|job| log.jobs.iter().find(|entry| entry.id == job.id));
+    let messages = result.map(|entry| entry.messages.as_str()).filter(|messages| !messages.is_empty()).unwrap_or("No output messages");
+    let body = if result.is_some_and(|entry| !entry.success) {
+        let issue = describe(ErrorKind::Job, messages, None);
+        col().gap(crate::theme::step::S1H).child(text(issue.title).font(ty::LABEL_STRONG).color(c.error))
+            .child(text(issue.cause).font(ty::LABEL).color(c.ink).wrap()).child(details(&issue.details, c))
+    } else {
+        text(messages.to_owned()).font(ty::MONO).color(c.ink).wrap()
+    };
     Some(
         col().key("jobset-log")
             .px(space::ROW_PAD)
@@ -496,7 +548,7 @@ fn log_panel(s: &State, editor: &Editor, destination: &kelvin_engine::jobs::jobs
             .gap(4.0)
             .child(text(format!("Destination: {name}")).font(ty::LABEL_STRONG).color(c.ink))
             .children(rows)
-            .child(col().key("jobset-log-messages").padding(8.0).radius(radius::ROW).fill(c.well).border(0.5, c.edge).h(120.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(text(messages.to_owned()).font(ty::MONO).color(c.ink).wrap())),
+            .child(col().key("jobset-log-messages").padding(8.0).radius(radius::ROW).fill(c.well).border(0.5, c.edge).h(120.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(body)),
     )
 }
 
@@ -515,7 +567,7 @@ fn destination_row(i: usize, jobset: &Jobset, logged: bool, t: &crate::theme::Th
         .px(space::ROW_PAD)
         .gap(10.0)
         .items_center()
-        .child(col().shrink().child(text(name).font(ty::LABEL_STRONG).color(c.ink).truncate()).child(text(format!("{kind}: {} ({} {})", destination.output_path, count, if count == 1 { "job" } else { "jobs" })).font(ty::MICRO).color(c.ink_muted).truncate()))
+        .child(col().shrink().child(Cut::Middle.text(name).font(ty::LABEL_STRONG).color(c.ink)).child(Cut::Head.text(format!("{kind}: {} ({} {})", destination.output_path, count, if count == 1 { "job" } else { "jobs" })).font(ty::MICRO).color(c.ink_muted)))
         .child(spacer())
         .children(logged.then(|| button(&format!("jobset-destination-log-{i}"), "Log", false, &t.kit).on_press({
             let id = id.clone();
@@ -538,7 +590,7 @@ pub fn view(s: &State, editor: &Editor, height: f32) -> El {
         .items_center()
         .border_sides([0.0, 0.0, 0.5, 0.0], c.rule)
         .child(button("jobset-back", "Files", false, &s.theme.kit).on_press(|s: &mut State| s.manager.pane = Pane::Files))
-        .child(col().shrink().child(text(file_name(&editor.path)).font(ty::BODY_STRONG).color(c.ink).truncate()).child(text(if dirty { "Unsaved changes".to_owned() } else { editor.path.parent().map(|p| p.display().to_string()).unwrap_or_default() }).font(ty::MICRO).color(if dirty { c.warning } else { c.ink_muted }).truncate()))
+        .child(col().shrink().child(Cut::Middle.text(file_name(&editor.path)).font(ty::BODY_STRONG).color(c.ink)).child(Cut::Head.text(if dirty { "Unsaved changes".to_owned() } else { editor.path.parent().map(|p| p.display().to_string()).unwrap_or_default() }).font(ty::MICRO).color(if dirty { c.warning } else { c.ink_muted })))
         .child(spacer())
         .child(button("jobset-add", "Add job", false, &s.theme.kit).on_press(|s: &mut State| edit(s, |editor| editor.adding = !editor.adding)))
         .child(button("jobset-save", "Save", false, &s.theme.kit).on_press(|s: &mut State| {
@@ -548,30 +600,23 @@ pub fn view(s: &State, editor: &Editor, height: f32) -> El {
     let count = editor.jobset.jobs.len();
     let jobs = editor.jobset.jobs.iter().enumerate().flat_map(|(i, entry)| {
         let selected = editor.selected == Some(i);
-        let render = selected.then(|| match entry.job_type.as_str() {
-            "pcb_render" => Some("Render options…"),
-            "special_copyfiles" | "special_execute" | "pcb_drc" | "sch_erc" | "pcb_export_stats" => Some("Job settings…"),
-            _ => None,
-        });
-        let job_type = entry.job_type.clone();
-        let render = render.flatten().map(|label| row().h(space::CONTROL + 4.0).items_center().child(button("jobset-job-dialog", label, false, &s.theme.kit).on_press(move |s: &mut State| match job_type.as_str() {
-            "pcb_render" => s.render_job_open(i),
-            "special_copyfiles" | "special_execute" => s.job_settings_open(i),
-            _ => s.check_job_open(i),
-        })));
         let options = selected.then(|| {
+            let settings = settings_dialog(&entry.job_type).map(|open| {
+                button("jobset-job-dialog", "Job settings…", false, &s.theme.kit).on_press(move |s: &mut State| open(s, i))
+            });
             let mut section = None;
             let rows: Vec<El> = editor
                 .options
                 .iter()
                 .enumerate()
+                .filter(|(_, field)| settings.is_none() || field.description)
                 .flat_map(|(k, field)| {
                     let heading = field.section.filter(|title| !title.is_empty() && section != Some(*title)).map(|title| text(title).font(ty::LABEL_STRONG).color(c.ink).pt(12.0).pb(4.0));
                     section = field.section;
-                    heading.into_iter().chain(std::iter::once(option_row(k, field, &s.theme)))
+                    heading.into_iter().chain(std::iter::once(option_row(s, k, field)))
                 })
                 .collect();
-            col().key("jobset-options").pl(40.0).pr(8.0).pb(8.0).gap(2.0).children(render).children(rows)
+            col().key("jobset-options").pl(40.0).pr(8.0).pb(8.0).gap(2.0).children(rows).children(settings)
         });
         std::iter::once(job_row(i, entry, i + 1 == count, selected, c)).chain(options)
     });

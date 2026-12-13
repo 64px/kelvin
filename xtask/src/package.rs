@@ -3,9 +3,11 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::{env, fs};
 
+use kelvin_engine::project::paths::demo_project_in;
 use serde_json::{Value, json};
 
 const STOCK_FOLDERS: [&str; 7] = ["symbols", "footprints", "blocks", "template", "scripting", "schemas", "internat"];
+const DEMO_BOARDS: [&str; 2] = ["pic_programmer", "stickhub"];
 const OPTIONAL_STOCK_FOLDERS: [&str; 3] = ["3dmodels", "colors", "plugins"];
 const BUNDLE: &str = "Kelvin.app";
 const BUNDLE_ICON: &[u8] = include_bytes!("../../assets/Kelvin.icns");
@@ -38,20 +40,20 @@ fn parse(args: &[&str]) -> Result<Options, String> {
 }
 
 fn copy_tree(from: &Path, to: &Path) -> std::io::Result<u64> {
-    copy_tree_without(from, to, &[])
+    copy_tree_without(from, to, |_| false)
 }
 
-fn copy_tree_without(from: &Path, to: &Path, skipped: &[&str]) -> std::io::Result<u64> {
+fn copy_tree_without(from: &Path, to: &Path, skip: fn(&std::ffi::OsStr) -> bool) -> std::io::Result<u64> {
     fs::create_dir_all(to)?;
     let mut bytes = 0;
     for entry in fs::read_dir(from)? {
         let entry = entry?;
-        if skipped.iter().any(|name| entry.file_name() == *name) {
+        if skip(&entry.file_name()) {
             continue;
         }
         let target = to.join(entry.file_name());
         if entry.file_type()?.is_dir() {
-            bytes += copy_tree_without(&entry.path(), &target, skipped)?;
+            bytes += copy_tree_without(&entry.path(), &target, skip)?;
         } else {
             bytes += fs::copy(entry.path(), &target)?;
         }
@@ -153,6 +155,8 @@ fn stage(options: &Options) -> Result<(), String> {
     fs::copy(repository.join("LICENSE"), licenses.join("Kelvin-LICENSE.txt")).map_err(io("copy LICENSE"))?;
     fs::copy(repository.join("NOTICE"), licenses.join("Kelvin-NOTICE.txt")).map_err(io("copy NOTICE"))?;
     fs::copy(repository.join("docs").join("credits").join("KICAD-AUTHORS.txt"), licenses.join("KiCad-AUTHORS.txt")).map_err(io("copy KiCad authors"))?;
+    stage_demos(&share, &licenses)?;
+    fs::copy(repository.join("docs").join("credits").join("kicad-demos.md"), licenses.join("KiCad-Demos.md")).map_err(io("copy demo credits"))?;
     let film = share.join(INTRO_FILM.0);
     fs::create_dir_all(&film).map_err(io("create intro"))?;
     let bytes = fs::copy(repository.join("assets").join("brand").join("film").join(INTRO_FILM.1), film.join(INTRO_FILM.1)).map_err(io("copy the intro film"))?;
@@ -171,6 +175,22 @@ fn stage(options: &Options) -> Result<(), String> {
         println!("bundle {} signed ad hoc", bundle.display());
     }
     println!("package staged in {}", options.folder.display());
+    Ok(())
+}
+
+fn demo_skipped(name: &std::ffi::OsStr) -> bool {
+    let text = name.to_string_lossy();
+    text == ".history" || text == "fp-info-cache" || text.ends_with("-backups") || text.ends_with(".lck") || text.ends_with(".lock") || text.starts_with('~') || text.starts_with("._")
+}
+
+fn stage_demos(share: &Path, licenses: &Path) -> Result<(), String> {
+    let source = PathBuf::from(env::var_os("KELVIN_REF").ok_or("KELVIN_REF must name the KiCad reference directory")?).join("kicad");
+    fs::copy(source.join("LICENSE.CC-BY-SA-4.0"), licenses.join("LICENSE.CC-BY-SA-4.0")).map_err(io("copy KiCad demo licence"))?;
+    for name in DEMO_BOARDS {
+        let from = source.join("demos").join(name);
+        let bytes = copy_tree_without(&from, &share.join("demos").join(name), demo_skipped).map_err(io(name))?;
+        println!("demo {name}: {bytes} bytes");
+    }
     Ok(())
 }
 
@@ -193,7 +213,7 @@ fn stage_python(install: &Path, bin: &Path) -> Result<(), String> {
         }
     }
     for folder in ["Lib", "DLLs"] {
-        bytes += copy_tree_without(&source.join(folder), &runtime.join(folder), &PYTHON_SKIPPED).map_err(io("copy python libraries"))?;
+        bytes += copy_tree_without(&source.join(folder), &runtime.join(folder), |file| PYTHON_SKIPPED.iter().any(|name| file == *name)).map_err(io("copy python libraries"))?;
     }
     println!("python runtime for the BOM scripts: {} MB", bytes / 1_000_000);
     Ok(())
@@ -203,28 +223,65 @@ fn query(folder: &Path, scratch: &Path, calls: &[(&str, Value)]) -> Result<Vec<V
     let mut command = Command::new(program_folder(folder).join(program_name("kelvin")));
     command.args(["mcp", "--full-tools"]).env_clear().envs(["SystemRoot", "SYSTEMROOT", "WINDIR"].iter().filter_map(|name| env::var_os(name).map(|value| (*name, value))));
     command.env("HOME", scratch).env("USERPROFILE", scratch).env("APPDATA", scratch).env("LOCALAPPDATA", scratch).env("TMP", scratch).env("TEMP", scratch).env("XDG_CONFIG_HOME", scratch);
-    let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|error| format!("start kelvin: {error}"))?;
-    let mut input = child.stdin.take().ok_or("no stdin")?;
-    writeln!(input, "{}", json!({"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {"protocolVersion": "2025-03-26"}})).map_err(|e| e.to_string())?;
-    for (index, (name, arguments)) in calls.iter().enumerate() {
-        let request = json!({"jsonrpc": "2.0", "id": index + 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}});
-        writeln!(input, "{request}").map_err(|e| e.to_string())?;
+    if calls.iter().any(|(name, _)| matches!(*name, "sim_ngspice" | "sim_run")) {
+        command.args(["--level", "all"]);
     }
-    drop(input);
-    let mut answers = Vec::new();
-    for line in BufReader::new(child.stdout.take().ok_or("no stdout")?).lines() {
+    let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|error| format!("start kelvin: {error}"))?;
+    let input = child.stdin.take().ok_or("no stdin")?;
+    let output = BufReader::new(child.stdout.take().ok_or("no stdout")?);
+    let result = replies(input, output, calls);
+    let status = child.wait().map_err(|error| format!("wait for kelvin: {error}"))?;
+    if !status.success() {
+        return Err(format!("kelvin mcp exited with {status}"));
+    }
+    result
+}
+
+fn replies(mut input: impl Write, output: impl BufRead, calls: &[(&str, Value)]) -> Result<Vec<Value>, String> {
+    writeln!(input, "{}", json!({"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {"protocolVersion": "2025-03-26"}})).map_err(|e| e.to_string())?;
+    let mut input = (!calls.is_empty()).then_some(input);
+    let mut answers = Vec::with_capacity(calls.len());
+    let mut expected = 0;
+    for line in output.lines() {
         let value: Value = serde_json::from_str(&line.map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-        if value["id"].as_u64().is_some_and(|id| id > 0) {
+        if value.get("id").is_none() && value["method"].is_string() {
+            continue;
+        }
+        let id = value["id"].as_u64().and_then(|id| usize::try_from(id).ok()).filter(|id| *id <= calls.len())
+            .ok_or_else(|| format!("unexpected reply id: {}", value["id"]))?;
+        let name = if id == 0 { "initialize" } else { calls[id - 1].0 };
+        if id != expected {
+            return Err(format!("expected reply {expected}, got {id} for {name}"));
+        }
+        if value.get("error").is_some() || !value["result"].is_object() || (value["result"]["isError"] == true && name != "sim_run") {
+            return Err(format!("{name} failed: {value}"));
+        }
+        if id != 0 && value["result"]["content"][0]["text"].as_str().is_none_or(str::is_empty) {
+            return Err(format!("{name} returned no text"));
+        }
+        if id != 0 {
             answers.push(value);
         }
+        expected += 1;
+        if let Some((name, arguments)) = calls.get(id) {
+            let request = json!({"jsonrpc": "2.0", "id": id + 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}});
+            writeln!(input.as_mut().ok_or("unexpected reply after last request")?, "{request}").map_err(|e| e.to_string())?;
+            if id + 1 == calls.len() {
+                input = None;
+            }
+        }
     }
-    let _ = child.wait();
+    if expected <= calls.len() {
+        return Err(format!("missing reply {expected}"));
+    }
     Ok(answers)
 }
 
-#[cfg(not(windows))]
-fn bom_script_run(_: &Path, _: &Path) -> Result<String, String> {
-    Ok("not run: the package check of the script is Windows only".into())
+fn packaged_ngspice(folder: &Path, text: &str) -> bool {
+    let Ok(result) = serde_json::from_str::<Value>(text) else { return false };
+    let Some(path) = result["path"].as_str() else { return false };
+    let (Ok(root), Ok(library)) = (folder.canonicalize(), Path::new(path).canonicalize()) else { return false };
+    result["found"] == true && library.is_file() && library.starts_with(program_folder(&root))
 }
 
 #[cfg(windows)]
@@ -257,8 +314,6 @@ fn model_export_run(folder: &Path, scratch: &Path) -> Result<String, String> {
     if !stock_folder(folder).join("3dmodels").is_dir() {
         return Ok("not checked: the package was staged without --with-3dmodels".into());
     }
-    let demo = PathBuf::from(env::var("KELVIN_REF").expect("KELVIN_REF is set in .cargo/config.toml")).join("kicad").join("demos").join("pic_programmer");
-    copy_tree(&demo, &scratch.join("pic_programmer")).map_err(|error| format!("cannot copy {}: {error}", demo.display()))?;
     let output = scratch.join("pic_programmer.glb");
     let mut command = Command::new(program_folder(folder).join(program_name("kelvin")));
     command.args(["pcb", "export", "glb", "--output"]).arg(&output).arg(scratch.join("pic_programmer").join("pic_programmer.kicad_pcb")).env_clear().envs(["SystemRoot", "SYSTEMROOT", "WINDIR"].iter().filter_map(|name| env::var_os(name).map(|value| (*name, value))));
@@ -380,8 +435,63 @@ fn user_folder_run(folder: &Path) -> Result<String, String> {
     Ok(format!("none of {} program files names it", files.len()))
 }
 
-pub fn check(folder: &str) -> ExitCode {
+fn demos_run(folder: &Path, scratch: &Path) -> Result<String, String> {
+    let demos = stock_folder(folder).join("demos");
+    for file in [demos.join("stickhub/LICENSE.md"), license_folder(folder).join("KiCad-Demos.md"), license_folder(folder).join("LICENSE.CC-BY-SA-4.0")] {
+        if !file.is_file() {
+            return Err(format!("missing {}", file.display()));
+        }
+    }
+    for name in DEMO_BOARDS {
+        let project = demo_project_in(&demos, name).ok_or_else(|| format!("no project with its board in {}", demos.join(name).display()))?;
+        if name == "pic_programmer" && project != demos.join("pic_programmer/pic_programmer.kicad_pro") {
+            return Err(format!("unexpected project {}", project.display()));
+        }
+    }
+    let copy = scratch.join("pic_programmer");
+    copy_tree(&demos.join("pic_programmer"), &copy).map_err(io("copy the packaged PIC programmer"))?;
+    query(folder, scratch, &[("open", json!({"path": copy.join("pic_programmer.kicad_pro")}))])?;
+    Ok("both demo boards found, packaged pic_programmer opened".into())
+}
+
+fn archives_match_notes(dir: &Path) -> Result<(), String> {
+    let (sizes, notes) = crate::readme_claims::release_documents(Path::new("."))?;
+    let sums = fs::read_to_string(dir.join("SHA256SUMS")).map_err(io("read SHA256SUMS"))?;
+    let records = crate::readme_claims::archive_records(&sizes, &notes)?;
+    if sums.lines().count() != records.len() {
+        return Err("SHA256SUMS must contain one line per release archive".into());
+    }
+    for (name, count, expected) in records {
+        let bytes = fs::read(dir.join(name)).map_err(|e| format!("{name}: {e}"))?;
+        if bytes.len() as u64 != count {
+            return Err(format!("{name}: recorded {count} bytes, archive has {}", bytes.len()));
+        }
+        let hash = kelvin_engine::project::backup::sha256_hex(&bytes);
+        let line = format!("{hash}  {name}");
+        if hash != expected || !sums.lines().any(|entry| entry == line) {
+            return Err(format!("SHA-256 differs from the notes or SHA256SUMS: {line}"));
+        }
+        println!("{line}");
+    }
+    Ok(())
+}
+
+pub fn check(folder: &str, archives: Option<&str>) -> ExitCode {
     let folder = PathBuf::from(folder);
+    let stock = stock_folder(&folder);
+    let film = stock.join(INTRO_FILM.0).join(INTRO_FILM.1);
+    if !film.metadata().is_ok_and(|m| m.is_file() && m.len() > 0) {
+        eprintln!("package-check: missing or empty {}", film.display());
+        return ExitCode::FAILURE;
+    }
+    if let Some(dir) = archives {
+        if let Err(error) = archives_match_notes(Path::new(dir)) {
+            eprintln!("package-check: {error}");
+            return ExitCode::FAILURE;
+        }
+    } else {
+        println!("package-check: archive sizes and hashes unchecked. Use --archives DIR to finish G6.");
+    }
     let scratch = env::temp_dir().join(format!("kelvin-package-check-{}", std::process::id()));
     if fs::create_dir_all(&scratch).is_err() {
         eprintln!("package-check: cannot create {}", scratch.display());
@@ -401,7 +511,9 @@ pub fn check(folder: &str) -> ExitCode {
         ("sim_run", json!({})),
     ];
     let answers = query(&folder, &scratch, &calls);
+    #[cfg(windows)]
     let bom = bom_script_run(&folder, &scratch);
+    let demos = demos_run(&folder, &scratch);
     let models = model_export_run(&folder, &scratch);
     let _ = fs::remove_dir_all(&scratch);
     let answers = match answers {
@@ -412,7 +524,7 @@ pub fn check(folder: &str) -> ExitCode {
         }
     };
     let mut failed = false;
-    for (subject, outcome) in [("system libraries", system_libraries_run(&folder)), ("macOS version", minimum_system_run(&folder)), ("user folder", user_folder_run(&folder))] {
+    for (subject, outcome) in [("system libraries", system_libraries_run(&folder)), ("macOS version", minimum_system_run(&folder)), ("user folder", user_folder_run(&folder)), ("demos", demos)] {
         match outcome {
             Ok(text) => println!("{subject}: {text}"),
             Err(message) => {
@@ -421,14 +533,24 @@ pub fn check(folder: &str) -> ExitCode {
             }
         }
     }
-    for ((name, _), answer) in calls.iter().zip(&answers).skip(1) {
+    for ((name, _), answer) in calls.iter().zip(&answers) {
         let text = answer["result"]["content"][0]["text"].as_str().unwrap_or("");
-        let inside = text.replace('\\', "/").replace("//", "/").contains(&folder.to_string_lossy().replace('\\', "/"));
-        let error = answer["error"].is_object() || answer["result"]["isError"].as_bool().unwrap_or(false);
-        let verdict = if error { "failed" } else if *name == "sim_run" { "ran" } else if *name == "sim_ngspice" { if inside { "found in the package" } else { "not in the package" } } else if inside { "libraries in the package" } else { "libraries not in the package" };
+        let error = answer["result"]["isError"] == true;
+        let (verdict, ok) = match *name {
+            "open" => ("opened", true),
+            "sim_run" if error => ("failed", false),
+            "sim_run" => ("ran", true),
+            "sim_ngspice" if packaged_ngspice(&folder, text) => ("found in the package", true),
+            "sim_ngspice" => ("not in the package", cfg!(target_os = "linux")),
+            _ if text.replace('\\', "/").replace("//", "/").contains(&folder.to_string_lossy().replace('\\', "/")) => ("libraries in the package", true),
+            _ => ("libraries not in the package", false),
+        };
         println!("{name}: {verdict} ({} bytes){}", text.len(), if error { format!(": {answer}") } else { String::new() });
-        failed |= error || (*name != "sim_ngspice" && *name != "sim_run" && !inside);
+        failed |= !ok;
     }
+    #[cfg(not(windows))]
+    println!("bom script: skipped (Windows only)");
+    #[cfg(windows)]
     match bom {
         Ok(text) => println!("bom script: ran with the python runtime of the package ({text})"),
         Err(message) => {
@@ -443,9 +565,26 @@ pub fn check(folder: &str) -> ExitCode {
             failed = true;
         }
     }
-    if answers.len() != calls.len() {
-        println!("package-check: {} of {} answers", answers.len(), calls.len());
-        failed = true;
-    }
     if failed { ExitCode::FAILURE } else { ExitCode::SUCCESS }
+}
+
+#[cfg(test)]
+#[test]
+fn package_replies_follow_request_ids_and_reject_missing_duplicate_or_failed_opens() {
+    let calls = [("open", Value::Null), ("library_list", Value::Null)];
+    let init = json!({"id": 0, "result": {"protocolVersion": "2025-03-26"}});
+    let open = json!({"id": 1, "result": {"content": [{"text": "rectifier"}]}});
+    let list = json!({"id": 2, "result": {"content": [{"text": "Device"}]}});
+    let read = |lines: String| replies(Vec::new(), lines.as_bytes(), &calls);
+    assert_eq!(read(format!("{init}\n{open}\n{list}")).unwrap(), [open.clone(), list.clone()]);
+    for bad in [
+        format!("{init}\n{list}\n{open}"),
+        format!("{init}\n{open}"),
+        format!("{init}\n{open}\n{open}\n{list}"),
+        format!("{init}\n{open}\n{list}\n{list}"),
+        format!("{init}\n{}\n{list}", json!({"id": 1, "error": {"code": -32602}})),
+        format!("{init}\n{}\n{list}", json!({"id": 1, "result": {"isError": true, "content": [{"text": "missing board"}]}})),
+    ] {
+        assert!(read(bad).is_err());
+    }
 }

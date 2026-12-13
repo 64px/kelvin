@@ -7,7 +7,7 @@ use crate::shell::State;
 fn opening_another_jobset_over_unsaved_changes_asks_first_and_cancel_keeps_the_edits() {
     let mut s = State::blank();
     jobset::scene_unsaved(&mut s);
-    assert!(matches!(&s.manager.prompt, Some(Prompt::UnsavedJobset { file, next }) if file == "release.kicad_jobset" && next.ends_with("assembly.kicad_jobset")));
+    assert!(matches!(&s.manager.prompt, Some(Prompt::UnsavedJobset { file, next, create: false }) if file == "release.kicad_jobset" && next.ends_with("assembly.kicad_jobset")));
     assert!(s.manager.editor.as_ref().is_some_and(|editor| editor.dirty()));
     s.manager.prompt = None;
     assert!(s.manager.editor.as_ref().expect("still open").path.ends_with("release.kicad_jobset"));

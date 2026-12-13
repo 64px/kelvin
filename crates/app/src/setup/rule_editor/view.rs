@@ -1,43 +1,37 @@
 // Port of KiCad 10.0.8 pcbnew/drc/rule_editor/panel_drc_rule_editor_base.cpp, panel_drc_group_header.cpp, drc_re_condition_group_panel.cpp, the overlay panels of pcbnew/drc/rule_editor/ and common/dialogs/rule_editor_dialog_base.cpp: the fields, labels and buttons of the dialog in Kelvin's look.
 
+use kelvin_engine::libeval::dsn::{DsnLexer, Tok};
 use kelvin_engine::libeval::units::EdaUnits;
 use kelvin_engine::pcb::drc::rule_editor::condition::{BoolOperator, ConditionType, ObjectTarget};
 use kelvin_engine::pcb::drc::rule_editor::constraint_data::ViaStyleType;
 use kelvin_engine::pcb::drc::rule_editor::enums::ConstraintName;
 use kelvin_engine::pcb::drc::rule_editor::rule_tree::{Target, TreeNode, is_read_only};
-use kelvin_engine::pcb::drc::rule_editor::validators::{NumericCtrlState, validate_numeric_text, wx_to_double};
-use rune::{Color, Cursor, El, GrowthSpec, ScrollSpec, TextEdit, Tx, col, el, row, spacer, text};
+use rune::{Color, Cursor, El, GrowthSpec, TextEdit, Tx, col, el, row, spacer, text};
+use rune::{Span, text_input};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, IconButton, IconButtonVariant, Select, SelectAppearance, TextArea, TextInput};
 
-use super::bitmaps::{self, Overlay};
+use super::bitmaps;
+use super::draft::{Problem, Unit, text_fields};
 use super::{Draft, Fields, Matches, Prompt, RowDraft, RuleEditor, TITLE, draft_mut, edited, editor, switch_time_domain};
 use crate::setup::fields::units_label;
-use crate::shell::chrome::{glide, hovered};
+use crate::shell::chrome::{Cut, glide, hovered};
 use crate::shell::dialog_shell;
-use crate::shell::icons;
-use crate::shell::{List, State};
-use crate::theme::{Colors, radius, space, text as ty};
+use crate::shell::{List, State, icons, parts};
+use crate::theme::{Colors, radius, size, space, step, stroke, text as ty};
 
 const WIDTH: f32 = 980.0;
 const HEIGHT: f32 = 680.0;
 const TREE_W: f32 = 290.0;
 const INDENT: f32 = 14.0;
-const LABEL_W: f32 = 200.0;
-const INPUT_W: f32 = 120.0;
 const PROMPT_W: f32 = 420.0;
-const OVERLAY_INPUT_H: f32 = 28.0;
-const OVERLAY_UNIT_GAP: f32 = 6.0;
 
-fn section(c: &Colors, title: &str, body: El) -> El {
-    col().gap(8.0).child(text(title.to_owned()).font(ty::LABEL_STRONG).color(c.ink)).child(body)
+fn labelled(c: &Colors, label: &str, field: El) -> El {
+    let label = text(label).font(ty::LABEL).color(c.ink_muted).w(size::COLUMN_XL).wrap();
+    parts::field_row(label, field, false).min_h(space::ROW_H)
 }
 
-fn labelled(c: &Colors, label: &str, field: El, units: Option<&str>) -> El {
-    row().gap(8.0)
-        .items_center()
-        .child(text(label.to_owned()).font(ty::LABEL).color(c.ink).w(LABEL_W).max_lines(1).truncate())
-        .child(field)
-        .children(units.map(|u| text(u.to_owned()).font(ty::LABEL).color(c.ink_muted)))
+fn error_line(c: &Colors, words: impl Into<String>) -> El {
+    text(words).font(ty::LABEL).color(c.error).wrap_anywhere().role("status")
 }
 
 fn toggle_menu(s: &mut State, key: &str) {
@@ -77,54 +71,6 @@ fn choice(
             }
         })
         .build(&e.kit, layer)
-}
-
-fn text_fields(fields: &Fields, title: &str) -> Vec<(String, TextEdit, Unit)> {
-    let mut list = Vec::new();
-    let mut add = |label: &str, edit: &TextEdit, unit: Unit| list.push((label.to_owned(), edit.clone(), unit));
-    match fields {
-        Fields::Numeric { value, integer } => add(title, value, if *integer { Unit::Count } else { Unit::Length }),
-        Fields::AbsoluteLength { opt, tolerance, time_domain } => {
-            let unit = if *time_domain { Unit::Time } else { Unit::Length };
-            add("Optimum length", &opt.edit, unit);
-            add("Tolerance \u{b1}", &tolerance.edit, unit);
-        }
-        Fields::MatchedLength { opt, tolerance, max_skew, .. } => {
-            add("Optimum length", &opt.edit, Unit::Length);
-            add("Tolerance \u{b1}", &tolerance.edit, Unit::Length);
-            add("Maximum skew", &max_skew.edit, Unit::Length);
-        }
-        Fields::TextHeight { height, thickness } => {
-            add("Minimum text height", &height.edit, Unit::Length);
-            add("Minimum text thickness", &thickness.edit, Unit::Length);
-        }
-        Fields::RoutingWidth { opt, tolerance } => {
-            add("Optimum width", &opt.edit, Unit::Length);
-            add("Width tolerance \u{b1}", &tolerance.edit, Unit::Length);
-        }
-        Fields::DiffPair { opt_width, width_tolerance, opt_gap, gap_tolerance, max_uncoupled } => {
-            add("Optimum width", &opt_width.edit, Unit::Length);
-            add("Width tolerance \u{b1}", &width_tolerance.edit, Unit::Length);
-            add("Optimum gap", &opt_gap.edit, Unit::Length);
-            add("Gap tolerance \u{b1}", &gap_tolerance.edit, Unit::Length);
-            add("Maximum uncoupled length", &max_uncoupled.edit, Unit::Length);
-        }
-        Fields::ViaStyle { min_diameter, max_diameter, min_hole, max_hole, .. } => {
-            add("Minimum via diameter", &min_diameter.edit, Unit::Length);
-            add("Maximum via diameter", &max_diameter.edit, Unit::Length);
-            add("Minimum via hole", &min_hole.edit, Unit::Length);
-            add("Maximum via hole", &max_hole.edit, Unit::Length);
-        }
-        Fields::Orientation { .. } | Fields::PermittedLayers { .. } | Fields::ViasUnderSmd { .. } | Fields::Custom { .. } | Fields::Bool { .. } => {}
-    }
-    list
-}
-
-#[derive(Clone, Copy)]
-enum Unit {
-    Length,
-    Time,
-    Count,
 }
 
 fn text_field_mut(fields: &mut Fields, index: usize) -> &mut TextEdit {
@@ -194,103 +140,151 @@ const VIA_TYPES: [(&str, ViaStyleType); 5] = [
     ("Buried", ViaStyleType::Buried),
 ];
 
-fn overlay_panel(c: &Colors, e: &RuleEditor, d: &Draft, overlay: &Overlay, input: El, unit: Option<&str>) -> El {
-    let image = e.images.load(overlay.image);
-    if rune::is_headless() {
-        let _ = image.wait();
+fn rule_spans(c: &Colors, source: &str) -> Vec<Span> {
+    let mut spans = Vec::new();
+    let mut base = 0;
+    for line in source.split_inclusive('\n') {
+        let code = line.trim_end();
+        if code.trim_start().starts_with('#') {
+            spans.push(Span::new(base, base + code.len()).color(c.ink_muted).italic());
+        } else {
+            let mut lexer = DsnLexer::new(code, "Rule text");
+            let mut last: Option<(usize, Color)> = None;
+            while let Ok(token) = lexer.next_tok() {
+                let at = if token == Tok::Eof { code.len() } else { lexer.cur_offset() as usize - 1 };
+                if let Some((start, color)) = last {
+                    let end = start + code[start..at].trim_end().len();
+                    spans.push(Span::new(base + start, base + end).color(color));
+                }
+                last = match token {
+                    Tok::Eof => break,
+                    Tok::Keyword(_) => Some((at, c.bus)),
+                    Tok::Number | Tok::Str | Tok::Symbol => Some((at, c.wire)),
+                    _ => Some((at, c.ink_muted)),
+                };
+            }
+        }
+        base += line.len();
     }
-    let [width, height] = overlay.size.map(|side| side as f32);
-    let top = overlay.y_center as f32 - OVERLAY_INPUT_H / 2.0;
-    let unit = unit.map(|unit| text(unit).font(ty::LABEL).color(c.ink_muted).pin(Some(overlay.x_end as f32 + OVERLAY_UNIT_GAP), Some(top + 6.0), None, None));
-    el().key(format!("rule-overlay-{}", d.id))
-        .w(width)
-        .h(height)
-        .pixels(image.pixels())
-        .child(input.pin(Some(overlay.x_start as f32), Some(top), None, None))
-        .children(unit)
+    spans
 }
 
-fn panel_overlay(e: &RuleEditor, d: &Draft, panel: &bitmaps::Panel, placed: Vec<El>) -> El {
-    let image = e.images.load(panel.image);
-    if rune::is_headless() {
-        let _ = image.wait();
+fn custom_editor(c: &Colors, e: &RuleEditor, d: &Draft, edit: &TextEdit, problem: Option<&Problem>) -> El {
+    let mut spans = rule_spans(c, &edit.text);
+    let diagnostic = if let Some(Problem::Syntax(line, message)) = problem {
+        let range = edit.line_range(*line - 1);
+        spans.push(Span::new(range.start, range.end).underline(c.error));
+        let show_excerpt = range.end != edit.text.len();
+        let excerpt = &edit.text[range];
+        Some(col().gap(step::HALF)
+            .children((show_excerpt && !excerpt.is_empty()).then(|| text(excerpt).font(ty::MONO).color(c.ink).wrap_anywhere()))
+            .child(error_line(c, format!("Line {line}: {message}"))))
+    } else {
+        None
+    };
+    let input = text_input(edit, ty::MONO)
+        .key("rule-custom-text")
+        .label("Rule text")
+        .color(c.ink)
+        .spans(spans)
+        .caret(c.ink, c.active)
+        .wrap_anywhere()
+        .w_full()
+        .min_h(ty::MONO.line_px() * 4.0)
+        .invalid(diagnostic.is_some())
+        .read_only(d.read_only);
+    let input = if d.read_only {
+        input.disabled(true)
+    } else {
+        input.on_edit(|s: &mut State| text_field_mut(&mut draft_mut(s).fields, 0))
+            .on_input_change(|s: &mut State, _| edited(s))
+            .on_submit(|s: &mut State, _| {
+                text_field_mut(&mut draft_mut(s).fields, 0).insert("\n");
+                edited(s);
+            })
+    };
+    let border = if diagnostic.is_some() { c.error } else { c.rule };
+    let field = col()
+        .w_full()
+        .padding(step::S2)
+        .radius(radius::ROW)
+        .fill(c.well)
+        .border(stroke::HAIRLINE, border)
+        .focus_within_ring(stroke::RING, space::RING_GAP, c.focus_ring)
+        .child(input);
+    let body = col().gap(step::S1).child(parts::section_heading(c, "Rule text")).child(field).children(diagnostic);
+    if d.read_only {
+        return body;
     }
-    let reach = |slots: &[bitmaps::Slot]| slots.iter().map(|slot| slot.x_end + 90).max().unwrap_or(0);
-    let low = |slots: &[bitmaps::Slot]| slots.iter().map(|slot| slot.y_center + 20).max().unwrap_or(0);
-    let combo = panel.combo.as_ref().map(|slot| std::slice::from_ref(slot)).unwrap_or(&[]);
-    let width = (panel.size[0] as i32).max(reach(panel.checks)).max(reach(combo));
-    let height = (panel.size[1] as i32).max(low(panel.checks)).max(low(panel.text)).max(low(combo));
-    el().key(format!("rule-overlay-{}", d.id))
-        .w(width as f32)
-        .h(height as f32)
-        .child(el().w(panel.size[0] as f32).h(panel.size[1] as f32).pixels(image.pixels()).pin(Some(0.0), Some(0.0), None, None))
-        .children(placed)
+    const CLEARANCE: &str = "(constraint clearance (min 0.3mm))";
+    const OUTER_WIDTH: &str = "(layer outer)\n(constraint track_width (min 0.25mm))";
+    const VIA_LIMIT: &str = "(constraint via_count (max 4))";
+    let examples = [
+        ("Keep copper 0.3 mm apart", CLEARANCE),
+        ("Set a minimum track width on outer layers", OUTER_WIDTH),
+        ("Limit each net to four vias", VIA_LIMIT),
+    ];
+    body.child(parts::section_heading(c, "Examples").pt(step::S3))
+        .children(examples.into_iter().enumerate().map(|(index, (title, code))| {
+            let copy = Button::new("Copy")
+                .variant(ButtonVariant::Ghost)
+                .help(format!("Copy example: {title}"))
+                .on_press_tx(move |_: &mut State, tx: &mut Tx| tx.copy(code))
+                .build(&e.kit)
+                .key(format!("rule-example-{index}"));
+            row().items_center().gap(step::S2).py(step::S1)
+                .child(col().grow(1.0).min_w(0.0).gap(step::HALF)
+                    .child(text(title).font(ty::LABEL_STRONG).color(c.ink).wrap())
+                    .child(text(code).font(ty::MONO).color(c.ink).spans(rule_spans(c, code)).wrap_anywhere()))
+                .child(copy)
+        }))
 }
 
-fn at_slot(item: El, slot: &bitmaps::Slot, height: f32) -> El {
-    item.pin(Some(slot.x_start as f32), Some(slot.y_center as f32 - height / 2.0), None, None)
-}
-
-fn constraint_fields(c: &Colors, e: &RuleEditor, d: &Draft, layer: &mut Vec<El>) -> El {
+fn constraint_fields(c: &Colors, e: &RuleEditor, d: &Draft, layer: &mut Vec<El>, problem: Option<&Problem>) -> El {
+    if let Fields::Custom { text } = &d.fields {
+        return custom_editor(c, e, d, text, problem);
+    }
     let k = &e.kit;
-    let mut body = col().gap(10.0);
-    let panel = bitmaps::panel(&d.fields);
-    let mut placed: Vec<El> = Vec::new();
-    let overlay = matches!(d.fields, Fields::Numeric { .. }).then(|| bitmaps::overlay(d.panel)).flatten();
-    for (index, (label, edit, unit)) in text_fields(&d.fields, d.title.as_str()).into_iter().enumerate() {
+    let mut body = col().gap(step::S1).w(size::COLUMN_XL + step::S3 + size::COLUMN_L);
+    if matches!(d.fields, Fields::Numeric { .. }) && matches!(problem, Some(Problem::Field(..))) {
+        body = body.pt(ty::LABEL.line_px() + step::S1);
+    }
+    for (index, (label, edit, unit)) in text_fields(&d.fields, &d.title).into_iter().enumerate() {
         let units = match unit {
             Unit::Length => Some(units_label(e.units)),
             Unit::Time => Some("ps"),
             Unit::Count => None,
         };
-        let invalid = e.fault.is_some()
-            && match &d.fields {
-                Fields::Numeric { integer, .. } => !matches!(validate_numeric_text(&edit.text, false, *integer), NumericCtrlState::Valid),
-                _ => !wx_to_double(&edit.text).1,
-            };
-        let slot_width = panel.as_ref().and_then(|panel| panel.text.get(index)).map(|slot| (slot.x_end - slot.x_start) as f32);
-        let input = TextInput::new(&edit)
-            .width(Some(slot_width.or(overlay.as_ref().map(|overlay| (overlay.x_end - overlay.x_start) as f32)).unwrap_or(INPUT_W)))
-            .label(label.clone())
-            .invalid(invalid)
+        let error = match problem {
+            Some(Problem::Field(at, message)) if *at == index => Some(*message),
+            _ => None,
+        };
+        let input = TextInput::new(edit)
+            .width(Some(size::COLUMN_L))
+            .height(space::FIELD_H)
+            .label(label)
+            .description(error.or(units).unwrap_or_default())
+            .invalid(error.is_some())
             .disabled(d.read_only)
             .on_edit(move |s: &mut State| text_field_mut(&mut draft_mut(s).fields, index))
             .on_change(|s: &mut State, _| edited(s))
-            .on_submit(|s: &mut State, _| s.save_rule())
-            .build(k)
-            .key(format!("rule-field-{index}"));
-        if let Some(slot) = panel.as_ref().and_then(|panel| panel.text.get(index)) {
-            let top = slot.y_center as f32 - OVERLAY_INPUT_H / 2.0;
-            if !slot.prefix.is_empty() {
-                placed.push(text(slot.prefix).font(ty::LABEL).color(c.ink_muted).pin(Some(slot.x_start as f32 - 16.0), Some(top + 6.0), None, None));
-            }
-            if let Some(units) = units {
-                placed.push(text(units).font(ty::LABEL).color(c.ink_muted).pin(Some(slot.x_end as f32 + OVERLAY_UNIT_GAP), Some(top + 6.0), None, None));
-            }
-            placed.push(at_slot(input, slot, OVERLAY_INPUT_H));
-            continue;
-        }
-        body = match &overlay {
-            Some(overlay) => body.child(overlay_panel(c, e, d, overlay, input, units)),
-            None => body.child(labelled(c, &label, input, units)),
+            .text_style(ty::FIGURE);
+        let input = match units {
+            Some(unit) => input.trailing(text(unit).font(ty::LABEL).color(c.ink_muted)),
+            None => input,
         };
+        let input = input.build(k).key(format!("rule-field-{index}"));
+        body = body.child(labelled(c, label, input)).children(error.map(|message| error_line(c, message).self_end()));
     }
     if let Fields::ViaStyle { via_type, .. } = &d.fields {
         let current = VIA_TYPES.iter().find(|(_, t)| t == via_type).map_or("Any", |(name, _)| name);
         let names: Vec<&str> = VIA_TYPES.iter().map(|(name, _)| *name).collect();
-        let combo_width = panel.as_ref().and_then(|panel| panel.combo.as_ref()).map_or(INPUT_W + 40.0, |slot| (slot.x_end - slot.x_start) as f32);
-        let select = choice(e, "rule-via-type".into(), &names, current, combo_width, "Via type", d.read_only, layer, |s, index| {
+        let select = choice(e, "rule-via-type".into(), &names, current, size::COLUMN_L, "Via type", d.read_only, layer, |s, index| {
             if let Fields::ViaStyle { via_type, .. } = &mut draft_mut(s).fields {
                 *via_type = VIA_TYPES[index].1;
             }
         });
-        match panel.as_ref().and_then(|panel| panel.combo.as_ref()) {
-            Some(slot) => {
-                placed.push(text(slot.prefix).font(ty::LABEL).color(c.ink_muted).pin(Some(slot.x_start as f32 - 64.0), Some(slot.y_center as f32 - 8.0), None, None));
-                placed.push(at_slot(select, slot, OVERLAY_INPUT_H));
-            }
-            None => body = body.child(labelled(c, "Via type", select, None)),
-        }
+        body = body.child(labelled(c, "Via type", select));
     }
     for (index, (label, checked)) in check_boxes(&d.fields).into_iter().enumerate() {
         let units = e.units;
@@ -303,28 +297,12 @@ fn constraint_fields(c: &Colors, e: &RuleEditor, d: &Draft, layer: &mut Vec<El>)
             })
             .build(k)
             .key(format!("rule-check-{index}"));
-        match panel.as_ref().and_then(|panel| panel.checks.get(index)) {
-            Some(slot) => placed.push(at_slot(check, slot, 24.0)),
-            None => body = body.child(check),
-        }
+        body = body.child(check);
     }
-    if let Some(panel) = &panel {
-        body = body.child(panel_overlay(e, d, panel, placed));
+    if let Some(Problem::Constraint(message)) = problem {
+        body = body.child(error_line(c, message.clone()));
     }
-    if let Fields::Custom { text: rule_text } = &d.fields {
-        body = body.child(
-            TextArea::new(rule_text)
-                .label("Rule text")
-                .rows(10)
-                .width(None)
-                .disabled(d.read_only)
-                .on_edit(|s: &mut State| text_field_mut(&mut draft_mut(s).fields, 0))
-                .on_change(|s: &mut State, _| edited(s))
-                .build(k)
-                .key("rule-custom-text"),
-        );
-    }
-    body
+    row().items_center().flex_wrap().gap(10.0).child(body).children(bitmaps::illustration(e, d, c.ink))
 }
 
 fn condition_row(e: &RuleEditor, d: &Draft, index: usize, r: &RowDraft, layer: &mut Vec<El>) -> El {
@@ -332,7 +310,7 @@ fn condition_row(e: &RuleEditor, d: &Draft, index: usize, r: &RowDraft, layer: &
     let ops: Vec<&str> = BoolOperator::ALL.iter().map(|op| op.label()).collect();
     let targets: Vec<&str> = ObjectTarget::ALL.iter().map(|t| t.label()).collect();
     let kinds: Vec<&str> = ConditionType::ALL.iter().map(|t| t.label()).collect();
-    let mut line = row().gap(6.0).items_center();
+    let mut line = row().gap(6.0).items_center().flex_wrap();
     if index > 0 {
         line = line.child(choice(e, format!("rule-cond-op-{index}"), &ops, r.op.label(), 96.0, "Operator", d.read_only, layer, move |s, pick| {
             draft_mut(s).rows[index].op = BoolOperator::ALL[pick];
@@ -390,43 +368,51 @@ fn condition_row(e: &RuleEditor, d: &Draft, index: usize, r: &RowDraft, layer: &
 }
 
 fn conditions(c: &Colors, e: &RuleEditor, d: &Draft, layer: &mut Vec<El>) -> El {
-    let label = if d.two_objects { "Where conditions match:" } else { "Where object matches:" };
     let rows: Vec<El> = d.rows.iter().enumerate().map(|(index, r)| condition_row(e, d, index, r, layer)).collect();
     let add = (!d.read_only).then(|| {
         Button::new("Add condition")
             .icon(&icons::ADD)
             .variant(ButtonVariant::Ghost)
             .help("Add another condition")
-            .on_press(|s: &mut State| {
+            .on_press_tx(|s: &mut State, tx| {
+                let index = draft_mut(s).rows.len();
                 draft_mut(s).rows.push(RowDraft::new(BoolOperator::And, ObjectTarget::ObjectA, ConditionType::Any, TextEdit::new("")));
                 edited(s);
+                tx.scroll_into_view(format!("rule-cond-{index}"));
             })
             .build(&e.kit)
     });
-    col().gap(8.0).child(text(label).font(ty::LABEL).color(c.ink_muted)).children(rows).children(add.map(|a| row().child(a)))
+    col().gap(step::S2).child(parts::section_heading(c, "Where this applies:")).children(rows).children(add.map(|a| row().child(a)))
 }
 
-fn rule_panel(s: &State, e: &RuleEditor, d: &Draft, layer: &mut Vec<El>) -> El {
+fn rule_panel(s: &State, e: &RuleEditor, d: &Draft, layer: &mut Vec<El>, problem: Option<&Problem>) -> El {
     let c = &s.theme.c;
     let k = &e.kit;
     let name = TextInput::new(&d.name)
         .width(None)
+        .height(space::FIELD_H)
+        .text_style(ty::LABEL)
         .label("Name")
+        .invalid(matches!(problem, Some(Problem::Name(_))))
         .disabled(d.read_only)
         .on_edit(|s: &mut State| &mut draft_mut(s).name)
         .on_change(|s: &mut State, _| edited(s))
         .build(k)
         .key("rule-name")
-        .max_w(320.0);
+        .grow(1.0)
+        .min_w(0.0);
     let comment = TextInput::new(&d.comment)
         .width(None)
+        .height(space::FIELD_H)
+        .text_style(ty::LABEL)
         .label("Comment")
         .disabled(d.read_only)
         .on_edit(|s: &mut State| &mut draft_mut(s).comment)
         .on_change(|s: &mut State, _| edited(s))
         .build(k)
         .key("rule-comment")
-        .max_w(480.0);
+        .grow(1.0)
+        .min_w(0.0);
     let custom = d.panel == ConstraintName::CustomRule || d.read_only;
     let read_only = d.read_only.then(|| {
         text("KiCad's rule editor has no panel for this rule. Kelvin shows the rule as the file holds it and saves it unchanged.")
@@ -435,30 +421,32 @@ fn rule_panel(s: &State, e: &RuleEditor, d: &Draft, layer: &mut Vec<El>) -> El {
             .wrap()
     });
     let layers = (d.selector.shown() && !custom).then(|| {
-        let board = s.engine.as_ref().and_then(|engine| engine.design().board.as_ref()).map(|(_, b)| b);
-        let labels = board.map(|b| d.selector.labels(b)).unwrap_or_default();
+        let labels = super::board(s).map(|b| d.selector.labels(b)).unwrap_or_default();
         let names: Vec<&str> = labels.iter().map(String::as_str).collect();
         let current = names.get(d.layer).copied().unwrap_or("Any");
         let select = choice(e, "rule-layer".into(), &names, current, 220.0, "Layer", d.read_only, layer, |s, index| draft_mut(s).layer = index);
-        section(c, "Layer", select)
+        labelled(c, "Layer", select)
     });
+    let help = Button::new("Syntax help")
+        .variant(ButtonVariant::Ghost)
+        .control_size(ControlSize::Regular)
+        .on_press(|s: &mut State| s.open_syntax_help(crate::syntax_help::Document::DrcRules))
+        .build(k)
+        .key("rule-syntax-help");
+    let header = row().items_center().gap(step::S2)
+        .child(text(d.title.clone()).font(ty::BODY_STRONG).color(c.ink).grow(1.0).min_w(0.0).wrap())
+        .child(help);
+    let mut details = col().gap(step::S1).child(header).children(read_only).child(labelled(c, "Name", name));
+    if let Some(Problem::Name(message)) = problem {
+        details = details.child(error_line(c, *message));
+    }
     col()
         .key(format!("rule-panel-{}", d.id))
-        .gap(22.0)
-        .child(col().gap(4.0).child(text(format!("{} Constraint", d.title)).font(ty::BODY_STRONG).color(c.ink)).children(read_only))
-        .child(section(c, "Name", name))
-        .child(section(c, "Comment", comment))
-        .child(section(c, if d.read_only { "Rule text" } else { "Constraint" }, constraint_fields(c, e, d, layer)))
-        .children((!custom).then(|| {
-            let help = Button::new("Syntax help")
-                .variant(ButtonVariant::Ghost)
-                .control_size(ControlSize::Regular)
-                .on_press(|s: &mut State| s.open_syntax_help(crate::syntax_help::Document::DrcRules))
-                .build(&e.kit)
-                .key("rule-syntax-help");
-            col().gap(8.0).child(row().items_center().child(text("Conditions").font(ty::LABEL_STRONG).color(c.ink)).child(spacer()).child(help)).child(conditions(c, e, d, layer))
-        }))
-        .children(layers)
+        .w_full()
+        .gap(14.0)
+        .child(details.child(labelled(c, "Comment", comment)))
+        .child(constraint_fields(c, e, d, layer, problem))
+        .children((!custom).then(|| conditions(c, e, d, layer).children(layers)))
 }
 
 fn group_panel(s: &State, e: &RuleEditor, node: Option<TreeNode>) -> El {
@@ -499,9 +487,9 @@ fn group_panel(s: &State, e: &RuleEditor, node: Option<TreeNode>) -> El {
                 .h(space::ROW_H)
                 .gap(12.0)
                 .items_center()
-                .child(text(r.rule_type).font(ty::LABEL).color(c.ink_muted).w(220.0).max_lines(1).truncate())
-                .child(text(r.rule_name.clone()).font(ty::LABEL).color(c.ink).w(220.0).max_lines(1).truncate())
-                .child(text(r.comment.clone()).font(ty::LABEL).color(c.ink_muted).grow(1.0).min_w(0.0).max_lines(1).truncate())
+                .child(Cut::Tail.text(r.rule_type).font(ty::LABEL).color(c.ink_muted).w(220.0).max_lines(1))
+                .child(Cut::Middle.text(r.rule_name.clone()).font(ty::LABEL).color(c.ink).w(220.0).max_lines(1))
+                .child(Cut::Tail.text(r.comment.clone()).font(ty::LABEL).color(c.ink_muted).grow(1.0).min_w(0.0).max_lines(1))
         },
     );
     col().gap(12.0).child(text(title).font(ty::BODY_STRONG).color(c.ink)).child(header).child(body)
@@ -546,7 +534,7 @@ fn tree_row(s: &State, i: usize) -> El {
         .role("treeitem")
         .label(label.clone())
         .on_press(move |s: &mut State| s.select_rule_target(Some(target)))
-        .child(text(label).font(font).color(if read_only { c.ink_muted } else { color }).max_lines(1).truncate().min_w(0.0).shrink())
+        .child(Cut::Tail.text(label).font(font).color(if read_only { c.ink_muted } else { color }).max_lines(1).min_w(0.0).shrink())
         .children(marker.map(|m| el().size(6.0, 6.0).radius(radius::FULL).fill(m)))
         .child(spacer())
         .children(count)
@@ -584,7 +572,7 @@ fn tree(s: &State, e: &RuleEditor, c: &Colors) -> El {
         },
         tree_row,
     );
-    let list = col().key("rule-tree").grow(1.0).min_h(0.0).px(radius::SHEET_INSET).scroll(ScrollSpec { stick_bottom: false }).child(glide(List::RuleEditor, hover, space::ROW_H, count, [rows], c));
+    let list = crate::shell::chrome::scrolled(col().key("rule-tree").grow(1.0).min_h(0.0).px(radius::SHEET_INSET)).child(glide(List::RuleEditor, hover, space::ROW_H, count, [rows], c));
     let can_add = match e.selected {
         Some(Target::Node(TreeNode { panel: Some(panel), .. })) => !is_read_only(panel),
         Some(Target::Rule(id)) => e.tree.rule(id).is_some_and(|rule| !is_read_only(rule.panel_type)),
@@ -611,24 +599,14 @@ fn tree(s: &State, e: &RuleEditor, c: &Colors) -> El {
     col().grow(1.0).min_h(0.0).child(row().px(12.0).pb(8.0).child(filter)).child(list).child(actions)
 }
 
-fn blocked_reason(e: &RuleEditor) -> Option<String> {
-    let draft = e.draft()?;
-    if draft.name.text.trim().is_empty() {
-        return Some("Enter a rule name.".to_owned());
-    }
-    if let Fields::Numeric { value, .. } = &draft.fields {
-        let (number, valid) = wx_to_double(&value.text);
-        if valid && number == 0.0 {
-            return Some("Enter a value above 0 mm.".to_owned());
-        }
-    }
-    None
+fn problem(s: &State, e: &RuleEditor, d: &Draft) -> Option<Problem> {
+    let unique = e.tree.validate_rule_name(d.id, &d.name.text);
+    d.problem(unique, &e.tree.rule(d.id)?.data, super::board(s)?, e.units)
 }
 
 fn close_or_dismiss_prompt(s: &mut State) {
-    if let Some(e) = s.rule_editor.as_mut()
-        && e.prompt.take().is_some()
-    {
+    if s.rule_editor.as_ref().is_some_and(|e| e.help) {
+        s.close_rule_syntax_pane();
         return;
     }
     s.close_rule_editor();
@@ -639,6 +617,16 @@ fn dismiss_prompt(s: &mut State) {
 }
 
 fn answer_yes(s: &mut State) {
+    if let Some(e) = s.rule_editor.as_ref()
+        && let Some(board) = super::board(s)
+        && let Some(id) = e.drafts.values().filter(|d| d.edited).find_map(|d| {
+            d.problem(true, &e.tree.rule(d.id)?.data, board, e.units).map(|_| d.id)
+        })
+    {
+        dismiss_prompt(s);
+        s.select_rule_target(Some(Target::Rule(id)));
+        return;
+    }
     s.answer_unsaved(true);
 }
 
@@ -659,8 +647,8 @@ fn prompt(s: &State, p: &Prompt, window: [f32; 2]) -> El {
             (
                 "Save Changes?",
                 format!("The following rules have unsaved changes:\n\n{list}\nDo you want to save your changes?"),
-                vec![dialog_shell::Action::new("rule-prompt-no", "No", |s: &mut State, _tx| s.answer_unsaved(false))],
-                dialog_shell::Primary::Ready { key: "rule-prompt-yes".to_owned(), label: "Yes".to_owned(), press: answer_yes },
+                vec![dialog_shell::Action::new("rule-prompt-no", "Discard changes", |s: &mut State, _tx| s.answer_unsaved(false)).danger()],
+                dialog_shell::Primary::Ready { key: "rule-prompt-yes".to_owned(), label: "Save changes".to_owned(), press: answer_yes },
             )
         }
     };
@@ -689,10 +677,12 @@ fn prompt(s: &State, p: &Prompt, window: [f32; 2]) -> El {
 }
 
 pub fn view(s: &State, e: &RuleEditor, window: [f32; 2]) -> El {
+    if let Some(p) = &e.prompt { return prompt(s, p, window); }
     let c = &s.theme.c;
     let mut layer = Vec::new();
+    let problem = e.draft().and_then(|d| problem(s, e, d));
     let content = match (e.selected, e.draft()) {
-        (Some(Target::Rule(_)), Some(d)) => rule_panel(s, e, d, &mut layer),
+        (Some(Target::Rule(_)), Some(d)) => rule_panel(s, e, d, &mut layer, problem.as_ref()),
         (Some(Target::Node(node)), _) => group_panel(s, e, Some(node)),
         _ => group_panel(s, e, None),
     };
@@ -705,23 +695,25 @@ pub fn view(s: &State, e: &RuleEditor, window: [f32; 2]) -> El {
         .child(tree(s, e, c));
     let body = col()
         .key("rule-body")
+        .scroll_x()
+        .scroll_edge_fade(step::S2)
         .grow(1.0)
         .min_w(0.0)
         .min_h(0.0)
         .h_full()
         .child(
-            col()
+            crate::shell::chrome::scrolled(col()
                 .key("rule-scroll")
-                .grow(1.0)
+                .w((w - tree_w).max(dialog_shell::MIN_WIDTH))
+                .h_full()
                 .min_h(0.0)
                 .px(24.0)
                 .pt(20.0)
                 .pb(24.0)
-                .scroll(ScrollSpec { stick_bottom: false })
-                .scroll_edge_fade(24.0)
+                )
                 .child(content),
         );
-    let panes = row().w_full().h_full().min_h(0.0).child(side).child(body);
+    let panes = row().w_full().h_full().min_h(0.0).children((!e.help || w >= WIDTH).then_some(side)).child(body).children(e.help.then(|| crate::syntax_help::pane(s, crate::syntax_help::Document::DrcRules, State::close_rule_syntax_pane)));
     let spec = dialog_shell::Spec {
         key: "rule-editor",
         scrim: "rule-editor-scrim",
@@ -729,7 +721,7 @@ pub fn view(s: &State, e: &RuleEditor, window: [f32; 2]) -> El {
         role: "dialog",
         title: TITLE.to_owned(),
         subject: None,
-        width: dialog_shell::Width::Fixed(WIDTH),
+        width: crate::syntax_help::width(WIDTH, e.help),
         height_hint: Some(HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H),
         top: None,
         click_outside: false,
@@ -750,7 +742,7 @@ pub fn view(s: &State, e: &RuleEditor, window: [f32; 2]) -> El {
         (None, None) => (None, false, false),
     };
     let can_save = e.draft().is_some_and(|d| !d.read_only && (d.edited || e.tree.rule(d.id).is_some_and(|r| r.data.base.is_new)));
-    let primary = if let Some(reason) = blocked_reason(e) {
+    let primary = if let Some(reason) = problem.as_ref().map(Problem::reason) {
         dialog_shell::Primary::Blocked { key: "rule-save".to_owned(), label: "Save".to_owned(), reason }
     } else if !can_save {
         dialog_shell::Primary::Blocked { key: "rule-save".to_owned(), label: "Save".to_owned(), reason: String::new() }
@@ -779,5 +771,4 @@ pub fn view(s: &State, e: &RuleEditor, window: [f32; 2]) -> El {
     };
     dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(panes), footer)
         .children(layer)
-        .children(e.prompt.as_ref().map(|p| prompt(s, p, window)))
 }

@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 pcb_calculator/calculator_panels/panel_galvanic_corrosion.cpp.
 
+use crate::shell::chrome::Cut;
 use kelvin_engine::core::Engine;
 use kelvin_engine::settings::pcb_calculator_settings::PcbCalculatorSettings;
 use rune::{El, col, row, text};
@@ -92,11 +93,11 @@ fn matrix(s: &State, form: &Form) -> El {
     let mut grid = col().gap(1.0);
     let mut header = row().gap(1.0).child(row().w(LABEL_W).h(CELL_H));
     for column in 0..ENTRY_COUNT {
-        header = header.child(row().w(CELL_W).h(CELL_H * 2.0).items_center().child(text(label(form, column)).font(ty::MICRO).color(c.ink_muted).truncate().help(label(form, column))));
+        header = header.child(row().w(CELL_W).h(CELL_H * 2.0).items_center().child(Cut::Middle.text(label(form, column)).font(ty::MICRO).color(c.ink_muted)));
     }
     grid = grid.child(header);
     for entry in 0..ENTRY_COUNT {
-        let mut line = row().gap(1.0).child(row().w(LABEL_W).h(CELL_H).px(8.0).items_center().justify_end().child(text(label(form, entry)).font(ty::LABEL).color(c.ink_muted).truncate()));
+        let mut line = row().gap(1.0).child(row().w(LABEL_W).h(CELL_H).px(8.0).items_center().justify_end().child(Cut::Middle.text(label(form, entry)).font(ty::LABEL).color(c.ink_muted)));
         for column in 0..ENTRY_COUNT {
             let mut parts = form.note_text(entry * ENTRY_COUNT + column).split('|');
             let (value, verdict, shade) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""), parts.next().and_then(|p| p.parse().ok()).unwrap_or(0));
@@ -106,7 +107,7 @@ fn matrix(s: &State, form: &Form) -> El {
         grid = grid.child(line);
     }
     let height = CELL_H * 2.0 + 1.0 + (CELL_H + 1.0) * ENTRY_COUNT as f32 + 12.0;
-    col().scroll_x().w_full().child(grid.h(height))
+    col().scroll_x().scroll_edge_fade(24.0).w_full().child(grid.h(height))
 }
 
 fn view(s: &State, calculator: &Calculator, form: &Form) -> El {

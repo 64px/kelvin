@@ -27,6 +27,7 @@ pub struct Draft {
     pub row: Option<String>,
     pub ids: Vec<Kiid>,
     pub field: TextEdit,
+    pub display: Option<properties::Display>,
     pub error: Option<String>,
     pub popup: Option<Popup>,
 }
@@ -106,13 +107,19 @@ impl State {
         self.send(tx)
     }
 
-    fn write_field(&mut self, name: &str, ids: &[Kiid], text: &str) -> Result<(), String> {
+    pub(in crate::shell) fn write_field(&mut self, name: &str, ids: &[Kiid], text: &str) -> Result<(), String> {
         if self.inspected(name).is_some_and(|p| p.value == PropValue::Text(text.to_owned())) {
             return Ok(());
         }
         let escaped = escape_string(text, EscapeContext::QuotedStr);
         let calls = ids.iter().map(|id| Call { command: "field.set".into(), args: json!({ "id": id.to_string(), "field": name, "text": escaped }) }).collect();
-        self.send(Transaction { label: LABEL.into(), author: Author::Human, calls })
+        self.send(Transaction { label: LABEL.into(), author: Author::Human, calls })?;
+        if name == "Footprint" {
+            for &id in ids {
+                super::super::footprint_offer::offer_for_symbol(self, id, text);
+            }
+        }
+        Ok(())
     }
 
     fn is_pin_row(&self, ids: &[Kiid]) -> bool {
@@ -238,12 +245,17 @@ impl State {
                 let text = if self.is_pin_row(&ids) {
                     match &p.value {
                         PropValue::Text(text) => text.clone(),
-                        PropValue::Distance { iu, .. } => value::field_text(&PIN_TEXT_SIZE, &Value::Int(*iu as i32), self.doc_kind()),
+                        PropValue::Distance { iu, .. } => {
+                            self.ui.inspect.display = Some(PIN_TEXT_SIZE.display);
+                            value::field_text(&PIN_TEXT_SIZE, &Value::Int(*iu as i32), self.doc_kind())
+                        }
                         _ => String::new(),
                     }
                 } else {
-                    match self.front_value(&p.name) {
-                        Some(v) if p.value != PropValue::Mixed => props_text(self, &p.name, &v),
+                    let prop = self.picked(&ids).first().and_then(|front| properties::find_for(&front.cx(), &front.item, name)).map(|listed| listed.prop);
+                    self.ui.inspect.display = prop.map(|p| p.display);
+                    match (prop, self.front_value(name)) {
+                        (Some(prop), Some(v)) if p.value != PropValue::Mixed => value::field_text(prop, &v, self.doc_kind()),
                         _ => String::new(),
                     }
                 };
@@ -343,7 +355,10 @@ impl State {
             return Vec::new();
         }
         let Some(sel) = &self.doc.selection else { return Vec::new() };
-        sel.groups.iter().flat_map(|g| &g.props).filter(|p| !matches!(p.edit, Edit::ReadOnly(_))).map(|p| p.name.clone()).collect()
+        super::entries(self, sel).filter_map(|entry| match entry {
+            super::Entry::Prop(p) if !matches!(p.edit, Edit::ReadOnly(_)) => Some(p.name.clone()),
+            _ => None,
+        }).collect()
     }
 
     pub fn travel(&mut self, from: &str, forward: bool, tx: &mut Tx) -> bool {
@@ -385,14 +400,5 @@ impl State {
         }
         self.commit_edit(tx);
         true
-    }
-}
-
-fn props_text(s: &State, name: &str, value: &Value) -> String {
-    let picked = s.picked(&s.ui.inspect.ids);
-    let Some(front) = picked.first() else { return String::new() };
-    match properties::find_for(&front.cx(), &front.item, name) {
-        Some(listed) => value::field_text(listed.prop, value, s.doc_kind()),
-        None => String::new(),
     }
 }

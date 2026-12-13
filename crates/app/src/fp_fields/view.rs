@@ -1,8 +1,9 @@
 // Port of KiCad 10.0.8 pcbnew/dialogs/dialog_footprint_properties_fp_editor_base.cpp (the Fields page): the grid of fields and its buttons in Kelvin's look.
 
+use crate::shell::chrome::Cut;
 use std::borrow::Cow;
 
-use rune::{Cursor, El, GrowthSpec, Key, KeyEvent, ScrollSpec, Tx, col, el, row, spacer, text, text_input};
+use rune::{Cursor, El, GrowthSpec, Key, KeyEvent, Tx, col, el, row, spacer, text, text_input};
 use super::{COLUMNS, FpFields, Kind, ORIENTATION, cell_key, pick, row_key, table};
 use crate::shell::State;
 use crate::shell::dialog_shell;
@@ -136,7 +137,7 @@ fn grid_key(_: &State, at: usize) -> Cow<'_, str> {
 
 fn header(c: &Colors) -> El {
     let heads = COLUMNS.iter().enumerate().map(|(at, column)| {
-        sized(row().h(GRID_HEAD_H).px(space::ROW_PAD).items_center().child(text(column.label).font(ty::LABEL_STRONG).color(c.ink).truncate()), at)
+        sized(row().h(GRID_HEAD_H).px(space::ROW_PAD).items_center().child(Cut::Middle.text(column.label).font(ty::LABEL_STRONG).color(c.ink)), at)
     });
     row().h(GRID_HEAD_H).px(8.0).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.edge).children(heads)
 }
@@ -152,7 +153,7 @@ fn grid(t: &FpFields, c: &Colors) -> El {
             .child(text("Add Field puts the first one in.").font(ty::LABEL).color(c.ink_muted));
     }
     let rows = col().key("fpf-rows").growth(GrowthSpec::default()).virtual_rows(count, ROW_H, grid_key, grid_row);
-    col().grow(1.0).min_h(0.0).child(header(c)).child(col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(rows))
+    col().grow(1.0).min_h(0.0).child(header(c)).child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(rows))
 }
 
 fn summary(t: &FpFields, c: &Colors) -> El {
@@ -163,7 +164,7 @@ fn summary(t: &FpFields, c: &Colors) -> El {
         .gap(24.0)
         .items_center()
         .border_sides([0.0, 0.0, 0.5, 0.0], c.rule)
-        .child(text(format!("The first {mandatory} fields are mandatory and keep their names.")).font(ty::LABEL).color(c.ink_muted).truncate())
+        .child(Cut::Tail.text(format!("The first {mandatory} fields are mandatory and keep their names.")).font(ty::LABEL).color(c.ink))
         .child(spacer())
         .child(text(format!("Lengths in {}, orientation in degrees", t.length_unit())).font(ty::LABEL).color(c.ink_muted))
 }
@@ -197,7 +198,7 @@ pub fn view(s: &State, t: &FpFields, window: [f32; 2]) -> El {
             dialog_shell::Action::new("fpf-delete", "Delete Field", |s: &mut State, _tx| s.fp_fields_delete()),
         ],
         cancel: Some(("Cancel", State::close_fp_fields)),
-        primary: dialog_shell::Primary::Ready { key: "fpf-ok".to_owned(), label: "OK".to_owned(), press: State::fp_fields_ok },
+        primary: dialog_shell::Primary::Ready { key: "fpf-ok".to_owned(), label: "Save field changes".to_owned(), press: State::fp_fields_ok },
     };
     dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer).children(pick::view(s, t))
 }

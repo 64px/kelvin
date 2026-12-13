@@ -3,10 +3,10 @@
 
 use kelvin_engine::kiid::Kiid;
 use kelvin_app::canvas::CANVAS_MARK;
-use rune::{Color, Cursor, El, ScrollSpec, TextEdit, col, edit_access, el, row, spacer, text, text_input};
+use rune::{Color, Cursor, El, TextEdit, col, edit_access, el, row, spacer, text, text_input};
 use serde_json::{Value, json};
 
-use super::chrome::{face, group_label, icon_button, panel};
+use super::chrome::{Cut, face, group_label, icon_button, panel};
 use super::keymap::Action;
 use super::palette;
 use super::{PREVIEW, State, View, icons, tools};
@@ -233,7 +233,7 @@ fn block_row(s: &State, block: &Block, group: &str) -> El {
         .label(format!("Design block {}", block.name))
         .on_press(move |s: &mut State| select(s, &id))
         .on_double_press(move |s: &mut State| double_press(s, &placed))
-        .child(text(block.name.clone()).font(if lit { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).truncate().min_w(0.0).grow(1.0))
+        .child(Cut::Middle.text(block.name.clone()).font(if lit { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).min_w(0.0).grow(1.0))
 }
 
 fn double_press(s: &mut State, id: &str) {
@@ -264,13 +264,13 @@ fn tree(s: &State, panel: &Panel) -> El {
         list = list.child(group_label(c, &format!("{library} \u{b7} {}", mine.len()))).children(mine.into_iter().map(|block| block_row(s, block, "")));
     }
     let note = match (panel.libraries.is_empty(), shown.is_empty(), filtering) {
-        (true, _, _) => Some("No design block library is set up. New library creates one.".to_owned()),
+        (true, _, _) => Some("No design block library exists yet.".to_owned()),
         (false, true, true) => Some(format!("No design block matches \u{201c}{}\u{201d}.", panel.filter.text.trim())),
         (false, true, false) => Some("The libraries hold no design block. Save a sheet or a selection as one.".to_owned()),
         _ => None,
     };
     list = list.children(note.map(|note| col().px(12.0).py(8.0).child(text(note).font(ty::LABEL).color(c.ink_muted).wrap())));
-    list.max_h(space::ROW_H * VISIBLE_ROWS + 40.0).scroll(ScrollSpec { stick_bottom: false })
+    crate::shell::chrome::scrolled(list.max_h(space::ROW_H * VISIBLE_ROWS + 40.0))
 }
 
 fn detail(s: &State, panel: &Panel) -> Option<El> {
@@ -313,53 +313,69 @@ fn button(s: &State, key: &str, label: &str, enabled: bool, press: impl Fn(&mut 
 
 fn sized_button(s: &State, key: &str, label: &str, enabled: bool, width: f32, press: impl Fn(&mut State) + 'static) -> El {
     let button = super::chrome::button_if(&s.theme.kit, format!("design-blocks-{key}"), label, super::chrome::Weight::Secondary, enabled).w(width);
-    if enabled { button.on_press(move |s: &mut State| press(s)) } else { button.help(why_not(key)) }
+    if enabled { button.on_press(move |s: &mut State| press(s)) } else { button.help(why_not(s, key)) }
 }
 
-fn why_not(key: &str) -> &'static str {
+fn why_not(s: &State, key: &str) -> &'static str {
     match key {
-        "place" | "place-sheet" => "Choose a design block that has a layout for this view.",
+        "place" => "Choose a design block that has a layout for this view.",
+        "place-sheet" if s.ui.view == View::Board => "Place as sheet works on the schematic.",
+        "place-sheet" => "Choose a design block that has a schematic.",
         "place-linked" | "save-linked" => "Select a group that is linked to a design block.",
+        "save-selection" if s.design_blocks.as_ref().is_some_and(|panel| panel.libraries.is_empty()) => "Create a design block library first.",
         "save-selection" => "Select items on the canvas first.",
+        "save-sheet" | "save-board" => "Create a design block library first.",
         "update-selection" => "Choose a design block and select items first.",
         _ => "Choose a design block first.",
     }
 }
 
+pub(crate) fn create_library(s: &mut State) {
+    let path = s.engine.as_ref().and_then(|engine| engine.project.as_ref()).map(|project| project.dir().join("Blocks.kicad_blocks").to_string_lossy().into_owned()).unwrap_or_else(|| "Blocks.kicad_blocks".to_owned());
+    open_command(s, "design_block.create_library", &[("path", path)]);
+}
+
 fn actions(s: &State, panel: &Panel) -> El {
     let chosen = panel.block().is_some();
     let on_board = s.ui.view == View::Board;
+    let has_library = !panel.libraries.is_empty();
     let placeable = panel.block().is_some_and(|block| if on_board { block.has_board } else { block.has_schematic });
     let linked = linked_group(s).is_some();
     let selected = !s.shown_selection().is_empty();
     let pair = |left: El, right: El| row().gap(4.0).child(left).child(right);
+    let save_here = if on_board {
+        button(s, "save-board", "Save board", has_library, |s| save(s, "design_block.save_board"))
+    } else {
+        button(s, "save-sheet", "Save sheet", has_library, |s| save(s, "design_block.save_sheet"))
+    };
+    let update_here = if on_board {
+        sized_button(s, "update-board", "Update from board", chosen, WIDE_W, |s| update(s, "design_block.update_from_board"))
+    } else {
+        sized_button(s, "update-sheet", "Update from current sheet", chosen, WIDE_W, |s| update(s, "design_block.update_from_sheet"))
+    };
+    let place_sheet = button(s, "place-sheet", "Place as sheet", !on_board && placeable, |s| place(s, true));
+    let library_button = if has_library {
+        sized_button(s, "new-library", "New library", true, WIDE_W, |s| open_command(s, "design_block.create_library", &[]))
+    } else {
+        super::chrome::button_if(&s.theme.kit, "design-blocks-new-library", "Create library\u{2026}", super::chrome::Weight::Primary, true).w(WIDE_W).on_press(|s: &mut State| create_library(s))
+    };
     col()
         .key("design-block-actions")
         .padding(8.0)
         .gap(4.0)
         .border_sides([0.5, 0.0, 0.0, 0.0], s.theme.c.rule)
-        .children(if on_board {
-            vec![
-                pair(button(s, "place", "Place", placeable, |s| place(s, false)), button(s, "place-linked", "Place linked", linked, place_linked)),
-                pair(button(s, "save-board", "Save board", true, |s| save(s, "design_block.save_board")), button(s, "save-selection", "Save selection", selected, |s| save(s, "design_block.save_selection"))),
-                sized_button(s, "update-board", "Update from board", chosen, WIDE_W, |s| update(s, "design_block.update_from_board")),
-                sized_button(s, "update-selection", "Update from selection", chosen && selected, WIDE_W, |s| update(s, "design_block.update_from_selection")),
-                sized_button(s, "save-linked", "Save group to its linked block", linked, WIDE_W, save_to_linked),
-            ]
-        } else {
-            vec![
-                pair(button(s, "place", "Place", placeable, |s| place(s, false)), button(s, "place-sheet", "Place as sheet", placeable, |s| place(s, true))),
-                sized_button(s, "place-linked", "Place linked", linked, WIDE_W, place_linked),
-                pair(button(s, "save-sheet", "Save sheet", true, |s| save(s, "design_block.save_sheet")), button(s, "save-selection", "Save selection", selected, |s| save(s, "design_block.save_selection"))),
-                sized_button(s, "update-sheet", "Update from current sheet", chosen, WIDE_W, |s| update(s, "design_block.update_from_sheet")),
-                sized_button(s, "update-selection", "Update from selection", chosen && selected, WIDE_W, |s| update(s, "design_block.update_from_selection")),
-            ]
-        })
+        .children((!has_library).then(|| text("Create a design block library to save a block.").font(ty::LABEL).color(s.theme.c.ink_muted)))
+        .child(pair(button(s, "place", "Place", placeable, |s| place(s, false)), place_sheet))
+        .child(pair(button(s, "place-linked", "Place linked", linked, place_linked), save_here))
+        .child(pair(button(s, "save-selection", "Save selection", has_library && selected, |s| save(s, "design_block.save_selection")), button(s, "properties", "Properties", chosen, properties)))
+        .child(update_here)
+        .child(sized_button(s, "update-selection", "Update from selection", chosen && selected, WIDE_W, |s| update(s, "design_block.update_from_selection")))
+        .child(sized_button(s, "save-linked", "Save group to its linked block", linked, WIDE_W, save_to_linked))
         .child(pair(
-            button(s, "properties", "Properties", chosen, properties),
             button(s, "delete", "Delete", chosen, |s| act_on_block(s, "design_block.delete")),
+            el().w(BUTTON_W),
         ))
-        .child(sized_button(s, "new-library", "New library", true, WIDE_W, |s| open_command(s, "design_block.create_library", &[])))
+        .child(library_button)
 }
 
 pub fn view(s: &State) -> Option<El> {

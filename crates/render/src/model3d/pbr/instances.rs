@@ -1,7 +1,7 @@
 use std::ops::Range;
 
 use bytemuck::{Pod, Zeroable};
-use kelvin_engine::pcb::footprint::Footprint;
+use kelvin_engine::pcb::footprint::{Footprint, Model3d};
 use kelvin_engine::pcb::model3d::viewer::board_adapter::BoardAdapter;
 
 use super::super::glm::{self, Mat4};
@@ -57,6 +57,40 @@ fn grow(min: &mut [f32; 3], max: &mut [f32; 3], world: &Mat4, low: [f32; 3], hig
     }
 }
 
+fn model_world(fp_matrix: &Mat4, model: &Model3d) -> Mat4 {
+    let [offset, rotation, scale] = [model.offset, model.rotation, model.scale].map(|v| v.map(|x| x as f32));
+    let mut mtx = glm::translation(offset);
+    mtx = glm::rotate(&mtx, radians(-rotation[2]), [0.0, 0.0, 1.0]);
+    mtx = glm::rotate(&mtx, radians(-rotation[1]), [0.0, 1.0, 0.0]);
+    mtx = glm::rotate(&mtx, radians(-rotation[0]), [1.0, 0.0, 0.0]);
+    mtx = glm::scale_matrix(&mtx, scale);
+    glm::mul(fp_matrix, &mtx)
+}
+
+pub fn model_bounds(adapter: &BoardAdapter, scene: &StudioScene) -> Option<([f32; 3], [f32; 3])> {
+    let mut min = [f32::INFINITY; 3];
+    let mut max = [f32::NEG_INFINITY; 3];
+    let mut any = false;
+    for footprint in adapter.board.footprints.iter() {
+        if footprint.models.is_empty() || !adapter.is_footprint_shown(footprint) {
+            continue;
+        }
+        let fp_matrix = footprint_matrix(adapter, footprint);
+        for model in footprint.models.iter().filter(|model| model.show && !model.filename.is_empty()) {
+            let Some(&mesh) = scene.mesh_of.get(&model.filename) else { continue };
+            if model.opacity <= f64::from(f32::EPSILON) {
+                continue;
+            }
+            let info = &scene.meshes[mesh];
+            if info.bbox_min[0] <= info.bbox_max[0] {
+                any = true;
+                grow(&mut min, &mut max, &model_world(&fp_matrix, model), info.bbox_min, info.bbox_max);
+            }
+        }
+    }
+    any.then_some((min, max))
+}
+
 pub fn instances(adapter: &BoardAdapter, scene: &StudioScene, highlighted: &[usize]) -> Instances {
     let mut per_mesh: Vec<[Vec<Instance>; 2]> = vec![[Vec::new(), Vec::new()]; scene.meshes.len()];
     let mut bounds_min = scene.bounds_min;
@@ -72,13 +106,7 @@ pub fn instances(adapter: &BoardAdapter, scene: &StudioScene, highlighted: &[usi
             if model.opacity <= f64::from(f32::EPSILON) {
                 continue;
             }
-            let [offset, rotation, scale] = [model.offset, model.rotation, model.scale].map(|v| v.map(|x| x as f32));
-            let mut mtx = glm::translation(offset);
-            mtx = glm::rotate(&mtx, radians(-rotation[2]), [0.0, 0.0, 1.0]);
-            mtx = glm::rotate(&mtx, radians(-rotation[1]), [0.0, 1.0, 0.0]);
-            mtx = glm::rotate(&mtx, radians(-rotation[0]), [1.0, 0.0, 0.0]);
-            mtx = glm::scale_matrix(&mtx, scale);
-            let world = glm::mul(&fp_matrix, &mtx);
+            let world = model_world(&fp_matrix, model);
             let info = &scene.meshes[mesh];
             if info.bbox_min[0] <= info.bbox_max[0] {
                 grow(&mut bounds_min, &mut bounds_max, &world, info.bbox_min, info.bbox_max);

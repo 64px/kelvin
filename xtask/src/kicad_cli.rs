@@ -9,8 +9,10 @@ const SOURCES_THAT_NAME_THE_PROGRAM: [&str; 4] = [
     "tools/release/macos.sh",
 ];
 
+pub const PROGRAM_ENV: &str = "KICAD_CLI";
+
 fn program() -> PathBuf {
-    PathBuf::from(env::var("KICAD_CLI").expect("KICAD_CLI is set in .cargo/config.toml"))
+    PathBuf::from(env::var(PROGRAM_ENV).expect("KICAD_CLI is set in .cargo/config.toml"))
 }
 
 pub fn install() -> PathBuf {
@@ -20,7 +22,7 @@ pub fn install() -> PathBuf {
 pub fn use_local_install() {
     const MAC: &str = "/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli";
     if cfg!(target_os = "macos") && !program().is_file() && Path::new(MAC).is_file() {
-        unsafe { env::set_var("KICAD_CLI", MAC) };
+        unsafe { env::set_var(PROGRAM_ENV, MAC) };
     }
     println!("scenes: env KICAD_CLI={}", program().display());
 }

@@ -262,6 +262,7 @@ impl Engine {
             return Err(Stale);
         }
         let mut draft = parked.draft;
+        draft.run = self.agent_run;
         if !draft.pickers.is_empty() {
             draft.pickers = self.put_back(std::mem::take(&mut draft.pickers));
             let diff = self.diff(&draft.pickers);

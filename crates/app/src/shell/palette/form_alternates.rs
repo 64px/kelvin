@@ -1,10 +1,11 @@
 // Port of KiCad 10.0.8 eeschema/dialogs/dialog_pin_properties.cpp (the grid of alternate pin functions: Add, Delete, the name, the electrical type and the graphic style of each row).
 
+use crate::shell::chrome::Cut;
 use rune::{Color, Cursor, El, col, el, row, text};
 use serde_json::{Value, json};
 
 use super::super::{State, parts};
-use super::form::{Form, changed, dialog_row};
+use super::form::{Form, changed, dialog_label_w, dialog_row};
 use crate::dialogs::Dialog;
 use crate::dialogs::sch::pin_properties::{shape_label, type_label};
 use crate::theme::{Colors, motion, radius, text as ty};
@@ -103,7 +104,7 @@ fn line(at: usize, alternate: &Alternate, selected: bool, c: &Colors) -> El {
         .label(format!("Alternate {name}"))
         .motion(motion::FAST)
         .on_press(move |s: &mut State| select(s, at))
-        .child(text(name.to_owned()).font(ty::LABEL).color(if alternate.name.is_empty() { c.ink_muted } else { c.ink }).truncate().grow(1.0).min_w(0.0))
+        .child(Cut::Middle.text(name.to_owned()).font(ty::LABEL).color(if alternate.name.is_empty() { c.ink_muted } else { c.ink }).grow(1.0).min_w(0.0))
         .child(text(type_label(&alternate.kind)).font(ty::LABEL).color(c.ink_muted).w(KIND_W))
         .child(text(shape_label(&alternate.shape)).font(ty::LABEL).color(c.ink_muted).w(KIND_W))
 }
@@ -125,7 +126,8 @@ pub fn section(form: &Form, dialog: &Dialog, t: &crate::theme::Theme) -> Option<
         .gap(8.0)
         .child(button("alt-add", "Add alternate", true, &t.kit).on_press(add))
         .child(if draft.selected.is_some() { button("alt-delete", "Delete alternate", true, &t.kit).on_press(delete) } else { button("alt-delete", "Delete alternate", false, &t.kit) });
-    let editors = dialog.controls.iter().enumerate().filter(|(_, control)| control.section == SECTION && (dialog.shown)(&values, control.def.name)).map(|(at, control)| dialog_row(form, at, control.help, control.beside, control.browse, t));
+    let label_w = dialog_label_w(dialog, form);
+    let editors = dialog.controls.iter().enumerate().filter(|(_, control)| control.section == SECTION && (dialog.shown)(&values, control.def.name)).map(|(at, control)| dialog_row(form, at, control.help, control.beside, control.browse, t, label_w));
     Some(col().key("alternates").gap(crate::theme::step::S1H).w_full().child(parts::section_heading(c, SECTION).pt(crate::theme::step::S1H)).child(head).child(el().radius(radius::ROW).w_full().child(col().w_full().children(rows))).children(empty).child(buttons).children(editors))
 }
 

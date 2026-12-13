@@ -48,6 +48,34 @@ fn typed(s: &mut State, label: &str, text: &str) {
 }
 
 #[test]
+fn the_grid_selected_on_the_rail_survives_edit_save_and_a_fresh_pcbnew_file_load() {
+    let dir = crate::test_ref::scratch("preferences-current-grid");
+    let mut s = State::blank();
+    assert_eq!(s.grid(), 500_000);
+    s.grid_preset(16);
+    s.edit_grids();
+    assert_eq!(s.preferences.as_ref().unwrap().current_grid(), 16);
+    s.grid_list_select(14);
+    s.grid_list_edit();
+    *super::grid_list::x_of(&mut s) = TextEdit::new("0.375 mm");
+    s.preferences_ok_in(Some(&dir));
+    assert_eq!(s.grid(), 375_000);
+    let mut saved = super::new_pcbnew_settings();
+    saved.load_from_file(Some(&dir)).unwrap();
+    assert_eq!(saved.doc.get_json("window.grid.last_size"), Some(&Value::from(14)));
+    let mut fresh = State::blank();
+    *fresh.ui.pcbnew = saved.values;
+    fresh.load_editor_grids(None);
+    assert_eq!(fresh.grid(), 375_000);
+    fresh.edit_grids();
+    assert_eq!(fresh.preferences.as_ref().unwrap().current_grid(), 14);
+    fresh.grid_list_select(15);
+    fresh.close_preferences();
+    assert_eq!(fresh.grid(), 375_000);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn the_grid_list_adds_edits_moves_and_removes_grids_and_keeps_the_choices_on_their_grids() {
     let mut s = State::blank();
     s.open_preferences();
@@ -67,7 +95,7 @@ fn the_grid_list_adds_edits_moves_and_removes_grids_and_keeps_the_choices_on_the
     s.grid_form_ok();
     let added = list(&s);
     assert_eq!(added.len(), first.len() + 1);
-    assert_eq!(added[number(&s, "window.grid.last_size_idx") as usize], "Test: 0.7500 mm (29.53 mils)", "the new grid goes in at the current grid and becomes it");
+    assert_eq!(added[number(&s, "window.grid.last_size") as usize], "Test: 0.75 mm / 29.53 mils", "the new grid goes in at the current grid and becomes it");
     assert_eq!(added[number(&s, "window.grid.fast_grid_1") as usize], chosen, "Grid 1 stays on its grid");
     s.grid_list_add();
     crate::preferences::grid_list::x_of(&mut s).clone_from(&TextEdit::new("0.75"));
@@ -75,22 +103,22 @@ fn the_grid_list_adds_edits_moves_and_removes_grids_and_keeps_the_choices_on_the
     s.grid_form_ok();
     assert_eq!(s.preferences.as_ref().unwrap().grid_form.as_ref().unwrap().error.as_deref(), Some("Grid size '0.7500 mm' already exists."));
     s.grid_form_cancel();
-    let at = added.iter().position(|name| name == "Test: 0.7500 mm (29.53 mils)").unwrap();
+    let at = added.iter().position(|name| name == "Test: 0.75 mm / 29.53 mils").unwrap();
     s.grid_list_select(at);
     s.grid_list_edit();
     s.grid_form_linked();
     crate::preferences::grid_list::y_of(&mut s).clone_from(&TextEdit::new("1.5"));
     s.grid_form_ok();
-    assert_eq!(list(&s)[at], "Test: 0.7500 mm x 1.5000 mm (29.53 mils x 59.06 mils)");
+    assert_eq!(list(&s)[at], "Test: 0.75 mm x 1.5 mm / 29.53 mils x 59.06 mils");
     s.grid_list_move(false);
-    assert_eq!(list(&s)[at + 1], "Test: 0.7500 mm x 1.5000 mm (29.53 mils x 59.06 mils)");
+    assert_eq!(list(&s)[at + 1], "Test: 0.75 mm x 1.5 mm / 29.53 mils x 59.06 mils");
     s.grid_list_move(true);
     s.grid_list_move(false);
     assert_eq!(list(&s)[number(&s, "window.grid.fast_grid_1") as usize], chosen);
     s.grid_list_remove();
     assert_eq!(list(&s), first, "removing the new grid gives the first list back");
     assert_eq!(list(&s)[number(&s, "window.grid.fast_grid_1") as usize], chosen);
-    assert_eq!(number(&s, "window.grid.last_size_idx"), 0, "a choice on a removed grid falls back to the first grid");
+    assert_eq!(number(&s, "window.grid.last_size"), 0, "a choice on a removed grid falls back to the first grid");
 }
 
 
@@ -120,7 +148,7 @@ fn the_drawing_sheet_editor_grids_page_lists_adds_and_saves_grids_of_its_own_fil
     let page = PAGES.iter().position(|page| page.group == "Drawing Sheet Editor" && page.title == "Grids").expect("the page exists");
     s.preferences_page(page);
     let labels: Vec<_> = PAGES[page].rows.iter().filter_map(Row::label).collect();
-    assert_eq!(labels, ["Current grid", "Grid 1 (Alt+1)", "Grid 2 (Alt+2)", "Override the grid of text", "Text", "Override the grid of graphics", "Graphics"], "no wire, connected-item or via override: the frame is not a schematic or a board");
+    assert_eq!(labels, ["Current grid", "Grid 1", "Grid 2", "Override the grid of text", "Text", "Override the grid of graphics", "Graphics"], "no wire, connected-item or via override: the frame is not a schematic or a board");
     let list = |s: &State| s.preferences.as_ref().unwrap().grid_names(File::DrawingSheetEditor);
     let first = list(&s);
     assert!(!first.is_empty(), "the list has the grids of the file");
@@ -145,7 +173,8 @@ fn the_editing_options_of_the_schematic_editor_reach_the_written_eeschema_file()
     flips(&mut s, "Mouse drag performs Drag (G) operation", "input.drag_is_move", false);
     flips(&mut s, "Automatically start wires on unconnected pins", "drawing.auto_start_wires", true);
     flips(&mut s, "Allow unconstrained pin swaps", "input.allow_unconstrained_pin_swaps", true);
-    typed(&mut s, "Horizontal pitch", "150");
+    assert_eq!(s.preferences.as_ref().unwrap().units_of(File::Eeschema).short_name(), "mm");
+    typed(&mut s, "Horizontal pitch", "3.81");
     typed(&mut s, "Label increment", "3");
     let directory = crate::test_ref::scratch("editing-options");
     assert!(s.preferences.as_mut().unwrap().eeschema.save_to_file(Some(&directory), true));
@@ -156,7 +185,7 @@ fn the_editing_options_of_the_schematic_editor_reach_the_written_eeschema_file()
     assert_eq!(written["input"]["drag_is_move"], true);
     assert_eq!(written["drawing"]["auto_start_wires"], false, "the box starts on, so the flip turns it off");
     assert_eq!(written["input"]["allow_unconstrained_pin_swaps"], true);
-    assert_eq!(written["drawing"]["default_repeat_offset_x"], 150);
+    assert_eq!(written["drawing"]["default_repeat_offset_x"], 150, "3.81 mm is stored as 150 mils");
     assert_eq!(written["drawing"]["repeat_label_increment"], 3);
     let _ = std::fs::remove_dir_all(&directory);
 }

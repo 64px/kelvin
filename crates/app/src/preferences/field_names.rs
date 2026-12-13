@@ -1,14 +1,14 @@
 // Port of KiCad 10.0.8 eeschema/dialogs/panel_template_fieldnames.cpp (the global field name templates: the grid of Name, Visible and URL, Add, Move up, Move down, Delete, and the question about white space at the ends of a name when OK is pressed).
 
 use kelvin_engine::sch::field::{TemplateField, format_global_templates, parse_global_templates};
-use rune::{Color, El, Icon, TextEdit, col, row, text};
-use rune_kit::{Checkbox, IconButton, IconButtonVariant, TextInput};
+use rune::{Color, El, TextEdit, col, row, text};
+use rune_kit::{Checkbox, TextInput};
 use serde_json::Value;
 
 use super::pages::File;
 use super::{Preferences, panel};
 use crate::shell::confirm::{self, Icon as Mark, Reply};
-use crate::shell::{State, icons};
+use crate::shell::{State, chrome};
 use crate::theme::{Colors, radius, space, text as ty};
 
 pub const PATH: &str = "drawing.field_names";
@@ -112,7 +112,7 @@ impl State {
         let Some(at) = self.preferences.as_ref().and_then(|p| p.first_with_white_space()) else { return false };
         let name = panel(self).field_names.rows[at].name.text.clone();
         let message = format!("The field name '{name}' contains trailing and/or leading white space.");
-        let dialog = confirm::Dialog::of_kind(Mark::Warning, &message, "Warning", move |s, answer| {
+        let dialog = confirm::Dialog::of_kind(Mark::Warning, &message, "Spaces in field name", move |s, answer| {
             if let Some(p) = s.preferences.as_mut()
                 && let Some(row) = p.field_names.rows.get_mut(at)
             {
@@ -163,7 +163,10 @@ pub fn view(p: &Preferences, c: &Colors) -> El {
     });
     let empty = d.rows.is_empty().then(|| text("There is no global field name template.").font(ty::BODY).color(c.ink_muted).px(space::ROW_PAD));
     let at = d.selected.filter(|&at| at < d.rows.len());
-    let button = |glyph: &'static Icon, label: &'static str, enabled: bool, press: fn(&mut State)| IconButton::new(glyph).variant(IconButtonVariant::Ghost).label(label).disabled(!enabled).on_press(press).build(k);
+    let button = |label: &'static str, enabled: bool, press: fn(&mut State)| {
+        let button = chrome::button_if(k, format!("preferences-field-{label}"), label, chrome::Weight::Secondary, enabled).min_h(space::ROW_H);
+        if enabled { button.on_press(press) } else { button }
+    };
     col().gap(8.0)
         .child(text(TITLE).font(ty::LABEL_STRONG).color(c.ink).px(space::ROW_PAD))
         .children((!d.rows.is_empty()).then_some(header))
@@ -173,9 +176,9 @@ pub fn view(p: &Preferences, c: &Colors) -> El {
             row().px(space::ROW_PAD)
                 .pt(4.0)
                 .gap(4.0)
-                .child(button(&icons::ADD, "Add Field", true, |s| s.preferences_field_name_add()))
-                .child(button(&icons::MOVE_UP, "Move up", at.is_some_and(|at| at > 0), |s| s.preferences_field_name_move(true)))
-                .child(button(&icons::MOVE_DOWN, "Move down", at.is_some_and(|at| at + 1 < d.rows.len()), |s| s.preferences_field_name_move(false)))
-                .child(button(&icons::REMOVE, "Delete Field", at.is_some(), |s| s.preferences_field_name_delete())),
+                .child(button("Add", true, |s| s.preferences_field_name_add()))
+                .child(button("Move up", at.is_some_and(|at| at > 0), |s| s.preferences_field_name_move(true)))
+                .child(button("Move down", at.is_some_and(|at| at + 1 < d.rows.len()), |s| s.preferences_field_name_move(false)))
+                .child(button("Delete", at.is_some(), |s| s.preferences_field_name_delete())),
         )
 }

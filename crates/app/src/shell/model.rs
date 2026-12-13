@@ -7,9 +7,14 @@ use kelvin_engine::geom::V2;
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::pcb::board::Board;
 use kelvin_engine::project::project_file::NetSettings;
-use kelvin_engine::libeval::units::EdaUnits;
+use kelvin_engine::libeval::numeric::NumericEvaluator;
+use kelvin_engine::libeval::units::{EdaDataType, EdaUnits, PCB_IU_SCALE, from_user_unit};
+use kelvin_engine::properties::units::{message_text_from_value, string_from_value};
 use kelvin_engine::sch::connectivity::netclass::NetClasses;
 use std::collections::{BTreeMap, HashMap};
+use std::path::PathBuf;
+
+use super::State;
 use rune::{Key, KeyEvent};
 use serde_json::{Value, json};
 
@@ -53,6 +58,7 @@ pub enum PropValue {
 #[derive(Clone, Debug, PartialEq, Hash)]
 pub struct Property {
     pub name: String,
+    pub label: Option<String>,
     pub value: PropValue,
     pub edit: super::props::Edit,
 }
@@ -141,7 +147,17 @@ impl ItemAction {
 }
 
 #[derive(Clone, Debug, PartialEq, Hash)]
+pub struct SelectionMember {
+    pub id: Kiid,
+    pub kind: String,
+    pub reference: String,
+    pub value: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Hash)]
 pub struct Selection {
+    pub members: Vec<SelectionMember>,
+    pub remaining: usize,
     pub kind: String,
     pub reference: String,
     pub value: String,
@@ -194,7 +210,7 @@ pub struct NetEntry {
 
 impl NetEntry {
     pub fn label(&self) -> String {
-        kelvin_engine::sch::common::unescape_string(&self.name)
+        super::net_name::display_net(&self.name)
     }
 }
 
@@ -229,10 +245,19 @@ pub struct Proposal {
     pub files: usize,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentMode {
+    #[default]
+    Review,
+    ApplyThenReview,
+}
+
 #[derive(Clone, Debug, PartialEq, Hash, Default)]
 pub struct AgentStatus {
     pub session: Option<AgentSession>,
     pub proposal: Option<Proposal>,
+    pub mode: AgentMode,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -249,6 +274,10 @@ impl Units {
             Units::Mil => EdaUnits::Mils,
             Units::Inch => EdaUnits::Inch,
         }
+    }
+
+    pub fn to_nm(self, value: f64) -> i64 {
+        from_user_unit(&PCB_IU_SCALE, self.eda(), value).round() as i64
     }
 
     pub fn short_name(self) -> &'static str {
@@ -487,29 +516,112 @@ fn stackup_rank(id: LayerId) -> (u8, u8) {
     }
 }
 
-pub fn length(nm: i64, units: Units) -> (String, &'static str) {
-    use kelvin_engine::libeval::units::{EdaDataType, EdaUnits, PCB_IU_SCALE};
-    use kelvin_engine::properties::units::message_text_from_value;
-    let (eda, unit) = match units {
-        Units::Mm => (EdaUnits::Mm, "mm"),
-        Units::Mil => (EdaUnits::Mils, "mil"),
-        Units::Inch => (EdaUnits::Inch, "in"),
+pub(crate) fn delay_ps(raw: &str) -> Option<i64> {
+    let mut evaluator = NumericEvaluator::new(EdaUnits::Ps);
+    if !evaluator.process(raw) {
+        return None;
+    }
+    let value: f64 = evaluator.result().parse().ok()?;
+    value.is_finite().then(|| value.round() as i64)
+}
+
+pub(crate) fn length_nm(raw: &str, units: Units) -> Option<i64> {
+    let (eda, scale) = match units {
+        Units::Mm => (EdaUnits::Mm, 1e6),
+        Units::Mil => (EdaUnits::Mils, 25_400.0),
+        Units::Inch => (EdaUnits::Inch, 25_400_000.0),
     };
-    (message_text_from_value(&PCB_IU_SCALE, eda, nm as f64, false, EdaDataType::Distance), unit)
+    let mut evaluator = NumericEvaluator::new(eda);
+    if !evaluator.process(raw) {
+        return None;
+    }
+    let value: f64 = evaluator.result().parse().ok()?;
+    value.is_finite().then(|| (value * scale).round() as i64)
+}
+
+pub fn length(nm: i64, units: Units) -> (String, &'static str) {
+    (message_text_from_value(&PCB_IU_SCALE, units.eda(), nm as f64, false, EdaDataType::Distance), units.short_name())
 }
 
 pub fn field_length(nm: i64, units: Units) -> String {
-    use kelvin_engine::libeval::units::{EdaDataType, EdaUnits, PCB_IU_SCALE};
-    use kelvin_engine::properties::units::string_from_value;
-    let eda = match units {
-        Units::Mm => EdaUnits::Mm,
-        Units::Mil => EdaUnits::Mils,
-        Units::Inch => EdaUnits::Inch,
-    };
-    string_from_value(&PCB_IU_SCALE, eda, nm as f64, false, EdaDataType::Distance)
+    string_from_value(&PCB_IU_SCALE, units.eda(), nm as f64, false, EdaDataType::Distance)
 }
 
 pub fn length_text(nm: i64, units: Units) -> String {
     let (value, unit) = length(nm, units);
     format!("{value} {unit}")
+}
+
+impl State {
+    pub fn switch_project(&mut self, path: Option<PathBuf>) {
+        self.kill_plugin_processes();
+        let mut fresh = State::blank();
+        super::workspace::hand_app_to(self, &mut fresh);
+        *self = fresh;
+        let Some(path) = path else { return };
+        match self.waker.clone() {
+            Some(waker) => self.open_project(path, waker),
+            None => self.pending = Some(path),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum BoardChange {
+    None,
+    Items(Vec<Kiid>),
+    Whole,
+}
+
+impl BoardChange {
+    pub(super) fn and(self, other: BoardChange) -> BoardChange {
+        match (self, other) {
+            (BoardChange::None, other) | (other, BoardChange::None) => other,
+            (BoardChange::Items(mut ids), BoardChange::Items(more)) => {
+                ids.extend(more);
+                BoardChange::Items(ids)
+            }
+            _ => BoardChange::Whole,
+        }
+    }
+}
+
+pub fn area_unit(units: EdaUnits) -> &'static str {
+    match units {
+        EdaUnits::Inch => "in²",
+        EdaUnits::Mils => "mil²",
+        _ => "mm²",
+    }
+}
+
+pub fn angle_text(degrees: f64) -> String {
+    message_text_from_value(&PCB_IU_SCALE, EdaUnits::Degrees, degrees, true, EdaDataType::Unitless)
+}
+
+pub fn field_angle(degrees: f64) -> String {
+    string_from_value(&PCB_IU_SCALE, EdaUnits::Degrees, degrees, false, EdaDataType::Unitless)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Units, angle_text, field_angle, field_length, length_text};
+
+    #[test]
+    fn field_and_message_lengths_use_kicad_digits() {
+        assert_eq!(field_length(1_000_000, Units::Mm), "1");
+        assert_eq!(length_text(1_000_000, Units::Mm), "1.0000 mm");
+        assert_eq!(field_length(254_000, Units::Mil), "10");
+        assert_eq!(length_text(254_000, Units::Mil), "10.00 mil");
+        assert_eq!(field_length(0, Units::Mm), "0");
+        assert_eq!(length_text(25_400_000, Units::Inch), "1.0000 in");
+    }
+
+    #[test]
+    fn angle_text_uses_three_digits_and_the_degree_sign() {
+        assert_eq!(angle_text(90.0), "90.000\u{b0}");
+        assert_eq!(angle_text(45.5), "45.500\u{b0}");
+        assert_eq!(angle_text(-12.25), "-12.250\u{b0}");
+        assert_eq!(field_angle(90.0), "90");
+        assert_eq!(field_angle(45.5), "45.5");
+    }
 }

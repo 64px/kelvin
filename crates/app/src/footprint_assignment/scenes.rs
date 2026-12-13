@@ -18,6 +18,11 @@ pub fn filtered(s: &mut State) {
 
 pub fn assigned(s: &mut State) {
     open(s);
+    let current = s.assign.as_ref().and_then(|assign| assign.model.netlist.components.get(assign.cursor)).map(|component| component.fpid.format());
+    let other = s.assign.as_ref().and_then(|assign| assign.candidates.iter().position(|row| Some(&row.id) != current.as_ref()));
+    if let Some(at) = other {
+        s.fp_choose(at);
+    }
     s.fp_assign();
 }
 

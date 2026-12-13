@@ -1,5 +1,17 @@
 use super::*;
 
+pub fn pad(s: &mut State, state: &str) {
+    footprint_editor::scene(s, "open");
+    tools::pad_scene(s, state);
+}
+
+pub fn palette_commands(s: &mut State) {
+    s.set_view(View::Schematic);
+    s.ui.palette_open = true;
+    s.ui.query = TextEdit::new(">sheet");
+    s.ui.palette_index = 1;
+}
+
 fn two_plugins(s: &mut State) {
     let entry = |index: usize, name: &str| plugin_runner::Entry { index, name: name.to_owned(), category: String::new(), class_name: String::new(), description: String::new(), path: name.to_owned(), show_toolbar_button: true };
     s.plugins.entries = vec![entry(0, "Round Tracks"), entry(1, "Nudge R1")];
@@ -84,6 +96,7 @@ pub fn reference_image_point_editor(s: &mut State) {
     let image = s.last_added.first().copied();
     set_image_width_60mm(s, &png);
     s.set_selection(image.into_iter().collect());
+    s.ui.toasts.clear();
     let viewport = s.canvases[BOARD].viewport();
     s.canvases[BOARD].jump_to(([93_000_000.0, 52_000_000.0], viewport[0].max(1.0) / 80_000_000.0));
 }
@@ -247,6 +260,11 @@ pub fn language_german(s: &mut State) {
     s.ui.query = TextEdit::new("/Sprache");
 }
 
+pub fn dark(s: &mut State, stage: fn(&mut State)) {
+    stage(s);
+    s.show_appearance_of_app(crate::theme::Appearance::Cold);
+}
+
 pub fn panel_preview_dark(s: &mut State) {
     plugins::scenes::panel_preview(s);
     s.show_appearance_of_app(crate::theme::Appearance::Cold);
@@ -279,4 +297,195 @@ pub fn nets_scene(s: &mut State) {
     for name in hidden {
         s.toggle_net_ratsnest(&name);
     }
+}
+
+pub fn move_ratsnest_scene(s: &mut State) {
+    s.ui.view = View::Board;
+    s.engine_call(Call { command: "board.delete_items".into(), args: json!({ "tracks": true, "zones": true }) });
+    while s.connecting.is_some() {
+        s.take_connected();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    s.ui.toasts.clear();
+    tools::courtyard_scene(s);
+}
+
+pub fn net_row_colors(s: &mut State) {
+    s.set_view(View::Board);
+    s.appearance.tab = layers_panel::appearance::Tab::Nets;
+    let nets: Vec<i32> = s.doc.nets.iter().filter(|net| !net.name.is_empty()).map(|net| net.code).take(8).collect();
+    for (code, css) in nets.iter().zip(["rgb(230, 60, 60)", "rgb(60, 120, 240)", "rgb(60, 200, 120)", "rgb(240, 180, 40)"]) {
+        s.set_net_color(*code, css);
+    }
+    if let Some(power) = layers_panel::nets::class_names(s).iter().position(|name| name == "POWER") {
+        s.ui.layer_picker = Some(Box::new(inspector::color::Picker::new(kelvin_engine::settings::color4d::Color4d::from_string("rgb(190, 90, 220)"), kelvin_engine::settings::color4d::Color4d::UNSPECIFIED, inspector::color::Host::Class(power))));
+        s.apply_class_color();
+    }
+    s.appearance.net_color_mode = ratsnest::NetColorMode::All;
+    s.refresh_net_colors();
+    if let Some(&code) = nets.get(2) {
+        s.press_net_color(code);
+    }
+}
+
+pub fn paste_special(s: &mut State) {
+    let path = std::path::Path::new(crate::test_ref::demo("pic_programmer/pic_programmer.kicad_pro"));
+    let Ok(opened) = open::open(path, s.look(), None) else { return };
+    s.install(opened);
+    s.set_view(View::Board);
+    select_footprints(s, &["U1"]);
+    if let Some(text) = s.selection_text_at(None) {
+        s.open_paste_special(&text, None);
+    }
+}
+
+pub fn paste_carry(s: &mut State) {
+    s.ui.view = View::Board;
+    select_footprints(s, &["U1"]);
+    let reference = s.engine.as_ref().and_then(|engine| engine.design().pcb().footprints.iter().find(|footprint| footprint.reference() == "U1").map(|footprint| footprint.pos));
+    if let Some(text) = s.selection_text_at(reference) {
+        let [w, h] = s.canvases[BOARD].viewport();
+        let point = [(w * 0.65) as f32, (h * 0.6) as f32];
+        s.ui.pointer = Some(point);
+        s.paste_text(&text);
+        tools::moved(s, point, &mut Tx::default());
+    }
+}
+
+pub fn board_fields_scene(s: &mut State, edited: bool) {
+    select_footprints(s, &["U1"]);
+    crate::dialogs::open(s, &crate::dialogs::pcb::BOARD_FOOTPRINT_PROPERTIES);
+    s.open_board_fp_fields(&s.palette.form.as_ref().map(|form| form.ids.clone()).unwrap_or_default());
+    if edited && s.fp_fields.is_some() {
+        let mut tx = rune::Tx::default();
+        let rows = s.fp_fields.as_ref().map_or(0, |table| table.rows.len());
+        s.fp_fields_begin(1, 1, Some("74HC595"), &mut tx);
+        s.fp_fields_commit(0, 0, &mut tx);
+        s.fp_fields_add(&mut tx);
+        s.fp_fields_commit(0, 1, &mut tx);
+        s.fp_fields_begin(rows, 1, Some("Acme"), &mut tx);
+        s.fp_fields_commit(0, 0, &mut tx);
+        s.fp_fields_begin(rows, 3, None, &mut tx);
+    }
+}
+
+pub fn zone_scene(s: &mut State, hatched: bool) {
+    inspector::scene(s, "zone", false);
+    s.item_action(model::ItemAction::ZoneProperties);
+    if let Some(form) = s.palette.form.as_mut() {
+        if hatched {
+            form.choose("fill_mode", "hatched");
+            let dialog = form.dialog.expect("a dialog form");
+            (dialog.changed)(form, "fill_mode");
+        }
+        palette::form::check(s);
+    }
+}
+
+pub fn sch_table_properties(s: &mut State, help: bool) {
+    sheets::scene_inside(s, true);
+    s.item_action(model::ItemAction::TableProperties);
+    if help {
+        s.open_syntax_help(crate::syntax_help::Document::SchText);
+    }
+}
+
+pub fn database_settings_unreachable(s: &mut State) {
+    s.open_library_tables(kelvin_engine::library::LibraryKind::Symbol);
+    crate::database_settings::scenes::unreachable(s);
+}
+
+pub fn pcm_repositories(s: &mut State) {
+    crate::preferences::scenes::data_sources(s);
+    crate::pcm_dialog::scenes::repositories(s);
+}
+
+pub fn move_track_ratsnest_scene(s: &mut State) {
+    s.ui.view = View::Board;
+    while s.connecting.is_some() {
+        s.take_connected();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let Some(board) = s.engine.as_ref().map(|e| e.design().pcb()) else { return };
+    let Some((track, from)) = board.tracks.iter().find_map(|track| if let kelvin_engine::pcb::track::BoardTrack::Track(t) = track { (t.net > 0 && t.mid.is_none() && (t.end - t.start).x.abs() > 2_000_000).then_some((t.uuid, t.start)) } else { None }) else { return };
+    let away = from + V2::new(-14_000_000, 10_000_000);
+    s.ui.pcbnew.pcb_display_ratsnest_footprint = true;
+    s.set_selection(std::iter::once(track).collect());
+    s.canvases[BOARD].jump_to(([f64::from(from.x) - 7_000_000.0, f64::from(from.y) + 5_000_000.0], 300.0 / 30_000_000.0));
+    s.ui.pointer = Some(tools::screen(s, from));
+    tools::start_move(s);
+    let target = tools::screen(s, away);
+    tools::moved(s, target, &mut rune::Tx::default());
+}
+
+pub fn propose_move(s: &mut State) {
+    let current = s.sheets.as_ref().map_or(0, |x| x.current);
+    let Some((reference, id)) = s.doc.components.iter().find_map(|c| c.symbols.iter().find(|r| r.sheet == current).map(|r| (c.reference.clone(), r.id))) else { return };
+    s.agents.sessions.push((1, "Agent".into(), 0.0));
+    let (reply, _) = std::sync::mpsc::channel();
+    let asked = Call { command: "item.move".into(), args: json!({ "ids": [reference], "dx": 2.54 }) };
+    s.propose(1, vec![Call { command: "item.move".into(), args: json!({ "ids": [id.to_string()], "dx": 2_540_000 }) }], Some(vec![asked]), None, reply);
+    s.agent_status("item move".into());
+}
+
+pub fn agent_run_split(s: &mut State) {
+    workspace::scenes::split_board(s);
+    agentbar::scenes::run_card(s);
+}
+
+pub fn agent_run_history(s: &mut State) {
+    agentbar::scenes::run_card(s);
+    s.keep_agent_run();
+    s.ui.feedback.history_open = true;
+}
+
+pub fn agent_run_dark(s: &mut State) {
+    s.show_appearance_of_app(crate::theme::Appearance::Cold);
+    agentbar::scenes::run_card(s);
+}
+
+pub fn agent_bar_dark(s: &mut State) {
+    agentbar::scenes::bar(s);
+    s.doc.agent.mode = crate::shell::model::AgentMode::ApplyThenReview;
+    s.show_appearance_of_app(crate::theme::Appearance::Cold);
+}
+
+pub fn agent_ghost_dark(s: &mut State) {
+    agentbar::scenes::ghost(s);
+    s.show_appearance_of_app(crate::theme::Appearance::Cold);
+}
+
+pub fn hotkey_feedback(s: &mut State) {
+    s.ui.common.input_hotkey_feedback = true;
+    s.run(Action::MagneticSnapAllLayers);
+}
+
+pub fn parts_imported_3d(s: &mut State) {
+    chooser_online::scene(s, "C900002", true, true);
+    chooser::show_3d(s, true);
+}
+
+pub fn parts_search_dark(s: &mut State) {
+    chooser_online::scene(s, "AMS1117-3.3", false, true);
+    s.show_appearance_of_app(crate::theme::Appearance::Cold);
+}
+
+pub fn gerber_empty(s: &mut State) {
+    s.manager.shown = false;
+    s.ui.view = View::Gerber;
+}
+
+pub fn footprint_wizard_scene(s: &mut State, second_page: bool) {
+    s.show_footprint_editor();
+    s.run(Action::Command("pcbnew.ModuleEditor.createFootprint"));
+    if let Some(form) = s.palette.form.as_mut() {
+        form.choose("wizard", "QFN");
+        if let Some(dialog) = form.dialog {
+            (dialog.changed)(form, "wizard");
+        }
+        if second_page {
+            form.fill("page", "1");
+        }
+    }
+    palette::form::check(s);
 }

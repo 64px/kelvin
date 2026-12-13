@@ -341,7 +341,7 @@ impl Painter<'_> {
             if self.st.display.net_names < 2 || shape.net <= 0 || base.shape != ShapeType::Segment {
                 return;
             }
-            let name = self.net_name(shape.net);
+            let name = kelvin_engine::font::strings::unescape_string(&self.net_name(shape.net));
             if !name.is_empty() {
                 self.render_net_name_for_segment(base.start, base.end, base.stroke.width, &name);
             }

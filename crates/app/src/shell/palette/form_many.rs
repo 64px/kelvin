@@ -2,8 +2,8 @@
 
 use kelvin_engine::pcb::layer::{Lset, PcbLayerId};
 use kelvin_engine::pcb::plot::layers::seq_stackup_for_plotting;
-use rune::{Color, Cursor, El, ScrollSpec, col, el, icon, row, text};
-use rune_kit::glyphs;
+use rune::{Color, Cursor, El, col, el, icon, row, text};
+use rune_kit::{Checkbox, Kit, glyphs};
 
 use super::super::State;
 use super::form::{Field, Input, changed};
@@ -28,16 +28,8 @@ fn quick(key: String, label: &'static str, on: bool, c: &Colors) -> El {
         .child(text(label).font(ty::LABEL_STRONG).color(if on { c.ink } else { c.ink_muted }))
 }
 
-fn item(key: String, label: &str, swatch: Option<Color>, on: bool, c: &Colors) -> El {
-    let mark = el()
-        .size(16.0, 16.0)
-        .center()
-        .radius(radius::KEYCAP)
-        .border(1.0, if on { c.accent } else { c.edge })
-        .fill(if on { c.accent } else { Color::TRANSPARENT })
-        .motion(motion::FAST)
-        .children(on.then(|| icon(&glyphs::CHECK_SMALL, 12.0).color(c.accent_ink)));
-    row().key(key)
+fn item(key: String, label: &str, swatch: Option<Color>, on: bool, kit: &Kit, index: usize, name: &'static str, at: usize, c: &Colors) -> El {
+    row().key(key.clone())
         .w(ITEM_W)
         .h(28.0)
         .px(crate::theme::step::S1H)
@@ -47,12 +39,9 @@ fn item(key: String, label: &str, swatch: Option<Color>, on: bool, c: &Colors) -
         .hover(c.hover)
         .press(c.pressed)
         .cursor(Cursor::Pointer)
-        .focusable(true)
-        .role("checkbox")
-        .checked(on)
-        .label(label.to_owned())
         .motion(motion::FAST)
-        .child(mark)
+        .on_press(move |s: &mut State| flip(s, index, name, at))
+        .child(Checkbox::new(on).label(label.to_owned()).hide_label().on_toggle(move |s: &mut State| flip(s, index, name, at)).build(kit).key(format!("{key}-box")))
         .child(el().size(8.0, 8.0).radius(radius::FULL).fill(swatch.unwrap_or(Color::TRANSPARENT)))
         .child(text(label.to_owned()).font(ty::LABEL).color(if on { c.ink } else { c.ink_muted }))
 }
@@ -69,8 +58,8 @@ fn set_all(s: &mut State, index: usize, name: &'static str, on: impl Fn(&str) ->
     changed(s, name);
 }
 
-fn is_fab_layer(value: &str) -> bool {
-    value.ends_with(".Cu") || ["Adhes", "Paste", "SilkS", "Mask", "Fab"].iter().any(|kind| value.strip_prefix("F.").or_else(|| value.strip_prefix("B.")).is_some_and(|rest| rest.starts_with(kind)))
+pub(super) fn is_fab_layer(value: &str) -> bool {
+    value.ends_with(".Cu") || matches!(value, "Edge.Cuts" | "F.Mask" | "B.Mask" | "F.Paste" | "B.Paste" | "F.SilkS" | "B.SilkS")
 }
 
 pub fn select_fab_layers(s: &mut State, index: usize, name: &'static str) {
@@ -158,7 +147,7 @@ fn arrow(key: String, glyph: &'static rune::Icon, help: &'static str, enabled: b
         .child(icon(glyph, 14.0).color(if enabled { c.ink_muted } else { c.rule }))
 }
 
-pub fn many_field(field: &Field, index: usize, ticked: &[bool], c: &Colors) -> El {
+pub fn many_field(field: &Field, index: usize, ticked: &[bool], kit: &Kit, c: &Colors) -> El {
     let name = field.def.name;
     let count = ticked.iter().filter(|on| **on).count();
     let has_copper = field.picks.iter().any(|pick| pick.value.ends_with(".Cu"));
@@ -181,14 +170,14 @@ pub fn many_field(field: &Field, index: usize, ticked: &[bool], c: &Colors) -> E
     if field.movable {
         let last = field.picks.len().saturating_sub(1);
         let rows = field.picks.iter().zip(ticked).enumerate().map(|(i, (pick, on))| {
-            row().items_center().gap(crate::theme::step::HALF).child(item(format!("arg-{name}-{i}"), &pick.label, pick.color, *on, c).on_press(move |s: &mut State| flip(s, index, name, i)))
+            row().items_center().gap(crate::theme::step::HALF).child(item(format!("arg-{name}-{i}"), &pick.label, pick.color, *on, kit, index, name, i, c))
             .child(arrow(format!("arg-{name}-up-{i}"), &glyphs::CHEVRON_UP, "Move up", i > 0, c).on_press(move |s: &mut State| shift(s, index, name, i, true)))
             .child(arrow(format!("arg-{name}-down-{i}"), &glyphs::CHEVRON_DOWN, "Move down", i < last, c).on_press(move |s: &mut State| shift(s, index, name, i, false)))
         });
-        return col().role("group").label(field.label.clone()).gap(8.0).w_full().child(quick_row).child(col().key(format!("arg-{name}-list")).max_h(196.0).scroll(ScrollSpec { stick_bottom: false }).children(rows));
+        return col().role("group").label(field.label.clone()).gap(8.0).w_full().child(quick_row).child(crate::shell::chrome::scrolled(col().key(format!("arg-{name}-list")).max_h(196.0)).children(rows));
     }
     let items = field.picks.iter().zip(ticked).enumerate().map(|(i, (pick, on))| {
-        item(format!("arg-{name}-{i}"), &pick.label, pick.color, *on, c).on_press(move |s: &mut State| flip(s, index, name, i))
+        item(format!("arg-{name}-{i}"), &pick.label, pick.color, *on, kit, index, name, i, c)
     });
     col().role("group").label(field.label.clone()).gap(8.0).w_full().child(quick_row).child(row().flex_wrap().gap(crate::theme::step::HALF).children(items))
 }

@@ -8,7 +8,7 @@ use super::keymap::Action;
 use super::model::length;
 use super::status_flash::{Field, lit, mark, transient};
 use super::{State, View, viewer3d};
-use crate::theme::{motion, radius, space, step, text as ty};
+use crate::theme::{LayerPalette, motion, radius, space, step, text as ty};
 
 const GAP: f32 = step::S4 + step::HALF;
 const PAD_L: f32 = step::S4;
@@ -25,16 +25,21 @@ const TRANSIENT_W: f32 = 120.0;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Slot {
     Grid,
+    Origin,
     Zoom,
     ZoomLabel,
     Cursor,
     Layer,
+    Restored,
     Transient,
+    Modes,
     Tool,
+    Pattern,
     Jobs,
     JobsText,
     SchematicText,
     Page,
+    Paper,
     Viewer3d,
     Keymap,
     Update,
@@ -44,7 +49,7 @@ enum Slot {
     Edited,
 }
 
-const DROP_ORDER: [Slot; 11] = [Slot::Tool, Slot::Update, Slot::Keymap, Slot::Author, Slot::UndoCaps, Slot::LastAction, Slot::Page, Slot::JobsText, Slot::ZoomLabel, Slot::Grid, Slot::Zoom];
+const DROP_ORDER: [Slot; 12] = [Slot::Tool, Slot::Update, Slot::Keymap, Slot::Author, Slot::UndoCaps, Slot::LastAction, Slot::Page, Slot::JobsText, Slot::Origin, Slot::ZoomLabel, Slot::Grid, Slot::Zoom];
 
 fn fit(widths: &[(Slot, f32)], room: f32) -> Vec<Slot> {
     let mut kept: Vec<Slot> = widths.iter().map(|(slot, _)| *slot).collect();
@@ -78,11 +83,13 @@ pub fn view(s: &State, frame: &Frame) -> El {
     let c = &s.theme.c;
     let canvas = !s.manager.shown;
     let (grid, unit) = length(s.grid(), s.doc.cursor.units);
+    let grid = if grid.contains('.') { grid.trim_end_matches('0').trim_end_matches('.') } else { &grid };
     let grid_value = format!("{grid} {unit}");
+    let origin = canvas.then(|| s.display_origin_name()).flatten();
     let grid_label = s.tr("Grid");
     let zoom_label = s.tr("Zoom");
     let board = canvas && s.ui.view == View::Board && !s.doc.layers.is_empty();
-    let active = s.doc.layer(s.doc.active_layer).map(|l| l.name.clone()).unwrap_or_default();
+    let active = s.doc.layer(s.doc.active_layer).map(|l| format!("Active layer: {}", l.name)).unwrap_or_default();
     let drawn = canvas && match s.ui.view {
         View::Board => s.board_drawn(),
         View::Schematic => s.sheets.is_some(),
@@ -92,15 +99,24 @@ pub fn view(s: &State, frame: &Frame) -> El {
         View::Symbol => s.symbol_editor.drawn,
     };
     let show_grid = canvas && s.ui.view != View::Board3d;
-    let show_cursor = drawn && s.ui.view != View::Board3d;
+    let gerber = drawn && s.ui.view == View::Gerber;
+    let measure = s.gerbview.measure.as_ref().filter(|_| gerber).map(|m| m.readout(s.doc.cursor.units));
+    let restored = s.gerber_restore_notice().filter(|_| gerber);
+    let palette = s.gerber_palette();
+    let colors = (gerber && matches!(palette, LayerPalette::KiCad | LayerPalette::KiCadClassic))
+        .then(|| format!("Layer colors: {}", palette.name()));
+    let show_cursor = drawn && s.ui.view != View::Board3d && measure.is_none();
     let job = s.background_jobs.front();
+    let tool_slot = if super::tools::pattern_preview_shown(s) { Slot::Pattern } else { Slot::Tool };
     let tool_words = super::tools::status(s);
     let tool_words = match &tool_words {
-        Some(words) if super::tools::hint::view(s).is_some() => super::tools::hint::name(s).or_else(|| Some(words.clone())),
+        Some(words) if tool_slot == Slot::Pattern || super::tools::hint::view(s).is_some() => super::tools::hint::name(s).or_else(|| Some(words.clone())),
         other => other.clone(),
     };
     let sheet_text = (s.ui.view == View::Schematic).then(|| s.sheets.as_ref().and_then(|sheets| sheets.status_text.clone())).flatten();
+    let page_slot = if gerber { Slot::Paper } else { Slot::Page };
     let page = match (s.ui.view, &s.sheets) {
+        (View::Gerber, _) if gerber && s.gerbview.page_sheet => Some(super::gerbview::page_label(s.gerbview.page_size)),
         (View::Schematic, Some(sheets)) if canvas => Some(format!("Page {} of {}", sheets.entries[sheets.current].page, sheets.entries.len())),
         _ => None,
     };
@@ -118,8 +134,20 @@ pub fn view(s: &State, frame: &Frame) -> El {
         widths.push((Slot::Zoom, est("00000%")));
         widths.push((Slot::ZoomLabel, est(zoom_label) + step::S1H));
     }
+    if let Some(words) = &colors {
+        widths.push((Slot::Layer, est(words) + step::S3 * 2.0 + step::S1));
+    }
+    if let Some(words) = restored {
+        widths.push((Slot::Restored, est(words) + step::S3));
+    }
+    if let Some(words) = &measure {
+        widths.push((Slot::Cursor, est_mono(words)));
+    }
+    if let Some(name) = origin {
+        widths.push((Slot::Origin, measured("rail-origin", est("Origin") + step::S1H + est(name))));
+    }
     if show_cursor {
-        widths.push((Slot::Cursor, measured("rail-cursor", est_mono(hud::cursor_sizing(s)))));
+        widths.push((Slot::Cursor, measured("rail-cursor", est_mono(&hud::cursor_sizing(s)))));
     }
     if board {
         widths.push((Slot::Layer, measured("status-layer", SWATCH + step::S2 + est(&active))));
@@ -127,8 +155,12 @@ pub fn view(s: &State, frame: &Frame) -> El {
     if transient(s).is_some() {
         widths.push((Slot::Transient, measured("status-note", TRANSIENT_W)));
     }
+    let modes = if canvas { s.active_modes() } else { Vec::new() };
+    if !modes.is_empty() {
+        widths.push((Slot::Modes, modes.iter().map(|(name, exit)| est(name) + est(exit) + step::S4 + GAP).sum::<f32>() - GAP));
+    }
     if let Some(words) = &tool_words {
-        widths.push((Slot::Tool, est(words).min(TOOL_MIN_W)));
+        widths.push((tool_slot, est(words).min(TOOL_MIN_W)));
     }
     if let Some(job) = &job {
         widths.push((Slot::JobsText, est(&job.status).min(240.0) + step::S2));
@@ -138,7 +170,7 @@ pub fn view(s: &State, frame: &Frame) -> El {
         widths.push((Slot::SchematicText, est(words)));
     }
     if let Some(words) = &page {
-        widths.push((Slot::Page, measured("rail-page", est(words))));
+        widths.push((page_slot, measured("rail-page", est(words))));
     }
     if viewer.is_some() {
         widths.push((Slot::Viewer3d, VIEWER_W));
@@ -166,6 +198,9 @@ pub fn view(s: &State, frame: &Frame) -> El {
         items.push(
             mark(hud::field(grid_label, grid_value, c), lit(s, Field::Grid), c)
                 .key("status-grid")
+                .role("button").label("Edit grids").help("Edit grids in Preferences")
+                .focusable(true).cursor(Cursor::Pointer).hover(c.hover).press(c.pressed)
+                .on_press(State::edit_grids)
                 .on_secondary_press(|s: &mut State, at, _| super::palette::menu::open_grid_menu(s, [at.x, at.y])),
         );
     }
@@ -176,6 +211,28 @@ pub fn view(s: &State, frame: &Frame) -> El {
             items.push(text("00000%").live_text(&s.zoom).font(ty::FIGURE).color(c.ink).key("rail-zoom"));
         }
     }
+    if let Some(words) = colors {
+        items.push(
+            row().key("gerber-layer-colors").h(space::RAIL_H - step::S1).px(step::S1H)
+                .items_center().radius(radius::ROW).fill(c.active).hover(c.hover).press(c.pressed)
+                .press_scale(motion::PRESS_SCALE).cursor(Cursor::Pointer).focusable(true)
+                .role("button").label(format!("{words}. Use Kelvin colors")).help("Use Kelvin layer colors")
+                .on_press(|s: &mut State| s.set_layer_palette(LayerPalette::Kelvin))
+                .gap(step::S1)
+                .child(text(words).font(ty::LABEL_STRONG).color(c.ink))
+                .child(rune::icon(&rune_kit::glyphs::CLOSE, step::S3).color(c.ink_muted)),
+        );
+    }
+    if let Some(words) = restored {
+        items.push(mark(text(words.to_owned()).font(ty::LABEL_STRONG).color(c.ink), true, c)
+            .key("gerber-restored").transition(motion::fade(motion::FAST, motion::FAST_EXIT)));
+    }
+    if let Some(words) = measure {
+        items.push(text(words).font(ty::MONO).color(c.ink).key("gerber-measure-deltas"));
+    }
+    if let Some(name) = origin.filter(|_| has(Slot::Origin)) {
+        items.push(hud::field("Origin", name.to_owned(), c).key("rail-origin").help("Change in Preferences · PCB Editor · Origin & Axes"));
+    }
     if show_cursor && has(Slot::Cursor) {
         items.push(text(hud::cursor_sizing(s)).live_text(&s.cursor).font(ty::MONO).color(c.ink).key("rail-cursor"));
     }
@@ -184,17 +241,22 @@ pub fn view(s: &State, frame: &Frame) -> El {
             .items_center()
             .child(el().size(SWATCH, SWATCH).radius(radius::MARK).fill(s.layer_color(s.doc.active_layer)).motion(motion::AT_ONCE))
             .child(text(active.clone()).font(ty::LABEL).color(c.ink));
-        items.push(mark(layer, lit(s, Field::Layer), c).key("status-layer"));
+        items.push(mark(layer, lit(s, Field::Layer), c).key("status-layer")
+            .cursor(Cursor::Pointer).role("button").focusable(true).label("Choose routing layers")
+            .on_press(|s: &mut State| s.run(Action::RouteLayerPair)));
     }
     if has(Slot::Transient) {
         if let Some(note) = transient(s) {
             items.push(note);
         }
     }
-    if let Some(words) = tool_words && has(Slot::Tool) {
-        items.push(text(words).font(ty::LABEL).color(c.ink_muted).truncate().max_w(TOOL_MAX_W).min_w(0.0).shrink().key("rail-tool"));
+    if let Some(words) = tool_words && has(tool_slot) {
+        items.push(crate::shell::chrome::cut(text(words.clone()).font(ty::LABEL).color(c.ink_muted), &words, crate::shell::chrome::Cut::Tail).max_w(TOOL_MAX_W).min_w(0.0).shrink().key("rail-tool"));
     }
     items.push(spacer());
+    if canvas {
+        items.extend(super::mode_chip::chips(s));
+    }
     if job.is_some() {
         if let Some(item) = super::background_jobs::status_item(s, has(Slot::JobsText)) {
             items.push(item);
@@ -203,7 +265,7 @@ pub fn view(s: &State, frame: &Frame) -> El {
     if let Some(words) = sheet_text && has(Slot::SchematicText) {
         items.push(text(words).font(ty::LABEL).color(c.ink_muted));
     }
-    if let Some(words) = page && has(Slot::Page) {
+    if let Some(words) = page && has(page_slot) {
         items.push(text(words).font(ty::LABEL).color(c.ink_muted).key("rail-page"));
     }
     if let Some(viewer) = viewer && has(Slot::Viewer3d) {
@@ -249,7 +311,7 @@ pub fn view(s: &State, frame: &Frame) -> El {
             .on_press(|s: &mut State| {
                 s.ui.feedback.history_open = !s.ui.feedback.history_open;
             })
-            .child(text(shown_label).font(ty::LABEL).color(c.ink).truncate().max_w(ACTION_MAX_W));
+            .child(crate::shell::chrome::cut(text(shown_label.clone()).font(ty::LABEL).color(c.ink), &shown_label, crate::shell::chrome::Cut::Tail).max_w(ACTION_MAX_W));
         if has(Slot::Author) {
             slot = slot.child(text(author.clone()).font(ty::LABEL).color(c.ink_muted));
         }

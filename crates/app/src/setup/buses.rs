@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 eeschema/dialogs/panel_setup_buses.cpp.
 
+use crate::shell::chrome::Cut;
 use kelvin_engine::core::setup::check_bus_aliases;
 use rune::{Color, El, Icon, TextEdit, col, row, text};
 use rune_kit::{IconButton, IconButtonVariant, Kit};
@@ -83,6 +84,12 @@ impl Draft {
 
     pub fn view(&self, s: &State, k: &Kit, fault: Option<&Fault>) -> El {
         let c = &s.theme.c;
+        if self.aliases.is_empty() {
+            return super::empty_page(s, "The project has no bus aliases.", "setup-add-alias", "Add alias", |s, tx| {
+                add_alias(draft(s));
+                tx.focus_when_shown("aliases[0].name", true);
+            });
+        }
         let invalid = |key: &str| fault.is_some_and(|f| f.field == key);
         let names = self.aliases.iter().enumerate().map(|(i, alias)| {
             let key = format!("aliases[{i}].name");
@@ -97,12 +104,17 @@ impl Draft {
         let left = col()
             .gap(8.0)
             .child(text("Bus Definitions").font(ty::LABEL_STRONG).color(c.ink))
-            .children((!self.aliases.is_empty()).then(|| head(c, "Alias")))
+            .child(head(c, "Alias"))
             .children(names)
-            .children(self.aliases.is_empty().then(|| text("The project has no bus aliases.").font(ty::BODY).color(c.ink_muted)))
             .child(row().pt(4.0).gap(4.0).child(button(k, &icons::ADD, "Add Alias", true, add_alias)).child(button(k, &icons::REMOVE, "Delete Alias", at.is_some(), delete_alias)));
         let right = at.map(|a| {
             let alias = &self.aliases[a];
+            if alias.members.is_empty() {
+                return super::empty_page(s, "This alias has no members.", "setup-add-member", "Add member", move |s, tx| {
+                    add_member(draft(s));
+                    tx.focus_when_shown(format!("aliases[{a}].members[0]"), true);
+                });
+            }
             let members = alias.members.iter().enumerate().map(|(i, member)| {
                 let key = format!("aliases[{a}].members[{i}]");
                 let field = input(k, member, key, false, NAME_W, move |s: &mut State| {
@@ -115,8 +127,8 @@ impl Draft {
             let chosen = self.member.is_some_and(|i| i < alias.members.len());
             col()
                 .gap(8.0)
-                .child(text(format!("Members of '{}'", alias.name.text)).font(ty::LABEL_STRONG).color(c.ink).max_lines(1).truncate())
-                .children((!alias.members.is_empty()).then(|| head(c, "Net or Nested Bus Name")))
+                .child(Cut::Middle.text(format!("Members of '{}'", alias.name.text)).font(ty::LABEL_STRONG).color(c.ink).max_lines(1))
+                .child(head(c, "Net or Nested Bus Name"))
                 .children(members)
                 .child(row().pt(4.0).gap(4.0).child(button(k, &icons::ADD, "Add Member", true, add_member)).child(button(k, &icons::REMOVE, "Remove Member", chosen, remove_member)))
         });

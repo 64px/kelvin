@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 pcb_calculator/dialogs/dialog_regulator_form_base.cpp.
 
+use crate::shell::chrome::Cut;
 use rune::{Cursor, El, TextEdit, col, el, row, text, text_input};
 
 use super::form::Form;
@@ -86,7 +87,7 @@ fn regulator_body(s: &State, dialog: &RegulatorForm) -> El {
     let c = &s.theme.c;
     let line = |label: &str| row().h(space::ROW_H + 4.0).gap(8.0).items_center().child(widgets::label(label, "", false, c).w(LABEL_W));
     let name = if dialog.editing {
-        row().w(NAME_W).h(CONTROL_H).px(8.0).items_center().child(text(dialog.name.text.clone()).font(ty::FIGURE).color(c.ink).truncate())
+        row().w(NAME_W).h(CONTROL_H).px(8.0).items_center().child(Cut::Middle.text(dialog.name.text.clone()).font(ty::FIGURE).color(c.ink))
     } else {
         row().child(entry(s, &dialog.name, "regulator-name".to_owned(), NAME_W, name_edit))
     };
@@ -111,7 +112,7 @@ fn regulator_body(s: &State, dialog: &RegulatorForm) -> El {
 
 fn remove_body(s: &State, form: &Form) -> El {
     let c = &s.theme.c;
-    col().gap(2.0).max_h(280.0).scroll(rune::ScrollSpec { stick_bottom: false }).children(form.regulators.list.list.iter().enumerate().map(|(index, item)| {
+    crate::shell::chrome::scrolled(col().gap(2.0).max_h(280.0)).children(form.regulators.list.list.iter().enumerate().map(|(index, item)| {
         row().key(format!("regulator-remove-{index}"))
             .h(space::ROW_H)
             .px(10.0)
@@ -120,7 +121,7 @@ fn remove_body(s: &State, form: &Form) -> El {
             .hover(c.hover).press(c.pressed)
             .cursor(Cursor::Pointer)
             .on_press(move |s: &mut State| report(calc(s).pressed(REMOVE_AT + index), s))
-            .child(text(item.name.clone()).font(ty::LABEL).color(c.ink).truncate())
+            .child(Cut::Middle.text(item.name.clone()).font(ty::LABEL).color(c.ink))
     }))
 }
 
@@ -160,7 +161,7 @@ pub fn view(s: &State, form: &Form, window: [f32; 2]) -> Option<El> {
         close: Some(cancel),
     };
     let primary = if confirm {
-        Primary::Ready { key: "regulator-ok".to_owned(), label: "OK".to_owned(), press: confirm_regulator }
+        Primary::Ready { key: "regulator-ok".to_owned(), label: if matches!(dialog, Dialog::Replace) { "Load data file" } else { "Save regulator" }.to_owned(), press: confirm_regulator }
     } else {
         Primary::None
     };

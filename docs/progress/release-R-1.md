@@ -1,23 +1,26 @@
 # R-1: autorouter fixes, results, panel, agent contract
 
-Lead thread: t3 worktree `int/R-1`. Orchestrator: thread 7251b570-c231-4f37-b982-72f0ccc27bd5.
+Lead [Kelvin R-1 · autoroute panel, results and repair](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3A076b063d-5b76-4761-98ed-cc7fd88d1624) on `int/R-1`.
 
 | Package | Builder | State | Branch | Batch |
 | --- | --- | --- | --- | --- |
 | R0a | lead | merged into v02 | int/R-1 | 1 |
 | R0b | lead | merged into v02 (with the `video` merge fix) | int/R-1 | 2 |
-| R0d | Ember | lead starts it after R0c (its second run and the notes describe the shipping router; R-2 holds the baseline) | | |
-| R0e | Ember, fixes by lead | accepted, handed over | int/R-1 | 3 |
-| R0c | Ember (muse-ember-1.1) | running since 12-12, thread "R0c autoroute panel" (task node:delegated-task:command%3Amcp%3Aa3abe974-79eb-489a-ad61-61de31fba8c2%3Adelegate-task%3Ar1-r0c-lane-1) | t3/R0c (`~/Honey/kelvin-wt/R0c`), from int/R-1 | 4 |
-| R1-S10a, S10b | lead | wait on R0e, R0c steps 1-2, R1-S1a, R1-S4a (R-2) | | |
-| R1-S10c, S11a, S11b | Ember | not started | | |
+| R0d | Astra 6.3 High | Baseline and KiCad cross-check complete. Release table awaits stage B sign-off. | int/R-1 | 5 |
+| R0e | Ember, fixes by lead | merged into v02 (batch 3) | int/R-1 | 3 |
+| R0c | [R0c autoroute panel](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3Aa3abe974-79eb-489a-ad61-61de31fba8c2%3Adelegate-task%3Ar1-r0c-lane-1), then Astra 6.3 High | Ready for integration. See the R-2 merge notes below. | int/R-1 | 4 |
+| R1-S10a | Astra | R1-S1a is in v02. R1-S4a is on int/R-2 at `8813f4d4a`, pending its merge into v02. Check the shared inbox at the next boundary. | | |
+| R1-S10b | Astra | waits for S10a, S3c, S3b, S5a, X1 | | |
+| R1-S10c | Astra | waits for S5a and S3b | | |
+| R1-S11a | Astra | waits for S10a through S10c, S3b and S4a | | |
+| R1-S11b | Astra | waits for S11a and S4b | | |
 
 ## Decisions
 
 - R0b step 5: `Routed.entries` and `Routed.shoved` are left to R0c, their only reader. The R0c brief must name this.
 - R0a went to `v02` with batch 1.
 - R0c's brief must add `Routed.entries` and `Routed.shoved`, and show `not_applied` and `warnings`.
-- Seats: engine and router work on seat-router or seat-eng; app tests and renders on seat-app1 or seat-app2.
+- Since 12 December use seat-app2 for app builds, tests and renders. Use seat-router for timings.
 
 ## R0a numbers (seat-router, 12-10)
 
@@ -42,6 +45,76 @@ route-bench `--router auto --kicad-drc` (perf), before (v02 router) to after: ex
 
 - Router preparation on stripped jetson, dev profile: Plan::read 0.25 s, read_spec 23.1 s, build_world 0.29 s. The stop point and count go into Spec::read (R0e lane told).
 
-## Resume here
+## Batch 4
 
-On R0c's completion: check the engine steps 1 and 2 first, build once, run its named tests, render its scenes and judge them, batch it (4). Then R0d. R1-S10a and S10b wait on R1-S4a (R-2).
+- On 12 December the owner moved implementation to Astra 6.3 High. Use only seat-app2 for the app and seat-router for timings.
+- `aaca32789` includes the second R0c pass and feedback routing. The previous seat-app2 log ends after `cargo test -p kelvin-app -- autoroute plugin keymap` with 91 passed, 0 failed, 9 ignored. The older scene set predates the fixes.
+- The previous review-open fixture reported zero skipped connections, narrowed tracks and warnings. It used a keepout for the zone. The replacement uses pads, a filled zone and a narrow exit on a private copy of pic_programmer.
+- `1f544a3f1` checks the exact set of copper and byte-identical undo. On seat-app2, ignoring the net selection failed both engine tests. Restoring the filter gave 266 passed, 0 failed, 21 ignored for the router and merge filters.
+- All five app mutations failed their named tests. They removed the review lock, passed every net to Keep, changed the via cost, froze the revision or retained the review when leaving. The PC snapshot was restored after both runs. Logs in `$TMP/r1b4-{engine-red,engine,app-red}.log`.
+- The recovered seat-app2 logs for snapshot `cc786144c` (code at `d63248dc7`) show the app built in 3m 03s. The autoroute tests passed 17, failed 0 and ignored 5. The comments check found 0 forbidden. Agent text passed with 4,487 B for tools/list, 2,499 B for instructions and no denied names.
+- `cargo xtask scenes --only route-autoroute` rendered and probed 13 light scenes in 143 s with 0 skips, 0 failures and 0 identical groups. I inspected the PNGs. The gate missed time labels colliding and the Route button obscuring the last checkbox. `588a09a8d` wraps long labels and separates the scroll area from the footer.
+- Scene files are in `corpus/cache/r1b4/` on the Mac and on seat-app2 under `$TMP/r1b4-setup/` for setup and `$TMP/r1b4-scenes/` for the rest, all 1440 × 900. Each row below gives the part after `route-autoroute-`. The scene command has no theme flag.
+
+| PNG | Visual check against section 8 |
+| --- | --- |
+| setup.png | Selected items shows one connection. POWER is 0.80 mm. Time choices and both wrapped labels are clear of the Route button. |
+| setup-pairs.png | StickHub shows /D+ and /D- as separate nets. The pair option is off. The four-connection button fits. |
+| setup-nothing-selected.png | Whole board is on. Nothing selected is disabled and Route remains available. |
+| setup-nets.png | Net- filters six visible rows. Both class chips, all counts and the three checked nets fit above the layer and width values. |
+| setup-reading.png | The thin rule and Reading the board appear while Route is disabled. |
+| running.png | The bar reaches five twelfths. The line reads 5 of 12 connections and 0:02. |
+| checking.png | Elapsed time alone under Checking the result. The rule has no filled fraction. |
+| stopping.png | Discard replaces Stop. The second line tells the user what Esc does. |
+| review.png | The canvas shows the new strokes. The three ticks, 1 via, 29.3 mm and Keep 3 routes agree. |
+| review-open.png | Keep 3 of 4 follows one unticked route. VCC failed, RETURN ends at a zone in amber, SENSE narrowed from 0.5 to 0.35 mm, and Checks names one isolated fill. |
+| review-stopped.png | One routed connection and two untried connections. Keep 1 route stays available. |
+| review-shoved.png | The three ticks are disabled. A line explains why the run stays together. |
+| open.png | The VCC row names the track endpoints and the failed search distance. Route again sits below the row. |
+
+The final seat-app2 build at `d16b4a818` (snapshot `600142971`) took 2m 30s. The five setup scenes rendered and passed all probes in 38 seconds, with no skips, failures or identical groups. The final inspection confirms that the time choices are separate and the last checkbox clears the footer. No duplicate test or benchmark run. The engine test numbers above precede the extraction of grouping and the change to refill timing.
+
+### When R-2 lands
+
+The dry merge of `d16b4a818` with `54b361f45` conflicts in `pcb_route_auto.rs` and `pcb_route_auto_job.rs`. No R-2 branch has been merged here. Use the current sources when v02 takes S4a. The reference in `~/kelvin-build/release-exec/inbox/R0c-S4a/` predates later work.
+
+- Keep the grouped entries and shove flag alongside R-2's warnings, intent summary and relaxed widths. `d16b4a818` moved grouping to `changes_by_net` in the job module and put the refill decision after the net filter. At merge include unfilled zones, excluding rule areas, only when copper remains to apply.
+- Git combines `describe` and `run` without a conflict, but the result describes the wrong board. Both paths must prepare planes, set the prepared count and call `Plan::set_intent` before reading rules on the prepared board. Retain the input clearance rules.
+- Check a skip override in preview and run, unfilled planes, empty selection, partial Keep and byte-identical Undo in the integration run. S4a adds the reason `skipped by you`. Show that reason in setup, review and the no-preview result instead of counting a user skip as a zone end.
+
+## Batch 5. R0d evidence
+
+The [baseline](../release/router-bench-baseline.jsonl) used an optimised build on the shared Windows x86-64 PC with 32 logical CPUs, 64 GB RAM and KiCad 10.0.8. Whole boards (`bc401fa48`) had all tracks and vias removed and zones refilled. Partial rows (`f465bd633`) had only the named nets stripped. KiCad counted the open connections. Times are medians on a busy machine. The three counts of 499 come from the input reports and may understate the true totals.
+
+| Row | Scope | Runs | Open before | Open after | Added errors | Vias | Seconds |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| ecc83 | whole | 3 | 14 | 0 | 0 | 0 | 0.35 |
+| sonde | whole | 3 | 48 | 2 | 0 | 1 | 5.20 |
+| pic | whole | 3 | 86 | 6 | 0 | 0 | 26.63 |
+| mixer | whole | 3 | 173 | 16 | 3 starved thermals | 0 | 57.84 |
+| interf | whole | 3 | 164 | 37 | 0 | 0 | 356.22 |
+| stickhub | whole, pairs on | 3 | 128 | 27 | 0 | 27 | 178.23 |
+| cm5 | whole | 3 | 208 | 53 | 0 | 58 | 562.91 |
+| onair | whole | 1 | 316 | 95 | 0 | 13 | 586.34 |
+| tinytapeout | whole, timed out | 1 | 352 | 144 | 0 | 8 | 900.79 |
+| kit_dev | whole | 1 | 478 | 131 | 0 | 26 | 91.56 |
+| video | whole, merge failed | 1 | 499 | unknown | unknown | unknown | unknown |
+| royalblue | whole | 1 | 146 | 71 | 0 | 12 | 532.25 |
+| thor | whole, timed out | 1 | 499 | unknown | unknown | unknown | 3660.00 |
+| vme | whole, timed out | 1 | 499 | unknown | unknown | unknown | 3660.01 |
+| vme.byte0 | partial | 1 | 9 | 8 | 0 | 0 | 58.71 |
+| vme.ddr4_24 | partial, 22 nets | 1 | 22 | 22 | 0 | 0 | 89.96 |
+| thor.bga32 | partial, timed out | 1 | 32 | 27 | 0 | 25 | 907.53 |
+| onair.cancel500 | stop | 1 | 316 | 305 | 0 | 0 | 13.49 |
+| onair.cancel2000 | stop | 1 | 316 | 305 | 0 | 0 | 24.68 |
+| onair.cancel5000 | stop | 1 | 316 | 305 | 0 | 0 | 28.65 |
+| cm5.cancel500 | stop | 1 | 208 | 198 | 0 | 2 | 3.90 |
+| cm5.cancel2000 | stop | 1 | 208 | 198 | 0 | 2 | 5.97 |
+| cm5.cancel5000 | stop | 1 | 208 | 198 | 0 | 2 | 10.39 |
+| pic.nudge | moved part | 1 | 86 | 6 | 0 | 0 | 28.31 |
+| stickhub.nudge | moved part | 1 | 128 | 27 | 0 | 27 | 189.76 |
+
+- The 39 records yielded 36 measured results, all with zero overclaim. Kelvin reported 80 routed on pic. Only U4D of the six StickHub pairs met the 150 µm limit in all three runs.
+- At 500, 2,000 and 5,000 ms, stop latencies were 12,980, 22,672 and 23,640 ms on onair and 3,392, 3,968 and 5,379 ms on cm5. The baseline contains no one-second Jetson or onair test. The nudge runs changed 100% of unrelated copper on pic and 99.8% on stickhub.
+- On seat-app2, the private KiCad wrapper checked a scratch copy of `C:/kelvin-build/bench-r2/smoke-pic/pic/0/routed` with zones refilled. The retained record at `ae43bdfcf` and fresh DRC both count 6 open, 0 errors and 63 warnings, all `lib_footprint_issues`. The retained run and all three baseline pic runs have the same geometry hash `1fdbdfa210284a3e`. They were built from different commits. The user settings check passed. See `$TMP/r1b5-oracle.log` and `$TMP/r1b5-172152/check.json`.
+- The stage B sign-off supplies `docs/release/router-bench-0.2.0.jsonl`. Replace the pending statement in the release notes with its table, including the timeouts, DDR4 subsets, StickHub pairs and new error types. Recheck the claims against the code at that revision.

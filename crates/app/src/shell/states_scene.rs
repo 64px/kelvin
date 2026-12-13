@@ -2,7 +2,7 @@ use rune::{Color, El, TextEdit, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, Kit, RadioItem, State as Look, Switch, TextInput, glyphs};
 
 use super::State;
-use super::chrome::{FieldState, RowState, Weight, button, button_if, caps, disabled_with, field_state, icon_button, pill, row_state, weighted};
+use super::chrome::{Cut, FieldState, RowState, Weight, button, button_if, caps, disabled_with, field_state, icon_button, pill, row_state, weighted};
 use crate::theme::{Colors, radius, size, space, step, text as ty};
 
 const COLUMNS: [&str; 8] = ["Rest", "Hover", "Selected", "Pressed", "Disabled", "Read-only", "Edited", "Focused"];
@@ -48,7 +48,7 @@ fn button_cell(k: &Kit, c: &Colors, column: usize) -> Option<El> {
         _ => button(k, "states-button", "Label", Weight::Secondary).child(dot(c)),
     };
     if column == 4 {
-        Some(col().gap(space::STRIP_GAP).items_center().child(face).child(text("Open a project first.").font(ty::MICRO).color(c.ink_muted).truncate()))
+        Some(col().gap(space::STRIP_GAP).items_center().child(face).child(Cut::Tail.text("Open a project first.").font(ty::MICRO).color(c.ink_muted)))
     } else {
         Some(face)
     }
@@ -206,8 +206,8 @@ fn menu_cell(c: &Colors, column: usize) -> Option<El> {
         .radius(radius::SHEET_ROW)
         .fill(forced(c, column))
         .child(mark)
-        .child(text("Item").font(ty::BODY).color(ink).grow(1.0).min_w(0.0).truncate())
-        .child(caps(c, &["Ctrl+P".to_owned()]))
+        .child(Cut::Tail.text("Item").font(ty::BODY).color(ink).grow(1.0).min_w(0.0))
+        .child(caps(c, &super::keymap::kicad_caps("common.Control.print")))
         .children((column == 6).then(|| dot(c)));
     face = match column {
         2 => row_state(face, c, RowState::Selected),
@@ -241,6 +241,10 @@ fn header(c: &Colors) -> El {
 pub fn view(s: &State) -> El {
     let c = &s.theme.c;
     let k = &s.theme.kit;
+    let width = LABEL_W + COLUMNS.len() as f32 * CELL_W + 2.0 * step::S6;
+    let height = space::ROW_H + ROWS.len() as f32 * CELL_H + 2.0 * step::S4;
+    let [w, h] = s.ui.window_size;
+    let scale = (w / width).min(h / height).min(1.0);
     let rows = ROWS.iter().enumerate().map(|(r, name)| {
         row().h(CELL_H).items_center().child(el().w(LABEL_W).child(text(*name).font(ty::LABEL).color(c.ink))).children((0..COLUMNS.len()).map(|column| {
             cell(k, c, r, column).unwrap_or_else(|| el().key(format!("cell-{r}-{column}")).w(CELL_W).px(step::S1H).h(CELL_H).center().child(text("\u{b7}").font(ty::LABEL).color(c.ink_muted).a11y_hidden()))
@@ -250,5 +254,5 @@ pub fn view(s: &State) -> El {
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
         .fill(c.ground)
         .center()
-        .child(col().px(step::S6).py(step::S4).fill(c.panel).radius(radius::PANEL).child(header(c)).children(rows))
+        .child(col().w(width).scale(scale).px(step::S6).py(step::S4).fill(c.panel).radius(radius::PANEL).child(header(c)).children(rows))
 }

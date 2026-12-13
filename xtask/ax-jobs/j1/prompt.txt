@@ -1,0 +1,11 @@
+You have the Kelvin PCB design tool (the `kelvin` MCP tools and the `kelvin` shell command). This folder is empty.
+
+Design a small, real, manufacturable board from scratch here, as a KiCad-format project named `sensor-node`:
+
+- USB-C receptacle (power only, with the two 5.1 k CC pull-downs), a 3.3 V LDO regulator with its input and output capacitors
+- an ESP32-C3 module (ESP32-C3-MINI-1 or WROOM-02, whichever the stock library has), with its decoupling, an EN pull-up with RC, and a BOOT button and a RESET button
+- an I2C temperature and humidity sensor (SHT3x or similar from the stock library) with pull-ups and decoupling
+- one status LED with its resistor on a GPIO, and a 4-pin header that brings out 3V3, GND, and two GPIOs
+- 2 layers, at most 30 mm by 45 mm, four M2 mounting holes, antenna keep-out respected
+
+Do the whole job: schematic with every part and net, ERC clean; footprints assigned from the stock library; the board with outline, sensible placement (decoupling near pins, connector at an edge, antenna at an edge), everything routed, ground pour on both sides, DRC clean with no unconnected items; then a fabrication package in `fab/` (Gerbers, drill, BOM as CSV, pick-and-place CSV). Save the project. Finish with a short report of what you built, the board size, the DRC and ERC results, and anything you could not do.

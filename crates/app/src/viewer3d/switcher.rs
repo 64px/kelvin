@@ -3,9 +3,8 @@
 use kelvin_engine::project::viewports_3d::viewports_3d;
 use rune::{Cursor, El, Key, KeyEvent, Tx, el, row, spacer, text};
 
-use crate::shell::State;
-use crate::shell::View;
-use crate::shell::chrome::surface;
+use crate::shell::{List, State, View};
+use crate::shell::chrome::{Cut, glide, hovered, surface};
 use crate::theme::{motion, radius, space, text as ty};
 use kelvin_engine::pcb::model3d::viewer::board_adapter::{FOLLOW_PCB, FOLLOW_PLOT_SETTINGS};
 
@@ -17,11 +16,11 @@ pub struct Switcher {
     pub selected: usize,
 }
 
-fn label(name: &str) -> String {
+pub(super) fn preset_label(name: &str) -> &str {
     match name {
-        FOLLOW_PCB => "Follow PCB Editor".to_owned(),
-        FOLLOW_PLOT_SETTINGS => "Follow PCB Plot Settings".to_owned(),
-        other => other.to_owned(),
+        FOLLOW_PCB => "Follow PCB editor",
+        FOLLOW_PLOT_SETTINGS => "Follow plot settings",
+        other => other,
     }
 }
 
@@ -101,35 +100,37 @@ pub fn view(s: &State) -> Option<El> {
     let c = &s.theme.c;
     let rows = switcher.names.iter().enumerate().map(|(index, name)| {
         let lit = index == switcher.selected;
+        let label = if switcher.viewports { name.as_str() } else { preset_label(name) };
         row().key(format!("switcher3d-{index}"))
             .h(space::ROW_H)
             .px(space::ROW_PAD)
-            .gap(8.0)
+            .gap(space::ROW_PAD)
             .items_center()
             .radius(radius::ROW)
-            .fill(if lit { c.accent_wash } else { rune::Color::TRANSPARENT })
-            .hover(c.hover).press(c.pressed)
-            .motion(motion::FAST)
+            .fill(if lit { c.active } else { rune::Color::TRANSPARENT })
+            .press(c.pressed)
+            .press_scale(motion::PRESS_SCALE)
             .cursor(Cursor::Pointer)
             .role("menuitem")
+            .label(label.to_owned())
             .on_press(move |s: &mut State| {
                 if let Some(switcher) = s.viewer3d.switcher.as_mut() {
                     switcher.selected = index;
                 }
                 s.accept_switcher_3d();
             })
-            .child(text(label(name)).font(if lit { ty::LABEL_STRONG } else { ty::LABEL }).color(if lit { c.ink } else { c.ink_muted }).truncate())
+            .child(text(label.to_owned()).font(if lit { ty::LABEL_STRONG } else { ty::LABEL }).color(if lit { c.ink } else { c.ink_muted }).shrink().truncate().help_when_truncated(label.to_owned()))
             .child(spacer())
     });
-    let title = if switcher.viewports { "Viewports" } else { "Layer presets" };
+    let title = if switcher.viewports { "Viewports" } else { "Layer preset" };
     let panel = surface(c)
         .key("switcher3d")
         .w(WIDTH)
-        .padding(4.0)
+        .padding(space::ROW_PAD)
         .role("menu")
         .transition(motion::fade(motion::FAST, motion::FAST_EXIT))
         .child(row().h(space::ROW_H).px(space::ROW_PAD).items_center().child(text(title).font(ty::LABEL_STRONG).color(c.ink)).child(spacer()))
         .child(el().h(1.0).mx(space::ROW_PAD).my(4.0).fill(c.rule))
-        .children(rows);
+        .child(glide(List::Layers, hovered(s, List::Layers), space::ROW_H, switcher.names.len(), rows, c));
     Some(row().key("switcher3d-row").pin(Some(0.0), Some(crate::shell::frame::BELOW_STRIP), Some(0.0), None).justify_center().child(panel))
 }

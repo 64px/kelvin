@@ -70,6 +70,9 @@ impl State {
         self.set_selection(found.iter().filter(|(_, sheet)| *sheet == target).map(|(id, _)| *id).collect());
         let focus = focus_first.then(|| first_pin.filter(|(_, sheet)| *sheet == target).map(|(id, _)| id).or_else(|| found.iter().find(|(id, sheet)| *sheet == target && first_symbols.contains(id)).map(|(id, _)| *id))).flatten();
         self.frame_probed(View::Schematic, focus);
+        if let Some((id, sheet)) = first_pin.filter(|_| self.selected.len() == 1) && sheet == target {
+            super::tools::show_pin(self, id);
+        }
     }
 
     pub(super) fn focus_position(&self, id: Kiid) -> Option<[f64; 2]> {

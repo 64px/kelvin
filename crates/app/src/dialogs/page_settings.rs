@@ -189,8 +189,13 @@ fn fill_title_block(form: &mut Form, title: &str, date: &str, revision: &str, co
 fn fill_page(form: &mut Form, paper: &str, portrait: bool, width_mils: f64, height_mils: f64) {
     form.choose("paper", paper);
     form.choose("orientation", if portrait { "portrait" } else { "landscape" });
-    form.fill_length("width", (width_mils * 25_400.0).round() as i64);
-    form.fill_length("height", (height_mils * 25_400.0).round() as i64);
+    for (name, mils) in [("width", width_mils), ("height", height_mils)] {
+        let size = crate::shell::model::field_length((mils * 25_400.0).round() as i64, form.units);
+        form.fill(name, &size);
+        if let Some(field) = form.fields.iter_mut().find(|f| f.def.name == name) {
+            field.hint = Some(size);
+        }
+    }
 }
 
 fn load_schematic(s: &State, form: &mut Form) {
@@ -213,7 +218,7 @@ fn load_board(s: &State, form: &mut Form) {
     form.fill("drawing_sheet", &s.engine.as_ref().and_then(|engine| engine.project.as_ref()).map(|project| project.file.board_drawing_sheet_file()).unwrap_or_default());
 }
 
-pub const PREVIEW_SIZE: (u32, u32) = (420, 260);
+pub const PREVIEW_SIZE: (u32, u32) = (540, 300);
 
 pub fn file_options(s: &State) -> rune::FileDialogOptions {
     let directory = s.engine.as_ref().and_then(|engine| engine.project.as_ref()).map(|project| project.dir().to_path_buf());

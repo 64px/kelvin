@@ -236,7 +236,7 @@ fn slope_at(uv: vec2<f32>, side: i32, dx: vec2<f32>, dy: vec2<f32>) -> vec2<f32>
     return top * g0.y + bottom * g1.y;
 }
 
-struct BoardOut {
+struct CoveredColor {
     @location(0) color: vec4<f32>,
     @builtin(sample_mask) mask: u32,
 };
@@ -250,7 +250,7 @@ fn coverage_mask(coverage: f32, pixel: vec2<f32>) -> u32 {
 }
 
 @fragment
-fn fs_board(in: SurfaceOut) -> BoardOut {
+fn fs_board(in: SurfaceOut) -> CoveredColor {
     let geometric = normalize(in.normal);
     let v = view_dir(in.world);
     if abs(geometric.z) < 0.5 {
@@ -262,7 +262,7 @@ fn fs_board(in: SurfaceOut) -> BoardOut {
             let mask_color = select(frame.mask_bot, frame.mask_top, band == 0);
             m = Material(mask_albedo(mask_color.rgb, 0.0), 0.0, 0.45, 1.0, frame.look.w, geometric);
         }
-        return BoardOut(vec4<f32>(resolvable(shade(m, in.world, v, geometric)), 1.0), 15u);
+        return CoveredColor(vec4<f32>(resolvable(shade(m, in.world, v, geometric)), 1.0), 15u);
     }
     let uv = surface_uv(in.world.xy);
     let dx = dpdx(uv);
@@ -296,7 +296,7 @@ fn fs_board(in: SurfaceOut) -> BoardOut {
     m = Material(mix(m.albedo, frame.finish.rgb, metal), metal, mix(m.roughness, frame.finish.w, metal), mix(m.clearcoat, 0.0, metal), m.clearcoat_roughness, bumped);
     m.roughness = widened(m.roughness, variance);
     m.clearcoat_roughness = widened(m.clearcoat_roughness, variance);
-    return BoardOut(vec4<f32>(resolvable(shade(m, in.world, v, geometric)), 1.0), mask);
+    return CoveredColor(vec4<f32>(resolvable(shade(m, in.world, v, geometric)), 1.0), mask);
 }
 
 @fragment
@@ -363,8 +363,8 @@ fn model_color(in: ModelOut) -> vec4<f32> {
 }
 
 @fragment
-fn fs_model(in: ModelOut) -> @location(0) vec4<f32> {
-    return vec4<f32>(resolvable(model_color(in).rgb), 1.0);
+fn fs_model(in: ModelOut, @builtin(sample_mask) coverage: u32) -> CoveredColor {
+    return CoveredColor(vec4<f32>(resolvable(model_color(in).rgb), 1.0), coverage);
 }
 
 @fragment

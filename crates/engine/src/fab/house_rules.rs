@@ -24,7 +24,7 @@ fn rule(name: &str, layer: Option<&str>, constraint: &str, value: i32, condition
     format!("(rule \"{name}\"{layer} (constraint {constraint} (min {}mm)){condition})\n", millimetres(value))
 }
 
-pub(super) fn rules_text(limits: &Limits, copper_layers: i32) -> String {
+pub(crate) fn rules_text(limits: &Limits, copper_layers: i32) -> String {
     let multi = copper_layers > 2;
     let mut text = "(version 1)\n".to_string();
     if multi && limits.inner.space != limits.outer.space {

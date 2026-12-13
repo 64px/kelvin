@@ -1,11 +1,11 @@
 // Port of KiCad 10.0.8 pcbnew/dialogs/dialog_generators_base.cpp in Kelvin's look: the notebook of pages, the data view of each page and the three rebuild buttons.
 
-use rune::{Color, Cursor, El, ScrollSpec, TextStyle, col, el, row, spacer, text};
+use rune::{Color, Cursor, El, TextStyle, col, el, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, ControlSize};
 
 use super::{GeneratorsDialog, TITLE, Table};
 use crate::shell::State;
-use crate::shell::chrome::group_label;
+use crate::shell::chrome::{Cut, group_label};
 use crate::shell::palette::form::chip;
 use crate::theme::{Colors, radius, space, text as ty};
 
@@ -14,7 +14,7 @@ const ROW_H: f32 = 28.0;
 const NET_W: f32 = 200.0;
 
 fn cell(label: String, width: Option<f32>, ink: Color, font: TextStyle) -> El {
-    let cell = text(label).font(font).color(ink).truncate().min_w(0.0);
+    let cell = Cut::Tail.text(label).font(font).color(ink).min_w(0.0);
     match width {
         Some(width) => cell.w(width),
         None => cell.grow(1.0),
@@ -28,6 +28,7 @@ fn header(c: &Colors) -> El {
 fn line(c: &Colors, panel: &GeneratorsDialog, row_of: &super::Row) -> El {
     let on = panel.selected.contains(&row_of.id);
     let id = row_of.id;
+    let net_label = crate::shell::net_name::display_net(&row_of.net);
     row().key(format!("generators-row-{id}"))
         .h(ROW_H)
         .px(12.0)
@@ -40,8 +41,8 @@ fn line(c: &Colors, panel: &GeneratorsDialog, row_of: &super::Row) -> El {
         .focusable(true)
         .role("option")
         .checked(on)
-        .label(format!("{} {}", row_of.net, row_of.tuning))
-        .child(cell(row_of.net.clone(), Some(NET_W), c.ink, ty::LABEL))
+        .label(format!("{net_label} {}", row_of.tuning))
+        .child(cell(net_label, Some(NET_W), c.ink, ty::LABEL))
         .child(cell(row_of.tuning.clone(), None, c.ink, ty::LABEL))
         .on_press_tx(move |s: &mut State, tx| {
             let mods = tx.mods();
@@ -51,7 +52,7 @@ fn line(c: &Colors, panel: &GeneratorsDialog, row_of: &super::Row) -> El {
 
 fn page(c: &Colors, panel: &GeneratorsDialog, table: &Table) -> El {
     let rows = table.rows.iter().map(|row_of| line(c, panel, row_of));
-    col().child(header(c)).child(col().key("generators-rows").gap(1.0).max_h(280.0).scroll(ScrollSpec { stick_bottom: false }).children(rows))
+    col().child(header(c)).child(crate::shell::chrome::scrolled(col().key("generators-rows").gap(1.0).max_h(280.0)).children(rows))
 }
 
 pub fn view(s: &State, panel: &GeneratorsDialog, window: [f32; 2]) -> El {

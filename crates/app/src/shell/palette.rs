@@ -16,7 +16,10 @@ pub mod menu;
 pub mod menubar;
 mod kicad_words;
 mod aliases;
+mod mode;
+mod fab_report;
 
+use crate::shell::chrome::Cut;
 use kelvin_engine::core::{COMMANDS, CommandDef, find_command};
 use rune::{Cursor, El, Icon, Key, Span, TextEdit, Tx, col, el, icon, rich, row, spacer, text, text_input};
 
@@ -33,7 +36,7 @@ pub(super) const WIDTH: f32 = 600.0;
 const ITEM_H: f32 = space::CONTROL;
 const GROUP_H: f32 = space::ROW_H;
 const RECENT: usize = 5;
-const ENGINE_META: &str = "Engine command";
+const ENGINE_META: &str = "Agent";
 const ENGINE_RANK: i32 = 10_000;
 const KEYWORD_BONUS: i32 = 20;
 const SUGGESTED: [Action; 8] = [
@@ -76,6 +79,7 @@ pub struct Session {
     Tab pub form: Option<form::Form>,
     Tab pub form_from_list: bool,
     Window pub recent: Vec<Target>,
+    Window pub saw_kicad_keys: bool,
     Window pub spare: TextEdit,
     Window pub list_orders: std::collections::HashMap<&'static str, Vec<String>>,
     Window pub recent_lengths: std::collections::HashMap<&'static str, Vec<i32>>,
@@ -86,6 +90,7 @@ pub struct Session {
     Window pub alt_down: Option<i64>,
     Window pub dialogs: Option<std::collections::HashMap<String, crate::dialogs::Values>>,
     Tab pub import_layers: Option<ImportLayers>,
+    Tab pub import_step: Option<crate::shell::import::ImportStep>,
     Window pub exports: Vec<form::Running>,
     Window pub exports_started: u64,
 }
@@ -114,20 +119,28 @@ struct Runnable {
     meta: String,
 }
 
+fn command_label<'a>(s: &'a State, name: &'a str) -> String {
+    super::chrome::ellipsis(s.tr(if name == "Select item(s)" { "Select Items" } else { name }))
+}
+
 fn runnables(s: &State, in_view: impl Fn(Scope) -> bool) -> Vec<Runnable> {
-    let meta = |b: &Binding| {
-        let meta = b.group.to_owned();
-        match s.checked(b.action) {
-            Some(on) => format!("{meta} \u{b7} {}", if on { "On" } else { "Off" }),
-            None => meta,
-        }
-    };
     let binds = &s.keymap.binds;
     let own = |b: &Binding| b.scope != Scope::Everywhere && in_view(b.scope);
     let replaced = |b: &Binding| b.scope == Scope::Everywhere && binds.iter().any(|o| own(o) && o.name == b.name);
     let board_visible = super::workspace::split::shows(s, View::Board);
-    let actions = binds.iter().filter(|b| (in_view(b.scope) || (board_visible && b.action == Action::RouteAutoroute)) && !replaced(b)).map(|b| Runnable { target: Target::Command(b.action), label: super::chrome::ellipsis(s.tr(&b.name)), name: None, aliases: aliases::words(s, &Target::Command(b.action)), meta: meta(b) });
-    let commands = COMMANDS.iter().filter(|def| in_view(command_scope(def)) && Dialog::of_command(def.name).is_none()).map(|def: &'static CommandDef| Runnable {
+    let actions = binds.iter().filter(|b| (in_view(b.scope) || (board_visible && b.action == Action::RouteAutoroute)) && !replaced(b) && crate::ai_switch::visible(s, b.action)).map(|b| {
+        let size = super::gerbview::page_size_of(b.action);
+        let label = match size {
+            Some(size) => format!("Page size: {}", super::gerbview::page_label(size)),
+            None => command_label(s, &b.name),
+        };
+        Runnable {
+            target: Target::Command(b.action), label, name: None,
+            aliases: aliases::words(s, &Target::Command(b.action)),
+            meta: if size.is_some() { String::new() } else { b.group.to_owned() },
+        }
+    });
+    let commands = COMMANDS.iter().filter(|def| def.name != "board.inject_marker" && in_view(command_scope(def)) && Dialog::of_command(def.name).is_none()).map(|def: &'static CommandDef| Runnable {
         target: Target::Engine(def.name),
         label: def.title.to_owned(),
         name: Some(def.name),
@@ -398,12 +411,18 @@ pub fn search(s: &State) -> Vec<Group> {
     let mut groups = Vec::new();
     let pq = prepared(q);
     let all = if q.is_empty() || wants('>') { runnables(s, in_view) } else { Vec::new() };
+    if wants('>') && !s.ui.ai && (q.eq_ignore_ascii_case("agent") || q.eq_ignore_ascii_case("ai")) {
+        let hits = all.into_iter().filter(|r| r.target == Target::Command(Action::TurnAiOn)).map(|r| hit(s, r, 0, Vec::new())).collect();
+        return vec![Group { title: "Commands".to_owned(), hits }];
+    }
     if q.is_empty() && prefix.is_none() {
         let pick = |targets: &[Target]| -> Vec<Hit> {
             targets.iter().filter_map(|t| all.iter().find(|r| r.target == *t)).map(|r| hit(s, r.clone(), 0, Vec::new())).collect()
         };
-        groups.push(Group { title: "Recent".to_owned(), hits: pick(&s.palette.recent) });
-        let suggested: Vec<Target> = SUGGESTED.iter().map(|&a| Target::Command(a)).filter(|t| !s.palette.recent.contains(t)).collect();
+        let recent: Vec<Target> = s.palette.recent.iter().filter(|t| !matches!(t, Target::Engine(_))).cloned().collect();
+        groups.push(Group { title: "Recent".to_owned(), hits: pick(&recent) });
+        let coming = (s.keymap.preset == Preset::Kelvin && !s.palette.saw_kicad_keys).then_some(Action::ComingFromKicad);
+        let suggested: Vec<Target> = SUGGESTED.into_iter().chain(coming).map(Target::Command).filter(|t| !s.palette.recent.contains(t)).collect();
         groups.push(Group { title: "Suggested".to_owned(), hits: pick(&suggested) });
         let plugins: Vec<Target> = natives(s).into_iter().map(|r| r.target).filter(|t| !s.palette.recent.contains(t)).take(RECENT).collect();
         groups.push(Group { title: "Plugins".to_owned(), hits: pick(&plugins) });
@@ -472,6 +491,15 @@ pub fn search(s: &State) -> Vec<Group> {
     groups
 }
 
+impl State {
+    fn step_palette(&mut self, delta: isize) {
+        let n = hits(self).len() as isize;
+        if n > 0 {
+            self.ui.palette_index = (self.ui.palette_index as isize + delta).rem_euclid(n) as usize;
+        }
+    }
+}
+
 pub fn hits(s: &State) -> Vec<Hit> {
     search(s).into_iter().flat_map(|g| g.hits).collect()
 }
@@ -504,6 +532,7 @@ pub(super) fn verb(s: &State, hit: &Hit) -> String {
 
 fn glyph_for(s: &State, target: &Target) -> &'static Icon {
     match target {
+        Target::Command(a) if super::gerbview::page_size_of(*a) == Some(s.gerbview.page_size) => &rune_kit::glyphs::CHECK_SMALL,
         Target::Command(a) => match s.keymap.binding(*a).group {
             "Layers" => &icons::LAYERS,
             "Sheets" => &icons::SHEETS,
@@ -525,19 +554,53 @@ fn label(hit: &Hit, c: &Colors) -> El {
     let ink = if hit.disabled.is_some() { c.disabled_ink } else { c.ink };
     for &b in &hit.matched {
         let len = hit.label[b..].chars().next().map_or(1, char::len_utf8);
-        spans.push(Span { start: b as u32, end: (b + len) as u32, color: Some(ink), ..Span::default() });
+        spans.push(Span { start: b as u32, end: (b + len) as u32, color: Some(ink), ..Span::default() }.bold());
     }
-    rich(hit.label.clone(), spans).font(ty::BODY).color(if hit.matched.is_empty() { ink } else { c.ink_muted }).max_lines(1).truncate()
+    crate::shell::chrome::cut(rich(hit.label.clone(), spans).font(ty::BODY).color(if hit.matched.is_empty() { ink } else { c.ink_muted }).max_lines(1), &hit.label, Cut::Tail)
+}
+
+fn state_of(s: &State, hit: &Hit) -> Option<bool> {
+    if hit.disabled.is_some() {
+        return None;
+    }
+    match &hit.target {
+        Target::Command(a) => s.checked(*a),
+        Target::Language(index) => super::language::languages().nth(*index).map(|(_, label)| s.is_selected_language(label)),
+        _ => None,
+    }
 }
 
 fn item(s: &State, hit: &Hit, index: usize, c: &Colors) -> El {
     let keys = match &hit.target {
+        Target::Command(a @ Action::V3dViewportSwitcher) => {
+            let chords = s.keymap.binding(*a).keys.chords();
+            Some(row().items_center().gap(space::ROW_PAD).children(chords.iter().enumerate().flat_map(|(i, chord)| {
+                let or = (i > 0).then(|| text("or").font(ty::LABEL).color(c.ink_muted));
+                or.into_iter().chain([caps(c, &chord.keycaps_on(rune::KeyPlatform::current()))])
+            })))
+        }
         Target::Command(a) => Some(caps(c, &s.keymap.caps(*a))),
         Target::Menu(name) if s.keymap.preset == Preset::KiCad => Some(caps(c, &kicad_caps(name))),
         _ => None,
     };
     let off = hit.disabled.is_some();
-    row().key(format!("hit{index}"))
+    let grid = match hit.target {
+        Target::Command(action) if super::viewer3d::grid_type_of(action).is_some() => s.viewer3d_checked(action),
+        _ => None,
+    };
+    let mark = match grid {
+        Some(active) => icon(&rune_kit::glyphs::CHECK_SMALL, 16.0).color(c.ink).opacity(if active { 1.0 } else { 0.0 }),
+        None => icon(glyph_for(s, &hit.target), 16.0).color(if off { c.disabled_ink } else { c.ink_muted }),
+    };
+    let chip = state_of(s, hit).filter(|_| grid.is_none()).map(|on| {
+        el().h(18.0)
+            .px(crate::theme::step::S1H)
+            .center()
+            .radius(radius::KEYCAP)
+            .fill(c.hover)
+            .child(text(if on { "On" } else { "Off" }).font(ty::MICRO).color(c.ink_muted))
+    });
+    let line = row().key(format!("hit{index}"))
         .h(ITEM_H)
         .px(12.0)
         .gap(12.0)
@@ -549,10 +612,18 @@ fn item(s: &State, hit: &Hit, index: usize, c: &Colors) -> El {
             s.ui.palette_index = index;
             activate(s, tx);
         })
-        .child(icon(glyph_for(s, &hit.target), 16.0).color(if off { c.disabled_ink } else { c.ink_muted }))
+        .child(mark)
         .child(el().grow(1.0).min_w(0.0).child(label(hit, c)))
-        .child(text(hit.meta.clone()).font(ty::LABEL).color(if off { c.disabled_ink } else { c.ink_muted }).max_w(if off { 260.0 } else { 320.0 }).truncate())
-        .children(keys.map(|k| row().w(84.0).justify_end().child(k)))
+        .children((grid.is_none() || off).then(|| {
+            let meta = text(hit.meta.clone()).font(ty::LABEL).color(if off { c.disabled_ink } else { c.ink_muted }).max_w(if off { 260.0 } else { 320.0 });
+            if off && hit.target == Target::Command(Action::PageSettings) { meta.wrap() } else { super::chrome::cut(meta, &hit.meta, super::chrome::Cut::Tail) }
+        }))
+        .children(chip)
+        .children(keys.map(|k| row().min_w(84.0).justify_end().child(k)));
+    match grid {
+        Some(active) => line.role("radio").label(hit.label.clone()).checked(active),
+        None => line,
+    }
 }
 
 pub fn activate(s: &mut State, tx: &mut Tx) {
@@ -604,7 +675,7 @@ pub fn open_form(s: &mut State, name: &str) {
 
 fn footer(s: &State, selected: Option<&Hit>, c: &Colors) -> El {
     let hint = |keys: &[&str], words: String| {
-        row().gap(crate::theme::step::S1H).items_center().child(caps(c, &keys.iter().map(|k| (*k).to_owned()).collect::<Vec<_>>())).child(text(words).font(ty::LABEL).color(c.ink_muted).truncate())
+        row().gap(crate::theme::step::S1H).items_center().child(caps(c, &keys.iter().map(|k| (*k).to_owned()).collect::<Vec<_>>())).child(Cut::Tail.text(words).font(ty::LABEL).color(c.ink_muted))
     };
     let reason = selected.and_then(|h| h.disabled).filter(|_| scope_of(&s.ui.query.text).0 == Some('/'));
     let selected = selected.filter(|h| h.disabled.is_none());
@@ -618,7 +689,7 @@ fn footer(s: &State, selected: Option<&Hit>, c: &Colors) -> El {
         .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
         .children(selected.map(|h| hint(&["Enter"], verb(s, h))))
         .child(hint(&["\u{2191}", "\u{2193}"], "Move".into()))
-        .children(reason.map(|r| text(r).font(ty::LABEL).color(c.ink_muted).truncate()))
+        .children(reason.map(|r| Cut::Tail.text(r).font(ty::LABEL).color(c.ink_muted)))
         .child(spacer())
         .children(scopes)
 }
@@ -628,7 +699,7 @@ enum Line {
     Hit(Hit, usize),
 }
 
-fn tree(s: &State, groups: Vec<Group>, index: usize) -> (El, Option<Hit>) {
+fn tree(s: &State, groups: Vec<Group>, index: usize, window_h: f32) -> (El, Option<Hit>) {
     let mut lines = Vec::new();
     let mut n = 0;
     for g in groups {
@@ -643,7 +714,6 @@ fn tree(s: &State, groups: Vec<Group>, index: usize) -> (El, Option<Hit>) {
         _ => None,
     });
     let version = (s.ui.query.text.clone(), index, s.keymap.preset, lines.iter().map(|l| matches!(l, Line::Hit(h, _) if h.disabled.is_some())).collect::<Vec<_>>());
-    let window_h = rune::memo::layout_size("shell").map_or(900.0, |[_, h]| h);
     let room = (window_h * 0.5).min(lines.len() as f32 * ITEM_H);
     let count = lines.len();
     let lines = std::rc::Rc::new(lines);
@@ -668,16 +738,21 @@ fn tree(s: &State, groups: Vec<Group>, index: usize) -> (El, Option<Hit>) {
             },
         )
         .virtual_rows_version(version);
-    (col().key("palette-tree").w_full().h(room).scroll(rune::ScrollSpec { stick_bottom: false }).child(rows), selected)
+    (crate::shell::chrome::scrolled(col().key("palette-tree").w_full().h(room)).child(rows), selected)
 }
 
-fn list(s: &State) -> El {
+fn list(s: &State, window_h: f32) -> El {
     let c = &s.theme.c;
     let groups = search(s);
     let total: usize = groups.iter().map(|g| g.hits.len()).sum();
     let index = s.ui.palette_index.min(total.saturating_sub(1));
     if scope_of(&s.ui.query.text).0 == Some('/') {
-        let (results, selected) = tree(s, groups, index);
+        let (results, selected) = tree(s, groups, index, window_h);
+        let results = if s.partly_translated() {
+            col().w_full().child(results).child(row().px(12.0).pb(8.0).child(text(super::language::PARTLY_TRANSLATED).font(ty::LABEL).color(c.ink_muted)))
+        } else {
+            results
+        };
         return frame(s, results.py(crate::theme::step::HALF), (total == 0).then(|| empty(s)), selected.as_ref());
     }
     let mut rows = Vec::new();
@@ -718,6 +793,7 @@ fn list(s: &State) -> El {
             }
             _ => tx.live_only(),
         });
+    let results = crate::shell::chrome::scrolled(col().key("palette-tree").w_full().max_h(window_h * 0.5)).child(results);
     frame(s, results.py(crate::theme::step::HALF), (total == 0).then(|| empty(s)), selected)
 }
 
@@ -743,7 +819,10 @@ fn frame(s: &State, results: El, empty: Option<El>, selected: Option<&Hit>) -> E
         .placeholder("Search commands and parts", c.ink_muted)
         .caret(c.accent, c.accent_wash)
         .on_edit(|s: &mut State| &mut s.ui.query)
-        .on_input_change(|s: &mut State, _| s.ui.palette_index = 0)
+        .on_input_change(|s: &mut State, tx| {
+            s.ui.palette_index = 0;
+            tx.scroll_into_view_in("palette-tree", "hit0");
+        })
         .on_input_key(|s: &mut State, ev, tx| match ev.key {
             Key::Down | Key::Up => {
                 s.step_palette(if ev.key == Key::Down { 1 } else { -1 });
@@ -759,7 +838,7 @@ fn frame(s: &State, results: El, empty: Option<El>, selected: Option<&Hit>) -> E
         });
     col().key("palette-list")
         .w_full()
-        .child(row().h(44.0).px(12.0).gap(12.0).items_center().child(icon(&rune_kit::glyphs::SEARCH, 16.0).color(c.ink_muted)).child(query).child(caps(c, &["Esc".into()])))
+        .child(row().h(44.0).px(12.0).gap(12.0).items_center().child(icon(&rune_kit::glyphs::SEARCH, 16.0).color(c.ink_muted)).child(mode::mode_pill(s, c)).child(query).child(caps(c, &["Esc".into()])))
         .child(el().h(0.5).fill(c.rule).my(crate::theme::step::HALF))
         .child(results)
         .children(empty)
@@ -788,6 +867,7 @@ pub(super) fn dismiss(s: &mut State) {
     } else if s.palette.hotkeys.take().is_some() {
         s.ui.palette_open = false;
     } else if s.palette.form.is_some() {
+        if s.escape_form_syntax_pane() || super::import::step_back(s) { return; }
         form::close(s);
     } else {
         s.ui.palette_open = false;
@@ -822,11 +902,11 @@ pub fn view(s: &State, window_h: f32) -> El {
         .role("dialog")
         .label("Command palette")
         .transition(motion::at_once())
-        .child(list(s));
+        .child(list(s, window_h));
     el().key("palette-scrim")
         .transition(motion::at_once())
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .fill(c.scrim)
+        .fill(c.scrim.alpha(0.55))
         .modal_tx(true, |s: &mut State, tx| {
             tx.instant();
             dismiss(s);
@@ -839,116 +919,7 @@ pub mod scenes;
 mod palette_parity_tests;
 
 #[cfg(test)]
-mod tests {
-    use rune::TextEdit;
-
-    use super::super::keymap::Action;
-    use super::super::{State, View};
-    use super::{COMMANDS, Dialog, Target, fuzzy, hits};
-
-    fn finds(s: &mut State, label: &str, target: &Target) -> bool {
-        s.ui.query = TextEdit::new(&format!(">{label}"));
-        hits(s).iter().any(|h| h.target == *target)
-    }
-
-    #[test]
-    fn every_command_and_handled_action_is_reachable() {
-        let mut s = State::blank();
-        let rows: Vec<(String, Target)> = s.keymap.binds.iter().map(|b| (b.name.clone(), Target::Command(b.action))).collect();
-        let commands = COMMANDS
-            .iter()
-            .filter(|def| Dialog::of_command(def.name).is_none())
-            .flat_map(|def| [(def.title.to_owned(), Target::Engine(def.name)), (def.name.to_owned(), Target::Engine(def.name))]);
-        for dialog in crate::dialogs::pcb::DIALOGS {
-            let by_properties = COMMANDS.iter().any(|def| def.name == dialog.command && def.kicad_actions.contains(&"pcbnew.InteractiveEdit.properties"));
-            let by_query = kelvin_engine::core::find_query(dialog.command).is_some() && s.keymap.binds.iter().any(|b| b.id == "pcbnew.InteractiveSelection.FilterSelection");
-            let by_action = COMMANDS.iter().any(|def| def.name == dialog.command && def.kicad_actions.iter().any(|id| s.keymap.binds.iter().any(|b| b.id == *id)));
-            assert!(by_properties || by_query || by_action || s.keymap.binds.iter().any(|b| b.command == Some(dialog.command)), "{} has no action row", dialog.title);
-        }
-        let sheet = crate::test_ref::scratch("palette-sheet").join("palette-sheet.kicad_wks");
-        std::fs::write(&sheet, kelvin_engine::project::drawing_sheet::DEFAULT_DRAWING_SHEET).expect("the drawing sheet is written");
-        let mut editing_sheet = State::blank();
-        crate::shell::drawing_sheet_editor::open(&mut editing_sheet, &sheet).expect("the drawing sheet opens");
-        let _ = std::fs::remove_file(&sheet);
-        let views = [(View::Board, false), (View::Schematic, false), (View::Symbol, false), (View::Gerber, false), (View::Board3d, false), (View::Board, true)];
-        for (label, target) in rows.into_iter().chain(commands) {
-            let label = crate::shell::chrome::ellipsis(&label);
-            let reached = views.into_iter().any(|(view, manager)| {
-                s.ui.view = view;
-                s.manager.shown = manager;
-                finds(&mut s, &label, &target)
-            });
-            assert!(reached || finds(&mut editing_sheet, &label, &target), "{label} is not reachable from the palette");
-        }
-    }
-
-    #[test]
-    fn a_row_of_the_area_replaces_a_row_of_every_area_with_the_same_name() {
-        let mut s = State::blank();
-        s.ui.query = TextEdit::new("calculator tools");
-        let calculators = |s: &State| hits(s).into_iter().filter(|h| h.label.rsplit(super::menubar::STEP).next() == Some("Calculator Tools")).map(|h| h.target).collect::<Vec<_>>();
-        s.manager.shown = true;
-        assert_eq!(calculators(&s), [Target::Command(Action::ManagerCalculator)]);
-        s.manager.shown = false;
-        assert_eq!(calculators(&s), [Target::Command(Action::ShowCalculator)]);
-    }
-
-    #[test]
-    #[ignore = "release: a wall-clock bound for an idle machine: run it alone"]
-    fn every_typed_letter_on_the_largest_bench_board_finds_its_rows_well_inside_a_frame() {
-        let source = crate::test_ref::reference("kicad/demos/jetson-agx-thor-baseboard");
-        let dir = crate::test_ref::scratch("palette-speed");
-        for entry in std::fs::read_dir(source).unwrap().flatten().filter(|entry| entry.path().is_file() && !entry.file_name().to_string_lossy().starts_with('~')) {
-            std::fs::copy(entry.path(), dir.join(entry.file_name())).unwrap();
-        }
-        let mut s = State::blank();
-        s.install(crate::shell::open::open(&dir.join("jetson-agx-thor-baseboard.kicad_pro"), s.look(), None).unwrap());
-        s.set_view(View::Board);
-        s.ui.palette_open = true;
-        let mut slow = Vec::new();
-        for query in ["a", "r", "g", "as", "rule area", "repeat layout", "@u", "#g"] {
-            s.ui.query = TextEdit::new(query);
-            assert!(!hits(&s).is_empty(), "{query:?} finds nothing");
-            let fastest = (0..5).map(|_| {
-                let started = std::time::Instant::now();
-                std::hint::black_box(hits(&s));
-                started.elapsed().as_secs_f64() * 1000.0
-            });
-            let fastest = fastest.fold(f64::MAX, f64::min);
-            if fastest > 4.0 {
-                slow.push(format!("{query:?} {fastest:.1} ms"));
-            }
-        }
-        let _ = std::fs::remove_dir_all(&dir);
-        assert!(slow.is_empty(), "queries that take most of a frame: {slow:?}");
-    }
-
-    #[test]
-    fn the_ascii_path_of_the_search_scores_and_marks_exactly_as_the_general_path_does() {
-        let s = State::blank();
-        let mut candidates: Vec<String> = s.keymap.binds.iter().map(|b| b.name.clone()).collect();
-        candidates.extend(COMMANDS.iter().flat_map(|def| [def.title.to_owned(), def.name.to_owned()]));
-        candidates.extend(["R12 100nF", "GND", "/CSI0/CLK_P", "Rotate \u{b0}", "\u{c9}diter"].map(str::to_owned));
-        for query in ["a", "r", "ro", "rot", "pl sy", "gnd", "ERC", "nxcl", "necl", "lay", "x", "\u{e9}d", "12 1"] {
-            let fast = super::prepared(query);
-            let general = super::Query { chars: fast.chars.clone(), ascii: None };
-            for candidate in &candidates {
-                let (mut a, mut b) = (Vec::new(), Vec::new());
-                let one = super::fuzzy_with(&fast, candidate, Some(&mut a));
-                let two = super::fuzzy_with(&general, candidate, Some(&mut b));
-                assert_eq!((one, one.map(|_| a)), (two, two.map(|_| b)), "{query:?} against {candidate:?}");
-            }
-        }
-    }
-
-    #[test]
-    fn subsequence_takes_word_starts_and_runs_only() {
-        assert!(fuzzy("lay", "Switch between Kelvin and KiCad keys").is_none());
-        assert!(fuzzy("necl", "Next copper layer").is_some());
-        assert!(fuzzy("nxcl", "Next copper layer").is_none());
-        assert_eq!(fuzzy("lay", "Next copper layer").map(|h| h.1), Some(vec![12, 13, 14]));
-    }
-}
+mod tests;
 
 pub(super) fn nets_reachable(s: &State) -> bool {
     match s.ui.view {

@@ -56,6 +56,14 @@ fn types(layer: &Layer) -> &'static [(&'static str, &'static str)] {
 }
 
 impl Draft {
+    pub(super) fn labels(&self) -> Vec<&str> {
+        let mut labels = vec!["Layer name", "Layer type", "Add user defined layer"];
+        for layer in &self.layers {
+            labels.extend([layer.id.as_str(), layer.name.text.as_str(), description(&layer.id)]);
+        }
+        labels
+    }
+
     pub fn load(value: &Value) -> Draft {
         let layers = value["layers"]
             .as_array()

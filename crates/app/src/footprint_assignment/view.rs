@@ -2,13 +2,13 @@
 
 use std::borrow::Cow;
 
-use rune::{Color, Cursor, El, FileDialogOptions, GrowthSpec, Key, KeyEvent, ScrollSpec, Tx, col, el, row, spacer, text};
+use rune::{Color, Cursor, El, FileDialogOptions, GrowthSpec, Key, KeyEvent, Tx, col, el, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
 
 use super::{Ask, Assign, EquFiles, TITLE};
 use crate::shell::State;
 use crate::shell::PREVIEW;
-use crate::shell::chrome::group_label;
+use crate::shell::chrome::{Cut, group_label};
 use crate::shell::dialog_shell;
 use crate::theme::{Colors, motion, radius, space, text as ty};
 use kelvin_app::canvas::CANVAS_MARK;
@@ -60,10 +60,6 @@ fn button(a: &Assign, key: &'static str, title: &'static str, enabled: bool, pre
     Button::new(title).variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).disabled(!enabled).on_press(press).build(&a.kit).key(key)
 }
 
-fn danger_button(a: &Assign, key: &'static str, title: &'static str, enabled: bool, press: fn(&mut State)) -> El {
-    Button::new(title).variant(ButtonVariant::Danger).control_size(ControlSize::Regular).disabled(!enabled).on_press(press).build(&a.kit).key(key)
-}
-
 fn move_cursor(s: &mut State, down: bool, symbols: bool) {
     let Some(a) = assign(s) else { return };
     if symbols {
@@ -108,6 +104,15 @@ fn change_focus(s: &State, tx: &mut Tx, from: Pane, right: bool) {
     }
 }
 
+pub(crate) fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if ev.key == Key::Command('s') && s.assign.as_ref().is_some_and(|a| a.ask.is_none()) {
+        tx.instant();
+        s.fp_save(true);
+        return true;
+    }
+    false
+}
+
 fn list_keys(s: &mut State, ev: &KeyEvent, tx: &mut Tx, symbols: bool) -> bool {
     if ev.key == Key::Tab {
         change_focus(s, tx, if symbols { Pane::Symbols } else { Pane::Footprints }, !ev.mods.shift);
@@ -117,9 +122,6 @@ fn list_keys(s: &mut State, ev: &KeyEvent, tx: &mut Tx, symbols: bool) -> bool {
         Key::Down | Key::Up => move_cursor(s, ev.key == Key::Down, symbols),
         Key::Enter => s.fp_assign(),
         Key::Delete => s.fp_delete(),
-        Key::Command('s') => {
-            s.fp_save(false);
-        }
         Key::Command('z') => s.fp_undo(ev.mods.shift),
         _ => return false,
     }
@@ -161,9 +163,10 @@ fn symbol_line(s: &State, index: usize) -> El {
         .label(format!("{} {} {}", component.reference, component.value, shown))
         .on_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| list_keys(s, ev, tx, true))
         .on_press(move |s: &mut State| s.fp_select(index))
-        .child(text(component.reference.clone()).font(ty::LABEL_STRONG).color(c.ink).w(REFERENCE_W).shrink().truncate())
-        .child(text(component.value.clone()).font(ty::LABEL).color(c.ink).w(VALUE_W).shrink().truncate())
-        .child(text(shown).font(if changed { ty::LABEL_STRONG } else { ty::LABEL }).color(ink).truncate().min_w(0.0).grow(1.0))
+        .child(el().w(8.0).h(8.0).radius(radius::FULL).fill(if changed { c.accent } else { Color::TRANSPARENT }))
+        .child(Cut::Middle.text(component.reference.clone()).font(ty::LABEL_STRONG).color(c.ink).w(REFERENCE_W).shrink())
+        .child(Cut::Middle.text(component.value.clone()).font(ty::LABEL).color(c.ink).w(VALUE_W).shrink())
+        .child(Cut::Middle.text(shown).font(if changed { ty::LABEL_STRONG } else { ty::LABEL }).color(ink).min_w(0.0).grow(1.0))
 }
 
 fn candidate_line_key(s: &State, index: usize) -> Cow<'_, str> {
@@ -192,8 +195,8 @@ fn candidate_line(s: &State, index: usize) -> El {
             s.fp_choose(index);
             s.fp_assign();
         })
-        .child(text(candidate.name.clone()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).truncate().min_w(0.0).grow(1.0))
-        .child(text(candidate.library.clone()).font(ty::LABEL).color(c.ink_muted).w(150.0).shrink().truncate())
+        .child(Cut::Middle.text(candidate.name.clone()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).min_w(0.0).grow(1.0))
+        .child(Cut::Middle.text(candidate.library.clone()).font(ty::LABEL).color(c.ink_muted).w(150.0).shrink())
         .child(text(candidate.pads.to_string()).font(ty::FIGURE).color(c.ink).w(28.0).shrink())
 }
 
@@ -225,7 +228,7 @@ fn library_line(s: &State, a: &Assign, index: usize) -> El {
             true
         })
         .on_press(move |s: &mut State| s.fp_pick_library(&pick))
-        .child(text(name.clone()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).truncate().min_w(0.0).grow(1.0))
+        .child(Cut::Middle.text(name.clone()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).min_w(0.0).grow(1.0))
         .child(text(count.to_string()).font(ty::FIGURE).color(c.ink))
 }
 
@@ -241,7 +244,7 @@ fn libraries(s: &State, a: &Assign, body: f32) -> El {
         .shrink()
         .border_sides([0.0, 0.0, 0.0, 0.5], c.rule)
         .child(group_label(c, "Libraries"))
-        .child(col().h(whole_rows(body)).min_h(0.0).px(4.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).children(rows).children(waiting))
+        .child(crate::shell::chrome::scrolled(col().h(whole_rows(body)).min_h(0.0).px(4.0)).children(rows).children(waiting))
 }
 
 fn symbols(s: &State, a: &Assign, body: f32) -> El {
@@ -251,7 +254,7 @@ fn symbols(s: &State, a: &Assign, body: f32) -> El {
         .shrink()
         .border_sides([0.0, 0.0, 0.0, 0.5], c.rule)
         .child(group_label(c, &format!("Symbols \u{b7} {} without a footprint", a.unassigned())))
-        .child(col().h(whole_rows(body)).min_h(0.0).px(4.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(rows))
+        .child(crate::shell::chrome::scrolled(col().h(whole_rows(body)).min_h(0.0).px(4.0)).child(rows))
 }
 
 fn preview(s: &State, a: &Assign, well_h: f32) -> El {
@@ -271,7 +274,7 @@ fn preview(s: &State, a: &Assign, well_h: f32) -> El {
     let well = el().key("fp-preview").h(well_h).w(well_h * super::PREVIEW_SIZE.0 as f32 / super::PREVIEW_SIZE.1 as f32).radius(radius::ROW).fill(c.well).clip_rounded(radius::ROW).center().children(picture).children(note);
     let tabs = row().justify_center().gap(6.0).child(tab("fp-tab-2d", "Footprint", !a.tab3d, false, c)).child(tab("fp-tab-3d", "3D", a.tab3d, true, c));
     let caption = chosen.map(|row| {
-        col().gap(2.0).child(text(row.id.clone()).font(ty::LABEL_STRONG).color(c.ink).truncate()).children((!row.description.is_empty()).then(|| text(row.description.clone()).font(ty::LABEL).color(c.ink_muted).truncate()))
+        col().gap(2.0).child(Cut::Middle.text(row.id.clone()).font(ty::LABEL_STRONG).color(c.ink)).children((!row.description.is_empty()).then(|| Cut::Tail.text(row.description.clone()).font(ty::LABEL).color(c.ink_muted)))
     });
     col().key("fp-preview-pane").px(12.0).py(8.0).gap(8.0).border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(tabs).child(row().justify_center().child(well)).child(col().h(CAPTION_H).children(caption))
 }
@@ -339,7 +342,7 @@ fn equ_pane(c: &Colors, a: &Assign, equ: &EquFiles) -> El {
             .px(12.0)
             .gap(6.0)
             .items_center()
-            .child(text(file.clone()).font(ty::LABEL).color(c.ink).truncate().min_w(0.0).grow(1.0))
+            .child(Cut::Middle.text(file.clone()).font(ty::LABEL).color(c.ink).min_w(0.0).grow(1.0))
             .child(small(a, format!("fp-equ-edit-{at}"), "Edit", true, move |s: &mut State| s.fp_equ_edit(at)))
             .child(small(a, format!("fp-equ-up-{at}"), "Up", at > 0, move |s: &mut State| s.fp_equ_move(at, false)))
             .child(small(a, format!("fp-equ-down-{at}"), "Down", at < last, move |s: &mut State| s.fp_equ_move(at, true)))
@@ -363,7 +366,7 @@ fn equ_pane(c: &Colors, a: &Assign, equ: &EquFiles) -> El {
         .key("fp-equ-input")
         .autofocus();
     let table = equ.substitutions.iter().map(|(name, value)| {
-        row().h(ROW_H).px(12.0).gap(12.0).items_center().child(text(name.clone()).font(ty::LABEL).color(c.ink).w(190.0)).child(text(value.clone()).font(ty::LABEL).color(c.ink_muted).truncate().min_w(0.0).grow(1.0))
+        row().h(ROW_H).px(12.0).gap(12.0).items_center().child(text(name.clone()).font(ty::LABEL).color(c.ink).w(190.0)).child(Cut::Tail.text(value.clone()).font(ty::LABEL).color(c.ink_muted).min_w(0.0).grow(1.0))
     });
     let empty = equ.files.is_empty().then(|| text("The project names no association file.").font(ty::LABEL).color(c.ink_muted));
     col().key("fp-equ-pane")
@@ -371,7 +374,7 @@ fn equ_pane(c: &Colors, a: &Assign, equ: &EquFiles) -> El {
         .min_w(0.0)
         .child(group_label(c, "Footprint association files"))
         .child(col().px(12.0).pb(8.0).gap(4.0).child(text("Files are read in this order. ${KIPRJMOD} is the project folder.").font(ty::LABEL).color(c.ink_muted).wrap()).children(empty))
-        .child(col().grow(1.0).min_h(0.0).px(4.0).scroll(ScrollSpec { stick_bottom: false }).children(rows))
+        .child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0).px(4.0)).children(rows))
         .child(group_label(c, "Available path substitutions"))
         .child(col().pb(8.0).children(table))
         .child(
@@ -404,8 +407,8 @@ fn footprints(s: &State, a: &Assign, body: f32) -> El {
         .min_w(0.0)
         .child(group_label(c, "Footprints"))
         .child(filter_bar(c, a))
-        .child(col().h(STATUS_H).px(12.0).child(text(a.status.clone()).font(ty::LABEL).color(c.ink_muted).truncate()))
-        .child(col().h(list_h).min_h(0.0).px(4.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(rows))
+        .child(col().h(STATUS_H).px(12.0).child(Cut::Tail.text(a.status.clone()).font(ty::LABEL).color(c.ink_muted)))
+        .child(crate::shell::chrome::scrolled(col().h(list_h).min_h(0.0).px(4.0)).child(rows))
         .children(note.map(|note| col().h(NOTE_H).px(12.0).child(note)))
         .child(preview(s, a, (available - list_h).max(preview_h)))
 }
@@ -459,7 +462,7 @@ fn toolbar(s: &State, a: &Assign) -> El {
         .child(button(a, "fp-equ", if a.equ.is_some() { "Footprints" } else { "Equivalence Files" }, true, |s| s.fp_equ_toggle()))
         .child(spacer())
         .child(button(a, "fp-delete", "Delete Assignment", true, |s| s.fp_delete()))
-        .child(danger_button(a, "fp-delete-all", "Delete All", true, |s| s.fp_ask_delete_all()))
+        .child(Button::new(format!("Remove all {} assignments", a.model.netlist.components.len() - a.unassigned())).variant(ButtonVariant::Danger).control_size(ControlSize::Regular).disabled(a.unassigned() == a.model.netlist.components.len()).on_press(|s: &mut State| s.fp_ask_delete_all()).build(&a.kit).key("fp-delete-all"))
 }
 
 pub fn view(s: &State, window: [f32; 2]) -> El {
@@ -487,17 +490,18 @@ pub fn view(s: &State, window: [f32; 2]) -> El {
         click_outside: false,
         close: Some(State::fp_close),
     };
+    let assigned = a.model.netlist.components.len() - a.unassigned();
     let line = match (a.ask, &a.message) {
-        (Some(Ask::DeleteAll), _) => "Delete all associations?".to_owned(),
+        (Some(Ask::DeleteAll), _) => format!("Remove all {assigned} assignments?"),
         (Some(Ask::Discard), _) => format!("Discard {} changed assignments?", a.changes()),
         (None, Some(message)) => message.clone(),
-        (None, None) => format!("{} symbols, {} changed", a.model.netlist.components.len(), a.changes()),
+        (None, None) => format!("{} symbols, {} changed \u{b7} Save writes the schematic and its file", a.model.netlist.components.len(), a.changes()),
     };
     let footer = match a.ask {
         Some(Ask::DeleteAll) => dialog_shell::Footer::Actions {
             summary: Some(line),
             error: false,
-            extra: vec![dialog_shell::Action::new("fp-confirm-delete-all", "Delete All", |s: &mut State, _tx| s.fp_delete_all()).danger()],
+            extra: vec![dialog_shell::Action::new("fp-confirm-delete-all", format!("Remove all {assigned} assignments"), |s: &mut State, _tx| s.fp_delete_all()).danger()],
             cancel: Some(("Keep", State::fp_keep_editing)),
             primary: dialog_shell::Primary::None,
         },
@@ -511,12 +515,9 @@ pub fn view(s: &State, window: [f32; 2]) -> El {
         None => dialog_shell::Footer::Actions {
             summary: Some(line),
             error: false,
-            extra: vec![
-                dialog_shell::Action::new("fp-save", "Save to Schematic", |s: &mut State, _tx| { s.fp_save(false); }),
-                dialog_shell::Action::new("fp-save-file", "Save to Schematic and File", |s: &mut State, _tx| { s.fp_save(true); }),
-            ],
+            extra: Vec::new(),
             cancel: Some(("Cancel", State::fp_close)),
-            primary: dialog_shell::Primary::Ready { key: "fp-ok".to_owned(), label: "OK".to_owned(), press: State::fp_save_and_close },
+            primary: dialog_shell::Primary::Ready { key: "fp-save".to_owned(), label: "Save to Schematic".to_owned(), press: |s| { s.fp_save(true); } },
         },
     };
     dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer)

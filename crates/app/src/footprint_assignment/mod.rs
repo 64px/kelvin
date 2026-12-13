@@ -425,7 +425,15 @@ impl State {
         let assign = tool(self);
         let Some(id) = assign.candidates.get(assign.chosen).map(|row| row.id.clone()) else { return };
         let cursor = assign.cursor;
+        let reference = assign.model.netlist.components.get(cursor).map(|component| component.reference.clone()).unwrap_or_default();
+        let before = assign.model.netlist.components.get(cursor).map(|component| component.fpid.format());
         self.fp_associate(cursor, &id, true);
+        let changed = tool(self).model.netlist.components.get(cursor).is_some_and(|component| Some(component.fpid.format()) != before);
+        if changed {
+            let short = id.rsplit(':').next().unwrap_or(&id);
+            let shown = if short.chars().count() > 24 { format!("{}\u{2026}", short.chars().take(23).collect::<String>()) } else { short.to_owned() };
+            self.say(Kind::HiddenEdit { undo: true }, format!("{reference} \u{2192} {shown}"), "");
+        }
         self.fp_step_unassigned(true);
     }
 
@@ -485,21 +493,21 @@ impl State {
 
     pub fn fp_save(&mut self, and_file: bool) -> bool {
         let assign = tool(self);
-        let list: Vec<_> = assign
-            .model
-            .netlist
-            .components
-            .iter()
-            .zip(&assign.original)
+        let (list, offers): (Vec<_>, Vec<_>) = assign.model.netlist.components.iter().zip(&assign.original)
             .filter(|(component, original)| component.fpid.format() != **original)
-            .map(|(component, _)| json!({ "reference": component.reference, "footprint": component.fpid.format() }))
-            .collect();
+            .map(|(component, _)| {
+                let footprint = component.fpid.format();
+                let row = json!({ "reference": component.reference, "footprint": footprint });
+                (row, (format!("{}:{}", component.library, component.name), footprint))
+            })
+            .unzip();
         if !list.is_empty() {
             let call = Call { command: "symbol.assign_footprints".into(), args: json!({ "assignments": list }) };
             if let Err(error) = self.engine_apply(call) {
                 tool(self).message = Some(error);
                 return false;
             }
+            crate::shell::footprint_offer::offer_batch(self, offers);
         }
         let assign = tool(self);
         assign.original = assign.model.netlist.components.iter().map(|component| component.fpid.format()).collect();
@@ -507,15 +515,9 @@ impl State {
         assign.ask = None;
         assign.message = Some("The footprint assignments are in the schematic.".to_owned());
         if and_file {
-            self.run(crate::shell::keymap::Action::Save);
+            self.request_save(kelvin_engine::core::Editor::Schematic);
         }
         true
-    }
-
-    pub fn fp_save_and_close(&mut self) {
-        if self.fp_save(false) {
-            self.assign = None;
-        }
     }
 
     pub fn fp_discard(&mut self) {

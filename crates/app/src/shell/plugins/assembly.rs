@@ -5,14 +5,15 @@ use kelvin_engine::fab::ibom::{Line, Placed, lines};
 use kelvin_engine::geom::V2;
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::pcb::item_bbox::footprint_bbox;
-use rune::{Color, Cursor, El, Key, KeyEvent, LineCap, ScrollSpec, Shape, TextEdit, Tx, canvas, col, el, icon, row, spacer, text, text_input};
-use rune_kit::glyphs;
+use rune::{Cursor, El, Key, KeyEvent, LineCap, ScrollSpec, Shape, TextEdit, Tx, canvas, col, el, icon, row, spacer, text, text_input};
+use rune_kit::{SegmentedControl, glyphs};
 use serde_json::{Value, json};
 
-use super::super::chrome::{self, Weight, panel};
+use super::super::chrome::{Cut, self, Weight, panel};
 use super::super::tools::{editor, screen};
-use super::super::{State, View, inspector};
-use crate::theme::{Colors, motion, radius, space, text as ty};
+use super::super::{State, View, inspector, parts};
+use crate::theme::{Colors, motion, radius, space, step, text as ty};
+use crate::shell::explain::{ErrorKind, describe};
 use crate::shell::feedback::Kind;
 
 const SEARCH: &str = "assembly-search";
@@ -43,9 +44,11 @@ pub struct Assembly {
     pub facing: Facing,
     pub placed: BTreeSet<String>,
     pub chosen: usize,
+    hovered: Option<usize>,
     only: Option<String>,
     flipped_before: bool,
     unsaved: Option<String>,
+    details_open: bool,
 }
 
 fn record(board: &Path) -> Option<PathBuf> {
@@ -91,9 +94,14 @@ impl Assembly {
         self.refs(line).filter(|placed| self.only.as_ref().is_none_or(|only| *only == placed.reference)).collect()
     }
 
+    fn marks(&self) -> String {
+        format!("{}\n", json!({ "placed": self.placed }))
+    }
+
     fn save(&mut self) {
         let Some(path) = record(&self.board) else { return };
-        let text = format!("{}\n", json!({ "placed": self.placed }));
+        self.details_open = false;
+        let text = self.marks();
         self.unsaved = kelvin_engine::atomic_file::write(&path, text.as_bytes()).err().map(|error| format!("{}: {error}", path.display()));
     }
 
@@ -136,12 +144,26 @@ impl State {
             facing: Facing::Both,
             placed: recorded(path),
             chosen: usize::MAX,
+            hovered: None,
             only: None,
             flipped_before: self.appearance.flipped,
             unsaved: None,
+            details_open: false,
         };
         self.native.assembly = Some(assembly);
         self.ui.panels = true;
+    }
+
+    fn copy_assembly_marks(&mut self, tx: &mut Tx) {
+        self.choose_project_folder(tx, |s, folder, _| {
+            let (Some(assembly), Some(engine)) = (&s.native.assembly, &s.engine) else { return };
+            let result = kelvin_plugins::copy_assembly_marks(engine, folder, &assembly.board, &assembly.marks());
+            match result {
+                Ok(()) => s.say(Kind::Info, "Saved a copy of the placement marks", "Move the copy beside the board to restore these marks next time."),
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => s.say(Kind::Refusal { near: None }, "Placement file already exists", "Choose another folder to keep both copies."),
+                Err(_) => s.say(Kind::Refusal { near: None }, "Could not save a copy", "Choose a project folder with write access and enough free space."),
+            }
+        });
     }
 
     pub fn close_assembly(&mut self) {
@@ -276,7 +298,7 @@ fn tick(key: String, state: (usize, usize), label: String, c: &Colors) -> El {
     } else {
         (done > 0).then(|| el().w(7.0).h(1.5).fill(c.ink))
     };
-    row()
+    let tick = row()
         .key(key)
         .size(22.0, 22.0)
         .items_center()
@@ -286,9 +308,11 @@ fn tick(key: String, state: (usize, usize), label: String, c: &Colors) -> El {
         .hover(c.hover)
         .press(c.pressed)
         .focusable(true)
+        .press_scale(motion::PRESS_SCALE)
         .role("checkbox")
         .label(format!("{label}: {}", if full { "placed" } else if done > 0 { "partly placed" } else { "not placed" }))
-        .child(row().size(14.0, 14.0).items_center().justify_center().radius(radius::CHECK).fill(if full { c.primary } else { c.well }).border(1.0, if full { c.primary } else { c.ink_muted.alpha(0.5) }).children(mark))
+        .child(row().size(14.0, 14.0).items_center().justify_center().radius(radius::CHECK).fill(if full { c.primary_fill } else { c.well }).border(1.0, if full { c.primary_fill } else { c.ink_muted.alpha(0.5) }).children(mark));
+    if done > 0 && !full { tick.checked_mixed() } else { tick.checked(full) }
 }
 
 fn listed(line: &Line, assembly: &Assembly) -> String {
@@ -316,6 +340,7 @@ fn chips(at: usize, line: &Line, assembly: &Assembly, c: &Colors) -> El {
             .press(c.pressed)
             .cursor(Cursor::Pointer)
             .focusable(true)
+            .press_scale(motion::PRESS_SCALE)
             .role("button")
             .label(format!("{}{}", placed.reference, if done { ", placed" } else { "" }))
             .help(if focused { "Press again to tick it" } else { "Show it on the board" })
@@ -337,24 +362,35 @@ fn line_row(at: usize, assembly: &Assembly, c: &Colors) -> El {
     let value = if line.value.is_empty() { "No value".to_string() } else { line.value.clone() };
     let ink = if finished || line.dnp { c.ink_muted } else { c.ink };
     let tag = line.dnp.then(|| text("DNP").font(ty::MICRO).color(c.warning));
+    let refs = (!chosen).then(|| listed(line, assembly));
+    let hover = (assembly.hovered == Some(at)).then(|| {
+        el().key("glide").matched("assembly-hover").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).radius(radius::ROW).fill(c.hover).motion(motion::FAST)
+    });
     let head = row()
-        .gap(8.0)
+        .gap(space::ROW_PAD)
+        .children(hover)
         .items_center()
         .child(tick(format!("assembly-tick{at}"), (done, all), value.clone(), c).on_press(move |s: &mut State| s.mark_line(at)))
         .child(
             col().min_w(0.0)
                 .grow(1.0)
-                .child(row().gap(6.0).items_center().child(text(value.clone()).font(ty::BODY_MEDIUM).color(ink).truncate()).children(tag).child(spacer()).child(text(format!("\u{d7}{all}")).font(ty::FIGURE).color(c.ink)))
-                .child(text(listed(line, assembly)).font(ty::MONO).color(c.ink_muted).truncate())
+                .child(row().gap(6.0).items_center().child(text(value.clone()).font(if chosen { ty::BODY_MEDIUM } else { ty::BODY }).color(ink).min_w(0.0).shrink().truncate().help_when_truncated(value.clone())).children(tag).child(spacer()).child(text(format!("\u{d7}{all}")).font(ty::FIGURE).color(c.ink)))
+                .children(refs.map(|refs| text(refs.clone()).font(ty::MONO).color(c.ink_muted).truncate().help_when_truncated(refs)))
                 .child(text(line.footprint.clone()).font(ty::LABEL).color(c.ink_muted).truncate().help_when_truncated(line.footprint.clone())),
         );
-    col()
-        .key(row_key(at))
-        .px(4.0)
-        .radius(radius::ROW)
-        .fill(if chosen { c.accent_wash } else { Color::TRANSPARENT })
+    let state = if chosen { chrome::RowState::Selected } else { chrome::RowState::Rest };
+    chrome::row_state(col().key(row_key(at)).radius(radius::ROW), c, state)
         .child(
-            head.py(4.0)
+            head.padding(space::ROW_PAD)
+                .focusable(true)
+                .on_hover_change(move |s: &mut State, inside, _| {
+                    if let Some(assembly) = &mut s.native.assembly
+                        && (inside || assembly.hovered == Some(at))
+                    {
+                        assembly.hovered = inside.then_some(at);
+                    }
+                })
+                .press_scale(motion::PRESS_SCALE)
                 .cursor(Cursor::Pointer)
                 .role("button")
                 .label(format!("{value}, {all} parts, {done} placed"))
@@ -363,44 +399,23 @@ fn line_row(at: usize, assembly: &Assembly, c: &Colors) -> El {
         .children(chosen.then(|| chips(at, line, assembly, c)))
 }
 
-fn facing(assembly: &Assembly, c: &Colors) -> El {
-    let choices = [(Facing::Both, "Both sides"), (Facing::Front, "Front"), (Facing::Back, "Back")];
-    row().key("assembly-facing").gap(2.0).role("radiogroup").label("Side").children(choices.into_iter().map(|(side, words)| {
-        let on = assembly.facing == side;
-        row()
-            .key(format!("assembly-facing-{words}"))
-            .h(22.0)
-            .px(8.0)
-            .items_center()
-            .radius(radius::TIP)
-            .fill(if on { c.active } else { Color::TRANSPARENT })
-            .hover(c.hover)
-            .press(c.pressed)
-            .cursor(Cursor::Pointer)
-            .focusable(true)
-            .role("radio")
-            .label(format!("{words}{}", if on { ", chosen" } else { "" }))
-            .on_press(move |s: &mut State| s.face_assembly(side))
-            .child(text(words).font(ty::LABEL).color(if on { c.ink } else { c.ink_muted }))
-    }))
-}
-
 pub(super) fn view(s: &State) -> Option<El> {
     let assembly = s.native.assembly.as_ref()?;
     let c = &s.theme.c;
     let (done, total) = assembly.progress();
-    let head = row()
-        .h(space::CONTROL + 8.0)
-        .pl(12.0)
-        .pr(4.0)
-        .gap(8.0)
-        .items_center()
-        .child(col().min_w(0.0).shrink().child(text("Assembly").font(ty::BODY_STRONG).color(c.ink)).child(text(format!("{done} of {total} lines placed")).font(ty::FIGURE).color(c.ink)))
-        .child(spacer())
-        .child(chrome::icon_button(c, "assembly-close".into(), &glyphs::CLOSE, space::ROW_H, false).focusable(true).role("button").label("Close the assembly view").help("Close").on_press(|s: &mut State| s.close_assembly()));
+    let title = col().min_w(0.0).shrink().child(text("Assembly").font(ty::BODY_STRONG).color(c.ink)).child(text(format!("{done} of {total} lines placed")).font(ty::FIGURE).color(c.ink));
+    let close = chrome::icon_button(c, "assembly-close".into(), &glyphs::CLOSE, space::ICON_BUTTON, false).focusable(true).role("button").label("Close the assembly view").help("Close").on_press(State::close_assembly);
+    let head = parts::header_bar(c, title, close);
+    let sides = [Facing::Both, Facing::Front, Facing::Back];
+    let facing = SegmentedControl::new(&["Both", "Front", "Back"], sides.iter().position(|side| *side == assembly.facing))
+        .label("Side")
+        .width(None)
+        .on_pick(move |s: &mut State, index, _| s.face_assembly(sides[index]))
+        .build(&s.theme.kit)
+        .key("assembly-facing");
     let share = if total == 0 { 0.0 } else { done as f32 / total as f32 };
-    let bar = row().mx(12.0).h(3.0).radius(radius::FULL).fill(c.well).child(el().h(3.0).radius(radius::FULL).fill(c.accent).w((inspector::WIDTH - 24.0) * share));
-    let search = row().px(8.0).pt(8.0).child(
+    let bar = row().h(step::HALF).fill(c.well).child(el().h(step::HALF).fill(c.ink).w(inspector::WIDTH * share));
+    let search = row().px(space::ROW_PAD).pt(step::S2).child(
         text_input(&assembly.query, ty::BODY)
             .color(c.ink)
             .placeholder("Reference, value or footprint", c.ink_muted)
@@ -410,10 +425,10 @@ pub(super) fn view(s: &State) -> Option<El> {
             .grow(1.0)
             .min_w(0.0)
             .px(space::ROW_PAD)
-            .py(4.0)
-            .radius(radius::TIP)
-            .fill(c.well)
-            .border(0.5, c.edge)
+            .h(space::ROW_H)
+            .radius(radius::CHIP)
+            .fill(c.hover)
+            .border(0.5, c.rule)
             .caret(c.accent, c.accent_wash)
             .on_edit(|s: &mut State| &mut s.native.assembly.as_mut().expect("the assembly view is shown").query)
             .on_input_change(|s: &mut State, _| s.typed())
@@ -424,9 +439,18 @@ pub(super) fn view(s: &State) -> Option<El> {
         let why = if assembly.lines.is_empty() { "The board has no parts to place.".to_string() } else if assembly.query.text.trim().is_empty() { "No part is on this side.".to_string() } else { format!("No part matches \u{201c}{}\u{201d}.", assembly.query.text.trim()) };
         row().px(12.0).py(12.0).child(text(why).font(ty::LABEL).color(c.ink_muted).wrap().grow(1.0).min_w(0.0))
     } else {
-        col().key("assembly-list").px(4.0).py(4.0).gap(1.0).shrink().min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).children(visible.into_iter().map(|at| line_row(at, assembly, c)))
+        col().key("assembly-list").px(space::ROW_PAD).py(step::S1).shrink().min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).children(visible.into_iter().map(|at| line_row(at, assembly, c)))
     };
-    let warning = assembly.unsaved.as_ref().map(|cause| row().px(12.0).py(6.0).child(text(format!("The ticks are not saved: {cause}")).font(ty::LABEL).color(c.error).wrap().grow(1.0).min_w(0.0)));
+    let warning = assembly.unsaved.as_ref().map(|raw| {
+        let mut issue = describe(ErrorKind::CannotWrite, raw, assembly.board.parent());
+        issue.cause.push_str(" Choose another folder to save a copy.");
+        let card = super::panel::write_card(s, "Could not save placement marks beside the board", issue, assembly.details_open, |s| {
+            if let Some(assembly) = &mut s.native.assembly {
+                assembly.details_open = !assembly.details_open;
+            }
+        }, State::copy_assembly_marks);
+        crate::shell::chrome::scrolled(col().key("assembly-error").max_h(super::panel::OUTCOME_H)).px(space::DIALOG_PAD).py(step::S2).child(card)
+    });
     let foot = row()
         .px(8.0)
         .py(8.0)
@@ -450,7 +474,7 @@ pub(super) fn view(s: &State) -> Option<El> {
             .child(head)
             .child(bar)
             .child(search)
-            .child(row().px(8.0).pt(6.0).pb(4.0).border_sides([0.0, 0.0, 0.5, 0.0], c.rule).child(facing(assembly, c)))
+            .child(row().padding(space::ROW_PAD).border_sides([0.0, 0.0, 0.5, 0.0], c.rule).child(facing))
             .child(body)
             .children(warning)
             .child(foot),

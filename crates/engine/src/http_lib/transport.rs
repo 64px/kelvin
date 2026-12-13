@@ -374,22 +374,22 @@ pub fn get(url: &str, token: &str) -> Result<(u16, String), String> {
 }
 
 pub fn get_bytes(url: &str, request_headers: &[(String, String)]) -> Result<(u16, Vec<u8>), String> {
-    let (status, _, body) = request(url, request_headers, None, true, DEFAULT_BODY_LIMIT, &mut |_, _| {})?;
+    let (status, _, body) = request(url, request_headers, None, true, DEFAULT_BODY_LIMIT, None, &mut |_, _| {})?;
     Ok((status, status_before_size(status, body, DEFAULT_BODY_LIMIT)?))
 }
 
-pub fn get_bytes_with_progress(url: &str, request_headers: &[(String, String)], limit: u64, progress: Progress) -> Result<(u16, Vec<u8>), String> {
-    let (status, _, body) = request(url, request_headers, None, true, limit, progress)?;
+pub fn get_bytes_with_progress(url: &str, request_headers: &[(String, String)], limit: u64, stop: Option<&AtomicBool>, progress: Progress) -> Result<(u16, Vec<u8>), String> {
+    let (status, _, body) = request(url, request_headers, None, true, limit, stop, progress)?;
     Ok((status, body.ok_or_else(|| too_large(limit))?))
 }
 
 pub fn post_bytes(url: &str, request_headers: &[(String, String)], body: &[u8]) -> Result<(u16, Vec<u8>), String> {
-    let (status, _, reply) = request(url, request_headers, Some(body), true, DEFAULT_BODY_LIMIT, &mut |_, _| {})?;
+    let (status, _, reply) = request(url, request_headers, Some(body), true, DEFAULT_BODY_LIMIT, None, &mut |_, _| {})?;
     Ok((status, status_before_size(status, reply, DEFAULT_BODY_LIMIT)?))
 }
 
 pub fn get_with_headers(url: &str, request_headers: &[(String, String)], follow_redirects: bool, limit: u64) -> Result<Reply, String> {
-    request(url, request_headers, None, follow_redirects, limit, &mut |_, _| {})
+    request(url, request_headers, None, follow_redirects, limit, None, &mut |_, _| {})
 }
 
 pub fn get_from_one_host(url: &str, limit: u64, stop: &AtomicBool) -> Result<(u16, Vec<(String, String)>, Vec<u8>), String> {
@@ -413,7 +413,7 @@ pub fn get_from_one_host(url: &str, limit: u64, stop: &AtomicBool) -> Result<(u1
     Err("Maximum (30) redirects followed".to_string())
 }
 
-fn request(url: &str, request_headers: &[(String, String)], mut post: Option<&[u8]>, follow_redirects: bool, limit: u64, progress: Progress) -> Result<Reply, String> {
+fn request(url: &str, request_headers: &[(String, String)], mut post: Option<&[u8]>, follow_redirects: bool, limit: u64, stop: Option<&AtomicBool>, progress: Progress) -> Result<Reply, String> {
     let mut current = url.to_string();
     let first = Url::parse(url)?;
     let mut sent = request_headers.to_vec();
@@ -425,7 +425,7 @@ fn request(url: &str, request_headers: &[(String, String)], mut post: Option<&[u
             }
             sent.retain(|(name, _)| !CREDENTIAL_HEADERS.iter().any(|credential| name.eq_ignore_ascii_case(credential)));
         }
-        let (status, headers, body) = fetch(&parsed, &sent, post, limit, None, progress)?;
+        let (status, headers, body) = fetch(&parsed, &sent, post, limit, stop, progress)?;
         if follow_redirects && matches!(status, 301 | 302 | 303 | 307 | 308) {
             if let Some((_, location)) = headers.iter().find(|(name, _)| name == "location") {
                 current = parsed.resolve(location);

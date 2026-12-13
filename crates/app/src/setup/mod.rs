@@ -25,6 +25,7 @@ mod rules;
 mod rules_complete;
 mod sch_annotation;
 mod sch_formatting;
+mod search;
 mod severities;
 mod sizes;
 mod stackup;
@@ -38,7 +39,7 @@ use kelvin_engine::core::setup::read_page;
 use kelvin_engine::core::{Author, Call, Transaction};
 use kelvin_engine::libeval::units::EdaUnits;
 use kelvin_engine::project::project_file::ProjectFile;
-use rune::{Color, Cursor, El, ScrollSpec, col, el, row, spacer, text};
+use rune::{Color, Cursor, El, col, el, row, spacer, text};
 use rune_kit::Kit;
 use serde_json::{Value, json};
 
@@ -46,14 +47,15 @@ pub use import::Import;
 
 use crate::shell::chrome::{self, glide, hovered};
 use crate::shell::confirm;
-use crate::shell::dialog_shell;
-use crate::shell::{List, State};
-use crate::theme::{Colors, radius, space, text as ty};
+use crate::shell::{List, State, dialog_shell, parts};
+use crate::theme::space::HEADER_H;
+use crate::theme::{Colors, radius, size, space, step, text as ty};
 
-const WIDTH: f32 = 1040.0;
-const HEIGHT: f32 = 620.0;
+const WIDTH: f32 = 1120.0;
+const HEIGHT: f32 = 720.0;
+const MIN_WIDTH: f32 = 1040.0;
+const MIN_HEIGHT: f32 = 620.0;
 const TREE_W: f32 = 220.0;
-const HEADER_H: f32 = space::DIALOG_HEADER_H;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -115,6 +117,7 @@ pub struct Page {
     command: &'static str,
     pub body: Body,
     loaded: Option<Value>,
+    changed: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -130,15 +133,25 @@ pub struct Dialog {
     pub current: usize,
     pub fault: Option<Fault>,
     pub import: Option<Import>,
+    pub help: Option<crate::syntax_help::Document>,
     pub menu: Option<String>,
     pub units: EdaUnits,
     pub kit: Kit,
+    hint: Kit,
+    search: rune::TextEdit,
     delete_removed: bool,
 }
 
 use crate::theme::kit;
 
 impl Dialog {
+    fn select(&mut self, index: usize) {
+        let page = &mut self.pages[self.current];
+        page.changed = page.is_changed(self.units);
+        self.current = index;
+        self.menu = None;
+    }
+
     pub fn page_index(&self, title: &str) -> usize {
         self.pages.iter().position(|page| page.title == title).unwrap_or_else(|| panic!("{} has a page {title}", self.kind.title()))
     }
@@ -146,6 +159,10 @@ impl Dialog {
 
 pub fn dialog(s: &mut State) -> &mut Dialog {
     s.setup.as_mut().expect("the setup dialog is open")
+}
+
+fn hint_kit(s: &State) -> &Kit {
+    &s.setup.as_ref().expect("the setup dialog is open").hint
 }
 
 pub fn body(s: &State) -> &Body {
@@ -228,7 +245,7 @@ fn fill(kind: Kind, query: &str, value: &Value, units: EdaUnits) -> Body {
         "board_finish" => Body::Finish(finish::Draft::load(value)),
         "zone_hatch_offsets" => Body::Hatch(hatch::Draft::load(value, units)),
         "tuning_profiles" => Body::Profiles(profiles::Draft::load(value, units)),
-        "schematic_formatting" => Body::SchFormatting(sch_formatting::Draft::load(value)),
+        "schematic_formatting" => Body::SchFormatting(sch_formatting::Draft::load(value, units)),
         "schematic_annotation" => Body::SchAnnotation(sch_annotation::Draft::load(value)),
         "field_name_templates" => Body::FieldNames(field_names::Draft::load(value)),
         "pin_map" => Body::PinMap(pin_map::Draft::load(value)),
@@ -274,7 +291,11 @@ impl Page {
     fn new(kind: Kind, (group, title, query, import, command): Layout, value: &Value, units: EdaUnits) -> Page {
         let body = fill(kind, query, value, units);
         let loaded = body.args(units).ok();
-        Page { group, title, query, import, command, body, loaded }
+        Page { group, title, query, import, command, body, loaded, changed: false }
+    }
+
+    fn is_changed(&self, units: EdaUnits) -> bool {
+        matches!(&self.body, Body::Embedded(d) if d.has_file_changes()) || self.body.args(units).ok() != self.loaded
     }
 
     fn call(&self, units: EdaUnits) -> Result<Option<Call>, (String, String)> {
@@ -314,7 +335,11 @@ impl State {
             })
             .collect();
         self.ui.palette_open = false;
-        self.setup = Some(Box::new(Dialog { kind, pages, current: 0, fault: None, import: None, menu: None, units, kit: kit(&self.theme.c), delete_removed: false }));
+        let kit = kit(&self.theme.c);
+        self.setup = Some(Box::new(Dialog {
+            kind, pages, current: 0, search: rune::TextEdit::default(), fault: None, import: None, help: None, menu: None,
+            units, hint: fields::placeholder_kit(&kit), kit, delete_removed: false,
+        }));
     }
 
     pub fn apply_setup(&mut self) {
@@ -349,15 +374,16 @@ impl State {
             }
         }
         if let Some(index) = asked {
-            d.current = index;
-            d.menu = None;
+            d.search.clear();
+            d.select(index);
             return;
         }
         if let Some((index, (field, message))) = failed {
             if let Body::Defaults(draft) = &mut d.pages[index].body {
                 draft.truncate_thickness(d.units);
             }
-            d.current = index;
+            d.search.clear();
+            d.select(index);
             d.fault = Some(Fault { page: index, field, message });
             return;
         }
@@ -376,7 +402,7 @@ impl State {
             if !std::mem::take(&mut d.delete_removed) {
                 let (ids, descriptions): (Vec<_>, Vec<_>) = removed.into_iter().map(|item| (item.id, item.description)).unzip();
                 let warning = confirm::Dialog::items_list(
-                    "Warning",
+                    "Delete items on removed layers",
                     "Items have been found on removed layers. This operation will delete all items from removed layers and cannot be undone.",
                     "Show Details",
                     descriptions,
@@ -392,7 +418,9 @@ impl State {
                             s.apply_setup();
                         }
                     },
-                );
+                )
+                .buttons(&[(confirm::Reply::Ok, "Delete items"), (confirm::Reply::Cancel, "Cancel")], Some(confirm::Reply::Cancel))
+                .destructive(confirm::Reply::Ok);
                 confirm::show(self, warning);
                 return;
             }
@@ -413,7 +441,8 @@ impl State {
             Err(error) => {
                 let d = dialog(self);
                 let page = pages[error.index];
-                d.current = page;
+                d.search.clear();
+                d.select(page);
                 d.fault = Some(Fault { page, field: String::new(), message: error.error.to_string() });
             }
         }
@@ -509,10 +538,15 @@ pub fn scene_tuning_profiles(s: &mut State) {
 pub fn scene_import(s: &mut State) {
     s.open_setup(Kind::Board);
     import::open(s);
-    let path = crate::test_ref::demo("video/video.kicad_pcb");
-    let shown = path.replace(&format!("kelvin-reference-{}", std::process::id()), "kelvin-reference");
+    let source = crate::test_ref::reference("kicad/demos/video/video.kicad_pcb");
+    let dir = crate::shell::scene_dir::SceneDir::new("setup-import");
+    let path = dir.path().join("video.kicad_pcb");
+    for extension in ["kicad_pcb", "kicad_pro"] {
+        crate::test_ref::copy_writable(&source.with_extension(extension), &path.with_extension(extension));
+    }
+    s.manager.scene_dir = Some(dir);
     if let Some(import) = dialog(s).import.as_mut() {
-        import.path = rune::TextEdit::new(shown);
+        import.path = rune::TextEdit::new(path.to_string_lossy().as_ref());
         import.chosen[0] = true;
         import.chosen[2] = true;
     }
@@ -524,45 +558,51 @@ pub fn scene_import_sheet(s: &mut State) {
 
 fn tree(s: &State, d: &Dialog, c: &Colors) -> El {
     let mut rows = Vec::new();
-    let mut group = "";
     let mut pages_at = Vec::new();
-    for (index, page) in d.pages.iter().enumerate() {
-        if page.group != group {
-            group = page.group;
-            rows.push(row().h(space::ROW_H).px(space::ROW_PAD).items_end().pb(4.0).child(text(group).font(ty::MICRO).color(c.ink_muted)));
-            pages_at.push(None);
-        }
-        let current = index == d.current;
-        let faulted = d.fault.as_ref().is_some_and(|f| f.page == index);
-        rows.push(
-            row()
+    let query = d.search.text.trim().to_lowercase();
+    let matches: Vec<_> = d.pages.iter().enumerate().filter(|(_, page)| page.matches(&query)).collect();
+    for group in matches.chunk_by(|a, b| a.1.group == b.1.group) {
+        rows.push(row().h(space::ROW_H).px(space::ROW_PAD).items_center()
+            .child(parts::section_heading(c, group[0].1.group))
+            .child(spacer())
+            .child(text(group.len().to_string()).font(ty::FIGURE).color(c.ink)));
+        pages_at.push(None);
+        for &(index, page) in group {
+            let current = index == d.current;
+            let faulted = d.fault.as_ref().is_some_and(|f| f.page == index);
+            let changed = if current { page.is_changed(d.units) } else { page.changed };
+            let mark: Option<Color> = if faulted { Some(c.error) } else { changed.then_some(c.edited_dot) };
+            let label = if faulted { format!("{}, error", page.title) } else if changed { format!("{}, changed", page.title) } else { page.title.to_owned() };
+            let tab = row()
                 .key(format!("setup-page-{index}"))
                 .h(space::ROW_H)
-                .pl(space::ROW_PAD + 8.0)
+                .pl(space::DIALOG_PAD)
                 .pr(space::ROW_PAD)
-                .gap(8.0)
+                .gap(step::S2H)
                 .items_center()
                 .radius(radius::ROW)
-                .fill(if current { c.active } else { Color::TRANSPARENT })
                 .cursor(Cursor::Pointer)
                 .press(c.pressed)
                 .role("tab")
-                .label(page.title)
+                .focusable(true)
+                .checked(current)
+                .label(label)
                 .on_press_tx(move |s: &mut State, tx| {
                     tx.instant();
-                    let d = dialog(s);
-                    d.current = index;
-                    d.menu = None;
+                    dialog(s).select(index);
                 })
-                .child(text(page.title).font(if current { ty::LABEL_STRONG } else { ty::LABEL }).color(if current { c.ink } else { c.ink_muted }))
-                .children(faulted.then(spacer))
-                .children(faulted.then(|| el().size(6.0, 6.0).radius(radius::FULL).fill(c.error))),
-        );
-        pages_at.push(Some(index));
+                .child(text(page.title).font(if current { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).grow(1.0).min_w(0.0).truncate().help_when_truncated(page.title))
+                .children(mark.map(|ink| el().size(size::DOT, size::DOT).radius(radius::FULL).fill(ink).a11y_hidden()));
+            rows.push(chrome::row_state(tab, c, if current { chrome::RowState::Selected } else { chrome::RowState::Rest }));
+            pages_at.push(Some(index));
+        }
+    }
+    if rows.is_empty() {
+        return search::no_results(s);
     }
     let hover = hovered(s, List::Setup).filter(|&i| pages_at.get(i).copied().flatten().is_some_and(|page| page != d.current));
     let count = rows.len();
-    col()
+    crate::shell::chrome::scrolled(col()
         .key("setup-tree")
         .w(TREE_W)
         .grow(1.0)
@@ -570,8 +610,7 @@ fn tree(s: &State, d: &Dialog, c: &Colors) -> El {
         .px(radius::SHEET_INSET)
         .pb(8.0)
         .child(glide(List::Setup, hover, space::ROW_H, count, rows, c))
-        .scroll(ScrollSpec { stick_bottom: false })
-        .scroll_edge_fade(24.0)
+        )
 }
 
 const RESETTABLE: [&str; 2] = ["schematic_annotation", "pin_map"];
@@ -582,6 +621,12 @@ fn reset_page(s: &mut State) {
     let defaults = ProjectFile::parse("{}").expect("an empty object is a project file");
     let value = read_page(page.query, &defaults, None).expect("a resettable page reads from the project file");
     page.body = fill(d.kind, page.query, &value, d.units);
+}
+
+fn empty_page(s: &State, message: &str, key: &str, action: &str, press: impl Fn(&mut State, &mut rune::Tx) + 'static) -> El {
+    col().gap(space::ROW_PAD).items_start()
+        .child(text(message.to_owned()).font(ty::BODY).color(s.theme.c.ink_muted))
+        .child(chrome::button(&s.theme.kit, key, action, chrome::Weight::Primary).h(space::PRIMARY_H).on_press_tx(press))
 }
 
 fn page_view(s: &State, d: &Dialog, layer: &mut Vec<El>) -> El {
@@ -614,6 +659,12 @@ fn page_view(s: &State, d: &Dialog, layer: &mut Vec<El>) -> El {
         Body::BomPresets(draft) => draft.view(s, k),
         Body::Embedded(draft) => draft.view(s, k, d.kind),
     };
+    let content = match page.body {
+        Body::Stackup(_) | Body::Defaults(_) | Body::Profiles(_) | Body::SchFormatting(_) | Body::NetClasses(_) | Body::ComponentClasses(_) => {
+            col().key(format!("setup-columns-{}", d.current)).w_full().min_w(0.0).scroll_x().scroll_edge_fade(step::S6).child(content)
+        }
+        _ => content,
+    };
     col()
         .key(format!("setup-body-{}", d.current))
         .grow(1.0)
@@ -621,20 +672,40 @@ fn page_view(s: &State, d: &Dialog, layer: &mut Vec<El>) -> El {
         .min_h(0.0)
         .h_full()
         .child(row().h(HEADER_H).px(24.0).items_center().child(text(page.title).font(ty::BODY_STRONG).color(s.theme.c.ink)))
-        .child(col().key(format!("setup-scroll-{}", d.current)).grow(1.0).min_h(0.0).px(24.0).pb(24.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(content))
+        .child(crate::shell::chrome::scrolled(col().key(format!("setup-scroll-{}", d.current)).grow(1.0).min_h(0.0).px(24.0).pb(24.0)).child(content))
 }
 
 pub fn view(s: &State, d: &Dialog, window: [f32; 2]) -> El {
+    if let Some(prompt) = field_names::prompt(s, d, window) { return prompt; }
     let c = &s.theme.c;
     let mut layer = Vec::new();
-    let body = page_view(s, d, &mut layer);
+    let body = match &d.import {
+        Some(import) => col()
+            .key("setup-import-body")
+            .grow(1.0)
+            .min_w(0.0)
+            .min_h(0.0)
+            .h_full()
+            .child(row().h(HEADER_H).px(24.0).items_center().child(text("Import Settings").font(ty::BODY_STRONG).color(c.ink)))
+            .child(chrome::scrolled(col().key("setup-import-scroll").grow(1.0).min_h(0.0).px(24.0).pb(24.0)).child(import::content(s, d, import))),
+        None => page_view(s, d, &mut layer),
+    };
     let side = col()
+        .w(TREE_W)
         .h_full()
+        .min_h(0.0)
         .border_sides([0.0, 0.5, 0.0, 0.0], c.rule)
+        .child(search::field(d))
         .child(tree(s, d, c));
-    let content = row().w_full().h_full().min_h(0.0).child(side).child(body);
+    let content = row().w_full().h_full().min_h(0.0).children(d.import.is_none().then_some(side)).child(body).children(d.help.filter(|_| d.import.is_none()).map(|document| crate::syntax_help::pane(s, document, State::close_setup_syntax_pane)));
     fn close(s: &mut State) {
-        s.setup = None;
+        if s.setup.as_ref().is_some_and(|d| d.import.is_some()) {
+            import::close_import(s);
+        } else if s.setup.as_ref().is_some_and(|d| d.help.is_some()) {
+            s.close_setup_syntax_pane();
+        } else {
+            s.setup = None;
+        }
     }
     let spec = dialog_shell::Spec {
         key: "setup",
@@ -643,7 +714,7 @@ pub fn view(s: &State, d: &Dialog, window: [f32; 2]) -> El {
         role: "dialog",
         title: d.kind.title().to_owned(),
         subject: None,
-        width: dialog_shell::Width::Fixed(WIDTH),
+        width: crate::syntax_help::width(WIDTH, d.help.is_some() && d.import.is_none()),
         height_hint: Some(HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H),
         top: None,
         click_outside: false,
@@ -657,25 +728,78 @@ pub fn view(s: &State, d: &Dialog, window: [f32; 2]) -> El {
         let reset = dialog_shell::Action::new("setup-reset", label, |s: &mut State, _tx| reset_page(s));
         extra.push(if resettable { reset } else { reset.disabled("This page cannot be reset to its defaults.") });
     }
+    let (extra, cancel, primary) = match &d.import {
+        Some(import) => {
+            let all = import.chosen.iter().all(|on| *on);
+            let extra = vec![
+                dialog_shell::Action::new("setup-import-back", "Back", |s: &mut State, _tx| import::close_import(s)),
+                dialog_shell::Action::new("setup-import-select-all", if all { "Deselect All" } else { "Select All" }, |s: &mut State, _tx| import::select_all(s)),
+            ];
+            let primary = if import::ready(import) {
+                dialog_shell::Primary::Ready { key: "setup-import-primary".to_owned(), label: "Import Settings".to_owned(), press: import::run }
+            } else {
+                dialog_shell::Primary::Blocked { key: "setup-import-primary".to_owned(), label: "Import Settings".to_owned(), reason: "Choose a file and a setting.".to_owned() }
+            };
+            (extra, None, primary)
+        }
+        None => (
+            extra,
+            Some(("Cancel", close as fn(&mut State))),
+            dialog_shell::Primary::Built(
+                chrome::button_if(&s.theme.kit, "setup-ok", "Apply settings", chrome::Weight::Primary, true)
+                    .default_button()
+                    .on_press_tx(|s: &mut State, tx| {
+                        s.apply_setup();
+                        if let Some(fault) = s.setup.as_ref().and_then(|d| d.fault.as_ref()).filter(|f| !f.field.is_empty()) {
+                            tx.scroll_into_view(fault.field.clone());
+                            tx.focus_when_shown(fault.field.clone(), true);
+                        }
+                    }),
+            ),
+        ),
+    };
     let footer = dialog_shell::Footer::Actions {
         summary: d.fault.as_ref().map(|f| f.message.clone()),
         error: d.fault.is_some(),
         extra,
-        cancel: Some(("Cancel", close)),
-        primary: dialog_shell::Primary::Built(
-            chrome::button_if(&s.theme.kit, "setup-ok", "OK", chrome::Weight::Primary, true)
-                .default_button()
-                .on_press_tx(|s: &mut State, tx| {
-                    s.apply_setup();
-                    if let Some(fault) = s.setup.as_ref().and_then(|d| d.fault.as_ref()).filter(|f| !f.field.is_empty()) {
-                        tx.scroll_into_view(fault.field.clone());
-                        tx.focus_when_shown(fault.field.clone(), true);
-                    }
-                }),
-        ),
+        cancel,
+        primary,
     };
-    dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer)
-        .children(layer)
-        .children(field_names::prompt(s, d, window))
-        .children(d.import.as_ref().map(|import| import::view(s, d, import, window)))
+    let (width, room) = dialog_shell::fit(window, &spec.width, space::HEADER_H, space::DIALOG_FOOTER_H);
+    let fits = width >= MIN_WIDTH && room + space::HEADER_H + space::DIALOG_FOOTER_H >= MIN_HEIGHT;
+    let frame = match footer {
+        dialog_shell::Footer::Actions { extra, primary: dialog_shell::Primary::Built(apply), .. } if !fits => full_page(s, d, content, extra, apply, close),
+        footer => dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer),
+    };
+    frame.children(layer)
+}
+
+fn full_page(s: &State, d: &Dialog, content: El, extra: Vec<dialog_shell::Action>, apply: El, close: fn(&mut State)) -> El {
+    let c = &s.theme.c;
+    let k = &s.theme.kit;
+    let summary = d.fault.as_ref().map(|fault| fault.message.clone());
+    let title = text(d.kind.title()).font(ty::BODY_STRONG).color(c.ink);
+    let dismiss = chrome::icon_button(c, "dialog-close".into(), &rune_kit::glyphs::CLOSE, space::ICON_BUTTON, false)
+        .label("Close").help("Close (Esc)").on_press(close);
+    let actions = extra.into_iter().map(|action| {
+        let button = chrome::button_if(k, action.key, &action.label, chrome::Weight::Secondary, action.disabled.is_none()).h(space::BUTTON_H);
+        if let Some(reason) = action.disabled {
+            button.help(reason)
+        } else {
+            button.on_press_tx(move |s: &mut State, tx| (action.press)(s, tx))
+        }
+    });
+    let footer = row().h(space::DIALOG_FOOTER_H).px(space::DIALOG_PAD).gap(space::BUTTON_GAP).items_center()
+        .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
+        .children(actions)
+        .child(spacer())
+        .child(chrome::button(k, "dialog-cancel", "Cancel", chrome::Weight::Secondary).h(space::BUTTON_H).on_press(close))
+        .child(apply.h(space::PRIMARY_H));
+    col().key("setup-scrim").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).modal(false, close)
+        .child(col().key("setup").w_full().h_full().fill(c.raised).role("dialog").label(d.kind.title())
+            .child(parts::header_bar(c, title, dismiss))
+            .child(col().key("setup-content").grow(1.0).h(0.0).min_h(0.0).child(content))
+            .children(summary.map(|message| text(message.clone()).key("dialog-summary").role("status").font(ty::LABEL).color(c.error)
+                .px(space::DIALOG_PAD).py(step::S1).truncate().help_when_truncated(message)))
+            .child(footer))
 }

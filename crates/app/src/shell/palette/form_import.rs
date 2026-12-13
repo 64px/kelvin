@@ -7,10 +7,12 @@ use kelvin_engine::pcb::item::Drawing;
 use rune::{Color, Cursor, El, col, el, row, text};
 use serde_json::{Value, json};
 
-use super::form::{DIALOG_LABEL_W, FIELD_H, Form, Input, Outcome, text_field};
+use super::form::{DIALOG_LABEL_W, FIELD_H, Form, Input, Outcome, dialog_label_w, text_field};
 use super::hotkeys::button;
 use super::super::State;
-use super::super::model::{Units, field_length};
+use super::super::chrome::{Cut, cut};
+use super::super::home::shown;
+use super::super::model::{field_length, length};
 use crate::theme::{Colors, motion, radius, text as ty};
 
 const RECENT_SHOWN: usize = 5;
@@ -159,12 +161,8 @@ fn readout(form: &Form) -> Option<String> {
     let (width, height) = draft.native?;
     let scale = scale_of(form)?;
     let units = form.units;
-    let size = |nm: f64| trim(&field_length((nm * scale).round() as i64, units));
-    let unit = match units {
-        Units::Mm => "mm",
-        Units::Mil => "mil",
-        Units::Inch => "in",
-    };
+    let size = |nm: f64| length((nm * scale).round() as i64, units).0;
+    let unit = units.short_name();
     let plural = |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
     let mut held = vec![plural(draft.shapes, "shape", "shapes")];
     if draft.texts > 0 {
@@ -188,13 +186,16 @@ pub fn summary(form: &Form) -> String {
         format!("{items} items")
     };
     let grouped = form.values().get("group").and_then(Value::as_bool).unwrap_or(false) && items >= 2;
-    let unit = match form.units {
-        Units::Mm => "mm",
-        Units::Mil => "mil",
-        Units::Inch => "in",
-    };
+    let unit = form.units.short_name();
     let after = if form.values().get("placement").and_then(Value::as_str) == Some("position") {
-        format!("They land at X {} {unit}, Y {} {unit}.", text_of(form, "x").trim(), text_of(form, "y").trim())
+        let base = format!("They land at X {} {unit}, Y {} {unit}.", text_of(form, "x").trim(), text_of(form, "y").trim());
+        match (draft.native, scale_of(form), form.values().get("x").and_then(Value::as_i64), form.values().get("y").and_then(Value::as_i64)) {
+            (Some((width, height)), Some(scale), Some(x), Some(y)) => {
+                let at = |nm: f64| trim(&field_length(nm.round() as i64, form.units));
+                format!("{base} Bounding box {} to {} {unit} by {} to {} {unit}.", at(x as f64), at(x as f64 + width * scale), at(y as f64), at(y as f64 + height * scale))
+            }
+            _ => base,
+        }
     } else if sheet {
         "They land at the last point of the pointer on the sheet.".to_owned()
     } else {
@@ -278,7 +279,7 @@ fn entry_row(key: String, label: String, folder: bool, c: &Colors) -> El {
         .cursor(Cursor::Pointer)
         .focusable(true)
         .motion(motion::FAST)
-        .child(text(label).font(ty::LABEL).color(if folder { c.ink_muted } else { c.ink }).truncate())
+        .child(cut(text(label.clone()).font(ty::LABEL).color(if folder { c.ink_muted } else { c.ink }), &label, Cut::Middle).grow(1.0).min_w(0.0))
 }
 
 fn browse_panel(form: &Form, dir: &Path, c: &Colors) -> El {
@@ -307,8 +308,8 @@ fn browse_panel(form: &Form, dir: &Path, c: &Colors) -> El {
     col().key("import-browse-panel")
         .w_full()
         .gap(4.0)
-        .child(text(dir.to_string_lossy().into_owned()).font(ty::LABEL).color(c.ink_muted).truncate())
-        .child(col().key("import-browse-list").w_full().h(LIST_H).px(4.0).py(4.0).fill(c.well).radius(radius::ROW).border(0.5, c.edge).scroll(rune::ScrollSpec { stick_bottom: false }).children(rows))
+        .child(cut(text(shown(dir)).font(ty::LABEL).color(c.ink_muted), &dir.display().to_string(), Cut::Middle))
+        .child(crate::shell::chrome::scrolled(col().key("import-browse-list").w_full().h(LIST_H).px(4.0).py(4.0).fill(c.well).radius(radius::ROW).border(0.5, c.edge)).children(rows))
 }
 
 fn recent_chip(at: usize, file: &str, c: &Colors) -> El {
@@ -359,6 +360,7 @@ pub fn file_row(form: &Form, index: usize, t: &crate::theme::Theme) -> Option<El
             .children(field.def.required.then(|| text("required").font(ty::LABEL).color(c.ink_muted)));
         return Some(col().key("field-file").gap(crate::theme::step::S1H).w_full().child(head).child(body));
     }
-    let label = row().w(DIALOG_LABEL_W).h(FIELD_H).items_center().help(field.def.description).child(text(field.label.clone()).font(ty::LABEL).color(c.ink).w_full().wrap());
+    let label_w = form.dialog.map_or(DIALOG_LABEL_W, |dialog| dialog_label_w(dialog, form));
+    let label = row().w(label_w).h(FIELD_H).items_center().help(field.def.description).child(text(field.label.clone()).font(ty::LABEL).color(c.ink).w_full().wrap());
     Some(col().key("field-file").w_full().child(row().gap(12.0).items_start().child(label).child(body)))
 }

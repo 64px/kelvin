@@ -1,7 +1,12 @@
-use super::super::keymap::Action;
+use super::super::habits::Habits;
+use super::super::keymap::{Action, Preset};
 use super::super::open::Opening;
 use super::super::{State, View};
 use super::Target;
+
+fn has_carry_over_ledger() -> bool {
+    kelvin_engine::project::user_settings_dir().is_some_and(|dir| dir.join("carry-over.json").exists())
+}
 
 fn has_elements(s: &State) -> bool {
     match (s.ui.view, &s.sheets, s.engine.as_ref().and_then(|e| e.design().board.as_ref())) {
@@ -33,11 +38,14 @@ pub fn disabled(s: &State, target: &Target) -> Option<&'static str> {
     let sheets = s.sheets.as_ref();
     match action {
         Action::EditAdvancedConfig if !crate::advanced_config_dialog::enabled() => Some("Set the environment variable KICAD_EDIT_ADVANCED_CFG to 1 to turn this command on."),
+        Action::KicadImport if !has_carry_over_ledger() => Some("Nothing was brought over."),
         Action::Undo | Action::Redo | Action::Save | Action::SelectAll | Action::Delete | Action::RunErc | Action::RunDrc if !open => Some("Open a project first."),
+        Action::WorkLikeKicad if s.keymap.preset == Preset::KiCad && s.ui.habits == Habits::KICAD => Some("Already on."),
+        Action::WorkLikeKelvin if s.keymap.preset == Preset::Kelvin && s.ui.habits == Habits::KELVIN => Some("Already on."),
         Action::Revert if !open => Some("Open a project first."),
         Action::ShowDatasheet if s.datasheet().is_none() => Some(if s.ui.view == View::Footprint { "Open a footprint first." } else { "Select a symbol first." }),
         Action::Revert if !engine.is_some_and(super::super::plot::unsaved) => Some("The project has no unsaved changes."),
-        Action::Undo if !engine.is_some_and(|e| e.can_undo()) => Some("Nothing to undo."),
+        Action::Undo if !s.can_restore_marker() && !engine.is_some_and(|e| e.can_undo()) => Some("Nothing to undo."),
         Action::Redo if !engine.is_some_and(|e| e.can_redo()) => Some("Nothing to redo."),
         Action::SelectAll | Action::Delete if !has_elements(s) => Some("The document has no items."),
         Action::RunErc if engine.is_none_or(|e| e.design().schematic.is_none()) => Some("The project has no schematic."),
@@ -90,7 +98,6 @@ pub fn disabled(s: &State, target: &Target) -> Option<&'static str> {
         Action::SplitWith3d if !super::super::workspace::split::available(s, View::Board3d) => Some("This project has no board."),
         Action::CloseSplit if !s.split.on => Some("No split is open."),
         Action::SwapSplitSides if !super::super::workspace::split::active(s) => Some("No split is open."),
-        Action::RouteAutoroute if s.engine.as_ref().is_none_or(|engine| s.pcb.as_ref().is_none_or(|pcb| engine.routable_items(&pcb.on_board(&s.selected)).is_empty())) => Some("Select pads, footprints, tracks or vias first."),
         Action::RouteSettings | Action::RoutePairDimensions if s.ui.view != View::Board => Some("The board editor sets up the router."),
         Action::DrawArcPosture | Action::DrawWidthUp | Action::DrawWidthDown | Action::DrawDeleteLastPoint | Action::DrawCloseOutline | Action::DrawDimensionArrows if !super::super::tools::drawing_tool(s) => Some("Start a drawing tool first."),
         Action::DrawRuleArea if s.ui.view == View::Footprint && s.footprint_editor.open.is_none() => Some("Open a footprint first."),
@@ -160,7 +167,7 @@ pub fn disabled(s: &State, target: &Target) -> Option<&'static str> {
         Action::Rotate | Action::RotateCw | Action::MirrorH | Action::MirrorV if s.shown_selection().is_empty() => Some("Select something first."),
         Action::EditLibSymbol if s.ui.view == View::Symbol && s.symbol_editor.schematic_symbol.is_none() => Some("The open symbol is a library symbol."),
         Action::EditLibSymbol if s.selected_library_symbol().is_none() => Some("Select a symbol first."),
-        Action::GerbZoomPage if !s.gerbview.page_sheet => Some("Show the border and title block first."),
+        Action::GerbZoomPage if !s.gerbview.page_sheet => Some("Show the page border first."),
         Action::GroupEnter if s.selected_group().is_none() => Some("Select one group first."),
         Action::GroupLeave if s.entered_group().is_none() => Some("No group is entered."),
         Action::ViewBoard if !s.board_drawn() => Some("The project has no board."),
@@ -168,9 +175,11 @@ pub fn disabled(s: &State, target: &Target) -> Option<&'static str> {
         Action::LeaveSheet | Action::SheetUp if sheets.and_then(|x| x.parent()).is_none() => Some("The root sheet has no parent sheet."),
         Action::SheetBack if sheets.is_none_or(|x| x.back.is_empty()) => Some("The navigation history has no earlier sheet."),
         Action::SheetForward if sheets.is_none_or(|x| x.forward.is_empty()) => Some("The navigation history has no later sheet."),
+        Action::KeepRoutes | Action::DiscardRoutes if !super::super::tools::autoroute_review_open(s) => Some("No autoroute review is open."),
         Action::AcceptProposal | Action::RejectProposal if s.doc.agent.proposal.is_none() => Some("No agent proposal waits."),
         Action::AcceptProposal if s.proposal_stale() => Some("The proposal no longer applies."),
-        Action::StopAgent if s.agent_bar.running.is_none() => Some("No agent runs."),
+        Action::StopAgent if s.agent_bar.running.is_none() && s.agents.sessions.is_empty() => Some("No agent runs."),
+        Action::KeepAgentRun | Action::UndoAgentRun if s.agents.run_card.is_none() => Some("No agent run to settle."),
         Action::AgentBar if s.engine.is_none() => Some("Open a project first."),
         Action::ZoomSelection if s.ui.view == View::Board3d => Some("The 3D viewer has no selection."),
         Action::ZoomSelection if s.ui.view == View::Gerber => Some("The Gerber viewer has no selection."),

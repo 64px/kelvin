@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use kelvin_engine::core::{Call, Stamp};
 use kelvin_engine::kiid::Kiid;
+use kelvin_engine::geom::V2;
 use rune::{Cursor, El, Key, TextEdit, edit_access, el, icon, row, text, text_input};
 use rune_kit::glyphs;
 use serde_json::{Value, json};
@@ -60,6 +61,7 @@ pub struct FindBar {
     pub replace: TextEdit,
     pub replacing: bool,
     pub recall: [Option<usize>; 2],
+    ring: Option<(V2, V2)>,
     hits: Option<KeptHits>,
     pending: Option<Pending>,
 }
@@ -79,6 +81,7 @@ struct KeptHits {
 
 impl FindBar {
     pub(in crate::shell) fn forget_results(&mut self) {
+        self.ring = None;
         self.hits = None;
         self.pending = None;
     }
@@ -142,7 +145,7 @@ pub fn open(s: &mut State) {
     } else {
         preload(s).filter(|text| !text.is_empty()).unwrap_or_else(|| s.find.pcb.text.clone())
     };
-    s.find_bar = Some(Box::new(FindBar { edit: TextEdit::new(&text), options, more: false, status: Status::Idle, replace: TextEdit::new(&s.ui.eeschema.base.params.find_replace_replace_string), replacing: false, recall: [None; 2], hits: None, pending: None }));
+    s.find_bar = Some(Box::new(FindBar { edit: TextEdit::new(&text), options, more: false, status: Status::Idle, replace: TextEdit::new(&s.ui.eeschema.base.params.find_replace_replace_string), replacing: false, recall: [None; 2], ring: None, hits: None, pending: None }));
 }
 
 pub fn open_replacing(s: &mut State) {
@@ -176,7 +179,9 @@ pub fn replace(s: &mut State, all: bool) {
         (None, Some((index, total))) => Status::Found { index, total },
         (None, None) => Status::NotFound,
     };
+    let ring = s.selection_bounds();
     if let Some(bar) = s.find_bar.as_mut() {
+        bar.ring = ring;
         bar.status = status;
     }
 }
@@ -188,7 +193,9 @@ fn search_schematic(s: &mut State, forward: bool) {
         Some((index, total)) => Status::Found { index, total },
         None => Status::NotFound,
     };
+    let ring = s.selection_bounds();
     if let Some(bar) = s.find_bar.as_mut() {
+        bar.ring = ring;
         bar.status = status;
     }
 }
@@ -293,11 +300,12 @@ fn walk(s: &mut State, hits: &Rc<Vec<Value>>, signature: String, find: String, w
         (false, Some(index)) if index > 0 => Some(index - 1),
         (false, Some(_)) => wrap.then_some(hits.len() - 1),
     };
+    let mut ring = None;
     let status = match target {
         _ if hits.is_empty() => Status::NotFound,
         None => Status::End,
         Some(index) => {
-            select(s, &hits[index]);
+            ring = select(s, &hits[index]);
             Status::Found { index: index + 1, total: hits.len() }
         }
     };
@@ -305,6 +313,7 @@ fn walk(s: &mut State, hits: &Rc<Vec<Value>>, signature: String, find: String, w
     s.find.pcb.hit = Some((signature, kept));
     s.find.pcb.text = find;
     if let Some(bar) = s.find_bar.as_mut() {
+        bar.ring = ring;
         bar.status = status;
     }
 }
@@ -331,26 +340,35 @@ pub fn restart(s: &mut State) {
     search(s, true);
 }
 
-fn select(s: &mut State, hit: &Value) {
+fn select(s: &mut State, hit: &Value) -> Option<(V2, V2)> {
     let id = hit["id"].as_str().unwrap_or_default();
+    s.set_net(None);
     if hit["kind"] == "net" {
         s.set_selection(HashSet::new());
-        if let Ok(code) = id.parse::<i32>() {
-            s.travel_to_net(code);
-        }
-        return;
+        let (lo, hi) = s.pcb.as_ref()?.net_bounds(&s.canvases[super::BOARD].scene, id.parse().ok()?)?;
+        s.go_to(lo, hi, true);
+        return Some((lo, hi));
     }
     if hit["kind"] == "marker" {
-        s.set_net(None);
-        let at = [hit["position"][0].as_i64().unwrap_or_default(), hit["position"][1].as_i64().unwrap_or_default()];
+        let at = [hit["position"][0].as_i64()?, hit["position"][1].as_i64()?];
         s.go_to_marker(at, &[]);
-        return;
+        let point = V2::new(at[0] as i32, at[1] as i32);
+        return Some((point, point));
     }
-    if let Some(id) = Kiid::parse(id) {
-        s.set_net(None);
-        s.set_selection(HashSet::from([id]));
-        s.focus_on_selection();
-    }
+    s.set_selection(HashSet::from([Kiid::parse(id)?]));
+    s.focus_on_selection();
+    s.selection_bounds()
+}
+
+pub(super) fn match_ring(s: &State) -> Option<El> {
+    let bar = s.find_bar.as_ref()?;
+    if !matches!(s.ui.view, View::Board | View::Schematic) || !matches!(bar.status, Status::Found { .. }) { return None }
+    let (lo, hi) = bar.ring?;
+    let [x, y, w, h] = super::tools::screen_bounds(s, lo, hi);
+    let gap = crate::theme::step::S2H;
+    Some(el().key("find-match").pin(Some(x - gap), Some(y - gap), None, None)
+        .size(w + gap * 2.0, h + gap * 2.0)
+        .radius(gap).border(2.0, s.theme.c.accent).inert())
 }
 
 fn status_words(status: Status, find: &str) -> String {
@@ -372,15 +390,29 @@ fn icon_button(key: &'static str, label: &'static str, glyph: &'static rune::Ico
         .cursor(Cursor::Pointer)
         .focusable(true)
         .role("button")
-        .label(label)
+        .label(label).help(label)
         .child(icon(glyph, 16.0).color(c.ink_muted))
 }
 
 fn chip(key: &'static str, label: &'static str, on: bool, c: &Colors, flip: fn(&mut Options)) -> El {
-    row().key(key)
-        .h(24.0)
-        .px(8.0)
-        .items_center()
+    let symbol = match key {
+        "find-case" => Some("Aa"),
+        "find-word" => Some("|w|"),
+        "find-wild" => Some("*?"),
+        "find-regex" => Some(".*"),
+        _ => None,
+    };
+    let button = row().key(key).h(BUTTON).items_center();
+    let button = if let Some(symbol) = symbol {
+        button.w(BUTTON).center().help(label)
+            .child(text(symbol).font(ty::LABEL_STRONG).color(if on { c.accent } else { c.ink_muted }))
+    } else {
+        button.px(8.0).gap(8.0)
+            .child(el().size(14.0, 14.0).center().radius(radius::MARK).border(1.0, if on { c.accent } else { c.edge })
+                .children(on.then(|| icon(&glyphs::CHECK_SMALL, 12.0).color(c.accent))))
+            .child(text(label).font(ty::LABEL).color(c.ink))
+    };
+    button
         .radius(radius::ROW)
         .fill(if on { c.accent_wash } else { rune::Color::TRANSPARENT })
         .hover(c.hover).press(c.pressed)
@@ -390,7 +422,6 @@ fn chip(key: &'static str, label: &'static str, on: bool, c: &Colors, flip: fn(&
         .checked(on)
         .label(label)
         .motion(motion::FAST)
-        .child(text(label).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(if on { c.ink } else { c.ink_muted }))
         .on_press(move |s: &mut State| {
             if let Some(bar) = s.find_bar.as_mut() {
                 flip(&mut bar.options);
@@ -446,7 +477,7 @@ fn on_key(s: &mut State, ev: &rune::KeyEvent, tx: &mut rune::Tx) -> bool {
         }
         Key::Escape => {
             tx.instant();
-            close(s);
+            if let Some(bar) = s.find_bar.as_mut().filter(|bar| bar.more) { bar.more = false } else { close(s) }
             true
         }
         _ => false,
@@ -489,23 +520,25 @@ pub fn view(s: &State, frame: &super::frame::Frame) -> Option<El> {
         .items_center()
         .child(icon(&glyphs::SEARCH, 16.0).color(c.ink_muted))
         .child(input)
-        .child(text(words).font(ty::LABEL).color(if failed { c.warning } else { c.ink_muted }).key("find-status"))
+        .child(super::chrome::cut(text(words.clone()).font(ty::LABEL).color(if failed { c.warning } else { c.ink_muted }).key("find-status").shrink(), &words, super::chrome::Cut::Tail))
         .children((!compact).then(|| caps(c, &["Enter".into()])))
         .child(icon_button("find-previous", "Find previous", &glyphs::CHEVRON_UP, c).on_press(|s: &mut State| search(s, false)))
-        .child(icon_button("find-next", "Find next", &glyphs::CHEVRON_DOWN, c).on_press(|s: &mut State| search(s, true)))
-        .child(chip("find-case", "Aa", o.match_case, c, |o| o.match_case = !o.match_case))
-        .child(chip("find-word", "Word", o.whole_word, c, |o| {
+        .child(icon_button("find-next", "Find next", &glyphs::CHEVRON_DOWN, c).on_press(|s: &mut State| search(s, true)));
+    let close_button = icon_button("find-close", "Close find", &glyphs::CLOSE, c).on_press(close);
+    let modes = row().items_center().gap(crate::theme::step::HALF)
+        .child(chip("find-case", "Match case", o.match_case, c, |o| o.match_case = !o.match_case))
+        .child(chip("find-word", "Whole word", o.whole_word, c, |o| {
             o.whole_word = !o.whole_word;
             o.wildcards &= !o.whole_word;
             o.regex &= !o.whole_word;
         }))
-        .child(chip("find-wild", "*?", o.wildcards, c, |o| {
+        .child(chip("find-wild", "Wildcards", o.wildcards, c, |o| {
             o.wildcards = !o.wildcards;
             o.whole_word &= !o.wildcards;
             o.regex &= !o.wildcards;
         }))
         .children(sheet.then(|| {
-            chip("find-regex", ".*", o.regex, c, |o| {
+            chip("find-regex", "Regular expression", o.regex, c, |o| {
                 o.regex = !o.regex;
                 o.whole_word &= !o.regex;
                 o.wildcards &= !o.regex;
@@ -522,15 +555,19 @@ pub fn view(s: &State, frame: &super::frame::Frame) -> Option<El> {
                 .cursor(Cursor::Pointer)
                 .focusable(true)
                 .role("button")
-                .label("More search options")
-                .child(text("More").font(ty::LABEL).color(c.ink_muted))
+                .label("Search scope").checked(bar.more)
+                .child(text("Scope").font(ty::LABEL).color(c.ink_muted))
                 .on_press(|s: &mut State| {
                     if let Some(bar) = s.find_bar.as_mut() {
                         bar.more = !bar.more;
                     }
                 }),
-        )
-        .child(icon_button("find-close", "Close find", &glyphs::CLOSE, c).on_press(close));
+        );
+    let head = if compact {
+        rune::col().child(head.child(close_button)).child(modes.px(8.0).pb(8.0))
+    } else {
+        row().items_center().child(head.grow(1.0).min_w(0.0)).child(modes).child(close_button).pr(8.0)
+    };
     let options = bar.more.then(|| {
         let board = [
             chip("find-wrap", "Wrap", o.wrap, c, |o| o.wrap = !o.wrap),
@@ -547,12 +584,12 @@ pub fn view(s: &State, frame: &super::frame::Frame) -> Option<El> {
             chip("find-selection", "Search the current selection only", o.selected_only, c, |o| o.selected_only = !o.selected_only),
             chip("find-replace-references", "Replace in references", o.references, c, |o| o.references = !o.references),
         ];
-        row().key("find-options")
-            .px(crate::theme::step::S2H)
-            .pb(crate::theme::step::S2H)
-            .gap(crate::theme::step::S1H)
-            .flex_wrap()
-            .items_center()
+        surface(c).key("find-options").w(288.0).px(8.0).py(8.0)
+            .anchored_fit("find-more", rune::Side::Bottom, rune::Align::End, 6.0)
+            .modal_tx(true, |s: &mut State, _| {
+                if let Some(bar) = s.find_bar.as_mut() { bar.more = false; }
+            })
+            .child(text("Search scope").font(ty::LABEL_STRONG).color(c.ink).px(8.0))
             .children(if sheet { Vec::new() } else { board.into() })
             .child(chip("find-hidden", "Hidden fields", o.hidden, c, |o| o.hidden = !o.hidden))
             .children(if sheet { schematic_only.into() } else { Vec::new() })
@@ -569,6 +606,7 @@ pub fn view(s: &State, frame: &super::frame::Frame) -> Option<El> {
                     .role("checkbox")
                     .checked(bar.replacing)
                     .label("Show the replace row")
+                    .child(icon(&glyphs::CHECK_SMALL, 12.0).color(c.accent).opacity(if bar.replacing { 1.0 } else { 0.0 }))
                     .child(text("Show replace").font(ty::LABEL).color(c.ink_muted))
                     .on_press(|s: &mut State| {
                         if let Some(bar) = s.find_bar.as_mut() {
@@ -604,18 +642,11 @@ pub fn view(s: &State, frame: &super::frame::Frame) -> Option<El> {
                     .child(text("Show search panel").font(ty::LABEL).color(c.ink_muted))
                     .on_press(|s: &mut State| s.run(super::keymap::Action::ToggleSearch)),
             )
-            .child(el().grow(1.0))
-            .child(
-                row().key("find-key-hint")
-                    .gap(crate::theme::step::S1H)
-                    .items_center()
-                    .child(caps(c, &["Enter".into()]))
-                    .child(text("next").font(ty::LABEL).color(c.ink_muted))
-                    .child(caps(c, &["Shift".into(), "Enter".into()]))
-                    .child(text("previous").font(ty::LABEL).color(c.ink_muted))
-                    .child(caps(c, &["Up".into(), "Down".into()]))
-                    .child(text("history").font(ty::LABEL).color(c.ink_muted)),
-            )
+            .child(row().key("find-key-hint").gap(4.0).items_center().px(8.0)
+                .child(caps(c, &["Enter".into()]))
+                .child(text("next").font(ty::LABEL).color(c.ink_muted))
+                .child(caps(c, &["Shift".into(), "Enter".into()]))
+                .child(text("previous").font(ty::LABEL).color(c.ink_muted)))
     });
     let replacing = (sheet && bar.replacing).then(|| {
         let input = text_input(&bar.replace, ty::BODY).color(c.ink)

@@ -36,7 +36,7 @@ const SPEC: ExportSpec = ExportSpec {
         ("background_color", "Print background color"),
         ("color_theme", "Use a different color theme for printing"),
         ("print_scale", "Scale"),
-        ("custom_scale", "Custom scale"),
+        ("custom_scale", "Scale (0.5 = half size)"),
     ],
     choices: &[("black_and_white", &["Color", "Black and white"]), ("drill_shape", &["No drill mark", "Small mark", "Real drill"]), ("print_scale", &["Fit to page", "1:1", "Custom"])],
     ..plot_board::SPEC
@@ -136,6 +136,7 @@ impl State {
             super::layers_panel::sync_visible_items(engine, &self.appearance);
             plot_board::board_defaults(&mut form, engine);
         }
+        form.fields.sort_by_key(|field| !matches!(field.def.name, "print_scale" | "custom_scale"));
         self.ui.palette_open = true;
         self.palette.form = Some(form);
         super::palette::form::check(self);

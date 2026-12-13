@@ -3,16 +3,15 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::mpsc::{Receiver, channel};
+use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
 use rune::{El, Key, ScrollSpec, TextEdit, col, edit_access, row, text, text_input};
 
-use super::chrome::panel;
+use super::chrome::{self, Weight, panel};
 use super::console_syntax::{self, Palette};
 use super::plugin_runner::package_folder;
 use super::{State, View};
-use crate::theme::{space, text as ty};
-use crate::shell::feedback::Kind;
+use crate::theme::{space, step, text as ty};
 
 const TITLE: &str = "Scripting Console";
 const PROMPT_MARK: char = '\u{1}';
@@ -20,17 +19,21 @@ const COMPLETE_MARK: char = '\u{2}';
 const KEPT_LINES: usize = 2000;
 const API_TIMEOUT_MS: &str = "10000";
 
-pub struct Console {
+struct Process {
     child: Child,
     stdin: ChildStdin,
     output: Receiver<String>,
+}
+
+#[derive(Default)]
+pub struct Console {
+    process: Option<Process>,
     pub lines: Vec<String>,
     pub edit: TextEdit,
     pub history: Vec<String>,
     recall: Option<usize>,
     pub prompt: String,
     pub ready: bool,
-    ended: bool,
     completing: Option<String>,
     pub failure: Option<String>,
     pub details: bool,
@@ -44,7 +47,7 @@ pub(crate) fn failure_words(lines: &[String]) -> String {
     }
 }
 
-impl Drop for Console {
+impl Drop for Process {
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
@@ -61,14 +64,14 @@ fn pump(stream: impl Read + Send + 'static, sender: std::sync::mpsc::Sender<Stri
                 waker();
             }
         }
+        drop(sender);
+        if let Some(waker) = waker {
+            waker();
+        }
     });
 }
 
-fn start(python: PathBuf, socket: Option<String>, waker: Option<rune::Waker>) -> Result<Console, String> {
-    let package = package_folder().ok_or_else(|| {
-        eprintln!("kelvin: the pcbnew package is not found; KELVIN_PCBNEW_PATH names its folder");
-        "The Python console needs the pcbnew package of Kelvin, and this installation does not have it.".to_owned()
-    })?;
+fn start(python: PathBuf, package: PathBuf, socket: Option<String>, waker: Option<rune::Waker>) -> Result<Process, String> {
     let mut command = Command::new(python);
     command
         .args(["-u", "-m", "pcbnew._console"])
@@ -92,17 +95,23 @@ fn start(python: PathBuf, socket: Option<String>, waker: Option<rune::Waker>) ->
     pump(child.stdout.take().expect("the output is piped"), sender.clone(), waker.clone());
     pump(child.stderr.take().expect("the error output is piped"), sender, waker);
     let stdin = child.stdin.take().expect("the input is piped");
-    Ok(Console { child, stdin, output, lines: Vec::new(), edit: TextEdit::new(""), history: Vec::new(), recall: None, prompt: String::new(), ready: false, ended: false, completing: None, failure: None, details: false })
+    Ok(Process { child, stdin, output })
 }
 
 impl Console {
     pub(super) fn running(&self) -> bool {
-        !self.ended
+        self.process.is_some()
     }
 
     fn take_output(&mut self) -> bool {
         let mut changed = false;
-        while let Ok(line) = self.output.try_recv() {
+        let drained = loop {
+            let Some(process) = &self.process else { return false };
+            let line = match process.output.try_recv() {
+                Ok(line) => line,
+                Err(TryRecvError::Empty) => break false,
+                Err(TryRecvError::Disconnected) => break true,
+            };
             changed = true;
             let line = line.trim_end_matches('\r');
             if let Some(prompt) = line.strip_prefix(PROMPT_MARK) {
@@ -113,9 +122,9 @@ impl Console {
             } else {
                 self.lines.push(line.to_owned());
             }
-        }
-        if !self.ended && self.child.try_wait().is_ok_and(|status| status.is_some()) {
-            self.ended = true;
+        };
+        if drained && self.process.as_mut().is_some_and(|process| process.child.try_wait().is_ok_and(|status| status.is_some())) {
+            self.process = None;
             if !self.ready && self.prompt.is_empty() {
                 self.failure = Some(failure_words(&self.lines));
             }
@@ -132,25 +141,27 @@ impl Console {
         if !self.ready {
             return;
         }
+        let Some(process) = &mut self.process else { return };
         let line = std::mem::replace(&mut self.edit, TextEdit::new("")).text.clone();
         self.lines.push(format!("{}{line}", self.prompt));
         if !line.trim().is_empty() && self.history.last() != Some(&line) {
             self.history.push(line.clone());
         }
         self.recall = None;
-        self.ready = writeln!(self.stdin, "{line}").and_then(|()| self.stdin.flush()).is_err();
+        self.ready = writeln!(process.stdin, "{line}").and_then(|()| process.stdin.flush()).is_err();
     }
 
     fn complete(&mut self) {
         if !self.ready || self.completing.is_some() {
             return;
         }
+        let Some(process) = &mut self.process else { return };
         let word = completion_word(&self.edit.text).to_owned();
         if word.is_empty() {
             self.edit = TextEdit::new(format!("{}    ", self.edit.text));
             return;
         }
-        if writeln!(self.stdin, "{COMPLETE_MARK}{word}").and_then(|()| self.stdin.flush()).is_ok() {
+        if writeln!(process.stdin, "{COMPLETE_MARK}{word}").and_then(|()| process.stdin.flush()).is_ok() {
             self.completing = Some(word);
         }
     }
@@ -195,18 +206,27 @@ impl State {
         if self.console.take().is_some() {
             if super::dock::bottom_tab(self) == super::dock::BottomTab::Console {
                 let via = super::dock::via_of(self);
-                super::dock::toggle(self, super::dock::Side::Bottom, via);
+                super::dock::set_open(self, super::dock::Side::Bottom, false, via);
             }
             return;
         }
-        match start(python, self.api_socket(), self.waker.clone()) {
-            Ok(console) => {
-                self.console = Some(Box::new(console));
-                let via = super::dock::via_of(self);
-                super::dock::open_tab(self, super::dock::BottomTab::Console, via);
+        let mut console = Console::default();
+        if let Some(package) = package_folder() {
+            match start(python, package, self.api_socket(), self.waker.clone()) {
+                Ok(process) => console.process = Some(process),
+                Err(message) => {
+                    console.lines.push(message);
+                    console.failure = Some(failure_words(&console.lines));
+                }
             }
-            Err(message) => self.say(Kind::Refusal { near: None }, TITLE, message),
         }
+        self.show_console(console);
+    }
+
+    fn show_console(&mut self, console: Console) {
+        self.console = Some(Box::new(console));
+        let via = super::dock::via_of(self);
+        super::dock::open_tab(self, super::dock::BottomTab::Console, via);
     }
 
     pub fn take_console_output(&mut self) -> bool {
@@ -244,20 +264,29 @@ fn on_key(s: &mut State, ev: &rune::KeyEvent, tx: &mut rune::Tx) -> bool {
 pub fn view(s: &State) -> Option<El> {
     let console = s.console.as_deref().filter(|_| s.ui.view == View::Board)?;
     let c = &s.theme.c;
+    if !console.running() && console.lines.is_empty() {
+        return Some(
+            panel(c)
+                .key("console-panel")
+                .w_full()
+                .h_full()
+                .padding(space::DIALOG_PAD)
+                .gap(step::S1)
+                .role("region")
+                .label(TITLE)
+                .child(text("Python scripting is not included in this build").font(ty::BODY_STRONG).color(c.ink).wrap())
+                .child(text("Use a Kelvin build that includes pcbnew, or set KELVIN_PCBNEW_PATH to the folder containing the pcbnew package and restart Kelvin.").font(ty::LABEL).color(c.ink_muted).wrap()),
+        );
+    }
     let palette = Palette { keyword: c.accent, string: c.wire, number: c.warning, comment: c.ink_muted };
     let summary = console.failure.as_ref().map(|failure| {
-        let toggle = row()
-            .key("console-details")
-            .role("button")
-            .label(if console.details { "Hide details" } else { "Details" })
-            .cursor(rune::Cursor::Pointer)
+        let toggle = chrome::button(&s.theme.kit, "console-details", if console.details { "Hide details" } else { "Details" }, Weight::Secondary)
             .on_press(|s: &mut State| {
                 if let Some(console) = s.console.as_mut() {
                     console.details = !console.details;
                 }
-            })
-            .child(text(if console.details { "Hide details" } else { "Details" }).font(ty::LABEL_STRONG).color(c.accent));
-        col().key("console-failure").px(12.0).pt(12.0).gap(8.0).child(text(failure.clone()).font(ty::BODY).color(c.ink).wrap()).child(toggle)
+            });
+        col().key("console-failure").px(12.0).pt(12.0).gap(8.0).child(text(failure.clone()).font(ty::BODY).color(c.ink).wrap()).child(row().child(toggle))
     });
     let shown_lines = if console.failure.is_some() && !console.details { &[][..] } else { &console.lines[..] };
     let output = col()
@@ -266,13 +295,18 @@ pub fn view(s: &State) -> Option<El> {
         .min_h(0.0)
         .px(12.0)
         .py(8.0)
-        .scroll(ScrollSpec { stick_bottom: true })
+        .scroll(ScrollSpec { stick_bottom: true }).scroll_edge_fade(24.0)
         .children(shown_lines.iter().map(|line| {
             let echoed = line.starts_with(">>> ") || line.starts_with("... ");
-            let shown = text(line.clone()).font(ty::MONO).color(c.ink);
+            let shown = text(line.clone()).font(ty::MONO).color(c.ink).wrap_anywhere();
             if echoed { shown.spans(console_syntax::spans(&line[4..], &palette, 4)) } else { shown }
         }));
-    let input = text_input(&console.edit, ty::MONO).color(c.ink)
+    let body = panel(c).key("console-panel").w_full().h_full().min_h(0.0).children(summary).child(output);
+    if !console.running() {
+        return Some(body);
+    }
+    let input = text_input(&console.edit, ty::MONO)
+        .color(c.ink)
         .key("console-input")
         .label(TITLE)
         .single_line()
@@ -287,28 +321,12 @@ pub fn view(s: &State) -> Option<El> {
         .spans(console_syntax::spans(&console.edit.text, &palette, 0))
         .on_input_key(on_key);
     let line = row().h(32.0).px(12.0).gap(6.0).items_center().child(text(console.prompt.clone()).font(ty::MONO).color(c.accent)).child(input);
-    Some(panel(c).key("console-panel").w_full().h_full().min_h(0.0).children(summary).child(output).child(line))
+    Some(body.child(line))
 }
 
 pub fn scene(s: &mut State) {
     s.set_view(View::Board);
-    s.waker.get_or_insert_with(|| std::sync::Arc::new(|| {}));
-    s.ui.common.api_enable_server = true;
-    s.sync_api_server();
-    s.toggle_python_console();
-    let started = std::time::Instant::now();
-    for line in ["", "print(1 + 2)", "board.GetFileName()", "len(board.GetFootprints())", "board.Footprints()[0].GetReference()", "1 / 0"] {
-        while started.elapsed().as_secs() < 30 && s.console.as_ref().is_some_and(|console| !console.ready && !console.ended) {
-            s.take_api();
-            s.take_console_output();
-            std::thread::sleep(std::time::Duration::from_millis(20));
-        }
-        if let Some(console) = s.console.as_mut().filter(|console| console.ready && !line.is_empty()) {
-            console.edit = TextEdit::new(line);
-            console.submit();
-        }
-    }
-    s.take_console_output();
+    s.show_console(Console::default());
 }
 
 #[cfg(test)]
@@ -385,21 +403,7 @@ mod tests {
         let mut child = command.spawn().expect("the stand-in process starts");
         let stdin = child.stdin.take().expect("stdin is piped");
         let (_sender, output) = channel();
-        Console {
-            child,
-            stdin,
-            output,
-            lines: Vec::new(),
-            edit: TextEdit::new(""),
-            history: Vec::new(),
-            recall: None,
-            prompt: String::new(),
-            ready: false,
-            ended: false,
-            completing: None,
-            failure: None,
-            details: false,
-        }
+        Console { process: Some(Process { child, stdin, output }), ..Console::default() }
     }
 
     #[test]

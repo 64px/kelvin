@@ -1,34 +1,39 @@
 // Port of KiCad 10.0.8 gerbview/tools/gerbview_inspection_tool.cpp (MeasureTool) and common/preview_items/ruler_item.cpp (the distance, delta and angle that the ruler shows).
 
 use kelvin_engine::geom::V2;
-use kelvin_render::{Handle, LayerId, LayerStyle, Shape};
-use rune::LiveText;
+use kelvin_engine::gerber::NM_PER_IU;
+use rune::{El, LineCap, Shape, canvas, el, row, text};
 
-use super::super::model::length;
-use super::super::{GERBER, State};
+use super::super::model::{Units, length, length_text};
+use super::super::{GERBER, State, View, tools};
+use crate::theme::{radius, space, step, stroke, text as ty};
 
-const NM_PER_IU: i64 = 10;
-const PROMPT: &str = "Click to start measuring";
-
+#[derive(Default)]
 pub struct Measure {
     pub origin: Option<V2>,
     pub end: V2,
     pub fixed: bool,
-    pub text: LiveText,
+    camera: Option<([f64; 2], f64, [f64; 2])>,
 }
 
-pub struct Ruler {
-    layer: LayerId,
-    line: Option<Handle>,
+impl Measure {
+    fn delta(&self) -> Option<(i64, i64)> {
+        let origin = self.origin?;
+        Some(((i64::from(self.end.x) - i64::from(origin.x)) * NM_PER_IU,
+              (i64::from(origin.y) - i64::from(self.end.y)) * NM_PER_IU))
+    }
+
+    pub fn readout(&self, units: Units) -> String {
+        let Some((dx, dy)) = self.delta() else { return "Click to start measuring".into() };
+        let (x, unit) = length(dx, units);
+        let angle = (dy as f64).atan2(dx as f64).to_degrees();
+        format!("ΔX {x}   ΔY {} {unit}   {}", length(dy, units).0, crate::shell::model::angle_text(angle))
+    }
 }
 
 impl State {
     pub fn toggle_measure(&mut self) {
-        self.draw_ruler(None);
-        self.gerbview.measure = match self.gerbview.measure.take() {
-            Some(_) => None,
-            None => Some(Measure { origin: None, end: V2::ZERO, fixed: false, text: LiveText::new(PROMPT) }),
-        };
+        self.gerbview.measure = self.gerbview.measure.is_none().then(Measure::default);
     }
 
     pub fn measure_click(&mut self, at: V2) {
@@ -40,61 +45,55 @@ impl State {
             m.fixed = true;
         }
         m.end = at;
-        self.update_ruler();
     }
 
     pub fn cancel_measure(&mut self) -> bool {
         let Some(m) = self.gerbview.measure.as_mut() else { return false };
         if m.origin.take().is_some() {
             m.fixed = false;
-            m.text.set(PROMPT);
         } else {
             self.gerbview.measure = None;
         }
-        self.draw_ruler(None);
         true
     }
 
     pub fn track_measure(&mut self) -> bool {
-        let (Some(m), Some(p)) = (self.gerbview.measure.as_mut(), self.ui.pointer) else { return false };
-        if m.origin.is_none() || m.fixed {
+        let Some(m) = self.gerbview.measure.as_mut() else { return false };
+        if self.ui.view != View::Gerber || m.origin.is_none() {
             return false;
         }
-        let w = self.canvases[GERBER].world_at([f64::from(p[0]), f64::from(p[1])]);
-        let end = V2::new(w[0].round() as i32, w[1].round() as i32);
-        if end == m.end {
-            return false;
+        let canvas = &self.canvases[GERBER];
+        let camera = (canvas.center, canvas.points_per_nm, canvas.viewport());
+        let moved = m.camera.replace(camera) != Some(camera);
+        if !m.fixed && let Some(p) = self.ui.pointer {
+            let w = canvas.world_at(p.map(f64::from));
+            let end = V2::new(w[0].round() as i32, w[1].round() as i32);
+            return std::mem::replace(&mut m.end, end) != end || moved;
         }
-        m.end = end;
-        self.update_ruler();
-        true
+        moved
     }
+}
 
-    fn update_ruler(&mut self) {
-        let Some(m) = self.gerbview.measure.as_ref() else { return };
-        let Some(origin) = m.origin else { return };
-        let units = self.doc.cursor.units;
-        let dx = i64::from(m.end.x - origin.x) * NM_PER_IU;
-        let dy = i64::from(origin.y - m.end.y) * NM_PER_IU;
-        let distance = (dx as f64).hypot(dy as f64).round() as i64;
-        let angle = (dy as f64).atan2(dx as f64).to_degrees();
-        let (d, unit) = length(distance, units);
-        m.text.set(format!("D {d} {unit}   \u{394}X {}   \u{394}Y {}   {angle:.1}\u{b0}", length(dx, units).0, length(dy, units).0));
-        let end = m.end;
-        self.draw_ruler(Some((origin, end)));
-    }
-
-    fn draw_ruler(&mut self, line: Option<(V2, V2)>) {
-        let scene = &mut self.canvases[GERBER].scene;
-        let ruler = self.gerbview.ruler.get_or_insert_with(|| Ruler { layer: scene.add_layer(LayerStyle { color: [1.0; 3], opacity: 1.0, visible: true }), line: None });
-        match (ruler.line, line) {
-            (Some(h), Some((a, b))) => scene.replace(h, &Shape::Hairline { a, b }),
-            (Some(h), None) => {
-                scene.remove(h);
-                ruler.line = None;
-            }
-            (None, Some((a, b))) => ruler.line = Some(scene.insert(ruler.layer, &Shape::Hairline { a, b })),
-            (None, None) => {}
-        }
-    }
+pub(super) fn overlay(s: &State) -> Option<El> {
+    let m = s.gerbview.measure.as_ref()?;
+    let (dx, dy) = m.delta()?;
+    let label = length_text((dx as f64).hypot(dy as f64).round() as i64, s.doc.cursor.units);
+    let [w, h] = s.canvases[GERBER].viewport().map(|v| v as f32);
+    let project = |at| {
+        let [x, y] = tools::screen(s, at);
+        [if s.gerbview.flip { w - x } else { x }, y]
+    };
+    let (a, b) = (project(m.origin?), project(m.end));
+    let c = &s.theme.c;
+    let line = Shape::new()
+        .line(a, b, stroke::HAIRLINE + step::HALF, LineCap::Butt, c.overlay)
+        .line(a, b, stroke::HAIRLINE, LineCap::Butt, c.ink);
+    let width = space::FIELD_H * 5.0;
+    let x = ((a[0] + b[0] - width) / 2.0).clamp(0.0, (w - width).max(0.0));
+    let y = ((a[1] + b[1] - space::FIELD_H) / 2.0).clamp(0.0, (h - space::FIELD_H).max(0.0));
+    let badge = row().pin(Some(x), Some(y), None, None).w(width).justify_center()
+        .child(row().h(space::FIELD_H).px(step::S2).items_center().radius(radius::ROW)
+            .fill(c.overlay).border(0.5, c.edge).child(text(label).font(ty::FIGURE).color(c.ink)));
+    Some(el().key("gerber-measure").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).inert()
+        .child(canvas(line).pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))).child(badge))
 }

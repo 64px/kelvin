@@ -7,13 +7,13 @@ use kelvin_engine::kiid::Kiid;
 use kelvin_engine::sch::lib_symbol::LibSymbol;
 use kelvin_engine::sch::screen::SchItem;
 use kelvin_engine::pcb::footprint::Footprint;
-use kelvin_render::library::{footprints_preview, symbol_preview};
+use kelvin_render::library::{footprints_preview_tinted, symbol_preview};
 use serde_json::{Value, json};
 
 use super::super::model::Units;
 use super::super::{PREVIEW, State, View};
 use super::Checker;
-use crate::theme::schematic::sheet_colors;
+use crate::theme::schematic::{sheet_colors, to_color4d};
 
 pub const VISUAL_W: f32 = 276.0;
 pub const VISUAL_H: f32 = 220.0;
@@ -52,24 +52,37 @@ fn blend_of(shown: Shown) -> u8 {
 }
 
 fn forced_transparency(blend: u8) -> [u8; 2] {
-    let pct = f64::from(blend) / 100.0;
-    let board = if pct < 0.5 { 0.0 } else { (pct - 0.5) * 2.0 };
-    let library = if pct > 0.5 { 0.0 } else { 1.0 - pct * 2.0 };
-    [board, library].map(|value| (value * 100.0).round() as u8)
+    let pct = f64::from(blend.min(100)) / 100.0;
+    let dip = 30.0 * (1.0 - (2.0 * pct - 1.0).abs());
+    let board = (pct * 100.0 - dip).clamp(0.0, 100.0);
+    let library = ((1.0 - pct) * 100.0 - dip).clamp(0.0, 100.0);
+    [board, library].map(|value| value.round() as u8)
+}
+
+fn packed(color: kelvin_engine::settings::color4d::Color4d) -> u32 {
+    let byte = |value: f64| (value.clamp(0.0, 1.0) * 255.0).round() as u32;
+    (byte(color.r) << 16) | (byte(color.g) << 8) | byte(color.b)
 }
 
 impl VisualDiff {
     pub fn is_shown(&self, shown: Shown) -> bool {
-        match self.subject {
-            VisualSubject::Symbol { .. } => self.shown == shown,
-            VisualSubject::Footprint { .. } => self.blend == blend_of(shown),
-        }
+        self.shown == shown
     }
 
     pub fn first_label(&self) -> &'static str {
         match self.subject {
             VisualSubject::Symbol { .. } => "Schematic",
             VisualSubject::Footprint { .. } => "Board",
+        }
+    }
+
+    pub fn caption(&self) -> String {
+        match &self.subject {
+            VisualSubject::Symbol { library, .. } => {
+                let shown = library.lib_id.format();
+                if shown.is_empty() { library.name.clone() } else { shown }
+            }
+            VisualSubject::Footprint { board, .. } => board.fpid.format(),
         }
     }
 }
@@ -111,6 +124,34 @@ impl Inspection {
         self.pages.get(self.page)
     }
 
+    pub fn compare_identical(&self) -> bool {
+        self.pages
+            .iter()
+            .find(|page| page.title == "Summary")
+            .is_some_and(|page| page.blocks.iter().any(|block| matches!(block, Block::Text(text) if text == "No relevant differences detected.")))
+    }
+
+    pub fn compare_verdict(&self) -> Option<String> {
+        if self.compare_identical() {
+            return Some("Identical \u{2014} 0 differences".to_owned());
+        }
+        let page = self.pages.iter().find(|page| page.title == "Summary")?;
+        let mut count = 0;
+        for block in &page.blocks {
+            match block {
+                Block::Text(message) if message.starts_with("The library") => return Some(message.clone()),
+                Block::Link { before, target, .. } if target == "CONFIG" => return Some(before.clone()),
+                Block::Text(_) => count += 1,
+                _ => {}
+            }
+        }
+        match count {
+            0 => Some("No comparison result available.".to_owned()),
+            1 => Some("1 difference".to_owned()),
+            n => Some(format!("{n} differences")),
+        }
+    }
+
     pub fn answer(&self) -> Vec<String> {
         const STARTS: [&str; 7] = ["Resolved", "Items belong", "Min clearance", "No '", "Item ", "Zone clearance", "Assertion"];
         let Some(page) = self.shown().filter(|page| page.title != "Summary") else { return Vec::new() };
@@ -139,7 +180,7 @@ fn strip_tags(text: &str) -> String {
             _ => {}
         }
     }
-    unescape(&plain)
+    crate::shell::net_name::display_net(&unescape(&plain))
 }
 
 pub fn blocks(lines: &[String]) -> Vec<Block> {
@@ -175,7 +216,7 @@ pub fn pages(reply: &Value) -> Vec<InspectPage> {
             pages
                 .iter()
                 .map(|page| InspectPage {
-                    title: page["title"].as_str().unwrap_or_default().to_owned(),
+                    title: crate::shell::net_name::display_net(page["title"].as_str().unwrap_or_default()),
                     blocks: blocks(&lines(&page["lines"])),
                     layers: page["layers"]
                         .as_array()
@@ -336,23 +377,36 @@ impl State {
     pub fn set_visual_blend(&mut self, blend: u8) {
         if let Some(visual) = self.checks.inspection.as_mut().and_then(|report| report.visual.as_mut()) {
             visual.blend = blend.min(BLEND_LIBRARY);
+            visual.shown = Shown::Both;
         }
         self.refresh_visual_diff();
     }
 
     pub fn toggle_visual_ab(&mut self) {
-        let Some(blend) = self.checks.inspection.as_ref().and_then(|report| report.visual.as_ref()).map(|visual| visual.blend) else { return };
-        self.set_visual_blend(if blend == BLEND_BOARD { BLEND_LIBRARY } else { BLEND_BOARD });
+        if let Some(visual) = self.checks.inspection.as_mut().and_then(|report| report.visual.as_mut()) {
+            if visual.blend == BLEND_BOARD {
+                visual.blend = BLEND_LIBRARY;
+                visual.shown = Shown::Library;
+            } else {
+                visual.blend = BLEND_BOARD;
+                visual.shown = Shown::Schematic;
+            }
+        } else {
+            return;
+        }
+        self.refresh_visual_diff();
     }
 
     fn refresh_visual_diff(&mut self) {
         let Some(visual) = self.checks.inspection.as_ref().and_then(|report| report.visual.clone()) else { return };
+        let identical = self.checks.inspection.as_ref().is_some_and(|report| report.compare_identical());
         let size = (VISUAL_W as u32, VISUAL_H as u32);
         let preview = match &visual.subject {
             VisualSubject::Symbol { schematic, library, unit, body_style } => {
                 let shown = match visual.shown {
                     Shown::Schematic => schematic.clone(),
                     Shown::Library => library.clone(),
+                    Shown::Both if identical => schematic.clone(),
                     Shown::Both => {
                         let mut both = schematic.clone();
                         both.items.extend(library.items.iter().cloned());
@@ -372,7 +426,13 @@ impl State {
             }
             VisualSubject::Footprint { board, library } => {
                 let [board_fade, library_fade] = forced_transparency(visual.blend);
-                footprints_preview(&[(&**board, board_fade), (&**library, library_fade)], self.ui.layer_colors.board(self.theme.c.appearance), size)
+                let board_tint = packed(to_color4d(self.theme.c.error));
+                let library_tint = packed(to_color4d(self.theme.c.accent));
+                footprints_preview_tinted(
+                    &[(&**board, board_fade, board_tint), (&**library, library_fade, library_tint)],
+                    self.ui.layer_colors.board(self.theme.c.appearance),
+                    size,
+                )
             }
         };
         let drawn = preview.is_some();

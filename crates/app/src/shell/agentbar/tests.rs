@@ -238,6 +238,13 @@ fn stop_ends_the_run_and_drops_its_proposal() {
     assert!(s.agents.pending.is_none() && s.agent_bar.running.is_none());
     assert_eq!(s.agent_bar.conversation.turns.last().unwrap().outcome, Outcome::Stopped);
     assert_eq!(u1_x(&s), start);
+    set_mode(&mut s, AgentMode::ApplyThenReview);
+    ask(&mut s, "slow: move U1 by 1 mm");
+    until(&mut s, "one applied step", |s| s.agents.run_card.is_some());
+    stop(&mut s);
+    assert_eq!(u1_x(&s), start + 1_000_000);
+    s.undo_agent_run();
+    assert_eq!(u1_x(&s), start);
     std::fs::remove_dir_all(dir).unwrap();
 }
 

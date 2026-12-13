@@ -19,7 +19,7 @@ const AWAY: Duration = Duration::from_millis(5);
 
 pub(super) enum Origin {
     User { id: String },
-    Agent { session: u64, reply: Sender<Result<Value, String>>, out: Out, preview: bool },
+    Agent { session: u64, reply: Sender<Result<Value, String>>, out: Out, preview: bool, reach: bool },
 }
 
 pub(in crate::shell) struct Run {
@@ -82,11 +82,14 @@ impl State {
         }
     }
 
-    pub(super) fn run_session(&mut self, session: Session, origin: Origin, title: String, author: String) {
+    pub(super) fn run_session(&mut self, mut session: Session, origin: Origin, title: String, author: String) {
         self.native.watch.iter().for_each(super::watch::Watch::wake);
         if let (Origin::User { .. }, Some(panel)) = (&origin, self.native.panel.as_mut()) {
             panel.said = None;
             panel.listing = None;
+        }
+        if matches!(origin, Origin::Agent { .. }) && self.doc.agent.mode == super::super::model::AgentMode::ApplyThenReview {
+            session.review_file_writes();
         }
         let stop = session.stop_handle();
         self.native.run = Some(super::Run { session: Some(Box::new(session)), origin, title, author, started: self.ui.now, cancel: false, stop });
@@ -95,7 +98,28 @@ impl State {
         }
     }
 
+    pub(in crate::shell) fn settle_write(&mut self, accept: bool) {
+        if accept {
+            if let Some(session) = self.native.run.as_mut().and_then(|run| run.session.as_mut()) {
+                session.accept_write();
+            }
+        } else {
+            self.cancel_plugin_run();
+        }
+    }
+
     pub(super) fn step_plugin(&mut self) -> bool {
+        if let Some(run) = &self.native.run
+            && let Origin::Agent { session, .. } = run.origin
+            && let Some((target, args)) = run.session.as_ref().and_then(|script| script.waiting_write())
+        {
+            if self.agents.pending.is_some() {
+                return false;
+            }
+            let line = format!("{target} {args}");
+            self.propose_write(session, line);
+            return true;
+        }
         let Some(engine) = self.engine.as_mut() else { return false };
         let Some(session) = self.native.run.as_mut().and_then(|run| run.session.as_mut()) else { return false };
         match session.step(engine, STEP, false) {
@@ -138,6 +162,10 @@ impl State {
     }
 
     pub fn cancel_plugin_run(&mut self) {
+        if self.agents.pending.as_ref().is_some_and(|p| matches!(p.change, super::Change::Write)) {
+            self.agents.pending = None;
+            self.doc.agent.proposal = None;
+        }
         let Some(run) = self.native.run.as_mut() else { return };
         run.stop.stop();
         run.cancel = true;
@@ -189,14 +217,17 @@ impl State {
                         Some(folder) => {
                             let count = ran.outputs.files.len();
                             let files = if count == 1 { "1 file".to_string() } else { format!("{count} files") };
-                            self.say(Kind::Info, format!("{} wrote {files}", run.title), format!("In {}", folder.display()))
+                            self.say(Kind::Info, format!("{} wrote {files}", run.title), folder.file_name().map_or_else(|| "In the output folder".to_owned(), |name| format!("In {}", name.to_string_lossy())))
                         }
                         None => self.say(Kind::Info, format!("{} changed nothing", run.title), "The design is as it was."),
                     },
                     None => {}
                 }
             }
-            Origin::Agent { session, reply, out, preview } => match parked {
+            Origin::Agent { session, reply, out, preview, reach } => match parked {
+                Some(parked) if self.auto_review(session) && !preview && !reach && ran.outputs.files.is_empty() => {
+                    self.commit_parked(parked, run.title, author, session, true, Some(reply), Some(out), kelvin_plugins::reply(&ran));
+                }
                 Some(parked) => self.propose_parked(parked, seen, run.title, author, session, Some(reply), Some(out), result_lines(&report), kelvin_plugins::reply(&ran)),
                 None if run.cancel => {
                     let cancelled = Failure::new("cancelled", run.title, "the user stopped the run", "ask the user before running it again");

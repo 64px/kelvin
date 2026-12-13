@@ -2,11 +2,11 @@
 
 use std::borrow::Cow;
 
-use rune::{Cursor, El, GrowthSpec, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, spacer, text, text_input};
+use rune::{Cursor, El, GrowthSpec, Key, KeyEvent, Tx, col, el, icon, row, spacer, text, text_input};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, Select, SelectAppearance, TextInput};
 
 use super::{Column, LibFields, Scope, Step, TITLE, cell_key, row_key, table};
-use crate::shell::chrome::group_label;
+use crate::shell::chrome::{Cut, group_label};
 use crate::shell::dialog_shell;
 use crate::shell::model::typed_text;
 use crate::shell::{State, icons};
@@ -190,9 +190,9 @@ fn grid(t: &LibFields, c: &Colors) -> El {
         return col().grow(1.0).center().gap(4.0).child(text("No column is shown").font(ty::BODY_STRONG).color(c.ink)).child(text("Tick a field in the list to see its column.").font(ty::LABEL).color(c.ink_muted));
     }
     let rows = col().key("libfields-rows").growth(GrowthSpec::default()).virtual_rows(t.shown_rows.len(), ROW_H, grid_key, grid_row);
-    let content = col().grow(1.0).min_h(0.0).child(header(t, c)).child(col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(rows));
+    let content = col().grow(1.0).min_h(0.0).child(header(t, c)).child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(rows));
     if total_width(t) > ROOM_W {
-        return col().scroll_x().w_full().grow(1.0).min_h(0.0).child(content.w(total_width(t)));
+        return col().scroll_x().scroll_edge_fade(24.0).w_full().grow(1.0).min_h(0.0).child(content.w(total_width(t)));
     }
     content.w_full()
 }
@@ -261,7 +261,7 @@ fn field_row(t: &LibFields, at: usize, column: &Column, c: &Colors) -> El {
         .role("button")
         .label(format!("Edit field {}", column.label))
         .motion(motion::FAST)
-        .child(text(column.label.clone()).font(ty::LABEL).color(c.ink).truncate().grow(1.0).min_w(0.0))
+        .child(Cut::Tail.text(column.label.clone()).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0))
         .on_press(move |s: &mut State| s.lib_fields_select(at));
     let group = Checkbox::new(column.group).on_toggle(move |s: &mut State| s.lib_fields_group_by(at)).build(k).key(format!("libfields-group-{at}")).label(format!("Group by {}", column.label));
     let line = row().h(ROW_H).px(space::ROW_PAD).gap(8.0).items_center().child(show).child(group).child(name);
@@ -328,7 +328,7 @@ fn add_field(t: &LibFields, c: &Colors) -> El {
 fn side(t: &LibFields, c: &Colors) -> El {
     let rows = t.columns.iter().enumerate().map(|(at, column)| field_row(t, at, column, c));
     let heads = row().h(20.0).px(space::ROW_PAD + 4.0).gap(8.0).items_center().child(text("Show").font(ty::LABEL).color(c.ink_muted).w(28.0)).child(text("Group").font(ty::LABEL).color(c.ink_muted).w(36.0)).child(text("Field").font(ty::LABEL).color(c.ink_muted));
-    col().w(SIDE_W).border_sides([0.0, 0.5, 0.0, 0.0], c.rule).child(group_label(c, "Fields")).child(heads).child(col().grow(1.0).min_h(0.0).px(4.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).children(rows)).child(add_field(t, c))
+    col().w(SIDE_W).border_sides([0.0, 0.5, 0.0, 0.0], c.rule).child(group_label(c, "Fields")).child(heads).child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0).px(4.0)).children(rows)).child(add_field(t, c))
 }
 
 pub fn view(s: &State, t: &LibFields, window: [f32; 2]) -> El {
@@ -354,14 +354,14 @@ pub fn view(s: &State, t: &LibFields, window: [f32; 2]) -> El {
         Some((message, error)) => (Some(message.clone()), *error),
         None => (Some(format!("{count} {}", if count == 1 { "symbol" } else { "symbols" })), false),
     };
-    let apply = dialog_shell::Action::new("libfields-apply", "Apply", |s: &mut State, _tx| s.lib_fields_apply_and_stay());
+    let apply = dialog_shell::Action::new("libfields-apply", "Apply and stay", |s: &mut State, _tx| s.lib_fields_apply_and_stay());
     let apply = if t.dirty() { apply } else { apply.disabled("No changes to apply.") };
     let footer = dialog_shell::Footer::Actions {
         summary,
         error,
         extra: vec![apply],
         cancel: Some(("Cancel", State::close_lib_fields)),
-        primary: dialog_shell::Primary::Ready { key: "libfields-ok".to_owned(), label: "OK".to_owned(), press: State::lib_fields_ok },
+        primary: dialog_shell::Primary::Ready { key: "libfields-ok".to_owned(), label: "Save and close".to_owned(), press: State::lib_fields_ok },
     };
     dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer).children(layer)
 }

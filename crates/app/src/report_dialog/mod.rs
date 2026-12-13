@@ -1,6 +1,6 @@
 // Port of KiCad 10.0.8 common/dialogs/dialog_HTML_reporter_base.cpp (DIALOG_HTML_REPORTER: the dialog Report with a message box and OK), common/dialogs/dialog_book_reporter.cpp (DIALOG_BOOK_REPORTER: a notebook of message boxes, AddHTMLPage, DeleteAllPages, OnErrorLinkClicked) and common/widgets/wx_html_report_box.cpp (Report, Flush, Clear), with the Clear button of STATUSBAR_WARNING_REPORTER_DIALOG of common/widgets/kistatusbar.cpp.
 
-use rune::{Cursor, El, ScrollSpec, col, el, row, text};
+use rune::{Cursor, El, col, el, row, text};
 
 use crate::shell::State;
 use crate::shell::checks::inspect::{Block, blocks};
@@ -97,7 +97,7 @@ pub fn view(s: &State, window: [f32; 2]) -> Option<El> {
     let messages = if shown.is_empty() {
         col().key("report-box").h(BOX_H).padding(10.0).child(text("No messages.").font(ty::LABEL).color(c.ink_muted))
     } else {
-        col().key("report-box").h(BOX_H).padding(10.0).gap(4.0).scroll(ScrollSpec { stick_bottom: false }).children(shown.iter().map(|block| report_block(block, k, c)))
+        crate::shell::chrome::scrolled(col().key("report-box").h(BOX_H).padding(10.0).gap(4.0)).children(shown.iter().map(|block| report_block(block, k, c)))
     };
     let content = col()
         .w_full()

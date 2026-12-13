@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use rune::{Cursor, El, GrowthSpec, Key, KeyEvent, ScrollSpec, Tx, col, el, row, spacer, text, text_input};
+use rune::{Cursor, El, GrowthSpec, Key, KeyEvent, Tx, col, el, row, spacer, text, text_input};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, SegmentedControl};
 
 use super::{COLUMNS, Filter, Kind, NUMBER, PinTable, cell_key, row_key, table};
@@ -14,7 +14,7 @@ use crate::theme::{Colors, motion, radius, space, text as ty};
 const WIDTH: f32 = 1320.0;
 const HEIGHT: f32 = 720.0;
 const MARK_W: f32 = 36.0;
-const COUNT_W: f32 = 64.0;
+const COUNT_W: f32 = 76.0;
 const SUMMARY_H: f32 = 44.0;
 const ROW_H: f32 = 28.0;
 const GRID_HEAD_H: f32 = 30.0;
@@ -99,11 +99,15 @@ fn cell(t: &PinTable, shown_row: usize, column: usize, c: &Colors) -> El {
     }
     let shown = t.row_text(shown_row, column);
     let mixed = t.row_value(shown_row, column).1;
+    let count = t.layout.get(shown_row).map_or(1, Vec::len);
     let active = t.active == (shown_row, column);
     let duplicate = column == NUMBER && t.row_is_duplicate(shown_row);
     let ink = if duplicate { c.error } else if mixed { c.ink_muted } else if t.row_changed(shown_row, column) { c.accent } else { c.ink };
     let face = if matches!(spec.kind, Kind::Text | Kind::Length) { ty::FIGURE } else { ty::LABEL };
-    let body = text(if mixed { "Mixed".to_owned() } else { shown.clone() }).font(face).color(ink).truncate().help_when_truncated(shown.clone());
+    let mut body = text(if mixed { String::new() } else { shown.clone() }).font(face).color(ink).truncate().help_when_truncated(shown.clone());
+    if mixed {
+        body = body.help(format!("Mixed values in {count} pins"));
+    }
     let flips = !matches!(spec.kind, Kind::Text | Kind::Length);
     sized(row().key(cell_key(shown_row, column)).h(ROW_H - 2.0).px(space::ROW_PAD).items_center().radius(radius::TIP).child(body), column)
         .fill(if active { c.active } else { rune::Color::TRANSPARENT })
@@ -112,7 +116,7 @@ fn cell(t: &PinTable, shown_row: usize, column: usize, c: &Colors) -> El {
         .motion(motion::FAST)
         .focusable(active)
         .role("button")
-        .label(format!("{}: {shown}", spec.label))
+        .label(if mixed { format!("{}: mixed values in {count} pins", spec.label) } else { format!("{}: {shown}", spec.label) })
         .on_press_tx(move |s: &mut State, tx| {
             s.pin_table_commit(0, 0, tx);
             if table(s).cell.is_some() {
@@ -134,7 +138,9 @@ fn mark_cell(t: &PinTable, shown_row: usize) -> El {
 }
 
 fn count_cell(t: &PinTable, shown_row: usize, c: &Colors) -> El {
-    row().w(COUNT_W).shrink().h(ROW_H - 2.0).px(space::ROW_PAD).items_center().child(text(t.layout[shown_row].len().to_string()).font(ty::FIGURE).color(c.ink))
+    let count = t.layout[shown_row].len();
+    let label = if count == 1 { "1 pin".to_owned() } else { format!("{count} pins") };
+    row().w(COUNT_W).shrink().h(ROW_H - 2.0).px(space::ROW_PAD).items_center().child(crate::shell::chrome::Cut::Tail.text(label).font(ty::FIGURE).color(c.ink))
 }
 
 fn grid_row(s: &State, shown_row: usize) -> El {
@@ -174,7 +180,7 @@ fn header(t: &PinTable, c: &Colors) -> El {
         let title = if column.kind == Kind::Length { format!("{} ({})", column.label, t.length_unit()) } else { column.label.to_owned() };
         sized(row().h(GRID_HEAD_H).px(space::ROW_PAD).items_center().child(text(title).font(ty::MICRO).color(c.ink).max_lines(2)), at)
     });
-    let count = t.counted.then(|| row().w(COUNT_W).shrink().h(GRID_HEAD_H).px(space::ROW_PAD).items_center().child(text("Count").font(ty::MICRO).color(c.ink)));
+    let count = t.counted.then(|| row().w(COUNT_W).shrink().h(GRID_HEAD_H).px(space::ROW_PAD).items_center().child(text("Pins").font(ty::MICRO).color(c.ink)));
     row().h(GRID_HEAD_H).px(8.0).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.edge).child(el().w(MARK_W).shrink()).children(count).children(heads)
 }
 
@@ -189,7 +195,7 @@ fn grid(t: &PinTable, c: &Colors) -> El {
         return col().grow(1.0).center().gap(4.0).child(text(title).font(ty::BODY_STRONG).color(c.ink)).child(text(hint).font(ty::LABEL).color(c.ink_muted));
     }
     let rows = col().key("pins-rows").growth(GrowthSpec::default()).virtual_rows(count, ROW_H, grid_key, grid_row);
-    col().grow(1.0).min_h(0.0).child(header(t, c)).child(col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(rows))
+    col().grow(1.0).min_h(0.0).child(header(t, c)).child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(rows))
 }
 
 fn summary(t: &PinTable, c: &Colors) -> El {
@@ -287,7 +293,7 @@ fn pending(t: &PinTable, c: &Colors) -> Option<El> {
             .items_center()
             .fill(c.error.alpha(0.1))
             .border_sides([0.0, 0.0, 0.5, 0.0], c.rule)
-            .role("alertdialog")
+            .role("alert")
             .label("Errors")
             .child(text(messages.clone()).font(ty::LABEL).color(c.error).min_w(0.0).shrink().truncate().help_when_truncated(messages))
             .child(spacer())
@@ -331,7 +337,7 @@ pub fn view(s: &State, t: &PinTable, window: [f32; 2]) -> El {
             delete,
         ],
         cancel: Some(("Cancel", State::close_pin_table)),
-        primary: dialog_shell::Primary::Ready { key: "pins-ok".to_owned(), label: "OK".to_owned(), press: State::pin_table_ok },
+        primary: dialog_shell::Primary::Ready { key: "pins-ok".to_owned(), label: "Save pin changes".to_owned(), press: State::pin_table_ok },
     };
     dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer)
 }

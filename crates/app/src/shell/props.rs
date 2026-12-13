@@ -1,9 +1,11 @@
 use std::collections::{BTreeSet, HashSet};
 
+use kelvin_engine::plot::fmt::fixed;
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::libeval::layers::layer_name;
 use kelvin_engine::libeval::units::format_g;
 use kelvin_engine::pcb::board::Board;
+use kelvin_engine::pcb::dimension::{Dimension, DimensionKind};
 use kelvin_engine::pcb::item::Drawing;
 use kelvin_engine::pcb::layer::PcbLayerId;
 use kelvin_engine::pcb::track::BoardTrack;
@@ -191,7 +193,8 @@ pub fn board_items<'a>(board: &'a Board, ids: &HashSet<Kiid>) -> Vec<Picked<'a>>
         .collect()
 }
 
-pub fn groups(items: &[Picked], board: Option<&Board>, origin: Option<OriginTransforms>) -> Vec<PropertyGroup> {
+pub fn groups(items: &[Picked], count: usize, board: Option<&Board>, origin: Option<OriginTransforms>) -> Vec<PropertyGroup> {
+    if items.len() != count { return Vec::new() }
     let Some(first) = items.first() else { return Vec::new() };
     if let [Picked { item: ItemRef::SchSheetPin(pin), .. }] = items {
         return vec![PropertyGroup { title: SHEET_PIN.into(), props: sheet_pin_rows(pin) }];
@@ -210,22 +213,41 @@ pub fn groups(items: &[Picked], board: Option<&Board>, origin: Option<OriginTran
             }
         }
     }
-    let wire_bus_dialog = kinds.len() > 1 && kinds.iter().all(|kind| matches!(kind, properties::Kind::SchLine | properties::Kind::SchJunction));
-    let candidates: Vec<&'static Prop> = if wire_bus_dialog {
-        kinds.iter().flat_map(|&kind| properties::properties(kind)).map(|listed| listed.prop).collect()
-    } else {
-        properties::properties(kinds[0]).into_iter().map(|listed| listed.prop).filter(|prop| kinds[1..].iter().all(|&kind| properties::find(kind, prop.name).is_some())).collect()
-    };
-    let common: Vec<&'static Prop> = candidates.into_iter().filter(|prop| !prop.is_hidden_from(HIDE_PROPERTIES_MANAGER) && !prop.is_hidden_from(HIDE_DESIGN_EDITORS)).collect();
+    let candidates = properties::properties(kinds[0]).into_iter().map(|listed| listed.prop);
+    let common: Vec<&'static Prop> = candidates.filter(|prop| !prop.is_hidden_from(HIDE_PROPERTIES_MANAGER) && !prop.is_hidden_from(HIDE_DESIGN_EDITORS)).collect();
     let mut shown: Vec<(&'static str, Property)> = Vec::new();
     for prop in common {
         if shown.iter().any(|(_, p)| p.name == prop.name) {
             continue;
         }
-        if let Some((value, current)) = common_value(items, prop, board, wire_bus_dialog, origin) {
-            let edit = edit_of(items, prop, &value, current, wire_bus_dialog, board.is_some());
-            shown.push((prop.group, Property { name: prop.name.into(), value, edit }));
+        if let Some((value, current)) = common_value(items, prop, board, origin) {
+            let edit = edit_of(items, prop, &value, current, board.is_some());
+            shown.push((prop.group, Property { name: prop.name.into(), label: None, value, edit }));
         }
+    }
+    if let [Picked { item: ItemRef::Dimension(dimension), .. }] = items
+        && let Some(measured) = measured_row(dimension)
+    {
+        match shown.iter().position(|(_, p)| p.name == "Units") {
+            Some(at) => shown.insert(at + 1, ("Dimension Properties", measured)),
+            None => shown.push(("Dimension Properties", measured)),
+        }
+    }
+    if let [Picked { item: ItemRef::PcbTable(_), .. }] = items {
+        for (_, prop) in shown.iter_mut() {
+            prop.label = match prop.name.as_str() {
+                "Position X" => Some("Table origin X".into()),
+                "Position Y" => Some("Table origin Y".into()),
+                "Start X" => Some("Cursor start X".into()),
+                "Start Y" => Some("Cursor start Y".into()),
+                _ => continue,
+            };
+        }
+    }
+    if kinds.len() == 1 && matches!(kinds[0], properties::Kind::PcbTableCell | properties::Kind::SchTableCell) {
+        let (table, style): (Vec<_>, Vec<_>) = shown.into_iter().partition(|(group, p)| *group == "Table" || matches!(p.name.as_str(), "Text" | "Locked"));
+        return [("Table", table), ("Text style", style)].into_iter().filter(|(_, rows)| !rows.is_empty())
+            .map(|(title, rows)| PropertyGroup { title: title.into(), props: rows.into_iter().map(|(_, p)| p).collect() }).collect();
     }
     let fields = field_rows(items);
     if !fields.is_empty() && !group_order.contains(&FIELDS) {
@@ -245,6 +267,20 @@ pub fn groups(items: &[Picked], board: Option<&Board>, origin: Option<OriginTran
             (!props.is_empty()).then(|| PropertyGroup { title: title.into(), props })
         })
         .collect()
+}
+
+fn measured_row(dimension: &Dimension) -> Option<Property> {
+    let vector = dimension.end - dimension.start;
+    let measured = match dimension.kind {
+        DimensionKind::Aligned { .. } | DimensionKind::Radial { .. } => (f64::from(vector.x).powi(2) + f64::from(vector.y).powi(2)).sqrt(),
+        DimensionKind::Orthogonal { vertical: true, .. } => f64::from(vector.y.abs()),
+        DimensionKind::Orthogonal { vertical: false, .. } => f64::from(vector.x.abs()),
+        DimensionKind::Leader { .. } | DimensionKind::Center => return None,
+    };
+    if measured <= 0.0 {
+        return None;
+    }
+    Some(Property { name: "Measured".into(), label: None, value: PropValue::Text(format!("{} in \u{b7} {} mm", fixed(measured / 25_400_000.0, 4), fixed(measured / 1_000_000.0, 4))), edit: Edit::ReadOnly(None) })
 }
 
 const FIELDS: &str = "Fields";
@@ -273,17 +309,18 @@ fn sheet_pin_rows(pin: &kelvin_engine::sch::sheet::SheetPin) -> Vec<Property> {
     let shapes = kelvin_engine::properties::enums::LABEL_SHAPE;
     let label = shapes.iter().find(|(value, _)| *value == shape).map_or_else(String::new, |(_, label)| (*label).to_owned());
     vec![
-        Property { name: PIN_NAME.into(), value: PropValue::Text(unescape_string(&pin.text.text)), edit: Edit::Field },
-        Property { name: PIN_SHAPE.into(), value: PropValue::Text(label), edit: Edit::Choice { list: ChoiceList::Fixed(shapes), current: Some(shape) } },
+        Property { name: PIN_NAME.into(), label: None, value: PropValue::Text(unescape_string(&pin.text.text)), edit: Edit::Field },
+        Property { name: PIN_SHAPE.into(), label: None, value: PropValue::Text(label), edit: Edit::Choice { list: ChoiceList::Fixed(shapes), current: Some(shape) } },
         Property {
             name: PIN_FONT.into(),
+            label: None,
             value: PropValue::Text(if pin.text.font.is_empty() { "Default Font".to_owned() } else { pin.text.font.clone() }),
             edit: Edit::Choice { list: ChoiceList::SchematicFonts, current: kelvin_engine::font::font_choices(true).iter().position(|name| *name == if pin.text.font.is_empty() { "Default Font" } else { pin.text.font.as_str() }).map(|at| at as i32) },
         },
-        Property { name: PIN_TEXT_SIZE.into(), value: PropValue::Distance { iu: i64::from(pin.text.size.y), schematic: true, area: false }, edit: Edit::Field },
-        Property { name: PIN_BOLD.into(), value: PropValue::Flag(pin.text.bold), edit: Edit::Toggle },
-        Property { name: PIN_ITALIC.into(), value: PropValue::Flag(pin.text.italic), edit: Edit::Toggle },
-        Property { name: PIN_COLOR.into(), value: color_value(Color4d::new(pin.text.color.r, pin.text.color.g, pin.text.color.b, pin.text.color.a)), edit: Edit::Color },
+        Property { name: PIN_TEXT_SIZE.into(), label: None, value: PropValue::Distance { iu: i64::from(pin.text.size.y), schematic: true, area: false }, edit: Edit::Field },
+        Property { name: PIN_BOLD.into(), label: None, value: PropValue::Flag(pin.text.bold), edit: Edit::Toggle },
+        Property { name: PIN_ITALIC.into(), label: None, value: PropValue::Flag(pin.text.italic), edit: Edit::Toggle },
+        Property { name: PIN_COLOR.into(), label: None, value: color_value(Color4d::new(pin.text.color.r, pin.text.color.g, pin.text.color.b, pin.text.color.a)), edit: Edit::Color },
     ]
 }
 
@@ -306,14 +343,14 @@ pub fn text_exclusion_row(items: &[Picked]) -> Option<Property> {
     let states: Vec<bool> = items.iter().map(excluded_from_sim).collect::<Option<_>>()?;
     let first = *states.first()?;
     let value = if states.iter().all(|state| *state == first) { PropValue::Flag(first) } else { PropValue::Mixed };
-    Some(Property { name: EXCLUDE_FROM_SIM.into(), value, edit: Edit::Toggle })
+    Some(Property { name: EXCLUDE_FROM_SIM.into(), label: None, value, edit: Edit::Toggle })
 }
 
 pub fn sheet_hierarchical_path(items: &[Picked], schematic: &kelvin_engine::sch::hierarchy::Schematic, text_vars: &std::collections::BTreeMap<String, String>, open_sheet: usize) -> Option<Property> {
     let [Picked { item: ItemRef::SchSheet(sheet), .. }] = items else { return None };
     let resolver = kelvin_engine::sch::connectivity::design::Design::new(schematic, Vec::new(), text_vars.clone());
     let path = resolver.path_human_readable_with_file_name(open_sheet) + &resolver.field_shown_text(sheet.name(), open_sheet);
-    Some(Property { name: HIERARCHICAL_PATH.into(), value: PropValue::Text(path), edit: Edit::ReadOnly(None) })
+    Some(Property { name: HIERARCHICAL_PATH.into(), label: None, value: PropValue::Text(path), edit: Edit::ReadOnly(None) })
 }
 
 fn has_alternates(item: &Picked) -> bool {
@@ -368,7 +405,9 @@ fn pin_rows(items: &[Picked]) -> Vec<Property> {
                 let note = format!("Alternates: {}. Choose one with Pin alternates.", names.join(", "));
                 reason = Some(reason.map_or(note.clone(), |reason| format!("{reason} {note}")));
             }
-            Property { name: format!("Pin {}", pin.number), value: PropValue::Text(unescape_string(&shown)), edit: Edit::ReadOnly(reason) }
+            let shown_name = unescape_string(&shown);
+            let value = if shown_name.is_empty() || shown_name == "~" { "(no name)".to_owned() } else { shown_name };
+            Property { name: format!("Pin {}", pin.number), label: None, value: PropValue::Text(value), edit: Edit::ReadOnly(reason) }
         })
         .collect()
 }
@@ -392,7 +431,7 @@ fn field_rows(items: &[Picked]) -> Vec<Property> {
     let named: BTreeSet<&String> = per_item.iter().flatten().map(|(name, _)| name).collect();
     let names = footprint.then(|| "Value".to_owned()).into_iter().chain(named.into_iter().filter(|n| !footprint || n.as_str() != "Value").cloned());
     names
-        .filter(|name| properties::find(kind, name).is_none())
+        .filter(|name| properties::find(kind, name).is_none() && per_item.iter().all(|fields| fields.iter().any(|(n, _)| n == name)))
         .map(|name| {
             let mut texts = per_item.iter().map(|fields| fields.iter().find(|(n, _)| *n == name).map(|(_, text)| text));
             let first = texts.next().flatten();
@@ -402,32 +441,31 @@ fn field_rows(items: &[Picked]) -> Vec<Property> {
             };
             let edit = if footprint {
                 Edit::ReadOnly(Some("Kelvin cannot set this field by name yet.".into()))
-            } else if per_item.iter().any(|fields| fields.iter().all(|(n, _)| *n != name)) {
-                Edit::ReadOnly(Some("Some selected items have no field of this name; the engine adds a field to one item only through the symbol fields table.".into()))
             } else {
                 Edit::Field
             };
-            Property { name, value, edit }
+            Property { name, label: None, value, edit }
         })
         .collect()
 }
 
-fn common_value(items: &[Picked], prop: &Prop, board: Option<&Board>, skip_missing: bool, origin: Option<OriginTransforms>) -> Option<(PropValue, Option<Value>)> {
+fn common_value(items: &[Picked], prop: &Prop, board: Option<&Board>, origin: Option<OriginTransforms>) -> Option<(PropValue, Option<Value>)> {
     let mut common: Option<Value> = None;
-    let mut carriers = items.iter().filter(|picked| !skip_missing || properties::find_for(&picked.cx(), &picked.item, prop.name).is_some()).peekable();
-    let first = carriers.peek()?.cx();
-    for picked in carriers {
+    let first = items.first()?.cx();
+    let mut mixed = false;
+    for picked in items {
         let own = properties::find_for(&picked.cx(), &picked.item, prop.name)?;
-        if own.prop.is_hidden_from(HIDE_PROPERTIES_MANAGER) || choices(own.prop) != choices(prop) {
+        if own.prop.is_hidden_from(HIDE_PROPERTIES_MANAGER) || own.prop.is_hidden_from(HIDE_DESIGN_EDITORS) || choices(own.prop) != choices(prop) {
             return None;
         }
         match properties::get(&picked.cx(), &picked.item, prop.name) {
-            Ok(value) if common.as_ref().is_some_and(|c| *c != value) => return Some((PropValue::Mixed, None)),
+            Ok(value) if common.as_ref().is_some_and(|c| *c != value) => mixed = true,
             Ok(value) => common = Some(value),
             Err(PropError::NotAvailable | PropError::NoSuchProperty(_)) => return None,
             Err(_) => return Some((PropValue::Unavailable, None)),
         }
     }
+    if mixed { return Some((PropValue::Mixed, None)) }
     let value = common?;
     Some((shown(prop, value.clone(), &first, board, board.is_none(), origin), Some(value)))
 }
@@ -444,7 +482,7 @@ fn choices(prop: &Prop) -> Option<Choices> {
     }
 }
 
-fn edit_of(items: &[Picked], prop: &'static Prop, value: &PropValue, current: Option<Value>, skip_missing: bool, on_board: bool) -> Edit {
+fn edit_of(items: &[Picked], prop: &'static Prop, value: &PropValue, current: Option<Value>, on_board: bool) -> Edit {
     if *value == PropValue::Unavailable {
         return Edit::ReadOnly(Some("Kelvin cannot read this property yet.".into()));
     }
@@ -452,9 +490,6 @@ fn edit_of(items: &[Picked], prop: &'static Prop, value: &PropValue, current: Op
     for picked in items {
         let cx = picked.cx();
         let (Some(listed), Some(class)) = (properties::find_for(&cx, &picked.item, prop.name), properties::class_of(picked.item.kind())) else {
-            if skip_missing && properties::find_for(&cx, &picked.item, prop.name).is_none() {
-                continue;
-            }
             return Edit::ReadOnly(None);
         };
         copper |= properties::layer_limit(listed.owner.name, listed.prop.name) == Some(properties::LayerLimit::EnabledCopper);
@@ -505,11 +540,11 @@ fn shown(prop: &Prop, value: Value, cx: &Cx, board: Option<&Board>, schematic: b
         Display::Size => PropValue::Distance { iu: n.round() as i64, schematic, area: false },
         Display::Area => PropValue::Distance { iu: n.round() as i64, schematic, area: true },
         Display::Time => PropValue::Time { iu: n.round() as i64 },
-        Display::Degree | Display::Decidegree if matches!(value, Value::Angle(_)) => text(format!("{}\u{b0}", format_g(n, 6))),
-        Display::Degree => text(format!("{}\u{b0}", format_g(n, 6))),
-        Display::Decidegree => text(format!("{}\u{b0}", format_g(n / 10.0, 6))),
+        Display::Degree | Display::Decidegree if matches!(value, Value::Angle(_)) => text(super::model::angle_text(n)),
+        Display::Degree => text(super::model::angle_text(n)),
+        Display::Decidegree => text(super::model::angle_text(n / 10.0)),
         Display::Ratio => text(format_g(n, 6)),
-        Display::Net => text(cx.nets.get(n as usize).map(|net| unescape_string(net)).unwrap_or_default()),
+        Display::Net => text(cx.nets.get(n as usize).map(|net| super::net_name::display_net(net)).unwrap_or_default()),
         Display::Default => default(prop.kind, value, cx, board),
     }
 }
@@ -521,7 +556,7 @@ fn default(kind: ValueKind, value: Value, cx: &Cx, board: Option<&Board>) -> Pro
         }
         (ValueKind::Enum(choices), Value::Enum(v)) => text(match choices {
             Choices::Fixed(list) => list.iter().find(|(c, _)| *c == v).map_or_else(|| v.to_string(), |(_, label)| choice_label(list, label)),
-            Choices::Nets => cx.nets.get(v as usize).map(|net| unescape_string(net)).unwrap_or_default(),
+            Choices::Nets => cx.nets.get(v as usize).map(|net| super::net_name::display_net(net)).unwrap_or_default(),
             _ => v.to_string(),
         }),
         (_, Value::Bool(b)) => PropValue::Flag(b),
@@ -532,7 +567,7 @@ fn default(kind: ValueKind, value: Value, cx: &Cx, board: Option<&Board>) -> Pro
         (_, Value::Int(v) | Value::Enum(v) | Value::OptInt(Some(v))) => text(v.to_string()),
         (_, Value::Long(v)) => text(v.to_string()),
         (_, Value::Uint(v)) => text(v.to_string()),
-        (_, Value::Angle(v)) => text(format!("{}\u{b0}", format_g(v, 6))),
+        (_, Value::Angle(v)) => text(super::model::angle_text(v)),
     }
 }
 

@@ -4,9 +4,7 @@ use super::State;
 use super::confirm::{self, Dialog, Icon, Reply};
 
 pub(super) fn save(s: &mut State) {
-    save_then(s, editor(s), |s| {
-        s.save();
-    });
+    s.request_save(editor(s));
 }
 
 pub(super) fn editor(s: &State) -> Editor {

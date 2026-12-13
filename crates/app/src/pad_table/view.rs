@@ -1,8 +1,9 @@
 // Port of KiCad 10.0.8 pcbnew/dialogs/dialog_fp_edit_pad_table_base.cpp: the summary, the grid of pads and the buttons of the dialog in Kelvin's look.
 
+use crate::shell::chrome::Cut;
 use std::borrow::Cow;
 
-use rune::{Cursor, El, GrowthSpec, Key, KeyEvent, ScrollSpec, Tx, col, el, row, spacer, text, text_input};
+use rune::{Cursor, El, GrowthSpec, Key, KeyEvent, Tx, col, el, row, spacer, text, text_input};
 use super::{COLUMNS, Kind, NUMBER, PadTable, cell_key, row_key, table};
 use crate::shell::State;
 use crate::shell::dialog_shell;
@@ -140,7 +141,7 @@ fn grid_key(_: &State, at: usize) -> Cow<'_, str> {
 
 fn header(c: &Colors) -> El {
     let heads = COLUMNS.iter().enumerate().map(|(at, column)| {
-        sized(row().h(GRID_HEAD_H).px(space::ROW_PAD).items_center().child(text(column.label).font(ty::LABEL_STRONG).color(c.ink).truncate()), at)
+        sized(row().h(GRID_HEAD_H).help(column.label).px(space::ROW_PAD).items_center().child(Cut::Tail.text(column.label).font(ty::LABEL_STRONG).color(c.ink)), at)
     });
     row().h(GRID_HEAD_H).px(8.0).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.edge).children(heads)
 }
@@ -156,7 +157,7 @@ fn grid(t: &PadTable, c: &Colors) -> El {
             .child(text("Place pads in the footprint editor to list them here.").font(ty::LABEL).color(c.ink_muted));
     }
     let rows = col().key("pads-rows").growth(GrowthSpec::default()).virtual_rows(count, ROW_H, grid_key, grid_row);
-    col().grow(1.0).min_h(0.0).child(header(c)).child(col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(rows))
+    col().grow(1.0).min_h(0.0).child(header(c)).child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(rows))
 }
 
 fn summary(t: &PadTable, c: &Colors) -> El {
@@ -209,7 +210,7 @@ pub fn view(s: &State, t: &PadTable, window: [f32; 2]) -> El {
         error,
         extra: Vec::new(),
         cancel: Some(("Cancel", State::close_pad_table)),
-        primary: dialog_shell::Primary::Ready { key: "pads-ok".to_owned(), label: "OK".to_owned(), press: State::pad_table_ok },
+        primary: dialog_shell::Primary::Ready { key: "pads-ok".to_owned(), label: "Save pad changes".to_owned(), press: State::pad_table_ok },
     };
     dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer)
 }

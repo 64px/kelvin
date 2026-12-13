@@ -16,3 +16,6 @@ Lead's verdict: accepted with lead fixes:
 - the board update from the schematic said nothing (the command answers in place, so `say_applied` is silent there); its message with the unlinked-footprint count is back (`the_update_toast_counts_unlinked_footprints_apart_from_changes` failed without it);
 - two calls that v02 added after the branch point (the export's DRC notice, the autoroute lock) moved to `say()`.
 Nits not sent back: "could not be saved to kelvin.json" and the Python interpreter line are `Info`. Precondition refusals stay `Refusal` (sticky), as the table says.
+
+13 December. The hint for placing a via showed its last words behind Select Net. The board view now hides that hint while the via chooser is open. The draw-via-nets contract requires the menu and forbids the placement instruction at the same time.
+Windows 599383148. The contract rejected the earlier app. After the fix, one render and its repeat matched. Both focused tests and all seven scans passed. Inspected studio/proofs-editor/scene-exit/draw-via-nets.png and via-fixed.png. The menu still lists VCC, GND and Net-(D1-K) with no stray text. Log in studio/pc-via-chooser.log.

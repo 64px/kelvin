@@ -1,10 +1,11 @@
 // Port of KiCad 10.0.8 pcbnew/dialogs/panel_assign_component_classes.cpp.
 
+use crate::shell::chrome::Cut;
 use rune::{El, TextEdit, col, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, IconButton, IconButtonVariant, Kit, SegmentedControl, Select};
 use serde_json::{Value, json};
 
-use super::fields::input;
+use super::fields::{input, unit_input};
 use super::{Body, Fault, body_mut, dialog, toggle_menu};
 use crate::shell::{State, icons};
 use crate::theme::{Colors, radius, text as ty};
@@ -51,6 +52,15 @@ fn type_index(name: &str) -> usize {
 }
 
 impl Draft {
+    pub(super) fn labels(&self) -> Vec<&str> {
+        let mut labels = vec!["Assign component class per sheet", "Custom assignments", "Component class", "Match all", "Match any", "Conditions"];
+        for (_, action, name, second) in TYPES {
+            labels.extend([action, name]);
+            labels.extend(second);
+        }
+        labels
+    }
+
     pub fn load(value: &Value) -> Draft {
         let text = |v: &Value| TextEdit::new(v.as_str().unwrap_or_default());
         let assignments = value["assignments"]
@@ -173,6 +183,10 @@ fn condition_row(c: &Colors, k: &Kit, condition: &Condition, i: usize, j: usize)
             .width(Some(FIELD_W))
             .on_pick(move |s: &mut State, picked, _| draft(s).assignments[i].conditions[j].primary = TextEdit::new(SIDES[picked]))
             .build(k)
+    } else if name == "ROTATION" {
+        unit_input(k, &condition.primary, format!("assignments[{i}].conditions[{j}].primary"), false, FIELD_W, "°", move |s: &mut State| {
+            &mut draft(s).assignments[i].conditions[j].primary
+        })
     } else {
         input(k, &condition.primary, format!("assignments[{i}].conditions[{j}].primary"), false, FIELD_W, move |s: &mut State| {
             &mut draft(s).assignments[i].conditions[j].primary
@@ -185,10 +199,7 @@ fn condition_row(c: &Colors, k: &Kit, condition: &Condition, i: usize, j: usize)
             draft(s).assignments[i].conditions.remove(j);
         })
         .build(k);
-    let mut line = row().gap(8.0).items_center().child(text(title).font(ty::LABEL).color(c.ink).w(TITLE_W).max_lines(1).truncate()).child(first);
-    if name == "ROTATION" {
-        line = line.child(text("deg").font(ty::LABEL).color(c.ink_muted));
-    }
+    let mut line = row().gap(8.0).items_center().child(Cut::Tail.text(title).font(ty::LABEL).color(c.ink).w(TITLE_W).max_lines(1)).child(first);
     if let Some(second) = second {
         line = line.child(text(second).font(ty::LABEL).color(c.ink)).child(input(
             k,

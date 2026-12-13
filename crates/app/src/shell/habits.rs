@@ -2,7 +2,8 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use super::State;
+use super::{State, feedback, keymap};
+use super::keymap::{Action, Preset};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Habits {
@@ -11,6 +12,9 @@ pub struct Habits {
 }
 
 impl Habits {
+    pub const KICAD: Self = Self { two_finger_pans: false, smooth_motion: false };
+    pub const KELVIN: Self = Self { two_finger_pans: true, smooth_motion: true };
+
     pub(crate) fn defaults(dir: Option<&Path>) -> Habits {
         Habits {
             two_finger_pans: dir.is_none_or(|dir| !dir.join("kicad_common.json").exists()),
@@ -55,6 +59,40 @@ impl Habits {
 }
 
 impl State {
+    pub(super) fn switch_keymap(&mut self) {
+        let preset = if self.keymap.preset == Preset::Kelvin { Preset::KiCad } else { Preset::Kelvin };
+        self.use_keymap(preset);
+        self.say(feedback::Kind::Info, "Keymap", format!("{}. Every tooltip and hint follows it.", preset.name()));
+    }
+
+    pub(crate) fn work_like(&mut self, kicad: bool, quiet: bool) {
+        let (preset, habits) = if kicad { (Preset::KiCad, Habits::KICAD) } else { (Preset::Kelvin, Habits::KELVIN) };
+        if !quiet && let Some(p) = self.preferences.as_mut() {
+            p.work_like = Some(preset);
+            p.habits = habits;
+            return;
+        }
+        self.work_like_in(preset, habits, quiet, keymap::session_settings_dir().as_deref());
+    }
+
+    pub(crate) fn work_like_in(&mut self, preset: Preset, habits: Habits, quiet: bool, dir: Option<&Path>) {
+        self.use_keymap_in(preset, dir);
+        self.ui.habits = habits;
+        if let Some(dir) = dir {
+            habits.save(dir);
+        }
+        self.apply_habits();
+        if quiet {
+            return;
+        }
+        let title = "Keymap, scroll and motion";
+        match preset {
+            Preset::KiCad if habits == Habits::KICAD => self.say_with_action(title, "Keys, scroll and motion now follow KiCad. Work like Kelvin undoes it.", ("See what differs", Action::ComingFromKicad)),
+            Preset::Kelvin if habits == Habits::KELVIN => self.say(feedback::Kind::Info, title, "Keys, scroll and motion are Kelvin's again."),
+            _ => {}
+        }
+    }
+
     pub(crate) fn apply_habits(&mut self) {
         for canvas in &mut self.canvases {
             canvas.set_smooth(self.ui.habits.smooth_motion);

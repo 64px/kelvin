@@ -6,12 +6,11 @@
 use kelvin_engine::geom::V2;
 use kelvin_engine::geom::geometry_utils::get_vector_snapped45;
 use kelvin_engine::libeval::units::{EdaDataType, EdaUnits, PCB_IU_SCALE};
-use kelvin_engine::properties::units::{get_text, to_user_unit};
+use kelvin_engine::properties::units::message_text_from_value;
 use rune::{Drag, El, LineCap, Mods, Phase, Shape, canvas, col, text};
 
 use super::super::State;
 use super::super::chrome::surface;
-use super::super::model::Units;
 use super::grid::{self, Anchor, Snapper};
 use super::{screen, world};
 use crate::theme::text as ty;
@@ -167,25 +166,17 @@ pub fn moved(s: &mut State, point: [f32; 2], mods: Mods) -> bool {
 }
 
 pub(super) fn units(s: &State) -> EdaUnits {
-    match s.doc.cursor.units {
-        Units::Mm => EdaUnits::Mm,
-        Units::Mil => EdaUnits::Mils,
-        Units::Inch => EdaUnits::Inch,
-    }
+    s.doc.cursor.units.eda()
 }
 
 pub fn dimension_label(prefix: &str, value: f64, units: EdaUnits, include_units: bool) -> String {
-    let user = to_user_unit(&PCB_IU_SCALE, units, value);
-    let number = match units {
-        EdaUnits::Um => format!("{user:.0}"),
-        EdaUnits::Mm => format!("{user:.3}"),
-        EdaUnits::Cm | EdaUnits::Inch => format!("{user:.4}"),
-        EdaUnits::Mils | EdaUnits::Degrees | EdaUnits::Percent => format!("{user:.1}"),
-        _ => format!("{user:.6}"),
+    let number = if include_units && units == EdaUnits::Mils {
+        format!("{} mil", message_text_from_value(&PCB_IU_SCALE, units, value, false, EdaDataType::Distance))
+    } else {
+        message_text_from_value(&PCB_IU_SCALE, units, value, include_units, EdaDataType::Distance)
     };
     let prefix = if prefix.is_empty() { String::new() } else { format!("{prefix}: ") };
-    let unit = if include_units { get_text(units, EdaDataType::Distance) } else { String::new() };
-    format!("{prefix}{number}{unit}")
+    format!("{prefix}{number}")
 }
 
 pub fn dimension_strings(origin: V2, end: V2, units: EdaUnits) -> [String; 4] {
@@ -274,9 +265,9 @@ pub fn overlay(s: &State, m: &Measure) -> Vec<El> {
 
 pub(super) fn readout(s: &State, strings: Vec<String>, origin: V2, end: V2, at: [f32; 2]) -> El {
     let c = &s.theme.c;
-    let width = 132.0;
+    let width = strings.iter().map(|line| line.chars().count() as f32 * 7.2 + 18.0).fold(132.0, f32::max);
     let height = LINE_PITCH * strings.len() as f32 + 8.0;
-    let pref = [if end.y < origin.y { -1 } else { 1 }, if end.x < origin.x { 1 } else { -1 }];
+    let pref = if super::tuning_tool(s) { [1, 1] } else { [if end.y < origin.y { -1 } else { 1 }, if end.x < origin.x { 1 } else { -1 }] };
     let viewport = super::canvas(s).viewport();
     let place = |q: [i32; 2]| {
         let x = if q[0] < 0 { at[0] + TEXT_OFFSET } else { at[0] - TEXT_OFFSET - width };
@@ -285,8 +276,9 @@ pub(super) fn readout(s: &State, strings: Vec<String>, origin: V2, end: V2, at: 
     };
     let fits = |p: [f32; 2]| p[0] >= 0.0 && p[1] >= 0.0 && p[0] + width <= viewport[0] as f32 && p[1] + height <= viewport[1] as f32;
     let candidates = [pref, [-pref[0], pref[1]], [pref[0], -pref[1]], [-pref[0], -pref[1]]];
-    let chosen = candidates.iter().copied().filter(|q| q[0] * pref[0] + q[1] * pref[1] >= 0 && fits(place(*q))).max_by_key(|q| q[0] * pref[0] + q[1] * pref[1]).unwrap_or(candidates[0]);
-    let p = place(chosen);
+    let mut p = candidates.into_iter().map(place).find(|&p| fits(p)).unwrap_or_else(|| place(pref));
+    p[0] = p[0].clamp(0.0, (viewport[0] as f32 - width).max(0.0));
+    p[1] = p[1].clamp(0.0, (viewport[1] as f32 - height).max(0.0));
     surface(c)
         .key("measure-readout")
         .pin(Some(p[0]), Some(p[1]), None, None)
@@ -302,9 +294,9 @@ mod tests {
 
 #[test]
     fn dimension_strings_and_ticks() {
-        let label = "dimension_strings_read_as_kicad_writes_them";
+        let label = "dimension_strings_use_kicad_message_precision";
         let strings = dimension_strings(V2::new(0, 0), V2::new(3_000_000, -4_000_000), EdaUnits::Mm);
-        assert_eq!(strings, ["x: 3.000 mm", "y: -4.000 mm", "r: 5.000 mm", "angle: 53.1\u{b0}"].map(String::from), "{label}");
+        assert_eq!(strings, ["x: 3.0000 mm", "y: -4.0000 mm", "r: 5.0000 mm", "angle: 53.130\u{b0}"].map(String::from), "{label}");
         let label = "ticks_stay_ten_pixels_apart";
         assert_eq!(tick_format(1e-3, EdaUnits::Mm).0, 10_000.0, "{label}");
         assert_eq!(tick_format(1e-3, EdaUnits::Mils).0, 12_700.0, "{label}");

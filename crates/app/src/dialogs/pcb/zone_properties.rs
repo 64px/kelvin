@@ -6,7 +6,7 @@ use kelvin_engine::pcb::zone::{CornerSmoothing, HatchStyle, IslandRemovalMode, T
 use serde_json::{Value, json};
 
 use super::LENGTH;
-use crate::dialogs::{Button, Control, Dialog, Picker, Values, no_check, no_close, title_key, unchanged, text, layers_word, subject_line};
+use crate::dialogs::{Control, Dialog, Picker, Values, no_check, no_close, title_key, unchanged, text, layers_word, subject_line};
 use crate::shell::State;
 use crate::shell::palette::form::{Creating, Form};
 use crate::shell::feedback::Kind;
@@ -70,8 +70,8 @@ const COPPER_CONTROLS: [Control; COPPER_ONLY] = [
     length("spoke_width", "Thermal relief spoke width", "Electrical"),
     choice("island_removal", &["always", "never", "area"], &["Always", "Never", "Below area limit"], "Remove islands", "Electrical"),
     Control::new(ArgDef::new("min_island_area", ArgKind::Number, "Square millimetres."), "Minimum island area", "Electrical"),
-    Control::new(ArgDef::new("hatch_offsets", ArgKind::Text, "Layer, x and y in millimetres, one entry per layer, separated by semicolons."), "Hatch offsets", "Fill")
-        .help("A layer name, then x and y in mm, for each layer with an offset: F.Cu 0.5 0.25; B.Cu 0 1. A layer that is not named has no offset."),
+    Control::new(ArgDef::new("hatch_offsets", ArgKind::Text, "Layer, x and y in the Units setting, one entry per layer, separated by semicolons."), "Hatch offsets", "Fill")
+        .help("Enter the layer name, X and Y in the unit shown. For example, F.Cu 0.5 0.25; B.Cu 0 1. Other layers have no offset."),
 ];
 
 const COPPER_COUNT: usize = HEAD + 1 + COPPER + 1 + COPPER_ONLY + SHARED;
@@ -135,14 +135,6 @@ const fn convert_non_copper_controls() -> [Control; CONVERT_NON_COPPER_COUNT] {
     controls
 }
 
-static MANAGER_BUTTON: [Button; 1] = [Button { label: "Open Zone Manager", press: open_zone_manager }];
-
-fn open_zone_manager(s: &mut State) {
-    s.palette.form = None;
-    s.ui.palette_open = false;
-    s.run(crate::shell::keymap::Action::ZoneManager);
-}
-
 static COPPER_FORM: [Control; COPPER_COUNT] = copper_controls();
 static NON_COPPER_FORM: [Control; NON_COPPER_COUNT] = non_copper_controls();
 static CONVERT_COPPER_FORM: [Control; CONVERT_COPPER_COUNT] = convert_copper_controls();
@@ -161,7 +153,7 @@ pub static COPPER_ZONE_PROPERTIES: Dialog = Dialog {
     key: title_key,
     check: no_check,
     apply: "Save zone changes",
-    buttons: &MANAGER_BUTTON,
+    buttons: &[],
     default: None,
     modeless: false,
     selection: true,
@@ -182,7 +174,7 @@ pub static LEGACY_TEARDROP_PROPERTIES: Dialog = Dialog {
     key: title_key,
     check: no_check,
     apply: "Save teardrop changes",
-    buttons: &MANAGER_BUTTON,
+    buttons: &[],
     default: None,
     modeless: false,
     selection: true,
@@ -286,7 +278,7 @@ fn load(s: &State, form: &mut Form) {
     let Some(zone) = subject(s, form) else { return };
     let zone = &zone;
     let net = s.doc.nets.iter().find(|net| net.code == zone.net).map_or("", |net| net.name.as_str());
-    form.subject = subject_line([&zone.name, net, &layers_word(s, |layer| zone.layers.contains(PcbLayerId(layer)))]);
+    form.subject = subject_line([&zone.name, &crate::shell::net_name::display_net(net), &layers_word(s, |layer| zone.layers.contains(PcbLayerId(layer)))]);
     let copper: Vec<_> = s.doc.layers.iter().filter(|layer| kelvin_engine::settings::layer_id::is_copper_layer(i32::from(layer.id.0))).collect();
     if form.fields.iter().any(|field| field.def.name == "copper_layers") {
         form.fill("copper_layers", &copper.len().to_string());
@@ -306,7 +298,9 @@ fn load(s: &State, form: &mut Form) {
             IslandRemovalMode::Never => "never",
             IslandRemovalMode::Area => "area",
         });
-        form.fill_number("min_island_area", zone.min_island_area as f64 / 1e12);
+        use kelvin_engine::libeval::units::{EdaDataType, PCB_IU_SCALE};
+        let area = kelvin_engine::properties::units::string_from_value(&PCB_IU_SCALE, form.units.eda(), zone.min_island_area as f64, false, EdaDataType::Area);
+        form.fill("min_island_area", &area);
         form.fill("hatch_offsets", &offsets_text(s, zone));
     } else if let Some(layer) = s.doc.layers.iter().find(|layer| zone.layers.contains(PcbLayerId(i32::from(layer.id.0)))) {
         form.fill("layer", &layer.name);
@@ -325,7 +319,7 @@ fn load(s: &State, form: &mut Form) {
     form.fill_length("corner_radius", i64::from(zone.corner_radius));
     form.fill_length("min_width", i64::from(zone.min_thickness));
     form.choose("fill_mode", if zone.fill_mode == ZoneFillMode::HatchPattern { "hatched" } else { "solid" });
-    form.fill_number("hatch_orientation", zone.hatch_orientation);
+    form.fill_angle("hatch_orientation", zone.hatch_orientation);
     form.fill_length("hatch_width", i64::from(zone.hatch_thickness));
     form.fill_length("hatch_gap", i64::from(zone.hatch_gap));
     form.fill("smoothing_level", &zone.hatch_smoothing_level.to_string());
@@ -353,11 +347,16 @@ fn args(values: &Values, form: &Form) -> Values {
             continue;
         }
         if let Some(value) = values.get(name).filter(|value| !value.is_null() && value.as_str() != Some("")) {
-            args.insert(name.to_owned(), value.clone());
+            if name == "min_island_area" && let Some(area) = value.as_f64() {
+                let mm = form.units.to_nm(1.0) as f64 / 1e6;
+                args.insert(name.to_owned(), json!(area * mm * mm));
+            } else {
+                args.insert(name.to_owned(), value.clone());
+            }
         }
     }
     if copper && shown(values, "hatch_offsets") {
-        args.insert("hatch_offsets".into(), parse_offsets(text(values, "hatch_offsets")));
+        args.insert("hatch_offsets".into(), parse_offsets(text(values, "hatch_offsets"), form.units));
     }
     if copper && !args.contains_key("net") {
         args.insert("net".into(), json!(""));
@@ -383,22 +382,23 @@ fn convert_args(values: &Values, form: &Form) -> Values {
 }
 
 fn offsets_text(s: &State, zone: &Zone) -> String {
-    let mm = |nm: i32| format!("{}", f64::from(nm) / 1e6);
+    let units = s.doc.cursor.units;
+    let shown = |nm: i32| crate::shell::model::field_length(i64::from(nm), units);
     zone.layer_properties
         .iter()
         .filter_map(|(layer, at)| Some((s.doc.layers.iter().find(|row| i32::from(row.id.0) == layer.0)?, (*at)?)))
-        .map(|(row, at)| format!("{} {} {}", row.name, mm(at.x), mm(at.y)))
+        .map(|(row, at)| format!("{} {} {}", row.name, shown(at.x), shown(at.y)))
         .collect::<Vec<_>>()
         .join("; ")
 }
 
-fn parse_offsets(text: &str) -> Value {
+fn parse_offsets(text: &str, units: crate::shell::model::Units) -> Value {
     let mut rows = serde_json::Map::new();
     for entry in text.split(';').map(str::trim).filter(|entry| !entry.is_empty()) {
         let parts: Vec<&str> = entry.rsplitn(3, ' ').collect();
         let [y, x, layer] = parts[..] else { return json!(text) };
         let (Ok(x), Ok(y)) = (x.trim().parse::<f64>(), y.trim().parse::<f64>()) else { return json!(text) };
-        rows.insert(layer.trim().to_owned(), json!([(x * 1e6).round() as i64, (y * 1e6).round() as i64]));
+        rows.insert(layer.trim().to_owned(), json!([units.to_nm(x), units.to_nm(y)]));
     }
     Value::Object(rows)
 }

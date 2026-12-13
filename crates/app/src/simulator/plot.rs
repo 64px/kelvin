@@ -1,9 +1,9 @@
 // Port of KiCad 10.0.8 eeschema/sim/sim_plot_tab.cpp (SIM_PLOT_TAB: the axes, a logarithmic frequency axis, a second y axis for a second unit, the grid) in Kelvin's look.
 
-use rune::{Color, El, LineCap, Shape, canvas, col, el, row, text};
+use rune::{Color, El, LineCap, Shape, canvas, el, row, text};
 
 use super::{Run, Trace};
-use crate::theme::{Colors, radius, text as ty};
+use crate::theme::{Colors, radius, space, text as ty};
 
 const MAX_POINTS: usize = 3000;
 const TICKS: usize = 6;
@@ -165,13 +165,12 @@ pub(super) fn dashed(points: &[[f32; 2]]) -> Vec<Vec<[f32; 2]>> {
     pieces
 }
 
-fn legend(c: &Colors, run: &Run, top: f32, right: f32) -> El {
-    let width = run.traces.iter().map(|t| t.name().chars().count()).max().unwrap_or(0) as f32 * 7.0 + 44.0;
-    let rows = run.traces.iter().enumerate().map(|(index, trace)| {
-        let swatch = el().w(16.0).h(3.0).radius(radius::FULL).fill(trace_color(index));
-        row().h(18.0).gap(8.0).items_center().child(swatch).child(text(trace.name()).font(ty::FIGURE).color(c.ink))
-    });
-    col().w(width).px(8.0).py(4.0).fill(c.raised).radius(radius::TIP).border(0.5, c.edge).pin(None, Some(top), Some(right), None).children(rows)
+pub(super) fn legend(c: &Colors, run: &Run) -> El {
+    row().h(space::ROW_H).w_full().gap(16.0).items_center().scroll_x().scroll_edge_fade(24.0)
+        .children(run.traces.iter().enumerate().map(|(index, trace)| {
+            let swatch = el().w(16.0).h(3.0).radius(radius::FULL).fill(trace_color(index));
+            row().gap(8.0).items_center().child(swatch).child(text(trace.name()).font(ty::FIGURE).color(c.ink))
+        }))
 }
 
 fn clip_segment(from: [f32; 2], to: [f32; 2]) -> Option<([f32; 2], [f32; 2])> {
@@ -369,8 +368,7 @@ pub fn plot(c: &Colors, run: &Run, look: Look, cursors: &[Option<f64>], w: f32, 
         }
     });
     let well = well.map(|[x0, y0, x1, y1]| el().pin(Some(x0), Some(y0), Some(w - x1), Some(h - y1)).fill(crate::theme::plot::well()));
-    let key = look.legend.then(|| legend(c, run, look.margins.top + 8.0, look.margins.right + 8.0));
-    el().w(w).h(h).children(well).child(canvas(shape).pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))).children(labels).children(key)
+    el().w(w).h(h).children(well).child(canvas(shape).pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))).children(labels)
 }
 
 #[cfg(test)]

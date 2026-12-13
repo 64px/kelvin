@@ -14,6 +14,9 @@ use serde_json::Value;
 
 pub use view::view;
 
+use kelvin_ax::access::Level;
+
+use super::model::AgentMode;
 use super::{State, frame};
 use crate::theme::space;
 use agents::{Agent, Ask};
@@ -63,6 +66,7 @@ pub struct Running {
 #[derive(Default)]
 pub struct Bar {
     pub open: bool,
+    sent: bool,
     pub card_bottom: Option<f32>,
     pub edit: TextEdit,
     pub home: Option<Home>,
@@ -72,6 +76,7 @@ pub struct Bar {
     pub project: Option<PathBuf>,
     pub conversation: Conversation,
     pub running: Option<Running>,
+    pub level: Level,
 }
 
 impl Bar {
@@ -106,6 +111,7 @@ impl Bar {
                 Vec::new()
             }
         };
+        self.level = agents::level(&home.config).unwrap_or(Level::Read);
         let (offered, withheld) = agents::offered(agents::listed(found, own));
         self.agents = offered;
         if self.problem.is_none() {
@@ -121,19 +127,22 @@ fn project_of(s: &State) -> Option<PathBuf> {
     engine.project.as_ref().map(|project| project.path.clone()).or_else(|| Some(engine.design().dir.clone()).filter(|dir| !dir.as_os_str().is_empty()))
 }
 
-fn follow_project(s: &mut State) {
+pub(super) fn follow_project(s: &mut State) {
     let project = project_of(s);
     if s.agent_bar.project == project {
         return;
     }
     stop(s);
     let bar = &mut s.agent_bar;
+    bar.home.get_or_insert_with(Home::of_this_computer);
     bar.project = project;
     let (conversation, problem) = match (bar.file(), &bar.project) {
         (Some(file), Some(project)) => Conversation::load(&file, project),
         _ => (Conversation::default(), None),
     };
+    let mode = conversation.mode;
     bar.conversation = conversation;
+    s.doc.agent.mode = mode;
     if problem.is_some() {
         bar.problem = problem;
     }
@@ -142,6 +151,59 @@ fn follow_project(s: &mut State) {
     }
     let remembered = bar.conversation.agent.as_ref().and_then(|name| bar.agents.iter().position(|agent| &agent.name == name));
     bar.chosen = remembered.unwrap_or(0);
+}
+
+pub(crate) enum Offer {
+    Waiting(f64),
+    Scanning(std::sync::mpsc::Receiver<Option<String>>),
+}
+
+pub(crate) fn agent_offer(s: &mut State, now: f64, tx: &mut rune::Tx) -> bool {
+    if !s.ui.ai { return false; }
+    let Some(offer) = &s.receipt.offer else { return false };
+    if s.agent_bar.open || s.agent_bar.sent || s.first_run.is_some() || s.engine.is_none() {
+        s.receipt.offer = None;
+        return false;
+    }
+    if !s.ui.toasts.is_empty() {
+        return false;
+    }
+    match offer {
+        Offer::Waiting(due) if now < *due => tx.wake_at(*due),
+        Offer::Waiting(_) => {
+            let Some(wake) = s.waker.clone() else { return false };
+            let (send, receive) = std::sync::mpsc::channel();
+            s.receipt.offer = Some(Offer::Scanning(receive));
+            kelvin_engine::threads::run_on_thread_or_here("kelvin-agent-offer", move || {
+                let mut bar = Bar::default();
+                bar.scan();
+                let _ = send.send(bar.agent().map(|agent| agent.name.clone()));
+                wake();
+            });
+        }
+        Offer::Scanning(result) => {
+            let name = match result.try_recv() {
+                Err(TryRecvError::Empty) => return false,
+                Err(TryRecvError::Disconnected) => None,
+                Ok(name) => name,
+            };
+            s.receipt.offer = None;
+            if let Some(name) = name {
+                let ledger = crate::ledger::read();
+                if !ledger.agents.contains_key("offered") && !ledger.agents.contains_key("first_message") {
+                    crate::ledger::record(crate::ledger::Event::Agent { stage: "found".into() });
+                    offer_toast(s, &name);
+                    crate::ledger::record(crate::ledger::Event::Agent { stage: "offered".into() });
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+fn offer_toast(s: &mut State, name: &str) {
+    s.say_with_action(format!("{name} is on this computer."), "Ask it about your board. It sees the board through Kelvin and changes nothing until you accept.", ("Open the agent bar", super::keymap::Action::AgentBar));
 }
 
 pub fn toggle(s: &mut State) {
@@ -153,12 +215,25 @@ pub fn toggle(s: &mut State) {
         s.agent_bar.scan();
     }
     follow_project(s);
+    if let Some(&(session, _, _)) = s.agents.sessions.last() {
+        s.agent_bar.level = s.level_of(session);
+    }
+    if !s.agent_bar.agents.is_empty() {
+        crate::ledger::record(crate::ledger::Event::Agent { stage: "found".into() });
+    }
+    s.agent_bar.sent = crate::ledger::read().agents.contains_key("first_message");
     s.agent_bar.open = true;
     s.agent_bar.edit.focused = true;
 }
 
 pub fn close(s: &mut State) {
     s.agent_bar.open = false;
+}
+
+pub(super) fn set_mode(s: &mut State, mode: AgentMode) {
+    s.doc.agent.mode = mode;
+    s.agent_bar.conversation.mode = mode;
+    s.agent_bar.save();
 }
 
 pub fn choose_next(s: &mut State) {
@@ -219,6 +294,10 @@ pub fn submit(s: &mut State) {
     bar.conversation.agent = Some(agent.name.clone());
     match started {
         Ok(process) => {
+            if !bar.sent {
+                bar.sent = true;
+                crate::ledger::record(crate::ledger::Event::Agent { stage: "first_message".into() });
+            }
             bar.conversation.turns.push(Turn { agent: agent.name.clone(), prompt, steps: Vec::new(), reply: String::new(), outcome: Outcome::Running });
             bar.running = Some(Running { process, run, started: now, sessions: Vec::new(), reader_done: false });
             bar.edit = TextEdit::new("");
@@ -234,6 +313,9 @@ pub fn stop(s: &mut State) {
     let Some(mut running) = s.agent_bar.running.take() else { return };
     running.process.stop();
     s.agents.deny(&running.run, &running.sessions);
+    for &session in &running.sessions {
+        s.cancel_agent_run(session);
+    }
     s.drop_proposal_in_flight(Some(&running.sessions), "the user stopped the agent");
     if s.agents.pending.as_ref().is_some_and(|pending| running.sessions.contains(&pending.session)) {
         s.settle_proposal(false);

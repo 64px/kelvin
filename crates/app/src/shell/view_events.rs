@@ -1,6 +1,10 @@
 // Port of KiCad 10.0.8 common/tool/common_tools.cpp (COMMON_TOOLS::GridPreset, ZoomPreset, doZoomToPreset, CenterContents, doCenter).
 
-use super::{State, grid_slot};
+use super::{State, View};
+
+pub fn grid_slot(view: View) -> usize {
+    view.canvas()
+}
 
 impl State {
     pub fn grid_preset(&mut self, index: i64) {

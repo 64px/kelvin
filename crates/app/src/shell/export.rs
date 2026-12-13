@@ -18,7 +18,7 @@ const IDF: ExportSpec = ExportSpec {
     query: "board.export_idf",
     files: &[("emn", "emn"), ("emp", "emp")],
     initial: &[],
-    about: "Writes the board outline, its cutouts and the drilled holes as an IDFv3 board file, and the component outlines as the library file beside it.",
+    about: "IDFv3 pairs a mechanical board outline (.emn) with a component library (.emp).",
     labels: &[("units", "Output units"), ("reference_point", "Board reference point"), UNSPECIFIED, DNP],
     choices: &[("units", &["Millimeters", "Mils"])],
 };
@@ -55,9 +55,9 @@ const VRML: ExportSpec = ExportSpec {
     query: "board.export_vrml",
     files: &[("wrl", "text")],
     initial: &[("units", "m"), ("origin", "0, 0"), ("copy_models", "false"), ("models_dir", "shapes3D")],
-    about: "Writes the board as it is now, with the edits that are not saved, and its 3D models as a VRML file.",
+    about: "VRML includes the board, unsaved edits and 3D models.",
     labels: &[
-        ("units", "Units"),
+        ("units", "Output units"),
         ("origin", "User defined origin"),
         ("variant", "Design variant"),
         ("copy_models", "Copy 3D model files to 3D model path"),
@@ -66,7 +66,7 @@ const VRML: ExportSpec = ExportSpec {
         UNSPECIFIED,
         DNP,
     ],
-    choices: &[("units", &["mm", "meter", "0.1 inch", "inch"])],
+    choices: &[("units", &["Millimeters", "Meters", "Tenths of an inch", "Inches"])],
 };
 
 fn spec_of(action: Action) -> Option<&'static ExportSpec> {

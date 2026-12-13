@@ -49,7 +49,6 @@ project-long-name	design	longname
 welcome	design	none+recents	
 welcome-dark	design	none	
 welcome-first-run	design	none	
-intro	design	none	
 first-run-1	design	none	
 first-run-1-choose-parts	design	none	
 first-run-1-two-versions	design	none	
@@ -59,14 +58,6 @@ first-run-2-no-ai	design	none
 first-run-3	design	none	
 first-run-3-second-board	design	none	
 first-run-failed-part	design	none	
-start-wizard	design	none	
-start-wizard-agents	design	none	
-start-wizard-agents-connected	design	none	
-start-wizard-agents-files	design	none	
-start-wizard-cancel	design	none	
-start-wizard-kicad	design	none	
-start-wizard-kicad-none	design	none	
-start-wizard-start	design	none	
 plugin-form	extra	x2	
 point-editor-arc-keep-radius	extra	x2	
 produce-pcb	extra	x2	
@@ -93,8 +84,6 @@ pcm	extra	small
 preferences	extra	small	
 first-run-1	extra	small	
 first-run-1	extra	dark	
-start-wizard	extra	small	
-start-wizard	extra	wide	
 symbol-libraries	extra	small	
 symbol-libraries	extra	wide	
 sim-model-editor	needs	ngspice	
@@ -260,7 +249,6 @@ split-board-3d	needs	models
 welcome	grade	skip onboarding	
 welcome-dark	grade	skip onboarding	
 welcome-first-run	grade	skip onboarding	
-intro	grade	skip onboarding	
 first-run-1	grade	skip onboarding	
 first-run-1-choose-parts	grade	skip onboarding	
 first-run-1-two-versions	grade	skip onboarding	
@@ -270,14 +258,6 @@ first-run-2-no-ai	grade	skip onboarding
 first-run-3	grade	skip onboarding	
 first-run-3-second-board	grade	skip onboarding	
 first-run-failed-part	grade	skip onboarding	
-start-wizard	grade	skip onboarding	
-start-wizard-agents	grade	skip onboarding	
-start-wizard-agents-connected	grade	skip onboarding	
-start-wizard-agents-files	grade	skip onboarding	
-start-wizard-cancel	grade	skip onboarding	
-start-wizard-kicad	grade	skip onboarding	
-start-wizard-kicad-none	grade	skip onboarding	
-start-wizard-start	grade	skip onboarding	
 board-new	grade	skip onboarding	
 sheet-new	grade	skip onboarding	
 symbol-new	grade	skip onboarding	
@@ -321,6 +301,8 @@ reference-image-point-editor	differs	board 0.15,0.15,0.25,0.5 0.8	the point edit
 reference-image-point-editor	shows	60.0000	the image is 60 mm wide
 image-properties	differs	board 0.3,0.2,0.4,0.5 0.8	the properties dialog opens
 image-properties	shows	Pixels per inch of the picture:	the resolution is stated
+draw-via-nets	shows	Select Net:	the via chooser is open
+draw-via-nets	absent	click to place a via	the chooser covers the placement hint
 draw-import	differs	draw-import-commit 0.2,0.2,0.6,0.6 0.08	the graphics follow the pointer before placement
 draw-import	shows	click where the graphics go	the placement prompt is shown
 draw-import-commit	differs	draw-import 0.2,0.2,0.6,0.6 0.08	the graphics are placed
@@ -368,7 +350,7 @@ gerber-page-limits	differs	gerber-page-sheet 0.08,0.08,0.84,0.84 0.08	limits wit
 gerber-moved	differs	gerber-front 0.08,0.08,0.84,0.84 0.08	the moved layer shifts
 gerber-cleared-undo	differs	gerber-cleared 0.08,0.08,0.84,0.84 0.08	the layer is back after undo
 gerber-cleared-all-undo	differs	gerber-cleared-all 0.08,0.08,0.84,0.84 0.08	all layers are back after undo
-gerber-cleared-all-undo	alias	gerber-cleared-undo	after the undo both show every layer again
+gerber-cleared-all-undo	shows	Gerber files restored	the confirmation distinguishes restoring every file from restoring one
 preferences-3d-swatch	differs	preferences-3d-opengl 0.35,0.35,0.3,0.3 0.08	the colour picker opens over the swatch
 rule-editor-first-rule	differs	rule-editor 0.35,0.1,0.3,0.4 0.08	one rule is created and selected
 rule-editor-hole-size	differs	rule-editor 0.35,0.1,0.3,0.4 0.08	the hole-size form opens
@@ -636,7 +618,8 @@ autosave-recovery	design	pic_programmer+autosave
 autosave-recovery-none	design	pic_programmer+autosave	
 recover-unsaved	design	pic_programmer+autosave	
 recover-unsaved-newer-files	design	pic_programmer+autosave	
-vcs-error	shows	does not appear to be a git repository	
+vcs-error	shows	Git could not reach the remote repository. Check the remote address and branch.	actionable cause
+vcs-error	shows	Details	raw git output is available
 cancel-open	alias	welcome-first-run	Cancel Open ends on the welcome screen, which is the first-run screen when no project is recent
 update-footprints	extra	small	
 reannotate	extra	small	
@@ -644,3 +627,119 @@ plot-board-drc	extra	small
 confirm-unsaved	extra	small	
 hotkeys	extra	small	
 board-footprint-properties	extra	dark	
+first-run-2-no-agent-found	design	none
+first-run-2-no-agent-found	grade	skip onboarding
+first-run-2-replaces-entry	design	none
+first-run-2-replaces-entry	grade	skip onboarding
+first-run-3-no-board	design	none
+first-run-3-no-board	grade	skip onboarding
+first-run-opened	design	none
+first-run-opened	grade	skip onboarding
+first-run-opened-no-ai	design	none
+first-run-opened-no-ai	grade	skip onboarding
+first-run-none	design	none
+first-run-none	grade	skip onboarding
+first-run-none-installed	design	none
+first-run-none-installed	grade	skip onboarding
+first-run-unreadable	design	none
+first-run-unreadable	grade	skip onboarding
+first-run-too-new	design	none
+first-run-too-new	grade	skip onboarding
+first-run-again	design	none
+first-run-again	grade	skip onboarding
+first-run-report	design	none
+first-run-report	grade	skip onboarding
+first-run-intro	design	none	The scene supplies its own project or has none.
+first-run-intro	grade	skip onboarding	The first-run review covers this screen.
+first-run-intro	env	KELVIN_INTRO_FILM=assets/brand/film/kelvin-intro.mp4	Use the same film as the package.
+agent-presence	extra	small	Show the activity below the toolbar when the title bar has no room.
+agent-presence	shows	Moving 6 capacitors near U3	The activity comes from the call.
+agent-run	extra	small	Keep both decisions in reach.
+agent-run	shows	Undo run	The run has a decision.
+agent-run-stale	extra	small	Leave room for the warning and both decisions.
+agent-run-stale	shows	You changed the design during this run	Undo stops at the user's change.
+agent-run-stale	shows	1 board update from the schematic	Wait for the board check after the manual deletion.
+agent-run-split	shows	Undo run	Keep run decisions in the focused board pane.
+agent-run-history	shows	Claude, 12 steps	One row covers the run.
+agent-bar	extra	small	Both review modes fit.
+agent-presence	extra	dark	The activity stays legible in the dark theme.
+agent-run-stale	extra	dark	The warning stays legible in the dark theme.
+agent-run-history	extra	small	The folded run fits in a narrow window.
+agent-run-history	extra	dark	The current run stays legible in the dark theme.
+autoplace-progress	shows	Autoplacing footprints	progress row names the job and its count
+autoplace-progress	shows	Cancel	progress row cancel works
+route-autoroute-running	shows	5 of 12	progress row count
+route-autoroute-running	shows	Stop	stop and keep checked routes
+route-autoroute-stopping	shows	Discard	drop the partial result
+remote-panel-preparing	shows	Contacting	progress row names the provider host
+remote-panel-preparing	shows	Cancel	preparing can be canceled
+remote-panel-showing	shows	Showing the Example Parts page	showing names the provider
+remote-symbols-signing-in	shows	Signing in	progress row names the sign-in
+remote-symbols-signing-in	shows	Cancel	sign-in can be canceled
+sheet-net-highlight	shows	Highlight	mode chip names the highlighted net
+sheet-net-highlight	shows	Esc clears	mode chip names the way out
+gerber-highlight	shows	Highlight Net	mode chip names the Gerber highlight
+gerber-ghost	shows	Ghost negatives	mode chip names ghost display
+gerber-high-contrast	shows	High contrast	mode chip names high contrast
+gerber-dcode	shows	Highlight D code	mode chip names the D-code highlight
+footprint-rule-area	shows	Rule area	mode chip names the rule area hatch
+board-zone-triangulated	shows	Zone mesh	mode chip names the zone mesh display
+board-footprint-properties	extra	matrix	U5 dialog
+preferences	extra	matrix	U5 dialog
+hotkeys	extra	matrix	U5 dialog
+zone-manager	extra	matrix	U5 dialog
+symbol-libraries	extra	matrix	U5 dialog
+symbol-fields-table	extra	matrix	U5 dialog
+change-symbols	extra	matrix	U5 dialog
+remote-symbols-invalid	extra	matrix	U5 dialog
+board-setup-layers	extra	matrix	U5 dialog
+symbol-viewer	extra	matrix	U5 dialog
+checks-drc	extra	matrix	U5 panel
+checks-detail	extra	matrix	U5 panel
+assembly	extra	matrix	U5 panel
+plugin-panel-preview	extra	matrix	U5 panel
+plugin-fab-written	extra	matrix	U5 panel
+plugin-form	extra	matrix	U5 panel
+agent-bar	extra	matrix	U5 panel
+nets	extra	matrix	U5 panel
+search-pane-symbols	extra	matrix	U5 panel
+route-autoroute-running	extra	matrix	U5 panel
+default	extra	matrix	U5 editor
+sheet-plain	extra	matrix	U5 editor
+paste-carry	extra	matrix	U5 editor
+draw-via	extra	matrix	U5 editor
+draw-dim-aligned	extra	matrix	U5 editor
+context-menu	extra	matrix	U5 editor
+footprint-context-menu	extra	matrix	U5 editor
+checks-inspect-empty	extra	matrix	U5 editor
+compare-board-focus	extra	matrix	U5 editor
+simulator-dark	extra	matrix	U5 editor
+agent-ghost	extra	matrix	U5 editor
+compare-board-pins	extra	matrix	U5 editor
+compare-board-swipe	extra	matrix	U5 editor
+compare-schematic-focus	extra	matrix	U5 editor
+compare-board	extra	matrix	U5 editor
+compare-schematic	extra	matrix	U5 editor
+selection	extra	matrix	U5 editor
+workspace-split	extra	matrix	U5 editor
+board-new	extra	matrix	U5 editor
+footprint-open	extra	matrix	U5 editor
+first-run-opened-receipt	design	none	The scene supplies its own project or has none.
+first-run-opened-receipt	grade	skip onboarding	The first-run review covers this screen.
+first-run-checks-receipt	design	none	The scene supplies its own project or has none.
+first-run-checks-receipt	grade	skip onboarding	The first-run review covers this screen.
+welcome-first-run-bare	design	none	The scene supplies its own project or has none.
+welcome-first-run-bare	grade	skip onboarding	The first-run review covers this screen.
+open-slow	design	none	The scene supplies its own project or has none.
+open-slow	grade	skip onboarding	The first-run review covers this screen.
+open-slower	design	none	The scene supplies its own project or has none.
+open-slower	grade	skip onboarding	The first-run review covers this screen.
+open-old-format-notice	design	none	The scene supplies its own project or has none.
+open-old-format-notice	grade	skip onboarding	The first-run review covers this screen.
+board-empty	design	none	The scene supplies its own project or has none.
+board-empty-with-schematic	design	none	The scene supplies its own project or has none.
+preferences-first-run	design	none	The scene supplies its own project or has none.
+welcome-newer-kicad	design	none	The scene supplies its own project or has none.
+preferences-agents	design	none	The scene supplies its own project or has none.
+ai-off-preferences	design	none	The scene supplies its own project or has none.
+ai-turn-off-confirm	design	none	The scene supplies its own project or has none.

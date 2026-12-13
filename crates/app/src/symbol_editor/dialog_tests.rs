@@ -110,7 +110,7 @@ fn new_symbol_asks_before_it_replaces_a_symbol_of_the_same_name_and_overwrite_wr
     form::apply(&mut s);
     assert!(s.palette.form.is_some(), "the dialog stays open under the question");
     let asked = confirm::shown_texts(&s).expect("KiCad asks to overwrite");
-    assert_eq!((asked.title.as_str(), asked.message.as_str(), asked.buttons.as_slice()), ("Confirmation", "Symbol '24c16' already exists in library 'pic_programmer'.", ["Overwrite".to_owned(), "Cancel".to_owned()].as_slice()));
+    assert_eq!((asked.title.as_str(), asked.message.as_str(), asked.buttons.as_slice()), ("Overwrite symbol", "Symbol '24c16' already exists in library 'pic_programmer'.", ["Overwrite".to_owned(), "Cancel".to_owned()].as_slice()));
     confirm::answer(&mut s, confirm::Reply::Cancel);
     assert!(s.palette.form.is_some(), "Cancel leaves the dialog as it was");
     form::apply(&mut s);

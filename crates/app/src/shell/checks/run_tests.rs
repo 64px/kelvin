@@ -162,7 +162,7 @@ fn a_panic_on_a_zone_fill_thread_of_the_check_ends_in_the_drc_not_run_toast() {
         });
         Err("the scope did not pass the panic on".into())
     });
-    s.start_check(Checker::Design, std::sync::Arc::new(kelvin_engine::progress_reporter::ProgressReporter::new(1)), result);
+    s.start_check(Checker::Design, std::sync::Arc::new(kelvin_engine::progress_reporter::ProgressReporter::new(1)), result, 0);
     while s.checks.running.is_some() {
         s.ui.now += 1.0;
         s.take_check(&mut rune::Tx::default());

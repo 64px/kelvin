@@ -10,6 +10,7 @@ const DAY: u64 = 24 * 60 * 60;
 pub struct Release {
     pub version: String,
     pub page: String,
+    pub notes: Vec<String>,
 }
 
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -61,12 +62,20 @@ pub fn is_newer(release: &Release, current: &str) -> bool {
     release.page.starts_with(PAGES) && matches!((Version::parse(&release.version), Version::parse(current)), (Some(found), Some(running)) if found > running)
 }
 
+fn notes_of(body: &str) -> Vec<String> {
+    body.lines()
+        .map(|line| line.trim().trim_start_matches(['#', '-', '*', '>']).trim().to_owned())
+        .filter(|line| !line.is_empty())
+        .take(2)
+        .collect()
+}
+
 fn release_of(reply: &[u8]) -> Result<Release, String> {
     let reply: Value = serde_json::from_slice(reply).map_err(|error| error.to_string())?;
     let (Some(tag), Some(page)) = (reply["tag_name"].as_str(), reply["html_url"].as_str()) else {
         return Err("the reply names no release".to_owned());
     };
-    Ok(Release { version: tag.strip_prefix('v').unwrap_or(tag).to_owned(), page: page.to_owned() })
+    Ok(Release { version: tag.strip_prefix('v').unwrap_or(tag).to_owned(), page: page.to_owned(), notes: reply["body"].as_str().map_or_else(Vec::new, notes_of) })
 }
 
 pub fn latest_release() -> Result<Release, String> {
@@ -85,7 +94,7 @@ mod tests {
     use super::*;
 
     fn release(version: &str) -> Release {
-        Release { version: version.to_owned(), page: format!("{PAGES}releases/tag/v{version}") }
+        Release { version: version.to_owned(), page: format!("{PAGES}releases/tag/v{version}"), notes: Vec::new() }
     }
 
     #[test]
@@ -102,13 +111,13 @@ mod tests {
         ] {
             assert_eq!(is_newer(&release(found), running), newer, "{found} against {running}");
         }
-        assert!(!is_newer(&Release { version: "9.0.0".to_owned(), page: "https://example.org/kelvin".to_owned() }, "0.2.0"));
+        assert!(!is_newer(&Release { version: "9.0.0".to_owned(), page: "https://example.org/kelvin".to_owned(), notes: Vec::new() }, "0.2.0"));
     }
 
     #[test]
-    fn the_reply_of_github_gives_the_tag_and_the_page() {
-        let reply = br#"{"tag_name":"v0.3.0","html_url":"https://github.com/hridaya423/kelvin/releases/tag/v0.3.0","draft":false}"#;
-        assert_eq!(release_of(reply).unwrap(), release("0.3.0"));
+    fn the_reply_of_github_gives_the_tag_the_page_and_two_note_lines() {
+        let reply = br#"{"tag_name":"v0.3.0","html_url":"https://github.com/hridaya423/kelvin/releases/tag/v0.3.0","draft":false,"body":"- Faster routing\n\n- Better DRC\n- Third line"}"#;
+        assert_eq!(release_of(reply).unwrap(), Release { notes: vec!["Faster routing".to_owned(), "Better DRC".to_owned()], ..release("0.3.0") });
         assert!(release_of(br#"{"message":"Not Found"}"#).is_err());
     }
 

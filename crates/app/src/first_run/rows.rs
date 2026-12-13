@@ -101,8 +101,8 @@ fn missing_list(c: &Colors, missing: &[MissingLibrary]) -> El {
     let rows = missing.iter().take(NAMED_MISSING).enumerate().map(|(at, library)| {
         col().key(format!("first-run-missing-{at}"))
             .gap(space::STRIP_GAP)
-            .child(text(library.nickname.clone()).font(ty::LABEL_STRONG).color(c.ink).truncate())
-            .child(text(home_relative(&library.expanded)).font(ty::MONO).color(c.ink_muted).truncate_middle())
+            .child(crate::shell::chrome::cut(text(library.nickname.clone()).font(ty::LABEL_STRONG).color(c.ink), &library.nickname, crate::shell::chrome::Cut::Tail))
+            .child(crate::shell::chrome::cut(text(home_relative(&library.expanded)).font(ty::MONO).color(c.ink_muted), &home_relative(&library.expanded), crate::shell::chrome::Cut::Middle))
             .child(text(reason(library)).font(ty::LABEL).color(c.warning))
     });
     let more = missing.len().saturating_sub(NAMED_MISSING);
@@ -197,7 +197,7 @@ fn sources(s: &State, open: &FirstRun) -> El {
 fn format_note(open: &FirstRun) -> Option<String> {
     let found = open.source().filter(|found| found.version < NEW_FORMAT)?;
     let name = &found.name;
-    Some(format!("These settings are from {name}. Boards you save in Kelvin use KiCad 10's format, and {name} cannot open them. Kelvin keeps a copy of each board before its first save."))
+    Some(format!("{name} cannot open boards saved in KiCad 10’s format. With backups on, Kelvin keeps a copy before the first save."))
 }
 
 pub fn view(s: &State, open: &FirstRun) -> El {
@@ -207,7 +207,7 @@ pub fn view(s: &State, open: &FirstRun) -> El {
     let choose = (!open.choosing).then(|| link(c, "first-run-choose", "Choose what comes with you").on_press(|s: &mut State| s.first_run_choose_parts()));
     let other = link(c, "first-run-folder", "Use another folder\u{2026}").on_press_tx(|s: &mut State, tx| s.first_run_browse_folder(tx));
     let error = open.folder_error.then(|| text("That folder holds no KiCad settings.").font(ty::LABEL).color(c.error));
-    col().gap(step::S3)
+    col().gap(if found.version < NEW_FORMAT { step::S2 } else { step::S3 })
         .child(sources(s, open))
         .children(format_note(open).map(note))
         .child(ledger(s, open, found))

@@ -4,7 +4,7 @@ pub mod checks;
 mod zone_fill_job;
 pub use zone_fill_job::ZoneFillInput;
 mod pcb_route_auto_job;
-pub use pcb_route_auto_job::{AutorouteInput, Autorouted};
+pub use self::{pcb_route_auto::RoutedNet, pcb_route_auto_job::{AutorouteInput, Autorouted}};
 mod stamp;
 pub use stamp::Stamp;
 mod disk_stamps;
@@ -22,6 +22,8 @@ mod design_block;
 mod parts_library;
 pub mod design;
 mod draft;
+mod named;
+pub use named::Named;
 mod write_targets;
 mod effects;
 pub use effects::{Effect, FileArg, ReadScope};
@@ -156,6 +158,9 @@ mod pcb_via;
 mod stitch_vias;
 mod impedance_targets;
 mod stackup_preset;
+mod fab_apply;
+pub mod footprint_defaults;
+mod sch_power_flag;
 mod pcb_via_drc;
 pub mod pcb_draw;
 mod pcb_barcode;
@@ -206,6 +211,7 @@ mod pcb_cleanup_tracks;
 mod pcb_associations;
 mod pcb_reannotate;
 mod pcb_position_relative;
+mod pcb_tidy_silk;
 pub use pcb_position_relative::selection_anchor;
 pub use pcb_select_point::{Coverage, Flashes, PickGeometry, coverage, coverage_ratios, pad_flashes, text_box_hits, text_hits};
 pub use pcb_carry::{carry_connectivity, carry_connectivity_of_unique_items};
@@ -926,8 +932,8 @@ impl Engine {
         self.undo.len()
     }
 
-    pub fn history_entries(&self) -> impl Iterator<Item = (&str, &Author)> {
-        self.undo.iter().chain(self.redo.iter().rev()).map(|entry| (entry.label.as_str(), &entry.author))
+    pub fn history_entries(&self) -> impl Iterator<Item = (&str, &Author, Option<u64>)> {
+        self.undo.iter().chain(self.redo.iter().rev()).map(|entry| (entry.label.as_str(), &entry.author, entry.run))
     }
 
     pub fn history_top(&self, redo: bool) -> Option<(&str, &Author)> {
@@ -948,39 +954,6 @@ impl Engine {
         &self.modified
     }
 
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Named {
-    pub ids: Vec<Kiid>,
-    pub renets_connected: bool,
-}
-
-impl Named {
-    pub fn of(calls: &[Call]) -> Named {
-        let renets_connected = calls.iter().any(|call| pcb_swap_nets::RENETS_CONNECTED.contains(&call.command.as_str()));
-        Named { ids: call_ids(calls), renets_connected }
-    }
-
-    fn join(&mut self, other: Named) {
-        self.ids.extend(other.ids);
-        self.renets_connected |= other.renets_connected;
-    }
-}
-
-fn call_ids(calls: &[Call]) -> Vec<Kiid> {
-    let mut ids = Vec::new();
-    for call in calls {
-        let Some(def) = find_command(&call.command) else { continue };
-        for arg in def.args.iter().filter(|arg| matches!(arg.kind, ArgKind::Id | ArgKind::Ids)) {
-            match call.args.get(arg.name) {
-                Some(Value::String(text)) => ids.extend(Kiid::parse(text)),
-                Some(Value::Array(list)) => ids.extend(list.iter().filter_map(Value::as_str).filter_map(Kiid::parse)),
-                _ => {}
-            }
-        }
-    }
-    ids
 }
 
 pub fn describe(calls: &[Call]) -> String {

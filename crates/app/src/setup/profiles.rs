@@ -8,7 +8,7 @@ use rune::{Color, Cursor, El, TextEdit, col, row, spacer, text};
 use rune_kit::{Checkbox, IconButton, IconButtonVariant, Kit, Select};
 use serde_json::{Value, json};
 
-use super::fields::{Length, input, required, units_label};
+use super::fields::{Length, input, unit_input, required, units_label};
 use super::{Body, Fault, body_mut, dialog, toggle_menu};
 use crate::shell::{State, icons};
 use crate::theme::{Colors, radius, text as ty};
@@ -202,7 +202,13 @@ impl Draft {
 
     pub fn view(&self, s: &State, k: &Kit, fault: Option<&Fault>, units: EdaUnits, layer: &mut Vec<El>) -> El {
         let c = &s.theme.c;
-        let current = self.current.min(self.profiles.len().saturating_sub(1));
+        if self.profiles.is_empty() {
+            return super::empty_page(s, "No tuning profiles.", "setup-add-profile", "Add tuning profile", |s, tx| {
+                add_profile(s);
+                tx.focus_when_shown("tuning-0-name", true);
+            });
+        }
+        let current = self.current.min(self.profiles.len() - 1);
         let tabs = self.profiles.iter().enumerate().map(|(i, p)| {
             let on = i == current;
             let label = if p.name.text.is_empty() && p.synced.is_empty() { "Profile ".to_owned() } else { p.name.text.clone() };
@@ -224,10 +230,7 @@ impl Draft {
                 })
                 .child(text(label).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(if on { c.ink } else { c.ink_muted }))
         });
-        let body = match self.profiles.get(current) {
-            Some(profile) => self.profile_view(s, k, fault, units, layer, current, profile),
-            None => text("No tuning profiles.").font(ty::LABEL).color(c.ink_muted),
-        };
+        let body = self.profile_view(s, k, fault, units, layer, current, &self.profiles[current]);
         let actions = row()
             .gap(2.0)
             .child(
@@ -237,7 +240,6 @@ impl Draft {
                 IconButton::new(&icons::REMOVE)
                     .variant(IconButtonVariant::Ghost)
                     .label("Remove Tuning Profile")
-                    .disabled(self.profiles.is_empty())
                     .on_press(move |s: &mut State| {
                         let d = draft(s);
                         d.profiles.remove(current);
@@ -293,8 +295,7 @@ impl Draft {
             .gap(8.0)
             .items_center()
             .child(label("Global unit delay:"))
-            .child(input(k, &profile.via_delay.edit, format!("tuning-{p}-via-delay"), fault.is_some_and(|f| f.field == format!("tuning-{p}-via-delay")), VALUE_W, move |s: &mut State| &mut draft(s).profiles[p].via_delay.edit))
-            .child(text(delay_label(units)).font(ty::LABEL).color(c.ink_muted));
+            .child(unit_input(k, &profile.via_delay.edit, format!("tuning-{p}-via-delay"), fault.is_some_and(|f| f.field == format!("tuning-{p}-via-delay")), VALUE_W, delay_label(units), move |s: &mut State| &mut draft(s).profiles[p].via_delay.edit));
         col()
             .gap(10.0)
             .child(head)
@@ -334,17 +335,17 @@ impl Draft {
 
     fn tracks_view(&self, s: &State, k: &Kit, fault: Option<&Fault>, units: EdaUnits, layer: &mut Vec<El>, p: usize, profile: &Profile) -> El {
         let c = &s.theme.c;
-        let head = |label, unit, w| head(c, label, unit, w);
+        let head = |label, w| head(c, label, w);
         let value_w = VALUE_W + BUTTON_W + 2.0;
         let unit = units_label(units);
         let header = row()
             .gap(GAP)
-            .child(head("Signal Layer", None, LAYER_W))
-            .child(head("Top Reference", None, LAYER_W))
-            .child(head("Bottom Reference", None, LAYER_W))
-            .child(head("Track Width", Some(unit), value_w))
-            .children(profile.differential.then(|| head("Diff Pair Gap", Some(unit), value_w)))
-            .child(head("Unit Delay", Some(delay_label(units)), value_w));
+            .child(head("Signal Layer", LAYER_W))
+            .child(head("Top Reference", LAYER_W))
+            .child(head("Bottom Reference", LAYER_W))
+            .child(head("Track Width", value_w))
+            .children(profile.differential.then(|| head("Diff Pair Gap", value_w)))
+            .child(head("Unit Delay", value_w));
         let rows = profile.tracks.iter().enumerate().map(|(r, track)| {
             let value = |key: &str, length: &Length, pick: fn(&mut Track) -> &mut Length, solve: &'static str| {
                 let field = format!("tuning-{p}-track-{r}-{key}");
@@ -354,7 +355,7 @@ impl Draft {
                     .min_w(value_w)
                     .gap(2.0)
                     .items_center()
-                    .child(input(k, &length.edit, field, invalid, VALUE_W, move |s: &mut State| &mut pick(&mut draft(s).profiles[p].tracks[r]).edit))
+                    .child(unit_input(k, &length.edit, field, invalid, VALUE_W, if key == "delay" { delay_label(units) } else { unit }, move |s: &mut State| &mut pick(&mut draft(s).profiles[p].tracks[r]).edit))
                     .child(
                         IconButton::new(&icons::REFRESH)
                             .variant(IconButtonVariant::Ghost)
@@ -389,9 +390,9 @@ impl Draft {
 
     fn vias_view(&self, s: &State, k: &Kit, fault: Option<&Fault>, layer: &mut Vec<El>, p: usize, profile: &Profile) -> El {
         let c = &s.theme.c;
-        let head = |label, unit, w| head(c, label, unit, w);
+        let head = |label, w| head(c, label, w);
         const TITLES: [&str; 4] = ["Signal Layer From", "Signal Layer To", "Via Layer From", "Via Layer To"];
-        let header = row().gap(GAP).children(TITLES.into_iter().map(|title| head(title, None, LAYER_W))).child(head("Delay", Some("ps"), VALUE_W));
+        let header = row().gap(GAP).children(TITLES.into_iter().map(|title| head(title, LAYER_W))).child(head("Delay", VALUE_W));
         let rows = profile.vias.iter().enumerate().map(|(r, via)| {
             let selects = (0..4).map(|n| {
                 self.layer_select(s, k, layer, format!("tuning-{p}-via-{r}-{n}"), TITLES[n], self.shown(Some(&via.layers[n])), false, move |d, l| {
@@ -404,7 +405,7 @@ impl Draft {
                 .gap(GAP)
                 .items_center()
                 .children(selects.collect::<Vec<_>>())
-                .child(input(k, &via.delay.edit, format!("tuning-{p}-via-{r}-delay"), fault.is_some_and(|f| f.field == format!("tuning-{p}-via-{r}-delay")), VALUE_W, move |s: &mut State| &mut draft(s).profiles[p].vias[r].delay.edit))
+                .child(unit_input(k, &via.delay.edit, format!("tuning-{p}-via-{r}-delay"), fault.is_some_and(|f| f.field == format!("tuning-{p}-via-{r}-delay")), VALUE_W, "ps", move |s: &mut State| &mut draft(s).profiles[p].vias[r].delay.edit))
                 .child(remove(k, "Remove Via Override", move |s: &mut State| {
                     draft(s).profiles[p].vias.remove(r);
                 }))
@@ -417,8 +418,8 @@ impl Draft {
     }
 }
 
-fn head(c: &Colors, label: &'static str, unit: Option<&'static str>, w: f32) -> El {
-    row().w(w).min_w(w).pl(8.0).gap(4.0).child(text(label).font(ty::LABEL).color(c.ink_muted)).children(unit.map(|u| text(u).font(ty::LABEL).color(c.ink_muted)))
+fn head(c: &Colors, label: &'static str, w: f32) -> El {
+    row().w(w).min_w(w).pl(8.0).gap(4.0).child(text(label).font(ty::LABEL).color(c.ink_muted))
 }
 
 fn add(k: &Kit, label: &'static str, press: impl Fn(&mut State) + 'static) -> El {

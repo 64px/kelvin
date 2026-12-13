@@ -21,6 +21,10 @@ use crate::theme::kit;
 
 pub use view::view;
 
+const PNG_PATH: &str = "${KIPRJMOD}/out/render.png";
+const JPEG_PATH: &str = "${KIPRJMOD}/out/render.jpg";
+const QUALITY: [(&str, RenderQuality); 4] = [("Basic", RenderQuality::Basic), ("High", RenderQuality::High), ("User", RenderQuality::User), ("Custom", RenderQuality::JobSettings)];
+
 pub const TITLE: &str = "Render PCB Job Settings";
 pub const FORMATS: [(&str, RenderFormat); 2] = [("PNG", RenderFormat::Png), ("JPEG", RenderFormat::Jpeg)];
 pub const BACKGROUNDS: [(&str, RenderBackground); 3] = [("Default", RenderBackground::Default), ("Transparent", RenderBackground::Transparent), ("Opaque", RenderBackground::Opaque)];
@@ -77,9 +81,12 @@ pub const FIELDS: [Field; 17] = [
 ];
 
 pub struct RenderJob {
+    units: crate::shell::model::Units,
     pub index: usize,
     pub output: TextEdit,
     pub format: usize,
+    pub variant: TextEdit,
+    pub quality: RenderQuality,
     pub presets: Vec<String>,
     pub preset: usize,
     pub preset_menu: bool,
@@ -129,9 +136,13 @@ impl State {
             job.light_top_intensity[0], job.light_bottom_intensity[0], job.light_side_intensity[0], job.light_camera_intensity[0],
             f64::from(job.light_side_elevation),
         ];
+        let units = self.doc.cursor.units;
         let form = RenderJob {
+            units,
             index,
-            output: TextEdit::new(&job.base.output_path),
+            output: TextEdit::new(if !job.base.output_path.is_empty() { &job.base.output_path } else if job.format == RenderFormat::Jpeg { JPEG_PATH } else { PNG_PATH }),
+            variant: TextEdit::new(&job.variant),
+            quality: job.quality,
             format: FORMATS.iter().position(|(_, format)| *format == job.format).unwrap_or(0),
             presets,
             preset,
@@ -146,7 +157,16 @@ impl State {
             anti_alias: job.anti_alias,
             post_process: job.post_process,
             unset_size: [job.width == 0, job.height == 0],
-            fields: numbers.iter().map(|value| TextEdit::new(&shown(*value))).collect(),
+            fields: numbers.into_iter().enumerate().map(|(at, value)| {
+                let text = if (PIVOT..ROTATION).contains(&at) {
+                    crate::shell::model::field_length((value * 1e6).round() as i64, units)
+                } else if (ROTATION..LIGHTS).contains(&at) || at == ELEVATION {
+                    crate::shell::model::field_angle(value)
+                } else {
+                    shown(value)
+                };
+                TextEdit::new(text)
+            }).collect(),
             error: None,
             kit: kit(&self.theme.c),
         };
@@ -166,10 +186,22 @@ impl State {
 
     pub fn render_job_ok(&mut self) {
         let form = panel(self);
+        if form.output.text.trim().is_empty() {
+            return;
+        }
         let mut numbers = [0.0; FIELDS.len()];
         for (at, field) in FIELDS.iter().enumerate() {
             match form.fields[at].text.trim().parse::<f64>() {
-                Ok(value) if value.is_finite() => numbers[at] = if field.whole { value.round() } else { value }.clamp(field.low, field.high),
+                Ok(value) if value.is_finite() => {
+                    let value = if (PIVOT..ROTATION).contains(&at) {
+                        form.units.to_nm(value) as f64 / 1e6
+                    } else if field.whole {
+                        value.round()
+                    } else {
+                        value
+                    };
+                    numbers[at] = value.clamp(field.low, field.high);
+                }
                 _ => {
                     form.error = Some((at, "A number is needed.".to_owned()));
                     return;
@@ -187,7 +219,8 @@ impl State {
         let form = self.render_job.as_ref().expect("open");
         job.base.set_configured_output_path(&form.output.text);
         job.format = FORMATS[form.format].1;
-        job.quality = RenderQuality::JobSettings;
+        job.quality = form.quality;
+        job.variant = form.variant.text.clone();
         job.appearance_preset = preset;
         job.use_board_stackup_colors = form.stackup;
         job.bg_style = BACKGROUNDS[form.background].1;

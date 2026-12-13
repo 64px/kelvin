@@ -2,12 +2,12 @@
 
 use std::borrow::Cow;
 
-use rune::{El, GrowthSpec, ScrollSpec, col, el, row, text};
+use rune::{El, GrowthSpec, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, TextInput};
 
 use super::{BoardStatistics, Options, TITLE};
 use crate::shell::State;
-use crate::shell::chrome::group_label;
+use crate::shell::chrome::{Cut, group_label};
 use crate::shell::dialog_shell::{Body, Footer, Primary, Spec, Width, dialog};
 use crate::theme::{Colors, radius, space, text as ty};
 
@@ -40,7 +40,7 @@ fn line_key(_s: &State, i: usize) -> Cow<'_, str> {
 fn line(s: &State, i: usize) -> El {
     let Some(p) = s.board_statistics.as_ref() else { return el() };
     let line = p.report.lines().nth(i).unwrap_or_default();
-    row().h(LINE_H).px(12.0).items_center().child(text(line.to_owned()).font(ty::MONO).color(s.theme.c.ink).truncate().grow(1.0).min_w(0.0))
+    row().h(LINE_H).px(12.0).items_center().child(Cut::Tail.text(line.to_owned()).font(ty::MONO).color(s.theme.c.ink).grow(1.0).min_w(0.0))
 }
 
 fn body(p: &BoardStatistics, c: &Colors) -> El {
@@ -57,7 +57,7 @@ fn body(p: &BoardStatistics, c: &Colors) -> El {
     let toolbar = row().h(TOOLBAR_H).px(16.0).gap(12.0).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.rule).child(text("Report file").font(ty::LABEL).color(c.ink_muted)).child(output.grow(1.0).min_w(0.0)).child(write);
     let lines = p.report.lines().count();
     let rows = col().key("statistics-rows").growth(GrowthSpec::default()).virtual_rows(lines, LINE_H, line_key, line);
-    let report = col().grow(1.0).min_h(0.0).mx(12.0).my(12.0).radius(radius::ROW).fill(c.well).border(0.5, c.edge).py(6.0).role("log").label("Board statistics report").child(col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).child(rows));
+    let report = col().grow(1.0).min_h(0.0).mx(12.0).my(12.0).radius(radius::ROW).fill(c.well).border(0.5, c.edge).py(6.0).role("log").label("Board statistics report").child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(rows));
     col().grow(1.0).min_w(0.0).min_h(0.0).h_full().child(toolbar).child(report)
 }
 

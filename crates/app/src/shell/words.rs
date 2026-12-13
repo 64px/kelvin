@@ -19,7 +19,7 @@ const REPORTS_NO_OP: [&str; 9] = [
     "sheet.cleanup_pins",
 ];
 
-const ANSWERED_IN_PLACE: [&str; 29] = [
+const ANSWERED_IN_PLACE: [&str; 32] = [
     "board.add_",
     "board_item.",
     "footprint_item.",
@@ -39,6 +39,9 @@ const ANSWERED_IN_PLACE: [&str; 29] = [
     "rule_area.",
     "sheet_pin.",
     "symbol.place",
+    "symbol.add_power_flag",
+    "symbol.set_footprint_defaults",
+    "board.tidy_silkscreen",
     "design_block.place",
     "sheet.add",
     "clipboard.paste",
@@ -149,7 +152,7 @@ pub(crate) fn field_note(names: &Names, message: &str) -> String {
 
 const BACKUP_FAILED: &str = "Kelvin could not write its backup";
 
-fn io_reason(reason: &str) -> String {
+pub(super) fn io_reason(reason: &str) -> String {
     if reason.starts_with(BACKUP_FAILED) {
         return reason.trim_end_matches('.').to_owned();
     }

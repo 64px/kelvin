@@ -2,14 +2,14 @@
 
 use std::borrow::Cow;
 
-use rune::{Color, Cursor, El, GrowthSpec, ScrollSpec, col, el, row, spacer, text};
+use rune::{Color, Cursor, El, GrowthSpec, col, el, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, TextInput};
 
 use super::export::Tab;
 use super::panel::{Kind, PresetList, SIDE_W, presets};
 use super::{FieldsTable, table};
 use crate::shell::State;
-use crate::shell::chrome::group_label;
+use crate::shell::chrome::{Cut, group_label};
 use crate::theme::{Colors, motion, radius, space, text as ty};
 
 const ROW_H: f32 = 28.0;
@@ -17,9 +17,22 @@ const LINE_H: f32 = 18.0;
 const LABEL_W: f32 = 112.0;
 pub const TOOLBAR_H: f32 = 52.0;
 
+fn delimiter_name(text: &str) -> &'static str {
+    match text {
+        "," => "comma",
+        ";" => "semicolon",
+        "\\t" | "\t" => "tab",
+        "\"" => "double quote",
+        "'" => "single quote",
+        " " => "space",
+        "" => "none",
+        _ => "",
+    }
+}
+
 fn delimiter(t: &FieldsTable, c: &Colors, name: &'static str, key: &'static str, edit: &rune::TextEdit, access: fn(&mut State) -> &mut rune::TextEdit) -> El {
     let input = TextInput::new(edit)
-        .width(None)
+        .width(Some(64.0))
         .label(name)
         .text_style(ty::LABEL)
         .height(ROW_H)
@@ -27,12 +40,12 @@ fn delimiter(t: &FieldsTable, c: &Colors, name: &'static str, key: &'static str,
         .on_change(|s: &mut State, _| s.fields_table_preview())
         .build(&t.kit)
         .key(key);
-    row().gap(8.0).items_center().px(space::ROW_PAD).child(text(name).font(ty::LABEL).color(c.ink_muted).w(LABEL_W).shrink()).child(input.grow(1.0).min_w(0.0))
+    row().gap(8.0).items_center().px(space::ROW_PAD).child(text(name).font(ty::LABEL).color(c.ink_muted).w(LABEL_W).shrink()).child(text(delimiter_name(&edit.text)).font(ty::LABEL).color(c.ink).w(80.0).shrink()).child(input)
 }
 
 fn keep(t: &FieldsTable, c: &Colors, name: &'static str, key: &'static str, on: bool, flip: fn(&mut State)) -> El {
     let check = Checkbox::new(on).on_toggle(flip).build(&t.kit).key(key).label(name);
-    row().h(ROW_H).px(space::ROW_PAD).gap(8.0).items_center().child(check).child(text(name).font(ty::LABEL).color(c.ink).truncate().grow(1.0).min_w(0.0))
+    row().h(ROW_H).px(space::ROW_PAD).gap(8.0).items_center().child(check).child(Cut::Middle.text(name).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0))
 }
 
 pub fn side(t: &FieldsTable, c: &Colors) -> El {
@@ -73,7 +86,7 @@ fn preview_key(_s: &State, i: usize) -> Cow<'_, str> {
 fn preview_line(s: &State, i: usize) -> El {
     let Some(t) = s.fields_table.as_ref() else { return el() };
     let line = t.export.preview.lines().nth(i).unwrap_or_default();
-    row().h(LINE_H).px(12.0).items_center().child(text(line.to_owned()).font(ty::MONO).color(s.theme.c.ink).truncate().grow(1.0).min_w(0.0))
+    row().h(LINE_H).px(12.0).items_center().child(Cut::Tail.text(line.to_owned()).font(ty::MONO).color(s.theme.c.ink).grow(1.0).min_w(0.0))
 }
 
 pub fn body(t: &FieldsTable, c: &Colors) -> El {
@@ -101,7 +114,7 @@ pub fn body(t: &FieldsTable, c: &Colors) -> El {
         col().grow(1.0).center().gap(4.0).child(text("Nothing to export").font(ty::BODY_STRONG).color(c.ink)).child(text("The table has no row. Change the view on the Edit tab.").font(ty::LABEL).color(c.ink_muted))
     } else {
         let rows = col().key("fields-preview-rows").growth(GrowthSpec::default()).virtual_rows(lines, LINE_H, preview_key, preview_line);
-        col().grow(1.0).min_h(0.0).mx(12.0).my(12.0).radius(radius::ROW).fill(c.well).border(0.5, c.edge).py(6.0).role("log").label("Preview of the export").child(col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).child(rows))
+        col().grow(1.0).min_h(0.0).mx(12.0).my(12.0).radius(radius::ROW).fill(c.well).border(0.5, c.edge).py(6.0).role("log").label("Preview of the export").child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(rows))
     };
     col().grow(1.0).min_w(0.0).child(toolbar).child(preview)
 }

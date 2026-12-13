@@ -7,21 +7,21 @@
 // (a click places a via of the default size, as the command does), over the `board.add_*` commands of the engine.
 // The dimension tools are in draw_dimension.rs.
 
+mod geometry;
 mod status;
 pub use status::status;
+use geometry::{arc_points, bezier_args, bezier_geometry, bezier_polyline, degrees, snapped_direction, subtended};
 use kelvin_engine::action::grid_helper::GridHelperGrids;
 use kelvin_engine::core::pcb_import_graphics::Imported;
 use kelvin_engine::core::Call;
-use kelvin_engine::core::pcb_draw::{arc_geometry, line_thickness};
+use kelvin_engine::core::pcb_draw::line_thickness;
 use kelvin_engine::geom::V2;
 use kelvin_engine::geom::geometry_utils::{get_vector_snapped45, get_vector_snapped90};
 use kelvin_engine::libeval::units::EdaUnits;
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::pcb::item::Drawing;
 use kelvin_engine::pcb::layer::PcbLayerId;
-use kelvin_engine::pcb::shape::{Shape as BoardShape, ShapeType};
 use kelvin_engine::pcb::zone::TeardropType;
-use kelvin_engine::pcb::trigo::{EdaAngle, rotate_point_about};
 use rune::{Drag, El, LineCap, Mods, Phase, Shape, Tx, canvas};
 use serde_json::{Value, json};
 
@@ -33,7 +33,7 @@ use super::draw_dimension;
 use super::draw_import;
 use super::draw_marks;
 use super::draw_table;
-use super::via_net_card;
+use super::{via_card, via_net_card};
 use super::grid::{self, Anchor, Snapper};
 use super::measure::{ANGLE, dimension_label, readout, units};
 use super::select::DRAG_SLOP;
@@ -195,11 +195,12 @@ pub struct Draw {
     pub(super) table: std::cell::RefCell<Option<(String, kelvin_engine::pcb::table::Table)>>,
     pub(super) import: Option<(Value, Imported)>,
     pub(super) via_size: (i32, i32),
+    committed: bool,
 }
 
 impl Draw {
     pub fn new(kind: Kind) -> Draw {
-        Draw { kind, snapper: Snapper::default(), cursor: None, points: Vec::new(), end: V2::ZERO, vertical: false, angle_snap: false, ortho: false, height: 0, inward: false, segments: Vec::new(), clockwise: false, locked: false, width: None, net: None, settings: None, source: None, table: Default::default(), import: None, via_size: (0, 0) }
+        Draw { kind, snapper: Snapper::default(), cursor: None, points: Vec::new(), end: V2::ZERO, vertical: false, angle_snap: false, ortho: false, height: 0, inward: false, segments: Vec::new(), clockwise: false, locked: false, width: None, net: None, settings: None, source: None, table: Default::default(), import: None, via_size: (0, 0), committed: false }
     }
 
     pub fn kind(&self) -> Kind {
@@ -306,6 +307,9 @@ pub fn start(s: &mut State, kind: Kind) {
     if !(s.ui.view == View::Board || footprint) || s.engine.is_none() || s.refused_while_autorouting() {
         return;
     }
+    if kind == Kind::Via {
+        via_card::activate_via_copper(s);
+    }
     let mode = s.angle_snap_mode();
     if let Some(d) = draw(s) {
         if d.kind != kind {
@@ -359,50 +363,6 @@ fn constrained(d: &Draw, at: V2, mods: Mods) -> V2 {
         Some(&origin) if d.kind == Kind::Arc && d.angle_snap && !mods.cmd => snapped_direction(origin, at),
         _ => at,
     }
-}
-
-fn snapped_direction(origin: V2, at: V2) -> V2 {
-    let vector = at - origin;
-    let length = f64::from(vector.euclidean_norm());
-    let angle = (degrees(vector) / 45.0).round() * 45.0;
-    let (sin, cos) = angle.to_radians().sin_cos();
-    origin + V2::new((length * cos).round() as i32, (length * sin).round() as i32)
-}
-
-fn bezier_geometry(points: &[V2], cursor: V2) -> Option<(V2, V2, V2, V2)> {
-    let start = *points.first()?;
-    Some(match points.len() {
-        1 => (start, cursor, cursor, cursor),
-        2 => (start, points[1], cursor, cursor),
-        _ => (start, points[1], points[2], points[2] + points[2] - cursor),
-    })
-}
-
-fn bezier_polyline(start: V2, c1: V2, c2: V2, end: V2) -> Vec<V2> {
-    let [p0, p1, p2, p3] = [start, c1, c2, end].map(|v| (f64::from(v.x), f64::from(v.y)));
-    (0..=BEZIER_STEPS)
-        .map(|k| {
-            let t = f64::from(k) / f64::from(BEZIER_STEPS);
-            let u = 1.0 - t;
-            let w = [u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t];
-            V2::new((w[0] * p0.0 + w[1] * p1.0 + w[2] * p2.0 + w[3] * p3.0).round() as i32, (w[0] * p0.1 + w[1] * p1.1 + w[2] * p2.1 + w[3] * p3.1).round() as i32)
-        })
-        .collect()
-}
-
-fn degrees(v: V2) -> f64 {
-    EdaAngle::from_vector(f64::from(v.x), f64::from(v.y)).0.rem_euclid(360.0)
-}
-
-fn subtended(start: f64, end: f64, clockwise: bool) -> f64 {
-    let mut angle = end - start;
-    if end <= start {
-        angle += 360.0;
-    }
-    if clockwise {
-        angle -= 360.0;
-    }
-    -angle
 }
 
 fn follow_arc(d: &mut Draw) {
@@ -567,12 +527,14 @@ fn click(s: &mut State, double: bool) {
             EdaUnits::Mils => "mils",
             _ => "mm",
         };
-        commit(s, json!({ "at": at_json(end), "units": units }));
+        let at = draw_table::fitted_at(s, kind, end);
+        commit(s, json!({ "at": at_json(at), "units": units }));
         s.tools.active = None;
         return;
     }
     let Some(&origin) = d.points.first() else {
         d.points.push(end);
+        d.committed = false;
         if matches!(kind, Kind::Zone | Kind::RuleArea) {
             super::zone_settings::ask(s);
         }
@@ -632,6 +594,7 @@ fn click(s: &mut State, double: bool) {
             }
             let Some(args) = draw_dimension::args(d) else { return };
             d.reset();
+            d.committed = true;
             commit(s, args);
         }
         Kind::Arc if d.points.len() == 1 => {
@@ -650,10 +613,6 @@ fn click(s: &mut State, double: bool) {
             commit(s, args);
         }
     }
-}
-
-fn bezier_args(start: V2, c1: V2, c2: V2, end: V2) -> Value {
-    json!({ "start": at_json(start), "c1": at_json(c1), "c2": at_json(c2), "end": at_json(end) })
 }
 
 fn bezier_click(s: &mut State, double: bool) {
@@ -695,7 +654,11 @@ fn finish_outline(s: &mut State) {
     if kind == Kind::Zone {
         s.tools.zone_net = zone_net;
     }
+    let netless_zone = kind == Kind::Zone && zone_net.is_none();
     commit_then(s, args, move |s| {
+        if netless_zone {
+            s.say(crate::shell::feedback::Kind::HiddenEdit { undo: true }, "Zone drawn without a net", "Assign a net in Zone Properties.");
+        }
         if matches!(kind, Kind::ZoneCutout | Kind::ZoneSimilar) {
             s.tools.active = None;
             let added = std::mem::take(&mut s.last_added).into_iter().collect();
@@ -759,6 +722,9 @@ fn commit_then(s: &mut State, mut args: Value, then: impl FnOnce(&mut State) + '
         if matches!(kind, Kind::Table | Kind::Characteristics | Kind::StackupTable | Kind::Barcode | Kind::ReferenceImage) {
             let added = std::mem::take(&mut s.last_added).into_iter().collect();
             s.set_selection(added);
+            if kind == Kind::Table {
+                s.zoom_to_selection(false);
+            }
         }
         then(s);
     });
@@ -906,15 +872,6 @@ pub(super) fn circle(center: [f32; 2], radius: f32) -> Vec<[f32; 2]> {
         .collect()
 }
 
-fn arc_points(origin: V2, start: V2, end: V2, clockwise: bool) -> Option<Vec<V2>> {
-    let (arc_start, arc_end) = arc_geometry(origin, start, end, clockwise).ok()?;
-    let mut shape = BoardShape::new(ShapeType::Arc);
-    (shape.base.arc_center, shape.base.start, shape.base.end) = (origin, arc_start, arc_end);
-    let sweep = shape.base.arc_angle().0;
-    let steps = 96;
-    Some((0..=steps).map(|k| rotate_point_about(arc_start, origin, EdaAngle(-sweep * f64::from(k) / f64::from(steps)))).collect())
-}
-
 pub fn overlay(s: &State, d: &Draw) -> Vec<El> {
     let mut out = shapes(s, d);
     if let Some(&origin) = d.points.first().filter(|_| !matches!(d.kind, Kind::Via | Kind::Point | Kind::Table | Kind::ImportGraphics) && !d.kind.board_table()) {
@@ -964,15 +921,27 @@ fn shapes(s: &State, d: &Draw) -> Vec<El> {
     let mut shape = Shape::new();
     if d.kind.outline() {
         let chain: Vec<[f32; 2]> = d.points.iter().copied().chain([end]).map(to_screen).collect();
+        let fill_alpha = match d.kind {
+            Kind::Polygon => 0.25,
+            Kind::RuleArea => 0.12,
+            _ => draw_marks::PREVIEW_FILL,
+        };
         if chain.len() >= 3 {
-            shape = shape.fill(chain.clone(), rune::Color { a: draw_marks::PREVIEW_FILL, ..ink });
+            shape = shape.fill(chain.clone(), rune::Color { a: fill_alpha, ..ink });
         }
         let first = chain[0];
         let last = chain[chain.len() - 1];
         shape = shape.line(last, first, 1.0, LineCap::Butt, guide);
-        shape = halo_stroke(shape, chain.clone(), false, stroke, ink, halo);
+        shape = if d.kind == Kind::RuleArea {
+            draw_marks::dashed(shape, &chain, false, stroke, rune::Color { a: 0.9, ..ink })
+        } else {
+            halo_stroke(shape, chain.clone(), false, stroke, ink, halo)
+        };
         shape = draw_marks::markers(shape, &[first, last], ink, halo);
         out.push(canvas(shape).key("draw").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)));
+        if d.kind == Kind::RuleArea {
+            out.push(draw_marks::value_pill(s, "Rule area".to_owned(), [last[0] + 10.0, last[1] + 10.0]));
+        }
         return out;
     }
     let strings: Vec<String>;
@@ -1066,6 +1035,7 @@ pub fn via_track_scene(s: &mut State) {
     let (middle, along) = (V2::new((a.x + b.x) / 2, (a.y + b.y) / 2), (b - a).euclidean_norm().max(1) as f64);
     let aside = V2::new((-(b.y - a.y) as f64 / along * f64::from(width) / 4.0) as i32, ((b.x - a.x) as f64 / along * f64::from(width) / 4.0) as i32);
     let point = screen(s, editor(s).mirror(s, middle + aside));
+    s.ui.pointer = Some(point);
     moved(s, point, Mods::default());
 }
 

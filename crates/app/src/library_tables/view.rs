@@ -2,12 +2,13 @@
 
 use std::borrow::Cow;
 
-use rune::{Color, Cursor, El, FileDialogOptions, GrowthSpec, ScrollSpec, Tx, col, el, row, spacer, text};
+use rune::{Color, Cursor, El, FileDialogOptions, GrowthSpec, Tx, col, edit_access, el, row, spacer, text, text_input};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, TextInput};
 
 use super::{DESCRIPTION, FORMAT, LibraryTables, NICKNAME, OPTIONS, TableKind, URI, edit_of, filter_of};
 use crate::shell::State;
-use crate::shell::chrome::{self, group_label};
+use crate::shell::chrome::{self, Cut, cut, group_label};
+use crate::shell::home::shown;
 use crate::shell::dialog_shell;
 use crate::theme::{Colors, motion, radius, space, text as ty};
 
@@ -54,7 +55,7 @@ fn toolbar(p: &LibraryTables, c: &Colors) -> El {
     let row_ok = p.selected.is_some_and(|row| row < rows);
     let movable = row_ok && p.filter.text.trim().is_empty();
     let is_table = row_ok && p.selected.and_then(|row| p.side()?.entries.get(row)).is_some_and(|entry| entry.cells[FORMAT].text.trim() == kelvin_engine::library::TABLE_ROW_TYPE);
-    row().h(TABS_H)
+    row().min_h(TABS_H).flex_wrap().py(8.0)
         .px(16.0)
         .gap(8.0)
         .items_center()
@@ -107,7 +108,7 @@ fn grid_head(c: &Colors) -> El {
     head
 }
 
-fn cell(p: &LibraryTables, tab: usize, row_index: usize, column: usize, width: Option<f32>) -> El {
+fn cell(p: &LibraryTables, c: &Colors, tab: usize, row_index: usize, column: usize, width: Option<f32>) -> El {
     let Some(entry) = p.sides[tab].as_ref().and_then(|side| side.entries.get(row_index)) else { return el() };
     let invalid = column == NICKNAME && p.invalid == Some((tab, row_index));
     let input = TextInput::new(&entry.cells[column])
@@ -121,9 +122,38 @@ fn cell(p: &LibraryTables, tab: usize, row_index: usize, column: usize, width: O
         .on_change(move |s: &mut State, _| s.library_tables_select(row_index))
         .build(&p.kit)
         .key(format!("library-cell-{tab}-{row_index}-{column}"));
+    let stored = &entry.cells[column];
+    let shown_over = column == URI && !stored.text.is_empty() && !stored.focused && !stored.text.contains('$');
+    let body = if column == URI {
+        let full = stored.text.clone();
+        let uri_input = text_input(stored, ty::LABEL).color(if shown_over { Color::TRANSPARENT } else { c.ink })
+            .key(format!("library-cell-{tab}-{row_index}-{column}"))
+            .label("Value")
+            .single_line()
+            .grow(1.0)
+            .min_w(0.0)
+            .caret(c.accent, c.accent_wash)
+            .on_edit(edit_access(move |s: &mut State| edit_of(s, row_index, column)))
+            .on_input_change(move |s: &mut State, _| s.library_tables_select(row_index));
+        row()
+            .items_center()
+            .grow(1.0)
+            .min_w(0.0)
+            .child(uri_input)
+            .children(shown_over.then(|| {
+                row()
+                    .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                    .items_center()
+                    .cursor(Cursor::Text)
+                    .on_press(move |s: &mut State| edit_of(s, row_index, column).focused = true)
+                    .child(cut(text(shown(std::path::Path::new(&full))).font(ty::LABEL).color(c.ink), &full, Cut::Middle).grow(1.0).min_w(0.0))
+            }))
+    } else {
+        input
+    };
     match width {
-        Some(width) => row().w(width).shrink().px(4.0).child(input.grow(1.0).min_w(0.0)),
-        None => row().grow(1.0).min_w(PATH_MIN_W).px(4.0).child(input.grow(1.0).min_w(0.0)),
+        Some(width) => row().w(width).shrink().px(4.0).child(body.grow(1.0).min_w(0.0)),
+        None => row().grow(1.0).min_w(PATH_MIN_W).px(4.0).child(body.grow(1.0).min_w(0.0)),
     }
 }
 
@@ -149,9 +179,9 @@ fn line(s: &State, position: usize) -> El {
     let Some(entry) = p.side().and_then(|side| side.entries.get(index)) else { return el() };
     let on = p.selected == Some(index);
     let marker = row().key(format!("library-select-{index}")).w(SELECT_W).shrink().h(ROW_H).items_center().justify_center().cursor(Cursor::Pointer).focusable(true).role("row").checked(on).label("Select row").on_press(move |s: &mut State| s.library_tables_select(index)).child(text((index + 1).to_string()).font(ty::MONO).color(if on { c.ink } else { c.ink_muted }));
-    let mut line = row().h(ROW_H).px(12.0).items_center().fill(crate::shell::chrome::stripe(s, position, if on { c.accent_wash } else { Color::TRANSPARENT })).child(marker).child(flag(p, index, false, entry.enabled)).child(flag(p, index, true, entry.visible)).child(cell(p, p.tab, index, NICKNAME, Some(COLUMNS[0].2))).child(cell(p, p.tab, index, URI, None));
+    let mut line = row().h(ROW_H).px(12.0).items_center().fill(crate::shell::chrome::stripe(s, position, if on { c.accent_wash } else { Color::TRANSPARENT })).child(marker).child(flag(p, index, false, entry.enabled)).child(flag(p, index, true, entry.visible)).child(cell(p, c, p.tab, index, NICKNAME, Some(COLUMNS[0].2))).child(cell(p, c, p.tab, index, URI, None));
     for (column, _, width) in &COLUMNS[1..] {
-        line = line.child(cell(p, p.tab, index, *column, Some(*width)));
+        line = line.child(cell(p, c, p.tab, index, *column, Some(*width)));
     }
     line
 }
@@ -162,14 +192,14 @@ fn grid(p: &LibraryTables, c: &Colors) -> El {
         return col().grow(1.0).min_h(0.0).items_center().justify_center().child(text(note).font(ty::LABEL).color(c.ink_muted));
     };
     let rows = col().key(format!("library-rows-{}", p.tab)).growth(GrowthSpec::default()).virtual_rows(if p.filter.text.trim().is_empty() { side.entries.len() } else { p.shown().len() }, ROW_H, line_key, line);
-    col().grow(1.0).min_h(0.0).child(grid_head(c)).child(col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(rows))
+    col().grow(1.0).min_h(0.0).child(grid_head(c)).child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(rows))
 }
 
 fn substitutions(p: &LibraryTables, c: &Colors) -> El {
     let rows = p.substitutions.iter().enumerate().map(|(index, (name, value))| {
-        row().key(format!("library-sub-{index}")).h(24.0).px(16.0).gap(16.0).items_center().child(text(name.clone()).font(ty::MONO).color(c.ink).w(260.0).shrink()).child(text(value.clone()).font(ty::MONO).color(c.ink_muted).truncate().grow(1.0).min_w(0.0))
+        row().key(format!("library-sub-{index}")).h(24.0).px(16.0).gap(16.0).items_center().child(text(name.clone()).font(ty::MONO).color(c.ink).w(260.0).shrink()).child(cut(text(shown(std::path::Path::new(value))).font(ty::MONO).color(c.ink_muted), value, Cut::Middle).grow(1.0).min_w(0.0))
     });
-    col().h(SUBS_H).border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(group_label(c, "Available path substitutions")).child(col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).children(rows))
+    col().h(SUBS_H).border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(group_label(c, "Available path substitutions")).child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).children(rows))
 }
 
 fn ok(s: &mut State, tx: &mut Tx) {
@@ -187,7 +217,7 @@ pub fn view(s: &State, p: &LibraryTables, window: [f32; 2]) -> El {
         TableKind::Footprint => "footprint-libraries",
         TableKind::DesignBlock => "design-block-libraries",
     };
-    let content = col().w_full().h_full().min_h(0.0).child(toolbar(p, c)).child(grid(p, c)).child(substitutions(p, c));
+    let content = col().w_full().h_full().min_h(0.0).child(toolbar(p, c)).child(grid(p, c)).children(p.options.as_ref().map(|_| super::options::section(p, c))).children(p.options.is_none().then(|| substitutions(p, c)));
     let spec = dialog_shell::Spec {
         key,
         scrim: "library-tables-scrim",
@@ -199,15 +229,19 @@ pub fn view(s: &State, p: &LibraryTables, window: [f32; 2]) -> El {
         height_hint: Some(HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H),
         top: None,
         click_outside: false,
-        close: Some(State::close_library_tables),
+        close: Some(if p.options.is_some() { State::options_cancel } else { State::close_library_tables }),
     };
     let reset = dialog_shell::Action::new("library-reset", "Reset Libraries", |s: &mut State, _tx| s.library_tables_reset());
     let reset = if p.tab != 0 { reset.disabled("Switch to the first tab to reset the libraries.") } else { reset };
     let (summary, error, extra) = match &p.migration {
         Some(migration) => {
-            let yes = dialog_shell::Action::new("library-answer-yes", "Yes", |s: &mut State, _tx| s.library_tables_answer(true));
-            let no = dialog_shell::Action::new("library-answer-no", "No", |s: &mut State, _tx| s.library_tables_answer(false));
-            (Some(migration.question.clone()), false, vec![yes, no])
+            let accept = |label| dialog_shell::Action::new("library-answer-yes", label, |s: &mut State, _tx| s.library_tables_answer(true));
+            let yes = match migration.asking {
+                super::Asking::Replace => accept("Replace entry"),
+                super::Asking::Overwrite => accept("Overwrite").danger(),
+            };
+            let no = dialog_shell::Action::new("library-answer-no", "Cancel", |s: &mut State, _tx| s.library_tables_answer(false));
+            (Some(migration.question.clone()), false, vec![no, yes])
         }
         None => {
             let migrate = dialog_shell::Action::new("library-migrate", "Migrate Libraries", |s: &mut State, _tx| s.library_tables_migrate());
@@ -218,10 +252,12 @@ pub fn view(s: &State, p: &LibraryTables, window: [f32; 2]) -> El {
         summary,
         error,
         extra,
-        cancel: Some(("Cancel", State::close_library_tables)),
-        primary: dialog_shell::Primary::Built(
-            chrome::button_if(&s.theme.kit, "library-ok", "OK", chrome::Weight::Primary, true).default_button().on_press_tx(ok),
-        ),
+        cancel: p.migration.is_none().then_some(("Cancel", State::close_library_tables)),
+        primary: if p.migration.is_some() {
+            dialog_shell::Primary::None
+        } else {
+            dialog_shell::Primary::Built(chrome::button(&s.theme.kit, "library-ok", "Save library tables", chrome::Weight::Primary).default_button().on_press_tx(ok))
+        },
     };
-    dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer).children(super::options::view(s, p, c, window))
+    dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer)
 }

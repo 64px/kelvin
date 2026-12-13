@@ -4,11 +4,11 @@
 use kelvin_engine::libeval::numeric::NumericEvaluator;
 use kelvin_engine::libeval::units::{EdaDataType, EdaUnits, IuScale, PCB_IU_SCALE, SCH_IU_SCALE, double_value_from_string_units, format_g};
 use kelvin_engine::properties::units::{string_from_value, value_from_string};
-use rune::{El, TextEdit, row, text};
+use rune::{El, TextEdit, text};
 use rune_kit::{Kit, TextInput};
 
-use crate::shell::State;
-use crate::theme::{Colors, text as ty};
+use crate::shell::{State, parts};
+use crate::theme::{Colors, space, text as ty};
 
 pub const LABEL_W: f32 = 220.0;
 pub const INPUT_W: f32 = 110.0;
@@ -23,7 +23,7 @@ pub struct Length {
 
 pub fn units_label(units: EdaUnits) -> &'static str {
     match units {
-        EdaUnits::Mils => "mils",
+        EdaUnits::Mils => "mil",
         EdaUnits::Inch => "in",
         _ => "mm",
     }
@@ -113,6 +113,11 @@ const UNITY: IuScale = IuScale::new(1.0);
 impl Ratio {
     pub fn new(value: f64) -> Ratio {
         let shown = string_from_value(&UNITY, EdaUnits::Unscaled, value, false, EdaDataType::Distance);
+        Ratio { edit: TextEdit::new(&shown), shown, value, units: EdaUnits::Unscaled }
+    }
+
+    pub fn angle(value: f64) -> Ratio {
+        let shown = crate::shell::model::field_angle(value);
         Ratio { edit: TextEdit::new(&shown), shown, value, units: EdaUnits::Unscaled }
     }
 
@@ -251,11 +256,27 @@ pub fn ratio(value: &Ratio, field: &str) -> Result<f64, (String, String)> {
 }
 
 pub fn input(k: &Kit, edit: &TextEdit, key: String, invalid: bool, width: f32, on_edit: impl for<'a> Fn(&'a mut State) -> &'a mut TextEdit + 'static) -> El {
-    input_enabled(k, edit, key, invalid, width, true, on_edit)
+    TextInput::new(edit).width(Some(width)).invalid(invalid).label(key.clone()).on_edit(on_edit).build(k).key(key)
 }
 
-pub fn input_enabled(k: &Kit, edit: &TextEdit, key: String, invalid: bool, width: f32, enabled: bool, on_edit: impl for<'a> Fn(&'a mut State) -> &'a mut TextEdit + 'static) -> El {
-    TextInput::new(edit).width(Some(width)).invalid(invalid).disabled(!enabled).label(key.clone()).on_edit(on_edit).build(k).key(key)
+pub fn unit_input(k: &Kit, edit: &TextEdit, key: String, invalid: bool, width: f32, unit: &'static str, on_edit: impl for<'a> Fn(&'a mut State) -> &'a mut TextEdit + 'static) -> El {
+    TextInput::new(edit)
+        .width(Some(width))
+        .invalid(invalid)
+        .label(key.clone())
+        .text_style(ty::FIGURE)
+        .trailing(text(unit).font(ty::LABEL).color(k.c.text_muted))
+        .on_edit(on_edit)
+        .build(k)
+        .key(key)
+}
+
+pub(super) fn placeholder_kit(k: &Kit) -> Kit {
+    let mut hint = k.clone();
+    hint.ty.ui_compact = ty::LABEL.italic();
+    hint.c.text_base = k.c.text_muted;
+    hint.c.text_faint = k.c.text_muted;
+    hint
 }
 
 pub fn labelled(c: &Colors, label: &str, field: El, units: Option<&str>) -> El {
@@ -263,10 +284,8 @@ pub fn labelled(c: &Colors, label: &str, field: El, units: Option<&str>) -> El {
 }
 
 pub fn labelled_at(c: &Colors, label: &str, width: f32, field: El, units: Option<&str>) -> El {
-    row().gap(8.0)
-        .items_center()
-        .child(text(label.to_owned()).font(ty::LABEL).color(c.ink).w(width).max_lines(1).truncate())
-        .child(field)
+    let name = text(label.to_owned()).font(ty::LABEL).color(c.ink_muted).w(width).max_lines(1).truncate().help_when_truncated(label.to_owned());
+    parts::field_row(name, field, false).min_h(space::ROW_H)
         .children(units.map(|u| text(u.to_owned()).font(ty::LABEL).color(c.ink_muted)))
 }
 

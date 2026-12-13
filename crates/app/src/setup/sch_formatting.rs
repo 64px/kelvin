@@ -6,7 +6,7 @@ use rune::{El, TextEdit, col, row, text};
 use rune_kit::{Checkbox, Kit, RadioGroup, RadioItem, Select};
 use serde_json::{Value, json};
 
-use super::fields::{Length, Number, Ratio, input, labelled_at, number, ratio, required};
+use super::fields::{Length, Number, Ratio, input, unit_input, labelled_at, number, ratio, required};
 use super::{Body, Fault, body_mut, dialog, toggle_menu};
 use crate::shell::State;
 use crate::theme::{Colors, text as ty};
@@ -27,6 +27,7 @@ const PERCENTS: [(&str, &str, &str); 3] = [
 ];
 
 pub struct Draft {
+    units: EdaUnits,
     lengths: [Length; 4],
     percents: [Ratio; 3],
     dash: Ratio,
@@ -60,9 +61,10 @@ fn range_labels(list: &[&'static str]) -> Vec<&'static str> {
 }
 
 impl Draft {
-    pub fn load(value: &Value) -> Draft {
-        let length = |arg: &str| Length::schematic(value[arg].as_i64(), EdaUnits::Mils);
+    pub fn load(value: &Value, units: EdaUnits) -> Draft {
+        let length = |arg: &str| Length::schematic(value[arg].as_i64(), units);
         Draft {
+            units,
             lengths: LENGTHS.map(|(arg, _)| length(arg)),
             percents: PERCENTS.map(|(arg, ..)| Ratio::percent(value[arg].as_f64().unwrap_or(0.0))),
             dash: Ratio::new(value["dashed_lines_dash_length_ratio"].as_f64().unwrap_or(0.0)),
@@ -82,7 +84,7 @@ impl Draft {
     }
 
     pub fn import(&mut self, value: &Value) {
-        let other = Draft::load(value);
+        let other = Draft::load(value, self.units);
         let [_, text_offset, label_size] = other.percents;
         self.lengths = other.lengths;
         self.percents[1] = text_offset;
@@ -94,6 +96,17 @@ impl Draft {
         self.short = !other.short;
         self.prefix = other.prefix;
         self.suffix = other.suffix;
+    }
+
+    pub(super) fn labels(&self) -> Vec<&str> {
+        let mut labels = vec![
+            "Text", "Symbols", "Connections", "Junction dot size", "Hop-over size", "Inter-sheet references", "Show inter-sheet references",
+            "Show own page reference", "Format", "Prefix", "Suffix", "Dashed lines", "Dash length", "Gap length", "Operating-point overlay",
+            "Significant digits (voltages)", "Range (voltages)", "Significant digits (currents)", "Range (currents)",
+        ];
+        labels.extend(LENGTHS.iter().map(|entry| entry.1));
+        labels.extend(PERCENTS.iter().map(|entry| entry.1));
+        labels
     }
 
     pub fn args(&self) -> Result<Value, (String, String)> {
@@ -113,7 +126,7 @@ impl Draft {
             "operating_point_overlay_i_range": CURRENT_RANGES[self.i_range],
         });
         for ((arg, _), length) in LENGTHS.iter().zip(&self.lengths) {
-            out[*arg] = json!(required(length, EdaUnits::Mils, arg)?);
+            out[*arg] = json!(required(length, self.units, arg)?);
         }
         for ((arg, ..), percent) in PERCENTS.iter().zip(&self.percents) {
             out[*arg] = json!(ratio(percent, arg)?);
@@ -127,8 +140,8 @@ impl Draft {
         let section = |title: &'static str| text(title).font(ty::MICRO).color(c.ink_muted);
         let length = |i: usize| {
             let invalid = fault.is_some_and(|f| f.field == LENGTHS[i].0);
-            let field = input(k, &self.lengths[i].edit, LENGTHS[i].0.into(), invalid, FIELD_W, move |s: &mut State| &mut draft(s).lengths[i].edit);
-            labelled_at(c, LENGTHS[i].1, LABEL_W, field, Some("mils"))
+            let field = unit_input(k, &self.lengths[i].edit, LENGTHS[i].0.into(), invalid, FIELD_W + 32.0, super::fields::units_label(self.units), move |s: &mut State| &mut draft(s).lengths[i].edit);
+            labelled_at(c, LENGTHS[i].1, LABEL_W, field, None)
         };
         let percent = |i: usize| {
             let invalid = fault.is_some_and(|f| f.field == PERCENTS[i].0);
@@ -233,7 +246,7 @@ mod tests {
 
     #[test]
     fn a_schematic_format_length_that_is_not_a_length_is_an_error_not_zero() {
-        let mut draft = Draft::load(&json!({}));
+        let mut draft = Draft::load(&json!({}), EdaUnits::Mils);
         for length in &mut draft.lengths {
             length.edit = TextEdit::new("10");
         }

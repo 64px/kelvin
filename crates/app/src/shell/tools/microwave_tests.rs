@@ -62,10 +62,12 @@ fn a_microwave_footprint_follows_the_cursor_a_click_places_it_and_the_form_asks_
     assert!(matches!(s.tools.active, Some(Active::Move(_))), "the gap follows the cursor");
     let point = s.ui.pointer.unwrap_or([600.0, 400.0]);
     edit::moved(&mut s, [point[0] + 80.0, point[1] + 40.0], Mods::default());
+    let carried = edit::carried_offset(&s).expect("the inspector follows the carried gap");
     edit::commit(&mut s);
     let placed = footprints(&s);
     assert_eq!(placed.len(), before + 1, "the click places the gap once");
     let gap = placed.last().unwrap();
+    assert_eq!(carried, s.display_origin_transforms().to_display_rel([f64::from(gap.pos.x), f64::from(gap.pos.y)]));
     assert_ne!((gap.pos.x, gap.pos.y), (0, 0), "the gap is where the click put it");
     assert!(s.palette.form.as_ref().is_some_and(|form| form.name == "board.add_microwave_gap"), "the form asks for the next gap");
     assert!(s.tools.active.is_none());

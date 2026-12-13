@@ -7,10 +7,10 @@ pub mod presets;
 pub mod viewports;
 
 use kelvin_render::pcb::HighContrastMode;
-use rune::{Color, Cursor, El, ScrollSpec, col, el, icon, row, spacer, text};
-use rune_kit::glyphs;
+use rune::{Color, Cursor, El, col, el, icon, row, spacer, text};
+use rune_kit::{Checkbox, glyphs};
 
-use super::chrome::{RowState, caps, face, glide, hovered, icon_button, panel, row_state, swap, weighted};
+use super::chrome::{RowState, caps, disabled_with, face, glide, hovered, icon_button, panel, row_state, swap, weighted};
 use super::keymap::Action;
 use super::model::{LayerId, LayerRow};
 use super::{List, State, icons};
@@ -57,7 +57,7 @@ fn layer_row(s: &State, l: &LayerRow, index: usize, hovered: bool) -> El {
     let ink = if l.visible { c.ink } else { c.ink_muted };
     let show_opacity = hovered || l.opacity != 100;
     let eye = el().key(format!("eye{}", id.0))
-        .size(24.0, 24.0)
+        .size(space::FIELD_H, space::FIELD_H)
         .center()
         .radius(radius::TIP)
         .cursor(Cursor::Pointer)
@@ -101,7 +101,7 @@ fn layer_row(s: &State, l: &LayerRow, index: usize, hovered: bool) -> El {
         .child(weighted(&l.name, ty::LABEL, ty::LABEL_STRONG, active, ink))
         .child(spacer())
         .child(
-            text(format!("{}%", l.opacity))
+            text(format!("{}%", l.opacity)).help(format!("{}% opacity", l.opacity))
                 .font(ty::FIGURE)
                 .color(c.ink)
                 .opacity(if show_opacity { 1.0 } else { 0.0 })
@@ -127,15 +127,18 @@ pub fn disclosure(s: &State, key: &str, title: &str, count: Option<usize>, open:
         .on_press(toggle)
         .child(text(title.to_owned()).font(ty::LABEL).color(c.ink_muted))
         .child(spacer())
-        .children(count.map(|n| text(n.to_string()).font(ty::FIGURE).color(c.ink)))
+        .children(count.map(|n| {
+            let what = if key == "technical" { "technical layers".into() } else { title.to_lowercase() };
+            text(n.to_string()).font(ty::FIGURE).color(c.ink).help(format!("{n} {what}"))
+        }))
         .child(el().size(28.0, 24.0).center().child(icon(&glyphs::CHEVRON_DOWN, 16.0).color(c.ink_muted).rotate(if open { 0.0 } else { -std::f32::consts::FRAC_PI_2 }).rotate_motion(motion::FAST)))
 }
 
-fn choice(s: &State, key: &str, labels: [(&'static str, &'static str); 3], chosen: usize, pick: fn(&mut State, usize)) -> El {
+pub fn choice(s: &State, key: &str, labels: &[(&'static str, &'static str)], chosen: usize, pick: fn(&mut State, usize)) -> El {
     let c = &s.theme.c;
     let cell = CHOICE_W / labels.len() as f32;
     let mark = el().key(format!("{key}-mark")).pin(Some(chosen as f32 * cell + 2.0), Some(2.0), None, Some(2.0)).w(cell - 4.0).radius(radius::ROW - 2.0).fill(c.active).motion(motion::AT_ONCE);
-    let cells = labels.into_iter().enumerate().map(|(i, (label, tip))| {
+    let cells = labels.iter().enumerate().map(|(i, &(label, tip))| {
         el().key(format!("{key}-{i}"))
             .w(cell)
             .h_full()
@@ -153,15 +156,9 @@ fn choice(s: &State, key: &str, labels: [(&'static str, &'static str); 3], chose
 
 pub fn check_row(s: &State, key: &str, label: &str, on: bool, keys: Vec<String>, press: fn(&mut State)) -> El {
     let c = &s.theme.c;
-    let mark = el().size(14.0, 14.0)
-        .center()
-        .radius(radius::CHECK)
-        .border(1.0, if on { c.ink } else { c.ink_muted })
-        .fill(if on { c.ink } else { Color::TRANSPARENT })
-        .motion(motion::FAST)
-        .child(icon(&glyphs::CHECK_SMALL, 12.0).color(c.panel).opacity(if on { 1.0 } else { 0.0 }).opacity_motion(motion::flip(on)));
     row().key(key.to_owned())
-        .h(space::ROW_H)
+        .min_h(space::ROW_H)
+        .py(4.0)
         .px(8.0)
         .gap(10.0)
         .items_center()
@@ -169,10 +166,32 @@ pub fn check_row(s: &State, key: &str, label: &str, on: bool, keys: Vec<String>,
         .cursor(Cursor::Pointer)
         .hover(c.hover).press(c.pressed)
         .on_press(press)
-        .child(mark)
-        .child(text(label.to_owned()).font(ty::LABEL).color(c.ink))
+        .child(Checkbox::new(on).label(label.to_owned()).on_toggle(press).build(&s.theme.kit).key(format!("{key}-box")))
         .child(spacer())
-        .child(caps(c, &keys))
+        .children((!keys.is_empty()).then(|| caps(c, &keys)))
+}
+
+pub fn radio_row(s: &State, key: &str, label: &str, on: bool, right: &str, enabled: bool, press: fn(&mut State)) -> El {
+    let c = &s.theme.c;
+    let dot = el().size(14.0, 14.0)
+        .center()
+        .radius(radius::FULL)
+        .border(1.0, if on { c.ink } else { c.ink_muted })
+        .child(el().size(6.0, 6.0).radius(radius::FULL).fill(c.ink).opacity(if on { 1.0 } else { 0.0 }).opacity_motion(motion::flip(on)));
+    let row = row().key(key.to_owned())
+        .min_h(space::ROW_H)
+        .px(8.0)
+        .gap(4.0)
+        .items_center()
+        .radius(radius::ROW)
+        .cursor(Cursor::Pointer)
+        .hover(c.hover)
+        .press(c.pressed)
+        .on_press(press)
+        .child(dot)
+        .child(text(label.to_owned()).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0).wrap())
+        .child(text(right.to_owned()).font(ty::FIGURE).color(c.ink_muted).wrap());
+    if enabled { row } else { disabled_with(row, None) }
 }
 
 fn display_options(s: &State) -> Vec<El> {
@@ -228,7 +247,7 @@ fn display_options(s: &State) -> Vec<El> {
         .child(text("Open Theme Folder").font(ty::LABEL).color(c.ink));
     vec![
         label,
-        row().px(8.0).pb(4.0).child(choice(s, "inactive", modes, chosen, |s, i| {
+        row().px(8.0).pb(4.0).child(choice(s, "inactive", &modes, chosen, |s, i| {
             s.appearance.high_contrast = appearance::mode_from_index(i as i64);
             s.show_appearance();
         })),
@@ -346,7 +365,7 @@ pub fn view(s: &State, room: f32) -> El {
         Tab::Nets => "nets-tab",
     }).px(4.0).pb(4.0).preserve_focus_on_press(s.appearance.tab != Tab::Nets).child(body);
     let whole_rows = ((room - 4.0) / space::ROW_H).floor().max(1.0) * space::ROW_H + 4.0;
-    let list = if tall { list.max_h(whole_rows).scroll(ScrollSpec { stick_bottom: false }) } else { list };
+    let list = if tall { crate::shell::chrome::scrolled(list.max_h(whole_rows)) } else { list };
     let list = if menu { list.on_secondary_press(|s: &mut State, at, _| layer_menu::open(s, [at.x, at.y])) } else { list };
     panel(c)
         .key("layers")

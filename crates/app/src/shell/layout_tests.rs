@@ -192,6 +192,9 @@ fn the_dock_sizes_clamp_and_give_way_to_the_canvas() {
     clamped.inspector_w = 10.0;
     assert_eq!(at(&clamped, 1440.0, 900.0), Resolved { sidebar: 200.0, inspector: 240.0, dock: 0.0 });
     let mut tall_bottom = open_bottom;
+    tall_bottom.bottom_h = 492.0;
+    assert_eq!(at(&tall_bottom, 960.0, 600.0).dock, 282.0, "the expanded routing panel must leave 240 points of canvas");
+    assert_eq!(at(&tall_bottom, 1440.0, 900.0).dock, 492.0, "restoring the window recovers the requested height");
     tall_bottom.bottom_h = 9999.0;
     let resolved = at(&tall_bottom, 1440.0, 900.0);
     assert!((resolved.dock - 493.2).abs() < 0.01, "the bottom dock clamps to 60% of the height left: {}", resolved.dock);
@@ -249,6 +252,29 @@ fn a_keyboard_toggle_does_not_animate_and_a_pointer_toggle_does() {
     assert_eq!(at_start, 244.0, "a pointer toggle starts at the old width");
     assert!(at_mid > 0.0 && at_mid < 244.0, "halfway through, the width is strictly between: {at_mid}");
     assert_eq!(at_end, 0.0, "a pointer toggle ends at the new width");
+}
+
+#[test]
+fn a_closing_sidebar_slides_out_whole_and_leaves_the_menu_clear() {
+    let mut rt = open_pic(WIDTH, 900.0);
+    let open = rect_of(&rt, "sidebar-body")[2];
+    rt.update(|s: &mut State, _| {
+        s.set_view(View::Board);
+        super::dock::toggle(s, Side::Left, Via::Pointer);
+    });
+    frames(&mut rt, 8);
+    let [panel_x, _, panel_w, _] = rect_of(&rt, "sidebar");
+    let [body_x, _, body_w, _] = rect_of(&rt, "sidebar-body");
+    assert!(panel_w > 0.0 && panel_w < 60.0, "the sidebar is most of the way shut: {panel_w}");
+    assert_eq!(body_w, open, "the content keeps its width");
+    assert!((body_x + body_w - (panel_x + panel_w)).abs() <= 0.5, "the content leaves with the edge: it ends at {} and the panel at {}", body_x + body_w, panel_x + panel_w);
+    let [menu_x, _, menu_w, _] = rect_of(&rt, "menu-bar");
+    let [toggle_x, _, toggle_w, _] = rect_of(&rt, "bar-sidebar");
+    let [title_x, ..] = rect_of(&rt, "project-title");
+    if !cfg!(target_os = "macos") {
+        assert!(toggle_x >= menu_x + menu_w, "the toggle starts at {toggle_x} and the Menu button ends at {}", menu_x + menu_w);
+    }
+    assert!(title_x >= toggle_x + toggle_w, "the title starts at {title_x} and the toggle ends at {}", toggle_x + toggle_w);
 }
 
 #[test]

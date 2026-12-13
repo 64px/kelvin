@@ -8,15 +8,18 @@ use crate::dialogs::session_only;
 use crate::update_notice::{remember_in, section};
 use rune::{ChordKey, KeyPlatform, Keybind};
 
-use super::{Action, Preset, kicad_chord};
+use super::{Action, Keymap, Preset, kicad_chord};
+
+const SETTINGS_SECTION: &str = "keymap";
+const PRESET_KEY: &str = "preset";
 
 pub const MAC_RESERVED: &[&str] = &[
     "mod+h", "mod+m", "mod+w", "mod+q", "mod+space", "ctrl+space", "mod+tab", "mod+backquote", "mod+shift+3", "mod+shift+4",
     "mod+shift+5", "mod+f5", "mod+ctrl+f", "mod+comma",
 ];
 
-pub fn mod_name() -> &'static str {
-    if KeyPlatform::current() == KeyPlatform::Mac { "Cmd" } else { "Ctrl" }
+pub const fn mod_name() -> &'static str {
+    if matches!(KeyPlatform::current(), KeyPlatform::Mac) { "Cmd" } else { "Ctrl" }
 }
 
 pub fn needs_fn(chord: &rune::Chord) -> bool {
@@ -27,8 +30,8 @@ pub fn needs_fn(chord: &rune::Chord) -> bool {
     }
 }
 
-pub fn alt_name() -> &'static str {
-    if KeyPlatform::current() == KeyPlatform::Mac { "Option" } else { "Alt" }
+pub const fn alt_name() -> &'static str {
+    if matches!(KeyPlatform::current(), KeyPlatform::Mac) { "Option" } else { "Alt" }
 }
 
 pub(super) fn mac_keys(action: Action, keys: Keybind) -> Keybind {
@@ -75,7 +78,7 @@ pub fn session_settings_dir() -> Option<PathBuf> {
 }
 
 pub(super) fn saved_preset_in(dir: &Path) -> Preset {
-    let saved = section(dir, super::SETTINGS_SECTION).get(super::PRESET_KEY).cloned();
+    let saved = section(dir, SETTINGS_SECTION).get(PRESET_KEY).cloned();
     match saved {
         Some(Value::String(key)) => Preset::from_key(key.as_str()),
         Some(_) => Preset::Kelvin,
@@ -85,6 +88,21 @@ pub(super) fn saved_preset_in(dir: &Path) -> Preset {
 }
 
 pub(super) fn save_preset_in(dir: &Path, preset: Preset) {
-    remember_in(dir, super::SETTINGS_SECTION, super::PRESET_KEY, json!(preset.key()));
+    remember_in(dir, SETTINGS_SECTION, PRESET_KEY, json!(preset.key()));
 }
 
+
+impl crate::State {
+    pub fn use_keymap(&mut self, preset: Preset) {
+        self.use_keymap_in(preset, session_settings_dir().as_deref());
+    }
+
+    pub(in crate::shell) fn use_keymap_in(&mut self, preset: Preset, dir: Option<&Path>) {
+        if let Some(dir) = dir {
+            save_preset_in(dir, preset);
+            self.keymap = Keymap::in_settings_dir(preset, Some(dir));
+        } else {
+            self.keymap = Keymap::new(preset);
+        }
+    }
+}

@@ -30,7 +30,23 @@ impl State {
             Maintenance::ClearDialogState => self.reset_dont_show_again("All dialogs reset to defaults."),
             Maintenance::ResetAll => panel(self).confirm_reset = true,
             Maintenance::DetectPython => self.preferences_detect_python(),
-            Maintenance::BrowsePython => {}
+            Maintenance::BrowsePython | Maintenance::SaveReport => {}
+            Maintenance::FirstRun => {
+                self.close_preferences();
+                self.show_first_run();
+            }
+            Maintenance::Again => {
+                self.close_preferences();
+                self.open_first_run_again();
+            }
+            Maintenance::RemoveImport if panel(self).can_remove_import => {
+                self.close_preferences();
+                self.open_kicad_import();
+                if self.first_run.is_some() {
+                    self.first_run_remove();
+                }
+            }
+            Maintenance::RemoveImport => {}
         }
     }
 

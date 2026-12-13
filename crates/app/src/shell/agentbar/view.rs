@@ -1,10 +1,11 @@
 use rune::{Cursor, El, Key, ScrollSpec, col, edit_access, el, icon, row, spacer, text, text_input};
-use rune_kit::glyphs;
+use rune_kit::{SegmentedControl, glyphs};
 
 use super::super::State;
 use super::super::agent::presence_dot;
-use super::super::chrome::{Weight, button_caps, caps, surface};
+use super::super::chrome::{Cut, Weight, button_caps, caps, surface};
 use super::super::keymap::Action;
+use super::super::model::AgentMode;
 use super::super::open::Opening;
 use super::store::{Outcome, Turn};
 use super::{choose_next, close, new_conversation, shown_path, submit};
@@ -34,7 +35,7 @@ pub fn review_transcript_h(s: &State) -> f32 {
 }
 
 fn on_key(s: &mut State, ev: &rune::KeyEvent, tx: &mut rune::Tx) -> bool {
-    let passed = s.keymap.actions(ev, tx, s.area()).into_iter().find(|action| matches!(action, Action::AcceptProposal | Action::RejectProposal | Action::StopAgent | Action::AgentBar));
+    let passed = s.keymap.actions(ev, tx, s.area()).into_iter().find(|action| matches!(action, Action::AcceptProposal | Action::RejectProposal | Action::StopAgent | Action::AgentBar | Action::KeepAgentRun | Action::UndoAgentRun));
     if let Some(action) = passed {
         tx.instant();
         s.run(action);
@@ -61,7 +62,7 @@ fn elapsed(secs: u32) -> String {
 
 fn step_row(c: &Colors, key: String, words: &str, current: bool) -> El {
     let mark = if current { el().w(14.0).h(16.0).items_center().justify_center().child(presence_dot(c, true)) } else { el().w(14.0).h(16.0).items_center().justify_center().child(icon(&glyphs::CHECK_SMALL, 14.0).color(c.ink_muted)) };
-    row().key(key).gap(8.0).items_center().child(mark).child(text(words.to_owned()).font(ty::MONO).color(c.ink_muted).max_lines(1).truncate().shrink())
+    row().key(key).gap(8.0).items_center().child(mark).child(Cut::Tail.text(words.to_owned()).font(ty::MONO).color(c.ink_muted).max_lines(1).shrink())
 }
 
 fn waiting_row(s: &State, k: usize) -> El {
@@ -76,7 +77,7 @@ fn waiting_row(s: &State, k: usize) -> El {
         .radius(radius::CONTROL)
         .fill(c.accent_wash)
         .child(icon(&glyphs::SPARKLE, 14.0).color(c.accent))
-        .child(text(if stale { "The proposal no longer applies" } else { "The proposal is on the canvas above" }).font(ty::LABEL_STRONG).color(c.ink).max_lines(1).truncate().shrink())
+        .child(Cut::Tail.text(if stale { "The proposal no longer applies" } else { "The proposal is on the canvas above" }).font(ty::LABEL_STRONG).color(c.ink).max_lines(1).shrink())
         .child(spacer())
         .child(button(s, "agent-reject", if stale { "Dismiss" } else { "Reject" }, Action::RejectProposal, false))
         .children((!stale).then(|| button(s, "agent-accept", "Accept", Action::AcceptProposal, false)))
@@ -101,7 +102,7 @@ fn turn_view(s: &State, k: usize, turn: &Turn, last: bool) -> El {
         .gap(6.0)
         .child(row().gap(8.0).items_start().child(text("You").font(ty::LABEL_STRONG).color(c.ink_muted).w(SPEAKER).min_w(SPEAKER).pt(2.0)).child(text(turn.prompt.clone()).font(ty::BODY_MEDIUM).color(c.ink).max_lines(4).shrink()))
         .children((!turn.steps.is_empty()).then(|| steps.pl(INDENT)))
-        .children(answer.map(|answer| row().gap(8.0).items_start().child(text(turn.agent.clone()).font(ty::LABEL_STRONG).color(c.ink_muted).max_lines(1).truncate().w(SPEAKER).min_w(SPEAKER).pt(2.0)).child(answer.shrink())))
+        .children(answer.map(|answer| row().gap(8.0).items_start().child(Cut::Middle.text(turn.agent.clone()).font(ty::LABEL_STRONG).color(c.ink_muted).max_lines(1).w(SPEAKER).min_w(SPEAKER).pt(2.0)).child(answer.shrink())))
 }
 
 fn chip(s: &State) -> El {
@@ -134,6 +135,33 @@ fn chip(s: &State) -> El {
 
 fn button(s: &State, key: &str, label: &str, action: Action, primary: bool) -> El {
     button_caps(&s.theme.kit, &s.theme.c, key, label, s.keymap.caps(action), Weight::of(primary)).on_press(move |s: &mut State| s.run(action))
+}
+
+fn settings_row(s: &State) -> El {
+    let c = &s.theme.c;
+    let selected = match s.doc.agent.mode {
+        AgentMode::Review => 0,
+        AgentMode::ApplyThenReview => 1,
+    };
+    let segments = SegmentedControl::new(&["Review each change", "Apply, review at the end"], Some(selected))
+        .fit()
+        .label("Agent changes")
+        .on_pick(|s: &mut State, i, tx| {
+            if tx.by_keys() {
+                tx.instant();
+            }
+            super::set_mode(s, if i == 0 { AgentMode::Review } else { AgentMode::ApplyThenReview });
+        })
+        .build(&s.theme.kit)
+        .key("agent-mode");
+    row().key("agent-settings")
+        .px(space::DIALOG_PAD)
+        .py(space::ROW_PAD)
+        .gap(space::ROW_PAD)
+        .items_center()
+        .child(segments)
+        .child(spacer())
+        .child(text(format!("Level: {}", s.agent_bar.level.name())).font(ty::LABEL).color(c.ink_muted).help("The level an agent session runs at, set when it starts"))
 }
 
 fn input_row(s: &State) -> El {
@@ -190,9 +218,10 @@ fn no_agent(s: &State) -> El {
     let c = &s.theme.c;
     let config = s.agent_bar.home.as_ref().map(|home| shown_path(&home.config)).unwrap_or_default();
     card("agent-none")
-        .child(text("No agent found on this computer").font(ty::BODY_STRONG).color(c.ink))
-        .child(text("Kelvin hands your request to Claude Code, Codex or Droid when one is installed, or to an agent you list in").font(ty::BODY).color(c.ink_muted).max_lines(3))
+        .child(text("No agent found on this computer.").font(ty::BODY_STRONG).color(c.ink))
+        .child(text("Kelvin works without one. To use the bar, install Claude Code, Codex or Droid, or list another agent in the file below.").font(ty::BODY).color(c.ink_muted).max_lines(3))
         .child(text(config).font(ty::MONO).color(c.ink).max_lines(3))
+        .children(s.agent_bar.problem.as_deref().filter(|why| *why == super::agents::CODEX_UNFENCED_ON_WINDOWS).map(|why| text(why.to_owned()).font(ty::BODY).color(c.ink_muted).wrap()))
         .child(
             row().pt(6.0)
                 .gap(6.0)
@@ -213,9 +242,29 @@ fn no_agent(s: &State) -> El {
                         .child(text("Look again").font(ty::LABEL_STRONG).color(c.ink))
                         .on_press(|s: &mut State| s.agent_bar.scan()),
                 )
+                .child(button(s, "agent-connect-outside", "Connect agents outside Kelvin", Action::ConnectAgentOutside, false))
                 .child(spacer())
                 .child(close_hint(c)),
         )
+}
+
+const SUGGESTIONS: [&str; 3] = [
+    "Review this board and list the three biggest risks.",
+    "Check the power nets and tell me what looks wrong.",
+    "Try an edit: add a ground pour on the bottom layer.",
+];
+
+fn suggestions(c: &Colors) -> El {
+    col().px(space::ROW_PAD).pb(space::ROW_PAD).children(SUGGESTIONS.into_iter().enumerate().map(|(at, prompt)| {
+        let label = if at == 2 { format!("{prompt} This arrives as a proposal you accept or reject.") } else { prompt.to_owned() };
+        row().key(format!("agent-suggestion-{at}")).min_h(space::ROW_H).px(space::ROW_PAD).items_center()
+            .radius(radius::ROW).hover(c.hover).press(c.pressed).cursor(Cursor::Pointer).focusable(true).role("button").label(label.clone())
+            .child(text(label).font(ty::LABEL).color(c.ink_muted).wrap())
+            .on_press(move |s: &mut State| {
+                s.agent_bar.edit = rune::TextEdit::new(prompt);
+                s.agent_bar.edit.focused = true;
+            })
+    }))
 }
 
 fn transcript(s: &State, waiting: bool) -> El {
@@ -259,7 +308,7 @@ fn transcript(s: &State, waiting: bool) -> El {
 
 pub fn view(s: &State) -> Option<El> {
     let bar = &s.agent_bar;
-    if !bar.open {
+    if !bar.open || (!s.ui.ai && s.first_run.is_none()) {
         return None;
     }
     let c = &s.theme.c;
@@ -267,7 +316,7 @@ pub fn view(s: &State) -> Option<El> {
     let project = s.engine.is_some() || s.first_run.is_some();
     let waiting = super::waiting(s);
     let talked = project && !turns.is_empty();
-    let problem = bar.problem.as_ref().filter(|_| project).map(|problem| row().key("agent-problem").px(space::DIALOG_PAD).py(8.0).gap(8.0).items_start().child(icon(&glyphs::CIRCLE_X, 14.0).color(c.warning)).child(text(problem.clone()).font(ty::LABEL).color(c.ink).max_lines(3).shrink()));
+    let problem = bar.problem.as_ref().filter(|why| project && (why.as_str() != super::agents::CODEX_UNFENCED_ON_WINDOWS || !bar.agents.is_empty())).map(|problem| row().key("agent-problem").px(space::DIALOG_PAD).py(8.0).gap(8.0).items_start().child(icon(&glyphs::CIRCLE_X, 14.0).color(c.warning)).child(text(problem.clone()).font(ty::LABEL).color(c.ink).max_lines(3).shrink()));
     let (body, card) = match (project, bar.agents.is_empty()) {
         (false, _) => (no_project(s), true),
         (true, true) => (no_agent(s), true),
@@ -282,11 +331,13 @@ pub fn view(s: &State) -> Option<El> {
         .transition(motion::at_once())
         .role("dialog")
         .label("Ask an agent")
-        .children(talked.then(|| transcript(s, waiting)))
+        .children((talked && s.agents.run_card.is_none()).then(|| transcript(s, waiting)))
         .children(waiting.then(|| col().key("agent-waiting").px(WAITING_PAD).py(WAITING_PAD).child(waiting_row(s, turns.len().saturating_sub(1)))))
         .children(talked.then(|| el().h(1.0).mx(space::ROW_PAD).fill(c.rule)))
         .children(problem)
-        .child(body);
+        .children((project && !waiting && s.agents.run_card.is_none()).then(|| settings_row(s)))
+        .child(body)
+        .children((!bar.sent && s.agents.run_card.is_none() && !card && !talked && !waiting).then(|| suggestions(c)));
     if card {
         panel = panel.on_key(|s: &mut State, ev: &rune::KeyEvent, tx: &mut rune::Tx| {
             let closes = ev.key == Key::Escape;

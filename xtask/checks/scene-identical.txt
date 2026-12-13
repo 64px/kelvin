@@ -1,2 +1,1 @@
 # scenes<TAB>package<TAB>reason; one line per group of identical pictures that no alias covers. Shrink-only: delete a line when its group stops being identical.
-intro start-wizard	U0b	seeds land in U0b

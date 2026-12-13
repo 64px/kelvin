@@ -161,3 +161,29 @@ fn a_mixed_edit_is_one_undo_step() {
     assert_eq!(widths(&engine, &ids), before);
     assert!(!engine.can_undo());
 }
+
+#[test]
+fn a_field_missing_on_the_third_footprint_is_not_a_mixed_edit() {
+    use kelvin_engine::pcb::text::FieldId;
+    use super::PropValue;
+    let s = crate::test_ref::pic_board();
+    let mut board = s.engine.as_ref().unwrap().design().pcb().clone();
+    for (i, footprint) in board.footprints.iter_mut().take(3).enumerate() {
+        let mut field = footprint.field(FieldId::Value).clone();
+        field.id = FieldId::User;
+        field.name = "Supplier code".into();
+        field.text.base.text = format!("S{i}");
+        footprint.fields.push(field);
+        if i < 2 {
+            let mut field = footprint.fields.last().unwrap().clone();
+            field.name = "Partial code".into();
+            footprint.fields.push(field);
+        }
+    }
+    let ids = board.footprints.iter().take(3).map(|fp| fp.uuid).collect();
+    let items = props::board_items(&board, &ids);
+    let groups = props::groups(&items, 3, Some(&board), None);
+    let fields = &groups.iter().find(|group| group.title == "Fields").unwrap().props;
+    assert_eq!(fields.iter().find(|p| p.name == "Supplier code").unwrap().value, PropValue::Mixed);
+    assert!(fields.iter().all(|p| p.name != "Partial code"));
+}

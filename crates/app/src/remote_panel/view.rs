@@ -5,7 +5,7 @@ use super::{Phase, REGION, RemotePanel, TITLE};
 use crate::remote_symbols::{host_of, title_of};
 use crate::shell::chrome::{face, icon_button, panel};
 use crate::shell::{State, View, icons};
-use crate::theme::{Colors, radius, space, text as ty};
+use crate::theme::{Colors, space, text as ty};
 
 
 fn header(p: &RemotePanel, c: &Colors) -> El {
@@ -54,9 +54,19 @@ fn body(p: &RemotePanel, c: &Colors) -> El {
         Phase::Idle => message(c, &format!("Browse {}", title_of(entry)), "The page of the provider loads in this panel when you choose Show page. Nothing is sent before.").child(
             Button::new("Show page").variant(ButtonVariant::Submit).control_size(ControlSize::Regular).on_press(|s: &mut State| s.remote_panel_show()).build(&p.kit).key("remote-show"),
         ),
-        Phase::Preparing => message(c, &format!("Contacting {}", host_of(&entry.metadata_url)), "Loading the details of the provider."),
+        Phase::Preparing => {
+            let cancel = Button::new("Cancel").variant(ButtonVariant::Ghost).control_size(ControlSize::Regular).on_press(|s: &mut State| s.remote_panel_cancel()).build(&p.kit).key("remote-preparing-cancel");
+            col()
+                .grow(1.0)
+                .px(16.0)
+                .pt(16.0)
+                .gap(8.0)
+                .items_start()
+                .child(crate::shell::progress::progress_row(c, &format!("Contacting {}", host_of(&entry.metadata_url)), None, None, p.preparing_since.map(|started| started.elapsed()), Some(cancel)))
+                .child(text("Loading the details of the provider.").font(ty::LABEL).color(c.ink_muted).wrap())
+        }
         Phase::Showing => {
-            let placeholder = (!p.web).then(|| col().grow(1.0).center().child(text("The provider page shows here.").font(ty::LABEL).color(c.ink_muted)));
+            let placeholder = (!p.web).then(|| col().grow(1.0).center().child(text(format!("Showing the {} page.", title_of(entry))).font(ty::LABEL).color(c.ink_muted)));
             el().key(REGION).grow(1.0).w_full().children(placeholder)
         }
     }

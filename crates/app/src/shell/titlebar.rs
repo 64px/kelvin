@@ -1,6 +1,6 @@
 use rune::{Color, Cursor, Cx, El, el, icon, row, text};
 
-use super::chrome::{disabled_with, icon_button};
+use super::chrome::{Cut, disabled_with, icon_button};
 use super::frame::{BAR_H, Frame};
 use super::keymap::{Action, alt_name};
 use super::model::Severity;
@@ -11,7 +11,7 @@ use crate::theme::{Colors, motion, radius, size, space, step, text as ty};
 
 const ITEM_Y: f32 = (BAR_H - space::ROW_H) / 2.0;
 const GAP: f32 = 8.0;
-const NARROW: f32 = 1100.0;
+pub(super) const NARROW: f32 = 1100.0;
 const TITLE_MIN: f32 = 96.0;
 const TITLE_UNMEASURED: f32 = 160.0;
 const RIGHT_UNMEASURED: f32 = 400.0;
@@ -116,7 +116,7 @@ fn title_button(s: &State, room: f32) -> El {
             tx.instant();
             project_menu::toggle(s);
         })
-        .child(text(name).font(ty::BODY_STRONG).color(c.ink).truncate_middle().min_w(0.0).shrink())
+        .child(Cut::Middle.text(name).font(ty::BODY_STRONG).color(c.ink).min_w(0.0).shrink())
         .child(chevron)
         .children(edited.then(|| text("Edited").font(ty::BODY).color(c.ink_muted)));
     if list.len() > 1 {
@@ -288,8 +288,8 @@ pub fn view(s: &State, cx: &Cx<State>, frame: &Frame) -> El {
     let editing = !s.manager.shown;
     let home = s.manager.shown && s.engine.is_none();
     let local = |x: f32| x - frame.bar_x();
-    let toggle_x = if frame.sidebar > 0.0 { frame.sidebar - OPEN_TOGGLE_INSET } else { lead_start(cx) };
-    let title_x = if frame.sidebar > 0.0 { frame.sidebar + 12.0 } else if editing { toggle_x + TOGGLE_BESIDE_TITLE } else { bare_title_x(cx, !home) };
+    let toggle_x = (frame.sidebar - OPEN_TOGGLE_INSET).max(lead_start(cx));
+    let title_x = if editing { (frame.sidebar + 12.0).max(toggle_x + TOGGLE_BESIDE_TITLE) } else if frame.sidebar > 0.0 { frame.sidebar + 12.0 } else { bare_title_x(cx, !home) };
     let right_w = cx.layout_size("bar-right").map_or(RIGHT_UNMEASURED, |[w, _]| w);
     let switch_end = window_w - space::EDGE - right_w - GAP;
     let switch_w = if switch_end - title_x - TITLE_MIN - GAP < hud::SWITCH_W { hud::ICON_SWITCH_W } else { hud::SWITCH_W };

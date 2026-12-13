@@ -82,12 +82,21 @@ impl State {
     }
 
     pub(crate) fn save(&mut self) -> bool {
-        if self.save_after_the_backup(|s| {
-            s.save();
+        self.save_from(super::project_less_save::editor(self))
+    }
+
+    pub(crate) fn request_save(&mut self, editor: Editor) {
+        super::project_less_save::save_then(self, editor, move |s| {
+            s.save_from(editor);
+        });
+    }
+
+    fn save_from(&mut self, editor: Editor) -> bool {
+        if self.save_after_the_backup(move |s| {
+            s.save_from(editor);
         }) {
             return true;
         }
-        let editor = super::project_less_save::editor(self);
         if let Some(saving) = self.saving.as_mut().filter(|saving| saving.writing.as_ref().is_some_and(|writing| !writing.is_finished())) {
             saving.again = Some(editor);
             self.say(super::feedback::Kind::Info, "Saving", "Kelvin saves again as soon as the running save ends.");

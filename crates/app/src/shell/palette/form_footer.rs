@@ -14,8 +14,12 @@ fn matching_count(n: usize) -> String {
 }
 
 fn missing_words(form: &Form, names: &[String]) -> String {
+    if form.dialog.is_some_and(|dialog| dialog.command == "lib_symbol.create") && names.iter().map(String::as_str).eq(["Symbol name"]) {
+        return "Enter a name to enable Create symbol.".to_owned();
+    }
     match (&form.export, names) {
         (_, []) => "Fill the required fields.".to_owned(),
+        (Some(_), [_]) if form.name == "pcb.plot" && form.ticks("layers").iter().all(|(_, on)| !on) => "Select at least one layer.".to_owned(),
         (Some(_), [one]) => format!("Enter the {}.", one.to_lowercase()),
         (Some(export), _) => format!("Fill {} to {}.", names.join(", "), export.verb().to_lowercase()),
         (None, _) => format!("Fill {}.", names.join(", ")),
@@ -37,6 +41,9 @@ pub(in crate::shell) fn primary_of(form: &Form, running: bool, risky: bool) -> P
         None => ("dialog-apply".to_owned(), form.export.as_ref().map_or(if form.title.is_empty() { "Apply" } else { form.title }, |export| if finished { "Close" } else if running { "Working" } else { export.verb() })),
     };
     let label = label.to_owned();
+    if label == "Close" && form.dialog.is_some_and(|d| d.default.is_some()) {
+        return Primary::Ready { key, label, press: enter };
+    }
     let reason = match &form.outcome {
         _ if form.applying => Some("Applying\u{2026}".to_owned()),
         Outcome::Missing(names) => Some(missing_words(form, names)),
@@ -65,6 +72,7 @@ fn footer_words(s: &State, form: &Form) -> Option<String> {
         }
         Outcome::Preview(_) if form.import.as_ref().is_some_and(|draft| draft.imports_graphics()) => Some(form_import::summary(form)),
         Outcome::Preview(_) if form.creating.is_some() => Some(creating_summary(form)),
+        Outcome::Preview(_) if form.dialog.is_some_and(|dialog| dialog.command == "footprint.wizard") => None,
         Outcome::Preview(_) if form.dialog.is_some_and(|dialog| dialog.command == "clipboard.paste") => None,
         Outcome::Preview(_) if form.dialog.is_some_and(|dialog| dialog.selection || closes_unchanged(dialog.apply)) && form.ids.len() <= 1 => None,
         Outcome::Preview(diff) => Some(summary(diff, form.changed)),
@@ -79,6 +87,19 @@ pub(super) fn footer(s: &State, form: &Form) -> Footer {
     let running = form_export::is_running(&s.palette.exports, form);
     let finished = form.export.as_ref().is_some_and(|export| export.log.is_some());
     let mut extra = Vec::new();
+    if s.palette.import_step.is_some() {
+        extra.push(Action::new("import-back", "Back", |s: &mut State, _tx| {
+            crate::shell::import::step_back(s);
+        }));
+    }
+    if form.name == "pcb.plot" && !finished && !running {
+        let drc = Action::new("plot-run-drc", "Run DRC…", |s, _| {
+            close(s);
+            s.run_drc();
+        });
+        extra.push(if s.checks.running.is_some() { drc.disabled("A check is running.") } else { drc });
+        extra.push(Action::new("plot-generate-drill", "Drill files…", |s, _| super::super::plot_board::generate_drill_files(s)));
+    }
     if let Some(dialog) = form.dialog {
         for (i, button) in dialog.buttons.iter().enumerate().filter(|&(i, _)| dialog.default != Some(i)) {
             let press = button.press;
@@ -100,7 +121,8 @@ pub(super) fn footer(s: &State, form: &Form) -> Footer {
             extra.push(Action::new("dialog-apply", dialog.apply, |s: &mut State, _| apply(s)));
         }
     }
-    let cancel: Option<(&'static str, fn(&mut State))> = (form.dialog.is_some() || !finished).then_some((if running { "Close" } else { "Cancel" }, close));
+    let close_only = form.dialog.is_some_and(|dialog| dialog.default.is_some_and(|i| dialog.buttons[i].label == "Close"));
+    let cancel: Option<(&'static str, fn(&mut State))> = (!close_only && s.palette.import_step.is_none() && (form.dialog.is_some() || !finished)).then_some((if running { "Close" } else { "Cancel" }, close));
     let risk = form.export.as_ref().and_then(|export| export.spec.job).and_then(|job| job.extras).and_then(|extras| (extras.risk)(s));
     let primary = primary_of(form, running, risk.is_some());
     let summary = if matches!(primary, Primary::Risky { .. }) { risk } else { footer_words(s, form) };

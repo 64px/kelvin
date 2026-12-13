@@ -56,35 +56,14 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("zone-fill-jobs", background_jobs::fill_scene),
     ("pf-ux-notices", background_jobs::notices_scene),
     ("nets", stage::nets_scene),
-    ("net-row-colors", |s| {
-        s.set_view(View::Board);
-        s.appearance.tab = layers_panel::appearance::Tab::Nets;
-        let nets: Vec<i32> = s.doc.nets.iter().filter(|net| !net.name.is_empty()).map(|net| net.code).take(8).collect();
-        for (code, css) in nets.iter().zip(["rgb(230, 60, 60)", "rgb(60, 120, 240)", "rgb(60, 200, 120)", "rgb(240, 180, 40)"]) {
-            s.set_net_color(*code, css);
-        }
-        if let Some(power) = layers_panel::nets::class_names(s).iter().position(|name| name == "POWER") {
-            s.ui.layer_picker = Some(Box::new(inspector::color::Picker::new(kelvin_engine::settings::color4d::Color4d::from_string("rgb(190, 90, 220)"), kelvin_engine::settings::color4d::Color4d::UNSPECIFIED, inspector::color::Host::Class(power))));
-            s.apply_class_color();
-        }
-        s.appearance.net_color_mode = ratsnest::NetColorMode::All;
-        s.refresh_net_colors();
-        if let Some(&code) = nets.get(2) {
-            s.press_net_color(code);
-        }
-    }),
+    ("net-row-colors", stage::net_row_colors),
     ("net-display-options", |s| {
         s.set_view(View::Board);
         s.appearance.tab = layers_panel::appearance::Tab::Nets;
         s.appearance.net_display_open = true;
         layers_panel::nets::pick_ratsnest(s, 1);
     }),
-    ("produce-pcb", |s| confirm::html_message_box(s, "Produce PCB", "Select Manufacturer
-from %s
-Details: %s
-Send project directly
-Sends production files to manufacturer from KiCad
-Produce PCB")),
+    ("produce-pcb", plot_board::scenes::produce),
     ("report-html", crate::report_dialog::scenes::html),
     ("report-book", crate::report_dialog::scenes::book),
     ("layer-menu", |s| {
@@ -123,12 +102,8 @@ Produce PCB")),
     ("palette-empty", |s| s.ui.palette_open = true),
     ("palette-kicad-word", palette::scenes::kicad_word),
     ("palette-key-search", palette::scenes::key_search),
-    ("palette-commands", |s| {
-        s.set_view(View::Schematic);
-        s.ui.palette_open = true;
-        s.ui.query = TextEdit::new(">sheet");
-        s.ui.palette_index = 1;
-    }),
+    ("palette-work-like", palette::scenes::work_like),
+    ("palette-commands", stage::palette_commands),
     ("selection", select_first_component),
     ("edit-grids", |s| s.run(Action::EditGrids)),
     ("grid-menu", |s| palette::menu::open_grid_menu(s, [40.0, 1040.0])),
@@ -136,25 +111,13 @@ Produce PCB")),
     ("parts-offer", |s| chooser_online::scene(s, "C25804", false, false)),
     ("parts-imported", |s| chooser_online::scene(s, "C900001", false, true)),
     ("parts-imported-footprint", |s| chooser_online::scene(s, "C900002", true, true)),
-    ("parts-imported-3d", |s| {
-        chooser_online::scene(s, "C900002", true, true);
-        chooser::show_3d(s, true);
-    }),
+    ("parts-imported-3d", stage::parts_imported_3d),
     ("parts-waiting", chooser_online::waiting_scene),
     ("parts-search", |s| chooser_online::scene(s, "AMS1117-3.3", false, true)),
     ("parts-offline", |s| chooser_online::scene(s, "C7777777", false, true)),
-    ("parts-search-dark", |s| {
-        chooser_online::scene(s, "AMS1117-3.3", false, true);
-        s.show_appearance_of_app(crate::theme::Appearance::Cold);
-    }),
-    ("parts-offline-dark", |s| {
-        chooser_online::scene(s, "C7777777", false, true);
-        s.show_appearance_of_app(crate::theme::Appearance::Cold);
-    }),
-    ("parts-imported-dark", |s| {
-        chooser_online::scene(s, "C900001", false, true);
-        s.show_appearance_of_app(crate::theme::Appearance::Cold);
-    }),
+    ("parts-search-dark", stage::parts_search_dark),
+    ("parts-offline-dark", |s| stage::dark(s, |s| chooser_online::scene(s, "C7777777", false, true))),
+    ("parts-imported-dark", |s| stage::dark(s, |s| chooser_online::scene(s, "C900001", false, true))),
     ("chooser-columns", |s| {
         chooser::scene(s, "resistor", false);
         s.run(Action::SelectLibTreeColumns);
@@ -190,8 +153,8 @@ Produce PCB")),
             form.choose("curved_edges", "yes");
         }
     }),
-    ("zone-properties", |s| zone_scene(s, false)),
-    ("zone-properties-hatched", |s| zone_scene(s, true)),
+    ("zone-properties", |s| stage::zone_scene(s, false)),
+    ("zone-properties-hatched", |s| stage::zone_scene(s, true)),
     ("convert-to-zone", convert_zone_scene),
     ("filter-selection", filter_selection_scene),
     ("schematic-selection-filter", tools::filter::schematic_scene),
@@ -300,10 +263,7 @@ Produce PCB")),
     }),
     ("toast-long-title", |s| s.say(Kind::HiddenEdit { undo: true }, "Update or change footprints from the library", "2 items changed.")),
     ("toast-action", |s| s.say_with_action("Fabrication files written", "12 files in fab/.", ("Open project folder", keymap::Action::BrowseProject))),
-    ("hotkey-feedback", |s| {
-        s.ui.common.input_hotkey_feedback = true;
-        s.run(Action::MagneticSnapAllLayers);
-    }),
+    ("hotkey-feedback", stage::hotkey_feedback),
     ("dialog-applying", palette::form_apply::scene_applying),
     ("zone-manager", |s| {
         overlapping_zones(s);
@@ -433,8 +393,8 @@ Produce PCB")),
         palette::form::check(s);
     }),
     ("board-group-entered", stage::board_group_entered),
-    ("footprint-wizard", |s| footprint_wizard_scene(s, false)),
-    ("footprint-wizard-page-2", |s| footprint_wizard_scene(s, true)),
+    ("footprint-wizard", |s| stage::footprint_wizard_scene(s, false)),
+    ("footprint-wizard-page-2", |s| stage::footprint_wizard_scene(s, true)),
     ("footprint-checker", footprint_editor::scenes::checker),
     ("footprint-checker-chosen", footprint_editor::scenes::checker_chosen),
     ("outset-error", |s| dialog_scene(s, Action::OutsetItems, &[("width", "0")], &["round_to_grid"])),
@@ -532,9 +492,12 @@ Produce PCB")),
     ("find-replace-found", |s| find_replace_scene(s, "BAT43", "found")),
     ("find-replace-done", |s| find_replace_scene(s, "BAT43", "all")),
     ("find-replace-none", |s| find_replace_scene(s, "QQQ", "found")),
-    ("proposal", propose_move),
+    ("proposal", stage::propose_move),
     ("agent-bar", agentbar::scenes::bar),
     ("agent-bar-empty", agentbar::scenes::empty),
+    ("agent-bar-none", agentbar::scenes::none),
+    ("agent-bar-first-use", agentbar::scenes::first_use),
+    ("agent-offer-toast", agentbar::scenes::offer),
     ("agent-bar-no-project", agentbar::scenes::no_project),
     ("agent-ghost", agentbar::scenes::ghost),
     ("agent-bar-waiting", agentbar::scenes::waiting),
@@ -543,14 +506,14 @@ Produce PCB")),
     ("agent-ghost-removed", agentbar::scenes::removed),
     ("agent-ghost-stale", agentbar::scenes::stale),
     ("agent-ghost-stale-unplaced", agentbar::scenes::stale_before_the_ghost),
-    ("agent-bar-dark", |s| {
-        agentbar::scenes::bar(s);
-        s.show_appearance_of_app(crate::theme::Appearance::Cold);
-    }),
-    ("agent-ghost-dark", |s| {
-        agentbar::scenes::ghost(s);
-        s.show_appearance_of_app(crate::theme::Appearance::Cold);
-    }),
+    ("agent-presence", agentbar::scenes::presence_why),
+    ("agent-run", agentbar::scenes::run_card),
+    ("agent-run-stale", agentbar::scenes::run_card_stale),
+    ("agent-run-split", stage::agent_run_split),
+    ("agent-run-history", stage::agent_run_history),
+    ("agent-run-dark", stage::agent_run_dark),
+    ("agent-bar-dark", stage::agent_bar_dark),
+    ("agent-ghost-dark", stage::agent_ghost_dark),
     ("collapsed", |s| {
         s.ui.hierarchy_open = false;
         s.ui.layers_open = false;
@@ -591,39 +554,25 @@ Produce PCB")),
     ("craft-guides-long", |s| tools::gap_guides_scene(s, 100_250_000, 0, 3.0)),
     ("craft-guides-rows", |s| tools::gap_guides_scene(s, 1_000_000, 1, 24.0)),
     ("craft-rubber", |s| tools::sheet_scene_at(s, [129.54, 129.54], 12.0)),
-    ("move-ratsnest", |s| {
-        s.ui.view = View::Board;
-        s.engine_call(Call { command: "board.delete_items".into(), args: json!({ "tracks": true, "zones": true }) });
-        while s.connecting.is_some() {
-            s.take_connected();
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-        tools::courtyard_scene(s);
-    }),
-    ("move-track-ratsnest", |s| {
-        s.ui.view = View::Board;
-        while s.connecting.is_some() {
-            s.take_connected();
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-        let Some(board) = s.engine.as_ref().map(|e| e.design().pcb()) else { return };
-        let Some((track, from)) = board.tracks.iter().find_map(|track| if let kelvin_engine::pcb::track::BoardTrack::Track(t) = track { (t.net > 0 && t.mid.is_none() && (t.end - t.start).x.abs() > 2_000_000).then_some((t.uuid, t.start)) } else { None }) else { return };
-        let away = from + V2::new(-14_000_000, 10_000_000);
-        s.ui.pcbnew.pcb_display_ratsnest_footprint = true;
-        s.set_selection(std::iter::once(track).collect());
-        s.canvases[BOARD].jump_to(([f64::from(from.x) - 7_000_000.0, f64::from(from.y) + 5_000_000.0], 300.0 / 30_000_000.0));
-        s.ui.pointer = Some(tools::screen(s, from));
-        tools::start_move(s);
-        let target = tools::screen(s, away);
-        tools::moved(s, target, &mut rune::Tx::default());
-    }),
+    ("move-ratsnest", stage::move_ratsnest_scene),
+    ("move-track-ratsnest", stage::move_track_ratsnest_scene),
     ("clarify-highlight", tools::clarify_highlight_scene),
     ("route-tool-idle", |s| tools::route_scene(s, "idle")),
     ("route-tool", |s| tools::route_scene(s, "head")),
     ("route-selected", |s| tools::route_scene(s, "selected")),
-    ("route-autoroute-failed", |s| tools::route_scene(s, "autoroute")),
+    ("route-autoroute-setup", |s| tools::route_scene(s, "autoroute-setup")),
+    ("route-autoroute-setup-pairs", |s| tools::route_scene(s, "autoroute-setup-pairs")),
+    ("route-autoroute-setup-nothing-selected", |s| tools::route_scene(s, "autoroute-setup-nothing")),
+    ("route-autoroute-setup-nets", |s| tools::route_scene(s, "autoroute-setup-nets")),
+    ("route-autoroute-setup-reading", |s| tools::route_scene(s, "autoroute-setup-reading")),
     ("route-autoroute-running", |s| tools::route_scene(s, "autoroute-running")),
     ("route-autoroute-checking", |s| tools::route_scene(s, "autoroute-checking")),
+    ("route-autoroute-stopping", |s| tools::route_scene(s, "autoroute-stopping")),
+    ("route-autoroute-review", |s| tools::route_scene(s, "autoroute-review")),
+    ("route-autoroute-review-open", |s| tools::route_scene(s, "autoroute-review-open")),
+    ("route-autoroute-review-stopped", |s| tools::route_scene(s, "autoroute-review-stopped")),
+    ("route-autoroute-review-shoved", |s| tools::route_scene(s, "autoroute-review-shoved")),
+    ("route-autoroute-open", |s| tools::route_scene(s, "autoroute")),
     ("route-shove", |s| tools::route_scene(s, "shove")),
     ("route-pair", |s| tools::route_scene(s, "pair")),
     ("route-highlight", |s| tools::route_scene(s, "highlight")),
@@ -675,16 +624,7 @@ Produce PCB")),
         s.ui.palette_open = true;
     }),
     ("history-open", |s| history::scene_open(s)),
-    ("paste-carry", |s| {
-        s.ui.view = View::Board;
-        select_footprints(s, &["U1"]);
-        let reference = s.engine.as_ref().and_then(|engine| engine.design().pcb().footprints.iter().find(|footprint| footprint.reference() == "U1").map(|footprint| footprint.pos));
-        if let Some(text) = s.selection_text_at(reference) {
-            s.ui.pointer = Some([900.0, 520.0]);
-            s.paste_text(&text);
-            tools::moved(s, [900.0, 520.0], &mut Tx::default());
-        }
-    }),
+    ("paste-carry", stage::paste_carry),
     ("duplicate-carry", |s| {
         s.ui.view = View::Board;
         select_footprints(s, &["U1"]);
@@ -785,7 +725,7 @@ Produce PCB")),
         s.show_footprint_editor();
         s.open_library_footprint("footprints:TO-92".into(), true);
         let Some(document) = s.footprint_editor.open.clone() else { return };
-        s.engine_call(kelvin_engine::core::Call { command: "board.add_dimension_aligned".into(), args: serde_json::json!({ "document": document, "layer": "F.Fab", "start": [-2_540_000, 0], "end": [2_540_000, 0], "height": 2_800_000 }) });
+        s.engine_call(kelvin_engine::core::Call { command: "board.add_dimension_aligned".into(), args: serde_json::json!({ "document": document, "layer": "F.Fab", "start": [-2_540_000, 0], "end": [2_540_000, 0], "height": 6_000_000 }) });
         let dimension = s.last_added.first().copied();
         s.set_selection(dimension.into_iter().collect());
     }),
@@ -806,6 +746,7 @@ Produce PCB")),
             engine.design().footprint(doc).drawings.iter().find_map(|drawing| if let kelvin_engine::pcb::item::Drawing::Table(table) = drawing { Some(table.uuid) } else { None })
         });
         s.set_selection(table.into_iter().collect());
+        s.zoom_to_area(V2::new(-8_000_000, -8_000_000), V2::new(8_000_000, 9_000_000));
     }),
     ("page-settings-schematic", |s| {
         s.set_view(View::Schematic);
@@ -961,7 +902,7 @@ Produce PCB")),
     ("ds-keywords", |s| drawing_sheet_editor::scene(s, "keywords")),
     ("ds-append", |s| drawing_sheet_editor::scene(s, "append")),
     ("kicad-keys", |s| {
-        s.keymap = Keymap::new(Preset::KiCad);
+        s.keymap = Keymap::new(keymap::Preset::KiCad);
         s.ui.palette_open = true;
         s.ui.query = TextEdit::new(">zoom");
     }),
@@ -985,6 +926,15 @@ Produce PCB")),
     ("checks-inspect-symbol", |s| checks::scene(s, "inspect-symbol")),
     ("checks-inspect-empty", |s| checks::scene(s, "inspect-empty")),
     ("checks-menu", |s| checks::scene(s, "menu")),
+    ("checks-power-flag-menu", |s| checks::scene(s, "power-flag-menu")),
+    ("checks-power-flag-added", |s| checks::scene(s, "power-flag-added")),
+    ("checks-power-flag-left", |s| checks::flag_direction(s, -1, 0)),
+    ("checks-power-flag-right", |s| checks::flag_direction(s, 1, 0)),
+    ("checks-power-flag-up", |s| checks::flag_direction(s, 0, -1)),
+    ("checks-power-flag-down", |s| checks::flag_direction(s, 0, 1)),
+    ("footprint-offer", footprint_offer::scene),
+    ("board_silk_before", |s| checks::silk_scene(s, false)),
+    ("board_silk_after", |s| checks::silk_scene(s, true)),
     ("checks-drc", |s| checks::scene(s, "drc")),
     ("checks-problem", |s| checks::scene(s, "problem")),
     ("checks-drc-selected", |s| checks::scene(s, "drc-selected")),
@@ -1045,6 +995,19 @@ Produce PCB")),
         s.ui.symbol_editor.base.params.appearance_color_theme = "_builtin_classic".into();
         s.rebuild_symbol(true);
     }),
+    ("welcome-newer-kicad", crate::first_run::newer::scene),
+    ("preferences-first-run", crate::preferences::scenes::first_run),
+    ("board-empty", |s| super::stage::empty_scene(s, false)),
+    ("board-empty-with-schematic", |s| super::stage::empty_scene(s, true)),
+    ("chooser-no-results", |s| chooser::scene(s, "xyz-no-library-result", false)),
+    ("ai-off-main", crate::ai_switch::off_scene),
+    ("ai-on-main", |s| {
+        s.ui.palette_open = true;
+        s.ui.query = TextEdit::new("agent");
+    }),
+    ("ai-off-preferences", crate::ai_switch::preferences_scene),
+    ("ai-turn-off-confirm", crate::ai_switch::confirm_scene),
+    ("preferences-agents", crate::connect_agents::scene),
     ("preferences-symbol-colors", crate::preferences::scenes::symbol_colors),
     ("preferences-theme-files", crate::preferences::scenes::theme_files),
     ("new-symbol", |s| {
@@ -1258,28 +1221,14 @@ Produce PCB")),
         setup_page(s, Action::SchematicSetup, "Field Name Templates");
         crate::setup::scene_field_names_space(s);
     }),
-    ("appearance-dark", |s| {
-        s.ui.view = View::Board;
-        s.show_appearance_of_app(crate::theme::Appearance::Cold);
-    }),
-    ("appearance-dark-sheet", |s| {
-        s.set_view(View::Schematic);
-        s.show_appearance_of_app(crate::theme::Appearance::Cold);
-    }),
-    ("appearance-dark-dialog", |s| {
-        crate::board_statistics::scenes::open(s);
-        s.show_appearance_of_app(crate::theme::Appearance::Cold);
-    }),
-    ("appearance-dark-3d", |s| {
-        s.run(Action::View3d);
-        s.show_appearance_of_app(crate::theme::Appearance::Cold);
-    }),
-    ("welcome-dark", |s| {
-        crate::project_manager::welcome::scene(s);
-        s.show_appearance_of_app(crate::theme::Appearance::Cold);
-    }),
+    ("appearance-dark", |s| stage::dark(s, |s| s.ui.view = View::Board)),
+    ("appearance-dark-sheet", |s| stage::dark(s, |s| s.set_view(View::Schematic))),
+    ("appearance-dark-dialog", |s| stage::dark(s, crate::board_statistics::scenes::open)),
+    ("appearance-dark-3d", |s| stage::dark(s, |s| { s.run(Action::View3d); })),
+    ("welcome-dark", |s| stage::dark(s, crate::project_manager::welcome::scene)),
     ("welcome", crate::project_manager::welcome::scene),
-    ("welcome-first-run", crate::project_manager::welcome::scene),
+    ("welcome-first-run", crate::project_manager::welcome::scene_first_run),
+    ("welcome-first-run-bare", crate::project_manager::welcome::scene_bare),
     ("manager", |s| crate::project_manager::scene(s, "manager")),
     ("manager-jobset-unsaved", |s| crate::project_manager::scene(s, "jobset-unsaved")),
     ("manager-files", |s| crate::project_manager::scene(s, "files")),
@@ -1300,6 +1249,8 @@ Produce PCB")),
     ("manager-template", |s| crate::project_manager::scene(s, "template")),
     ("manager-template-recent", |s| crate::project_manager::scene(s, "template-recent")),
     ("manager-template-search", |s| crate::project_manager::scene(s, "template-search")),
+    ("manager-new-fab", |s| crate::project_manager::scene(s, "new-fab")),
+    ("manager-new-fab-user", |s| crate::project_manager::scene(s, "new-fab-user")),
     ("manager-calculator", |s| crate::project_manager::scene(s, "calculator")),
     ("manager-vcs-menu", |s| crate::project_manager::scene(s, "vcs-menu")),
     ("manager-clone", |s| crate::project_manager::scene(s, "clone")),
@@ -1307,7 +1258,7 @@ Produce PCB")),
     ("manager-clone-local", |s| crate::project_manager::scene(s, "clone-local")),
     ("manager-clone-error", |s| crate::project_manager::scene(s, "clone-error")),
     ("checks-sheet", |s| checks::scene(s, "sheet")),
-    ("gerber-empty", |s| s.ui.view = View::Gerber),
+    ("gerber-empty", stage::gerber_empty),
     ("collect-3d-models", |s| s.run(Action::CollectModels)),
     ("sheet-markers", |s| {
         s.set_view(View::Schematic);
@@ -1401,10 +1352,8 @@ Produce PCB")),
         sheets::scene_inside(s, true);
         s.probe_to(V2::new(350_000, 650_000), V2::new(1_250_000, 1_350_000), false);
     }),
-    ("sch-table-properties", |s| {
-        sheets::scene_inside(s, true);
-        s.item_action(model::ItemAction::TableProperties);
-    }),
+    ("sch-table-properties-syntax-help", |s| stage::sch_table_properties(s, true)),
+    ("sch-table-properties", |s| stage::sch_table_properties(s, false)),
     ("table-cell-selected-notes", |s| {
         sheets::scene_inside(s, true);
     }),
@@ -1805,6 +1754,7 @@ Produce PCB")),
     ("symbol-libraries-error", crate::library_tables::scenes::error),
     ("symbol-libraries-bad-row", crate::library_tables::scenes::bad_row),
     ("symbol-libraries-migrate", crate::library_tables::scenes::migrate),
+    ("symbol-library-options", crate::library_tables::scenes::symbol_options),
     ("footprint-library-options", crate::library_tables::scenes::options),
     ("symbol-libraries-nested", crate::library_tables::scenes::nested),
     ("symbol-libraries-filter", crate::library_tables::scenes::filter),
@@ -1831,7 +1781,7 @@ Produce PCB")),
     ("embedded-files", crate::embedded_files::scenes::open),
     ("embedded-files-error", crate::embedded_files::scenes::error),
     ("database-settings", crate::database_settings::scenes::open),
-    ("database-settings-unreachable", crate::database_settings::scenes::unreachable),
+    ("database-settings-unreachable", stage::database_settings_unreachable),
     ("footprint-embedded-files", crate::embedded_files::scenes::footprint),
     ("board-statistics-options", crate::board_statistics::scenes::options),
     ("image-converter", crate::image_converter::scenes::open),
@@ -1844,7 +1794,7 @@ Produce PCB")),
     ("pcm-progress", crate::pcm_dialog::scenes::progress),
     ("pcm-progress-failed", crate::pcm_dialog::scenes::progress_failed),
     ("pcm-progress-download", crate::pcm_dialog::scenes::progress_download),
-    ("pcm-repositories", crate::pcm_dialog::scenes::repositories),
+    ("pcm-repositories", stage::pcm_repositories),
     ("destination-folder", crate::destination_dialog::scenes::folder),
     ("destination-archive", crate::destination_dialog::scenes::archive),
     ("destination-relative", crate::destination_dialog::scenes::relative),
@@ -1862,6 +1812,7 @@ Produce PCB")),
     ("remote-panel-showing", crate::remote_panel::scenes::showing),
     ("remote-panel-preparing", crate::remote_panel::scenes::preparing),
     ("remote-panel-failed", crate::remote_panel::scenes::failed),
+    ("first-run-intro", crate::first_run::scenes::intro),
     ("first-run-1", crate::first_run::scenes::kicad),
     ("first-run-1-choose-parts", crate::first_run::scenes::choose_parts),
     ("first-run-1-two-versions", crate::first_run::scenes::two_versions),
@@ -1871,15 +1822,22 @@ Produce PCB")),
     ("first-run-3", crate::first_run::scenes::board_list),
     ("first-run-3-second-board", crate::first_run::scenes::second_board),
     ("first-run-failed-part", crate::first_run::scenes::failed_part),
-    ("start-wizard", crate::start_wizard::scenes::welcome),
-    ("start-wizard-kicad", crate::start_wizard::scenes::kicad),
-    ("start-wizard-kicad-none", crate::start_wizard::scenes::kicad_none),
-    ("start-wizard-agents", crate::start_wizard::scenes::agents),
-    ("start-wizard-agents-connected", crate::start_wizard::scenes::agents_connected),
-    ("start-wizard-agents-files", crate::start_wizard::scenes::agents_files),
-    ("start-wizard-start", crate::start_wizard::scenes::start),
-    ("start-wizard-cancel", crate::start_wizard::scenes::asking),
-    ("intro", crate::start_wizard::scenes::intro),
+    ("first-run-2-no-agent-found", crate::first_run::scenes::no_agent_found),
+    ("first-run-2-replaces-entry", crate::first_run::scenes::replaces_entry),
+    ("first-run-3-no-board", crate::first_run::scenes::no_board),
+    ("first-run-opened", crate::first_run::scenes::opened),
+    ("first-run-opened-receipt", crate::first_run::scenes::opened_receipt),
+    ("first-run-checks-receipt", crate::first_run::scenes::checks_receipt),
+    ("open-slow", |s| super::stage::slow_scene(s, 3.0)),
+    ("open-slower", |s| super::stage::slow_scene(s, 12.0)),
+    ("open-old-format-notice", crate::receipt::old_format_scene),
+    ("first-run-opened-no-ai", crate::first_run::scenes::opened_no_ai),
+    ("first-run-none", crate::first_run::scenes::none),
+    ("first-run-none-installed", crate::first_run::scenes::none_installed),
+    ("first-run-unreadable", crate::first_run::scenes::unreadable),
+    ("first-run-too-new", crate::first_run::scenes::too_new),
+    ("first-run-again", crate::first_run::scenes::again),
+    ("first-run-report", crate::first_run::scenes::report),
     ("support-prompt", crate::support::scene),
     ("remote-symbols", crate::remote_symbols::scenes::open),
     ("remote-symbols-empty", crate::remote_symbols::scenes::empty),
@@ -2120,10 +2078,10 @@ Produce PCB")),
     ("footprint-cleanup-graphics", crate::fp_fields::scenes::cleanup),
     ("footprint-edit-text-graphics", crate::fp_fields::scenes::edit_text_graphics),
     ("repeat-multichannel-layout", repeat_layout_scene),
-    ("paste-special", paste_special_scene),
+    ("paste-special", stage::paste_special),
     ("generate-multichannel-rule-areas", generate_rule_areas_scene),
-    ("board-footprint-fields", |s| board_fields_scene(s, false)),
-    ("board-footprint-fields-edited", |s| board_fields_scene(s, true)),
+    ("board-footprint-fields", |s| stage::board_fields_scene(s, false)),
+    ("board-footprint-fields-edited", |s| stage::board_fields_scene(s, true)),
     ("footprint-fields-edited", crate::fp_fields::scenes::edited),
     ("footprint-fields-layers", crate::fp_fields::scenes::layers),
     ("footprint-fields-orientation", crate::fp_fields::scenes::orientations),
@@ -2166,26 +2124,14 @@ Produce PCB")),
     ("symbol-de-morgan", |s| symbol_editor::scene(s, "de-morgan")),
     ("symbol-derived", |s| symbol_editor::scene(s, "derived")),
     ("symbol-many-pins", |s| symbol_editor::scene(s, "many-pins")),
-    ("footprint-pad-place", |s| {
-        footprint_editor::scene(s, "open");
-        tools::pad_scene(s, "place");
-    }),
-    ("footprint-pad-renumber-dialog", |s| {
-        footprint_editor::scene(s, "open");
-        tools::pad_scene(s, "dialog");
-    }),
-    ("footprint-pad-renumber", |s| {
-        footprint_editor::scene(s, "open");
-        tools::pad_scene(s, "renumber");
-    }),
+    ("footprint-pad-place", |s| stage::pad(s, "place")),
+    ("footprint-pad-renumber-dialog", |s| stage::pad(s, "dialog")),
+    ("footprint-pad-renumber", |s| stage::pad(s, "renumber")),
     ("route-settings", |s| tools::route_settings_scene(s, "walkaround")),
     ("route-settings-shove", |s| tools::route_settings_scene(s, "shove")),
     ("route-pair-dimensions", tools::pair_dimensions_scene),
-    ("footprint-pad-edit", |s| {
-        footprint_editor::scene(s, "open");
-        tools::pad_scene(s, "edit");
-    }),
-    ("footprint-anchor", |s| { footprint_editor::scene(s, "open"); tools::pad_scene(s, "anchor"); }),
+    ("footprint-pad-edit", |s| stage::pad(s, "edit")),
+    ("footprint-anchor", |s| stage::pad(s, "anchor")),
     ("footprint-edit-library", |s| footprint_editor::scene(s, "edit-library")),
     ("footprint-pad-inspector", |s| footprint_editor::scene(s, "pad-selected")),
     ("footprint-pad-form", |s| { footprint_editor::scene(s, "pad-selected"); s.item_action(model::ItemAction::PadProperties); }),

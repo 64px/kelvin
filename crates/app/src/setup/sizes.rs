@@ -6,7 +6,7 @@ use rune::{El, col, row, text};
 use rune_kit::{Button, ButtonVariant, IconButton, IconButtonVariant, Kit};
 use serde_json::{Value, json};
 
-use super::fields::{INPUT_W, Length, input, optional, units_label};
+use super::fields::{INPUT_W, Length, unit_input, optional, units_label};
 use super::{Body, Fault, body_mut};
 use crate::shell::{State, icons};
 use crate::theme::text as ty;
@@ -29,6 +29,10 @@ fn draft(s: &mut State) -> &mut Draft {
 }
 
 impl Draft {
+    pub(super) fn labels(&self) -> Vec<&str> {
+        GRIDS.iter().flat_map(|(_, title, columns)| std::iter::once(*title).chain(columns.iter().map(|(_, label)| *label))).collect()
+    }
+
     pub fn load(value: &Value, units: EdaUnits) -> Draft {
         let grids = GRIDS.map(|(arg, _, columns)| {
             value[arg]
@@ -81,7 +85,7 @@ impl Draft {
     pub fn view(&self, s: &State, k: &Kit, fault: Option<&Fault>, units: EdaUnits) -> El {
         let c = &s.theme.c;
         let sections = GRIDS.iter().enumerate().map(|(g, (arg, title, columns))| {
-            let header = row().gap(8.0).children(columns.iter().map(|(_, name)| text(format!("{name} ({})", units_label(units))).font(ty::MICRO).color(c.ink_muted).w(INPUT_W)));
+            let header = row().gap(8.0).children(columns.iter().map(|(_, name)| text(*name).font(ty::MICRO).color(c.ink_muted).w(INPUT_W)));
             let rows = self.grids[g].iter().enumerate().map(move |(r, cells)| {
                 row()
                     .key(format!("{arg}-{r}"))
@@ -90,7 +94,7 @@ impl Draft {
                     .children(cells.iter().enumerate().map(|(col_index, cell)| {
                         let field = format!("{arg}[{r}].{}", columns[col_index].0);
                         let invalid = fault.is_some_and(|f| f.field == field);
-                        input(k, &cell.edit, field, invalid, INPUT_W, move |s: &mut State| &mut draft(s).grids[g][r][col_index].edit)
+                        unit_input(k, &cell.edit, field, invalid, INPUT_W, units_label(units), move |s: &mut State| &mut draft(s).grids[g][r][col_index].edit)
                     }))
                     .child(
                         IconButton::new(&icons::REMOVE)

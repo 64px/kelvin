@@ -8,15 +8,19 @@ use kelvin_engine::library::{LibraryKind, LibraryManager};
 use kelvin_engine::sch::lib_symbol::{PowerKind, str_num_cmp_ignore_case};
 use kelvin_engine::sch::screen::SchItem;
 use kelvin_render::library::{board_preview, footprint_preview, schematic_preview, symbol_preview};
-use rune::{Cursor, El, Key, ScrollSpec, TextEdit, col, edit_access, el, icon, row, spacer, text, text_input};
-use rune_kit::{Button, ButtonVariant, Checkbox, glyphs};
+use rune::{Cursor, El, Key, TextEdit, col, edit_access, el, icon, row, spacer, text, text_input};
+use rune_kit::{Button, ButtonVariant, ControlSize, glyphs};
 use serde_json::json;
 
 use super::palette::form::sheet_of;
 use super::{PREVIEW, PREVIEW_FOOTPRINT, State, View, feedback::Kind, tools};
 use kelvin_app::canvas::CANVAS_MARK;
-use crate::theme::{kit, motion, radius, schematic::sheet_colors, space, text as ty};
+use crate::theme::{motion, radius, schematic::sheet_colors, space, text as ty};
 
+mod footer;
+
+mod scenes;
+pub use scenes::{blocks_scene, browse_scene, make_blocks, place_scene, scene, tree_scene, units_scene};
 const FILTER: &str = "chooser-filter";
 const LIMIT: usize = 40;
 const SHOWN: usize = 9;
@@ -44,7 +48,7 @@ pub struct Chooser {
     pub for_field: Option<&'static str>,
     pub tab3d: bool,
     pub expanded: Vec<String>,
-    pub columns: Option<super::chooser_columns::ColumnsForm>,
+    pub columns_open: bool,
     pub keep: bool,
     pub all_units: bool,
     pub symbol_status: String,
@@ -52,6 +56,7 @@ pub struct Chooser {
     pub footprint_drawn: bool,
     pub units_open: Vec<String>,
     pub online: super::chooser_online::Online,
+    pub at: Option<[f32; 2]>,
     previewed: Option<(String, i32, bool)>,
     preview_due: u8,
 }
@@ -70,7 +75,7 @@ pub struct Unfold {
 impl Chooser {
     fn new(power: bool) -> Chooser {
         let start = if power { "power " } else { "" };
-        Chooser { filter: TextEdit::new(start), hits: Vec::new(), total: 0, cursor: 0, power, unfold: None, blocks: None, footprint: String::new(), drawn: false, footprints: false, for_field: None, tab3d: false, expanded: Vec::new(), columns: None, keep: false, all_units: true, symbol_status: String::new(), footprint_status: "", footprint_drawn: false, units_open: Vec::new(), online: Default::default(), previewed: None, preview_due: 0 }
+        Chooser { filter: TextEdit::new(start), hits: Vec::new(), total: 0, cursor: 0, power, unfold: None, blocks: None, footprint: String::new(), drawn: false, footprints: false, for_field: None, tab3d: false, expanded: Vec::new(), columns_open: false, keep: false, all_units: true, symbol_status: String::new(), footprint_status: "", footprint_drawn: false, units_open: Vec::new(), online: Default::default(), at: None, previewed: None, preview_due: 0 }
     }
 
     pub fn hit(&self) -> Option<&SearchHit> {
@@ -98,12 +103,16 @@ impl Chooser {
     }
 }
 
+fn show(s: &mut State, chooser: Chooser) {
+    s.chooser = Some(Chooser { at: s.ui.pointer_window, ..chooser });
+}
+
 pub fn open(s: &mut State, power: bool) {
     if s.ui.view != View::Schematic || s.engine.is_none() {
         return;
     }
     tools::selection_tool(s);
-    s.chooser = Some(Chooser::new(power));
+    show(s, Chooser::new(power));
     check_libraries(s, LibraryKind::Symbol);
     search_again(s);
 }
@@ -112,9 +121,7 @@ pub fn open_footprints(s: &mut State) {
     if s.ui.view != View::Board || s.engine.is_none() {
         return;
     }
-    let mut chooser = Chooser::new(false);
-    chooser.footprints = true;
-    s.chooser = Some(chooser);
+    show(s, Chooser { footprints: true, ..Chooser::new(false) });
     check_libraries(s, LibraryKind::Footprint);
     search_again(s);
 }
@@ -123,10 +130,7 @@ pub fn open_for_field(s: &mut State, field: &'static str) {
     if s.engine.is_none() {
         return;
     }
-    let mut chooser = Chooser::new(false);
-    chooser.footprints = true;
-    chooser.for_field = Some(field);
-    s.chooser = Some(chooser);
+    show(s, Chooser { footprints: true, for_field: Some(field), ..Chooser::new(false) });
     check_libraries(s, LibraryKind::Footprint);
     search_again(s);
 }
@@ -153,15 +157,8 @@ pub fn open_blocks(s: &mut State, sheet: bool) {
             pins: 0,
         })
         .collect();
-    if pool.is_empty() {
-        let (held, saved) = if on_board { ("a layout", "the board") } else { ("a schematic", "a sheet") };
-        s.say(Kind::Refusal { near: None }, "No design blocks", format!("No design block library holds a block with {held}. Save {saved} as a design block first."));
-        return;
-    }
     tools::selection_tool(s);
-    let mut chooser = Chooser::new(false);
-    chooser.blocks = Some(Blocks { sheet, pool });
-    s.chooser = Some(chooser);
+    show(s, Chooser { blocks: Some(Blocks { sheet, pool }), ..Chooser::new(false) });
     search_again(s);
 }
 
@@ -205,9 +202,7 @@ pub fn open_unfold(s: &mut State) {
         return;
     }
     tools::selection_tool(s);
-    let mut chooser = Chooser::new(false);
-    chooser.unfold = Some(Unfold { bus, at, members });
-    s.chooser = Some(chooser);
+    show(s, Chooser { unfold: Some(Unfold { bus, at, members }), ..Chooser::new(false) });
     search_again(s);
 }
 
@@ -695,11 +690,11 @@ fn rows(s: &State, chooser: &Chooser, body_max: f32) -> El {
             .on_press(move |s: &mut State| pick(s, Some(i)));
         let base = if chooser.browsing() { base.on_secondary_press(|s: &mut State, at, _| super::palette::menu::open_tree_menu(s, [at.x, at.y], None, None)) } else { base };
         if header {
-            return base.cursor(Cursor::Default).child(el().grow(1.0).min_w(0.0).child(text(hit.name.clone()).font(ty::LABEL_STRONG).color(c.ink_muted).truncate()));
+            return base.cursor(Cursor::Default).child(el().grow(1.0).min_w(0.0).child(super::chrome::Cut::Middle.text(hit.name.clone()).font(ty::LABEL_STRONG).color(c.ink_muted)));
         }
         if library {
             let chevron = icon(if hit.pins == 1 { &glyphs::CHEVRON_DOWN } else { &glyphs::CARET_RIGHT }, 12.0).color(c.ink_muted);
-            return base.child(chevron).child(el().grow(1.0).min_w(0.0).child(text(hit.name.clone()).font(ty::LABEL_STRONG).color(c.ink).truncate()));
+            return base.child(chevron).child(el().grow(1.0).min_w(0.0).child(super::chrome::Cut::Middle.text(hit.name.clone()).font(ty::LABEL_STRONG).color(c.ink)));
         }
         let units = if chooser.symbols() { s.engine.as_ref().map_or(0, |engine| units_of(engine.libraries(), hit)) } else { 0 };
         let lead = chooser.symbols().then(|| {
@@ -725,7 +720,7 @@ fn rows(s: &State, chooser: &Chooser, body_max: f32) -> El {
         base.pl(if member || chooser.grouped() { 28.0 } else { 8.0 })
             .children(lead)
             .child(el().w(if chooser.unfold.is_some() { 130.0 } else { 200.0 }).child(marked_name(&hit.name, &chooser.filter.text, c).font(if lit { ty::LABEL_STRONG } else { ty::LABEL }).truncate_middle().help_when_truncated(hit.name.clone())))
-            .child(el().grow(1.0).min_w(0.0).child(text(if chooser.unfold.is_some() || (with_description && (member || !chooser.browsing())) { described(hit, repeated.contains(hit.name.as_str())) } else if member { String::new() } else { hit.library.clone() }).font(ty::LABEL).color(c.ink_muted).truncate()))
+            .child(el().grow(1.0).min_w(0.0).child(super::chrome::Cut::Tail.text(if chooser.unfold.is_some() || (with_description && (member || !chooser.browsing())) { described(hit, repeated.contains(hit.name.as_str())) } else if member { String::new() } else { hit.library.clone() }).font(ty::LABEL).color(c.ink_muted)))
             .children(count)
     });
     let header = header_on.then(|| {
@@ -769,18 +764,6 @@ pub(super) fn marks(name: &str, filter: &str) -> Vec<(usize, usize)> {
 fn marked_name(name: &str, filter: &str, c: &crate::theme::Colors) -> El {
     let spans = marks(name, filter).into_iter().map(|(start, end)| rune::Span { start: start as u32, end: end as u32, color: Some(c.accent), ..rune::Span::default() }).collect();
     rune::rich(name.to_owned(), spans).font(ty::LABEL).color(c.ink)
-}
-
-fn buttons(s: &State, chooser: &Chooser) -> El {
-    let k = kit(&s.theme.c);
-    let keep = Checkbox::new(chooser.keep).label("Place repeated copies").on_toggle(|s: &mut State| flip(s, true)).build(&k).key("chooser-keep").help("Keep the symbol selected for subsequent clicks.");
-    let units = Checkbox::new(chooser.all_units).label("Place all units").on_toggle(|s: &mut State| flip(s, false)).build(&k).key("chooser-all-units").help("Sequentially place all units of the symbol.");
-    let cancel = Button::new("Cancel").variant(ButtonVariant::Neutral).on_press(|s: &mut State| close(s)).build(&k).key("chooser-cancel");
-    let online = super::chooser_online::action(chooser);
-    let (label, enabled) = online.unwrap_or(("OK", chooser.hit().is_some_and(|hit| !hit.lib_id.is_empty())));
-    let help = if online.is_some() { "Wait for LCSC, or press Esc to cancel." } else { "Choose a symbol in the list first." };
-    let ok = Button::new(label).variant(ButtonVariant::Submit).disabled(!enabled).help(help).on_press(|s: &mut State| pick(s, None)).build(&k).key("chooser-ok");
-    row().key("chooser-buttons").h(space::CONTROL).px(8.0).gap(24.0).items_center().child(keep).child(units).child(spacer()).child(cancel).child(ok)
 }
 
 pub fn flip(s: &mut State, keep: bool) {
@@ -896,6 +879,7 @@ fn detail(s: &State, chooser: &Chooser) -> El {
         (_, false) if loading(s) => "Loading the libraries: the list completes when they are loaded.".to_owned(),
         (Some(_), _) if chooser.total > SHOWN => format!("{} more match; type to narrow the list.", chooser.total - SHOWN),
         (Some(_), _) => String::new(),
+        (None, true) if chooser.blocks.is_some() => String::new(),
         (None, true) if chooser.footprints => "Type a name, a package such as 0603, or a keyword.".to_owned(),
         (None, true) => "Type a name, a value such as 10k, or a keyword.".to_owned(),
         (None, false) if chooser.online.rows() > 0 && chooser.hits.is_empty() => format!("\u{201c}{filter}\u{201d} is not in your libraries."),
@@ -929,7 +913,7 @@ pub fn view(s: &State, window_h: f32) -> Option<El> {
             }
             Key::Escape => {
                 tx.instant();
-                if s.chooser.as_ref().is_some_and(|chooser| chooser.columns.is_some()) { super::chooser_columns::cancel(s); } else if !super::chooser_online::cancel(s) { close(s); }
+                if !super::chooser_online::cancel(s) { close(s); }
                 true
             }
             _ => false,
@@ -942,31 +926,63 @@ pub fn view(s: &State, window_h: f32) -> Option<El> {
         (None, None, true) => "Choose Power Symbol",
         (None, None, false) => "Choose Symbol",
     };
-    let title = title.to_owned();
     let loaded = chooser.symbols().then(|| {
         let digits = s.engine.as_ref().map_or(0, |engine| engine.libraries().loaded_symbol_count()).to_string();
         text(format!("{} symbols", digits.as_bytes().rchunks(3).rev().map(|group| std::str::from_utf8(group).unwrap_or_default()).collect::<Vec<_>>().join(","))).font(ty::FIGURE).color(c.ink)
     });
     let top = (window_h * 0.14).max(48.0);
-    let (has_field, has_buttons) = (chooser.columns.is_none(), chooser.symbols());
-    let fixed_h = 2.0 * radius::SHEET_INSET + space::CONTROL * (1.0 + f32::from(has_field) + f32::from(has_buttons)) + 6.0 * (1.0 + f32::from(has_field) + f32::from(has_buttons));
+    let block_footer = chooser.blocks.is_some() || chooser.unfold.is_some();
+    let empty = chooser.blocks.is_some() && chooser.hits.is_empty() && chooser.filter.text.trim().is_empty();
+    let fixed_h = 2.0 * radius::SHEET_INSET + (space::CONTROL + 6.0) * (2.0 + f32::from(chooser.symbols() || block_footer))
+        + if empty { ty::LABEL.line_height + 8.0 } else { 0.0 };
     let body_max = (window_h - space::STATUS_H - top - fixed_h).max(0.0);
     let field = row().h(space::CONTROL).px(8.0).gap(8.0).items_center().radius(radius::ROW).fill(c.well).child(icon(&glyphs::SEARCH, 14.0).color(c.ink_muted)).child(input);
+    let window = rune::memo::layout_size("shell").unwrap_or([1440.0, window_h]);
+    let columns = chooser.columns_open.then(|| super::chooser_columns::popover(s, chooser, window));
+    let trigger = super::chooser_columns::configurable(chooser).then(|| {
+        Button::new("Columns").variant(ButtonVariant::Ghost).control_size(ControlSize::Regular)
+            .on_press(super::chooser_columns::open).build(&s.theme.kit).key("chooser-columns-button")
+    });
+    let head = row().h(space::CONTROL).px(8.0).items_center()
+        .child(text(title).font(ty::LABEL_STRONG).color(c.ink)).children(trigger).child(spacer()).children(loaded);
+    if chooser.for_field.is_some() {
+        let trigger = s.palette.form.as_ref().and_then(|form| form.dialog)
+            .and_then(|dialog| dialog.buttons.iter().position(|button| button.label == "Choose Footprint"))
+            .and_then(|index| rune::memo::layout(&format!("dialog-button-{index}")))
+            .or_else(|| rune::memo::layout("dialog-more"))
+            .or_else(|| rune::memo::layout("palette"));
+        let width = WIDTH_WITH_PREVIEW.min(window[0] - 2.0 * space::EDGE);
+        let height = 448.0_f32.min(window[1] - 2.0 * space::EDGE);
+        let room = (height - fixed_h).max(0.0);
+        let [x, y] = super::chooser_columns::placement(trigger, [width, height], window);
+        let panel = col().key("chooser-popover").pin(Some(x), Some(y), None, None)
+            .size(width, height).padding(radius::SHEET_INSET).gap(crate::theme::step::S1H)
+            .fill(c.raised).radius(radius::SHEET).border(0.5, c.edge).shadow(24.0, 64.0, c.shadow)
+            .role("region").label(title).child(head).child(field)
+            .child(row().grow(1.0).min_h(0.0).gap(16.0).items_start()
+                .child(crate::shell::chrome::scrolled(col().grow(1.0).min_w(0.0).max_h(room)).child(rows(s, chooser, room)).child(detail(s, chooser)))
+                .child(crate::shell::chrome::scrolled(col().max_h(room)).child(preview(s, chooser))));
+        return Some(el().key("chooser-popover-layer").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+            .modal(true, close).child(panel).children(columns));
+    }
     let sheet = col()
         .key("chooser")
         .w(if chooser.unfold.is_some() { WIDTH } else { WIDTH_WITH_PREVIEW }).padding(radius::SHEET_INSET).gap(6.0)
         .fill(c.raised).radius(radius::SHEET).border(0.5, c.edge).shadow(24.0, 64.0, c.shadow)
-        .role("dialog").label(title.clone())
-        .child(row().h(space::CONTROL).px(8.0).items_center().child(text(title).font(ty::LABEL_STRONG).color(c.ink)).child(spacer()).children(loaded))
-        .children(chooser.columns.is_none().then_some(field))
-        .child(if let Some(form) = &chooser.columns {
-            row().min_h(BODY_MIN_H).child(super::chooser_columns::view(s, form))
-        } else if chooser.unfold.is_some() {
+        .role("dialog").label(title)
+        .child(head)
+        .child(field)
+        .child(if chooser.unfold.is_some() {
             col().gap(0.0).max_h(body_max).child(rows(s, chooser, body_max)).child(detail(s, chooser))
         } else {
-            row().gap(16.0).items_start().min_h(BODY_MIN_H.min(body_max)).max_h(body_max).child(col().grow(1.0).min_w(0.0).child(rows(s, chooser, body_max)).child(detail(s, chooser))).child(col().max_h(body_max).scroll(ScrollSpec { stick_bottom: false }).child(preview(s, chooser)))
+            row().gap(16.0).items_start().min_h(BODY_MIN_H.min(body_max)).max_h(body_max).child(col().grow(1.0).min_w(0.0).child(rows(s, chooser, body_max)).child(detail(s, chooser))).child(super::chrome::scrolled(col().max_h(body_max)).child(preview(s, chooser)))
         })
-        .children(chooser.symbols().then(|| buttons(s, chooser)));
+        .children(chooser.symbols().then(|| footer::buttons(s, chooser)))
+        .children(block_footer.then(|| footer::block_footer(s, empty)));
+    let body = match chooser.at.zip(rune::memo::layout_size("shell")).map(|(point, window)| super::palette::menu::place_popup([point[0], point[1], point[0], point[1]], [if chooser.unfold.is_some() { WIDTH } else { WIDTH_WITH_PREVIEW }, fixed_h + body_max], None, window)) {
+        Some([x, y]) => el().pin(Some(x), Some(y), None, None).child(sheet),
+        None => el().w_full().pt(top).justify_center().items_start().child(sheet),
+    };
     Some(
         el().key("chooser-scrim")
             .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
@@ -975,61 +991,6 @@ pub fn view(s: &State, window_h: f32) -> Option<El> {
                 tx.instant();
                 close(s);
             })
-            .child(el().w_full().pt(top).justify_center().items_start().child(sheet)),
+            .child(body).children(columns),
     )
 }
-
-pub fn browse_scene(s: &mut State, nickname: &str) {
-    if let Some(chooser) = s.chooser.as_mut() {
-        chooser.filter = TextEdit::new("");
-    }
-    search_again(s);
-    toggle_library(s, nickname);
-    step(s, 3);
-}
-
-pub fn scene(s: &mut State, text: &str, power: bool) {
-    s.set_view(View::Schematic);
-    open(s, power);
-    if let Some(chooser) = s.chooser.as_mut() {
-        chooser.filter = TextEdit::new(text);
-    }
-    search_again(s);
-}
-
-pub fn tree_scene(s: &mut State, nickname: &str) {
-    scene(s, "", false);
-    toggle_library(s, nickname);
-    step(s, 2);
-}
-
-pub fn units_scene(s: &mut State) {
-    scene(s, "LM358", false);
-    toggle_units(s, "Amplifier_Operational:LM358");
-    step(s, 2);
-}
-
-pub fn place_scene(s: &mut State, lib_id: &str, at: (i32, i32)) {
-    s.set_view(View::Schematic);
-    s.ui.pointer = None;
-    tools::start_symbol_place(s, lib_id.to_owned(), false);
-    tools::sheet_draw_scene_cursor(s, at);
-}
-
-pub fn make_blocks(s: &mut State) {
-    s.set_view(View::Schematic);
-    let path = s.engine.as_ref().and_then(|engine| engine.design().schematic().hierarchy.get(1).map(|sheet| sheet.path.as_string()));
-    let Some(path) = path else { return };
-    for (command, args) in [
-        ("design_block.create_library", json!({ "path": "Blocks.kicad_blocks", "description": "Scene blocks", "overwrite": true })),
-        ("design_block.save_sheet", json!({ "sheet": path, "library": "Blocks", "name": "Sockets", "description": "The sockets of the programmer", "keywords": "socket connector", "overwrite": true })),
-    ] {
-        s.engine_call(kelvin_engine::core::Call { command: command.into(), args });
-    }
-}
-
-pub fn blocks_scene(s: &mut State) {
-    make_blocks(s);
-    open_blocks(s, false);
-}
-

@@ -1,3 +1,4 @@
+use crate::shell::chrome::Cut;
 use rune::{Cursor, El, el, icon, row, spacer, text};
 use rune_kit::glyphs;
 
@@ -122,7 +123,7 @@ pub fn entry(s: &State, project: &Project, key: String, height: f32) -> El {
             workspace::show(s, index);
         })
         .child(el().w(16.0).children(project.active.then(|| icon(&glyphs::CHECK, 14.0).color(c.ink))))
-        .child(text(project.title.clone()).font(ty::BODY).color(c.ink).truncate().min_w(0.0).shrink())
+        .child(Cut::Middle.text(project.title.clone()).font(ty::BODY).color(c.ink).min_w(0.0).shrink())
         .children(dot.map(|fill| el().size(size::DOT, size::DOT).radius(radius::FULL).fill(fill).a11y_hidden()))
         .child(spacer())
         .children(project.note.clone().map(|note| text(note).font(ty::FIGURE).color(c.ink_muted)))

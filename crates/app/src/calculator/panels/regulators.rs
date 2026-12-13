@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 pcb_calculator/calculator_panels/panel_regulator.cpp.
 
+use crate::shell::chrome::Cut;
 use kelvin_engine::calc::regulator::{RegulatorType, round_to};
 use kelvin_engine::core::Engine;
 use kelvin_engine::settings::pcb_calculator_settings::PcbCalculatorSettings;
@@ -231,7 +232,7 @@ fn load(form: &mut Form, s: &PcbCalculatorSettings) {
     form.choices[SOLVE] = last;
     form.regulators.set_data_filename(&s.regulators_data_file);
     form.regulators.selected = s.regulators_selected_regulator.clone();
-    if form.regulators.read_data_file() {
+    if !form.regulators.data_filename().is_empty() && form.regulators.read_data_file() {
         select_last(form);
     }
 }
@@ -288,7 +289,7 @@ fn selector(s: &State, calculator: &Calculator, form: &Form) -> El {
     let open = calculator.menu == Some(Menu::Regulator);
     let shown = book.selected_index().map_or("", |index| book.list.list[index].name.as_str());
     let empty = book.list.list.is_empty();
-    row().key("regulator-select")
+    let selector = row().key("regulator-select")
         .min_w(widgets::SELECT_W)
         .h(CONTROL_H)
         .px(8.0)
@@ -296,20 +297,20 @@ fn selector(s: &State, calculator: &Calculator, form: &Form) -> El {
         .items_center()
         .radius(radius::ROW)
         .fill(if open { c.active } else { c.hover })
-        .hover(c.active).press(c.pressed)
-        .cursor(Cursor::Pointer)
-        .motion(motion::FAST)
         .role("combobox")
         .label("Regulator")
-        .on_press(|s: &mut State| {
-            if !calc(s).current().regulators.list.list.is_empty() {
-                calc(s).menu = Some(Menu::Regulator);
-            }
-        })
-        .opacity(if empty { 0.5 } else { 1.0 })
-        .child(text(shown.to_owned()).font(ty::LABEL).color(c.ink).truncate())
+        .child(Cut::Tail.text(shown.to_owned()).font(ty::LABEL).color(c.ink))
         .child(spacer())
-        .child(icon(&glyphs::CHEVRON_DOWN, 12.0).color(c.ink_muted))
+        .child(icon(&glyphs::CHEVRON_DOWN, 12.0).color(c.ink_muted));
+    if empty {
+        selector.disabled(true).help("Load a regulators file first")
+    } else {
+        selector
+            .hover(c.active).press(c.pressed)
+            .cursor(Cursor::Pointer)
+            .motion(motion::FAST)
+            .on_press(|s: &mut State| calc(s).menu = Some(Menu::Regulator))
+    }
 }
 
 fn list_card(s: &State, calculator: &Calculator, form: &Form) -> El {
@@ -353,6 +354,7 @@ fn list_card(s: &State, calculator: &Calculator, form: &Form) -> El {
         .child(widgets::section("Regulator", c))
         .child(file_row)
         .child(choose_row)
+        .children(empty.then(|| text("Load a regulators file first").font(ty::LABEL).color(c.ink_muted)))
         .child(el().h(space::ROW_PAD))
         .child(buttons)
         .children((!message.is_empty()).then(|| text(message).font(ty::LABEL).color(c.warning).wrap().py(6.0)))
@@ -373,16 +375,18 @@ fn view(s: &State, calculator: &Calculator, form: &Form) -> El {
         line = line.child(el().w(CELL_W)).child(cell(s, form, IADJ_TYP)).child(cell(s, form, IADJ_MAX)).child(text("uA".to_owned()).font(ty::LABEL).color(c.ink_muted));
         grid = grid.child(line);
     }
-    let tolerance = row()
-        .h(space::ROW_H)
-        .gap(8.0)
-        .items_center()
-        .child(el().size(14.0, 14.0))
-        .child(widgets::label("Overall tolerance:", "", false, c).w(LABEL_W))
-        .child(cell(s, form, TOLERANCE_MIN))
-        .child(el().w(CELL_W))
-        .child(cell(s, form, TOLERANCE_MAX))
-        .child(text("%".to_owned()).font(ty::LABEL).color(c.ink_muted));
+    let tolerance = (!form.text(TOLERANCE_MIN).is_empty() || !form.text(TOLERANCE_MAX).is_empty()).then(|| {
+        row()
+            .h(space::ROW_H)
+            .gap(8.0)
+            .items_center()
+            .child(el().size(14.0, 14.0))
+            .child(widgets::label("Overall tolerance:", "", false, c).w(LABEL_W))
+            .child(cell(s, form, TOLERANCE_MIN))
+            .child(el().w(CELL_W))
+            .child(cell(s, form, TOLERANCE_MAX))
+            .child(text("%".to_owned()).font(ty::LABEL).color(c.ink_muted))
+    });
     let message = form.note_text(MESSAGE);
     let comment = form.text(COMMENT).to_owned();
     let actions = row()
@@ -393,7 +397,7 @@ fn view(s: &State, calculator: &Calculator, form: &Form) -> El {
     col().gap(space::EDGE * 2.0)
         .child(list_card(s, calculator, form))
         .child(card().child(widgets::rows(s, calculator, form, TOP)))
-        .child(grid.child(tolerance))
+        .child(grid.children(tolerance))
         .child(
             card()
                 .child(widgets::field_row(s, calculator, form, RESISTOR_TOLERANCE, None, None))

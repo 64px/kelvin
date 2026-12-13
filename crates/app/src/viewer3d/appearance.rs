@@ -13,11 +13,11 @@ use kelvin_engine::settings::eda_3d_viewer_settings::{Eda3dViewerSettings, Layer
 use kelvin_engine::settings::layer_id::map_3d_layer_to_pcb_layer;
 use kelvin_engine::settings::json_settings::JsonSettings;
 use kelvin_engine::settings::layer_ids::*;
-use rune::{Align, Cursor, El, Key, ScrollSpec, Side, col, el, icon, row, spacer, text, text_input};
-use rune_kit::glyphs;
+use rune::{Align, Cursor, El, Key, Side, col, el, row, spacer, text, text_input};
+use rune_kit::{RadioItem, glyphs};
 
-use super::{Parts, Viewer3d};
-use crate::shell::chrome::{face, icon_button, panel, swap};
+use super::{Parts, Viewer3d, switcher::preset_label};
+use crate::shell::chrome::{Cut, face, icon_button, panel, swap};
 use crate::shell::inspector::color::{self, Host, Picker};
 use crate::shell::keymap::Action;
 use crate::shell::layers_panel::{check_row, disclosure};
@@ -330,7 +330,7 @@ impl State {
         self.viewer3d.preset_name = rune::TextEdit::new("");
         self.use_preset_3d(&name);
         if !save_settings(&self.viewer3d.cfg) {
-            self.say(Kind::Refusal { near: None }, "3D viewer presets", "The preset could not be written to the settings file.");
+            self.say(Kind::Refusal { near: None }, "Layer preset", "The layer preset could not be written to the settings file.");
         }
     }
 
@@ -349,7 +349,7 @@ impl State {
         });
         self.viewer3d.preset_mru.retain(|used| used != name);
         if !save_settings(&self.viewer3d.cfg) {
-            self.say(Kind::Refusal { near: None }, "3D viewer presets", "The preset could not be removed from the settings file.");
+            self.say(Kind::Refusal { near: None }, "Layer preset", "The layer preset could not be removed from the settings file.");
         }
     }
 
@@ -444,7 +444,7 @@ fn layer_row(s: &State, row_: &Row, adapter: &BoardAdapter, visible: &LayerFlags
         .items_center()
         .radius(radius::ROW)
         .children(swatches.then_some(swatch))
-        .child(el().grow(1.0).min_w(0.0).child(text(label.clone()).font(ty::LABEL).color(if shown || !*eye { c.ink } else { c.ink_muted }).truncate().help(tooltip.clone())))
+        .child(el().grow(1.0).min_w(0.0).help(tooltip.clone()).child(Cut::Tail.text(label).font(ty::LABEL).color(if shown || !*eye { c.ink } else { c.ink_muted })))
         .children(toggle)
 }
 
@@ -453,9 +453,11 @@ fn group(s: &State, key: &str, title: &str, rows: &[Row], open: bool, swatches: 
         .children(open.then(|| col().key(format!("{key}-body")).transition(motion::fade(motion::FAST, motion::FAST_EXIT)).children(rows.iter().map(|row| layer_row(s, row, adapter, visible, colors, swatches)))))
 }
 
-fn preset_row(s: &State, name: &str, label: &str, current: bool, removable: bool) -> El {
+fn preset_row(s: &State, name: &str, current: bool, removable: bool) -> El {
     let c = &s.theme.c;
+    let label = preset_label(name);
     let applied = name.to_owned();
+    let chosen = name.to_owned();
     let removed = name.to_owned();
     row().key(format!("preset3d-{name}"))
         .h(space::ROW_H)
@@ -467,12 +469,11 @@ fn preset_row(s: &State, name: &str, label: &str, current: bool, removable: bool
         .cursor(Cursor::Pointer)
         .hover(c.hover).press(c.pressed)
         .on_press(move |s: &mut State| s.apply_layer_preset_3d(&applied))
-        .child(el().size(16.0, 16.0).child(icon(&glyphs::CHECK_SMALL, 16.0).color(c.ink).opacity(if current { 1.0 } else { 0.0 }).opacity_motion(motion::flip(current))))
-        .child(text(label.to_owned()).font(ty::LABEL).color(c.ink))
+        .child(RadioItem::new(label.to_owned(), current).on_select(move |s: &mut State| s.apply_layer_preset_3d(&chosen)).build(&s.theme.kit).key(format!("preset3d-{name}-box")))
         .child(spacer())
         .children(removable.then(|| {
             icon_button(c, format!("preset3d-delete-{name}"), &glyphs::CLOSE, 24.0, false)
-                .help(format!("Delete preset {name}"))
+                .help(format!("Delete layer preset {name}"))
                 .on_press(move |s: &mut State| s.delete_layer_preset_3d(&removed))
         }))
 }
@@ -482,14 +483,14 @@ fn save_row(s: &State) -> El {
     let name = s.viewer3d.preset_name.text.trim().to_owned();
     let exists = s.viewer3d.cfg.find_preset(&name).is_some();
     let label = match (name.is_empty(), exists) {
-        (true, _) => "Save preset".to_owned(),
+        (true, _) => "Save layer preset".to_owned(),
         (false, true) => format!("Overwrite {name}"),
         (false, false) => format!("Save {name}"),
     };
     let input = text_input(&s.viewer3d.preset_name, ty::LABEL).color(c.ink)
         .key("preset3d-name")
-        .label("Preset name")
-        .placeholder("Preset name", c.ink_muted.alpha(0.7))
+        .label("Layer preset name")
+        .placeholder("Layer preset name", c.ink_muted.alpha(0.7))
         .single_line()
         .grow(1.0)
         .min_w(0.0)
@@ -525,32 +526,24 @@ fn save_row(s: &State) -> El {
                 .role("button")
                 .label(label.clone())
                 .on_press(|s: &mut State| s.save_layer_preset_3d())
-                .child(text(label).font(ty::LABEL_STRONG).color(if name.is_empty() { c.ink_muted } else { c.ink })),
+                .child(text(label.clone()).font(ty::LABEL_STRONG).color(if name.is_empty() { c.ink_muted } else { c.ink }).truncate().help_when_truncated(label)),
         )
 }
 
 fn presets(s: &State, adapter: &BoardAdapter) -> El {
     let current = adapter.cfg.current_layer_preset.as_str();
-    let user = adapter.cfg.layer_presets.0.iter().map(|preset| preset_row(s, &preset.name, &preset.name, current == preset.name, true));
+    let user = adapter.cfg.layer_presets.0.iter().map(|preset| preset_row(s, &preset.name, current == preset.name, true));
     let open = s.viewer3d.presets_open;
-    let shown = if current == FOLLOW_PCB {
-        "Follow PCB editor"
-    } else if current == FOLLOW_PLOT_SETTINGS {
-        "Follow plot settings"
-    } else if current.is_empty() {
-        "Custom"
-    } else {
-        current
-    };
-    let header = disclosure(s, "presets3d", "Presets", None, open, |s| s.viewer3d.presets_open = !s.viewer3d.presets_open);
-    let value = row().px(8.0).pb(2.0).child(text(shown.to_owned()).font(ty::LABEL).color(s.theme.c.ink_muted));
+    let shown = if current.is_empty() { "Custom" } else { preset_label(current) };
+    let header = disclosure(s, "presets3d", "Layer preset", None, open, |s| s.viewer3d.presets_open = !s.viewer3d.presets_open);
+    let value = row().px(8.0).pb(2.0).child(text(shown.to_owned()).font(ty::LABEL).color(s.theme.c.ink).shrink().truncate().help_when_truncated(shown.to_owned()));
     col().child(header)
         .children((!open).then_some(value))
         .children(open.then(|| {
             col().key("presets3d-body")
                 .transition(motion::fade(motion::FAST, motion::FAST_EXIT))
-                .child(preset_row(s, FOLLOW_PCB, "Follow PCB editor", current == FOLLOW_PCB, false))
-                .child(preset_row(s, FOLLOW_PLOT_SETTINGS, "Follow plot settings", current == FOLLOW_PLOT_SETTINGS, false))
+                .child(preset_row(s, FOLLOW_PCB, current == FOLLOW_PCB, false))
+                .child(preset_row(s, FOLLOW_PLOT_SETTINGS, current == FOLLOW_PLOT_SETTINGS, false))
                 .children(user)
                 .child(save_row(s))
         }))
@@ -582,18 +575,13 @@ pub fn view(s: &State, room: f32) -> Option<El> {
     let visible = adapter.visible_layers();
     let colors = colors_as_drawn(adapter);
     let groups = groups(adapter);
-    let header = row()
-        .h(space::CONTROL)
-        .pl(12.0)
-        .pr(4.0)
-        .items_center()
-        .child(text("Appearance").font(ty::LABEL_STRONG).color(c.ink))
-        .child(spacer())
-        .child(
-            icon_button(c, "appearance3d-hide".into(), &icons::PANEL_HIDE, space::ROW_H, false)
-                .help("Hide Appearance Manager")
-                .on_press(|s: &mut State| s.run(Action::V3dShowLayersManager)),
-        );
+    let header = crate::shell::parts::header_bar(
+        c,
+        text("Appearance").font(ty::BODY_STRONG).color(c.ink),
+        icon_button(c, "appearance3d-hide".into(), &icons::PANEL_HIDE, space::ICON_BUTTON, false)
+            .help("Hide Appearance Manager")
+            .on_press(|s: &mut State| s.run(Action::V3dShowLayersManager)),
+    );
     let stackup = check_row(s, "stackup-colors3d", "Use board stackup colors", adapter.cfg.use_stackup_colors, Vec::new(), |s| {
         let on = !s.viewer3d.cfg.use_stackup_colors;
         s.set_stackup_colors_3d(on);
@@ -603,7 +591,10 @@ pub fn view(s: &State, room: f32) -> Option<El> {
         s.set_editor_copper_colors_3d(on);
     });
     let options_open = s.viewer3d.options_open;
-    let options = col().child(disclosure(s, "options3d", "Display Options", None, options_open, |s| s.viewer3d.options_open = !s.viewer3d.options_open)).children(options_open.then(|| {
+    let options = col().px(space::ROW_PAD)
+        .border_sides([crate::theme::stroke::HAIRLINE, 0.0, 0.0, 0.0], c.rule)
+        .child(disclosure(s, "options3d", "Display Options", None, options_open, |s| s.viewer3d.options_open = !s.viewer3d.options_open));
+    let options = options.children(options_open.then(|| {
         col().key("options3d-body")
             .transition(motion::fade(motion::FAST, motion::FAST_EXIT))
             .child(stackup)
@@ -612,24 +603,23 @@ pub fn view(s: &State, room: f32) -> Option<El> {
     }));
     let list = col()
         .key("appearance3d-list")
-        .px(4.0)
-        .pb(4.0)
+        .px(space::ROW_PAD)
+        .pb(space::ROW_PAD)
         .children(groups.board.iter().map(|row| layer_row(s, row, adapter, &visible, &colors, true)))
         .child(group(s, "models3d", "Models", &groups.models, s.viewer3d.models_open, false, |s| s.viewer3d.models_open = !s.viewer3d.models_open, adapter, &visible, &colors))
         .child(missing_model_rows(s))
         .child(group(s, "text3d", "Text", &groups.text, s.viewer3d.text_open, false, |s| s.viewer3d.text_open = !s.viewer3d.text_open, adapter, &visible, &colors))
         .child(group(s, "other3d", "Other Layers", &groups.other, s.viewer3d.other_open, true, |s| s.viewer3d.other_open = !s.viewer3d.other_open, adapter, &visible, &colors))
         .child(presets(s, adapter))
-        .child(super::viewports::section(s))
-        .child(options);
-    let list = list.max_h(room - space::CONTROL).scroll(ScrollSpec { stick_bottom: false });
+        .child(super::viewports::section(s));
+    let list = crate::shell::chrome::scrolled(list.grow(1.0).min_h(0.0));
     Some(
         panel(c)
             .key("appearance3d")
             .w_full()
             .h_full()
             .min_h(0.0)
-            .child(face(col(), "appearance3d-face").child(header).child(list)),
+            .child(face(col().h_full().min_h(0.0).max_h(room), "appearance3d-face").child(header).child(list).child(options)),
     )
 }
 

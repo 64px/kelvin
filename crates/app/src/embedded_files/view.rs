@@ -1,6 +1,7 @@
 // Port of KiCad 10.0.8 common/tool/embed_tool.cpp: the list of embedded files and the three actions in Kelvin's look.
 
-use rune::{Cursor, El, FileDialogOptions, ScrollSpec, Tx, col, row, text};
+use crate::shell::chrome::Cut;
+use rune::{Cursor, El, FileDialogOptions, Tx, col, row, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize};
 
 use super::{EmbeddedFilesDialog, TITLE};
@@ -47,7 +48,7 @@ fn file_row(s: &State, c: &Colors, index: usize, name: String, kind: &'static st
         .label(name.clone())
         .fill(crate::shell::chrome::stripe(s, index, if on { c.accent_wash } else { rune::Color::TRANSPARENT }))
         .on_press(move |s: &mut State| s.embedded_files_select(&chosen))
-        .child(text(name).font(ty::LABEL).color(c.ink).truncate().grow(1.0).min_w(0.0))
+        .child(Cut::Middle.text(name).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0))
         .child(text(kind).font(ty::LABEL).color(c.ink_muted).w(TYPE_W))
 }
 
@@ -66,12 +67,12 @@ fn toolbar(d: &EmbeddedFilesDialog, c: &Colors) -> El {
 pub fn view(s: &State, d: &EmbeddedFilesDialog, window: [f32; 2]) -> El {
     let c = &s.theme.c;
     let files = s.embedded_file_list();
-    let empty = files.is_empty().then(|| text("No files are embedded.").font(ty::LABEL).color(c.ink_muted).pin(Some(12.0), Some(8.0), None, None));
+    let empty = files.is_empty().then(|| text("No files are embedded. Add a file with Add File…").font(ty::LABEL).color(c.ink_muted).pin(Some(12.0), Some(8.0), None, None));
     let rows = files.into_iter().enumerate().map(|(index, (name, kind))| {
         let on = d.selected.as_deref() == Some(name.as_str());
         file_row(s, c, index, name, kind, on)
     });
-    let list = col().key("embedded-rows").h(LIST_H).mx(16.0).my(12.0).radius(radius::ROW).fill(c.well).border(0.5, c.edge).role("list").label(TITLE).scroll(ScrollSpec { stick_bottom: false }).children(rows).children(empty);
+    let list = crate::shell::chrome::scrolled(col().key("embedded-rows").h(LIST_H).mx(16.0).my(12.0).radius(radius::ROW).fill(c.well).border(0.5, c.edge).role("list").label(TITLE)).children(rows).children(empty);
     let fonts = s.embedded_fonts().map(|on| {
         row().h(TOOLBAR_H).px(16.0).items_center().child(Checkbox::new(on).label("Embed fonts").on_toggle(move |s: &mut State| s.embedded_files_set_fonts(!on)).build(&d.kit).key("embedded-fonts"))
     });
@@ -103,7 +104,7 @@ pub fn view(s: &State, d: &EmbeddedFilesDialog, window: [f32; 2]) -> El {
         error,
         extra: Vec::new(),
         cancel: Some(("Cancel", State::close_embedded_files)),
-        primary: Primary::Ready { key: "embedded-ok".to_owned(), label: "OK".to_owned(), press: State::close_embedded_files_ok },
+        primary: Primary::Ready { key: "embedded-ok".to_owned(), label: "Apply changes".to_owned(), press: State::close_embedded_files_ok },
     };
     dialog(s, window, spec, Body::Scroll(content), footer)
 }

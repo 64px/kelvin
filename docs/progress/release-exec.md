@@ -2,6 +2,243 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 07:56 UTC · Via chooser
+
+145/165 merged. W4B follow-up 747f5c678 hides the placement hint while selecting a net. The scene contract failed against the old app and passed on the new one. Both app tests and seven scans passed. See done/W4B.md. A Windows perf build is measuring the first displayed copper under the Rune runtime. The Card 08 idle check stopped before timing because another seat opened.
+
+## 2026-12-13 07:51 UTC · Scene failures and field speed
+
+145/165 merged. U0a follow-up 2ca095606 rejects late renderer failures and stale output. Windows reproduced three false passes, rejected them after the change, then passed the genuine pair, three scene tests and six scans. Five separate repetitions per scene passed for Preferences and draw-via-nets. See done/U0a.md. The original Windows faults remain unexplained.
+
+Candidate b524dd43b in kelvin-wt/base includes the detour and field changes. Before combining, ae789042e passed 40 checks, nine ignored and six clean scans. On the same frozen inputs, 2576fd207 vs 618a7a19b retained all fields checked, file hashes and copper. VME Byte0 took 224.550 vs 739.376 s and held 4/9. StickHub took 235.690 vs 391.023 s and held 103/128. Both had zero new KiCad errors or overclaims. Shared timing only. See studio/route/{vme,stick}-{resolver,optimized}.jsonl. No stage approval.
+
+## 2026-12-13 07:37 UTC · Controlled comparisons
+
+145/165 merged. R1-S2a follow-up b0ac483d7 rejects mismatched hashes in the comparison report and labels older input records. Windows passed 14 tests and six scans. The report excluded the fresh VME import, retained both frozen runs and preserved the original baseline self-comparison. RoyalBlue had four differing hidden field UUIDs. Treat its two measurements separately.
+
+Keep the remaining router work off v02. 618a7a19b corrected stale clearance and retained identical VME Byte0 copper, four of nine, no new DRC or overclaims. The optimized shared run slowed from 137.158 to 739.376 s. StickHub retained 103/128 and took 391.023 s. Experimental branch experiment/per-query-1213 at 2576fd207 adds reuse within one fixed via query and a rule-area name index. Both mutations of the index failed as intended. The restored filters passed 17 tests, two ignored. Await frozen comparisons in studio/route/pc-optimized-field.log. R-2 owns seat-router and its separate plane controls.
+
+Card 08 on 87a310f38 failed idle p95 at 5.220 ms for a no-op. U1 passed at 5.694 ms. Trial 247a779fd on t3/integrate-independent-cards passed eight sandbox, 13 CLI and eight MCP cases plus 14 exact reply comparisons. Recheck idle p95 using studio/card08-script-idle.sh. Keep the cards separate.
+
+## 2026-12-13 07:10 UTC · Clearance and hierarchical nets
+
+145 of 165 merged. The local candidate in kelvin-wt/base now includes b73ebcc47. Preserve experiment/field-geometry-1213 at 30fbaf178 for an isolated comparison. The measured VME input is still the 54bcee63… project, with the experimental reverse retry off.
+
+S3a. 618a7a19b fixes a stale 0.4 mm clearance at a position requiring 0.9 mm. Windows reproduced the bug, then passed both query orders and 27 focused tests. e3c46c9fa reuses endpoint polygons during one search. All 12,136 hit tests matched. 30fbaf178 computes polygon crossings per row. Two deliberate changes failed, then all 400 cases agreed with the direct calculation. See studio/pc-resolver-{red,green}.log, pc-pad-probe.log and pc-stamp-shape.log. Whole-board parity and speed still open.
+
+S4a. Local power on a child sheet was treated as a signal. 2da4d6cc8 fixes the child and keeps the identically named root net separate. The regression failed without the change. All 21 focused tests and six checks passed. This does not close the frozen intent gate.
+
+## 2026-12-13 06:50 UTC · Repair consistency and first verified copper
+
+145/165 merged. Candidate 44e466a84 in kelvin-wt/base stays separate. No new stage approval. Retain the PC control binaries and keep app2 idle for card 08 once the other seats clear.
+
+S10b. 34fbe713e invalidates pours after removing tracks. Previously Pic could accept a 2 mm move in memory and refuse it after refill. The old code failed the comparison. The fix passed 15 focused tests and six source checks. Pic and Sonde retained 95.74% and 95.26% on the 0.5 mm moves, with identical hashes and zero new DRC, acute junctions, protected edits or overclaims. Both 2 mm moves remain blocked. See studio/route/repair-refill.jsonl.
+
+S3b and S11b. 96221bb9f checks the first connection before waiting for a group. The original failed the Stop test. The first trial double-counted an island on a single connection. Restored after correcting that case, 40 focused tests passed. Shared Windows debug first verified copper fell from 374 to 79 ms on ECC83, 624 to 200 on Sonde and 2,964 to 450 on Pic. Rendered frame and quiet timing remain open.
+
+S1c. Experiment 879a15f1d preserved 4/9 without the retry and reached 5/9 with DQ6 in 158.421 s on the frozen input. No added DRC, existing edits or overclaims. Keep this off the candidate. Diagnostics on experiment/measure-1213, see studio/route/sixth.sh.
+
+## 2026-12-13 06:17 UTC · Original Byte0 input and Pic junction
+
+145/165 merged. No new router stage sign-off. The following results are on the integration candidate through 4904fa338. Preserve this head if the later bridge trial fails. Follow-up cards remain on t3/integrate-independent-cards. Keep seat-app2 warm for the card 08 idle run after R-2 hands back.
+
+S1c. A fresh import changed 32 hidden field UUIDs, so the initial four-connection run did not qualify as a comparison. On e00e73835 the optimized Windows rerun used the frozen 54bcee63… project with identical inputs and arguments to 311c9f63b. DQ5 now closes. Byte0 reached 4/9 in 137.158 s on a shared PC with five remaining opens, no new KiCad errors, no existing copper changes and no overclaim. See studio/route/vme-pinned.jsonl. The 6/9 and 10 s targets remain open.
+
+S10b. e7ef15960 fixes the 45° Pic power junction even without manufacturing cleanup. The regression failed without the change. All six repair tests and six scans then passed. The 0.5 mm Pic and Sonde results have zero acute junctions on affected nets. Both 2 mm moves refused, one ground zone cut on Pic and three failures on Sonde. See studio/pc-via-raw.log and studio/route/repair-ends.jsonl. The trial in kelvin-wt/bench-base on experiment/measure-1213 is for measurements only. Never merge its timing probes or the environment switch.
+
+## 2026-12-13 05:59 UTC · Repair and ledger evidence
+
+145 of 165 merged. Work below is in the local routing candidate at kelvin-wt/base, separate from v02. Keep release sign-off open. The follow-up cards remain separate.
+
+S10b on e00e73835. Disabling the straight approach reproduced 12 edits in 211 on the 0.5 mm Sonde move. Restored, 10 edits, 95.26% retained. Exact Undo passed for both Sonde and Pic. Two optimized runs per board gave identical results with zero new KiCad errors, open nets, overclaims or protected edits. Pic retains 95.74% but adds one acute corner on VCC_PIC. Both 2 mm moves remain open. Trial 290985936 preserves the R-2 plane preparation error path. Evidence in studio/pc-repair-{contract,anchor}.log and studio/route/repair-anchor.jsonl under ~/kelvin-build/release-exec.
+
+S1c and S10c. The old two-segment tuning case failed six of six. Stable track order in 60d3667ca passed six of six, plus 34 focused tests and two release tests covering Pic and 54 DRC windows. Keep the VME rerun separate from these results. S2a correction 2ee49b9ee has orchestrator approval under R1-gate step 6. The value 0.667 rejected six of nine Byte0 connections in the Windows regression. The exact fraction passed. Stage B still requires all nine. All 11 ledger and gate tests passed and six scans were clear. This does not make the measured board green.
+
+## 2026-12-13 05:36 UTC · Integrated routing checks
+
+145 of 165 merged. U0a filter guard 4a2fcbfc4 and W3A dock cap 5eb2694df are on v02. No router stage approval. The owner, paid campaign and final release checks stay open. Keep follow-up cards 01 to 13 separate. Card 08 needs quiet timing. Do not run the paid campaign without the owner's approval.
+
+The combined candidate is in kelvin-wt/base. 8c90cbde1 includes the short labels, read-only fixtures and editor checks. The combined workspace check and twelve scans passed on bb1d61907, with 26 app passes and six ignored. Inspected all nine panels. On bb980a6cc intent and repair passed 24 with one ignored. See the six inspected setup views in studio/proofs-editor/dock-short-3eeacba44/setup. Both small views now show the panel and the four larger views are unchanged. Real preview latency still misses.
+
+Windows optimized 311c9f63b, shared machine. See ~/kelvin-build/release-exec/studio/route/vme-current.run.jsonl and vme-current.check.log. VME byte zero closed 3/9, including DQ3 and DQ4. The DDR row named ddr4_24 covers 22 nets and closed 6/22. Both fell short. No new KiCad errors, changed existing copper, overclaims or timeouts. The separate native OnAir Stop kept the board in 186.144 ms. This does not establish the MCP latency. The three-board quiet MCP run uses candidate 762ea9f50 and logs to studio/pc-contract-perf.log. Hold other PC seats until that run exits.
+
+R-2 through cc60ba7d9. Cut counts fell from 69 to 34 on StickHub and stayed at two on Sonde. Both miss 95%. No new DRC or thermal errors. R-1 through db57baa97 reconnected two Sonde gaps in two identical 0.5 mm moves. Four removals plus nine additions leave 93.84% by the package rule. The two 2 mm moves still refuse. The follow-up at 267f5568a in base combines e90835352 with the verified fill cache. Test it with the pending tuning-order and length-report regressions in studio/routing-join.sh after MCP timing. Do not count the proposed tuning fix until it reproduces the real 29.4286 mm miss.
+
+## 2026-12-13 05:29 UTC · Scene check correction
+
+U0a follow-up on v02. The scene runner accepted an empty matrix selection. It now rejects missing and unmatched filters. Four negative cases and a six-image control passed on Windows. The control revealed that the expanded routing panel disappeared at 960 × 600. The W3A follow-up now caps expansion to leave 240 points of canvas. The old limit reproduced zero panel height. All 26 restored tests passed. Both small renders regained the controls. The four larger renders matched byte for byte. Still 145 of 165 merged. No routing stage signed off.
+
+## 2026-12-13 04:51 UTC · Routing integration
+
+145 of 165 release packages have merged records on v02. The separate candidate in kelvin-wt/base is at 248c9f8d5 with R-1 through 5f1901666 and R-2 through 7d053cb88. No stage sign-off. Keep both the release branch and the 13 follow-up cards separate from these experiments.
+
+The combined engine run passed 256 tests and failed the run ID comparison. It created two boards with distinct IDs. On a single saved board both paths now match. Changing the background revision broke the ID comparison. Restoring it passed 35 tests with one ignored. See ~/kelvin-build/release-exec/studio/pc-id-proof.log. The original combined check passed 19 harness tests, four CLI checks and the offline guard. One source file exceeded 1,000 lines. The argument table now lives with its parser. Repeat the size scan.
+
+S11a lost a dry route between two scripts. The candidate preserves it on a successful script with no board edits. The real MCP results in studio/contract/debug.jsonl cover Pic, VME and One-Air-Max. All failure counts and reply sizes passed. Stop took 284.064 ms against 200 ms. The harness launched a debug CLI even from an optimized benchmark. Root is fixing profile and load recording. No timing clearance. S11b passed 22 app tests in isolation with five ignored. Integration retained the shared progress row, added the checkpoint label, preserved net display names and kept the existing theme. Rerun the app checks and inspect the combined renders.
+
+7d053cb88 traced the two Jetson In5.Cu differences to stripping. Neither route changed any of the 3,225 retained vias. These are controls without KiCad verification. The earlier 466 changes still need reconciliation. R-1 is working on the refused Sonde repair.
+
+The experimental pitch cache at adc80552b matched VME Byte0 result and file hashes, 1/9 complete, zero new KiCad errors. Stamping took 14.155 s against 13.670 s. The StickHub comparison uses the same pinned input as the control. The lattice patch in inbox is a separate experiment. No clearance to replace the grid or share tiles between nets.
+
+## 2026-12-13 04:29 UTC · VME length measurement
+
+The router candidate through e253007ec includes the R-2 spacing check through 93369bb5d. The job keeps the strict apply path from R-1. See studio/pc-stale-proof.log for both stale fill mutations, 11 restored tests and the workspace check. The new combined run is in studio/pc-join-hv.log. The branch v02 remains at 145 merged packages.
+
+174e625d9. Reconstructed the recorded path on each net using the actual stripped PCB, project and rules verified by SHA-256, with nominal 80 µm width and 600 µm vias. Before the fix both paths skipped their entire inner run. A separate bent path with a dead end also failed. The net-only graph now excludes foreign fills. DQ3 measured 26.617326 mm with all 21 inner pieces. DQ4 measured 19.440154 mm. The first replay expected six inner pieces and got five. The follow-up identified the exact omission from x=163.269139 to 163.274238 mm, inside the radius of the via at the first point. Eight tests passed with two ignored. See studio/pc-dq-replay.log and studio/pc-dq-inner.log. Neither path meets the 29.5 mm minimum. A fresh VME route, Stop, whole-project refill and KiCad checks are still needed.
+
+## 2026-12-13 04:18 UTC · Router measurements and holds
+
+145 of 165 on v02. The detached base at cf3228c2b includes R-2 through 508eb6ece and R-1 through 028449d12. The integrated job retains force_rebuild and applies the requested clearance rules and preset. Six repair checks are red. R-1 is trying a narrower repair. The Jetson 466 changed items remain a blocker. A refill-only control found the same count including two possible saved via changes, but the original routed UUID evidence is missing. See int/R-2 4478608ca.
+
+Thor retained 10 of 32 connections with no new KiCad errors before timing out. The synthetic spacing case and six eligible holdout roles still miss. Holdouts have no engineering sign-off. The optimized shared Windows area probe passed 200 comparisons. One-Air-Max 10 mm p95 was 124.607 ms. Quiet speed proof is still outstanding. See done/R1-S3c.md.
+
+Isolated trace 0c66883ff on the saved VME input measured 25.419 and 18.004 mm of new track for DQ3 and DQ4. The rule selected 2.298 and 2.099 mm. The trace used no KiCad oracle. Keep it off v02. Evidence is in ~/kelvin-build/release-exec/studio/route/dq34. The pitch experiment at adc80552b is separate. The seat-app1 stale-fill proof runs the new test with refill disabled and with in-memory rules ignored before restoration.
+
+## 2026-12-13 04:00 UTC · Router gate
+
+The Windows reproduction caught six ways a failed run could change the stored targets. All six now fail both commands without changing the target copy. A clean control still records improvements. All 19 router harness tests and 11 scans passed. No ledger target loosened. See done/R1-gate.md. The 145 merged records still exclude outstanding routing work.
+
+## 2026-12-13 03:57 UTC · Combined router tests
+
+145 of 165 on v02 at ac20ca6fb. Keep the router work in base through fad90a7f7 separate until the remaining checks pass. R-1 is measuring repairs and implementing S11b. R-2 is working on the spacing failure. Consult their inbox records before taking a seat.
+
+The combined Windows engine run passed 250 tests with 24 ignored. A separate window test matched all 200 full-board comparisons. Fifty additional OnAir checks took 468.05 ms at p95 including setup. The 100 ms goal remains open. This was a debug build with two other seats active. The window command refused to overwrite existing evidence. The harness passed 18 tests. See studio/pc-window-live.log and studio/pc-window-proof.log.
+
+Both diagnostic tests passed on Windows snapshot 9493d28c5. All 14 open connections on three boards had explanations and the synthetic width fix worked. See studio/pc-partial-check.log. Workspace check passed and the offline guard recorded zero attempts. Keep the isolated stamp and length experiments out of the release.
+
+## 2026-12-13 03:39 UTC · Router integration held
+
+145 of 165 merged on v02 at ac20ca6fb. The combined router candidate is in the detached base checkout. It includes int/R-1 through 39b7dc96c and int/R-2 through f909eb658. Preserve the newer work on both branches. Read ~/kelvin-build/release-exec/inbox with its show script. Builders use Astra 6.3 Low at standard speed.
+
+The first combined Windows suite passed 244 engine tests and failed three, with 24 ignored. All 15 harness tests and four AX tests passed. See ~/kelvin-build/release-exec/studio/join-red.log for the layer widths, zone preparation and retry phases. The first scans caught a 1,001-line file and three tests printing measurements. The next workspace check and all 11 source checks passed. The later changes to local DRC, progress phases and measurement collection still need their own proof.
+
+Commit 83e853b76 keeps the endpoint radius and pad identities in the tile key. Omitting the radius produced −300,000 nm against a fresh 60,000 nm. Skipping preparation reported an extra ground connection. Both mutations failed on seat-app1, then all five focused tests passed on the restored tree. The zone test checks a saved board after refill. See studio/pc-cache-repro.log and PC scratch cache-repro-5bf447f75.
+
+On seat-app2, the VME Byte0 control and exact-stamp variant used the same input and produced the same copper and board bytes, one of nine complete and no new KiCad errors. This paired diagnostic does not close stage A or B. See studio/route/pc-parity.log. Do not take shared-seat times as release evidence.
+
+## 2026-12-13 03:14 UTC · Release evidence
+
+145 of 165 merged. L3 is still open. The draft used the December 8 rehearsal hashes and the Windows size check missed the wording in the notes. The package checks now distinguish MB and MiB, require the archive byte counts and compare the notes, checksum list and actual files. Windows now reports the extracted file bytes. Three mutations failed, all three restored tests passed and the archive fixture rejected size, content and checksum-list changes. See done/L3.md and pc-archive-fixed.log.
+
+G12 still fails on the committed README and pending release figures. Its existing scoreboard is from November 30. The server lists 4 tools by default and 676 with the full option. Leave the working README and progress files intact. Use the final release measurements when they exist.
+
+Router measurements are in progress. The earlier rebuild environment switch had no reader. Do not count vme.rebuild as an independent forced rebuild. See int/R-2 at 132d4bb35. The stamp regression failed with 13 hits instead of 9 and passed on restoration alongside the arc test. Compare 8697a6f0a and 22ec7d70c on the same input before adopting the change. Keep test runs on a shared PC separate from speed sign-off.
+
+## 2026-12-13 03:04 UTC · Editors and project tools
+
+145 of 165 packages merged. U-3 batches 2 and 3 cover 16 editor packages. T-C batches 11 and 12 cover project creation, schematic and board edits, and interaction presets. The launch checks, agent campaign and 17 routing packages remain open.
+
+Integration combined 9c1d0a2d7 and bdb841694. After the checked command API changed to accept a batch, three callers still sent a single edit. Commit 81f77a69d fixed all three. The combined workspace check and app, CLI and xtask builds passed on seat-app1 at e13097e92, tree 74a1bb806. Two dialogs still build their own frames. The theme check detected the old allowance of three and 4a6e6af32 tightened it.
+
+The app run had 1,198 passes, one failure and 92 ignored. Moving the palette tests to a new file dropped the setup for “Turn AI on”. Commit 75f6fc8cb restores that test setup from v02. The app still hides the action while AI is on. The focused Windows rerun at 2fa42e791 passed six palette and AI tests, including the failing case, with one ignored. Theme and test-bar checks were clean.
+
+The project manager used to report Saved for an edited jobset and could drop it on quit. Commit f7b4646b8 keeps edits in the owning tab. Breaking the rail check and changing the project save condition each failed its regression at workspace/tests.rs lines 907 and 942. Both passed after restoration. I checked the project templates, reset choices, preset palette, net list, derived symbol, layer setup at both sizes and scales, Gerber undo, power flag menu, Agents, first-run report and demo receipt. The receipt formats a fixed 380 ms as 0.38 s. This is a display fixture, not a speed measurement. All 45 packaged file digests matched after opening the demo.
+
+The earlier Windows heap failure and the access violation on the 2560 × 1440 light Preferences scene have no confirmed cause. Keep them open through the release checks.
+
+Intel UHD 770, DX12. Before 05278514e two identical Studio captures differed at 6,707 pixels, including 37 black pixels. The resolved colors agreed. The depth readback differed at 148,552 pixels. Passing coverage to the fragment stage kept the same adapter, shadows and ambient occlusion. Eight production pairs of 3d-capture-progress now give one SHA-256, c96b64e526ebc05f21ce30cb945fe23b4e40621f3af921b7b9c6090a8f883209. The board crop matches the diagnostic coverage shader exactly. I inspected progress, selection, movement and AA off. The last two are declared Studio aliases. Model tests passed 41 with two ignored. This headless result leaves the L2 live Studio check open.
+
+Evidence is under ~/kelvin-build/release-exec/studio in pc-editor2.log, pc-editor-budget.log, records/editor-e13097e92, proofs-editor and variants-7a2b1e59d.
+
+Together the runs rendered 41 scenes including repeats and performed 35 repeat probes, with zero skips or failures. I inspected the four 3D capture states and six jobset views. The unchanged jobset says Saved. Plot edits and the replacement prompt show Edited in the title and rail. Both offline logs report zero attempts.
+
+## 2026-12-13 02:40 UTC · Controls, language, themes and first run
+
+125 of 165 packages merged. U-2 batches 2 and 3 and O-L batch 4 add 16. L3 tooling is present. Its release run and L2 owner checks remain open.
+
+The Windows workspace run on 43bf3a980 completed 37 targets with 4,565 passing, three failing and 275 ignored. Only the app binary failed. Its pitch test entered mils in a field labelled mm. Its Tab test compared the editor wrapper with the cell. The corrected tests passed with the existing production code. A malformed jobset produced advice about file permissions. Worse, creating an empty jobset could remove the existing file on a failed write or empty the file under a dirty editor. All three jobset cases failed on 687f931b3. The fix distinguishes malformed data from read failures, checks for unsaved edits and commits the replacement after the write succeeds.
+
+On 22a1bf8e9 the replacement app run passed 1,168, failed zero and ignored 92. Together with the unchanged target results this gives 4,570 passes and 275 ignored across runs. The separate atomic file check passed 2, including an extra Windows probe that confirmed Save follows a link and New replaces the link. Source checks required lowering the jobset file budget from six to five. The corrected scanner passed. No network attempts. Logs under `~/kelvin-build/release-exec/studio/records`.
+
+Code `aecc00e50`, PC snapshot `43bf3a980`, tree `e015dbc26a4dbfc409528f093803047fe538ed56`. The production build and source checks ran on `ea6858760` with two subsequent test-only corrections. The wording and theme checks passed after fixing four raw errors and switching the receipt to the shared formatter. No extra exceptions. The test bar and error-handling scans passed on the corrected tests. All three deliberate demo failures reached their intended assertions. All six restored tests passed. I inspected the first-run, Welcome, Preferences and run history pictures, including 18 ordinary frames and four with the packaged demos. The installed examples kept all 45 hashes. Proof under `~/kelvin-build/release-exec/studio/records` and screenshots under `studio/proofs-ol`.
+
+Keep the Intel 3D issue open. With identical inputs, the ordinary shader changed 6,707 pixels, 68 by over ten levels. Flat model colours and removal of shadows or normal variance left 68 large differences. Explicit fragment depth produced six matching pictures but changed 2,999 pixels by over ten levels compared with the clean original. No shader experiment or adapter change is in the release. The next experiment is `studio/gpu2.sh`. U-3 has 141 passing retests and a preserved Windows access violation on a wider Preferences view. T-C must keep the board, footprint and symbol grid indices distinct. No stage approval, signed package, paid campaign or owner result is implied by these changes.
+
+Neon advised a conditional pair-only alternative in stage C. StickHub accepted five paths out of 13, with 105 of 128 connections retained overall and no new DRC errors. The cost stayed under 0.81% of elapsed time. Singles, bypass and stage sign-off remain on hold pending the remaining controls. Keep S7a outside 0.2.0.
+
+Next integrate U-3 at 9c1d0a2d7 and t-c/batch at bdb841694. Refresh both dry merges first. The editor verification script is `studio/editor.sh`. The T-C receipt must keep both the shared formatter and the preset follow-up action.
+
+The fixed release code is at 3ec2519ce. Source checks used the identical tree on 7a2b1e59d after restoring the diagnostic files. I inspected manager-jobset, drill, log, plot, pos and unsaved, then three diagnostic scenes for the new prompt, malformed file and replacement refusal in `studio/proofs-ol/{new,bad,dirty}`. The guard and error messages are visible. The rail still says Saved for the project while the jobset header says Unsaved changes. Protect jobset edits on project close and quit, and check the rail, before the release gate. The earlier Windows heap failure remains unexplained.
+
+## 2026-12-13 02:33 UTC · App regressions
+
+109 of 165 merged. The 16 pending U-2 and O-L packages are still in the detached base. The full PC run on 43bf3a980 finished 37 targets with 4,565 passes, three failures and 275 ignored. The pitch and Tab fixes passed with production code unchanged. The new file-loss, dirty-editor and parse-error regressions failed on 687f931b3. The combined fix is under test on app1 at 22a1bf8e9. Read `~/kelvin-build/release-exec/studio/pc-jobset-fix.log`. The frame-thread budget must drop to five for jobsets. Rebuild xtask with `studio/jobset-budget.sh` before accepting. Keep the earlier Windows heap failure and Intel 3D repeat issue open.
+
+U-3 at 9c1d0a2d7 and T-C at bdb841694 are ready for a combined integration. Rehearse with `studio/dry-both.sh`, then refresh the merge trees directly before each real merge. The receipt must retain the preset action, canonical demo location and shared formatter. R-1 owns eng and R-2 owns router. R1-X1 has three identical StickHub outputs with five of 13 pair paths accepted, 105 of 128 connections kept and no new DRC errors. Neon supports investigating pairs in stage C after the release. No routing defaults change here.
+
+## 2026-12-13 02:04 UTC · Combined verification
+
+109 of 165 merged. Detached base `0869b0b0c` integrates 12 U-2 and four O-L packages plus L3 tooling. PC snapshot `676389ce5` has the same Git tree. Its diagnostic build succeeded. I opened the simulated import failure and the run comparison failure in regular, narrow and split views. Details hides the internal string and the import notice offers Retry. The wording check found two further raw errors. `cf90a56ef` addresses the setup report. O-L is fixing demo copy errors and the distinction between a real installed example, a link to one and a path with a parent component. Repeat the checks on the restored build before merging.
+
+The root job on app1 logs to `~/kelvin-build/release-exec/studio/pc-ol.log`. Keep the two Intel 3D results separate pending the shader comparison. Verify the restored suite on the next corrected tree with the O-L filesystem cases. T-C has app1 after root for the hard-link and preset cases. Its dry merge must keep the fab preset and copy controls, existing keymap import, Gerber empty scene and both footprint wizard scenes. U-3 on app2 owns the wide Preferences crash and the via and layer pictures. Preserve the setting for vias only, with unchanged file and print output.
+
+R-1 holds eng. Its S10a/c branch includes unverified R-2 changes. R-2 owns the router seat. All three Byte0 repeats accepted nine initial single paths and retained only one of nine with no added DRC. The board import regenerated 32 hidden field IDs. Reuse a frozen stripped input per scenario across repetitions, first repetition included. Keep raw input and output hashes, verify each scratch copy and report import variance separately. No change to the port, thresholds or prior results.
+
+## 2026-12-13 01:29 UTC · Controls and router measurements
+
+109 of 165 merged on `v02`. The detached base at `74dad63e5` carries U-2 batches 2 and 3 and the S5b measurement clarification. Keep the 12 additional U-2 packages out of the count until the combined checks pass. The integration removes the unused MONO_STRONG style. Restore it with the U-3 consumers in the simulator and probe. The PC run script is `~/kelvin-build/release-exec/studio/all.sh`. Run on seat-eng after R-1, then return the seat for the three router repairs. The first build is diagnostic. Use the restored build for verification.
+
+U-3 at `0ec6e914d` has the same first-run and agent merge as base. Its Windows checks continue. For O-L, regenerate the dry merge in `release-exec/studio/ol` from the latest tips before applying any resolutions. Keep both the benchmark host and the scene list, one proposal card in the focused pane, the AI visibility checks, error details and toast lifetime. O-L then T-C share app1.
+
+Router development and synthetic records at `b8898d50f` and `ba8e8312c` match in all 494 rows after excluding only latency. VME took 224.377 ms against 1,033.719 ms before indexing. This does not close the holdout. Sonde and PIC each have one GND zone and no supply plane. S5b must report the missing legs, with matched rail lengths separate from the unmeasurable two-plane ratio. No change to the release threshold.
+
+## 2026-12-13 01:18 UTC · First run and agent checks
+
+109 of 165 packages merged. O2a, A9d and A7d include the repeatable import and the corrected review screenshot. The app and CLI reruns plus the other completed binaries give 4,527 passes, zero failures and 275 ignored. This count combines completed targets and the targeted table retest without counting repetitions. Windows stopped the original app test process with heap corruption. The 32 tests nearest the crash passed twice on that executable. The complete app rerun finished with one obsolete test expectation. The table test now opens the Syntax Help pane after typing, dismisses it with Escape and commits the draft. A deliberate break failed before the restored test passed. No cause is established. Keep the crash open for the next full suite and release gate.
+
+Next, integrate the verified U-2 and U-3 work. Root has seat-eng after R-1. O-L has app1, then T-C. U-3 has app2. R-2 has the router seat. All active workers use Astra 6.3 Low at standard speed. Use the shared inbox. Keep the 3D comparison open on Intel. Never count a GPU switch as a fix. The six net-scoped move and rotation measurements permit S10b implementation only.
+
+## 2026-12-13 01:12 UTC · Windows integration hold
+
+106 of 165 packages merged. The detached base at `d9c20b894` has O2a, A9d and A7d under test on seat-app1. Preserve this checkout. The shared inbox lives at `~/kelvin-build/release-exec/inbox`. For the latest messages run its `show root` command.
+
+- Windows tree `edbfc1a8d` compiled with all targets. The import replay went from 4,910 changed pixels to zero, all eight sheet paths matched, and two ordinary imports still differed. All eight import scenes passed. A failed simulator exit with a complete output file was refused. All 20 real seeds and both attached jobs passed.
+- The workspace run reached 3,392 passes, 183 ignored and one CLI assertion failure across completed binaries. The app process also stopped with Windows heap corruption before reporting its totals. All 32 tests around that failure passed twice on the same executable. The cause remains open. The network guard recorded zero attempts. Preserve the original logs in `~/kelvin-build/release-exec/o2a-1213/root-65821dd18`.
+- Candidate `d9c20b894` updates the obsolete CLI assertion and describes save approvals. It settles the actual board comparison before the stale run screenshot. The first attempt captured the checking message instead of one board update. The frame scan counts the headless benchmark file read and the join after the worker has finished. Check `o2a-1213/retry.log` and `root-retry-ac94a0e12` for the new results.
+- U-2 handed off `25eef41c2` with 240 matrix renders. The two failed 3D progress comparisons each differ at the same 6,707 pixels on Intel UHD 770. Evidence is in `release-exec/studio`. Keep `e334f1bcd` out of the release. It switches adapters. U-3 batch 2 at `5fb6232af` passed ten retests. U-3 is integrating the remaining editor screens on app2.
+- Resume O-L for G6 and sample file safety after the app1 handoff. T-C follows with the overwrite, setup and editing checks. Eng goes to root after R-1. Sonde, pic and StickHub have six scoped movement and rotation baselines. These allow the S10b comparison only. X1 and stage sign-off remain open.
+- Follow-up work on `t3/integrate-independent-cards` reached `87a310f38`. Twelve independent cards passed. Card 08 needs an idle timing run. Loaded no-op p95 was 5.295 ms against 5 ms. Keep the follow-up work separate from v02.
+
+## 2026-12-13 00:23 UTC · Integration checks pending
+
+106 of 165 packages merged on `v02`. The detached base checkout at `cacee8e5b` combines O2a, the import replay correction, A9d and A7d. Keep these out of the count until the combined checks pass. Run `~/kelvin-build/release-exec/o2a-1213/proof.sh` through pc-sh on base once the next reserved seat opens. Preserve its printed scratch path. Recheck the resulting import pair and the review cards by eye. The script needs Windows, the standalone simulator, the stock reference projects and the private KiCad settings.
+
+The standalone simulator produced byte-identical 601-row sweeps on exit 0 and exit 7. The candidate now checks the exit before reading the file. It also shares the same brief between the app and offline benchmark host. The Mac source checks passed except for the prebuilt theme scanner using the old U1d grid budget. Its computed table matches the source. Run the rebuilt scanner as part of the Windows checks.
+
+O-L has the demo labels and package checks. T-C has the next board proofs. U-2 hands app2 to U-3. BATCH hands eng to R-1 for S10a and S10c. Resume U-3 and R-1 on their handoffs. Root takes the first free seat after these turns or after O-L on app1. Keep the router accuracy gate open. On VME DDR4_24 the private run at `f402e19b8` had zero new DRC errors and zero newly completed connections out of 22. The net-scoped nudge and rotation baseline belongs before S10b.
+
+Separate follow-up cards 01 to 13 passed 14 of 14 focused replays on the candidate against 14 failures on the baseline. Other verification is still running. Empty, throwing and invalid previews still create files on both trees. Carry these cases into card 14 after the release. No paid campaign ran.
+
+## 2026-12-13 00:14 UTC · Dialog integration
+
+106 of 165 packages merged. U1d covers 11 flows. All 129 final images and 37 scripted trees had at most one named dialog. The previous gate read a nested tree shape that the app no longer emits. It now counts labelled dialogs in the flat element list, including inert ones. I reviewed the 43 main screenshots, the small schematic table and the dark simulator. The grid scanner on the Mac uses an older compiled budget. Its computed table matches the tighter checked-in budget byte for byte. The Windows batch passed the current scan.
+
+The separate import completion replay still needs proof on top of U1d. The original pair differed by 4,910 pixels. Test the scene-only ID change at `54b9a86bd` in the workspace run. S4 accuracy, X1, the stage B measurements and live checks remain open.
+
+## 2026-12-13 00:12 UTC · R-1 batches 4 and 5
+
+105 of 165 packages merged. R0c landed with the split focus and menu fixes. The affected scenes were rendered again after correcting escaped names and the shove message. See done/R0c.md. R0d has baseline evidence and still needs the release measurements.
+
+## 2026-12-13 · 00:02 UTC · Release gate corrections and pending R0c proof
+
+104 of 165 packages merged. R0c remains in the base checkout. All 13 autoroute scenes rendered and passed their probes. The review showed `/VPP{slash}MCLR` on screen. The staged fix decodes labels and search text while keeping the raw names for commands. It also explains when a run allowed shoving instead of claiming tracks moved. Rerender the affected scenes on seat-eng after A-1, then pass the seat to BATCH. R-1 has started R1-S10a using `4406ec001` on its own branch.
+
+The Linux release script used to accept a crash with the expected simulator warning, an unconfirmed missing simulator, unresolved libraries, glibc newer than 2.35 and failed symbol inspection. It now rejects all five. All ten shell controls passed, including the documented Linux simulator exception. See `~/kelvin-build/release-exec/linux-proof/`. This is script evidence. G6 still needs actual packages. G2 accounts for six additional ignored SQL Server tests from two macro expansions, reconciling 272 ignored tests on Windows.
+
+The workspace suite at `9252ab8a6` finished with 4,505 passed, one failure and 272 ignored. On all three board views, the split menu offered “Swap the two sides of the split” and the palette expected “Swap Sides”. The focused rerun on the corrected candidate passed. The fixed G2 inventory matches the Windows log for this tree by exact Rust test name, 222 of 222 including multiplicity. This checks discovery. G2 still has to execute those tests.
+
+The PC ran the combined R0c and W7 sources at snapshot `7dcad70a3`, tree `af4998b98`. Removing the hidden-dock guard let Enter start routing from a hidden panel. The new split regression caught that change. Restored runs passed 55 app and 266 engine tests with 5 and 21 ignored. Evidence is under `~/kelvin-build/release-exec/r0c-split/`. R0d covers baseline measurements only. Keep its release table open until stage B.
+
+R-2 batch 5 stays on hold. On the saved DDR4_24 case, 54 identical copper items measured 31.500013 mm with stripped zone fills and 35.672490 mm with the routed fills. KiCad measured 35.6725 mm against a 32 mm maximum. With regenerated fills the same test rejected the illegal route. Check the affected oracle rows before sign-off. Neon supplied guidance in `inbox/neon-router.md`. Count pair acceptance only after both conductors land. Compare the isolated stamp change at `6c1d269cd` with the existing geometry and result hashes before retaining it. No X1 decision yet.
+
+The initial intent gate failed on the unreviewed holdout labels at `f402e19b8`. The router identified 108 of 298 labelled pair conductors and 29 of 44 labelled bus signals with 130 bus predictions. Three false RF locks on kit_dev need correction. Keep the original results and thresholds. A hardware engineer still needs to check the labels.
+
+T-C corrected the custom-rule overwrite and duplicate stackup replies in `a1b747fd8`. Reintroducing each defect failed its tests. All 17 engine checks passed with the fixes. Complete the C4 and C5 evidence before group integration. See `inbox/R0c-TC/` for the three merge conflicts, including the duplicate of W7's keymap/import.rs under hotkeys.rs.
+
+The new build order has 13 independent implementations or measurement probes at `int/independent-1212` (`5bc1d5074`). They remain outside v02. The batch branch `t3/integrate-independent-cards` owns fixes, replay, route observations and measured parity. Use the BATCH inbox and the build-1212 alias on seat-eng after A-1. The 13 card records are in docs/progress/build-01.md through build-13.md on that branch. Keep cards 14 through 26 in their documented order after 0.2.0. No paid campaign, publish or external push.
+
+U-3 has combined the ten remaining editor packages locally at `5c2b51eb5`. Resume its pending implementation after U-2 releases seat-app2. U-2 has a parsed reference for the autoroute card and stage scenes in `inbox/R0c-U2/`. O-L has `inbox/O2b-release-intro.patch` for macOS and Windows. The script probe against its registry at `d434d0833` went from two missing intro scenes to zero. O-L applied it at `f767befe8`. Check the integrated package.
+
 ## 2026-12-12 · 23:32 UTC release-test discovery and G4
 
 At `f54a433ae`, L3 G2 requires the release runner, G4 requires both model comparisons, and G10 uses the one owner-approved campaign. The original G2 grep matched 282 lines on `270597329`, including fixture strings. Anchoring to Rust attributes gives 267, including 220 reserved for release. On W7 there are 266, including 222 reserved for release. Track interactive outcomes separately.
@@ -308,6 +545,19 @@ The owner's words: "can you just pause all the subagents? like literally just st
 | 2026-12-12 17:4x | U-1 7 | 1e2dc01a7 | U1f (chooser height cap, modeless dialog, fixed scene time), U1c (21 wide dialogs on the dialog shell, hand-built frames 23 to 4; lead fixes: migration answers and Undo/Redo no longer hidden in More, live close button on package progress, library path column, package details, stale scene lines; simulator keys on the shell container). Lead: app 1092/1 (State, since fixed by W 5), 156 renders judged. Orchestrator: merge with v02 clean, check passed, all gates 0 (theme-check after rebuilding xtask), app tests on the merged tree (seat-eng, 4f363b61d): bin 1106 passed 0 failed, lib 9, plugin_watch 3 |
 | 2026-12-12 18:0x | W 6 | 32425f9e0 | W4B (every toast goes through the feedback router, toast() removed, `xtask feedback` now strict 0 with its allow list deleted; lead restored the "Update board from schematic" message with the unlinked-footprint count). Orchestrator's screen faults fixed: tool hint hidden under an open context menu, one-step history shown as a plain row; each with a test seen failing. Lead: app on the merged tree 1108/0, gates 0. Orchestrator: merge clean, check passed, all gates 0, agent-text 8eeb1d08; judged draw-menu, history-open, toast-long-title, update-footprints-report |
 | 2026-12-12 23:22 | W 7 | e23aca1a4 | W5B and W5C at a1f50f30e. Split controls, focus, swap, memory and cross-probing. 53 passed, 12 deliberate regressions caught, 14 rendered, 13 probed, 0 failures. Inspected the split views, menu, checks, narrow windows, 3D and dark scenes against the window mockups in ~/kelvin-build/release-snaps/W-batch7. |
+| 2026-12-13 00:12 | R-1 4 | 69911dec2 | R0c, setup, progress, selective Keep, split focus and the W7 palette fix. 55 app, 266 engine and 6 release runner tests passed. 13 scenes rendered and probed. |
+| 2026-12-13 00:12 | R-1 5 | d95a73489 | R0d baseline and scope only. 39 rows, 36 measured, zero overclaim. Independent pic DRC matched six open connections, no errors and 63 warnings. |
+| 2026-12-13 00:14 | U-1 8 | dfdafbe58 | U1d. Four deliberate breaks caught, 14 app tests and one xtask test passed. The final table filter rendered 15 scenes and probed five, with zero failures. |
+| 2026-12-13 01:18 | O-L 3 | cf5550245 | O2a. First run and report, with the packaged intro scene. The import replay at a76d0b3fa matched eight paths and every pixel. |
+| 2026-12-13 01:18 | A-1 6 | 7a5f7533e | A9d. Offline benchmark families and attached jobs. All 20 simulator seeds passed. A nonzero exit with a complete sweep was refused. |
+| 2026-12-13 01:18 | A-3 6 | afb440af1 | A7d. Review and undo a run. d9c20b894 settles the stale screen and corrects CLI approval checks. Three renders and the repeat passed. |
+| 2026-12-13 02:40 | U-2 2 | 39a76177c | U2a, U2c, U2d, U2g, U2h, U2j. See the combined proof above and the group record. |
+| 2026-12-13 02:40 | U-2 3 | 39a76177c | U2f, U2i, U3b, U3c, U3d, U5. See the combined proof above and the group record. |
+| 2026-12-13 02:40 | O-L 4 | 0869b0b0c | O2b, O3b, O3c, O3d. See the combined proof above and the group record. |
+| 2026-12-13 03:04 | U-3 2 | 8b2bb2b59 | U4j, U4c1, U4d, U4e, U4f, U4o. See the editor integration results above. |
+| 2026-12-13 03:04 | U-3 3 | 8b2bb2b59 | U4c2, U4c3, U4h, U4i, U4k1, U4l, U4k2, U4g, U4m, U4n. See the editor integration results above. |
+| 2026-12-13 03:04 | T-C 11 | 011ce300c | C2, C4, C5. See the editor integration results above. |
+| 2026-12-13 03:04 | T-C 12 | 011ce300c | T4a. See the editor integration results above. |
 
 ## Router suite runs (three only: baseline, stage A sign-off, stage B sign-off)
 
@@ -321,6 +571,10 @@ Since 2026-12-10 07:5x the orchestrator also runs `cargo test --workspace --no-f
 
 | Date | v02 head | check | cheap gates |
 | --- | --- | --- | --- |
+| 2026-12-13 03:04 on seat-app1 | e13097e92 and follow-up 2fa42e791 | App 1,198 passed, one failed, 92 ignored. Restored palette and AI 6 passed, one ignored. Model 41 passed, two ignored. Both jobset mutations caught. | Workspace and build passed. Theme fixed and rechecked. Other source checks clean. 41 renders, 35 probes, zero failures. No network attempts. |
+| 2026-12-13 02:39 on seat-app1 | 43bf3a980 and restored app 22a1bf8e9 | 4,565 passed, three failed, 275 ignored. Restored app 1,168 passed, zero failed and 92 ignored. | Jobset budget reduced by one. Source checks passed after correction. Network attempts 0. |
+| 2026-12-13 01:18 on seat-app1 | 3aed2ba8a, app and CLI retested on d9c20b894 plus the table test correction | 4,527 passed, 0 failed, 275 ignored across the completed targets. Original app crash remains under investigation. | Workspace compiled. Nine checks passed after the frame scan update and offline guard test. |
+| 2026-12-12 23:38 full suite (seat-eng, exit 101) | 9252ab8a6 after W 7 | 4,505 passed, 1 failed, 272 ignored | Swap Sides failed menu parity on three views. Corrected and verified in the R0c candidate. |
 | 2026-12-12 16:49 full suite (seat-router, exit 0, no 77; the 16:23 try lost its ssh at 16:46 and was rerun) | a88102c63 (after W 5, A-3 3, A-3 4) | engine 2664, app 1104 + lib 9, ax 106, cli 77 + mcp 7, plugins 177, xtask 112, render 85, all other crates passed; 0 failed | first fully green suite of the release: the State size test passes since W 5 boxed Ui.inspect |
 | 2026-12-12 15:37 full suite (seat-router, exit 0, no 77) | 48a9bb13d (after T-C 8, R-1 3, T-C 9) | engine 2664, app 1090 passed 1 failed, ax 103, cli 76 + mcp 5, plugins 159, xtask 112, render 85, all other crates passed | app: stack_tests State size only (O-L's batch 3 pending) |
 | 2026-12-12 14:03 full suite (seat-app1, pc-sh with seat checks, exit 0, no 77) | 2f364c856 (after A-1 5, T-C 7) | engine 2653, app 1079 passed 1 failed, ax 99, cli 76 + mcp 5, plugins 157, xtask 112, render 85, all other crates passed | app: stack_tests State size only (O-L's fix being verified). A-1 5 and T-C 7 clean |
@@ -387,13 +641,13 @@ State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (acc
 | T3c | T-C | Ember | S | 3 | merged | T-C 2 | done/T3c.md |
 | T4b | T-C | Ember | S | 3 | merged | T-C 6 | done/T4b.md |
 | C3 | T-C | Ember | M | 4 | merged | T-C 8 | done/C3.md |
-| C2 | T-C | Ember | L | 5 | lane | T-C 10 held | done/C2.md at 816be54e0 |
+| C2 | T-C | Ember | L | 5 | merged | T-C 11 | done/C2.md |
 | C6 | T-C | Ember | M | 5 | merged | T-C 9 | done/C6.md |
-| C4 | T-C | Ember | M | 6 | lane | | done/C4.md at 27e3e2f65 |
+| C4 | T-C | Ember | M | 6 | merged | T-C 11 | done/C4.md |
 | T2b | T-C | Ember | M | 6 | merged | T-C 8 | done/T2b.md |
 | T3d | T-C | Ember | M | 6 | merged | T-C 7 | done/T3d.md |
-| C5 | T-C | Ember | M | 7 | lane | | done/C5.md at 27e3e2f65 |
-| T4a | T-C | Ember | S | 7 | lane | | done/T4a.md at 7efce8fc7 |
+| C5 | T-C | Ember | M | 7 | merged | T-C 11 | done/C5.md |
+| T4a | T-C | Ember | S | 7 | merged | T-C 12 | done/T4a.md |
 | U0f | U-1 | Sonnet | S | 1 | merged | U-1 1 | done/U0f.md |
 | U0a | U-1 | Ember | M | 2 | merged | U-1 2 | done/U0a.md (no exit-0 full sweep: draw-characteristics tint flake, noted in docs/screen-grades.md) |
 | U0b | U-1 | Ember | M | 3 | merged | U-1 3 | done/U0b.md |
@@ -404,57 +658,57 @@ State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (acc
 | U1b | U-1 | Ember | L | 4 | merged | U-1 5 | done/U1b.md |
 | U1e | U-1 | Ember | M | 4 | merged | U-1 6 | done/U1e.md |
 | U1c | U-1 | Ember | L | 5 | merged | U-1 7 | done/U1c.md |
-| U1d | U-1 | Ember | L | 6 | lane | | |
-| U2a | U-2 | Ember | M | 4 | lane | | |
+| U1d | U-1 | Ember | L | 6 | merged | U-1 8 | done/U1d.md |
+| U2a | U-2 | Ember | M | 4 | merged | U-2 2 | done/U2a.md |
 | U2b | U-2 | Ember | M | 4 | merged | U-2 1 | done/U2b.md |
 | U2e | U-2 | Ember | M | 4 | merged | U-2 1 | done/U2e.md |
-| U2c | U-2 | Ember | S | 5 | lane | | |
-| U2d | U-2 | Ember | M | 5 | lane | | |
-| U2f | U-2 | Ember | M | 5 | lane | | done/U2f.md at f1ce6bbee |
-| U2g | U-2 | Ember | M | 5 | lane | | |
-| U2h | U-2 | Ember | M | 5 | lane | | |
-| U2i | U-2 | Ember | M | 5 | lane | | |
-| U2j | U-2 | Ember | M | 5 | lane | | |
+| U2c | U-2 | Ember | S | 5 | merged | U-2 2 | done/U2c.md |
+| U2d | U-2 | Ember | M | 5 | merged | U-2 2 | done/U2d.md |
+| U2f | U-2 | Ember | M | 5 | merged | U-2 3 | done/U2f.md |
+| U2g | U-2 | Ember | M | 5 | merged | U-2 2 | done/U2g.md |
+| U2h | U-2 | Ember | M | 5 | merged | U-2 2 | done/U2h.md |
+| U2i | U-2 | Ember | M | 5 | merged | U-2 3 | done/U2i.md |
+| U2j | U-2 | Ember | M | 5 | merged | U-2 2 | done/U2j.md |
 | U3a | U-2 | Ember | L | 6 | merged | U-2 1 | done/U3a.md |
-| U5 | U-2 | Ember | M | 6 | lane | | done/U5.md at 801d40d68 |
-| U3c | U-2 | Ember | M | 7 | lane | | done/U3c.md at 5bf2becb1 |
-| U3d | U-2 | Ember | S | 7 | lane | | done/U3d.md at 5bf2becb1 |
+| U5 | U-2 | Ember | M | 6 | merged | U-2 3 | done/U5.md |
+| U3c | U-2 | Ember | M | 7 | merged | U-2 3 | done/U3c.md |
+| U3d | U-2 | Ember | S | 7 | merged | U-2 3 | done/U3d.md |
 | U3e | U-2 | Ember | M | 7 | merged | U-2 1 | done/U3e.md |
-| U3b | U-2 | Ember | M | 8 | lane | | done/U3b.md at 5bf2becb1 |
+| U3b | U-2 | Ember | M | 8 | merged | U-2 3 | done/U3b.md |
 | U4a | U-3 | Ember | L | 4 | merged | U-3 1 | done/U4a.md |
 | U4b | U-3 | Ember | M | 4 | merged | U-3 1 | done/U4b.md (fit fix pending) |
-| U4j | U-3 | Ember | S | 4 | lane | | |
-| U4c1 | U-3 | Ember | L | 5 | lane | | |
-| U4d | U-3 | Ember | M | 5 | lane | | |
-| U4e | U-3 | Ember | M | 5 | lane | | |
-| U4f | U-3 | Ember | M | 5 | lane | | |
-| U4o | U-3 | Ember | M | 5 | lane | | |
-| U4c2 | U-3 | Ember | M | 6 | lane | | done/U4c2.md at 461c73ed4 |
-| U4c3 | U-3 | Ember | M | 6 | lane | | done/U4c3.md at d262c4e87 |
-| U4h | U-3 | Ember | S | 6 | lane | | done/U4h.md at 2a981695e |
-| U4i | U-3 | Ember | M | 6 | lane | | done/U4i.md at 38ce68a1e |
-| U4k1 | U-3 | Ember | L | 6 | lane | | done/U4k1.md at 59d94f661 |
-| U4l | U-3 | Ember | L | 6 | lane | | done/U4l.md at 50f999c39 |
-| U4k2 | U-3 | Ember | M | 7 | lane | | done/U4k2.md at d9b2f06b6 |
-| U4g | U-3 | Ember | M | 8 | lane | | done/U4g.md at a7070a46b |
-| U4m | U-3 | Ember | M | 8 | lane | | done/U4m.md at 5539cb7fa |
-| U4n | U-3 | Ember | M | 8 | lane | | done/U4n.md at 89382a8b4 |
+| U4j | U-3 | Ember | S | 4 | merged | U-3 2 | done/U4j.md |
+| U4c1 | U-3 | Ember | L | 5 | merged | U-3 2 | done/U4c1.md |
+| U4d | U-3 | Ember | M | 5 | merged | U-3 2 | done/U4d.md |
+| U4e | U-3 | Ember | M | 5 | merged | U-3 2 | done/U4e.md |
+| U4f | U-3 | Ember | M | 5 | merged | U-3 2 | done/U4f.md |
+| U4o | U-3 | Ember | M | 5 | merged | U-3 2 | done/U4o.md |
+| U4c2 | U-3 | Ember | M | 6 | merged | U-3 3 | done/U4c2.md |
+| U4c3 | U-3 | Ember | M | 6 | merged | U-3 3 | done/U4c3.md |
+| U4h | U-3 | Ember | S | 6 | merged | U-3 3 | done/U4h.md |
+| U4i | U-3 | Ember | M | 6 | merged | U-3 3 | done/U4i.md |
+| U4k1 | U-3 | Ember | L | 6 | merged | U-3 3 | done/U4k1.md |
+| U4l | U-3 | Ember | L | 6 | merged | U-3 3 | done/U4l.md |
+| U4k2 | U-3 | Ember | M | 7 | merged | U-3 3 | done/U4k2.md |
+| U4g | U-3 | Ember | M | 8 | merged | U-3 3 | done/U4g.md |
+| U4m | U-3 | Ember | M | 8 | merged | U-3 3 | done/U4m.md |
+| U4n | U-3 | Ember | M | 8 | merged | U-3 3 | done/U4n.md |
 | L1 | O-L | Ember | M | 1 | merged | O-L 1 | done/L1.md (its README edit left out: public text waits for 0.2.0) |
 | O1 | O-L | Sonnet | L | 1 | merged | O-L 1 | done/O1.md (deviation user.hotkeys copied: approved by the orchestrator, package default) |
-| O2a | O-L | Ember | L | 3 | part 1 merged | O-L 2 | |
-| O2b | O-L | Ember | L | 4 | lane | | done/O2b.md at 66b4f0188 |
-| L3 | O-L | Ember | L | 5 | lane | | |
+| O2a | O-L | Ember | L | 3 | merged | O-L 3 | done/O2a.md |
+| O2b | O-L | Ember | L | 4 | merged | O-L 4 | done/O2b.md |
+| L3 | O-L | Ember | L | 5 | lane |  | done/L3.md at 389b9fb0c |
 | O3a | O-L | Ember | M | 5 | merged | O-L 2 | done/O3a.md |
-| O3b | O-L | Ember | M | 5 | lane | | |
-| O3c | O-L | Ember | M | 6 | lane | | |
-| O3d | O-L | Ember | M | 6 | lane | | |
+| O3b | O-L | Ember | M | 5 | merged | O-L 4 | done/O3b.md |
+| O3c | O-L | Ember | M | 6 | merged | O-L 4 | done/O3c.md |
+| O3d | O-L | Ember | M | 6 | merged | O-L 4 | done/O3d.md |
 | L2 | O-L | owner | S | 7 | todo | | |
 | A1a | A-1 | Sonnet | L | 1 | merged | A-1 1 | done/A1a.md |
 | A1b | A-1 | Ember | L | 2 | merged | A-1 2 | done/A1b.md |
 | A9c | A-1 | Ember | M | 3 | merged | A-1 3 | done/A9c.md |
 | A9a | A-1 | Ember | M | 9 | merged | A-1 5 | done/A9a.md |
 | A9b | A-1 | Ember | M | 10 | waits: campaign | | |
-| A9d | A-1 | Ember | M | 10 | lane | | done/A9d.md at 4e6fc4a8f (attach pending) |
+| A9d | A-1 | Ember | M | 10 | merged | A-1 6 | done/A9d.md |
 | A2b | A-2 | Ember | M | 1 | merged | A-2 1 | done/A2b.md |
 | A2a | A-2 | Sonnet | M | 2 | merged | A-2 2 | done/A2a.md (orchestrator-reviewed: 7b skipped on measurement, fix moved to A5's text) |
 | A3e | A-2 | Ember | M | 2 | merged | A-2 2 | done/A3e.md |
@@ -476,20 +730,20 @@ State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (acc
 | A7a | A-3 | Ember | M | 4 | merged | A-3 1 | done/A7a.md |
 | A7b | A-3 | Sonnet | L | 4 | merged | A-3 1 | done/A7b.md |
 | A6f | A-3 | Ember | S | 5 | merged | A-3 1 | done/A6f.md |
-| A7d | A-3 | Ember | L | 5 | lane | | |
+| A7d | A-3 | Ember | L | 5 | merged | A-3 6 | done/A7d.md |
 | A6b | A-3 | Ember | M | 9 | merged | A-3 3 | done/A6b.md |
 | A6c | A-3 | Ember | M | 9 | merged | A-3 3 | done/A6c.md |
 | A6d | A-3 | Ember | M | 9 | merged | A-3 3 | done/A6d.md |
 | R0a | R-1 | Sonnet | M | 2 | merged | R-1 1 | done/R0a.md |
 | R0b | R-1 | Sonnet | L | 3 | merged | R-1 2 | done/R0b.md |
-| R0d | R-1 | Ember | S | 4 | lane | | done/R0d.md at 6f53d2dae, stage B pending |
+| R0d | R-1 | Ember | S | 4 | partial | R-1 5 | done/R0d.md, stage B pending |
 | R0e | R-1 | Ember | M | 4 | merged | R-1 3 | done/R0e.md |
-| R0c | R-1 | Ember | L | 5 | lane | | |
-| R1-S10a | R-1 | Sonnet | M | 8 | todo | | |
-| R1-S10b | R-1 | Sonnet | M | 11 | todo | | |
-| R1-S10c | R-1 | Ember | M | 11 | todo | | |
-| R1-S11a | R-1 | Ember | M | 12 | todo | | |
-| R1-S11b | R-1 | Ember | L | 13 | todo | | |
+| R0c | R-1 | Ember | L | 5 | merged | R-1 4 | done/R0c.md |
+| R1-S10a | R-1 | Sonnet | M | 8 | lane |  | done/R1-S10a.md at 755b23a40 |
+| R1-S10b | R-1 | Sonnet | M | 11 | lane | | done/R1-S10b.md at 44e466a84, near moves and refill parity passed, far moves open |
+| R1-S10c | R-1 | Ember | M | 11 | lane |  | done/R1-S10c.md at 755b23a40 |
+| R1-S11a | R-1 | Ember | M | 12 | lane | | done/R1-S11a.md at 2684518ef, optimized timing pending |
+| R1-S11b | R-1 | Astra | L | 13 | lane | | done/R1-S11b.md at 96221bb9f, preview latency open |
 | R1-S2a | R-2 | Sonnet | L | 1 | merged | R-2 1 | done/R1-S2a.md |
 | R1-S1d | R-2 | Ember | S | 2 | merged | R-2 1 | done/R1-S1d.md |
 | R1-S2b | R-2 | Sonnet | M | 2 | merged | R-2 1 | done/R1-S2b.md |
@@ -498,14 +752,14 @@ State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (acc
 | R1-S1a | R-2 | Sonnet | M | 4 | merged | R-2 3 | done/R1-S1a.md |
 | R1-gate | R-2 | Ember | S | 4 | merged | R-2 2 | done/R1-gate.md |
 | R1-S1b | R-2 | Sonnet | M | 5 | merged | R-2 4 | done/R1-S1b.md |
-| R1-S1c | R-2 | Sonnet | L | 6 | lane | R-2 5 held | done/R1-S1c.md at 09c1a90ac |
-| R1-S3a | R-2 | Sonnet | M | 7 | lane | R-2 5 held | done/R1-S3a.md at 09c1a90ac |
-| R1-S4a | R-2 | Sonnet | L | 7 | lane | | |
-| R1-S3b | R-2 | Sonnet | M | 8 | lane | | |
-| R1-S4b | R-2 | Ember | M | 8 | lane | | |
-| R1-S3c | R-2 | Sonnet | M | 9 | lane | | |
-| R1-X1 | R-2 | Sonnet | S | 9 | lane | | |
-| R1-S5a | R-2 | Sonnet | L | 10 | lane | | |
-| R1-S5b | R-2 | Ember | M | 11 | todo | | |
-| R1-S9a | R-2 | Sonnet | L | 11 | todo | | |
-| R1-S9b | R-2 | Ember | M | 12 | todo | | |
+| R1-S1c | R-2 | Sonnet | L | 6 | lane | R-2 5 held | done/R1-S1c.md at 44e466a84, frozen Byte0 4/9, experiment 5/9 |
+| R1-S3a | R-2 | Sonnet | M | 7 | lane | R-2 5 held | done/R1-S3a.md at b73ebcc47, corpus comparison pending |
+| R1-S4a | R-2 | Sonnet | L | 7 | lane |  | done/R1-S4a.md at b73ebcc47, holdout below target |
+| R1-S3b | R-2 | Sonnet | M | 8 | lane |  | done/R1-S3b.md at cc60ba7d9 |
+| R1-S4b | R-2 | Ember | M | 8 | lane |  | done/R1-S4b.md at 19ac09384 |
+| R1-S3c | R-2 | Sonnet | M | 9 | lane |  | done/R1-S3c.md at 19ac09384 |
+| R1-X1 | R-2 | Sonnet | S | 9 | lane |  | done/R1-X1.md at 7d053cb88 |
+| R1-S5a | R-2 | Sonnet | L | 10 | lane |  | done/R1-S5a.md at cc60ba7d9 |
+| R1-S5b | R-2 | Ember | M | 11 | lane |  | done/R1-S5b.md at cc60ba7d9 |
+| R1-S9a | R-2 | Sonnet | L | 11 | lane |  | done/R1-S9a.md at 19ac09384 |
+| R1-S9b | R-2 | Ember | M | 12 | lane |  | done/R1-S9b.md at 19ac09384 |

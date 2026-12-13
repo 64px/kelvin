@@ -1,9 +1,52 @@
+use kelvin_engine::core::DocId;
 use kelvin_engine::kiid::Kiid;
+use serde_json::Value;
 
+use super::form::Field;
+
+use super::super::View;
 use super::super::tools;
 use super::super::State;
 
 pub type Named = Vec<(String, String)>;
+
+pub fn current_document(s: &State) -> Option<String> {
+    let design = s.engine.as_ref()?.design();
+    match (s.ui.view, &s.sheets, &design.schematic) {
+        (View::Schematic, Some(sheets), Some(schematic)) => {
+            let screen = sheets.screen(schematic);
+            let index = schematic.screens.iter().position(|loaded| std::ptr::eq(&*loaded.screen, screen))?;
+            Some(design.name(DocId::Screen(index)))
+        }
+        (View::Board, _, _) if design.board.is_some() => Some(design.name(DocId::Board)),
+        _ => None,
+    }
+}
+
+pub fn sheet_of(s: &State) -> (Option<String>, Option<String>) {
+    match (s.ui.view, &s.sheets) {
+        (View::Schematic, Some(sheets)) => (current_document(s), Some(sheets.entries[sheets.current].page.clone())),
+        _ => (None, None),
+    }
+}
+
+pub(super) fn choice(field: &Field, index: usize, value: &Value) -> String {
+    if let Some(label) = field.choice_labels.get(index) {
+        return label.clone();
+    }
+    let Some(raw) = value.as_str() else { return value.to_string() };
+    match field.def.name {
+        "kind" => crate::shell::names::item_kind(raw).replace('_', " "),
+        "edit_layer" => field.named.iter().find(|(code, _)| code == raw).map_or_else(|| raw.to_owned(), |(_, shown)| shown.clone()),
+        _ => raw.to_owned(),
+    }
+}
+
+pub(super) fn report(s: &State, command: &str, message: &Value) -> Option<(String, String)> {
+    let raw = message["message"].as_str().or_else(|| message["text"].as_str()).filter(|raw| !raw.is_empty())?;
+    let shown = if command == "board.import_netlist" { crate::shell::words::field_note(&s.names(), raw) } else { raw.to_owned() };
+    Some((message["severity"].as_str().unwrap_or("info").to_owned(), shown))
+}
 
 fn item_name(s: &State, id: Kiid) -> Option<String> {
     if let Some(reference) = s.names().reference(id) {
@@ -19,7 +62,7 @@ pub(super) fn named_selection(s: &State, selected: &[String]) -> Named {
     selected
         .iter()
         .map(|id| {
-            let name = Kiid::parse(id).and_then(|kiid| item_name(s, kiid)).map_or_else(|| id.clone(), |name| name.replace([',', ';'], " "));
+            let name = Kiid::parse(id).and_then(|kiid| item_name(s, kiid)).map_or_else(|| "Selected item".to_owned(), |name| name.replace([',', ';'], " "));
             (id.clone(), name)
         })
         .collect()

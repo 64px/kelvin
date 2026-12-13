@@ -52,6 +52,7 @@ pub struct ViewOptions {
     pub file_name: String,
     pub selected_footprints: std::sync::Arc<HashSet<Kiid>>,
     pub forced_transparency: std::sync::Arc<Vec<u8>>,
+    pub footprint_tints: std::sync::Arc<Vec<u32>>,
     pub stepped_alphas: std::sync::Arc<HashMap<i32, f64>>,
 }
 
@@ -72,6 +73,7 @@ impl Default for ViewOptions {
             file_name: String::new(),
             selected_footprints: std::sync::Arc::new(HashSet::new()),
             forced_transparency: std::sync::Arc::new(Vec::new()),
+            footprint_tints: std::sync::Arc::new(Vec::new()),
             stepped_alphas: std::sync::Arc::new(HashMap::new()),
         }
     }
@@ -481,6 +483,7 @@ impl BoardScene {
             net_color_index: &view.net_color_index,
             selected_footprints: &view.selected_footprints,
             forced_transparency: &view.forced_transparency,
+            footprint_tints: &view.footprint_tints,
             world_per_pixel: if self.pixels_per_nm > 0.0 { 1.0 / self.pixels_per_nm } else { 0.0 },
             net_labels: self.net_labels.clone(),
         }
@@ -491,6 +494,7 @@ impl BoardScene {
             return id;
         }
         let id = self.scene.add_layer(LayerStyle { color: [1.0; 3], opacity: 1.0, visible: false });
+        self.scene.layers[id.0 as usize].backdrop = view_layer == kelvin_engine::settings::layer_ids::LAYER_BOARD_OUTLINE_AREA;
         self.layers.insert((view_layer, paint), id);
         self.restyle_layer(id, view_layer, paint);
         id
@@ -753,6 +757,7 @@ impl BoardScene {
     }
 
     fn restyle(&mut self) {
+        self.scene.background = rgb(&self.settings.background);
         let look = self.board_page.look(&self.view.visibility, self.view.display.show_page_limits, self.view.flipped, &self.settings);
         self.page.update(&mut self.scene, look);
         let keys: Vec<((i32, Paint), LayerId)> = self.layers.iter().map(|(&k, &v)| (k, v)).collect();
@@ -764,7 +769,6 @@ impl BoardScene {
         sorted.sort_by_key(|&((l, p), id)| (std::cmp::Reverse(order.get(&l).copied().unwrap_or(i32::MAX)), p, id));
         let ids: Vec<LayerId> = self.page.layers().into_iter().chain(sorted.into_iter().map(|(_, id)| id)).collect();
         self.scene.set_layer_order(&ids);
-        self.scene.background = rgb(&self.settings.background);
     }
 
     pub fn set_zoom(&mut self, pixels_per_nm: f64) {

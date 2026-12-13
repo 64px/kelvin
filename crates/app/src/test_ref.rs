@@ -124,7 +124,7 @@ fn copy_all(from: &Path, to: &Path) {
     }
 }
 
-fn copy_writable(from: &Path, to: &Path) {
+pub(crate) fn copy_writable(from: &Path, to: &Path) {
     std::fs::copy(from, to).expect("the reference file is copied");
     let mut permissions = std::fs::metadata(to).expect("the copy exists").permissions();
     if permissions.readonly() {
@@ -132,6 +132,11 @@ fn copy_writable(from: &Path, to: &Path) {
         permissions.set_readonly(false);
         std::fs::set_permissions(to, permissions).expect("the copy is made writable");
     }
+}
+
+pub(crate) fn demo_copies() -> PathBuf {
+    remove_at_exit();
+    copies_of_this_process().join("demo-copies")
 }
 
 fn copies_of_this_process() -> PathBuf {

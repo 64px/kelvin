@@ -114,12 +114,22 @@ pub fn overlay(s: &State, d: &Draw, mut out: Vec<El>) -> Vec<El> {
     let scale = view_canvas(s).points_per_nm as f32;
     let to_screen = |p: V2| screen(s, editor(s).mirror(s, p));
     let halo = rune::Color { a: 0.7, ..c.ground };
-    let ink = rune::Color { a: 0.8, ..s.layer_color(s.doc.active_layer) };
+    let ink = s.layer_color(s.doc.active_layer).alpha(1.0);
     let ends: Vec<[f32; 2]> = d.points.iter().chain(std::iter::once(&d.end)).map(|&p| to_screen(p)).collect();
     let fallback = |out: Vec<El>| {
         let Some(&start) = d.points.first() else { return out };
         let measured = f64::from(d.end.x - start.x).hypot(f64::from(d.end.y - start.y));
-        let shape = halo_stroke(Shape::new(), vec![to_screen(start), to_screen(d.end)], false, draw_marks::PREVIEW_OUTLINE, ink, halo);
+        let shape = if d.points.len() > 1 && d.height != 0 {
+            let (dx, dy) = (f64::from(d.end.x - start.x), f64::from(d.end.y - start.y));
+            let length = dx.hypot(dy).max(1.0);
+            let off = V2::new((-dy / length * f64::from(d.height)) as i32, (dx / length * f64::from(d.height)) as i32);
+            let (a, b) = (start + off, d.end + off);
+            let shape = halo_stroke(Shape::new(), vec![to_screen(start), to_screen(a)], false, draw_marks::PREVIEW_OUTLINE, ink, halo);
+            let shape = halo_stroke(shape, vec![to_screen(d.end), to_screen(b)], false, draw_marks::PREVIEW_OUTLINE, ink, halo);
+            halo_stroke(shape, vec![to_screen(a), to_screen(b)], false, draw_marks::PREVIEW_OUTLINE, ink, halo)
+        } else {
+            halo_stroke(Shape::new(), vec![to_screen(start), to_screen(d.end)], false, draw_marks::PREVIEW_OUTLINE, ink, halo)
+        };
         let shape = draw_marks::markers(shape, &ends, ink, halo);
         let mut out = out;
         out.push(canvas(shape).key("draw").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)));

@@ -17,6 +17,7 @@ skrifa.workspace = true
 miniz_oxide.workspace = true
 regex.workspace = true
 flate2 = "1"
+same-file = "1.0.6"
 self_cell = "1.2"
 zstd-safe = { version = "7.2", default-features = false }
 truck-stepio = "=0.3.0"

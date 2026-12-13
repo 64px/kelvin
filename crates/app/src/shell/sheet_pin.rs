@@ -2,6 +2,7 @@
 // createNewSheetPinFromLabel): the pin takes the name and the shape of a hierarchical label of the sheet's schematic
 // that the sheet has no pin for; the side and the offset come from the click.
 
+use crate::shell::chrome::Cut;
 use kelvin_engine::core::Call;
 use kelvin_engine::kiid::Kiid;
 use rune::{Cursor, El, Key, TextEdit, col, edit_access, el, icon, row, text, text_input};
@@ -9,7 +10,7 @@ use rune_kit::glyphs;
 use serde_json::json;
 
 use super::State;
-use super::dialog_shell::{Body, Footer, Primary, Spec, Width, dialog};
+use super::dialog_shell::{Body, Footer, Primary, Spec, Width, dialog_with};
 use crate::theme::{motion, radius, space, text as ty};
 
 const FILTER: &str = "sheet-pin-filter";
@@ -30,6 +31,7 @@ pub struct Prompt {
     pub filter: TextEdit,
     pub cursor: usize,
     pub shape: usize,
+    pub at: Option<[f32; 4]>,
 }
 
 enum Row<'a> {
@@ -53,16 +55,14 @@ fn shape_word(token: &str) -> &str {
     SHAPES.iter().find(|(known, _)| *known == token).map_or(token, |(_, word)| word)
 }
 
-fn side_phrase(side: &str, offset: i64) -> String {
-    let mm = format!("{:.2}", offset as f64 / 1e6);
-    let mm = mm.trim_end_matches('0').trim_end_matches('.');
+fn side_phrase(side: &str, offset: i64, units: super::model::Units) -> String {
     let (word, from) = match side {
         "left" => ("Left", "top"),
         "right" => ("Right", "top"),
         "top" => ("Top", "left"),
         _ => ("Bottom", "left"),
     };
-    format!("{word} edge, {mm} mm from the {from}")
+    format!("{word} edge, {} from the {from}", super::model::length_text(offset, units))
 }
 
 pub fn open(s: &mut State, sheet: Kiid, name: String, side: &'static str, offset: i64) {
@@ -77,7 +77,8 @@ pub fn open(s: &mut State, sheet: Kiid, name: String, side: &'static str, offset
         .map(|entry| Label { name: named(entry), shape: entry["shape"].as_str().unwrap_or("input").to_owned() })
         .filter(|label| !has_pin.contains(&label.name))
         .collect();
-    s.sheet_pin = Some(Prompt { sheet, sheet_name: name, side, offset, labels, filter: TextEdit::new(""), cursor: 0, shape: 0 });
+    let at = s.ui.pointer_window.map(|p| [p[0], p[1], p[0], p[1]]);
+    s.sheet_pin = Some(Prompt { sheet, sheet_name: name, side, offset, labels, filter: TextEdit::new(""), cursor: 0, shape: 0, at });
 }
 
 pub fn close(s: &mut State) {
@@ -126,7 +127,7 @@ fn list(s: &State, prompt: &Prompt) -> El {
             .cursor(Cursor::Pointer)
             .fill(if lit { c.accent_wash } else { rune::Color::TRANSPARENT })
             .on_press(move |s: &mut State| pick(s, Some(i)))
-            .child(el().grow(1.0).min_w(0.0).child(text(name).font(if lit { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).truncate()))
+            .child(el().grow(1.0).min_w(0.0).child(Cut::Middle.text(name).font(if lit { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink)))
             .child(text(note).font(ty::LABEL).color(c.ink_muted))
     });
     col().key("sheet-pin-rows").gap(2.0).children(items)
@@ -156,6 +157,11 @@ fn shapes(s: &State, prompt: &Prompt) -> Option<El> {
             .child(text(*word).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink))
     });
     Some(col().gap(4.0).px(8.0).pt(8.0).child(text("Shape of the new pin").font(ty::LABEL).color(c.ink_muted)).child(row().gap(6.0).children(chips)))
+}
+
+fn placed_h(prompt: &Prompt) -> f32 {
+    let shapes = if matches!(prompt.rows().get(prompt.cursor), Some(Row::New(_))) { 58.0 } else { 0.0 };
+    176.0 + prompt.rows().len() as f32 * 30.0 + shapes
 }
 
 fn note(s: &State, prompt: &Prompt) -> El {
@@ -219,7 +225,7 @@ pub fn view(s: &State, window: [f32; 2]) -> Option<El> {
         content: "sheet-pin-content",
         role: "dialog",
         title,
-        subject: Some(side_phrase(prompt.side, prompt.offset)),
+        subject: Some(side_phrase(prompt.side, prompt.offset, s.doc.cursor.units)),
         width: Width::Fixed(WIDTH),
         height_hint: None,
         top: Some((window[1] * 0.14).max(48.0)),
@@ -227,5 +233,6 @@ pub fn view(s: &State, window: [f32; 2]) -> Option<El> {
         close: Some(close),
     };
     let footer = Footer::Actions { summary: None, error: false, extra: Vec::new(), cancel: Some(("Cancel", close)), primary: Primary::None };
-    Some(dialog(s, window, spec, Body::Scroll(content), footer))
+    let at = prompt.at.zip(rune::memo::layout_size("shell")).map(|(anchor, window)| super::palette::menu::place_popup(anchor, [WIDTH, placed_h(prompt)], None, window));
+    Some(dialog_with(s, window, spec, Body::Scroll(content), footer, true, at))
 }

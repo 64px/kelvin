@@ -1,3 +1,4 @@
+use crate::shell::chrome::Cut;
 use rune::{Align, Cursor, El, Side, col, el, icon, row, spacer, text, text_input};
 use rune_kit::glyphs;
 
@@ -18,7 +19,7 @@ pub fn section(title: &str, c: &Colors) -> El {
 }
 
 pub fn label(text_: &str, tip: &str, strong: bool, c: &Colors) -> El {
-    let e = text(text_.to_owned()).font(if strong { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink_muted).w(LABEL_W).truncate();
+    let e = Cut::Tail.text(text_.to_owned()).font(if strong { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink_muted).w(LABEL_W);
     if tip.is_empty() { e } else { e.help(tip.to_owned()) }
 }
 
@@ -87,19 +88,28 @@ fn unit_cell(s: &State, calculator: &Calculator, form: &Form, field: usize) -> E
         .child(icon(&glyphs::CHEVRON_DOWN, 12.0).color(c.ink_muted))
 }
 
-fn pick_button(s: &State, field: usize, title: &'static str) -> El {
+fn pick_button(s: &State, calculator: &Calculator, field: usize, title: &'static str) -> El {
     let c = &s.theme.c;
-    row().key(format!("pick-{field}"))
+    let empty = calculator.pick_list(field).is_empty();
+    let button = row().key(format!("pick-{field}"))
         .size(CONTROL_H, CONTROL_H)
         .center()
         .radius(radius::ROW)
         .fill(c.hover)
-        .hover(c.active).press(c.pressed)
-        .cursor(Cursor::Pointer)
-        .motion(motion::FAST)
+        .role("button")
+        .label(title.to_owned())
         .help(title)
-        .on_press(move |s: &mut State| calc(s).menu = Some(Menu::Pick(field)))
-        .child(text("\u{2026}").font(ty::LABEL).color(c.ink))
+        .disabled(empty)
+        .child(text("\u{2026}").font(ty::LABEL).color(c.ink));
+    if empty {
+        button
+    } else {
+        button
+            .hover(c.active).press(c.pressed)
+            .cursor(Cursor::Pointer)
+            .motion(motion::FAST)
+            .on_press(move |s: &mut State| calc(s).menu = Some(Menu::Pick(field)))
+    }
 }
 
 pub fn radio(s: &State, form: &Form, choice: usize, option: usize) -> El {
@@ -128,7 +138,7 @@ pub fn field_row(s: &State, calculator: &Calculator, form: &Form, field: usize, 
         .child(label(spec.label, spec.tip, form.master == Some(field), c))
         .child(value)
         .child(unit_cell(s, calculator, form, field))
-        .children(picker.map(|title| pick_button(s, field, title)))
+        .children(picker.map(|title| pick_button(s, calculator, field, title)))
 }
 
 pub fn choice_row(s: &State, calculator: &Calculator, form: &Form, choice: usize) -> El {
@@ -154,7 +164,7 @@ pub fn choice_row(s: &State, calculator: &Calculator, form: &Form, choice: usize
                 .role("combobox")
                 .label(spec.label.trim_end_matches(':').to_owned())
                 .on_press(move |s: &mut State| calc(s).menu = Some(Menu::Choice(choice)))
-                .child(text(spec.options.get(form.choices[choice]).copied().unwrap_or("").to_owned()).font(ty::LABEL).color(c.ink).truncate())
+                .child(Cut::Tail.text(spec.options.get(form.choices[choice]).copied().unwrap_or("").to_owned()).font(ty::LABEL).color(c.ink))
                 .child(spacer())
                 .child(icon(&glyphs::CHEVRON_DOWN, 12.0).color(c.ink_muted)),
         )
@@ -257,9 +267,9 @@ pub fn menu(s: &State, calculator: &Calculator, form: &Form, open: Menu) -> El {
             .hover(c.hover).press(c.pressed)
             .cursor(Cursor::Pointer)
             .on_press(move |s: &mut State| report(calc(s).picked(open, index), s))
-            .child(text(item).font(ty::LABEL).color(c.ink).truncate())
+            .child(Cut::Tail.text(item).font(ty::LABEL).color(c.ink))
     });
-    col().key("calculator-menu")
+    crate::shell::chrome::scrolled(col().key("calculator-menu")
         .min_w(width)
         .max_h(320.0)
         .padding(4.0)
@@ -268,7 +278,7 @@ pub fn menu(s: &State, calculator: &Calculator, form: &Form, open: Menu) -> El {
         .border(0.5, c.edge)
         .shadow(8.0, 24.0, c.shadow)
         .role("listbox")
-        .scroll(rune::ScrollSpec { stick_bottom: false })
+        )
         .children(rows)
         .modal(true, |s: &mut State| calc(s).menu = None)
         .anchored(anchor, Side::Bottom, Align::Start, 4.0)

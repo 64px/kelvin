@@ -2,10 +2,10 @@ use std::path::Path;
 
 use kelvin_app::canvas::fit_scale;
 use kelvin_render::fit_margin_px;
-use rune::{Cursor, Drag, El, Key, Phase, ScrollSpec, Tx, col, el, icon, row, spacer, text};
+use rune::{Cursor, Drag, El, Key, Phase, Tx, col, el, icon, row, spacer, text};
 use serde_json::{Value, json};
 
-use super::chrome::{disclosure, icon_button};
+use super::chrome::{Cut, disclosure, icon_button};
 use super::frame::{BAR_H, Frame};
 use super::keymap::Action;
 use super::open::Opening;
@@ -14,7 +14,6 @@ use super::{State, View, checks, design_blocks, footprint_editor, gerbview, hier
 use crate::theme::{motion, space, text as ty};
 use crate::shell::feedback::Kind;
 
-const DRAWER_TIME: f64 = 0.24;
 pub(crate) const MIN_CANVAS_W: f32 = 480.0;
 const MIN_CANVAS_H: f32 = 240.0;
 const SIDEBAR_MIN: f32 = 200.0;
@@ -22,6 +21,7 @@ const SIDEBAR_MAX: f32 = 360.0;
 const INSPECTOR_MIN: f32 = 240.0;
 const INSPECTOR_MAX: f32 = 400.0;
 const BOTTOM_MIN: f32 = 120.0;
+const BOTTOM_DEFAULT: f32 = 248.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Side {
@@ -99,7 +99,7 @@ impl Layout {
         Layout {
             sidebar_w: if kind >= 4 { 300.0 } else { 244.0 },
             inspector_w: 272.0,
-            bottom_h: 248.0,
+            bottom_h: BOTTOM_DEFAULT,
             sidebar: true,
             inspector: true,
             bottom: false,
@@ -190,8 +190,16 @@ pub fn tabs_of(view: View) -> &'static [BottomTab] {
     }
 }
 
+const COMPARE_DOCK_H: f32 = 340.0;
+
 pub(crate) const SPLIT_MIN_CANVAS_W: f32 = 2.0 * split::MIN_HALF + split::DIVIDER;
 const NARROW_WINDOW: f32 = 1100.0;
+
+fn bottom_limit(height: f32, rail: f32) -> f32 {
+    let room = height - BAR_H - rail;
+    let expanded = (room - MIN_CANVAS_H).max(BOTTOM_DEFAULT);
+    (room * 0.6).clamp(BOTTOM_MIN, expanded)
+}
 
 pub fn resolve(layout: &Layout, window: [f32; 2], rail: f32, want: (Option<f32>, Option<f32>), content: [bool; 3], focus: bool, min_canvas_w: f32) -> Resolved {
     let [width, height] = window;
@@ -207,7 +215,7 @@ pub fn resolve(layout: &Layout, window: [f32; 2], rail: f32, want: (Option<f32>,
     } else if width < NARROW_WINDOW {
         inspector = inspector.min((width / 4.0).max(INSPECTOR_MIN));
     }
-    let bottom_max = ((height - BAR_H - rail) * 0.6).max(BOTTOM_MIN);
+    let bottom_max = bottom_limit(height, rail);
     let mut dock = if layout.bottom && content[2] && !focus { layout.bottom_h.clamp(BOTTOM_MIN, bottom_max) } else { 0.0 };
     if width - sidebar - inspector < min_canvas_w {
         sidebar = 0.0;
@@ -251,17 +259,16 @@ fn content_of(s: &State, view: View) -> [bool; 3] {
 
 fn want_of(s: &State) -> (Option<f32>, Option<f32>) {
     let left = (s.vcs.open && s.engine.is_some()).then_some(360.0);
-    let right = (!split::stored_both(s) && s.ui.view == View::Schematic && s.simulator.as_ref().is_some_and(|simulator| !simulator.expanded)).then_some(520.0);
+    let right = (!split::stored_both(s) && s.ui.view == View::Schematic && s.simulator.as_ref().is_some_and(|simulator| !simulator.expanded)).then_some(crate::simulator::DOCK_W);
     (left, right)
 }
 
 pub(crate) fn slide_progress(now: f64, started: f64) -> f32 {
-    let t = ((now - started) / DRAWER_TIME).clamp(0.0, 1.0) as f32;
+    let t = ((now - started) / f64::from(motion::PANEL_SECS)).clamp(0.0, 1.0) as f32;
     if t >= 1.0 {
         return 1.0;
     }
-    let (p, _) = motion::DRAWER.sample(0.0, 0.0, 1.0, t);
-    p.clamp(0.0, 1.0)
+    motion::panel_progress(t)
 }
 
 pub(crate) fn layout_of(s: &State) -> &Layout {
@@ -284,7 +291,11 @@ fn min_canvas_w(s: &State) -> f32 {
 
 pub fn resolved(s: &State, window: [f32; 2], rail: f32) -> Resolved {
     let layout = layout_of(s);
-    let fin = resolve(layout, window, rail, want_of(s), content_of(s, s.ui.view), !s.ui.panels, min_canvas_w(s));
+    let mut tall = *layout;
+    if crate::shell::checks::comparing(s) {
+        tall.bottom_h = tall.bottom_h.max(COMPARE_DOCK_H);
+    }
+    let fin = resolve(&tall, window, rail, want_of(s), content_of(s, s.ui.view), !s.ui.panels, min_canvas_w(s));
     let Some(slide) = s.ui.slide.filter(|_| window == s.ui.window_size) else { return fin };
     let p = slide_progress(s.ui.now, slide.started);
     Resolved {
@@ -326,6 +337,10 @@ pub fn bottom_tab(s: &State) -> BottomTab {
     layout_of(s).tab
 }
 
+pub fn bottom_visible(s: &State) -> bool {
+    s.ui.panels && layout_of(s).bottom && resolved(s, s.ui.window_size, rail_of(s)).dock > 0.0
+}
+
 pub(crate) fn layout_mut(s: &mut State) -> &mut Layout {
     if split::stored_both(s) {
         let focused = s.ui.docks[kind_of(s.ui.view)];
@@ -357,7 +372,7 @@ fn refit_view(s: &mut State, view: View, [free_w, free_h]: [f32; 2], animate: bo
     let zoom = fit_scale(lo, hi, room, fit_margin_px(room));
     let centre = s.canvases[index].centring(lo, hi, insets, zoom);
     if animate {
-        s.canvases[index].fly_to((centre, zoom), motion::DRAWER);
+        s.canvases[index].fly_to((centre, zoom), motion::PANEL);
     } else {
         s.canvases[index].jump_to((centre, zoom));
     }
@@ -454,8 +469,15 @@ fn sync_mirrors(s: &mut State) {
 
 pub fn poll(s: &mut State, now: f64) -> bool {
     let mut active = false;
+    if let Some((_, started)) = s.ui.ring {
+        if (now - started) / f64::from(motion::RING_SECS) >= 1.0 {
+            s.ui.ring = None;
+        } else {
+            active = true;
+        }
+    }
     if let Some(slide) = s.ui.slide {
-        if (now - slide.started) / DRAWER_TIME >= 1.0 {
+        if (now - slide.started) / f64::from(motion::PANEL_SECS) >= 1.0 {
             s.ui.slide = None;
         } else {
             active = true;
@@ -581,7 +603,7 @@ pub fn splitter(s: &State, side: Side, frame: &Frame) -> El {
     let c = &s.theme.c;
     let kind = kind_of(s.ui.view);
     let defaults = Layout::defaults(kind);
-    let bottom_max = ((s.ui.window_size[1] - BAR_H - rail_of(s)) * 0.6).max(BOTTOM_MIN);
+    let bottom_max = bottom_limit(s.ui.window_size[1], rail_of(s));
     let (current, reset, label) = match side {
         Side::Left => (frame.sidebar, defaults.sidebar_w, "Resize sidebar"),
         Side::Right => (frame.inspector, defaults.inspector_w, "Resize inspector"),
@@ -685,21 +707,19 @@ pub fn splitters(s: &State, frame: &Frame) -> Vec<El> {
 
 fn header_row(s: &State, title: &str, action: Action) -> El {
     let c = &s.theme.c;
-    row()
+    super::chrome::pressable(row()
         .key(format!("sidebar-head-{title}"))
         .h(space::ROW_H)
         .px(space::ROW_PAD)
         .gap(8.0)
         .items_center()
-        .radius(crate::theme::radius::ROW)
+        .radius(crate::theme::radius::ROW), c)
         .cursor(Cursor::Pointer)
-        .hover(c.hover)
-        .press(c.pressed)
         .role("button")
         .label(title.to_owned())
         .on_press(move |s: &mut State| s.run(action))
         .child(disclosure(c, false))
-        .child(text(title.to_owned()).font(ty::LABEL_STRONG).color(c.ink).truncate().min_w(0.0))
+        .child(Cut::Tail.text(title.to_owned()).font(ty::LABEL_STRONG).color(c.ink).min_w(0.0))
 }
 
 fn schematic_stack(s: &State, width: f32) -> El {
@@ -733,6 +753,7 @@ pub fn left(s: &State, frame: &Frame) -> Option<El> {
     }
     let c = &s.theme.c;
     let content_h = frame.free()[3] + frame.dock;
+    let width = s.ui.slide.map_or(frame.sidebar, |slide| slide.from.sidebar.max(slide.to.sidebar));
     let body = if let Some(vcs) = crate::vcs::view(s, content_h) {
         col().key("sidebar-vcs").grow(1.0).min_h(96.0).min_w(0.0).child(vcs)
     } else {
@@ -749,7 +770,7 @@ pub fn left(s: &State, frame: &Frame) -> Option<El> {
                         .child(layers_panel::foot(s))
                 }
             }
-            View::Schematic => col().key("sidebar-scroll").grow(1.0).min_h(0.0).min_w(0.0).scroll(ScrollSpec { stick_bottom: false }).child(schematic_stack(s, frame.sidebar)),
+            View::Schematic => crate::shell::chrome::scrolled(col().key("sidebar-scroll").grow(1.0).min_h(0.0).min_w(0.0)).child(schematic_stack(s, width)),
             View::Gerber => col().grow(1.0).min_h(96.0).min_w(0.0).child(gerbview::panel(s, content_h)),
             View::Board3d => {
                 if s.viewer3d.panel_shown() {
@@ -769,7 +790,8 @@ pub fn left(s: &State, frame: &Frame) -> Option<El> {
             .w(frame.sidebar)
             .fill(c.panel)
             .border_sides([0.0, 0.5, 0.0, 0.0], c.rule)
-            .child(col().key("sidebar-body").h_full().w_full().pt(BAR_H).min_w(0.0).child(body)),
+            .clip_rounded(0.0)
+            .child(col().key("sidebar-body").pin(None, Some(0.0), Some(0.0), Some(0.0)).w(width).pt(BAR_H).min_w(0.0).child(body)),
     )
 }
 
@@ -782,7 +804,7 @@ pub fn right(s: &State, frame: &Frame) -> Option<El> {
     let body: El = match s.ui.view {
         View::Gerber => gerbview::right(s, content_h),
         View::Symbol => symbol_editor::side(s, content_h),
-        View::Schematic if s.simulator.as_ref().is_some_and(|simulator| !simulator.expanded) => crate::simulator::dock(s, content_h).unwrap_or_else(|| inspector_body(s)),
+        View::Schematic if s.simulator.as_ref().is_some_and(|simulator| !simulator.expanded) => crate::simulator::dock(s, frame.inspector, content_h - space::ROW_H).unwrap_or_else(|| inspector_body(s)),
         _ => {
             if let Some(plugin) = super::plugins::panel(s).filter(|_| matches!(s.opening, Opening::Ready) && matches!(s.ui.view, View::Board | View::Schematic)) {
                 plugin
@@ -792,7 +814,8 @@ pub fn right(s: &State, frame: &Frame) -> Option<El> {
         }
     };
     let filter = super::tools::filter::panel(s, s.ui.now);
-    let mut column = col().key("inspector-body").h_full().w_full().min_w(0.0).child(col().w_full().grow(1.0).min_h(0.0).min_w(0.0).child(body));
+    let width = s.ui.slide.map_or(frame.inspector, |slide| slide.from.inspector.max(slide.to.inspector));
+    let mut column = col().key("inspector-body").pin(Some(0.0), Some(0.0), None, Some(0.0)).w(width).min_w(0.0).child(col().w_full().grow(1.0).min_h(0.0).min_w(0.0).child(body));
     if let Some(filter) = filter {
         column = column.child(filter);
     }
@@ -803,6 +826,7 @@ pub fn right(s: &State, frame: &Frame) -> Option<El> {
             .w(frame.inspector)
             .fill(c.panel)
             .border_sides([0.0, 0.0, 0.0, 0.5], c.rule)
+            .clip_rounded(0.0)
             .child(column),
     )
 }
@@ -819,6 +843,9 @@ fn note(message: &str, c: &crate::theme::Colors) -> El {
 }
 
 fn header_of(s: &State, tab: BottomTab) -> Option<El> {
+    if matches!(tab, BottomTab::Autoroute) {
+        return super::tools::autoroute_dock_header(s);
+    }
     let count = match tab {
         BottomTab::Search => s.search_pane.as_ref().map(|pane| format!("{} results", pane.rows.len())),
         BottomTab::NetInspector => s.net_inspector.as_ref().map(|inspector| format!("{} nets", inspector.rows.len())),
@@ -831,7 +858,7 @@ fn body_of(s: &State, tab: BottomTab, width: f32) -> El {
     let c = &s.theme.c;
     let body = match tab {
         BottomTab::Checks => checks::dock_body(s, width),
-        BottomTab::Autoroute => super::tools::autoroute_card::body(s).unwrap_or_else(|| note("No autoroute run yet. Select items and run Route Autoroute.", c)),
+        BottomTab::Autoroute => super::tools::autoroute_dock_body(s).unwrap_or_else(|| note("No autoroute run yet. Choose Autoroute to route the board.", c)),
         BottomTab::Search => search_pane::view(s).unwrap_or_else(|| note("Nothing is being searched.", c)),
         BottomTab::NetInspector => net_inspector::view(s).unwrap_or_else(|| note("No net inspector is open.", c)),
         BottomTab::Console => console_body(s, c),
@@ -857,15 +884,13 @@ pub fn bottom(s: &State, frame: &Frame) -> Option<El> {
     let mut header = row().key("bottom-dock-header").h(space::HEADER_H).pl(16.0).pr(8.0).gap(crate::theme::step::S4 + crate::theme::step::HALF).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.rule);
     for tab in tabs.iter().copied() {
         let selected = tab == active;
-        let mut item = row()
+        let mut item = super::chrome::pressable(row()
             .key(format!("bottom-tab-{}", tab.id()))
             .h(space::ROW_H)
             .gap(4.0)
             .items_center()
-            .radius(crate::theme::radius::ROW)
+            .radius(crate::theme::radius::ROW), c)
             .cursor(Cursor::Pointer)
-            .hover(c.hover)
-            .press(c.pressed)
             .role("button")
             .label(tab.label().to_owned())
             .on_press_tx(move |s: &mut State, tx| {

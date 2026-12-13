@@ -40,6 +40,7 @@ pub struct Spec {
 pub enum Body {
     Scroll(El),
     Fill(El),
+    FillWithHeaderActions { content: El, actions: El },
     Pinned(El, El),
 }
 
@@ -98,10 +99,10 @@ fn crowded<'a>(width: f32, labels: impl IntoIterator<Item = &'a str>) -> bool {
 }
 
 pub fn dialog(s: &State, window: [f32; 2], spec: Spec, body: Body, footer: Footer) -> El {
-    dialog_with(s, window, spec, body, footer, true)
+    dialog_with(s, window, spec, body, footer, true, None)
 }
 
-pub fn dialog_with(s: &State, window: [f32; 2], spec: Spec, body: Body, footer: Footer, modal: bool) -> El {
+pub fn dialog_with(s: &State, window: [f32; 2], spec: Spec, body: Body, footer: Footer, modal: bool, at: Option<[f32; 2]>) -> El {
     let c = &s.theme.c;
     let (width, mut body_max) = fit(window, &spec.width, space::HEADER_H, space::DIALOG_FOOTER_H);
     if let Some(top) = spec.top {
@@ -109,9 +110,15 @@ pub fn dialog_with(s: &State, window: [f32; 2], spec: Spec, body: Body, footer: 
     }
     let close = spec.close;
     let mut layer = Vec::new();
+    let mut actions = None;
+    let fill = |content: El| col().key("dialog-body").w_full().h(spec.height_hint.map_or(body_max, |hint| hint.min(body_max))).child(content);
     let body = match body {
         Body::Scroll(content) => col().key("dialog-body").w_full().max_h(body_max).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(FADE).child(content),
-        Body::Fill(content) => col().key("dialog-body").w_full().h(spec.height_hint.map_or(body_max, |hint| hint.min(body_max))).child(content),
+        Body::Fill(content) => fill(content),
+        Body::FillWithHeaderActions { content, actions: buttons } => {
+            actions = Some(buttons);
+            fill(content)
+        }
         Body::Pinned(content, below) => col().key("dialog-body").w_full().max_h(body_max).child(col().w_full().min_h(0.0).shrink().scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(FADE).child(content)).child(below),
     };
     let sheet = col()
@@ -128,7 +135,7 @@ pub fn dialog_with(s: &State, window: [f32; 2], spec: Spec, body: Body, footer: 
         .child(
             col().key(spec.content)
                 .w_full()
-                .child(header(c, spec.title, spec.subject, close))
+                .child(header(c, spec.title, spec.subject, close, actions))
                 .child(body)
                 .child(foot(s, footer, width, &mut layer)),
         );
@@ -143,14 +150,14 @@ pub fn dialog_with(s: &State, window: [f32; 2], spec: Spec, body: Body, footer: 
     } else {
         scrim
     };
-    scrim.child(match spec.top {
-            Some(top) => el().w_full().pt(top).justify_center().items_start().child(sheet),
-            None => el().w_full().h_full().pt(BAR_H).pb(space::STATUS_H).center().child(sheet),
-        })
-        .children(layer)
+    scrim.child(match (at, spec.top) {
+        (Some([x, y]), _) => el().pin(Some(x), Some(y), None, None).child(sheet),
+        (None, Some(top)) => el().w_full().pt(top).justify_center().items_start().child(sheet),
+        (None, None) => el().w_full().h_full().pt(BAR_H).pb(space::STATUS_H).center().child(sheet),
+    }).children(layer)
 }
 
-fn header(c: &Colors, title: String, subject: Option<String>, close: Option<fn(&mut State)>) -> El {
+fn header(c: &Colors, title: String, subject: Option<String>, close: Option<fn(&mut State)>, actions: Option<El>) -> El {
     let name = text(title.clone()).font(ty::BODY_STRONG).color(c.ink).truncate().help_when_truncated(title);
     let named = subject.map(|subject| text(subject.clone()).key("dialog-subject").font(ty::LABEL).color(c.ink_muted).truncate().help_when_truncated(subject));
     let button = close.map_or_else(el, |close| {
@@ -162,6 +169,7 @@ fn header(c: &Colors, title: String, subject: Option<String>, close: Option<fn(&
                 close(s);
             })
     });
+    let button = if let Some(actions) = actions { row().items_center().child(actions).child(button) } else { button };
     parts::header_bar(c, col().min_w(0.0).child(name).children(named), button)
 }
 
@@ -212,7 +220,7 @@ fn foot(s: &State, footer: Footer, width: f32, layer: &mut Vec<El>) -> El {
             bar.child(if index == 0 { button.ml(24.0 - space::BUTTON_GAP) } else { button })
         })
     };
-    let cancel = cancel.map(|(label, press)| chrome::button(k, "dialog-cancel", label, Weight::Secondary).h(space::BUTTON_H).on_press(press));
+    let cancel = cancel.map(|(label, press)| chrome::button(k, "dialog-cancel", label, Weight::Secondary).h(space::BUTTON_H).help(format!("{label} (Esc)")).on_press(press));
     bar.children(cancel).children(primary_button(k, primary))
 }
 

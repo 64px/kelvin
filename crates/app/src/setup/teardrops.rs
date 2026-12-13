@@ -6,7 +6,7 @@ use rune::{El, TextEdit, col, text};
 use rune_kit::{Checkbox, Kit};
 use serde_json::{Map, Value, json};
 
-use super::fields::{INPUT_W, Length, Number, input, labelled, number, required, units_label};
+use super::fields::{INPUT_W, Length, Number, unit_input, labelled, number, required, units_label};
 use super::{Body, Fault, body_mut};
 use crate::shell::State;
 use crate::theme::text as ty;
@@ -44,6 +44,12 @@ fn draft(s: &mut State) -> &mut Draft {
 }
 
 impl Draft {
+    pub(super) fn labels(&self) -> Vec<&str> {
+        let mut labels = vec!["Best length (L)", "Maximum length (L)", "Best width (W)", "Maximum width (W)", "Prefer zone connection", "Track width limit", "Curved edges"];
+        labels.extend(TARGETS.iter().flat_map(|entry| [entry.0, entry.2]));
+        labels
+    }
+
     pub fn load(value: &Value, units: EdaUnits) -> Draft {
         let targets = TEARDROP_TARGETS
             .iter()
@@ -90,11 +96,11 @@ impl Draft {
         let c = &s.theme.c;
         let unit = units_label(units);
         let sections = self.targets.iter().zip(TARGETS).enumerate().map(|(i, (target, (heading, hint, two_tracks)))| {
-            let percent = format!("%( {hint} )");
-            let number = |key: &'static str, edit: &TextEdit, pick: fn(&mut Target) -> &mut TextEdit| {
+            let percent = format!("({hint})");
+            let number = |key: &'static str, edit: &TextEdit, suffix: &'static str, pick: fn(&mut Target) -> &mut TextEdit| {
                 let field = format!("{}.{key}", TEARDROP_TARGETS[i].0);
                 let invalid = fault.is_some_and(|f| f.field == field);
-                input(k, edit, field, invalid, INPUT_W, move |s: &mut State| pick(&mut draft(s).targets[i]))
+                unit_input(k, edit, field, invalid, INPUT_W, suffix, move |s: &mut State| pick(&mut draft(s).targets[i]))
             };
             let check = |label: &'static str, on: bool, flip: fn(&mut Target)| {
                 Checkbox::new(on).label(label).on_toggle(move |s: &mut State| flip(&mut draft(s).targets[i])).build(k)
@@ -102,14 +108,14 @@ impl Draft {
             col()
                 .gap(8.0)
                 .child(text(heading).font(ty::MICRO).color(c.ink_muted))
-                .child(labelled(c, "Best length (L):", number("length_ratio", &target.best_length.edit, |t| &mut t.best_length.edit), Some(percent.as_str())))
-                .child(labelled(c, "Maximum length (L):", number("max_length", &target.max_length.edit, |t| &mut t.max_length.edit), Some(unit)))
-                .child(labelled(c, "Best width (W):", number("width_ratio", &target.best_width.edit, |t| &mut t.best_width.edit), Some(percent.as_str())))
-                .child(labelled(c, "Maximum width (W):", number("max_width", &target.max_width.edit, |t| &mut t.max_width.edit), Some(unit)))
+                .child(labelled(c, "Best length (L):", number("length_ratio", &target.best_length.edit, "%", |t| &mut t.best_length.edit), Some(percent.as_str())))
+                .child(labelled(c, "Maximum length (L):", number("max_length", &target.max_length.edit, unit, |t| &mut t.max_length.edit), None))
+                .child(labelled(c, "Best width (W):", number("width_ratio", &target.best_width.edit, "%", |t| &mut t.best_width.edit), Some(percent.as_str())))
+                .child(labelled(c, "Maximum width (W):", number("max_width", &target.max_width.edit, unit, |t| &mut t.max_width.edit), None))
                 .children(target.prefer_zone_connection.map(|on| {
                     check("Prefer zone connection", on, |t| t.prefer_zone_connection = t.prefer_zone_connection.map(|on| !on))
                 }))
-                .child(labelled(c, "Track width limit:", number("width_to_size_filter_ratio", &target.filter.edit, |t| &mut t.filter.edit), Some(percent.as_str())))
+                .child(labelled(c, "Track width limit:", number("width_to_size_filter_ratio", &target.filter.edit, "%", |t| &mut t.filter.edit), Some(percent.as_str())))
                 .child(check(two_tracks, target.allow_two_tracks, |t| t.allow_two_tracks = !t.allow_two_tracks))
                 .child(check("Curved edges", target.curved_edges, |t| t.curved_edges = !t.curved_edges))
         });
