@@ -2,6 +2,18 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 04:51 UTC · Routing integration
+
+145 of 165 release packages have merged records on v02. The separate candidate in kelvin-wt/base is at 248c9f8d5 with R-1 through 5f1901666 and R-2 through 7d053cb88. No stage sign-off. Keep both the release branch and the 13 follow-up cards separate from these experiments.
+
+The combined engine run passed 256 tests and failed the run ID comparison. It created two boards with distinct IDs. On a single saved board both paths now match. Changing the background revision broke the ID comparison. Restoring it passed 35 tests with one ignored. See ~/kelvin-build/release-exec/studio/pc-id-proof.log. The original combined check passed 19 harness tests, four CLI checks and the offline guard. One source file exceeded 1,000 lines. The argument table now lives with its parser. Repeat the size scan.
+
+S11a lost a dry route between two scripts. The candidate preserves it on a successful script with no board edits. The real MCP results in studio/contract/debug.jsonl cover Pic, VME and One-Air-Max. All failure counts and reply sizes passed. Stop took 284.064 ms against 200 ms. The harness launched a debug CLI even from an optimized benchmark. Root is fixing profile and load recording. No timing clearance. S11b passed 22 app tests in isolation with five ignored. Integration retained the shared progress row, added the checkpoint label, preserved net display names and kept the existing theme. Rerun the app checks and inspect the combined renders.
+
+7d053cb88 traced the two Jetson In5.Cu differences to stripping. Neither route changed any of the 3,225 retained vias. These are controls without KiCad verification. The earlier 466 changes still need reconciliation. R-1 is working on the refused Sonde repair.
+
+The experimental pitch cache at adc80552b matched VME Byte0 result and file hashes, 1/9 complete, zero new KiCad errors. Stamping took 14.155 s against 13.670 s. The StickHub comparison uses the same pinned input as the control. The lattice patch in inbox is a separate experiment. No clearance to replace the grid or share tiles between nets.
+
 ## 2026-12-13 04:29 UTC · VME length measurement
 
 The router candidate through e253007ec includes the R-2 spacing check through 93369bb5d. The job keeps the strict apply path from R-1. See studio/pc-stale-proof.log for both stale fill mutations, 11 restored tests and the workspace check. The new combined run is in studio/pc-join-hv.log. The branch v02 remains at 145 merged packages.
@@ -664,8 +676,8 @@ State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (acc
 | R1-S10a | R-1 | Sonnet | M | 8 | lane |  | done/R1-S10a.md at 755b23a40 |
 | R1-S10b | R-1 | Sonnet | M | 11 | lane | | done/R1-S10b.md at 59777e730, repair checks pending |
 | R1-S10c | R-1 | Ember | M | 11 | lane |  | done/R1-S10c.md at 755b23a40 |
-| R1-S11a | R-1 | Ember | M | 12 | lane | | Contract in int/R-1, proof pending |
-| R1-S11b | R-1 | Astra | L | 13 | lane | | Controls in progress on int/R-1, proof pending |
+| R1-S11a | R-1 | Ember | M | 12 | lane | | done/R1-S11a.md at 0c03fb83c, Stop above budget |
+| R1-S11b | R-1 | Astra | L | 13 | lane | | done/R1-S11b.md at 5f1901666, combined renders pending |
 | R1-S2a | R-2 | Sonnet | L | 1 | merged | R-2 1 | done/R1-S2a.md |
 | R1-S1d | R-2 | Ember | S | 2 | merged | R-2 1 | done/R1-S1d.md |
 | R1-S2b | R-2 | Sonnet | M | 2 | merged | R-2 1 | done/R1-S2b.md |
@@ -680,7 +692,7 @@ State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (acc
 | R1-S3b | R-2 | Sonnet | M | 8 | lane |  | done/R1-S3b.md at 19ac09384 |
 | R1-S4b | R-2 | Ember | M | 8 | lane |  | done/R1-S4b.md at 19ac09384 |
 | R1-S3c | R-2 | Sonnet | M | 9 | lane |  | done/R1-S3c.md at 19ac09384 |
-| R1-X1 | R-2 | Sonnet | S | 9 | lane |  | done/R1-X1.md at 19ac09384 |
+| R1-X1 | R-2 | Sonnet | S | 9 | lane |  | done/R1-X1.md at 7d053cb88 |
 | R1-S5a | R-2 | Sonnet | L | 10 | lane |  | done/R1-S5a.md at 19ac09384 |
 | R1-S5b | R-2 | Ember | M | 11 | lane |  | done/R1-S5b.md at 19ac09384 |
 | R1-S9a | R-2 | Sonnet | L | 11 | lane |  | done/R1-S9a.md at 19ac09384 |
