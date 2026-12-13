@@ -374,7 +374,15 @@ impl OutlineFont {
         let (Some(glyph), Some(hinting)) = (self.outlines.get(skrifa::GlyphId::new(glyph_id as u32)), self.hinting(scales)) else {
             return Vec::new();
         };
-        if glyph.draw(DrawSettings::hinted(hinting, false), &mut collector).is_err() {
+        let settings = if !hinting.is_enabled() && self.face.raw_face().table(Tag::from_bytes(b"head"))
+            .and_then(|head| head.get(17)).is_some_and(|flags| flags & 8 != 0)
+        {
+            let ppem = (scales.pixels + 32) >> 6;
+            DrawSettings::unhinted(Size::new(ppem as f32), LocationRef::default())
+        } else {
+            DrawSettings::hinted(hinting, false)
+        };
+        if glyph.draw(settings, &mut collector).is_err() {
             return Vec::new();
         }
         let mut outline = Outline::from_path(&collector.contours);
