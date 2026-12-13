@@ -856,7 +856,8 @@ fn waypoints(field: &mut Field<'_>, path: &[Step], margin: i32) -> Found {
             continue;
         }
         let end = (first..path.len()).find(|&index| !short[index] || path[index].layer != path[first].layer).unwrap_or(path.len());
-        let lowest = (first..end).min_by_key(|&index| path[index].slack).unwrap_or(first);
+        let middle = first + (end - first) / 2;
+        let lowest = (first..end).min_by_key(|&index| (path[index].slack, index.abs_diff(middle))).unwrap_or(first);
         for index in [first, lowest, end - 1] {
             wanted[index] = true;
         }
