@@ -159,7 +159,7 @@ mod tests {
 }
 
 pub fn view(s: &State) -> Option<El> {
-    if s.palette.menu.is_some() || matches!(&s.tools.active, Some(Active::Route(r)) if r.hud_shown()) {
+    if s.palette.menu.is_some() || (s.ui.view == crate::shell::View::Board && s.tools.via_nets.is_some()) || matches!(&s.tools.active, Some(Active::Route(r)) if r.hud_shown()) {
         return None;
     }
     if s.ui.view == crate::shell::View::Board && s.net.is_some() && matches!(s.tools.active, None | Some(Active::HighlightNets | Active::Route(_))) {
