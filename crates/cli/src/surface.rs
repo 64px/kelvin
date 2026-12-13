@@ -11,11 +11,11 @@ use crate::session::{Remote, Session, agent_create, agent_open, agent_project, a
 
 type Inner<S> = fn(&mut S, &str, Value) -> Result<ToolOutput, String>;
 
-const OPEN: &str = "The digest of a design: board, layers, counts, pours, net classes, reference ranges, sheets, unrouted. Only for the digest: `do` opens a design itself when given path. `focus` adds one part/pad/net/symbol; `check` adds the violations (`erc` for the schematic). Lengths are mm.";
+const OPEN: &str = "Design digest in mm: board, layers, counts, pours, net classes, reference ranges, sheets, unrouted. `do` can open path itself. focus adds one item, check adds violations (erc for schematic).";
 
-const DO_HEAD: &str = "Changes or reads the design in one call: code (JavaScript body, kelvin.*: see instructions), plan (engine commands in order), plugin, or undo. ";
+const DO_HEAD: &str = "Read or edit via code (JavaScript body, kelvin.*), plan (ordered commands), plugin or undo. ";
 const DO_PATH: &str = "path opens a design on the first call; create: true makes a new project there. ";
-const DO_ATTACHED: &str = "A change is a proposal: the call returns when the user accepts or rejects it, and cancelling the call withdraws the proposal. ";
+const DO_ATTACHED: &str = "The user reviews each proposal or lets changes apply in memory and reviews the run. Saving in run mode waits for approval. Cancelling withdraws a pending proposal. ";
 const DO_TAIL: &str = "After a change it runs DRC and ERC and returns what got worse or better than the saved files, new violations as #handles any name takes. save: true writes only if files gain no error, keep design rules, and no pad leaves its net; a refusal says why and, where allowed on purpose, the accept: [..] that allows it. preview: true changes nothing. verify narrows checks; none skips them and the save guards. wait/limit/job/stop/discard/from: long runs, see instructions. plugin scaffold returns two files' text; overwrite them, then test or run {id, params}, with save: true on the run.";
 
 fn object(properties: Value, required: &[&str]) -> Value {
@@ -58,6 +58,7 @@ fn do_schema(takes_path: bool) -> Value {
             "from": { "type": "integer" },
             "stop": { "type": "boolean" },
             "discard": { "type": "boolean" },
+            "why": { "type": "string", "description": "Activity shown in Kelvin (80 characters)." },
         }),
         &[],
     );
@@ -234,11 +235,16 @@ fn do_local(session: &mut Session, _: &str, mut args: Value) -> Result<ToolOutpu
         return if session.has_unsaved() { Err(UNSAVED.to_owned()) } else { session.recover() };
     }
     let mut keys = std::mem::take(&mut session.keys);
-    let outcome = do_tool::run(session, &mut keys, |session, tool, args| match tool {
-        "query" => agent_query(session, args),
-        "vcs" => agent_vcs(session, args),
-        "project" => agent_project(session, args),
-        _ => local_call(session, tool, args),
+    let outcome = do_tool::run(session, &mut keys, |session, tool, mut args| {
+        if let Some(map) = args.as_object_mut() {
+            map.remove("why");
+        }
+        match tool {
+            "query" => agent_query(session, args),
+            "vcs" => agent_vcs(session, args),
+            "project" => agent_project(session, args),
+            _ => local_call(session, tool, args),
+        }
     }.map(answer_of), args).map(output_of).map_err(|error| format!("{created}{error}"));
     session.keys = keys;
     session.keep_copy(false);

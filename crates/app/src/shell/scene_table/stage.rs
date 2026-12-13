@@ -333,3 +333,50 @@ pub fn pcm_repositories(s: &mut State) {
     crate::preferences::scenes::data_sources(s);
     crate::pcm_dialog::scenes::repositories(s);
 }
+
+pub fn propose_move(s: &mut State) {
+    let current = s.sheets.as_ref().map_or(0, |x| x.current);
+    let Some((reference, id)) = s.doc.components.iter().find_map(|c| c.symbols.iter().find(|r| r.sheet == current).map(|r| (c.reference.clone(), r.id))) else { return };
+    s.agents.sessions.push((1, "Agent".into(), 0.0));
+    let (reply, _) = std::sync::mpsc::channel();
+    let asked = Call { command: "item.move".into(), args: json!({ "ids": [reference], "dx": 2.54 }) };
+    s.propose(1, vec![Call { command: "item.move".into(), args: json!({ "ids": [id.to_string()], "dx": 2_540_000 }) }], Some(vec![asked]), None, reply);
+    s.agent_status("item move".into());
+}
+
+pub fn agent_run_split(s: &mut State) {
+    workspace::scenes::split_board(s);
+    agentbar::scenes::run_card(s);
+}
+
+pub fn agent_run_history(s: &mut State) {
+    agentbar::scenes::run_card(s);
+    s.keep_agent_run();
+    s.ui.feedback.history_open = true;
+}
+
+pub fn agent_run_dark(s: &mut State) {
+    s.show_appearance_of_app(crate::theme::Appearance::Cold);
+    agentbar::scenes::run_card(s);
+}
+
+pub fn agent_bar_dark(s: &mut State) {
+    agentbar::scenes::bar(s);
+    s.doc.agent.mode = crate::shell::model::AgentMode::ApplyThenReview;
+    s.show_appearance_of_app(crate::theme::Appearance::Cold);
+}
+
+pub fn agent_ghost_dark(s: &mut State) {
+    agentbar::scenes::ghost(s);
+    s.show_appearance_of_app(crate::theme::Appearance::Cold);
+}
+
+pub fn parts_imported_3d(s: &mut State) {
+    chooser_online::scene(s, "C900002", true, true);
+    chooser::show_3d(s, true);
+}
+
+pub fn parts_search_dark(s: &mut State) {
+    chooser_online::scene(s, "AMS1117-3.3", false, true);
+    s.show_appearance_of_app(crate::theme::Appearance::Cold);
+}

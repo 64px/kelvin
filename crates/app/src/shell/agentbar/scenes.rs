@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use kelvin_engine::core::{Author, Call, DocId, Transaction};
 use serde_json::json;
 
+use super::super::model::AgentMode;
 use super::super::{State, View};
 use super::agents::{Agent, Launch, Like, passed_env};
 use super::run::Process;
@@ -191,6 +192,45 @@ pub fn stale(s: &mut State) {
     tick_until(s, |s| s.agents.ghost.is_some());
     user_deletes_u2(s);
     tick_until(s, |s| s.agents.ghost.as_ref().is_some_and(|ghost| ghost.stale.is_some()));
+}
+
+pub fn presence_why(s: &mut State) {
+    s.set_view(View::Board);
+    s.agents.sessions.push((1, "Claude".into(), 0.0));
+    s.agent_status(super::super::agent::activity("execute", &json!({ "why": "Moving 6 capacitors near U3" })));
+}
+
+fn run(s: &mut State, stale: bool) {
+    presence_why(s);
+    s.doc.agent.mode = AgentMode::ApplyThenReview;
+    let ids: Vec<_> = s.engine.as_ref().and_then(|engine| engine.design().board.as_ref())
+        .into_iter().flat_map(|(_, board)| &board.footprints).take(12).map(|footprint| (footprint.uuid.to_string(), footprint.reference().to_string())).collect();
+    if ids.len() != 12 {
+        eprintln!("kelvin: scene set-up agent-run needs 12 footprints");
+        return;
+    }
+    for (id, name) in ids {
+        s.start_run_step(1);
+        let moved = s.engine.as_mut().unwrap().apply(Transaction {
+            label: format!("Move {name}"),
+            author: Author::Agent { name: "Claude".into() },
+            calls: vec![Call { command: "item.move".into(), args: json!({ "ids": [id], "dx": 1_000_000 }) }],
+        }).expect("the scene footprint moves");
+        s.record_run_step(1, "Claude", &moved.description, &moved.diff);
+    }
+    s.agent_status("Moved 12 footprints".into());
+    if stale {
+        user_deletes_u2(s);
+    }
+    tick_until(s, |s| s.agents.run_card.as_ref().is_some_and(|card| card.review.is_some()));
+}
+
+pub fn run_card(s: &mut State) {
+    run(s, false);
+}
+
+pub fn run_card_stale(s: &mut State) {
+    run(s, true);
 }
 
 pub fn stale_before_the_ghost(s: &mut State) {

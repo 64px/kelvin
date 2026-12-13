@@ -120,6 +120,15 @@ pub(super) fn index(binds: &[Binding], bound: &[BoundAction<'static>]) -> HashMa
 }
 
 impl Keymap {
+    pub fn binding(&self, action: Action) -> &Binding {
+        self.binds.iter().find(|b| b.action == action).expect("every action has a row")
+    }
+
+    pub fn caps(&self, action: Action) -> Vec<String> {
+        let platform = KeyPlatform::current();
+        self.binding(action).keys.chords_on(platform).first().map(|c| c.keycaps_on(platform)).unwrap_or_default()
+    }
+
     pub(in crate::shell) fn key_hits(&self, chord: &rune::Chord) -> &[KeyHit] {
         self.by_chord.get(&canon_chord(chord, KeyPlatform::current())).map_or(&[], Vec::as_slice)
     }

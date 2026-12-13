@@ -34,7 +34,7 @@ impl State {
     }
 
     fn agent_busy(&self) -> Result<(), String> {
-        match (self.native.running(), self.agents.pending.is_some()) {
+        match (self.native.running(), self.agents.pending.is_some() || self.agents.proposing.is_some()) {
             (true, _) => Err("another script runs; try again when it ends".to_string()),
             (_, true) => Err("another proposal waits for the user's review; try again when it is settled".to_string()),
             _ => Ok(()),
@@ -61,8 +61,15 @@ impl State {
         self.settle_tools();
         let engine = self.engine.as_mut().ok_or("the app has no project open")?;
         let run = kelvin_plugins::Session::start(engine, script, if args.preview { Mode::Preview } else { Mode::Park }).map_err(|failure| codemode::failed(&failure, &[], out))?;
-        self.run_session(run, Origin::Agent { session, reply: reply.clone(), out, preview: args.preview }, "Agent script".to_string(), author);
+        self.run_session(run, Origin::Agent { session, reply: reply.clone(), out, preview: args.preview, reach: false }, "Agent script".to_string(), author);
         Ok(())
+    }
+
+    pub(in crate::shell) fn python_plugin(&self, args: &Value) -> bool {
+        let registry = Registry::new(self.native.project.as_deref());
+        codemode::parse::<PluginArgs>("plugin", args.clone())
+            .and_then(|(args, out)| codemode::runnable(&registry, &args, out))
+            .is_ok_and(|plugin| plugin.manifest.runtime == kelvin_plugins::Runtime::Python)
     }
 
     fn agent_plugin(&mut self, session: u64, args: PluginArgs, out: Out, reply: &Sender<Result<Value, String>>) -> Result<(), String> {
@@ -95,7 +102,8 @@ impl State {
                 let engine = self.engine.as_mut().ok_or("the app has no project open")?;
                 let invocation = Invocation { params: &params, selection: &selection, callable, mode: args.mode(Mode::Park), limits: None, external, level };
                 let run = self.native.runner.start(engine, &plugin, invocation).map_err(|failure| codemode::failed(&failure, &[], out))?;
-                self.run_session(run, Origin::Agent { session, reply: reply.clone(), out, preview: args.preview }, plugin.manifest.name.clone(), author);
+                let reach = plugin.manifest.runtime == kelvin_plugins::Runtime::Python || plugin.manifest.permissions.iter().any(|permission| matches!(permission, kelvin_plugins::Permission::FilesWrite | kelvin_plugins::Permission::Network | kelvin_plugins::Permission::ProgramsOpen));
+                self.run_session(run, Origin::Agent { session, reply: reply.clone(), out, preview: args.preview, reach }, plugin.manifest.name.clone(), author);
             }
             Action::Test => {
                 if self.native.tests.len() >= TESTS_AT_ONCE {

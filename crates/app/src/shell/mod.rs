@@ -2501,7 +2501,9 @@ impl State {
             Action::AcceptProposal if self.proposal_stale() => self.say(feedback::Kind::Refusal { near: None }, "This proposal no longer applies", "Dismiss it, or ask the agent to propose it again."),
             Action::AcceptProposal => self.settle_proposal(true),
             Action::AgentBar => agentbar::toggle(self),
-            Action::StopAgent => agentbar::stop(self),
+            Action::StopAgent => self.stop_agent(),
+            Action::KeepAgentRun => self.keep_agent_run(),
+            Action::UndoAgentRun => self.undo_agent_run(),
             Action::RejectProposal => self.settle_proposal(false),
             Action::ProjectManager
             | Action::NewProject
@@ -3125,6 +3127,12 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let strips = !s.manager.shown && !welcome;
     let mut free_notices = col().key("free-notices").gap(8.0).items_center();
     let mut has_notice = false;
+    if strips && window_w < titlebar::NARROW && s.agents.run_card.is_none() && s.doc.agent.proposal.is_none()
+        && let Some(session) = &s.doc.agent.session
+    {
+        free_notices = free_notices.child(agent::presence(s, session).fill(s.theme.c.panel));
+        has_notice = true;
+    }
     if let Some(bar) = find_bar::view(s, &frame) {
         free_notices = free_notices.child(bar.tab_index(2));
         has_notice = true;
@@ -3147,6 +3155,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .children(strips.then(|| viewer3d::strip::row_of(s, &frame)).flatten().map(|strip| chrome_stop(strip, 2)))
         .children(has_notice.then(|| frame.pin_in_focus(s, free_notices, Some(56.0), Some(0.0), None, Some(0.0))))
         .children(agent::proposal_card(s, &frame))
+        .children(agent::agent_run_card(s, &frame, cx.layout_size("free-notices").filter(|_| has_notice)))
         .children(agentbar::view(s).map(|bar| frame.pin_in_focus(s, row().key("agent-bar-row").justify_center().child(bar.tab_index(2)), None, Some(0.0), Some(agent_bottom), Some(0.0))))
         .children(history::popover(s, &frame).map(|p| chrome_stop(p, 7)))
         .child(frame.pin_in_free(col().key("notices").gap(8.0).items_end().children(crate::support::card(s)).child(toasts::view(s)), None, Some(e), Some(12.0), None))
@@ -3454,16 +3463,6 @@ fn select_first_component(s: &mut State) {
     if let Some(index) = found {
         s.travel_to_component(index, false);
     }
-}
-
-fn propose_move(s: &mut State) {
-    let current = s.sheets.as_ref().map_or(0, |x| x.current);
-    let Some((reference, id)) = s.doc.components.iter().find_map(|c| c.symbols.iter().find(|r| r.sheet == current).map(|r| (c.reference.clone(), r.id))) else { return };
-    s.agents.sessions.push((1, "Agent".into(), 0.0));
-    let (reply, _) = std::sync::mpsc::channel();
-    let asked = Call { command: "item.move".into(), args: json!({ "ids": [reference], "dx": 2.54 }) };
-    s.propose(1, vec![Call { command: "item.move".into(), args: json!({ "ids": [id.to_string()], "dx": 2_540_000 }) }], Some(vec![asked]), None, reply);
-    s.agent_status("item move".into());
 }
 
 fn turned_3d(s: &mut State, actions: &[Action]) {

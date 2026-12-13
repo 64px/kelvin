@@ -131,17 +131,11 @@ Produce PCB")),
     ("parts-offer", |s| chooser_online::scene(s, "C25804", false, false)),
     ("parts-imported", |s| chooser_online::scene(s, "C900001", false, true)),
     ("parts-imported-footprint", |s| chooser_online::scene(s, "C900002", true, true)),
-    ("parts-imported-3d", |s| {
-        chooser_online::scene(s, "C900002", true, true);
-        chooser::show_3d(s, true);
-    }),
+    ("parts-imported-3d", stage::parts_imported_3d),
     ("parts-waiting", chooser_online::waiting_scene),
     ("parts-search", |s| chooser_online::scene(s, "AMS1117-3.3", false, true)),
     ("parts-offline", |s| chooser_online::scene(s, "C7777777", false, true)),
-    ("parts-search-dark", |s| {
-        chooser_online::scene(s, "AMS1117-3.3", false, true);
-        s.show_appearance_of_app(crate::theme::Appearance::Cold);
-    }),
+    ("parts-search-dark", stage::parts_search_dark),
     ("parts-offline-dark", |s| {
         chooser_online::scene(s, "C7777777", false, true);
         s.show_appearance_of_app(crate::theme::Appearance::Cold);
@@ -527,7 +521,7 @@ Produce PCB")),
     ("find-replace-found", |s| find_replace_scene(s, "BAT43", "found")),
     ("find-replace-done", |s| find_replace_scene(s, "BAT43", "all")),
     ("find-replace-none", |s| find_replace_scene(s, "QQQ", "found")),
-    ("proposal", propose_move),
+    ("proposal", stage::propose_move),
     ("agent-bar", agentbar::scenes::bar),
     ("agent-bar-empty", agentbar::scenes::empty),
     ("agent-bar-no-project", agentbar::scenes::no_project),
@@ -538,14 +532,14 @@ Produce PCB")),
     ("agent-ghost-removed", agentbar::scenes::removed),
     ("agent-ghost-stale", agentbar::scenes::stale),
     ("agent-ghost-stale-unplaced", agentbar::scenes::stale_before_the_ghost),
-    ("agent-bar-dark", |s| {
-        agentbar::scenes::bar(s);
-        s.show_appearance_of_app(crate::theme::Appearance::Cold);
-    }),
-    ("agent-ghost-dark", |s| {
-        agentbar::scenes::ghost(s);
-        s.show_appearance_of_app(crate::theme::Appearance::Cold);
-    }),
+    ("agent-presence", agentbar::scenes::presence_why),
+    ("agent-run", agentbar::scenes::run_card),
+    ("agent-run-stale", agentbar::scenes::run_card_stale),
+    ("agent-run-split", stage::agent_run_split),
+    ("agent-run-history", stage::agent_run_history),
+    ("agent-run-dark", stage::agent_run_dark),
+    ("agent-bar-dark", stage::agent_bar_dark),
+    ("agent-ghost-dark", stage::agent_ghost_dark),
     ("collapsed", |s| {
         s.ui.hierarchy_open = false;
         s.ui.layers_open = false;

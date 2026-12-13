@@ -189,9 +189,9 @@ fn output_of(reply: ax::Reply) -> ToolOutput {
 
 fn attached_note(tool: &str) -> &'static str {
     match tool {
-        "edit" => " Attached: a design change is a proposal, and the call returns when the user accepts or rejects it. A lone export or part import that changes nothing in the design runs without review. Cancelling the call withdraws the proposal.",
-        "execute" => " Attached: a run that changes the design is a proposal, and the call returns when the user accepts or rejects it. A run that changes nothing does not wait, so its file writes are not reviewed; preview writes nothing. After a change, a run cannot write files. Cancelling the call withdraws the proposal.",
-        "plugin" => " Attached: a `run` that changes the design is a proposal that waits for the user; other actions and preview runs do not wait. A Python plugin's own use of files, network and programs is not reviewed. Cancelling the call withdraws the proposal.",
+        "edit" => " Attached: the user reviews each change or the whole run. File operations may require approval. Cancelling the call withdraws the proposal.",
+        "execute" => " Attached: the user reviews each change or the whole run. In run mode file writes wait for approval. Preview writes nothing. After a change, a run cannot write files. Cancelling the call withdraws the proposal.",
+        "plugin" => " Attached: the user reviews changes individually or by run. File operations may require approval. A Python plugin's own use of files, network and programs is not reviewed. Cancelling the call withdraws the proposal.",
         _ => "",
     }
 }

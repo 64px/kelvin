@@ -926,8 +926,8 @@ impl Engine {
         self.undo.len()
     }
 
-    pub fn history_entries(&self) -> impl Iterator<Item = (&str, &Author)> {
-        self.undo.iter().chain(self.redo.iter().rev()).map(|entry| (entry.label.as_str(), &entry.author))
+    pub fn history_entries(&self) -> impl Iterator<Item = (&str, &Author, Option<u64>)> {
+        self.undo.iter().chain(self.redo.iter().rev()).map(|entry| (entry.label.as_str(), &entry.author, entry.run))
     }
 
     pub fn history_top(&self, redo: bool) -> Option<(&str, &Author)> {

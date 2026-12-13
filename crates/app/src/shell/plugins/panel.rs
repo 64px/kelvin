@@ -134,6 +134,12 @@ fn input_key(s: &mut State, at: usize, ev: &KeyEvent, tx: &mut Tx) -> bool {
         s.run(answer);
         return true;
     }
+    if s.agents.run_card.is_some()
+        && let Some(answer) = s.keymap.actions(ev, tx, s.area()).into_iter().find(|action| matches!(action, Action::KeepAgentRun | Action::UndoAgentRun))
+    {
+        s.run(answer);
+        return true;
+    }
     let suggested = s.plugin_suggestions(at);
     let running = s.native.running();
     let Some(panel) = s.native.panel.as_mut() else { return false };

@@ -83,6 +83,13 @@ impl HostState {
         })
     }
 
+    pub(crate) fn review_target(&self, op: &str) -> Option<&'static str> {
+        if self.draft.mark() != self.clean || !self.permissions.has(Permission::FilesWrite) {
+            return None;
+        }
+        writes_or_starts(op)
+    }
+
     pub(crate) fn for_agent(&self) -> bool {
         !self.by_user && (self.mode == Mode::Park || self.attached)
     }

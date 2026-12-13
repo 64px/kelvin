@@ -161,6 +161,8 @@ pub enum Action {
     DiscardRoutes,
     AgentBar,
     StopAgent,
+    KeepAgentRun,
+    UndoAgentRun,
     SwitchKeymap,
     RunDrc,
     InspectClearance,
@@ -1004,6 +1006,8 @@ const ROWS: &[Row] = &[
     Row(Action::DiscardRoutes, "kelvin.Autoroute.discard", "Discard the previewed routes", "Route", Scope::Board, "mod+backspace"),
     Row(Action::AgentBar, "kelvin.Agent.bar", "Ask an agent", "Agent", Scope::Everywhere, "mod+j"),
     Row(Action::StopAgent, "kelvin.Agent.stop", "Stop the agent", "Agent", Scope::Everywhere, "mod+period"),
+    Row(Action::KeepAgentRun, "kelvin.Agent.keepRun", "Keep the agent's run", "Agent", Scope::Everywhere, "mod+shift+enter"),
+    Row(Action::UndoAgentRun, "kelvin.Agent.undoRun", "Undo the agent's run", "Agent", Scope::Everywhere, "mod+shift+backspace"),
     Row(Action::SwitchKeymap, "kelvin.Shell.keymap", "Switch between Kelvin and KiCad keys", "General", Scope::Everywhere, "alt+k"),
     Row(Action::RunDrc, "pcbnew.DRCTool.runDRC", "", "Inspect", Scope::Everywhere, ""),
     Row(Action::InspectClearance, "pcbnew.InspectionTool.InspectClearance", "", "Inspect", Scope::Board, ""),
@@ -1510,15 +1514,6 @@ impl Keymap {
         let by_chord = lookup::index(&binds, &bound);
         let user = if preset == Preset::KiCad { bound } else { Vec::new() };
         Keymap { preset, binds, user, by_chord }
-    }
-
-    pub fn binding(&self, action: Action) -> &Binding {
-        self.binds.iter().find(|b| b.action == action).expect("every action has a row")
-    }
-
-    pub fn caps(&self, action: Action) -> Vec<String> {
-        let platform = KeyPlatform::current();
-        self.binding(action).keys.chords_on(platform).first().map(|c| c.keycaps_on(platform)).unwrap_or_default()
     }
 }
 #[cfg(test)]

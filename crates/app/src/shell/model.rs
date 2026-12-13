@@ -229,10 +229,19 @@ pub struct Proposal {
     pub files: usize,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentMode {
+    #[default]
+    Review,
+    ApplyThenReview,
+}
+
 #[derive(Clone, Debug, PartialEq, Hash, Default)]
 pub struct AgentStatus {
     pub session: Option<AgentSession>,
     pub proposal: Option<Proposal>,
+    pub mode: AgentMode,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

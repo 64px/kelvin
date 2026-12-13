@@ -21,6 +21,7 @@ const LIST_MAX_H: f32 = 280.0;
 struct Entry {
     label: String,
     author: String,
+    run: Option<u64>,
 }
 
 type Kept = Rc<(Vec<Entry>, usize)>;
@@ -45,7 +46,7 @@ fn entries(s: &State) -> Option<Kept> {
             BUILT.with(|built| built.set(built.get() + 1));
             let entries: Vec<Entry> = engine
                 .history_entries()
-                .map(|(label, author)| Entry { label: label.to_owned(), author: match author { Author::Agent { name } => name.clone(), Author::Human => "You".to_owned() } })
+                .map(|(label, author, run)| Entry { label: label.to_owned(), author: match author { Author::Agent { name } => name.clone(), Author::Human => "You".to_owned() }, run })
                 .collect();
             let applied = engine.undo_depth();
             let kept: Kept = Rc::new((entries, applied));
@@ -149,33 +150,87 @@ pub fn popover(s: &State, frame: &Frame) -> Option<El> {
     let (entries, applied) = (&kept.0, kept.1);
     let c = &s.theme.c;
     let current = applied.checked_sub(1);
-    let rows: Vec<El> = entries
-        .iter()
-        .enumerate()
-        .map(|(i, entry)| {
-            let on = current == Some(i);
-            let future = i >= applied;
-            let ink = if on { c.ink } else if future { c.ink_muted.alpha(0.6) } else { c.ink_muted };
-            row()
-                .key(format!("history-step{i}"))
-                .h(space::ROW_H)
-                .px(space::ROW_PAD)
-                .gap(8.0)
-                .items_center()
-                .radius(radius::ROW)
-                .fill(if on { c.active } else { rune::Color::TRANSPARENT })
-                .hover(c.hover)
-                .press(c.pressed)
-                .cursor(Cursor::Pointer)
-                .role("button")
-                .label(entry.label.clone())
-                .on_press(move |s: &mut State| s.scrub_to(i + 1))
-                .child(text(entry.label.clone()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(ink).truncate().min_w(0.0).shrink())
-                .child(el().grow(1.0))
-                .child(text(entry.author.clone()).font(ty::LABEL).color(ink))
-        })
-        .collect();
-    let list_h = (entries.len() as f32 * space::ROW_H).min(LIST_MAX_H).max(space::ROW_H);
+    let step_row = |i: usize, indent: bool| {
+        let entry = &entries[i];
+        let on = current == Some(i);
+        let future = i >= applied;
+        let ink = if on { c.ink } else if future { c.ink_muted.alpha(0.6) } else { c.ink_muted };
+        row()
+            .key(format!("history-step{i}"))
+            .h(space::ROW_H)
+            .px(space::ROW_PAD)
+            .gap(8.0)
+            .items_center()
+            .radius(radius::ROW)
+            .fill(if on { c.active } else { rune::Color::TRANSPARENT })
+            .hover(c.hover)
+            .press(c.pressed)
+            .cursor(Cursor::Pointer)
+            .role("button")
+            .label(entry.label.clone())
+            .on_press(move |s: &mut State| s.scrub_to(i + 1))
+            .children(indent.then(|| el().w(16.0)))
+            .child(text(entry.label.clone()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(ink).truncate().min_w(0.0).shrink())
+            .child(el().grow(1.0))
+            .child(text(entry.author.clone()).font(ty::LABEL).color(ink))
+    };
+    let mut rows: Vec<El> = Vec::new();
+    let mut i = 0;
+    while i < entries.len() {
+        let run = entries[i].run;
+        let mut end = i + 1;
+        if run.is_some() {
+            while end < entries.len() && entries[end].run == run {
+                end += 1;
+            }
+        }
+        if run.is_none() || (end - i == 1 && !entries[i].label.starts_with("Agent run (")) {
+            rows.push(step_row(i, false));
+            i += 1;
+            continue;
+        }
+        let first = &entries[i];
+        let many = end - i > 1;
+        let label = if many { format!("{}, {} steps", first.author, end - i) } else { first.label.clone() };
+        let right = if many { String::new() } else { first.author.clone() };
+        let on = current.is_some_and(|at| (i..end).contains(&at));
+        let ink = if on { c.ink } else { c.ink_muted };
+        let help = entries[i..end].iter().map(|entry| entry.label.clone()).collect::<Vec<_>>().join(", ");
+        let expanded = s.ui.feedback.history_expanded == Some(i);
+        let row_el = row()
+            .key(format!("history-run{i}"))
+            .h(space::ROW_H)
+            .px(space::ROW_PAD)
+            .gap(8.0)
+            .items_center()
+            .radius(radius::ROW)
+            .fill(if on { c.active } else { rune::Color::TRANSPARENT })
+            .hover(c.hover)
+            .press(c.pressed)
+            .cursor(Cursor::Pointer)
+            .role("button")
+            .label(label.clone())
+            .help(help)
+            .on_press(move |s: &mut State| {
+                if many {
+                    s.ui.feedback.history_expanded = if s.ui.feedback.history_expanded == Some(i) { None } else { Some(i) };
+                } else {
+                    s.scrub_to(i + 1);
+                }
+            })
+            .children(many.then(|| super::chrome::disclosure(c, expanded)))
+            .child(text(label).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(ink).truncate().min_w(0.0).shrink())
+            .child(el().grow(1.0))
+            .child(text(right).font(ty::LABEL).color(ink));
+        rows.push(row_el);
+        if many && expanded {
+            for step in i..end {
+                rows.push(step_row(step, true));
+            }
+        }
+        i = end;
+    }
+    let list_h = (rows.len() as f32 * space::ROW_H).min(LIST_MAX_H).max(space::ROW_H);
     let list = col().key("history-list").h(list_h).scroll(rune::ScrollSpec { stick_bottom: false }).child(col().children(rows));
     let card = surface(c)
             .on_press(|_: &mut State| {})
@@ -205,6 +260,7 @@ pub fn popover(s: &State, frame: &Frame) -> Option<El> {
 
 pub fn close(s: &mut State) {
     s.ui.feedback.history_open = false;
+    s.ui.feedback.history_expanded = None;
 }
 
 pub(crate) fn scene_open(s: &mut State) {
