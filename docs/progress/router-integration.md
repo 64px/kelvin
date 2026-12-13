@@ -29,6 +29,21 @@ The Windows run on 7dea4cb04 includes 99b48da4e. Eight engine tests passed, incl
 
 S10b counts removals, modifications and additions. The Sonde 2 mm case removed 28, changed one and added 46. Both 2 mm moves missed 95%. See pc-repair-authority.log and route/repair-7dea4cb04.jsonl. The local move tests and the whole-board PIC routing test start from different copper.
 
+## Repair changes after the first comparison
+
+374e8c606 preserves a straight approach to a pad, tries a direct segment only when the router finds room for it and simplifies bends between aligned track ends. The 2 mm PIC test first measured 22 edits on 376 items. Retaining the approach and changing the bends left 21. The saved board showed a 0.05 mm sideways jog between two aligned points. The direct connection reduced the total to 18. Undo restored the pre-repair board byte for byte.
+
+The tested tree 6cf094fe7 exactly matches 374e8c606. Nine tests passed. Each row ran twice with matching file and result hashes, no opens or KiCad errors, zero protected changes and zero acute junctions. See pc-pic-straight.log and route/repair-straight.jsonl.
+
+| Case | Edits / original items | Score | Shared debug time, seconds |
+| --- | ---: | ---: | --- |
+| PIC 0.5 mm | 16/376 | 95.74% | 4.10, 5.53 |
+| PIC 2 mm | 18/376 | 95.21% | 3.66, 5.08 |
+| Sonde 0.5 mm | 10/211 | 95.26% | 1.55, 2.09 |
+| Sonde 2 mm | 68/211 | 67.77% | 1.88, 2.41 |
+
+The 2 mm Sonde move still exceeds its budget. A timing claim requires an idle machine.
+
 ## Integration decisions
 
 The Byte0 stage B target is exactly six of nine. A decimal threshold of 0.667 requires seven. I approved the change to 0.6666666666666666 to match the package. No previous passing result was reset.

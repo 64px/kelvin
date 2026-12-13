@@ -2,6 +2,12 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 09:48 UTC · Router integration
+
+The original count remains 145/165 on v02. The router candidate in kelvin-wt/base is 374e8c606. See [the joined checks](router-integration.md). Corrected an unclassified plane detour and power cleanup widening a relaxed route. Both tests failed on 7dea4cb04 and passed on 422983c4a with 112 passes overall. The subsequent repair changes passed all nine repair tests and eight KiCad comparisons. All four moves now connect. The Sonde 2 mm move still changes too much copper.
+
+Windows runs under ~/kelvin-build/release-exec/studio/ include pc-router-integrated.log for contract, intent and source checks, pc-router-whole-final.log for the final workspace and repeat runs and pc-dfm-boards.log for a separate manufacturing experiment. The candidate needs the remaining checks before integration. No release approval or paid campaign.
+
 ## 2026-12-13 09:14 UTC · Offline startup measurement
 
 145/165 original packages merged. Card 21 instrumentation 76eb97ad0 joins the daily workflow fixes in c167465ca. It separates the board frame, a single pick and a reversible edit. The first pad appeared as an alternate pick twice. Ten fault injections were refused. All eleven scans and the all-target check passed on the combined code. See build-21.md. No timing claim, desktop result or paid benchmark.
