@@ -168,6 +168,12 @@ impl Panel {
         hasher.finish()
     }
 
+    pub(super) fn remembered_house(&mut self, house: &str) {
+        if let Some(field) = self.fields.iter_mut().find(|field| field.param.name == "house") {
+            field.text = TextEdit::new(house);
+        }
+    }
+
     pub fn values(&self) -> Map<String, Value> {
         self.fields
             .iter()

@@ -156,6 +156,26 @@ pub struct TemplateCopy {
     pub is_dir: bool,
 }
 
+fn check_sources(copies: &[TemplateCopy]) -> Result<(), String> {
+    let mut destinations = HashMap::new();
+    for copy in copies.iter().filter(|copy| !copy.is_dir) {
+        match same_file::Handle::from_path(&copy.to) {
+            Ok(handle) => { destinations.insert(handle, &copy.to); }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(format!("Cannot check '{}': {error}", copy.to.display())),
+        }
+    }
+    if !destinations.is_empty() {
+        for copy in copies.iter().filter(|copy| !copy.is_dir) {
+            let source = same_file::Handle::from_path(&copy.from).map_err(|error| format!("Cannot check '{}': {error}", copy.from.display()))?;
+            if let Some(path) = destinations.get(&source) {
+                return Err(format!("{} is the template source {}. Choose another destination.", path.display(), copy.from.display()));
+            }
+        }
+    }
+    Ok(())
+}
+
 impl ProjectTemplate {
     pub fn new(path: &Path, category: Category) -> ProjectTemplate {
         let meta = path.join(METADIR);
@@ -213,20 +233,7 @@ impl ProjectTemplate {
     }
 
     pub fn destination_files(&self, new_project: &Path) -> Vec<PathBuf> {
-        let files = self.file_list();
-        let basename = self.basename(&files);
-        let new_name = stem(new_project);
-        files
-            .iter()
-            .map(|(src, is_dir)| {
-                let dir = self.dest_dir(src, *is_dir, new_project, &basename);
-                if *is_dir {
-                    return dir;
-                }
-                let (name, ext) = split_name(src);
-                dir.join(format!("{}{ext}", replace_all(&name, &basename, &new_name)))
-            })
-            .collect()
+        self.copies(new_project).into_iter().map(|copy| copy.to).collect()
     }
 
     pub fn copies(&self, new_project: &Path) -> Vec<TemplateCopy> {
@@ -258,7 +265,11 @@ impl ProjectTemplate {
 
     pub fn create_project(&self, new_project: &Path) -> Vec<String> {
         let mut errors = Vec::new();
-        for copy in self.copies(new_project) {
+        let copies = self.copies(new_project);
+        if let Err(error) = check_sources(&copies) {
+            return vec![error];
+        }
+        for copy in copies {
             let folder = if copy.is_dir { copy.to.clone() } else { copy.to.parent().unwrap_or(Path::new("")).to_path_buf() };
             if !folder.is_dir() && std::fs::create_dir_all(&folder).is_err() {
                 errors.push(format!("Cannot create folder '{}'.", with_sep(&folder)));

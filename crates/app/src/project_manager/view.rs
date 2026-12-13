@@ -211,13 +211,13 @@ fn files_pane(s: &State, files: &Files, height: f32) -> El {
     face(col(), "pane-files").key("pane-files").h(height).child(header).child(body)
 }
 
-fn main_pane(s: &State, height: f32) -> El {
+fn main_pane(s: &State, height: f32, layer: &mut Vec<El>) -> El {
     let c = &s.theme.c;
     let inner = match (s.manager.pane, &s.manager.files) {
         (Pane::Files, Some(files)) => files_pane(s, files, height),
         (Pane::Clone, _) => super::repository::pane(s, height),
         (Pane::Jobset, _) if s.manager.editor.is_some() => super::jobset::view(s, s.manager.editor.as_deref().expect("checked"), height),
-        _ => pane(s, height),
+        _ => pane(s, height, layer),
     };
     surface(c).key("manager-main").grow(1.0).shrink().h(height).clip_rounded(radius::PANEL).child(inner)
 }
@@ -260,9 +260,11 @@ fn prompt_card(s: &State, p: &Prompt) -> El {
                 }),
             ],
         ),
-        Prompt::Overwrite { files, .. } => (
+        Prompt::Overwrite { project, files } => (
             "Confirm".into(),
-            format!("Similar files already exist in the destination folder.\n\nOverwriting files:\n{}", files.join("\n")),
+            format!("Create {}?\n\nFiles to overwrite\n{}", project.display(), files.iter().map(|file| {
+                project.parent().and_then(|dir| file.strip_prefix(dir).ok()).unwrap_or(file).display().to_string()
+            }).collect::<Vec<_>>().join("\n")),
             vec![
                 crate::shell::chrome::button(&s.theme.kit, "prompt-cancel", "Cancel", Weight::Primary).default_button().on_press(|s: &mut State| s.manager.prompt = None),
                 crate::shell::chrome::button(&s.theme.kit, "prompt-overwrite", &format!("Overwrite {} {}", files.len(), if files.len() == 1 { "file" } else { "files" }), Weight::Danger).on_press(|s: &mut State| super::new::create(s, true)),
@@ -377,7 +379,8 @@ pub fn view(s: &State, window: [f32; 2]) -> El {
     let e = space::EDGE;
     let top = frame::BAR_H;
     let height = (window[1] - top - space::STATUS_H - e * 2.0).clamp(360.0, 720.0);
-    let body = row().w_full().max_w(MAX_W).gap(12.0).items_start().child(side(s, height)).child(main_pane(s, height));
+    let mut layer = Vec::new();
+    let body = row().w_full().max_w(MAX_W).gap(12.0).items_start().child(side(s, height)).child(main_pane(s, height, &mut layer));
     el().key("manager")
         .pin(Some(0.0), Some(top), Some(0.0), Some(space::STATUS_H))
         .fill(s.theme.c.ground)
@@ -387,6 +390,7 @@ pub fn view(s: &State, window: [f32; 2]) -> El {
         .items_start()
         .transition(motion::fade(motion::MODERATE, motion::MODERATE_EXIT))
         .child(body)
+        .children(layer)
 }
 
 pub fn prompt(s: &State) -> Option<El> {

@@ -11,6 +11,8 @@ pub mod scene_dir;
 mod netlist;
 mod selection_prune;
 pub(crate) mod habits;
+#[cfg(test)]
+mod work_like_tests;
 mod quit_editor;
 mod zoom_keys;
 mod fab_board;
@@ -365,6 +367,7 @@ pub(crate) mod kicad_source;
 mod sheets;
 mod stage;
 pub(crate) mod feedback;
+pub(crate) mod footprint_offer;
 pub(crate) mod toasts;
 pub(crate) mod tools;
 #[path = "../viewer3d/mod.rs"]
@@ -398,7 +401,7 @@ pub use stage::canvases;
 pub use viewer3d::{Viewer3dGpu, preview::slot as footprint_3d_slot};
 
 use classified::{Class, classified};
-use keymap::{Action, Keymap, Preset};
+use keymap::{Action, Keymap};
 use model::{Document, Units, length};
 use open::{Look, Opened, Opening};
 use pcb::{Connected, Pcb, Rebuild, spawn_connectivity, spawn_rebuild, visible_layers};
@@ -1678,13 +1681,6 @@ impl State {
         self.doc.active_layer = copper[(i + delta).rem_euclid(copper.len() as isize) as usize];
     }
 
-    fn step_palette(&mut self, delta: isize) {
-        let n = palette::hits(self).len() as isize;
-        if n > 0 {
-            self.ui.palette_index = (self.ui.palette_index as isize + delta).rem_euclid(n) as usize;
-        }
-    }
-
     fn travel_to_component(&mut self, index: usize, animate: bool) {
         let Some(component) = self.doc.components.get(index) else { return };
         let ids: HashSet<Kiid> = component.symbols.iter().map(|r| r.id).chain(component.footprint_id).collect();
@@ -2053,6 +2049,7 @@ impl State {
                 }
             }
             Action::RunErc => self.run_erc(),
+            Action::UseFootprintDefault => footprint_offer::use_default(self),
             Action::CancelCheck => self.cancel_check(),
             Action::CancelAutoplace => self.cancel_autoplace(),
             Action::StopPlugin => {
@@ -2587,11 +2584,9 @@ impl State {
                 }
             }
             Action::VersionControl | Action::LocalHistory | Action::RestoreLocalHistory => self.vcs_toggle(crate::vcs::Section::Changes),
-            Action::SwitchKeymap => {
-                let preset = if self.keymap.preset == Preset::Kelvin { Preset::KiCad } else { Preset::Kelvin };
-                self.use_keymap(preset);
-                self.say(feedback::Kind::Info, "Keymap", format!("{}. Every tooltip and hint follows it.", preset.name()));
-            }
+            Action::WorkLikeKicad => self.work_like(true, false),
+            Action::WorkLikeKelvin => self.work_like(false, false),
+            Action::SwitchKeymap => self.switch_keymap(),
             Action::RunDrc => self.run_drc(),
             Action::InspectClearance => self.inspect_clearance(),
             Action::InspectConstraints => self.inspect_constraints(),
@@ -2772,9 +2767,7 @@ impl State {
     }
 }
 
-pub fn grid_slot(view: View) -> usize {
-    view.canvas()
-}
+pub use view_events::grid_slot;
 
 pub fn after_frame(rt: &mut rune::Runtime<State>, adapter: u64) {
     let presses = rt.pressed_and_typed();

@@ -308,6 +308,20 @@ fn body_row(s: &State, p: &Preferences, at: (usize, usize), layer: &mut Vec<El>)
         Row::FieldNames => super::field_names::view(p, c),
         Row::ActionPlugins => super::action_plugins::view(p, c),
         Row::Hotkeys => p.hotkeys.as_ref().map_or_else(el, |editor| hotkeys::page(s, editor, layer)),
+        Row::WorkLike => {
+            use crate::shell::habits::Habits;
+            use crate::shell::keymap::{Action, Preset};
+
+            let choices = [
+                ("Work like KiCad", Action::WorkLikeKicad, Preset::KiCad, Habits::KICAD),
+                ("Work like Kelvin", Action::WorkLikeKelvin, Preset::Kelvin, Habits::KELVIN),
+            ];
+            let buttons = choices.into_iter().map(|(label, action, preset, habits)| {
+                let on = p.work_like.unwrap_or(p.preset_before) == preset && p.habits == habits;
+                chip(format!("preferences-{action:?}"), label.to_owned(), on, c).disabled(on).on_press(move |s: &mut State| s.run(action))
+            });
+            labelled(c, "Keys, scroll and motion", row().gap(crate::theme::step::S2).flex_wrap().children(buttons))
+        }
         Row::Habit(label, _) => {
             let check = Checkbox::new(p.flag(item, file)).disabled(p.greyed(page, index)).on_toggle(move |s: &mut State| s.preferences_toggle(page, index)).build(&p.kit).key(format!("preferences-check-{page}-{index}")).label(*label);
             row().gap(8.0).items_center().px(space::ROW_PAD).min_h(ROW_H).child(check).child(text(*label).font(ty::LABEL).color(c.ink).wrap().grow(1.0).min_w(0.0))

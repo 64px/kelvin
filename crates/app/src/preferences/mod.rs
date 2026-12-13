@@ -91,6 +91,8 @@ pub struct Preferences {
     pub appearance_before: appearance::Choice,
     pub appearance: appearance::Choice,
     pub move_keeps_wires: bool,
+    pub preset_before: crate::shell::keymap::Preset,
+    pub work_like: Option<crate::shell::keymap::Preset>,
     pub habits: crate::shell::habits::Habits,
     pub habits_before: crate::shell::habits::Habits,
     pub adapters: Vec<String>,
@@ -628,6 +630,8 @@ impl State {
             appearance_before: self.appearance_choice(),
             appearance: self.appearance_choice(),
             move_keeps_wires: self.ui.move_keeps_wires,
+            preset_before: self.keymap.preset,
+            work_like: None,
             habits: self.ui.habits,
             habits_before: self.ui.habits,
             adapters,
@@ -872,7 +876,7 @@ impl State {
         self.preferences_ok_in(dir.as_deref());
     }
 
-    fn preferences_ok_in(&mut self, dir: Option<&std::path::Path>) {
+    pub(crate) fn preferences_ok_in(&mut self, dir: Option<&std::path::Path>) {
         if self.preferences.is_none() || !self.finish_grid_edit() {
             return;
         }
@@ -909,7 +913,7 @@ impl State {
             if self.ui.move_keeps_wires != preferences.move_keeps_wires && wires::save(dir, preferences.move_keeps_wires).is_err() {
                 self.say(Kind::Info, "Schematic", "The move setting could not be saved to kelvin.json.");
             }
-            if preferences.habits != preferences.habits_before {
+            if preferences.work_like.is_none() && preferences.habits != preferences.habits_before {
                 preferences.habits.save(&dir);
             }
         }
@@ -923,7 +927,9 @@ impl State {
             self.preferences = Some(preferences);
             return;
         }
-        if hotkeys_written {
+        if let Some(preset) = preferences.work_like {
+            self.work_like_in(preset, preferences.habits, false, dir);
+        } else if hotkeys_written {
             self.keymap = crate::shell::keymap::Keymap::new(self.keymap.preset);
         }
         if interpreter_changed {
@@ -935,8 +941,10 @@ impl State {
 
     fn apply_preferences(&mut self, preferences: &Preferences) {
         self.ui.hints_on = preferences.hints_on;
-        self.ui.habits = preferences.habits;
-        self.apply_habits();
+        if preferences.work_like.is_none() {
+            self.ui.habits = preferences.habits;
+            self.apply_habits();
+        }
         self.ui.move_keeps_wires = preferences.move_keeps_wires;
         self.plugins.entries.retain(|entry| !preferences.plugin_disabled.contains(&entry.path));
         self.apply_toolbar_preferences(preferences);

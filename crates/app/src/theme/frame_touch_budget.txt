@@ -90,6 +90,7 @@ project_manager/jobset.rs	file	5
 project_manager/mod.rs	file	2
 project_manager/mod.rs	settings	4
 project_manager/plate.rs	file	1
+project_manager/new.rs	whole design	1
 project_manager/repository.rs	file	2
 project_manager/tree_ops.rs	file	2
 project_manager/tree_ops.rs	process	4

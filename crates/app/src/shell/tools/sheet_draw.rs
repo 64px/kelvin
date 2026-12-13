@@ -8,6 +8,8 @@
 use std::collections::HashSet;
 
 use kelvin_engine::core::Call;
+use kelvin_engine::core::footprint_defaults;
+use kelvin_engine::sch::field::FieldId;
 use kelvin_engine::geom::V2;
 use kelvin_engine::geom::point_types::PT_END;
 use kelvin_engine::kiid::Kiid;
@@ -24,9 +26,11 @@ use super::draw_marks;
 use super::grid::{self, Anchor};
 use super::{Active, screen, world};
 
+mod edge;
 mod preview;
 mod scenes;
 mod unfold;
+use edge::sheet_edge;
 use preview::preview;
 pub use scenes::{scene_unfold, scene_next_unit, scene_drag, scene_drag_collision, scene_sheet_import_staged, scene_image_staged, scene_label_staged, scene_class_label_form, scene_sheet_pin_template, scene_sheet_from_file, scene_sheet_form, scene_sheet_pin, wire_zoom};
 pub use unfold::start_unfold;
@@ -863,39 +867,6 @@ fn commit_shape(s: &mut State, kind: Kind, corners: Vec<V2>, document: &str) {
     s.engine_call(Call { command: "shape.add".into(), args: json!({ "document": document, "kind": name, "points": points }) });
 }
 
-struct SheetHit {
-    id: Kiid,
-    name: String,
-    side: &'static str,
-    offset: i64,
-    at: V2,
-}
-
-fn sheet_edge(s: &State, at: V2) -> Option<SheetHit> {
-    use kelvin_engine::sch::screen::SchItem;
-    let design = s.engine.as_ref()?.design();
-    let doc = design.document(&sheet_of(s).0?).ok()?;
-    let margin = (8.0 * super::per_point(s)).round() as i64;
-    design.screen(doc).items.iter().find_map(|item| {
-        let SchItem::Sheet(sheet) = item else { return None };
-        let (x, y) = (i64::from(at.x - sheet.position.x), i64::from(at.y - sheet.position.y));
-        let (w, h) = (i64::from(sheet.size.x), i64::from(sheet.size.y));
-        if x < -margin || y < -margin || x > w + margin || y > h + margin {
-            return None;
-        }
-        let (down, across) = (y.clamp(0, h), x.clamp(0, w));
-        let sides = [("left", x.abs(), down), ("right", (x - w).abs(), down), ("top", y.abs(), across), ("bottom", (y - h).abs(), across)];
-        let (side, _, along) = sides.into_iter().min_by_key(|(_, gap, _)| *gap)?;
-        let edge = match side {
-            "left" => V2::new(sheet.position.x, sheet.position.y + along as i32),
-            "right" => V2::new(sheet.position.x + sheet.size.x, sheet.position.y + along as i32),
-            "top" => V2::new(sheet.position.x + along as i32, sheet.position.y),
-            _ => V2::new(sheet.position.x + along as i32, sheet.position.y + sheet.size.y),
-        };
-        Some(SheetHit { id: sheet.uuid, name: sheet.name().to_owned(), side, offset: along * 100, at: edge })
-    })
-}
-
 fn sheet_pin(s: &mut State, at: V2) {
     if let Some((sheet, name, shape)) = super::super::sheet_sync::template(s, true) {
         let Some(hit) = sheet_edge(s, at).filter(|hit| hit.id == sheet) else {
@@ -920,7 +891,8 @@ fn place_call(s: &mut State, at: V2) -> Option<Call> {
     let annotate = s.ui.eeschema.annotation_automatic;
     let power_symbols = s.ui.eeschema.drawing_new_power_symbols;
     let autoplace = s.ui.eeschema.autoplace_fields_enable;
-    let placing = draw(s)?.placing.as_ref()?;
+    let Some(Active::SheetDraw(tool)) = &s.tools.active else { return None };
+    let placing = tool.placing.as_ref()?;
     if placing.linked {
         return Some(Call { command: "design_block.place_linked".into(), args: json!({ "group": placing.lib_id, "at": nm(at) }) });
     }
@@ -930,10 +902,20 @@ fn place_call(s: &mut State, at: V2) -> Option<Call> {
     if let Some(id) = placing.unit_of {
         return Some(Call { command: "symbol.place_unit".into(), args: json!({ "id": id.to_string(), "at": nm(at), "unit": placing.unit }) });
     }
-    Some(Call {
-        command: "symbol.place".into(),
-        args: json!({ "document": document, "lib_id": placing.lib_id, "at": nm(at), "unit": placing.unit.unwrap_or(1), "body_style": placing.body_style.unwrap_or(1), "angle": placing.angle, "mirror": placing.mirror, "annotate": annotate, "autoplace": autoplace, "power_symbols": power_symbols }),
-    })
+    let mut args = json!({ "document": document, "lib_id": placing.lib_id, "at": nm(at), "unit": placing.unit.unwrap_or(1), "body_style": placing.body_style.unwrap_or(1), "angle": placing.angle, "mirror": placing.mirror, "annotate": annotate, "autoplace": autoplace, "power_symbols": power_symbols });
+    if let Some(footprint) = placement_footprint(s, &placing.lib_id) {
+        args["footprint"] = json!(footprint);
+    }
+    Some(Call { command: "symbol.place".into(), args })
+}
+
+fn placement_footprint(s: &State, lib_id: &str) -> Option<String> {
+    let engine = s.engine.as_ref()?;
+    let file = &engine.project.as_ref()?.file;
+    footprint_defaults::lookup(file, lib_id)?;
+    let lib = engine.design().library_manager.symbol(lib_id).ok()?;
+    let own = lib.field(FieldId::Footprint).map_or("", |field| field.text.text.as_str());
+    footprint_defaults::placement_default(file, lib_id, own)
 }
 
 pub fn selected_symbol(s: &State) -> Option<(Kiid, String)> {
@@ -1352,6 +1334,23 @@ mod tests {
         assert_eq!(after.len(), before + 2);
         let next = after.iter().find(|symbol| symbol.position == v(127_000, 50_800)).expect("the unit is at the click");
         assert_ne!(next.unit, placed.unit);
+    }
+
+    #[test]
+    fn the_placed_part_starts_with_the_offered_default() {
+        let mut s = schematic();
+        super::super::super::footprint_offer::scene(&mut s);
+        s.run(Action::UseFootprintDefault);
+        for (lib, x, expected) in [("Device:R", 762_000, "Resistor_SMD:R_0402_1005Metric"), ("Device:C", 1_016_000, "")] {
+            start_placing_shape(&mut s, lib.to_string(), false, None, None);
+            let call = place_call(&mut s, v(x, 508_000)).unwrap();
+            s.engine_apply(call).unwrap();
+            let design = s.engine.as_ref().unwrap().design();
+            let (doc, slot) = design.find_one(s.last_added[0]).unwrap();
+            let kelvin_engine::sch::screen::SchItem::Symbol(symbol) = &design.screen(doc).items[slot.index] else { panic!("expected {lib}") };
+            let field = &symbol.fields[symbol.field_by_name("Footprint").unwrap()];
+            assert_eq!(field.text.text, expected, "{lib}");
+        }
     }
 
     #[test]

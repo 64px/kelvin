@@ -60,7 +60,7 @@ pub struct Recent {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Prompt {
     Locked { file: PathBuf, user: String, host: String },
-    Overwrite { project: PathBuf, files: Vec<String> },
+    Overwrite { project: PathBuf, files: Vec<PathBuf> },
     Missing { file: String },
     Failed { title: String, message: String },
     ChooseEditor { files: Vec<PathBuf> },
@@ -99,6 +99,10 @@ pub struct Manager {
     Window pub template_search: TextEdit,
     Window pub template_browsed: Option<PathBuf>,
     Window pub template_recent: Vec<PathBuf>,
+    Window pub fab_choice: usize,
+    Window pub fab_menu_open: bool,
+    Window pub copy_from: Option<usize>,
+    Window pub copy_menu_open: bool,
     Window pub name: TextEdit,
     Window pub folder: TextEdit,
     Window pub new_folder: bool,
@@ -134,6 +138,10 @@ impl Default for Manager {
             template_search: TextEdit::new(""),
             template_browsed: None,
             template_recent: Vec::new(),
+            fab_choice: 1,
+            fab_menu_open: false,
+            copy_from: None,
+            copy_menu_open: false,
             name: TextEdit::new(""),
             folder: TextEdit::new(""),
             new_folder: true,
@@ -636,6 +644,15 @@ pub fn scene(s: &mut State, name: &str) {
             s.manager.name = TextEdit::new("shield-rev-b");
             s.manager.template_search = TextEdit::new("arduino");
             template_list::refilter(s);
+        }
+        "new-fab" => {
+            s.manager.name = TextEdit::new("my-board");
+        }
+        "new-fab-user" => {
+            if let Some(at) = s.manager.templates.iter().position(|t| t.title != "default") {
+                s.manager.template = Some(at);
+            }
+            s.manager.name = TextEdit::new("my-board");
         }
         "calculator" => s.run(Action::ManagerCalculator),
         "vcs-menu" => {

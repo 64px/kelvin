@@ -445,7 +445,7 @@ pub(super) fn read_back(name: &str, symbol: LibSymbol) -> Result<LibSymbol, Comm
     reread.lib_symbols.get(&name).cloned().ok_or_else(|| CommandError::Text(format!("library symbol {name} did not read back")))
 }
 
-fn orientation(angle: i64, mirror: &str) -> i32 {
+pub(super) fn orientation(angle: i64, mirror: &str) -> i32 {
     let rotation = match angle {
         90 => SYM_ORIENT_90,
         180 => SYM_ORIENT_180,
@@ -460,7 +460,7 @@ fn orientation(angle: i64, mirror: &str) -> i32 {
         }
 }
 
-fn new_symbol(lib: &LibSymbol, lib_id: &LibId, position: V2, unit: i32, body_style: i32) -> Symbol {
+pub(super) fn new_symbol(lib: &LibSymbol, lib_id: &LibId, position: V2, unit: i32, body_style: i32) -> Symbol {
     let mut symbol = Symbol::new();
     symbol.lib_id = lib_id.clone();
     symbol.position = position;

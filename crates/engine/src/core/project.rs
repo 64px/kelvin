@@ -404,3 +404,62 @@ fn lock(args: &Args) -> Result<Value, CommandError> {
     let owner: Option<Value> = std::fs::read_to_string(&path).ok().map(|text| serde_json::from_str(&text).unwrap_or(Value::Null));
     Ok(json!({ "lock_file": path, "exists": path.is_file(), "owner": owner }))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_template_cannot_overwrite_a_nested_worksheet_that_keeps_its_name_without_approval() {
+        let dir = crate::test_ref::scratch("template-worksheet");
+        let template = dir.join("mine");
+        let file = dir.join("board.kicad_pro");
+        let sheet = dir.join("sheets/mine.kicad_wks");
+        for folder in [template.join("meta"), template.join("sheets"), dir.join("sheets")] {
+            std::fs::create_dir_all(folder).unwrap();
+        }
+        std::fs::write(template.join("meta/info.html"), "<html><head><title>Mine</title></head></html>").unwrap();
+        std::fs::write(template.join("mine.kicad_pro"), "{}\n").unwrap();
+        std::fs::write(template.join("sheets/mine.kicad_wks"), "template").unwrap();
+        std::fs::write(&sheet, "user worksheet").unwrap();
+        let result = project_op("project.from_template", &json!({ "template": template, "path": file, "overwrite": false }));
+        assert_eq!(std::fs::read_to_string(&sheet).unwrap(), "user worksheet");
+        assert!(!file.exists());
+        assert!(matches!(result, Err(CommandError::Refused(message)) if message.contains("mine.kicad_wks")));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn overwrite_cannot_copy_a_template_onto_itself_or_leave_a_partial_project() {
+        let dir = crate::test_ref::scratch("template-source");
+        std::fs::create_dir(dir.join("meta")).unwrap();
+        std::fs::write(dir.join("meta/info.html"), "<html><head><title>Mine</title></head></html>").unwrap();
+        std::fs::write(dir.join("mine.kicad_pro"), "{}\n").unwrap();
+        let sheet = dir.join("mine.kicad_wks");
+        std::fs::write(&sheet, "original worksheet").unwrap();
+        let file = dir.join("board.kicad_pro");
+        let result = project_op("project.from_template", &json!({ "template": dir, "path": file, "overwrite": true }));
+        assert_eq!(std::fs::read_to_string(&sheet).unwrap(), "original worksheet");
+        assert!(!file.exists(), "creation wrote a project before handling the source collision: {result:?}");
+        assert!(matches!(result, Err(CommandError::Refused(message)) if message.contains("mine.kicad_wks")));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_destination_hard_link_cannot_replace_another_template_source() {
+        let dir = crate::test_ref::scratch("template-alias");
+        let template = dir.join("mine");
+        std::fs::create_dir_all(template.join("meta")).unwrap();
+        std::fs::write(template.join("meta/info.html"), "<html><head><title>Mine</title></head></html>").unwrap();
+        std::fs::write(template.join("mine.kicad_pro"), "{}\n").unwrap();
+        let source = template.join("other.kicad_wks");
+        std::fs::write(&source, "keep the original").unwrap();
+        let file = dir.join("board.kicad_pro");
+        std::fs::hard_link(&source, &file).unwrap();
+        let result = project_op("project.from_template", &json!({ "template": template, "path": file, "overwrite": true }));
+        assert_eq!(std::fs::read_to_string(&source).unwrap(), "keep the original");
+        assert!(!dir.join("other.kicad_wks").exists(), "no copy may precede the refusal");
+        assert!(matches!(result, Err(CommandError::Refused(message)) if message.contains("other.kicad_wks")));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}

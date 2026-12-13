@@ -15,6 +15,10 @@ pub fn key_search(s: &mut State) {
     query(s, "ctrl+shift+f");
 }
 
+pub fn work_like(s: &mut State) {
+    query(s, "work like");
+}
+
 fn query(s: &mut State, text: &str) {
     s.ui.palette_open = true;
     s.ui.query = TextEdit::new(text);

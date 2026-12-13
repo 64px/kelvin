@@ -56,23 +56,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("zone-fill-jobs", background_jobs::fill_scene),
     ("pf-ux-notices", background_jobs::notices_scene),
     ("nets", stage::nets_scene),
-    ("net-row-colors", |s| {
-        s.set_view(View::Board);
-        s.appearance.tab = layers_panel::appearance::Tab::Nets;
-        let nets: Vec<i32> = s.doc.nets.iter().filter(|net| !net.name.is_empty()).map(|net| net.code).take(8).collect();
-        for (code, css) in nets.iter().zip(["rgb(230, 60, 60)", "rgb(60, 120, 240)", "rgb(60, 200, 120)", "rgb(240, 180, 40)"]) {
-            s.set_net_color(*code, css);
-        }
-        if let Some(power) = layers_panel::nets::class_names(s).iter().position(|name| name == "POWER") {
-            s.ui.layer_picker = Some(Box::new(inspector::color::Picker::new(kelvin_engine::settings::color4d::Color4d::from_string("rgb(190, 90, 220)"), kelvin_engine::settings::color4d::Color4d::UNSPECIFIED, inspector::color::Host::Class(power))));
-            s.apply_class_color();
-        }
-        s.appearance.net_color_mode = ratsnest::NetColorMode::All;
-        s.refresh_net_colors();
-        if let Some(&code) = nets.get(2) {
-            s.press_net_color(code);
-        }
-    }),
+    ("net-row-colors", stage::net_row_colors),
     ("net-display-options", |s| {
         s.set_view(View::Board);
         s.appearance.tab = layers_panel::appearance::Tab::Nets;
@@ -118,6 +102,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("palette-empty", |s| s.ui.palette_open = true),
     ("palette-kicad-word", palette::scenes::kicad_word),
     ("palette-key-search", palette::scenes::key_search),
+    ("palette-work-like", palette::scenes::work_like),
     ("palette-commands", stage::palette_commands),
     ("selection", select_first_component),
     ("edit-grids", |s| s.run(Action::EditGrids)),
@@ -917,7 +902,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("ds-keywords", |s| drawing_sheet_editor::scene(s, "keywords")),
     ("ds-append", |s| drawing_sheet_editor::scene(s, "append")),
     ("kicad-keys", |s| {
-        s.keymap = Keymap::new(Preset::KiCad);
+        s.keymap = Keymap::new(keymap::Preset::KiCad);
         s.ui.palette_open = true;
         s.ui.query = TextEdit::new(">zoom");
     }),
@@ -941,6 +926,15 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("checks-inspect-symbol", |s| checks::scene(s, "inspect-symbol")),
     ("checks-inspect-empty", |s| checks::scene(s, "inspect-empty")),
     ("checks-menu", |s| checks::scene(s, "menu")),
+    ("checks-power-flag-menu", |s| checks::scene(s, "power-flag-menu")),
+    ("checks-power-flag-added", |s| checks::scene(s, "power-flag-added")),
+    ("checks-power-flag-left", |s| checks::flag_direction(s, -1, 0)),
+    ("checks-power-flag-right", |s| checks::flag_direction(s, 1, 0)),
+    ("checks-power-flag-up", |s| checks::flag_direction(s, 0, -1)),
+    ("checks-power-flag-down", |s| checks::flag_direction(s, 0, 1)),
+    ("footprint-offer", footprint_offer::scene),
+    ("board_silk_before", |s| checks::silk_scene(s, false)),
+    ("board_silk_after", |s| checks::silk_scene(s, true)),
     ("checks-drc", |s| checks::scene(s, "drc")),
     ("checks-problem", |s| checks::scene(s, "problem")),
     ("checks-drc-selected", |s| checks::scene(s, "drc-selected")),
@@ -1255,6 +1249,8 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("manager-template", |s| crate::project_manager::scene(s, "template")),
     ("manager-template-recent", |s| crate::project_manager::scene(s, "template-recent")),
     ("manager-template-search", |s| crate::project_manager::scene(s, "template-search")),
+    ("manager-new-fab", |s| crate::project_manager::scene(s, "new-fab")),
+    ("manager-new-fab-user", |s| crate::project_manager::scene(s, "new-fab-user")),
     ("manager-calculator", |s| crate::project_manager::scene(s, "calculator")),
     ("manager-vcs-menu", |s| crate::project_manager::scene(s, "vcs-menu")),
     ("manager-clone", |s| crate::project_manager::scene(s, "clone")),
@@ -2128,26 +2124,14 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("symbol-de-morgan", |s| symbol_editor::scene(s, "de-morgan")),
     ("symbol-derived", |s| symbol_editor::scene(s, "derived")),
     ("symbol-many-pins", |s| symbol_editor::scene(s, "many-pins")),
-    ("footprint-pad-place", |s| {
-        footprint_editor::scene(s, "open");
-        tools::pad_scene(s, "place");
-    }),
-    ("footprint-pad-renumber-dialog", |s| {
-        footprint_editor::scene(s, "open");
-        tools::pad_scene(s, "dialog");
-    }),
-    ("footprint-pad-renumber", |s| {
-        footprint_editor::scene(s, "open");
-        tools::pad_scene(s, "renumber");
-    }),
+    ("footprint-pad-place", |s| stage::pad(s, "place")),
+    ("footprint-pad-renumber-dialog", |s| stage::pad(s, "dialog")),
+    ("footprint-pad-renumber", |s| stage::pad(s, "renumber")),
     ("route-settings", |s| tools::route_settings_scene(s, "walkaround")),
     ("route-settings-shove", |s| tools::route_settings_scene(s, "shove")),
     ("route-pair-dimensions", tools::pair_dimensions_scene),
-    ("footprint-pad-edit", |s| {
-        footprint_editor::scene(s, "open");
-        tools::pad_scene(s, "edit");
-    }),
-    ("footprint-anchor", |s| { footprint_editor::scene(s, "open"); tools::pad_scene(s, "anchor"); }),
+    ("footprint-pad-edit", |s| stage::pad(s, "edit")),
+    ("footprint-anchor", |s| stage::pad(s, "anchor")),
     ("footprint-edit-library", |s| footprint_editor::scene(s, "edit-library")),
     ("footprint-pad-inspector", |s| footprint_editor::scene(s, "pad-selected")),
     ("footprint-pad-form", |s| { footprint_editor::scene(s, "pad-selected"); s.item_action(model::ItemAction::PadProperties); }),

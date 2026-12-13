@@ -17,6 +17,7 @@ pub mod menubar;
 mod kicad_words;
 mod aliases;
 mod mode;
+mod fab_report;
 
 use crate::shell::chrome::Cut;
 use kelvin_engine::core::{COMMANDS, CommandDef, find_command};
@@ -488,6 +489,15 @@ pub fn search(s: &State) -> Vec<Group> {
     }
     groups.retain(|g| !g.hits.is_empty());
     groups
+}
+
+impl State {
+    fn step_palette(&mut self, delta: isize) {
+        let n = hits(self).len() as isize;
+        if n > 0 {
+            self.ui.palette_index = (self.ui.palette_index as isize + delta).rem_euclid(n) as usize;
+        }
+    }
 }
 
 pub fn hits(s: &State) -> Vec<Hit> {
