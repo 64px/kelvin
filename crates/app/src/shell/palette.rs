@@ -683,7 +683,7 @@ enum Line {
     Hit(Hit, usize),
 }
 
-fn tree(s: &State, groups: Vec<Group>, index: usize) -> (El, Option<Hit>) {
+fn tree(s: &State, groups: Vec<Group>, index: usize, window_h: f32) -> (El, Option<Hit>) {
     let mut lines = Vec::new();
     let mut n = 0;
     for g in groups {
@@ -698,7 +698,6 @@ fn tree(s: &State, groups: Vec<Group>, index: usize) -> (El, Option<Hit>) {
         _ => None,
     });
     let version = (s.ui.query.text.clone(), index, s.keymap.preset, lines.iter().map(|l| matches!(l, Line::Hit(h, _) if h.disabled.is_some())).collect::<Vec<_>>());
-    let window_h = rune::memo::layout_size("shell").map_or(900.0, |[_, h]| h);
     let room = (window_h * 0.5).min(lines.len() as f32 * ITEM_H);
     let count = lines.len();
     let lines = std::rc::Rc::new(lines);
@@ -726,13 +725,13 @@ fn tree(s: &State, groups: Vec<Group>, index: usize) -> (El, Option<Hit>) {
     (crate::shell::chrome::scrolled(col().key("palette-tree").w_full().h(room)).child(rows), selected)
 }
 
-fn list(s: &State) -> El {
+fn list(s: &State, window_h: f32) -> El {
     let c = &s.theme.c;
     let groups = search(s);
     let total: usize = groups.iter().map(|g| g.hits.len()).sum();
     let index = s.ui.palette_index.min(total.saturating_sub(1));
     if scope_of(&s.ui.query.text).0 == Some('/') {
-        let (results, selected) = tree(s, groups, index);
+        let (results, selected) = tree(s, groups, index, window_h);
         let results = if s.partly_translated() {
             col().w_full().child(results).child(row().px(12.0).pb(8.0).child(text(super::language::PARTLY_TRANSLATED).font(ty::LABEL).color(c.ink_muted)))
         } else {
@@ -778,6 +777,7 @@ fn list(s: &State) -> El {
             }
             _ => tx.live_only(),
         });
+    let results = crate::shell::chrome::scrolled(col().key("palette-tree").w_full().max_h(window_h * 0.5)).child(results);
     frame(s, results.py(crate::theme::step::HALF), (total == 0).then(|| empty(s)), selected)
 }
 
@@ -803,7 +803,10 @@ fn frame(s: &State, results: El, empty: Option<El>, selected: Option<&Hit>) -> E
         .placeholder("Search commands and parts", c.ink_muted)
         .caret(c.accent, c.accent_wash)
         .on_edit(|s: &mut State| &mut s.ui.query)
-        .on_input_change(|s: &mut State, _| s.ui.palette_index = 0)
+        .on_input_change(|s: &mut State, tx| {
+            s.ui.palette_index = 0;
+            tx.scroll_into_view_in("palette-tree", "hit0");
+        })
         .on_input_key(|s: &mut State, ev, tx| match ev.key {
             Key::Down | Key::Up => {
                 s.step_palette(if ev.key == Key::Down { 1 } else { -1 });
@@ -883,7 +886,7 @@ pub fn view(s: &State, window_h: f32) -> El {
         .role("dialog")
         .label("Command palette")
         .transition(motion::at_once())
-        .child(list(s));
+        .child(list(s, window_h));
     el().key("palette-scrim")
         .transition(motion::at_once())
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
