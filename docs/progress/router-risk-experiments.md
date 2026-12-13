@@ -6,7 +6,7 @@ Windows seat-router, 32 logical CPUs, 64 GB, shared load, perf profile. Executab
 
 ## Placement
 
-Run `xtask route-bench --set jetson --router auto --kicad-drc` and `xtask route-bench partial --row vme.ddr4_24`. Counts include retries. Neither row attempted pairs. The 3,000 projection multiplies the measured median by 3,000 and omits all other work.
+Run `xtask route-bench --set jetson --router auto --kicad-drc` and `xtask route-bench partial --row vme.ddr4_24`. Counts include retries. Neither row attempted pairs. Search time includes stamping. The sum column follows the literal X1 formula and double-counts stamping. Use wall time for the decision. The 3,000 projection multiplies the measured median by 3,000 and omits all other work.
 
 | Row | Single first / accepted / found | Placement ms median / p95 / max | Total placement s / wall s | Search + stamp s | 3,000 estimate s |
 | --- | --- | --- | --- | --- | --- |
