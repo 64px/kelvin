@@ -166,12 +166,13 @@ fn run_ngspice(scratch: &Path, netlist: &str, wanted: &Wanted) -> Result<Vec<(f6
     body.push_str(&format!("\n.control\nac dec 100 {low} {high}\nwrdata grade.dat v(out)\n.endc\n.end\n"));
     fs::write(scratch.join("sim.cir"), body).map_err(|e| format!("write the grading netlist: {e}"))?;
     let mut command = Command::new(program());
-    command.args(["-b", "-o", "ngspice.out", "sim.cir"]).current_dir(scratch).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    command.args(["-n", "-b", "-o", "ngspice.out", "sim.cir"]).current_dir(scratch).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     let mut child = command.spawn().map_err(|e| format!("ngspice is not available ({}): {e}; set NGSPICE to the ngspice program", program()))?;
     let deadline = Instant::now() + Duration::from_secs(20);
     loop {
         match child.try_wait().map_err(|e| format!("wait for ngspice: {e}"))? {
-            Some(_) => break,
+            Some(status) if status.success() => break,
+            Some(status) => return Err(format!("ngspice exited with {status}")),
             None => {
                 if Instant::now() >= deadline {
                     let _ = child.kill();

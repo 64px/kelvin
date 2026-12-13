@@ -57,7 +57,6 @@ fn attached_app_jobs_reject_review_edits_and_save_accepted_changes_only_in_work(
         assert!(!run.join("outside").exists());
         let moved = call("const p = kelvin.footprint('U1'); kelvin.apply('item.move', {ids:[p.id], dx:mm(1)}); return p.reference", true);
         let stats = host.finish().unwrap();
-        eprintln!("{kind} benchmark host: {stats}");
         assert_eq!(stats["proposals"], 1, "{stats} {moved}");
         if kind == "Review" {
             assert_eq!(moved["isError"], true, "{moved}");

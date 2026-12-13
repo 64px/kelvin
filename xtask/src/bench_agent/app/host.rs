@@ -26,7 +26,7 @@ impl Host {
         fs::create_dir(&home).map_err(|e| format!("create private host folder {}: {e}", home.display()))?;
         let mut command = Command::new(&app);
         command.current_dir(run).args(["--bench-agent-host", "--list-scenes"]).stdin(Stdio::piped()).stdout(Stdio::piped()).env_clear();
-        for key in ["PATH", "SystemRoot", "SystemDrive", "KICAD_CLI", "LANG"] {
+        for key in ["PATH", "SystemRoot", "SystemDrive", crate::kicad_cli::PROGRAM_ENV, "LANG"] {
             if let Some(value) = std::env::var_os(key) {
                 command.env(key, value);
             }
