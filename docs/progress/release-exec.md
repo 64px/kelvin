@@ -2,6 +2,24 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 03:04 UTC · Editors and project tools
+
+145 of 165 packages merged. U-3 batches 2 and 3 cover 16 editor packages. T-C batches 11 and 12 cover project creation, schematic and board edits, and interaction presets. The launch checks, agent campaign and 17 routing packages remain open.
+
+Integration combined 9c1d0a2d7 and bdb841694. After the checked command API changed to accept a batch, three callers still sent a single edit. Commit 81f77a69d fixed all three. The combined workspace check and app, CLI and xtask builds passed on seat-app1 at e13097e92, tree 74a1bb806. Two dialogs still build their own frames. The theme check detected the old allowance of three and 4a6e6af32 tightened it.
+
+The app run had 1,198 passes, one failure and 92 ignored. Moving the palette tests to a new file dropped the setup for “Turn AI on”. Commit 75f6fc8cb restores that test setup from v02. The app still hides the action while AI is on. The focused Windows rerun at 2fa42e791 passed six palette and AI tests, including the failing case, with one ignored. Theme and test-bar checks were clean.
+
+The project manager used to report Saved for an edited jobset and could drop it on quit. Commit f7b4646b8 keeps edits in the owning tab. Breaking the rail check and changing the project save condition each failed its regression at workspace/tests.rs lines 907 and 942. Both passed after restoration. I checked the project templates, reset choices, preset palette, net list, derived symbol, layer setup at both sizes and scales, Gerber undo, power flag menu, Agents, first-run report and demo receipt. The receipt formats a fixed 380 ms as 0.38 s. This is a display fixture, not a speed measurement. All 45 packaged file digests matched after opening the demo.
+
+The earlier Windows heap failure and the access violation on the 2560 × 1440 light Preferences scene have no confirmed cause. Keep them open through the release checks.
+
+Intel UHD 770, DX12. Before 05278514e two identical Studio captures differed at 6,707 pixels, including 37 black pixels. The resolved colors agreed. The depth readback differed at 148,552 pixels. Passing coverage to the fragment stage kept the same adapter, shadows and ambient occlusion. Eight production pairs of 3d-capture-progress now give one SHA-256, c96b64e526ebc05f21ce30cb945fe23b4e40621f3af921b7b9c6090a8f883209. The board crop matches the diagnostic coverage shader exactly. I inspected progress, selection, movement and AA off. The last two are declared Studio aliases. Model tests passed 41 with two ignored. This headless result leaves the L2 live Studio check open.
+
+Evidence is under ~/kelvin-build/release-exec/studio in pc-editor2.log, pc-editor-budget.log, records/editor-e13097e92, proofs-editor and variants-7a2b1e59d.
+
+Together the runs rendered 41 scenes including repeats and performed 35 repeat probes, with zero skips or failures. I inspected the four 3D capture states and six jobset views. The unchanged jobset says Saved. Plot edits and the replacement prompt show Edited in the title and rail. Both offline logs report zero attempts.
+
 ## 2026-12-13 02:40 UTC · Controls, language, themes and first run
 
 125 of 165 packages merged. U-2 batches 2 and 3 and O-L batch 4 add 16. L3 tooling is present. Its release run and L2 owner checks remain open.
@@ -414,6 +432,10 @@ The owner's words: "can you just pause all the subagents? like literally just st
 | 2026-12-13 02:40 | U-2 2 | 39a76177c | U2a, U2c, U2d, U2g, U2h, U2j. See the combined proof above and the group record. |
 | 2026-12-13 02:40 | U-2 3 | 39a76177c | U2f, U2i, U3b, U3c, U3d, U5. See the combined proof above and the group record. |
 | 2026-12-13 02:40 | O-L 4 | 0869b0b0c | O2b, O3b, O3c, O3d. See the combined proof above and the group record. |
+| 2026-12-13 03:04 | U-3 2 | 8b2bb2b59 | U4j, U4c1, U4d, U4e, U4f, U4o. See the editor integration results above. |
+| 2026-12-13 03:04 | U-3 3 | 8b2bb2b59 | U4c2, U4c3, U4h, U4i, U4k1, U4l, U4k2, U4g, U4m, U4n. See the editor integration results above. |
+| 2026-12-13 03:04 | T-C 11 | 011ce300c | C2, C4, C5. See the editor integration results above. |
+| 2026-12-13 03:04 | T-C 12 | 011ce300c | T4a. See the editor integration results above. |
 
 ## Router suite runs (three only: baseline, stage A sign-off, stage B sign-off)
 
@@ -427,6 +449,7 @@ Since 2026-12-10 07:5x the orchestrator also runs `cargo test --workspace --no-f
 
 | Date | v02 head | check | cheap gates |
 | --- | --- | --- | --- |
+| 2026-12-13 03:04 on seat-app1 | e13097e92 and follow-up 2fa42e791 | App 1,198 passed, one failed, 92 ignored. Restored palette and AI 6 passed, one ignored. Model 41 passed, two ignored. Both jobset mutations caught. | Workspace and build passed. Theme fixed and rechecked. Other source checks clean. 41 renders, 35 probes, zero failures. No network attempts. |
 | 2026-12-13 02:39 on seat-app1 | 43bf3a980 and restored app 22a1bf8e9 | 4,565 passed, three failed, 275 ignored. Restored app 1,168 passed, zero failed and 92 ignored. | Jobset budget reduced by one. Source checks passed after correction. Network attempts 0. |
 | 2026-12-13 01:18 on seat-app1 | 3aed2ba8a, app and CLI retested on d9c20b894 plus the table test correction | 4,527 passed, 0 failed, 275 ignored across the completed targets. Original app crash remains under investigation. | Workspace compiled. Nine checks passed after the frame scan update and offline guard test. |
 | 2026-12-12 23:38 full suite (seat-eng, exit 101) | 9252ab8a6 after W 7 | 4,505 passed, 1 failed, 272 ignored | Swap Sides failed menu parity on three views. Corrected and verified in the R0c candidate. |
@@ -496,13 +519,13 @@ State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (acc
 | T3c | T-C | Ember | S | 3 | merged | T-C 2 | done/T3c.md |
 | T4b | T-C | Ember | S | 3 | merged | T-C 6 | done/T4b.md |
 | C3 | T-C | Ember | M | 4 | merged | T-C 8 | done/C3.md |
-| C2 | T-C | Ember | L | 5 | lane | T-C 10 held | done/C2.md at 816be54e0 |
+| C2 | T-C | Ember | L | 5 | merged | T-C 11 | done/C2.md |
 | C6 | T-C | Ember | M | 5 | merged | T-C 9 | done/C6.md |
-| C4 | T-C | Ember | M | 6 | lane | | done/C4.md at 27e3e2f65 |
+| C4 | T-C | Ember | M | 6 | merged | T-C 11 | done/C4.md |
 | T2b | T-C | Ember | M | 6 | merged | T-C 8 | done/T2b.md |
 | T3d | T-C | Ember | M | 6 | merged | T-C 7 | done/T3d.md |
-| C5 | T-C | Ember | M | 7 | lane | | done/C5.md at 27e3e2f65 |
-| T4a | T-C | Ember | S | 7 | lane | | done/T4a.md at 7efce8fc7 |
+| C5 | T-C | Ember | M | 7 | merged | T-C 11 | done/C5.md |
+| T4a | T-C | Ember | S | 7 | merged | T-C 12 | done/T4a.md |
 | U0f | U-1 | Sonnet | S | 1 | merged | U-1 1 | done/U0f.md |
 | U0a | U-1 | Ember | M | 2 | merged | U-1 2 | done/U0a.md (no exit-0 full sweep: draw-characteristics tint flake, noted in docs/screen-grades.md) |
 | U0b | U-1 | Ember | M | 3 | merged | U-1 3 | done/U0b.md |
@@ -532,22 +555,22 @@ State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (acc
 | U3b | U-2 | Ember | M | 8 | merged | U-2 3 | done/U3b.md |
 | U4a | U-3 | Ember | L | 4 | merged | U-3 1 | done/U4a.md |
 | U4b | U-3 | Ember | M | 4 | merged | U-3 1 | done/U4b.md (fit fix pending) |
-| U4j | U-3 | Ember | S | 4 | lane |  | done/U4j.md at 0ec6e914d |
-| U4c1 | U-3 | Ember | L | 5 | lane |  | done/U4c1.md at 0ec6e914d |
-| U4d | U-3 | Ember | M | 5 | lane |  | done/U4d.md at 0ec6e914d |
-| U4e | U-3 | Ember | M | 5 | lane |  | done/U4e.md at 0ec6e914d |
-| U4f | U-3 | Ember | M | 5 | lane |  | done/U4f.md at 0ec6e914d |
-| U4o | U-3 | Ember | M | 5 | lane |  | done/U4o.md at 0ec6e914d |
-| U4c2 | U-3 | Ember | M | 6 | lane |  | done/U4c2.md at 0ec6e914d |
-| U4c3 | U-3 | Ember | M | 6 | lane |  | done/U4c3.md at 0ec6e914d |
-| U4h | U-3 | Ember | S | 6 | lane |  | done/U4h.md at 0ec6e914d |
-| U4i | U-3 | Ember | M | 6 | lane |  | done/U4i.md at 0ec6e914d |
-| U4k1 | U-3 | Ember | L | 6 | lane |  | done/U4k1.md at 0ec6e914d |
-| U4l | U-3 | Ember | L | 6 | lane |  | done/U4l.md at 0ec6e914d |
-| U4k2 | U-3 | Ember | M | 7 | lane |  | done/U4k2.md at 0ec6e914d |
-| U4g | U-3 | Ember | M | 8 | lane |  | done/U4g.md at 0ec6e914d |
-| U4m | U-3 | Ember | M | 8 | lane |  | done/U4m.md at 0ec6e914d |
-| U4n | U-3 | Ember | M | 8 | lane |  | done/U4n.md at 0ec6e914d |
+| U4j | U-3 | Ember | S | 4 | merged | U-3 2 | done/U4j.md |
+| U4c1 | U-3 | Ember | L | 5 | merged | U-3 2 | done/U4c1.md |
+| U4d | U-3 | Ember | M | 5 | merged | U-3 2 | done/U4d.md |
+| U4e | U-3 | Ember | M | 5 | merged | U-3 2 | done/U4e.md |
+| U4f | U-3 | Ember | M | 5 | merged | U-3 2 | done/U4f.md |
+| U4o | U-3 | Ember | M | 5 | merged | U-3 2 | done/U4o.md |
+| U4c2 | U-3 | Ember | M | 6 | merged | U-3 3 | done/U4c2.md |
+| U4c3 | U-3 | Ember | M | 6 | merged | U-3 3 | done/U4c3.md |
+| U4h | U-3 | Ember | S | 6 | merged | U-3 3 | done/U4h.md |
+| U4i | U-3 | Ember | M | 6 | merged | U-3 3 | done/U4i.md |
+| U4k1 | U-3 | Ember | L | 6 | merged | U-3 3 | done/U4k1.md |
+| U4l | U-3 | Ember | L | 6 | merged | U-3 3 | done/U4l.md |
+| U4k2 | U-3 | Ember | M | 7 | merged | U-3 3 | done/U4k2.md |
+| U4g | U-3 | Ember | M | 8 | merged | U-3 3 | done/U4g.md |
+| U4m | U-3 | Ember | M | 8 | merged | U-3 3 | done/U4m.md |
+| U4n | U-3 | Ember | M | 8 | merged | U-3 3 | done/U4n.md |
 | L1 | O-L | Ember | M | 1 | merged | O-L 1 | done/L1.md (its README edit left out: public text waits for 0.2.0) |
 | O1 | O-L | Sonnet | L | 1 | merged | O-L 1 | done/O1.md (deviation user.hotkeys copied: approved by the orchestrator, package default) |
 | O2a | O-L | Ember | L | 3 | merged | O-L 3 | done/O2a.md |

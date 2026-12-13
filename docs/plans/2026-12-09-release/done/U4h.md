@@ -14,3 +14,6 @@ Scenes rendered and judged: 36 PNGs in D:/kelvin/u3-editor-proof/screens, revise
 Deviations from the package: minimal shared hooks in shell/keymap.rs and shell/palette.rs for the two shortcuts and the grid check. viewer3d/mod.rs exposes the grid mapping to the shell. No change to the separate STEP export.
 Unsure about: Root retains the separate 3D capture and progress repeat discrepancies.
 Lead's verdict: accepted in batch 3. The 41-scene recheck passed. See [evidence](../../../progress/release-U-3.md).
+
+Integration, Windows Intel UHD 770 on DX12. 05278514e passes the coverage mask into the Studio fragment stage. Repeating 3d-capture-progress changed 6,707 pixels before. All 16 production images now match, SHA-256 c96b64e526ebc05f21ce30cb945fe23b4e40621f3af921b7b9c6090a8f883209. Model tests passed 41 with two ignored.
+Inspected proofs-editor/{production-1,3d-selected-model,3d-while-moving,3d-aa-off} under ~/kelvin-build/release-exec/studio. The progress controls, selected model and close-up geometry are readable. Movement and AA off match as declared in scene-contract.tsv. The L2 live StickHub check remains open.
