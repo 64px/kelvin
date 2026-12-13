@@ -62,6 +62,7 @@ pub struct BoardRules {
     appended: RefCell<HashMap<Kiid, u32>>,
     state: RefCell<Option<ExprState>>,
     engine: DrcEngine,
+    zone_names: Option<HashMap<String, Vec<ItemId>>>,
     pub(in crate::router) class_only_clearances: bool,
     first_dummy: usize,
     has_connectivity: bool,
@@ -133,9 +134,17 @@ impl BoardRules {
             .flat_map(|kind| engine.constraints(kind))
             .all(|constraint| engine.condition(constraint).is_none_or(DrcRuleCondition::reads_only_item_classes));
         drop(engine_span);
+        let zone_names = engine.has_geometry_dependent_rules.then(|| {
+            let mut names = HashMap::<String, Vec<ItemId>>::new();
+            for id in expr.zones_named("*") {
+                let crate::properties::ItemRef::Zone(zone) = id.view(&board) else { unreachable!() };
+                names.entry(zone.name.clone()).or_default().push(id);
+            }
+            names
+        });
         let state = expr.into_state();
         let (connectivity, appended) = (RefCell::new(connectivity), RefCell::default());
-        BoardRules { board: RefCell::new(board), design, net_settings, connectivity, appended, state: RefCell::new(Some(state)), engine, class_only_clearances, first_dummy, has_connectivity }
+        BoardRules { board: RefCell::new(board), design, net_settings, connectivity, appended, state: RefCell::new(Some(state)), engine, zone_names, class_only_clearances, first_dummy, has_connectivity }
     }
 
     pub fn from_file(board: &Board, project: Option<&ProjectFile>, rules_path: Option<&Path>) -> BoardRules {
@@ -248,7 +257,8 @@ impl BoardRules {
         let board = self.board.borrow();
         let state = self.state.borrow_mut().take().expect("rule queries do not nest");
         let connectivity = self.connectivity.borrow();
-        let expr = ExprBoard::with_state(&board, &self.design, &self.net_settings, &connectivity, state);
+        let mut expr = ExprBoard::with_state(&board, &self.design, &self.net_settings, &connectivity, state);
+        expr.zone_names = self.zone_names.as_ref();
         let result = f(&expr);
         *self.state.borrow_mut() = Some(expr.into_state());
         result

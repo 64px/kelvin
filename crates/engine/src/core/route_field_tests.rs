@@ -553,3 +553,46 @@ fn a_failure_is_never_reported_without_a_blocker_or_a_stated_reason_for_none() {
     }
     crate::test_ref::route_evidence("partial", &evidence);
 }
+
+#[test]
+fn named_areas_keep_both_parents_and_recheck_swapped_temporary_tracks() {
+    use crate::core::design::RulesText;
+    use crate::libeval::drc_rule::DrcConstraintType;
+    use crate::pcb::expr::item::ItemId;
+    use crate::pcb::layer::{B_CU, Lset};
+    use crate::router::pns_kicad_iface::{BoardRules, DummyKind, DummyUpdate, RuleItem};
+
+    let items = [named_area((100.0, 100.0), (102.0, 102.0)), probe_smd(1, (90.0, 90.0), "A"), probe_smd(2, (91.0, 90.0), "B")].concat();
+    let mut pcb = board("temporary-area", &items).design().pcb().clone();
+    pcb.zones[0].layers = Lset::of(&[F_CU]);
+    let mut local = pcb.zones[0].clone();
+    local.uuid = Kiid::random();
+    local.layers = Lset::of(&[B_CU]);
+    pcb.footprints[0].zones.push(local);
+    let text = r#"(version 1)
+(rule "base" (constraint clearance (min 0.4mm)))
+(rule "area" (condition "A.intersectsArea('zone1')") (constraint clearance (min 0.9mm)))
+"#;
+    let rules = BoardRules::new(&pcb, None, Some(&RulesText { text: Some(text.into()), name: "temporary-area.kicad_dru".into() }));
+    rules.with(|expr| {
+        assert!(expr.zone_names.is_some());
+        let ids = [ItemId::Zone(0), ItemId::FpZone { footprint: 0, zone: 0 }];
+        assert_eq!(expr.zones_named("zone1"), ids);
+        assert_eq!(expr.zones_named("zone?"), ids);
+        assert!(expr.zones_named("Zone1").is_empty());
+    });
+    let ask = |layer, x, width| {
+        let track = |index, net, x, width| RuleItem::Dummy(DummyUpdate {
+            kind: DummyKind::Track, index, layer, net, start: V2::new(x, 100_500_000), end: Some(V2::new(x, 101_500_000)), width,
+        });
+        let a = track(0, 1, 95_000_000, Some(200_000));
+        let b = track(1, 2, x, width);
+        rules.eval(DrcConstraintType::Clearance, Some(a), Some(b), layer).value.min()
+    };
+    assert_eq!(ask(F_CU, 99_800_000, Some(100_000)), 400_000);
+    assert_eq!(ask(F_CU, 99_800_000, Some(600_000)), 900_000);
+    assert_eq!(ask(F_CU, 99_800_000, None), 900_000);
+    assert_eq!(ask(F_CU, 98_000_000, None), 400_000);
+    assert_eq!(ask(F_CU, 101_000_000, None), 900_000);
+    assert_eq!(ask(B_CU, 101_000_000, None), 900_000);
+}

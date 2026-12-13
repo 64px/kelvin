@@ -470,6 +470,11 @@ impl ExprBoard<'_> {
     }
 
     pub fn zones_named(&self, pattern: &str) -> Vec<ItemId> {
+        if let Some(names) = self.zone_names
+            && !pattern.contains(['*', '?'])
+        {
+            return names.get(pattern).cloned().unwrap_or_default();
+        }
         let board = self.board;
         let matches = |zone: &Zone| crate::libeval::units::wild_compare_string(pattern, &zone.name, true);
         let mut zones: Vec<ItemId> = (0..board.zones.len() as u32).filter(|&i| matches(&board.zones[i as usize])).map(ItemId::Zone).collect();
