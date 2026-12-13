@@ -64,7 +64,7 @@ pub fn input(io: Io) -> Arg {
 pub fn output(io: Io) -> Arg {
     match io {
         Io::File => Arg::string(&["-o", "--output"], "", "OUTPUT_FILE", "Output file"),
-        Io::Directory => Arg::string(&["-o", "--output"], "", "OUTPUT_DIR", "Output folder"),
+        Io::Directory => Arg::string(&["-o", "--output"], "", "OUTPUT_DIR", "Output directory"),
         Io::FileOrDirectory => Arg::string(&["-o", "--output"], "", "OUTPUT_FILE_OR_DIR", "Output file or directory"),
     }
 }

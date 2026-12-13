@@ -710,10 +710,14 @@ pub(crate) fn canonical_fab_output(mut text: String) -> String {
         text = mask_odb_feature_ids(&text);
     }
     // Forced by KiCad: three runs of `pcb export gencad` on pic_programmer give PART "6.2K" or "5,1K" at line 45 and "220nF" or "10nF" at line 7: KiCad picks the value of one footprint of each package by heap address.
-    let gencad = text.starts_with("$HEADER\nGENCAD");
+    let gencad = text.starts_with("$HEADER\nGENCAD") || text.starts_with("$HEADER\r\nGENCAD");
+    let mut devices = false;
     text = text
         .split_inclusive('\n')
         .map(|line| {
+            if gencad && line.starts_with('$') {
+                devices = line.trim_end() == "$DEVICES";
+            }
             if line.starts_with("- Date: ") {
                 "- Date: <DATE>\n"
             } else if line.starts_with("%%CreationDate: ") {
@@ -721,9 +725,9 @@ pub(crate) fn canonical_fab_output(mut text: String) -> String {
 "
             } else if line.starts_with("CREATION_DATE=") || line.starts_with("SAVE_DATE=") {
                 "ODB_DATE=<DATE>\n"
-            } else if gencad && line.starts_with("PART \"") {
+            } else if devices && line.starts_with("PART \"") {
                 "PART <VALUE OF ONE FOOTPRINT, CHOSEN BY HEAP ADDRESS IN KICAD>\n"
-            } else if gencad && line.starts_with("PACKAGE \"") {
+            } else if devices && line.starts_with("PACKAGE \"") {
                 "PACKAGE <LIBRARY ID OF THE SAME FOOTPRINT>\n"
             } else {
                 line

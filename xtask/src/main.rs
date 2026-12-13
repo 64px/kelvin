@@ -396,7 +396,7 @@ fn execute_in_reference(argv: &[String]) -> thread::Result<kelvin_ax::cli::Outco
 }
 
 fn roundtrip(filter: Option<&str>) -> ExitCode {
-    let (mut identical, mut legacy, mut failed) = (0, 0, Vec::new());
+    let (mut identical, mut legacy, mut rejected, mut failed) = (0, 0, 0, Vec::new());
     for path in corpus(&DESIGN_EXTENSIONS) {
         if filter.is_some_and(|f| !path.to_string_lossy().replace('\\', "/").contains(f)) {
             continue;
@@ -406,7 +406,18 @@ fn roundtrip(filter: Option<&str>) -> ExitCode {
             continue;
         };
         let source = if env::var_os("KELVIN_CORPUS_ROOT").is_some() { source.replace("\r\n", "\n") } else { source };
+        let negative = env::var_os("KELVIN_CORPUS_ROOT").is_none()
+            && path.ends_with("qa/data/pcbnew/plugins/fakeboard.kicad_pcb")
+            && source == "A fake Board file for testing";
         match sexpr::parse(&source) {
+            Err(sexpr::ParseError { kind: sexpr::ParseErrorKind::NoRootList, offset: 0 }) if negative => {
+                rejected += 1;
+                continue;
+            }
+            Ok(_) if negative => {
+                failed.push((path, "accepted the invalid board fixture".to_owned()));
+                continue;
+            }
             Ok(_) => {}
             Err(sexpr::ParseError { kind: sexpr::ParseErrorKind::TrailingContent, .. }) if path.extension().is_some_and(|e| e == "kicad_pcb" || e == "kicad_mod") => {
                 legacy += 1;
@@ -427,7 +438,7 @@ fn roundtrip(filter: Option<&str>) -> ExitCode {
             }
         }
     }
-    println!("byte-identical: {identical}, legacy format: {legacy}, failed: {}", failed.len());
+    println!("byte-identical: {identical}, legacy format: {legacy}, rejected as expected: {rejected}, failed: {}", failed.len());
     for (path, reason) in &failed {
         println!("FAIL {}: {reason}", path.display());
     }
