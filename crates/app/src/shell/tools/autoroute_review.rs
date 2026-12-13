@@ -371,7 +371,10 @@ fn checks_section(s: &State, review: &AutorouteReview) -> El {
     if !verified["full_check"].as_bool().unwrap_or(false) {
         let codes: Vec<_> = verified["not_checked_in_search"].as_array().into_iter().flatten()
             .filter_map(Value::as_str)
-            .map(|key| DrcCode::from_settings_key(key).map_or(key, DrcCode::title))
+            .map(|key| match DrcCode::from_settings_key(key) {
+                Some(code) => code.title(),
+                None => key,
+            })
             .collect();
         if !codes.is_empty() {
             rows.push(row().px(8.0).py(2.0).child(text(format!("Not checked: {}", codes.join(", "))).font(ty::LABEL).color(c.ink_muted).min_w(0.0).grow(1.0).wrap()));
