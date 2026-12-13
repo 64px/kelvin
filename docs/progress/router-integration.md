@@ -1,6 +1,6 @@
 # Router integration, 13 December
 
-This record covers the candidate in kelvin-wt/base. The package records give the individual measurements. The Windows logs below live under ~/kelvin-build/release-exec/studio/. A shared machine can establish correctness. Its speed measurements are provisional.
+The first integrated batch landed in v02 at fb9e7544e. The package records give the individual measurements. The Windows logs below live under ~/kelvin-build/release-exec/studio/. A shared machine can establish correctness. Its speed measurements are provisional.
 
 ## Evidence
 
@@ -81,3 +81,18 @@ The moved board has SHA-256 `46e4b09e32d2b23cd31cf097161d8a4231a08a3898dee675c60
 U1 pins 1, 3, 5, 8, 12 and 14 each have a remote peer and no contact with any same-net pad, track, via or zone. Each belongs to a different net from the other five and from the nine shorted tracks. Each needs at least one more edit. The sole zone is GND.
 
 Run `python3 ~/kelvin-build/release-exec/inbox/sonde-bound.py` against the pinned board and both records in `studio/route/repair-straight.jsonl`. The script checks the hash and uses exact rational distances. The original target still fails.
+
+## Two vias across the ground plane
+
+At 621ab787c, when a track cuts a pour between plated pads and both one-via directions fail, the router can leave the affected layer near one end and return near the other. The retry requires the original track width, one via in each end region and a successful plane check. Local move repairs do not use it.
+
+The two-barrier fixture failed without the retry. The first implementation also failed. A 1.6 mm search tile straddling an end region was discarded in full, leaving no cell where both layers allowed a via. Letting the search consider those boundary tiles fixed the test. The final track and via checks still use the exact regions. All 11 active safety tests passed, with four ignored.
+
+Windows snapshot 856163ab9, optimized binary ce919c46c. Two runs each on Pic and Sonde reproduced identical output files per board. KiCad reported no opens and no new DRC errors. Neither board had overclaims, changed existing copper or acute junctions.
+
+- Pic went from 85/86 to 86/86. All 32 MCLR segments are 0.5 mm wide. The added vias are at (217.049, 69.870) and (213.299, 110.920) mm. Saved SHA-256 7314e2c4c3fa18f73941385458cfec00203faf6d15715d21f3135b147c8ff11a.
+- Sonde stayed at 48/48, with the prior SHA-256 2f1b5eea120066a0ace41e2e494737c259d831515c3a5316c6e97f5fcac1776d.
+
+The runs still detected four cuts before repair on Pic and three on Sonde. This evidence covers recovery. The separate prevention measurement remains open. See pc-pic-bridge.log, pc-bridge-debug.log, pc-bridge2.log and route/bridge/boards-v2.jsonl.
+
+The all-target workspace check and 11 source checks passed on the same code. See pc-bridge-merge.log. The original implementation failed the two-barrier test and both synthetic side cases passed with the fix.

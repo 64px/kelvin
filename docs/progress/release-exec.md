@@ -2,6 +2,14 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 10:34 UTC · PIC closes all 86 connections
+
+149/165 verified. The 13 partial router packages still have open targets. L2, L3 and conditional A9b are separate. All retained additional work through cards 20 and 21 is integrated. Card 22 uses L2 and L3.
+
+[Router evidence](router-integration.md) covers 621ab787c. Two repeats each closed Pic 86/86 and Sonde 48/48 with identical files, no new KiCad violations and no existing edits. This fixes recovery. Measure prevention separately. Keep the original 95% retention rule visible. Sonde's 2 mm move needs at least 15 edits against a budget of ten and currently takes 68. No threshold was lowered.
+
+The next tests cover bus member inference, preferred power widths, diagonal junctions and VME Byte0. The first bus candidate fixed 171 classification errors and introduced 29 on development boards. Keep it out. The reverse retry still reaches only 5/9 versus 4/9 by default. No production switch. Work in kelvin-wt/base, with VME experiments in kelvin-wt/bench-base. Logs and scripts are under ~/kelvin-build/release-exec/studio.
+
 ## 2026-12-13 10:09 UTC · Router code in v02
 
 149/165 original packages meet their package checks. The branch also includes the current code of 13 partial router packages. See [router integration](router-integration.md) for the saved-board hashes, corrections and open targets. The engine and app tree tested at 374e8c606 is unchanged by the CLI fixture and backup check at c1913c871. The latter passed the workspace check and seven source checks. The remaining three packages are L2, L3 and conditional A9b. No release sign-off.
@@ -511,6 +519,7 @@ The owner's words: "can you just pause all the subagents? like literally just st
 
 | Date | Batch | Head | Packages |
 | --- | --- | --- | --- |
+| 2026-12-13 10:34 | Router corrections | 621ab787c | S5a two-via recovery, S4a variable symbols, S3b Stop results and S10b edit bound. See router-integration.md. |
 | 2026-12-13 10:09 | Router 13 Dec | c1913c871 | S10a, S10c, S11a and S11b verified. Thirteen partial router records remain open. See router-integration.md. |
 | 2026-12-09 23:2x | U-1 1 | int/U-1 eb5cec75c | U0f (sampled by the orchestrator: diff and record match the package) |
 | 2026-12-09 23:2x | A-2 1 | int/A-2 b984fac7f | A2b (sampled: record complete, sent back once by the lead, each new test seen failing) |
@@ -777,7 +786,7 @@ The table distinguishes work still to start (`todo`), work under verification (`
 | R0e | R-1 | Ember | M | 4 | merged | R-1 3 | done/R0e.md |
 | R0c | R-1 | Ember | L | 5 | merged | R-1 4 | done/R0c.md |
 | R1-S10a | R-1 | Sonnet | M | 8 | merged | Router 13 Dec | done/R1-S10a.md. Keep and protection verified on Sonde and One-Air-Max. |
-| R1-S10b | R-1 | Sonnet | M | 11 | partial | Router 13 Dec | done/R1-S10b.md. Both move distances connected. Sonde 2 mm exceeds the edit budget. |
+| R1-S10b | R-1 | Sonnet | M | 11 | partial | Router 13 Dec | done/R1-S10b.md. Sonde 2 mm needs at least 15 edits, budget 10, actual 68. |
 | R1-S10c | R-1 | Ember | M | 11 | merged | Router 13 Dec | done/R1-S10c.md. Open connections report a blocker and a fix or explain missing evidence. |
 | R1-S11a | R-1 | Ember | M | 12 | merged | Router 13 Dec | done/R1-S11a.md. Agent contract and paging verified. Quiet repeat timing remains with stage sign-off. |
 | R1-S11b | R-1 | Astra | L | 13 | merged | Router 13 Dec | done/R1-S11b.md. Setup and review integrated. Live preview and focus checks passed. |
@@ -791,12 +800,12 @@ The table distinguishes work still to start (`todo`), work under verification (`
 | R1-S1b | R-2 | Sonnet | M | 5 | merged | R-2 4 | done/R1-S1b.md |
 | R1-S1c | R-2 | Sonnet | L | 6 | partial | Router 13 Dec | done/R1-S1c.md. Rule-area sizing and bans. Byte0 four of nine, target six. |
 | R1-S3a | R-2 | Sonnet | M | 7 | partial | Router 13 Dec | done/R1-S3a.md. Stamp cache and area invalidation. Full comparison and speed pending. |
-| R1-S4a | R-2 | Sonnet | L | 7 | partial | Router 13 Dec | done/R1-S4a.md. No false hard classifications. Accuracy and independent review pending. |
-| R1-S3b | R-2 | Sonnet | M | 8 | partial | Router 13 Dec | done/R1-S3b.md. Stop returns checked copper. Full cancellation and timing rows pending. |
+| R1-S4a | R-2 | Sonnet | L | 7 | partial | Router 13 Dec | done/R1-S4a.md. Variable power symbols resolved. Accuracy and independent review pending. |
+| R1-S3b | R-2 | Sonnet | M | 8 | partial | Router 13 Dec | done/R1-S3b.md. Six Stop rows in 69 to 120 ms with clean DRC. Quiet controls pending. |
 | R1-S4b | R-2 | Ember | M | 8 | partial | Router 13 Dec | done/R1-S4b.md. Overrides and clearance checks. Real-board classification gates open. |
 | R1-S3c | R-2 | Sonnet | M | 9 | partial | Router 13 Dec | done/R1-S3c.md. Local checks matched 200 of 200 comparisons. Area and refill trials remain. |
 | R1-X1 | R-2 | Sonnet | S | 9 | partial | Router 13 Dec | done/R1-X1.md. Keep production placement. Pair-only trial deferred to stage C. Quiet controls pending. |
-| R1-S5a | R-2 | Sonnet | L | 10 | partial | Router 13 Dec | done/R1-S5a.md. Sonde closed all 48. PIC has one open. Prevention rate pending. |
+| R1-S5a | R-2 | Sonnet | L | 10 | partial | Router 13 Dec | done/R1-S5a.md. Sonde 48/48 and PIC 86/86 twice. Prevention rate pending. |
 | R1-S5b | R-2 | Ember | M | 11 | partial | Router 13 Dec | done/R1-S5b.md. Ten StickHub supply paths. Width and comparable loop targets remain. |
 | R1-S9a | R-2 | Sonnet | L | 11 | partial | Router 13 Dec | done/R1-S9a.md. Track cleanup and via bridges. Acute junctions remain. |
 | R1-S9b | R-2 | Ember | M | 12 | partial | Router 13 Dec | done/R1-S9b.md. Clearance and via checks. Measured silk conflicts remain. |
