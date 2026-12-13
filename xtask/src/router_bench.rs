@@ -12,6 +12,7 @@ use self::rows::{ROWS, Row};
 
 pub(crate) mod child;
 mod compare;
+mod contract;
 mod gate;
 mod intent_truth;
 mod ledger;
@@ -28,6 +29,7 @@ const USAGE: &str = "usage: route-bench whole|partial|synthetic [--set small|med
        route-bench window --out-dir DIR
        route-bench check|record --stage A|B --from RUN.jsonl [--ledger FILE] [--close]
        route-bench check-ledger --base REV [--ledger FILE]
+       route-bench contract
        route-bench --probe refill|area|protect|margin --board SLUG
        route-bench intent-truth (--board SLUG | --split SPLIT) [--sample-labels COUNT --seed N]
        route-bench compare A.jsonl B.jsonl [--board SUBSTRING]";
@@ -467,6 +469,7 @@ fn compare_command(rest: &[&str]) -> Result<bool, String> {
 
 pub fn run(args: &[&str]) -> ExitCode {
     let outcome = match args {
+        ["contract"] => contract::run(),
         ["window", "--out-dir", dir] => window(dir),
         ["--probe", kind, "--board", slug] => probe::run(kind, slug),
         ["intent-truth", rest @ ..] => intent_truth::run(rest),

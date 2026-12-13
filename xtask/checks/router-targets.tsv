@@ -197,3 +197,11 @@ repair.stickhub.ms	ms	<=	-	-	-	-	-	-	1000
 repair.onair.ms	ms	<=	-	-	-	-	-	-	2000
 repair.unconnected_after	unconnected_after	==	-	-	0	-	-	-	-
 repair.drc_new	drc_new	==	-	-	0	-	-	-	-
+contract.intent_bytes	intent_bytes	<=	-	-	8192	-	-	-	-
+contract.intent_full_bytes	intent_full_bytes	<=	-	-	32768	-	-	-	-
+contract.status_running_bytes	status_running_bytes	<=	-	-	2048	-	-	-	-
+contract.terminal_bytes	terminal_bytes	<=	-	-	16384	-	-	-	-
+contract.accept_bytes	accept_bytes	<=	-	-	2048	-	-	-	-
+contract.cancel_bytes	cancel_bytes	<=	-	-	4096	-	-	-	-
+contract.cancel_ms	cancel_ms	<=	-	-	200	-	-	-	-
+contract.failed_pages_cover_all	failed_pages_cover_all	==	-	-	1	-	-	-	-
