@@ -2,6 +2,10 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 00:12 UTC · R-1 batches 4 and 5
+
+105 of 165 packages merged. R0c landed with the split focus and menu fixes. The affected scenes were rendered again after correcting escaped names and the shove message. See done/R0c.md. R0d has baseline evidence and still needs the release measurements.
+
 ## 2026-12-13 · 00:02 UTC · Release gate corrections and pending R0c proof
 
 104 of 165 packages merged. R0c remains in the base checkout. All 13 autoroute scenes rendered and passed their probes. The review showed `/VPP{slash}MCLR` on screen. The staged fix decodes labels and search text while keeping the raw names for commands. It also explains when a run allowed shoving instead of claiming tracks moved. Rerender the affected scenes on seat-eng after A-1, then pass the seat to BATCH. R-1 has started R1-S10a using `4406ec001` on its own branch.
@@ -328,6 +332,8 @@ The owner's words: "can you just pause all the subagents? like literally just st
 | 2026-12-12 17:4x | U-1 7 | 1e2dc01a7 | U1f (chooser height cap, modeless dialog, fixed scene time), U1c (21 wide dialogs on the dialog shell, hand-built frames 23 to 4; lead fixes: migration answers and Undo/Redo no longer hidden in More, live close button on package progress, library path column, package details, stale scene lines; simulator keys on the shell container). Lead: app 1092/1 (State, since fixed by W 5), 156 renders judged. Orchestrator: merge with v02 clean, check passed, all gates 0 (theme-check after rebuilding xtask), app tests on the merged tree (seat-eng, 4f363b61d): bin 1106 passed 0 failed, lib 9, plugin_watch 3 |
 | 2026-12-12 18:0x | W 6 | 32425f9e0 | W4B (every toast goes through the feedback router, toast() removed, `xtask feedback` now strict 0 with its allow list deleted; lead restored the "Update board from schematic" message with the unlinked-footprint count). Orchestrator's screen faults fixed: tool hint hidden under an open context menu, one-step history shown as a plain row; each with a test seen failing. Lead: app on the merged tree 1108/0, gates 0. Orchestrator: merge clean, check passed, all gates 0, agent-text 8eeb1d08; judged draw-menu, history-open, toast-long-title, update-footprints-report |
 | 2026-12-12 23:22 | W 7 | e23aca1a4 | W5B and W5C at a1f50f30e. Split controls, focus, swap, memory and cross-probing. 53 passed, 12 deliberate regressions caught, 14 rendered, 13 probed, 0 failures. Inspected the split views, menu, checks, narrow windows, 3D and dark scenes against the window mockups in ~/kelvin-build/release-snaps/W-batch7. |
+| 2026-12-13 00:12 | R-1 4 | 69911dec2 | R0c, setup, progress, selective Keep, split focus and the W7 palette fix. 55 app, 266 engine and 6 release runner tests passed. 13 scenes rendered and probed. |
+| 2026-12-13 00:12 | R-1 5 | d95a73489 | R0d baseline and scope only. 39 rows, 36 measured, zero overclaim. Independent pic DRC matched six open connections, no errors and 63 warnings. |
 
 ## Router suite runs (three only: baseline, stage A sign-off, stage B sign-off)
 
@@ -503,9 +509,9 @@ State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (acc
 | A6d | A-3 | Ember | M | 9 | merged | A-3 3 | done/A6d.md |
 | R0a | R-1 | Sonnet | M | 2 | merged | R-1 1 | done/R0a.md |
 | R0b | R-1 | Sonnet | L | 3 | merged | R-1 2 | done/R0b.md |
-| R0d | R-1 | Ember | S | 4 | lane | | done/R0d.md at 6f53d2dae, stage B pending |
+| R0d | R-1 | Ember | S | 4 | partial | R-1 5 | done/R0d.md, stage B pending |
 | R0e | R-1 | Ember | M | 4 | merged | R-1 3 | done/R0e.md |
-| R0c | R-1 | Ember | L | 5 | lane | | |
+| R0c | R-1 | Ember | L | 5 | merged | R-1 4 | done/R0c.md |
 | R1-S10a | R-1 | Sonnet | M | 8 | lane | | |
 | R1-S10b | R-1 | Sonnet | M | 11 | todo | | |
 | R1-S10c | R-1 | Ember | M | 11 | todo | | |
