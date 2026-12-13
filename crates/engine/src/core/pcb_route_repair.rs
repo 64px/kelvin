@@ -81,7 +81,8 @@ impl Scope {
             .collect();
         let window_ms = window.elapsed().as_secs_f64() * 1000.;
         let touches = |item| matches!(item,ItemRef::Pad { footprint, .. } if owners.contains(&footprint));
-        let edges = ConnectivityData::build(&mut board.clone()).unconnected_edges();
+        let connectivity = ConnectivityData::build(&mut board.clone());
+        let edges = connectivity.unconnected_edges();
         let mut damaged: BTreeSet<_> = edges
             .iter()
             .filter(|edge| {
@@ -93,22 +94,53 @@ impl Scope {
         let broken = damaged.clone();
         let protect = Protect::read(board, args)?;
         let mut ripped = Vec::new();
+        let mut candidates = Vec::new();
         let mut kept = 0;
-        for item in board.tracks.iter() {
+        for (index, item) in board.tracks.iter().enumerate() {
             if !region.contains_box(&track_bbox(board, item)) {
                 continue;
             }
             let net = item.net();
-            if (broken.contains(&net) || conflicts.contains(&item.uuid()))
-                && !protect.kept(board, item)
-                && !intent.and_then(|i| i.get(net)).is_some_and(|i| i.protect || i.skip)
-            {
+            let editable = !protect.kept(board, item) && !intent.and_then(|i| i.get(net)).is_some_and(|i| i.protect || i.skip);
+            if editable && (broken.contains(&net) || conflicts.contains(&item.uuid())) {
                 ripped.push(item.uuid());
                 if net > 0 {
                     damaged.insert(net);
                 }
             } else {
+                if editable {
+                    candidates.push((index, item));
+                }
                 kept += 1;
+            }
+        }
+        let conflicts_only = ripped.iter().all(|id| conflicts.contains(id));
+        if conflicts_only && !ripped.is_empty() {
+            let mut removed: HashSet<_> = ripped.iter().copied().collect();
+            candidates.retain(|(index, item)| {
+                damaged.contains(&item.net())
+                    && connectivity
+                        .test_track_endpoint_dangling(board, ItemRef::Track(*index as u32), true)
+                        .is_none()
+            });
+            loop {
+                let before = ripped.len();
+                candidates.retain(|(index, item)| {
+                    let deleted = |other| matches!(other,ItemRef::Track(i) if removed.contains(&board.tracks[i as usize].uuid()));
+                    if connectivity
+                        .test_track_endpoint_dangling_without(board, ItemRef::Track(*index as u32), true, &deleted)
+                        .is_none()
+                    {
+                        return true;
+                    }
+                    removed.insert(item.uuid());
+                    ripped.push(item.uuid());
+                    kept -= 1;
+                    false
+                });
+                if before == ripped.len() {
+                    break;
+                }
             }
         }
         if job.stop() != Stop::Run {
@@ -116,7 +148,7 @@ impl Scope {
         }
         Ok(Some(Self {
             region,
-            conflicts_only: ripped.iter().all(|id| conflicts.contains(id)),
+            conflicts_only,
             ripped,
             nets: damaged,
             kept,
