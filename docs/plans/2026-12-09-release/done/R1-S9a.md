@@ -12,3 +12,5 @@ Lead's verdict: open.
 
 ff3b3f9e2 measures bends by the score's 0.5 to 179.5 degree rule. Subdividing a collinear run does not make it a candidate. Tests pending.
 b8898d50f. r2-dfm-red.log exposed the length, bevel, branch and bridge mutations. For shortcut rollback, an unanchored track could inherit the crossing via's net. Anchoring the source to an A pad and making the B via free reproduces the actual short. Removing the window rejection then failed in r2-dfm-guards-red.log. Restored r2-dfm-guards-green.log passed 28/28.
+
+b8898d50f private KiCad, ECC83 / Sonde / Pic, default versus intent disabled. Both left 0 / 2 / 1 open with zero new DRC and overclaims. Default bend ratios 0.628 / 0.625 / 0.873, acute joins 1 / 4 / 11, self crossings all zero. Straighten applied/tried 0/2, 1/18, 1/42. Acute applied/tried 0/0, 2/4, 12/21. Failed edits reverted. Saved copper shows acute joins at fixed shared pads across separate entries.

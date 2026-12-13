@@ -134,9 +134,6 @@ fn proposals(mfg: &mut Manufacturing, board: &Board, entry: &Entry, net: i32, pa
     if pass == "vias" && vias.len() < 2 {
         return edits;
     }
-    if pass == "acute" {
-        edits.extend(acute::branches(&tracks));
-    }
     let mut shifts = Vec::new();
     for (run, points) in chains(board, &tracks, net) {
         let layer = run[0].layer;
@@ -191,6 +188,9 @@ fn proposals(mfg: &mut Manufacturing, board: &Board, entry: &Entry, net: i32, pa
             _ => {}
         }
     }
+    if pass == "acute" {
+        edits.extend(acute::branches(board, &tracks));
+    }
     shifts.sort_by_key(|(key, _)| *key);
     edits.extend(shifts.into_iter().map(|(_, e)| e));
     edits
@@ -234,6 +234,14 @@ fn trial(board: &Board, inputs: &RouterInputs, edit: &Edit, entry: &Entry, ids: 
         added.insert(item.uuid());
         after.tracks.push(item.clone());
         changed.changes.push(BoardChange::Add { item, group: None });
+    }
+    if matches!(edit.pass, "margin" | "keepouts" | "straighten" | "acute")
+        && after
+            .tracks
+            .iter()
+            .any(|t| matches!(t, BoardTrack::Track(t) if added.contains(&t.uuid) && acute::sharp_joint(&after,t)))
+    {
+        return Err("acute junction".into());
     }
     let codes: Vec<_> = PLACEMENT.into_iter().chain(SIZES).collect();
     let result = Window::new(&after, inputs).check_window(area.inflated_by(2_000_000), after.enabled_layers, &codes, job);

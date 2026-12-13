@@ -130,3 +130,32 @@ fn a_shortcut_hitting_another_nets_via_preserves_the_original_chain() {
     );
     assert_eq!(crate::pcb::write_board(board), before);
 }
+
+#[test]
+fn an_acute_join_between_entries_keeps_the_shared_pad_fixed() {
+    let (engine, _) = on_disk(
+        "dfm-split-entry",
+        r#"
+        (segment (start 100 100)(end 104 100)(width 0.2)(layer "F.Cu")(net "A")(uuid "71876543-0000-4000-8000-000000000011"))
+        (segment (start 100 100)(end 103 103)(width 0.2)(layer "F.Cu")(net "A")(uuid "71876543-0000-4000-8000-000000000012"))"#,
+        "",
+        "{}",
+    );
+    let board = engine.design().pcb();
+    let diagonal = board
+        .tracks
+        .iter()
+        .find_map(|item| match item {
+            BoardTrack::Track(t) if t.end == mm(103, 103) => Some(t),
+            _ => None,
+        })
+        .unwrap();
+    assert!(acute::sharp_joint(board, diagonal));
+    let edits = acute::branches(board, &[diagonal]);
+    assert_eq!(edits.len(), 1);
+    let edit = &edits[0];
+    assert_eq!(edit.remove, BTreeSet::from([diagonal.uuid]));
+    let joint = V2::new(100_000_000, 100_500_000);
+    let legs: Vec<_> = edit.tracks.iter().map(|t| (t.start, t.end)).collect();
+    assert_eq!(legs, [(mm(100, 100), joint), (joint, mm(103, 103))]);
+}
