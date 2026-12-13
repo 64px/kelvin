@@ -16,9 +16,9 @@ Windows logs are in `~/kelvin-build/release-exec/studio/`. The first batch used 
 | G7 | Passed the full Windows rerun on 91bda2770. All 1,279 pictures including the baseline, zero problems. The two earlier access violations and one timeout are still unexplained. |
 | G8 | 46 pictures inspected and the affected scenes retested. Human review and keyboard pass pending |
 | G9 | Desktop smoke reports on three platforms |
-| G10 | One approved agent campaign |
+| G10 | In progress. The owner approved one full Sonnet 5.5 run on b59a32e3c. The pilot passed. See the [execution log](release-exec.md). |
 | G11 | Owner checklist and first-run study |
-| G12 | Open. The Windows probe counted 4 default tools and 679 with `--full-tools`. The release notes now match. The tracked README still says 650. The 30 November scoreboard does not support all the displayed figures. The quiet run and package sizes are pending. |
+| G12 | Open. The Windows probe counted 4 default tools and 679 with `--full-tools`. The release notes now match. The README and site distinguish both modes. Corrections to the 30 November figures use the saved scoreboard. The quiet run and package sizes are pending. |
 | G13 | 13 Dec, draft 1f7c900ec covers 23 of 23 limits. Review again after the final fixes. |
 
 ## Windows retests on 13 December

@@ -26,7 +26,7 @@
     "cta_os": "Download for {os}"
   },
   "speed": {
-    "h2": "Faster than KiCad at all 138 jobs.",
+    "h2": "Faster on all 138 measured jobs.",
     "rows": [
       {
         "job": "Design rule check",
@@ -56,7 +56,7 @@
         "job": "Electrical rule check",
         "kicad": 3.38,
         "kelvin": 0.52,
-        "times": 6
+        "times": 7
       },
       {
         "job": "Zone fill",
@@ -65,7 +65,7 @@
         "times": 4
       }
     ],
-    "footnote": "Kelvin’s perf build against kicad-cli 10.0.8 on an Intel Core i9-13900K with Windows, one timed run per job after a warm-up, on 30 November 2026. Load the board and Zone fill are timers inside each program; the other four are whole processes.",
+    "footnote": "Kelvin’s perf build against kicad-cli 10.0.8 on an Intel Core i9-13900K with Windows, one timed run per job after a warm-up, on 30 November 2026. Compilers were active at the start. Load the board and Zone fill use internal timers. The other four rows measure whole processes.",
     "link": "See the full scoreboard",
     "race_caption": "Measured seconds on the Jetson AGX Thor baseboard.",
     "chart_caption": "The best measured speedup for each kind of job."
@@ -109,17 +109,17 @@
     },
     "stats": [
       {
-        "value": "670",
+        "value": "679",
         "unit": "",
-        "label": "MCP tools"
+        "label": "tools with --full-tools"
       },
       {
         "value": "12",
         "unit": "×",
-        "label": "faster than kicad-cli"
+        "label": "faster Gerber export"
       }
     ],
-    "clients": "Works with Claude Code, Codex, Cursor or any MCP client.",
+    "clients": "Claude Code, Codex, Cursor and other MCP clients see four tools by default.",
     "lines": [
       {
         "side": "kicad",
@@ -214,12 +214,12 @@
   },
   "alts": {
     "hero.sub": [
-      "Kelvin ports KiCad 10.0.8 to Rust for people and AI agents. It beat KiCad on all 138 measured jobs, 7× faster on median.",
-      "A PCB design tool in Rust that opens and saves KiCad 10 projects. Runs 7× faster on median with 670 agent tools."
+      "Kelvin ports KiCad 10.0.8 to Rust for people and AI agents. It beat KiCad on all 138 measured jobs, 7.5× faster on median.",
+      "A PCB design tool in Rust that opens and saves KiCad 10 projects. Includes an MCP server with four default tools."
     ],
     "speed.h2": [
       "138 jobs tested. Kelvin won every one.",
-      "7× faster on KiCad’s own demo boards."
+      "7.5× faster on KiCad’s own demo boards."
     ],
     "memory.h2": [
       "78% less peak memory on median.",
@@ -227,7 +227,7 @@
     ],
     "agents.h2": [
       "Hand the board to your agent.",
-      "670 tools for your AI agent."
+      "679 tools with kelvin mcp --full-tools."
     ],
     "views.h2": [
       "Six views in one GPU window.",

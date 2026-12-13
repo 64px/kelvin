@@ -2,9 +2,9 @@
 
 Resume from the newest entry in [release-exec.md](progress/release-exec.md). Its last table counts the original 165 packages. The [additional cards](progress/build-1212.md) have separate records. The earlier gardening notes below describe the starting point.
 
-Local branch `v02` on the MacBook holds the integrated work. Keep the uncommitted website, launch material, README and progress changes intact. Commit as hridaya423. Never publish or push to GitHub. The owner switched implementation delegates to Opus 5.5 Medium and stopped Astra delegation. Use the file inbox in `~/kelvin-build/release-exec/inbox` for routine updates. Keep the four Windows build seats under the existing pc-sh locks. Check free space before starting any build.
+Local branch `v02` on the MacBook holds the integrated work. Keep the uncommitted website, launch material, README and progress changes intact. Commit as hridaya423. The owner authorized pushing the integrated code to GitHub main. It fast-forwarded to b59a32e3c on 13 December. No release or tag was published. The owner switched implementation delegates to Opus 5.5 Medium and stopped Astra delegation. Use the file inbox in `~/kelvin-build/release-exec/inbox` for routine updates. Keep the four Windows build seats under the existing pc-sh locks. Check free space before starting any build.
 
-The router integration checkout is `~/Honey/kelvin-wt/base`. Retain the raw Windows records and inspect both independent KiCad findings and the routed files. L2 needs people and real hardware. Run the final L3 gates on the pinned candidate. The paid benchmark requires the owner's separate approval after integration. Return the results for the owner's final quality pass.
+The router integration checkout is `~/Honey/kelvin-wt/base`. Retain the raw Windows records and inspect both independent KiCad findings and the routed files. L2 needs people and real hardware. Run the final L3 gates on the pinned candidate. The owner approved one full Sonnet 5.5 campaign. It started on 13 December at 20:15 UTC. Reuse the existing locked runs in D:/kelvin/bench-runs/sonnet-b59a32e3c. Keep prompts, seeds and transcripts private. Return the results for the owner's final quality pass.
 
 ## Gardening handoff from 2026-12-09
 

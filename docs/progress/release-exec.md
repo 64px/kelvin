@@ -2,6 +2,18 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 20:26 UTC · Benchmark checks
+
+- G10. One design saved the requested files and fab folder in a single project subfolder. The pinned grader expects them at the root and marked the run incomplete. Grading a private copy from the project folder passed with zero DRC errors, unconnected items or ERC errors. Preserve the strict score. Check this case across arms with nested-designs.sh and report it separately. No additional model call is needed.
+- G12. The Windows readme-claims check found no remaining tool-count or speed discrepancies against the November data. It exited 1 on the pending Windows release archive measurement. Package sizes and checksums still require the final builds.
+
+## 2026-12-13 20:24 UTC · GitHub main and the Sonnet 5.5 campaign
+
+- GitHub main advanced from eb522931a to b59a32e3c by fast-forward. The owner approved one Sonnet 5.5 campaign. No release was published.
+- G10. The route pilot passed in 32.7 seconds with 9 Kelvin calls, no shell calls and no tool errors. The private Windows run under D:/kelvin/bench-runs/sonnet-b59a32e3c has 336 main slots, 12 additional jobs and 12 paired jobs with the earlier binary. All three release jobs passed their dry runs. Use the existing locks and check each transcript before resuming an incomplete job. Keep the original grades intact.
+- G12. The Windows optimized build took 6 min 46 s. The server returned open, do, render and search by default and 679 tools with `--full-tools`. The November scoreboard has 106 whole jobs and 32 phase timings. Two export rows lacked comparable times. The median whole-job ratio was 0.132912, equivalent to 7.52×. The site built with the corrected historical numbers.
+- The local scripts and logs are in ~/kelvin-build/release-exec/studio. The sequence is live-suite.sh, frozen-live.sh, then idle-speed.sh on seat-app1. after-campaign.zsh waits for the campaign seat and copies the speed scoreboards to result-b59a32e3c. The speed run checks for competing processes without rebooting the PC. L2 still needs a clean-machine run.
+
 ## 2026-12-13 20:09 UTC · Windows crash investigation and KiCad differences
 
 - L3 G7 passed on 91bda2770. All 1,279 captures completed on the RTX 4070 Ti. The two earlier access violations and timeout did not recur in 1,076 additional completed launches. No crash fix is claimed. Keep the [test conditions and limits](release-checks.md#scene-comparison-on-13-december) with the result.
