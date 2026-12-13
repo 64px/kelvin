@@ -353,8 +353,8 @@ static SYM_EDITING: [Row; 11] = [
 ];
 
 static PCB_DISPLAY: [Row; 26] = [
-    Row::Group("Pads"),
-    Row::Check("Use via color for normal through hole padstacks", "pcb_display.pad_use_via_color_for_normal_th_padstacks"),
+    Row::Group("Pads and Vias"),
+    Row::Check("Use legacy colors for through vias", "pcb_display.pad_use_via_color_for_normal_th_padstacks"),
     Row::Check("Show pad numbers", "pcb_display.pad_numbers"),
     Row::Group("Clearance Outlines"),
     Row::Pick(
