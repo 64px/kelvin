@@ -93,15 +93,18 @@ Branch `t3/weird`. Brief: orchestrator thread 51be4910-d1a1-4111-ac00-0935b89705
 - rmap plots after midnight: the harness reuses KiCad's earlier output, so its `CURRENT_DATE` is older.
 - oresat-c3 sheets named `OSD3358: ...` on Windows: the deviation of `docs/deviations.md`.
 
+## Release retests on 13 December
+
+- IDE-Flex. Keeping explicit TrueType curve points fixed the synthetic italic outline. All six board comparisons passed, including the upgraded file and all three graphics formats.
+- Neotron-Pico. During schematic loading the hierarchy cannot resolve a cross-sheet reference yet. Using KiCad's temporary text width restored draw order on the IO Expander. All sheets matched in SVG and PDF.
+- ESP32-PoE revisions M, M1 and M2. Two extra spaces before the URL moved it 1,523.779527 units. After the tokenizer fix all three decoded page streams matched KiCad exactly. Four KiCad runs on each revision produced two different font object orders per revision. Kelvin still differs in object numbering. The four embedded fonts per revision matched by resource name, base font, widths, character map and font data. See the [release comparisons](release-checks.md#independent-projects-on-13-december).
+- KiTherm. The version 3 OS/2 table requests typographic metrics. Using them for both text layout and the embedded PDF descriptor fixed the ascent and the two remaining INV_B links. The complete schematic PDF matched.
+- Legacy bookmark boxes. The earlier explanation about cached boxes was wrong. High-bit masks overflow the Windows reader's signed long, and newer board visibility lists need migration from numeric offsets to names. The two fixes matched all 30 board PDFs, including controls with hidden references.
+
 ## Open
 
-- IDE-Flex: one TrueType glyph curve of the render cache differs by up to 0.2 um (Comic Sans MS bold italic); fill, gerbers, PDF and SVG show the same glyph.
 - Zynq-SoM root sheet (SVG, PDF): its two images draw in the other order. The reduced case that `${CURRENT_DATE}` caused is fixed; the whole sheet still differs.
-- Neotron-Pico IO Expander (SVG, PDF): items draw in another order; every item type is shuffled, so one item's box or re-append differs. Not reduced yet.
 - oresat-adcs PDF: one intersheet reference link box is narrower than KiCad's.
-- ESP32-PoE schematic PDF: outline (bookmark) objects differ in 4 places.
-- 1BitSy, ESP32-PoE and marzipan board PDF: the bookmark box of a footprint leaves out the value text where the old board's visibility hides values; KiCad serves a box cached before it applies that setting.
-- KiTherm schematic PDF: `/Ascent` of an embedded font, 777.832 against 778.809.
 - `limits/bus_vector_huge`: both programs hit the 300 s limit.
 - 4 GB job-object runs on the heavy boards (jetson, vme-wren, lpddr4, artix, polarfire): not run; the orchestrator asked for the final head after the thread pass.
 - Cobra-XP snapshot: the first run differs faintly from the repeats (see the thread-count section); cause not found.

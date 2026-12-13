@@ -2,6 +2,11 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 18:12 UTC · Board and schematic exports
+
+- L3 G4. 24f1694e6 fixed text-box caches and italic outlines. 54c87a91c fixed the KiTherm PDF, Neotron-Pico draw order and ESP32-PoE URL positions. 2a9dc7ca6 restored visibility for older board bookmarks. All 30 board PDFs and 11 export controls matched. The earlier load-time change matched all 433 available corpus SVGs. See the [evidence and remaining differences](release-checks.md#independent-projects-on-13-december).
+- G4 and G7 continue on earlier snapshots. Zynq image order and OreSat link width still differ on the new build. The release notes disclose the partial regional DRC comparison under KNOWN-36. No paid benchmark has started.
+
 ## 2026-12-13 17:35 UTC · Footprints, text cutouts and mask export
 
 - L3 G4. 184a453f6 fixed the missed J1 warning. 25fd2c399 fixed the rotated Sofle RGB cutout. Retests matched ten USB jobs and both RGB comparisons. All 301 available DRC reports and all 6,769 zones matched on the combined run. 3a952291c fixed the mask artwork. All six affected jobs matched, with zero boundary distance in the separate font check.
