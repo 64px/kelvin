@@ -13,3 +13,5 @@ Lead's verdict: accepted in batch 2 after one rework on code review
 Batch 2 visual review. In the earlier batch renders I checked manager-error, manager-template, draw-import-browse, microwave-polygon-file, plot-board, gerber-print, bom-dialog, footprint-3d-models and select-3d-model. The path fields fit their rows, including the disabled and missing-file cases.
 
 The picker regression in a519173fb reproduced the empty-list panic after restoring the old handler. On PC snapshot d1b2a377f the corrected handler passed folder requests for Plot, Print and uncompressed ODB, Open requests for board and schematic imports, Save requests for 3D, compressed ODB and HyperLynx, and the hyp extension filter. The pooled app run passed 54 checks with no failures.
+
+Final inspection on d1b2a377f. In shots/gerber-print.png the path, folder warning and single Print action fit. In agent-bar-empty.png the agent setup message fits above the input. Plot, Print, both imports, 3D, IDF and ODB show a Browse control beside the path. Clicking it in all seven scenes produced the expected folder, open or save request in the Rune trees, including step and emn filters.
