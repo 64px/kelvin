@@ -11,6 +11,7 @@
 | `route-bench synthetic` | the six fixture boards in `xtask/fixtures/router/` |
 | `route-bench check --stage B --from RUN.jsonl` | marks every ledger row green, red or n/a |
 | `route-bench record --stage B --from RUN.jsonl` | raises `last_green` for the rows that are green now |
+| `route-bench contract > contract.jsonl` | exercises Pic, VME Byte0 and One-Air-Max through MCP. Run `route-bench check --stage B --from contract.jsonl` to score the replies and Stop latency. |
 | `route-bench check-ledger --base REV` | fails when `router-targets.tsv` loosens a target against `REV` |
 | `route-bench compare A.jsonl B.jsonl` | per row: completion, vias, length ratio, seconds, errors added |
 
@@ -40,7 +41,7 @@ Each row has a 900 s time limit. The `xl` rows have 3,600 s. A timed-out row can
 
 ### Which machine
 
-Correctness facts (completion by KiCad's count, new DRC codes, determinism, existing copper, intent scores, contract byte sizes, synthetic rows) are the same on any machine, so the lane run decides them. Speed rows (`seconds`, `lay_ms_per_conn`, `first_copper_s`, cancel latency, repair time) count only from a quiet machine: a speed row blocks a sign-off only when its quiet median is over the target by more than 15 %. `check` itself stays strict at the bound and prints a speed row from a loaded record as `indicative`, never red. Published numbers (release notes, the stage table) come from the one authoritative machine, the Windows PC with the `perf` build; the Mac numbers taken earlier are the "today" column, re-measured on the PC at the first sign-off so that every column shares a machine. Cross-machine determinism is part of the sign-off run: the same row on both machines must give the same `file_sha256`, because the router is single-threaded and deterministic by design.
+Correctness facts (completion by KiCad's count, new DRC codes, determinism, existing copper, intent scores, contract byte sizes, synthetic rows) are the same on any machine, so the lane run decides them. Speed rows (`seconds`, `lay_ms_per_conn`, `first_copper_s`, engine and MCP Stop latency, window p95, repair time) count only from a quiet machine: a speed row blocks a sign-off only when its quiet median is over the target by more than 15 %. `check` itself stays strict at the bound and prints a speed row from a loaded record as `indicative`, never red. Published numbers (release notes, the stage table) come from the one authoritative machine, the Windows PC with the `perf` build; the Mac numbers taken earlier are the "today" column, re-measured on the PC at the first sign-off so that every column shares a machine. Cross-machine determinism is part of the sign-off run: the same row on both machines must give the same `file_sha256`, because the router is single-threaded and deterministic by design.
 
 ### The quiet machine
 

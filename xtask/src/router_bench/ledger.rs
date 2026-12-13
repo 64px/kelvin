@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use serde_json::Value;
 
 pub(super) const COLUMNS: [&str; 10] = ["row_id", "metric", "op", "today", "stage_a", "stage_b", "designer", "last_green", "machine", "stage_c"];
-pub(super) const SPEED: [&str; 7] = ["ms_p95", "ms", "seconds", "lay_ms_per_conn", "first_copper_s", "cancel_latency_ms", "repair_s"];
+pub(super) const SPEED: [&str; 8] = ["cancel_ms", "ms_p95", "ms", "seconds", "lay_ms_per_conn", "first_copper_s", "cancel_latency_ms", "repair_s"];
 const METRICS: [(&str, &str); 37] = [
     ("ms_p95", "/window/ms_p95"),
     ("equal_full", "/window/equal_full"),
@@ -523,6 +523,21 @@ sonde.completion\tcompletion\t>=\t0.958\t0.958\t1.0\t-\t-\t-\t-\n";
         assert!(report.fails(true));
         let report = ledger.check(&[run(3.0, 1.0, 0)], Stage::A);
         assert_eq!(report.verdicts[0].state, State::Red);
+    }
+
+    #[test]
+    fn a_debug_stop_cannot_set_the_mcp_latency_record_or_hide_an_oversize_reply() {
+        let mut ledger = Ledger::parse(include_str!("../../checks/router-targets.tsv")).unwrap();
+        let mut run = json!({"identity":{"row":"contract","board":"onair","quiet":false},"contract":{"cancel_ms":284.064,"cancel_bytes":4097}});
+        let state = |run: &Value, id: &str| ledger.check(std::slice::from_ref(run), Stage::B).verdicts.into_iter().find(|v| v.row_id == id).unwrap().state;
+        assert_eq!(state(&run, "contract.cancel_ms"), State::Indicative);
+        assert_eq!(state(&run, "contract.cancel_bytes"), State::Red);
+        run["identity"]["quiet"] = json!(true);
+        assert_eq!(state(&run, "contract.cancel_ms"), State::Red);
+        run["identity"]["quiet"] = json!(false);
+        run["contract"] = json!({"cancel_ms":184.0});
+        assert_eq!(state(&run, "contract.cancel_ms"), State::Indicative);
+        assert_eq!(ledger.record(&[run], Stage::B), 0);
     }
 
     #[test]
