@@ -31,6 +31,7 @@ use super::job::{Job, Phase, Stop};
 mod checkpoint;
 pub(super) mod dfm;
 mod power;
+mod retry;
 pub(super) mod planes;
 use checkpoint::Checkpoints;
 use super::pcb_autoroute::selected_items;
@@ -471,6 +472,7 @@ pub(super) struct Plan {
     pub(super) field: bool,
     variants: bool,
     pub(super) via_cost: i64,
+    pub(super) retry_max: Option<i64>,
     pub(super) skew: Option<i64>,
     pub(super) file: PathBuf,
     pub(super) skipped: Vec<Skipped>,
@@ -525,7 +527,7 @@ impl Plan {
         let layers_for = connections.iter().map(|connection| Layers { source: layers_of(board, connection.source), target: layers_of(board, connection.target), middle: middle.clone(), planes: planes.clone(), vias: args.bool("vias"), bias: None, avoid_pour: None }).collect();
         let plane_nets = board.zones.iter().filter(|z| items.is_empty() && args.opt_json("region_mm").is_none()
             && z.net > 0 && z.is_filled && !z.is_rule_area && nets.as_ref().is_none_or(|selected| selected.contains(&z.net))).map(|z| z.net).collect();
-        Ok(Plan { plane_nets, repair: None, keepouts:Arc::new(dfm::keepouts::Keepouts::new(board)), dfm:args.bool("dfm"), windows: BTreeMap::new(), experiment: Default::default(), intent: None, map, plane_cost:args.bool("plane_cost"), prepared:0, connections, layers_for, net_names: board.nets.clone(), vias: args.bool("vias"), pairs: args.bool("pairs"), shove: protect.shove_mode(), protect, explain: args.bool("explain"), timing: args.bool("timing"), field: args.bool("field"), variants: args.bool("variants"), via_cost: args.int("via_cost").clamp(0, 200_000_000), skew: args.opt_int("skew").map(|skew| skew.max(0)), file: file.to_path_buf(), skipped, full_check })
+        Ok(Plan { retry_max: None, plane_nets, repair: None, keepouts:Arc::new(dfm::keepouts::Keepouts::new(board)), dfm:args.bool("dfm"), windows: BTreeMap::new(), experiment: Default::default(), intent: None, map, plane_cost:args.bool("plane_cost"), prepared:0, connections, layers_for, net_names: board.nets.clone(), vias: args.bool("vias"), pairs: args.bool("pairs"), shove: protect.shove_mode(), protect, explain: args.bool("explain"), timing: args.bool("timing"), field: args.bool("field"), variants: args.bool("variants"), via_cost: args.int("via_cost").clamp(0, 200_000_000), skew: args.opt_int("skew").map(|skew| skew.max(0)), file: file.to_path_buf(), skipped, full_check })
     }
 }
 
@@ -761,7 +763,7 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
     let mut laid = lay(plan, base_board, inputs, tool, &limits, None, &mut checkpoints, job, &rules)?;
     if let Some(scope) = &plan.repair { scope.publish(&laid.log,job); }
     let mut closed = BTreeSet::new();
-    close_open_lengths(plan, base_board, inputs, &mut laid, &mut closed, job);
+    close_open_lengths(plan, base_board, inputs, &mut laid, &mut closed, job, Some(&rules));
     while job.stop() == Stop::Run && laid.log != checkpoints.clean {
         job.set_phase(Phase::Checking);
         let mut found = breaches(plan, base_board, inputs, &laid.log, &mut checkpoints.fills, job);
@@ -800,7 +802,7 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
         let done = laid.log.iter().map(|entry| entry.of.len()).sum::<usize>() + laid.failed.len();
         job.begin_phase(Phase::RoutingAgain, connections.len().saturating_sub(done));
         laid = lay(plan, base_board, inputs, None, &limits, Some(laid), &mut checkpoints, job, &rules)?;
-        close_open_lengths(plan, base_board, inputs, &mut laid, &mut closed, job);
+        close_open_lengths(plan, base_board, inputs, &mut laid, &mut closed, job, None);
         laid.tool = None;
     }
     let Laid { mut log, mut failed, passes, spent, stages, necks, field: mut field_stats, per_connection, rebuilt, mut tool } = laid;
@@ -941,12 +943,22 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
     Ok((routed, tool))
 }
 
-fn close_open_lengths(plan: &Plan, base_board: &Board, inputs: &RouterInputs, laid: &mut Laid, closed: &mut BTreeSet<i32>, job: &Job) {
+fn close_open_lengths(plan: &Plan, base_board: &Board, inputs: &RouterInputs, laid: &mut Laid, closed: &mut BTreeSet<i32>, job: &Job, rules: Option<&RefCell<Spec>>) {
     if plan.windows.is_empty() || job.cancelled() {
         return;
     }
     job.set_phase(Phase::Tuning);
-    close_lengths(plan, base_board, inputs, &plan.windows, &mut laid.log, &mut laid.failed, closed, job);
+    let retry = close_lengths(plan, base_board, inputs, &mut laid.log, &mut laid.failed, closed, job);
+    if let Some(rules) = rules && plan.field && plan.repair.is_none() && !plan.experiment.shove_first {
+        for index in retry.into_iter().take(2) {
+            if job.cancelled() {
+                break;
+            }
+            if retry::reverse(plan, base_board, inputs, laid, index, rules, job) {
+                closed.insert(plan.connections[index].net);
+            }
+        }
+    }
 }
 
 pub(super) fn lands(changes: &[BoardChange], p: &Connection, n: &Connection, leg: &PairLeg) -> bool {

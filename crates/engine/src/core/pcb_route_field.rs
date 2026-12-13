@@ -87,6 +87,7 @@ pub(super) struct Request<'r> {
     pub(super) drill: i32,
     pub(super) vias: bool,
     pub(super) via_cost: i64,
+    pub(super) retry_max: Option<i64>,
     pub(super) at_end: &'r dyn Fn(V2) -> bool,
     pub(super) own: Option<Own<'r>>,
     pub(super) area: Option<&'r dyn Fn(PcbLayerId, V2) -> Fit>,
@@ -679,6 +680,10 @@ fn search_at(tool: &mut RouterTool, request: &Request<'_>, strict: bool, closed:
     let near = VIA_NEAR_END / pitch;
     let layer_index = |layer: PcbLayerId| request.layers.iter().position(|&known| known == layer).map(|index| index as u8);
     let is_target: Vec<bool> = request.layers.iter().map(|layer| request.target.contains(layer)).collect();
+    let mut cap = request.retry_max.map(|max| {
+        let heights = request.layers.iter().map(|&layer| (i64::from(tool.copper_depth(layer)).max(0) * i64::from(STEP) / i64::from(pitch)) as u32).collect();
+        cap::LengthCap::new(max, pitch, heights, &is_target, goal)
+    });
     let reach = reach_nm / pitch;
     let (min_x, max_x) = (0.min(goal.0) - reach, 0.max(goal.0) + reach);
     let (min_y, max_y) = (0.min(goal.1) - reach, 0.max(goal.1) + reach);
@@ -735,6 +740,8 @@ fn search_at(tool: &mut RouterTool, request: &Request<'_>, strict: bool, closed:
             return Err(Blocked::stopped(field.work));
         }
         let arrived = field.tiles[tile][slot].from;
+        let length = cap.as_mut().map_or(0, |cap| cap.settle((layer, x, y), arrived));
+        let fits = |to| cap.as_ref().is_none_or(|cap| cap.fits(length, (layer, x, y), to));
         let turns = &TURNS[usize::from(arrived.min(8))];
         let (lx, ly) = (x.rem_euclid(TILE), y.rem_euclid(TILE));
         for direction in 0..8u8 {
@@ -744,6 +751,9 @@ fn search_at(tool: &mut RouterTool, request: &Request<'_>, strict: bool, closed:
             }
             let (dx, dy) = (DX[direction as usize], DY[direction as usize]);
             let (nx, ny) = (x + dx, y + dy);
+            if !fits((layer, nx, ny)) {
+                continue;
+            }
             if nx < min_x || nx > max_x || ny < min_y || ny > max_y {
                 cut_by_window = true;
                 continue;
@@ -773,7 +783,7 @@ fn search_at(tool: &mut RouterTool, request: &Request<'_>, strict: bool, closed:
             let under = field.track_grid.place(0, tx, ty);
             let next_slot = (ly * TILE + lx) as usize;
             for other in 0..layers as u8 {
-                if other == layer {
+                if other == layer || !fits((other, x, y)) {
                     continue;
                 }
                 let next_tile = match field.track_grid.get(under + usize::from(other)) {
@@ -935,3 +945,4 @@ fn waypoints(field: &mut Field<'_>, path: &[Step], margin: i32) -> Found {
 
 #[cfg(test)]
 mod tests;
+mod cap;

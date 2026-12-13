@@ -35,11 +35,11 @@ pub(super) fn lowered(log: &[Entry], connections: &[Connection], closed: &BTreeS
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(super) fn close_lengths(plan: &Plan, base_board: &Board, inputs: &RouterInputs, windows: &BTreeMap<i32, Vec<Window>>, log: &mut Vec<Entry>, failed: &mut BTreeMap<usize, String>, closed: &mut BTreeSet<i32>, job: &Job) {
-    for (&net, windows) in windows {
+pub(super) fn close_lengths(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &mut Vec<Entry>, failed: &mut BTreeMap<usize, String>, closed: &mut BTreeSet<i32>, job: &Job) -> Vec<usize> {
+    let mut retry = Vec::new();
+    for (&net, windows) in &plan.windows {
         if job.cancelled() {
-            return;
+            break;
         }
         let of_net = |index: &usize| plan.connections[*index].net == net;
         let wanted = (0..plan.connections.len()).filter(of_net).count();
@@ -61,7 +61,13 @@ pub(super) fn close_lengths(plan: &Plan, base_board: &Board, inputs: &RouterInpu
         if open_edges(&whole, net) > 0 {
             continue;
         }
-        match tune(&board, inputs, &laid, net, windows, job) {
+        let result = tune(&board, inputs, &laid, net, windows, job);
+        if matches!(result, Ok(Tuned::Long { .. })) && wanted == 1 && slots.len() == 1 && log[last].of.len() == 1
+            && windows.len() == 1 && windows[0].max.is_some()
+        {
+            retry.push(log[last].of[0]);
+        }
+        match result {
             Ok(Tuned::Reached { changes, .. }) => {
                 for &slot in &slots {
                     log[slot].changes.clear();
@@ -78,4 +84,5 @@ pub(super) fn close_lengths(plan: &Plan, base_board: &Board, inputs: &RouterInpu
             Err(_) => {}
         }
     }
+    retry
 }

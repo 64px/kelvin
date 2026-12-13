@@ -264,6 +264,11 @@ impl RouterTool {
         })
     }
 
+    pub(crate) fn copper_depth(&self, layer: PcbLayerId) -> i32 {
+        let iface = self.iface();
+        iface.stackup_height(iface.get_pns_layer_from_board_layer(F_CU.0), iface.get_pns_layer_from_board_layer(layer.0))
+    }
+
     pub fn board_min_track_width(&mut self) -> i32 {
         self.with(|_, router, _| router.sizes().board_min_track_width)
     }

@@ -182,7 +182,7 @@ fn probe_tile(tool: &mut RouterTool, store: &mut TileStore, reuse: bool, net: i3
     let job = Job::default();
     let no_via = |_: V2| false;
     let at_end = |_: V2| false;
-    let request = Request { keepouts:None, experiment: Default::default(), plane:None, job: &job, no_via: &no_via, net: net_handle(net), partner: None, from: corner, to: corner, source: vec![F_CU], target: vec![F_CU], layers: vec![F_CU, B_CU], width: 200_000, diameter: 600_000, drill: 300_000, vias: true, via_cost: 0, at_end: &at_end, own, area: None, allows: None, bias: None };
+    let request = Request { retry_max: None, keepouts:None, experiment: Default::default(), plane:None, job: &job, no_via: &no_via, net: net_handle(net), partner: None, from: corner, to: corner, source: vec![F_CU], target: vec![F_CU], layers: vec![F_CU, B_CU], width: 200_000, diameter: 600_000, drill: 300_000, vias: true, via_cost: 0, at_end: &at_end, own, area: None, allows: None, bias: None };
     let radius = match probe {
         FieldProbe::Track { width, .. } => width / 2,
         FieldProbe::Via { diameter, .. } => diameter / 2,
@@ -367,4 +367,17 @@ fn simple_polygon_stamps_match_every_point_and_touch_on_both_pitches_and_refinem
     let arc = ShapeArc::new(V2::ZERO, V2::new(500_000, 500_000), V2::new(1_000_000, 0), 0);
     let polygon = ShapeSimple::from_line_chain(&ShapeLineChain::from_arc(&arc, true, Some(5_000)));
     same_as_one_cell_at_a_time(&ShapeRef::Simple(&polygon), V2::ZERO, 25_000, 100_000, "arc outline");
+}
+
+#[test]
+fn a_length_retry_accounts_for_the_via_back_to_the_target_layer() {
+    let mut cap = super::cap::LengthCap::new(1_050_000, PITCH, vec![0, 300], &[true, false], (15, 0));
+    assert_eq!(cap.settle((0, 0, 0), super::START), 0);
+    assert_eq!(cap.settle((0, 1, 0), 0), 100);
+    assert_eq!(cap.settle((1, 1, 0), 8), 400);
+    assert_eq!(cap.settle((1, 2, 1), 1), 541);
+    assert!(cap.fits(295, (0, 0, 5), (0, 1, 5)));
+    assert!(!cap.fits(296, (0, 0, 5), (0, 1, 5)));
+    assert!(!cap.fits(0, (0, 0, 0), (1, 0, 0)));
+    assert!(cap.fits(0, (1, 3, 0), (0, 3, 0)));
 }
