@@ -123,8 +123,17 @@ impl Scope {
         let conflicts_only = ripped.iter().all(|id| conflicts.contains(id));
         if conflicts_only && !ripped.is_empty() {
             let mut removed: HashSet<_> = ripped.iter().copied().collect();
+            let mut cut = board.clone();
+            cut.tracks.retain(|item| !removed.contains(&item.uuid()));
+            let reconnect: BTreeSet<_> = ConnectivityData::build(&mut cut)
+                .unconnected_edges()
+                .into_iter()
+                .filter(|edge| region.contains(edge.source_pos) && region.contains(edge.target_pos))
+                .map(|edge| edge.net)
+                .collect();
             candidates.retain(|(index, item)| {
                 damaged.contains(&item.net())
+                    && !reconnect.contains(&item.net())
                     && connectivity
                         .test_track_endpoint_dangling(board, ItemRef::Track(*index as u32), true)
                         .is_none()
