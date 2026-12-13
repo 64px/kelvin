@@ -65,7 +65,7 @@ impl RouterTool {
                     let layers = PnsLayerRange::new(iface.get_pns_layer_from_board_layer(F_CU.0), iface.get_pns_layer_from_board_layer(B_CU.0));
                     let via = Via::new(centre, layers, 2 * radius, 2 * radius, net, ViaType::Through);
                     let head = ItemRef::from(&via);
-                    world.query_colliding(World::ROOT, head, &mut found, &options);
+                    world.query_field_via(&via, &mut found, &options);
                     for obstacle in &found {
                         let item = world.resolve(obstacle.item, head);
                         let part = if obstacle.head == ItemKey::HeadHole { drill } else { diameter };

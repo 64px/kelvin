@@ -71,6 +71,35 @@ fn hole_key(id: ItemId) -> ItemKey {
 }
 
 #[test]
+fn field_via_clearances_distinguish_both_holes_and_expire_after_each_query() {
+    let resolver = MockRuleResolver::default();
+    let iface = MockIface::new(&resolver);
+    let mut world = new_world(&resolver, &iface);
+    let id = world.add_raw(World::ROOT, make_via(V2::new(0, 0), NetHandle(1)));
+    let opts = CollisionSearchOptions::default();
+    let query = |world: &World<'_>, x| {
+        let via = Via::new(V2::new(x, 0), PnsLayerRange::new(F_CU, B_CU), 50_000, 10_000, NetHandle(2), ViaType::Through);
+        let mut reference = BTreeSet::new();
+        world.query_colliding(World::ROOT, ItemRef::from(&via), &mut reference, &opts);
+        let mut actual = BTreeSet::new();
+        world.query_field_via(&via, &mut actual, &opts);
+        let rows = |set: BTreeSet<Obstacle>| set.into_iter().map(|o| (o.head, o.item, o.clearance)).collect::<Vec<_>>();
+        let rows_found = rows(actual);
+        assert_eq!(rows_found, rows(reference));
+        rows_found
+    };
+    let hits = query(&world, 100_000);
+    assert_eq!(hits.len(), 4);
+    assert!(hits.contains(&(ItemKey::Head, ItemKey::Stored(id), 200_000)));
+    assert!(hits.contains(&(ItemKey::HeadHole, hole_key(id), 220_000)));
+    assert!(query(&world, 300_000).is_empty());
+    resolver.default_hole2copper.set(400_000);
+    assert_eq!(query(&world, 300_000).len(), 2);
+    world.add_raw(World::ROOT, make_via(V2::new(310_000, 0), NetHandle(3)));
+    assert_eq!(query(&world, 300_000).len(), 6);
+}
+
+#[test]
 fn pns_hole_collisions() {
     let resolver = MockRuleResolver::default();
     let iface = MockIface::new(&resolver);

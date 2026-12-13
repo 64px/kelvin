@@ -502,7 +502,7 @@ impl<'a> ItemRef<'a> {
     pub fn collide(&self, head: ItemRef<'_>, world: &World<'_>, node: NodeId, layer: i32) -> bool {
         let this = Probe { item: *self, key: ItemKey::Head };
         let head = Probe { item: head, key: ItemKey::Head };
-        collide_simple(this, head, world, node, layer, &mut None)
+        collide_simple(this, head, world, node, layer, &mut None, None)
     }
 
     pub fn collide_ctx(
@@ -515,7 +515,7 @@ impl<'a> ItemRef<'a> {
     ) -> bool {
         let this = Probe { item: *self, key: ItemKey::Head };
         let head = Probe { item: head, key: ItemKey::Head };
-        collide_simple(this, head, world, node, layer, &mut Some(ctx))
+        collide_simple(this, head, world, node, layer, &mut Some(ctx), None)
     }
 }
 
@@ -617,6 +617,8 @@ fn should_we_consider_hole_collisions(item: &ItemRef<'_>, head: &ItemRef<'_>) ->
     }
 }
 
+pub(super) type ViaClearances = rustc_hash::FxHashMap<(ItemId, ItemKey), i32>;
+
 pub(super) fn collide_simple(
     this: Probe<'_>,
     head: Probe<'_>,
@@ -624,6 +626,7 @@ pub(super) fn collide_simple(
     node: NodeId,
     layer: i32,
     ctx: &mut Option<&mut CollisionSearchContext<'_, '_>>,
+    mut via_clearances: Option<&mut ViaClearances>,
 ) -> bool {
     super::pns_counters::bump(super::pns_counters::Counter::CollisionPairs);
     let item = this.item;
@@ -645,18 +648,18 @@ pub(super) fn collide_simple(
     let run_physical_only = resolver.is_some_and(|r| r.has_user_defined_physical_constraint());
 
     if let Some(via) = this.line_via() {
-        collisions_found |= collide_simple(via, head, world, node, layer, ctx);
+        collisions_found |= collide_simple(via, head, world, node, layer, ctx, None);
     }
     if let Some(via) = head.line_via() {
-        collisions_found |= collide_simple(via, this, world, node, layer, ctx);
+        collisions_found |= collide_simple(via, this, world, node, layer, ctx, None);
     }
     if let Some(hole_h) = hole_h.filter(|h| hitem.has_hole() && should_we_consider_hole_collisions(&item, &h.item)) {
         if item.kind() == HOLE_T || item.net() != hole_h.item.net() || run_physical_only {
-            collisions_found |= collide_simple(this, hole_h, world, node, layer, ctx);
+            collisions_found |= collide_simple(this, hole_h, world, node, layer, ctx, via_clearances.as_deref_mut());
         }
     }
     if let Some(hole_i) = hole_i.filter(|h| item.has_hole() && should_we_consider_hole_collisions(&h.item, &hitem)) {
-        collisions_found |= collide_simple(hole_i, head, world, node, layer, ctx);
+        collisions_found |= collide_simple(hole_i, head, world, node, layer, ctx, via_clearances.as_deref_mut());
     }
 
     if let Some(l) = item.as_line() {
@@ -700,7 +703,13 @@ pub(super) fn collide_simple(
         clearance = cl;
     } else {
         let use_epsilon = ctx.as_ref().is_some_and(|c| c.options.use_clearance_epsilon);
-        clearance = world.get_clearance(item, hitem, use_epsilon);
+        let resolve = || world.get_clearance(item, hitem, use_epsilon);
+        clearance = match (via_clearances, item.id, head.key) {
+            (Some(cache), Some(id), ItemKey::Head | ItemKey::HeadHole) if this.key == ItemKey::Stored(id) => {
+                *cache.entry((id, head.key)).or_insert_with(resolve)
+            }
+            _ => resolve(),
+        };
     }
 
     if clearance < 0 {

@@ -9,7 +9,7 @@ use crate::geom::shape_circle::ShapeCircle;
 use crate::geom::shape_line_chain::ShapeLineChain;
 use crate::geom::V2;
 
-use super::super::pns_item::{collide_simple, BoardItemRef, ItemId, ItemKey, ItemRef, ItemView, NetHandle, Probe, VIA_T};
+use super::super::pns_item::{collide_simple, BoardItemRef, ItemId, ItemKey, ItemRef, ItemView, NetHandle, Probe, ViaClearances, VIA_T};
 use super::super::pns_itemset::ItemSet;
 use super::super::pns_joint::Joint;
 use super::super::pns_layerset::PnsLayerRange;
@@ -37,6 +37,7 @@ impl World<'_> {
         override_node: Option<NodeId>,
         id: ItemId,
         layer: i32,
+        via_clearances: Option<&mut ViaClearances>,
     ) -> bool {
         let candidate = self.item(id);
         if !candidate.of_kind(ctx.options.kind_mask) {
@@ -54,7 +55,7 @@ impl World<'_> {
             return true;
         }
         let this = Probe { item: candidate, key: ItemKey::Stored(id) };
-        if !collide_simple(this, head, self, search_node, layer, &mut Some(&mut *ctx)) {
+        if !collide_simple(this, head, self, search_node, layer, &mut Some(&mut *ctx), via_clearances) {
             return true;
         }
         !(ctx.options.limit_count > 0 && ctx.obstacles.len() as i32 >= ctx.options.limit_count)
@@ -66,6 +67,7 @@ impl World<'_> {
         head: Probe<'_>,
         obstacles: &mut BTreeSet<Obstacle>,
         opts: &CollisionSearchOptions<'_>,
+        mut via_clearances: Option<&mut ViaClearances>,
     ) -> i32 {
         if head.item.is_virtual() {
             return 0;
@@ -76,7 +78,7 @@ impl World<'_> {
         let mut ctx = CollisionSearchContext { obstacles, options: opts };
 
         data.index.query_item(&head.item, data.max_clearance, &mut |id, layer| {
-            self.visit_candidate(&mut ctx, head, node, None, id, layer)
+            self.visit_candidate(&mut ctx, head, node, None, id, layer, via_clearances.as_deref_mut())
         });
 
         if data.parent.is_some()
@@ -84,11 +86,22 @@ impl World<'_> {
         {
             let root_data = self.node(root);
             root_data.index.query_item(&head.item, data.max_clearance, &mut |id, layer| {
-                self.visit_candidate(&mut ctx, head, root, Some(node), id, layer)
+                self.visit_candidate(&mut ctx, head, root, Some(node), id, layer, None)
             });
         }
 
         ctx.obstacles.len() as i32
+    }
+
+    pub(in crate::router) fn query_field_via(
+        &self,
+        via: &super::super::pns_via::Via,
+        obstacles: &mut BTreeSet<Obstacle>,
+        opts: &CollisionSearchOptions<'_>,
+    ) {
+        let head = Probe { item: ItemRef::from(via), key: ItemKey::Head };
+        let mut cache = ViaClearances::default();
+        self.query_colliding_probe(World::ROOT, head, obstacles, opts, Some(&mut cache));
     }
 
     pub fn query_colliding(
@@ -98,7 +111,7 @@ impl World<'_> {
         obstacles: &mut BTreeSet<Obstacle>,
         opts: &CollisionSearchOptions<'_>,
     ) -> i32 {
-        self.query_colliding_probe(node, Probe { item, key: probe_key(&item) }, obstacles, opts)
+        self.query_colliding_probe(node, Probe { item, key: probe_key(&item) }, obstacles, opts, None)
     }
 
     pub fn nearest_obstacle(
@@ -111,10 +124,10 @@ impl World<'_> {
         let mut obstacle_set = BTreeSet::new();
         for i in 0..line.line.segment_count() {
             let s = Segment::from_line(self, line, line.line.csegment(i));
-            self.query_colliding_probe(node, Probe { item: ItemRef::from(&s), key: ItemKey::Head }, &mut obstacle_set, opts);
+            self.query_colliding_probe(node, Probe { item: ItemRef::from(&s), key: ItemKey::Head }, &mut obstacle_set, opts, None);
         }
         if line.ends_with_via() {
-            self.query_colliding_probe(node, line_via_probe(line), &mut obstacle_set, opts);
+            self.query_colliding_probe(node, line_via_probe(line), &mut obstacle_set, opts, None);
         }
         if obstacle_set.is_empty() {
             return None;
@@ -215,13 +228,13 @@ impl World<'_> {
             let l = &line.line;
             for i in 0..l.segment_count() {
                 let s = Segment::from_line(self, line, l.csegment(i));
-                n += self.query_colliding_probe(node, Probe { item: ItemRef::from(&s), key: ItemKey::Head }, &mut obs, opts);
+                n += self.query_colliding_probe(node, Probe { item: ItemRef::from(&s), key: ItemKey::Head }, &mut obs, opts, None);
                 if n != 0 {
                     return obs.first().copied();
                 }
             }
             if line.ends_with_via() {
-                n += self.query_colliding_probe(node, line_via_probe(line), &mut obs, opts);
+                n += self.query_colliding_probe(node, line_via_probe(line), &mut obs, opts, None);
                 if n != 0 {
                     return obs.first().copied();
                 }
