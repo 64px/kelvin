@@ -2,6 +2,11 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 17:18 UTC · Board checks and zone fills
+
+- L3 G4. e139e34b5 restored two unassigned copper violations. e6193c6c0 restored the inverter refill. The combined run matched all 301 available reports and 6,769 zones. The [gate log](release-checks.md) separates KiCad variability from remaining mismatches.
+- G7. With the specified projects all 1,279 renders finished. Five image comparisons failed. Running the cancellation and duplicate scene controls on app1. The independent project sweep continues on app2. No paid run.
+
 ## 2026-12-13 16:55 UTC · File compatibility and setup views
 
 - L3 G4. f51d2dfeb restored the far pad to connectivity searches. 81ca9dda9 matched the zone box to KiCad. All 28 boundary checks and three original span checks passed. 4287e78b6 converted verified legacy checksums. All 39 KiTherm comparisons on the affected boards matched. The original project-order report was wrong about the cause. The input already contains the key at line 121. See [release checks](release-checks.md).
