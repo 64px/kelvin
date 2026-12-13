@@ -88,3 +88,24 @@ Theme-check now has one frame-touch budget error. The next turn after A-3 and T-
 Seat-app1 d9766cca2 stayed on the same checkout from 00:31:52 to 00:42:17. The wrapper and final diff exited 0. No lock steal. Logs in target/ol-proof/run7. The workspace check passed with warnings. All seven source checks passed, including theme-check with zero problems. Five app checks passed including a live loopback peer through instant AI off/on and report privacy. App changes in f3ae9cd0c. O3c and O3d are ready for integration. Keep the parent’s focus_rect and pin_in_focus calls under the AI guard.
 
 G6 is separate. Disabling duplicate detection failed the package test. Restoring it passed. The packaged demo opened, but its next simulator query failed with RPC -32000 because open was still running. The retry in target/ol-proof/batch8.sh uses the same Windows binary from ol-proof7/pkg/bin and serial requests. Root has the next turn, then T-C. No desktop, paid or release checks here.
+
+## G6 retry prepared
+
+T-C took app1 at 00:42:30. Root has priority for integration if still needed. The serial checker and revised mutation test are in the worktree. Keep them uncommitted until verified. From int-O-L run the following once the seat reservation clears.
+
+```sh
+PC_SEAT=seat-app1 ~/kelvin-build/pc-sh int-O-L "$(cat target/ol-proof/batch8.sh)"
+PC_SEAT=seat-app1 ~/kelvin-build/pc-sh int-O-L --peek 'cd "$TMP/ol-proof8"; cat status.log; tail -20 focused.log'
+```
+
+Expect red 101 for the ID mutation, focused 0 with two passes, bars 0 and clean 0. Confirm no lock steal or checkout change before accepting. Preserve the ol-proof7 binary until the retry. Commit xtask/src/package.rs, done/L3.md and this log and post the resulting SHA. The local target directory holds 30 MiB of evidence.
+
+## O2b demo follow-up prepared with G6
+
+Root now holds the next app1 turn. Start no run before root posts release. T-C requested the slot after O-L. Batch 8 above now includes the demo changes and backup proof. Run it once, expect red and demo-red 101, all other steps 0. Verify the named mutations, backup and both packaged saves, installed-before and installed-after counts and hashes, clean tree, wrapper status, checkout and lock history. Pull only logs and four PNGs from ol-proof8 and inspect first-run-3-no-board at both sizes plus first-run-3 and first-run-none. The CLI fallback builds only if ol-proof7/pkg/bin/kelvin.exe was reclaimed. Include new project_manager/demo.rs in the commit. Separate G6 and O2b commits, then update records and inbox. No PC job started in this follow-up. Local bash -n and diff checks passed.
+
+## 13 December, 01:32 UTC
+
+Seat-app1 5b9b933b1 held from 01:18:54 to 01:32:06. Clean source diff, no checkout change or steal, wrapper 0. Released to T-C and notified root. In aacc5ce15 the app compares against the cached demo root without canonicalizing ordinary paths. This detects installed paths and Windows case differences. An external symlink into stock is outside the lexical check. See done/O2b.md and target/ol-proof/run8 for 16 app and 3 engine passes, the failing copy mutation, all seven source checks, 45 matching hashes and four inspected PNGs. The earlier Windows heap crash reported on the integrated suite remains unexplained. It did not occur during these focused tests.
+
+The package ID mutation failed and the restored ID test passed. The real demo probe got past the concurrent call failure, then reported that sim_ngspice requires level all. Only the package simulator query now opts in. Run target/ol-proof/batch9.sh like batch8.sh after T-C releases and drive C clears the floor. Inspect focused.log for two passes and status.log for clean. Notify T-C and root immediately at release. Real-window smoke, full packages, complete scene sweep, public claims, human and paid checks remain external. Shell syntax passed for macOS and Linux smoke and Windows and macOS packaging.
