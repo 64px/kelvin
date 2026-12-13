@@ -2,6 +2,12 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 07:51 UTC · Scene failures and field speed
+
+145/165 merged. U0a follow-up 2ca095606 rejects late renderer failures and stale output. Windows reproduced three false passes, rejected them after the change, then passed the genuine pair, three scene tests and six scans. Five separate repetitions per scene passed for Preferences and draw-via-nets. See done/U0a.md. The original Windows faults remain unexplained.
+
+Candidate b524dd43b in kelvin-wt/base includes the detour and field changes. Before combining, ae789042e passed 40 checks, nine ignored and six clean scans. On the same frozen inputs, 2576fd207 vs 618a7a19b retained all fields checked, file hashes and copper. VME Byte0 took 224.550 vs 739.376 s and held 4/9. StickHub took 235.690 vs 391.023 s and held 103/128. Both had zero new KiCad errors or overclaims. Shared timing only. See studio/route/{vme,stick}-{resolver,optimized}.jsonl. No stage approval.
+
 ## 2026-12-13 07:37 UTC · Controlled comparisons
 
 145/165 merged. R1-S2a follow-up b0ac483d7 rejects mismatched hashes in the comparison report and labels older input records. Windows passed 14 tests and six scans. The report excluded the fresh VME import, retained both frozen runs and preserved the original baseline self-comparison. RoyalBlue had four differing hidden field UUIDs. Treat its two measurements separately.

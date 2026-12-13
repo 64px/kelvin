@@ -169,6 +169,12 @@ fn render_one(
         Ok(file) => file,
         Err(error) => return fail(format!("cannot write the error file: {error}")),
     };
+    let output = scratch.join("render");
+    if let Err(error) = std::fs::create_dir(&output) {
+        return fail(format!("cannot prepare fresh scene output: {error}"));
+    }
+    let png = output.join("scene.png");
+    let tree = output.join("scene.json");
     let mut command = Command::new(app);
     command
         .args([
@@ -186,9 +192,9 @@ fn render_one(
             "always",
         ])
         .arg("--snap")
-        .arg(out_png)
+        .arg(&png)
         .arg("--tree")
-        .arg(out_tree)
+        .arg(&tree)
         .env("KELVIN_OFFLINE", "1")
         .env("KELVIN_SCENE_DIR", scratch.join("scene-dir"))
         .env("KICAD_CONFIG_HOME", &config)
@@ -231,22 +237,22 @@ fn render_one(
             Err(error) => break Err(format!("cannot wait for the app: {error}")),
         }
     };
-    remove_quiet(&scratch);
-    match status {
+    let result = match status {
         Err(text) => fail(text),
-        Ok(status) => {
-            if !out_png.is_file() {
-                fail(format!(
-                    "wrote no PNG (exit {})",
-                    status
-                        .code()
-                        .map_or_else(|| "signal".into(), |code| code.to_string())
-                ))
-            } else {
-                (true, String::new())
-            }
+        Ok(status) if !status.success() => {
+            let stage = if png.is_file() { "after writing PNG" } else { "before writing PNG" };
+            let code = status.code().map_or_else(|| "signal".into(), |code| code.to_string());
+            fail(format!("renderer failed {stage} (exit {code})"))
         }
-    }
+        Ok(_) if !png.is_file() => fail("wrote no PNG".into()),
+        Ok(_) if !tree.is_file() => fail("wrote no tree JSON".into()),
+        Ok(_) => match std::fs::copy(&tree, out_tree).and_then(|_| std::fs::copy(&png, out_png)) {
+            Ok(_) => (true, String::new()),
+            Err(error) => fail(format!("cannot save scene output: {error}")),
+        },
+    };
+    remove_quiet(&scratch);
+    result
 }
 
 fn scene_setup_line(err_path: &Path) -> Option<String> {
