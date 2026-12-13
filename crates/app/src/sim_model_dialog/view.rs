@@ -183,9 +183,12 @@ fn param_input(d: &SimModelDialog, c: &Colors, index: usize, param: &Value) -> E
             .text_style(ty::FIGURE)
             .height(ROW_H)
             .on_edit(move |s: &mut State| sim_param_edit(s, index))
-            .on_change(move |s: &mut State, _| s.sim_model_param_edited(index))
-            .on_submit(|s: &mut State, _| s.sim_model_edit(json!({ "op": "evaluate_params" })))
-            .build(&d.kit)
+            .on_change(move |s: &mut State, _| s.sim_model_param_edited(index));
+        let input = match d.target {
+            SimTarget::Instance { .. } => input.on_submit(|s: &mut State, _| s.sim_model_edit(json!({ "op": "evaluate_params" }))),
+            SimTarget::Library { .. } => input,
+        };
+        let input = input.build(&d.kit)
             .key(format!("sim-param-{name}"));
         return row().fill(c.well).radius(radius::ROW).border(0.5, c.edge).w(200.0).shrink().child(input.grow(1.0).min_w(0.0));
     }
