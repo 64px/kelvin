@@ -111,11 +111,19 @@ impl DesignIntent {
             return Ok(None);
         }
         let board = design.pcb();
-        let rails = Rails::of(design, board);
+        let mut rails = Rails::of(design, board);
         let parts = Parts::of(design, &Names::for_design(design), board);
-        let decoupling = decoupling_pairs(board, &rails, &parts);
         let mut nets = evidence::infer(design, inputs, board, &rails, &parts);
         let overridden = merge::apply(board, &mut nets, args.opt_json("intent_overrides"))?;
+        for row in nets.values() {
+            rails.of[row.net as usize] = match row.role {
+                NetRole::Ground => Rail::Ground,
+                NetRole::Power => Rail::Power(row.voltage),
+                NetRole::HighVoltage => rails.rail(row.net),
+                _ => Rail::Signal,
+            };
+        }
+        let decoupling = decoupling_pairs(board, &rails, &parts);
         sizing::apply(board, inputs, &parts, &mut nets);
         let mut intent = Self { nets, decoupling, board_only: design.schematic.is_none(), overridden, revision: String::new() };
         let table = intent.table(board);
