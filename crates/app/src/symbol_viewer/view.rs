@@ -175,11 +175,11 @@ fn symbols(s: &State, v: &Viewer) -> El {
 
 fn preview(s: &State, v: &Viewer) -> El {
     let c = &s.theme.c;
-    let note = v.preview_scale.is_none().then(|| {
+    let note = v.preview_bounds.is_none().then(|| {
         let words = if v.symbols.is_empty() { "No symbol to show" } else { "Choose a symbol" };
         text(words).font(ty::LABEL).color(c.ink_muted).wrap()
     });
-    let picture = v.preview_scale.is_some().then(|| rune::effect(CANVAS_MARK + PREVIEW as u32).w_full().h_full());
+    let picture = v.preview_bounds.is_some().then(|| rune::effect(CANVAS_MARK + PREVIEW as u32).w_full().h_full());
     let well = el()
         .key("sv-preview")
         .w_full()
