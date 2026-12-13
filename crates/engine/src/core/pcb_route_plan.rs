@@ -17,6 +17,8 @@ const ENDS_IN_ZONE: &str = "the connection ends in a copper zone: add a via or a
 
 #[derive(Clone, Serialize)]
 pub(super) struct Skipped {
+    #[serde(flatten)]
+    diagnostic: super::pcb_route_report::FailureDiagnostic,
     net: String,
     from: [i32; 2],
     to: [i32; 2],
@@ -60,20 +62,28 @@ pub(super) fn skipped(board: &Board, edges: &[UnconnectedEdge], nets: &Option<BT
     let point = |at: V2| [at.x, at.y];
     found
         .into_iter()
-        .map(|edge| Skipped {
-            net: board.nets[edge.net as usize].clone(),
-            from: point(edge.source_pos),
-            to: point(edge.target_pos),
-            from_name: end_name(board, edge.source),
-            to_name: end_name(board, edge.target),
-            reason: match (board.item(edge.source), board.item(edge.target)) {
+        .map(|edge| {
+            let reason = match (board.item(edge.source), board.item(edge.target)) {
                 (Item::Zone(zone), Item::Pad(pad)) | (Item::Pad(pad), Item::Zone(zone))
                     if zone.outline.first().is_some_and(|outline| crate::pcb::shape_geom::geom_chain(outline).point_inside(pad.pos, 0, false)) =>
                 {
                     "ZoneKeepsPadOut: check the zone connection and pad clearance"
                 }
                 _ => ENDS_IN_ZONE,
-            },
+            };
+            let zone = if matches!(edge.source, ItemRef::Zone(_)) { edge.source } else { edge.target };
+            let layer = layers_of(board, zone).first().map(|&layer| board.layer_name(layer));
+            let mut diagnostic = super::pcb_route_report::FailureDiagnostic::new(reason, &Value::Null, edge.source_pos, layer);
+            diagnostic.zone(board, zone);
+            Skipped {
+                diagnostic,
+                reason,
+                net: board.nets[edge.net as usize].clone(),
+                from: point(edge.source_pos),
+                to: point(edge.target_pos),
+                from_name: end_name(board, edge.source),
+                to_name: end_name(board, edge.target),
+            }
         })
         .collect()
 }

@@ -38,6 +38,10 @@ impl RouterTool {
     }
 
     pub fn visit_obstacles(&mut self, net: NetHandle, partner: Option<NetHandle>, own_gap: Option<i32>, probe: FieldProbe, centre: V2, radius: i32, visit: &mut dyn FnMut(ShapeRef<'_>, i32, i32)) {
+        self.visit_obstacle_items(net, partner, own_gap, probe, centre, radius, &mut |shape, reach, net, _| visit(shape, reach, net));
+    }
+
+    pub(crate) fn visit_obstacle_items(&mut self, net: NetHandle, partner: Option<NetHandle>, own_gap: Option<i32>, probe: FieldProbe, centre: V2, radius: i32, visit: &mut dyn FnMut(ShapeRef<'_>, i32, i32, Option<crate::kiid::Kiid>)) {
         self.with(|iface, router, _| {
             let world = router.get_world();
             let foreign = |item: ItemRef<'_>| partner != Some(item.net());
@@ -58,7 +62,7 @@ impl RouterTool {
                     for obstacle in &found {
                         let item = world.resolve(obstacle.item, head);
                         if let Some(shape) = item.shape(pns_layer) {
-                            visit(shape, own_gap.unwrap_or(obstacle.clearance) + width / 2, net_code(item.net()));
+                            visit(shape, own_gap.unwrap_or(obstacle.clearance) + width / 2, net_code(item.net()), item.board_item().map(|parent| parent.uuid));
                         }
                     }
                 }
@@ -74,12 +78,12 @@ impl RouterTool {
                         match item.as_via().filter(|other| other.stack_mode != StackMode::Normal) {
                             Some(other) => {
                                 for shape in other.shapes.keys().filter_map(|&layer| item.shape(layer)) {
-                                    visit(shape, reach, net_code(item.net()));
+                                    visit(shape, reach, net_code(item.net()), item.board_item().map(|parent| parent.uuid));
                                 }
                             }
                             None => {
                                 if let Some(shape) = item.shape(item.layers().start()) {
-                                    visit(shape, reach, net_code(item.net()));
+                                    visit(shape, reach, net_code(item.net()), item.board_item().map(|parent| parent.uuid));
                                 }
                             }
                         }

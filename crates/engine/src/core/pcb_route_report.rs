@@ -16,6 +16,19 @@ use super::pcb_route_check::ReadBack;
 use super::pcb_route_plan::{Skipped, end_name};
 use super::pcb_route_verify::{Warning, guaranteed_codes};
 
+#[derive(Clone, Serialize)]
+pub(super) struct FailureDiagnostic {
+    pub(super) at_mm: [f64; 2],
+    pub(super) layer: Option<String>,
+    pub(super) kind: super::pcb_route_fix::FailureKind,
+    pub(super) blocker: Option<String>,
+    pub(super) blocker_reason: Option<&'static str>,
+    pub(super) gap_um: Option<i64>,
+    pub(super) need_um: Option<i64>,
+    pub(super) fix: Option<String>,
+    pub(super) fix_reason: Option<&'static str>,
+}
+
 #[derive(Serialize)]
 pub(super) struct AutorouteReport {
     pub(super) routed: usize,
@@ -45,6 +58,9 @@ pub(super) struct AutorouteReport {
 
 #[derive(Serialize)]
 pub(super) struct NotTried {
+    #[serde(flatten)]
+    diagnostic: FailureDiagnostic,
+    reason: &'static str,
     net: String,
     from_name: String,
     to_name: String,
@@ -75,13 +91,23 @@ impl Verified {
     }
 }
 
-pub(super) fn not_tried(board: &Board, net_names: &[String], connections: &[Connection], log: &[Entry], failed: &BTreeMap<usize, String>) -> Vec<NotTried> {
+pub(super) fn not_tried(board: &Board, net_names: &[String], connections: &[Connection], log: &[Entry], failed: &BTreeMap<usize, String>, stopped: Option<&'static str>) -> Vec<NotTried> {
     let done: BTreeSet<usize> = log.iter().flat_map(|entry| entry.of.iter().copied()).chain(failed.keys().copied()).collect();
     connections
         .iter()
         .enumerate()
         .filter(|(index, _)| !done.contains(index))
-        .map(|(_, connection)| NotTried { net: net_names[connection.net as usize].clone(), from_name: end_name(board, connection.source), to_name: end_name(board, connection.target) })
+        .map(|(_, connection)| {
+            let net = net_names[connection.net as usize].clone();
+            let reason = stopped.unwrap_or("not tried");
+            let layer = super::pcb_route_auto::layers_of(board, connection.source).first().map(|&id| board.layer_name(id));
+            let mut diagnostic = FailureDiagnostic::new(reason, &Value::Null, connection.from, layer);
+            diagnostic.blocker_reason = Some("the run ended before this connection was searched");
+            if reason == "time_limit" {
+                diagnostic.suggest(format!("Not tried. Run again with more time or select only {net}."));
+            }
+            NotTried { diagnostic, reason, net, from_name: end_name(board, connection.source), to_name: end_name(board, connection.target) }
+        })
         .collect()
 }
 
@@ -114,9 +140,21 @@ fn neck_why(neck: &Value) -> Option<String> {
     Some(format!("no room {place}{by} ({um} µm)"))
 }
 
+fn diagnostic_row(entry: &Value, mut row: Value) -> Value {
+    for key in ["kind", "blocker", "blocker_reason", "fix", "fix_reason", "gap_um", "need_um", "at_mm", "layer"] {
+        if let Some(value) = entry.get(key) {
+            row[key] = value.clone();
+        }
+    }
+    row
+}
+
 fn failed_row(entry: &Value) -> Value {
     let neck = entry.get("neck");
-    let why = neck.and_then(neck_why).unwrap_or_else(|| entry["reason"].as_str().unwrap_or_default().to_string());
+    let why = match (entry["need_um"].as_i64(), entry["gap_um"].as_i64()) {
+        (Some(need), Some(gap)) => format!("{gap} µm available, {need} µm required"),
+        _ => neck.and_then(neck_why).unwrap_or_else(|| entry["reason"].as_str().unwrap_or_default().to_string()),
+    };
     let mut row = json!({
         "net": entry["net"].as_str().unwrap_or_default(),
         "from": entry["from_name"].as_str().unwrap_or_default(),
@@ -126,16 +164,16 @@ fn failed_row(entry: &Value) -> Value {
     if let Some(blocker) = neck.and_then(|neck| neck["blocker_net"].as_str()).filter(|net| !net.is_empty()) {
         row["blocker"] = json!(blocker);
     }
-    row
+    diagnostic_row(entry, row)
 }
 
 fn skipped_row(entry: &Value) -> Value {
-    json!({
+    diagnostic_row(entry, json!({
         "net": entry["net"].as_str().unwrap_or_default(),
         "from": entry["from_name"].as_str().unwrap_or_default(),
         "to": entry["to_name"].as_str().unwrap_or_default(),
         "why": entry["reason"].as_str().unwrap_or_default(),
-    })
+    }))
 }
 
 pub fn digest(output: &Value, max_rows: usize) -> Value {
@@ -155,12 +193,12 @@ pub fn digest(output: &Value, max_rows: usize) -> Value {
     let not_tried: Vec<&Value> = output["not_tried"].as_array().into_iter().flatten().collect();
     for entry in &not_tried {
         push(
-            json!({
+            diagnostic_row(entry, json!({
                 "net": entry["net"].as_str().unwrap_or_default(),
                 "from": entry["from_name"].as_str().unwrap_or_default(),
                 "to": entry["to_name"].as_str().unwrap_or_default(),
                 "why": "not tried",
-            }),
+            })),
             &mut open,
             &mut more,
         );

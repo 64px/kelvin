@@ -240,3 +240,31 @@ fn an_obstructed_plane_drop_names_the_unrouted_pad() {
     assert!(report["failed"][0]["reason"].as_str().unwrap().starts_with("NoPlaneSite:"),"{report}");
     assert!(engine.design().pcb().tracks.is_empty());
 }
+
+#[test]
+fn a_channel_that_is_44_micrometres_too_narrow_is_reported_with_its_gap_and_a_fix_that_works() {
+    let pad = |i, at, size, net| smd(i, at, size, net).replace("(pad ", &format!("(property \"Reference\" \"P{i}\" (at 0 -2 0) (layer \"F.Fab\")) (pad "));
+    let items = [
+        outline((97.0, 95.0), (113.0, 105.0)),
+        pad(1, (100.0, 100.0), (1.0, 1.0), "A"),
+        pad(2, (110.0, 100.0), (1.0, 1.0), "A"),
+        pad(3, (105.0, 97.38625), (1.0, 4.7725), "WALL"),
+        pad(4, (105.0, 102.61375), (1.0, 4.7725), "WALL"),
+    ].concat();
+    let route = |tag: &str, width| {
+        let (mut engine, _) = on_disk(tag, &items, "", &project(width, 0.125, 0.15));
+        run(&mut engine, json!({"nets":["A"], "vias":false, "variants":false, "intent":false}))
+    };
+    let before = route("diag-before", 0.25);
+    let row = &before["failed"][0];
+    assert_eq!(row["kind"], "blocked_channel", "{before}");
+    assert_eq!(row["gap_um"], 455);
+    assert_eq!(row["need_um"], 499);
+    assert!(matches!(row["blocker"].as_str().unwrap().split_whitespace().nth(1), Some("P3.1" | "P4.1")), "{row}");
+    let width: f64 = row["fix"].as_str().unwrap().split_whitespace().nth(1).unwrap().parse().unwrap();
+    assert_eq!(width, 0.20);
+    let after = route("diag-after", width);
+    assert_eq!(after["routed"], 1, "{after}");
+    assert_eq!(after["failed"], json!([]));
+    println!("{}", json!({"identity":{"row":"diag"},"diag":{"fix_true":1}}));
+}

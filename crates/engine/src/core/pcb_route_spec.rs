@@ -460,6 +460,10 @@ impl Spec {
         Key { net, layer: layer.0, reach, inside, exactly_at: on_an_edge.then_some((at.x, at.y)) }
     }
 
+    pub(super) fn class_name(&self, net: i32) -> String {
+        self.classes.get(net as usize).unwrap_or(&self.rules.net_settings.default_net_class).name()
+    }
+
     fn evaluate_sizes(&mut self, net: i32, layer: PcbLayerId, at: V2) -> Sizes {
         use DrcConstraintType::*;
         self.evaluations += 1;
@@ -543,6 +547,28 @@ impl Spec {
 
     pub(super) fn pair_gap(&mut self, net: i32, layer: PcbLayerId, at: V2, reference: Reference, own: i32) -> i32 {
         self.sizes(net, layer, at).pair_gap.filter(|&here| Some(here) != reference.plain.pair_gap).unwrap_or(own)
+    }
+
+    pub(super) fn forbidden_by(&mut self, net: i32, layer: PcbLayerId, at: V2, via: bool) -> Option<String> {
+        if !self.has_disallows() {
+            return None;
+        }
+        let sizes = self.sizes(net, layer, at);
+        let item = if via {
+            self.rules.set_via(net, at, Some((sizes.via_diameter, sizes.via_drill)));
+            self.rules.dummy(VIA)
+        } else {
+            self.rules.set_track(TRACK_A, net, layer, at, sizes.width);
+            self.rules.dummy(TRACK_A)
+        };
+        self.rules.with(|engine, expr| {
+            let direct = engine.eval_rules(expr, DrcConstraintType::Disallow, Some(item), None, UNDEFINED_LAYER);
+            let hole = via.then(|| engine.eval_hole_proxy_rules(expr, DrcConstraintType::Disallow, item, UNDEFINED_LAYER));
+            std::iter::once(direct).chain(hole).find_map(|constraint| {
+                let rule = &engine.rules[constraint.parent_rule?];
+                (constraint.disallow_flags != 0 && found(engine, &constraint) && !rule.is_implicit()).then(|| rule.name.clone())
+            })
+        })
     }
 
     fn evaluate_track(&mut self, net: i32, layer: PcbLayerId, at: V2, width: i32) -> bool {

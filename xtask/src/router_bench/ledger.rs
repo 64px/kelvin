@@ -4,7 +4,9 @@ use serde_json::Value;
 
 pub(super) const COLUMNS: [&str; 10] = ["row_id", "metric", "op", "today", "stage_a", "stage_b", "designer", "last_green", "machine", "stage_c"];
 pub(super) const SPEED: [&str; 5] = ["seconds", "lay_ms_per_conn", "first_copper_s", "cancel_latency_ms", "repair_s"];
-const METRICS: [(&str, &str); 22] = [
+const METRICS: [(&str, &str); 24] = [
+    ("complete", "/diag/complete"),
+    ("fix_true", "/diag/fix_true"),
     ("completion", "/completion"),
     ("seconds", "/time/seconds"),
     ("vias", "/vias/placed"),
@@ -252,6 +254,24 @@ pub(super) fn metric_names() -> impl Iterator<Item = &'static str> {
 }
 
 fn median(runs: &[Value], row: &str, metric: &str) -> Option<f64> {
+    if row == "diag" && metric == "complete" {
+        let mut count = 0;
+        let mut complete = 0;
+        for run in runs {
+            for key in ["failed", "skipped", "not_tried"] {
+                for entry in run["kelvin"][key].as_array().into_iter().flatten() {
+                    count += 1;
+                    let named = |key: &str| entry[key].as_str().is_some_and(|s| !s.is_empty());
+                    if named("kind") && (named("blocker") || named("blocker_reason"))
+                        && (named("fix") || named("fix_reason"))
+                        && (entry["kind"] != "blocked_channel" || entry["gap_um"].is_i64() && entry["need_um"].is_i64()) {
+                        complete += 1;
+                    }
+                }
+            }
+        }
+        return (count > 0).then(|| f64::from(complete) / f64::from(count));
+    }
     let mut values: Vec<f64> = runs.iter().filter(|run| run["identity"]["row"].as_str() == Some(row)).filter_map(|run| value_of(run, metric)).collect();
     values.sort_by(f64::total_cmp);
     (!values.is_empty()).then(|| values[(values.len() - 1) / 2])

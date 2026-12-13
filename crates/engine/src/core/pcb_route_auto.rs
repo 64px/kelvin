@@ -909,7 +909,7 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
     let routed: usize = log.iter().map(|entry| entry.of.len()).sum();
     let narrowed: Vec<Value> = log.iter().filter_map(|entry| entry.narrowed.clone()).collect();
     let route_order: Vec<_> = log.iter().flat_map(|e|&e.of).map(|&i| plan.net_names[connections[i].net as usize].as_str()).collect();
-    let unreached = not_tried(base_board, &plan.net_names, connections, &log, &failed);
+    let unreached = not_tried(base_board, &plan.net_names, connections, &log, &failed, job.stopped_because());
     let (changes, entries) = super::pcb_route_auto_job::changes_by_net(plan, base_board, log);
     let explained = if plan.explain && !failed.is_empty() { explain(inputs, base_board, &changes, connections, &failed, job) } else { BTreeMap::new() };
     let failures: Vec<Value> = failed
@@ -921,6 +921,7 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
             if let Some(neck) = necks.get(&index) {
                 entry["neck"] = neck.clone();
             }
+            super::pcb_route_explain::diagnose(base_board, plan, index, &mut rules.borrow_mut(), &mut entry);
             if plan.explain {
                 entry["stages"] = json!(stages.get(&index).cloned().unwrap_or_default());
                 entry["collision_pairs"] = json!({ "walkaround": work[0], "shove": work[1] });

@@ -522,3 +522,33 @@ fn a_track_narrows_inside_a_rule_area_and_nowhere_else() {
     assert!(runs.iter().any(|&(from, _, width)| width == 250_000 && from <= 96_100_000), "{runs:?}");
     assert!(runs.iter().any(|&(_, to, width)| width == 250_000 && to >= 109_900_000), "{runs:?}");
 }
+
+#[test]
+#[ignore = "routes three partial boards from the KiCad corpus"]
+fn a_failure_is_never_reported_without_a_blocker_or_a_stated_reason_for_none() {
+    let byte = ["/DDR4-PS.DQ0", "/DDR4-PS.DQ1", "/DDR4-PS.DQ2", "/DDR4-PS.DQ3", "/DDR4-PS.DQ4", "/DDR4-PS.DQ5", "/DDR4-PS.DQ6", "/DDR4-PS.DQ7", "/DDR4-PS.DM0"];
+    for (folder, project, pick) in [
+        ("kicad/demos/stickhub", "StickHub.kicad_pro", Ok(12)),
+        ("kicad/demos/vme-wren", "vme-wren.kicad_pro", Err(byte.as_slice())),
+        ("kicad/demos/openair-max", "One-Air-Max.kicad_pro", Ok(12)),
+    ] {
+        let result = run(folder, project, pick, json!({"shove":false,"max_seconds":60}));
+        println!("{}", json!({"identity":{"row":project},"kelvin":result.output}));
+        let mut kinds = BTreeMap::new();
+        let mut fixed = 0;
+        for row in ["failed","skipped","not_tried"].iter().flat_map(|&key| result.output[key].as_array().unwrap()) {
+            let kind = row["kind"].as_str().unwrap();
+            *kinds.entry(kind).or_insert(0usize) += 1;
+            assert!(["blocker","blocker_reason"].iter().any(|&key| row[key].as_str().is_some_and(|s| !s.is_empty())), "{row}");
+            assert!(row["fix"].is_string() || row["fix_reason"].is_string(), "{row}");
+            if kind == "blocked_channel" {
+                assert!(row["gap_um"].is_i64() && row["need_um"].is_i64(), "{row}");
+            }
+            fixed += usize::from(row["fix"].is_string());
+            println!("{project} {row}");
+        }
+        let count = kinds.values().sum::<usize>();
+        println!("{project} {kinds:?} fixes {fixed}/{count}");
+        assert!(count > 0, "no open rows on {project}");
+    }
+}

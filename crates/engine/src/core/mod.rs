@@ -230,6 +230,7 @@ mod pcb_route_close;
 mod pcb_route_connect;
 mod pcb_route_couple;
 mod pcb_route_explain;
+mod pcb_route_fix;
 mod pcb_route_field;
 mod pcb_place_near;
 mod pcb_route_why;

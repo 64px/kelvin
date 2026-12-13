@@ -338,7 +338,7 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
                 stats.work.add(blocked.work);
                 let Some(neck) = widest.or(blocked.neck) else { return Err(blocked.reason) };
                 let fit = area(neck.layer.unwrap_or(first), neck.at);
-                return Err(neck_report(board, &neck, (fit.width, fit.diameter, fit.drill), stats));
+                return Err(neck_report(board, &neck, (fit.width, fit.diameter, fit.drill), floor, stats));
             }
             Err(blocked) if !strict => {
                 stats.work.add(blocked.work);
@@ -483,7 +483,7 @@ fn exit_width(tool: &mut RouterTool, connection: &Connection, layers: &Layers, r
     narrowest
 }
 
-fn neck_report(board: &Board, neck: &field::Neck, (width, diameter, drill): (i32, i32, i32), stats: &mut FieldStats) -> String {
+fn neck_report(board: &Board, neck: &field::Neck, (width, diameter, drill): (i32, i32, i32), floor: i32, stats: &mut FieldStats) -> String {
     let what = if neck.layer.is_some() { format!("a {} um track", width / 1000) } else { format!("a via of {} um with a {} um hole", diameter / 1000, drill / 1000) };
     let place = neck.layer.map_or_else(String::new, |layer| format!(" on {}", board.layer_name(layer)));
     let short = (999 - neck.slack) / 1000;
@@ -494,6 +494,8 @@ fn neck_report(board: &Board, neck: &field::Neck, (width, diameter, drill): (i32
     stats.narrow = Some((neck.layer, neck.at));
     stats.neck = Some(json!({
         "at": [neck.at.x, neck.at.y], "layer": neck.layer.map(|layer| board.layer_name(layer)), "via": neck.layer.is_none(), "short_nm": -neck.slack, "proven": neck.proven,
+        "width_nm": if neck.layer.is_some() { width } else { diameter }, "min_width_nm": floor,
+        "blocker_uuid": neck.blocker.and_then(|b| b.uuid).map(|id| id.to_string()),
         "blocker_net": neck.blocker.and_then(|blocker| usize::try_from(blocker.net).ok()).and_then(|net| board.nets.get(net)), "gap_nm": neck.blocker.map(|blocker| blocker.gap), "needed_nm": neck.blocker.map(|blocker| blocker.needed),
     }));
     format!(
