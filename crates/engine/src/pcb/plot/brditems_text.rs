@@ -76,6 +76,9 @@ enum DrawnGlyph {
 }
 
 fn outline_glyphs(text: &EdaText, font: &Font, shown: &str, rotation: EdaAngle) -> Vec<DrawnGlyph> {
+    if let Some(cache) = text.render_cache.as_ref().filter(|cache| !cache.glyphs.is_empty() && cache.text == shown && cache.angle == rotation) {
+        return cache.glyphs.iter().map(|glyph| DrawnGlyph::Outline(poly_set(glyph))).collect();
+    }
     font.get_lines_as_glyphs(shown, text.pos, &attributes(text, rotation), &Metrics::DEFAULT)
         .iter()
         .map(|glyph| match glyph {

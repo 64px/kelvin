@@ -385,7 +385,15 @@ impl OutlineFont {
         if glyph.draw(settings, &mut collector).is_err() {
             return Vec::new();
         }
-        let mut outline = Outline::from_path(&collector.contours);
+        let flagged = if self.fake_italic || self.fake_bold {
+            glyph.with_scaled_glyf_outline(Size::unscaled(), LocationRef::default(), None, |scaled| {
+                let flags: Vec<_> = scaled.flags.iter().map(|flag| flag.is_on_curve()).collect();
+                Ok(Outline::from_glyf(&collector.contours, &flags, scaled.contours))
+            }).ok().flatten()
+        } else {
+            None
+        };
+        let mut outline = flagged.unwrap_or_else(|| Outline::from_path(&collector.contours));
         if self.fake_italic {
             let angle = (-std::f64::consts::PI * 12.0f32 as f64 / 180.0) as f32 as f64;
             outline.shear((angle.cos() * 65536.0) as i64, (-angle.sin() * 65536.0) as i64);

@@ -23,6 +23,47 @@ fn quad_control(segment: &Segment) -> Option<Pt> {
     }
 }
 
+fn glyf_points(contour: &RawContour, flags: &[bool]) -> Option<Vec<(Pt, Tag)>> {
+    let mut points = Vec::with_capacity(flags.len());
+    let mut rest = if *flags.first()? {
+        points.push((contour.start, Tag::On));
+        &flags[1..]
+    } else if *flags.last()? {
+        points.push((contour.start, Tag::On));
+        &flags[..flags.len() - 1]
+    } else {
+        flags
+    };
+    for (index, segment) in contour.segments.iter().enumerate() {
+        let closes = index + 1 == contour.segments.len();
+        match *segment {
+            Segment::Line(end) => {
+                if closes && end == contour.start && rest.is_empty() {
+                    break;
+                }
+                rest = rest.strip_prefix(&[true])?;
+                points.push((end, Tag::On));
+            }
+            Segment::Quad(control, end) => {
+                rest = rest.strip_prefix(&[false])?;
+                points.push((control, Tag::Conic));
+                if let Some(tail) = rest.strip_prefix(&[true]) {
+                    points.push((end, Tag::On));
+                    rest = tail;
+                } else if closes {
+                    if end != contour.start {
+                        return None;
+                    }
+                } else if end != middle(control, quad_control(&contour.segments[index + 1])?) {
+                    return None;
+                }
+            }
+            Segment::Cubic(..) => return None,
+        }
+    }
+    (rest.is_empty() && !points.is_empty()).then_some(points)
+}
+
 fn contour_points(contour: &RawContour) -> Vec<(Pt, Tag)> {
     let start = contour.start;
     let mut segments: &[Segment] = &contour.segments;
@@ -183,6 +224,20 @@ impl Outline {
         Outline { contours: contours.iter().map(contour_points).collect() }
     }
 
+    pub(super) fn from_glyf(contours: &[RawContour], flags: &[bool], ends: &[u16]) -> Option<Outline> {
+        if contours.len() != ends.len() {
+            return None;
+        }
+        let mut start = 0;
+        let mut result = Vec::with_capacity(contours.len());
+        for (contour, &end) in contours.iter().zip(ends) {
+            let end = usize::from(end) + 1;
+            result.push(glyf_points(contour, flags.get(start..end)?)?);
+            start = end;
+        }
+        Some(Outline { contours: result })
+    }
+
     pub(super) fn to_path(&self) -> Vec<RawContour> {
         self.contours.iter().filter(|points| !points.is_empty()).map(|points| decompose_contour(points)).collect()
     }
@@ -288,5 +343,21 @@ impl Outline {
                 j = next(j);
             }
         }
+    }
+}
+
+#[test]
+fn ide_flex_shears_the_explicit_hyphen_point_before_averaging_implied_points() {
+    let point = |y| Pt { x: 2450, y };
+    let start = Pt { x: 3065, y: 5048 };
+    let contour = [RawContour {
+        start,
+        segments: vec![Segment::Quad(point(5428), point(6074)), Segment::Quad(point(6721), start)],
+    }];
+    for (flags, expected) in [(&[true, false, true, false][..], 3659), (&[true, false, false][..], 3658)] {
+        let mut outline = Outline::from_glyf(&contour, flags, &[flags.len() as u16 - 1]).unwrap();
+        outline.shear(64103, 13625);
+        let Segment::Quad(_, end) = outline.to_path()[0].segments[0] else { panic!("expected a quadratic segment") };
+        assert_eq!(end, Pt { x: expected, y: 6074 });
     }
 }
