@@ -238,13 +238,15 @@ fn merge_autorouted(commit: &mut Commit, args: &Args) -> Result<(), CommandError
         args.opt_texts("nets")
     };
     let selective = if accept { args.text("mode") == "keep_and_reroute" } else { names.is_some() };
-    let selected = |entry: &RoutedNet| !selective || names.map_or_else(|| mask.selects(board, entry), |names| names.contains(&entry.net_name));
-    let partial = done.entries().iter().any(|entry| !selected(entry));
+    let selected: BTreeSet<_> = done.entries().iter()
+        .filter(|entry| !selective || names.map_or_else(|| mask.selects(board, entry), |names| names.contains(&entry.net_name)))
+        .map(|entry| entry.net).collect();
+    let partial = selected.len() < done.entries().len();
     if partial && done.shoved() {
         return Err(CommandError::Refused("You allowed existing tracks to move. Keep or discard the whole run.".into()));
     }
     let changes = if partial {
-        done.entries().iter().filter(|entry| selected(entry)).flat_map(|entry| entry.changes.iter().cloned()).collect()
+        done.entries().iter().filter(|entry| selected.contains(&entry.net)).flat_map(|entry| entry.changes.iter().cloned()).collect()
     } else {
         done.routed.changes.clone()
     };
@@ -253,7 +255,7 @@ fn merge_autorouted(commit: &mut Commit, args: &Args) -> Result<(), CommandError
         let mut kept = BTreeSet::new();
         let mut reroute = BTreeSet::new();
         for entry in done.entries() {
-            if selected(entry) {
+            if selected.contains(&entry.net) {
                 kept.insert(&entry.net_name);
             } else {
                 reroute.insert(entry.net_name.as_str());

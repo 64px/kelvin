@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 use super::CommandError;
 use super::args::Args;
@@ -54,12 +54,28 @@ impl Protect {
     }
 
     pub(super) fn selects(&self, board: &Board, entry: &RoutedNet) -> bool {
-        self.keep_nets.contains(&entry.net) || (!entry.changes.is_empty() && self.keep.iter().any(|region| {
-            entry.changes.iter().all(|change| match change {
-                BoardChange::Add { item, .. } | BoardChange::Modify(item) => region.contains_box(&track_bbox(board, item)),
-                _ => false,
-            })
-        }))
+        if self.keep_nets.contains(&entry.net) {
+            return true;
+        }
+        if self.keep.is_empty() {
+            return false;
+        }
+        let mut seen = HashSet::new();
+        let mut bounds = Box2I::default();
+        let mut any = false;
+        for change in entry.changes.iter().rev() {
+            match change {
+                BoardChange::Remove(id) => { seen.insert(*id); }
+                BoardChange::Add { item, .. } | BoardChange::Modify(item) => {
+                    if seen.insert(item.uuid()) {
+                        bounds.merge(&track_bbox(board, item));
+                        any = true;
+                    }
+                }
+                BoardChange::MoveFootprint { .. } => return false,
+            }
+        }
+        any && self.keep.iter().any(|region| region.contains_box(&bounds))
     }
 
     fn movable(&self, board: &Board, item: &BoardTrack) -> bool {
@@ -70,7 +86,8 @@ impl Protect {
         if locked || self.keep_nets.contains(&item.net()) {
             return false;
         }
-        let meets = |regions: &[Box2I]| regions.iter().any(|region| region.intersects(&track_bbox(board, item)));
+        let bbox = (!self.keep.is_empty() || !self.unlock.is_empty()).then(|| track_bbox(board, item));
+        let meets = |regions: &[Box2I]| bbox.is_some_and(|bbox| regions.iter().any(|region| region.intersects(&bbox)));
         !meets(&self.keep) && (self.shove || self.unlock_nets.contains(&item.net()) || meets(&self.unlock))
     }
 }

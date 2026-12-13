@@ -256,13 +256,13 @@ fn merging_with_a_list_of_nets_keeps_only_those_nets_as_one_commit() {
 }
 
 #[test]
-fn a_run_that_moved_tracks_is_not_kept_in_part() {
+fn a_run_that_allows_shove_is_not_kept_in_part() {
     let mut engine = crossing_board("route-merge-shoved");
     let done = engine.autoroute_input(&json!({ "shove": true })).unwrap().run(&crate::core::job::Job::default()).unwrap();
     assert!(done.shoved());
     assert!(engine.hand_over_autorouted(done));
     let refused = engine.apply_batch(&[call("board.merge_autorouted", json!({ "nets": ["NA"] }))]).unwrap_err();
-    assert!(format!("{refused:?}").contains("A run that moved existing tracks is kept or discarded as a whole."), "{refused:?}");
+    assert!(format!("{refused:?}").contains("You allowed existing tracks to move. Keep or discard the whole run."), "{refused:?}");
     assert!(track_snapshot(&engine).is_empty(), "the refused part put nothing on the board");
 }
 
