@@ -66,6 +66,10 @@ impl Limit {
 #[derive(Clone, Debug)]
 pub(super) struct Options {
     pub(super) scope: Scope,
+    pub(super) intent: super::autoroute_intent::Choices,
+    pub(super) preset: Option<usize>,
+    pub(super) limit_set: bool,
+    pub(super) check_set: bool,
     pub(super) shove: bool,
     pub(super) pairs: bool,
     pub(super) vias: bool,
@@ -77,7 +81,20 @@ pub(super) struct Options {
 
 impl Default for Options {
     fn default() -> Options {
-        Options { scope: Scope::Whole, shove: false, pairs: false, vias: true, favour: Favour::Balanced, limit: Limit::None, preview: true, full_check: true }
+        Options {
+            intent: Default::default(),
+            preset: None,
+            limit_set: false,
+            check_set: false,
+            scope: Scope::Whole,
+            shove: false,
+            pairs: false,
+            vias: true,
+            favour: Favour::Balanced,
+            limit: Limit::None,
+            preview: true,
+            full_check: true,
+        }
     }
 }
 
@@ -92,6 +109,10 @@ impl Options {
 
     pub(super) fn arguments(&self, selected: &[Kiid]) -> Value {
         let mut args = self.scope_arguments(selected);
+        self.intent.apply(&mut args);
+        if let Some(index) = self.preset {
+            args["preset"] = json!(["fast", "balanced", "thorough"][index]);
+        }
         if self.shove {
             args["shove"] = Value::Bool(true);
         }
@@ -104,11 +125,11 @@ impl Options {
         if self.favour != Favour::Balanced {
             args["via_cost"] = json!(self.favour.via_cost());
         }
-        if self.limit != Limit::None {
+        if self.limit_set || self.limit != Limit::None {
             args["max_seconds"] = json!(self.limit.seconds());
         }
-        if !self.full_check {
-            args["check"] = json!("fast");
+        if self.check_set || !self.full_check {
+            args["check"] = json!(if self.full_check { "full" } else { "fast" });
         }
         args
     }

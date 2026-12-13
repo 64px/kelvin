@@ -255,6 +255,14 @@ fn progress_view(s: &State, job: &Job) -> El {
         .padding(4.0)
         .role("status")
         .child(row().px(space::ROW_PAD).py(4.0).child(super::super::progress::progress_row(c, &title, count, fraction, Some(job.elapsed()), Some(cancel)).grow(1.0)))
+        .children(job.latest().map(|checkpoint| {
+            let message = if checkpoint.unfilled {
+                format!("{} laid, fill pending", checkpoint.routed)
+            } else {
+                format!("{} routed and checked", checkpoint.routed)
+            };
+            row().px(space::ROW_PAD).py(4.0).child(text(message).font(ty::FIGURE).color(c.ink).wrap())
+        }))
 }
 
 fn held_view(s: &State) -> El {

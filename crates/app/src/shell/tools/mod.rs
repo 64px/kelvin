@@ -5,6 +5,9 @@
 
 pub(super) mod autoroute_card;
 pub(super) mod autoroute_options;
+pub(super) mod autoroute_intent;
+pub(super) mod autoroute_keep;
+pub(super) mod autoroute_repair;
 pub(super) mod autoroute_panel;
 pub(super) mod autoroute_review;
 mod marker;
@@ -280,6 +283,22 @@ pub fn dispatch(s: &mut State, event: ToolEvent, tx: &mut Tx) -> bool {
 }
 
 pub fn primary(s: &mut State, d: &Drag, tx: &mut Tx) {
+    if s.ui.view == View::Board && s.tools.autoroute.review.as_ref().is_some_and(|r|r.drawing) {
+        match d.phase {
+            Phase::Down | Phase::Move => s.ui.marquee=Some([d.start_x,d.start_y,d.x,d.y]),
+            Phase::Up => {
+                s.ui.marquee=None;
+                if d.cancelled() {
+                    if let Some(review)=s.tools.autoroute.review.as_mut(){review.drawing=false;}
+                } else {
+                    let a=board::mirror(s,world(s,[d.start_x,d.start_y]));
+                    let b=board::mirror(s,world(s,[d.x,d.y]));
+                    autoroute_keep::select(s,a,b);
+                }
+            }
+        }
+        return;
+    }
     s.palette.alt_down = None;
     s.finish_edit();
     if matches!(d.phase, Phase::Down) {
@@ -423,6 +442,11 @@ fn on_moved(s: &mut State, point: [f32; 2], tx: &mut Tx) {
 }
 
 fn on_cancel(s: &mut State) {
+    if let Some(review)=s.tools.autoroute.review.as_mut().filter(|r|r.drawing){
+        review.drawing=false;
+        s.ui.marquee=None;
+        return;
+    }
     if s.tools.select.clarify.is_some() || s.tools.select.lasso.is_some() {
         s.tools.select.cancel();
         s.emphasize();
