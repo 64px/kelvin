@@ -35,7 +35,7 @@ fn a_window_never_answers_clean_for_a_whole_board_code() {
     let checked = window.check_window(Box2I::from_size(V2::new(0, 0), V2::new(5_000_000, 5_000_000)), board.enabled_layers, &codes, &job);
     assert_eq!(checked.undecided, codes);
     assert!(checked.violations.is_empty());
-    let found = window.check_edit(Box2I::from_size(V2::new(0, 0), V2::new(5_000_000, 5_000_000)), &codes, &job);
+    let found = window.check_edit(Box2I::from_size(V2::new(0, 0), V2::new(5_000_000, 5_000_000)), &codes, &job).unwrap();
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].code, DrcCode::LengthOutOfRange);
     assert_eq!(found[0].items, whole[0].items);

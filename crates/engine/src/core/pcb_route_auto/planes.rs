@@ -199,14 +199,34 @@ impl Penalty<'_> {
     }
 }
 
-pub(in crate::core) fn prepare(board: &Board, inputs: &RouterInputs, job: &Job) -> (Board, usize) {
+pub(in crate::core) fn needs_fill(zone: &crate::pcb::zone::Zone, enabled: crate::pcb::layer::Lset) -> bool {
+    let layers = zone.layers.and(enabled);
+    !zone.is_rule_area && layers.any() && (!zone.is_filled || zone.fills.keys().filter(|&&layer| layers.contains(layer)).count() != layers.count() as usize)
+}
+
+pub(in crate::core) fn prepare(board: &Board, inputs: &RouterInputs, job: &Job) -> Result<(Board, usize), String> {
     let mut base = board.clone();
-    let indices: Vec<_> = board.zones.iter().enumerate().filter(|(_, z)| !z.is_rule_area && (!z.is_filled || z.fills.is_empty())).map(|(i, _)| i as u32).collect();
-    if !indices.is_empty() && !job.cancelled() {
-        let rules = inputs.rules().expect("router inputs carry a rules source");
-        fill_board_zones_subset_with_progress(&mut base, inputs.board_file(), &indices, &job.reporter_until(Stop::Finish), rules.text.as_deref(), &rules.name);
+    if !board.zones.iter().any(|zone| needs_fill(zone, board.enabled_layers)) {
+        return Ok((base, 0));
     }
-    (base, indices.len())
+    if job.cancelled() {
+        return Err("zone preparation stopped".into());
+    }
+    let indices: Vec<_> = board.zones.iter().enumerate()
+        .filter(|(_, z)| !z.is_rule_area && z.layers.and(board.enabled_layers).any())
+        .map(|(i, _)| i as u32).collect();
+    if indices.iter().any(|&i| board.zones[i as usize].total_vertices() <= 2) {
+        return Err("invalid zone outline".into());
+    }
+    let rules = inputs.rules().ok_or("missing router rules source")?;
+    let progress = job.reporter_until(Stop::Finish);
+    let report = fill_board_zones_subset_with_progress(&mut base, inputs.board_file(), &indices, &progress, rules.text.as_deref(), &rules.name);
+    if job.cancelled() || progress.is_cancelled() || !report.refill_converged || !report.refused.is_empty()
+        || base.zones.iter().any(|zone| needs_fill(zone, base.enabled_layers))
+    {
+        return Err("could not complete zone preparation".into());
+    }
+    Ok((base, indices.len()))
 }
 
 pub(in crate::core) fn drop_ends(board: &Board, source: ItemRef, target: ItemRef) -> Option<(ItemRef, u32)> {

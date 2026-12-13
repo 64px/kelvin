@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use crate::ax::Names;
+use crate::core::pcb_route_auto::planes;
 use crate::ax::region::{Named, Region, RuleReach, board_reach, frame};
 use crate::geom::box2::Box2I;
 use crate::kiid::Kiid;
@@ -103,17 +104,21 @@ impl<'a> Window<'a> {
         Ok(Self { board, frame, named, settings, caches: Arc::default(), inputs, names: Names::default(), reach, halo })
     }
 
-    pub(in crate::core) fn check_edit(&self, rect: Box2I, codes: &[DrcCode], job: &Job) -> Vec<Violation> {
+    pub(in crate::core) fn check_edit(&self, rect: Box2I, codes: &[DrcCode], job: &Job) -> Result<Vec<Violation>, String> {
         let mut found = self.check_window(rect.inflated_by(self.halo), self.board.enabled_layers, codes, job);
         if !job.cancelled() && (!found.undecided.is_empty() || !found.stale_zones.is_empty()) {
-            let filled: Vec<_> = self.board.zones.iter().enumerate().filter(|(_, z)| z.is_filled).map(|(index, _)| index as u32).collect();
-            if !found.stale_zones.is_empty() {
+            let (candidate, refreshed) = planes::prepare(&self.board, self.inputs, job)?;
+            let filled: Vec<_> = candidate.zones.iter().enumerate().filter(|(_, z)| z.is_filled).map(|(index, _)| index as u32).collect();
+            if refreshed != 0 {
                 found.violations.clear();
                 found.undecided = codes.to_vec();
             }
-            found.violations.extend(violations(self.inputs.board_file(), self.inputs.project_file(), self.inputs.rules(), self.board.clone(), Some(&found.undecided), &filled, job));
+            found.violations.extend(violations(self.inputs.board_file(), self.inputs.project_file(), self.inputs.rules(), candidate, Some(&found.undecided), &filled, job));
         }
-        found.violations
+        if job.cancelled() {
+            return Err("window check stopped".into());
+        }
+        Ok(found.violations)
     }
 
     fn check_window(&self, rect: Box2I, layers: Lset, codes: &[DrcCode], job: &Job) -> WindowResult {
@@ -127,7 +132,7 @@ impl<'a> Window<'a> {
         let board = region.build(&self.board, &self.frame, &members);
         let mut hidden = members.hidden;
         for (index, zone) in board.zones.iter().enumerate() {
-            if !hidden[index] && !zone.is_rule_area && !zone.is_filled {
+            if !hidden[index] && planes::needs_fill(zone, self.board.enabled_layers) {
                 result.stale_zones.push(index as u32);
                 hidden[index] = true;
             }

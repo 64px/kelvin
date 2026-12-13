@@ -250,7 +250,7 @@ fn trial(board: &Board, inputs: &RouterInputs, edit: &Edit, entry: &Entry, ids: 
         return Err("acute junction".into());
     }
     let codes: Vec<_> = PLACEMENT.into_iter().chain(SIZES).collect();
-    let result = Window::for_edit(&after, inputs, Some(&added))?.check_edit(area, &codes, job);
+    let result = Window::for_edit(&after, inputs, Some(&added))?.check_edit(area, &codes, job)?;
     if let Some(v) = result.iter().find(|v| v.items.iter().any(|id| added.contains(id))) {
         return Err(v.code.title().to_string());
     }

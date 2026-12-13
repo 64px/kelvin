@@ -73,7 +73,7 @@ impl Scope {
         let halo = ((region.width() as f64).hypot(region.height() as f64) / 2.).round() as i32;
         region.inflate_by(halo.max(3_000_000));
         let window = Instant::now();
-        let findings = Window::new(board, inputs).check_edit(region, &PLACEMENT, job);
+        let findings = Window::new(board, inputs).check_edit(region, &PLACEMENT, job).map_err(CommandError::Refused)?;
         let conflicts: HashSet<_> = findings
             .iter()
             .filter(|v| v.items.iter().any(|id| items.contains(id)))
@@ -277,7 +277,7 @@ pub(super) fn prepare(
     } else {
         board
     };
-    let (base, prepared) = planes::prepare(source, inputs, job);
+    let (base, prepared) = planes::prepare(source, inputs, job).map_err(CommandError::Refused)?;
     let cuts = scope
         .as_ref()
         .filter(|scope| scope.conflicts_only && !scope.ripped.is_empty())
@@ -322,7 +322,7 @@ pub(super) fn apply_repair(commit: &mut super::commit::Commit, mut routed: Route
         let rules = commit.design().rules_source();
         let progress = crate::progress_reporter::ProgressReporter::new(1);
         let report = crate::pcb::zone_fill::fill_board_zones_subset_with_progress(&mut filled, &file, &zones, &progress, rules.text, &rules.name);
-        if !report.refused.is_empty() || progress.is_cancelled() {
+        if !report.refill_converged || !report.refused.is_empty() || progress.is_cancelled() {
             return Err(CommandError::Refused(
                 "Could not refill the repair area. The board was left unchanged.".into(),
             ));

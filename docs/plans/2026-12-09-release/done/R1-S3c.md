@@ -26,3 +26,5 @@ The Windows debug trial matched 200/200 areas on Pic, Sonde, StickHub and One-Ai
 10 mm AX area on One-Air-Max. Scene setup 19.000 ms, DRC 47.579 ms, cold filter 0.038 ms, cached filter 0.031 ms.
 VME. Scene setup 158.683 ms, DRC 1270.429 ms, cold filter 0.094 ms, cached filter 0.052 ms.
 The local property test passed all 200 comparisons. Of 50 separate 10 mm windows on One-Air-Max the 48th took 124.607 ms. Setup took 60.697 ms, crop 16.370 ms, checking 45.226 ms, filtering 0.010 ms and other work 2.304 ms in that sample. The quiet 100 ms gate remains open.
+
+Windows da5d584fc, studio/pc-stale-proof.log. Ignoring stale fill reported one open instead of zero. Ignoring the unsaved 5 mm clearance hid the split, zero instead of one. The original candidate stayed unfilled. Restored window, repair, contract and plane tests passed 11/11, workspace check passed and the guard recorded no network attempts. An incomplete fill now triggers preparation of all enabled zones on a private board. Failed preparation refuses the operation.

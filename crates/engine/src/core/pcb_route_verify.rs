@@ -784,6 +784,29 @@ mod tests {
     }
 
     #[test]
+    fn stale_window_fill_connects_ground_until_an_unsaved_clearance_cuts_it() {
+        use crate::geom::V2;
+        use crate::geom::box2::Box2I;
+
+        let items = format!("{ZONE}{}{}{}", pad(1, (103.0, 105.0), "GND"), pad(2, (117.0, 105.0), "GND"), segment(3, (110.0, 100.0), (110.0, 108.0)));
+        let mut engine = board("window-stale-ground", &items);
+        let mut candidate = engine.design().pcb().clone();
+        candidate.zones[0].un_fill();
+        let rect = Box2I::by_corners(V2::new(100_000_000, 100_000_000), V2::new(120_000_000, 110_000_000));
+        let codes = [DrcCode::Clearance, DrcCode::StarvedThermal, DrcCode::UnconnectedItems];
+        let missing = |engine: &crate::core::Engine| {
+            let inputs = super::RouterInputs::of(engine.design(), engine.project.as_ref(), None, None);
+            let window = super::window::Window::new(&candidate, &inputs);
+            let found = window.check_edit(rect, &codes, &Job::default()).unwrap();
+            found.iter().filter(|issue| issue.code == DrcCode::UnconnectedItems).count()
+        };
+        assert_eq!(missing(&engine), 0);
+        engine.apply_batch(&[call("drc_rules.set", json!({"text": "(version 1)\n(rule \"wide\" (constraint clearance (min 5mm)))\n"}))]).unwrap();
+        assert_eq!(missing(&engine), 1);
+        assert!(!candidate.zones[0].is_filled);
+    }
+
+    #[test]
     fn verification_fill_uses_an_unsaved_clearance_rule() {
         let items = format!("{ZONE}{}{}{}", pad(1, (103.0, 105.0), "GND"), pad(2, (117.0, 105.0), "GND"), segment(3, (110.0, 100.0), (110.0, 108.0)));
         let mut engine = board("verify-missing-connections", &items);
