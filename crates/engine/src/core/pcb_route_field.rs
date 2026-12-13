@@ -1,6 +1,5 @@
 use std::cmp::Reverse;
 use std::collections::HashSet;
-use std::hash::{DefaultHasher, Hash, Hasher};
 
 use crate::geom::seg::Seg;
 use crate::geom::V2;
@@ -8,6 +7,7 @@ use crate::geom::box2::Box2I;
 use crate::geom::vector2d::V2L;
 use crate::kiid::Kiid;
 use crate::pcb::board::Board;
+use crate::pcb::board_connected_item::ItemRef;
 use crate::pcb::layer::PcbLayerId;
 use crate::pcb::track::BoardTrack;
 use crate::router::pns_kicad_iface::BoardChange;
@@ -104,19 +104,20 @@ pub(super) struct Fit {
 }
 
 pub(super) struct Own<'r> {
-    pub(super) gap: i32,
-    pub(super) free: &'r dyn Fn(V2) -> bool,
-    pub(super) ends: u64,
+    free: &'r dyn Fn(V2) -> bool,
+    ends: OwnEnds,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) struct OwnEnds {
     gap: i32,
     ends: [V2; 2],
-    near: f64,
+    near: i64,
+    pads: [Option<ItemRef>; 2],
 }
 
 impl OwnEnds {
-    pub(super) fn of(board: &Board, kept: &[BoardChange], net: i32, ends: [V2; 2], gap: i32, width: i32, floor: i64) -> Option<OwnEnds> {
+    pub(super) fn of(board: &Board, kept: &[BoardChange], net: i32, ends: [V2; 2], pads: [Option<ItemRef>; 2], gap: i32, width: i32, floor: i64) -> Option<OwnEnds> {
         let gone: HashSet<Kiid> = kept.iter().filter_map(replaced).collect();
         let widest = board
             .tracks
@@ -129,18 +130,16 @@ impl OwnEnds {
                 BoardTrack::Via(via) => via.width(via.top_layer()),
             })
             .max()?;
-        let near = floor.max(i64::from(gap + width / 2 + widest / 2)) as f64;
-        Some(OwnEnds { gap, ends, near })
+        let near = floor.max(i64::from(gap + width / 2 + widest / 2));
+        Some(OwnEnds { gap, ends, near, pads })
     }
 
     pub(super) fn free(&self, at: V2) -> bool {
-        self.ends.iter().any(|&end| apart(at, end) <= self.near)
+        self.ends.iter().any(|&end| apart(at, end) <= self.near as f64)
     }
 
     pub(super) fn probe<'r>(&self, free: &'r dyn Fn(V2) -> bool) -> Own<'r> {
-        let mut hasher = DefaultHasher::new();
-        self.ends.hash(&mut hasher);
-        Own { gap: self.gap, free, ends: hasher.finish() }
+        Own { free, ends: *self }
     }
 }
 
@@ -320,7 +319,7 @@ impl Field<'_> {
         });
         if let Some(own) = &self.request.own {
             let mut mine = vec![CAP; CELLS];
-            self.tool.visit_obstacles(self.request.net, None, Some(own.gap), probe, centre, radius, &mut |shape, reach, _| {
+            self.tool.visit_obstacles(self.request.net, None, Some(own.ends.gap), probe, centre, radius, &mut |shape, reach, _| {
                 obstacles += 1;
                 stamped += stamp(&mut mine, corner, pitch, &shape, reach);
             });
@@ -342,7 +341,7 @@ impl Field<'_> {
         if !self.reuse {
             return self.raster(probe, corner, self.pitch, reach);
         }
-        let key = Key { net: self.request.net, partner: self.request.partner, probe, corner, ends: self.request.own.as_ref().map_or(0, |own| own.ends) };
+        let key = Key { net: self.request.net, partner: self.request.partner, probe, corner, ends: self.request.own.as_ref().map(|own| own.ends) };
         if let Some(kept) = self.store.get(&key) {
             self.work.tiles += 1;
             self.work.tile_hits += 1;
@@ -692,7 +691,7 @@ fn search_at(tool: &mut RouterTool, request: &Request<'_>, strict: bool, closed:
     let biased_via = |x: i32, y: i32| request.bias.map_or(0, |bias| bias.via(place(x, y), request.width, request.diameter));
     let window = Window { min_x, max_x, min_y, max_y };
     let reuse = pitch == PITCH && tool.clearances_read_only_item_classes();
-    let clearance = tool.max_clearance().max(tool.hole_to_hole_min()).max(request.own.as_ref().map_or(0, |own| own.gap));
+    let clearance = tool.max_clearance().max(tool.hole_to_hole_min()).max(request.own.as_ref().map_or(0, |own| own.ends.gap));
     let mut field = Field { clearance, tool, request, pitch, tiles: Vec::new(), track_grid: Grid::new(window, request.layers.len()), via_grid: Grid::new(window, 1), via_tiles: Vec::new(), allowed_grid: Grid::new(window, 1), allowed_tiles: Vec::new(), closed, store, reuse, work: Work::default() };
     let mut open = Open::default();
     let entry = |cost: u32, layer: u8, x: i32, y: i32| {

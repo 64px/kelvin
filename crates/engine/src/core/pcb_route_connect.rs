@@ -361,7 +361,8 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
     };
     let banning = rules.filter(|rules| rules.borrow().has_disallows());
     let allows = |layer: Option<PcbLayerId>, at: V2| banning.is_none_or(|rules| layer.map_or_else(|| rules.borrow_mut().allows_via(connection.net, at), |layer| rules.borrow_mut().allows_track(connection.net, layer, at)));
-    let own = OwnEnds::of(board, &worlds.kept, connection.net, [connection.from, connection.to], gap, width, END_TRIM);
+    let end_pads = [source_pad.map(|_| connection.source), target_pad.map(|_| connection.target)];
+    let own = OwnEnds::of(board, &worlds.kept, connection.net, [connection.from, connection.to], end_pads, gap, width, END_TRIM);
     let own_free = |at: V2| at_end(at) || own.as_ref().is_some_and(|own| own.free(at));
     let request = field::Request { keepouts:plan.dfm.then_some(plan.keepouts.as_ref()), experiment: plan.experiment, plane:plan.map.penalty(plan,connection.net,stats.rung == 2 && intent.is_some_and(|i| i.inferred_role())), job, no_via: &no_via, partner: None, net: net_handle(connection.net), from: connection.from, to: connection.to, source: layers.source.clone(), target: layers.target.clone(), layers: route_layers, width, diameter, drill, vias: layers.vias, via_cost: plan.via_cost, at_end: &at_end, own: own.as_ref().map(|own| own.probe(&own_free)), area: sized.is_some().then_some(&area), allows: banning.is_some().then_some(&allows), bias: layers.bias.as_ref() };
     stats.searched += 1;

@@ -114,7 +114,6 @@ crates/engine/src/core/route_critic_tests.rs::crit_default_run_with_locked_arcs_
 crates/engine/src/core/route_critic_tests.rs::crit_kept_world_nonet_cases	the test prints what it measures; seeded 2026-12-09
 crates/engine/src/core/route_critic_tests.rs::crit_length_window_is_refused_and_named	the test prints what it measures; seeded 2026-12-09
 crates/engine/src/core/route_critic_tests.rs::crit_one_cutter_does_not_refuse_the_innocent	the test prints what it measures; seeded 2026-12-09
-crates/engine/src/core/route_critic_tests.rs::crit_unfilled_zone_does_not_refuse_a_signal	the test prints what it measures; seeded 2026-12-09
 crates/engine/src/core/route_field_tests.rs::the_field_search_routes_the_bench_boards_without_moving_existing_copper	the test prints what it measures; seeded 2026-12-09
 crates/engine/src/core/route_run_tests.rs::a_from_to_rule_on_an_open_connection_ends	no assert in the test body or a same-file helper; seeded 2026-12-09; also: the test prints what it measures; seeded 2026-12-09
 crates/engine/src/core/route_run_tests.rs::a_proven_neck_stands_on_the_board_that_the_run_left	the test prints what it measures; seeded 2026-12-09

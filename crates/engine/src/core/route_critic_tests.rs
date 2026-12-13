@@ -226,14 +226,16 @@ fn filled_unconnected(engine: &mut Engine, path: &Path) -> usize {
 #[test]
 fn crit_unfilled_zone_does_not_refuse_a_signal() {
     let items = [outline(100.0, 96.0, 120.0, 114.0), zone(1, "GND", 100.0, 100.0, 120.0, 110.0, 0.2, 0), pad(1, (103.0, 105.0), "GND"), pad(2, (117.0, 105.0), "GND"), pad(3, (110.0, 98.0), "A"), pad(4, (110.0, 102.0), "A")].concat();
-    let (mut only_a, _) = on_disk("unfilled-a", &items, "", "{}");
-    let a = run(&mut only_a, json!({ "nets": ["A"] }));
-    println!("only A: {a}");
-    let (mut all, _) = on_disk("unfilled-all", &items, "", "{}");
-    let output = run(&mut all, json!({}));
-    println!("all: routed {} of {}; failed {}", output["routed"], output["connections"], output["failed"]);
-    assert_eq!(a["routed"], 1);
-    assert_eq!(output["routed"], 2, "A splits nothing: {}", output["failed"]);
+    for (tag, args) in [("unfilled-a", json!({ "nets": ["A"] })), ("unfilled-all", json!({}))] {
+        let (mut engine, path) = on_disk(tag, &items, "", "{}");
+        let output = run(&mut engine, args);
+        assert_eq!(output["connections"], 1, "the fill already connects GND: {output}");
+        assert_eq!(output["routed"], 1, "{output}");
+        let board = engine.design().pcb();
+        let signal = board.find_net_by_name("A").unwrap();
+        assert!(board.tracks.iter().all(|track| track.net() == signal), "{tag}");
+        assert_eq!(filled_open_nets(&mut engine, &path), Vec::<String>::new(), "{tag}");
+    }
 }
 
 #[test]

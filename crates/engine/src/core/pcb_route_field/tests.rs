@@ -175,10 +175,14 @@ fn lay(worlds: &mut Worlds, change: BoardChange) {
 }
 
 fn tile_of(tool: &mut RouterTool, store: &mut TileStore, reuse: bool, net: i32, probe: FieldProbe, corner: V2) -> (Box<[i32]>, usize) {
+    probe_tile(tool, store, reuse, net, probe, corner, None)
+}
+
+fn probe_tile(tool: &mut RouterTool, store: &mut TileStore, reuse: bool, net: i32, probe: FieldProbe, corner: V2, own: Option<super::Own<'_>>) -> (Box<[i32]>, usize) {
     let job = Job::default();
     let no_via = |_: V2| false;
     let at_end = |_: V2| false;
-    let request = Request { keepouts:None, experiment: Default::default(), plane:None, job: &job, no_via: &no_via, net: net_handle(net), partner: None, from: corner, to: corner, source: vec![F_CU], target: vec![F_CU], layers: vec![F_CU, B_CU], width: 200_000, diameter: 600_000, drill: 300_000, vias: true, via_cost: 0, at_end: &at_end, own: None, area: None, allows: None, bias: None };
+    let request = Request { keepouts:None, experiment: Default::default(), plane:None, job: &job, no_via: &no_via, net: net_handle(net), partner: None, from: corner, to: corner, source: vec![F_CU], target: vec![F_CU], layers: vec![F_CU, B_CU], width: 200_000, diameter: 600_000, drill: 300_000, vias: true, via_cost: 0, at_end: &at_end, own, area: None, allows: None, bias: None };
     let radius = match probe {
         FieldProbe::Track { width, .. } => width / 2,
         FieldProbe::Via { diameter, .. } => diameter / 2,
@@ -286,4 +290,41 @@ fn a_committed_net_far_from_a_tile_does_not_empty_it() {
     assert_eq!(ask(&mut worlds, &mut store), 1, "copper 20 mm away");
     lay(&mut worlds, segment(V2::new(95 * SPOT, 95 * SPOT), V2::new(96 * SPOT, 95 * SPOT), 2, F_CU));
     assert_eq!(ask(&mut worlds, &mut store), 0, "copper across the tile");
+}
+
+#[test]
+fn a_remote_wider_track_changes_the_cached_same_net_exemption_at_the_source() {
+    let (engine, _) = on_disk("tile-own-width", &pads(5), "", "{}");
+    let board = engine.design().pcb();
+    let inputs = RouterInputs::of(engine.design(), engine.project.as_ref(), None, None);
+    let job = Job::default();
+    let mut worlds = Worlds::new(inputs.build(board).unwrap(), &inputs, board.clone(), &job);
+    let mut store = TileStore::default();
+    let corner = V2::new(60 * SPOT, 60 * SPOT);
+    let ends = [corner, V2::new(65 * SPOT, corner.y)];
+    let probe = FieldProbe::Track { layer: F_CU, width: 200_000 };
+    let mut ask = |worlds: &mut Worlds, reuse| {
+        store.sync(board, &worlds.kept);
+        let own = super::OwnEnds::of(board, &worlds.kept, 1, ends, [None; 2], 200_000, 200_000, 400_000).unwrap();
+        let free = |at| own.free(at);
+        probe_tile(&mut worlds.tool, &mut store, reuse, 1, probe, corner, Some(own.probe(&free)))
+    };
+    lay(&mut worlds, segment(corner, ends[1], 1, F_CU));
+    let (before, _) = ask(&mut worlds, true);
+    assert_eq!(ask(&mut worlds, true).1, 1);
+    let mut remote = segment(V2::new(80 * SPOT, corner.y), V2::new(81 * SPOT, corner.y), 1, F_CU);
+    let BoardChange::Add { item: BoardTrack::Track(track), .. } = &mut remote else { unreachable!() };
+    track.width = 2 * SPOT;
+    lay(&mut worlds, remote);
+    let (cached, hits) = ask(&mut worlds, true);
+    let (fresh, _) = ask(&mut worlds, false);
+    let cell = (800_000 / PITCH) as usize;
+    assert!(before[cell] < CAP);
+    assert_eq!(fresh[cell], CAP);
+    assert_eq!(cached[cell], fresh[cell], "stale source exemption at 0.8 mm");
+    assert_eq!(cached, fresh);
+    assert_eq!(hits, 0);
+    assert_eq!(ask(&mut worlds, true).1, 1);
+    worlds.reset(worlds.kept[..1].to_vec()).unwrap();
+    assert_eq!(ask(&mut worlds, true), (before, 1));
 }
