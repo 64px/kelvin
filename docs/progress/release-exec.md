@@ -2,6 +2,12 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 02:33 UTC · App regressions
+
+109 of 165 merged. The 16 pending U-2 and O-L packages are still in the detached base. The full PC run on 43bf3a980 finished 37 targets with 4,565 passes, three failures and 275 ignored. The pitch and Tab fixes passed with production code unchanged. The new file-loss, dirty-editor and parse-error regressions failed on 687f931b3. The combined fix is under test on app1 at 22a1bf8e9. Read `~/kelvin-build/release-exec/studio/pc-jobset-fix.log`. The frame-thread budget must drop to five for jobsets. Rebuild xtask with `studio/jobset-budget.sh` before accepting. Keep the earlier Windows heap failure and Intel 3D repeat issue open.
+
+U-3 at 9c1d0a2d7 and T-C at bdb841694 are ready for a combined integration. Rehearse with `studio/dry-both.sh`, then refresh the merge trees directly before each real merge. The receipt must retain the preset action, canonical demo location and shared formatter. R-1 owns eng and R-2 owns router. R1-X1 has three identical StickHub outputs with five of 13 pair paths accepted, 105 of 128 connections kept and no new DRC errors. Neon supports investigating pairs in stage C after the release. No routing defaults change here.
+
 ## 2026-12-13 02:04 UTC · Combined verification
 
 109 of 165 merged. Detached base `0869b0b0c` integrates 12 U-2 and four O-L packages plus L3 tooling. PC snapshot `676389ce5` has the same Git tree. Its diagnostic build succeeded. I opened the simulated import failure and the run comparison failure in regular, narrow and split views. Details hides the internal string and the import notice offers Retry. The wording check found two further raw errors. `cf90a56ef` addresses the setup report. O-L is fixing demo copy errors and the distinction between a real installed example, a link to one and a path with a parent component. Repeat the checks on the restored build before merging.
@@ -567,9 +573,9 @@ State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (acc
 | R0e | R-1 | Ember | M | 4 | merged | R-1 3 | done/R0e.md |
 | R0c | R-1 | Ember | L | 5 | merged | R-1 4 | done/R0c.md |
 | R1-S10a | R-1 | Sonnet | M | 8 | lane |  | done/R1-S10a.md at 755b23a40 |
-| R1-S10b | R-1 | Sonnet | M | 11 | todo | | |
+| R1-S10b | R-1 | Sonnet | M | 11 | lane | | done/R1-S10b.md at 59777e730, repair checks pending |
 | R1-S10c | R-1 | Ember | M | 11 | lane |  | done/R1-S10c.md at 755b23a40 |
-| R1-S11a | R-1 | Ember | M | 12 | todo | | |
+| R1-S11a | R-1 | Ember | M | 12 | lane | | Contract in int/R-1, proof pending |
 | R1-S11b | R-1 | Ember | L | 13 | todo | | |
 | R1-S2a | R-2 | Sonnet | L | 1 | merged | R-2 1 | done/R1-S2a.md |
 | R1-S1d | R-2 | Ember | S | 2 | merged | R-2 1 | done/R1-S1d.md |
