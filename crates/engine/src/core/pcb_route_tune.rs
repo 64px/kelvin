@@ -89,7 +89,11 @@ impl Sheet<'_> {
         if !board.tracks.iter().any(|track| track.net() == net) {
             return Err("the net has no copper to measure".to_string());
         }
-        let drc = self.load(&of_net(board, net));
+        let drc = {
+            let mut own = of_net(board, net);
+            crate::pcb::sort::stable_sort_by_less(&mut own.tracks, &|a, b| crate::pcb::track::cmp_tracks(&a, &b));
+            self.load(&own)
+        };
         let expr = drc.expr_board();
         let engine = DrcEngine::with_rules_text(&expr, self.rules.text, &self.rules.name).0;
         expr.rebuild_from_to_cache();
@@ -416,13 +420,19 @@ pub(super) fn tune(board: &Board, inputs: &RouterInputs, laid: &[BoardChange], n
     }
     let measured = |changes: &[BoardChange]| sheet.lengths(&applied(board, changes), net, windows);
 
+    let reached = |mut changes: Vec<BoardChange>, length| {
+        crate::pcb::sort::stable_sort_by_less(&mut changes, &|a, b| {
+            crate::pcb::track::cmp_tracks(&added(a).expect("tuned track"), &added(b).expect("tuned track"))
+        });
+        Tuned::Reached { changes, length }
+    };
     let mut current = laid.to_vec();
     let mut found = measured(&current)?;
     if let Some((window, length, max)) = too_long(windows, &found) {
         return Ok(Tuned::Long { length, reason: format!("the routed length is {} and rule '{}' allows at most {}", mm(length), window.rule, mm(max)) });
     }
     if too_short(windows, &found).is_none() {
-        return Ok(Tuned::Reached { changes: current, length: found[0].length });
+        return Ok(reached(current, found[0].length));
     }
 
     let start = applied(board, &current);
@@ -523,7 +533,7 @@ pub(super) fn tune(board: &Board, inputs: &RouterInputs, laid: &[BoardChange], n
         found = after;
     }
     Ok(match too_short(windows, &found) {
-        None => Tuned::Reached { changes: current, length: found[0].length },
+        None => reached(current, found[0].length),
         Some((target, min)) => {
             let length = found[target].length;
             Tuned::Short { length, reason: format!("{} short of rule '{}': {reason}", mm(min - length), windows[target].rule) }

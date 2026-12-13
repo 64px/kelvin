@@ -314,6 +314,30 @@ fn a_stale_foreign_fill_cannot_shortcut_the_from_to_path_during_tuning() {
 }
 
 #[test]
+fn from_to_tuning_uses_the_saved_path_when_two_routes_have_the_same_hop_count() {
+    let rules = r#"(version 1)
+        (rule "match" (constraint length (min 13mm) (max 18mm)) (condition "A.fromTo('R1-1','R2-1')"))"#;
+    let fixture = Fixture::new("from-to-file-order", &two_pads(12.0), rules);
+    let net = fixture.board().find_net_by_name("N1").unwrap();
+    let (a, b) = (mm_point(100., 100.), mm_point(112., 100.));
+    let (bend, mid) = (mm_point(106., 106.), mm_point(106., 100.));
+    let mut board = applied(fixture.board(), &[
+        straight(net, a, bend, 200_000), straight(net, bend, b, 200_000),
+        straight(net, a, mid, 200_000), straight(net, mid, b, 200_000),
+    ]);
+    for (item, id) in board.tracks.iter_mut().zip([3, 4, 1, 2]) {
+        let BoardTrack::Track(track) = item else { unreachable!() };
+        track.uuid = Kiid([id; 16]);
+    }
+    let sheet = Sheet { file: &fixture.file, project: fixture.project(), rules: fixture.engine.design().rules_source() };
+    let windows = [window(13_000_000, 18_000_000)];
+    let measured = sheet.lengths(&board, net, &windows).unwrap();
+    assert_eq!(measured[0].items, HashSet::from([Kiid([1; 16]), Kiid([2; 16])]));
+    assert!((11_400_000..=12_000_000).contains(&measured[0].length), "{}", measured[0].length);
+    assert_eq!(too_short(&windows, &measured), Some((0, 13_000_000)));
+}
+
+#[test]
 fn each_from_to_window_of_a_net_is_met_on_its_own_segment() {
     let rules = "(version 1)\n(rule \"first\" (constraint length (min 17.5mm) (max 18.5mm)) (condition \"A.fromTo('R1-1','R2-1')\"))\n(rule \"second\" (constraint length (min 21.5mm) (max 22.5mm)) (condition \"A.fromTo('R2-1','R3-1')\"))\n";
     let fixture = Fixture::new("flyby", &fly_by(), rules);
