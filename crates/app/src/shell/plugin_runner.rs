@@ -504,7 +504,7 @@ impl State {
     }
 
     pub(crate) fn autoroute_locks_board(&self) -> bool {
-        super::tools::autoroute_running(self)
+        super::tools::autoroute_running(self) || super::tools::autoroute_review_open(self)
     }
 
     pub(crate) fn board_lock(&self) -> Option<&'static str> {

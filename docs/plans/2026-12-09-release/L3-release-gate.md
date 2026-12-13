@@ -82,6 +82,8 @@ git grep -hE '^[[:space:]]*#\[ignore' HEAD -- 'crates/*.rs' 'xtask/*.rs' |
 
 At `270597329` the counts were 267 total, 220 release and 47 other. Compare with that baseline and account for every new or removed ignore. Neither the total nor the other count may grow. Check the release test runner's per-crate results against the release inventory. Investigate any missing tests or empty results. Record desktop outcomes separately in L2 row 17. Running a desktop test does not remove its ignore attribute.
 
+Keep the unfiltered Windows workspace test log and reconcile its ignored tests by name and reason. The source count above covers literal attributes only. On both the baseline and `9252ab8a6`, the `cases!` macro in `crates/engine/src/database/tests_odbc_files.rs` generates another three ignored tests for each of `sqlserver` and `sqlserver_dsn`. At `9252ab8a6`, 266 literal attributes plus these six cases match 272 ignored tests in the log. Of those, 222 are reserved for release and 50 have other reasons. Recheck macro expansions and platform conditions if the numbers change.
+
 **G4.** Use the full corpus with `KELVIN_CORPUS_ROOT` unset and no path filters. Record separate results for syntax, PCB and footprint models, schematic and symbol models, and projects. The syntax pass only reads and reprints S-expressions. It cannot verify an editor save. Retain the model reports with counts for exact matches, KiCad re-saves, pointer order, masked identifiers, rejections, differences and errors where applicable. Missing coverage, differences or errors must be investigated before sign-off.
 
 ## The limits table

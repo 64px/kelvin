@@ -806,6 +806,26 @@ fn choosing_an_editor_in_a_split_follows_one_rule() {
 }
 
 #[test]
+fn autoroute_without_a_selection_follows_the_visible_board_and_its_split_dock() {
+    use crate::shell::{dock, palette};
+    use dock::{BottomTab, Side, Via};
+
+    let mut s = split_project("split-autoroute");
+    dock::set_open(&mut s, Side::Bottom, false, Via::Key);
+    split::toggle(&mut s);
+    s.set_view(View::Schematic);
+    assert_eq!(palette::enable::reason_for_action(&s, Action::RouteAutoroute), None);
+    dock::open_tab(&mut s, BottomTab::Autoroute, Via::Key);
+    assert_eq!((s.ui.view, dock::bottom_tab(&s)), (View::Board, BottomTab::Autoroute));
+    assert!(dock::bottom_visible(&s), "the split dock accepts Enter even with the single board dock closed");
+    dock::toggle_focus(&mut s, Via::Key);
+    assert!(!dock::bottom_visible(&s), "a hidden route panel must not handle Enter");
+    s.set_view(View::Schematic);
+    split::full_width(&mut s);
+    assert_eq!(palette::enable::reason_for_action(&s, Action::RouteAutoroute), Some("The board editor routes."));
+}
+
+#[test]
 fn the_full_width_half_follows_the_focus() {
     let mut s = split_project("split-full");
     super::split::toggle(&mut s);

@@ -164,5 +164,5 @@ pub fn view(s: &State) -> Option<El> {
     let size = [words.chars().count() as f32 * CHAR_WIDTH + PAD, HEIGHT];
     let [x, y] = place(s, point, size, canvas(s).viewport());
     let c = &s.theme.c;
-    Some(chrome::pill(c).key("tool-hint").px(10.0).pin(Some(x), Some(y), None, None).child(text(words).font(ty::LABEL).color(c.ink)))
+    Some(chrome::pill(c).key("tool-hint").px(crate::theme::step::S2H).pin(Some(x), Some(y), None, None).child(text(words).font(ty::LABEL).color(c.ink)))
 }

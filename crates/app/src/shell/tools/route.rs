@@ -23,6 +23,7 @@ use super::{Active, editor, route_hud, screen, world};
 use crate::shell::feedback::Kind;
 
 mod autoroute;
+pub(super) use autoroute::apply_autoroute;
 mod loan;
 mod scenes;
 mod worker;
@@ -31,7 +32,7 @@ mod action_tests;
 #[cfg(test)]
 mod worker_tests;
 
-pub use autoroute::{AutorouteRun, autoroute_selected, finish_by_hand, forget as forget_autoroute, hand_over, route_again, stop as stop_autoroute, take as take_autoroute};
+pub use autoroute::{AutorouteRun, finish_by_hand, finished, forget as forget_autoroute, hand_over, stop as stop_autoroute, take as take_autoroute};
 pub use loan::{give_back_now, keep_warm, run_pending_move, take_moved};
 use loan::{Waiting, cancel_lent, deferred, fix_lent, forget_ended, lent, send_move, start_lent, wait};
 pub use scenes::{pair_dimensions_scene, scene, settings_scene, unrouted_pad};
@@ -475,10 +476,16 @@ pub fn action(s: &mut State, a: Action) -> bool {
             break_track(s);
             return true;
         }
+        Action::KeepRoutes if super::autoroute_review::open(s) => {
+            super::autoroute_review::keep(s);
+            return true;
+        }
+        Action::DiscardRoutes if super::autoroute_review::open(s) => {
+            super::autoroute_review::discard(s);
+            return true;
+        }
         Action::RouteAutoroute => {
-            autoroute_selected(s);
-            let via = crate::shell::dock::via_of(s);
-            crate::shell::dock::open_tab(s, crate::shell::dock::BottomTab::Autoroute, via);
+            super::autoroute_panel::open(s);
             return true;
         }
         Action::RouteSelected | Action::RouteSelectedFromEnd => {
