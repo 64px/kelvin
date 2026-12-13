@@ -72,7 +72,6 @@ fn the_handles_of_a_check_name_the_items_that_the_violation_holds() {
 }
 
 #[test]
-#[ignore = "release: Handle reaches an unnamed track by known id"]
 fn a_handle_reaches_a_track_that_has_no_name() {
     let engine = Engine::open(&copied("pic_programmer", "pic_programmer")).unwrap();
     let track = handles::lookup(&engine, "#9db402").unwrap().expect("the track of the cluster task has this handle");
@@ -98,7 +97,6 @@ fn a_handle_that_two_items_share_is_refused_with_longer_ones() {
 }
 
 #[test]
-#[ignore = "release: A net with a slash in its name is shown and found by the name shown"]
 fn a_net_with_a_slash_in_its_name_is_shown_and_found_by_the_name_shown() {
     let engine = Engine::open(&copied("pic_programmer", "pic_programmer")).unwrap();
     let found = engine
@@ -137,7 +135,6 @@ fn pad_forms(engine: &Engine) {
 }
 
 #[test]
-#[ignore = "release: Pad naming by dot or colon works on every engine surface that takes a pad name"]
 fn a_pad_is_named_with_a_dot_or_a_colon_on_every_surface_that_takes_one() {
     let engine = Engine::open(&copied("pic_programmer", "pic_programmer")).unwrap();
     pad_forms(&engine);

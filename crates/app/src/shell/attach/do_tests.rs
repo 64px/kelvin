@@ -121,7 +121,7 @@ fn a_save_through_do_is_the_save_tool() {
     let as_do = do_tool::run(&mut new, &mut kelvin_ax::do_keys::Keys::default(), through, json!({ "save": true })).unwrap();
     assert_eq!(new.tools, ["summary", "save"]);
     let saved: Value = serde_json::from_str(&as_tool.text).unwrap();
-    assert_eq!(kelvin_engine::ax::toon::to_string(&json!({ "saved": saved })), as_do.text);
+    assert_eq!(kelvin_engine::ax::toon::to_string(&json!({ "blocked": false, "persisted": true, "replayed": false, "saved": saved })), as_do.text);
     assert_eq!(board(&legacy), board(&new));
 }
 

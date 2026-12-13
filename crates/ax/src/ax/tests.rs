@@ -858,7 +858,9 @@ fn an_agent_save_titles_the_local_history_and_writes_the_same_bytes_as_an_untitl
 
 #[test]
 fn a_long_type_text_with_two_byte_letters_is_cut_between_letters() {
-    assert_eq!(super::block_of(&format!("a{}", "é".repeat(700))), format!("a{}…", "é".repeat(599)));
+    assert_eq!(super::block_of(&format!("a{}", "é".repeat(700))), format!("a{}…", "é".repeat(598)));
+    assert_eq!(super::block_of(&"é".repeat(700)), format!("{}…", "é".repeat(598)));
+    assert_eq!(super::block_of(&"é".repeat(600)), "é".repeat(600));
 }
 
 #[test]

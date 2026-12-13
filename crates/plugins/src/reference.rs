@@ -417,6 +417,15 @@ mod tests {
         known.extend(["do", "render", "search", "save", "undo", "open", "find", "query", "check", "summary", "edit", "kelvin", "kelvin.lib", "kelvin.board", "kelvin.measure", "kelvin.export", "kelvin.parts", "kelvin.panel", "kelvin.shape", "kelvin.blender", "kelvin.drc"].into_iter().map(str::to_owned));
         for line in recipes.lines() {
             let calls = line.split('\t').nth(2).unwrap_or_default();
+            if calls.starts_with("const ") {
+                let mut methods = calls.match_indices("kelvin.").peekable();
+                assert!(methods.peek().is_some(), "recipe has no Kelvin call in {line:?}");
+                for (at, _) in methods {
+                    let name = calls[at..].split('(').next().unwrap().trim();
+                    assert!(known.iter().any(|held| held == name), "recipe names {name:?} in {line:?}");
+                }
+                continue;
+            }
             for call in calls.split(';') {
                 let call = call.trim();
                 let name = call.split([' ', '{', '(']).next().unwrap_or_default();

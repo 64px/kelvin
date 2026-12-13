@@ -63,13 +63,11 @@ fn a_repair_leaves_a_locked_and_a_kept_track_in_the_halo_alone() {
 }
 
 #[test]
-#[ignore = "routes the pic_programmer corpus board"]
 fn moving_a_part_and_repairing_touches_only_copper_near_it() {
     repair_pic(json!({"moved":["U5"]}));
 }
 
 #[test]
-#[ignore = "routes the pic_programmer corpus board"]
 fn repairing_without_dfm_avoids_an_acute_tee_after_the_last_via() {
     repair_pic(json!({"moved":["U5"],"dfm":false}));
 }
@@ -90,7 +88,6 @@ fn moved_part(name: &str, reference: &str, dx: i32) -> (Engine, std::path::PathB
 }
 
 #[test]
-#[ignore = "routes the pic_programmer corpus board"]
 fn a_repair_after_a_move_matches_a_repair_after_an_explicit_refill() {
     let outcome = |refill| {
         let (mut engine, dir) = moved_part("pic_programmer", "U5", 2_000_000);
@@ -115,7 +112,6 @@ fn a_repair_after_a_move_matches_a_repair_after_an_explicit_refill() {
 }
 
 #[test]
-#[ignore = "routes the sonde xilinx corpus board"]
 fn moving_sonde_two_mm_reconnects_cut_branches_and_undo_restores_every_track() {
     let (mut engine, dir) = moved_part("sonde xilinx", "U1", 2_000_000);
     let before = write_board(engine.design().pcb());
@@ -211,7 +207,6 @@ fn a_pad_crossing_a_track_preserves_both_local_tails_for_reconnection() {
 }
 
 #[test]
-#[ignore = "routes the pic_programmer corpus board"]
 fn a_two_mm_pic_repair_stays_within_the_edit_budget_and_undo_restores_copper() {
     let (mut engine, dir) = moved_part("pic_programmer", "U5", 2_000_000);
     let before = engine.design().pcb().clone();

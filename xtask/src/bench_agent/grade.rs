@@ -435,7 +435,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     #[test]
-    #[ignore = "needs kicad-cli: set KICAD_CLI to a real install"]
+    #[ignore = "release: needs kicad-cli: set KICAD_CLI to a real install"]
     fn the_grader_fails_a_board_with_one_unrouted_net_and_passes_the_original() {
         let run_dir = std::env::temp_dir().join(format!("kelvin-grade-{}", std::process::id()));
         let _ = fs::remove_dir_all(&run_dir);

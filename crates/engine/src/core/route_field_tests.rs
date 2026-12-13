@@ -527,7 +527,7 @@ fn a_track_narrows_inside_a_rule_area_and_nowhere_else() {
 }
 
 #[test]
-#[ignore = "routes three partial boards from the KiCad corpus"]
+#[ignore = "release: routes three partial boards from the KiCad corpus"]
 fn a_failure_is_never_reported_without_a_blocker_or_a_stated_reason_for_none() {
     let byte = ["/DDR4-PS.DQ0", "/DDR4-PS.DQ1", "/DDR4-PS.DQ2", "/DDR4-PS.DQ3", "/DDR4-PS.DQ4", "/DDR4-PS.DQ5", "/DDR4-PS.DQ6", "/DDR4-PS.DQ7", "/DDR4-PS.DM0"];
     let mut evidence = Vec::new();

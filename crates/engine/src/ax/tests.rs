@@ -355,7 +355,6 @@ fn misnetted(engine: &Engine, track: crate::kiid::Kiid, net: i32) -> super::scen
 }
 
 #[test]
-#[ignore = "release: Reused and updated scenes follow a track connectivity renets to its pad net"]
 fn a_reused_and_an_updated_scene_follow_a_track_that_connectivity_renets() {
     use super::scene::Scene;
     use crate::pcb::track::BoardTrack;
@@ -466,7 +465,6 @@ fn a_board_without_an_outline_is_named_by_one_id_in_every_scene_of_a_session() {
 }
 
 #[test]
-#[ignore = "release: Scene State store revision cases: background build loses to stored check, explicit store wins"]
 fn a_scene_built_in_the_background_does_not_replace_one_that_a_check_stored_meanwhile() {
     use super::scene::{Scene, State};
     let engine = Engine::open(&copied("pic_programmer", "pic_programmer")).unwrap();
@@ -483,7 +481,6 @@ fn a_scene_built_in_the_background_does_not_replace_one_that_a_check_stored_mean
 }
 
 #[test]
-#[ignore = "release: Scene State store revision cases: background build loses to stored check, explicit store wins"]
 fn a_preview_that_takes_the_revision_back_replaces_the_newer_built_scene() {
     use super::scene::{Scene, State};
     let engine = Engine::open(&copied("pic_programmer", "pic_programmer")).unwrap();

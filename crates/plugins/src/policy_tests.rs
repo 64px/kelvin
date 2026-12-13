@@ -37,6 +37,7 @@ const PATH_NAMES: [&str; 16] = ["path", "file", "files", "dir", "directory", "di
 const PATH_ENDINGS: [&str; 8] = ["_file", "_files", "_filename", "_path", "_dir", "_directory", "_folder", "_netlist"];
 const NO_FILE: &[(&str, &str)] = &[
     ("wire.add", "source"),
+    ("board.multichannel_areas", "source"),
     ("bus.add", "source"),
     ("line.add", "source"),
     ("board.set_embedded_files", "files"),

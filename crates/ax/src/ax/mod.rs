@@ -555,9 +555,10 @@ fn block_of(text: &str) -> String {
     if text.len() <= 1200 {
         return text.to_owned();
     }
-    let end = text.floor_char_boundary(1200);
+    let ellipsis = '\u{2026}';
+    let end = text.floor_char_boundary(1200 - ellipsis.len_utf8());
     let cut = text[..end].rfind([' ', ';']).unwrap_or(end);
-    format!("{}\u{2026}", &text[..cut])
+    format!("{}{ellipsis}", &text[..cut])
 }
 
 fn typed_block(doc: &Doc) -> Explained {

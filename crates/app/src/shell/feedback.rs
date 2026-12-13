@@ -380,11 +380,23 @@ mod tests {
         };
         rt.update(|s: &mut State, _| {
             reset(s);
-            s.engine_call(Call { command: "item.move".into(), args: json!({ "ids": [footprints[0]], "dx": 1_000_000, "dy": 0 }) });
+            s.engine_call(Call { command: "item.move".into(), args: json!({ "ids": [footprints[0]], "dx": 40_000, "dy": 0 }) });
         });
         let (seen, ..) = case(&mut rt, "move");
         assert_eq!(seen, 0, "{label}: a canvas move announces nowhere");
         assert!(!toast_shown(&rt), "{label}: a canvas move shows no toast element");
+        rt.update(|s: &mut State, _| {
+            reset(s);
+            s.engine_call(Call { command: "item.move".into(), args: json!({ "ids": [footprints[0]], "dx": 1_000_000, "dy": 0 }) });
+        });
+        let (seen, undo, detail, _) = case(&mut rt, "move of a routed part");
+        assert_eq!(seen, 1, "{label}: a move of a routed part offers repair once");
+        assert!(!undo);
+        assert_eq!(detail, "Repair around it");
+        rt.update(|s: &mut State, _| {
+            assert_eq!(s.ui.toasts.len(), 1);
+            assert!(matches!(s.ui.toasts[0].action, Some(("Repair", Action::RepairMoved))));
+        });
         rt.update(|s: &mut State, _| {
             reset(s);
             s.engine_call(Call { command: "board_item.duplicate".into(), args: json!({ "ids": [footprints[1]], "dx": 2_000_000, "dy": 0 }) });

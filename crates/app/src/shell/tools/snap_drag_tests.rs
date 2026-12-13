@@ -84,7 +84,7 @@ fn boards_path() -> [&'static str; 5] {
         crate::test_ref::demo("pic_programmer/pic_programmer.kicad_pro"),
         crate::test_ref::demo("video/video.kicad_pro"),
         crate::test_ref::demo("complex_hierarchy/complex_hierarchy.kicad_pro"),
-        crate::test_ref::demo("royalblue54L_feather/royalblue54L_feather.kicad_pro"),
+        crate::test_ref::demo("royalblue54L_feather/RoyalBlue54L-Feather.kicad_pro"),
     ]
 }
 

@@ -34,13 +34,24 @@ fn open(root: &Path, project: &Path, frames: &str, size: &str) -> (String, Vec<P
     (log, written)
 }
 
+const BAR_H: u32 = 52;
+const STATUS_H: u32 = 26;
+const SIDEBAR_W: u32 = 244;
+const INSPECTOR_W: u32 = 272;
+
+fn board_canvas(window: [u32; 2]) -> [u32; 4] {
+    [SIDEBAR_W, BAR_H, window[0] - SIDEBAR_W - INSPECTOR_W, window[1] - BAR_H - STATUS_H]
+}
+
 fn middle_of_the_canvas(frame: &Path) -> Vec<u8> {
     let image = image::open(frame).expect("a frame decodes").into_rgba8();
-    (350..550).flat_map(|y| (520..920).map(move |x| (x, y))).flat_map(|(x, y)| image.get_pixel(x, y).0).collect()
+    let [x, y, width, height] = board_canvas([image.width(), image.height()]);
+    let (centre_x, centre_y) = (x + width / 2, y + height / 2);
+    (centre_y - 100..centre_y + 100).flat_map(|y| (centre_x - 200..centre_x + 200).map(move |x| (x, y))).flat_map(|(x, y)| image.get_pixel(x, y).0).collect()
 }
 
 #[test]
-#[ignore = "release: first picture integration copies pic_programmer demo opens frames size 1440x872 stored not rewritten no jump"]
+#[ignore = "release: first picture integration copies pic_programmer demo opens frames size 924x822 stored not rewritten no jump"]
 fn an_open_keeps_the_boards_picture_and_the_next_open_of_the_same_board_shows_it_without_a_jump() {
     let reference = PathBuf::from(std::env::var_os("KELVIN_REF").expect("KELVIN_REF names the KiCad reference directory"));
     let root = std::env::temp_dir().join(format!("kelvin-first-picture-run-{}", std::process::id()));
@@ -56,7 +67,8 @@ fn an_open_keeps_the_boards_picture_and_the_next_open_of_the_same_board_shows_it
     let (log, _) = open(&root, &project, "first", "1440x900");
     assert!(!log.contains("first picture: shown"), "{log}");
     let (size, kept) = stored(&cache, &log);
-    assert_eq!(size, [1440, 872], "the picture is the window without its status bar, from a bare file name:\n{log}");
+    let [_, _, width, height] = board_canvas([1440, 900]);
+    assert_eq!(size, [width, height], "the picture is the board canvas between the default docks, under the bar and above the status bar, from a bare file name:\n{log}");
 
     let (log, frames) = open(&root, &project, "second", "1440x900");
     assert!(log.contains("first picture: shown"), "{log}");
@@ -64,10 +76,12 @@ fn an_open_keeps_the_boards_picture_and_the_next_open_of_the_same_board_shows_it
     let settled = middle_of_the_canvas(frames.last().expect("frames were written"));
     let shown: Vec<bool> = frames.iter().map(|frame| middle_of_the_canvas(frame) == settled).collect();
     let from = shown.iter().position(|same| *same).expect("the last frame equals itself");
+    assert!(from + 1 < shown.len(), "only the final frame showed a settled board: {shown:?}");
     assert!(shown[from..].iter().all(|same| *same), "the board under the picture never changes once shown: {shown:?}");
 
     let (log, _) = open(&root, &project, "smaller", "1100x700");
-    assert_eq!(stored(&cache, &log).0, [1100, 672], "a window of another size replaces the picture");
+    let [_, _, width, height] = board_canvas([1100, 700]);
+    assert_eq!(stored(&cache, &log).0, [width, height], "a window of another size replaces the picture");
 
     let board = copy.join("pic_programmer.kicad_pcb");
     let mut bytes = std::fs::read(&board).expect("the board is read");
