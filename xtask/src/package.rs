@@ -456,14 +456,23 @@ fn demos_run(folder: &Path, scratch: &Path) -> Result<String, String> {
 
 fn archives_match_notes(dir: &Path) -> Result<(), String> {
     let notes = fs::read_to_string("docs/release/0.2.0-notes.md").map_err(io("read release notes"))?;
-    for name in ["Kelvin-windows-x64.exe", "Kelvin-macos-arm64.dmg", "Kelvin-linux-x86_64.tar.xz"] {
+    let sizes = fs::read_to_string("docs/release/0.2.0.md").map_err(io("read release measurements"))?;
+    let sums = fs::read_to_string(dir.join("SHA256SUMS")).map_err(io("read SHA256SUMS"))?;
+    let records = crate::readme_claims::archive_records(&sizes, &notes)?;
+    if sums.lines().count() != records.len() {
+        return Err("SHA256SUMS must contain one line per release archive".into());
+    }
+    for (name, count, expected) in records {
         let bytes = fs::read(dir.join(name)).map_err(|e| format!("{name}: {e}"))?;
-        let hash = kelvin_engine::project::backup::sha256_hex(&bytes);
-        let expected = format!("{hash}  {name}");
-        if !notes.lines().any(|line| line == expected) {
-            return Err(format!("SHA-256 missing or wrong in the release notes: {expected}"));
+        if bytes.len() as u64 != count {
+            return Err(format!("{name}: recorded {count} bytes, archive has {}", bytes.len()));
         }
-        println!("{expected}");
+        let hash = kelvin_engine::project::backup::sha256_hex(&bytes);
+        let line = format!("{hash}  {name}");
+        if hash != expected || !sums.lines().any(|entry| entry == line) {
+            return Err(format!("SHA-256 differs from the notes or SHA256SUMS: {line}"));
+        }
+        println!("{line}");
     }
     Ok(())
 }
@@ -476,9 +485,13 @@ pub fn check(folder: &str, archives: Option<&str>) -> ExitCode {
         eprintln!("package-check: missing or empty {}", film.display());
         return ExitCode::FAILURE;
     }
-    if let Some(dir) = archives && let Err(error) = archives_match_notes(Path::new(dir)) {
-        eprintln!("package-check: {error}");
-        return ExitCode::FAILURE;
+    if let Some(dir) = archives {
+        if let Err(error) = archives_match_notes(Path::new(dir)) {
+            eprintln!("package-check: {error}");
+            return ExitCode::FAILURE;
+        }
+    } else {
+        println!("package-check: archive sizes and hashes unchecked. Use --archives DIR to finish G6.");
     }
     let scratch = env::temp_dir().join(format!("kelvin-package-check-{}", std::process::id()));
     if fs::create_dir_all(&scratch).is_err() {
