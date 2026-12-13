@@ -530,7 +530,7 @@ fn a_failure_is_never_reported_without_a_blocker_or_a_stated_reason_for_none() {
     for (folder, project, pick) in [
         ("kicad/demos/stickhub", "StickHub.kicad_pro", Ok(12)),
         ("kicad/demos/vme-wren", "vme-wren.kicad_pro", Err(byte.as_slice())),
-        ("kicad/demos/openair-max", "One-Air-Max.kicad_pro", Ok(12)),
+        ("kicad/demos/openair-max", "One-Air-Max.kicad_pro", Ok(48)),
     ] {
         let result = run(folder, project, pick, json!({"shove":false,"max_seconds":60}));
         println!("{}", json!({"identity":{"row":project},"kelvin":result.output}));

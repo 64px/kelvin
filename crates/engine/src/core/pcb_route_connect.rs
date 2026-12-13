@@ -435,11 +435,11 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
             guessed = true;
             closed.extend_from_slice(&found.band);
         }
-        for pinch in &found.pinches {
-            closed.push(pinch.cell);
-            if widest.is_none_or(|neck| pinch.neck.slack > neck.slack) {
-                widest = Some(pinch.neck);
-            }
+        closed.extend(found.pinches.iter().map(|pinch| pinch.cell));
+        if let Some(tightest) = found.pinches.iter().min_by_key(|pinch| pinch.neck.slack)
+            && widest.is_none_or(|neck| tightest.neck.slack > neck.slack)
+        {
+            widest = Some(tightest.neck);
         }
     }
     stats.found += 1;

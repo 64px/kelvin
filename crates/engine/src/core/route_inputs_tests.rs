@@ -166,6 +166,16 @@ fn a_pad_on_a_net_with_a_pour_beside_it_is_connected_by_a_via() {
         smd(1,(100.0,100.0),(1.0,1.0),"GND")].concat();
     let (mut engine, file) = on_disk("plane-drop", &items, "", "{}");
     let source = std::fs::read(&file).unwrap();
+    let before = crate::pcb::write_board(engine.design().pcb());
+    let input = engine.autoroute_input(&json!({})).unwrap();
+    assert_eq!(input.describe().unwrap()["connections"], 1);
+    let preview = input.run(&super::job::Job::default()).unwrap();
+    assert_eq!(preview.output()["routed"], 1);
+    assert!(preview.output()["warnings"].as_array().unwrap().iter().any(|warning| warning["code"] == "zones_filled_before_search"));
+    assert_eq!(crate::pcb::write_board(engine.design().pcb()), before);
+    assert!(engine.hand_over_autorouted(preview));
+    engine.apply_batch(&[call("board.merge_autorouted", json!({"nets":[]}))]).unwrap();
+    assert_eq!(crate::pcb::write_board(engine.design().pcb()), before);
     engine.apply_batch(&[call("zone.fill",json!({}))]).unwrap();
     let report = run(&mut engine,json!({"timing":true}));
     assert_eq!(report["routed"],1,"{report}");
@@ -258,8 +268,8 @@ fn a_channel_that_is_44_micrometres_too_narrow_is_reported_with_its_gap_and_a_fi
     let before = route("diag-before", 0.25);
     let row = &before["failed"][0];
     assert_eq!(row["kind"], "blocked_channel", "{before}");
-    assert_eq!(row["gap_um"], 455);
-    assert_eq!(row["need_um"], 499);
+    assert_eq!(row["gap_um"], 455, "{row}");
+    assert_eq!(row["need_um"], 499, "{row}");
     assert!(matches!(row["blocker"].as_str().unwrap().split_whitespace().nth(1), Some("P3.1" | "P4.1")), "{row}");
     let width: f64 = row["fix"].as_str().unwrap().split_whitespace().nth(1).unwrap().parse().unwrap();
     assert_eq!(width, 0.20);
