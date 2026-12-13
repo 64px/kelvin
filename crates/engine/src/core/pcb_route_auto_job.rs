@@ -29,6 +29,7 @@ pub struct AutorouteInput {
     of: Stamp,
 }
 
+#[derive(Debug)]
 pub struct Autorouted {
     pub(super) routed: Routed,
     pub(super) of: Stamp,

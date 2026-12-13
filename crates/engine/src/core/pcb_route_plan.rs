@@ -145,11 +145,17 @@ impl Plan {
         let mut kept = Vec::new();
         for (index, connection) in self.connections.iter().enumerate() {
             if intent.get(connection.net).is_some_and(|net| net.skip) {
+                let reason = "skipped by you";
+                let layer = self.layers_for[index].source.first().map(|&layer| board.layer_name(layer));
+                let mut diagnostic = super::pcb_route_report::FailureDiagnostic::new(reason, &Value::Null, connection.from, layer);
+                diagnostic.blocker_reason = Some("the net was excluded before the search");
+                diagnostic.fix_reason = Some("the skip was requested");
                 self.skipped.push(Skipped {
+                    diagnostic,
                     net: board.net_name(connection.net).into(),
                     from: [connection.from.x, connection.from.y], to: [connection.to.x, connection.to.y],
                     from_name: end_name(board, connection.source), to_name: end_name(board, connection.target),
-                    reason: "skipped by you",
+                    reason,
                 });
             } else {
                 kept.push(index);

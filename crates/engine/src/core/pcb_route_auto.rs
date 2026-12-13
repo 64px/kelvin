@@ -3,7 +3,6 @@ use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::Arc;
 use super::pcb_route_intent::DesignIntent;
-
 use serde_json::{json, Value};
 
 use crate::geom::V2;
