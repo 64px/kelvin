@@ -167,6 +167,20 @@ The PC selected 248 scenes from 1238 with the normal checks, matrices and repeat
 - U4k1. Reviewed 65 frames. Board and schematic setup leave Apply visible at narrow widths. Layer removal lists affected items before deletion. The import page replaces the previous nested card and keeps Back visible.
 - U4n. Assembly truncated the Both sides label in the dock. Commit 2ca3e3517 uses Both. The plugin outcome panels show file counts, the preflight path and warnings. The console identifies the missing Python runtime.
 
+## Batch 3 verification
+
+The first run used deeb18502. All 547 available frames were inspected at contact-sheet scale, with individual PNGs for suspect cases. Counts include 51 U4c2, 68 U4c3, 36 U4g, 36 U4h, 44 U4i, 65 U4k1, 36 U4k2, 75 U4l, 66 U4m, 55 U4n and 15 shared frames. No scenes skipped. Twenty determinism probes passed. The board-setup and board-setup-layers alias is registered. Three failures remain in the original scenes.log.
+
+1. Preferences at 2560×1440 light exited -1073741819 after opening pic_programmer on NVIDIA GeForce RTX 4070 Ti, DX12. The original stderr remains at D:/kelvin/u3-editor-proof/screens/preferences-u3-wide-light.err and in the Mac proof directory. Root is tracking the Windows crash.
+2. The legacy color pair showed the same numbered pads because neither view contained a via. Commit 65ac854d7 frames a through via and the closest plated pad together. UI-b1-38 intentionally scopes the display color to through vias, approved by root at 01:57 UTC. KiCad 10.0.8 pcbnew/pcb_painter.cpp:266–291 applies it to normal plated padstacks. The stored flag, plotting and printing remain unchanged. The Preferences label now names through vias.
+3. The layer deletion prompt drew over Board Setup. Commit 07d0c9ddc hides setup while the confirmation is open. A second Apply after Cancel prompted again, with four original drawings retained until confirmation.
+
+The other inspected fixes include the Gerber reload title hidden underneath the strip (e02f5a9aa), palette results pushing the footer below short windows (3be3d9aba), context-grid showing Select (58ee49e6b), and Preferences cutting off descriptions (f1629bd1c). Simulation showed pin mapping, embedded models, AC, transient and operating-point output. Custom rules showed three copyable examples, validation and matching diagrams. The sheet chooser and bus lists have space for the filter, selected item and Cancel. The table draft remains beside Syntax Help. 3d-capture-progress shows the turntable at 37/120. This single render does not resolve the two separate U-2 repeat failures.
+
+A delayed archive picker used to write old.zip/ into a different folder destination. The test in stale.log reproduced it with the guard removed. Commit 8193d7672 discards an answer after closure or replacement. The normal answer still gives release.zip. viewer.log passed 46 with nine ignored, including the restored picker, setup pages, menu and shortcut parity, 3D export format and units, failed writes, Gerber commands and layer presets. The four disposable additional checks kept an existing BOM netlist on Cancel, rejected an empty list of jobs, refused a blank render path and checked layer cancellation. The nine excluded export tests cover release plot comparisons, archive generation and Jetson timing. They are separate from the five release checks above.
+
+At 8193d767223ee1ca38586792b08e99a640f525ac cargo check --workspace --all-targets passed. All nine xtask gates passed with zero problems. The logs in C:/kelvin-build/tmp-v02-seat-app2/u3-editors use the names theme-check, words, file-size, test-bar, dead-pub, dup-fn, comments, swallow and feedback with a .log extension. Words has 93 allowed entries. The size and dead-pub lists only shrank.
+
 ## Next
 
-The active PC run writes D:/kelvin/u3-editor-proof/screens. Use O=$(git rev-parse --git-dir)/u3-proof. After it finishes, run "$O/followup" for the picker mutation, restoration with scratch output checks, workspace and gates. Then run "$O/run" rerun for the revised layouts. Check C:/kelvin-build/tmp-v02-seat-app2/u3-editors, inspect the remaining frames and keep the U-2 3D pairs. Notify root before handoff.
+Inspect the revised frames under D:/kelvin/u3-editor-proof/recheck and recheck.log. Notify root before seat handoff. Keep the original crash evidence and U-2 3D pairs.
