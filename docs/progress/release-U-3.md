@@ -124,7 +124,7 @@ U4c1, U4d, U4e, U4f, U4j and U4o are ready for integration. This reran the faile
 
 ## Integration through 89230c498
 
-The isolated u3-batch2 checkout holds c72a0e849. The last PC run ended at 22:06. Retest theme-check and the save and frame tests there after U-1 and U-2 release seat-app2. The app and pictures have no production changes since that run.
+Batch 2 was verified in isolation and submitted as 5fb6232af. The app and pictures have no production changes since the reviewed run.
 
 The group checkout includes v02 f54a433ae, U-2 d16c820ee and U1d with 46db645f8. Through 2091240f7 it combines U4c2, U4c3, U4g, U4h and U4i. Through fba6b70bb it adds U4k1, U4k2, U4l, U4m and U4n. Retained the shared controls, toolbar widths, net names, migration completion, zone renames, setup search and help, numeric units, grid persistence and layer edits. Compared setup with the inbox reference. All changed Rust files parsed and git diff --check passed. No integrated build yet.
 
@@ -134,10 +134,15 @@ At 5c2b51eb5 the changed files match both frame and spacing budgets in local sou
 
 Through 0b077c68b the group includes U1d cf7128187, v02 4771f8b3d with R0c and R0d, and U-2 3a3b685f1. Kept the fitted table alongside Syntax Help, the inert grid navigation with one footer, expanded analysis actions, all scene helpers, U2h placement and U2g progress with Discard. Retained the board chip width reserve, decoded router endpoints and U-2 library path fix. The 411 added or modified Rust files parsed at ebc1d8aab and the five changed Rust files parsed again after U-2. No bare truncations, spacing or file-size overruns in local scans. git diff --check passed. Updated inbox/U4l-with-OL-U1d.patch for the Preferences merge against d2e3ca14e. The root owns the extra import replay.
 
+## Integrated editor checks, 2026-12-13
+
+On December 13 U-2 released seat-app2 at 01:01 UTC. Merged 25eef41c2 including 78933dfc9 at e71992777. Kept the snapped via target in crosshair and hint, Gerber flip and clipping, narrow property labels, table fitting, simulator analysis and chooser footer. 89c1a9ae2 reserves space for block and unfold buttons. Root owns the two 3D repeat failures in u2-u5-16705 and u2-u5-23705. Keep the same GPU and probes.
+
+- b7a75ee82 passed cargo check --workspace --all-targets after six app errors and three outdated grid arrays. Fixed board minimum clearance and field formatting, paper size lookup, the inspector header, text and Gerber imports and the five-editor window state.
+- Reproduced the obsolete BOM newline in bom-before.log. Applied U4m-bom-with-U3c.patch at 471385be5. All four BOM tests passed, including the failed generator and clearing the failure on removal.
+- Under C:/kelvin-build/tmp-v02-seat-app2/u3-editors, first.log has all ten expected mutation failures and four passing BOM tests. Broke partial field selection, preset order, zone renaming, effective net class, atomic Gerber reload, hidden marker filtering, aspect warning, stored grid key, alternate binding comparison and stale folder rejection. second.log has two more expected failures for runtime grid reload and Undo after export. green.log passed 14/14 on restoration. The folder callback accepted the old directory on the mutation and preserved the new project on restoration. c954ff153 retains that regression guard.
+- focused.log ran 135 passed, one failed and nine ignored. Horizontal pitch was displayed in mm and stored in mils. The fixture typed 150 mm and expected 150 mils. Check 3.81 mm against the independent 150 mil expectation and break the conversion before the next run.
+
 ## Next
 
-On December 13 U-2 released seat-app2 at 01:01 UTC. Merged 25eef41c2 including 78933dfc9 at e71992777. Kept the snapped via target in crosshair and hint, Gerber flip and clipping, narrow property labels, table fitting, simulator analysis and chooser footer. 89c1a9ae2 reserves space for block and unfold buttons. Running the workspace check and original BOM test now. Notify root before releasing the slot. Root owns the two 3D repeat failures in u2-u5-16705 and u2-u5-23705. Keep the existing GPU and probes.
-
-For the later integrated turn, the private proof directory contains picker.rs and siblings.rs to append temporarily to shell/plugins/panel.rs and crates/plugins/src/tests.rs on the PC. They cover project switches, sibling collisions, source protection and placement copies. mutations.py has engine, first and second phases. Each matched its intended source once in --check mode. Restore the snapshot between phases. None has run on the PC yet. editor.sh in the same private folder contains workspace, theme, BOM, plugin, engine, first, second, green and focused commands. Stage the proof files only in the reserved PC scratch folder under u3-editors. Run each mutation phase in a fresh pc-sh snapshot, then inspect the failures and rerun green.
-
-Reproduce the U4m BOM failure before applying the inbox patch. Exercise U4n project switching and project and rules siblings. Apply the updated U4l-with-OL-U1d.patch when O-L lands. Run the package mutations, workspace and static gates, focused tests and scene lists from the ten records in a separate seat turn. Keep the empty job picker check and review Preferences with First run and Connect agents.
+Engine search mutations and panel sibling checks running. The private proof scripts live at O=$(git rev-parse --git-dir)/u3-proof. Use "$O/run" with pitch, focused, gates, check and scenes in separate clean snapshots for mutations. The scenes script selects the 237 named entries and four extra checks, adds small and dark captures to the priority lists and retains the gate probes. Inspect D:/kelvin/u3-editor-proof/screens. Apply inbox/U4l-with-OL-U1d.patch only once O-L lands. Notify root before releasing app2.
