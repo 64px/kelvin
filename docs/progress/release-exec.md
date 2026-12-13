@@ -2,6 +2,16 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 05:36 UTC · Integrated routing checks
+
+145 of 165 merged. U0a filter guard 4a2fcbfc4 and W3A dock cap 5eb2694df are on v02. No router stage approval. The owner, paid campaign and final release checks stay open. Keep follow-up cards 01 to 13 separate. Card 08 needs quiet timing. Do not run the paid campaign without the owner's approval.
+
+The combined candidate is in kelvin-wt/base. 8c90cbde1 includes the short labels, read-only fixtures and editor checks. The combined workspace check and twelve scans passed on bb1d61907, with 26 app passes and six ignored. Inspected all nine panels. On bb980a6cc intent and repair passed 24 with one ignored. See the six inspected setup views in studio/proofs-editor/dock-short-3eeacba44/setup. Both small views now show the panel and the four larger views are unchanged. Real preview latency still misses.
+
+Windows optimized 311c9f63b, shared machine. See ~/kelvin-build/release-exec/studio/route/vme-current.run.jsonl and vme-current.check.log. VME byte zero closed 3/9, including DQ3 and DQ4. The DDR row named ddr4_24 covers 22 nets and closed 6/22. Both fell short. No new KiCad errors, changed existing copper, overclaims or timeouts. The separate native OnAir Stop kept the board in 186.144 ms. This does not establish the MCP latency. The three-board quiet MCP run uses candidate 762ea9f50 and logs to studio/pc-contract-perf.log. Hold other PC seats until that run exits.
+
+R-2 through cc60ba7d9. Cut counts fell from 69 to 34 on StickHub and stayed at two on Sonde. Both miss 95%. No new DRC or thermal errors. R-1 through db57baa97 reconnected two Sonde gaps in two identical 0.5 mm moves. Four removals plus nine additions leave 93.84% by the package rule. The two 2 mm moves still refuse. The follow-up at 267f5568a in base combines e90835352 with the verified fill cache. Test it with the pending tuning-order and length-report regressions in studio/routing-join.sh after MCP timing. Do not count the proposed tuning fix until it reproduces the real 29.4286 mm miss.
+
 ## 2026-12-13 05:29 UTC · Scene check correction
 
 U0a follow-up on v02. The scene runner accepted an empty matrix selection. It now rejects missing and unmatched filters. Four negative cases and a six-image control passed on Windows. The control revealed that the expanded routing panel disappeared at 960 × 600. The W3A follow-up now caps expansion to leave 240 points of canvas. The old limit reproduced zero panel height. All 26 restored tests passed. Both small renders regained the controls. The four larger renders matched byte for byte. Still 145 of 165 merged. No routing stage signed off.
@@ -678,10 +688,10 @@ State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (acc
 | R0e | R-1 | Ember | M | 4 | merged | R-1 3 | done/R0e.md |
 | R0c | R-1 | Ember | L | 5 | merged | R-1 4 | done/R0c.md |
 | R1-S10a | R-1 | Sonnet | M | 8 | lane |  | done/R1-S10a.md at 755b23a40 |
-| R1-S10b | R-1 | Sonnet | M | 11 | lane | | done/R1-S10b.md at 59777e730, repair checks pending |
+| R1-S10b | R-1 | Sonnet | M | 11 | lane | | done/R1-S10b.md at e90835352, retest fewer edits |
 | R1-S10c | R-1 | Ember | M | 11 | lane |  | done/R1-S10c.md at 755b23a40 |
-| R1-S11a | R-1 | Ember | M | 12 | lane | | done/R1-S11a.md at 0c03fb83c, Stop above budget |
-| R1-S11b | R-1 | Astra | L | 13 | lane | | done/R1-S11b.md at 5f1901666, combined renders pending |
+| R1-S11a | R-1 | Ember | M | 12 | lane | | done/R1-S11a.md at 2684518ef, optimized timing pending |
+| R1-S11b | R-1 | Astra | L | 13 | lane | | done/R1-S11b.md at 8c90cbde1, preview latency open |
 | R1-S2a | R-2 | Sonnet | L | 1 | merged | R-2 1 | done/R1-S2a.md |
 | R1-S1d | R-2 | Ember | S | 2 | merged | R-2 1 | done/R1-S1d.md |
 | R1-S2b | R-2 | Sonnet | M | 2 | merged | R-2 1 | done/R1-S2b.md |
@@ -693,11 +703,11 @@ State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (acc
 | R1-S1c | R-2 | Sonnet | L | 6 | lane | R-2 5 held | done/R1-S1c.md at 19ac09384 |
 | R1-S3a | R-2 | Sonnet | M | 7 | lane | R-2 5 held | done/R1-S3a.md at 19ac09384 |
 | R1-S4a | R-2 | Sonnet | L | 7 | lane |  | done/R1-S4a.md at 19ac09384 |
-| R1-S3b | R-2 | Sonnet | M | 8 | lane |  | done/R1-S3b.md at 19ac09384 |
+| R1-S3b | R-2 | Sonnet | M | 8 | lane |  | done/R1-S3b.md at cc60ba7d9 |
 | R1-S4b | R-2 | Ember | M | 8 | lane |  | done/R1-S4b.md at 19ac09384 |
 | R1-S3c | R-2 | Sonnet | M | 9 | lane |  | done/R1-S3c.md at 19ac09384 |
 | R1-X1 | R-2 | Sonnet | S | 9 | lane |  | done/R1-X1.md at 7d053cb88 |
-| R1-S5a | R-2 | Sonnet | L | 10 | lane |  | done/R1-S5a.md at 19ac09384 |
-| R1-S5b | R-2 | Ember | M | 11 | lane |  | done/R1-S5b.md at 19ac09384 |
+| R1-S5a | R-2 | Sonnet | L | 10 | lane |  | done/R1-S5a.md at cc60ba7d9 |
+| R1-S5b | R-2 | Ember | M | 11 | lane |  | done/R1-S5b.md at cc60ba7d9 |
 | R1-S9a | R-2 | Sonnet | L | 11 | lane |  | done/R1-S9a.md at 19ac09384 |
 | R1-S9b | R-2 | Ember | M | 12 | lane |  | done/R1-S9b.md at 19ac09384 |
