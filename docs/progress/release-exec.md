@@ -2,6 +2,10 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 07:56 UTC · Via chooser
+
+145/165 merged. W4B follow-up 747f5c678 hides the placement hint while selecting a net. The scene contract failed against the old app and passed on the new one. Both app tests and seven scans passed. See done/W4B.md. A Windows perf build is measuring the first displayed copper under the Rune runtime. The Card 08 idle check stopped before timing because another seat opened.
+
 ## 2026-12-13 07:51 UTC · Scene failures and field speed
 
 145/165 merged. U0a follow-up 2ca095606 rejects late renderer failures and stale output. Windows reproduced three false passes, rejected them after the change, then passed the genuine pair, three scene tests and six scans. Five separate repetitions per scene passed for Preferences and draw-via-nets. See done/U0a.md. The original Windows faults remain unexplained.
