@@ -2,6 +2,26 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 · 00:02 UTC · Release gate corrections and pending R0c proof
+
+104 of 165 packages merged. R0c remains in the base checkout. All 13 autoroute scenes rendered and passed their probes. The review showed `/VPP{slash}MCLR` on screen. The staged fix decodes labels and search text while keeping the raw names for commands. It also explains when a run allowed shoving instead of claiming tracks moved. Rerender the affected scenes on seat-eng after A-1, then pass the seat to BATCH. R-1 has started R1-S10a using `4406ec001` on its own branch.
+
+The Linux release script used to accept a crash with the expected simulator warning, an unconfirmed missing simulator, unresolved libraries, glibc newer than 2.35 and failed symbol inspection. It now rejects all five. All ten shell controls passed, including the documented Linux simulator exception. See `~/kelvin-build/release-exec/linux-proof/`. This is script evidence. G6 still needs actual packages. G2 accounts for six additional ignored SQL Server tests from two macro expansions, reconciling 272 ignored tests on Windows.
+
+The workspace suite at `9252ab8a6` finished with 4,505 passed, one failure and 272 ignored. On all three board views, the split menu offered “Swap the two sides of the split” and the palette expected “Swap Sides”. The focused rerun on the corrected candidate passed. The fixed G2 inventory matches the Windows log for this tree by exact Rust test name, 222 of 222 including multiplicity. This checks discovery. G2 still has to execute those tests.
+
+The PC ran the combined R0c and W7 sources at snapshot `7dcad70a3`, tree `af4998b98`. Removing the hidden-dock guard let Enter start routing from a hidden panel. The new split regression caught that change. Restored runs passed 55 app and 266 engine tests with 5 and 21 ignored. Evidence is under `~/kelvin-build/release-exec/r0c-split/`. R0d covers baseline measurements only. Keep its release table open until stage B.
+
+R-2 batch 5 stays on hold. On the saved DDR4_24 case, 54 identical copper items measured 31.500013 mm with stripped zone fills and 35.672490 mm with the routed fills. KiCad measured 35.6725 mm against a 32 mm maximum. With regenerated fills the same test rejected the illegal route. Check the affected oracle rows before sign-off. Neon supplied guidance in `inbox/neon-router.md`. Count pair acceptance only after both conductors land. Compare the isolated stamp change at `6c1d269cd` with the existing geometry and result hashes before retaining it. No X1 decision yet.
+
+The initial intent gate failed on the unreviewed holdout labels at `f402e19b8`. The router identified 108 of 298 labelled pair conductors and 29 of 44 labelled bus signals with 130 bus predictions. Three false RF locks on kit_dev need correction. Keep the original results and thresholds. A hardware engineer still needs to check the labels.
+
+T-C corrected the custom-rule overwrite and duplicate stackup replies in `a1b747fd8`. Reintroducing each defect failed its tests. All 17 engine checks passed with the fixes. Complete the C4 and C5 evidence before group integration. See `inbox/R0c-TC/` for the three merge conflicts, including the duplicate of W7's keymap/import.rs under hotkeys.rs.
+
+The new build order has 13 independent implementations or measurement probes at `int/independent-1212` (`5bc1d5074`). They remain outside v02. The batch branch `t3/integrate-independent-cards` owns fixes, replay, route observations and measured parity. Use the BATCH inbox and the build-1212 alias on seat-eng after A-1. The 13 card records are in docs/progress/build-01.md through build-13.md on that branch. Keep cards 14 through 26 in their documented order after 0.2.0. No paid campaign, publish or external push.
+
+U-3 has combined the ten remaining editor packages locally at `5c2b51eb5`. Resume its pending implementation after U-2 releases seat-app2. U-2 has a parsed reference for the autoroute card and stage scenes in `inbox/R0c-U2/`. O-L has `inbox/O2b-release-intro.patch` for macOS and Windows. The script probe against its registry at `d434d0833` went from two missing intro scenes to zero. O-L applied it at `f767befe8`. Check the integrated package.
+
 ## 2026-12-12 · 23:32 UTC release-test discovery and G4
 
 At `f54a433ae`, L3 G2 requires the release runner, G4 requires both model comparisons, and G10 uses the one owner-approved campaign. The original G2 grep matched 282 lines on `270597329`, including fixture strings. Anchoring to Rust attributes gives 267, including 220 reserved for release. On W7 there are 266, including 222 reserved for release. Track interactive outcomes separately.
@@ -321,6 +341,7 @@ Since 2026-12-10 07:5x the orchestrator also runs `cargo test --workspace --no-f
 
 | Date | v02 head | check | cheap gates |
 | --- | --- | --- | --- |
+| 2026-12-12 23:38 full suite (seat-eng, exit 101) | 9252ab8a6 after W 7 | 4,505 passed, 1 failed, 272 ignored | Swap Sides failed menu parity on three views. Corrected and verified in the R0c candidate. |
 | 2026-12-12 16:49 full suite (seat-router, exit 0, no 77; the 16:23 try lost its ssh at 16:46 and was rerun) | a88102c63 (after W 5, A-3 3, A-3 4) | engine 2664, app 1104 + lib 9, ax 106, cli 77 + mcp 7, plugins 177, xtask 112, render 85, all other crates passed; 0 failed | first fully green suite of the release: the State size test passes since W 5 boxed Ui.inspect |
 | 2026-12-12 15:37 full suite (seat-router, exit 0, no 77) | 48a9bb13d (after T-C 8, R-1 3, T-C 9) | engine 2664, app 1090 passed 1 failed, ax 103, cli 76 + mcp 5, plugins 159, xtask 112, render 85, all other crates passed | app: stack_tests State size only (O-L's batch 3 pending) |
 | 2026-12-12 14:03 full suite (seat-app1, pc-sh with seat checks, exit 0, no 77) | 2f364c856 (after A-1 5, T-C 7) | engine 2653, app 1079 passed 1 failed, ax 99, cli 76 + mcp 5, plugins 157, xtask 112, render 85, all other crates passed | app: stack_tests State size only (O-L's fix being verified). A-1 5 and T-C 7 clean |
@@ -485,7 +506,7 @@ State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (acc
 | R0d | R-1 | Ember | S | 4 | lane | | done/R0d.md at 6f53d2dae, stage B pending |
 | R0e | R-1 | Ember | M | 4 | merged | R-1 3 | done/R0e.md |
 | R0c | R-1 | Ember | L | 5 | lane | | |
-| R1-S10a | R-1 | Sonnet | M | 8 | todo | | |
+| R1-S10a | R-1 | Sonnet | M | 8 | lane | | |
 | R1-S10b | R-1 | Sonnet | M | 11 | todo | | |
 | R1-S10c | R-1 | Ember | M | 11 | todo | | |
 | R1-S11a | R-1 | Ember | M | 12 | todo | | |
