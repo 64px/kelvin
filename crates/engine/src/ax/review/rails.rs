@@ -38,8 +38,7 @@ fn power_symbols(design: &Design) -> HashMap<String, bool> {
                 continue;
             }
             let Some(value) = symbol.fields.iter().find(|field| field.id == FieldId::Value).map(|field| field.text.text.clone()) else { continue };
-            let item = symbol.lib_id.item_name.to_ascii_uppercase();
-            let ground = GROUND_SYMBOL_WORDS.iter().any(|word| item.contains(word)) || ground_named(&value);
+            let ground = Rails::symbol_ground(&symbol.lib_id.item_name, &value);
             found.insert(value, ground);
         }
     }
@@ -91,6 +90,11 @@ pub struct Rails {
 }
 
 impl Rails {
+    pub(crate) fn symbol_ground(item: &str, value: &str) -> bool {
+        let item = item.to_ascii_uppercase();
+        GROUND_SYMBOL_WORDS.iter().any(|word| item.contains(word)) || ground_named(value)
+    }
+
     pub fn of(design: &Design, board: &Board) -> Rails {
         let symbols = power_symbols(design);
         let mut feeders = vec![false; board.nets.len()];

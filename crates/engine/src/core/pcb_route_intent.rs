@@ -112,6 +112,7 @@ impl DesignIntent {
         }
         let board = design.pcb();
         let mut rails = Rails::of(design, board);
+        evidence::local_power(design, board, &mut rails);
         let parts = Parts::of(design, &Names::for_design(design), board);
         let mut nets = evidence::infer(design, inputs, board, &rails, &parts);
         let overridden = merge::apply(board, &mut nets, args.opt_json("intent_overrides"))?;

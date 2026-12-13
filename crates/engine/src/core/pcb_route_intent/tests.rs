@@ -358,3 +358,37 @@ fn three_numbered_lines_need_the_same_two_footprints_to_form_a_bus() {
         assert_eq!(row["role"], if name.starts_with('D') { "high_speed_bus" } else { "signal" }, "{name}");
     }
 }
+
+#[test]
+fn local_power_symbol_only_supplies_its_child_sheet_net() {
+    let dir = crate::test_ref::scratch("intent-local-power");
+    let root = dir.join("drivers.kicad_sch");
+    std::fs::write(&root, r#"(kicad_sch (version 20260306) (generator "eeschema")
+        (uuid "746f5742-ce3c-46e4-ab77-e2b0fd446c7e") (lib_symbols)
+        (sheet (at 120 90) (size 30 30) (uuid "00000000-0000-4000-8000-000000000400")
+            (property "Sheetname" "child" (at 120 89 0))
+            (property "Sheetfile" "child.kicad_sch" (at 120 121 0))
+            (instances (project "drivers" (path "/746f5742-ce3c-46e4-ab77-e2b0fd446c7e" (page "2")))))
+        (sheet_instances (path "/" (page "1"))))"#).unwrap();
+    std::fs::write(dir.join("child.kicad_sch"), r##"(kicad_sch (version 20260306) (generator "eeschema")
+        (uuid "00000000-0000-4000-8000-000000000500")
+        (lib_symbols (symbol "L_PWR" (power local)
+            (property "Reference" "#PWR" (at 0 0 0)) (property "Value" "L_PWR" (at 0 0 0))
+            (symbol "L_PWR_1_1" (pin power_in line (at 0 0 0) (length 0) (name "P") (number "1")))))
+        (symbol (lib_id "L_PWR") (at 110 100 0) (unit 1) (uuid "00000000-0000-4000-8000-000000000002")
+            (property "Reference" "#PWR2" (at 110 98 0)) (property "Value" "L_PWR" (at 110 102 0))
+            (pin "1" (uuid "00000000-0000-4000-8000-000000000102"))
+            (instances (project "drivers" (path "/746f5742-ce3c-46e4-ab77-e2b0fd446c7e/00000000-0000-4000-8000-000000000400"
+                (reference "#PWR2") (unit 1)))))
+        (wire (pts (xy 100 100) (xy 110 100)) (stroke (width 0) (type default)) (uuid "00000000-0000-4000-8000-000000000003")))"##).unwrap();
+    let mut engine = board("local-power", &part(1, "J1", 100, &[("/child/L_PWR", "passive"), ("/L_PWR", "passive")]));
+    engine.design.schematic = Some(crate::sch::eeschema_helpers::load_schematic(&root).unwrap().schematic);
+    std::fs::remove_dir_all(dir).unwrap();
+    let result = engine.query("board.autoroute_intent", &json!({"only_non_signal":false})).unwrap();
+    let rows = &result["nets"];
+    assert_eq!(rows[0]["net"], "/L_PWR");
+    assert_eq!(rows[0]["role"], "signal");
+    assert_eq!(rows[1]["net"], "/child/L_PWR");
+    assert_eq!(rows[1]["role"], "power");
+    assert_eq!(rows[1]["evidence"][0]["source"], "sch_power_symbol");
+}

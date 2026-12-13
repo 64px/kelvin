@@ -42,6 +42,37 @@ fn family(net: &str) -> Option<&str> {
     (net != prefix && !leaf.is_empty() && leaf.bytes().all(|b| b.is_ascii_alphabetic() || b == b'_')).then_some(prefix)
 }
 
+pub(super) fn local_power(design: &Design, board: &Board, rails: &mut Rails) {
+    use crate::sch::{connectivity::design::Design as Resolver, lib_symbol::PowerKind};
+
+    let Some(schematic) = &design.schematic else { return };
+    if !schematic.screens.iter().any(|s| s.screen.lib_symbols.values().any(|lib| lib.power == PowerKind::Local)) {
+        return;
+    }
+    let resolver = Resolver::new(schematic, Vec::new(), design.text_vars.clone());
+    let graph = crate::core::sch_connection::recalculate(design, &resolver);
+    for ((name, _), groups) in graph.net_map.iter() {
+        for &sg in groups {
+            let group = &graph.subgraphs[sg];
+            for &id in &group.items {
+                let item = graph.item(id);
+                if !item.pin.as_ref().is_some_and(|pin| pin.is_local_power()) {
+                    continue;
+                }
+                let symbol = resolver.symbol(item.screen, item.index);
+                if symbol.lib_id.item_name.eq_ignore_ascii_case("PWR_FLAG") || name.is_empty() || rails.symbols.contains_key(name) {
+                    continue;
+                }
+                let Some(net) = board.find_net_by_name(name).filter(|&net| net > 0) else { continue };
+                let value = resolver.symbol_value(item.screen, symbol, group.sheet);
+                let ground = Rails::symbol_ground(&symbol.lib_id.item_name, &value);
+                rails.symbols.insert(name.clone(), ground);
+                rails.of[net as usize] = if ground { Rail::Ground } else { Rail::Power(volts_of(&value)) };
+            }
+        }
+    }
+}
+
 fn mains(design: &Design) -> BTreeMap<String, f64> {
     use crate::sch::{field::FieldId, lib_symbol::PowerKind, screen::SchItem};
     let mut rated = BTreeMap::<String, f64>::new();
