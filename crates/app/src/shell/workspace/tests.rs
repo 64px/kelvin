@@ -894,3 +894,57 @@ fn a_press_in_the_3d_half_takes_focus_and_keeps_the_selection() {
         assert!(s.tools.active.is_none());
     });
 }
+
+#[test]
+fn a_parked_jobset_holds_quit_and_a_failed_save_keeps_the_tab_and_edits() {
+    use crate::project_manager::jobset;
+    use crate::shell::confirm::{self, Reply, answer};
+
+    let (mut s, _, second) = two_projects("jobset-quit");
+    let file = second.with_file_name("release.kicad_jobset");
+    jobset::create(&mut s, &file);
+    jobset::add(&mut s, "pcb_drc");
+    assert!(super::super::hud::unsaved(&s) && super::super::leaving::holds(&s));
+    assert!(activate(&mut s, 0));
+    assert!(!s.unsaved_work() && tabs(&s)[1].unsaved && holds(&s));
+    ask_before_quit(&mut s, |_| panic!("quit without saving the jobset"));
+    assert_eq!(s.workspace.active(), 1);
+    assert_eq!(confirm::shown_texts(&s).unwrap().message, "Save changes to \"release.kicad_jobset\" before closing?");
+    answer(&mut s, Reply::Cancel);
+    let original = std::fs::read(&file).unwrap();
+    s.manager.editor.as_mut().unwrap().path = file.parent().unwrap().to_owned();
+    close_active(&mut s);
+    answer(&mut s, Reply::Yes);
+    assert_eq!(tabs(&s).len(), 2);
+    assert!(s.unsaved_work());
+    assert_eq!(std::fs::read(&file).unwrap(), original);
+    s.manager.editor.as_mut().unwrap().path = file.clone();
+    close_active(&mut s);
+    answer(&mut s, Reply::Yes);
+    assert_eq!(tabs(&s).len(), 1);
+    let saved = kelvin_engine::jobs::jobset::Jobset::parse(&std::fs::read_to_string(file).unwrap()).unwrap();
+    assert_eq!(saved.jobs[0].job_type, "pcb_drc");
+}
+
+#[test]
+fn saving_the_board_still_asks_about_the_jobset_before_replacement() {
+    use crate::project_manager::jobset;
+    use crate::shell::confirm::{self, Reply, answer};
+
+    let (mut s, _, second) = two_projects("jobset-replace");
+    let file = second.with_file_name("assembly.kicad_jobset");
+    jobset::create(&mut s, &file);
+    let original = std::fs::read(&file).unwrap();
+    jobset::add(&mut s, "pcb_drc");
+    delete_first_footprint(&mut s);
+    s.before_leaving_the_project(|_| panic!("cancel must keep the project"));
+    answer(&mut s, Reply::Yes);
+    assert_eq!(confirm::shown_texts(&s).unwrap().message, "Save changes to \"assembly.kicad_jobset\" before closing?");
+    answer(&mut s, Reply::Cancel);
+    assert!(!s.unsaved_project() && s.unsaved_work());
+    assert_eq!(s.manager.editor.as_ref().unwrap().jobset.jobs[0].job_type, "pcb_drc");
+    close_active(&mut s);
+    answer(&mut s, Reply::No);
+    assert_eq!(tabs(&s).len(), 1);
+    assert_eq!(std::fs::read(file).unwrap(), original);
+}

@@ -22,6 +22,7 @@ pub struct Editor {
     pub path: PathBuf,
     pub jobset: Jobset,
     saved: String,
+    dirty: bool,
     pub adding: bool,
     pub adding_destination: bool,
     pub error: Option<String>,
@@ -52,7 +53,7 @@ fn parse_like(original: &Value, text: &str) -> Result<Value, String> {
 
 impl Editor {
     pub fn dirty(&self) -> bool {
-        self.jobset.to_text() != self.saved
+        self.dirty
     }
 }
 
@@ -118,7 +119,7 @@ fn load(s: &mut State, path: &Path) {
 
 fn show_jobset(s: &mut State, path: &Path, jobset: Jobset) {
     let saved = jobset.to_text();
-    s.manager.editor = Some(Box::new(Editor { path: path.to_path_buf(), jobset, saved, adding: false, adding_destination: false, error: None, selected: None, options: Vec::new(), log: None }));
+    s.manager.editor = Some(Box::new(Editor { path: path.to_path_buf(), jobset, saved, dirty: false, adding: false, adding_destination: false, error: None, selected: None, options: Vec::new(), log: None }));
     s.manager.pane = Pane::Jobset;
 }
 
@@ -133,12 +134,20 @@ fn edit(s: &mut State, change: impl FnOnce(&mut Editor)) {
     }
 }
 
+fn edit_jobset(s: &mut State, change: impl FnOnce(&mut Editor)) {
+    edit(s, |editor| {
+        change(editor);
+        editor.dirty = editor.jobset.to_text() != editor.saved;
+    });
+}
+
 pub fn save(s: &mut State) -> bool {
     let Some(editor) = s.manager.editor.as_mut() else { return false };
     let text = editor.jobset.to_text();
     match kelvin_engine::atomic_file::write(&editor.path, text.as_bytes()) {
         Ok(()) => {
             editor.saved = text;
+            editor.dirty = false;
             editor.error = None;
             true
         }
@@ -151,7 +160,7 @@ pub fn save(s: &mut State) -> bool {
 }
 
 pub(crate) fn add(s: &mut State, job_type: &'static str) {
-    edit(s, |editor| {
+    edit_jobset(s, |editor| {
         if let Some(job) = Job::create(job_type) {
             editor.jobset.jobs.push(JobsetJob { id: Kiid::random().to_string(), job_type: job_type.to_owned(), description: String::new(), job });
         }
@@ -160,7 +169,7 @@ pub(crate) fn add(s: &mut State, job_type: &'static str) {
 }
 
 pub(crate) fn store_destination(s: &mut State, index: Option<usize>, destination: kelvin_engine::jobs::jobset::JobsetDestination) {
-    edit(s, |editor| {
+    edit_jobset(s, |editor| {
         editor.adding_destination = false;
         match index.filter(|at| *at < editor.jobset.destinations.len()) {
             Some(at) => editor.jobset.destinations[at] = destination,
@@ -170,7 +179,7 @@ pub(crate) fn store_destination(s: &mut State, index: Option<usize>, destination
 }
 
 pub(crate) fn remove_destination(s: &mut State, index: usize) {
-    edit(s, |editor| {
+    edit_jobset(s, |editor| {
         if index < editor.jobset.destinations.len() {
             editor.jobset.destinations.remove(index);
         }
@@ -178,10 +187,10 @@ pub(crate) fn remove_destination(s: &mut State, index: usize) {
 }
 
 pub(crate) fn refresh_options(s: &mut State, index: usize) {
-    if let Some(editor) = s.manager.editor.as_mut() {
+    edit_jobset(s, |editor| {
         editor.selected = None;
         editor.options.clear();
-    }
+    });
     select(s, index);
 }
 
@@ -224,7 +233,7 @@ pub(crate) fn select(s: &mut State, index: usize) {
 }
 
 fn change(s: &mut State, k: usize, toggled: bool) {
-    edit(s, |editor| {
+    edit_jobset(s, |editor| {
         let Some(field) = editor.options.get(k) else { return };
         let value = if toggled { Ok(Value::Bool(!field.value.as_bool().unwrap_or(false))) } else { parse_like(&field.value, &field.edit.text) };
         match value {
@@ -235,11 +244,11 @@ fn change(s: &mut State, k: usize, toggled: bool) {
 }
 
 fn pick(s: &mut State, k: usize, value: Value) {
-    edit(s, |editor| commit(editor, k, value));
+    edit_jobset(s, |editor| commit(editor, k, value));
 }
 
 fn toggle_layer(s: &mut State, k: usize, name: &str) {
-    edit(s, |editor| {
+    edit_jobset(s, |editor| {
         let Some(field) = editor.options.get(k) else { return };
         let value = toggled_layers(&field.value, name);
         commit(editor, k, value);
@@ -311,7 +320,7 @@ pub(crate) fn job_setting(s: &State, job: usize, key: &str) -> Value {
 }
 
 pub(crate) fn remove(s: &mut State, index: usize) {
-    edit(s, |editor| {
+    edit_jobset(s, |editor| {
         editor.selected = None;
         editor.options.clear();
         let id = editor.jobset.jobs.remove(index).id;
@@ -322,7 +331,7 @@ pub(crate) fn remove(s: &mut State, index: usize) {
 }
 
 pub(crate) fn shift(s: &mut State, index: usize, by: isize) {
-    edit(s, |editor| {
+    edit_jobset(s, |editor| {
         let to = index.saturating_add_signed(by);
         if to < editor.jobset.jobs.len() {
             editor.jobset.jobs.swap(index, to);

@@ -115,7 +115,7 @@ pub struct Manager {
     Window pub prompt: Option<Prompt>,
     Window jobs: Option<jobs::Run>,
     Window pub run_logs: Vec<(PathBuf, kelvin_ax::cli::jobset_run::DestinationRunLog)>,
-    Window pub editor: Option<Box<jobset::Editor>>,
+    Tab pub editor: Option<Box<jobset::Editor>>,
     Window pub scene_dir: Option<crate::shell::scene_dir::SceneDir>,
     Window pub welcome: welcome::Welcome,
     Window editing: Vec<PathBuf>,

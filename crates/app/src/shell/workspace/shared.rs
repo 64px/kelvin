@@ -154,7 +154,7 @@ fn forget(s: &mut State) -> Vec<ChangedElsewhere> {
 
 fn save_before_reload(s: &mut State) -> bool {
     let marks = forget(s);
-    let saved = s.save_now() && !s.unsaved_work();
+    let saved = s.save_now() && !s.unsaved_project();
     if !saved {
         let active = s.workspace.active;
         if let Some(tab) = s.workspace.tabs.get_mut(active) {
