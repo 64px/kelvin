@@ -2,6 +2,10 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 11:06 UTC · Module pin evidence
+
+149/165 verified. The new S4a evidence fixed 28 missed CM5 pair ends. Development accuracy still fails. The power ordering and first repair-turn proposals failed actual board comparisons. Keep them out. See [router evidence](router-integration.md). Continue with the separate bus, silk, length and analog candidates. No paid run.
+
 ## 2026-12-13 10:54 UTC · Power junctions
 
 149/165 verified. All 13 partial router packages are in v02. L2, L3 and conditional A9b remain separate. Cards 01 to 13 and the retained launch fixes are integrated. The single paid benchmark still needs explicit approval after integration.

@@ -103,3 +103,10 @@ The all-target workspace check and 11 source checks passed on the same code. See
 - The second bus candidate corrected 171 development mismatches and added 23. Nine more predictions changed between wrong roles. Synthetic mismatches stayed at ten. No false hard constraints on either set. The development accuracy gate failed. The candidate remains outside v02. See route/intent2/.
 - VME Byte0 remained at 5/9 with the experimental retry and depth cost. DQ6 reached 29.900 mm. DQ7 was still 31.709 mm against a 30.500 mm maximum. See route/depth-check-239a0f5e5/. The release still uses its original order.
 - A single matched StickHub search-cache trial reduced search from 202.098 to 196.751 s and elapsed time from 369.224 to 356.138 s. Same board hash, 173,995,291 expansions, 103/128 connections and identical KiCad and quality results. Shared machine, no speed verdict or release change. See route/bias-profile.jsonl.
+
+## 13 December, identifying differential pairs
+
+- At 168322f33, two single-pad module nets can be a soft differential pair when both their names and their pin functions identify partners. Repeated pin functions on different nets are ambiguous. A name alone cannot trigger this change. The confidence stays at 0.75.
+- In route/pinfunc/, removing the pin check, making this evidence hard and allowing unmarked complements each broke the regression. The initial test missed a repeated function that retained its first net. Putting the possible mate first exposed the fault. All 25 tests then passed with the guards restored.
+- Compared with route/intentvar/, 28 CM5 pair ends now match, zero new development mismatches and no changes on synthetic boards. Development mismatches fell from 386 to 358. Across six boards in each split, false hard constraints remained zero. Development still failed its accuracy gate. No holdout data was used for this change.
+- The power-order trial failed to improve width. See done/R1-S5b.md. The first repair-turn candidate failed three of ten tests, including both 2 mm moves. The logs are in route/turn-test/. Neither candidate entered the release.
