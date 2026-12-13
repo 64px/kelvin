@@ -474,7 +474,7 @@ impl BoardDraw {
                 for &(item, emphasis) in &lit {
                     scene.set_emphasis(item, emphasis);
                 }
-                scene.scene.dim_normal = true;
+                scene.scene.dim_normal = shown.is_empty();
             }
             for layer in &layers {
                 match layer {
