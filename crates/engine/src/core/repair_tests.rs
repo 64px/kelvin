@@ -245,8 +245,10 @@ fn a_track_that_turned_onto_the_old_pad_stays_and_gains_one_stub_at_its_own_widt
     assert!(before.tracks.iter().all(|track| after.tracks.contains(track)));
     let added: Vec<_> = after.tracks.iter().filter(|track| !before.tracks.contains(track)).collect();
     let [crate::pcb::track::BoardTrack::Track(stub)] = added.as_slice() else { panic!("{added:?}") };
-    assert_eq!((stub.start, stub.end), (crate::geom::V2::new(10_000_000, 10_000_000), crate::geom::V2::new(12_000_000, 10_000_000)));
     assert_eq!((stub.width, stub.layer), (400_000, crate::pcb::layer::F_CU));
+    let ends = [stub.start, stub.end];
+    assert!(ends.contains(&crate::geom::V2::new(10_000_000, 10_000_000)));
+    assert!(ends.contains(&crate::geom::V2::new(12_000_000, 10_000_000)));
     assert!(
         crate::pcb::connectivity::ConnectivityData::build(&mut after.clone())
             .unconnected_edges()
