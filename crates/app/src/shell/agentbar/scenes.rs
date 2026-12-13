@@ -4,6 +4,7 @@ use kelvin_engine::core::{Author, Call, DocId, Transaction};
 use serde_json::json;
 
 use super::super::model::AgentMode;
+use super::super::workspace::sync;
 use super::super::{State, View};
 use super::agents::{Agent, Launch, Like, passed_env};
 use super::run::Process;
@@ -175,7 +176,7 @@ fn user_deletes_u2(s: &mut State) {
     }
 }
 
-fn tick_until(s: &mut State, done: impl Fn(&State) -> bool) {
+fn tick_until(s: &mut State, done: impl Fn(&mut State) -> bool) {
     let started = std::time::Instant::now();
     while !done(s) && started.elapsed().as_secs() < 30 {
         s.agent_events();
@@ -221,6 +222,11 @@ fn run(s: &mut State, stale: bool) {
     s.agent_status("Moved 12 footprints".into());
     if stale {
         user_deletes_u2(s);
+        sync::check_now(s);
+        tick_until(s, |s| {
+            sync::poll(s, s.ui.now);
+            !sync::checking(s)
+        });
     }
     tick_until(s, |s| s.agents.run_card.as_ref().is_some_and(|card| card.review.is_some()));
 }
