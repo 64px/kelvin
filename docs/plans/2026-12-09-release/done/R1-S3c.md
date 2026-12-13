@@ -21,3 +21,8 @@ fad90a7f7. The two new ledger rows require exact agreement and a p95 of at most 
 Run `xtask route-bench window --out-dir DIR` with a fresh directory and the same offline and private KiCad settings as other probes. Use the perf binary on a quiet machine for a speed verdict. The command runs the one engine test and writes run.jsonl for the stage B check. A second call refused the existing evidence file and left its bytes unchanged.
 
 The Windows debug trial matched 200/200 areas on Pic, Sonde, StickHub and One-Air-Max. It compared code, layer, position, item IDs and multiplicity. The next 50 One-Air-Max areas (10 mm square) included constructing the window each time. Two other seats were active. The stage check reported window.equal_full green and window.ms_p95 468.0518 ms indicative. Evidence in ~/kelvin-build/release-exec/studio/window-live-95d3f8523/run.jsonl. No speed sign-off.
+
+2026-12-13. Temporary timers over d4cac7f98 on shared Windows seat-app1, optimized engine, s3c.jdbvmK and studio/pc-area-timing.log. The timers were removed and the PC source diff was empty.
+10 mm AX area on One-Air-Max. Scene setup 19.000 ms, DRC 47.579 ms, cold filter 0.038 ms, cached filter 0.031 ms.
+VME. Scene setup 158.683 ms, DRC 1270.429 ms, cold filter 0.094 ms, cached filter 0.052 ms.
+The local property test passed all 200 comparisons. Of 50 separate 10 mm windows on One-Air-Max the 48th took 124.607 ms. Setup took 60.697 ms, crop 16.370 ms, checking 45.226 ms, filtering 0.010 ms and other work 2.304 ms in that sample. The quiet 100 ms gate remains open.
