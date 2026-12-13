@@ -127,11 +127,20 @@ pub fn waiting(s: &mut State) {
     proposed(s, calls, asked);
 }
 
+fn settle_board_check(s: &mut State) {
+    sync::check_now(s);
+    tick_until(s, |s| {
+        sync::poll(s, s.ui.now);
+        !sync::checking(s)
+    });
+}
+
 pub fn waiting_stale(s: &mut State) {
     waiting(s);
     tick_until(s, |s| s.agents.ghost.is_some());
     user_deletes_u2(s);
     tick_until(s, |s| s.agents.ghost.as_ref().is_some_and(|ghost| ghost.stale.is_some()));
+    settle_board_check(s);
 }
 
 pub fn added(s: &mut State) {
@@ -208,6 +217,7 @@ pub fn stale(s: &mut State) {
     tick_until(s, |s| s.agents.ghost.is_some());
     user_deletes_u2(s);
     tick_until(s, |s| s.agents.ghost.as_ref().is_some_and(|ghost| ghost.stale.is_some()));
+    settle_board_check(s);
 }
 
 pub fn presence_why(s: &mut State) {
@@ -237,11 +247,7 @@ fn run(s: &mut State, stale: bool) {
     s.agent_status("Moved 12 footprints".into());
     if stale {
         user_deletes_u2(s);
-        sync::check_now(s);
-        tick_until(s, |s| {
-            sync::poll(s, s.ui.now);
-            !sync::checking(s)
-        });
+        settle_board_check(s);
     }
     tick_until(s, |s| s.agents.run_card.as_ref().is_some_and(|card| card.review.is_some()));
 }
@@ -265,4 +271,5 @@ pub fn stale_before_the_ghost(s: &mut State) {
     s.agents.ghost = None;
     s.agents.ghost_job = None;
     tick_until(s, |s| s.agents.ghost.is_some());
+    settle_board_check(s);
 }

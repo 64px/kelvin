@@ -9,7 +9,7 @@ use kelvin_engine::settings::settings_manager::Platform;
 use super::boards::{self, Thumbs};
 use super::{Failure, FirstRun, Step, sample_agents};
 use crate::connect_agents::Agents;
-use crate::shell::{State, View};
+use crate::shell::State;
 
 const KELVIN: &str = "/Applications/Kelvin.app/Contents/MacOS/kelvin";
 const BOARDS: [(&str, &str); 3] = [("pic_programmer", "pic_programmer"), ("stickhub", "StickHub"), ("ecc83", "ecc83-pp")];
@@ -187,25 +187,17 @@ pub fn no_board(s: &mut State) {
     at(s, Step::Boards);
 }
 
-fn after_open(s: &mut State, ai: bool) {
-    kicad(s);
-    let (name, detail) = {
-        let open = s.first_run.as_mut().expect("open");
-        open.step = Step::Boards;
-        if ai {
-            open.added = 3;
-        } else {
-            open.ai = false;
-        }
-        (open.board().expect("a board").name.clone(), if ai { "Kelvin added to 3 agents".to_owned() } else { "AI is off".to_owned() })
-    };
-    let _open = s.first_run.take().expect("open");
+fn open_demo(s: &mut State) {
+    let project = Path::new(crate::test_ref::demo_for("first-run", "pic_programmer/pic_programmer.kicad_pro"));
+    let opened = crate::shell::open::open(project, s.look(), None).expect("the first-run scene opens the demo board");
+    s.install(opened);
     s.manager.shown = false;
-    s.opening = crate::shell::open::Opening::Ready;
-    let [_, _, width, height] = crate::shell::frame::Frame::of(s, s.ui.window_size).free();
-    s.canvases[crate::shell::BOARD].set_viewport([f64::from(width), f64::from(height)]);
-    s.fit(View::Board, false);
-    s.say(crate::shell::feedback::Kind::Info, format!("{name} opened"), detail);
+}
+
+fn after_open(s: &mut State, ai: bool) {
+    open_demo(s);
+    let detail = if ai { "Kelvin added to 3 agents" } else { "AI is off" };
+    s.say(crate::shell::feedback::Kind::Info, "pic_programmer opened", detail);
 }
 
 pub fn opened(s: &mut State) {
@@ -217,10 +209,7 @@ pub fn opened_no_ai(s: &mut State) {
 }
 
 pub fn opened_receipt(s: &mut State) {
-    let project = Path::new(crate::test_ref::demo_for("first-run", "pic_programmer/pic_programmer.kicad_pro"));
-    let opened = crate::shell::open::open(project, s.look(), None).expect("the receipt scene opens the demo board");
-    s.install(opened);
-    s.manager.shown = false;
+    open_demo(s);
     let (_, board) = s.engine.as_ref().unwrap().design().board.as_ref().unwrap();
     let (footprints, layers) = (board.footprints.len(), board.copper_layer_count);
     crate::receipt::opened(s, "pic_programmer", 380, footprints, layers, Some(("KiCad 10.0".to_owned(), 3, false)));

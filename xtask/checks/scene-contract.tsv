@@ -634,8 +634,10 @@ first-run-2-replaces-entry	grade	skip onboarding
 first-run-3-no-board	design	none
 first-run-3-no-board	grade	skip onboarding
 first-run-opened	design	none
+first-run-opened	shows	pic_programmer, switch project	The project switcher names the board in the receipt.
 first-run-opened	grade	skip onboarding
 first-run-opened-no-ai	design	none
+first-run-opened-no-ai	shows	pic_programmer, switch project	The project switcher names the board in the receipt.
 first-run-opened-no-ai	grade	skip onboarding
 first-run-none	design	none
 first-run-none	grade	skip onboarding
@@ -743,3 +745,5 @@ welcome-newer-kicad	design	none	The scene supplies its own project or has none.
 preferences-agents	design	none	The scene supplies its own project or has none.
 ai-off-preferences	design	none	The scene supplies its own project or has none.
 ai-turn-off-confirm	design	none	The scene supplies its own project or has none.
+agent-bar-no-project	design	none	The agent bar has no board to work on.
+agent-bar-no-project	shows	Open a project first	The bar explains why a prompt cannot be sent.

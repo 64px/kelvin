@@ -140,7 +140,8 @@ pub fn proposal(s: &State, p: &Proposal, width: f32) -> El {
             commands = commands.child(text(finding.clone()).key(format!("proposal-risk-{index}")).font(ty::LABEL).color(c.ink).wrap());
         }
     }
-    let lines = if s.agent_bar.open && super::agentbar::waiting(s) { 4 } else { LINES_SHOWN };
+    let answers_in_bar = s.agent_bar.open && super::agentbar::waiting(s);
+    let lines = if answers_in_bar { 4 } else { LINES_SHOWN };
     if status.is_some() || proposal_lines(p) > lines {
         commands = commands.max_h(LINE_H * lines as f32).scroll(ScrollSpec { stick_bottom: false })
             .scroll_edge_fade(LINE_H).focusable(true).role("region").label("Proposed changes and new violations");
@@ -151,7 +152,7 @@ pub fn proposal(s: &State, p: &Proposal, width: f32) -> El {
         .on_layout(|s: &mut State, [_, y, _, height]| s.agent_bar.card_bottom = Some(y + height))
         .padding(4.0)
         .transition(motion::rise(motion::MODERATE, motion::MODERATE_EXIT, -6.0))
-        .role("dialog")
+        .role(if answers_in_bar { "region" } else { "dialog" })
         .label(format!("Proposal from {}", p.author))
         .child(
             col().px(12.0)
@@ -164,7 +165,7 @@ pub fn proposal(s: &State, p: &Proposal, width: f32) -> El {
                 .children(status.map(|words| text(words).key("proposal-status").font(ty::LABEL_STRONG).color(c.ink).wrap())),
         )
         .child(commands.mx(8.0))
-        .children((!s.agent_bar.open || !super::agentbar::waiting(s)).then(|| answers(s)))
+        .children((!answers_in_bar).then(|| answers(s)))
 }
 
 pub(super) fn proposal_card(s: &State, frame: &super::frame::Frame) -> Option<El> {
