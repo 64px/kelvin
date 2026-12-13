@@ -19,8 +19,7 @@ Found, not fixed (for R1-S5a):
 - vme.byte0 /DDR4-PS.DQ0 is reported routed, and the check of the saved board says 33.9 mm against a 30.5 mm maximum. The check inside the run gives no maximum breach for the same copper.
 - "the route would cut a zone off" does not see a board via that loses its connection on one layer when the pour pulls back from a new track. thor has one such via after the run (net +3V3 at 122.8, 92.8 mm); the untouched-tree baseline had one too.
 - thor.bga32: 12 of 32 fail with "would cut a zone off".
-Tests added: the four above, each seen failing: yes
-Scenes rendered and judged: none
+Tests added: the four above, each seen failing: yes Scenes rendered and judged: none
 Deviations from the package: step 3: the rule's size replaces the router's own size only where the rule reader's answer differs from its answer at the start (track) or with no position (via), and only on a board with a size rule, so a board without one gets the same copper by construction.
 Deviations from the package: step 6: no new via setter; the custom size choice is used per via, and the board-minimum lift is off for a via whose size the rule area set.
 Deviations from the package: the tests are in route_field_tests.rs, not a new file (core/mod.rs is at the size limit). The same-copper proof is the hash line, not a unit test.

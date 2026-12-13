@@ -60,13 +60,23 @@ fn discarding_a_job_cancels_the_reporters_that_its_checks_hold() {
 
 #[test]
 fn the_job_reports_its_phases_in_order() {
-    let (mut engine, _) = zone_board("report-phases", (110.0, 112.0), &[]);
-    let job = Job::default();
-    let output = run_with(&mut engine, json!({ "nets": ["A"], "vias": false }), &job);
-    assert_eq!(output["routed"], 0, "{output}");
-    let phases: Vec<Phase> = job.history().iter().map(|&(phase, _)| phase).collect();
-    let [Phase::Reading, Phase::Routing, Phase::Checking, between @ .., Phase::Finishing] = phases.as_slice() else { panic!("{phases:?}") };
-    assert!(!between.is_empty() && between.chunks(2).all(|pair| pair == [Phase::RoutingAgain, Phase::Checking]), "{phases:?}");
+    use super::route_safety_tests::pad;
+    use Phase::{Checking, Finishing, Reading, Routing, RoutingAgain};
+
+    let later = [pad(5, (101.0, 97.0), "B"), pad(6, (108.0, 108.5), "B")];
+    for (name, end, extra, nets, routed, expected) in [
+        ("report-phases", 112.0, &[][..], json!(["A"]), 0, &[Reading, Routing, Checking, RoutingAgain, Finishing][..]),
+        ("report-recheck", 111.0, &later[..], json!(["A", "B"]), 1, &[Reading, Routing, Checking, RoutingAgain, Checking, Finishing][..]),
+    ] {
+        let (mut engine, _) = zone_board(name, (110.0, end), extra);
+        let mut job = Job::default();
+        job.stop_at_checkpoint = Some(8);
+        let output = run_with(&mut engine, json!({ "nets": nets, "vias": false }), &job);
+        assert_eq!(output["routed"], routed, "{output}");
+        assert_eq!(output["failed"][0]["net"], "A", "{output}");
+        let phases: Vec<Phase> = job.history().iter().map(|&(phase, _)| phase).collect();
+        assert_eq!(phases.as_slice(), expected, "{name}: {output}");
+    }
 }
 
 #[test]

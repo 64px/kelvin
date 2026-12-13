@@ -36,7 +36,7 @@ const BOARDS: [&str; 10] = [
 
 const PLACEMENT: [&str; 9] = ["AllowedItems", "Clearance", "DrilledHolesColocated", "DrilledHolesTooClose", "EdgeClearance", "HoleClearance", "ShortingItems", "SoldermaskBridge", "TracksCrossing"];
 
-fn pad(index: u32, at: (f64, f64), net: &str) -> String {
+pub(super) fn pad(index: u32, at: (f64, f64), net: &str) -> String {
     format!(
         "(footprint \"P\" (layer \"F.Cu\") (uuid \"eeeeeeee-0000-4000-8000-0000000001{index:02}\") (at {} {}) \
          (pad \"1\" smd rect (at 0 0) (size 1 1) (layers \"F.Cu\") (net \"{net}\") (uuid \"eeeeeeee-0000-4000-8000-0000000002{index:02}\"))) ",
