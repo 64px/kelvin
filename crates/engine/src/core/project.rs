@@ -404,3 +404,28 @@ fn lock(args: &Args) -> Result<Value, CommandError> {
     let owner: Option<Value> = std::fs::read_to_string(&path).ok().map(|text| serde_json::from_str(&text).unwrap_or(Value::Null));
     Ok(json!({ "lock_file": path, "exists": path.is_file(), "owner": owner }))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_template_cannot_overwrite_a_nested_worksheet_that_keeps_its_name_without_approval() {
+        let dir = crate::test_ref::scratch("template-worksheet");
+        let template = dir.join("mine");
+        let file = dir.join("board.kicad_pro");
+        let sheet = dir.join("sheets/mine.kicad_wks");
+        for folder in [template.join("meta"), template.join("sheets"), dir.join("sheets")] {
+            std::fs::create_dir_all(folder).unwrap();
+        }
+        std::fs::write(template.join("meta/info.html"), "<html><head><title>Mine</title></head></html>").unwrap();
+        std::fs::write(template.join("mine.kicad_pro"), "{}\n").unwrap();
+        std::fs::write(template.join("sheets/mine.kicad_wks"), "template").unwrap();
+        std::fs::write(&sheet, "user worksheet").unwrap();
+        let result = project_op("project.from_template", &json!({ "template": template, "path": file, "overwrite": false }));
+        assert_eq!(std::fs::read_to_string(&sheet).unwrap(), "user worksheet");
+        assert!(!file.exists());
+        assert!(matches!(result, Err(CommandError::Refused(message)) if message.contains("mine.kicad_wks")));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}

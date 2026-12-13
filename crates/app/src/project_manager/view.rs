@@ -257,9 +257,11 @@ fn prompt_card(s: &State, p: &Prompt) -> El {
                 }),
             ],
         ),
-        Prompt::Overwrite { files, .. } => (
+        Prompt::Overwrite { project, files } => (
             "Confirm".into(),
-            format!("Similar files already exist in the destination folder.\n\nOverwriting files:\n{}", files.join("\n")),
+            format!("Create {}?\n\nFiles to overwrite\n{}", project.display(), files.iter().map(|file| {
+                project.parent().and_then(|dir| file.strip_prefix(dir).ok()).unwrap_or(file).display().to_string()
+            }).collect::<Vec<_>>().join("\n")),
             vec![
                 crate::shell::chrome::button(&s.theme.kit, "prompt-cancel", "Cancel", Weight::Primary).default_button().on_press(|s: &mut State| s.manager.prompt = None),
                 crate::shell::chrome::button(&s.theme.kit, "prompt-overwrite", &format!("Overwrite {} {}", files.len(), if files.len() == 1 { "file" } else { "files" }), Weight::Danger).on_press(|s: &mut State| super::new::create(s, true)),

@@ -216,3 +216,29 @@ fn creating_from_a_user_template_never_sets_the_fab_rules() {
     assert_eq!(settings.track_min_width, 200_000);
     assert!(choice::read(&engine.project.as_ref().unwrap().file).is_none());
 }
+
+#[test]
+fn overwrite_approval_does_not_cover_a_file_created_while_the_worker_was_queued() {
+    let scratch = Scratch::new("template-overwrite");
+    scratch.file("templates/mine/meta/info.html", "<html><head><title>Mine</title></head></html>");
+    scratch.file("templates/mine/mine.kicad_pro", "{}\n");
+    scratch.file("templates/mine/sheets/mine.kicad_wks", "template");
+    let template = ProjectTemplate::new(&scratch.0.join("templates/mine"), Category::User);
+    let mut s = fab_state(&scratch, template.clone(), scratch.0.join("default"), "board");
+    let original = scratch.file("board.kicad_pro", "existing project");
+    super::new::create(&mut s, false);
+    let Some(super::Prompt::Overwrite { project, files }) = s.manager.prompt.take() else { panic!("expected the overwrite prompt") };
+    assert_eq!(project, original);
+    assert_eq!(files, [original.clone()]);
+    let late = scratch.file("sheets/mine.kicad_wks", "user worksheet");
+    let result = super::new::create_files(&project, &template, &files, None, None);
+    assert_eq!(std::fs::read_to_string(&late).unwrap(), "user worksheet");
+    assert_eq!(std::fs::read_to_string(&original).unwrap(), "existing project");
+    assert!(result.unwrap_err().contains(&late.display().to_string()));
+
+    super::new::create(&mut s, false);
+    s.manager.name = rune::TextEdit::new("another");
+    super::new::create(&mut s, true);
+    assert!(!scratch.0.join("another.kicad_pro").exists());
+    assert_eq!(std::fs::read_to_string(&late).unwrap(), "user worksheet");
+}

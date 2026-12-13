@@ -1037,3 +1037,14 @@ KiCad has no bound in these four readers; it crashes or does not answer. The orc
 - Test: `a_destructive_default_has_no_enter_binding` (`crates/app/src/shell/confirm_tests.rs`).
 - Outputs: no file Kelvin writes differs and no number or order in an output differs. Only which reply Enter picks in a dialog whose default reply discards work differs.
 - Decided: 2026-12-10, package U2e (owner decision 1), through the U-2 lead; confirmed by the orchestrator (rule 37).
+
+### Template overwrite checks use the names that the copy step writes
+
+- Lane: release T-C, C2
+- Reason class: loses or corrupts work
+- KiCad source: `kicad/project_template.cpp` lines 227 to 270 and 274 to 363, `kicad/tools/kicad_manager_control.cpp` lines 333 to 363.
+- KiCad replaces the template basename in the preview. The copy step keeps the names of worksheets, some legacy libraries and files inside footprint libraries. A nested worksheet can therefore replace a file the user never saw in the prompt.
+- Kelvin takes the destination list from the copy plan. The app shows relative paths, binds approval to the displayed project and checks the current conflicts again in the worker. The project command still requires explicit overwrite permission.
+- Tests: `a_template_cannot_overwrite_a_nested_worksheet_that_keeps_its_name_without_approval` and `overwrite_approval_does_not_cover_a_file_created_while_the_worker_was_queued`.
+- Outputs: approved copies keep KiCad's names, bytes and order. An unapproved conflict stops creation before the first copy.
+- Decided: 2026-12-13 by the release orchestrator, rule 37.

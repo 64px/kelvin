@@ -59,7 +59,7 @@ pub struct Recent {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Prompt {
     Locked { file: PathBuf, user: String, host: String },
-    Overwrite { project: PathBuf, files: Vec<String> },
+    Overwrite { project: PathBuf, files: Vec<PathBuf> },
     Missing { file: String },
     Failed { title: String, message: String },
     ChooseEditor { files: Vec<PathBuf> },

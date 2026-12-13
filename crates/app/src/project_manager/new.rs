@@ -65,9 +65,12 @@ fn apply_setup(file: &Path, command: &str, args: Value) -> Result<bool, String> 
     Ok(applied.diff.modified.iter().any(|change| change.kind == "drc_rules"))
 }
 
-fn create_files(file: &Path, template: &Path, overwrite: bool, preset: Option<&Preset>, source: Option<Recent>) -> Result<(String, String), String> {
+pub(super) fn create_files(file: &Path, template: &ProjectTemplate, approved: &[PathBuf], preset: Option<&Preset>, source: Option<Recent>) -> Result<(String, String), String> {
     let existing_board = file.with_extension("kicad_pcb").exists();
-    let args = json!({ "template": template, "path": file, "create_folder": false, "overwrite": overwrite });
+    if let Some(path) = overwritten_files(template, file).into_iter().find(|path| !approved.contains(path)) {
+        return Err(format!("{} now exists. Choose Create again to review the files.", path.display()));
+    }
+    let args = json!({ "template": template.base_path, "path": file, "create_folder": false, "overwrite": !approved.is_empty() });
     project_op("project.from_template", &args).map_err(|error| error.to_string())?;
     if existing_board && (preset.is_some() || source.is_some()) {
         return Ok(("Project made".to_string(), "The board already existed. Kelvin skipped the fab rules and setup copy.".to_string()));
@@ -130,12 +133,22 @@ pub fn create(s: &mut State, overwrite: bool) {
         return;
     };
     let Some(file) = chosen_file(s) else { return };
-    let existing = overwritten_files(&template, &file);
-    if !existing.is_empty() && !overwrite {
-        let files = existing.iter().filter_map(|f| f.file_name()).map(|n| n.to_string_lossy().into_owned()).collect();
-        s.manager.prompt = Some(Prompt::Overwrite { project: file, files });
-        return;
-    }
+    let approved = if overwrite {
+        match s.manager.prompt.take() {
+            Some(Prompt::Overwrite { project, files }) if project == file => files,
+            _ => {
+                s.manager.form_error = Some("The destination changed. Choose Create again to review the files.".into());
+                return;
+            }
+        }
+    } else {
+        let files = overwritten_files(&template, &file);
+        if !files.is_empty() {
+            s.manager.prompt = Some(Prompt::Overwrite { project: file, files });
+            return;
+        }
+        files
+    };
     let choice = fab_preset(s.manager.fab_choice);
     let preset = choice.filter(|_| is_default_template(s, &template));
     let source = s.manager.copy_from.and_then(|at| s.manager.recent.get(at)).cloned();
@@ -143,12 +156,12 @@ pub fn create(s: &mut State, overwrite: bool) {
     let base = template.base_path.clone();
     s.manager.prompt = None;
     s.manager.form_error = None;
-    let work = move || create_files(&target, &base, overwrite, preset, source);
+    let work = move || create_files(&target, &template, &approved, preset, source);
     let started = form_export::off_the_frame(s, "Create project", file.clone(), work, move |s, result| {
         match result {
             Ok((title, detail)) => {
                 remember_fab(choice);
-                super::template_list::remember(s, &template.base_path);
+                super::template_list::remember(s, &base);
                 if chosen_file(s).as_ref() == Some(&file) {
                     s.manager.name = TextEdit::new("");
                     super::open(s, &file, false);

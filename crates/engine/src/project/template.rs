@@ -213,20 +213,7 @@ impl ProjectTemplate {
     }
 
     pub fn destination_files(&self, new_project: &Path) -> Vec<PathBuf> {
-        let files = self.file_list();
-        let basename = self.basename(&files);
-        let new_name = stem(new_project);
-        files
-            .iter()
-            .map(|(src, is_dir)| {
-                let dir = self.dest_dir(src, *is_dir, new_project, &basename);
-                if *is_dir {
-                    return dir;
-                }
-                let (name, ext) = split_name(src);
-                dir.join(format!("{}{ext}", replace_all(&name, &basename, &new_name)))
-            })
-            .collect()
+        self.copies(new_project).into_iter().map(|copy| copy.to).collect()
     }
 
     pub fn copies(&self, new_project: &Path) -> Vec<TemplateCopy> {
