@@ -120,9 +120,11 @@ struct Checking {
     then: Box<dyn FnOnce(&mut State, bool)>,
 }
 
+type CheckedOffer = (RecoveryOffer, std::collections::BTreeMap<String, Option<String>>);
+
 struct Found {
     history: LocalHistory,
-    offer: Option<RecoveryOffer>,
+    offer: Option<CheckedOffer>,
 }
 
 pub struct JournalJob {
@@ -143,7 +145,7 @@ impl JournalJob {
 
 fn look_for_a_crash(config: HistoryConfig, directory: &Path) -> Found {
     let history = LocalHistory::with_config(directory, config.clone());
-    let offer = history.recovery_offer().filter(|_| config.enabled);
+    let offer = history.checked_recovery_offer().filter(|_| config.enabled);
     Found { history, offer }
 }
 
@@ -279,27 +281,28 @@ fn commit_save(dir: &Path, config: HistoryConfig, sources: Vec<PathBuf>, not_wri
     marked
 }
 
-fn after_crash(s: &mut State, history: LocalHistory, offer: RecoveryOffer, then: impl FnOnce(&mut State) + 'static) {
-    let (head, left_alone, replaces_newer) = (offer.head.clone(), offer.left_alone.clone(), !offer.changed_since.is_empty());
-    let answer = move |s: &mut State, answer: Answer| {
-        match answer.reply {
-            Reply::Yes => {
-                if let Err(error) = history.restore_commit_leaving(&head, &left_alone) {
-                    s.say(Kind::Refusal { near: None }, "Restore Failed", error);
-                }
-            }
-            Reply::No => {
-                history.commit_full_project_snapshot("Declined restore");
-                history.tag_save("project");
-            }
-            Reply::Ok | Reply::Cancel => {}
-        }
-        then(s);
-    };
+fn after_crash(s: &mut State, history: LocalHistory, checked: CheckedOffer, then: impl FnOnce(&mut State, bool) + 'static) {
+    let offer = &checked.0;
     let autosaved = stamp(Some(offer.autosaved));
-    let dialog = if replaces_newer {
+    let saved = stamp(Some(offer.saved));
+    let changed_since = offer.changed_since.clone();
+    let answer = move |s: &mut State, answer: Answer| {
+        let result = match answer.reply {
+            Reply::Yes => history.restore_offer(&checked.0, &checked.1),
+            Reply::No => history.decline_offer(&checked.0, &checked.1),
+            Reply::Ok | Reply::Cancel => return then(s, true),
+        };
+        if let Err(error) = result {
+            let error = if error.contains(&checked.0.head) { error } else { format!("{error}\nDraft snapshot: {}", checked.0.head) };
+            then(s, true);
+            s.say(Kind::Refusal { near: None }, "Auto-Save Recovery", error);
+        } else {
+            then(s, false);
+        }
+    };
+    let dialog = if !changed_since.is_empty() {
         let what_happened = |changed: &Option<SystemTime>| changed.map_or_else(|| "deleted; restoring brings it back".to_owned(), |changed| format!("changed {}", stamp(Some(changed))));
-        let files: Vec<String> = offer.changed_since.iter().map(|(file, changed)| format!("{file}\n      {}", what_happened(changed))).collect();
+        let files: Vec<String> = changed_since.iter().map(|(file, changed)| format!("{file}\n      {}", what_happened(changed))).collect();
         Dialog::new("Recover Unsaved Changes", "An auto-save holds changes that were never saved, but restoring it would also replace project files that changed outside it.", answer)
             .extra(&format!("Auto-saved   {autosaved}\n\nKeeping the current files changes nothing; the auto-save stays in the local history. Restoring puts the auto-saved copies over the files below and keeps a copy of the current files in the local history.\n\n{}", files.join("\n")))
             .icon(Icon::Warning)
@@ -307,7 +310,7 @@ fn after_crash(s: &mut State, history: LocalHistory, offer: RecoveryOffer, then:
             .destructive(Reply::Yes)
     } else {
         Dialog::new("Recover Unsaved Changes", "Kelvin found unsaved changes from your last session that are newer than the saved project files.", answer)
-            .extra(&format!("Auto-saved   {autosaved}\nProject files last saved   {}\n\nThis can happen if your previous session ended unexpectedly.\n\nChoose 'Restore' to recover those changes, or 'Discard' to keep the currently saved files.", stamp(Some(offer.saved))))
+            .extra(&format!("Auto-saved   {autosaved}\nProject files last saved   {saved}\n\nThis can happen if your previous session ended unexpectedly.\n\nChoose 'Restore' to recover those changes, or 'Discard' to keep the currently saved files."))
             .icon(Icon::Question)
             .buttons(&[(Reply::Yes, "Restore"), (Reply::No, "Discard")], Some(Reply::Yes))
             .destructive(Reply::No)
@@ -574,7 +577,13 @@ impl State {
 
     fn after_the_check(&mut self, directory: PathBuf, found: Found, then: Box<dyn FnOnce(&mut State, bool)>) {
         match found.offer {
-            Some(offer) => after_crash(self, found.history, offer, move |s| s.check_autosave_files(&directory, then)),
+            Some(offer) => after_crash(self, found.history, offer, move |s, cancelled| {
+                if cancelled {
+                    then(s, true);
+                } else {
+                    s.check_autosave_files(&directory, then);
+                }
+            }),
             None => self.check_autosave_files(&directory, then),
         }
     }
@@ -624,7 +633,7 @@ pub mod scenes {
         let Some(directory) = s.engine.as_ref().map(|engine| engine.design().dir.clone()) else { return };
         let at = |seconds: u64| SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(seconds);
         let offer = RecoveryOffer { head: String::new(), autosaved: at(1_796_400_000), saved: at(1_796_398_200), changed_since, left_alone: Vec::new() };
-        after_crash(s, LocalHistory::with_config(&directory, HistoryConfig::load()), offer, |_| {});
+        after_crash(s, LocalHistory::with_config(&directory, HistoryConfig::load()), (offer, Default::default()), |_, _| {});
     }
 
     pub fn unsaved_after_crash(s: &mut State) {

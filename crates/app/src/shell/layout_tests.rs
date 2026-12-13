@@ -719,3 +719,30 @@ fn a_history_of_one_step_has_no_timeline() {
     rt.frame(1.0 / 60.0);
     assert!(on_screen(&rt, "history-track"), "two steps have a timeline to drag through");
 }
+
+#[test]
+fn a_project_plugin_keeps_show_files_and_trust_inside_the_panel() {
+    for (w, h) in [(WIDTH, 900.0), (960.0, 640.0)] {
+        let mut rt = open_pic(w, h);
+        rt.update(|s, _| scene_of("plugin-consent-js")(s));
+        frames(&mut rt, 30);
+        let panel = rect_of(&rt, "plugin");
+        let show = rect_of(&rt, "plugin-show-files");
+        let trust = rect_of(&rt, "plugin-trust");
+        assert!(inside(show, panel) && inside(trust, panel), "show {show:?}, trust {trust:?}, panel {panel:?}");
+        assert!(show[2] > 0.0 && trust[2] > 0.0 && show[0] + show[2] <= trust[0]);
+    }
+}
+
+#[test]
+fn clearance_resolution_opens_with_its_answer_and_close_button_in_view() {
+    for (w, h) in [(WIDTH, 900.0), (960.0, 640.0)] {
+        let mut rt = open_pic(w, h);
+        rt.update(|s, _| scene_of("checks-inspect-clearance")(s));
+        frames(&mut rt, 30);
+        let pane = rect_of(&rt, "checks-detail-pane");
+        let close = rect_of(&rt, "checks-inspection-close");
+        let answer = rect_of(&rt, "checks-inspection-answer");
+        assert!(inside(close, pane) && inside(answer, pane), "close {close:?}, answer {answer:?}, pane {pane:?}");
+    }
+}

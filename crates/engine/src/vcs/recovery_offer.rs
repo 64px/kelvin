@@ -213,11 +213,24 @@ impl LocalHistory {
         Some((RecoveryOffer { head, autosaved: at(autosaved), saved: at(saved), changed_since, left_alone }, expected))
     }
 
-    pub fn restore_offer(&self, offer: &RecoveryOffer, expected: &BTreeMap<String, Option<String>>) -> Result<(), String> {
-        let _lock = HistoryLock::acquire(&self.history)?;
+    fn lock_offer(&self, offer: &RecoveryOffer, expected: &BTreeMap<String, Option<String>>) -> Result<HistoryLock, String> {
+        let lock = HistoryLock::acquire(&self.history)?;
         if !self.checked_recovery_offer().is_some_and(|(current, disk)| current == *offer && disk == *expected) {
             return Err(format!("Recovery changed. Reopen the project to refresh the offer. Draft snapshot: {}", offer.head));
         }
+        Ok(lock)
+    }
+
+    pub fn decline_offer(&self, offer: &RecoveryOffer, expected: &BTreeMap<String, Option<String>>) -> Result<(), String> {
+        let _lock = self.lock_offer(offer, expected)?;
+        if !self.mark_as_saved_locked(Vec::new(), &[], "Declined restore") {
+            return Err(format!("Could not record your choice in local history. Check free space and reopen the project. Draft snapshot: {}", offer.head));
+        }
+        Ok(())
+    }
+
+    pub fn restore_offer(&self, offer: &RecoveryOffer, expected: &BTreeMap<String, Option<String>>) -> Result<(), String> {
+        let _lock = self.lock_offer(offer, expected)?;
         self.restore_locked(&offer.head, &offer.left_alone, Some(expected))
     }
 
@@ -262,11 +275,15 @@ impl LocalHistory {
         });
     }
 
-    pub fn mark_as_saved(&self, mut as_opened: Vec<(String, String)>, edited: &[&str], title: &str) -> bool {
+    pub fn mark_as_saved(&self, as_opened: Vec<(String, String)>, edited: &[&str], title: &str) -> bool {
         if !self.config.enabled || !is_project_directory(&self.project) || !self.init() {
             return false;
         }
         let Ok(_lock) = HistoryLock::acquire(&self.history) else { return false };
+        self.mark_as_saved_locked(as_opened, edited, title)
+    }
+
+    fn mark_as_saved_locked(&self, mut as_opened: Vec<(String, String)>, edited: &[&str], title: &str) -> bool {
         self.drop_what_a_save_has_written_since(&mut as_opened, edited);
         if self.commit_holding_locked(&collect_project_files(&self.project), &as_opened, title) == SnapshotResult::Error {
             return false;

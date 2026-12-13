@@ -48,7 +48,7 @@ impl Session {
         if let Some(engine) = &mut engine {
             engine.set_agent_run(Some(RUN));
         }
-        Session { engine, views: Views::default(), docs: kelvin_ax::codemode::docs(), plugins: Default::default(), keys: Default::default(), access: Default::default(), opened: None, claim: None, syntax: Syntax::Mcp, late_note: None, run_job: Default::default(), recovery: Default::default() }
+        Session { engine, views: Views::default(), docs: kelvin_ax::codemode::docs(), plugins: Default::default(), keys: kelvin_ax::do_keys::Keys::local(), access: Default::default(), opened: None, claim: None, syntax: Syntax::Mcp, late_note: None, run_job: Default::default(), recovery: Default::default() }
     }
 
     pub(crate) fn for_project(engine: Option<Engine>, project: Option<&str>) -> Session {
@@ -67,7 +67,7 @@ impl Session {
         self.opened = path;
         self.views = Views::default();
         self.plugins = Default::default();
-        self.keys = Default::default();
+        self.keys.leave_project();
     }
 
     fn open_claimed(&mut self, path: Option<PathBuf>, open: impl FnOnce() -> Result<(Engine, ax::Reply), String>) -> Result<ax::Reply, String> {
@@ -250,7 +250,7 @@ impl mcp::Recover for Session {
         self.claim = None;
         self.views = Views::default();
         self.plugins = Default::default();
-        self.keys = Default::default();
+        self.keys = kelvin_ax::do_keys::Keys::local();
         self.late_note = None;
     }
 

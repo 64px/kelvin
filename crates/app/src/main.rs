@@ -74,6 +74,7 @@ struct ShellCompositor {
     canvas: CanvasCompositor<State>,
     viewer3d: Viewer3dGpu,
     drawn: bool,
+    launch: Option<shell::launch::Probe>,
     smoke: Option<smoke::Smoke>,
     adapter: Option<(DeviceKey, u64)>,
 }
@@ -92,6 +93,9 @@ impl Compositor<State> for ShellCompositor {
     }
 
     fn render(&mut self, f: &mut Frame<'_, State>) {
+        if self.drawn && let Some(probe) = self.launch.take() {
+            probe.finish(&mut f.rt.state);
+        }
         self.viewer3d.render(f);
         let (device, queue) = (f.device, f.queue);
         let viewer3d = &mut self.viewer3d;
@@ -116,6 +120,9 @@ impl Compositor<State> for ShellCompositor {
         };
         self.adapter = Some((key, adapter));
         shell::after_frame(f.rt, adapter);
+        if let Some(probe) = &mut self.launch {
+            probe.frame(&f.rt.state);
+        }
         if let Some(smoke) = &mut self.smoke {
             smoke.frame(f);
         }
@@ -202,6 +209,6 @@ fn main() {
         let handle = app.handle();
         app.on_window(shell::frame::window_hook(handle))
     };
-    let app = app.compositor(ShellCompositor { canvas: CanvasCompositor::new(shell::canvases, shell::workspace::parked_scenes), viewer3d: Viewer3dGpu::default(), drawn: false, smoke, adapter: None });
+    let app = app.compositor(ShellCompositor { canvas: CanvasCompositor::new(shell::canvases, shell::workspace::parked_scenes), viewer3d: Viewer3dGpu::default(), drawn: false, launch: shell::launch::Probe::start(), smoke, adapter: None });
     rune::run_windows(move |displays| [rune::WindowSpec::from_app("main", shell::frame::placed(app, saved, displays))]);
 }

@@ -181,7 +181,7 @@ pub fn removed(s: &mut State) {
     proposed(s, vec![Call { command: "item.delete".into(), args: json!({ "ids": [track.clone()] }) }], vec![Call { command: "item.delete".into(), args: json!({ "ids": [track] }) }]);
 }
 
-fn user_deletes_u2(s: &mut State) {
+pub(super) fn user_deletes_u2(s: &mut State) {
     let Some(u2) = part(s, "U2") else {
         eprintln!("kelvin: scene set-up agentbar-stale: no part U2 to delete");
         return;

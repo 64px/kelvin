@@ -55,6 +55,33 @@ fn kept_request(given: &Map<String, Value>) -> Result<Request, String> {
 }
 
 pub(super) fn parse(args: &Value) -> Result<Request, String> {
+    parse_request(args, false)
+}
+
+pub fn validate_create(args: &Value) -> Result<(Option<String>, bool), String> {
+    let request = parse_request(args, true)?;
+    if request.preview {
+        return Err("do: preview cannot create a project. Open an existing project to preview an edit.".into());
+    }
+    match &request.action {
+        Some(Action::Kept(..) | Action::Undo(_)) => return Err("do: create cannot resume a job or undo an edit".into()),
+        Some(Action::Plan(steps)) => {
+            for (index, step) in steps.iter().enumerate() {
+                let name = step["command"].as_str().ok_or_else(|| format!("do: plan[{index}] needs a command name"))?;
+                if !matches!(kelvin_plugins::route_of(name), kelvin_plugins::Route::Project) && kelvin_plugins::operation(name).is_none() {
+                    return Err(format!("do: unknown command {name} at plan[{index}]"));
+                }
+                if step.get("args").is_some_and(|args| !args.is_object()) {
+                    return Err(format!("do: plan[{index}] args must be an object"));
+                }
+            }
+        }
+        _ => {}
+    }
+    Ok((request.key, request.action.is_none() && !request.save && request.checkpoint.is_none()))
+}
+
+fn parse_request(args: &Value, create: bool) -> Result<Request, String> {
     let Some(given) = args.as_object() else { return Err("do takes an object: {code}, {plan}, {plugin} or {undo}".to_owned()) };
     let unknown: Vec<&str> = given.keys().map(String::as_str).filter(|key| !TAKES.contains(key)).collect();
     if unknown.contains(&"path") {
@@ -69,7 +96,7 @@ pub(super) fn parse(args: &Value) -> Result<Request, String> {
     long::bounds(given)?;
     let (preview, save) = (flag(given, "preview")?, flag(given, "save")?);
     let named: Vec<&str> = TAKES[..4].iter().copied().filter(|key| given.get(*key).is_some_and(|value| !value.is_null())).collect();
-    if named.len() > 1 || (named.is_empty() && !save && !given.get("checkpoint").is_some_and(|name| !name.is_null())) {
+    if named.len() > 1 || (!create && named.is_empty() && !save && !given.get("checkpoint").is_some_and(|name| !name.is_null())) {
         return Err(format!("do takes one of code, plan, plugin or undo{}; got {}. Example: do {{code: \"return kelvin.find({{kind: 'part', ref: 'R1'}})\"}}", if save { "" } else { ", or save alone" }, if named.is_empty() { "none".to_owned() } else { named.join(" and ") }));
     }
     let action = match named.first().copied() {

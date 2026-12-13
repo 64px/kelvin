@@ -631,3 +631,52 @@ fn a_waiting_proposal_keeps_the_talk_and_takes_a_click_on_accept_or_reject() {
         rt.update(|s: &mut State, _| stop(s));
     }
 }
+
+#[test]
+fn narrow_review_lists_all_51_new_violations_and_blocks_stale_acceptance() {
+    use crate::shell::ghost_diff::Drc;
+    let mut rt = waiting_in_a_window("narrow-approval", 960.0, 640.0);
+    rt.update(|s: &mut State, _| {
+        until(s, "the U2 check", |s| s.agents.ghost.as_ref().is_some_and(|ghost| !matches!(ghost.drc, Drc::Checking)));
+    });
+    frames(&mut rt, 30);
+    let Drc::Delta { new, .. } = &rt.state.agents.ghost.as_ref().unwrap().drc else { panic!("U2 needs a completed check") };
+    assert_eq!(new.len(), 51);
+    let elements = rt.elements();
+    let status = elements.iter().find(|e| e.key.as_deref() == Some("proposal-status")).unwrap();
+    assert_eq!(status.text.as_deref(), Some("DRC near the change: 51 new, 0 cleared"));
+    assert!(!on_screen(&rt, "ghost-drc"), "the canvas warning peeks out behind the proposal");
+    for (index, finding) in new.iter().enumerate() {
+        let key = format!("proposal-risk-{index}");
+        let row = elements.iter().find(|e| e.key.as_deref() == Some(key.as_str())).expect("each new violation has a row");
+        assert_eq!(row.text.as_deref(), Some(finding.as_str()));
+    }
+    let [left, y, width, h] = rect_of(&rt, "proposal-lines");
+    rt.wheel_event(rune::WheelEvent::new(0.0, -5000.0).at(left + width / 2.0, y + h / 2.0));
+    frames(&mut rt, 60);
+    let last = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("proposal-risk-50")).unwrap();
+    assert!(last.visible[3] > 0.0, "scrolling must reach the last violation");
+    let [_, top, _, height] = rect_of(&rt, "proposal");
+    assert!(top + height <= rect_of(&rt, "agent-bar")[1], "the bar covers the review");
+    let [x, y, w, h] = rect_of(&rt, "agent-accept");
+    rt.button_down(x + w / 2.0, y + h / 2.0, rune::PointerButton::Primary);
+    rt.update(|s: &mut State, _| {
+        super::scenes::user_deletes_u2(s);
+        ghost_caught_up(s);
+    });
+    frames(&mut rt, 30);
+    rt.button_up(x + w / 2.0, y + h / 2.0, rune::PointerButton::Primary);
+    frames(&mut rt, 2);
+    assert!(waiting(&rt.state), "releasing the old Accept button settled a stale proposal");
+    assert!(!on_screen(&rt, "agent-accept") && !on_screen(&rt, "accept"));
+    let key = crate::shell::edit_tail_tests::key_of(&rt.state, "kelvin.Agent.accept");
+    rt.key(key);
+    frames(&mut rt, 2);
+    assert!(waiting(&rt.state), "the shortcut settled a stale proposal");
+    assert!(!on_screen(&rt, "proposal-risk-0"));
+    let status = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("proposal-status")).unwrap();
+    assert_eq!(status.text.as_deref(), Some("No longer applies: U2 no longer exists"));
+    tab_and_return(&mut rt, "agent-reject");
+    assert!(!waiting(&rt.state));
+    rt.update(|s: &mut State, _| stop(s));
+}

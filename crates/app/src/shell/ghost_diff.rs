@@ -493,6 +493,9 @@ pub fn overlay(s: &State) -> Vec<El> {
                 .child(text(format!("{} {}", now.label, super::model::length_text(moved.round() as i64, s.doc.cursor.units))).font(ty::MICRO).color(c.accent_ink)),
         );
     }
+    if s.agent_bar.open && super::agentbar::waiting(s) && s.doc.agent.proposal.is_some() {
+        return out;
+    }
     if let Some(words) = ghost.stale.clone().map(|cause| format!("No longer applies: {cause}")).or_else(|| ghost.words()) {
         let bad = ghost.stale.is_some() || matches!(&ghost.drc, Drc::Delta { new, .. } if !new.is_empty());
         let banner = super::chrome::lifted(

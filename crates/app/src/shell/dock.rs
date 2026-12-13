@@ -218,7 +218,11 @@ pub fn resolve(layout: &Layout, window: [f32; 2], rail: f32, want: (Option<f32>,
     let bottom_max = bottom_limit(height, rail);
     let mut dock = if layout.bottom && content[2] && !focus { layout.bottom_h.clamp(BOTTOM_MIN, bottom_max) } else { 0.0 };
     if width - sidebar - inspector < min_canvas_w {
-        sidebar = 0.0;
+        if want.0.is_some() && want.1.is_none() && width - sidebar >= min_canvas_w {
+            inspector = 0.0;
+        } else {
+            sidebar = 0.0;
+        }
     }
     if width - sidebar - inspector < min_canvas_w {
         inspector = 0.0;
@@ -942,4 +946,20 @@ pub fn bottom(s: &State, frame: &Frame) -> Option<El> {
     )
 }
 
-
+#[test]
+fn narrow_version_control_keeps_the_requested_panel_without_changing_dock_preferences() {
+    let mut s = crate::test_ref::pic_board();
+    let widths = |s: &State, width| {
+        let frame = Frame::of(s, [width, 640.0]);
+        (frame.sidebar, frame.free()[2], frame.inspector)
+    };
+    assert_eq!(widths(&s, 960.0), (0.0, 720.0, 240.0));
+    s.vcs_open_section(crate::vcs::Section::Changes);
+    assert_eq!(widths(&s, 960.0), (360.0, 600.0, 0.0));
+    assert_eq!(widths(&s, 1440.0), (360.0, 808.0, 272.0));
+    layout_mut(&mut s).sidebar = false;
+    assert_eq!(widths(&s, 960.0), (0.0, 720.0, 240.0));
+    layout_mut(&mut s).sidebar = true;
+    s.split.on = true;
+    assert_eq!(widths(&s, 960.0), (0.0, 720.0, 240.0));
+}

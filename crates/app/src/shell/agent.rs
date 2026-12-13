@@ -114,14 +114,37 @@ pub fn proposal(s: &State, p: &Proposal, width: f32) -> El {
         let line = text(cmd.clone()).font(if index < p.files { ty::MONO } else { ty::LABEL }).help(cmd.clone());
         if index < p.files { line.color(c.ink).wrap() } else { crate::shell::chrome::cut(line.color(c.ink_muted).max_lines(1), cmd, Cut::Middle) }
     };
-    let commands = col()
+    let ghost = s.agents.ghost.as_ref();
+    let status = ghost.map(|ghost| {
+        if let Some(reason) = &ghost.stale {
+            format!("No longer applies: {reason}")
+        } else if s.engine.as_ref().is_some_and(|engine| engine.revision() != ghost.revision) {
+            "Updating the preview…".to_owned()
+        } else {
+            ghost.words().unwrap_or_else(|| "DRC near the change: not checked".to_owned())
+        }
+    });
+    let mut commands = col()
         .key("proposal-lines")
         .padding(10.0)
         .gap(2.0)
         .radius(radius::ROW)
         .fill(c.well)
         .children(p.commands.iter().enumerate().map(line));
-    let commands = if proposal_lines(p) > LINES_SHOWN { commands.max_h(LINE_H * LINES_SHOWN as f32).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(LINE_H) } else { commands };
+    if let Some(ghost) = ghost
+        && ghost.stale.is_none()
+        && s.engine.as_ref().is_some_and(|engine| engine.revision() == ghost.revision)
+        && let super::ghost_diff::Drc::Delta { new, .. } = &ghost.drc
+    {
+        for (index, finding) in new.iter().enumerate() {
+            commands = commands.child(text(finding.clone()).key(format!("proposal-risk-{index}")).font(ty::LABEL).color(c.ink).wrap());
+        }
+    }
+    let lines = if s.agent_bar.open && super::agentbar::waiting(s) { 4 } else { LINES_SHOWN };
+    if status.is_some() || proposal_lines(p) > lines {
+        commands = commands.max_h(LINE_H * lines as f32).scroll(ScrollSpec { stick_bottom: false })
+            .scroll_edge_fade(LINE_H).focusable(true).role("region").label("Proposed changes and new violations");
+    }
     surface(c)
         .key("proposal")
         .w(width)
@@ -137,7 +160,8 @@ pub fn proposal(s: &State, p: &Proposal, width: f32) -> El {
                 .gap(6.0)
                 .child(row().gap(8.0).items_center().child(icon(&glyphs::SPARKLE, 14.0).color(c.ink)).child(text(format!("Proposal from {}", p.author)).font(ty::LABEL).color(c.ink_muted)))
                 .child(Cut::Tail.text(p.title.clone()).font(ty::BODY_STRONG).color(c.ink))
-                .child(text(p.summary.clone()).font(ty::LABEL).color(c.ink_muted)),
+                .child(text(p.summary.clone()).font(ty::LABEL).color(c.ink_muted))
+                .children(status.map(|words| text(words).key("proposal-status").font(ty::LABEL_STRONG).color(c.ink).wrap())),
         )
         .child(commands.mx(8.0))
         .children((!s.agent_bar.open || !super::agentbar::waiting(s)).then(|| answers(s)))

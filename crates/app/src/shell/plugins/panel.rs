@@ -558,8 +558,7 @@ fn consent_footer(s: &State, folder: PathBuf, c: &Colors) -> El {
         .gap(8.0)
         .items_center()
         .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
-        .child(link(SHOW_FILES.into(), "Show files".into(), folder, c))
-        .child(spacer())
+        .child(col().grow(1.0).min_w(0.0).child(link(SHOW_FILES.into(), "Show files".into(), folder, c)))
         .child(trust)
 }
 

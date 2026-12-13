@@ -24,12 +24,15 @@ pub fn take_kept(reply: &mut Value, keys: &mut Keys) {
 }
 
 struct Held {
-    reply: Value,
-    png_base64: Vec<String>,
+    intent: String,
+    revision: Option<u64>,
+    project: Option<String>,
+    blocked: bool,
 }
 
 #[derive(Default)]
 pub struct Keys {
+    local: bool,
     order: VecDeque<String>,
     held: BTreeMap<String, Held>,
     kept_order: VecDeque<String>,
@@ -41,6 +44,7 @@ pub struct Keys {
 struct Created {
     key: String,
     path: String,
+    intent: String,
     reply: Option<(String, Vec<String>)>,
 }
 
@@ -53,27 +57,98 @@ pub fn key_of(given: &Map<String, Value>) -> Result<Option<String>, String> {
     }
 }
 
+fn intent(args: &Value) -> String {
+    let mut canonical = args.clone();
+    if let Some(map) = canonical.as_object_mut() {
+        map.retain(|name, value| match name.as_str() {
+            "key" => false,
+            "preview" | "save" => value.as_bool() == Some(true),
+            "verify" => !value.is_null() && value.as_str() != Some("both"),
+            _ => !value.is_null(),
+        });
+    }
+    canonical.sort_all_objects();
+    kelvin_engine::vcs::sha256::hash256_hex_string(canonical.to_string().as_bytes())
+}
+
+const CONFLICT: &str = "do: this key was used for a different request or project. Inspect the open design before choosing a new key.";
+
 impl Keys {
-    pub fn created(&self, key: &str, path: &str) -> Option<Option<Answer>> {
-        let created = self.created.as_ref().filter(|created| created.key == key && created.path == path)?;
-        Some(created.reply.as_ref().map(|(text, png_base64)| Answer { text: format!("repeated: true\n{text}"), png_base64: png_base64.clone() }))
+    pub fn local() -> Self {
+        Self { local: true, ..Self::default() }
     }
 
-    pub fn store_created(&mut self, key: String, path: String) {
-        self.created = Some(Created { key, path, reply: None });
+    pub fn leave_project(&mut self) {
+        if let Some(created) = self.created.take()
+            && !self.order.contains(&created.key)
+        {
+            self.order.push_back(created.key);
+            if self.order.len() > LIMIT {
+                self.order.pop_front();
+            }
+        }
+        self.held.clear();
+        self.kept.clear();
+        self.kept_order.clear();
+    }
+
+    pub fn check_new_project(&self, key: &str) -> Result<(), String> {
+        if self.order.iter().any(|used| used == key) || self.created.as_ref().is_some_and(|c| c.key == key) {
+            return Err(CONFLICT.to_owned());
+        }
+        Ok(())
+    }
+
+    pub fn created(&self, key: &str, path: &str, args: &Value) -> Result<Option<Option<Answer>>, String> {
+        let Some(created) = self.created.as_ref().filter(|created| created.key == key) else {
+            return self.check_new_project(key).map(|()| None);
+        };
+        if created.path != path || created.intent != intent(args) {
+            return Err(CONFLICT.to_owned());
+        }
+        if self.held.contains_key(key) {
+            return Ok(Some(None));
+        }
+        Ok(Some(created.reply.as_ref().map(|(text, png_base64)| Answer { text: format!("repeated: true\n{text}"), png_base64: png_base64.clone() })))
+    }
+
+    pub fn store_created(&mut self, key: String, path: String, args: &Value) {
+        self.created = Some(Created { key, path, intent: intent(args), reply: None });
     }
 
     pub fn store_created_reply(&mut self, text: &str, png_base64: &[String]) {
         if let Some(created) = &mut self.created {
-            created.reply = Some((text.to_owned(), png_base64.to_vec()));
+            created.reply = Some(if self.held.contains_key(&created.key) {
+                ("replayed: true\napplied: false\nsaved: false\nnext: Inspect the open design before making another change.".to_owned(), Vec::new())
+            } else {
+                (text.to_owned(), png_base64.to_vec())
+            });
         }
     }
 
-    pub fn repeated(&self, key: &str) -> Option<Answer> {
-        let held = self.held.get(key)?;
-        let mut reply = held.reply.clone();
-        reply["repeated"] = json!(true);
-        Some(Answer { text: toon::to_string(&reply), png_base64: held.png_base64.clone() })
+    pub(super) fn repeated(&self, key: &str, args: &Value, current: impl FnOnce() -> Result<(Option<u64>, Option<String>), String>) -> Result<Option<Answer>, String> {
+        let Some(held) = self.held.get(key) else {
+            if self.order.iter().any(|used| used == key)
+                || self.created.as_ref().is_some_and(|created| created.key == key && (created.reply.is_some() || created.intent != intent(args)))
+            {
+                return Err(CONFLICT.to_owned());
+            }
+            return Ok(None);
+        };
+        if held.intent != intent(args) {
+            return Err(CONFLICT.to_owned());
+        }
+        let (revision, project) = current()?;
+        if !self.local && held.project != project {
+            return Err(CONFLICT.to_owned());
+        }
+        let reply = json!({
+            "repeated": true, "replayed": true, "applied": false, "saved": false,
+            "original_revision": held.revision, "current_revision": revision,
+            "original_save_blocked": held.blocked, "persisted": false, "blocked": false,
+            "next": "Inspect the open design and the files on disk. This retry made no changes."
+        });
+        Ok(Some(Answer { text: toon::to_string(&reply), png_base64: Vec::new() }))
     }
 
     pub fn store_kept(&mut self, text: String) -> String {
@@ -106,8 +181,8 @@ impl Keys {
         Ok(page)
     }
 
-    pub fn store(&mut self, key: String, reply: &Value, png_base64: Vec<String>) -> Option<String> {
-        if self.held.insert(key.clone(), Held { reply: reply.clone(), png_base64 }).is_some() {
+    pub(super) fn store(&mut self, key: String, args: &Value, revision: Option<u64>, project: Option<String>, blocked: bool) -> Option<String> {
+        if self.held.insert(key.clone(), Held { intent: intent(args), revision, project, blocked }).is_some() {
             return None;
         }
         self.order.push_back(key);
@@ -175,6 +250,22 @@ mod tests {
         let read = call(&mut state, &mut keys, json!({ "code": "read", "key": "k4", "verify": "none" })).unwrap();
         let read_again = call(&mut state, &mut keys, json!({ "code": "read", "key": "k4", "verify": "none" })).unwrap();
         assert!(!read.contains("repeated") && !read_again.contains("repeated") && state.executes == 8, "{read_again}");
+    }
+
+    #[test]
+    fn a_changed_key_is_refused_before_the_checkpoint_or_script_runs() {
+        let mut state = Fake { executes: 0 };
+        let mut keys = Keys::default();
+        let first = json!({"key": "step", "code": "place", "verify": "none"});
+        call(&mut state, &mut keys, first.clone()).unwrap();
+        for (name, change) in [("checkpoint", json!("before")), ("code", json!("replace")), ("save", json!(true)), ("verify", json!("both"))] {
+            let mut changed = first.clone();
+            changed[name] = change;
+            assert_eq!(call(&mut state, &mut keys, changed).unwrap_err(), super::CONFLICT);
+        }
+        let retry = call(&mut state, &mut keys, json!({"verify":"none", "save":false, "key":"step", "code":"place"})).unwrap();
+        assert!(retry.lines().any(|line| line == "replayed: true"), "{retry}");
+        assert_eq!(state.executes, 1);
     }
 
     #[test]

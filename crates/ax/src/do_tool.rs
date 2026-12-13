@@ -11,6 +11,7 @@ mod parse;
 mod plan;
 mod text;
 
+pub use parse::validate_create;
 use parse::{Request, Verify, parse};
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -87,6 +88,7 @@ impl Undo {
 pub const LIMIT_SECONDS: u64 = 120;
 
 struct Facts {
+    stamp: Stamp,
     board: bool,
     schematic: bool,
     unsaved: Vec<String>,
@@ -100,7 +102,7 @@ fn facts_of<S>(state: &mut S, inner: Inner<S>) -> Result<Facts, String> {
     let summary = inner(state, "summary", with_json(json!({}))).and_then(as_json)?;
     let (board, schematic) = (summary.get("board").is_some(), summary.get("schematic").is_some());
     let unknown = !board && !schematic;
-    Ok(Facts { board: board || unknown, schematic: schematic || unknown, unsaved: summary["unsaved"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect() })
+    Ok(Facts { stamp: stamp_of(&summary), board: board || unknown, schematic: schematic || unknown, unsaved: summary["unsaved"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect() })
 }
 
 fn check<S>(state: &mut S, inner: Inner<S>, erc: bool, saved: bool) -> Result<Value, String> {
@@ -384,7 +386,11 @@ fn stamp_of(report: &Value) -> Stamp {
 
 pub fn run<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value) -> Result<Answer, String> {
     let Request { action, checkpoint, preview, verify, save, accept, key, why } = parse(&args)?;
-    if !preview && let Some(answer) = key.as_deref().and_then(|key| keys.repeated(key)) { return Ok(answer); }
+    if !preview && let Some(key) = key.as_deref()
+        && let Some(answer) = keys.repeated(key, &args, || facts_of(state, inner).map(|facts| facts.stamp))?
+    {
+        return Ok(answer);
+    }
     let limit = args["limit"].as_u64().unwrap_or(LIMIT_SECONDS);
     if let Some(name) = &checkpoint {
         let code = format!("kelvin.checkpoint({})", Value::from(name.as_str()));
@@ -423,11 +429,12 @@ pub fn run<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value) -> R
     let applied = !preview && (reply["applied"] == true || matches!(action, Some(Action::Undo(_))));
     let checks = !preview && if save { verify != Verify::Off } else { applied && verify != Verify::Off };
     let facts = checks.then(|| facts_of(state, inner));
+    let checked = facts.as_ref().and_then(|result| result.as_ref().ok());
+    let need_summary = applied && !save || !preview && key.is_some() && save;
+    let extra = (need_summary && checked.is_none()).then(|| facts_of(state, inner).ok()).flatten();
+    let summary = checked.or(extra.as_ref());
     let unwritten = (applied && !save)
-        .then(|| match &facts {
-            Some(Ok(facts)) => facts.unsaved.clone(),
-            _ => facts_of(state, inner).map(|facts| facts.unsaved).unwrap_or_default(),
-        })
+        .then(|| summary.map(|facts| facts.unsaved.clone()).unwrap_or_default())
         .filter(|files| !files.is_empty());
     let mut verified = Map::new();
     let mut holds = Holds::new();
@@ -530,6 +537,12 @@ pub fn run<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value) -> R
             object.insert("verify".into(), Value::Object(verified));
         }
         if let Some(saved) = saved {
+            object.insert("persisted".into(), json!(save_ok));
+            object.insert("blocked".into(), json!(!preview && !save_ok));
+            object.insert("replayed".into(), json!(false));
+            if applied && !save_ok {
+                object.insert("save_advice".into(), json!("Inspect the unsaved design before saving. Do not repeat the edit."));
+            }
             object.insert("saved".into(), saved);
         }
         if let Some(files) = unwritten {
@@ -545,7 +558,9 @@ pub fn run<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value) -> R
     }
     let mut answer = Answer { text: toon::to_string(&reply), png_base64 };
     if !preview && let Some(key) = key && (applied || save_ok || matches!(action, Some(Action::Undo { .. }))) {
-        if let Some(dropped) = keys.store(key, &reply, answer.png_base64.clone()) {
+        let (observed, project) = summary.map(|facts| facts.stamp.clone()).unwrap_or_default();
+        let revision = reply["revision"].as_u64().or_else(|| reply["saved"]["revision"].as_u64()).or(observed);
+        if let Some(dropped) = keys.store(key, &args, revision, project, save && !save_ok) {
             reply["dropped_key"] = json!(dropped);
             answer.text = toon::to_string(&reply);
         }
