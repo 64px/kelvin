@@ -31,6 +31,7 @@ fn every_command_and_handled_action_is_reachable() {
     let _ = std::fs::remove_file(&sheet);
     let views = [(View::Board, false), (View::Schematic, false), (View::Symbol, false), (View::Gerber, false), (View::Board3d, false), (View::Board, true)];
     for (label, target) in rows.into_iter().chain(commands) {
+        s.ui.ai = target != Target::Command(Action::TurnAiOn);
         let label = crate::shell::chrome::ellipsis(&label);
         let reached = views.into_iter().any(|(view, manager)| {
             s.ui.view = view;
