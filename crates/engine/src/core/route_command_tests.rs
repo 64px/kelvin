@@ -217,10 +217,13 @@ fn the_autorouter_completes_connections_in_one_undo_step_and_the_same_way_every_
 
 #[test]
 fn an_autoroute_beside_the_engine_ends_like_the_command_and_is_one_undo_step() {
-    let mut by_command = crossing_board("route-autorouter-command");
+    let file = crate::test_ref::scratch("route-autorouter-parity").join("b.kicad_pcb");
+    let source = crossing_board("route-autorouter-command");
+    std::fs::write(&file, crate::pcb::write_board(source.design().pcb())).unwrap();
+    let mut by_command = Engine::open(&file).unwrap();
     let applied = by_command.apply_batch(&[call("board.autoroute", json!({}))]).unwrap();
 
-    let mut engine = crossing_board("route-autorouter-beside");
+    let mut engine = Engine::open(&file).unwrap();
     let job = crate::core::job::Job::default();
     let done = engine.autoroute_input(&json!({})).unwrap().run(&job).unwrap();
     assert_eq!(job.progress(), (3, 3));
