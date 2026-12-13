@@ -1060,3 +1060,15 @@ Kelvin writes the empty jobset to a sibling file and replaces the chosen entry o
 The release orchestrator reproduced both losses on Windows on 2026-12-13. The regression tests are `failing_to_create_a_replacement_jobset_keeps_the_previous_file` and `creating_a_jobset_waits_for_unsaved_edits_before_replacing_any_file` in `crates/app/src/project_manager/control_tests.rs`.
 
 The jobset editor now belongs to its project tab. A clean board can still have an edited jobset. Closing, replacing or quitting asks about those edits separately after the project prompt. Cancel and failed saves keep the tab open. The status rail includes jobset edits.
+
+### Local history restore protects unrelated files
+
+- Lane: independent card 01
+- Reason class: loses or corrupts work
+- KiCad source: `common/local_history.cpp`, lines 2448 to 2507, `RestoreCommit`
+- KiCad does: removes an existing `_restore_temp` tree, uses `_restore_discard` for rollback and removes the backups even if rollback fails.
+- Kelvin does: `restore_locked` and `overlay_snapshot` in `crates/engine/src/vcs/local_history.rs` reserve private directories, reject links and roll back only attempted replacements. Backups survive a failure. The CLI checks the offer again under the history lock.
+- Why: the audit lost a user's notes and overwrote a newer edit. A failed rollback could also destroy the last copy.
+- Test: `an_interrupted_restore_rolls_back_new_and_replaced_files_without_touching_old_scratch_names`, `a_restore_whose_rollback_fails_keeps_the_originals_and_names_their_folder`, `restore_and_rollback_refuse_a_link_to_an_unrelated_directory` and `restore_rejects_changes_to_the_snapshot_or_the_files_present_and_missing_at_offer_time`.
+- Outputs: successful restores copy the same snapshot bytes. Only scratch paths, retained backups and conflict handling differ.
+- Decided: 2026-12-12, orchestrator approval in BATCH at 23:50 UTC.

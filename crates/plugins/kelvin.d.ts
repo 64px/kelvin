@@ -158,7 +158,7 @@ declare namespace kelvin {
    * kelvin.find({kind: "pad", net: "GND", fields: ["pad", "x", "y", "layers"]})
    * kelvin.find({kind: "pin", ref: "U1", fields: ["pin", "name", "net", "type"]})
    */
-  function find(query?: { kind?: "part" | "symbol" | "pad" | "net" | "track" | "via" | "zone" | "shape" | "pin" | "label" | "sheet" | "field"; ref?: string; value?: string; net?: string; name?: string; text?: string; field?: string; layer?: string; near?: Place; radius?: number; box?: [number, number, number, number]; fields?: string[]; limit?: number }): Row[] & { matches: number; showing?: string; parts?: Row[]; symbols?: Row[]; pads?: Row[]; nets?: Row[]; tracks?: Row[]; vias?: Row[]; zones?: Row[]; shapes?: Row[]; pins?: Row[]; labels?: Row[]; sheets?: Row[]; fields?: Row[] };
+  function find(query?: { kind?: "part" | "symbol" | "pad" | "net" | "track" | "via" | "zone" | "shape" | "pin" | "label" | "sheet" | "field"; ref?: string | string[]; value?: string | string[]; net?: string | string[]; name?: string; text?: string; field?: string; layer?: string; near?: Place; radius?: number; box?: [number, number, number, number]; fields?: string[]; from?: number; limit?: number }): Row[] & { matches: number; next_from?: number; showing?: string; parts?: Row[]; symbols?: Row[]; pads?: Row[]; nets?: Row[]; tracks?: Row[]; vias?: Row[]; zones?: Row[]; shapes?: Row[]; pins?: Row[]; labels?: Row[]; sheets?: Row[]; fields?: Row[] };
 
   /** Everything within radius mm (default 5) of a place, grouped by kind, nearest first. */
   function near(place: Place, options?: { radius?: number; limit?: number }): { near: string; radius_mm: number; [kind: string]: any };

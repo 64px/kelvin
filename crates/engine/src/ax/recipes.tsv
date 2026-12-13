@@ -40,3 +40,4 @@ measure rise time max min transient overshoot	measure a rise time	kelvin.sim.run
 fab check gerber drill verify package	check the fab package	kelvin.fab.check
 3d board picture view render	look at the board in 3D	render {view: "3d"}
 review board findings rubric evidence	review the board	kelvin.review
+net most vias count maximum top	Count vias per net in one script. Inspect a winner with summary {of: name}	const a=kelvin.find({kind:"net",fields:["net","vias"]}); if(a.length!==a.matches) throw Error("incomplete net list"); const max=a.reduce((m,n)=>Math.max(m,n.vias),0); return a.filter(n=>n.vias===max).map(n=>[n.net,n.vias])

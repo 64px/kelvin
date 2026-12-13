@@ -16,7 +16,7 @@ const SPACING: Duration = Duration::from_secs(10);
 const RECOVERED: [&str; 2] = ["kicad_sch", "kicad_pcb"];
 
 enum Offer {
-    History(RecoveryOffer),
+    History(RecoveryOffer, std::collections::BTreeMap<String, Option<String>>),
     Files(Vec<(PathBuf, PathBuf)>),
 }
 
@@ -86,7 +86,7 @@ impl Recovery {
     pub(crate) fn of(engine: &Engine) -> Recovery {
         let (history, config) = history(engine);
         let offer = if config.enabled {
-            history.recovery_offer().map(Offer::History)
+            history.checked_recovery_offer().map(|(offer, disk)| Offer::History(offer, disk))
         } else {
             Some(HistoryManager::new(history).find_stale_autosave_files(&RECOVERED)).filter(|stale| !stale.is_empty()).map(Offer::Files)
         };
@@ -101,7 +101,7 @@ impl Recovery {
             return None;
         }
         let (autosaved, files) = match self.offer.as_ref()? {
-            Offer::History(offer) => (Some(offer.autosaved), history(engine).0.files_of_the_offer(offer)),
+            Offer::History(offer, _) => (Some(offer.autosaved), history(engine).0.files_of_the_offer(offer)),
             Offer::Files(stale) => (
                 stale.iter().filter_map(|(copy, _)| std::fs::metadata(copy).and_then(|meta| meta.modified()).ok()).max(),
                 stale.iter().filter_map(|(_, source)| relative_to_project(&engine.design().dir, source)).collect(),
@@ -117,10 +117,10 @@ impl Recovery {
     pub(crate) fn recover(&mut self, engine: &Engine) -> Result<Vec<String>, String> {
         let Some(offer) = self.offer.take() else { return Err("do: there is nothing to recover".to_owned()) };
         let restored = match &offer {
-            Offer::History(offer) => {
+            Offer::History(offer, disk) => {
                 let history = history(engine).0;
                 let files = history.files_of_the_offer(offer);
-                history.restore_commit_leaving(&offer.head, &offer.left_alone).map(|()| files)
+                history.restore_offer(offer, disk).map(|()| files)
             }
             Offer::Files(stale) => {
                 let files = stale.iter().filter_map(|(_, source)| relative_to_project(&engine.design().dir, source)).collect();

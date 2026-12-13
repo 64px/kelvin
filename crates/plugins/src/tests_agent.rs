@@ -110,6 +110,30 @@ const MANY_PARTS: &str = r#"(kicad_pcb
 "#;
 
 #[test]
+fn find_pages_the_distinct_union_once_even_when_identity_is_projected_out() {
+    let file = crate::testing::scratch("find-pages").join("t.kicad_pcb");
+    let board = MANY_PARTS.replace("(net 0 \"\")", "(net 0 \"\") (net 1 \"GND\") (net 2 \"+1V8\")");
+    let extra: String = (3..=65).map(|n| format!("(net {n} \"N{n}\")")).collect();
+    std::fs::write(&file, board.replacen("(footprint", &format!("{extra}(footprint"), 1)).unwrap();
+    let mut engine = Engine::open(&file).unwrap();
+    let pages = value(go(&mut engine, r#"
+        const page = (ref, from) => {
+            const p = kelvin.find({ref, from, limit: 2, fields: ["ref"]});
+            return [p.slice(), p.matches, p.next_from];
+        };
+        const refs = ["R2", "R*", "R1"];
+        const nets = net => kelvin.find({kind: "net", net, fields: ["vias"]}).slice();
+        return [page("R*", 0), page(refs, 0), page(refs, 2), page(refs, 3), page([], 0),
+            nets(["N*", "N3"]).length, nets(["GND", "+1V8", "GND"]), kelvin.find({kind: "net", net: ["GND", "+1V8"]}).map(n => n.net)];
+    "#));
+    assert_eq!(pages, json!([
+        [[{"ref":"R1"},{"ref":"R2"}],3,2], [[{"ref":"R2"},{"ref":"R1"}],3,2],
+        [[{"ref":"R10"}],3,null], [[],3,null], [[],0,null],
+        63, [{"vias":0},{"vias":0}], ["GND","+1V8"]
+    ]));
+}
+
+#[test]
 fn a_find_by_two_overlapping_globs_lists_each_part_once() {
     let file = crate::testing::scratch("find-list").join("t.kicad_pcb");
     std::fs::write(&file, MANY_PARTS).unwrap();
@@ -133,7 +157,9 @@ fn a_find_by_two_overlapping_globs_lists_each_part_once() {
     std::fs::write(&many_file, text).unwrap();
     let mut many_engine = Engine::open(&many_file).unwrap();
     let wide = value(go(&mut many_engine, r#"const found = kelvin.find({ref: ["R*", "R1"]}); return [found.length, found.matches]"#));
-    assert_eq!(wide, json!([50, 60]), "one glob matching more than the default page still counts every distinct part");
+    assert_eq!(wide, json!([60, 60]), "without a limit the script receives every distinct part");
+    let page = value(go(&mut many_engine, r#"const found = kelvin.find({ref: ["R*", "R1"], limit: 50}); return [found.length, found.matches, found.next_from]"#));
+    assert_eq!(page, json!([50, 60, 50]));
 }
 
 #[test]

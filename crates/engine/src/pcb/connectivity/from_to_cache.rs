@@ -10,9 +10,12 @@ use crate::pcb::board_connected_item::ItemRef;
 use super::items::{CnList, ItemId};
 use super::ConnectivityData;
 
-struct FtEndpoint {
-    name: String,
-    parent: ItemRef,
+type Endpoints = BTreeMap<ItemRef, [String; 2]>;
+
+struct Search {
+    from: String,
+    to: String,
+    paths: Vec<FtPath>,
 }
 
 pub struct FtPath {
@@ -29,8 +32,8 @@ pub struct FtPath {
 
 #[derive(Default)]
 pub struct FromToCache {
-    endpoints: Arc<Vec<FtEndpoint>>,
-    paths: Vec<FtPath>,
+    endpoints: Arc<Endpoints>,
+    searches: Vec<Search>,
     nets_taken_as_routed: bool,
 }
 
@@ -39,12 +42,6 @@ enum PathStatus {
     Ok,
     MultiplePaths,
     NoPath,
-}
-
-fn pad_name(board: &Board, pad: ItemRef) -> String {
-    let ItemRef::Pad { footprint, pad } = pad else { panic!("a from-to endpoint is a pad") };
-    let footprint = &board.footprints[footprint as usize];
-    format!("{}-{}", footprint.reference(), footprint.pads[pad as usize].number)
 }
 
 fn unique_path_between_nodes(list: &CnList, u: ItemId, v: ItemId) -> (PathStatus, Vec<ItemId>) {
@@ -72,13 +69,13 @@ fn unique_path_between_nodes(list: &CnList, u: ItemId, v: ItemId) -> (PathStatus
     (if path_found { PathStatus::Ok } else { PathStatus::NoPath }, out_path)
 }
 
-fn paths_between(endpoints: &[FtEndpoint], nets_taken_as_routed: bool, board: &Board, connectivity: &ConnectivityData, from: &str, to: &str) -> Vec<FtPath> {
+fn paths_between(endpoints: &Endpoints, nets_taken_as_routed: bool, board: &Board, connectivity: &ConnectivityData, from: &str, to: &str) -> Vec<FtPath> {
     let mut paths: Vec<FtPath> = endpoints
         .iter()
-        .filter(|e| wild_compare_string(from, &e.name, false))
-        .map(|e| FtPath {
-            net: board.item_net(e.parent),
-            from: e.parent,
+        .flat_map(|(&parent, names)| names.iter().filter(|name| wild_compare_string(from, name, false)).map(move |_| parent))
+        .map(|parent| FtPath {
+            net: board.item_net(parent),
+            from: parent,
             to: None,
             from_name: String::new(),
             to_name: String::new(),
@@ -88,15 +85,18 @@ fn paths_between(endpoints: &[FtEndpoint], nets_taken_as_routed: bool, board: &B
             path_items: BTreeSet::new(),
         })
         .collect();
-    let mut targets = BTreeMap::<ItemRef, usize>::new();
+    let mut targets = BTreeMap::new();
     let mut planned = BTreeMap::<i32, Vec<ItemRef>>::new();
-    for endpoint in endpoints.iter().filter(|e| wild_compare_string(to, &e.name, false)) {
-        let matches = targets.entry(endpoint.parent).or_default();
-        *matches += 1;
-        if nets_taken_as_routed && *matches == 1 {
-            let net = board.item_net(endpoint.parent);
+    for (&parent, names) in endpoints {
+        let matches = names.iter().filter(|name| wild_compare_string(to, name, false)).count();
+        if matches == 0 {
+            continue;
+        }
+        targets.insert(parent, matches);
+        if nets_taken_as_routed {
+            let net = board.item_net(parent);
             if net > 0 {
-                planned.entry(net).or_default().push(endpoint.parent);
+                planned.entry(net).or_default().push(parent);
             }
         }
     }
@@ -120,8 +120,8 @@ fn paths_between(endpoints: &[FtEndpoint], nets_taken_as_routed: bool, board: &B
                 break;
             }
             path.to = Some(pitem);
-            path.from_name = pad_name(board, path.from);
-            path.to_name = pad_name(board, pitem);
+            path.from_name = endpoints[&path.from][0].clone();
+            path.to_name = endpoints[&pitem][0].clone();
             path.from_wildcard = from.to_string();
             path.to_wildcard = to.to_string();
         }
@@ -150,26 +150,23 @@ fn paths_between(endpoints: &[FtEndpoint], nets_taken_as_routed: bool, board: &B
 
 impl FromToCache {
     fn build_endpoint_list(&mut self, board: &Board) {
-        let mut endpoints = Vec::new();
+        let mut endpoints = Endpoints::new();
         for (f, footprint) in board.footprints.iter().enumerate() {
             for (p, pad) in footprint.pads.iter().enumerate() {
                 let parent = ItemRef::Pad { footprint: f as u32, pad: p as u32 };
-                endpoints.push(FtEndpoint { name: format!("{}-{}", footprint.reference(), pad.number), parent });
-                endpoints.push(FtEndpoint { name: footprint.reference().to_string(), parent });
+                endpoints.insert(parent, [format!("{}-{}", footprint.reference(), pad.number), footprint.reference().to_string()]);
             }
         }
         self.endpoints = Arc::new(endpoints);
     }
 
-    fn known(&self, item: ItemRef, from: &str, to: &str) -> Option<bool> {
-        let mut paths = self.paths.iter().filter(|p| p.from_wildcard == from && p.to_wildcard == to).peekable();
-        paths.peek()?;
-        Some(paths.any(|path| path.path_items.contains(&item)))
+    fn known(&self, from: &str, to: &str) -> Option<&[FtPath]> {
+        self.searches.iter().find(|s| s.from == from && s.to == to).map(|s| s.paths.as_slice())
     }
 
-    fn keep(&mut self, from: &str, to: &str, found: Vec<FtPath>) {
-        if !self.paths.iter().any(|p| p.from_wildcard == from && p.to_wildcard == to) {
-            self.paths.extend(found);
+    fn keep(&mut self, endpoints: &Arc<Endpoints>, routed: bool, from: &str, to: &str, paths: Vec<FtPath>) {
+        if Arc::ptr_eq(endpoints, &self.endpoints) && routed == self.nets_taken_as_routed && self.known(from, to).is_none() {
+            self.searches.push(Search { from: from.to_owned(), to: to.to_owned(), paths });
         }
     }
 
@@ -178,8 +175,8 @@ impl FromToCache {
         let (endpoints, nets_taken_as_routed) = {
             let guard = lock();
             let Some(cache) = guard.as_ref() else { return false };
-            if let Some(on) = cache.known(item, from, to) {
-                return on;
+            if let Some(paths) = cache.known(from, to) {
+                return paths.iter().any(|path| path.path_items.contains(&item));
             }
             (Arc::clone(&cache.endpoints), cache.nets_taken_as_routed)
         };
@@ -187,22 +184,25 @@ impl FromToCache {
         let found = paths_between(&endpoints, nets_taken_as_routed, board, connectivity, from, to);
         let on = found.iter().any(|path| path.path_items.contains(&item));
         if let Some(cache) = lock().as_mut() {
-            cache.keep(from, to, found);
+            cache.keep(&endpoints, nets_taken_as_routed, from, to, found);
         }
         on
     }
 
     pub fn rebuild(&mut self, board: &Board) {
         self.build_endpoint_list(board);
-        self.paths.clear();
+        self.searches.clear();
     }
 
     pub fn take_nets_as_routed(&mut self) {
-        self.nets_taken_as_routed = true;
+        if !self.nets_taken_as_routed {
+            self.searches.clear();
+            self.nets_taken_as_routed = true;
+        }
     }
 
     pub fn query_from_to_path(&self, items: &BTreeSet<ItemRef>) -> Option<&FtPath> {
-        self.paths.iter().find(|p| &p.path_items == items)
+        self.searches.iter().flat_map(|s| &s.paths).find(|p| &p.path_items == items)
     }
 }
 
@@ -262,6 +262,37 @@ mod tests {
         assert!(!on(0, "R1-1"));
         assert!(!on(0, "R2*"));
         assert!(!on(0, "R*-1"));
+    }
+
+    #[test]
+    fn disconnected_pads_reuse_a_miss_until_reconnected_or_taken_as_routed() {
+        let mut board = crate::pcb::parse_board(BOARD).unwrap();
+        let segment = board.tracks.pop().unwrap();
+        let shared = Mutex::new(Some(FromToCache::default()));
+        let pad = ItemRef::Pad { footprint: 0, pad: 0 };
+        let query = |board: &Board, connectivity: &ConnectivityData| FromToCache::is_on_from_to_path(&shared, board, connectivity, pad, "R1", "R3-1");
+        let connectivity = build_connectivity(&mut board);
+        shared.lock().unwrap().as_mut().unwrap().rebuild(&board);
+        assert!(!query(&board, &connectivity));
+        let old = {
+            let mut guard = shared.lock().unwrap();
+            let cache = guard.as_mut().unwrap();
+            assert_eq!(cache.known("R1", "R3-1").map(|paths| paths.len()), Some(0));
+            cache.take_nets_as_routed();
+            Arc::clone(&cache.endpoints)
+        };
+        assert!(query(&board, &connectivity));
+        board.tracks.push(segment);
+        let connectivity = build_connectivity(&mut board);
+        let mut fresh = FromToCache::default();
+        fresh.rebuild(&board);
+        fresh.keep(&old, false, "R1", "R3-1", Vec::new());
+        *shared.lock().unwrap() = Some(fresh);
+        assert!(query(&board, &connectivity));
+        board.tracks.pop().unwrap();
+        let connectivity = build_connectivity(&mut board);
+        shared.lock().unwrap().as_mut().unwrap().rebuild(&board);
+        assert!(!query(&board, &connectivity));
     }
 
     #[test]

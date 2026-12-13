@@ -2,6 +2,12 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 08:23 UTC · Independent cards 01 to 13
+
+145/165 original packages merged. The additional 13 cards are in c142074fd on top of 5016ae3c2. See build-1212.md for each verdict. The combined Windows batch passed 221 focused tests, then 9 reruns after removing test output, nine source checks and the all-target workspace check. Card 08 uses the owner's 5.220 ms no-op allowance. No idle measurement ran during this shared build. The original goal remains below 5 ms.
+
+Continue with the safety portions of 14 and 15 in bench-base, workflows and offline checks from 20 and 21, and L2/L3 under 22. Hold the other follow-up features for 0.2.1. Router experiments stay in base until verified against the original gates. The paid benchmark still requires permission.
+
 ## 2026-12-13 07:56 UTC · Via chooser
 
 145/165 merged. W4B follow-up 747f5c678 hides the placement hint while selecting a net. The scene contract failed against the old app and passed on the new one. Both app tests and seven scans passed. See done/W4B.md. A Windows perf build is measuring the first displayed copper under the Rune runtime. The Card 08 idle check stopped before timing because another seat opened.
