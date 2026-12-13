@@ -156,6 +156,26 @@ pub struct TemplateCopy {
     pub is_dir: bool,
 }
 
+fn check_sources(copies: &[TemplateCopy]) -> Result<(), String> {
+    let mut destinations = HashMap::new();
+    for copy in copies.iter().filter(|copy| !copy.is_dir) {
+        match same_file::Handle::from_path(&copy.to) {
+            Ok(handle) => { destinations.insert(handle, &copy.to); }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(format!("Cannot check '{}': {error}", copy.to.display())),
+        }
+    }
+    if !destinations.is_empty() {
+        for copy in copies.iter().filter(|copy| !copy.is_dir) {
+            let source = same_file::Handle::from_path(&copy.from).map_err(|error| format!("Cannot check '{}': {error}", copy.from.display()))?;
+            if let Some(path) = destinations.get(&source) {
+                return Err(format!("{} is the template source {}. Choose another destination.", path.display(), copy.from.display()));
+            }
+        }
+    }
+    Ok(())
+}
+
 impl ProjectTemplate {
     pub fn new(path: &Path, category: Category) -> ProjectTemplate {
         let meta = path.join(METADIR);
@@ -246,8 +266,8 @@ impl ProjectTemplate {
     pub fn create_project(&self, new_project: &Path) -> Vec<String> {
         let mut errors = Vec::new();
         let copies = self.copies(new_project);
-        if let Some(copy) = copies.iter().find(|copy| !copy.is_dir && crate::same_file_on_disk(&copy.from, &copy.to)) {
-            return vec![format!("{} is a template source file. Choose another destination.", copy.from.display())];
+        if let Err(error) = check_sources(&copies) {
+            return vec![error];
         }
         for copy in copies {
             let folder = if copy.is_dir { copy.to.clone() } else { copy.to.parent().unwrap_or(Path::new("")).to_path_buf() };

@@ -444,4 +444,22 @@ mod tests {
         assert!(matches!(result, Err(CommandError::Refused(message)) if message.contains("mine.kicad_wks")));
         std::fs::remove_dir_all(dir).unwrap();
     }
+
+    #[test]
+    fn a_destination_hard_link_cannot_replace_another_template_source() {
+        let dir = crate::test_ref::scratch("template-alias");
+        let template = dir.join("mine");
+        std::fs::create_dir_all(template.join("meta")).unwrap();
+        std::fs::write(template.join("meta/info.html"), "<html><head><title>Mine</title></head></html>").unwrap();
+        std::fs::write(template.join("mine.kicad_pro"), "{}\n").unwrap();
+        let source = template.join("other.kicad_wks");
+        std::fs::write(&source, "keep the original").unwrap();
+        let file = dir.join("board.kicad_pro");
+        std::fs::hard_link(&source, &file).unwrap();
+        let result = project_op("project.from_template", &json!({ "template": template, "path": file, "overwrite": true }));
+        assert_eq!(std::fs::read_to_string(&source).unwrap(), "keep the original");
+        assert!(!dir.join("other.kicad_wks").exists(), "no copy may precede the refusal");
+        assert!(matches!(result, Err(CommandError::Refused(message)) if message.contains("other.kicad_wks")));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }
