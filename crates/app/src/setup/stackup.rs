@@ -42,8 +42,8 @@ const GAP: f32 = 6.0;
 const ICON_W: f32 = 12.0;
 const LAYER_W: f32 = 108.0;
 const TYPE_W: f32 = 100.0;
-const MATERIAL_W: f32 = 112.0;
-const PICK_W: f32 = 28.0;
+const MATERIAL_W: f32 = 108.0;
+const PICK_W: f32 = 32.0;
 const MATERIAL_CELL: f32 = MATERIAL_W + 2.0 + PICK_W;
 const THICKNESS_W: f32 = 96.0;
 const LOCK_W: f32 = 52.0;
@@ -559,7 +559,6 @@ impl Draft {
                 .details(&details)
                 .width(PICK_W)
                 .current(None)
-                .placeholder("\u{2026}")
                 .label("Choose a material")
                 .open(is_open(&key))
                 .on_toggle(move |s: &mut State| toggle_menu(s, &toggle))
