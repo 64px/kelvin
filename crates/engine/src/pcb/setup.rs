@@ -349,7 +349,7 @@ impl Parser<'_> {
                     self.need_right()?;
                 }
                 "visible_elements" => {
-                    let visible = self.lx.parse_hex()? as i32 | MIN_VISIBILITY_MASK;
+                    let visible = self.lx.parse_hex()? | MIN_VISIBILITY_MASK;
                     self.board_mut().legacy.visible_items = Some(legacy_visible_items(visible));
                     self.need_right()?;
                 }

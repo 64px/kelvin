@@ -7,7 +7,12 @@ use serde_json::Value;
 
 use super::json;
 use crate::pcb::layer::Lset;
-use crate::settings::layer_settings_utils::{VISIBILITY_LAYERS, render_layer_from_visibility_string};
+use crate::settings::layer_ids::{
+    GAL_LAYER_ID_START, LAYER_ANCHOR, LAYER_CONFLICTS_SHADOW, LAYER_DRAWINGSHEET, LAYER_DRAW_BITMAPS, LAYER_DRC_ERROR, LAYER_DRC_EXCLUSION, LAYER_DRC_WARNING,
+    LAYER_FILLED_SHAPES, LAYER_FOOTPRINTS_BK, LAYER_FOOTPRINTS_FR, LAYER_FP_REFERENCES, LAYER_FP_TEXT, LAYER_FP_VALUES, LAYER_GRID, LAYER_LOCKED_ITEM_SHADOW,
+    LAYER_PADS, LAYER_RATSNEST, LAYER_TRACKS, LAYER_VIAS, LAYER_ZONES,
+};
+use crate::settings::layer_settings_utils::{VISIBILITY_LAYERS, render_layer_from_visibility_string, visibility_layer_from_render_layer};
 use super::project_file::ProjectFileError;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -99,6 +104,80 @@ pub struct BoardLocalSettings {
     pub prototype_zone_fills: bool,
 }
 
+const PROJECT_LOCAL_SETTINGS_VERSION: i64 = 5;
+
+const V2_TO_V3_OFFSETS: [(i64, i64); 16] = [
+    (22, 34),
+    (23, 22),
+    (24, 35),
+    (25, 23),
+    (26, 36),
+    (27, 37),
+    (28, 38),
+    (29, 24),
+    (30, 25),
+    (31, 26),
+    (32, 27),
+    (33, 28),
+    (34, 29),
+    (35, 30),
+    (39, 32),
+    (40, 33),
+];
+
+const V4_OFFSET_LAYERS: [(i64, i32); 20] = [
+    (5, LAYER_FP_TEXT),
+    (8, LAYER_ANCHOR),
+    (11, LAYER_RATSNEST),
+    (12, LAYER_GRID),
+    (15, LAYER_FOOTPRINTS_FR),
+    (16, LAYER_FOOTPRINTS_BK),
+    (17, LAYER_FP_VALUES),
+    (18, LAYER_FP_REFERENCES),
+    (19, LAYER_TRACKS),
+    (23, LAYER_DRC_ERROR),
+    (24, LAYER_DRAWINGSHEET),
+    (30, LAYER_DRAW_BITMAPS),
+    (32, LAYER_PADS),
+    (33, LAYER_ZONES),
+    (36, LAYER_DRC_WARNING),
+    (37, LAYER_DRC_EXCLUSION),
+    (39, LAYER_LOCKED_ITEM_SHADOW),
+    (40, LAYER_CONFLICTS_SHADOW),
+    (41, LAYER_FILLED_SHAPES),
+    (0, LAYER_VIAS),
+];
+
+fn migrate_visible_items(version: i64, items: Value) -> Option<Value> {
+    let Value::Array(mut list) = items else {
+        return (version == 4).then_some(items);
+    };
+    if version == 1 {
+        list.extend([LAYER_PADS, LAYER_ZONES].map(|layer| Value::from(layer - GAL_LAYER_ID_START)));
+    }
+    if version <= 2 {
+        list.retain_mut(|entry| {
+            let Some(old) = entry.as_i64() else { return false };
+            if let Some(&(_, new)) = V2_TO_V3_OFFSETS.iter().find(|(from, _)| *from == old) {
+                *entry = Value::from(new);
+            }
+            true
+        });
+    }
+    if version <= 3 {
+        if list.is_empty() {
+            return None;
+        }
+        list.push(Value::from(LAYER_FILLED_SHAPES - GAL_LAYER_ID_START));
+    }
+    let names = list.iter().filter_map(Value::as_i64)
+        .filter_map(|offset| V4_OFFSET_LAYERS.iter().find(|(legacy, _)| *legacy == offset))
+        .filter_map(|&(_, layer)| visibility_layer_from_render_layer(layer))
+        .map(Value::from)
+        .collect();
+    Some(Value::Array(names))
+}
+
 pub fn visible_user_layers(items: &[String]) -> BTreeSet<i32> {
     let all = || VISIBILITY_LAYERS.iter().map(|&(_, layer)| layer).collect();
     if items.is_empty() {
@@ -147,7 +226,7 @@ impl LocalSettings {
                 "zone_display_mode": 0,
             },
             "git": { "integration_disabled": false, "repo_type": "", "repo_username": "", "ssh_key": "" },
-            "meta": { "filename": file_name, "version": 5 },
+            "meta": { "filename": file_name, "version": PROJECT_LOCAL_SETTINGS_VERSION },
             "net_inspector_panel": {
                 "col_hidden": [], "col_order": [], "col_widths": [], "custom_group_rules": [], "expanded_rows": [],
                 "filter_by_net_name": true, "filter_by_netclass": true, "filter_text": "", "group_by_constraint": false,
@@ -166,7 +245,23 @@ impl LocalSettings {
         if !document.is_object() {
             return Err(ProjectFileError::NotAnObject);
         }
-        Ok(LocalSettings { document })
+        let mut settings = LocalSettings { document };
+        settings.migrate();
+        Ok(settings)
+    }
+
+    fn migrate(&mut self) {
+        let Some(version) = self.get("meta.version").and_then(Value::as_i64) else { return };
+        if !(1..PROJECT_LOCAL_SETTINGS_VERSION).contains(&version) {
+            return;
+        }
+        if let Some(board) = self.document.get_mut("board").and_then(Value::as_object_mut)
+            && let Some(items) = board.remove("visible_items")
+            && let Some(migrated) = migrate_visible_items(version, items)
+        {
+            board.insert("visible_items".to_string(), migrated);
+        }
+        self.set("meta.version", Value::from(PROJECT_LOCAL_SETTINGS_VERSION));
     }
 
     pub fn apply_defaults(&mut self) {
@@ -258,5 +353,19 @@ mod tests {
         assert_eq!(local.get("board.net_color_mode"), Some(&Value::from(1)));
         assert_eq!(local.get("meta.version"), Some(&Value::from(5)));
         assert_eq!(local.get("git.repo_type"), Some(&Value::String(String::new())));
+    }
+
+    #[test]
+    fn esp32_poe_v3_visible_items_migrate_to_kicad_10_names_without_footprint_values() {
+        let local = LocalSettings::parse(
+            "{\"board\": {\"visible_items\": [0, 1, 2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 32, 33, 34, 35, 36, 40]}, \"meta\": {\"version\": 3}}",
+        )
+        .unwrap();
+        let kicad = serde_json::json!([
+            "vias", "footprint_text", "ratsnest", "grid", "footprints_front", "footprints_back", "footprint_references", "tracks", "drc_errors",
+            "drawing_sheet", "pads", "zones", "drc_warnings", "conflict_shadows", "shapes"
+        ]);
+        assert_eq!(local.get("board.visible_items"), Some(&kicad));
+        assert_eq!(local.get("meta.version"), Some(&Value::from(5)));
     }
 }

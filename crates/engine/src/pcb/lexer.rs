@@ -471,9 +471,10 @@ impl<'a> Lexer<'a> {
         Ok(self.parse_int_cur())
     }
 
-    pub fn parse_hex(&mut self) -> Result<i64> {
+    pub fn parse_hex(&mut self) -> Result<i32> {
         self.next_tok()?;
-        Ok(strtol(self.text(), 16))
+        // Forced by MSVC: KiCad's parseHex returns strtol's long, which has 32 bits there, so a mask above LONG_MAX saturates.
+        Ok(strtol(self.text(), 16).clamp(i32::MIN as i64, i32::MAX as i64) as i32)
     }
 }
 
@@ -530,5 +531,12 @@ mod tests {
             assert_eq!(from_chars(text), None, "{text}");
         }
         assert_eq!(from_chars("-INFINITY"), Some(f64::NEG_INFINITY));
+    }
+
+    #[test]
+    fn legacy_visible_elements_above_long_max_saturate_like_msvc_strtol() {
+        let mut lex = Lexer::new("FFFCFF7F 7FFDFE7F");
+        assert_eq!(lex.parse_hex().unwrap(), 0x7FFF_FFFF);
+        assert_eq!(lex.parse_hex().unwrap(), 0x7FFD_FE7F);
     }
 }
