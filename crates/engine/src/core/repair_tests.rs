@@ -107,3 +107,33 @@ fn moving_a_part_and_repairing_touches_only_copper_near_it() {
     assert_eq!(write_board(engine.design().pcb()), write_board(&before));
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn a_pad_crossing_a_track_preserves_both_local_tails_for_reconnection() {
+    let mut items = [
+        footprint(1, (10., 9.), &pair_pad(1, "B")),
+        footprint(2, (5., 10.), &pair_pad(2, "A")),
+        footprint(3, (15., 10.), &pair_pad(3, "A")),
+    ]
+    .concat();
+    for (i, (a, b)) in [(5, 7), (7, 8), (8, 12), (12, 13), (13, 15)].into_iter().enumerate() {
+        items.push_str(&format!(
+            r#"(segment (start {a} 10) (end {b} 10) (width 0.25) (layer "F.Cu") (net "A") (uuid "eeeeeeee-0000-4000-8000-{i:012}"))"#
+        ));
+    }
+    let mut engine = board("repair-local-tails", &items);
+    let id = engine.design().pcb().footprints[0].uuid;
+    engine
+        .apply_batch(&[call("item.move", json!({"ids":[id.to_string()],"dy":1_000_000}))])
+        .unwrap();
+    let before = engine.design().pcb().clone();
+    let result = engine.apply_batch(&[call("board.autoroute", json!({"moved":["P1"]}))]).unwrap();
+    assert_eq!(result.output[0]["repair"]["ripped"], 1);
+    let after = engine.design().pcb();
+    assert_eq!(before.tracks.iter().filter(|t| after.tracks.contains(t)).count(), 4);
+    assert!(
+        crate::pcb::connectivity::ConnectivityData::build(&mut after.clone())
+            .unconnected_edges()
+            .is_empty()
+    );
+}
