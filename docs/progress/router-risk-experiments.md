@@ -92,3 +92,16 @@ Three repeats per board, no KiCad. Each set used one stripped fixture. There wer
 OnAir clears 90% on all attempts. CM5 misses, even though distinct endpoints clear 90% on two trials. Neither approaches 25% of wall time. Keep singles on hold and the pair experiment in Stage C under the existing decision. Raw records in ~/kelvin-build/release-exec/rows-8697a6f0a.
 
 Correction to the 8697a6f0a control. The file named vme.rebuild.jsonl is a third ordinary sample. R1-S1d removed its temporary environment reader after the original measurements. It provides no evidence about forced rebuild cost. Only a run with the explicit --force-rebuild argument and a positive field.forced_rebuilds count can establish that comparison.
+
+## Forced rebuild comparison on f61552bc5
+
+PC 55690 used one optimized executable. The normal and forced trial for each row read the same stripped project. Both saved boards matched byte for byte. No private DRC on these timing trials. See R1-X1 for counts. SHA-verified JSONL files under ~/kelvin-build/release-exec/rows-f61552bc5.
+
+| Row | Stripped project SHA-256 | Saved file SHA-256 | Copper |
+| --- | --- | --- | --- |
+| byte.rebuild | a03d3c1906da64d676946315ff485f0d34316d14c7b177208aa398a3d1025b0c | f249f3e3a54d47923a132d07efde45edc6593a62cbed131813ea0e53b961a241 | 854eddeab6b1ed56 |
+| jetson.rebuild | 7d769a1f6b9cc71ae826c8f8cfd21ea692960108668e6eed76bd626de435e4cb | 5853ee29a4cbbe7ec47ae98ba83665bb92445502e2a88455f57e6b8fd5a1ce38 | d6380cae18e92e6e |
+
+Jetson had 3235 designer vias, 3225 stripped and 3236 after routing. Both trials retained every stripped via. The initial strip and refill removed In5.Cu from zone_layer_connections for 140fad35-78e7-4e2a-b386-789edea3cdd2 and ccb35fda-faa6-47cd-b225-36b2ab307e84. Neither route changed any retained via flash list or existing item. The old legacy run still lacks individual UUIDs.
+
+Byte0 is above the 90% first-placement threshold. Jetson falls below on both attempt and distinct counts. Keep the single-net placer pending a separate decision on Jetson's endpoint failures. Even forced placement cost under 6% of wall time on both boards. Neither row supports a 25% cost bypass. No pair observations here change the earlier conditional Stage C decision.
