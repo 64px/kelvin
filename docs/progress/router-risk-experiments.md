@@ -55,3 +55,17 @@ Shared PC, optimized executable SHA-256 0d6f750f8c86422060de9de9ec97aa051bbb7c8c
 Byte0 supports retaining the single-track placer on these thresholds. No pairs attempted. The 27 first-try placements are repeats of nine paths. Final verification kept only one connection each time. KiCad found eight open and zero new DRC. No overclaims or changed existing copper. The 6/9 target stays open. DQ7 exceeded 30.5 mm at 33.036 mm and DQ1 reached 37.2334 mm.
 
 All three copper hashes equal 854eddeab6b1ed56. File determinism failed. A comparison of repeat 0 with 1 and 2 showed 32 UUID replacements and no other differences on each stripped and each routed board. The source contains hidden fp_text user records with UUIDs. pcb/text.rs assigns a random UUID when converting each to a property. No hash normalization applied.
+
+### StickHub with pairs
+
+Same executable, whole --row stickhub --repeat 3. Each repeat yielded the same file SHA-256 08027860c436926c1251d88f7fe748f55739dbb793b1ebd7aebce37953163087. KiCad counted 128 initial and 23 remaining opens, 105 closed and zero new DRC or overclaims. The planner requested 124 connections before skipped items. Use 124 for the row projection.
+
+| Repeat | First / accepted / found | Placement ms median / p95 / max | Lay s / wall s | Wall share | Search + stamp s | Lay / sum | Projected row / 3,000 s |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 791 / 804 / 1,062 | 1.877 / 15.249 / 150.581 | 3.341 / 445.884 | 0.749% | 632.416 | 0.528% | 0.233 / 5.631 |
+| 2 | 791 / 804 / 1,062 | 1.760 / 15.344 / 102.648 | 3.219 / 410.944 | 0.783% | 569.445 | 0.565% | 0.218 / 5.280 |
+| 3 | 791 / 804 / 1,062 | 1.990 / 16.542 / 101.673 | 3.689 / 460.764 | 0.801% | 625.159 | 0.590% | 0.247 / 5.971 |
+
+All three trials found the same 13 pair paths and accepted 5. The pair placer takes one attempt per path. Per positive net, /D+ 0/1, /U1D+ 1/2, /U2D+ 1/2, /U4D+ 1/4, /U6D+ 1/2, /U7D+ 1/2. No found path for /U3D+ or /U5D+. Singles first 786/1,049, any 799/1,049. Of 771 trim failures per run, 733 missed the endpoint, 22 hit a plane split and 16 ended without a matching item or collided with a pad. These counts include retries.
+
+Recommendation for the lead under the 90% rule is to test exact waypoints and legalise the resulting pair with Shove and Optimizer in S7a. Acceptance fails on StickHub pairs despite Byte0 accepting every single placement. Neither row reaches 25% of wall time in placement. Neither justifies skipping the local check or parallel legalisation for cost. Shared load, two pair names without found paths and the pending CM5 and OnAir trials limit generalisation.
