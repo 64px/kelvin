@@ -812,3 +812,89 @@ fn a_pulled_run_on_imported_unspecified_pins_stays_signal_while_a_typed_reader_k
         assert_eq!(row(name)["role"], "high_speed_bus", "{name}");
     }
 }
+
+#[test]
+fn an_imported_regulator_output_pin_is_a_soft_supply_and_a_typed_signal_output_is_not() {
+    let regulator = part(1, "U1", 100, &[("OUT1", "unspecified"), ("SENSE", "unspecified")]);
+    let dac = part(2, "U2", 110, &[("DAC", "output")]);
+    let text = with_functions(regulator + &dac, &[("OUT1", "VOUT"), ("SENSE", "VIN+"), ("DAC", "VOUT")]);
+    let found = query(&text);
+    let rows = found["nets"].as_array().unwrap();
+    let row = |name: &str| rows.iter().find(|row| row["net"] == name).unwrap();
+    assert_eq!(row("OUT1")["role"], "power");
+    assert_eq!(row("OUT1")["hard"], false);
+    assert_eq!(row("OUT1")["tier"], 1);
+    assert_eq!(row("DAC")["role"], "signal");
+    assert_eq!(row("SENSE")["role"], "analog_sensitive");
+}
+
+#[test]
+fn a_single_power_input_is_a_soft_supply_only_when_an_inductor_feeds_it_from_a_rail() {
+    let text = part(1, "U1", 100, &[("P3V3", "power_out"), ("GND", "power_in")])
+        + &part(2, "L1", 106, &[("P3V3", "passive"), ("VCCR", "passive")])
+        + &part(3, "J1", 112, &[("VCCR", "power_in"), ("GND", "passive")])
+        + &part(4, "U2", 120, &[("ZQ", "power_in"), ("GND", "power_in")])
+        + &part(5, "R1", 126, &[("ZQ", "passive"), ("GND", "passive")])
+        + &part(6, "L2", 132, &[("P3V3", "passive"), ("FILT", "passive")])
+        + &part(7, "J2", 138, &[("FILT", "passive")]);
+    let found = query(&text);
+    let rows = found["nets"].as_array().unwrap();
+    let row = |name: &str| rows.iter().find(|row| row["net"] == name).unwrap();
+    assert_eq!(row("VCCR")["role"], "power");
+    assert_eq!(row("VCCR")["hard"], false);
+    assert_eq!(row("VCCR")["voltage"], 3.3);
+    assert_eq!(row("ZQ")["role"], "signal");
+    assert_eq!(row("FILT")["role"], "signal");
+}
+
+#[test]
+fn a_control_pin_of_one_chip_seen_only_by_small_parts_is_analog_but_a_shared_or_driven_one_is_not() {
+    let chip = with_functions(
+        part(1, "U1", 100, &[
+            ("LOOP", "unspecified"), ("SOFT", "input"), ("ENABLE", "input"),
+            ("SPARE", "bidirectional"), ("SHARED", "input"), ("VIN", "power_in"),
+        ]),
+        &[("LOOP", "FB/VSET"), ("SOFT", "SS/TR"), ("ENABLE", "EN"), ("SPARE", "ILIM"), ("SHARED", "FB")],
+    );
+    let monitor = part(2, "U2", 130, &[("SHARED", "input"), ("VIN", "power_in"), ("GND", "power_in"), ("ALERT", "output")]);
+    let small = part(3, "R1", 150, &[("LOOP", "passive"), ("GND", "passive")])
+        + &part(4, "C1", 155, &[("SOFT", "passive"), ("GND", "passive")])
+        + &part(5, "R2", 160, &[("ENABLE", "passive"), ("VIN", "passive")])
+        + &part(6, "R3", 165, &[("SPARE", "passive"), ("VIN", "passive")]);
+    let found = query(&(chip + &monitor + &small));
+    let rows = found["nets"].as_array().unwrap();
+    let row = |name: &str| rows.iter().find(|row| row["net"] == name).unwrap();
+    for name in ["LOOP", "SOFT"] {
+        assert_eq!(row(name)["role"], "analog_sensitive", "{name}");
+        assert_eq!(row(name)["confidence"], 0.75, "{name}");
+        assert_eq!(row(name)["tier"], 1, "{name}");
+        assert_eq!(row(name)["hard"], false, "{name}");
+        assert_eq!(row(name)["evidence"][0]["source"], "pin_type", "{name}");
+    }
+    for name in ["ENABLE", "SPARE", "SHARED"] {
+        assert_eq!(row(name)["role"], "signal", "{name}");
+    }
+}
+
+#[test]
+fn a_dedicated_scl_pin_or_a_powered_crystal_package_output_marks_a_clock_softly() {
+    let row = |found: &Value, name: &str| found["nets"].as_array().unwrap().iter().find(|row| row["net"] == name).unwrap().clone();
+    let i2c = part(1, "U1", 100, &[("WIRE_A", "input"), ("LED1", "bidirectional")])
+        .replacen("(pintype", r#"(pinfunction "SCL_1") (pintype"#, 1)
+        .replacen(r#"(net "LED1") (pintype"#, r#"(net "LED1") (pinfunction "LED1/SCL") (pintype"#, 1);
+    let found = query(&i2c);
+    let scl = row(&found, "WIRE_A");
+    assert_eq!(scl["role"], "clock");
+    assert_eq!(scl["confidence"], 0.75);
+    assert_eq!(scl["hard"], false);
+    assert_eq!(scl["tier"], 2);
+    assert_eq!(row(&found, "LED1")["role"], "signal");
+    let oscillator = part(1, "U1", 100, &[("VDD", "power_in"), ("SUSCLK", "output")]).replace("Package_Test:P", "Crystal:Crystal_SMD_3225-4Pin_3.2x2.5mm")
+        + &part(2, "U2", 110, &[("VDD", "power_out")]);
+    let found = query(&oscillator);
+    let clock = row(&found, "SUSCLK");
+    assert_eq!(clock["role"], "clock");
+    assert!((clock["confidence"].as_f64().unwrap() - 0.72).abs() < 1e-6);
+    assert_eq!(clock["hard"], false);
+    assert_eq!(row(&found, "VDD")["role"], "power");
+}

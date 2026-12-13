@@ -319,14 +319,29 @@ pub(super) fn infer(design: &Design, inputs: &RouterInputs, board: &Board, rails
     let mut crystals = BTreeSet::new();
     let mut oscillator_pins = BTreeSet::new();
     let mut pin_pairs = BTreeSet::new();
+    let mut supplied = BTreeSet::new();
     for (f, footprint) in board.footprints.iter().enumerate() {
         let crystal = (parts.is(f, Class::Other) || parts.is(f, Class::Active)) && is_crystal(footprint, rails);
-        let oscillator = footprint.fpid.format().to_ascii_lowercase().contains("oscillator");
+        let id = footprint.fpid.format().to_ascii_lowercase();
+        let oscillator = id.contains("oscillator") || id.contains("crystal") && footprint.pads.iter().any(|pad| rails.is_power(pad.net));
         for pad in footprint.pads.iter().filter(|p| p.net > 0) {
             endpoints[pad.net as usize].insert(f);
+            if pad.pin_type == "power_in" {
+                supplied.insert(pad.net);
+            }
             let mechanical = pad.number.is_empty() || ["MP", "MH", "SH"].iter().any(|prefix| pad.number.starts_with(prefix));
             if !mechanical || !matches!(parts.class[f], Class::Antenna | Class::RfConnector) {
-                pins[pad.net as usize].read(parts.class[f], &pad.pin_function, footprint.fpid.format().as_str());
+                pins[pad.net as usize].read(parts.class[f], pad, &id);
+            }
+            if footprint.pads.len() > 3 {
+                let net = &mut pins[pad.net as usize];
+                net.parts.insert(f);
+                if matches!(parts.class[f], Class::Active | Class::Other)
+                    && !matches!(pad.pin_type.as_str(), "output" | "power_out" | "tri_state" | "open_collector" | "open_emitter" | "bidirectional")
+                    && analog_control(&pad.pin_function)
+                {
+                    net.control = Some(pad.pin_function.clone());
+                }
             }
             if crystal {
                 crystals.insert(pad.net);
@@ -346,6 +361,20 @@ pub(super) fn infer(design: &Design, inputs: &RouterInputs, board: &Board, rails
                 && net > 0 && other > 0 && other != net
             {
                 pin_pairs.insert((net, other));
+            }
+        }
+    }
+    let mut filtered = BTreeMap::new();
+    for (f, footprint) in board.footprints.iter().enumerate() {
+        if !parts.is(f, Class::Inductor) { continue; }
+        let [a, b] = footprint.pads.as_slice() else { continue };
+        for (near, far) in [(a.net, b.net), (b.net, a.net)] {
+            if let Rail::Power(volts) = rails.rail(far)
+                && near > 0
+                && supplied.contains(&near)
+                && rails.rail(near) == Rail::Signal
+            {
+                filtered.insert(near, (footprint.reference().to_owned(), volts));
             }
         }
     }
@@ -496,6 +525,12 @@ pub(super) fn infer(design: &Design, inputs: &RouterInputs, board: &Board, rails
             (HighSpeedBus, 0.80, "netclass", class.clone())
         } else if let Some(role) = pin_role {
             role
+        } else if let Some(pin) = &pins[index].supply {
+            row.voltage = voltage;
+            (Power, 0.75, "pin_type", pin.clone())
+        } else if let Some((inductor, volts)) = filtered.get(&net) {
+            row.voltage = *volts;
+            (Power, 0.75, "pin_type", format!("power input fed through {inductor}"))
         } else if let Some(mate) = mate {
             row.pair_mate = Some(mate as i32);
             row.max_skew_nm = limit_of(interface_of(name)).map(|(limit, _)| (limit * 1e6).round() as i64);
@@ -557,13 +592,18 @@ struct Pins {
     rectifier: bool,
     rf: bool,
     analog: Option<String>,
+    control: Option<String>,
+    parts: BTreeSet<usize>,
     clock: Option<String>,
     reset: Option<String>,
     switch: Option<String>,
+    supply: Option<String>,
 }
 
 impl Pins {
-    fn read(&mut self, class: Class, pin: &str, footprint: &str) {
+    fn read(&mut self, class: Class, pad: &crate::pcb::pad::Pad, footprint: &str) {
+        let pin = pad.pin_function.as_str();
+        let kind = pad.pin_type.as_str();
         let upper = pin.to_ascii_uppercase();
         match class {
             Class::Inductor => self.inductor = true,
@@ -574,16 +614,26 @@ impl Pins {
                 if matches!(function, "SW" | "LX" | "PH" | "SWITCH" | "PHASE") {
                     self.switch = Some(pin.into());
                 }
-                if ["CLK", "SCK", "XTAL", "OSC"].iter().any(|token| function.ends_with(token)) {
+                let own = format!("_{}", pad.number.to_ascii_uppercase());
+                let bare = upper.strip_suffix(own.as_str()).unwrap_or(upper.as_str()).trim_end_matches(|c: char| c.is_ascii_digit());
+                if ["CLK", "SCK", "XTAL", "OSC"].iter().any(|token| function.ends_with(token))
+                    || !bare.contains('/') && (bare == "SCL" || bare.ends_with("_SCL"))
+                {
                     self.clock = Some(pin.into());
                 }
                 if function == "BOOT" || reset_pin(&upper) {
                     self.reset = Some(pin.into());
                 }
+                let lead = upper.split('_').next().unwrap_or_default().trim_end_matches(|c: char| c.is_ascii_digit());
+                if matches!(lead, "VDD" | "VCC" | "VIN" | "VOUT" | "VBUS" | "BAT")
+                    && !matches!(kind, "input" | "output" | "bidirectional" | "tri_state" | "open_collector" | "open_emitter")
+                {
+                    self.supply = Some(pin.into());
+                }
                 if ["AIN", "ADC", "VIN+", "VIN-", "INP", "INN", "IN+", "IN-", "VREF", "SENSE", "AUDIO"]
                     .iter()
                     .any(|key| upper.starts_with(key))
-                    || footprint.to_ascii_lowercase().contains("opamp") && matches!(function, "+" | "-" | "IN")
+                    || footprint.contains("opamp") && matches!(function, "+" | "-" | "IN")
                 {
                     self.analog = Some(pin.into());
                 }
@@ -610,6 +660,11 @@ impl Pins {
         if let Some(pin) = &self.analog {
             return Some((AnalogSensitive, 0.85, "pin_type", pin.clone()));
         }
+        if let Some(pin) = &self.control
+            && self.parts.len() == 1
+        {
+            return Some((AnalogSensitive, 0.75, "pin_type", format!("{pin} on the only part with more than three pads")));
+        }
         if name.starts_with("ANT") || name.starts_with("RF_") {
             return Some((RfProtected, 0.88, "net_name", name.into()));
         }
@@ -618,6 +673,13 @@ impl Pins {
             .any(|prefix| name.starts_with(prefix))
             .then(|| (AnalogSensitive, 0.60, "net_name", name.into()))
     }
+}
+
+fn analog_control(function: &str) -> bool {
+    function.split('/').next().unwrap_or_default().split('_').any(|token| {
+        let token = token.trim_end_matches(|c: char| c.is_ascii_digit()).to_ascii_uppercase();
+        matches!(token.as_str(), "FB" | "VC" | "ILIM" | "REXT" | "TS" | "ZQ" | "SRP" | "SRN") || function.eq_ignore_ascii_case("SS/TR")
+    })
 }
 
 fn reset_pin(function: &str) -> bool {
