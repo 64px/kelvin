@@ -1617,10 +1617,10 @@ fn page_preview(c: &Colors) -> El {
     row().key("page-settings-preview").w_full().h(height as f32 + 16.0).py(8.0).justify_center().border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(rune::effect(CANVAS_MARK + PREVIEW as u32).w(width as f32).h(height as f32))
 }
 
-fn dialog_fields(s: &State, form: &Form, dialog: &Dialog, c: &Colors) -> El {
+fn dialog_fields(s: &State, form: &Form, dialog: &Dialog, c: &Colors, window: [f32; 2]) -> El {
     let values = form.values();
     let mut fields = col().key("arg-fields").w_full().px(space::DIALOG_PAD).py(crate::theme::step::S2H).gap(8.0);
-    fields = fields.children(form_table::grid(form, c));
+    fields = fields.children(form_table::grid(form, c, window));
     let mut section = "";
     let mut hinted: Vec<&str> = Vec::new();
     for (i, control) in dialog.controls.iter().enumerate() {
@@ -1668,7 +1668,7 @@ pub fn view(s: &State, form: &Form, window: [f32; 2], top: Option<f32>) -> El {
     let below = form.export.as_ref().and_then(|export| export.spec.job).and_then(|job| job.extras).and_then(|extras| (extras.below)(s, c));
     let fields = match form.dialog {
         Some(dialog) if dialog.controls.is_empty() && form.table.is_none() => col().key("arg-fields"),
-        Some(dialog) => dialog_fields(s, form, dialog, c),
+        Some(dialog) => dialog_fields(s, form, dialog, c, window),
         None if reported => col().key("arg-fields"),
         None => col().key("arg-fields").w_full().px(space::DIALOG_PAD).py(crate::theme::step::S2H).gap(crate::theme::step::S3H).children(form_export::output_field(form, c)).children((0..form.fields.len()).filter(|&i| form.export.as_ref().is_none_or(|e| (e.spec.shown)(&Value::Object(form.values()), form.fields[i].def.name)) && !(form.import.is_some() && form.fields[i].def.name == "document")).map(|i| field_view(form, i, &s.theme))),
     };

@@ -12,7 +12,7 @@ use crate::theme::{Colors, radius, space, text as ty};
 
 const WIDTH: f32 = 760.0;
 const HEIGHT: f32 = 640.0;
-const PANE_W: f32 = 440.0;
+pub(crate) const PANE_W: f32 = 440.0;
 
 pub fn width(base: f32, open: bool) -> Width {
     Width::Fixed(if open { base + PANE_W } else { base })
