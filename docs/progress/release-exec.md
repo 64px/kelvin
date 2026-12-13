@@ -2,6 +2,12 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 18:42 UTC · Independent projects and scene checks
+
+- L3 G4, 0f9bef2d2. Fixed the missing setup block case, UTF-8 placement columns, OreSat parity and links, Zynq and Stima plots. Both workspace checks passed. The reruns matched 301 available design rule reports, 269 placement files, 147 schematic PDFs and 433 available schematic SVGs. The PDF corpus predates the last Stima change. All eight Stima checks passed on that change. The full 1,221-case independent suite on cf00b6fa2 reported 9,104 matches and 122 differences. See the [remaining differences and controls](release-checks.md#independent-projects-on-13-december).
+- L3 G7, f51d87504. The comparison now opens the specified fixtures and tests declared aliases. One timeout and two Windows access violations interrupted three of 1,279 captures. All nine targeted repeats passed. The rebuilt theme check passed. The unfiltered run remains open. See [scene evidence](release-checks.md#scene-comparison-on-13-december). No crash handler was added.
+- The ledger still has 150 verified packages, 12 partial router packages, L2, L3 and conditional A9b. No paid campaign has run. Preserve the working README and progress changes.
+
 ## 2026-12-13 18:12 UTC · Board and schematic exports
 
 - L3 G4. 24f1694e6 fixed text-box caches and italic outlines. 54c87a91c fixed the KiTherm PDF, Neotron-Pico draw order and ESP32-PoE URL positions. 2a9dc7ca6 restored visibility for older board bookmarks. All 30 board PDFs and 11 export controls matched. The earlier load-time change matched all 433 available corpus SVGs. See the [evidence and remaining differences](release-checks.md#independent-projects-on-13-december).

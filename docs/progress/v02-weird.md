@@ -100,11 +100,11 @@ Branch `t3/weird`. Brief: orchestrator thread 51be4910-d1a1-4111-ac00-0935b89705
 - ESP32-PoE revisions M, M1 and M2. Two extra spaces before the URL moved it 1,523.779527 units. After the tokenizer fix all three decoded page streams matched KiCad exactly. Four KiCad runs on each revision produced two different font object orders per revision. Kelvin still differs in object numbering. The four embedded fonts per revision matched by resource name, base font, widths, character map and font data. See the [release comparisons](release-checks.md#independent-projects-on-13-december).
 - KiTherm. The version 3 OS/2 table requests typographic metrics. Using them for both text layout and the embedded PDF descriptor fixed the ascent and the two remaining INV_B links. The complete schematic PDF matched.
 - Legacy bookmark boxes. The earlier explanation about cached boxes was wrong. High-bit masks overflow the Windows reader's signed long, and newer board visibility lists need migration from numeric offsets to names. The two fixes matched all 30 board PDFs, including controls with hidden references.
+- Zynq-SoM. Loading text with the project name and empty variant restored the two images to KiCad’s order. Both the root SVG and PDF matched.
+- OreSat ADCS. Measuring the intersheet reference before final page numbering fixed the link rectangle. All eight schematic comparisons matched. Restoring the DRC loader’s sheet order also matched the controller’s capped net conflicts.
 
 ## Open
 
-- Zynq-SoM root sheet (SVG, PDF): its two images draw in the other order. The reduced case that `${CURRENT_DATE}` caused is fixed; the whole sheet still differs.
-- oresat-adcs PDF: one intersheet reference link box is narrower than KiCad's.
 - `limits/bus_vector_huge`: both programs hit the 300 s limit.
 - 4 GB job-object runs on the heavy boards (jetson, vme-wren, lpddr4, artix, polarfire): not run; the orchestrator asked for the final head after the thread pass.
 - Cobra-XP snapshot: the first run differs faintly from the repeats (see the thread-count section); cause not found.
