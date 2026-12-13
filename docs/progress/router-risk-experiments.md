@@ -25,3 +25,19 @@ Run `xtask route-bench whole --row pic.nudge` with the default private KiCad che
 | StickHub J1 | 323.118 | 128 / 23 | 0 | 99.798% |
 
 The Jetson no-routing control used the same eight nets and deleted their copper, then called only zone.fill. All 466 changed vias differed solely in zone-layer overrides. Two changed a forced flash the writer would serialize. The remaining 464 differences were internal. This control cannot identify the changed UUIDs on the original routed board because the legacy harness deleted it after scoring. The raw count remains 466.
+
+## Scoped move and rotation
+
+Run `xtask route-bench whole --row NAME --args '{"dfm":false}'`. Clean b8898d50f3347053553b0ebf6423129501641181, perf SHA-256 f37d6aabcf9078240b42c3d6e5ca72c56b9788c1c6cfccd9f158685596bcd933. Private KiCad reported zero new DRC issues and zero overclaims on all seven rows. Every scoped row had zero changed existing items and zero unrelated copper changes. Sonde's full 2 mm rerun changed 100% of unrelated copper. Files in ~/kelvin-build/release-exec/rows-b8898d50f.
+
+| Row | Part | Seconds | Open before / after |
+| --- | --- | --- | --- |
+| sonde.nudge | U1 | 7.809 | 48 / 2 |
+| sonde.netmove | U1 | 5.359 | 27 / 2 |
+| pic.netmove | U5 | 16.187 | 25 / 1 |
+| stickhub.netmove | J1 | 33.695 | 12 / 6 |
+| sonde.netrotate | U1 | 14.262 | 27 / 4 |
+| pic.netrotate | U5 | 8.928 | 25 / 0 |
+| stickhub.netrotate | J1 | 83.013 | 12 / 9 |
+
+The netmove baseline translates by 0.5 mm. Netrotate adds 90 degrees. Both reroute only the named nets on the part. Neither is the S10b repair implementation.
