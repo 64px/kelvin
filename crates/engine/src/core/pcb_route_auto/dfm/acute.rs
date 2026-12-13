@@ -51,7 +51,11 @@ pub(super) fn centre_entry(board: &crate::pcb::board::Board, track: &crate::pcb:
     (result != path && length(&result) <= 1.05 * length(path)).then_some(result)
 }
 
-fn neighbours<'a>(board: &'a crate::pcb::board::Board, track: &'a crate::pcb::track::Track, at: V2) -> impl Iterator<Item = V2> + 'a {
+fn neighbours<'a>(
+    board: &'a crate::pcb::board::Board,
+    track: &'a crate::pcb::track::Track,
+    at: V2,
+) -> impl Iterator<Item = (V2, &'a crate::pcb::track::Track)> + 'a {
     use crate::pcb::track::BoardTrack;
     board.tracks.iter().filter_map(move |item| {
         let BoardTrack::Track(t) = item else { return None };
@@ -59,9 +63,9 @@ fn neighbours<'a>(board: &'a crate::pcb::board::Board, track: &'a crate::pcb::tr
             return None;
         }
         if t.start == at {
-            Some(t.mid.unwrap_or(t.end) - at)
+            Some((t.mid.unwrap_or(t.end) - at, t))
         } else if t.end == at {
-            Some(t.mid.unwrap_or(t.start) - at)
+            Some((t.mid.unwrap_or(t.start) - at, t))
         } else {
             None
         }
@@ -69,9 +73,7 @@ fn neighbours<'a>(board: &'a crate::pcb::board::Board, track: &'a crate::pcb::tr
 }
 
 pub(super) fn sharp_joint(board: &crate::pcb::board::Board, track: &crate::pcb::track::Track) -> bool {
-    [(track.start, track.end), (track.end, track.start)]
-        .into_iter()
-        .any(|(at, end)| neighbours(board, track, at).any(|other| acute(other, end - at)))
+    [(track.start, track.end), (track.end, track.start)].into_iter().any(|(at, end)| neighbours(board, track, at).any(|(other, _)| acute(other, end - at)))
 }
 
 pub(super) fn branches(board: &crate::pcb::board::Board, tracks: &[&crate::pcb::track::Track]) -> Vec<super::Edit> {
@@ -80,11 +82,17 @@ pub(super) fn branches(board: &crate::pcb::board::Board, tracks: &[&crate::pcb::
         for (at, end) in [(track.start, track.end), (track.end, track.start)] {
             let dir = end - at;
             let legs: Vec<_> = neighbours(board, track, at).collect();
-            let Some(&other) = legs.iter().find(|&&v| acute(v, dir)) else { continue };
+            let Some(&(other, neighbour)) = legs.iter().find(|&&(v, _)| acute(v, dir)) else { continue };
+            if dir.cross(other) == 0 {
+                if neighbour.mid.is_none() && neighbour.width == track.width && dir.dot(other) > other.dot(other) {
+                    edits.push(super::edit("acute", &[track], &[at + other, end], track.layer));
+                }
+                continue;
+            }
             let normal = other.perpendicular();
             let length = 500_000.min(dir.euclidean_norm() / 2).min(other.euclidean_norm() / 2);
             let offset = normal.resize(length * normal.dot(dir).signum() as i32);
-            if offset == V2::ZERO || acute(-offset, dir - offset) || legs.iter().any(|&leg| acute(leg, offset)) {
+            if offset == V2::ZERO || acute(-offset, dir - offset) || legs.iter().any(|&(leg, _)| acute(leg, offset)) {
                 continue;
             }
             edits.push(super::edit("acute", &[track], &[at, at + offset, end], track.layer));

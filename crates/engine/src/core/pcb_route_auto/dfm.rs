@@ -273,6 +273,7 @@ pub(super) fn run(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &mut Ve
     let held = log.iter().flat_map(|e| &e.changes).filter_map(replaced).collect();
     let mut ids = CopperIds::new(base, log.iter().flat_map(|e| &e.changes));
     let mut board = board_with(base, log);
+    fills.use_verified_fill(&mut board);
     let mut order = Vec::new();
     let mut skipped = BTreeSet::new();
     for (slot, entry) in log.iter().enumerate() {
@@ -346,7 +347,7 @@ pub(super) fn run(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &mut Ve
                     Ok(entry) => {
                         used.extend(candidate.remove);
                         work[slot] = entry;
-                        board = board_with(base, &work);
+                        board.tracks = board_with(base, &work).tracks;
                         mfg.gaps = None;
                         *applied.entry(pass).or_default() += 1;
                         accepted.push((net, pass));
