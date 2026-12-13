@@ -2,6 +2,14 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 05:59 UTC · Repair and ledger evidence
+
+145 of 165 merged. Work below is in the local routing candidate at kelvin-wt/base, separate from v02. Keep release sign-off open. The follow-up cards remain separate.
+
+S10b on e00e73835. Disabling the straight approach reproduced 12 edits in 211 on the 0.5 mm Sonde move. Restored, 10 edits, 95.26% retained. Exact Undo passed for both Sonde and Pic. Two optimized runs per board gave identical results with zero new KiCad errors, open nets, overclaims or protected edits. Pic retains 95.74% but adds one acute corner on VCC_PIC. Both 2 mm moves remain open. Trial 290985936 preserves the R-2 plane preparation error path. Evidence in studio/pc-repair-{contract,anchor}.log and studio/route/repair-anchor.jsonl under ~/kelvin-build/release-exec.
+
+S1c and S10c. The old two-segment tuning case failed six of six. Stable track order in 60d3667ca passed six of six, plus 34 focused tests and two release tests covering Pic and 54 DRC windows. Keep the VME rerun separate from these results. S2a correction 2ee49b9ee has orchestrator approval under R1-gate step 6. The value 0.667 rejected six of nine Byte0 connections in the Windows regression. The exact fraction passed. Stage B still requires all nine. All 11 ledger and gate tests passed and six scans were clear. This does not make the measured board green.
+
 ## 2026-12-13 05:36 UTC · Integrated routing checks
 
 145 of 165 merged. U0a filter guard 4a2fcbfc4 and W3A dock cap 5eb2694df are on v02. No router stage approval. The owner, paid campaign and final release checks stay open. Keep follow-up cards 01 to 13 separate. Card 08 needs quiet timing. Do not run the paid campaign without the owner's approval.
@@ -688,7 +696,7 @@ State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (acc
 | R0e | R-1 | Ember | M | 4 | merged | R-1 3 | done/R0e.md |
 | R0c | R-1 | Ember | L | 5 | merged | R-1 4 | done/R0c.md |
 | R1-S10a | R-1 | Sonnet | M | 8 | lane |  | done/R1-S10a.md at 755b23a40 |
-| R1-S10b | R-1 | Sonnet | M | 11 | lane | | done/R1-S10b.md at e90835352, retest fewer edits |
+| R1-S10b | R-1 | Sonnet | M | 11 | lane | | done/R1-S10b.md at 91b9ba4f8, near budget passed, Pic angle and far moves open |
 | R1-S10c | R-1 | Ember | M | 11 | lane |  | done/R1-S10c.md at 755b23a40 |
 | R1-S11a | R-1 | Ember | M | 12 | lane | | done/R1-S11a.md at 2684518ef, optimized timing pending |
 | R1-S11b | R-1 | Astra | L | 13 | lane | | done/R1-S11b.md at 8c90cbde1, preview latency open |
