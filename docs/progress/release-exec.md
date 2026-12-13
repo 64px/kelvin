@@ -2,6 +2,14 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 16:27 UTC · Release checks resumed
+
+- G2. fbd9892de covers the real PIC explanations for three disabled actions and the 1 mm pad probe. The optimized dense test passed with 611 of 622 connections. 236b61f87 repaints pad label halos after zoom and edit. Five rebuild tests, 86 ordinary renderer tests and the workspace check passed. Inspected studio/zoom/board.png and route-drag-footprint.png. C2 and the highlighted Net-(D1-K) appeared in the drag view. Seat-eng passed all 33 release renderer cases serially. It is saving the G8 pictures.
+- G4. The generated run found three differences without a Kelvin crash or timeout. The span probe isolated a false open connection on a very large track. Seat-router is testing a fix to the bounding box in span-fix.psJUDL. Seat-app2 is comparing 1,221 real cases in D:/kelvin/weird-work/g4-1213.KFiqwF. See [the evidence](release-checks.md).
+- G6. Windows and Linux rehearsal packages passed their scripted checks. Both predate the renderer fix. The MacBook is below the 30 GB threshold. No publication.
+- G7. The two project-dependent filters passed, as did all nine source checks on seat-app1. The full sweep started at 16:16:48. Source changes to the scene runner are pending its verdict.
+- G10. Rehearsed the counts only. Keep A9b conditional and wait for approval after integration.
+
 ## 2026-12-13 14:55 UTC · Windows retests
 
 G3 passed after the release-only suite. The optimized Jetson tests passed five of six, including the ratsnest and VRML checks. Frame blocking still exceeds the target. The 40 dense router cases were deterministic and added no violations, with a timeout on seed 3 in debug. See [the gate record](release-checks.md).

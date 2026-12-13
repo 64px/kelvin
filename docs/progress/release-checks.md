@@ -8,12 +8,12 @@ Windows logs are in `~/kelvin-build/release-exec/studio/`. The first batch used 
 | --- | --- |
 | G0 | Pass on 97f7f88f0. The clean seat matched the source tree, kelvin --version printed 0.2.0 and this file existed. |
 | G1 | Pass on 97f7f88f0. All nine G1 checks exited 0. Font boundary deviation was 0 nm. The separate agent-text check passed with 4,432 bytes of tools and 2,499 bytes of instructions. |
-| G2 | Open. The first run had one engine and six other failures. The integration suite passed 100 with three ignored. See the retests below. The release-only and desktop checks are still open. |
+| G2 | Open. The first run had one engine and six other failures. The integration suite passed 100 with three ignored. See the retests below. The optimized dense rerun passed. All 33 renderer release tests passed serially. Frame blocking and the desktop keyboard check remain open. |
 | G3 | Pass on 97f7f88f0. Zero attempts after the full suite, guard active. Zero attempts on the scene seat and AX retest logs too. |
-| G4 | Open. Board and schematic saves matched. The project key order, six unavailable KiCad DRC reports and a known ERC difference are listed below. The affected fabrication comparisons passed on retest. The unusual-input corpus is still outstanding. |
-| G5 | The two printer entries now reflect the working picker. Six hardware entries remain for L2 row 27. Rerun parity-without-oracle after the ledger changes. |
-| G6 | The Linux archive passed the scripted checks with the documented simulator exception. Windows is building. The MacBook lacks the required space. Once all three archives exist, use `package-check FOLDER --archives DIR` to verify their SHA-256 values against the notes. |
-| G7 | Failed without fixtures. 49 processes failed and 176,817 pairs matched, many showing only the empty workspace. Retest against the per-scene design rules. |
+| G4 | Open. Board and schematic saves matched. The project key order, six unavailable KiCad DRC reports and a known ERC difference are listed below. The affected fabrication comparisons passed on retest. The generated inputs have three differences. The real-project comparison is running. |
+| G5 | The two printer entries now reflect the working picker. Six hardware entries remain for L2 row 27. The parity scan returned zero on the Windows comparison seat. |
+| G6 | The Linux archive passed the scripted checks with the documented simulator exception. Windows passed the scripted checks. Both archives predate the zoom fix. The MacBook lacks the required space. Once all three archives exist, use `package-check FOLDER --archives DIR` to verify their SHA-256 values against the notes. |
+| G7 | Failed without fixtures. 49 processes failed and 176,817 pairs matched, many showing only the empty workspace. The two failing scene filters now pass with the specified projects. The full rerun is in progress. |
 | G8 | Human review of first-run screens and keyboard pass |
 | G9 | Desktop smoke reports on three platforms |
 | G10 | One approved agent campaign |
@@ -33,9 +33,9 @@ The logs below are in the same studio folder as the first run. Each log starts w
 
 The cached board test expected a picture under both docks. The corrected test passed on 214b0f1ee. It checks the actual 924 × 822 canvas in a 1440 × 900 window, a second open with the same bytes and stable frames, the 584 × 622 canvas after resizing and a fresh picture after a board edit.
 
-The first complete release-only command reported 53/64 app, 1/1 AX, 8/8 CLI, 116/118 engine and 0/33 render. The renderer exited with code 2173 before it wrote a final count. Its log shows 24 passes and a zoom-dependent board mismatch. Eight cases had no verdict. Recheck those nine separately.
+The first complete release-only command reported 53/64 app, 1/1 AX, 8/8 CLI, 116/118 engine and 0/33 render. The renderer exited with code 2173 before it wrote a final count. Its log shows 24 passes and a zoom-dependent board mismatch. Eight cases had no verdict. In pc-render1213.log eight individually passed and the mismatch reproduced at six times the starting zoom. The pad label halo depends on the zoom level. Marking those paint entries for repaint on a scale change made all five board rebuild tests pass in scenes-contract.JOpOjl. On tree 4cc49fe30 all 86 ordinary renderer tests and the workspace check passed. The same renderer binary then passed all 33 release tests serially in 391.20 seconds. See pc-r33.log. The original process exit under concurrency is unexplained.
 
-- The 40 dense router boards completed 611 of 622 connections, repeated the same copper and met the DRC, connectivity and pad checks. Seed 3 took 190.37 seconds in debug against the 60-second bound. The other engine failure sent a 1 nm endpoint through a guard that refuses sub-micrometre coordinates. Retest both on the optimized build with an explicit 1 mm endpoint.
+- The 40 dense router boards completed 611 of 622 connections, repeated the same copper and met the DRC, connectivity and pad checks. Seed 3 took 190.37 seconds in debug against the 60-second bound. The other engine failure sent a 1 nm endpoint through a guard that refuses sub-micrometre coordinates. Both passed on optimized snapshot 1f167b5f6 with an explicit 1 mm endpoint. Seed 3 finished in 2.143 seconds. The same 611 connections passed in 160.20 seconds overall. See dense1213.qSyY8f/dense.log.
 - Five of six optimized Jetson cases passed in `pc-jetson-perf.log`. The frame blocking probe exceeded its 0.1 ms target. Selecting all footprints took 184.329 ms and clearing them took 145.368 ms under load. The frame budget remains open.
 
 ## Windows file comparisons on 13 December
@@ -53,11 +53,28 @@ Use `pc-g4-corpus-1213.log` and `C:/kelvin-build/tmp-v02-seat-app2/corpus1213.6e
 
 ## Window checks on 13 December
 
-In `pc-focus-g2.log` eight tests passed and one failed on 214b0f1ee. The real-board drag test passed. The failed connection-line check is under G2 above. All eleven source checks and the print scene comparison passed. Inspected 14 screenshots in `studio/focus` at 960 × 640 and 1440 × 900. Board Print, its printer chooser and its custom scale showed the expected controls. The chooser showed the system default plus Office laser, Label printer and Microsoft Print to PDF. Image Converter had no active export without an image. Annotate, Update PCB and Delete Items showed disabled actions. The no-project renders gave a generic missing-fields explanation. Verify the reasons again with PIC open.
+In `pc-focus-g2.log` eight tests passed and one failed on 214b0f1ee. The real-board drag test passed. The failed connection-line check is under G2 above. All eleven source checks and the print scene comparison passed. Inspected 14 screenshots in `studio/focus` at 960 × 640 and 1440 × 900. Board Print, its printer chooser and its custom scale showed the expected controls. The chooser showed the system default plus Office laser, Label printer and Microsoft Print to PDF. Image Converter had no active export without an image. Annotate, Update PCB and Delete Items showed disabled actions. The no-project renders gave a generic missing-fields explanation. On PIC all three actions showed “Nothing would change.” The test passed in 117.53 s. Inspected annotate.png, update-pcb.png and delete-items.png in studio/focus-project.
+
+## Generated inputs on 13 December
+
+The optimized Windows suite in weird1213.SAymWH matched 891 jobs and differed on three. Kelvin recorded zero crashes, timeouts or refusals. KiCad failed to return a report on 46 jobs. Two differences on pcb_latin1 preserve the original text under the documented encoding rule. The 3,000 mm spans_everything board has divergent connectivity and isolated copper reports. Both ends of the 4,240 mm diagonal miss the pads. KiCad and Kelvin wrote the same fill geometry. A separate boundary probe in span-probe.WloLdv ran 14 boards and 28 comparisons, with 21 equal and seven differing. The postprocessor tried to open an equal report that the harness had already removed. The saved result.tsv files and the differing report pairs were read directly.
+
+- At ±1,073 mm both programs agree with and without a pour. At ±1,074 mm only the isolated copper report differs, with a pour.
+- At ±1,075 mm and above, Kelvin reports one extra open B connection and a dangling track, even without a pour. The track spans 2,148 mm on each axis, above the signed 32-bit range in nm. The track ends miss the pads, but its body crosses both B pads. Investigate connectivity separately from the dangling endpoints.
+
+## Windows archive on 13 December
+
+Seat-app2 packaged cf00b6fa2. Both demos passed, PIC opened, ngspice ran and the bundled Python wrote a 14-line BOM. Version 0.2.0. The unpacked folder was 756,171,537 bytes. Kelvin-windows-x64.exe was 94,442,678 bytes with SHA-256 0cbf34bea5ced873725822c3a78a3c61670dff545939dcd08d7c524ae1282713. See pc-windows-g6.log. Inspected win-wizard.png, win-intro.png and win-board.png. This is a rehearsal archive. G9 requires an interactive window.
 
 ## Linux archive on 13 December
 
 The WSL Ubuntu 22.04 build of tree 4db3e8809 took 445 seconds. The extracted CLI returned 0.2.0. All libraries resolved, with GLIBC_2.35 the newest required symbol. The package passed library, intro film and demo checks. The simulator did not run because neither the archive nor WSL supplied ngspice. This is the documented Linux exception. The archive at `C:/kelvin-build/linux-1213-c572acc557/Kelvin-linux-x86_64.tar.xz` is 95,937,776 bytes. The Windows and Linux SHA-256 readings agreed on `d10a69c41d312f9eba16fb425ef1b38de07dfe57a8cd51ebf47c4e95981b8ac6`. Inspected `studio/linux-wizard.png` and `studio/linux-board.png`. The setup page showed the import choices and Continue, and the editor drew the PIC board between its docks. G9 still needs a real window.
+
+## Benchmark rehearsal on 13 December
+
+The Windows suite expanded 336 primary runs, 12 additional family runs and 12 previous-text slots in pc-plan-dry.log. This checked the counts and first command of each plan only. The last plan used a placeholder current binary. For a live comparison, use the old build and match the first three current seeds per family. The three frozen jobs and one pilot bring the proposed count to 364. No provider started, no live result exists and no spend is approved.
+
+The estimate is about $452 of usage at the planning rates. The five comparison arms account for 320 × $1.25, app for 16 × $1.50, setup, library, simulation and fabrication for 3 × $2.50 together, and the previous text for 12 × $1.25. The three frozen jobs previously cost $4.45 together. The pilot allows $1.25 in the estimate. No claim can use this projection. Recheck live host prerequisites, budgets, matching seeds and the previous binary before requesting approval.
 
 ## Owner results
 
