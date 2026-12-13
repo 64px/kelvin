@@ -328,6 +328,7 @@ pub(super) struct BaseFills {
     violations: Option<Vec<Violation>>,
     connectivity: BTreeMap<Vec<u32>, BTreeSet<FillIssue>>,
     refilled: bool,
+    repair_pour: Option<(Vec<Entry>, Board, Vec<u32>)>,
     original: Option<Box<BaseFills>>,
 }
 
@@ -581,6 +582,9 @@ fn breaches_of(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &[En
         return Vec::new();
     }
     if poured.cut.is_empty() {
+        if plan.repair.is_some() && plan.full_check {
+            fills.repair_pour = Some((log.to_vec(), poured.filled.clone(), poured.zones.clone()));
+        }
         return fill_breaches(plan, base_board, inputs, log, fills, job, poured.filled, &poured.zones);
     }
     fills.timing.island_cuts += poured.cut.len();
@@ -618,15 +622,25 @@ pub(super) fn warnings(plan: &Plan, base_board: &Board, inputs: &RouterInputs, l
         return Vec::new();
     }
     let (file, project, rules) = (plan.file.as_path(), inputs.project_file(), inputs.rules());
-    let (after, zones) = pours_of(file, base_board, log, fills, rules, job).map_or_else(|| (board_with(base_board, log), Vec::new()), |poured| (poured.filled, poured.zones));
-    let before = fills.timing.refill(file, base_board.clone(), &zones, rules, job).1;
+    let (after, zones) = match fills.repair_pour.take() {
+        Some((checked, board, zones)) if checked == log => (board, zones),
+        _ => pours_of(file, base_board, log, fills, rules, job)
+            .map_or_else(|| (board_with(base_board, log), Vec::new()), |poured| (poured.filled, poured.zones)),
+    };
+    let check = |board| violations(file, project, rules, board, None, &zones, job);
+    let mut check_before = || check(fills.timing.refill(file, base_board.clone(), &zones, rules, job).1);
+    let (prior, current) = if plan.repair.is_some() {
+        rayon::join(check_before, || check(after))
+    } else {
+        (check_before(), check(after))
+    };
     let mut excess: BTreeMap<Identity, usize> = BTreeMap::new();
-    for violation in violations(file, project, rules, before, None, &zones, job) {
+    for violation in prior {
         *excess.entry(identity(&violation)).or_insert(0) += 1;
     }
     let guaranteed = guaranteed_codes();
     let mut found: BTreeMap<DrcCode, Warning> = BTreeMap::new();
-    for violation in violations(file, project, rules, after, None, &zones, job) {
+    for violation in current {
         if violation.code == DrcCode::UnconnectedItems || guaranteed.contains(&violation.code) {
             continue;
         }
