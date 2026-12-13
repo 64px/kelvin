@@ -9,3 +9,7 @@ Each visible site now passes the original text to Rune. File names, references a
 Removed the bare truncation budget. The scanner checks each call and skips the helper implementation and hidden measurement. No new permanent test. The existing cut test and a deliberately broken source probe cover the rule in the pooled batch.
 
 Rustfmt parsed the edited files and git diff --check passed. The pooled PC check and ten screen judgments are pending.
+
+PC d1b2a377f. A bare truncate placed after a test module and before a helped label failed theme-check at shell/net_name.rs line 4. Restored bare_truncate count 0. The cut test passed. Inspected all ten named pictures and trees. The counts of text nodes carrying help were plugin-form 3, plugin-failed 1, net-colors 0, net-inspector 28, workspace-bom 38, search-pane 24, chooser-header 0, layer-viewports 0, palette-commands 0 and manager-template 5. Their rows stayed in place.
+
+The plan’s literal ellipsis check cannot distinguish a command from a clipped label. Rune exports the source text. The only four terminal ellipses were the three sheet commands and Browse, each a complete action name. I used the clipping test and source gate for shortened text. Review also caught two wrapped plugin summaries that end after three lines. e0d56ac9a supplies their full text.

@@ -18,3 +18,5 @@ Unsure about: Verify help access and wrapping at smaller sizes, general job and 
 Lead's verdict: pending U-2
 
 On PC snapshot d1b2a377f both deliberate changes failed their respective tests. The cause exposed the full path and the global label appeared as local. Restoring both passed the pooled app run, 54 passed and 0 failed.
+
+Inspected the 20 named scenes in shots and pairs. The proposal shows one Reject and Accept pair. Clone, job and VCS errors carry the cause and a next step above Details. The long command wraps. The pad and via dialogs name their layer modes, and the advanced settings list uses titles. The stackup material arrow reached the thickness field. 7fa88e870 removed the redundant ellipsis and made space for the chevron. The old VCS scene still demanded raw Git output. 0f66c238c now checks the actionable message and Details. The 3D progress repeat differed in 6,707 pixels within the board preview, outside the progress label.
