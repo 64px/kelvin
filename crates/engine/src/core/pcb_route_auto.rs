@@ -760,6 +760,7 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
     let mut limits: BTreeMap<usize, Limit> = BTreeMap::new();
     job.begin_phase(Phase::Routing, connections.len());
     let mut checkpoints = Checkpoints::default();
+    let mut pass_started = job.elapsed();
     let mut laid = lay(plan, base_board, inputs, tool, &limits, None, &mut checkpoints, job, &rules)?;
     if let Some(scope) = &plan.repair { scope.publish(&laid.log,job); }
     let mut closed = BTreeSet::new();
@@ -788,7 +789,8 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
                 progressed |= limit(&mut limits, &laid.log[*at], breach);
             }
         }
-        if !progressed {
+        let last_pass = job.elapsed().saturating_sub(pass_started);
+        if !progressed || job.time_left().is_some_and(|left| left < last_pass) {
             let found: Vec<(usize, Breach)> = found.into_iter().map(|(at, breach)| (at, Breach { remedy: Remedy::Refuse, ..breach })).collect();
             refuse(&mut laid.log, &mut laid.failed, connections, &closed, &found);
             continue;
@@ -800,6 +802,7 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
         laid.stages.retain(|&index, _| index < again);
         laid.necks.retain(|&index, _| index < again);
         let done = laid.log.iter().map(|entry| entry.of.len()).sum::<usize>() + laid.failed.len();
+        pass_started = job.elapsed();
         job.begin_phase(Phase::RoutingAgain, connections.len().saturating_sub(done));
         laid = lay(plan, base_board, inputs, None, &limits, Some(laid), &mut checkpoints, job, &rules)?;
         close_open_lengths(plan, base_board, inputs, &mut laid, &mut closed, job, None);
