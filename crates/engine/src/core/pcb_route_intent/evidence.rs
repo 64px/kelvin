@@ -42,11 +42,14 @@ fn family(net: &str) -> Option<&str> {
     (net != prefix && !leaf.is_empty() && leaf.bytes().all(|b| b.is_ascii_alphabetic() || b == b'_')).then_some(prefix)
 }
 
-pub(super) fn local_power(design: &Design, board: &Board, rails: &mut Rails) {
-    use crate::sch::{connectivity::design::Design as Resolver, lib_symbol::PowerKind};
+pub(super) fn resolved_power(design: &Design, board: &Board, rails: &mut Rails) {
+    use crate::ctext::has_text_vars;
+    use crate::sch::connectivity::{connection::escape_net_name, design::Design as Resolver};
+    use crate::sch::lib_symbol::PowerKind;
 
     let Some(schematic) = &design.schematic else { return };
-    if !schematic.screens.iter().any(|s| s.screen.lib_symbols.values().any(|lib| lib.power == PowerKind::Local)) {
+    let variable_power = rails.symbols.keys().any(|name| has_text_vars(name));
+    if !variable_power && !schematic.screens.iter().any(|s| s.screen.lib_symbols.values().any(|lib| lib.power == PowerKind::Local)) {
         return;
     }
     let resolver = Resolver::new(schematic, Vec::new(), design.text_vars.clone());
@@ -56,7 +59,9 @@ pub(super) fn local_power(design: &Design, board: &Board, rails: &mut Rails) {
             let group = &graph.subgraphs[sg];
             for &id in &group.items {
                 let item = graph.item(id);
-                if !item.pin.as_ref().is_some_and(|pin| pin.is_local_power()) {
+                let Some(pin) = &item.pin else { continue };
+                let global = variable_power && pin.is_global_power() && pin.lib_parent_global_power();
+                if !pin.is_local_power() && !global {
                     continue;
                 }
                 let symbol = resolver.symbol(item.screen, item.index);
@@ -65,6 +70,13 @@ pub(super) fn local_power(design: &Design, board: &Board, rails: &mut Rails) {
                 }
                 let Some(net) = board.find_net_by_name(name).filter(|&net| net > 0) else { continue };
                 let value = resolver.symbol_value(item.screen, symbol, group.sheet);
+                if global
+                    && (!symbol.fields.iter().any(|f| f.id == crate::sch::field::FieldId::Value && has_text_vars(&f.text.text))
+                        || has_text_vars(&value)
+                        || escape_net_name(&value) != *name)
+                {
+                    continue;
+                }
                 let ground = Rails::symbol_ground(&symbol.lib_id.item_name, &value);
                 rails.symbols.insert(name.clone(), ground);
                 rails.of[net as usize] = if ground { Rail::Ground } else { Rail::Power(volts_of(&value)) };

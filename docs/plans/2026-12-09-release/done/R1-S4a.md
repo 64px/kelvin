@@ -34,3 +34,6 @@ Dev bus dropped to 67/71/284 with the specified literal prefix and common footpr
 2da4d6cc8. Resolve a local power symbol on its actual sheet instance. Removing the lookup misclassified /child/L_PWR as signal. Restored, /child/L_PWR is power from sch_power_symbol and /L_PWR remains signal. Windows c01e7d67c passed 21 focused tests and six scans. No labels or thresholds changed. No new split or timing claim.
 
 Root at 422983c4a. The synthetic split passed. Development and holdout failed accuracy, with zero false hard classifications across 848, 937 and 47 covered nets in development, holdout and synthetic. Holdout correct/predicted/labelled included pairs 288/288/298, analog 13/15/101, buses 30/131/44 and power 27/44/43. Labels remain unreviewed. Keep this package open. See studio/route/intent-422983c4a/.
+
+13 Dec. Resolve variable-valued global power symbols against the connected net. The unmodified classifier returned signal for AUXILIARY. After the fix the expanded rail is power and /child/AUXILIARY stays signal. All 24 intent tests and six source checks passed.
+studio/route/intentvar and studio/pc-intentvar.log. All 531 development and 61 synthetic output rows matched the prior run excluding latency. The synthetic gate passed. Development accuracy still failed, with zero false hard classifications. No holdout run.
