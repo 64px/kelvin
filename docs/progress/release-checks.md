@@ -17,7 +17,7 @@ No release run has started. Record the date, release commit, command, exit statu
 | G10 | One approved agent campaign |
 | G11 | Owner checklist and first-run study |
 | G12 | Claims against a fresh scoreboard. The checked-in run is from 2026-11-30. |
-| G13 | Review the Known limits section against the final fixes |
+| G13 | 13 Dec, draft 1f7c900ec covers 23 of 23 limits. Review again after the final fixes. |
 
 ## Owner results
 

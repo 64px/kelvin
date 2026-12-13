@@ -2,6 +2,10 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 11:45 UTC · Verification in progress
+
+Local v02 is dcec758de. The branch experiment/router-pins-1213 holds the length, analog and courtyard candidates. See the S1c, S4b, S9a and L3 records. Windows logs under release-exec/studio/ are pc-cap-release.log, pc-guard-boards.log, pc-court-boards.log and pc-rule-trial.log. The rule cache is a separate experiment. Preserve the measurement controls. Keep 149 verified until the targets pass. No paid benchmark or release signoff.
+
 ## 2026-12-13 11:32 UTC · Repairs and bus detection
 
 149 of 165 verified. Thirteen router packages are partial. L2, L3 and the conditional A9b decision remain. On b1ad67e0d the combined run passed 32 tests with five ignored. The workspace check and all eleven source checks passed. See [board results and limits](router-integration.md). The separate length experiment at 6c27bf63d reached 6/9 on VME Byte0 once. Verify a clean production port before counting that. The first analog spacing proposals still fail on the final approach to the pad. No paid run.
