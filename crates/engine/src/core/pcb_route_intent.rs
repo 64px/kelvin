@@ -122,7 +122,9 @@ impl DesignIntent {
         let digest = serde_json::to_vec(&(&table, intent.pairs(board), args.opt_json("intent_overrides"))).map_err(|e| CommandError::Refused(e.to_string()))?;
         intent.revision = sha256_hex(&digest)[..12].to_string();
         if args.declares("intent_rev") && args.opt_text("intent_rev").is_some_and(|rev| rev != intent.revision) {
-            return Err(CommandError::Refused("the intent changed; read it again".into()));
+            return Err(CommandError::Refused(
+                serde_json::json!({"kind":"stale_intent","intent_rev":intent.revision,"next":"board.autoroute_intent"}).to_string(),
+            ));
         }
         Ok(Some(Arc::new(intent)))
     }

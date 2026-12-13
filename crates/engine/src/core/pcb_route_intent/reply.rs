@@ -10,7 +10,7 @@ impl DesignIntent {
     }
 
     pub(in crate::core) fn summary(&self) -> Value {
-        json!({"board_only":self.board_only,"roles":self.counts(),"intent_rev":self.revision,"overridden":self.overridden,"relaxed":[]})
+        json!({"board_only":self.board_only,"decoupling_count":self.decoupling.len(),"roles":self.counts(),"intent_rev":self.revision,"overridden":self.overridden,"relaxed":[]})
     }
 
     pub(super) fn pairs(&self, board: &Board) -> Vec<Value> {

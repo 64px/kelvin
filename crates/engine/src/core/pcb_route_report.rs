@@ -176,6 +176,38 @@ fn skipped_row(entry: &Value) -> Value {
     }))
 }
 
+pub(super) fn open_rows(output: &Value) -> Vec<Value> {
+    ["failed", "not_tried", "skipped"]
+        .into_iter()
+        .flat_map(|key| output[key].as_array().into_iter().flatten())
+        .map(|entry| {
+            let mut row = failed_row(entry);
+            let object = row.as_object_mut().unwrap();
+            object.retain(|_, v| !v.is_null());
+            for key in ["why", "from", "to", "fix", "blocker", "fix_reason", "blocker_reason", "net", "layer"] {
+                if row.to_string().len() <= 420 {
+                    break;
+                }
+                if let Some(text) = row[key].as_str() {
+                    let short: String = text.chars().take(24).collect();
+                    if short != text {
+                        row[key] = json!(format!("{short}…"));
+                    }
+                }
+            }
+            if row.to_string().len() > 420 {
+                for key in ["why", "from", "to", "fix", "blocker", "layer", "at_mm", "fix_reason", "blocker_reason"] {
+                    row.as_object_mut().unwrap().remove(key);
+                    if row.to_string().len() <= 420 {
+                        break;
+                    }
+                }
+            }
+            row
+        })
+        .collect()
+}
+
 pub fn digest(output: &Value, max_rows: usize) -> Value {
     let mut open: Vec<Value> = Vec::new();
     let mut more = 0usize;
@@ -265,6 +297,57 @@ pub fn digest(output: &Value, max_rows: usize) -> Value {
     }
     if more > 0 {
         out["more"] = json!(more);
+    }
+    if let Some(id) = output["run_id"].as_str() {
+        out["run_id"] = json!(id);
+        let rows = open_rows(output);
+        let status = match output["stopped"].as_str() {
+            Some("time_limit") => "time_budget",
+            Some(_) => "cancelled",
+            None if !rows.is_empty() => "partial",
+            None => "complete",
+        };
+        out["status"] = json!(status);
+        out["failed_total"] = json!(rows.len());
+        out["preset"] = output["preset"].clone();
+        out["intent"] = output["intent"].clone();
+        out["dfm"] = output["dfm"]["applied"].clone();
+        out["summary"] = json!({"routed":out["routed"],"total":out["of"],"vias":out["vias"],"length_mm":out["length_mm"],
+            "plane_splits":rows.iter().filter(|row|row["kind"]=="plane_split").count(),
+            "drc_errors":output["drc_errors"]});
+        if max_rows <= 60 {
+            let cap: usize = if status == "cancelled" { 3000 } else { 14500 };
+            if let Some(object) = out.as_object_mut() {
+                for key in ["open", "skipped"] {
+                    if let Some(rows) = object.get_mut(key).and_then(Value::as_array_mut) {
+                        rows.truncate(1);
+                    }
+                    if object.get(key).is_some_and(|v| v.to_string().len() > 500) {
+                        object.remove(key);
+                    }
+                }
+                for key in ["narrowed", "warnings", "not_applied", "intent", "dfm"] {
+                    if object.get(key).is_some_and(|v| v.to_string().len() > cap / 8) {
+                        object.remove(key);
+                        object.insert(format!("{key}_omitted"), json!(true));
+                    }
+                }
+            }
+            let available = cap.saturating_sub(out.to_string().len() + 256).max(560);
+            let mut page = super::pcb_route_contract::page(id, &rows, 0, max_rows.min(60), available);
+            let shown = page["failed"].as_array().unwrap().len();
+            out["failed"] = page["failed"].take();
+            out["failed_omitted"] = json!(rows.len() - shown);
+            out["failed_cursor"] = page["next_cursor"].take();
+            let mut next = Vec::new();
+            if !out["failed_cursor"].is_null() {
+                next.push(json!({"query":"board.autoroute_failed","args":{"run_id":id,"cursor":out["failed_cursor"]}}));
+            }
+            if output["held"] == true {
+                next.push(json!({"command":"board.autoroute_accept","args":{"run_id":id,"mode":"all"}}));
+            }
+            out["next"] = json!(next);
+        }
     }
     out
 }

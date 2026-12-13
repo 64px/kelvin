@@ -242,6 +242,7 @@ mod pcb_route_why;
 mod pcb_route_pairs;
 mod pcb_route_plan;
 mod pcb_route_protect;
+mod pcb_route_contract;
 mod pcb_route_repair;
 #[cfg(test)]
 mod repair_tests;
@@ -752,6 +753,7 @@ pub struct Engine {
     free_pads: bool,
     pending_fill: Option<Board>,
     pending_autoroute: Option<Arc<Autorouted>>,
+    autoroute_reports: pcb_route_contract::Reports,
     drafting: Option<BTreeSet<DocId>>,
     agent_run: Option<u64>,
     pending_marks: Vec<String>,
@@ -825,6 +827,7 @@ impl Engine {
             free_pads: false,
             pending_fill: None,
             pending_autoroute: None,
+            autoroute_reports: Default::default(),
             drafting: None,
             agent_run: None,
             pending_marks: Vec::new(),
@@ -849,10 +852,6 @@ impl Engine {
         }
     }
 
-    pub fn open_with<T: Send>(path: &Path, early: impl FnOnce(Early<'_>) -> T + Send) -> Result<(Engine, Option<T>), OpenError> {
-        Engine::open_early(path, Some(early))
-    }
-
     pub fn set_free_pads(&mut self, on: bool) {
         self.free_pads = on;
     }
@@ -871,11 +870,6 @@ impl Engine {
 
     pub fn set_autoplace_hooks(&mut self, hooks: ar_autoplacer::AutoplaceHooks) {
         self.autoplace_hooks = hooks;
-    }
-
-    pub fn load_errors(&self) -> Vec<String> {
-        let sheets = self.design.schematic.iter().flat_map(|schematic| schematic.errors.iter());
-        sheets.chain(&self.load_errors).cloned().collect()
     }
 
     pub fn design(&self) -> &Design {

@@ -83,15 +83,21 @@ impl Scope {
         let touches = |item| matches!(item,ItemRef::Pad { footprint, .. } if owners.contains(&footprint));
         let connectivity = ConnectivityData::build(&mut board.clone());
         let edges = connectivity.unconnected_edges();
-        let mut damaged: BTreeSet<_> = edges
-            .iter()
-            .filter(|edge| {
-                nets.contains(&edge.net)
-                    && (touches(edge.source) || touches(edge.target) || region.contains(edge.source_pos) || region.contains(edge.target_pos))
-            })
-            .map(|edge| edge.net)
-            .collect();
-        let broken = damaged.clone();
+        let mut damaged = BTreeSet::new();
+        let mut detached = HashSet::new();
+        for edge in edges {
+            if !nets.contains(&edge.net) || (!touches(edge.source) && !touches(edge.target)) {
+                continue;
+            }
+            damaged.insert(edge.net);
+            for item in [edge.source, edge.target] {
+                if let ItemRef::Track(index) = item
+                    && connectivity.test_track_endpoint_dangling(board, item, true).is_some()
+                {
+                    detached.insert(board.tracks[index as usize].uuid());
+                }
+            }
+        }
         let protect = Protect::read(board, args)?;
         let mut ripped = Vec::new();
         let mut candidates = Vec::new();
@@ -102,7 +108,7 @@ impl Scope {
             }
             let net = item.net();
             let editable = !protect.kept(board, item) && !intent.and_then(|i| i.get(net)).is_some_and(|i| i.protect || i.skip);
-            if editable && (broken.contains(&net) || conflicts.contains(&item.uuid())) {
+            if editable && (detached.contains(&item.uuid()) || conflicts.contains(&item.uuid())) {
                 ripped.push(item.uuid());
                 if net > 0 {
                     damaged.insert(net);

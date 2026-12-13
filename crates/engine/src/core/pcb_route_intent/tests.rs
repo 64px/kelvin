@@ -118,14 +118,22 @@ fn an_override_beats_a_rule_and_a_rule_beats_inference() {
     let skipped = plan(json!({"plan_only":true,"intent_overrides":[{"net":"VBUS","skip":true}]}));
     assert_eq!(skipped["connections"], 0);
     assert_eq!(skipped["skipped"][0]["reason"], "skipped by you");
-    assert!(
-        engine
-            .apply_batch(&[call(
-                "board.autoroute",
-                json!({"intent_rev":original["intent_rev"], "intent_overrides":[{"net":"VBUS","role":"signal"}]})
-            )])
-            .is_err()
-    );
+    let overrides = json!([{"net":"VBUS","role":"signal"}]);
+    let expected = engine.query("board.autoroute_intent", &json!({"intent_overrides":overrides})).unwrap();
+    let error = engine
+        .apply_batch(&[call(
+            "board.autoroute",
+            json!({"intent_rev":original["intent_rev"],"intent_overrides":overrides}),
+        )])
+        .err()
+        .unwrap();
+    let crate::core::CommandError::Refused(reason) = error.error else {
+        panic!("expected a stale revision")
+    };
+    let stale: serde_json::Value = serde_json::from_str(&reason).unwrap();
+    assert_eq!(stale["kind"], "stale_intent");
+    assert_eq!(stale["intent_rev"], expected["intent_rev"]);
+    assert_ne!(stale["intent_rev"], original["intent_rev"]);
 }
 
 #[test]

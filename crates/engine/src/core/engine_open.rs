@@ -22,6 +22,15 @@ impl BoardItems {
 }
 
 impl Engine {
+    pub fn open_with<T: Send>(path: &Path, early: impl FnOnce(Early<'_>) -> T + Send) -> Result<(Engine, Option<T>), OpenError> {
+        Engine::open_early(path, Some(early))
+    }
+
+    pub fn load_errors(&self) -> Vec<String> {
+        let sheets = self.design.schematic.iter().flat_map(|schematic| schematic.errors.iter());
+        sheets.chain(&self.load_errors).cloned().collect()
+    }
+
     pub fn open(path: &Path) -> Result<Engine, OpenError> {
         Engine::open_early(path, None::<fn(Early<'_>)>).map(|(engine, _)| engine)
     }
@@ -205,6 +214,7 @@ impl Engine {
             free_pads: false,
             pending_fill: None,
             pending_autoroute: None,
+            autoroute_reports: Default::default(),
             drafting: None,
             agent_run: None,
             pending_marks: Vec::new(),
@@ -335,6 +345,7 @@ pub(super) fn drawing_sheet_engine(path: PathBuf, dir: PathBuf, sheet: DrawingSh
             free_pads: false,
             pending_fill: None,
             pending_autoroute: None,
+            autoroute_reports: Default::default(),
             drafting: None,
             agent_run: None,
             pending_marks: Vec::new(),
