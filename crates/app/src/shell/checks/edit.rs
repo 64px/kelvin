@@ -393,14 +393,15 @@ fn add_power_flag(s: &mut State, id: u32) {
         return s.say(Kind::Refusal { near: None }, "PWR_FLAG not added", "The marked sheet is no longer open.");
     };
     let args = json!({ "document": document, "at": [i64::from(at.x) * 100, i64::from(at.y) * 100] });
-    match s.engine_apply(Call { command: "symbol.add_power_flag".into(), args }) {
-        Ok(_) => {
+    s.engine_send_checked(
+        Call { command: "symbol.add_power_flag".into(), args },
+        |s| {
             let net = s.last_output["net"].as_str().unwrap_or_default().to_string();
             let detail = if net.is_empty() { "Run ERC again to confirm.".to_string() } else { format!("on net {net}. Run ERC again to confirm.") };
             s.say_with_action("PWR_FLAG added", detail, ("Run ERC", Action::RunErc));
         }
-        Err(error) => s.say(Kind::Refusal { near: None }, "PWR_FLAG not added", error),
-    }
+        |s, error| s.say(Kind::Refusal { near: None }, "PWR_FLAG not added", error),
+    );
 }
 
 fn document_of_sheet(s: &State, sheet: &str) -> Option<String> {
@@ -434,16 +435,18 @@ fn move_label(s: &mut State, id: u32) {
         return s.say(Kind::Refusal { near: None }, "Label not moved", format!("More than one part has the reference {reference}."));
     }
     let call = Call { command: "board.tidy_silkscreen".into(), args: json!({ "refs": [reference], "apply": true }) };
-    match s.engine_apply(call) {
-        Ok(_) if s.last_output["moves"][0]["reference"] == reference => {
-            s.say(Kind::HiddenEdit { undo: true }, "Moved label", format!("{reference}'s label moved off the pad."));
-        }
-        Ok(_) => {
-            let reason = s.last_output["stays"][0]["why"].as_str().unwrap_or("The label is locked, hidden or already clear.").to_owned();
-            s.say(Kind::Refusal { near: None }, "Label not moved", reason);
-        }
-        Err(error) => s.say(Kind::Refusal { near: None }, "Label not moved", error),
-    }
+    s.engine_send_checked(
+        call,
+        move |s| {
+            if s.last_output["moves"][0]["reference"] == reference {
+                s.say(Kind::HiddenEdit { undo: true }, "Moved label", format!("{reference}'s label moved off the pad."));
+            } else {
+                let reason = s.last_output["stays"][0]["why"].as_str().unwrap_or("The label is locked, hidden or already clear.").to_owned();
+                s.say(Kind::Refusal { near: None }, "Label not moved", reason);
+            }
+        },
+        |s, error| s.say(Kind::Refusal { near: None }, "Label not moved", error),
+    );
 }
 
 fn delete_all(s: &mut State, with_exclusions: bool) {

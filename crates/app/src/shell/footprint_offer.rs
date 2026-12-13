@@ -101,9 +101,7 @@ pub(crate) fn scene(s: &mut State) {
     s.set_view(super::View::Schematic);
     let Some(document) = super::palette::form::sheet_of(s).0 else { return };
     let call = Call { command: "symbol.place".into(), args: json!({ "document": document, "lib_id": "Device:R", "at": [50_800_000, 50_800_000], "annotate": true }) };
-    if let Err(error) = s.engine_apply(call) {
-        return s.say(Kind::Refusal { near: None }, "Part not placed", error);
-    }
+    s.engine_call(call);
     let Some(&id) = s.last_added.first() else { return };
     let footprint = "Resistor_SMD:R_0402_1005Metric";
     if let Err(error) = s.write_field("Footprint", &[id], footprint) {
@@ -159,9 +157,15 @@ pub(crate) fn use_default(s: &mut State) {
     }
     merged.insert(lib_id.clone(), footprint.clone());
     s.ui.toasts.retain(|toast| toast.title != TITLE);
-    match s.engine_apply(Call { command: "symbol.set_footprint_defaults".into(), args: json!({ "defaults": merged }) }) {
-        Ok(_) => s.say(Kind::Info, "Footprint default set", format!("New {lib_id} parts will start with {footprint}.")),
-        Err(error) => s.say(Kind::Refusal { near: None }, "Not done", error),
-    }
-    show_next(s);
+    s.engine_send_checked(
+        Call { command: "symbol.set_footprint_defaults".into(), args: json!({ "defaults": merged }) },
+        move |s| {
+            s.say(Kind::Info, "Footprint default set", format!("New {lib_id} parts will start with {footprint}."));
+            show_next(s);
+        },
+        |s, error| {
+            s.say(Kind::Refusal { near: None }, "Not done", error);
+            show_next(s);
+        },
+    );
 }

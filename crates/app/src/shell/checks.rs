@@ -323,10 +323,8 @@ fn power_flag(s: &mut State, added: bool) {
         SchItem::Symbol(symbol) if symbol.lib_id.item_name == "PWR_FLAG" => Some(symbol.uuid.to_string()),
         _ => None,
     }).collect();
-    if !flags.is_empty()
-        && let Err(error) = s.engine_apply(Call { command: "item.delete".into(), args: serde_json::json!({ "ids": flags }) })
-    {
-        return s.say(Kind::Refusal { near: None }, "Flags not removed", error);
+    if !flags.is_empty() {
+        s.engine_call(Call { command: "item.delete".into(), args: serde_json::json!({ "ids": flags }) });
     }
     s.run(Action::RunErc);
     s.wait_for_check();
@@ -356,8 +354,8 @@ pub(super) fn flag_direction(s: &mut State, dx: i32, dy: i32) {
         Call { command: "symbol.place".into(), args: json!({ "document": document, "lib_id": "Device:R", "at": [center, center], "angle": angle, "annotate": true }) },
         Call { command: "symbol.add_power_flag".into(), args: json!({ "document": document, "at": at }) },
     ];
-    if let Err(error) = s.engine_apply_all(&calls) {
-        return s.say(Kind::Refusal { near: None }, "Flag not placed", error);
+    for call in calls {
+        s.engine_call(call);
     }
     s.canvases[super::SHEET].jump_to(([f64::from(center) / 100.0; 2], 0.0024));
 }
@@ -383,16 +381,12 @@ pub(super) fn silk_scene(s: &mut State, apply: bool) {
     let calls = [("Position X", pad.x), ("Position Y", pad.y)].map(|(property, value)| Call {
         command: "item.set".into(), args: json!({ "id": id, "property": property, "value": value }),
     });
-    if let Err(error) = s.engine_apply_all(&calls) {
-        return s.say(Kind::Refusal { near: None }, "Label not placed", error);
+    for call in calls {
+        s.engine_call(call);
     }
     if apply {
         let call = Call { command: "board.tidy_silkscreen".into(), args: json!({ "refs": [reference], "apply": true }) };
-        match s.engine_apply(call) {
-            Err(error) => return s.say(Kind::Refusal { near: None }, "Label not moved", error),
-            Ok(None) => return s.say(Kind::Refusal { near: None }, "Label not moved", "No free place beside this part."),
-            Ok(Some(_)) => {}
-        }
+        s.engine_call(call);
     }
     let canvas = &mut s.canvases[super::BOARD];
     canvas.jump_to(([f64::from(center.x), f64::from(center.y)], canvas.viewport()[0].max(1.0) / 30_000_000.0));
