@@ -329,7 +329,7 @@ pub(super) fn run(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &mut Ve
                 if job.cancelled() {
                     return (false, Value::Null);
                 }
-                if !candidate.remove.is_disjoint(&used) {
+                if !candidate.remove.is_disjoint(&used) || candidate.tee.is_some_and(|(id, _)| used.contains(&id)) {
                     continue;
                 }
                 *tried.entry(candidate.pass).or_default() += 1;
@@ -349,6 +349,7 @@ pub(super) fn run(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &mut Ve
                 match result {
                     Ok(entry) => {
                         used.extend(candidate.remove);
+                        used.extend(candidate.tee.map(|(id, _)| id));
                         work[slot] = entry;
                         board.tracks = board_with(base, &work).tracks;
                         mfg.gaps = None;

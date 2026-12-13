@@ -239,3 +239,36 @@ fn an_overlapping_branch_meets_the_unchanged_trunk_at_a_right_angle() {
     let corner = V2::new(101_500_000, 100_500_000);
     assert_eq!(segments, [(contact, corner), (corner, mm(103, 102))]);
 }
+
+#[test]
+fn a_retraced_diagonal_leaves_the_trunk_at_right_angles_without_losing_the_far_end() {
+    let (engine, _) = on_disk(
+        "dfm-diagonal-tee",
+        r#"
+        (segment (start 100 100)(end 100.45 100.45)(width 0.3)(layer "B.Cu")(net "A")(uuid "71876543-0000-4000-8000-000000000011"))
+        (segment (start 100.06 100.06)(end 100 100)(width 0.3)(layer "B.Cu")(net "A")(uuid "71876543-0000-4000-8000-000000000012"))
+        (segment (start 102 100.06)(end 100.06 100.06)(width 0.3)(layer "B.Cu")(net "A")(uuid "71876543-0000-4000-8000-000000000013"))"#,
+        "",
+        "{}",
+    );
+    let board = engine.design().pcb();
+    let tracks: Vec<_> = board.tracks.iter().filter_map(|item| match item {
+        BoardTrack::Track(t) if t.start != mm(100, 100) => Some(t),
+        _ => None,
+    }).collect();
+    let edits = acute::branches(board, &tracks);
+    let [candidate] = edits.as_slice() else { panic!("expected a single diagonal tee") };
+    assert_eq!(candidate.remove, tracks.iter().map(|track| track.uuid).collect::<BTreeSet<_>>());
+    let inputs = RouterInputs::of(engine.design(), engine.project.as_ref(), None, None);
+    let changes = tracks.iter().map(|t| BoardChange::Add { item: BoardTrack::Track((*t).clone()), group: None }).collect();
+    let entry = Entry { of: vec![0], changes, narrowed: None };
+    let mut ids = CopperIds::new(board, &entry.changes);
+    let edited = trial(board, &inputs, candidate, &entry, &mut ids, &Job::default()).unwrap();
+    let segments: Vec<_> = edited.changes.iter().filter_map(written).filter_map(|item| match item {
+        BoardTrack::Track(t) => Some((t.start, t.end, t.width)),
+        _ => None,
+    }).collect();
+    let contact = V2::new(100_255_000, 100_255_000);
+    let elbow = V2::new(100_450_000, 100_060_000);
+    assert_eq!(segments, [(contact, elbow, 300_000), (elbow, V2::new(102_000_000, 100_060_000), 300_000)]);
+}

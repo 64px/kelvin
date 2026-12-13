@@ -78,22 +78,30 @@ pub(super) fn sharp_joint(board: &crate::pcb::board::Board, track: &crate::pcb::
 }
 
 fn tee(track: &Track, trunk: &Track, end: V2, dir: V2, tracks: &[&Track]) -> Option<super::Edit> {
-    if dir.x != 0 && dir.y != 0 {
-        return None;
-    }
     let next = tracks.iter().copied().find(|t| t.uuid != track.uuid && t.width == track.width && t.layer == track.layer && (t.start == end || t.end == end))?;
     let far = if next.start == end { next.end } else { next.start };
     let branch = far - end;
-    if branch.x.abs() != branch.y.abs() || branch.dot(dir) <= 0 {
+    if branch.dot(dir) <= 0 {
         return None;
     }
-    let remaining = (trunk.end - trunk.start).euclidean_norm() - dir.euclidean_norm();
-    let shift = 500_000.min(remaining / 2).min(branch.x.abs() / 2);
+    let axis = |v: V2| v.x == 0 || v.y == 0;
+    let diagonal = |v: V2| v.x.abs() == v.y.abs();
+    let scale = if axis(dir) && diagonal(branch) {
+        1
+    } else if diagonal(dir) && axis(branch) {
+        2
+    } else {
+        return None;
+    };
+    let span = |v: V2| v.x.abs().max(v.y.abs());
+    let remaining = span(trunk.end - trunk.start) - span(dir);
+    let shift = (remaining / 2).min(500_000.min(span(branch) / 2) / scale);
     if shift <= 0 {
         return None;
     }
-    let start = end + dir.resize(shift);
-    let elbow = end + V2::new(branch.x.signum() * shift, branch.y.signum() * shift);
+    let step = |v: V2| V2::new(v.x.signum(), v.y.signum());
+    let start = end + step(dir) * shift;
+    let elbow = end + step(branch) * (shift * scale);
     let mut candidate = super::edit("acute", &[track, next], &[start, elbow, far], track.layer);
     candidate.tee = Some((trunk.uuid, start));
     Some(candidate)
