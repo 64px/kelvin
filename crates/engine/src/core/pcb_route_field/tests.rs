@@ -328,3 +328,43 @@ fn a_remote_wider_track_changes_the_cached_same_net_exemption_at_the_source() {
     worlds.reset(worlds.kept[..1].to_vec()).unwrap();
     assert_eq!(ask(&mut worlds, true), (before, 1));
 }
+
+#[test]
+fn simple_polygon_stamps_match_every_point_and_touch_on_both_pitches_and_refinement() {
+    use crate::geom::shape_line_chain::ShapeLineChain;
+    use crate::geom::shape_simple::ShapeSimple;
+
+    let mut dice = Dice(0xb127_3590_a322_0da7);
+    for trial in 0..400 {
+        let pitch = [50_000, 25_000, 6_000, 600, 60, 6, 1][trial % 7];
+        let corner = if trial % 4 == 1 { V2::new(2_100_000_000, -2_100_000_000) } else { V2::new(-100_000_003, 80_000_011) };
+        let reach = if trial % 3 == 0 { 40_000 } else { dice.roll(400_000) as i32 };
+        let mut points = vec![V2::new(100_000, 100_000), V2::new(700_000, 100_000), V2::new(700_000, 600_000), V2::new(100_000, 600_000)];
+        if trial % 5 != 0 {
+            points = (0..3 + dice.roll(25)).map(|_| {
+                let axis = |n: u32| (n as i32 - 12) * pitch;
+                V2::new(axis(dice.roll(57)) + dice.roll(3) as i32, axis(dice.roll(57)))
+            }).collect();
+        }
+        if trial % 11 == 1 { points.reverse(); }
+        if trial % 13 == 2 { points.push(points[0]); }
+        if trial % 17 == 3 { points[0].x = 8_000_001; }
+        for p in &mut points { *p = *p + corner; }
+        let polygon = ShapeSimple::from_line_chain(&ShapeLineChain::from_points(&points, true));
+        let shape = ShapeRef::Simple(&polygon);
+        let (mut expected, count) = one_cell_at_a_time(&shape, corner, pitch, reach);
+        let mut cells = vec![CAP; (TILE * TILE) as usize];
+        for i in (0..cells.len()).step_by(3) {
+            cells[i] = -500_000;
+            expected[i] = expected[i].min(cells[i]);
+        }
+        assert_eq!(stamp(&mut cells, corner, pitch, &shape, reach), count, "trial {trial}");
+        assert_eq!(cells, expected, "trial {trial}");
+        if trial == 0 {
+            assert_eq!(count, 195);
+        }
+    }
+    let arc = ShapeArc::new(V2::ZERO, V2::new(500_000, 500_000), V2::new(1_000_000, 0), 0);
+    let polygon = ShapeSimple::from_line_chain(&ShapeLineChain::from_arc(&arc, true, Some(5_000)));
+    same_as_one_cell_at_a_time(&ShapeRef::Simple(&polygon), V2::ZERO, 25_000, 100_000, "arc outline");
+}
