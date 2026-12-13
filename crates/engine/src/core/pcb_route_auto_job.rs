@@ -239,7 +239,7 @@ fn merge_autorouted(commit: &mut Commit, args: &Args) -> Result<(), CommandError
         .filter(|entry| !selective || names.map_or_else(|| mask.selects(board, entry), |names| names.contains(&entry.net_name)))
         .map(|entry| entry.net).collect();
     let partial = selected.len() < done.entries().len();
-    if partial && done.routed.repair.is_some() {
+    if selective && done.routed.repair.is_some() {
         return Err(CommandError::Refused("Keep or discard the whole repair.".into()));
     }
     if partial && done.shoved() {
@@ -269,6 +269,9 @@ fn merge_autorouted(commit: &mut Commit, args: &Args) -> Result<(), CommandError
             }
         }
         routed.output = json!({"kept":kept,"reroute_nets":reroute,"held":false});
+        if routed.repair.is_some() {
+            routed.output["repair"] = done.output()["repair"].clone();
+        }
         if !accept {
             for field in ["failed", "not_tried", "skipped"] {
                 routed.output[field] = done.output()[field].clone();

@@ -25,6 +25,7 @@ use crate::router::pns_kicad_iface::BoardChange;
 pub(super) struct Scope {
     pub(super) region: Box2I,
     ripped: Vec<Kiid>,
+    conflicts_only: bool,
     nets: BTreeSet<i32>,
     kept: usize,
     scope_ms: f64,
@@ -115,6 +116,7 @@ impl Scope {
         }
         Ok(Some(Self {
             region,
+            conflicts_only: ripped.iter().all(|id| conflicts.contains(id)),
             ripped,
             nets: damaged,
             kept,
@@ -147,18 +149,36 @@ impl Scope {
         if job.stop() != Stop::Run {
             return Err(CommandError::Refused("Repair stopped before verification".into()));
         }
-        if !self.ripped.is_empty() && (result.output["failed"].as_array().is_some_and(|rows| !rows.is_empty()) || result.changes.is_empty()) {
+        let removal_only = !self.ripped.is_empty() && result.changes.is_empty();
+        if !self.ripped.is_empty() && result.output["failed"].as_array().is_some_and(|rows| !rows.is_empty()) {
             return Err(CommandError::Refused(format!(
                 "the repair could not replace all removed copper: {}",
                 result.output["failed"]
             )));
+        }
+        if removal_only
+            && (!self.conflicts_only
+                || ConnectivityData::build(&mut original.clone())
+                    .unconnected_edges()
+                    .iter()
+                    .any(|edge| self.nets.contains(&edge.net)))
+        {
+            return Err(CommandError::Refused(
+                "the repair could not reconnect removed copper inside the repair area".into(),
+            ));
         }
         result.shoved |= !self.ripped.is_empty();
         result.changes.splice(..0, self.ripped.iter().copied().map(BoardChange::Remove));
         result.output["repair"] = self.report();
         result.output["repair"]["route_ms"] = json!(job.elapsed().as_secs_f64() * 1000. - self.scope_ms - self.window_ms);
         if !self.nets.is_empty() {
-            result.output["repair"]["status"] = json!(if result.changes.is_empty() { "no local route" } else { "routed" });
+            result.output["repair"]["status"] = json!(if removal_only {
+                "removed conflicting copper"
+            } else if result.changes.is_empty() {
+                "no local route"
+            } else {
+                "routed"
+            });
         }
         Ok(())
     }
@@ -223,7 +243,9 @@ pub(super) fn apply_repair(commit: &mut super::commit::Commit, mut routed: Route
         let progress = crate::progress_reporter::ProgressReporter::new(1);
         let report = crate::pcb::zone_fill::fill_board_zones_subset_with_progress(&mut filled, &file, &zones, &progress, rules.text, &rules.name);
         if !report.refused.is_empty() || progress.is_cancelled() {
-            return Err(CommandError::Refused("Could not refill the repair area. The board was left unchanged.".into()));
+            return Err(CommandError::Refused(
+                "Could not refill the repair area. The board was left unchanged.".into(),
+            ));
         }
         super::commands::merge_filled(commit, &filled)?;
     }

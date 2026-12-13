@@ -192,7 +192,11 @@ impl Ledger {
                 let designer = designer_value(runs, row, &line.cells[1]).or_else(|| filled(&line.cells[6]).and_then(|cell| cell.parse().ok()));
                 let uncalibrated = is_quality(&line.cells[1]) && matches!((designer, target.parse::<f64>()), (Some(value), Ok(bound)) if !line.holds(value, bound));
                 let quiet = runs.iter().filter(|run| matches_row(run,row)).all(|run| run["identity"]["quiet"].as_bool() == Some(true));
-                let state = if overclaimed.contains_key(row) || changed_copper.contains(row) {
+                let invalid = runs.iter().filter(|run| matches_row(run, row)).any(|run| {
+                    let name = run["identity"]["row"].as_str().unwrap_or_default();
+                    overclaimed.contains_key(name) || changed_copper.contains(name)
+                });
+                let state = if invalid {
                     State::Red
                 } else if uncalibrated {
                     State::NotCalibrated
