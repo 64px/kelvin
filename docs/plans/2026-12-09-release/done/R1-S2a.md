@@ -25,3 +25,5 @@ Lead's verdict: built by the lead; accepted in batch 1 once the baseline matches
 13 December. Orchestrator approval under R1-gate step 6 for one Stage A bound.
 R1-S1c and R1-gate both require 6 of 9 Byte0 connections. The former 0.667 rejected 6/9. Use the exact f64 quotient 0.6666666666666666. This is a deliberate ledger diff. Keep check-ledger strict, Stage B at 9/9, and all last-green values unchanged.
 On Windows the old value failed the 6/9 case. Corrected, 5/9 and 8/9 fail their respective stages while 6/9 and 9/9 pass. All 11 ledger and gate tests passed, six source scans clear. See studio/pc-byte-count.log. No new measured completion is implied.
+
+13 December. Thor fdc4fb32e reached a checkpoint in 11.894 s but timed out with no result after 900 s plus 60 s grace. The benchmark recorded the timeout without requesting the last clean result. 1398de87e requests Finish at that same deadline. It preserves the time-limit reason and cannot undo a discard. The previous behaviour left the job in Run. Restored 17 engine and 22 router harness tests passed, as did the workspace and 11 source checks. See studio/pc-finish-test.log and pc-finish-merge.log.

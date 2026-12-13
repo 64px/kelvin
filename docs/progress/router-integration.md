@@ -117,3 +117,20 @@ The all-target workspace check and 11 source checks passed on the same code. See
 - In studio/route/turn-candidate/all.jsonl, all four rows repeated with identical files and result hashes. No new KiCad errors, open connections, acute junctions, protected edits or false claims. Both 0.5 mm moves reproduced the controls byte for byte. For the 2 mm moves PIC changed 16 of 376 original items instead of 18, Sonde 66 of 211 instead of 68. The two retained Sonde tracks kept their 0.635 mm and 1.016 mm widths. The 95% floor allows ten edits on Sonde. At least 15 are necessary. Keep this row open.
 - At b1ad67e0d the bus detector respects sheet scope, gives reset evidence priority and requires three numbered lines sharing endpoints for a grouped name. Removing the evidence check or the reset precedence failed the regression. All 27 restored tests passed. From studio/route/pinfunc/ to bus4/, correct bus labels rose from 67 of 71 predictions to 237 of 249, out of 284 expected. The change fixed 170 development labels and broke no previously correct labels. Eight geographic address straps changed from one wrong role to another. Development still fails with 188 mismatches. The synthetic split still passes with ten mismatches. No false hard constraints on either split. No holdout tuning or independent signoff.
 - See the S5a, S5b and S9b records for the ground scorer, power ordering and silkscreen trials. None of those experiments entered the release.
+
+
+## Routing and clearance checks on 13 December
+
+The optimized runs below used a shared Windows PC. The timings cannot establish the quiet-machine gates. Raw records are under `~/kelvin-build/release-exec/studio/route`.
+
+| Board and change | Before | After | Remaining limit |
+| --- | --- | --- | --- |
+| Byte0 with a length bound on reverse retries | 4 of 9 | 6 of 9 twice | DQ2, DM0 and DQ0 need more space. |
+| Mixed analog board with an explicit role | 35 mm close parallel | 0 mm in both trials | Name-only evidence stays below 0.65. The default still has 35 mm. |
+| PIC diagonal trace across courtyards | 561.83 mm | 462.11 mm | 2.60 times designer length, target 1.25. |
+| Sonde diagonal trace across courtyards | 143.26 mm | 111.02 mm | 1.48 times designer length, target 1.25. |
+| Classifier mismatches on development boards | 188 | 134 | No new incorrect labels. Accuracy and independent review remain open. |
+
+The PIC bevel change split 328 segments into 338. The median margin per segment fell from 2.820 to 2.006 times required clearance. Reopening both files with the release scorer showed an unchanged length-weighted median of 1.480, weighted lower tenth of 1.079 and minimum of 1.000. No segment was under the limit. The official score still counts each segment equally. See `studio/pc-margin-source.log`.
+
+After sliding clearance adjustments along adjacent legs, the PIC median recovered to 2.500. The lower tenth improved from 1.130 to 1.160 on PIC and 1.107 to 1.112 on Sonde relative to the initial geometry controls. The power samples moved the other way. StickHub fell from 1.058 to 1.023 and OnAir from 1.347 to 1.326. The gate stays open.
