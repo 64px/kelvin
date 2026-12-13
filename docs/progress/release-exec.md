@@ -2,6 +2,12 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 09:08 UTC · Daily workflows
+
+145/165 original packages merged. Card 20 exposed three layout bugs. Change 38a495b5c keeps rule results and both plugin consent actions in view. Change 7942a8a36 keeps the requested version control panel visible at 960 pixels. All three tests failed on the old behavior. Windows passed the two focused groups of 53 and 29 tests, eight final checks and the workspace check. I inspected the repaired screens. See build-20.md for the exact scope and receipts. L2 and L3 remain open.
+
+Card 21 identified an alternate pick at the first pad. Validate the distinction in the launch records before merging. The c41dd483b router candidate has reproduced 48/48 on Sonde. The 2 mm repair and stage sign-off are separate and still open.
+
 ## 2026-12-13 08:55 UTC · Recovery, retries and agent approval
 
 145/165 original packages merged. Follow-up cards 01 through 13 and the launch safety changes from 14 and 15 are on v02. See build-14.md and build-15.md. Windows passed all eleven source checks and the all-target workspace check on the code of ab3d57621. The changed-checkpoint mutation accepted an invalid retry and the restored guard refused it.
