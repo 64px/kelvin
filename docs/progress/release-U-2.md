@@ -1,6 +1,6 @@
 # Group U-2: Screens, shared parts, copy, themes
 
-Lead: Astra 6.3 High on the MacBook Pro, branch `int/U-2`, symlink `~/Honey/kelvin-wt/int-U-2`. Seat `seat-app2` only. Orchestrator thread `7251b570-c231-4f37-b982-72f0ccc27bd5`.
+Lead: Astra 6.3 Low on the MacBook Pro, branch `int/U-2`, symlink `~/Honey/kelvin-wt/int-U-2`. Seat `seat-app2` only. Orchestrator thread `7251b570-c231-4f37-b982-72f0ccc27bd5`.
 Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTION.md`, the packages, `done/U1a.md`.
 
 ## Packages
@@ -15,13 +15,13 @@ Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTIO
 | U2g | U2b | in batch 2 | `u2-lead-U2g-1` | `t3/U2g` | 2 |
 | U2h | U2b | in batch 2 (U1d waits on it) | `u2-lead-U2h-1` | `t3/U2h` | 2 |
 | U2j | U2b | in batch 2, frame record in 2345ebf1b | `u2-lead-U2j-1` | `t3/U2j` | 2 |
-| U2f | U2a | integrated at `5bfa6c7a9`, proof pending | `u2-lead-U2f-1` | `t3/u2f-numbers-units-names` | 3 |
-| U5 | U2b, U2d | integrated at `231096a0f`, proof pending | `u2-lead-U5-1` | `t3/U5` | 3 |
-| U2i | U2a | 217 sites at `d95cb8e7d`, proof pending | | `int/U-2` | 3 |
-| U3c | W4A, W4B, U3a | integrated at `4b14c478d`, proof pending | | `t3/kelvin-0-2-u3c-u3d-u3b` | 3 |
-| U3d | T2b (T-C) | integrated at `4b14c478d`, proof pending | | `t3/kelvin-0-2-u3c-u3d-u3b` | 3 |
+| U2f | U2a | integrated at `5bfa6c7a9`, reviewed below | `u2-lead-U2f-1` | `t3/u2f-numbers-units-names` | 3 |
+| U5 | U2b, U2d | integrated at `231096a0f`, reviewed below | `u2-lead-U5-1` | `t3/U5` | 3 |
+| U2i | U2a | 217 sites at `d95cb8e7d`, reviewed below | | `int/U-2` | 3 |
+| U3c | W4A, W4B, U3a | integrated at `4b14c478d`, reviewed below | | `t3/kelvin-0-2-u3c-u3d-u3b` | 3 |
+| U3d | T2b (T-C) | integrated at `4b14c478d`, reviewed below | | `t3/kelvin-0-2-u3c-u3d-u3b` | 3 |
 | U3e | U3a | merged in `v02`; its two red engine tests are fixed on `int/U-2-fix` | `u2-lead-U3e-1` | `t3/U3e` | 1 |
-| U3b | U3a, U3d | integrated at `4b14c478d`, proof pending | | `t3/kelvin-0-2-u3c-u3d-u3b` | 3 |
+| U3b | U3a, U3d | integrated at `4b14c478d`, reviewed below | | `t3/kelvin-0-2-u3c-u3d-u3b` | 3 |
 
 Group U-3 waits on U2b, U2d, U2e, U2f, U2g: those come first.
 
@@ -89,3 +89,7 @@ Group U-3 waits on U2b, U2d, U2e, U2f, U2g: those come first.
 - Inspected 92 direct PNGs and 35 seeded pictures, including native detail crops. No warnings or escaped net names in their trees. Of 22 seeded probes, 3d-capture-progress differed on the board and vcs-error expected obsolete raw Git text. Rerun both. Fixes through 489b315d6 cover the VCS check, 960×600 plot label collisions and inspector and plugin widths. Matrix review underway. Builds run only on seat-app2.
 - Small matrix review found cropped Passive labels in Symbol Library Browser and a unit ending at x966 on a 960 pt window. 4c28957e3 uses the canvas viewport and the rendered symbol bounds. b283b4c42 shares inspector width. 489b315d6 also fixes two oversize actions and the Fab Bundle link. Next verify all three on the merged branch.
 - Matrix complete on d1b2a377f, 240/240, no skips or failures. All reviewed. PC b439e6e4a from f6804f1d2 in u2-u5-23705 started the targeted merged checks. Release the seat to U-3 and signal root once the repairs are verified.
+
+- Merged b439e6e4a passed 52 app tests, 0 failed, 1 ignored release-only real router run. That includes the import, board lock and picker regressions. Inspected 28 direct and 44 seeded renders. The console, symbol preview, coordinate suffixes and VCS check are fixed. Four captures share the same progress strip, SHA1 prefix 300058bc84. Both 3D repeats differed only inside the board preview. Root has the report. No Mac run.
+- Final source 78933dfc9 on PC snapshot 73dea5eb1 in u2-u5-26582. After R0c and U1d, fixed four missing fades, used the engine formatter for R0c precision and removed two stale glossary exceptions. Theme-check passed with 47 decimals, 4 path exceptions, 0 raw net names and 0 bare truncations. Words passed with 93 allowed, file-size 0 problems, comments 0 forbidden. All six direct pictures and ten via renders reviewed. Four via probes passed.
+- Final via, hint, board lock and inspector tests passed 8/8. Released seat-app2 to U-3. The six batch 3 packages are ready. Root owns the 3D renderer issue. PC evidence under C:/kelvin-build/tmp-v02-seat-app2 has u2-u5-16705/3d-capture.log and u2-u5-23705/3d-capture-progress.log. Under each run, pairs/<log stem>/ and its probe/ contain 3d-capture-progress.png, .json and .err.
