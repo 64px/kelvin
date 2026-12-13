@@ -325,6 +325,7 @@ fn power_flag(s: &mut State, added: bool) {
     }).collect();
     if !flags.is_empty() {
         s.engine_call(Call { command: "item.delete".into(), args: serde_json::json!({ "ids": flags }) });
+        s.ui.toasts.clear();
     }
     s.run(Action::RunErc);
     s.wait_for_check();
