@@ -455,8 +455,7 @@ fn demos_run(folder: &Path, scratch: &Path) -> Result<String, String> {
 }
 
 fn archives_match_notes(dir: &Path) -> Result<(), String> {
-    let notes = fs::read_to_string("docs/release/0.2.0-notes.md").map_err(io("read release notes"))?;
-    let sizes = fs::read_to_string("docs/release/0.2.0.md").map_err(io("read release measurements"))?;
+    let (sizes, notes) = crate::readme_claims::release_documents(Path::new("."))?;
     let sums = fs::read_to_string(dir.join("SHA256SUMS")).map_err(io("read SHA256SUMS"))?;
     let records = crate::readme_claims::archive_records(&sizes, &notes)?;
     if sums.lines().count() != records.len() {

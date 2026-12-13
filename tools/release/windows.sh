@@ -25,11 +25,11 @@ t snap-intro snap intro --scene first-run-intro --at 6
 t snap-board snap board --at 3 "$scratch/pic_programmer/pic_programmer.kicad_pro"
 
 cd "$out"
-echo "signing: none, waiting on a decision"
+echo "Windows package is unsigned"
 t archive "$sevenzip" a -bso0 -bsp0 -t7z -mx=5 -mmt=8 -sfx7z.sfx "$exe" Kelvin
 t unpack "$sevenzip" x -bso0 -bsp0 -y "-o$scratch/unpacked" "$exe"
+find "$scratch/unpacked/Kelvin" -type f -printf '%s\n' | awk '{ total += $1 } END { if (!total) exit 1; printf "Windows unpacked bytes = %.0f\n", total }'
 "$scratch/unpacked/Kelvin/bin/kelvin.exe" version
-du -sm Kelvin
-ls -l "$exe"
+stat -c '%n archive bytes = %s' "$exe"
 sha256sum "$exe"
 rm -rf "$scratch"

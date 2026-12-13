@@ -120,11 +120,13 @@ fn size_claim(claim: &str, bytes: u64, subject: &str) -> Result<(), String> {
     Ok(())
 }
 
+const README_FOLDER: &str = "`Kelvin` folder of";
+
 fn folder_claim(text: &str, unpacked: u64, notes: bool) -> Result<(), String> {
     let (key, pattern) = if notes {
         ("folder there", r"folder there \((?:about )?([\d.]+ Mi?B)(?: including the demos)?\)")
     } else {
-        ("folder of", r"folder of (?:about )?([\d.]+ Mi?B)\b")
+        (README_FOLDER, r"`Kelvin` folder of (?:about )?([\d.]+ Mi?B)\b")
     };
     let line = one_line(text, key)?;
     let found = Regex::new(pattern).unwrap().captures(line).ok_or_else(|| format!("invalid Windows folder claim: {line}"))?;
@@ -149,18 +151,25 @@ fn package_claims(sizes: &str, notes: &str, readme: &str) -> Result<(), String> 
     let line = one_line(release_table(sizes)?.0, "Windows unpacked bytes")?;
     let unpacked = bytes(line.strip_prefix("Windows unpacked bytes = ").unwrap_or_default(), "Windows folder")?;
     folder_claim(notes, unpacked, true)?;
-    if readme.contains("folder of") {
+    if readme.contains(README_FOLDER) {
         folder_claim(readme, unpacked, false)?;
     }
     Ok(())
+}
+
+pub(crate) fn release_documents(root: &std::path::Path) -> Result<(String, String), String> {
+    let read = |name: &str| {
+        let path = root.join("docs/release").join(name);
+        std::fs::read_to_string(&path).map(|text| text.replace("\r\n", "\n")).map_err(|e| format!("{}: {e}", path.display()))
+    };
+    Ok((read("0.2.0.md")?, read("0.2.0-notes.md")?))
 }
 
 fn check() -> Result<(), String> {
     let root = crate::bench_agent::repo_top()?;
     let read = |path: &str| std::fs::read_to_string(root.join(path)).map_err(|e| format!("{path}: {e}"));
     let readme = read("README.md")?;
-    let notes = read("docs/release/0.2.0-notes.md")?;
-    let sizes = read("docs/release/0.2.0.md")?;
+    let (sizes, notes) = release_documents(&root)?;
     let board: Value = serde_json::from_str(&read("docs/speed/scoreboard.json")?).map_err(|e| e.to_string())?;
     let limits = notes.split_once("## Known limits\n").map_or("", |(_, tail)| tail.split("\n## ").next().unwrap_or_default());
     let mut errors = Vec::new();
@@ -232,8 +241,9 @@ fn package_claims_reject_the_rehearsal_download_and_the_unmeasured_demo_folder()
     }
     sizes.push_str(&format!("\n## December 8 rehearsal\n```\n{old}```\n"));
     notes.push_str(&format!("\n### Windows\nIt unpacks a `Kelvin` folder there (about 701 MiB including the demos).\n## SHA-256\n```\n{hashes}```\n"));
-    let check = |data: &str, draft: &str| package_claims(data, draft, "It unpacks a `Kelvin` folder of 735 MB.");
+    let check = |data: &str, draft: &str| package_claims(data, draft, "It unpacks a `Kelvin` folder of 735 MB.\nSet the path to the folder of that installation.");
     check(&sizes, &notes).unwrap();
+    assert!(package_claims(&sizes, &notes, "It unpacks a `Kelvin` folder of 354 MB.").unwrap_err().starts_with("Windows folder states 354 MB"));
     check(&sizes, &notes.replacen("90 MB", "86 MiB", 1)).unwrap();
     let wrong = check(&sizes, &notes.replace("701 MiB", "705 MiB")).unwrap_err();
     assert!(wrong.starts_with("Windows folder states 705 MiB, data gives 735000000 bytes"), "{wrong}");
