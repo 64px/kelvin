@@ -758,14 +758,16 @@ fn detail_summary(s: &State, k: &Kit, c: &Colors) -> El {
 fn detail_pane(s: &State, k: &Kit, c: &Colors, dock_w: f32) -> El {
     let width = s.checks.detail_w.clamp(DETAIL_MIN, (dock_w * 0.5).max(DETAIL_MIN));
     let selected = s.ui.selected_violation.and_then(|id| s.doc.violations.iter().find(|v| v.id == id));
-    let body = match selected {
-        Some(v) => detail_marker(s, v, k, c),
-        None => detail_summary(s, k, c),
+    let (key, body) = match super::inspection(s, k, c) {
+        Some(report) => ("checks-report-scroll", report),
+        None => match selected {
+            Some(v) => ("checks-marker-scroll", detail_marker(s, v, k, c)),
+            None => ("checks-summary-scroll", detail_summary(s, k, c)),
+        },
     };
-    let body = col().gap(step::S4).child(body).children(super::inspection(s, k, c));
     col().key("checks-detail-pane")
         .w(width).min_w(0.0)
-        .child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0).px(step::S4).py(step::S3)).child(body))
+        .child(crate::shell::chrome::scrolled(col().key(key).grow(1.0).min_h(0.0).px(step::S4).py(step::S3)).child(body))
 }
 
 fn detail_splitter(s: &State, dock_w: f32) -> El {
