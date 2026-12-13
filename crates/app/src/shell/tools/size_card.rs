@@ -191,7 +191,7 @@ fn apply(s: &mut State) {
         }
     }
     if let (Some(drill), Some(diameter)) = (args["via_drill"].as_i64(), args["via_diameter"].as_i64()) && drill >= diameter {
-        card.error = Some((Field::Drill, format!("Use a drill of at least 0.01 mm and less than {} mm.", field_length(diameter, Units::Mm))));
+        card.error = Some((Field::Drill, format!("Drill size must be at least 0.01 mm and below {} mm.", field_length(diameter, Units::Mm))));
         return;
     }
     match route::session_step(s, "route.set_sizes", args, "Track and via sizes") {
@@ -340,7 +340,7 @@ pub fn view(s: &State, card: &SizeCard) -> Option<El> {
     let height = (s.ui.window_size[1] - crate::shell::frame::BELOW_STRIP - 272.0).clamp(space::ROW_H, space::ROW_H * VISIBLE_ROWS);
     let list = chrome::glide(List::RouteSizes, chrome::hovered(s, List::RouteSizes), space::ROW_H, card.entries.len(), rows, c);
     let list = chrome::scrolled(col().child(list).shrink().min_h(0.0).max_h(height));
-    let error = card.error.as_ref().map(|(_, message)| row().px(space::ROW_PAD).child(text(message.clone()).font(ty::LABEL).color(c.error).wrap()));
+    let error = card.error.as_ref().map(|(_, message)| col().px(space::ROW_PAD).child(text(message.clone()).font(ty::LABEL).color(c.error).w_full().wrap()));
     let custom = col()
         .gap(2.0)
         .child(heading(s, if card.custom { "Custom values (in use)" } else { "Custom values" }))
