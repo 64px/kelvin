@@ -76,6 +76,8 @@ pub(crate) const ROWS: &[Row] = &[
     row("royalblue", "large", Scope::Whole, ROYALBLUE),
     xl("thor", Scope::Whole, THOR),
     xl("vme", Scope::Whole, VME),
+    row("stickhub.power", "power", Scope::Partial(&["GND", "+5V", "+3.3V", "+1V8"]), STICKHUB),
+    row("onair.power", "power", Scope::Partial(&["GND", "+5V", "+3V3"]), ONAIR),
     row("vme.byte0", "partial", Scope::Partial(&crate::route_bench::DDR4_NETS), VME),
     row("vme.ddr4_24", "partial", Scope::Partial(&DDR4_LOW), VME),
     row("thor.bga32", "partial", Scope::Partial(&THOR_BGA32), THOR),
