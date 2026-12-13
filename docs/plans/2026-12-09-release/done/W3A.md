@@ -1,8 +1,6 @@
 Commit: ec5e86dd3, 671df9abd (merge int/W), a1fb5b4e5, f5989f153, e4becb859, 0947ceee8, f7f6e9390, 53c23130e, f041a45b4 + 2330f9847 (break-test probe and its revert), 0bdc33d18, 5c9d2af0d, 76d580215, on 078932b5a
-
 Tests: green on seat-app1 (pc-sh W3A, KELVIN_REF=D:/kelvin/ref). The named set plus zoom_in_keeps_the_point_under_the_pointer_and_with_the_center_on_zoom_setting_moves_it_to_the_middle, shell::checks, shell::frame, native_menu and palette::menu:
 `test result: ok. 47 passed; 0 failed; 2 ignored; 0 measured; 1016 filtered out; finished in 9.01s` `TESTS_EXIT:0`
-
 Break-test (480pt give-way floor set to 0, one run, then reverted):
 `thread 'shell::layout_tests::the_dock_sizes_clamp_and_give_way_to_the_canvas' panicked at crates\app\src\shell\layout_tests.rs:174:5:` `assertion left == right failed: 960 wide: 960-244-272=444 is under 480, so the sidebar gives way`
 
@@ -38,3 +36,5 @@ Accepted with fixes. Renders of the lane head showed faults that the tests did n
 - The zoom warp without a window pointer now lands in the middle of the canvas beside the sidebar (T-C's finding; test added, seen failing with the old fallback).
 
 The Checks and Autoroute tab bodies still show their old layout until W3B and R0c. No scene or proof of this package needs a Mac.
+13 December. Restoring a tall bottom dock at 960 × 600 hid it. The height limit now reserves the 240-point canvas before expanding beyond the default. Genuinely short windows keep the original collapse rule. Resizing leaves the saved height intact.
+Seat-app1 3eeacba44. Removing the cap failed the layout test with zero instead of 282. All 26 restored layout tests passed. Inspected route-autoroute-setup-nothing-selected in both themes at 960 × 600, 2560 × 1440 and 2×. Both small pictures regained the panel and Route button. The other four were byte-identical. See studio/pc-dock-short.log and studio/proofs-editor/dock-short-3eeacba44/setup.

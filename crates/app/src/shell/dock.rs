@@ -21,6 +21,7 @@ const SIDEBAR_MAX: f32 = 360.0;
 const INSPECTOR_MIN: f32 = 240.0;
 const INSPECTOR_MAX: f32 = 400.0;
 const BOTTOM_MIN: f32 = 120.0;
+const BOTTOM_DEFAULT: f32 = 248.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Side {
@@ -98,7 +99,7 @@ impl Layout {
         Layout {
             sidebar_w: if kind >= 4 { 300.0 } else { 244.0 },
             inspector_w: 272.0,
-            bottom_h: 248.0,
+            bottom_h: BOTTOM_DEFAULT,
             sidebar: true,
             inspector: true,
             bottom: false,
@@ -194,6 +195,12 @@ const COMPARE_DOCK_H: f32 = 340.0;
 pub(crate) const SPLIT_MIN_CANVAS_W: f32 = 2.0 * split::MIN_HALF + split::DIVIDER;
 const NARROW_WINDOW: f32 = 1100.0;
 
+fn bottom_limit(height: f32, rail: f32) -> f32 {
+    let room = height - BAR_H - rail;
+    let expanded = (room - MIN_CANVAS_H).max(BOTTOM_DEFAULT);
+    (room * 0.6).clamp(BOTTOM_MIN, expanded)
+}
+
 pub fn resolve(layout: &Layout, window: [f32; 2], rail: f32, want: (Option<f32>, Option<f32>), content: [bool; 3], focus: bool, min_canvas_w: f32) -> Resolved {
     let [width, height] = window;
     let side_open = layout.sidebar && content[0] && !focus;
@@ -208,7 +215,7 @@ pub fn resolve(layout: &Layout, window: [f32; 2], rail: f32, want: (Option<f32>,
     } else if width < NARROW_WINDOW {
         inspector = inspector.min((width / 4.0).max(INSPECTOR_MIN));
     }
-    let bottom_max = ((height - BAR_H - rail) * 0.6).max(BOTTOM_MIN);
+    let bottom_max = bottom_limit(height, rail);
     let mut dock = if layout.bottom && content[2] && !focus { layout.bottom_h.clamp(BOTTOM_MIN, bottom_max) } else { 0.0 };
     if width - sidebar - inspector < min_canvas_w {
         sidebar = 0.0;
@@ -596,7 +603,7 @@ pub fn splitter(s: &State, side: Side, frame: &Frame) -> El {
     let c = &s.theme.c;
     let kind = kind_of(s.ui.view);
     let defaults = Layout::defaults(kind);
-    let bottom_max = ((s.ui.window_size[1] - BAR_H - rail_of(s)) * 0.6).max(BOTTOM_MIN);
+    let bottom_max = bottom_limit(s.ui.window_size[1], rail_of(s));
     let (current, reset, label) = match side {
         Side::Left => (frame.sidebar, defaults.sidebar_w, "Resize sidebar"),
         Side::Right => (frame.inspector, defaults.inspector_w, "Resize inspector"),

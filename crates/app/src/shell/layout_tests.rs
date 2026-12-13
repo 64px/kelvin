@@ -192,6 +192,9 @@ fn the_dock_sizes_clamp_and_give_way_to_the_canvas() {
     clamped.inspector_w = 10.0;
     assert_eq!(at(&clamped, 1440.0, 900.0), Resolved { sidebar: 200.0, inspector: 240.0, dock: 0.0 });
     let mut tall_bottom = open_bottom;
+    tall_bottom.bottom_h = 492.0;
+    assert_eq!(at(&tall_bottom, 960.0, 600.0).dock, 282.0, "the expanded routing panel must leave 240 points of canvas");
+    assert_eq!(at(&tall_bottom, 1440.0, 900.0).dock, 492.0, "restoring the window recovers the requested height");
     tall_bottom.bottom_h = 9999.0;
     let resolved = at(&tall_bottom, 1440.0, 900.0);
     assert!((resolved.dock - 493.2).abs() < 0.01, "the bottom dock clamps to 60% of the height left: {}", resolved.dock);

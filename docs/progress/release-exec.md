@@ -2,6 +2,10 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 05:29 UTC · Scene check correction
+
+U0a follow-up on v02. The scene runner accepted an empty matrix selection. It now rejects missing and unmatched filters. Four negative cases and a six-image control passed on Windows. The control revealed that the expanded routing panel disappeared at 960 × 600. The W3A follow-up now caps expansion to leave 240 points of canvas. The old limit reproduced zero panel height. All 26 restored tests passed. Both small renders regained the controls. The four larger renders matched byte for byte. Still 145 of 165 merged. No routing stage signed off.
+
 ## 2026-12-13 04:51 UTC · Routing integration
 
 145 of 165 release packages have merged records on v02. The separate candidate in kelvin-wt/base is at 248c9f8d5 with R-1 through 5f1901666 and R-2 through 7d053cb88. No stage sign-off. Keep both the release branch and the 13 follow-up cards separate from these experiments.
