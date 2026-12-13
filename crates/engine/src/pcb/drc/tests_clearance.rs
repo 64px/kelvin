@@ -613,3 +613,26 @@ fn a_zero_length_track_inside_the_box_of_another_track_crosses_it_as_kicad_repor
     let mut drc = DrcBoard::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/weird/point_track_crossing.kicad_pcb")).unwrap();
     assert_eq!(run(&mut drc).iter().filter(|violation| violation.code == DrcCode::TracksCrossing).count(), 1);
 }
+
+#[test]
+fn unassigned_copper_graphics_report_shorts_and_clearance_against_unassigned_pads() {
+    let text = r#"(kicad_pcb (version 20241229) (generator "pcbnew") (generator_version "9.0")
+  (general (thickness 1.6))
+  (paper "A4")
+  (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+  (setup (pad_to_mask_clearance 0))
+  (net 0 "")
+  (net 1 "A")
+  (footprint "U" (layer "F.Cu") (uuid "aaaaaaaa-0000-4000-8000-000000000001") (at 100 100)
+    (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (uuid "aaaaaaaa-0000-4000-8000-000000000002"))
+    (pad "2" smd rect (at 0 -3) (size 1 1) (layers "F.Cu") (net 1 "A") (uuid "aaaaaaaa-0000-4000-8000-000000000003")))
+  (gr_line (start 100.5 100) (end 101 100) (stroke (width 0.2) (type solid)) (layer "F.Cu") (uuid "bbbbbbbb-0000-4000-8000-000000000001"))
+  (gr_line (start 100 100.75) (end 101 100.75) (stroke (width 0.2) (type solid)) (layer "F.Cu") (uuid "bbbbbbbb-0000-4000-8000-000000000002"))
+)
+"#;
+    let mut drc = DrcBoard::from_board(crate::pcb::parse_board(text).unwrap());
+    let violations = run(&mut drc);
+    let shorts: Vec<_> = violations.iter().filter(|v| v.code == DrcCode::ShortingItems).map(|v| v.message.as_str()).collect();
+    assert_eq!(shorts, ["Items shorting two nets (nets <no net> and <no net>)"], "{violations:?}");
+    assert_eq!(violations.iter().filter(|v| v.code == DrcCode::Clearance).count(), 1, "{violations:?}");
+}

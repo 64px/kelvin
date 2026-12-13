@@ -142,7 +142,8 @@ impl Clearance<'_, '_> {
         let mut has_error = false;
         let mut item_net = net_of(board, item);
         let mut other_net = net_of(board, other);
-        if item_net == other_net {
+        let orphaned = |id: ItemId, net| net == Some(0) && matches!(id.view(pcb), ItemRef::PcbShape(_));
+        if item_net == other_net && orphaned(item, item_net) == orphaned(other, other_net) {
             test_clearance = false;
             test_shorting = false;
         }
