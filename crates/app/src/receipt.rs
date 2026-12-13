@@ -3,6 +3,7 @@ use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::Instant;
 
 use kelvin_engine::pcb::board::SEXPR_BOARD_FILE_VERSION;
+use kelvin_engine::plot::fmt::fixed;
 use kelvin_engine::project::backup::{AutoBackup, BackupFormat, BackupLocation};
 use kelvin_engine::project::first_save::existing_copy;
 use rune::Tx;
@@ -34,11 +35,9 @@ struct FirstOpen {
 }
 
 pub(crate) fn format_ms(ms: u64) -> String {
-    let seconds = ms as f64 / 1000.0;
-    if ms < 1000 {
-        format!("{seconds:.2} s")
-    } else if ms < 60_000 {
-        format!("{seconds:.1} s")
+    if ms < 60_000 {
+        let digits = if ms < 1000 { 2 } else { 1 };
+        format!("{} s", fixed(ms as f64 / 1000.0, digits))
     } else {
         format!("{} min {} s", ms / 60_000, ms / 1000 % 60)
     }
