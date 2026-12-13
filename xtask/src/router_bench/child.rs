@@ -380,7 +380,13 @@ pub(super) fn run(run: &Run, record: &mut Record) -> Result<(), String> {
     }
     record.kelvin = report;
     write(run, record)?;
-    let mut quality = score::score(&designer, &engine, &designer_copy.with_extension("kicad_pro"), named.as_ref(), &open.unwrap_or_default());
+    let mut quality = score::score(&designer, &engine, &designer_copy.with_extension("kicad_pro"), named.as_ref(), open.as_ref().unwrap_or(&BTreeSet::new()));
+    if row.name == "synth.hv" && options.kicad_drc {
+        score::spacing::creepage(&routed_board, dir, kicad_limit, &mut quality["result"])?;
+    }
+    if row.name == "synth.mixed" && let Some(open) = &open {
+        score::spacing::mixed(now.design().pcb(), open, &mut quality["result"]);
+    }
     if let (Some(after), Some(stripped)) = (&after, &stripped) {
         let new = strip::added(&stripped.all(), &after.all());
         for (kind, name) in [("starved_thermal", "starved_thermal_new"), ("isolated_copper", "isolated_copper_new")] {

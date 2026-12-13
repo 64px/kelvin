@@ -20,6 +20,7 @@ use super::geometry::{self, Area, Obstacle, Obstacles, Shape};
 use crate::route_bench::track_length;
 
 mod power;
+pub(super) mod spacing;
 
 const SAMPLE_NM: f64 = 250_000.0;
 const MARGIN_CAP: f64 = 3.0;
@@ -488,10 +489,32 @@ mod tests {
     }
 
     #[test]
+    fn a_split_clock_six_mm_alongside_an_input_needs_three_widths_edge_to_edge() {
+        let names = r#"(net 1 "/AIN0")(net 2 "/CLK")"#;
+        for (tag, y, close) in [("crowded", 0.799, 6.0), ("boundary", 0.8, 0.0)] {
+            let parts = segment(1, (0., 0.), (8., 0.))
+                + &segment_of(2, 2, (4., y), (1., y))
+                + &segment_of(3, 2, (4., y), (7., y));
+            let (dir, engine) = board_file(tag, names, &parts);
+            let mut out = json!({});
+            spacing::mixed(engine.design().pcb(), &BTreeSet::new(), &mut out);
+            assert_eq!(out["analog_close_parallel_mm"], close);
+            assert_eq!(out["analog_spacing_ok"], close == 0.0);
+            let mut partial = json!({});
+            spacing::mixed(engine.design().pcb(), &BTreeSet::from(["/CLK".into()]), &mut partial);
+            assert!(partial.get("analog_spacing_ok").is_none());
+            drop(engine);
+            std::fs::remove_dir_all(dir).expect("remove the scratch folder");
+        }
+    }
+
+    #[test]
     fn a_four_mm_rail_with_three_and_two_mm_plane_legs_is_a_nine_mm_loop() {
         let pads = r#"
+            (footprint "p" (layer "F.Cu") (at 2 0) (property "Reference" "R1" (at 0 0) (layer "F.SilkS"))
+                (pad "1" thru_hole circle (at 0 0) (size 1 1) (drill 0.5) (layers "*.Cu" "*.Mask") (net 1 "VDD")))
             (footprint "p" (layer "F.Cu") (at 0 0) (property "Reference" "U1" (at 0 0) (layer "F.SilkS"))
-                (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "VDD")))
+                (pad "1" smd rect (at 0 0) (size 1 1) (layers "B.Cu") (net 1 "VDD")))
             (footprint "p" (layer "F.Cu") (at 2 2) (property "Reference" "C1" (at 0 0) (layer "F.SilkS"))
                 (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "VDD"))
                 (pad "2" smd rect (at 0 4) (size 1 1) (layers "F.Cu") (net 2 "GND")))
@@ -500,7 +523,7 @@ mod tests {
         let zone = |net, name, points| format!(r#"(zone (net {net}) (net_name "{name}") (layer "B.Cu") (hatch edge 0.5)
             (connect_pads (clearance 0.2)) (min_thickness 0.2) (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.3))
             (polygon (pts {points})) (filled_polygon (layer "B.Cu") (pts {points})))"#);
-        let items = pads.to_string() + &segment(1, (0.,0.), (4.,0.)) + &segment(2, (2.,0.), (2.,2.)) + &segment(4, (2.,2.), (5.,2.))
+        let items = pads.to_string() + &segment(1, (0.,0.), (4.,0.)).replace("F.Cu", "B.Cu") + &segment(2, (2.,0.), (2.,2.)) + &segment(4, (2.,2.), (5.,2.))
             + &segment_of(3, 2, (2.,6.), (2.,8.)) + &zone(2,"GND","(xy 1 7)(xy 3 7)(xy 3 9)(xy 1 9)");
         let names = r#"(net 1 "VDD")(net 2 "GND")"#;
         let (one_dir, one) = board_file("one-plane", names, &items);
