@@ -20,7 +20,6 @@ const CHAINED_ROW_DESCRIPTION: &str = "KiCad Default Libraries";
 pub enum LibrariesMode {
     UseDefaults,
     Import,
-    CreateBlank,
 }
 
 pub fn table_file_name(table_type: LibraryTableType) -> &'static str {
@@ -154,10 +153,6 @@ fn create_missing_tables(settings_dir: &Path, environment: &Environment, populat
         .collect()
 }
 
-pub fn stock_tables_missing(environment: &Environment, missing: &[LibraryTableType]) -> bool {
-    missing.iter().any(|table_type| *table_type != LibraryTableType::DesignBlock && !is_table_valid(&stock_table_path(environment, *table_type)))
-}
-
 pub fn settings_need_user_input(settings_dir: &Path) -> bool {
     !SettingsManager::new(settings_dir.to_path_buf()).settings_directory_valid()
 }
@@ -169,28 +164,6 @@ pub fn source_name(path: &Path) -> String {
 
 pub fn is_kicad_source(path: &Path) -> bool {
     path.parent().and_then(Path::file_name).is_some_and(|folder| folder == KICAD_CONFIG_DIR)
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct SourceContents {
-    pub own_symbol_libraries: usize,
-    pub own_footprint_libraries: usize,
-    pub standard_libraries: bool,
-    pub recent_projects: Vec<PathBuf>,
-}
-
-pub fn source_contents(path: &Path) -> SourceContents {
-    let mut found = SourceContents { recent_projects: recent_projects(path).present, ..SourceContents::default() };
-    for table_type in [LibraryTableType::Symbol, LibraryTableType::Footprint] {
-        let Ok(table) = LibraryTable::read(&default_global_table_path(path, table_type), table_type) else { continue };
-        found.standard_libraries |= table.rows.iter().any(|row| row.library_type == CHAINED_ROW_TYPE);
-        let own = own_rows(&table).count();
-        match table_type {
-            LibraryTableType::Symbol => found.own_symbol_libraries = own,
-            _ => found.own_footprint_libraries = own,
-        }
-    }
-    found
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

@@ -647,7 +647,7 @@ pub struct State {
     Tab pub pcm: Option<Box<crate::pcm_dialog::Pcm>>,
     Tab pub remote_symbols: Option<Box<crate::remote_symbols::RemoteSymbols>>,
     Tab pub remote_panel: Option<Box<crate::remote_panel::RemotePanel>>,
-    Tab pub start_wizard: Option<Box<crate::start_wizard::StartWizard>>,
+    Tab pub connect_agents: Option<Box<crate::connect_agents::ConnectAgents>>,
     Window pub first_run: Option<Box<crate::first_run::FirstRun>>,
     Window pub follow_system: bool,
     Window pub system_dark: std::cell::Cell<Option<bool>>,
@@ -955,7 +955,7 @@ impl State {
             pcm: None,
             remote_symbols: None,
             remote_panel: None,
-            start_wizard: None,
+            connect_agents: None,
             first_run: None,
             follow_system: false,
             system_dark: std::cell::Cell::new(None),
@@ -1105,19 +1105,6 @@ impl State {
         workspace::split_memory::restore(self);
         self.clear_checks_for_a_new_document();
         kelvin_engine::trace::mark("install: done");
-    }
-
-    pub fn reopen(&mut self) {
-        self.finish_saving();
-        let Some(engine) = self.engine.as_ref() else { return };
-        let file = workspace::opened_file(self).unwrap_or_else(|| engine.design().file(DocId::DrawingSheet).to_path_buf());
-        match self.waker.clone() {
-            Some(waker) if !rune::is_headless() => self.opening = open::spawn(file, self.look(), waker),
-            _ => match open::open(&file, self.look(), None) {
-                Ok(opened) => self.install(opened),
-                Err(message) => self.opening = Opening::Failed { path: file, message },
-            },
-        }
     }
 
     pub(crate) fn look(&self) -> Look {
@@ -2587,6 +2574,10 @@ impl State {
             Action::RemapSymbols => crate::dialogs::open(self, &crate::dialogs::sch::REMAP_SYMBOLS),
             Action::DiffSymbol => self.diff_selected_symbol(),
             Action::ComingFromKicad => palette::hotkeys::open_differs(self),
+            Action::BringKicadSettingsAgain => self.open_first_run_again(),
+            Action::KicadImport => self.open_kicad_import(),
+            Action::ShowFirstRun => self.show_first_run(),
+            Action::ConnectAgentOutside => self.open_connect_agents(),
             Action::Hotkeys => palette::hotkeys::open(self),
             Action::About => palette::about::open(self),
             Action::AppearanceLight => self.set_appearance_of_app(crate::theme::Appearance::Porcelain),
@@ -3041,7 +3032,7 @@ fn poll_shell(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     let copied = s.take_clipboard(tx) | s.take_footprint_export(tx) | s.take_workbook_save_as(tx) | s.take_symbol_svg(tx) | s.take_symbol_import(tx) | s.take_symbol_view_png(tx) | s.take_footprint_view_png(tx) | s.take_append_board(tx) | s.take_migrate_3d_file(tx) | s.take_datasheet_choice(tx) | s.take_save_board(tx) | tools::take_sheet_file(s, tx) | drawing_sheet_editor::take_save_as(s, tx);
     let checked = s.take_check(tx) | s.take_simulation(tx) | s.take_footprints(tx) | s.take_autoplace(tx);
     let versioned = s.take_saved() | s.poll_backup() | s.vcs_take() | s.vcs_tick() | s.autosave_tick(now) | find_bar::poll(s) | s.take_zone_fill() | s.catch_up_sheet_emphasis() | tools::take_autoroute(s) | s.poll_stand_in_note() | workspace::poll(s, now);
-    let asked = crate::project_manager::poll(s, now, tx) | s.take_python_check() | palette::form_export::poll(s) | crate::pcm_dialog::poll(s) | crate::update_notice::poll(&mut s.updates) | crate::start_wizard::poll(s) | first_run | restyled | crate::remote_symbols::poll(s) | crate::remote_panel::poll(s);
+    let asked = crate::project_manager::poll(s, now, tx) | s.take_python_check() | palette::form_export::poll(s) | crate::pcm_dialog::poll(s) | crate::update_notice::poll(&mut s.updates) | crate::connect_agents::poll(s) | first_run | restyled | crate::remote_symbols::poll(s) | crate::remote_panel::poll(s);
     let built = s.take_3d_build(now) | s.take_studio_capture() | s.take_stock_models() | s.take_footprint_3d(now) | s.take_3d_export(tx) | s.take_models_browse(tx) | s.take_3d_scene_aim() | s.take_3d_scene_viewports() | s.viewer3d.step_move(now);
     let gerbers = s.take_gerbers(tx) | s.track_measure() | crate::navlib::poll(s);
     let called = s.agent_events() | agentbar::poll(s) | s.plugins_poll() | s.take_plugin_run() | s.take_api() | s.take_console_output();
@@ -3217,7 +3208,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .children(s.edit_advanced_config.as_ref().map(|p| crate::advanced_config_dialog::view(s, p, cx.layout_size("shell").unwrap_or([1280.0, window_h]))))
         .children(s.bom_dialog.as_ref().map(|d| crate::bom_dialog::view(s, d, cx.layout_size("shell").unwrap_or([1280.0, window_h]))))
         .children(s.sim_model_dialog.as_ref().map(|d| crate::sim_model_dialog::view(s, d, cx.layout_size("shell").unwrap_or([1280.0, window_h]))))
-        .children(s.start_wizard.as_ref().map(|p| crate::start_wizard::view(s, p, cx.layout_size("shell").unwrap_or([1280.0, window_h]))))
+        .children(s.connect_agents.as_ref().map(|p| crate::connect_agents::view(s, p, cx.layout_size("shell").unwrap_or([1280.0, window_h]))))
         .children(confirm::view(s, cx.layout_size("shell").unwrap_or([1280.0, window_h])))
         .children(crate::report_dialog::view(s, cx.layout_size("shell").unwrap_or([1280.0, window_h])))
         .children(s.ui.control_states.then(|| states_scene::view(s)))
@@ -3499,7 +3490,7 @@ fn close_up_3d(s: &mut State) {
 }
 
 pub(crate) fn modal_open(s: &State) -> bool {
-    s.start_wizard.is_some() || s.setup.is_some() || s.manager.prompt.is_some() || s.rule_editor.is_some() || s.fields_table.is_some() || s.pin_table.is_some() || s.symbol_checker.is_some() || s.lib_properties.is_some() || s.pad_table.is_some() || s.fp_fields.is_some() || s.lib_links.is_some() || s.lib_fields.is_some() || s.simulator.as_ref().is_some_and(|simulator| simulator.expanded) || s.board_statistics.is_some() || s.embedded_files.is_some() || s.database_settings.is_some() || s.syntax_help.is_some() || s.image_converter.is_some() || s.pcm.is_some() || s.remote_symbols.is_some() || s.check_job.is_some() || s.render_job.is_some() || s.job_settings.is_some() || s.destination_dialog.is_some() || s.preferences.is_some() || s.library_tables.is_some() || s.configure_paths.is_some() || s.edit_advanced_config.is_some() || s.bom_dialog.is_some() || s.sim_model_dialog.is_some() || s.assign.is_some() || s.footprint_viewer.is_some() || s.symbol_viewer.is_some() || s.viewer3d.export_dialog.is_some() || s.viewer3d.models_panel.is_some()
+    s.connect_agents.is_some() || s.setup.is_some() || s.manager.prompt.is_some() || s.rule_editor.is_some() || s.fields_table.is_some() || s.pin_table.is_some() || s.symbol_checker.is_some() || s.lib_properties.is_some() || s.pad_table.is_some() || s.fp_fields.is_some() || s.lib_links.is_some() || s.lib_fields.is_some() || s.simulator.as_ref().is_some_and(|simulator| simulator.expanded) || s.board_statistics.is_some() || s.embedded_files.is_some() || s.database_settings.is_some() || s.syntax_help.is_some() || s.image_converter.is_some() || s.pcm.is_some() || s.remote_symbols.is_some() || s.check_job.is_some() || s.render_job.is_some() || s.job_settings.is_some() || s.destination_dialog.is_some() || s.preferences.is_some() || s.library_tables.is_some() || s.configure_paths.is_some() || s.edit_advanced_config.is_some() || s.bom_dialog.is_some() || s.sim_model_dialog.is_some() || s.assign.is_some() || s.footprint_viewer.is_some() || s.symbol_viewer.is_some() || s.viewer3d.export_dialog.is_some() || s.viewer3d.models_panel.is_some()
 }
 
 impl State {

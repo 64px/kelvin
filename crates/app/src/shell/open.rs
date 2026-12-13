@@ -45,6 +45,21 @@ pub enum Opening {
     Ready,
 }
 
+impl super::State {
+    pub fn reopen(&mut self) {
+        self.finish_saving();
+        let Some(engine) = self.engine.as_ref() else { return };
+        let file = super::workspace::opened_file(self).unwrap_or_else(|| engine.design().file(kelvin_engine::core::DocId::DrawingSheet).to_path_buf());
+        match self.waker.clone() {
+            Some(waker) if !rune::is_headless() => self.opening = spawn(file, self.look(), waker),
+            _ => match open(&file, self.look(), None) {
+                Ok(opened) => self.install(opened),
+                Err(message) => self.opening = Opening::Failed { path: file, message },
+            },
+        }
+    }
+}
+
 enum BoardScene {
     Started(JoinHandle<(Pcb, Scene)>),
     Later(ViewOptions),

@@ -3,6 +3,10 @@ use super::super::open::Opening;
 use super::super::{State, View};
 use super::Target;
 
+fn has_carry_over_ledger() -> bool {
+    kelvin_engine::project::user_settings_dir().is_some_and(|dir| dir.join("carry-over.json").exists())
+}
+
 fn has_elements(s: &State) -> bool {
     match (s.ui.view, &s.sheets, s.engine.as_ref().and_then(|e| e.design().board.as_ref())) {
         (View::Schematic, Some(sheets), _) => !sheets.items.is_empty(),
@@ -33,6 +37,7 @@ pub fn disabled(s: &State, target: &Target) -> Option<&'static str> {
     let sheets = s.sheets.as_ref();
     match action {
         Action::EditAdvancedConfig if !crate::advanced_config_dialog::enabled() => Some("Set the environment variable KICAD_EDIT_ADVANCED_CFG to 1 to turn this command on."),
+        Action::KicadImport if !has_carry_over_ledger() => Some("Nothing was brought over."),
         Action::Undo | Action::Redo | Action::Save | Action::SelectAll | Action::Delete | Action::RunErc | Action::RunDrc if !open => Some("Open a project first."),
         Action::Revert if !open => Some("Open a project first."),
         Action::ShowDatasheet if s.datasheet().is_none() => Some(if s.ui.view == View::Footprint { "Open a footprint first." } else { "Select a symbol first." }),

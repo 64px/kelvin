@@ -1,5 +1,12 @@
 use super::*;
 
+pub fn palette_commands(s: &mut State) {
+    s.set_view(View::Schematic);
+    s.ui.palette_open = true;
+    s.ui.query = TextEdit::new(">sheet");
+    s.ui.palette_index = 1;
+}
+
 fn two_plugins(s: &mut State) {
     let entry = |index: usize, name: &str| plugin_runner::Entry { index, name: name.to_owned(), category: String::new(), class_name: String::new(), description: String::new(), path: name.to_owned(), show_toolbar_button: true };
     s.plugins.entries = vec![entry(0, "Round Tracks"), entry(1, "Nudge R1")];

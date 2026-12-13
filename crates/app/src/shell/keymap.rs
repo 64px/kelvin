@@ -660,6 +660,10 @@ pub enum Action {
     DrawCloseOutline,
     DrawDimensionArrows,
     ComingFromKicad,
+    BringKicadSettingsAgain,
+    ShowFirstRun,
+    ConnectAgentOutside,
+    KicadImport,
     Command(&'static str),
 }
 
@@ -686,23 +690,6 @@ pub enum Area {
     Gerber,
     DrawingSheet,
     Viewer3d,
-}
-
-impl Scope {
-    pub fn applies(self, area: Area) -> bool {
-        match self {
-            Scope::Everywhere => true,
-            Scope::Board => area == Area::Board,
-            Scope::BoardOrGerber => matches!(area, Area::Board | Area::Gerber),
-            Scope::Schematic => matches!(area, Area::Schematic | Area::Symbol),
-            Scope::Sheet => area == Area::Schematic,
-            Scope::Symbol => area == Area::Symbol,
-            Scope::Manager => area == Area::Manager,
-            Scope::Gerber => area == Area::Gerber,
-            Scope::DrawingSheet => area == Area::DrawingSheet,
-            Scope::Viewer3d => area == Area::Viewer3d,
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -1463,6 +1450,10 @@ const ROWS: &[Row] = &[
     Row(Action::Command("pcbnew.EditorControl.EditFpInFpEditor"), "pcbnew.EditorControl.EditFpInFpEditor", "", "Edit", Scope::Board, "mod+e"),
     Row(Action::Command("pcbnew.TableEditor.editTable"), "pcbnew.TableEditor.editTable", "", "Edit", Scope::Board, "mod+e"),
     Row(Action::ComingFromKicad, "kelvin.Shell.comingFromKicad", "Coming from KiCad", "General", Scope::Everywhere, ""),
+    Row(Action::BringKicadSettingsAgain, "kelvin.Shell.bringKicadSettingsAgain", "Bring in KiCad settings again", "General", Scope::Everywhere, ""),
+    Row(Action::ShowFirstRun, "kelvin.Shell.showFirstRun", "Show the first run screen", "General", Scope::Everywhere, ""),
+    Row(Action::ConnectAgentOutside, "kelvin.Shell.connectAgentOutside", "Connect an agent outside Kelvin", "General", Scope::Everywhere, ""),
+    Row(Action::KicadImport, "kelvin.Shell.kicadImport", "KiCad import", "General", Scope::Everywhere, ""),
 ];
 
 pub struct Keymap {
