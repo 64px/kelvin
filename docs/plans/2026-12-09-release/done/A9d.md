@@ -38,3 +38,9 @@ Scenes rendered and judged: none. The app re-exports the same brief from kelvin-
 Headless policy: run `kelvin mcp --attach <port>` against a private offline app process. Reject review edits and accept change proposals in the work copy. Saving remains explicit. The harness writes review files from the JSON reply. No check of the visual card.
 Unsure about: live pass rates, calls and costs are unknown until the campaign.
 Lead's verdict: corrected batch 6 ready for orchestrator review. Live measurements wait for the campaign.
+
+## Integrated Windows checks on 13 December
+
+On tree `edbfc1a8d`, the real simulator wrote the expected sweep. A wrapper then returned exit code 7. The grader refused seed 0 despite the output file. After restoring ngspice, all three checks passed in 9.24 seconds. All 20 seeds matched the closed form within 5%. The attached app rejected a review edit, moved U1 exactly 1 mm in the change job, preserved both seed boards byte for byte and closed the port. The app launch check used the private port and kept unattended work separate.
+
+The host and app now share the same brief. The grader starts ngspice without a user startup file and checks its exit status before reading the sweep. Logs are under `~/kelvin-build/release-exec/o2a-1213/root-65821dd18/{failed,grading}.log`. No paid agent ran.

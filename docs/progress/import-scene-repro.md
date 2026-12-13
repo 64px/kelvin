@@ -10,8 +10,7 @@ the eight sheet paths in both descriptions and help text.
 The Altium loader creates fresh Kiids. The schematic writer sorts items by
 type and UUID (`sch_write.rs`), then the app reopens the project and the
 painter traverses screen order (`sch/build.rs`). This gives repeated imports
-different ordering even with identical geometry. The PC mutation below
-must still establish whether this explains the full pixel difference.
+different ordering even with identical geometry. The PC replay below confirms that this accounts for the pixel difference.
 
 Only the done scene wraps form submission in `with_scene_ids`. It runs the
 real issue22943 cover import through Runner::Now. Each request for a fresh
@@ -20,17 +19,20 @@ guard restores the previous scope even on unwind. Ordinary imports retain
 random IDs. The scope assumes synchronous, stable allocation order. A worker
 thread or unordered allocation could reintroduce differences.
 
-## PC proof pending
+## Windows replay on 13 December
 
-1. Run the same seat-app2 U1d capture and probe in separate processes on
-   fresh project copies. Require zero changed RGB pixels and equal paths for
-   all eight sheets. Inspect the cover, LOGO values, pin text and confirmation.
-   Run the existing wizard, report and done contracts unchanged.
-2. Replace just the wrapper call in scenes::done with `form::enter(s);`.
-   Rebuild and repeat. Record UUID and pixel differences. If only IDs change,
-   the pixel cause remains open. Restore the wrapper and repeat the proof.
-3. Check two ordinary imports into separate scratch projects still yield
-   distinct root IDs.
+On seat-app1, removing only the scene scope from `3aed2ba8a` reproduced the
+failure. The two renders differed at 4,910 RGB pixels inside (584, 323) to
+(983, 582). The eight sheet paths did not match. Restoring the scope gave
+zero differing pixels and the same eight paths. All eight import scenes
+rendered and passed their repeat probes, with no skips. A temporary engine
+test imported the cover four times into separate projects. The two scene
+roots matched and the ordinary roots differed. The test passed and its
+source was removed before the workspace suite.
 
-Local checks passed git diff --check and rustfmt parsing of both Rust files.
-No build or post-change capture ran locally.
+Inspected `import-non-kicad` and its `-choose`, `-report`, `-refused`,
+`-done`, `-board`, `-board-layers` and `-board-ready` images. The cover
+shows all eight sheets, LOGO designators, pin labels and the reload notice.
+The fixture still reports missing source graphics and undefined sheet
+filenames. The replay checks determinism only.
+Evidence lives in `~/kelvin-build/release-exec/o2a-1213/root-65821dd18`.

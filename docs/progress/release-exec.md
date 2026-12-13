@@ -2,6 +2,12 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 01:18 UTC · First run and agent checks
+
+109 of 165 packages merged. O2a, A9d and A7d include the repeatable import and the corrected review screenshot. The app and CLI reruns plus the other completed binaries give 4,527 passes, zero failures and 275 ignored. This count combines completed targets and the targeted table retest without counting repetitions. Windows stopped the original app test process with heap corruption. The 32 tests nearest the crash passed twice on that executable. The complete app rerun finished with one obsolete test expectation. The table test now opens the Syntax Help pane after typing, dismisses it with Escape and commits the draft. A deliberate break failed before the restored test passed. No cause is established. Keep the crash open for the next full suite and release gate.
+
+Next, integrate the verified U-2 and U-3 work. Root has seat-eng after R-1. O-L has app1, then T-C. U-3 has app2. R-2 has the router seat. All active workers use Astra 6.3 Low at standard speed. Use the shared inbox. Keep the 3D comparison open on Intel. Never count a GPU switch as a fix. The six net-scoped move and rotation measurements permit S10b implementation only.
+
 ## 2026-12-13 01:12 UTC · Windows integration hold
 
 106 of 165 packages merged. The detached base at `d9c20b894` has O2a, A9d and A7d under test on seat-app1. Preserve this checkout. The shared inbox lives at `~/kelvin-build/release-exec/inbox`. For the latest messages run its `show root` command.
@@ -362,6 +368,9 @@ The owner's words: "can you just pause all the subagents? like literally just st
 | 2026-12-13 00:12 | R-1 4 | 69911dec2 | R0c, setup, progress, selective Keep, split focus and the W7 palette fix. 55 app, 266 engine and 6 release runner tests passed. 13 scenes rendered and probed. |
 | 2026-12-13 00:12 | R-1 5 | d95a73489 | R0d baseline and scope only. 39 rows, 36 measured, zero overclaim. Independent pic DRC matched six open connections, no errors and 63 warnings. |
 | 2026-12-13 00:14 | U-1 8 | dfdafbe58 | U1d. Four deliberate breaks caught, 14 app tests and one xtask test passed. The final table filter rendered 15 scenes and probed five, with zero failures. |
+| 2026-12-13 01:18 | O-L 3 | cf5550245 | O2a. First run and report, with the packaged intro scene. The import replay at a76d0b3fa matched eight paths and every pixel. |
+| 2026-12-13 01:18 | A-1 6 | 7a5f7533e | A9d. Offline benchmark families and attached jobs. All 20 simulator seeds passed. A nonzero exit with a complete sweep was refused. |
+| 2026-12-13 01:18 | A-3 6 | afb440af1 | A7d. Review and undo a run. d9c20b894 settles the stale screen and corrects CLI approval checks. Three renders and the repeat passed. |
 
 ## Router suite runs (three only: baseline, stage A sign-off, stage B sign-off)
 
@@ -375,6 +384,7 @@ Since 2026-12-10 07:5x the orchestrator also runs `cargo test --workspace --no-f
 
 | Date | v02 head | check | cheap gates |
 | --- | --- | --- | --- |
+| 2026-12-13 01:18 on seat-app1 | 3aed2ba8a, app and CLI retested on d9c20b894 plus the table test correction | 4,527 passed, 0 failed, 275 ignored across the completed targets. Original app crash remains under investigation. | Workspace compiled. Nine checks passed after the frame scan update and offline guard test. |
 | 2026-12-12 23:38 full suite (seat-eng, exit 101) | 9252ab8a6 after W 7 | 4,505 passed, 1 failed, 272 ignored | Swap Sides failed menu parity on three views. Corrected and verified in the R0c candidate. |
 | 2026-12-12 16:49 full suite (seat-router, exit 0, no 77; the 16:23 try lost its ssh at 16:46 and was rerun) | a88102c63 (after W 5, A-3 3, A-3 4) | engine 2664, app 1104 + lib 9, ax 106, cli 77 + mcp 7, plugins 177, xtask 112, render 85, all other crates passed; 0 failed | first fully green suite of the release: the State size test passes since W 5 boxed Ui.inspect |
 | 2026-12-12 15:37 full suite (seat-router, exit 0, no 77) | 48a9bb13d (after T-C 8, R-1 3, T-C 9) | engine 2664, app 1090 passed 1 failed, ax 103, cli 76 + mcp 5, plugins 159, xtask 112, render 85, all other crates passed | app: stack_tests State size only (O-L's batch 3 pending) |
@@ -496,7 +506,7 @@ State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (acc
 | U4n | U-3 | Ember | M | 8 | lane | | done/U4n.md at 89382a8b4 |
 | L1 | O-L | Ember | M | 1 | merged | O-L 1 | done/L1.md (its README edit left out: public text waits for 0.2.0) |
 | O1 | O-L | Sonnet | L | 1 | merged | O-L 1 | done/O1.md (deviation user.hotkeys copied: approved by the orchestrator, package default) |
-| O2a | O-L | Ember | L | 3 | part 1 merged | O-L 2 | |
+| O2a | O-L | Ember | L | 3 | merged | O-L 3 | done/O2a.md |
 | O2b | O-L | Ember | L | 4 | lane | | done/O2b.md at 66b4f0188 |
 | L3 | O-L | Ember | L | 5 | lane | | |
 | O3a | O-L | Ember | M | 5 | merged | O-L 2 | done/O3a.md |
@@ -509,7 +519,7 @@ State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (acc
 | A9c | A-1 | Ember | M | 3 | merged | A-1 3 | done/A9c.md |
 | A9a | A-1 | Ember | M | 9 | merged | A-1 5 | done/A9a.md |
 | A9b | A-1 | Ember | M | 10 | waits: campaign | | |
-| A9d | A-1 | Ember | M | 10 | lane | | done/A9d.md at 4e6fc4a8f (attach pending) |
+| A9d | A-1 | Ember | M | 10 | merged | A-1 6 | done/A9d.md |
 | A2b | A-2 | Ember | M | 1 | merged | A-2 1 | done/A2b.md |
 | A2a | A-2 | Sonnet | M | 2 | merged | A-2 2 | done/A2a.md (orchestrator-reviewed: 7b skipped on measurement, fix moved to A5's text) |
 | A3e | A-2 | Ember | M | 2 | merged | A-2 2 | done/A3e.md |
@@ -531,7 +541,7 @@ State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (acc
 | A7a | A-3 | Ember | M | 4 | merged | A-3 1 | done/A7a.md |
 | A7b | A-3 | Sonnet | L | 4 | merged | A-3 1 | done/A7b.md |
 | A6f | A-3 | Ember | S | 5 | merged | A-3 1 | done/A6f.md |
-| A7d | A-3 | Ember | L | 5 | lane | | |
+| A7d | A-3 | Ember | L | 5 | merged | A-3 6 | done/A7d.md |
 | A6b | A-3 | Ember | M | 9 | merged | A-3 3 | done/A6b.md |
 | A6c | A-3 | Ember | M | 9 | merged | A-3 3 | done/A6c.md |
 | A6d | A-3 | Ember | M | 9 | merged | A-3 3 | done/A6d.md |

@@ -32,3 +32,11 @@ Inspected all 20 PNGs under `C:/kelvin-build/tmp-v02-seat-app1/a7d-final/`. Thre
 - `agent-run-split.png`. The card and both buttons stay inside the focused board pane beside the schematic.
 - `agent-bar{,-dark,-small,-empty,-no-project,-waiting,-waiting-stale}.png`. Both settings fit. A stale proposal only offers dismissal.
 Lead verdict. Ready for orchestrator review, including the automatic apply boundary and the combined proposal-card move.
+
+## Integrated Windows check on 13 December
+
+The first run on `3aed2ba8a` rendered ten run-card pictures and checked five repeat pairs. One pair failed. The stale case caught the board comparison in progress once and complete once. The only changed area was the status pill. The corrected scene asks for the actual check and waits for completion. The scene contract requires its one pending board update as well as the warning about the manual edit.
+
+On `d9c20b894` all three stale images and the repeat showed the result and the warning. They matched the original approved images byte for byte. Inspected `agent-run-stale.png`, `agent-run-stale-small.png` and `agent-run-stale-dark.png`. The warning, Undo run and Keep fit at both sizes. Also inspected `proposal.png`, `plugin-proposal.png`, `plugin-proposal-dark.png` and `plugin-proposal-sheet.png`. All four repeat pairs matched.
+
+The legacy attached tool list now explains when saving an image or design needs approval. The CLI test checks these rules and the current edit and execute policy. The frame scan counts a headless-only file read and a worker join guarded by `is_finished()`. The initial workspace app process stopped with Windows heap corruption. The 32 tests around the failure passed twice on that binary. See the execution log for the separate full app run and remaining risk.

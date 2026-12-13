@@ -32,3 +32,7 @@ Integration with `3f05ae342` keeps the wizard deleted and routes six messages th
 Independent O2a handoff e98995911dc2ca5db72f1a19d4ede2c85b997326. Fixed the remaining See report action after dff615610 failed to build. On 13 December the app built in 3m07s. First-run and size filters passed 9/9. No lock change or steal during this step.
 Inspected target/ol-proof/run6/batch3/first-run-{1,1-old-format,1-two-versions,report,opened}.png at 1440×900 plus first-run-1-old-format-small.png at 960×640. The notice fits at full size. Overflow ends with a fine rule above Continue. Report shows both Fix path links, the failed key file and all three footer actions.
 The integrated O-L follow-up moves the key lookup, proposal card and scene helpers to their own modules. All three shell files then fit the v02 limits.
+
+## Integrated Windows check on 13 December
+
+The packaged scene references pass the registry and contract check. On `3aed2ba8a` the first-run report and intro each rendered twice with identical output. Inspected `first-run-report.png` and `first-run-intro.png`. The report shows the denied hotkeys file, both missing library paths and the Done button. The intro shows the film and the skip hint. O2b owns packaged demo safety. Package launches and the live keyboard check remain open.
