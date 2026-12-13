@@ -2,6 +2,13 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 16:55 UTC · File compatibility and setup views
+
+- L3 G4. f51d2dfeb restored the far pad to connectivity searches. 81ca9dda9 matched the zone box to KiCad. All 28 boundary checks and three original span checks passed. 4287e78b6 converted verified legacy checksums. All 39 KiTherm comparisons on the affected boards matched. The original project-order report was wrong about the cause. The input already contains the key at line 121. See [release checks](release-checks.md).
+- L3 G8. 28452e69d opens the demo in the first-run scenes and shows the agent proposal in one dialog. Inspected 46 pictures and the corrected views. Keyboard and human checks remain open.
+- L3 G13. Clarified shared sheet, repository and large selection limits. All 23 required phrases passed studio/notes-limits.py.
+- In progress. Full scene comparison on app1, real projects on app2, corpus retests on eng and the unassigned copper regression on router. The independent MHz inverter fill mismatch remains open. The old-text slots match 12 main suite jobs in the dry rehearsal. Build fbc72a129 before the campaign. No paid run.
+
 ## 2026-12-13 16:27 UTC · Release checks resumed
 
 - G2. fbd9892de covers the real PIC explanations for three disabled actions and the 1 mm pad probe. The optimized dense test passed with 611 of 622 connections. 236b61f87 repaints pad label halos after zoom and edit. Five rebuild tests, 86 ordinary renderer tests and the workspace check passed. Inspected studio/zoom/board.png and route-drag-footprint.png. C2 and the highlighted Net-(D1-K) appeared in the drag view. Seat-eng passed all 33 release renderer cases serially. It is saving the G8 pictures.
