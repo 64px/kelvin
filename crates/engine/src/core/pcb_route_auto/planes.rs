@@ -143,8 +143,8 @@ impl PlaneMap {
         planes.iter().map(|key| self.copper[key].covers(at)).find(|&net| net > 0).unwrap_or(-1)
     }
 
-    pub(in crate::core) fn penalty(&self, plan: &Plan, net: i32, relaxed: bool) -> Option<Penalty<'_>> {
-        if !plan.plane_cost || self.adjacent.is_empty() {
+    pub(in crate::core) fn penalty(&self, plan: &Plan, net: i32, relaxed: bool, avoid: Option<(PcbLayerId, i32)>) -> Option<Penalty<'_>> {
+        if !plan.plane_cost || self.adjacent.is_empty() && avoid.is_none() {
             return None;
         }
         let intent = plan.net_intent(net);
@@ -156,23 +156,24 @@ impl PlaneMap {
         } else {
             Some(4)
         };
-        Some(Penalty { map: self, cost })
+        Some(Penalty { map: self, cost, avoid })
     }
 }
 
 pub(in crate::core) struct Penalty<'a> {
     map: &'a PlaneMap,
     cost: Option<u32>,
+    avoid: Option<(PcbLayerId, i32)>,
 }
 
 impl Penalty<'_> {
     pub(in crate::core) fn crosses(&self, changes: &[crate::router::pns_kicad_iface::BoardChange], net: i32) -> bool {
-        if self.cost.is_some() {
+        if self.cost.is_some() && self.avoid.is_none() {
             return false;
         }
         changes.iter().filter_map(crate::core::pcb_route_limits::written).any(|item| {
             let crate::pcb::track::BoardTrack::Track(track) = item else { return false };
-            if track.net != net || !self.map.adjacent.contains_key(&track.layer) {
+            if track.net != net || self.avoid.is_none() && !self.map.adjacent.contains_key(&track.layer) {
                 return false;
             }
             let delta = track.end - track.start;
@@ -180,18 +181,24 @@ impl Penalty<'_> {
             let start = self.map.reference(track.layer, track.start);
             (1..=steps).any(|step| {
                 let at = track.start + V2::new((i64::from(delta.x) * step / steps) as i32, (i64::from(delta.y) * step / steps) as i32);
-                self.map.reference(track.layer, at) != start
+                self.blocked(track.layer, at) || self.cost.is_none() && self.map.reference(track.layer, at) != start
             })
         })
     }
 
+    fn blocked(&self, layer: PcbLayerId, at: V2) -> bool {
+        self.avoid.is_some_and(|(side, net)| side == layer && self.map.copper.get(&side).is_some_and(|c| c.covers(at) == net))
+    }
+
     pub(in crate::core) fn transition(&self, from: PcbLayerId, to: PcbLayerId, at: V2) -> Option<u32> {
+        if self.blocked(to, at) { return None; }
         let old = self.map.reference(from, at);
         let new = self.map.reference(to, at);
         if new == 0 || old == new { Some(0) } else { self.cost }
     }
 
     pub(in crate::core) fn step(&self, layer: PcbLayerId, from: V2, to: V2) -> Option<u32> {
+        if self.blocked(layer, to) { return None; }
         if from.x.div_euclid(CELL) == to.x.div_euclid(CELL) && from.y.div_euclid(CELL) == to.y.div_euclid(CELL) {
             return Some(0);
         }

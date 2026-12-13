@@ -616,3 +616,24 @@ fn the_safety_matrix_of_the_default_autoroute() {
     }
     assert!(broken.is_empty(), "{broken:#?}");
 }
+
+#[test]
+fn a_proven_plane_cut_can_go_around_the_end_of_the_same_layer_pour() {
+    let items = [
+        r#"(gr_rect (start 99 96) (end 115 114) (stroke (width 0.05) (type default)) (fill no) (layer "Edge.Cuts") (uuid "eeeeeeee-0000-4000-8000-000000000401"))
+        (zone (net "GND") (layer "F.Cu") (uuid "eeeeeeee-0000-4000-8000-000000000402") (hatch edge 0.5) (connect_pads yes (clearance 0.2)) (min_thickness 0.2) (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.3)) (polygon (pts (xy 100 100) (xy 112 100) (xy 112 110) (xy 100 110))))"#.to_string(),
+        pad(1, (103., 105.), "GND"),
+        pad(2, (110., 105.), "GND"),
+        pad(3, (108., 98.), "A"),
+        pad(4, (108., 112.), "A"),
+    ].concat();
+    let (mut engine, file) = on_disk("zone-detour", &items, "", "{}");
+    let report = engine.apply_batch(&[call("board.autoroute", json!({"nets":["A"],"vias":false,"timing":true}))]).unwrap().output.remove(0);
+    assert_eq!(report["routed"], 1, "{report}");
+    assert_eq!(report["timing"]["verify"]["repair_candidates_by_net"]["GND"]["same_layer_track"], 1);
+    assert!(engine.design().pcb().tracks.iter().any(|item| matches!(item, BoardTrack::Track(t) if t.start.x.max(t.end.x) >= 112_000_000)));
+    engine.save().unwrap();
+    let issues = super::route_critic_tests::drc(&file);
+    assert_eq!(issues.get("UnconnectedItems"), None, "{issues:?}");
+    assert_eq!(issues.get("Clearance"), None, "{issues:?}");
+}

@@ -4,7 +4,6 @@ use std::time::{Duration, Instant};
 
 use super::{BaseFills, Board, Entry, Job, Plan, RouterInputs, added_length, settle, vias_in};
 use crate::core::job::{Checkpoint, Stop};
-use crate::core::pcb_route_verify::is_clean;
 
 pub(in crate::core) struct Checkpoints {
     pub(super) fills: BaseFills,
@@ -35,7 +34,7 @@ impl Checkpoints {
             self.next = self.next.saturating_mul(2).max(8);
         }
         let start = Instant::now();
-        if is_clean(plan, board, inputs, log, &mut self.fills, job) && job.stop() == Stop::Run {
+        if self.fills.checkpoint_clean(plan, board, inputs, log, job) && job.stop() == Stop::Run {
             let mut checked = log.to_vec();
             let read = settle(plan, board, inputs, &mut checked, &mut BTreeMap::new(), job);
             if read.unjoined == 0 && read.dangling_removed == 0
