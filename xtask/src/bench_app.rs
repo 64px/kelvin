@@ -21,7 +21,7 @@ const MEMORY_RUNS: usize = 3;
 const MAX_SHEETS: usize = 64;
 const REST: Duration = Duration::from_millis(1500);
 const COMMAND: &str = "cargo build --profile perf -p kelvin-app --bin kelvin-app -p kelvin-render --example pcb_bench --example sch_snap && cargo xtask bench-app";
-const USAGE: &str = "usage: cargo xtask bench-app [--quick]";
+const USAGE: &str = "usage: cargo xtask bench-app [--launch] [--quick]";
 
 struct Adapter {
     label: &'static str,
@@ -73,7 +73,8 @@ struct Tools {
 }
 
 pub fn run(args: &[&str]) -> ExitCode {
-    let quick = match args {
+    let launch_only = args.first() == Some(&"--launch");
+    let quick = match args.strip_prefix(&["--launch"]).unwrap_or(args) {
         [] => false,
         ["--quick"] => true,
         _ => {
@@ -87,7 +88,7 @@ pub fn run(args: &[&str]) -> ExitCode {
         return ExitCode::from(2);
     };
     let tools = Tools { app: perf.join("kelvin-app.exe"), pcb_bench: perf.join("examples/pcb_bench.exe"), sch_snap: perf.join("examples/sch_snap.exe") };
-    for tool in [&tools.app, &tools.pcb_bench, &tools.sch_snap] {
+    for tool in [&tools.app, &tools.pcb_bench, &tools.sch_snap].into_iter().take(if launch_only { 1 } else { 3 }) {
         if !tool.is_file() {
             eprintln!("bench-app: {} is missing; build it first: {COMMAND}", tool.display());
             return ExitCode::from(2);
@@ -95,7 +96,7 @@ pub fn run(args: &[&str]) -> ExitCode {
     }
     let boards: Vec<&str> = if quick { vec![QUICK_BOARD] } else { BOARDS.to_vec() };
     let adapters: &[Adapter] = if quick { &ADAPTERS[..1] } else { &ADAPTERS };
-    let work = env::temp_dir().join("bench-app");
+    let work = env::temp_dir().join(if launch_only { "bench-app-launch" } else { "bench-app" });
     let projects = match prepare(&boards, &work) {
         Ok(projects) => projects,
         Err(error) => {
@@ -103,6 +104,18 @@ pub fn run(args: &[&str]) -> ExitCode {
             return ExitCode::from(1);
         }
     };
+    if launch_only {
+        return match measure_launch(&tools.app, adapters, &projects, &work, if quick { 1 } else { STARTS }) {
+            Ok(samples) => {
+                println!("{}", json!({"clock": "kelvin main", "engine_cache": "disabled", "os_cache": null, "samples": samples}));
+                ExitCode::SUCCESS
+            }
+            Err(error) => {
+                eprintln!("bench-app --launch: {error}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     let main_board = boards[0];
     let main_project = &projects[0];
     let mut rows = Vec::new();
@@ -172,8 +185,18 @@ fn prepare(boards: &[&str], work: &Path) -> Result<Vec<PathBuf>, String> {
 }
 
 fn launch(program: &Path, args: &[String], adapter: &Adapter, watch_memory: bool) -> Result<Run, String> {
+    launch_run(program, args, adapter, watch_memory, None)
+}
+
+fn launch_run(program: &Path, args: &[String], adapter: &Adapter, watch_memory: bool, token: Option<&str>) -> Result<Run, String> {
     let started = Instant::now();
-    let mut child = Command::new(program)
+    let mut command = Command::new(program);
+    if let Some(token) = token {
+        command.env("KELVIN_BENCH_LAUNCH", token).env("KELVIN_OFFLINE", "1");
+    } else {
+        command.env_remove("KELVIN_BENCH_LAUNCH");
+    }
+    let mut child = command
         .args(args)
         .env("WGPU_ADAPTER_NAME", adapter.pattern)
         .env("RUNE_GPU_LOG", "1")
@@ -606,4 +629,76 @@ fn write_scoreboard(out: &Path, rows: &[Row], splits: &[Value], evidence: &[Stri
     fs::write(out.join("scoreboard-app.md"), md).map_err(|error| error.to_string())?;
     fs::write(out.join("scoreboard-app.json"), serde_json::to_string_pretty(&json).expect("JSON")).map_err(|error| error.to_string())?;
     Ok(())
+}
+
+fn measure_launch(app: &Path, adapters: &[Adapter], projects: &[PathBuf], work: &Path, starts: usize) -> Result<Vec<Value>, String> {
+    let mut samples = Vec::new();
+    for adapter in adapters {
+        for project in projects {
+            let mut args = vec![project.display().to_string()];
+            args.extend(snap_args(work, "launch"));
+            args.extend(["--frames".into(), "2".into()]);
+            let expected = project.canonicalize().map_err(|error| error.to_string())?;
+            let board = project.with_extension("kicad_pcb").canonicalize().map_err(|error| error.to_string())?;
+            for attempt in 1..=starts {
+                let token = format!("{}-{}", std::process::id(), samples.len());
+                let run = launch_run(app, &args, adapter, false, Some(&token))?;
+                let mut sample = launch_sample(&run, adapter, &expected, &board, &token)
+                    .map_err(|error| format!("{} on {}, attempt {attempt}: {error}", project.display(), adapter.label))?;
+                sample["attempt"] = json!(attempt);
+                samples.push(sample);
+            }
+        }
+    }
+    Ok(samples)
+}
+
+fn launch_sample(run: &Run, adapter: &Adapter, project: &Path, board: &Path, token: &str) -> Result<Value, String> {
+    if !run.success {
+        return Err(format!("app exited with {}", run.status));
+    }
+    let unique = |prefix: &str| {
+        let mut lines = run.lines.iter().filter_map(|(_, line)| line.strip_prefix(prefix));
+        let line = lines.next().ok_or_else(|| format!("missing {prefix}"))?;
+        if lines.next().is_some() {
+            return Err(format!("duplicate {prefix}"));
+        }
+        Ok(line)
+    };
+    let gpu = unique("rune: GPU \"")?.split_once('"').ok_or("malformed GPU name")?.0;
+    let model = gpu.replace("(R)", "").replace(" Graphics", "");
+    if !model.ends_with(adapter.label) {
+        return Err(format!("expected {}, got {gpu}", adapter.label));
+    }
+    let pixels: Value = serde_json::from_str(unique("rune-first-pixels ")?).map_err(|error| error.to_string())?;
+    if pixels["pixel_bytes"].as_u64() != Some(1440 * 900 * 4) {
+        return Err("missing or wrong-sized first readback".into());
+    }
+    let readback = pixels["headless_ms"].as_f64().filter(|ms| ms.is_finite() && *ms > 0.0).ok_or("invalid first readback time")?;
+    let marker = unique("kelvin-launch ").map_err(|error| {
+        let reason = run.lines.iter().find(|(_, line)| line.starts_with("kelvin: launch probe")).map(|(_, line)| line.as_str()).unwrap_or("no probe diagnostic");
+        format!("{error} ({reason})")
+    })?;
+    let mut sample: Value = serde_json::from_str(marker).map_err(|error| error.to_string())?;
+    if sample["run"] != token || sample["project"] != project.to_str().ok_or("invalid project path")?
+        || sample["board"] != board.to_str().ok_or("invalid board path")?
+        || sample["footprint"].as_str().is_none_or(str::is_empty)
+        || !matches!(sample["pick"].as_str(), Some("primary" | "alternate"))
+    {
+        return Err("wrong launch, project, board or pick target".into());
+    }
+    let mut previous = 0.0;
+    for key in ["frame_encoded_ms", "useful_frame_by_ms", "first_pick_ms", "editable_by_ms"] {
+        let time = sample[key].as_f64().ok_or_else(|| format!("missing or invalid {key}"))?;
+        if !time.is_finite() || time <= 0.0 || time < previous {
+            return Err(format!("impossible {key}"));
+        }
+        previous = time;
+    }
+    if readback > sample["useful_frame_by_ms"].as_f64().ok_or("missing useful frame")? {
+        return Err("readback duration exceeds time since app start".into());
+    }
+    sample["rune_headless_to_readback_ms"] = json!(readback);
+    sample["gpu"] = json!(gpu);
+    Ok(sample)
 }

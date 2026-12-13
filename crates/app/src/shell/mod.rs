@@ -146,6 +146,7 @@ mod footprint_viewer_tests;
 mod symbol_viewer_tests;
 pub mod model;
 mod first_picture;
+pub(crate) mod launch;
 pub mod open;
 pub(crate) mod palette;
 mod pcb;
@@ -373,9 +374,8 @@ pub(crate) mod tools;
 #[path = "../viewer3d/mod.rs"]
 pub(crate) mod viewer3d;
 
-use std::{collections::HashSet, path::PathBuf};
+use std::{collections::HashSet, path::PathBuf, time::Instant};
 use std::sync::{OnceLock, mpsc::{Receiver, TryRecvError}};
-use std::time::Instant;
 
 use kelvin_app::canvas::Canvas;
 use kelvin_engine::core::{Call, Diff, DocId, Engine};
