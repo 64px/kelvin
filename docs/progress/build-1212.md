@@ -2,7 +2,7 @@
 
 Branch `t3/integrate-independent-cards` includes `5bc1d5074` on `27f9ec1ac`. The source plan and audit stay in the owner's checkout. See build-01.md through build-13.md for the individual mutations.
 
-**Twelve cards passed their independent checks. Card 08 remains open on latency.** The loaded PC passed the functional tests and missed the 5 ms no-op target. The seat went back to root and R-1 at 01:03 UTC on 13 December. No merge to v02.
+**Twelve cards passed their independent checks. Card 08 remains open on latency.** Both the loaded and idle PC runs missed the 5 ms no-op target. The seat went back to root and R-1 at 01:03 UTC on 13 December. No merge to v02.
 
 Final Rust and JavaScript source is `5bf9b10ffc19b36cafc313039be56356ceb6fc45`. The final seat snapshot came from `5bca75f3e0ba60a7cdc083c1461a7f344ae7b4bf`, which adds only this record. Evidence lives in `~/kelvin-build/release-exec/batch1212-inspected/`. The archive `proof.tgz` holds logs and raw samples, `final/` holds inspected PNGs and `harness/` holds disposable scripts and copies of the audit fixtures. Run the mutation scripts only inside a disposable seat snapshot.
 
@@ -15,7 +15,7 @@ Final Rust and JavaScript source is `5bf9b10ffc19b36cafc313039be56356ceb6fc45`. 
 | 05 | Passed six approaches, direct jump, overshoot, stale edit, reopen and undo. |
 | 06 | Passed both orders in three modes, inner trace, locked and blocked members, cancellation and undo. |
 | 07 | Kept projected counts after isolated comparisons. Empty recipe returned [], tie returned +3V3 and GND at zero. |
-| 08 | Functional checks passed. Repeat on an idle PC before claiming the latency goal. |
+| 08 | Functional checks passed. On an idle PC, p95 was 5.220 ms for no-op and 5.694 ms for U1. No-op still misses 5 ms. See build-08.md. |
 | 09 | Passed focused side, explicit overrides, exact box, scale and finding comparison. |
 | 10 | Passed both help and JSON integration cases. KiCad PCB and schematic help unchanged. |
 | 11 | Passed both channel previews and existing multichannel tests. No optional topology optimization. |
