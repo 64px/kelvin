@@ -20,3 +20,7 @@ Fixed after the first baseline run: boards were compared by net code, which diff
 Lead's verdict: built by the lead; accepted in batch 1 once the baseline matches the spec within tolerance
 
 8697a6f0a. Repeat zero saves the stripped fixture once in its fresh row directory. Every repeat, including zero, checks its own copy against the SHA-256 of the board and sidecars. The parent passes the first input digest to later children. The exit status now fails repeated output byte differences. The test that changes one byte with equal copper failed when the file check was removed. Restored r2-loops-green.log 5/5. Byte0 import differences remain recorded separately in router-risk-experiments.md. Reopen and stale fixture controls pending.
+
+13 December. Orchestrator approval under R1-gate step 6 for one Stage A bound.
+R1-S1c and R1-gate both require 6 of 9 Byte0 connections. The former 0.667 rejected 6/9. Use the exact f64 quotient 0.6666666666666666. This is a deliberate ledger diff. Keep check-ledger strict, Stage B at 9/9, and all last-green values unchanged.
+On Windows the old value failed the 6/9 case. Corrected, 5/9 and 8/9 fail their respective stages while 6/9 and 9/9 pass. All 11 ledger and gate tests passed, six source scans clear. See studio/pc-byte-count.log. No new measured completion is implied.

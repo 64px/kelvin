@@ -432,6 +432,28 @@ sonde.completion\tcompletion\t>=\t0.958\t0.958\t1.0\t-\t-\t-\t-\n";
         assert!(written.contains("\t1.2\twindows-x86_64\t") && written.contains("\t0.97\twindows-x86_64\t"), "{written}");
     }
 
+    fn release_ledger() -> Ledger {
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("checks/router-targets.tsv");
+        let text = std::fs::read_to_string(path).expect("read the ledger");
+        Ledger::parse(&text).expect("parse the ledger")
+    }
+
+    #[test]
+    fn byte_zero_requires_six_connections_in_stage_a_and_all_nine_in_stage_b() {
+        let ledger = release_ledger();
+        for (stage, connected, expected) in [
+            (Stage::A, 5, State::Red),
+            (Stage::A, 6, State::Green),
+            (Stage::B, 8, State::Red),
+            (Stage::B, 9, State::Green),
+        ] {
+            let row = json!({ "identity": { "row": "vme.byte0" }, "completion": connected as f64 / 9.0 });
+            let report = ledger.check(&[row], stage);
+            let result = report.verdicts.iter().find(|v| v.row_id == "vme.byte0.completion").unwrap();
+            assert_eq!(result.state, expected, "{connected} of 9");
+        }
+    }
+
     #[test]
     fn every_cell_of_the_spec_table_has_a_ledger_row() {
         type Cell = Option<f64>;
@@ -490,7 +512,7 @@ sonde.completion\tcompletion\t>=\t0.958\t0.958\t1.0\t-\t-\t-\t-\n";
             ("royalblue.seconds", None, None, None, Some(45.0)),
             ("royalblue.existing_changed", None, None, None, Some(0.0)),
             ("royalblue.drc_added", None, None, None, Some(0.0)),
-            ("vme.byte0.completion", Some(0.111), Some(0.667), Some(1.0), None),
+            ("vme.byte0.completion", Some(0.111), Some(6.0 / 9.0), Some(1.0), None),
             ("vme.byte0.seconds", Some(46.0), Some(10.0), Some(15.0), None),
             ("vme.ddr4_24.completion", None, None, Some(0.95), None),
             ("vme.ddr4_24.seconds", None, None, Some(30.0), None),
@@ -499,9 +521,7 @@ sonde.completion\tcompletion\t>=\t0.958\t0.958\t1.0\t-\t-\t-\t-\n";
             ("thor.bga32.seconds", Some(209.0), None, Some(30.0), None),
             ("thor.bga32.peak_live_bytes", None, None, Some(536870912.0), None),
         ];
-        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("checks/router-targets.tsv");
-        let text = std::fs::read_to_string(&path).expect("read the ledger");
-        let ledger = Ledger::parse(&text).expect("parse the ledger");
+        let ledger = release_ledger();
         let cell = |line: &Line, column: usize| filled(&line.cells[column]).map(|value| value.parse::<f64>().expect("a numeric cell"));
         for (row_id, today, stage_a, stage_b, stage_c) in SPEC {
             let line = ledger.lines().find(|line| line.cells[0] == row_id).unwrap_or_else(|| panic!("{row_id} is missing from the ledger"));
@@ -542,7 +562,7 @@ sonde.completion\tcompletion\t>=\t0.958\t0.958\t1.0\t-\t-\t-\t-\n";
 
     #[test]
     fn one_missed_window_fails_even_if_the_median_is_perfect_and_timing_is_loaded() {
-        let ledger = Ledger::parse(include_str!("../../checks/router-targets.tsv")).unwrap();
+        let ledger = release_ledger();
         let sample = |ratio: f64| json!({"identity":{"row":"window","quiet":false},"window":{"equal_full":ratio,"ms_p95":5}});
         let runs = [sample(1.0), sample(199.0 / 200.0), sample(1.0)];
         let report = ledger.check(&runs, Stage::B);
