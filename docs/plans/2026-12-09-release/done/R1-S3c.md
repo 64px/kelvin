@@ -11,3 +11,5 @@ Scenes: none.
 Deviations: timing on the shared PC cannot establish the quiet Mac release threshold.
 Unsure about: whether a quiet optimized build can meet 100 ms.
 Lead's verdict: open.
+
+f402e19b8 perf probe on shared PC. Cold then cached AX area check, ms. One-Air-Max 92.906 / 1.3184, VME 1578.9629 / 1.7321. These are two individual calls, not window p95.

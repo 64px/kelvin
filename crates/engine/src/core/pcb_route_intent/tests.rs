@@ -21,7 +21,9 @@ fn part(index: usize, reference: &str, x: usize, pins: &[(&str, &str)]) -> Strin
 }
 
 fn query(text: &str) -> Value {
-    board("intent", text).query("board.autoroute_intent", &json!({"only_non_signal":false})).unwrap()
+    board("intent", text)
+        .query("board.autoroute_intent", &json!({"only_non_signal":false}))
+        .unwrap()
 }
 
 #[test]
@@ -40,7 +42,11 @@ fn a_name_only_guess_can_order_but_not_constrain() {
 fn each_power_pin_gets_the_nearest_capacitor_across_it() {
     let ic = part(1, "U1", 100, &[("VDD", "power_in"), ("GND", "power_in"), ("VDD", "power_in")]);
     let regulator = part(2, "U2", 115, &[("VDD", "power_out"), ("GND", "power_in")]);
-    let caps: String = [97, 105, 113].iter().enumerate().map(|(i, &x)| part(i + 3, &format!("C{}", i + 1), x, &[("VDD", "passive"), ("GND", "passive")])).collect();
+    let caps: String = [97, 105, 113]
+        .iter()
+        .enumerate()
+        .map(|(i, &x)| part(i + 3, &format!("C{}", i + 1), x, &[("VDD", "passive"), ("GND", "passive")]))
+        .collect();
     let found = query(&(ic + &regulator + &caps));
     let pairs = found["decoupling"].as_array().unwrap();
     assert_eq!(pairs.len(), 2);
@@ -51,8 +57,11 @@ fn each_power_pin_gets_the_nearest_capacitor_across_it() {
 
 #[test]
 fn two_nets_with_pair_names_that_share_no_two_parts_are_not_a_hard_pair() {
-    let text: String =
-        ["USB_TX_P", "USB_TX_N", "USB_TX_P", "USB_TX_N"].iter().enumerate().map(|(i, net)| part(i, &format!("U{i}"), 100 + 5 * i, &[(net, "passive")])).collect();
+    let text: String = ["USB_TX_P", "USB_TX_N", "USB_TX_P", "USB_TX_N"]
+        .iter()
+        .enumerate()
+        .map(|(i, net)| part(i, &format!("U{i}"), 100 + 5 * i, &[(net, "passive")]))
+        .collect();
     let found = query(&text);
     let rows = found["nets"].as_array().unwrap();
     assert_eq!(rows.len(), 2);
@@ -65,7 +74,9 @@ fn two_nets_with_pair_names_that_share_no_two_parts_are_not_a_hard_pair() {
 
 #[test]
 fn the_intent_reply_stays_inside_its_byte_cap_and_pages_by_cursor() {
-    let text: String = (0..1800).map(|i| part(i + 1, &format!("J{i}"), 100 + i % 10, &[(&format!("GND_{i:04}"), "passive")])).collect();
+    let text: String = (0..1800)
+        .map(|i| part(i + 1, &format!("J{i}"), 100 + i % 10, &[(&format!("GND_{i:04}"), "passive")]))
+        .collect();
     let engine = board("intent-caps", &text);
     for (full, cap) in [(false, 8192), (true, 32768)] {
         let mut args = json!({"full":full,"limit":1800});
@@ -108,7 +119,12 @@ fn an_override_beats_a_rule_and_a_rule_beats_inference() {
     assert_eq!(skipped["connections"], 0);
     assert_eq!(skipped["skipped"][0]["reason"], "skipped by you");
     assert!(
-        engine.apply_batch(&[call("board.autoroute", json!({"intent_rev":original["intent_rev"], "intent_overrides":[{"net":"VBUS","role":"signal"}]}))]).is_err()
+        engine
+            .apply_batch(&[call(
+                "board.autoroute",
+                json!({"intent_rev":original["intent_rev"], "intent_overrides":[{"net":"VBUS","role":"signal"}]})
+            )])
+            .is_err()
     );
 }
 
@@ -116,11 +132,21 @@ fn an_override_beats_a_rule_and_a_rule_beats_inference() {
 fn a_net_that_may_be_mains_stops_the_run_until_confirmed() {
     let text = part(1, "J1", 100, &[("HV_BUS", "passive")]) + &part(2, "J2", 110, &[("HV_BUS", "passive")]);
     let mut engine = board("intent-hv", &text);
-    let plan = engine.apply_batch(&[call("board.autoroute", json!({"plan_only":true}))]).unwrap().output.remove(0);
+    let plan = engine
+        .apply_batch(&[call("board.autoroute", json!({"plan_only":true}))])
+        .unwrap()
+        .output
+        .remove(0);
     assert_eq!(plan["blocking"][0]["net"], "HV_BUS");
-    let Err(reason) = engine.apply_batch(&[call("board.autoroute", json!({}))]) else { panic!("ran without confirmation") };
+    let Err(reason) = engine.apply_batch(&[call("board.autoroute", json!({}))]) else {
+        panic!("ran without confirmation")
+    };
     assert!(reason.to_string().contains("HV_BUS"));
-    let report = engine.apply_batch(&[call("board.autoroute", json!({"confirm_hv":["HV_BUS"]}))]).unwrap().output.remove(0);
+    let report = engine
+        .apply_batch(&[call("board.autoroute", json!({"confirm_hv":["HV_BUS"]}))])
+        .unwrap()
+        .output
+        .remove(0);
     assert_eq!(report["routed"], 1, "{report}");
 }
 
@@ -142,7 +168,7 @@ fn a_class_clearance_larger_than_the_standard_is_never_lowered() {
 
 #[test]
 fn a_buck_node_is_found_by_its_inductor_diode_and_sw_pin() {
-    let text = part(1, "U1", 100, &[("F", "output"), ("VIN", "power_in")]).replacen("(pintype", r#"(pinfunction "SW") (pintype"#, 1)
+    let text = part(1, "U1", 100, &[("F", "power_out"), ("VIN", "power_in")]).replacen("(pintype", r#"(pinfunction "SW") (pintype"#, 1)
         + &part(2, "L1", 108, &[("F", "passive")])
         + &part(3, "D1", 110, &[("F", "passive")]);
     let found = query(&text);
@@ -174,10 +200,14 @@ fn a_capacitor_is_joined_to_its_pin_before_a_shorter_signal() {
     let cap = part(2, "C1", 104, &[("VDD", "passive"), ("GND", "passive")]);
     let supply = part(3, "U2", 115, &[("VDD", "power_out"), ("GND", "power_in")]);
     let signal = part(4, "J1", 103, &[("A", "passive")]).replace("103 100", "103 95") + &part(5, "J2", 103, &[("A", "passive")]).replace("103 100", "103 96.5");
-    let shorter_rail = part(6, "J3", 110, &[("VBUS", "power_in")]).replace("110 100", "110 95")
-        + &part(7, "J4", 110, &[("VBUS", "power_out")]).replace("110 100", "110 96.5");
+    let shorter_rail =
+        part(6, "J3", 110, &[("VBUS", "power_in")]).replace("110 100", "110 95") + &part(7, "J4", 110, &[("VBUS", "power_out")]).replace("110 100", "110 96.5");
     let mut engine = board("cap-first", &(ic + &cap + &supply + &signal + &shorter_rail));
-    let output = engine.apply_batch(&[call("board.autoroute", json!({"nets":["A","VDD","VBUS"],"timing":true}))]).unwrap().output.remove(0);
+    let output = engine
+        .apply_batch(&[call("board.autoroute", json!({"nets":["A","VDD","VBUS"],"timing":true}))])
+        .unwrap()
+        .output
+        .remove(0);
     let order = output["timing"]["route_order"].as_array().unwrap();
     assert_eq!(order[0], "VDD", "{output}");
     assert!(order.iter().any(|n| n == "VBUS"), "{output}");
@@ -193,4 +223,74 @@ fn a_capacitor_is_joined_to_its_pin_before_a_shorter_signal() {
         }
     }
     assert!((2_000_000.0..=3_000_000.0).contains(&total), "{total}");
+}
+
+#[test]
+fn a_small_pushbutton_is_not_an_sma_connector() {
+    let button = part(1, "SW1", 100, &[("IRQ", "passive")]).replace("Package_Test:P", "Button_Switch_SMD:SW_PUSH_SMALL");
+    let connector = part(2, "J1", 105, &[("FEED", "passive")]).replace("Package_Test:P", "Connector_Coaxial:SMA_Amphenol");
+    let named = part(3, "U1", 110, &[("RF_INPUT", "passive")]);
+    let found = query(&(button + &connector + &named));
+    let nets = found["nets"].as_array().unwrap();
+    let net = |name: &str| nets.iter().find(|n| n["net"] == name).unwrap();
+    assert_eq!(net("IRQ")["role"], "signal");
+    assert_eq!(net("IRQ")["protect"], false);
+    assert_eq!(net("FEED")["role"], "rf_protected");
+    assert_eq!(net("FEED")["hard"], true);
+    assert_eq!(net("RF_INPUT")["hard"], false);
+}
+
+#[test]
+fn rated_output_precedes_connector_and_fuse_and_never_uses_adjust_pin_current() {
+    let rated = |i, reference, net, kind, field, value| {
+        part(i, reference, 100 + i * 10, &[(net, kind)]).replacen("(pad ", &format!(r#"(property "{field}" "{value}" (at 0 1) (layer "F.Fab")) (pad "#), 1)
+    };
+    let text = rated(1, "F1", "VCC", "passive", "Value", "750mA")
+        + &rated(2, "F2", "VDD", "passive", "Current Rating", "2 A")
+        + &rated(3, "J1", "VDD", "passive", "Current per Pin", "3 A")
+        + &rated(4, "J2", "VIN", "passive", "Current Rating", "5 A")
+        + &rated(5, "U1", "VIN", "power_out", "Output Current", "2.5 A")
+        + &rated(6, "U2", "VBUS", "power_out", "Iadj", "0.01 A");
+    let result = query(&text);
+    let rows = result["nets"].as_array().unwrap();
+    let amps = |name: &str| rows.iter().find(|n| n["net"] == name).unwrap()["current_a"].as_f64().unwrap();
+    assert_eq!([amps("VCC"), amps("VDD"), amps("VIN"), amps("VBUS")], [0.75, 3.0, 2.5, 1.0]);
+}
+
+#[test]
+fn an_explicit_skew_rule_pairs_distinct_endpoints_and_beats_pin_heuristics() {
+    let text = part(1, "U1", 100, &[("DATA_P", "input")]).replace("(pintype", r#"(pinfunction "IN+") (pintype"#) + &part(2, "U2", 105, &[("DATA_N", "input")]);
+    let rules = r#"(version 1)
+(rule "channel" (condition "A.NetName == 'DATA_P' || A.NetName == 'DATA_N'") (constraint skew (max 0.125mm) (within_diff_pairs)))"#;
+    let (engine, _) = crate::core::route_critic_tests::on_disk("intent-pair-rule", &text, rules, "{}");
+    let found = engine.query("board.autoroute_intent", &json!({"only_non_signal":false})).unwrap();
+    for (index, mate) in ["DATA_P", "DATA_N"].into_iter().enumerate() {
+        let row = &found["nets"][index];
+        assert_eq!(row["role"], "diff_pair");
+        assert_eq!(row["pair_mate"], mate);
+        assert_eq!(row["evidence"][0]["source"], "dru_rule");
+        assert_eq!(row["max_skew_mm"], 0.125);
+    }
+}
+
+#[test]
+fn series_caps_preserve_the_two_endpoints_of_a_serial_pair() {
+    let text = part(1, "U1", 100, &[("PCIE_TX_P", "output"), ("PCIE_TX_N", "output")])
+        + &part(2, "C1", 105, &[("PCIE_TX_P", "passive"), ("NEXT_P", "passive")])
+        + &part(3, "C2", 110, &[("PCIE_TX_N", "passive"), ("NEXT_N", "passive")])
+        + &part(4, "J1", 115, &[("NEXT_P", "passive"), ("NEXT_N", "passive")]);
+    let found = query(&text);
+    assert_eq!(found["nets"][2]["net"], "PCIE_TX_N");
+    assert_eq!(found["nets"][2]["pair_mate"], "PCIE_TX_P");
+    assert_eq!(found["nets"][3]["pair_mate"], "PCIE_TX_N");
+    assert_eq!(found["nets"][2]["hard"], true);
+}
+
+#[test]
+fn a_power_good_output_does_not_size_the_control_net_as_a_supply() {
+    let text = part(1, "U1", 100, &[("P1V8AUX_PG", "output"), ("VCC", "power_in")]);
+    let found = query(&text);
+    assert_eq!(found["nets"][0]["role"], "signal");
+    assert_eq!(found["nets"][0]["current_a"], Value::Null);
+    assert_eq!(found["nets"][1]["role"], "power");
 }

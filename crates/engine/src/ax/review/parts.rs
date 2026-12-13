@@ -67,7 +67,8 @@ pub fn class_of(design: &Design, names: &Names, footprint: &Footprint) -> Class 
     if id.contains("antenna") {
         return Class::Antenna;
     }
-    if ["sma", "u.fl", "u_fl", "coax"].iter().any(|marker| id.contains(marker)) && reference != "D" {
+    let coax = words(&footprint_id).any(|word| matches!(word.as_str(), "sma" | "smb" | "mmcx" | "ufl" | "coax" | "coaxial"));
+    if reference != "D" && (coax || id.contains("u.fl") || id.contains("u_fl")) {
         return Class::RfConnector;
     }
     if reference == "L" || footprint_library.starts_with("inductor") || id.contains(":l_") {

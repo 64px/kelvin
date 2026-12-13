@@ -11,3 +11,16 @@ Scenes: none.
 Deviations: report pair endpoint disagreements separately from role precision and recall. No release percentages.
 Unsure about: frozen split results, inference latency and impact on completion.
 Lead's verdict: open.
+
+Optimized f402e19b8. Both seed-1 samples matched 150/150 with the frozen TOMLs. The gate failed. Raw SHA-checked JSONL remains under ~/kelvin-build/release-exec/intent/f402e19b8. No external review or release percentages.
+Coverage dev 848, holdout 937, synthetic 47. VME 481 of 1333 eligible and 1800 nonempty, Thor 445 of 883 and 1387 nonempty. Stale class keys 98 on Thor and 2 on RoyalBlue. VME's separate author inventory stays in label-work.
+Holdout counts below are correct / predicted / labelled. Every role with 20 or more labels missed precision or recall.
+- analog_sensitive 13/15/101, clock 6/10/40, diff_pair 108/108/298, high_speed_bus 29/130/44.
+- power 27/48/43, reset_strap 14/15/50, signal 236/600/337.
+- Under 20 labels, ground 6/6/7, rf_protected 0/4/2, switch_node 1/1/15.
+Wrong or missing mates dev 78/170, holdout 190/298. False hard classifications dev 0, holdout 3 on kit_dev, synthetic 0. First page VME 70.7761 ms and Thor 44.3446 ms on shared PC.
+
+d40a55cbf reports per-source counts, wrong hard roles, no-connect and single-pad counts, and separates missing, incorrect and asymmetric pair mates. Omitted covered signals have source implicit_signal. Gate and denominator unchanged.
+6e69815e0 adds pad-evaluated DRU pair and timing cues, class geometry, distinct crystal pins and one-hop series paths. Skew wins over the interface estimate. No re-score yet. Name-only clocks still score 0.55, below the written 0.60 floor. No label changes.
+1be3e4c3e and b8898d50f. DRU skew of 0.125 mm, series endpoints, a power-good signal and a power_out switch node failed under mutations and passed restored. The restored 28/28 includes the VME paging test. No new split result yet.
+b8898d50f dev 848 covered, 0 false hard, 0 wrong hard roles. Pairs 140/142/170 correct/predicted/labelled, 30 missing, 0 mismatched, 2 spurious. Bus 166/177/284. VME latency 1033.719 ms fails 250, One-Air-Max 7.338 ms. Synthetic 47 covered, 0 false hard or wrong hard. No holdout rerun. Raw files in ~/kelvin-build/release-exec/intent/b8898d50f.

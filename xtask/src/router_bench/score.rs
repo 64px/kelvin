@@ -321,6 +321,51 @@ struct Measured {
     lengths: BTreeMap<String, f64>,
 }
 
+fn via_keepouts(board: &Board, nets: Option<&BTreeSet<i32>>, values: &mut BTreeMap<&'static str, f64>) {
+    use kelvin_engine::pcb::item_bbox::text_bbox;
+    use kelvin_engine::pcb::layer::{B_CU, B_SILKS, F_CU, F_SILKS};
+    use kelvin_engine::pcb::text::FieldId;
+    let mut silk = Vec::new();
+    let mut holes = Vec::new();
+    for fp in &board.footprints {
+        for field in &fp.fields {
+            let text = &field.text;
+            if matches!(field.id, FieldId::Reference | FieldId::Value)
+                && text.base.visible
+                && !text.base.text.is_empty()
+                && matches!(text.layer, F_SILKS | B_SILKS)
+            {
+                silk.push((
+                    if text.layer == F_SILKS { F_CU } else { B_CU },
+                    text_bbox(board, Some(fp), text).inflated_by(100_000),
+                ));
+            }
+        }
+        for pad in &fp.pads {
+            let size = pad.padstack.drill.size;
+            if pad.attribute == PadAttrib::Npth || fp.reference().starts_with('H') && size.x > 0 {
+                holes.push((pad.pos, size.x.max(size.y) / 2 + 500_000));
+            }
+        }
+    }
+    let (mut on_silk, mut near_hole) = (0, 0);
+    for track in &board.tracks {
+        let BoardTrack::Via(via) = track else { continue };
+        if nets.is_some_and(|set| !set.contains(&via.net)) {
+            continue;
+        }
+        let layers = via_layers(board, track);
+        on_silk += usize::from(silk.iter().any(|(layer, area)| layers.contains(layer) && area.contains(via.pos)));
+        near_hole += usize::from(
+            holes
+                .iter()
+                .any(|&(at, r)| (via.pos - at).squared_euclidean_norm() < i64::from(r) * i64::from(r)),
+        );
+    }
+    values.insert("via_on_silk", on_silk as f64);
+    values.insert("via_near_hole", near_hole as f64);
+}
+
 fn measure(engine: &Engine, clearance: Option<i32>, names: Option<&BTreeSet<String>>) -> Measured {
     let board = engine.design().pcb();
     let codes = names.map(|names| codes(board, names));
@@ -347,6 +392,7 @@ fn measure(engine: &Engine, clearance: Option<i32>, names: Option<&BTreeSet<Stri
         inside_pad += usize::from(smd.iter().any(|pad| pad.hit_test(via.pos, 0, board.design.max_error)));
         blind += usize::from(via.via_type != ViaType::Through);
     }
+    via_keepouts(board,nets,&mut values);
     values.insert("via_count", f64::from(vias));
     values.insert("via_in_pad", inside_pad as f64);
     values.insert("non_through_vias", blind as f64);
@@ -379,6 +425,9 @@ fn relative(result: &mut Measured, designer: &Measured, open: &BTreeSet<String>)
         {
             result.values.insert(name, ratio);
         }
+    }
+    if let (Some(&after), Some(&before)) = (result.values.get("dfm_margin_p10"), designer.values.get("dfm_margin_p10")) {
+        result.values.insert("dfm_margin_p10_change", after - before);
     }
     if let (Some(&after), Some(&before)) = (result.values.get("tombstone"), designer.values.get("tombstone")) {
         result.values.insert("tombstone_new", after - before);

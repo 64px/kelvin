@@ -17,7 +17,7 @@ use crate::pcb::drc::dp_suffix::match_dp_suffix;
 use crate::pcb::drc::job::DrcBoard;
 use crate::pcb::drc::matched_length::matched_rules;
 use crate::pcb::drc::provider::{for_each_geometry_item, RunOptions};
-use crate::pcb::drc::report::{MarkerLayer, Violation};
+use crate::pcb::drc::report::{MarkerLayer, MeasuredBound, Violation};
 use crate::pcb::drc::run::run_tests;
 use crate::pcb::item::{PCB_ARC_T, PCB_PAD_T, PCB_TRACE_T, PCB_VIA_T};
 use crate::pcb::item_bbox::track_bbox;
@@ -179,8 +179,7 @@ struct After<'a> {
 }
 
 impl<'a> After<'a> {
-    fn of(plan: &Plan, base_board: &Board, log: &'a [Entry]) -> After<'a> {
-        let mut board = board_with(base_board, log);
+    fn of(plan: &Plan, mut board: Board, log: &'a [Entry]) -> After<'a> {
         let mut routed: BTreeMap<i32, usize> = BTreeMap::new();
         let mut moved: BTreeMap<i32, usize> = BTreeMap::new();
         for (slot, entry) in log.iter().enumerate() {
@@ -215,7 +214,7 @@ impl<'a> After<'a> {
                 if !self.routed.contains_key(&net) && had.contains(&identity(violation)) {
                     continue;
                 }
-                if !self.open.contains(&net) || violation.message.contains(" max length ") {
+                if !self.open.contains(&net) || violation.measured_bound == Some(MeasuredBound::Max) {
                     let reason = format!("the length rule cannot be met: {}", violation.message);
                     refused.push((at, Breach { reason, items: violation.items.clone(), remedy: Remedy::Refuse }));
                 }
@@ -233,9 +232,9 @@ impl<'a> After<'a> {
                 continue;
             }
             let named = self.nets(violation);
-            let few = violation.message.contains(" min count ");
+            let few = violation.measured_bound == Some(MeasuredBound::Min);
             let still_unfinished = named.iter().all(|&net| self.open.contains(&net) && flagged.contains(&(violation.code, rule_name(violation), net)));
-            if still_unfinished && !violation.message.contains(" max count ") {
+            if still_unfinished && violation.measured_bound != Some(MeasuredBound::Max) {
                 continue;
             }
             let targets = match violation.code {
@@ -329,6 +328,7 @@ pub(super) struct BaseFills {
     violations: Option<Vec<Violation>>,
     connectivity: BTreeMap<Vec<u32>, BTreeSet<FillIssue>>,
     refilled: bool,
+    original: Option<Box<BaseFills>>,
 }
 
 impl BaseFills {
@@ -461,46 +461,34 @@ pub(super) fn check_retained(file: &Path, inputs: &RouterInputs, before: Board, 
     Ok(())
 }
 
-fn length_breaches(plan: &Plan, inputs: &RouterInputs, log: &[Entry], board: &Board, job: &Job) -> Vec<(usize, Breach)> {
-    let (file, project, rules) = (plan.file.as_path(), inputs.project_file(), inputs.rules());
-    if !plan.windows.is_empty() && let Some(rules) = rules {
-        let mut checked = BTreeSet::new();
-        for (slot, entry) in log.iter().enumerate() {
-            for track in entry.changes.iter().filter_map(written) {
-                let net = track.net();
-                let Some(windows) = plan.windows.get(&net) else { continue };
-                if !checked.insert(net) || board.footprints.iter().flat_map(|f| f.pads.iter()).filter(|pad| pad.net == net).take(3).count() != 2 {
-                    continue;
-                }
-                for window in windows {
-                    if job.cancelled() {
-                        return Vec::new();
-                    }
-                    let Some(length) = super::pcb_route_tune::measure(board, file, project, &rules.source(), net, window) else { continue };
-                    let outside = window.max.filter(|&max| length > max).map(|max| ("at most", max)).or_else(|| {
-                        window.min.filter(|&min| length < min && super::pcb_route_tune::open_edges(board, net) == 0).map(|min| ("at least", min))
-                    });
-                    if let Some((bound, limit)) = outside {
-                        let reason = format!("the length rule cannot be met: '{}' requires {bound} {limit} nm, measured {length} nm", window.rule);
-                        return vec![(slot, Breach { reason, items: vec![track.uuid()], remedy: Remedy::Refuse })];
-                    }
-                }
-            }
-        }
-    }
-    Vec::new()
-}
-
 fn fill_breaches(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &[Entry], fills: &mut BaseFills, job: &Job, filled: Board, zones: &[u32]) -> Vec<(usize, Breach)> {
-    let lengths = length_breaches(plan,inputs,log,&filled,job);
-    if !lengths.is_empty() || job.cancelled() {
-        return lengths;
-    }
+    let (file, project, rules) = (plan.file.as_path(), inputs.project_file(), inputs.rules());
     let codes = [DrcCode::DanglingVia, DrcCode::StarvedThermal, DrcCode::SoldermaskBridge];
+    let final_codes: Vec<_> = codes.iter().chain(&MEASURED).chain(&PAIRED).copied().collect();
     let check = |board| violations(&plan.file, inputs.project_file(), inputs.rules(), board, Some(&codes), zones, job);
     let refill = |timing:&mut VerifyTiming, board| timing.refill(&plan.file, board, zones, inputs.rules(), job).1;
     let start = Instant::now();
-    let mut found = check(filled);
+    let mut found = violations(file, project, rules, filled.clone(), Some(&final_codes), zones, job);
+    if job.stop() != Stop::Run {
+        fills.timing.violations_s += start.elapsed().as_secs_f64();
+        return Vec::new();
+    }
+    if found.iter().any(|v| MEASURED.contains(&v.code) || PAIRED.contains(&v.code)) {
+        let between: Vec<_> = MEASURED.iter().chain(&PAIRED).copied().collect();
+        let before = fills.violations.get_or_insert_with(|| violations(file, project, rules, base.clone(), Some(&between), &[], job));
+        if job.stop() != Stop::Run {
+            fills.timing.violations_s += start.elapsed().as_secs_f64();
+            return Vec::new();
+        }
+        let after = After::of(plan, filled, log);
+        let mut refused = after.outside_lengths(before, &found);
+        refused.extend(after.added(file, project, rules, before, &found));
+        if !refused.is_empty() || job.stop() != Stop::Run {
+            fills.timing.violations_s += start.elapsed().as_secs_f64();
+            return refused;
+        }
+        found.retain(|v| codes.contains(&v.code));
+    }
     found.retain(|v| v.code != DrcCode::SoldermaskBridge || log.iter().any(|entry| names(entry, &v.items)));
     if found.iter().any(|v| v.code != DrcCode::SoldermaskBridge) {
         let before = fills.connectivity.entry(zones.to_vec()).or_insert_with(|| check(refill(&mut fills.timing, base.clone())).iter().map(fill_issue).collect());
@@ -535,8 +523,11 @@ pub(super) fn breaches(plan: &Plan, base_board: &Board, inputs: &RouterInputs, l
     let mut found = breaches_of(plan, base_board, inputs, log, fills, job);
     if found.is_empty() && job.stop() == Stop::Run && inputs.original_rules.is_some() {
         let original = inputs.with_board_rules();
-        let mut baseline = BaseFills::default();
-        found = breaches_of(plan, base_board, &original, log, &mut baseline, job);
+        let baseline = fills.original.get_or_insert_with(Box::default);
+        std::mem::swap(&mut fills.timing, &mut baseline.timing);
+        found = breaches_of(plan, base_board, &original, log, baseline, job);
+        std::mem::swap(&mut fills.timing, &mut baseline.timing);
+        fills.refilled |= baseline.refilled;
     }
     if job.stop() != Stop::Run {
         return vec![(0, Breach { reason: String::new(), items: Vec::new(), remedy: Remedy::Discarded })];
@@ -564,7 +555,7 @@ fn breaches_of(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &[En
             })
             .collect()
     };
-    let codes: Vec<DrcCode> = PLACEMENT.iter().chain(&PAIRED).chain(&SIZES).chain(&MEASURED).copied().collect();
+    let codes: Vec<DrcCode> = PLACEMENT.iter().chain(&PAIRED).chain(&SIZES).copied().collect();
     let start = Instant::now();
     let board = board_with(base_board, log);
     let found = violations(file, project, rules, board, Some(&codes), &[], job);
@@ -575,18 +566,6 @@ fn breaches_of(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &[En
     let placed: Vec<Violation> = found.iter().filter(|violation| (PLACEMENT.contains(&violation.code) || PAIRED.contains(&violation.code) || SIZES.contains(&violation.code)) && of_new(violation)).cloned().collect();
     if !placed.is_empty() {
         return attributed(placed);
-    }
-    if found.iter().any(|violation| MEASURED.contains(&violation.code) || PAIRED.contains(&violation.code)) {
-        let between: Vec<DrcCode> = MEASURED.iter().chain(&PAIRED).copied().collect();
-        let start = Instant::now();
-        let before = fills.violations.get_or_insert_with(|| violations(file, project, rules, base_board.clone(), Some(&between), &[], job));
-        fills.timing.violations_s += start.elapsed().as_secs_f64();
-        let after = After::of(plan, base_board, log);
-        let mut refused = after.outside_lengths(before, &found);
-        refused.extend(after.added(file, project, rules, before, &found));
-        if !refused.is_empty() {
-            return refused;
-        }
     }
     let start = Instant::now();
     let poured = pours_of(file, base_board, log, fills, rules, job);

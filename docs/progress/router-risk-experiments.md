@@ -1,0 +1,43 @@
+# Router risk measurements
+
+The release lead owns the decision. Keep the 90% first-placement and 25% wall-time thresholds. The deciding StickHub pair and Byte0 repeats remain open. The rows below are diagnostics.
+
+Windows seat-router, 32 logical CPUs, 64 GB, shared load, perf profile. Executable from f402e19b8361d5fe61ba8b894635299400a4705f, SHA-256 1756623d2f9d2c899ebc4efaa10158a53a2cba8a17add3dd51ff4f6ea803e505. The 2 mm nudge records identify the later checkout 6abc61e26. The executable hash matched before running them. Raw records in ~/kelvin-build/release-exec/rows-f402e19b8.
+
+## Placement
+
+Run `xtask route-bench --set jetson --router auto --kicad-drc` and `xtask route-bench partial --row vme.ddr4_24`. Counts include retries. Neither row attempted pairs. The 3,000 projection multiplies the measured median by 3,000 and omits all other work.
+
+| Row | Single first / accepted / found | Placement ms median / p95 / max | Total placement s / wall s | Search + stamp s | 3,000 estimate s |
+| --- | --- | --- | --- | --- | --- |
+| Jetson 8 | 14 / 18 / 57 | 3.904 / 2057.920 / 2057.920 | 7.012 / 235.269 | 99.309 | 11.712 |
+| VME DDR4_24 | 20 / 20 / 21 | 25.991 / 41.001 / 83.175 | 0.562 / 253.262 | 125.282 | 77.974 |
+
+Jetson recorded 111 trims missing the endpoint and 10 plane splits. Six of eight connections closed. Two routes would sever +1V8. Private KiCad added only two unconnected items against the designer. The raw existing-change count was 466 and needs a refill control. Six bisections cost 62.281 s. VME accepted 20 first placements and retained none after verification. Placement acceptance alone cannot predict board completion.
+
+## Full rerun after moving one part
+
+Run `xtask route-bench whole --row pic.nudge` with the default private KiCad checks. This S2a baseline strips all copper after a 2 mm move. X1 net-scoped movement and rotation use separate rows.
+
+| Row | Seconds | Open before / after | New DRC | Unrelated copper changed |
+| --- | --- | --- | --- | --- |
+| Pic U5 | 32.204 | 86 / 1 | 0 | 100% |
+| StickHub J1 | 323.118 | 128 / 23 | 0 | 99.798% |
+
+The Jetson no-routing control used the same eight nets and deleted their copper, then called only zone.fill. All 466 changed vias differed solely in zone-layer overrides. Two changed a forced flash the writer would serialize. The remaining 464 differences were internal. This control cannot identify the changed UUIDs on the original routed board because the legacy harness deleted it after scoring. The raw count remains 466.
+
+## Scoped move and rotation
+
+Run `xtask route-bench whole --row NAME --args '{"dfm":false}'`. Clean b8898d50f3347053553b0ebf6423129501641181, perf SHA-256 f37d6aabcf9078240b42c3d6e5ca72c56b9788c1c6cfccd9f158685596bcd933. Private KiCad reported zero new DRC issues and zero overclaims on all seven rows. Every scoped row had zero changed existing items and zero unrelated copper changes. Sonde's full 2 mm rerun changed 100% of unrelated copper. Files in ~/kelvin-build/release-exec/rows-b8898d50f.
+
+| Row | Part | Seconds | Open before / after |
+| --- | --- | --- | --- |
+| sonde.nudge | U1 | 7.809 | 48 / 2 |
+| sonde.netmove | U1 | 5.359 | 27 / 2 |
+| pic.netmove | U5 | 16.187 | 25 / 1 |
+| stickhub.netmove | J1 | 33.695 | 12 / 6 |
+| sonde.netrotate | U1 | 14.262 | 27 / 4 |
+| pic.netrotate | U5 | 8.928 | 25 / 0 |
+| stickhub.netrotate | J1 | 83.013 | 12 / 9 |
+
+The netmove baseline translates by 0.5 mm. Netrotate adds 90 degrees. Both reroute only the named nets on the part. Neither is the S10b repair implementation.

@@ -22,7 +22,7 @@ const DRIVER_MIN_PADS: usize = 4;
 pub(crate) fn is_crystal(footprint: &Footprint, rails: &Rails) -> bool {
     let library = footprint.fpid.format().to_ascii_lowercase();
     let named = matches!(letters(footprint.reference()).as_str(), "Y" | "X" | "XTAL") || library.contains("crystal");
-    named && !library.contains("oscillator") && footprint.pads.iter().filter(|pad| !pad.number.is_empty()).count() <= 4 && !footprint.pads.iter().any(|pad| rails.is_power(pad.net))
+    named && !library.contains("oscillator") && (2..=4).contains(&footprint.pads.iter().map(|pad| pad.number.as_str()).filter(|n| !n.is_empty()).collect::<BTreeSet<_>>().len()) && !footprint.pads.iter().any(|pad| rails.is_power(pad.net))
 }
 
 fn hull_area_mm2(points: &[V2]) -> f64 {

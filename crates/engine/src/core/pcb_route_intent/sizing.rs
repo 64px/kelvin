@@ -28,9 +28,45 @@ fn spacing(volts: f64) -> Option<i32> {
     Some((result.creepage_mm?.max(result.clearance_mm?) * 1e6).ceil() as i32)
 }
 
-pub(super) fn apply(board: &Board, inputs: &RouterInputs, nets: &mut BTreeMap<i32, NetIntent>) {
+fn amperes(value: &str) -> Option<f64> {
+    let suffix = value.trim().strip_suffix('A')?;
+    let (amount, scale) = suffix.strip_suffix('m').map_or((suffix, 1.0), |n| (n, 0.001));
+    let amps = amount.trim().parse::<f64>().ok()? * scale;
+    (amps.is_finite() && amps > 0.0).then_some(amps)
+}
+
+fn ratings(board: &Board, parts: &Parts) -> BTreeMap<i32, (u8, f64, String)> {
+    let mut found = BTreeMap::new();
+    for (i, fp) in board.footprints.iter().enumerate() {
+        let field = |name| fp.field_by_name(name).and_then(|at| amperes(&fp.fields[at].text.base.text));
+        let fuse = fp.reference().trim_end_matches(|c: char| c.is_ascii_digit()) == "F";
+        let connector = parts.is(i, Class::Connector);
+        for pad in fp.pads.iter().filter(|p| p.net > 0) {
+            let (rank, amps) = if pad.pin_type == "power_out" {
+                (3, field("Output Current"))
+            } else if connector {
+                (2, field("Current per Pin").or_else(|| field("Current Rating")))
+            } else if fuse {
+                (1, field("Current Rating").or_else(|| amperes(fp.value())))
+            } else {
+                continue;
+            };
+            if let Some(amps) = amps {
+                let rating = (rank, amps, fp.reference().to_owned());
+                let entry = found.entry(pad.net).or_insert_with(|| rating.clone());
+                if rating > *entry {
+                    *entry = rating;
+                }
+            }
+        }
+    }
+    found
+}
+
+pub(super) fn apply(board: &Board, inputs: &RouterInputs, parts: &Parts, nets: &mut BTreeMap<i32, NetIntent>) {
     let classes = NetSettings::load(inputs.project_file(), &board.legacy);
     let stackup = board_stackup(board);
+    let ratings = ratings(board, parts);
     for net in nets.values_mut().filter(|net| !net.demoted) {
         let class = classes.effective_net_class(&net.name);
         if net.role == NetRole::HighVoltage {
@@ -47,7 +83,19 @@ pub(super) fn apply(board: &Board, inputs: &RouterInputs, nets: &mut BTreeMap<i3
             continue;
         }
         let current = *net.sizing.current_a.get_or_insert_with(|| {
-            net.evidence.push(Evidence { source: "default", detail: "default current of 1 A".into(), weight: 0.0 });
+            if let Some((_, amps, reference)) = ratings.get(&net.net) {
+                net.evidence.push(Evidence {
+                    source: "footprint",
+                    detail: format!("{reference} rated {amps} A"),
+                    weight: 0.75,
+                });
+                return *amps;
+            }
+            net.evidence.push(Evidence {
+                source: "default",
+                detail: "default current of 1 A".into(),
+                weight: 0.0,
+            });
             1.0
         });
         let via = via_size::calculate(&via_size::ViaSizeInput {
@@ -116,16 +164,29 @@ impl DesignIntent {
             if net.name.contains(['*', '?', '\'', '"', '\\', '\n', '\r']) {
                 return Err(CommandError::Refused(format!("cannot express a literal clearance rule for {:?}", net.name)));
             }
-            let clearance = net.sizing.clearance_nm.ok_or_else(|| CommandError::Refused(format!("no spacing value for {}", net.name)))?;
+            let clearance = net
+                .sizing
+                .clearance_nm
+                .ok_or_else(|| CommandError::Refused(format!("no spacing value for {}", net.name)))?;
             rules.entry(clearance).or_default().push(&net.name);
         }
         if !pending.is_empty() {
-            return Err(CommandError::argument("confirm_hv", format!("confirm or demote these possible high-voltage nets: {}", pending.join(", "))));
+            return Err(CommandError::argument(
+                "confirm_hv",
+                format!("confirm or demote these possible high-voltage nets: {}", pending.join(", ")),
+            ));
         }
         let mut extra = String::new();
         for (nm, names) in rules {
-            let when = names.iter().map(|name| format!("A.NetName == '{name}' || B.NetName == '{name}'")).collect::<Vec<_>>().join(" || ");
-            extra.push_str(&format!("\n(rule \"Routing clearance {nm}\" (constraint clearance (min {:.6}mm)) (condition \"{when}\"))\n", f64::from(nm) / 1e6));
+            let when = names
+                .iter()
+                .map(|name| format!("A.NetName == '{name}' || B.NetName == '{name}'"))
+                .collect::<Vec<_>>()
+                .join(" || ");
+            extra.push_str(&format!(
+                "\n(rule \"Routing clearance {nm}\" (constraint clearance (min {:.6}mm)) (condition \"{when}\"))\n",
+                f64::from(nm) / 1e6
+            ));
         }
         Ok(extra)
     }

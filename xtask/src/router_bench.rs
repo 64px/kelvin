@@ -24,7 +24,7 @@ pub(crate) mod score;
 mod geometry;
 pub(crate) mod strip;
 
-const USAGE: &str = "usage: route-bench whole|partial|synthetic [--set small|medium|large|xl|stop|nudge]... [--row NAME] [--board SUBSTRING] [--repeat N] [--timeout SECONDS] [--args JSON] [--direction-factor N] [--turn-factor N] [--shove-first] [--cancel-after S] [--discard-after S] [--keep DIR] [--out-dir DIR] [--no-kicad-drc] [--determinism] [--threads N] [--require-release]
+const USAGE: &str = "usage: route-bench whole|partial|synthetic [--set small|medium|large|xl|stop|nudge|reroute-part]... [--row NAME] [--board SUBSTRING] [--repeat N] [--timeout SECONDS] [--args JSON] [--direction-factor N] [--turn-factor N] [--shove-first] [--cancel-after S] [--discard-after S] [--keep DIR] [--out-dir DIR] [--no-kicad-drc] [--determinism] [--threads N] [--require-release]
        route-bench check|record --stage A|B --from RUN.jsonl [--ledger FILE] [--close]
        route-bench check-ledger --base REV [--ledger FILE]
        route-bench --probe refill|area|protect --board SLUG

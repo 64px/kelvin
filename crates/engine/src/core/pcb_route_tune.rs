@@ -187,9 +187,10 @@ fn around(board: &Board, new: &HashSet<Kiid>) -> Board {
     near
 }
 
-pub(super) fn measure(board: &Board, file: &Path, project: Option<&ProjectFile>, rules: &RulesSource, net: i32, window: &Window) -> Option<i64> {
+#[cfg(test)]
+fn measure(board: &Board, file: &Path, project: Option<&ProjectFile>, rules: &RulesSource, net: i32, window: &Window) -> Result<i64, String> {
     let sheet = Sheet { file, project, rules: rules.clone() };
-    sheet.lengths(board, net, std::slice::from_ref(window)).ok()?.first().map(|found| found.length)
+    Ok(sheet.lengths(board, net, std::slice::from_ref(window))?[0].length)
 }
 
 fn added(change: &BoardChange) -> Option<&BoardTrack> {

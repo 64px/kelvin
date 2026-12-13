@@ -141,11 +141,14 @@ struct Counts {
     right: usize,
 }
 
-fn report(board: &str, counts: &BTreeMap<String, Counts>, gate: bool) -> bool {
+fn report(board: &str, source: Option<&str>, counts: &BTreeMap<String, Counts>, gate: bool) -> bool {
     let mut ok = true;
     for (role, c) in counts {
         let mut row = json!({"board":board,"role":role,"labelled":c.actual,"predicted":c.predicted,"correct":c.right});
-        if c.actual >= 20 {
+        if let Some(source) = source {
+            row["source"] = json!(source);
+        }
+        if c.actual >= 20 || source.is_some() {
             let precision = c.right as f64 / c.predicted.max(1) as f64;
             let recall = c.right as f64 / c.actual as f64;
             row["precision"] = json!(precision);
@@ -198,10 +201,29 @@ fn score(engine: &Engine, fixture: &Fixture, truth: BTreeMap<String, String>, to
     }
     let mut counts = BTreeMap::new();
     let mut false_hard = 0;
-    let mut wrong_mates = 0;
+    let mut missing = 0;
+    let mut mismatched = 0;
+    let mut spurious = 0;
+    let mut asymmetric = 0;
+    let mut wrong_hard = 0;
+    let mut one_pad = 0;
+    let mut no_connect = 0;
+    let mut pads = BTreeMap::new();
+    let board = engine.design().pcb();
+    for pad in board.footprints.iter().flat_map(|fp| &fp.pads).filter(|p| p.net > 0) {
+        let (count, nc) = pads.entry(board.net_name(pad.net)).or_insert((0usize, false));
+        *count += 1;
+        *nc |= pad.pin_type.ends_with("no_connect");
+    }
+    let sources: BTreeMap<_, _> = fixture.labels.iter().map(|l| (l.net.as_str(), l.source.as_str())).collect();
+    let mut by_source = BTreeMap::new();
     for (net, role) in &truth {
         let (predicted, hard, mate) = predictions.get(net).ok_or_else(|| format!("{slug} no prediction for {net}"))?;
-        for group in [&mut counts, &mut *totals] {
+        let source = sources.get(net.as_str()).copied().unwrap_or("implicit_signal");
+        let (count, nc) = pads.get(net.as_str()).copied().unwrap_or_default();
+        one_pad += usize::from(count == 1);
+        no_connect += usize::from(nc);
+        for group in [&mut counts, &mut *totals, by_source.entry(source).or_insert_with(BTreeMap::new)] {
             let c = group.entry(role.clone()).or_default();
             c.actual += 1;
             c.right += usize::from(predicted == role);
@@ -211,15 +233,24 @@ fn score(engine: &Engine, fixture: &Fixture, truth: BTreeMap<String, String>, to
         false_hard += usize::from(wrong_lock);
         let expected = expected_mates.get(net.as_str()).copied();
         let wrong_mate = expected.is_some() && expected != mate.as_deref();
-        wrong_mates += usize::from(wrong_mate);
+        missing += usize::from(wrong_mate && mate.is_none());
+        mismatched += usize::from(wrong_mate && mate.is_some());
+        spurious += usize::from(expected.is_none() && mate.is_some());
+        asymmetric += usize::from(mate.as_ref().is_some_and(|other| predictions.get(other).and_then(|v| v.2.as_ref()) != Some(net)));
+        wrong_hard += usize::from(*hard && predicted != role);
         if predicted != role || wrong_lock || wrong_mate {
-            println!("{}", json!({"board":slug,"net":net,"label":role,"prediction":predicted,"hard":hard,"expected_mate":expected,"predicted_mate":mate}));
+            println!("{}", json!({"board":slug,"net":net,"source":source,"label":role,"prediction":predicted,"hard":hard,"expected_mate":expected,"predicted_mate":mate}));
         }
     }
-    report(slug, &counts, false);
+    report(slug, None, &counts, false);
+    for (source, values) in by_source {
+        report(slug, Some(source), &values, false);
+    }
     println!(
         "{}",
-        json!({"board":slug,"covered":truth.len(),"latency_ms":latency,"false_hard":false_hard,"labelled_pair_ends":expected_mates.len(),"wrong_pair_ends":wrong_mates})
+        json!({"board":slug,"covered":truth.len(),"latency_ms":latency,"false_hard":false_hard,"labelled_pair_ends":expected_mates.len(),"wrong_pair_ends":missing+mismatched,
+        "missing_pair_ends":missing,"mismatched_pair_ends":mismatched,"false_pair_ends":spurious,"nonreciprocal_pair_ends":asymmetric,
+        "wrong_hard_role":wrong_hard,"one_pad_nets":one_pad,"nets_with_no_connect":no_connect})
     );
     Ok(false_hard == 0
         && match slug {
@@ -301,7 +332,7 @@ pub(super) fn run(args: &[&str]) -> Result<bool, String> {
         return Err(format!("incomplete intent evidence, read {seen:?}"));
     }
     if let Some(group) = split {
-        ok &= report(group, &totals, group == "holdout");
+        ok &= report(group, None, &totals, group == "holdout");
     }
     Ok(ok)
 }

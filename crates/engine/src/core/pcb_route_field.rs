@@ -70,6 +70,7 @@ impl Experiment {
 }
 
 pub(super) struct Request<'r> {
+    pub(super) keepouts: Option<&'r super::pcb_route_auto::dfm::keepouts::Keepouts>,
     pub(super) experiment: Experiment,
     pub(super) plane: Option<super::pcb_route_auto::planes::Penalty<'r>>,
     pub(super) no_via: &'r dyn Fn(V2) -> bool,
@@ -787,7 +788,7 @@ fn search_at(tool: &mut RouterTool, request: &Request<'_>, strict: bool, closed:
                     let Some(cost) = plane.transition(request.layers[layer as usize], request.layers[other as usize], place(x, y)) else { continue };
                     cost * STEP
                 } else { 0 };
-                let next_cost = cost + split + via_cost + tight(via_slack) + tight(next.slack) + biased(other, x, y) + biased_via(x, y);
+                let next_cost = cost + split + via_cost + tight(via_slack) + tight(next.slack) + biased(other, x, y) + biased_via(x, y) + request.keepouts.map_or(0, |k| STEP * k.extra(place(x,y)));
                 if next_cost < next.cost {
                     next.cost = next_cost;
                     next.from = 8 + layer;

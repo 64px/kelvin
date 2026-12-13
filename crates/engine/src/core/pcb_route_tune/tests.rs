@@ -134,7 +134,7 @@ fn a_short_net_is_meandered_into_its_window() {
     assert!(changes.iter().all(|change| matches!(change, BoardChange::Add { .. })));
     assert!(changes.len() > 10, "a meander has many segments, got {}", changes.len());
     let tuned = with(fixture.board(), &changes);
-    assert_eq!(measure(&tuned, &fixture.file, fixture.project(), &fixture.engine.design().rules_source(), 1, &window(29_500_000, 30_500_000)), Some(length));
+    assert_eq!(measure(&tuned, &fixture.file, fixture.project(), &fixture.engine.design().rules_source(), 1, &window(29_500_000, 30_500_000)), Ok(length));
     assert_eq!(drc(&fixture.file, fixture.project(), &tuned, &CHECKS), []);
     println!("12 mm direct way: {before} -> {length} nm with {} segments", changes.len());
 }

@@ -13,6 +13,7 @@ pub(crate) enum Scope {
     Partial(&'static [&'static str]),
     Synthetic,
     Cancel { after_ms: u64 },
+    ReroutePart { footprint: &'static str, rotate: bool },
     Nudge { footprint: &'static str },
 }
 
@@ -90,8 +91,15 @@ pub(crate) const ROWS: &[Row] = &[
     row("cm5.cancel500", "stop", Scope::Cancel { after_ms: 500 }, CM5),
     row("cm5.cancel2000", "stop", Scope::Cancel { after_ms: 2000 }, CM5),
     row("cm5.cancel5000", "stop", Scope::Cancel { after_ms: 5000 }, CM5),
+    row("sonde.nudge", "nudge", Scope::Nudge { footprint: "U1" }, SONDE),
     row("pic.nudge", "nudge", Scope::Nudge { footprint: "U5" }, PIC),
     pairs("stickhub.nudge", "nudge", Scope::Nudge { footprint: "J1" }, STICKHUB),
+    row("pic.netmove", "reroute-part", Scope::ReroutePart { footprint: "U5", rotate: false }, PIC),
+    row("pic.netrotate", "reroute-part", Scope::ReroutePart { footprint: "U5", rotate: true }, PIC),
+    row("sonde.netmove", "reroute-part", Scope::ReroutePart { footprint: "U1", rotate: false }, SONDE),
+    row("sonde.netrotate", "reroute-part", Scope::ReroutePart { footprint: "U1", rotate: true }, SONDE),
+    pairs("stickhub.netmove", "reroute-part", Scope::ReroutePart { footprint: "J1", rotate: false }, STICKHUB),
+    pairs("stickhub.netrotate", "reroute-part", Scope::ReroutePart { footprint: "J1", rotate: true }, STICKHUB),
 ];
 
 pub(crate) fn named(name: &str) -> Option<&'static Row> {

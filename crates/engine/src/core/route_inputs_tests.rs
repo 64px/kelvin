@@ -278,3 +278,42 @@ fn a_channel_that_is_44_micrometres_too_narrow_is_reported_with_its_gap_and_a_fi
     assert_eq!(after["failed"], json!([]));
     println!("{}", json!({"identity":{"row":"diag"},"diag":{"fix_true":1}}));
 }
+
+#[test]
+fn a_three_pad_branch_rejects_an_open_overrun_but_allows_an_unfinished_minimum() {
+    let items = [
+        smd(1, (100.0, 100.0), (1.0, 1.0), "N"),
+        smd(2, (112.0, 100.0), (1.0, 1.0), "N"),
+        smd(3, (106.0, 110.0), (1.0, 1.0), "N"),
+    ].concat();
+    for (name, min, max, partial, complete) in [("branch-max", 0, 10, true, true), ("branch-min", 25, 30, false, true), ("branch-fit", 15, 25, false, false)] {
+        let rules = format!(r#"(version 1)
+(rule window (condition "A.NetName == 'N'") (constraint length (min {min}mm) (max {max}mm)))"#);
+        let (engine, file) = on_disk(name, &items, &rules, "{}");
+        let board = engine.design().pcb();
+        let inputs = RouterInputs::of(engine.design(), engine.project.as_ref(), None, None);
+        let plan = Plan::read(board, &file, &Args::parse(AUTOROUTE.args, &json!({})).unwrap()).unwrap();
+        let node = V2::new(106_000_000, 100_000_000);
+        let mut changes = Vec::new();
+        for (i, end) in [V2::new(100_000_000,100_000_000), V2::new(112_000_000,100_000_000), V2::new(106_000_000,110_000_000)].into_iter().enumerate() {
+            let track = Track {
+                uuid: Kiid::random(), locked: false, net: board.find_net_by_name("N").unwrap(), start: node, end, mid: None, width: 200_000,
+                layer: F_CU, has_solder_mask: false, local_solder_mask_margin: None,
+            };
+            changes.push(BoardChange::Add {item: BoardTrack::Track(track), group: None});
+            if i == 0 {
+                continue;
+            }
+            let log = [Entry {of: (0..i).collect(), changes: changes.clone(), narrowed: None}];
+            let failures = super::pcb_route_verify::breaches(&plan, board, &inputs, &log, &mut Default::default(), &Default::default());
+            let reasons: Vec<_> = failures.iter().map(|(at,b)| (*at,b.reason.as_str())).collect();
+            if if i == 1 {partial} else {complete} {
+                assert_eq!(reasons.len(), 1, "{name} {i} {reasons:?}");
+                assert_eq!(reasons[0].0, 0);
+                assert!(reasons[0].1.starts_with("the length rule cannot be met"), "{reasons:?}");
+            } else {
+                assert!(reasons.is_empty(), "{name} {i} {reasons:?}");
+            }
+        }
+    }
+}

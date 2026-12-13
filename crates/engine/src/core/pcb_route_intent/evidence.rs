@@ -1,8 +1,16 @@
 use super::*;
 use NetRole::*;
 
-const HARD_AT: &[(NetRole, f32)] =
-    &[(Ground, 0.85), (Power, 0.85), (DiffPair, 0.90), (Clock, 0.85), (HighSpeedBus, 0.92), (HighVoltage, 0.90), (SwitchNode, 0.90), (RfProtected, 0.88)];
+const HARD_AT: &[(NetRole, f32)] = &[
+    (Ground, 0.85),
+    (Power, 0.85),
+    (DiffPair, 0.90),
+    (Clock, 0.85),
+    (HighSpeedBus, 0.92),
+    (HighVoltage, 0.90),
+    (SwitchNode, 0.90),
+    (RfProtected, 0.88),
+];
 
 impl NetIntent {
     pub(super) fn classify(&mut self, role: NetRole, confidence: f32, soft: bool) {
@@ -30,7 +38,41 @@ impl NetIntent {
 fn family(net: &str) -> Option<&str> {
     let prefix = net.trim_end_matches(|c: char| c.is_ascii_digit());
     let leaf = prefix.rsplit('/').next()?;
-    (net != prefix && !leaf.is_empty() && leaf.bytes().all(|b| b.is_ascii_alphabetic() || b == b'_')).then_some(prefix)
+    (net != prefix && !leaf.is_empty() && leaf.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))).then_some(prefix)
+}
+
+fn mains(design: &Design) -> BTreeMap<String, f64> {
+    use crate::sch::{field::FieldId, lib_symbol::PowerKind, screen::SchItem};
+    let mut rated = BTreeMap::<String, f64>::new();
+    for screen in design.schematic.iter().flat_map(|s| &s.screens).map(|s| &s.screen) {
+        for item in &screen.items {
+            let SchItem::Symbol(symbol) = item else { continue };
+            if !matches!(symbol.lib_id.item_name.to_ascii_uppercase().as_str(), "AC" | "MAINS" | "L" | "N" | "HV")
+                || !screen
+                    .lib_symbols
+                    .get(&symbol.sch_symbol_library_name())
+                    .is_some_and(|lib| lib.power == PowerKind::Global)
+            {
+                continue;
+            }
+            let Some(value) = symbol.fields.iter().find(|f| f.id == FieldId::Value) else {
+                continue;
+            };
+            let Some(field) = symbol.fields.iter().find(|f| f.name.eq_ignore_ascii_case("voltage")) else {
+                continue;
+            };
+            let text = field.text.text.trim().to_ascii_uppercase();
+            let v = text.strip_suffix("VAC").or_else(|| text.strip_suffix('V')).unwrap_or(&text).trim();
+            if let Ok(volts) = v.parse::<f64>()
+                && volts.is_finite()
+                && volts.abs() >= 60.0
+            {
+                let entry = rated.entry(value.text.text.clone()).or_default();
+                *entry = entry.max(volts.abs());
+            }
+        }
+    }
+    rated
 }
 
 fn buses(design: &Design) -> BTreeSet<String> {
@@ -39,6 +81,7 @@ fn buses(design: &Design) -> BTreeSet<String> {
         for member in &alias.members {
             for_each_bus_member(member, &mut |name| {
                 names.insert(name.to_owned());
+                names.insert(format!("{}.{name}", alias.name));
             });
         }
     }
@@ -51,13 +94,14 @@ pub(super) fn infer(design: &Design, inputs: &RouterInputs, board: &Board, rails
     let mut crystals = BTreeSet::new();
     let mut oscillator_pins = BTreeSet::new();
     for (f, footprint) in board.footprints.iter().enumerate() {
-        let crystal = (parts.is(f, Class::Other) || parts.is(f, Class::Active))
-            && (2..=4).contains(&footprint.pads.len())
-            && (is_crystal(footprint, rails) || footprint.reference().starts_with(['X', 'Y']));
+        let crystal = (parts.is(f, Class::Other) || parts.is(f, Class::Active)) && is_crystal(footprint, rails);
         let oscillator = footprint.fpid.format().to_ascii_lowercase().contains("oscillator");
         for pad in footprint.pads.iter().filter(|p| p.net > 0) {
             endpoints[pad.net as usize].insert(f);
-            pins[pad.net as usize].read(parts.class[f], &pad.pin_function, footprint.fpid.format().as_str());
+            let mechanical = pad.number.is_empty() || ["MP", "MH", "SH"].iter().any(|prefix| pad.number.starts_with(prefix));
+            if !mechanical || !matches!(parts.class[f], Class::Antenna | Class::RfConnector) {
+                pins[pad.net as usize].read(parts.class[f], &pad.pin_function, footprint.fpid.format().as_str());
+            }
             if crystal {
                 crystals.insert(pad.net);
             } else if oscillator {
@@ -65,8 +109,23 @@ pub(super) fn infer(design: &Design, inputs: &RouterInputs, board: &Board, rails
             }
         }
     }
+    let direct = endpoints.clone();
+    for (f, fp) in board.footprints.iter().enumerate() {
+        let [a, b] = fp.pads.as_slice() else { continue };
+        if !(matches!(parts.class[f], Class::Passive | Class::Capacitor) || fp.reference().trim_end_matches(|c: char| c.is_ascii_digit()) == "R")
+            || [a, b]
+                .iter()
+                .any(|p| p.net <= 0 || rails.rail(p.net) != Rail::Signal || ground_named(board.net_name(p.net)))
+        {
+            continue;
+        }
+        for (near, far) in [(a, b), (b, a)] {
+            endpoints[near.net as usize].extend(direct[far.net as usize].iter().copied().filter(|&other| other != f));
+        }
+    }
     let zones: BTreeSet<_> = board.zones.iter().filter(|z| z.is_filled && !z.is_rule_area).map(|z| z.net).collect();
     let classes = NetSettings::load(inputs.project_file(), &board.legacy);
+    let cues = rules::read(board, inputs, &classes);
     let mut families: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
     let names: BTreeMap<_, _> = board
         .nets
@@ -81,17 +140,31 @@ pub(super) fn infer(design: &Design, inputs: &RouterInputs, board: &Board, rails
         })
         .collect();
     let buses = buses(design);
+    let mains = mains(design);
     let mut nets = BTreeMap::new();
     for (&name, &index) in &names {
         let net = index as i32;
         let leaf = name.rsplit('/').next().unwrap_or(name);
         let upper = leaf.to_ascii_uppercase();
-        let class = classes.effective_net_class(name).name();
+        let effective = classes.effective_net_class(name);
+        let class = effective.name();
+        let class_name = class.to_ascii_lowercase();
+        let default = &classes.default_net_class;
+        let pair_class = !effective.is_default()
+            && (class_name.contains("diff")
+                || class_name.contains("100ohm")
+                || class_name.contains("90ohm")
+                || effective.diff_pair_gap.value != default.diff_pair_gap.value
+                || effective.diff_pair_width.value != default.diff_pair_width.value);
+        let cue = cues.get(&net);
+        let pair_rule = cue.and_then(|cue| cue.pair.as_ref());
         let symbol = rails.symbols.contains_key(&unescape_string(name)) || rails.symbols.contains_key(name);
         let zone = zones.contains(&net);
         let common = |other: usize| endpoints[index].intersection(&endpoints[other]).take(2).count() == 2;
         let (polarity, complement, _) = match_dp_suffix(name);
-        let mate = names.get(complement.as_str()).copied().filter(|&id| polarity != 0 && common(id));
+        let mate = names.get(complement.as_str()).copied().filter(|&id| {
+            polarity != 0 && (common(id) || pair_class || pair_rule.is_some() && cues.get(&(id as i32)).and_then(|cue| cue.pair.as_ref()).is_some())
+        });
         let mut row = NetIntent {
             net,
             name: name.into(),
@@ -112,13 +185,37 @@ pub(super) fn infer(design: &Design, inputs: &RouterInputs, board: &Board, rails
             demoted: false,
         };
         let rail = rails.rail(net);
-        let (role, weight, source, detail) = if matches!(rail, Rail::Power(Some(v)) if v.abs() >= 60.0) {
-            row.voltage = volts_of(leaf);
+        let status = ["PG", "_EN", "_OK", "_POK", "_GOOD", "_FAULT", "_SENSE", "_FB", "_MON", "_RST", "_SHDN", "_DET"]
+            .iter()
+            .any(|s| upper.ends_with(s));
+        let voltage = (!status).then(|| volts_of(leaf)).flatten();
+        let pin_role = pins[index].role(&upper);
+        let (role, weight, source, detail) = if let Some(&volts) = mains.get(name).or_else(|| mains.get(&unescape_string(name))) {
+            row.voltage = Some(volts);
+            (HighVoltage, 0.92, "sch_power_symbol", format!("{leaf} {volts} V"))
+        } else if let Some(mate) = mate
+            && (pair_class || pair_rule.is_some())
+        {
+            row.pair_mate = Some(mate as i32);
+            row.max_skew_nm = cue
+                .and_then(|c| c.skew)
+                .or_else(|| limit_of(interface_of(name)).map(|(limit, _)| (limit * 1e6).round() as i64));
+            if let Some(rule) = pair_rule {
+                (DiffPair, 0.92, "dru_rule", rule.clone())
+            } else {
+                (DiffPair, 0.92, "netclass", class.clone())
+            }
+        } else if let Rail::Power(Some(v)) = rail
+            && v.abs() >= 60.0
+        {
+            row.voltage = Some(v);
             (HighVoltage, 0.92, if symbol { "sch_power_symbol" } else { "pin_type" }, leaf.into())
-        } else if upper.starts_with("HV") || upper.contains("MAINS") || upper.contains("VBUS_HV") || volts_of(leaf).is_some_and(|v| v.abs() >= 60.0) {
-            row.voltage = volts_of(leaf);
+        } else if upper.starts_with("HV") || upper.contains("MAINS") || upper.contains("VBUS_HV") || voltage.is_some_and(|v| v.abs() >= 60.0) {
+            row.voltage = voltage;
             (HighVoltage, 0.65, "net_name", leaf.into())
-        } else if rail != Rail::Signal || ground_named(name) || volts_of(leaf).is_some() || matches!(upper.as_str(), "VDD" | "VBUS" | "VCC" | "VIN" | "AVDD") {
+        } else if !symbol && let Some(role @ (SwitchNode, ..)) = pin_role.clone() {
+            role
+        } else if rail != Rail::Signal || ground_named(name) || voltage.is_some() || matches!(upper.as_str(), "VDD" | "VBUS" | "VCC" | "VIN" | "AVDD") {
             let role = if rail == Rail::Ground || ground_named(name) { Ground } else { Power };
             row.voltage = match rail {
                 Rail::Power(v) => v,
@@ -133,7 +230,15 @@ pub(super) fn infer(design: &Design, inputs: &RouterInputs, board: &Board, rails
                 (0.60, "net_name")
             };
             (role, weight, source, leaf.to_owned())
-        } else if let Some(role) = pins[index].role(&upper) {
+        } else if let Some(rule) = cue.and_then(|c| c.bus.as_ref()) {
+            (HighSpeedBus, 0.92, "dru_rule", rule.clone())
+        } else if !effective.is_default()
+            && class_name
+                .split(|c: char| !c.is_ascii_alphanumeric())
+                .any(|token| ["ddr", "mem", "bus", "qspi", "rgmii", "sdio"].iter().any(|prefix| token.starts_with(prefix)))
+        {
+            (HighSpeedBus, 0.80, "netclass", class.clone())
+        } else if let Some(role) = pin_role {
             role
         } else if let Some(mate) = mate {
             row.pair_mate = Some(mate as i32);
@@ -143,10 +248,17 @@ pub(super) fn infer(design: &Design, inputs: &RouterInputs, board: &Board, rails
         } else if crystals.contains(&net) {
             (Clock, 0.90, "crystal", leaf.into())
         } else if ["CLK", "CLOCK", "SCK", "XTAL"].iter().any(|word| upper.contains(word)) {
-            if oscillator_pins.contains(&net) { (Clock, 0.72, "footprint", leaf.into()) } else { (Clock, 0.55, "net_name", leaf.into()) }
+            if oscillator_pins.contains(&net) {
+                (Clock, 0.72, "footprint", leaf.into())
+            } else {
+                (Clock, 0.55, "net_name", leaf.into())
+            }
         } else if buses.contains(leaf) || buses.contains(name) {
             (HighSpeedBus, 0.80, "sch_bus", leaf.into())
-        } else if family(name).and_then(|prefix| families.get(prefix)).is_some_and(|family| family.iter().filter(|&&other| common(other)).take(3).count() == 3) {
+        } else if family(name)
+            .and_then(|prefix| families.get(prefix))
+            .is_some_and(|family| family.iter().filter(|&&other| common(other)).take(3).count() == 3)
+        {
             (HighSpeedBus, 0.60, "net_name", leaf.into())
         } else if ["RST", "RESET", "BOOT0", "NRST"].iter().any(|word| upper.contains(word)) {
             (ResetStrap, 0.60, "net_name", leaf.into())
@@ -157,15 +269,23 @@ pub(super) fn infer(design: &Design, inputs: &RouterInputs, board: &Board, rails
             row.evidence.push(Evidence { source, detail, weight });
         }
         let boost = if zone && matches!(role, Ground | Power) {
-            row.evidence.push(Evidence { source: "footprint", detail: "filled copper zone".into(), weight: 0.05 });
+            row.evidence.push(Evidence {
+                source: "footprint",
+                detail: "filled copper zone".into(),
+                weight: 0.05,
+            });
             0.05
         } else {
             0.0
         };
-        if class != "Default" {
-            row.evidence.push(Evidence { source: "netclass", detail: class, weight: 1.0 });
+        if class != "Default" && source != "netclass" {
+            row.evidence.push(Evidence {
+                source: "netclass",
+                detail: class,
+                weight: 1.0,
+            });
         }
-        row.classify(role, (weight + boost).min(1.0), false);
+        row.classify(role, (weight + boost).min(1.0), source == "net_name");
         row.protect = row.role == RfProtected;
         nets.insert(net, row);
     }
@@ -178,6 +298,8 @@ struct Pins {
     rectifier: bool,
     rf: bool,
     analog: Option<String>,
+    clock: Option<String>,
+    reset: Option<String>,
     switch: Option<String>,
 }
 
@@ -187,13 +309,21 @@ impl Pins {
         match class {
             Class::Inductor => self.inductor = true,
             Class::Diode | Class::Transistor => self.rectifier = true,
-            Class::Antenna | Class::RfConnector => self.rf = true,
+            Class::Antenna | Class::RfConnector if !matches!(upper.as_str(), "GND" | "SHIELD" | "CASE" | "SHELL" | "NC") => self.rf = true,
             Class::Active | Class::Other => {
                 let function = upper.trim_end_matches(|c: char| c.is_ascii_digit());
                 if matches!(function, "SW" | "LX" | "PH" | "SWITCH" | "PHASE") {
                     self.switch = Some(pin.into());
                 }
-                if ["AIN", "ADC", "VIN+", "VIN-", "INP", "INN", "IN+", "IN-", "VREF", "SENSE", "AUDIO"].iter().any(|key| upper.starts_with(key))
+                if ["CLK", "SCK", "XTAL", "OSC"].iter().any(|token| function.ends_with(token)) {
+                    self.clock = Some(pin.into());
+                }
+                if matches!(function, "RST" | "NRST" | "MCLR" | "RESET" | "BOOT" | "NWP" | "MODE") {
+                    self.reset = Some(pin.into());
+                }
+                if ["AIN", "ADC", "VIN+", "VIN-", "INP", "INN", "IN+", "IN-", "VREF", "SENSE", "AUDIO"]
+                    .iter()
+                    .any(|key| upper.starts_with(key))
                     || footprint.to_ascii_lowercase().contains("opamp") && matches!(function, "+" | "-" | "IN")
                 {
                     self.analog = Some(pin.into());
@@ -212,12 +342,21 @@ impl Pins {
         if self.rf {
             return Some((RfProtected, 0.88, "footprint", "antenna or RF connector".into()));
         }
+        if let Some(pin) = &self.clock {
+            return Some((Clock, 0.75, "pin_type", pin.clone()));
+        }
+        if let Some(pin) = &self.reset {
+            return Some((ResetStrap, 0.75, "pin_type", pin.clone()));
+        }
         if let Some(pin) = &self.analog {
             return Some((AnalogSensitive, 0.85, "pin_type", pin.clone()));
         }
         if name.starts_with("ANT") || name.starts_with("RF_") {
             return Some((RfProtected, 0.88, "net_name", name.into()));
         }
-        ["AIN", "ADC", "MIC"].iter().any(|prefix| name.starts_with(prefix)).then(|| (AnalogSensitive, 0.60, "net_name", name.into()))
+        ["AIN", "ADC", "MIC"]
+            .iter()
+            .any(|prefix| name.starts_with(prefix))
+            .then(|| (AnalogSensitive, 0.60, "net_name", name.into()))
     }
 }

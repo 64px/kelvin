@@ -1,0 +1,14 @@
+# R1-S9a Direction, track shapes and via bridges
+Lane: R-2   Model: Astra 6.3   Branch: int/R-2   Commits: 93ab15cca, 4406ec001, a66ff021c
+Files changed: pcb_route_auto.rs, pcb_route_auto/dfm.rs and its acute, straighten and vias modules. Benchmark switches in router_bench and pcb_route_auto_job.
+Steps done: baseline and experiment switches. Initial pass runner, geometry candidates and checks in code. Open: sweep, proofs, timing, determinism and sign-off.
+Anchors: the runner only changes ungrouped new copper in a single connection. It excludes modified copper, length and skew nets, pairs, protected nets, drops and arrays. Each trial needs a local check, then the batch must pass whole-board verification and read-back. Cancellation discards a trial.
+Ran: no geometry build yet. The f402e19b8 optimized PC batch precedes these changes.
+Tests added: pending mutation and restored runs, including an 85 degree corner, a keepout via and bridge removal.
+Scenes: none. No GUI or snapshots in this assignment.
+Deviations: the specified 10 by 6 mm path grows from 12.4853 to 15.1213 mm with the 1.5 mm miter. It cannot pass 1.05 times original length. Use this as the rejection case and 10 by 1.5 mm as the acceptable case. Production direction factor remains 1.0 until the written sweep passes.
+Unsure about: the bridge trial moves the existing path to the opposite layer. It cannot find a detour around an obstacle. Branch and length protection need corpus proof. No stage verdict.
+Lead's verdict: open.
+
+ff3b3f9e2 measures bends by the score's 0.5 to 179.5 degree rule. Subdividing a collinear run does not make it a candidate. Tests pending.
+b8898d50f. r2-dfm-red.log exposed the length, bevel, branch and bridge mutations. For shortcut rollback, an unanchored track could inherit the crossing via's net. Anchoring the source to an A pad and making the B via free reproduces the actual short. Removing the window rejection then failed in r2-dfm-guards-red.log. Restored r2-dfm-guards-green.log passed 28/28.

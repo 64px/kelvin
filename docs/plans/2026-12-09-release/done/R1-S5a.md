@@ -9,3 +9,5 @@ Scenes: none.
 Deviations: the original zone-cut test supplies the refill-count check. IDs derive from copper geometry and the board inventory.
 Unsure about: full-board island prevention, cross-layer return changes and the extra cost of preparing an unfilled plane.
 Lead's verdict: open.
+
+f402e19b8 perf refill probe, seed 1, 20 samples per board, shared PC. One-Air-Max 34 zones, median 17.5854 ms, p95 80.3831, max 405.8438. RoyalBlue 267 zones, median 13.8977 ms, p95 16.6843, max 93.8384. Local footprint groups R16/U1 521.18/357.03 ms and C4/U5 378.66/371.92 ms. Probe records in ~/kelvin-build/release-exec/intent/f402e19b8.

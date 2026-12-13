@@ -23,24 +23,26 @@ fn neck_down(board: &Board, track: &Track, item: ItemRef, floor: i32) -> Option<
     if track.mid.is_some() || track.net != source.net || !source.is_on_layer(track.layer) {
         return None;
     }
-    let (from, to) = if track.start == source.pos {
-        (track.start, track.end)
-    } else if track.end == source.pos {
-        (track.end, track.start)
-    } else {
+    let from = source.pos;
+    if track.start != from && track.end != from {
         return None;
-    };
+    }
     let size = source.size(track.layer);
     let width = size.x.min(size.y).max(floor);
     if width >= track.width {
         return None;
     }
     let pitch = pads.iter().filter(|other| other.pos != from).map(|other| apart(from, other.pos)).min_by(f64::total_cmp).unwrap_or(1_200_000.0);
+    split_entry(track,from,width,2.0 * pitch)
+}
+
+pub(super) fn split_entry(track: &Track, from:V2, width:i32, span:f64) -> Option<(Track, Track)> {
+    let to = if track.start == from { track.end } else { track.start };
     let length = apart(from, to);
-    if length <= 2.0 * pitch {
+    if length <= span {
         return None;
     }
-    let scale = 2.0 * pitch / length;
+    let scale = span / length;
     let point = |start: i32, end: i32| (f64::from(start) + (f64::from(end) - f64::from(start)) * scale).round() as i32;
     let cut = V2::new(point(from.x, to.x), point(from.y, to.y));
     if cut == from || cut == to {
