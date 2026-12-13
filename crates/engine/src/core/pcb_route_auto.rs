@@ -56,6 +56,8 @@ pub(super) struct Worlds<'a> {
     pub(super) job: &'a Job,
     pub(super) kept: Vec<BoardChange>,
     untouchable: HashSet<Kiid>,
+    force_rebuild: bool,
+    forced_rebuilds: usize,
     pub(super) rebuilt: bool,
     pub(super) rules: Option<&'a RefCell<Spec>>,
 }
@@ -63,7 +65,7 @@ pub(super) struct Worlds<'a> {
 impl<'a> Worlds<'a> {
     pub(super) fn new(mut tool: RouterTool, inputs: &'a RouterInputs, base: Board, job: &'a Job) -> Worlds<'a> {
         tool.keep_vias_at_board_minimum(true);
-        Worlds { tool, inputs, base, job, kept: Vec::new(), untouchable: HashSet::new(), rebuilt: false, rules: None }
+        Worlds { tool, inputs, base, job, kept: Vec::new(), untouchable: HashSet::new(), force_rebuild: false, forced_rebuilds: 0, rebuilt: false, rules: None }
     }
 
     pub(super) fn keep(&mut self, changes: &[BoardChange]) -> Result<(), String> {
@@ -73,6 +75,11 @@ impl<'a> Worlds<'a> {
             return Err("it would change a track that was there".to_string());
         }
         self.kept.extend_from_slice(changes);
+        if self.force_rebuild && !changes.is_empty() {
+            self.rebuild()?;
+            self.forced_rebuilds += 1;
+            return Ok(());
+        }
         if self.tool.committed(changes) {
             return Ok(());
         }
@@ -678,6 +685,7 @@ pub(super) fn lay(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: 
     };
     let mut main = Worlds::new(tool, inputs, world_board, job);
     main.rules = Some(rules);
+    main.force_rebuild = plan.experiment.force_rebuild;
     main.untouchable = base_board.tracks.iter().filter(|track| !*shove || plan.net_intent(track.net()).is_some_and(|i| i.protect || i.skip)).map(BoardTrack::uuid).collect();
     let mut log: Vec<Entry> = Vec::new();
     let mut failed: BTreeMap<usize, String> = BTreeMap::new();
@@ -783,6 +791,7 @@ pub(super) fn lay(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: 
         }
         passes.push(json!({ "pass": "shove", "routed": routed }));
     }
+    field_stats.forced_rebuilds += main.forced_rebuilds;
     let keeps_its_world = *shove && !main.rebuilt;
     let rebuilt = main.rebuilt;
     let tool = keeps_its_world.then_some(main.tool).and_then(|mut tool| tool.idle().then_some(tool));

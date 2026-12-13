@@ -1,6 +1,6 @@
-use super::{BaseFills, Entry, Job, Plan, RouterInputs, Spec, breaches, settle};
+use super::{BaseFills, Entry, Job, Plan, RouterInputs, Spec, settle};
 use crate::core::pcb_route_limits::{CopperIds, replaced, written};
-use crate::core::pcb_route_verify::{PLACEMENT, SIZES, board_with, window::Window};
+use crate::core::pcb_route_verify::{PLACEMENT, SIZES, board_with, is_clean, window::Window};
 use crate::geom::{V2, box2::Box2I, seg::Seg};
 use crate::kiid::Kiid;
 use crate::pcb::board::Board;
@@ -359,7 +359,7 @@ pub(super) fn run(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &mut Ve
     }
     let mut kept = false;
     if !accepted.is_empty() && !job.cancelled() {
-        if breaches(plan, base, inputs, &work, fills, job).is_empty() {
+        if is_clean(plan, base, inputs, &work, fills, job) {
             let check = settle(plan, base, inputs, &mut work, &mut BTreeMap::new(), job);
             if check.unjoined == 0 && check.dangling_removed == 0 && !job.cancelled() {
                 *log = work;

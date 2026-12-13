@@ -80,6 +80,17 @@ pub(crate) const ROWS: &[Row] = &[
     row("onair.power", "power", Scope::Partial(&["GND", "+5V", "+3V3"]), ONAIR),
     row("vme.byte0", "partial", Scope::Partial(&crate::route_bench::DDR4_NETS), VME),
     row("vme.ddr4_24", "partial", Scope::Partial(&DDR4_LOW), VME),
+    Row {
+        name: "jetson8",
+        set: "x1",
+        board: THOR,
+        scope: Scope::Partial(&[
+            "Net-(D35-A)", "/CSI/CAM0.CSI2_D0-", "/CSI/CAM0.CSI2_D0+", "/CSI/CAM0.CSI2_D1+", "/CSI/CAM0.CSI2_D1-",
+            "Net-(D26-A)", "/Expansion connector/CAN3.DOUT", "Net-(Q25-G)",
+        ]),
+        args: r#"{"vias":true,"shove":false,"pairs":false,"explain":false,"field":true,"variants":true,"via_cost":30000000}"#,
+        timeout_s: 900,
+    },
     row("thor.bga32", "partial", Scope::Partial(&THOR_BGA32), THOR),
     row("synth.hv", "synthetic", Scope::Synthetic, "synth_hv_creepage.kicad_pcb"),
     row("synth.mixed", "synthetic", Scope::Synthetic, "synth_mixed_analog.kicad_pcb"),
