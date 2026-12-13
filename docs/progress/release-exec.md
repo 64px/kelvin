@@ -4,7 +4,7 @@
 
 ## 2026-12-13 05:29 UTC · Scene check correction
 
-U0a follow-up on v02. The scene runner accepted an empty matrix selection. It now rejects missing and unmatched filters. Four negative cases and a six-image control passed on Windows. The control revealed that the expanded routing panel disappeared at 960 × 600. The layout fix remains in the separate candidate. Still 145 of 165 merged. No routing stage signed off.
+U0a follow-up on v02. The scene runner accepted an empty matrix selection. It now rejects missing and unmatched filters. Four negative cases and a six-image control passed on Windows. The control revealed that the expanded routing panel disappeared at 960 × 600. The W3A follow-up now caps expansion to leave 240 points of canvas. The old limit reproduced zero panel height. All 26 restored tests passed. Both small renders regained the controls. The four larger renders matched byte for byte. Still 145 of 165 merged. No routing stage signed off.
 
 ## 2026-12-13 04:51 UTC · Routing integration
 
