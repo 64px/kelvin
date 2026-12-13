@@ -232,6 +232,8 @@ pub(crate) fn ask(s: &mut State) {
 fn reload(s: &mut State) {
     let Some(file) = opened_file(s) else { return };
     let title = tabs(s).get(s.workspace.active).map(|tab| tab.title.clone()).unwrap_or_default();
-    crate::project_manager::open_in_place(s, file, true);
-    s.say(Kind::Info, "Reloaded", format!("{title} now holds the files as they are on disk."));
+    crate::project_manager::demo::reopen(s, file, move |s, file| {
+        crate::project_manager::open_in_place(s, file, true);
+        s.say(Kind::Info, "Reloaded", format!("{title} now holds the files as they are on disk."));
+    });
 }

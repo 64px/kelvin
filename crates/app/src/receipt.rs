@@ -57,7 +57,7 @@ fn words(count: usize, noun: &str) -> String {
 }
 
 pub(crate) fn first_open(s: &mut State, project: &Path, pressed: Instant, imported: Option<(String, usize)>, animate: bool) {
-    crate::project_manager::demo::prepare(s, crate::project_manager::project_of(project), move |s, file| {
+    crate::project_manager::demo::prepare(s, project.to_owned(), move |s, file| {
         crate::project_manager::open_prepared(s, file.clone(), false);
         if s.manager.project() == Some(file.as_path()) && !matches!(s.opening, Opening::Ready) {
             s.receipt.open_timer = Some(FirstOpen { pressed, imported, animate });
