@@ -2,7 +2,8 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use super::{Kind, State, default_user_projects_path, form_export};
+use super::{State, default_user_projects_path, form_export};
+use crate::shell::explain::Explained;
 
 fn copies() -> Option<PathBuf> {
     if crate::dialogs::session_only() {
@@ -136,13 +137,23 @@ fn resolve(s: &mut State, path: PathBuf, ready: impl FnOnce(&mut State, PathBuf,
     let work = move || working_file(&source, stock.as_deref()).map(|file| (file.exists(), file));
     let finish = move |s: &mut State, result: io::Result<(bool, PathBuf)>| match result {
         Ok((exists, file)) => ready(s, file, exists),
-        Err(error) => s.say(Kind::Refusal { near: None }, "Could not open the project", error.to_string()),
+        Err(error) => s.say_error(Explained {
+            title: "Could not open the project".into(),
+            cause: "Check that you can read the project. For a demo, choose a writable projects folder outside the installation.".into(),
+            next: None,
+            details: error.to_string(),
+        }),
     };
     if crate::dialogs::session_only() {
         return finish(s, work());
     }
     if let Err(error) = form_export::off_the_frame(s, "Open project", path, work, finish) {
-        s.say(Kind::Refusal { near: None }, "Could not open the project", error);
+        s.say_error(Explained {
+            title: "The project is busy".into(),
+            cause: "Wait for the current operation to finish, then open the project again.".into(),
+            next: None,
+            details: error,
+        });
     }
 }
 
