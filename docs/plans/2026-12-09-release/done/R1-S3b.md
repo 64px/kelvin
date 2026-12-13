@@ -10,3 +10,4 @@ Scenes: none.
 Deviations: the verified log is copied because later rip-up can replace its entries. The zone test checks the saved board's connectivity after a stop. The cache compares copper too, since a modification can keep the same UUID.
 Unsure about: time in a DRC pass or zone refill after the first stop, pending measurement.
 Lead's verdict: open.
+VME DDR4_24 f402e19b8 took 253.262 s wall. 12 checks, 59.470 s in checkpoints, 72.357 s in violations, 6.716 s in pours, 0 bisections. Times overlap. 19699b09d skips repeat verification of identical published entries and reuses the original-rule cache, with its time included. Proof pending.
