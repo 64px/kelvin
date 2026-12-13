@@ -80,6 +80,10 @@ impl super::State {
         self.finish_saving();
         let Some(engine) = self.engine.as_ref() else { return };
         let file = super::workspace::opened_file(self).unwrap_or_else(|| engine.design().file(kelvin_engine::core::DocId::DrawingSheet).to_path_buf());
+        crate::project_manager::demo::reopen(self, file, Self::reload_file);
+    }
+
+    fn reload_file(&mut self, file: PathBuf) {
         match self.waker.clone() {
             Some(waker) if !rune::is_headless() => self.opening = spawn(file, self.look(), waker, self.ui.now),
             _ => match open(&file, self.look(), None) {

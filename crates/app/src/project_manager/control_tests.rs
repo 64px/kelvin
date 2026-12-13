@@ -146,3 +146,76 @@ fn reopening_a_demo_preserves_the_installed_files_and_edits_to_earlier_copies() 
     assert_eq!(std::fs::read_to_string(second.parent().unwrap().join("parts.pretty/R.kicad_mod")).unwrap(), "local part");
     assert_eq!(std::fs::read_to_string(board).unwrap(), "installed");
 }
+
+fn demo_link(target: &Path, link: &Path) {
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(target, link).unwrap();
+    #[cfg(windows)]
+    assert!(std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(link).arg(target).status().unwrap().success());
+}
+
+#[test]
+fn demo_boundary_parent_components_open_the_users_own_project_in_place() {
+    let tree = Scratch::new("demo-parent");
+    tree.file("demos/sample/sample.kicad_pro", "{}");
+    let own = tree.file("other/own.kicad_pro", "{}");
+    let mut s = State::blank();
+    let root = tree.0.join("demos");
+    s.manager.welcome.demo_root = Some(root.clone());
+    let path = root.join("../other/own.kicad_pro");
+    let launched = super::demo::launch_file(&mut s, path.clone()).unwrap();
+    assert_eq!(launched.canonicalize().unwrap(), own.canonicalize().unwrap());
+    assert_eq!(s.manager.project().unwrap().canonicalize().unwrap(), own.canonicalize().unwrap());
+}
+
+#[test]
+fn demo_boundary_directory_aliases_and_project_links_copy_only_the_real_project() {
+    let tree = Scratch::new("demo-alias");
+    let project = tree.file("demos/sample/source.kicad_pro", "{}");
+    let board = tree.file("demos/sample/source.kicad_pcb", "installed board");
+    tree.file("private.txt", "unrelated");
+    let alias = tree.0.join("alias");
+    demo_link(project.parent().unwrap(), &alias);
+    let mut s = State::blank();
+    s.manager.welcome.demo_root = Some(tree.0.join("demos"));
+    let first = super::demo::launch_file(&mut s, alias.clone()).unwrap();
+    assert!(super::demo::is_copy(&first), "launch claimed {}", first.display());
+    assert_eq!(std::fs::read_to_string(first.with_extension("kicad_pcb")).unwrap(), "installed board");
+    std::fs::write(first.with_extension("kicad_pcb"), "my changes").unwrap();
+    super::demo::reopen(&mut s, alias.join("source.kicad_pro"), |_, _| panic!("reopened the installation"));
+    let second = s.manager.project().unwrap();
+    assert_ne!(second, first.as_path());
+    assert!(super::demo::is_copy(second));
+    assert_eq!(std::fs::read_to_string(second.with_extension("kicad_pcb")).unwrap(), "installed board");
+    assert_eq!(std::fs::read_to_string(&board).unwrap(), "installed board");
+    let link = tree.0.join("renamed.kicad_pro");
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&project, &link).unwrap();
+    #[cfg(windows)]
+    if let Err(error) = std::os::windows::fs::symlink_file(&project, &link) {
+        assert_eq!(error.raw_os_error(), Some(1314), "{error}");
+        eprintln!("File symlink unavailable (1314). Directory junction tested.");
+        return;
+    }
+    open(&mut s, &link, false);
+    let copied = s.manager.project().unwrap();
+    assert!(super::demo::is_copy(copied));
+    assert_eq!(copied.file_name(), project.file_name());
+    assert_eq!(std::fs::read_to_string(copied.with_extension("kicad_pcb")).unwrap(), "installed board");
+    assert!(!copied.parent().unwrap().join("private.txt").exists());
+}
+
+#[test]
+fn demo_boundary_refuses_nested_links_and_destinations_inside_the_source() {
+    let tree = Scratch::new("demo-nested");
+    let project = tree.file("demos/sample/sample.kicad_pro", "{}");
+    let outside = tree.file("other/private.txt", "unrelated");
+    demo_link(outside.parent().unwrap(), &tree.0.join("demos/sample/outside"));
+    let output = tree.0.join("copies");
+    assert!(super::demo::copy_into(&project, &output).is_err());
+    assert!(!output.join("sample/outside/private.txt").exists());
+    let alias = tree.0.join("alias");
+    demo_link(project.parent().unwrap(), &alias);
+    assert!(super::demo::copy_into(&project, &alias.join("new")).is_err());
+    assert!(!project.parent().unwrap().join("new").exists());
+}
