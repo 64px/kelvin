@@ -397,6 +397,7 @@ impl State {
     fn start_check(&mut self, checker: Checker, progress: Arc<ProgressReporter>, result: Receiver<Result<Outcome, String>>, phases: u64) {
         self.forget_deleted_marker();
         self.checks.shown = checker;
+        self.checks.inspection = None;
         self.checks.problem = None;
         self.checks.running = Some(Running { checker, progress, result, started: self.ui.now, phases, busy: false });
         self.ui.selected_violation = None;
@@ -686,6 +687,7 @@ impl State {
         if self.checks.shown != checker {
             self.forget_deleted_marker();
             self.checks.shown = checker;
+            self.checks.inspection = None;
             self.ui.selected_violation = None;
             self.sync_checks();
         }
@@ -745,6 +747,7 @@ impl State {
     pub(in crate::shell) fn click_violation(&mut self, id: u32) {
         let electrical = self.checks.shown == Checker::Electrical;
         if electrical && !self.ui.eeschema.erc_crossprobe {
+            self.checks.inspection = None;
             self.ui.selected_violation = Some(id);
             return;
         }
@@ -753,6 +756,7 @@ impl State {
     }
 
     fn travel_to_violation_scrolling(&mut self, id: u32, scroll: bool) {
+        self.checks.inspection = None;
         self.ui.selected_violation = Some(id);
         self.ui.checks_open = true;
         let Some(v) = self.doc.violations.iter().find(|v| v.id == id).cloned() else { return };

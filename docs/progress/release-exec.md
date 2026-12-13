@@ -2,6 +2,18 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 09:08 UTC · Daily workflows
+
+145/165 original packages merged. Card 20 exposed three layout bugs. Change 38a495b5c keeps rule results and both plugin consent actions in view. Change 7942a8a36 keeps the requested version control panel visible at 960 pixels. All three tests failed on the old behavior. Windows passed the two focused groups of 53 and 29 tests, eight final checks and the workspace check. I inspected the repaired screens. See build-20.md for the exact scope and receipts. L2 and L3 remain open.
+
+Card 21 identified an alternate pick at the first pad. Validate the distinction in the launch records before merging. The c41dd483b router candidate has reproduced 48/48 on Sonde. The 2 mm repair and stage sign-off are separate and still open.
+
+## 2026-12-13 08:55 UTC · Recovery, retries and agent approval
+
+145/165 original packages merged. Follow-up cards 01 through 13 and the launch safety changes from 14 and 15 are on v02. See build-14.md and build-15.md. Windows passed all eleven source checks and the all-target workspace check on the code of ab3d57621. The changed-checkpoint mutation accepted an invalid retry and the restored guard refused it.
+
+The first card 20 run passed all 40 automated steps, including 52 named tests and 28 scene captures. Visual inspection caught an off-screen Trust and run button, clearance details below the summary and both history scenes missing their Git seed. Fix and rerender before accepting the workflow evidence. The card 21 probe produced a board picture but refused the first measurement. Keep the router branch separate until the safety and determinism checks pass. No paid jobs ran.
+
 ## 2026-12-13 08:23 UTC · Independent cards 01 to 13
 
 145/165 original packages merged. The additional 13 cards are in c142074fd on top of 5016ae3c2. See build-1212.md for each verdict. The combined Windows batch passed 221 focused tests, then 9 reruns after removing test output, nine source checks and the all-target workspace check. Card 08 uses the owner's 5.220 ms no-op allowance. No idle measurement ran during this shared build. The original goal remains below 5 ms.
