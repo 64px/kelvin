@@ -7,7 +7,7 @@ use kelvin_engine::geom::V2;
 use kelvin_engine::pcb::board::Board;
 use kelvin_engine::pcb::layer::PcbLayerId;
 use kelvin_engine::pcb::net_settings::NetSettings;
-use kelvin_engine::pcb::pad::Pad;
+use kelvin_engine::pcb::pad::{Pad, PadAttrib};
 use kelvin_engine::pcb::track::{BoardTrack, Track, Via};
 use serde_json::{Value, json};
 
@@ -33,6 +33,21 @@ fn graph(board: &Board, net: i32) -> Copper {
         paths.entry(a).or_default().push((b, length));
         paths.entry(b).or_default().push((a, length));
     };
+    for pad in board.footprints.iter().flat_map(|fp| &fp.pads).filter(|pad| pad.net == net && pad.attribute == PadAttrib::Pth) {
+        let mut first = None;
+        for (&layer, points) in &mut endpoints {
+            if !pad.is_on_layer(layer) {
+                continue;
+            }
+            points.insert((pad.pos.x, pad.pos.y));
+            let here = (pad.pos.x, pad.pos.y, layer);
+            if let Some(previous) = first {
+                link(previous, here, 0);
+            } else {
+                first = Some(here);
+            }
+        }
+    }
     for item in board.tracks.iter().filter(|item| item.net() == net) {
         match item {
             BoardTrack::Track(t) if t.mid.is_some() => link((t.start.x, t.start.y, t.layer), (t.end.x, t.end.y, t.layer), track_length(item).round() as u64),

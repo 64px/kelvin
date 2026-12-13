@@ -1,4 +1,5 @@
 use crate::geom::V2;
+use crate::pcb::track::Track;
 
 fn acute(u: V2, v: V2) -> bool {
     (u.dot(v) as f64) > 89_f64.to_radians().cos() * f64::from(u.euclidean_norm()) * f64::from(v.euclidean_norm())
@@ -76,6 +77,28 @@ pub(super) fn sharp_joint(board: &crate::pcb::board::Board, track: &crate::pcb::
     [(track.start, track.end), (track.end, track.start)].into_iter().any(|(at, end)| neighbours(board, track, at).any(|(other, _)| acute(other, end - at)))
 }
 
+fn tee(track: &Track, trunk: &Track, end: V2, dir: V2, tracks: &[&Track]) -> Option<super::Edit> {
+    if dir.x != 0 && dir.y != 0 {
+        return None;
+    }
+    let next = tracks.iter().copied().find(|t| t.uuid != track.uuid && t.width == track.width && t.layer == track.layer && (t.start == end || t.end == end))?;
+    let far = if next.start == end { next.end } else { next.start };
+    let branch = far - end;
+    if branch.x.abs() != branch.y.abs() || branch.dot(dir) <= 0 {
+        return None;
+    }
+    let remaining = (trunk.end - trunk.start).euclidean_norm() - dir.euclidean_norm();
+    let shift = 500_000.min(remaining / 2).min(branch.x.abs() / 2);
+    if shift <= 0 {
+        return None;
+    }
+    let start = end + dir.resize(shift);
+    let elbow = end + V2::new(branch.x.signum() * shift, branch.y.signum() * shift);
+    let mut candidate = super::edit("acute", &[track, next], &[start, elbow, far], track.layer);
+    candidate.tee = Some((trunk.uuid, start));
+    Some(candidate)
+}
+
 pub(super) fn branches(board: &crate::pcb::board::Board, tracks: &[&crate::pcb::track::Track]) -> Vec<super::Edit> {
     let mut edits = Vec::new();
     for &track in tracks {
@@ -84,8 +107,12 @@ pub(super) fn branches(board: &crate::pcb::board::Board, tracks: &[&crate::pcb::
             let legs: Vec<_> = neighbours(board, track, at).collect();
             let Some(&(other, neighbour)) = legs.iter().find(|&&(v, _)| acute(v, dir)) else { continue };
             if dir.cross(other) == 0 {
-                if neighbour.mid.is_none() && neighbour.width == track.width && dir.dot(other) > other.dot(other) {
-                    edits.push(super::edit("acute", &[track], &[at + other, end], track.layer));
+                if neighbour.mid.is_none() && neighbour.width == track.width {
+                    if dir.dot(other) > other.dot(other) {
+                        edits.push(super::edit("acute", &[track], &[at + other, end], track.layer));
+                    } else if let Some(edit) = tee(track, neighbour, end, dir, tracks) {
+                        edits.push(edit);
+                    }
                 }
                 continue;
             }

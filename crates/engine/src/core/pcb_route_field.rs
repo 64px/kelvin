@@ -57,6 +57,7 @@ pub(super) struct Experiment {
     pub(super) direction: u32,
     pub(super) turns: u32,
     pub(super) shove_first: bool,
+    pub(super) force_rebuild: bool,
 }
 
 impl Experiment {

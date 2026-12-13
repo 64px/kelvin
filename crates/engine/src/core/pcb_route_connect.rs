@@ -189,6 +189,7 @@ impl Lay {
 
 #[derive(Default)]
 pub(super) struct FieldStats {
+    pub(super) forced_rebuilds: usize,
     searched: usize,
     found: usize,
     laid: usize,
@@ -226,7 +227,7 @@ impl FieldStats {
 
     pub(super) fn json(&self, timing: bool) -> Value {
         json!({
-            "lay": self.lay.json(timing),
+            "lay": self.lay.json(timing), "forced_rebuilds": self.forced_rebuilds,
             "searched": self.searched, "found": self.found, "laid": self.laid, "vias_planned": self.vias, "through_tight_cells": self.tight, "ripped": self.ripped, "rips": self.rips,
             "cells_expanded": self.work.expanded, "rule_border_tiles": self.work.rule_border_tiles, "tiles": self.work.tiles, "tile_hits": self.work.tile_hits, "tile_misses": self.work.tile_misses, "obstacles": self.work.obstacles, "cells_stamped": self.work.stamped,
         })

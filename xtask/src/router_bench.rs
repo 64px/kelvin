@@ -24,7 +24,7 @@ pub(crate) mod score;
 mod geometry;
 pub(crate) mod strip;
 
-const USAGE: &str = "usage: route-bench whole|partial|synthetic [--set small|medium|large|xl|stop|nudge|reroute-part|repair|repair-paired|power]... [--row NAME] [--board SUBSTRING] [--repeat N] [--timeout SECONDS] [--args JSON] [--direction-factor N] [--turn-factor N] [--shove-first] [--cancel-after S] [--discard-after S] [--keep DIR] [--out-dir DIR] [--no-kicad-drc] [--determinism] [--threads N] [--require-release]
+const USAGE: &str = "usage: route-bench whole|partial|synthetic [--set small|medium|large|xl|stop|nudge|reroute-part|repair|repair-paired|power]... [--row NAME] [--board SUBSTRING] [--repeat N] [--timeout SECONDS] [--args JSON] [--direction-factor N] [--turn-factor N] [--shove-first] [--force-rebuild|--compare-rebuild] [--cancel-after S] [--discard-after S] [--keep DIR] [--out-dir DIR] [--no-kicad-drc] [--determinism] [--threads N] [--require-release]
        route-bench check|record --stage A|B --from RUN.jsonl [--ledger FILE] [--close]
        route-bench check-ledger --base REV [--ledger FILE]
        route-bench --probe refill|area|protect --board SLUG
@@ -49,6 +49,8 @@ pub(super) struct Options {
     direction: u8,
     turns: u8,
     shove_first: bool,
+    force_rebuild: bool,
+    compare_rebuild: bool,
 }
 
 fn seconds(text: &str) -> Result<Duration, String> {
@@ -61,7 +63,7 @@ fn surcharge(value: &str) -> Result<u8, String> {
 }
 
 fn parse(args: &[&str]) -> Result<Options, String> {
-    let mut options = Options { sets: Vec::new(), row: None, board: None, repeat: 1, timeout: None, args: None, cancel_after: None, discard_after: None, keep: None, out_dir: env::temp_dir().join("router-bench"), kicad_drc: true, determinism: false, threads: None, require_release: false, direction: 0, turns: 0, shove_first: false };
+    let mut options = Options { sets: Vec::new(), row: None, board: None, repeat: 1, timeout: None, args: None, cancel_after: None, discard_after: None, keep: None, out_dir: env::temp_dir().join("router-bench"), kicad_drc: true, determinism: false, threads: None, require_release: false, direction: 0, turns: 0, shove_first: false, force_rebuild: false, compare_rebuild: false };
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         let mut value = |name: &str| iter.next().map(|v| v.to_string()).ok_or_else(|| format!("{name} needs a value"));
@@ -74,6 +76,8 @@ fn parse(args: &[&str]) -> Result<Options, String> {
             "--args" => options.args = Some(serde_json::from_str(&value("--args")?).map_err(|e| format!("--args: {e}"))?),
             "--direction-factor" => options.direction = surcharge(&value("--direction-factor")?)?,
             "--turn-factor" => options.turns = surcharge(&value("--turn-factor")?)?,
+            "--compare-rebuild" => options.compare_rebuild = true,
+            "--force-rebuild" => options.force_rebuild = true,
             "--shove-first" => options.shove_first = true,
             "--cancel-after" => options.cancel_after = Some(seconds(&value("--cancel-after")?)?),
             "--discard-after" => options.discard_after = Some(seconds(&value("--discard-after")?)?),
@@ -85,6 +89,9 @@ fn parse(args: &[&str]) -> Result<Options, String> {
             "--require-release" => options.require_release = true,
             other => return Err(format!("unknown option {other}")),
         }
+    }
+    if options.compare_rebuild && (options.repeat != 1 || options.force_rebuild || options.determinism) {
+        return Err("--compare-rebuild runs exactly one normal and one forced trial".into());
     }
     Ok(options)
 }
@@ -266,7 +273,7 @@ fn suite(command: &str, rest: &[&str]) -> Result<bool, String> {
     let identity = serde_json::to_string(&identity(&options)?).map_err(|e| e.to_string())?;
     fs::create_dir_all(&options.out_dir).map_err(|e| e.to_string())?;
     let (run_file, summary_file) = (options.out_dir.join("run.jsonl"), options.out_dir.join("summary.tsv"));
-    let mut forwarded: Vec<&str> = rest.to_vec();
+    let mut forwarded: Vec<&str> = rest.iter().copied().filter(|arg| *arg != "--compare-rebuild").collect();
     let out_dir = options.out_dir.to_string_lossy().into_owned();
     if !rest.contains(&"--out-dir") {
         forwarded.extend(["--out-dir", &out_dir]);
@@ -279,7 +286,7 @@ fn suite(command: &str, rest: &[&str]) -> Result<bool, String> {
             clean = false;
             continue;
         }
-        let runs = options.repeat.max(if options.determinism { 2 } else { 1 });
+        let runs = options.repeat.max(if options.determinism || options.compare_rebuild { 2 } else { 1 });
         let threads_run = (options.determinism && options.threads.is_some()).then_some(1);
         let mut records = Vec::<Value>::new();
         for repeat in 0..runs {
@@ -289,7 +296,11 @@ fn suite(command: &str, rest: &[&str]) -> Result<bool, String> {
                 clean = false;
                 break;
             }
-            let record = spawn(row, repeat, &identity, &forwarded, &options, threads, expected);
+            let mut args = forwarded.clone();
+            if options.compare_rebuild && repeat == 1 {
+                args.push("--force-rebuild");
+            }
+            let record = spawn(row, repeat, &identity, &args, &options, threads, expected);
             records.push(record);
         }
         compare_repeats(&mut records, threads_run);

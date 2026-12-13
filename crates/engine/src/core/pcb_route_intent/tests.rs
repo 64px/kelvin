@@ -326,3 +326,18 @@ fn duplicate_pad_numbers_cannot_extend_a_pair_through_a_series_component() {
         assert_eq!(row["pair_mate"], Value::Null);
     }
 }
+
+#[test]
+fn three_numbered_lines_need_the_same_two_footprints_to_form_a_bus() {
+    let pins = |names: &[&'static str]| names.iter().map(|&name| (name, "passive")).collect::<Vec<_>>();
+    let first = pins(&["D0", "D1", "D2", "A0", "A1", "A2", "P-0", "P-1", "P-2"]);
+    let second = pins(&["D0", "D1", "D2", "A0", "A1", "P-0", "P-1", "P-2"]);
+    let third = pins(&["A0", "A2"]);
+    let found = query(&(part(1, "U1", 100, &first) + &part(2, "U2", 130, &second) + &part(3, "U3", 160, &third)));
+    let rows = found["nets"].as_array().unwrap();
+    assert_eq!(rows.len(), 9);
+    for row in rows {
+        let name = row["net"].as_str().unwrap();
+        assert_eq!(row["role"], if name.starts_with('D') { "high_speed_bus" } else { "signal" }, "{name}");
+    }
+}

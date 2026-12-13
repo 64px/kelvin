@@ -138,12 +138,12 @@ impl AutorouteInput {
     }
 
     pub fn run(self, job: &Job) -> Result<Autorouted, CommandError> {
-        self.run_experiment(job, 0, 0, false)
+        self.run_experiment(job, 0, 0, false, false)
     }
 
-    pub fn run_experiment(self, job: &Job, direction: u8, turns: u8, shove_first: bool) -> Result<Autorouted, CommandError> {
+    pub fn run_experiment(self, job: &Job, direction: u8, turns: u8, shove_first: bool, force_rebuild: bool) -> Result<Autorouted, CommandError> {
         let (base, mut plan) = self.prepare(job)?;
-        plan.experiment = super::pcb_route_field::Experiment { direction: direction.into(), turns: turns.into(), shove_first };
+        plan.experiment = super::pcb_route_field::Experiment { direction: direction.into(), turns: turns.into(), shove_first, force_rebuild };
         let (routed, _) = route(&plan, &base, &self.inputs, None, job)?;
         Ok(Autorouted::new(routed, self.of, &self.board, &self.args, self.intent.as_deref()))
     }

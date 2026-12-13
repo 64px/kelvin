@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::core::pcb_route_intent::NetRole;
 use crate::core::pcb_route_limits::{CopperIds, ViaBan, apart, replaced, written};
-use crate::core::pcb_route_verify::{PLACEMENT, SIZES, board_with, window::Window};
+use crate::core::pcb_route_verify::{PLACEMENT, SIZES, board_with, is_clean, window::Window};
 use crate::geom::V2;
 use crate::geom::box2::Box2I;
 use crate::kiid::Kiid;
@@ -14,7 +14,7 @@ use crate::router::pns_kicad_iface::{BoardChange, net_handle};
 use crate::router::router_tool::RouterTool;
 use serde_json::{Value, json};
 
-use super::{BaseFills, Entry, Job, Plan, RouterInputs, Spec, breaches, settle};
+use super::{BaseFills, Entry, Job, Plan, RouterInputs, Spec, settle};
 
 fn neck_down(board: &Board, track: &Track, item: ItemRef, floor: i32) -> Option<(Track, Track)> {
     let ItemRef::Pad { footprint, pad } = item else { return None };
@@ -199,7 +199,7 @@ pub(super) fn finish(
         let checked = Window::new(&board, inputs).check_window(area.inflated_by(2_000_000), board.enabled_layers, &codes, job);
         if !checked.violations.iter().any(|v| v.items.iter().any(|id| touched.contains(id)))
             && !job.cancelled()
-            && breaches(plan, base, inputs, &trial, fills, job).is_empty()
+            && is_clean(plan, base, inputs, &trial, fills, job)
         {
             let read = settle(plan, base, inputs, &mut trial, &mut BTreeMap::new(), job);
             if read.unjoined == 0 && read.dangling_removed == 0 && !job.cancelled() {

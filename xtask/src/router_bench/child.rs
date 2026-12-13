@@ -46,6 +46,7 @@ struct Waits {
 
 fn route(engine: &Engine, args: &Value, waits: &Waits, options: &Options) -> Result<Routed, String> {
     let input = engine.autoroute_input(args).map_err(|e| e.to_string())?;
+    let force_rebuild = options.force_rebuild;
     let (direction, turns, shove_first) = (options.direction, options.turns, options.shove_first);
     let job = Arc::new(Job::default());
     job.bound(waits.timeout);
@@ -58,7 +59,7 @@ fn route(engine: &Engine, args: &Value, waits: &Waits, options: &Options) -> Res
     std::thread::Builder::new()
         .name("kelvin-autoroute".into())
         .stack_size(ROUTER_STACK)
-        .spawn(move || send.send(input.run_experiment(&running, direction, turns, shove_first).map_err(|e| e.to_string())))
+        .spawn(move || send.send(input.run_experiment(&running, direction, turns, shove_first, force_rebuild).map_err(|e| e.to_string())))
         .map_err(|e| format!("start the router thread: {e}"))?;
     let stop_after = [waits.cancel_after, waits.discard_after].into_iter().flatten().min();
     let mut first_copper_s = None;
@@ -276,8 +277,8 @@ pub(super) fn run(run: &Run, record: &mut Record) -> Result<(), String> {
     }
     args["timing"] = json!(true);
     record.identity.args = args.clone();
-    if options.direction != 0 || options.turns != 0 || options.shove_first {
-        record.identity.args["experiment"] = json!({"axis_extra":options.direction, "turn_extra":options.turns, "shove_first":options.shove_first});
+    if options.direction != 0 || options.turns != 0 || options.shove_first || options.force_rebuild {
+        record.identity.args["experiment"] = json!({"axis_extra":options.direction, "turn_extra":options.turns, "shove_first":options.shove_first,"force_rebuild":options.force_rebuild});
     }
 
     let waits = Waits {
@@ -412,9 +413,18 @@ pub(super) fn run(run: &Run, record: &mut Record) -> Result<(), String> {
     if let Scope::Repair { footprint, .. } | Scope::Nudge { footprint } | Scope::ReroutePart { footprint, .. } = row.scope {
         record.nudge = Some(nudge_report(designer_board, board, footprint, if repair {repair_seconds} else {routed.seconds})?);
     }
+    if options.force_rebuild && report["field"]["forced_rebuilds"].as_u64().unwrap_or(0) == 0 {
+        record.error = Some("the forced trial rebuilt no routing world".into());
+    }
     record.kelvin = report;
     write(run, record)?;
-    let mut quality = score::score(&designer, &engine, &designer_copy.with_extension("kicad_pro"), named.as_ref(), &open.unwrap_or_default());
+    let mut quality = score::score(&designer, &engine, &designer_copy.with_extension("kicad_pro"), named.as_ref(), open.as_ref().unwrap_or(&BTreeSet::new()));
+    if row.name == "synth.hv" && options.kicad_drc {
+        score::spacing::creepage(&routed_board, dir, kicad_limit, &mut quality["result"])?;
+    }
+    if row.name == "synth.mixed" && let Some(open) = &open {
+        score::spacing::mixed(now.design().pcb(), open, &mut quality["result"]);
+    }
     if let (Some(after), Some(stripped)) = (&after, &stripped) {
         let new = strip::added(&stripped.all(), &after.all());
         for (kind, name) in [("starved_thermal", "starved_thermal_new"), ("isolated_copper", "isolated_copper_new")] {

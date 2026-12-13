@@ -1,6 +1,6 @@
-use super::{BaseFills, Entry, Job, Plan, RouterInputs, Spec, breaches, settle};
+use super::{BaseFills, Entry, Job, Plan, RouterInputs, Spec, settle};
 use crate::core::pcb_route_limits::{CopperIds, replaced, written};
-use crate::core::pcb_route_verify::{PLACEMENT, SIZES, board_with, window::Window};
+use crate::core::pcb_route_verify::{PLACEMENT, SIZES, board_with, is_clean, window::Window};
 use crate::geom::{V2, box2::Box2I, seg::Seg};
 use crate::kiid::Kiid;
 use crate::pcb::board::Board;
@@ -18,6 +18,7 @@ mod straighten;
 mod vias;
 
 struct Edit {
+    tee: Option<(Kiid, V2)>,
     pass: &'static str,
     remove: BTreeSet<Kiid>,
     tracks: Vec<Track>,
@@ -85,6 +86,7 @@ fn chains<'a>(board: &Board, tracks: &[&'a Track], net: i32) -> Vec<(Vec<&'a Tra
 
 fn edit(pass: &'static str, run: &[&Track], path: &[V2], layer: PcbLayerId) -> Edit {
     Edit {
+        tee: None,
         pass,
         via: None,
         remove: run.iter().map(|t| t.uuid).collect(),
@@ -221,9 +223,13 @@ fn trial(board: &Board, inputs: &RouterInputs, edit: &Edit, entry: &Entry, ids: 
         }) {
             return Err("foreign zone fill".into());
         }
-        if after.tracks.iter().any(|t| {
-            matches!(t, BoardTrack::Track(t) if t.net == track.net && track.layer == t.layer &&
-            seg.intersect(&Seg::new(t.start,t.end),true,false).is_some())
+        if after.tracks.iter().any(|item| {
+            let BoardTrack::Track(t) = item else { return false };
+            t.net == track.net
+                && track.layer == t.layer
+                && seg
+                    .intersect(&Seg::new(t.start, t.end), true, false)
+                    .is_some_and(|at| edit.tee != Some((t.uuid, at)) || at != track.start || (t.end - t.start).dot(track.end - track.start) != 0)
         }) {
             return Err("same-net crossing".into());
         }
@@ -359,7 +365,7 @@ pub(super) fn run(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &mut Ve
     }
     let mut kept = false;
     if !accepted.is_empty() && !job.cancelled() {
-        if breaches(plan, base, inputs, &work, fills, job).is_empty() {
+        if is_clean(plan, base, inputs, &work, fills, job) {
             let check = settle(plan, base, inputs, &mut work, &mut BTreeMap::new(), job);
             if check.unjoined == 0 && check.dangling_removed == 0 && !job.cancelled() {
                 *log = work;

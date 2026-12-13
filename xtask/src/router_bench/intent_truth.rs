@@ -8,7 +8,7 @@ use kelvin_engine::pcb::net_settings::NetSettings;
 use kelvin_engine::project::backup::sha256_hex;
 use kelvin_engine::project::project_file::ProjectFile;
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::json;
 
 use super::{child, corpus, rows};
 
@@ -148,7 +148,7 @@ fn report(board: &str, source: Option<&str>, counts: &BTreeMap<String, Counts>, 
         if let Some(source) = source {
             row["source"] = json!(source);
         }
-        if c.actual >= 20 || source.is_some() {
+        if c.actual >= 20 {
             let precision = c.right as f64 / c.predicted.max(1) as f64;
             let recall = c.right as f64 / c.actual as f64;
             row["precision"] = json!(precision);
@@ -236,10 +236,11 @@ fn score(engine: &Engine, fixture: &Fixture, truth: BTreeMap<String, String>, to
         missing += usize::from(wrong_mate && mate.is_none());
         mismatched += usize::from(wrong_mate && mate.is_some());
         spurious += usize::from(expected.is_none() && mate.is_some());
-        asymmetric += usize::from(mate.as_ref().is_some_and(|other| predictions.get(other).and_then(|v| v.2.as_ref()) != Some(net)));
+        let nonreciprocal = mate.as_ref().is_some_and(|other| predictions.get(other).and_then(|v| v.2.as_ref()) != Some(net));
+        asymmetric += usize::from(nonreciprocal);
         wrong_hard += usize::from(*hard && predicted != role);
-        if predicted != role || wrong_lock || wrong_mate {
-            println!("{}", json!({"board":slug,"net":net,"source":source,"label":role,"prediction":predicted,"hard":hard,"expected_mate":expected,"predicted_mate":mate}));
+        if predicted != role || expected != mate.as_deref() || nonreciprocal {
+            println!("{}", json!({"board":slug,"net":net,"source":source,"label":role,"prediction":predicted,"hard":hard,"expected_mate":expected,"predicted_mate":mate,"nonreciprocal":nonreciprocal}));
         }
     }
     report(slug, None, &counts, false);
@@ -254,8 +255,8 @@ fn score(engine: &Engine, fixture: &Fixture, truth: BTreeMap<String, String>, to
     );
     Ok(false_hard == 0
         && match slug {
-            "vme" => latency <= 250.0,
-            "onair" => latency <= 100.0,
+            "vme" => latency < 250.0,
+            "onair" => latency < 100.0,
             _ => true,
         })
 }
