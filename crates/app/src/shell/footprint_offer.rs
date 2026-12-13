@@ -158,7 +158,7 @@ pub(crate) fn use_default(s: &mut State) {
     merged.insert(lib_id.clone(), footprint.clone());
     s.ui.toasts.retain(|toast| toast.title != TITLE);
     s.engine_send_checked(
-        Call { command: "symbol.set_footprint_defaults".into(), args: json!({ "defaults": merged }) },
+        vec![Call { command: "symbol.set_footprint_defaults".into(), args: json!({ "defaults": merged }) }],
         move |s| {
             s.say(Kind::Info, "Footprint default set", format!("New {lib_id} parts will start with {footprint}."));
             show_next(s);

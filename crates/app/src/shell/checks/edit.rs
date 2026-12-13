@@ -414,7 +414,7 @@ fn add_power_flag(s: &mut State, id: u32) {
     };
     let args = json!({ "document": document, "at": [i64::from(at.x) * 100, i64::from(at.y) * 100] });
     s.engine_send_checked(
-        Call { command: "symbol.add_power_flag".into(), args },
+        vec![Call { command: "symbol.add_power_flag".into(), args }],
         |s| {
             let net = s.last_output["net"].as_str().unwrap_or_default().to_string();
             let detail = if net.is_empty() { "Run ERC again to confirm.".to_string() } else { format!("on net {net}. Run ERC again to confirm.") };
@@ -456,7 +456,7 @@ fn move_label(s: &mut State, id: u32) {
     }
     let call = Call { command: "board.tidy_silkscreen".into(), args: json!({ "refs": [reference], "apply": true }) };
     s.engine_send_checked(
-        call,
+        vec![call],
         move |s| {
             if s.last_output["moves"][0]["reference"] == reference {
                 s.say(Kind::HiddenEdit { undo: true }, "Moved label", format!("{reference}'s label moved off the pad."));
