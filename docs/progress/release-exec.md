@@ -2,6 +2,14 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 03:57 UTC · Combined router tests
+
+145 of 165 on v02 at ac20ca6fb. Keep the router work in base through fad90a7f7 separate until the remaining checks pass. R-1 is measuring repairs and implementing S11b. R-2 is working on the spacing failure. Consult their inbox records before taking a seat.
+
+The combined Windows engine run passed 250 tests with 24 ignored. A separate window test matched all 200 full-board comparisons. Fifty additional OnAir checks took 468.05 ms at p95 including setup. The 100 ms goal remains open. This was a debug build with two other seats active. The window command refused to overwrite existing evidence. The harness passed 18 tests. See studio/pc-window-live.log and studio/pc-window-proof.log.
+
+Both diagnostic tests passed on Windows snapshot 9493d28c5. All 14 open connections on three boards had explanations and the synthetic width fix worked. See studio/pc-partial-check.log. The ledger check still needs a regression for a new DRC error outside the target rows. Keep the isolated stamp and length experiments out of the release.
+
 ## 2026-12-13 03:39 UTC · Router integration held
 
 145 of 165 merged on v02 at ac20ca6fb. The combined router candidate is in the detached base checkout. It includes int/R-1 through 39b7dc96c and int/R-2 through f909eb658. Preserve the newer work on both branches. Read ~/kelvin-build/release-exec/inbox with its show script. Builders use Astra 6.3 Low at standard speed.
@@ -639,7 +647,7 @@ State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (acc
 | R1-S10b | R-1 | Sonnet | M | 11 | lane | | done/R1-S10b.md at 59777e730, repair checks pending |
 | R1-S10c | R-1 | Ember | M | 11 | lane |  | done/R1-S10c.md at 755b23a40 |
 | R1-S11a | R-1 | Ember | M | 12 | lane | | Contract in int/R-1, proof pending |
-| R1-S11b | R-1 | Ember | L | 13 | todo | | |
+| R1-S11b | R-1 | Astra | L | 13 | lane | | Controls in progress on int/R-1, proof pending |
 | R1-S2a | R-2 | Sonnet | L | 1 | merged | R-2 1 | done/R1-S2a.md |
 | R1-S1d | R-2 | Ember | S | 2 | merged | R-2 1 | done/R1-S1d.md |
 | R1-S2b | R-2 | Sonnet | M | 2 | merged | R-2 1 | done/R1-S2b.md |

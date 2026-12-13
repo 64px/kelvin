@@ -15,3 +15,9 @@ Lead's verdict: open.
 f402e19b8 perf probe on shared PC. Cold then cached AX area check, ms. One-Air-Max 92.906 / 1.3184, VME 1578.9629 / 1.7321. These are two individual calls, not window p95.
 
 a96f84682. Repair now uses whole-board verification before acceptance. Initial conflict detection and manufacturing, power and drop candidates use check_edit. Only the proven placement and size codes run locally. Solder mask and nonlocal rules require the full board. The cropped check starts with propagated nets and retains zone identities. Removing the full fallback lost the sole length violation outside the edit area. Restored on seat-app1 in window-proof-3eab451a2/focused.log.
+
+fad90a7f7. The two new ledger rows require exact agreement and a p95 of at most 100 ms. Removing the worst-case comparison hid one miss in three observations. Counting the wrong Windows seat also failed its regression test. All 18 restored harness tests passed on the PC. The older dispatcher initially rejected the new subcommand. Registering it in route_bench.rs made the live command reach the test.
+
+Run `xtask route-bench window --out-dir DIR` with a fresh directory and the same offline and private KiCad settings as other probes. Use the perf binary on a quiet machine for a speed verdict. The command runs the one engine test and writes run.jsonl for the stage B check. A second call refused the existing evidence file and left its bytes unchanged.
+
+The Windows debug trial matched 200/200 areas on Pic, Sonde, StickHub and One-Air-Max. It compared code, layer, position, item IDs and multiplicity. The next 50 One-Air-Max areas (10 mm square) included constructing the window each time. Two other seats were active. The stage check reported window.equal_full green and window.ms_p95 468.0518 ms indicative. Evidence in ~/kelvin-build/release-exec/studio/window-live-95d3f8523/run.jsonl. No speed sign-off.
