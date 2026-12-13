@@ -2,6 +2,12 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 00:14 UTC · Dialog integration
+
+106 of 165 packages merged. U1d covers 11 flows. All 129 final images and 37 scripted trees had at most one named dialog. The previous gate read a nested tree shape that the app no longer emits. It now counts labelled dialogs in the flat element list, including inert ones. I reviewed the 43 main screenshots, the small schematic table and the dark simulator. The grid scanner on the Mac uses an older compiled budget. Its computed table matches the tighter checked-in budget byte for byte. The Windows batch passed the current scan.
+
+The separate import completion replay still needs proof on top of U1d. The original pair differed by 4,910 pixels. Test the scene-only ID change at `54b9a86bd` in the workspace run. S4 accuracy, X1, the stage B measurements and live checks remain open.
+
 ## 2026-12-13 00:12 UTC · R-1 batches 4 and 5
 
 105 of 165 packages merged. R0c landed with the split focus and menu fixes. The affected scenes were rendered again after correcting escaped names and the shove message. See done/R0c.md. R0d has baseline evidence and still needs the release measurements.
@@ -334,6 +340,7 @@ The owner's words: "can you just pause all the subagents? like literally just st
 | 2026-12-12 23:22 | W 7 | e23aca1a4 | W5B and W5C at a1f50f30e. Split controls, focus, swap, memory and cross-probing. 53 passed, 12 deliberate regressions caught, 14 rendered, 13 probed, 0 failures. Inspected the split views, menu, checks, narrow windows, 3D and dark scenes against the window mockups in ~/kelvin-build/release-snaps/W-batch7. |
 | 2026-12-13 00:12 | R-1 4 | 69911dec2 | R0c, setup, progress, selective Keep, split focus and the W7 palette fix. 55 app, 266 engine and 6 release runner tests passed. 13 scenes rendered and probed. |
 | 2026-12-13 00:12 | R-1 5 | d95a73489 | R0d baseline and scope only. 39 rows, 36 measured, zero overclaim. Independent pic DRC matched six open connections, no errors and 63 warnings. |
+| 2026-12-13 00:14 | U-1 8 | dfdafbe58 | U1d. Four deliberate breaks caught, 14 app tests and one xtask test passed. The final table filter rendered 15 scenes and probed five, with zero failures. |
 
 ## Router suite runs (three only: baseline, stage A sign-off, stage B sign-off)
 
@@ -431,7 +438,7 @@ State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (acc
 | U1b | U-1 | Ember | L | 4 | merged | U-1 5 | done/U1b.md |
 | U1e | U-1 | Ember | M | 4 | merged | U-1 6 | done/U1e.md |
 | U1c | U-1 | Ember | L | 5 | merged | U-1 7 | done/U1c.md |
-| U1d | U-1 | Ember | L | 6 | lane | | |
+| U1d | U-1 | Ember | L | 6 | merged | U-1 8 | done/U1d.md |
 | U2a | U-2 | Ember | M | 4 | lane | | |
 | U2b | U-2 | Ember | M | 4 | merged | U-2 1 | done/U2b.md |
 | U2e | U-2 | Ember | M | 4 | merged | U-2 1 | done/U2e.md |
