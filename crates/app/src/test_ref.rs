@@ -124,7 +124,7 @@ fn copy_all(from: &Path, to: &Path) {
     }
 }
 
-fn copy_writable(from: &Path, to: &Path) {
+pub(crate) fn copy_writable(from: &Path, to: &Path) {
     std::fs::copy(from, to).expect("the reference file is copied");
     let mut permissions = std::fs::metadata(to).expect("the copy exists").permissions();
     if permissions.readonly() {

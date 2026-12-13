@@ -35,7 +35,7 @@ pin_table/view.rs	2
 preferences/action_plugins.rs	5
 preferences/data_sources.rs	1
 preferences/field_names.rs	1
-preferences/view.rs	41
+preferences/view.rs	40
 project_manager/jobset.rs	17
 project_manager/new.rs	3
 project_manager/template_list.rs	2
