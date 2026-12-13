@@ -5,6 +5,7 @@ use super::frame::{BAR_H, Frame};
 use super::keymap::{Action, alt_name};
 use super::model::Severity;
 use super::open::Opening;
+use super::palette::menu::Menu;
 use super::{State, View, agent, checks, hud, icons, project_menu, workspace};
 use crate::theme::{Colors, motion, radius, size, space, step, text as ty};
 
@@ -16,6 +17,7 @@ const TITLE_UNMEASURED: f32 = 160.0;
 const RIGHT_UNMEASURED: f32 = 400.0;
 const TOGGLE_BESIDE_TITLE: f32 = space::ROW_H + 8.0;
 const OPEN_TOGGLE_INSET: f32 = 36.0;
+const SPLIT_ANCHOR: &str = "view-split";
 
 pub fn mac_titlebar() -> rune::Titlebar {
     rune::Titlebar::new(BAR_H).traffic_lights(20.0, 19.0)
@@ -145,7 +147,7 @@ fn mark(severity: Severity, count: usize, c: &Colors) -> El {
     row().gap(step::S1H).items_center().child(checks::severity_mark(severity, c)).child(text(count.to_string()).font(ty::FIGURE).color(c.ink))
 }
 
-fn checks_button(s: &State) -> El {
+fn checks_button(s: &State, window_w: f32) -> El {
     let c = &s.theme.c;
     let live = matches!(s.ui.view, View::Board | View::Schematic) && matches!(s.opening, Opening::Ready);
     let counted = (live && s.checks.ran()).then(|| {
@@ -168,7 +170,7 @@ fn checks_button(s: &State) -> El {
         .role("button")
         .label(label)
         .child(icon(&icons::CHECKS, 16.0).color(c.ink_muted))
-        .child(text("Checks").font(ty::BODY_MEDIUM).color(c.ink))
+        .children((counted.is_none() || window_w >= 720.0).then(|| text("Checks").font(ty::BODY_MEDIUM).color(c.ink)))
         .children(counted.map(|(errors, warnings)| row().gap(GAP).items_center().child(mark(Severity::Error, errors, c)).child(mark(Severity::Warning, warnings, c))));
     if !live {
         return disabled_with(button, Some("Checks run on the board and the schematic"));
@@ -199,6 +201,72 @@ fn checks_button(s: &State) -> El {
     }
 }
 
+pub(super) fn toggle_split_menu(s: &mut State) {
+    if s.palette.menu.as_ref().is_some_and(|menu| menu.anchor == Some(SPLIT_ANCHOR)) {
+        s.palette.menu = None;
+        return;
+    }
+    let rows = super::palette::menubar::split_rows(s);
+    if !rows.is_empty() {
+        s.palette.menu = Some(Menu { at: [0.0, 0.0], rows, open: None, open_sub: None, clear: None, anchor: Some(SPLIT_ANCHOR) });
+    }
+}
+
+fn split_control(s: &State, frame: &Frame) -> Option<El> {
+    if !workspace::split::possible(s) {
+        return None;
+    }
+    let c = &s.theme.c;
+    let narrow = workspace::split::stored_both(s) && frame.free()[2] < super::dock::SPLIT_MIN_CANVAS_W;
+    let active = workspace::split::active(s);
+    let help = if narrow {
+        "Too narrow for two editors. Make the window wider."
+    } else if active {
+        "Show one editor"
+    } else {
+        "Show two editors side by side"
+    };
+    let main = icon_button(c, "view-split-toggle".into(), &icons::SPLIT, space::ICON_BUTTON, active)
+        .role("switch")
+        .label("Split view")
+        .checked(active)
+        .help(help)
+        .help_keys(s.keymap.caps(Action::SplitView))
+        .on_press_tx(|s: &mut State, tx| {
+            if tx.by_keys() {
+                tx.instant();
+            }
+            super::dock::run_by_key(s, tx.by_keys(), Action::SplitView);
+        })
+        .on_secondary_press(|s: &mut State, _, _| toggle_split_menu(s));
+    let chevron = row()
+        .key("view-split-menu")
+        .w(step::S3)
+        .h(space::ICON_BUTTON)
+        .center()
+        .radius(radius::BUTTON)
+        .hover(c.hover)
+        .press(c.pressed)
+        .press_scale(motion::PRESS_SCALE)
+        .cursor(Cursor::Pointer)
+        .motion(motion::FAST)
+        .role("button")
+        .label("Split view menu")
+        .help("Split view menu")
+        .on_press(|s: &mut State| toggle_split_menu(s))
+        .on_secondary_press(|s: &mut State, _, _| toggle_split_menu(s))
+        .child(icon(&icons::CHEVRON_DOWN, 12.0).color(c.ink_muted));
+    Some(
+        row()
+            .key(SPLIT_ANCHOR)
+            .h(space::ROW_H)
+            .gap(space::STRIP_GAP)
+            .items_center()
+            .child(main)
+            .child(chevron),
+    )
+}
+
 fn right_cluster(s: &State, window_w: f32, editing: bool, frame: &Frame) -> El {
     let presence = s.doc.agent.session.as_ref().filter(|_| editing && window_w >= NARROW).map(|session| agent::presence(s, session));
     let no_panel = hidden_reason(s, super::dock::Side::Right, frame.inspector, "This view has no inspector");
@@ -208,8 +276,9 @@ fn right_cluster(s: &State, window_w: f32, editing: bool, frame: &Frame) -> El {
         .gap(4.0)
         .items_center()
         .children(presence)
+        .children(split_control(s, frame))
         .child(hud::search_trigger(s).mr(4.0))
-        .children(editing.then(|| checks_button(s)))
+        .children(editing.then(|| checks_button(s, window_w)))
         .children(editing.then(|| dock_toggle(s, "bar-inspector", &icons::INSPECTOR, "Inspector", super::dock::Side::Right, Action::ToggleInspector, no_panel)))
 }
 
@@ -223,10 +292,11 @@ pub fn view(s: &State, cx: &Cx<State>, frame: &Frame) -> El {
     let title_x = if editing { (frame.sidebar + 12.0).max(toggle_x + TOGGLE_BESIDE_TITLE) } else if frame.sidebar > 0.0 { frame.sidebar + 12.0 } else { bare_title_x(cx, !home) };
     let right_w = cx.layout_size("bar-right").map_or(RIGHT_UNMEASURED, |[w, _]| w);
     let switch_end = window_w - space::EDGE - right_w - GAP;
-    let switch_max = (switch_end - hud::SWITCH_W).max(title_x + TITLE_MIN + GAP);
+    let switch_w = if switch_end - title_x - TITLE_MIN - GAP < hud::SWITCH_W { hud::ICON_SWITCH_W } else { hud::SWITCH_W };
+    let switch_max = (switch_end - switch_w).max(title_x + TITLE_MIN + GAP);
     let room = if home { switch_end - title_x } else { (switch_max - GAP - title_x).max(TITLE_MIN) };
     let title_w = cx.layout_size(project_menu::ANCHOR).map_or(TITLE_UNMEASURED, |[w, _]| w);
-    let switch_x = ((window_w - hud::SWITCH_W) / 2.0).max(title_x + title_w + GAP).min(switch_max);
+    let switch_x = ((window_w - switch_w) / 2.0).max(title_x + title_w + GAP).min(switch_max);
     let title = if home { home_button(c) } else { title_button(s, room) };
     let menu = (!cfg!(target_os = "macos") && !home).then(|| {
         let open = s.palette.menu.as_ref().is_some_and(|menu| menu.anchor == Some(super::palette::menubar::BUTTON));
@@ -257,7 +327,7 @@ pub fn view(s: &State, cx: &Cx<State>, frame: &Frame) -> El {
         .children(menu)
         .children(sidebar)
         .child(stop(title, 1).absolute(local(title_x), ITEM_Y))
-        .children((!home).then(|| stop(hud::switch(s), 1).absolute(local(switch_x), ITEM_Y)))
+        .children((!home).then(|| stop(hud::switch(s, switch_w), 1).absolute(local(switch_x), ITEM_Y)))
         .child(right_cluster(s, window_w, editing, frame))
 }
 

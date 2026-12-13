@@ -1,5 +1,6 @@
 use rune::{Cursor, Drag, El, Key, KeyEvent, Phase, PointerEvent, Tx, el, row};
 
+use super::split_memory::save;
 use super::super::dock::{self, Via};
 use super::super::feedback::Kind;
 use super::super::frame::{BAR_H, BELOW_STRIP, Frame};
@@ -46,7 +47,7 @@ impl Split {
 }
 
 fn split(s: &State) -> Split {
-    s.workspace.split
+    *s.split
 }
 
 pub fn available(s: &State, view: View) -> bool {
@@ -69,6 +70,11 @@ pub fn active(s: &State) -> bool {
 
 fn wide_enough(s: &State) -> bool {
     Frame::of(s, s.ui.window_size).free()[2] >= 2.0 * MIN_HALF + DIVIDER
+}
+
+pub fn stored_both(s: &State) -> bool {
+    let split = split(s);
+    split.on && split.full.is_none() && split.holds(s.ui.view) && available(s, split.left) && available(s, split.right)
 }
 
 pub fn showing_both(s: &State) -> bool {
@@ -106,21 +112,31 @@ pub fn settle(s: &mut State, animate: bool) {
 }
 
 fn open_pair(s: &mut State, focused: View, partner: View) {
+    let was_on = split(s).on;
     let animate = dock::via_of(s) == Via::Pointer && !s.reduced_motion.get();
     let sliding = animate.then_some((s.ui.now, partner));
-    s.workspace.split = Split { share: split(s).share, sliding, ..Split::open(focused, partner) };
+    let mut pair = Split::open(focused, partner);
+    if s.split.left == pair.right && s.split.right == pair.left {
+        std::mem::swap(&mut pair.left, &mut pair.right);
+    }
+    *s.split = Split { share: split(s).share, sliding, ..pair };
     s.set_view(focused);
-    if s.workspace.split.holds(View::Board3d) {
+    if !was_on {
+        dock::seed_split_layout(s);
+    }
+    if s.split.holds(View::Board3d) {
         s.start_3d_build(false);
     }
+    save(s);
     settle(s, animate);
     s.catch_up_sheet_emphasis();
 }
 
 fn close(s: &mut State) {
-    s.workspace.split.on = false;
-    s.workspace.split.sliding = None;
-    settle(s, false);
+    s.split.on = false;
+    save(s);
+    s.split.sliding = None;
+    view_changed(s);
 }
 
 fn partner_of(s: &State, focused: View) -> View {
@@ -147,7 +163,7 @@ fn refuse(s: &mut State, title: &str) {
 }
 
 pub fn toggle(s: &mut State) {
-    if active(s) {
+    if split(s).on && split(s).holds(s.ui.view) {
         return close(s);
     }
     if !possible(s) {
@@ -180,13 +196,61 @@ pub fn toggle_schematic_model(s: &mut State) {
     toggle_pair(s, View::Schematic, View::Board3d, "This split needs a schematic and a board");
 }
 
+pub fn close_split(s: &mut State) {
+    if split(s).on {
+        close(s);
+    }
+}
+
+pub fn split_with(s: &mut State, partner: View) {
+    if !available(s, partner) {
+        return refuse(s, "Split view needs two editors");
+    }
+    let focused = if available(s, s.ui.view) {
+        s.ui.view
+    } else if partner == View::Board && available(s, View::Schematic) {
+        View::Schematic
+    } else if partner == View::Board {
+        View::Board3d
+    } else {
+        View::Board
+    };
+    if focused == partner {
+        return;
+    }
+    let current = split(s);
+    if current.on && current.holds(focused) && current.holds(partner) {
+        return close(s);
+    }
+    if current.on && current.holds(focused) {
+        let replaced = current.other(focused);
+        if current.left == focused {
+            s.split.right = partner;
+        } else {
+            s.split.left = partner;
+        }
+        if s.split.full == Some(replaced) {
+            s.split.full = Some(partner);
+        }
+        if partner == View::Board3d {
+            s.start_3d_build(false);
+        }
+        save(s);
+        settle(s, false);
+        s.catch_up_sheet_emphasis();
+        return;
+    }
+    open_pair(s, focused, partner);
+}
+
 pub fn swap(s: &mut State) {
     if !active(s) {
         return;
     }
-    let split = &mut s.workspace.split;
+    let split = &mut *s.split;
     std::mem::swap(&mut split.left, &mut split.right);
     split.share = 1.0 - split.share;
+    save(s);
     settle(s, false);
 }
 
@@ -203,10 +267,15 @@ pub fn full_width(s: &mut State) {
         return toggle(s);
     }
     let view = s.ui.view;
-    s.workspace.split.full = if s.workspace.split.full == Some(view) { None } else { Some(view) };
-    s.workspace.split.sliding = None;
-    settle(s, false);
+    s.split.full = if s.split.full == Some(view) { None } else { Some(view) };
+    s.split.sliding = None;
+    view_changed(s);
     s.catch_up_sheet_emphasis();
+}
+
+pub fn view_changed(s: &mut State) {
+    dock::reflect(s);
+    settle(s, false);
 }
 
 pub fn on_view_chosen(s: &mut State, view: View) {
@@ -214,9 +283,12 @@ pub fn on_view_chosen(s: &mut State, view: View) {
     if !split.on || !SPLITTABLE.contains(&view) {
         return;
     }
-    if !split.holds(view) {
+    if split.holds(view) {
+        follow(s);
+    } else {
         if !active(s) {
-            s.workspace.split.on = false;
+            s.split.on = false;
+            save(s);
             return;
         }
         if !available(s, view) {
@@ -224,21 +296,19 @@ pub fn on_view_chosen(s: &mut State, view: View) {
         }
         let focused = s.ui.view;
         if split.left == focused {
-            s.workspace.split.left = view;
+            s.split.left = view;
         } else {
-            s.workspace.split.right = view;
+            s.split.right = view;
         }
+        save(s);
     }
     if split.full.is_some() {
-        s.workspace.split.full = Some(view);
+        s.split.full = Some(view);
     }
 }
 
 pub fn focus(s: &mut State, view: View) {
     if s.ui.view != view && active(s) && split(s).holds(view) {
-        if split(s).holds(View::Board3d) {
-            s.probe_other = false;
-        }
         s.set_view(view);
     }
 }
@@ -297,10 +367,10 @@ fn active_mark(s: &State) -> El {
 }
 
 fn resize(s: &mut State, share: f32) {
-    let total = Frame::of(s, s.ui.window_size).free()[2];
+    let total = Frame::of(s, s.ui.window_size).free()[2] - DIVIDER;
     let least = NARROWEST.max(MIN_HALF / total.max(1.0)).min(0.5);
-    s.workspace.split.share = share.clamp(least, 1.0 - least);
-    s.workspace.split.sliding = None;
+    s.split.share = share.clamp(least, 1.0 - least);
+    s.split.sliding = None;
     settle(s, false);
 }
 
@@ -308,7 +378,7 @@ fn divider_key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     if event.mods.cmd || event.mods.ctrl || event.mods.alt {
         return false;
     }
-    let share = s.workspace.split.share;
+    let share = s.split.share;
     let next = match &event.key {
         Key::Left => share - NUDGE,
         Key::Right => share + NUDGE,
@@ -317,6 +387,7 @@ fn divider_key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
         _ => return false,
     };
     resize(s, next);
+    save(s);
     tx.instant();
     true
 }
@@ -326,7 +397,7 @@ fn divider(s: &State) -> El {
     let line = || el().w(stroke::HAIRLINE).grow(1.0).fill(c.rule);
     let grip = el().key("split-grip").size(size::GRIP_W, size::GRIP_H).radius(radius::FULL).fill(c.ink_muted);
     let lit = el().key("split-lit").pin(Some((DIVIDER - size::PANE_MARK) / 2.0), Some(0.0), None, Some(0.0)).w(size::PANE_MARK).fill(c.accent).group_opacity(0.0, 1.0).a11y_hidden();
-    let total = Frame::of(s, s.ui.window_size).free()[2];
+    let total = Frame::of(s, s.ui.window_size).free()[2] - DIVIDER;
     rune::col().key("split-divider")
         .w(DIVIDER)
         .h_full()
@@ -347,11 +418,11 @@ fn divider(s: &State) -> El {
         .motion(motion::FAST)
         .on_drag(move |s: &mut State, d: &mut Drag, tx: &mut Tx| {
             tx.instant();
-            if total <= DIVIDER {
+            if total <= 0.0 {
                 return;
             }
             if d.phase == Phase::Down {
-                d.data = s.workspace.split.share * total;
+                d.data = s.split.share * total;
                 if d.clicks == 2 {
                     resize(s, 0.5);
                     d.data = 0.5 * total;
@@ -359,6 +430,9 @@ fn divider(s: &State) -> El {
                 }
             }
             resize(s, (d.data + d.dx) / total);
+            if d.phase == Phase::Up {
+                save(s);
+            }
         })
         .child(lit)
         .child(line())
@@ -373,28 +447,28 @@ fn entering(s: &State, left: f32, total: f32) -> f32 {
     from + (left - from) * dock::slide_progress(s.ui.now, started)
 }
 
-pub fn view(s: &State) -> El {
+pub fn view(s: &State, frame: &Frame) -> El {
     let split = split(s);
     let both = row().key("split").w_full().h_full();
     if let Some(view) = split.full {
         return both.child(pane(s, view, None));
     }
-    let free = Frame::of(s, s.ui.window_size).free();
+    let free = frame.free();
     let [[_, _, left, _], _] = halves(free, split.share);
     both.child(pane(s, split.left, Some(entering(s, left, free[2])))).child(divider(s)).child(pane(s, split.right, None))
 }
 
 pub fn poll(s: &mut State, now: f64) -> bool {
-    let Some((started, _)) = s.workspace.split.sliding else { return false };
+    let Some((started, _)) = s.split.sliding else { return false };
     if dock::slide_progress(now, started) >= 1.0 {
-        s.workspace.split.sliding = None;
+        s.split.sliding = None;
     }
     true
 }
 
 pub fn follow(s: &mut State) -> bool {
     let split = split(s);
-    if !showing_both(s) || split.holds(View::Board3d) || !s.probe_other {
+    if !s.probe_other || !showing_both(s) {
         return false;
     }
     s.probe_other = false;
@@ -402,13 +476,22 @@ pub fn follow(s: &mut State) -> bool {
         return false;
     }
     let other = split.other(s.ui.view);
+    if other == View::Board3d {
+        return true;
+    }
     let receiver = if other == View::Board { &s.ui.pcbnew.base.params } else { &s.ui.eeschema.base.params };
     let (center, zoom) = (receiver.cross_probing_center_on_items, receiver.cross_probing_zoom_to_fit);
+    let flash = receiver.cross_probing_flash_selection;
     if other == View::Schematic {
         s.go_to_selected_sheet();
     }
-    if center && let Some((lo, hi)) = s.selection_bounds_in(other) {
-        s.probe_in(other, lo, hi, false, zoom);
+    if let Some((lo, hi)) = s.selection_bounds_in(other) {
+        if flash {
+            s.flash_selection(Some(other));
+        }
+        if center {
+            s.probe_in(other, lo, hi, false, zoom);
+        }
     }
     true
 }

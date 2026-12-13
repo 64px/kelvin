@@ -453,18 +453,20 @@ fn on_key(s: &mut State, ev: &rune::KeyEvent, tx: &mut rune::Tx) -> bool {
     }
 }
 
-pub fn view(s: &State) -> Option<El> {
+pub fn view(s: &State, frame: &super::frame::Frame) -> Option<El> {
     let bar = s.find_bar.as_deref().filter(|_| matches!(s.ui.view, View::Board | View::Schematic))?;
     let sheet = s.ui.view == View::Schematic;
     let c = &s.theme.c;
     let o = bar.options;
+    let width = WIDTH.min(frame.focus_rect(s)[2] - 2.0 * crate::theme::space::EDGE);
+    let compact = width < WIDTH;
     let input = text_input(&bar.edit, ty::BODY).color(c.ink)
         .key("find-input")
         .label("Find")
         .single_line()
         .autofocus()
         .grow(1.0)
-        .min_w(0.0)
+        .min_w(if compact { width - 2.0 * BUTTON } else { 0.0 })
         .placeholder(if sheet { " Find in the schematic" } else { " Find on the board" }, c.ink_muted)
         .caret(c.accent, c.accent_wash)
         .on_edit(edit_access(|s: &mut State| match s.find_bar.as_mut().map(|bar| &mut bar.edit) {
@@ -480,15 +482,15 @@ pub fn view(s: &State) -> Option<El> {
     let replaced = matches!(bar.status, Status::Replaced(_));
     let words = if replaced && sheet && bar.replacing { String::new() } else { status_words(bar.status, bar.text()) };
     let failed = matches!(bar.status, Status::NotFound | Status::End);
-    let head = row()
-        .h(44.0)
+    let head = if compact { row().flex_wrap().py(crate::theme::step::S2) } else { row().h(44.0) };
+    let head = head
         .px(crate::theme::step::S2H)
         .gap(crate::theme::step::S1H)
         .items_center()
         .child(icon(&glyphs::SEARCH, 16.0).color(c.ink_muted))
         .child(input)
         .child(text(words).font(ty::LABEL).color(if failed { c.warning } else { c.ink_muted }).key("find-status"))
-        .child(caps(c, &["Enter".into()]))
+        .children((!compact).then(|| caps(c, &["Enter".into()])))
         .child(icon_button("find-previous", "Find previous", &glyphs::CHEVRON_UP, c).on_press(|s: &mut State| search(s, false)))
         .child(icon_button("find-next", "Find next", &glyphs::CHEVRON_DOWN, c).on_press(|s: &mut State| search(s, true)))
         .child(chip("find-case", "Aa", o.match_case, c, |o| o.match_case = !o.match_case))
@@ -659,6 +661,6 @@ pub fn view(s: &State) -> Option<El> {
             .child(button("find-replace-all", "Replace all").on_press(|s: &mut State| replace(s, true)))
             .child(text(if replaced { status_words(bar.status, bar.text()) } else { String::new() }).font(ty::LABEL).color(c.ink_muted).key("find-replace-status"))
     });
-    let card = surface(c).key("find-bar").w(WIDTH).child(head).children(replacing).children(options).on_key(on_key);
+    let card = surface(c).key("find-bar").w(width).child(head).children(replacing).children(options).on_key(on_key);
     Some(card)
 }

@@ -88,9 +88,11 @@ impl State {
         self.tools.select.hover = None;
         let ghost = self.sheet_ghost_shown();
         let sheet_shown = super::workspace::split::shows(self, View::Schematic);
+        let hide_sheet = self.flash_hides(View::Schematic);
         if let Some(sheets) = self.sheets.as_mut().filter(|_| !ghost) {
             if sheet_shown {
-                sheets.emphasize(&mut self.canvases[SHEET].scene, &self.selected, &self.focus_items);
+                let empty = HashSet::new();
+                sheets.emphasize(&mut self.canvases[SHEET].scene, if hide_sheet { &empty } else { &self.selected }, &self.focus_items);
             }
             sheets.emphasis_stale = !sheet_shown;
         }
@@ -114,13 +116,14 @@ impl State {
     }
 
     pub(crate) fn board_emphasis(&self) -> super::pcb::BoardEmphasis {
-        let mut brightened = HashSet::clone(&self.selected);
+        let selected = if self.flash_hides(View::Board) { Default::default() } else { self.selected.clone() };
+        let mut brightened = HashSet::clone(&selected);
         brightened.extend(self.ghost_lit().into_iter().flatten().copied());
         let (hover, dim) = tools::inspect_emphasis(self);
         brightened.extend(hover);
         brightened.extend(self.focus_items.iter().copied());
         let nets = self.net.into_iter().chain(self.also_nets.iter().copied()).collect();
-        super::pcb::BoardEmphasis { selected: self.selected.clone(), brightened, nets, dim }
+        super::pcb::BoardEmphasis { selected, brightened, nets, dim }
     }
 
     pub fn set_net(&mut self, net: Option<i32>) {
@@ -208,7 +211,7 @@ impl State {
     pub fn shown_selection(&self) -> Vec<Kiid> {
         match (self.ui.view, &self.sheets, &self.pcb) {
             (View::Schematic, Some(sheets), _) => sheets.items.iter().map(|i| i.uuid).filter(|id| self.selected.contains(id)).chain(sheets.sub_selected(&self.selected)).collect(),
-            (View::Board, _, Some(pcb)) => pcb.on_board(&self.selected),
+            (View::Board | View::Board3d, _, Some(pcb)) => pcb.on_board(&self.selected),
             (View::Footprint, _, _) => self.footprint_editor.pcb.as_ref().map(|pcb| pcb.on_board(&self.selected)).unwrap_or_default(),
             (View::Symbol, _, _) => self.symbol_editor.parts.iter().map(|p| p.id).filter(|id| self.selected.contains(id)).collect(),
             _ => Vec::new(),
@@ -229,7 +232,7 @@ impl State {
                 }
                 (groups, props::item_actions(&picked))
             }
-            (View::Board, _, _, Some((_, board))) => {
+            (View::Board | View::Board3d, _, _, Some((_, board))) => {
                 let is_symbol = |id: &Kiid| self.doc.components.iter().any(|component| component.symbols.iter().any(|symbol| symbol.id == *id));
                 let ids: HashSet<Kiid> = if self.selected.len() <= 8 {
                     self.selected.iter().filter(|id| !is_symbol(id)).copied().collect()
@@ -345,7 +348,7 @@ impl State {
     }
 
     pub(super) fn cross_probing(&self) -> &kelvin_engine::settings::app_settings_params::AppSettingsParams {
-        if self.ui.view == View::Board { &self.ui.pcbnew.base.params } else { &self.ui.eeschema.base.params }
+        if matches!(self.ui.view, View::Board | View::Board3d) { &self.ui.pcbnew.base.params } else { &self.ui.eeschema.base.params }
     }
 
     pub fn cross_probe(&mut self, animate: bool) {
@@ -648,7 +651,7 @@ pub fn view(s: &State, frame: &Frame, scale: f32) -> El {
         .clip_rounded(0.0);
     let content = match (&s.opening, s.ui.view) {
         (_, View::Gerber) => gerbview::stage(s),
-        (Opening::Ready, View::Board | View::Schematic | View::Board3d) if super::workspace::split::active(s) => super::workspace::split::view(s),
+        (Opening::Ready, View::Board | View::Schematic | View::Board3d) if super::workspace::split::active(s) => super::workspace::split::view(s, frame),
         (Opening::Ready, View::Board3d) => viewer3d::stage(s),
         (Opening::Ready, View::Footprint) => footprint_editor::stage(s),
         (Opening::Ready, View::Symbol) => symbol_editor::stage(s),

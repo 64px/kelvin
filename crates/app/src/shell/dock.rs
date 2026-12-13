@@ -14,7 +14,7 @@ use super::{State, View, checks, design_blocks, footprint_editor, gerbview, hier
 use crate::theme::{motion, space, text as ty};
 use crate::shell::feedback::Kind;
 
-const MIN_CANVAS_W: f32 = 480.0;
+pub(crate) const MIN_CANVAS_W: f32 = 480.0;
 const MIN_CANVAS_H: f32 = 240.0;
 const SIDEBAR_MIN: f32 = 200.0;
 const SIDEBAR_MAX: f32 = 360.0;
@@ -189,7 +189,10 @@ pub fn tabs_of(view: View) -> &'static [BottomTab] {
     }
 }
 
-pub fn resolve(layout: &Layout, window: [f32; 2], rail: f32, want: (Option<f32>, Option<f32>), content: [bool; 3], focus: bool) -> Resolved {
+pub(crate) const SPLIT_MIN_CANVAS_W: f32 = 2.0 * split::MIN_HALF + split::DIVIDER;
+const NARROW_WINDOW: f32 = 1100.0;
+
+pub fn resolve(layout: &Layout, window: [f32; 2], rail: f32, want: (Option<f32>, Option<f32>), content: [bool; 3], focus: bool, min_canvas_w: f32) -> Resolved {
     let [width, height] = window;
     let side_open = layout.sidebar && content[0] && !focus;
     let mut sidebar = if side_open { layout.sidebar_w.clamp(SIDEBAR_MIN, SIDEBAR_MAX) } else { 0.0 };
@@ -200,13 +203,15 @@ pub fn resolve(layout: &Layout, window: [f32; 2], rail: f32, want: (Option<f32>,
     let mut inspector = if right_open { layout.inspector_w.clamp(INSPECTOR_MIN, INSPECTOR_MAX) } else { 0.0 };
     if let Some(want) = want.1.filter(|_| right_open) {
         inspector = want.min((width * 0.4).max(INSPECTOR_MIN));
+    } else if width < NARROW_WINDOW {
+        inspector = inspector.min((width / 4.0).max(INSPECTOR_MIN));
     }
     let bottom_max = ((height - BAR_H - rail) * 0.6).max(BOTTOM_MIN);
     let mut dock = if layout.bottom && content[2] && !focus { layout.bottom_h.clamp(BOTTOM_MIN, bottom_max) } else { 0.0 };
-    if width - sidebar - inspector < MIN_CANVAS_W {
+    if width - sidebar - inspector < min_canvas_w {
         sidebar = 0.0;
     }
-    if width - sidebar - inspector < MIN_CANVAS_W {
+    if width - sidebar - inspector < min_canvas_w {
         inspector = 0.0;
     }
     if height - BAR_H - rail - dock < MIN_CANVAS_H {
@@ -225,13 +230,13 @@ fn content_of(s: &State, view: View) -> [bool; 3] {
         View::Board => ready && !s.doc.layers.is_empty(),
         View::Schematic => s.sheets.is_some(),
         View::Gerber => s.gerbview.loaded() > 0,
-        View::Board3d => s.viewer3d.built.is_some(),
+        View::Board3d => split::stored_both(s) || s.viewer3d.built.is_some(),
         View::Footprint | View::Symbol => s.engine.is_some(),
     };
     let inspector = match view {
         View::Board | View::Schematic | View::Footprint => ready,
         View::Gerber => s.gerbview.loaded() > 0 && (s.gerbview.selected.is_some() || s.gerbview.dcodes_open || s.gerbview.export.is_some() || s.gerbview.draw_params.is_some() || s.gerbview.print.is_some()),
-        View::Board3d => false,
+        View::Board3d => split::stored_both(s),
         View::Symbol => s.symbol_editor.open.is_some(),
     };
     let bottom = !tabs_of(view).is_empty() && match view {
@@ -245,7 +250,7 @@ fn content_of(s: &State, view: View) -> [bool; 3] {
 
 fn want_of(s: &State) -> (Option<f32>, Option<f32>) {
     let left = (s.vcs.open && s.engine.is_some()).then_some(360.0);
-    let right = (s.ui.view == View::Schematic && s.simulator.as_ref().is_some_and(|simulator| !simulator.expanded)).then_some(520.0);
+    let right = (!split::stored_both(s) && s.ui.view == View::Schematic && s.simulator.as_ref().is_some_and(|simulator| !simulator.expanded)).then_some(520.0);
     (left, right)
 }
 
@@ -257,10 +262,28 @@ pub(crate) fn slide_progress(now: f64, started: f64) -> f32 {
     motion::panel_progress(t)
 }
 
+pub(crate) fn layout_of(s: &State) -> &Layout {
+    if split::stored_both(s) {
+        s.workspace.split_dock.as_ref().unwrap_or(&s.ui.docks[kind_of(s.ui.view)])
+    } else {
+        &s.ui.docks[kind_of(s.ui.view)]
+    }
+}
+
+pub(crate) fn seed_split_layout(s: &mut State) {
+    let focused = s.ui.docks[kind_of(s.ui.view)];
+    s.workspace.split_dock.get_or_insert(focused);
+    reflect(s);
+}
+
+fn min_canvas_w(s: &State) -> f32 {
+    if split::stored_both(s) { SPLIT_MIN_CANVAS_W } else { MIN_CANVAS_W }
+}
+
 pub fn resolved(s: &State, window: [f32; 2], rail: f32) -> Resolved {
-    let layout = &s.ui.docks[kind_of(s.ui.view)];
-    let fin = resolve(layout, window, rail, want_of(s), content_of(s, s.ui.view), !s.ui.panels);
-    let Some(slide) = s.ui.slide else { return fin };
+    let layout = layout_of(s);
+    let fin = resolve(layout, window, rail, want_of(s), content_of(s, s.ui.view), !s.ui.panels, min_canvas_w(s));
+    let Some(slide) = s.ui.slide.filter(|_| window == s.ui.window_size) else { return fin };
     let p = slide_progress(s.ui.now, slide.started);
     Resolved {
         sidebar: slide.from.sidebar + (slide.to.sidebar - slide.from.sidebar) * p,
@@ -280,7 +303,7 @@ pub fn via_of(s: &State) -> Via {
 }
 
 pub fn stored_open(s: &State, side: Side) -> bool {
-    let layout = &s.ui.docks[kind_of(s.ui.view)];
+    let layout = layout_of(s);
     match side {
         Side::Left => layout.sidebar,
         Side::Right => layout.inspector,
@@ -298,12 +321,17 @@ pub fn has_content(s: &State, side: Side) -> bool {
 }
 
 pub fn bottom_tab(s: &State) -> BottomTab {
-    s.ui.docks[kind_of(s.ui.view)].tab
+    layout_of(s).tab
 }
 
-fn layout_mut(s: &mut State) -> &mut Layout {
-    let kind = kind_of(s.ui.view);
-    &mut s.ui.docks[kind]
+pub(crate) fn layout_mut(s: &mut State) -> &mut Layout {
+    if split::stored_both(s) {
+        let focused = s.ui.docks[kind_of(s.ui.view)];
+        s.workspace.split_dock.get_or_insert(focused)
+    } else {
+        let kind = kind_of(s.ui.view);
+        &mut s.ui.docks[kind]
+    }
 }
 
 fn refit(s: &mut State, to: Resolved, animate: bool) {
@@ -353,8 +381,7 @@ fn drive(s: &mut State, from: Resolved, to: Resolved, via: Via) {
 }
 
 pub(crate) fn reflect(s: &mut State) {
-    let kind = kind_of(s.ui.view);
-    let layout = s.ui.docks[kind];
+    let layout = *layout_of(s);
     match s.ui.view {
         View::Board | View::Gerber => {
             s.ui.layers_open = layout.sidebar;
@@ -377,12 +404,11 @@ pub(crate) fn reflect(s: &mut State) {
 }
 
 fn sync_mirrors(s: &mut State) {
-    let kind = kind_of(s.ui.view);
     let mut changed = false;
     match s.ui.view {
         View::Board | View::Gerber if s.ui.layers_open != s.ui.seen_layers => {
             s.ui.seen_layers = s.ui.layers_open;
-            s.ui.docks[kind].sidebar = s.ui.layers_open;
+            layout_mut(s).sidebar = s.ui.layers_open;
             changed = true;
         }
         _ => {}
@@ -390,7 +416,7 @@ fn sync_mirrors(s: &mut State) {
     match s.ui.view {
         View::Schematic if s.ui.hierarchy_open != s.ui.seen_hierarchy => {
             s.ui.seen_hierarchy = s.ui.hierarchy_open;
-            s.ui.docks[kind].sidebar = s.ui.hierarchy_open;
+            layout_mut(s).sidebar = s.ui.hierarchy_open;
             changed = true;
         }
         _ => {}
@@ -398,23 +424,23 @@ fn sync_mirrors(s: &mut State) {
     match s.ui.view {
         View::Footprint | View::Symbol if s.ui.library_tree_open != s.ui.seen_library => {
             s.ui.seen_library = s.ui.library_tree_open;
-            s.ui.docks[kind].sidebar = s.ui.library_tree_open;
+            layout_mut(s).sidebar = s.ui.library_tree_open;
             changed = true;
         }
         _ => {}
     }
     if s.ui.inspector_open != s.ui.seen_inspector {
         s.ui.seen_inspector = s.ui.inspector_open;
-        s.ui.docks[kind].inspector = s.ui.inspector_open;
+        layout_mut(s).inspector = s.ui.inspector_open;
         changed = true;
     }
     if s.ui.checks_open != s.ui.seen_checks {
         s.ui.seen_checks = s.ui.checks_open;
         if s.ui.checks_open {
-            s.ui.docks[kind].tab = BottomTab::Checks;
-            s.ui.docks[kind].bottom = true;
-        } else if s.ui.docks[kind].bottom && s.ui.docks[kind].tab == BottomTab::Checks {
-            s.ui.docks[kind].bottom = false;
+            layout_mut(s).tab = BottomTab::Checks;
+            layout_mut(s).bottom = true;
+        } else if layout_of(s).bottom && layout_of(s).tab == BottomTab::Checks {
+            layout_mut(s).bottom = false;
         }
         changed = true;
     }
@@ -444,6 +470,7 @@ pub fn poll(s: &mut State, now: f64) -> bool {
     if let Some(size) = rune::memo::layout_size("shell") {
         if size != s.ui.window_size {
             s.ui.window_size = size;
+            s.ui.slide = None;
             refit_fitted(s);
         }
     }
@@ -461,7 +488,7 @@ pub fn toggle(s: &mut State, side: Side, via: Via) {
         Side::Right => layout.inspector = !layout.inspector,
         Side::Bottom => layout.bottom = !layout.bottom,
     }
-    let to = resolve(&s.ui.docks[kind_of(s.ui.view)], window, rail, want_of(s), content_of(s, s.ui.view), false);
+    let to = resolve(layout_of(s), window, rail, want_of(s), content_of(s, s.ui.view), false, min_canvas_w(s));
     drive(s, from, to, via);
     reflect(s);
     save(s);
@@ -477,15 +504,19 @@ pub fn set_open(s: &mut State, side: Side, open: bool, via: Via) {
         Side::Right => layout_mut(s).inspector = open,
         Side::Bottom => layout_mut(s).bottom = open,
     }
-    let to = resolve(&s.ui.docks[kind_of(s.ui.view)], window, rail, want_of(s), content_of(s, s.ui.view), false);
+    let to = resolve(layout_of(s), window, rail, want_of(s), content_of(s, s.ui.view), false, min_canvas_w(s));
     drive(s, from, to, via);
     reflect(s);
     save(s);
 }
 
 pub fn open_tab(s: &mut State, tab: BottomTab, via: Via) {
+    if tab == BottomTab::Autoroute && split::shows(s, View::Board) {
+        split::focus(s, View::Board);
+    }
     if !tabs_of(s.ui.view).contains(&tab) {
-        s.say(Kind::Refusal { near: None }, tab.label(), format!("{} is not available in this editor.", tab.label()));
+        let detail = if tab == BottomTab::Autoroute { "Autoroute works on the board.".to_owned() } else { format!("{} is not available in this editor.", tab.label()) };
+        s.say(Kind::Refusal { near: None }, tab.label(), detail);
         return;
     }
     let window = s.ui.window_size;
@@ -495,7 +526,7 @@ pub fn open_tab(s: &mut State, tab: BottomTab, via: Via) {
     let layout = layout_mut(s);
     layout.tab = tab;
     layout.bottom = true;
-    let to = resolve(&s.ui.docks[kind_of(s.ui.view)], window, rail, want_of(s), content_of(s, s.ui.view), false);
+    let to = resolve(layout_of(s), window, rail, want_of(s), content_of(s, s.ui.view), false, min_canvas_w(s));
     drive(s, from, to, via);
     reflect(s);
     save(s);
@@ -506,7 +537,7 @@ pub fn toggle_tab(s: &mut State, tab: BottomTab, via: Via) -> bool {
         s.say(Kind::Refusal { near: None }, tab.label(), format!("{} is not available in this editor.", tab.label()));
         return false;
     }
-    let layout = &s.ui.docks[kind_of(s.ui.view)];
+    let layout = layout_of(s);
     if layout.bottom && layout.tab == tab {
         toggle(s, Side::Bottom, via);
         false
@@ -521,7 +552,7 @@ pub fn toggle_focus(s: &mut State, via: Via) {
     let rail = rail_of(s);
     let from = resolved(s, window, rail);
     s.ui.panels = !s.ui.panels;
-    let to = resolve(&s.ui.docks[kind_of(s.ui.view)], window, rail, want_of(s), content_of(s, s.ui.view), !s.ui.panels);
+    let to = resolve(layout_of(s), window, rail, want_of(s), content_of(s, s.ui.view), !s.ui.panels, min_canvas_w(s));
     drive(s, from, to, via);
 }
 
@@ -532,13 +563,14 @@ pub fn load(s: &mut State, dir: &Path) {
             s.ui.docks[kind] = Layout::from_value(value, kind);
         }
     }
+    s.workspace.split_dock = section.get("split").filter(|v| v.is_object()).map(|v| Layout::from_value(v, 0));
     reflect(s);
 }
 
 pub fn save(s: &State) {
     let Some(dir) = kelvin_engine::project::user_settings_dir().filter(|_| !crate::dialogs::session_only()) else { return };
-    let kind = kind_of(s.ui.view);
-    crate::update_notice::remember_in(&dir, "docks", kind_name(kind), s.ui.docks[kind].to_value());
+    let key = if split::stored_both(s) { "split" } else { kind_name(kind_of(s.ui.view)) };
+    crate::update_notice::remember_in(&dir, "docks", key, layout_of(s).to_value());
 }
 
 fn set_width(s: &mut State, side: Side, value: f32, max_bottom: f32) {
@@ -827,7 +859,7 @@ pub fn bottom(s: &State, frame: &Frame) -> Option<El> {
         return None;
     }
     let c = &s.theme.c;
-    let layout = &s.ui.docks[kind_of(s.ui.view)];
+    let layout = layout_of(s);
     let active = if tabs.contains(&layout.tab) { layout.tab } else { tabs[0] };
     let mut header = row().key("bottom-dock-header").h(space::HEADER_H).pl(16.0).pr(8.0).gap(crate::theme::step::S4 + crate::theme::step::HALF).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.rule);
     for tab in tabs.iter().copied() {

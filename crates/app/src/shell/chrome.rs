@@ -259,14 +259,17 @@ pub fn icon_button(c: &Colors, key: String, glyph: &'static Icon, size: f32, act
     glyph_button(c, key, glyph, size, 16.0, active)
 }
 
+pub(super) const TOOL_CHIP_MAX: f32 = 144.0;
+
 pub fn tool_chip(c: &Colors, key: String, name: &str) -> El {
     row().key(key)
+        .max_w(TOOL_CHIP_MAX)
         .h(24.0)
         .px(space::ROW_PAD)
         .items_center()
         .radius(radius::CHIP)
         .fill(c.active)
-        .child(Cut::Tail.text(ellipsis(name)).font(ty::LABEL_STRONG).color(c.ink).max_lines(1))
+        .child(Cut::Tail.text(ellipsis(name)).font(ty::LABEL_STRONG).color(c.ink).max_lines(1).shrink().min_w(0.0))
 }
 
 fn glyph_button(c: &Colors, key: String, glyph: &'static Icon, size: f32, glyph_size: f32, active: bool) -> El {
