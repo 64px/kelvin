@@ -45,6 +45,7 @@ use super::drc::cache::{biggest_clearance_value, max_clearance_value};
 use super::drc::engine::DrcEngine;
 use super::drc::geometry::{zone_bbox, zone_outline_poly_set, Courtyard};
 use super::expr::item::ItemId;
+use super::expr::memo::FunctionMemo;
 use super::expr::ExprBoard;
 use super::layer::{Lset, PcbLayerId, EDGE_CUTS, MARGIN};
 use super::net_settings::NetSettings;
@@ -254,6 +255,7 @@ struct FillState {
     pre_hatch_solid_fill: HashMap<FillKey, ShapePolySet>,
     refill_results: HashMap<FillKey, (u128, ShapePolySet)>,
     refused: Mutex<BTreeSet<usize>>,
+    rule_memo: FunctionMemo,
 }
 
 #[derive(Default)]
@@ -528,7 +530,7 @@ fn first_pass(board: &Board, rules: &FillRules, connectivity: &ConnectivityData,
     let live = LiveFills { index, slots: (0..order.len()).map(|_| OnceLock::new()).collect() };
     let caches: Vec<Mutex<FillCaches>> = (0..order.len()).map(|_| Mutex::default()).collect();
     stages.next("worker");
-    let worker = Worker::new(board, rules, connectivity, parts);
+    let mut worker = Worker::new(board, rules, connectivity, parts);
     stages.next("board_index");
     let index = BoardIndex::new(board, &worker);
     stages.next("jobs");
@@ -559,6 +561,7 @@ fn first_pass(board: &Board, rules: &FillRules, connectivity: &ConnectivityData,
     if cancelled(rules) {
         return None;
     }
+    state.rule_memo = std::mem::take(&mut worker.expr.memo);
     let mut results = Vec::new();
     for ((key, slot), item_caches) in order.iter().zip(live.slots).zip(caches) {
         state.fills.insert(*key, slot.into_inner().unwrap_or_default());
@@ -919,6 +922,7 @@ impl Refill<'_> {
         for &(_, layer) in items {
             snapshot_layers.set(layer);
         }
+        let rule_memo = std::mem::take(&mut self.state.rule_memo);
         let connectivity: &ConnectivityData = self.connectivity;
         let board: &Board = self.board;
         let state: &FillState = self.state;
@@ -937,7 +941,8 @@ impl Refill<'_> {
             }
         }
         let iterative = self.rules.iterative_refill;
-        let worker = Worker::new(board, self.rules, connectivity, self.parts);
+        let mut worker = Worker::new(board, self.rules, connectivity, self.parts);
+        worker.expr.memo = rule_memo;
         let context = op_trace::context();
         let refilled: Vec<Option<Refilled>> = items
             .par_iter()
@@ -952,8 +957,10 @@ impl Refill<'_> {
                 refilled
             })
             .collect();
+        let rule_memo = std::mem::take(&mut worker.expr.memo);
         drop(worker);
         drop(zones);
+        self.state.rule_memo = rule_memo;
         for (&(z, layer), refilled) in items.iter().zip(refilled) {
             let Some(refilled) = refilled else { continue };
             if let Some(cached) = refilled.cache {
