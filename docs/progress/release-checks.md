@@ -21,6 +21,8 @@ No release run has started. Record the date, release commit, command, exit statu
 
 ## Owner results
 
+There are 27 checks. G11 needs 21 results including the five-person study. G9 requires a working window on all three platforms. G12 needs the quiet-machine measurements in row 23. G5 uses row 27 to account for hardware exceptions.
+
 Use the [L2 checklist](../plans/2026-12-09-release/L2-human-and-real-machine-checks.md#work-in-order) for the steps. Record the date, machine and build hash from `kelvin --version` for each run. A blank result means the check is pending.
 
 Record **pass** with evidence, **fail** with the symptom and finding ID, or **cannot run** with a reason for the release notes. G11 requires a pass or a documented failure in the notes for rows 1 through 14 and 16 through 21. Row 22 must pass. G9 also requires rows 1, 16 and 21 to pass.

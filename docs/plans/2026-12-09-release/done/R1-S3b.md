@@ -36,4 +36,5 @@ d3b22d5c5 separates checkpoint cuts per net and consecutive observations of a ne
 55285935c Sonde whole. Two cuts, both same-layer track repair candidates on GND. No checkpoint cuts or repeat observations. 7 verification calls and 21 refills, unchanged. Repair attribution 0.646 s. No distinct-cut inference from raw totals.
 
 13 Dec, fb9e7544e. Shared Windows perf, four threads. At Stop after 0.5, 2 and 5 s, OnAir returned in 78.660, 68.984 and 84.247 ms. CM5 took 102.074, 120.187 and 75.026 ms. Each board retained 0, 1 and 8 routed connections respectively. KiCad found no new DRC errors on any retained board. Zero overclaims.
-See studio/route/stop-fb9e7544e.jsonl. Binary d171ed9cf8e6 matches 4b4c4e4a3, with unchanged engine and harness. The quiet comparison, including first copper, remains open.
+See studio/route/stop-fb9e7544e.jsonl. Binary d171ed9cf8e6 matches 4b4c4e4a3, with unchanged engine and harness. The quiet comparison remains open.
+Shared Windows first_copper_s on whole boards. PIC at 342c96889 took 0.087 and 0.059 s, StickHub at 2576fd207 took 0.352 s. No new KiCad DRC in any row. See studio/route/pin-boards/pic.jsonl and studio/route/stick-optimized.jsonl. These are separate runs on different builds.

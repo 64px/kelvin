@@ -2,6 +2,14 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 13:52 UTC · Release candidate checks
+
+150 of 165 packages have passed their package checks. Twelve more have router code integrated with limits recorded in [router integration](router-integration.md). L2, L3 and conditional A9b remain. Cards 01 to 13 and the retained launch fixes are integrated. The owner prioritized release checks over more speed tuning. No threshold changed. No paid run has started.
+
+- S1c at e51180bb0 returned 11/32 on Thor after the control timed out with 4/32. KiCad found no new errors. The 21 remaining connections are reported open. The matching workspace and 11 source checks passed, with 26 focused tests passing and two ignored.
+- S3b first verified copper came within 352 ms on the recorded PIC and StickHub runs. These were shared Windows trials.
+- R0d documents preview, return-path and repair limits. Stage A and B sign-off is outstanding. Use [release checks](release-checks.md) for the release verdict.
+
 ## 2026-12-13 13:30 UTC · Router integration
 
 Local release code through 342c96889. The package count stays at 149 verified, 13 partial router packages, L2, L3 and conditional A9b. No paid campaign. Consult [the router record](router-integration.md) and [release gates](release-checks.md). Raw logs live under ~/kelvin-build/release-exec/studio.
@@ -829,10 +837,10 @@ The table distinguishes work still to start (`todo`), work under verification (`
 | R1-S1a | R-2 | Sonnet | M | 4 | merged | R-2 3 | done/R1-S1a.md |
 | R1-gate | R-2 | Ember | S | 4 | merged | R-2 2 | done/R1-gate.md |
 | R1-S1b | R-2 | Sonnet | M | 5 | merged | R-2 4 | done/R1-S1b.md |
-| R1-S1c | R-2 | Sonnet | L | 6 | partial | Router 13 Dec | done/R1-S1c.md. Rule-area sizing and bans. Byte0 6/9 twice. Jetson 6/8 and VME DDR4 7/22. Thor timed out at 4/32, below the previous 10. |
+| R1-S1c | R-2 | Sonnet | L | 6 | merged | Router 13 Dec | done/R1-S1c.md. Byte0 6/9 twice, Jetson 6/8, VME DDR4 7/22 and Thor 11/32. No new KiCad errors. |
 | R1-S3a | R-2 | Sonnet | M | 7 | partial | Router 13 Dec | done/R1-S3a.md. Stamp cache and area invalidation. Full comparison and speed pending. |
 | R1-S4a | R-2 | Sonnet | L | 7 | partial | Router 13 Dec | done/R1-S4a.md. 134 development mismatches. Accuracy and independent review pending. |
-| R1-S3b | R-2 | Sonnet | M | 8 | partial | Router 13 Dec | done/R1-S3b.md. Six Stop rows in 69 to 120 ms with clean DRC. Quiet controls pending. |
+| R1-S3b | R-2 | Sonnet | M | 8 | partial | Router 13 Dec | done/R1-S3b.md. Six stops in 69 to 120 ms with clean DRC. First verified copper on PIC in 59 to 87 ms and StickHub in 352 ms. Shared PC. |
 | R1-S4b | R-2 | Ember | M | 8 | partial | Router 13 Dec | done/R1-S4b.md. Overrides and clearance checks. Real-board classification gates open. |
 | R1-S3c | R-2 | Sonnet | M | 9 | partial | Router 13 Dec | done/R1-S3c.md. Local checks matched 200 of 200 comparisons. Area and refill trials remain. |
 | R1-X1 | R-2 | Sonnet | S | 9 | partial | Router 13 Dec | done/R1-X1.md. Keep production placement. Pair-only trial deferred to stage C. Quiet controls pending. |

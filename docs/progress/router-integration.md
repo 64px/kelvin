@@ -142,3 +142,15 @@ The three whole boards and two partial power rows at 342c96889 had identical inp
 With the same project digest 591ece2f81 and the 900 s limit, fdc4fb32e produced no result within the 60 s grace period. At 1398de87e the runner requested Finish at the deadline. It returned four connections in 902.672 s. KiCad counted 28 still open and no added errors. No existing copper changed. The older 10/32 result remains out of reach on this run.
 
 An extra check of retained copper before a late retry at 599ffbd32 yielded the same file hash 42fd15c7263b in 903.567 s. Excluded that experiment. See `cap-release/thor.jsonl`, `thor-finish.jsonl` and `thor-retain.jsonl`. All three runs count as timeouts.
+
+### Checked results before the deadline
+
+At e51180bb0 the router compares the duration of the previous pass with the time left. If another pass is unlikely to fit, it rejects the offending connections and checks the remaining copper again. Unbounded jobs still retry. The comparison depends on machine load.
+
+On the same Thor project and arguments as 1398de87e, the optimized Windows run finished in 771.292 s under the 900 s limit. KiCad found 21 open connections out of 32, down from 28, and the same three pre-existing courtyard overlaps. No new DRC codes or errors, changes to existing copper or false completion claims. The saved file hash starts with c32261f97855. This is one run. See `studio/route/cap-release/thor-budget.jsonl` and `studio/pc-thor-budget.log`.
+
+The matching source tree 1c4c2a5ca052 passed 26 focused tests with two ignored, the workspace check and eleven source checks. See `studio/pc-pass-budget.log`. S1c meets its connection and design-rule criteria across the recorded builds. The speed targets and full stage gates remain separate.
+
+### Scope for 0.2.0
+
+On 13 December the owner prioritized finishing the release over further speed tuning. Keep the original measurements and thresholds for comparison. Defer speed optimization and quiet speed comparisons on S3a, S3b, S3c and X1. G12 still needs substantiated public figures. No claim of Stage A or B sign-off. Keep checks for loss of copper, rule regressions, incorrect completion, false hard constraints, inconsistent reruns and broken Undo. Keep the remaining routing limitations visible in the release notes and guide.
