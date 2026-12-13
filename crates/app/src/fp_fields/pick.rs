@@ -5,7 +5,7 @@ use crate::shell::chrome::Cut;
 use kelvin_engine::pcb::layer::Lset;
 use std::borrow::Cow;
 
-use rune::{Color, Cursor, El, GrowthSpec, Key, KeyEvent, TextEdit, Tx, col, el, row};
+use rune::{Color, Cursor, El, GrowthSpec, Key, KeyEvent, TextEdit, Tx, col, el, row, text};
 
 use super::{FpFields, LAYER, ORIENTATION, cell_key, table};
 use crate::shell::{LayerId, State};

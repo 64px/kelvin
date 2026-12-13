@@ -188,7 +188,7 @@ impl State {
         let gerber = self.preferences.as_ref().map_or(&self.gerbview.settings, |p| &p.gerbview.values);
         let classic = gerber.base.params.appearance_color_theme == "_builtin_classic";
         let colors = (classic != (self.gerbview.settings.base.params.appearance_color_theme == "_builtin_classic"))
-            .then(|| crate::gerbview::shown_theme(classic, self.ui.layer_colors, self.theme.c.appearance, self.ui.user_theme.as_deref()));
+            .then(|| crate::shell::gerbview::shown_theme(classic, self.ui.layer_colors, self.theme.c.appearance, self.ui.user_theme.as_deref()));
         let gerber = crate::shell::layers_panel::colors::valid_gerber_layers()
             .map(|layer| (layer, gerber_layer_name(layer), colors.as_ref().and_then(|theme| theme.get(&layer)).cloned().unwrap_or_else(|| self.gerbview.theme_color(layer)))).collect();
         let footprint_theme = self.footprint_theme_chosen().map_or_else(|| self.footprint_palette().board(self.theme.c.appearance).theme(), |theme| (*theme).clone());

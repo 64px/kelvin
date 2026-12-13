@@ -44,8 +44,10 @@ pub fn start(s: &mut State) {
     s.tools.select.cancel();
     let Some(engine) = &s.engine else { return };
     let Some((_, board)) = &engine.design().board else { return };
-    let settings = kelvin_engine::pcb::net_settings::NetSettings::load(engine.project.as_ref().map(|p| &p.file), &board.legacy);
-    let gap = settings.default_net_class.clearance.get().max(board.design.min_clearance);
+    let project = engine.project.as_ref().map(|p| &p.file);
+    let settings = kelvin_engine::pcb::net_settings::NetSettings::load(project, &board.legacy);
+    let design = kelvin_engine::pcb::design_settings::BoardDesignSettings::load(project, board);
+    let gap = settings.default_net_class.clearance.get().max(design.min_clearance);
     s.tools.active = Some(Active::MicrowaveLine(Line { gap, ..Line::default() }));
 }
 
@@ -112,7 +114,7 @@ fn finish(s: &mut State) {
     super::super::palette::open_form(s, COMMAND);
     if let Some(form) = s.palette.form.as_mut() {
         let point = |p: V2| {
-            let coord = |n| super::super::palette::form::exact_length(i64::from(n), form.units);
+            let coord = |n| super::super::model::field_length(i64::from(n), form.units);
             format!("{}, {}", coord(p.x), coord(p.y))
         };
         let (from, to) = (point(origin), point(end));

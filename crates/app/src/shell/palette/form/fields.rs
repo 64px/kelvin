@@ -28,6 +28,7 @@ pub(super) fn paper_list(field: &Field, index: usize, chosen: Option<usize>, c: 
     let count = field.choices().len();
     let half = count.div_ceil(2);
     let item = |i: usize| {
+        let value = &field.choices()[i];
         let label = super::super::form_names::choice(field, i, value);
         let (name, dims) = label.split_once(" (").map_or((label.as_str(), ""), |(name, dims)| (name, dims.trim_end_matches(')')));
         let on = chosen == Some(i);

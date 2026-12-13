@@ -283,9 +283,6 @@ fn title(s: &State, sel: &Selection, c: &Colors) -> El {
                 .shrink()
                 .child(row().gap(8.0).items_center().child(Cut::Middle.text(super::net_name::display_net(&sel.reference)).font(ty::BODY_STRONG).color(c.ink)).child(text(sel.kind.clone()).font(ty::LABEL).color(c.ink_muted)))
                 .children((!sel.value.is_empty()).then(|| Cut::Middle.text(sel.value.clone()).font(ty::LABEL).color(c.ink_muted))),
-        )
-        .child(spacer())
-        .child(
             icon_button(c, "inspector-hide".into(), &icons::PANEL_HIDE, space::ROW_H, false)
                 .label("Hide Inspector")
                 .help("Hide Inspector")
