@@ -192,11 +192,11 @@ fn demo_boundary_directory_aliases_and_project_links_copy_only_the_real_project(
     #[cfg(unix)]
     std::os::unix::fs::symlink(&project, &link).unwrap();
     #[cfg(windows)]
-    if let Err(error) = std::os::windows::fs::symlink_file(&project, &link) {
-        assert_eq!(error.raw_os_error(), Some(1314), "{error}");
-        eprintln!("File symlink unavailable (1314). Directory junction tested.");
-        return;
-    }
+    let link = match std::os::windows::fs::symlink_file(&project, &link) {
+        Ok(()) => link,
+        Err(error) if error.raw_os_error() == Some(1314) => alias.join("source.kicad_pro"),
+        Err(error) => panic!("could not create the demo link: {error}"),
+    };
     open(&mut s, &link, false);
     let copied = s.manager.project().unwrap();
     assert!(super::demo::is_copy(copied));
