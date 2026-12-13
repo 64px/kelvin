@@ -34,6 +34,52 @@ pub fn scene(s: &mut State, kind: &str) {
     match kind {
         "idle" => {}
         "selected" => scene_selected(s),
+        "autoroute-intent" | "autoroute-read-collapsed" | "autoroute-intent-changed" | "autoroute-hv-banner" => {
+            s.tools.active = None;
+            if kind == "autoroute-hv-banner" {
+                route_fixture(s, true);
+            } else {
+                delete_open_tracks(s, 3);
+            }
+            s.set_selection(Default::default());
+            super::super::autoroute_panel::open(s);
+            wait_plan(s);
+            let a = &mut s.tools.autoroute;
+            a.options.intent.expanded = Some(kind != "autoroute-read-collapsed");
+            if kind == "autoroute-intent-changed" {
+                let name = a.found().unwrap()["intent"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|e| e["role"] != "signal")
+                    .unwrap()["net"]
+                    .as_str()
+                    .unwrap()
+                    .to_owned();
+                a.options.intent.set(&name, "protect", json!(true));
+                a.options.intent.editing = Some(name);
+            }
+        }
+        "autoroute-repair-toast" => {
+            s.tools.active = None;
+            let id = s
+                .engine
+                .as_ref()
+                .unwrap()
+                .design()
+                .pcb()
+                .footprints
+                .iter()
+                .find(|fp| fp.reference() == "U5")
+                .unwrap()
+                .uuid;
+            s.engine_apply(Call {
+                command: "item.move".into(),
+                args: json!({"ids":[id.to_string()],"dx":500000,"dy":0}),
+            })
+            .unwrap();
+        }
+        "autoroute-running-preview" | "autoroute-review-fix" | "autoroute-keep-area" => scene_autoroute_review(s, kind),
         "autoroute" => scene_autoroute(s),
         "autoroute-running" => scene_autoroute_running(s, Phase::Routing, false),
         "autoroute-checking" => scene_autoroute_running(s, Phase::Checking, false),
@@ -180,7 +226,7 @@ fn scene_autoroute_setup(s: &mut State, kind: &str) {
     }
 }
 
-fn delete_open_tracks(s: &mut State, nets_wanted: usize) {
+pub(super) fn delete_open_tracks(s: &mut State, nets_wanted: usize) {
     let mut tracks: Vec<(Kiid, i32)> = Vec::new();
     for track in &s.engine.as_ref().unwrap().design().pcb().tracks {
         if let BoardTrack::Track(track) = track
@@ -230,6 +276,11 @@ fn scene_autoroute_review(s: &mut State, kind: &str) {
     s.tools.active = None;
     delete_open_tracks(s, 3);
     let args = match kind {
+        "autoroute-review-fix" => {
+            route_fixture(s, false);
+            s.canvases[crate::shell::BOARD].jump_to(([105_000_000., 100_000_000.], 0.00005));
+            json!({"nets":["A"],"vias":false,"variants":false,"intent":false})
+        }
         "autoroute-review-open" => {
             scene_open_board(s);
             s.ui.docks[crate::shell::dock::kind_of(super::super::super::View::Board)].bottom_h = 392.0;
@@ -242,7 +293,7 @@ fn scene_autoroute_review(s: &mut State, kind: &str) {
     s.ui.toasts.clear();
     let input = s.engine.as_ref().unwrap().autoroute_input(&args).unwrap();
     let pairs = super::super::autoroute_panel::pairs_of(&input.describe().unwrap());
-    let job = kelvin_engine::core::job::Job::default();
+    let job = std::sync::Arc::new(kelvin_engine::core::job::Job::default());
     job.freeze_elapsed(std::time::Duration::from_millis(4200));
     let done = if kind == "autoroute-review-stopped" {
         std::thread::scope(|scope| {
@@ -259,12 +310,54 @@ fn scene_autoroute_review(s: &mut State, kind: &str) {
     } else {
         input.run(&job)
     }.unwrap();
+    if kind == "autoroute-running-preview" {
+        let checkpoint = job.latest().expect("router published a checked prefix");
+        job.begin_phase(Phase::Routing, done.output()["connections"].as_u64().unwrap() as usize);
+        for _ in 0..checkpoint.routed {
+            job.step();
+        }
+        s.tools.autoroute_run = Some(super::AutorouteRun::shown(job));
+        take_autoroute(s);
+        let frame = s.tools.autoroute_run.as_ref().unwrap().preview.as_ref().unwrap().2.frame;
+        crate::shell::dock::open_tab(s, crate::shell::dock::BottomTab::Autoroute, crate::shell::dock::Via::Key);
+        frame_routes(s, frame);
+        return;
+    }
     super::super::autoroute_review::store(s, done, pairs);
+    if kind == "autoroute-keep-area" {
+        let (area, _) = two_route_box(s);
+        frame_routes(s, area);
+        super::super::autoroute_keep::select(s, area.origin(), area.end());
+    }
     if kind == "autoroute-review-open"
         && let Some(first) = s.tools.autoroute.review.as_ref().and_then(|review| review.ticked.first().cloned())
     {
         s.tools.autoroute.review.as_mut().unwrap().ticked.remove(&first);
     }
+}
+
+fn frame_routes(s: &mut State, area: kelvin_engine::geom::box2::Box2I) {
+    let centre = area.centre();
+    let span = area.width().max(area.height()).max(8_000_000) as f64;
+    s.canvases[crate::shell::BOARD].jump_to(([centre.x.into(), centre.y.into()], 390. / span));
+}
+
+pub(super) fn two_route_box(s: &State) -> (kelvin_engine::geom::box2::Box2I, std::collections::BTreeSet<String>) {
+    let entries = s.tools.autoroute.review.as_ref().unwrap().done.entries();
+    let frames: Vec<_> = entries
+        .iter()
+        .map(|e| super::super::autoroute_review::piece(String::new(), &e.changes).frame)
+        .collect();
+    for (i, first) in frames.iter().enumerate() {
+        for (j, second) in frames.iter().enumerate().skip(i + 1) {
+            let mut area = first.inflated_by(300_000);
+            area.merge(&second.inflated_by(300_000));
+            if frames.iter().filter(|frame| area.contains_box(frame)).count() == 2 {
+                return (area, [entries[i].net_name.clone(), entries[j].net_name.clone()].into());
+            }
+        }
+    }
+    panic!("No box encloses exactly two routes")
 }
 
 fn scene_selected(s: &mut State) {
@@ -367,4 +460,40 @@ pub fn settings_scene(s: &mut State, mode: &str) {
 pub fn pair_dimensions_scene(s: &mut State) {
     s.ui.view = super::super::super::View::Board;
     open_pair_dimensions(s);
+}
+
+pub(super) fn route_fixture(s: &mut State, voltage: bool) {
+    let root = std::env::temp_dir().join(format!("route-scene-{}-{voltage}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+    let project = root.join("b.kicad_pro");
+    let path = root.join("b.kicad_pcb");
+    if voltage {
+        let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../xtask/fixtures/router/synth_hv_creepage");
+        std::fs::copy(source.with_extension("kicad_pro"), &project).unwrap();
+        std::fs::copy(source.with_extension("kicad_pcb"), &path).unwrap();
+    } else {
+        std::fs::write(&project, r#"{"meta":{"filename":"b.kicad_pro","version":3},"board":{"design_settings":{"rules":{"min_track_width":0.15}}},"net_settings":{"classes":[{"name":"Default","clearance":0.125,"track_width":0.25,"via_diameter":0.8,"via_drill":0.4,"priority":2147483647}],"meta":{"version":4}}}"#).unwrap();
+        let mut board = kelvin_engine::pcb::write_board(&kelvin_engine::pcb::board::Board::default());
+        board.truncate(board.rfind(')').unwrap());
+        board.push_str(r#"(gr_rect (start 97 95) (end 113 105) (stroke (width 0.05) (type default)) (fill no) (layer "Edge.Cuts") (uuid "eeeeeeee-0003-4000-8000-000000000001"))"#);
+        for (i, (x, y, h, net)) in [
+            (100., 100., 1., "A"),
+            (110., 100., 1., "A"),
+            (105., 97.38625, 4.7725, "WALL"),
+            (105., 102.61375, 4.7725, "WALL"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            board.push_str(&format!(r#"(footprint "P" (layer "F.Cu") (uuid "eeeeeeee-0001-4000-8000-{i:012}") (at {x} {y})
+                (property "Reference" "TP{i}" (at 0 -2 0) (layer "F.Fab") (uuid "eeeeeeee-0004-4000-8000-{i:012}") (effects (font (size 1 1) (thickness 0.15))))
+                (pad "1" smd rect (at 0 0) (size 1 {h}) (layers "F.Cu") (net "{net}") (uuid "eeeeeeee-0002-4000-8000-{i:012}")))"#));
+        }
+        board.push(')');
+        std::fs::write(&path, board).unwrap();
+    }
+    s.install(crate::shell::open::open(&project, s.look(), None).unwrap());
+    s.ui.view = crate::shell::View::Board;
+    s.tools.active = None;
+    s.ui.docks[crate::shell::dock::kind_of(crate::shell::View::Board)].bottom_h = 392.;
 }

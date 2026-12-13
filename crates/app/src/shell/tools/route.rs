@@ -475,6 +475,14 @@ pub fn action(s: &mut State, a: Action) -> bool {
             break_track(s);
             return true;
         }
+        Action::RepairMoved => {
+            super::autoroute_repair::start(s);
+            return true;
+        }
+        Action::KeepRouteArea if super::autoroute_review::open(s) => {
+            super::autoroute_keep::arm(s);
+            return true;
+        }
         Action::KeepRoutes if super::autoroute_review::open(s) => {
             super::autoroute_review::keep(s);
             return true;

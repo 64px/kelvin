@@ -17,6 +17,8 @@ use crate::shell::feedback::Kind;
 pub struct AutorouteRun {
     pub(in crate::shell::tools) job: Arc<Job>,
     pairs: Vec<(String, String)>,
+    pub(in crate::shell::tools) preview: Option<(usize, std::time::Instant, crate::shell::ghost_diff::Piece)>,
+    pub(in crate::shell::tools) args: Value,
     result: Receiver<Result<Autorouted, String>>,
     finished: Arc<AtomicBool>,
 }
@@ -25,11 +27,18 @@ impl AutorouteRun {
     pub(super) fn shown(job: Arc<Job>) -> AutorouteRun {
         let (send, result) = channel();
         std::mem::forget(send);
-        AutorouteRun { job, pairs: Vec::new(), result, finished: Arc::default() }
+        AutorouteRun {
+            job,
+            preview: None,
+            args: json!({}),
+            pairs: Vec::new(),
+            result,
+            finished: Arc::default(),
+        }
     }
 
     pub(in crate::shell::tools) fn spawned(job: Arc<Job>, pairs: Vec<(String, String)>, result: Receiver<Result<Autorouted, String>>, finished: Arc<AtomicBool>) -> AutorouteRun {
-        AutorouteRun { job, pairs, result, finished }
+        AutorouteRun { job, preview:None, args:json!({}), pairs, result, finished }
     }
 
     pub(in crate::shell::tools) fn ready(&self) -> bool {
@@ -60,7 +69,18 @@ pub fn take(s: &mut State) -> bool {
     if s.away.is_some() || s.tools.active.is_some() || !s.tools.select.at_rest() || s.engine.as_ref().is_none_or(|engine| engine.drafting()) {
         return false;
     }
-    let Some(run) = &s.tools.autoroute_run else { return false };
+    let Some(run) = &mut s.tools.autoroute_run else { return false };
+    if run.job.discarded() {
+        run.preview = None;
+    } else if let Some(checkpoint) = run.job.latest()
+        && run
+            .preview
+            .as_ref()
+            .is_none_or(|(len, at, _)| *len != checkpoint.clean_len && at.elapsed().as_millis() >= 500)
+    {
+        let piece = super::super::autoroute_review::piece(String::new(), &checkpoint.changes);
+        run.preview = Some((checkpoint.clean_len, std::time::Instant::now(), piece));
+    }
     let done = match run.result.try_recv() {
         Ok(done) => done,
         Err(TryRecvError::Empty) => return false,
@@ -74,7 +94,9 @@ pub fn take(s: &mut State) -> bool {
     match done {
         Ok(done) => {
             let routed = done.output()["routed"].as_u64().unwrap_or(0);
-            if s.tools.autoroute.options.preview && routed > 0 {
+            if let Some(reference) = run.args["moved"][0].as_str() {
+                super::super::autoroute_repair::finish(s, done, reference);
+            } else if s.tools.autoroute.options.preview && (routed > 0 || done.output()["failed"].as_array().is_some_and(|v| !v.is_empty())) {
                 super::super::autoroute_review::store(s, done, run.pairs);
             } else if s.engine.as_mut().is_some_and(|engine| engine.hand_over_autorouted(done)) {
                 if s.tools.autoroute.options.preview {
@@ -511,5 +533,139 @@ mod tests {
         assert!(s.tools.autoroute.review.is_none(), "the review does not survive into the next project");
         let drawing = s.engine.as_ref().unwrap().design().pcb().drawings[0].uuid();
         s.engine_apply(Call { command: "board_item.delete".into(), args: json!({ "ids": [drawing.to_string()] }) }).unwrap();
+    }
+    use super::super::super::{autoroute_keep as keep_area, autoroute_panel as panel, autoroute_review as review};
+
+    #[test]
+    fn an_override_in_the_intent_section_is_sent_as_an_intent_override() {
+        let mut s = State::blank();
+        let options = &mut s.tools.autoroute.options;
+        options.intent.set("GPIO", "role", json!("clock"));
+        options.intent.set("GPIO", "protect", json!(true));
+        assert_eq!(
+            options.arguments(&[])["intent_overrides"],
+            json!([{"net":"GPIO","role":"clock","protect":true}])
+        );
+    }
+
+    #[test]
+    fn the_route_button_stays_disabled_until_a_blocking_net_is_answered() {
+        let mut s = State::blank();
+        super::super::scenes::route_fixture(&mut s, true);
+        panel::open(&mut s);
+        wait_found(&mut s);
+        let questions = s.tools.autoroute.found().unwrap()["blocking"].as_array().unwrap().clone();
+        assert!(!questions.is_empty());
+        let input = s.engine.as_ref().unwrap().autoroute_input(&json!({})).unwrap();
+        assert!(matches!(input.run(&Job::default()),Err(error) if error.to_string().contains("confirm_hv")));
+        for question in questions {
+            assert!(!panel::can_route(&s));
+            s.tools
+                .autoroute
+                .options
+                .intent
+                .set(question["net"].as_str().unwrap(), "role", json!("signal"));
+        }
+        assert!(panel::can_route(&s));
+    }
+
+    #[test]
+    fn keep_and_route_the_rest_writes_only_the_kept_part_and_starts_a_run_on_the_others() {
+        use std::collections::BTreeSet;
+        let mut s = State::blank();
+        s.install(open::open(std::path::Path::new(pic_path()), s.look(), None).unwrap());
+        s.ui.view = crate::shell::View::Board;
+        s.waker = Some(Arc::new(|| {}));
+        super::super::scenes::delete_open_tracks(&mut s, 12);
+        let before = s.engine.as_ref().unwrap().design().pcb().clone();
+        panel::open(&mut s);
+        panel::start_run(&mut s);
+        wait_review(&mut s);
+        let (area, kept) = super::super::scenes::two_route_box(&s);
+        let done = &s.tools.autoroute.review.as_ref().unwrap().done;
+        let mut others: BTreeSet<_> = done
+            .entries()
+            .iter()
+            .filter(|e| !kept.contains(&e.net_name))
+            .map(|e| e.net_name.clone())
+            .collect();
+        for key in ["failed", "not_tried"] {
+            others.extend(
+                done.output()[key]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|r| r["net"].as_str().unwrap().to_owned()),
+            );
+        }
+        assert!(!others.is_empty());
+        keep_area::select(&mut s, area.origin(), area.end());
+        keep_area::reroute(&mut s, None);
+        let after = s.engine.as_ref().unwrap().design().pcb();
+        assert!(before.tracks.iter().all(|old| after.tracks.contains(old)));
+        let added: BTreeSet<_> = after
+            .tracks
+            .iter()
+            .filter(|t| !before.tracks.contains(t))
+            .map(|t| after.net_name(t.net()).to_owned())
+            .collect();
+        assert_eq!(added, kept);
+        let args = &s
+            .tools
+            .autoroute_run
+            .as_ref()
+            .unwrap_or_else(|| panic!("{:?}", s.ui.toasts.last().map(|t| &t.detail)))
+            .args;
+        assert_eq!(args["nets"], json!(others));
+        assert_eq!(args["keep_nets"], json!(kept));
+        stop(&mut s);
+        wait(&mut s);
+    }
+
+    #[test]
+    fn a_stale_accept_writes_nothing_and_says_so() {
+        let (mut s, pad) = one_open_connection();
+        s.set_selection(std::iter::once(pad).collect());
+        panel::open(&mut s);
+        panel::start_run(&mut s);
+        wait_review(&mut s);
+        let engine = s.engine.as_mut().unwrap();
+        let id = engine.design().pcb().tracks[0].uuid().to_string();
+        engine
+            .apply_batch(&[Call {
+                command: "board_item.delete".into(),
+                args: json!({"ids":[id]}),
+            }])
+            .unwrap();
+        let before = kelvin_engine::pcb::write_board(engine.design().pcb());
+        review::keep(&mut s);
+        assert_eq!(kelvin_engine::pcb::write_board(s.engine.as_ref().unwrap().design().pcb()), before);
+        assert!(s.ui.toasts.last().unwrap().detail.starts_with("The board changed"));
+    }
+
+    #[test]
+    fn the_repair_toast_is_shown_for_a_moved_part_with_copper_and_not_for_one_without() {
+        let (mut s, _) = one_open_connection();
+        let board = s.engine.as_ref().unwrap().design().pcb();
+        let id = board.footprints.iter().find(|f| f.reference() == "U5").unwrap().uuid;
+        let tracks = board.tracks.iter().map(|t| t.uuid().to_string()).collect::<Vec<_>>();
+        let move_part = || Call {
+            command: "item.move".into(),
+            args: json!({"ids":[id.to_string()],"dx":500000,"dy":0}),
+        };
+        let prompted = |s: &State| {
+            s.ui.toasts
+                .iter()
+                .any(|t| matches!(t.action, Some((_, crate::shell::keymap::Action::RepairMoved))))
+        };
+        s.engine_apply(move_part()).unwrap();
+        assert!(prompted(&s));
+        s.engine_apply(Call {
+            command: "board_item.delete".into(),
+            args: json!({"ids":tracks}),
+        })
+        .unwrap();
+        s.engine_apply(move_part()).unwrap();
+        assert!(!prompted(&s));
     }
 }

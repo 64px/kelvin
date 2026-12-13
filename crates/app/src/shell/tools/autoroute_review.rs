@@ -31,6 +31,8 @@ pub(super) struct AutorouteReview {
     pub(super) pairs: Pairs,
     pub(super) hover: Option<String>,
     finish_at: Option<V2>,
+    pub(super) area: Option<Box2I>,
+    pub(super) drawing: bool,
 }
 
 impl AutorouteReview {
@@ -49,7 +51,15 @@ pub fn open(s: &State) -> bool {
 
 pub(super) fn store(s: &mut State, done: Autorouted, pairs: Pairs) {
     let ticked = done.entries().iter().map(|entry| entry.net_name.clone()).collect();
-    s.tools.autoroute.review = Some(AutorouteReview { done, ticked, pairs, hover: None, finish_at: None });
+    s.tools.autoroute.review = Some(AutorouteReview {
+        done,
+        ticked,
+        pairs,
+        hover: None,
+        finish_at: None,
+        area: None,
+        drawing: false,
+    });
     crate::shell::dock::open_tab(s, crate::shell::dock::BottomTab::Autoroute, crate::shell::dock::Via::Key);
 }
 
@@ -118,6 +128,7 @@ fn row_ticked(review: &AutorouteReview, row: &RouteRow) -> bool {
 
 fn toggle_row(s: &mut State, names: Vec<String>) {
     let Some(review) = s.tools.autoroute.review.as_mut() else { return };
+    review.area = None;
     if names.iter().all(|name| review.ticked.contains(name)) {
         for name in &names {
             review.ticked.remove(name);
@@ -199,6 +210,7 @@ fn routes_section(s: &State, review: &AutorouteReview) -> El {
             .label(label.to_string())
             .on_press(move |s: &mut State| {
                 if let Some(review) = s.tools.autoroute.review.as_mut() {
+                    review.area = None;
                     for name in &names {
                         if tick {
                             review.ticked.insert(name.clone());
@@ -214,8 +226,12 @@ fn routes_section(s: &State, review: &AutorouteReview) -> El {
     let head = row().h(space::ROW_H).px(space::ROW_PAD).items_center()
         .child(section_heading(c, format!("Routes ({total})")))
         .child(spacer())
-        .children((!review.done.shoved()).then(|| text_button("autoroute-all", "All", names.clone(), true)))
-        .children((!review.done.shoved()).then(|| text_button("autoroute-none", "None", names, false)));
+        .children(
+            (total > 0 && !review.done.shoved())
+                .then(|| button(&s.theme.kit, "autoroute-keep-area", "Keep area…", Weight::Secondary).on_press(super::autoroute_keep::arm)),
+        )
+        .children((total > 0 && !review.done.shoved()).then(|| text_button("autoroute-all", "All", names.clone(), true)))
+        .children((total > 0 && !review.done.shoved()).then(|| text_button("autoroute-none", "None", names, false)));
     col().key("autoroute-routes-section")
         .child(head)
         .child(col().key("autoroute-routes").max_h(space::ROW_H * ROUTES_SHOWN).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).children(list))
@@ -301,6 +317,30 @@ fn not_routed_section(s: &State, review: &AutorouteReview) -> Option<El> {
             let Some(failure) = autoroute_card::failure_of(entry) else { continue };
             let middle = format!("{} to {}", failure.from_name, failure.to_name);
             rows.push(open_row(s, format!("autoroute-not-routed-failed-{index}"), failure.net.clone(), middle, autoroute_card::why(&failure), false, fly_failed, index));
+            if let (Some(gap),Some(need))=(entry["gap_um"].as_f64(),entry["need_um"].as_f64()){
+                let blocker=entry["blocker"].as_str().unwrap_or("The channel");
+                rows.push(text(format!("{blocker} leaves {:.2} mm, needs {:.2} mm",gap/1000.,need/1000.)).px(8.0).font(ty::LABEL).color(s.theme.c.ink_muted).wrap());
+            }
+            if let Some(fix) = entry["fix"].as_str() {
+                rows.push(text(fix.to_string()).px(8.0).font(ty::LABEL).color(s.theme.c.ink_muted).wrap());
+                if !review.done.shoved()
+                    && let Some(width) = fix
+                        .strip_prefix("Allow ")
+                        .and_then(|v| v.split_once(" mm track width"))
+                        .and_then(|(v, _)| v.parse::<f64>().ok())
+                {
+                    let net = failure.net;
+                    rows.push(
+                        button(
+                            &s.theme.kit,
+                            format!("autoroute-width-{index}"),
+                            &format!("Route again with {width:.2} mm"),
+                            Weight::Secondary,
+                        )
+                        .on_press(move |s: &mut State| super::autoroute_keep::reroute(s, Some((net.clone(), width)))),
+                    );
+                }
+            }
         }
     }
     if let Some(entries) = output["skipped"].as_array() {
@@ -413,14 +453,17 @@ pub(super) fn body(s: &State) -> El {
     let rows = route_rows(review);
     let total_rows = rows.len();
     let ticked_rows = rows.iter().filter(|row| row_ticked(review, row)).count();
-    let keep_label = if ticked_rows == 0 {
+    let keep_label = if review.area.is_some() {
+        "Keep and route the rest".into()
+    } else if ticked_rows == 0 {
         "Keep no routes".to_string()
     } else if ticked_rows == total_rows {
         format!("Keep {total_rows} {}", routes_word(total_rows))
     } else {
         format!("Keep {ticked_rows} of {total_rows} routes")
     };
-    let keep_button = button_caps_if(&k, c, "autoroute-keep", &keep_label, s.keymap.caps(Action::KeepRoutes), Weight::Primary, ticked_rows > 0)
+    let caps = if review.area.is_some() { Vec::new() } else { s.keymap.caps(Action::KeepRoutes) };
+    let keep_button = button_caps_if(&k, c, "autoroute-keep", &keep_label, caps, Weight::Primary, ticked_rows > 0)
         .on_press(|s: &mut State| keep(s));
     let discard_button = button(&k, "autoroute-discard", "Discard", Weight::Secondary)
         .help("Discard the preview (mod+backspace)")
@@ -448,6 +491,9 @@ pub(super) fn body(s: &State) -> El {
 pub(super) fn keep(s: &mut State) {
     if s.tools.autoroute.review.as_ref().is_none_or(|review| review.ticked.is_empty()) {
         return;
+    }
+    if s.tools.autoroute.review.as_ref().is_some_and(|r| r.area.is_some()) {
+        return super::autoroute_keep::reroute(s, None);
     }
     let mut review = s.tools.autoroute.review.take().unwrap();
     let (vias, _) = ticked_stats(&review);
@@ -497,8 +543,12 @@ pub(super) fn discard(s: &mut State) {
 }
 
 fn piece_of(entry: &RoutedNet) -> Piece {
+    piece(entry.net_name.clone(), &entry.changes)
+}
+
+pub(super) fn piece(label: String, changes: &[BoardChange]) -> Piece {
     let mut marks: Vec<Mark> = Vec::new();
-    for change in &entry.changes {
+    for change in changes {
         match change {
             BoardChange::Add { item: BoardTrack::Track(track), .. } | BoardChange::Modify(BoardTrack::Track(track)) => {
                 match track.mid {
@@ -536,12 +586,27 @@ fn piece_of(entry: &RoutedNet) -> Piece {
         Mark::Disc { at, .. } => *at,
         _ => V2::new(0, 0),
     });
-    Piece { label: entry.net_name.clone(), footprint: false, anchor, frame, marks }
+    Piece {
+        label,
+        footprint: false,
+        anchor,
+        frame,
+        marks,
+    }
 }
 
 pub(super) fn overlay(s: &State) -> Vec<El> {
     if s.ui.view != View::Board {
         return Vec::new();
+    }
+    if let Some((_, _, piece)) = s.tools.autoroute_run.as_ref().and_then(|run| run.preview.as_ref()) {
+        let c = &s.theme.c;
+        let shape = draw(s, Shape::new(), piece, c.accent.alpha(0.5), c.accent);
+        return vec![
+            canvas(shape)
+                .key("autoroute-running-preview")
+                .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)),
+        ];
     }
     let Some(review) = s.tools.autoroute.review.as_ref() else { return Vec::new() };
     let c = &s.theme.c;
@@ -565,6 +630,23 @@ pub(super) fn overlay(s: &State) -> Vec<El> {
                     shape = shape.line(to_screen(s, a), to_screen(s, b), width, LineCap::Round, c.accent);
                 }
             }
+        }
+    }
+    if let Some(area) = review.area {
+        let corners = [
+            V2::new(area.left(), area.top()),
+            V2::new(area.right(), area.top()),
+            V2::new(area.right(), area.bottom()),
+            V2::new(area.left(), area.bottom()),
+        ];
+        for i in 0..4 {
+            shape = shape.line(
+                to_screen(s, corners[i]),
+                to_screen(s, corners[(i + 1) % 4]),
+                2.0,
+                LineCap::Round,
+                c.ink,
+            );
         }
     }
     for entry in review.entries() {

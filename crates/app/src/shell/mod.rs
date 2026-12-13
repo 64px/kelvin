@@ -1766,6 +1766,7 @@ impl State {
         if let Some(why) = self.board_lock() {
             return Err(why.to_owned());
         }
+        tools::autoroute_repair::prepare(self,calls);
         self.last_added.clear();
         let auto_fill = self.ui.pcbnew.editing_auto_fill_zones && self.ui.view != View::Footprint;
         let sent: Vec<Call> = calls
@@ -1813,6 +1814,7 @@ impl State {
                 let count = applied.diff.removed.len() + applied.diff.modified.len() + applied.diff.added.len();
                 self.last_changed = count;
                 self.refresh_later(applied.diff);
+                tools::autoroute_repair::committed(self);
                 Ok(Some((applied.description, count)))
             }
             Err(error) => Err(self.command_error_words(&error.command, &error.error)),

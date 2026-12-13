@@ -239,9 +239,21 @@ fn progress_view(s: &State, job: &Job) -> El {
     let counted = job.stop() == Stop::Run && job.phase().counts_connections();
     let (title, line) = match job.stop() {
         Stop::Run if job.phase().counts_connections() => (job.label().to_owned(), format!("{done} of {total} connections \u{b7} {clock}")),
-        Stop::Run => (job.label().to_owned(), clock),
+        Stop::Run => (job.label().to_owned(), clock.clone()),
         _ => ("Stopping: checking what is routed".to_string(), "Esc again drops it".to_string()),
     };
+    let line = job.latest().map_or_else(
+        || line.clone(),
+        |checkpoint| {
+            if checkpoint.unfilled {
+                format!("{line} · {} laid, fill pending", checkpoint.routed)
+            } else if counted {
+                format!("{} of {total} routed and checked · {done} laid · {clock}", checkpoint.routed)
+            } else {
+                format!("{line} · {} routed and checked", checkpoint.routed)
+            }
+        },
+    );
     let bar = if counted && total > 0 {
         let fraction = (done as f32 / total as f32).clamp(0.0, 1.0);
         row().h(2.0).mx(space::ROW_PAD).my(4.0)
