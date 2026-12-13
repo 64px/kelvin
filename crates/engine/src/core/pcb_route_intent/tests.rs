@@ -392,3 +392,40 @@ fn local_power_symbol_only_supplies_its_child_sheet_net() {
     assert_eq!(rows[1]["role"], "power");
     assert_eq!(rows[1]["evidence"][0]["source"], "sch_power_symbol");
 }
+
+#[test]
+fn a_capacitor_on_connected_ground_pours_gets_a_local_return_only_when_selected() {
+    use crate::pcb::track::BoardTrack;
+    let ic = part(1, "U1", 100, &[("GND", "power_in"), ("VDD", "power_in")]);
+    let cap = part(2, "C1", 104, &[("VDD", "passive"), ("GND", "passive")]);
+    let supply = part(3, "U2", 115, &[("VDD", "power_out"), ("GND", "power_in")]);
+    let mut items = ic + &cap + &supply + r#"
+    (gr_rect (start 94 93) (end 122 107) (stroke (width 0.05) (type default)) (fill no) (layer "Edge.Cuts") (uuid "eeeeeeee-0000-4000-8000-000000000401"))
+    (footprint "P" (layer "F.Cu") (at 96 103) (uuid "eeeeeeee-0000-4000-8000-000000000402")
+      (pad "1" thru_hole circle (at 0 0) (size 1.6 1.6) (drill 0.8) (layers "*.Cu" "*.Mask") (net "GND") (uuid "eeeeeeee-0000-4000-8000-000000000403")))"#;
+    for (i, side) in ["F", "B"].iter().enumerate() {
+        items.push_str(&format!(r#"(zone (net "GND") (layer "{side}.Cu") (uuid "eeeeeeee-0000-4000-8000-00000000041{i}") (hatch edge 0.5) (connect_pads yes (clearance 0.2)) (min_thickness 0.2) (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.3)) (polygon (pts (xy 94 93) (xy 122 93) (xy 122 107) (xy 94 107))))"#));
+    }
+    for (name, nets, count) in [("rail-only", json!(["VDD"]), 0), ("cap-return", json!(["VDD","GND"]), 1)] {
+        let (mut engine, file) = crate::core::route_critic_tests::on_disk(name, &items, "", "{}");
+        let out = engine.apply_batch(&[call("board.autoroute", json!({"nets":nets}))]).unwrap().output.remove(0);
+        let pcb = engine.design().pcb();
+        let ground = pcb.find_net_by_name("GND").unwrap();
+        let vias: Vec<_> = pcb.tracks.iter().filter_map(|t| match t {
+            BoardTrack::Via(v) if v.net == ground => Some(v.pos),
+            _ => None,
+        }).collect();
+        assert_eq!(vias.len(), count, "{out}");
+        let stubs: Vec<_> = pcb.tracks.iter().filter_map(|t| match t {
+            BoardTrack::Track(t) if t.net == ground => Some(t.width),
+            _ => None,
+        }).collect();
+        assert_eq!(stubs.len(), count, "{out}");
+        assert!(stubs.iter().all(|&width| width >= 300_000), "{stubs:?}");
+        assert!(vias.iter().all(|p| (*p - crate::geom::V2::new(106_000_000,100_000_000)).euclidean_norm() <= 1_500_000));
+        engine.save().unwrap();
+        let issues = crate::core::route_critic_tests::drc(&file);
+        assert_eq!(issues.get("DanglingVia"), None, "{issues:?}");
+        assert_eq!(issues.get("UnconnectedItems"), None, "{issues:?}");
+    }
+}

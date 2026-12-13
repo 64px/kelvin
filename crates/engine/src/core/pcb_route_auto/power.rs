@@ -218,5 +218,8 @@ pub(super) fn finish(
     Ok((kept, short))
 }
 
+mod returns;
+pub(super) use returns::complete;
+
 #[cfg(test)]
 mod tests;
