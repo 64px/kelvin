@@ -150,7 +150,10 @@ pub fn plot_field_text(
         && let FieldOwner::Label(label) = owner
     {
         let hrefs: Vec<String> = ctx.intersheet_ref_pages(label).iter().map(|page| format!("#{page}")).collect();
-        let mut bbox = field_bounding_box(field, text, owner, ctx);
+        let mut bbox = match ctx.intersheet_ref_boxes.get(&(ctx.sheet().screen, label.uuid)) {
+            Some(text_box) => *text_box,
+            None => field_bounding_box(field, text, owner, ctx),
+        };
         bbox.move_by(super::label::schematic_text_offset(label, ctx));
         plotter.hyperlink_menu(bbox, &hrefs);
     }

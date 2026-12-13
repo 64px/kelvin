@@ -165,7 +165,7 @@ impl<'a> PlaceFileExporter<'a> {
             };
             len_ref_text = len_ref_text.max(item.reference.chars().count());
             len_val_text = len_val_text.max(item.value.chars().count());
-            len_pkg_text = len_pkg_text.max(footprint.fpid.item.chars().count());
+            len_pkg_text = len_pkg_text.max(footprint.fpid.item.len());
             list.push(item);
         }
         self.fp_count.set(list.len());

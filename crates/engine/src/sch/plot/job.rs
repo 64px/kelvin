@@ -87,6 +87,7 @@ pub struct SchPlotSession {
     pub sheet_list: Vec<usize>,
     pub earlier_sheet_lists: Vec<Vec<usize>>,
     pub label_text_boxes: BTreeMap<(usize, Kiid), Box2I>,
+    pub intersheet_ref_boxes: BTreeMap<(usize, Kiid), Box2I>,
     pub parsed_symbols: BTreeMap<(usize, usize), Symbol>,
     pub errors: Vec<String>,
 }
@@ -157,6 +158,7 @@ fn session_of(job: &ExportSchPlot, root_file: PathBuf, project: Option<Project>,
     session.page_refs = session.recompute_intersheet_refs();
     session.autoplace_intersheet_refs(&drawing);
     session.label_text_boxes = session.first_label_text_boxes();
+    session.intersheet_ref_boxes = session.first_intersheet_ref_boxes(&job.plot);
     session
 }
 
@@ -293,6 +295,7 @@ fn session_for(job: &ExportSchPlot, root_file: PathBuf, project: Option<Project>
         sheet_list,
         earlier_sheet_lists,
         label_text_boxes: BTreeMap::new(),
+        intersheet_ref_boxes: BTreeMap::new(),
         parsed_symbols: BTreeMap::new(),
         project: project_info,
         environment: project.map_or_else(Environment::from_process, |project| project.environment),
@@ -306,7 +309,7 @@ fn session_for(job: &ExportSchPlot, root_file: PathBuf, project: Option<Project>
     }
 }
 
-fn sheet_list(schematic: &Schematic, plot: &SchPlotLevel) -> Vec<usize> {
+fn unfiltered_sheets(schematic: &Schematic, plot: &SchPlotLevel) -> Vec<usize> {
     let pdf = plot.plot_format == SchPlotFormat::Pdf;
     let all = plot.plot_all || (pdf && !plot.plot_pages.is_empty());
     if !all {
@@ -317,6 +320,11 @@ fn sheet_list(schematic: &Schematic, plot: &SchPlotLevel) -> Vec<usize> {
     if pdf {
         crate::geom::stl_sort::sort_by(&mut list, |&a, &b| compare_hierarchical(schematic, a, b).is_lt());
     }
+    list
+}
+
+fn sheet_list(schematic: &Schematic, plot: &SchPlotLevel) -> Vec<usize> {
+    let mut list = unfiltered_sheets(schematic, plot);
     if !plot.plot_pages.is_empty() {
         list.retain(|&index| plot.plot_pages.contains(&schematic.hierarchy[index].page_number));
     }
@@ -376,6 +384,8 @@ impl SchPlotSession {
             sheet_list: &self.sheet_list,
             earlier_sheet_lists: &self.earlier_sheet_lists,
             label_text_boxes: &self.label_text_boxes,
+            intersheet_ref_boxes: &self.intersheet_ref_boxes,
+            virtual_page_override: None,
             parsed_symbols: &self.parsed_symbols,
         }
     }
@@ -387,6 +397,32 @@ impl SchPlotSession {
             for item in &ctx.screen().items {
                 if let SchItem::Label(label) = item {
                     boxes.entry((ctx.sheet().screen, label.uuid)).or_insert_with(|| label_text_box(label, &label_shown_text(label, &ctx), &ctx));
+                }
+            }
+        }
+        boxes
+    }
+
+    fn first_intersheet_ref_boxes(&self, plot: &SchPlotLevel) -> BTreeMap<(usize, Kiid), Box2I> {
+        let mut boxes = BTreeMap::new();
+        if plot.plot_format != SchPlotFormat::Pdf || (!plot.plot_all && plot.plot_pages.is_empty()) {
+            return boxes;
+        }
+        let all = (!plot.plot_pages.is_empty()).then(|| unfiltered_sheets(&self.schematic, plot));
+        for (index, &sheet) in all.as_ref().unwrap_or(&self.sheet_list).iter().enumerate() {
+            if all.is_some() && !self.sheet_list.contains(&sheet) {
+                continue;
+            }
+            let ctx = PlotContext { virtual_page_override: Some(index + 1), ..self.context(sheet) };
+            for item in &ctx.screen().items {
+                if let SchItem::Label(label) = item
+                    && label.kind == LabelKind::Global
+                    && let Some(field) = label.fields.iter().find(|field| field.id == FieldId::IntersheetRefs)
+                {
+                    boxes.entry((ctx.sheet().screen, label.uuid)).or_insert_with(|| {
+                        let shown = ctx.field_shown_text(field, FieldOwner::Label(label), true, 0);
+                        super::field::field_bounding_box(field, &shown, FieldOwner::Label(label), &ctx)
+                    });
                 }
             }
         }

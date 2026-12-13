@@ -370,7 +370,11 @@ impl Parser<'_> {
                 _ => return Err(self.lx.unexpected()),
             }
         }
-        self.board_mut().design = design;
+        let board = self.board_mut();
+        board.design = design;
+        if !board.design.has_stackup {
+            board.design.stackup = super::board_stackup::build_default_stackup_list(board);
+        }
         Ok(())
     }
 

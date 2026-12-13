@@ -126,8 +126,10 @@ pub fn loaded_from(
         let instances = schematic.screens[root].screen.legacy_symbol_instances.clone();
         update_symbol_instance_data(&mut schematic, &instances);
     }
-    let sheet_instances = schematic.screens[root].screen.legacy_sheet_instances.clone();
-    update_sheet_instance_data(&mut schematic, &sheet_instances);
+    if repair_pages {
+        let sheet_instances = schematic.screens[root].screen.legacy_sheet_instances.clone();
+        update_sheet_instance_data(&mut schematic, &sheet_instances);
+    }
     if version < 20230221 {
         fix_legacy_power_symbol_mismatches(&mut schematic);
     }

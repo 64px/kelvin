@@ -472,7 +472,7 @@ impl PlotContext<'_> {
         let refs = match pages {
             None => "?".to_string(),
             Some(pages) => {
-                let current = self.sheet().virtual_page_number;
+                let current = self.current_virtual_page();
                 let own_page = settings.intersheet_refs_list_own_page;
                 let numbers: Vec<String> =
                     pages.iter().filter(|&&page| own_page || page != current).map(|&page| self.sheet_page(page)).collect();
@@ -576,7 +576,22 @@ impl PlotContext<'_> {
                     token.clear();
                     return true;
                 }
-                title_block_var(&TitleBlock::default(), token, self.project)
+                if title_block_var(&TitleBlock::default(), token, self.project) {
+                    return true;
+                }
+                if token == "#" || token == "##" {
+                    *token = "1".to_string();
+                    return true;
+                }
+                if token == "FILENAME" {
+                    *token = "untitled.kicad_sch".to_string();
+                    return true;
+                }
+                if token == "VARIANTNAME" || token == "VARIANT" {
+                    token.clear();
+                    return true;
+                }
+                project_var(self.project, token)
             };
             text = self.resolve_text(&text, &resolver, 0);
         }

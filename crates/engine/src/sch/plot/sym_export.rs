@@ -67,6 +67,7 @@ struct SymPlot {
     connectivity: Connectivity,
     page_refs: BTreeMap<String, BTreeSet<usize>>,
     label_text_boxes: BTreeMap<(usize, Kiid), Box2I>,
+    intersheet_ref_boxes: BTreeMap<(usize, Kiid), Box2I>,
     parsed_symbols: BTreeMap<(usize, usize), Symbol>,
     opts: SchPlotOpts,
     project: ProjectInfo,
@@ -147,6 +148,7 @@ impl SymPlot {
             connectivity: Connectivity::default(),
             page_refs: BTreeMap::new(),
             label_text_boxes: BTreeMap::new(),
+            intersheet_ref_boxes: BTreeMap::new(),
             parsed_symbols: BTreeMap::new(),
             opts: SchPlotOpts::default(),
             project: ProjectInfo::default(),
@@ -170,6 +172,8 @@ impl SymPlot {
             sheet_list: &self.sheet_list,
             earlier_sheet_lists: &[],
             label_text_boxes: &self.label_text_boxes,
+            intersheet_ref_boxes: &self.intersheet_ref_boxes,
+            virtual_page_override: None,
             parsed_symbols: &self.parsed_symbols,
         }
     }

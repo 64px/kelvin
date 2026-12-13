@@ -333,6 +333,8 @@ pub struct PlotContext<'a> {
     pub sheet_list: &'a [usize],
     pub earlier_sheet_lists: &'a [Vec<usize>],
     pub label_text_boxes: &'a BTreeMap<(usize, Kiid), Box2I>,
+    pub intersheet_ref_boxes: &'a BTreeMap<(usize, Kiid), Box2I>,
+    pub virtual_page_override: Option<usize>,
     pub parsed_symbols: &'a BTreeMap<(usize, usize), Symbol>,
 }
 
@@ -343,6 +345,10 @@ impl PlotContext<'_> {
 
     pub fn screen(&self) -> &Screen {
         &self.schematic.screens[self.sheet().screen].screen
+    }
+
+    pub fn current_virtual_page(&self) -> usize {
+        self.virtual_page_override.unwrap_or(self.sheet().virtual_page_number)
     }
 
     pub fn plotted_label_text_box(&self, label: &Label, shown: &str) -> Box2I {

@@ -258,7 +258,7 @@ impl<'a> GerberJobfileWriter<'a> {
     fn json_material_stackup(&self) -> Json {
         let board = self.board;
         let mut list = Json::array();
-        let (brd_stackup, changed) = synchronize_with_board(&board_stackup(board), board);
+        let (brd_stackup, changed) = synchronize_with_board(&board.design.stackup, board);
         let uptodate = !changed;
         let mut last_copper_layer = F_CU;
         for item in &brd_stackup.items {
