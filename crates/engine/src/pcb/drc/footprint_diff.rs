@@ -361,6 +361,7 @@ pub const COMPARE_INSTANCE_TO_INSTANCE: i32 = 0x02;
 
 pub fn footprint_diff(board: &Board, footprint: &Footprint, library: &Footprint, max_error: i32, compare_flags: i32, report: Option<&mut Vec<String>>) -> Option<bool> {
     let mut temp = library.clone();
+    temp.drawings.retain(|drawing| matches!(drawing, Drawing::Shape(_) | Drawing::Barcode(_)));
     if compare_flags & COMPARE_INSTANCE_TO_INSTANCE == 0 {
         if footprint.is_flipped() != temp.is_flipped() {
             flip_footprint(board, &mut temp);
