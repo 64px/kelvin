@@ -26,8 +26,11 @@ use super::{Active, screen, world};
 
 mod preview;
 mod scenes;
+mod unfold;
 use preview::preview;
 pub use scenes::{scene_unfold, scene_next_unit, scene_drag, scene_drag_collision, scene_sheet_import_staged, scene_image_staged, scene_label_staged, scene_class_label_form, scene_sheet_pin_template, scene_sheet_from_file, scene_sheet_form, scene_sheet_pin, wire_zoom};
+pub use unfold::start_unfold;
+use unfold::unfold_start;
 
 fn staged(s: &mut State, command: &str, args: serde_json::Value) {
     s.engine_call(Call { command: command.into(), args });
@@ -177,7 +180,7 @@ pub struct Draw {
     pins: Vec<(V2, bool)>,
     grid: i32,
     staged: Option<Call>,
-    staged_bounds: Option<Box<(V2, V2)>>,
+    staged_bounds: Option<(V2, V2)>,
     quit_on_draw: bool,
     source_segment: Option<Kiid>,
 }
@@ -395,11 +398,6 @@ impl Draw {
         self.segments[n - 1].0 = second.1 - delta_first;
         self.segments[n - 2].1 = first.0 + delta_second;
     }
-}
-
-fn unfold_start(origin: V2, toward: V2) -> V2 {
-    let delta = toward - origin;
-    V2::new(origin.x + if delta.x < 0 { -BUS_ENTRY } else { BUS_ENTRY }, origin.y + if delta.y < 0 { -BUS_ENTRY } else { BUS_ENTRY })
 }
 
 fn nm(p: V2) -> [i64; 2] {
@@ -971,32 +969,6 @@ pub fn find_bus(s: &State) -> Option<(Kiid, V2)> {
     Some((chosen.uuid, pointer.unwrap_or(chosen.start)))
 }
 
-pub fn start_unfold(s: &mut State, bus: Kiid, member: String, at: V2) {
-    use kelvin_engine::geom::seg::Seg;
-    use kelvin_engine::sch::items::LineLayer;
-    use kelvin_engine::sch::screen::SchItem;
-    if s.ui.view != View::Schematic || s.sheets.is_none() {
-        return;
-    }
-    let origin = {
-        let Some(engine) = s.engine.as_ref() else { return };
-        let design = engine.design();
-        let Some(doc) = sheet_of(s).0.and_then(|name| design.document(&name).ok()) else { return };
-        let line = design.screen(doc).items.iter().find_map(|item| match item {
-            SchItem::Line(line) if line.uuid == bus && line.layer == LineLayer::Bus => Some((line.start, line.end)),
-            _ => None,
-        });
-        let Some((start, end)) = line else { return };
-        Seg::new(start, end).nearest_point(at)
-    };
-    super::take_over(s);
-    let mut tool = Draw::new(Kind::Wire);
-    tool.unfold = Some(Unfold { bus, member, at, origin });
-    tool.cursor = Some((at, false));
-    tool.track(at);
-    s.tools.active = Some(Active::SheetDraw(tool));
-}
-
 pub fn start_block(s: &mut State, block: String, sheet: bool) {
     if sheet {
         start(s, Kind::Sheet);
@@ -1133,7 +1105,7 @@ pub(super) fn show_preview(s: &mut State, call: Call) {
     }).flatten();
     s.canvases[SHEET].scene = built.scene;
     if let Some(d) = draw(s) {
-        d.staged_bounds = bounds.map(Box::new);
+        d.staged_bounds = bounds;
     }
 }
 
@@ -1283,7 +1255,7 @@ pub fn overlay(s: &State, draw: &Draw) -> Vec<El> {
         out.push(draw_marks::value_pill(s, "Text".to_owned(), [centre[0] - 14.0, centre[1] - 9.0]));
     }
     if draw.kind == Kind::Import
-        && let Some(&(lo, hi)) = draw.staged_bounds.as_deref()
+        && let Some(&(lo, hi)) = draw.staged_bounds.as_ref()
     {
         let corners = [lo, V2::new(hi.x, lo.y), hi, V2::new(lo.x, hi.y)].map(|q| screen(s, q)).to_vec();
         let shape = draw_marks::dashed(Shape::new(), &corners, true, draw_marks::PREVIEW_OUTLINE, c.accent);

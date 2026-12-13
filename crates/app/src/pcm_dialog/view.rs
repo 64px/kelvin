@@ -390,7 +390,7 @@ fn manage_panel(p: &Pcm, m: &Manage, c: &Colors) -> El {
         rows = rows.child(
             row().key(format!("pcm-repository-{index}"))
                 .h(ROW_H + 8.0)
-                .px(10.0)
+                .px(crate::theme::step::S2H)
                 .gap(12.0)
                 .items_center()
                 .fill(if selected { c.accent_wash } else { c.accent_wash.alpha(0.0) })

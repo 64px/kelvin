@@ -91,6 +91,7 @@ pub fn reference_image_point_editor(s: &mut State) {
     let image = s.last_added.first().copied();
     set_image_width_60mm(s, &png);
     s.set_selection(image.into_iter().collect());
+    s.ui.toasts.clear();
     let viewport = s.canvases[BOARD].viewport();
     s.canvases[BOARD].jump_to(([93_000_000.0, 52_000_000.0], viewport[0].max(1.0) / 80_000_000.0));
 }
@@ -293,6 +294,17 @@ pub fn nets_scene(s: &mut State) {
     }
 }
 
+pub fn move_ratsnest_scene(s: &mut State) {
+    s.ui.view = View::Board;
+    s.engine_call(Call { command: "board.delete_items".into(), args: json!({ "tracks": true, "zones": true }) });
+    while s.connecting.is_some() {
+        s.take_connected();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    s.ui.toasts.clear();
+    tools::courtyard_scene(s);
+}
+
 pub fn paste_special(s: &mut State) {
     let path = std::path::Path::new(crate::test_ref::demo("pic_programmer/pic_programmer.kicad_pro"));
     let Ok(opened) = open::open(path, s.look(), None) else { return };
@@ -317,32 +329,34 @@ pub fn paste_carry(s: &mut State) {
     }
 }
 
-pub fn move_ratsnest_scene(s: &mut State) {
-    s.ui.view = View::Board;
-    s.engine_call(Call { command: "board.delete_items".into(), args: json!({ "tracks": true, "zones": true }) });
-    while s.connecting.is_some() {
-        s.take_connected();
-        std::thread::sleep(std::time::Duration::from_millis(10));
+pub fn board_fields_scene(s: &mut State, edited: bool) {
+    select_footprints(s, &["U1"]);
+    crate::dialogs::open(s, &crate::dialogs::pcb::BOARD_FOOTPRINT_PROPERTIES);
+    s.open_board_fp_fields(&s.palette.form.as_ref().map(|form| form.ids.clone()).unwrap_or_default());
+    if edited && s.fp_fields.is_some() {
+        let mut tx = rune::Tx::default();
+        let rows = s.fp_fields.as_ref().map_or(0, |table| table.rows.len());
+        s.fp_fields_begin(1, 1, Some("74HC595"), &mut tx);
+        s.fp_fields_commit(0, 0, &mut tx);
+        s.fp_fields_add(&mut tx);
+        s.fp_fields_commit(0, 1, &mut tx);
+        s.fp_fields_begin(rows, 1, Some("Acme"), &mut tx);
+        s.fp_fields_commit(0, 0, &mut tx);
+        s.fp_fields_begin(rows, 3, None, &mut tx);
     }
-    tools::courtyard_scene(s);
 }
 
-pub fn move_track_ratsnest_scene(s: &mut State) {
-    s.ui.view = View::Board;
-    while s.connecting.is_some() {
-        s.take_connected();
-        std::thread::sleep(std::time::Duration::from_millis(10));
+pub fn zone_scene(s: &mut State, hatched: bool) {
+    inspector::scene(s, "zone", false);
+    s.item_action(model::ItemAction::ZoneProperties);
+    if let Some(form) = s.palette.form.as_mut() {
+        if hatched {
+            form.choose("fill_mode", "hatched");
+            let dialog = form.dialog.expect("a dialog form");
+            (dialog.changed)(form, "fill_mode");
+        }
+        palette::form::check(s);
     }
-    let Some(board) = s.engine.as_ref().map(|e| e.design().pcb()) else { return };
-    let Some((track, from)) = board.tracks.iter().find_map(|track| if let kelvin_engine::pcb::track::BoardTrack::Track(t) = track { (t.net > 0 && t.mid.is_none() && (t.end - t.start).x.abs() > 2_000_000).then_some((t.uuid, t.start)) } else { None }) else { return };
-    let away = from + V2::new(-14_000_000, 10_000_000);
-    s.ui.pcbnew.pcb_display_ratsnest_footprint = true;
-    s.set_selection(std::iter::once(track).collect());
-    s.canvases[BOARD].jump_to(([f64::from(from.x) - 7_000_000.0, f64::from(from.y) + 5_000_000.0], 300.0 / 30_000_000.0));
-    s.ui.pointer = Some(tools::screen(s, from));
-    tools::start_move(s);
-    let target = tools::screen(s, away);
-    tools::moved(s, target, &mut rune::Tx::default());
 }
 
 pub fn sch_table_properties(s: &mut State, help: bool) {
@@ -361,6 +375,24 @@ pub fn database_settings_unreachable(s: &mut State) {
 pub fn pcm_repositories(s: &mut State) {
     crate::preferences::scenes::data_sources(s);
     crate::pcm_dialog::scenes::repositories(s);
+}
+
+pub fn move_track_ratsnest_scene(s: &mut State) {
+    s.ui.view = View::Board;
+    while s.connecting.is_some() {
+        s.take_connected();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let Some(board) = s.engine.as_ref().map(|e| e.design().pcb()) else { return };
+    let Some((track, from)) = board.tracks.iter().find_map(|track| if let kelvin_engine::pcb::track::BoardTrack::Track(t) = track { (t.net > 0 && t.mid.is_none() && (t.end - t.start).x.abs() > 2_000_000).then_some((t.uuid, t.start)) } else { None }) else { return };
+    let away = from + V2::new(-14_000_000, 10_000_000);
+    s.ui.pcbnew.pcb_display_ratsnest_footprint = true;
+    s.set_selection(std::iter::once(track).collect());
+    s.canvases[BOARD].jump_to(([f64::from(from.x) - 7_000_000.0, f64::from(from.y) + 5_000_000.0], 300.0 / 30_000_000.0));
+    s.ui.pointer = Some(tools::screen(s, from));
+    tools::start_move(s);
+    let target = tools::screen(s, away);
+    tools::moved(s, target, &mut rune::Tx::default());
 }
 
 pub fn propose_move(s: &mut State) {

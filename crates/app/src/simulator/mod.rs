@@ -280,7 +280,7 @@ pub struct Simulator {
     pub look: Look,
     pub zoom_undo: Vec<ZoomView>,
     pub zoom_redo: Vec<ZoomView>,
-    pub side: bool,
+    pub side: Option<bool>,
     pub expanded: bool,
     pub console: bool,
     pub kit: Kit,
@@ -306,7 +306,7 @@ impl State {
             self.say(Kind::Refusal { near: None }, TITLE, "Open a project with a schematic first.");
             return;
         }
-        self.simulator = Some(Box::new(Simulator { tabs: vec![Tab::new("")], active: 0, command: TextEdit::new(""), chosen: Vec::new(), selected_signals: Vec::new(), signal_anchor: None, tuners: Vec::new(), measurements: Vec::new(), fourier: Vec::new(), format_form: None, analysis: None, user_signals: Vec::new(), measure_input: TextEdit::new(""), signal_input: TextEdit::new(""), editing_signal: None, syntax_help: false, run: None, running: None, rerun: false, stopped: false, error: None, path: saved_path(), path_input: TextEdit::new(&saved_path()), missing: None, workbook: None, save_as_requested: false, bottom: Bottom::Console, options: DEFAULT_OPTIONS, compat: job::project_compatibility(self.engine.as_ref()), cursors: vec![None; 2], cursor_signals: vec![None; 2], cursor_formats: default_cursor_formats(), cursor: 0, look: Look { legend: true, ..Look::default() }, zoom_undo: Vec::new(), zoom_redo: Vec::new(), side: true, expanded: false, console: true, kit: kit(&self.theme.c) }));
+        self.simulator = Some(Box::new(Simulator { tabs: vec![Tab::new("")], active: 0, command: TextEdit::new(""), chosen: Vec::new(), selected_signals: Vec::new(), signal_anchor: None, tuners: Vec::new(), measurements: Vec::new(), fourier: Vec::new(), format_form: None, analysis: None, user_signals: Vec::new(), measure_input: TextEdit::new(""), signal_input: TextEdit::new(""), editing_signal: None, syntax_help: false, run: None, running: None, rerun: false, stopped: false, error: None, path: saved_path(), path_input: TextEdit::new(&saved_path()), missing: None, workbook: None, save_as_requested: false, bottom: Bottom::Console, options: DEFAULT_OPTIONS, compat: job::project_compatibility(self.engine.as_ref()), cursors: vec![None; 2], cursor_signals: vec![None; 2], cursor_formats: default_cursor_formats(), cursor: 0, look: Look { legend: true, ..Look::default() }, zoom_undo: Vec::new(), zoom_redo: Vec::new(), side: None, expanded: false, console: true, kit: kit(&self.theme.c) }));
         self.ui.palette_open = false;
         self.set_view(View::Schematic);
         self.simulator_check_ngspice();
@@ -331,6 +331,9 @@ impl State {
     }
 
     pub fn close_simulator(&mut self) {
+        if self.probing() || self.tuning() {
+            crate::shell::tools::cancel(self);
+        }
         self.simulator_stop();
         self.simulator = None;
         self.simulator_show_operating_points(Vec::new());
@@ -392,7 +395,7 @@ impl State {
     pub fn simulator_flip(&mut self, panel: Panel) {
         let simulator = sim(self);
         match panel {
-            Panel::Side => simulator.side = !simulator.side,
+            Panel::Side => simulator.side = Some(!simulator.side.unwrap_or(simulator.expanded)),
             Panel::Console => simulator.console = !simulator.console,
             Panel::Legend if simulator.expanded => simulator.look.legend = !simulator.look.legend,
             Panel::Legend => simulator.look.docked = !simulator.look.docked,

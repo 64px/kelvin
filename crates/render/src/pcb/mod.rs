@@ -52,6 +52,7 @@ pub struct ViewOptions {
     pub file_name: String,
     pub selected_footprints: std::sync::Arc<HashSet<Kiid>>,
     pub forced_transparency: std::sync::Arc<Vec<u8>>,
+    pub footprint_tints: std::sync::Arc<Vec<u32>>,
     pub stepped_alphas: std::sync::Arc<HashMap<i32, f64>>,
 }
 
@@ -72,6 +73,7 @@ impl Default for ViewOptions {
             file_name: String::new(),
             selected_footprints: std::sync::Arc::new(HashSet::new()),
             forced_transparency: std::sync::Arc::new(Vec::new()),
+            footprint_tints: std::sync::Arc::new(Vec::new()),
             stepped_alphas: std::sync::Arc::new(HashMap::new()),
         }
     }
@@ -481,6 +483,7 @@ impl BoardScene {
             net_color_index: &view.net_color_index,
             selected_footprints: &view.selected_footprints,
             forced_transparency: &view.forced_transparency,
+            footprint_tints: &view.footprint_tints,
             world_per_pixel: if self.pixels_per_nm > 0.0 { 1.0 / self.pixels_per_nm } else { 0.0 },
             net_labels: self.net_labels.clone(),
         }

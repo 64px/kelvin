@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 pcbnew/microwave/microwave_tool.cpp MICROWAVE_TOOL::drawMicrowaveInductor (the first click or the start of a drag sets the origin, the second click or the end of the drag sets the end and asks for the inductor between the two points, the tool starts again) with the preview of common/preview_items/centreline_rect_item.cpp (a rectangle of aspect 0.5 along the centre line).
 
+use kelvin_engine::plot::fmt::fixed;
 use kelvin_engine::geom::V2;
 use kelvin_engine::geom::geometry_utils::get_vector_snapped45;
 use rune::{Color, Drag, El, LineCap, Mods, Phase, Shape, canvas};
@@ -15,6 +16,7 @@ const COMMAND: &str = "board.add_microwave_inductor";
 #[derive(Default)]
 pub struct Line {
     origin: Option<V2>,
+    gap: i32,
     end: V2,
     snapper: Snapper,
     cursor: Option<(V2, Option<Anchor>)>,
@@ -41,7 +43,13 @@ pub fn start(s: &mut State) {
     }
     super::end_active(s);
     s.tools.select.cancel();
-    s.tools.active = Some(Active::MicrowaveLine(Line::default()));
+    let Some(engine) = &s.engine else { return };
+    let Some((_, board)) = &engine.design().board else { return };
+    let project = engine.project.as_ref().map(|p| &p.file);
+    let settings = kelvin_engine::pcb::net_settings::NetSettings::load(project, &board.legacy);
+    let design = kelvin_engine::pcb::design_settings::BoardDesignSettings::load(project, board);
+    let gap = settings.default_net_class.clearance.get().max(design.min_clearance);
+    s.tools.active = Some(Active::MicrowaveLine(Line { gap, ..Line::default() }));
 }
 
 fn snap(s: &mut State, point: [f32; 2], mods: Mods) -> V2 {
@@ -106,8 +114,13 @@ fn finish(s: &mut State) {
     s.ui.palette_open = true;
     super::super::palette::open_form(s, COMMAND);
     if let Some(form) = s.palette.form.as_mut() {
-        form.fill("start", &format!("{}, {}", origin.x, origin.y));
-        form.fill("end", &format!("{}, {}", end.x, end.y));
+        let point = |p: V2| {
+            let coord = |n| super::super::model::field_length(i64::from(n), form.units);
+            format!("{}, {}", coord(p.x), coord(p.y))
+        };
+        let (from, to) = (point(origin), point(end));
+        form.fill("start", &from);
+        form.fill("end", &to);
     }
     super::super::palette::form::check(s);
 }
@@ -153,6 +166,9 @@ pub fn overlay(s: &State, line: &Line) -> Vec<El> {
     let corners: Vec<[f32; 2]> = outline(origin, line.end).iter().map(|point| screen(s, V2::new(point[0].round() as i32, point[1].round() as i32))).collect();
     let shape = Shape::new().fill(corners.clone(), fill).line(screen(s, origin), screen(s, line.end), 1.0, LineCap::Butt, stroke).stroke_with(corners, true, 1.0, LineCap::Butt, stroke);
     out.push(canvas(shape).key("microwave-line").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)));
+    let length = (line.end - origin).euclidean_norm() as f64;
+    let words = format!("Length {} mm · Gap {} mm", fixed(length / 1e6, 2), fixed(f64::from(line.gap) / 1e6, 2));
+    out.push(super::measure::readout(s, vec![words], origin, line.end, screen(s, line.end)));
     out
 }
 

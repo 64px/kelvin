@@ -1,5 +1,5 @@
 use kelvin_render::model3d::pbr::Preset;
-use rune::{Color, Cursor, El, el, row};
+use rune::{Color, Cursor, El, el, row, text};
 
 use super::studio::lighting_action;
 use crate::shell::chrome::{disabled_with, pill, tool_button, toolbar_button};
@@ -84,6 +84,12 @@ pub fn look_bar(s: &State) -> El {
     let studio = viewer.studio_shown();
     let blocked = viewer.capturing().then_some("A capture is running");
     let swatches = Preset::ALL.map(|preset| swatch(s, preset, studio && viewer.look.preset == preset));
+    let material = match viewer.cfg.render_material_mode {
+        1 => "Diffuse",
+        2 => "CAD",
+        _ => "Normal",
+    };
+    let active = if studio { format!("{} · {material}", viewer.look.preset.name()) } else { material.to_owned() };
     let bar = pill(&s.theme.c)
         .key("viewer3d-look")
         .px(space::STRIP_PAD)
@@ -94,6 +100,7 @@ pub fn look_bar(s: &State) -> El {
         .child(segment(s, Action::V3dClassicLook, "Classic", !studio))
         .child(divider(s, "viewer3d-look-gap-1"))
         .children(swatches)
+        .child(text(active).font(ty::LABEL).color(s.theme.c.ink).px(space::ROW_PAD))
         .child(divider(s, "viewer3d-look-gap-2"))
         .child(capture(s, Action::V3dCaptureStill, &icons::CAMERA, blocked))
         .child(capture(s, Action::V3dCaptureTurntable, &icons::TURNTABLE, blocked));

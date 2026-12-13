@@ -111,7 +111,7 @@ pub fn board_group_item(board: &Board, id: Kiid) -> Option<ItemId> {
     board.footprints.iter().enumerate().find_map(|(footprint, fp)| fp.groups.iter().position(|group| group.uuid == id).map(|group| ItemId::FpGroup { footprint: footprint as u32, group: group as u32 }))
 }
 
-fn board_group(board: &Board, id: Kiid) -> Option<&Group> {
+pub(super) fn board_group(board: &Board, id: Kiid) -> Option<&Group> {
     board.groups.iter().chain(board.footprints.iter().flat_map(|footprint| footprint.groups.iter())).find(|group| group.uuid == id)
 }
 

@@ -55,6 +55,10 @@ impl Draft {
         json!({ "embed": self.embed_fonts })
     }
 
+    pub(super) fn has_file_changes(&self) -> bool {
+        !self.ops.is_empty()
+    }
+
     pub fn op_calls(&self, kind: Kind) -> Vec<Call> {
         self.ops.iter().map(|op| op_call(&target(kind), op)).collect()
     }
@@ -84,19 +88,21 @@ impl Draft {
         });
         let empty = none.then(|| text("No files are embedded. Add a file with Add File\u{2026}").font(ty::LABEL).color(c.ink_muted).px(12.0).py(6.0));
         let list = crate::shell::chrome::scrolled(col().key("setup-embedded-files").w(LIST_W).max_h(LIST_H).radius(radius::ROW).fill(c.well).border(0.5, c.edge).role("list").label("Embedded Files")).children(rows).children(empty);
-        let button = |key: &str, label: &str| Button::new(label.to_owned()).variant(ButtonVariant::Neutral).control_size(ControlSize::Regular);
+        let button = |label: &str| Button::new(label.to_owned()).variant(ButtonVariant::Neutral).control_size(ControlSize::Regular);
         let none_selected = self.selected.is_none();
-        let actions = row()
-            .gap(8.0)
-            .child(button("add", "Add File…").on_press_tx(move |s: &mut State, tx: &mut Tx| add_file(s, tx, kind)).build(k).key("setup-embedded-add"))
-            .child(button("remove", "Remove File").disabled(none_selected).on_press(move |s: &mut State| remove_file(s)).build(k).key("setup-embedded-remove"))
-            .child(button("extract", "Extract File…").disabled(none_selected).on_press_tx(extract_file).build(k).key("setup-embedded-extract"));
+        let add = button("Add File…").variant(if none { ButtonVariant::Submit } else { ButtonVariant::Neutral })
+            .on_press_tx(move |s: &mut State, tx: &mut Tx| add_file(s, tx, kind)).build(k).key("setup-embedded-add");
+        let actions = row().gap(8.0).child(add)
+            .children((!none).then(|| button("Remove File").disabled(none_selected).on_press(remove_file).build(k).key("setup-embedded-remove")))
+            .children((!none).then(|| button("Extract File…").disabled(none_selected).on_press_tx(extract_file).build(k).key("setup-embedded-extract")));
         let fonts = Checkbox::new(self.embed_fonts).label("Embed fonts").on_toggle(|s: &mut State| draft(s).embed_fonts = !draft(s).embed_fonts).build(k).key("setup-embed-fonts");
         let (message, ink) = match &self.status {
             Some((message, error)) => (message.clone(), if *error { c.error } else { c.ink }),
             None => (String::new(), c.ink_muted),
         };
-        col().gap(12.0).child(actions).child(list).child(fonts).child(text(message).font(ty::LABEL).color(ink).wrap())
+        let content = col().gap(12.0);
+        let content = if none { content.child(list).child(actions) } else { content.child(actions).child(list) };
+        content.child(fonts).child(text(message).font(ty::LABEL).color(ink).wrap())
     }
 
     fn files(&self, s: &State, kind: Kind) -> Vec<(String, &'static str)> {

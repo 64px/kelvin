@@ -185,6 +185,15 @@ pub(crate) fn refresh_options(s: &mut State, index: usize) {
     select(s, index);
 }
 
+fn settings_dialog(job_type: &str) -> Option<fn(&mut State, usize)> {
+    match job_type {
+        "pcb_render" => Some(State::render_job_open),
+        "special_copyfiles" | "special_execute" => Some(State::job_settings_open),
+        "pcb_drc" | "sch_erc" | "pcb_export_stats" => Some(State::check_job_open),
+        _ => None,
+    }
+}
+
 pub(crate) fn select(s: &mut State, index: usize) {
     edit(s, |editor| {
         if editor.selected == Some(index) {
@@ -582,30 +591,23 @@ pub fn view(s: &State, editor: &Editor, height: f32) -> El {
     let count = editor.jobset.jobs.len();
     let jobs = editor.jobset.jobs.iter().enumerate().flat_map(|(i, entry)| {
         let selected = editor.selected == Some(i);
-        let render = selected.then(|| match entry.job_type.as_str() {
-            "pcb_render" => Some("Render options…"),
-            "special_copyfiles" | "special_execute" | "pcb_drc" | "sch_erc" | "pcb_export_stats" => Some("Job settings…"),
-            _ => None,
-        });
-        let job_type = entry.job_type.clone();
-        let render = render.flatten().map(|label| row().h(space::CONTROL + 4.0).items_center().child(button("jobset-job-dialog", label, false, &s.theme.kit).on_press(move |s: &mut State| match job_type.as_str() {
-            "pcb_render" => s.render_job_open(i),
-            "special_copyfiles" | "special_execute" => s.job_settings_open(i),
-            _ => s.check_job_open(i),
-        })));
         let options = selected.then(|| {
+            let settings = settings_dialog(&entry.job_type).map(|open| {
+                button("jobset-job-dialog", "Job settings…", false, &s.theme.kit).on_press(move |s: &mut State| open(s, i))
+            });
             let mut section = None;
             let rows: Vec<El> = editor
                 .options
                 .iter()
                 .enumerate()
+                .filter(|(_, field)| settings.is_none() || field.description)
                 .flat_map(|(k, field)| {
                     let heading = field.section.filter(|title| !title.is_empty() && section != Some(*title)).map(|title| text(title).font(ty::LABEL_STRONG).color(c.ink).pt(12.0).pb(4.0));
                     section = field.section;
                     heading.into_iter().chain(std::iter::once(option_row(s, k, field)))
                 })
                 .collect();
-            col().key("jobset-options").pl(40.0).pr(8.0).pb(8.0).gap(2.0).children(render).children(rows)
+            col().key("jobset-options").pl(40.0).pr(8.0).pb(8.0).gap(2.0).children(rows).children(settings)
         });
         std::iter::once(job_row(i, entry, i + 1 == count, selected, c)).chain(options)
     });

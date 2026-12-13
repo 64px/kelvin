@@ -217,15 +217,15 @@ static MOUSE: [Row; 23] = [
     Row::Group("Scroll Gestures"),
     Row::Pick("Zoom", "input.scroll_modifier_zoom", MODIFIERS),
     Row::Check("Reverse zoom", "input.reverse_scroll_zoom"),
-    Row::Pick("Pan up/down", "input.scroll_modifier_pan_v", MODIFIERS),
-    Row::Pick("Pan left/right", "input.scroll_modifier_pan_h", MODIFIERS),
+    Row::Pick("Pan ↕", "input.scroll_modifier_pan_v", MODIFIERS),
+    Row::Pick("Pan ↔", "input.scroll_modifier_pan_h", MODIFIERS),
     Row::Check("Reverse pan left/right", "input.reverse_scroll_pan_h"),
     Row::Check("Pan left/right with horizontal movement", "input.horizontal_pan"),
     Row::Preset("Reset to Mouse Defaults", MOUSE_DEFAULTS),
     Row::Preset("Reset to Trackpad Defaults", TRACKPAD_DEFAULTS),
 ];
 
-static PCB_PLUGINS: [Row; 2] = [Row::Note("A plugin with the check mark shows a button in the toolbar. The order of the list is the order of the External Plugins menu."), Row::ActionPlugins];
+static PCB_PLUGINS: [Row; 1] = [Row::ActionPlugins];
 
 static PCB_EDITING: [Row; 23] = [
     Row::Group("Editing Options"),
@@ -269,8 +269,8 @@ static SCH_DISPLAY: [Row; 37] = [
     Row::Check("Show ERC warnings", "appearance.show_erc_warnings"),
     Row::Check("Show ERC exclusions", "appearance.show_erc_exclusions"),
     Row::Check("Mark items which are excluded from simulation", "appearance.mark_sim_exclusions"),
-    Row::Check("Show OP voltages", "appearance.show_op_voltages"),
-    Row::Check("Show OP currents", "appearance.show_op_currents"),
+    Row::Check("Show operating-point voltages", "appearance.show_op_voltages"),
+    Row::Check("Show operating-point currents", "appearance.show_op_currents"),
     Row::Check("Show pin alternate mode indicator icons", "appearance.show_pin_alt_icons"),
     Row::Check("Show page limits", "appearance.show_page_limits"),
     Row::Group("Selection & Highlighting"),
@@ -358,8 +358,8 @@ static SYM_EDITING: [Row; 11] = [
 ];
 
 static PCB_DISPLAY: [Row; 26] = [
-    Row::Group("Pads"),
-    Row::Check("Use via color for normal through hole padstacks", "pcb_display.pad_use_via_color_for_normal_th_padstacks"),
+    Row::Group("Pads and Vias"),
+    Row::Check("Use legacy colors for through vias", "pcb_display.pad_use_via_color_for_normal_th_padstacks"),
     Row::Check("Show pad numbers", "pcb_display.pad_numbers"),
     Row::Group("Clearance Outlines"),
     Row::Pick(
@@ -409,7 +409,8 @@ static FP_EDITING: [Row; 5] = [
     Row::Check("Snap to graphics", "editing.magnetic_graphics"),
 ];
 
-static FP_ORIGIN: [Row; 3] = [
+static FP_ORIGIN: [Row; 4] = [
+    Row::Note("Coordinates use the PCB Editor’s display origin. These axes apply only to footprints."),
     Row::Group("Axes"),
     Row::Check("X axis increases left", "origin_invert_x_axis"),
     Row::Check("Y axis increases up", "origin_invert_y_axis"),
@@ -418,7 +419,7 @@ static FP_ORIGIN: [Row; 3] = [
 static FP_GRIDS: [Row; 13] = [
     Row::Group("Grids"),
     Row::GridList,
-    Row::Grid("Current grid", "window.grid.last_size_idx"),
+    Row::Grid("Current grid", super::grid_list::CURRENT),
     Row::Group("Fast Grid Switching"),
     Row::Grid("Grid 1", "window.grid.fast_grid_1"),
     Row::Grid("Grid 2", "window.grid.fast_grid_2"),
@@ -433,35 +434,25 @@ static FP_GRIDS: [Row; 13] = [
 
 static PCB_COLORS: [Row; 1] = [Row::LayerColors];
 static SCH_COLORS: [Row; 1] = [Row::SchematicColors];
-static GERBER_THEME: [Row; 3] = [
-    Row::Name("Color theme", "appearance.color_theme", &[("_builtin_default", "Follow the PCB editor theme"), ("_builtin_classic", "KiCad Classic")]),
-    Row::Note("The theme of this program follows the color theme that is chosen for the PCB editor, unless KiCad Classic is chosen here. The swatches edit the user theme of the PCB editor."),
-    Row::GerberColors,
-];
-static EDITOR_THEME: [Row; 3] = [
-    Row::Name("Color theme", "appearance.color_theme", &[("_builtin_default", "Follow the PCB editor theme"), ("_builtin_classic", "KiCad Classic")]),
-    Row::Note("The theme of this program follows the color theme that is chosen for the PCB editor, unless KiCad Classic is chosen here. New Theme gives this program a theme file of its own, and the swatches edit that file."),
-    Row::FootprintColors,
-];
+static GERBER_THEME: [Row; 1] = [Row::GerberColors];
+static EDITOR_THEME: [Row; 1] = [Row::FootprintColors];
 
 static HOTKEYS: [Row; 1] = [Row::Hotkeys];
 
-static DS_COLORS: [Row; 2] = [
-    Row::Note("The Drawing Sheet Editor draws with the color theme of the PCB editor. The swatches of that theme are on the PCB Editor page."),
-    Row::SheetColors,
-];
+static DS_COLORS: [Row; 1] = [Row::SheetColors];
 
-static PCB_ORIGIN: [Row; 5] = [
+static PCB_ORIGIN: [Row; 6] = [
     Row::Group("Display Origin"),
+    Row::Note("Choose where displayed coordinates start. Board items stay in place."),
     Row::Pick("Origin", "pcb_display.origin_mode", &[(0, "Page origin"), (1, "Drill/place file origin"), (2, "Grid origin")]),
     Row::Group("Axes"),
     Row::Check("X axis increases left", "pcb_display.origin_invert_x_axis"),
     Row::Check("Y axis increases up", "pcb_display.origin_invert_y_axis"),
 ];
 
-const SIM_VERTICAL: Options = &[(0, "No action"), (1, "Pan left/right"), (2, "Pan right/left"), (3, "Pan up/down"), (4, "Zoom"), (5, "Zoom horizontally"), (6, "Zoom vertically")];
+const SIM_VERTICAL: Options = &[(0, "No action"), (1, "Left → right"), (2, "Right → left"), (3, "Up ↕ down"), (4, "Both axes"), (5, "Horizontal"), (6, "Vertical")];
 
-const SIM_HORIZONTAL: Options = &[(0, "No action"), (1, "Pan left/right"), (5, "Zoom horizontally")];
+const SIM_HORIZONTAL: Options = &[(0, "No action"), (1, "Left → right"), (5, "Horizontal")];
 
 const SIM_MOUSE_DEFAULTS: &[(&str, i64)] = &[
     ("simulator.mouse_wheel_actions.vertical_unmodified", 4),
@@ -479,22 +470,27 @@ const SIM_TRACKPAD_DEFAULTS: &[(&str, i64)] = &[
     ("simulator.mouse_wheel_actions.horizontal", 1),
 ];
 
-static SIMULATOR: [Row; 9] = [
-    Row::Group("Vertical Touchpad or Scroll Wheel Movement"),
+static SIMULATOR: [Row; 2] = [
+    Row::Check("Use a white background for plots", "simulator.white_background"),
+    Row::Note("Change simulator pan and zoom gestures in Mouse and Touchpad."),
+];
+
+pub(super) static SIM_GESTURES: [Row; 9] = [
+    Row::Group("Simulator · Vertical scroll"),
     Row::Pick("No modifier", "simulator.mouse_wheel_actions.vertical_unmodified", SIM_VERTICAL),
     Row::Pick(mod_name(), "simulator.mouse_wheel_actions.vertical_with_ctrl", SIM_VERTICAL),
     Row::Pick("Shift", "simulator.mouse_wheel_actions.vertical_with_shift", SIM_VERTICAL),
     Row::Pick(alt_name(), "simulator.mouse_wheel_actions.vertical_with_alt", SIM_VERTICAL),
-    Row::Group("Horizontal Touchpad Movement"),
+    Row::Group("Simulator · Horizontal scroll"),
     Row::Pick("Any", "simulator.mouse_wheel_actions.horizontal", SIM_HORIZONTAL),
-    Row::Preset("Reset to Mouse Defaults", SIM_MOUSE_DEFAULTS),
-    Row::Preset("Reset to Trackpad Defaults", SIM_TRACKPAD_DEFAULTS),
+    Row::Preset("Reset simulator for mouse", SIM_MOUSE_DEFAULTS),
+    Row::Preset("Reset simulator for trackpad", SIM_TRACKPAD_DEFAULTS),
 ];
 
 static PCB_GRIDS: [Row; 17] = [
     Row::Group("Grids"),
     Row::GridList,
-    Row::Grid("Current grid", "window.grid.last_size_idx"),
+    Row::Grid("Current grid", super::grid_list::CURRENT),
     Row::Group("Fast Grid Switching"),
     Row::Grid("Grid 1", "window.grid.fast_grid_1"),
     Row::Grid("Grid 2", "window.grid.fast_grid_2"),
@@ -514,7 +510,7 @@ static PCB_GRIDS: [Row; 17] = [
 static SCH_GRIDS: [Row; 15] = [
     Row::Group("Grids"),
     Row::GridList,
-    Row::Grid("Current grid", "window.grid.last_size_idx"),
+    Row::Grid("Current grid", super::grid_list::CURRENT),
     Row::Group("Fast Grid Switching"),
     Row::Grid("Grid 1", "window.grid.fast_grid_1"),
     Row::Grid("Grid 2", "window.grid.fast_grid_2"),
@@ -532,7 +528,7 @@ static SCH_GRIDS: [Row; 15] = [
 static GERBVIEW_GRIDS: [Row; 6] = [
     Row::Group("Grids"),
     Row::GridList,
-    Row::Grid("Current grid", "window.grid.last_size_idx"),
+    Row::Grid("Current grid", super::grid_list::CURRENT),
     Row::Group("Fast Grid Switching"),
     Row::Grid("Grid 1", "window.grid.fast_grid_1"),
     Row::Grid("Grid 2", "window.grid.fast_grid_2"),
@@ -541,7 +537,7 @@ static GERBVIEW_GRIDS: [Row; 6] = [
 static DS_GRIDS: [Row; 11] = [
     Row::Group("Grids"),
     Row::GridList,
-    Row::Grid("Current grid", "window.grid.last_size_idx"),
+    Row::Grid("Current grid", super::grid_list::CURRENT),
     Row::Group("Fast Grid Switching"),
     Row::Grid("Grid 1", "window.grid.fast_grid_1"),
     Row::Grid("Grid 2", "window.grid.fast_grid_2"),
@@ -554,7 +550,7 @@ static DS_GRIDS: [Row; 11] = [
 
 static PLUGINS: [Row; 9] = [
     Row::Group("KiCad API"),
-    Row::Note("When the KiCad API is enabled, plugins and other software running on this computer can connect to KiCad."),
+    Row::Note("The KiCad API lets plugins and other software on this computer connect to Kelvin."),
     Row::Check("Enable KiCad API", "api.enable_server"),
     Row::ApiStatus,
     Row::Group("Python Interpreter"),
@@ -673,15 +669,18 @@ static GERBVIEW_DISPLAY: [Row; 16] = [
     GAL_CURSOR_ALWAYS,
 ];
 
-static PACKAGES: [Row; 8] = [
+static PACKAGES: [Row; 11] = [
     Row::Group("Updates"),
     Row::KelvinUpdates,
+    Row::Note("Kelvin checks for updates to the app itself."),
     Row::Group("Plugin and Content Manager"),
     Row::Check("Check for package updates on startup", "pcm.check_for_updates"),
+    Row::Note("Package updates cover installed content from the Plugin and Content Manager."),
     Row::Group("Library Package Handling"),
     Row::Check("Automatically add installed libraries to global library table", "pcm.lib_auto_add"),
     Row::Check("Automatically remove uninstalled libraries", "pcm.lib_auto_remove"),
     Row::Text("Library nickname prefix", "pcm.lib_prefix"),
+    Row::Note("Kelvin adds this prefix to installed library nicknames. For example, PCM_ turns MyLib into PCM_MyLib."),
 ];
 
 static MAINTENANCE: [Row; 7] = [
@@ -772,6 +771,7 @@ static FP_GRAPHICS_DEFAULTS: &[Row] = &[
 
 static FP_FIELD_DEFAULTS: &[Row] = &[
     Row::Group("Default Field Properties for New Footprints"),
+    Row::Note("REF** marks an unassigned reference. After annotation, a resistor might be R12."),
     Row::Text("Reference designator", "design_settings.default_footprint_text_items.0.0"),
     Row::Check("Show reference designator", "design_settings.default_footprint_text_items.0.1"),
     Row::Name("Reference designator layer", "design_settings.default_footprint_text_items.0.2", FP_LAYERS),
@@ -794,7 +794,7 @@ static TB_3D: [Row; 2] = toolbar_rows(ToolbarEditor::Viewer3d);
 static TB_SYMBOL: [Row; 2] = toolbar_rows(ToolbarEditor::SymbolEditor);
 static TB_SHEET: [Row; 2] = toolbar_rows(ToolbarEditor::DrawingSheetEditor);
 static SCH_FIELD_NAMES: [Row; 1] = [Row::FieldNames];
-static SCH_DATA_SOURCES: [Row; 2] = [Row::Note("Install schematic data sources from the Plugin and Content Manager. Data sources extend KiCad by linking schematic items to external data providers."), Row::DataSources];
+static SCH_DATA_SOURCES: [Row; 1] = [Row::DataSources];
 
 static FIRST_RUN: [Row; 6] = [
     Row::PointerHints,

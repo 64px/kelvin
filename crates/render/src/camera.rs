@@ -53,7 +53,7 @@ impl Camera {
             lod_scale: scene.lod_scale,
             faint_alpha: scene.faint_alpha,
             min_line_px: scene.min_line_px,
-            dim: crate::scene::DIM_STRENGTH,
+            dim: scene.dim_override.unwrap_or(crate::scene::DIM_STRENGTH),
             clip: [0.0, 0.0, size.0 as f32, size.1 as f32],
             also: [0.0, 0.0, size.0 as f32, size.1 as f32],
             visible_layers: [u32::MAX; 4],

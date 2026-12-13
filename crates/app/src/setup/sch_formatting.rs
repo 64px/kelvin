@@ -98,6 +98,17 @@ impl Draft {
         self.suffix = other.suffix;
     }
 
+    pub(super) fn labels(&self) -> Vec<&str> {
+        let mut labels = vec![
+            "Text", "Symbols", "Connections", "Junction dot size", "Hop-over size", "Inter-sheet references", "Show inter-sheet references",
+            "Show own page reference", "Format", "Prefix", "Suffix", "Dashed lines", "Dash length", "Gap length", "Operating-point overlay",
+            "Significant digits (voltages)", "Range (voltages)", "Significant digits (currents)", "Range (currents)",
+        ];
+        labels.extend(LENGTHS.iter().map(|entry| entry.1));
+        labels.extend(PERCENTS.iter().map(|entry| entry.1));
+        labels
+    }
+
     pub fn args(&self) -> Result<Value, (String, String)> {
         let mut out = json!({
             "dashed_lines_dash_length_ratio": ratio(&self.dash, "dash_ratio")?,

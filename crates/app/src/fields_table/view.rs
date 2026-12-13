@@ -3,8 +3,8 @@
 use crate::shell::chrome::Cut;
 use std::borrow::Cow;
 
-use rune::{Cursor, El, GrowthSpec, Key, KeyEvent, Tx, col, el, icon, row, text, text_input};
-use rune_kit::{Checkbox, Select, SelectAppearance, TextInput};
+use rune::{Cursor, El, GrowthSpec, Key, KeyEvent, TextEdit, Tx, col, el, icon, row, text, text_input};
+use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, Select, SelectAppearance, TextInput};
 
 use super::export::Tab;
 use super::export_view::{self, tabs};
@@ -26,9 +26,13 @@ const EDIT: &str = "fields-cell-edit";
 fn grid_row(s: &State, i: usize) -> El {
     let c = &s.theme.c;
     let Some(t) = s.fields_table.as_ref() else { return el() };
-    let Some(r) = t.rows.get(i) else { return el() };
-    let cells = t.shown().into_iter().map(|(at, column)| cell(t, i, at, column, r.cells.get(at).map_or("", String::as_str), c));
-    row().h(ROW_H).items_center().px(8.0).fill(crate::shell::chrome::stripe(s, i, rune::Color::TRANSPARENT)).border_sides([0.0, 0.0, 0.5, 0.0], c.rule).children(cells)
+    let (at, header) = t.display_row(i);
+    if let Some(label) = header {
+        return crate::shell::chrome::group_label(c, label).key(format!("fields-group-header-{at}"));
+    }
+    let Some(r) = t.rows.get(at) else { return el() };
+    let cells = t.shown().into_iter().map(|(column_at, column)| cell(t, at, column_at, column, r.cells.get(column_at).map_or("", String::as_str), c));
+    row().h(ROW_H).items_center().px(8.0).fill(crate::shell::chrome::stripe(s, at, rune::Color::TRANSPARENT)).border_sides([0.0, 0.0, 0.5, 0.0], c.rule).children(cells)
 }
 
 fn width(column: &Column) -> Option<f32> {
@@ -43,6 +47,7 @@ fn width(column: &Column) -> Option<f32> {
 fn sized(e: El, column: &Column) -> El {
     match width(column) {
         Some(w) => e.w(w).shrink(),
+        None if column.name == "Footprint" => e.grow(2.0).min_w(96.0),
         None => e.grow(1.0).min_w(96.0),
     }
 }
@@ -136,10 +141,9 @@ fn cell(t: &FieldsTable, row_at: usize, column_at: usize, column: &Column, shown
 }
 
 fn grid_key(s: &State, i: usize) -> Cow<'_, str> {
-    match s.fields_table.as_ref() {
-        Some(t) => Cow::Owned(row_key(t, i)),
-        None => Cow::Borrowed("missing"),
-    }
+    let Some(t) = s.fields_table.as_ref() else { return Cow::Borrowed("missing") };
+    let (at, header) = t.display_row(i);
+    Cow::Owned(if header.is_some() { format!("fields-group-header-{at}") } else { row_key(t, at) })
 }
 
 fn header(t: &FieldsTable, c: &Colors) -> El {
@@ -161,17 +165,29 @@ fn header(t: &FieldsTable, c: &Colors) -> El {
 
 fn grid(_s: &State, t: &FieldsTable, c: &Colors) -> El {
     if t.rows.is_empty() {
-        let (title, hint) = if t.filter.text.is_empty() {
+        let filtered = !t.filter.text.trim().is_empty();
+        let (title, hint) = if !filtered {
             ("No symbols", "The schematic has no symbol in this scope.")
         } else {
             ("No symbol matches the filter", "Clear the filter to see every symbol of the scope.")
         };
-        return col().grow(1.0).center().gap(4.0).child(text(title).font(ty::BODY_STRONG).color(c.ink)).child(text(hint).font(ty::LABEL).color(c.ink_muted));
+        let clear = filtered.then(|| {
+            Button::new("Clear filter")
+                .variant(ButtonVariant::Neutral)
+                .control_size(ControlSize::Regular)
+                .on_press(|s: &mut State| {
+                    table(s).filter = TextEdit::new("");
+                    s.fields_table_filter();
+                })
+                .build(&t.kit)
+                .key("fields-clear-filter")
+        });
+        return col().grow(1.0).center().gap(8.0).child(text(title).font(ty::BODY_STRONG).color(c.ink)).child(text(hint).font(ty::LABEL).color(c.ink_muted)).children(clear);
     }
     if t.shown().is_empty() {
         return col().grow(1.0).center().gap(4.0).child(text("No column is shown").font(ty::BODY_STRONG).color(c.ink)).child(text("Tick Show next to a field to see its column.").font(ty::LABEL).color(c.ink_muted));
     }
-    let rows = col().key("fields-rows").growth(GrowthSpec::default()).virtual_rows(t.rows.len(), ROW_H, grid_key, grid_row);
+    let rows = col().key("fields-rows").growth(GrowthSpec::default()).virtual_rows(t.grouped_rows.len().max(t.rows.len()), ROW_H, grid_key, grid_row);
     col().grow(1.0).min_h(0.0).child(header(t, c)).child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(rows))
 }
 
@@ -180,7 +196,7 @@ fn toolbar(t: &FieldsTable, c: &Colors, layer: &mut Vec<El>) -> El {
     let filter = TextInput::new(&t.filter)
         .width(Some(260.0))
         .label("Filter")
-        .placeholder("Filter by reference, Down to edit")
+        .placeholder("Filter by reference\u{2026}")
         .on_edit(|s: &mut State| &mut table(s).filter)
         .on_change(|s: &mut State, _| s.fields_table_filter())
         .on_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
@@ -215,6 +231,7 @@ fn toolbar(t: &FieldsTable, c: &Colors, layer: &mut Vec<El>) -> El {
         })
         .build(k, layer);
     let group = Checkbox::new(t.grouping()).label("Group symbols").on_toggle(|s: &mut State| s.fields_table_group_symbols()).build(k).key("fields-group-symbols");
+    let filter = col().w(260.0).gap(crate::theme::step::HALF).child(filter).child(text("\u{2193} to edit first row").font(ty::MICRO).color(c.ink_muted));
     row().h(TOOLBAR_H).px(16.0).gap(16.0).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.rule).child(filter).child(scope).child(group)
 }
 
@@ -247,6 +264,7 @@ pub fn view(s: &State, t: &FieldsTable, window: [f32; 2]) -> El {
     let count = t.rows.len();
     let (summary, error) = match &t.status {
         Some(status) => (Some(status.text.clone()), status.error),
+        None if !t.filter.text.trim().is_empty() && count != t.total => (Some(format!("{count} of {} rows", t.total)), false),
         None => (Some(format!("{count} {}", if count == 1 { "row" } else { "rows" })), false),
     };
     let mut extra = Vec::new();
@@ -261,4 +279,25 @@ pub fn view(s: &State, t: &FieldsTable, window: [f32; 2]) -> El {
         primary: dialog_shell::Primary::Ready { key: "fields-close".to_owned(), label: "Close".to_owned(), press: State::close_fields_table },
     };
     dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer).children(layer)
+}
+
+#[cfg(test)]
+#[test]
+fn grouped_headers_never_take_the_scroll_key_of_a_symbol_row_or_group_checkbox() {
+    let mut s = crate::test_ref::installed_pic();
+    super::scenes::grouped(&mut s);
+    let t = s.fields_table.as_ref().unwrap();
+    let shown: Vec<_> = (0..t.grouped_rows.len()).map(|i| grid_key(&s, i)).collect();
+    let expected: Vec<Cow<'_, str>> = (0..t.rows.len()).map(|at| Cow::Owned(row_key(t, at))).collect();
+    assert!(shown.len() > expected.len());
+    assert_eq!(shown.iter().filter(|key| key.starts_with("row-")).collect::<Vec<_>>(), expected.iter().collect::<Vec<_>>());
+    for at in 0..t.columns.len() {
+        assert!(!shown.iter().any(|key| key.as_ref() == format!("fields-group-{at}")));
+    }
+    s.fields_table_group_symbols();
+    let t = s.fields_table.as_ref().unwrap();
+    assert!(t.grouped_rows.is_empty());
+    for at in 0..t.rows.len() {
+        assert_eq!(grid_key(&s, at), row_key(t, at));
+    }
 }

@@ -15,7 +15,8 @@ pub fn unreachable(s: &mut State) {
     std::fs::create_dir_all(&dir).expect("scene database_settings unreachable: create fixture directory");
     let path = dir.join("parts.kicad_dbl");
     std::fs::write(&path, r#"{"meta":{"version":0},"name":"Parts","source":{"type":"odbc","dsn":"kelvin-parts","username":"reader","password":"secret","timeout_seconds":1,"connection_string":""},"libraries":[]}"#).expect("scene database_settings unreachable: write fixture database");
-    s.open_database_settings(&path);
+    s.load_database_settings(&path);
+    super::dialog(s).connection_failed("[unixODBC][Driver Manager]Data source name not found and no default driver specified".to_owned());
 }
 
 #[cfg(test)]

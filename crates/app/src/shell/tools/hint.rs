@@ -6,7 +6,7 @@ use rune::{El, text};
 use super::{Active, canvas};
 use crate::shell::State;
 use crate::shell::chrome;
-use crate::theme::text as ty;
+use crate::theme::{space, text as ty};
 
 const NEAR_USES: u8 = 3;
 const CLAUSES: usize = 2;
@@ -42,6 +42,7 @@ pub fn name(s: &State) -> Option<String> {
 fn leaves_the_item_free(s: &State) -> bool {
     match &s.tools.active {
         Some(Active::SheetDraw(d)) => !d.has_ghost(),
+        Some(Active::MicrowaveLine(line)) => !line.started(),
         Some(Active::Move(_) | Active::PointEdit(_)) | None => false,
         Some(_) => true,
     }
@@ -82,7 +83,7 @@ pub fn shown(s: &State) -> Option<String> {
         return None;
     }
     let (_, rest) = split(s)?;
-    let clauses: Vec<&str> = rest.split("; ").take(CLAUSES).collect();
+    let clauses: Vec<&str> = rest.split("; ").map(|clause| clause.trim_end_matches(" \u{b7} Esc ends").trim()).filter(|clause| !clause.is_empty() && *clause != "Esc ends").take(CLAUSES).collect();
     Some(clauses.join(" \u{b7} "))
 }
 
@@ -161,10 +162,29 @@ pub fn view(s: &State) -> Option<El> {
     if s.palette.menu.is_some() || matches!(&s.tools.active, Some(Active::Route(r)) if r.hud_shown()) {
         return None;
     }
-    let words = shown(s)?;
+    if s.ui.view == crate::shell::View::Board && s.net.is_some() && matches!(s.tools.active, None | Some(Active::HighlightNets | Active::Route(_))) {
+        return super::route_hud::legend(s);
+    }
+    let words = match &s.tools.active {
+        Some(Active::Meander(m)) if s.palette.form.is_none() => super::meander::pointer_hint(m)?.to_owned(),
+        _ => shown(s)?,
+    };
     let point = super::draw_marks::via_target(s).or(s.ui.pointer).or(s.ui.pointer_held)?;
+    if matches!(s.tools.active, Some(Active::Probe | Active::Tune)) {
+        let mut viewport = canvas(s).viewport();
+        let free = crate::shell::frame::Frame::of(s, s.ui.window_size).free();
+        viewport[0] = viewport[0].min(f64::from(free[2]));
+        let width = (viewport[0] as f32 - 2.0 * EDGE).max(PAD);
+        let short = if s.probing() { "Wire for voltage · Pin for current" } else { "Click a component to tune it" };
+        let words = if words.chars().count() as f32 * CHAR_WIDTH + PAD > width { short.to_owned() } else { words };
+        let w = (words.chars().count() as f32 * CHAR_WIDTH + PAD).min(width);
+        let [x, y] = place(s, point, [w, space::CONTROL], viewport);
+        let c = &s.theme.c;
+        return Some(chrome::pill(c).key("tool-hint").pin(Some(x), Some(y), None, None).max_w(w).px(space::ROW_PAD)
+            .child(text(words.clone()).font(ty::LABEL).color(c.ink).min_w(0.0).shrink().truncate().help_when_truncated(words)));
+    }
     let size = [words.chars().count() as f32 * CHAR_WIDTH + PAD, HEIGHT];
     let [x, y] = place(s, point, size, canvas(s).viewport());
     let c = &s.theme.c;
-    Some(chrome::pill(c).key("tool-hint").px(10.0).pin(Some(x), Some(y), None, None).child(text(words).font(ty::LABEL).color(c.ink)))
+    Some(chrome::pill(c).key("tool-hint").px(crate::theme::step::S2H).pin(Some(x), Some(y), None, None).child(text(words).font(ty::LABEL).color(c.ink)))
 }

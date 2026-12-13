@@ -4,8 +4,11 @@
 use kelvin_engine::core::{ArgDef, ArgKind};
 use serde_json::Value;
 
+use kelvin_engine::sch::screen::SchItem;
+
 use crate::dialogs::{Control, Dialog, Values, no_check, no_load, title_key, unchanged};
 use crate::shell::State;
+use crate::shell::confirm;
 use crate::shell::palette::form::{Form, Pick};
 use crate::shell::feedback::Kind;
 
@@ -69,11 +72,36 @@ fn label(row: &Value) -> String {
     format!("{}\nInstances of this symbol ({} items): {}", text(&row["action"]), instances.len(), instances.join(", "))
 }
 
+fn checked_symbols(s: &State) -> usize {
+    let Some(schematic) = s.engine.as_ref().and_then(|engine| engine.design().schematic.as_ref()) else { return 0 };
+    let mut ids: Vec<String> = schematic
+        .screens
+        .iter()
+        .flat_map(|loaded| loaded.screen.items.iter())
+        .filter_map(|item| match item {
+            SchItem::Symbol(symbol) => Some(symbol.lib_id.format()),
+            _ => None,
+        })
+        .collect();
+    ids.sort();
+    ids.dedup();
+    ids.len()
+}
+
+pub fn open_remap(s: &mut State) {
+    s.set_view(crate::shell::View::Schematic);
+    crate::dialogs::open(s, &REMAP_SYMBOLS);
+}
+
 pub fn open_rescue(s: &mut State) {
     let Some(answer) = s.engine.as_ref().and_then(|engine| engine.query("project.rescue_candidates", &Value::Null).ok()) else { return };
     let candidates = answer["candidates"].as_array().cloned().unwrap_or_default();
+    s.set_view(crate::shell::View::Schematic);
     if candidates.is_empty() {
-        s.say(Kind::Info, "Project Rescue Helper", "This project has nothing to rescue.");
+        let checked = checked_symbols(s);
+        let message = format!("{checked} {} checked, 0 missing.", if checked == 1 { "symbol" } else { "symbols" });
+        let dialog = confirm::Dialog::of_kind(confirm::Icon::Information, &message, "Project Rescue Helper", |_, _| {}).buttons(&[(confirm::Reply::Ok, "OK")], Some(confirm::Reply::Ok));
+        confirm::show(s, dialog);
         return;
     }
     crate::dialogs::open(s, &RESCUE_SYMBOLS);

@@ -22,6 +22,7 @@ impl State {
         *self.ui.symbol_editor = app_settings(new_symbol_editor_settings);
         *self.ui.footprint_editor = app_settings(new_footprint_editor_settings);
         *self.ui.pl_editor = app_settings(new_pl_editor_settings);
+        self.load_editor_grids(None);
         self.symbol_editor.hide_electrical_types = !self.ui.symbol_editor.show_pin_electrical_type;
     }
 }

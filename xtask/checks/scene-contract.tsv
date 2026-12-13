@@ -348,7 +348,7 @@ gerber-page-limits	differs	gerber-page-sheet 0.08,0.08,0.84,0.84 0.08	limits wit
 gerber-moved	differs	gerber-front 0.08,0.08,0.84,0.84 0.08	the moved layer shifts
 gerber-cleared-undo	differs	gerber-cleared 0.08,0.08,0.84,0.84 0.08	the layer is back after undo
 gerber-cleared-all-undo	differs	gerber-cleared-all 0.08,0.08,0.84,0.84 0.08	all layers are back after undo
-gerber-cleared-all-undo	alias	gerber-cleared-undo	after the undo both show every layer again
+gerber-cleared-all-undo	shows	Gerber files restored	the confirmation distinguishes restoring every file from restoring one
 preferences-3d-swatch	differs	preferences-3d-opengl 0.35,0.35,0.3,0.3 0.08	the colour picker opens over the swatch
 rule-editor-first-rule	differs	rule-editor 0.35,0.1,0.3,0.4 0.08	one rule is created and selected
 rule-editor-hole-size	differs	rule-editor 0.35,0.1,0.3,0.4 0.08	the hole-size form opens

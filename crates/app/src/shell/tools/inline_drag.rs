@@ -6,7 +6,7 @@ use kelvin_engine::geom::V2;
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::pcb::track::BoardTrack;
 use kelvin_engine::settings::layer_ids::LAYER_RATSNEST;
-use rune::{Color, El, LineCap, Shape, canvas, color};
+use rune::{Color, El, Shape, canvas, color};
 
 use super::select::Candidate;
 use super::{Active, editor, screen};
@@ -117,7 +117,8 @@ pub fn overlay(s: &State, lines: &[(i32, [V2; 2])]) -> Vec<El> {
         let [r, g, bl, alpha] = pcb.dynamic_ratsnest_color(net);
         let color = Color { r: color::srgb_decode(r), g: color::srgb_decode(g), b: color::srgb_decode(bl), a: alpha };
         let (a, b) = (screen(s, editor(s).mirror(s, a)), screen(s, editor(s).mirror(s, b)));
-        shape = shape.stroke_with(vec![a, b], false, 1.0, LineCap::Round, color);
+        let strong = Color { a: color.a.max(0.85), ..color };
+        shape = super::draw_marks::dashed(shape, &[a, b], false, 1.5, strong);
     }
     vec![canvas(shape).key("dynamic-ratsnest").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))]
 }

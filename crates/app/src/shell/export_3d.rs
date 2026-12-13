@@ -95,9 +95,9 @@ pub(super) const SPEC: ExportSpec = ExportSpec {
     query: "",
     files: &[],
     initial: &[],
-    about: "Writes the board and its 3D models as a STEP, glTF, XAO, BREP, PLY, STL, STPZ, U3D, PDF or pcb2blender file.",
+    about: "Choose a 3D format for the board and its components.",
     labels: &[
-        ("format", "Format"),
+        ("format", "3D model format"),
         ("variant", "Variant"),
         ("export_board_body", "Export board body"),
         ("cut_vias_in_body", "Cut vias in board body"),
@@ -132,7 +132,9 @@ fn shown(values: &Value, name: &str) -> bool {
     }
     let components = values["export_components"].as_bool().unwrap_or(true);
     match name {
-        "component_mode" => components,
+        "component_mode" | "no_dnp" | "no_unspecified" | "subst_models" => components,
+        "cut_vias_in_body" => values["export_board_body"].as_bool().unwrap_or(true),
+        "optimize_step" => matches!(format_of(values).1, Export3dFormat::Step | Export3dFormat::Stpz),
         "component_filter" => components && values["component_mode"] == FILTERED,
         "origin_x" | "origin_y" => values["origin"] == USER_ORIGIN,
         _ => true,

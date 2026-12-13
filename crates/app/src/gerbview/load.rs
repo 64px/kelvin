@@ -217,11 +217,32 @@ pub fn open_list(paths: &[PathBuf], kind: Kind, room: usize) -> Vec<Step> {
     steps
 }
 
-pub fn reload(entries: &[(PathBuf, Kind)]) -> Vec<Step> {
-    let mut room = super::GERBER_DRAWLAYERS_COUNT;
+pub enum Batch {
+    Open(Vec<Step>),
+    Reload { files: Vec<Loaded>, issues: Vec<(usize, String)>, reports: Vec<Report> },
+}
+
+pub fn reload(entries: &[(PathBuf, Kind)]) -> Batch {
+    let mut files = Vec::with_capacity(entries.len());
+    let mut issues = Vec::new();
     let mut reports = Vec::new();
-    let files = read_list(entries, &mut room, &mut reports);
-    let mut steps = vec![Step::Files { files, sort_if_first: false }];
-    steps.extend(reports.into_iter().map(Step::Report));
-    steps
+    let mut room = super::GERBER_DRAWLAYERS_COUNT;
+    for (index, entry) in entries.iter().enumerate() {
+        let mut messages = Vec::new();
+        let mut read = read_list(std::slice::from_ref(entry), &mut room, &mut messages);
+        match read.pop() {
+            Some(file) if !file.image.items.is_empty() || file.image.has_dcode || file.image.is_x2 => {
+                files.push(file);
+                reports.extend(messages);
+            }
+            _ => {
+                let cause = match messages.first() {
+                    Some(Report::Failure(issue)) => issue.cause.clone(),
+                    _ => format!("{} is not a readable plot or drill file.", file_name(&entry.0)),
+                };
+                issues.push((index, cause));
+            }
+        }
+    }
+    Batch::Reload { files, issues, reports }
 }

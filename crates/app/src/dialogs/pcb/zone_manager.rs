@@ -70,7 +70,7 @@ pub fn pick(s: &State, row: usize) -> Option<Pick> {
     let board = board(s)?;
     let zone = *manager_zones(board).get(row)?;
     let layers: Vec<_> = s.doc.layers.iter().filter(|layer| zone.layers.contains(PcbLayerId(i32::from(layer.id.0)))).collect();
-    let name = if zone.name.is_empty() { "(unnamed)" } else { zone.name.as_str() };
+    let name = if zone.name.is_empty() { "Unnamed zone" } else { zone.name.as_str() };
     let net = crate::shell::net_name::display_net(board.net_name(zone.net));
     let net = if net.is_empty() { "no net" } else { net.as_str() };
     let label = format!("{name}  \u{b7}  {net}  \u{b7}  {}", layers.iter().map(|layer| layer.name.as_str()).collect::<Vec<_>>().join(", "));
@@ -108,13 +108,13 @@ fn visible(s: &State, form: &Form) -> Vec<usize> {
 pub fn draw_preview(s: &mut State) {
     let Some(form) = s.palette.form.as_ref().filter(|form| form.dialog.is_some_and(|dialog| std::ptr::eq(dialog, &ZONE_MANAGER))) else { return };
     let Some(chosen) = form.cursor.and_then(|cursor| zone_id(form, cursor)).and_then(|id| kelvin_engine::kiid::Kiid::parse(&id)) else { return };
-    let Some(shown) = board(s).and_then(|board| kelvin_render::library::zone_preview(board, chosen, s.ui.layer_colors.board(s.theme.c.appearance), PREVIEW_SIZE)) else { return };
+    let Some(shown) = board(s).and_then(|board| kelvin_render::library::zone_preview(board, &manager_zones(board), chosen, s.ui.layer_colors.board(s.theme.c.appearance), PREVIEW_SIZE)) else { return };
     let canvas = &mut s.canvases[crate::shell::PREVIEW];
     canvas.scene = shown.scene;
     canvas.jump_to((shown.camera.center, shown.camera.pixels_per_nm));
 }
 
-const PREVIEW_SIZE: (u32, u32) = (420, 180);
+pub(crate) const PREVIEW_SIZE: (u32, u32) = (420, 240);
 
 fn load(s: &State, form: &mut Form) {
     let Some(board) = board(s) else { return };
@@ -123,10 +123,20 @@ fn load(s: &State, form: &mut Form) {
     form.fill("zone_filter", "");
     for (at, zone) in zones.iter().enumerate() {
         form.fill(NAMES[at], &zone.priority.to_string());
+        let name = &zone.name;
+        form.zone_names.insert(FIXED + at, (name.clone(), rune::TextEdit::new(name.as_str())));
     }
     form.pool = zones.iter().map(|zone| format!("{}={}", zone.uuid, zone.priority)).collect();
     form.rows = sorted_rows(form);
     form.cursor = form.rows.first().copied();
+}
+
+pub(crate) fn renames(form: &Form) -> impl Iterator<Item = Call> + '_ {
+    form.zone_names.iter().filter_map(move |(&at, (original, edit))| {
+        if *original == edit.text { return None }
+        let id = zone_id(form, at)?;
+        Some(Call { command: "item.set".into(), args: json!({ "id": id, "property": "Name", "value": edit.text }) })
+    })
 }
 
 fn args(values: &Values, form: &Form) -> Values {
@@ -283,8 +293,8 @@ fn properties(s: &mut State) {
         s.say(Kind::Refusal { near: None }, "Zone Manager", "Select a zone in the list first.");
         return;
     };
-    let call = form.call();
-    if let Err(error) = s.engine_apply(call) {
+    let calls: Vec<_> = std::iter::once(form.call()).chain(renames(form)).collect();
+    if let Err(error) = s.engine_apply_all(&calls) {
         s.say(Kind::Refusal { near: None }, "Not done", error);
         return;
     }
@@ -317,6 +327,30 @@ mod tests {
 
     fn refill(s: &mut State) {
         (ZONE_MANAGER.buttons[2].press)(s);
+    }
+
+    #[test]
+    fn inline_zone_name_and_priority_follow_the_same_uuid_and_undo_together() {
+        let mut s = stickhub();
+        let baseline = depth(&s);
+        s.run(Action::ZoneManager);
+        let form = s.palette.form.as_mut().unwrap();
+        let at = form.cursor.unwrap();
+        let id = zone_id(form, at).unwrap();
+        let read = |s: &State| {
+            let zone = board(s).unwrap().zones.iter().find(|z| z.uuid.to_string() == id).unwrap();
+            (zone.name.clone(), zone.priority)
+        };
+        let name = r#"Ground "A" / plane"#;
+        form.zone_names.get_mut(&at).unwrap().1 = rune::TextEdit::new(name);
+        let priority = priority(&form.fields[at]) + 1;
+        form.fill(form.fields[at].def.name, &priority.to_string());
+        let before = read(&s);
+        crate::shell::palette::form::apply(&mut s);
+        assert_eq!(read(&s), (name.to_owned(), priority as u32));
+        assert_eq!(depth(&s), baseline + 1);
+        s.history_apply(false).unwrap();
+        assert_eq!(read(&s), before);
     }
 
     #[test]

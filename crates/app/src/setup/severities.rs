@@ -1,13 +1,13 @@
 // Port of KiCad 10.0.8 common/dialogs/panel_setup_severities.cpp.
 
 use crate::shell::chrome::Cut;
-use rune::{El, GrowthSpec, col, row, text};
+use rune::{El, GrowthSpec, col, row};
 use rune_kit::{Kit, SegmentedControl};
 use serde_json::{Map, Value, json};
 
 use super::{Body, body, body_mut};
-use crate::shell::State;
-use crate::theme::text as ty;
+use crate::shell::{State, parts};
+use crate::theme::{space, text as ty};
 
 const SEVERITIES: [&str; 3] = ["error", "warning", "ignore"];
 const LABELS: [&str; 3] = ["Error", "Warning", "Ignore"];
@@ -99,7 +99,7 @@ fn rule_row(s: &State, k: &Kit, rule: &Rule, index: usize) -> El {
         .width(Some(if rule.pin_map { 260.0 } else { 232.0 }))
         .on_pick(move |s: &mut State, picked, _| draft(s).rules[index].choice = picked)
         .build(k);
-    let heading = rule.heading.clone().map(|h| row().h(36.0).items_end().pb(6.0).child(text(h).font(ty::MICRO).color(c.ink_muted)));
+    let heading = rule.heading.clone().map(|h| row().h(space::ROW_H).items_end().pb(6.0).child(parts::section_heading(c, h)));
     col().children(heading).child(
         row()
             .h(ROW_H)

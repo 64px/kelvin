@@ -47,10 +47,11 @@ pub fn view(s: &State, p: &DestinationDialog, window: [f32; 2]) -> El {
         .grow(1.0)
         .min_w(0.0)
         .caret(c.accent, c.accent_wash)
-        .on_edit(edit_access(dest_path));
+        .on_edit(edit_access(dest_path))
+        .on_input_change(|s: &mut State, _| s.destination_set(|p| p.relative = None));
     let kind = if p.destination.destination_type == DestinationType::Folder { PathKind::Folder } else { PathKind::Save };
     let path = path_field(c, "destination-path", path, &p.path, kind, dest_path, State::destination_browse);
-    let archive = (p.destination.destination_type == DestinationType::Archive).then(|| line(c, "Format", text("Zip").font(ty::LABEL).color(c.ink_muted)));
+    let path_label = if p.destination.destination_type == DestinationType::Archive { "ZIP file" } else { "Folder" };
     let relative = p.relative.is_some().then(|| {
         let yes = Button::new("Use relative path").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| s.destination_use_relative(true)).build(&p.kit).key("destination-relative-yes");
         let no = Button::new("Use absolute path").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| s.destination_use_relative(false)).build(&p.kit).key("destination-relative-no");
@@ -59,8 +60,8 @@ pub fn view(s: &State, p: &DestinationDialog, window: [f32; 2]) -> El {
     let content = col()
         .w_full()
         .child(line(c, "Description", description))
-        .children(archive)
-        .child(line(c, "Destination path", path))
+        .child(line(c, path_label, path))
+        .children(p.relative.as_ref().map(|value| line(c, "Relative path", text(value.clone()).font(ty::LABEL).color(c.ink).wrap_anywhere())))
         .children(relative)
         .child(jobs(p, c));
     let spec = Spec {

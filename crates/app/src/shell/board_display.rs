@@ -436,8 +436,16 @@ pub fn force_show_fields_scene(s: &mut State, on: bool) {
 pub fn via_color_scene(s: &mut State, on: bool) {
     s.set_view(View::Board);
     let Some((low, high)) = s.engine.as_ref().and_then(|e| e.design().board.as_ref()).and_then(|(_, b)| {
-        let fp = b.footprints.iter().find(|fp| fp.pads.len() >= 6)?;
-        Some((V2::new(fp.pos.x - 9_000_000, fp.pos.y - 7_000_000), V2::new(fp.pos.x + 9_000_000, fp.pos.y + 7_000_000)))
+        use kelvin_engine::pcb::track::{BoardTrack, ViaType};
+        let via = b.tracks.iter().find_map(|track| match track {
+            BoardTrack::Via(via) if via.via_type == ViaType::Through => Some(via.pos),
+            _ => None,
+        })?;
+        let pad = b.footprints.iter().flat_map(|fp| &fp.pads)
+            .filter(|pad| pad.attribute == kelvin_engine::pcb::pad::PadAttrib::Pth)
+            .min_by_key(|pad| pad.pos.squared_distance(via))?.pos;
+        let margin = V2::new(5_000_000, 5_000_000);
+        Some((V2::new(via.x.min(pad.x), via.y.min(pad.y)) - margin, V2::new(via.x.max(pad.x), via.y.max(pad.y)) + margin))
     }) else { return };
     s.ui.pcbnew.pcb_display_pad_use_via_color_for_normal_th_padstacks = on;
     s.apply_board_display();

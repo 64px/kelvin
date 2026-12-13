@@ -294,7 +294,10 @@ impl Painter<'_> {
             if lod == LOD_HIDE {
                 continue;
             }
-            self.on(view_layer, view_layer, lod);
+            let legacy = self.st.display.use_via_color_for_normal_th_padstacks
+                && !self.st.display.plotting && !self.st.display.printing
+                && via.via_type == ViaType::Through && is_via_copper_layer(view_layer);
+            self.on(view_layer, if legacy { LAYER_VIA_HOLES } else { view_layer }, lod);
             self.draw_via(via, view_layer);
         }
     }

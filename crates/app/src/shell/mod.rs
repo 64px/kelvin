@@ -393,6 +393,7 @@ use rune::{Color, Cursor, Cx, El, Icon, KeyEvent, LiveText, TextEdit, Tx, Waker,
 use serde_json::json;
 
 pub use model::LayerId;
+pub(crate) use model::BoardChange;
 pub use stage::canvases;
 pub use viewer3d::{Viewer3dGpu, preview::slot as footprint_3d_slot};
 
@@ -461,6 +462,10 @@ impl View {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum List {
+    RouteSizes,
+    RouteLayers,
+    ViaNets,
+    SelectionMembers,
     Layers,
     Checks,
     Sheets,
@@ -471,8 +476,14 @@ pub enum List {
     Files,
     Gerbers,
     RuleEditor,
+    PreferencePages,
+    PreferenceGrids,
     Footprints,
     Symbols,
+    SimulationSignals,
+    SimulationDevices,
+    SimulationModels,
+    SimulationTypes,
 }
 
 classified! {
@@ -481,6 +492,7 @@ pub struct Ui {
     Window pub panels: bool,
     Window pub layers_open: bool,
     Window pub inspector_open: bool,
+    Window pub show_empty_fields: bool,
     Window pub docks: Box<[dock::Layout; 6]>,
     Window pub slide: Option<dock::Slide>,
     Window pub action_by_key: bool,
@@ -521,8 +533,8 @@ pub struct Ui {
     Window pub pointer_window: Option<[f32; 2]>,
     Window pub bounding_boxes: bool,
     Window pub advanced: kelvin_engine::project::advanced_config::AdvancedConfig,
-    Window pub grids: [Vec<i64>; 3],
-    Window pub grid: [usize; 3],
+    Window pub grids: [Vec<i64>; 5],
+    Window pub grid: [usize; 5],
     Tab pub inspect: Box<inspector::Draft>,
     Window pub common: Box<CommonSettings>,
     Window pub toolbars: Box<toolbar_config::Toolbars>,
@@ -803,6 +815,7 @@ impl State {
                 panels: true,
                 layers_open: true,
                 inspector_open: true,
+                show_empty_fields: false,
                 docks: Box::new(dock::Layout::all_defaults()),
                 slide: None,
                 action_by_key: false,
@@ -843,8 +856,8 @@ impl State {
                 pointer_window: None,
                 advanced: Default::default(),
                 bounding_boxes: false,
-                grids: [grids("pcbnew"), grids("eeschema"), grids("gerbview")],
-                grid: [BOARD_GRID, SCHEMATIC_GRID, usize::try_from(crate::dialogs::app_settings(new_gerbview_settings).base.window.inner.grid.last_size_idx).unwrap_or(0)],
+                grids: [grids("pcbnew"), grids("eeschema"), grids("gerbview"), grids("fpedit"), grids("symbol_editor")],
+                grid: [BOARD_GRID, SCHEMATIC_GRID, usize::try_from(crate::dialogs::app_settings(new_gerbview_settings).base.window.inner.grid.last_size_idx).unwrap_or(0), BOARD_GRID, SCHEMATIC_GRID],
                 inspect: Box::default(),
                 common: Box::default(),
                 toolbars: Box::default(),
@@ -1940,6 +1953,17 @@ impl State {
         }
     }
 
+    fn set_layer_palette(&mut self, palette: LayerPalette) {
+        if self.ui.view == View::Gerber && self.gerbview.settings.base.params.appearance_color_theme == "_builtin_classic" {
+            self.gerbview.settings.base.params.appearance_color_theme = "_builtin_default".into();
+        }
+        self.ui.layer_colors = palette;
+        self.rebuild_sheet();
+        self.rebuild_symbol(false);
+        self.show_layers();
+        self.sync_gerber_theme();
+    }
+
     pub fn run(&mut self, a: Action) {
         if !crate::ai_switch::visible(self, a) {
             return;
@@ -2062,6 +2086,7 @@ impl State {
             Action::ToggleSearch => search_pane::toggle(self),
             Action::ToggleLeftDock => dock::toggle(self, dock::Side::Left, dock::via_of(self)),
             Action::ToggleBottomDock => dock::toggle(self, dock::Side::Bottom, dock::via_of(self)),
+            Action::ShowAllBoardLayers => layers_panel::layer_menu::pick(self, layers_panel::layer_menu::LayerPick::ShowAll),
             Action::LayerPresetSwitcher => layers_panel::presets::open_switcher(self),
             Action::ViewportSwitcher => layers_panel::viewports::open_switcher(self),
             Action::V3dPresetSwitcher => self.open_switcher_3d(false),
@@ -2389,7 +2414,7 @@ impl State {
             Action::ToggleGrid => tools::toggle_grid(self),
             Action::ToggleGridOverrides => tools::toggle_grid_overrides(self),
             Action::GridFast1 | Action::GridFast2 | Action::GridFastCycle => {
-                let index = if matches!(self.ui.view, View::Board | View::Footprint) { BOARD } else { SHEET };
+                let index = grid_slot(self.ui.view);
                 let (first, second) = tools::window(self).map_or((0, 0), |window| (window.grid.fast_grid_1.max(0) as usize, window.grid.fast_grid_2.max(0) as usize));
                 let target = match a {
                     Action::GridFast1 => first,
@@ -2487,14 +2512,13 @@ impl State {
             }
             Action::CycleLayerColors => {
                 let palettes = self.layer_palettes();
-                let i = palettes.iter().position(|&p| p == self.ui.layer_colors).unwrap_or(0);
-                self.ui.layer_colors = palettes[(i + 1) % palettes.len()];
-                self.rebuild_sheet();
-                self.rebuild_symbol(false);
-                self.show_layers();
-                self.show_gerbers();
-                let name = self.ui.layer_colors.name();
-                self.say(feedback::Kind::Info, "Layer colours", format!("{name}. The interface colours stay the same."));
+                let current = if self.ui.view == View::Gerber { self.gerber_palette() } else { self.ui.layer_colors };
+                let i = palettes.iter().position(|&p| p == current).unwrap_or(0);
+                self.set_layer_palette(palettes[(i + 1) % palettes.len()]);
+                if self.ui.view != View::Gerber {
+                    let name = self.ui.layer_colors.name();
+                    self.say(feedback::Kind::Info, "Layer colors", format!("{name}. The interface colors stay the same."));
+                }
             }
             Action::EnterSheet => {
                 let target = match (&self.sheets, self.selected.iter().next()) {
@@ -2594,7 +2618,7 @@ impl State {
             Action::UpdateSchematicFromPcb => crate::dialogs::open(self, &crate::dialogs::sch::UPDATE_FROM_PCB),
             Action::RescueSymbols => crate::dialogs::sch::open_rescue(self),
             Action::ToggleOverrideItemColors => self.toggle_override_item_colors(),
-            Action::RemapSymbols => crate::dialogs::open(self, &crate::dialogs::sch::REMAP_SYMBOLS),
+            Action::RemapSymbols => crate::dialogs::sch::open_remap(self),
             Action::DiffSymbol => self.diff_selected_symbol(),
             Action::ComingFromKicad => palette::hotkeys::open_differs(self),
             Action::BringKicadSettingsAgain => self.open_first_run_again(),
@@ -2749,11 +2773,7 @@ impl State {
 }
 
 pub fn grid_slot(view: View) -> usize {
-    match view {
-        View::Board | View::Footprint => BOARD,
-        View::Gerber => GERBER,
-        _ => SHEET,
-    }
+    view.canvas()
 }
 
 pub fn after_frame(rt: &mut rune::Runtime<State>, adapter: u64) {
@@ -2851,8 +2871,12 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if !key_beside_rebuild(s, ev, tx) {
         s.finish_board_rebuild();
     }
-    if confirm::on_key(s, ev, tx) { return true; }
-    if s.first_run.is_some() { return crate::first_run::on_key(s, ev, tx); }
+    if confirm::on_key(s, ev, tx) || crate::footprint_assignment::view::on_key(s, ev, tx) {
+        return true;
+    }
+    if s.first_run.is_some() {
+        return crate::first_run::on_key(s, ev, tx);
+    }
     if s.ui.feedback.history_open && ev.key == rune::Key::Escape {
         history::close(s);
         return true;
@@ -3188,7 +3212,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .children(layers_panel::colors::overlay(s))
         .children(viewer3d::appearance::overlay(s))
         .children(background_jobs::overlay(s))
-        .children(s.setup.as_ref().map(|d| crate::setup::view(s, d, cx.layout_size("shell").unwrap_or([1280.0, window_h]))))
+        .children(crate::update_notice::card(s))
+        .children(s.setup.as_ref().filter(|_| !s.confirm.is_open()).map(|d| crate::setup::view(s, d, cx.layout_size("shell").unwrap_or([1280.0, window_h]))))
         .children(crate::project_manager::prompt(s))
         .children(s.rule_editor.as_ref().map(|e| crate::setup::rule_editor::view(s, e, cx.layout_size("shell").unwrap_or([1280.0, window_h]))))
         .children(s.fields_table.as_ref().map(|t| crate::fields_table::view(s, t, cx.layout_size("shell").unwrap_or([1280.0, window_h]))))
@@ -3274,36 +3299,6 @@ fn multichannel_scene(s: &mut State, action: &'static str, select_reference: boo
     s.set_selection(reference.into_iter().filter(|_| select_reference).collect());
     s.run(Action::Command(action));
     let _ = std::fs::remove_dir_all(&dir);
-}
-
-fn board_fields_scene(s: &mut State, edited: bool) {
-    select_footprints(s, &["U1"]);
-    crate::dialogs::open(s, &crate::dialogs::pcb::BOARD_FOOTPRINT_PROPERTIES);
-    s.open_board_fp_fields(&s.palette.form.as_ref().map(|form| form.ids.clone()).unwrap_or_default());
-    if edited && s.fp_fields.is_some() {
-        let mut tx = rune::Tx::default();
-        let rows = s.fp_fields.as_ref().map_or(0, |table| table.rows.len());
-        s.fp_fields_begin(1, 1, Some("74HC595"), &mut tx);
-        s.fp_fields_commit(0, 0, &mut tx);
-        s.fp_fields_add(&mut tx);
-        s.fp_fields_commit(0, 1, &mut tx);
-        s.fp_fields_begin(rows, 1, Some("Acme"), &mut tx);
-        s.fp_fields_commit(0, 0, &mut tx);
-        s.fp_fields_begin(rows, 3, None, &mut tx);
-    }
-}
-
-fn zone_scene(s: &mut State, hatched: bool) {
-    inspector::scene(s, "zone", false);
-    s.item_action(model::ItemAction::ZoneProperties);
-    if let Some(form) = s.palette.form.as_mut() {
-        if hatched {
-            form.choose("fill_mode", "hatched");
-            let dialog = form.dialog.expect("a dialog form");
-            (dialog.changed)(form, "fill_mode");
-        }
-        palette::form::check(s);
-    }
 }
 
 fn board_tools_flyout_scene(s: &mut State) {
@@ -3473,38 +3468,4 @@ fn close_up_3d(s: &mut State) {
 
 pub(crate) fn modal_open(s: &State) -> bool {
     s.setup.is_some() || s.manager.prompt.is_some() || s.rule_editor.is_some() || s.fields_table.is_some() || s.pin_table.is_some() || s.symbol_checker.is_some() || s.lib_properties.is_some() || s.pad_table.is_some() || s.fp_fields.is_some() || s.lib_links.is_some() || s.lib_fields.is_some() || s.simulator.as_ref().is_some_and(|simulator| simulator.expanded) || s.board_statistics.is_some() || s.embedded_files.is_some() || s.database_settings.is_some() || s.syntax_help.is_some() || s.image_converter.is_some() || s.pcm.is_some() || s.remote_symbols.is_some() || s.check_job.is_some() || s.render_job.is_some() || s.job_settings.is_some() || s.destination_dialog.is_some() || s.preferences.is_some() || s.library_tables.is_some() || s.configure_paths.is_some() || s.edit_advanced_config.is_some() || s.bom_dialog.is_some() || s.sim_model_dialog.is_some() || s.assign.is_some() || s.footprint_viewer.is_some() || s.symbol_viewer.is_some() || s.viewer3d.export_dialog.is_some() || s.viewer3d.models_panel.is_some()
-}
-
-impl State {
-    pub fn switch_project(&mut self, path: Option<PathBuf>) {
-        self.kill_plugin_processes();
-        let mut fresh = State::blank();
-        workspace::hand_app_to(self, &mut fresh);
-        *self = fresh;
-        let Some(path) = path else { return };
-        match self.waker.clone() {
-            Some(waker) => self.open_project(path, waker),
-            None => self.pending = Some(path),
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) enum BoardChange {
-    None,
-    Items(Vec<Kiid>),
-    Whole,
-}
-
-impl BoardChange {
-    fn and(self, other: BoardChange) -> BoardChange {
-        match (self, other) {
-            (BoardChange::None, other) | (other, BoardChange::None) => other,
-            (BoardChange::Items(mut ids), BoardChange::Items(more)) => {
-                ids.extend(more);
-                BoardChange::Items(ids)
-            }
-            _ => BoardChange::Whole,
-        }
-    }
 }

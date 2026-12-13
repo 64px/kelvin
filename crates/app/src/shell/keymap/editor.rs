@@ -11,7 +11,7 @@ use rune::{Chord, Key, KeyEvent, KeyPlatform, TextEdit};
 
 use super::kicad_chord;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Line {
     Section(usize),
     Hotkey(usize, usize),
@@ -120,14 +120,27 @@ impl Editor {
         editor
     }
 
+    fn modified(&self, (i, j): (usize, usize)) -> bool {
+        let hotkey = &self.store.get_sections()[i].hot_keys[j];
+        let action = self.store.actions[hotkey.actions[0]].action;
+        !action.name.is_empty() && (hotkey.edit_keycode != action.get_default_hot_key()
+            || hotkey.edit_keycode_alt != action.get_default_hot_key_alt())
+    }
+
     pub fn update_shown_items(&mut self) {
-        let filter = self.filter.text.trim().to_owned();
+        let query = self.filter.text.trim();
+        let modified = query.starts_with('*');
+        let filter = query.strip_prefix('*').unwrap_or(query).trim();
         self.shown.clear();
         for (i, section) in self.store.get_sections().iter().enumerate() {
-            self.shown.push(Line::Section(i));
+            let mut first = true;
             for (j, hotkey) in section.hot_keys.iter().enumerate() {
                 let action = self.store.actions[hotkey.actions[0]].action;
-                if filter_matches(&filter, self.translations.gettext(action.get_friendly_name()), hotkey.edit_keycode) {
+                if (!modified || self.modified((i, j))) && filter_matches(filter, self.translations.gettext(action.get_friendly_name()), hotkey.edit_keycode) {
+                    if first {
+                        self.shown.push(Line::Section(i));
+                        first = false;
+                    }
                     self.shown.push(Line::Hotkey(i, j));
                 }
             }
@@ -144,7 +157,7 @@ impl Editor {
             })
             .map(|(k, _)| Line::Simulator(k))
             .collect();
-        if !sim_lines.is_empty() {
+        if !modified && !sim_lines.is_empty() {
             self.shown.push(Line::Section(self.store.get_sections().len()));
             self.shown.extend(sim_lines);
         }
@@ -169,10 +182,16 @@ impl Editor {
             label = action.name.to_owned();
         }
         label = label.replace("...", "").replace('\u{2026}', "");
-        if hotkey.edit_keycode != bound.hot_key {
+        if self.modified((i, j)) {
             label.push_str(" *");
         }
-        let description = action.get_description().replace(['\n', '\r'], " ");
+        let description = match action.get_description() {
+            "Zoom in horizontally the plot area" => "Zoom in along the horizontal axis of the plot",
+            "Zoom out horizontally the plot area" => "Zoom out along the horizontal axis of the plot",
+            "Zoom in vertically the plot area" => "Zoom in along the vertical axis of the plot",
+            "Zoom out vertically the plot area" => "Zoom out along the vertical axis of the plot",
+            other => other,
+        }.replace(['\n', '\r'], " ");
         let platform = KeyPlatform::current();
         [label, caps_of(hotkey.edit_keycode, platform), caps_of(hotkey.edit_keycode_alt, platform), description]
     }
@@ -192,7 +211,8 @@ impl Editor {
     fn change_hotkey(&mut self, at: (usize, usize), key: i32, alternate: bool) {
         let (_, exists) = key_name_from_key_code_found(key);
         let hotkey = &self.store.get_sections()[at.0].hot_keys[at.1];
-        if !exists || hotkey.edit_keycode == key {
+        let current = if alternate { hotkey.edit_keycode_alt } else { hotkey.edit_keycode };
+        if !exists || current == key {
             return;
         }
         if key != 0
@@ -218,6 +238,7 @@ impl Editor {
         } else {
             hotkey.edit_keycode = key;
         }
+        self.update_shown_items();
     }
 
     pub fn accept_conflict(&mut self) {
@@ -233,7 +254,7 @@ impl Editor {
     pub fn undo_changes(&mut self, at: (usize, usize)) {
         let bound = self.store.actions[self.action_index(at)];
         self.change_hotkey(at, bound.hot_key, false);
-        self.change_hotkey(at, bound.hot_key, true);
+        self.change_hotkey(at, bound.hot_key_alt, true);
     }
 
     pub fn restore_defaults(&mut self, at: (usize, usize)) {
@@ -271,9 +292,10 @@ impl Editor {
         self.update_shown_items();
     }
 
-    pub fn write(&mut self, file: &Path) -> std::io::Result<()> {
-        self.store.save_all_hotkeys();
-        let actions: Vec<BoundAction> = self.store.actions.iter().filter(|b| !b.action.name.is_empty()).copied().collect();
+    pub fn write(&self, file: &Path) -> std::io::Result<()> {
+        let mut store = self.store.clone();
+        store.save_all_hotkeys();
+        let actions: Vec<BoundAction> = store.actions.iter().filter(|b| !b.action.name.is_empty()).copied().collect();
         write_hot_key_config(file, &actions)
     }
 }
@@ -365,6 +387,14 @@ mod tests {
         reread.import(&file);
         let row = at(&reread, "eeschema.InteractiveDrawing.placeSymbol");
         assert_eq!(reread.columns(row)[2], format!("{ALT_CAPS}F5"));
+        reread.filter = TextEdit::new("*");
+        reread.update_shown_items();
+        assert!(reread.shown.contains(&Line::Hotkey(row.0, row.1)));
+        assert!(reread.columns(row)[0].ends_with(" *"));
+        reread.undo_changes(row);
+        assert!(!reread.shown.contains(&Line::Hotkey(row.0, row.1)));
+        editor.reset_all(false);
+        assert!(!editor.columns(row)[0].ends_with(" *"));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

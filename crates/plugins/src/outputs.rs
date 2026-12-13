@@ -224,6 +224,22 @@ pub fn inside(engine: &Engine, op: &str, relative: &str) -> Result<PathBuf, Fail
     Ok(full)
 }
 
+pub fn copy_assembly_marks(engine: &Engine, folder: &Path, board: &Path, marks: &str) -> std::io::Result<()> {
+    use std::io::{Error, ErrorKind, Write};
+
+    let name = board.file_name().ok_or(ErrorKind::InvalidInput)?;
+    let relative = folder.join(name).with_extension("assembly.json");
+    let path = inside(engine, "Placement marks", relative.to_str().ok_or(ErrorKind::InvalidInput)?)
+        .map_err(|_| Error::from(ErrorKind::PermissionDenied))?;
+    let mut file = std::fs::File::create_new(&path)?;
+    let result = file.write_all(marks.as_bytes()).and_then(|()| file.sync_all());
+    if result.is_err() {
+        drop(file);
+        std::fs::remove_file(path)?;
+    }
+    result
+}
+
 pub(crate) fn replaceable(engine: &Engine, op: &str, target: &Path, writes: &str) -> Result<(), Failure> {
     let belongs = |cause: &str| Failure::new("the file belongs to a design", op, format!("{} {cause}", target.display()), "choose another name");
     let real = match std::fs::canonicalize(target) {

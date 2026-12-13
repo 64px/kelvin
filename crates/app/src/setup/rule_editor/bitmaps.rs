@@ -1,117 +1,90 @@
 // Port of KiCad 10.0.8 pcbnew/drc/rule_editor/drc_re_numeric_constraint_types.h (GetOverlayBitmap and GetFieldPositions of the numeric constraints) and resources/bitmaps_png/png/constraint_*.png.
 
 use kelvin_engine::pcb::drc::rule_editor::enums::ConstraintName;
+use rune::{Color, El, Shape, canvas, el};
 
-use super::draft::Fields;
+use super::{Draft, Fields, RuleEditor};
+use crate::theme::{size, step, stroke};
 
-pub struct Slot {
-    pub x_start: i32,
-    pub x_end: i32,
-    pub y_center: i32,
-    pub prefix: &'static str,
+struct Diagram {
+    image: &'static [u8],
+    size: [u32; 2],
+    dimensions: &'static [&'static [[u32; 2]]],
 }
 
-pub struct Panel {
-    pub image: &'static [u8],
-    pub size: [u32; 2],
-    pub text: &'static [Slot],
-    pub checks: &'static [Slot],
-    pub combo: Option<Slot>,
-}
-
-macro_rules! slot {
-    ($x_start:expr, $x_end:expr, $y_center:expr, $prefix:expr) => {
-        Slot { x_start: $x_start, x_end: $x_end, y_center: $y_center, prefix: $prefix }
-    };
-}
-
-macro_rules! panel {
-    ($name:literal, $size:expr, $text:expr, $checks:expr, $combo:expr) => {
-        Some(Panel { image: include_bytes!(concat!("../../../assets/rule_editor/", $name, "_dark.png")), size: $size, text: $text, checks: $checks, combo: $combo })
-    };
-}
-
-pub fn panel(fields: &Fields) -> Option<Panel> {
-    match fields {
-        Fields::AbsoluteLength { .. } => panel!("constraint_absolute_length_2", [418, 155], &[slot!(80, 135, 127, ""), slot!(185, 240, 127, "\u{b1}")], &[slot!(80, 300, 170, "")], None),
-        Fields::MatchedLength { .. } => panel!(
-            "constraint_matched_length_diff_pair_v2",
-            [418, 168],
-            &[slot!(80, 135, 142, ""), slot!(185, 240, 142, "\u{b1}"), slot!(17, 72, 15, "")],
-            &[slot!(113, 313, 15, "")],
-            None
-        ),
-        Fields::TextHeight { .. } => panel!("constraint_minimum_text_height_and_thickness", [240, 240], &[slot!(208, 263, 94, ""), slot!(109, 164, 209, "")], &[], None),
-        Fields::RoutingWidth { .. } => panel!("constraint_routing_width", [220, 130], &[slot!(30, 85, 27, ""), slot!(135, 190, 27, "\u{b1}")], &[], None),
-        Fields::DiffPair { .. } => panel!(
-            "constraint_routing_diff_pair",
-            [423, 274],
-            &[slot!(0, 55, 147, ""), slot!(105, 160, 147, "\u{b1}"), slot!(185, 240, 123, ""), slot!(290, 345, 123, "\u{b1}"), slot!(85, 140, 20, "")],
-            &[],
-            None
-        ),
-        Fields::ViaStyle { .. } => panel!(
-            "constraint_via_style",
-            [380, 240],
-            &[slot!(155, 210, 22, ""), slot!(265, 320, 22, "\u{2013}"), slot!(195, 250, 202, ""), slot!(305, 360, 202, "\u{2013}")],
-            &[],
-            Some(slot!(420, 525, 122, "Via type:"))
-        ),
-        Fields::ViasUnderSmd { .. } => panel!("constraint_vias_under_smd", [377, 232], &[], &[slot!(400, 615, 52, ""), slot!(400, 615, 92, ""), slot!(400, 615, 132, ""), slot!(400, 615, 172, "")], None),
-        Fields::Orientation { .. } => panel!(
-            "constraint_allowed_orientation",
-            [392, 252],
-            &[],
-            &[slot!(400, 615, 52, ""), slot!(400, 615, 92, ""), slot!(400, 615, 132, ""), slot!(400, 615, 172, ""), slot!(400, 615, 212, "")],
-            None
-        ),
-        Fields::PermittedLayers { .. } => panel!("constraint_permitted_layers", [377, 256], &[], &[slot!(150, 365, 52, ""), slot!(150, 365, 212, "")], None),
-        Fields::Bool { .. } => panel!("constraint_vias_under_smd", [377, 232], &[], &[slot!(90, 205, 162, "")], None),
-        Fields::Numeric { .. } | Fields::Custom { .. } => None,
-    }
-}
-
-pub struct Overlay {
-    pub image: &'static [u8],
-    pub size: [u32; 2],
-    pub x_start: i32,
-    pub x_end: i32,
-    pub y_center: i32,
-}
-
-macro_rules! overlay {
-    ($name:literal, $size:expr, $x_start:expr, $x_end:expr, $y_center:expr) => {
-        Some(Overlay {
-            image: include_bytes!(concat!("../../../assets/rule_editor/", $name, "_dark.png")),
+macro_rules! diagram {
+    ($name:literal, $size:expr $(, $path:expr)*) => {
+        Diagram {
+            image: include_bytes!(concat!("../../../assets/rule_editor/constraint_", $name, "_dark.png")),
             size: $size,
-            x_start: $x_start,
-            x_end: $x_end,
-            y_center: $y_center,
-        })
+            dimensions: &[$(&$path),*],
+        }
     };
 }
 
-pub fn overlay(name: ConstraintName) -> Option<Overlay> {
-    match name {
-        ConstraintName::CopperToEdgeClearance => overlay!("constraint_copper_to_edge_clearance", [240, 240], 208, 263, 177),
-        ConstraintName::CopperToHoleClearance => overlay!("constraint_copper_to_hole_clearance", [240, 240], 200, 255, 119),
-        ConstraintName::CourtyardClearance => overlay!("constraint_courtyard_clearance", [280, 280], 260, 315, 129),
-        ConstraintName::PhysicalClearance => overlay!("constraint_clearance", [381, 256], 160, 215, 214),
-        ConstraintName::CreepageDistance => overlay!("constraint_creepage_distance", [261, 256], 120, 175, 131),
-        ConstraintName::HoleSize => overlay!("constraint_hole_size", [256, 256], 72, 127, 34),
-        ConstraintName::HoleToHoleDistance => overlay!("constraint_hole_to_hole_distance", [256, 256], 102, 157, 47),
-        ConstraintName::MaximumViaCount => overlay!("constraint_maximum_via_count", [377, 256], 165, 220, 69),
-        ConstraintName::MinimumAnnularWidth => overlay!("constraint_minimum_annular_width", [240, 240], 209, 264, 79),
-        ConstraintName::MinimumClearance => overlay!("constraint_minimum_clearance", [240, 240], 205, 260, 119),
-        ConstraintName::MinimumConnectionWidth => overlay!("constraint_minimum_connection_width", [240, 240], 230, 285, 116),
-        ConstraintName::MinimumSoldermaskSliver => overlay!("constraint_minimum_soldermask_sliver", [330, 360], 195, 250, 302),
-        ConstraintName::MinimumThermalReliefSpokeCount => overlay!("constraint_minimum_thermal_relief_spoke_count", [240, 240], 150, 205, 44),
-        ConstraintName::MinimumDrillSize => overlay!("constraint_minimum_drill_size", [240, 240], 209, 264, 119),
-        ConstraintName::MinimumViaDiameter => overlay!("constraint_minimum_via_diameter", [240, 240], 186, 241, 117),
-        ConstraintName::SilkToSilkClearance => overlay!("constraint_silk_to_silk_clearance", [400, 300], 165, 220, 37),
-        ConstraintName::SilkToSoldermaskClearance => overlay!("constraint_silk_to_soldermask_clearance", [245, 163], 235, 290, 72),
-        ConstraintName::SoldermaskExpansion => overlay!("constraint_soldermask_expansion", [377, 232], 348, 403, 59),
-        ConstraintName::SolderpasteExpansion => overlay!("constraint_solderpaste_expansion", [377, 232], 245, 300, 79),
-        _ => None,
+fn diagram(name: ConstraintName) -> Option<Diagram> {
+    use ConstraintName::*;
+    Some(match name {
+        CopperToEdgeClearance => diagram!("copper_to_edge_clearance", [240, 240], [[201, 157], [201, 198]]),
+        CopperToHoleClearance => diagram!("copper_to_hole_clearance", [240, 240], [[189, 81], [189, 159]]),
+        CourtyardClearance => diagram!("courtyard_clearance", [280, 280], [[244, 122], [244, 137]]),
+        PhysicalClearance => diagram!("clearance", [381, 256], [[76, 120], [76, 159]]),
+        CreepageDistance => diagram!("creepage_distance", [261, 256], [[176, 76], [204, 103], [214, 128], [207, 150], [160, 175]]),
+        HoleSize => diagram!("hole_size", [256, 256], [[149, 92], [184, 92]]),
+        HoleToHoleDistance => diagram!("hole_to_hole_distance", [256, 256], [[96, 91], [160, 91]]),
+        MaximumViaCount => diagram!("maximum_via_count", [377, 256]),
+        MinimumAnnularWidth => diagram!("minimum_annular_width", [240, 240], [[200, 59], [200, 99]]),
+        MinimumClearance => diagram!("minimum_clearance", [240, 240], [[202, 90], [202, 150]]),
+        MinimumConnectionWidth => diagram!("minimum_connection_width", [240, 240], [[200, 105], [200, 131]]),
+        MinimumSoldermaskSliver => diagram!("minimum_soldermask_sliver", [330, 360], [[219, 273], [228, 273]]),
+        MinimumThermalReliefSpokeCount => diagram!("minimum_thermal_relief_spoke_count", [240, 240]),
+        MinimumDrillSize => diagram!("minimum_drill_size", [240, 240], [[200, 99], [200, 141]]),
+        MinimumViaDiameter => diagram!("minimum_via_diameter", [240, 240], [[200, 59], [200, 180]]),
+        SilkToSilkClearance => diagram!("silk_to_silk_clearance", [400, 300], [[160, 69], [225, 69]], [[178, 268], [207, 268]]),
+        SilkToSoldermaskClearance => diagram!("silk_to_soldermask_clearance", [245, 163], [[210, 64], [210, 81]]),
+        SoldermaskExpansion => diagram!("soldermask_expansion", [377, 232], [[340, 52], [340, 70]]),
+        SolderpasteExpansion => diagram!("solderpaste_expansion", [377, 232], [[193, 80], [204, 80]]),
+        AbsoluteLength => diagram!("absolute_length_2", [418, 155], [[6, 148], [277, 148], [349, 76], [412, 76]]),
+        MatchedLengthDiffPair => diagram!("matched_length_diff_pair_v2", [418, 168], [[6, 162], [277, 162], [349, 90], [412, 90]], [[6, 37], [84, 37]]),
+        MinimumTextHeightAndThickness => diagram!("minimum_text_height_and_thickness", [240, 240], [[195, 26], [195, 154]], [[75, 212], [100, 212]]),
+        RoutingWidth => diagram!("routing_width", [220, 130], [[74, 83], [74, 89]]),
+        RoutingDiffPair => diagram!("routing_diff_pair", [423, 274], [[61, 85], [61, 91]], [[172, 91], [172, 96]], [[81, 43], [149, 43]]),
+        ViaStyle => diagram!("via_style", [380, 240], [[129, 59], [129, 181]], [[268, 101], [268, 139]]),
+        ViasUnderSmd => diagram!("vias_under_smd", [377, 232]),
+        AllowedOrientation => diagram!("allowed_orientation", [392, 252]),
+        PermittedLayers => diagram!("permitted_layers", [377, 256]),
+        CustomRule => return None,
+    })
+}
+
+pub(super) fn illustration(e: &RuleEditor, d: &Draft, ink: Color) -> Option<El> {
+    let diagram = diagram(d.panel)?;
+    let image = e.images.load(diagram.image);
+    if rune::is_headless() {
+        let _ = image.wait();
     }
+    let [w, h] = diagram.size.map(|n| n as f32);
+    let anchor = match (&d.fields, diagram.dimensions) {
+        (Fields::Numeric { .. }, [path]) => (path[0][1] + path[path.len() - 1][1]) as f32 / 2.0,
+        _ => h / 2.0,
+    };
+    let scale = (size::COLUMN_XL / w).min(size::COLUMN_L / (2.0 * anchor.max(h - anchor)));
+    let mut marks = Shape::new();
+    for path in diagram.dimensions {
+        let points: Vec<_> = path.iter().map(|point| point.map(|n| n as f32 * scale)).collect();
+        let end = points.len() - 1;
+        for (at, next) in [(0, 1), (end, end - 1)] {
+            let [x, y] = points[at];
+            let dx = points[next][0] - x;
+            let dy = points[next][1] - y;
+            let half = step::S1 / dx.hypot(dy);
+            marks = marks.stroke([[x - dy * half, y + dx * half], [x + dy * half, y - dx * half]], stroke::RING, ink);
+        }
+        marks = marks.stroke(points, stroke::RING, ink);
+    }
+    let left = (size::COLUMN_XL - w * scale) / 2.0;
+    let top = size::COLUMN_L / 2.0 - anchor * scale;
+    let picture = el().size(w * scale, h * scale).pixels(image.pixels()).child(canvas(marks).w_full().h_full());
+    Some(el().key(format!("rule-overlay-{}", d.id)).size(size::COLUMN_XL, size::COLUMN_L).a11y_hidden()
+        .child(picture.pin(Some(left), Some(top), None, None)))
 }

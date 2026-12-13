@@ -349,7 +349,10 @@ impl State {
             return Vec::new();
         }
         let Some(sel) = &self.doc.selection else { return Vec::new() };
-        sel.groups.iter().flat_map(|g| &g.props).filter(|p| !matches!(p.edit, Edit::ReadOnly(_))).map(|p| p.name.clone()).collect()
+        super::entries(self, sel).filter_map(|entry| match entry {
+            super::Entry::Prop(p) if !matches!(p.edit, Edit::ReadOnly(_)) => Some(p.name.clone()),
+            _ => None,
+        }).collect()
     }
 
     pub fn travel(&mut self, from: &str, forward: bool, tx: &mut Tx) -> bool {

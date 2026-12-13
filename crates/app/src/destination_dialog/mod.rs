@@ -92,19 +92,19 @@ impl State {
     pub fn destination_set(&mut self, change: impl FnOnce(&mut DestinationDialog)) {
         let form = panel(self);
         form.error = None;
-        form.relative = None;
         change(form);
     }
 
     pub fn destination_browse(&mut self, tx: &mut Tx) {
-        let form = panel(self);
-        let folder = form.destination.destination_type == DestinationType::Folder;
         let project = self.destination_project_dir();
         let form = panel(self);
+        let folder = form.destination.destination_type == DestinationType::Folder;
+        let id = form.destination.id.clone();
         let typed = form.path.text.replace("${KIPRJMOD}", &project.as_ref().map(|dir| dir.to_string_lossy().into_owned()).unwrap_or_default());
         let current = PathBuf::from(typed);
         let absolute = if current.is_absolute() { current } else { project.clone().unwrap_or_default().join(current) };
         let answer = move |s: &mut State, result: Result<Option<PathBuf>, String>| match result {
+            _ if s.destination_dialog.as_ref().is_none_or(|form| form.destination.id != id) => {}
             Ok(Some(path)) => s.destination_choose_path(&path),
             Ok(None) => {}
             Err(error) => s.say(Kind::Refusal { near: None }, "No file dialog", error),
@@ -133,6 +133,7 @@ impl State {
         }
         let short = normalize_path_for_project(&full, &environment, &project, false);
         let parent = make_relative_path(&full, &project);
+        form.error = None;
         form.relative = (!project.is_empty() && short == full && parent != full).then_some(parent);
         form.path.replace_text(&short);
     }
@@ -148,11 +149,15 @@ impl State {
         let form = panel(self);
         let output_path = form.path.text.trim().to_owned();
         if output_path.is_empty() {
-            form.error = Some("Output path cannot be empty".to_owned());
+            form.error = Some("Enter a destination path.".to_owned());
             return;
         }
         let mut destination = form.destination.clone();
         let checked: Vec<String> = form.jobs.iter().filter(|(_, _, on)| *on).map(|(id, ..)| id.clone()).collect();
+        if checked.is_empty() && !form.jobs.is_empty() {
+            form.error = Some("Include at least one job.".to_owned());
+            return;
+        }
         destination.only = if checked.len() < form.jobs.len() { checked } else { Vec::new() };
         destination.output_path = output_path;
         let description = form.description.text.clone();

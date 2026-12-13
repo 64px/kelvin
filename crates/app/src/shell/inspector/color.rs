@@ -2,15 +2,15 @@
 
 use kelvin_engine::properties::value::Rgba;
 use kelvin_engine::settings::color4d::{COLOR_REFS, Color4d, NBCOLORS};
-use rune::{Color, Cursor, El, Key, TextEdit, Tx, col, color, el, row, spacer, text, text_input};
+use rune::{Color, Cursor, Drag, El, Key, Phase, TextEdit, Tx, col, color, el, row, spacer, text, text_input};
 
 use super::super::State;
 use super::edit::Popup;
-use crate::theme::{Colors, radius, text as ty};
+use crate::theme::{Colors, radius, space, step, text as ty};
 
 const ALPHA_MAX: f64 = 100.0;
 const TABLE_ROW_COUNT: usize = 7;
-pub const WIDTH: f32 = 288.0;
+pub const WIDTH: f32 = 320.0;
 const SWATCH: f32 = 20.0;
 const FIELD_W: f32 = 52.0;
 
@@ -36,7 +36,7 @@ impl Channel {
             Channel::Saturation => "Saturation",
             Channel::Value => "Value",
             Channel::Opacity => "Opacity",
-            Channel::Hex => "Color",
+            Channel::Hex => "Hex",
         }
     }
 
@@ -224,11 +224,9 @@ fn field(picker: &Picker, channel: Channel, c: &Colors) -> El {
         .key(channel.key())
         .label(channel.label())
         .single_line()
-        .px(8.0)
-        .py(4.0)
-        .radius(radius::KEYCAP)
-        .fill(c.well)
-        .border(0.5, c.edge)
+        .px(space::ROW_PAD).h(space::FIELD_H)
+        .radius(radius::ROW)
+        .fill(c.hover)
         .caret(c.accent, c.accent_wash)
         .on_edit(move |s: &mut State| {
             let open = match host {
@@ -256,7 +254,27 @@ fn field(picker: &Picker, channel: Channel, c: &Colors) -> El {
             _ => false,
         });
     let input = if channel == Channel::Hex { input.grow(1.0).min_w(0.0) } else { input.w(FIELD_W) };
-    row().gap(8.0).items_center().child(text(channel.label()).font(ty::LABEL).color(c.ink_muted).w(64.0)).child(input)
+    let slider = (channel != Channel::Hex).then(|| {
+        let max = channel.max();
+        let value = picker.fields[channel as usize].text.parse::<i32>().unwrap_or(0).clamp(0, max);
+        let width = WIDTH - 2.0 * space::DIALOG_PAD - super::NAME_WIDTH - FIELD_W - 2.0 * space::ROW_PAD;
+        let x = width * value as f32 / max as f32;
+        el().key(format!("{}-slider", channel.key())).size(width, space::FIELD_H)
+            .role("slider").label(channel.label()).range_value(value.into(), 0.0, max.into())
+            .cursor(Cursor::Grab)
+            .on_drag(move |s: &mut State, drag: &mut Drag, _| {
+                if drag.phase == Phase::Up && drag.cancelled() { return }
+                if let Some(picker) = picker_mut(s, host) {
+                    let number = ((drag.x / drag.w).clamp(0.0, 1.0) * max as f32).round() as i32;
+                    picker.show(channel, number.to_string());
+                    picker.edited(channel);
+                }
+            })
+            .child(el().absolute(0.0, step::S2H).size(width, step::S1).radius(radius::FULL).fill(c.edge))
+            .child(el().absolute(0.0, step::S2H).size(x, step::S1).radius(radius::FULL).fill(c.ink_muted))
+            .child(el().absolute(x - step::S1H, step::S1H).size(step::S3, step::S3).radius(radius::FULL).fill(c.ink))
+    });
+    row().gap(space::ROW_PAD).items_center().child(text(channel.label()).font(ty::LABEL).color(c.ink_muted).w(super::NAME_WIDTH)).children(slider).child(input)
 }
 
 fn button(label: &str, key: &str, strong: bool, k: &rune_kit::Kit) -> El {
@@ -266,17 +284,12 @@ fn button(label: &str, key: &str, strong: bool, k: &rune_kit::Kit) -> El {
 pub fn view(picker: &Picker, t: &crate::theme::Theme) -> El {
     let c = &t.c;
     let host = picker.host;
-    let preview = row()
-        .gap(8.0)
-        .items_center()
-        .child(text("Preview (old/new):").font(ty::LABEL).color(c.ink_muted))
-        .child(spacer())
-        .child(row().child(swatch(&picker.previous, SWATCH, c)).child(swatch(&picker.new, SWATCH, c)));
-    let pairs = [(Channel::Red, Channel::Hue), (Channel::Green, Channel::Saturation), (Channel::Blue, Channel::Value)];
-    let channels = col()
-        .gap(4.0)
-        .children(pairs.into_iter().map(|(a, b)| row().gap(8.0).child(field(picker, a, c)).child(field(picker, b, c))))
-        .child(field(picker, Channel::Opacity, c));
+    let preview = |name: &'static str, color: &Color4d| row().grow(1.0).gap(space::ROW_PAD).items_center()
+        .child(swatch(color, space::FIELD_H, c)).child(text(name).font(ty::LABEL_STRONG).color(c.ink));
+    let previews = row().gap(space::DIALOG_PAD).items_center().child(preview("Current", &picker.previous))
+        .child(el().w(1.0).h(space::FIELD_H).fill(c.rule)).child(preview("New", &picker.new));
+    let channels = [Channel::Red, Channel::Green, Channel::Blue, Channel::Hue, Channel::Saturation, Channel::Value, Channel::Opacity];
+    let channels = col().gap(step::S1).children(channels.into_iter().map(|channel| field(picker, channel, c)));
     let mut grid = Vec::new();
     let columns = NBCOLORS as usize / TABLE_ROW_COUNT;
     let mut cells: Vec<El> = Vec::new();
@@ -292,6 +305,7 @@ pub fn view(picker: &Picker, t: &crate::theme::Theme) -> El {
                 .key(format!("defined-{ii}"))
                 .cursor(Cursor::Pointer)
                 .help(label)
+                .focusable(true)
                 .role("button")
                 .label(label)
                 .on_press(move |s: &mut State| {
@@ -304,8 +318,8 @@ pub fn view(picker: &Picker, t: &crate::theme::Theme) -> El {
             grid.push(row().gap(crate::theme::step::S1H).children(std::mem::take(&mut cells)));
         }
     }
-    let defined = col().gap(crate::theme::step::S1H).child(text("Defined Colors").font(ty::MICRO).color(c.ink_muted)).children(grid);
-    let reset = if picker.default == Color4d::UNSPECIFIED { "Clear Color" } else { "Reset to Default" };
+    let defined = col().gap(step::S1).children(grid);
+    let reset = if picker.default == Color4d::UNSPECIFIED { "Clear" } else { "Reset" };
     let buttons = row()
         .gap(8.0)
         .items_center()
@@ -317,22 +331,22 @@ pub fn view(picker: &Picker, t: &crate::theme::Theme) -> El {
         }))
         .child(spacer())
         .child(button("Cancel", "picker-cancel", false, &t.kit).on_press_tx(move |s: &mut State, tx| cancel(s, host, tx)))
-        .child(button("Use this color", "picker-ok", true, &t.kit).on_press_tx(move |s: &mut State, tx| ok(s, host, tx)));
+        .child(button("Use color", "picker-ok", true, &t.kit).on_press_tx(move |s: &mut State, tx| ok(s, host, tx)));
     col().key("picker")
         .w(WIDTH)
-        .padding(12.0)
-        .gap(12.0)
+        .padding(space::DIALOG_PAD)
+        .gap(step::S2)
         .fill(c.raised)
         .radius(radius::PANEL)
         .border(0.5, c.edge)
         .shadow(12.0, 32.0, c.shadow)
         .role("region")
         .label("Color Picker")
-        .child(preview)
-        .child(channels)
-        .child(row().h(0.5).fill(c.rule))
+        .child(previews)
         .child(defined)
         .child(field(picker, Channel::Hex, c))
+        .child(channels)
+        .child(row().h(0.5).fill(c.rule))
         .child(buttons)
 }
 

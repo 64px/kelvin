@@ -68,9 +68,10 @@ fn description(s: &State, item: &SchItem) -> String {
         SchItem::Symbol(symbol) => {
             let reference = s.doc.components.iter().find(|c| c.symbols.iter().any(|r| r.id == symbol.uuid)).map(|c| c.reference.clone());
             let reference = reference.or_else(|| symbol.fields.iter().find(|f| f.id == FieldId::Reference).map(|f| f.text.text.clone())).unwrap_or_default();
-            format!("Symbol {} [{}]", ellipsize_menu_text(&reference), ellipsize_menu_text(&symbol.lib_id.item_name))
+            let excluded = if symbol.excluded_from_sim { ", excluded from simulation" } else { "" };
+            format!("Symbol {} [{}]{excluded}", ellipsize_menu_text(&reference), ellipsize_menu_text(&symbol.lib_id.item_name))
         }
-        SchItem::Sheet(sheet) => format!("Hierarchical Sheet '{}'", sheet.field(FieldId::SheetName).map_or("", |f| f.text.text.as_str())),
+        SchItem::Sheet(sheet) => format!("Hierarchical Sheet '{}'{}", sheet.field(FieldId::SheetName).map_or("", |f| f.text.text.as_str()), if sheet.excluded_from_sim { ", excluded from simulation" } else { "" }),
         SchItem::Label(label) => {
             let text = ellipsize_menu_text(&label.text.text);
             match label.kind {

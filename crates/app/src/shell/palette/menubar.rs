@@ -993,12 +993,17 @@ fn menu_rows(s: &State, items: &'static [Item]) -> Vec<Row> {
                 }
             }
             Language => {
-                let languages = language::languages()
+                let mut languages: Vec<Row> = language::languages()
                     .map(|(index, language)| {
                         let shown = if language == DEFAULT_LABEL { s.tr(language).to_owned() } else { language.to_owned() };
                         item_row(s, shown, Target::Language(index), Some(s.is_selected_language(language)))
                     })
                     .collect();
+                if s.partly_translated() {
+                    let current = language::languages().find(|(_, language)| s.is_selected_language(language)).map_or(0, |(index, _)| index);
+                    languages.push(Row::Separator);
+                    languages.push(Row::Item { label: language::PARTLY_TRANSLATED.to_owned(), keys: Vec::new(), disabled: Some("Partly translated"), pick: Pick::Run(Target::Language(current)), checked: None });
+                }
                 rows.push(Row::Submenu { title: "Set Language", rows: languages });
             }
             Plugins => {
@@ -1050,17 +1055,7 @@ pub fn bar_rows(s: &State) -> Vec<Row> {
     rows
 }
 
-pub fn groups(s: &State, q: &str) -> Vec<Group> {
-    bar(s)
-        .iter()
-        .map(|menu| {
-            let mut hits = Vec::new();
-            search::walk(s, q, "", menu.1, &mut hits);
-            Group { title: s.tr(menu.0).to_owned(), hits }
-        })
-        .filter(|g| !g.hits.is_empty())
-        .collect()
-}
+pub use search::groups;
 
 mod paths;
 mod search;

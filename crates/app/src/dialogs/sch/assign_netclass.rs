@@ -17,8 +17,11 @@ use crate::shell::{State, View};
 use crate::shell::palette::form::{self, Form};
 use crate::shell::feedback::Kind;
 
-pub fn note(view: View) -> &'static str {
-    if view == View::Board { "Note: complete netclass assignments can be edited in Board Setup > Project." } else { "Note: complete netclass assignments can be edited in Schematic Setup > Project." }
+pub fn setup(s: &mut State) {
+    use crate::shell::keymap::Action;
+    let action = if s.ui.view == View::Board { Action::BoardSetup } else { Action::SchematicSetup };
+    form::close(s);
+    crate::setup::setup_page(s, action, "Net Classes");
 }
 
 static CONTROLS: [Control; 2] = [
@@ -96,7 +99,19 @@ fn load(s: &State, form: &mut Form) {
     let names = |key: &str| -> Vec<String> { answer[key].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect() };
     let classes = names("netclasses");
     if let Some(field) = form.fields.iter_mut().find(|field| field.def.name == "netclass") {
-        field.set_choices(&classes, (!classes.is_empty()).then(|| classes.len().min(2) - 1));
+        let project = s.engine.as_ref().and_then(|engine| engine.project.as_ref()).map(|project| &project.file);
+        let settings = kelvin_engine::pcb::net_settings::NetSettings::load(project, &Default::default());
+        let mut assigned = names("patterns").into_iter().map(|net| {
+            let class = settings.effective_net_class(&net);
+            class.constituent_names().first().cloned().unwrap_or_else(|| class.name())
+        });
+        let current = assigned.next().filter(|first| assigned.all(|name| name == *first));
+        field.set_choices(&classes, classes.iter().position(|name| Some(name) == current.as_ref()));
+        field.choice_labels = classes.iter().map(|name| {
+            let width = settings.net_class_by_name(name).and_then(|class| class.track_width.value)
+                .unwrap_or_else(|| settings.default_net_class.track_width.get());
+            format!("{name} · {}", crate::shell::model::length_text(i64::from(width), form.units))
+        }).collect();
     }
     form.fill("pattern", answer["pattern"].as_str().unwrap_or_default());
     form.pool = names("candidates");
@@ -174,22 +189,23 @@ pub fn scene_wide(s: &mut State) {
     form::changed(s, "pattern");
 }
 
-pub fn scene(s: &mut State) {
-    s.set_view(View::Schematic);
-    let classes = json!({ "classes": [{ "name": "Default" }, { "name": "Power" }, { "name": "Signal" }], "patterns": [] });
+fn scene_classes(s: &mut State) {
+    let classes = json!({ "classes": [{ "name": "Default", "track_width": 250000 }, { "name": "Power", "track_width": 500000 }, { "name": "Signal", "track_width": 200000 }], "patterns": [] });
     if let Some(engine) = s.engine.as_mut() {
         let _ = engine.apply_batch(&[Call { command: "net_classes.set".into(), args: classes }]);
     }
+}
+
+pub fn scene(s: &mut State) {
+    s.set_view(View::Schematic);
+    scene_classes(s);
     s.selected = std::sync::Arc::new(first_label_on_sheet(s).into_iter().collect());
     open(s);
 }
 
 pub fn scene_board(s: &mut State) {
     s.set_view(View::Board);
-    let classes = json!({ "classes": [{ "name": "Default" }, { "name": "Power" }, { "name": "Signal" }], "patterns": [] });
-    if let Some(engine) = s.engine.as_mut() {
-        let _ = engine.apply_batch(&[Call { command: "net_classes.set".into(), args: classes }]);
-    }
+    scene_classes(s);
     let track = s.engine.as_ref().and_then(|engine| {
         let board = engine.design().pcb();
         board.tracks.iter().find_map(|track| match track {
@@ -199,4 +215,19 @@ pub fn scene_board(s: &mut State) {
     });
     s.selected = std::sync::Arc::new(track.into_iter().collect());
     open(s);
+}
+
+#[test]
+fn assigning_a_data_net_starts_with_its_effective_class_even_when_power_is_first() {
+    let mut s = crate::test_ref::pic_board();
+    scene_board(&mut s);
+    let form = s.palette.form.as_ref().unwrap();
+    let args = form.values();
+    assert_eq!(args["netclass"], "Default");
+    let ids = s.selected.clone();
+    form::close(&mut s);
+    s.engine_apply(Call { command: "netclass.assign".into(), args: json!({ "patterns": [args["pattern"]], "netclass": "Signal" }) }).unwrap();
+    s.set_selection((*ids).clone());
+    open(&mut s);
+    assert_eq!(s.palette.form.as_ref().unwrap().values()["netclass"], "Signal");
 }

@@ -13,7 +13,7 @@ use rune_kit::glyphs;
 use super::super::chrome::{Cut, face, icon_button};
 use super::super::{State, icons};
 use crate::dialogs::{app_settings, save_app_settings};
-use crate::theme::{motion, radius, space, text as ty};
+use crate::theme::{radius, space, text as ty};
 use crate::shell::feedback::Kind;
 
 const NAMELESS_PROJECT: &str = "noname";

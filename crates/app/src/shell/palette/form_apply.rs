@@ -7,9 +7,21 @@ use crate::shell::feedback::Kind;
 
 pub(super) fn send_checked(s: &mut State, call: Call, then_steps: impl FnOnce(&mut State) + 'static) {
     let Some(form) = s.palette.form.as_mut() else { return };
+    let migration = call.command == crate::dialogs::sch::MIGRATE_BUSES.command && form.dialog.is_some();
+    if !migration && form.dialog.is_some_and(|dialog| dialog.modeless) {
+        s.engine_call(call);
+        return then_steps(s);
+    }
     form.applying = true;
     let (form_name, form_title, dialog_command) = (form.name, form.title, form.dialog.map(|dialog| dialog.command));
     let then_ok = move |s: &mut State| {
+        if migration {
+            if same_form(s, form_name, form_title) && let Some(form) = s.palette.form.as_mut() {
+                form.applying = false;
+                crate::dialogs::sch::bus_migration::applied(s);
+            }
+            return;
+        }
         if same_form(s, form_name, form_title) {
             crate::dialogs::remember(s);
             s.palette.form = None;
@@ -39,7 +51,9 @@ pub(super) fn send_checked(s: &mut State, call: Call, then_steps: impl FnOnce(&m
             Err(error) => then_failed(s, error),
         };
     }
-    s.engine_send_checked(call, then_ok, then_failed);
+    let mut calls = vec![call];
+    calls.extend(crate::dialogs::pcb::zone_manager::renames(form));
+    s.engine_send_checked(calls, then_ok, then_failed);
 }
 
 fn same_form(s: &State, name: &'static str, title: &'static str) -> bool {

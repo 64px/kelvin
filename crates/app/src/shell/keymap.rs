@@ -8,8 +8,7 @@ pub mod editor;
 
 use std::{collections::HashMap, path::{Path, PathBuf}};
 
-use kelvin_engine::action::hotkeys_basic::*;
-use kelvin_engine::action::{BoundAction, find_action};
+use kelvin_engine::action::{BoundAction, find_action, hotkeys_basic::*};
 use kelvin_engine::project::user_settings_dir;
 use rune::{KeyPlatform, Keybind};
 use serde_json::{Value, json};
@@ -70,6 +69,7 @@ pub enum Action {
     ToggleNetInspector,
     ToggleSearch,
     LayerPresetSwitcher,
+    ShowAllBoardLayers,
     ViewportSwitcher,
     SchHighlightNet,
     SchHighlightNets,
@@ -724,6 +724,7 @@ const ROWS: &[Row] = &[
     Row(Action::ToggleNetInspector, "pcbnew.Control.showNetInspector", "", "View", Scope::Board, ""),
     Row(Action::ToggleSearch, "common.Interactive.search", "", "View", Scope::Board, "mod+g"),
     Row(Action::ToggleSearch, "common.Interactive.search", "", "View", Scope::Sheet, "mod+g"),
+    Row(Action::ShowAllBoardLayers, "kelvin.Shell.showAllBoardLayers", "Show all layers", "View", Scope::Board, ""),
     Row(Action::LayerPresetSwitcher, "kelvin.Shell.layerPresetSwitcher", "Switch layer preset", "View", Scope::Board, "ctrl+tab"),
     Row(Action::ViewportSwitcher, "kelvin.Shell.viewportSwitcher", "Switch viewport", "View", Scope::Board, "shift+tab"),
     Row(Action::ToggleInspector, "common.Control.showProperties", "", "View", Scope::Everywhere, "alt+i"),
@@ -1186,7 +1187,7 @@ const ROWS: &[Row] = &[
     Row(Action::GerbDcodeDisplay, "gerbview.Control.dcodeDisplay", "", "View", Scope::Gerber, "d"),
     Row(Action::GerbFlipView, "gerbview.Control.flipGerberView", "", "View", Scope::Gerber, ""),
     Row(Action::GerbPageLimits, "kelvin.Gerber.pageLimits", "Show Page Limits", "View", Scope::Gerber, ""),
-    Row(Action::GerbBorderTitleBlock, "kelvin.Gerber.borderAndTitleBlock", "Show Border and Title Block", "View", Scope::Gerber, ""),
+    Row(Action::GerbBorderTitleBlock, "kelvin.Gerber.borderAndTitleBlock", "Show page border", "View", Scope::Gerber, ""),
     Row(Action::GerbPageFull, "kelvin.Gerber.pageSizeFull", "Page Size: Full Size", "View", Scope::Gerber, ""),
     Row(Action::GerbPageA4, "kelvin.Gerber.pageSizeA4", "Page Size: A4", "View", Scope::Gerber, ""),
     Row(Action::GerbPageA3, "kelvin.Gerber.pageSizeA3", "Page Size: A3", "View", Scope::Gerber, ""),
@@ -1243,8 +1244,7 @@ const ROWS: &[Row] = &[
     Row(Action::V3dZoomOutCenter, "common.Control.zoomOutCenter", "", "3D", Scope::Everywhere, ""),
     Row(Action::ZoomRedraw, "common.Control.zoomRedraw", "", "View", Scope::Everywhere, "mod+r, f5"),
     Row(Action::V3dPresetSwitcher, "kelvin.Shell.layerPresetSwitcher3d", "Switch layer preset", "3D", Scope::Viewer3d, "ctrl+tab"),
-    Row(Action::V3dViewportSwitcher, "kelvin.Shell.viewportSwitcher3d", "Switch viewport", "3D", Scope::Viewer3d, "alt+tab"),
-    Row(Action::V3dViewportSwitcher, "kelvin.Shell.viewportSwitcher3d", "Switch viewport", "3D", Scope::Viewer3d, "ctrl+shift+tab"),
+    Row(Action::V3dViewportSwitcher, "kelvin.Shell.viewportSwitcher3d", "Switch viewport", "3D", Scope::Viewer3d, "alt+tab, ctrl+shift+tab"),
     Row(Action::V3dNoGrid, "3DViewer.Control.noGrid", "", "3D", Scope::Viewer3d, ""),
     Row(Action::V3dGrid10mm, "3DViewer.Control.show10mmGrid", "", "3D", Scope::Viewer3d, ""),
     Row(Action::V3dGrid5mm, "3DViewer.Control.show5mmGrid", "", "3D", Scope::Viewer3d, ""),

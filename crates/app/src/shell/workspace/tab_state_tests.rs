@@ -34,14 +34,14 @@ fn a_field_of_the_tab_never_leaks_into_the_other_tab_and_a_field_of_the_window_f
     let mut s = State::blank();
     s.ui.panels = true;
     s.ui.layers_open = true;
-    s.ui.grid = [1, 1, 1];
+    s.ui.grid = [1; 5];
     s.ui.user_theme_file = "first.json".into();
     tab_values(&mut s, "first", View::Schematic);
     park_and_add(&mut s);
     tab_values(&mut s, "second", View::Symbol);
     s.ui.panels = false;
     s.ui.layers_open = false;
-    s.ui.grid = [2, 3, 4];
+    s.ui.grid = [2, 3, 4, 5, 6];
     s.ui.user_theme_file = "second.json".into();
     let job = s.background_jobs.create("a job of the window");
     assert_eq!(s.workspace.active(), 1);
@@ -50,7 +50,7 @@ fn a_field_of_the_tab_never_leaks_into_the_other_tab_and_a_field_of_the_window_f
         assert!(activate(&mut s, 0));
         assert_tab_values(&s, "first", View::Schematic);
         assert!(!s.ui.panels && !s.ui.layers_open, "the window's layout stays as the user left it");
-        assert_eq!((s.ui.grid, s.ui.user_theme_file.as_str()), ([2, 3, 4], "second.json"));
+        assert_eq!((s.ui.grid, s.ui.user_theme_file.as_str()), ([2, 3, 4, 5, 6], "second.json"));
         assert_eq!(s.background_jobs.jobs().len(), 1, "the window's jobs follow it");
         assert!(activate(&mut s, 1));
         assert_tab_values(&s, "second", View::Symbol);

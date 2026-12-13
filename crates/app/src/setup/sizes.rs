@@ -29,6 +29,10 @@ fn draft(s: &mut State) -> &mut Draft {
 }
 
 impl Draft {
+    pub(super) fn labels(&self) -> Vec<&str> {
+        GRIDS.iter().flat_map(|(_, title, columns)| std::iter::once(*title).chain(columns.iter().map(|(_, label)| *label))).collect()
+    }
+
     pub fn load(value: &Value, units: EdaUnits) -> Draft {
         let grids = GRIDS.map(|(arg, _, columns)| {
             value[arg]

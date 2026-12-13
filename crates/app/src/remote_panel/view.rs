@@ -5,7 +5,7 @@ use super::{Phase, REGION, RemotePanel, TITLE};
 use crate::remote_symbols::{host_of, title_of};
 use crate::shell::chrome::{face, icon_button, panel};
 use crate::shell::{State, View, icons};
-use crate::theme::{Colors, radius, space, text as ty};
+use crate::theme::{Colors, space, text as ty};
 
 
 fn header(p: &RemotePanel, c: &Colors) -> El {

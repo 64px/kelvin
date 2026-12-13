@@ -217,7 +217,7 @@ impl Renderer {
             }));
         }
         let mut colours = self.key[view_bytes..].to_vec();
-        colours.extend_from_slice(bytemuck::cast_slice(&[view.dim_normal, scene.faint_alpha.to_bits(), scene.min_line_px.to_bits()]));
+        colours.extend_from_slice(bytemuck::cast_slice(&[view.dim_normal, scene.dim_override.unwrap_or(-1.0).to_bits(), scene.faint_alpha.to_bits(), scene.min_line_px.to_bits()]));
         if colours != self.overview_colours {
             self.overview_outdated = true;
             self.overview_colours = colours;

@@ -193,6 +193,7 @@ const LIGHT_GROUND: f32 = 0.5;
 pub struct Scene {
     pub background: Rgb,
     pub dim_normal: bool,
+    pub dim_override: Option<f32>,
     pub dim_preview: bool,
     pub mirror: bool,
     pub lod_scale: f32,
@@ -323,6 +324,7 @@ impl Scene {
         Scene {
             background,
             dim_normal: false,
+            dim_override: None,
             dim_preview: false,
             mirror: false,
             lod_scale: 1.0,
@@ -804,13 +806,7 @@ impl Scene {
     }
 
     pub fn emphasis(&self, handle: Handle) -> Emphasis {
-        match (self.emphasis.items.get(handle.0 as usize / 4).copied().unwrap_or(0) >> ((handle.0 % 4) * 8)) & 0xFF & !MOVING {
-            1 => Emphasis::Highlight,
-            2 => Emphasis::Dim,
-            3 => Emphasis::Keep,
-            4 => Emphasis::Hidden,
-            _ => Emphasis::Normal,
-        }
+        dim::decode_emphasis((self.emphasis.items.get(handle.0 as usize / 4).copied().unwrap_or(0) >> ((handle.0 % 4) * 8)) & 0xFF & !MOVING)
     }
 
     pub fn set_emphasis(&mut self, handle: Handle, emphasis: Emphasis) {
@@ -925,6 +921,7 @@ impl Scene {
         }
         self.layers.iter_mut().for_each(|layer| layer.highlighted.clear());
         self.dim_normal = false;
+        self.dim_override = None;
     }
 
     pub fn share_with(&mut self, base: &Scene) {
@@ -1008,6 +1005,7 @@ impl Clone for Scene {
         Scene {
             background: self.background,
             dim_normal: self.dim_normal,
+            dim_override: self.dim_override,
             dim_preview: self.dim_preview,
             mirror: self.mirror,
             lod_scale: self.lod_scale,

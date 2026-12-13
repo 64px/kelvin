@@ -1,19 +1,18 @@
-use kelvin_engine::core::args::schema;
 use std::path::Path;
-use kelvin_engine::core::{ArgDef, Call, CommandDef, CommandError, Diff, DocId, Engine, find_command};
+
+use kelvin_engine::core::{args::schema, ArgDef, Call, CommandDef, CommandError, Diff, DocId, Engine, find_command};
 use kelvin_engine::properties::CoordType;
 use kelvin_engine::settings::color4d::{COLOR_REFS, Color4d, NBCOLORS};
 use kelvin_engine::settings::footprint_editor_settings::new_footprint_editor_settings;
 use rune::{Color, Cursor, El, Key, TextEdit, col, edit_access, el, row, text, text_input};
-use rune_kit::{Checkbox, Switch, glyphs};
 use serde_json::{Map, Value, json};
 
 use super::super::dialog_shell::{Primary, Spec, dialog_with};
 use super::form_footer::{footer, primary_of};
-use super::form_export;
 use super::form_import::{self, ImportDraft};
 use super::form_alternates::{self, AlternatesDraft};
 use super::form_table::{self, TableDraft};
+use super::form_export;
 pub use super::form_report::Details;
 use super::form_report::with_report;
 use super::super::model::{Units, field_angle, field_length};
@@ -23,6 +22,8 @@ use super::super::{PREVIEW, State, View, parts};
 use kelvin_app::canvas::CANVAS_MARK;
 use crate::dialogs::{Dialog, Picker, Values};
 use crate::theme::{Colors, motion, radius, space, text as ty};
+
+mod fields;
 
 pub(super) const FIELD_H: f32 = 32.0;
 pub(super) const DIALOG_LABEL_W: f32 = 190.0;
@@ -42,9 +43,10 @@ pub struct Field {
     pub input: Input,
     pub error: Option<String>,
     pub label: String,
-    pub(in crate::shell) choice_labels: Vec<String>,
+    pub(crate) choice_labels: Vec<String>,
     pub(super) follows: Vec<(&'static str, Vec<String>)>,
     pub hint: Option<String>,
+    pub unit_text: Option<&'static str>,
     pub picks: Vec<Pick>,
     pub pick_empty: &'static str,
     pub picks_shown: usize,
@@ -106,6 +108,7 @@ pub struct Form {
     pub changed: Option<usize>,
     pub cursor: Option<usize>,
     pub rows: Vec<usize>,
+    pub zone_names: std::collections::BTreeMap<usize, (String, TextEdit)>,
     pub picker: Option<usize>,
     pub details: Option<Box<Details>>,
     pub targets: Vec<(String, [i64; 2], Vec<String>)>,
@@ -242,7 +245,7 @@ impl Field {
 
     pub(super) fn new(def: &'static ArgDef, schema: Value) -> Field {
         let default: Option<Value> = def.default.and_then(|d| serde_json::from_str(d).ok());
-        let mut field = Field { def, schema, input: Input::Toggle(None), error: None, label: friendly_label(def.name), choice_labels: Vec::new(), follows: Vec::new(), hint: None, picks: Vec::new(), pick_empty: "", picks_shown: PICKS_SHOWN, source: None, by_label: false, selected_pick: None, movable: false, layer_commands: false, swatch: false, browse: false, three_state: false, read_only: false, coordinate: None, named: Vec::new() };
+        let mut field = Field { def, schema, input: Input::Toggle(None), error: None, label: friendly_label(def.name), choice_labels: Vec::new(), follows: Vec::new(), hint: None, unit_text: None, picks: Vec::new(), pick_empty: "", picks_shown: PICKS_SHOWN, source: None, by_label: false, selected_pick: None, movable: false, layer_commands: false, swatch: false, browse: false, three_state: false, read_only: false, coordinate: None, named: Vec::new() };
         field.input = if field.kind() == Some("boolean") {
             Input::Toggle(default.and_then(|d| d.as_bool()).or(def.required.then_some(false)))
         } else if !field.choices().is_empty() {
@@ -295,6 +298,9 @@ impl Field {
     }
 
     pub fn unit(&self, units: Units) -> Option<&'static str> {
+        if let Some(unit) = self.unit_text {
+            return Some(unit);
+        }
         if self.is_length() || self.holds_points() || matches!(self.def.name, "hatch_offsets" | "primitives") {
             Some(units.short_name())
         } else if self.def.name == "min_island_area" {
@@ -510,6 +516,23 @@ impl Form {
                 field
             })
             .collect();
+        if command.name == "board.add_microwave_polygon" && let Some(at) = fields.iter().position(|f| f.def.name == "at") {
+            use kelvin_engine::core::ArgKind;
+            static XY: [ArgDef; 2] = [
+                ArgDef::new("x", ArgKind::Integer, "A length in nanometres.").default("0"),
+                ArgDef::new("y", ArgKind::Integer, "A length in nanometres.").default("0"),
+            ];
+            static WIDTH: ArgDef = ArgDef::new("track_width", ArgKind::Integer, "Pad width in nanometres.");
+            if let Some(width) = fields.iter_mut().find(|f| f.def.name == WIDTH.name) {
+                width.def = &WIDTH;
+            }
+            let properties = schema(&XY);
+            fields.splice(at..=at, XY.iter().map(|def| {
+                let mut field = Field::new(def, properties["properties"][def.name].clone());
+                field.input = Input::Text(TextEdit::new("0"));
+                field
+            }));
+        }
         apply_editing_options(s, command.name, &mut fields);
         Form {
             name: command.name,
@@ -534,6 +557,7 @@ impl Form {
             changed: None,
             cursor: None,
             rows: Vec::new(),
+            zone_names: Default::default(),
             picker: None,
             details: None,
             targets: Vec::new(),
@@ -707,7 +731,7 @@ impl Form {
             .collect();
         let ids = s.shown_selection().iter().map(ToString::to_string).collect();
         let (document, page) = sheet_of(s);
-        Some(Form { name, title, description, fields, units, outcome: Outcome::Missing(Vec::new()), dialog: Some(dialog), ids, document, page, export: None, import: None, table: None, alternates: None, creating: None, messages: Vec::new(), summary: None, pool: Vec::new(), filter: 0, changed: None, cursor: None, rows: Vec::new(), picker: None, details: None, targets: Vec::new(), checker: None, own_steps: Vec::new(), applying: false, subject: String::new(), effect: true, help: None })
+        Some(Form { name, title, description, fields, units, outcome: Outcome::Missing(Vec::new()), dialog: Some(dialog), ids, document, page, export: None, import: None, table: None, alternates: None, creating: None, messages: Vec::new(), summary: None, pool: Vec::new(), filter: 0, changed: None, cursor: None, rows: Vec::new(), zone_names: Default::default(), picker: None, details: None, targets: Vec::new(), checker: None, own_steps: Vec::new(), applying: false, subject: String::new(), effect: true, help: None })
     }
 
     pub fn values(&self) -> Values {
@@ -825,6 +849,12 @@ impl Form {
             Some(dialog) => (dialog.args)(&self.values(), self),
             None => self.fields.iter().filter_map(|f| Some((f.def.name.to_owned(), f.value(self.units)?))).collect(),
         };
+        if self.name == "board.add_microwave_polygon" {
+            let mut args = args;
+            let at = ["x", "y"].map(|name| args.remove(name).unwrap_or(Value::from(0)));
+            args.insert("at".into(), json!(at));
+            return Call { command: self.name.into(), args: Value::Object(args) };
+        }
         match &self.creating {
             Some(creating) => {
                 let mut args = args;
@@ -942,7 +972,9 @@ pub fn check(s: &mut State) {
         form.outcome = Outcome::Preview(Diff::default());
         return;
     }
-    form.outcome = match engine.preview_batch_output(&[form.call()]) {
+    let mut calls = vec![form.call()];
+    calls.extend(crate::dialogs::pcb::zone_manager::renames(form));
+    form.outcome = match engine.preview_batch_output(&calls) {
         Ok((diff, output, writes_files)) => {
             form.changed = output.first().and_then(|answer| answer["changed"].as_u64()).map(|n| n as usize);
             form.effect = writes_files || !diff.is_empty() || form.changed.is_some_and(|n| n > 0) || form.dialog.is_none();
@@ -1105,10 +1137,6 @@ pub fn apply(s: &mut State) {
             check(s);
         }
     };
-    if modeless {
-        s.engine_call(call);
-        return then_steps(s);
-    }
     super::form_apply::send_checked(s, call, then_steps);
 }
 
@@ -1289,7 +1317,12 @@ pub(super) fn text_field(field: &Field, index: usize, edit: &TextEdit, units: Un
             }
         });
     let edge = if field.error.is_some() { c.error } else { c.edge };
-    super::super::chrome::field_state(
+    let percent = (name == "custom_scale").then(|| {
+        use kelvin_engine::print::{MAX_SCALE, MIN_SCALE};
+        let scale = field.value(units).map_or(Some(1.0), |value| value.as_f64())?.clamp(MIN_SCALE, MAX_SCALE);
+        Some(text(format!("= {}%", trim_zeros(&kelvin_engine::plot::fmt::fixed(scale * 100.0, 4)))).font(ty::FIGURE).color(c.ink))
+    }).flatten();
+    let boxed = super::super::chrome::field_state(
         row().key(format!("arg-box-{}", field.def.name))
             .h(FIELD_H)
             .w_full()
@@ -1300,7 +1333,9 @@ pub(super) fn text_field(field: &Field, index: usize, edit: &TextEdit, units: Un
             .border(0.5, edge)
             .focus_within_ring(2.0, -2.0, c.focus_ring)
             .child(input)
-            .children(field.unit(units).map(|u| text(u).font(ty::LABEL).color(c.ink_muted))), c, super::super::chrome::FieldState::Editable)
+            .children(percent)
+            .children(field.unit(units).map(|u| text(u).font(ty::LABEL).color(c.ink_muted))), c, super::super::chrome::FieldState::Editable);
+    if edit.text.is_empty() { boxed.fill(c.overlay) } else { boxed }
 }
 
 pub(crate) fn chip(key: String, label: String, on: bool, c: &Colors) -> El {
@@ -1321,48 +1356,6 @@ pub(crate) fn chip(key: String, label: String, on: bool, c: &Colors) -> El {
     super::super::chrome::row_state(face, c, if on { super::super::chrome::RowState::Selected } else { super::super::chrome::RowState::Rest })
 }
 
-fn choice_field(field: &Field, index: usize, chosen: Option<usize>, inline: Option<(usize, El)>, c: &Colors) -> El {
-    let required = field.def.required || !field.choice_labels.is_empty();
-    let name = field.def.name;
-    let chips = field.choices().iter().enumerate().map(|(i, value)| {
-        let label = super::form_names::choice(field, i, value);
-        let chip = chip(format!("arg-{name}-{i}"), label, chosen == Some(i), c).on_press(move |s: &mut State| {
-            if let Some(Input::Choice(chosen)) = s.palette.form.as_mut().map(|f| &mut f.fields[index].input) {
-                *chosen = if *chosen == Some(i) && !required { None } else { Some(i) };
-            }
-            changed(s, name);
-        });
-        match &inline {
-            Some((at, input)) if *at == i => row().gap(crate::theme::step::S1H).items_center().child(chip).child(input.clone()),
-            _ => chip,
-        }
-    });
-    row().role("radiogroup").label(field.label.clone()).flex_wrap().gap(crate::theme::step::S1H).children(chips)
-}
-
-fn toggle_flip(s: &mut State, index: usize, name: &'static str) {
-    if let Some(Input::Toggle(on)) = s.palette.form.as_mut().map(|f| &mut f.fields[index].input) {
-        *on = Some(!on.unwrap_or(false));
-    }
-    changed(s, name);
-}
-
-fn toggle_field(field: &Field, index: usize, on: Option<bool>, kit: &rune_kit::Kit, c: &Colors) -> El {
-    let lit = on == Some(true);
-    let name = field.def.name;
-    let control = row().key(format!("arg-{name}"))
-        .h(28.0)
-        .gap(8.0)
-        .items_center()
-        .cursor(Cursor::Pointer)
-        .on_press(move |s: &mut State| toggle_flip(s, index, name))
-        .child(Switch::new(lit).standard().label(field.label.clone()).hide_label().on_toggle(move |s: &mut State| toggle_flip(s, index, name)).build(kit).key(format!("arg-{name}-switch")));
-    match on {
-        None => control.child(text("Default").font(ty::LABEL).color(c.ink_muted)),
-        _ => control,
-    }
-}
-
 fn field_view(form: &Form, index: usize, t: &crate::theme::Theme) -> El {
     let c = &t.c;
     let field = &form.fields[index];
@@ -1376,21 +1369,29 @@ fn field_view(form: &Form, index: usize, t: &crate::theme::Theme) -> El {
             .items_center()
             .w_full()
             .help(field.def.description)
-            .child(toggle_field(field, index, *on, &t.kit, c))
+            .child(fields::toggle_field(field, index, *on, &t.kit, c))
             .child(text(field.label.clone()).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0).wrap());
     }
     let control = match &field.input {
         Input::Text(edit) => text_field(field, index, edit, form.units, c),
-        Input::Choice(chosen) => choice_field(field, index, *chosen, None, c),
-        Input::Toggle(on) => toggle_field(field, index, *on, &t.kit, c),
+        Input::Choice(chosen) => fields::choice_field(field, index, *chosen, None, c),
+        Input::Toggle(on) => fields::toggle_field(field, index, *on, &t.kit, c),
         Input::Many(ticked) => super::form_many::many_field(field, index, ticked, &t.kit, c),
     };
+    if form.name == "board.add_microwave_polygon" {
+        let label = el().w(DIALOG_LABEL_W).child(text(field.label.clone()).font(ty::LABEL).color(c.ink_muted));
+        let error = field.error.as_ref().map(|reason| text(reason.clone()).font(ty::LABEL).color(c.error).wrap());
+        return col().key(format!("field-{}", field.def.name)).w_full().child(parts::field_row(label, control.grow(1.0).min_w(0.0), false)).children(error);
+    }
     let head = if matches!(field.input, Input::Text(_)) { focus_on_press(row(), field.def.name) } else { row() }
         .gap(crate::theme::step::S1H)
         .items_center()
         .child(text(field.label.clone()).font(ty::LABEL_STRONG).color(c.ink))
-        .children(field.def.required.then(|| text("required").font(ty::LABEL).color(c.ink_muted)));
+        .children((field.def.required && form.name != "pcb.plot").then(|| text("required").font(ty::LABEL).color(c.ink_muted)));
     let note = match &field.error {
+        None if form.name == "pcb.plot" && field.def.name == "layers" && !form.ticks("layers").contains(&("Edge.Cuts", true)) => {
+            Some(text("No outline: fab cannot cut the board.").font(ty::LABEL).color(c.warning).wrap())
+        }
         Some(error) => Some(text(error.clone()).font(ty::LABEL).color(c.error).wrap()),
         None => Some(field.note(form.units)).filter(|note| !note.is_empty()).map(|note| text(note).font(ty::LABEL).color(c.ink_muted).wrap()),
     };
@@ -1406,88 +1407,7 @@ fn inline_input(form: &Form, name: &str, c: &Colors) -> El {
 
 pub(super) const PICKS_SHOWN: usize = 12;
 
-fn picker_chip(key: String, label: &str, color: Option<Color>, on: bool, c: &Colors) -> El {
-    let swatch = color.map(|color| el().size(10.0, 10.0).radius(radius::MARK).fill(color).border(0.5, c.rule));
-    row().key(key)
-        .h(24.0)
-        .px(8.0)
-        .gap(crate::theme::step::S1H)
-        .items_center()
-        .radius(radius::ROW)
-        .fill(if on { c.active } else { Color::TRANSPARENT })
-        .border(0.5, if on { c.edge } else { c.rule })
-        .hover(c.hover)
-        .press(c.pressed)
-        .cursor(Cursor::Pointer)
-        .focusable(true)
-        .role("radio")
-        .checked(on)
-        .motion(motion::FAST)
-        .children(swatch)
-        .child(text(label.to_owned()).font(ty::LABEL).color(if on { c.ink } else { c.ink_muted }))
-}
-
-fn open_picker(s: &mut State, index: usize) {
-    if let Some(form) = s.palette.form.as_mut().filter(|form| form.picker != Some(index)) {
-        form.picker = Some(index);
-    }
-}
-
-fn picker_field(field: &Field, index: usize, edit: &TextEdit, input: El, open: bool, c: &Colors) -> El {
-    let name = field.def.name;
-    let needle = edit.text.trim().to_lowercase();
-    let matching: Vec<(usize, &Pick)> = field.picks.iter().enumerate().filter(|(_, pick)| needle.is_empty() || pick.label.to_lowercase().contains(&needle)).collect();
-    let more = matching.len().saturating_sub(field.picks_shown);
-    let set = move |value: String| {
-        move |s: &mut State| {
-            if let Some(form) = s.palette.form.as_mut() {
-                form.picker = None;
-                form.fields[index].set_text(&value);
-            }
-            changed(s, name);
-        }
-    };
-    let empty = (!field.pick_empty.is_empty()).then(|| picker_chip(format!("pick-{name}-none"), field.pick_empty, None, edit.text.is_empty(), c).on_press(set(String::new())));
-    let chips = matching.into_iter().take(field.picks_shown).map(|(at, pick)| {
-        let selected = if field.by_label { field.selected_pick == Some(at) && edit.text == pick.label } else { edit.text == pick.value };
-        picker_chip(format!("pick-{name}-{at}"), &pick.label, pick.color, selected, c).on_press(set(pick.value.clone()))
-    });
-    let tail = (more > 0).then(|| text(format!("{more} more: type to narrow")).font(ty::LABEL).color(c.ink_muted));
-    let toggle = row().key(format!("pick-toggle-{name}"))
-        .size(FIELD_H, FIELD_H)
-        .center()
-        .radius(radius::ROW)
-        .border(0.5, c.rule)
-        .hover(c.hover).press(c.pressed)
-        .cursor(Cursor::Pointer)
-        .focusable(true)
-        .role("button")
-        .label("Show the choices")
-        .child(super::super::chrome::choice_mark(c, open))
-        .on_press(move |s: &mut State| {
-            if let Some(form) = s.palette.form.as_mut() {
-                form.picker = if form.picker == Some(index) { None } else { Some(index) };
-            }
-        });
-    let browse = field.browse.then(|| {
-        row().key(format!("pick-browse-{name}"))
-            .h(FIELD_H)
-            .px(crate::theme::step::S2H)
-            .center()
-            .radius(radius::ROW)
-            .border(0.5, c.rule)
-            .hover(c.hover).press(c.pressed)
-            .cursor(Cursor::Pointer)
-            .focusable(true)
-            .role("button")
-            .label("Browse for a file")
-            .child(text("Browse…").font(ty::LABEL).color(c.ink))
-            .on_press_tx(|s: &mut State, tx| crate::dialogs::page_settings::browse(&*s, tx))
-    });
-    let chips = open.then(|| row().flex_wrap().gap(crate::theme::step::S1H).items_center().children(empty).children(chips).children(tail));
-    let preview = field.swatch.then(|| swatch_preview(name, index, &edit.text, c));
-    col().gap(crate::theme::step::S1H).grow(1.0).min_w(0.0).child(row().gap(crate::theme::step::S1H).items_center().children(preview).child(input.grow(1.0).min_w(0.0)).child(toggle).children(browse)).children(chips)
-}
+use fields::{open_picker, picker_field};
 
 pub(in crate::shell) fn swatch_color(text: &str) -> Option<Color> {
     let text = text.trim();
@@ -1526,38 +1446,13 @@ pub(in crate::shell) fn three_state_next(chosen: Option<usize>) -> usize {
     THREE_STATE_CYCLE[chosen.unwrap_or(0).min(2)]
 }
 
-fn three_state_cycle(s: &mut State, index: usize, name: &'static str) {
-    if let Some(Input::Choice(chosen)) = s.palette.form.as_mut().map(|f| &mut f.fields[index].input) {
-        *chosen = Some(three_state_next(*chosen));
-    }
-    changed(s, name);
+pub(super) fn dialog_label_w(dialog: &Dialog, form: &Form) -> f32 {
+    let values = form.values();
+    let widest = dialog.controls.iter().filter(|control| (dialog.shown)(&values, control.def.name)).map(|control| control.label.chars().count()).max().unwrap_or(0);
+    ((widest as f32) * 6.2).clamp(88.0, DIALOG_LABEL_W)
 }
 
-fn three_state_field(field: &Field, index: usize, chosen: Option<usize>, kit: &rune_kit::Kit, c: &Colors) -> El {
-    let name = field.def.name;
-    let state = chosen.unwrap_or(0);
-    let words = field.choice_labels.get(state).cloned().unwrap_or_default();
-    let boxed = match state {
-        0 => Checkbox::new(false).indeterminate(true).icon(&glyphs::DASH),
-        1 => Checkbox::new(true),
-        _ => Checkbox::new(false),
-    }
-    .label(format!("{}: {words}", field.label))
-    .hide_label()
-    .on_toggle(move |s: &mut State| three_state_cycle(s, index, name))
-    .build(kit)
-    .key(format!("arg-{name}-box"));
-    row().key(format!("arg-{name}"))
-        .h(28.0)
-        .gap(8.0)
-        .items_center()
-        .cursor(Cursor::Pointer)
-        .on_press(move |s: &mut State| three_state_cycle(s, index, name))
-        .child(boxed)
-        .child(text(words).font(ty::LABEL).color(c.ink_muted))
-}
-
-pub(super) fn dialog_row(form: &Form, index: usize, help: &'static str, inline: Option<(usize, &'static str)>, browse: Option<fn(&mut State)>, t: &crate::theme::Theme) -> El {
+pub(super) fn dialog_row(form: &Form, index: usize, help: &'static str, inline: Option<(usize, &'static str)>, browse: Option<fn(&mut State)>, t: &crate::theme::Theme, label_w: f32) -> El {
     let c = &t.c;
     let field = &form.fields[index];
     if let Some(file) = form_import::file_row(form, index, t) {
@@ -1565,20 +1460,28 @@ pub(super) fn dialog_row(form: &Form, index: usize, help: &'static str, inline: 
     }
     let control = match &field.input {
         Input::Text(edit) if field.read_only => text(edit.text.clone()).font(ty::LABEL).color(c.read_only_ink).grow(1.0).min_w(0.0),
-        Input::Text(edit) if field.has_picker() => picker_field(field, index, edit, text_field(field, index, edit, form.units, c), form.picker == Some(index), c),
+        Input::Text(edit) if field.has_picker() => picker_field(field, index, edit, text_field(field, index, edit, form.units, c), form, c),
         Input::Text(edit) if field.def.kind == kelvin_engine::core::ArgKind::Text => text_field(field, index, edit, form.units, c).grow(1.0).min_w(0.0),
         Input::Text(edit) => text_field(field, index, edit, form.units, c).w(DIALOG_INPUT_W),
-        Input::Choice(chosen) if field.three_state => three_state_field(field, index, *chosen, &t.kit, c),
-        Input::Choice(chosen) => choice_field(field, index, *chosen, inline.map(|(at, input)| (at, inline_input(form, input, c))), c).grow(1.0).min_w(0.0),
-        Input::Toggle(on) => toggle_field(field, index, *on, &t.kit, c),
+        Input::Choice(chosen) if field.three_state => fields::three_state_field(field, index, *chosen, &t.kit, c),
+        Input::Choice(chosen) if field.def.name == "paper" && form.dialog.is_some_and(crate::dialogs::page_settings::is_page_settings) => fields::paper_list(field, index, *chosen, c),
+        Input::Choice(chosen) => fields::choice_field(field, index, *chosen, inline.map(|(at, input)| (at, inline_input(form, input, c))), c).grow(1.0).min_w(0.0),
+        Input::Toggle(on) => fields::toggle_field(field, index, *on, &t.kit, c),
         Input::Many(ticked) => col().grow(1.0).min_w(0.0).child(super::form_many::many_field(field, index, ticked, &t.kit, c)),
     };
     let control = match browse {
         Some(press) => row().gap(crate::theme::step::S1H).items_center().grow(1.0).min_w(0.0).child(control).child(super::hotkeys::button(&format!("browse-{}", field.def.name), "Browse…", false, &t.kit).on_press(press)),
         None => control,
     };
+    let control = if form.name == "route.set_settings" && matches!(field.def.name, "shove_vias" | "jump_over_obstacles")
+        && form.values().get("mode").and_then(Value::as_str) != Some("shove")
+    {
+        control.inert().disabled(true).opacity(crate::theme::motion::DISABLED_OPACITY)
+    } else {
+        control
+    };
     let first_line = ((matches!(field.input, Input::Choice(_)) && !field.three_state) || field.has_picker()).then(|| if inline.is_some() { FIELD_H } else { 28.0 });
-    let mut label = row().w(DIALOG_LABEL_W).items_center().gap(crate::theme::step::S1H);
+    let mut label = row().w(label_w).items_center().gap(crate::theme::step::S1H);
     label = match &field.source {
         Some(source) => label.children(source.color.map(|color| el().size(10.0, 10.0).radius(radius::MARK).fill(color).border(0.5, c.rule))).child(text(source.label.clone()).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0).wrap()),
         None => label.child(text(field.label.clone()).font(ty::LABEL).color(c.ink).w_full().wrap()),
@@ -1593,7 +1496,7 @@ pub(super) fn dialog_row(form: &Form, index: usize, help: &'static str, inline: 
         label = label.help(help);
     }
     let inline_error = inline.and_then(|(_, name)| form.fields.iter().find(|f| f.def.name == name)).and_then(|f| f.error.as_ref());
-    let error = field.error.as_ref().or(inline_error).map(|error| row().pl(DIALOG_LABEL_W + 12.0).child(text(error.clone()).font(ty::LABEL).color(c.error).wrap()));
+    let error = field.error.as_ref().or(inline_error).map(|error| row().pl(label_w + 16.0).child(text(error.clone()).font(ty::LABEL).color(c.error).wrap()));
     col().key(format!("field-{}", field.def.name))
         .gap(4.0)
         .w_full()
@@ -1607,6 +1510,7 @@ fn page_preview(c: &Colors) -> El {
 }
 
 fn dialog_fields(s: &State, form: &Form, dialog: &Dialog, c: &Colors, window: [f32; 2]) -> El {
+    let label_w = dialog_label_w(dialog, form);
     let values = form.values();
     let mut fields = col().key("arg-fields").w_full().px(space::DIALOG_PAD).py(crate::theme::step::S2H).gap(8.0);
     fields = fields.children(form_table::grid(form, c, window));
@@ -1624,18 +1528,32 @@ fn dialog_fields(s: &State, form: &Form, dialog: &Dialog, c: &Colors, window: [f
             continue;
         }
         fields = parts::headed(fields, control.section, &mut section, c);
-        fields = fields.child(dialog_row(form, i, control.help, control.beside, control.browse, &s.theme));
+        fields = fields.child(dialog_row(form, i, control.help, control.beside, control.browse, &s.theme, label_w));
+        if dialog.command == "board.place_tuning_pattern" && matches!(control.def.name, "target_length" | "target_delay")
+            && let Some(caption) = super::super::tools::meander::target_caption(s, &values, control.def.name)
+        {
+            fields = fields.child(text(caption).font(ty::FIGURE).color(c.ink_muted).wrap());
+        }
     }
     fields = fields.children(form_alternates::section(form, dialog, &s.theme));
     let zones = crate::dialogs::pcb::zone_manager::order(s, form);
     if !form.rows.is_empty() {
-        fields = fields.child(super::form_zone::toolbar(&s.theme)).children(zones.iter().map(|&at| super::form_zone::zone_row(s, form, at, c)));
-        if form.cursor.is_some() {
-            fields = fields.child(super::form_zone::preview(c));
+        if zones.is_empty() {
+            fields = fields.child(text("No zones match this filter.").font(ty::LABEL).color(c.ink_muted));
+        } else {
+            if form.cursor.is_some_and(|at| zones.contains(&at)) {
+                fields = fields.child(super::form_zone::preview(c));
+            }
+            fields = fields.child(super::form_zone::toolbar(&s.theme)).children(zones.iter().map(|&at| super::form_zone::zone_row(s, form, at, c)));
         }
     }
+    if dialog.command == "board.find_footprint" {
+        fields = fields.child(text("Then click to place it back.").font(ty::LABEL).color(c.ink_muted));
+    }
     if dialog.command == "netclass.assign" {
-        fields = fields.child(text(crate::dialogs::sch::assign_netclass::note(s.ui.view)).font(ty::LABEL).color(c.ink_muted).wrap());
+        let setup = if s.ui.view == View::Board { "Edit net classes in Board Setup" } else { "Edit net classes in Schematic Setup" };
+        fields = fields.child(super::hotkeys::button("netclass-setup", setup, false, &s.theme.kit)
+            .on_press(crate::dialogs::sch::assign_netclass::setup));
     }
     fields
 }
@@ -1646,6 +1564,9 @@ pub(crate) fn engine_form(form: &Form) -> bool {
 }
 
 pub(crate) fn about_text(form: &Form) -> String {
+    if form.name == "board.add_microwave_polygon" {
+        return "Choose a shape file. Its X and Y scales set the polygon size.".into();
+    }
     let unit = form.units.short_name();
     form.description.replace("in nanometres", &format!("in {unit}")).replace("nanometres", unit)
 }
@@ -1655,11 +1576,30 @@ pub fn view(s: &State, form: &Form, window: [f32; 2], top: Option<f32>) -> El {
     let about = (s.palette.import_step.is_none() && form.dialog.is_none() && !form.export.as_ref().is_some_and(|export| export.log.is_some())).then(|| el().w_full().px(space::DIALOG_PAD).pt(8.0).child(text(about_text(form)).font(ty::LABEL).color(c.ink_muted).w_full().wrap()));
     let reported = form.export.as_ref().is_some_and(|export| export.log.is_some());
     let below = form.export.as_ref().and_then(|export| export.spec.job).and_then(|job| job.extras).and_then(|extras| (extras.below)(s, c));
+    let mut layer = Vec::new();
     let fields = match form.dialog {
         Some(dialog) if dialog.controls.is_empty() && form.table.is_none() => col().key("arg-fields"),
         Some(dialog) => dialog_fields(s, form, dialog, c, window),
         None if reported => col().key("arg-fields"),
-        None => col().key("arg-fields").w_full().px(space::DIALOG_PAD).py(crate::theme::step::S2H).gap(crate::theme::step::S3H).children(form_export::output_field(form, c)).children((0..form.fields.len()).filter(|&i| form.export.as_ref().is_none_or(|e| (e.spec.shown)(&Value::Object(form.values()), form.fields[i].def.name)) && !(form.import.is_some() && form.fields[i].def.name == "document")).map(|i| field_view(form, i, &s.theme))),
+        None => {
+            let values = Value::Object(form.values());
+            let compact = matches!(form.name, "pcb.drill" | "pcb.position" | "pcb.export_ipc2581" | "pcb.export_odb" | "pcb.export_gencad" | "pcb.export_3d" | "board.export_idf" | "board.export_vrml" | "sch.netlist");
+            let visible = form.fields.iter().enumerate().filter(|(_, field)| {
+                form.export.as_ref().is_none_or(|e| (e.spec.shown)(&values, field.def.name))
+                    && !(form.import.is_some() && field.def.name == "document")
+            });
+            col().key("arg-fields").w_full().px(space::DIALOG_PAD).py(crate::theme::step::S2H)
+                .gap(if compact { space::ROW_PAD } else { crate::theme::step::S3H })
+                .children(form_export::output_field(form, c))
+                .children(visible.map(|(i, field)| {
+                    if compact && let Some(select) = form_export::format_select(form, i, &s.theme.kit, &mut layer) {
+                        let label = text(field.label.clone()).font(ty::LABEL).color(c.ink_muted).grow(1.0).min_w(0.0).wrap();
+                        parts::field_row(label, select, false).key(format!("field-{}", field.def.name)).w_full()
+                    } else {
+                        field_view(form, i, &s.theme)
+                    }
+                }))
+        }
     };
     let fields = if form.applying { fields.inert().opacity(crate::theme::motion::DISABLED_OPACITY) } else { fields };
     let empty = (form.fields.is_empty() && form.export.is_none() && form.dialog.is_none_or(|d| d.report.is_empty())).then(|| el().px(space::DIALOG_PAD).py(crate::theme::step::S2H).child(text("This command takes no arguments.").font(ty::BODY).color(c.ink_muted)));
@@ -1683,7 +1623,12 @@ pub fn view(s: &State, form: &Form, window: [f32; 2], top: Option<f32>) -> El {
         click_outside: true,
         close: Some(super::dismiss),
     };
-    dialog_with(s, window, spec, with_report(s, form, content), footer(s, form), form.dialog.is_none_or(|dialog| !dialog.modeless), None).on_key(|s: &mut State, ev, tx| match ev.key {
+    let modal = form.dialog.is_none_or(|dialog| !dialog.modeless);
+    let at = form.dialog.filter(|dialog| dialog.command == "board_item.create_array").map(|_| {
+        let (width, _) = super::super::dialog_shell::fit(window, &spec.width, space::HEADER_H, space::DIALOG_FOOTER_H);
+        [(window[0] - width).max(0.0), super::super::frame::BAR_H]
+    });
+    dialog_with(s, window, spec, with_report(s, form, content), footer(s, form), modal, at).on_key(|s: &mut State, ev, tx| match ev.key {
         Key::Enter => {
             tx.instant();
             enter(s);
@@ -1695,7 +1640,7 @@ pub fn view(s: &State, form: &Form, window: [f32; 2], top: Option<f32>) -> El {
             true
         }
         _ => false,
-    })
+    }).children(layer)
 }
 
 #[cfg(test)]

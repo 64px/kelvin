@@ -11,7 +11,7 @@ use crate::test_ref::installed_pic as board;
 use crate::test_ref::pic_project as pic_path;
 
 mod lifecycle;
-mod frame;
+mod frame_tests;
 
 fn args(s: &State) -> Value {
     s.palette.form.as_ref().expect("a form is open").call().args
@@ -75,11 +75,6 @@ fn a_dialog_sends_the_found_item_to_the_middle_of_the_largest_free_part_of_the_c
     assert_eq!(super::stage::unobscured_centre(screen, &[]), [720.0, 450.0]);
     assert_eq!(super::stage::unobscured_centre(screen, &[[0.0, 72.0, 1440.0, 476.0]]), [720.0, 688.0], "below the dialog's band");
 }
-
-
-
-
-
 
 #[test]
 fn an_export_form_writes_the_files_of_its_query_to_the_chosen_path_and_names_a_failure() {
@@ -356,10 +351,6 @@ fn update_schematic_from_pcb_opens_with_kicads_options_reports_a_dry_run_and_the
     let _ = std::fs::remove_dir_all(&directory);
 }
 
-
-
-
-
 #[test]
 fn remap_symbols_backs_up_the_project_and_reports_its_messages() {
     let (directory, mut s) = project_copy("remap");
@@ -396,15 +387,19 @@ fn the_bom_dialog_runs_a_generator_over_the_netlist_and_keeps_its_list_and_its_m
     s.bom_dialog_command_edited();
     s.bom_dialog_generate();
     let dialog = s.bom_dialog.as_ref().unwrap();
-    assert_eq!(dialog.messages, format!("{run}\nDone.\npic_programmer\n"), "{:?}", dialog.messages);
+    assert_eq!(dialog.messages, format!("{run}\nDone.\npic_programmer"), "{:?}", dialog.messages);
     assert!(dialog.error.is_none() && directory.join("pic_programmer.xml").is_file(), "the intermediate netlist is written next to the schematic");
     let exit = if cfg!(windows) { "cmd /c exit 3" } else { "sh -c \"exit 3\"" };
     s.bom_dialog.as_mut().unwrap().command = rune::TextEdit::new(exit);
     s.bom_dialog_command_edited();
     s.bom_dialog_generate();
     let dialog = s.bom_dialog.as_ref().unwrap();
-    assert_eq!((dialog.error.as_deref(), dialog.messages.as_str()), (Some("The plugin could not run. Check its settings and try again."), format!("{exit}\nCommand error. Return code 3.\n").as_str()));
+    let issue = dialog.failure.as_ref().expect("the generator failed");
+    assert_eq!(issue.cause, "Could not create the bill of materials: the generator exited with code 3. Check the command line or choose another generator.");
+    assert_eq!(issue.details.trim_end(), format!("{exit}\nExit code 3"));
+    assert!(dialog.error.is_none() && dialog.messages.is_empty());
     s.bom_dialog_remove();
+    assert!(s.bom_dialog.as_ref().unwrap().failure.is_none(), "the next generator has no error");
     assert_eq!(s.bom_dialog.as_ref().unwrap().entries.len(), 2);
     assert_eq!(s.bom_dialog.as_ref().unwrap().selected, Some(1), "the next entry is selected after a removal");
     s.close_bom_dialog();
@@ -416,8 +411,6 @@ fn the_bom_dialog_runs_a_generator_over_the_netlist_and_keeps_its_list_and_its_m
     assert_eq!((s.bom_dialog.as_ref().unwrap().entries.len(), s.bom_dialog.as_ref().unwrap().selected), (3, None));
     let _ = std::fs::remove_dir_all(&directory);
 }
-
-
 
 #[test]
 fn library_tables_check_the_nicknames_move_rows_and_ok_writes_the_project_table() {
@@ -492,9 +485,6 @@ fn manage_design_block_libraries_edits_the_design_block_table_of_the_project() {
     let _ = std::fs::remove_dir_all(&directory);
 }
 
-
-
-
 #[test]
 fn the_nets_tab_lists_the_nets_hides_the_ratsnest_of_one_and_keeps_it_in_the_project_file() {
     use super::layers_panel::{Appearance, nets, save_local};
@@ -529,9 +519,6 @@ fn the_nets_tab_lists_the_nets_hides_the_ratsnest_of_one_and_keeps_it_in_the_pro
     assert!(!s.appearance.hidden_nets.contains(&named[2]));
     let _ = std::fs::remove_dir_all(&directory);
 }
-
-
-
 
 #[test]
 fn migrate_libraries_asks_then_writes_the_current_format_and_replaces_the_row() {
@@ -611,8 +598,6 @@ fn a_nested_table_row_opens_as_a_tab_and_ok_writes_the_nested_table() {
     assert_eq!(written.rows.iter().map(|row| row.nickname.as_str()).collect::<Vec<_>>(), ["inner", "second"]);
     let _ = std::fs::remove_dir_all(&directory);
 }
-
-
 
 #[test]
 fn the_board_footprint_dialog_sets_dnp_for_the_current_variant_and_leaves_the_base_flag() {
@@ -801,8 +786,6 @@ fn import_graphics_keeps_scale_width_and_height_together_and_names_what_it_canno
     assert_eq!(args(&s)["origin"], json!([5_000_000, 6_000_000]));
     std::fs::remove_dir_all(&dir).unwrap();
 }
-
-
 
 #[test]
 fn the_group_dialog_removes_the_chosen_member_and_adds_the_item_that_a_click_picks_and_refuses_a_group_inside_itself() {
@@ -1044,10 +1027,6 @@ fn import_netlist_dialog_reports_a_dry_run_changes_nothing_and_update_pcb_follow
     assert_eq!(form.values().get("recent").and_then(Value::as_str), Some(netlist.to_string_lossy().as_ref()), "Update PCB remembers the file");
     let _ = std::fs::remove_dir_all(&directory);
 }
-
-
-
-
 
 #[test]
 fn the_fields_button_of_the_board_footprint_dialog_edits_the_fields_of_the_footprint_in_one_undo_step_and_brings_the_dialog_back() {

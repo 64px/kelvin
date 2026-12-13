@@ -783,7 +783,7 @@ impl State {
     }
 }
 
-fn grid_type_of(action: Action) -> Option<i32> {
+pub(super) fn grid_type_of(action: Action) -> Option<i32> {
     let grid_type = match action {
         Action::V3dNoGrid => 0,
         Action::V3dGrid1mm => 1,

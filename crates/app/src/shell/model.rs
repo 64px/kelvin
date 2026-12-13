@@ -12,6 +12,9 @@ use kelvin_engine::libeval::units::{EdaDataType, EdaUnits, PCB_IU_SCALE, from_us
 use kelvin_engine::properties::units::{message_text_from_value, string_from_value};
 use kelvin_engine::sch::connectivity::netclass::NetClasses;
 use std::collections::{BTreeMap, HashMap};
+use std::path::PathBuf;
+
+use super::State;
 use rune::{Key, KeyEvent};
 use serde_json::{Value, json};
 
@@ -55,6 +58,7 @@ pub enum PropValue {
 #[derive(Clone, Debug, PartialEq, Hash)]
 pub struct Property {
     pub name: String,
+    pub label: Option<String>,
     pub value: PropValue,
     pub edit: super::props::Edit,
 }
@@ -143,7 +147,17 @@ impl ItemAction {
 }
 
 #[derive(Clone, Debug, PartialEq, Hash)]
+pub struct SelectionMember {
+    pub id: Kiid,
+    pub kind: String,
+    pub reference: String,
+    pub value: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Hash)]
 pub struct Selection {
+    pub members: Vec<SelectionMember>,
+    pub remaining: usize,
     pub kind: String,
     pub reference: String,
     pub value: String,
@@ -536,6 +550,40 @@ pub fn field_length(nm: i64, units: Units) -> String {
 pub fn length_text(nm: i64, units: Units) -> String {
     let (value, unit) = length(nm, units);
     format!("{value} {unit}")
+}
+
+impl State {
+    pub fn switch_project(&mut self, path: Option<PathBuf>) {
+        self.kill_plugin_processes();
+        let mut fresh = State::blank();
+        super::workspace::hand_app_to(self, &mut fresh);
+        *self = fresh;
+        let Some(path) = path else { return };
+        match self.waker.clone() {
+            Some(waker) => self.open_project(path, waker),
+            None => self.pending = Some(path),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum BoardChange {
+    None,
+    Items(Vec<Kiid>),
+    Whole,
+}
+
+impl BoardChange {
+    pub(super) fn and(self, other: BoardChange) -> BoardChange {
+        match (self, other) {
+            (BoardChange::None, other) | (other, BoardChange::None) => other,
+            (BoardChange::Items(mut ids), BoardChange::Items(more)) => {
+                ids.extend(more);
+                BoardChange::Items(ids)
+            }
+            _ => BoardChange::Whole,
+        }
+    }
 }
 
 pub fn area_unit(units: EdaUnits) -> &'static str {

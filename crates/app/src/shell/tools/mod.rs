@@ -63,7 +63,7 @@ mod delete_tool;
 mod highlight_net;
 pub(super) mod hint;
 mod local_ratsnest;
-mod meander;
+pub(super) mod meander;
 mod microwave_line;
 mod footprint_place;
 #[cfg(test)]
@@ -188,6 +188,7 @@ pub struct Tools {
     zone_net: Option<i32>,
     sizes: Option<size_card::SizeCard>,
     pair_card: bool,
+    pair_picker: Option<pair_card::Side>,
     pair_names: Vec<rune::TextEdit>,
     break_ask: Option<break_card::BreakAsk>,
     via_card: Option<&'static str>,
@@ -209,6 +210,7 @@ pub struct Tools {
     pub press: Option<Drag>,
     pub keyed: Option<[f32; 2]>,
     pub hint: hint::Hint,
+    pin_card: Option<probe::PinCard>,
     router: Option<route::Worker>,
 }
 
@@ -223,6 +225,14 @@ pub fn world(s: &State, point: [f32; 2]) -> V2 {
 
 pub fn screen(s: &State, at: V2) -> [f32; 2] {
     screen_on(canvas(s), at)
+}
+
+pub(super) fn screen_bounds(s: &State, lo: V2, hi: V2) -> [f32; 4] {
+    let c = canvas(s);
+    let [left, top] = screen_on(c, lo);
+    let [right, bottom] = screen_on(c, hi);
+    let x = if c.scene.mirror { c.viewport()[0] as f32 - right } else { left };
+    [x, top, right - left, bottom - top]
 }
 
 fn screen_on(c: &Canvas, at: V2) -> [f32; 2] {
@@ -536,12 +546,6 @@ pub fn start_offset(s: &mut State) {
     s.tools.active = Some(Active::Measure(measure::Measure::offsetting()));
 }
 
-pub fn offset_scene(s: &mut State, from: [f32; 2], to: [f32; 2]) {
-    start_offset(s);
-    measure::click(s, from, Mods::default());
-    measure::click(s, to, Mods::default());
-}
-
 pub fn offset_pending(s: &State) -> Option<(kelvin_engine::geom::V2, kelvin_engine::geom::V2)> {
     match &s.tools.active {
         Some(Active::Measure(m)) => m.pending(),
@@ -558,10 +562,7 @@ pub fn offset_done(s: &mut State) {
 
 pub use microwave_line::start as start_microwave_line;
 
-pub fn microwave_line_scene(s: &mut State, from: [f32; 2], to: [f32; 2]) {
-    microwave_line::click(s, from, Mods::default());
-    microwave_line::moved(s, to, Mods::default());
-}
+pub use stage::{microwave_line_scene, offset_scene};
 
 pub fn probing(s: &State) -> bool {
     matches!(s.tools.active, Some(Active::Probe))
@@ -623,7 +624,6 @@ pub fn dynamic_ratsnest_lines(s: &State) -> usize {
     }
 }
 
-#[cfg(test)]
 pub fn pattern_preview_shown(s: &State) -> bool {
     matches!(&s.tools.active, Some(Active::Move(m)) if m.pattern_preview.is_some())
 }
@@ -652,6 +652,8 @@ pub use delete_tool::start as start_delete_tool;
 
 #[cfg(test)]
 pub use delete_tool::delete_at as delete_at_for_tests;
+
+pub(super) use probe::show_pin;
 
 pub fn start_probe(s: &mut State) {
     probe::start(s, Active::Probe);
@@ -721,6 +723,7 @@ pub use zoom_area::start as start_zoom_area;
 pub use zoom_area::finish as finish_zoom_area;
 
 pub use edit::carry_placed;
+pub(super) use edit::carried_offset;
 
 pub use edit::carry_pasted;
 
@@ -1288,12 +1291,13 @@ pub use bounding_boxes::toggle as toggle_bounding_boxes;
 
 pub fn overlay(s: &State) -> Vec<El> {
     let mut out = tool_overlay(s);
+    out.extend(footprint_place::array_overlay(s));
     out.extend(super::ghost_diff::overlay(s));
     out.extend(bounding_boxes::overlay(s));
     out.extend(group_frame::overlay(s));
     out.extend(autoroute_card::overlay(s));
     out.extend(autoroute_review::overlay(s));
-    out.extend(hint::view(s));
+    out.extend(probe::card(s).or_else(|| hint::view(s)));
     out
 }
 
@@ -1333,12 +1337,12 @@ pub fn layer(s: &State) -> Vec<El> {
     out
 }
 
-pub use smart_guides::scene as guides_scene;
+pub use smart_guides::alignment_scene as guides_scene;
 
 pub use smart_guides::gap_scene as gap_guides_scene;
 
 mod stage;
-pub use stage::sheet_scene_at;
+pub use stage::{group_properties_scene, sheet_scene_at, table_properties_scene};
 
 pub use size_card::scene as sizes_scene;
 
@@ -1376,8 +1380,9 @@ pub fn status(s: &State) -> Option<String> {
         }
         Some(Active::Measure(_)) => Action::Measure,
         Some(Active::MicrowaveLine(line)) => return Some(microwave_line::status(line).to_owned()),
+        Some(Active::Move(m)) if m.pattern_preview.is_some() => return Some("Move tuning pattern · click to place · Esc cancels".into()),
         Some(Active::Move(m)) if m.pasting() => return Some("Paste · click to place · Esc cancels the paste".to_owned()),
-        Some(Active::Move(m)) if m.duplicating() => return Some("Duplicate · click to place the copy · Esc cancels the duplicate".to_owned()),
+        Some(Active::Move(m)) if m.duplicating() => return Some(edit::duplicating_status(s, m)),
         Some(Active::Move(m)) if m.placed_command().and_then(kelvin_engine::core::find_command).is_some() => {
             let title = m.placed_command().and_then(kelvin_engine::core::find_command).map_or("", |command| command.title);
             return Some(format!("{title} · click to place · Esc puts it back"));
@@ -1412,6 +1417,7 @@ pub fn status(s: &State) -> Option<String> {
         Some(Active::Origin("grid")) => return Some(format!("{} · click to place the grid origin · Esc ends", s.keymap.binding(Action::GridSetOrigin).name)),
         Some(Active::Origin(_)) => return Some(format!("{} · click to place the origin of the drill and place files · Esc ends", s.keymap.binding(Action::DrillOrigin).name)),
         Some(Active::LocalRatsnest) => return Some(format!("{} · click a pad or a footprint to toggle its ratsnest, click on nothing to restore all · Esc ends", s.keymap.binding(Action::LocalRatsnest).name)),
+        None if matches!(s.ui.view, View::Board | View::Footprint) => return None,
         None => return s.entered_group_name().map(|name| if name.is_empty() { "Inside an unnamed group · Esc leaves it".to_string() } else { format!("Inside group {name} · Esc leaves it") }),
     };
     let name = s.action_name(action);
@@ -1420,6 +1426,7 @@ pub fn status(s: &State) -> Option<String> {
         Some(Active::Route(r)) if r.routing() => format!("{name} · {}{}", s.tools.router_mode.label(), pair_card::suffix(s)),
         Some(Active::Route(_)) => format!("{name} · {}{} · click a pad, via or track to start", s.tools.router_mode.label(), pair_card::suffix(s)),
         Some(Active::SymbolDraw(d)) => format!("{name} · {}", d.hint()),
+        Some(Active::SheetDraw(d)) if d.unfold_member().is_some() => d.unfold_status(s).expect("the guard keeps a member"),
         Some(Active::SheetDraw(d)) if d.has_ghost() => name,
         Some(Active::SheetDraw(d)) => match super::sheet_sync::template(s, true) {
             Some((_, pin, _)) if sheet_drawing_kind(s) == Some(SheetDrawKind::SheetPin) => format!("{name} · click on the edge of the sheet to place {pin}"),
@@ -1427,38 +1434,6 @@ pub fn status(s: &State) -> Option<String> {
         },
         _ => name,
     })
-}
-
-pub fn table_properties_scene(s: &mut State, filled: bool) {
-    let layer = s.doc.layer(s.doc.active_layer).map(|row| row.name.clone()).unwrap_or_default();
-    s.engine_call(kelvin_engine::core::Call { command: "board.add_table".into(), args: serde_json::json!({ "layer": layer, "start": [146_000_000, 80_000_000], "end": [236_000_000, 98_000_000] }) });
-    let added = std::mem::take(&mut s.last_added).into_iter().collect();
-    s.set_selection(added);
-    s.item_action(super::model::ItemAction::TableProperties);
-    let samples = ["Layer", "Width", "Clearance", "Note", "F.Cu", "0.25", "0.2", "Signal", "In1.Cu", "0.2", "0.2", "Ground\\nplane", "B.Cu", "0.25", "${R1:VALUE}", ""];
-    if let Some(draft) = s.palette.form.as_mut().and_then(|form| form.table.as_mut()).filter(|_| filled) {
-        for (cell, sample) in draft.cells.iter_mut().zip(samples) {
-            *cell = rune::TextEdit::new(sample);
-        }
-    }
-    crate::shell::palette::form::check(s);
-}
-
-pub fn group_properties_scene(s: &mut State) {
-    let mut ids = Vec::new();
-    for (y, width) in [(90_000_000_i64, 250_000_i64), (93_000_000, 400_000)] {
-        s.engine_call(kelvin_engine::core::Call { command: "board.add_track".into(), args: serde_json::json!({ "layer": "F.Cu", "start": [150_000_000, y], "end": [160_000_000, y], "width": width }) });
-        ids.extend(std::mem::take(&mut s.last_added));
-    }
-    let ids: Vec<String> = ids.iter().map(ToString::to_string).collect();
-    s.engine_call(kelvin_engine::core::Call { command: "board_item.group".into(), args: serde_json::json!({ "ids": ids }) });
-    s.engine_call(kelvin_engine::core::Call { command: "board_group.set".into(), args: serde_json::json!({ "id": s.engine.as_ref().map(|engine| engine.design().pcb().groups[0].uuid.to_string()), "name": "Power stage", "library_link": "Blocks:Buck" }) });
-    let member = s.engine.as_ref().and_then(|engine| engine.design().pcb().groups[0].members.first().copied());
-    s.set_selection(member.into_iter().collect());
-    s.run(crate::shell::keymap::Action::GroupProperties);
-    if let Some(details) = s.palette.form.as_mut().and_then(|form| form.details.as_deref_mut()) {
-        details.selected = Some(1);
-    }
 }
 
 pub fn image_properties_scene(s: &mut State) {

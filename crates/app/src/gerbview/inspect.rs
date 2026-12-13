@@ -10,7 +10,7 @@ use super::super::keymap::Action;
 use super::super::model::Units;
 use super::super::{State, icons};
 use super::net_attributes;
-use crate::theme::{Colors, motion, radius, space, text as ty};
+use crate::theme::{Colors, space, text as ty};
 
 pub const WIDTH: f32 = 296.0;
 const NAME_WIDTH: f32 = 112.0;

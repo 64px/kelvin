@@ -10,6 +10,7 @@ mod load;
 mod measure;
 mod own_files;
 mod panel;
+mod reload;
 mod roles;
 #[cfg(test)]
 mod tests;
@@ -18,14 +19,14 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
-use kelvin_engine::drawing_sheet::{PageInfo, PageSizeType};
+use kelvin_engine::drawing_sheet::PageSizeType;
 use kelvin_engine::geom::V2;
-use kelvin_engine::gerber::{DrawItem, GerberImage, IU_PER_MM, Shape};
+use kelvin_engine::gerber::{DrawItem, GerberImage, Shape};
 use kelvin_engine::settings::builtin_color_themes::default_theme;
 use kelvin_engine::settings::color4d::Color4d;
 use kelvin_engine::settings::gerbview_settings::{GerbviewSettings, new_gerbview_settings};
-use kelvin_engine::settings::layer_ids::{B_ADHES, B_CU, B_FAB, B_MASK, B_PASTE, B_SILKS, EDGE_CUTS, F_ADHES, F_CU, F_FAB, F_MASK, F_PASTE, F_SILKS, GERBVIEW_LAYER_ID_START, IN1_CU, IN30_CU, LAYER_GERBVIEW_BACKGROUND, LAYER_GERBVIEW_DRAWINGSHEET, LAYER_GERBVIEW_PAGE_LIMITS, LAYER_NEGATIVE_OBJECTS, LAYER_VIA_HOLEWALLS};
-use kelvin_render::gerber::{DisplayOptions, Gerbers, Look, Page, PageLook, SheetVars};
+use kelvin_engine::settings::layer_ids::{B_ADHES, B_CU, B_FAB, B_MASK, B_PASTE, B_SILKS, EDGE_CUTS, F_ADHES, F_CU, F_FAB, F_MASK, F_PASTE, F_SILKS, GERBVIEW_LAYER_ID_START, IN1_CU, IN30_CU, LAYER_GERBVIEW_BACKGROUND, LAYER_NEGATIVE_OBJECTS, LAYER_VIA_HOLEWALLS};
+use kelvin_render::gerber::{DisplayOptions, Gerbers, Look, Page};
 use kelvin_render::pcb::kelvin::{ground, porcelain_ground};
 use kelvin_render::{Rgb, Scene};
 use rune::{FileDialogOptions, Tx};
@@ -34,16 +35,16 @@ use super::keymap::Action;
 use super::{GERBER, State, View};
 use crate::dialogs::app_settings;
 use crate::theme::{Appearance, LayerPalette};
-use crate::theme::schematic::to_color4d;
 
 #[cfg(windows)]
 mod pick;
 pub mod strip;
 pub mod zoom;
 pub use load::Kind;
+pub(super) use display::{page_label, page_size_of};
 pub use measure::Measure;
 pub use inspect::right;
-pub use panel::{WIDTH, stage, view as panel};
+pub use panel::{stage, view as panel};
 pub use roles::Side;
 
 pub const GERBER_DRAWLAYERS_COUNT: usize = 128;
@@ -96,13 +97,14 @@ pub struct Gerbview {
     pub export_copper: i32,
     pub stored_map: Option<(i32, Vec<i32>)>,
     pub mru: PathBuf,
-    ruler: Option<measure::Ruler>,
-    loading: Option<Receiver<Vec<load::Step>>>,
+    loading: Option<Receiver<load::Batch>>,
+    reload: Option<reload::Reload>,
     #[cfg(windows)]
     picking: Option<pick::Picking>,
     dialog: Option<Dialog>,
     queued: Vec<PathBuf>,
     cleared: Option<display::Cleared>,
+    restored: Option<display::Restored>,
     scratch: Option<own_files::ScratchDirectory>,
 }
 
@@ -141,14 +143,15 @@ impl Default for Gerbview {
             export_copper: 2,
             stored_map: None,
             mru: PathBuf::new(),
-            ruler: None,
             loading: None,
+            reload: None,
             #[cfg(windows)]
             picking: None,
             dialog: None,
             queued: Vec::new(),
             scratch: None,
             cleared: None,
+            restored: None,
         }
     }
 }
@@ -247,8 +250,16 @@ pub fn shown_theme(classic: bool, palette: LayerPalette, appearance: Appearance,
 }
 
 impl State {
+    pub(super) fn gerber_palette(&self) -> LayerPalette {
+        if self.gerbview.settings.base.params.appearance_color_theme == "_builtin_classic" {
+            LayerPalette::KiCadClassic
+        } else {
+            self.ui.layer_colors
+        }
+    }
+
     pub fn sync_gerber_theme(&mut self) {
-        let classic = classic_theme_chosen(&self.gerbview.settings);
+        let classic = self.gerber_palette() == LayerPalette::KiCadClassic;
         self.gerbview.theme = shown_theme(classic, self.ui.layer_colors, self.theme.c.appearance, self.ui.user_theme.as_deref());
         self.gerbview.board_colors = board_colors(classic, self.ui.layer_colors, self.theme.c.appearance);
         self.show_gerbers();
@@ -257,10 +268,6 @@ impl State {
 
 fn rgba(c: &Color4d) -> [f64; 4] {
     [c.r, c.g, c.b, c.a]
-}
-
-fn classic_theme_chosen(settings: &GerbviewSettings) -> bool {
-    settings.base.params.appearance_color_theme == "_builtin_classic"
 }
 
 fn chosen_theme(classic: bool) -> HashMap<i32, Color4d> {
@@ -344,6 +351,8 @@ impl Gerbview {
 
     fn remove_slot(&mut self, slot: usize) -> Option<load::Loaded> {
         let file = self.slots[slot].take()?;
+        self.reload = None;
+        self.restored = None;
         self.slots[slot..].rotate_left(1);
         let removed = self.files.remove(file);
         for s in self.slots.iter_mut().flatten() {
@@ -356,6 +365,8 @@ impl Gerbview {
     }
 
     fn clear_all(&mut self) {
+        self.reload = None;
+        self.restored = None;
         self.files.clear();
         self.slots = vec![None; GERBER_DRAWLAYERS_COUNT];
         self.active = 0;
@@ -369,6 +380,8 @@ impl Gerbview {
     }
 
     fn apply(&mut self, steps: Vec<load::Step>) -> Vec<load::Report> {
+        self.reload = None;
+        self.restored = None;
         let mut reports = Vec::new();
         self.cleared = None;
         for step in steps {
@@ -489,7 +502,7 @@ impl State {
             Action::ClearSelection => {
                 if self.gerbview.export.is_some() {
                     self.gerbview.export = None;
-                } else if !self.cancel_measure() {
+                } else if self.gerbview.reload.take().is_none() && !self.cancel_measure() {
                     self.gerbview.selected = None;
                     self.show_gerbers();
                 }
@@ -516,6 +529,11 @@ impl State {
     }
 
     fn spawn_gerbers(&mut self, read: impl FnOnce() -> Vec<load::Step> + Send + 'static) {
+        self.gerbview.reload = None;
+        self.read_gerbers(move || load::Batch::Open(read()));
+    }
+
+    fn read_gerbers(&mut self, read: impl FnOnce() -> load::Batch + Send + 'static) {
         let (send, receive) = channel();
         let waker = self.waker.clone();
         let monitor = self.background_jobs.clone();
@@ -553,6 +571,7 @@ impl State {
     }
 
     pub fn take_gerbers(&mut self, tx: &mut Tx) -> bool {
+        let expired = self.poll_gerber_restore(tx);
         #[cfg(windows)]
         self.take_picked_gerbers();
         #[cfg(windows)]
@@ -571,14 +590,18 @@ impl State {
                 Err(error) => s.say(crate::shell::feedback::Kind::Info, "No file dialog", format!("{error}. Drop the files on the Gerber view instead.")),
             });
         }
-        let Some(receive) = &self.gerbview.loading else { return false };
+        let Some(receive) = &self.gerbview.loading else { return expired };
         let steps = match receive.try_recv() {
             Ok(steps) => steps,
-            Err(TryRecvError::Empty) => return false,
-            Err(TryRecvError::Disconnected) => Vec::new(),
+            Err(TryRecvError::Empty) => return expired,
+            Err(TryRecvError::Disconnected) => {
+                self.gerbview.loading = None;
+                self.say(crate::shell::feedback::Kind::LoadFailed, "Gerber files could not be read", "Try opening the files again.");
+                return true;
+            }
         };
         self.gerbview.loading = None;
-        self.install_gerbers(steps, false);
+        self.finish_gerbers(steps);
         true
     }
 
@@ -611,29 +634,16 @@ impl State {
 
     pub fn rebuild_gerbers(&mut self) {
         let images: Vec<&GerberImage> = self.gerbview.files.iter().map(|f| &*f.image).collect();
-        let (mut scene, drawn) = kelvin_render::gerber::build(&images, background(self.ui.layer_colors, classic_theme_chosen(&self.gerbview.settings), self.theme.c.appearance, &self.gerbview.theme), &self.gerbview.display);
+        let (mut scene, drawn) = kelvin_render::gerber::build(&images, background(self.ui.layer_colors, self.gerber_palette() == LayerPalette::KiCadClassic, self.theme.c.appearance, &self.gerbview.theme), &self.gerbview.display);
         scene.mirror = self.gerbview.flip;
         self.canvases[GERBER].scene = scene;
         self.gerbview.drawn = Some(drawn);
         self.gerbview.page = Page::default();
-        self.gerbview.ruler = None;
         if let Some(m) = self.gerbview.measure.as_mut() {
             m.origin = None;
         }
         self.show_gerbers();
         self.repaint_gerber_detail();
-    }
-
-    fn page_look(&self) -> Option<PageLook> {
-        let g = &self.gerbview;
-        g.page_sheet.then(|| {
-            let classic = classic_theme_chosen(&self.gerbview.settings);
-            let (line, limits_color) = match (self.ui.layer_colors, classic) {
-                (LayerPalette::Kelvin, false) => (rgba(&to_color4d(self.theme.c.ink)), rgba(&to_color4d(self.theme.c.ink_muted.alpha(0.6)))),
-                _ => (rgba(&g.theme[&LAYER_GERBVIEW_DRAWINGSHEET]), rgba(&g.theme[&LAYER_GERBVIEW_PAGE_LIMITS])),
-            };
-            PageLook { sheet: None, info: PageInfo::standard(g.page_size, false), vars: SheetVars::default(), iu_per_mm: IU_PER_MM, limits: g.page_limits, mirrored: g.flip, line, limits_color }
-        })
     }
 
     pub fn show_gerbers(&mut self) {
@@ -642,6 +652,7 @@ impl State {
         }
         let look = self.page_look();
         self.gerbview.page.update(&mut self.canvases[GERBER].scene, look);
+        let classic = self.gerber_palette() == LayerPalette::KiCadClassic;
         let g = &self.gerbview;
         let Some(drawn) = &g.drawn else { return };
         let page = g.page.layers();
@@ -656,10 +667,13 @@ impl State {
         let ghost = g.ghost.then(|| to_rgb(&g.theme[&LAYER_NEGATIVE_OBJECTS]));
         let dcodes = g.show_dcodes.then(|| display::dcode_color(&g.theme));
         let scene: &mut Scene = &mut self.canvases[GERBER].scene;
-        scene.background = background(self.ui.layer_colors, classic_theme_chosen(&self.gerbview.settings), self.theme.c.appearance, &g.theme);
+        scene.background = background(self.ui.layer_colors, classic, self.theme.c.appearance, &g.theme);
         let diff = g.diff_layers();
         let opacity = if g.force_opacity { g.opacity } else { 1.0 };
         drawn.show(scene, &Look { colors: &colors, opacity, visible: &visible, diff: &diff, order: &order, ghost, dcodes, page: &page });
+        if g.sketch_all() {
+            drawn.dim_sketch_layers(scene, g.slots.get(g.active).copied().flatten());
+        }
         let selected = g.selected;
         drawn.emphasize(scene, |file, item| selected == Some((file, item)) || bright(&g.highlight, &g.files[file].image, &g.files[file].image.items[item]));
     }
@@ -791,11 +805,7 @@ impl State {
             }
             Action::GerbClearLayer => self.clear_current_layer(),
             Action::GerbClearAll => self.clear_all_layers(),
-            Action::GerbReload => {
-                let files: Vec<(PathBuf, Kind)> = self.gerbview.slots.iter().flatten().map(|&f| (PathBuf::from(&self.gerbview.files[f].name), if self.gerbview.files[f].excellon { Kind::Excellon } else { Kind::Gerber })).collect();
-                self.gerbview.clear_all();
-                self.install_gerbers(load::reload(&files), true);
-            }
+            Action::GerbReload => self.reload_gerbers(),
             Action::GerbNegative => {
                 self.gerbview.ghost = !self.gerbview.ghost;
                 self.show_gerbers();
@@ -833,9 +843,12 @@ impl State {
     }
 
     pub fn apply_gerbview_sketch(&mut self, fill: [bool; 3]) {
-        let display = &mut self.gerbview.display;
-        (display.flashed_items_fill, display.lines_fill, display.polygons_fill) = (fill[0], fill[1], fill[2]);
-        self.show_gerbers();
+        let [flashed_items_fill, lines_fill, polygons_fill] = fill;
+        let display = DisplayOptions { flashed_items_fill, lines_fill, polygons_fill };
+        if self.gerbview.display != display {
+            self.gerbview.display = display;
+            self.rebuild_gerbers();
+        }
     }
 
     pub fn show_gerber_side(&mut self, side: Side) {

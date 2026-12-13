@@ -241,6 +241,10 @@ fn header(c: &Colors) -> El {
 pub fn view(s: &State) -> El {
     let c = &s.theme.c;
     let k = &s.theme.kit;
+    let width = LABEL_W + COLUMNS.len() as f32 * CELL_W + 2.0 * step::S6;
+    let height = space::ROW_H + ROWS.len() as f32 * CELL_H + 2.0 * step::S4;
+    let [w, h] = s.ui.window_size;
+    let scale = (w / width).min(h / height).min(1.0);
     let rows = ROWS.iter().enumerate().map(|(r, name)| {
         row().h(CELL_H).items_center().child(el().w(LABEL_W).child(text(*name).font(ty::LABEL).color(c.ink))).children((0..COLUMNS.len()).map(|column| {
             cell(k, c, r, column).unwrap_or_else(|| el().key(format!("cell-{r}-{column}")).w(CELL_W).px(step::S1H).h(CELL_H).center().child(text("\u{b7}").font(ty::LABEL).color(c.ink_muted).a11y_hidden()))
@@ -250,5 +254,5 @@ pub fn view(s: &State) -> El {
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
         .fill(c.ground)
         .center()
-        .child(col().px(step::S6).py(step::S4).fill(c.panel).radius(radius::PANEL).child(header(c)).children(rows))
+        .child(col().w(width).scale(scale).px(step::S6).py(step::S4).fill(c.panel).radius(radius::PANEL).child(header(c)).children(rows))
 }

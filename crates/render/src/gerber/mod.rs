@@ -12,6 +12,7 @@ use kelvin_engine::core::sch_label_orientation::normalize90;
 use kelvin_engine::geom::V2;
 use kelvin_engine::gerber::{Aperture, ApertureKind, DrawItem, GerberImage, IU_PER_MM, Shape as Item};
 
+use crate::encode::{ARC_WIDE, KIND_ARC, KIND_SEGMENT};
 use crate::scene::{Emphasis, Handle, Knockout, LayerId, LayerStyle, Rgb, Scene, Shape};
 
 pub use page::{Page, PageLook, SheetVars};
@@ -87,6 +88,7 @@ pub struct Gerbers {
     pub images: Vec<Drawn>,
     owners: Vec<(u32, u32)>,
     labels_mirrored: bool,
+    sketch_stroke: Option<(usize, i32)>,
 }
 
 pub fn view_scale(points_per_iu: f64) -> f64 {
@@ -134,7 +136,7 @@ pub fn build(images: &[&GerberImage], background: Rgb, options: &DisplayOptions)
         let dcode_layer = scene.add_layer(style);
         drawn.push(Drawn { runs, items, bounds, dcode_layer, labels, label_handles: Vec::new() });
     }
-    (scene, Gerbers { images: drawn, owners, labels_mirrored: false })
+    (scene, Gerbers { images: drawn, owners, labels_mirrored: false, sketch_stroke: None })
 }
 
 fn macro_bounds_size(image: &GerberImage, aperture: &Aperture) -> (f64, f64) {
@@ -238,6 +240,37 @@ impl Gerbers {
         }
         order.extend_from_slice(look.page);
         scene.set_layer_order(&order);
+    }
+
+    pub fn dim_sketch_layers(&self, scene: &mut Scene, active: Option<usize>) {
+        for (index, image) in self.images.iter().enumerate() {
+            if Some(index) != active {
+                for layer in image.runs.iter().map(|run| run.layer).chain([image.dcode_layer]) {
+                    scene.set_layer_style(layer, LayerStyle { opacity: 0.25, ..scene.layer_style(layer) });
+                }
+            }
+        }
+    }
+
+    pub fn set_sketch_stroke(&mut self, scene: &mut Scene, active: Option<usize>, width: i32) -> bool {
+        let next = active.map(|file| (file, width));
+        if next == self.sketch_stroke {
+            return false;
+        }
+        let previous = self.sketch_stroke.take().filter(|&(file, _)| Some(file) != active);
+        for (file, width) in previous.map(|(file, _)| (file, 0)).into_iter().chain(next) {
+            let runs = &self.images[file].runs;
+            for run in runs {
+                let prims = &mut scene.layers[run.layer.0 as usize].prims;
+                for prim in std::sync::Arc::make_mut(&mut prims.items) {
+                    debug_assert!(matches!(prim.kind & !ARC_WIDE, KIND_SEGMENT | KIND_ARC));
+                    prim.i0 = width;
+                }
+            }
+            scene.mark_whole(runs.iter().map(|run| run.layer.0 as usize));
+        }
+        self.sketch_stroke = next;
+        true
     }
 
     pub fn show_dcodes(&mut self, scene: &mut Scene, scale: Option<f64>, mirrored: bool) -> bool {

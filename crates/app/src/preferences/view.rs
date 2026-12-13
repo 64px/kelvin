@@ -2,71 +2,99 @@
 
 use kelvin_engine::settings::color4d::Color4d;
 use rune::{Color, Cursor, El, Key, col, el, row, text};
-use rune_kit::{Checkbox, TextInput};
+use rune_kit::{Checkbox, Select, SelectAppearance, TextInput};
 
-use super::pages::{FP_LAYERS, Maintenance, PAGES, Row};
+use super::pages::{FP_LAYERS, File, Maintenance, PAGES, Row};
 use super::text_items::text_item_of;
 use super::toolbars::toolbar_filter_of;
 use crate::shell::toolbar_config::ToolbarEditor;
 use super::{COLOR_PREVIEW_SIZE, Preferences, TITLE, edit_of, filter_of};
 use kelvin_app::canvas::CANVAS_MARK;
-use crate::shell::{PREVIEW, State};
-use crate::shell::chrome::group_label;
+use crate::shell::{List, PREVIEW, State};
+use crate::shell::chrome::{self, Weight, group_label};
+use crate::shell::parts;
 use crate::shell::dialog_shell;
 use crate::shell::inspector::color::{self, Host};
-use crate::shell::palette::form::chip;
+use crate::shell::palette::{form::chip, hotkeys};
 use crate::theme::{Colors, motion, radius, space, text as ty};
 
 const WIDTH: f32 = 980.0;
 const HEIGHT: f32 = 680.0;
 const TREE_W: f32 = 220.0;
-const LABEL_W: f32 = 340.0;
+const LABEL_W: f32 = 240.0;
 const FIELD_W: f32 = 120.0;
 const TEXT_W: f32 = 340.0;
-const OPTION_H: f32 = 26.0;
-const ROW_H: f32 = 30.0;
+const OPTION_H: f32 = space::ROW_H;
+const ROW_H: f32 = space::ROW_H;
 
-fn tree(p: &Preferences, c: &Colors) -> El {
+fn page_title(page: &super::pages::Page) -> String {
+    match page.group {
+        "Colors" => format!("{} · Colors", page.title),
+        "Common" | "Program" | "Plugins" => page.title.to_owned(),
+        _ => format!("{} · {}", page.group, page.title),
+    }
+}
+
+fn tree(s: &State, p: &Preferences, c: &Colors) -> El {
     let search = TextInput::new(&p.filter).width(None).label("Search settings").placeholder(" Search settings").text_style(ty::LABEL).height(28.0).on_edit(filter_of).build(&p.kit).key("preferences-search");
-    let mut pages = crate::shell::chrome::scrolled(col().key("preferences-pages").grow(1.0).min_h(0.0).gap(2.0));
+    let pages = crate::shell::chrome::scrolled(col().key("preferences-pages").grow(1.0).min_h(0.0).gap(2.0));
     let mut groups: Vec<&str> = Vec::new();
     for page in &PAGES {
         if !groups.contains(&page.group) {
             groups.push(page.group);
         }
     }
+    let order = ["Common", "Symbol Editor", "Schematic Editor", "Footprint Editor", "PCB Editor",
+        "3D Viewer", "Gerber Viewer", "Drawing Sheet Editor", "Colors", "Plugins", "Program"];
+    groups.sort_by_key(|group| order.iter().position(|entry| entry == group).unwrap_or(order.len()));
+    let searching = !p.filter.text.trim().is_empty();
     let listed = groups.iter().flat_map(|&group| PAGES.iter().enumerate().filter(move |(_, page)| page.group == group));
+    let mut rows = Vec::new();
     let mut group = "";
     for (index, page) in listed {
         if page.group != group {
             group = page.group;
-            pages = pages.child(group_label(c, group));
+            let count = PAGES.iter().filter(|item| item.group == group).count();
+            rows.push(row().h(ROW_H).px(space::ROW_PAD).items_center()
+                .child(parts::section_heading(c, group)).child(rune::spacer())
+                .child(text(count.to_string()).font(ty::FIGURE).color(c.ink_muted)));
         }
-        let on = index == p.page && p.matches().is_none();
+        let on = index == p.page && !searching;
+        let title = match page.title {
+            "Common" => "General".to_owned(),
+            "Display Options" | "Editing Options" | "Origin & Axes" | "Grids" | "Toolbars" => {
+                let editor = page.group.trim_end_matches(" Editor").trim_end_matches(" Viewer");
+                format!("{editor} · {}", page.title.trim_end_matches(" Options"))
+            }
+            _ => page.title.to_owned(),
+        };
         let broken = p.invalid.iter().any(|(bad, _)| *bad == index);
-        pages = pages.child(
+        rows.push(
             row().key(format!("preferences-page-{index}"))
                 .h(ROW_H)
-                .px(12.0)
+                .pl(space::DIALOG_PAD)
+                .pr(space::ROW_PAD)
                 .gap(8.0)
                 .items_center()
                 .radius(radius::ROW)
-                .fill(if on { c.accent_wash } else { Color::TRANSPARENT })
-                .hover(c.hover).press(c.pressed)
+                .fill(if on { c.active } else { Color::TRANSPARENT })
+                .press(c.pressed)
                 .cursor(Cursor::Pointer)
                 .focusable(true)
                 .role("tab")
                 .checked(on)
-                .label(page.title)
+                .label(page_title(page))
                 .motion(motion::FAST)
-                .child(text(page.title).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(if on { c.ink } else { c.ink_muted }))
+                .child(text(title.clone()).font(if on { ty::LABEL_STRONG } else { ty::LABEL })
+                    .color(if on { c.ink } else { c.ink_muted }).min_w(0.0).shrink().truncate().help_when_truncated(title))
                 .children(broken.then(|| el().w(6.0).h(6.0).radius(radius::FULL).fill(c.error)))
                 .on_press_tx(move |s: &mut State, tx| {
-            tx.instant();
-            s.preferences_page(index);
-        }),
+                    tx.instant();
+                    s.preferences_page(index);
+                }),
         );
     }
+    let pages = pages.child(chrome::glide(List::PreferencePages, chrome::hovered(s, List::PreferencePages), ROW_H, rows.len(), rows, c));
     col().w(TREE_W).px(8.0).pt(8.0).gap(2.0).border_sides([0.0, 0.5, 0.0, 0.0], c.rule).child(row().pb(6.0).child(search.grow(1.0).min_w(0.0))).child(pages.pb(8.0))
 }
 
@@ -79,6 +107,29 @@ fn labelled_with_keys(c: &Colors, label: &str, keys: &[String], control: El) -> 
         .child(text(label.to_owned()).font(ty::LABEL).color(c.ink).wrap())
         .children((!keys.is_empty()).then(|| crate::shell::chrome::caps(c, keys)));
     row().gap(12.0).items_start().px(space::ROW_PAD).min_h(OPTION_H).child(title).child(control)
+}
+
+fn select(p: &Preferences, key: String, label: &str, names: &[impl AsRef<str>], current: Option<&str>) -> Select {
+    let open = p.select_open.as_ref() == Some(&key);
+    Select::new(key.clone(), names)
+        .appearance(SelectAppearance::Field)
+        .label(label.to_owned())
+        .current(current)
+        .open(open)
+        .on_toggle(move |s: &mut State| super::panel(s).select_open = (!open).then(|| key.clone()))
+        .on_close(|s: &mut State| super::panel(s).select_open = None)
+}
+
+fn layer_select(p: &Preferences, key: String, value: &str, layer: &mut Vec<El>, choose: impl Fn(&mut State, &'static str) + Clone + 'static) -> El {
+    let names = FP_LAYERS.iter().map(|(_, name)| *name).collect::<Vec<_>>();
+    let current = FP_LAYERS.iter().find(|(id, _)| *id == value).map_or(value, |(_, name)| *name);
+    select(p, key, "Layer", &names, Some(current)).width(TREE_W)
+        .on_choose(move |s: &mut State, name, _| {
+            super::panel(s).select_open = None;
+            if let Some(&(id, _)) = FP_LAYERS.iter().find(|(_, label)| *label == name) {
+                choose(s, id);
+            }
+        }).build(&p.kit, layer)
 }
 
 fn option(c: &Colors, (page, index): (usize, usize), value: i64, label: &str, on: bool) -> El {
@@ -101,7 +152,8 @@ fn field(p: &Preferences, (page, index): (usize, usize), unit: &str, width: f32,
     row().gap(8.0).items_center().child(input).children(invalid.then(|| text("Enter a number.").font(ty::LABEL).color(c.error)))
 }
 
-fn body_row(p: &Preferences, at: (usize, usize), t: &crate::theme::Theme) -> El {
+fn body_row(s: &State, p: &Preferences, at: (usize, usize), layer: &mut Vec<El>) -> El {
+    let t = &s.theme;
     let c = &t.c;
     let (page, index) = at;
     let file = PAGES[page].file;
@@ -128,6 +180,13 @@ fn body_row(p: &Preferences, at: (usize, usize), t: &crate::theme::Theme) -> El 
             let now = p.number_of(file, path);
             labelled(c, label, row().role("radiogroup").label(*label).flex_wrap().gap(6.0).grow(1.0).min_w(0.0).children(options.iter().map(|(value, name)| option(c, at, *value, name, *value == now)))).pb(8.0)
         }
+        Row::Grid(label, super::grid_list::CURRENT) => {
+            if p.filter.text.trim().is_empty() {
+                return el();
+            }
+            chrome::button(&p.kit, format!("preferences-open-grid-{page}"), label, Weight::Secondary)
+                .on_press(move |s: &mut State| s.preferences_page(page))
+        }
         Row::Grid(label, path) => {
             let now = p.number_of(file, path);
             let sizes = p.grid_names(file);
@@ -136,17 +195,53 @@ fn body_row(p: &Preferences, at: (usize, usize), t: &crate::theme::Theme) -> El 
                 "window.grid.fast_grid_2" => &p.fast_grid_keys[1],
                 _ => &[],
             };
-            labelled_with_keys(c, label, keys, row().role("radiogroup").label(*label).flex_wrap().gap(6.0).grow(1.0).min_w(0.0).children(sizes.iter().enumerate().map(|(value, name)| option(c, at, value as i64, name, value as i64 == now)))).pb(8.0)
+            let current = sizes.get(now as usize).map(String::as_str);
+            let picker = select(p, format!("preferences-grid-choice-{page}-{index}"), label, &sizes, current)
+                .on_choose(move |s: &mut State, name, _| {
+                    let p = super::panel(s);
+                    p.select_open = None;
+                    if let Some(value) = p.grid_names(file).iter().position(|choice| choice == name) {
+                        s.preferences_pick(page, index, value as i64);
+                    }
+                }).build(&p.kit, layer);
+            labelled_with_keys(c, label, keys, picker)
+        }
+        Row::Name(label, path, names) if *names == FP_LAYERS => {
+            let value = p.json(file, path).and_then(serde_json::Value::as_str).unwrap_or_default();
+            let picker = layer_select(p, format!("preferences-layer-{page}-{index}"), value, layer,
+                move |s, id| s.preferences_name(page, index, id));
+            labelled(c, label, picker)
         }
         Row::Name(label, path, names) => {
             let now = p.json(file, path).and_then(serde_json::Value::as_str).unwrap_or_default();
             let files = p.colors.choices.iter().filter_map(|choice| choice.file.as_ref().map(|file| (file.clone(), choice.name.clone())));
             let listed = names.iter().flat_map(|&(value, name)| if value == super::pages::THEME_FILES { files.clone().collect::<Vec<_>>() } else { vec![(value.to_owned(), name.to_owned())] });
+            if *path == "appearance.color_theme" {
+                let names = listed.collect::<Vec<_>>();
+                let current = names.iter().find(|(value, _)| value == now).map(|(_, name)| name.as_str());
+                let labels = names.iter().map(|(_, name)| name.as_str()).collect::<Vec<_>>();
+                let linked = p.symbol_editor.values.use_eeschema_color_settings;
+                let picker = select(p, "preferences-theme".to_owned(), label, &labels, current)
+                    .disabled(linked)
+                    .on_choose(move |s: &mut State, name, _| {
+                        super::panel(s).select_open = None;
+                        if let Some((value, _)) = names.iter().find(|(_, title)| title == name) {
+                            s.preferences_name(page, index, value);
+                        }
+                    }).build(&p.kit, layer);
+                let note = if linked { "The schematic theme follows the PCB Editor." } else { "Only the Symbol Editor uses this choice." };
+                return labelled(c, label, col().gap(4.0).child(picker).child(text(note).font(ty::LABEL).color(c.ink_muted).wrap()));
+            }
             let chips = listed.map(|(value, name)| {
                 let on = value == now;
                 chip(format!("preferences-{page}-{index}-{value}"), name, on, c).on_press(move |s: &mut State| s.preferences_name(page, index, &value))
             });
             labelled(c, label, row().role("radiogroup").label(*label).flex_wrap().gap(6.0).grow(1.0).min_w(0.0).children(chips)).pb(8.0)
+        }
+        Row::Number { label, path, unit, .. } if path.starts_with("render.raytrace_light") => {
+            let angle = p.number_of(file, path) as f32;
+            let diagram = super::samples::direction(angle, path.contains("Elevation"), c);
+            labelled(c, label, row().items_center().gap(space::ROW_PAD).child(field(p, at, unit, FIELD_W, c)).child(diagram))
         }
         Row::Number { label, unit, range, .. } => {
             let suffix = match (*unit, range) {
@@ -157,12 +252,31 @@ fn body_row(p: &Preferences, at: (usize, usize), t: &crate::theme::Theme) -> El 
             };
             labelled(c, label, field(p, at, &suffix, FIELD_W, c))
         }
+        Row::Text(label, "appearance.default_font") => {
+            let names = p.fonts.get_or_init(|| kelvin_engine::font::font_choices(false));
+            let name = &p.edits[page][index].text;
+            let current = if name.is_empty() { kelvin_engine::font::KICAD_FONT_NAME } else { name.as_str() };
+            let key = format!("preferences-font-{page}-{index}");
+            let picker = select(p, key.clone(), label, names, Some(current))
+                .on_choose(move |s: &mut State, name, _| {
+                    super::panel(s).select_open = None;
+                    *edit_of(s, page, index) = rune::TextEdit::new(name.to_owned());
+                    s.preferences_edited(page, index);
+                }).build(&p.kit, layer);
+            let choose = chrome::button(&p.kit, "preferences-font-choose", "Choose…", Weight::Secondary)
+                .on_press(move |s: &mut State| super::panel(s).select_open = Some(key.clone()));
+            labelled(c, label, col().child(row().items_center().gap(space::ROW_PAD).child(picker).child(choose))
+                .child(super::samples::font(current, c)))
+        }
         Row::Text(label, _) => labelled(c, label, field(p, at, "", TEXT_W, c)),
         Row::Preset(label, _) => row().px(space::ROW_PAD).py(2.0).child(chip(format!("preferences-preset-{page}-{index}"), (*label).to_owned(), false, c).on_press(move |s: &mut State| s.preferences_preset(page, index))),
         Row::Button(label, kind) => {
             let kind = *kind;
             let asking = kind == Maintenance::ResetAll && p.confirm_reset;
             let button = chip(format!("preferences-maintain-{page}-{index}"), (*label).to_owned(), asking, c);
+            if p.greyed(page, index) {
+                return row().px(space::ROW_PAD).child(button.disabled(true).opacity(motion::DISABLED_OPACITY));
+            }
             if kind == Maintenance::RemoveImport && !p.can_remove_import {
                 return row().items_center().px(space::ROW_PAD).py(crate::theme::step::HALF).gap(8.0)
                     .child(button.disabled(true).opacity(crate::theme::motion::DISABLED_OPACITY))
@@ -185,19 +299,15 @@ fn body_row(p: &Preferences, at: (usize, usize), t: &crate::theme::Theme) -> El 
             });
             col().gap(6.0).items_start().px(space::ROW_PAD).py(2.0).child(button).children(confirm)
         }
-        Row::LayerColors => layer_colors(p, c),
-        Row::SchematicColors => schematic_colors(p, c),
-        Row::GerberColors => gerber_colors(p, c),
-        Row::FootprintColors => footprint_colors(p, c),
-        Row::SheetColors => theme_controls(p, c).0,
-        Row::GridList => grid_list(p, c),
+        Row::LayerColors | Row::SchematicColors | Row::GerberColors | Row::FootprintColors | Row::SheetColors => colors(p, c, file, layer),
+        Row::GridList => grid_list(s, p, c),
         Row::LayerNames => layer_names(p, c),
-        Row::TextItems => text_items(p, c),
+        Row::TextItems => text_items(p, layer),
         Row::Toolbars(editor) => toolbars(p, c, *editor),
         Row::DataSources => super::data_sources::view(p, c),
         Row::FieldNames => super::field_names::view(p, c),
         Row::ActionPlugins => super::action_plugins::view(p, c),
-        Row::Hotkeys => p.hotkeys.as_ref().map_or_else(el, |editor| crate::shell::palette::hotkeys::page(editor, t)),
+        Row::Hotkeys => p.hotkeys.as_ref().map_or_else(el, |editor| hotkeys::page(s, editor, layer)),
         Row::Habit(label, _) => {
             let check = Checkbox::new(p.flag(item, file)).disabled(p.greyed(page, index)).on_toggle(move |s: &mut State| s.preferences_toggle(page, index)).build(&p.kit).key(format!("preferences-check-{page}-{index}")).label(*label);
             row().gap(8.0).items_center().px(space::ROW_PAD).min_h(ROW_H).child(check).child(text(*label).font(ty::LABEL).color(c.ink).wrap().grow(1.0).min_w(0.0))
@@ -238,17 +348,9 @@ fn body_row(p: &Preferences, at: (usize, usize), t: &crate::theme::Theme) -> El 
         }
         Row::ApiStatus => text(p.api_status()).font(ty::LABEL).color(c.ink_muted).wrap().px(space::ROW_PAD),
         Row::PythonStatus => text(p.python_status()).font(ty::LABEL).color(c.ink_muted).wrap().px(space::ROW_PAD),
-        Row::Swatch(label, path, _) => {
-            let current = p.json(file, path).and_then(Color4d::from_json).unwrap_or(Color4d::UNSPECIFIED);
-            let swatch = color::swatch(&current, 24.0, c)
-                .key(swatch_key(at))
-                .cursor(Cursor::Pointer)
-                .focusable(true)
-                .role("button")
-                .label(*label)
-                .help("Change color")
-                .on_press(move |s: &mut State| s.press_preference_swatch(page, index));
-            labelled(c, label, swatch)
+        Row::Swatch(label, path, default) => {
+            let current = p.swatch_color(file, path, default);
+            swatch(p, c, swatch_key(at), label, &current, true, move |s| s.press_preference_swatch(page, index))
         }
     }
 }
@@ -264,7 +366,7 @@ fn toolbars(p: &Preferences, c: &Colors, editor: ToolbarEditor) -> El {
             .px(12.0)
             .items_center()
             .radius(radius::ROW)
-            .fill(if on { c.accent_wash } else { Color::TRANSPARENT })
+            .fill(if on { c.active } else { Color::TRANSPARENT })
             .hover(c.hover).press(c.pressed)
             .cursor(Cursor::Pointer)
             .focusable(true)
@@ -295,7 +397,7 @@ fn toolbars(p: &Preferences, c: &Colors, editor: ToolbarEditor) -> El {
         .child(row().key("preferences-toolbar-hits").flex_wrap().gap(6.0).px(space::ROW_PAD).children(hits))
 }
 
-fn text_items(p: &Preferences, c: &Colors) -> El {
+fn text_items(p: &Preferences, layer: &mut Vec<El>) -> El {
     let items = p.text_items.iter().enumerate().map(|(item, edit)| {
         let input = TextInput::new(edit)
             .width(Some(TEXT_W))
@@ -306,51 +408,49 @@ fn text_items(p: &Preferences, c: &Colors) -> El {
             .on_change(move |s: &mut State, _| s.preferences_text_item_edited(item))
             .build(&p.kit)
             .key(format!("preferences-text-item-{item}"));
-        let layer = p.text_item_layer(item);
-        let chips = FP_LAYERS.iter().map(|(value, name)| {
-            let value: &'static str = value;
-            chip(format!("preferences-text-item-{item}-{value}"), (*name).to_owned(), value == layer, c).on_press(move |s: &mut State| s.preferences_text_item_layer(item, value))
-        });
-        let delete = chip(format!("preferences-text-item-{item}-delete"), "Delete".to_owned(), false, c).on_press(move |s: &mut State| s.preferences_text_item_delete(item));
-        col().gap(4.0).pb(8.0).child(row().gap(8.0).items_center().px(space::ROW_PAD).child(input).child(delete)).child(row().role("radiogroup").label("Layer").flex_wrap().gap(6.0).px(space::ROW_PAD).children(chips))
+        let picker = layer_select(p, format!("preferences-item-layer-{item}"), p.text_item_layer(item), layer,
+            move |s, id| s.preferences_text_item_layer(item, id));
+        let delete = chrome::button(&p.kit, format!("preferences-text-item-{item}-delete"), "Delete", Weight::Secondary)
+            .on_press(move |s: &mut State| s.preferences_text_item_delete(item));
+        row().gap(space::ROW_PAD).items_center().flex_wrap().px(space::ROW_PAD).child(input).child(picker).child(delete)
     });
-    let add = chip("preferences-text-item-add".to_owned(), "Add text item".to_owned(), false, c).on_press(|s: &mut State| s.preferences_text_item_add());
+    let add = chrome::button(&p.kit, "preferences-text-item-add", "Add text item", Weight::Secondary)
+        .on_press(|s: &mut State| s.preferences_text_item_add());
     col().gap(4.0).children(items).child(row().px(space::ROW_PAD).child(add))
 }
 
-fn grid_list(p: &Preferences, c: &Colors) -> El {
+fn grid_list(s: &State, p: &Preferences, c: &Colors) -> El {
     let names = p.grid_names(PAGES[p.page].file);
-    let selected = p.grid_selected.min(names.len().saturating_sub(1));
+    let selected = p.current_grid();
+    let count = names.len();
     let items = names.into_iter().enumerate().map(|(index, name)| {
         let on = index == selected;
         row()
             .key(format!("preferences-grid-{index}"))
-            .h(ROW_H)
-            .px(12.0)
-            .items_center()
-            .radius(radius::ROW)
-            .fill(if on { c.accent_wash } else { Color::TRANSPARENT })
-            .hover(c.hover).press(c.pressed)
-            .cursor(Cursor::Pointer)
-            .focusable(true)
-            .role("option")
-            .checked(on)
-            .label(name.clone())
-            .child(text(name).font(ty::LABEL).color(c.ink))
+            .h(ROW_H).px(space::ROW_PAD).items_center().gap(space::ROW_PAD)
+            .radius(radius::ROW).fill(if on { c.active } else { Color::TRANSPARENT })
+            .press(c.pressed).cursor(Cursor::Pointer)
+            .focusable(true).role("option").checked(on).label(name.clone())
+            .child(text(name.clone()).font(if on { ty::LABEL_STRONG } else { ty::FIGURE }).color(c.ink)
+                .grow(1.0).min_w(0.0).truncate().help_when_truncated(name))
+            .children(on.then(|| text("Current").font(ty::LABEL_STRONG).color(c.ink)))
             .on_press(move |s: &mut State| s.grid_list_select(index))
     });
-    let button = |key: &str, label: &str, on_press: fn(&mut State)| chip(format!("preferences-grid-{key}"), label.to_owned(), false, c).on_press(on_press);
-    let actions = row()
-        .gap(6.0)
-        .px(space::ROW_PAD)
-        .flex_wrap()
-        .child(button("add", "Add", State::grid_list_add))
-        .child(button("edit", "Edit", State::grid_list_edit))
-        .child(button("remove", "Remove", State::grid_list_remove))
-        .child(button("up", "Move up", |s| s.grid_list_move(true)))
-        .child(button("down", "Move down", |s| s.grid_list_move(false)));
+    let button = |key: &str, label: &str, enabled, press: fn(&mut State)| {
+        let button = chrome::button_if(&p.kit, format!("preferences-grid-{key}"), label, Weight::Secondary, enabled);
+        if enabled { button.on_press(press) } else { button }
+    };
+    let adding = p.grid_form.as_ref().is_some_and(|form| form.editing.is_none());
+    let actions = row().gap(6.0).px(space::ROW_PAD).flex_wrap()
+        .child(button("add", "Add", !adding, State::grid_list_add))
+        .child(button("edit", "Edit", count > 0 && p.grid_form.is_none(), State::grid_list_edit))
+        .child(button("remove", "Remove", !adding && count > 1, State::grid_list_remove))
+        .child(button("up", "Move up", !adding && selected > 0, |s| s.grid_list_move(true)))
+        .child(button("down", "Move down", !adding && selected + 1 < count, |s| s.grid_list_move(false)));
     let form = p.grid_form.as_ref().map(|form| grid_form(p, form, c));
-    let list = crate::shell::chrome::scrolled(col().key("preferences-grid-list").gap(1.0).px(space::ROW_PAD).max_h(170.0)).children(items);
+    let list = chrome::scrolled(col().key("preferences-grid-list").role("listbox").label("Current grid")
+        .px(space::ROW_PAD).max_h(ROW_H * 6.0))
+        .child(chrome::glide(List::PreferenceGrids, chrome::hovered(s, List::PreferenceGrids), ROW_H, count, items, c));
     col().gap(4.0).child(if form.is_some() { list.inert() } else { list }).children(form.is_none().then_some(actions)).children(form)
 }
 
@@ -374,7 +474,7 @@ fn layer_names(p: &Preferences, c: &Colors) -> El {
     let error = p.layer_name_error.as_ref().map(|message| text(message.clone()).font(ty::LABEL).color(c.error).wrap().px(12.0));
     col().gap(4.0).px(space::ROW_PAD)
         .child(text("Names for the user layers. Clear a field to remove its name.").font(ty::LABEL).color(c.ink_muted).wrap())
-        .child(crate::shell::chrome::scrolled(col().key("preferences-layer-names").gap(1.0).max_h(320.0)).children(items))
+        .child(chrome::scrolled(col().key("preferences-layer-names").gap(1.0).max_h(320.0)).children(items))
         .children(error)
 }
 
@@ -402,74 +502,102 @@ fn grid_form(p: &Preferences, form: &super::grid_list::GridForm, c: &Colors) -> 
         .children(form.error.as_ref().map(|error| text(error.clone()).font(ty::LABEL).color(c.error).wrap().px(space::ROW_PAD)))
 }
 
-fn theme_controls(p: &Preferences, c: &Colors) -> (El, El, Option<El>) {
-    let themes = p.colors.choices.iter().map(|choice| {
-        let on = choice.palette == p.colors.current && choice.file.as_ref().is_none_or(|file| *file == p.colors.current_file);
-        let key = choice.file.as_ref().map_or_else(|| format!("preferences-theme-{}", choice.name), |file| format!("preferences-theme-file-{file}"));
-        let choice = choice.clone();
-        chip(key, choice.name.clone(), on, c).on_press(move |s: &mut State| s.preferences_theme_choice(&choice))
+fn swatch(p: &Preferences, c: &Colors, key: String, label: &str, color: &Color4d, editable: bool, press: impl Fn(&mut State) + Copy + 'static) -> El {
+    let hex = if *color == Color4d::UNSPECIFIED { "Default".to_owned() } else { color.to_hex_string() };
+    let mut face = color::swatch(color, space::FIELD_H, c).border(1.0, c.ink_muted)
+        .key(key.clone()).label(label.to_owned()).help(hex.clone());
+    if editable {
+        face = face.role("button").focusable(true).cursor(Cursor::Pointer).on_press(press);
+    }
+    let choose = chrome::button_if(&p.kit, format!("{key}-choose"), "Choose…", Weight::Secondary, editable)
+        .label(format!("Choose {label} color"));
+    let choose = if editable { choose.on_press(press) } else { choose };
+    row().min_h(ROW_H).px(space::ROW_PAD).gap(space::ROW_PAD).items_center()
+        .child(face).child(text(label.to_owned()).font(ty::LABEL).color(c.ink).w(LABEL_W).shrink().wrap())
+        .child(text(hex).font(ty::FIGURE).color(c.ink_muted).w(FIELD_W)).child(choose)
+        .children((color.a == 0.0 && *color != Color4d::UNSPECIFIED).then(|| text("Transparent").font(ty::LABEL).color(c.ink_muted)))
+}
+
+fn colors(p: &Preferences, c: &Colors, file: File, layer: &mut Vec<El>) -> El {
+    let footprint = file == File::FootprintEditor;
+    let local = matches!(file, File::FootprintEditor | File::Gerbview);
+    let classic = local && p.json(file, "appearance.color_theme").and_then(serde_json::Value::as_str) == Some("_builtin_classic");
+    let choices = &p.colors.choices;
+    let names = choices.iter().map(|choice| choice.name.as_str()).collect::<Vec<_>>();
+    let current = choices.iter().find(|choice| {
+        if classic {
+            choice.palette == crate::theme::LayerPalette::KiCadClassic
+        } else if footprint && p.colors.footprint_editable {
+            choice.file.as_deref() == Some(crate::shell::layers_panel::colors::USER_FOOTPRINTS)
+        } else {
+            choice.palette == p.colors.current && choice.file.as_ref().is_none_or(|name| *name == p.colors.current_file)
+        }
     });
-    let themes = labelled(c, "Color theme", row().role("radiogroup").label("Color theme").flex_wrap().gap(6.0).grow(1.0).min_w(0.0).children(themes)).pb(8.0);
-    let actions = row().gap(6.0).px(space::ROW_PAD).py(4.0)
-        .child(chip("preferences-new-theme".to_owned(), "New Theme".to_owned(), false, c).on_press(|s: &mut State| s.new_color_theme()))
-        .child(chip("preferences-open-theme-folder".to_owned(), "Open Theme Folder".to_owned(), false, c).on_press(|s: &mut State| s.open_theme_folder()));
-    let note = (!p.colors.editable).then(|| text("This theme is read-only. New Theme makes a copy that you can edit.").font(ty::LABEL).color(c.ink_muted).wrap().px(space::ROW_PAD));
-    (themes, actions, note)
+    let themes = select(p, "preferences-theme".to_owned(), "Color theme", &names, current.map(|choice| choice.name.as_str()))
+        .on_choose(|s: &mut State, name, _| {
+            let preferences = super::panel(s);
+            preferences.select_open = None;
+            if let Some(choice) = preferences.colors.choices.iter().find(|choice| choice.name == name).cloned() {
+                s.preferences_theme_choice(&choice);
+            }
+        }).build(&p.kit, layer);
+    let preview = row().key("preferences-color-preview").w_full().h(COLOR_PREVIEW_SIZE.1 as f32)
+        .justify_center().child(rune::effect(CANVAS_MARK + PREVIEW as u32).w(COLOR_PREVIEW_SIZE.0 as f32).h_full());
+    let actions = row().items_center().gap(space::ROW_PAD).flex_wrap().px(space::ROW_PAD)
+        .child(themes)
+        .child(chrome::button(&p.kit, "preferences-new-theme", "New Theme", Weight::Secondary)
+            .on_press(move |s: &mut State| {
+                if footprint {
+                    s.new_footprint_theme();
+                } else {
+                    s.new_color_theme();
+                    if classic && s.ui.layer_colors == crate::theme::LayerPalette::User && s.ui.user_theme_file == crate::shell::layers_panel::colors::USER {
+                        super::panel(s).put(file, "appearance.color_theme", "_builtin_default".into());
+                        s.refresh_preference_colors();
+                    }
+                }
+            }))
+        .child(chrome::button(&p.kit, "preferences-open-theme-folder", "Open Theme Folder", Weight::Secondary)
+            .on_press(State::open_theme_folder));
+    let editable = if footprint { p.colors.footprint_editable } else { p.colors.editable && !classic };
+    let note = if classic || (footprint && editable) {
+        "This editor uses its own theme."
+    } else if file == File::Pcbnew {
+        "Editors that follow the PCB Editor use this theme."
+    } else {
+        "This editor follows the PCB Editor. Changing the shared theme updates both editors."
+    };
+    let mut body = col().gap(4.0).child(actions)
+        .child(text(note).font(ty::LABEL).color(c.ink_muted).wrap().px(space::ROW_PAD))
+        .child(preview);
+    if file == File::Eeschema {
+        let label = "Override individual item colors";
+        let check = Checkbox::new(p.colors.override_item_colors).on_toggle(State::toggle_override_item_colors)
+            .build(&p.kit).key("preferences-override-item-colors").label(label);
+        body = body.child(row().gap(space::ROW_PAD).items_center().px(space::ROW_PAD).min_h(ROW_H)
+            .child(check).child(text(label).font(ty::LABEL).color(c.ink)));
+    }
+    if !editable {
+        body = body.child(text("Choose New Theme to edit a copy of these colors.").font(ty::LABEL).color(c.ink_muted).px(space::ROW_PAD));
+    }
+    let paint = |id: i32, name: &str, color: &Color4d| {
+        let key = if footprint { format!("footprint-swatch{id}") } else { crate::shell::layers_panel::colors::swatch_key(id) };
+        swatch(p, c, key, name, color, editable, move |s| {
+            if footprint { s.press_footprint_swatch(id) } else { s.press_swatch(id) }
+        })
+    };
+    let body = body.child(group_label(c, "Layers and objects"));
+    match file {
+        File::Eeschema => body.children(p.colors.schematic.iter().map(|(id, name, color)| paint(*id, name, color))),
+        File::Gerbview => body.children(p.colors.gerber.iter().map(|(id, name, color)| paint(*id, name, color))),
+        File::FootprintEditor => body.children(p.colors.footprint_layers().into_iter().map(|(id, name, color)| paint(id, name, color))),
+        _ => body.children(p.colors.layers.iter().map(|(id, name, color)| paint(*id, name, color))),
+    }
 }
 
-fn layer_swatch(layer: i32, name: &str, color: &Color4d, c: &Colors) -> El {
-    let swatch = color::swatch(color, 24.0, c)
-        .key(crate::shell::layers_panel::colors::swatch_key(layer))
-        .cursor(Cursor::Pointer)
-        .focusable(true)
-        .role("button")
-        .label(name.to_owned())
-        .help("Change color")
-        .on_press(move |s: &mut State| s.press_swatch(layer));
-    labelled(c, name, swatch)
-}
-
-fn schematic_colors(p: &Preferences, c: &Colors) -> El {
-    let (themes, actions, note) = theme_controls(p, c);
-    let swatches = p.colors.schematic.iter().map(|(layer, name, color)| layer_swatch(*layer, name, color, c));
-    let label = "Override individual item colors";
-    let check = Checkbox::new(p.colors.override_item_colors).on_toggle(|s: &mut State| s.toggle_override_item_colors()).build(&p.kit).key("preferences-override-item-colors").label(label);
-    let override_colors = row().gap(8.0).items_center().px(space::ROW_PAD).min_h(ROW_H).child(check).child(text(label).font(ty::LABEL).color(c.ink).wrap().grow(1.0).min_w(0.0));
+fn preview_block(c: &Colors) -> El {
     let preview = row().key("preferences-color-preview").w_full().h(COLOR_PREVIEW_SIZE.1 as f32).radius(radius::ROW).justify_center().child(rune::effect(CANVAS_MARK + PREVIEW as u32).w(COLOR_PREVIEW_SIZE.0 as f32).h_full());
-    col().gap(2.0).child(group_label(c, "Preview").mt(10.0)).child(preview).child(group_label(c, "Theme").mt(10.0)).child(themes).child(actions).children(note).child(override_colors).child(group_label(c, "Layers and objects").mt(10.0)).children(swatches)
-}
-
-fn footprint_swatch(layer: i32, name: &str, color: &Color4d, c: &Colors) -> El {
-    let swatch = color::swatch(color, 24.0, c)
-        .key(format!("footprint-swatch{layer}"))
-        .cursor(Cursor::Pointer)
-        .focusable(true)
-        .role("button")
-        .label(name.to_owned())
-        .help("Change color")
-        .on_press(move |s: &mut State| s.press_footprint_swatch(layer));
-    labelled(c, name, swatch)
-}
-
-fn footprint_colors(p: &Preferences, c: &Colors) -> El {
-    let editable = p.colors.footprint_editable;
-    let note = (!editable).then(|| text("This theme is read-only. New Theme makes a copy that you can edit.").font(ty::LABEL).color(c.ink_muted).wrap().px(space::ROW_PAD));
-    let new_theme = row().px(space::ROW_PAD).py(4.0).child(chip("preferences-new-footprint-theme".to_owned(), "New Theme".to_owned(), false, c).on_press(|s: &mut State| s.new_footprint_theme()));
-    let swatches = p.colors.footprint_layers().into_iter().map(|(layer, name, color)| footprint_swatch(layer, name, color, c));
-    col().gap(2.0).child(new_theme).children(note).child(group_label(c, "Layers and objects").mt(10.0)).children(swatches)
-}
-
-fn gerber_colors(p: &Preferences, c: &Colors) -> El {
-    let note = (!p.colors.editable).then(|| text("Colors can be edited when the PCB editor uses a user theme (New Theme on the PCB Editor page).").font(ty::LABEL).color(c.ink_muted).wrap().px(space::ROW_PAD));
-    let swatches = p.colors.gerber.iter().map(|(layer, name, color)| layer_swatch(*layer, name, color, c));
-    col().gap(2.0).children(note).child(group_label(c, "Layers and objects").mt(10.0)).children(swatches)
-}
-
-fn layer_colors(p: &Preferences, c: &Colors) -> El {
-    let (themes, actions, note) = theme_controls(p, c);
-    let swatches = p.colors.layers.iter().map(|(layer, name, color)| layer_swatch(*layer, name, color, c));
-    let preview = row().key("preferences-color-preview").w_full().h(COLOR_PREVIEW_SIZE.1 as f32).radius(radius::ROW).justify_center().child(rune::effect(CANVAS_MARK + PREVIEW as u32).w(COLOR_PREVIEW_SIZE.0 as f32).h_full());
-    col().gap(2.0).child(group_label(c, "Preview").mt(10.0)).child(preview).child(group_label(c, "Theme").mt(10.0)).child(themes).child(actions).children(note).child(group_label(c, "Layers and objects").mt(10.0)).children(swatches)
+    col().child(group_label(c, "Preview").mt(10.0)).child(preview)
 }
 
 fn swatch_key((page, index): (usize, usize)) -> String {
@@ -483,11 +611,40 @@ pub fn picker_overlay(s: &State, window: [f32; 2]) -> Option<El> {
     }
     s.preferences.as_ref()?;
     let inset = (window[0] - WIDTH.min(window[0] - 2.0 * space::EDGE)) / 2.0 + 16.0;
-    Some(row().key("preferences-picker-scrim").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).items_center().justify_end().pr(inset).modal(true, |s: &mut State| s.ui.layer_picker = None).child(color::view(picker, &s.theme)))
+    let card = crate::shell::chrome::scrolled(col().key("preferences-picker").max_h(window[1] - space::EDGE * 2.0))
+        .child(color::view(picker, &s.theme));
+    Some(row().key("preferences-picker-scrim").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+        .items_center().justify_end().pr(inset).modal(true, |s: &mut State| s.ui.layer_picker = None).child(card))
 }
 
-fn found(p: &Preferences, t: &crate::theme::Theme, hits: &[(usize, usize)]) -> Vec<El> {
-    let c = &t.c;
+fn simulator_gestures(p: &Preferences, c: &Colors) -> El {
+    let file = super::pages::File::Eeschema;
+    let rows = super::pages::SIM_GESTURES.iter().enumerate().map(|(index, item)| match item {
+        Row::Group(title) => group_label(c, title),
+        Row::Pick(label, path, options) => {
+            let path = *path;
+            let current = p.number_of(file, path);
+            let choices = |title: &str, range: std::ops::RangeInclusive<i64>| {
+                row().items_center().flex_wrap().gap(4.0)
+                    .child(text(title.to_owned()).font(ty::LABEL).color(c.ink_muted).w(space::CONTROL * 2.0))
+                    .children(options.iter().filter(|(value, _)| range.contains(value)).map(|&(value, name)| {
+                        chip(format!("sim-scroll-{index}-{value}"), name.to_owned(), current == value, c)
+                            .on_press(move |s: &mut State| super::panel(s).put(file, path, value.into()))
+                    }))
+            };
+            let controls = col().role("radiogroup").label(*label).grow(1.0).min_w(0.0)
+                .child(choices("Pan", 0..=3)).child(choices("Zoom", 4..=6));
+            labelled(c, label, controls)
+        }
+        Row::Preset(label, values) => chrome::button(&p.kit, format!("sim-preset-{index}"), label, Weight::Secondary)
+            .on_press(move |s: &mut State| s.apply_preset(file, values)),
+        _ => unreachable!(),
+    });
+    col().gap(space::ROW_PAD).children(rows)
+}
+
+fn found(s: &State, p: &Preferences, hits: &[(usize, usize)], layer: &mut Vec<El>) -> Vec<El> {
+    let c = &s.theme.c;
     if hits.is_empty() {
         return vec![text("No setting matches the search.").font(ty::LABEL).color(c.ink_muted).px(space::ROW_PAD).py(8.0)];
     }
@@ -498,24 +655,38 @@ fn found(p: &Preferences, t: &crate::theme::Theme, hits: &[(usize, usize)]) -> V
             page = at.0;
             rows.push(group_label(c, &format!("{}: {}", PAGES[page].group, PAGES[page].title)).mt(10.0));
         }
-        rows.push(body_row(p, at, t));
+        rows.push(body_row(s, p, at, layer));
     }
     rows
 }
 
-fn body(s: &State, p: &Preferences) -> El {
+fn body(s: &State, p: &Preferences, layer: &mut Vec<El>) -> El {
     let t = &s.theme;
-    let rows = match p.matches() {
-        Some(hits) => found(p, t, &hits),
+    let mut rows: Vec<El> = match p.matches() {
+        Some(hits) => found(s, p, &hits, layer),
         None if PAGES[p.page].title == crate::connect_agents::TITLE => vec![crate::connect_agents::view(s)],
-        None => (0..PAGES[p.page].rows.len()).map(|index| body_row(p, (p.page, index), t)).collect(),
+        None => (0..PAGES[p.page].rows.len()).map(|index| body_row(s, p, (p.page, index), layer)).collect(),
     };
-    col().grow(1.0).min_w(0.0).min_h(0.0).h_full().child(crate::shell::chrome::scrolled(col().key("preferences-rows").grow(1.0).min_h(0.0).py(8.0).gap(4.0)).children(rows))
+    let entry = &PAGES[p.page];
+    let searching = !p.filter.text.trim().is_empty();
+    if !searching && entry.title == "Mouse and Touchpad" {
+        rows.push(simulator_gestures(p, &t.c));
+    }
+    if !searching && entry.group == "Colors" && entry.file == File::SymbolEditor {
+        rows.insert(0, preview_block(&t.c));
+    }
+    let heading = if searching { "Search results".to_owned() } else { page_title(entry) };
+    let header = parts::header_bar(&t.c, text(heading).font(ty::BODY_STRONG).color(t.c.ink), el());
+    col().grow(1.0).min_w(0.0).min_h(0.0).h_full().child(header).child(chrome::scrolled(col().key(if searching { "preferences-results".to_owned() } else { format!("preferences-rows-{}", p.page) }).grow(1.0).min_h(0.0).py(8.0).gap(4.0)).children(rows))
 }
 
 pub fn view(s: &State, p: &Preferences, window: [f32; 2]) -> El {
-    let nav = tree(p, &s.theme.c).h_full();
-    let content = row().w_full().h_full().min_h(0.0).child(if p.grid_form.is_some() { nav.inert() } else { nav }).child(body(s, p));
+    if s.pcm.is_some() && PAGES[p.page].title == "Data Sources" {
+        return el();
+    }
+    let mut layer = Vec::new();
+    let nav = tree(s, p, &s.theme.c).h_full();
+    let content = row().w_full().h_full().min_h(0.0).child(if p.grid_form.is_some() { nav.inert() } else { nav }).child(body(s, p, &mut layer));
     let spec = dialog_shell::Spec {
         key: "preferences",
         scrim: "preferences-scrim",
@@ -552,14 +723,25 @@ pub fn view(s: &State, p: &Preferences, window: [f32; 2]) -> El {
     } else {
         dialog_shell::Primary::Blocked { key: "preferences-ok".to_owned(), label: "Save preferences".to_owned(), reason: p.invalid_message() }
     };
+    let editor = p.hotkeys.as_ref().filter(|_| PAGES[p.page].title == "Hotkeys" && p.filter.text.trim().is_empty());
     let footer = dialog_shell::Footer::Actions {
-        summary,
+        summary: summary.or_else(|| editor.map(hotkeys::legend)),
         error,
-        extra: (!p.invalid.is_empty()).then(|| dialog_shell::Action::new("preferences-invalid", "Show Field", |s: &mut State, tx| s.preferences_show_invalid(tx))).into_iter().collect(),
+        extra: if !p.invalid.is_empty() {
+            vec![dialog_shell::Action::new("preferences-invalid", "Show Field", |s: &mut State, tx| s.preferences_show_invalid(tx))]
+        } else if editor.is_some() {
+            hotkeys::actions()
+        } else {
+            Vec::new()
+        },
         cancel: Some(("Cancel", State::close_preferences)),
         primary,
     };
-    dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer).on_key(|s: &mut State, ev, tx| {
+    dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer).children(layer).on_key(|s: &mut State, ev, tx| {
+        if ev.key == Key::Escape && s.preferences.as_ref().is_some_and(|p| p.grid_form.is_some()) {
+            s.grid_form_cancel();
+            return true;
+        }
         let broken = s.preferences.as_ref().is_some_and(|p| !p.invalid.is_empty());
         if ev.key == Key::Enter && broken {
             tx.instant();

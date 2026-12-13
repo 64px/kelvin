@@ -111,7 +111,6 @@ pub struct Line {
     pub axis: usize,
     pub at: i32,
     pub span: [i32; 2],
-    pub marks: Vec<V2>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -144,11 +143,6 @@ pub struct Request<'a> {
 
 fn along(p: V2, axis: usize) -> i64 {
     i64::from(if axis == 0 { p.x } else { p.y })
-}
-
-fn point(axis: usize, on_axis: i64, across: i64) -> V2 {
-    let (a, c) = (clamp(on_axis), clamp(across));
-    if axis == 0 { V2::new(a, c) } else { V2::new(c, a) }
 }
 
 fn clamp(v: i64) -> i32 {
@@ -255,7 +249,7 @@ fn row(placed: &Extent, targets: &[Target], axis: usize) -> Vec<Extent> {
 struct Match {
     at: i64,
     centred: bool,
-    met: Vec<(i64, Extent, Feature)>,
+    met: Vec<(i64, Extent)>,
 }
 
 fn lines(placed: &Extent, targets: &[Target]) -> Vec<Line> {
@@ -276,32 +270,27 @@ fn lines(placed: &Extent, targets: &[Target]) -> Vec<Line> {
                     let entry = &mut found[index];
                     entry.centred |= kind == Feature::Centre;
                     let away = (target.extent.mid(across) - placed.mid(across)).abs();
-                    if !entry.met.iter().any(|(_, extent, _)| *extent == target.extent) {
-                        entry.met.push((away, target.extent, kind));
+                    if !entry.met.iter().any(|(_, extent)| *extent == target.extent) {
+                        entry.met.push((away, target.extent));
                     }
                 }
             }
         }
         found.sort_by(|a, b| b.centred.cmp(&a.centred).then(b.met.len().cmp(&a.met.len())).then(a.at.cmp(&b.at)));
         let shown = if found.first().is_some_and(|m| m.centred) { 1 } else { MAX_LINES };
-        out.extend(found.into_iter().take(shown).map(|mut m| {
-            m.met.sort_by_key(|&(away, ..)| away);
-            m.met.truncate(MAX_MET);
-            let mut span = placed.range(across);
-            let mut marks: Vec<V2> = Vec::new();
-            for (extent, kind) in std::iter::once((*placed, m.met[0].2)).chain(m.met.iter().map(|&(_, extent, kind)| (extent, kind))) {
-                let [a, b] = extent.range(across);
-                span = [span[0].min(a), span[1].max(b)];
-                let ends = if kind == Feature::Centre { vec![extent.mid(across)] } else { vec![a, b] };
-                for end in ends {
-                    let mark = point(axis, m.at, end);
-                    if !marks.contains(&mark) {
-                        marks.push(mark);
-                    }
+        for mut m in found.into_iter().take(shown) {
+            m.met.sort_by_key(|&(away, _)| away);
+            let mut boxes = vec![placed.range(across)];
+            boxes.extend(m.met.iter().take(MAX_MET).map(|(_, extent)| extent.range(across)));
+            boxes.sort_unstable();
+            let mut end = boxes[0][1];
+            for &[lo, hi] in &boxes[1..] {
+                if end < lo {
+                    out.push(Line { axis, at: clamp(m.at), span: [clamp(end), clamp(lo)] });
                 }
+                end = end.max(hi);
             }
-            Line { axis, at: clamp(m.at), span: span.map(clamp), marks }
-        }));
+        }
     }
     out
 }
@@ -378,7 +367,7 @@ mod tests {
         assert_eq!(guided.held, [true, false]);
         let line = guided.lines.iter().find(|l| l.axis == 0).expect("a vertical line");
         assert_eq!(line.at, 20 * MM);
-        assert_eq!(line.span, [5 * MM, 23 * MM], "the line spans the part and the target");
+        assert_eq!(line.span, [7 * MM, 20 * MM], "the guide stops at the facing edges");
     }),
             ("a_centre_aligns_to_a_centre_and_never_to_an_edge", || {
         let targets = [part(20, 20, 4, 4)];
@@ -413,11 +402,11 @@ mod tests {
         assert!(guided.lines.iter().any(|l| l.axis == 0 && l.at == 20 * MM));
     }),
             ("a_locked_axis_keeps_the_grid_but_still_shows_what_it_meets", || {
-        let targets = [part(20, 0, 3, 3)];
+        let targets = [part(20, 0, 3, 3), part(40, 0, 3, 3)];
         let request = Request { moving: body(0, 0, 4, 2), targets: &targets, bodies: &[], obstacles: &[], raw: V2::new(19_800_000, 100_000), grid: V2::new(19_500_000, 0), tolerance: MM / 2, magnet: [false, false] };
         let guided = solve(&request);
         assert_eq!(guided.by, V2::new(19_500_000, 0));
-        assert!(guided.lines.iter().any(|l| l.axis == 1 && l.at == 0), "the top edges meet");
+        assert!(guided.lines.iter().any(|l| l.axis == 1 && l.at == 0 && l.span == [23_500_000, 40 * MM]), "the guide clears both overlapping boxes");
     }),
             ("the_magnet_never_makes_two_courtyards_of_one_side_touch", || {
         let targets = [part(20, 0, 3, 3)];

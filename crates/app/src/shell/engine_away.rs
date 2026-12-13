@@ -301,17 +301,17 @@ impl State {
         self.away.is_some()
     }
 
-    pub(crate) fn engine_send_checked(&mut self, call: Call, then_ok: impl FnOnce(&mut State) + 'static, then_failed: impl FnOnce(&mut State, String) + 'static) {
+    pub(crate) fn engine_send_checked(&mut self, calls: Vec<Call>, then_ok: impl FnOnce(&mut State) + 'static, then_failed: impl FnOnce(&mut State, String) + 'static) {
         if self.may_go_away() {
-            return self.next_frame(move |s| s.engine_send_checked_now(call, then_ok, then_failed));
+            return self.next_frame(move |s| s.engine_send_checked_now(calls, then_ok, then_failed));
         }
-        self.engine_send_checked_now(call, then_ok, then_failed);
+        self.engine_send_checked_now(calls, then_ok, then_failed);
     }
 
-    fn engine_send_checked_now(&mut self, call: Call, then_ok: impl FnOnce(&mut State) + 'static, then_failed: impl FnOnce(&mut State, String) + 'static) {
+    fn engine_send_checked_now(&mut self, calls: Vec<Call>, then_ok: impl FnOnce(&mut State) + 'static, then_failed: impl FnOnce(&mut State, String) + 'static) {
         if !self.may_go_away() {
-            let name = call.command.clone();
-            return match self.engine_apply(call) {
+            let name = &calls[0].command;
+            return match self.engine_apply_all(&calls) {
                 Ok(applied) => {
                     self.say_applied(&[name.as_str()], Ok(applied));
                     then_ok(self)
@@ -319,7 +319,6 @@ impl State {
                 Err(error) => then_failed(self, error),
             };
         }
-        let calls = vec![call];
         match self.engine_command(&calls, false) {
             Ok(command) => self.send_away_checked(Preview::None, Box::new(move |s, outcome| match outcome {
                 Ok(()) => then_ok(s),

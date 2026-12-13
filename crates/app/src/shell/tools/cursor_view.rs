@@ -45,7 +45,18 @@ pub fn view(s: &State) -> Option<El> {
     let tool_runs = tool_runs(s);
     let viewport = s.canvases[frame(s).0].viewport();
     s.ui.pointer?;
-    let p = super::draw_marks::via_target(s).or_else(|| s.tools.snapped.pointer(s).map(|at| screen(s, at)))?;
+    let mut p = super::draw_marks::via_target(s).or_else(|| s.tools.snapped.pointer(s).map(|at| screen(s, at)))?;
+    if s.ui.view == View::Gerber {
+        let [w, h] = viewport.map(|v| v as f32);
+        if s.gerbview.flip {
+            p[0] = w - p[0];
+        }
+        if !(0.0..w).contains(&p[0]) || !(0.0..h).contains(&p[1]) {
+            return None;
+        }
+        return Some(rune::el().pin(Some(0.0), Some(0.0), None, None).size(w, h).clip_rounded(0.0)
+            .inert().child(paint(mode, viewport, p, s.theme.c.ink, tool_runs)));
+    }
     Some(paint(mode, viewport, p, s.theme.c.ink, tool_runs))
 }
 

@@ -18,7 +18,7 @@ use kelvin_engine::pcb::footprint::Footprint;
 use kelvin_engine::pcb::footprint_bbox::BoardVisibility;
 use kelvin_engine::pcb::item::Drawing;
 use kelvin_engine::pcb::item_bbox::footprint_bbox;
-use kelvin_engine::pcb::layer::{Lset, PcbLayerId};
+use kelvin_engine::pcb::layer::{B_CU, F_CU, Lset, PcbLayerId};
 use kelvin_engine::pcb::track::BoardTrack;
 use kelvin_engine::project::drawing_sheet::DrawingSheet;
 use kelvin_engine::project::read_drawing_sheet;
@@ -460,12 +460,27 @@ impl Pcb {
         }
         self.net_color_mode = mode;
         self.net_colors = colors;
-        let all = mode == NetColorMode::All;
-        let items: HashMap<i32, Color4d> = if all { self.net_colors.iter().map(|(&net, c)| (net, Color4d::new(f64::from(c[0]), f64::from(c[1]), f64::from(c[2]), f64::from(c[3])))).collect() } else { HashMap::new() };
+        self.paint_net_colors(scene, board);
+        self.draw_ratsnest(scene);
+    }
+
+    pub(super) fn highlight_layer(&self, net: i32) -> Option<PcbLayerId> {
+        (self.lit_nets.len() == 2 && self.lit_nets.contains(&net)).then(|| if self.lit_nets.iter().min() == Some(&net) { F_CU } else { B_CU })
+    }
+
+    fn paint_net_colors(&mut self, scene: &mut Scene, board: &Board) {
+        let all = self.net_color_mode == NetColorMode::All;
+        let mut items: HashMap<i32, Color4d> = if all { self.net_colors.iter().map(|(&net, c)| (net, Color4d::new(f64::from(c[0]), f64::from(c[1]), f64::from(c[2]), f64::from(c[3])))).collect() } else { HashMap::new() };
+        for &net in &self.lit_nets {
+            if let Some(layer) = self.highlight_layer(net) {
+                let mut color = self.layer_color(layer.0);
+                color.a = 1.0;
+                items.insert(net, color);
+            }
+        }
         self.with(scene, |b, inputs| b.set_net_colors(board, inputs, &items));
         self.style_view_layers(scene);
         scene.build_hit_index();
-        self.draw_ratsnest(scene);
     }
 
     #[cfg(test)]
@@ -605,6 +620,7 @@ impl Pcb {
     }
 
     pub fn show(&mut self, scene: &mut Scene, board: &Board, layers: Lset, active: i32, palette: Palette, theme: Option<Theme>) {
+        let recolor = self.lit_nets.len() == 2 && (self.builder.view().palette != palette || self.builder.view().theme != theme);
         self.with(scene, |b, inputs| {
             let mut visibility = b.view().visibility.clone();
             visibility.layers = layers;
@@ -614,7 +630,7 @@ impl Pcb {
                 b.set_palette(palette, theme);
             }
         });
-        self.style_view_layers(scene);
+        if recolor { self.paint_net_colors(scene, board) } else { self.style_view_layers(scene) }
     }
 
     fn style_view_layers(&self, scene: &mut Scene) {
@@ -733,7 +749,7 @@ impl Pcb {
     }
 
     pub fn item_alpha(&self, layer: i32, class: ItemClass) -> f64 {
-        self.builder.settings().get_color(Paint { layer, class, inactive: false, opaque: false, net_color: 0, transparency: 0 }).a
+        self.builder.settings().get_color(Paint { layer, class, inactive: false, opaque: false, net_color: 0, transparency: 0, tint: 0 }).a
     }
 
     pub fn element_visible(&self, layer: i32) -> bool {
@@ -834,12 +850,9 @@ impl Pcb {
     }
 
     pub fn emphasize(&mut self, scene: &mut Scene, selected: &HashSet<Kiid>, nets: &[i32], dim: bool) {
-        let mut lit: Vec<(ItemId, Emphasis)> = self.picked(selected).map(|item| (item, Emphasis::Highlight)).collect();
-        for code in nets {
-            let picked: HashSet<ItemId> = lit.iter().map(|&(item, _)| item).collect();
-            let on_net = self.tables.get().nets.get(code).into_iter().flatten().copied().filter(|item| !picked.contains(item));
-            lit.extend(on_net.map(|item| (item, if matches!(item, ItemId::Zone(_) | ItemId::FpZone(..)) { Emphasis::Keep } else { Emphasis::Highlight })));
-        }
+        let on_nets: HashSet<ItemId> = nets.iter().filter_map(|code| self.tables.get().nets.get(code)).flatten().copied().collect();
+        let mut lit: Vec<_> = self.picked(selected).filter(|item| !on_nets.contains(item)).map(|item| (item, Emphasis::Highlight)).collect();
+        lit.extend(on_nets.into_iter().map(|item| (item, Emphasis::Keep)));
         let any = !lit.is_empty();
         let lit_nets: HashSet<i32> = nets.iter().copied().collect();
         let dark = std::mem::replace(&mut self.highlighted, lit);
@@ -847,8 +860,13 @@ impl Pcb {
         let darkened: Vec<(ItemId, Emphasis)> = dark.into_iter().filter(|(item, _)| !still_lit.contains(item)).map(|(item, _)| (item, Emphasis::Normal)).collect();
         self.with(scene, |b, _| b.set_emphasis_all(&darkened));
         scene.dim_normal = any && dim;
+        scene.dim_override = (dim && !nets.is_empty()).then_some(0.30);
         if lit_nets != self.lit_nets {
+            let recolor = lit_nets.len() == 2 || self.lit_nets.len() == 2;
             self.lit_nets = lit_nets;
+            if recolor {
+                self.paint_net_colors(scene, &self.board().clone());
+            }
             self.draw_ratsnest(scene);
         }
     }

@@ -20,6 +20,7 @@ use crate::shell::State;
 use crate::theme::kit;
 
 pub use view::view;
+pub(crate) use view::path_hint;
 
 pub const OUTPUT_TMP_PATH_VAR_NAME: &str = "JOBSET_OUTPUT_WORK_PATH";
 pub const RUNTIME_VALUE: &str = "<value set at runtime>";
@@ -50,9 +51,8 @@ pub struct JobSettings {
     pub output: TextEdit,
     pub ignore_exit_code: bool,
     pub record_output: bool,
-    pub output_focused: bool,
+    pub second_field: bool,
     pub variables: Vec<(String, String)>,
-    pub names: Vec<String>,
     pub error: Option<String>,
     pub kit: Kit,
 }
@@ -78,26 +78,41 @@ fn completion_names(s: &State) -> BTreeSet<String> {
     names
 }
 
-pub fn completions(command: &TextEdit, names: &[String]) -> Vec<(String, usize)> {
+impl JobSettings {
+    fn active_field(&mut self) -> &mut TextEdit {
+        match self.kind {
+            Kind::CopyFiles if self.second_field => &mut self.dest,
+            Kind::CopyFiles => &mut self.source,
+            Kind::Execute if self.second_field => &mut self.output,
+            Kind::Execute => &mut self.command,
+        }
+    }
+}
+
+fn completions(command: &TextEdit, variables: &[(String, String)]) -> Vec<(String, usize)> {
     let (start, end) = command.range();
     let Some(before) = command.text.get(..start).filter(|_| start == end) else { return Vec::new() };
-    let word = before.rfind(|c: char| !(c.is_alphanumeric() || c == '_')).map_or(0, |at| at + 1);
+    let word = before.char_indices().rev().find(|&(_, c)| !(c.is_alphanumeric() || c == '_')).map_or(0, |(at, c)| at + c.len_utf8());
     if !before[..word].ends_with("${") {
         return Vec::new();
     }
     let partial = before[word..].to_lowercase();
-    let mut found: Vec<(String, usize)> = names.iter().filter(|name| name.to_lowercase().contains(&partial)).map(|name| (name.clone(), word)).collect();
+    let mut found: Vec<_> = variables.iter().filter_map(|(token, _)| {
+        let name = token.strip_prefix("${")?.strip_suffix('}')?;
+        name.to_lowercase().contains(&partial).then(|| (name.to_owned(), word))
+    }).collect();
     found.sort_by_key(|(name, _)| name.to_lowercase());
     found
 }
 
-fn variable_table(s: &State, command: &str) -> Vec<(String, String)> {
+fn variable_table(s: &State, form: &JobSettings) -> Vec<(String, String)> {
     let environment = environment(s);
     let project: Option<&Path> = s.engine.as_ref().and_then(|engine| engine.project.as_ref()).map(|project| project.path.as_path());
     let text_variables: BTreeMap<String, String> = project.map(|path| project_path_variables(path, &BTreeMap::new())).unwrap_or_default();
     let mut unique = completion_names(s);
-    variables_of(command, &mut unique);
-    unique.insert("KIPRJMOD".to_owned());
+    for edit in [&form.command, &form.output, &form.source, &form.dest] {
+        variables_of(&edit.text, &mut unique);
+    }
     unique
         .into_iter()
         .map(|name| {
@@ -127,9 +142,8 @@ impl State {
             output: TextEdit::new(""),
             ignore_exit_code: false,
             record_output: true,
-            output_focused: false,
+            second_field: false,
             variables: Vec::new(),
-            names: Vec::new(),
             error: None,
             kit: kit(&self.theme.c),
         };
@@ -149,10 +163,7 @@ impl State {
             }
             _ => return,
         }
-        if form.kind == Kind::Execute {
-            form.variables = variable_table(self, &form.command.text);
-            form.names = completion_names(self).into_iter().collect();
-        }
+        form.variables = variable_table(self, &form);
         self.job_settings = Some(Box::new(form));
         self.ui.palette_open = false;
     }
@@ -168,22 +179,25 @@ impl State {
     }
 
     pub fn job_settings_command_changed(&mut self) {
-        let command = panel(self).command.text.clone();
-        let table = variable_table(self, &command);
+        self.job_settings_changed(false);
+    }
+
+    fn job_settings_changed(&mut self, second: bool) {
+        let table = variable_table(self, self.job_settings.as_deref().expect("open"));
         let form = panel(self);
-        form.output_focused = false;
+        form.second_field = second;
+        form.error = None;
         form.variables = table;
     }
 
     pub fn job_settings_use_variable(&mut self, row: usize) {
         let form = panel(self);
         let Some((token, _)) = form.variables.get(row).cloned() else { return };
-        let target = if form.output_focused && form.record_output { &mut form.output } else { &mut form.command };
-        target.insert(&token);
+        form.active_field().insert(&token);
     }
 
     pub fn job_settings_complete(&mut self, start: usize, name: &str) {
-        let command = &mut panel(self).command;
+        let command = panel(self).active_field();
         let (_, caret) = command.range();
         let closed = command.text[caret..].starts_with('}');
         command.set_selection(start, caret);

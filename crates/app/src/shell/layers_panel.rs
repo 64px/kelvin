@@ -57,7 +57,7 @@ fn layer_row(s: &State, l: &LayerRow, index: usize, hovered: bool) -> El {
     let ink = if l.visible { c.ink } else { c.ink_muted };
     let show_opacity = hovered || l.opacity != 100;
     let eye = el().key(format!("eye{}", id.0))
-        .size(24.0, 24.0)
+        .size(space::FIELD_H, space::FIELD_H)
         .center()
         .radius(radius::TIP)
         .cursor(Cursor::Pointer)
@@ -101,7 +101,7 @@ fn layer_row(s: &State, l: &LayerRow, index: usize, hovered: bool) -> El {
         .child(weighted(&l.name, ty::LABEL, ty::LABEL_STRONG, active, ink))
         .child(spacer())
         .child(
-            text(format!("{}%", l.opacity))
+            text(format!("{}%", l.opacity)).help(format!("{}% opacity", l.opacity))
                 .font(ty::FIGURE)
                 .color(c.ink)
                 .opacity(if show_opacity { 1.0 } else { 0.0 })
@@ -127,7 +127,10 @@ pub fn disclosure(s: &State, key: &str, title: &str, count: Option<usize>, open:
         .on_press(toggle)
         .child(text(title.to_owned()).font(ty::LABEL).color(c.ink_muted))
         .child(spacer())
-        .children(count.map(|n| text(n.to_string()).font(ty::FIGURE).color(c.ink)))
+        .children(count.map(|n| {
+            let what = if key == "technical" { "technical layers".into() } else { title.to_lowercase() };
+            text(n.to_string()).font(ty::FIGURE).color(c.ink).help(format!("{n} {what}"))
+        }))
         .child(el().size(28.0, 24.0).center().child(icon(&glyphs::CHEVRON_DOWN, 16.0).color(c.ink_muted).rotate(if open { 0.0 } else { -std::f32::consts::FRAC_PI_2 }).rotate_motion(motion::FAST)))
 }
 

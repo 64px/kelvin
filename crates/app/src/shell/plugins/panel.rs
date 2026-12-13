@@ -4,9 +4,9 @@ use kelvin_plugins::{ParamKind, Runtime, Scope};
 use rune::{Color, Cursor, El, FileDialogOptions, Key, KeyEvent, ScrollSpec, Tx, col, el, row, spacer, text, text_input};
 use rune_kit::glyphs;
 
-use super::super::chrome::{self, Cut, Weight, cut, panel};
+use super::super::chrome::{self, Cut, Weight, cut};
 use super::super::keymap::Action;
-use super::super::{State, inspector};
+use super::super::{State, inspector, parts};
 use super::params::{Consent, Field, abilities};
 use crate::project_manager::files;
 use crate::theme::{Colors, motion, radius, space, step, text as ty};
@@ -20,7 +20,7 @@ const WRITTEN: usize = 5;
 const SEGMENT_PAD: f32 = 8.0;
 const SEGMENT_GAP: f32 = 2.0;
 const SEGMENT_CHARACTER: f32 = 6.5;
-const OUTCOME_H: f32 = 280.0;
+pub(super) const OUTCOME_H: f32 = 280.0;
 const ASSEMBLY: &str = "ibom";
 
 fn field_key(at: usize) -> String {
@@ -98,7 +98,11 @@ impl State {
             let extensions: Vec<&str> = field.param.extensions.iter().map(String::as_str).collect();
             options = options.filter(field.param.title(), &extensions);
         }
+        let project = self.engine_nonce;
         tx.open_file(options, move |s: &mut State, result: rune::FileDialogResult, _: &mut Tx| {
+            if s.engine_nonce != project {
+                return;
+            }
             if let Ok(Some(chosen)) = result {
                 s.fill_field(&plugin, &name, &chosen);
             }
@@ -111,6 +115,51 @@ impl State {
             field.text = rune::TextEdit::new(chosen.display().to_string());
             panel.said = None;
         }
+    }
+
+    pub(super) fn choose_project_folder(&self, tx: &mut Tx, accept: impl FnOnce(&mut State, &Path, &mut Tx) + 'static) {
+        let Some(engine) = &self.engine else { return };
+        let project = self.engine_nonce;
+        let root = engine.design().dir.clone();
+        let options = FileDialogOptions { title: "Choose a folder in this project".into(), directory: Some(root.clone()), ..FileDialogOptions::default() };
+        tx.open_folder(options, move |s: &mut State, result, tx| {
+            if s.engine_nonce != project {
+                return;
+            }
+            let chosen = match result {
+                Ok(Some(path)) => path,
+                Ok(None) => return,
+                Err(_) => {
+                    s.say(crate::shell::feedback::Kind::Refusal { near: None }, "Could not open the folder picker", "Try choosing the folder again.");
+                    return;
+                }
+            };
+            let Some(engine) = &s.engine else { return };
+            let relative = chosen.strip_prefix(&root).ok().and_then(Path::to_str).map(|path| if path.is_empty() { "." } else { path });
+            let Some(folder) = relative.filter(|path| path.trim() == *path && kelvin_plugins::inside(engine, "Output folder", path).is_ok()) else {
+                s.say(crate::shell::feedback::Kind::Refusal { near: None }, "Cannot use this folder", "Choose a writable folder inside the project, outside its history and settings folders.");
+                return;
+            };
+            accept(s, Path::new(folder), tx);
+        });
+    }
+
+    fn choose_output_folder(&mut self, tx: &mut Tx) {
+        let Some(panel) = &self.native.panel else { return };
+        let plugin = panel.id.clone();
+        self.choose_project_folder(tx, move |s, folder, tx| {
+            if plugin == "panelizer" {
+                let Some((board, _)) = s.engine.as_ref().and_then(|engine| engine.design().board.as_ref()) else { return };
+                let name = s.native.panel.as_ref()
+                    .and_then(|panel| panel.fields.iter().find(|field| field.param.name == "output"))
+                    .and_then(|field| Path::new(field.text.text.trim()).file_name())
+                    .map_or_else(|| format!("{}-panel.kicad_pcb", board.file_stem().unwrap_or_default().to_string_lossy()), |name| name.to_string_lossy().into_owned());
+                s.fill_field(&plugin, "output", &folder.join(name));
+            } else {
+                s.fill_field(&plugin, "folder", folder);
+            }
+            tx.focus_when_shown(RUN, true);
+        });
     }
 
     fn trust_and_run(&mut self) {
@@ -211,10 +260,9 @@ fn input(at: usize, field: &Field, c: &Colors) -> El {
         .grow(1.0)
         .min_w(0.0)
         .px(space::ROW_PAD)
-        .py(3.0)
-        .radius(radius::TIP)
-        .fill(c.well)
-        .border(0.5, c.edge)
+        .h(space::FIELD_H)
+        .radius(radius::ROW)
+        .fill(c.hover)
         .caret(c.accent, c.accent_wash)
         .on_edit(move |s: &mut State| &mut s.native.panel.as_mut().expect("the field is shown").fields[at].text)
         .on_input_change(move |s: &mut State, _| {
@@ -295,7 +343,8 @@ fn field_row(at: usize, field: &Field, c: &Colors) -> El {
                     .help("Choose a file")
                     .on_press_tx(move |s: &mut State, tx| s.browse_field(at, tx))
             });
-            base.child(label(NAME_W)).child(input(at, field, c)).children(unit).children(browse)
+            let control = row().grow(1.0).min_w(0.0).gap(step::S1H).items_center().child(input(at, field, c)).children(unit).children(browse);
+            parts::field_row(label(NAME_W), control, false).min_h(space::ROW_H).gap(space::ROW_PAD).px(space::ROW_PAD)
         }
     }
 }
@@ -340,16 +389,82 @@ fn suggestions(s: &State, at: usize, c: &Colors) -> Option<El> {
     Some(col().ml(space::ROW_PAD + NAME_W + 8.0).mr(space::ROW_PAD).mb(4.0).padding(2.0).radius(radius::ROW).fill(c.well).children(rows))
 }
 
+fn write_failure(s: &State, panel: &super::Panel, failure: &kelvin_plugins::Failure, open: bool) -> Option<El> {
+    use crate::shell::explain::{ErrorKind, describe};
+
+    let engine = s.engine.as_ref()?;
+    if s.native.plugin(&panel.id)?.scope != Scope::BuiltIn {
+        return None;
+    }
+    let value = |name: &str| panel.fields.iter().find(|field| field.param.name == name).map_or("", |field| field.text.text.trim());
+    let project = || engine.design().dir.file_name().map_or_else(|| "Project folder".to_owned(), |name| name.to_string_lossy().into_owned());
+    let (title, folder) = match panel.id.as_str() {
+        "panelizer" => {
+            let folder = Path::new(value("output")).parent().and_then(Path::file_name);
+            ("Could not write the panel files", folder.map_or_else(project, |name| name.to_string_lossy().into_owned()))
+        }
+        "fab-bundle" => {
+            let folder = value("folder");
+            let name = if folder.is_empty() { value("house").to_ascii_lowercase() } else { Path::new(folder).file_name().map_or_else(project, |name| name.to_string_lossy().into_owned()) };
+            ("Could not write the fabrication files", name)
+        }
+        _ => return None,
+    };
+    let mut issue = describe(ErrorKind::CannotWrite, &failure.to_string(), Some(Path::new(&folder)));
+    issue.cause = match failure.error.as_str() {
+        "bad arguments" if failure.cause.contains("under its own name") => format!("The panel in “{folder}” would overwrite a source board."),
+        "the file exists" | "the file belongs to a design" | "the file holds something else" => format!("A file in “{folder}” already exists and cannot be replaced."),
+        "bad output path" => format!("“{folder}” is not an allowed output folder. Choose a folder inside the project, outside its history and settings folders."),
+        "the folder cannot be guarded" => format!("“{folder}” contains too many files or too much data to back up."),
+        "cannot write the file" | "cannot replace the file" | "the fab export failed" => issue.cause,
+        _ => return None,
+    };
+    Some(write_card(s, title, issue, open, |s| {
+        if let Some(said) = s.native.panel.as_mut().and_then(|panel| panel.said.as_mut()) {
+            said.details_open = !said.details_open;
+        }
+    }, State::choose_output_folder))
+}
+
+pub(super) fn write_card(s: &State, title: &'static str, issue: crate::shell::explain::Explained, open: bool, toggle: fn(&mut State), choose: fn(&mut State, &mut Tx)) -> El {
+    let c = &s.theme.c;
+    let toggle = row().key("plugin-details")
+        .gap(step::S1)
+        .min_h(space::BUTTON_H)
+        .items_center()
+        .role("button")
+        .label("Details")
+        .expanded(open)
+        .focusable(true)
+        .cursor(Cursor::Pointer)
+        .press_scale(motion::PRESS_SCALE)
+        .on_press(toggle)
+        .child(chrome::disclosure(c, open))
+        .child(text("Details").font(ty::LABEL).color(c.ink_muted));
+    let choose = chrome::button(&s.theme.kit, "plugin-choose-folder", "Choose folder…", Weight::Secondary).on_press_tx(choose);
+    col().key("plugin-write-failure")
+        .role("alert")
+        .min_w(0.0)
+        .gap(step::S1)
+        .child(text(title).font(ty::BODY_STRONG).color(c.ink).wrap())
+        .child(text(issue.cause).font(ty::LABEL).color(c.ink).wrap_anywhere())
+        .child(row().gap(space::BUTTON_GAP).flex_wrap().items_center().child(choose).child(toggle))
+        .children(open.then(|| text(issue.details).font(ty::LABEL).color(c.ink_muted).wrap_anywhere()))
+}
+
 fn report(s: &State, c: &Colors) -> Option<El> {
     if s.agents.pending.as_ref().is_some_and(|pending| pending.session == 0) {
         return None;
     }
     let panel = s.native.panel.as_ref()?;
     let said = panel.said.as_ref()?;
-    let block = col().px(12.0).py(8.0).gap(4.0).border_sides([0.5, 0.0, 0.0, 0.0], c.rule);
-    let line = |words: String, ink: Color, font: rune::TextStyle| row().child(text(words).font(font).color(ink).wrap().grow(1.0).min_w(0.0));
+    let block = col().w_full().min_w(0.0).px(space::DIALOG_PAD).py(step::S2).gap(step::S1).border_sides([0.5, 0.0, 0.0, 0.0], c.rule);
+    let line = |words: String, ink: Color, font: rune::TextStyle| row().min_w(0.0).child(text(words).font(font).color(ink).wrap_anywhere().grow(1.0).min_w(0.0));
     if said.cancelled {
         return Some(block.child(line("Stopped. The design is as it was.".into(), c.ink_muted, ty::LABEL)));
+    }
+    if let Some(card) = said.failure.as_ref().and_then(|failure| write_failure(s, panel, failure, said.details_open)) {
+        return Some(block.child(card));
     }
     let Some(failure) = &said.failure else {
         if said.summary.is_empty() && said.lines.is_empty() && said.files.is_empty() {
@@ -409,7 +524,7 @@ fn written(found: &[PathBuf], c: &Colors) -> Option<El> {
 }
 
 fn consent_text(name: &str, id: &str, consent: &Consent, c: &Colors) -> El {
-    let line = |words: String, ink: Color, font: rune::TextStyle| row().child(text(words).font(font).color(ink).wrap().grow(1.0).min_w(0.0));
+    let line = |words: String, ink: Color, font: rune::TextStyle| row().min_w(0.0).child(text(words).font(font).color(ink).wrap_anywhere().grow(1.0).min_w(0.0));
     let asks = consent.asks.iter().map(|ask| line((*ask).to_string(), c.ink, ty::LABEL).pl(space::ROW_PAD));
     col()
         .key("plugin-consent")
@@ -467,32 +582,19 @@ pub(in crate::shell) fn view(s: &State) -> Option<El> {
         }
         None => (panel.id.clone(), "Plugin".to_string(), String::new()),
     };
-    let head = row().min_h(space::CONTROL + 8.0)
-        .py(step::HALF)
-        .pl(12.0)
-        .pr(4.0)
-        .gap(8.0)
-        .items_center()
-        .child(
-            col().min_w(0.0)
-                .shrink()
-                .child(Cut::Middle.text(name.clone()).font(ty::BODY_STRONG).color(c.ink))
-                .child(text(kind.clone()).font(ty::LABEL).color(c.ink_muted).wrap().max_lines(3).help_when_truncated(kind)),
-        )
-        .child(spacer())
-        .child(
-            chrome::icon_button(c, "plugin-close".into(), &glyphs::CLOSE, space::ROW_H, false)
-                .focusable(true)
-                .role("button")
-                .label("Close plugin")
-                .help("Close plugin")
-                .on_press(|s: &mut State| s.close_plugin()),
-        );
-    let about = (!description.is_empty()).then(|| row().px(12.0).pb(8.0).child(text(description.clone()).font(ty::LABEL).color(c.ink_muted).wrap().max_lines(3).help_when_truncated(description).grow(1.0).min_w(0.0)));
+    let title = col().min_w(0.0).shrink().child(text(name.clone()).font(ty::BODY_STRONG).color(c.ink).truncate().help_when_truncated(name.clone())).child(text(kind.clone()).font(ty::LABEL).color(c.ink_muted).truncate().help_when_truncated(kind));
+    let close = chrome::icon_button(c, "plugin-close".into(), &glyphs::CLOSE, space::ICON_BUTTON, false)
+        .focusable(true)
+        .role("button")
+        .label("Close plugin")
+        .help("Close plugin")
+        .on_press(|s: &mut State| s.close_plugin());
+    let head = parts::header_bar(c, title, close);
+    let about = (!description.is_empty()).then(|| row().px(space::DIALOG_PAD).py(step::S2).child(text(description).font(ty::LABEL).color(c.ink_muted).wrap().grow(1.0).min_w(0.0)));
     let consent = panel.consent.as_ref().zip(plugin);
     let fields = (!panel.fields.is_empty() && consent.is_none()).then(|| {
-        col().px(4.0)
-            .py(4.0)
+        col().px(space::ROW_PAD)
+            .py(step::S1)
             .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
             .children(panel.fields.iter().enumerate().map(|(at, field)| col().key(format!("plugin-row{at}")).child(field_row(at, field, c)).children(selection_hint(s, field, c)).children(suggestions(s, at, c))))
     });
@@ -524,4 +626,29 @@ pub(in crate::shell) fn view(s: &State) -> Option<El> {
                 None => footer(s, plugin.is_some(), c),
             }),
     )
+}
+
+#[test]
+fn a_pending_folder_choice_cannot_change_the_next_project() {
+    use super::{Panel, tests::opened};
+    let (mut first, _) = opened("picker-first", "return 1");
+    let (mut second, _) = opened("picker-second", "return 1");
+    let old = first.engine.as_ref().unwrap().design().dir.clone();
+    let current = second.engine.as_ref().unwrap().design().dir.clone();
+    first.native.panel = Some(Panel::of(&first.native, "panelizer", None));
+    second.native.panel = Some(Panel::of(&second.native, "panelizer", None));
+    let output = |s: &State| s.native.panel.as_ref().unwrap().fields.iter().find(|f| f.param.name == "output").unwrap().text.text.clone();
+    let mut rt = rune::Runtime::new(first, |_, _| rune::el(), (100.0, 100.0), rune::Env::default());
+    rt.frame(0.0);
+    rt.update(|s, tx| s.choose_output_folder(tx));
+    rt.update(|s, _| *s = second);
+    rt.resolve_file_dialog(Some(old)).unwrap();
+    rt.frame(0.1);
+    rt.update(|s, tx| {
+        assert_eq!(output(s), "");
+        s.choose_output_folder(tx);
+    });
+    rt.resolve_file_dialog(Some(current)).unwrap();
+    rt.frame(0.1);
+    rt.update(|s, _| assert_eq!(Path::new(&output(s)), Path::new(".").join("t-panel.kicad_pcb")));
 }

@@ -79,12 +79,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.appearance.net_display_open = true;
         layers_panel::nets::pick_ratsnest(s, 1);
     }),
-    ("produce-pcb", |s| confirm::html_message_box(s, "Produce PCB", "Select Manufacturer
-from %s
-Details: %s
-Send project directly
-Sends production files to manufacturer from KiCad
-Produce PCB")),
+    ("produce-pcb", plot_board::scenes::produce),
     ("report-html", crate::report_dialog::scenes::html),
     ("report-book", crate::report_dialog::scenes::book),
     ("layer-menu", |s| {
@@ -173,8 +168,8 @@ Produce PCB")),
             form.choose("curved_edges", "yes");
         }
     }),
-    ("zone-properties", |s| zone_scene(s, false)),
-    ("zone-properties-hatched", |s| zone_scene(s, true)),
+    ("zone-properties", |s| stage::zone_scene(s, false)),
+    ("zone-properties-hatched", |s| stage::zone_scene(s, true)),
     ("convert-to-zone", convert_zone_scene),
     ("filter-selection", filter_selection_scene),
     ("schematic-selection-filter", tools::filter::schematic_scene),
@@ -745,7 +740,7 @@ Produce PCB")),
         s.show_footprint_editor();
         s.open_library_footprint("footprints:TO-92".into(), true);
         let Some(document) = s.footprint_editor.open.clone() else { return };
-        s.engine_call(kelvin_engine::core::Call { command: "board.add_dimension_aligned".into(), args: serde_json::json!({ "document": document, "layer": "F.Fab", "start": [-2_540_000, 0], "end": [2_540_000, 0], "height": 2_800_000 }) });
+        s.engine_call(kelvin_engine::core::Call { command: "board.add_dimension_aligned".into(), args: serde_json::json!({ "document": document, "layer": "F.Fab", "start": [-2_540_000, 0], "end": [2_540_000, 0], "height": 6_000_000 }) });
         let dimension = s.last_added.first().copied();
         s.set_selection(dimension.into_iter().collect());
     }),
@@ -766,6 +761,7 @@ Produce PCB")),
             engine.design().footprint(doc).drawings.iter().find_map(|drawing| if let kelvin_engine::pcb::item::Drawing::Table(table) = drawing { Some(table.uuid) } else { None })
         });
         s.set_selection(table.into_iter().collect());
+        s.zoom_to_area(V2::new(-8_000_000, -8_000_000), V2::new(8_000_000, 9_000_000));
     }),
     ("page-settings-schematic", |s| {
         s.set_view(View::Schematic);
@@ -2088,8 +2084,8 @@ Produce PCB")),
     ("repeat-multichannel-layout", repeat_layout_scene),
     ("paste-special", stage::paste_special),
     ("generate-multichannel-rule-areas", generate_rule_areas_scene),
-    ("board-footprint-fields", |s| board_fields_scene(s, false)),
-    ("board-footprint-fields-edited", |s| board_fields_scene(s, true)),
+    ("board-footprint-fields", |s| stage::board_fields_scene(s, false)),
+    ("board-footprint-fields-edited", |s| stage::board_fields_scene(s, true)),
     ("footprint-fields-edited", crate::fp_fields::scenes::edited),
     ("footprint-fields-layers", crate::fp_fields::scenes::layers),
     ("footprint-fields-orientation", crate::fp_fields::scenes::orientations),

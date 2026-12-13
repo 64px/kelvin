@@ -21,6 +21,10 @@ use crate::theme::kit;
 
 pub use view::view;
 
+const PNG_PATH: &str = "${KIPRJMOD}/out/render.png";
+const JPEG_PATH: &str = "${KIPRJMOD}/out/render.jpg";
+const QUALITY: [(&str, RenderQuality); 4] = [("Basic", RenderQuality::Basic), ("High", RenderQuality::High), ("User", RenderQuality::User), ("Custom", RenderQuality::JobSettings)];
+
 pub const TITLE: &str = "Render PCB Job Settings";
 pub const FORMATS: [(&str, RenderFormat); 2] = [("PNG", RenderFormat::Png), ("JPEG", RenderFormat::Jpeg)];
 pub const BACKGROUNDS: [(&str, RenderBackground); 3] = [("Default", RenderBackground::Default), ("Transparent", RenderBackground::Transparent), ("Opaque", RenderBackground::Opaque)];
@@ -81,6 +85,8 @@ pub struct RenderJob {
     pub index: usize,
     pub output: TextEdit,
     pub format: usize,
+    pub variant: TextEdit,
+    pub quality: RenderQuality,
     pub presets: Vec<String>,
     pub preset: usize,
     pub preset_menu: bool,
@@ -134,7 +140,9 @@ impl State {
         let form = RenderJob {
             units,
             index,
-            output: TextEdit::new(&job.base.output_path),
+            output: TextEdit::new(if !job.base.output_path.is_empty() { &job.base.output_path } else if job.format == RenderFormat::Jpeg { JPEG_PATH } else { PNG_PATH }),
+            variant: TextEdit::new(&job.variant),
+            quality: job.quality,
             format: FORMATS.iter().position(|(_, format)| *format == job.format).unwrap_or(0),
             presets,
             preset,
@@ -178,6 +186,9 @@ impl State {
 
     pub fn render_job_ok(&mut self) {
         let form = panel(self);
+        if form.output.text.trim().is_empty() {
+            return;
+        }
         let mut numbers = [0.0; FIELDS.len()];
         for (at, field) in FIELDS.iter().enumerate() {
             match form.fields[at].text.trim().parse::<f64>() {
@@ -208,7 +219,8 @@ impl State {
         let form = self.render_job.as_ref().expect("open");
         job.base.set_configured_output_path(&form.output.text);
         job.format = FORMATS[form.format].1;
-        job.quality = RenderQuality::JobSettings;
+        job.quality = form.quality;
+        job.variant = form.variant.text.clone();
         job.appearance_preset = preset;
         job.use_board_stackup_colors = form.stackup;
         job.bg_style = BACKGROUNDS[form.background].1;

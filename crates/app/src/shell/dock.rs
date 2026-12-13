@@ -189,6 +189,8 @@ pub fn tabs_of(view: View) -> &'static [BottomTab] {
     }
 }
 
+const COMPARE_DOCK_H: f32 = 340.0;
+
 pub(crate) const SPLIT_MIN_CANVAS_W: f32 = 2.0 * split::MIN_HALF + split::DIVIDER;
 const NARROW_WINDOW: f32 = 1100.0;
 
@@ -250,7 +252,7 @@ fn content_of(s: &State, view: View) -> [bool; 3] {
 
 fn want_of(s: &State) -> (Option<f32>, Option<f32>) {
     let left = (s.vcs.open && s.engine.is_some()).then_some(360.0);
-    let right = (!split::stored_both(s) && s.ui.view == View::Schematic && s.simulator.as_ref().is_some_and(|simulator| !simulator.expanded)).then_some(520.0);
+    let right = (!split::stored_both(s) && s.ui.view == View::Schematic && s.simulator.as_ref().is_some_and(|simulator| !simulator.expanded)).then_some(crate::simulator::DOCK_W);
     (left, right)
 }
 
@@ -282,7 +284,11 @@ fn min_canvas_w(s: &State) -> f32 {
 
 pub fn resolved(s: &State, window: [f32; 2], rail: f32) -> Resolved {
     let layout = layout_of(s);
-    let fin = resolve(layout, window, rail, want_of(s), content_of(s, s.ui.view), !s.ui.panels, min_canvas_w(s));
+    let mut tall = *layout;
+    if crate::shell::checks::comparing(s) {
+        tall.bottom_h = tall.bottom_h.max(COMPARE_DOCK_H);
+    }
+    let fin = resolve(&tall, window, rail, want_of(s), content_of(s, s.ui.view), !s.ui.panels, min_canvas_w(s));
     let Some(slide) = s.ui.slide.filter(|_| window == s.ui.window_size) else { return fin };
     let p = slide_progress(s.ui.now, slide.started);
     Resolved {
@@ -791,7 +797,7 @@ pub fn right(s: &State, frame: &Frame) -> Option<El> {
     let body: El = match s.ui.view {
         View::Gerber => gerbview::right(s, content_h),
         View::Symbol => symbol_editor::side(s, content_h),
-        View::Schematic if s.simulator.as_ref().is_some_and(|simulator| !simulator.expanded) => crate::simulator::dock(s, content_h).unwrap_or_else(|| inspector_body(s)),
+        View::Schematic if s.simulator.as_ref().is_some_and(|simulator| !simulator.expanded) => crate::simulator::dock(s, frame.inspector, content_h - space::ROW_H).unwrap_or_else(|| inspector_body(s)),
         _ => {
             if let Some(plugin) = super::plugins::panel(s).filter(|_| matches!(s.opening, Opening::Ready) && matches!(s.ui.view, View::Board | View::Schematic)) {
                 plugin

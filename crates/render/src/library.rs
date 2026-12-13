@@ -197,17 +197,22 @@ pub fn footprint_preview_with_pin_functions(footprint: &Footprint, palette: Pale
         });
         pad.net = code as i32;
     }
-    preview_of(vec![(shown, 0)], nets, palette, size)
+    preview_of(vec![(shown, 0, 0)], nets, palette, size)
 }
 
 pub fn footprints_preview(footprints: &[(&Footprint, u8)], palette: Palette, size: (u32, u32)) -> Option<Preview> {
-    preview_of(footprints.iter().map(|&(footprint, transparency)| (footprint.clone(), transparency)).collect(), Vec::new(), palette, size)
+    preview_of(footprints.iter().map(|&(footprint, transparency)| (footprint.clone(), transparency, 0)).collect(), Vec::new(), palette, size)
 }
 
-fn preview_of(footprints: Vec<(Footprint, u8)>, nets: Vec<String>, palette: Palette, size: (u32, u32)) -> Option<Preview> {
+pub fn footprints_preview_tinted(footprints: &[(&Footprint, u8, u32)], palette: Palette, size: (u32, u32)) -> Option<Preview> {
+    preview_of(footprints.iter().map(|&(footprint, transparency, tint)| (footprint.clone(), transparency, tint)).collect(), Vec::new(), palette, size)
+}
+
+fn preview_of(footprints: Vec<(Footprint, u8, u32)>, nets: Vec<String>, palette: Palette, size: (u32, u32)) -> Option<Preview> {
     let mut board = Board::default();
-    let transparencies: Vec<u8> = footprints.iter().map(|(_, transparency)| *transparency).collect();
-    board.footprints = footprints.into_iter().map(|(footprint, _)| footprint.into()).collect();
+    let transparencies: Vec<u8> = footprints.iter().map(|(_, transparency, _)| *transparency).collect();
+    let tints: Vec<u32> = footprints.iter().map(|(_, _, tint)| *tint).collect();
+    board.footprints = footprints.into_iter().map(|(footprint, _, _)| footprint.into()).collect();
     board.nets = nets;
     let connectivity = build_connectivity(&mut board);
     let inputs = Inputs::from_connectivity(&board, &connectivity);
@@ -222,15 +227,20 @@ fn preview_of(footprints: Vec<(Footprint, u8)>, nets: Vec<String>, palette: Pale
         }
     }
     let camera = fit(&bbox?, size)?;
-    let mut view = ViewOptions { forced_transparency: std::sync::Arc::new(transparencies), palette, ..ViewOptions::default() };
+    let mut view = ViewOptions { forced_transparency: std::sync::Arc::new(transparencies), footprint_tints: std::sync::Arc::new(tints), palette, ..ViewOptions::default() };
     view.visibility.hidden_elements.extend([LAYER_DRAWINGSHEET]);
     view.display.show_page_limits = false;
     let scene = BoardScene::build(&board, &inputs, view, camera.pixels_per_nm).scene;
     Some(Preview { scene, camera })
 }
 
-pub fn zone_preview(board: &Board, chosen: Kiid, palette: Palette, size: (u32, u32)) -> Option<Preview> {
-    let zone = board.zones.iter().find(|zone| zone.uuid == chosen)?;
+pub fn zone_preview(board: &Board, zones: &[&kelvin_engine::pcb::zone::Zone], chosen: Kiid, palette: Palette, size: (u32, u32)) -> Option<Preview> {
+    let index = zones.iter().position(|zone| zone.uuid == chosen)?;
+    let mut points = zones.iter().flat_map(|zone| &zone.outline).flat_map(|chain| chain.points.iter().copied());
+    let first = points.next()?;
+    let mut bbox = Box2I::by_corners(first, first);
+    for point in points { bbox.merge_point(point); }
+    let camera = fit(&bbox, size)?;
     let mut shown = Board {
         layers: board.layers.clone(),
         enabled_layers: board.enabled_layers,
@@ -238,15 +248,14 @@ pub fn zone_preview(board: &Board, chosen: Kiid, palette: Palette, size: (u32, u
         design: board.design.clone(),
         nets: board.nets.clone(),
         drawings: board.drawings.iter().filter(|drawing| drawing.layer() == kelvin_engine::pcb::layer::EDGE_CUTS).cloned().collect::<Vec<_>>().into(),
-        zones: vec![zone.clone()].into(),
+        zones: zones.iter().copied().cloned().collect::<Vec<_>>().into(),
         ..Board::default()
     };
     let connectivity = build_connectivity(&mut shown);
     let inputs = Inputs::from_connectivity(&shown, &connectivity);
-    let bbox = kelvin_engine::pcb::footprint_bbox::compute_bounding_box(&shown, &kelvin_engine::pcb::footprint_bbox::BoardVisibility::default(), false, false);
-    let camera = fit(&bbox, size)?;
-    let scene = BoardScene::build(&shown, &inputs, ViewOptions { palette, ..ViewOptions::default() }, camera.pixels_per_nm).scene;
-    Some(Preview { scene, camera })
+    let mut preview = BoardScene::build(&shown, &inputs, ViewOptions { palette, ..ViewOptions::default() }, camera.pixels_per_nm);
+    preview.set_emphasis(crate::pcb::ItemId::Zone(index), crate::Emphasis::Highlight);
+    Some(Preview { scene: preview.scene, camera })
 }
 
 const COLOR_PREVIEW_BOARD: &str = include_str!("color_preview_board.kicad_pcb");

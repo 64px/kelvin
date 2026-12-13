@@ -31,3 +31,34 @@ fn a_path_inside_the_project_is_kept_relative_and_an_archive_gets_its_extension(
     assert_eq!((form(&mut s).path.text.clone(), form(&mut s).relative.clone()), (kept, None));
 }
 
+
+#[test]
+fn an_archive_picker_can_only_change_the_destination_that_opened_it() {
+    let mut s = State::blank();
+    crate::project_manager::scene(&mut s, "jobset");
+    let root = s.destination_project_dir().unwrap();
+    s.destination_new(DestinationType::Archive);
+    let mut rt = rune::Runtime::new(s, |_, _| rune::el(), (100.0, 100.0), rune::Env::default());
+    rt.frame(0.0);
+    rt.update(|s, tx| s.destination_browse(tx));
+    rt.update(|s, _| {
+        s.destination_close();
+        s.destination_new(DestinationType::Folder);
+    });
+    rt.resolve_file_dialog(Some(root.join("old.zip"))).unwrap();
+    rt.frame(0.1);
+    rt.update(|s, tx| {
+        assert_eq!(form(s).path.text, "");
+        s.destination_browse(tx);
+        s.destination_close();
+    });
+    rt.resolve_file_dialog(Some(root.join("closed"))).unwrap();
+    rt.frame(0.2);
+    rt.update(|s, tx| {
+        s.destination_new(DestinationType::Archive);
+        s.destination_browse(tx);
+    });
+    rt.resolve_file_dialog(Some(root.join("release"))).unwrap();
+    rt.frame(0.3);
+    rt.update(|s, _| assert_eq!(form(s).path.text, "release.zip"));
+}

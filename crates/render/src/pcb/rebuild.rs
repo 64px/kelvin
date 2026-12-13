@@ -25,7 +25,7 @@ impl Built {
 
 fn same_painting(a: &ViewOptions, b: &ViewOptions) -> bool {
     (&a.display, &a.visibility, a.active_layer, a.high_contrast, a.flipped) == (&b.display, &b.visibility, b.active_layer, b.high_contrast, b.flipped)
-        && (&a.net_color_index, &a.selected_footprints, &a.forced_transparency) == (&b.net_color_index, &b.selected_footprints, &b.forced_transparency)
+        && (&a.net_color_index, &a.selected_footprints, &a.forced_transparency, &a.footprint_tints) == (&b.net_color_index, &b.selected_footprints, &b.forced_transparency, &b.footprint_tints)
 }
 
 fn ordered_items(painted: &FxHashSet<ItemId>, again: &FxHashMap<ItemId, ItemId>) -> Vec<ItemId> {

@@ -4,30 +4,41 @@ use std::path::PathBuf;
 
 use kelvin_engine::atomic_file;
 use kelvin_render::model3d::{Headless3d, encode_jpeg, encode_png};
-use rune::{ClipboardContent, ClipboardImage, FileDialogOptions, Tx};
+use rune::{ClipboardContent, ClipboardImage, Tx};
 
-use crate::shell::State;
+use crate::shell::{State, confirm};
 use crate::shell::palette::form_export;
 use crate::shell::feedback::Kind;
 
 const JPEG_QUALITY: u8 = 90;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Request {
     Dialog,
-    File([u32; 2]),
+    File([u32; 2], PathBuf),
     Clipboard,
 }
 
-enum Format {
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Format {
     Png,
     Jpeg,
 }
 
-fn format_of(path: &std::path::Path) -> Format {
-    match path.extension().and_then(|extension| extension.to_str()).map(str::to_lowercase).as_deref() {
-        Some("jpg" | "jpeg") => Format::Jpeg,
-        _ => Format::Png,
+impl Format {
+    pub(super) fn of(path: &std::path::Path) -> Option<Self> {
+        match path.extension().and_then(|extension| extension.to_str()) {
+            None => Some(Self::Png),
+            Some(ext) if ext.eq_ignore_ascii_case("png") => Some(Self::Png),
+            Some(ext) if ext.eq_ignore_ascii_case("jpg") || ext.eq_ignore_ascii_case("jpeg") => Some(Self::Jpeg),
+            _ => None,
+        }
+    }
+
+    pub(super) fn name(self) -> &'static str {
+        match self {
+            Self::Png => "PNG",
+            Self::Jpeg => "JPEG",
+        }
     }
 }
 
@@ -92,7 +103,7 @@ impl State {
                 self.open_export_dialog();
                 return true;
             }
-            Request::File(size) => Some(size),
+            Request::File(size, _) => Some(size),
             Request::Clipboard => None,
         };
         let (rgba, size) = match self.capture_3d(wanted) {
@@ -109,17 +120,21 @@ impl State {
         match request {
             Request::Dialog => unreachable!("the dialog request returns before the capture"),
             Request::Clipboard => self.copy_3d_image(tx, &rgba, size),
-            Request::File(_) => {
-                let directory = self.engine.as_ref().and_then(|engine| engine.project.as_ref()).and_then(|project| project.path.parent().map(PathBuf::from));
-                let options = FileDialogOptions { title: "3D Image File Name".into(), directory, file_name: Some("board.png".into()), ..Default::default() }
-                    .filter("PNG files", &["png"])
-                    .filter("JPEG files", &["jpg", "jpeg"]);
-                tx.save_file(options, move |s: &mut State, result, _| {
-                    if let Ok(Some(path)) = result {
-                        s.save_3d_image(path, &rgba, size);
-                    }
-                });
-            }
+            Request::File(_, path) => match path.try_exists() {
+                Ok(false) => self.save_3d_image(path, &rgba, size),
+                Ok(true) => {
+                    let message = format!("{} already exists. Replacing it cannot be undone.", path.display());
+                    confirm::ok_or_cancel(self, "Replace image?", &message, "", "Replace", "Cancel", false, move |s, reply, _| {
+                        if reply == confirm::Reply::Ok {
+                            s.save_3d_image(path, &rgba, size);
+                        }
+                    });
+                }
+                Err(error) => {
+                    eprintln!("kelvin: {error}");
+                    self.say(Kind::Refusal { near: None }, "3D image not saved", format!("Can’t check {}. Choose another destination.", path.display()));
+                }
+            },
         }
         true
     }
@@ -135,7 +150,10 @@ impl State {
     }
 
     fn save_3d_image(&mut self, path: PathBuf, rgba: &[u8], size: [u32; 2]) {
-        let format = format_of(&path);
+        let Some(format) = Format::of(&path) else {
+            self.say(Kind::Refusal { near: None }, "3D image not saved", "Use a .png, .jpg or .jpeg filename.");
+            return;
+        };
         let path = if path.extension().is_none() { path.with_extension("png") } else { path };
         let (rgba, target) = (rgba.to_vec(), path.clone());
         let encode = move || {

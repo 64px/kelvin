@@ -36,6 +36,12 @@ fn draft(s: &mut State) -> &mut Draft {
 }
 
 impl Draft {
+    pub(super) fn labels(&self) -> Vec<&str> {
+        let mut labels = HEADINGS.to_vec();
+        labels.extend(["Minimum amplitude (A)", "Maximum amplitude (A)", "Spacing (s)", "Corner style", "Radius (r)", "Single-sided"]);
+        labels
+    }
+
     pub fn load(value: &Value, units: EdaUnits) -> Draft {
         let kinds = TUNING_KINDS
             .iter()
