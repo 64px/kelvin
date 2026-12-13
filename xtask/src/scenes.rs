@@ -9,7 +9,7 @@ mod seed_config;
 mod seed_git;
 
 pub use run::run;
-pub(crate) use run::list_scenes;
+pub(crate) use run::{SceneFixtures, list_scenes};
 
 const DESIGNS: [&str; 6] = ["pic_programmer", "none", "blank", "cm5_minima", "longname", "sim-rc"];
 const SEEDS: [&str; 5] = ["git", "autosave", "recents", "templates", "output"];

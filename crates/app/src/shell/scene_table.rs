@@ -6,7 +6,7 @@ use stage::{close_up_3d, turned_3d};
 pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("default", |_| {}),
     ("window-focus", |s| s.ui.panels = false),
-    ("console-open", |s| console::scene(s)),
+    ("console-open", console::scene),
     ("workspace-tabs", workspace::scenes::tabs),
     ("project-menu", workspace::scenes::project_menu),
     ("workspace-split", workspace::scenes::split_view),

@@ -652,14 +652,14 @@ pub mod scenes {
 
     pub fn cancel_open(s: &mut State) {
         let Some(directory) = s.engine.as_ref().map(|engine| engine.design().dir.clone()) else { return };
-        let source = directory.join("pic_programmer.kicad_sch");
-        let autosave = directory.join("_autosave-pic_programmer.kicad_sch");
-        let Ok(mut text) = std::fs::read_to_string(&source) else { return };
-        text.push_str(" ");
-        if std::fs::write(&autosave, text).is_ok() {
-            s.open_project(directory.join("pic_programmer.kicad_pro"), std::sync::Arc::new(|| {}));
+        s.switch_project(None);
+        s.workspace = Box::default();
+        s.open_project(directory.join("pic_programmer.kicad_pro"), std::sync::Arc::new(|| {}));
+        if s.confirm.is_open() {
             crate::shell::confirm::answer(s, crate::shell::confirm::Reply::Cancel);
-            let _ = std::fs::remove_file(&autosave);
+            if s.engine.is_none() && crate::project_manager::welcome_shown(s) {
+                crate::project_manager::welcome::stage_demo_cards(s);
+            }
         }
     }
 }

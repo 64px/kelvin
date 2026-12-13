@@ -184,12 +184,15 @@ pub fn poll(s: &mut State) -> bool {
     changed
 }
 
-fn staged(s: &mut State, cards: Vec<Card>, demos: bool) {
+fn stage_welcome(s: &mut State) {
     s.switch_project(None);
     s.workspace = Box::default();
     s.manager.files = None;
     s.manager.shown = true;
     s.manager.pane = Pane::Welcome;
+}
+
+fn stage_cards(s: &mut State, cards: Vec<Card>, demos: bool) {
     s.manager.welcome.cards = cards;
     s.manager.welcome.demos_installed = demos;
     for card in &mut s.manager.welcome.cards {
@@ -209,19 +212,26 @@ pub fn scene(s: &mut State) {
         .iter()
         .map(|file| card(Path::new(crate::test_ref::demo_for("welcome", file)), Kind::Recent))
         .collect();
-    staged(s, cards, true);
+    stage_welcome(s);
+    stage_cards(s, cards, true);
 }
 
-pub fn scene_first_run(s: &mut State) {
+pub(crate) fn stage_demo_cards(s: &mut State) {
     let cards = [("stickhub", "StickHub"), ("pic_programmer", "pic_programmer")].map(|(folder, name)| {
         let project = demo_project(folder).unwrap_or_else(|| crate::test_ref::demo_for("welcome-first-run", &format!("{folder}/{name}.kicad_pro")).into());
         card(&project, Kind::Demo)
     }).into_iter().collect();
-    staged(s, cards, true);
+    stage_cards(s, cards, true);
+}
+
+pub fn scene_first_run(s: &mut State) {
+    stage_welcome(s);
+    stage_demo_cards(s);
 }
 
 pub fn scene_bare(s: &mut State) {
-    staged(s, Vec::new(), false);
+    stage_welcome(s);
+    stage_cards(s, Vec::new(), false);
 }
 
 fn search(s: &State, c: &Colors) -> El {

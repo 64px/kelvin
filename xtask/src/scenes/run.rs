@@ -18,6 +18,80 @@ struct DesignSources {
     sim_rc: PathBuf,
 }
 
+fn design_sources(checks: &Path, work: &Path) -> Result<DesignSources, String> {
+    let reference = std::env::var_os("KELVIN_REF")
+        .map(PathBuf::from)
+        .unwrap_or_default();
+    let demos = reference.join("kicad").join("demos");
+    let designs = DesignSources {
+        pic_programmer: demos.join("pic_programmer"),
+        cm5_minima: demos.join("cm5_minima"),
+        reference: reference.clone(),
+        sim_rc: checks
+            .parent()
+            .map(|xtask| xtask.join("fixtures").join("sim-rc"))
+            .unwrap_or_default(),
+        blank: work.join("blank"),
+        longname: work
+            .join("longname")
+            .join(format!("project-{}", "x".repeat(52))),
+    };
+    for source in [&designs.pic_programmer, &designs.cm5_minima] {
+        if !source.is_dir() {
+            return Err(format!("design folder {} is missing (KELVIN_REF={})", source.display(), reference.display()));
+        }
+    }
+    std::fs::create_dir_all(&designs.blank).map_err(|error| error.to_string())?;
+    make_project(&designs.blank, "blank")?;
+    make_project(&designs.longname, &format!("project-{}", "x".repeat(52)))?;
+    Ok(designs)
+}
+
+pub(crate) struct SceneFixtures {
+    designs: DesignSources,
+    rules: BTreeMap<String, SceneRule>,
+}
+
+impl SceneFixtures {
+    pub(crate) fn load(work: &Path) -> Result<Self, String> {
+        super::env::apply_machine_env();
+        let checks = checks_root().ok_or("cannot find scene-contract.tsv")?;
+        let rules = parse_contract(&std::fs::read_to_string(checks.join("scene-contract.tsv")).map_err(|e| e.to_string())?)?;
+        Ok(Self { designs: design_sources(&checks, work)?, rules })
+    }
+
+    pub(crate) fn render(&self, app: &Path, work: &Path, scene: &str, size: &str, png: &Path, log: &Path) -> Result<(), String> {
+        let rule = self.rules.get(scene).cloned().unwrap_or_default();
+        let (ok, detail) = render_one(app, &self.designs, work, png, &work.join("tree.json"), log, scene, (size, "1", "light"), &rule);
+        if !ok {
+            return Err(format!("{detail}: {}", std::fs::read_to_string(log).unwrap_or_default()));
+        }
+        if let Some(error) = scene_setup_line(log) {
+            return Err(error);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn aliases(&self) -> Vec<(String, String)> {
+        let mut sets = AliasSets { parent: HashMap::new() };
+        let mut names = std::collections::BTreeSet::new();
+        for (name, rule) in &self.rules {
+            for alias in &rule.aliases {
+                sets.union(name, alias);
+                names.extend([name, alias]);
+            }
+        }
+        let mut groups = BTreeMap::<String, Vec<String>>::new();
+        let mut pairs = Vec::new();
+        for name in names {
+            let group = groups.entry(sets.find(name)).or_default();
+            pairs.extend(group.iter().map(|other| (other.clone(), name.clone())));
+            group.push(name.clone());
+        }
+        pairs
+    }
+}
+
 pub(super) fn project_file(dir: &Path) -> Option<PathBuf> {
     let mut found: Vec<PathBuf> = std::fs::read_dir(dir)
         .ok()?
@@ -92,7 +166,7 @@ fn render_one(
     out_tree: &Path,
     out_err: &Path,
     scene: &str,
-    kind: &str,
+    (size, scale, theme): (&str, &str, &str),
     rule: &SceneRule,
 ) -> (bool, String) {
     let scratch = work.join(format!("scene-{}", scene.replace('/', "-")));
@@ -164,7 +238,6 @@ fn render_one(
             return fail(format!("seed {seed}: {error}"));
         }
     }
-    let (size, scale, theme) = kind_view(kind);
     let err_file = match std::fs::File::create(out_err) {
         Ok(file) => file,
         Err(error) => return fail(format!("cannot write the error file: {error}")),
@@ -468,49 +541,14 @@ pub fn run(args: &[&str]) -> ExitCode {
             ));
         }
     }
-    let reference = std::env::var_os("KELVIN_REF")
-        .map(PathBuf::from)
-        .unwrap_or_default();
-    let demos = reference.join("kicad").join("demos");
-    let designs = DesignSources {
-        pic_programmer: demos.join("pic_programmer"),
-        cm5_minima: demos.join("cm5_minima"),
-        reference: reference.clone(),
-        sim_rc: checks
-            .parent()
-            .map(|xtask| xtask.join("fixtures").join("sim-rc"))
-            .unwrap_or_default(),
-        blank: work.join("blank"),
-        longname: work
-            .join("longname")
-            .join(format!("project-{}", "x".repeat(52))),
-    };
-    for source in [&designs.pic_programmer, &designs.cm5_minima] {
-        if !source.is_dir() {
-            eprintln!(
-                "scenes: design folder {} is missing (KELVIN_REF={})",
-                source.display(),
-                reference.display()
-            );
+    let designs = match design_sources(&checks, &work) {
+        Ok(designs) => designs,
+        Err(error) => {
+            eprintln!("scenes: {error}");
             remove_quiet(&work);
             return ExitCode::FAILURE;
         }
-    }
-    if let Err(error) = std::fs::create_dir_all(&designs.blank) {
-        eprintln!("scenes: cannot make the blank design: {error}");
-        remove_quiet(&work);
-        return ExitCode::FAILURE;
-    }
-    if let Err(error) = make_project(&designs.blank, "blank") {
-        eprintln!("scenes: cannot make the blank design: {error}");
-        remove_quiet(&work);
-        return ExitCode::FAILURE;
-    }
-    if let Err(error) = make_project(&designs.longname, &format!("project-{}", "x".repeat(52))) {
-        eprintln!("scenes: cannot make the long-name design: {error}");
-        remove_quiet(&work);
-        return ExitCode::FAILURE;
-    }
+    };
     let selected: Vec<String> = listed
         .iter()
         .filter(|scene| {
@@ -596,7 +634,7 @@ pub fn run(args: &[&str]) -> ExitCode {
                             &tree,
                             &err,
                             scene,
-                            kind,
+                            kind_view(kind),
                             &rule,
                         );
                         records
@@ -801,7 +839,7 @@ pub fn run(args: &[&str]) -> ExitCode {
             &tree,
             &err,
             scene,
-            "main",
+            kind_view("main"),
             &rule,
         );
         probed += 1;

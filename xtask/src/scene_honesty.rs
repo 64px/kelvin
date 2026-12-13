@@ -5,27 +5,28 @@ use std::process::{Command, ExitCode, Stdio};
 use std::time::Duration;
 use std::{env, fs};
 
-use crate::scenes::{decode_rgba, list_scenes};
+use crate::scenes::{SceneFixtures, decode_rgba, list_scenes};
 
 const BASE: &str = "_base";
 
-fn render(app: &Path, dir: &Path, scene: &str, size: &str) -> Result<u64, String> {
+fn render(fixtures: &SceneFixtures, app: &Path, dir: &Path, scene: &str, size: &str) -> Result<u64, String> {
     let png = dir.join(format!("{scene}.png"));
-    let mut command = Command::new(app);
-    if scene != BASE {
-        command.args(["--scene", scene]);
-    }
-    if scene == "first-run-intro" {
-        command.env("KELVIN_INTRO_FILM", "assets/brand/film/kelvin-intro.mp4");
-    }
     let log = dir.join("stderr.log");
-    command.args(["--size", size, "--scale", "1", "--at", "1", "--snap"]).arg(&png)
-        .env("KELVIN_OFFLINE", "1").env("KICAD_CONFIG_HOME", dir.join(scene))
-        .stdout(Stdio::null()).stderr(fs::File::create(&log).map_err(|e| e.to_string())?);
-    let status = crate::oracle_run::run_child(&mut command, Duration::from_secs(180))?;
+    if scene == BASE {
+        let mut command = Command::new(app);
+        command.args(["--size", size, "--scale", "1", "--theme", "light", "--at", "1", "--scroll-bars", "always", "--snap"]).arg(&png)
+            .env("KELVIN_OFFLINE", "1").env("KICAD_CONFIG_HOME", dir.join(scene)).env("KICAD_CACHE_HOME", dir.join("cache"))
+            .stdout(Stdio::null()).stderr(fs::File::create(&log).map_err(|e| e.to_string())?);
+        let status = crate::oracle_run::run_child(&mut command, Duration::from_secs(180))?;
+        if status != 0 {
+            return Err(format!("exit {status}: {}", fs::read_to_string(log).unwrap_or_default()));
+        }
+    } else {
+        fixtures.render(app, dir, scene, size, &png, &log)?;
+    }
     let stderr = fs::read_to_string(log).map_err(|e| e.to_string())?;
-    if status != 0 || stderr.to_ascii_lowercase().contains("panic") {
-        return Err(format!("exit {status}: {stderr}"));
+    if stderr.to_ascii_lowercase().contains("panic") {
+        return Err(stderr);
     }
     let frame = decode_rgba(&png).ok_or_else(|| format!("cannot decode {}", png.display()))?;
     let mut hash = DefaultHasher::new();
@@ -79,12 +80,16 @@ fn check(args: &[&str], dir: &Path) -> Result<(), String> {
     };
     let app = PathBuf::from(env::var_os("CARGO_TARGET_DIR").ok_or("set CARGO_TARGET_DIR")?)
         .join("debug").join(format!("kelvin-app{}", env::consts::EXE_SUFFIX));
-    let allowed = fs::read_to_string("xtask/checks/scene-twins.txt").map_err(|e| e.to_string())?;
+    let fixtures = SceneFixtures::load(dir)?;
+    let mut allowed = fs::read_to_string("xtask/checks/scene-twins.txt").map_err(|e| e.to_string())?;
+    for (left, right) in fixtures.aliases() {
+        allowed.push_str(&format!("\n{left} {right} scene-contract"));
+    }
     let names = list_scenes(&app, &dir.join("list"))?;
     let mut frames = BTreeMap::new();
     let mut errors = Vec::new();
     for scene in std::iter::once(BASE).chain(names.iter().map(String::as_str).filter(|s| s.contains(filter))) {
-        match render(&app, dir, scene, size) {
+        match render(&fixtures, &app, dir, scene, size) {
             Ok(hash) => {
                 if frames.insert(scene, hash).is_some() {
                     errors.push(format!("duplicate scene name: {scene}"));
