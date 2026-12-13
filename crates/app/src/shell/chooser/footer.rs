@@ -6,11 +6,10 @@ use crate::theme::{kit, space, text as ty};
 use super::super::{State, View};
 use super::{Chooser, close, flip, pick};
 
-pub(super) fn block_footer(s: &State, chooser: &Chooser) -> El {
+pub(super) fn block_footer(s: &State, empty: bool) -> El {
     let c = &s.theme.c;
     let k = kit(c);
     let cancel = Button::new("Cancel").variant(ButtonVariant::Neutral).on_press(|s: &mut State| close(s)).build(&k).key("chooser-cancel");
-    let empty = chooser.blocks.is_some() && chooser.hits.is_empty() && chooser.filter.text.trim().is_empty();
     if !empty {
         return row().key("chooser-block-buttons").h(space::CONTROL).px(8.0).items_center().child(spacer()).child(cancel);
     }

@@ -931,7 +931,10 @@ pub fn view(s: &State, window_h: f32) -> Option<El> {
         text(format!("{} symbols", digits.as_bytes().rchunks(3).rev().map(|group| std::str::from_utf8(group).unwrap_or_default()).collect::<Vec<_>>().join(","))).font(ty::FIGURE).color(c.ink)
     });
     let top = (window_h * 0.14).max(48.0);
-    let fixed_h = 2.0 * radius::SHEET_INSET + (space::CONTROL + 6.0) * (2.0 + f32::from(chooser.symbols()));
+    let block_footer = chooser.blocks.is_some() || chooser.unfold.is_some();
+    let empty = chooser.blocks.is_some() && chooser.hits.is_empty() && chooser.filter.text.trim().is_empty();
+    let fixed_h = 2.0 * radius::SHEET_INSET + (space::CONTROL + 6.0) * (2.0 + f32::from(chooser.symbols() || block_footer))
+        + if empty { ty::LABEL.line_height + 8.0 } else { 0.0 };
     let body_max = (window_h - space::STATUS_H - top - fixed_h).max(0.0);
     let field = row().h(space::CONTROL).px(8.0).gap(8.0).items_center().radius(radius::ROW).fill(c.well).child(icon(&glyphs::SEARCH, 14.0).color(c.ink_muted)).child(input);
     let window = rune::memo::layout_size("shell").unwrap_or([1440.0, window_h]);
@@ -975,7 +978,7 @@ pub fn view(s: &State, window_h: f32) -> Option<El> {
             row().gap(16.0).items_start().min_h(BODY_MIN_H.min(body_max)).max_h(body_max).child(col().grow(1.0).min_w(0.0).child(rows(s, chooser, body_max)).child(detail(s, chooser))).child(super::chrome::scrolled(col().max_h(body_max)).child(preview(s, chooser)))
         })
         .children(chooser.symbols().then(|| footer::buttons(s, chooser)))
-        .children((chooser.blocks.is_some() || chooser.unfold.is_some()).then(|| footer::block_footer(s, chooser)));
+        .children(block_footer.then(|| footer::block_footer(s, empty)));
     let body = match chooser.at.zip(rune::memo::layout_size("shell")).map(|(point, window)| super::palette::menu::place_popup([point[0], point[1], point[0], point[1]], [if chooser.unfold.is_some() { WIDTH } else { WIDTH_WITH_PREVIEW }, fixed_h + body_max], None, window)) {
         Some([x, y]) => el().pin(Some(x), Some(y), None, None).child(sheet),
         None => el().w_full().pt(top).justify_center().items_start().child(sheet),
