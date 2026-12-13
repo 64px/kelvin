@@ -2,6 +2,16 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 00:23 UTC · Integration checks pending
+
+106 of 165 packages merged on `v02`. The detached base checkout at `cacee8e5b` combines O2a, the import replay correction, A9d and A7d. Keep these out of the count until the combined checks pass. Run `~/kelvin-build/release-exec/o2a-1213/proof.sh` through pc-sh on base once the next reserved seat opens. Preserve its printed scratch path. Recheck the resulting import pair and the review cards by eye. The script needs Windows, the standalone simulator, the stock reference projects and the private KiCad settings.
+
+The standalone simulator produced byte-identical 601-row sweeps on exit 0 and exit 7. The candidate now checks the exit before reading the file. It also shares the same brief between the app and offline benchmark host. The Mac source checks passed except for the prebuilt theme scanner using the old U1d grid budget. Its computed table matches the source. Run the rebuilt scanner as part of the Windows checks.
+
+O-L has the demo labels and package checks. T-C has the next board proofs. U-2 hands app2 to U-3. BATCH hands eng to R-1 for S10a and S10c. Resume U-3 and R-1 on their handoffs. Root takes the first free seat after these turns or after O-L on app1. Keep the router accuracy gate open. On VME DDR4_24 the private run at `f402e19b8` had zero new DRC errors and zero newly completed connections out of 22. The net-scoped nudge and rotation baseline belongs before S10b.
+
+Separate follow-up cards 01 to 13 passed 14 of 14 focused replays on the candidate against 14 failures on the baseline. Other verification is still running. Empty, throwing and invalid previews still create files on both trees. Carry these cases into card 14 after the release. No paid campaign ran.
+
 ## 2026-12-13 00:14 UTC · Dialog integration
 
 106 of 165 packages merged. U1d covers 11 flows. All 129 final images and 37 scripted trees had at most one named dialog. The previous gate read a nested tree shape that the app no longer emits. It now counts labelled dialogs in the flat element list, including inert ones. I reviewed the 43 main screenshots, the small schematic table and the dark simulator. The grid scanner on the Mac uses an older compiled budget. Its computed table matches the tighter checked-in budget byte for byte. The Windows batch passed the current scan.
