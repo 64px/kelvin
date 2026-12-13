@@ -15,13 +15,13 @@ pub(in crate::core) struct Checkpoints {
 
 impl Default for Checkpoints {
     fn default() -> Self {
-        Self { fills: BaseFills::default(), clean: Vec::new(), next: 8, last: Duration::ZERO }
+        Self { fills: BaseFills::default(), clean: Vec::new(), next: 1, last: Duration::ZERO }
     }
 }
 
 impl Checkpoints {
     pub(super) fn consider(&mut self, plan: &Plan, board: &Board, inputs: &RouterInputs, log: &[Entry], job: &Job) {
-        if plan.repair.is_some() || log.len() <= self.clean.len() || job.cancelled() {
+        if plan.repair.is_some() || plan.connections.len() == 1 || log.len() <= self.clean.len() || job.cancelled() {
             return;
         }
         let delay = if self.last.is_zero() { 2 } else { 10 };
@@ -32,7 +32,7 @@ impl Checkpoints {
             return;
         }
         if log.len() >= self.next {
-            self.next = self.next.saturating_mul(2);
+            self.next = self.next.saturating_mul(2).max(8);
         }
         let start = Instant::now();
         if is_clean(plan, board, inputs, log, &mut self.fills, job) && job.stop() == Stop::Run {

@@ -26,3 +26,7 @@ Thor BGA32 private 4aa182d6f. 42 calls, 177 cuts, 24 bisections. Violations 57.6
 
 84a42daec. The old progress check expected Checking even when retrying a rejected track left no copper. The test now distinguishes an empty retry from one that retains a valid second route. Changing RoutingAgain to Routing failed the first history. Both restored histories passed on seat-app1 in window-proof-3eab451a2/focused.log.
 fd9b88c8f. Full Sonde plane cost on/off, cut attribution 0.665/0.690 s, 8.063/9.333% wall. Full StickHub 10.523/19.245 s, 2.946/2.611%. Below 15%. OnAir and CM5 full controls pending.
+
+13 December. Step 3 waited for eight entries or two seconds even on jobs whose Stage B preview must arrive within 150 ms. Multi-connection jobs now try the first entry, then eight, sixteen and so on. The ordinary clean, settle, connectivity and high-voltage checks still apply. A one-connection job already checks that route at the end.
+On Windows the original schedule failed to stop at the first verified connection. The first revision counted one ground split twice on a single-connection job. Skipping its duplicate check preserved the original assertion. First and 32nd stops return the exact board IDs and lengths after one and four checks. All 40 targeted tests passed and six scans were clear. See studio/pc-first-prefix.log and pc-prefix-targets.log.
+The extra check costs one verification on a multi-connection job. See R1-S11b for preview measurements. Quiet timing and large-board Stop controls remain open.

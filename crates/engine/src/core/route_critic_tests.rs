@@ -523,20 +523,22 @@ fn a_stop_returns_the_last_verified_prefix_without_checking_again() {
         let net = format!("N{i}");
         pad(i * 2 + 1, (10.0, y), &net) + &pad(i * 2 + 2, (15.0, y), &net)
     }).collect();
-    let (mut engine, _) = on_disk("checkpoint", &items, "", "{}");
-    let mut job = Job::default();
-    job.stop_at_checkpoint = Some(32);
-    let output = run_with(&mut engine, json!({"timing": true}), &job);
-    assert_eq!(output["stopped"], "stopped", "{output}");
-    assert_eq!(output["timing"]["verify"]["calls"], 3);
-    assert_eq!(output["routed"], 32);
-    assert_eq!(output["not_tried_count"], 8);
-    assert_eq!(output["verified"]["checked_prefix"], true);
-    let snapshot = job.latest().unwrap();
-    assert_eq!((snapshot.clean_len, snapshot.routed, snapshot.length_nm), (32, 32, 160_000_000));
-    let ids: Vec<_> = snapshot.changes.iter().filter_map(super::pcb_route_limits::written).map(|item| item.uuid()).collect();
-    assert_eq!(ids.len(), 32);
-    assert_eq!(ids, engine.design().pcb().tracks.iter().map(|item| item.uuid()).collect::<Vec<_>>());
+    for (stop, checks) in [(1, 1), (32, 4)] {
+        let (mut engine, _) = on_disk("checkpoint", &items, "", "{}");
+        let mut job = Job::default();
+        job.stop_at_checkpoint = Some(stop);
+        let output = run_with(&mut engine, json!({"timing": true}), &job);
+        assert_eq!(output["stopped"], "stopped", "{output}");
+        assert_eq!(output["timing"]["verify"]["calls"], checks);
+        assert_eq!(output["routed"], stop);
+        assert_eq!(output["not_tried_count"], 40 - stop);
+        assert_eq!(output["verified"]["checked_prefix"], true);
+        let snapshot = job.latest().unwrap();
+        assert_eq!((snapshot.clean_len, snapshot.routed, snapshot.length_nm), (stop, stop, stop as i64 * 5_000_000));
+        let ids: Vec<_> = snapshot.changes.iter().filter_map(super::pcb_route_limits::written).map(|item| item.uuid()).collect();
+        assert_eq!(ids.len(), stop);
+        assert_eq!(ids, engine.design().pcb().tracks.iter().map(|item| item.uuid()).collect::<Vec<_>>());
+    }
 }
 
 #[test]
