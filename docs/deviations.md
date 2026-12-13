@@ -1048,3 +1048,5 @@ KiCad has no bound in these four readers; it crashes or does not answer. The orc
 - Tests: `a_template_cannot_overwrite_a_nested_worksheet_that_keeps_its_name_without_approval` and `overwrite_approval_does_not_cover_a_file_created_while_the_worker_was_queued`.
 - Outputs: approved copies keep KiCad's names, bytes and order. An unapproved conflict stops creation before the first copy.
 - Decided: 2026-12-13 by the release orchestrator, rule 37.
+
+The copy plan also refuses a source and destination that identify the same file before it starts copying. This prevents a partial project or damage to the template when the user selects its own directory. Test: `overwrite_cannot_copy_a_template_onto_itself_or_leave_a_partial_project`. The check uses Kelvin's existing file identity helper. On Windows it resolves canonical paths and cannot identify all hard links. An external writer can still change a path between the last check and the copy.

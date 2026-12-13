@@ -245,7 +245,11 @@ impl ProjectTemplate {
 
     pub fn create_project(&self, new_project: &Path) -> Vec<String> {
         let mut errors = Vec::new();
-        for copy in self.copies(new_project) {
+        let copies = self.copies(new_project);
+        if let Some(copy) = copies.iter().find(|copy| !copy.is_dir && crate::same_file_on_disk(&copy.from, &copy.to)) {
+            return vec![format!("{} is a template source file. Choose another destination.", copy.from.display())];
+        }
+        for copy in copies {
             let folder = if copy.is_dir { copy.to.clone() } else { copy.to.parent().unwrap_or(Path::new("")).to_path_buf() };
             if !folder.is_dir() && std::fs::create_dir_all(&folder).is_err() {
                 errors.push(format!("Cannot create folder '{}'.", with_sep(&folder)));

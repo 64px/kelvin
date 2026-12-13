@@ -428,4 +428,20 @@ mod tests {
         assert!(matches!(result, Err(CommandError::Refused(message)) if message.contains("mine.kicad_wks")));
         std::fs::remove_dir_all(dir).unwrap();
     }
+
+    #[test]
+    fn overwrite_cannot_copy_a_template_onto_itself_or_leave_a_partial_project() {
+        let dir = crate::test_ref::scratch("template-source");
+        std::fs::create_dir(dir.join("meta")).unwrap();
+        std::fs::write(dir.join("meta/info.html"), "<html><head><title>Mine</title></head></html>").unwrap();
+        std::fs::write(dir.join("mine.kicad_pro"), "{}\n").unwrap();
+        let sheet = dir.join("mine.kicad_wks");
+        std::fs::write(&sheet, "original worksheet").unwrap();
+        let file = dir.join("board.kicad_pro");
+        let result = project_op("project.from_template", &json!({ "template": dir, "path": file, "overwrite": true }));
+        assert_eq!(std::fs::read_to_string(&sheet).unwrap(), "original worksheet");
+        assert!(!file.exists(), "creation wrote a project before handling the source collision: {result:?}");
+        assert!(matches!(result, Err(CommandError::Refused(message)) if message.contains("mine.kicad_wks")));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }

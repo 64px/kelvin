@@ -234,7 +234,8 @@ fn overwrite_approval_does_not_cover_a_file_created_while_the_worker_was_queued(
     let result = super::new::create_files(&project, &template, &files, None, None);
     assert_eq!(std::fs::read_to_string(&late).unwrap(), "user worksheet");
     assert_eq!(std::fs::read_to_string(&original).unwrap(), "existing project");
-    assert!(result.unwrap_err().contains(&late.display().to_string()));
+    let error = result.unwrap_err();
+    assert_eq!(Path::new(error.strip_suffix(" now exists. Choose Create again to review the files.").unwrap()), late);
 
     super::new::create(&mut s, false);
     s.manager.name = rune::TextEdit::new("another");
