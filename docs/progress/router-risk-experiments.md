@@ -105,3 +105,44 @@ PC 55690 used one optimized executable. The normal and forced trial for each row
 Jetson had 3235 designer vias, 3225 stripped and 3236 after routing. Both trials retained every stripped via. The initial strip and refill removed In5.Cu from zone_layer_connections for 140fad35-78e7-4e2a-b386-789edea3cdd2 and ccb35fda-faa6-47cd-b225-36b2ab307e84. Neither route changed any retained via flash list or existing item. The old legacy run still lacks individual UUIDs.
 
 Byte0 is above the 90% first-placement threshold. Jetson falls below on both attempt and distinct counts. Keep the single-net placer pending a separate decision on Jetson's endpoint failures. Even forced placement cost under 6% of wall time on both boards. Neither row supports a 25% cost bypass. No pair observations here change the earlier conditional Stage C decision.
+
+## Direction and turn sweep on f61552bc5
+
+One private KiCad trial per setting, DFM disabled. StickHub uses the J1 reroute after the 0.5 mm move. The seconds column records routing on a shared PC. A missing via ratio means zero designer vias.
+
+| Board | Axis | Turn | H/V share | Bends | Via ratio | Closed | Seconds | New DRC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| ecc83 | 1.0 | 1.0 | 0.712 | 27 | n/a | 14/14 | 0.761 | 0 |
+| ecc83 | 1.0 | 1.25 | 0.711 | 26 | n/a | 14/14 | 0.623 | 0 |
+| ecc83 | 1.15 | 1.0 | 0.704 | 29 | n/a | 14/14 | 0.702 | 0 |
+| ecc83 | 1.15 | 1.25 | 0.704 | 29 | n/a | 14/14 | 0.753 | 0 |
+| ecc83 | 1.3 | 1.0 | 0.704 | 29 | n/a | 14/14 | 0.759 | 0 |
+| ecc83 | 1.3 | 1.25 | 0.704 | 29 | n/a | 14/14 | 0.816 | 0 |
+| ecc83 | 1.5 | 1.0 | 0.680 | 27 | n/a | 14/14 | 0.933 | 0 |
+| ecc83 | 1.5 | 1.25 | 0.680 | 27 | n/a | 14/14 | 0.953 | 0 |
+| sonde | 1.0 | 1.0 | 0.559 | 99 | 0.333 | 46/48 | 7.338 | 0 |
+| sonde | 1.0 | 1.25 | 0.559 | 99 | 0.333 | 46/48 | 7.060 | 0 |
+| sonde | 1.15 | 1.0 | 0.559 | 105 | 0.333 | 46/48 | 7.914 | 0 |
+| sonde | 1.15 | 1.25 | 0.559 | 105 | 0.333 | 46/48 | 8.441 | 0 |
+| sonde | 1.3 | 1.0 | 0.559 | 105 | 0.333 | 46/48 | 8.639 | 0 |
+| sonde | 1.3 | 1.25 | 0.559 | 105 | 0.333 | 46/48 | 7.651 | 0 |
+| sonde | 1.5 | 1.0 | 0.542 | 106 | 0.333 | 46/48 | 7.097 | 0 |
+| sonde | 1.5 | 1.25 | 0.542 | 106 | 0.333 | 46/48 | 7.737 | 0 |
+| pic | 1.0 | 1.0 | 0.582 | 235 | 0.000 | 85/86 | 27.560 | 0 |
+| pic | 1.0 | 1.25 | 0.582 | 235 | 0.000 | 85/86 | 26.600 | 0 |
+| pic | 1.15 | 1.0 | 0.582 | 235 | 0.000 | 85/86 | 29.673 | 0 |
+| pic | 1.15 | 1.25 | 0.582 | 235 | 0.000 | 85/86 | 29.973 | 0 |
+| pic | 1.3 | 1.0 | 0.582 | 235 | 0.000 | 85/86 | 30.606 | 0 |
+| pic | 1.3 | 1.25 | 0.582 | 235 | 0.000 | 85/86 | 31.017 | 0 |
+| pic | 1.5 | 1.0 | 0.536 | 254 | 0.000 | 86/86 | 30.886 | 0 |
+| pic | 1.5 | 1.25 | 0.536 | 254 | 0.000 | 86/86 | 29.024 | 0 |
+| stickhub.netmove | 1.0 | 1.0 | 0.482 | 35 | 0.093 | 6/12 | 28.972 | 0 |
+| stickhub.netmove | 1.0 | 1.25 | 0.482 | 33 | 0.093 | 6/12 | 29.630 | 0 |
+| stickhub.netmove | 1.15 | 1.0 | 0.582 | 26 | 0.093 | 5/12 | 56.375 | 0 |
+| stickhub.netmove | 1.15 | 1.25 | 0.582 | 26 | 0.093 | 5/12 | 48.396 | 0 |
+| stickhub.netmove | 1.3 | 1.0 | 0.497 | 27 | 0.074 | 5/12 | 24.190 | 0 |
+| stickhub.netmove | 1.3 | 1.25 | 0.497 | 27 | 0.074 | 5/12 | 24.941 | 0 |
+| stickhub.netmove | 1.5 | 1.0 | 0.417 | 30 | 0.074 | 5/12 | 25.331 | 0 |
+| stickhub.netmove | 1.5 | 1.25 | 0.417 | 30 | 0.074 | 5/12 | 26.642 | 0 |
+
+Each board used one stripped project digest across all eight settings. No existing edits or overclaims. Keep axis and turn at 1.0. Higher axis penalties lost one StickHub connection at every setting. Axis 1.5 closed one extra Pic connection but increased total bends to 417. Turn 1.25 alone cut 396 bends to 393, a 0.76% reduction against the 10% threshold.
