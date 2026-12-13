@@ -47,7 +47,7 @@ pub struct BomDialog {
     pub name: TextEdit,
     pub command: TextEdit,
     pub messages: String,
-    failure: Option<Explained>,
+    pub(crate) failure: Option<Explained>,
     pub adding: Option<Adding>,
     pub error: Option<String>,
     pub help: bool,
