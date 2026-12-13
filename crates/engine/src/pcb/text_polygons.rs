@@ -259,20 +259,8 @@ pub fn text_to_polygon(
     max_error: i32,
     error_loc: ErrorLoc,
 ) {
-    let shown = shown_text(board, footprint, text, 0);
+    let mut poly = ShapePolySet::new();
+    transform_text_to_poly_set(board, footprint, text, &mut poly, 0, max_error, error_loc);
     let rotation = draw_rotation(&text.base, footprint.is_some());
-    let draw_pos = text.base.pos;
-    let mut rendered = rendered_text(&text.base, &shown, rotation, max_error, error_loc);
-    let poly = if text.knockout {
-        let margin = knockout_text_margin(text.base.size, text.base.effective_pen_width());
-        let mut hull = ShapePolySet::new();
-        build_bounding_hull(&mut hull, &rendered, margin, rotation, draw_pos);
-        hull
-    } else {
-        if error_loc == ErrorLoc::Outside {
-            rendered.inflate(max_error, CornerStrategy::RoundAllCorners, max_error, false);
-        }
-        rendered
-    };
-    build_bounding_hull(buffer, &poly, clearance, rotation, draw_pos);
+    build_bounding_hull(buffer, &poly, clearance, rotation, text.base.pos);
 }
