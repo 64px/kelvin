@@ -182,11 +182,20 @@ pub(super) fn run(run: &Run, record: &mut Record) -> Result<(), String> {
             }
             Some(names.iter().map(|name| name.to_string()).collect())
         }
+        Scope::ReroutePart { footprint, rotate } => {
+            let names = part_nets(designer_board, footprint)?;
+            if names.is_empty() {
+                return Err(format!("{footprint} has no named nets"));
+            }
+            strip::nudge(&mut engine, footprint, 500_000, rotate)?;
+            Some(names)
+        }
+        Scope::Nudge { footprint } => {
+            strip::nudge(&mut engine, footprint, NUDGE_NM, false)?;
+            None
+        }
         _ => None,
     };
-    if let Scope::Nudge { footprint } = row.scope {
-        strip::nudge(&mut engine, footprint, NUDGE_NM)?;
-    }
     let (designer_length, designer_vias, designer_nets) = lengths(designer_board, named.as_ref());
     let stripped_nets = named.as_ref().map(|names| score::codes(engine.design().pcb(), names));
     strip::strip_copper(&mut engine, stripped_nets.as_ref())?;
@@ -225,8 +234,10 @@ pub(super) fn run(run: &Run, record: &mut Record) -> Result<(), String> {
             args[key] = value.clone();
         }
     }
-    if let Scope::Partial(names) = row.scope {
-        args["nets"] = json!(names);
+    match row.scope {
+        Scope::Partial(names) => args["nets"] = json!(names),
+        Scope::ReroutePart { .. } => args["nets"] = json!(named),
+        _ => {}
     }
     args["timing"] = json!(true);
     record.identity.args = args.clone();
@@ -331,7 +342,7 @@ pub(super) fn run(run: &Run, record: &mut Record) -> Result<(), String> {
     let was = Engine::open(&stripped_board).map_err(|e| format!("open the stripped board: {e}"))?;
     let now = Engine::open(&routed_board).map_err(|e| format!("open the routed board: {e}"))?;
     record.existing = Some(Existing { existing_changed: score::changed(was.design().pcb(), now.design().pcb()) });
-    if let Scope::Nudge { footprint } = row.scope {
+    if let Scope::Nudge { footprint } | Scope::ReroutePart { footprint, .. } = row.scope {
         record.nudge = Some(nudge_report(designer_board, board, footprint, routed.seconds)?);
     }
     record.kelvin = report;
@@ -351,8 +362,13 @@ pub(super) fn run(run: &Run, record: &mut Record) -> Result<(), String> {
     write(run, record)
 }
 
+fn part_nets(board: &Board, reference: &str) -> Result<BTreeSet<String>, String> {
+    let part = board.footprints.iter().find(|f| f.reference() == reference).ok_or_else(|| format!("the board has no footprint {reference}"))?;
+    Ok(part.pads.iter().filter(|p| p.net > 0).map(|p| board.net_name(p.net)).filter(|name| !name.is_empty()).map(str::to_owned).collect())
+}
+
 fn nudge_report(designer: &Board, routed: &Board, reference: &str, repair_s: f64) -> Result<Nudge, String> {
-    let moved: BTreeSet<String> = designer.footprints.iter().find(|f| f.reference() == reference).ok_or_else(|| format!("the board has no footprint {reference}"))?.pads.iter().map(|pad| designer.nets[pad.net as usize].clone()).collect();
+    let moved = part_nets(designer, reference)?;
     let unrelated = |board: &Board| board.tracks.iter().map(|track| (&board.nets[crate::route_bench::track_net(track) as usize], shape(track))).filter(|(net, _)| !moved.contains(*net)).map(|(net, shape)| format!("{net} {shape}")).collect::<BTreeSet<String>>();
     let before = unrelated(designer);
     let after = unrelated(routed);
