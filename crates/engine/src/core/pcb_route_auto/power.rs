@@ -218,6 +218,33 @@ pub(super) fn finish(
     Ok((kept, short))
 }
 
+pub(super) fn pair_zone_edges(
+    board: &Board,
+    connectivity: &crate::pcb::connectivity::ConnectivityData,
+    intent: &super::DesignIntent,
+    edges: &mut [crate::pcb::connectivity::UnconnectedEdge],
+) {
+    for edge in edges {
+        let (pin, zone) = match (edge.source, edge.target) {
+            (pin @ ItemRef::Pad { .. }, zone @ ItemRef::Zone(_)) | (zone @ ItemRef::Zone(_), pin @ ItemRef::Pad { .. }) => (pin, zone),
+            _ => continue,
+        };
+        if super::planes::drop_ends(board, pin, zone).is_some() { continue; }
+        let pad_ref = |(fp, pad): (usize,usize)| ItemRef::Pad { footprint: fp as u32, pad: pad as u32 };
+        let Some(pair) = intent.decoupling.iter().find(|p| p.rail == edge.net && pad_ref(p.ic_pad) == pin) else { continue };
+        let cap = pad_ref(pair.cap_pad);
+        if !connectivity.connected_items_clean(board, cap, false, false).contains(&zone) { continue; }
+        let pos = board.footprints[pair.cap_pad.0].pads[pair.cap_pad.1].pos;
+        if edge.source == zone {
+            edge.source = cap;
+            edge.source_pos = pos;
+        } else {
+            edge.target = cap;
+            edge.target_pos = pos;
+        }
+    }
+}
+
 mod returns;
 pub(super) use returns::complete;
 

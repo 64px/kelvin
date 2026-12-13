@@ -31,7 +31,7 @@ impl Check<'_> {
         let removed: BTreeSet<_> = log.iter().flat_map(|e| &e.changes).filter_map(replaced).collect();
         let mut trial = log.clone();
         let mut tool = None;
-        let mut touched = BTreeSet::new();
+        let mut touched = BTreeMap::new();
         let mut area = Box2I::default();
         for entry in &mut trial {
             if self.job.cancelled() { return Ok(false); }
@@ -62,8 +62,8 @@ impl Check<'_> {
                     tool = Some(self.inputs.build(&board_with(self.base, log))?);
                 }
                 if tool.as_mut().unwrap().segment_free(t.start, t.end, t.layer, net_handle(net), target) {
+                    touched.insert(t.uuid, (net, t.width));
                     t.width = target;
-                    touched.insert(t.uuid);
                     area.merge_point(t.start);
                     area.merge_point(t.end);
                 }
@@ -72,14 +72,39 @@ impl Check<'_> {
         if touched.is_empty() || self.job.cancelled() { return Ok(false); }
         let board = board_with(self.base, &trial);
         let codes: Vec<_> = PLACEMENT.into_iter().chain(SIZES).collect();
-        if Window::new(&board, self.inputs).check_edit(area, &codes, self.job)
-            .is_ok_and(|found| !found.iter().any(|v| v.items.iter().any(|id| touched.contains(id))))
-            && self.valid(&mut trial)
-        {
+        let Ok(issues) = Window::new(&board, self.inputs).check_edit(area, &codes, self.job) else { return Ok(false) };
+        let blocked: BTreeSet<_> = issues.iter().flat_map(|v| &v.items).copied().collect();
+        for change in trial.iter_mut().flat_map(|e| &mut e.changes) {
+            if let BoardChange::Add { item: BoardTrack::Track(t), .. } = change
+                && blocked.contains(&t.uuid) && let Some((_, width)) = touched.remove(&t.uuid)
+            {
+                t.width = width;
+            }
+        }
+        if touched.is_empty() { return Ok(false); }
+        if self.valid(&mut trial.clone()) {
             *log = trial;
             return Ok(true);
         }
-        Ok(false)
+        let nets: BTreeSet<_> = touched.values().map(|&(net, _)| net).collect();
+        if nets.len() < 2 { return Ok(false); }
+        let mut kept = false;
+        for net in nets {
+            if self.job.cancelled() { break; }
+            let mut single = log.clone();
+            for (entry, proposed) in single.iter_mut().zip(&trial) {
+                for (change, replacement) in entry.changes.iter_mut().zip(&proposed.changes) {
+                    if written(replacement).is_some_and(|t| t.net() == net && touched.contains_key(&t.uuid())) {
+                        *change = replacement.clone();
+                    }
+                }
+            }
+            if self.valid(&mut single) {
+                *log = single;
+                kept = true;
+            }
+        }
+        Ok(kept)
     }
 
     fn try_drop(&mut self, log: &mut Vec<Entry>, source: ItemRef, index: Option<usize>) -> Result<bool, CommandError> {

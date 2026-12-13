@@ -429,3 +429,21 @@ fn a_capacitor_on_connected_ground_pours_gets_a_local_return_only_when_selected(
         assert_eq!(issues.get("UnconnectedItems"), None, "{issues:?}");
     }
 }
+
+#[test]
+fn a_supply_pad_facing_its_capacitors_same_layer_pour_gets_a_real_rail() {
+    let ic = part(1, "U1", 100, &[("GND", "power_in"), ("VDD", "power_in")]);
+    let cap = part(2, "C1", 104, &[("VDD", "passive"), ("GND", "passive")]);
+    let items = ic + &cap + r#"
+    (gr_rect (start 94 93) (end 112 107) (stroke (width 0.05) (type default)) (fill no) (layer "Edge.Cuts") (uuid "eeeeeeee-0000-4000-8000-000000000401"))
+    (zone (net "VDD") (layer "F.Cu") (uuid "eeeeeeee-0000-4000-8000-000000000402") (hatch edge 0.5) (connect_pads yes (clearance 0.2)) (min_thickness 0.2) (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.3)) (polygon (pts (xy 103 99) (xy 105 99) (xy 105 101) (xy 103 101))))"#;
+    let (mut engine, file) = crate::core::route_critic_tests::on_disk("cap-rail", &items, "", "{}");
+    let out = engine.apply_batch(&[call("board.autoroute", json!({"nets":["VDD"], "vias":false}))]).unwrap().output.remove(0);
+    assert_eq!(out["routed"], 1, "{out}");
+    let pcb = engine.design().pcb();
+    let rail = pcb.find_net_by_name("VDD").unwrap();
+    assert!(pcb.tracks.iter().any(|t| matches!(t, crate::pcb::track::BoardTrack::Track(t)
+        if t.net == rail && t.start.x.min(t.end.x) == 102_000_000 && t.start.x.max(t.end.x) == 104_000_000)));
+    engine.save().unwrap();
+    assert_eq!(crate::core::route_critic_tests::drc(&file).get("UnconnectedItems"), Some(&1));
+}

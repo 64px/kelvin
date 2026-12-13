@@ -337,7 +337,7 @@ pub(super) fn prepare(
     };
     let (base, prepared) = planes::prepare(source, inputs, job).map_err(CommandError::Refused)?;
     let repair = scope.as_ref().filter(|scope| !scope.ripped.is_empty()).map(|scope| (scope, board));
-    let mut plan = Plan::read_with_cuts(&base, file, args, repair)?;
+    let mut plan = Plan::read_with_cuts(&base, file, args, repair, intent.as_deref())?;
     plan.prepared = prepared;
     plan.set_intent(&base, intent);
     if let Some(scope) = scope {
