@@ -17,8 +17,9 @@ use crate::geom::box2::Box2I;
 use crate::kiid::Kiid;
 use crate::pcb::board::Board;
 use crate::pcb::board_connected_item::ItemRef;
-use crate::pcb::connectivity::ConnectivityData;
+use crate::pcb::connectivity::{ConnectivityData, UnconnectedEdge};
 use crate::pcb::item_bbox::{footprint_bbox, track_bbox};
+use crate::pcb::track::BoardTrack;
 use crate::router::pns_kicad_iface::BoardChange;
 
 #[derive(Clone)]
@@ -157,6 +158,43 @@ impl Scope {
         }))
     }
 
+    fn cut_edges(&self, before: &Board, after: &Board) -> Vec<UnconnectedEdge> {
+        let removed: HashSet<_> = self.ripped.iter().copied().collect();
+        let mut cuts = HashSet::new();
+        for item in before.tracks.iter().filter(|item| removed.contains(&item.uuid())) {
+            if let BoardTrack::Track(t) = item {
+                for point in [t.start, t.end] {
+                    cuts.insert((t.net, t.layer, point));
+                }
+            }
+        }
+        let mut ends = std::collections::BTreeMap::<_, Vec<_>>::new();
+        for (index, item) in after.tracks.iter().enumerate() {
+            if let BoardTrack::Track(t) = item {
+                for point in [t.start, t.end] {
+                    if cuts.remove(&(t.net, t.layer, point)) {
+                        ends.entry(t.net).or_default().push((ItemRef::Track(index as u32), point));
+                    }
+                }
+            }
+        }
+        ends.into_iter()
+            .filter_map(|(net, ends)| {
+                let [(source, source_pos), (target, target_pos)] = ends.as_slice() else {
+                    return None;
+                };
+                (source != target && source_pos != target_pos).then_some(UnconnectedEdge {
+                    net,
+                    source: *source,
+                    target: *target,
+                    source_pos: *source_pos,
+                    target_pos: *target_pos,
+                    visible: true,
+                })
+            })
+            .collect()
+    }
+
     pub(super) fn report(&self) -> Value {
         let r = self.region;
         json!({"region":[r.left(),r.top(),r.right(),r.bottom()],"ripped":self.ripped.len(),"kept_in_region":self.kept,
@@ -235,7 +273,12 @@ pub(super) fn prepare(
         board
     };
     let (base, prepared) = planes::prepare(source, inputs, job);
-    let mut plan = Plan::read(&base, file, args)?;
+    let cuts = scope
+        .as_ref()
+        .filter(|scope| scope.conflicts_only && !scope.ripped.is_empty())
+        .map(|scope| scope.cut_edges(board, &base))
+        .unwrap_or_default();
+    let mut plan = Plan::read_with_cuts(&base, file, args, cuts)?;
     plan.prepared = prepared;
     plan.set_intent(&base, intent);
     if let Some(scope) = scope {

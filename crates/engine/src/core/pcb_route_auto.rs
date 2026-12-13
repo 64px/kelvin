@@ -538,7 +538,12 @@ impl Plan {
         &self.map.planes
     }
 
+    #[cfg(test)]
     pub(super) fn read(board: &Board, file: &std::path::Path, args: &Args) -> Result<Plan, CommandError> {
+        Self::read_with_cuts(board, file, args, Vec::new())
+    }
+
+    pub(super) fn read_with_cuts(board: &Board, file: &std::path::Path, args: &Args, cuts: Vec<crate::pcb::connectivity::UnconnectedEdge>) -> Result<Plan, CommandError> {
         let nets = args.opt_texts("nets").map(|_| super::pcb_route_protect::nets(board, args, "nets")).transpose()?;
         let protect = super::pcb_route_protect::Protect::read(board, args)?;
         let items = selected_items(board, args.opt_ids("items").unwrap_or(&[]))?;
@@ -549,6 +554,11 @@ impl Plan {
         };
         let mut edges = ConnectivityData::build(&mut board.clone()).unconnected_edges();
         planes::isolated_pad_edges(board, &mut edges);
+        for cut in cuts {
+            if !edges.iter().any(|edge| edge.net == cut.net) {
+                edges.push(cut);
+            }
+        }
         let connections = connections(board, &edges, &nets, &items);
         let skipped = skipped(board, &edges, &nets, &items);
         let middle = search_layers(board);
