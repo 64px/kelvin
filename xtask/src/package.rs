@@ -223,28 +223,65 @@ fn query(folder: &Path, scratch: &Path, calls: &[(&str, Value)]) -> Result<Vec<V
     let mut command = Command::new(program_folder(folder).join(program_name("kelvin")));
     command.args(["mcp", "--full-tools"]).env_clear().envs(["SystemRoot", "SYSTEMROOT", "WINDIR"].iter().filter_map(|name| env::var_os(name).map(|value| (*name, value))));
     command.env("HOME", scratch).env("USERPROFILE", scratch).env("APPDATA", scratch).env("LOCALAPPDATA", scratch).env("TMP", scratch).env("TEMP", scratch).env("XDG_CONFIG_HOME", scratch);
-    let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|error| format!("start kelvin: {error}"))?;
-    let mut input = child.stdin.take().ok_or("no stdin")?;
-    writeln!(input, "{}", json!({"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {"protocolVersion": "2025-03-26"}})).map_err(|e| e.to_string())?;
-    for (index, (name, arguments)) in calls.iter().enumerate() {
-        let request = json!({"jsonrpc": "2.0", "id": index + 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}});
-        writeln!(input, "{request}").map_err(|e| e.to_string())?;
+    if calls.iter().any(|(name, _)| matches!(*name, "sim_ngspice" | "sim_run")) {
+        command.args(["--level", "all"]);
     }
-    drop(input);
-    let mut answers = Vec::new();
-    for line in BufReader::new(child.stdout.take().ok_or("no stdout")?).lines() {
+    let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|error| format!("start kelvin: {error}"))?;
+    let input = child.stdin.take().ok_or("no stdin")?;
+    let output = BufReader::new(child.stdout.take().ok_or("no stdout")?);
+    let result = replies(input, output, calls);
+    let status = child.wait().map_err(|error| format!("wait for kelvin: {error}"))?;
+    if !status.success() {
+        return Err(format!("kelvin mcp exited with {status}"));
+    }
+    result
+}
+
+fn replies(mut input: impl Write, output: impl BufRead, calls: &[(&str, Value)]) -> Result<Vec<Value>, String> {
+    writeln!(input, "{}", json!({"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {"protocolVersion": "2025-03-26"}})).map_err(|e| e.to_string())?;
+    let mut input = (!calls.is_empty()).then_some(input);
+    let mut answers = Vec::with_capacity(calls.len());
+    let mut expected = 0;
+    for line in output.lines() {
         let value: Value = serde_json::from_str(&line.map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-        if value["id"].as_u64().is_some_and(|id| id > 0) {
+        if value.get("id").is_none() && value["method"].is_string() {
+            continue;
+        }
+        let id = value["id"].as_u64().and_then(|id| usize::try_from(id).ok()).filter(|id| *id <= calls.len())
+            .ok_or_else(|| format!("unexpected reply id: {}", value["id"]))?;
+        let name = if id == 0 { "initialize" } else { calls[id - 1].0 };
+        if id != expected {
+            return Err(format!("expected reply {expected}, got {id} for {name}"));
+        }
+        if value.get("error").is_some() || !value["result"].is_object() || (value["result"]["isError"] == true && name != "sim_run") {
+            return Err(format!("{name} failed: {value}"));
+        }
+        if id != 0 && value["result"]["content"][0]["text"].as_str().is_none_or(str::is_empty) {
+            return Err(format!("{name} returned no text"));
+        }
+        if id != 0 {
             answers.push(value);
         }
+        expected += 1;
+        if let Some((name, arguments)) = calls.get(id) {
+            let request = json!({"jsonrpc": "2.0", "id": id + 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}});
+            writeln!(input.as_mut().ok_or("unexpected reply after last request")?, "{request}").map_err(|e| e.to_string())?;
+            if id + 1 == calls.len() {
+                input = None;
+            }
+        }
     }
-    let _ = child.wait();
+    if expected <= calls.len() {
+        return Err(format!("missing reply {expected}"));
+    }
     Ok(answers)
 }
 
-#[cfg(not(windows))]
-fn bom_script_run(_: &Path, _: &Path) -> Result<String, String> {
-    Ok("not run: the package check of the script is Windows only".into())
+fn packaged_ngspice(folder: &Path, text: &str) -> bool {
+    let Ok(result) = serde_json::from_str::<Value>(text) else { return false };
+    let Some(path) = result["path"].as_str() else { return false };
+    let (Ok(root), Ok(library)) = (folder.canonicalize(), Path::new(path).canonicalize()) else { return false };
+    result["found"] == true && library.is_file() && library.starts_with(program_folder(&root))
 }
 
 #[cfg(windows)]
@@ -413,11 +450,7 @@ fn demos_run(folder: &Path, scratch: &Path) -> Result<String, String> {
     }
     let copy = scratch.join("pic_programmer");
     copy_tree(&demos.join("pic_programmer"), &copy).map_err(io("copy the packaged PIC programmer"))?;
-    let answers = query(folder, scratch, &[("open", json!({"path": copy.join("pic_programmer.kicad_pro")}))])?;
-    let [answer] = answers.as_slice() else { return Err("expected one answer to open".into()) };
-    if !answer["result"].is_object() || answer["result"]["isError"].as_bool() == Some(true) {
-        return Err(format!("open pic_programmer: {answer}"));
-    }
+    query(folder, scratch, &[("open", json!({"path": copy.join("pic_programmer.kicad_pro")}))])?;
     Ok("both demo boards found, packaged pic_programmer opened".into())
 }
 
@@ -466,6 +499,7 @@ pub fn check(folder: &str, archives: Option<&str>) -> ExitCode {
         ("sim_run", json!({})),
     ];
     let answers = query(&folder, &scratch, &calls);
+    #[cfg(windows)]
     let bom = bom_script_run(&folder, &scratch);
     let demos = demos_run(&folder, &scratch);
     let models = model_export_run(&folder, &scratch);
@@ -487,14 +521,24 @@ pub fn check(folder: &str, archives: Option<&str>) -> ExitCode {
             }
         }
     }
-    for ((name, _), answer) in calls.iter().zip(&answers).skip(1) {
+    for ((name, _), answer) in calls.iter().zip(&answers) {
         let text = answer["result"]["content"][0]["text"].as_str().unwrap_or("");
-        let inside = text.replace('\\', "/").replace("//", "/").contains(&folder.to_string_lossy().replace('\\', "/"));
-        let error = answer["error"].is_object() || answer["result"]["isError"].as_bool().unwrap_or(false);
-        let verdict = if error { "failed" } else if *name == "sim_run" { "ran" } else if *name == "sim_ngspice" { if inside { "found in the package" } else { "not in the package" } } else if inside { "libraries in the package" } else { "libraries not in the package" };
+        let error = answer["result"]["isError"] == true;
+        let (verdict, ok) = match *name {
+            "open" => ("opened", true),
+            "sim_run" if error => ("failed", false),
+            "sim_run" => ("ran", true),
+            "sim_ngspice" if packaged_ngspice(&folder, text) => ("found in the package", true),
+            "sim_ngspice" => ("not in the package", cfg!(target_os = "linux")),
+            _ if text.replace('\\', "/").replace("//", "/").contains(&folder.to_string_lossy().replace('\\', "/")) => ("libraries in the package", true),
+            _ => ("libraries not in the package", false),
+        };
         println!("{name}: {verdict} ({} bytes){}", text.len(), if error { format!(": {answer}") } else { String::new() });
-        failed |= error || (*name != "sim_ngspice" && *name != "sim_run" && !inside);
+        failed |= !ok;
     }
+    #[cfg(not(windows))]
+    println!("bom script: skipped (Windows only)");
+    #[cfg(windows)]
     match bom {
         Ok(text) => println!("bom script: ran with the python runtime of the package ({text})"),
         Err(message) => {
@@ -509,9 +553,26 @@ pub fn check(folder: &str, archives: Option<&str>) -> ExitCode {
             failed = true;
         }
     }
-    if answers.len() != calls.len() {
-        println!("package-check: {} of {} answers", answers.len(), calls.len());
-        failed = true;
-    }
     if failed { ExitCode::FAILURE } else { ExitCode::SUCCESS }
+}
+
+#[cfg(test)]
+#[test]
+fn package_replies_follow_request_ids_and_reject_missing_duplicate_or_failed_opens() {
+    let calls = [("open", Value::Null), ("library_list", Value::Null)];
+    let init = json!({"id": 0, "result": {"protocolVersion": "2025-03-26"}});
+    let open = json!({"id": 1, "result": {"content": [{"text": "rectifier"}]}});
+    let list = json!({"id": 2, "result": {"content": [{"text": "Device"}]}});
+    let read = |lines: String| replies(Vec::new(), lines.as_bytes(), &calls);
+    assert_eq!(read(format!("{init}\n{open}\n{list}")).unwrap(), [open.clone(), list.clone()]);
+    for bad in [
+        format!("{init}\n{list}\n{open}"),
+        format!("{init}\n{open}"),
+        format!("{init}\n{open}\n{open}\n{list}"),
+        format!("{init}\n{open}\n{list}\n{list}"),
+        format!("{init}\n{}\n{list}", json!({"id": 1, "error": {"code": -32602}})),
+        format!("{init}\n{}\n{list}", json!({"id": 1, "result": {"isError": true, "content": [{"text": "missing board"}]}})),
+    ] {
+        assert!(read(bad).is_err());
+    }
 }
