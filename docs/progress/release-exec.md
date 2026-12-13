@@ -2,6 +2,17 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 01:12 UTC · Windows integration hold
+
+106 of 165 packages merged. The detached base at `d9c20b894` has O2a, A9d and A7d under test on seat-app1. Preserve this checkout. The shared inbox lives at `~/kelvin-build/release-exec/inbox`. For the latest messages run its `show root` command.
+
+- Windows tree `edbfc1a8d` compiled with all targets. The import replay went from 4,910 changed pixels to zero, all eight sheet paths matched, and two ordinary imports still differed. All eight import scenes passed. A failed simulator exit with a complete output file was refused. All 20 real seeds and both attached jobs passed.
+- The workspace run reached 3,392 passes, 183 ignored and one CLI assertion failure across completed binaries. The app process also stopped with Windows heap corruption before reporting its totals. All 32 tests around that failure passed twice on the same executable. The cause remains open. The network guard recorded zero attempts. Preserve the original logs in `~/kelvin-build/release-exec/o2a-1213/root-65821dd18`.
+- Candidate `d9c20b894` updates the obsolete CLI assertion and describes save approvals. It settles the actual board comparison before the stale run screenshot. The first attempt captured the checking message instead of one board update. The frame scan counts the headless benchmark file read and the join after the worker has finished. Check `o2a-1213/retry.log` and `root-retry-ac94a0e12` for the new results.
+- U-2 handed off `25eef41c2` with 240 matrix renders. The two failed 3D progress comparisons each differ at the same 6,707 pixels on Intel UHD 770. Evidence is in `release-exec/studio`. Keep `e334f1bcd` out of the release. It switches adapters. U-3 batch 2 at `5fb6232af` passed ten retests. U-3 is integrating the remaining editor screens on app2.
+- Resume O-L for G6 and sample file safety after the app1 handoff. T-C follows with the overwrite, setup and editing checks. Eng goes to root after R-1. Sonde, pic and StickHub have six scoped movement and rotation baselines. These allow the S10b comparison only. X1 and stage sign-off remain open.
+- Follow-up work on `t3/integrate-independent-cards` reached `87a310f38`. Twelve independent cards passed. Card 08 needs an idle timing run. Loaded no-op p95 was 5.295 ms against 5 ms. Keep the follow-up work separate from v02.
+
 ## 2026-12-13 00:23 UTC · Integration checks pending
 
 106 of 165 packages merged on `v02`. The detached base checkout at `cacee8e5b` combines O2a, the import replay correction, A9d and A7d. Keep these out of the count until the combined checks pass. Run `~/kelvin-build/release-exec/o2a-1213/proof.sh` through pc-sh on base once the next reserved seat opens. Preserve its printed scratch path. Recheck the resulting import pair and the review cards by eye. The script needs Windows, the standalone simulator, the stock reference projects and the private KiCad settings.
