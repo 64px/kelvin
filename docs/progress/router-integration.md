@@ -96,3 +96,10 @@ Windows snapshot 856163ab9, optimized binary ce919c46c. Two runs each on Pic and
 The runs still detected four cuts before repair on Pic and three on Sonde. This evidence covers recovery. The separate prevention measurement remains open. See pc-pic-bridge.log, pc-bridge-debug.log, pc-bridge2.log and route/bridge/boards-v2.jsonl.
 
 The all-target workspace check and 11 source checks passed on the same code. See pc-bridge-merge.log. The original implementation failed the two-barrier test and both synthetic side cases passed with the fix.
+
+## 13 December, power junctions and experiments
+
+- 0add0706f removes the last acute junction in both power-only samples. The two clean StickHub repeats produced 4a08e2dd7f193b85. One-Air-Max produced 6f27dc6ba5582629 twice. The board files matched within each pair. See route/acute-clean.jsonl and the R1-S9a record.
+- The second bus candidate corrected 171 development mismatches and added 23. Nine more predictions changed between wrong roles. Synthetic mismatches stayed at ten. No false hard constraints on either set. The development accuracy gate failed. The candidate remains outside v02. See route/intent2/.
+- VME Byte0 remained at 5/9 with the experimental retry and depth cost. DQ6 reached 29.900 mm. DQ7 was still 31.709 mm against a 30.500 mm maximum. See route/depth-check-239a0f5e5/. The release still uses its original order.
+- A single matched StickHub search-cache trial reduced search from 202.098 to 196.751 s and elapsed time from 369.224 to 356.138 s. Same board hash, 173,995,291 expansions, 103/128 connections and identical KiCad and quality results. Shared machine, no speed verdict or release change. See route/bias-profile.jsonl.

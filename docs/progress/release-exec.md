@@ -2,6 +2,12 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 10:54 UTC · Power junctions
+
+149/165 verified. All 13 partial router packages are in v02. L2, L3 and conditional A9b remain separate. Cards 01 to 13 and the retained launch fixes are integrated. The single paid benchmark still needs explicit approval after integration.
+
+0add0706f removed both power sample retraces without losing a connection. The 1.8 V rail width test is separate. See [router evidence](router-integration.md) for the clean repeats and three experiments kept out of the release. Opus 5.5 Medium with Fast off now handles implementation. Work continues through the local release-exec inbox. Keep the PC seats for verification only.
+
 ## 2026-12-13 10:34 UTC · PIC closes all 86 connections
 
 149/165 verified. The 13 partial router packages still have open targets. L2, L3 and conditional A9b are separate. All retained additional work through cards 20 and 21 is integrated. Card 22 uses L2 and L3.
@@ -807,5 +813,5 @@ The table distinguishes work still to start (`todo`), work under verification (`
 | R1-X1 | R-2 | Sonnet | S | 9 | partial | Router 13 Dec | done/R1-X1.md. Keep production placement. Pair-only trial deferred to stage C. Quiet controls pending. |
 | R1-S5a | R-2 | Sonnet | L | 10 | partial | Router 13 Dec | done/R1-S5a.md. Sonde 48/48 and PIC 86/86 twice. Prevention rate pending. |
 | R1-S5b | R-2 | Ember | M | 11 | partial | Router 13 Dec | done/R1-S5b.md. Ten StickHub supply paths. Width and comparable loop targets remain. |
-| R1-S9a | R-2 | Sonnet | L | 11 | partial | Router 13 Dec | done/R1-S9a.md. Track cleanup and via bridges. Acute junctions remain. |
+| R1-S9a | R-2 | Sonnet | L | 11 | partial | Router 13 Dec | done/R1-S9a.md. Both power rows have zero acute junctions. Whole-board geometry pending. |
 | R1-S9b | R-2 | Ember | M | 12 | partial | Router 13 Dec | done/R1-S9b.md. Clearance and via checks. Measured silk conflicts remain. |
