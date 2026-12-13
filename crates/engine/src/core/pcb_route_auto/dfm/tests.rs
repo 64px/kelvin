@@ -61,12 +61,13 @@ fn a_bridge_can_lose_both_vias_only_when_the_other_layer_joins_both_ends() {
     let (engine, _) = on_disk(
         "dfm-bridge",
         r#"
-        (segment (start 100 100)(end 102 100)(width 0.2)(layer "F.Cu")(net "A")(uuid "61876543-0000-4000-8000-000000000001"))
+        (segment (start 100 100)(end 102 100)(width 0.25)(layer "F.Cu")(net "A")(uuid "61876543-0000-4000-8000-000000000001"))
         (segment (start 102 100)(end 105 100)(width 0.2)(layer "B.Cu")(net "A")(uuid "61876543-0000-4000-8000-000000000002"))
-        (segment (start 105 100)(end 107 100)(width 0.2)(layer "F.Cu")(net "A")(uuid "61876543-0000-4000-8000-000000000003"))
+        (segment (start 105 100)(end 107 100)(width 0.25)(layer "F.Cu")(net "A")(uuid "61876543-0000-4000-8000-000000000003"))
         (via (at 102 100)(size 0.6)(drill 0.3)(layers "F.Cu" "B.Cu")(net "A")(uuid "61876543-0000-4000-8000-000000000004"))
         (via (at 105 100)(size 0.6)(drill 0.3)(layers "F.Cu" "B.Cu")(net "A")(uuid "61876543-0000-4000-8000-000000000005"))"#,
-        "",
+        r#"(version 1)
+        (rule "front" (layer "F.Cu") (constraint track_width (opt 0.25mm)))"#,
         "{}",
     );
     let board = engine.design().pcb();
@@ -83,6 +84,18 @@ fn a_bridge_can_lose_both_vias_only_when_the_other_layer_joins_both_ends() {
     assert_eq!(vias::bridge(&[*bridge], &holes, &path, &legs), Some(F_CU));
     assert_eq!(vias::bridge(&[*bridge], &holes[..1], &path, &legs), None);
     assert_eq!(vias::bridge(&[*bridge], &holes, &path, &legs[..2]), None);
+    let mut candidate = edit("vias", &[*bridge], &path, F_CU);
+    candidate.remove.extend(holes.iter().map(|via| via.uuid));
+    let inputs = RouterInputs::of(engine.design(), engine.project.as_ref(), None, None);
+    let changes = board.tracks.iter().cloned().map(|item| BoardChange::Add { item, group: None }).collect();
+    let entry = Entry { of: vec![0], changes, narrowed: None };
+    let mut ids = CopperIds::new(board, &entry.changes);
+    let result = trial(board, &inputs, &candidate, &entry, &mut ids, &Job::default());
+    assert_eq!(result.err().as_deref(), Some("explicit track width"));
+    candidate.tracks[0].width = 250_000;
+    let accepted = trial(board, &inputs, &candidate, &entry, &mut ids, &Job::default()).unwrap();
+    assert_eq!(accepted.changes.len(), 3);
+    assert!(accepted.changes.iter().filter_map(written).all(|item| matches!(item, BoardTrack::Track(t) if t.layer == F_CU && t.width == 250_000)));
 }
 
 #[test]
@@ -116,6 +129,19 @@ fn a_shortcut_hitting_another_nets_via_preserves_the_original_chain() {
     let why = trial(board, &inputs, &candidate, &entry, &mut ids, &Job::default()).err().unwrap();
     assert!(["Clearance violation", "Shorting items", "Items shorting two nets"].contains(&why.as_str()), "{why}");
     assert_eq!(crate::pcb::write_board(board), before);
+
+    let mut crossing = board.clone();
+    let foreign = crossing.find_net_by_name("B").unwrap();
+    let obstacle = crossing.tracks.iter_mut().find(|item| item.net() == foreign).unwrap();
+    *obstacle = BoardTrack::Track(Track {
+        start: mm(103, 99),
+        end: mm(103, 101),
+        net: foreign,
+        uuid: obstacle.uuid(),
+        ..tracks[0].clone()
+    });
+    let result = trial(&crossing, &inputs, &candidate, &entry, &mut ids, &Job::default());
+    assert_eq!(result.err().as_deref(), Some("copper changed net"));
 }
 
 #[test]

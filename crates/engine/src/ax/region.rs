@@ -219,7 +219,7 @@ impl Region {
         let mut cut = Vec::new();
         let mut cuts = |bbox: Box2I| {
             if meets(&reach, &bbox) && !reach.iter().any(|rect| rect.contains_box(&bbox)) {
-                cut.push(bbox.inflated_by(max_error));
+                cut.push(bbox.inflated_by(margin.max(max_error)));
             }
         };
         for (index, footprint) in board.footprints.iter().enumerate() {

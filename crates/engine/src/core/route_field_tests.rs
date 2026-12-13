@@ -486,17 +486,20 @@ fn a_track_takes_each_layers_rule_width_after_a_via() {
     let output = engine.apply_batch(&[call("board.autoroute", json!({ "nets": ["A"] }))]).unwrap().output.remove(0);
     assert_eq!(output["routed"], 1, "{output}");
     let wall = engine.design().pcb().find_net_by_name("W").unwrap();
-    let widths: BTreeSet<(bool, i32)> = engine
+    assert!(engine.design().pcb().tracks.iter().any(|item| matches!(item, BoardTrack::Track(t)
+        if t.net == wall && t.layer == F_CU && t.width == 200_000
+            && t.start == V2::new(102_000_000, 90_000_000) && t.end == V2::new(102_000_000, 110_000_000))), "{output}");
+    let widths: BTreeSet<_> = engine
         .design()
         .pcb()
         .tracks
         .iter()
         .filter_map(|track| match track {
-            BoardTrack::Track(track) if track.net != wall => Some((track.layer == F_CU, track.width)),
+            BoardTrack::Track(track) if track.net != wall => Some((track.layer.0, track.width)),
             _ => None,
         })
         .collect();
-    assert_eq!(widths, BTreeSet::from([(true, 250_000), (false, 150_000)]));
+    assert_eq!(widths, BTreeSet::from([(F_CU.0, 250_000), (crate::pcb::layer::B_CU.0, 150_000)]), "{output}");
 }
 
 #[test]
@@ -527,28 +530,26 @@ fn a_track_narrows_inside_a_rule_area_and_nowhere_else() {
 #[ignore = "routes three partial boards from the KiCad corpus"]
 fn a_failure_is_never_reported_without_a_blocker_or_a_stated_reason_for_none() {
     let byte = ["/DDR4-PS.DQ0", "/DDR4-PS.DQ1", "/DDR4-PS.DQ2", "/DDR4-PS.DQ3", "/DDR4-PS.DQ4", "/DDR4-PS.DQ5", "/DDR4-PS.DQ6", "/DDR4-PS.DQ7", "/DDR4-PS.DM0"];
+    let mut evidence = Vec::new();
     for (folder, project, pick) in [
         ("kicad/demos/stickhub", "StickHub.kicad_pro", Ok(12)),
         ("kicad/demos/vme-wren", "vme-wren.kicad_pro", Err(byte.as_slice())),
         ("kicad/demos/openair-max", "One-Air-Max.kicad_pro", Ok(48)),
     ] {
         let result = run(folder, project, pick, json!({"shove":false,"max_seconds":60}));
-        println!("{}", json!({"identity":{"row":project},"kelvin":result.output}));
-        let mut kinds = BTreeMap::new();
-        let mut fixed = 0;
+        let mut count = 0;
         for row in ["failed","skipped","not_tried"].iter().flat_map(|&key| result.output[key].as_array().unwrap()) {
             let kind = row["kind"].as_str().unwrap();
-            *kinds.entry(kind).or_insert(0usize) += 1;
+            count += 1;
+            assert!(!kind.is_empty(), "{row}");
             assert!(["blocker","blocker_reason"].iter().any(|&key| row[key].as_str().is_some_and(|s| !s.is_empty())), "{row}");
-            assert!(row["fix"].is_string() || row["fix_reason"].is_string(), "{row}");
+            assert!(["fix","fix_reason"].iter().any(|&key| row[key].as_str().is_some_and(|s| !s.is_empty())), "{row}");
             if kind == "blocked_channel" {
                 assert!(row["gap_um"].is_i64() && row["need_um"].is_i64(), "{row}");
             }
-            fixed += usize::from(row["fix"].is_string());
-            println!("{project} {row}");
         }
-        let count = kinds.values().sum::<usize>();
-        println!("{project} {kinds:?} fixes {fixed}/{count}");
         assert!(count > 0, "no open rows on {project}");
+        evidence.push(json!({"identity":{"row":project},"kelvin":result.output}));
     }
+    crate::test_ref::route_evidence("partial", &evidence);
 }

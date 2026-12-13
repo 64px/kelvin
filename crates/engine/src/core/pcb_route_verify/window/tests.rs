@@ -1,4 +1,3 @@
-use std::collections::BTreeSet;
 use std::time::Instant;
 
 use crate::core::Engine;
@@ -36,18 +35,28 @@ fn a_window_never_answers_clean_for_a_whole_board_code() {
     let checked = window.check_window(Box2I::from_size(V2::new(0, 0), V2::new(5_000_000, 5_000_000)), board.enabled_layers, &codes, &job);
     assert_eq!(checked.undecided, codes);
     assert!(checked.violations.is_empty());
+    let found = window.check_edit(Box2I::from_size(V2::new(0, 0), V2::new(5_000_000, 5_000_000)), &codes, &job);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].code, DrcCode::LengthOutOfRange);
+    assert_eq!(found[0].items, whole[0].items);
 }
 
-fn keys(issues: &[Violation], rect: Box2I) -> BTreeSet<(DrcCode, i32, i32, Vec<Kiid>)> {
-    issues
+fn keys(issues: &[Violation], rect: Box2I) -> Vec<(DrcCode, Option<i32>, i32, i32, Vec<Kiid>)> {
+    let mut keys: Vec<_> = issues
         .iter()
         .filter(|v| rect.contains(v.position))
         .map(|v| {
             let mut ids = v.items.clone();
             ids.sort_unstable();
-            (v.code, v.position.x, v.position.y, ids)
+            let layer = match v.layer {
+                MarkerLayer::Board(layer) => Some(layer.0),
+                MarkerLayer::DrawingSheet => None,
+            };
+            (v.code, layer, v.position.x, v.position.y, ids)
         })
-        .collect()
+        .collect();
+    keys.sort_unstable();
+    keys
 }
 
 fn plant(board: &mut Board, at: V2) {
@@ -78,6 +87,8 @@ fn a_window_check_equals_the_full_check_inside_the_window() {
         seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
         ((seed >> 32) % bound.max(1) as u64) as i32
     };
+    let mut comparisons = 0;
+    let mut costs = Vec::new();
     for demo in ["pic_programmer/pic_programmer", "sonde xilinx/sonde xilinx", "stickhub/StickHub", "openair-max/One-Air-Max"] {
         let file = crate::test_ref::reference(&format!("kicad/demos/{demo}.kicad_pcb"));
         let engine = Engine::open(&file).unwrap();
@@ -87,7 +98,7 @@ fn a_window_check_equals_the_full_check_inside_the_window() {
         let at = extent.centre();
         plant(&mut board, at);
         let job = Job::default();
-        let codes: Vec<_> = super::super::PLACEMENT.into_iter().chain(super::super::SIZES).collect();
+        let codes: Vec<_> = super::super::PLACEMENT.into_iter().chain(super::super::SIZES).filter(|code| local_code(*code)).collect();
         let filled: Vec<_> = board.zones.iter().enumerate().filter(|(_, z)| z.is_filled).map(|(i, _)| i as u32).collect();
         let whole = violations(&file, inputs.project_file(), inputs.rules(), board.clone(), Some(&codes), &filled, &job);
         let planted = &board.tracks[board.tracks.len() - 24..];
@@ -107,21 +118,27 @@ fn a_window_check_equals_the_full_check_inside_the_window() {
             let local = window.check_window(rect, board.enabled_layers, &codes, &job);
             assert!(local.undecided.is_empty(), "{demo} {:?}", local.undecided);
             assert_eq!(keys(&whole, rect), keys(&local.violations, rect), "{demo} window {i}");
+            comparisons += 1;
         }
         if demo.starts_with("openair") {
-            let mut costs = Vec::new();
             for _ in 0..50 {
                 let side = 10_000_000;
                 let pos = V2::new(extent.left() + draw(extent.width() as i32 - side), extent.top() + draw(extent.height() as i32 - side));
                 let rect = Box2I::from_size(pos, V2::new(side, side));
                 let start = Instant::now();
-                let local = window.check_window(rect, board.enabled_layers, &codes, &job);
+                let local = Window::new(&board, &inputs).check_window(rect, board.enabled_layers, &codes, &job);
                 costs.push(start.elapsed());
+                assert!(local.undecided.is_empty(), "{demo} {:?}", local.undecided);
                 assert_eq!(keys(&whole, rect), keys(&local.violations, rect));
             }
-            costs.sort_unstable();
-            eprintln!("window.ms_p95 = {:.2}", costs[47].as_secs_f64() * 1000.0);
         }
-        eprintln!("{demo} 50/50 equal");
     }
+    assert_eq!(comparisons, 200);
+    assert_eq!(costs.len(), 50);
+    costs.sort_unstable();
+    crate::test_ref::route_evidence("window", &[json!({
+        "identity":{"row":"window","quiet":false},
+        "window":{"equal_full":comparisons as f64 / 200.0,"comparisons":comparisons,
+                  "ms_p95":costs[47].as_secs_f64() * 1000.0,"samples":costs.len(),"side_mm":10,"board":"onair"}
+    })]);
 }

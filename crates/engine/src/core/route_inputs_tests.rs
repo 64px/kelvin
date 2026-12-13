@@ -276,7 +276,7 @@ fn a_channel_that_is_44_micrometres_too_narrow_is_reported_with_its_gap_and_a_fi
     let after = route("diag-after", width);
     assert_eq!(after["routed"], 1, "{after}");
     assert_eq!(after["failed"], json!([]));
-    println!("{}", json!({"identity":{"row":"diag"},"diag":{"fix_true":1}}));
+    crate::test_ref::route_evidence("diag", &[json!({"identity":{"row":"diag"},"diag":{"fix_true":after["routed"]}})]);
 }
 
 #[test]

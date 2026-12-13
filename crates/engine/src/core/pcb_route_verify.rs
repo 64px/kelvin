@@ -2,6 +2,7 @@ pub(super) mod window;
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Instant;
 
 use serde::Serialize;
@@ -12,6 +13,7 @@ use crate::libeval::units::EdaUnits;
 use crate::pcb::board::Board;
 use crate::pcb::board_bbox::zone_bbox;
 use crate::pcb::connectivity::ConnectivityData;
+use crate::pcb::drc::cache::RunCaches;
 use crate::pcb::drc::code::DrcCode;
 use crate::pcb::drc::dp_suffix::match_dp_suffix;
 use crate::pcb::drc::job::DrcBoard;
@@ -83,18 +85,25 @@ pub(super) fn violations(file: &Path, project: Option<&ProjectFile>, rules: Opti
     if codes.is_none_or(|codes| codes.contains(&DrcCode::StarvedThermal)) {
         drc.finish_connectivity();
     }
+    let fills_are_stale = drc.board.zones.iter().enumerate().map(|(index, zone)| !zone.is_rule_area && !filled.contains(&(index as u32))).collect();
+    run_violations(drc, rules, codes, fills_are_stale, None, job)
+}
+
+fn run_violations(mut drc: DrcBoard, rules: Option<&RulesText>, codes: Option<&[DrcCode]>, hidden: Vec<bool>, caches: Option<Arc<RunCaches>>, job: &Job) -> Vec<Violation> {
     for code in DrcCode::ALL {
         if codes.is_some_and(|codes| !codes.contains(&code)) {
             drc.design.set_severity(code, Severity::Ignore);
         }
     }
-    let fills_are_stale = drc.board.zones.iter().enumerate().map(|(index, zone)| !zone.is_rule_area && !filled.contains(&(index as u32))).collect();
     let mut expr = drc.expr_board();
-    expr.hide_zones(fills_are_stale);
+    expr.hide_zones(hidden);
     let mut checker = match rules {
         Some(rules) => drc.engine_with_rules(&expr, rules.text.as_deref(), &rules.name),
         None => drc.engine(&expr),
     };
+    if let Some(caches) = caches {
+        checker.share_run_caches(caches);
+    }
     checker.report_every_error();
     checker.skip_ignored_providers();
     let options = RunOptions { units: EdaUnits::Mm, report_all_track_errors: true, test_footprints: false };
@@ -583,11 +592,7 @@ fn breaches_of(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &[En
     let codes: Vec<DrcCode> = PLACEMENT.iter().chain(&PAIRED).chain(&SIZES).copied().collect();
     let start = Instant::now();
     let board = board_with(base_board, log);
-    let found = if let Some(scope) = &plan.repair {
-        window::Window::new(&board, inputs).check_window(scope.region,board.enabled_layers,&codes,job).violations
-    } else {
-        violations(file, project, rules, board, Some(&codes), &[], job)
-    };
+    let found = violations(file, project, rules, board, Some(&codes), &[], job);
     fills.timing.violations_s += start.elapsed().as_secs_f64();
     if job.stop() != Stop::Run {
         return Some(Vec::new());

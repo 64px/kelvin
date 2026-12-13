@@ -90,8 +90,8 @@ pub(in crate::core::pcb_route_auto) fn drop_to_plane(
         let window = Window::new(&candidate, worlds.inputs);
         let rect = Box2I::by_corners(from, at).inflated_by(width.max(diameter));
         let codes: Vec<_> = PLACEMENT.into_iter().chain(SIZES).collect();
-        let check = window.check_window(rect, board.enabled_layers, &codes, worlds.job);
-        if check.violations.iter().any(|v| changes.iter().filter_map(written).any(|track| v.items.contains(&track.uuid()))) {
+        let check = window.check_edit(rect, &codes, worlds.job);
+        if check.iter().any(|v| changes.iter().filter_map(written).any(|track| v.items.contains(&track.uuid()))) {
             reason = "the stub or via fails the local design rules";
             continue;
         }

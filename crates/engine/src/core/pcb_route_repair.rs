@@ -73,9 +73,8 @@ impl Scope {
         let halo = ((region.width() as f64).hypot(region.height() as f64) / 2.).round() as i32;
         region.inflate_by(halo.max(3_000_000));
         let window = Instant::now();
-        let findings = Window::new(board, inputs).check_window(region, board.enabled_layers, &PLACEMENT, job);
+        let findings = Window::new(board, inputs).check_edit(region, &PLACEMENT, job);
         let conflicts: HashSet<_> = findings
-            .violations
             .iter()
             .filter(|v| v.items.iter().any(|id| items.contains(id)))
             .flat_map(|v| v.items.iter().copied())

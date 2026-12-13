@@ -32,3 +32,15 @@ pub fn copy_dir(from: &Path, to: &Path) {
         }
     }
 }
+
+pub fn route_evidence(name: &str, rows: &[serde_json::Value]) {
+    use std::io::Write;
+
+    if let Some(dir) = std::env::var_os("KELVIN_ROUTE_EVIDENCE") {
+        let path = PathBuf::from(dir).join(format!("{name}.jsonl"));
+        let mut file = std::fs::File::create_new(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        for row in rows {
+            writeln!(file, "{row}").unwrap();
+        }
+    }
+}

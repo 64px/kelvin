@@ -250,11 +250,8 @@ fn trial(board: &Board, inputs: &RouterInputs, edit: &Edit, entry: &Entry, ids: 
         return Err("acute junction".into());
     }
     let codes: Vec<_> = PLACEMENT.into_iter().chain(SIZES).collect();
-    let result = Window::new(&after, inputs).check_window(area.inflated_by(2_000_000), after.enabled_layers, &codes, job);
-    if !result.undecided.is_empty() {
-        return Err("local check cannot decide these rules".into());
-    }
-    if let Some(v) = result.violations.iter().find(|v| v.items.iter().any(|id| added.contains(id))) {
+    let result = Window::for_edit(&after, inputs, Some(&added))?.check_edit(area, &codes, job);
+    if let Some(v) = result.iter().find(|v| v.items.iter().any(|id| added.contains(id))) {
         return Err(v.code.title().to_string());
     }
     Ok(changed)

@@ -196,8 +196,8 @@ pub(super) fn finish(
     if !touched.is_empty() && !job.cancelled() {
         let board = board_with(base, &trial);
         let codes: Vec<_> = PLACEMENT.into_iter().chain(SIZES).collect();
-        let checked = Window::new(&board, inputs).check_window(area.inflated_by(2_000_000), board.enabled_layers, &codes, job);
-        if !checked.violations.iter().any(|v| v.items.iter().any(|id| touched.contains(id)))
+        let checked = Window::new(&board, inputs).check_edit(area, &codes, job);
+        if !checked.iter().any(|v| v.items.iter().any(|id| touched.contains(id)))
             && !job.cancelled()
             && is_clean(plan, base, inputs, &trial, fills, job)
         {
