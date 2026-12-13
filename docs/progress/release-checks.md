@@ -13,7 +13,7 @@ Windows logs are in `~/kelvin-build/release-exec/studio/`. The first batch used 
 | G4 | Open. Board and schematic saves matched. The project key order, six unavailable KiCad DRC reports and a known ERC difference are listed below. The affected fabrication comparisons passed on retest. Of the three original generated differences, two concern preserving Latin-1 text. All 28 large-board boundary checks now agree. The independent comparison finished on the earlier build. See the raw counts and retests below. |
 | G5 | The two printer entries now reflect the working picker. Six hardware entries remain for L2 row 27. The parity scan returned zero on the Windows comparison seat. |
 | G6 | The Linux archive passed the scripted checks with the documented simulator exception. Windows passed the scripted checks. Both archives predate the zoom fix. The MacBook lacks the required space. Once all three archives exist, use `package-check FOLDER --archives DIR` to verify their SHA-256 values against the notes. |
-| G7 | Open. The full rerun produced 1,276 of 1,279 pictures including the baseline. No reported duplicate or stale alias. Two access violations and one timeout remain unresolved. All three scenes passed three focused repeats apiece. |
+| G7 | Passed the full Windows rerun on 91bda2770. All 1,279 pictures including the baseline, zero problems. The two earlier access violations and one timeout are still unexplained. |
 | G8 | 46 pictures inspected and the affected scenes retested. Human review and keyboard pass pending |
 | G9 | Desktop smoke reports on three platforms |
 | G10 | One approved agent campaign |
@@ -68,6 +68,14 @@ The first pass with fixtures in scenes-contract.mL8I8D rendered all 1,278 scenes
 The cancellation scene now uses an autosave seeded in a disposable copy, starts with no open project and supplies the demo cards only after cancelling returns to Welcome. The first attempt retained the fixture engine and failed. The corrected picture in scenes-return.UPzIiy matched welcome-first-run byte for byte. Inspected both, including the two demo previews. Removing the three file operations lowered the autosave file access budget from eight to five. The first theme scan rejected the stale budget. After lowering it the scan reported zero problems, four scene tests passed and the active network guard recorded zero attempts in scene-budget.JIfYFV.
 
 The 17:25 UTC run in scenes-return.UPzIiy used the app from snapshot 0d41d2990. The output had no unexpected duplicate pairs among the pictures produced. On the RTX 4070 Ti with DX12, parts-imported-footprint timed out after 180 seconds. checks-power-flag-added and board-setup-error exited with Windows access violation 0xC0000005 before writing a PNG. The active network guard recorded zero attempts. All three scenes rendered with the baseline in three isolated runs each in g7-repro.QAHHB9, using the same executable (SHA-256 starts f31b8f3c). These repeats cannot establish a clean full pass. The old xtask binary embeds the old file budget. Both scene-budget.JIfYFV and ore-export.zzBTtX passed the rebuilt theme check.
+
+The repeat in g7-merged.0Sz7AO ran from 18:45 to 19:54 UTC. Snapshot b7d80dd0e has the same source as 91bda2770. On the same GPU and backend, scene-honesty returned 0 with 1,279 pictures including the baseline and no problems. The allowance file did not change. The local log stopped mid-run. The Windows exits file, full.log, clean checkout and app hash 091a1a9029bc confirm the result. The network check in the original scratch directory found zero attempts with the guard active.
+
+A diagnostic build in crash-watch.OYXeH3 ran 180 fresh processes each for the three scenes above, draw-via-nets and preferences. All 900 wrote both outputs and exited successfully. Each scene produced one PNG hash across all runs. The exception handler was confined to the test build. No faulting stack was captured. This result covers automated rendering on one Windows PC. Desktop stability remains unverified.
+
+A separate debugger run (native-watch.Mjl5fE) used the unchanged app from the full pass. It completed 36 launches across seven scenes without an access violation. Debugging raised individual times from about three seconds to as much as 55 seconds. I stopped the run early and excluded both interrupted launches. Its network check ran against the new empty scratch folder and failed for lack of a self-test. The gate result above uses the original folder. In capture-control.1PK2B3 a separate test process raised 0xC0000005 deliberately. The debugger recorded its module and offset and wrote a valid thread dump in a separate dump test.
+
+The serial repeat in serial-watch.URLLsM reused the diagnostic executable. All 140 launches passed, 20 per scene. Across the 900 parallel, 36 debugger and 140 serial launches, each scene had one PNG hash. No application code was changed on this evidence.
 
 ## First-run and agent views on 13 December
 
@@ -141,6 +149,23 @@ For eight of the 13 differing schematic checks, erc-control.UD95oF ran KiCad thr
 The repeats explain only part of the variation. Comparing the counts by issue type, severity and message, six of the eight fell within the reference ranges. The PS2 block diagram produced 91 entries in every run but 15 Kelvin messages outside the observed ranges. The LPDDR4 warning named 1V1_VIN instead of 1V2_VIN. Both chose VCC5V0_INT. PolarFire reported 1,348 entries against KiCad’s 1,349 to 1,352. No single missing message appeared across all four KiCad runs. Keep these discrepancies visible.
 
 In stima-full.Hg31o8 the universal board had six hole clearance warnings against four or six in KiCad. The exact six item pairs did not recur in the five reference runs. The switcher_close board reported three missing connections in each run but the selected endpoints varied. One Kelvin pair did not appear in any KiCad report. These controls do not establish exact parity.
+
+On 91bda2770, recheck.MbZxf6 repeated all 18 board and 13 schematic cases selected for earlier report differences. All 18 saved fills matched. Four board reports and one schematic report matched. The comparison exited 1 for the other 14 board and 12 schematic reports. These cases were selected for differences and do not measure a failure rate. Eight differing board reports agreed on the number of missing connections by net but picked different endpoints.
+
+In contact.Eq4mD8, both programs varied in which track and via pairs they reported. For example, Kelvin first omitted a 0.2490 mm gap from /PC4 to a ground via on 1bitsy-rr against a 0.2500 mm minimum. In contact-proof.H5VFf2, three fresh runs per tool with `pcb drc --all-track-errors --severity-all --schematic-parity --refill-zones` agreed on all 259 violations on 1bitsy-rr and all 115 on FreeDeck SMD. This compares type, severity, description, affected items and positions without generated IDs or report order. Both reported the gap each time. This check excludes the separate unconnected and schematic parity sections.
+
+On PS2_79004_Rev_0_4, Kelvin reported two bus membership warnings on each of four runs. KiCad reported four, three, three and three, with different nets affected. Both implementations check the first bus entry in a subgraph. KiCad can select a different entry between runs. The reports still differ. Check bus names and members in the design itself.
+
+In outline-trials.2smM3B, three runs per tool with all track errors enabled gave the following counts. Each row counts one type of marker. The KiCad reference varied on three boards. The scripts used private copies and the settings check passed after every KiCad run. The local summary initially stopped while printing the Japanese filename. The UTF-8 rerun read all 24 reports.
+
+| Board and marker | Kelvin | KiCad |
+| --- | --- | --- |
+| Microduino ADC V2, malformed outline | 18 each | 18, 19, 18 |
+| Sofle v1 top plate, malformed outline | 120 each | 120, 121, 121 |
+| Universal board, hole clearance | 6 each | 6, 4, 4 |
+| OpenESC 4in1-mini, solder mask bridge | 37 each | 39 each |
+
+All OpenESC bridge markers identified the same ESC text on B.Mask at (72.27, 41.77) mm. Both report writers list only the first two items of a three-item marker. A diagnostic build in mask-trace.RJRAkS exposed the third item without changing the checks. It showed ten copper items on five nets, including Q19-G in nine markers. Of 39 possible cross-net pairs in this opening, Kelvin recorded 37. The absent pairs were the ground zone against the 1.1315 mm MotorA track and against pad 1 of C83 on MotorA. KiCad checks apertures in parallel and varies which items it names. The trace does not prove the identities of its hidden third items. The original CLI hash 1ec23db34340 and source were restored.
 
 ## Attached saves and release limits
 

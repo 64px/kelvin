@@ -2,6 +2,13 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 20:09 UTC · Windows crash investigation and KiCad differences
+
+- L3 G7 passed on 91bda2770. All 1,279 captures completed on the RTX 4070 Ti. The two earlier access violations and timeout did not recur in 1,076 additional completed launches. No crash fix is claimed. Keep the [test conditions and limits](release-checks.md#scene-comparison-on-13-december) with the result.
+- L3 G4 remains open. All 18 saved fills matched on the independent retest. Of the selected problem reports, 14 board checks and 12 schematic checks still differed. The [electrical comparisons](release-checks.md#independent-electrical-reports) separate track reporting, solder mask pairs, outline errors and bus membership warnings.
+- For a recurrence, use `~/kelvin-build/release-exec/studio/native-replay.sh` through pc-sh on seat-app1 with the pinned executable. The debugger control is in capture-control.1PK2B3. The separate diagnostic executable lives under seat-app2 scratch in crash-watch.OYXeH3. Use serial-replay.sh there. Keep dumps private. Rebuild before any other app2 gate.
+- L3 G13 still covers 23 of 23 required limits. No change to the 150 merged packages, 12 partial router packages, L2, L3 or conditional A9b. The paid run awaits approval.
+
 ## 2026-12-13 18:42 UTC · Independent projects and scene checks
 
 - L3 G4, 0f9bef2d2. Fixed the missing setup block case, UTF-8 placement columns, OreSat parity and links, Zynq and Stima plots. Both workspace checks passed. The reruns matched 301 available design rule reports, 269 placement files, 147 schematic PDFs and 433 available schematic SVGs. The PDF corpus predates the last Stima change. All eight Stima checks passed on that change. The full 1,221-case independent suite on cf00b6fa2 reported 9,104 matches and 122 differences. See the [remaining differences and controls](release-checks.md#independent-projects-on-13-december).
