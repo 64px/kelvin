@@ -7,7 +7,7 @@ use std::thread::JoinHandle;
 use kelvin_ax::access::Level;
 use kelvin_ax::attach::tool_name;
 use kelvin_ax::ax::{Out, Reply, Started, Syntax, TOOLS, Views, base64, format_of, syntax_of};
-use kelvin_engine::ax::{self as facade, AxError, CheckedSave, Doc, Fault, batch_error};
+use kelvin_engine::ax::{self as facade, AxError, Doc, Fault, batch_error};
 use kelvin_engine::core::{Applied, Author, COMMANDS, Call, DocId, Editor, Engine, QUERIES, describe};
 use kelvin_engine::geom::V2;
 use kelvin_engine::kiid::Kiid;
@@ -173,16 +173,6 @@ fn written_of(engine: &Engine, writing: AboutToWrite) -> Vec<PathBuf> {
     let rules = writing.rules.filter(|_| !engine.drc_rules_modified());
     let project = writing.project.filter(|_| !engine.project_modified());
     documents.chain(rules).chain(project).collect()
-}
-
-fn still_as_checked(engine: &Engine, args: &Value) -> Result<(), String> {
-    match args.get("checked") {
-        None => Ok(()),
-        Some(checked) => {
-            let checked: CheckedSave = serde_json::from_value(checked.clone()).map_err(|error| format!("argument `checked`: {error}"))?;
-            engine.checked_save_holds(&checked).map_err(|why| format!("nothing was written: {why}"))
-        }
-    }
 }
 
 fn in_memory_only(calls: &[Call]) -> bool {
@@ -452,7 +442,6 @@ impl State {
             return;
         }
         let answer = match tool {
-            "open" => Err("the app holds its own project; an attached agent cannot open another one".into()),
             "preview_batch" => match calls_of("apply_batch", args) {
                 Ok(Some(calls)) => {
                     let mut aside = engine.aside();
@@ -461,7 +450,7 @@ impl State {
                 Ok(None) => unreachable!("apply_batch has calls"),
                 Err(message) => Err(message),
             },
-            "undo" | "redo" => match facade::undo(engine, tool == "redo", Some(&author), true) {
+            "redo" => match facade::undo(engine, true, Some(&author), true) {
                 Ok((_, applied)) => {
                     let board = self.board_change(&applied.diff);
                     self.refresh(board);
@@ -469,19 +458,6 @@ impl State {
                 }
                 Err(error) => Err(error.cause),
             },
-            "save" => {
-                let saved = still_as_checked(engine, args).and_then(|()| engine.save().map_err(|error| error.to_string()));
-                let kept = engine.kept_sheets().to_vec();
-                if let Ok(files) = &saved {
-                    super::workspace::shared::written(self, files);
-                    self.warn_of_kept_sheets(&kept);
-                }
-                self.refresh(BoardChange::None);
-                saved.map(|files| match kept.is_empty() {
-                    true => json!({ "written": files }),
-                    false => json!({ "written": files, "not_written": kept }),
-                })
-            }
             _ => match calls_of(tool, args) {
                 Ok(Some(calls)) => return self.propose(session, calls, None, None, reply),
                 Ok(None) => Err(format!("unknown tool: {tool}")),
