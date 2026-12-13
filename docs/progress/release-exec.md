@@ -2,6 +2,14 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 07:10 UTC · Clearance and hierarchical nets
+
+145 of 165 merged. The local candidate in kelvin-wt/base now includes b73ebcc47. Preserve experiment/field-geometry-1213 at 30fbaf178 for an isolated comparison. The measured VME input is still the 54bcee63… project, with the experimental reverse retry off.
+
+S3a. 618a7a19b fixes a stale 0.4 mm clearance at a position requiring 0.9 mm. Windows reproduced the bug, then passed both query orders and 27 focused tests. e3c46c9fa reuses endpoint polygons during one search. All 12,136 hit tests matched. 30fbaf178 computes polygon crossings per row. Two deliberate changes failed, then all 400 cases agreed with the direct calculation. See studio/pc-resolver-{red,green}.log, pc-pad-probe.log and pc-stamp-shape.log. Whole-board parity and speed still open.
+
+S4a. Local power on a child sheet was treated as a signal. 2da4d6cc8 fixes the child and keeps the identically named root net separate. The regression failed without the change. All 21 focused tests and six checks passed. This does not close the frozen intent gate.
+
 ## 2026-12-13 06:50 UTC · Repair consistency and first verified copper
 
 145/165 merged. Candidate 44e466a84 in kelvin-wt/base stays separate. No new stage approval. Retain the PC control binaries and keep app2 idle for card 08 once the other seats clear.
@@ -727,8 +735,8 @@ State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (acc
 | R1-gate | R-2 | Ember | S | 4 | merged | R-2 2 | done/R1-gate.md |
 | R1-S1b | R-2 | Sonnet | M | 5 | merged | R-2 4 | done/R1-S1b.md |
 | R1-S1c | R-2 | Sonnet | L | 6 | lane | R-2 5 held | done/R1-S1c.md at 44e466a84, frozen Byte0 4/9, experiment 5/9 |
-| R1-S3a | R-2 | Sonnet | M | 7 | lane | R-2 5 held | done/R1-S3a.md at 19ac09384 |
-| R1-S4a | R-2 | Sonnet | L | 7 | lane |  | done/R1-S4a.md at 19ac09384 |
+| R1-S3a | R-2 | Sonnet | M | 7 | lane | R-2 5 held | done/R1-S3a.md at b73ebcc47, corpus comparison pending |
+| R1-S4a | R-2 | Sonnet | L | 7 | lane |  | done/R1-S4a.md at b73ebcc47, holdout below target |
 | R1-S3b | R-2 | Sonnet | M | 8 | lane |  | done/R1-S3b.md at cc60ba7d9 |
 | R1-S4b | R-2 | Ember | M | 8 | lane |  | done/R1-S4b.md at 19ac09384 |
 | R1-S3c | R-2 | Sonnet | M | 9 | lane |  | done/R1-S3c.md at 19ac09384 |
