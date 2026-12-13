@@ -52,6 +52,12 @@ pub(super) fn sites(board: &Board, keepouts: &Keepouts, via: &Via, tracks: &[&Tr
     if legs.len() != 2 || legs[0].layer == legs[1].layer {
         return Vec::new();
     }
+    if board.tracks.iter().any(|item| {
+        matches!(item, crate::pcb::track::BoardTrack::Track(t) if t.net == via.net && !legs.iter().any(|leg| leg.uuid == t.uuid)
+            && (t.start == via.pos || t.end == via.pos))
+    }) {
+        return Vec::new();
+    }
     let mut stripped = board.clone();
     stripped.tracks.retain(|t| t.uuid() != via.uuid);
     let diameter = via.width(legs[0].layer);

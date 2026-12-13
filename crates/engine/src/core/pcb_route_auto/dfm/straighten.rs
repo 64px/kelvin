@@ -8,6 +8,18 @@ fn length(points: &[V2]) -> f64 {
     points.windows(2).map(|p| apart(p[0], p[1])).sum()
 }
 
+fn bend_count(points: &[V2]) -> usize {
+    points
+        .windows(3)
+        .filter(|p| {
+            let a = p[0] - p[1];
+            let b = p[2] - p[1];
+            let angle = (a.cross(b) as f64).atan2(a.dot(b) as f64).abs().to_degrees();
+            angle > 0.5 && angle < 179.5
+        })
+        .count()
+}
+
 fn crossing(board: &Board, net: i32, points: &[V2]) -> f64 {
     let mut total = 0.0;
     for pair in points.windows(2) {
@@ -57,12 +69,14 @@ pub(super) fn candidates(board: &Board, net: i32, path: &[V2]) -> Vec<Vec<V2>> {
         }
     }
     let max = length(path) * 1.05;
+    let original = bend_count(path);
     let mut before = None;
     bends.retain(|p| {
+        let count = bend_count(p);
         p != path
-            && p.len() <= path.len() + 1
+            && count <= original + 1
             && length(p) <= max
-            && (p.len() < path.len() || *before.get_or_insert_with(|| crossing(board, net, path)) > crossing(board, net, p))
+            && (count < original || *before.get_or_insert_with(|| crossing(board, net, path)) > crossing(board, net, p))
     });
     bends
 }

@@ -152,7 +152,16 @@ fn proposals(mfg: &mut Manufacturing, board: &Board, entry: &Entry, net: i32, pa
                     let mut p = points[i - 1..=i + 2].to_vec();
                     p[1] = p[1] + delta;
                     p[2] = p[2] + delta;
-                    if p.windows(2).any(|ab| ab[0] == ab[1]) {
+                    let shifted = Seg::new(p[1], p[2]);
+                    let approaches_pad = board.footprints.iter().flat_map(|f| &f.pads).any(|pad| {
+                        if pad.net != net || !pad.is_on_layer(layer) || pad.pos == p[0] || pad.pos == p[3] {
+                            return false;
+                        }
+                        let radius = i64::from(pad.bounding_radius(board.design.max_error)) + i64::from(track.width / 2 + minimum);
+                        let distance = shifted.squared_distance(pad.pos);
+                        distance < radius * radius && distance < Seg::new(track.start, track.end).squared_distance(pad.pos)
+                    });
+                    if approaches_pad || p.windows(2).any(|ab| ab[0] == ab[1]) {
                         continue;
                     }
                     shifts.push(((gap, track.start.x, track.start.y), edit("margin", &run[i - 1..=i + 1], &p, layer)));
@@ -274,9 +283,22 @@ pub(super) fn run(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &mut Ve
         }
     }
     order.sort_unstable();
+    let nets = order.iter().map(|&(net, _)| net).collect::<BTreeSet<_>>();
+    let project = inputs.project_file();
+    let minimum = crate::pcb::design_settings::BoardDesignSettings::load(project, base).min_clearance;
+    let clearance = if minimum > 0 {
+        minimum
+    } else {
+        crate::pcb::net_settings::NetSettings::load(project, &base.legacy)
+            .default_net_class
+            .clearance
+            .get()
+    };
+    let before = (!nets.is_empty()).then(|| margin::Gaps::new(&board));
+    let median_before = before.as_ref().and_then(|g| g.median(&board, &nets, clearance));
     let mut mfg = Manufacturing {
         spec,
-        gaps: None,
+        gaps: before,
         asymmetric: BTreeSet::new(),
         keepouts: &plan.keepouts,
     };
@@ -342,6 +364,18 @@ pub(super) fn run(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &mut Ve
             }
         }
     }
+    let median_after = if kept {
+        mfg.gaps.get_or_insert_with(|| margin::Gaps::new(&board)).median(&board, &nets, clearance)
+    } else {
+        median_before
+    };
+    let margin = json!({
+        "tried":tried.get("margin").copied().unwrap_or_default(),
+        "applied":applied.get("margin").copied().unwrap_or_default(),
+        "undone":undone.iter().filter(|entry| entry["pass"]=="margin").count(),
+        "median_before":median_before,
+        "median_after":median_after
+    });
     let asymmetry: Vec<_> = mfg
         .asymmetric
         .into_iter()
@@ -358,6 +392,6 @@ pub(super) fn run(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &mut Ve
         .collect();
     (
         kept,
-        json!({"pour_asymmetry":asymmetry,"via_on_silk":silk,"tried":tried,"applied":applied,"undone":undone,"skipped_length":skipped.len()}),
+        json!({"margin":margin,"pour_asymmetry":asymmetry,"via_on_silk":silk,"tried":tried,"applied":applied,"undone":undone,"skipped_length":skipped.len()}),
     )
 }

@@ -67,11 +67,9 @@ impl Gaps {
         Self(layers)
     }
 
-    pub(super) fn shift(&self, track: &Track, minimum: i32) -> Option<(i32, V2)> {
+    fn sides(&self, track: &Track, reach: i32) -> Option<([i32; 2], V2)> {
         let layer = self.0.get(&track.layer)?;
         let seg = Seg::new(track.start, track.end);
-        let preferred = (minimum + minimum / 2).min(minimum + 150_000);
-        let reach = preferred + 150_000;
         let (min, max) = bounds(seg, reach + track.width / 2);
         let mut gaps = [reach; 2];
         let normal = V2::new(seg.a.y - seg.b.y, seg.b.x - seg.a.x);
@@ -85,6 +83,33 @@ impl Gaps {
             }
             true
         });
+        Some((gaps, normal))
+    }
+
+    pub(super) fn median(&self, board: &Board, nets: &std::collections::BTreeSet<i32>, clearance: i32) -> Option<f64> {
+        if clearance <= 0 {
+            return None;
+        }
+        let mut gaps = Vec::new();
+        for item in &board.tracks {
+            if let BoardTrack::Track(track) = item
+                && nets.contains(&track.net)
+                && let Some(([a, b], _)) = self.sides(track, clearance.saturating_mul(3))
+            {
+                gaps.push(a.min(b).max(0));
+            }
+        }
+        let at = gaps.len() / 2;
+        if gaps.is_empty() {
+            return None;
+        }
+        let (_, gap, _) = gaps.select_nth_unstable(at);
+        Some(f64::from(*gap) / f64::from(clearance))
+    }
+
+    pub(super) fn shift(&self, track: &Track, minimum: i32) -> Option<(i32, V2)> {
+        let preferred = (minimum + minimum / 2).min(minimum + 150_000);
+        let (gaps, normal) = self.sides(track, preferred + 150_000)?;
         let gap = gaps[0].min(gaps[1]);
         let step = (preferred - gap).min((gaps[0] - gaps[1]).abs() / 2).min(150_000);
         (step > 0 && gap >= minimum).then(|| (gap, normal.resize(if gaps[0] < gaps[1] { step } else { -step })))
