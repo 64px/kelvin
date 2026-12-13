@@ -82,3 +82,9 @@ O2a dff615610 failed on toast_with_action. Retry e98995911, the one-line repair.
 
 Seat-app1 held 9d11cd6a2 from 23:57:53 to 00:09:43. Wrapper exit 0, final source diff clean, no checkout change or lock steal. O2a e98995911 built, 9/9 focused checks passed, 6 captures reviewed. Integration passed 35/35 after the tighter AI query failed on board.inject_marker in the previous code. Reviewed all 12 additional PNGs in target/ol-proof/run6. Welcome honesty passed 6 frames. File-size, comments, dead-pub, swallow, dup-fn and test-bar passed. Applied the parent's release script patch at f767befe8.
 Theme-check now has one frame-touch budget error. The next turn after A-3 and T-C covers the off-frame report writer, listener shutdown, scene and smoke allowances and G6 package response handling. Run target/ol-proof/batch7.sh through pc-sh. Notify root before releasing that turn. A-3 received the last release.
+
+## 13 December, 00:42 UTC
+
+Seat-app1 d9766cca2 stayed on the same checkout from 00:31:52 to 00:42:17. The wrapper and final diff exited 0. No lock steal. Logs in target/ol-proof/run7. The workspace check passed with warnings. All seven source checks passed, including theme-check with zero problems. Five app checks passed including a live loopback peer through instant AI off/on and report privacy. App changes in f3ae9cd0c. O3c and O3d are ready for integration. Keep the parent’s focus_rect and pin_in_focus calls under the AI guard.
+
+G6 is separate. Disabling duplicate detection failed the package test. Restoring it passed. The packaged demo opened, but its next simulator query failed with RPC -32000 because open was still running. The retry in target/ol-proof/batch8.sh uses the same Windows binary from ol-proof7/pkg/bin and serial requests. Root has the next turn, then T-C. No desktop, paid or release checks here.
