@@ -806,13 +806,7 @@ impl Scene {
     }
 
     pub fn emphasis(&self, handle: Handle) -> Emphasis {
-        match (self.emphasis.items.get(handle.0 as usize / 4).copied().unwrap_or(0) >> ((handle.0 % 4) * 8)) & 0xFF & !MOVING {
-            1 => Emphasis::Highlight,
-            2 => Emphasis::Dim,
-            3 => Emphasis::Keep,
-            4 => Emphasis::Hidden,
-            _ => Emphasis::Normal,
-        }
+        dim::decode_emphasis((self.emphasis.items.get(handle.0 as usize / 4).copied().unwrap_or(0) >> ((handle.0 % 4) * 8)) & 0xFF & !MOVING)
     }
 
     pub fn set_emphasis(&mut self, handle: Handle, emphasis: Emphasis) {

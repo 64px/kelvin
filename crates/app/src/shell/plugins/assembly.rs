@@ -403,7 +403,7 @@ pub(super) fn view(s: &State) -> Option<El> {
     let assembly = s.native.assembly.as_ref()?;
     let c = &s.theme.c;
     let (done, total) = assembly.progress();
-    let title = col().min_w(0.0).shrink().child(text("Assembly").font(ty::BODY_STRONG).color(c.ink)).child(text(format!("{done} of {total} lines placed")).font(ty::FIGURE).color(c.ink_muted));
+    let title = col().min_w(0.0).shrink().child(text("Assembly").font(ty::BODY_STRONG).color(c.ink)).child(text(format!("{done} of {total} lines placed")).font(ty::FIGURE).color(c.ink));
     let close = chrome::icon_button(c, "assembly-close".into(), &glyphs::CLOSE, space::ICON_BUTTON, false).focusable(true).role("button").label("Close the assembly view").help("Close").on_press(State::close_assembly);
     let head = parts::header_bar(c, title, close);
     let sides = [Facing::Both, Facing::Front, Facing::Back];
@@ -449,7 +449,7 @@ pub(super) fn view(s: &State) -> Option<El> {
                 assembly.details_open = !assembly.details_open;
             }
         }, State::copy_assembly_marks);
-        col().key("assembly-error").max_h(super::panel::OUTCOME_H).scroll(ScrollSpec { stick_bottom: false }).px(space::DIALOG_PAD).py(step::S2).child(card)
+        crate::shell::chrome::scrolled(col().key("assembly-error").max_h(super::panel::OUTCOME_H)).px(space::DIALOG_PAD).py(step::S2).child(card)
     });
     let foot = row()
         .px(8.0)

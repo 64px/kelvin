@@ -1,7 +1,7 @@
 // Port of KiCad 10.0.8 common/dialogs/dialog_configure_preferences.cpp: the page list and the page of Preferences in Kelvin's look.
 
 use kelvin_engine::settings::color4d::Color4d;
-use rune::{Color, Cursor, El, Key, ScrollSpec, col, el, row, text};
+use rune::{Color, Cursor, El, Key, col, el, row, text};
 use rune_kit::{Checkbox, Select, SelectAppearance, TextInput};
 
 use super::pages::{FP_LAYERS, File, Maintenance, PAGES, Row};
@@ -602,8 +602,8 @@ pub fn picker_overlay(s: &State, window: [f32; 2]) -> Option<El> {
     }
     s.preferences.as_ref()?;
     let inset = (window[0] - WIDTH.min(window[0] - 2.0 * space::EDGE)) / 2.0 + 16.0;
-    let card = col().key("preferences-picker").max_h(window[1] - space::EDGE * 2.0)
-        .scroll(ScrollSpec { stick_bottom: false }).child(color::view(picker, &s.theme));
+    let card = crate::shell::chrome::scrolled(col().key("preferences-picker").max_h(window[1] - space::EDGE * 2.0))
+        .child(color::view(picker, &s.theme));
     Some(row().key("preferences-picker-scrim").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
         .items_center().justify_end().pr(inset).modal(true, |s: &mut State| s.ui.layer_picker = None).child(card))
 }

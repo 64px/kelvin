@@ -398,7 +398,7 @@ pub fn view(s: &State, window: [f32; 2]) -> Option<El> {
                     .items_center()
                     .px(space::ROW_PAD)
                     .child(el().size(sizes::STATUS_DOT, sizes::STATUS_DOT).radius(radius::FULL).fill(c.warning))
-                    .child(Cut::Head.text(format!("Not found: {tried}")).font(ty::LABEL).color(c.ink_muted).shrink())
+                    .child(Cut::Head.text(format!("Not found: {tried}")).font(ty::LABEL).color(c.ink).shrink())
                     .help(tried)
             }))
         }))

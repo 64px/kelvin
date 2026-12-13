@@ -176,7 +176,7 @@ pub(super) fn picker_field(field: &Field, index: usize, edit: &TextEdit, input: 
         let selected = if field.by_label { field.selected_pick == Some(at) && edit.text == pick.label } else { edit.text == pick.value };
         picker_chip(format!("pick-{name}-{at}"), &pick.label, pick.color, selected, c).on_press(set(pick.value.clone()))
     });
-    let tail = (more > 0).then(|| text(format!("{more} more: type to narrow")).font(ty::LABEL).color(c.ink_muted));
+    let tail = (more > 0).then(|| text(format!("{more} more: type to narrow")).font(ty::LABEL).color(c.ink));
     let toggle = row().key(format!("pick-toggle-{name}"))
         .size(FIELD_H, FIELD_H)
         .ml(-FIELD_H)

@@ -158,7 +158,7 @@ fn fields_tab(p: &LibProperties, c: &Colors, room_w: f32, room_h: f32) -> El {
         .items_center()
         .child(Button::new("Add field").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| s.lib_properties_add_field()).build(&p.kit).key("libprops-add-field"))
         .child(Button::new("Edit Simulation Model…").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| s.lib_properties_edit_sim_model()).build(&p.kit).key("libprops-sim-model"));
-    col().grow(1.0).min_h(0.0).child(col().key("libprops-fields-scroll").scroll_x().w_full().h(area_h).child(scrolled)).child(add)
+    col().grow(1.0).min_h(0.0).child(col().key("libprops-fields-scroll").scroll_x().scroll_edge_fade(24.0).w_full().h(area_h).child(scrolled)).child(add)
 }
 
 fn list(p: &LibProperties, c: &Colors, which: &'static str, edits: &[rune::TextEdit], label: &'static str, edit_of: fn(&mut State, usize) -> &mut rune::TextEdit, add_label: &'static str, hint: Option<&'static str>) -> El {

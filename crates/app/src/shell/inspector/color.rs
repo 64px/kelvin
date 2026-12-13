@@ -331,7 +331,7 @@ pub fn view(picker: &Picker, t: &crate::theme::Theme) -> El {
         }))
         .child(spacer())
         .child(button("Cancel", "picker-cancel", false, &t.kit).on_press_tx(move |s: &mut State, tx| cancel(s, host, tx)))
-        .child(button("Use colour", "picker-ok", true, &t.kit).on_press_tx(move |s: &mut State, tx| ok(s, host, tx)));
+        .child(button("Use color", "picker-ok", true, &t.kit).on_press_tx(move |s: &mut State, tx| ok(s, host, tx)));
     col().key("picker")
         .w(WIDTH)
         .padding(space::DIALOG_PAD)

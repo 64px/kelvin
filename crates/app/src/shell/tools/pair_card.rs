@@ -179,8 +179,8 @@ fn layer_list(s: &State, layers: &[(PcbLayerId, String)], current: LayerPair, si
             s.tools.pair_picker = None;
         })
     });
-    chrome::glide(List::RouteLayers, chrome::hovered(s, List::RouteLayers), space::ROW_H, layers.len(), rows, &s.theme.c)
-        .max_h(space::ROW_H * 8.0).scroll(rune::ScrollSpec { stick_bottom: false })
+    chrome::scrolled(chrome::glide(List::RouteLayers, chrome::hovered(s, List::RouteLayers), space::ROW_H, layers.len(), rows, &s.theme.c)
+        .max_h(space::ROW_H * 8.0))
 }
 
 fn name_of(layers: &[(PcbLayerId, String)], layer: PcbLayerId) -> String {
@@ -224,7 +224,7 @@ pub fn view(s: &State) -> Option<El> {
     let [x, y, ..] = rune::memo::layout("status-layer").unwrap_or([left, top + height, 0.0, 0.0]);
     let x = x.clamp(left, left + (width - CARD_W).max(0.0));
     let bottom = s.ui.window_size[1] - y + space::BUTTON_GAP;
-    Some(panel.max_h((y - top - space::DIALOG_PAD).max(space::ROW_H)).scroll(rune::ScrollSpec { stick_bottom: false })
+    Some(chrome::scrolled(panel.max_h((y - top - space::DIALOG_PAD).max(space::ROW_H)))
         .pin(Some(x), None, None, Some(bottom)))
 }
 

@@ -264,7 +264,10 @@ fn choose_folder(s: &mut State, tx: &mut Tx) {
             }
         }
         Ok(None) => {}
-        Err(error) => s.say(Kind::Refusal { near: None }, "Can’t open the folder picker", format!("Enter the destination path instead. {error}")),
+        Err(error) => {
+            eprintln!("kelvin: {error}");
+            s.say(Kind::Refusal { near: None }, "Can’t open the folder picker", "Enter the destination path instead.");
+        }
     });
 }
 

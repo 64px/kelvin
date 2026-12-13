@@ -130,7 +130,10 @@ impl State {
                         }
                     });
                 }
-                Err(error) => self.say(Kind::Refusal { near: None }, "3D image not saved", format!("Can’t check {}. Choose another destination. {error}", path.display())),
+                Err(error) => {
+                    eprintln!("kelvin: {error}");
+                    self.say(Kind::Refusal { near: None }, "3D image not saved", format!("Can’t check {}. Choose another destination.", path.display()));
+                }
             },
         }
         true

@@ -57,7 +57,7 @@ pub(super) fn list(s: &State, sel: &Selection) -> Option<El> {
             })
     });
     let id = List::SelectionMembers;
-    let more = (sel.remaining != 0).then(|| text(format!("and {} more", sel.remaining)).font(ty::LABEL).color(c.ink_muted).px(space::ROW_PAD));
+    let more = (sel.remaining != 0).then(|| text(format!("and {} more", sel.remaining)).font(ty::LABEL).color(c.ink).px(space::ROW_PAD));
     let mixed = sel.groups.iter().flat_map(|g| &g.props).filter(|p| p.value == super::PropValue::Mixed).count();
     let summary: String = match (sel.groups.is_empty(), mixed) {
         (true, _) => "No shared properties".into(),

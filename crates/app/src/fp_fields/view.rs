@@ -164,7 +164,7 @@ fn summary(t: &FpFields, c: &Colors) -> El {
         .gap(24.0)
         .items_center()
         .border_sides([0.0, 0.0, 0.5, 0.0], c.rule)
-        .child(Cut::Tail.text(format!("The first {mandatory} fields are mandatory and keep their names.")).font(ty::LABEL).color(c.ink_muted))
+        .child(Cut::Tail.text(format!("The first {mandatory} fields are mandatory and keep their names.")).font(ty::LABEL).color(c.ink))
         .child(spacer())
         .child(text(format!("Lengths in {}, orientation in degrees", t.length_unit())).font(ty::LABEL).color(c.ink_muted))
 }

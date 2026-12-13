@@ -77,7 +77,10 @@ impl State {
                 }
             }
             Ok(None) => {}
-            Err(error) => s.say(feedback::Kind::Info, "Could not open the file picker", error.to_string()),
+            Err(error) => {
+                eprintln!("kelvin: {error}");
+                s.say(feedback::Kind::Info, "Could not open the file picker", "Restore the file at its original path and try Reload again.");
+            }
         });
     }
 }

@@ -2,6 +2,16 @@ use super::{Emphasis, Rgb};
 
 pub(crate) const DIM_STRENGTH: f32 = 0.55;
 
+pub(super) fn decode_emphasis(code: u32) -> Emphasis {
+    match code {
+        1 => Emphasis::Highlight,
+        2 => Emphasis::Dim,
+        3 => Emphasis::Keep,
+        4 => Emphasis::Hidden,
+        _ => Emphasis::Normal,
+    }
+}
+
 pub(super) fn emphasis_code(emphasis: Emphasis) -> u32 {
     match emphasis {
         Emphasis::Normal => 0,

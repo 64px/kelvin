@@ -216,10 +216,13 @@ fn custom_editor(c: &Colors, e: &RuleEditor, d: &Draft, edit: &TextEdit, problem
     if d.read_only {
         return body;
     }
+    const CLEARANCE: &str = "(constraint clearance (min 0.3mm))";
+    const OUTER_WIDTH: &str = "(layer outer)\n(constraint track_width (min 0.25mm))";
+    const VIA_LIMIT: &str = "(constraint via_count (max 4))";
     let examples = [
-        ("Keep copper 0.3 mm apart", "(constraint clearance (min 0.3mm))"),
-        ("Set a minimum track width on outer layers", "(layer outer)\n(constraint track_width (min 0.25mm))"),
-        ("Limit each net to four vias", "(constraint via_count (max 4))"),
+        ("Keep copper 0.3 mm apart", CLEARANCE),
+        ("Set a minimum track width on outer layers", OUTER_WIDTH),
+        ("Limit each net to four vias", VIA_LIMIT),
     ];
     body.child(parts::section_heading(c, "Examples").pt(step::S3))
         .children(examples.into_iter().enumerate().map(|(index, (title, code))| {
