@@ -140,7 +140,7 @@ pub fn view(s: &State) -> Option<El> {
         return None;
     }
     let words = shown(s)?;
-    let point = s.ui.pointer.or(s.ui.pointer_held)?;
+    let point = super::draw_marks::via_target(s).or(s.ui.pointer).or(s.ui.pointer_held)?;
     let size = [words.chars().count() as f32 * CHAR_WIDTH + PAD, HEIGHT];
     let [x, y] = place(s, point, size, canvas(s).viewport());
     let c = &s.theme.c;
