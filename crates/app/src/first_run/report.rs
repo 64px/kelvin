@@ -4,6 +4,7 @@ use rune::{FileDialogOptions, Tx};
 use crate::ledger::{self, Ledger};
 use crate::receipt::format_ms;
 use crate::shell::State;
+use crate::shell::explain::{ErrorKind, Explained, explain};
 use crate::shell::feedback::Kind;
 use crate::shell::palette::form_export;
 
@@ -61,13 +62,20 @@ pub fn save(tx: &mut Tx) {
         let path = match result {
             Ok(None) => return,
             Ok(Some(path)) => path,
-            Err(error) => return s.say(Kind::SaveFailed, "Setup report was not saved", error.to_string()),
+            Err(error) => return s.say_error(Explained {
+                title: "Setup report was not saved".into(),
+                cause: "The save dialog could not open. Try saving the report again from Preferences.".into(),
+                next: None,
+                details: error.to_string(),
+            }),
         };
         let target = path.clone();
-        let work = move || kelvin_engine::atomic_file::write_text(&target, &report(&ledger::read())).map(|()| target);
-        let finish = |s: &mut State, written: std::io::Result<std::path::PathBuf>| match written {
+        let work = move || kelvin_engine::atomic_file::write_text(&target, &report(&ledger::read()))
+            .map_err(|error| explain(ErrorKind::CannotWrite, &error.to_string(), Some(&target)))
+            .map(|()| target);
+        let finish = |s: &mut State, written: Result<std::path::PathBuf, Explained>| match written {
             Ok(file) => s.say(Kind::Info, "Setup report saved", file.display().to_string()),
-            Err(error) => s.say(Kind::SaveFailed, "Setup report was not saved", error.to_string()),
+            Err(issue) => s.say_error(issue),
         };
         if let Err(error) = form_export::off_the_frame(s, "Save setup report", path, work, finish) {
             s.say(Kind::SaveFailed, "Setup report was not saved", error);
