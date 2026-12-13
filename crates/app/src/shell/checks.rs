@@ -349,7 +349,7 @@ pub(super) fn flag_direction(s: &mut State, dx: i32, dy: i32) {
     use serde_json::json;
     s.set_view(super::View::Schematic);
     let Some(document) = super::palette::form::sheet_of(s).0 else { return };
-    let center = 25_400_000;
+    let center = 38_100_000;
     let at = [center + dx * 3_810_000, center + dy * 3_810_000];
     let angle = if dx == 0 { 0 } else { 90 };
     let calls = [
@@ -359,7 +359,7 @@ pub(super) fn flag_direction(s: &mut State, dx: i32, dy: i32) {
     if let Err(error) = s.engine_apply_all(&calls) {
         return s.say(Kind::Refusal { near: None }, "Flag not placed", error);
     }
-    s.canvases[super::SHEET].jump_to(([254_000.0, 254_000.0], 0.0024));
+    s.canvases[super::SHEET].jump_to(([f64::from(center) / 100.0; 2], 0.0024));
 }
 
 pub(super) fn silk_scene(s: &mut State, apply: bool) {
