@@ -162,9 +162,6 @@ const NO_DEFAULT_ACTION: &[(&str, &str)] = &[
     ("rule-editor", "Save is the default button and is disabled until a rule changes"),
     ("pcm", "Apply Pending Changes is the default button and is disabled until a package is marked"),
     ("image-converter", "Export to File is the default button and is disabled until an image is loaded"),
-    ("annotate", "Annotate is disabled while every symbol already has its reference: nothing would change"),
-    ("update-pcb", "Update PCB is disabled while the board matches the schematic: nothing would change"),
-    ("delete-items", "Delete is disabled while the chosen kinds match nothing on the chosen layers: nothing would be deleted"),
     ("confirm-revert", "the primary action is Revert, which loses work: Enter must not run it"),
     ("palette", "Enter runs the selected row of the list"),
     ("sheet-chooser", "a chooser: its Enter belongs to the chooser pass of agent PD"),
@@ -180,11 +177,11 @@ fn every_dialog_has_a_default_action_that_enter_presses_or_a_reason_not_to() {
     for &name in DIALOG_SCENES {
         let Some(rt) = open_scene(&project, name) else { continue };
         let has = rt.elements().into_iter().any(|e| e.default_button && !e.exiting && !e.path.contains("canvas"));
-        let excused = NO_DEFAULT_ACTION.iter().any(|(scene, _)| *scene == name);
-        if !has && !excused {
-            lacking.push(name);
+        let unchanged = matches!(name, "annotate" | "update-pcb" | "delete-items");
+        if unchanged {
+            assert!(rt.elements().into_iter().any(|e| !e.exiting && e.text.as_deref() == Some("Nothing would change.")), "{name} must explain why the action is disabled on pic_programmer");
         }
-        if has && excused {
+        if has == (unchanged || NO_DEFAULT_ACTION.iter().any(|(scene, _)| *scene == name)) {
             lacking.push(name);
         }
         let root = rt.elements().into_iter().find(|e| e.default_button).map(|e| dialog_root(&e.path));
