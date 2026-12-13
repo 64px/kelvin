@@ -2,6 +2,42 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 04:29 UTC · VME length measurement
+
+The router candidate through e253007ec includes the R-2 spacing check through 93369bb5d. The job keeps the strict apply path from R-1. See studio/pc-stale-proof.log for both stale fill mutations, 11 restored tests and the workspace check. The new combined run is in studio/pc-join-hv.log. The branch v02 remains at 145 merged packages.
+
+174e625d9. Reconstructed the recorded path on each net using the actual stripped PCB, project and rules verified by SHA-256, with nominal 80 µm width and 600 µm vias. Before the fix both paths skipped their entire inner run. A separate bent path with a dead end also failed. The net-only graph now excludes foreign fills. DQ3 measured 26.617326 mm with all 21 inner pieces. DQ4 measured 19.440154 mm. The first replay expected six inner pieces and got five. The follow-up identified the exact omission from x=163.269139 to 163.274238 mm, inside the radius of the via at the first point. Eight tests passed with two ignored. See studio/pc-dq-replay.log and studio/pc-dq-inner.log. Neither path meets the 29.5 mm minimum. A fresh VME route, Stop, whole-project refill and KiCad checks are still needed.
+
+## 2026-12-13 04:18 UTC · Router measurements and holds
+
+145 of 165 on v02. The detached base at cf3228c2b includes R-2 through 508eb6ece and R-1 through 028449d12. The integrated job retains force_rebuild and applies the requested clearance rules and preset. Six repair checks are red. R-1 is trying a narrower repair. The Jetson 466 changed items remain a blocker. A refill-only control found the same count including two possible saved via changes, but the original routed UUID evidence is missing. See int/R-2 4478608ca.
+
+Thor retained 10 of 32 connections with no new KiCad errors before timing out. The synthetic spacing case and six eligible holdout roles still miss. Holdouts have no engineering sign-off. The optimized shared Windows area probe passed 200 comparisons. One-Air-Max 10 mm p95 was 124.607 ms. Quiet speed proof is still outstanding. See done/R1-S3c.md.
+
+Isolated trace 0c66883ff on the saved VME input measured 25.419 and 18.004 mm of new track for DQ3 and DQ4. The rule selected 2.298 and 2.099 mm. The trace used no KiCad oracle. Keep it off v02. Evidence is in ~/kelvin-build/release-exec/studio/route/dq34. The pitch experiment at adc80552b is separate. The seat-app1 stale-fill proof runs the new test with refill disabled and with in-memory rules ignored before restoration.
+
+## 2026-12-13 04:00 UTC · Router gate
+
+The Windows reproduction caught six ways a failed run could change the stored targets. All six now fail both commands without changing the target copy. A clean control still records improvements. All 19 router harness tests and 11 scans passed. No ledger target loosened. See done/R1-gate.md. The 145 merged records still exclude outstanding routing work.
+
+## 2026-12-13 03:57 UTC · Combined router tests
+
+145 of 165 on v02 at ac20ca6fb. Keep the router work in base through fad90a7f7 separate until the remaining checks pass. R-1 is measuring repairs and implementing S11b. R-2 is working on the spacing failure. Consult their inbox records before taking a seat.
+
+The combined Windows engine run passed 250 tests with 24 ignored. A separate window test matched all 200 full-board comparisons. Fifty additional OnAir checks took 468.05 ms at p95 including setup. The 100 ms goal remains open. This was a debug build with two other seats active. The window command refused to overwrite existing evidence. The harness passed 18 tests. See studio/pc-window-live.log and studio/pc-window-proof.log.
+
+Both diagnostic tests passed on Windows snapshot 9493d28c5. All 14 open connections on three boards had explanations and the synthetic width fix worked. See studio/pc-partial-check.log. Workspace check passed and the offline guard recorded zero attempts. Keep the isolated stamp and length experiments out of the release.
+
+## 2026-12-13 03:39 UTC · Router integration held
+
+145 of 165 merged on v02 at ac20ca6fb. The combined router candidate is in the detached base checkout. It includes int/R-1 through 39b7dc96c and int/R-2 through f909eb658. Preserve the newer work on both branches. Read ~/kelvin-build/release-exec/inbox with its show script. Builders use Astra 6.3 Low at standard speed.
+
+The first combined Windows suite passed 244 engine tests and failed three, with 24 ignored. All 15 harness tests and four AX tests passed. See ~/kelvin-build/release-exec/studio/join-red.log for the layer widths, zone preparation and retry phases. The first scans caught a 1,001-line file and three tests printing measurements. The next workspace check and all 11 source checks passed. The later changes to local DRC, progress phases and measurement collection still need their own proof.
+
+Commit 83e853b76 keeps the endpoint radius and pad identities in the tile key. Omitting the radius produced −300,000 nm against a fresh 60,000 nm. Skipping preparation reported an extra ground connection. Both mutations failed on seat-app1, then all five focused tests passed on the restored tree. The zone test checks a saved board after refill. See studio/pc-cache-repro.log and PC scratch cache-repro-5bf447f75.
+
+On seat-app2, the VME Byte0 control and exact-stamp variant used the same input and produced the same copper and board bytes, one of nine complete and no new KiCad errors. This paired diagnostic does not close stage A or B. See studio/route/pc-parity.log. Do not take shared-seat times as release evidence.
+
 ## 2026-12-13 03:14 UTC · Release evidence
 
 145 of 165 merged. L3 is still open. The draft used the December 8 rehearsal hashes and the Windows size check missed the wording in the notes. The package checks now distinguish MB and MiB, require the archive byte counts and compare the notes, checksum list and actual files. Windows now reports the extracted file bytes. Three mutations failed, all three restored tests passed and the archive fixture rejected size, content and checksum-list changes. See done/L3.md and pc-archive-fixed.log.
@@ -629,7 +665,7 @@ State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (acc
 | R1-S10b | R-1 | Sonnet | M | 11 | lane | | done/R1-S10b.md at 59777e730, repair checks pending |
 | R1-S10c | R-1 | Ember | M | 11 | lane |  | done/R1-S10c.md at 755b23a40 |
 | R1-S11a | R-1 | Ember | M | 12 | lane | | Contract in int/R-1, proof pending |
-| R1-S11b | R-1 | Ember | L | 13 | todo | | |
+| R1-S11b | R-1 | Astra | L | 13 | lane | | Controls in progress on int/R-1, proof pending |
 | R1-S2a | R-2 | Sonnet | L | 1 | merged | R-2 1 | done/R1-S2a.md |
 | R1-S1d | R-2 | Ember | S | 2 | merged | R-2 1 | done/R1-S1d.md |
 | R1-S2b | R-2 | Sonnet | M | 2 | merged | R-2 1 | done/R1-S2b.md |
