@@ -6,17 +6,17 @@ use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use kelvin_engine::atomic_file;
 use kelvin_engine::core::args::schema;
 use kelvin_engine::core::{Call, Engine, find_query};
-use rune::{El, Key, TextEdit, col, edit_access, row, text, text_input};
+use rune::{El, FileDialogOptions, Key, TextEdit, Tx, col, edit_access, row, text, text_input};
 use serde_json::{Map, Value};
 
 use super::super::State;
+use super::super::path_field::{PathKind, path_field};
 use super::super::job_run;
 use super::super::keymap::Action;
 use super::form::{Export, ExportSpec, Field, Form, Input, JobSpec, Outcome, Pick, Runner, Running, Task, Then, Written};
-use crate::theme::{Colors, radius, text as ty};
+use crate::theme::{Colors, text as ty};
 use crate::shell::feedback::Kind;
 
-const FIELD_H: f32 = 32.0;
 const OUTPUT_KEY: &str = "arg-output";
 const OUTPUT_STACK: usize = 8 << 20;
 
@@ -51,7 +51,7 @@ impl Form {
             None => {
                 let query = find_query(spec.query)?;
                 let (board, _) = engine.design().board.as_ref()?;
-                (query.name, query.title, query.args, board.with_extension(spec.files[0].0).to_string_lossy().into_owned(), None)
+                (query.name, query.title, query.args, board.with_extension(spec.files.first()?.0).to_string_lossy().into_owned(), None)
             }
         };
         let properties = schema(args)["properties"].clone();
@@ -128,6 +128,7 @@ impl Form {
             checker: None,
             own_steps: Vec::new(),
             applying: false,
+            help: None,
             export: Some(Box::new(Export { spec, path: TextEdit::new(&output), replace: false, notice, log: None, suffix: None, running: None })),
         };
         for (name, value) in spec.initial {
@@ -612,6 +613,55 @@ fn plain(message: &str) -> String {
     words
 }
 
+fn export_path(s: &mut State) -> &mut TextEdit {
+    match s.palette.form.as_mut().and_then(|form| form.export.as_mut()) {
+        Some(export) => &mut export.path,
+        None => &mut s.palette.spare,
+    }
+}
+
+fn target_kind(form: &Form, export: &Export) -> PathKind {
+    match export.spec.job {
+        Some(job) if job.opens => PathKind::Open,
+        Some(job) if !job.file => PathKind::Folder,
+        Some(job) if job.name == "pcb.export_odb" && form.values().get("compression").is_some_and(|v| v == "none") => PathKind::Folder,
+        _ => PathKind::Save,
+    }
+}
+
+fn browse_output(s: &mut State, tx: &mut Tx) {
+    let Some(form) = &s.palette.form else { return };
+    let Some(export) = &form.export else { return };
+    let kind = target_kind(form, export);
+    let current = Path::new(export.path.text.trim());
+    let directory = if current.is_dir() { Some(current) } else { current.parent().filter(|parent| parent.is_dir()) };
+    let mut options = FileDialogOptions {
+        title: export.spec.job.map_or("Select output file", |job| job.output).into(),
+        directory: directory.map(Path::to_path_buf),
+        ..FileDialogOptions::default()
+    };
+    if kind == PathKind::Save {
+        options.file_name = current.file_name().map(|name| name.to_string_lossy().into_owned());
+        if let Some(extension) = export.suffix.or_else(|| export.spec.files.first().map(|pair| pair.0)) {
+            options = options.filter(form.title, &[extension]);
+        }
+    }
+    let selected = |s: &mut State, result: rune::FileDialogResult, _: &mut Tx| {
+        if let Ok(Some(path)) = result {
+            if let Some(export) = s.palette.form.as_mut().and_then(|form| form.export.as_mut()) {
+                export.path.replace_text(path.to_string_lossy().into_owned());
+                export.replace = false;
+            }
+            super::form::check(s);
+        }
+    };
+    match kind {
+        PathKind::Open => tx.open_file(options, selected),
+        PathKind::Folder => tx.open_folder(options, selected),
+        PathKind::Save => tx.save_file(options, selected),
+    }
+}
+
 pub fn output_field(form: &Form, c: &Colors) -> Option<El> {
     let export = form.export.as_ref()?;
     let (label, about) = match export.spec.job {
@@ -626,10 +676,7 @@ pub fn output_field(form: &Form, c: &Colors) -> Option<El> {
         .min_w(0.0)
         .placeholder(export.spec.job.map_or("Path of the file to write", |job| job.placeholder), c.ink_muted)
         .caret(c.accent, c.accent_wash)
-        .on_edit(edit_access(|s: &mut State| match s.palette.form.as_mut().and_then(|f| f.export.as_mut()) {
-            Some(export) => &mut export.path,
-            None => &mut s.palette.spare,
-        }))
+        .on_edit(edit_access(export_path))
         .on_input_change(|s: &mut State, _| {
             if let Some(form) = s.palette.form.as_mut() {
                 if let Some(export) = form.export.as_mut() {
@@ -646,23 +693,12 @@ pub fn output_field(form: &Form, c: &Colors) -> Option<El> {
             }
             Key::Escape => {
                 tx.instant();
-                super::form::close(s);
+                super::dismiss(s);
                 true
             }
             _ => false,
         });
-    let boxed = row()
-        .key("arg-box-output")
-        .h(FIELD_H)
-        .w_full()
-        .px(crate::theme::step::S2H)
-        .gap(8.0)
-        .items_center()
-        .fill(c.well)
-        .radius(radius::ROW)
-        .border(0.5, c.edge)
-        .focus_within_ring(1.0, -1.0, c.accent)
-        .child(input);
+    let boxed = path_field(c, OUTPUT_KEY, input, &export.path, target_kind(form, export), export_path, browse_output);
     let also = export.spec.files.get(1..).unwrap_or_default();
     let note = if !about.is_empty() {
         about
@@ -683,3 +719,31 @@ pub fn output_field(form: &Form, c: &Colors) -> Option<El> {
     )
 }
 
+#[test]
+fn browsing_empty_job_specs_uses_the_target_kind_and_query_filters_use_the_extension() {
+    let mut rt = rune::Runtime::new(crate::test_ref::installed_pic(), |_, _| rune::el(), (100.0, 100.0), rune::Env::default());
+    let mut browse = |open: fn(&mut State)| {
+        rt.update(|s, tx| {
+            open(s);
+            browse_output(s, tx);
+        });
+        let (kind, options) = rt.file_dialog().expect("Browse requests a native picker");
+        let filters = options.filters.clone();
+        rt.resolve_file_dialog(None).unwrap();
+        (kind, filters)
+    };
+    for open in [State::plot_board as fn(&mut State), State::print_board] {
+        assert_eq!(browse(open), (PathKind::Folder, Vec::new()));
+    }
+    assert_eq!(browse(State::open_non_kicad_board), (PathKind::Open, Vec::new()));
+    assert_eq!(browse(State::import_non_kicad_schematic), (PathKind::Open, Vec::new()));
+    assert_eq!(browse(State::export_3d_model).0, PathKind::Save);
+    assert_eq!(browse(|s| s.board_files(Action::ExportOdb)).0, PathKind::Save);
+    assert_eq!(browse(|s| {
+        s.board_files(Action::ExportOdb);
+        s.palette.form.as_mut().unwrap().choose("compression", "none");
+    }).0, PathKind::Folder);
+    let (kind, filters) = browse(|s| s.export_board(Action::ExportHyperlynx));
+    assert_eq!(kind, PathKind::Save);
+    assert_eq!(filters[0].1, ["hyp"]);
+}

@@ -1,4 +1,5 @@
 use crate::shell::feedback::Kind;
+pub(crate) mod demo;
 pub mod files;
 #[cfg(test)]
 mod control_tests;
@@ -288,7 +289,10 @@ pub(crate) fn close_current(s: &mut State) {
 }
 
 pub fn open(s: &mut State, path: &Path, override_foreign: bool) {
-    let file = project_of(path);
+    demo::prepare(s, project_of(path), move |s, file| open_prepared(s, file, override_foreign));
+}
+
+pub(crate) fn open_prepared(s: &mut State, file: PathBuf, override_foreign: bool) {
     if !file.exists() {
         s.manager.prompt = Some(Prompt::Missing { file: file.display().to_string() });
         return;

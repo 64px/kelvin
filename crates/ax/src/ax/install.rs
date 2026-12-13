@@ -24,10 +24,14 @@ pub(super) fn install_in(machine: &Machine, client: &str, exe: &str, skill: &str
     let Some(client) = Client::named(client) else {
         return Err(AxError::argument("--install", format!("no client is named {client}"), format!("pass {}", clients::names())));
     };
-    connect(machine, client, exe, skill, force)
+    connect_in(machine, client, exe, skill, force, true)
 }
 
 pub fn connect(machine: &Machine, client: Client, exe: &str, skill: &str, replace: bool) -> Result<Vec<String>, AxError> {
+    connect_in(machine, client, exe, skill, replace, false)
+}
+
+fn connect_in(machine: &Machine, client: Client, exe: &str, skill: &str, replace: bool, native: bool) -> Result<Vec<String>, AxError> {
     let config = client.config(machine);
     let link = client.entry_link(machine, exe);
     if let Link::Different(command) = &link
@@ -41,7 +45,7 @@ pub fn connect(machine: &Machine, client: Client, exe: &str, skill: &str, replac
         ));
     }
     let register_server = || match client {
-        Client::ClaudeCode | Client::Codex => match (client.program(machine), &link) {
+        Client::ClaudeCode | Client::Codex if native => match (client.program(machine), &link) {
             (_, Link::Connected) => Ok(format!("kept {}, already current", config.display())),
             (Some(_), Link::Different(_)) if client == Client::ClaudeCode => mcp_file(&config, exe, client.shape()),
             (Some(program), _) => {
@@ -57,7 +61,7 @@ pub fn connect(machine: &Machine, client: Client, exe: &str, skill: &str, replac
             (None, _) if client == Client::ClaudeCode => mcp_file(&config, exe, client.shape()),
             (None, _) => Err(AxError::new(Fault::Refused, Some("codex"), "could not find the codex program; nothing was installed", format!("install Codex, or run `codex mcp add kelvin -- {exe} mcp` where it is"))),
         },
-        _ => mcp_file(&config, exe, client.shape()),
+        _ => write_change(preview(machine, client, exe, skill)?),
     };
     match client.skill(machine) {
         Some(path) => with_skill(&path, skill, replace, register_server),
@@ -263,36 +267,97 @@ fn comment_end(bytes: &[u8], at: usize) -> Option<usize> {
     }
 }
 
-pub(super) fn mcp_file(path: &Path, exe: &str, shape: Shape) -> Result<String, AxError> {
+pub struct Preview {
+    pub file: PathBuf,
+    pub before: String,
+    pub after: String,
+}
+
+pub(super) fn incompatible(entry: &Value) -> bool {
+    entry.get("type").is_some_and(|kind| kind != "stdio") || entry.get("url").is_some() || entry["disabled"] == true
+}
+
+pub fn preview(machine: &Machine, client: Client, exe: &str, _skill: &str) -> Result<Preview, AxError> {
+    let path = client.config(machine);
+    if client != Client::Codex {
+        return file_change(&path, exe, client.shape());
+    }
+    let before = current(&path)?;
+    if clients::codex_entry(&before) == Some((exe.to_owned(), vec!["mcp".to_owned()])) {
+        return Ok(Preview { file: path, after: before.clone(), before });
+    }
+    let mut doc = before.parse::<toml_edit::Document>().map_err(|error| io_error(&path, &std::io::Error::other(error), "nothing was written"))?;
+    let servers = doc.entry("mcp_servers").or_insert(toml_edit::Item::Table(toml_edit::Table::new())).as_table_like_mut()
+        .ok_or_else(|| AxError::new(Fault::Refused, Some("codex"), "mcp_servers is not a table", "check config.toml"))?;
+    let mut entry = toml_edit::Table::new();
+    entry["command"] = toml_edit::value(exe);
+    entry["args"] = toml_edit::value(["mcp"].into_iter().collect::<toml_edit::Array>());
+    servers.insert("kelvin", toml_edit::Item::Table(entry));
+    let after = doc.to_string();
+    if clients::codex_entry(&after) != Some((exe.to_owned(), vec!["mcp".to_owned()])) {
+        return Err(AxError::new(Fault::Refused, Some("codex"), "could not verify the edit", "check config.toml"));
+    }
+    Ok(Preview { file: path, before, after })
+}
+
+fn current(path: &Path) -> Result<String, AxError> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => Ok(text),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        Err(error) => Err(io_error(path, &error, "nothing was written")),
+    }
+}
+
+fn file_change(path: &Path, exe: &str, shape: Shape) -> Result<Preview, AxError> {
     let failed = |cause: String| AxError::new(Fault::Refused, Some(&path.to_string_lossy()), format!("{cause}; nothing was written"), "fix or move the file, then run again");
-    let held = match std::fs::read_to_string(path) {
-        Ok(text) => Some(text),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-        Err(error) => return Err(failed(error.to_string())),
-    };
-    let Some(text) = held.as_deref().filter(|text| !text.trim().is_empty()) else {
-        std::fs::create_dir_all(path.parent().expect("a config path has a folder")).map_err(|error| failed(error.to_string()))?;
-        replace(path, &format!("{{\n  {}: {{\n    \"kelvin\": {}\n  }}\n}}\n", json!(shape.servers), entry_text(exe, "    ", shape)))?;
-        return Ok(format!("wrote {}", path.display()));
-    };
+    let before = current(path)?;
+    let text = before.as_str();
+    if text.trim().is_empty() {
+        let after = format!("{{\n  {}: {{\n    \"kelvin\": {}\n  }}\n}}\n", json!(shape.servers), entry_text(exe, "    ", shape));
+        return Ok(Preview { file: path.to_owned(), before, after });
+    }
     let config = parsed(text, shape).map_err(|error| failed(format!("the file is not JSON: {error}")))?;
     let mut wanted = config.clone();
     let servers = wanted.as_object_mut().ok_or_else(|| failed("the file is not a JSON object".to_owned()))?.entry(shape.servers).or_insert_with(|| json!({}));
     let servers = servers.as_object_mut().ok_or_else(|| failed(format!("{} is not an object", shape.servers)))?;
     let kelvin = servers.entry("kelvin").or_insert_with(|| json!({}));
+    let reset = incompatible(kelvin);
+    if reset {
+        *kelvin = json!({});
+    }
     let kelvin = kelvin.as_object_mut().ok_or_else(|| failed(format!("{}.kelvin is not an object", shape.servers)))?;
     for (key, value) in wanted_fields(exe, shape) {
         kelvin.insert(key.to_owned(), value);
     }
     if wanted == config {
-        return Ok(format!("kept {}, already current", path.display()));
+        return Ok(Preview { file: path.to_owned(), after: before.clone(), before });
     }
-    let patched = merged(text, exe, shape).ok_or_else(|| failed("the file could not be read as one JSON object".to_owned()))?;
+    let patched = merged(text, exe, shape, reset).ok_or_else(|| failed("the file could not be read as one JSON object".to_owned()))?;
     if parsed(&patched, shape).ok().as_ref() != Some(&wanted) {
         return Err(failed("the merge would not give the expected configuration".to_owned()));
     }
-    let backup = backed_up(path, text)?;
-    replace(path, &patched)?;
+    Ok(Preview { file: path.to_owned(), before, after: patched })
+}
+
+pub(super) fn mcp_file(path: &Path, exe: &str, shape: Shape) -> Result<String, AxError> {
+    write_change(file_change(path, exe, shape)?)
+}
+
+fn write_change(change: Preview) -> Result<String, AxError> {
+    let path = &change.file;
+    if change.before == change.after {
+        return Ok(format!("kept {}, already current", path.display()));
+    }
+    if current(path)? != change.before {
+        return Err(AxError::new(Fault::Refused, Some(&path.to_string_lossy()), "the file changed before it could be saved", "look again and check the new entry"));
+    }
+    if !path.exists() {
+        std::fs::create_dir_all(path.parent().expect("a config path has a folder")).map_err(|e| io_error(path, &e, "nothing was written"))?;
+        replace(path, &change.after)?;
+        return Ok(format!("wrote {}", path.display()));
+    }
+    let backup = backed_up(path, &change.before)?;
+    replace(path, &change.after)?;
     Ok(format!("updated {}, the old one is {}", path.display(), backup.display()))
 }
 
@@ -301,7 +366,48 @@ fn entry_text(exe: &str, indent: &str, shape: Shape) -> String {
     format!("{{\n{}\n{indent}}}", fields.join(",\n"))
 }
 
+pub fn disconnect(machine: &Machine, client: Client, exe: &str) -> Result<(), AxError> {
+    let path = client.config(machine);
+    let before = current(&path)?;
+    let refused = || AxError::new(Fault::Refused, Some(&path.to_string_lossy()), "the Kelvin entry changed or could not be verified", "check the file before removing the entry");
+    if client.entry_link(machine, exe) != Link::Connected {
+        return Err(refused());
+    }
+    let after = if client == Client::Codex {
+        let mut doc = before.parse::<toml_edit::Document>().map_err(|_| refused())?;
+        doc.get_mut("mcp_servers").and_then(toml_edit::Item::as_table_like_mut).and_then(|servers| servers.remove("kelvin")).ok_or_else(refused)?;
+        doc.to_string()
+    } else {
+        let shape = client.shape();
+        let mut wanted = parsed(&before, shape).map_err(|_| refused())?;
+        wanted.get_mut(shape.servers).and_then(Value::as_object_mut).and_then(|servers| servers.remove("kelvin")).ok_or_else(refused)?;
+        let root = object_at(&before, skip_space(&before, 0, shape), shape).ok_or_else(refused)?;
+        let field = root.members.iter().find(|member| member.key == shape.servers).ok_or_else(refused)?;
+        let servers = object_at(&before, field.value.start, shape).ok_or_else(refused)?;
+        let index = servers.members.iter().position(|member| member.key == "kelvin").ok_or_else(refused)?;
+        let entry = &servers.members[index];
+        let next = skip_space(&before, entry.value.end, shape);
+        let mut output = before.clone();
+        if before.as_bytes().get(next) == Some(&b',') {
+            output.remove(next);
+            output.replace_range(entry.start..entry.value.end, "");
+        } else {
+            output.replace_range(entry.start..entry.value.end, "");
+            if index > 0 {
+                let comma = skip_space(&before, servers.members[index - 1].value.end, shape);
+                output.remove(comma);
+            }
+        }
+        if parsed(&output, shape).ok().as_ref() != Some(&wanted) {
+            return Err(refused());
+        }
+        output
+    };
+    write_change(Preview { file: path, before, after }).map(|_| ())
+}
+
 struct Member {
+    start: usize,
     key: String,
     value: Range<usize>,
 }
@@ -312,7 +418,7 @@ struct Object {
     members: Vec<Member>,
 }
 
-fn merged(text: &str, exe: &str, shape: Shape) -> Option<String> {
+fn merged(text: &str, exe: &str, shape: Shape, reset: bool) -> Option<String> {
     let root = object_at(text, skip_space(text, 0, shape), shape)?;
     let Some(servers) = root.members.iter().find(|member| member.key == shape.servers) else {
         return Some(insert(text, &root, shape.servers, |indent| format!("{{\n{indent}  \"kelvin\": {}\n{indent}}}", entry_text(exe, &format!("{indent}  "), shape))));
@@ -321,6 +427,11 @@ fn merged(text: &str, exe: &str, shape: Shape) -> Option<String> {
     let Some(kelvin) = servers.members.iter().find(|member| member.key == "kelvin") else {
         return Some(insert(text, &servers, "kelvin", |indent| entry_text(exe, indent, shape)));
     };
+    if reset {
+        let mut out = text.to_owned();
+        out.replace_range(kelvin.value.clone(), &entry_text(exe, &line_indent(text, kelvin.value.start), shape));
+        return Some(out);
+    }
     let kelvin = object_at(text, kelvin.value.start, shape)?;
     let mut edits: Vec<(Range<usize>, String)> = Vec::new();
     let mut missing: Vec<(&str, Value)> = Vec::new();
@@ -388,6 +499,7 @@ fn object_at(text: &str, open: usize, shape: Shape) -> Option<Object> {
         return Some(Object { open, close: at, members });
     }
     loop {
+        let key_start = at;
         let key_end = value_end(text, at, shape)?;
         let key: String = serde_json::from_str(&text[at..key_end]).ok()?;
         at = skip_space(text, key_end, shape);
@@ -396,7 +508,7 @@ fn object_at(text: &str, open: usize, shape: Shape) -> Option<Object> {
         }
         let start = skip_space(text, at + 1, shape);
         let end = value_end(text, start, shape)?;
-        members.push(Member { key, value: start..end });
+        members.push(Member { start: key_start, key, value: start..end });
         at = skip_space(text, end, shape);
         match bytes.get(at) {
             Some(b',') => {

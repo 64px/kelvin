@@ -18,6 +18,7 @@ mod kicad_words;
 mod aliases;
 mod fab_report;
 
+use crate::shell::chrome::Cut;
 use kelvin_engine::core::{COMMANDS, CommandDef, find_command};
 use rune::{Cursor, El, Icon, Key, Span, TextEdit, Tx, col, el, icon, rich, row, spacer, text, text_input};
 
@@ -77,6 +78,7 @@ pub struct Session {
     Tab pub form: Option<form::Form>,
     Tab pub form_from_list: bool,
     Window pub recent: Vec<Target>,
+    Window pub saw_kicad_keys: bool,
     Window pub spare: TextEdit,
     Window pub list_orders: std::collections::HashMap<&'static str, Vec<String>>,
     Window pub recent_lengths: std::collections::HashMap<&'static str, Vec<i32>>,
@@ -87,6 +89,7 @@ pub struct Session {
     Window pub alt_down: Option<i64>,
     Window pub dialogs: Option<std::collections::HashMap<String, crate::dialogs::Values>>,
     Tab pub import_layers: Option<ImportLayers>,
+    Tab pub import_step: Option<crate::shell::import::ImportStep>,
     Window pub exports: Vec<form::Running>,
     Window pub exports_started: u64,
 }
@@ -126,7 +129,8 @@ fn runnables(s: &State, in_view: impl Fn(Scope) -> bool) -> Vec<Runnable> {
     let binds = &s.keymap.binds;
     let own = |b: &Binding| b.scope != Scope::Everywhere && in_view(b.scope);
     let replaced = |b: &Binding| b.scope == Scope::Everywhere && binds.iter().any(|o| own(o) && o.name == b.name);
-    let actions = binds.iter().filter(|b| in_view(b.scope) && !replaced(b)).map(|b| Runnable { target: Target::Command(b.action), label: super::chrome::ellipsis(s.tr(&b.name)), name: None, aliases: aliases::words(s, &Target::Command(b.action)), meta: meta(b) });
+    let board_visible = super::workspace::split::shows(s, View::Board);
+    let actions = binds.iter().filter(|b| (in_view(b.scope) || (board_visible && b.action == Action::RouteAutoroute)) && !replaced(b) && crate::ai_switch::visible(s, b.action)).map(|b| Runnable { target: Target::Command(b.action), label: super::chrome::ellipsis(s.tr(&b.name)), name: None, aliases: aliases::words(s, &Target::Command(b.action)), meta: meta(b) });
     let commands = COMMANDS.iter().filter(|def| in_view(command_scope(def)) && Dialog::of_command(def.name).is_none()).map(|def: &'static CommandDef| Runnable {
         target: Target::Engine(def.name),
         label: def.title.to_owned(),
@@ -398,12 +402,17 @@ pub fn search(s: &State) -> Vec<Group> {
     let mut groups = Vec::new();
     let pq = prepared(q);
     let all = if q.is_empty() || wants('>') { runnables(s, in_view) } else { Vec::new() };
+    if wants('>') && !s.ui.ai && (q.eq_ignore_ascii_case("agent") || q.eq_ignore_ascii_case("ai")) {
+        let hits = all.into_iter().filter(|r| r.target == Target::Command(Action::TurnAiOn)).map(|r| hit(s, r, 0, Vec::new())).collect();
+        return vec![Group { title: "Commands".to_owned(), hits }];
+    }
     if q.is_empty() && prefix.is_none() {
         let pick = |targets: &[Target]| -> Vec<Hit> {
             targets.iter().filter_map(|t| all.iter().find(|r| r.target == *t)).map(|r| hit(s, r.clone(), 0, Vec::new())).collect()
         };
         groups.push(Group { title: "Recent".to_owned(), hits: pick(&s.palette.recent) });
-        let suggested: Vec<Target> = SUGGESTED.iter().map(|&a| Target::Command(a)).filter(|t| !s.palette.recent.contains(t)).collect();
+        let coming = (s.keymap.preset == Preset::Kelvin && !s.palette.saw_kicad_keys).then_some(Action::ComingFromKicad);
+        let suggested: Vec<Target> = SUGGESTED.into_iter().chain(coming).map(Target::Command).filter(|t| !s.palette.recent.contains(t)).collect();
         groups.push(Group { title: "Suggested".to_owned(), hits: pick(&suggested) });
         let plugins: Vec<Target> = natives(s).into_iter().map(|r| r.target).filter(|t| !s.palette.recent.contains(t)).take(RECENT).collect();
         groups.push(Group { title: "Plugins".to_owned(), hits: pick(&plugins) });
@@ -527,7 +536,7 @@ fn label(hit: &Hit, c: &Colors) -> El {
         let len = hit.label[b..].chars().next().map_or(1, char::len_utf8);
         spans.push(Span { start: b as u32, end: (b + len) as u32, color: Some(ink), ..Span::default() });
     }
-    rich(hit.label.clone(), spans).font(ty::BODY).color(if hit.matched.is_empty() { ink } else { c.ink_muted }).max_lines(1).truncate()
+    crate::shell::chrome::cut(rich(hit.label.clone(), spans).font(ty::BODY).color(if hit.matched.is_empty() { ink } else { c.ink_muted }).max_lines(1), &hit.label, Cut::Tail)
 }
 
 fn item(s: &State, hit: &Hit, index: usize, c: &Colors) -> El {
@@ -551,7 +560,7 @@ fn item(s: &State, hit: &Hit, index: usize, c: &Colors) -> El {
         })
         .child(icon(glyph_for(s, &hit.target), 16.0).color(if off { c.disabled_ink } else { c.ink_muted }))
         .child(el().grow(1.0).min_w(0.0).child(label(hit, c)))
-        .child(text(hit.meta.clone()).font(ty::LABEL).color(if off { c.disabled_ink } else { c.ink_muted }).max_w(if off { 260.0 } else { 320.0 }).truncate())
+        .child(crate::shell::chrome::cut(text(hit.meta.clone()).font(ty::LABEL).color(if off { c.disabled_ink } else { c.ink_muted }).max_w(if off { 260.0 } else { 320.0 }), &hit.meta, crate::shell::chrome::Cut::Tail))
         .children(keys.map(|k| row().w(84.0).justify_end().child(k)))
 }
 
@@ -604,7 +613,7 @@ pub fn open_form(s: &mut State, name: &str) {
 
 fn footer(s: &State, selected: Option<&Hit>, c: &Colors) -> El {
     let hint = |keys: &[&str], words: String| {
-        row().gap(crate::theme::step::S1H).items_center().child(caps(c, &keys.iter().map(|k| (*k).to_owned()).collect::<Vec<_>>())).child(text(words).font(ty::LABEL).color(c.ink_muted).truncate())
+        row().gap(crate::theme::step::S1H).items_center().child(caps(c, &keys.iter().map(|k| (*k).to_owned()).collect::<Vec<_>>())).child(Cut::Tail.text(words).font(ty::LABEL).color(c.ink_muted))
     };
     let reason = selected.and_then(|h| h.disabled).filter(|_| scope_of(&s.ui.query.text).0 == Some('/'));
     let selected = selected.filter(|h| h.disabled.is_none());
@@ -618,7 +627,7 @@ fn footer(s: &State, selected: Option<&Hit>, c: &Colors) -> El {
         .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
         .children(selected.map(|h| hint(&["Enter"], verb(s, h))))
         .child(hint(&["\u{2191}", "\u{2193}"], "Move".into()))
-        .children(reason.map(|r| text(r).font(ty::LABEL).color(c.ink_muted).truncate()))
+        .children(reason.map(|r| Cut::Tail.text(r).font(ty::LABEL).color(c.ink_muted)))
         .child(spacer())
         .children(scopes)
 }
@@ -668,7 +677,7 @@ fn tree(s: &State, groups: Vec<Group>, index: usize) -> (El, Option<Hit>) {
             },
         )
         .virtual_rows_version(version);
-    (col().key("palette-tree").w_full().h(room).scroll(rune::ScrollSpec { stick_bottom: false }).child(rows), selected)
+    (crate::shell::chrome::scrolled(col().key("palette-tree").w_full().h(room)).child(rows), selected)
 }
 
 fn list(s: &State) -> El {
@@ -788,6 +797,7 @@ pub(super) fn dismiss(s: &mut State) {
     } else if s.palette.hotkeys.take().is_some() {
         s.ui.palette_open = false;
     } else if s.palette.form.is_some() {
+        if s.escape_form_syntax_pane() || super::import::step_back(s) { return; }
         form::close(s);
     } else {
         s.ui.palette_open = false;
@@ -872,6 +882,7 @@ mod tests {
         let _ = std::fs::remove_file(&sheet);
         let views = [(View::Board, false), (View::Schematic, false), (View::Symbol, false), (View::Gerber, false), (View::Board3d, false), (View::Board, true)];
         for (label, target) in rows.into_iter().chain(commands) {
+            s.ui.ai = target != Target::Command(Action::TurnAiOn);
             let label = crate::shell::chrome::ellipsis(&label);
             let reached = views.into_iter().any(|(view, manager)| {
                 s.ui.view = view;

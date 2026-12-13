@@ -34,22 +34,35 @@ pub enum Plate {
     Denied,
 }
 
+pub enum Source {
+    Demo,
+    User(String),
+}
+
 pub struct Board {
     pub project: PathBuf,
     pub name: String,
     pub plate: Plate,
-    pub edited: String,
+    pub source: Source,
 }
 
 impl Board {
     pub fn new(project: PathBuf) -> Board {
-        let name = project.file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default();
         let words = edited(&project.with_extension("kicad_pcb")).to_lowercase();
         let edited = match words.as_str() {
             "" => String::new(),
             _ => format!("edited {words}"),
         };
-        Board { project, name, plate: Plate::Drawing, edited }
+        Self::from_source(project, Source::User(edited))
+    }
+
+    pub fn demo(project: PathBuf) -> Board {
+        Self::from_source(project, Source::Demo)
+    }
+
+    fn from_source(project: PathBuf, source: Source) -> Board {
+        let name = project.file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default();
+        Board { project, name, plate: Plate::Drawing, source }
     }
 
     fn board_file(&self) -> PathBuf {

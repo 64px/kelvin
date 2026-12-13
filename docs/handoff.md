@@ -56,7 +56,7 @@ Run on the PC on 2026-12-09 from 20:37, on `v02` at `270597329` (the code of thi
 | app tests | 903 pass, 0 fail, 96 ignored | 309 s |
 | other crates | 405 pass, 0 fail, 44 ignored | 189 s |
 | engine integration tests | 97 pass, 0 fail | 143 s |
-| roundtrip | 767 byte-identical, 351 legacy, 1 failed (`fakeboard.kicad_pcb`, the known one) | 48 s |
+| roundtrip | 767 byte-identical, 351 legacy, 1 failed (`fakeboard.kicad_pcb`, the known one); this gate only parses and reprints the S-expressions (`xtask/src/main.rs` `fn roundtrip`): it loads no model and compares no legacy file with `kicad-cli ... upgrade`, unlike gate 1 of `AGENTS.md`. The model-level gates `pcb-roundtrip` and `sch-roundtrip` did not run | 48 s |
 | netlist-compare | every format 0 different | 128 s |
 | erc-compare | 360 equal, 61 equal apart from KiCad's pointer order, 0 different, 1 known different | 127 s |
 | drc-compare | 301 boards equal, 0 different | 390 s |

@@ -40,9 +40,54 @@ pub struct Opened {
 
 pub enum Opening {
     Empty,
-    Loading { path: PathBuf, result: Receiver<Result<Opened, String>>, gpu: Option<Sender<GpuParts>>, picture: Lookup },
+    Loading { path: PathBuf, result: Receiver<Result<Opened, String>>, gpu: Option<Sender<GpuParts>>, picture: Lookup, clock: Clock },
     Failed { path: PathBuf, message: String },
     Ready,
+}
+
+pub enum Clock {
+    Running { since: f64, tenths: u64 },
+    Staged(f64),
+}
+
+impl Clock {
+    pub fn started(since: f64) -> Self {
+        Self::Running { since, tenths: 0 }
+    }
+
+    pub fn elapsed(&self, now: f64) -> f64 {
+        match self {
+            Self::Running { since, .. } => now - since,
+            Self::Staged(seconds) => *seconds,
+        }
+    }
+
+    pub fn tick(&mut self, now: f64, tx: &mut rune::Tx) -> bool {
+        let Self::Running { since, tenths } = self else { return false };
+        let elapsed = now - *since;
+        if elapsed < 1.0 {
+            tx.wake_at(*since + 1.0);
+            return false;
+        }
+        let next = (elapsed * 10.0) as u64;
+        tx.wake_at(*since + (next + 1) as f64 / 10.0);
+        std::mem::replace(tenths, next) != next
+    }
+}
+
+impl super::State {
+    pub fn reopen(&mut self) {
+        self.finish_saving();
+        let Some(engine) = self.engine.as_ref() else { return };
+        let file = super::workspace::opened_file(self).unwrap_or_else(|| engine.design().file(kelvin_engine::core::DocId::DrawingSheet).to_path_buf());
+        match self.waker.clone() {
+            Some(waker) if !rune::is_headless() => self.opening = spawn(file, self.look(), waker, self.ui.now),
+            _ => match open(&file, self.look(), None) {
+                Ok(opened) => self.install(opened),
+                Err(message) => self.opening = Opening::Failed { path: file, message },
+            },
+        }
+    }
 }
 
 enum BoardScene {
@@ -204,7 +249,7 @@ fn open_on(path: &Path, look: Look, waker: Option<Waker>, gpu: Option<Receiver<G
     Ok(Opened { engine, as_opened, sheets, sheet_scene, pcb, connecting, connected, doc, doc_board, net_classes, board_ready, sheet_ready, parse_ms, scene_ms, board_ms })
 }
 
-pub fn spawn(path: PathBuf, look: Look, waker: Waker) -> Opening {
+pub fn spawn(path: PathBuf, look: Look, waker: Waker, since: f64) -> Opening {
     let (send, result) = channel();
     let (gpu, parts) = channel();
     let from = path.clone();
@@ -216,7 +261,7 @@ pub fn spawn(path: PathBuf, look: Look, waker: Waker) -> Opening {
             waker();
         })
         .expect("the open thread starts");
-    Opening::Loading { path, result, gpu: Some(gpu), picture }
+    Opening::Loading { path, result, gpu: Some(gpu), picture, clock: Clock::started(since) }
 }
 
 #[cfg(test)]

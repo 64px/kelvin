@@ -92,7 +92,7 @@ impl SegmentedControl {
                 .radius(6.0)
                 .fill(c.bg_base)
                 .box_shadow(rune::Shadow { spread: 0.5, color: c.border_strong, ..Default::default() })
-                .token_motion(k.motion.control)
+                .token_motion(k.motion.overlay)
                 .a11y_hidden()
         };
         match (self.selected, self.width) {

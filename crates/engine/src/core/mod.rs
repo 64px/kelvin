@@ -4,7 +4,7 @@ pub mod checks;
 mod zone_fill_job;
 pub use zone_fill_job::ZoneFillInput;
 mod pcb_route_auto_job;
-pub use pcb_route_auto_job::{AutorouteInput, Autorouted};
+pub use self::{pcb_route_auto::RoutedNet, pcb_route_auto_job::{AutorouteInput, Autorouted}};
 mod stamp;
 pub use stamp::Stamp;
 mod disk_stamps;
@@ -932,8 +932,8 @@ impl Engine {
         self.undo.len()
     }
 
-    pub fn history_entries(&self) -> impl Iterator<Item = (&str, &Author)> {
-        self.undo.iter().chain(self.redo.iter().rev()).map(|entry| (entry.label.as_str(), &entry.author))
+    pub fn history_entries(&self) -> impl Iterator<Item = (&str, &Author, Option<u64>)> {
+        self.undo.iter().chain(self.redo.iter().rev()).map(|entry| (entry.label.as_str(), &entry.author, entry.run))
     }
 
     pub fn history_top(&self, redo: bool) -> Option<(&str, &Author)> {

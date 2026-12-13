@@ -6,13 +6,13 @@ use kelvin_engine::pcb::drc::rule_editor::constraint_data::ViaStyleType;
 use kelvin_engine::pcb::drc::rule_editor::enums::ConstraintName;
 use kelvin_engine::pcb::drc::rule_editor::rule_tree::{Target, TreeNode, is_read_only};
 use kelvin_engine::pcb::drc::rule_editor::validators::{NumericCtrlState, validate_numeric_text, wx_to_double};
-use rune::{Color, Cursor, El, GrowthSpec, ScrollSpec, TextEdit, Tx, col, el, row, spacer, text};
+use rune::{Color, Cursor, El, GrowthSpec, TextEdit, Tx, col, el, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, IconButton, IconButtonVariant, Select, SelectAppearance, TextArea, TextInput};
 
 use super::bitmaps::{self, Overlay};
 use super::{Draft, Fields, Matches, Prompt, RowDraft, RuleEditor, TITLE, draft_mut, edited, editor, switch_time_domain};
 use crate::setup::fields::units_label;
-use crate::shell::chrome::{glide, hovered};
+use crate::shell::chrome::{Cut, glide, hovered};
 use crate::shell::dialog_shell;
 use crate::shell::icons;
 use crate::shell::{List, State};
@@ -26,18 +26,16 @@ const LABEL_W: f32 = 200.0;
 const INPUT_W: f32 = 120.0;
 const PROMPT_W: f32 = 420.0;
 const OVERLAY_INPUT_H: f32 = 28.0;
-const OVERLAY_UNIT_GAP: f32 = 6.0;
 
 fn section(c: &Colors, title: &str, body: El) -> El {
     col().gap(8.0).child(text(title.to_owned()).font(ty::LABEL_STRONG).color(c.ink)).child(body)
 }
 
-fn labelled(c: &Colors, label: &str, field: El, units: Option<&str>) -> El {
+fn labelled(c: &Colors, label: &str, field: El) -> El {
     row().gap(8.0)
         .items_center()
-        .child(text(label.to_owned()).font(ty::LABEL).color(c.ink).w(LABEL_W).max_lines(1).truncate())
+        .child(Cut::Tail.text(label.to_owned()).font(ty::LABEL).color(c.ink).w(LABEL_W).max_lines(1))
         .child(field)
-        .children(units.map(|u| text(u.to_owned()).font(ty::LABEL).color(c.ink_muted)))
 }
 
 fn toggle_menu(s: &mut State, key: &str) {
@@ -194,20 +192,18 @@ const VIA_TYPES: [(&str, ViaStyleType); 5] = [
     ("Buried", ViaStyleType::Buried),
 ];
 
-fn overlay_panel(c: &Colors, e: &RuleEditor, d: &Draft, overlay: &Overlay, input: El, unit: Option<&str>) -> El {
+fn overlay_panel(e: &RuleEditor, d: &Draft, overlay: &Overlay, input: El) -> El {
     let image = e.images.load(overlay.image);
     if rune::is_headless() {
         let _ = image.wait();
     }
     let [width, height] = overlay.size.map(|side| side as f32);
     let top = overlay.y_center as f32 - OVERLAY_INPUT_H / 2.0;
-    let unit = unit.map(|unit| text(unit).font(ty::LABEL).color(c.ink_muted).pin(Some(overlay.x_end as f32 + OVERLAY_UNIT_GAP), Some(top + 6.0), None, None));
     el().key(format!("rule-overlay-{}", d.id))
         .w(width)
         .h(height)
         .pixels(image.pixels())
         .child(input.pin(Some(overlay.x_start as f32), Some(top), None, None))
-        .children(unit)
 }
 
 fn panel_overlay(e: &RuleEditor, d: &Draft, panel: &bitmaps::Panel, placed: Vec<El>) -> El {
@@ -257,22 +253,23 @@ fn constraint_fields(c: &Colors, e: &RuleEditor, d: &Draft, layer: &mut Vec<El>)
             .on_edit(move |s: &mut State| text_field_mut(&mut draft_mut(s).fields, index))
             .on_change(|s: &mut State, _| edited(s))
             .on_submit(|s: &mut State, _| s.save_rule())
-            .build(k)
-            .key(format!("rule-field-{index}"));
+            .text_style(ty::FIGURE);
+        let input = match units {
+            Some(unit) => input.trailing(text(unit).font(ty::LABEL).color(c.ink_muted)),
+            None => input,
+        };
+        let input = input.build(k).key(format!("rule-field-{index}"));
         if let Some(slot) = panel.as_ref().and_then(|panel| panel.text.get(index)) {
             let top = slot.y_center as f32 - OVERLAY_INPUT_H / 2.0;
             if !slot.prefix.is_empty() {
                 placed.push(text(slot.prefix).font(ty::LABEL).color(c.ink_muted).pin(Some(slot.x_start as f32 - 16.0), Some(top + 6.0), None, None));
             }
-            if let Some(units) = units {
-                placed.push(text(units).font(ty::LABEL).color(c.ink_muted).pin(Some(slot.x_end as f32 + OVERLAY_UNIT_GAP), Some(top + 6.0), None, None));
-            }
             placed.push(at_slot(input, slot, OVERLAY_INPUT_H));
             continue;
         }
         body = match &overlay {
-            Some(overlay) => body.child(overlay_panel(c, e, d, overlay, input, units)),
-            None => body.child(labelled(c, &label, input, units)),
+            Some(overlay) => body.child(overlay_panel(e, d, overlay, input)),
+            None => body.child(labelled(c, &label, input)),
         };
     }
     if let Fields::ViaStyle { via_type, .. } = &d.fields {
@@ -289,7 +286,7 @@ fn constraint_fields(c: &Colors, e: &RuleEditor, d: &Draft, layer: &mut Vec<El>)
                 placed.push(text(slot.prefix).font(ty::LABEL).color(c.ink_muted).pin(Some(slot.x_start as f32 - 64.0), Some(slot.y_center as f32 - 8.0), None, None));
                 placed.push(at_slot(select, slot, OVERLAY_INPUT_H));
             }
-            None => body = body.child(labelled(c, "Via type", select, None)),
+            None => body = body.child(labelled(c, "Via type", select)),
         }
     }
     for (index, (label, checked)) in check_boxes(&d.fields).into_iter().enumerate() {
@@ -499,9 +496,9 @@ fn group_panel(s: &State, e: &RuleEditor, node: Option<TreeNode>) -> El {
                 .h(space::ROW_H)
                 .gap(12.0)
                 .items_center()
-                .child(text(r.rule_type).font(ty::LABEL).color(c.ink_muted).w(220.0).max_lines(1).truncate())
-                .child(text(r.rule_name.clone()).font(ty::LABEL).color(c.ink).w(220.0).max_lines(1).truncate())
-                .child(text(r.comment.clone()).font(ty::LABEL).color(c.ink_muted).grow(1.0).min_w(0.0).max_lines(1).truncate())
+                .child(Cut::Tail.text(r.rule_type).font(ty::LABEL).color(c.ink_muted).w(220.0).max_lines(1))
+                .child(Cut::Middle.text(r.rule_name.clone()).font(ty::LABEL).color(c.ink).w(220.0).max_lines(1))
+                .child(Cut::Tail.text(r.comment.clone()).font(ty::LABEL).color(c.ink_muted).grow(1.0).min_w(0.0).max_lines(1))
         },
     );
     col().gap(12.0).child(text(title).font(ty::BODY_STRONG).color(c.ink)).child(header).child(body)
@@ -546,7 +543,7 @@ fn tree_row(s: &State, i: usize) -> El {
         .role("treeitem")
         .label(label.clone())
         .on_press(move |s: &mut State| s.select_rule_target(Some(target)))
-        .child(text(label).font(font).color(if read_only { c.ink_muted } else { color }).max_lines(1).truncate().min_w(0.0).shrink())
+        .child(Cut::Tail.text(label).font(font).color(if read_only { c.ink_muted } else { color }).max_lines(1).min_w(0.0).shrink())
         .children(marker.map(|m| el().size(6.0, 6.0).radius(radius::FULL).fill(m)))
         .child(spacer())
         .children(count)
@@ -584,7 +581,7 @@ fn tree(s: &State, e: &RuleEditor, c: &Colors) -> El {
         },
         tree_row,
     );
-    let list = col().key("rule-tree").grow(1.0).min_h(0.0).px(radius::SHEET_INSET).scroll(ScrollSpec { stick_bottom: false }).child(glide(List::RuleEditor, hover, space::ROW_H, count, [rows], c));
+    let list = crate::shell::chrome::scrolled(col().key("rule-tree").grow(1.0).min_h(0.0).px(radius::SHEET_INSET)).child(glide(List::RuleEditor, hover, space::ROW_H, count, [rows], c));
     let can_add = match e.selected {
         Some(Target::Node(TreeNode { panel: Some(panel), .. })) => !is_read_only(panel),
         Some(Target::Rule(id)) => e.tree.rule(id).is_some_and(|rule| !is_read_only(rule.panel_type)),
@@ -626,9 +623,8 @@ fn blocked_reason(e: &RuleEditor) -> Option<String> {
 }
 
 fn close_or_dismiss_prompt(s: &mut State) {
-    if let Some(e) = s.rule_editor.as_mut()
-        && e.prompt.take().is_some()
-    {
+    if s.rule_editor.as_ref().is_some_and(|e| e.help) {
+        s.close_rule_syntax_pane();
         return;
     }
     s.close_rule_editor();
@@ -659,8 +655,8 @@ fn prompt(s: &State, p: &Prompt, window: [f32; 2]) -> El {
             (
                 "Save Changes?",
                 format!("The following rules have unsaved changes:\n\n{list}\nDo you want to save your changes?"),
-                vec![dialog_shell::Action::new("rule-prompt-no", "No", |s: &mut State, _tx| s.answer_unsaved(false))],
-                dialog_shell::Primary::Ready { key: "rule-prompt-yes".to_owned(), label: "Yes".to_owned(), press: answer_yes },
+                vec![dialog_shell::Action::new("rule-prompt-no", "Discard changes", |s: &mut State, _tx| s.answer_unsaved(false)).danger()],
+                dialog_shell::Primary::Ready { key: "rule-prompt-yes".to_owned(), label: "Save changes".to_owned(), press: answer_yes },
             )
         }
     };
@@ -689,6 +685,7 @@ fn prompt(s: &State, p: &Prompt, window: [f32; 2]) -> El {
 }
 
 pub fn view(s: &State, e: &RuleEditor, window: [f32; 2]) -> El {
+    if let Some(p) = &e.prompt { return prompt(s, p, window); }
     let c = &s.theme.c;
     let mut layer = Vec::new();
     let content = match (e.selected, e.draft()) {
@@ -710,18 +707,17 @@ pub fn view(s: &State, e: &RuleEditor, window: [f32; 2]) -> El {
         .min_h(0.0)
         .h_full()
         .child(
-            col()
+            crate::shell::chrome::scrolled(col()
                 .key("rule-scroll")
                 .grow(1.0)
                 .min_h(0.0)
                 .px(24.0)
                 .pt(20.0)
                 .pb(24.0)
-                .scroll(ScrollSpec { stick_bottom: false })
-                .scroll_edge_fade(24.0)
+                )
                 .child(content),
         );
-    let panes = row().w_full().h_full().min_h(0.0).child(side).child(body);
+    let panes = row().w_full().h_full().min_h(0.0).children((!e.help || w >= WIDTH).then_some(side)).child(body).children(e.help.then(|| crate::syntax_help::pane(s, crate::syntax_help::Document::DrcRules, State::close_rule_syntax_pane)));
     let spec = dialog_shell::Spec {
         key: "rule-editor",
         scrim: "rule-editor-scrim",
@@ -729,7 +725,7 @@ pub fn view(s: &State, e: &RuleEditor, window: [f32; 2]) -> El {
         role: "dialog",
         title: TITLE.to_owned(),
         subject: None,
-        width: dialog_shell::Width::Fixed(WIDTH),
+        width: crate::syntax_help::width(WIDTH, e.help),
         height_hint: Some(HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H),
         top: None,
         click_outside: false,
@@ -779,5 +775,4 @@ pub fn view(s: &State, e: &RuleEditor, window: [f32; 2]) -> El {
     };
     dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(panes), footer)
         .children(layer)
-        .children(e.prompt.as_ref().map(|p| prompt(s, p, window)))
 }

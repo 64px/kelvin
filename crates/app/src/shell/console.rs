@@ -266,7 +266,7 @@ pub fn view(s: &State) -> Option<El> {
         .min_h(0.0)
         .px(12.0)
         .py(8.0)
-        .scroll(ScrollSpec { stick_bottom: true })
+        .scroll(ScrollSpec { stick_bottom: true }).scroll_edge_fade(24.0)
         .children(shown_lines.iter().map(|line| {
             let echoed = line.starts_with(">>> ") || line.starts_with("... ");
             let shown = text(line.clone()).font(ty::MONO).color(c.ink);

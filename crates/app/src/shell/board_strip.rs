@@ -1,6 +1,6 @@
 use rune::{El, Icon, el, row};
 
-use super::chrome::{action_button, picture_button, pill, tool_button, underlined};
+use super::chrome::{action_button, picture_button, pill, tool_button, tool_chip, underlined};
 use super::icons;
 use super::keymap::Action;
 use super::palette;
@@ -206,7 +206,7 @@ fn glyph(action: Action) -> Option<&'static Icon> {
     }
 }
 
-pub fn strip(s: &State) -> Option<El> {
+fn strip(s: &State, width: f32) -> Option<El> {
     let size = super::chrome::toolbar_button(s);
     let footprint = s.ui.view == View::Footprint && s.footprint_editor.open.is_some();
     if !footprint && (s.ui.view != View::Board || s.engine.as_ref().is_none_or(|engine| engine.design().board.is_none())) {
@@ -230,20 +230,40 @@ pub fn strip(s: &State) -> Option<El> {
             .help_keys(s.keymap.caps(action))
             .on_press(move |s: &mut State| s.run(action))
     };
-    let mut items = vec![select];
+    let mut items: Vec<El> = Vec::new();
+    if running.is_none() {
+        items.push(tool_chip(c, "board-tool-chip".into(), "Select"));
+    }
+    items.push(select);
+    let mut chipped = running.is_none();
     let editor = if footprint { ToolbarEditor::Footprint } else { ToolbarEditor::Board };
-    for (i, slot) in toolbar_config::slots(s, editor).into_iter().enumerate() {
-        items.push(match slot {
-            Slot::Gap => el().key(format!("board-tools-gap-{i}")).w(1.0).h(16.0).mx(3.0).fill(c.edge),
-            Slot::Spacer(width) => el().key(format!("board-tools-space-{i}")).w(width.max(0) as f32).h(1.0),
-            Slot::Action(action) => button(action),
-        });
+    let mut room = width - 26.0 - 2.0 * size - if running.is_none() { 60.0 } else { super::chrome::TOOL_CHIP_MAX };
+    let (slots, hidden) = super::view_strip::fit_slots(s, toolbar_config::slots(s, editor), &mut room);
+    for (i, slot) in slots.into_iter().enumerate() {
+        match slot {
+            Slot::Gap => items.push(el().key(format!("board-tools-gap-{i}")).w(1.0).h(16.0).mx(3.0).fill(c.edge)),
+            Slot::Spacer(width) => items.push(el().key(format!("board-tools-space-{i}")).w(width.max(0) as f32).h(1.0)),
+            Slot::Action(action) => {
+                if !chipped && running == Some(action) {
+                    items.push(tool_chip(c, "board-tool-chip".into(), &s.action_name(action)));
+                    chipped = true;
+                }
+                items.push(button(action));
+            }
+        }
+    }
+    if let Some(action) = running
+        && !chipped
+    {
+        items.insert(1, tool_chip(c, "board-tool-chip".into(), &s.action_name(action)));
     }
     let plugins: Vec<_> = if footprint { Vec::new() } else { super::plugin_runner::ordered(&s.plugins.entries, &s.ui.pcbnew.action_plugins).into_iter().filter(|(_, shown)| *shown).map(|(entry, _)| entry).collect() };
-    if !plugins.is_empty() {
+    let shown = ((room - 9.0) / (size + 2.0)) as usize;
+    let overflow: Vec<_> = plugins.iter().skip(shown).map(|entry| (entry.index, entry.name.clone())).collect();
+    if shown > 0 && !plugins.is_empty() {
         items.push(el().key("board-tools-gap-plugins").w(1.0).h(16.0).mx(3.0).fill(c.edge));
     }
-    for entry in plugins {
+    for entry in plugins.into_iter().take(shown) {
         let index = entry.index;
         let key = format!("board-plugin-{index}");
         let face = match s.plugins.icon(&entry.path) {
@@ -254,17 +274,25 @@ pub fn strip(s: &State) -> Option<El> {
     }
     let open = s.palette.menu.as_ref().is_some_and(|menu| menu.anchor == Some(MORE));
     items.push(el().key("board-tools-gap-more").w(1.0).h(16.0).mx(3.0).fill(c.edge));
+    let toggle = move |s: &mut State| {
+        palette::menu::toggle_flyout_after(s, MORE, &hidden, if footprint { &FLYOUT[..] } else { &BOARD_FLYOUT[..] });
+        if let Some(menu) = &mut s.palette.menu {
+            menu.rows.extend(overflow.iter().map(|(index, name)| palette::menu::Row::Item {
+                label: name.clone(), keys: Vec::new(), pick: palette::menu::Pick::Run(palette::Target::Plugin(*index)), disabled: None, checked: None,
+            }));
+        }
+    };
     items.push(
         tool_button(c, MORE.into(), &icons::MORE, size, open)
             .label("More tools")
             .help("More tools")
-            .on_press(move |s: &mut State| palette::menu::toggle_flyout(s, MORE, if footprint { &FLYOUT[..] } else { &BOARD_FLYOUT[..] }))
-            .on_secondary_press(move |s: &mut State, _, _| palette::menu::toggle_flyout(s, MORE, if footprint { &FLYOUT[..] } else { &BOARD_FLYOUT[..] })),
+            .on_press(toggle.clone())
+            .on_secondary_press(move |s: &mut State, _, _| toggle(s)),
     );
     Some(pill(c).key("board-tools").px(4.0).gap(2.0).children(items))
 }
 
 pub fn row_of(s: &State, frame: &frame::Frame) -> Option<El> {
-    strip(s).map(|strip| frame.pin_in_free(row().key("board-tools-row").justify_center().child(strip), Some(12.0), Some(0.0), None, Some(0.0)))
+    strip(s, frame.focus_rect(s)[2]).map(|strip| frame.pin_in_focus(s, row().key("board-tools-row").justify_center().child(strip), Some(12.0), Some(0.0), None, Some(0.0)))
 }
 

@@ -118,7 +118,7 @@ fn loading(width: f32, height: f32) -> rune::Runtime<State> {
         s.loads_wait = false;
         s.manager.shown = false;
         s.ui.view = View::Board;
-        s.opening = Opening::Loading { path: "p.kicad_pro".into(), result, gpu: None, picture: lookup };
+        s.opening = Opening::Loading { path: "p.kicad_pro".into(), result, gpu: None, picture: lookup, clock: super::open::Clock::started(0.0) };
     });
     frames(&mut rt, 1);
     rt

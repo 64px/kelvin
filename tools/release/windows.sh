@@ -2,6 +2,7 @@
 # usage, from the Mac: ~/kelvin-build/pc-sh <lane> 'bash tools/release/windows.sh'
 set -euo pipefail
 export CARGO_INCREMENTAL=0
+export KELVIN_REF=D:/kelvin/ref KELVIN_OFFLINE=1
 export RUSTFLAGS="--remap-path-prefix=$USERPROFILE=~"
 out=C:/kelvin-build/release-0.2.0
 scratch=$TMP/release
@@ -17,10 +18,10 @@ t package cargo run -q --release --locked --bin xtask -- package "$out/Kelvin" -
 printf '@echo off\r\nstart "" "%%~dp0bin\\kelvin-app.exe"\r\n' > "$out/Kelvin/Start Kelvin.cmd"
 t package-check cargo run -q --release --locked --bin xtask -- package-check "$out/Kelvin"
 
-cp -r D:/kelvin/ref/kicad/demos/pic_programmer "$scratch/pic_programmer"
+cp -r "$KELVIN_REF/kicad/demos/pic_programmer" "$scratch/pic_programmer"
 snap() { local name=$1; shift; timeout 180 "$out/Kelvin/bin/kelvin-app.exe" "$@" --size 1440x900 --scale 1 --snap "$out/win-$name.png" > "$scratch/$name.log" 2>&1 || { tail -20 "$scratch/$name.log"; return 1; }; }
-t snap-wizard snap wizard --scene start-wizard-kicad --at 1
-t snap-intro snap intro --scene intro --at 6
+t snap-wizard snap wizard --scene first-run-1 --at 1
+t snap-intro snap intro --scene first-run-intro --at 6
 t snap-board snap board --at 3 "$scratch/pic_programmer/pic_programmer.kicad_pro"
 
 cd "$out"

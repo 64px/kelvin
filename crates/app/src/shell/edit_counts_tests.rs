@@ -354,11 +354,11 @@ fn what_an_edit_and_a_frame_copy_on_jetson() {
     let nets: Vec<i32> = (1..20).collect();
     frames("highlight-net", 12, |k| {
         let pcb = s.pcb.as_mut().unwrap();
-        pcb.emphasize(&mut s.canvases[BOARD].scene, &HashSet::new(), &[nets[k % nets.len()]]);
+        pcb.emphasize(&mut s.canvases[BOARD].scene, &HashSet::new(), &[nets[k % nets.len()]], true);
     });
     frames("clear-highlight", 4, |_| {
         let pcb = s.pcb.as_mut().unwrap();
-        pcb.emphasize(&mut s.canvases[BOARD].scene, &HashSet::new(), &[]);
+        pcb.emphasize(&mut s.canvases[BOARD].scene, &HashSet::new(), &[], true);
     });
     s.waker = None;
     let id = s.doc.layers.iter().position(|l| l.visible && l.name.contains("F.Cu")).or_else(|| s.doc.layers.iter().position(|l| l.visible)).unwrap();
@@ -470,11 +470,11 @@ fn what_the_jetson_scene_holds() {
 
 fn lit(s: &mut State, code: i32) -> (usize, Vec<u64>, Option<(V2, V2)>) {
     let pcb = s.pcb.as_mut().unwrap();
-    pcb.emphasize(&mut s.canvases[BOARD].scene, &HashSet::new(), &[code]);
+    pcb.emphasize(&mut s.canvases[BOARD].scene, &HashSet::new(), &[code], true);
     let count = pcb.highlighted_count();
     let bounds = pcb.net_bounds(&s.canvases[BOARD].scene, code);
     let digest = drawn(s).0;
-    s.pcb.as_mut().unwrap().emphasize(&mut s.canvases[BOARD].scene, &HashSet::new(), &[]);
+    s.pcb.as_mut().unwrap().emphasize(&mut s.canvases[BOARD].scene, &HashSet::new(), &[], true);
     (count, digest, bounds)
 }
 

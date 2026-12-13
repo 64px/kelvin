@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 pcbnew/dialogs/panel_display_options.cpp, common/dialogs/panel_gal_options.cpp, pcbnew/dialogs/panel_pcbnew_display_origin.cpp, common/dialogs/panel_plugin_settings.cpp, common/dialogs/panel_packages_and_updates.cpp, common/dialogs/panel_maintenance.cpp, common/dialogs/panel_common_settings.cpp, common/dialogs/panel_mouse_settings.cpp, pcbnew/dialogs/panel_edit_options.cpp, eeschema/dialogs/panel_eeschema_display_options.cpp, eeschema/dialogs/panel_eeschema_editing_options.cpp, eeschema/dialogs/panel_simulator_preferences.cpp, eeschema/dialogs/panel_sym_display_options.cpp, eeschema/dialogs/panel_sym_editing_options.cpp, 3d-viewer/dialogs/panel_3D_display_options.cpp, 3d-viewer/dialogs/panel_3D_opengl_options.cpp and 3d-viewer/dialogs/panel_3D_raytracing_options.cpp: the controls of the pages of Preferences, each with the setting that it reads and writes.
 
+use crate::shell::keymap::{alt_name, mod_name};
 use crate::shell::toolbar_config::ToolbarEditor;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,6 +38,10 @@ pub enum Maintenance {
     ResetAll,
     DetectPython,
     BrowsePython,
+    FirstRun,
+    Again,
+    RemoveImport,
+    SaveReport,
 }
 
 pub type Options = &'static [(i64, &'static str)];
@@ -74,6 +79,7 @@ pub enum Row {
     Adapter,
     Appearance,
     KelvinUpdates,
+    PointerHints,
     KelvinModelCache,
     MoveKeepsWires,
     Habit(&'static str, &'static str),
@@ -112,7 +118,7 @@ const GAL_CURSOR_GROUP: Row = Row::Group("Cursor");
 const GAL_CURSOR_STYLE: Row = Row::Pick("Crosshair style", "window.cursor.cross_hair_mode", &[(0, "Small crosshairs"), (1, "Full window crosshairs"), (2, "45 degree crosshairs")]);
 const GAL_CURSOR_ALWAYS: Row = Row::Check("Always show crosshairs", "window.cursor.always_show_cursor");
 
-const MODIFIERS: Options = &[(0, "None"), (307, "Alt"), (308, "Ctrl"), (306, "Shift")];
+const MODIFIERS: Options = &[(0, "None"), (307, alt_name()), (308, mod_name()), (306, "Shift")];
 const ARC_EDIT: Options = &[(0, "Keep center, adjust radius"), (1, "Keep endpoints or direction of starting point"), (2, "Keep center and radius, adjust endpoints")];
 const MAGNETIC: Options = &[(0, "Never"), (1, "When routing tracks"), (2, "Always")];
 const DRAG_ACTION: Options = &[(2, "Pan"), (1, "Zoom"), (3, "None")];
@@ -175,9 +181,9 @@ const TRACKPAD_DEFAULTS: &[(&str, i64)] = &[
 
 static SPACEMOUSE: [Row; 7] = [
     Row::Group("Pan and Rotate"),
-    ranged_whole("Rotation speed", "spacemouse.rotate_speed", "", 1.0, 10.0),
+    ranged_whole("Rotation speed", "spacemouse.rotate_speed", "\u{d7}", 1.0, 10.0),
     Row::Check("Reverse rotation direction", "spacemouse.reverse_rotate"),
-    ranged_whole("Pan speed", "spacemouse.pan_speed", "", 1.0, 10.0),
+    ranged_whole("Pan speed", "spacemouse.pan_speed", "\u{d7}", 1.0, 10.0),
     Row::Check("Reverse vertical pan direction", "spacemouse.reverse_pan_y"),
     Row::Check("Reverse horizontal pan direction", "spacemouse.reverse_pan_x"),
     Row::Check("Reverse zoom direction", "spacemouse.reverse_zoom"),
@@ -199,8 +205,8 @@ static MOUSE: [Row; 23] = [
     Row::Check("Automatically pan while moving object", "input.auto_pan"),
     Row::Check("Use zoom acceleration", "input.zoom_acceleration"),
     Row::Check("Automatic", "input.zoom_speed_auto"),
-    whole("Zoom speed", "input.zoom_speed", ""),
-    whole("Auto pan speed", "input.auto_pan_acceleration", ""),
+    ranged_whole("Zoom speed", "input.zoom_speed", "\u{d7}", 1.0, 10.0),
+    ranged_whole("Auto pan speed", "input.auto_pan_acceleration", "\u{d7}", 1.0, 10.0),
     Row::Habit("Two-finger scroll pans", "two_finger_pans"),
     Row::Habit("Smooth panning and zoom", "smooth_motion"),
     Row::Group("Drag Gestures"),
@@ -414,8 +420,8 @@ static FP_GRIDS: [Row; 13] = [
     Row::GridList,
     Row::Grid("Current grid", "window.grid.last_size_idx"),
     Row::Group("Fast Grid Switching"),
-    Row::Grid("Grid 1 (Alt+1)", "window.grid.fast_grid_1"),
-    Row::Grid("Grid 2 (Alt+2)", "window.grid.fast_grid_2"),
+    Row::Grid("Grid 1", "window.grid.fast_grid_1"),
+    Row::Grid("Grid 2", "window.grid.fast_grid_2"),
     Row::Group("Grid Overrides"),
     Row::Check("Override the grid of footprints and pads", "window.grid.override_connected"),
     Row::Grid("Footprints and pads", "window.grid.override_connected_idx"),
@@ -476,9 +482,9 @@ const SIM_TRACKPAD_DEFAULTS: &[(&str, i64)] = &[
 static SIMULATOR: [Row; 9] = [
     Row::Group("Vertical Touchpad or Scroll Wheel Movement"),
     Row::Pick("No modifier", "simulator.mouse_wheel_actions.vertical_unmodified", SIM_VERTICAL),
-    Row::Pick("Ctrl", "simulator.mouse_wheel_actions.vertical_with_ctrl", SIM_VERTICAL),
+    Row::Pick(mod_name(), "simulator.mouse_wheel_actions.vertical_with_ctrl", SIM_VERTICAL),
     Row::Pick("Shift", "simulator.mouse_wheel_actions.vertical_with_shift", SIM_VERTICAL),
-    Row::Pick("Alt", "simulator.mouse_wheel_actions.vertical_with_alt", SIM_VERTICAL),
+    Row::Pick(alt_name(), "simulator.mouse_wheel_actions.vertical_with_alt", SIM_VERTICAL),
     Row::Group("Horizontal Touchpad Movement"),
     Row::Pick("Any", "simulator.mouse_wheel_actions.horizontal", SIM_HORIZONTAL),
     Row::Preset("Reset to Mouse Defaults", SIM_MOUSE_DEFAULTS),
@@ -490,8 +496,8 @@ static PCB_GRIDS: [Row; 17] = [
     Row::GridList,
     Row::Grid("Current grid", "window.grid.last_size_idx"),
     Row::Group("Fast Grid Switching"),
-    Row::Grid("Grid 1 (Alt+1)", "window.grid.fast_grid_1"),
-    Row::Grid("Grid 2 (Alt+2)", "window.grid.fast_grid_2"),
+    Row::Grid("Grid 1", "window.grid.fast_grid_1"),
+    Row::Grid("Grid 2", "window.grid.fast_grid_2"),
     Row::Group("Grid Overrides"),
     Row::Check("Override the grid of footprints and pads", "window.grid.override_connected"),
     Row::Grid("Footprints and pads", "window.grid.override_connected_idx"),
@@ -510,8 +516,8 @@ static SCH_GRIDS: [Row; 15] = [
     Row::GridList,
     Row::Grid("Current grid", "window.grid.last_size_idx"),
     Row::Group("Fast Grid Switching"),
-    Row::Grid("Grid 1 (Alt+1)", "window.grid.fast_grid_1"),
-    Row::Grid("Grid 2 (Alt+2)", "window.grid.fast_grid_2"),
+    Row::Grid("Grid 1", "window.grid.fast_grid_1"),
+    Row::Grid("Grid 2", "window.grid.fast_grid_2"),
     Row::Group("Grid Overrides"),
     Row::Check("Override the grid of connected items", "window.grid.override_connected"),
     Row::Grid("Connected items", "window.grid.override_connected_idx"),
@@ -528,8 +534,8 @@ static GERBVIEW_GRIDS: [Row; 6] = [
     Row::GridList,
     Row::Grid("Current grid", "window.grid.last_size_idx"),
     Row::Group("Fast Grid Switching"),
-    Row::Grid("Grid 1 (Alt+1)", "window.grid.fast_grid_1"),
-    Row::Grid("Grid 2 (Alt+2)", "window.grid.fast_grid_2"),
+    Row::Grid("Grid 1", "window.grid.fast_grid_1"),
+    Row::Grid("Grid 2", "window.grid.fast_grid_2"),
 ];
 
 static DS_GRIDS: [Row; 11] = [
@@ -537,8 +543,8 @@ static DS_GRIDS: [Row; 11] = [
     Row::GridList,
     Row::Grid("Current grid", "window.grid.last_size_idx"),
     Row::Group("Fast Grid Switching"),
-    Row::Grid("Grid 1 (Alt+1)", "window.grid.fast_grid_1"),
-    Row::Grid("Grid 2 (Alt+2)", "window.grid.fast_grid_2"),
+    Row::Grid("Grid 1", "window.grid.fast_grid_1"),
+    Row::Grid("Grid 2", "window.grid.fast_grid_2"),
     Row::Group("Grid Overrides"),
     Row::Check("Override the grid of text", "window.grid.override_text"),
     Row::Grid("Text", "window.grid.override_text_idx"),
@@ -568,7 +574,7 @@ static VIEWER3D_GENERAL: [Row; 10] = [
     Row::Group("Camera Options"),
     ranged_real("Rotation increment", "camera.rotation_increment", "deg", 0.0, 359.0),
     Row::Check("Redraw while moving", "camera.animation_enabled"),
-    ranged_whole("Redraw speed", "camera.moving_speed_multiplier", "", 1.0, 5.0),
+    ranged_whole("Redraw speed", "camera.moving_speed_multiplier", "\u{d7}", 1.0, 5.0),
 ];
 
 static VIEWER3D_OPENGL: [Row; 11] = [
@@ -721,9 +727,7 @@ const fn fp_thickness(label: &'static str, path: &'static str) -> Row {
     ranged_real(label, path, "mm", 0.000001, 250.0)
 }
 
-const USER_LAYER_COUNTS: Options = &[(0, "0"), (1, "1"), (2, "2"), (3, "3"), (4, "4"), (5, "5"), (6, "6"), (7, "7"), (8, "8"), (9, "9")];
-
-static FP_LAYER_NAMES: [Row; 2] = [Row::Pick("User layers", "design_settings.user_layer_count", USER_LAYER_COUNTS), Row::LayerNames];
+static FP_LAYER_NAMES: [Row; 1] = [Row::LayerNames];
 
 static FP_GRAPHICS_DEFAULTS: &[Row] = &[
     Row::Group("Default Properties for New Graphic Items"),
@@ -792,7 +796,16 @@ static TB_SHEET: [Row; 2] = toolbar_rows(ToolbarEditor::DrawingSheetEditor);
 static SCH_FIELD_NAMES: [Row; 1] = [Row::FieldNames];
 static SCH_DATA_SOURCES: [Row; 2] = [Row::Note("Install schematic data sources from the Plugin and Content Manager. Data sources extend KiCad by linking schematic items to external data providers."), Row::DataSources];
 
-pub static PAGES: [Page; 50] = [
+static FIRST_RUN: [Row; 6] = [
+    Row::PointerHints,
+    Row::Button("Show the first run screen", Maintenance::FirstRun),
+    Row::Button("Bring in KiCad settings again", Maintenance::Again),
+    Row::Button("Remove what was brought over", Maintenance::RemoveImport),
+    Row::Button("Save my setup report…", Maintenance::SaveReport),
+    Row::Note("Kelvin sends no usage data. This page and the report stay on this computer."),
+];
+
+pub static PAGES: [Page; 52] = [
     Page { group: "Common", title: "Common", file: File::Common, rows: &COMMON },
     Page { group: "Common", title: "Mouse and Touchpad", file: File::Common, rows: &MOUSE },
     Page { group: "Common", title: "Spacemouse", file: File::Common, rows: &SPACEMOUSE },
@@ -843,6 +856,8 @@ pub static PAGES: [Page; 50] = [
     Page { group: "Symbol Editor", title: "Toolbars", file: File::SymbolEditor, rows: &TB_SYMBOL },
     Page { group: "Drawing Sheet Editor", title: "Toolbars", file: File::DrawingSheetEditor, rows: &TB_SHEET },
     Page { group: "Common", title: "Version Control", file: File::Common, rows: &VERSION_CONTROL },
+    Page { group: "Program", title: "First run", file: File::Common, rows: &FIRST_RUN },
+    Page { group: "Common", title: crate::connect_agents::TITLE, file: File::Common, rows: &[] },
 ];
 
 #[cfg(test)]
@@ -860,6 +875,7 @@ impl Row {
             Row::Group(_) | Row::Note(_) | Row::LayerColors | Row::SchematicColors | Row::GerberColors | Row::FootprintColors | Row::SheetColors | Row::GridList | Row::LayerNames | Row::PythonStatus | Row::ApiStatus | Row::ActionPlugins | Row::Toolbars(_) | Row::DataSources | Row::FieldNames | Row::Hotkeys => None,
             Row::Adapter => Some("Graphics adapter"),
             Row::Appearance => Some("Appearance"),
+            Row::PointerHints => Some("Show hints beside the pointer"),
             Row::KelvinUpdates => Some("Check for Kelvin updates on startup"),
             Row::KelvinModelCache => Some("Downloaded 3D models"),
             Row::MoveKeepsWires => Some(super::wires::LABEL),

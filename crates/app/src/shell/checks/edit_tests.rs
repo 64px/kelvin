@@ -352,6 +352,11 @@ fn a_saved_drc_report_lists_the_markers_of_the_dialog_without_running_the_check_
     }
 
     let id = first(&s);
+    let before = s.checks.drc.as_ref().unwrap().markers.clone();
+    pick_now(&mut s, CheckPick::Delete(id));
+    assert_eq!(s.checks.drc.as_ref().unwrap().markers.markers.len() + 1, before.markers.len());
+    s.run(Action::Undo);
+    assert_eq!(s.checks.drc.as_ref().unwrap().markers, before);
     exclude(&mut s, id, "checked by hand");
     s.toggle_severity(RPT_SEVERITY_EXCLUSION);
     let excluded = save(&mut s, "excluded.rpt");
@@ -396,13 +401,18 @@ fn marker_ids_survive_deletion_and_rerun() {
     let third = s.doc.violations[2].clone();
     let fifth = s.doc.violations[4].clone();
     assert_ne!(third.id, fifth.id);
+    let before = (listed_markers(&s), counts(&s), s.checks.erc_drawn.clone());
     s.checks.picked = vec![third.id, fifth.id];
     pick_now(&mut s, CheckPick::Delete(third.id));
     assert_eq!(s.checks.picked, vec![fifth.id], "deleting the third marker keeps the pick on the fifth");
     let kept = s.doc.violations.iter().find(|v| v.id == fifth.id).expect("the fifth marker is still listed");
     assert_eq!(kept.message, fifth.message);
+    s.run(Action::Undo);
+    assert_eq!((listed_markers(&s), counts(&s), s.checks.erc_drawn.clone()), before);
+    pick_now(&mut s, CheckPick::Delete(third.id));
     s.run(Action::RunErc);
     finish(&mut s);
+    assert!(!s.can_restore_marker());
     assert!(s.checks.picked.contains(&fifth.id), "a marker whose key reappears stays picked after a re-run");
     assert_eq!(s.doc.violations.iter().find(|v| v.id == fifth.id).map(|v| &v.message), Some(&fifth.message));
     let _ = fs::remove_dir_all(&dir);

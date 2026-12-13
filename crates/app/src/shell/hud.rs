@@ -3,8 +3,9 @@ use rune_kit::glyphs;
 
 use super::chrome::caps;
 use super::keymap::Action;
+use super::workspace::split;
 use kelvin_engine::geom::V2;
-use super::{State, View};
+use super::{State, View, icons};
 use crate::theme::{Colors, motion, radius, space, step, text as ty};
 
 const SEGMENTS: [(View, &str, &str, f32, Action); 6] = [
@@ -19,23 +20,41 @@ const SEGMENTS: [(View, &str, &str, f32, Action); 6] = [
 const SEGMENT_H: f32 = space::ROW_H - 4.0;
 pub(super) const SWITCH_W: f32 = 420.0;
 
-pub(super) fn switch(s: &State) -> El {
+pub(super) const ICON_SWITCH_W: f32 = 6.0 * space::ICON_BUTTON + 4.0;
+
+pub(super) fn switch(s: &State, width: f32) -> El {
     let c = &s.theme.c;
+    let other_half = split::showing_both(s).then(|| {
+        let pair = *s.split;
+        if pair.left == s.ui.view { pair.right } else { pair.left }
+    });
     let mut x = 0.0;
     let mut indicator = None;
     let mut segments = Vec::new();
     for (view, name, help, w, action) in SEGMENTS {
         let on = !s.manager.shown && s.ui.view == view;
+        let ink = if on { c.ink } else { c.ink_muted };
+        let (w, face) = if width == ICON_SWITCH_W {
+            let glyph = match view {
+                View::Board => &icons::ROUTE, View::Schematic => &icons::SHEET, View::Gerber => &icons::LAYERS,
+                View::Board3d => &icons::PACKAGE, View::Footprint => &icons::PAD, View::Symbol => &icons::SYMBOL,
+            };
+            (space::ICON_BUTTON, icon(glyph, 14.0).color(ink))
+        } else {
+            (w, text(name).font(ty::BODY_MEDIUM).color(ink).motion(motion::AT_ONCE))
+        };
+        let dotted = other_half == Some(view);
         if on {
             indicator = Some((x, w));
         }
         x += w;
+        let dot = dotted.then(|| el().key(format!("view-{name}-dot")).absolute((w - 4.0) / 2.0, SEGMENT_H - 6.0).size(4.0, 4.0).radius(radius::FULL).fill(c.ink.alpha(0.5)).a11y_hidden());
         segments.push(
             el().key(format!("view-{name}"))
                 .size(w, SEGMENT_H)
                 .center()
                 .role("tab")
-                .label(name)
+                .label(if dotted { format!("{name}, other half") } else { name.to_owned() })
                 .focus_selected(on)
                 .cursor(Cursor::Pointer)
                 .help(help)
@@ -45,7 +64,8 @@ pub(super) fn switch(s: &State) -> El {
                     s.manager.shown = false;
                     s.run(action);
                 })
-                .child(text(name).font(ty::BODY_MEDIUM).color(if on { c.ink } else { c.ink_muted }).motion(motion::AT_ONCE)),
+                .child(face)
+                .children(dot),
         );
     }
     let thumb = indicator.map(|(x, w)| {
@@ -59,7 +79,7 @@ pub(super) fn switch(s: &State) -> El {
             .motion(motion::AT_ONCE)
     });
     el().key("view-switch")
-        .w(SWITCH_W)
+        .w(width)
         .padding(step::HALF)
         .radius(radius::SEGMENTED)
         .fill(c.active)
@@ -76,7 +96,7 @@ pub(super) fn compact() -> bool {
 
 pub fn search_trigger(s: &State) -> El {
     let c = &s.theme.c;
-    let compact = compact() || (s.doc.agent.session.is_some() && rune::memo::layout_size("shell").is_some_and(|[w, _]| w < COMPACT_WITH_AGENT_BELOW));
+    let compact = compact() || (s.doc.agent.session.is_some() && rune::memo::layout_size("shell").is_some_and(|[w, _]| w <= COMPACT_WITH_AGENT_BELOW));
     let trigger = row()
         .key("search")
         .h(space::ROW_H)
@@ -119,18 +139,19 @@ pub(super) fn live(label: &str, sizing: &str, value: &LiveText, c: &Colors) -> E
         .child(text(sizing.to_owned()).live_text(value).font(ty::FIGURE).color(c.ink))
 }
 
-pub(super) fn cursor_sizing(s: &State) -> &'static str {
+pub(super) fn cursor_sizing(s: &State) -> String {
+    let unit = s.doc.cursor.units.short_name();
     let polar = match s.ui.view {
         View::Board => s.ui.pcbnew.editing_polar_coords,
         View::Footprint => s.ui.footprint_editor.editing_polar_coords,
         _ => false,
     };
     if polar {
-        "X 00000.0000  Y 00000.0000  mil  r 00000.0000  theta -000.000"
+        format!("X 00000.0000  Y 00000.0000  {unit}  r 00000.0000  theta -000.000°")
     } else if s.local_origin() != V2::ZERO {
-        "X 00000.0000  Y 00000.0000  mil  dx 00000.0000  dy 00000.0000"
+        format!("X 00000.0000  Y 00000.0000  {unit}  dx 00000.0000  dy 00000.0000")
     } else {
-        "X 00000.0000  Y 00000.0000  mil"
+        format!("X 00000.0000  Y 00000.0000  {unit}")
     }
 }
 

@@ -6,7 +6,7 @@ use rune::{Align, El, col, row, text};
 use rune_kit::{Checkbox, IconButton, IconButtonVariant, Kit};
 use serde_json::{Map, Value, json};
 
-use super::fields::{INPUT_W, Length, input, labelled, required, units_label};
+use super::fields::{INPUT_W, Length, unit_input, labelled, required, units_label};
 use super::{Body, Fault, body_mut};
 use crate::shell::{State, icons};
 use crate::theme::text as ty;
@@ -92,11 +92,11 @@ impl Draft {
                     Field::Length(length) => labelled(
                         c,
                         field.label,
-                        input(k, &length.edit, name.to_owned(), invalid, INPUT_W, move |s: &mut State| match &mut draft(s).fields[i] {
+                        unit_input(k, &length.edit, name.to_owned(), invalid, INPUT_W, units_label(units), move |s: &mut State| match &mut draft(s).fields[i] {
                             Field::Length(length) => &mut length.edit,
                             _ => unreachable!("a length field"),
                         }),
-                        Some(units_label(units)),
+                        None,
                     ),
                     Field::Count(count) => labelled(c, field.label, stepper(s, k, *count, i), None),
                     Field::Flag(flag) => Checkbox::new(*flag)

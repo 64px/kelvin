@@ -4,7 +4,8 @@ use rune_kit::glyphs;
 use super::files::{Files, context_menu, mark, press};
 use super::new::{button, pane};
 use super::{Pane, Prompt, Recent};
-use crate::shell::chrome::{Weight, caps, face, glide, hovered, surface};
+use crate::shell::chrome::{Cut, Weight, caps, cut, face, glide, hovered, surface};
+use crate::shell::home::shown;
 use crate::shell::keymap::Action;
 use crate::shell::{List, State, frame, icons};
 use crate::theme::{Colors, motion, radius, space, text as ty};
@@ -40,7 +41,7 @@ fn recent_row(s: &State, i: usize, c: &Colors) -> El {
     let file = r.file.clone();
     let current = s.manager.files.as_ref().is_some_and(|f| f.project == r.file);
     let ink = if r.exists { c.ink } else { c.ink_muted };
-    let title = row().gap(8.0).items_center().child(text(r.name.clone()).font(ty::LABEL_STRONG).color(ink).truncate().shrink()).children(
+    let title = row().gap(8.0).items_center().child(Cut::Middle.text(r.name.clone()).font(ty::LABEL_STRONG).color(ink).shrink()).children(
         (!r.exists).then(|| text("Missing").font(ty::MICRO).color(c.warning)).into_iter().chain(current.then(|| text("Open").font(ty::MICRO).color(c.ink_muted))),
     );
     col().key(format!("recent-{}", r.file.display()))
@@ -55,7 +56,7 @@ fn recent_row(s: &State, i: usize, c: &Colors) -> El {
         .label(r.name.clone())
         .on_press(move |s: &mut State| super::open(s, &file, false))
         .child(title)
-        .child(text(r.folder.clone()).font(ty::MICRO).color(c.ink_muted).truncate())
+        .child(cut(text(shown(std::path::Path::new(&r.folder))).font(ty::MICRO).color(c.ink_muted), &r.folder, Cut::Middle).min_w(0.0))
 }
 
 fn side(s: &State, height: f32) -> El {
@@ -166,7 +167,7 @@ fn file_row(s: &State, files: &Files, i: usize) -> El {
         .on_secondary_press(move |s: &mut State, at, _| context_menu(s, &menu_path, [at.x, at.y]))
         .child(chevron)
         .child(icon(kind_icon(r.item.kind, r.open), 14.0).color(if strong { c.ink } else { c.ink_muted }))
-        .child(text(r.item.name.clone()).font(if strong { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).truncate().shrink())
+        .child(Cut::Middle.text(r.item.name.clone()).font(if strong { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).shrink())
         .child(spacer())
         .children(shown.zip(look).map(|(m, (letter, word, color))| {
             if m == Mark::Current { icon(&glyphs::CHECK, 12.0).color(color).help(word) } else { text(letter).font(ty::LABEL_STRONG).color(color).help(word) }
@@ -176,6 +177,8 @@ fn file_row(s: &State, files: &Files, i: usize) -> El {
 fn files_pane(s: &State, files: &Files, height: f32) -> El {
     let c = &s.theme.c;
     let count = files.rows.len();
+    let folder = files.project.parent().map(|p| p.display().to_string()).unwrap_or_default();
+    let folder_tip = files.watcher_info().map_or_else(|| folder.clone(), |w| format!("{folder}\n{w}"));
     let header = row()
         .h(space::CONTROL + 8.0)
         .pl(16.0)
@@ -184,7 +187,7 @@ fn files_pane(s: &State, files: &Files, height: f32) -> El {
         .items_center()
         .border_sides([0.0, 0.0, 0.5, 0.0], c.rule)
         .child(icon(&icons::MARK, 16.0).color(c.ink))
-        .child(col().shrink().child(text(files.root.clone()).font(ty::BODY_STRONG).color(c.ink).truncate()).child(text(files.project.parent().map(|p| p.display().to_string()).unwrap_or_default()).font(ty::MICRO).color(c.ink_muted).truncate().help(files.watcher_info().unwrap_or_default())))
+        .child(col().shrink().child(Cut::Middle.text(files.root.clone()).font(ty::BODY_STRONG).color(c.ink)).child(cut(text(shown(std::path::Path::new(&folder))).font(ty::MICRO).color(c.ink_muted), &folder_tip, Cut::Middle).shrink().min_w(0.0)))
         .child(spacer())
         .child(button("files-browse", "Browse", false, &s.theme.kit).help(s.action_name(Action::BrowseProject)).on_press(|s: &mut State| s.run(Action::BrowseProject)))
         .child(button("files-archive", "Archive\u{2026}", false, &s.theme.kit).on_press(|s: &mut State| s.run(Action::ArchiveProject)))
@@ -267,9 +270,14 @@ fn prompt_card(s: &State, p: &Prompt) -> El {
                 crate::shell::chrome::button(&s.theme.kit, "prompt-overwrite", &format!("Overwrite {} {}", files.len(), if files.len() == 1 { "file" } else { "files" }), Weight::Danger).on_press(|s: &mut State| super::new::create(s, true)),
             ],
         ),
-        Prompt::Missing { file } => (
+        Prompt::Missing { file } => {
+            let path = std::path::Path::new(file);
+            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| file.clone());
+            let folder = path.parent().map(shown);
+            let folder_line = folder.as_ref().filter(|line| !line.is_empty()).map_or_else(String::new, |line| format!("\n{line}"));
+            (
             "Project Not Found".into(),
-            format!("Cannot open project file '{file}'.\nIt may have been moved or deleted."),
+            format!("Cannot open project file '{name}'.\nIt may have been moved or deleted.{folder_line}"),
             vec![
                 button("prompt-forget", "Remove from Recent", false, &s.theme.kit).on_press(|s: &mut State| {
                     if let Some(Prompt::Missing { file }) = s.manager.prompt.take() {
@@ -279,10 +287,11 @@ fn prompt_card(s: &State, p: &Prompt) -> El {
                 }),
                 button("prompt-ok", "Close", true, &s.theme.kit).on_press(|s: &mut State| s.manager.prompt = None),
             ],
-        ),
+            )
+        }
         Prompt::UnsavedJobset { file, next } => (
             "Unsaved changes".into(),
-            format!("Save the changes to {file} before opening {}?", next.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()),
+            format!("Save the changes to {} before opening {}?", shown(std::path::Path::new(file)), next.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()),
             vec![
                 button("prompt-cancel", "Cancel", false, &s.theme.kit).on_press(|s: &mut State| {
                     s.manager.prompt = None;

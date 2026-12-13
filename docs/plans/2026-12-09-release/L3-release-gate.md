@@ -58,18 +58,33 @@ Each line: what must be true, and the command. Run on the PC (Windows) unless it
 | --- | --- | --- |
 | G0 | Clean tree, version set, results file exists | `git status` is clean on the release head; `kelvin --version` shows the release; `docs/progress/release-checks.md` exists |
 | G1 | The workspace checks are at zero (rule 42, 29, 30) | `cargo xtask comments`, `cargo xtask kicad-cli-check`, `cargo xtask test-bar`, `cargo xtask dead-pub`, `cargo xtask file-size`, `cargo xtask dup-fn`, `cargo xtask swallow`, `cargo xtask theme-check`, `cargo xtask font-oracle` |
-| G2 | Tests pass; the ignored count did not grow | `cargo te`, `cargo ti`, `cargo to`; then `grep -rn '#\[ignore' crates xtask \| wc -l` is at most 84 (the audit's count) minus any closed by L2 row 17 |
+| G2 | Tests pass and the ignored count did not grow | Run `cargo te`, `cargo ti`, `cargo to` and `cargo xtask release-tests`. Record the totals and reconcile ignored tests below. |
 | G3 | No scene or test reached the network | `cargo xtask network-check` (after G2) |
-| G4 | KiCad's files round-trip and the oracles agree (AGENTS.md Verification 1 to 3) | `cargo xtask roundtrip`, `cargo xtask project-roundtrip`, `cargo xtask oracle drc`, `cargo xtask oracle erc`, `cargo xtask drc-compare`, `cargo xtask erc-compare`, the fab second comparison `cargo xtask fab-export-compare` and `cargo xtask fab-export-oracle`, `cargo xtask plot-compare`, `cargo xtask weird` (against its allow list). The region-DRC 5-seed runs of KNOWN-36 on the two heavy boards: record the command in the results file when run, or list KNOWN-36 as a limit |
+| G4 | KiCad's files round-trip and the oracles agree (AGENTS.md Verification 1 to 3) | `cargo xtask roundtrip`, `cargo xtask pcb-roundtrip`, `cargo xtask sch-roundtrip`, `cargo xtask project-roundtrip`, `cargo xtask oracle drc`, `cargo xtask oracle erc`, `cargo xtask drc-compare`, `cargo xtask erc-compare`, the fab second comparison `cargo xtask fab-export-compare` and `cargo xtask fab-export-oracle`, `cargo xtask plot-compare`, `cargo xtask weird` (against its allow list). The region-DRC 5-seed runs of KNOWN-36 on the two heavy boards: record the command in the results file when run, or list KNOWN-36 as a limit |
 | G5 | The parity ledger has no stale row and only accepted `unverified:` rows | `grep -rn "unverified:" docs/parity` lists only the hardware rows accepted in L2 row 27; `cargo xtask parity-without-oracle` is green |
 | G6 | The packages build and pass their own check | `cargo xtask package <folder> --stock-from <share/kicad>` for each OS, then `cargo xtask package-check <folder>`; add to `check`: `share/kicad/demos/pic_programmer` present, `intro/kelvin-intro.mp4` present, the three SHA-256 values in the notes equal the files |
 | G7 | Scenes are honest | `cargo xtask scene-honesty` (step 1) exits 0 with `scene-twins.txt` no longer than at the last release |
 | G8 | Every first-run scene was judged | a person opens each `first-run-*`, `welcome*`, `open-*`, `preferences-agents`, `preferences-first-run` and `agent-bar-*` picture of the O packages and the `design-slop` audit list is in the PR; the keyboard-only pass of `docs/design-bar.md` section 5 is done on the first screen |
 | G9 | A window really opens on each platform | `xtask/release-smoke/mac.sh`, `windows.cmd`, `linux.sh` (step 2) each print pass on the release package; L2 rows 1, 16 and 21 are pass |
-| G10 | A real agent does the three jobs | `xtask/ax-jobs/run.sh j1`, `j2`, `j3` with a real login (step 3): all finish, all KiCad-clean, shell calls and errors within the baseline |
+| G10 | A real agent does the three jobs | Include j1, j2 and j3 in the single campaign under EXECUTION §5, after the owner approves its usage. Use the resulting transcripts for step 3. All three must finish KiCad-clean with shell calls and errors within baseline. |
 | G11 | The human checks are in | `docs/progress/release-checks.md`: L2 rows 1 to 14 and 16 to 21 are pass, or fail with a filed finding and a line in the notes; row 22 (the first-run study) is pass |
 | G12 | The public numbers are true | `cargo xtask readme-claims` (step 4) exits 0 on data from the clean-machine run of L2 row 23 |
 | G13 | The notes state the limits | every row marked **N** below appears in "Known limits" of `docs/release/0.2.0-notes.md` (`grep -c` of each id's phrase; the check is the reviewer's, one by one) |
+
+### Reading the test and round-trip results
+
+**G2.** On the release host, run this from the repository root on the release commit. The original grep counted example strings in the test scanner and included the tests reserved for release.
+
+```sh
+git grep -hE '^[[:space:]]*#\[ignore' HEAD -- 'crates/*.rs' 'xtask/*.rs' |
+  awk '{n++} /"release:/{r++} END {print "total", n, "release", r, "other", n-r}'
+```
+
+At `270597329` the counts were 267 total, 220 release and 47 other. Compare with that baseline and account for every new or removed ignore. Neither the total nor the other count may grow. Check the release test runner's per-crate results against the release inventory. Investigate any missing tests or empty results. Record desktop outcomes separately in L2 row 17. Running a desktop test does not remove its ignore attribute.
+
+Keep the unfiltered Windows workspace test log and reconcile its ignored tests by name and reason. The source count above covers literal attributes only. On both the baseline and `9252ab8a6`, the `cases!` macro in `crates/engine/src/database/tests_odbc_files.rs` generates another three ignored tests for each of `sqlserver` and `sqlserver_dsn`. At `9252ab8a6`, 266 literal attributes plus these six cases match 272 ignored tests in the log. Of those, 222 are reserved for release and 50 have other reasons. Recheck macro expansions and platform conditions if the numbers change.
+
+**G4.** Use the full corpus with `KELVIN_CORPUS_ROOT` unset and no path filters. Record separate results for syntax, PCB and footprint models, schematic and symbol models, and projects. The syntax pass only reads and reprints S-expressions. It cannot verify an editor save. Retain the model reports with counts for exact matches, KiCad re-saves, pointer order, masked identifiers, rejections, differences and errors where applicable. Missing coverage, differences or errors must be investigated before sign-off.
 
 ## The limits table
 

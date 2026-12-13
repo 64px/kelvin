@@ -1,14 +1,14 @@
 // Port of KiCad 10.0.8 eeschema/dialogs/dialog_lib_symbol_properties_base.cpp: the tabs, fields grid and buttons of the dialog in Kelvin's look.
 
-use rune::{El, ScrollSpec, col, el, row, text};
+use rune::{El, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, SegmentedControl, TextInput};
 
 use super::fields;
 use super::{ATTRIBUTES, BODY, LibProperties, POWER, TITLE, Tab};
 use crate::shell::State;
-use crate::shell::chrome::group_label;
+use crate::shell::chrome::{Cut, group_label};
 use crate::shell::dialog_shell;
-use crate::theme::{Colors, radius, space, text as ty};
+use crate::theme::{Colors, space, text as ty};
 use kelvin_engine::sch::connectivity::design::letter_sub_reference;
 
 const WIDTH: f32 = 1240.0;
@@ -68,7 +68,7 @@ fn general(p: &LibProperties, c: &Colors) -> El {
 fn field_row(p: &LibProperties, c: &Colors, at: usize) -> El {
     let draft = &p.fields[at];
     let name: El = if draft.mandatory {
-        row().w(fields_w::NAME).shrink().items_center().px(space::ROW_PAD).child(text(draft.name.text.clone()).font(ty::LABEL).color(c.ink).truncate())
+        row().w(fields_w::NAME).shrink().items_center().px(space::ROW_PAD).child(Cut::Middle.text(draft.name.text.clone()).font(ty::LABEL).color(c.ink))
     } else {
         input(p, &draft.name, format!("libprops-field-name-{at}"), "Field name", Some(fields_w::NAME), move |s| fields::name_edit(s, at))
     };
@@ -126,7 +126,7 @@ fn fields_tab(p: &LibProperties, c: &Colors) -> El {
             Some(width) => row().w(width).shrink(),
             None => row().grow(1.0).min_w(120.0),
         };
-        cell.child(text(title.to_owned()).font(ty::MICRO).color(c.ink_muted).truncate())
+        cell.child(Cut::Middle.text(title.to_owned()).font(ty::MICRO).color(c.ink_muted))
     };
     let heads = row()
         .h(28.0)
@@ -145,7 +145,7 @@ fn fields_tab(p: &LibProperties, c: &Colors) -> El {
         .child(head("Rotated", Some(fields_w::FLAG)))
         .child(head(&format!("Size ({})", p.length_unit()), Some(fields_w::SIZE)))
         .child(el().w(fields_w::ACTIONS).shrink());
-    let rows = col().key("libprops-fields").grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).children((0..p.fields.len()).map(|at| field_row(p, c, at)));
+    let rows = crate::shell::chrome::scrolled(col().key("libprops-fields").grow(1.0).min_h(0.0)).children((0..p.fields.len()).map(|at| field_row(p, c, at)));
     let add = row()
         .h(48.0)
         .px(12.0)
@@ -213,13 +213,13 @@ fn units(p: &LibProperties, c: &Colors) -> El {
         .children(custom)
 }
 
-fn tab_body(p: &LibProperties, c: &Colors) -> El {
+fn tab_body(s: &State, p: &LibProperties, c: &Colors) -> El {
     match p.tab {
-        Tab::General => col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(general(p, c)),
+        Tab::General => crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(general(p, c)),
         Tab::Fields => fields_tab(p, c),
-        Tab::Units => col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(units(p, c)),
-        Tab::Filters => col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(list(p, c, "filters", &p.filters, "Footprint filter", super::filter_edit, "Add filter", Some("A filter limits the footprints that the chooser offers for this symbol. * and ? match.")).child(el())),
-        Tab::Jumpers => col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(
+        Tab::Units => crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(units(p, c)),
+        Tab::Filters => crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(list(p, c, "filters", &p.filters, "Footprint filter", super::filter_edit, "Add filter", Some("A filter limits the footprints that the chooser offers for this symbol. * and ? match.")).child(el())),
+        Tab::Jumpers => crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(
             col().child(row().px(24.0).py(12.0).child(flag(p, p.jumpers, "All pins with duplicate numbers are jumpers", "libprops-jumpers", false, |s| s.lib_properties_flip("jumpers")))).child(list(
                 p,
                 c,
@@ -231,17 +231,25 @@ fn tab_body(p: &LibProperties, c: &Colors) -> El {
                 Some("Explicit jumper pin groups: the pin numbers of one group, separated by commas."),
             )),
         ),
+        Tab::Simulation => match p.sim.as_deref() {
+            Some(sim) => col().grow(1.0).min_h(0.0).child(crate::sim_model_dialog::content(s, sim)).children(sim.error.clone().map(|error| row().px(24.0).py(8.0).child(text(error).font(ty::LABEL).color(c.error).wrap()))),
+            None => col().grow(1.0).min_h(0.0).px(24.0).py(12.0).gap(12.0).child(text("The simulation model could not be opened.").font(ty::BODY).color(c.ink_muted)).child(row().child(Button::new("Edit Simulation Model…").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| s.lib_properties_edit_sim_model()).build(&p.kit).key("libprops-sim-model-retry"))),
+        },
     }
 }
 
 pub fn view(s: &State, p: &LibProperties, window: [f32; 2]) -> El {
     let c = &s.theme.c;
-    let labels: Vec<&str> = Tab::ALL.iter().map(|tab| tab.label()).collect();
+    let labels: Vec<&str> = Tab::ALL.iter().map(|tab| match tab {
+        Tab::Units if window[0] < WIDTH => "Units and styles",
+        Tab::Filters if window[0] < WIDTH => "Filters",
+        _ => tab.label(),
+    }).collect();
     let at = Tab::ALL.iter().position(|tab| *tab == p.tab).unwrap_or(0);
     let tabs = row().h(TABS_H).px(16.0).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.rule).child(
         SegmentedControl::new(&labels, Some(at)).label("Symbol properties section").fit().on_pick(|s: &mut State, index, _| s.lib_properties_tab(Tab::ALL[index])).build(&p.kit).key("libprops-tabs"),
     );
-    let content = col().w_full().h_full().min_h(0.0).child(tabs).child(tab_body(p, c));
+    let content = col().w_full().h_full().min_h(0.0).child(tabs).child(tab_body(s, p, c));
     let spec = dialog_shell::Spec {
         key: "lib-properties",
         scrim: "lib-properties-scrim",
@@ -264,7 +272,7 @@ pub fn view(s: &State, p: &LibProperties, window: [f32; 2]) -> El {
         error,
         extra: Vec::new(),
         cancel: Some(("Cancel", State::close_lib_properties)),
-        primary: dialog_shell::Primary::Ready { key: "libprops-ok".to_owned(), label: "OK".to_owned(), press: State::lib_properties_ok },
+        primary: dialog_shell::Primary::Ready { key: "libprops-ok".to_owned(), label: "Save properties".to_owned(), press: State::lib_properties_ok },
     };
     dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer)
 }

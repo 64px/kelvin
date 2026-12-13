@@ -326,7 +326,7 @@ pub fn view(picker: &Picker, t: &crate::theme::Theme) -> El {
         .radius(radius::PANEL)
         .border(0.5, c.edge)
         .shadow(12.0, 32.0, c.shadow)
-        .role("dialog")
+        .role("region")
         .label("Color Picker")
         .child(preview)
         .child(channels)

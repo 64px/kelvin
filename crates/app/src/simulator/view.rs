@@ -13,7 +13,7 @@ use kelvin_engine::sim::spice_value::{PFX_NONE, SpiceValue, SpiceValueFormat};
 
 use super::{Bottom, NOT_FOUND, Panel, Run, Simulator, TITLE, Trace, Tuner, default_cursor_format, format, format_slot, sim};
 use crate::shell::State;
-use crate::shell::chrome::surface;
+use crate::shell::chrome::{Cut, surface};
 use crate::shell::dialog_shell;
 use crate::theme::{Colors, motion, radius, space, text as ty};
 
@@ -24,9 +24,9 @@ const TOOLBAR_H: f32 = 52.0;
 const SIDE_W: f32 = 240.0;
 pub const DOCK_W: f32 = 520.0;
 const DOCK_PLOT_MAX: f32 = 240.0;
-const DOCK_PLOT_MIN: f32 = 170.0;
+const PLOT_MIN: f32 = 170.0;
 const DOCK_CONSOLE_FROM: f32 = 620.0;
-const DOCK_BOTTOM_MIN: f32 = 64.0;
+const BOTTOM_MIN: f32 = 64.0;
 const DOCK_BOTTOM_MAX: f32 = 240.0;
 const DOCK_SIGNALS_MIN: f32 = 152.0;
 const TABS_H: f32 = 28.0;
@@ -64,7 +64,7 @@ fn line_key(s: &State, i: usize) -> Cow<'_, str> {
 fn line_row(s: &State, i: usize) -> El {
     let c = &s.theme.c;
     let line = bottom_lines(s).get(i).cloned().unwrap_or_default();
-    row().h(ROW_H - 8.0).px(8.0).items_center().child(text(line).font(ty::FIGURE).color(c.ink_muted).truncate())
+    row().h(ROW_H - 8.0).px(8.0).items_center().child(Cut::Tail.text(line).font(ty::FIGURE).color(c.ink_muted))
 }
 
 const SWEEP_SWATCH_W: f32 = 16.0;
@@ -93,7 +93,7 @@ fn signal_row(c: &Colors, run: &Run, chosen: &[String], selected: &[String], sig
         .on_press_tx(move |s: &mut State, tx| s.simulator_signal_press(&name, tx.mods()))
         .on_secondary_press(move |s: &mut State, at, _| s.simulator_signal_menu(&menu_name, [at.x, at.y]))
         .child(swatch)
-        .child(text(signal.to_owned()).font(if drawn { ty::LABEL_STRONG } else { ty::LABEL }).color(if drawn { c.ink } else { c.ink_muted }).truncate().min_w(0.0).shrink());
+        .child(Cut::Middle.text(signal.to_owned()).font(if drawn { ty::LABEL_STRONG } else { ty::LABEL }).color(if drawn { c.ink } else { c.ink_muted }).min_w(0.0).shrink());
     if selected_row { line.fill(c.active) } else { line }
 }
 
@@ -106,7 +106,7 @@ fn signals(s: &State, c: &Colors, w: f32, bordered: bool, rows: Option<usize>) -
         Some(_) => col().px(16.0).child(text("This analysis offers no signal.").font(ty::LABEL).color(c.ink_muted).wrap()),
         None => col().px(16.0).child(text("Run the simulation to list its signals.").font(ty::LABEL).color(c.ink_muted).wrap()),
     };
-    let list = col().min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(body);
+    let list = crate::shell::chrome::scrolled(col().min_h(0.0)).child(body);
     let list = match rows {
         Some(rows) => list.h(rows as f32 * ROW_H),
         None => list.grow(1.0),
@@ -211,7 +211,7 @@ fn tabs(s: &State, c: &Colors) -> El {
 
 fn point_rows(c: &Colors, points: &[(String, String)], h: f32) -> El {
     let rows = ((h / POINT_H).floor().max(1.0)) * POINT_H;
-    col().h(rows).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(col().px(12.0).children(points.iter().map(|(signal, value)| {
+    crate::shell::chrome::scrolled(col().h(rows).min_h(0.0)).child(col().px(12.0).children(points.iter().map(|(signal, value)| {
         row().h(POINT_H).gap(12.0).items_center().child(text(signal.clone()).font(ty::FIGURE).color(c.ink).w(180.0).shrink()).child(text(value.clone()).font(ty::FIGURE).color(c.ink_muted))
     })))
 }
@@ -311,7 +311,7 @@ pub(crate) fn cursor_rows(run: &Run, cursors: &[Option<f64>], signals: &[Option<
 
 fn cursor_table(c: &Colors, lines: Vec<CursorLine>, h: f32) -> El {
     let rows = ((h / POINT_H).floor().max(1.0)) * POINT_H;
-    col().h(rows).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(col().px(12.0).children(lines.into_iter().enumerate().map(|(at, line)| {
+    crate::shell::chrome::scrolled(col().h(rows).min_h(0.0)).child(col().px(12.0).children(lines.into_iter().enumerate().map(|(at, line)| {
         let CursorLine { label, value, format } = line;
         let mut shown = row().key(format!("sim-cursor-row-{at}")).h(POINT_H).gap(12.0).items_center().child(text(label).font(ty::FIGURE).color(c.ink).w(180.0).shrink()).child(text(value).font(ty::FIGURE).color(c.ink_muted));
         if let Some((axis, kind)) = format {
@@ -351,14 +351,13 @@ fn format_form(s: &State, c: &Colors) -> El {
     let buttons = row()
         .gap(8.0)
         .child(Button::new("Cancel").control_size(ControlSize::Regular).on_press(|s: &mut State| s.simulator_format_cancel()).build(k).key("sim-format-cancel"))
-        .child(Button::new("OK").variant(ButtonVariant::Submit).control_size(ControlSize::Regular).on_press(|s: &mut State| s.simulator_format_apply()).build(k).key("sim-format-ok"));
-    col().grow(1.0)
+        .child(Button::new("Apply format").variant(ButtonVariant::Submit).control_size(ControlSize::Regular).on_press(|s: &mut State| s.simulator_format_apply()).build(k).key("sim-format-ok"));
+    crate::shell::chrome::scrolled(col().grow(1.0)
         .min_h(0.0)
         .px(12.0)
         .pt(6.0)
         .gap(6.0)
-        .scroll(ScrollSpec { stick_bottom: false })
-        .scroll_edge_fade(24.0)
+        )
         .child(text(s.simulator_format_title()).font(ty::LABEL_STRONG).color(c.ink))
         .child(row().gap(8.0).items_center().child(text("Significant digits:").font(ty::LABEL).color(c.ink_muted)).child(digits))
         .child(row().gap(8.0).items_center().child(text("Range:").font(ty::LABEL).color(c.ink_muted)).child(ranges))
@@ -446,7 +445,7 @@ fn expression_row(c: &Colors, key: &str, expression: &str, result: &str, extra: 
         .px(12.0)
         .gap(12.0)
         .items_center()
-        .child(text(expression.to_owned()).font(ty::FIGURE).color(c.ink).truncate().min_w(0.0).grow(1.0))
+        .child(Cut::Middle.text(expression.to_owned()).font(ty::FIGURE).color(c.ink).min_w(0.0).grow(1.0))
         .child(text(result.to_owned()).font(ty::FIGURE).color(c.ink_muted))
         .children(extra)
         .child(pill(c, &format!("{key}-remove"), "\u{d7}", false, remove).w(24.0).px(0.0).justify_center())
@@ -470,7 +469,7 @@ fn bottom_body(s: &State, c: &Colors, h: f32) -> El {
         return col().grow(1.0).center().child(text(note).font(ty::LABEL).color(c.ink_muted));
     }
     let rows = col().key("sim-lines").growth(GrowthSpec::default()).virtual_rows(lines.len(), ROW_H - 8.0, line_key, line_row);
-    col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(rows)
+    crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(rows)
 }
 
 fn zoom_pills(c: &Colors, simulator: &Simulator) -> El {
@@ -753,14 +752,14 @@ pub fn dock(s: &State, room: f32) -> Option<El> {
         .child(pill(c, "expand", "Expand", false, |s: &mut State| s.simulator_expand(true)))
         .child(pill(c, "close", "Close", false, |s: &mut State| s.close_simulator()));
     if simulator.analysis.is_some() {
-        let panel = analysis_view::panel(s, c, DOCK_W, room - (HEADER_H - 8.0) - TOOLBAR_H - STRIP_H);
-        return Some(surface(c).key("simulator-dock").w(DOCK_W).h(room).clip_rounded(radius::PANEL).role("region").label(TITLE).on_key(super::keys::keys).focusable(true).child(head).child(toolbar(s, c, true)).child(analysis_tabs(s, c)).child(panel));
+        let panel = analysis_view::panel(s, c, DOCK_W, room - (HEADER_H - 8.0), false);
+        return Some(surface(c).key("simulator-dock").w(DOCK_W).h(room).clip_rounded(radius::PANEL).role("region").label(TITLE).on_key(super::keys::keys).focusable(true).child(head).child(panel));
     }
     let console = simulator.console && room >= DOCK_CONSOLE_FROM;
-    let plot_h = (room * 0.3).clamp(DOCK_PLOT_MIN, DOCK_PLOT_MAX);
+    let plot_h = (room * 0.3).clamp(PLOT_MIN, DOCK_PLOT_MAX);
     let tuner_rows = tuner_height(s);
     let spare = room - (HEADER_H - 8.0) - TOOLBAR_H - STRIP_H - plot_h - 2.0 * space::EDGE - VIEW_H - EXPORT_H - tuner_rows - TABS_H - DOCK_SIGNALS_MIN;
-    let console_h = ((spare / LINE_H).floor() * LINE_H).clamp(DOCK_BOTTOM_MIN, DOCK_BOTTOM_MAX);
+    let console_h = ((spare / LINE_H).floor() * LINE_H).clamp(BOTTOM_MIN, DOCK_BOTTOM_MAX);
     let above = (HEADER_H - 8.0) + TOOLBAR_H + STRIP_H + plot_h + 2.0 * space::EDGE + VIEW_H + EXPORT_H + tuner_rows;
     let below = if console { TABS_H + console_h } else { 0.0 };
     let signal_rows = (((room - above - below - VIEW_H) / ROW_H).floor().max(1.0)) as usize;
@@ -790,32 +789,35 @@ pub fn view(s: &State, window: [f32; 2]) -> El {
     let width = dialog_shell::Width::Wide { ideal: WIDTH, max: WIDTH * 1.4 };
     let (w, body_max) = dialog_shell::fit(window, &width, space::HEADER_H, space::DIALOG_FOOTER_H);
     let body_h = (HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H).min(body_max);
-    let room = body_h - TOOLBAR_H - STRIP_H;
-    let side = s.simulator.as_ref().is_none_or(|simulator| simulator.side);
-    let console = s.simulator.as_ref().is_none_or(|simulator| simulator.console);
-    let plot_w = w - if side { SIDE_W } else { 0.0 } - 2.0 * space::EDGE;
-    let plot_h = room - VIEW_H - EXPORT_H - tuner_height(s) - if console { BOTTOM_H + 28.0 } else { 0.0 } - 2.0 * space::EDGE;
-    let center = col()
-        .grow(1.0)
-        .min_w(0.0)
-        .min_h(0.0)
-        .h_full()
-        .child(view_strip(s, c, false, true))
-        .children(tuners(s, c, w - SIDE_W - 2.0 * space::EDGE))
-        .child(col().padding(space::EDGE).child(plot_area(s, c, plot_w, plot_h)))
-        .children(console.then(|| tabs(s, c)))
-        .children(console.then(|| col().h(BOTTOM_H).child(bottom_body(s, c, BOTTOM_H))));
-    let content = col()
-        .w_full()
-        .h_full()
-        .min_h(0.0)
-        .child(toolbar(s, c, false))
-        .child(analysis_tabs(s, c))
-        .child(if s.simulator.as_ref().is_some_and(|simulator| simulator.analysis.is_some()) {
-            row().grow(1.0).min_h(0.0).child(analysis_view::panel(s, c, w, room))
-        } else {
-            row().grow(1.0).min_h(0.0).child(center).children(side.then(|| signals(s, c, SIDE_W, true, None).h_full()))
-        });
+    let analysis = s.simulator.as_ref().is_some_and(|simulator| simulator.analysis.is_some());
+    let content = if analysis {
+        analysis_view::panel(s, c, w, body_h, true)
+    } else {
+        let room = body_h - TOOLBAR_H - STRIP_H;
+        let side = s.simulator.as_ref().is_none_or(|simulator| simulator.side);
+        let console = s.simulator.as_ref().is_none_or(|simulator| simulator.console);
+        let plot_w = w - if side { SIDE_W } else { 0.0 } - 2.0 * space::EDGE;
+        let available = room - VIEW_H - EXPORT_H - tuner_height(s) - 2.0 * space::EDGE;
+        let console_h = (available - TABS_H - PLOT_MIN).clamp(BOTTOM_MIN, BOTTOM_H);
+        let plot_h = available - if console { console_h + TABS_H } else { 0.0 };
+        let center = col()
+            .grow(1.0)
+            .min_w(0.0)
+            .min_h(0.0)
+            .h_full()
+            .child(view_strip(s, c, false, true))
+            .children(tuners(s, c, w - SIDE_W - 2.0 * space::EDGE))
+            .child(col().padding(space::EDGE).child(plot_area(s, c, plot_w, plot_h)))
+            .children(console.then(|| tabs(s, c)))
+            .children(console.then(|| col().h(console_h).child(bottom_body(s, c, console_h))));
+        col()
+            .w_full()
+            .h_full()
+            .min_h(0.0)
+            .child(toolbar(s, c, false))
+            .child(analysis_tabs(s, c))
+            .child(row().grow(1.0).min_h(0.0).child(center).children(side.then(|| signals(s, c, SIDE_W, true, None).h_full())))
+    };
     let spec = dialog_shell::Spec {
         key: "simulator",
         scrim: "simulator-scrim",
@@ -835,12 +837,47 @@ pub fn view(s: &State, window: [f32; 2]) -> El {
         Some(simulator) if simulator.error.is_none() => simulator.run.as_ref().map_or_else(String::new, |run| format!("{} \u{b7} {} plotted", run.command, run.traces.len())),
         _ => String::new(),
     };
-    let footer = dialog_shell::Footer::Actions {
-        summary: Some(line).filter(|line| !line.is_empty()),
-        error: false,
-        extra: vec![dialog_shell::Action::new("simulator-dock", "Dock", |s: &mut State, _tx| s.simulator_expand(false))],
-        cancel: None,
-        primary: dialog_shell::Primary::Ready { key: "simulator-close".to_owned(), label: "Close".to_owned(), press: State::close_simulator },
+    let footer = if analysis {
+        dialog_shell::Footer::Actions {
+            summary: Some(line).filter(|line| !line.is_empty()),
+            error: false,
+            extra: vec![
+                dialog_shell::Action::new("sim-analysis-back", "Back", |s: &mut State, _tx| s.simulator_analysis_cancel()),
+                dialog_shell::Action::new("simulator-dock", "Dock", |s: &mut State, _tx| s.simulator_expand(false)),
+            ],
+            cancel: None,
+            primary: dialog_shell::Primary::Ready { key: "sim-analysis-ok".to_owned(), label: "Apply analysis".to_owned(), press: State::simulator_analysis_apply },
+        }
+    } else {
+        dialog_shell::Footer::Actions {
+            summary: Some(line).filter(|line| !line.is_empty()),
+            error: false,
+            extra: vec![dialog_shell::Action::new("simulator-dock", "Dock", |s: &mut State, _tx| s.simulator_expand(false))],
+            cancel: None,
+            primary: dialog_shell::Primary::Ready { key: "simulator-close".to_owned(), label: "Close".to_owned(), press: State::close_simulator },
+        }
     };
     dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer).on_key(super::keys::keys).focusable(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::close_or_cancel_analysis;
+
+    #[test]
+    fn step_escape_goes_back_then_closes() {
+        let mut s = crate::test_ref::installed_pic();
+        s.open_simulator();
+        s.simulator_expand(true);
+        s.simulator.as_mut().unwrap().command = rune::TextEdit::new(".tran 1u 10m");
+        s.simulator_analysis_open(true);
+        assert!(s.simulator.as_ref().unwrap().analysis.is_some());
+        close_or_cancel_analysis(&mut s);
+        let simulator = s.simulator.as_ref().expect("Esc returns to the original simulator");
+        assert!(simulator.analysis.is_none());
+        assert_eq!(simulator.command.text, ".tran 1u 10m");
+        assert_eq!(simulator.tabs.len(), 1);
+        close_or_cancel_analysis(&mut s);
+        assert!(s.simulator.is_none());
+    }
 }

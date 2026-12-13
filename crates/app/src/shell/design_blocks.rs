@@ -3,10 +3,10 @@
 
 use kelvin_engine::kiid::Kiid;
 use kelvin_app::canvas::CANVAS_MARK;
-use rune::{Color, Cursor, El, ScrollSpec, TextEdit, col, edit_access, el, row, spacer, text, text_input};
+use rune::{Color, Cursor, El, TextEdit, col, edit_access, el, row, spacer, text, text_input};
 use serde_json::{Value, json};
 
-use super::chrome::{face, group_label, icon_button, panel};
+use super::chrome::{Cut, face, group_label, icon_button, panel};
 use super::keymap::Action;
 use super::palette;
 use super::{PREVIEW, State, View, icons, tools};
@@ -233,7 +233,7 @@ fn block_row(s: &State, block: &Block, group: &str) -> El {
         .label(format!("Design block {}", block.name))
         .on_press(move |s: &mut State| select(s, &id))
         .on_double_press(move |s: &mut State| double_press(s, &placed))
-        .child(text(block.name.clone()).font(if lit { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).truncate().min_w(0.0).grow(1.0))
+        .child(Cut::Middle.text(block.name.clone()).font(if lit { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).min_w(0.0).grow(1.0))
 }
 
 fn double_press(s: &mut State, id: &str) {
@@ -270,7 +270,7 @@ fn tree(s: &State, panel: &Panel) -> El {
         _ => None,
     };
     list = list.children(note.map(|note| col().px(12.0).py(8.0).child(text(note).font(ty::LABEL).color(c.ink_muted).wrap())));
-    list.max_h(space::ROW_H * VISIBLE_ROWS + 40.0).scroll(ScrollSpec { stick_bottom: false })
+    crate::shell::chrome::scrolled(list.max_h(space::ROW_H * VISIBLE_ROWS + 40.0))
 }
 
 fn detail(s: &State, panel: &Panel) -> Option<El> {

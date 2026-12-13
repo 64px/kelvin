@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 gerbview/gerbview_frame.cpp (OpenProjectFiles), gerbview/files.cpp (LoadListOfGerberAndDrillFiles, unarchiveFiles), gerbview/job_file_reader.cpp (LoadGerberJobFile), gerbview/readgerb.cpp and gerbview/excellon_read_drill_file.cpp (the messages after a read).
 
+use crate::shell::explain::{ErrorKind, Explained, explain};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -24,9 +25,9 @@ pub enum Kind {
     Detect,
 }
 
-pub struct Report {
-    pub title: String,
-    pub lines: Vec<String>,
+pub enum Report {
+    Failure(Explained),
+    Messages { title: String, lines: Vec<String> },
 }
 
 pub enum Step {
@@ -54,7 +55,7 @@ fn image_report(name: &str, image: &GerberImage, excellon: bool) -> Option<Repor
         });
     }
     let title = if excellon { format!("Error reading EXCELLON drill file {name}") } else { format!("Errors in {name}") };
-    (!lines.is_empty()).then_some(Report { title, lines })
+    (!lines.is_empty()).then_some(Report::Messages { title, lines })
 }
 
 fn excellon_defaults() -> ExcellonDefaults {
@@ -80,7 +81,7 @@ fn read_list(entries: &[(PathBuf, Kind)], room: &mut usize, reports: &mut Vec<Re
     let mut files = Vec::new();
     for (index, (path, kind)) in entries.iter().enumerate() {
         if !path.is_file() {
-            problems.push(format!("File not found: {}", path.display()));
+            reports.push(Report::Failure(explain(ErrorKind::Missing, &format!("File not found: {}", path.display()), Some(path))));
             continue;
         }
         if extension(path) == "gbrjob" {
@@ -95,7 +96,7 @@ fn read_list(entries: &[(PathBuf, Kind)], room: &mut usize, reports: &mut Vec<Re
         let bytes = match std::fs::read(path) {
             Ok(bytes) => bytes,
             Err(error) => {
-                problems.push(format!("File '{}' not found: {error}", path.display()));
+                reports.push(Report::Failure(explain(ErrorKind::CannotRead, &error.to_string(), Some(path))));
                 continue;
             }
         };
@@ -113,7 +114,7 @@ fn read_list(entries: &[(PathBuf, Kind)], room: &mut usize, reports: &mut Vec<Re
         files.push(read(path.display().to_string(), &bytes, excellon, reports));
     }
     if !problems.is_empty() {
-        reports.push(Report { title: "Errors".into(), lines: problems });
+        reports.push(Report::Messages { title: "Errors".into(), lines: problems });
     }
     files
 }
@@ -123,7 +124,7 @@ fn read_zip(path: &Path, room: &mut usize, reports: &mut Vec<Report>) -> Vec<Loa
     let entries = match std::fs::read(path).map_err(gerber::GerberError::from).and_then(|bytes| gerber::zip_entries(&bytes)) {
         Ok(entries) => entries,
         Err(error) => {
-            reports.push(Report { title: "Messages".into(), lines: vec![format!("Zip file '{}' cannot be opened: {error}", path.display())] });
+            reports.push(Report::Failure(explain(ErrorKind::CannotRead, &error.to_string(), Some(path))));
             return Vec::new();
         }
     };
@@ -157,7 +158,7 @@ fn read_zip(path: &Path, room: &mut usize, reports: &mut Vec<Report>) -> Vec<Loa
         files.push(read(entry.name.clone(), &entry.data, order == Order::Drill, reports));
     }
     if !messages.is_empty() {
-        reports.push(Report { title: "Messages".into(), lines: messages });
+        reports.push(Report::Messages { title: "Messages".into(), lines: messages });
     }
     files
 }
@@ -172,7 +173,7 @@ fn read_job(path: &Path, reports: &mut Vec<Report>) -> Option<Vec<Loaded>> {
             Some(read_list(&entries, &mut room, reports))
         }
         JobFile::Outdated => {
-            reports.push(Report { title: "Messages".into(), lines: vec![OUTDATED_JOB_FILE.to_owned()] });
+            reports.push(Report::Messages { title: "Messages".into(), lines: vec![OUTDATED_JOB_FILE.to_owned()] });
             None
         }
         JobFile::Unreadable => None,

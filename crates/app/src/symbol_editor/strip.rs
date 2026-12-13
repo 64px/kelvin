@@ -1,7 +1,7 @@
 use rune::{El, Icon, col, row, text};
 
 use super::super::tools::{self, SymbolDrawKind as DrawKind};
-use crate::shell::chrome::{icon_button, pill};
+use crate::shell::chrome::{icon_button, pill, tool_chip};
 use crate::shell::icons;
 use crate::shell::keymap::Action;
 use crate::shell::toolbar_config::ToolbarEditor;
@@ -54,10 +54,11 @@ pub fn strip(s: &State) -> Option<El> {
         .on_press(|s: &mut State| s.symbol_editor.actions_open = !s.symbol_editor.actions_open);
     let flyout = s.symbol_editor.actions_open.then(|| crate::shell::palette::menu::toolbar_panel(s));
     let hint = locked.map(|_| text(format!("Derived from {}. Its drawing is the parent's.", s.symbol_editor.parent)).font(ty::LABEL).color(c.ink_muted));
-    let pill = pill(c).key("sym-tools").px(4.0).gap(2.0).child(select).children(buttons).child(delete).child(more);
+    let lead = running.is_none().then(|| tool_chip(c, "sym-tool-chip-select".into(), "Select"));
+    let pill = pill(c).key("sym-tools").px(4.0).gap(2.0).children(lead).child(select).children(buttons).child(delete).child(more);
     Some(col().key("sym-strip").gap(6.0).items_center().child(pill).children(hint).children(flyout))
 }
 
 pub fn row_of(s: &State, frame: &crate::shell::frame::Frame) -> Option<El> {
-    strip(s).map(|strip| frame.pin_in_free(row().key("sym-tools-row").justify_center().child(strip), Some(12.0), Some(0.0), None, Some(0.0)))
+    strip(s).map(|strip| frame.pin_in_focus(s, row().key("sym-tools-row").justify_center().child(strip), Some(12.0), Some(0.0), None, Some(0.0)))
 }

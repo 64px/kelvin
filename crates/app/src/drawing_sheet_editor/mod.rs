@@ -132,14 +132,15 @@ fn refresh_panels(s: &mut State) {
         _ => None,
     };
     let (settings, preview) = (panel::settings_rows(engine), panel::preview_rows(engine));
+    let units = s.doc.cursor.units.eda();
     let ed = editor(s);
     ed.tree = tree;
     match item {
-        Some((index, rows)) => ed.rows[Tab::Item as usize].sync(Some(index), rows),
+        Some((index, rows)) => ed.rows[Tab::Item as usize].sync(Some(index), rows, units),
         None => ed.rows[Tab::Item as usize] = Rows::default(),
     }
-    ed.rows[Tab::Options as usize].sync(None, settings);
-    ed.rows[Tab::Page as usize].sync(None, preview);
+    ed.rows[Tab::Options as usize].sync(None, settings, units);
+    ed.rows[Tab::Page as usize].sync(None, preview, units);
     ed.failure = None;
     ed.open_choice = None;
     ed.tools.dirty = true;
@@ -249,7 +250,7 @@ fn frame(s: &mut State, lo: V2, hi: V2, animate: bool) {
     let canvas = &mut s.canvases[SHEET];
     if animate && canvas.viewport()[0] > 0.0 {
         let target = canvas.framing(lo, hi, insets);
-        canvas.fly_to(target, crate::theme::motion::SLOW);
+        canvas.fly_to(target, crate::theme::motion::SLOW.into());
     } else {
         canvas.fit(lo, hi, insets);
     }
@@ -491,7 +492,9 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     let cursor = match s.ui.pointer {
         Some(p) => {
             let w = canvas.world_at([f64::from(p[0]), f64::from(p[1])]);
-            format!("X {}  Y {}  mm", crate::shell::model::length((w[0] * 100.0).round() as i64, crate::shell::model::Units::Mm).0, crate::shell::model::length((w[1] * 100.0).round() as i64, crate::shell::model::Units::Mm).0)
+            let units = s.doc.cursor.units;
+            let coordinate = |v: f64| crate::shell::model::length((v * 100.0).round() as i64, units).0;
+            format!("X {}  Y {}  {}", coordinate(w[0]), coordinate(w[1]), units.short_name())
         }
         None => String::new(),
     };
@@ -580,6 +583,7 @@ fn marquee(s: &State, rect: [f32; 4]) -> El {
 pub use tools::{cursor_overlay, grid_overlay, snap};
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
+    crate::theme::motion::set_reduced(cx.is_reduced_motion());
     cx.help_look(crate::theme::help_look(&s.theme));
     let window_h = cx.layout_size("shell").map_or(900.0, |[_, h]| h);
     let e = space::EDGE;

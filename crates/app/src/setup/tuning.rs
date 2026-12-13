@@ -6,7 +6,7 @@ use rune::{El, TextEdit, col, text};
 use rune_kit::{Checkbox, Kit, SegmentedControl};
 use serde_json::{Map, Value, json};
 
-use super::fields::{INPUT_W, Length, Number, input, labelled, number, required, units_label};
+use super::fields::{INPUT_W, Length, Number, unit_input, labelled, number, required, units_label};
 use super::{Body, Fault, body_mut};
 use crate::shell::State;
 use crate::theme::text as ty;
@@ -75,10 +75,10 @@ impl Draft {
         let c = &s.theme.c;
         let unit = units_label(units);
         let sections = self.kinds.iter().zip(HEADINGS).enumerate().map(|(i, (kind, heading))| {
-            let field = |key: &'static str, edit: &TextEdit, pick: fn(&mut Kind) -> &mut TextEdit| {
+            let field = |key: &'static str, edit: &TextEdit, suffix: &'static str, pick: fn(&mut Kind) -> &mut TextEdit| {
                 let name = format!("{}.{key}", TUNING_KINDS[i].0);
                 let invalid = fault.is_some_and(|f| f.field == name);
-                input(k, edit, name, invalid, INPUT_W, move |s: &mut State| pick(&mut draft(s).kinds[i]))
+                unit_input(k, edit, name, invalid, INPUT_W, suffix, move |s: &mut State| pick(&mut draft(s).kinds[i]))
             };
             let corner = SegmentedControl::new(&CORNERS, Some(usize::from(kind.fillet)))
                 .label("Corner style")
@@ -88,11 +88,11 @@ impl Draft {
             col()
                 .gap(8.0)
                 .child(text(heading).font(ty::MICRO).color(c.ink_muted))
-                .child(labelled(c, "Minimum amplitude (A):", field("min_amplitude", &kind.min_amplitude.edit, |k| &mut k.min_amplitude.edit), Some(unit)))
-                .child(labelled(c, "Maximum amplitude (A):", field("max_amplitude", &kind.max_amplitude.edit, |k| &mut k.max_amplitude.edit), Some(unit)))
-                .child(labelled(c, "Spacing (s):", field("spacing", &kind.spacing.edit, |k| &mut k.spacing.edit), Some(unit)))
+                .child(labelled(c, "Minimum amplitude (A):", field("min_amplitude", &kind.min_amplitude.edit, unit, |k| &mut k.min_amplitude.edit), None))
+                .child(labelled(c, "Maximum amplitude (A):", field("max_amplitude", &kind.max_amplitude.edit, unit, |k| &mut k.max_amplitude.edit), None))
+                .child(labelled(c, "Spacing (s):", field("spacing", &kind.spacing.edit, unit, |k| &mut k.spacing.edit), None))
                 .child(labelled(c, "Corner style:", corner, None))
-                .child(labelled(c, "Radius (r):", field("corner_radius_percentage", &kind.radius.edit, |k| &mut k.radius.edit), Some("%")))
+                .child(labelled(c, "Radius (r):", field("corner_radius_percentage", &kind.radius.edit, "%", |k| &mut k.radius.edit), None))
                 .child(
                     Checkbox::new(kind.single_sided)
                         .label("Single-sided")

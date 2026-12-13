@@ -161,3 +161,23 @@ fn an_install_adds_the_library_to_the_global_table_and_an_uninstall_removes_the_
     let _ = std::fs::remove_dir_all(root);
 }
 
+#[test]
+fn cancelling_after_the_last_download_byte_leaves_the_old_footprint_intact() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use kelvin_engine::project::pcm::{PcmError, repository_id};
+
+    let mut s = State::blank();
+    let setup = super::scenes::local_setup(&mut s, "cancel-update");
+    let (mut manager, _) = setup.manager();
+    let id = repository_id(&setup.repositories[0].1);
+    manager.download_and_install(&id, "org.example.fancy", "1.0.0", false).unwrap();
+    let cancel = AtomicBool::new(false);
+    let result = manager.download_and_install_with_progress(&id, "org.example.fancy", "1.1.0", true, Some(&cancel), &mut |done, total| {
+        if total == Some(done) {
+            cancel.store(true, Ordering::Relaxed);
+        }
+    });
+    assert!(matches!(result, Err(PcmError::Cancelled)));
+    let file = setup.third_party.join("footprints/org_example_fancy/Fancy.pretty/A.kicad_mod");
+    assert_eq!(std::fs::read_to_string(file).unwrap(), "(footprint \"A\")");
+}

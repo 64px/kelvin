@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 eeschema/dialogs/dialog_bom.cpp (the list of generator scripts, their nickname and command line, and the run of a generator over the intermediate netlist).
 
+use crate::shell::explain::{ErrorKind, explain};
 use crate::shell::feedback::Kind;
 
 mod help;
@@ -257,7 +258,7 @@ impl State {
         let Some(dialog) = self.bom_dialog.as_mut() else {
             match generated {
                 Generated::Ran { done: true, .. } => self.say(Kind::Info, TITLE, "The generator is done."),
-                Generated::Ran { done: false, messages } => self.say(Kind::Refusal { near: None }, TITLE, format!("{FAILED} {messages}")),
+                Generated::Ran { done: false, messages } => self.say_error(explain(ErrorKind::Plugin, &messages, None)),
                 Generated::Refused(reason) => self.say(Kind::Refusal { near: None }, TITLE, reason),
                 Generated::DuplicateSheets => self.say(Kind::Refusal { near: None }, TITLE, "Nothing was written: two sheets share a name. Open the dialog and generate again."),
             }
@@ -276,7 +277,7 @@ impl State {
             Generated::Ran { done, messages } => {
                 dialog.messages = messages;
                 if !done {
-                    dialog.error = Some(FAILED.to_owned());
+                    dialog.error = Some(explain(ErrorKind::Plugin, &dialog.messages, None).cause);
                 }
             }
         }
@@ -293,7 +294,7 @@ fn generate(schematic: &Engine, command: &str, duplicates_accepted: bool) -> Gen
     let reply = match schematic.query("sch.bom_netlist", &json!({})) {
         Ok(reply) => reply,
         Err(CommandError::Refused(reason)) => return Generated::Refused(reason),
-        Err(other) => return Generated::Refused(other.to_string()),
+        Err(other) => return Generated::Refused(explain(ErrorKind::Engine(&crate::shell::words::Names { components: &[], design: Some(schematic.design()) }, &other), &other.to_string(), None).cause),
     };
     if reply["duplicate_sheet_names"].as_bool() == Some(true) && !duplicates_accepted {
         return Generated::DuplicateSheets;
@@ -301,8 +302,11 @@ fn generate(schematic: &Engine, command: &str, duplicates_accepted: bool) -> Gen
     let base = PathBuf::from(reply["base"].as_str().unwrap_or_default());
     let intermediate = PathBuf::from(format!("{}.xml", base.to_string_lossy()));
     let mut messages = Vec::new();
-    let mut done = std::fs::write(&intermediate, reply["xml"].as_str().unwrap_or_default()).is_ok();
-    if done && !command.is_empty() {
+    if let Err(error) = std::fs::write(&intermediate, reply["xml"].as_str().unwrap_or_default()) {
+        return Generated::Refused(explain(ErrorKind::CannotWrite, &error.to_string(), Some(&intermediate)).cause);
+    }
+    let mut done = true;
+    if !command.is_empty() {
         let project_dir = reply["project_dir"].as_str().unwrap_or_default().trim_end_matches(['/', '\\']);
         let line = make_command_line(command, &intermediate, &base, project_dir);
         let result = execute(&line);

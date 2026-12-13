@@ -13,11 +13,11 @@ use kelvin_engine::settings::eda_3d_viewer_settings::{Eda3dViewerSettings, Layer
 use kelvin_engine::settings::layer_id::map_3d_layer_to_pcb_layer;
 use kelvin_engine::settings::json_settings::JsonSettings;
 use kelvin_engine::settings::layer_ids::*;
-use rune::{Align, Cursor, El, Key, ScrollSpec, Side, col, el, icon, row, spacer, text, text_input};
-use rune_kit::glyphs;
+use rune::{Align, Cursor, El, Key, Side, col, el, icon, row, spacer, text, text_input};
+use rune_kit::{RadioItem, glyphs};
 
 use super::{Parts, Viewer3d};
-use crate::shell::chrome::{face, icon_button, panel, swap};
+use crate::shell::chrome::{Cut, face, icon_button, panel, swap};
 use crate::shell::inspector::color::{self, Host, Picker};
 use crate::shell::keymap::Action;
 use crate::shell::layers_panel::{check_row, disclosure};
@@ -444,7 +444,7 @@ fn layer_row(s: &State, row_: &Row, adapter: &BoardAdapter, visible: &LayerFlags
         .items_center()
         .radius(radius::ROW)
         .children(swatches.then_some(swatch))
-        .child(el().grow(1.0).min_w(0.0).child(text(label.clone()).font(ty::LABEL).color(if shown || !*eye { c.ink } else { c.ink_muted }).truncate().help(tooltip.clone())))
+        .child(el().grow(1.0).min_w(0.0).help(tooltip.clone()).child(Cut::Tail.text(label).font(ty::LABEL).color(if shown || !*eye { c.ink } else { c.ink_muted })))
         .children(toggle)
 }
 
@@ -456,6 +456,7 @@ fn group(s: &State, key: &str, title: &str, rows: &[Row], open: bool, swatches: 
 fn preset_row(s: &State, name: &str, label: &str, current: bool, removable: bool) -> El {
     let c = &s.theme.c;
     let applied = name.to_owned();
+    let chosen = name.to_owned();
     let removed = name.to_owned();
     row().key(format!("preset3d-{name}"))
         .h(space::ROW_H)
@@ -467,8 +468,7 @@ fn preset_row(s: &State, name: &str, label: &str, current: bool, removable: bool
         .cursor(Cursor::Pointer)
         .hover(c.hover).press(c.pressed)
         .on_press(move |s: &mut State| s.apply_layer_preset_3d(&applied))
-        .child(el().size(16.0, 16.0).child(icon(&glyphs::CHECK_SMALL, 16.0).color(c.ink).opacity(if current { 1.0 } else { 0.0 }).opacity_motion(motion::flip(current))))
-        .child(text(label.to_owned()).font(ty::LABEL).color(c.ink))
+        .child(RadioItem::new(label.to_owned(), current).on_select(move |s: &mut State| s.apply_layer_preset_3d(&chosen)).build(&s.theme.kit).key(format!("preset3d-{name}-box")))
         .child(spacer())
         .children(removable.then(|| {
             icon_button(c, format!("preset3d-delete-{name}"), &glyphs::CLOSE, 24.0, false)
@@ -622,7 +622,7 @@ pub fn view(s: &State, room: f32) -> Option<El> {
         .child(presets(s, adapter))
         .child(super::viewports::section(s))
         .child(options);
-    let list = list.max_h(room - space::CONTROL).scroll(ScrollSpec { stick_bottom: false });
+    let list = crate::shell::chrome::scrolled(list.max_h(room - space::CONTROL));
     Some(
         panel(c)
             .key("appearance3d")

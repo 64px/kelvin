@@ -2,7 +2,7 @@ use kelvin_engine::core::{FileArg, find_vcs_command};
 use kelvin_plugins::{Operation, Route, operation, route_of};
 use serde_json::{Value, json};
 
-use super::{Answer, Inner, as_json, script_of, with_json};
+use super::{Answer, Inner, as_json, script_of, with_json, with_why};
 
 pub struct Outcome {
     pub answer: Answer,
@@ -177,17 +177,17 @@ fn group_result(value: &Value, at: usize) -> Value {
     value["output"].as_array().and_then(|output| output.iter().find(|entry| entry["step"].as_u64() == Some(at as u64)).and_then(|entry| entry.get("output").cloned())).unwrap_or_else(|| json!(true))
 }
 
-fn call_step<S>(state: &mut S, inner: Inner<S>, kind: Kind, step: &Value, preview: bool) -> Result<(Value, Vec<String>), String> {
+fn call_step<S>(state: &mut S, inner: Inner<S>, kind: Kind, step: &Value, preview: bool, why: &Option<String>) -> Result<(Value, Vec<String>), String> {
     let name = command_of(step);
     let answer = match kind {
-        Kind::Edit => inner(state, "edit", with_json(json!({ "calls": [step.clone()], "preview": preview })))?,
-        Kind::Query => inner(state, "query", with_json(json!({ "name": name, "args": args_of(step) })))?,
+        Kind::Edit => inner(state, "edit", with_why(with_json(json!({ "calls": [step.clone()], "preview": preview })), why))?,
+        Kind::Query => inner(state, "query", with_why(with_json(json!({ "name": name, "args": args_of(step) })), why))?,
         Kind::Vcs | Kind::Project => {
             if preview {
                 return Err(format!("preview changes nothing: step {name} was not run"));
             }
             let tool = if kind == Kind::Vcs { "vcs" } else { "project" };
-            inner(state, tool, with_json(json!({ "name": name, "args": args_of(step) })))?
+            inner(state, tool, with_why(with_json(json!({ "name": name, "args": args_of(step) })), why))?
         }
         Kind::Script => unreachable!("script steps run as a group"),
     };
@@ -195,10 +195,10 @@ fn call_step<S>(state: &mut S, inner: Inner<S>, kind: Kind, step: &Value, previe
     Ok((as_json(answer)?, png_base64))
 }
 
-pub fn run_plan<S>(state: &mut S, inner: Inner<S>, plan: &[Value], preview: bool) -> Result<Ran, String> {
+pub fn run_plan<S>(state: &mut S, inner: Inner<S>, plan: &[Value], preview: bool, why: &Option<String>) -> Result<Ran, String> {
     let kinds: Vec<Kind> = plan.iter().map(kind_of).collect();
     if kinds.iter().all(|kind| *kind == Kind::Script) {
-        return Ok(Ran::Pure(inner(state, "execute", with_json(json!({ "code": script_of(plan)?, "preview": preview })))?));
+        return Ok(Ran::Pure(inner(state, "execute", with_why(with_json(json!({ "code": script_of(plan)?, "preview": preview })), why))?));
     }
     let mut mixed = Mixed { steps: Vec::new(), applied: false, changed: 0, designed: false, output: Vec::new(), reports: Vec::new(), left_undone: 0, png_base64: Vec::new(), files: Vec::new(), seen: Vec::new(), stopped: None };
     let mut at = 0;
@@ -209,7 +209,7 @@ pub fn run_plan<S>(state: &mut S, inner: Inner<S>, plan: &[Value], preview: bool
                 at += 1;
             }
             let group = &plan[start..at];
-            match inner(state, "execute", with_json(json!({ "code": script_of(group)?, "preview": preview }))) {
+            match inner(state, "execute", with_why(with_json(json!({ "code": script_of(group)?, "preview": preview })), why)) {
                 Ok(answer) => {
                     let png_base64 = answer.png_base64.clone();
                     let value = as_json(answer)?;
@@ -228,7 +228,7 @@ pub fn run_plan<S>(state: &mut S, inner: Inner<S>, plan: &[Value], preview: bool
             }
         } else {
             let step = &plan[at];
-            match call_step(state, inner, kinds[at], step, preview) {
+            match call_step(state, inner, kinds[at], step, preview, why) {
                 Ok((value, png_base64)) => {
                     let designed = matches!(kinds[at], Kind::Edit);
                     mixed.merge(&value, png_base64);

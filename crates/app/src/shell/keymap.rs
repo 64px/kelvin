@@ -1,6 +1,6 @@
 mod chord;
 mod dispatch;
-mod hotkeys;
+mod import;
 mod lookup;
 pub(super) mod differs;
 mod platform;
@@ -12,14 +12,14 @@ use kelvin_engine::project::user_settings_dir;
 use rune::{KeyPlatform, Keybind};
 use serde_json::{Value, json};
 pub use chord::kicad_chord;
+pub use import::command_scope;
+pub(super) use import::kicad_hotkeys_of;
+use import::{UserHotkeys, command_of, frame_of, kicad_hotkeys};
 pub use lookup::pcb_action_named;
 pub(super) use lookup::{KeyHit, KeySource, action_named, differing};
-use super::{State, tools::edit_keys::Edit};
-pub use hotkeys::command_scope;
-use hotkeys::{UserHotkeys, command_of, kicad_hotkeys};
-#[cfg(test)] pub(super) use hotkeys::kicad_hotkeys_of;
+use super::tools::edit_keys::Edit;
 pub use platform::{MAC_RESERVED, alt_name, kicad_caps, mod_name, needs_fn, session_settings_dir};
-use platform::{save_preset_in, saved_preset_in};
+use platform::saved_preset_in;
 use crate::dialogs::session_only;
 use crate::update_notice::{remember_in, section};
 
@@ -155,8 +155,12 @@ pub enum Action {
     SheetNext,
     AcceptProposal,
     RejectProposal,
+    KeepRoutes,
+    DiscardRoutes,
     AgentBar,
     StopAgent,
+    KeepAgentRun,
+    UndoAgentRun,
     SwitchKeymap,
     RunDrc,
     InspectClearance,
@@ -224,7 +228,7 @@ pub enum Action {
     NewTab,
     NextTab,
     PreviousTab,
-    SplitView, SplitViewModel, SplitSchematic3d, SwapSplitSides, FullWidthPane,
+    SplitView, FocusLeftHalf, FocusRightHalf, SplitViewModel, SplitSchematic3d, SwapSplitSides, SplitWithSchematic, SplitWithBoard, SplitWith3d, CloseSplit, FullWidthPane,
     ToggleBoardCheck,
     ToggleBom,
     CopyCircuit,
@@ -656,6 +660,12 @@ pub enum Action {
     DrawCloseOutline,
     DrawDimensionArrows,
     ComingFromKicad,
+    BringKicadSettingsAgain,
+    ShowFirstRun,
+    ConnectAgentOutside,
+    TurnAiOn,
+    TurnAiOff,
+    KicadImport,
     UseFootprintDefault,
     Command(&'static str),
 }
@@ -685,36 +695,10 @@ pub enum Area {
     Viewer3d,
 }
 
-impl Scope {
-    pub fn applies(self, area: Area) -> bool {
-        match self {
-            Scope::Everywhere => true,
-            Scope::Board => area == Area::Board,
-            Scope::BoardOrGerber => matches!(area, Area::Board | Area::Gerber),
-            Scope::Schematic => matches!(area, Area::Schematic | Area::Symbol),
-            Scope::Sheet => area == Area::Schematic,
-            Scope::Symbol => area == Area::Symbol,
-            Scope::Manager => area == Area::Manager,
-            Scope::Gerber => area == Area::Gerber,
-            Scope::DrawingSheet => area == Area::DrawingSheet,
-            Scope::Viewer3d => area == Area::Viewer3d,
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Preset {
     Kelvin,
     KiCad,
-}
-
-impl State {
-    pub fn use_keymap(&mut self, preset: Preset) {
-        self.keymap = Keymap::new(preset);
-        if let Some(dir) = session_settings_dir() {
-            save_preset_in(&dir, preset);
-        }
-    }
 }
 
 pub struct Binding {
@@ -1010,8 +994,12 @@ const ROWS: &[Row] = &[
     Row(Action::SheetNext, "eeschema.NavigateTool.next", "", "Sheets", Scope::Schematic, "pagedown"),
     Row(Action::AcceptProposal, "kelvin.Agent.accept", "Accept the agent's proposal", "Agent", Scope::Everywhere, "mod+enter"),
     Row(Action::RejectProposal, "kelvin.Agent.reject", "Reject the agent's proposal", "Agent", Scope::Everywhere, "mod+backspace"),
+    Row(Action::KeepRoutes, "kelvin.Autoroute.keep", "Keep the previewed routes", "Route", Scope::Board, "mod+enter"),
+    Row(Action::DiscardRoutes, "kelvin.Autoroute.discard", "Discard the previewed routes", "Route", Scope::Board, "mod+backspace"),
     Row(Action::AgentBar, "kelvin.Agent.bar", "Ask an agent", "Agent", Scope::Everywhere, "mod+j"),
     Row(Action::StopAgent, "kelvin.Agent.stop", "Stop the agent", "Agent", Scope::Everywhere, "mod+period"),
+    Row(Action::KeepAgentRun, "kelvin.Agent.keepRun", "Keep the agent's run", "Agent", Scope::Everywhere, "mod+shift+enter"),
+    Row(Action::UndoAgentRun, "kelvin.Agent.undoRun", "Undo the agent's run", "Agent", Scope::Everywhere, "mod+shift+backspace"),
     Row(Action::SwitchKeymap, "kelvin.Shell.keymap", "Switch between Kelvin and KiCad keys", "General", Scope::Everywhere, "alt+k"),
     Row(Action::RunDrc, "pcbnew.DRCTool.runDRC", "", "Inspect", Scope::Everywhere, ""),
     Row(Action::InspectClearance, "pcbnew.InspectionTool.InspectClearance", "", "Inspect", Scope::Board, ""),
@@ -1082,10 +1070,11 @@ const ROWS: &[Row] = &[
     Row(Action::NewTab, "kelvin.Workspace.newTab", "Open Another Project", "File", Scope::Everywhere, "mod+alt+t"),
     Row(Action::NextTab, "kelvin.Workspace.nextTab", "Show the next project", "View", Scope::Everywhere, "mod+shift+bracketright"),
     Row(Action::PreviousTab, "kelvin.Workspace.previousTab", "Show the previous project", "View", Scope::Everywhere, "mod+shift+bracketleft"),
-    Row(Action::SplitView, "kelvin.Workspace.splitView", "Show the schematic and the board side by side", "View", Scope::Everywhere, "mod+shift+backslash"),
-    Row(Action::SplitViewModel, "kelvin.Workspace.splitViewModel", "Show the board and the 3D view side by side", "View", Scope::Everywhere, ""),
-    Row(Action::SplitSchematic3d, "kelvin.Workspace.splitSchematic3d", "Show the schematic and the 3D view side by side", "View", Scope::Everywhere, ""),
-    Row(Action::SwapSplitSides, "kelvin.Workspace.swapSplitSides", "Swap the two sides of the split", "View", Scope::Everywhere, ""),
+    Row(Action::FocusLeftHalf, "kelvin.Workspace.focusLeftHalf", "Move focus to the left editor", "View", Scope::Everywhere, "mod+alt+left"), Row(Action::FocusRightHalf, "kelvin.Workspace.focusRightHalf", "Move focus to the right editor", "View", Scope::Everywhere, "mod+alt+right"),
+    Row(Action::SplitView, "kelvin.Workspace.splitView", "Toggle split view", "View", Scope::Everywhere, "mod+shift+backslash"), Row(Action::SplitViewModel, "kelvin.Workspace.splitViewModel", "Show the board and the 3D view side by side", "View", Scope::Everywhere, ""),
+    Row(Action::SplitSchematic3d, "kelvin.Workspace.splitSchematic3d", "Show the schematic and the 3D view side by side", "View", Scope::Everywhere, ""), Row(Action::SwapSplitSides, "kelvin.Workspace.swapSplitSides", "Swap Sides", "View", Scope::Everywhere, "mod+alt+shift+backslash"),
+    Row(Action::SplitWithSchematic, "kelvin.Workspace.splitWithSchematic", "Split with Schematic", "View", Scope::Everywhere, ""), Row(Action::SplitWithBoard, "kelvin.Workspace.splitWithBoard", "Split with Board", "View", Scope::Everywhere, ""),
+    Row(Action::SplitWith3d, "kelvin.Workspace.splitWith3d", "Split with 3D Viewer", "View", Scope::Everywhere, ""), Row(Action::CloseSplit, "kelvin.Workspace.closeSplit", "Close Split", "View", Scope::Everywhere, ""),
     Row(Action::FullWidthPane, "kelvin.Workspace.fullWidthPane", "Give the focused side of the split the full width", "View", Scope::Everywhere, "mod+alt+backslash"),
     Row(Action::ToggleBoardCheck, "kelvin.Workspace.toggleBoardCheck", "Check the board against the schematic after each edit", "View", Scope::Everywhere, ""),
     Row(Action::ToggleBom, "kelvin.Workspace.bom", "Hide or show the bill of materials", "View", Scope::Everywhere, "alt+b"),
@@ -1457,6 +1446,12 @@ const ROWS: &[Row] = &[
     Row(Action::Command("pcbnew.EditorControl.EditFpInFpEditor"), "pcbnew.EditorControl.EditFpInFpEditor", "", "Edit", Scope::Board, "mod+e"),
     Row(Action::Command("pcbnew.TableEditor.editTable"), "pcbnew.TableEditor.editTable", "", "Edit", Scope::Board, "mod+e"),
     Row(Action::ComingFromKicad, "kelvin.Shell.comingFromKicad", "Coming from KiCad", "General", Scope::Everywhere, ""),
+    Row(Action::BringKicadSettingsAgain, "kelvin.Shell.bringKicadSettingsAgain", "Bring in KiCad settings again", "General", Scope::Everywhere, ""),
+    Row(Action::ShowFirstRun, "kelvin.Shell.showFirstRun", "Show the first run screen", "General", Scope::Everywhere, ""),
+    Row(Action::TurnAiOn, "kelvin.Shell.enableAi", "Turn AI on", "General", Scope::Everywhere, ""),
+    Row(Action::TurnAiOff, "kelvin.Shell.disableAi", "Turn AI off", "General", Scope::Everywhere, ""),
+    Row(Action::ConnectAgentOutside, "kelvin.Shell.connectAgentOutside", "Connect an agent outside Kelvin", "General", Scope::Everywhere, ""),
+    Row(Action::KicadImport, "kelvin.Shell.kicadImport", "KiCad import", "General", Scope::Everywhere, ""),
     Row(Action::UseFootprintDefault, "kelvin.Schematic.useFootprintDefault", "Use footprint default", "Edit", Scope::Schematic, ""),
 ];
 
@@ -1515,16 +1510,6 @@ impl Keymap {
         let user = if preset == Preset::KiCad { bound } else { Vec::new() };
         Keymap { preset, binds, user, by_chord }
     }
-
-    pub fn binding(&self, action: Action) -> &Binding {
-        self.binds.iter().find(|b| b.action == action).expect("every action has a row")
-    }
-
-    pub fn caps(&self, action: Action) -> Vec<String> {
-        let platform = KeyPlatform::current();
-        self.binding(action).keys.chords_on(platform).first().map(|c| c.keycaps_on(platform)).unwrap_or_default()
-    }
 }
-
 #[cfg(test)]
 mod tests;

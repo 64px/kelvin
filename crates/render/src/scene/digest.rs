@@ -28,14 +28,14 @@ impl Scene {
                     (placed.handle, placed.min, placed.max, placed.image.width, placed.image.height, &placed.image.rgba).hash(&mut h);
                 }
                 layer.knockout.map(|k| (k.group, k.clear)).hash(&mut h);
-                layer.diff.hash(&mut h);
+                (layer.diff, layer.backdrop).hash(&mut h);
                 h.finish()
             })
             .collect();
         let mut h = DefaultHasher::new();
         floats(&mut h, &self.background);
         floats(&mut h, &[self.lod_scale, self.faint_alpha, self.min_line_px]);
-        (self.dim_normal, self.mirror, &self.order, &self.free_slots).hash(&mut h);
+        (self.dim_normal, self.dim_preview, self.mirror, &self.order, &self.free_slots).hash(&mut h);
         for id in 0..self.slots.len() as u32 {
             let slot = self.slot(id);
             (slot.layer, &slot.prims, &slot.tris, self.slot_bounds(id)).hash(&mut h);
@@ -91,7 +91,7 @@ impl Scene {
         let layer = &self.layers[layer];
         let mut h = DefaultHasher::new();
         layer.style.color.map(f32::to_bits).hash(&mut h);
-        (layer.style.opacity.to_bits(), layer.style.visible, layer.knockout.map(|k| (k.group, k.clear)), layer.diff).hash(&mut h);
+        (layer.style.opacity.to_bits(), layer.style.visible, layer.knockout.map(|k| (k.group, k.clear)), layer.diff, layer.backdrop).hash(&mut h);
         layer.palette.iter().for_each(|c| c.map(f32::to_bits).hash(&mut h));
         h.finish()
     }
@@ -100,7 +100,7 @@ impl Scene {
         let mut h = DefaultHasher::new();
         self.background.map(f32::to_bits).hash(&mut h);
         [self.lod_scale, self.faint_alpha, self.min_line_px].map(f32::to_bits).hash(&mut h);
-        (self.dim_normal, self.mirror).hash(&mut h);
+        (self.dim_normal, self.dim_preview, self.mirror).hash(&mut h);
         h.finish()
     }
 }

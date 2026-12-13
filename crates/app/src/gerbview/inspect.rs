@@ -1,7 +1,9 @@
 // Port of KiCad 10.0.8 gerbview/gerber_draw_item.cpp (GetMsgPanelInfo, ShowGBRShape) and gerbview/tools/gerbview_inspection_tool.cpp (ShowDCodes, with D_CODE::ShowApertureType of gerbview/dcode.cpp).
 
 use kelvin_engine::gerber::{ApertureKind, DrawItem, GerberImage, NET_COMPONENT, NET_NET, NET_PAD, Shape};
-use rune::{El, GrowthSpec, ScrollSpec, col, row, spacer, text};
+use kelvin_engine::libeval::units::{EdaDataType, IuScale};
+use kelvin_engine::properties::units::message_text_from_value;
+use rune::{El, GrowthSpec, col, row, spacer, text};
 
 use super::super::chrome::{face, group_label, icon_button, panel};
 use super::super::keymap::Action;
@@ -14,6 +16,11 @@ pub const WIDTH: f32 = 296.0;
 const NAME_WIDTH: f32 = 112.0;
 const GERB_IU_PER_MM: f64 = 1e5;
 const GERB_IU_PER_MILS: f64 = GERB_IU_PER_MM * 0.0254;
+pub(super) const GERB_SCALE: IuScale = IuScale::new(GERB_IU_PER_MM);
+
+fn shown(iu: i32, units: Units) -> String {
+    message_text_from_value(&GERB_SCALE, units.eda(), f64::from(iu), false, EdaDataType::Distance)
+}
 
 fn show_gbr_shape(image: &GerberImage, item: &DrawItem) -> String {
     match &item.shape {
@@ -68,8 +75,8 @@ pub fn msg_panel_info(s: &State, slot: usize, image: &GerberImage, item: &DrawIt
     };
     list.push((attribute.0, if attribute.1.is_empty() { "No attribute".to_owned() } else { attribute.1 }));
     list.push(("Layer".to_owned(), s.gerbview.role_name(slot)));
-    let (per_unit, _) = scale(s.doc.cursor.units);
-    let at = |p: kelvin_engine::geom::V2| format!("({:.4}, {:.4})", f64::from(p.x) / per_unit, f64::from(p.y) / per_unit);
+    let units = s.doc.cursor.units;
+    let at = |p: kelvin_engine::geom::V2| format!("({}, {}) {}", shown(p.x, units), shown(p.y, units), units.short_name());
     match &item.shape {
         Shape::Flash { position } => list.push(("Position".to_owned(), at(*position))),
         Shape::Line { start, end } | Shape::Arc { start, end, .. } => {
@@ -83,13 +90,13 @@ pub fn msg_panel_info(s: &State, slot: usize, image: &GerberImage, item: &DrawIt
         }
     }
     let params = image.params_of(item);
-    list.push(("Rotation".to_owned(), format!("{:.6}", params.rotation)));
+    list.push(("Rotation".to_owned(), crate::shell::model::angle_text(params.rotation)));
     list.push(("Polarity".to_owned(), if item.clear { "Clear" } else { "Dark" }.to_owned()));
     let yes = |on: bool| if on { "Yes" } else { "No" };
     list.push(("Mirror".to_owned(), format!("A:{} B:{}", yes(params.mirror_a), yes(params.mirror_b))));
     list.push(("AB axis".to_owned(), if params.swap_axis { "A=Y B=X" } else { "A=X B=Y" }.to_owned()));
     let Some(net) = net_attributes(image, item).filter(|n| n.kind != 0) else { return list };
-    let net_msg = if net.kind & NET_NET != 0 { format!("Net: {}", if net.net_name.is_empty() { "<no net>" } else { &net.net_name }) } else { String::new() };
+    let net_msg = if net.kind & NET_NET != 0 { format!("Net: {}", if net.net_name.is_empty() { "<no net>".to_owned() } else { crate::shell::net_name::display_net(&net.net_name) }) } else { String::new() };
     let cmp_pad_msg = if net.kind & NET_PAD != 0 {
         if net.pad_pin_function.is_empty() {
             format!("Cmp: {}  Pad: {}", net.component, net.pad_name)
@@ -107,7 +114,8 @@ pub fn msg_panel_info(s: &State, slot: usize, image: &GerberImage, item: &DrawIt
 
 pub fn dcode_lines(s: &State) -> Vec<(bool, String)> {
     let g = &s.gerbview;
-    let (per_unit, unit) = scale(s.doc.cursor.units);
+    let (_, unit) = scale(s.doc.cursor.units);
+    let units = s.doc.cursor.units;
     let mut lines = Vec::new();
     for (slot, file) in g.slots.iter().enumerate() {
         let Some(file) = file else { continue };
@@ -119,10 +127,10 @@ pub fn dcode_lines(s: &State) -> Vec<(bool, String)> {
         lines.push((true, if g.active == slot { format!("Active layer ({:02})", slot + 1) } else { format!("Layer {:02}", slot + 1) }));
         for a in codes {
             let mut line = format!(
-                "D{}   V {:.4} {unit}  H {:.4} {unit}   {}  attribute '{}'",
+                "D{}   V {} {unit}  H {} {unit}   {}  attribute '{}'",
                 a.number,
-                f64::from(a.size.y) / per_unit,
-                f64::from(a.size.x) / per_unit,
+                shown(a.size.y, units),
+                shown(a.size.x, units),
                 show_aperture_type(a.kind),
                 if a.function.is_empty() { "none" } else { &a.function }
             );
@@ -183,7 +191,7 @@ pub fn dcode_panel(s: &State, room: f32) -> El {
             None => row(),
         }
     });
-    let list = col().px(4.0).pb(4.0).child(rows).max_h((room - space::CONTROL).max(space::ROW_H)).scroll(ScrollSpec { stick_bottom: false });
+    let list = crate::shell::chrome::scrolled(col().px(4.0).pb(4.0).child(rows).max_h((room - space::CONTROL).max(space::ROW_H)));
     panel(c)
         .key("gerber-dcodes")
         .w_full()

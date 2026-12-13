@@ -5,7 +5,7 @@ use rune::{Cursor, El, Key, KeyEvent, Tx, el, row, spacer, text};
 
 use crate::shell::State;
 use crate::shell::View;
-use crate::shell::chrome::surface;
+use crate::shell::chrome::{Cut, surface};
 use crate::theme::{motion, radius, space, text as ty};
 use kelvin_engine::pcb::model3d::viewer::board_adapter::{FOLLOW_PCB, FOLLOW_PLOT_SETTINGS};
 
@@ -118,7 +118,7 @@ pub fn view(s: &State) -> Option<El> {
                 }
                 s.accept_switcher_3d();
             })
-            .child(text(label(name)).font(if lit { ty::LABEL_STRONG } else { ty::LABEL }).color(if lit { c.ink } else { c.ink_muted }).truncate())
+            .child(Cut::Middle.text(label(name)).font(if lit { ty::LABEL_STRONG } else { ty::LABEL }).color(if lit { c.ink } else { c.ink_muted }))
             .child(spacer())
     });
     let title = if switcher.viewports { "Viewports" } else { "Layer presets" };

@@ -1,3 +1,4 @@
+use crate::shell::chrome::Cut;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::mpsc::{Receiver, channel};
 
@@ -130,12 +131,12 @@ pub fn pieces(board: &Board, ids: &HashSet<Kiid>) -> HashMap<Kiid, Piece> {
             BoardTrack::Via(v) => (vec![Mark::Disc { at: v.pos, radius: v.width(F_CU) / 2 }], v.pos),
         };
         let frame = hull(&marks).unwrap_or_default();
-        out.insert(track.uuid(), Piece { label: board.net_name(track_net(track)).to_owned(), footprint: false, anchor, frame, marks });
+        out.insert(track.uuid(), Piece { label: super::net_name::display_net(board.net_name(track_net(track))), footprint: false, anchor, frame, marks });
     }
     for zone in board.zones.iter().filter(|zone| ids.contains(&zone.uuid)) {
         let marks: Vec<Mark> = zone.outline.first().map(|chain| vec![Mark::Area(chain.points.clone())]).unwrap_or_default();
         let frame = hull(&marks).unwrap_or_default();
-        out.insert(zone.uuid, Piece { label: board.net_name(zone.net).to_owned(), footprint: false, anchor: frame.centre(), frame, marks });
+        out.insert(zone.uuid, Piece { label: super::net_name::display_net(board.net_name(zone.net)), footprint: false, anchor: frame.centre(), frame, marks });
     }
     for drawing in board.drawings.iter().filter(|drawing| ids.contains(&drawing.uuid())) {
         if let Some(frame) = drawing_bbox(board, None, drawing) {
@@ -311,7 +312,7 @@ fn unplaced_top() -> f32 {
     rune::memo::layout("proposal").map_or(below_strip, |[_, y, _, h]| (y + h + space::BUTTON_GAP - super::frame::BAR_H).max(below_strip))
 }
 
-fn to_screen(s: &State, at: V2) -> [f32; 2] {
+pub(in crate::shell) fn to_screen(s: &State, at: V2) -> [f32; 2] {
     screen(s, board_tool::mirror(s, at))
 }
 
@@ -327,7 +328,7 @@ fn outline(mut shape: Shape, points: &[[f32; 2]], color: rune::Color) -> Shape {
     shape
 }
 
-fn draw(s: &State, mut shape: Shape, piece: &Piece, fill: rune::Color, edge: rune::Color) -> Shape {
+pub(in crate::shell) fn draw(s: &State, mut shape: Shape, piece: &Piece, fill: rune::Color, edge: rune::Color) -> Shape {
     let scale = s.canvases[super::BOARD].points_per_nm as f32;
     for mark in &piece.marks {
         shape = match mark {
@@ -355,7 +356,7 @@ fn draw(s: &State, mut shape: Shape, piece: &Piece, fill: rune::Color, edge: run
     shape
 }
 
-fn struck(s: &State, mut shape: Shape, piece: &Piece, color: rune::Color) -> Shape {
+pub(in crate::shell) fn struck(s: &State, mut shape: Shape, piece: &Piece, color: rune::Color) -> Shape {
     let points = frame_points(s, &piece.frame);
     shape = shape.line(points[0], points[2], OUTLINE, LineCap::Round, color);
     shape.line(points[1], points[3], OUTLINE, LineCap::Round, color)
@@ -436,7 +437,7 @@ fn sheet_overlay(s: &State) -> Vec<El> {
     let (a, b) = ([a[0], a[1] + shift], [b[0], b[1] + shift]);
     shape = arrow(shape, a, b, OUTLINE + 2.0 * ARROW_HALO, c.panel);
     shape = arrow(shape, a, b, OUTLINE + 0.5, c.accent);
-    let moved = mm(i64::from(to.x - from.x) * i64::from(super::SCH_IU_NM)).hypot(mm(i64::from(to.y - from.y) * i64::from(super::SCH_IU_NM)));
+    let moved = (f64::from(to.x) - f64::from(from.x)).hypot(f64::from(to.y) - f64::from(from.y)) * f64::from(super::SCH_IU_NM);
     let label = pending.asked.first().and_then(|call| call.args.get("ids")).and_then(|ids| ids.as_array()).and_then(|ids| ids.first()).and_then(|id| id.as_str()).filter(|id| Kiid::parse(id).is_none()).unwrap_or("moved").to_owned();
     let at = [a[0].max(b[0]), b[1]];
     vec![
@@ -447,7 +448,7 @@ fn sheet_overlay(s: &State) -> Vec<El> {
             .radius(radius::KEYCAP)
             .fill(c.accent)
             .transition(motion::at_once())
-            .child(text(format!("{label} {moved:.2} mm")).font(ty::MICRO).color(c.accent_ink)),
+            .child(text(format!("{label} {}", super::model::length_text(moved.round() as i64, s.doc.cursor.units))).font(ty::MICRO).color(c.accent_ink)),
     ]
 }
 
@@ -481,7 +482,7 @@ pub fn overlay(s: &State) -> Vec<El> {
     let mut out = vec![canvas(shape).key("ghost-diff").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).transition(motion::at_once())];
     for (k, (was, now)) in ghost.moved.iter().enumerate() {
         let at = to_screen(s, now.frame.end());
-        let moved = mm(i64::from(now.anchor.x - was.anchor.x)).hypot(mm(i64::from(now.anchor.y - was.anchor.y)));
+        let moved = (f64::from(now.anchor.x) - f64::from(was.anchor.x)).hypot(f64::from(now.anchor.y) - f64::from(was.anchor.y));
         out.push(
             el().key(format!("ghost-move-{k}"))
                 .pin(Some(at[0].round() + 4.0), Some(at[1].round() + 4.0), None, None)
@@ -489,7 +490,7 @@ pub fn overlay(s: &State) -> Vec<El> {
                 .radius(radius::KEYCAP)
                 .fill(c.accent)
                 .transition(motion::at_once())
-                .child(text(format!("{} {:.2} mm", now.label, moved)).font(ty::MICRO).color(c.accent_ink)),
+                .child(text(format!("{} {}", now.label, super::model::length_text(moved.round() as i64, s.doc.cursor.units))).font(ty::MICRO).color(c.accent_ink)),
         );
     }
     if let Some(words) = ghost.stale.clone().map(|cause| format!("No longer applies: {cause}")).or_else(|| ghost.words()) {
@@ -510,7 +511,7 @@ pub fn overlay(s: &State) -> Vec<El> {
                 .label(words.clone())
                 .help(words.clone())
                 .child(el().size(size::DOT, size::DOT).radius(radius::FULL).fill(if bad { c.error } else { c.accent }))
-                .child(text(words).font(ty::LABEL).color(c.ink).truncate().min_w(0.0)),
+                .child(Cut::Tail.text(words).font(ty::LABEL).color(c.ink).min_w(0.0)),
             c,
         );
         out.push(match ghost.bounds() {

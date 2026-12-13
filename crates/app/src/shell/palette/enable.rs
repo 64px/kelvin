@@ -3,6 +3,10 @@ use super::super::open::Opening;
 use super::super::{State, View};
 use super::Target;
 
+fn has_carry_over_ledger() -> bool {
+    kelvin_engine::project::user_settings_dir().is_some_and(|dir| dir.join("carry-over.json").exists())
+}
+
 fn has_elements(s: &State) -> bool {
     match (s.ui.view, &s.sheets, s.engine.as_ref().and_then(|e| e.design().board.as_ref())) {
         (View::Schematic, Some(sheets), _) => !sheets.items.is_empty(),
@@ -33,11 +37,12 @@ pub fn disabled(s: &State, target: &Target) -> Option<&'static str> {
     let sheets = s.sheets.as_ref();
     match action {
         Action::EditAdvancedConfig if !crate::advanced_config_dialog::enabled() => Some("Set the environment variable KICAD_EDIT_ADVANCED_CFG to 1 to turn this command on."),
+        Action::KicadImport if !has_carry_over_ledger() => Some("Nothing was brought over."),
         Action::Undo | Action::Redo | Action::Save | Action::SelectAll | Action::Delete | Action::RunErc | Action::RunDrc if !open => Some("Open a project first."),
         Action::Revert if !open => Some("Open a project first."),
         Action::ShowDatasheet if s.datasheet().is_none() => Some(if s.ui.view == View::Footprint { "Open a footprint first." } else { "Select a symbol first." }),
         Action::Revert if !engine.is_some_and(super::super::plot::unsaved) => Some("The project has no unsaved changes."),
-        Action::Undo if !engine.is_some_and(|e| e.can_undo()) => Some("Nothing to undo."),
+        Action::Undo if !s.can_restore_marker() && !engine.is_some_and(|e| e.can_undo()) => Some("Nothing to undo."),
         Action::Redo if !engine.is_some_and(|e| e.can_redo()) => Some("Nothing to redo."),
         Action::SelectAll | Action::Delete if !has_elements(s) => Some("The document has no items."),
         Action::RunErc if engine.is_none_or(|e| e.design().schematic.is_none()) => Some("The project has no schematic."),
@@ -84,8 +89,12 @@ pub fn disabled(s: &State, target: &Target) -> Option<&'static str> {
         Action::ToggleBottomDock if !super::super::dock::has_content(s, super::super::dock::Side::Bottom) => Some("This view has no bottom panel."),
         Action::ToggleLeftDock if !super::super::dock::has_content(s, super::super::dock::Side::Left) => Some("This view has no sidebar."),
         Action::ToggleInspector if !super::super::dock::has_content(s, super::super::dock::Side::Right) => Some("This view has no inspector."),
-        Action::RouteAutoroute if s.ui.view != View::Board => Some("The board editor routes."),
-        Action::RouteAutoroute if s.engine.as_ref().is_none_or(|engine| engine.routable_items(&s.shown_selection()).is_empty()) => Some("Select pads, footprints, tracks or vias first."),
+        Action::RouteAutoroute if !super::super::workspace::split::shows(s, View::Board) => Some("The board editor routes."),
+        Action::SplitWithSchematic if !super::super::workspace::split::available(s, View::Schematic) => Some("This project has no schematic."),
+        Action::SplitWithBoard if !super::super::workspace::split::available(s, View::Board) => Some("This project has no board."),
+        Action::SplitWith3d if !super::super::workspace::split::available(s, View::Board3d) => Some("This project has no board."),
+        Action::CloseSplit if !s.split.on => Some("No split is open."),
+        Action::SwapSplitSides if !super::super::workspace::split::active(s) => Some("No split is open."),
         Action::RouteSettings | Action::RoutePairDimensions if s.ui.view != View::Board => Some("The board editor sets up the router."),
         Action::DrawArcPosture | Action::DrawWidthUp | Action::DrawWidthDown | Action::DrawDeleteLastPoint | Action::DrawCloseOutline | Action::DrawDimensionArrows if !super::super::tools::drawing_tool(s) => Some("Start a drawing tool first."),
         Action::DrawRuleArea if s.ui.view == View::Footprint && s.footprint_editor.open.is_none() => Some("Open a footprint first."),
@@ -163,9 +172,11 @@ pub fn disabled(s: &State, target: &Target) -> Option<&'static str> {
         Action::LeaveSheet | Action::SheetUp if sheets.and_then(|x| x.parent()).is_none() => Some("The root sheet has no parent sheet."),
         Action::SheetBack if sheets.is_none_or(|x| x.back.is_empty()) => Some("The navigation history has no earlier sheet."),
         Action::SheetForward if sheets.is_none_or(|x| x.forward.is_empty()) => Some("The navigation history has no later sheet."),
+        Action::KeepRoutes | Action::DiscardRoutes if !super::super::tools::autoroute_review_open(s) => Some("No autoroute review is open."),
         Action::AcceptProposal | Action::RejectProposal if s.doc.agent.proposal.is_none() => Some("No agent proposal waits."),
         Action::AcceptProposal if s.proposal_stale() => Some("The proposal no longer applies."),
-        Action::StopAgent if s.agent_bar.running.is_none() => Some("No agent runs."),
+        Action::StopAgent if s.agent_bar.running.is_none() && s.agents.sessions.is_empty() => Some("No agent runs."),
+        Action::KeepAgentRun | Action::UndoAgentRun if s.agents.run_card.is_none() => Some("No agent run to settle."),
         Action::AgentBar if s.engine.is_none() => Some("Open a project first."),
         Action::ZoomSelection if s.ui.view == View::Board3d => Some("The 3D viewer has no selection."),
         Action::ZoomSelection if s.ui.view == View::Gerber => Some("The Gerber viewer has no selection."),

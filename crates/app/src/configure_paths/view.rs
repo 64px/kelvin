@@ -1,11 +1,11 @@
 // Port of KiCad 10.0.8 common/dialogs/dialog_configure_paths_base.cpp: the Environment Variables grid with its buttons in Kelvin's look.
 
-use rune::{Color, Cursor, El, ScrollSpec, col, el, row, spacer, text};
+use rune::{Color, Cursor, El, col, el, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
 
 use super::{ConfigurePaths, TITLE, edit_of};
 use crate::shell::State;
-use crate::shell::chrome::group_label;
+use crate::shell::chrome::{Cut, group_label};
 use crate::shell::dialog_shell::{Body, Footer, Primary, Spec, Width, dialog};
 use crate::theme::{Colors, space, text as ty};
 
@@ -45,7 +45,7 @@ fn line(s: &State, p: &ConfigurePaths, c: &Colors, index: usize) -> El {
     let on = p.selected == Some(index);
     let marker = row().key(format!("paths-select-{index}")).w(SELECT_W).shrink().h(ROW_H).items_center().justify_center().cursor(Cursor::Pointer).focusable(true).role("row").checked(on).label("Select row").on_press(move |s: &mut State| s.configure_paths_select(index)).child(text((index + 1).to_string()).font(ty::MONO).color(if on { c.ink } else { c.ink_muted }));
     let name = if variable.immutable {
-        row().w(NAME_W).shrink().px(12.0).items_center().child(text(variable.name.text.clone()).font(ty::MONO).color(c.ink_muted).truncate().min_w(0.0))
+        row().w(NAME_W).shrink().px(12.0).items_center().child(Cut::Middle.text(variable.name.text.clone()).font(ty::MONO).color(c.ink_muted).min_w(0.0))
     } else {
         row().w(NAME_W).shrink().px(4.0).child(input(p, index, false).grow(1.0).min_w(0.0))
     };
@@ -75,7 +75,7 @@ pub fn view(s: &State, p: &ConfigurePaths, window: [f32; 2]) -> El {
         .child(group_label(c, "Environment Variables"))
         .child(toolbar(p, c))
         .child(head)
-        .child(col().key("paths-rows").grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).children(rows));
+        .child(crate::shell::chrome::scrolled(col().key("paths-rows").grow(1.0).min_h(0.0)).children(rows));
     let spec = Spec {
         key: "configure-paths",
         scrim: "configure-paths-scrim",
@@ -94,7 +94,7 @@ pub fn view(s: &State, p: &ConfigurePaths, window: [f32; 2]) -> El {
         error: p.status.is_some(),
         extra: Vec::new(),
         cancel: Some(("Cancel", State::close_configure_paths)),
-        primary: Primary::Ready { key: "paths-ok".to_owned(), label: "OK".to_owned(), press: State::configure_paths_ok },
+        primary: Primary::Ready { key: "paths-ok".to_owned(), label: "Save paths".to_owned(), press: State::configure_paths_ok },
     };
     dialog(s, window, spec, Body::Fill(content), footer)
 }

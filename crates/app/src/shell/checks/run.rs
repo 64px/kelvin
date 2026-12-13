@@ -28,7 +28,6 @@ use kelvin_engine::sch::erc::describe::Units as ErcUnits;
 use kelvin_engine::sch::erc::marker_list::ErcMarkers;
 use kelvin_render::sch::ScreenMarker;
 use rune::{Tx, Waker};
-use serde_json::json;
 
 use super::super::model::{Place, Severity, Units, Violation};
 use super::super::{BOARD, MARKER_REACH_NM, SCH_IU_NM, State, View};
@@ -146,7 +145,8 @@ pub struct Running {
     pub checker: Checker,
     pub progress: Arc<ProgressReporter>,
     result: Receiver<Result<Outcome, String>>,
-    started: f64,
+    pub(super) started: f64,
+    pub phases: u64,
     pub busy: bool,
 }
 
@@ -167,6 +167,7 @@ pub struct Checks {
     pub ran_at: Box<Option<u64>>,
     scroll_to: Option<u32>,
     pub(super) erc_drawn: Vec<Option<ScreenMarker>>,
+    pub(super) deleted: Option<Box<super::edit::Deleted>>,
     pub comment: Option<CommentEdit>,
     pub inspection: Option<super::inspect::Inspection>,
     pub(super) save_asked: bool,
@@ -197,6 +198,7 @@ impl Default for Checks {
             ran_at: Box::new(None),
             scroll_to: None,
             erc_drawn: Vec::new(),
+            deleted: None,
             comment: None,
             inspection: None,
             save_asked: false,
@@ -392,10 +394,11 @@ impl State {
         }
     }
 
-    fn start_check(&mut self, checker: Checker, progress: Arc<ProgressReporter>, result: Receiver<Result<Outcome, String>>) {
+    fn start_check(&mut self, checker: Checker, progress: Arc<ProgressReporter>, result: Receiver<Result<Outcome, String>>, phases: u64) {
+        self.forget_deleted_marker();
         self.checks.shown = checker;
         self.checks.problem = None;
-        self.checks.running = Some(Running { checker, progress, result, started: self.ui.now, busy: false });
+        self.checks.running = Some(Running { checker, progress, result, started: self.ui.now, phases, busy: false });
         self.ui.selected_violation = None;
         self.checks.comment = None;
         self.set_view(match checker {
@@ -426,7 +429,7 @@ impl State {
             let seconds = started.elapsed().as_secs_f64();
             Ok(Outcome::Electrical(Finished { markers, seconds, cancelled: reporter.is_cancelled() }, shown))
         });
-        self.start_check(Checker::Electrical, progress, result);
+        self.start_check(Checker::Electrical, progress, result, 0);
     }
 
     pub(in crate::shell) fn run_drc(&mut self) {
@@ -450,7 +453,8 @@ impl State {
                 options.test_footprints = false;
             }
         }
-        let progress = Arc::new(ProgressReporter::new(phase_count() + if refill { REFILL_PHASES } else { 0 }));
+        let phases = phase_count() + if refill { REFILL_PHASES } else { 0 };
+        let progress = Arc::new(ProgressReporter::new(phases));
         let reporter = progress.clone();
         let result = spawn("kelvin-drc", self.waker.clone(), move || {
             let started = Instant::now();
@@ -462,7 +466,7 @@ impl State {
             let seconds = started.elapsed().as_secs_f64();
             Ok(Outcome::Design(Finished { markers, seconds, cancelled: reporter.is_cancelled() }, filled, of, revision))
         });
-        self.start_check(Checker::Design, progress, result);
+        self.start_check(Checker::Design, progress, result, phases.max(0) as u64);
     }
 
     pub(in crate::shell) fn list_injected_markers(&mut self, injected: Vec<kelvin_engine::pcb::marker::PcbMarker>) {
@@ -569,6 +573,7 @@ impl State {
             Ok(Outcome::Design(finished, filled, of, revision)) => {
                 let finished_seconds = finished.seconds;
                 let cancelled = finished.cancelled;
+                let violations = finished.markers.errors + finished.markers.warnings;
                 self.checks.drc = Some(finished);
                 self.checks.done_at = self.ui.now;
                 let unchanged = self.engine.as_ref().is_none_or(|engine| engine.revision() == revision);
@@ -576,6 +581,9 @@ impl State {
                     self.keep_filled_zones(filled, &of, finished_seconds);
                 }
                 *self.checks.ran_at = (!cancelled).then(|| if unchanged { self.engine.as_ref().map_or(revision, |engine| engine.revision()) } else { revision });
+                if !cancelled {
+                    crate::receipt::check_finished(self, (finished_seconds * 1000.0).round() as u64, violations);
+                }
             }
             Ok(Outcome::Electrical(finished, drawn)) => {
                 self.checks.erc = Some(finished);
@@ -667,6 +675,7 @@ impl State {
     }
 
     pub(in crate::shell) fn clear_checks_for_a_new_document(&mut self) {
+        self.forget_deleted_marker();
         self.checks = self.checks.cleared();
         self.checks_follow_view(self.ui.view);
         self.ui.selected_violation = None;
@@ -675,6 +684,7 @@ impl State {
 
     pub(in crate::shell) fn show_checker(&mut self, checker: Checker) {
         if self.checks.shown != checker {
+            self.forget_deleted_marker();
             self.checks.shown = checker;
             self.ui.selected_violation = None;
             self.sync_checks();
@@ -773,6 +783,15 @@ impl State {
                 let at = if matches!(v.place, Place::Board { .. }) { crate::shell::tools::board::mirror(self, v.at) } else { v.at };
                 self.go_to(at - reach, at + reach, !self.ui.by_key);
             }
+        }
+        let at = if matches!(v.place, Place::Board { .. }) { crate::shell::tools::board::mirror(self, v.at) } else { v.at };
+        let canvas = &self.canvases[self.ui.view.canvas()];
+        let (centre, scale) = canvas.destination();
+        let vp = canvas.viewport();
+        if vp[0] > 0.0 && vp[1] > 0.0 {
+            let mirror = if canvas.scene.mirror { -1.0 } else { 1.0 };
+            let xy = [vp[0] / 2.0 + mirror * (f64::from(at.x) - centre[0]) * scale, vp[1] / 2.0 + (f64::from(at.y) - centre[1]) * scale];
+            self.ui.ring = Some(([xy[0] as f32, xy[1] as f32], self.ui.now));
         }
     }
 }

@@ -1,7 +1,7 @@
 // Port of KiCad 10.0.8 common/dialogs/dialog_configure_preferences.cpp: the page list and the page of Preferences in Kelvin's look.
 
 use kelvin_engine::settings::color4d::Color4d;
-use rune::{Color, Cursor, El, Key, ScrollSpec, col, el, row, text};
+use rune::{Color, Cursor, El, Key, col, el, row, text};
 use rune_kit::{Checkbox, TextInput};
 
 use super::pages::{FP_LAYERS, Maintenance, PAGES, Row};
@@ -28,7 +28,7 @@ const ROW_H: f32 = 30.0;
 
 fn tree(p: &Preferences, c: &Colors) -> El {
     let search = TextInput::new(&p.filter).width(None).label("Search settings").placeholder(" Search settings").text_style(ty::LABEL).height(28.0).on_edit(filter_of).build(&p.kit).key("preferences-search");
-    let mut pages = col().key("preferences-pages").grow(1.0).min_h(0.0).gap(2.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0);
+    let mut pages = crate::shell::chrome::scrolled(col().key("preferences-pages").grow(1.0).min_h(0.0).gap(2.0));
     let mut groups: Vec<&str> = Vec::new();
     for page in &PAGES {
         if !groups.contains(&page.group) {
@@ -71,26 +71,34 @@ fn tree(p: &Preferences, c: &Colors) -> El {
 }
 
 fn labelled(c: &Colors, label: impl AsRef<str>, control: El) -> El {
-    row().gap(12.0).items_start().px(space::ROW_PAD).min_h(OPTION_H).child(row().min_h(OPTION_H).items_center().w(LABEL_W).shrink().child(text(label.as_ref().to_owned()).font(ty::LABEL).color(c.ink).wrap())).child(control)
+    labelled_with_keys(c, label.as_ref(), &[], control)
+}
+
+fn labelled_with_keys(c: &Colors, label: &str, keys: &[String], control: El) -> El {
+    let title = row().min_h(OPTION_H).items_center().w(LABEL_W).shrink().gap(space::BUTTON_GAP)
+        .child(text(label.to_owned()).font(ty::LABEL).color(c.ink).wrap())
+        .children((!keys.is_empty()).then(|| crate::shell::chrome::caps(c, keys)));
+    row().gap(12.0).items_start().px(space::ROW_PAD).min_h(OPTION_H).child(title).child(control)
 }
 
 fn option(c: &Colors, (page, index): (usize, usize), value: i64, label: &str, on: bool) -> El {
     chip(format!("preferences-{page}-{index}-{value}"), label.to_owned(), on, c).on_press(move |s: &mut State| s.preferences_pick(page, index, value))
 }
 
-fn field(p: &Preferences, (page, index): (usize, usize), unit: &'static str, width: f32, c: &Colors) -> El {
+fn field(p: &Preferences, (page, index): (usize, usize), unit: &str, width: f32, c: &Colors) -> El {
     let input = TextInput::new(&p.edits[page][index])
         .width(Some(width))
         .label("Value")
-        .text_style(ty::LABEL)
+        .text_style(if matches!(PAGES[page].rows[index], Row::Number { .. }) { ty::FIGURE } else { ty::LABEL })
         .height(28.0)
         .disabled(p.greyed(page, index))
         .on_edit(move |s: &mut State| edit_of(s, page, index))
-        .on_change(move |s: &mut State, _| s.preferences_edited(page, index))
-        .build(&p.kit)
+        .on_change(move |s: &mut State, _| s.preferences_edited(page, index));
+    let input = if unit.is_empty() { input } else { input.trailing(text(unit.to_owned()).font(ty::LABEL).color(c.ink_muted)) };
+    let input = input.build(&p.kit)
         .key(format!("preferences-field-{page}-{index}"));
     let invalid = p.invalid.contains(&(page, index));
-    row().gap(8.0).items_center().child(input).children((!unit.is_empty()).then(|| text(unit).font(ty::LABEL).color(c.ink_muted))).children(invalid.then(|| text("Enter a number.").font(ty::LABEL).color(c.error)))
+    row().gap(8.0).items_center().child(input).children(invalid.then(|| text("Enter a number.").font(ty::LABEL).color(c.error)))
 }
 
 fn body_row(p: &Preferences, at: (usize, usize), t: &crate::theme::Theme) -> El {
@@ -123,12 +131,12 @@ fn body_row(p: &Preferences, at: (usize, usize), t: &crate::theme::Theme) -> El 
         Row::Grid(label, path) => {
             let now = p.number_of(file, path);
             let sizes = p.grid_names(file);
-            let shown = match *label {
-                "Grid 1 (Alt+1)" => format!("Grid 1 ({})", p.fast_grid_keys[0]),
-                "Grid 2 (Alt+2)" => format!("Grid 2 ({})", p.fast_grid_keys[1]),
-                other => other.to_owned(),
+            let keys: &[String] = match *path {
+                "window.grid.fast_grid_1" => &p.fast_grid_keys[0],
+                "window.grid.fast_grid_2" => &p.fast_grid_keys[1],
+                _ => &[],
             };
-            labelled(c, &shown, row().role("radiogroup").label(shown.clone()).flex_wrap().gap(6.0).grow(1.0).min_w(0.0).children(sizes.iter().enumerate().map(|(value, name)| option(c, at, value as i64, name, value as i64 == now)))).pb(8.0)
+            labelled_with_keys(c, label, keys, row().role("radiogroup").label(*label).flex_wrap().gap(6.0).grow(1.0).min_w(0.0).children(sizes.iter().enumerate().map(|(value, name)| option(c, at, value as i64, name, value as i64 == now)))).pb(8.0)
         }
         Row::Name(label, path, names) => {
             let now = p.json(file, path).and_then(serde_json::Value::as_str).unwrap_or_default();
@@ -140,14 +148,29 @@ fn body_row(p: &Preferences, at: (usize, usize), t: &crate::theme::Theme) -> El 
             });
             labelled(c, label, row().role("radiogroup").label(*label).flex_wrap().gap(6.0).grow(1.0).min_w(0.0).children(chips)).pb(8.0)
         }
-        Row::Number { label, unit, .. } => labelled(c, label, field(p, at, unit, FIELD_W, c)),
+        Row::Number { label, unit, range, .. } => {
+            let suffix = match (*unit, range) {
+                ("deg", _) => "°".to_owned(),
+                ("×", Some((min, max))) => format!("×  {min}–{max}"),
+                _ if super::length_scale(unit).is_some() => p.units_of(file).short_name().to_owned(),
+                _ => (*unit).to_owned(),
+            };
+            labelled(c, label, field(p, at, &suffix, FIELD_W, c))
+        }
         Row::Text(label, _) => labelled(c, label, field(p, at, "", TEXT_W, c)),
         Row::Preset(label, _) => row().px(space::ROW_PAD).py(2.0).child(chip(format!("preferences-preset-{page}-{index}"), (*label).to_owned(), false, c).on_press(move |s: &mut State| s.preferences_preset(page, index))),
         Row::Button(label, kind) => {
             let kind = *kind;
             let asking = kind == Maintenance::ResetAll && p.confirm_reset;
             let button = chip(format!("preferences-maintain-{page}-{index}"), (*label).to_owned(), asking, c);
-            let button = if kind == Maintenance::BrowsePython {
+            if kind == Maintenance::RemoveImport && !p.can_remove_import {
+                return row().items_center().px(space::ROW_PAD).py(crate::theme::step::HALF).gap(8.0)
+                    .child(button.disabled(true).opacity(crate::theme::motion::DISABLED_OPACITY))
+                    .child(text("Nothing was brought over.").font(ty::LABEL).color(c.ink_muted).wrap());
+            }
+            let button = if kind == Maintenance::SaveReport {
+                button.on_press_tx(|_: &mut State, tx| crate::first_run::report::save(tx))
+            } else if kind == Maintenance::BrowsePython {
                 button.on_press_tx(|_: &mut State, tx| super::plugin_status::browse_python(tx))
             } else {
                 button.on_press(move |s: &mut State| s.preferences_maintain(kind))
@@ -179,9 +202,11 @@ fn body_row(p: &Preferences, at: (usize, usize), t: &crate::theme::Theme) -> El 
             let check = Checkbox::new(p.flag(item, file)).disabled(p.greyed(page, index)).on_toggle(move |s: &mut State| s.preferences_toggle(page, index)).build(&p.kit).key(format!("preferences-check-{page}-{index}")).label(*label);
             row().gap(8.0).items_center().px(space::ROW_PAD).min_h(ROW_H).child(check).child(text(*label).font(ty::LABEL).color(c.ink).wrap().grow(1.0).min_w(0.0))
         }
-        Row::KelvinUpdates => {
-            let check = Checkbox::new(p.updates).on_toggle(move |s: &mut State| s.preferences_toggle(page, index)).build(&p.kit).key(format!("preferences-check-{page}-{index}")).label("Check for Kelvin updates on startup");
-            row().gap(8.0).items_center().px(space::ROW_PAD).min_h(ROW_H).child(check).child(text("Check for Kelvin updates on startup").font(ty::LABEL).color(c.ink).wrap().grow(1.0).min_w(0.0))
+        Row::KelvinUpdates | Row::PointerHints => {
+            let label = item.label().unwrap_or_default();
+            let on = if matches!(item, Row::PointerHints) { p.hints_on } else { p.updates };
+            let check = Checkbox::new(on).on_toggle(move |s: &mut State| s.preferences_toggle(page, index)).build(&p.kit).key(format!("preferences-check-{page}-{index}")).label(label);
+            row().gap(8.0).items_center().px(space::ROW_PAD).min_h(ROW_H).child(check).child(text(label).font(ty::LABEL).color(c.ink).wrap().grow(1.0).min_w(0.0))
         }
         Row::KelvinModelCache => {
             let line = match p.stock_models {
@@ -264,7 +289,7 @@ fn toolbars(p: &Preferences, c: &Colors, editor: ToolbarEditor) -> El {
     let hits = p.toolbar.hits(editor).into_iter().map(|(id, name)| chip(format!("preferences-toolbar-add-{id}"), name.to_owned(), false, c).on_press(move |s: &mut State| s.preferences_toolbar_add(editor, id)));
     col()
         .gap(6.0)
-        .child(col().key("preferences-toolbar-list").gap(1.0).px(space::ROW_PAD).max_h(220.0).scroll(ScrollSpec { stick_bottom: false }).children(list))
+        .child(crate::shell::chrome::scrolled(col().key("preferences-toolbar-list").gap(1.0).px(space::ROW_PAD).max_h(220.0)).children(list))
         .child(actions)
         .child(row().px(space::ROW_PAD).child(filter))
         .child(row().key("preferences-toolbar-hits").flex_wrap().gap(6.0).px(space::ROW_PAD).children(hits))
@@ -325,64 +350,44 @@ fn grid_list(p: &Preferences, c: &Colors) -> El {
         .child(button("up", "Move up", |s| s.grid_list_move(true)))
         .child(button("down", "Move down", |s| s.grid_list_move(false)));
     let form = p.grid_form.as_ref().map(|form| grid_form(p, form, c));
-    col().gap(4.0).child(col().key("preferences-grid-list").gap(1.0).px(space::ROW_PAD).max_h(170.0).scroll(ScrollSpec { stick_bottom: false }).children(items)).child(actions).children(form)
+    let list = crate::shell::chrome::scrolled(col().key("preferences-grid-list").gap(1.0).px(space::ROW_PAD).max_h(170.0)).children(items);
+    col().gap(4.0).child(if form.is_some() { list.inert() } else { list }).children(form.is_none().then_some(actions)).children(form)
 }
 
 fn layer_names(p: &Preferences, c: &Colors) -> El {
-    let names = p.layer_name_list();
-    let selected = p.layer_name_selected.min(names.len().saturating_sub(1));
-    let items = names.into_iter().enumerate().map(|(index, (layer, name))| {
-        let on = index == selected;
-        let shown = format!("{layer}: {name}");
-        row()
-            .key(format!("preferences-layer-name-{index}"))
-            .h(ROW_H)
-            .px(12.0)
-            .items_center()
-            .radius(radius::ROW)
-            .fill(if on { c.accent_wash } else { Color::TRANSPARENT })
-            .hover(c.hover).press(c.pressed)
-            .cursor(Cursor::Pointer)
-            .focusable(true)
-            .role("option")
-            .checked(on)
-            .label(shown.clone())
-            .child(text(shown).font(ty::LABEL).color(c.ink))
-            .on_press(move |s: &mut State| s.layer_name_select(index))
+    let items = p.layer_name_edits.iter().enumerate().map(|(index, (layer, edit))| {
+        let name = layer.name();
+        let input = TextInput::new(edit)
+            .width(None)
+            .label(name.clone())
+            .placeholder(name.clone())
+            .text_style(ty::LABEL)
+            .height(28.0)
+            .on_edit(move |s: &mut State| &mut s.preferences.as_mut().expect("open").layer_name_edits[index].1)
+            .on_change(move |s: &mut State, _| s.layer_name_edited())
+            .build(&p.kit)
+            .key(format!("preferences-layer-name-{index}"));
+        row().h(ROW_H).gap(10.0).px(12.0).items_center()
+            .child(text(name).font(ty::LABEL).color(c.ink_muted).w(72.0).shrink())
+            .child(input.grow(1.0).min_w(0.0))
     });
-    let button = |key: &str, label: &str, on_press: fn(&mut State)| chip(format!("preferences-layer-name-{key}"), label.to_owned(), false, c).on_press(on_press);
-    let actions = row()
-        .gap(6.0)
-        .px(space::ROW_PAD)
-        .flex_wrap()
-        .child(button("add", "Add", State::layer_name_add))
-        .child(button("edit", "Edit", State::layer_name_edit))
-        .child(button("remove", "Remove", State::layer_name_remove));
-    let form = p.layer_name_form.as_ref().map(|form| layer_name_form(p, form, c));
-    let empty = p.layer_name_list().is_empty().then(|| text("No user layer has a name.").font(ty::LABEL).color(c.ink_muted).px(12.0));
-    col().gap(4.0).child(col().key("preferences-layer-names").gap(1.0).px(space::ROW_PAD).max_h(220.0).scroll(ScrollSpec { stick_bottom: false }).children(items).children(empty)).child(actions).children(form)
-}
-
-fn layer_name_form(p: &Preferences, form: &super::layer_names::LayerNameForm, c: &Colors) -> El {
-    let input = |edit: &rune::TextEdit, label: &'static str, key: &'static str, on_edit: fn(&mut State) -> &mut rune::TextEdit| {
-        TextInput::new(edit).width(Some(FIELD_W)).label(label).text_style(ty::LABEL).height(28.0).on_edit(on_edit).build(&p.kit).key(key)
-    };
-    col()
-        .gap(6.0)
-        .px(space::ROW_PAD)
-        .py(8.0)
-        .child(group_label(c, if form.editing.is_some() { "Edit layer name" } else { "Add layer name" }))
-        .child(labelled(c, "Layer", row().role("radiogroup").label("Layer").flex_wrap().gap(4.0).grow(1.0).min_w(0.0).children(super::layer_names::user_layers().into_iter().map(|layer| {
-            chip(format!("preferences-layer-name-layer-{}", layer.name()), layer.name(), layer == form.layer, c).on_press(move |s: &mut State| s.layer_name_pick(layer))
-        }))))
-        .child(labelled(c, "Name", input(&form.name, "Name", "preferences-layer-name-name", super::layer_names::name_of_form)))
-        .children(form.error.as_ref().map(|error| text(error.clone()).font(ty::LABEL).color(c.error).wrap().px(space::ROW_PAD)))
-        .child(row().gap(6.0).child(chip("preferences-layer-name-ok".to_owned(), "OK".to_owned(), false, c).on_press(|s: &mut State| s.layer_name_ok())).child(chip("preferences-layer-name-cancel".to_owned(), "Cancel".to_owned(), false, c).on_press(|s: &mut State| s.layer_name_cancel())))
+    let error = p.layer_name_error.as_ref().map(|message| text(message.clone()).font(ty::LABEL).color(c.error).wrap().px(12.0));
+    col().gap(4.0).px(space::ROW_PAD)
+        .child(text("Names for the user layers. Clear a field to remove its name.").font(ty::LABEL).color(c.ink_muted).wrap())
+        .child(crate::shell::chrome::scrolled(col().key("preferences-layer-names").gap(1.0).max_h(320.0)).children(items))
+        .children(error)
 }
 
 fn grid_form(p: &Preferences, form: &super::grid_list::GridForm, c: &Colors) -> El {
     let input = |edit: &rune::TextEdit, label: &'static str, key: &'static str, on_edit: fn(&mut State) -> &mut rune::TextEdit| {
-        TextInput::new(edit).width(Some(FIELD_W)).label(label).text_style(ty::LABEL).height(28.0).on_edit(on_edit).build(&p.kit).key(key)
+        let input = TextInput::new(edit).width(Some(FIELD_W)).label(label).height(28.0).on_edit(on_edit);
+        let input = if label == "Name" {
+            input.text_style(ty::LABEL)
+        } else {
+            let unit = p.units_of(PAGES[p.page].file).short_name();
+            input.text_style(ty::MONO).trailing(text(unit).font(ty::LABEL).color(c.ink_muted))
+        };
+        input.build(&p.kit).key(key)
     };
     let linked = Checkbox::new(form.linked).on_toggle(|s: &mut State| s.grid_form_linked()).build(&p.kit).key("preferences-grid-linked").label("Linked");
     col()
@@ -391,11 +396,10 @@ fn grid_form(p: &Preferences, form: &super::grid_list::GridForm, c: &Colors) -> 
         .py(8.0)
         .child(group_label(c, if form.editing.is_some() { "Edit grid" } else { "Add grid" }))
         .child(labelled(c, "Name (optional)", input(&form.name, "Name", "preferences-grid-name", super::grid_list::name_of)))
-        .child(labelled(c, "X (mm)", input(&form.x, "X", "preferences-grid-x", super::grid_list::x_of)))
-        .child(labelled(c, "Y (mm)", input(&form.y, "Y", "preferences-grid-y", super::grid_list::y_of).disabled(form.linked)))
+        .child(labelled(c, "X", input(&form.x, "X", "preferences-grid-x", super::grid_list::x_of)))
+        .child(labelled(c, "Y", input(&form.y, "Y", "preferences-grid-y", super::grid_list::y_of).disabled(form.linked)))
         .child(row().gap(8.0).items_center().px(space::ROW_PAD).child(linked).child(text("Linked").font(ty::LABEL).color(c.ink)))
         .children(form.error.as_ref().map(|error| text(error.clone()).font(ty::LABEL).color(c.error).wrap().px(space::ROW_PAD)))
-        .child(row().gap(6.0).child(chip("preferences-grid-form-ok".to_owned(), "OK".to_owned(), false, c).on_press(|s: &mut State| s.grid_form_ok())).child(chip("preferences-grid-form-cancel".to_owned(), "Cancel".to_owned(), false, c).on_press(|s: &mut State| s.grid_form_cancel())))
 }
 
 fn theme_controls(p: &Preferences, c: &Colors) -> (El, El, Option<El>) {
@@ -499,16 +503,19 @@ fn found(p: &Preferences, t: &crate::theme::Theme, hits: &[(usize, usize)]) -> V
     rows
 }
 
-fn body(p: &Preferences, t: &crate::theme::Theme) -> El {
+fn body(s: &State, p: &Preferences) -> El {
+    let t = &s.theme;
     let rows = match p.matches() {
         Some(hits) => found(p, t, &hits),
+        None if PAGES[p.page].title == crate::connect_agents::TITLE => vec![crate::connect_agents::view(s)],
         None => (0..PAGES[p.page].rows.len()).map(|index| body_row(p, (p.page, index), t)).collect(),
     };
-    col().grow(1.0).min_w(0.0).min_h(0.0).h_full().child(col().key("preferences-rows").grow(1.0).min_h(0.0).py(8.0).gap(4.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).children(rows))
+    col().grow(1.0).min_w(0.0).min_h(0.0).h_full().child(crate::shell::chrome::scrolled(col().key("preferences-rows").grow(1.0).min_h(0.0).py(8.0).gap(4.0)).children(rows))
 }
 
 pub fn view(s: &State, p: &Preferences, window: [f32; 2]) -> El {
-    let content = row().w_full().h_full().min_h(0.0).child(tree(p, &s.theme.c).h_full()).child(body(p, &s.theme));
+    let nav = tree(p, &s.theme.c).h_full();
+    let content = row().w_full().h_full().min_h(0.0).child(if p.grid_form.is_some() { nav.inert() } else { nav }).child(body(s, p));
     let spec = dialog_shell::Spec {
         key: "preferences",
         scrim: "preferences-scrim",
@@ -520,8 +527,19 @@ pub fn view(s: &State, p: &Preferences, window: [f32; 2]) -> El {
         height_hint: Some(HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H),
         top: None,
         click_outside: false,
-        close: Some(State::close_preferences),
+        close: Some(if p.grid_form.is_some() { State::grid_form_cancel } else { State::close_preferences }),
     };
+    if let Some(form) = &p.grid_form {
+        let label = if form.editing.is_some() { "Update grid" } else { "Add grid" };
+        let footer = dialog_shell::Footer::Actions {
+            summary: None,
+            error: false,
+            extra: Vec::new(),
+            cancel: Some(("Back", State::grid_form_cancel)),
+            primary: dialog_shell::Primary::Ready { key: "preferences-grid-form-ok".to_owned(), label: label.to_owned(), press: State::grid_form_ok },
+        };
+        return dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer);
+    }
     let (summary, error) = if !p.invalid.is_empty() {
         (Some(p.invalid_message()), true)
     } else if let Some(failed) = &p.failed {
@@ -529,10 +547,10 @@ pub fn view(s: &State, p: &Preferences, window: [f32; 2]) -> El {
     } else {
         (p.notice.map(str::to_owned), false)
     };
-    let primary = if p.invalid.is_empty() {
-        dialog_shell::Primary::Ready { key: "preferences-ok".to_owned(), label: "OK".to_owned(), press: State::preferences_ok }
+    let primary = if p.invalid.is_empty() && p.layer_name_error.is_none() {
+        dialog_shell::Primary::Ready { key: "preferences-ok".to_owned(), label: "Save preferences".to_owned(), press: State::preferences_ok }
     } else {
-        dialog_shell::Primary::Blocked { key: "preferences-ok".to_owned(), label: "OK".to_owned(), reason: p.invalid_message() }
+        dialog_shell::Primary::Blocked { key: "preferences-ok".to_owned(), label: "Save preferences".to_owned(), reason: p.invalid_message() }
     };
     let footer = dialog_shell::Footer::Actions {
         summary,

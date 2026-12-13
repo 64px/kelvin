@@ -107,7 +107,7 @@ fn run_jobs_runs_the_jobset_of_the_tree_and_names_the_result_or_the_failure() {
     write("exit 3");
     pick(&mut s, &TreePick::RunJobs(directory.join("run.kicad_jobset")));
     let Some(crate::project_manager::Prompt::Failed { title, message }) = &s.manager.prompt else { panic!("a failed run shows its report") };
-    assert_eq!(title, "Run Jobs: run.kicad_jobset");
+    assert_eq!(title, "Not done");
     assert!(message.starts_with("0 jobs succeeded, 1 job failed"), "{message}");
     let _ = std::fs::remove_dir_all(&directory);
 }

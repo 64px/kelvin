@@ -48,12 +48,33 @@ The gate fails when any collected text contains a denied name from `xtask/checks
 | `route` | one of 8 corpus boards with all routing, its multi-pad nets or one net class removed | DRC with no new error, no unconnected item, footprints unmoved, schematic unchanged |
 | `review` | one of 6 corpus boards with 100 parts or more, with 4 to 6 planted defects | design files unchanged, `review.md` written, half of the planted defects named in `findings.json`; recall and precision are recorded |
 | `change` | a second session on a finished design job: put the power input on the left edge with the LED or header beside it | DRC and ERC, and the two positions |
+| `setup` | set the stackup, net classes, text variables and title block of a corpus project from a prose specification | the saved project file and board read back, and DRC still clean |
+| `library` | make a symbol and a footprint for a generated part (pin count, pitch and package by seed) | pin names and pad geometry against the specification, and ERC and DRC on a test schematic and board that use the part |
+| `sim` | a small RC or RLC circuit and a cutoff or resonance question | the reported answer and the saved netlist re-run in ngspice, each within 5 % of the closed form |
+| `fabcheck` | a board whose fabrication package holds one seeded fault | the named fault (one listed word) and the affected file |
+| `app` | the `change` and `review` jobs through the app's launch configuration on a headless session | the same checks as `change` and `review` |
 
 `--variant frozen` runs the three jobs of 2026-12-09 (design `sensor-node`, route `pic_programmer`, review `cm5_minima`) with their prompts verbatim, from `xtask/src/bench_agent/frozen/`.
 
 For route and review jobs the DRC and ERC are compared with the board before the agent started (route) or the untouched corpus board (review), because most corpus boards carry errors of their own. A finding is matched to a planted defect when it names one of its parts or nets, or points within 3 mm of it, and uses a word of the defect's kind. A finding that matches nothing planted but sits on a violation of the untouched board is not scored.
 
 A planted defect is not always a DRC violation: a narrow track on a board with a low minimum width, for example, is only visible to a reader.
+
+### The five families of A9d
+
+The estimates below are per job. The campaign will measure actual cost. Until then the nightly plan keeps its original four families.
+
+`setup` (0.60 USD) starts from a corpus project. The grader reads two to four net classes and two text variables from the saved project. It checks the board title, the order of two, four or six copper layers, and the thickness of each copper and dielectric layer. DRC must stay clean.
+
+`library` (1.20 USD) asks for an 8 to 24 pin DIP, SOIC or QFN. The seed chooses the package, pin names and count, and the pitch for QFNs. The grader compares pin numbers, names, pad positions, sizes and drills with the specification. It places both parts in a test project and checks ERC and DRC.
+
+`sim` (0.30 USD) asks for the cutoff of an RC filter or the resonance of a series RLC circuit. Both the answer and the measured frequency must be within 5% of the closed form. The grader accepts a title, ordinary comments, continuations, R, C, L, V and I elements, and selected analysis directives. It supplies its own AC sweep and runs the independent ngspice program in batch mode. Set `NGSPICE` to its path. Otherwise the grader tries the executable in `KELVIN_NGSPICE` on Windows, then `ngspice` on PATH. If the program cannot start, the report lists the run as unverified and gives the reason. The saved files remain available for regrading.
+
+`fabcheck` (0.40 USD) inserts one fault into a KiCad export. A layer is missing, the drill uses inches, the outline is open, the mask files are swapped or a silk layer is empty. The two lines of `fault.txt` must identify the fault and the affected file. The design and fabrication files must stay unchanged.
+
+`app` (1.50 USD) uses the Kelvin arm alone. The seed selects a review or a change. Changes need a finished design run with the same seed under `change_from`. Reviews use a corpus project. Build `kelvin-app` beside the `kelvin` binary passed to `--kelvin`. The runner starts a private offline copy of the app without a window. It opens only the job’s `work` project and listens on an ephemeral loopback port. The agent gets the app brief and only `mcp__kelvin` tools through `kelvin mcp --attach <port>`. The token travels in the process environment. Even `--dry` opens and closes the host, stopping before the agent starts. A missing host is a setup error.
+
+The host rejects review edits and accepts change proposals through the same decision handler as the app. The agent still has to request a save. The host refuses external programs, project switching and writes outside the copied project. The harness saves the review reply’s `review` and `findings` as `review.md` and `findings.json` for the regular grader. The run record includes the number of attached calls and proposals. An agent run with no attached call reports `attach_error`.
 
 ## The grading environment
 

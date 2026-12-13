@@ -40,7 +40,7 @@ impl State {
             return;
         }
         let question = format!("The plugin folder '{}' does not exist. Create it?", directory.display());
-        super::confirm::is_ok(self, &question, move |s, create| {
+        super::confirm::is_ok(self, "Plugin folder", &question, "Create folder", move |s, create| {
             if create && let Some(message) = make_and_launch(&directory, launch) {
                 s.say(Kind::Info, "Plugin Folder", message);
             }

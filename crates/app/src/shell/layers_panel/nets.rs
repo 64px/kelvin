@@ -5,12 +5,12 @@ use std::collections::HashSet;
 
 use kelvin_engine::core::Call;
 use kelvin_engine::settings::color4d::Color4d;
-use rune::{Color, Cursor, El, GrowthSpec, ScrollSpec, TextEdit, col, el, row, spacer, text};
+use rune::{Color, Cursor, El, GrowthSpec, TextEdit, col, el, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, TextInput, glyphs};
 
 use super::super::State;
 use super::super::checks::panel_kit;
-use super::super::chrome::{group_label, swap, weighted};
+use super::super::chrome::{group_label, scrolled_rows, swap, weighted};
 use super::super::inspector::color::{Host, Picker};
 use super::super::palette::menu::{Menu, Pick, Row};
 use rune::color::srgb_decode;
@@ -171,7 +171,7 @@ fn net_row(s: &State, position: usize) -> El {
         .on_press(move |s: &mut State| s.travel_to_net(code))
         .on_secondary_press(move |s: &mut State, at, _| net_menu(s, code, [at.x, at.y]))
         .child(net_swatch(s, &name, code))
-        .child(weighted(&net.label(), ty::LABEL, ty::LABEL_STRONG, lit, if visible { c.ink } else { c.ink_muted }).truncate().min_w(0.0).grow(1.0))
+        .child(weighted(&net.label(), ty::LABEL, ty::LABEL_STRONG, lit, if visible { c.ink } else { c.ink_muted }).min_w(0.0).grow(1.0))
         .child(text(net.pads.to_string()).font(ty::MICRO).color(c.ink))
         .child(
             el().key(format!("eye-net-{code}"))
@@ -229,7 +229,7 @@ fn class_row(s: &State, name: &str, count: usize) -> El {
         .radius(radius::ROW)
         .help(format!("{count} nets in {name}"))
         .child(swatch)
-        .child(weighted(name, ty::LABEL, ty::LABEL_STRONG, false, if visible { c.ink } else { c.ink_muted }).truncate().min_w(0.0).grow(1.0))
+        .child(weighted(name, ty::LABEL, ty::LABEL_STRONG, false, if visible { c.ink } else { c.ink_muted }).min_w(0.0).grow(1.0))
         .child(text(count.to_string()).font(ty::MICRO).color(c.ink))
         .child(
             el().key(format!("eye-netclass-{name}"))
@@ -277,7 +277,7 @@ fn net_display(s: &State) -> El {
             .child(row().h(CHOICE_ROW_H).px(8.0).child(choice(
                 s,
                 "net-colors",
-                [("All", "Net and netclass colors are shown on all copper items"), ("Ratsnest", "Net and netclass colors are shown on the ratsnest only"), ("None", "Net and netclass colors are not shown")],
+                &[("All", "Net and netclass colors are shown on all copper items"), ("Ratsnest", "Net and netclass colors are shown on the ratsnest only"), ("None", "Net and netclass colors are not shown")],
                 colors,
                 pick_net_colors,
             )))
@@ -285,7 +285,7 @@ fn net_display(s: &State) -> El {
             .child(row().h(CHOICE_ROW_H).px(8.0).child(choice(
                 s,
                 "ratsnest-display",
-                [("All", "Show ratsnest lines to items on all layers"), ("Visible", "Show ratsnest lines to items on visible layers"), ("None", "Hide all ratsnest lines")],
+                &[("All", "Show ratsnest lines to items on all layers"), ("Visible", "Show ratsnest lines to items on visible layers"), ("None", "Hide all ratsnest lines")],
                 ratsnest,
                 pick_ratsnest,
             )))
@@ -307,13 +307,13 @@ pub fn body(s: &State, room: f32) -> El {
     let toolbar = col().key("nets-toolbar").h(TOOLBAR_H).px(4.0).pt(4.0).child(filter);
     let classes = classes(s);
     let class_h = classes.len().min(3) as f32 * ROW_H;
-    let class_list = col().key("netclasses-list").w(WIDTH - 8.0).h(class_h).scroll(ScrollSpec { stick_bottom: false }).children(classes.iter().map(|(name, count)| class_row(s, name, *count)));
-    let list_h = (room - TOOLBAR_H - class_h - 2.0 * GROUP_H - net_display_h(s) - 8.0).max(ROW_H * 3.0).min(listed as f32 * ROW_H);
+    let class_list = crate::shell::chrome::scrolled(col().key("netclasses-list").w(WIDTH - 8.0).h(class_h)).children(classes.iter().map(|(name, count)| class_row(s, name, *count)));
+    let list_room = room - TOOLBAR_H - class_h - 2.0 * GROUP_H - net_display_h(s) - 8.0;
     let rows = col().key("nets-rows").growth(GrowthSpec::default()).virtual_rows(listed, ROW_H, row_key, net_row);
     let list = if listed == 0 {
         row().h(ROW_H * 2.0).px(8.0).items_center().child(text(if s.doc.nets.is_empty() { "The board has no nets." } else { "No net matches." }).font(ty::LABEL).color(c.ink_muted)).child(spacer())
     } else {
-        col().key("nets-list").w(WIDTH - 8.0).h(list_h).scroll(ScrollSpec { stick_bottom: false }).child(rows)
+        scrolled_rows(col().key("nets-list").w(WIDTH - 8.0), list_room, ROW_H, listed).min_h(ROW_H * 3.0).child(rows)
     };
     col().child(toolbar).child(group_label(c, s.tr("Net Classes"))).child(class_list).child(heading).child(list).child(net_display(s))
 }

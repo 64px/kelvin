@@ -5,14 +5,11 @@
 
 use kelvin_engine::action::find_action;
 use kelvin_engine::core::{COMMANDS, DocId};
-use kelvin_engine::libeval::units::{EdaDataType, EdaUnits, PCB_IU_SCALE, SCH_IU_SCALE};
-use kelvin_engine::properties::units::message_text_from_value;
 use rune::{Color, Cursor, El, ScrollSpec, col, el, icon, row, spacer, text};
 
-use super::super::chrome::caps;
+use super::super::chrome::{Cut, caps};
 use super::super::keymap::{Action, Scope, command_scope};
 use super::super::tools;
-use super::super::model::Units;
 use super::super::{State, View, icons};
 use super::{Target, disabled, open_form, reason_for_action};
 use crate::theme::{motion, radius, space, text as ty};
@@ -23,14 +20,18 @@ const CHAR_W: f32 = 7.4;
 const ROW_H: f32 = space::ROW_H;
 const DENSE_ROW_H: f32 = 24.0;
 const RULE_H: f32 = 9.0;
+const REASON_H: f32 = 16.0;
 
 pub(super) mod bar;
 mod edit;
 mod board_tools;
 mod footprint;
+mod view_rows;
 mod sch_tools;
 pub(in crate::shell) use bar::{bar_key, checked, toggle_bar};
 pub(in crate::shell) use sch_tools::is_sheet_tool;
+pub(crate) use view_rows::place_popup;
+use view_rows::{gerber_rows, grid_rows, zoom_rows};
 
 type Condition = fn(&State) -> bool;
 
@@ -420,30 +421,6 @@ pub(crate) fn target_of(s: &State, name: &str) -> Option<Target> {
     preferred.or_else(|| found.next()).map(|def| Target::Engine(def.name)).or_else(|| binds.next().map(|b| Target::Command(b.action)))
 }
 
-fn grid_label(s: &State, nm: i64) -> String {
-    let (scale, value) = match s.ui.view {
-        View::Board | View::Board3d | View::Gerber | View::Footprint => (&PCB_IU_SCALE, nm as f64),
-        View::Schematic | View::Symbol => (&SCH_IU_SCALE, nm as f64 / 100.0),
-    };
-    let (primary, secondary) = match s.doc.cursor.units {
-        Units::Mm => (EdaUnits::Mm, EdaUnits::Mils),
-        Units::Mil => (EdaUnits::Mils, EdaUnits::Mm),
-        Units::Inch => (EdaUnits::Inch, EdaUnits::Mm),
-    };
-    let text = |units| message_text_from_value(scale, units, value, true, EdaDataType::Distance);
-    format!("{} ({})", text(primary), text(secondary))
-}
-
-fn grid_rows(s: &State) -> Vec<Row> {
-    let view = super::super::grid_slot(s.ui.view);
-    let current = s.ui.grid[view];
-    s.ui.grids[view]
-        .iter()
-        .enumerate()
-        .map(|(i, &nm)| Row::Item { label: grid_label(s, nm), keys: Vec::new(), pick: Pick::Grid(i), disabled: None, checked: Some(i == current) })
-        .collect()
-}
-
 fn zone_priority_item(s: &State, name: &str, direction: &'static str) -> Option<Row> {
     let label = s.tr(find_action(name)?.get_menu_label()).to_owned();
     let room = tools::selected_zone(s).zip(s.engine.as_ref().and_then(|engine| engine.design().board.as_ref())).map(|(id, (_, board))| kelvin_engine::core::zone_priority_room(board, id));
@@ -774,32 +751,7 @@ pub(crate) fn open_tree_menu(s: &mut State, at: [f32; 2], file: Option<std::path
 
 pub(crate) fn open_grid_menu(s: &mut State, at: [f32; 2]) {
     let row = Row::Item { label: s.tr("Edit Grids...").to_owned(), keys: Vec::new(), pick: Pick::Run(Target::Command(Action::EditGrids)), disabled: None, checked: None };
-    s.palette.menu = Some(Menu { at, rows: vec![row], open: None, open_sub: None, clear: None, anchor: None });
-}
-
-fn zoom_rows(s: &State) -> Vec<Row> {
-    let zoom = s.zoom_indicator();
-    s.zoom_factors()
-        .into_iter()
-        .enumerate()
-        .map(|(i, factor)| Row::Item { label: format!("Zoom: {factor:.2}"), keys: Vec::new(), pick: Pick::ZoomPreset(i), disabled: None, checked: Some((factor - zoom).abs() / zoom < 0.1) })
-        .collect()
-}
-
-fn gerber_rows(s: &State) -> Vec<Row> {
-    let entries = s.highlight_menu_entries();
-    let mut sub: Vec<Row> = entries
-        .into_iter()
-        .filter_map(|(action, label)| {
-            let Some(Row::Item { keys, pick, disabled, checked, .. }) = action_item(s, s.keymap.binding(action).id, None) else { return None };
-            Some(Row::Item { label, keys, pick, disabled, checked })
-        })
-        .collect();
-    if !sub.is_empty() {
-        sub.push(Row::Separator);
-    }
-    sub.extend(action_item(s, "gerbview.Control.highlightClear", None));
-    vec![Row::Submenu { title: "Highlight", rows: sub }, Row::Separator, Row::Submenu { title: "Zoom", rows: zoom_rows(s) }, Row::Submenu { title: "Grid", rows: grid_rows(s) }]
+    s.palette.menu = Some(Menu { at, rows: vec![row], open: None, open_sub: None, clear: None, anchor: Some("status-grid") });
 }
 
 pub fn rows(s: &State) -> Vec<Row> {
@@ -973,17 +925,21 @@ pub fn open(s: &mut State, at: [f32; 2]) {
 }
 
 pub(crate) fn flyout_rows(s: &State, groups: &[(&'static str, &[&'static str])]) -> Vec<Row> {
-    groups
-        .iter()
-        .filter_map(|(title, names)| {
-            let rows: Vec<Row> = names.iter().filter(|name| **name != "common.Control.toggleBoundingBoxes" || s.ui.advanced.draw_bounding_boxes)
-                .filter(|name| !super::menubar::EXTRA_ZONE_DISPLAY_MODES.contains(name) || s.ui.advanced.extra_zone_display_modes).filter_map(|name| action_item(s, name, match target_of(s, name) {
-                Some(Target::Command(action)) => super::menubar::checked(s, action),
-                _ => None,
-            })).collect();
-            (!rows.is_empty()).then_some(Row::Submenu { title, rows })
-        })
-        .collect()
+    let mut out: Vec<Row> = Vec::new();
+    for (title, names) in groups {
+        let rows: Vec<Row> = names.iter().filter(|name| **name != "common.Control.toggleBoundingBoxes" || s.ui.advanced.draw_bounding_boxes)
+            .filter(|name| !super::menubar::EXTRA_ZONE_DISPLAY_MODES.contains(name) || s.ui.advanced.extra_zone_display_modes).filter_map(|name| action_item(s, name, match target_of(s, name) {
+            Some(Target::Command(action)) => super::menubar::checked(s, action),
+            _ => None,
+        })).collect();
+        if !rows.is_empty() {
+            if !out.is_empty() {
+                out.push(Row::Separator);
+            }
+            out.push(Row::Submenu { title, rows });
+        }
+    }
+    out
 }
 
 pub fn toggle_flyout(s: &mut State, anchor: &'static str, groups: &[(&'static str, &[&'static str])]) {
@@ -1001,7 +957,7 @@ pub fn toggle_flyout_after(s: &mut State, anchor: &'static str, first: &[Action]
         return;
     }
     let mut rows: Vec<Row> = first.iter().map(|&a| Row::Item { label: s.action_name(a), keys: s.keymap.caps(a), pick: Pick::Run(Target::Command(a)), disabled: reason_for_action(s, a), checked: None }).collect();
-    if !rows.is_empty() {
+    if !rows.is_empty() && !groups.is_empty() {
         rows.push(Row::Separator);
     }
     rows.extend(flyout_rows(s, groups));
@@ -1140,15 +1096,23 @@ fn close_level(s: &mut State, level: u8, tx: &mut rune::Tx) -> bool {
 
 fn width(rows: &[Row]) -> f32 {
     let wanted = rows.iter().map(|r| match r {
-        Row::Item { label, keys, .. } => label.chars().count() as f32 * CHAR_W + 52.0 + keys.iter().map(|k| k.chars().count() as f32 * CHAR_W + 14.0).sum::<f32>(),
+        Row::Item { label, keys, disabled, .. } => label.chars().count().max(disabled.map_or(0, |reason| reason.chars().count())) as f32 * CHAR_W + 52.0 + keys.iter().map(|k| k.chars().count() as f32 * CHAR_W + 14.0).sum::<f32>(),
         Row::Project(project) => (project.title.chars().count() + project.note.as_ref().map_or(0, |note| note.chars().count())) as f32 * CHAR_W + 96.0,
         _ => 0.0,
     });
     wanted.fold(WIDTH, f32::max).min(WIDEST)
 }
 
+fn item_h(row: &Row, row_h: f32) -> f32 {
+    match row {
+        Row::Separator => RULE_H,
+        Row::Item { disabled: Some(_), .. } => row_h + REASON_H,
+        _ => row_h,
+    }
+}
+
 fn height(rows: &[Row], row_h: f32) -> f32 {
-    rows.iter().map(|r| if *r == Row::Separator { RULE_H } else { row_h }).sum::<f32>() + 2.0 * radius::SHEET_INSET
+    rows.iter().map(|r| item_h(r, row_h)).sum::<f32>() + 2.0 * radius::SHEET_INSET
 }
 
 fn row_h(rows: &[Row], room: f32) -> f32 {
@@ -1166,12 +1130,17 @@ fn sheet(s: &State, key: String, rows: &[Row], path: Option<usize>, level: u8, r
             let off = disabled.is_some();
             let choice = choice.clone();
             let mark = el().w(16.0).children(checked.filter(|on| *on).map(|_| icon(&rune_kit::glyphs::CHECK, 14.0).color(c.ink)));
+            let caption = Cut::Tail.text(crate::shell::chrome::ellipsis(label)).font(ty::BODY).color(if off { c.disabled_ink } else { c.ink }).max_lines(1);
+            let cell = match disabled {
+                Some(reason) => col().grow(1.0).min_w(0.0).child(caption).child(Cut::Tail.text(*reason).font(ty::LABEL).color(c.ink_muted).max_lines(1)),
+                None => caption.grow(1.0).min_w(0.0),
+            };
             let mut item = row().key(format!("{key}-{i}"))
-                .h(row_h)
+                .h(item_h(r, row_h))
                 .px(8.0)
                 .gap(8.0)
                 .items_center()
-                .radius(radius::SHEET_ROW)
+                .radius(radius::ROW)
                 .hover_delays(CLOSE_DELAY, std::time::Duration::ZERO)
                 .on_hover_change(move |s: &mut State, inside, _tx: &mut rune::Tx| {
                     if inside {
@@ -1185,7 +1154,7 @@ fn sheet(s: &State, key: String, rows: &[Row], path: Option<usize>, level: u8, r
                 .focus_fill(c.hover)
                 .no_focus_ring()
                 .child(mark)
-                .child(text(crate::shell::chrome::ellipsis(label)).font(ty::BODY).color(if off { c.disabled_ink } else { c.ink }).max_lines(1).truncate().grow(1.0).min_w(0.0))
+                .child(cell)
                 .child(caps(c, keys));
             if let Some(reason) = disabled {
                 item = item.help(*reason);
@@ -1201,7 +1170,7 @@ fn sheet(s: &State, key: String, rows: &[Row], path: Option<usize>, level: u8, r
                 .px(8.0)
                 .gap(8.0)
                 .items_center()
-                .radius(radius::SHEET_ROW)
+                .radius(radius::ROW)
                 .role("menuitem")
                 .label(*title)
                 .fill(if open { c.selected_wash } else { Color::TRANSPARENT })
@@ -1261,7 +1230,7 @@ fn sheet(s: &State, key: String, rows: &[Row], path: Option<usize>, level: u8, r
 fn half_row_cut(rows: &[Row], room: f32, row_h: f32) -> f32 {
     let mut shown = radius::SHEET_INSET;
     for row in rows {
-        let h = if *row == Row::Separator { RULE_H } else { row_h };
+        let h = item_h(row, row_h);
         if shown + h + row_h / 2.0 > room {
             break;
         }
@@ -1270,16 +1239,16 @@ fn half_row_cut(rows: &[Row], room: f32, row_h: f32) -> f32 {
     shown + row_h / 2.0
 }
 
-fn placement(menu: &Menu, window: [f32; 2], w: f32, h: f32) -> [f32; 2] {
-    const GAP: f32 = 6.0;
-    let Some([left, top, right, bottom]) = menu.clear else { return menu.at };
-    let fits_right = right + GAP + w <= window[0] - space::EDGE;
-    let fits_left = left - GAP - w >= space::EDGE;
-    if fits_right || fits_left {
-        return [if fits_right { right + GAP } else { left - GAP - w }, top];
-    }
-    let below = bottom + GAP;
-    [menu.at[0], if below + h <= window[1] - space::EDGE { below } else { top - GAP - h }]
+fn selection_rect(s: &State) -> Option<[f32; 4]> {
+    let (lo, hi) = s.selection_bounds()?;
+    let canvas = &s.canvases[s.ui.view.canvas()];
+    let origin = super::super::frame::canvas_origin(s, s.ui.view.canvas());
+    let viewport_w = canvas.viewport()[0] as f32;
+    let mirrored = canvas.scene.mirror;
+    let place = |p: [f32; 2]| [origin[0] + if mirrored { viewport_w - p[0] } else { p[0] }, origin[1] + p[1]];
+    let a = place(tools::screen(s, lo));
+    let b = place(tools::screen(s, hi));
+    Some([a[0].min(b[0]), a[1].min(b[1]), a[0].max(b[0]), a[1].max(b[1])])
 }
 
 pub fn view(s: &State, window: [f32; 2], anchor: Option<[f32; 4]>) -> Option<El> {
@@ -1289,11 +1258,14 @@ pub fn view(s: &State, window: [f32; 2], anchor: Option<[f32; 4]>) -> Option<El>
     let h = height(&menu.rows, main_h);
     let menu_width = width(&menu.rows);
     let at = match anchor.filter(|_| menu.anchor.is_some()) {
-        Some([left, top, w, h_anchor]) => [if left + w / 2.0 < window[0] / 2.0 { left } else { left + w - menu_width }, top + h_anchor + 6.0],
-        None => placement(menu, window, menu_width, h),
+        Some([left, top, w, h_anchor]) => place_popup([left, top, left + w, top + h_anchor], [menu_width, h], None, window),
+        None => {
+            let rect = menu.clear.unwrap_or([menu.at[0], menu.at[1], menu.at[0], menu.at[1]]);
+            let avoid = menu.clear.or_else(|| selection_rect(s));
+            place_popup(rect, [menu_width, h], avoid, window)
+        }
     };
-    let x = at[0].min(window[0] - menu_width - space::EDGE).max(space::EDGE);
-    let y = at[1].min(window[1] - h - space::EDGE).max(space::EDGE);
+    let [x, y] = at;
     let main = sheet(s, SHEETS[0].into(), &menu.rows, menu.open, 0, Some(room)).pin(Some(x), Some(y), None, None);
     let mut sub = Vec::new();
     if let Some((i, Row::Submenu { rows, .. })) = menu.open.map(|i| (i, &menu.rows[i])) {

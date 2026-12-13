@@ -4,7 +4,7 @@ use rune::{AppSpec, Env};
 
 use serde_json::json;
 
-use super::dock::{BottomTab, Layout, Resolved, Side, Via, resolve};
+use super::dock::{BottomTab, Layout, MIN_CANVAS_W, Resolved, Side, Via, resolve};
 use super::frame::Frame;
 use super::{BOARD, State, View, inspector, net_inspector, net_navigator, open, search_pane, space};
 use crate::theme;
@@ -144,10 +144,16 @@ fn the_canvas_is_the_free_rectangle_at_every_window_size() {
 
 #[test]
 fn the_editor_switch_never_overlaps_the_title_or_the_right_cluster() {
-    for width in [960.0, 1100.0, 1280.0, 1440.0] {
+    for width in [640.0, 700.0, 960.0, 1100.0, 1280.0, 1440.0] {
         for name in ["pic_programmer", "a_very_long_project_name_for_the_second_revision_of_the_programmer_board"] {
             let mut rt = open_pic(width, 800.0);
-            rt.update(move |s: &mut State, _| s.doc.project = name.to_owned());
+            rt.update(move |s: &mut State, _| {
+                s.doc.project = name.to_owned();
+                if width == 640.0 && name == "pic_programmer" {
+                    s.run_erc();
+                    s.wait_for_check();
+                }
+            });
             for _ in 0..4 {
                 rt.frame(1.0 / 60.0);
             }
@@ -157,7 +163,8 @@ fn the_editor_switch_never_overlaps_the_title_or_the_right_cluster() {
                 assert!(rect[0] >= bar[0] && rect[0] + rect[2] <= bar[0] + bar[2], "{width} {name}: {rect:?} leaves the bar {bar:?}");
             }
             assert!(title[0] + title[2] <= switch[0], "{width} {name}: the title {title:?} runs into the switch {switch:?}");
-            assert!(switch[0] + switch[2] <= search[0], "{width} {name}: the switch {switch:?} runs into the search field {search:?}");
+            let split = rect_of(&rt, "view-split");
+            assert!(switch[0] + switch[2] <= split[0] && split[0] + split[2] <= search[0], "{width} {name}: the switch {switch:?} runs into the search field {search:?}");
             assert!(search[0] + search[2] <= checks[0], "{width} {name}: the search field runs into Checks");
         }
     }
@@ -167,16 +174,16 @@ fn the_editor_switch_never_overlaps_the_title_or_the_right_cluster() {
 fn the_dock_sizes_clamp_and_give_way_to_the_canvas() {
     let content = [true, true, true];
     let layout = Layout::defaults(0);
-    let at = |layout: &Layout, w: f32, h: f32| resolve(layout, [w, h], space::STATUS_H, (None, None), content, false);
+    let at = |layout: &Layout, w: f32, h: f32| resolve(layout, [w, h], space::STATUS_H, (None, None), content, false, MIN_CANVAS_W);
     assert_eq!(at(&layout, 1440.0, 900.0), Resolved { sidebar: 244.0, inspector: 272.0, dock: 0.0 });
     assert_eq!(at(&layout, 1280.0, 720.0), Resolved { sidebar: 244.0, inspector: 272.0, dock: 0.0 });
     assert_eq!(at(&layout, 2560.0, 900.0), Resolved { sidebar: 244.0, inspector: 272.0, dock: 0.0 });
-    assert_eq!(at(&layout, 960.0, 640.0), Resolved { sidebar: 0.0, inspector: 272.0, dock: 0.0 }, "960 wide: 960-244-272=444 is under 480, so the sidebar gives way");
+    assert_eq!(at(&layout, 960.0, 640.0), Resolved { sidebar: 0.0, inspector: 240.0, dock: 0.0 }, "960 wide: the inspector caps at max(240, 960/4)=240, 960-244-240=476 is under 480, so the sidebar gives way");
     assert_eq!(at(&layout, 700.0, 900.0), Resolved { sidebar: 0.0, inspector: 0.0, dock: 0.0 }, "700 wide: the inspector gives way next");
     let mut open_bottom = layout;
     open_bottom.bottom = true;
     assert_eq!(at(&open_bottom, 1440.0, 640.0), Resolved { sidebar: 244.0, inspector: 272.0, dock: 248.0 });
-    assert_eq!(at(&open_bottom, 900.0, 500.0), Resolved { sidebar: 0.0, inspector: 272.0, dock: 0.0 }, "500 high: 500-52-26-248=174 is under 240, so the bottom dock gives way");
+    assert_eq!(at(&open_bottom, 900.0, 500.0), Resolved { sidebar: 0.0, inspector: 240.0, dock: 0.0 }, "500 high: 500-52-26-248=174 is under 240, so the bottom dock gives way; at 900 wide the inspector caps at 240");
     let mut clamped = layout;
     clamped.sidebar_w = 999.0;
     clamped.inspector_w = 999.0;
@@ -188,12 +195,20 @@ fn the_dock_sizes_clamp_and_give_way_to_the_canvas() {
     tall_bottom.bottom_h = 9999.0;
     let resolved = at(&tall_bottom, 1440.0, 900.0);
     assert!((resolved.dock - 493.2).abs() < 0.01, "the bottom dock clamps to 60% of the height left: {}", resolved.dock);
-    let wanted = resolve(&layout, [1440.0, 900.0], space::STATUS_H, (Some(360.0), Some(520.0)), content, false);
+    let wanted = resolve(&layout, [1440.0, 900.0], space::STATUS_H, (Some(360.0), Some(520.0)), content, false, MIN_CANVAS_W);
     assert_eq!(wanted, Resolved { sidebar: 360.0, inspector: 520.0, dock: 0.0 });
-    let wanted_narrow = resolve(&layout, [960.0, 900.0], space::STATUS_H, (None, Some(520.0)), content, false);
+    let wanted_narrow = resolve(&layout, [960.0, 900.0], space::STATUS_H, (None, Some(520.0)), content, false, MIN_CANVAS_W);
     assert_eq!(wanted_narrow, Resolved { sidebar: 0.0, inspector: 384.0, dock: 0.0 }, "want width clamps to 40% of the window");
-    assert_eq!(resolve(&layout, [1440.0, 900.0], space::STATUS_H, (None, None), content, true), Resolved { sidebar: 0.0, inspector: 0.0, dock: 0.0 }, "focus closes every dock");
-    assert_eq!(resolve(&layout, [1440.0, 900.0], space::STATUS_H, (None, None), [false, true, true], false).sidebar, 0.0, "an editor with no sidebar content collapses it");
+    assert_eq!(resolve(&layout, [1440.0, 900.0], space::STATUS_H, (None, None), content, true, MIN_CANVAS_W), Resolved { sidebar: 0.0, inspector: 0.0, dock: 0.0 }, "focus closes every dock");
+    assert_eq!(resolve(&layout, [1440.0, 900.0], space::STATUS_H, (None, None), [false, true, true], false, MIN_CANVAS_W).sidebar, 0.0, "an editor with no sidebar content collapses it");
+    assert_eq!(at(&layout, 1000.0, 900.0), Resolved { sidebar: 244.0, inspector: 250.0, dock: 0.0 }, "1000 wide: the inspector caps at max(240, 1000/4)=250 and 1000-244-250=506 keeps the sidebar");
+    let mut wide_stored = layout;
+    wide_stored.inspector_w = 400.0;
+    assert_eq!(at(&wide_stored, 1000.0, 900.0), Resolved { sidebar: 244.0, inspector: 250.0, dock: 0.0 }, "a stored 400 inspector caps at 250 at 1000 wide");
+    assert_eq!(wide_stored.inspector_w, 400.0, "the cap does not change the stored width");
+    assert_eq!(at(&wide_stored, 1100.0, 900.0), Resolved { sidebar: 0.0, inspector: 400.0, dock: 0.0 }, "at 1100 wide there is no cap: 1100-244-400=456 is under 480, so the sidebar gives way");
+    let wanted_wide = resolve(&wide_stored, [1000.0, 900.0], space::STATUS_H, (None, Some(520.0)), content, false, MIN_CANVAS_W);
+    assert_eq!(wanted_wide, Resolved { sidebar: 0.0, inspector: 400.0, dock: 0.0 }, "content that wants its own width is not capped: want 520 takes 40% of 1000");
 }
 
 #[test]
@@ -234,6 +249,29 @@ fn a_keyboard_toggle_does_not_animate_and_a_pointer_toggle_does() {
     assert_eq!(at_start, 244.0, "a pointer toggle starts at the old width");
     assert!(at_mid > 0.0 && at_mid < 244.0, "halfway through, the width is strictly between: {at_mid}");
     assert_eq!(at_end, 0.0, "a pointer toggle ends at the new width");
+}
+
+#[test]
+fn a_closing_sidebar_slides_out_whole_and_leaves_the_menu_clear() {
+    let mut rt = open_pic(WIDTH, 900.0);
+    let open = rect_of(&rt, "sidebar-body")[2];
+    rt.update(|s: &mut State, _| {
+        s.set_view(View::Board);
+        super::dock::toggle(s, Side::Left, Via::Pointer);
+    });
+    frames(&mut rt, 8);
+    let [panel_x, _, panel_w, _] = rect_of(&rt, "sidebar");
+    let [body_x, _, body_w, _] = rect_of(&rt, "sidebar-body");
+    assert!(panel_w > 0.0 && panel_w < 60.0, "the sidebar is most of the way shut: {panel_w}");
+    assert_eq!(body_w, open, "the content keeps its width");
+    assert!((body_x + body_w - (panel_x + panel_w)).abs() <= 0.5, "the content leaves with the edge: it ends at {} and the panel at {}", body_x + body_w, panel_x + panel_w);
+    let [menu_x, _, menu_w, _] = rect_of(&rt, "menu-bar");
+    let [toggle_x, _, toggle_w, _] = rect_of(&rt, "bar-sidebar");
+    let [title_x, ..] = rect_of(&rt, "project-title");
+    if !cfg!(target_os = "macos") {
+        assert!(toggle_x >= menu_x + menu_w, "the toggle starts at {toggle_x} and the Menu button ends at {}", menu_x + menu_w);
+    }
+    assert!(title_x >= toggle_x + toggle_w, "the title starts at {title_x} and the toggle ends at {}", toggle_x + toggle_w);
 }
 
 #[test]
@@ -496,6 +534,154 @@ fn a_zoom_warp_without_a_window_pointer_lands_in_the_middle_of_the_canvas_beside
     assert_eq!(warped, Some([626.0, 373.0]), "244 sidebar and half of the 764 wide canvas; 52 bar and half of the 642 high one");
 }
 
+fn open_split_schematic(width: f32, height: f32) -> rune::Runtime<State> {
+    let mut rt = open_pic(width, height);
+    rt.update(|s: &mut State, _| {
+        s.reduced_motion.set(true);
+        s.ui.window_size = [width, height];
+        s.set_view(View::Schematic);
+        super::workspace::split::toggle(s);
+    });
+    frames(&mut rt, 3);
+    rt
+}
+
+#[test]
+fn the_strip_centres_on_the_focused_half_and_never_crosses_the_divider() {
+    let rt = open_split_schematic(WIDTH, 900.0);
+    let half = rect_of(&rt, "pane-schematic");
+    assert!(half.iter().zip([244.0, 52.0, 458.0, 822.0]).all(|(got, want)| (got - want).abs() <= 0.6), "the schematic half at 1440x900 with both docks open is hand-computed as [244, 52, 458, 822]: {half:?}");
+    let strip = rect_of(&rt, "sch-tools");
+    assert!(inside(strip, half), "the strip {strip:?} leaves the focused half {half:?}");
+    let (strip_centre, half_centre) = (strip[0] + strip[2] / 2.0, half[0] + half[2] / 2.0);
+    assert!((strip_centre - half_centre).abs() <= 1.0, "the strip centres at {strip_centre} and the half at {half_centre}");
+    let board = rect_of(&rt, "pane-board");
+    assert!(strip[0] + strip[2] <= board[0] + 0.6, "the strip {strip:?} crosses the divider into the board half {board:?}");
+}
+
+#[test]
+fn the_docks_keep_their_size_when_the_focus_moves() {
+    let mut rt = open_pic(WIDTH, 900.0);
+    rt.update(|s: &mut State, _| {
+        s.reduced_motion.set(true);
+        let board = super::dock::kind_of(View::Board);
+        s.ui.docks[board].sidebar_w = 300.0;
+        s.ui.docks[board].inspector_w = 280.0;
+        s.ui.docks[board].bottom = true;
+        s.ui.docks[board].bottom_h = 200.0;
+        let schematic = super::dock::kind_of(View::Schematic);
+        s.ui.docks[schematic].sidebar_w = 220.0;
+        s.ui.docks[schematic].inspector_w = 360.0;
+        s.ui.docks[schematic].bottom = true;
+        s.ui.docks[schematic].bottom_h = 300.0;
+        s.set_view(View::Board);
+        super::workspace::split::toggle(s);
+    });
+    frames(&mut rt, 3);
+    let before: Vec<[f32; 4]> = ["sidebar", "inspector-dock", "bottom-dock"].iter().map(|key| rect_of(&rt, key)).collect();
+    assert_eq!(before[0][2], 300.0, "the split opens with the focused board editor's sidebar width: {before:?}");
+    assert!(rect_opt(&rt, "board-tools-row").is_some(), "the board strip shows while the board half is focused");
+    rt.update(|s: &mut State, _| s.set_view(View::Schematic));
+    frames(&mut rt, 3);
+    let after: Vec<[f32; 4]> = ["sidebar", "inspector-dock", "bottom-dock"].iter().map(|key| rect_of(&rt, key)).collect();
+    assert_eq!(after, before, "moving the focus changes only the dock content, never a dock rectangle");
+    assert!(rect_opt(&rt, "sch-tools-row").is_some(), "the schematic strip shows while the schematic half is focused");
+}
+
+#[test]
+fn the_bottom_dock_keeps_the_stored_tab_while_the_focus_is_elsewhere() {
+    let mut rt = open_pic(WIDTH, 900.0);
+    let mut stored = super::dock::BottomTab::Checks;
+    rt.update(|s: &mut State, _| {
+        s.reduced_motion.set(true);
+        let board = super::dock::kind_of(View::Board);
+        s.ui.docks[board].tab = super::dock::BottomTab::Autoroute;
+        s.ui.docks[board].bottom = true;
+        s.set_view(View::Board);
+        super::workspace::split::toggle(s);
+    });
+    frames(&mut rt, 3);
+    assert!(rect_opt(&rt, "bottom-tab-autoroute").is_some(), "the board half shows its stored Autoroute tab");
+    rt.update(|s: &mut State, _| s.set_view(View::Schematic));
+    frames(&mut rt, 3);
+    rt.update(|s: &mut State, _| stored = s.workspace.split_dock.unwrap().tab);
+    assert!(rect_opt(&rt, "bottom-tab-checks").is_some() && rect_opt(&rt, "bottom-tab-autoroute").is_none(), "the schematic half offers Checks first, not the stored Autoroute tab");
+    assert_eq!(stored, super::dock::BottomTab::Autoroute, "showing the fallback tab does not rewrite the stored tab");
+    rt.update(|s: &mut State, _| s.set_view(View::Board));
+    frames(&mut rt, 3);
+    assert!(rect_opt(&rt, "bottom-tab-autoroute").is_some(), "the board half shows Autoroute again when the focus returns");
+    rt.update(|s: &mut State, _| stored = s.workspace.split_dock.unwrap().tab);
+    assert_eq!(stored, super::dock::BottomTab::Autoroute);
+}
+
+#[test]
+fn a_narrow_window_pauses_the_split_after_the_docks_give_way() {
+    for (width, inspector_w, active) in [(1100.0, 272.0, true), (960.0, 240.0, true), (900.0, 240.0, true), (700.0, 0.0, true), (640.0, 0.0, false)] {
+        let mut rt = open_split_schematic(width, 900.0);
+        frames(&mut rt, 2);
+        let shown_inspector = rect_opt(&rt, "inspector-dock").map_or(0.0, |rect| rect[2]);
+        let mut seen = (false, true);
+        rt.update(|s: &mut State, _| seen = (s.split.on, super::workspace::split::active(s)));
+        assert!(rect_opt(&rt, "sidebar").is_none(), "{width} wide: the sidebar gives way first");
+        assert!((shown_inspector - inspector_w).abs() <= 0.6, "{width} wide: the inspector is {shown_inspector}, hand-computed {inspector_w}");
+        assert_eq!(seen, (true, active), "{width} wide: the split stays on and is active={active}");
+    }
+}
+
+#[test]
+fn the_editor_switch_marks_both_halves() {
+    let rt = open_split_schematic(WIDTH, 900.0);
+    let schematic = rect_of(&rt, "view-Schematic");
+    let board = rect_of(&rt, "view-Board");
+    let indicator = rect_of(&rt, "view-indicator");
+    assert!((indicator[0] + indicator[2] / 2.0 - (schematic[0] + schematic[2] / 2.0)).abs() <= 2.0, "the fill sits on the focused schematic segment {schematic:?}: {indicator:?}");
+    let dot = rect_opt(&rt, "view-Board-dot").expect("the other half carries a dot");
+    assert!(inside(dot, board), "the dot {dot:?} sits under the board segment {board:?}");
+    assert!(rect_opt(&rt, "view-Schematic-dot").is_none(), "the focused segment carries no dot");
+    let label = |key: &str| rt.elements().iter().find(|element| element.key.as_deref() == Some(key)).and_then(|element| element.label.clone());
+    assert_eq!(label("view-Board").as_deref(), Some("Board, other half"));
+    assert_eq!(label("view-Schematic").as_deref(), Some("Schematic"));
+}
+
+#[test]
+fn the_split_control_toggles_and_its_menu_lists_the_available_partners() {
+    let mut rt = open_pic(WIDTH, 900.0);
+    rt.update(|s: &mut State, _| {
+        s.reduced_motion.set(true);
+        s.set_view(View::Board);
+        super::workspace::split::toggle(s);
+    });
+    frames(&mut rt, 3);
+    let toggle = rect_of(&rt, "view-split-toggle");
+    assert!((toggle[3] - 28.0).abs() <= 0.6, "the split control is 28 high: {toggle:?}");
+    let press = |rt: &mut rune::Runtime<State>, rect: [f32; 4]| {
+        rt.pointer_move(rect[0] + rect[2] / 2.0, rect[1] + rect[3] / 2.0);
+        rt.pointer_down(rect[0] + rect[2] / 2.0, rect[1] + rect[3] / 2.0);
+        rt.pointer_up(rect[0] + rect[2] / 2.0, rect[1] + rect[3] / 2.0);
+        rt.frame(1.0 / 60.0);
+        rt.frame(1.0 / 60.0);
+    };
+    press(&mut rt, toggle);
+    let mut on = true;
+    rt.update(|s: &mut State, _| on = s.split.on);
+    assert!(!on, "a press on the split control closes the split");
+    let chevron = rect_of(&rt, "view-split-menu");
+    press(&mut rt, chevron);
+    let mut rows: Vec<(String, Option<bool>)> = Vec::new();
+    rt.update(|s: &mut State, _| {
+        if let Some(menu) = &s.palette.menu {
+            rows = menu.rows.iter().map(|row| match row {
+                super::palette::menu::Row::Item { label, checked, .. } => (label.clone(), *checked),
+                super::palette::menu::Row::Separator => ("<sep>".to_owned(), None),
+                _ => ("<other>".to_owned(), None),
+            }).collect();
+        }
+    });
+    assert_eq!(rows, [
+        ("Split with Schematic".to_owned(), Some(false)),
+        ("Split with 3D Viewer".to_owned(), Some(false)),
+    ], "with no split open the menu lists the available partners and no swap or close row");
+}
 fn on_screen(rt: &rune::Runtime<State>, key: &str) -> bool {
     rt.elements().iter().any(|element| element.key.as_deref() == Some(key))
 }

@@ -35,7 +35,7 @@ pin_table/view.rs	2
 preferences/action_plugins.rs	5
 preferences/data_sources.rs	1
 preferences/field_names.rs	1
-preferences/view.rs	43
+preferences/view.rs	40
 project_manager/jobset.rs	17
 project_manager/new.rs	3
 project_manager/template_list.rs	2
@@ -57,12 +57,12 @@ setup/severities.rs	1
 setup/stackup.rs	3
 shell/agent.rs	4
 shell/agentbar/view.rs	14
-shell/autoplace.rs	2
+shell/autoplace.rs	1
 shell/background_jobs.rs	2
 shell/board_strip.rs	4
 shell/checks.rs	9
 shell/chooser.rs	6
-shell/chooser_columns.rs	3
+shell/chooser_columns.rs	2
 shell/chooser_online.rs	5
 shell/chrome.rs	2
 shell/confirm.rs	6

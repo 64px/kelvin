@@ -81,6 +81,8 @@ pub struct Preferences {
     pub interpreter_before: String,
     pub adapter: adapter::Adapter,
     pub adapter_before: adapter::Adapter,
+    pub hints_on: bool,
+    pub can_remove_import: bool,
     pub updates: bool,
     pub updates_before: bool,
     pub stock_models: u64,
@@ -101,10 +103,10 @@ pub struct Preferences {
     pub plugin_errors_shown: bool,
     pub plugin_python: Vec<String>,
     pub grid_form: Option<grid_list::GridForm>,
-    pub layer_name_selected: usize,
-    pub layer_name_form: Option<layer_names::LayerNameForm>,
+    pub layer_name_edits: Vec<(kelvin_engine::pcb::layer::PcbLayerId, TextEdit)>,
+    pub layer_name_error: Option<String>,
     pub touched: [bool; 9],
-    pub fast_grid_keys: [String; 2],
+    pub fast_grid_keys: [Vec<String>; 2],
     pub sketch: [bool; 3],
     pub sketch_changed: bool,
     pub notice: Option<&'static str>,
@@ -157,6 +159,14 @@ pub(crate) fn loaded<T: Params + Default>(new: fn() -> JsonSettings<T>) -> JsonS
     }
     settings.store();
     settings
+}
+
+fn length_scale(unit: &str) -> Option<f64> {
+    match unit {
+        "mils" => Some(25_400.0),
+        "mm" => Some(1_000_000.0),
+        _ => None,
+    }
 }
 
 fn shown(value: f64) -> String {
@@ -396,9 +406,14 @@ impl Preferences {
                 page.rows
                     .iter()
                     .map(|row| match row {
-                        Row::Number { path, scale, .. } => {
+                        Row::Number { path, scale, unit, .. } => {
                             let value = self.json(page.file, path).and_then(Value::as_f64).unwrap_or_default() * scale;
-                            TextEdit::new(if *path == "appearance.hicontrast_dimming_factor" { format!("{value:.0}") } else { shown(value) })
+                            match length_scale(unit) {
+                                Some(nm) => TextEdit::new(crate::shell::model::field_length((value * nm).round() as i64, self.units_of(page.file))),
+                                _ if *unit == "deg" => TextEdit::new(crate::shell::model::field_angle(value)),
+                                _ if *path == "appearance.hicontrast_dimming_factor" => TextEdit::new(format!("{value:.0}")),
+                                _ => TextEdit::new(shown(value)),
+                            }
                         }
                         Row::Text(_, path @ ("git.authorName" | "git.authorEmail")) => {
                             let stored = self.json(page.file, path).and_then(Value::as_str).unwrap_or_default();
@@ -426,7 +441,7 @@ impl Preferences {
     }
 
     pub fn invalid_message(&self) -> String {
-        let Some(&(page, row)) = self.invalid.first() else { return String::new() };
+        let Some(&(page, row)) = self.invalid.first() else { return self.layer_name_error.clone().unwrap_or_default() };
         let entry = &PAGES[page];
         format!("\"{}\" on {}: {} is not a number.", entry.rows[row].label().unwrap_or_default(), entry.group, entry.title)
     }
@@ -543,6 +558,8 @@ impl State {
             adapter: adapter.clone(),
             adapter_before: adapter,
             updates,
+            hints_on: self.ui.hints_on,
+            can_remove_import: !session_only() && user_settings_dir().is_some_and(|dir| dir.join("carry-over.json").is_file()),
             updates_before: updates,
             stock_models: kelvin_engine::pcb::model3d::stock::cache_dir().map_or(0, |dir| kelvin_engine::pcb::model3d::stock::cache_size(&dir)),
             stock_absent: kelvin_engine::pcb::model3d::stock::cache_dir().map_or(0, |dir| kelvin_engine::pcb::model3d::stock::read_manifest(&dir).absent.len()),
@@ -570,10 +587,10 @@ impl State {
             plugin_errors_shown: false,
             plugin_python: self.plugins.entries.iter().filter(|entry| self.plugins.has_python_environment(&entry.path)).map(|entry| entry.path.clone()).collect(),
             grid_form: None,
-            layer_name_selected: 0,
-            layer_name_form: None,
+            layer_name_edits: Vec::new(),
+            layer_name_error: None,
             touched: [false; 9],
-            fast_grid_keys: [crate::shell::keymap::Action::GridFast1, crate::shell::keymap::Action::GridFast2].map(|action| self.keymap.binding(action).keys.label()),
+            fast_grid_keys: [crate::shell::keymap::Action::GridFast1, crate::shell::keymap::Action::GridFast2].map(|action| self.keymap.caps(action)),
             sketch: [self.gerbview.display.flashed_items_fill, self.gerbview.display.lines_fill, self.gerbview.display.polygons_fill],
             sketch_changed: false,
             notice: None,
@@ -592,6 +609,7 @@ impl State {
             invalid: Vec::new(),
             kit: kit(&self.theme.c),
         };
+        preferences.layer_name_edits = preferences.layer_name_edits();
         preferences.edits = preferences.edits_of();
         preferences.text_items = preferences.text_items_of();
         preferences.field_names = preferences.field_names_of();
@@ -638,6 +656,9 @@ impl State {
     }
 
     pub fn preferences_page(&mut self, page: usize) {
+        if PAGES[page].title == crate::connect_agents::TITLE {
+            self.scan_outside_agents();
+        }
         let preferences = panel(self);
         preferences.page = page;
         preferences.notice = None;
@@ -683,6 +704,7 @@ impl State {
                 preferences.sketch[*index] = !preferences.sketch[*index];
                 preferences.sketch_changed = true;
             }
+            Row::PointerHints => preferences.hints_on = !preferences.hints_on,
             Row::KelvinUpdates => preferences.updates = !preferences.updates,
             Row::Habit(_, key) => {
                 let on = !preferences.flag(item, file);
@@ -745,17 +767,24 @@ impl State {
         preferences.invalid.retain(|bad| *bad != (page, row));
         match &PAGES[page].rows[row] {
             Row::Text(_, path) => preferences.put(file, path, Value::String(preferences.edits[page][row].text.clone())),
-            Row::Number { path, scale, whole, range, .. } => match text.parse::<f64>() {
-                Ok(typed) if typed.is_finite() => {
-                    let typed = range.map_or(typed, |(min, max)| typed.clamp(min, max));
-                    preferences.edits[page][row] = TextEdit::new(shown(typed));
-                    let stored = typed / scale;
-                    let integer = *whole || preferences.json(file, path).is_some_and(Value::is_i64);
-                    let value = if integer { Value::from(stored.round() as i64) } else { Value::from((stored * 1e6).round() / 1e6) };
-                    preferences.put(file, path, value);
+            Row::Number { path, scale, whole, range, unit, .. } => {
+                let Some(typed) = text.parse::<f64>().ok().filter(|v| v.is_finite()) else {
+                    preferences.invalid.push((page, row));
+                    return;
+                };
+                let value = match length_scale(unit) {
+                    Some(nm) => preferences.units_of(file).to_nm(typed) as f64 / nm,
+                    None => typed,
+                };
+                let clamped = range.map_or(value, |(min, max)| value.clamp(min, max));
+                if clamped != value && length_scale(unit).is_none() {
+                    preferences.edits[page][row] = TextEdit::new(shown(clamped));
                 }
-                _ => preferences.invalid.push((page, row)),
-            },
+                let stored = clamped / scale;
+                let integer = *whole || preferences.json(file, path).is_some_and(Value::is_i64);
+                let saved = if integer { Value::from(stored.round() as i64) } else { Value::from((stored * 1e6).round() / 1e6) };
+                preferences.put(file, path, saved);
+            }
             _ => {}
         }
     }
@@ -778,7 +807,7 @@ impl State {
 
     fn preferences_ok_in(&mut self, dir: Option<&std::path::Path>) {
         let Some(mut preferences) = self.preferences.take() else { return };
-        if !preferences.invalid.is_empty() {
+        if !preferences.invalid.is_empty() || preferences.layer_name_error.is_some() {
             self.preferences = Some(preferences);
             return;
         }
@@ -814,6 +843,11 @@ impl State {
                 preferences.habits.save(&dir);
             }
         }
+        if failures.is_empty() && let Some(dir) = dir && self.ui.hints_on != preferences.hints_on
+            && let Err(error) = crate::ledger::save_hints(dir, preferences.hints_on)
+        {
+            failures.push(error);
+        }
         if let Some(first) = failures.first() {
             preferences.failed = Some(not_saved(first));
             self.preferences = Some(preferences);
@@ -829,6 +863,7 @@ impl State {
     }
 
     fn apply_preferences(&mut self, preferences: &Preferences) {
+        self.ui.hints_on = preferences.hints_on;
         self.ui.habits = preferences.habits;
         self.apply_habits();
         self.ui.move_keeps_wires = preferences.move_keeps_wires;

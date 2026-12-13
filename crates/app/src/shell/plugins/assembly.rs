@@ -9,7 +9,7 @@ use rune::{Color, Cursor, El, Key, KeyEvent, LineCap, ScrollSpec, Shape, TextEdi
 use rune_kit::glyphs;
 use serde_json::{Value, json};
 
-use super::super::chrome::{self, Weight, panel};
+use super::super::chrome::{Cut, self, Weight, panel};
 use super::super::tools::{editor, screen};
 use super::super::{State, View, inspector};
 use crate::theme::{Colors, motion, radius, space, text as ty};
@@ -288,7 +288,7 @@ fn tick(key: String, state: (usize, usize), label: String, c: &Colors) -> El {
         .focusable(true)
         .role("checkbox")
         .label(format!("{label}: {}", if full { "placed" } else if done > 0 { "partly placed" } else { "not placed" }))
-        .child(row().size(14.0, 14.0).items_center().justify_center().radius(radius::CHECK).fill(if full { c.primary } else { c.well }).border(1.0, if full { c.primary } else { c.ink_muted.alpha(0.5) }).children(mark))
+        .child(row().size(14.0, 14.0).items_center().justify_center().radius(radius::CHECK).fill(if full { c.primary_fill } else { c.well }).border(1.0, if full { c.primary_fill } else { c.ink_muted.alpha(0.5) }).children(mark))
 }
 
 fn listed(line: &Line, assembly: &Assembly) -> String {
@@ -344,8 +344,8 @@ fn line_row(at: usize, assembly: &Assembly, c: &Colors) -> El {
         .child(
             col().min_w(0.0)
                 .grow(1.0)
-                .child(row().gap(6.0).items_center().child(text(value.clone()).font(ty::BODY_MEDIUM).color(ink).truncate()).children(tag).child(spacer()).child(text(format!("\u{d7}{all}")).font(ty::FIGURE).color(c.ink)))
-                .child(text(listed(line, assembly)).font(ty::MONO).color(c.ink_muted).truncate())
+                .child(row().gap(6.0).items_center().child(Cut::Middle.text(value.clone()).font(ty::BODY_MEDIUM).color(ink)).children(tag).child(spacer()).child(text(format!("\u{d7}{all}")).font(ty::FIGURE).color(c.ink)))
+                .child(Cut::Middle.text(listed(line, assembly)).font(ty::MONO).color(c.ink_muted))
                 .child(text(line.footprint.clone()).font(ty::LABEL).color(c.ink_muted).truncate().help_when_truncated(line.footprint.clone())),
         );
     col()

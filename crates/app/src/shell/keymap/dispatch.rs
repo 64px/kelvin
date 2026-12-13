@@ -1,19 +1,8 @@
-use kelvin_engine::action::action_manager::{FrameType, promote_user_bound_frame_action};
+use kelvin_engine::action::action_manager::promote_user_bound_frame_action;
 use kelvin_engine::action::{ActionScope, BoundAction, find_action};
 use rune::{KeyEvent, Keybind, Tx};
 
-use super::{Action, Area, Binding, Keymap, Scope, kicad_chord};
-
-fn frame_of(area: Area) -> Option<FrameType> {
-    match area {
-        Area::Board => Some(FrameType::PcbEditor),
-        Area::Schematic => Some(FrameType::Sch),
-        Area::Symbol => Some(FrameType::SchSymbolEditor),
-        Area::Gerber => Some(FrameType::Gerber),
-        Area::DrawingSheet => Some(FrameType::PlEditor),
-        Area::Manager | Area::Viewer3d => None,
-    }
-}
+use super::{Action, Area, Binding, Keymap, Scope, frame_of, kicad_chord};
 
 fn delete_takes_the_place_of_its_name(ordered: &mut [&Binding]) {
     let Some(delete) = ordered.iter().position(|b| b.action == Action::Delete) else { return };

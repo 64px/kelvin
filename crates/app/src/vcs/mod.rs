@@ -9,6 +9,7 @@ pub mod scenes;
 mod tests_dialogs;
 mod tree_menu;
 
+use crate::shell::explain::{ErrorKind, explain};
 use std::collections::BTreeMap;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::{Duration, Instant};
@@ -102,6 +103,7 @@ pub struct Outcome {
     pub ok: bool,
     pub text: String,
     pub force_push: bool,
+    details: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -426,26 +428,31 @@ fn load(project: &VcsProject, amend: bool) -> Result<Info, String> {
     })
 }
 
+fn git_failure(raw: &str) -> Outcome {
+    let issue = explain(ErrorKind::Network, raw, None);
+    Outcome { ok: false, text: issue.cause, force_push: false, details: Some(issue.details) }
+}
+
 fn report(name: &str, result: &Value) -> Outcome {
     let ok = result.get("success").is_none_or(|success| success == true);
-    let message = text(result, "message");
-    let text = match (name, ok) {
-        ("vcs.push", true) => format!("Pushed to {}.", text(result, "upstream")),
-        ("vcs.pull", true) if result["result"] == "up_to_date" => "Already up to date.".to_owned(),
-        ("vcs.pull", true) => "Pulled.".to_owned(),
-        ("vcs.init", _) if result["result"] == "already_exists" => "The project is already in a Git repository.".to_owned(),
-        ("vcs.init", true) => result["errors"].as_array().into_iter().flatten().filter_map(Value::as_str).fold("The project is now in a Git repository.".to_owned(), |text, error| format!("{text}\n{error}")),
-        ("vcs.commit" | "vcs.amend", _) => format!("Committed to {}.", text(result, "branch")),
-        ("vcs.switch", _) => format!("Switched to {}.", text(result, "branch")),
-        ("vcs.branch", _) => format!("Created {}.", text(result, "branch")),
-        ("vcs.remote", _) => format!("The default remote is {}.", kelvin_engine::vcs::address_without_user(&text(result, "origin"))),
-        ("vcs.history_restore", _) => "Restored the snapshot. A snapshot before the restore keeps the files it replaced.".to_owned(),
-        ("vcs.history_snapshot", _) => "Snapshot taken.".to_owned(),
-        (_, false) if !message.is_empty() => message,
-        (_, false) => format!("{name} did not succeed: {}.", text(result, "result")),
+    if !ok {
+        return git_failure(&format!("{name}: {} {}", text(result, "result"), text(result, "message")));
+    }
+    let text = match name {
+        "vcs.push" => format!("Pushed to {}.", text(result, "upstream")),
+        "vcs.pull" if result["result"] == "up_to_date" => "Already up to date.".to_owned(),
+        "vcs.pull" => "Pulled.".to_owned(),
+        "vcs.init" if result["result"] == "already_exists" => "The project is already in a Git repository.".to_owned(),
+        "vcs.init" => result["errors"].as_array().into_iter().flatten().filter_map(Value::as_str).fold("The project is now in a Git repository.".to_owned(), |text, error| format!("{text}\n{error}")),
+        "vcs.commit" | "vcs.amend" => format!("Committed to {}.", text(result, "branch")),
+        "vcs.switch" => format!("Switched to {}.", text(result, "branch")),
+        "vcs.branch" => format!("Created {}.", text(result, "branch")),
+        "vcs.remote" => format!("The default remote is {}.", kelvin_engine::vcs::address_without_user(&text(result, "origin"))),
+        "vcs.history_restore" => "Restored the snapshot. A snapshot before the restore keeps the files it replaced.".to_owned(),
+        "vcs.history_snapshot" => "Snapshot taken.".to_owned(),
         _ => "Done.".to_owned(),
     };
-    Outcome { ok, text, force_push: false }
+    Outcome { ok, text, force_push: false, details: None }
 }
 
 fn diverged(upstream: &str) -> Outcome {
@@ -453,7 +460,7 @@ fn diverged(upstream: &str) -> Outcome {
     let text = format!(
         "Push rejected: your local branch and {upstream} have diverged. This usually happens after amending or rewriting a commit that was already pushed. Force push to overwrite the remote? Anyone who already pulled the previous version will need to reset their copy."
     );
-    Outcome { ok: false, text, force_push: true }
+    Outcome { ok: false, text, force_push: true, details: None }
 }
 
 impl State {
@@ -515,7 +522,7 @@ impl State {
                 };
                 (Some(outcome), after)
             }
-            Err(error) => (Some(Outcome { ok: false, text: error, force_push: false }), After::Nothing),
+            Err(error) => (Some(git_failure(&error)), After::Nothing),
         });
     }
 
@@ -525,7 +532,7 @@ impl State {
             Ok(done) => done,
             Err(TryRecvError::Empty) => return false,
             Err(TryRecvError::Disconnected) => {
-                Done { outcome: Some(Outcome { ok: false, text: "The version control thread stopped.".into(), force_push: false }), info: Err(String::new()), after: After::Nothing }
+                Done { outcome: Some(Outcome { ok: false, text: "The version control thread stopped.".into(), force_push: false, details: None }), info: Err(String::new()), after: After::Nothing }
             }
         };
         self.vcs.job = None;
@@ -589,7 +596,7 @@ impl State {
                 s.vcs_check_key();
             }
             Ok(None) => {}
-            Err(error) => s.vcs.outcome = Some(Outcome { ok: false, text: format!("No file dialog: {error}. Type the path of the key."), force_push: false }),
+            Err(error) => s.vcs.outcome = Some(Outcome { ok: false, text: format!("No file dialog: {error}. Type the path of the key."), force_push: false, details: None }),
         });
     }
 
@@ -672,7 +679,7 @@ impl State {
                 true
             }
             Err(error) => {
-                self.vcs.outcome = Some(Outcome { ok: false, text: format!("The repositories were not saved: {error}"), force_push: false });
+                self.vcs.outcome = Some(Outcome { ok: false, text: format!("The repositories were not saved: {error}"), force_push: false, details: None });
                 false
             }
         }
@@ -738,7 +745,7 @@ impl State {
                 self.vcs.prefs = next;
                 self.vcs_refresh();
             }
-            Err(error) => self.vcs.outcome = Some(Outcome { ok: false, text: format!("The Git preferences were not saved: {error}"), force_push: false }),
+            Err(error) => self.vcs.outcome = Some(Outcome { ok: false, text: format!("The Git preferences were not saved: {error}"), force_push: false, details: None }),
         }
     }
 
@@ -795,7 +802,7 @@ impl State {
         let Some(project) = self.vcs_project() else { return };
         let disabled = integration_disabled(&project.dir, &project.name);
         if let Err(error) = set_integration_disabled(&project.dir, &project.name, !disabled) {
-            self.vcs.outcome = Some(Outcome { ok: false, text: error, force_push: false });
+            self.vcs.outcome = Some(Outcome { ok: false, text: error, force_push: false, details: None });
         }
         self.vcs_refresh();
     }
@@ -813,7 +820,7 @@ impl State {
             let result = call(project, "vcs.branch", json!({ "name": name })).and_then(|_| call(project, "vcs.switch", json!({ "name": name })));
             match result {
                 Ok(result) => (Some(report("vcs.switch", &result)), After::Reload),
-                Err(error) => (Some(Outcome { ok: false, text: error, force_push: false }), After::Nothing),
+                Err(error) => (Some(git_failure(&error)), After::Nothing),
             }
         });
     }

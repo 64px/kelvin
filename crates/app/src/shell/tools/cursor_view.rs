@@ -45,7 +45,7 @@ pub fn view(s: &State) -> Option<El> {
     let tool_runs = tool_runs(s);
     let viewport = s.canvases[frame(s).0].viewport();
     s.ui.pointer?;
-    let p = screen(s, s.tools.snapped.pointer(s)?);
+    let p = super::draw_marks::via_target(s).or_else(|| s.tools.snapped.pointer(s).map(|at| screen(s, at)))?;
     Some(paint(mode, viewport, p, s.theme.c.ink, tool_runs))
 }
 

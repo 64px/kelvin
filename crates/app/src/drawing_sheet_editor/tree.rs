@@ -2,7 +2,7 @@
 // text. The rows are virtual, because a sheet holds hundreds of items.
 
 use kelvin_engine::core::Engine;
-use rune::{Color, Cursor, El, GrowthSpec, ScrollSpec, col, el, row, spacer, text};
+use rune::{Color, Cursor, El, GrowthSpec, col, el, row, spacer, text};
 use serde_json::json;
 
 use crate::shell::chrome::{face, icon_button, surface};
@@ -111,7 +111,7 @@ pub fn view(s: &State, room: f32) -> Option<El> {
     let count = ed.tree.len();
     let chrome = space::CONTROL + space::ROW_H + 8.0;
     let most = (room - chrome).min(space::ROW_H * VISIBLE_ROWS).max(space::ROW_H * 3.0);
-    let list = col().key("ds-tree-list").px(4.0).pb(4.0).max_h(most).scroll(ScrollSpec { stick_bottom: false }).child(
+    let list = crate::shell::chrome::scrolled(col().key("ds-tree-list").px(4.0).pb(4.0).max_h(most)).child(
         col().key("ds-tree-rows").w_full().growth(GrowthSpec::default()).virtual_rows(
             count,
             space::ROW_H,

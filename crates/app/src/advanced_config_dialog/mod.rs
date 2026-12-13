@@ -40,7 +40,7 @@ pub fn order() -> Vec<usize> {
 impl EditAdvancedConfig {
     pub fn shown(&self) -> Vec<usize> {
         let query = self.filter.text.to_uppercase();
-        order().into_iter().filter(|&index| query.is_empty() || ENTRIES[index].key.to_uppercase().contains(&query)).collect()
+        order().into_iter().filter(|&index| query.is_empty() || ENTRIES[index].key.to_uppercase().contains(&query) || crate::shell::names::key_title(ENTRIES[index].key).to_uppercase().contains(&query)).collect()
     }
 
     pub fn value_of(&self, index: usize) -> &str {

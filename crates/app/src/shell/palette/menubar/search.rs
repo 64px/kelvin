@@ -19,10 +19,7 @@ pub(super) fn walk(s: &State, q: &str, path: &str, items: &'static [Item], hits:
             continue;
         }
         let Some((name, menu_label)) = label_of(item) else { continue };
-        if EXTRA_ZONE_DISPLAY_MODES.contains(&name) && !s.ui.advanced.extra_zone_display_modes {
-            continue;
-        }
-        if name == PCB_DESIGN_BLOCK_PANEL && !s.ui.advanced.enable_pcb_design_blocks {
+        if !shown(s, name) {
             continue;
         }
         let target = if matches!(item, ViewAsPng) { Target::Command(Action::FootprintExportView) } else if name.is_empty() { Target::Menu(menu_label) } else { target_of(s, name).unwrap_or(Target::Menu(name)) };

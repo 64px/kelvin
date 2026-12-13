@@ -3,11 +3,11 @@
 
 use std::borrow::Cow;
 
-use rune::{Color, Cursor, El, GrowthSpec, Key, KeyEvent, ScrollSpec, Tx, col, el, row, spacer, text};
+use rune::{Color, Cursor, El, GrowthSpec, Key, KeyEvent, Tx, col, el, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
 
 use super::{TITLE, Viewer};
-use crate::shell::chrome::group_label;
+use crate::shell::chrome::{Cut, group_label};
 use crate::shell::dialog_shell;
 use crate::shell::{PREVIEW, State};
 use crate::theme::{Colors, motion, radius, space, text as ty};
@@ -94,7 +94,7 @@ fn library_line(s: &State, index: usize) -> El {
         .focusable(true)
         .on_key(library_keys)
         .on_press(move |s: &mut State| s.fpv_click_library(&pick))
-        .child(text(entry.name.clone()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).truncate().min_w(0.0).grow(1.0))
+        .child(Cut::Middle.text(entry.name.clone()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).min_w(0.0).grow(1.0))
         .children(entry.pinned.then(|| text("Pinned").font(ty::MICRO).color(c.ink_muted)))
 }
 
@@ -126,7 +126,7 @@ fn footprint_line(s: &State, index: usize) -> El {
             s.fpv_click_footprint(&add);
             s.fpv_add_to_board();
         })
-        .child(text(entry.name.clone()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).truncate().min_w(0.0).grow(1.0))
+        .child(Cut::Middle.text(entry.name.clone()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).min_w(0.0).grow(1.0))
         .child(text(entry.pads.to_string()).font(ty::FIGURE).color(c.ink).w(28.0).shrink())
 }
 
@@ -162,7 +162,7 @@ fn libraries(s: &State, v: &Viewer) -> El {
         .border_sides([0.0, 0.0, 0.0, 0.5], c.rule)
         .child(group_label(c, "Libraries"))
         .child(filter_input(v, LIBRARY_FILTER, "Filter libraries", true))
-        .child(col().grow(1.0).min_h(0.0).px(4.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(rows).children(empty))
+        .child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0).px(4.0)).child(rows).children(empty))
 }
 
 fn footprints(s: &State, v: &Viewer) -> El {
@@ -177,7 +177,7 @@ fn footprints(s: &State, v: &Viewer) -> El {
         .border_sides([0.0, 0.0, 0.0, 0.5], c.rule)
         .child(group_label(c, "Footprints"))
         .child(filter_input(v, FOOTPRINT_FILTER, "Filter footprints", false))
-        .child(col().grow(1.0).min_h(0.0).px(4.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(rows).children(empty))
+        .child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0).px(4.0)).child(rows).children(empty))
 }
 
 fn tab(key: &'static str, label: &'static str, on: bool, three: bool, c: &Colors) -> El {

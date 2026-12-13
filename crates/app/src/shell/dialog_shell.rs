@@ -98,10 +98,10 @@ fn crowded<'a>(width: f32, labels: impl IntoIterator<Item = &'a str>) -> bool {
 }
 
 pub fn dialog(s: &State, window: [f32; 2], spec: Spec, body: Body, footer: Footer) -> El {
-    dialog_with(s, window, spec, body, footer, true)
+    dialog_with(s, window, spec, body, footer, true, None)
 }
 
-pub fn dialog_with(s: &State, window: [f32; 2], spec: Spec, body: Body, footer: Footer, modal: bool) -> El {
+pub fn dialog_with(s: &State, window: [f32; 2], spec: Spec, body: Body, footer: Footer, modal: bool, at: Option<[f32; 2]>) -> El {
     let c = &s.theme.c;
     let (width, mut body_max) = fit(window, &spec.width, space::HEADER_H, space::DIALOG_FOOTER_H);
     if let Some(top) = spec.top {
@@ -143,11 +143,11 @@ pub fn dialog_with(s: &State, window: [f32; 2], spec: Spec, body: Body, footer: 
     } else {
         scrim
     };
-    scrim.child(match spec.top {
-            Some(top) => el().w_full().pt(top).justify_center().items_start().child(sheet),
-            None => el().w_full().h_full().pt(BAR_H).pb(space::STATUS_H).center().child(sheet),
-        })
-        .children(layer)
+    scrim.child(match (at, spec.top) {
+        (Some([x, y]), _) => el().pin(Some(x), Some(y), None, None).child(sheet),
+        (None, Some(top)) => el().w_full().pt(top).justify_center().items_start().child(sheet),
+        (None, None) => el().w_full().h_full().pt(BAR_H).pb(space::STATUS_H).center().child(sheet),
+    }).children(layer)
 }
 
 fn header(c: &Colors, title: String, subject: Option<String>, close: Option<fn(&mut State)>) -> El {

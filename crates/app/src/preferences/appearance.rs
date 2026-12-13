@@ -90,7 +90,6 @@ impl State {
         let kit = crate::theme::kit(&self.theme.c);
         let open = [
             self.preferences.as_mut().map(|open| &mut open.kit),
-            self.start_wizard.as_mut().map(|open| &mut open.kit),
             self.setup.as_mut().map(|open| &mut open.kit),
             self.rule_editor.as_mut().map(|open| &mut open.kit),
             self.fields_table.as_mut().map(|open| &mut open.kit),
@@ -127,6 +126,9 @@ impl State {
         ];
         for open in open.into_iter().flatten() {
             *open = kit.clone();
+        }
+        if let Some(model) = self.lib_properties.as_mut().and_then(|open| open.sim.as_mut()) {
+            model.kit = kit.clone();
         }
         if let Some(panel) = self.viewer3d.models_panel.as_mut() {
             if let Some(select) = panel.select.as_mut() {

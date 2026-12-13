@@ -2,11 +2,11 @@
 // eeschema/lib_symbol.cpp (GetUnitDisplayName, GetBodyStyleDescription) and the field grid of
 // eeschema/dialogs/dialog_lib_symbol_properties.cpp: the open symbol with its fields, properties and pins.
 
-use rune::{Color, Cursor, El, GrowthSpec, Key, ScrollSpec, col, edit_access, el, icon, row, text, text_input};
+use rune::{Color, Cursor, El, GrowthSpec, Key, col, edit_access, el, icon, row, text, text_input};
 use rune_kit::glyphs;
 
 use super::{FILTER, FieldRow, PinRow, field_key};
-use crate::shell::chrome::{face, keycaps, panel};
+use crate::shell::chrome::{Cut, face, keycaps, panel};
 use crate::shell::keymap::Action;
 use crate::shell::State;
 use crate::theme::{radius, space, text as ty};
@@ -31,7 +31,7 @@ fn stepper(s: &State, key: &'static str, label: String, count: i32, shown: i32, 
         .h(space::CONTROL)
         .items_center()
         .child(arrow(format!("{key}-prev"), std::f32::consts::FRAC_PI_2, -1, keys[0]))
-        .child(el().grow(1.0).min_w(0.0).child(text(label).font(ty::LABEL).color(c.ink).truncate()))
+        .child(el().grow(1.0).min_w(0.0).child(Cut::Tail.text(label).font(ty::LABEL).color(c.ink)))
         .child(text(format!("{shown} of {count}")).font(ty::FIGURE).color(c.ink))
         .child(arrow(format!("{key}-next"), -std::f32::consts::FRAC_PI_2, 1, keys[1]))
 }
@@ -54,7 +54,7 @@ fn head(s: &State) -> El {
     let title = row()
         .gap(8.0)
         .items_center()
-        .child(el().grow(1.0).min_w(0.0).child(text(title_text(s, name)).font(ty::BODY_STRONG).color(c.ink).truncate()));
+        .child(el().grow(1.0).min_w(0.0).child(Cut::Middle.text(title_text(s, name)).font(ty::BODY_STRONG).color(c.ink)));
     let place = [(editor.schematic_symbol.is_none()).then(|| library.to_owned()), (!kind.is_empty()).then_some(kind)].into_iter().flatten().collect::<Vec<_>>().join(" \u{b7} ");
     let view = &editor.view;
     let unit = match view.unit_display_names.get(&editor.unit) {
@@ -65,7 +65,7 @@ fn head(s: &State) -> El {
         (editor.units > 1).then(|| stepper(s, "sym-unit", unit, editor.units, editor.unit, "Show another unit", ["PageUp", "PageDown"], State::step_symbol_unit)),
         (editor.body_styles > 1).then(|| stepper(s, "sym-body", view.body_style_description(editor.body_style), editor.body_styles, editor.body_style, "Show another body style", ["", ""], State::step_symbol_body_style)),
     ];
-    let head = col().key("sym-head").px(12.0).pt(10.0).pb(4.0).gap(2.0).child(title).child(text(place).font(ty::LABEL).color(c.ink_muted).truncate());
+    let head = col().key("sym-head").px(12.0).pt(10.0).pb(4.0).gap(2.0).child(title).child(Cut::Middle.text(place).font(ty::LABEL).color(c.ink_muted));
     steppers.into_iter().flatten().fold(head, |head, stepper| head.child(stepper.mx(-8.0)))
 }
 
@@ -108,7 +108,7 @@ fn selection(s: &State) -> Option<El> {
             .gap(4.0)
             .radius(radius::ROW)
             .fill(c.accent_wash)
-            .child(text(title).font(ty::LABEL_STRONG).color(c.ink).truncate())
+            .child(Cut::Tail.text(title).font(ty::LABEL_STRONG).color(c.ink))
             .child(row().gap(12.0).child(hint("Move", Action::Move)).child(hint("Rotate", Action::Rotate)).child(hint("Delete", Action::Delete)))
             .children(single_shape.then(|| hint("Properties", Action::Properties))),
     )
@@ -147,18 +147,18 @@ fn field_input(s: &State, name: &str) -> El {
 fn field_row(s: &State, field: &FieldRow) -> El {
     let c = &s.theme.c;
     let editing = s.symbol_editor.edit.as_ref().filter(|edit| edit.name == field.name);
-    let label = el().w(NAME_WIDTH).child(text(field.name.clone()).font(ty::LABEL).color(c.ink_muted).truncate());
+    let label = el().w(NAME_WIDTH).child(Cut::Middle.text(field.name.clone()).font(ty::LABEL).color(c.ink_muted));
     let picked = s.selected.contains(&super::parts::field_id(&field.name));
     let base = row().key(format!("sym-field:{}", field.name)).h(space::ROW_H).px(12.0).gap(8.0).items_center().fill(if picked { c.accent_wash } else { Color::TRANSPARENT }).child(label);
     let Some(edit) = editing else {
         let name = field.name.clone();
-        let shown = if field.text.is_empty() { text("\u{2014}").font(ty::LABEL).color(c.ink_muted).help("This field is empty.") } else { text(field.text.clone()).font(ty::LABEL).color(if field.visible { c.ink } else { c.ink_muted }) };
+        let shown = if field.text.is_empty() { text("\u{2014}").font(ty::LABEL).color(c.ink_muted).help("This field is empty.") } else { Cut::Middle.text(&field.text).font(ty::LABEL).color(if field.visible { c.ink } else { c.ink_muted }) };
         return base
             .cursor(Cursor::Text)
             .hover(c.hover).press(c.pressed)
             .help(if field.text.is_empty() { format!("Edit {}", field.name) } else { field.text.clone() })
             .on_press_tx(move |s: &mut State, tx| s.begin_symbol_field_edit(&name, tx))
-            .child(el().grow(1.0).min_w(0.0).child(shown.truncate()))
+            .child(el().grow(1.0).min_w(0.0).child(shown))
             .children((!field.visible).then(|| text("hidden").font(ty::FIGURE).color(c.ink_muted)));
     };
     let line = base.fill(c.well).mx(6.0).px(6.0).radius(radius::ROW).border(1.0, c.accent.alpha(0.7)).child(field_input(s, &field.name));
@@ -195,8 +195,8 @@ fn properties(s: &State) -> El {
     let c = &s.theme.c;
     let editor = &s.symbol_editor;
     let line = |key: &'static str, name: &'static str, value: &str| {
-        let shown = if value.is_empty() { text("None").font(ty::LABEL).color(c.ink_muted) } else { text(value.to_owned()).font(ty::LABEL).color(c.ink) };
-        row().key(key).h(space::ROW_H).px(12.0).gap(8.0).items_center().help(value.to_owned()).child(el().w(NAME_WIDTH).child(text(name).font(ty::LABEL).color(c.ink_muted))).child(el().grow(1.0).min_w(0.0).child(shown.truncate()))
+        let shown = if value.is_empty() { text("None").font(ty::LABEL).color(c.ink_muted) } else { Cut::Middle.text(value).font(ty::LABEL).color(c.ink) };
+        row().key(key).h(space::ROW_H).px(12.0).gap(8.0).items_center().help(value.to_owned()).child(el().w(NAME_WIDTH).child(text(name).font(ty::LABEL).color(c.ink_muted))).child(el().grow(1.0).min_w(0.0).child(shown))
     };
     col().key("sym-properties")
         .child(label(c, "Properties"))
@@ -220,8 +220,8 @@ fn pin_row(s: &State, i: usize) -> El {
         .cursor(Cursor::Pointer)
         .help("Select this pin on the drawing")
         .on_press(move |s: &mut State| s.select_symbol_part(id))
-        .child(el().w(s.symbol_editor.number_width).child(text(number.clone()).font(ty::FIGURE).color(c.ink_muted).truncate()))
-        .child(el().grow(1.0).min_w(0.0).child(if name.is_empty() { text("\u{2014}").font(ty::LABEL).color(c.ink_muted) } else { text(name.clone()).font(ty::LABEL).color(c.ink) }.truncate()))
+        .child(el().w(s.symbol_editor.number_width).child(Cut::Middle.text(number.clone()).font(ty::FIGURE).color(c.ink_muted)))
+        .child(el().grow(1.0).min_w(0.0).child(if name.is_empty() { text("\u{2014}").font(ty::LABEL).color(c.ink_muted) } else { Cut::Middle.text(name.clone()).font(ty::LABEL).color(c.ink) }))
         .child(text(kind.clone()).font(ty::LABEL).color(c.ink_muted))
 }
 
@@ -238,7 +238,7 @@ fn pins(s: &State, room: f32) -> El {
         col().px(12.0).py(4.0).child(text("This unit and body style have no pins.").font(ty::LABEL).color(c.ink_muted).wrap())
     } else {
         let rows = col().key("sym-pins").growth(GrowthSpec::default()).virtual_rows(count, space::ROW_H, |s: &State, i| format!("sym-pin:{}", s.symbol_editor.pin_rows.get(i).map_or(i.to_string(), |p| format!("{}:{i}", p.number))).into(), pin_row);
-        col().px(4.0).child(rows).max_h(height).scroll(ScrollSpec { stick_bottom: false })
+        crate::shell::chrome::scrolled(col().px(4.0).child(rows).max_h(height))
     };
     col().key("sym-pin-list").child(label(c, &title)).child(list).child(action(s, "sym-edit-pins", "Edit pins\u{2026}", "lib_symbol.pin_table"))
 }

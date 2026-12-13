@@ -254,9 +254,9 @@ pub fn view(s: &State, window: [f32; 2]) -> Option<El> {
         close: Some(State::close_export_dialog),
     };
     let primary = match (d.valid_size(), d.pixel_size()) {
-        (Some(_), _) => Primary::Ready { key: "export3d-ok".to_owned(), label: "OK".to_owned(), press: State::export_dialog_ok },
-        (None, None) => Primary::Blocked { key: "export3d-ok".to_owned(), label: "OK".to_owned(), reason: "Enter numbers.".to_owned() },
-        (None, Some(_)) => Primary::Blocked { key: "export3d-ok".to_owned(), label: "OK".to_owned(), reason: "Enter a valid size.".to_owned() },
+        (Some(_), _) => Primary::Ready { key: "export3d-ok".to_owned(), label: "Export".to_owned(), press: State::export_dialog_ok },
+        (None, None) => Primary::Blocked { key: "export3d-ok".to_owned(), label: "Export".to_owned(), reason: "Enter numbers.".to_owned() },
+        (None, Some(_)) => Primary::Blocked { key: "export3d-ok".to_owned(), label: "Export".to_owned(), reason: "Enter a valid size.".to_owned() },
     };
     let footer = Footer::Actions {
         summary: None,

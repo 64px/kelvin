@@ -65,7 +65,7 @@ pub fn view(s: &State) -> Option<El> {
     }
     let c = &s.theme.c;
     let rows = card.nets.iter().enumerate().map(|(i, net)| {
-        let label = if i < 9 { format!("{}  {net}", i + 1) } else { net.clone() };
+        let label = if i < 9 { format!("{}  {}", i + 1, super::super::net_name::display_net(net)) } else { super::super::net_name::display_net(net) };
         menu_row(s, format!("via-net-{i}"), label, false, move |s: &mut State| pick(s, i))
     });
     let panel = surface(c)
@@ -77,7 +77,19 @@ pub fn view(s: &State) -> Option<El> {
         .child(row().h(space::ROW_H).px(space::ROW_PAD).items_center().child(text("Select Net:").font(ty::LABEL_STRONG).color(c.ink)).child(spacer()))
         .child(el().h(1.0).mx(space::ROW_PAD).my(4.0).fill(c.rule))
         .child(col().children(rows));
-    Some(row().key("via-net-row").pin(Some(0.0), Some(crate::shell::frame::BELOW_STRIP), Some(0.0), None).justify_center().child(panel))
+    let placed = rune::memo::layout_size("shell").map(|window| {
+        let canvas = &s.canvases[super::super::BOARD];
+        let origin = super::super::frame::canvas_origin(s, super::super::BOARD);
+        let local = super::screen(s, card.at);
+        let x = origin[0] + if canvas.scene.mirror { canvas.viewport()[0] as f32 - local[0] } else { local[0] };
+        let y = origin[1] + local[1];
+        let h = 45.0 + card.nets.len() as f32 * space::ROW_H;
+        super::super::palette::menu::place_popup([x, y, x, y], [CARD_W, h], None, window)
+    });
+    match placed {
+        Some([x, y]) => Some(el().key("via-net-row").pin(Some(x), Some(y), None, None).child(panel)),
+        None => Some(row().key("via-net-row").pin(Some(0.0), Some(crate::shell::frame::BELOW_STRIP), Some(0.0), None).justify_center().child(panel)),
+    }
 }
 
 #[cfg(test)]

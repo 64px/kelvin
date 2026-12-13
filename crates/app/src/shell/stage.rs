@@ -21,6 +21,9 @@ use crate::theme::{motion, radius, space, text as ty};
 const HIT_SLOP_POINTS: f64 = 4.0;
 
 pub fn canvases(s: &mut State) -> &mut [Canvas] {
+    let preview = tools::draw_tool(s).is_some_and(|d| d.dims_board());
+    s.canvases[BOARD].scene.dim_preview = preview && s.ui.view == View::Board;
+    s.canvases[FOOTPRINT].scene.dim_preview = preview && s.ui.view == View::Footprint;
     &mut s.canvases
 }
 
@@ -85,9 +88,11 @@ impl State {
         self.tools.select.hover = None;
         let ghost = self.sheet_ghost_shown();
         let sheet_shown = super::workspace::split::shows(self, View::Schematic);
+        let hide_sheet = self.flash_hides(View::Schematic);
         if let Some(sheets) = self.sheets.as_mut().filter(|_| !ghost) {
             if sheet_shown {
-                sheets.emphasize(&mut self.canvases[SHEET].scene, &self.selected, &self.focus_items);
+                let empty = HashSet::new();
+                sheets.emphasize(&mut self.canvases[SHEET].scene, if hide_sheet { &empty } else { &self.selected }, &self.focus_items);
             }
             sheets.emphasis_stale = !sheet_shown;
         }
@@ -97,7 +102,7 @@ impl State {
             pcb.select_footprints(&mut self.canvases[BOARD].scene, &board, &emphasis.selected);
         }
         if let Some(pcb) = self.pcb.as_mut() {
-            pcb.emphasize(&mut self.canvases[BOARD].scene, &emphasis.brightened, &emphasis.nets);
+            pcb.emphasize(&mut self.canvases[BOARD].scene, &emphasis.brightened, &emphasis.nets, emphasis.dim);
         }
         self.sync_marker_path();
         let symbol = &self.symbol_editor;
@@ -106,17 +111,19 @@ impl State {
         if let Some(pcb) = fe.pcb.as_mut() {
             let mut lit = HashSet::clone(&self.selected);
             lit.extend(self.pad_table.as_ref().and_then(|table| table.rows.get(table.active.0)).and_then(|draft| Kiid::parse(&draft.id)));
-            pcb.emphasize(&mut self.canvases[FOOTPRINT].scene, &lit, &[]);
+            pcb.emphasize(&mut self.canvases[FOOTPRINT].scene, &lit, &[], true);
         }
     }
 
     pub(crate) fn board_emphasis(&self) -> super::pcb::BoardEmphasis {
-        let mut brightened = HashSet::clone(&self.selected);
+        let selected = if self.flash_hides(View::Board) { Default::default() } else { self.selected.clone() };
+        let mut brightened = HashSet::clone(&selected);
         brightened.extend(self.ghost_lit().into_iter().flatten().copied());
-        brightened.extend(super::tools::brightened(self));
+        let (hover, dim) = tools::inspect_emphasis(self);
+        brightened.extend(hover);
         brightened.extend(self.focus_items.iter().copied());
         let nets = self.net.into_iter().chain(self.also_nets.iter().copied()).collect();
-        super::pcb::BoardEmphasis { selected: self.selected.clone(), brightened, nets }
+        super::pcb::BoardEmphasis { selected, brightened, nets, dim }
     }
 
     pub fn set_net(&mut self, net: Option<i32>) {
@@ -204,7 +211,7 @@ impl State {
     pub fn shown_selection(&self) -> Vec<Kiid> {
         match (self.ui.view, &self.sheets, &self.pcb) {
             (View::Schematic, Some(sheets), _) => sheets.items.iter().map(|i| i.uuid).filter(|id| self.selected.contains(id)).chain(sheets.sub_selected(&self.selected)).collect(),
-            (View::Board, _, Some(pcb)) => pcb.on_board(&self.selected),
+            (View::Board | View::Board3d, _, Some(pcb)) => pcb.on_board(&self.selected),
             (View::Footprint, _, _) => self.footprint_editor.pcb.as_ref().map(|pcb| pcb.on_board(&self.selected)).unwrap_or_default(),
             (View::Symbol, _, _) => self.symbol_editor.parts.iter().map(|p| p.id).filter(|id| self.selected.contains(id)).collect(),
             _ => Vec::new(),
@@ -225,7 +232,7 @@ impl State {
                 }
                 (groups, props::item_actions(&picked))
             }
-            (View::Board, _, _, Some((_, board))) => {
+            (View::Board | View::Board3d, _, _, Some((_, board))) => {
                 let is_symbol = |id: &Kiid| self.doc.components.iter().any(|component| component.symbols.iter().any(|symbol| symbol.id == *id));
                 let ids: HashSet<Kiid> = if self.selected.len() <= 8 {
                     self.selected.iter().filter(|id| !is_symbol(id)).copied().collect()
@@ -341,7 +348,7 @@ impl State {
     }
 
     pub(super) fn cross_probing(&self) -> &kelvin_engine::settings::app_settings_params::AppSettingsParams {
-        if self.ui.view == View::Board { &self.ui.pcbnew.base.params } else { &self.ui.eeschema.base.params }
+        if matches!(self.ui.view, View::Board | View::Board3d) { &self.ui.pcbnew.base.params } else { &self.ui.eeschema.base.params }
     }
 
     pub fn cross_probe(&mut self, animate: bool) {
@@ -375,7 +382,7 @@ impl State {
         let scale = editor.ratio(lo, hi, screen).filter(|_| zoom).map_or(canvas.points_per_nm, |ratio| canvas.points_per_nm / ratio);
         let target = (canvas.centring(lo, hi, insets, scale), scale);
         canvas.fitted = false;
-        if animate { canvas.fly_to(target, motion::SLOW) } else { canvas.jump_to(target) }
+        if animate { canvas.fly_to(target, motion::SLOW.into()) } else { canvas.jump_to(target) }
     }
 
     pub fn go_to(&mut self, lo: V2, hi: V2, animate: bool) {
@@ -394,7 +401,7 @@ impl State {
         let scale = if now <= target && now >= target / GO_TO_KEEP { now } else { target };
         let target = (canvas.centring(lo, hi, insets, scale), scale);
         canvas.fitted = false;
-        if animate { canvas.fly_to(target, motion::SLOW) } else { canvas.jump_to(target) }
+        if animate { canvas.fly_to(target, motion::SLOW.into()) } else { canvas.jump_to(target) }
     }
 
     pub(super) fn panel_insets(&self, _view: View) -> Insets {
@@ -459,7 +466,7 @@ impl State {
         let canvas = &mut self.canvases[index];
         if animate && canvas.viewport()[0] > 0.0 {
             let target = canvas.framing(lo, hi, insets);
-            canvas.fly_to(target, motion::SLOW);
+            canvas.fly_to(target, motion::SLOW.into());
         } else {
             canvas.fit(lo, hi, insets);
         }
@@ -630,6 +637,34 @@ fn marquee(s: &State, rect: [f32; 4]) -> El {
         .border(1.0, c.accent.alpha(if touching { 0.5 } else { 0.9 }))
 }
 
+fn slow_opening(s: &State, path: &std::path::Path, elapsed: f64) -> El {
+    let c = &s.theme.c;
+    let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+    col().key("open-slow")
+        .items_center()
+        .gap(space::BUTTON_GAP)
+        .px(space::DIALOG_PAD)
+        .py(space::EDGE)
+        .radius(radius::PANEL)
+        .fill(c.ground)
+        .role("status")
+        .child(text(format!("Opening {stem}\u{2026}")).font(ty::BODY_STRONG).color(c.ink).max_lines(2).align(Align::Center))
+        .child(text(crate::receipt::format_ms((elapsed * 1000.0).round() as u64)).font(ty::FIGURE).color(c.ink))
+        .children((elapsed >= 10.0).then(|| {
+            super::chrome::button(&s.theme.kit, "open-cancel", "Cancel", super::chrome::Weight::Secondary)
+                .label("Cancel opening")
+                .on_press(crate::receipt::cancel_open)
+        }))
+}
+
+pub(super) fn slow_scene(s: &mut State, seconds: f64) {
+    s.switch_project(None);
+    s.manager.files = None;
+    s.manager.shown = false;
+    let (_, result) = std::sync::mpsc::channel();
+    s.opening = Opening::Loading { path: "sensor-hub.kicad_pro".into(), result, gpu: None, picture: Default::default(), clock: super::open::Clock::Staged(seconds) };
+}
+
 fn file_name(path: &std::path::Path) -> String {
     path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned())
 }
@@ -644,7 +679,7 @@ pub fn view(s: &State, frame: &Frame, scale: f32) -> El {
         .clip_rounded(0.0);
     let content = match (&s.opening, s.ui.view) {
         (_, View::Gerber) => gerbview::stage(s),
-        (Opening::Ready, View::Board | View::Schematic | View::Board3d) if super::workspace::split::active(s) => super::workspace::split::view(s),
+        (Opening::Ready, View::Board | View::Schematic | View::Board3d) if super::workspace::split::active(s) => super::workspace::split::view(s, frame),
         (Opening::Ready, View::Board3d) => viewer3d::stage(s),
         (Opening::Ready, View::Footprint) => footprint_editor::stage(s),
         (Opening::Ready, View::Symbol) => symbol_editor::stage(s),
@@ -652,10 +687,19 @@ pub fn view(s: &State, frame: &Frame, scale: f32) -> El {
         (Opening::Ready, View::Schematic) => notice(s, "notice", "This project has no schematic".into(), "Open its board with the switch at the top left.".into(), false),
         (Opening::Ready, View::Board) if s.board_drawn() => slot(s, BOARD).secondary_on_down(menu_on_press(s)),
         (Opening::Ready, View::Board) => notice(s, "notice", "This project has no board".into(), "Open its schematic with the switch at the top left.".into(), false),
-        (Opening::Loading { path, picture, .. }, view) => picture.shown.as_ref().filter(|_| view == View::Board).and_then(|shown| {
+        (Opening::Loading { path, picture, clock, .. }, view) => {
+            let elapsed = clock.elapsed(s.ui.now);
             let [x, y, width, height] = frame.board_slot(s);
-            shown.fits([width, height], scale, s.adapter).then(|| shown.view().pin(Some(x - free_x), Some(y - free_y), None, None))
-        }).unwrap_or_else(|| notice(s, "notice", format!("Opening {}", file_name(path)), "The schematic and board load in the background.".into(), true)),
+            let cached = picture.shown.as_ref().filter(|shown| view == View::Board && shown.fits([width, height], scale, s.adapter));
+            let status = || slow_opening(s, path, elapsed).max_w(free_w - space::DIALOG_PAD * 2.0);
+            match cached {
+                Some(shown) => el().w_full().h_full()
+                    .child(shown.view().pin(Some(x - free_x), Some(y - free_y), None, None))
+                    .children((elapsed >= 1.0).then(|| col().pin(Some(0.0), None, Some(0.0), Some(space::EDGE)).items_center().child(status()))),
+                None if elapsed >= 1.0 => status(),
+                None => notice(s, "notice", format!("Opening {}", file_name(path)), "The schematic and board load in the background.".into(), true),
+            }
+        }
         (Opening::Failed { path, message }, _) => notice(s, "notice", format!("{} did not open", file_name(path)), message.clone(), false),
         (Opening::Empty, _) => notice(s, "notice", "No project is open".into(), s.keymap.caps(super::keymap::Action::OpenProject).first().map_or_else(|| "Open one from the menu.".to_owned(), |open| format!("Open one with {open}.")), false),
     };
@@ -676,10 +720,54 @@ pub fn view(s: &State, frame: &Frame, scale: f32) -> El {
     area.children(canvas_overlays(s, canvas_shown))
 }
 
+pub(super) fn empty_scene(s: &mut State, schematic: bool) {
+    use kelvin_engine::project::{create, env_vars::Environment};
+
+    let folder = std::env::temp_dir().join(format!("kelvin-empty-{}", std::process::id()));
+    let project = folder.join("New board.kicad_pro");
+    create::create_new_project(&project, schematic, &Environment::new()).expect("empty project");
+    if !schematic {
+        std::fs::write(project.with_extension("kicad_pcb"), create::stub_board()).expect("empty board");
+    }
+    s.install(super::open::open(&project, s.look(), None).expect("open the empty project"));
+    s.manager.shown = false;
+    s.set_view(View::Board);
+}
+
+fn empty_board(s: &State) -> Option<El> {
+    use super::chrome::{Weight, button_caps};
+    use super::keymap::Action::UpdatePcbFromSchematic;
+
+    if s.ui.view != View::Board || !matches!(s.opening, Opening::Ready) || s.tools.active.is_some() || s.first_run.is_some() {
+        return None;
+    }
+    let (_, board) = s.engine.as_ref()?.design().board.as_ref()?;
+    if !board.footprints.is_empty() || !board.tracks.is_empty() || !board.drawings.is_empty() || !board.zones.is_empty() || !board.points.is_empty() {
+        return None;
+    }
+    let content = if s.sheets.is_some() {
+        let update = button_caps(&s.theme.kit, &s.theme.c, "empty-update", "Update PCB from Schematic", s.keymap.caps(UpdatePcbFromSchematic), Weight::Secondary)
+            .on_press(|s: &mut State| s.run(UpdatePcbFromSchematic));
+        notice(s, "empty-board", "This board has no footprints yet.".into(), "Update PCB from Schematic adds the parts of your schematic.".into(), false).child(update.mt(crate::theme::step::S1H))
+    } else {
+        notice(s, "empty-board", "This board is empty.".into(), String::new(), false)
+    };
+    Some(el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).center().child(content))
+}
+
 pub(super) fn canvas_overlays(s: &State, canvas_shown: bool) -> Vec<El> {
     let mut out: Vec<El> = tools::grid(s).into_iter().collect();
+    if canvas_shown {
+        out.extend(empty_board(s));
+    }
     out.extend(tools::cursor(s).filter(|_| canvas_shown));
     out.extend(s.ui.marquee.map(|m| marquee(s, m)));
+    if let Some((at, started)) = s.ui.ring {
+        let t = ((s.ui.now - started) / f64::from(motion::RING_SECS)) as f32;
+        if t < 1.0 {
+            out.push(super::chrome::ring(&s.theme.c, at, t.clamp(0.0, 1.0)));
+        }
+    }
     out.extend(tools::overlay(s));
     out.extend(super::autoplace::overlay(s));
     out.extend(super::plugins::overlay(s));

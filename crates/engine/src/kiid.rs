@@ -1,15 +1,37 @@
 // Port of KiCad 10.0.8 common/kiid.cpp.
 
+use std::cell::Cell;
 use std::fmt;
 use std::hash::{BuildHasher, Hasher, RandomState};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct Kiid(pub [u8; 16]);
 
+thread_local! {
+    static SCENE_ID: Cell<Option<u64>> = const { Cell::new(None) };
+}
+
+pub fn with_scene_ids<T>(run: impl FnOnce() -> T) -> T {
+    struct Restore(Option<u64>);
+
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            SCENE_ID.set(self.0);
+        }
+    }
+
+    let _restore = Restore(SCENE_ID.replace(Some(0)));
+    run()
+}
+
 impl Kiid {
     pub const NIL: Kiid = Kiid([0; 16]);
 
     pub fn random() -> Kiid {
+        if let Some(index) = SCENE_ID.get() {
+            SCENE_ID.set(Some(index + 1));
+            return Self::from_name(&format!("kelvin.scene.{index}"));
+        }
         let mut bytes = [0u8; 16];
         bytes[..8].copy_from_slice(&RandomState::new().build_hasher().finish().to_le_bytes());
         bytes[8..].copy_from_slice(&RandomState::new().build_hasher().finish().to_le_bytes());
