@@ -2,7 +2,7 @@
 
 Keep the KiCad sort. The audit found no timings for this path. The original examines three slots, skips a shared zone without replacing its slot and keeps the last successful segment pair. A different order can move a guide.
 
-The test build records each sort on its owning net. Run 0 prints the complete ordered guides and pair counts for each sort. The tie flag includes a tie across slots three and four. The shared flag covers the first three slots. Runs 1 through 30 rebuild from the same file and compare every guide to run 0. Each run reports elapsed connectivity time and the sum of sort times across workers. Those workers overlap. Dividing those times does not give a wall time fraction.
+The test build records each sort on its owning net. Run 0 records the complete ordered guides and pair counts for each sort. The tie flag includes a tie across slots three and four. The shared flag covers the first three slots. Runs 1 through 30 rebuild from the same file and compare every guide to run 0. Each run reports elapsed connectivity time and the sum of sort times across workers. Those workers overlap. Dividing those times does not give a wall time fraction.
 
 ## PC proof pending
 
@@ -10,7 +10,7 @@ On the assigned offline seat set BOARD to a disposable filled board and OUT to s
 
 ```sh
 blaze test -p kelvin-engine --lib ratsnest
-KELVIN_GUIDE_BOARD="$BOARD" blaze test -p kelvin-engine --lib ratsnest_zone_sort_baseline -- --ignored --nocapture >"$OUT/$NAME.log" 2>&1
+KELVIN_GUIDE_REPORT="$OUT/$NAME.log" KELVIN_GUIDE_BOARD="$BOARD" blaze test -p kelvin-engine --lib ratsnest_zone_sort_baseline -- --ignored
 grep '^run ' "$OUT/$NAME.log"
 grep '^guide ' "$OUT/$NAME.log" >"$OUT/$NAME.guides"
 grep '^net ' "$OUT/$NAME.log" | sort | uniq -c

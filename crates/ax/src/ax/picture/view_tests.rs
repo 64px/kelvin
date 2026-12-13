@@ -98,7 +98,6 @@ fn stickhub_u1_defaults_to_back_copper_and_comparisons_keep_the_same_box() {
         let reply = call(Some(&mut engine), &mut views, &docs, "render", args, Syntax::Mcp).unwrap();
         let path = project.with_file_name(file);
         std::fs::write(&path, &reply.images[0]).unwrap();
-        eprintln!("{}", path.display());
         (serde_json::from_str::<Value>(&reply.text).unwrap(), pixels(&reply.images[0]))
     };
     let (part, _) = render("front-part.png", json!({"focus":front_ref}));

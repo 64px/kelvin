@@ -7,3 +7,5 @@ Offline baseline on the Mac seat binary dated Dec 12 18:45, StickHub copy, 10 wa
 The PC passed eight MCP integration cases and 13 CLI recovery and MCP unit tests. See build-1212.md for the functional checks and worker timing.
 
 13 December at 07:22 UTC. On the idle PC, the debug CLI built at 87a310f38 matched SHA-256 6166e867e8991214d9bdef8794800df8826d380556caa98b6f8b6235f0a0d947. No other build seat held a lock at entry or exit. StickHub, 10 warmups followed by 500 pairs. The no-op took 3.957 ms median, 5.220 ms p95 and 8.746 ms maximum. The U1 lookup took 4.271, 5.694 and 9.306 ms. The no-op fails the strict 5 ms bound. U1 passes 10 ms. Raw samples are in ~/kelvin-build/release-exec/studio/card08-idle-samples.log. Keep the card open pending a fix and the same idle check.
+
+Set KELVIN_LATENCY_REPORT to a new file to retain all 500 warm samples per call in microseconds. The JSON keys are noop_us and u1_us. The test refuses to overwrite an existing file.

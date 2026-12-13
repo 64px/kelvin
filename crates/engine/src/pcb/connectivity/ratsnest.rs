@@ -494,6 +494,8 @@ fn triangulate(all_nodes: &[AnchorId], list: &CnList, board: &Board, mst_edges: 
 #[test]
 #[ignore = "requires a disposable KELVIN_GUIDE_BOARD with filled copper islands"]
 fn ratsnest_zone_sort_baseline() {
+    use std::io::Write;
+    let mut report = std::fs::File::create_new(std::env::var_os("KELVIN_GUIDE_REPORT").unwrap()).unwrap();
     let source = std::fs::read_to_string(std::env::var_os("KELVIN_GUIDE_BOARD").unwrap()).unwrap();
     let mut baseline = None;
     for run in 0..=30 {
@@ -506,7 +508,7 @@ fn ratsnest_zone_sort_baseline() {
             assert_eq!(&edges, expected, "ordered guides changed on run {run}");
         } else {
             for edge in &edges {
-                println!("guide {edge:?}");
+                writeln!(report, "guide {edge:?}").unwrap();
             }
             baseline = Some(edges);
         }
@@ -519,10 +521,10 @@ fn ratsnest_zone_sort_baseline() {
                 pairs += sample.pairs;
                 sort_ns += sample.nanos;
                 if run == 0 {
-                    println!("net {net} pairs {} tied {} shared {}", sample.pairs, sample.tied, sample.shared);
+                    writeln!(report, "net {net} pairs {} tied {} shared {}", sample.pairs, sample.tied, sample.shared).unwrap();
                 }
             }
         }
-        println!("run {run} build_ns {build_ns} calls {calls} pairs {pairs} sort_ns {sort_ns}");
+        writeln!(report, "run {run} build_ns {build_ns} calls {calls} pairs {pairs} sort_ns {sort_ns}").unwrap();
     }
 }

@@ -364,14 +364,13 @@ fn finished_calls_do_not_wait_for_more_input() {
             times[i % 2].push(micros);
         }
     }
+    if let Some(path) = std::env::var_os("KELVIN_LATENCY_REPORT") {
+        let file = std::fs::File::create_new(path).unwrap();
+        serde_json::to_writer(file, &json!({"noop_us": times[0], "u1_us": times[1]})).unwrap();
+    }
     let p95 = times.map(|mut samples| {
-        eprintln!("warm microseconds {samples:?}");
         samples.sort_unstable();
-        eprintln!("p50 {} p95 {} max {}", samples[249], samples[474], samples[499]);
         samples[474]
     });
-    if p95[0] >= 5000 {
-        eprintln!("no-op p95 missed the 5 ms target at {} microseconds", p95[0]);
-    }
     assert!(p95[0] <= 5220 && p95[1] < 10000, "{p95:?}");
 }
