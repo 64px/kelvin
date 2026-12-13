@@ -41,3 +41,17 @@ Run `xtask route-bench whole --row NAME --args '{"dfm":false}'`. Clean b8898d50f
 | stickhub.netrotate | J1 | 83.013 | 12 / 9 |
 
 The netmove baseline translates by 0.5 mm. Netrotate adds 90 degrees. Both reroute only the named nets on the part. Neither is the S10b repair implementation.
+
+## Placement repeats on ba8e8312c
+
+Shared PC, optimized executable SHA-256 0d6f750f8c86422060de9de9ec97aa051bbb7c8c2f1841c7988fd611efafe580. Private KiCad. Records in ~/kelvin-build/release-exec/rows-ba8e8312c. Use route-bench whole --row vme.byte0 --repeat 3. Lay cost includes failed attempts. The two projections below use the median for the requested count and for 3,000 connections. The sum still counts stamping twice on this executable. Commit 64fe6cb65 separates the two timers for future builds.
+
+| Row | First / accepted / found | Placement ms median / p95 / max | Lay s / wall s | Wall share | Search + stamp s | Lay / sum | Projected row / 3,000 s |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Byte0 1 | 9 / 9 / 9 | 31.551 / 62.554 / 62.554 | 0.303 / 133.589 | 0.227% | 42.722 | 0.709% | 0.284 / 94.653 |
+| Byte0 2 | 9 / 9 / 9 | 42.128 / 58.338 / 58.338 | 0.340 / 138.673 | 0.245% | 47.044 | 0.723% | 0.379 / 126.385 |
+| Byte0 3 | 9 / 9 / 9 | 45.459 / 88.816 / 88.816 | 0.451 / 157.767 | 0.286% | 58.957 | 0.766% | 0.409 / 136.377 |
+
+Byte0 supports retaining the single-track placer on these thresholds. No pairs attempted. The 27 first-try placements are repeats of nine paths. Final verification kept only one connection each time. KiCad found eight open and zero new DRC. No overclaims or changed existing copper. The 6/9 target stays open. DQ7 exceeded 30.5 mm at 33.036 mm and DQ1 reached 37.2334 mm.
+
+All three copper hashes equal 854eddeab6b1ed56. File determinism failed. A comparison of repeat 0 with 1 and 2 showed 32 UUID replacements and no other differences on each stripped and each routed board. The source contains hidden fp_text user records with UUIDs. pcb/text.rs assigns a random UUID when converting each to a property. No hash normalization applied.
