@@ -1,3 +1,4 @@
+pub(super) mod high_voltage;
 pub(super) mod window;
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};

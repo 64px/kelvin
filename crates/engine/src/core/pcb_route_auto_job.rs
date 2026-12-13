@@ -16,6 +16,7 @@ use crate::kiid::Kiid;
 use crate::pcb::board::Board;
 use crate::progress_reporter::ProgressReporter;
 use crate::pcb::track::BoardTrack;
+use crate::router::pns_kicad_iface::BoardChange;
 
 pub struct AutorouteInput {
     args: Args,
@@ -95,4 +96,25 @@ fn merge_autorouted(commit: &mut Commit, _args: &Args) -> Result<(), CommandErro
         return super::commands::fill_zones(commit, ProgressReporter::new(1));
     }
     Ok(())
+}
+
+pub(super) fn drop_stale(board: &Board, changes: &mut Vec<BoardChange>) -> Vec<String> {
+    let mut known: HashSet<Kiid> = board.tracks.iter().map(BoardTrack::uuid).chain(board.footprints.iter().map(|footprint| footprint.uuid)).collect();
+    let mut stale = Vec::new();
+    changes.retain(|change| {
+        let (id, found) = match change {
+            BoardChange::Add { item, .. } => {
+                known.insert(item.uuid());
+                (item.uuid(), true)
+            }
+            BoardChange::Remove(uuid) => (*uuid, known.remove(uuid)),
+            BoardChange::Modify(item) => (item.uuid(), known.contains(&item.uuid())),
+            BoardChange::MoveFootprint { uuid, .. } => (*uuid, known.contains(uuid)),
+        };
+        if !found {
+            stale.push(id.to_string());
+        }
+        found
+    });
+    stale
 }

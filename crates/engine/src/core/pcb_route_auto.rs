@@ -515,7 +515,7 @@ pub(super) struct Plan {
     pairs: bool,
     shove: bool,
     explain: bool,
-    timing: bool,
+    pub(super) timing: bool,
     pub(super) field: bool,
     variants: bool,
     pub(super) via_cost: i64,
@@ -609,29 +609,8 @@ fn autoroute(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     Ok(())
 }
 
-fn drop_stale(board: &Board, changes: &mut Vec<BoardChange>) -> Vec<String> {
-    let mut known: HashSet<Kiid> = board.tracks.iter().map(BoardTrack::uuid).chain(board.footprints.iter().map(|footprint| footprint.uuid)).collect();
-    let mut stale = Vec::new();
-    changes.retain(|change| {
-        let (id, found) = match change {
-            BoardChange::Add { item, .. } => {
-                known.insert(item.uuid());
-                (item.uuid(), true)
-            }
-            BoardChange::Remove(uuid) => (*uuid, known.remove(uuid)),
-            BoardChange::Modify(item) => (item.uuid(), known.contains(&item.uuid())),
-            BoardChange::MoveFootprint { uuid, .. } => (*uuid, known.contains(uuid)),
-        };
-        if !found {
-            stale.push(id.to_string());
-        }
-        found
-    });
-    stale
-}
-
 pub(super) fn keep(commit: &mut Commit, mut routed: Routed) -> Result<(), CommandError> {
-    let stale = drop_stale(commit.design().pcb(), &mut routed.changes);
+    let stale = super::pcb_route_auto_job::drop_stale(commit.design().pcb(), &mut routed.changes);
     if !stale.is_empty() {
         routed.output["not_applied"] = json!(stale);
     }
@@ -801,6 +780,7 @@ pub(super) fn lay(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: 
 pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: Option<RouterTool>, job: &Job) -> Result<(Routed, Option<RouterTool>), CommandError> {
     let _deterministic = time_limit::deterministic();
     job.clear_checkpoint();
+    super::pcb_route_verify::high_voltage::check(plan, base_board, &[], inputs, job)?;
     let rules = RefCell::new(read_spec(plan, base_board, inputs, Some(job)));
     let mut ordered = if job.cancelled() { plan.clone() } else { plan.in_order(&rules.borrow().order(&plan.connections, plan.intent.as_deref())) };
     ordered.windows = length_windows(&ordered, &rules.borrow());
@@ -896,6 +876,9 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
             if job.stop() != Stop::Run {
                 break;
             }
+        }
+        if !log.is_empty() && log != checkpoints.clean {
+            super::pcb_route_verify::high_voltage::check(plan, base_board, &log, inputs, job)?;
         }
         if plan.full_check && job.stop() == Stop::Run {
             warnings_found = warnings(plan, base_board, inputs, &log, &mut fills, job);

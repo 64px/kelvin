@@ -138,6 +138,10 @@ impl NetIntent {
         self.width(base.max(self.sizing.widths.get(&layer).copied().unwrap_or_default()))
     }
 
+    pub(in crate::core) fn high_voltage_spacing(&self) -> Option<i32> {
+        self.sizing.clearance_nm.filter(|_| self.role == NetRole::HighVoltage && !self.demoted)
+    }
+
     fn needs_confirmation(&self) -> bool {
         self.role == NetRole::HighVoltage && !self.hard && !self.demoted
     }

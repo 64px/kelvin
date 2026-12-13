@@ -38,7 +38,10 @@ impl Checkpoints {
         if is_clean(plan, board, inputs, log, &mut self.fills, job) && job.stop() == Stop::Run {
             let mut checked = log.to_vec();
             let read = settle(plan, board, inputs, &mut checked, &mut BTreeMap::new(), job);
-            if read.unjoined == 0 && read.dangling_removed == 0 && job.stop() == Stop::Run {
+            if read.unjoined == 0 && read.dangling_removed == 0
+                && crate::core::pcb_route_verify::high_voltage::check(plan, board, &checked, inputs, job).is_ok()
+                && job.stop() == Stop::Run
+            {
                 let changes: Vec<_> = checked.iter().flat_map(|entry| entry.changes.iter().cloned()).collect();
                 let snapshot = Arc::new(Checkpoint {
                     clean_len: checked.len(),

@@ -559,3 +559,39 @@ fn a_prefix_that_passes_the_gate_still_passes_when_taken_alone() {
     assert_eq!(filled_unconnected(&mut engine, &file) + 8, before);
     assert_eq!(drc(&file).get("Clearance").copied().unwrap_or(0), 0);
 }
+
+#[test]
+fn confirmed_mains_needs_clearance_that_survives_the_project_refill() {
+    let pour = |left: f64, right: f64| [
+        outline(99., 99., 141., 121.),
+        zone(1, "GND", left, 100., right, 120., 0.2, 0),
+        pad(1, (110., 110.), "HV_BUS"),
+        pad(2, (130., 110.), "HV_BUS"),
+        pad(3, (116., 104.), "GND"),
+        pad(4, (124., 104.), "GND"),
+    ].concat();
+    let items = pour(100., 140.);
+    let args = json!({"nets":["HV_BUS"], "confirm_hv":["HV_BUS"]});
+    let across = pour(114., 126.);
+    for (name, board) in [("mains-native-gap", &items), ("mains-crossing", &across)] {
+        let (mut engine, file) = on_disk(name, board, "", &project(&[]));
+        let before = crate::pcb::write_board(engine.design().pcb());
+        let Err(error) = engine.apply_batch(&[call("board.autoroute", args.clone())]) else {
+            panic!("{name} bypassed the project refill");
+        };
+        assert!(error.to_string().contains("HV_BUS after project refill"), "{error}");
+        assert_eq!(before, crate::pcb::write_board(engine.design().pcb()));
+        assert!(!file.with_extension("kicad_dru").exists());
+    }
+    let rule = r#"(version 1)
+(rule "mains" (condition "A.NetName == 'HV_BUS' || B.NetName == 'HV_BUS'") (constraint clearance (min 2.5mm)))
+"#;
+    let (mut safe, path) = on_disk("mains-native-rule", &items, rule, &project(&[]));
+    let report = run(&mut safe, args);
+    assert_eq!(report["routed"], 1, "{report}");
+    safe.save().unwrap();
+    let issues = drc(&path);
+    assert_eq!(issues.get("Clearance"), None, "{issues:?}");
+    assert_eq!(issues.get("UnconnectedItems"), None, "{issues:?}");
+    assert_eq!(std::fs::read_to_string(path.with_extension("kicad_dru")).unwrap(), rule);
+}
