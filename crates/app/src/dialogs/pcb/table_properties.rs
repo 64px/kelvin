@@ -55,7 +55,7 @@ pub static TABLE_PROPERTIES: Dialog = Dialog {
 };
 
 pub fn syntax_help(s: &mut State) {
-    s.syntax_help = Some(Box::new(crate::syntax_help::SyntaxHelp { document: crate::syntax_help::Document::PcbText, kit: crate::theme::kit(&s.theme.c) }));
+    s.open_syntax_help(crate::syntax_help::Document::PcbText);
 }
 
 fn shown(values: &Values, name: &str) -> bool {

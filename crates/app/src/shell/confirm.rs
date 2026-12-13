@@ -168,18 +168,6 @@ impl Dialog {
         self
     }
 
-    pub fn message(mut self, message: &str) -> Dialog {
-        self.message = message.to_string();
-        self
-    }
-
-    pub fn hide_filter(mut self) -> Dialog {
-        if let Some(list) = self.list.as_mut() {
-            list.filter_shown = false;
-        }
-        self
-    }
-
     pub fn extra(mut self, extra: &str) -> Dialog {
         if !extra.is_empty() {
             self.extra = Some(extra.to_string());

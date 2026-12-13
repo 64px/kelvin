@@ -128,6 +128,7 @@ impl Form {
             checker: None,
             own_steps: Vec::new(),
             applying: false,
+            help: None,
             export: Some(Box::new(Export { spec, path: TextEdit::new(&output), replace: false, notice, log: None, suffix: None, running: None })),
         };
         for (name, value) in spec.initial {
@@ -692,7 +693,7 @@ pub fn output_field(form: &Form, c: &Colors) -> Option<El> {
             }
             Key::Escape => {
                 tx.instant();
-                super::form::close(s);
+                super::dismiss(s);
                 true
             }
             _ => false,

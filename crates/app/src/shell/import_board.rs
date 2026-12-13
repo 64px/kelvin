@@ -80,6 +80,8 @@ pub(super) fn wants_layer_dialog(s: &mut State) -> bool {
     if layers.is_empty() {
         return false;
     }
+    let Some(form) = s.palette.form.take() else { return false };
+    s.palette.import_step = Some(super::import::ImportStep::Layers(Box::new(form)));
     s.palette.import_layers = Some(ImportLayers { file, layers, chosen: None });
     crate::dialogs::open(s, &crate::dialogs::pcb::IMPORTED_LAYERS);
     true
@@ -96,17 +98,13 @@ pub(super) fn add_layer_mapping(pending: &mut Option<ImportLayers>, file: &Path,
 }
 
 pub(super) fn layers_settled(s: &mut State, args: &Value) {
+    let Some(super::import::ImportStep::Layers(form)) = s.palette.import_step.take() else { return };
     let Some(pending) = s.palette.import_layers.as_mut() else { return };
     let keep = args["keep_kicad_layer_names"].as_bool().unwrap_or(false);
     pending.chosen = Some((args["layers"].clone(), keep));
-    let file = pending.file.clone();
     s.ui.pcbnew.import_keep_kicad_layer_names = keep;
     crate::dialogs::save_app_settings(kelvin_engine::settings::pcbnew_settings::new_pcbnew_settings, &s.ui.pcbnew);
-    s.palette.form = None;
-    s.open_non_kicad_board();
-    if let Some(export) = s.palette.form.as_mut().and_then(|form| form.export.as_mut()) {
-        export.path = rune::TextEdit::new(file.to_string_lossy().as_ref());
-    }
+    s.palette.form = Some(*form);
     super::palette::form::check(s);
     super::palette::form_export::run(s);
 }

@@ -722,9 +722,7 @@ const fn fp_thickness(label: &'static str, path: &'static str) -> Row {
     ranged_real(label, path, "mm", 0.000001, 250.0)
 }
 
-const USER_LAYER_COUNTS: Options = &[(0, "0"), (1, "1"), (2, "2"), (3, "3"), (4, "4"), (5, "5"), (6, "6"), (7, "7"), (8, "8"), (9, "9")];
-
-static FP_LAYER_NAMES: [Row; 2] = [Row::Pick("User layers", "design_settings.user_layer_count", USER_LAYER_COUNTS), Row::LayerNames];
+static FP_LAYER_NAMES: [Row; 1] = [Row::LayerNames];
 
 static FP_GRAPHICS_DEFAULTS: &[Row] = &[
     Row::Group("Default Properties for New Graphic Items"),
