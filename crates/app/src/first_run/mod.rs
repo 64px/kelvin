@@ -295,7 +295,12 @@ impl State {
                 self.open_first_run(open);
             }
             Ok(None) => {}
-            Err(error) => self.say(Kind::Refusal { near: None }, "The import report cannot be opened", error.to_string()),
+            Err(error) => self.say_error(crate::shell::explain::Explained {
+                title: "Could not open the KiCad import report".into(),
+                cause: "Check that the import record in the settings folder is readable and intact.".into(),
+                next: Some(("Retry", Action::KicadImport)),
+                details: error.to_string(),
+            }),
         }
     }
 

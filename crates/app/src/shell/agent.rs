@@ -173,7 +173,9 @@ fn run_card(s: &State, card: &RunCard, width: f32, height: f32) -> El {
                 .child(text("Comparing with the saved design…").font(ty::LABEL).color(c.ink_muted));
         }
         Some(Err(error)) => {
-            details = details.child(text(format!("Could not compare the design. {error}")).font(ty::LABEL).color(c.warning).wrap());
+            details = details
+                .child(text("Could not compare the changes. Check the saved design before you decide.").font(ty::LABEL).color(c.warning).wrap())
+                .child(super::explain::details(error, c));
         }
         Some(Ok(review)) => {
             for line in &review.summaries {
