@@ -471,7 +471,7 @@ pub(in crate::shell) fn view(s: &State) -> Option<El> {
             col().min_w(0.0)
                 .shrink()
                 .child(Cut::Middle.text(name.clone()).font(ty::BODY_STRONG).color(c.ink))
-                .child(text(kind).font(ty::LABEL).color(c.ink_muted).wrap().max_lines(3)),
+                .child(text(kind.clone()).font(ty::LABEL).color(c.ink_muted).wrap().max_lines(3).help_when_truncated(kind)),
         )
         .child(spacer())
         .child(
@@ -482,7 +482,7 @@ pub(in crate::shell) fn view(s: &State) -> Option<El> {
                 .help("Close plugin")
                 .on_press(|s: &mut State| s.close_plugin()),
         );
-    let about = (!description.is_empty()).then(|| row().px(12.0).pb(8.0).child(text(description).font(ty::LABEL).color(c.ink_muted).wrap().max_lines(3).grow(1.0).min_w(0.0)));
+    let about = (!description.is_empty()).then(|| row().px(12.0).pb(8.0).child(text(description.clone()).font(ty::LABEL).color(c.ink_muted).wrap().max_lines(3).help_when_truncated(description).grow(1.0).min_w(0.0)));
     let consent = panel.consent.as_ref().zip(plugin);
     let fields = (!panel.fields.is_empty() && consent.is_none()).then(|| {
         col().px(4.0)
