@@ -965,6 +965,7 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
     let mut output = serde_json::to_value(report).map_err(|error| CommandError::Refused(error.to_string()))?;
     if plan.timing {
         output["timing"]["route_order"] = json!(route_order);
+        output["timing"]["plane_layers"] = json!(plan.planes().iter().map(|layer| layer.name()).collect::<Vec<_>>());
     }
     if stop == Stop::Run && !dfm.is_null() {
         output["dfm"] = dfm;
