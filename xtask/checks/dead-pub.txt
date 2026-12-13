@@ -217,7 +217,6 @@ crates/engine/src/pcb/pad.rs::swap_shape_positions	no caller outside test code t
 crates/engine/src/pcb/variants/mod.rs::has_field_value	unwired KiCad port: footprint.cpp:1434, pcb_field.cpp:146, board_netlist_updater.cpp:1578
 crates/engine/src/print/board.rs::board_print_plan	unwired KiCad port: pcbnew/dialogs/dialog_print_pcbnew.cpp:81 (new PCBNEW_PRINTOUT)
 crates/engine/src/print/board.rs::set_background_and_theme	unwired KiCad port: PCBNEW_PRINTOUT construction in pcbnew/dialogs/dialog_print_pcbnew.cpp:81
-crates/engine/src/print/printer_list.rs::from_system	unwired KiCad port: PANEL_PRINTER_LIST system printer list in common/dialogs/panel_printer_list.cpp
 crates/engine/src/print/printer_list.rs::get_selected_printer_name	unwired KiCad port: PANEL_PRINTER_LIST in common/dialogs/dialog_print_generic_base.cpp:24
 crates/engine/src/print/printer_list.rs::on_printer_choice	unwired KiCad port: common/dialogs/panel_printer_list_base.cpp:49
 crates/engine/src/print/sch.rs::sch_print_plan	unwired KiCad port: eeschema/printing/dialog_print.cpp (new SCH_PRINTOUT)

@@ -1361,7 +1361,7 @@ fn field_view(form: &Form, index: usize, t: &crate::theme::Theme) -> El {
             .child(text(field.label.clone()).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0).wrap());
     }
     let control = match &field.input {
-        Input::Text(edit) => text_field(field, index, edit, form.units, c),
+        Input::Text(edit) => fields::text_control(form, index, edit, c),
         Input::Choice(chosen) => fields::choice_field(field, index, *chosen, None, c),
         Input::Toggle(on) => fields::toggle_field(field, index, *on, &t.kit, c),
         Input::Many(ticked) => super::form_many::many_field(field, index, ticked, &t.kit, c),
@@ -1395,7 +1395,7 @@ fn inline_input(form: &Form, name: &str, c: &Colors) -> El {
 
 pub(super) const PICKS_SHOWN: usize = 12;
 
-use fields::{open_picker, picker_field};
+use fields::open_picker;
 
 pub(in crate::shell) fn swatch_color(text: &str) -> Option<Color> {
     let text = text.trim();
@@ -1448,7 +1448,7 @@ pub(super) fn dialog_row(form: &Form, index: usize, help: &'static str, inline: 
     }
     let control = match &field.input {
         Input::Text(edit) if field.read_only => text(edit.text.clone()).font(ty::LABEL).color(c.read_only_ink).grow(1.0).min_w(0.0),
-        Input::Text(edit) if field.has_picker() => picker_field(field, index, edit, text_field(field, index, edit, form.units, c), form, c),
+        Input::Text(edit) if field.has_picker() => fields::text_control(form, index, edit, c),
         Input::Text(edit) if field.def.kind == kelvin_engine::core::ArgKind::Text => text_field(field, index, edit, form.units, c).grow(1.0).min_w(0.0),
         Input::Text(edit) => text_field(field, index, edit, form.units, c).w(DIALOG_INPUT_W),
         Input::Choice(chosen) if field.three_state => fields::three_state_field(field, index, *chosen, &t.kit, c),
@@ -1591,7 +1591,7 @@ pub fn view(s: &State, form: &Form, window: [f32; 2], top: Option<f32>) -> El {
     };
     let fields = if form.applying { fields.inert().opacity(crate::theme::motion::DISABLED_OPACITY) } else { fields };
     let empty = (form.fields.is_empty() && form.export.is_none() && form.dialog.is_none_or(|d| d.report.is_empty())).then(|| el().px(space::DIALOG_PAD).py(crate::theme::step::S2H).child(text("This command takes no arguments.").font(ty::BODY).color(c.ink_muted)));
-    let content = col()
+    let content = if form.dialog.is_some_and(|dialog| dialog.modeless) { col().autofocus() } else { col() }
         .w_full()
         .children(about)
         .child(crate::shell::import::step_fields(s, fields))

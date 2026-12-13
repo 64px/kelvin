@@ -1,6 +1,6 @@
 // Port of KiCad 10.0.8 common/dialogs/panel_printer_list.cpp.
 
-const DEFAULT_PRINTER_LABEL: &str = "Default printer";
+pub const DEFAULT_PRINTER_LABEL: &str = "Default printer";
 
 #[cfg(windows)]
 pub fn get_printer_list() -> (Vec<String>, String) {
@@ -17,8 +17,11 @@ pub fn get_printer_list() -> (Vec<String>, String) {
 
     let mut default_buffer = [0u16; 256];
     let mut default_size = 255u32;
-    unsafe { GetDefaultPrinterW(default_buffer.as_mut_ptr(), &mut default_size) };
-    let default_printer = text(default_buffer.as_ptr());
+    let default_printer = if unsafe { GetDefaultPrinterW(default_buffer.as_mut_ptr(), &mut default_size) } != 0 {
+        text(default_buffer.as_ptr())
+    } else {
+        String::new()
+    };
 
     let (mut size, mut count) = (0u32, 0u32);
     unsafe { EnumPrintersW(PRINTER_ENUM_LOCAL, null(), 5, null_mut(), 0, &mut size, &mut count) };
@@ -27,7 +30,9 @@ pub fn get_printer_list() -> (Vec<String>, String) {
     }
     let mut buffer = vec![0u64; (size as usize).div_ceil(8)];
     count = 0;
-    unsafe { EnumPrintersW(PRINTER_ENUM_LOCAL, null(), 5, buffer.as_mut_ptr().cast(), size, &mut size, &mut count) };
+    if unsafe { EnumPrintersW(PRINTER_ENUM_LOCAL, null(), 5, buffer.as_mut_ptr().cast(), size, &mut size, &mut count) } == 0 {
+        return (Vec::new(), default_printer);
+    }
     let infos = buffer.as_ptr().cast::<PRINTER_INFO_5W>();
     let printers = (0..count as usize).map(|index| text(unsafe { (*infos.add(index)).pPrinterName })).collect();
     (printers, default_printer)

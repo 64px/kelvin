@@ -146,7 +146,12 @@ pub(super) fn open_picker(s: &mut State, index: usize) {
     }
 }
 
-pub(super) fn picker_field(field: &Field, index: usize, edit: &TextEdit, input: El, form: &Form, c: &Colors) -> El {
+pub(super) fn text_control(form: &Form, index: usize, edit: &TextEdit, c: &Colors) -> El {
+    let field = &form.fields[index];
+    let input = super::text_field(field, index, edit, form.units, c);
+    if !field.has_picker() {
+        return input;
+    }
     let name = field.def.name;
     let needle = edit.text.trim().to_lowercase();
     let open = form.picker == Some(index);

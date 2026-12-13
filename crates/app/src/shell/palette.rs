@@ -93,6 +93,7 @@ pub struct Session {
     Tab pub import_step: Option<crate::shell::import::ImportStep>,
     Window pub exports: Vec<form::Running>,
     Window pub exports_started: u64,
+    Window pub printers: super::print_board::Printers,
 }
 }
 

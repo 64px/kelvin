@@ -232,7 +232,10 @@ pub fn view(s: &State, p: &ImageConverter, window: [f32; 2]) -> El {
         error,
         extra: p.image.iter().map(|_| Action::new("image-export-clipboard", "Export to Clipboard", |s: &mut State, tx| s.image_converter_export_clipboard(tx))).collect(),
         cancel: Some(("Close", State::close_image_converter)),
-        primary: Primary::Built(chrome::button_if(&s.theme.kit, "image-export-file", "Export to File\u{2026}", Weight::Primary, p.image.is_some()).default_button().on_press_tx(|s: &mut State, tx| s.image_converter_export_file(tx))),
+        primary: Primary::Built(match p.image {
+            Some(_) => chrome::button(&s.theme.kit, "image-export-file", "Export to File\u{2026}", Weight::Primary).default_button().on_press_tx(|s: &mut State, tx| s.image_converter_export_file(tx)),
+            None => chrome::button_if(&s.theme.kit, "image-export-file", "Export to File\u{2026}", Weight::Primary, false),
+        }),
     };
     dialog(s, window, spec, Body::Fill(content), footer).children(layer)
 }

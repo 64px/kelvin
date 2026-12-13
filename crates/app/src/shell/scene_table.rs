@@ -1906,7 +1906,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("plot-schematic-current", plot::scenes::current),
     ("plot-board", plot_board::scenes::open),
     ("print-board", print_board::scenes::open),
-    ("print-board-scale", print_board::scenes::custom_scale),
+    ("print-board-scale", print_board::scenes::custom_scale), ("print-board-printers", print_board::scenes::printers),
     ("print-schematic", print_sch::scenes::open),
     ("autosave-recovery", crate::autosave::scenes::recovery),
     ("cancel-open", crate::autosave::scenes::cancel_open),

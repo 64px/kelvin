@@ -1,18 +1,28 @@
 // Port of KiCad 10.0.8 pcbnew/dialogs/dialog_print_pcbnew.cpp and common/dialogs/dialog_print_generic.cpp: the board print dialog (layer list, Print drawing sheet, Print mirrored, Print one page per layer, Print board edges on all pages, Drill marks, Output mode, Print background color).
 
 use std::path::Path;
+use std::sync::mpsc::{Receiver, TryRecvError};
 
 use kelvin_engine::core::Engine;
+use kelvin_engine::print::printer_list::{DEFAULT_PRINTER_LABEL, PanelPrinterList};
 use kelvin_engine::print::{MAX_SCALE, MIN_SCALE};
 use serde_json::{Value, json};
 
 use kelvin_engine::project::user_settings_dir;
 use kelvin_engine::settings::pcbnew_settings::new_pcbnew_settings;
 
-use super::palette::form::{ExportSpec, Form, JobOption, JobSpec, Runner, Task};
+use super::palette::form::{ExportSpec, Form, JobOption, JobSpec, Pick, Runner, Task};
 use super::{plot, plot_board};
 use super::State;
 use crate::shell::feedback::Kind;
+
+const PRINTER: &str = "printer_name";
+
+#[derive(Default)]
+pub struct Printers {
+    remembered: String,
+    pending: Option<Receiver<PanelPrinterList>>,
+}
 
 const JOB: JobSpec = JobSpec { title: "Print", name: "pcb.print", verb: "Print", run: Runner::Worker(run), preview, options, extras: None, ..plot_board::JOB };
 
@@ -136,17 +146,82 @@ impl State {
             super::layers_panel::sync_visible_items(engine, &self.appearance);
             plot_board::board_defaults(&mut form, engine);
         }
-        form.fields.sort_by_key(|field| !matches!(field.def.name, "print_scale" | "custom_scale"));
+        form.fields.sort_by_key(|field| match field.def.name {
+            "send_to_printer" | PRINTER | "print_output_file" => 0,
+            "print_scale" | "custom_scale" => 1,
+            _ => 2,
+        });
+        if let Some(field) = form.fields.iter_mut().find(|field| field.def.name == PRINTER) {
+            field.pick_empty = "System default printer";
+        }
+        form.fill(PRINTER, &self.palette.printers.remembered);
         self.ui.palette_open = true;
         self.palette.form = Some(form);
+        self.palette.printers.pending = self.find_printers();
         super::palette::form::check(self);
     }
+
+    fn find_printers(&self) -> Option<Receiver<PanelPrinterList>> {
+        if !cfg!(windows) || self.waker.is_none() || rune::is_headless() {
+            return None;
+        }
+        let (send, found) = std::sync::mpsc::channel();
+        let (waker, remembered) = (self.waker.clone(), self.palette.printers.remembered.clone());
+        let started = kelvin_engine::threads::spawn_or_give_back("kelvin-printers", move || {
+            if send.send(PanelPrinterList::from_system(&remembered)).is_ok()
+                && let Some(waker) = waker
+            {
+                waker();
+            }
+        });
+        started.ok().map(|_| found)
+    }
+
+    pub(super) fn remember_printer(&mut self) {
+        let Some(values) = self.palette.form.as_ref().filter(|form| form.name == JOB.name).map(Form::values) else { return };
+        if values.get("send_to_printer").and_then(Value::as_bool) == Some(true) {
+            self.palette.printers.remembered = values.get(PRINTER).and_then(Value::as_str).unwrap_or_default().to_owned();
+        }
+    }
+}
+
+pub(super) fn take_printers(s: &mut State) -> bool {
+    let Some(found) = s.palette.printers.pending.as_ref() else { return false };
+    match found.try_recv() {
+        Ok(panel) => {
+            s.palette.printers.pending = None;
+            show_printers(s, panel)
+        }
+        Err(TryRecvError::Empty) => false,
+        Err(TryRecvError::Disconnected) => {
+            s.palette.printers.pending = None;
+            false
+        }
+    }
+}
+
+fn show_printers(s: &mut State, panel: PanelPrinterList) -> bool {
+    if !panel.as_printers_available() {
+        return false;
+    }
+    let Some(field) = s.palette.form.as_mut().filter(|form| form.name == JOB.name).and_then(|form| form.fields.iter_mut().find(|field| field.def.name == PRINTER)) else { return false };
+    field.picks = panel
+        .printer_list
+        .iter()
+        .map(|name| Pick { value: name.clone(), label: if *name == panel.default_printer_name { format!("{name} ({DEFAULT_PRINTER_LABEL})") } else { name.clone() }, color: None })
+        .collect();
+    true
 }
 
 pub mod scenes {
     use super::super::{State, View};
 
     pub fn open(s: &mut State) {
+        if s.engine.is_none() {
+            let path = std::path::Path::new(crate::test_ref::demo("pic_programmer/pic_programmer.kicad_pro"));
+            let Ok(opened) = crate::shell::open::open(path, s.look(), None) else { return };
+            s.install(opened);
+        }
         s.set_view(View::Board);
         s.print_board();
     }
@@ -156,6 +231,18 @@ pub mod scenes {
         if let Some(form) = s.palette.form.as_mut() {
             form.choose("print_scale", "custom");
             form.fill_number("custom_scale", 0.5);
+        }
+    }
+
+    pub fn printers(s: &mut State) {
+        open(s);
+        if let Some(form) = s.palette.form.as_mut() {
+            form.toggle("send_to_printer", true);
+        }
+        let printers = ["Office laser", "Label printer", "Microsoft Print to PDF"].map(str::to_owned).to_vec();
+        super::show_printers(s, super::PanelPrinterList::new(printers, "Office laser".to_owned(), ""));
+        if let Some(form) = s.palette.form.as_mut() {
+            form.picker = form.fields.iter().position(|field| field.def.name == super::PRINTER);
         }
     }
 }

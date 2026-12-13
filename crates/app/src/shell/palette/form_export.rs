@@ -321,6 +321,7 @@ fn run_form(s: &mut State, guarded: bool) {
     if s.palette.form.as_ref().and_then(|form| form.export.as_ref()).and_then(|export| export.spec.job).is_some_and(|job| job.name == "sch.netlist") {
         s.netlist_remember_edits();
     }
+    s.remember_printer();
     if let Some(call) = remembered(s)
         && let Err(message) = s.engine_apply(call)
     {
