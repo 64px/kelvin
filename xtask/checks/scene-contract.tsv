@@ -636,7 +636,8 @@ autosave-recovery	design	pic_programmer+autosave
 autosave-recovery-none	design	pic_programmer+autosave	
 recover-unsaved	design	pic_programmer+autosave	
 recover-unsaved-newer-files	design	pic_programmer+autosave	
-vcs-error	shows	does not appear to be a git repository	
+vcs-error	shows	Git could not reach the remote repository. Check the remote address and branch.	actionable cause
+vcs-error	shows	Details	raw git output is available
 cancel-open	alias	welcome-first-run	Cancel Open ends on the welcome screen, which is the first-run screen when no project is recent
 update-footprints	extra	small	
 reannotate	extra	small	
