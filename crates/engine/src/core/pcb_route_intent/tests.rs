@@ -47,6 +47,11 @@ fn each_power_pin_gets_the_nearest_capacitor_across_it() {
         .enumerate()
         .map(|(i, &x)| part(i + 3, &format!("C{}", i + 1), x, &[("VDD", "passive"), ("GND", "passive")]))
         .collect();
+    let alone = board("intent-one-user", &(ic.clone() + &caps));
+    let inferred = alone.query("board.autoroute_intent", &json!({})).unwrap();
+    assert_eq!(inferred["decoupling"].as_array().unwrap().len(), 2);
+    let revised = alone.query("board.autoroute_intent", &json!({"intent_overrides":[{"net":"VDD","role":"signal"}]})).unwrap();
+    assert_eq!(revised["decoupling"], json!([]));
     let found = query(&(ic + &regulator + &caps));
     let pairs = found["decoupling"].as_array().unwrap();
     assert_eq!(pairs.len(), 2);
