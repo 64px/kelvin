@@ -183,12 +183,14 @@ fn call(command: &str, args: serde_json::Value) -> Call {
     Call { command: command.into(), args }
 }
 
-fn sent_away(s: &mut State, send: impl FnOnce(&mut State) -> bool) -> bool {
-    if std::env::var_os("KELVIN_AWAY").is_none() {
-        return false;
-    }
+fn sent_away(s: &mut State, step: &Step) -> bool {
     s.defer_refresh = true;
-    if !send(s) {
+    let sent = match step {
+        Step::Apply(call) => s.send_call_away(call),
+        Step::Undo => s.send_history_away(false),
+        Step::Redo => s.send_history_away(true),
+    };
+    if !sent {
         s.defer_refresh = false;
         return false;
     }
@@ -199,25 +201,17 @@ fn sent_away(s: &mut State, send: impl FnOnce(&mut State) -> bool) -> bool {
 }
 
 fn run(s: &mut State, step: &Step) {
+    if std::env::var_os("KELVIN_AWAY").is_some() && sent_away(s, step) {
+        return;
+    }
     match step {
         Step::Apply(call) => {
-            if sent_away(s, |s| s.send_call_away(call)) {
-                return;
-            }
             if let Err(error) = s.engine_apply(call.clone()) {
                 eprintln!("kcount refused {}: {error}", call.command);
             }
         }
-        Step::Undo => {
-            if !sent_away(s, |s| s.send_history_away(false)) {
-                drop(s.history_apply(false));
-            }
-        }
-        Step::Redo => {
-            if !sent_away(s, |s| s.send_history_away(true)) {
-                drop(s.history_apply(true));
-            }
-        }
+        Step::Undo => drop(s.history_apply(false)),
+        Step::Redo => drop(s.history_apply(true)),
     }
 }
 
@@ -587,9 +581,8 @@ fn a_selection_dropped_before_the_deferred_refresh_leaves_nothing_lit() {
 }
 
 #[test]
-#[ignore = "release: generator: cargo test -p kelvin-app --bin kelvin-app the_frame_of_an_edit_shows_the_ratsnest_that_the_rebuild_will_show -- --ignored: run with KELVIN_AWAY=1: the ratsnest of the frame that shows an edit, on the jetson board"]
+#[ignore = "release: generator: cargo test -p kelvin-app --bin kelvin-app the_frame_of_an_edit_shows_the_ratsnest_that_the_rebuild_will_show -- --ignored: the ratsnest of the frame that shows an edit, on the jetson board"]
 fn the_frame_of_an_edit_shows_the_ratsnest_that_the_rebuild_will_show() {
-    assert!(std::env::var_os("KELVIN_AWAY").is_some(), "the edit goes through the engine thread: set KELVIN_AWAY=1");
     let mut s = jetson();
     let (small, track) = {
         let board = s.engine.as_ref().unwrap().design().pcb();
@@ -609,7 +602,7 @@ fn the_frame_of_an_edit_shows_the_ratsnest_that_the_rebuild_will_show() {
     for (name, step) in &steps {
         let before = boxes(&s);
         let started = Instant::now();
-        run(&mut s, step);
+        assert!(sent_away(&mut s, step), "{name} must go through the engine thread");
         let frame_ms = started.elapsed().as_secs_f64() * 1000.0;
         let in_the_frame = boxes(&s);
         settle(&mut s);

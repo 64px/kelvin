@@ -2,6 +2,33 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 14:55 UTC · Windows retests
+
+G3 passed after the release-only suite. The optimized Jetson tests passed five of six, including the ratsnest and VRML checks. Frame blocking still exceeds the target. The 40 dense router cases were deterministic and added no violations, with a timeout on seed 3 in debug. See [the gate record](release-checks.md).
+
+- Seat-router has the optimized dense rerun and pad anchor test. Seat-eng is isolating nine render cases after exit 2173. The first failure reproduced at six times the initial zoom. Seat-app1 checks the three disabled buttons on a real project. Seat-app2 is packaging Windows.
+- G7 failed because the raw invocation uses no project even when scene-contract.tsv requires one. Reuse the scene runner for project copies, simulator setup, seed data and explicit aliases. Preserve the project-free baseline and strict comparison for other pairs. The rerun uses `studio/g7-contract.sh`.
+- After the tests, finish the unusual-input comparison, package checks and release notes. Leave A9b conditional and wait for owner approval before any live agent benchmark.
+
+## 2026-12-13 14:45 UTC · Release checks
+
+Integration commits ec2d8f9b6, 84b913185 and 16c573cbb fix search truncation, restore release test coverage, connect printer selection, repair dialog focus and correct the Windows fabrication comparisons. The four affected suites passed separately. See [release checks](release-checks.md) for the remaining failures. No paid run or publication.
+
+- G2. Check `pc-jetson-perf.log` for the optimized live edits and five timed tests. The full release run continues on seat-router. The real-board drag, cached image and keyboard retests passed.
+- G4. All 90 GenCAD comparisons and the affected 22 drill cases passed. The remaining generated and real unusual-input suites use `studio/weird1213.sh`.
+- G5. The parity tables now have only six hardware exceptions. Verify the revised entries with parity-without-oracle.
+- G6. The Linux build and two snapshots passed with the documented simulator exception. The Windows build uses `pc-windows-g6.log`. The MacBook has less than 1 GB free. The minimum for seat-mac is 30 GB.
+- G7. See `pc-scene-g7.log` on seat-eng. G12 still needs measured archives and an idle machine. Preserve the working README.
+
+## 2026-12-13 14:24 UTC · Release tests and file comparisons
+
+Windows release checks on 97f7f88f0 found seven ordinary test failures. The affected engine, app, AX and plugin suites now pass separately. The retests and outstanding release-only cases are in [release checks](release-checks.md). Do not call G2 green yet. Use the per-seat working directories printed at the top of each log under `~/kelvin-build/release-exec/studio`.
+
+- The board image integration test passed with the current dock widths on snapshot 214b0f1ee. The focus, drag and displayed ratsnest checks use the same snapshot.
+- G4 board and schematic saves passed. The known project ordering difference remains. DRC matched the 301 available reports. Six KiCad reports were unavailable. ERC has one known difference. Windows GenCAD outputs use CRLF. The comparator now recognizes that header and limits the existing exception to the devices section.
+- G12 counted 4 default and 679 full tools. Corrected the release notes. Preserve the owner's working README and progress changes. The November speed results and December rehearsal archive sizes cannot establish release claims.
+- The release-only suite, corpus and scene checks are still running. Keep the paid campaign on hold until the code is integrated and the owner approves usage. No upload or publication.
+
 ## 2026-12-13 13:52 UTC · Release candidate checks
 
 150 of 165 packages have passed their package checks. Twelve more have router code integrated with limits recorded in [router integration](router-integration.md). L2, L3 and conditional A9b remain. Cards 01 to 13 and the retained launch fixes are integrated. The owner prioritized release checks over more speed tuning. No threshold changed. No paid run has started.
