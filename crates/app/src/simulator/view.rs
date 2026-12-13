@@ -24,9 +24,9 @@ const TOOLBAR_H: f32 = 52.0;
 const SIDE_W: f32 = 240.0;
 pub const DOCK_W: f32 = 520.0;
 const DOCK_PLOT_MAX: f32 = 240.0;
-const DOCK_PLOT_MIN: f32 = 170.0;
+const PLOT_MIN: f32 = 170.0;
 const DOCK_CONSOLE_FROM: f32 = 620.0;
-const DOCK_BOTTOM_MIN: f32 = 64.0;
+const BOTTOM_MIN: f32 = 64.0;
 const DOCK_BOTTOM_MAX: f32 = 240.0;
 const DOCK_SIGNALS_MIN: f32 = 152.0;
 const TABS_H: f32 = 28.0;
@@ -756,10 +756,10 @@ pub fn dock(s: &State, room: f32) -> Option<El> {
         return Some(surface(c).key("simulator-dock").w(DOCK_W).h(room).clip_rounded(radius::PANEL).role("region").label(TITLE).on_key(super::keys::keys).focusable(true).child(head).child(panel));
     }
     let console = simulator.console && room >= DOCK_CONSOLE_FROM;
-    let plot_h = (room * 0.3).clamp(DOCK_PLOT_MIN, DOCK_PLOT_MAX);
+    let plot_h = (room * 0.3).clamp(PLOT_MIN, DOCK_PLOT_MAX);
     let tuner_rows = tuner_height(s);
     let spare = room - (HEADER_H - 8.0) - TOOLBAR_H - STRIP_H - plot_h - 2.0 * space::EDGE - VIEW_H - EXPORT_H - tuner_rows - TABS_H - DOCK_SIGNALS_MIN;
-    let console_h = ((spare / LINE_H).floor() * LINE_H).clamp(DOCK_BOTTOM_MIN, DOCK_BOTTOM_MAX);
+    let console_h = ((spare / LINE_H).floor() * LINE_H).clamp(BOTTOM_MIN, DOCK_BOTTOM_MAX);
     let above = (HEADER_H - 8.0) + TOOLBAR_H + STRIP_H + plot_h + 2.0 * space::EDGE + VIEW_H + EXPORT_H + tuner_rows;
     let below = if console { TABS_H + console_h } else { 0.0 };
     let signal_rows = (((room - above - below - VIEW_H) / ROW_H).floor().max(1.0)) as usize;
@@ -797,7 +797,9 @@ pub fn view(s: &State, window: [f32; 2]) -> El {
         let side = s.simulator.as_ref().is_none_or(|simulator| simulator.side);
         let console = s.simulator.as_ref().is_none_or(|simulator| simulator.console);
         let plot_w = w - if side { SIDE_W } else { 0.0 } - 2.0 * space::EDGE;
-        let plot_h = room - VIEW_H - EXPORT_H - tuner_height(s) - if console { BOTTOM_H + 28.0 } else { 0.0 } - 2.0 * space::EDGE;
+        let available = room - VIEW_H - EXPORT_H - tuner_height(s) - 2.0 * space::EDGE;
+        let console_h = (available - TABS_H - PLOT_MIN).clamp(BOTTOM_MIN, BOTTOM_H);
+        let plot_h = available - if console { console_h + TABS_H } else { 0.0 };
         let center = col()
             .grow(1.0)
             .min_w(0.0)
@@ -807,7 +809,7 @@ pub fn view(s: &State, window: [f32; 2]) -> El {
             .children(tuners(s, c, w - SIDE_W - 2.0 * space::EDGE))
             .child(col().padding(space::EDGE).child(plot_area(s, c, plot_w, plot_h)))
             .children(console.then(|| tabs(s, c)))
-            .children(console.then(|| col().h(BOTTOM_H).child(bottom_body(s, c, BOTTOM_H))));
+            .children(console.then(|| col().h(console_h).child(bottom_body(s, c, console_h))));
         col()
             .w_full()
             .h_full()
