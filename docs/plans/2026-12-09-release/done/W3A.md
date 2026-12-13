@@ -1,20 +1,14 @@
 Commit: ec5e86dd3, 671df9abd (merge int/W), a1fb5b4e5, f5989f153, e4becb859, 0947ceee8, f7f6e9390, 53c23130e, f041a45b4 + 2330f9847 (break-test probe and its revert), 0bdc33d18, 5c9d2af0d, 76d580215, on 078932b5a
 
 Tests: green on seat-app1 (pc-sh W3A, KELVIN_REF=D:/kelvin/ref). The named set plus zoom_in_keeps_the_point_under_the_pointer_and_with_the_center_on_zoom_setting_moves_it_to_the_middle, shell::checks, shell::frame, native_menu and palette::menu:
-
-`test result: ok. 47 passed; 0 failed; 2 ignored; 0 measured; 1016 filtered out; finished in 9.01s`
-`TESTS_EXIT:0`
+`test result: ok. 47 passed; 0 failed; 2 ignored; 0 measured; 1016 filtered out; finished in 9.01s` `TESTS_EXIT:0`
 
 Break-test (480pt give-way floor set to 0, one run, then reverted):
-
-`thread 'shell::layout_tests::the_dock_sizes_clamp_and_give_way_to_the_canvas' panicked at crates\app\src\shell\layout_tests.rs:174:5:`
-`assertion left == right failed: 960 wide: 960-244-272=444 is under 480, so the sidebar gives way`
+`thread 'shell::layout_tests::the_dock_sizes_clamp_and_give_way_to_the_canvas' panicked at crates\app\src\shell\layout_tests.rs:174:5:` `assertion left == right failed: 960 wide: 960-244-272=444 is under 480, so the sidebar gives way`
 
 Gates on the same seat, same snapshot:
 
-`FILESIZE_EXIT:0`
-`THEME_EXIT:0`
-`DEADPUB_EXIT:0`
+`FILESIZE_EXIT:0` `THEME_EXIT:0` `DEADPUB_EXIT:0`
 
 File-size was met by moving code, not by raising entries: menubar::checked moved to palette/menu/bar.rs (menubar re-exports it), the Preset impl and preset persistence helpers moved to keymap/platform.rs, window-focus compacted to one line, and the palette and menu pick edits go through dock::run_by_key on one line each. Entries lowered where files shrank: shell/mod.rs 3602, shell/tools/mod.rs 1506, shell/keymap.rs 1571, shell/palette/menubar.rs 1135, shell/scene_table.rs 2304.
 

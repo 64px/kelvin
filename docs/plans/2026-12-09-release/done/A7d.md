@@ -3,10 +3,8 @@
 Lane `t3/a7d` integrated into `int/A-3`. Ember 1.1 through 54ab785f2, resumed on Astra 6.3 High, final CLI and visual checks on Astra 6.3 Low. Commits 0ffa8cbca..caa68d921.
 Files changed against 27f9ec1ac in the batch, 42. Largest by lines changed were `attach.rs`, `attach/review.rs`, `attach/tests.rs`, `agent.rs` and `history.rs`.
 Steps 1 through 6 implemented. Plugin settlement now lives in `shell/plugins/{run,ghost}.rs`. The keymap and palette own the two run actions.
-Review each change stays the default. Only the person selects a mode, stored with the project conversation. Loading a project restores its choice before dispatch.
-A script parks its draft and rolls the open design back. A safe run commits that draft immediately under the current run ID. A proposal keeps it parked until the person accepts.
-File effects pause before the host runs them. Approval releases one call. The usual host and project permission checks still apply. An export following an unaccepted edit is refused.
-Keep ends the current run in memory. A new run in the same session gets a fresh ID. Undo stops at another author and leaves earlier work for review.
+Review each change stays the default. Only the person selects a mode, stored with the project conversation. Loading a project restores its choice before dispatch. A script parks its draft and rolls the open design back. A safe run commits that draft immediately under the current run ID. A proposal keeps it parked until the person accepts.
+File effects pause before the host runs them. Approval releases one call. The usual host and project permission checks still apply. An export following an unaccepted edit is refused. Keep ends the current run in memory. A new run in the same session gets a fresh ID. Undo stops at another author and leaves earlier work for review.
 
 ## Proof on PC seat-app1, offline
 - The inherited save and undo tests timed out after the mode reset. With bounded receives the baseline was 5 passed, 2 failed.
