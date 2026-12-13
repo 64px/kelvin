@@ -291,6 +291,29 @@ fn fly_by() -> String {
 }
 
 #[test]
+fn a_stale_foreign_fill_cannot_shortcut_the_from_to_path_during_tuning() {
+    let board = two_pads(12.0).replace("(gr_rect", r#"(net 2 "Z")
+        (zone (net "Z") (layer "F.Cu") (hatch edge 0.5)
+        (connect_pads (clearance 0.2)) (min_thickness 0.2) (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.3))
+        (polygon (pts (xy 99 101) (xy 113 101) (xy 113 103) (xy 99 103)))
+        (filled_polygon (layer "F.Cu") (pts (xy 99 101) (xy 113 101) (xy 113 103) (xy 99 103))))
+        (gr_rect"#);
+    let rules = r#"(version 1)
+        (rule "match" (constraint length (min 19mm) (max 21mm)) (condition "A.fromTo('R1-1','R2-1')"))"#;
+    let fixture = Fixture::new("from-to-stale-fill", &board, rules);
+    let net = fixture.board().find_net_by_name("N1").unwrap();
+    let points = [(100., 100.), (100., 104.), (104., 104.), (108., 104.), (112., 104.), (112., 100.)];
+    let mut laid: Vec<_> = points.windows(2).map(|p| straight(net, mm_point(p[0].0, p[0].1), mm_point(p[1].0, p[1].1), 200_000)).collect();
+    let path = ids(&laid);
+    laid.push(straight(net, mm_point(106., 104.), mm_point(106., 108.), 200_000));
+    let routed = applied(fixture.board(), &laid);
+    let sheet = Sheet { file: &fixture.file, project: fixture.project(), rules: fixture.engine.design().rules_source() };
+    let measured = sheet.lengths(&routed, net, &[window(19_000_000, 21_000_000)]).unwrap();
+    assert_eq!(measured[0].items, path);
+    assert!((19_400_000..=20_000_000).contains(&measured[0].length), "{}", measured[0].length);
+}
+
+#[test]
 fn each_from_to_window_of_a_net_is_met_on_its_own_segment() {
     let rules = "(version 1)\n(rule \"first\" (constraint length (min 17.5mm) (max 18.5mm)) (condition \"A.fromTo('R1-1','R2-1')\"))\n(rule \"second\" (constraint length (min 21.5mm) (max 22.5mm)) (condition \"A.fromTo('R2-1','R3-1')\"))\n";
     let fixture = Fixture::new("flyby", &fly_by(), rules);

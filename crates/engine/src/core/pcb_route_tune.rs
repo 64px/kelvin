@@ -160,6 +160,11 @@ impl Sheet<'_> {
 fn of_net(board: &Board, net: i32) -> Board {
     let mut own = board.clone();
     own.tracks.retain(|track| track.net() == net);
+    for zone in &mut own.zones {
+        if zone.net != net && !zone.is_rule_area {
+            zone.un_fill();
+        }
+    }
     own
 }
 
