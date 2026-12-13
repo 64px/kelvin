@@ -305,10 +305,12 @@ mod tests {
     #[test]
     #[ignore = "release: scratch projects from route-bench contract"]
     fn the_mcp_autoroute_contract_on_scratch_boards() {
-        let Some(path) = std::env::var_os("KELVIN_CONTRACT_BOARD") else { return };
-        let row = std::env::var("KELVIN_CONTRACT_ROW").unwrap();
+        let (path, row, report) = match std::env::var_os("KELVIN_CONTRACT_BOARD") {
+            Some(path) => (PathBuf::from(path), std::env::var("KELVIN_CONTRACT_ROW").unwrap(), Some(std::env::var_os("KELVIN_CONTRACT_REPORT").unwrap())),
+            None => (crossed_board("mcp-route-contract", 3), "crossed".to_owned(), None),
+        };
         against(&mut crate::session::Session::new(None), &crate::surface::tools(), |client| {
-            opened(client, &PathBuf::from(path));
+            opened(client, &path);
             let call = |client: &mut Client, args: Value| {
                 let (text, failed) = client.call("do", args);
                 assert!(!failed, "{text}");
@@ -354,8 +356,16 @@ mod tests {
             let code = format!("return kelvin.apply('board.autoroute_accept',{{run_id:'{run}',mode:'{mode}'}}).output[0]");
             let accept = call(client, json!({"code":code,"verify":"none","wait":90}));
             assert_eq!(field(&accept, "held:").as_deref(), Some("false"), "{accept}");
-            let data = json!({"identity":{"row":"contract","board":row},"contract":{"intent_bytes":intent.len(),"intent_full_bytes":full.len(),"status_running_bytes":(running>0).then_some(running),"terminal_bytes":reply.len(),"accept_bytes":accept.len(),"cancel_bytes":elapsed.map(|_|reply.len()),"cancel_ms":elapsed,"failed_pages_cover_all":got==Some(total)}});
-            println!("ROUTER_CONTRACT {data}");
+            let data = json!({
+                "identity": {"row":"contract", "board":row},
+                "contract": {
+                    "intent_bytes": intent.len(), "intent_full_bytes": full.len(),
+                    "status_running_bytes": (running > 0).then_some(running),
+                    "terminal_bytes": reply.len(), "accept_bytes": accept.len(),
+                    "cancel_bytes": elapsed.map(|_| reply.len()), "cancel_ms": elapsed,
+                    "failed_pages_cover_all": got == Some(total)
+                }
+            });
             assert_eq!(got, Some(total), "{pages}");
             assert!(
                 intent.len() <= 8192 && full.len() <= 32768 && running <= 2048 && reply.len() <= 16384 && accept.len() <= 2048,
@@ -363,6 +373,9 @@ mod tests {
             );
             if row == "onair" {
                 assert!(elapsed.is_some() && reply.len() <= 4096, "{data}");
+            }
+            if let Some(report) = &report {
+                serde_json::to_writer(std::fs::File::create_new(report).unwrap(), &data).unwrap();
             }
         });
     }
