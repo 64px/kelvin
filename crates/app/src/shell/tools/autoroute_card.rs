@@ -241,7 +241,7 @@ fn progress_view(s: &State, job: &Job) -> El {
     let count = counted.then_some((done as u64, total as u64));
     let fraction = counted.then_some(done as f32 / total as f32);
     let cancel: El = match job.stop() {
-        Stop::Run => icon_button(c, "autoroute-stop".into(), &glyphs::CLOSE, 24.0, false).help("Stop and keep the checked routes (Esc)").label("Stop").on_press(|s: &mut State| { stop_autoroute(s); }),
+        Stop::Run => button(&s.theme.kit, "autoroute-stop", "Stop", Weight::Secondary).help("Stop and keep the checked routes (Esc)").on_press(|s: &mut State| { stop_autoroute(s); }),
         Stop::Finish => button(&s.theme.kit, "autoroute-discard-run", "Discard", Weight::Secondary).help("Drop everything and return now (Esc)").on_press(|s: &mut State| { stop_autoroute(s); }),
         Stop::Discard => button_if(&s.theme.kit, "autoroute-discard-run", "Discard", Weight::Secondary, false).help("Drop everything and return now (Esc)"),
     };
