@@ -7,7 +7,7 @@ Anchors that moved: shell/hud.rs to shell/rail.rs, shell/mod.rs and shell/settin
 Ran: nothing, batch-built. Static checks only.
 Static evidence: git diff --check 07a1ee8b4 clean. rustfmt --edition 2024 --config skip_children=true --emit stdout parsed all 16 changed Rust files. All 36 Proof names occur in scene_table.rs.
 Ancestry: v02 was an ancestor at start. After it advanced through e60042545 to eb522931a the merge base was still 07a1ee8b4. No dependency merges.
-Tests added: the_grid_selected_on_the_rail_survives_edit_save_and_a_fresh_pcbnew_file_load pins window.grid.last_size in a real scratch pcbnew.json and 375000 nm after reload and Cancel. Seen failing: pending U-3.
+Tests added: the_grid_selected_on_the_rail_survives_edit_save_and_a_fresh_pcbnew_file_load pins window.grid.last_size in a real scratch pcbnew.json and 375000 nm after reload and Cancel. Seen failing and passing on restoration.
 Tests extended: the_written_file_is_kicads checks Modified, alternate undo and export. Existing grid tests check compact units and remapping.
 Pending U-3: run kelvin-app Preferences, rail and keymap editor tests. Mutate CURRENT and runtime grid reload separately, then the alternate comparison and export store separately. Restore and rerun after each as detailed in docs/progress/u4l/progress.md.
 Pending gates: check --workspace --all-targets, xtask theme-check and xtask scenes. Record counts in the progress file.
@@ -26,4 +26,4 @@ Integration: retain 0f7021a56 U2d scrolling and Save footer, U2a paths, f1ce6bbe
 O-L: reviewed staged and unstaged mod, pages, view and maintenance diffs. Keep Connect agents in body(s,p,layer), its scan, First run, hints, ledger and maintenance actions. Keep all page indices stable.
 Deviations from the package: the PCM check means installed. No separate enable flag exists. Disable applies on Save until reload for a matched registered plugin. Unregistered failures have details only. Symbol keeps its schematic link and independent KiCad theme choices.
 Unsure about: verify overlay placement and keyboard focus at 960 × 640, shared board preview for drawing sheet and Gerber, and live simulator plot background support. The preference persists but the simulator has no apparent reader.
-Lead's verdict: pending U-3.
+Lead's verdict: pending renders and final gates. Both grid and both hotkey mutations failed as expected. Restored checks passed. The horizontal pitch fixture still needs a rerun in displayed units. [Proof](../../../progress/release-U-3.md).

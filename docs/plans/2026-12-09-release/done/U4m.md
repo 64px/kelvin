@@ -27,4 +27,4 @@ Check IDF pairs, format suffix changes, overwrite consent, scale output, relativ
 Deviations from the package: static lane only by assignment. U2a provides chrome::scrolled and U3c provides explain and form_names::choice.
 Unsure about: small-window clipping, select overlays and BOM failure details. Keep U2a path controls with U4m validation. Keep U3c engine errors and option_row with U4m Messages and job filtering.
 Verify U-2 fixed Browse on empty job file lists and query extension order. Check Custom after reload because the engine writes JobSettings as basic.
-Lead's verdict: pending U-3 batch.
+Lead's verdict: pending renders and final gates. The old BOM assertion failed on its trailing newline. Four BOM tests passed with the shared patch, including generator failure and clearing the error. Release-only exports remain open. [Proof](../../../progress/release-U-3.md).

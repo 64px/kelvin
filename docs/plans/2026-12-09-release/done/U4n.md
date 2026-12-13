@@ -10,7 +10,7 @@ Ran: rustfmt --edition 2024 --config skip_children=true --emit stdout → "10 Ru
 Ran: node new Function on index.js → "Panelizer JS syntax OK"
 Ran: python3 -B tomllib and git show comparisons → "Panelizer: unchanged permissions and original params, blank output default, only JS delta is output forwarding"
 Ran: python3 -B scene and presenter lookup → 13/13 registered, "U3c: referenced presenter symbols present"
-Tests added: none named. No mutations run. Pending workspace all-targets, theme-check, scenes and focused kelvin-app and kelvin-plugins tests in docs/progress/u4n.md.
+Tests added: a_pending_folder_choice_cannot_change_the_next_project at c954ff153. The PC-only panel fixture also checks output safety.
 Scenes rendered and judged: none. U-3 compares all 13 before and after. First 12 need 1440×900 light, 960×640 and dark.
 1–5 plugin-panel-written, plugin-fab-written, plugin-fab-written-dark, assembly, assembly-dark
 6–8 python-console, database-settings, database-settings-unreachable
@@ -19,4 +19,4 @@ Deviations from the package: approved builtin/panelizer/{kelvin-plugin.toml,inde
 Integration: U3c 5bf2becb1 supplies shell::explain. Keep U4n's write card before U3c's generic error, U3c trust refusal, U2a filename cuts and U4n database forms with one details field.
 Integration: U2g 0f7021a56 supplies remote progress, cancellation, scrolled list and console edge fade. Neither pending dependency merged here.
 Unsure about: small dock height with Details open and provider scrolling during sign-in. Force read-only fixtures to see failures. Check blank and nested Panelizer output, refusal outside the project, escaping links, both source boards and existing file protection.
-Lead's verdict: pending U-3.
+Lead's verdict: pending renders and final gates. The stale picker mutation wrote a path into the next project. Restoring the guard passed. Two panel runs passed 5/5 each, including project and rules siblings, source boards, traversal, links and mark collisions. [Proof](../../../progress/release-U-3.md).

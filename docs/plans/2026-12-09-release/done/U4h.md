@@ -8,7 +8,7 @@ Ran: git diff --check, git diff --cached --check → clean.
 Ran: git diff --name-only -- '*.rs' | xargs rustfmt --edition 2024 --config skip_children=true --emit stdout >/dev/null → "8 files parsed".
 Ran: inline Python source comparison with 3f05ae342 → "2 viewport rows, 2 chords, 0 / 5 source checks" then "1 viewport rows, 2 chords, 5 / 5 source checks". Checked the grid mark, pinned footer, path and format label too.
 Ran: source inventory → "12/12 scene registrations", "2/2 menu display paths use chrome::ellipsis", "8 files match spacing budgets". No build, tests or gates run here.
-Tests added: none named. Extended the_lock_keeps_the_aspect_ratio_and_a_change_of_units_keeps_the_size for the scale warning and integer DPI round trip. Seen failing: no. Batch mutation: suppress the warning or restore three decimal places.
+Tests added: none named. Extended the_lock_keeps_the_aspect_ratio_and_a_change_of_units_keeps_the_size for the scale warning and integer DPI round trip. Seen failing with the warning suppressed and passing on restoration.
 Existing batch tests: the_pixel_size_follows_the_units_as_in_kicad, a_saved_picture_is_a_png_or_a_jpeg_by_its_extension_gets_png_when_it_has_none_and_a_failed_write_says_so, model_layers_refresh_fast_and_keep_a_follow_preset.
 Existing batch tests: no_two_rows_of_one_view_share_a_key, every_command_and_handled_action_is_reachable, each_entry_of_the_gerber_viewer_runs_a_command_and_the_inert_entries_are_common_actions_of_other_streams.
 Scenes rendered and judged: none by this lane. Archived inputs in ~/kelvin-build/u3-before/u4h/ listed in docs/progress/u4h.md. c-3d-export.png shows loading. pic-3d-palette.png predates the duplicate.
@@ -17,4 +17,4 @@ U-3 scenes at 1440 × 900 light, 960 × 640 and dark, grade A pending:
 3d-export, 3d-export-dialog, 3d-palette, 3d-menu, gerber-menu.
 Deviations from the package: minimal shared hooks in shell/keymap.rs and shell/palette.rs for the two shortcuts and the grid check. viewer3d/mod.rs exposes the grid mapping to the shell. No change to the separate STEP export.
 Unsure about: verify the expanded dock at 960 × 640, long paths, the folder picker, overwrite cancellation and both keycaps. Integrate U-2 before building for chrome::cut and chrome::scrolled. Overlap notes in docs/progress/u4h.md.
-Lead's verdict: pending U-3 batch.
+Lead's verdict: pending renders and final gates. Removing the aspect warning failed the export guard. Restoration passed. Root retains both 3D repeat failures. [Proof](../../../progress/release-U-3.md).
