@@ -16,6 +16,19 @@ This record covers the candidate in kelvin-wt/base. The package records give the
 
 The saved PIC board has one open connection on /VPP/MCLR. A candidate cut the ground zone. KiCad identified the two remaining bottom-layer components. The rejected candidate is absent from the saved board. The evidence does not establish which part of it caused the cut.
 
+## Joined local repairs
+
+The Windows run on 7dea4cb04 includes 99b48da4e. Eight engine tests passed, including exact Undo. The harness moved U5 on PIC and U1 on Sonde with manufacturing cleanup off. Both saved files and result hashes matched on each pair of runs. Independent KiCad reported zero errors and zero remaining opens in all eight runs. No protected copper changed. None of the four repairs introduced an acute junction.
+
+| Case | Edits / original items | Score | Shared debug time, seconds |
+| --- | ---: | ---: | --- |
+| PIC 0.5 mm | 16/376 | 95.74% | 3.87, 5.32 |
+| PIC 2 mm | 22/376 | 94.15% | 3.59, 5.13 |
+| Sonde 0.5 mm | 10/211 | 95.26% | 1.62, 2.32 |
+| Sonde 2 mm | 75/211 | 64.45% | 2.12, 2.66 |
+
+S10b counts removals, modifications and additions. The Sonde 2 mm case removed 28, changed one and added 46. Both 2 mm moves missed 95%. See pc-repair-authority.log and route/repair-7dea4cb04.jsonl. The local move tests and the whole-board PIC routing test start from different copper.
+
 ## Integration decisions
 
 The Byte0 stage B target is exactly six of nine. A decimal threshold of 0.667 requires seven. I approved the change to 0.6666666666666666 to match the package. No previous passing result was reset.
