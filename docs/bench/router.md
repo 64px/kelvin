@@ -1,18 +1,20 @@
 # The router benchmark
 
-`cargo xtask route-bench` runs Kelvin's autorouter on real boards from nothing, on chosen nets, on small fixture boards, and with a stop or a moved part. KiCad's own design rule check judges the result. Every run writes one JSON record.
+`cargo xtask route-bench` runs Kelvin's autorouter on real boards from nothing, on chosen nets, on small fixture boards, and with a stop or a moved part. KiCad's own design rule check judges the result. Each row writes one JSON record per repeat.
 
 ## Running it
 
 | Command | What it runs |
 | --- | --- |
-| `route-bench whole` | whole boards, the `small` set unless you name `--set small|medium|large|xl|stop|nudge` (repeatable) |
+| `route-bench whole` | defaults to `small`. Pass `--set NAME` once per set. Choose from `small`, `medium`, `large`, `xl`, `stop` and `nudge` |
 | `route-bench partial` | chosen nets on `vme-wren` and `jetson-agx-thor` |
 | `route-bench synthetic` | the six fixture boards in `xtask/fixtures/router/` |
-| `route-bench check --stage A|B --from RUN.jsonl` | marks every ledger row green, red or n/a |
-| `route-bench record --stage A|B --from RUN.jsonl` | raises `last_green` for the rows that are green now |
+| `route-bench check --stage B --from RUN.jsonl` | marks every ledger row green, red or n/a |
+| `route-bench record --stage B --from RUN.jsonl` | raises `last_green` for the rows that are green now |
 | `route-bench check-ledger --base REV` | fails when `router-targets.tsv` loosens a target against `REV` |
 | `route-bench compare A.jsonl B.jsonl` | per row: completion, vias, length ratio, seconds, errors added |
+
+Use `--stage A` to check or record stage A.
 
 Options of the three run commands: `--row NAME` (one row of the table in `xtask/src/router_bench/rows.rs`), `--board SUBSTRING`, `--repeat N`, `--timeout SECONDS`, `--args JSON` (merged over the row's router arguments), `--cancel-after S`, `--discard-after S`, `--determinism` (at least two fresh runs, compared), `--threads N` (with `--determinism`, the second run uses N threads), `--keep DIR` (keeps the routed and the designer's board), `--out-dir DIR`, `--no-kicad-drc`, `--require-release`.
 
@@ -26,15 +28,15 @@ Each row runs in a child process. A run that passes its time limit is cancelled,
 
 ## Running the suite
 
-The whole suite does not run at every merge. It runs three times in a release (the execution plan, section 6): once as the baseline on the untouched tree, in lanes only for the rows a package claims, and once at the sign-off of stage A and once at stage B. A regression found at a sign-off is traced with `route-bench compare` between the kept records.
+Run the full suite at baseline, stage A sign-off and stage B sign-off. Between these runs, each lane measures only the rows its package claims. A regression found at a sign-off is traced with `route-bench compare` between the kept records.
 
 | Run | Who and when | Machine and build | Command shape | It decides |
 | --- | --- | --- | --- | --- |
 | Baseline | the lead, once at the start | the Windows PC, `perf` build, clean tree | `whole` on small and medium with `--repeat 3`, large with `--repeat 1`, `xl` once in the background | the "today" column every later column is read against |
-| Lane run | the lane, before it reports its package done | the PC seat (`seat-router`); debug build for tests, release only for timing rows the package names, and those are indicative | `cargo test -p xtask router_`; `route-bench whole|partial|synthetic` restricted with `--row` or `--board` to the claimed rows; `--determinism` where the package names it | no red claimed row that was green, determinism of `ecc83` and `sonde`, the package's unit tests |
-| Sign-off run | the orchestrator, once per stage on the stage's last merge, with the owner for the human part | the authoritative machine (below), `perf` build, clean tree, quiet machine, `--require-release` | all sets including `large` and `xl`, `--repeat 3`, cross-machine determinism, `router-vs-freerouting`, `router-review-pack --stage A|B`, then human judgement | the whole ledger for the stage, the head-to-head table, the blind review |
+| Lane run | the lane, before it reports its package done | the PC seat (`seat-router`); debug build for tests, release only for timing rows the package names, and those are indicative | `cargo test -p xtask router_`; `whole`, `partial` or `synthetic` restricted with `--row` or `--board` to the claimed rows; `--determinism` where the package names it | no red claimed row that was green, determinism of `ecc83` and `sonde`, the package's unit tests |
+| Sign-off run | the orchestrator, once per stage on the stage's last merge, with the owner for the human part | the authoritative machine (below), `perf` build, clean tree, quiet machine, `--require-release` | all sets including `large` and `xl`, `--repeat 3`, cross-machine determinism, `router-vs-freerouting`, `router-review-pack` for the stage, then human judgement | the whole ledger for the stage, the head-to-head table, the blind review |
 
-Row timeouts are 900 s, and 3,600 s on the `xl` set. No measured total for a full run exists on this page yet (2026-12-10): the baseline run prints the first one, with its date and machine, and the estimates that stood here before are not quoted as results.
+Each row has a 900 s time limit. The `xl` rows have 3,600 s. A timed-out row can still have a checked partial result. An absent `kicad.open_after` means there is no measured completion.
 
 ### Which machine
 
@@ -90,7 +92,7 @@ A partial run deletes only the tracks and vias of its nets. A nudge run moves on
 | `input` | board counts; the designer's tracks, vias, length and KiCad DRC counts; `open_before` (KiCad); `connections` (Kelvin, with skipped ones) |
 | `kelvin` | the router's own report, as it is |
 | `failures_by_reason` | failure texts with numbers, pads and net names replaced, counted |
-| `kicad` | `open_after`; errors and warnings by type; `added_vs_designer`; `errors_added` (error types over the stripped board); `drc_new` (all types over the stripped board) |
+| `kicad` | `open_after`; errors and warnings by type; `added_vs_designer`; `errors_added` (sum of increases in error counts by type over the stripped board), `drc_new` (same calculation with errors and warnings combined) |
 | `completion` | `1 - open_after / open_before`, KiCad's counts; 1 when nothing was open |
 | `completion_kelvin` | `routed / connections`, the router's claim |
 | `overclaim`, `underclaim` | the router's `routed` minus what KiCad saw close; a run with `overclaim` over 0 fails every ledger row |
@@ -108,6 +110,18 @@ A partial run deletes only the tracks and vias of its nets. A nudge run moves on
 
 `xtask/checks/router-targets.tsv` holds one line per row and metric: today's value, the stage A and stage B targets, the designer's value, the last green value with its machine, and `stage_c` targets that nothing checks. `check --stage B` uses the stage B value, or the stage A value where B has none. It fails when a row with a `last_green` is red, when any row is overclaimed, and, with `--close`, when any row of the stage is red or not measured. `record` only ratchets forward. A speed row (`seconds`, `lay_ms_per_conn`, `first_copper_s`, `cancel_latency_ms`, `repair_s`) measured on a loaded machine is printed as `indicative` and is never red, but `--close` fails on it; a record without a `quiet` field counts as loaded. `route-bench check-ledger --base REV` prints every changed target, stage, `op` and removed row against `REV`, and exits non-zero when a bound moved the easy way, a row moved from `stage_b` to `stage_c`, a row was removed, or a `last_green` fell. A tightening, a new row, and a `last_green` raise pass.
 
+## Compare the records
+
+The [baseline](../release/router-bench-baseline.jsonl) contains 39 records from the Windows x86-64 test PC with 32 logical CPUs, 64 GB of RAM and KiCad 10.0.8. The optimised build used `bc401fa48` for the whole-board, stop and nudge rows and `f465bd633` for the three partial rows. Other builds shared the PC, so use these times only for diagnosis.
+
+Keep the stage B sign-off as `docs/release/router-bench-0.2.0.jsonl`. Compare it with the baseline from the repository root.
+
+```sh
+cargo xtask route-bench compare docs/release/router-bench-baseline.jsonl docs/release/router-bench-0.2.0.jsonl
+```
+
+The comparison groups records by `identity.row`. Check the input scope and arguments before comparing medians. Use `check` to enforce targets. The comparison only prints differences. For a Freerouting comparison, export the same stripped board as DSN, import the routed SES into a copy, refill zones and run the same KiCad checks. Keep the two routers’ records separate.
+
 ## Which numbers count
 
-Numbers from a debug build, a dirty tree or a run with `overclaim` are not published. Times are only meaningful from a quiet machine (`identity.quiet`); `check` prints the speed rows of a loaded record as `indicative`, never red. The kept records say their hardware in `identity.machine`, and published numbers come from the Windows PC `perf` build (see "Running the suite").
+Numbers from a debug build, a dirty tree or a run with `overclaim` are not published. Times are only meaningful from a quiet machine (`identity.quiet`); `check` prints the speed rows of a loaded record as `indicative`, never red. Check `identity.machine` before publishing figures from the Windows PC `perf` build.
