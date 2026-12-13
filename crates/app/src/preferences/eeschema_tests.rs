@@ -173,7 +173,8 @@ fn the_editing_options_of_the_schematic_editor_reach_the_written_eeschema_file()
     flips(&mut s, "Mouse drag performs Drag (G) operation", "input.drag_is_move", false);
     flips(&mut s, "Automatically start wires on unconnected pins", "drawing.auto_start_wires", true);
     flips(&mut s, "Allow unconstrained pin swaps", "input.allow_unconstrained_pin_swaps", true);
-    typed(&mut s, "Horizontal pitch", "150");
+    assert_eq!(s.preferences.as_ref().unwrap().units_of(File::Eeschema).short_name(), "mm");
+    typed(&mut s, "Horizontal pitch", "3.81");
     typed(&mut s, "Label increment", "3");
     let directory = crate::test_ref::scratch("editing-options");
     assert!(s.preferences.as_mut().unwrap().eeschema.save_to_file(Some(&directory), true));
@@ -184,7 +185,7 @@ fn the_editing_options_of_the_schematic_editor_reach_the_written_eeschema_file()
     assert_eq!(written["input"]["drag_is_move"], true);
     assert_eq!(written["drawing"]["auto_start_wires"], false, "the box starts on, so the flip turns it off");
     assert_eq!(written["input"]["allow_unconstrained_pin_swaps"], true);
-    assert_eq!(written["drawing"]["default_repeat_offset_x"], 150);
+    assert_eq!(written["drawing"]["default_repeat_offset_x"], 150, "3.81 mm is stored as 150 mils");
     assert_eq!(written["drawing"]["repeat_label_increment"], 3);
     let _ = std::fs::remove_dir_all(&directory);
 }
