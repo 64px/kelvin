@@ -15,7 +15,7 @@ use crate::router::router_tool::{LayerEvent, RouterTool};
 
 use super::pcb_route_auto::{Connection, Layers, Plan, Worlds, PAD_ERROR};
 use super::pcb_route_field::{self as field, OwnEnds, Waypoint};
-use super::pcb_route_limits::{ViaBan, written};
+use super::pcb_route_limits::{Crossing, ViaBan, apart, written};
 use super::pcb_route_plan::end_name;
 
 pub(super) const STOPPED: &str = "stopped";
@@ -308,7 +308,7 @@ fn field_attempt(worlds: &mut Worlds, board: &Board, connection: &Connection, la
     first
 }
 
-pub(super) fn change_side(worlds: &mut Worlds, board: &Board, plan: &Plan, index: usize, crossing: (i32, PcbLayerId), stats: &mut FieldStats, reason: String) -> Result<Vec<BoardChange>, String> {
+pub(super) fn change_side(worlds: &mut Worlds, board: &Board, plan: &Plan, index: usize, crossing: Crossing, stats: &mut FieldStats, reason: String) -> Result<Vec<BoardChange>, String> {
     let mut layers = plan.layers_for[index].clone();
     let sides = layers.source.clone();
     let neck = stats.neck.take();
@@ -328,7 +328,7 @@ pub(super) fn change_side(worlds: &mut Worlds, board: &Board, plan: &Plan, index
     Err(format!("{reason}; neither single-via direction worked at the original width"))
 }
 
-fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers: &Layers, route_layers: Vec<PcbLayerId>, plan: &Plan, stats: &mut FieldStats, crossing: Option<(i32, PcbLayerId)>) -> Result<Vec<BoardChange>, String> {
+fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers: &Layers, route_layers: Vec<PcbLayerId>, plan: &Plan, stats: &mut FieldStats, crossing: Option<Crossing>) -> Result<Vec<BoardChange>, String> {
     let Some(&first) = layers.source.iter().find(|layer| route_layers.contains(layer)) else { return Err("the start pad is on no signal layer".to_string()) };
     let tool = &mut worlds.tool;
     tool.reset_sizes();
@@ -352,7 +352,7 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
     stats.attempt_width = class_width;
     stats.widened |= class_width > base_width;
     let floor = intent.map_or(board_min, |i| i.width(board_min)).max(board_min);
-    let crossing_width = crossing.map(|(width, _)| width);
+    let crossing_width = crossing.map(|c| c.width);
     let narrow = if crossing_width.is_some() { None } else { exit_width(&mut worlds.tool, connection, layers, &route_layers, class_width, floor.max(class_width / 2)) };
     let width = crossing_width.or(narrow.map(|(width, _)| width)).unwrap_or(class_width);
     let sizes = ((width, diameter, drill) != at_source).then_some((width, diameter, drill));
@@ -365,9 +365,12 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
     let source_pad = source_pad.filter(|pad| pad.hit_test(connection.from, 0, PAD_ERROR));
     let target_pad = target_pad.filter(|pad| pad.hit_test(connection.to, 0, PAD_ERROR));
     let ban = ViaBan::of(board, &worlds.kept, diameter, drill, worlds.tool.hole_to_hole_min());
-    let cut_end = crossing.map(|(_, side)| if first == side { connection.from } else { connection.to });
-    let reach = super::pcb_route_limits::apart(connection.from, connection.to) / 2.0;
-    let no_via = |at: V2| cut_end.is_some_and(|end| super::pcb_route_limits::apart(end, at) > reach) || !ban.clear(at) || pads.iter().any(|&(pad, reach)| (at.x - pad.pos.x).abs() <= reach && (at.y - pad.pos.y).abs() <= reach && pad.hit_test(at, diameter / 2, PAD_ERROR));
+    let cut_end = crossing.map(|c| {
+        let end = if first == c.side { connection.from } else { connection.to };
+        let reach = apart(connection.from, connection.to) / if c.short { 3.0 } else { 2.0 };
+        (end, reach)
+    });
+    let no_via = |at: V2| cut_end.is_some_and(|(end, reach)| apart(end, at) > reach) || !ban.clear(at) || pads.iter().any(|&(pad, reach)| (at.x - pad.pos.x).abs() <= reach && (at.y - pad.pos.y).abs() <= reach && pad.hit_test(at, diameter / 2, PAD_ERROR));
     let on_source = |at: V2| source_pad.is_some_and(|pad| pad.hit_test(at, 0, PAD_ERROR));
     let on_target = |at: V2| target_pad.is_some_and(|pad| pad.hit_test(at, 0, PAD_ERROR));
     let by_the_end = |at: V2| on_target(at) || i64::from(at.x - connection.to.x).abs().max(i64::from(at.y - connection.to.y).abs()) < END_TRIM;

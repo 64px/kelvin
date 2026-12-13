@@ -37,7 +37,7 @@ use super::design::RulesText;
 use super::job::{Job, Stop};
 use super::pcb_route::RouterInputs;
 use super::pcb_route_auto::{Entry, Plan};
-use super::pcb_route_limits::{apply_to_board, written};
+use super::pcb_route_limits::{apart, apply_to_board, written};
 
 const PAIRED: [DrcCode; 2] = [DrcCode::DiffPairGapOutOfRange, DrcCode::DiffPairUncoupledLengthTooLong];
 pub(super) const PLACEMENT: [DrcCode; 9] = [
@@ -146,8 +146,17 @@ fn cut_remedy(plan: &Plan, board: &Board, entry: &Entry, net: i32) -> Remedy {
     let connection = &plan.connections[*index];
     if layers.vias && layers.source.len() == 2 && connection.net != net
         && [connection.source, connection.target].into_iter().all(|end| matches!(board.item(end), Item::Pad(pad) if pad.attribute == PadAttrib::Pth))
-        && entry.changes.iter().all(|change| matches!(change, BoardChange::Add { item: BoardTrack::Track(t), .. } if t.net == connection.net))
+        && entry.changes.iter().all(|change| matches!(change, BoardChange::Add { item, .. } if item.net() == connection.net))
     {
+        if let Some(via) = entry.changes.iter().filter_map(written).find_map(|item| match item {
+            BoardTrack::Via(v) => Some(v.pos),
+            _ => None,
+        }) {
+            let reach = apart(connection.from, connection.to) / 3.0;
+            if apart(via, connection.from).min(apart(via, connection.to)) <= reach {
+                return Remedy::Elsewhere;
+            }
+        }
         return Remedy::ChangeSide;
     }
     Remedy::Elsewhere

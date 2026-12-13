@@ -658,6 +658,15 @@ fn plated_ends_can_change_side_between_a_ground_strip_and_a_front_barrier() {
     let direct = clear.apply_batch(&[call("board.autoroute", json!({"nets":["A"]}))]).unwrap().output.remove(0);
     assert_eq!(direct["routed"], 1, "{direct}");
     assert!(clear.design().pcb().tracks.iter().all(|item| matches!(item, BoardTrack::Track(t) if t.layer == F_CU && t.width == 635_000)), "{direct}");
+    let strip = items.replace("(xy 100 100) (xy 120 100) (xy 120 105) (xy 100 105)", "(xy 100 107.4) (xy 120 107.4) (xy 120 109.4) (xy 100 109.4)")
+        .replace(" 112)", " 113.5)").replace(" 111)", " 112.5)")
+        .replace("(at 103 102)", "(at 103 108.4)").replace("(at 117 102)", "(at 117 108.4)");
+    let (mut tight, tight_file) = on_disk("zone-short-leg", &strip, "", project);
+    let rerouted = tight.apply_batch(&[call("board.autoroute", json!({"nets":["A"],"timing":true}))]).unwrap().output.remove(0);
+    assert_eq!(rerouted["timing"]["verify"]["repair_candidates_by_net"]["GND"]["mixed"], 1, "{rerouted}");
+    assert_eq!(rerouted["routed"], 1, "{rerouted}");
+    tight.save().unwrap();
+    assert_eq!(super::route_critic_tests::drc(&tight_file).get("UnconnectedItems"), None);
     let (mut engine, file) = on_disk("zone-change-side", &items, "", project);
     let report = engine.apply_batch(&[call("board.autoroute", json!({"nets":["A"],"timing":true}))]).unwrap().output.remove(0);
     assert_eq!(report["timing"]["verify"]["repair_candidates_by_net"]["GND"]["same_layer_track"], 1, "{report}");
