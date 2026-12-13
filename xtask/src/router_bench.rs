@@ -414,17 +414,18 @@ fn ledger_command(command: &str, rest: &[&str]) -> Result<bool, String> {
             println!("{state}\t{}\t{}\t{}{}", verdict.row_id, verdict.measured.map_or_else(|| "-".to_string(), |v| v.to_string()), verdict.target, if verdict.was_green && verdict.state == State::Red { "\tREGRESSED" } else { "" });
         }
     }
-    for row in &report.overclaimed {
-        println!("overclaim: {row} claims connections that KiCad still counts as open");
-    }
-    for row in &report.changed_copper {
-        println!("copper mismatch: {row} changed protected copper or wrote a different subset");
+    for (row, reasons) in &report.blockers {
+        println!("blocked {row}: {}", reasons.join(", "));
     }
     if command == "record" {
+        if report.fails(close) {
+            println!("record refused, targets unchanged");
+            return Ok(false);
+        }
         let raised = ledger.record(&runs, stage);
         fs::write(&file, ledger.format()).map_err(|e| format!("write {}: {e}", file.display()))?;
         println!("record: {raised} last_green values raised in {}", file.display());
-        return Ok(report.overclaimed.is_empty() && report.changed_copper.is_empty());
+        return Ok(true);
     }
     let count = |state| report.verdicts.iter().filter(|v| v.state == state).count();
     println!("check: {} green, {} red, {} n/a, {} indicative", count(State::Green), count(State::Red), count(State::NotMeasured), count(State::Indicative));

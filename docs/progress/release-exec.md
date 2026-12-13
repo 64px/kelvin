@@ -2,13 +2,17 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-13 04:00 UTC · Router gate
+
+The Windows reproduction caught six ways a failed run could change the stored targets. All six now fail both commands without changing the target copy. A clean control still records improvements. All 19 router harness tests and 11 scans passed. No ledger target loosened. See done/R1-gate.md. The 145 merged records still exclude outstanding routing work.
+
 ## 2026-12-13 03:57 UTC · Combined router tests
 
 145 of 165 on v02 at ac20ca6fb. Keep the router work in base through fad90a7f7 separate until the remaining checks pass. R-1 is measuring repairs and implementing S11b. R-2 is working on the spacing failure. Consult their inbox records before taking a seat.
 
 The combined Windows engine run passed 250 tests with 24 ignored. A separate window test matched all 200 full-board comparisons. Fifty additional OnAir checks took 468.05 ms at p95 including setup. The 100 ms goal remains open. This was a debug build with two other seats active. The window command refused to overwrite existing evidence. The harness passed 18 tests. See studio/pc-window-live.log and studio/pc-window-proof.log.
 
-Both diagnostic tests passed on Windows snapshot 9493d28c5. All 14 open connections on three boards had explanations and the synthetic width fix worked. See studio/pc-partial-check.log. The ledger check still needs a regression for a new DRC error outside the target rows. Keep the isolated stamp and length experiments out of the release.
+Both diagnostic tests passed on Windows snapshot 9493d28c5. All 14 open connections on three boards had explanations and the synthetic width fix worked. See studio/pc-partial-check.log. Workspace check passed and the offline guard recorded zero attempts. Keep the isolated stamp and length experiments out of the release.
 
 ## 2026-12-13 03:39 UTC · Router integration held
 

@@ -79,13 +79,12 @@ pub(super) struct Verdict {
 
 pub(super) struct Report {
     pub verdicts: Vec<Verdict>,
-    pub overclaimed: Vec<String>,
-    pub changed_copper: Vec<String>,
+    pub blockers: BTreeMap<String, Vec<&'static str>>,
 }
 
 impl Report {
     pub(super) fn fails(&self, close: bool) -> bool {
-        !self.overclaimed.is_empty() || !self.changed_copper.is_empty() || self.verdicts.iter().any(|v| (v.state == State::Red && v.was_green) || (close && matches!(v.state, State::Red | State::NotMeasured | State::Indicative)))
+        !self.blockers.is_empty() || self.verdicts.iter().any(|v| (v.state == State::Red && v.was_green) || (close && matches!(v.state, State::Red | State::NotMeasured | State::Indicative)))
     }
 }
 
@@ -176,15 +175,32 @@ impl Ledger {
     }
 
     pub(super) fn check(&self, runs: &[Value], stage: Stage) -> Report {
-        let overclaimed: BTreeMap<&str, ()> = runs.iter().filter(|run| run["overclaim"].as_u64().is_some_and(|n| n > 0)).filter_map(|run| Some((run["identity"]["row"].as_str()?, ()))).collect();
-        let changed_copper: std::collections::BTreeSet<_> = runs.iter().filter_map(|run| {
+        let mut blockers = BTreeMap::<String, Vec<_>>::new();
+        for run in runs {
+            let row = run["identity"]["row"].as_str().or_else(|| run["board"].as_str()).unwrap_or("unknown");
             let args = &run["identity"]["args"];
             let repair = args["moved"].as_array().is_some_and(|names| !names.is_empty());
             let unlocked = repair || args["shove"] == true || ["unlock_nets", "unlock_regions_mm"].iter().any(|key| args[*key].as_array().is_some_and(|items| !items.is_empty()));
-            let changed = |name: &str| run["existing"][name].as_u64().is_some_and(|count| count > 0);
-            let failed = (repair && run["kelvin"]["repair"]["protected_changed"] != 0) || (!unlocked && changed("existing_changed")) || changed("existing_copper_changed") || changed("rerun_changes_kept") || run["existing"]["partial_equals_manual"] == false;
-            run["identity"]["row"].as_str().filter(|_| failed)
-        }).collect();
+            let positive = |count: &Value| count.as_u64().is_some_and(|n| n > 0);
+            let changed = |name: &str| positive(&run["existing"][name]);
+            let copper = (repair && run["kelvin"]["repair"]["protected_changed"] != 0) || (!unlocked && changed("existing_changed")) || changed("existing_copper_changed") || changed("rerun_changes_kept") || run["existing"]["partial_equals_manual"] == false;
+            for (failed, reason) in [
+                (!run["error"].is_null(), "run failed"),
+                (positive(&run["overclaim"]), "overclaim"),
+                (copper, "copper mismatch"),
+                (positive(&run["kicad"]["drc_new"]), "new KiCad DRC errors"),
+                (positive(&run["stop"]["kept_drc_new"]), "new KiCad DRC errors after Stop"),
+                (matches!(row, "ecc83" | "sonde" | "pic" | "pic_programmer") && run["repeat"]["deterministic"] == false, "different repeat results"),
+                (positive(&run["intent"]["false_hard"]) || positive(&run["false_hard"]), "false hard intent"),
+            ] {
+                if failed {
+                    let reasons = blockers.entry(row.to_owned()).or_default();
+                    if !reasons.contains(&reason) {
+                        reasons.push(reason);
+                    }
+                }
+            }
+        }
         let verdicts = self
             .lines()
             .filter_map(|line| {
@@ -196,7 +212,7 @@ impl Ledger {
                 let quiet = runs.iter().filter(|run| matches_row(run,row)).all(|run| run["identity"]["quiet"].as_bool() == Some(true));
                 let invalid = runs.iter().filter(|run| matches_row(run, row)).any(|run| {
                     let name = run["identity"]["row"].as_str().unwrap_or_default();
-                    overclaimed.contains_key(name) || changed_copper.contains(name)
+                    blockers.contains_key(name)
                 });
                 let state = if invalid {
                     State::Red
@@ -214,11 +230,14 @@ impl Ledger {
                 Some(Verdict { row_id: line.cells[0].clone(), state, measured, target: format!("{} {target}", line.cells[2]), was_green: filled(&line.cells[7]).is_some() })
             })
             .collect();
-        Report { verdicts, changed_copper: changed_copper.into_iter().map(str::to_owned).collect(), overclaimed: overclaimed.keys().map(|row| row.to_string()).collect() }
+        Report { verdicts, blockers }
     }
 
     pub(super) fn record(&mut self, runs: &[Value], stage: Stage) -> usize {
         let report = self.check(runs, stage);
+        if report.fails(false) {
+            return 0;
+        }
         let green: BTreeMap<&str, f64> = report.verdicts.iter().filter(|v| v.state == State::Green).filter_map(|v| Some((v.row_id.as_str(), v.measured?))).collect();
         let mut raised = 0;
         for line in self.text.iter_mut().filter_map(|line| line.as_mut().ok()) {
@@ -341,6 +360,27 @@ sonde.completion\tcompletion\t>=\t0.958\t0.958\t1.0\t-\t-\t-\t-\n";
         let share = report.verdicts.iter().find(|v| v.row_id == "sonde.hv_share").unwrap();
         assert_eq!(share.state, State::NotCalibrated);
         assert!(!report.fails(false) && !report.fails(true), "seconds and completion are green");
+    }
+
+    #[test]
+    fn a_bad_repeat_blocks_the_batch_before_any_last_green_changes() {
+        for bad in [
+            json!({"identity":{"row":"unlisted"}, "kicad":{"drc_new":1}}),
+            json!({"identity":{"row":"unlisted"}, "stop":{"kept_drc_new":1}}),
+            json!({"identity":{"row":"pic"}, "repeat":{"deterministic":false}}),
+            json!({"identity":{"row":"ecc83"}, "error":"failed to save"}),
+            json!({"board":"vme", "false_hard":1}),
+            json!({"identity":{"row":"unlisted"}, "intent":{"false_hard":1}}),
+            json!({"identity":{"row":"unlisted"}, "overclaim":1}),
+            json!({"identity":{"row":"unlisted"}, "existing":{"existing_copper_changed":1}}),
+        ] {
+            let mut ledger = Ledger::parse(TSV).unwrap();
+            let before = ledger.format();
+            let runs = [run(1.0, 1.0, 0), bad, run(1.0, 1.0, 0)];
+            assert!(ledger.check(&runs, Stage::A).fails(false), "{:?}", runs[1]);
+            assert_eq!(ledger.record(&runs, Stage::A), 0);
+            assert_eq!(ledger.format(), before);
+        }
     }
 
     #[test]
