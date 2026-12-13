@@ -25,3 +25,5 @@ Step 3's condition is false after step 2. Step 4 requires a step 3 measurement. 
 8697a6f0a Byte0 timing controls. Normal stamp 15.651, 15.004 and 14.731 s. The third record is named vme.rebuild but the temporary S1d environment reader had been removed. All three 0 hits, 0 misses, 3,397 rule border tiles, 122,484,654 cells stamped. Copper 854eddeab6b1ed56 in each. No forced rebuild was exercised. No speed pass.
 
 83e853b76. The cache now distinguishes endpoint pads and the same-net exemption radius. Windows seat-app1, cache-repro-5bf447f75. Holding the radius constant left −300,000 nm against a fresh 60,000 nm after adding a 2 mm track 20 mm away. The restored test compared every cell, checked hits on reuse and rollback, and passed with the two earlier cache properties. The larger key counts toward the byte budget. Throughput and capacity remain open.
+
+Control 8697a6f0a and candidate 22ec7d70c produced identical copper and saved boards on VME Byte0 and StickHub. The experiment stays off v02. Shared-PC sampling did not establish a speed improvement. See [the paired results](../../../progress/router-stamp.md).
