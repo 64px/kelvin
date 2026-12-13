@@ -165,6 +165,7 @@ pub mod deps {
     pub const SELECTION: u8 = 8;
     pub const ELEMENTS: u8 = 16;
     pub const PHYSICAL: u8 = 32;
+    pub const ZOOM: u8 = 64;
 }
 
 pub fn view_scale(pixels_per_nm: f64) -> f64 {

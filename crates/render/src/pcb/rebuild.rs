@@ -383,7 +383,7 @@ impl BoardScene {
         if built.pixels_per_nm != pixels_per_nm {
             let (a, b) = (view_scale(built.pixels_per_nm), view_scale(pixels_per_nm));
             let (lo, hi) = (a.min(b) * (1.0 - LOD_SLACK), a.max(b) * (1.0 + LOD_SLACK));
-            let crossing = |entry: &Entry| entry.handles.iter().any(|&h| (lo..=hi).contains(&f64::from(self.scene.lod_of(h))));
+            let crossing = |entry: &Entry| entry.deps & deps::ZOOM != 0 || entry.handles.iter().any(|&h| (lo..=hi).contains(&f64::from(self.scene.lod_of(h))));
             repaint.extend(self.items.par_iter().filter(|(_, entry)| crossing(entry)).map(|(item, _)| item.id()).collect::<Vec<ItemId>>());
         }
         for item in repaint {

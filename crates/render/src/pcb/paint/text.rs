@@ -368,8 +368,12 @@ impl Painter<'_> {
             keep_upright: false,
         };
         let glyphs = get_font("", bold, false, &[]).draw(text, pos, V2::ZERO, &attrs, &Metrics::DEFAULT);
+        let halo = halo.filter(|_| !self.st.display.plotting && !self.st.display.printing);
+        if halo.is_some() {
+            self.deps |= deps::ZOOM;
+        }
         let extra = (4.0 * self.st.world_per_pixel).min(pen.max(1.0));
-        if let Some(under) = halo.filter(|_| extra > 0.0 && !self.st.display.plotting && !self.st.display.printing) {
+        if let Some(under) = halo.filter(|_| extra > 0.0) {
             let keep = self.gal.paint;
             self.gal.paint.layer = under;
             self.draw_glyphs(&glyphs, pen.max(1.0) + extra);
