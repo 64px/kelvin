@@ -77,3 +77,8 @@ O3b is staged separately. O3c and O3d are in the same worktree. O3c's intermedia
 
 The PC finished after the local connection dropped. Reflog held d8bfde881 from 21:45:24 until 23:21:41. No steal logged. The wrapper exit was lost and status.log stops at dup-fn. Individual logs in target/ol-proof/run5 show a successful build, workspace check, 16 expected mutation failures and 82 restored passes with 3 ignored. All 44 PNGs inspected. See the package records. Claims rejected the old figures. The 3 theme errors were a lower dialog count and two off-grid values.
 O2a dff615610 failed on toast_with_action. Retry e98995911, the one-line repair. Batch 6 also checks smaller file budgets, the corrected demo lead, bare Welcome, the three scenes obscured by Welcome and the missing film path. The script is target/ol-proof/batch6.sh. A-3 has the seat, then T-C, then O-L. No local build or desktop.
+
+## 13 December, 00:09 UTC
+
+Seat-app1 held 9d11cd6a2 from 23:57:53 to 00:09:43. Wrapper exit 0, final source diff clean, no checkout change or lock steal. O2a e98995911 built, 9/9 focused checks passed, 6 captures reviewed. Integration passed 35/35 after the tighter AI query failed on board.inject_marker in the previous code. Reviewed all 12 additional PNGs in target/ol-proof/run6. Welcome honesty passed 6 frames. File-size, comments, dead-pub, swallow, dup-fn and test-bar passed. Applied the parent's release script patch at f767befe8.
+Theme-check now has one frame-touch budget error. The next turn after A-3 and T-C covers the off-frame report writer, listener shutdown, scene and smoke allowances and G6 package response handling. Run target/ol-proof/batch7.sh through pc-sh. Notify root before releasing that turn. A-3 received the last release.
