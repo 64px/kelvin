@@ -1,5 +1,9 @@
 # Progress
 
+## 2026-12-17 · Mac installer
+
+The disk image now opens in Finder with Kelvin on the left and Applications on the right. The background uses the site wordmark, a copper trace and one drag instruction. Verified the 680 × 442 window with the path bar visible on macOS 27.0.1 and checked the 1× and 2× artwork. The mounted app matches the signed 0.2.0 bundle. Apple notarized the disk image. Downloaded the replacement from GitHub, verified SHA256SUMS and Gatekeeper, and compared all 16,181 files after copying the app. The release tag stayed at 4a1a8266d.
+
 ## 2026-12-17 · Website gallery
 
 Replaced all six gallery screenshots and the routing preview with 2560 × 1600 captures from the released Kelvin 0.2.0 app. Board, Schematic, Gerber and 3D show the same PIC programmer. Footprint shows pad 1 on an SOIC-8 and Symbol shows a Virtex-7 unit. Reviewed each capture, checked the production build, ran the four site tests and verified the benchmark data. The hero, static page, preload and gallery share the same versioned Board URL.

@@ -37,7 +37,7 @@ Kelvin opens and saves KiCad 10 files directly. Bring your shortcuts, colors and
 
 | Kelvin 0.2.0 beta | Size |
 | --- | ---: |
-| **[macOS (DMG)](https://github.com/hridaya423/kelvin/releases/download/v0.2.0/Kelvin-macos-arm64.dmg)** · Notarized<br>11+ · Apple silicon | 295.5 MB |
+| **[macOS (DMG)](https://github.com/hridaya423/kelvin/releases/download/v0.2.0/Kelvin-macos-arm64.dmg)** · Notarized<br>11+ · Apple silicon | 139.5 MB |
 | **[Windows (EXE)](https://github.com/hridaya423/kelvin/releases/download/v0.2.0/Kelvin-windows-x64.exe)** · Unsigned<br>10 or 11 · x64 | 97.8 MB |
 | **[Linux (tar.xz)](https://github.com/hridaya423/kelvin/releases/download/v0.2.0/Kelvin-linux-x86_64.tar.xz)** · Unsigned<br>x86_64 · glibc 2.35+ | 98.8 MB |
 

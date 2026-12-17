@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1360" height="820" viewBox="0 0 680 410">
+  <defs>
+    <radialGradient id="porcelain" r="72%">
+      <stop stop-color="#fffefa"/>
+      <stop offset="1" stop-color="#f0ede7"/>
+    </radialGradient>
+    <linearGradient id="copper" x1="0" y1="0" x2="1" y2="0.3">
+      <stop stop-color="#a85126"/>
+      <stop offset=".42" stop-color="#eea260"/>
+      <stop offset="1" stop-color="#b45322"/>
+    </linearGradient>
+    <pattern id="grid" width="16" height="16" x="4" y="5" patternUnits="userSpaceOnUse">
+      <circle cx="8" cy="8" r=".7" fill="#ded9cf"/>
+    </pattern>
+    <g id="via">
+      <circle r="5" fill="url(#copper)"/>
+      <circle r="2.5" fill="#fffaf2"/>
+    </g>
+    <g id="routes">
+      <path fill="none" stroke="#d9c5b1" stroke-width="1.5" d="M-1 68H44L108 132V164 M-1 84H38L92 138V186 M-1 100H32L76 144V238L-1 315 M-1 116H26L60 150V212 M-1 132H20L44 156V196"/>
+      <use xlink:href="#via" x="108" y="164"/>
+      <use xlink:href="#via" x="92" y="186"/>
+      <use xlink:href="#via" x="60" y="212"/>
+      <use xlink:href="#via" x="44" y="196"/>
+      <path fill="none" stroke="#e1dcd3" stroke-width="2" d="M-1 342L92 249V218 M-1 364L108 255V234 M44 411V332L118 258"/>
+      <use xlink:href="#via" x="92" y="218"/>
+      <use xlink:href="#via" x="108" y="234"/>
+      <use xlink:href="#via" x="118" y="258"/>
+    </g>
+  </defs>
+  <rect width="680" height="410" fill="url(#porcelain)"/>
+  <rect width="680" height="410" fill="url(#grid)"/>
+  <use xlink:href="#routes"/>
+  <use xlink:href="#routes" transform="translate(680 410) rotate(180)"/>
+  <g transform="translate(264 51) scale(.27143) translate(-360 -72)">
+    <!-- wordmark -->
+  </g>
+  <path fill="none" stroke="url(#copper)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" d="M292 192H388 M372 176L388 192L372 208"/>
+  <use xlink:href="#via" transform="translate(292 192) scale(1.4)"/>
+  <text x="340" y="342" font-family="Helvetica Neue" font-size="18" font-weight="500" text-anchor="middle" fill="#393530">Drag Kelvin to Applications</text>
+</svg>

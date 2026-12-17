@@ -19,12 +19,13 @@ t() { local name=$1 s; shift; s=$(date +%s); "$@" || return; echo "== $name: $((
 
 git log --oneline -1
 git status --short
+command -v uvx >/dev/null || { echo "Install uv to build the Mac disk image." >&2; exit 1; }
 [ -n "${SKIP_BUILD:-}" ] || t build "$root/lane-cargo" "$lane" build --release --locked --bin kelvin-app --bin kelvin --bin xtask
 
 [ -f "$ngspice/libngspice.dylib" ] || t ngspice bash "$here/ngspice-macos.sh"
 
 rm -rf "$work" "$final" "$out"/mac-*.png
-mkdir -p "$stock/share" "$stock/lib" "$work/dmg" "$work/tmp" "$work/home" "$work/kicad-config"
+mkdir -p "$stock/share" "$stock/lib" "$work/tmp" "$work/home" "$work/kicad-config"
 ln -s "$root/install-stock/share/kicad" "$stock/share/kicad"
 ln -s "$ngspice/libngspice.dylib" "$stock/lib/libngspice.dylib"
 ln -s "$ngspice/ngspice" "$stock/lib/ngspice"
@@ -72,9 +73,7 @@ rm "$work/Kelvin.zip"
 t staple-app xcrun stapler staple "$app"
 gatekeeper --type execute "$app"
 
-cp -Rc "$app" "$work/dmg/"
-ln -s /Applications "$work/dmg/Applications"
-t dmg hdiutil create -quiet -volname Kelvin -srcfolder "$work/dmg" -format UDZO -o "$dmg"
+t dmg bash "$here/dmg/build.sh" "$app" "$dmg"
 codesign --force --timestamp --sign "$identity" "$dmg"
 t notarize-dmg notarize "$dmg" "$work/notary-dmg.log"
 t staple-dmg xcrun stapler staple "$dmg"
@@ -84,7 +83,10 @@ gatekeeper --type open --context context:primary-signature "$dmg"
 mkdir "$work/mnt" "$work/copied"
 hdiutil attach -quiet -nobrowse -readonly -mountpoint "$work/mnt" "$dmg"
 accepted=0
-gatekeeper --type execute "$work/mnt/Kelvin.app" && ditto "$work/mnt/Kelvin.app" "$work/copied/Kelvin.app" || accepted=1
+test "$(readlink "$work/mnt/Applications")" = /Applications &&
+  test -s "$work/mnt/.background.tiff" && test -s "$work/mnt/.DS_Store" &&
+  gatekeeper --type execute "$work/mnt/Kelvin.app" &&
+  ditto "$work/mnt/Kelvin.app" "$work/copied/Kelvin.app" || accepted=1
 hdiutil detach -quiet "$work/mnt"
 [ "$accepted" = 0 ]
 xcrun stapler validate "$work/copied/Kelvin.app"
