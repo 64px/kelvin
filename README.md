@@ -7,9 +7,9 @@
   </a>
 </p>
 
-<h3 align="center">Open your slowest KiCad board.</h3>
+<h3 align="center">PCB design, built around you.</h3>
 
-<p align="center">Kelvin is a PCB editor written in Rust. Edit KiCad 10 projects by hand or with an AI agent.</p>
+<p align="center">An open-source editor for KiCad 10 projects.<br>Schematic, layout and 3D in one window.</p>
 
 <p align="center">
   <a href="https://github.com/hridaya423/kelvin/releases/latest"><img alt="Download the latest beta" src="https://img.shields.io/github/v/release/hridaya423/kelvin?style=flat-square&amp;label=beta&amp;labelColor=252525&amp;color=b05420"></a>
@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <strong><a href="#download">Download</a></strong> · <a href="#speed">Benchmarks</a> · <a href="#agents">Agents</a> · <a href="https://kelvin.hridya.tech/">Website</a>
+  <strong><a href="#download">Download</a></strong> · <a href="#try-the-included-board">Demo</a> · <a href="#agents">Agents</a> · <a href="#speed">Benchmarks</a>
 </p>
 
 <a href=".github/assets/board-and-3d.png">
@@ -29,7 +29,7 @@
 
 <p align="center"><sub>PIC programmer demo, included with Kelvin. <a href=".github/assets/board-and-3d.png">Full-size still</a></sub></p>
 
-The Jetson AGX Thor design rule check took **29.00 seconds in KiCad 10 and 1.39 seconds in Kelvin**. Across 106 command-line jobs, Kelvin took a median of 10.7% of KiCad’s time. [See the Windows benchmark and its limits](#speed).
+Select a part in the schematic and Kelvin highlights it on the board. Route a trace and see its length beside your cursor. Ask an agent to move a part and review the proposed change right on the board before you accept it.
 
 <a id="install"></a>
 
@@ -116,6 +116,8 @@ Use `kelvin mcp` for project files. Use `kelvin mcp --attach` for the design ope
 Claude Sonnet 5.5 completed the [same eight PCB tasks](docs/ax/agent-tokens.md) with both Kelvin and KiCad. It used **56.3% fewer tokens in total** with Kelvin. Two board designs accounted for 75% of the savings. KiCad used fewer tokens on two tasks.
 
 ## Speed
+
+The Jetson AGX Thor design rule check took **29.00 seconds in KiCad 10 and 1.39 seconds in Kelvin**. Across 106 command-line jobs, Kelvin took a median of 10.7% of KiCad’s time.
 
 Kelvin finished faster in 138 of 138 comparable timings on KiCad demo projects. Of those, 106 measured the entire command-line process and 32 measured individual phases. Across the 106 jobs, Kelvin used a median of 19% of KiCad’s peak memory.
 
