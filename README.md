@@ -9,7 +9,7 @@
 
 <h3 align="center">PCB design, built around you.</h3>
 
-<p align="center">An open-source editor for KiCad 10 projects.<br>Schematic, layout and 3D in one window.</p>
+<p align="center">An open-source editor for KiCad 10 projects.<br>Six views, one window. Built in Rust.</p>
 
 <p align="center">
   <a href="https://github.com/hridaya423/kelvin/releases/latest"><img alt="Download the latest beta" src="https://img.shields.io/github/v/release/hridaya423/kelvin?style=flat-square&amp;label=beta&amp;labelColor=252525&amp;color=b05420"></a>
@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <strong><a href="#download">Download</a></strong> · <a href="#would-you-accept-this-move">Agent review</a> · <a href="#try-the-included-board">Demo</a> · <a href="#speed">Benchmarks</a>
+  <strong><a href="#download">Download</a></strong> · <a href="#from-schematic-to-assembly">Tour</a> · <a href="#agents">Agents</a> · <a href="#speed">Benchmarks</a>
 </p>
 
 <a href=".github/assets/board-and-3d.png">
@@ -27,86 +27,88 @@
   </picture>
 </a>
 
-<p align="center"><sub>Follow U3 from schematic to board. <a href="https://raw.githubusercontent.com/hridaya423/kelvin/main/.github/assets/board-and-3d.webp">Replay</a> · <a href=".github/assets/board-and-3d.png">Still</a></sub></p>
-
-<a id="agents"></a>
-
-## Would you accept this move?
-
-> Shift U2 to the right by 3 mm to make room for a capacitor.
-
-The orange pads show where the agent would put U2. Its pins would miss their traces. In this staged example, Kelvin flags **51 new violations** before the move goes through.
-
-![Kelvin previews a 3 mm shift of U2 over the original pads. The review bar shows 51 new violations alongside Reject and Accept.](.github/assets/move-u2.png)
-
-<details>
-<summary><strong>See what happens when you reject it</strong></summary>
-
-The preview disappears. U2 stays connected to its original traces.
-
-![Kelvin confirms that the proposal was rejected. U2 is still on its original pads.](.github/assets/reject-u2.png)
-
-</details>
-
-Press **⌘J** on Mac or **Ctrl+J** on Windows and Linux. Choose a connected agent and select **Review** to approve or reject changes on the board. [Connect an agent](#connect-an-agent)
+<p align="center"><sub>Follow U3 from schematic to board. <a href="https://raw.githubusercontent.com/hridaya423/kelvin/main/.github/assets/board-and-3d.webp">Replay</a> · <a href="https://kelvin.hridya.tech/">Website</a></sub></p>
 
 <a id="install"></a>
 
 ## Download
 
+Kelvin opens and saves KiCad 10 files directly. Bring your shortcuts, colors and libraries with you, or start with one of the two included boards.
+
 | Kelvin 0.2.0 beta | Size |
 | --- | ---: |
-| **[macOS (DMG)](https://github.com/hridaya423/kelvin/releases/download/v0.2.0/Kelvin-macos-arm64.dmg)**<br>11+ · Apple silicon | 295.5 MB |
-| **[Windows (EXE)](https://github.com/hridaya423/kelvin/releases/download/v0.2.0/Kelvin-windows-x64.exe)**<br>10 or 11 · x64 | 97.8 MB |
-| **[Linux (tar.xz)](https://github.com/hridaya423/kelvin/releases/download/v0.2.0/Kelvin-linux-x86_64.tar.xz)**<br>x86_64 · glibc 2.35+ | 98.8 MB |
+| **[macOS (DMG)](https://github.com/hridaya423/kelvin/releases/download/v0.2.0/Kelvin-macos-arm64.dmg)** · Notarized<br>11+ · Apple silicon | 295.5 MB |
+| **[Windows (EXE)](https://github.com/hridaya423/kelvin/releases/download/v0.2.0/Kelvin-windows-x64.exe)** · Unsigned<br>10 or 11 · x64 | 97.8 MB |
+| **[Linux (tar.xz)](https://github.com/hridaya423/kelvin/releases/download/v0.2.0/Kelvin-linux-x86_64.tar.xz)** · Unsigned<br>x86_64 · glibc 2.35+ | 98.8 MB |
 
 <details>
 <summary><strong>First launch on macOS, Windows and Linux</strong></summary>
 
-- **Mac** · Drag Kelvin to Applications. The app is signed and notarized.
-- **Windows** · Extract the files and run `Start Kelvin.cmd`. The beta is unsigned.
+- **Mac** · Drag Kelvin to Applications. Apple has notarized both the signed app and disk image.
+- **Windows** · Extract the files and run `Start Kelvin.cmd`.
 - **Linux** · Extract the archive and run `Kelvin/kelvin.sh`. Install `libngspice` for simulation.
 
 </details>
 
-If you installed the earlier 0.2.0, download the 17 December refresh manually.
+If you installed an earlier 0.2.0, download the 17 December build manually.
 
 [Release notes and limits](docs/release/0.2.0-notes.md) · [SHA-256](https://github.com/hridaya423/kelvin/releases/download/v0.2.0/SHA256SUMS)
 
 > [!WARNING]
 > Open a **copy** of your project in the beta. Kelvin reads and writes KiCad files, and the two editors can report different violations. [Check the differences](docs/deviations.md) before fabrication.
 
-### Try the included board
+## From schematic to assembly
 
-1. On the welcome screen, open **Demo projects**. In `pic_programmer`, choose `pic_programmer.kicad_pro`.
-2. Select **U3** in the schematic. Switch to **Board** to find the same voltage regulator on the PCB.
-3. Open **Checks** and run the design rule check. The unmodified demo has zero violations and zero unconnected items. [Try the same check in the CLI](docs/development.md#run-a-design-rule-check).
+Open **Demo projects** and choose **pic_programmer** to follow along. Select the voltage regulator **U3** in the schematic, then switch to **Board**. Kelvin takes you to the same part on the PCB.
 
-### Route a trace
+### One search for parts, nets and commands
 
-As you route, Kelvin shows the trace length, total net length and estimated impedance beside your cursor.
+Press **⌘K** on Mac or **Ctrl+K** on Windows and Linux. Search for a part like `R1`, a net or a command. Try `Via Stitching`, `Panelizer` or `Open in Blender`.
 
-[![The route to D1 measures 84.3431 mm on the top layer. The full net measures 97.7928 mm.](.github/assets/trace.png)](.github/assets/routing.png)
+<p align="center">
+  <a href=".github/assets/circuit.webp"><img width="49%" src=".github/assets/circuit.webp" alt="Schematic showing PC-DATA-OUT passing through U2B to DATA-RB7"></a>
+  <a href=".github/assets/search.webp"><img width="49%" src=".github/assets/search.webp" alt="Kelvin finds R1, a 10K resistor, alongside matching parts and nets"></a>
+</p>
 
-[Routing](.github/assets/routing.png) · [Checks](.github/assets/checks.png) · [Property review](.github/assets/review.png)
+### Route with the 3D view open
 
-Kelvin includes symbol and footprint libraries, templates, and two demo projects. Install KiCad’s 3D models separately for exact component shapes. On first launch, Kelvin can copy your KiCad settings into its own folder.
+Split the window to keep the assembled board in sight. As you route, read the length and estimated impedance beside the trace. For a group of nets, [run the autorouter](docs/release/0.2.0-router.md) in the background and choose which routes to keep.
+
+<p align="center">
+  <a href=".github/assets/routing.png"><img width="49%" src=".github/assets/trace.png" alt="A live routing readout shows trace length, width, total net length and impedance"></a>
+  <a href=".github/assets/model.webp"><img width="49%" src=".github/assets/model.webp" alt="The same PIC programmer in 3D with its sockets, LEDs and power connector"></a>
+</p>
+
+### From the fab to your workbench
+
+Run **Checks** and [jump to a problem](.github/assets/checks.png) on the design. Inspect the Gerbers before sending them to the fab. At the bench, open **Assembly** to highlight each part on the board and tick it off as you solder.
+
+<p align="center">
+  <a href=".github/assets/gerber.webp"><img width="49%" src=".github/assets/gerber.webp" alt="Top copper from the exported PIC programmer Gerber in Kelvin"></a>
+  <a href=".github/assets/assemble.webp"><img width="49%" src=".github/assets/assemble.webp" alt="The interactive assembly list highlights U1 and its eight pads on the PCB"></a>
+</p>
 
 <details>
-<summary><strong>Editors, imports and fabrication</strong></summary>
+<summary><strong>Libraries, simulation and manufacturing</strong></summary>
 
-- Switch between the board, schematic, 3D view, Gerber viewer, and symbol and footprint editors in one window.
-- Route with push and shove, tune lengths, fill zones, or [review an autorouter pass](docs/release/0.2.0-router.md) before you keep it.
-- Run electrical checks and SPICE simulations. Use jobsets, export fabrication files, or extend Kelvin through the Plugin and Content Manager.
-- Import designs from Altium, Allegro, CADSTAR, Eagle, EasyEDA, EasyEDA Pro, Fabmaster, gEDA, LTspice, PADS, and P-CAD.
+- Edit symbols and footprints alongside the schematic, board, Gerber and 3D views. Kelvin includes KiCad symbol and footprint libraries and project templates. Install KiCad’s 3D models separately for exact part shapes.
+- Route differential pairs, tune lengths, fill zones and run SPICE simulations.
+- Import a part by LCSC number, stitch ground vias, panelize a board, prepare a fab bundle or open the board in Blender with the [built-in plugins](crates/plugins/builtin).
+- Import designs from Altium, Allegro, CADSTAR, Eagle, EasyEDA, EasyEDA Pro, Fabmaster, gEDA, LTspice, PADS and P-CAD.
 
-[See the first-run film](.github/assets/intro.webp) · [Project status](progress.md)
+The unmodified PIC programmer has zero design rule violations and zero unconnected items. [Check it from the CLI](docs/development.md#run-a-design-rule-check) or [watch the first-run film](.github/assets/intro.webp).
 
 </details>
 
-## Connect an agent
+## Agents
 
-Kelvin runs as a local [MCP server](docs/ax/mcp.md). An agent can open a project, search for commands, make edits, and render the result.
+Work on the open board with Claude Code, Codex or another connected agent. Press **⌘J** on Mac or **Ctrl+J** on Windows and Linux. In **Review** mode, you approve each proposed change before Kelvin applies it.
+
+![Review panel showing a proposed change to U1’s Do not populate setting from No to Yes, with Reject and Accept controls.](.github/assets/review.png)
+
+<p align="center"><sub>A sample edit marks U1 as “Do not populate” and keeps its footprint on the PCB.</sub></p>
+
+Run Kelvin as a local [MCP server](docs/ax/mcp.md) to let an agent edit a project, run checks and render the result from your terminal.
 
 <details>
 <summary><strong>Connect Claude Code, Codex, Cursor or another MCP client</strong></summary>
@@ -167,7 +169,7 @@ We compared a Kelvin performance build with KiCad 10.0.8 on Windows using an Int
 
 [All timings](docs/speed/scoreboard.md) · [Raw data](docs/speed/scoreboard.json) · [Method and limits](docs/speed/README.md#how-to-interpret-this-run)
 
-**Found a slower board?** [Share a reproducible case](https://github.com/hridaya423/kelvin/issues/new?template=performance.yml). Include the operation, hardware and timings. A public demo or a stripped-down example is enough.
+[Report a slowdown](https://github.com/hridaya423/kelvin/issues/new?template=performance.yml). Include the operation, hardware and timings. A public demo or a stripped-down example is enough.
 
 ## Development
 
