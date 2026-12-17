@@ -175,7 +175,9 @@ We compared a Kelvin performance build with KiCad 10.0.8 on Windows using an Int
 
 Kelvin ports KiCad 10.0.8 to Rust and uses wgpu for the canvas. The CLI accepts the `fp`, `jobset`, `pcb`, `sch`, `sym`, and `version` command families.
 
-[Build and test](docs/development.md) · [Architecture](docs/plans/2026-11-16-agent-native-eda.md) · [Report a bug](https://github.com/hridaya423/kelvin/issues/new) · [Sponsor Kelvin](https://github.com/sponsors/hridaya423)
+[Contribute](CONTRIBUTING.md) · [Build and test](docs/development.md) · [Architecture](docs/plans/2026-11-16-agent-native-eda.md) · [Sponsor Kelvin](https://github.com/sponsors/hridaya423)
+
+[Report a bug](https://github.com/hridaya423/kelvin/issues/new?template=bug.yml) · [Request a feature](https://github.com/hridaya423/kelvin/issues/new?template=feature.yml)
 
 ## License
 

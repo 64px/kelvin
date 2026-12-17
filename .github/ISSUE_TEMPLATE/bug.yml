@@ -1,0 +1,40 @@
+name: Bug report
+description: Report a crash, incorrect result or unexpected behavior in Kelvin.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This report is public. Use a bundled demo or a small project you can share. Remove private designs, paths and credentials from files and logs.
+        For slow operations, use the [performance form](https://github.com/hridaya423/kelvin/issues/new?template=performance.yml).
+  - type: input
+    id: environment
+    attributes:
+      label: Kelvin version and operating system
+      description: Include the download date or commit if you know it.
+      placeholder: "0.2.0, December 17 build, macOS 27 on Apple silicon"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce it?
+      description: Start with the project or file. Include the clicks, keystrokes or exact command.
+      placeholder: |
+        1. Open the PIC programmer demo.
+        2. Select U3 in the schematic.
+        3. Switch to Board.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened, and what did you expect?
+      description: Include any error message. If a save changed or lost data, tell us what changed and keep the original file.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Example files or screenshots
+      description: A small reproduction, recording or log excerpt can help. For a difference from KiCad, include its version and output.
