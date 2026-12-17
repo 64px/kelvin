@@ -4,7 +4,7 @@
 
 The [scoreboard](scoreboard.md) and [raw timings](scoreboard.json) cover the Windows performance build at `94b3c4699`. This was a development snapshot. The website commit publishes the measurements separately from the code that produced them. Use the [binary hashes, CPU samples, idle memory runs and MCP page counts](../audit/2026-12-16/round4/timing-r4-1217.json) to identify that build. The [Mac mini frame traces](../audit/2026-12-16/sweeps/frame_cpu.json) measure CPU time on a separate build.
 
-The [website inputs](../../site/measured.json) record the commands for the [memory and tool counts](../../tools/ax/idle_memory.py) and [frame statistics](../../tools/ax/frame_cpu.py). Run `node site/scripts/measured.mjs --check` from the repository root to check the website against those inputs and the scoreboard.
+The [website inputs](../../site/measured.json) record the commands for [idle memory](../../tools/ax/idle_memory.py) and [frame statistics](../../tools/ax/frame_cpu.py). The [agent token comparison](../ax/agent-tokens.md) came from a separate eight-task run on macOS. Run `node site/scripts/measured.mjs --check` from the repository root to check the website against those inputs and the scoreboard.
 
 ### How to interpret this run
 

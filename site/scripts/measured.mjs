@@ -117,18 +117,19 @@ export function gate({ scoreboard, markdown, inputs, published }) {
   const absent = published.every.filter((r) => !present.has(key(r.job, r.board)));
   if (absent.length) fail(`the run lacks published rows: ${absent.map((r) => key(r.job, r.board)).join('; ')}`);
 
-  for (const name of ['idle_memory', 'mcp_tools', 'frame_cpu', 'rust_lines']) {
+  for (const name of ['idle_memory', 'agent_tokens', 'frame_cpu', 'rust_lines']) {
     const { date, ...rest } = inputs[name].source;
     if (!(/^\d{4}-\d{2}-\d{2}/.test(date) && date.slice(0, 10) > PUBLISHED_SITE)) {
-      fail(`${name}.source.date must be an ISO date after ${PUBLISHED_SITE}: a value from before it is the old measurement (${rest.commit})`);
+      fail(`${name}.source.date must be an ISO date after ${PUBLISHED_SITE}: a value from before it is the old measurement (${rest.commit ?? rest.report})`);
     }
   }
   const numbers = [
     inputs.idle_memory.kicad_mb,
     inputs.idle_memory.kelvin_mb,
     inputs.idle_memory.runs,
-    inputs.mcp_tools.default,
-    inputs.mcp_tools.full,
+    inputs.agent_tokens.tasks,
+    inputs.agent_tokens.kelvin,
+    inputs.agent_tokens.kicad,
     inputs.frame_cpu.ms,
     inputs.frame_cpu.p95_ms,
     inputs.rust_lines.count,
@@ -195,11 +196,14 @@ export function derive({ scoreboard, inputs, published, ops }) {
   Object.assign(copy.memory.pair, { kicad_mb: Math.round(idle.kicad_mb), kelvin_mb: Math.round(idle.kelvin_mb) });
   for (const row of copy.memory.rows) Object.assign(row, memory(MEMORY_JOBS[row.job] ?? fail(`no scoreboard job for memory row ${row.job}`)));
 
-  const tools = inputs.mcp_tools;
+  const tokens = inputs.agent_tokens;
+  const fewer = ((1 - tokens.kelvin / tokens.kicad) * 100).toFixed(1);
+  if (!(Number(fewer) > 0)) fail('Kelvin did not use fewer tokens; change the claim first');
+  copy.agents.stats[0].value = fewer;
+  copy.agents.benchmark = `Claude Sonnet 5.5 completed all ${word(tokens.tasks)} tasks with both tools.`;
+  copy.agents.report = tokens.source.report;
   const gerbers = at('pcb export gerbers');
-  copy.agents.stats[0].value = String(tools.full);
   copy.agents.stats[1].value = String(Math.round(speedup(gerbers)));
-  copy.agents.clients = swap(copy.agents.clients, /\w+(?=\s+tools by default)/, word(tools.default));
   for (const line of copy.agents.lines) line.s = Number(figure((line.side === 'kicad' ? gerbers.kicad : gerbers.kelvin).median_s));
   const frame = inputs.frame_cpu;
   copy.views.stat = `Pan and zoom on a Mac mini M4 took ${frame.ms} ms median, ${frame.p95_ms} ms at the 95th percentile per frame on the CPU.`;
@@ -207,13 +211,11 @@ export function derive({ scoreboard, inputs, published, ops }) {
   const lines = grouped(Math.round(inputs.rust_lines.count / 1000) * 1000);
   const alts = copy.alts;
   alts['hero.sub'][0] = swap(swap(alts['hero.sub'][0], /\d+(?=\s+measured)/, String(compared.length)), /[\d.]+×/, `${typical}×`);
-  alts['hero.sub'][1] = swap(alts['hero.sub'][1], /\w+(?=\s+default tools)/, word(tools.default));
   alts['speed.h2'][0] = swap(alts['speed.h2'][0], /\d+(?=\s+jobs)/, String(compared.length));
   alts['speed.h2'][1] = swap(alts['speed.h2'][1], /[\d.]+×/, `${typical}×`);
   alts['memory.h2'][0] = swap(alts['memory.h2'][0], /\d+%/, `${saved}%`);
   const open = memory('sch upgrade (load only)');
   alts['memory.h2'][1] = `${open.kelvin_mb} MiB where KiCad peaks at ${open.kicad_mb} MiB.`;
-  alts['agents.h2'][1] = swap(alts['agents.h2'][1], /^\d+(?=\s+tools)/, String(tools.full));
   alts['open.h2'][0] = swap(alts['open.h2'][0], /[\d,]+(?=\s+lines)/, lines);
   copy.faq.items[0].a = swap(copy.faq.items[0].a, /[\d,]+(?=\s+lines)/, lines);
 
@@ -245,8 +247,9 @@ export function derive({ scoreboard, inputs, published, ops }) {
   llms = provenanceText(llms);
   llms = swap(llms, /Of \d+ rows, \d+ had/, `Of ${rows.length} rows, ${compared.length} had`);
   llms = swap(llms, /across \d+ whole processes was [\d.]+×/, `across ${processes.length} whole processes was ${typical}×`);
-  llms = swap(llms, /lists \w+\. `open`/, `lists ${word(tools.default)}. \`open\``);
-  llms = swap(llms, /lists \d+ tools/, `lists ${tools.full} tools`);
+  llms = swap(llms, /^Claude Sonnet 5\.5 completed .*$/m,
+    `${copy.agents.benchmark} It used ${grouped(tokens.kelvin)} tokens with Kelvin and ${grouped(tokens.kicad)} with KiCad, including cache reads. ` +
+    `That’s ${fewer}% fewer tokens overall. [Results by task](https://github.com/hridaya423/kelvin/blob/main/${copy.agents.report})`);
   for (const [label, job] of Object.entries(SPEED_JOBS)) {
     const r = at(job);
     const cell = label.replace(/[()]/g, '\\$&');

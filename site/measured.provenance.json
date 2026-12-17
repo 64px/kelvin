@@ -24,13 +24,14 @@
         "commit": "94b3c46996627f2d0e1fccbaeac9e7ec19100a73"
       }
     },
-    "mcp_tools": {
-      "default": 4,
-      "full": 686,
+    "agent_tokens": {
+      "tasks": 8,
+      "kelvin": 1020715,
+      "kicad": 2334646,
       "source": {
-        "command": "python tools/ax/idle_memory.py --kelvin C:/kelvin-build/target-v02-seat-router/perf/kelvin.exe --out D:/kelvin/bench-runs/timing-r4-1217/idle.json --kicad-config C:/kelvin-build/tmp-effproof17am/idle-config --kicad-cache C:/kelvin-build/tmp-effproof17am/idle-cache",
         "date": "2026-12-17",
-        "commit": "94b3c46996627f2d0e1fccbaeac9e7ec19100a73"
+        "report": "docs/ax/agent-tokens.md",
+        "plan_sha256": "858fee049224b76676d44f3c15b6e1e54152f3ccdb42e61266fe40f5523e5153"
       }
     },
     "frame_cpu": {

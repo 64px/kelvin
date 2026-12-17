@@ -1,5 +1,5 @@
 import copy from '../content/copy.json';
-import { el, rich, seconds, svg } from './dom';
+import { el, link, REPO, rich, seconds, svg } from './dom';
 import { section, T, X0 } from './stage';
 
 const CURSOR =
@@ -38,9 +38,11 @@ export function buildAgents(): HTMLElement {
   cursor.setAttribute('aria-hidden', 'true');
   cursor.append(svg(CURSOR), el('span', 'cursor-tag', 'Agent'));
 
-  const clients = place(el('p', 'agent-clients', c.clients), { x: X0, y: 448, w: 560, fs: T.body });
+  const benchmark = place(el('p', 'foot agent-benchmark', c.benchmark), { x: X0, y: 432, w: 560, fs: T.body });
+  benchmark.append(' ', link('foot-link nowrap', `${REPO}/blob/main/${c.report}`, c.link));
 
-  const term = place(el('div', 'tile terminal agent-term'), { x: X0, y: 504, w: 560, fs: T.small });
+  const example = place(el('figure', 'agent-example'), { x: X0, y: 514, w: 560, fs: T.small });
+  const term = el('div', 'tile terminal agent-term');
   for (const line of c.lines) {
     const [bin, ...rest] = line.cmd.split(' ');
     const cmd = el('span', 'agent-cmd');
@@ -50,8 +52,8 @@ export function buildAgents(): HTMLElement {
     run.append(cmd, el('span', 'agent-time', `${seconds(line.s)}\u00a0s`));
     term.append(run);
   }
-  const cli = place(rich(el('p', 'note'), c.cli), { x: X0, y: 598, w: 560, fs: T.small });
+  example.append(term, rich(el('figcaption', 'note'), c.cli));
 
-  stage.append(heading, sub, stats, task, cursor, clients, term, cli);
+  stage.append(heading, sub, stats, benchmark, task, cursor, example);
   return sec;
 }

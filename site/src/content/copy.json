@@ -98,7 +98,7 @@
   },
   "agents": {
     "h2": "Your agent edits the open board.",
-    "sub": "Run kelvin mcp --attach so your agent works on the board you have open: it applies batched edits, runs checks, and renders the result.",
+    "sub": "Run kelvin mcp --attach to let Claude Code, Codex, Cursor or another MCP client edit your board, run checks and render the result.",
     "scene": {
       "prompt": "Route the DDR bus and match the lengths.",
       "steps": [
@@ -109,9 +109,9 @@
     },
     "stats": [
       {
-        "value": "686",
-        "unit": "",
-        "label": "tools with --full-tools"
+        "value": "56.3",
+        "unit": "%",
+        "label": "fewer tokens than KiCad"
       },
       {
         "value": "13",
@@ -119,7 +119,9 @@
         "label": "faster Gerber export"
       }
     ],
-    "clients": "On the measured build, Claude Code, Codex, Cursor and other MCP clients see four tools by default.",
+    "benchmark": "Claude Sonnet 5.5 completed all eight tasks with both tools.",
+    "link": "See token counts",
+    "report": "docs/ax/agent-tokens.md",
     "lines": [
       {
         "side": "kicad",
@@ -215,7 +217,7 @@
   "alts": {
     "hero.sub": [
       "Kelvin ports KiCad 10.0.8 to Rust for people and AI agents. It beat KiCad on all 138 measured jobs, 9.3× faster on median.",
-      "A PCB design tool in Rust that opens and saves KiCad 10 projects. Includes an MCP server with four default tools."
+      "A PCB design tool in Rust that opens and saves KiCad 10 projects. Connect your agent through MCP."
     ],
     "speed.h2": [
       "138 jobs tested. Kelvin won every one.",
@@ -227,7 +229,7 @@
     ],
     "agents.h2": [
       "Hand the board to your agent.",
-      "686 tools with kelvin mcp --full-tools on the measured build."
+      "Let your agent edit and check your board."
     ],
     "views.h2": [
       "Six views in one GPU window.",

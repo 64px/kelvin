@@ -43,7 +43,7 @@ const source = { date: '2027-01-05', commit: 'abc1234', command: 'measured by ha
 const inputs = () => ({
   scoreboard: { date: '2027-01-05T10:00:00', head: 'abc1234' },
   idle_memory: { kicad_mb: 600, kelvin_mb: 200, runs: 5, source },
-  mcp_tools: { default: 6, full: 701, source },
+  agent_tokens: { tasks: 7, kelvin: 10000, kicad: 26000, source: { date: source.date, report: 'docs/agent-test.md' } },
   frame_cpu: { ms: 1.9, p95_ms: 12.4, source },
   rust_lines: { count: 912345, source },
 });
@@ -61,8 +61,10 @@ test('contract: every measured figure on the site comes from the new run, and a 
   assert.match(memory.sub, /median of 5 runs\./);
   assert.deepEqual([memory.pair.kicad_mb, memory.pair.kelvin_mb], [600, 200]);
   assert.deepEqual(memory.rows.map((r) => [r.kicad_mb, r.kelvin_mb]), [[400, 100], [400, 100], [400, 100]]);
-  assert.deepEqual(agents.stats.map((s) => s.value), ['701', '15']);
-  assert.match(agents.clients, /see six tools by default\./);
+  assert.deepEqual(agents.stats[0], { value: '61.5', unit: '%', label: 'fewer tokens than KiCad' });
+  assert.equal(agents.stats[1].value, '15');
+  assert.match(agents.benchmark, /all seven tasks/);
+  assert.doesNotMatch(JSON.stringify([agents, alts]), /--full-tools|default tools|tools by default/);
   assert.deepEqual(agents.lines.map((l) => l.s), [30, 2]);
   assert.match(views.stat, /1\.9\s+ms median, 12\.4\s+ms at the 95th percentile/);
   assert.match(alts['hero.sub'][0], new RegExp(`all ${n} measured jobs, 10\\.0× faster on median`));
@@ -73,8 +75,8 @@ test('contract: every measured figure on the site comes from the new run, and a 
   assert.deepEqual(every.failed.map((t) => t.replaceAll(' ', ' ')), ['STEP export of the video board hit the 300 s timeout in KiCad. Kelvin finished in 2.00 s.']);
   assert.match(out.llms, /\| Gerber export \| 30\.0 s \| 2\.00 s \|/);
   assert.match(out.llms, /\| Zone fill \(in-process timer\) \| 20\.0 s \| 2\.00 s \|/);
-  assert.match(out.llms, /lists six\. `open`/);
-  assert.match(out.llms, /lists 701 tools/);
+  assert.match(out.llms, /10,000 tokens with Kelvin and 26,000 with KiCad/);
+  assert.doesNotMatch(out.llms, /lists \d+ tools/);
   assert.equal(out.every.length, scoreboard.rows.length);
   const gerber = out.every.find((r) => r.job === 'pcb export gerbers' && r.board === JETSON);
   assert.equal(1 / gerber.ratio, 15);
@@ -82,7 +84,18 @@ test('contract: every measured figure on the site comes from the new run, and a 
   assert.deepEqual(derive({ scoreboard, inputs: inputs(), published: out, ops }), out);
 });
 
-test('contract: a run that disproves "faster on all" or "less memory" publishes nothing', () => {
+test('contract: the site includes every task in the linked token comparison', () => {
+  const tokens = json('measured.json').agent_tokens;
+  const report = read(`../${tokens.source.report}`);
+  const tasks = [...report.matchAll(/^\| \d+ [^|]+\| ([\d,]+) \| ([\d,]+) \|$/gm)];
+  const sum = (column) => tasks.reduce((total, row) => total + Number(row[column].replaceAll(',', '')), 0);
+  assert.equal(tasks.length, tokens.tasks);
+  assert.equal(sum(1), tokens.kelvin);
+  assert.equal(sum(2), tokens.kicad);
+  assert.equal(published.copy.agents.report, tokens.source.report);
+});
+
+test('contract: a run that disproves a speed, memory or token claim publishes nothing', () => {
   const slower = run();
   slower.rows[0].ratio = 1.2;
   assert.throws(() => derive({ scoreboard: slower, inputs: inputs(), published, ops }), /not faster on/);
@@ -90,6 +103,10 @@ test('contract: a run that disproves "faster on all" or "less memory" publishes 
   const heavier = run();
   heavier.rows.find((r) => r.job === 'pcb drc' && r.board === JETSON).kelvin.peak_bytes = 500 * MIB;
   assert.throws(() => derive({ scoreboard: heavier, inputs: inputs(), published, ops }), /less memory on pcb drc/);
+
+  const tied = inputs();
+  tied.agent_tokens.kelvin = tied.agent_tokens.kicad;
+  assert.throws(() => derive({ scoreboard: run(), inputs: tied, published, ops }), /fewer tokens/);
 });
 
 test('contract: only a new, whole, signed-off run with fresh manual values passes the gate', () => {
@@ -116,7 +133,7 @@ test('contract: only a new, whole, signed-off run with fresh manual values passe
   }, /different violations/);
   refused((a) => (a.scoreboard.date = a.inputs.scoreboard.date = '2026-11-30T15:09:51'), /published run/);
   refused((a) => (a.inputs.scoreboard.head = 'fff0000'), /another run/);
-  refused((a) => (a.inputs.mcp_tools.full = null), /not filled in: mcp_tools\.full/);
+  refused((a) => (a.inputs.agent_tokens.kicad = null), /not filled in: agent_tokens\.kicad/);
   refused((a) => (a.inputs.rust_lines.source = { ...source, date: '2026-12-08' }), /old measurement/);
   refused((a) => (a.markdown += '- The `process` rows come from the run of yesterday\n'), /--reuse/);
   refused((a) => (a.markdown += '- Cut: job `drc`, board `all`\n'), /cut/);
