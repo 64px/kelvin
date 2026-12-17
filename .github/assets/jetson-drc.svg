@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 306" role="img" aria-labelledby="title desc" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+  <title id="title">Design rule check on the Jetson AGX Thor baseboard</title>
+  <desc id="desc">Median time after warm-up on Windows. KiCad 10.0.8 took 29.00 seconds. Kelvin took 1.39 seconds. Shorter is faster.</desc>
+  <defs>
+    <pattern id="grid" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="11" cy="11" r="1.3" fill="#32363a"/>
+    </pattern>
+    <linearGradient id="copper">
+      <stop stop-color="#f28b52"/>
+      <stop offset="1" stop-color="#ffc796"/>
+    </linearGradient>
+  </defs>
+  <rect width="1000" height="306" rx="18" fill="#16191e"/>
+  <rect width="1000" height="306" rx="18" fill="url(#grid)"/>
+  <g font-size="33" font-weight="600" fill="#f5f3ee">
+    <text x="44" y="80">KiCad 10.0.8</text>
+    <text x="44" y="206">Kelvin</text>
+  </g>
+  <g text-anchor="end" font-size="51" font-weight="650" letter-spacing="-1.5">
+    <text x="956" y="82" fill="#f5f3ee">29.00 s</text>
+    <text x="956" y="208" fill="#ffb681">1.39 s</text>
+  </g>
+  <path d="M52 116H948M52 242H948" stroke="#373c41" stroke-width="12" stroke-linecap="round"/>
+  <path d="M52 116H948" stroke="#afb9c3" stroke-width="12"/>
+  <path d="M52 242H94.83" stroke="url(#copper)" stroke-width="12"/>
+  <g fill="#16191e" stroke-width="8" stroke="#afb9c3">
+    <circle cx="52" cy="116" r="10"/>
+    <circle cx="948" cy="116" r="10"/>
+    <circle cx="52" cy="242" r="10" stroke="#f28b52"/>
+    <circle cx="94.83" cy="242" r="10" stroke="#ffc796"/>
+  </g>
+</svg>

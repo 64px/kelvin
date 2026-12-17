@@ -17,46 +17,78 @@
 </p>
 
 <p align="center">
-  <strong><a href="#download">Download</a></strong> · <a href="#try-the-included-board">Demo</a> · <a href="#agents">Agents</a> · <a href="#speed">Benchmarks</a>
+  <strong><a href="#download">Download</a></strong> · <a href="#would-you-accept-this-move">Agent review</a> · <a href="#try-the-included-board">Demo</a> · <a href="#speed">Benchmarks</a>
 </p>
 
 <a href=".github/assets/board-and-3d.png">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset=".github/assets/board-and-3d.png">
-    <img src=".github/assets/board-and-3d.webp" width="100%" alt="Kelvin shows KiCad’s PIC programmer layout beside the same board in 3D. The model turns while the copper layers stay in view.">
+    <img src=".github/assets/board-and-3d.webp" width="100%" alt="U3, a 7805 voltage regulator, appears first in the schematic and then on the PCB. The view pulls back to show the layout beside the rotating 3D board.">
   </picture>
 </a>
 
-<p align="center"><sub>PIC programmer demo, included with Kelvin. <a href=".github/assets/board-and-3d.png">Full-size still</a></sub></p>
+<p align="center"><sub>Follow U3 from schematic to board. <a href="https://raw.githubusercontent.com/hridaya423/kelvin/main/.github/assets/board-and-3d.webp">Replay</a> · <a href=".github/assets/board-and-3d.png">Still</a></sub></p>
 
-Select a part in the schematic and Kelvin highlights it on the board. Route a trace and see its length beside your cursor. Ask an agent to move a part and review the proposed change right on the board before you accept it.
+<a id="agents"></a>
+
+## Would you accept this move?
+
+> Shift U2 to the right by 3 mm to make room for a capacitor.
+
+The orange pads show where the agent would put U2. Its pins would miss their traces. In this staged example, Kelvin flags **51 new violations** before the move goes through.
+
+![Kelvin previews a 3 mm shift of U2 over the original pads. The review bar shows 51 new violations alongside Reject and Accept.](.github/assets/move-u2.png)
+
+<details>
+<summary><strong>See what happens when you reject it</strong></summary>
+
+The preview disappears. U2 stays connected to its original traces.
+
+![Kelvin confirms that the proposal was rejected. U2 is still on its original pads.](.github/assets/reject-u2.png)
+
+</details>
+
+Press **⌘J** on Mac or **Ctrl+J** on Windows and Linux. Choose a connected agent and select **Review** to approve or reject changes on the board. [Connect an agent](#connect-an-agent)
 
 <a id="install"></a>
 
 ## Download
 
-| Kelvin 0.2.0 beta | First launch | Size |
-| --- | --- | ---: |
-| **[macOS (DMG)](https://github.com/hridaya423/kelvin/releases/download/v0.2.0/Kelvin-macos-arm64.dmg)**<br>11+ · Apple silicon | Drag Kelvin to Applications. Signed and notarized. | 295.5 MB |
-| **[Windows (EXE)](https://github.com/hridaya423/kelvin/releases/download/v0.2.0/Kelvin-windows-x64.exe)**<br>10 or 11 · x64 | Extract and run `Start Kelvin.cmd`. Unsigned. | 97.8 MB |
-| **[Linux (tar.xz)](https://github.com/hridaya423/kelvin/releases/download/v0.2.0/Kelvin-linux-x86_64.tar.xz)**<br>x86_64 · glibc 2.35+ | Extract and run `Kelvin/kelvin.sh`. | 98.8 MB |
+| Kelvin 0.2.0 beta | Size |
+| --- | ---: |
+| **[macOS (DMG)](https://github.com/hridaya423/kelvin/releases/download/v0.2.0/Kelvin-macos-arm64.dmg)**<br>11+ · Apple silicon | 295.5 MB |
+| **[Windows (EXE)](https://github.com/hridaya423/kelvin/releases/download/v0.2.0/Kelvin-windows-x64.exe)**<br>10 or 11 · x64 | 97.8 MB |
+| **[Linux (tar.xz)](https://github.com/hridaya423/kelvin/releases/download/v0.2.0/Kelvin-linux-x86_64.tar.xz)**<br>x86_64 · glibc 2.35+ | 98.8 MB |
 
-On Linux, install `libngspice` for simulation. If you installed the earlier 0.2.0, download the 17 December refresh manually.
+<details>
+<summary><strong>First launch on macOS, Windows and Linux</strong></summary>
 
-[Release notes and known limits](docs/release/0.2.0-notes.md) · [SHA-256 checksums](https://github.com/hridaya423/kelvin/releases/download/v0.2.0/SHA256SUMS)
+- **Mac** · Drag Kelvin to Applications. The app is signed and notarized.
+- **Windows** · Extract the files and run `Start Kelvin.cmd`. The beta is unsigned.
+- **Linux** · Extract the archive and run `Kelvin/kelvin.sh`. Install `libngspice` for simulation.
+
+</details>
+
+If you installed the earlier 0.2.0, download the 17 December refresh manually.
+
+[Release notes and limits](docs/release/0.2.0-notes.md) · [SHA-256](https://github.com/hridaya423/kelvin/releases/download/v0.2.0/SHA256SUMS)
 
 > [!WARNING]
 > Open a **copy** of your project in the beta. Kelvin reads and writes KiCad files, and the two editors can report different violations. [Check the differences](docs/deviations.md) before fabrication.
 
 ### Try the included board
 
-1. From the welcome screen, open **Demo projects** and choose `pic_programmer/pic_programmer.kicad_pro`.
+1. On the welcome screen, open **Demo projects**. In `pic_programmer`, choose `pic_programmer.kicad_pro`.
 2. Select **U3** in the schematic. Switch to **Board** to find the same voltage regulator on the PCB.
 3. Open **Checks** and run the design rule check. The unmodified demo has zero violations and zero unconnected items. [Try the same check in the CLI](docs/development.md#run-a-design-rule-check).
 
-| Route a trace | Inspect a connection | Review an agent edit |
-| --- | --- | --- |
-| [![A track with its length and clearance on the board](.github/assets/routing.png)](.github/assets/routing.png) | [![A schematic with an unpowered pin selected in Checks](.github/assets/checks.png)](.github/assets/checks.png) | [![A proposed change to the Do not populate field before approval](.github/assets/review.png)](.github/assets/review.png) |
+### Route a trace
+
+As you route, Kelvin shows the trace length, total net length and estimated impedance beside your cursor.
+
+[![The route to D1 measures 84.3431 mm on the top layer. The full net measures 97.7928 mm.](.github/assets/trace.png)](.github/assets/routing.png)
+
+[Routing](.github/assets/routing.png) · [Checks](.github/assets/checks.png) · [Property review](.github/assets/review.png)
 
 Kelvin includes symbol and footprint libraries, templates, and two demo projects. Install KiCad’s 3D models separately for exact component shapes. On first launch, Kelvin can copy your KiCad settings into its own folder.
 
@@ -72,13 +104,9 @@ Kelvin includes symbol and footprint libraries, templates, and two demo projects
 
 </details>
 
-## Agents
+## Connect an agent
 
-Press **⌘J** on Mac or **Ctrl+J** on Windows and Linux. Choose a connected agent and use **Review** mode to inspect proposed changes before you accept them.
-
-> Find the voltage regulator on this board. Which capacitor is closest to its input pin? Show me the distance before moving anything.
-
-Kelvin also runs as a local [MCP server](docs/ax/mcp.md). An agent can open a project, search for commands, make edits, and render the result.
+Kelvin runs as a local [MCP server](docs/ax/mcp.md). An agent can open a project, search for commands, make edits, and render the result.
 
 <details>
 <summary><strong>Connect Claude Code, Codex, Cursor or another MCP client</strong></summary>
@@ -117,9 +145,16 @@ Claude Sonnet 5.5 completed the [same eight PCB tasks](docs/ax/agent-tokens.md) 
 
 ## Speed
 
-The Jetson AGX Thor design rule check took **29.00 seconds in KiCad 10 and 1.39 seconds in Kelvin**. Across 106 command-line jobs, Kelvin took a median of 10.7% of KiCad’s time.
+Both command-line tools found **578 violations** on the Jetson AGX Thor baseboard. These are median check times over three runs after warm-up on Windows.
 
-Kelvin finished faster in 138 of 138 comparable timings on KiCad demo projects. Of those, 106 measured the entire command-line process and 32 measured individual phases. Across the 106 jobs, Kelvin used a median of 19% of KiCad’s peak memory.
+![Design rule check on the Jetson AGX Thor baseboard. KiCad 10.0.8 took 29.00 seconds and Kelvin took 1.39 seconds.](.github/assets/jetson-drc.svg)
+
+Across 106 command-line jobs on Windows, Kelvin took a median of **10.7% of KiCad’s time** and used a median of **19% of its peak memory**.
+
+<details>
+<summary><strong>Six operations and benchmark method</strong></summary>
+
+Kelvin finished faster in 138 of 138 comparable timings on KiCad demo projects. Of those, 106 measured the entire command-line process and 32 measured individual phases.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/speed-dark.svg">
@@ -127,6 +162,8 @@ Kelvin finished faster in 138 of 138 comparable timings on KiCad demo projects. 
 </picture>
 
 We compared a Kelvin performance build with KiCad 10.0.8 on Windows using an Intel Core i9-13900K on 17 December 2026. Each time is the median of three runs after warm-up. KiCad ran first in every whole-job pair, so caching may affect the comparison. Board load and zone fill use internal timers. For editor responsiveness, see the separate [canvas measurements](docs/audit/2026-12-16/sweeps/frame_cpu.json).
+
+</details>
 
 [All timings](docs/speed/scoreboard.md) · [Raw data](docs/speed/scoreboard.json) · [Method and limits](docs/speed/README.md#how-to-interpret-this-run)
 
