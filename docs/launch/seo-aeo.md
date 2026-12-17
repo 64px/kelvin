@@ -211,7 +211,7 @@ sed -i '' -e "s#{{SITE_URL}}#$SITE_URL#g" -e "s#{{VERSION}}#$VERSION#g" -e "s#{{
   site/index.html site/public/{robots.txt,sitemap.xml,llms.txt,llms-full.txt}
 ```
 
-Set `VITE_SITE_URL` in `site/.env` (it holds `https://trykelvin.dev` today) and set `meta.title` and `meta.description` in `copy.json` to the strings in `head.html`. The `llms` files describe 0.2.0: `ax setup` and the four-tool server are not in `v0.1.0-preview.1`, and `main` on GitHub is still at 3 December. Publish the release and push before the site goes live.
+The production site reads `VITE_SITE_URL=https://trykelvin.app` from `site/.env` and the title and description from `copy.json`. Check the canonical URL, sitemap and both `llms` files after each release.
 
 No domain may contain "kicad" ([policy](https://lfprojects.org/policies/trademark-policy/)).
 

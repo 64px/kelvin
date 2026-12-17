@@ -1,6 +1,6 @@
 # Kelvin Launch Copy (Final)
 
-Written for release `0.2.0` (`https://trykelvin.dev`, `https://github.com/hridaya423/kelvin`). Site headline: `"PCB design, reimagined."` Posts open on a thing a reader can see or check rather than leaning on the headline.
+Written for release `0.2.0` (`https://trykelvin.app`, `https://github.com/hridaya423/kelvin`). Site headline: `"PCB design, reimagined."` Posts open on a thing a reader can see or check rather than leaning on the headline.
 
 Every measured number is written as a bracketed slot with its last recorded value beside it so all numbers can be replaced in one pass after the clean-machine re-measurements. Owner-supplied facts are written as `[OWNER: ...]` slots. Never publish a post until every slot inside it is filled and verified against the `0.2.0` release build.
 
@@ -81,7 +81,7 @@ If you use Claude Code, Codex or Cursor, run `kelvin mcp --attach` to put the ag
 **Post 5** (~265 chars)
 It is called Kelvin: an independent Rust port of KiCad 10.0.8 (not affiliated with or endorsed by the KiCad project). Free, GPL-3.0-or-later, early beta, one maintainer. Keep a copy of any board that matters.
 
-https://trykelvin.dev
+https://trykelvin.app
 https://github.com/hridaya423/kelvin
 
 ---
@@ -104,7 +104,7 @@ https://github.com/hridaya423/kelvin
 **Post** (~269 chars)
 Open a KiCad 10 board, run DRC without losing your place, save, and hand the file straight back to KiCad.
 
-One GPU window, [DRC_KICAD: 48.8 s] to [DRC_KELVIN: 1.83 s] on Jetson Thor CLI DRC, built-in MCP. Free GPL-3.0 beta in Rust (independent of KiCad): https://trykelvin.dev
+One GPU window, [DRC_KICAD: 48.8 s] to [DRC_KELVIN: 1.83 s] on Jetson Thor CLI DRC, built-in MCP. Free GPL-3.0 beta in Rust (independent of KiCad): https://trykelvin.app
 
 ---
 
@@ -152,7 +152,7 @@ Watch Claude Code propose an edit on an open KiCad 10 board, watch me accept it,
 
 `kelvin mcp --attach` exposes four tools (`open`, `do`, `render`, `search`) and runs DRC after each edit.
 
-Free GPL-3.0 beta: https://trykelvin.dev
+Free GPL-3.0 beta: https://trykelvin.app
 
 ---
 
@@ -183,7 +183,7 @@ On KiCad's Jetson AGX Thor baseboard, command-line DRC drops from [DRC_KICAD: 48
 The software is Kelvin: free (GPL-3.0-or-later), independent Rust port of KiCad 10.0.8, early beta, one maintainer, not endorsed by KiCad. Keep a copy of any board that matters. Links in the first comment.
 
 **First comment (post right after publishing):**
-Site: https://trykelvin.dev
+Site: https://trykelvin.app
 Source and 0.2.0 builds (Windows x64, Apple silicon macOS, Linux x86_64): https://github.com/hridaya423/kelvin
 Note: Windows and macOS builds are not yet signed or notarized; install steps are in the README.
 
@@ -225,7 +225,7 @@ The `kelvin` binary also ships an MCP server (`kelvin ax setup --install claude-
 Early beta, one maintainer, unsigned Windows and unnotarized macOS builds, so keep a copy of any board that matters. [OWNER: how the repo credits KiCad]
 
 Repo: https://github.com/hridaya423/kelvin
-Site: https://trykelvin.dev
+Site: https://trykelvin.app
 
 ---
 
@@ -310,7 +310,7 @@ Image: [OWNER: media link]
 - **Measured command-line speed (`[BENCH_ENV: Intel Core i9-13900K, Windows, N runs on clean machine]`):** Faster than `kicad-cli` 10.0.8 on all `[JOBS_COUNT: 138]` measured demo jobs (median `[MEDIAN_SPEEDUP: 7x]`, slowest ratio `[SLOWEST_RATIO: 0.59]`). Jetson AGX Thor baseboard: DRC `[DRC_KICAD: 48.8 s]` to `[DRC_KELVIN: 1.83 s]`, Gerber export `[GERBER_KICAD: 14.3 s]` to `[GERBER_KELVIN: 1.20 s]`, schematic peak memory `[MEM_SCH_KICAD: 1,019 MB]` to `[MEM_SCH_KELVIN: 101 MB]`. Full method: `docs/speed/scoreboard.md`.
 - **How it was built:** Directed by one person with heavy use of `[OWNER: which agents and models]`, gated by byte-identical round-trip and `kicad-cli` oracle diffs.
 - **Status and platforms:** Early beta; keep a copy of any design that matters. Windows x64 (unsigned), macOS Apple silicon (unnotarized), Linux x86_64 (glibc 2.35+, system `libngspice`).
-- **Links:** https://trykelvin.dev | https://github.com/hridaya423/kelvin | Media: [OWNER: media link] | Contact: [OWNER: your name], [OWNER: contact email]
+- **Links:** https://trykelvin.app | https://github.com/hridaya423/kelvin | Media: [OWNER: media link] | Contact: [OWNER: your name], [OWNER: contact email]
 
 **Outlet-Specific First Lines (all 19 outlets in `reach.md` C1):**
 1. **Hackaday** (`tips@hackaday.com` / tip form): Use Section 2.8 above rather than the fact sheet; if sending a follow-up note: `Sharing a technical note on how [LOC_RUST: ~855,000] lines of ported Rust EDA code are checked byte-for-byte against KiCad 10.0.8.`
@@ -443,7 +443,7 @@ https://github.com/hridaya423/kelvin
 Same KiCad 10 board, same DRC check: [GUI_TIMER_KICAD: TBD] left, [GUI_TIMER_KELVIN: TBD] right, then saved straight back for KiCad.
 
 Kelvin 0.2.0: free GPL-3.0 Rust beta, independent of KiCad.
-https://trykelvin.dev
+https://trykelvin.app
 
 #### Threads
 - **Venue:** Threads
@@ -461,7 +461,7 @@ https://trykelvin.dev
 
 **Post**
 Open your KiCad 10 PCB without converting a file, finish DRC in [GUI_TIMER_KELVIN: TBD] instead of [GUI_TIMER_KICAD: TBD], and open it back in KiCad anytime.
-Free GPL-3.0 early beta in Rust (independent of KiCad): https://trykelvin.dev
+Free GPL-3.0 early beta in Rust (independent of KiCad): https://trykelvin.app
 
 ---
 
@@ -508,7 +508,7 @@ I ported KiCad 10.0.8 file by file into [LOC_RUST: ~855,000] lines of Rust (with
 
 Your files stay KiCad 10 files so you can switch back anytime. Free, GPL-3.0-or-later, early beta, one maintainer, independent of KiCad. Keep a backup of important boards.
 
-https://trykelvin.dev | https://github.com/hridaya423/kelvin
+https://trykelvin.app | https://github.com/hridaya423/kelvin
 
 ---
 
@@ -550,7 +550,7 @@ Early beta, one maintainer, keep a copy of boards that matter: https://github.co
 
 Free, local PCB layout with Altium/Allegro/Eagle/EasyEDA importers and [DRC_KICAD: 48.8 s] to [DRC_KELVIN: 1.83 s] command-line DRC on KiCad's Jetson AGX Thor demo board (`docs/speed/scoreboard.md`).
 Kelvin 0.2.0 opens and saves standard KiCad 10 files with zero lock-in, runs `kicad-cli` CI scripts as-is, and puts schematic, board, Gerber and 3D views in one GPU window.
-GPL-3.0-or-later, early beta, one maintainer, independent of KiCad (keep a copy of active designs): https://trykelvin.dev
+GPL-3.0-or-later, early beta, one maintainer, independent of KiCad (keep a copy of active designs): https://trykelvin.app
 
 #### r/diypedals
 - **Format:** Gallery/video showing an original or open-licensed pedal board (Rule 4: never show copyrighted third-party pedal layouts). **Rule:** Rule 3 explicitly welcomes tools made FOR builders.
@@ -559,7 +559,7 @@ GPL-3.0-or-later, early beta, one maintainer, independent of KiCad (keep a copy 
 
 If you design guitar pedal PCBs in KiCad 10, Kelvin 0.2.0 opens your project as-is and puts Schematic, Board, 3D and Gerber views in one window (shown here with [OWNER: pedal or synth board]).
 It also imports Eagle, EasyEDA and Altium files, includes SPICE simulation and the push-and-shove router, and saves back in KiCad 10's format so you can switch back anytime.
-Free, GPL-3.0-or-later, early beta, one maintainer, independent of KiCad (keep a backup of your project): https://trykelvin.dev
+Free, GPL-3.0-or-later, early beta, one maintainer, independent of KiCad (keep a backup of your project): https://trykelvin.app
 
 #### r/synthdiy
 - **Format:** Gallery/video of a DIY synth module board. **Rule:** DIY-related, human community participant (no marketing account).
@@ -568,7 +568,7 @@ Free, GPL-3.0-or-later, early beta, one maintainer, independent of KiCad (keep a
 
 For anyone laying out Eurorack or synth modules in KiCad 10: Kelvin opens your project unchanged and saves straight back to KiCad (shown on [OWNER: pedal or synth board]).
 Board, Schematic, Gerber, 3D, Footprint, Symbol and SPICE live in one GPU window, plus Eagle and EasyEDA importers if you have older module files.
-Free, GPL-3.0-or-later, early beta, one maintainer, independent of KiCad (keep a backup of your board): https://trykelvin.dev
+Free, GPL-3.0-or-later, early beta, one maintainer, independent of KiCad (keep a backup of your board): https://trykelvin.app
 
 #### r/vibecoding
 - **Format:** Build story with video/gallery (**light human pass recommended**: Rule 1 asks to keep AI-written post text minimal). **Rule:** Rule 3 requires educational build details (tools, workflow, insights); no bare link drops.
@@ -676,7 +676,7 @@ Free, GPL-3.0-or-later, early beta, independent of KiCad (video attached): https
 
 ### 3.1 Hacker News (Show HN)
 
-**WRITE THIS IN YOUR OWN WORDS.** Hacker News explicitly bans generated and AI-edited text ("Please don't put generated text in HN posts. Write your text yourself"). Do not paste a single sentence from any draft. Link directly to `https://github.com/hridaya423/kelvin` (or `https://trykelvin.dev` once live), post the maker comment within 5 minutes, and stay at the keyboard for at least 3 hours. Check Show HN account eligibility a week ahead (`news.ycombinator.com/showlim`). Never ask anyone to upvote or comment.
+**WRITE THIS IN YOUR OWN WORDS.** Hacker News explicitly bans generated and AI-edited text ("Please don't put generated text in HN posts. Write your text yourself"). Do not paste a single sentence from any draft. Link directly to `https://github.com/hridaya423/kelvin` (or `https://trykelvin.app` once live), post the maker comment within 5 minutes, and stay at the keyboard for at least 3 hours. Check Show HN account eligibility a week ahead (`news.ycombinator.com/showlim`). Never ask anyone to upvote or comment.
 
 **Title ingredients (pick 3 to 4; stay under 80 chars; NO "AI", NO "AI-native", NO tool count, NO "PCB design, reimagined."):**
 - Prefix: `Show HN:`
@@ -871,7 +871,7 @@ Sharing an early beta of Kelvin (0.2.0), a free local PCB editor in Rust that op
 - Independent GPL-3.0-or-later project, not endorsed by KiCad. [OWNER: how the repo credits KiCad]
 - **Builds:** Windows x64 (unsigned: SmartScreen -> More info -> Run anyway), macOS Apple silicon (unnotarized: `xattr -dr com.apple.quarantine /Applications/Kelvin.app`), Linux x86_64 (glibc 2.35+, system `libngspice`).
 
-Source & downloads: https://github.com/hridaya423/kelvin | https://trykelvin.dev
+Source & downloads: https://github.com/hridaya423/kelvin | https://trykelvin.app
 
 [3 screenshots attached: board, schematic, DRC result]
 
@@ -945,7 +945,7 @@ KiCad 10.0.8을 파일 단위로 Rust에 이식한 무료 오픈소스 PCB 설�
 - `kelvin mcp --attach`로 Claude Code·Codex·Cursor 같은 MCP 클라이언트가 열린 보드에서 승인/실행취소 기반 편집을 제안할 수 있습니다(기본 4개 도구: `open`, `do`, `render`, `search`).
 - [OWNER: which agents and models]를 적극 활용해 이식했고, `kicad-cli` 10.0.8 출력 비교 및 바이트 동일 라운드트립(`[ROUNDTRIP: n identical of m]`)으로 검증했습니다. 중요한 보드는 반드시 백업을 유지해 주세요.
 
-저장소: https://github.com/hridaya423/kelvin | 사이트: https://trykelvin.dev
+저장소: https://github.com/hridaya423/kelvin | 사이트: https://trykelvin.app
 
 #### Hindi YouTube pitch (`sm Tronics`, `edtechsm@gmail.com`; short phone-readable note)
 > **machine-translated, have a native reader check before sending**
@@ -1064,7 +1064,7 @@ Título: `Pitch: Kelvin 0.2.0, editor de PCB livre em Rust compatível com proje
 
 Publiquei o Kelvin 0.2.0 (beta inicial, GPL-3.0-or-later, projeto independente sem vínculo com o KiCad): um port arquivo por arquivo do KiCad 10.0.8 em Rust ([LOC_RUST: ~855,000] linhas). Ele abre projetos KiCad 10 sem converter nada e salva de volta no formato do KiCad, reúne placa, esquemático, Gerber, 3D, footprints e símbolos em uma janela wgpu e aceita os mesmos comandos do `kicad-cli` (no Jetson AGX Thor demo, o DRC em linha de comando caiu de [DRC_KICAD: 48.8 s] para [DRC_KELVIN: 1.83 s], tabela em `docs/speed/scoreboard.md`). Também inclui `kelvin mcp --attach` para agentes proporem edições com confirmação e desfazer. Feito com uso intenso de [OWNER: which agents and models] e validado contra o `kicad-cli` 10.0.8 (`[ROUNDTRIP: n identical of m]`). Mantenha backup de placas importantes.
 
-Repositório: https://github.com/hridaya423/kelvin | Site: https://trykelvin.dev
+Repositório: https://github.com/hridaya423/kelvin | Site: https://trykelvin.app
 
 #### Diolinux (`diolinux.com.br/contato`, "Sugestões de pauta")
 > **machine-translated, have a native reader check before sending**
@@ -1138,7 +1138,7 @@ Both clips must start with the product already moving at `0.0 s` (zero logo card
 | `[GUI_TIMER_KELVIN: TBD]–14.0 s` | KiCad DRC still running; timer keeps climbing (leave unedited, or cut cleanly with a visible `2x` badge only if KiCad exceeds 25 s, keeping real elapsed clock visible). | Slowly switch tabs inside the single Kelvin window: `Board` -> `Schematic` -> `3D` (hold 2 s on each so viewers can read). Open command palette, type a part ref (e.g. `U1`), jump to it. | Bottom-right caption: `One window: Board, Schematic, 3D, command palette.` |
 | `14.0–20.0 s` | KiCad finishes; timer locks at `[GUI_TIMER_KICAD: TBD]` (or if still running past 20 s, fast-forward left side ONLY with a clear `4x` badge until it locks at `[GUI_TIMER_KICAD: TBD]`). | Hold steady on the completed DRC count beside KiCad's count so viewers see the check ran on the same board. | Center comparison bar: `KiCad: [GUI_TIMER_KICAD: TBD]  |  Kelvin: [GUI_TIMER_KELVIN: TBD]` |
 | `20.0–26.0 s` | Fade left half out; expand to single screen. | Make one clear visible edit in Kelvin (e.g., move a silkscreen label or nudge a trace), hit `Ctrl+S` / `Cmd+S`. Show file save toast. | Bottom caption: `Saved in KiCad's format. Nothing converted.` |
-| `26.0–32.0 s` | Re-open that exact saved `.kicad_pcb` file in KiCad 10.0.8. Zoom slowly onto the exact change made in Kelvin, clearly visible inside KiCad. | (Full screen KiCad view) | Bottom caption: `Opened straight back in KiCad 10.0.8. Free, GPL-3.0 beta.` End on `trykelvin.dev` in small corner type (no full-screen logo card). |
+| `26.0–32.0 s` | Re-open that exact saved `.kicad_pcb` file in KiCad 10.0.8. Zoom slowly onto the exact change made in Kelvin, clearly visible inside KiCad. | (Full screen KiCad view) | Bottom caption: `Opened straight back in KiCad 10.0.8. Free, GPL-3.0 beta.` End on `trykelvin.app` in small corner type (no full-screen logo card). |
 
 ### 6.2 Video A3: Live Agent Edit + Proposal + Undo (30 s)
 
@@ -1151,7 +1151,7 @@ Both clips must start with the product already moving at `0.0 s` (zero logo card
 | `10.0–17.0 s` | On the right, Kelvin highlights the proposed edit directly on the open board with the Accept / Reject prompt visible. Terminal prints the automatic DRC/ERC delta returned by `do` (e.g., `0 new violations`). Hold 3 full seconds so viewers can inspect the proposed copper/placement. | Bottom caption: `Every change arrives as a proposal. DRC and ERC run automatically.` |
 | `17.0–22.0 s` | Cursor moves slowly to `Accept` and clicks it. Proposal commits cleanly onto the board. Pause 2 seconds on the updated board. | Bottom caption: `Accepted into the open board.` |
 | `22.0–27.0 s` | Press `Ctrl+Z` / `Cmd+Z` (display keycap overlay). Board snaps cleanly back to its exact prior state. Pause 2 seconds so the revert is unmistakable. | Keycap overlay: `Cmd+Z` (or `Ctrl+Z`). Bottom caption: `Undo reverts every agent step.` |
-| `27.0–30.0 s` | Show `Ctrl+S` / file status remaining `.kicad_pcb`. Small corner text: `Kelvin 0.2.0 (beta) | GPL-3.0 | trykelvin.dev`. | Bottom caption: `Standard KiCad 10 files. Works with Claude Code, Codex, Cursor.` |
+| `27.0–30.0 s` | Show `Ctrl+S` / file status remaining `.kicad_pcb`. Small corner text: `Kelvin 0.2.0 (beta) | GPL-3.0 | trykelvin.app`. | Bottom caption: `Standard KiCad 10 files. Works with Claude Code, Codex, Cursor.` |
 
 ---
 

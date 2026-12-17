@@ -4,6 +4,8 @@
 
 Version described: {{VERSION}}. Last updated: {{DATE}}. Source: https://github.com/hridaya423/kelvin. Licence: GPL-3.0-or-later.
 
+[Kelvin website]({{SITE_URL}}/)
+
 ## What it is
 
 - A file-by-file port of KiCad 10.0.8 to Rust, with KiCad's rounding and order.

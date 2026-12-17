@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://kelvin.hridya.tech/">
+  <a href="https://trykelvin.app/">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-dark.svg">
       <img alt="Kelvin" src=".github/assets/banner-light.svg" width="52%">
@@ -27,7 +27,7 @@
   </picture>
 </a>
 
-<p align="center"><sub>Follow U3 from schematic to board. <a href="https://raw.githubusercontent.com/hridaya423/kelvin/main/.github/assets/board-and-3d.webp">Replay</a> · <a href="https://kelvin.hridya.tech/">Website</a></sub></p>
+<p align="center"><sub>Follow U3 from schematic to board. <a href="https://raw.githubusercontent.com/hridaya423/kelvin/main/.github/assets/board-and-3d.webp">Replay</a> · <a href="https://trykelvin.app/">Website</a></sub></p>
 
 <a id="install"></a>
 

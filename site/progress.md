@@ -1,6 +1,6 @@
 # Kelvin site: progress
 
-The marketing site, concept "Pour": a white ceramic slab with a board milled into it and copper in the channels. Not deployed, not committed.
+Kelvin runs at [trykelvin.app](https://trykelvin.app/). Vercel builds the site from the `site` directory on `main`.
 
 ## Run
 
@@ -82,7 +82,7 @@ Done, each seen in headless Chrome:
 - Heading and lead of each section rise 16 px and fade in once (`will-arrive` / `is-in` in `main.ts`). Nothing else has a scroll entrance; the slabs are the entrance.
 - The agent-loop section is cut: it repeated the agents section as a five-step list. Its file, scene, slab, styles and copy are removed. A copy of the source before this pass is `assets/brand/site-concepts/site-src-before-pass2.tgz`.
 - Copy cut with the `clean-copy` ladder: speed lead and footnote (the footnote now says which two rows are timers inside each program), memory lead, views lead and the "GPU time is not measured" clause, palette lead and hint, CLI lead and caption, importers lead, download lead, chart legend, the connect caption, the three file points, two feature lines. Unused keys are deleted (`agents.prompt`, `buttons`, `terminal`, `every.stats[].label`, `speed.board_caption`).
-- Link preview: `public/og.png` (1200x630, rendered from the intro slab) with `og:image` and `summary_large_image`. The address comes from `VITE_SITE_URL` in `.env`, set to `https://trykelvin.dev`: change it when the domain is settled.
+- Link preview: `public/og.png` (1200x630, rendered from the intro slab) with `og:image` and `summary_large_image`. The address comes from `VITE_SITE_URL` in `.env`.
 - Phones: the feature picture is sticky above the ten rows, so a tapped row changes a picture that is on screen.
 
 Not done: copper on phones for hero, views, palette and features; Safari, Firefox and a real phone are untested; `measure.mjs` hangs since the views pin was added (the script, not the page, is the suspect: it was not investigated).
@@ -176,7 +176,7 @@ Later the same day:
 - SEO drafts from `docs/launch/seo/` are installed:
   - `static-content.ts` (a Vite plugin) writes the whole page as plain HTML from `copy.json` into `#app`; `main.ts` replaces it. Built page without scripts: 1 `h1`, 9 `h2`, 8 `h3`, 2 tables, 835 words. Seen with scripts off (reads top to bottom) and on (1 `h1`, 1 `main`, 10 canvases, no console error).
   - `index.html`: canonical, robots, Open Graph, X card, icons (`favicon-96.png`, `apple-touch-icon.png`), JSON-LD (`WebSite`, `WebPage`, `SoftwareApplication`, `SoftwareSourceCode`, `Person`).
-  - `seo/{robots.txt,sitemap.xml,llms.txt,llms-full.txt}` are templates; the `crawlFiles` plugin in `vite.config.ts` writes them into `dist/` with `VITE_SITE_URL`, `VITE_KELVIN_VERSION` (both in `.env`) and the build date. `.env` holds `https://trykelvin.dev` (not bought) and `0.2.0` (not released): set both before a deploy.
+  - `seo/{robots.txt,sitemap.xml,llms.txt,llms-full.txt}` are templates; the `crawlFiles` plugin in `vite.config.ts` writes them into `dist/` with `VITE_SITE_URL`, `VITE_KELVIN_VERSION` (both in `.env`) and the build date.
   - `copyMeta` used `replace`, which left the second `{{description}}` in the built page; it uses `replaceAll` now.
 - Claims the SEO agent found false, fixed in `copy.json`:
   - Views: "KiCad starts a separate program for each of these six" was false (KiCad 10.0.8 opens its editors as windows of one process). Now "Six views, one window." and "KiCad gives each of these six its own window. In Kelvin they are views of one."
@@ -188,20 +188,20 @@ Later the same day:
 - Credit to KiCad (found by the reach research: no AUTHORS or NOTICE file, 2,135 ported files name no KiCad author): root `NOTICE`, `docs/credits/KICAD-AUTHORS.txt` (KiCad's `AUTHORS.txt` at tag 10.0.8), The visible credit (README "Credit" section, site credit sentence and "Donate to KiCad" link) was taken out again on the owner's word; whether `NOTICE` and the authors file stay is open. The packager copies `NOTICE` and the authors file into each release's licences folder (`xtask/src/package.rs`, two lines, not built yet: the 0.2.0 packaging run is its first test). Both files must be committed before that run, or the packager stops at "copy NOTICE". Not done: copyright lines in the ported Rust files.
 - Launch posts: `docs/launch/posts.md` is the set to use (written in the voice of the phonedriver posts after the owner called Neon's two passes monotone and too narrow); `posts-final.md` keeps the kits for Hacker News, the KiCad forum, r/rust and r/mcp, the press sheet and the other languages.
 - Site icon: the app icon itself (`assets/icon.svg`: ink k on the porcelain tile), cropped to the tile and without the drop shadow; the owner chose it over a copper tile. `public/favicon.svg`, `favicon.ico` (16, 32, 48), `favicon-96.png`, `apple-touch-icon.png` (180, full bleed). Seen at 16, 32, 48, 96 and 180 px.
-- Owner's decisions of 2026-12-08: domain `trykelvin.dev`, release `0.2.0`, every number (the 650 tools included) is updated in one pass after 0.2 is finished.
+- Owner's decisions of 2026-12-08: release `0.2.0`, every number (the 650 tools included) is updated in one pass after 0.2 is finished.
 - Not changed, the owner decides:
   - "650 MCP tools" (`agents.stats`): the 0.2.0 server lists 4 tools by default and 668 with `--full-tools` (the SEO agent's run of 8 December; `crates/cli/src/session.rs`).
   - README: `"command": "kelvin"` is not on PATH after an install; README says "extreme beta" while the site says stable beta.
 
 ## Deploy (2026-12-08, state at 16:16)
 
-- Live: `https://kelvin.hridya.tech` (temporary host until `trykelvin.dev` is bought) and `https://kelvin-five.vercel.app`. Checked with curl: page 200 with the right title, h1 and canonical; `robots.txt`, `sitemap.xml`, `llms.txt`, `llms-full.txt`, `favicon.ico`, `og.png`, `shots/board.webp` and a slab manifest all 200.
+- Initial deployment on the temporary domain and `https://kelvin-five.vercel.app`. Checked with curl: page 200 with the right title, h1 and canonical; `robots.txt`, `sitemap.xml`, `llms.txt`, `llms-full.txt`, `favicon.ico`, `og.png`, `shots/board.webp` and a slab manifest all 200.
 - Source on GitHub: branch `site` of `hridaya423/kelvin`, commit `3d21cdee9`. It is a worktree at `/Users/hridyaagrawal/Honey/kelvin-site`, branched from `origin/main`, and holds only `site/` (no `node_modules`, `dist`, `__pycache__`, `progress.md`). The working copy for edits stays `site/` on `v02`, where it is untracked.
 - Vercel: team `hridaya423s-projects`, project `kelvin` (`prj_6Vp0J0JmDNLg7FE7LY6kJIXzgnOa`), root directory `site`, Vite, `pnpm install --frozen-lockfile`, `pnpm build`, output `dist`. Production deployment `dpl_93gNiSdSohXrsAsxRqLNUMSfPqHc`, made by tool from ref `site`.
 - Since 2026-12-09 the site lives in `site/` on `main` (merge 01e13b302); the `site` branch is deleted. The project's production branch is `main`. Ignored build step `git diff --quiet HEAD^ HEAD -- .` skips pushes that do not touch `site/`.
 - To redeploy: `rsync -a --delete --exclude node_modules --exclude dist --exclude __pycache__ --exclude progress.md site/ ../kelvin-site/site/`, then in the worktree (detached at `origin/main`): `git fetch origin main && git checkout --detach origin/main`, rsync, commit, `git push origin HEAD:main`. A push that touches `site/` deploys production.
-- DNS: Cloudflare zone `hridya.tech`, record `kelvin` CNAME `9d6fa76c70e44c87.vercel-dns-017.com`, DNS only. The certificate did not appear on its own after the record; it was issued by tool (`cert_8JBBGhN9O5Zg08oVJT4eBKrh`, renews itself).
-- `.env` holds `VITE_SITE_URL=https://kelvin.hridya.tech`, so the canonical link, the sitemap, the JSON-LD and the llms files name the temporary host. When `trykelvin.dev` exists: change `.env`, add the domain to the Vercel project, redeploy, and redirect the temporary host to it.
+- Spaceship delegates `trykelvin.app` to Cloudflare. The apex and `www` use the project target `9d6fa76c70e44c87.vercel-dns-017.com`. Vercel redirects `www` to the apex.
+- `VITE_SITE_URL=https://trykelvin.app` in `.env` supplies the canonical link, Open Graph URLs, sitemap, JSON-LD and llms files.
 - Downloads (since 16:24): every link goes to `releases/download/v$VITE_KELVIN_VERSION/<file>`, now `v0.2.0` (`src/ui/release.ts`, `static-content.ts`, the JSON-LD, the llms files). The tag does not exist yet; the release at 18:00 must use tag `v0.2.0` and the 0.1 asset names `Kelvin-windows-x64.exe`, `Kelvin-macos-arm64.dmg`, `Kelvin-linux-x86_64.tar.xz`, or the buttons answer 404.
 - Speed rows: each multiplier is centred on its pair of bars (`y0 + 45`), right edge at 748 units, 32 units further right between 900 and 1199 px so it clears the KiCad label. Seen at 900, 1024, 1440, 1920.
 

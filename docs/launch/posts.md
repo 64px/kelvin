@@ -60,7 +60,7 @@ It opens your projects as they are. Claude can work on the board with you. It's 
 
 A month ago this repo was empty.
 
-trykelvin.dev
+trykelvin.app
 ```
 
 ### The thread
@@ -187,7 +187,7 @@ What would it have to prove before you'd open a real board in it?
 **First comment, straight away**
 
 ```
-Download and source: trykelvin.dev
+Download and source: trykelvin.app
 Code: github.com/hridaya423/kelvin
 All 138 timings and how they were made: github.com/hridaya423/kelvin/blob/main/docs/speed/scoreboard.md
 Kelvin is my own port and is not part of the KiCad project.
@@ -229,7 +229,7 @@ And Claude gets to use what it built: `kelvin mcp --attach` sits Claude Code at 
 Beta, one maintainer, not part of the KiCad project. Keep a copy of any board you care about.
 
 github.com/hridaya423/kelvin
-trykelvin.dev
+trykelvin.app
 
 What would Claude have to prove before you let it near something you couldn't afford to lose?
 ```
@@ -285,7 +285,7 @@ The part your readers will argue about is how it's checked: no agent grades its 
 
 It's called Kelvin. GPL-3.0, beta, one maintainer, not part of the KiCad project.
 github.com/hridaya423/kelvin
-trykelvin.dev
+trykelvin.app
 ```
 
 ---
@@ -301,7 +301,7 @@ Windows: 6 → 1
 
 Same project files. Free, GPL-3.0, beta. Written mostly by AI agents and checked against KiCad's own output, to the byte.
 
-trykelvin.dev
+trykelvin.app
 #KiCad #PCB #rustlang
 ```
 

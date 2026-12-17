@@ -134,7 +134,7 @@ Rank is audience times fit times the chance the post survives (judgement). Reddi
 | A7 | "Known gaps" page | What does not work, autorouter state, platforms, how to report a bug, how to go back to KiCad. |
 | A8 | "How it was built and checked" page | Needed for r/ClaudeAI and for the AI objection. The owner keeps this off the README (decision of 2026-12-03), so give it its own page. Which AI tools, what the human decided, the oracle method, what it does not cover. |
 | A9 | Credits and licence page | Result of blocker 1. |
-| A10 | `trykelvin.dev` live | The owner buys it. Until it is live, link GitHub. |
+| A10 | `trykelvin.app` live | Link to the homepage for the tour and GitHub for the source. |
 
 ## 48-hour schedule
 

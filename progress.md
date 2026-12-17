@@ -1,12 +1,16 @@
 # Progress
 
+## 2026-12-17 · Production domain
+
+Spaceship delegates [trykelvin.app](https://trykelvin.app/) to Cloudflare. Both Cloudflare nameservers returned the Vercel project target. Vercel issued the certificate for the apex and www. The homepage returned 200 and www returned 308 to the apex. Check the canonical URL and crawl files after deployment.
+
 ## 2026-12-17 · Contributions and CI
 
-The [contributor guide](CONTRIBUTING.md) links the bug, feature and performance forms. All three passed schema validation. The guide's test commands match [CI](.github/workflows/ci.yml). Actionlint, four website tests, the benchmark data check and the production site build passed locally. [GitHub Actions](https://github.com/hridaya423/kelvin/actions/workflows/ci.yml) records the hosted workspace and engine results for each push to main and each pull request. KiCad corpus comparisons and interactive checks remain separate.
+The [contributor guide](CONTRIBUTING.md) links the bug, feature and performance forms. All three passed schema validation. The guide's test commands match [CI](.github/workflows/ci.yml). Actionlint passed locally. [All five jobs passed](https://github.com/hridaya423/kelvin/actions/runs/50163162008) on the contribution changes, including 90 engine tests, four website tests, the benchmark data check, the production site build and the Rust workspace checks on Linux, macOS and Windows. KiCad corpus comparisons and interactive checks remain separate.
 
 ## 2026-12-17 · Website agent benchmark
 
-Published `1254f8951` to main. The Agents section at [kelvin.hridya.tech](https://kelvin.hridya.tech/#agents) now reports 56.3% fewer tokens than KiCad across [eight tasks](docs/ax/agent-tokens.md). Both tools passed all eight. The figure compares total usage including cache reads on a project-file benchmark. Four site tests passed. A deliberate one-token discrepancy failed the report check. The production section, JS, CSS and llms-full.txt match the isolated build. The linked report returned both totals. The mini passed navigation, keyboard and layout checks across 13 widths from 320 to 1440 px. Screenshots and checks are in `~/kelvin-build/tmp-tokens16/site-agents-1254f8951`. No website work remains.
+Published `1254f8951` to main. The Agents section at [trykelvin.app](https://trykelvin.app/#agents) now reports 56.3% fewer tokens than KiCad across [eight tasks](docs/ax/agent-tokens.md). Both tools passed all eight. The figure compares total usage including cache reads on a project-file benchmark. Four site tests passed. A deliberate one-token discrepancy failed the report check. The production section, JS, CSS and llms-full.txt match the isolated build. The linked report returned both totals. The mini passed navigation, keyboard and layout checks across 13 widths from 320 to 1440 px. Screenshots and checks are in `~/kelvin-build/tmp-tokens16/site-agents-1254f8951`. No website work remains.
 
 ## 2026-12-17 · Palette menu alignment
 
