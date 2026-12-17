@@ -1,0 +1,30 @@
+name: Performance report
+description: Show us where Kelvin slows down on a board or schematic.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This report is public. Use a bundled demo or a small example you can share.
+        Keep private project files, paths and logs out of the report.
+  - type: input
+    id: version
+    attributes:
+      label: Kelvin version and system
+      placeholder: "0.2.0, Windows 11, Core i7-12700, 32 GB RAM, RTX 3060"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce it?
+      description: Name the project and list the steps or paste the exact command. Include any settings that matter.
+      placeholder: "Open the bundled PIC programmer project. Select Board, open Checks, then run DRC twice."
+    validations:
+      required: true
+  - type: textarea
+    id: timing
+    attributes:
+      label: What did you observe?
+      description: Timings help. For interactive issues, describe the delay or attach a brief recording. If you compared KiCad, include its version and settings.
+    validations:
+      required: true
