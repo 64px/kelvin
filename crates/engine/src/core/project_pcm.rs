@@ -2,7 +2,6 @@ use std::path::PathBuf;
 
 use serde_json::{Value, json};
 
-use crate::project::archiver::Report;
 use crate::project::env_vars::Environment;
 use crate::project::history::ManagerSettings;
 use crate::project::pcm::{ContentManager, repository_id, search_rank, third_party_path, user_cache_path};
@@ -109,9 +108,7 @@ pub fn install_file(args: &Args) -> Result<Value, CommandError> {
 pub fn uninstall(args: &Args) -> Result<Value, CommandError> {
     let mut pcm = manager()?;
     let package_id = args.text("package");
-    if !pcm.installed.contains_key(package_id) {
-        return Err(CommandError::argument("package", format!("'{package_id}' is not installed")));
-    }
+    require_installed(&pcm, package_id)?;
     let list = pcm.uninstall(package_id);
     pcm.save_installed_packages().map_err(refused)?;
     Ok(json!({ "report": crate::core::project::reports(list) }))
@@ -121,7 +118,33 @@ pub fn pin(args: &Args) -> Result<Value, CommandError> {
     let mut pcm = manager()?;
     let package_id = args.text("package");
     let pinned = args.json("pinned").as_bool().ok_or_else(|| CommandError::argument("pinned", "expected true or false".into()))?;
-    pcm.set_pinned(package_id, pinned);
-    pcm.save_installed_packages().map_err(refused)?;
+    set_installed_pin(&mut pcm, package_id, pinned)?;
     Ok(json!({ "package": package_id, "pinned": pinned }))
+}
+
+fn require_installed(pcm: &ContentManager, package_id: &str) -> Result<(), CommandError> {
+    match pcm.installed.contains_key(package_id) {
+        true => Ok(()),
+        false => Err(CommandError::argument("package", format!("'{package_id}' is not installed"))),
+    }
+}
+
+fn set_installed_pin(pcm: &mut ContentManager, package_id: &str, pinned: bool) -> Result<(), CommandError> {
+    require_installed(pcm, package_id)?;
+    pcm.set_pinned(package_id, pinned);
+    pcm.save_installed_packages().map_err(refused)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pinning_a_package_that_is_not_installed_is_refused() {
+        let dir = crate::test_ref::scratch("pcm-pin-absent");
+        let (mut pcm, _) = ContentManager::new(dir.join("third_party"), dir.join("settings"), dir.join("cache"));
+        let result = set_installed_pin(&mut pcm, "org.example.absent", true);
+        assert!(result.as_ref().is_err_and(|error| error.to_string().contains("is not installed")), "{result:?}");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }

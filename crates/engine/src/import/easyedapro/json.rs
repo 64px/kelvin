@@ -5,16 +5,7 @@ use serde_json::Value;
 
 use crate::import::easyeda::IoError;
 
-pub fn type_name(json: &Value) -> &'static str {
-    match json {
-        Value::Null => "null",
-        Value::Bool(_) => "boolean",
-        Value::Number(_) => "number",
-        Value::String(_) => "string",
-        Value::Array(_) => "array",
-        Value::Object(_) => "object",
-    }
-}
+pub use crate::core::args::json_type as type_name;
 
 pub fn type_must_be(what: &str, json: &Value) -> IoError {
     IoError(format!("[json.exception.type_error.302] type must be {what}, but is {}", type_name(json)))

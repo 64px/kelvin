@@ -8,12 +8,12 @@ fn skin(e: El, c: &Colors) -> El {
     let e = e.fill(c.panel)
         .radius(radius::PANEL)
         .border(0.5, c.edge)
-        .box_shadow(Shadow { y: 12.0, blur: 32.0, color: c.shadow, ..Shadow::default() });
+        .box_shadow(Shadow { y: 6.0, blur: 16.0, color: c.shadow, ..Shadow::default() });
     lifted(e, c)
 }
 
 pub fn lifted(e: El, c: &Colors) -> El {
-    e.box_shadow(Shadow { y: 1.0, blur: 3.0, color: c.shadow.alpha(0.5), ..Shadow::default() })
+    e.box_shadow(Shadow { y: 1.0, blur: 2.0, color: c.shadow, ..Shadow::default() })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,12 +38,11 @@ impl Weight {
 }
 
 pub fn button(k: &Kit, key: impl Into<String>, label: &str, weight: Weight) -> El {
-    Button::new(ellipsis(label)).variant(weight.variant()).build(k).key(key.into()).press_scale(motion::PRESS_SCALE)
+    Button::new(ellipsis(label)).variant(weight.variant()).build(k).key(key.into())
 }
 
 pub fn button_if(k: &Kit, key: impl Into<String>, label: &str, weight: Weight, enabled: bool) -> El {
-    let button = Button::new(ellipsis(label)).variant(weight.variant()).disabled(!enabled).build(k).key(key.into());
-    if enabled { button.press_scale(motion::PRESS_SCALE) } else { button }
+    Button::new(ellipsis(label)).variant(weight.variant()).disabled(!enabled).build(k).key(key.into())
 }
 
 pub fn button_caps(k: &Kit, c: &Colors, key: impl Into<String>, label: &str, caps: Vec<String>, weight: Weight) -> El {
@@ -52,13 +51,12 @@ pub fn button_caps(k: &Kit, c: &Colors, key: impl Into<String>, label: &str, cap
 
 pub fn button_caps_if(k: &Kit, c: &Colors, key: impl Into<String>, label: &str, caps: Vec<String>, weight: Weight, enabled: bool) -> El {
     let (owned, c) = (ellipsis(label), *c);
-    let button = Button::new(owned.clone())
+    Button::new(owned.clone())
         .variant(weight.variant())
         .disabled(!enabled)
         .label_with(move |font, ink| row().gap(8.0).items_center().min_w(0.0).child(Cut::Tail.text(owned).font(font).color(ink).min_w(0.0)).child(keycaps(&c, &caps, if weight == Weight::Primary { ink.alpha(0.6) } else { ink }, ink.alpha(0.12))))
         .build(k)
-        .key(key.into());
-    if enabled { button.press_scale(motion::PRESS_SCALE) } else { button }
+        .key(key.into())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -132,9 +130,9 @@ pub fn face(e: El, key: &str) -> El {
 }
 
 pub fn keycaps(c: &Colors, caps: &[String], ink: Color, fill: Color) -> El {
-    row().gap(2.0).a11y_hidden().children(caps.iter().map(|k| {
+    row().gap(crate::theme::step::HALF).a11y_hidden().children(caps.iter().map(|k| {
         let font = if k.chars().count() == 1 && k.chars().all(|ch| ch.is_ascii_punctuation()) { ty::PUNCTUATION_CAP } else { ty::MICRO };
-        el().min_w(18.0).h(18.0).px(5.0).center().radius(radius::KEYCAP).fill(fill).border(0.5, c.edge).child(text(k.clone()).font(font).color(ink))
+        el().min_w(18.0).h(18.0).px(crate::theme::step::S1).center().radius(radius::KEYCAP).fill(fill).border(0.5, c.edge).child(text(k.clone()).font(font).color(ink))
     }))
 }
 
@@ -166,7 +164,7 @@ pub fn ellipsis(label: &str) -> String {
 }
 
 pub fn caps(c: &Colors, caps: &[String]) -> El {
-    keycaps(c, caps, c.ink_muted, c.ink.alpha(0.05))
+    keycaps(c, caps, c.keycap_ink, c.ink.alpha(0.05))
 }
 
 pub fn weighted(content: &str, regular: TextStyle, strong: TextStyle, on: bool, color: Color) -> El {
@@ -179,9 +177,6 @@ fn swap_face(glyph: &'static Icon, size: f32, color: Color, shown: bool) -> El {
         .color(color)
         .absolute(0.0, 0.0)
         .opacity(if shown { 1.0 } else { 0.0 })
-        .opacity_motion(motion::flip(shown))
-        .scale(if shown { 1.0 } else { 0.6 })
-        .scale_motion(motion::FAST)
 }
 
 pub fn swap(a: &'static Icon, b: &'static Icon, show_b: bool, size: f32, color: Color) -> El {
@@ -195,7 +190,6 @@ pub fn glide(id: List, hovered: Option<usize>, row_h: f32, count: usize, rows: i
             .h(row_h)
             .radius(radius::ROW)
             .fill(c.hover)
-            .motion(motion::FAST)
             .transition(motion::fade(motion::FAST, motion::FAST_EXIT))
     });
     col().children(highlight)
@@ -259,17 +253,20 @@ pub fn icon_button(c: &Colors, key: String, glyph: &'static Icon, size: f32, act
     glyph_button(c, key, glyph, size, 16.0, active)
 }
 
-pub(super) const TOOL_CHIP_MAX: f32 = 144.0;
+pub fn labeled_tool_button(c: &Colors, key: String, glyph: &'static Icon, label: &str, width: f32, active: bool) -> El {
+    let face = pressable(row().key(key).max_w(width).h(space::ICON_BUTTON).pl(space::ROW_PAD).pr(crate::theme::step::S1).gap(crate::theme::step::S1H).items_center().radius(radius::BUTTON).fill(Color::TRANSPARENT), c)
+        .cursor(Cursor::Pointer)
+        .focusable(true)
+        .focus_ring(crate::theme::stroke::RING, 1.0, c.focus_ring);
+    row_state(face, c, if active { RowState::Selected } else { RowState::Rest })
+        .child(icon(glyph, 16.0).color(c.ink))
+        .child(Cut::Tail.text(ellipsis(label)).font(ty::BODY_MEDIUM).color(c.ink).max_lines(1).shrink().min_w(0.0))
+}
 
-pub fn tool_chip(c: &Colors, key: String, name: &str) -> El {
-    row().key(key)
-        .max_w(TOOL_CHIP_MAX)
-        .h(24.0)
-        .px(space::ROW_PAD)
-        .items_center()
-        .radius(radius::CHIP)
-        .fill(c.active)
-        .child(Cut::Tail.text(ellipsis(name)).font(ty::LABEL_STRONG).color(c.ink).max_lines(1).shrink().min_w(0.0))
+pub fn menu_chevron(c: &Colors, key: String, width: f32, open: bool) -> El {
+    let face = button_face(c, key, width, false);
+    let face = if open { face.hover(Color::TRANSPARENT) } else { face };
+    face.expanded(open).child(choice_mark(c, open))
 }
 
 fn glyph_button(c: &Colors, key: String, glyph: &'static Icon, size: f32, glyph_size: f32, active: bool) -> El {
@@ -277,7 +274,7 @@ fn glyph_button(c: &Colors, key: String, glyph: &'static Icon, size: f32, glyph_
 }
 
 pub fn pressable(e: El, c: &Colors) -> El {
-    e.hover(c.hover).press(c.pressed).press_scale(motion::PRESS_SCALE).motion(motion::FAST)
+    e.hover(c.hover).press(c.pressed).motion(motion::FAST)
 }
 
 const RING_SIZE: f32 = 34.0;
@@ -296,13 +293,16 @@ pub fn ring(c: &Colors, at: [f32; 2], t: f32) -> El {
 }
 
 fn button_face(c: &Colors, key: String, size: f32, active: bool) -> El {
+    let size = size.max(space::ICON_BUTTON);
     let r = if (space::ICON_BUTTON..space::CONTROL).contains(&size) { radius::BUTTON } else { radius::ROW };
     let face = pressable(el().key(key)
         .size(size, size)
         .center()
         .radius(r)
         .fill(Color::TRANSPARENT), c)
-        .cursor(Cursor::Pointer);
+        .cursor(Cursor::Pointer)
+        .focusable(true)
+        .focus_ring(crate::theme::stroke::RING, 1.0, c.focus_ring);
     row_state(face, c, if active { RowState::Selected } else { RowState::Rest })
 }
 

@@ -1,11 +1,13 @@
 // Port of KiCad 10.0.8 pcbnew/tools/pad_tool.cpp: PlacePad, EnumeratePads, copyPadSettings, pastePadProperties
 // (applyPadSettings) and pushPadSettings with doPushPadProperties, on a library footprint.
 
+use crate::geom::V2;
 use crate::kiid::Kiid;
 use crate::pcb::footprint_editor::pad_numbering::{SequentialPadEnumeration, enumerate_pads};
 use crate::pcb::footprint_editor::{holder_board, import_settings_from, next_pad_number};
-use crate::pcb::layer::F_CU;
+use crate::pcb::layer::{B_CU, B_MASK, F_CU, F_MASK, F_PASTE, Lset};
 use crate::pcb::pad::{Pad, PadAttrib};
+use crate::pcb::padstack::{DrillShape, PadShape};
 
 use super::super::args::{ArgDef, ArgKind, Args};
 use super::super::commands::CommandDef;
@@ -21,11 +23,17 @@ pub(in super::super) const PLACE_PAD: CommandDef = CommandDef {
     description: "Places a pad that copies the footprint editor's master pad (pad stack, attribute, layers, \
                   orientation) at a point of a library footprint. A pad that can have a number takes the first free \
                   number from last_pad_number on, as the pad tool does for a new pad. The master pad then copies the \
-                  placed pad.",
+                  placed pad. number, type, size and drill set the new pad in the same step and do not change the \
+                  master pad.",
     args: &[
         ArgDef::new("document", ArgKind::Text, "The footprint document, as Nickname:Name.").required(),
         ArgDef::new("at", ArgKind::Point, "The pad position, [x, y] in nanometres.").required(),
         ArgDef::new("last_pad_number", ArgKind::Text, "The pad tool's last pad number.").default("\"1\""),
+        ArgDef::new("number", ArgKind::Text, "The exact pad number, or empty for none. Absent: the next free number."),
+        ArgDef::new("type", ArgKind::Text, "The pad type. A new type takes the default layers of that type on the front. Absent: the master pad's.")
+            .values(&["through_hole", "smd", "connector", "npth"]),
+        ArgDef::new("size", ArgKind::Point, "The pad [width, height] in nanometres. Absent: the master pad's."),
+        ArgDef::new("drill", ArgKind::Point, "The hole [width, height] in nanometres, only for through_hole and npth; unequal values make an oblong hole. Absent: the master pad's."),
     ],
     kicad_actions: &["pcbnew.PadTool.placePad"],
     run: place_pad,
@@ -120,22 +128,74 @@ fn place_pad(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let doc = footprint_document(commit.design(), args.text("document"))?;
     let [x, y] = args.point("at");
     let at = commit.design().offset(doc, x, y).map_err(|_| CommandError::argument("at", "the point is out of range".to_string()))?;
+    let (kind, size, drill) = (args.opt_text("type"), extent(args, "size")?, extent(args, "drill")?);
     let state = commit.design().footprint_editor.clone();
     let original = commit.design().library_footprint(doc).on_disk.as_ref().map(|(_, saved)| saved.clone());
     let placed = modify_footprint(commit, doc, |footprint| {
         let copper_layers = holder_board(footprint, original.as_ref(), &state.settings).copper_layer_count;
         let mut pad = Pad::new(footprint.pos, copper_layers);
         import_settings_from(&mut pad, &state.pad_master);
-        if pad.can_have_number() {
-            pad.number = next_pad_number(footprint, args.text("last_pad_number"));
-        }
         pad.pos = at;
-        footprint.pads.push(pad.clone());
-        Ok(pad)
+        let template = pad.clone();
+        set_new_pad(&mut pad, kind, size, drill)?;
+        match args.opt_text("number") {
+            Some(number) if !number.is_empty() && !pad.can_have_number() => {
+                return Err(CommandError::argument("number", "a pad of this type has no number".to_string()));
+            }
+            Some(number) => pad.number = number.to_string(),
+            None if pad.can_have_number() => pad.number = next_pad_number(footprint, args.text("last_pad_number")),
+            None => {}
+        }
+        footprint.pads.push(pad);
+        Ok(template)
     })?;
     let mut master = state.pad_master;
     import_settings_from(&mut master, &placed);
     commit.set_pad_master(doc, master);
+    Ok(())
+}
+
+fn extent(args: &Args, name: &str) -> Result<Option<V2>, CommandError> {
+    args.opt_point(name)
+        .map(|[x, y]| match (i32::try_from(x), i32::try_from(y)) {
+            (Ok(x), Ok(y)) if x > 0 && y > 0 => Ok(V2::new(x, y)),
+            _ => Err(CommandError::argument(name, "expected [width, height] above zero".to_string())),
+        })
+        .transpose()
+}
+
+fn set_new_pad(pad: &mut Pad, kind: Option<&str>, size: Option<V2>, drill: Option<V2>) -> Result<(), CommandError> {
+    if let Some(kind) = kind {
+        let (attribute, layers) = match kind {
+            "through_hole" => (PadAttrib::Pth, Pad::pth_mask()),
+            "smd" => (PadAttrib::Smd, Lset::of(&[F_CU, F_PASTE, F_MASK])),
+            "connector" => (PadAttrib::Conn, Lset::of(&[F_CU, F_MASK])),
+            _ => (PadAttrib::Npth, Lset::of(&[F_CU, B_CU, F_MASK, B_MASK])),
+        };
+        if pad.attribute != attribute || pad.is_aperture_pad() {
+            pad.set_attribute(attribute);
+            pad.padstack.layer_set = layers;
+        }
+    }
+    let has_hole = matches!(pad.attribute, PadAttrib::Pth | PadAttrib::Npth);
+    if let Some(drill) = drill {
+        if !has_hole {
+            return Err(CommandError::argument("drill", "only through_hole and npth pads have a hole".to_string()));
+        }
+        pad.padstack.drill.size = drill;
+        pad.padstack.drill.shape = if drill.x == drill.y { DrillShape::Circle } else { DrillShape::Oblong };
+    }
+    if kind.is_some() && has_hole && pad.padstack.drill.size.x <= 0 {
+        return Err(CommandError::argument("drill", "a pad of this type needs a hole".to_string()));
+    }
+    if let Some(size) = size {
+        for layer in pad.padstack.unique_layers() {
+            if pad.shape(layer) == PadShape::Circle && size.x != size.y {
+                return Err(CommandError::argument("size", "a circular pad takes equal width and height".to_string()));
+            }
+            pad.padstack.set_size(size, layer);
+        }
+    }
     Ok(())
 }
 

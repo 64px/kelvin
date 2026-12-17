@@ -8,8 +8,9 @@ use crate::theme::space;
 use super::State;
 
 pub const BAR_H: f32 = 52.0;
-pub const STRIP_TOP: f32 = BAR_H + 12.0;
-pub const BELOW_STRIP: f32 = STRIP_TOP + space::CONTROL + space::BUTTON_GAP;
+pub const CANVAS_TOP: f32 = BAR_H + 12.0;
+pub const PALETTE_BOTTOM: f32 = 16.0;
+pub const ABOVE_PALETTE: f32 = PALETTE_BOTTOM + space::CONTROL + space::BUTTON_GAP;
 
 pub struct Frame {
     window: [f32; 2],
@@ -21,7 +22,7 @@ pub struct Frame {
 
 impl Frame {
     pub fn of(s: &State, window: [f32; 2]) -> Frame {
-        let rail = if crate::project_manager::welcome_shown(s) { 0.0 } else { space::RAIL_H };
+        let rail = super::dock::rail_of(s);
         let r = super::dock::resolved(s, window, rail);
         Frame { window, sidebar: r.sidebar, inspector: r.inspector, dock: r.dock, rail }
     }
@@ -36,7 +37,7 @@ impl Frame {
     }
 
     pub fn board_slot(&self, s: &State) -> [f32; 4] {
-        let r = super::dock::resolve(&s.ui.docks[super::dock::kind_of(super::View::Board)], self.window, self.rail, (None, None), [true; 3], !s.ui.panels, super::dock::MIN_CANVAS_W);
+        let r = super::dock::board_resolved(s, self.window, self.rail);
         Frame { window: self.window, sidebar: r.sidebar, inspector: r.inspector, dock: r.dock, rail: self.rail }.free()
     }
 
@@ -64,7 +65,7 @@ impl Frame {
 }
 
 pub fn fit_margins() -> [f32; 4] {
-    [30.0, 64.0, 30.0, 22.0]
+    [30.0, 22.0, 30.0, ABOVE_PALETTE + space::BUTTON_GAP]
 }
 
 pub fn canvas_origin(s: &State, canvas: usize) -> [f32; 2] {

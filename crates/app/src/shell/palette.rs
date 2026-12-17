@@ -552,7 +552,7 @@ fn label(hit: &Hit, c: &Colors) -> El {
     if hit.matched.is_empty() && path > 0 {
         spans.push(Span { start: 0, end: path as u32, color: Some(c.ink_muted), ..Span::default() });
     }
-    let ink = if hit.disabled.is_some() { c.disabled_ink } else { c.ink };
+    let ink = if hit.disabled.is_some() { c.ink_muted } else { c.ink };
     for &b in &hit.matched {
         let len = hit.label[b..].chars().next().map_or(1, char::len_utf8);
         spans.push(Span { start: b as u32, end: (b + len) as u32, color: Some(ink), ..Span::default() }.bold());
@@ -591,7 +591,7 @@ fn item(s: &State, hit: &Hit, index: usize, c: &Colors) -> El {
     };
     let mark = match grid {
         Some(active) => icon(&rune_kit::glyphs::CHECK_SMALL, 16.0).color(c.ink).opacity(if active { 1.0 } else { 0.0 }),
-        None => icon(glyph_for(s, &hit.target), 16.0).color(if off { c.disabled_ink } else { c.ink_muted }),
+        None => icon(glyph_for(s, &hit.target), 16.0).color(c.ink_muted),
     };
     let chip = state_of(s, hit).filter(|_| grid.is_none()).map(|on| {
         el().h(18.0)
@@ -616,7 +616,7 @@ fn item(s: &State, hit: &Hit, index: usize, c: &Colors) -> El {
         .child(mark)
         .child(el().grow(1.0).min_w(0.0).child(label(hit, c)))
         .children((grid.is_none() || off).then(|| {
-            let meta = text(hit.meta.clone()).font(ty::LABEL).color(if off { c.disabled_ink } else { c.ink_muted }).max_w(if off { 260.0 } else { 320.0 });
+            let meta = text(hit.meta.clone()).font(ty::LABEL).color(c.ink_muted).max_w(if off { 260.0 } else { 320.0 });
             if off && hit.target == Target::Command(Action::PageSettings) { meta.wrap() } else { super::chrome::cut(meta, &hit.meta, super::chrome::Cut::Tail) }
         }))
         .children(chip)

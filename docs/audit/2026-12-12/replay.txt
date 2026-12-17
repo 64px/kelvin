@@ -1,0 +1,18 @@
+PASS restore-control recovered[1]: t.kicad_pcb
+FAIL restore-collision recovered[1]: t.kicad_pcb
+FAIL restore-stale recovered[1]: t.kicad_pcb
+FAIL preview-empty ['New.kicad_pcb', 'New.kicad_pro', 'New.kicad_sch']
+FAIL preview-throw ['New.kicad_pcb', 'New.kicad_pro', 'New.kicad_sch']
+FAIL preview-invalid ['New.kicad_pcb', 'New.kicad_pro', 'New.kicad_sch']
+PASS claim-control On 36 unseen jobs (families design, review, route, A, seeds 1..12 (12 seeds)), kelvin finished clean on 36 of 
+FAIL claim-repeats On 36 unseen jobs (families design, review, route, A, seeds 1), kelvin finished clean on 36 of 36 and kicad-sk
+FAIL claim-model On 36 unseen jobs (families design, review, route, A, seeds 1..12 (12 seeds)), kelvin finished clean on 36 of 
+FAIL claim-cost On 36 unseen jobs (families design, review, route, A, seeds 1..12 (12 seeds)), kelvin finished clean on 36 of 
+FAIL claim-missing On 36 unseen jobs (families design, review, route, A, seeds 1..52 (13 seeds)), kelvin finished clean on 36 of 
+FAIL claim-duplicate On 36 unseen jobs (families design, review, route, A, seeds 1..12 (12 seeds)), kelvin finished clean on 36 of 
+PASS find-control result: 94 (expected 94)
+FAIL find-paged result: 10 (expected 94)
+FAIL find-union result: 43 (expected 63)
+FAIL find-nets result: GND (expected +1V8/GND)
+FAIL archive-rejected result: true -> result: true
+14 failed

@@ -50,7 +50,7 @@ pub(super) const UPDATE_FROM_BOARD: CommandDef = CommandDef {
         ArgDef::new("references", ArgKind::Bool, "Update reference designators; off whenever relink_footprints is on.").default("true"),
         ArgDef::new("net_names", ArgKind::Bool, "Update the net labels to the net names of the pads.").default("true"),
         ArgDef::new("attributes", ArgKind::Bool, "Update the fabrication attributes.").default("true"),
-        ArgDef::new("other_fields", ArgKind::Bool, "Update, add and delete the other fields.").default("true"),
+        ArgDef::new("other_fields", ArgKind::Bool, "Copy footprint fields other than Reference and Value onto symbols (add or change), and delete symbol user fields that the footprint lacks.").default("true"),
         ArgDef::new("prefer_unit_swaps", ArgKind::Bool, "With net_names: when the footprint swapped gates, swap the units of the symbols instead of changing net labels.").default("true"),
         ArgDef::new("prefer_pin_swaps", ArgKind::Bool, "With net_names: when the footprint swapped pad nets, swap the pins of the symbol instead of changing net labels.").default("true"),
         ArgDef::new(

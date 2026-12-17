@@ -2458,6 +2458,7 @@ dependencies = [
  "kelvin-plugins",
  "kelvin-render",
  "png 0.18.1",
+ "regex",
  "serde",
  "serde_json",
  "toml_edit 0.20.2",

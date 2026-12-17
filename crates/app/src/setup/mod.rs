@@ -56,6 +56,7 @@ const HEIGHT: f32 = 720.0;
 const MIN_WIDTH: f32 = 1040.0;
 const MIN_HEIGHT: f32 = 620.0;
 const TREE_W: f32 = 220.0;
+const NARROW_FOOTER: f32 = 720.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -150,6 +151,19 @@ impl Dialog {
         page.changed = page.is_changed(self.units);
         self.current = index;
         self.menu = None;
+    }
+
+    fn changed_pages(&self) -> usize {
+        self.pages.iter().enumerate().filter(|(index, page)| if *index == self.current { page.is_changed(self.units) } else { page.changed }).count()
+    }
+
+    fn status_line(&self) -> (Option<String>, bool) {
+        if let Some(fault) = &self.fault {
+            return (Some(format!("{}: {}", self.pages[fault.page].title, fault.message)), true);
+        }
+        let changed = self.changed_pages();
+        let noun = if changed == 1 { "section" } else { "sections" };
+        ((changed > 0).then(|| format!("{changed} {noun} changed. Apply settings to keep them.")), false)
     }
 
     pub fn page_index(&self, title: &str) -> usize {
@@ -750,17 +764,21 @@ pub fn view(s: &State, d: &Dialog, window: [f32; 2]) -> El {
                     .default_button()
                     .on_press_tx(|s: &mut State, tx| {
                         s.apply_setup();
-                        if let Some(fault) = s.setup.as_ref().and_then(|d| d.fault.as_ref()).filter(|f| !f.field.is_empty()) {
-                            tx.scroll_into_view(fault.field.clone());
-                            tx.focus_when_shown(fault.field.clone(), true);
+                        if let Some(fault) = s.setup.as_ref().and_then(|d| d.fault.as_ref()) {
+                            tx.scroll_into_view(format!("setup-page-{}", fault.page));
+                            if !fault.field.is_empty() {
+                                tx.scroll_into_view(fault.field.clone());
+                                tx.focus_when_shown(fault.field.clone(), true);
+                            }
                         }
                     }),
             ),
         ),
     };
+    let (summary, error) = d.status_line();
     let footer = dialog_shell::Footer::Actions {
-        summary: d.fault.as_ref().map(|f| f.message.clone()),
-        error: d.fault.is_some(),
+        summary,
+        error,
         extra,
         cancel,
         primary,
@@ -768,27 +786,31 @@ pub fn view(s: &State, d: &Dialog, window: [f32; 2]) -> El {
     let (width, room) = dialog_shell::fit(window, &spec.width, space::HEADER_H, space::DIALOG_FOOTER_H);
     let fits = width >= MIN_WIDTH && room + space::HEADER_H + space::DIALOG_FOOTER_H >= MIN_HEIGHT;
     let frame = match footer {
-        dialog_shell::Footer::Actions { extra, primary: dialog_shell::Primary::Built(apply), .. } if !fits => full_page(s, d, content, extra, apply, close),
+        dialog_shell::Footer::Actions { extra, primary: dialog_shell::Primary::Built(apply), .. } if !fits => full_page(s, d, content, extra, apply, close, window[0], &mut layer),
         footer => dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer),
     };
     frame.children(layer)
 }
 
-fn full_page(s: &State, d: &Dialog, content: El, extra: Vec<dialog_shell::Action>, apply: El, close: fn(&mut State)) -> El {
+fn full_page(s: &State, d: &Dialog, content: El, extra: Vec<dialog_shell::Action>, apply: El, close: fn(&mut State), window_w: f32, layer: &mut Vec<El>) -> El {
     let c = &s.theme.c;
     let k = &s.theme.kit;
-    let summary = d.fault.as_ref().map(|fault| fault.message.clone());
+    let (summary, error) = d.status_line();
     let title = text(d.kind.title()).font(ty::BODY_STRONG).color(c.ink);
     let dismiss = chrome::icon_button(c, "dialog-close".into(), &rune_kit::glyphs::CLOSE, space::ICON_BUTTON, false)
         .label("Close").help("Close (Esc)").on_press(close);
-    let actions = extra.into_iter().map(|action| {
-        let button = chrome::button_if(k, action.key, &action.label, chrome::Weight::Secondary, action.disabled.is_none()).h(space::BUTTON_H);
-        if let Some(reason) = action.disabled {
-            button.help(reason)
-        } else {
-            button.on_press_tx(move |s: &mut State, tx| (action.press)(s, tx))
-        }
-    });
+    let actions = if window_w < NARROW_FOOTER {
+        vec![crate::dialogs::overflow_menu(s, "setup-more", extra, layer)]
+    } else {
+        extra.into_iter().map(|action| {
+            let button = chrome::button_if(k, action.key, &action.label, chrome::Weight::Secondary, action.disabled.is_none()).h(space::BUTTON_H);
+            if let Some(reason) = action.disabled {
+                button.help(reason)
+            } else {
+                button.on_press_tx(move |s: &mut State, tx| (action.press)(s, tx))
+            }
+        }).collect()
+    };
     let footer = row().h(space::DIALOG_FOOTER_H).px(space::DIALOG_PAD).gap(space::BUTTON_GAP).items_center()
         .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
         .children(actions)
@@ -799,7 +821,7 @@ fn full_page(s: &State, d: &Dialog, content: El, extra: Vec<dialog_shell::Action
         .child(col().key("setup").w_full().h_full().fill(c.raised).role("dialog").label(d.kind.title())
             .child(parts::header_bar(c, title, dismiss))
             .child(col().key("setup-content").grow(1.0).h(0.0).min_h(0.0).child(content))
-            .children(summary.map(|message| text(message.clone()).key("dialog-summary").role("status").font(ty::LABEL).color(c.error)
+            .children(summary.map(|message| text(message.clone()).key("dialog-summary").role("status").font(ty::LABEL).color(if error { c.error } else { c.ink_muted })
                 .px(space::DIALOG_PAD).py(step::S1).truncate().help_when_truncated(message)))
             .child(footer))
 }

@@ -81,6 +81,47 @@ fn files_in_a_nested_project_and_in_a_backup_directory_stay_out() {
     assert_eq!(files.lines().collect::<Vec<_>>(), ["board.kicad_pro", "board.kicad_sch", "parts/part.kicad_mod", "sym-lib-table"]);
 }
 
+#[cfg(windows)]
+#[test]
+fn an_interrupted_checkpoint_releases_the_history_lock_on_process_exit() {
+    use super::local_history::HistoryLock;
+    const CHILD: &str = "KELVIN_TEST_HISTORY_LOCK_DIR";
+    if let Some(dir) = std::env::var_os(CHILD) {
+        let _guard = HistoryLock::acquire(Path::new(&dir)).unwrap();
+        assert!(HistoryLock::acquire(Path::new(&dir)).is_err());
+        std::process::exit(43);
+    }
+    let temp = Temp::new();
+    let status = Command::new(std::env::current_exe().unwrap())
+        .arg("an_interrupted_checkpoint_releases_the_history_lock_on_process_exit")
+        .env(CHILD, temp.path())
+        .status()
+        .unwrap();
+    assert_eq!(status.code(), Some(43));
+    let _next = HistoryLock::acquire(temp.path()).expect("the next session must be able to read the draft immediately");
+}
+
+#[test]
+fn a_history_being_swapped_can_be_renamed_and_keeps_other_writers_out() {
+    use super::local_history::HistoryLock;
+    let temp = Temp::new();
+    let history = temp.path().join(".history");
+    std::fs::create_dir_all(&history).unwrap();
+    let guard = HistoryLock::acquire(&history).unwrap().into_swap_guard(&history).unwrap();
+    assert!(HistoryLock::acquire(&history).is_err(), "a writer got in during the swap");
+    let moved = temp.path().join(".history_old");
+    crate::fs_retry::rename(&history, &moved).expect("no handle is open inside the history");
+    crate::fs_retry::rename(&moved, &history).unwrap();
+    drop(guard);
+    drop(HistoryLock::acquire(&history).expect("the released guard must not block"));
+    #[cfg(windows)]
+    {
+        write(temp.path(), ".history_swap.lock", "unrelated");
+        assert!(HistoryLock::acquire(&history).is_err());
+        assert_eq!(std::fs::read(temp.path().join(".history_swap.lock")).unwrap(), b"unrelated");
+    }
+}
+
 #[test]
 fn a_fresh_lock_blocks_a_snapshot() {
     let temp = Temp::new();

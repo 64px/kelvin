@@ -1,10 +1,20 @@
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
+
+const WARNING_LINES: usize = 20;
+const WARNING_BYTES: usize = 8 * 1024;
+const TRACKED_FILES: usize = 10_000;
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Logs {
     pub lines: Vec<String>,
     pub dropped: usize,
+    pub warnings: Vec<String>,
+    pub warnings_dropped: usize,
+    pub files: BTreeMap<String, bool>,
+    pub files_untracked: bool,
     bytes: usize,
+    warning_bytes: usize,
 }
 
 #[derive(Debug, Clone)]
@@ -20,15 +30,74 @@ impl LogSink {
 
     pub fn push(&self, line: String) {
         let mut logs = self.logs.lock().unwrap_or_else(PoisonError::into_inner);
-        if logs.bytes + line.len() > self.limit {
+        let bytes = line.len().max(1);
+        if logs.bytes + bytes > self.limit {
             logs.dropped += 1;
             return;
         }
-        logs.bytes += line.len();
+        logs.bytes += bytes;
         logs.lines.push(line);
+    }
+
+    pub fn warn(&self, line: String) {
+        let mut logs = self.logs.lock().unwrap_or_else(PoisonError::into_inner);
+        if logs.warnings.len() == WARNING_LINES || logs.warning_bytes + line.len() > WARNING_BYTES {
+            logs.warnings_dropped += 1;
+            return;
+        }
+        logs.warning_bytes += line.len();
+        logs.warnings.push(line);
+    }
+
+    pub fn file(&self, path: &str, removed: bool) {
+        let mut logs = self.logs.lock().unwrap_or_else(PoisonError::into_inner);
+        if logs.files.len() == TRACKED_FILES && !logs.files.contains_key(path) {
+            logs.files_untracked = true;
+            return;
+        }
+        logs.files.insert(path.to_string(), removed);
+    }
+
+    pub fn files(&self) -> BTreeMap<String, bool> {
+        self.logs.lock().unwrap_or_else(PoisonError::into_inner).files.clone()
     }
 
     pub fn take(&self) -> Logs {
         std::mem::take(&mut *self.logs.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn empty_log_lines_cannot_bypass_the_script_budget() {
+        let sink = LogSink::new(3);
+        sink.push("ok".into());
+        for _ in 0..50 {
+            sink.push(String::new());
+        }
+        let logs = sink.take();
+        assert_eq!(logs.lines, ["ok", ""]);
+        assert_eq!(logs.dropped, 49);
+    }
+
+    #[test]
+    fn warnings_stop_at_their_own_bounds_and_count_what_they_leave_out() {
+        let sink = LogSink::new(8);
+        sink.push("x".repeat(9));
+        for n in 0..23 {
+            sink.warn(n.to_string());
+        }
+        let logs = sink.take();
+        assert_eq!((logs.dropped, logs.warnings.len(), logs.warnings_dropped), (1, 20, 3));
+        assert_eq!((logs.warnings[0].as_str(), logs.warnings[19].as_str()), ("0", "19"));
+        sink.warn("a".repeat(8000));
+        sink.warn("b".repeat(193));
+        sink.warn("c".repeat(192));
+        let logs = sink.take();
+        assert_eq!(logs.warnings.iter().map(String::len).collect::<Vec<_>>(), [8000, 192]);
+        assert_eq!(logs.warnings_dropped, 1);
     }
 }

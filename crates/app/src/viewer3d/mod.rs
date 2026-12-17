@@ -19,6 +19,7 @@ mod gpu;
 pub mod preview;
 mod raytrace;
 mod stage;
+mod navigation;
 mod parts;
 pub use parts::Parts;
 mod stand_ins;
@@ -111,6 +112,7 @@ pub struct Viewer3d {
     pub(crate) stale: bool,
     pub generation: u64,
     mouse_is_moving: bool,
+    navigation: navigation::Navigation,
     pub scale: f32,
     model_cache: Option<((PathBuf, bool), Arc<Mutex<ModelCache>>)>,
     pub cfg: Eda3dViewerSettings,
@@ -162,6 +164,7 @@ impl Default for Viewer3d {
             stale: true,
             generation: 0,
             mouse_is_moving: false,
+            navigation: navigation::Navigation::default(),
             scale: 1.0,
             model_cache: None,
             cfg: viewer_settings(),
@@ -305,6 +308,7 @@ impl Viewer3d {
     }
 
     fn request_start_moving_camera(&mut self, speed: f32) {
+        self.navigation.stop();
         if !self.cfg.camera_animation_enabled {
             self.camera.interpolate(1.0);
             return;
@@ -339,6 +343,9 @@ impl Viewer3d {
         self.camera.interpolation_mode = CameraInterpolation::Bezier;
         self.camera.set_t0_and_t1_current_t();
         self.camera.view_command_t1(view);
+        if matches!(view, View3dType::Top | View3dType::Bottom) {
+            self.fit_board_t1();
+        }
         let speed = match view {
             View3dType::Top | View3dType::Bottom => self.camera.zoom.clamp(0.5, 1.125),
             _ => DEFAULT_MOVING_SPEED,
@@ -356,14 +363,25 @@ impl Viewer3d {
         self.start_move(ARROW_MOVING_SPEED);
     }
 
-    fn fit_screen(&mut self) {
-        if self.moving.is_some() {
-            return;
+    fn fit_board_t1(&mut self) {
+        if let Some(built) = &self.built {
+            self.camera.zoom_t1 = navigation::fit_zoom(&self.camera, self.scale, &built.adapter);
+            self.camera.camera_pos_t1[2] = self.camera.camera_pos_init[2] * self.camera.zoom_t1;
         }
+    }
+
+    fn fit_screen(&mut self, animate: bool) {
+        self.navigation.stop();
+        self.moving = None;
         self.camera.interpolation_mode = CameraInterpolation::Bezier;
         self.camera.set_t0_and_t1_current_t();
         self.camera.reset_t1();
-        self.start_move(self.camera.zoom.clamp(1.0 / ZOOM_STEP, ZOOM_STEP));
+        self.fit_board_t1();
+        if animate && !crate::theme::motion::reduced() {
+            self.start_move(self.camera.zoom.clamp(1.0 / ZOOM_STEP, ZOOM_STEP));
+        } else {
+            self.camera.interpolate(1.0);
+        }
     }
 
     fn zoom_step(&mut self, factor: f32) {
@@ -461,24 +479,6 @@ impl Viewer3d {
         if let Some(built) = &mut self.built {
             change(&mut built.adapter.cfg);
         }
-    }
-
-    fn zoom_about(&mut self, native: [f32; 2], factor: f32) -> bool {
-        let camera = &mut self.camera;
-        let [width, height] = camera.window_size.map(|size| size as f32);
-        let half_height = match camera.projection_type {
-            ProjectionType::Ortho => glm::length(camera.camera_pos_init) * camera.zoom * camera.frustum.tang,
-            ProjectionType::Perspective => -camera.camera_pos[2] * camera.frustum.tang,
-        };
-        let before = camera.zoom;
-        if !camera.zoom(factor) {
-            return false;
-        }
-        let applied = before / camera.zoom;
-        let ndc = [2.0 * native[0] / width - 1.0, 1.0 - 2.0 * native[1] / height];
-        let shift = 1.0 / applied - 1.0;
-        camera.pan([ndc[0] * camera.frustum.ratio * half_height * shift, ndc[1] * half_height * shift, 0.0]);
-        true
     }
 }
 
@@ -717,7 +717,7 @@ impl State {
             Action::V3dViewFront => viewer.view(View3dType::Front),
             Action::V3dViewBack => viewer.view(View3dType::Back),
             Action::V3dFlip => viewer.view(View3dType::Flip),
-            Action::V3dHome | Action::ZoomFit => viewer.fit_screen(),
+            Action::V3dHome | Action::ZoomFit => viewer.fit_screen(true),
             Action::V3dPivot => viewer.move_pivot(),
             Action::V3dMoveLeft => viewer.pan_by([-delta_move, 0.0, 0.0]),
             Action::V3dMoveRight => viewer.pan_by([delta_move, 0.0, 0.0]),

@@ -83,10 +83,17 @@ fn an_agent_opens_changes_undoes_and_saves_a_demo_project() {
     let mut client = Client::start(&project);
 
     client.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
-    let tools = client.request("tools/list", json!({}));
-    let names: Vec<&str> = tools["tools"].as_array().unwrap().iter().map(|tool| tool["name"].as_str().unwrap()).collect();
+    let mut page = client.request("tools/list", json!({}));
+    let mut names = std::collections::BTreeSet::new();
+    loop {
+        for tool in page["tools"].as_array().unwrap() {
+            assert!(names.insert(tool["name"].as_str().unwrap().to_owned()), "duplicate tool in {page}");
+        }
+        let Some(cursor) = page["nextCursor"].as_str() else { break };
+        page = client.request("tools/list", json!({"cursor":cursor}));
+    }
     for expected in ["open", "save", "undo", "redo", "apply_batch", "preview_batch", "summary", "items", "item", "item_move", "item_delete"] {
-        assert!(names.contains(&expected), "{expected} is missing from {names:?}");
+        assert!(names.contains(expected), "{expected} is missing from {names:?}");
     }
     assert!(names.iter().all(|name| name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')));
 
@@ -131,25 +138,33 @@ fn an_agent_opens_changes_undoes_and_saves_a_demo_project() {
     let platform_line_ends = kelvin_engine::richio::text_mode(&original_text);
     assert_eq!(std::fs::read_to_string(&root).unwrap(), platform_line_ends);
 
-    let moved = client.call("item_move", json!({ "ids": [first], "dy": -2_540_000 })).unwrap();
-    assert_eq!(moved["diff"]["modified"][0]["kind"], "wire");
+    let child = dir.join("ampli_ht.kicad_sch");
+    let notes = client.call("items", json!({ "document": "ampli_ht.kicad_sch", "kind": "text", "limit": 1 })).unwrap();
+    let note = notes["items"][0]["id"].as_str().unwrap().to_string();
+    let moved = client.call("item_move", json!({ "ids": [note], "dy": -2_540_000 })).unwrap();
+    assert_eq!(moved["diff"]["modified"][0]["kind"], "text");
     client.call("save", json!({})).unwrap();
-    let saved = std::fs::read_to_string(&root).unwrap();
-    assert_ne!(saved.as_bytes(), original.as_slice());
+    assert_eq!(std::fs::read_to_string(&root).unwrap(), platform_line_ends, "the unchanged sheet is written with the same content");
     let ampli_ht = String::from_utf8_lossy(&std::fs::read(reference_file("ampli_ht.kicad_sch")).unwrap()).replace("\r\n", "\n");
-    assert_eq!(std::fs::read_to_string(dir.join("ampli_ht.kicad_sch")).unwrap(), kelvin_engine::richio::text_mode(&ampli_ht), "the unchanged sheet is written with the same content");
+    assert_ne!(std::fs::read_to_string(&child).unwrap(), kelvin_engine::richio::text_mode(&ampli_ht));
 
     client.call("open", json!({ "path": project })).unwrap();
-    let reopened = client.call("item", json!({ "id": first })).unwrap();
-    let before = &wires["items"][0];
+    let reopened = client.call("item", json!({ "id": note })).unwrap();
+    let before = &notes["items"][0];
     let text = reopened["text"].as_str().unwrap();
-    let start = format!("(xy {} {})", mm(before["x"].as_i64().unwrap()), mm(before["y"].as_i64().unwrap() - 2_540_000));
+    let start = format!("(at {} {} ", mm(before["x"].as_i64().unwrap()), mm(before["y"].as_i64().unwrap() - 2_540_000));
     assert!(text.contains(&start), "{start} is not in {text}");
 
     let board = dir.join("complex_hierarchy.kicad_pcb");
     let footprints = client.call("items", json!({ "document": "complex_hierarchy.kicad_pcb", "kind": "footprint", "limit": 1 })).unwrap();
     let footprint = footprints["items"][0]["id"].as_str().unwrap().to_string();
-    client.call("item_move", json!({ "ids": [footprint], "dx": 0 })).unwrap();
+    let zero = client.call("item_move", json!({ "ids": [footprint], "dx": 0 })).unwrap();
+    assert_eq!(zero["diff"], json!({"added":[], "modified":[], "removed":[]}), "an unchanged footprint must not regenerate a teardrop");
+    client.call("item_move", json!({ "ids": [footprint], "dx": 1_000_000 })).unwrap();
+    client.call("item_move", json!({ "ids": [footprint], "dx": -1_000_000 })).unwrap();
+    let stale = client.call("save", json!({})).unwrap_err();
+    assert!(stale.contains("DRC used stale copper"), "{stale}");
+    client.call("zone_fill_dirty", json!({})).unwrap();
     assert_eq!(client.call("save", json!({})).unwrap()["written"], json!(["complex_hierarchy.kicad_pcb"]));
     let board_original = std::fs::read(&board).unwrap();
     let moved = client.call("item_move", json!({ "ids": [footprint], "dx": 1_000_000 })).unwrap();
@@ -164,6 +179,13 @@ fn an_agent_opens_changes_undoes_and_saves_a_demo_project() {
     assert_eq!(moved["diff"]["removed"], json!([]));
     let listed = client.call("items", json!({ "document": "complex_hierarchy.kicad_pcb", "kind": "footprint", "limit": 1 })).unwrap();
     assert_eq!(listed["items"][0]["x"].as_i64().unwrap(), footprints["items"][0]["x"].as_i64().unwrap() + 1_000_000);
+    client.call("item_move", json!({ "ids": [footprint], "dx": 200_000_000 })).unwrap();
+    let held = client.call("save", json!({})).unwrap_err();
+    assert!(held.contains("an error is new"), "{held}");
+    assert_eq!(std::fs::read(&board).unwrap(), board_original, "a held save writes nothing");
+    client.call("undo", json!({})).unwrap();
+    client.call("undo", json!({})).unwrap();
+    client.call("board_set_page_settings", json!({ "title": "saved by the legacy tool" })).unwrap();
     assert_eq!(client.call("save", json!({})).unwrap()["written"], json!(["complex_hierarchy.kicad_pcb"]));
     assert_ne!(std::fs::read(&board).unwrap(), board_original);
     client.call("undo", json!({})).unwrap();
@@ -261,8 +283,8 @@ fn a_session_below_level_all_starts_no_simulator() {
         json!({ "command": format!(".op\n.control\nshell mkdir {marker}\n.endc") }),
         json!({ "command": ".tran 1u 1m", "signals": ["V(/out)"], "measurements": [format!("MAX V(/out); shell mkdir {marker}")] }),
     ] {
-        let reply = client.text("do", json!({ "plan": [{ "command": "sim.run", "args": args }] })).unwrap();
-        assert!(reply.contains("needs level all"), "{reply}");
+        let reply = client.text("do", json!({ "plan": [{ "command": "sim.run", "args": args }] })).unwrap_err();
+        assert!(reply.contains("plan[0] sim.run") && reply.contains("No step ran") && reply.contains("needs level all"), "{reply}");
     }
     let reply = client.text("do", json!({ "code": format!("return kelvin.sim.run({{command: '.op\\n.control\\nshell mkdir {marker}\\n.endc'}})") })).unwrap_or_else(|refused| refused);
     assert!(reply.contains("needs level all"), "{reply}");
@@ -376,6 +398,27 @@ fn finished_calls_do_not_wait_for_more_input() {
 }
 
 #[test]
+fn requests_written_together_all_run_in_the_order_sent() {
+    let dir = std::env::temp_dir().join(format!("kelvin-mcp-pipeline-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir(&dir).unwrap();
+    let board = dir.join("p.kicad_pcb");
+    std::fs::write(&board, r#"(kicad_pcb (version 20260206) (generator "pcbnew") (generator_version "10.0") (general (thickness 1.6)) (paper "A4") (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user)))"#).unwrap();
+    let title = |name: &str| json!({ "name": "do", "arguments": { "plan": [{ "command": "board.set_page_settings", "args": { "title": name } }], "save": true, "verify": "none" } });
+    let calls = [title("ALPHA"), json!({ "name": "search", "arguments": { "query": "route" } }), title("BETA")];
+    let mut child = Command::new(env!("CARGO_BIN_EXE_kelvin")).arg("mcp").arg(&board).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().expect("kelvin starts");
+    let lines: String = calls.iter().zip(1..).map(|(params, id)| format!("{}\n", json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call", "params": params }))).collect();
+    child.stdin.take().unwrap().write_all(lines.as_bytes()).unwrap();
+    let output = child.wait_with_output().unwrap();
+    let replies: Vec<Value> = String::from_utf8(output.stdout).unwrap().lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+    assert_eq!(replies.iter().map(|reply| reply["id"].as_u64()).collect::<Vec<_>>(), [Some(1), Some(2), Some(3)]);
+    assert!(replies.iter().all(|reply| reply["result"]["isError"] == false), "{replies:?}");
+    let written = std::fs::read_to_string(&board).unwrap();
+    assert!(written.contains("(title \"BETA\")"), "{written}");
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn a_retry_cannot_change_the_request_or_claim_an_undone_save() {
     let dir = std::env::temp_dir().join(format!("kelvin-key-retry-{}", std::process::id()));
     std::fs::create_dir(&dir).unwrap();
@@ -433,10 +476,68 @@ fn a_blocked_save_keeps_the_edit_in_memory_and_a_retry_leaves_the_file_alone() {
     assert!(reply.contains("new_error") && reply.contains("Do not repeat the edit."), "{reply}");
     assert_eq!(std::fs::read(&board).unwrap(), original);
     let retry = client.text("do", change).unwrap();
-    for field in ["original_save_blocked: true", "applied: false", "saved: false", "replayed: true", "original_revision: 1", "current_revision: 1"] {
+    for field in ["original_save_blocked: true", "applied: false", "saved: false", "replayed: true", "original_revision: 2", "current_revision: 2"] {
         assert!(retry.lines().any(|line| line == field), "{retry}");
     }
     assert_eq!(std::fs::read(&board).unwrap(), original);
     drop(client);
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_library_picture_and_an_explicit_board_look_both_reach_the_client() {
+    let dir = copy_demo("interf_u");
+    let mut client = Client::start_with(&dir.join("interf_u.kicad_pro"), &[], &[]);
+    let code = r#"return kelvin.lib.create({
+        name:"Probe", reference:"U", register:true, picture:true,
+        package:{type:"soic", pins:8, pitch:1.27, body:[3.9,4.9], span:6, lead_length:0.6, lead_width:0.45},
+        pins:Array.from({length:8}, (_,i) => ({number:String(i+1), name:"P"+(i+1), type:"passive", side:i<4?"left":"right"}))
+    })"#;
+    let reply = client.request("tools/call", json!({"name":"do", "arguments":{"code":code, "look":true, "verify":"none"}}));
+    let content = reply["content"].as_array().unwrap();
+    let text = &content[0]["text"];
+    assert_eq!(content.len(), 3, "{text}");
+    assert!(text.as_str().unwrap().contains("look:"), "{text}");
+    for image in &content[1..] {
+        assert_eq!(image["mimeType"], "image/png");
+        assert!(image["data"].as_str().unwrap().starts_with("iVBORw0KGgo"));
+    }
+    let board = client.request("tools/call", json!({"name":"render", "arguments":{"size":640}}));
+    assert!(content[1]["data"] != content[2]["data"]);
+    assert!(content[2]["data"] == board["content"][1]["data"]);
+}
+
+#[test]
+fn the_session_recipes_restore_only_work_after_the_mark_and_save_the_requested_title() {
+    let folder = std::env::temp_dir().join(format!("kelvin-session-recipes-{}", std::process::id()));
+    std::fs::create_dir(&folder).unwrap();
+    let board = folder.join("session.kicad_pcb");
+    std::fs::write(&board, r#"(kicad_pcb (version 20260206) (generator "pcbnew") (generator_version "10.0") (general (thickness 1.6)) (paper "A4") (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user)))"#).unwrap();
+    let mut client = Client::start_with(&board, &[], &[]);
+    let ask = |client: &mut Client, query: &str, detail| -> Value {
+        let hit = client.call("search", json!({"query":query, "format":"json", "detail":detail})).unwrap();
+        let recipe = hit["recipe"].as_str().and_then(|text| text.strip_prefix("do ")).unwrap_or_else(|| panic!("{query}: {hit}"));
+        serde_json::from_str(recipe).unwrap()
+    };
+    let edit = |name: &str| json!({"code":format!("kelvin.apply('board.set_title_block',{{title:'{name}'}})")});
+    client.text("do", edit("FIRST")).unwrap();
+    let mark = ask(&mut client, "how do I make a checkpoint before editing?", true);
+    assert_eq!(client.text("do", mark).unwrap(), "checkpoint_created: true");
+    client.text("do", edit("SECOND")).unwrap();
+    let mut preview = ask(&mut client, "preview an edit", false);
+    preview["code"] = edit("DROPPED")["code"].clone();
+    client.text("do", preview).unwrap();
+    let changes = ask(&mut client, "what changed?", false);
+    for (query, title) in [("undo last edit", "FIRST"), ("redo", "SECOND"), ("restore a checkpoint", "FIRST")] {
+        let request = ask(&mut client, query, false);
+        client.text("do", request).unwrap();
+        let state = client.text("do", changes.clone()).unwrap();
+        assert!(state.contains(&format!("title {title}")), "{query}: {state}");
+        assert!(!std::fs::read_to_string(&board).unwrap().contains("(title "));
+    }
+    let save = ask(&mut client, "save", true);
+    client.text("do", save).unwrap();
+    assert!(std::fs::read_to_string(&board).unwrap().contains("(title \"FIRST\")"));
+    drop(client);
+    std::fs::remove_dir_all(folder).unwrap();
 }

@@ -30,7 +30,7 @@ const LOCAL_POWER: &str = "LocalPower";
 const RELATED_TO: ArgDef = ArgDef::new(
     "related_to",
     ArgKind::Text,
-    "A symbol of the library: the table then holds the root symbol of its family and every symbol derived from it, as the dialog's Related Symbols Only does. Without it, the table holds the whole library.",
+    "A symbol of the library, e.g. \"R\": the table then holds the root symbol of its family and every symbol derived from it. Omitted: the whole library.",
 );
 
 pub(in crate::core) const SYMBOL_LIBRARY_FIELDS_TABLE: QueryDef = QueryDef {
@@ -63,14 +63,14 @@ pub(in crate::core) const SYMBOL_LIBRARY_APPLY_FIELDS_TABLE: CommandDef = Comman
     args: &[
         LIBRARY,
         RELATED_TO,
-        ArgDef::new("derive", ArgKind::Json, "A list of objects { \"symbol\": \"PARENT\", \"name\": \"NEW\" }.").default("[]"),
-        ArgDef::new("remove_fields", ArgKind::Texts, "Column names to remove."),
-        ArgDef::new("rename_fields", ArgKind::Json, "A list of objects { \"from\": \"OLD\", \"to\": \"NEW\" }.").default("[]"),
-        ArgDef::new("add_fields", ArgKind::Texts, "Names of user field columns to add; every symbol of the scope gets the field."),
+        ArgDef::new("derive", ArgKind::Json, "Array of {\"symbol\": parent, \"name\": new name} objects, e.g. [{\"symbol\":\"R\",\"name\":\"R_1k\"}].").default("[]"),
+        ArgDef::new("remove_fields", ArgKind::Texts, "Column names to remove, e.g. [\"MPN\"]; a field without a column is deleted from every symbol of the scope. Omitted: no column is removed."),
+        ArgDef::new("rename_fields", ArgKind::Json, "Array of {\"from\": old, \"to\": new} objects, e.g. [{\"from\":\"MPN\",\"to\":\"PartNumber\"}].").default("[]"),
+        ArgDef::new("add_fields", ArgKind::Texts, "Names of user fields to add as columns, e.g. [\"MPN\"]; each reaches every symbol of the scope. Omitted: none."),
         ArgDef::new(
             "values",
             ArgKind::Json,
-            "An object of objects { \"SYMBOL\": { \"COLUMN\": \"text\" } }; a check box column takes \"1\", \"0\", true or false. The symbol name column cannot be set.",
+            "Cells to set as {SYMBOL: {COLUMN: value}}, e.g. {\"R_1k\":{\"Value\":\"1k\"}}; attribute columns take \"1\", \"0\", true or false. The symbol name column cannot be set. Omitted: no cell is set.",
         )
         .default("{}"),
     ],

@@ -2,7 +2,7 @@ import math
 import re
 
 from . import _constants as C
-from ._geometry import EDA_ANGLE, VECTOR2I
+from ._geometry import EDA_ANGLE, VECTOR2I, _llround
 
 GERB_IU_PER_MM = 1e5
 PCB_IU_PER_MM = 1e6
@@ -11,10 +11,6 @@ SCH_IU_PER_MM = 1e4
 
 _INT_MIN = -(1 << 31)
 _INT_MAX = (1 << 31) - 1
-
-
-def _llround(value):
-    return int(math.floor(abs(value) + 0.5)) * (1 if value >= 0 else -1)
 
 
 def _ki_round_int(value):

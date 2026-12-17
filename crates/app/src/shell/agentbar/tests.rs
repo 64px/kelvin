@@ -602,16 +602,15 @@ fn the_keyboard_alone_reaches_accept_and_presses_it() {
     rt.update(|s: &mut State, _| stop(s));
 }
 
-
-
-
 #[test]
-fn a_waiting_proposal_keeps_the_talk_and_takes_a_click_on_accept_or_reject() {
+fn a_waiting_proposal_is_one_line_in_the_palette_slot_and_takes_a_click_on_accept_or_reject() {
     for (key, label, moved) in [("agent-accept", "Accept", 3_000_000), ("agent-reject", "Reject", 0)] {
         let mut rt = waiting_in_a_window(key, 1440.0, 900.0);
-        assert!(on_screen(&rt, "agent-transcript") && on_screen(&rt, "agent-turns"));
-        let [_, _, _, height] = rect_of(&rt, "agent-bar");
-        assert!(height <= covered_below(&rt.state) - 2.0 * space::EDGE - LIFT + 0.5, "the framing leaves room for a bar {height} high");
+        assert!(!on_screen(&rt, "agent-transcript") && !on_screen(&rt, "proposal"), "the review is one line until details are asked for");
+        let [_, y, _, height] = rect_of(&rt, "agent-bar");
+        assert!(y + height <= 900.0 - crate::shell::frame::PALETTE_BOTTOM + 0.5, "the line sits above the palette margin");
+        assert!(height <= space::CONTROL + 0.5, "one line, {height} high");
+        assert!(covered_below(&rt.state) + crate::shell::frame::PALETTE_BOTTOM >= height, "the framing leaves room for the line");
         let button = rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).expect("the button is shown");
         assert_eq!((button.role, button.label.as_deref(), button.focusable), ("button", Some(label), true));
         let start = u2_x(&rt.state);
@@ -633,11 +632,27 @@ fn a_waiting_proposal_keeps_the_talk_and_takes_a_click_on_accept_or_reject() {
 }
 
 #[test]
+fn closing_the_bar_with_escape_never_settles_a_waiting_proposal() {
+    let mut rt = waiting_in_a_window("escape", 1440.0, 900.0);
+    let start = u2_x(&rt.state);
+    rt.key(rune::KeyEvent { key: rune::Key::Escape, mods: rune::Mods::default() });
+    frames(&mut rt, 3);
+    assert!(waiting(&rt.state), "Escape left the proposal waiting");
+    assert!(on_screen(&rt, "agent-accept"), "the decision stays on screen");
+    rt.update(|s: &mut State, _| close(s));
+    frames(&mut rt, 3);
+    assert!(waiting(&rt.state) && on_screen(&rt, "agent-accept"), "closing the prompt is not approval and does not hide the decision");
+    assert_eq!(u2_x(&rt.state), start);
+    rt.update(|s: &mut State, _| stop(s));
+}
+
+#[test]
 fn narrow_review_lists_all_51_new_violations_and_blocks_stale_acceptance() {
     use crate::shell::ghost_diff::Drc;
     let mut rt = waiting_in_a_window("narrow-approval", 960.0, 640.0);
     rt.update(|s: &mut State, _| {
         until(s, "the U2 check", |s| s.agents.ghost.as_ref().is_some_and(|ghost| !matches!(ghost.drc, Drc::Checking)));
+        toggle_menu(s, Menu::Edits);
     });
     frames(&mut rt, 30);
     let Drc::Delta { new, .. } = &rt.state.agents.ghost.as_ref().unwrap().drc else { panic!("U2 needs a completed check") };
@@ -645,7 +660,7 @@ fn narrow_review_lists_all_51_new_violations_and_blocks_stale_acceptance() {
     let elements = rt.elements();
     let status = elements.iter().find(|e| e.key.as_deref() == Some("proposal-status")).unwrap();
     assert_eq!(status.text.as_deref(), Some("DRC near the change: 51 new, 0 cleared"));
-    assert!(!on_screen(&rt, "ghost-drc"), "the canvas warning peeks out behind the proposal");
+    assert!(!on_screen(&rt, "ghost-drc"), "the canvas warning peeks out behind the details");
     for (index, finding) in new.iter().enumerate() {
         let key = format!("proposal-risk-{index}");
         let row = elements.iter().find(|e| e.key.as_deref() == Some(key.as_str())).expect("each new violation has a row");
@@ -657,7 +672,7 @@ fn narrow_review_lists_all_51_new_violations_and_blocks_stale_acceptance() {
     let last = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("proposal-risk-50")).unwrap();
     assert!(last.visible[3] > 0.0, "scrolling must reach the last violation");
     let [_, top, _, height] = rect_of(&rt, "proposal");
-    assert!(top + height <= rect_of(&rt, "agent-bar")[1], "the bar covers the review");
+    assert!(top >= crate::shell::frame::BAR_H && top + height <= rect_of(&rt, "agent-bar")[1], "the details sit between the header and the line");
     let [x, y, w, h] = rect_of(&rt, "agent-accept");
     rt.button_down(x + w / 2.0, y + h / 2.0, rune::PointerButton::Primary);
     rt.update(|s: &mut State, _| {
@@ -668,7 +683,8 @@ fn narrow_review_lists_all_51_new_violations_and_blocks_stale_acceptance() {
     rt.button_up(x + w / 2.0, y + h / 2.0, rune::PointerButton::Primary);
     frames(&mut rt, 2);
     assert!(waiting(&rt.state), "releasing the old Accept button settled a stale proposal");
-    assert!(!on_screen(&rt, "agent-accept") && !on_screen(&rt, "accept"));
+    let accept = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("agent-accept")).expect("Accept stays on screen, disabled");
+    assert!(!accept.focusable, "a stale proposal disables Accept");
     let key = crate::shell::edit_tail_tests::key_of(&rt.state, "kelvin.Agent.accept");
     rt.key(key);
     frames(&mut rt, 2);
@@ -679,4 +695,43 @@ fn narrow_review_lists_all_51_new_violations_and_blocks_stale_acceptance() {
     tab_and_return(&mut rt, "agent-reject");
     assert!(!waiting(&rt.state));
     rt.update(|s: &mut State, _| stop(s));
+}
+
+#[test]
+fn a_draft_stays_with_its_project_and_never_crosses_to_another() {
+    let (a, b) = (Path::new("/projects/a"), Path::new("/projects/b"));
+    let mut drafts = std::collections::HashMap::new();
+    assert_eq!(swap_draft(&mut drafts, Some(a), Some(b), "move U1 to the left"), "");
+    assert_eq!(swap_draft(&mut drafts, Some(b), Some(a), "route the clock"), "move U1 to the left");
+    assert_eq!(swap_draft(&mut drafts, Some(a), Some(b), ""), "route the clock");
+    assert_eq!(swap_draft(&mut drafts, Some(b), Some(a), "  "), "", "an emptied draft is forgotten");
+    assert!(drafts.is_empty());
+    assert_eq!(swap_draft(&mut drafts, None, Some(a), "typed before any project"), "typed before any project", "text typed with no project open goes to the first project");
+}
+
+#[test]
+fn the_bar_line_follows_what_the_user_can_decide_next() {
+    use super::line::{Facts, line_of};
+    let ready = Facts { ai: true, open: true, project: true, agents: true, ..Facts::default() };
+    assert_eq!(line_of(ready), Line::Ask);
+    assert_eq!(line_of(Facts { running: true, ..ready }), Line::Working);
+    assert_eq!(line_of(Facts { agents: false, ..ready }), Line::NoAgent);
+    assert_eq!(line_of(Facts { project: false, ..ready }), Line::NoProject);
+    assert_eq!(line_of(Facts { project: false, loading: true, ..ready }), Line::Opening);
+    assert_eq!(line_of(Facts { open: false, ..ready }), Line::Off, "a closed bar gives the slot back to the palette");
+    assert_eq!(line_of(Facts { ai: false, ..ready }), Line::Off, "disabled agents hide the entry");
+    assert_eq!(line_of(Facts { open: false, proposal: true, ..ready }), Line::Review, "a waiting proposal keeps its decision on screen");
+    assert_eq!(line_of(Facts { ai: false, proposal: true, ..ready }), Line::Off);
+    assert_eq!(line_of(Facts { running: true, proposal: true, ..ready }), Line::Review);
+}
+
+#[test]
+fn a_provider_mark_follows_the_configured_type_and_unknown_authors_stay_neutral() {
+    use super::review::like_named;
+    assert_eq!(like_named("Claude Code"), Some(Like::Claude));
+    assert_eq!(like_named("my codex (work)"), Some(Like::Codex));
+    assert_eq!(like_named("Droid"), Some(Like::Droid));
+    assert_eq!(like_named("Some Plugin"), None);
+    let names: std::collections::BTreeSet<&str> = Like::ALL.into_iter().map(|like| crate::connect_agents::marks::of_like(like).name).collect();
+    assert_eq!(names.len(), Like::ALL.len(), "each provider has its own mark");
 }

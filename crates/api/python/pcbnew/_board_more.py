@@ -1,5 +1,6 @@
 from . import _constants as C
 from ._geometry import VECTOR2I
+from ._swig import _swig_int
 
 
 def _wrong(method, position, kind):
@@ -124,10 +125,11 @@ class BOARD_MORE:
     def AddArea(self, aNewZonesList, aNetcode, aLayer, aStartPointPosition, aHatch):
         from ._items import ZONE
 
-        if not isinstance(aNetcode, int):
-            raise _wrong("AddArea", 3, "int")
+        _swig_int(aNetcode, "BOARD_AddArea", 3)
+        aLayer = _swig_int(aLayer, "BOARD_AddArea", 4, "PCB_LAYER_ID")
         if not isinstance(aStartPointPosition, VECTOR2I):
             raise _wrong("AddArea", 5, "VECTOR2I")
+        aHatch = _swig_int(aHatch, "BOARD_AddArea", 6, "ZONE_BORDER_DISPLAY_STYLE")
         zone = ZONE(self)
         zone._start_area(aLayer, aStartPointPosition, aHatch)
         self.Add(zone)
@@ -139,7 +141,8 @@ class BOARD_MORE:
 
         if not isinstance(aOutlines, SHAPE_POLY_SET):
             raise _wrong("ConvertBrdLayerToPolygonalContours", 3, "SHAPE_POLY_SET &")
+        aLayer = _swig_int(aLayer, "BOARD_ConvertBrdLayerToPolygonalContours", 2, "PCB_LAYER_ID")
         self._flush()
-        answer = self._session.query("board.layer_contours", layer=int(aLayer), max_error=self.GetDesignSettings().m_MaxError)
+        answer = self._session.query("board.layer_contours", layer=aLayer, max_error=self.GetDesignSettings().m_MaxError)
         aOutlines._outlines.extend(polygons_to_outlines(answer["polygons"]))
         return None

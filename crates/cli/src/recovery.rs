@@ -1,4 +1,5 @@
 use std::io::{BufRead, Write};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -6,10 +7,10 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use kelvin_ax::access::Level;
 use kelvin_ax::claim;
 use kelvin_engine::core::{DocId, Engine};
-use kelvin_engine::vcs::{AUTOSAVE_BASELINE, HistoryConfig, HistoryManager, LocalHistory, RecoveryOffer, autosave_snapshot, autosave_write, format_commit_date, project_file_names, relative_to_project, restore_autosave_files};
+use kelvin_engine::vcs::{AUTOSAVE_BASELINE, DraftState, HistoryConfig, HistoryManager, LocalHistory, RecoveryOffer, autosave_snapshot, autosave_write, format_commit_date, project_file_names};
 use serde_json::{Value, json};
 
-use crate::mcp::{self, Tool, ToolOutput};
+use crate::mcp::{self, Tool};
 use crate::session::Session;
 
 const SPACING: Duration = Duration::from_secs(10);
@@ -29,6 +30,15 @@ pub(crate) struct Recovery {
     writing: Option<JoinHandle<bool>>,
     marked: bool,
     files_at_open: Vec<String>,
+    pub(crate) held: Option<String>,
+    route_candidate: bool,
+}
+
+fn why_not_saved_unasked(draft: &DraftState) -> Option<String> {
+    if !draft.changed.is_empty() {
+        return Some(format!("do: recover: true wrote and loaded nothing: {} changed on disk after the draft was taken, or the draft has no record of what it started from. do {{recover: 'load'}} reads the draft for inspection", draft.changed.join(", ")));
+    }
+    draft.route_candidate.then(|| "do: recover: true wrote and loaded nothing: the draft is an unfinished route, which is saved only when asked. do {recover: 'load'} reads it; do {save: true} then keeps it".to_owned())
 }
 
 impl Drop for Recovery {
@@ -38,7 +48,7 @@ impl Drop for Recovery {
 }
 
 fn history(engine: &Engine) -> (LocalHistory, HistoryConfig) {
-    let config = HistoryConfig::load();
+    let config = HistoryConfig::for_agent(&engine.design().dir);
     (LocalHistory::with_config(&engine.design().dir, config.clone()), config)
 }
 
@@ -71,14 +81,29 @@ impl Session {
         }
     }
 
-    pub(crate) fn recover(&mut self) -> Result<ToolOutput, String> {
-        self.admit("save", &mut json!({}))?;
+    pub(crate) fn recover(&mut self, save: bool) -> Result<DraftState, String> {
+        self.access.save(self.engine.as_ref()).map_err(|why| why.to_string())?;
         if self.claim.is_none() {
             self.claim = self.opened.as_deref().map(claim::take).transpose()?;
         }
-        let files = self.recovery.recover(self.engine.as_ref().ok_or("do: no design is open; pass path")?)?;
-        self.reload()?;
-        Ok(ToolOutput { text: kelvin_engine::ax::toon::to_string(&json!({ "recovered": files })), png_base64: Vec::new() })
+        let engine = self.engine.as_ref().ok_or("do: no design is open; pass path")?;
+        let path = self.opened.clone().ok_or("do: no project path")?;
+        let (state, draft) = self.recovery.draft(engine)?;
+        if save && let Some(why) = why_not_saved_unasked(&state) {
+            return Err(why);
+        }
+        let loaded = Engine::open_draft(&path, &draft)?;
+        if !engine.disk_changes().is_empty() || !loaded.disk_changes().is_empty() {
+            return Err("Files changed. Reopen the project to refresh the offer.".into());
+        }
+        let revision = loaded.revision();
+        self.adopt(loaded, Some(path));
+        self.recovery.offer = None;
+        self.recovery.said = true;
+        self.recovery.route_candidate = state.route_candidate;
+        self.recovery.held = (!state.changed.is_empty()).then(|| format!("do: nothing was written. This draft is for inspection only: {} changed on disk after it was taken, or it has no record of what it started from, and a save would replace that. open {{path, discard: true}} drops the draft and reads the files again", state.changed.join(", ")));
+        self.recovery.copied = self.recovery.held.is_none().then_some(revision);
+        Ok(state)
     }
 }
 
@@ -88,7 +113,10 @@ impl Recovery {
         let offer = if config.enabled {
             history.checked_recovery_offer().map(|(offer, disk)| Offer::History(offer, disk))
         } else {
-            Some(HistoryManager::new(history).find_stale_autosave_files(&RECOVERED)).filter(|stale| !stale.is_empty()).map(Offer::Files)
+            let open = documents(engine);
+            let mut stale = HistoryManager::new(history).find_stale_autosave_files(&RECOVERED);
+            stale.retain(|(_, file)| open.contains(file));
+            (!stale.is_empty()).then_some(Offer::Files(stale))
         };
         let mut recovery = Recovery::default();
         recovery.offer = offer;
@@ -100,54 +128,54 @@ impl Recovery {
         if self.said {
             return None;
         }
-        let (autosaved, files) = match self.offer.as_ref()? {
-            Offer::History(offer, _) => (Some(offer.autosaved), history(engine).0.files_of_the_offer(offer)),
+        let (autosaved, draft) = match self.offer.as_ref()? {
+            Offer::History(offer, _) => (Some(offer.autosaved), history(engine).0.draft_state(offer)),
             Offer::Files(stale) => (
                 stale.iter().filter_map(|(copy, _)| std::fs::metadata(copy).and_then(|meta| meta.modified()).ok()).max(),
-                stale.iter().filter_map(|(_, source)| relative_to_project(&engine.design().dir, source)).collect(),
+                history(engine).0.autosave_file_draft(stale).map_or_else(|_| DraftState::default(), |(state, _)| state),
             ),
         };
         self.said = true;
-        Some(kelvin_engine::ax::toon::to_string(&json!({
-            "recovery": { "autosaved": autosaved.map_or(Value::Null, |time| json!(stamp(time))), "files": files },
-            "next": "an earlier session left unsaved work; do {recover: true} writes it over these files, open with discard: true drops it",
-        })))
+        let mut recovery = json!({ "autosaved": autosaved.map_or(Value::Null, |time| json!(stamp(time))), "files": draft.files });
+        let next = if !draft.changed.is_empty() {
+            recovery["changed_since"] = json!(draft.changed);
+            "an earlier session left unsaved work, but the files changed after it or it has no record of them; do {recover: 'load'} reads it for inspection and writes nothing, open with discard: true drops it"
+        } else if draft.route_candidate {
+            recovery["route_candidate"] = json!(true);
+            "an earlier session left an unfinished route; do {recover: 'load'} reads it and writes nothing, do {save: true} then keeps it, open with discard: true drops it"
+        } else {
+            "an earlier session left unsaved work; do {recover: 'load'} reads it and writes nothing, do {recover: true} also checks and saves it, open with discard: true drops it"
+        };
+        Some(kelvin_engine::ax::toon::to_string(&json!({ "recovery": recovery, "next": next })))
     }
 
-    pub(crate) fn recover(&mut self, engine: &Engine) -> Result<Vec<String>, String> {
-        let Some(offer) = self.offer.take() else { return Err("do: there is nothing to recover".to_owned()) };
-        let restored = match &offer {
-            Offer::History(offer, disk) => {
-                let history = history(engine).0;
-                let files = history.files_of_the_offer(offer);
-                history.restore_offer(offer, disk).map(|()| files)
-            }
-            Offer::Files(stale) => {
-                let files = stale.iter().filter_map(|(_, source)| relative_to_project(&engine.design().dir, source)).collect();
-                let failures = restore_autosave_files(stale);
-                if failures.is_empty() { Ok(files) } else { Err(failures.join(" ")) }
-            }
-        };
-        if restored.is_err() {
-            self.offer = Some(offer);
+    fn draft(&self, engine: &Engine) -> Result<(DraftState, BTreeMap<PathBuf, Vec<u8>>), String> {
+        match self.offer.as_ref().ok_or("do: there is nothing to recover")? {
+            Offer::History(offer, disk) => history(engine).0.draft_files(offer, disk),
+            Offer::Files(stale) => history(engine).0.autosave_file_draft(stale),
         }
-        restored
     }
 
     pub(crate) fn keep(&mut self, engine: &Engine, closing: bool) {
-        if engine.poisoned().is_some() {
+        if engine.poisoned().is_some() || self.held.is_some() {
             return;
         }
         if !engine.modified().iter().any(|doc| matches!(doc, DocId::Screen(_) | DocId::Board)) {
+            self.route_candidate = false;
             return;
+        }
+        let job = engine.run_job();
+        if job.stopped_because().is_some() && !job.discarded() && job.draft_note().is_some() {
+            self.route_candidate = true;
         }
         let busy = self.writing.as_ref().is_some_and(|writing| !writing.is_finished());
         let soon = self.started.is_some_and(|started| started.elapsed() < SPACING);
         if self.copied != Some(engine.revision()) && (closing || !(busy || soon)) {
             self.wait();
-            let snapshot = autosave_snapshot(engine);
+            let mut snapshot = autosave_snapshot(engine);
+            snapshot.route_candidate = self.route_candidate;
             if !snapshot.files.is_empty() {
-                let (config, files_at_open) = (HistoryConfig::load(), self.files_at_open.clone());
+                let (config, files_at_open) = (HistoryConfig::for_agent(&engine.design().dir), self.files_at_open.clone());
                 let baseline = (!std::mem::replace(&mut self.marked, true)).then(Vec::new);
                 self.copied = Some(engine.revision());
                 self.started = Some(Instant::now());
@@ -181,6 +209,14 @@ impl Recovery {
         self.copied = None;
     }
 
+    pub(crate) fn before_write(&mut self) -> Result<(), String> {
+        if self.offer.is_some() {
+            return Err("An earlier session left a draft. Inspect it with do {recover: 'load'} before editing, or use preview: true to inspect the saved files without writing.".into());
+        }
+        self.wait();
+        Ok(())
+    }
+
     fn wait(&mut self) {
         if let Some(writing) = self.writing.take()
             && !writing.join().unwrap_or(false)
@@ -195,6 +231,8 @@ impl Recovery {
 mod tests {
     use std::path::{Path, PathBuf};
 
+    use kelvin_engine::vcs::sha256::hash256_hex_string;
+    use kelvin_engine::vcs::{HistoryConfig, local_history_dir};
     use serde_json::{Value, json};
 
     use super::converse;
@@ -226,6 +264,30 @@ mod tests {
         std::fs::read_to_string(path.join("t.kicad_pcb")).unwrap()
     }
 
+    #[test]
+    fn switching_projects_in_each_surface_requires_explicit_discard_of_an_edit() {
+        for (name, tools) in [("legacy", crate::surface::legacy_tools()), ("full", crate::session::tools()), ("default", crate::surface::tools())] {
+            let dir = project(&format!("switch-{name}"));
+            let target = dir.join("other.kicad_pro");
+            std::fs::write(&target, "{}").unwrap();
+            std::fs::copy(dir.join("t.kicad_pcb"), dir.join("other.kicad_pcb")).unwrap();
+            let initial = board(&dir);
+            let mut session = Session::new(None);
+            title(&mut session, &dir, "pending", false);
+            let open = tools.iter().find(|tool| tool.name == "open").unwrap();
+            for args in [json!({"path":target}), json!({"path":target,"discard":false}), json!({"path":target,"discard":"true"})] {
+                assert!((open.call)(&mut session, "open", args).is_err(), "{name} dropped the edit");
+                let held = call(&mut session, "do", json!({"code":"return kelvin.query('setup',{page:'title_block'}).title"}));
+                assert!(held.lines().any(|line| line == "result: pending" || line == "result: \"pending\""), "{name}: {held}");
+            }
+            (open.call)(&mut session, "open", json!({"path":target,"discard":true})).unwrap();
+            assert_eq!(session.opened.as_ref(), Some(&target));
+            assert_eq!(board(&dir), initial);
+            drop(session);
+            std::fs::remove_dir_all(dir).unwrap();
+        }
+    }
+
     fn reopened(path: &Path) -> (Session, String) {
         let mut session = Session::new(None);
         let reply = call(&mut session, "open", json!({ "path": path.join("t.kicad_pro") }));
@@ -253,11 +315,31 @@ mod tests {
     }
 
     #[test]
+    fn an_edit_before_recovery_cannot_replace_the_waiting_draft() {
+        let dir = project("recovery-interleaved");
+        let before = board(&dir);
+        let mut first = Session::new(None);
+        title(&mut first, &dir, "unsaved", false);
+        input_closes(first);
+        let (mut next, _) = reopened(&dir);
+        let refused = title(&mut next, &dir, "other", true);
+        assert!(refused.contains("recover: 'load'") && !next.has_unsaved(), "{refused}");
+        assert_eq!(board(&dir), before);
+        input_closes(next);
+        let (mut third, _) = reopened(&dir);
+        let restored = call(&mut third, "do", json!({ "recover": true }));
+        assert!(board(&dir).contains("(title \"unsaved\")"), "{restored}");
+        drop(third);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn a_session_that_saved_offers_nothing() {
         let dir = project("recovery-saved");
         let mut session = Session::new(None);
         title(&mut session, &dir, "first", false);
         let saved = title(&mut session, &dir, "second", true);
+        assert!(session.recovery.writing.is_none(), "the previous draft must finish before save returns");
         assert!(board(&dir).contains("(title \"second\")"), "{saved}");
         input_closes(session);
         let (_, reply) = reopened(&dir);
@@ -289,5 +371,117 @@ mod tests {
         for dir in [dir, left, other] {
             std::fs::remove_dir_all(dir).unwrap();
         }
+    }
+
+    #[test]
+    fn recover_load_reads_the_draft_and_writes_nothing_until_asked() {
+        let dir = project("recovery-load");
+        let before = board(&dir);
+        let mut session = Session::new(None);
+        title(&mut session, &dir, "draft", false);
+        input_closes(session);
+        let (mut next, _) = reopened(&dir);
+        let loaded = call(&mut next, "do", json!({ "recover": "load" }));
+        assert!(loaded.contains("written: false") && next.has_unsaved(), "{loaded}");
+        assert_eq!(board(&dir), before, "a load writes nothing");
+        input_closes(next);
+        let (mut last, reply) = reopened(&dir);
+        assert!(reply.contains("recovery:"), "a draft that was only read is offered again: {reply}");
+        call(&mut last, "do", json!({ "recover": "load" }));
+        let saved = call(&mut last, "do", json!({ "save": true, "verify": "none" }));
+        assert!(board(&dir).contains("(title \"draft\")"), "{saved}");
+        drop(last);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    fn refused_and_untouched(dir: &Path, files: &[&str], why: &str) {
+        let read = || files.iter().map(|file| std::fs::read(dir.join(file)).unwrap()).collect::<Vec<_>>();
+        let disk = read();
+        let (mut session, _) = reopened(dir);
+        let refused = call(&mut session, "do", json!({ "recover": true }));
+        assert!(refused.contains(why) && !session.has_unsaved(), "{refused}");
+        assert_eq!(read(), disk, "{refused}");
+    }
+
+    #[test]
+    fn a_draft_of_a_file_written_since_is_never_saved_over_it_and_stays_that_way() {
+        let dir = crate::replay::scratch("recovery-stale");
+        let mut session = Session::new(None);
+        call(&mut session, "do", json!({ "path": dir.join("t.kicad_pro"), "create": true }));
+        let code = "kelvin.apply('board.set_page_settings', {title: 'draft'}); kelvin.apply('schematic.set_page_settings', {title: 'draft'}); return 1;";
+        call(&mut session, "do", json!({ "code": code, "verify": "none" }));
+        input_closes(session);
+        let theirs = format!("{}\n", board(&dir));
+        std::fs::write(dir.join("t.kicad_pcb"), &theirs).unwrap();
+        let files = ["t.kicad_pcb", "t.kicad_sch"];
+        refused_and_untouched(&dir, &files, "changed on disk");
+
+        let schematic = std::fs::read(dir.join("t.kicad_sch")).unwrap();
+        let (mut next, offered) = reopened(&dir);
+        assert!(offered.contains("changed_since"), "{offered}");
+        let loaded = call(&mut next, "do", json!({ "recover": "load" }));
+        assert!(loaded.contains("changed_since") && next.has_unsaved(), "{loaded}");
+        let held = call(&mut next, "do", json!({ "save": true, "verify": "none" }));
+        assert!(held.contains("inspection only"), "{held}");
+        input_closes(next);
+        assert_eq!((board(&dir), std::fs::read(dir.join("t.kicad_sch")).unwrap()), (theirs, schematic));
+        refused_and_untouched(&dir, &files, "changed on disk");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_file_the_draft_did_not_change_keeps_what_was_written_to_it_since() {
+        let dir = crate::replay::scratch("recovery-other-file");
+        let mut session = Session::new(None);
+        call(&mut session, "do", json!({ "path": dir.join("t.kicad_pro"), "create": true }));
+        title(&mut session, &dir, "draft", false);
+        input_closes(session);
+        let schematic = dir.join("t.kicad_sch");
+        let theirs = format!("{}\n", std::fs::read_to_string(&schematic).unwrap());
+        std::fs::write(&schematic, &theirs).unwrap();
+        let (mut next, _) = reopened(&dir);
+        let saved = call(&mut next, "do", json!({ "recover": true }));
+        assert!(board(&dir).contains("(title \"draft\")"), "{saved}");
+        assert_eq!(std::fs::read_to_string(&schematic).unwrap(), theirs, "{saved}");
+        drop(next);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_file_written_by_another_program_during_the_session_is_not_taken_as_the_start_of_its_draft() {
+        let dir = project("recovery-during");
+        let mut session = Session::new(None);
+        title(&mut session, &dir, "first", false);
+        std::fs::write(dir.join("t.kicad_pcb"), format!("{}\n", board(&dir))).unwrap();
+        title(&mut session, &dir, "second", false);
+        input_closes(session);
+        refused_and_untouched(&dir, &["t.kicad_pcb"], "changed on disk");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn an_unfinished_route_is_saved_only_when_asked_also_after_an_edit_of_it() {
+        let dir = project("recovery-route");
+        let mut session = Session::new(None);
+        title(&mut session, &dir, "routed", false);
+        input_closes(session);
+        let history = local_history_dir(&HistoryConfig::load(), &dir);
+        let manifest = json!({ "board": "t.kicad_pcb", "sha256": hash256_hex_string(&std::fs::read(history.join("t.kicad_pcb")).unwrap()) });
+        std::fs::write(history.join("route-draft.json"), manifest.to_string()).unwrap();
+        refused_and_untouched(&dir, &["t.kicad_pcb"], "unfinished route");
+
+        let (mut next, offered) = reopened(&dir);
+        assert!(offered.contains("route_candidate: true"), "{offered}");
+        call(&mut next, "do", json!({ "recover": "load" }));
+        title(&mut next, &dir, "edited", false);
+        input_closes(next);
+        refused_and_untouched(&dir, &["t.kicad_pcb"], "unfinished route");
+
+        let (mut last, _) = reopened(&dir);
+        call(&mut last, "do", json!({ "recover": "load" }));
+        let saved = call(&mut last, "do", json!({ "save": true, "verify": "none" }));
+        assert!(board(&dir).contains("(title \"edited\")"), "{saved}");
+        drop(last);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

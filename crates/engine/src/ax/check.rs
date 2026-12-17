@@ -77,15 +77,66 @@ pub enum Checked {
     Erc,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Parity {
+    Compared,
+    ComparedToFile,
+    Skipped,
+    NetlistFailed,
+    NoSchematic,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct CheckCoverage {
+    pub input: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parity: Option<Parity>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tracks: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub zones: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub refill: Option<&'static str>,
+}
+
+impl CheckCoverage {
+    pub fn drc(parity: Parity, every_track_error: bool) -> CheckCoverage {
+        let tracks = if every_track_error { "all" } else { "first_per_track" };
+        CheckCoverage { input: "live", parity: Some(parity), tracks: Some(tracks), zones: Some("as_filled"), refill: None }
+    }
+
+    pub fn erc() -> CheckCoverage {
+        CheckCoverage { input: "live", parity: None, tracks: None, zones: None, refill: None }
+    }
+
+    pub fn refilled(self, complete: bool) -> CheckCoverage {
+        CheckCoverage { zones: Some(if complete { "refilled" } else { "refill_incomplete" }), refill: None, ..self }
+    }
+
+    fn may_be_stale(self) -> CheckCoverage {
+        CheckCoverage { zones: Some("may_be_stale"), refill: Some("zone.fill_dirty"), ..self }
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    pub(super) static ENGINE_RUNS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct Report {
     pub check: Checked,
     pub scope: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub coverage: Option<CheckCoverage>,
     pub revision: u64,
     pub errors: usize,
     pub warnings: usize,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub rules_changed: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rule_diff: Option<Vec<Value>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub project: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -106,7 +157,7 @@ pub struct Report {
 
 impl Report {
     pub(super) fn of_nothing(check: Checked) -> Report {
-        Report { check, scope: String::new(), revision: 0, errors: 0, warnings: 0, rules_changed: Vec::new(), project: None, not_checked: None, library_checks: None, unread: None, took_ms: 0, next_from: None, rules: Vec::new(), spots: Vec::new(), next: Vec::new() }
+        Report { check, scope: String::new(), coverage: None, revision: 0, errors: 0, warnings: 0, rules_changed: Vec::new(), rule_diff: None, project: None, not_checked: None, library_checks: None, unread: None, took_ms: 0, next_from: None, rules: Vec::new(), spots: Vec::new(), next: Vec::new() }
     }
 }
 
@@ -240,6 +291,7 @@ pub struct CheckJob {
     handles: Arc<super::handles::HandleIndex>,
     library_checks: Option<String>,
     unmatched_parity: Option<&'static str>,
+    coverage: CheckCoverage,
     saved: Option<SavedCheck>,
     progress: Option<Arc<ProgressReporter>>,
 }
@@ -295,6 +347,8 @@ impl Ax<'_> {
             _ => Vec::new(),
         };
         let mut unmatched_parity = None;
+        let schematic = self.engine.design().schematic.is_some();
+        let mut parity = if schematic { Parity::Skipped } else { Parity::NoSchematic };
         let run = if args.erc {
             if self.engine.design().schematic.is_none() {
                 return Err(AxError::no_schematic());
@@ -316,8 +370,13 @@ impl Ax<'_> {
             match region {
                 None => {
                     let mut input = DrcInput::new(self.engine).map_err(refused)?;
-                    if args.identities && self.engine.design().schematic.is_some() && input.use_open_schematic(self.engine).is_err() {
-                        unmatched_parity = Some("schematic parity: the netlist of the schematic could not be made");
+                    if args.identities && schematic {
+                        if input.use_open_schematic(self.engine).is_ok() {
+                            parity = Parity::Compared;
+                        } else {
+                            parity = Parity::NetlistFailed;
+                            unmatched_parity = Some("schematic parity: the netlist of the schematic could not be made");
+                        }
                     }
                     Run::Board { input, board, items: self.engine.board_items() }
                 }
@@ -327,10 +386,20 @@ impl Ax<'_> {
                 }
             }
         };
+        let coverage = match &run {
+            Run::Erc(_) => CheckCoverage::erc(),
+            Run::Region { .. } => CheckCoverage::drc(parity, true),
+            Run::Board { .. } => CheckCoverage::drc(parity, args.identities),
+        };
+        let coverage = if !args.erc && self.engine.stale_pours().next().is_some() { coverage.may_be_stale() } else { coverage };
+        let library_checks = match &run {
+            Run::Region { .. } => "skipped (area check)".to_owned(),
+            _ => library_line(self.engine),
+        };
         let identity = args.identities.then(|| super::saved::identity(self.engine));
         let saved = args.saved.then(|| SavedCheck::of(self.engine, args));
         let handles = self.engine.ax_cache.0.handles.get(self.engine.revision(), || super::handles::HandleIndex::build(self.engine));
-        Ok(CheckJob { saved, handles, library_checks: Some(library_line(self.engine)), unmatched_parity, identity, run, per_rule, from: args.from, scope: scope_text(&scope, args.erc), scope_args, revision: self.engine.revision(), names: self.names.clone(), slots: self.engine.ax_cache.0.clone(), drafted: self.engine.drafting(), progress: self.engine.interrupt() })
+        Ok(CheckJob { saved, handles, library_checks: Some(library_checks), unmatched_parity, coverage, identity, run, per_rule, from: args.from, scope: scope_text(&scope, args.erc), scope_args, revision: self.engine.revision(), names: self.names.clone(), slots: self.engine.ax_cache.0.clone(), drafted: self.engine.drafting(), progress: self.engine.interrupt() })
     }
 
     pub(super) fn scene_input(&self) -> Result<Input, AxError> {
@@ -373,6 +442,7 @@ impl Ax<'_> {
         }
         let mut lists = lists.unwrap_or_default();
         number(&mut lists, &report);
+        lists["coverage"] = json!(report.coverage);
         Ok(lists)
     }
 
@@ -430,12 +500,12 @@ impl CheckJob {
 
     fn evaluate(self, listing: bool) -> (Report, Option<Value>) {
         let started = Instant::now();
-        let CheckJob { run, per_rule, from, scope, scope_args, revision, names, slots, drafted, identity, handles, unmatched_parity, saved, library_checks, progress } = self;
+        let CheckJob { run, per_rule, from, scope, scope_args, revision, names, slots, drafted, identity, handles, unmatched_parity, coverage, saved, library_checks, progress } = self;
         if let Some(saved) = saved {
-            let mut report = saved.report(&slots.baselines);
-            report.library_checks = library_checks;
-            return (report, None);
+            return (saved.report(), None);
         }
+        #[cfg(test)]
+        ENGINE_RUNS.set(ENGINE_RUNS.get() + 1);
         let (check, found, capped, lists) = match run {
             Run::Board { input, board, items } => {
                 let items = Sought::with_map(board.clone(), items);
@@ -443,7 +513,7 @@ impl CheckJob {
                 let (found, capped, lists) = match input.run(options, progress.as_deref(), |context, checker, violations, parity| {
                     let markers = DrcMarkers::new(context, checker, violations, parity);
                     let lists = listing.then(|| drc_lists_json(&markers.lists(RPT_SEVERITY_ERROR | RPT_SEVERITY_WARNING)));
-                    (found(&markers, parity, &board, &names, &items), capped_codes(checker, context.board.design, &markers), lists)
+                    (found(&markers, context.board_uuid, parity, &board, &names, &items), capped_codes(checker, context.board.design, &markers), lists)
                 }) {
                     Ok(found) => found,
                     Err(refused) => {
@@ -485,6 +555,7 @@ impl CheckJob {
         }
         let mut report = report(check, scope, revision, found, &capped, per_rule, from.map(|from| (from, per_rule)), &names, &handles, identity.is_some(), started);
         report.library_checks = library_checks;
+        report.coverage = Some(coverage);
         let identities = identity.is_some();
         report.project = identity.flatten();
         report.not_checked = unmatched_parity;
@@ -553,7 +624,7 @@ pub(super) fn library_line_at(settings_dir: Option<&std::path::Path>, project_di
     }
 }
 
-fn library_line(engine: &Engine) -> String {
+pub fn library_line(engine: &Engine) -> String {
     let design = engine.design();
     library_line_at(crate::project::user_settings_dir().as_deref(), Some(&design.dir), engine.project.is_some())
 }
@@ -571,10 +642,10 @@ fn drc_options() -> RunOptions {
 }
 
 pub(super) fn collect(context: &ReportContext, checker: &DrcEngine, violations: &[Marked], board: &Board, names: &Names, items: &Sought) -> Vec<Found> {
-    found(&DrcMarkers::new(context, checker, violations, false), false, board, names, items)
+    found(&DrcMarkers::new(context, checker, violations, false), context.board_uuid, false, board, names, items)
 }
 
-pub(super) fn found(markers: &DrcMarkers, parity: bool, board: &Board, names: &Names, items: &Sought) -> Vec<Found> {
+fn found(markers: &DrcMarkers, board_uuid: Kiid, parity: bool, board: &Board, names: &Names, items: &Sought) -> Vec<Found> {
     let wanted: Vec<Kiid> = markers.markers.iter().flat_map(|marker| marker.node.items.iter().map(|(uuid, _)| *uuid)).collect();
     items.prime(&wanted);
     markers
@@ -582,7 +653,7 @@ pub(super) fn found(markers: &DrcMarkers, parity: bool, board: &Board, names: &N
         .iter()
         .filter(|marker| (parity || marker.page != DrcPage::Parity) && marker.node.severity & (RPT_SEVERITY_ERROR | RPT_SEVERITY_WARNING) != 0)
         .map(|marker| {
-            let uuids: Vec<Kiid> = marker.node.items.iter().map(|(uuid, _)| *uuid).collect();
+            let uuids: Vec<Kiid> = marker.node.items.iter().map(|(uuid, _)| *uuid).filter(|uuid| *uuid != board_uuid).collect();
             let resolved: Vec<Option<ItemId>> = uuids.iter().map(|uuid| item_at(items, uuid, marker.position, board, names)).collect();
             let located: Vec<ItemId> = resolved.iter().flatten().copied().collect();
             Found {
@@ -689,7 +760,7 @@ fn report(check: Checked, scope: String, revision: u64, mut found: Vec<Found>, c
             None => codes.push((f.code, severity, 1)),
         }
     }
-    codes.sort_by(|a, b| b.1.cmp(&a.1).then(b.2.cmp(&a.2)).then(a.0.cmp(b.0)));
+    codes.sort_by(|a, b| b.1.cmp(&a.1).then(about_libraries(a.0).cmp(&about_libraries(b.0))).then(b.2.cmp(&a.2)).then(a.0.cmp(b.0)));
     found.sort_by_key(|f| codes.iter().position(|(code, s, _)| *code == f.code && f.severity & *s != 0).unwrap_or(usize::MAX));
     let mut spots = Vec::with_capacity(found.len());
     let mut rules: Vec<RuleGroup> = codes
@@ -762,14 +833,18 @@ fn report(check: Checked, scope: String, revision: u64, mut found: Vec<Found>, c
         let span = CAPPED_SPAN_MM;
         next.push(Hint::new("check", "KiCad stops a rule at 199 (499 for clearance and unconnected items); a box check counts past the limit, here around the first capped violation").arg("box", json!([x - span, y - span, x + span, y + span])));
     }
-    Report { check, scope, revision, errors, warnings, rules_changed: Vec::new(), project: None, not_checked: None, library_checks: None, unread: None, took_ms: started.elapsed().as_millis() as u64, next_from, rules, spots, next }
+    Report { check, scope, coverage: None, revision, errors, warnings, rules_changed: Vec::new(), rule_diff: None, project: None, not_checked: None, library_checks: None, unread: None, took_ms: started.elapsed().as_millis() as u64, next_from, rules, spots, next }
+}
+
+fn about_libraries(code: &str) -> bool {
+    matches!(code, "lib_footprint_issues" | "lib_footprint_mismatch" | "lib_symbol_issues" | "lib_symbol_mismatch" | "footprint_link_issues")
 }
 
 fn rule_hint(check: Checked, code: &str) -> &'static str {
     match (check, code) {
         (Checked::Drc, "clearance" | "hole_clearance" | "shorting_items" | "tracks_crossing") => "move one item away or reroute the track; a find near the spot lists what is close",
         (Checked::Drc, "courtyards_overlap" | "pth_inside_courtyard" | "npth_inside_courtyard") => "move one of the parts apart with the item.move command; a find near the part lists its neighbours",
-        (Checked::Drc, "unconnected_items") => "route the connection between the two items named",
+        (Checked::Drc, "unconnected_items") => "check the open endpoints with kelvin.board.opens() before routing",
         (Checked::Drc, "copper_edge_clearance" | "silk_edge_clearance") => "move the item away from the board edge",
         (Checked::Drc, "silk_overlap" | "silk_over_copper" | "text_height" | "text_thickness") => "move or resize the silkscreen text, or lower the rule to a warning",
         (Checked::Drc, "track_width" | "annular_width" | "via_diameter" | "drill_out_of_range" | "connection_width") => "change the size with the item.set command, or in the net class",

@@ -34,16 +34,16 @@ use super::{CommandError, Engine};
 pub(super) const BLOCK: ArgDef = ArgDef::new("block", ArgKind::Text, "The design block as Library:Name.").required();
 pub(super) const LIBRARY: ArgDef = ArgDef::new("library", ArgKind::Text, "The nickname of the library to save into.").required();
 pub(super) const NAME: ArgDef =
-    ArgDef::new("name", ArgKind::Text, "The block name. Left out, the name that KiCad's properties dialog proposes.");
+    ArgDef::new("name", ArgKind::Text, "Block name. Omitted: set_properties keeps the current name, save_sheet uses the sheet name (the root sheet: its file name), save_selection uses the name of a single selected named group, else the selected sheet name or the schematic or board file name, and save_board uses the board file name.");
 pub(super) const DESCRIPTION: ArgDef = ArgDef::new("description", ArgKind::Text, "The description; left out, the block's own.");
 pub(super) const KEYWORDS: ArgDef = ArgDef::new("keywords", ArgKind::Text, "Search keywords separated by spaces; left out, the block's own.");
 pub(super) const FIELDS: ArgDef = ArgDef::new(
     "fields",
     ArgKind::Json,
-    "The default fields as a list of [name, value] pairs, in order; left out, the fields that KiCad proposes.",
+    "Default fields as [name, value] pairs, e.g. [[\"MPN\",\"RC0402\"]], replacing the whole list. Omitted or null: kept (save_sheet and update_from_sheet first take fields of the sheet itself, and other new blocks have none).",
 );
 pub(super) const OVERWRITE: ArgDef =
-    ArgDef::new("overwrite", ArgKind::Bool, "Replace a block or a part of a block that exists, as the Overwrite button does.").default("false");
+    ArgDef::new("overwrite", ArgKind::Bool, "true allows replacing an existing block of that name (save and rename) or the existing schematic or layout of a block (update and save_to_linked). Omitted: false, and such a call is refused.").default("false");
 
 pub(super) const CREATE_LIBRARY: CommandDef = CommandDef {
     name: "design_block.create_library",
@@ -149,7 +149,7 @@ pub(super) const PLACE: CommandDef = CommandDef {
     args: &[
         BLOCK,
         ArgDef::new("document", ArgKind::Text, "The schematic document or the board, as summary names it; leave it out when the design has one."),
-        ArgDef::new("page", ArgKind::Text, "The page number of the sheet when several sheets use the document's file."),
+        ArgDef::new("page", ArgKind::Text, "Schematic only: page number or sheet path (/uuid/uuid) when several sheets use the document's file. Omitted: the first sheet path."),
         ArgDef::new("at", ArgKind::Point, "Where the anchor goes, in nanometres; left out, the block stays where it was saved."),
         ArgDef::new("place_as_group", ArgKind::Bool, "Put the placed items in a group linked to the block.").default("true"),
         ArgDef::new("keep_annotations", ArgKind::Bool, "Keep the references that the block's symbols have.").default("false"),
@@ -167,8 +167,8 @@ pub(super) const PLACE_LINKED: CommandDef = CommandDef {
                   Place Linked Design Block does.",
     args: &[
         ArgDef::new("group", ArgKind::Id, "A group with a design block link.").required(),
-        ArgDef::new("page", ArgKind::Text, "The page number of the sheet when several sheets use the document's file."),
-        ArgDef::new("at", ArgKind::Point, "Where the anchor goes, in nanometres."),
+        ArgDef::new("page", ArgKind::Text, "Schematic only: page number or sheet path (/uuid/uuid) when several sheets use the document's file. Omitted: the first sheet path."),
+        ArgDef::new("at", ArgKind::Point, "Where the anchor goes, [x, y] in nanometres. Omitted: the block stays where it was saved."),
         ArgDef::new("place_as_group", ArgKind::Bool, "Put the placed items in a group linked to the block.").default("true"),
         ArgDef::new("keep_annotations", ArgKind::Bool, "Keep the references that the block's symbols have.").default("false"),
         ArgDef::new("auto_annotate", ArgKind::Bool, "Annotate the placed symbols.").default("true"),
@@ -195,7 +195,7 @@ pub(super) const LIST: QueryDef = QueryDef {
     title: "List design blocks",
     description: "Lists the design blocks of one library or of all, sorted by library and name: identifier, \
                   description, keywords, and whether the block has a schematic and a layout.",
-    args: &[ArgDef::new("library", ArgKind::Text, "Only this library.")],
+    args: &[ArgDef::new("library", ArgKind::Text, "Only this library; an unknown nickname is an error. Omitted: every library.")],
     run: list_query,
 };
 

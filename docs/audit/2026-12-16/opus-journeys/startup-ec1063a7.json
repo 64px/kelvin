@@ -1,0 +1,31 @@
+{
+ "default": {
+  "instructions_bytes": 869,
+  "first_page_bytes": 3785,
+  "first_page_tools": 4,
+  "tools": 4,
+  "pages": 1,
+  "instructions": "do {path,code} opens a design. For settings alone use do {path,setup:{title_block:{revision:\"B\"}},save:true}. Export saved files with job.run in plan. Combine reads and edits in JS. Return objects. Throws roll back edits. Only persisted:true means saved. Fix refusals in place. Never discard to retry. Add look:\"R1\" for a picture with an edit.\nReview: return kelvin.inspect({refill:true}). Nets: return kelvin.connections({ref:\"U1\"}).\nFab check: return kelvin.fab.check({folder:'fab',compact:true}). With a shell: kelvin sim netlist circuit.cir --signal 'V(out)' --brief\nParts: return kelvin.find({ref:\"R*\"}). Move: kelvin.apply(\"item.move\",{ids:[\"R1\"],dx:mm(1)}). Board commands use nm, find and measure use mm.\nSearch by task. Build with kelvin.build, pour with kelvin.board.pour, test layouts with kelvin.tryLabels. Use kelvin.lib.create with picture:true for parts."
+ },
+ "legacy": {
+  "instructions_bytes": 1089,
+  "first_page_bytes": 5585,
+  "first_page_tools": 10,
+  "tools": 10,
+  "pages": 1
+ },
+ "full": {
+  "instructions_bytes": 1089,
+  "first_page_bytes": 51298,
+  "first_page_tools": 32,
+  "tools": 686,
+  "pages": 22
+ },
+ "level all": {
+  "instructions_bytes": 894,
+  "first_page_bytes": 3785,
+  "first_page_tools": 4,
+  "tools": 4,
+  "pages": 1
+ }
+}

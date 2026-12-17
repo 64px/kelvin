@@ -26,6 +26,7 @@ use panel::{Rows, Tab};
 const DRAG_SLOP: f32 = 4.0;
 const HIT_SLOP_POINTS: f64 = 4.0;
 const NARROW: f64 = 1200.0;
+const MIN_PAGE: f64 = 360.0;
 
 pub struct Editor {
     pub path: PathBuf,
@@ -233,16 +234,26 @@ fn delete_selection(s: &mut State) {
     apply(s, vec![call("ds_item.delete", json!({ "indexes": selected }))], None);
 }
 
+fn tree_squeezed(s: &State) -> bool {
+    let Some(ed) = &s.ds else { return false };
+    let sides = f64::from(tree::WIDTH + panel::WIDTH + 3.0 * space::EDGE);
+    s.ui.panels && ed.tree_open && ed.inspector_open && f64::from(s.ui.window_size[0]) - sides < MIN_PAGE
+}
+
+fn tree_shown(s: &State) -> bool {
+    s.ds.as_ref().is_some_and(|ed| ed.tree_open) && !tree_squeezed(s)
+}
+
 fn insets(s: &State) -> [f64; 4] {
     let edge = f64::from(space::EDGE);
     let [_, fit_top, _, fit_bottom] = frame::fit_margins();
-    let (top, bottom) = (f64::from(fit_top), f64::from(fit_bottom));
+    let (top, bottom) = (f64::from(fit_top), f64::from(fit_bottom.max(frame::ABOVE_PALETTE)));
     let Some(ed) = &s.ds else { return [0.0, top, 0.0, bottom] };
     if !s.ui.panels {
         return [0.0, top, 0.0, bottom];
     }
     let side = |open: bool, width: f32| if open { edge + f64::from(width) } else { 0.0 };
-    [side(ed.tree_open, tree::WIDTH), top, side(ed.inspector_open, panel::WIDTH), bottom]
+    [side(tree_shown(s), tree::WIDTH), top, side(ed.inspector_open, panel::WIDTH), bottom]
 }
 
 fn frame(s: &mut State, lo: V2, hi: V2, animate: bool) {
@@ -307,6 +318,11 @@ pub fn run(s: &mut State, action: Action) -> bool {
             set_palette(s, all[(at + 1) % all.len()]);
         }
         Action::ToggleInspector => editor(s).inspector_open = !editor(s).inspector_open,
+        Action::DsInspector if tree_squeezed(s) => {
+            let ed = editor(s);
+            ed.inspector_open = false;
+            ed.tree_open = true;
+        }
         Action::DsInspector => editor(s).tree_open = !editor(s).tree_open,
         Action::DsPreviewSettings => {
             let ed = editor(s);
@@ -600,11 +616,17 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let mut root = el().key("shell").w_full().h_full().fill(s.theme.c.ground).accepts_files(crate::shell::os_open::accepts_drop).on_drop_files(|s: &mut State, files, _| s.dropped_files(files)).child(area);
     root = root.child(titlebar::plain(s, cx, panel::title(s), s.doc.dirty));
     if s.ui.panels {
-        let room = window_h - frame::BELOW_STRIP - bottom;
+        let room = window_h - frame::CANVAS_TOP - bottom;
+        let [page_left, _, page_right, _] = insets(s);
         root = root
-            .child(row().key("ds-tools-row").pin(Some(0.0), Some(frame::STRIP_TOP), Some(0.0), None).justify_center().child(strip::view(s)))
-            .children(tree::view(s, room).map(|t| t.pin(Some(e), Some(frame::BELOW_STRIP), None, None)))
-            .children(panel::view(s, room - toasts::RESERVE).map(|p| p.pin(None, Some(frame::BELOW_STRIP), Some(e), None)));
+            .child(
+                row().key("ds-tools-row")
+                    .pin(Some(page_left as f32), None, Some(page_right as f32), Some(space::STATUS_H + frame::PALETTE_BOTTOM))
+                    .justify_center()
+                    .child(strip::view(s)),
+            )
+            .children(tree::view(s, room).map(|t| t.pin(Some(e), Some(frame::CANVAS_TOP), None, None)))
+            .children(panel::view(s, room - toasts::RESERVE).map(|p| p.pin(None, Some(frame::CANVAS_TOP), Some(e), None)));
     }
     root.child(toasts::view(s).pin(None, None, Some(e), Some(bottom + 12.0 - e)))
         .child(panel::status(s).pin(Some(0.0), None, Some(0.0), Some(0.0)))

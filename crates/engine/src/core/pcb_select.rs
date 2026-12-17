@@ -108,9 +108,9 @@ pub(super) const SELECT_SHEET: QueryDef = QueryDef {
                   and the tracks, vias and copper shapes of every net whose pads all belong to these footprints. Name \
                   the sheet by its path, or by a footprint on it.",
     args: &[
-        ArgDef::new("sheet", ArgKind::Text, "The sheet path of the footprints, such as / or /<sheet uuid>."),
-        ArgDef::new("footprint", ArgKind::Id, "A footprint on the sheet."),
-        ArgDef::new("filter", ArgKind::Json, FILTER_DOC),
+        ArgDef::new("sheet", ArgKind::Text, "The sheet path of the footprints, such as / or /<sheet uuid>. Give exactly one of sheet and footprint; omit sheet when giving footprint."),
+        ArgDef::new("footprint", ArgKind::Id, "A footprint id whose sheet is selected; give exactly one of footprint and sheet, omitting footprint when giving sheet. A footprint without a sheet path selects nothing."),
+        ArgDef::new("filter", ArgKind::Json, "An object of booleans that are all true by default: locked_items, footprints, text, tracks, vias, pads, graphics, zones, keepouts, dimensions, points, other_items; such as {\"zones\":false}. Omit to select every kind."),
     ],
     run: select_sheet,
 };
@@ -781,13 +781,9 @@ fn select_lasso(engine: &Engine, args: &Args) -> Result<Json, CommandError> {
     Ok(json!({ "ids": ids, "mode": if contained { "inside" } else { "touching" }, "untested": untested }))
 }
 
-fn net_code(board: &Board, name: &str) -> Result<i32, CommandError> {
-    board.find_net_by_name(name).ok_or_else(|| CommandError::argument("net", format!("the board has no net {name:?}")))
-}
-
 fn select_net(engine: &Engine, args: &Args) -> Result<Json, CommandError> {
     let scope = Scope::new(engine, args, None)?;
-    let net = net_code(scope.board, args.text("net"))?;
+    let net = super::pcb_net_query::net_code(scope.board, args.text("net"))?;
     let mut selection = Selection::default();
     for item in scope.connectivity().net_items(net, &[PCB_TRACE_T, PCB_ARC_T, PCB_VIA_T, PCB_SHAPE_T]) {
         let candidate = scope.connected(item);

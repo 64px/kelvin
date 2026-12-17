@@ -2,7 +2,7 @@
 // GetRatsnestForNet, GetRatsnestForComponent, RunOnUnconnectedEdges) as queries.
 
 use crate::core::ReadScope;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value as Json, json};
 
@@ -43,12 +43,14 @@ pub(super) const RATSNEST: QueryDef = QueryDef {
     scope: ReadScope::Board,
     title: "Ratsnest",
     description: "Lists the unconnected edges of the ratsnest, as DRC reports them: for each edge its net, the ids of \
-                  the two items, their anchor positions in nanometres, and whether the ratsnest shows it. Without \
-                  arguments it lists every net; net limits it to one net, footprint to the edges that end at a pad \
-                  of that footprint.",
+                  the two items, pad names where available, their anchor positions in nanometres, and whether the ratsnest shows it. Without \
+                  arguments it lists every net. Pass limit:0 for counts only or a positive limit for a page with total and counts by net.",
     args: &[
-        ArgDef::new("net", ArgKind::Text, "Only this net."),
-        ArgDef::new("footprint", ArgKind::Id, "Only the edges at the pads of this footprint."),
+        ArgDef::new("net", ArgKind::Text, "Only edges of this net name. Omit for every net."),
+        ArgDef::new("nets", ArgKind::Texts, "Only edges on these exact net names, in board order. Use net or nets, never both."),
+        ArgDef::new("footprint", ArgKind::Id, "Only the edges at the pads of this footprint id. Omit for every footprint."),
+        ArgDef::new("limit", ArgKind::Integer, "Page size from 0 to 100. Zero returns counts only. Omit for all edges."),
+        ArgDef::new("from", ArgKind::Integer, "Zero-based offset in the filtered edges. Requires limit. Continue with next_from."),
     ],
     run: ratsnest,
 };
@@ -59,8 +61,23 @@ fn board_of(engine: &Engine) -> Result<(&Board, &ConnectivityData), CommandError
     Ok((design.pcb(), data))
 }
 
-fn net_code(board: &Board, name: &str) -> Result<i32, CommandError> {
-    board.find_net_by_name(name).ok_or_else(|| CommandError::argument("net", format!("the board has no net {name:?}")))
+pub(super) fn missing_net(board: &Board, key: &str, name: &str) -> CommandError {
+    let leaf = name.rsplit('/').next().unwrap_or(name);
+    let matches = (1..board.net_count() as i32)
+        .map(|code| board.net_name(code))
+        .filter(|net| !leaf.is_empty() && net.rsplit('/').next().is_some_and(|end| end.eq_ignore_ascii_case(leaf)))
+        .take(5)
+        .collect::<Vec<_>>();
+    let hint = if matches.is_empty() {
+        "Read the exact names with kelvin.query(\"board.nets\", {}).".to_owned()
+    } else {
+        format!("Use the full name, including its sheet path. Matching names include {matches:?}.")
+    };
+    CommandError::argument(key, format!("the board has no net {name:?}. {hint}"))
+}
+
+pub(super) fn net_code(board: &Board, name: &str) -> Result<i32, CommandError> {
+    board.find_net_by_name(name).ok_or_else(|| missing_net(board, "net", name))
 }
 
 fn kind_name(type_: i32) -> &'static str {
@@ -116,7 +133,14 @@ fn net_items(engine: &Engine, args: &Args) -> Result<Json, CommandError> {
 }
 
 fn edge_json(board: &Board, edge: &UnconnectedEdge) -> Json {
-    let end = |item: ItemRef, at: crate::geom::V2| json!({ "id": board.item_uuid(item).to_string(), "at": [at.x, at.y] });
+    let end = |item: ItemRef, at: crate::geom::V2| {
+        let mut row = json!({ "id": board.item_uuid(item).to_string(), "at": [at.x, at.y] });
+        if let ItemRef::Pad { footprint, pad } = item {
+            let fp = &board.footprints[footprint as usize];
+            row["pad"] = json!(format!("{}.{}", fp.reference(), fp.pads[pad as usize].number));
+        }
+        row
+    };
     json!({
         "net": board.net_name(edge.net),
         "source": end(edge.source, edge.source_pos),
@@ -127,6 +151,23 @@ fn edge_json(board: &Board, edge: &UnconnectedEdge) -> Json {
 
 fn ratsnest(engine: &Engine, args: &Args) -> Result<Json, CommandError> {
     let (board, data) = board_of(engine)?;
+    let from = args.opt_int("from");
+    let limit = args.opt_int("limit");
+    if from.is_some_and(|n| n < 0 || limit.is_none()) {
+        return Err(CommandError::argument("from", "use a nonnegative offset together with limit".to_string()));
+    }
+    if limit.is_some_and(|n| !(0..=100).contains(&n)) {
+        return Err(CommandError::argument("limit", "use 0 for counts or 1 to 100 for a page".to_string()));
+    }
+    let nets = match (args.opt_text("net"), args.opt_texts("nets")) {
+        (Some(_), Some(_)) => return Err(CommandError::argument("nets", "pass only one of net and nets".to_string())),
+        (None, Some(names)) if names.is_empty() => return Err(CommandError::argument("nets", "name at least one net or omit nets".to_string())),
+        (None, Some(names)) => Some(names.iter().map(|name| {
+            board.find_net_by_name(name).ok_or_else(|| missing_net(board, "nets", name))
+        }).collect::<Result<BTreeSet<_>, _>>()?),
+        (Some(name), None) => Some(BTreeSet::from([net_code(board, name)?])),
+        _ => None,
+    };
     let mut edges = match args.opt_id("footprint") {
         Some(id) => {
             let index = board
@@ -138,9 +179,26 @@ fn ratsnest(engine: &Engine, args: &Args) -> Result<Json, CommandError> {
         }
         None => data.unconnected_edges(),
     };
-    if let Some(name) = args.opt_text("net") {
-        let net = net_code(board, name)?;
-        edges.retain(|edge| edge.net == net);
+    if let Some(nets) = nets {
+        edges.retain(|edge| nets.contains(&edge.net));
     }
-    Ok(json!({ "edges": edges.iter().map(|edge| edge_json(board, edge)).collect::<Vec<_>>() }))
+    let mut reply = json!({});
+    let page = if let Some(limit) = limit {
+        let mut counts = BTreeMap::new();
+        for edge in &edges {
+            *counts.entry(board.net_name(edge.net)).or_insert(0usize) += 1;
+        }
+        reply["total"] = json!(edges.len());
+        reply["nets"] = json!(counts);
+        let start = (from.unwrap_or(0) as usize).min(edges.len());
+        let end = (start + limit as usize).min(edges.len());
+        if limit > 0 && end < edges.len() {
+            reply["next_from"] = json!(end);
+        }
+        &edges[start..end]
+    } else {
+        &edges[..]
+    };
+    reply["edges"] = page.iter().map(|edge| edge_json(board, edge)).collect();
+    Ok(reply)
 }

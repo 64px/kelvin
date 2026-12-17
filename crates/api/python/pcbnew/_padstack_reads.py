@@ -3,9 +3,13 @@ from kipy.proto.board import board_types_pb2 as proto
 from . import _constants as C
 from ._geometry import EDA_ANGLE, VECTOR2I, KiROUND
 from ._layers import layer_from_proto, layer_to_proto
+from ._swig import _swig_int, _swig_optional_int
 
 MODES = {1: 1, 2: 2}
 DRILL_SHAPES_TO_PROTO = {C.PAD_DRILL_SHAPE_CIRCLE: 1, C.PAD_DRILL_SHAPE_OBLONG: 2, C.PAD_DRILL_SHAPE_UNDEFINED: 3}
+
+
+_DRILL_RANKS = ("Primary", "Secondary", "Tertiary")
 
 
 class PADSTACK_READS:
@@ -122,7 +126,8 @@ class PADSTACK_READS:
         return {proto.DrillShape.DS_CIRCLE: C.PAD_DRILL_SHAPE_CIRCLE, proto.DrillShape.DS_OBLONG: C.PAD_DRILL_SHAPE_OBLONG}.get(self._drill(rank).shape, C.PAD_DRILL_SHAPE_UNDEFINED)
 
     def _set_drill_shape(self, rank, shape):
-        self._drill(rank).shape = DRILL_SHAPES_TO_PROTO[int(shape)]
+        name = f"{self._class_name}_Set{_DRILL_RANKS[rank]}DrillShape"
+        self._drill(rank).shape = DRILL_SHAPES_TO_PROTO[_swig_int(shape, name, 2, "PAD_DRILL_SHAPE")]
         self._touch()
 
     def _drill_layer(self, rank, name):
@@ -133,7 +138,9 @@ class PADSTACK_READS:
         return layer_from_proto(getattr(self._drill(rank), name))
 
     def _set_drill_layer(self, rank, name, layer):
-        setattr(self._drill(rank), name, layer_to_proto(int(layer)))
+        method = f"{self._class_name}_Set{_DRILL_RANKS[rank]}Drill{'Start' if name == 'start_layer' else 'End'}Layer"
+        layer = _swig_int(layer, method, 2, "PCB_LAYER_ID")
+        setattr(self._drill(rank), name, layer_to_proto(layer))
         self._touch()
 
     def GetPrimaryDrillSize(self):
@@ -149,13 +156,15 @@ class PADSTACK_READS:
         return self._drill(0).diameter.y_nm
 
     def SetPrimaryDrillSizeX(self, value):
-        self._drill(0).diameter.x_nm = int(value)
+        value = _swig_int(value, f"{self._class_name}_SetPrimaryDrillSizeX")
+        self._drill(0).diameter.x_nm = value
         if self.GetPrimaryDrillShape() == C.PAD_DRILL_SHAPE_CIRCLE:
-            self._drill(0).diameter.y_nm = int(value)
+            self._drill(0).diameter.y_nm = value
         self._touch()
 
     def SetPrimaryDrillSizeY(self, value):
-        self._drill(0).diameter.y_nm = int(value)
+        value = _swig_int(value, f"{self._class_name}_SetPrimaryDrillSizeY")
+        self._drill(0).diameter.y_nm = value
         self._touch()
 
     def GetPrimaryDrillShape(self):
@@ -264,11 +273,12 @@ class SOLDER_MASK_READS:
     def SetLocalSolderMaskMargin(self, aMargin):
         from ._items import _append_message
 
+        aMargin = _swig_optional_int(aMargin, f"{self._class_name}_SetLocalSolderMaskMargin")
         message = self._solder_mask()
         if aMargin is None:
             message.ClearField("solder_mask_margin")
         else:
-            message.solder_mask_margin.value_nm = int(aMargin)
+            message.solder_mask_margin.value_nm = aMargin
         _append_message(self._proto, self._mask_field, message)
         self._touch()
 

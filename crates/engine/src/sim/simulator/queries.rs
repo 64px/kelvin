@@ -48,13 +48,13 @@ pub const RUN_ARGS: [ArgDef; 11] = [
     SIM_ARGS[0],
     SIM_ARGS[1],
     SIM_ARGS[2],
-    ArgDef::new("signals", ArgKind::Texts, "Signals as sim.signals names them; each comes back in `traces` from the same run."),
-    ArgDef::new("tuners", ArgKind::Texts, "Tuned values as REF=VALUE, such as R1=4.7k; the run applies them to the symbols as the simulator's tuner does."),
-    ArgDef::new("multi_run", ArgKind::Texts, "Multi-run tuners as REF=MIN:MAX:STEPS, such as R1=1k:10k:5: the analysis runs for each combination of the steps, up to 12, and a trace holds one sweep for each run, with `run_labels` naming them."),
-    ArgDef::new("measurements", ArgKind::Texts, "Measurements as the simulator's Add Measurement writes them, such as 'RMS V(/out)' or 'MAX V(/out)'; the reply lists a value for each."),
-    ArgDef::new("measurement_formats", ArgKind::Texts, "The value format of each measurement, as the Format value dialog writes it: the significant digits and the range, such as 3~V or 4mV; empty for the default."),
-    ArgDef::new("user_signals", ArgKind::Texts, "User-defined signals as expressions, such as 'V(/out) / V(/in)'; list one in `signals` to get its trace."),
-    ArgDef::new("fourier", ArgKind::Texts, "Fourier analyses as SIGNAL=FUNDAMENTAL, such as V(/out)=1k; ngspice prints each in the log of the reply."),
+    ArgDef::new("signals", ArgKind::Texts, "Signals as sim.signals names them, such as [\"V(/out)\"]; each comes back in `traces` from the same run. Left out, traces is empty."),
+    ArgDef::new("tuners", ArgKind::Texts, "Tuned values as REF=VALUE, such as R1=4.7k; the run applies them to the symbols as the simulator's tuner does. Left out, none."),
+    ArgDef::new("multi_run", ArgKind::Texts, "Multi-run tuners as REF=MIN:MAX:STEPS, such as R1=1k:10k:5: the analysis runs for each combination of the steps, up to 12, and a trace holds one sweep for each run, with `run_labels` naming them. Left out, one run."),
+    ArgDef::new("measurements", ArgKind::Texts, "Measurements as the simulator's Add Measurement writes them, such as 'RMS V(/out)' or 'MAX V(/out)'; the reply lists a value for each. Left out, none."),
+    ArgDef::new("measurement_formats", ArgKind::Texts, "One value format for each entry of measurements, in the same order: the significant digits, then ~ and the unit for automatic scaling (3~V) or a scaled unit (4mV). Left out, or \"\" for an entry, 3 digits with automatic scaling."),
+    ArgDef::new("user_signals", ArgKind::Texts, "User-defined signals as expressions, such as 'V(/out) / V(/in)'; list one in `signals` to get its trace. Left out, none."),
+    ArgDef::new("fourier", ArgKind::Texts, "Fourier analyses as SIGNAL=FUNDAMENTAL, such as V(/out)=1k; ngspice prints each in the log of the reply. Left out, none."),
     ArgDef::new("ngspice", ArgKind::Text, "The ngspice shared library to load. Without it: the KELVIN_NGSPICE variable, the folders beside the application, the folder of KiCad, then the PATH.").file(FileArg::Reads),
 ];
 
@@ -335,8 +335,8 @@ pub fn sim_signals(engine: &Engine, args: &Args) -> Result<Value, CommandError> 
 }
 
 pub const WORKBOOK_ARGS: [ArgDef; 3] = [
-    ArgDef::new("file", ArgKind::Text, "A workbook (.wbk) file. Without it, the simulator's start: the workbook that the project names, else one tab with the schematic's simulation directives.").file(FileArg::Path),
-    ArgDef::new("run", ArgKind::Bool, "Run every tab, as Run Simulation does on each.").default("false"),
+    ArgDef::new("file", ArgKind::Text, "A workbook (.wbk) file to load. Left out, the workbook that the project names; without one, or when it is missing, one analysis from the schematic's simulation directives.").file(FileArg::Path),
+    ArgDef::new("run", ArgKind::Bool, "Run every analysis. Left out, false.").default("false"),
     SIM_ARGS[2],
 ];
 
@@ -344,11 +344,11 @@ pub const WORKBOOK_TEXT_ARGS: [ArgDef; 3] = [
     ArgDef::new(
         "tabs",
         ArgKind::Json,
-        "A list of {command, signals, colors, cursors, measurements}: the analysis tabs of the workbook, each with its simulation command, the signals it plots, as sim.signals names them, the colors of those traces (#rrggbb, one for each signal, null keeps the color that KiCad gives), the cursors, cursor 1 and cursor 2 first (null for a cursor that is not set; a number is an x position on every trace, {x, signal} puts the cursor on that one signal), and its measurements as {expr, format}: the expression as Add Measurement writes it and its value format.",
+        "A list of {command, signals, colors, cursors, measurements}: the analysis tabs of the workbook, each with its simulation command, the signals it plots, as sim.signals names them, the colors of those traces (#rrggbb, one for each signal, null keeps the color that KiCad gives), the cursors, cursor 1 and cursor 2 first (null for a cursor that is not set; a number is an x position on every trace, {x, signal} puts the cursor on that one signal), and its measurements as {expr, format}: the expression as Add Measurement writes it and its value format. Each member may be left out, for example [{\"command\":\".tran 1u 10m\",\"signals\":[\"V(/out)\"]}].",
     )
     .required(),
-    ArgDef::new("user_signals", ArgKind::Texts, "The user-defined signals of the workbook, as expressions."),
-    ArgDef::new("cursor_formats", ArgKind::Json, "A list of {x, y} value formats, one for each cursor slot of the workbook: cursor 1, cursor 2, the difference, then cursor 3 and the next ones. A format is the digits and the range, as the Format value dialog writes it, for example 3~V."),
+    ArgDef::new("user_signals", ArgKind::Texts, "The user-defined signals of the workbook, as expressions such as V(/out) / V(/in). Left out, none."),
+    ArgDef::new("cursor_formats", ArgKind::Json, "A list of {x, y} value formats, one for each cursor slot in the order cursor 1, cursor 2, the difference, then cursor 3 onwards. A format is the significant digits and the range, such as [{\"x\":\"3~s\",\"y\":\"3~V\"}]. A slot or member left out keeps the default."),
 ];
 
 pub fn sim_workbook_text(_engine: &Engine, args: &Args) -> Result<Value, CommandError> {

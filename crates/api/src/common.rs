@@ -10,6 +10,7 @@ use kelvin_engine::jobs::expand_env_substitutions;
 use kelvin_engine::project::{user_settings_dir, Project};
 use kelvin_engine::text_eval::vcs;
 
+use crate::editor::apply_as;
 use crate::kiapi::common::commands as cmd;
 use crate::kiapi::common::project as cp;
 use crate::kiapi::common::types as ct;
@@ -33,11 +34,11 @@ impl CommonHandler {
             "kiapi.common.commands.ExpandTextVariables" => run(request, |_, request: cmd::ExpandTextVariables| handle_expand_text_variables(engine, &request)),
             "kiapi.common.commands.GetPluginSettingsPath" => run(request, |_, request: cmd::GetPluginSettingsPath| handle_get_plugin_settings_path(&request)),
             "kiapi.common.commands.GetNetClasses" => run(request, |_, _: cmd::GetNetClasses| Ok(crate::net_classes::handle_get_net_classes(engine))),
-            "kiapi.common.commands.SetNetClasses" => run(request, |_, request: cmd::SetNetClasses| crate::net_classes::handle_set_net_classes(engine, &request)),
+            "kiapi.common.commands.SetNetClasses" => run(request, |client, request: cmd::SetNetClasses| crate::net_classes::handle_set_net_classes(engine, client, &request)),
             "kiapi.common.commands.GetTextExtents" => run(request, |_, request: cmd::GetTextExtents| crate::text::handle_get_text_extents(&request)),
             "kiapi.common.commands.GetTextAsShapes" => run(request, |_, request: cmd::GetTextAsShapes| crate::text::handle_get_text_as_shapes(&request)),
             "kiapi.common.commands.GetTextVariables" => run(request, |_, request: cmd::GetTextVariables| handle_get_text_variables(engine, &request)),
-            "kiapi.common.commands.SetTextVariables" => run(request, |_, request: cmd::SetTextVariables| handle_set_text_variables(engine, &request)),
+            "kiapi.common.commands.SetTextVariables" => run(request, |client, request: cmd::SetTextVariables| handle_set_text_variables(engine, client, &request)),
             _ => return None,
         })
     }
@@ -48,9 +49,17 @@ fn handle_get_version() -> cmd::GetVersionResponse {
     cmd::GetVersionResponse { version: Some(ct::KiCadVersion { major, minor, patch, full_version: format!("{major}.{minor}.{patch}") }) }
 }
 
+pub(crate) fn beside_program(running: &Path, short_name: &str) -> Option<PathBuf> {
+    let own = |name: &str| running.with_file_name(format!("{name}{}", std::env::consts::EXE_SUFFIX));
+    let mut candidates = vec![running.with_file_name(short_name)];
+    if own("kicad-cli") == running.with_file_name(short_name) {
+        candidates.push(own("kelvin"));
+    }
+    candidates.into_iter().find(|path| path.is_file())
+}
+
 fn find_kicad_file(short_name: &str) -> String {
-    let beside_program = std::env::current_exe().ok().and_then(|exe| exe.parent().map(|dir| dir.join(short_name)));
-    if let Some(path) = beside_program.filter(|path| path.is_file()) {
+    if let Some(path) = std::env::current_exe().ok().and_then(|running| beside_program(&running, short_name)) {
         return path.to_string_lossy().into_owned();
     }
     if let Some(dir) = std::env::var_os("KICAD") {
@@ -165,7 +174,7 @@ fn handle_get_text_variables(engine: &Engine, request: &cmd::GetTextVariables) -
     Ok(cp::TextVariables { variables: project.text_variables().into_iter().collect() })
 }
 
-fn handle_set_text_variables(engine: &mut Engine, request: &cmd::SetTextVariables) -> Result<(), ApiResponseStatus> {
+fn handle_set_text_variables(engine: &mut Engine, client: &str, request: &cmd::SetTextVariables) -> Result<(), ApiResponseStatus> {
     if !is_project_document(request.document.as_ref()) {
         return Err(unhandled());
     }
@@ -179,7 +188,7 @@ fn handle_set_text_variables(engine: &mut Engine, request: &cmd::SetTextVariable
         variables.extend(given.variables.iter().map(|(name, value)| (name.clone(), value.clone())));
     }
     let call = Call { command: "text_variables.set".to_string(), args: serde_json::json!({ "variables": variables, "validate": false }) };
-    engine.apply_batch(&[call]).map_err(|error| bad_request(error.to_string()))?;
+    apply_as(engine, client, &[call]).map_err(|error| bad_request(error.to_string()))?;
     engine.save_project().map_err(|error| bad_request(error.to_string()))?;
     Ok(())
 }

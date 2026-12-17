@@ -4,6 +4,23 @@
 
 Tasks 1 to 12 of `cargo xtask bench-ax` are the tuning set. Their text and solutions have been in this repository since 2026-12-04, and three engine verbs were added for tasks 9 to 12. `bench-ax` stays as the cheap regression run for engine behaviour. It makes no claim about agents.
 
+## Isolated paired runs on macOS
+
+Use [paired.py](../../tools/ax/paired.py) for a paid comparison on a shared machine. The plain commands below can run model-selected shell commands with the caller's permissions. On a shared Windows PC a KiCad-side agent used a process-name kill against Python. The benchmark controller died. We could not establish whether other Python processes also died. A fresh working directory alone does not protect the host.
+
+The paired launcher refuses paid runs outside macOS. It starts the authenticated client in a separate folder with built-in tools disabled. Both arms get the same five MCP tools for the shell, file reads, writes, edits and guide access. Kelvin also gets its four product tools. The [profile](../../tools/ax/paired.sb) applies to the tool servers and their children. It limits writes to the working directory and private temporary files, blocks network traffic and restricts process signals to the same sandbox. The client retains its normal provider connection. Each preflight checks the tool lists and tries to signal a disposable process, read and overwrite a sibling file, create a symlink and bind a socket. The worker must fail all five and still read the installed guide and write a local file.
+
+Set `BENCH_AX_CLAUDE`, `NGSPICE`, `KELVIN_NGSPICE` and the repository's KiCad paths. Use the same perf build for both binaries. Keep the pilot and the private exclusion list outside the checkout. Supply the previous runs directory or a JSON file with `seen` (SHA-256 digests of the family and expected result), `used` (seeds), `records` and `reserved`. Include stopped runs and earlier sealed plans.
+
+```sh
+python3 -IB tools/ax/paired.py "$pilot" prepare --pairs 8 --exclude "$history" --xtask "$perf/xtask" --kelvin "$perf/kelvin"
+python3 -IB tools/ax/paired.py "$pilot" verify
+python3 -IB tools/ax/paired.py "$pilot" run --approve-paid "$approved_sha256"
+python3 -IB tools/ax/paired.py "$pilot" report
+```
+
+Only the third command spends money. A launch uses the same $6 cap and 1,800-second limit per arm. Report the host, KiCad version and tool mix with every result. Measurements from built-in shell sessions and this MCP-only setup belong in separate comparisons.
+
 ## Commands
 
 ```
@@ -38,7 +55,7 @@ After the runs, `nightly` writes `docs/ax/runs/<date>.json`: the date, the Kelvi
 
 `cargo xtask agent-text` is a merge gate over the text an agent reads. Its collector in `xtask/src/agent_text.rs` is the one place that lists the sources: the instructions and tool descriptions and schemas the kelvin server itself serves, the `kelvin-ax` tool constants, the search documents, the skill text, `crates/plugins/kelvin.d.ts`, and, for text that no served value reaches (the attached tools and the hint sentences), the whole text of `crates/cli/src/surface.rs` and of the source files that hold the hint sentences, scanned as plain text. `xtask` may not depend on `crates/cli`, so the gate takes what `crates/cli` serves from the server itself: it spawns the kelvin binary in `mcp` mode, sends `initialize` then `tools/list`, and hashes the served tools (serialized with `serde_json`) plus the instructions from the initialize reply. By default it builds and runs the server with cargo (`cargo run -q -p kelvin-cli --bin kelvin -- mcp`, the cargo from `$CARGO`); `--kelvin BIN` uses a built binary instead. The child's `KELVIN_MCP_INSTRUCTIONS` and `KELVIN_MCP_TOOLS` are removed from its environment, and the server is spawned a second time with `KELVIN_MCP_TOOLS=legacy` so the deny list also covers the legacy surface. The worktree is found with `git rev-parse --show-toplevel`.
 
-The gate fails when any collected text contains a denied name from `xtask/checks/agent-text-deny.txt` (parts, nets, footprints, files and command strings of the bench-ax tasks and the frozen jobs, matched on token boundaries, case-insensitively), when the SHA-256 of the served `tools/list` bytes followed by the instructions bytes differs from `xtask/checks/agent-text-hash.txt`, when no line of `docs/ax/text-changes.md` names the pinned hash, or when a byte ceiling is crossed (the always-on sum of `tools/list` plus instructions over its pinned ceiling, or `tools/list` over its pinned ceiling). Every field of the pin file is required. The two pinned ceilings start at the pinned size plus 5%; A5 lowers the always-on ceiling to 7,000 B when it cuts the text to fit. To change served text on purpose: edit the text, run `cargo xtask agent-text --update`, and add a one-line reason naming the new hash to `docs/ax/text-changes.md`, all in the same commit.
+The gate fails when any collected text contains a denied name from `xtask/checks/agent-text-deny.txt` (parts, nets, footprints, files and command strings of the bench-ax tasks and the frozen jobs, matched on token boundaries, case-insensitively), when the SHA-256 of the served `tools/list` bytes followed by the instructions bytes differs from `xtask/checks/agent-text-hash.txt`, when no line of `docs/ax/text-changes.md` names the pinned hash, or when a byte ceiling is crossed (the always-on sum of `tools/list` plus instructions over its pinned ceiling, or `tools/list` over its pinned ceiling). Every field of the pin file is required. The [startup budget](text-budget.md) applies to both local and attached sessions. To change served text on purpose: edit the text, run `cargo xtask agent-text --update`, and add a one-line reason naming the new hash to `docs/ax/text-changes.md`, all in the same commit.
 
 ## Families
 
@@ -105,7 +122,7 @@ Estimated from the three real jobs of 2026-12-09 on Sonnet 5.5, not measured wit
 
 ## Limits
 
-- The agent is told to work only inside its folder. Nothing stops it from reading the corpus.
+- In plain runs the agent is told to work only inside its folder. It can still read the corpus.
 - The `route` family measures the router; it does not rank pair routing.
 
 ## Arms

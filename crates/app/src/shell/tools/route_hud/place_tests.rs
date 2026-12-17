@@ -84,3 +84,14 @@ fn a_crowded_head_gets_the_place_that_trying_every_place_finds() {
     }
     assert!(fallbacks >= 20, "the scenes reach the search over the whole view: {fallbacks}");
 }
+
+#[test]
+fn the_card_never_lands_in_the_band_reserved_for_the_palette() {
+    let around = Around { cursor: [700.0, 700.0], reserved_bottom: 120.0, ..open() };
+    assert!(!allowed(&around, [200.0, 688.0, 404.0, 752.0]));
+    assert!(allowed(&around, [200.0, 680.0, 404.0, 744.0]));
+    for held in [None, Some(Spot::Beside { gap: 0, side: 0 })] {
+        let (_, r) = placed(&around, held);
+        assert!(r[3] <= around.viewport[1] - 120.0 - EDGE, "{r:?}");
+    }
+}

@@ -23,7 +23,7 @@ pub use drill::{Hole, HoleShape};
 pub use excellon::ExcellonDefaults;
 pub use export_to_pcbnew::{ExportLayer, UNDEFINED_LAYER, UNSELECTED_LAYER, export_pcb};
 pub use image::{Aperture, ApertureKind, DrawItem, GerberImage, HoleKind, LayerParams, Shape};
-pub use job::{JobFile, OUTDATED_JOB_FILE, read_job_file};
+pub use job::{JobFile, OUTDATED_JOB_FILE, read_job_entries, read_job_file};
 pub use layer_map::{export_copper_layer_count, find_known_gerbers_loaded};
 pub use macros::{Macro, MacroPart, Part};
 pub use math::{IU_PER_MM, NM_PER_IU};

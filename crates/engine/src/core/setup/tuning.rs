@@ -25,10 +25,14 @@ use super::super::commands::CommandDef;
 use super::super::commit::Commit;
 use super::super::queries::QueryDef;
 use super::super::{CommandError, Engine};
+use super::refuse_unknown;
 
 const PROFILES: &str = "tuning_profiles.tuning_profiles_impedance_geometric";
 const RHO: f64 = 1.72e-8;
 const FREQUENCY: f64 = 1_000_000_000.0;
+const PROFILE_FIELDS: [&str; 7] = ["name", "type", "target_impedance", "enable_time_domain_tuning", "via_prop_delay", "tracks", "via_overrides"];
+const TRACK_FIELDS: [&str; 6] = ["signal_layer", "top_reference_layer", "bottom_reference_layer", "width", "diff_pair_gap", "delay"];
+const VIA_FIELDS: [&str; 5] = ["signal_layer_from", "signal_layer_to", "via_layer_from", "via_layer_to", "delay"];
 
 fn copper_layers(board: &Board) -> Vec<PcbLayerId> {
     Lset::all_cu_mask(board.copper_layer_count).cu_stack()
@@ -89,17 +93,20 @@ pub const TUNING_PROFILES: CommandDef = CommandDef {
     name: "tuning_profiles.set",
     effects: &[],
     title: "Set tuning profiles",
-    description: "Replaces the project's tuning profiles, as the Tuning Profiles page of Board Setup does. A profile \
-                  has name, type (single or differential), target_impedance in ohms, enable_time_domain_tuning, \
-                  via_prop_delay (the global via unit delay, in internal delay units per millimetre), tracks, and \
-                  via_overrides. A track row has signal_layer, top_reference_layer and bottom_reference_layer (a \
-                  copper layer such as F.Cu or In1.Cu, or null for none), width and diff_pair_gap in nanometres, \
-                  and delay. A via override has signal_layer_from, signal_layer_to, via_layer_from, via_layer_to, \
-                  and delay. renames maps an old profile name to its new name, so that the net classes that use \
-                  the old name take the new one. The setup query with page tuning_profiles returns them.",
+    description: "Replaces the project's tuning profiles, as the Tuning Profiles page of Board Setup does. A \
+                  profile has name, type (single or differential), target_impedance in ohms, \
+                  enable_time_domain_tuning, via_prop_delay (the global via unit delay, in attoseconds per \
+                  millimetre), tracks, and via_overrides. A track row has signal_layer, top_reference_layer and \
+                  bottom_reference_layer (a copper layer such as F.Cu or In1.Cu, or null for none), width and \
+                  diff_pair_gap in nanometres, and delay. A via override has signal_layer_from, signal_layer_to, \
+                  via_layer_from, via_layer_to, and delay. renames maps an old profile name to its new name, so \
+                  that the net classes that use the old name take the new one. The setup query with page \
+                  tuning_profiles returns them. Track delay is in attoseconds per millimetre (1000000 is 1 ps/mm); \
+                  a via override delay is in attoseconds. An omitted number is 0, and a profile or row that is not \
+                  sent is removed. Unknown fields are refused.",
     args: &[
-        ArgDef::new("profiles", ArgKind::Json, "The profiles, in order.").required(),
-        ArgDef::new("renames", ArgKind::Json, "An object of old profile name to new profile name.").default("{}"),
+        ArgDef::new("profiles", ArgKind::Json, "All profiles in order: {name (required, unique), type \"single\" (default) or \"differential\", target_impedance (ohms), enable_time_domain_tuning, via_prop_delay, tracks: [{signal_layer (required, one row per layer), top_reference_layer, bottom_reference_layer (copper name or null), width, diff_pair_gap, delay}], via_overrides: [{signal_layer_from, signal_layer_to, via_layer_from, via_layer_to (all required), delay}]}. Omitted numbers are 0. Example: [{\"name\":\"50R\",\"target_impedance\":50,\"tracks\":[{\"signal_layer\":\"F.Cu\",\"bottom_reference_layer\":\"B.Cu\",\"width\":300000}]}].").required(),
+        ArgDef::new("renames", ArgKind::Json, "Object of old profile name to new name, e.g. {\"50R\":\"50R-outer\"}; updates net classes. Default {}.").default("{}"),
     ],
     kicad_actions: &[],
     run: tuning_profiles_set,
@@ -127,10 +134,17 @@ fn int(entry: &Value, key: &str, arg: &str) -> Result<i32, CommandError> {
 }
 
 fn profile_entry(profile: &Value, arg: &str, layers: &[PcbLayerId]) -> Result<Value, CommandError> {
-    let profile_type = match profile.get("type").and_then(Value::as_str).unwrap_or("single") {
-        "single" => 0,
-        "differential" => 1,
-        other => return Err(CommandError::argument(arg, format!("no profile type is named {other:?}"))),
+    refuse_unknown(profile, &PROFILE_FIELDS, arg)?;
+    let profile_type = match profile.get("type") {
+        None | Some(Value::Null) => 0,
+        Some(Value::String(name)) if name == "single" => 0,
+        Some(Value::String(name)) if name == "differential" => 1,
+        Some(Value::String(other)) => return Err(CommandError::argument(arg, format!("no profile type is named {other:?}"))),
+        Some(_) => return Err(CommandError::argument(arg, "type is \"single\" or \"differential\"".to_string())),
+    };
+    let time_domain = match profile.get("enable_time_domain_tuning") {
+        None | Some(Value::Null) => false,
+        Some(value) => value.as_bool().ok_or_else(|| CommandError::argument(arg, "enable_time_domain_tuning is true or false".to_string()))?,
     };
     let target_impedance = match profile.get("target_impedance") {
         None | Some(Value::Null) => 0.0,
@@ -146,6 +160,7 @@ fn profile_entry(profile: &Value, arg: &str, layers: &[PcbLayerId]) -> Result<Va
     let mut tracks = Vec::new();
     for (row, track) in list("tracks")?.iter().enumerate() {
         let arg = format!("{arg}.tracks[{row}]");
+        refuse_unknown(track, &TRACK_FIELDS, &arg)?;
         tracks.push(json!({
             "signal_layer": copper_layer(track, "signal_layer", &arg, layers, false)?.name(),
             "top_reference_layer": copper_layer(track, "top_reference_layer", &arg, layers, true)?.name(),
@@ -158,6 +173,7 @@ fn profile_entry(profile: &Value, arg: &str, layers: &[PcbLayerId]) -> Result<Va
     let mut vias = Vec::new();
     for (row, via) in list("via_overrides")?.iter().enumerate() {
         let arg = format!("{arg}.via_overrides[{row}]");
+        refuse_unknown(via, &VIA_FIELDS, &arg)?;
         let layer = |key: &str| copper_layer(via, key, &arg, layers, false);
         let (mut signal_from, mut signal_to) = (layer("signal_layer_from")?, layer("signal_layer_to")?);
         let (mut via_from, mut via_to) = (layer("via_layer_from")?, layer("via_layer_to")?);
@@ -179,7 +195,7 @@ fn profile_entry(profile: &Value, arg: &str, layers: &[PcbLayerId]) -> Result<Va
         "profile_name": profile.get("name").and_then(Value::as_str).unwrap_or_default(),
         "type": profile_type,
         "target_impedance": target_impedance,
-        "enable_time_domain_tuning": profile.get("enable_time_domain_tuning").and_then(Value::as_bool).unwrap_or(false),
+        "enable_time_domain_tuning": time_domain,
         "layer_entries": tracks,
         "via_prop_delay": int(profile, "via_prop_delay", arg)?,
         "via_overrides": vias,
@@ -253,17 +269,17 @@ pub const CALCULATE: QueryDef = QueryDef {
                   Track Propagation cell on the Tuning Profiles page of Board Setup does. solve is width, \
                   diff_pair_gap (differential profiles only), or delay. An outer signal layer is a microstrip over \
                   its inner reference layer; an inner one is a stripline between its top and bottom reference \
-                  layers. Returns the solved width or diff_pair_gap in nanometres, and the unit delay, as KiCad \
-                  writes them into the row.",
+                  layers. Returns the solved width or diff_pair_gap in nanometres, and the unit delay in \
+                  attoseconds per millimetre, as KiCad writes them into the row.",
     args: &[
-        ArgDef::new("type", ArgKind::Text, "The profile type.").default("\"single\"").values(&["single", "differential"]),
-        ArgDef::new("target_impedance", ArgKind::Number, "The target impedance in ohms.").required(),
-        ArgDef::new("signal_layer", ArgKind::Text, "The signal layer, such as F.Cu.").required(),
-        ArgDef::new("top_reference_layer", ArgKind::Text, "The top reference layer."),
-        ArgDef::new("bottom_reference_layer", ArgKind::Text, "The bottom reference layer."),
-        ArgDef::new("width", ArgKind::Integer, "The track width in nanometres."),
-        ArgDef::new("diff_pair_gap", ArgKind::Integer, "The diff pair gap in nanometres."),
-        ArgDef::new("solve", ArgKind::Text, "The value to solve.").required().values(&["width", "diff_pair_gap", "delay"]),
+        ArgDef::new("type", ArgKind::Text, "Profile type: single (default) or differential.").default("\"single\"").values(&["single", "differential"]),
+        ArgDef::new("target_impedance", ArgKind::Number, "Target impedance in ohms, above 0, needed for every solve.").required(),
+        ArgDef::new("signal_layer", ArgKind::Text, "Copper layer of the track, such as F.Cu.").required(),
+        ArgDef::new("top_reference_layer", ArgKind::Text, "Copper reference layer above the signal. Required for B.Cu and inner layers; omit for F.Cu (ignored)."),
+        ArgDef::new("bottom_reference_layer", ArgKind::Text, "Copper reference layer below the signal. Required for F.Cu and inner layers; omit for B.Cu (ignored)."),
+        ArgDef::new("width", ArgKind::Integer, "Track width in nanometres. Required above 0 to solve diff_pair_gap or delay; omit when solving width (ignored)."),
+        ArgDef::new("diff_pair_gap", ArgKind::Integer, "Diff pair gap in nanometres, differential only. Required above 0 to solve width or delay; omit otherwise."),
+        ArgDef::new("solve", ArgKind::Text, "Value to calculate; diff_pair_gap needs type differential.").required().values(&["width", "diff_pair_gap", "delay"]),
     ],
     run: calculate_query,
 };

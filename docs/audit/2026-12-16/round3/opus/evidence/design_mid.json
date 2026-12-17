@@ -1,0 +1,157 @@
+[
+ {
+  "variant": "guide",
+  "steps": [
+   {
+    "step": "build+finish+save+deliver",
+    "bytes": 4464,
+    "error": false,
+    "persisted": false,
+    "holds": [
+     "rules_changed"
+    ],
+    "next": [],
+    "seconds": 7.6,
+    "image_tokens": 0
+   },
+   {
+    "step": "expected_rules+save+deliver",
+    "bytes": 1808,
+    "error": false,
+    "persisted": true,
+    "holds": [],
+    "next": [],
+    "seconds": 1.6,
+    "image_tokens": 0
+   }
+  ],
+  "saved": true,
+  "delivered": true,
+  "fab_files": 15,
+  "kicad": {
+   "drc": {
+    "error": 0,
+    "warning": 0
+   },
+   "drc_rules": [],
+   "unconnected": 0,
+   "parity": 0,
+   "erc": {
+    "error": 0,
+    "warning": 0
+   },
+   "erc_rules": []
+  },
+  "first_reply": "job: j1\ncreated[3]: m328.kicad_pro,m328.kicad_sch,m328.kicad_pcb\napplied: true\nautoroute:\n  board_copper:\n    tracks[2]:\n      - layer: B.Cu\n        length_mm: 276.415358\n        width_range_mm[2]: 0.2,0.300387\n      - layer: F.Cu\n        length_mm: 456.196345\n        width_range_mm[2]: 0.2,0.300387\n    vias: 38\n  board_opens: 0\n  failed: []\n  failed_cursor: null\n  failed_total: 0\n  intent:\n    relaxed[1]{net,what,why}:\n      +3V3,inferred width 300387 to 200000 nm,\"no path: the widest way to the end is 45 um too narrow for a 300 um track at (121.566, 109.557) mm on F.Cu: GND is 308 um away and the rules need 349 um\"\n  length_mm: 959.6\n  next: []\n  not_tried_count: 0\n  of: 63\n  routed: 63\n  run_id: 3b8f84761cb5\n  seconds: 6\n  status: complete\n  vias: 38\nblocked: true\nchanges:\n  added:\n    footprint: 28\n    gr_rect: 1\n    junction: 2\n    label: 33\n    no_connect: 17\n    segment: 302\n    symbol: 61\n    via: 38\n    zone: 2\ndelivery:\n  reason: save refused\n  status: skipped\nms:\n  engine: 7296\n  script: 50.9\npersisted: false\nreplayed: false\nreports[8]{command,refused,zones}:\n  zone.fill,0,2\n  zone.fill,0,2\n  zone.fill,0,2\n  zone.fill,0,2\n  zone.fill,0,2\n  zone.fill,0,2\n  zone.fill,0,2\n  zone.fill,0,2\nresult:\n  board:\n    courtyard_overlaps: 0\n    footprints: 24\n    outline_mm[4]: 100,100,150,140\n    outside_outline: []\n    placed: auto\n  board_net_names:\n    AREF: /AREF\n    CC1: /CC1\n    CC2: /CC2\n    LED_PWR: /LED_PWR\n    MISO: /MISO\n    MOSI: /MOSI\n    RESET: /RESET\n    SCK: /SCK\n    XTAL1: /XTAL1\n    XTAL2: /XTAL2\n  finish:\n    applied: true\n    pour:\n      added[2]: F.Cu,B.Cu\n      kept: []\n      net: GND\n      replaced:\n        tracks: 48\n        vias: 0\n    route:\n      of: 63\n      routed: 63\n      shove: true\n      vias: 38\n    silk:\n      left: []\n      moved: 22\n  \u2026 [4414 chars]",
+  "last_reply": "blocked: false\ndelivery:\n  delivered: true\n  export:\n    content_digest: 5b6d794c03864627d2459575dd6d81fb45d7b01d9086728c511690dea333ec28\n    files[14]{bytes,path}:\n      983,bom.csv\n      1815,cpl.csv\n      39984,m328-B_Cu.gbl\n      1025,m328-B_Mask.gbs\n      463,m328-B_Paste.gbp\n      464,m328-B_Silkscreen.gbo\n      623,m328-Edge_Cuts.gm1\n      123528,m328-F_Cu.gtl\n      6092,m328-F_Mask.gts\n      5515,m328-F_Paste.gtp\n      34197,m328-F_Silkscreen.gto\n      398,m328-NPTH.drl\n      1244,m328-PTH.drl\n      2655,m328-job.gbrjob\n    folder: fab/kicad-40c1e2ffd26c\n    status: published\n    warnings: []\n  readiness:\n    preflight[4]{check,detail,status}:\n      drc,\"0 errors, 0 unconnected\",pass\n      erc,0 errors,pass\n      parity,0 mismatches,pass\n      outline,\"closed, 50 x 40 mm\",pass\n    status: ready\n  reopen:\n    status: verified\n  source_digest: 8389bb0412add35c1a1945ee7e33dd40ac98e36c6e766611aa8333347ca7feb0\n  status: delivered\npersisted: true\nreplayed: false\nsaved:\n  accepted[1]: rules\n  history: \"Agent: Agent script (1 step)\"\n  revision: 72\n  written[3]: m328.kicad_sch,m328.kicad_pcb,m328.kicad_pro\nverify:\n  drc:\n    better[1]{fewer,rule,severity}:\n      1,invalid_outline,error\n    coverage:\n      input: live\n      parity: compared\n      tracks: all\n      zones: as_filled\n    errors[2]: 1,0\n    scope: board\n    warnings[2]: 0,0\n  erc:\n    coverage:\n      input: live\n    errors[2]: 0,0\n    scope: schematic\n    warnings[2]: 0,0\n  library_checks: ran against 223 symbol and 155 footprint libraries\n  revision: 72\n  rules_changed[4]: H1 carries check settings that its library footprint does not,H2 carries check settings that its library footprint does not,H4 carries check settings that its library footprint does not,H3 carries check settings that its library footprint \u2026 [1808 chars]"
+ },
+ {
+  "variant": "names",
+  "steps": [
+   {
+    "step": "build+finish+save+deliver",
+    "bytes": 1163,
+    "error": false,
+    "persisted": false,
+    "holds": [
+     "build_failed"
+    ],
+    "next": [],
+    "seconds": 0.4,
+    "image_tokens": 0
+   }
+  ],
+  "saved": false,
+  "delivered": false,
+  "fab_files": 0,
+  "kicad": {},
+  "first_reply": "created[3]: m328.kicad_pro,m328.kicad_sch,m328.kicad_pcb\nblocked: true\nbuild_failed: \"U2 has no pin XTAL1. use a pin of MCU_Microchip_ATmega:ATmega328P-A such as U2.1 (pins: 1, 2, 3, 4, 5, 6, 7, 8, ...); kelvin.lib.symbol(MCU_Microchip_ATmega:ATmega328P-A) lists them all\"\ndelivery:\n  reason: save refused\n  status: skipped\npersisted: false\nreplayed: false\nresult:\n  error: spec\n  problems[3]{fix,net,why}:\n    \"use a pin of MCU_Microchip_ATmega:ATmega328P-A such as U2.1 (pins: 1, 2, 3, 4, 5, 6, 7, 8, ...); kelvin.lib.symbol(MCU_Microchip_ATmega:ATmega328P-A) lists them all\",XTAL1,U2 has no pin XTAL1\n    \"use a pin of MCU_Microchip_ATmega:ATmega328P-A such as U2.1 (pins: 1, 2, 3, 4, 5, 6, 7, 8, ...); kelvin.lib.symbol(MCU_Microchip_ATmega:ATmega328P-A) lists them all\",XTAL2,U2 has no pin XTAL2\n    \"use a pin of MCU_Microchip_ATmega:ATmega328P-A such as U2.1 (pins: 1, 2, 3, 4, 5, 6, 7, 8, ...); kelvin.lib.symbol(MCU_Microchip_ATmega:ATmega328P-A) lists them all\",RESET,\"U2 has no pin ~{RESET}\"\nretry_build:\n  how: \"Correct params.snapshot in code, then return kelvin.build(params.snapshot). Use the open project.\"\n  snapshot: r1\nsaved:\n  no: build_failed",
+  "last_reply": null
+ },
+ {
+  "variant": "noholes",
+  "steps": [
+   {
+    "step": "build+finish+save+deliver",
+    "bytes": 4684,
+    "error": false,
+    "persisted": false,
+    "holds": [
+     "new_error"
+    ],
+    "next": [
+     "render {violation: 1}",
+     "do {code: \\",
+     "do {code: \\"
+    ],
+    "seconds": 7.0,
+    "image_tokens": 0
+   },
+   {
+    "step": "solid-pour+save+deliver",
+    "bytes": 1755,
+    "error": false,
+    "persisted": true,
+    "holds": [],
+    "next": [],
+    "seconds": 1.7,
+    "image_tokens": 0
+   }
+  ],
+  "saved": true,
+  "delivered": true,
+  "fab_files": 15,
+  "kicad": {
+   "drc": {
+    "error": 0,
+    "warning": 0
+   },
+   "drc_rules": [],
+   "unconnected": 0,
+   "parity": 0,
+   "erc": {
+    "error": 0,
+    "warning": 0
+   },
+   "erc_rules": []
+  },
+  "first_reply": "job: j1\ncreated[3]: m328.kicad_pro,m328.kicad_sch,m328.kicad_pcb\napplied: true\nautoroute:\n  board_copper:\n    tracks[2]:\n      - layer: B.Cu\n        length_mm: 289.982823\n        width_range_mm[2]: 0.2,0.300387\n      - layer: F.Cu\n        length_mm: 467.21408\n        width_range_mm[2]: 0.2,0.300387\n    vias: 43\n  board_opens: 0\n  failed: []\n  failed_cursor: null\n  failed_total: 0\n  intent:\n    relaxed[1]{net,what,why}:\n      GND,inferred width 300387 to 200000 nm,\"no path: the widest way to the end is 51 um too narrow for a 300 um track at (120.073, 110.845) mm on F.Cu: +3V3 is 298 um away and the rules need 349 um\"\n  length_mm: 757.2\n  next: []\n  not_tried_count: 0\n  of: 63\n  routed: 63\n  run_id: ce22d8a4e221\n  seconds: 4.3\n  status: complete\n  vias: 43\nblocked: true\nchanges:\n  added:\n    footprint: 24\n    gr_rect: 1\n    junction: 2\n    label: 33\n    no_connect: 17\n    segment: 283\n    symbol: 61\n    via: 43\n    zone: 2\ndelivery:\n  reason: save refused\n  status: skipped\nlogs[1]: \"kelvin.board.pour: 3 starved_thermal remain on GND: U2.5 F.Cu (zone min spoke count 2; actual 1), J2.6 B.Cu (zone min spoke count 2; actual 1), J3.2 B.Cu (1 spokes connected to isolated island). No checked adjustment cleared them all. An isolated island needs a second ground connection: a via from that pour piece to another pour of the net. A short spoke count needs another open side: move that footprint or the copper beside it.\"\nms:\n  engine: 6338.7\n  script: 409.2\nnext[3]{call,why}:\n  \"render {violation: 1}\",look at the first new violation\n  \"do {code: \\\"return kelvin.summary('U2.5')\\\"}\",the pour already tried other gaps and spokes (see logs); read this pad's net and layers before a copper or connection change\n  \"do {code: \\\"return kelvin.summary('J2.6')\\\"}\",the pour already tried other gaps\u2026 [4684 chars]",
+  "last_reply": "applied: true\nblocked: false\nchanges:\n  modified:\n    zone: 2\ndelivery:\n  delivered: true\n  export:\n    content_digest: ac03f480bdc206b6edf2c613ca94619a642a4e3daa6a3f2b92b768bcbf23afcd\n    files[14]{bytes,path}:\n      983,bom.csv\n      1815,cpl.csv\n      32318,m328-B_Cu.gbl\n      829,m328-B_Mask.gbs\n      463,m328-B_Paste.gbp\n      464,m328-B_Silkscreen.gbo\n      623,m328-Edge_Cuts.gm1\n      89791,m328-F_Cu.gtl\n      5891,m328-F_Mask.gts\n      5525,m328-F_Paste.gtp\n      31961,m328-F_Silkscreen.gto\n      278,m328-NPTH.drl\n      1337,m328-PTH.drl\n      2655,m328-job.gbrjob\n    folder: fab/kicad-99589f679495\n    status: published\n    warnings: []\n  readiness:\n    preflight[4]{check,detail,status}:\n      drc,\"0 errors, 0 unconnected\",pass\n      erc,0 errors,pass\n      parity,0 mismatches,pass\n      outline,\"closed, 50 x 40 mm\",pass\n    status: ready\n  reopen:\n    status: verified\n  source_digest: c0f3db70acd1f79e6ba0314b15882153317f9d92d0062e21ea508435e5272a75\n  status: delivered\npersisted: true\nreplayed: false\nreports[1]{command,refused,zones}:\n  zone.fill,0,2\nresult: 2\nrevision: 124\nsaved:\n  history: \"Agent: Agent script (2 steps)\"\n  revision: 124\n  written[3]: m328.kicad_sch,m328.kicad_pcb,m328.kicad_pro\nsession_changes: \"2 documents, 466 items\"\nverify:\n  drc:\n    better[1]{fewer,rule,severity}:\n      1,invalid_outline,error\n    coverage:\n      input: live\n      parity: compared\n      tracks: all\n      zones: as_filled\n    errors[2]: 1,0\n    scope: board\n    since_previous:\n      new: 0\n      resolved: 3\n      revision: 122\n    warnings[2]: 0,0\n  erc:\n    coverage:\n      input: live\n    errors[2]: 0,0\n    scope: schematic\n    warnings[2]: 0,0\n  library_checks: ran against 223 symbol and 155 footprint libraries\n  revision: 124"
+ },
+ {
+  "variant": "solid",
+  "steps": [
+   {
+    "step": "build+finish+save+deliver",
+    "bytes": 3855,
+    "error": false,
+    "persisted": true,
+    "holds": [],
+    "next": [],
+    "seconds": 6.6,
+    "image_tokens": 0
+   }
+  ],
+  "saved": true,
+  "delivered": true,
+  "fab_files": 15,
+  "kicad": {
+   "drc": {
+    "error": 0,
+    "warning": 1
+   },
+   "drc_rules": [
+    "silk_over_copper"
+   ],
+   "unconnected": 0,
+   "parity": 0,
+   "erc": {
+    "error": 0,
+    "warning": 0
+   },
+   "erc_rules": []
+  },
+  "first_reply": "job: j1\ncreated[3]: m328.kicad_pro,m328.kicad_sch,m328.kicad_pcb\napplied: true\nautoroute:\n  board_copper:\n    tracks[2]:\n      - layer: B.Cu\n        length_mm: 290.684081\n        width_range_mm[2]: 0.2,0.300387\n      - layer: F.Cu\n        length_mm: 390.464769\n        width_range_mm[2]: 0.2,0.300387\n    vias: 39\n  board_opens: 0\n  failed: []\n  failed_cursor: null\n  failed_total: 0\n  intent:\n    relaxed[1]{net,what,why}:\n      GND,inferred width 300387 to 200000 nm,\"no path: the widest way to the end is 51 um too narrow for a 300 um track at (119.843, 110.845) mm on F.Cu: +3V3 is 298 um away and the rules need 349 um\"\n  length_mm: 815.1\n  next: []\n  not_tried_count: 0\n  of: 63\n  routed: 63\n  run_id: de716871602a\n  seconds: 4.5\n  status: complete\n  vias: 39\nblocked: false\nchanges:\n  added:\n    footprint: 24\n    gr_rect: 1\n    junction: 2\n    label: 33\n    no_connect: 17\n    segment: 252\n    symbol: 61\n    via: 37\n    zone: 2\ndelivery:\n  delivered: true\n  export:\n    content_digest: 0508d6707019612c999b8c8367512541611d9d1d6a5581ddf3441e434d6d1284\n    files[14]{bytes,path}:\n      983,bom.csv\n      1815,cpl.csv\n      24242,m328-B_Cu.gbl\n      829,m328-B_Mask.gbs\n      463,m328-B_Paste.gbp\n      464,m328-B_Silkscreen.gbo\n      623,m328-Edge_Cuts.gm1\n      85492,m328-F_Cu.gtl\n      5876,m328-F_Mask.gts\n      5510,m328-F_Paste.gtp\n      31961,m328-F_Silkscreen.gto\n      278,m328-NPTH.drl\n      1230,m328-PTH.drl\n      2655,m328-job.gbrjob\n    folder: fab/kicad-0c26ee467ee7\n    status: published\n    warnings[1]{check,detail,status}:\n      drc,\"0 errors, 0 unconnected, 1 warnings\",warn\n  readiness:\n    preflight[4]{check,detail,status}:\n      drc,\"0 errors, 0 unconnected, 1 warnings\",warn\n      erc,0 errors,pass\n      parity,0 mismatches,pass\n      outline,\"closed, 50 x 40 mm\",pas\u2026 [3855 chars]",
+  "last_reply": null
+ }
+]

@@ -869,7 +869,7 @@ fn link(parent: usize, sheet: &Sheet) -> SheetLink {
 
 const NO_DESIGN_ITEMS: &str = "a symbol library holds library symbols, which commit through their own pickers";
 
-pub(super) fn read_library(path: &Path) -> Result<SymbolLib, CommandError> {
+pub(crate) fn read_library(path: &Path) -> Result<SymbolLib, CommandError> {
     let refused = |message: String| CommandError::Refused(format!("symbol library {}: {message}", path.display()));
     if path.extension().and_then(|extension| extension.to_str()) != Some("kicad_sym") {
         return Err(refused("only a .kicad_sym library can be edited; save a legacy library as a new one".to_string()));

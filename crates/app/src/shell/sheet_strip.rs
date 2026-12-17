@@ -1,17 +1,16 @@
-use rune::{El, Icon, el, row};
+use rune::{El, Icon};
 
-use super::tools::{self, SheetDrawKind as DrawKind};
-use super::chrome::{action_button, pill, step_button, tool_button, tool_chip, underlined};
+use super::chrome::tool_button;
 use super::icons;
 use super::keymap::Action;
-use super::toolbar_config::{self, Slot, ToolbarEditor};
+use super::toolbar_config::ToolbarEditor;
+use super::tools::{self, SheetDrawKind as DrawKind};
+use super::view_strip::{self, Entry, Extras, Palette, Tool};
 use super::{State, View, frame};
 
-const FULL_WIDTH: f32 = 916.0;
-const STEPS: [(Action, &Icon); 3] = [(Action::Annotate, &icons::ANNOTATE), (Action::RunErc, &icons::CHECKS), (Action::AssignFootprints, &icons::ASSIGN_FOOTPRINTS)];
 const MORE: &str = "sch-tool-more";
 
-pub(super) const SHEET_FLYOUT: [(&str, &[&str]); 9] = [
+pub(super) static SHEET_FLYOUT: [(&str, &[&str]); 9] = [
     (
         "File",
         &["common.Control.new", "common.Control.open", "common.Control.save", "eeschema.EditorControl.schematicSetup", "common.Control.pageSettings", "common.Control.print", "common.Control.plot"],
@@ -99,93 +98,89 @@ fn glyph(kind: DrawKind) -> &'static Icon {
     }
 }
 
-fn strip(s: &State, free_w: f32) -> Option<El> {
-    let size = super::chrome::toolbar_button(s);
-    if s.ui.view != View::Schematic || s.sheets.is_none() {
+fn glyph_of(action: Action) -> Option<&'static Icon> {
+    GROUPS.iter().flat_map(|group| group.iter()).copied().find(|kind| kind.action() == action).map(glyph)
+}
+
+fn creating(action: Action) -> bool {
+    GROUPS.iter().flat_map(|group| group.iter()).any(|kind| kind.action() == action)
+}
+
+fn symbol() -> Tool {
+    Tool { key: "sch-tool-symbol", anchor: "sch-tool-symbol-group", name: "Symbol", glyph: &icons::SYMBOL, label: Some("Symbol"), main: Some(Action::PlaceSymbol), menu: &[] }
+}
+
+fn wire() -> Tool {
+    Tool {
+        key: "sch-tool-wire",
+        anchor: "sch-tool-wire-group",
+        name: "Wire",
+        glyph: &icons::WIRE,
+        label: Some("Wire"),
+        main: Some(Action::DrawWires),
+        menu: &[Action::DrawWires, Action::DrawBuses, Action::PlaceBusEntry, Action::PlaceJunction, Action::PlaceNoConnect],
+    }
+}
+
+fn label() -> Tool {
+    Tool {
+        key: "sch-tool-label",
+        anchor: "sch-tool-label-group",
+        name: "Label",
+        glyph: &icons::LABEL,
+        label: None,
+        main: Some(Action::PlaceLabel),
+        menu: &[Action::PlaceLabel, Action::PlaceGlobalLabel, Action::PlaceHierLabel, Action::PlaceClassLabel],
+    }
+}
+
+fn text() -> Tool {
+    Tool { key: "sch-tool-text", anchor: "sch-tool-text-group", name: "Text", glyph: &icons::TEXT, label: None, main: Some(Action::PlaceSchText), menu: &[Action::PlaceSchText, Action::DrawTextBox, Action::DrawTable] }
+}
+
+fn draw() -> Tool {
+    Tool {
+        key: "sch-tool-draw",
+        anchor: "sch-tool-draw-group",
+        name: "Draw",
+        glyph: &icons::RECTANGLE,
+        label: None,
+        main: None,
+        menu: &[
+            Action::DrawSheet,
+            Action::PlaceSheetPin,
+            Action::DrawGraphicLines,
+            Action::SymbolRectangle,
+            Action::SymbolCircle,
+            Action::SymbolArc,
+            Action::DrawBezier,
+            Action::DrawRuleArea,
+            Action::PlaceImage,
+        ],
+    }
+}
+
+fn curated() -> Vec<Entry> {
+    vec![Entry::Gap, Entry::Tool(symbol()), Entry::Tool(wire()), Entry::Action(Action::PlacePower), Entry::Tool(label()), Entry::Tool(text()), Entry::Tool(draw())]
+}
+
+fn strip(s: &State, room: f32) -> Option<El> {
+    if s.ui.view != View::Schematic || s.sheets.is_none() || super::agentbar::occupies_palette(s) {
         return None;
     }
     let c = &s.theme.c;
-    let running = tools::sheet_drawing_kind(s);
+    let size = super::chrome::toolbar_button(s).max(crate::theme::space::ICON_BUTTON);
+    let running = tools::sheet_drawing_kind(s).map(DrawKind::action);
     let select = tool_button(c, "sch-tool-select".into(), &icons::POINTER, size, running.is_none())
         .label("Select")
         .help("Select")
         .help_keys(s.keymap.caps(Action::ClearSelection))
         .on_press(|s: &mut State| tools::selection_tool(s));
-    let button = |action: Action| {
-        let kind = GROUPS.iter().flat_map(|group| group.iter()).copied().find(|kind| kind.action() == action);
-        let step = STEPS.iter().find(|(step, _)| *step == action).map(|&(_, glyph)| glyph);
-        let name = s.keymap.binding(action).name.clone();
-        let shown = s.action_name(action);
-        let key = format!("sch-tool-{name}");
-        let face = match step {
-            Some(glyph) => step_button(c, key, glyph, size),
-            None => underlined(action_button(c, key, kind.map(glyph), &shown, size, kind.is_some() && running == kind), c.ink, kind.is_some() && running == kind),
-        };
-        face
-            .label(shown.clone())
-            .help(shown)
-            .help_keys(s.keymap.caps(action))
-            .on_press(move |s: &mut State| s.run(action))
-    };
-    let room = free_w - if running.is_none() { 60.0 } else { super::chrome::TOOL_CHIP_MAX };
-    let fits = if room >= FULL_WIDTH * size / 28.0 { usize::MAX } else { (((room - 8.0) / (size + 2.0)).floor() as usize).max(8) - 6 };
-    let mut items: Vec<El> = Vec::new();
-    let mut chipped = false;
-    if running.is_none() {
-        items.push(tool_chip(c, "sch-tool-chip".into(), "Select"));
-        chipped = true;
-    }
-    items.push(select);
-    let mut hidden = Vec::new();
-    let mut ends_on_gap = false;
-    for (i, slot) in toolbar_config::slots(s, ToolbarEditor::Schematic).into_iter().enumerate() {
-        match slot {
-            Slot::Action(action) if items.len() >= fits => hidden.push(action),
-            _ if items.len() >= fits => {}
-            Slot::Gap => {
-                items.push(el().key(format!("sch-tools-gap-{i}")).w(1.0).h(16.0).mx(3.0).fill(c.edge));
-                ends_on_gap = true;
-            }
-            Slot::Spacer(width) => {
-                items.push(el().key(format!("sch-tools-space-{i}")).w(width.max(0) as f32).h(1.0));
-                ends_on_gap = false;
-            }
-            Slot::Action(action) => {
-                let kind = GROUPS.iter().flat_map(|group| group.iter()).copied().find(|kind| kind.action() == action);
-                if kind.is_some() && running == kind {
-                    items.push(tool_chip(c, "sch-tool-chip".into(), &s.action_name(action)));
-                    chipped = true;
-                }
-                items.push(button(action));
-                ends_on_gap = false;
-            }
-        }
-    }
-    if let Some(kind) = running
-        && !chipped
-    {
-        items.insert(1, tool_chip(c, "sch-tool-chip".into(), &s.action_name(kind.action())));
-    }
-    if ends_on_gap && !hidden.is_empty() {
-        items.pop();
-    }
-    items.push(el().key("sch-tools-gap-steps").w(1.0).h(16.0).mx(3.0).fill(c.edge));
-    items.extend(STEPS.map(|(action, _)| button(action)));
-    let open = s.palette.menu.as_ref().is_some_and(|menu| menu.anchor == Some(MORE));
-    items.push(el().key("sch-tools-gap-more").w(1.0).h(16.0).mx(3.0).fill(c.edge));
-    items.push(
-        tool_button(c, MORE.into(), &icons::MORE, size, open)
-            .label("More tools")
-            .help("More tools")
-            .on_press({
-                let hidden = hidden.clone();
-                move |s: &mut State| super::palette::menu::toggle_flyout_after(s, MORE, &hidden, &SHEET_FLYOUT[..])
-            })
-            .on_secondary_press(move |s: &mut State, _, _| super::palette::menu::toggle_flyout_after(s, MORE, &hidden, &SHEET_FLYOUT[..])),
-    );
-    Some(pill(c).key("sch-tools").px(4.0).gap(2.0).children(items))
+    let entries = if s.ui.toolbars.customized(ToolbarEditor::Schematic) { view_strip::flat_entries(s, ToolbarEditor::Schematic) } else { curated() };
+    let spec = Palette { key: "sch-tools", prefix: "sch-tool", more: MORE, flyout: &SHEET_FLYOUT[..], running, underline: c.ink, creating, glyph: &glyph_of };
+    Some(view_strip::palette(s, &spec, Extras { select, plugins: Vec::new(), agent: super::agentbar::palette_button(s) }, entries, room))
 }
 
 pub fn row_of(s: &State, frame: &frame::Frame) -> Option<El> {
-    strip(s, frame.focus_rect(s)[2]).map(|strip| frame.pin_in_focus(s, row().key("sch-tools-row").justify_center().child(strip), Some(12.0), Some(0.0), None, Some(0.0)))
+    strip(s, view_strip::palette_room(s, frame)).map(|strip| view_strip::bottom_row(s, frame, "sch-tools-row", strip, None))
 }

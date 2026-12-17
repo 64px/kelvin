@@ -4,7 +4,8 @@ use std::sync::Arc;
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::core::{Applied, ArgDef, ArgKind, Author, BatchError, BoardItems, Call, CommandError, Diff, Engine, ItemChange, Transaction, describe, find_command, find_query, Named, RunUndoError};
+use crate::core::pcb_footprint_fields::plan_field_patches;
+use crate::core::{Applied, ArgDef, ArgKind, Author, BatchError, BoardItems, Call, CommandError, Diff, DocId, Engine, ItemChange, Transaction, describe, find_command, find_query, Named, RunUndoError};
 use crate::geom::box2::Box2I;
 use crate::kiid::Kiid;
 use crate::pcb::board::Board;
@@ -39,10 +40,6 @@ fn side_of(command: &str) -> Side {
     }
 }
 
-pub fn schematic_side(command: &str) -> bool {
-    side_of(command) == Side::Schematic
-}
-
 pub fn resolve(engine: &Engine, names: &Names, calls: &[Call]) -> Result<Vec<Call>, AxError> {
     calls
         .iter()
@@ -56,9 +53,10 @@ pub fn resolve(engine: &Engine, names: &Names, calls: &[Call]) -> Result<Vec<Cal
                 ));
             };
             let side = side_of(&call.command);
-            let args = whole_lengths(def.description, def.args, side, &spelled(def.args, &call.args))
-                .and_then(|args| resolve_args(engine, names, def.description, def.args, side, &args))
+            let args = whole_lengths(def.name, def.args, side, &spelled(def.args, &call.args))
+                .and_then(|args| resolve_args(engine, names, def.name, def.args, side, side, &args))
                 .and_then(|args| nested_lengths(&call.command, args))
+                .and_then(|args| patched_footprints(engine, names, &call.command, args))
                 .map_err(|error| at_call(error, index, &call.command))?;
             Ok(Call { command: call.command.clone(), args })
         })
@@ -70,8 +68,14 @@ pub fn resolve_query(engine: &Engine, names: &Names, name: &str, args: &Value) -
         return Err(unknown_name(AxError::new(Fault::NotFound, Some(name), "no engine query has this name", ""), name, "query"));
     };
     let side = side_of(name);
-    let args = whole_lengths(def.description, def.args, side, &spelled(def.args, args))?;
-    resolve_args(engine, names, def.description, def.args, side, &args)
+    let args = whole_lengths(def.name, def.args, side, &spelled(def.args, args))?;
+    let scope = args.get("document").and_then(Value::as_str).filter(|_| side == Side::Either).and_then(|name| engine.design().document(name).ok());
+    let ids_side = match scope {
+        Some(DocId::Screen(_)) => Side::Schematic,
+        Some(DocId::Board) => Side::Board,
+        _ => side,
+    };
+    resolve_args(engine, names, def.name, def.args, side, ids_side, &args)
 }
 
 const SAME_ARGUMENT: [(&str, &str); 4] = [("ids", "id"), ("ids", "selection"), ("selection", "ids"), ("id", "ids")];
@@ -98,11 +102,11 @@ fn spelled(defs: &[ArgDef], given: &Value) -> Value {
     args
 }
 
-fn whole_lengths(about: &str, defs: &[ArgDef], side: Side, given: &Value) -> Result<Value, AxError> {
+fn whole_lengths(operation: &str, defs: &[ArgDef], side: Side, given: &Value) -> Result<Value, AxError> {
     let Value::Object(given) = given else { return Ok(given.clone()) };
     let mut args = given.clone();
     for arg in defs {
-        let unit = measure(about, arg, side == Side::Schematic);
+        let unit = measure(operation, arg);
         let is_length = unit == Measure::Mm || matches!(arg.kind, ArgKind::Integer | ArgKind::Length | ArgKind::Point | ArgKind::Points | ArgKind::Box | ArgKind::Anchor | ArgKind::Anchors);
         if unit == Measure::Raw {
             continue;
@@ -156,10 +160,54 @@ fn nested_lengths(command: &str, mut args: Value) -> Result<Value, AxError> {
     Ok(args)
 }
 
+fn patched_footprints(engine: &Engine, names: &Names, command: &str, mut args: Value) -> Result<Value, AxError> {
+    if command != "board.patch_fields" {
+        return Ok(args);
+    }
+    let Some(Value::Array(changes)) = args.get_mut("changes") else { return Ok(args) };
+    let mut unnamed: Vec<(String, AxError)> = Vec::new();
+    for (index, change) in changes.iter_mut().enumerate() {
+        let Some(target) = change.get_mut("footprint") else { continue };
+        let Some(name) = target.as_str() else { continue };
+        match footprint_named(engine, names, name) {
+            Ok(uuid) => *target = Value::String(uuid.to_string()),
+            Err(error) => unnamed.push((format!("changes[{index}].footprint"), error)),
+        }
+    }
+    if unnamed.is_empty() {
+        return Ok(args);
+    }
+    let others = engine.design().board.as_ref().and_then(|_| plan_field_patches(engine.design(), &args["changes"]).err()).unwrap_or_default();
+    let others: Vec<String> = others
+        .into_iter()
+        .filter(|problem| !unnamed.iter().any(|(named, _)| named == &problem.path))
+        .map(|problem| format!("{}: {}", problem.path, problem.said))
+        .collect();
+    if others.is_empty() && unnamed.len() == 1 {
+        let (path, mut error) = unnamed.remove(0);
+        error.cause = format!("{path}: {} ({})", error.cause, error.target.as_deref().unwrap_or("unknown target"));
+        return Err(error);
+    }
+    let listed: Vec<String> = unnamed.iter().map(|(path, error)| format!("{path}: {}; {}", error.cause, error.hint)).chain(others).collect();
+    Err(AxError::argument("changes", listed.join("; "), "nothing changed; correct every entry and send the whole list again"))
+}
+
+fn footprint_named(engine: &Engine, names: &Names, name: &str) -> Result<Kiid, AxError> {
+    if name.starts_with("sch:") {
+        return Err(AxError::argument(name, "sch: names a schematic symbol, and this changes a field of a board footprint", "write pcb:REF"));
+    }
+    let name = name.strip_prefix("pcb:").unwrap_or(name);
+    if let Some(uuid) = super::handles::lookup(engine, name)?.or_else(|| id_of(name)) {
+        return Ok(uuid);
+    }
+    let (_, board) = engine.design().board.as_ref().ok_or_else(AxError::no_board)?;
+    Ok(board.footprints[names.part(name)? as usize].uuid)
+}
+
 pub fn answer(name: &str, args: &Value, mut value: Value) -> Value {
     let page = args.get("page").and_then(Value::as_str).filter(|_| name == "setup");
     let Some(set) = page.and_then(|page| find_command(&format!("{page}.set"))) else { return value };
-    for arg in set.args.iter().filter(|arg| arg.kind == ArgKind::Integer && measure(set.description, arg, schematic_side(set.name)) == Measure::Sch) {
+    for arg in set.args.iter().filter(|arg| arg.kind == ArgKind::Integer && measure(set.name, arg) == Measure::Sch) {
         if let Some(field) = value.get_mut(arg.name)
             && let Some(units) = field.as_i64()
         {
@@ -174,22 +222,24 @@ fn at_call(mut error: AxError, index: usize, command: &str) -> AxError {
     error
 }
 
-fn resolve_args(engine: &Engine, names: &Names, about: &str, defs: &[ArgDef], side: Side, given: &Value) -> Result<Value, AxError> {
+fn resolve_args(engine: &Engine, names: &Names, operation: &str, defs: &[ArgDef], side: Side, ids_side: Side, given: &Value) -> Result<Value, AxError> {
     let Value::Object(given) = given else { return Ok(given.clone()) };
     let mut args = given.clone();
     for arg in defs {
         let Some(value) = args.get_mut(arg.name) else { continue };
         let resolved = match arg.kind {
             ArgKind::Id => match value.as_str() {
-                Some(name) => match ids_of(engine, names, name, side)?.as_slice() {
+                Some(name) => match ids_of(engine, names, name, ids_side)?.as_slice() {
                     [one] => Some(Value::String(one.to_string())),
                     many => {
+                        let choices: Vec<String> = many.iter().take(LISTED_CHANGES).map(|id| format!("id:{id}")).collect();
                         return Err(AxError::new(
                             Fault::Ambiguous,
                             Some(name),
                             format!("the name stands for {} items and `{}` takes one", many.len(), arg.name),
-                            format!("pass one id, such as \"id:{}\"", many[0]),
-                        ));
+                            format!("pass one of {}", choices.join(", ")),
+                        )
+                        .choices(choices));
                     }
                 },
                 None => None,
@@ -199,7 +249,7 @@ fn resolve_args(engine: &Engine, names: &Names, about: &str, defs: &[ArgDef], si
                     let mut ids = Vec::new();
                     for item in list {
                         match item.as_str() {
-                            Some(text) => ids.extend(ids_of(engine, names, text, side)?.into_iter().map(|id| Value::String(id.to_string()))),
+                            Some(text) => ids.extend(ids_of(engine, names, text, ids_side)?.into_iter().map(|id| Value::String(id.to_string()))),
                             None => ids.push(item.clone()),
                         }
                     }
@@ -207,7 +257,7 @@ fn resolve_args(engine: &Engine, names: &Names, about: &str, defs: &[ArgDef], si
                 }
                 None => None,
             },
-            ArgKind::Integer | ArgKind::Length | ArgKind::Point | ArgKind::Points | ArgKind::Box | ArgKind::Anchor | ArgKind::Anchors => match measure(about, arg, side == Side::Schematic) {
+            ArgKind::Integer | ArgKind::Length | ArgKind::Point | ArgKind::Points | ArgKind::Box | ArgKind::Anchor | ArgKind::Anchors => match measure(operation, arg) {
                 Measure::Raw if matches!(arg.kind, ArgKind::Integer | ArgKind::Length) => raw_integer(arg.name, value)?,
                 Measure::Raw => None,
                 unit => anchored_length(engine, names, side, unit, arg.name, value)?,
@@ -216,7 +266,7 @@ fn resolve_args(engine: &Engine, names: &Names, about: &str, defs: &[ArgDef], si
                 Some(text) => names.net(text).ok().and_then(|code| engine.design().board.as_ref().map(|(_, board)| Value::String(board.net_name(code).to_owned()))),
                 None => None,
             },
-            ArgKind::Json | ArgKind::Number if measure(about, arg, side == Side::Schematic) == Measure::Mm => length(Measure::Mm, arg.name, value)?,
+            ArgKind::Json | ArgKind::Number if measure(operation, arg) == Measure::Mm => length(Measure::Mm, arg.name, value)?,
             _ => None,
         };
         if let Some(resolved) = resolved {
@@ -303,15 +353,21 @@ fn ids_of(engine: &Engine, names: &Names, name: &str, side: Side) -> Result<Vec<
 
 fn named_ids(engine: &Engine, names: &Names, name: &str, side: Side) -> Result<Vec<Kiid>, AxError> {
     let name = &*names.dotted(name);
-    if let Some(uuid) = super::handles::lookup(engine, name)?.or_else(|| id_of(name)) {
+    let design = engine.design();
+    let (explicit, side, name) = match name.split_once(':') {
+        Some(("pcb", rest)) => (true, Side::Board, rest),
+        Some(("sch", rest)) => (true, Side::Schematic, rest),
+        _ => (false, side, name),
+    };
+    let by_id = super::handles::lookup(engine, name)?.or_else(|| id_of(name));
+    if let Some(uuid) = by_id {
+        let on_board = || design.board.is_some() && engine.board_item(&uuid).is_some();
+        if explicit && on_board() != (side == Side::Board) {
+            let (wanted, other) = if side == Side::Board { ("board", "sch:") } else { ("schematic", "pcb:") };
+            return Err(AxError::new(Fault::NotFound, Some(name), format!("no item of the {wanted} has this id"), format!("drop the prefix, or write {other} for the other editor")));
+        }
         return Ok(vec![uuid]);
     }
-    let design = engine.design();
-    let (side, name) = match name.split_once(':') {
-        Some(("pcb", rest)) => (Side::Board, rest),
-        Some(("sch", rest)) => (Side::Schematic, rest),
-        _ => (side, name),
-    };
     let (reference, pad) = match name.rsplit_once('.') {
         Some((reference, pad)) if !names.is_part(name) && !names.is_symbol(name) && !pad.is_empty() => (reference, Some(pad)),
         _ => (name, None),
@@ -691,11 +747,15 @@ fn edited(revision: u64, applied: bool, description: String, diff: &Diff, output
 pub fn batch_error(error: BatchError) -> AxError {
     let target = format!("calls[{}] {}", error.index, error.command);
     let refused = |hint: String| AxError::new(Fault::Refused, Some(&target), error.error.to_string(), format!("nothing changed; {hint}"));
-    match &error.error {
+    let mut reply = match &error.error {
+        CommandError::UnknownCommand(name) if !crate::core::instead_of(name).is_empty() => refused("send what the cause names instead".to_owned()),
         CommandError::UnknownCommand(_) => unknown_name(refused(String::new()), &error.command, "command"),
         CommandError::Argument { name, .. } => refused(format!("`{name}` is wrong; search shows the arguments")).then(Hint::new("search", "the arguments of the command").arg("query", error.command.as_str()).arg("detail", true)),
+        CommandError::Arguments(_) => refused("search shows the arguments".to_owned()).then(Hint::new("search", "the arguments of the command").arg("query", error.command.as_str()).arg("detail", true)),
         CommandError::UnknownItem(_) => refused("the id is not in the design; find lists items with their ids".to_owned()),
         CommandError::UnknownProperty(_) => refused("the item has no property of this name; the query item.properties lists the properties of an item".to_owned()),
         _ => refused("fix the call and send the batch again".to_owned()),
-    }
+    };
+    reply.detail = Some(Box::new(super::Detail::command(&error.error, &error.command)));
+    reply
 }

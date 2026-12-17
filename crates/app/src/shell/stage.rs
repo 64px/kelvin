@@ -40,11 +40,13 @@ fn title_case(kind: &str) -> String {
 
 impl State {
     pub fn set_selection(&mut self, mut ids: HashSet<Kiid>) {
-        for component in &self.doc.components {
-            let touched = component.footprint_id.is_some_and(|f| ids.contains(&f)) || component.symbols.iter().any(|r| ids.contains(&r.id));
-            if touched {
-                ids.extend(component.footprint_id);
-                ids.extend(component.symbols.iter().map(|r| r.id));
+        if !super::workspace::split::stored_both(self) || self.split.linked {
+            for component in &self.doc.components {
+                let touched = component.footprint_id.is_some_and(|f| ids.contains(&f)) || component.symbols.iter().any(|r| ids.contains(&r.id));
+                if touched {
+                    ids.extend(component.footprint_id);
+                    ids.extend(component.symbols.iter().map(|r| r.id));
+                }
             }
         }
         self.selected = std::sync::Arc::new(ids);
@@ -54,6 +56,7 @@ impl State {
         self.selection_order.extend(added);
         self.emphasize();
         self.doc.selection = self.describe_selection();
+        self.sync_inspector_drafts();
         if self.ui.view == View::Board && let [only] = self.shown_selection()[..] {
             self.start_stand_in_note(only);
         }
@@ -332,6 +335,14 @@ impl State {
     }
 
     pub fn focus_on_location(&mut self, at: [f64; 2]) {
+        self.reveal_location(at, 0.1);
+    }
+
+    pub(super) fn reveal_finding(&mut self, at: [f64; 2]) {
+        self.reveal_location(at, 0.0);
+    }
+
+    fn reveal_location(&mut self, at: [f64; 2], margin: f64) {
         let [left, top, right, bottom] = self.panel_insets(self.ui.view);
         let dialog = self.dialog_rect();
         let canvas = &mut self.canvases[self.ui.view.canvas()];
@@ -339,7 +350,7 @@ impl State {
         let screen = [left, top, width - right, height - bottom];
         let mirror = if canvas.scene.mirror { -1.0 } else { 1.0 };
         let on_screen = [width / 2.0 + mirror * (at[0] - canvas.center[0]) * canvas.points_per_nm, height / 2.0 + (at[1] - canvas.center[1]) * canvas.points_per_nm];
-        let shrink = (screen[2] - screen[0]) / 10.0;
+        let shrink = (screen[2] - screen[0]) * margin;
         let mut centre_view = !contains([screen[0] + shrink, screen[1] + shrink, screen[2] - shrink, screen[3] - shrink], on_screen);
         if let Some([x0, y0, x1, y1]) = dialog {
             let grow = (x1 - x0) / 10.0;
@@ -422,7 +433,7 @@ impl State {
     pub(super) fn panel_insets(&self, _view: View) -> Insets {
         let [left, fit_top, right, fit_bottom] = fit_margins();
         let top = f64::from(fit_top.max(super::agentbar::covered_above(self)));
-        let bottom = f64::from(fit_bottom + super::agentbar::covered_below(self));
+        let bottom = f64::from(fit_bottom.max(super::agentbar::covered_below(self) + super::frame::PALETTE_BOTTOM));
         [f64::from(left), top, f64::from(right), bottom]
     }
 
@@ -513,13 +524,7 @@ pub(super) fn wheel_under_dialog(s: &mut State, e: &rune::WheelEvent, tx: &mut T
         _ => return false,
     };
     let settings = scroll(s);
-    for gesture in settings.gestures(e) {
-        let canvas = &mut s.canvases[index];
-        match gesture {
-            canvas::Gesture::Zoom(rotation) => canvas.zoom_by_rotation([f64::from(e.x), f64::from(e.y)], rotation, settings.zoom, tx.clock()),
-            canvas::Gesture::Pan(dx, dy) => canvas.pan_by(dx, dy),
-        }
-    }
+    s.canvases[index].scroll_by(e, &settings, tx.clock());
     tx.live_only();
     true
 }
@@ -537,6 +542,7 @@ pub(super) fn scroll(s: &State) -> canvas::Scroll {
         reverse_pan_horizontal: common.input_reverse_scroll_pan_h,
         horizontal_pan: common.input_horizontal_pan,
         touchpad_pans: s.ui.habits.two_finger_pans,
+        steady: s.ui.habits.steady_zoom.then(|| if common.input_zoom_speed_auto { 1.0 } else { f64::from(common.input_zoom_speed) / canvas::NEUTRAL_ZOOM_SPEED }),
     }
 }
 
@@ -559,6 +565,15 @@ fn primary_for(index: usize) -> fn(&mut State, &rune::Drag, &mut Tx) {
 fn slot_with_cursor(index: usize, cursor: Cursor) -> El {
     canvas::slot_scrolling(index, canvases, primary_for(index), scroll, tools::touched)
         .key(format!("canvas{index}"))
+        .on_smart_magnify(move |s: &mut State, _, _, _| {
+            let view = [View::Board, View::Schematic, View::Gerber, View::Footprint, View::Symbol][index];
+            super::workspace::split::focus(s, view);
+            if s.ui.view != view {
+                return false;
+            }
+            s.zoom_to_objects(false);
+            true
+        })
         .label("Canvas")
         .focusable(true)
         .tab_index(5)
@@ -597,7 +612,7 @@ const GO_TO_KEEP: f64 = 2.0;
 pub(super) fn notice(s: &State, key: &str, title: String, detail: String, busy: bool) -> El {
     let c = &s.theme.c;
     let title = text(title).font(ty::BODY_STRONG).color(c.ink);
-    let title = if busy { title.looping(motion::breathe(1.0, 0.55)) } else { title };
+    let title = if busy { title.role("status") } else { title };
     col().key(key.to_owned())
         .max_w(440.0)
         .gap(6.0)
@@ -784,6 +799,7 @@ pub(super) fn canvas_overlays(s: &State, canvas_shown: bool) -> Vec<El> {
         }
     }
     out.extend(tools::overlay(s));
+    out.extend(super::checks::measurement_tag(s));
     out.extend(super::find_bar::match_ring(s));
     out.extend(super::autoplace::overlay(s));
     out.extend(super::plugins::overlay(s));

@@ -1,0 +1,15 @@
+f3dc5892de3dec38be913ad71b495c97aad1e634e487c1c74583bc9dfa3f947a  kelvin-app
+0273233a1a0a6d35418ee7956a51bff84aa6f609f669e352525eb461967fb351  pan_zoom.json
+Wed Dec 16 23:49:26 GMT 2026
+CPU usage: 6.59% user, 4.87% sys, 88.53% idle 
+CPU usage: 6.10% user, 4.56% sys, 89.32% idle 
+CPU usage: 4.3% user, 2.25% sys, 93.71% idle 
+CPU usage: 6.18% user, 4.48% sys, 89.33% idle 
+CPU usage: 6.2% user, 4.19% sys, 89.78% idle 
+CPU usage: 4.93% user, 2.97% sys, 92.9% idle 
+Thu Dec 17 00:03:50 GMT 2026
+     505 frame5-warm.jsonl
+     505 frame5-1.jsonl
+     505 frame5-2.jsonl
+     505 frame5-3.jsonl
+Thu Dec 17 00:04:16 GMT 2026

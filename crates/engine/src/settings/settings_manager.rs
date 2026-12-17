@@ -45,9 +45,13 @@ pub fn kicad_user_settings_path(platform: Platform, env: &dyn Fn(&str) -> Option
 }
 
 pub fn calculate_user_settings_path(platform: Platform, env: &dyn Fn(&str) -> Option<String>, include_version: bool, use_env: bool) -> PathBuf {
+    settings_path(platform, env, include_version, use_env, crate::project::user_settings_protected())
+}
+
+fn settings_path(platform: Platform, env: &dyn Fn(&str) -> Option<String>, include_version: bool, use_env: bool, protected: bool) -> PathBuf {
     let mut path = match env("KICAD_CONFIG_HOME").filter(|dir| use_env && !dir.is_empty()) {
         Some(dir) => PathBuf::from(dir),
-        None if use_env && crate::project::user_settings_protected() => std::env::temp_dir().join("kelvin-protected-settings"),
+        None if use_env && protected => std::env::temp_dir().join("kelvin-protected-settings"),
         None => user_config_path(platform, env).join(KELVIN_CONFIG_DIR),
     };
     if include_version {
@@ -329,9 +333,10 @@ mod tests {
             "XDG_CONFIG_HOME" => Some("/xdg".to_string()),
             _ => None,
         };
-        assert_eq!(calculate_user_settings_path(Platform::Windows, &env, true, true), PathBuf::from("C:\\Users\\a\\AppData\\Roaming").join("kelvin").join("10.0"));
-        assert_eq!(calculate_user_settings_path(Platform::Unix, &env, true, true), PathBuf::from("/xdg/kelvin/10.0"));
-        assert_eq!(calculate_user_settings_path(Platform::Mac, &env, false, true), PathBuf::from("/home/a/Library/Preferences/kelvin"));
+        assert_eq!(settings_path(Platform::Windows, &env, true, true, false), PathBuf::from("C:\\Users\\a\\AppData\\Roaming").join("kelvin").join("10.0"));
+        assert_eq!(settings_path(Platform::Unix, &env, true, true, false), PathBuf::from("/xdg/kelvin/10.0"));
+        assert_eq!(settings_path(Platform::Mac, &env, false, true, false), PathBuf::from("/home/a/Library/Preferences/kelvin"));
+        assert_eq!(settings_path(Platform::Mac, &env, true, true, true), std::env::temp_dir().join("kelvin-protected-settings/10.0"));
         assert_eq!(kicad_user_settings_path(Platform::Mac, &env), PathBuf::from("/home/a/Library/Preferences/kicad"));
         let override_env = |name: &str| if name == "KICAD_CONFIG_HOME" { Some("/cfg".to_string()) } else { env(name) };
         assert_eq!(calculate_user_settings_path(Platform::Unix, &override_env, true, true), PathBuf::from("/cfg/10.0"));

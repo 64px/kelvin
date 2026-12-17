@@ -133,6 +133,9 @@ fn zone_fill(output: &Value) -> Option<Value> {
         _ => return None,
     };
     let mut out = json!({ "zones": zones, "refused": refused });
+    if output["refill_converged"] == false {
+        out["refill_converged"] = json!(false);
+    }
     if !names.is_empty() {
         out["refused_names"] = json!(names);
     }

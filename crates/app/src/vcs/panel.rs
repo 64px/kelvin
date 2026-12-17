@@ -411,6 +411,16 @@ fn branch_row(s: &State, info: &Info, branch: &Branch, index: usize, c: &Colors)
     r
 }
 
+fn save_first(k: &Kit, c: &Colors) -> El {
+    row().key("vcs-save-first")
+        .px(PAD)
+        .pb(8.0)
+        .gap(8.0)
+        .items_center()
+        .child(col().grow(1.0).min_w(0.0).child(quiet("The open design has edits that no save wrote. Switching branches rewrites the project files, so save first.", c)))
+        .child(Button::new("Save").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.run(crate::shell::keymap::Action::Save)).build(k).key("vcs-branch-save"))
+}
+
 fn branches(s: &State, info: &Info, k: &Kit, c: &Colors) -> El {
     let v = &s.vcs;
     let dirty = s.doc.dirty;
@@ -443,6 +453,7 @@ fn branches(s: &State, info: &Info, k: &Kit, c: &Colors) -> El {
     let list = col().children(info.all_branches.iter().enumerate().map(|(i, branch)| branch_row(s, info, branch, i, c)));
     let tall = info.all_branches.len() as f32 > VISIBLE_BRANCHES;
     col().child(section_label(c, "Branches"))
+        .children(dirty.then(|| save_first(k, c)))
         .child(if tall { crate::shell::chrome::scrolled(list.max_h(space::CONTROL * VISIBLE_BRANCHES)) } else { list })
         .child(row().px(PAD).pt(8.0).pb(PAD).gap(8.0).items_center().child(col().grow(1.0).min_w(0.0).child(field)).child(create))
 }

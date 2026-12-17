@@ -21,6 +21,7 @@ use prost_types::Any;
 use super::{board, validate_document_internal, ItemRef, PcbHandler};
 use crate::board::{pack_layer_set, BoardCtx};
 use crate::common::expand_environment;
+use crate::editor::apply_as;
 use crate::enums::{kicad_t_from_proto, layer_from_proto, layer_to_proto, KicadT};
 use crate::kiapi::board::commands as bc;
 use crate::kiapi::board::{BoardLayerClass, BoardLayerGraphicsDefaults, GraphicsDefaults};
@@ -334,7 +335,7 @@ impl PcbHandler {
         Ok(cmd::ExpandTextVariablesResponse { text })
     }
 
-    pub(super) fn handle_set_title_block_info(&self, engine: &mut Engine, request: &cmd::SetTitleBlockInfo) -> Result<(), ApiResponseStatus> {
+    pub(super) fn handle_set_title_block_info(&self, engine: &mut Engine, client: &str, request: &cmd::SetTitleBlockInfo) -> Result<(), ApiResponseStatus> {
         validate_document(engine, request.document.as_ref())?;
         let Some(block) = &request.title_block else { return Err(bad_request("SetTitleBlockInfo requires title_block")) };
         let args = serde_json::json!({
@@ -352,16 +353,16 @@ impl PcbHandler {
             "comment8": block.comment8,
             "comment9": block.comment9,
         });
-        engine.apply_batch(&[Call { command: "board.set_title_block".to_string(), args }]).map(|_| ()).map_err(|error| bad_request(error.to_string()))
+        apply_as(engine, client, &[Call { command: "board.set_title_block".to_string(), args }]).map(|_| ()).map_err(|error| bad_request(error.to_string()))
     }
 
-    pub(super) fn handle_kelvin_command(&self, engine: &mut Engine, request: &bc::KelvinCommand) -> Result<(), ApiResponseStatus> {
+    pub(super) fn handle_kelvin_command(&self, engine: &mut Engine, client: &str, request: &bc::KelvinCommand) -> Result<(), ApiResponseStatus> {
         Self::validate_item_header_document(engine, request.header.as_ref()).map_err(|_| unhandled())?;
         let args = serde_json::from_str(&request.arguments).map_err(|error| bad_request(error.to_string()))?;
-        engine.apply_batch(&[Call { command: request.name.clone(), args }]).map(|_| ()).map_err(|error| bad_request(error.to_string()))
+        apply_as(engine, client, &[Call { command: request.name.clone(), args }]).map(|_| ()).map_err(|error| bad_request(error.to_string()))
     }
 
-    pub(super) fn handle_set_board_origin(&self, engine: &mut Engine, request: &bc::SetBoardOrigin) -> Result<(), ApiResponseStatus> {
+    pub(super) fn handle_set_board_origin(&self, engine: &mut Engine, client: &str, request: &bc::SetBoardOrigin) -> Result<(), ApiResponseStatus> {
         validate_document(engine, request.board.as_ref())?;
         let kind = match request.r#type() {
             bc::BoardOriginType::BotGrid => "grid",
@@ -370,7 +371,7 @@ impl PcbHandler {
         };
         let origin = unpack_vector2(request.origin.as_ref(), "origin")?;
         let args = serde_json::json!({ "type": kind, "point": [origin.x, origin.y] });
-        engine.apply_batch(&[Call { command: "board.set_origin".to_string(), args }]).map(|_| ()).map_err(|error| bad_request(error.to_string()))
+        apply_as(engine, client, &[Call { command: "board.set_origin".to_string(), args }]).map(|_| ()).map_err(|error| bad_request(error.to_string()))
     }
 
     pub(super) fn handle_save_document(&self, engine: &mut Engine, request: &cmd::SaveDocument) -> Result<(), ApiResponseStatus> {

@@ -78,6 +78,7 @@ pub struct PadTable {
     pub rows: Vec<Draft>,
     pub active: (usize, usize),
     pub cell: Option<(usize, usize)>,
+    pub invalid: Option<(usize, usize)>,
     pub edit: TextEdit,
     pub status: Option<(String, bool)>,
     pub display: Units,
@@ -181,6 +182,7 @@ impl State {
             rows,
             active: (0, 0),
             cell: None,
+            invalid: None,
             edit: TextEdit::new(""),
             status: None,
             display: self.doc.cursor.units,
@@ -212,6 +214,7 @@ impl State {
         let row = (t.active.0 as isize + rows).clamp(0, count as isize - 1) as usize;
         t.active = (row, column);
         tx.scroll_into_view(row_key(row));
+        tx.scroll_into_view(cell_key(row, column));
         tx.focus_when_shown(cell_key(row, column), true);
         self.emphasize();
     }
@@ -242,7 +245,9 @@ impl State {
                 edit.focused = true;
                 t.edit = edit;
                 t.cell = Some((row, column));
+                t.invalid = None;
                 t.status = None;
+                tx.scroll_into_view(cell_key(row, column));
                 tx.focus_when_shown(view::EDIT, true);
             }
         }
@@ -263,14 +268,15 @@ impl State {
             Kind::Delay => match delay_ps(value).and_then(|delay| i32::try_from(delay).ok()) {
                 Some(delay) => Some(delay.to_string()),
                 None => {
-                    t.status = Some(("The text is not a delay.".to_owned(), true));
+                    t.status = Some((format!("{} is not a delay. Type a whole number of ps.", COLUMNS[column].label), true));
                     None
                 }
             },
             Kind::Choice(choices) => match choices.iter().find(|(token, label)| value == *token || value.eq_ignore_ascii_case(label)) {
                 Some((token, _)) => Some((*token).to_owned()),
                 None => {
-                    t.status = Some(("The text is not one of the choices of the column.".to_owned(), true));
+                    let names: Vec<&str> = choices.iter().map(|(_, label)| *label).collect();
+                    t.status = Some((format!("{} is not one of {}.", COLUMNS[column].label, names.join(", ")), true));
                     None
                 }
             },
@@ -286,13 +292,18 @@ impl State {
     pub fn pad_table_commit(&mut self, rows: isize, columns: isize, tx: &mut Tx) {
         let t = table(self);
         let Some((row, column)) = t.cell.take() else { return };
+        t.invalid = None;
         let value = t.edit.text.trim().to_owned();
         let current = t.rows[row].cells[column].clone();
         match self.pad_table_parse(column, &value, &current) {
             Ok(Some(raw)) => self.pad_table_set(row, column, &raw),
             Ok(None) => {}
             Err(()) => {
-                table(self).cell = Some((row, column));
+                let t = table(self);
+                t.cell = Some((row, column));
+                t.active = (row, column);
+                t.invalid = Some((row, column));
+                tx.scroll_into_view(cell_key(row, column));
                 tx.focus_when_shown(view::EDIT, true);
                 return;
             }
@@ -319,6 +330,7 @@ impl State {
     pub fn pad_table_paste_text(&mut self, text: &str) {
         let text = text.replace("\r\n", "\n");
         let (start_row, start_column) = table(self).active;
+        let mut skipped = 0;
         let lines: Vec<&str> = if text.is_empty() { Vec::new() } else { text.strip_suffix('\n').unwrap_or(&text).split('\n').collect() };
         for (offset, line) in lines.iter().enumerate() {
             let row = start_row + offset;
@@ -336,18 +348,22 @@ impl State {
                 }
                 let value = cell.trim().to_owned();
                 let current = table(self).rows[row].cells[column].clone();
-                if let Ok(Some(raw)) = self.pad_table_parse(column, &value, &current) {
-                    self.pad_table_set(row, column, &raw);
+                match self.pad_table_parse(column, &value, &current) {
+                    Ok(Some(raw)) => self.pad_table_set(row, column, &raw),
+                    Ok(None) => {}
+                    Err(()) => skipped += 1,
                 }
             }
+        }
+        if skipped > 0 {
+            let noun = if skipped == 1 { "cell" } else { "cells" };
+            table(self).status = Some((format!("{skipped} pasted {noun} did not fit their column and kept the old value."), true));
         }
     }
 
     pub fn pad_table_cancel(&mut self, tx: &mut Tx) {
         let t = table(self);
-        if let Some((row, column)) = t.cell.take() {
-            tx.focus_when_shown(cell_key(row, column), true);
-        }
+        crate::dialogs::cancel_cell(tx, &mut t.cell, &mut t.invalid, &mut t.status, crate::pad_table::cell_key);
     }
 
     fn pad_table_set(&mut self, row: usize, column: usize, value: &str) {

@@ -2,8 +2,7 @@
 // handleCheckPadstackPresenceOnLayers) and common/api/api_handler_editor.cpp (handleHitTest).
 
 use kelvin_engine::core::Engine;
-use kelvin_engine::geom::shape::ErrorLoc;
-use kelvin_engine::geom::shape_poly_set::ShapePolySet;
+use kelvin_engine::core::pcb_item_reads::{self, item_bounding_box, pad_outline};
 use kelvin_engine::geom::V2;
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::pcb::design_settings::BoardDesignSettings;
@@ -12,8 +11,6 @@ use kelvin_engine::pcb::expr::ExprBoard;
 use kelvin_engine::properties::ItemRef as ExprItem;
 use kelvin_engine::pcb::item_hit::{drawing_hit_point, footprint_hit_point, pad_hit_point, point_hit_point, text_hit_point, track_hit_point, zone_hit_point};
 use kelvin_engine::pcb::layer::Lset;
-use kelvin_engine::pcb::net_settings::NetSettings;
-use kelvin_engine::pcb::polyline::file_poly;
 
 use super::info::validate_document;
 use super::{board, PcbHandler};
@@ -26,13 +23,8 @@ use crate::server::{bad_request, status, unhandled};
 use crate::utils::{pack_box2, pack_poly_line, unpack_vector2};
 
 pub(super) fn with_expr_board<R>(engine: &Engine, look: impl FnOnce(&ExprBoard, &BoardDesignSettings) -> R) -> Result<R, ApiResponseStatus> {
-    let (_, board) = board(engine)?;
-    let file = engine.project.as_ref().map(|project| &project.file);
-    let settings = BoardDesignSettings::load(file, board);
-    let net_settings = NetSettings::load(file, &board.legacy);
-    let connectivity = engine.design().connectivity().ok_or_else(|| bad_request("the board has no connectivity data"))?;
-    let expr = ExprBoard::new(board, &settings, &net_settings, connectivity);
-    Ok(look(&expr, &settings))
+    board(engine)?;
+    pcb_item_reads::with_expr_board(engine, look).ok_or_else(|| bad_request("the board has no connectivity data"))
 }
 
 impl PcbHandler {
@@ -45,10 +37,7 @@ impl PcbHandler {
             let mut response = cmd::GetBoundingBoxResponse::default();
             for id in &request.items {
                 let Some(item) = Kiid::parse(&id.value).and_then(|uuid| expr.item_by_uuid(&uuid)) else { continue };
-                let bbox = match item {
-                    ItemId::Footprint(index) => expr.footprint_bbox(index as usize, include_text),
-                    other => expr.bounding_box(other),
-                };
+                let bbox = item_bounding_box(expr, item, include_text);
                 response.items.push(ct::Kiid { value: id.value.clone() });
                 response.boxes.push(pack_box2(bbox.position(), V2::new(bbox.size().x as i32, bbox.size().y as i32)));
             }
@@ -112,10 +101,7 @@ impl PcbHandler {
                 let Some(item) = Kiid::parse(&id.value).and_then(|uuid| expr.item_by_uuid(&uuid)) else { continue };
                 let ExprItem::Pad(pad) = item.view(expr.board) else { continue };
                 response.pads.push(ct::Kiid { value: id.value.clone() });
-                let mut poly = ShapePolySet::default();
-                let effective = pad.padstack.effective_layer_for(layer);
-                pad.transform_shape_to_polygon(&mut poly, effective, 0, settings.max_error, ErrorLoc::Inside, settings.max_error);
-                let outline = file_poly(&poly).into_iter().next().and_then(|polygon| polygon.into_iter().next()).unwrap_or_default();
+                let outline = pad_outline(pad, layer, settings.max_error);
                 response.polygons.push(ct::PolygonWithHoles { outline: Some(pack_poly_line(&outline)), holes: Vec::new() });
             }
             response

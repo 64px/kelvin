@@ -128,7 +128,7 @@ impl Native {
         // A menu the standard items joined stays for them.
         for (root, top) in self.tops.drain(..) { super::default_macos::remove_top_if_empty(&root, &top); }
         self.targets.clear();
-        DOCK.with(|slot| *slot.borrow_mut() = None);
+        let _ = DOCK.try_with(|slot| *slot.borrow_mut() = None);
         super::default_macos::sync_standard(&NSApplication::sharedApplication(self.mtm));
     }
     pub(super) fn set(&mut self, descriptions: &[Description], sink: Sink) -> Result<(), MenuError> {

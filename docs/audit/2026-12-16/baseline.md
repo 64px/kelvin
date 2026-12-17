@@ -1,0 +1,10 @@
+# Independent runtime checks on the starting tree
+
+Windows proof 8fe7513e6 adds only the inventory program and runner to the pre-existing code at 1220a9cf9. The JSON files are in C:/kelvin-build/tmp-v02-seat-app1/access16 and ~/kelvin-build/release-exec/access-1216. The tool and operation counts overlap.
+
+* The compiler resolves 673 engine operations. There are 443 design commands, 154 design queries, 22 project operations, 22 routing steps, 10 Git reads and 22 Git writes. The full standalone MCP server registers these and nine more. The default server has four tools, legacy ten.
+* In the first source extraction, the registry reader missed six entries. The module path pattern must accept digits in model3d, pcb_migrate_3d and project_ipc2581. Using [a-z_0-9]+ in the path component gives exactly the 673 compiled names. The missing entries were board.model3d, board.migrate_3d_models_missing, board.unresolved_wrl_references, board.migrate_3d_models, board.auto_migrate_3d_models and project.set_ipc2581_bom. The remaining unregistered test.panic is a test hook.
+* The CLI and MCP search pool contains 791 definitions. Of those, the 42 shell jobs and 22 project plans lack help from within JavaScript. They need a clear handoff to the correct surface. The kelvin.blender namespace has an empty summary. The 72 callable JavaScript methods are individually indexed.
+* Of 103 command paths checked, 18 returned errors for --help. Seven returned usage for kicad-cli. The command groups also hide working extensions. For instance pcb --help omits pcb autoroute. The help probe for attached mode currently reads the mcp parent help.
+* A misspelled tool name in full mode returned up to 13,833 bytes. Across 682 negative calls, the right name was present in the first 512 characters of only 31 replies. The total was 9,421,239 bytes. The default and legacy tools were always listed within the first 512 characters. There were no real tool executions in this negative test.
+* Source inspection found 80 distinct IPC request names in 88 dispatch arms. A shared request can have different behavior across documents.

@@ -15,12 +15,12 @@ use super::circuit_model::{command_to_sim_type, parse_dc_command, parse_noise_co
 use super::queries::loaded_schematic;
 use super::{SimType, type_to_name};
 
-pub const FORM_ARGS: [ArgDef; 1] = [ArgDef::new("command", ArgKind::Text, "The simulation command of the analysis tab, or * for a new tab.").required()];
+pub const FORM_ARGS: [ArgDef; 1] = [ArgDef::new("command", ArgKind::Text, "The SPICE command of one analysis, such as .tran 1u 10m, to read into fields. \"*\" returns a new, empty one and lists the analysis types.").required()];
 
 pub const BUILD_ARGS: [ArgDef; 3] = [
-    ArgDef::new("page", ArgKind::Text, "The page of the dialog: ac, sp, dc, tran, fft, pz, noise, op or custom.").values(&["ac", "sp", "dc", "tran", "fft", "pz", "noise", "op", "custom"]).required(),
-    ArgDef::new("fields", ArgKind::Json, "The fields of that page, as sim.command_form returns them.").required(),
-    ArgDef::new("previous", ArgKind::Text, "The command of the tab before the edit. A command that differs from it loses its leading and trailing white space."),
+    ArgDef::new("page", ArgKind::Text, "The analysis to build, which decides the fields that are read.").values(&["ac", "sp", "dc", "tran", "fft", "pz", "noise", "op", "custom"]).required(),
+    ArgDef::new("fields", ArgKind::Json, "Pass fields.<page> from sim.command_form's reply, not all of fields: one object for the chosen page, with numbers as strings. For tran: {\"step\":\"1u\",\"final\":\"10m\",\"initial\":\"\",\"max_step\":\"\",\"uic\":false}. ac and sp: scale (dec, oct or lin), points, start, stop (sp also noise, a boolean). dc: source1, start1, stop1, incr1, and with enable2 true also source2, start2, stop2, incr2. fft: signals (a list), linearize (a boolean). pz: function (vol or cur), input, input_ref, output, output_ref, find (both, poles or zeros). noise: measured, reference, source, scale, points, start, stop, all (a boolean). custom: text. op: {}.").required(),
+    ArgDef::new("previous", ArgKind::Text, "The analysis command before the edit. A built command that differs from it loses its leading and trailing white space. Left out, the result is trimmed."),
 ];
 
 const TYPES: [SimType; 9] = [SimType::Op, SimType::Dc, SimType::Ac, SimType::Tran, SimType::Pz, SimType::Noise, SimType::Sp, SimType::Fft, SimType::Unknown];

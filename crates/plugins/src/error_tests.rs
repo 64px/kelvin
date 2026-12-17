@@ -1,4 +1,4 @@
-use kelvin_engine::ax::{AxError, Checked};
+use kelvin_engine::ax::{AxError, Checked, Effects, Reason};
 use kelvin_engine::core::{Author, Engine};
 use serde_json::{Map, json};
 
@@ -264,4 +264,46 @@ fn the_refusal_in_a_script_names_the_plan_route() {
     assert!(refused.contains("run it as a plan step: do {plan: [{command: \"vcs.diff\", args: {...}}]}"), "{refused}");
     let refused = crate::tests::error(crate::tests::go(&mut engine, "kelvin.query('sch.bom_generator', {path: 'x.csv'})", Mode::Apply));
     assert!(refused.contains("do {plan: [{command: \"sch.bom_generator\", args: {path: ...}}]}"), "{refused}");
+}
+
+const THREE_FLAWS: &str = "kelvin.apply([{command: 'item.move', args: {ids: ['R1'], dx: true, bogus: 1}}, {command: 'item.move', args: {ids: ['R1'], dy: false}}])";
+
+#[test]
+fn a_caught_error_carries_every_problem_of_every_call() {
+    let mut engine = engine("caught-problems");
+    let source = format!("try {{ {THREE_FLAWS} }} catch (e) {{ return [e.error, e.reason, e.effects.memory, e.total, e.problems.map(p => p.path), e.next] }}");
+    let caught = go(&mut engine, &source).result.expect("the error is caught").expect("a value");
+    assert_eq!(
+        caught,
+        json!(["command failed", "bad_argument", "unchanged", 3, ["calls[0].args.bogus", "calls[0].args.dx", "calls[1].args.dy"], "kelvin.help(\"item.move\")"])
+    );
+}
+
+#[test]
+fn an_uncaught_error_keeps_its_problems_through_the_script_boundary() {
+    let mut engine = engine("uncaught-problems");
+    let outcome = go(&mut engine, &format!("kelvin.apply('item.move', {{ids: ['R1'], dx: mm(1)}});\n{THREE_FLAWS}"));
+    assert!(outcome.diff.is_empty(), "{:?}", outcome.diff);
+    let failure = outcome.result.expect_err("the script fails");
+    let detail = failure.detail.expect("structured detail");
+    assert_eq!((detail.reason, detail.effects, detail.total), (Reason::BadArgument, Effects::UNTOUCHED, Some(3)));
+    assert_eq!(detail.problems.iter().map(|problem| problem.path.as_str()).collect::<Vec<_>>(), ["calls[0].args.bogus", "calls[0].args.dx", "calls[1].args.dy"]);
+}
+
+#[test]
+fn a_script_cannot_claim_effects_for_a_failed_run() {
+    let mut engine = engine("forged-effects");
+    let outcome = go(&mut engine, "throw new KelvinError({error: 'bad arguments', cause: 'x', reason: 'bad_argument', effects: {memory: 'written', disk: 'written', exports: 'written'}})");
+    let detail = outcome.result.expect_err("the script fails").detail.expect("structured detail");
+    assert_eq!(detail.effects, Effects::UNTOUCHED);
+}
+
+#[test]
+fn a_type_error_in_a_read_does_not_repeat_the_value() {
+    let mut engine = engine("secret-limit");
+    let failure = go(&mut engine, "return kelvin.find({limit: 'sk-live-0123456789'})").result.expect_err("a string is not a limit");
+    let wire = serde_json::to_string(&failure).unwrap();
+    assert!(wire.contains("bad_argument"), "{wire}");
+    let cause = failure.cause.split("\n  at line:").next().unwrap_or_default();
+    assert!(!cause.contains("sk-live") && !failure.hint.contains("sk-live"), "{wire}");
 }

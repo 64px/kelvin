@@ -1,9 +1,9 @@
-use rune::{Cursor, El, Key, Tx, col, row, spacer, text};
+use rune::{Cursor, El, Key, LiveRegion, Tx, col, row, spacer, text};
 
 use super::State;
 use super::chrome::{caps, surface};
 use super::keymap::Action;
-use crate::theme::{motion, radius, text as ty};
+use crate::theme::{motion, radius, space, text as ty};
 
 pub const LIFETIME: f64 = 4.0;
 pub const LEAVE: f64 = 0.15;
@@ -119,7 +119,8 @@ pub fn view(s: &State) -> El {
         .px(14.0)
         .py(PAD_Y)
         .gap(GAP)
-        .role("status")
+        .role(if t.sticky { "alert" } else { "status" })
+        .live_region(LiveRegion::Off)
         .motion(motion::MODERATE)
         .opacity(if t.leaving { 0.0 } else { 1.0 })
         .opacity_motion(motion::exit_tween(motion::MODERATE_EXIT))
@@ -153,7 +154,8 @@ pub fn view(s: &State) -> El {
                 .self_start()
                 .mt(4.0)
                 .px(8.0)
-                .py(4.0)
+                .min_h(space::ICON_BUTTON)
+                .items_center()
                 .radius(radius::KEYCAP)
                 .hover(c.hover)
                 .press(c.pressed)
@@ -163,7 +165,6 @@ pub fn view(s: &State) -> El {
                 .focusable(true)
                 .focus_ring(2.0, 2.0, c.accent)
                 .preserve_focus_on_press(true)
-                .press_scale(motion::PRESS_SCALE)
                 .on_press(move |s: &mut State| {
                     dismiss(&mut s.ui.toasts, id, s.ui.now);
                 })
@@ -177,7 +178,8 @@ pub fn view(s: &State) -> El {
                 .self_start()
                 .mt(4.0)
                 .px(8.0)
-                .py(4.0)
+                .min_h(space::ICON_BUTTON)
+                .items_center()
                 .radius(radius::KEYCAP)
                 .hover(c.hover)
                 .press(c.pressed)
@@ -187,7 +189,6 @@ pub fn view(s: &State) -> El {
                 .focusable(true)
                 .focus_ring(2.0, 2.0, c.accent)
                 .preserve_focus_on_press(true)
-                .press_scale(motion::PRESS_SCALE)
                 .on_press(move |s: &mut State| {
                     dismiss(&mut s.ui.toasts, id, s.ui.now);
                     s.run(action);

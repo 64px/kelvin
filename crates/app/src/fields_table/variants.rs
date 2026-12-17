@@ -71,13 +71,13 @@ impl Variants {
     }
 }
 
-pub fn strip(t: &FieldsTable, c: &Colors, layer: &mut Vec<El>) -> El {
+pub fn strip(t: &FieldsTable, c: &Colors, layer: &mut Vec<El>, compact: bool) -> El {
     let k = &t.kit;
     let v = &t.variants;
     let labels = v.labels();
     let choice = Select::new("fields-variant", &labels)
         .appearance(SelectAppearance::Field)
-        .width(190.0)
+        .width(if compact { 124.0 } else { 190.0 })
         .current(Some(v.current_label()))
         .label("Variant")
         .open(v.menu)
@@ -89,7 +89,7 @@ pub fn strip(t: &FieldsTable, c: &Colors, layer: &mut Vec<El>) -> El {
         .on_choose(|s: &mut State, chosen, _| s.fields_table_choose_variant(chosen))
         .build(k, layer);
     let title = text("Variant").font(ty::MICRO).color(c.ink_muted);
-    let line = row().h(STRIP_H).px(16.0).gap(8.0).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.rule).child(title).child(choice);
+    let line = row().h(STRIP_H).px(16.0).gap(if compact { 4.0 } else { 8.0 }).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.rule).child(title).child(choice);
     match &v.entry {
         None => {
             let button = |label: &'static str, key: &'static str, help: &'static str, disabled: bool, action: Option<Action>| {

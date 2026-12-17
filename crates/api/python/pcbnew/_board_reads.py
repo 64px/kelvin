@@ -1,5 +1,6 @@
 from . import _constants as C
 from ._geometry import VECTOR2I
+from ._swig import _swig_int
 
 DEFAULT_VARIANT_NAME = "< Default >"
 DP_SUFFIXES = {"+": ("-", 1), "-": ("+", -1), "N": ("P", -1), "P": ("N", 1)}
@@ -11,7 +12,8 @@ def int32(value):
 
 class BOARD_READS:
     def LayerDepth(self, start_layer, end_layer):
-        start, end = int(start_layer), int(end_layer)
+        start = _swig_int(start_layer, "BOARD_LayerDepth", 2, "PCB_LAYER_ID")
+        end = _swig_int(end_layer, "BOARD_LayerDepth", 3, "PCB_LAYER_ID")
         if start > end:
             start, end = end, start
         if end == C.B_Cu:
@@ -99,6 +101,7 @@ class BOARD_LAYER_WRITES:
         self._set_enabled(mask | MANDATORY_LAYERS, copper)
 
     def SetCopperLayerCount(self, count):
+        count = _swig_int(count, "BOARD_SetCopperLayerCount")
         enabled = {int(layer) for layer in self.GetEnabledLayers().Seq()}
         copper = {layer for layer in enabled if layer == C.F_Cu or layer == C.B_Cu or (C.In1_Cu <= layer <= C.In30_Cu and layer % 2 == 0)}
         from ._lset import LSET
@@ -106,5 +109,6 @@ class BOARD_LAYER_WRITES:
         self._set_enabled((enabled - copper) | {int(layer) for layer in LSET.AllCuMask(count).Seq()}, count)
 
     def SetUserDefinedLayerCount(self, count):
+        count = _swig_int(count, "BOARD_SetUserDefinedLayerCount")
         enabled = {int(layer) for layer in self.GetEnabledLayers().Seq()}
         self._set_enabled((enabled - user_layers(45)) | user_layers(count), self.GetCopperLayerCount())

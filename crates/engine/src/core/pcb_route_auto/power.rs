@@ -7,7 +7,8 @@ use crate::geom::V2;
 use crate::geom::box2::Box2I;
 use crate::kiid::Kiid;
 use crate::pcb::board::Board;
-use crate::pcb::board_connected_item::ItemRef;
+use crate::pcb::board_connected_item::{Item, ItemRef};
+use crate::pcb::connectivity::{ConnectivityData, UnconnectedEdge};
 use crate::pcb::layer::F_CU;
 use crate::pcb::track::{BoardTrack, Track, Via};
 use crate::router::pns_kicad_iface::{BoardChange, net_handle};
@@ -218,11 +219,37 @@ pub(super) fn finish(
     Ok((kept, short))
 }
 
+fn island_contact(board: &Board, data: &ConnectivityData, edge: &UnconnectedEdge, zone: ItemRef) -> Option<(ItemRef, V2)> {
+    let ItemRef::Zone(index) = zone else { return None };
+    if board.zones[index as usize].is_teardrop_area() { return None; }
+    let (at, pin) = if edge.source == zone { (edge.source_pos, edge.target_pos) } else { (edge.target_pos, edge.source_pos) };
+    let items = &data.algo.list.items;
+    let mut islands = data.algo.item_entry(zone).iter().map(|&id| &items[id])
+        .filter(|item| item.valid() && item.zone.as_ref().is_some_and(|fill| fill.contains_point(at)));
+    let island = islands.next()?;
+    if islands.next().is_some() { return None; }
+    island.connected_items().iter().filter_map(|&id| {
+        let item = &items[id];
+        if !item.valid() || board.item_net(item.parent) != edge.net { return None; }
+        let pos = match board.item(item.parent) {
+            Item::Pad(pad) => pad.pos,
+            Item::Via(via) => via.pos,
+            _ => return None,
+        };
+        Some((item.parent, pos))
+    }).min_by_key(|&(id, pos)| {
+        let dx = i128::from(pos.x) - i128::from(pin.x);
+        let dy = i128::from(pos.y) - i128::from(pin.y);
+        (dx * dx + dy * dy, pos.x, pos.y, id)
+    })
+}
+
 pub(super) fn pair_zone_edges(
     board: &Board,
-    connectivity: &crate::pcb::connectivity::ConnectivityData,
-    intent: &super::DesignIntent,
-    edges: &mut [crate::pcb::connectivity::UnconnectedEdge],
+    connectivity: &ConnectivityData,
+    intent: Option<&super::DesignIntent>,
+    retry: bool,
+    edges: &mut [UnconnectedEdge],
 ) {
     for edge in edges {
         let (pin, zone) = match (edge.source, edge.target) {
@@ -231,15 +258,15 @@ pub(super) fn pair_zone_edges(
         };
         if super::planes::drop_ends(board, pin, zone).is_some() { continue; }
         let pad_ref = |(fp, pad): (usize,usize)| ItemRef::Pad { footprint: fp as u32, pad: pad as u32 };
-        let Some(pair) = intent.decoupling.iter().find(|p| p.rail == edge.net && pad_ref(p.ic_pad) == pin) else { continue };
-        let cap = pad_ref(pair.cap_pad);
-        if !connectivity.connected_items_clean(board, cap, false, false).contains(&zone) { continue; }
-        let pos = board.footprints[pair.cap_pad.0].pads[pair.cap_pad.1].pos;
+        let capacitor = intent.and_then(|intent| intent.decoupling.iter().find(|p| p.rail == edge.net && pad_ref(p.ic_pad) == pin))
+            .filter(|pair| connectivity.connected_items_clean(board, pad_ref(pair.cap_pad), false, false).contains(&zone))
+            .map(|pair| (pad_ref(pair.cap_pad), board.footprints[pair.cap_pad.0].pads[pair.cap_pad.1].pos));
+        let Some((contact, pos)) = capacitor.or_else(|| if retry { island_contact(board, connectivity, edge, zone) } else { None }) else { continue };
         if edge.source == zone {
-            edge.source = cap;
+            edge.source = contact;
             edge.source_pos = pos;
         } else {
-            edge.target = cap;
+            edge.target = contact;
             edge.target_pos = pos;
         }
     }

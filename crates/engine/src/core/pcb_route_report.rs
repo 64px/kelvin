@@ -58,6 +58,8 @@ pub(super) struct AutorouteReport {
 
 #[derive(Serialize)]
 pub(super) struct NotTried {
+    #[serde(skip)]
+    pub(super) index: usize,
     #[serde(flatten)]
     diagnostic: FailureDiagnostic,
     reason: &'static str,
@@ -97,16 +99,16 @@ pub(super) fn not_tried(board: &Board, net_names: &[String], connections: &[Conn
         .iter()
         .enumerate()
         .filter(|(index, _)| !done.contains(index))
-        .map(|(_, connection)| {
+        .map(|(index, connection)| {
             let net = net_names[connection.net as usize].clone();
             let reason = stopped.unwrap_or("not tried");
             let layer = super::pcb_route_auto::layers_of(board, connection.source).first().map(|&id| board.layer_name(id));
             let mut diagnostic = FailureDiagnostic::new(reason, &Value::Null, connection.from, layer);
             diagnostic.blocker_reason = Some("the run ended before this connection was searched");
             if reason == "time_limit" {
-                diagnostic.suggest(format!("Not tried. Run again with more time or select only {net}."));
+                diagnostic.suggest("Not tried. Use the continuation if offered, or route a smaller selection.".to_owned());
             }
-            NotTried { diagnostic, reason, net, from_name: end_name(board, connection.source), to_name: end_name(board, connection.target) }
+            NotTried { index, diagnostic, reason, net, from_name: end_name(board, connection.source), to_name: end_name(board, connection.target) }
         })
         .collect()
 }
@@ -119,6 +121,33 @@ pub(super) fn added_length(changes: &[BoardChange]) -> i64 {
             _ => None,
         })
         .sum()
+}
+
+pub fn board_copper(board: &Board) -> Value {
+    let mut layers = BTreeMap::new();
+    let mut vias = 0usize;
+    for item in &board.tracks {
+        match item {
+            BoardTrack::Via(_) => vias += 1,
+            BoardTrack::Track(track) => {
+                let (length, min, max) = layers.entry(track.layer.name()).or_insert((0.0, track.width, track.width));
+                *length += crate::pcb::drc::describe::track_length(track);
+                *min = (*min).min(track.width);
+                *max = (*max).max(track.width);
+            }
+        }
+    }
+    let tracks: Vec<_> = layers.into_iter().map(|(layer, (length, min, max))| {
+        let mm = |nm: i32| f64::from(nm) / 1e6;
+        let mut row = json!({"layer":layer, "length_mm":length.round() / 1e6});
+        if min == max {
+            row["width_mm"] = json!(mm(min));
+        } else {
+            row["width_range_mm"] = json!([mm(min), mm(max)]);
+        }
+        row
+    }).collect();
+    json!({"vias":vias,"tracks":tracks})
 }
 
 fn tenth(value: f64) -> f64 {
@@ -151,9 +180,10 @@ fn diagnostic_row(entry: &Value, mut row: Value) -> Value {
 
 fn failed_row(entry: &Value) -> Value {
     let neck = entry.get("neck");
+    let reason = entry["reason"].as_str().unwrap_or_default();
     let why = match (entry["need_um"].as_i64(), entry["gap_um"].as_i64()) {
         (Some(need), Some(gap)) => format!("{gap} µm available, {need} µm required"),
-        _ => neck.and_then(neck_why).unwrap_or_else(|| entry["reason"].as_str().unwrap_or_default().to_string()),
+        _ => neck.and_then(neck_why).unwrap_or_else(|| reason.strip_prefix("the route would break a design rule: ").or_else(|| reason.strip_prefix("PlaneSplit: ")).unwrap_or(reason).to_owned()),
     };
     let mut row = json!({
         "net": entry["net"].as_str().unwrap_or_default(),
@@ -184,7 +214,7 @@ pub(super) fn open_rows(output: &Value) -> Vec<Value> {
             let mut row = failed_row(entry);
             let object = row.as_object_mut().unwrap();
             object.retain(|_, v| !v.is_null());
-            for key in ["why", "from", "to", "fix", "blocker", "fix_reason", "blocker_reason", "net", "layer"] {
+            for key in ["fix_reason", "blocker_reason", "blocker", "layer", "why", "fix", "from", "to", "net"] {
                 if row.to_string().len() <= 420 {
                     break;
                 }
@@ -196,7 +226,7 @@ pub(super) fn open_rows(output: &Value) -> Vec<Value> {
                 }
             }
             if row.to_string().len() > 420 {
-                for key in ["why", "from", "to", "fix", "blocker", "layer", "at_mm", "fix_reason", "blocker_reason"] {
+                for key in ["fix_reason", "blocker_reason", "blocker", "at_mm", "layer", "why", "fix", "from", "to"] {
                     row.as_object_mut().unwrap().remove(key);
                     if row.to_string().len() <= 420 {
                         break;
@@ -209,6 +239,19 @@ pub(super) fn open_rows(output: &Value) -> Vec<Value> {
 }
 
 pub fn digest(output: &Value, max_rows: usize) -> Value {
+    if output["plan_only"] == true {
+        let skipped = output["skipped"].as_array().map_or(&[][..], Vec::as_slice);
+        let mut plan = json!({
+            "plan_only": true,
+            "connections": output["connections"],
+            "nets": output["nets"].as_array().map_or(0, Vec::len),
+            "skipped_count": skipped.len(),
+        });
+        if !skipped.is_empty() {
+            plan["skipped"] = skipped.iter().take(max_rows).map(skipped_row).collect();
+        }
+        return plan;
+    }
     let mut open: Vec<Value> = Vec::new();
     let mut more = 0usize;
     let push = |row: Value, open: &mut Vec<Value>, more: &mut usize| {
@@ -270,7 +313,7 @@ pub fn digest(output: &Value, max_rows: usize) -> Value {
         "routed": output["routed"].as_u64().unwrap_or(0),
         "of": output["connections"].as_u64().unwrap_or(0),
         "open": open,
-        "open_count": failed_count + not_tried.len(),
+        "open_count": output["open_by"]["remaining"].as_u64().unwrap_or((failed_count + not_tried.len()) as u64),
         "not_tried_count": output["not_tried_count"].as_u64().unwrap_or(not_tried.len() as u64),
         "vias": output["vias"].as_u64().unwrap_or(0),
         "length_mm": in_mm(output["length_nm"].as_i64().unwrap_or(0)),
@@ -298,13 +341,28 @@ pub fn digest(output: &Value, max_rows: usize) -> Value {
     if more > 0 {
         out["more"] = json!(more);
     }
+    for key in ["continue_id", "continue_max_seconds", "retry", "open_by", "board_opens", "net_opens", "board_copper"] {
+        if !output[key].is_null() {
+            out[key] = output[key].clone();
+        }
+    }
+    let repair = &output["repair"];
+    if repair.is_object() {
+        let mut summary = json!({"status":repair["status"]});
+        for key in ["outside", "hint", "connections_closed", "added_within_nm"] {
+            if !repair[key].is_null() {
+                summary[key] = repair[key].clone();
+            }
+        }
+        out["repair"] = summary;
+    }
     if let Some(id) = output["run_id"].as_str() {
         out["run_id"] = json!(id);
         let rows = open_rows(output);
         let status = match output["stopped"].as_str() {
             Some("time_limit") => "time_budget",
             Some(_) => "cancelled",
-            None if !rows.is_empty() => "partial",
+            None if !rows.is_empty() || !output["open_by"]["remaining"].is_null() || repair["status"] == "no local route" || !repair["outside"].is_null() => "partial",
             None => "complete",
         };
         out["status"] = json!(status);
@@ -334,7 +392,8 @@ pub fn digest(output: &Value, max_rows: usize) -> Value {
                 }
             }
             let available = cap.saturating_sub(out.to_string().len() + 256).max(560);
-            let mut page = super::pcb_route_contract::page(id, &rows, 0, max_rows.min(60), available);
+            let limit = if output["continue_id"].is_string() { max_rows.min(2) } else { max_rows };
+            let mut page = super::pcb_route_contract::page(id, &rows, 0, limit, available);
             let shown = page["failed"].as_array().unwrap().len();
             out["failed"] = page["failed"].take();
             out["failed_omitted"] = json!(rows.len() - shown);
@@ -342,6 +401,13 @@ pub fn digest(output: &Value, max_rows: usize) -> Value {
             let mut next = Vec::new();
             if !out["failed_cursor"].is_null() {
                 next.push(json!({"query":"board.autoroute_failed","args":{"run_id":id,"cursor":out["failed_cursor"]}}));
+            }
+            if !output["continue_id"].is_null() {
+                let mut call = json!({"continue_id": output["continue_id"]});
+                if !output["continue_max_seconds"].is_null() {
+                    call["max_seconds"] = output["continue_max_seconds"].clone();
+                }
+                next.push(json!({"command":"board.autoroute","args":call}));
             }
             if output["held"] == true {
                 next.push(json!({"command":"board.autoroute_accept","args":{"run_id":id,"mode":"all"}}));

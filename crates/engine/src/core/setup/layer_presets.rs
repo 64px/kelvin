@@ -9,6 +9,7 @@ use super::super::CommandError;
 use super::super::args::{ArgDef, ArgKind, Args};
 use super::super::commands::CommandDef;
 use super::super::commit::Commit;
+use super::refuse_unknown;
 
 pub const PATH: &str = "board.layer_presets";
 
@@ -32,7 +33,7 @@ pub const LAYER_PRESETS: CommandDef = CommandDef {
                   `flipBoard`, `layers` (layer numbers) and `renderLayers` (names of the visibility layers, for example \
                   `tracks`). A name that a preset has already is ignored (the first wins). The presets are written in the order \
                   of their names.",
-    args: &[ArgDef::new("presets", ArgKind::Json, "The presets, in the form that the project file stores.").required()],
+    args: &[ArgDef::new("presets", ArgKind::Json, "List of {\"name\", \"activeLayer\" (layer number, -2 for none), \"flipBoard\" (true or false), \"layers\" (layer numbers, F.Cu 0, B.Cu 2), \"renderLayers\" (visibility names such as tracks, vias, pads, zones)}, all required; unknown visibility names are dropped. [] removes all. Example: [{\"name\":\"Front\",\"activeLayer\":0,\"flipBoard\":false,\"layers\":[0],\"renderLayers\":[\"tracks\",\"pads\"]}].").required()],
     kicad_actions: &[],
     run: layer_presets_set,
 };
@@ -41,7 +42,8 @@ fn layer_presets_set(commit: &mut Commit, args: &Args) -> Result<(), CommandErro
     let refused = || CommandError::argument("presets", "is a list of objects with a name, an active layer, a flip, layers and render layers".to_string());
     let Some(Value::Array(items)) = args.opt_json("presets") else { return Err(refused()) };
     let mut presets: Vec<LayerPreset> = Vec::new();
-    for item in items {
+    for (row, item) in items.iter().enumerate() {
+        refuse_unknown(item, &["name", "activeLayer", "flipBoard", "layers", "renderLayers"], &format!("presets[{row}]"))?;
         let mut preset: LayerPreset = serde_json::from_value(item.clone()).map_err(|_| refused())?;
         preset.render_layers.retain(|name| render_layer_from_visibility_string(name).is_some());
         if !presets.iter().any(|existing| existing.name == preset.name) {

@@ -46,15 +46,15 @@ pub(super) const OUTSET: CommandDef = CommandDef {
                   the dialog's fields with its first values.",
     args: &[
         ArgDef::new("ids", ArgKind::Ids, "The pads and graphic shapes.").required(),
-        ArgDef::new("outset", ArgKind::Integer, "The outset distance in nanometres.").default("1000000"),
+        ArgDef::new("outset", ArgKind::Integer, "The distance from the item to the outset in nanometres, such as 1000000 (1 mm).").default("1000000"),
         ArgDef::new("round_corners", ArgKind::Bool, "Round the corners of the outsets.").default("true"),
-        ArgDef::new("use_source_layers", ArgKind::Bool, "Put each outset on the layer of its item.").default("true"),
+        ArgDef::new("use_source_layers", ArgKind::Bool, "Put a shape's outset on the shape's layer and a pad's on F.Cu; false puts all on `layer`.").default("true"),
         ArgDef::new("use_source_widths", ArgKind::Bool, "Give each outset the line width of its item, where it has one.")
             .default("true"),
-        ArgDef::new("layer", ArgKind::Text, "The layer of the outsets when they do not use the item's layer.")
+        ArgDef::new("layer", ArgKind::Text, "A layer name of the board, used when use_source_layers is false.")
             .default("\"Edge.Cuts\""),
-        ArgDef::new("width", ArgKind::Integer, "The line width in nanometres; without it, the Edge.Cuts line width of the board setup."),
-        ArgDef::new("grid_rounding", ArgKind::Integer, "Round rectangles outwards to this grid, in nanometres."),
+        ArgDef::new("width", ArgKind::Integer, "The line width of the outsets in nanometres. Omit to use the Edge.Cuts line width of the board setup. use_source_widths takes precedence for shapes."),
+        ArgDef::new("grid_rounding", ArgKind::Integer, "Round rectangular outsets outwards to a grid of this size in nanometres, positive. Omit for no rounding."),
         ArgDef::new("delete_source_items", ArgKind::Bool, "Delete each board item after its outset, while no item failed.")
             .default("false"),
     ],

@@ -2,7 +2,7 @@ use std::path::Path;
 
 use kelvin_engine::bitmap2component::image::SizeUnit;
 
-use super::{Format, Settings, Tab, scenes};
+use super::{Axis, Format, Settings, Tab, scenes};
 use crate::shell::State;
 
 fn opened() -> State {
@@ -59,3 +59,32 @@ fn the_settings_file_of_kicad_maps_to_the_controls_and_back_and_a_value_out_of_r
     assert_eq!((out_of_range.unit, out_of_range.layer, out_of_range.format), (SizeUnit::Mm, 0, Format::Symbol));
 }
 
+
+#[test]
+fn a_size_that_is_not_a_positive_number_blocks_the_export_and_reset_brings_the_loaded_values_back() {
+    let mut s = opened();
+    let loaded = s.image_converter.as_ref().unwrap().size_x.text.clone();
+    for bad in ["abc", "0", "-4"] {
+        s.image_converter.as_mut().unwrap().size_x.replace_text(bad);
+        s.image_converter_size_edited(Axis::X);
+        assert_eq!(s.image_converter.as_ref().unwrap().size_problem().as_deref(), Some("Enter an output width above 0."), "{bad}");
+    }
+    s.image_converter_threshold(80);
+    s.image_converter_negative();
+    s.image_converter_reset();
+    let panel = s.image_converter.as_ref().unwrap();
+    assert_eq!((panel.settings.threshold, panel.settings.negative), (50, false));
+    assert_eq!(panel.size_x.text, loaded);
+    assert!(panel.size_problem().is_none());
+}
+
+#[test]
+fn a_threshold_edit_on_the_original_picture_moves_the_preview_to_the_picture_that_it_changes() {
+    let mut s = opened();
+    s.image_converter_tab(Tab::Original);
+    s.image_converter_threshold(40);
+    assert_eq!(s.image_converter.as_ref().unwrap().tab, Tab::BlackWhite);
+    s.image_converter_tab(Tab::Greyscale);
+    s.image_converter_threshold(45);
+    assert_eq!(s.image_converter.as_ref().unwrap().tab, Tab::Greyscale, "a picture that the user chose stays");
+}

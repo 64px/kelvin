@@ -51,7 +51,8 @@ impl Checkpoints {
                     elapsed_ms: job.elapsed().as_millis() as u64,
                     changes: Arc::new(changes),
                 });
-                if job.publish(snapshot) {
+                if job.publish(snapshot.clone()) {
+                    job.keep_draft(board, &snapshot.changes, snapshot.routed);
                     self.clean = checked;
                 }
                 #[cfg(test)]
@@ -60,6 +61,7 @@ impl Checkpoints {
                 }
             }
         }
+        job.note_check(start.elapsed());
         self.last = job.elapsed();
         self.fills.timing.checkpoint_s += start.elapsed().as_secs_f64();
     }

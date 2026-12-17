@@ -34,6 +34,28 @@ fn two_parallel_tracks_at_the_minimum_gain_exactly_one_tenth_of_a_millimetre() {
 }
 
 #[test]
+fn a_diagonal_entry_does_not_split_the_track_inside_the_pad_before_the_thermal_gap() {
+    let (engine, file) = on_disk(
+        "dfm-inside",
+        r#"
+        (footprint "R" (layer "F.Cu") (at 100 100) (uuid "31876543-0000-4000-8000-000000000010")
+            (pad "1" smd rect (at 0 0) (size 0.95 0.8) (layers "F.Cu") (net "A") (uuid "31876543-0000-4000-8000-000000000011"))
+            (pad "2" smd rect (at 0 -1.65) (size 0.95 0.8) (layers "F.Cu") (net "B") (uuid "31876543-0000-4000-8000-000000000012")))
+        (segment (start 100 100)(end 102 102)(width 0.3)(layer "F.Cu")(net "A")(uuid "31876543-0000-4000-8000-000000000013"))
+        (segment (start 100 98.35)(end 98 98.35)(width 0.2)(layer "F.Cu")(net "B")(uuid "31876543-0000-4000-8000-000000000014"))"#,
+        "",
+        "{}",
+    );
+    let board = engine.design().pcb();
+    let BoardTrack::Track(track) = &board.tracks[0] else { panic!() };
+    let mut spec = Spec::read(board, &file, None, None, &BTreeSet::from([track.net]), None);
+    assert!(small_parts::narrow(board, track, &mut spec, &mut BTreeSet::new()).is_none());
+    let straight = Track { end: V2::new(102_000_000, 100_000_000), ..track.clone() };
+    let edit = small_parts::narrow(board, &straight, &mut spec, &mut BTreeSet::new()).unwrap();
+    assert_eq!(edit.tracks[0].end, V2::new(100_500_000, 100_000_000));
+}
+
+#[test]
 fn a_half_millimetre_entry_leaves_the_rest_of_the_wide_track_unchanged() {
     let part = |n, x, other| format!(r#"
         (footprint "R" (layer "F.Cu") (at {x} 100) (uuid "31876543-0000-4000-8000-0000000000{n}0")

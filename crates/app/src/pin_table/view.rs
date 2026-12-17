@@ -35,6 +35,11 @@ const WIDTHS: [Option<f32>; 13] = [
     Some(92.0),
 ];
 
+fn total_width(t: &PinTable) -> f32 {
+    let widths: f32 = WIDTHS.iter().map(|width| width.unwrap_or(120.0)).sum();
+    widths + MARK_W + if t.counted { COUNT_W } else { 0.0 } + 16.0
+}
+
 fn sized(e: El, column: usize) -> El {
     match WIDTHS[column] {
         Some(w) => e.w(w).shrink(),
@@ -75,15 +80,17 @@ fn cell_keys(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 fn cell(t: &PinTable, shown_row: usize, column: usize, c: &Colors) -> El {
     let spec = &COLUMNS[column];
     if t.cell == Some((shown_row, column)) {
-        let input = text_input(&t.edit, ty::FIGURE).color(c.ink)
+        let invalid = t.invalid == Some((shown_row, column));
+        let mut input = text_input(&t.edit, ty::FIGURE).color(if invalid { c.error } else { c.ink })
             .key(EDIT)
-            .label(spec.label)
+            .label(if invalid { format!("{}, invalid value", spec.label) } else { spec.label.to_owned() })
+            .invalid(invalid)
             .single_line()
             .px(space::ROW_PAD)
             .py(3.0)
             .radius(radius::TIP)
             .fill(c.well)
-            .border(1.0, c.accent)
+            .border(1.0, if invalid { c.error } else { c.accent })
             .caret(c.accent, c.accent_wash)
             .on_edit(|s: &mut State| &mut table(s).edit)
             .on_input_key(|s: &mut State, ev, tx| {
@@ -95,6 +102,10 @@ fn cell(t: &PinTable, shown_row: usize, column: usize, c: &Colors) -> El {
                 }
                 true
             });
+        if let Some((message, true)) = t.status.as_ref().filter(|_| invalid) {
+            let hint = if matches!(spec.kind, Kind::Length) { format!(" Type a number in {}, or add mm, mil or in.", t.length_unit()) } else { String::new() };
+            input = input.description(format!("{message}{hint}"));
+        }
         return sized(input, column);
     }
     let shown = t.row_text(shown_row, column);
@@ -115,6 +126,7 @@ fn cell(t: &PinTable, shown_row: usize, column: usize, c: &Colors) -> El {
         .cursor(if flips { Cursor::Pointer } else { Cursor::Text })
         .motion(motion::FAST)
         .focusable(active)
+        .focus_ring(1.5, -1.5, c.accent)
         .role("button")
         .label(if mixed { format!("{}: mixed values in {count} pins", spec.label) } else { format!("{}: {shown}", spec.label) })
         .on_press_tx(move |s: &mut State, tx| {
@@ -195,7 +207,8 @@ fn grid(t: &PinTable, c: &Colors) -> El {
         return col().grow(1.0).center().gap(4.0).child(text(title).font(ty::BODY_STRONG).color(c.ink)).child(text(hint).font(ty::LABEL).color(c.ink_muted));
     }
     let rows = col().key("pins-rows").growth(GrowthSpec::default()).virtual_rows(count, ROW_H, grid_key, grid_row);
-    col().grow(1.0).min_h(0.0).child(header(t, c)).child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(rows))
+    let content = col().w(total_width(t)).grow(1.0).min_h(0.0).child(header(t, c)).child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(rows));
+    col().key("pins-scroll").scroll_x().scroll_edge_fade(24.0).w_full().grow(1.0).min_h(0.0).child(content)
 }
 
 fn summary(t: &PinTable, c: &Colors) -> El {
@@ -234,10 +247,15 @@ fn filters(t: &PinTable, c: &Colors) -> El {
     let body = Checkbox::new(t.by_body).label("Current body style only").on_toggle(|s: &mut State| s.pin_table_filter(Filter::Body)).build(k).key("pins-filter-body");
     let picked = Checkbox::new(t.by_selection).label("Selected pins only").on_toggle(|s: &mut State| s.pin_table_filter(Filter::Selection)).build(k).key("pins-filter-selection");
     row()
+        .key("pins-filters")
         .h(44.0)
+        .w_full()
+        .min_w(0.0)
         .px(16.0)
         .gap(16.0)
         .items_center()
+        .scroll_x()
+        .scroll_edge_fade(24.0)
         .border_sides([0.0, 0.0, 0.5, 0.0], c.rule)
         .child(group)
         .child(selected)
@@ -264,10 +282,15 @@ fn transfer(t: &PinTable, c: &Colors) -> El {
         .key("pins-import-mode");
     let small = |label: &'static str, key: &'static str, press: fn(&mut State, &mut Tx)| Button::new(label).variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press_tx(press).build(k).key(key);
     row()
+        .key("pins-transfer")
         .h(48.0)
+        .w_full()
+        .min_w(0.0)
         .px(16.0)
         .gap(8.0)
         .items_center()
+        .scroll_x()
+        .scroll_edge_fade(24.0)
         .border_sides([0.0, 0.0, 0.5, 0.0], c.rule)
         .child(text("Export").font(ty::LABEL_STRONG).color(c.ink))
         .child(export)

@@ -76,9 +76,18 @@ impl Engine {
     }
 
     pub fn reread_parts_library(&mut self) {
+        self.reread_library(LIBRARY_NICKNAME);
+    }
+
+    pub fn library_has_unsaved_edits(&self, nickname: &str) -> bool {
+        let symbols = self.design.libraries.iter().enumerate().any(|(index, doc)| doc.nickname == nickname && self.modified.contains(&DocId::SymbolLib(index)));
+        symbols || self.design.library_footprints.iter().enumerate().any(|(index, doc)| doc.target.in_library && doc.target.nickname == nickname && self.modified.contains(&DocId::Footprint(index)))
+    }
+
+    pub fn reread_library(&mut self, nickname: &str) {
         self.design.library_manager.reload_tables();
-        self.design.library_manager.forget(LIBRARY_NICKNAME);
-        for doc in self.design.libraries.iter_mut().filter(|doc| doc.nickname == LIBRARY_NICKNAME) {
+        self.design.library_manager.forget(nickname);
+        for doc in self.design.libraries.iter_mut().filter(|doc| doc.nickname == nickname) {
             if let Ok(lib) = read_library(&doc.file) {
                 doc.lib = lib;
             }

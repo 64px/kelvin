@@ -1,8 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::kiid::Kiid;
+
 use super::commit::Picker;
 use super::design::DocId;
-use super::{Applied, Author, Draft, Engine, Entry, Named};
+use super::{Applied, Author, Draft, Engine, Named};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Checkpoint {
@@ -30,6 +32,33 @@ pub enum RunUndoError {
     NoCheckpoint(String),
 }
 
+#[derive(Debug)]
+pub(super) struct Entry {
+    pub label: String,
+    pub author: Author,
+    pub pickers: Vec<Picker>,
+    pub named: Named,
+    pub run: Option<u64>,
+    pub after: Vec<String>,
+    pub dirty: Dirty,
+}
+
+#[derive(Debug)]
+pub(super) struct Dirty {
+    pub restore: BTreeSet<Kiid>,
+    pub expect: Option<BTreeSet<Kiid>>,
+}
+
+impl Dirty {
+    pub(super) fn between(restore: BTreeSet<Kiid>, expect: BTreeSet<Kiid>) -> Dirty {
+        Dirty { restore, expect: Some(expect) }
+    }
+
+    pub(super) fn then(&mut self, next: Dirty) {
+        self.expect = if self.expect.as_ref() == Some(&next.restore) { next.expect } else { None };
+    }
+}
+
 fn who(entry: &Entry) -> String {
     match &entry.author {
         Author::Human => "the user".to_owned(),
@@ -54,13 +83,13 @@ impl Engine {
         self.agent_run
     }
 
-    pub(super) fn push_entry(&mut self, label: String, author: Author, pickers: Vec<Picker>, named: Named) {
+    pub(super) fn push_entry(&mut self, label: String, author: Author, pickers: Vec<Picker>, named: Named, dirty: Dirty) {
         let run = match author {
             Author::Agent { .. } => self.agent_run,
             Author::Human => None,
         };
         let after = std::mem::take(&mut self.pending_marks);
-        self.undo.push(Entry { label, author, pickers, named, run, after });
+        self.undo.push(Entry { label, author, pickers, named, run, after, dirty });
         self.redo.clear();
     }
 
@@ -155,12 +184,13 @@ impl Engine {
     pub(super) fn fold_undo_from(&mut self, from: usize, label: &str) {
         let mut folded = self.undo.drain(from..);
         let Some(first) = folded.next() else { return };
-        let Entry { author, mut pickers, mut named, run, after, .. } = first;
+        let Entry { author, mut pickers, mut named, run, after, mut dirty, .. } = first;
         for entry in folded {
             pickers.extend(entry.pickers);
             named.join(entry.named);
+            dirty.then(entry.dirty);
         }
-        self.undo.push(Entry { label: label.to_owned(), author, pickers, named, run, after });
+        self.undo.push(Entry { label: label.to_owned(), author, pickers, named, run, after, dirty });
     }
 
     pub fn merge_undo_since(&mut self, depth: usize, label: &str) {

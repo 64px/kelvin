@@ -1,6 +1,8 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
-use kelvin_engine::core::Engine;
+use kelvin_engine::ax::{CheckCoverage, Parity, library_line};
+use kelvin_engine::core::{DocId, Engine};
+use kelvin_engine::core::queries::items_reads;
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::geom::V2;
 use kelvin_engine::pcb::expr::item::ItemId;
@@ -11,6 +13,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use crate::error::Failure;
+use crate::facade::failed;
 use crate::policy::{Permission, Permissions};
 
 fn query(engine: &Engine, name: &str, args: Value) -> Result<Value, Failure> {
@@ -36,7 +39,7 @@ pub struct ItemFilter {
     r#box: Option<[i64; 4]>,
 }
 
-pub(crate) const SCHEMATIC_ONLY: &[&str] = &["symbol", "sheet", "junction", "no_connect", "bus_entry", "wire", "bus", "label", "global_label", "hierarchical_label", "netclass_flag"];
+pub(crate) const SCHEMATIC_ONLY: &[&str] = &["symbol", "power", "pin", "sheet", "junction", "no_connect", "bus_entry", "wire", "bus", "label", "global_label", "hierarchical_label", "netclass_flag"];
 
 pub fn item_documents(engine: &Engine, filter: &ItemFilter) -> Result<Vec<(String, String)>, Failure> {
     let all: Vec<(String, String)> = documents(engine)?
@@ -66,8 +69,9 @@ pub fn document_of(engine: &Engine, id: &str) -> Permission {
 pub fn query_needs(engine: &Engine, name: &str, args: &Value) -> Result<Vec<Permission>, Failure> {
     Ok(match name {
         "items" => {
-            let filter = ItemFilter { document: args["document"].as_str().map(str::to_owned), kind: args["kind"].as_str().map(str::to_owned), r#box: None };
-            item_documents(engine, &filter)?.iter().map(|(_, kind)| reading(kind)).collect()
+            let mut docs = items_reads(engine.design(), args);
+            docs.sort_by_key(|doc| matches!(doc, DocId::Screen(_)));
+            docs.into_iter().map(|doc| reading(if matches!(doc, DocId::Screen(_)) { "schematic" } else { "board" })).collect()
         }
         "item" | "item.properties" | "variant.item" => vec![document_of(engine, args["id"].as_str().unwrap_or_default())],
         _ => Vec::new(),
@@ -174,16 +178,27 @@ pub fn matches(pattern: &str, text: &str) -> bool {
 
 pub fn parts(engine: &Engine, kind: PartKind, refs: Option<&[String]>) -> Result<Vec<Value>, Failure> {
     let mut listed = query(engine, "components", json!({}))?;
-    let list = take_list(&mut listed, if kind == PartKind::Footprint { "footprints" } else { "symbols" });
+    let mut list = take_list(&mut listed, if kind == PartKind::Footprint { "footprints" } else { "symbols" });
+    mark_shared(engine, kind, &mut list);
     let Some(refs) = refs else { return Ok(list) };
     let reference = |part: &Value| part["reference"].as_str().unwrap_or_default().to_string();
     let mut chosen = vec![false; list.len()];
-    for pattern in refs {
+    for given in refs {
+        let pattern = unscoped(kind, given)?;
         let mut hit = false;
         for (index, part) in list.iter().enumerate() {
             if matches(pattern, &reference(part)) {
                 chosen[index] = true;
                 hit = true;
+            }
+        }
+        if !hit && is_identity(pattern) {
+            let uuid = engine.ax().id_named(pattern).map_err(|error| failed(&format!("kelvin.{}s", kind.name()), error))?.to_string();
+            for (index, part) in list.iter().enumerate() {
+                if part["id"].as_str() == Some(uuid.as_str()) {
+                    chosen[index] = true;
+                    hit = true;
+                }
             }
         }
         if !hit && !pattern.contains(['*', '?']) {
@@ -193,10 +208,56 @@ pub fn parts(engine: &Engine, kind: PartKind, refs: Option<&[String]>) -> Result
                 true => format!("kelvin.{}s() lists them", kind.name()),
                 false => format!("similar references: {}", near.join(", ")),
             };
-            return Err(Failure::new(&format!("no {} has this reference", kind.name()), pattern.clone(), format!("the design has {} {}s", list.len(), kind.name()), hint));
+            return Err(Failure::new(&format!("no {} has this reference", kind.name()), pattern, format!("the design has {} {}s", list.len(), kind.name()), hint));
         }
     }
     Ok(list.into_iter().zip(chosen).filter_map(|(part, chosen)| chosen.then_some(part)).collect())
+}
+
+fn unscoped(kind: PartKind, pattern: &str) -> Result<&str, Failure> {
+    let (own, other) = match kind {
+        PartKind::Footprint => ("pcb:", "sch:"),
+        PartKind::Symbol => ("sch:", "pcb:"),
+    };
+    if pattern.starts_with(other) {
+        return Err(Failure::new("bad arguments", pattern, format!("{other} names the other editor, and kelvin.{}s reads {own} items", kind.name()), format!("write {own}REF, or call the read of the other editor")));
+    }
+    Ok(pattern.strip_prefix(own).unwrap_or(pattern))
+}
+
+fn is_identity(text: &str) -> bool {
+    let handle = text.strip_prefix('#').is_some_and(|digits| !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_hexdigit()));
+    handle || text.starts_with("id:") || text.len() == 36 && Kiid::parse(text).is_some()
+}
+
+fn mark_shared(engine: &Engine, kind: PartKind, list: &mut [Value]) {
+    let ax = engine.ax();
+    let names = ax.names();
+    let shared: Vec<bool> = list
+        .iter()
+        .map(|part| {
+            let reference = part["reference"].as_str().unwrap_or_default();
+            match kind {
+                PartKind::Footprint => names.is_duplicate(reference),
+                PartKind::Symbol => names.is_doubled_symbol(reference),
+            }
+        })
+        .collect();
+    if !shared.contains(&true) {
+        return;
+    }
+    let sheets: HashMap<String, &str> = match (&engine.design().board, kind) {
+        (Some((_, board)), PartKind::Footprint) => board.footprints.iter().map(|footprint| (footprint.uuid.to_string(), footprint.sheetname.as_str())).collect(),
+        _ => HashMap::new(),
+    };
+    for (part, shared) in list.iter_mut().zip(shared) {
+        let id = part["id"].as_str().unwrap_or_default();
+        let selector = if shared { json!(format!("id:{id}")) } else { Value::Null };
+        if kind == PartKind::Footprint {
+            part["sheet_name"] = json!(sheets.get(id).copied().unwrap_or_default());
+        }
+        part["selector"] = selector;
+    }
 }
 
 pub fn properties(engine: &Engine, id: &str) -> Result<Value, Failure> {
@@ -235,6 +296,70 @@ pub fn zones_at(engine: &Engine, points: &[[i64; 2]]) -> Result<Value, Failure> 
         })
         .collect::<Result<Vec<_>, _>>()
         .map(Value::Array)
+}
+
+pub fn routing(engine: &Engine, samples: usize) -> Result<Value, Failure> {
+    let (_, board) = engine.design().board.as_ref().ok_or_else(|| Failure::new("no board", "kelvin.inspect", "no routing to inspect", "open a board first"))?;
+    #[derive(Default)]
+    struct Net {
+        length: f64,
+        vias: usize,
+        widths: Option<(i32, i32)>,
+    }
+    let mut nets = BTreeMap::<i32, Net>::new();
+    let mut layers = BTreeMap::<String, f64>::new();
+    let mut length = 0.0;
+    let (mut arcs, mut off_angle, mut short, mut vias) = (0, 0, 0, 0);
+    let mut examples = Vec::new();
+    let mm = |nm: f64| nm.round() / 1e6;
+    for item in &board.tracks {
+        match item {
+            BoardTrack::Via(via) => {
+                vias += 1;
+                nets.entry(via.net).or_default().vias += 1;
+            }
+            BoardTrack::Track(t) => {
+                let nm = kelvin_engine::pcb::drc::describe::track_length(t);
+                length += nm;
+                let net = nets.entry(t.net).or_default();
+                net.length += nm;
+                let (min, max) = net.widths.get_or_insert((t.width, t.width));
+                *min = (*min).min(t.width);
+                *max = (*max).max(t.width);
+                *layers.entry(t.layer.standard_name()).or_default() += nm;
+                if t.mid.is_some() {
+                    arcs += 1;
+                    continue;
+                }
+                let dx = t.start.x.abs_diff(t.end.x);
+                let dy = t.start.y.abs_diff(t.end.y);
+                let skew = dx != 0 && dy != 0 && dx != dy;
+                let stub = nm < f64::from(t.width);
+                off_angle += usize::from(skew);
+                short += usize::from(stub);
+                if (skew || stub) && examples.len() < samples {
+                    examples.push(json!({
+                        "id": t.uuid.to_string(), "net": board.net_name(t.net), "layer": t.layer.standard_name(),
+                        "at_mm": [mm(t.start.x.into()), mm(t.start.y.into())], "length_mm": mm(nm), "width_mm": mm(t.width.into()),
+                        "off_45": skew, "shorter_than_width": stub
+                    }));
+                }
+            }
+        }
+    }
+    for nm in layers.values_mut() {
+        *nm = mm(*nm);
+    }
+    let mut rows: Vec<_> = nets.into_iter().collect();
+    rows.sort_by(|a, b| b.1.length.total_cmp(&a.1.length));
+    let by_net: Vec<_> = rows.into_iter().map(|(code, net)| {
+        let range = net.widths.map(|(min, max)| [mm(min.into()), mm(max.into())]);
+        json!({"net":board.net_name(code), "length_mm":mm(net.length), "vias":net.vias, "width_mm":range})
+    }).collect();
+    Ok(json!({
+        "length_mm": mm(length), "layers_mm": layers, "vias": vias, "arcs": arcs, "off_45": off_angle,
+        "shorter_than_width": short, "examples": examples, "nets": by_net.len(), "by_net": by_net
+    }))
 }
 
 const CELL: i32 = 2_000_000;
@@ -302,7 +427,17 @@ pub fn report(engine: &Engine, check: Check, options: Value) -> Result<Value, Fa
     let mut report = if plain {
         engine.ax().listed_check(matches!(check, Check::Erc)).map_err(|error| Failure::new("query failed", name, error.cause, format!("kelvin.help({name:?}) lists the arguments")))?
     } else {
-        query(engine, name, options)?
+        let mut coverage = asked_coverage(engine, check, &options);
+        let mut listed = query(engine, name, options)?;
+        if let Some(complete) = listed["zone_fill"]["complete"].as_bool() {
+            coverage = coverage.refilled(complete);
+        }
+        listed["coverage"] = json!(coverage);
+        listed
+    };
+    let units_per_mm = match check {
+        Check::Drc => 1e6,
+        Check::Erc => 1e4,
     };
     let mut pages = take_list(&mut report, "pages").into_iter().map(|mut page| {
         take_list(&mut page, "markers")
@@ -310,7 +445,8 @@ pub fn report(engine: &Engine, check: Check, options: Value) -> Result<Value, Fa
             .map(|mut marker| {
                 let mut key = marker["key"].as_str().unwrap_or_default().split('|');
                 let rule = key.next().unwrap_or_default().to_string();
-                let at: Vec<f64> = key.take(2).filter_map(|part| part.parse::<i64>().ok()).map(|iu| iu as f64 / 1e4).collect();
+                let mut coordinate = || key.next()?.parse::<i64>().ok().map(|iu| iu as f64 / units_per_mm);
+                let at = coordinate().zip(coordinate());
                 let mut items = marker["items"].take();
                 if let (Check::Drc, Some(items)) = (check, items.as_array_mut()) {
                     items.iter_mut().for_each(|item| place(engine, item));
@@ -319,7 +455,7 @@ pub fn report(engine: &Engine, check: Check, options: Value) -> Result<Value, Fa
                 if let Some(n) = marker.get("n") {
                     violation["n"] = n.clone();
                 }
-                if let (Check::Erc, [x, y]) = (check, at.as_slice()) {
+                if let Some((x, y)) = at {
                     violation["at"] = json!([x, y]);
                 }
                 violation
@@ -328,14 +464,42 @@ pub fn report(engine: &Engine, check: Check, options: Value) -> Result<Value, Fa
     });
     let mut next = || pages.next().unwrap_or_default();
     let (violations, unconnected, parity) = (next(), next(), next());
-    Ok(json!({
+    let zone_fill = report["zone_fill"].take();
+    let mut reply = json!({
         "errors": report["errors"],
         "warnings": report["warnings"],
         "exclusions": report["exclusions"],
+        "coverage": report["coverage"].take(),
+        "library_checks": library_line(engine),
         "violations": violations,
         "unconnected": unconnected,
         "parity": parity,
-    }))
+    });
+    for key in ["errors_overflowed", "warnings_overflowed"] {
+        if report[key] == true {
+            reply[key] = json!(true);
+        }
+    }
+    if let Some(tests) = report["ignored"]["tests"].as_array().filter(|tests| !tests.is_empty()) {
+        reply["ignored_rules"] = Value::Array(tests.iter().map(|test| test["code"].clone()).collect());
+    }
+    if !zone_fill.is_null() {
+        reply["zone_fill"] = zone_fill;
+    }
+    Ok(reply)
+}
+
+fn asked_coverage(engine: &Engine, check: Check, options: &Value) -> CheckCoverage {
+    if matches!(check, Check::Erc) {
+        return CheckCoverage::erc();
+    }
+    let parity = match (options["parity"] == true, engine.design().schematic.is_some()) {
+        (true, true) => Parity::Compared,
+        (true, false) => Parity::ComparedToFile,
+        (false, true) => Parity::Skipped,
+        (false, false) => Parity::NoSchematic,
+    };
+    CheckCoverage::drc(parity, options["all_track_errors"] == true)
 }
 
 fn place(engine: &Engine, item: &mut Value) {
@@ -343,8 +507,28 @@ fn place(engine: &Engine, item: &mut Value) {
     let mm = |nm: i32| (f64::from(nm) / 1e3).round() / 1e3;
     let Some((_, board)) = engine.design().board.as_ref() else { return };
     let found = engine.board_item(&uuid);
-    if let Some(ItemId::Track(index)) = found {
-        if let Some(BoardTrack::Track(segment)) = board.tracks.get(index as usize) {
+    if let Some(id) = found {
+        if let Some(net) = id.net(board).filter(|n| *n > 0) {
+            item["net"] = json!(board.net_name(net));
+        }
+        let owner = match id {
+            ItemId::Footprint(index) => Some(index as usize),
+            _ => id.parent_footprint(),
+        };
+        if let Some(fp) = owner.and_then(|i| board.footprints.get(i)) {
+            item["reference"] = json!(fp.reference());
+            if let ItemId::Pad { pad, .. } = id {
+                item["pad"] = json!(fp.pads[pad as usize].number);
+            }
+            if matches!(id, ItemId::Footprint(_)) {
+                item["value"] = json!(fp.value());
+                item["layer"] = json!(fp.layer.standard_name());
+            }
+        }
+        if let ItemId::Track(index) = id
+            && let Some(BoardTrack::Track(segment)) = board.tracks.get(index as usize)
+        {
+            item["layer"] = json!(segment.layer.standard_name());
             item["from"] = json!([mm(segment.start.x), mm(segment.start.y)]);
             item["to"] = json!([mm(segment.end.x), mm(segment.end.y)]);
             item["width"] = json!(mm(segment.width));
@@ -367,6 +551,7 @@ pub fn rules(engine: &Engine) -> Result<Value, Failure> {
     use kelvin_engine::pcb::drc::code::DrcCode;
     use kelvin_engine::sch::connectivity::netclass::NetClasses;
 
+    let exact = |nm: i32| f64::from(nm) / 1_000_000.0;
     let design = engine.design();
     let board = design.board.as_ref().map(|(_, board)| &**board).ok_or_else(|| Failure::example("no board", "kelvin.rules", "the open design has no board", "open a design with a board, then ask again", "kelvin.summary()"))?;
     let project = engine.project.as_ref().map(|project| &project.file);
@@ -405,10 +590,10 @@ pub fn rules(engine: &Engine) -> Result<Value, Failure> {
         let fallback = kelvin_engine::pcb::netclass::NetClass::new(kelvin_engine::pcb::netclass::DEFAULT, true);
         class_rows.push(json!({
             "name": fallback.name(),
-            "track_mm": kelvin_engine::ax::mm(i64::from(fallback.track_width.get())),
-            "clearance_mm": kelvin_engine::ax::mm(i64::from(fallback.clearance.get())),
-            "via_mm": kelvin_engine::ax::mm(i64::from(fallback.via_diameter.get())),
-            "via_drill_mm": kelvin_engine::ax::mm(i64::from(fallback.via_drill.get())),
+            "track_mm": exact(fallback.track_width.get()),
+            "clearance_mm": exact(fallback.clearance.get()),
+            "via_mm": exact(fallback.via_diameter.get()),
+            "via_drill_mm": exact(fallback.via_drill.get()),
             "nets": net_counts.get(kelvin_engine::pcb::netclass::DEFAULT).copied().unwrap_or(0),
         }));
     }
@@ -416,12 +601,11 @@ pub fn rules(engine: &Engine) -> Result<Value, Failure> {
     let stackup: Vec<Value> = board_stackup(board)
         .items
         .iter()
-        .take(20)
         .map(|item| {
             let layer = if item.layer == kelvin_engine::pcb::layer::UNDEFINED_LAYER { item.type_name.clone() } else { board.layer_name(item.layer) };
             let kind = format!("{:?}", item.item_type).to_lowercase();
             let thickness: i32 = item.sublayers.iter().map(|sub| sub.thickness).sum();
-            json!({ "layer": layer, "type": kind, "thickness_mm": kelvin_engine::ax::mm(i64::from(thickness)) })
+            json!({ "layer": layer, "type": kind, "thickness_mm": exact(thickness) })
         })
         .collect();
     let custom = match &design.drc_rules {
@@ -439,14 +623,14 @@ pub fn rules(engine: &Engine) -> Result<Value, Failure> {
         .collect();
     changed.truncate(10);
     let mut card = json!({
-        "min_track_mm": kelvin_engine::ax::mm(i64::from(settings.track_min_width)),
-        "min_clearance_mm": kelvin_engine::ax::mm(i64::from(settings.min_clearance)),
-        "min_via_diameter_mm": kelvin_engine::ax::mm(i64::from(settings.vias_min_size)),
-        "min_via_drill_mm": kelvin_engine::ax::mm(i64::from(settings.min_through_drill)),
-        "min_annular_mm": kelvin_engine::ax::mm(i64::from(settings.vias_min_annular_width)),
-        "min_hole_to_hole_mm": kelvin_engine::ax::mm(i64::from(settings.hole_to_hole_min)),
-        "min_copper_edge_mm": kelvin_engine::ax::mm(i64::from(settings.copper_edge_clearance)),
-        "min_silk_clearance_mm": kelvin_engine::ax::mm(i64::from(settings.silk_clearance)),
+        "min_track_mm": exact(settings.track_min_width),
+        "min_clearance_mm": exact(settings.min_clearance),
+        "min_via_diameter_mm": exact(settings.vias_min_size),
+        "min_via_drill_mm": exact(settings.min_through_drill),
+        "min_annular_mm": exact(settings.vias_min_annular_width),
+        "min_hole_to_hole_mm": exact(settings.hole_to_hole_min),
+        "min_copper_edge_mm": exact(settings.copper_edge_clearance),
+        "min_silk_clearance_mm": exact(settings.silk_clearance),
         "classes": &class_rows,
         "patterns": &patterns,
         "layers": board.copper_layer_count,
@@ -471,7 +655,25 @@ pub fn rules(engine: &Engine) -> Result<Value, Failure> {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::matches;
+
+    #[test]
+    fn a_script_check_says_what_it_did_not_compare() {
+        let mut engine = crate::tests::engine("coverage");
+        let ran = crate::tests::go(&mut engine, "return [kelvin.drc(), kelvin.drc({all_track_errors: true})].map((report) => report.coverage)", crate::Mode::Apply);
+        let said = |tracks: &str| json!({ "input": "live", "parity": "no_schematic", "tracks": tracks, "zones": "as_filled" });
+        assert_eq!(crate::tests::value(ran), json!([said("first_per_track"), said("all")]));
+    }
+
+    #[test]
+    fn a_script_check_with_refill_says_it_refilled_and_what_the_fill_covers() {
+        let mut engine = crate::tests::engine("refill-coverage");
+        let ran = crate::tests::go(&mut engine, "const report = kelvin.drc({refill: true}); return [report.coverage.zones, report.zone_fill, 'zone_fill' in kelvin.drc()]", crate::Mode::Apply);
+        let said = json!({ "refilled": true, "complete": true, "zones": 0, "filled": 0, "empty": [], "refused": [], "refill_converged": true, "footprint_zones_as_filled": 0 });
+        assert_eq!(crate::tests::value(ran), json!(["refilled", said, false]));
+    }
 
     #[test]
     fn globs_match_references() {
@@ -479,4 +681,40 @@ mod tests {
             assert_eq!(matches(pattern, reference), expected, "{pattern} {reference}");
         }
     }
+
+    #[test]
+    fn a_part_read_takes_board_selectors_and_handles_and_refuses_the_schematic_one() {
+        let board = crate::tests::BOARD.trim_end().strip_suffix(')').unwrap();
+        let second = r#"(footprint "R" (layer "F.Cu") (uuid "55555555-5555-4555-8555-555555555555") (at 120 110)
+            (property "Reference" "R1" (at 0 0 0) (layer "F.SilkS") (uuid "66666666-6666-4666-8666-666666666666") (effects (font (size 1 1)))))"#;
+        let file = crate::testing::scratch("selectors").join("t.kicad_pcb");
+        std::fs::write(&file, format!("{board}{second}\n)\n")).unwrap();
+        let engine = kelvin_engine::core::Engine::open(&file).unwrap();
+        let read = |name: &str| super::parts(&engine, super::PartKind::Footprint, Some(&[name.to_owned()]));
+        let selectors = |name: &str| read(name).unwrap().iter().map(|part| part["selector"].clone()).collect::<Vec<_>>();
+        let (first, other) = (json!("id:22222222-2222-2222-2222-222222222222"), json!("id:55555555-5555-4555-8555-555555555555"));
+        assert_eq!(selectors("pcb:R1"), [first, other.clone()]);
+        assert_eq!(selectors("id:55555555-5555-4555-8555-555555555555"), [other.clone()]);
+        assert_eq!(selectors("#555555"), [other]);
+        assert!(read("sch:R1").unwrap_err().to_string().contains("other editor"));
+    }
+
+    #[test]
+    fn rules_gives_a_stackup_thickness_to_the_nanometre() {
+        let source = std::path::PathBuf::from(std::env::var("KELVIN_REF").expect("KELVIN_REF is set")).join("kicad/demos/pic_programmer");
+        let dir = crate::testing::scratch("rules-stackup");
+        for entry in std::fs::read_dir(&source).unwrap().flatten().filter(|entry| entry.path().is_file()) {
+            std::fs::copy(entry.path(), dir.join(entry.file_name())).unwrap();
+        }
+        let mut engine = kelvin_engine::core::Engine::open(&dir.join("pic_programmer.kicad_pro")).unwrap();
+        let args = serde_json::json!({ "items": [{ "dielectric_id": 1, "sublayers": [{ "thickness": 1_510_049 }] }] });
+        engine.apply_batch(&[kelvin_engine::core::Call { command: "board_stackup.set".to_string(), args }]).unwrap();
+        let card = super::rules(&engine).unwrap();
+        let core = card["stackup"].as_array().unwrap().iter().find(|row| row["type"] == "dielectric").unwrap();
+        assert_eq!(core["thickness_mm"].as_f64(), Some(1.510_049));
+    }
 }
+
+#[cfg(test)]
+#[path = "reads_find_tests.rs"]
+mod find_tests;

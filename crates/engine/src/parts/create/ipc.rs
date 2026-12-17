@@ -14,7 +14,7 @@ pub struct Range {
 }
 
 #[derive(Deserialize)]
-#[serde(untagged)]
+#[serde(untagged, expecting = "a size in mm, or [min, max]")]
 enum RangeText {
     Exact(f64),
     Limits([f64; 2]),

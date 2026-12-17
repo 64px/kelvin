@@ -64,9 +64,15 @@ pub fn initialize_repository(path: &Path, log: &mut WxLog) -> Result<InitResult,
 }
 
 pub fn remove_vcs(project: &Path, remove_git_directory: bool) -> Result<(), String> {
-    let git_directory = project.join(".git");
-    if remove_git_directory && git_directory.is_dir() {
-        crate::fs_retry::remove_dir_all(&git_directory).map_err(|error| format!("{}: {error}", git_directory.display()))?;
+    if !remove_git_directory {
+        return Ok(());
     }
-    Ok(())
+    let git_directory = project.join(".git");
+    if !git_directory.symlink_metadata().is_ok_and(|meta| meta.is_dir()) {
+        return Err(format!(
+            "Nothing was deleted: {} is not a directory. A repository in a parent folder, or one that a .git file or link points to, is left alone.",
+            git_directory.display()
+        ));
+    }
+    crate::fs_retry::remove_dir_all(&git_directory).map_err(|error| format!("{}: {error}", git_directory.display()))
 }

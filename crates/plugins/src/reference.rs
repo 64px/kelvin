@@ -9,6 +9,7 @@ use crate::policy::{self, Operation};
 
 pub const TYPES: &str = include_str!("../kelvin.d.ts");
 const GROUPS_SHOWN: usize = 24;
+const CALLS: &str = " Calls: ";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Named {
@@ -76,6 +77,35 @@ pub fn groups() -> Value {
     })
 }
 
+pub(crate) fn spec_fields(name: &str) -> Option<String> {
+    (name == "kelvin.parts.create").then(kelvin_engine::parts::spec_help)
+}
+
+pub(crate) fn usage_hint(name: &str) -> String {
+    let Some(op) = policy::operation(name) else { return format!("kelvin.help({name:?}) lists the arguments") };
+    let mut fields = Vec::new();
+    let mut bytes = 0;
+    for def in op.args.iter().filter(|a| a.required).chain(op.args.iter().filter(|a| !a.required)) {
+        let arg = kelvin_engine::ax::argument_doc(name, def);
+        let field = format!("{}{}: {}", arg.name, if def.required { "" } else { "?" }, arg.kind);
+        bytes += field.len() + 2;
+        if bytes > 480 {
+            fields.push(format!("… see kelvin.help({name:?})"));
+            break;
+        }
+        fields.push(field);
+    }
+    let method = if op.command { "apply" } else { "query" };
+    let mut hint = format!("kelvin.{method}({name:?}, {{{}}})", fields.join(", "));
+    if let Some(guide) = kelvin_engine::ax::operation_guide(name)
+        && let Some(example) = guide.example.or(guide.call.as_deref())
+        && example.len() <= 180 && example != hint
+    {
+        hint.push_str(&format!(" Example: {example}"));
+    }
+    hint
+}
+
 pub fn usage(name: &str) -> Option<String> {
     policy::operation(name).map(|op| signature(op.name, op.args))
 }
@@ -84,6 +114,8 @@ pub(crate) fn kelvin_name(op: &str) -> &'static str {
     match op {
         "query" => "kelvin.query",
         "apply" => "kelvin.apply",
+        "try_labels" => "kelvin.tryLabels",
+        "try_copper" => "kelvin.tryCopper",
         "items" => "kelvin.items",
         "parts" => "kelvin.footprints",
         "pads" => "kelvin.pads",
@@ -114,7 +146,7 @@ pub(crate) fn kelvin_name(op: &str) -> &'static str {
         "export_render3d" => "kelvin.export.render3d",
         "panel_plan" => "kelvin.panel.plan",
         "panel_write" => "kelvin.panel.write",
-        "datasheet" => "kelvin.parts.datasheet",
+        "datasheet" => "kelvin.parts.specFromDatasheet",
         "datasheet_read" => "kelvin.datasheet",
         "part_import" => "kelvin.parts.import",
         "part_create" => "kelvin.parts.create",
@@ -131,65 +163,48 @@ pub(crate) fn kelvin_name(op: &str) -> &'static str {
     }
 }
 
-pub(crate) fn signature_of(name: &str) -> Option<String> {
-    if name.contains('.')
-        && let Some(doc) = docs().iter().find(|doc| doc.name == name)
-        && let Some(at) = doc.about.find("function ")
-        && let Some(open) = doc.about[at..].find('(')
-    {
-        let decl = &doc.about[at + open..];
-        let mut depth = 0i32;
-        for (index, ch) in decl.char_indices() {
-            match ch {
-                '(' | '{' | '[' => depth += 1,
-                ')' | '}' | ']' => {
-                    depth -= 1;
-                    if depth == 0 && ch == ')' {
-                        return Some(format!("{name}{}", &decl[..=index]));
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
-    let segment = name.rsplit('.').next()?;
-    if segment.is_empty() {
-        return None;
-    }
-    let mut lines = TYPES.lines().map(str::trim);
-    let declaration = loop {
-        let line = lines.next()?;
-        let opens = [format!("function {segment}("), format!("function {segment}<"), format!("{segment}("), format!("{segment}<")];
-        if opens.iter().any(|open| line.starts_with(open.as_str())) {
-            break line.to_string();
-        }
-        if line == format!("const {segment}: {{") {
-            break lines.find(|next| next.starts_with('('))?.to_string();
-        }
-    };
-    let open = declaration.find('(')?;
-    let mut depth = 0i32;
-    let mut close = None;
-    for (at, ch) in declaration.char_indices().skip_while(|(at, _)| *at < open) {
+pub(crate) fn doc_signature(doc: &Doc) -> Option<String> {
+    let segment = doc.name.rsplit('.').next()?;
+    let text = doc.about.split(CALLS).next()?;
+    let start = text.rfind(&format!("function {segment}("))
+        .or_else(|| text.rfind(&format!("function {segment}<")))
+        .or_else(|| text.rfind(&format!("{segment}(")))
+        .or_else(|| text.rfind(" ("))
+        .or_else(|| text.starts_with('(').then_some(0))?;
+    let declaration = &text[start..];
+    let parameters = &declaration[declaration.find('(')?..];
+    let mut depth = 0;
+    for (index, ch) in parameters.char_indices() {
         match ch {
-            '(' | '{' | '[' => depth += 1,
-            ')' | '}' | ']' => {
+            '(' => depth += 1,
+            ')' => {
                 depth -= 1;
-                if depth == 0 && ch == ')' {
-                    close = Some(at);
-                    break;
+                if depth == 0 {
+                    return Some(format!("{}{}", doc.name, &parameters[..=index]));
                 }
             }
             _ => {}
         }
     }
-    let close = close?;
-    Some(format!("{name}{}", &declaration[open..=close]))
+    None
+}
+
+pub(crate) fn signature_of(name: &str) -> Option<String> {
+    doc_signature(sdk_entry(&docs(), name)?)
 }
 
 pub fn sdk(name: &str) -> Option<Doc> {
+    sdk_entry(&docs(), name).cloned()
+}
+
+pub(crate) fn sdk_entry<'d>(docs: &'d [Doc], name: &str) -> Option<&'d Doc> {
+    if let Some(wanted) = name.strip_prefix("type:") {
+        return docs.iter().find(|doc| doc.name.starts_with(char::is_uppercase) && doc.name.eq_ignore_ascii_case(wanted.trim()));
+    }
     let wanted = name.strip_prefix("kelvin.").unwrap_or(name);
-    docs().into_iter().find(|doc| doc.name.strip_prefix("kelvin.").is_some_and(|own| own.eq_ignore_ascii_case(wanted)))
+    docs.iter().find(|doc| doc.name == name).or_else(|| {
+        docs.iter().find(|doc| doc.name.strip_prefix("kelvin.").is_some_and(|own| own.eq_ignore_ascii_case(wanted)))
+    })
 }
 
 pub fn docs() -> Vec<Doc> {
@@ -197,6 +212,7 @@ pub fn docs() -> Vec<Doc> {
     let mut scopes: Vec<Scope> = Vec::new();
     let mut interfaces: Vec<Interface> = Vec::new();
     let mut comment: Vec<&str> = Vec::new();
+    let mut declared: Vec<(String, &str)> = Vec::new();
     for line in TYPES.lines().map(str::trim) {
         if line.starts_with("/*") || line.starts_with('*') {
             comment.push(line.trim_start_matches("/**").trim_start_matches('*').trim_end_matches("*/").trim());
@@ -219,7 +235,8 @@ pub fn docs() -> Vec<Doc> {
             let held = interfaces.last_mut().expect("the interface was opened");
             held.body.extend(text.iter().copied().chain([line]));
             text.push(line);
-            held.members.push((name, text.join(" ")));
+            declared.push((held.name.to_string(), line));
+            held.members.push((name, line, text.join(" ")));
         } else if keyword == "namespace" {
             scopes.push(Scope::Names(name));
         } else if keyword == "interface" && line.ends_with('{') {
@@ -238,28 +255,106 @@ pub fn docs() -> Vec<Doc> {
             if let Some(held) = held.filter(|_| keyword == "const" && !scopes.is_empty()) {
                 let held = interfaces.remove(held);
                 text.extend(held.header);
-                for (member, about) in held.members {
+                for (member, declaration, about) in held.members {
+                    declared.push((format!("{group}.{member}"), declaration));
                     add(&mut docs, format!("{group}.{member}"), about);
                 }
             }
             text.push(line);
+            declared.push((group.clone(), line));
             add(&mut docs, group, text.join(" "));
         } else if matches!(scopes.last(), Some(Scope::Names(_))) && keyword != "export" {
             text.push(line);
-            add(&mut docs, path(&scopes, name), text.join(" "));
+            let member = path(&scopes, name);
+            declared.push((member.clone(), line));
+            add(&mut docs, member, text.join(" "));
         }
     }
     for held in interfaces {
         add(&mut docs, held.name.to_string(), held.body.join(" "));
     }
+    list_members(&mut docs);
+    name_returning_calls(&mut docs, &declared);
     docs
+}
+
+fn list_members(docs: &mut [Doc]) {
+    let lists: Vec<(usize, String)> = docs
+        .iter()
+        .enumerate()
+        .filter(|(_, space)| space.name.starts_with("kelvin.") && doc_signature(space).is_none())
+        .filter_map(|(at, space)| {
+            let prefix = format!("{}.", space.name);
+            let members: Vec<String> = docs.iter().filter(|doc| doc.name.starts_with(&prefix)).map(|doc| format!("{}: {}", doc.name, first_sentence(&doc.about))).collect();
+            (!members.is_empty()).then(|| (at, members.join(" ")))
+        })
+        .collect();
+    for (at, list) in lists {
+        docs[at].about.push_str(CALLS);
+        docs[at].about.push_str(&list);
+    }
+}
+
+fn name_returning_calls(docs: &mut [Doc], declared: &[(String, &str)]) {
+    for doc in docs.iter_mut().filter(|doc| doc.name.starts_with(char::is_uppercase)) {
+        let mut holders = vec![doc.name.as_str()];
+        let mut next = 0;
+        while let Some(&held) = holders.get(next) {
+            for (owner, line) in declared {
+                if owner.starts_with(char::is_uppercase) && !holders.contains(&owner.as_str()) && mentions(line, held) {
+                    holders.push(owner);
+                }
+            }
+            next += 1;
+        }
+        let mut calls: Vec<String> = Vec::new();
+        for (owner, line) in declared {
+            let call = format!("{owner}()");
+            if owner.starts_with("kelvin.") && !calls.contains(&call) && return_type(line).is_some_and(|kind| holders.iter().any(|held| mentions(kind, held))) {
+                calls.push(call);
+            }
+        }
+        if !calls.is_empty() {
+            doc.about = format!("Returned by {}. {}", calls.join(", "), doc.about);
+        }
+    }
+}
+
+fn return_type(declaration: &str) -> Option<&str> {
+    let parameters = &declaration[declaration.find('(')?..];
+    let mut depth = 0;
+    for (index, ch) in parameters.char_indices() {
+        match ch {
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return parameters[index + 1..].strip_prefix(':');
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+fn mentions(text: &str, name: &str) -> bool {
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    text.match_indices(name).any(|(at, _)| {
+        let after = &text[at + name.len()..];
+        !text[..at].ends_with(word) && !after.starts_with(word) && !after.starts_with("[\"")
+    })
+}
+
+fn first_sentence(text: &str) -> &str {
+    text.split_inclusive(". ").next().unwrap_or(text).trim()
 }
 
 struct Interface<'a> {
     name: &'a str,
     header: Vec<&'a str>,
     body: Vec<&'a str>,
-    members: Vec<(&'a str, String)>,
+    members: Vec<(&'a str, &'a str, String)>,
 }
 
 enum Scope<'a> {
@@ -344,8 +439,7 @@ pub fn search(query: &str, limit: usize) -> Vec<Hit> {
         .collect();
     api.sort_by(|a, b| b.0.cmp(&a.0));
     let operations = ranked(query).into_iter().map(|(score, op)| {
-        let first_sentence = op.description.split_inclusive(". ").next().unwrap_or(op.description).trim();
-        (score, Hit { kind: kind(&op), name: op.name.to_string(), text: format!("{} — {first_sentence}", signature(op.name, op.args)) })
+        (score, Hit { kind: kind(&op), name: op.name.to_string(), text: format!("{} — {}", signature(op.name, op.args), first_sentence(op.description)) })
     });
     api.truncate(limit.div_ceil(2));
     let mut hits: Vec<Hit> = api.into_iter().map(|(_, hit)| hit).collect();
@@ -373,13 +467,21 @@ mod tests {
         for line in object.lines().skip(1) {
             let indent = line.len() - line.trim_start().len();
             let (name, rest) = line.trim().split_once([':', ',']).unwrap_or((line.trim(), ""));
-            if name.starts_with('}') || name == "...units" {
+            if name == "...units" {
+                let units = prelude.split_once("const units = {").unwrap().1.split_once("};").unwrap().0;
+                for key in units.lines().filter_map(|line| line.trim().split_once(':').map(|(key, _)| key)) {
+                    wanted.push(format!("kelvin.{key}"));
+                }
                 group = None;
+            } else if name.starts_with('}') {
+                if indent <= 4 {
+                    group = None;
+                }
             } else if let (6, Some(group)) = (indent, group) {
                 wanted.push(format!("kelvin.{group}.{name}"));
             } else if indent == 4 {
                 wanted.push(format!("kelvin.{name}"));
-                group = rest.trim_end().ends_with("Object.freeze({").then_some(name);
+                group = rest.trim_end().ends_with("({").then_some(name);
                 if name == "blender" {
                     wanted.push("kelvin.blender.open".to_string());
                 }
@@ -398,7 +500,7 @@ mod tests {
         assert!(about("kelvin.parts").contains("undo does not remove them"));
         assert!(docs.iter().filter(|doc| doc.name.starts_with("kelvin.")).all(|doc| !doc.about.starts_with("kelvin.")), "a text that starts with its own name is cut to that name in a list");
         assert!(about("kelvin.panel.write").contains("write(options: KelvinPanelOptions)"));
-        assert!(about("kelvin.drc").contains("Runs the whole DRC") && about("kelvin.drc").contains("(options?: object): Report;"));
+        assert!(about("kelvin.drc").contains("Runs the whole DRC") && about("kelvin.drc").contains("(options?: { parity?: boolean; all_track_errors?: boolean;"));
         assert!(about("kelvin.commands").contains("Without words") && about("kelvin.commands").contains("holds all words"));
         assert!(about("Footprint").contains("reference: string;"));
         assert!(about("KelvinPanelOptions").contains("rows?: number"));
@@ -409,27 +511,75 @@ mod tests {
     }
 
     #[test]
+    fn a_namespace_row_names_its_calls_and_gains_no_signature() {
+        let docs = docs();
+        for (space, members) in [
+            ("kelvin.blender", &["open"][..]),
+            ("kelvin.export", &["fab", "ibom", "model", "layers", "render3d"]),
+            ("kelvin.panel", &["plan", "write"]),
+            ("kelvin.parts", &["search", "import", "specFromDatasheet", "create"]),
+            ("kelvin.sim", &["run"]),
+        ] {
+            let about = &sdk_entry(&docs, space).unwrap().about;
+            let listed: Vec<&str> = about.split(&format!(" {space}.")).skip(1).filter_map(|rest| rest.split_once(": ").map(|(name, _)| name)).filter(|name| name.chars().all(char::is_alphanumeric)).collect();
+            assert_eq!(listed, members, "{about}");
+            assert_eq!(signature_of(space), None, "{space}");
+        }
+        assert!(sdk_entry(&docs, "kelvin.blender").unwrap().about.contains("kelvin.blender.open: Writes a studio lighting and camera script beside a model"));
+        assert!(docs.iter().all(|doc| !doc.about.trim().is_empty()));
+    }
+
+    #[test]
+    fn a_type_row_names_the_calls_that_return_it() {
+        let docs = docs();
+        for (name, calls) in [
+            ("Footprint", "kelvin.footprints(), kelvin.footprint()"),
+            ("SchSymbol", "kelvin.symbols()"),
+            ("Item", "kelvin.items()"),
+            ("Net", "kelvin.nets()"),
+            ("Row", "kelvin.find(), kelvin.near()"),
+            ("Report", "kelvin.inspect(), kelvin.drc(), kelvin.erc()"),
+            ("Violation", "kelvin.inspect(), kelvin.drc(), kelvin.erc()"),
+            ("Diff", "kelvin.apply(), kelvin.tryCopper(), kelvin.tryLabels()"),
+            ("Polygon", "kelvin.board.outline()"),
+        ] {
+            let about = &sdk_entry(&docs, &format!("type:{name}")).unwrap().about;
+            assert!(about.starts_with(&format!("Returned by {calls}. ")), "{name}: {about}");
+        }
+        assert!(!sdk_entry(&docs, "type:KelvinPanelOptions").unwrap().about.contains("Returned by"));
+    }
+
+    #[test]
     fn every_call_a_recipe_names_exists() {
         let recipes = include_str!("../../engine/src/ax/recipes.tsv");
         let docs = docs();
-        let mut known: Vec<String> = docs.iter().map(|doc| doc.name.clone()).collect();
-        known.extend(kelvin_engine::ax::engine_docs().iter().map(|doc| doc.name.clone()));
-        known.extend(["do", "render", "search", "save", "undo", "open", "find", "query", "check", "summary", "edit", "kelvin", "kelvin.lib", "kelvin.board", "kelvin.measure", "kelvin.export", "kelvin.parts", "kelvin.panel", "kelvin.shape", "kelvin.blender", "kelvin.drc"].into_iter().map(str::to_owned));
+        let engine = kelvin_engine::ax::engine_docs();
+        let script: Vec<&str> = docs.iter().map(|doc| doc.name.as_str()).collect();
+        let runs = |name: &str, via: &[&str]| engine.iter().any(|doc| doc.name == name && via.contains(&doc.via));
+        let name_at = |text: &str| text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '.' || c == '_')).next().unwrap_or_default().trim_end_matches('.').to_owned();
         for line in recipes.lines() {
             let calls = line.split('\t').nth(2).unwrap_or_default();
-            if calls.starts_with("const ") {
-                let mut methods = calls.match_indices("kelvin.").peekable();
-                assert!(methods.peek().is_some(), "recipe has no Kelvin call in {line:?}");
-                for (at, _) in methods {
-                    let name = calls[at..].split('(').next().unwrap().trim();
-                    assert!(known.iter().any(|held| held == name), "recipe names {name:?} in {line:?}");
+            assert!(["do {", "render {", "kelvin sch sim "].iter().any(|start| calls.contains(start)), "no runnable call in {line:?}");
+            for (at, _) in calls.match_indices(" {") {
+                let word = calls[..at].rsplit([' ', '.']).next().unwrap_or_default();
+                let tool = calls[..at].rsplit(' ').next().unwrap_or_default();
+                if word.chars().next().is_some_and(|c| c.is_ascii_lowercase()) && (runs(tool, &["query"]) || ["check", "summary", "setup", "find", "save", "undo"].contains(&tool)) {
+                    panic!("{tool:?} is not a tool to call in {line:?}");
                 }
-                continue;
             }
-            for call in calls.split(';') {
-                let call = call.trim();
-                let name = call.split([' ', '{', '(']).next().unwrap_or_default();
-                assert!(known.iter().any(|held| held == name), "recipe names {call:?} in {line:?}");
+            for (at, _) in calls.match_indices("kelvin.") {
+                let name = name_at(&calls[at..]);
+                assert!(script.contains(&name.as_str()), "recipe names {name:?} in {line:?}");
+            }
+            for (mark, via) in [("kelvin.apply('", &["edit"][..]), ("kelvin.query('", &["query"][..]), ("command:\"", &["edit", "plan"][..])] {
+                for (at, _) in calls.match_indices(mark) {
+                    let name = name_at(&calls[at + mark.len()..]);
+                    assert!(runs(&name, via), "{mark}{name} does not run in {line:?}");
+                }
+            }
+            for (facade, op) in [("kelvin.sim.run", "sim.run"), ("kelvin.parts.search", "part.search"), ("kelvin.parts.import", "part.import")] {
+                let needs_all = crate::policy::level_for(&crate::policy::operation(op).expect(op), &serde_json::Value::Null) == crate::policy::Level::All;
+                assert!(!(needs_all && calls.contains(facade) && !line.contains("level all")), "{facade} needs level all: {line:?}");
             }
         }
         assert!(docs.iter().any(|doc| doc.name == "kelvin.lib.find" && doc.about.contains("function find(")), "the lib.find typed block");

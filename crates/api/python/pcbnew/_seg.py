@@ -1,6 +1,7 @@
 import math
 
 from ._geometry import EDA_ANGLE, VECTOR2I, VECTOR2L, KiROUND
+from ._swig import _swig_int
 
 ECOORD_MAX = (1 << 63) - 1
 INT_MAX = (1 << 31) - 1
@@ -91,7 +92,7 @@ class SEG:
         elif len(arguments) in (2, 3):
             self._a, self._b = VECTOR2I(arguments[0].x, arguments[0].y), VECTOR2I(arguments[1].x, arguments[1].y)
             if len(arguments) == 3:
-                self._index = int(arguments[2])
+                self._index = _swig_int(arguments[2], "new_SEG", 3)
         else:
             raise TypeError("Wrong number or type of arguments for overloaded function 'new_SEG'.")
 
@@ -111,7 +112,8 @@ class SEG:
 
     @staticmethod
     def Square(a):
-        return int(a) * int(a)
+        a = _swig_int(a, "SEG_Square", 1)
+        return a * a
 
     def Index(self):
         return self._index

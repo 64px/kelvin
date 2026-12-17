@@ -9,7 +9,7 @@ use crate::pcb::track::BoardTrack;
 use super::super::names::pad_label;
 use super::parts::{Class, Parts, is_power_in, is_power_pin, pin_type};
 use super::rails::{Rail, Rails};
-use super::{DECOUPLING_REACH_MM, Evidence, POWER_TRACK_LENGTH_MM, POWER_TRACK_MM, Pass, RailRow, Raw, Severity, count, distance_mm, listed, round};
+use super::{Cause, DECOUPLING_REACH_MM, Evidence, POWER_TRACK_LENGTH_MM, POWER_TRACK_MM, Pass, RailRow, Raw, count, distance_mm, listed, round};
 
 #[derive(Debug, Clone)]
 pub(crate) struct DecouplingPair {
@@ -43,7 +43,7 @@ pub(super) fn power(board: &Board, rails: &Rails, parts: &Parts) -> (Pass, Vec<R
         if let [(f, p)] = on[..] {
             let footprint = &board.footprints[f];
             let net_name = name(net);
-            found.push(Raw::new(Severity::Advisory, footprint.pads[p].pos, vec![footprint.reference().to_owned()], vec![net_name.clone()], format!("{}, {}", pad_label(footprint, p), net_name), format!("{} reaches one pad only; a rail with one pad feeds nothing", net_name), format!("connect at least one more pad to {net_name}, or remove its only pad")));
+            found.push(Raw::new(Cause::RailWithOnePad, footprint.pads[p].pos, vec![footprint.reference().to_owned()], vec![net_name.clone()], format!("{}, {}", pad_label(footprint, p), net_name), format!("{} reaches one pad only; a rail with one pad feeds nothing", net_name), format!("connect at least one more pad to {net_name}, or remove its only pad")));
         }
     }
     let mut by_volts: BTreeMap<i64, Vec<i32>> = BTreeMap::new();
@@ -60,7 +60,7 @@ pub(super) fn power(board: &Board, rails: &Rails, parts: &Parts) -> (Pass, Vec<R
         if nets.len() > 1 && forms.len() < nets.len() {
             let (f, p) = pads[&nets[0]][0];
             found.push(Raw::new(
-                Severity::Advisory,
+                Cause::OneVoltageTwoNames,
                 board.footprints[f].pads[p].pos,
                 Vec::new(),
                 spelled.clone(),
@@ -90,7 +90,7 @@ pub(super) fn power(board: &Board, rails: &Rails, parts: &Parts) -> (Pass, Vec<R
         let net_name = name(net);
         let measured = round(f64::from(width) / 1e6, 3);
         let detail = format!("{} of {} over {POWER_TRACK_LENGTH_MM} mm long {} under {POWER_TRACK_MM} mm wide, narrowest {} mm; check the current they carry", count(many, "track"), net_name, if many == 1 { "is" } else { "are" }, measured);
-        found.push(Raw::new(Severity::Advisory, at, Vec::new(), vec![net_name.clone()], net_name.clone(), detail, format!("widen the {net_name} tracks to at least {POWER_TRACK_MM} mm")).sized(many as f64).with_evidence(Evidence { measured, limit: POWER_TRACK_MM, unit: "mm" }));
+        found.push(Raw::new(Cause::ThinPowerTrack, at, Vec::new(), vec![net_name.clone()], net_name.clone(), detail, format!("widen the {net_name} tracks to at least {POWER_TRACK_MM} mm")).sized(many as f64).with_evidence(Evidence { measured, limit: POWER_TRACK_MM, unit: "mm" }));
     }
     let rows = pads
         .iter()
@@ -170,7 +170,7 @@ fn check_decoupling(board: &Board, rails: &Rails, parts: &Parts, mut paired: imp
                 let at = footprint.pads[pins[0]].pos;
                 let names: Vec<String> = pins.iter().map(|&p| pad_label(footprint, p)).collect();
                 let detail = format!("no capacitor joins {rail} to ground anywhere on the board; {} has {} on it", footprint.reference(), count(pins.len(), "power pin"));
-                found.push(Raw::new(Severity::Warning, at, vec![footprint.reference().to_owned()], vec![rail.clone()], format!("{}, {}", listed(&names, 3), rail), detail, format!("add a capacitor from {rail} to ground near {}", footprint.reference())).sized(f64::MAX));
+                found.push(Raw::new(Cause::NoCapacitor, at, vec![footprint.reference().to_owned()], vec![rail.clone()], format!("{}, {}", listed(&names, 3), rail), detail, format!("add a capacitor from {rail} to ground near {}", footprint.reference())).sized(f64::MAX));
                 continue;
             };
             let mut far: Vec<(usize, f64, &Decoupler)> = Vec::new();
@@ -186,7 +186,7 @@ fn check_decoupling(board: &Board, rails: &Rails, parts: &Parts, mut paired: imp
                 let names: Vec<String> = far.iter().map(|(p, _, _)| pad_label(footprint, *p)).collect();
                 let pins_said = if far.len() == pins.len() { count(pins.len(), "power pin") } else { format!("{} of {} power pins", far.len(), pins.len()) };
                 let detail = format!("{pins_said} on {rail} {} no capacitor within {DECOUPLING_REACH_MM} mm; nearest is {} ({}) at {} mm", if far.len() == 1 { "has" } else { "have" }, cap.reference, cap.value, round(distance, 1));
-                found.push(Raw::new(Severity::Warning, footprint.pads[worst].pos, vec![footprint.reference().to_owned(), cap.reference.clone()], vec![rail.clone()], format!("{}, {}", listed(&names, 3), cap.reference), detail, format!("move {} within {DECOUPLING_REACH_MM} mm of {}", cap.reference, pad_label(footprint, worst))).sized(distance).with_evidence(Evidence { measured: round(distance, 3), limit: DECOUPLING_REACH_MM, unit: "mm" }));
+                found.push(Raw::new(Cause::FarCapacitor, footprint.pads[worst].pos, vec![footprint.reference().to_owned(), cap.reference.clone()], vec![rail.clone()], format!("{}, {}", listed(&names, 3), cap.reference), detail, format!("move {} within {DECOUPLING_REACH_MM} mm of {}", cap.reference, pad_label(footprint, worst))).sized(distance).with_evidence(Evidence { measured: round(distance, 3), limit: DECOUPLING_REACH_MM, unit: "mm" }));
             }
         }
     }

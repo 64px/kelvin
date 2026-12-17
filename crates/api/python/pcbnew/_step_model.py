@@ -1,6 +1,7 @@
 import math
 import os
 
+from . import _files
 from ._shape_engine import session
 from ._structs import UTILS_BOX3D
 
@@ -69,6 +70,7 @@ class UTILS_STEP_MODEL:
         self._loaded()
         if not all(math.isfinite(value) for value in [self._scale, *self._offset]):
             return False
+        _files.allow(output)
         answer = session().query("step.call", method="save", path=self._path, output=output, scale=self._scale, offset=self._offset)
         return answer["saved"]
 

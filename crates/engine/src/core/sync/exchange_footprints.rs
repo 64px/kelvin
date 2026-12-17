@@ -15,8 +15,6 @@ use super::super::pcb_item::BoardItem;
 use super::super::CommandError;
 use super::exchange::{ExchangeFlags, exchange_footprint, fix_up_pads_for_board, load_library_footprint};
 
-const RESET: &str = "Without it the value of the dialog: for Update the options that the library footprint overrides stay off, for Change they are on.";
-
 pub(in crate::core) const EXCHANGE_FOOTPRINTS: CommandDef = CommandDef {
     name: "board.exchange_footprints",
     effects: &[],
@@ -31,15 +29,15 @@ pub(in crate::core) const EXCHANGE_FOOTPRINTS: CommandDef = CommandDef {
     args: &[
         ArgDef::new("mode", ArgKind::Text, "Update loads the library footprint again; change loads another footprint.").values(&["update", "change"]).required(),
         ArgDef::new("match", ArgKind::Text, "Which footprints of the board to replace.").values(&["all", "selected", "reference", "value", "library_id"]).required(),
-        ArgDef::new("selection", ArgKind::Ids, "The footprints of the match selected."),
-        ArgDef::new("pattern", ArgKind::Text, "The wildcard pattern of the match reference or value, or the library id of the match library_id."),
-        ArgDef::new("footprint", ArgKind::Text, "The new library id, library:name, for mode change."),
+        ArgDef::new("selection", ArgKind::Ids, "The ids of the footprints to replace when match is selected; the other matches ignore it. Left out, selected replaces none."),
+        ArgDef::new("pattern", ArgKind::Text, "The wildcard pattern, such as R*, for match reference or value, or the library:name for match library_id. Left out, it is empty."),
+        ArgDef::new("footprint", ArgKind::Text, "The new library id, library:name. Required for mode change; omit it for update, which ignores it."),
         ArgDef::new("remove_extra_texts", ArgKind::Bool, "Remove text items and fields that the library footprint does not have. Without it they stay.").default("false"),
-        ArgDef::new("reset_text_layers", ArgKind::Bool, RESET),
-        ArgDef::new("reset_text_effects", ArgKind::Bool, RESET),
-        ArgDef::new("reset_text_positions", ArgKind::Bool, RESET),
-        ArgDef::new("reset_text_content", ArgKind::Bool, RESET),
-        ArgDef::new("reset_fabrication_attributes", ArgKind::Bool, RESET),
+        ArgDef::new("reset_text_layers", ArgKind::Bool, "Take the text layers from the library footprint. Left out, false for mode update and true for mode change."),
+        ArgDef::new("reset_text_effects", ArgKind::Bool, "Take the text sizes and styles from the library footprint. Left out, false for mode update and true for mode change."),
+        ArgDef::new("reset_text_positions", ArgKind::Bool, "Take the text positions from the library footprint. Left out, false for mode update and true for mode change."),
+        ArgDef::new("reset_text_content", ArgKind::Bool, "Take the text content from the library footprint. Left out, false for mode update and true for mode change."),
+        ArgDef::new("reset_fabrication_attributes", ArgKind::Bool, "Take the fabrication attributes from the library footprint. Left out, false for mode update and true for mode change."),
         ArgDef::new("reset_clearance_overrides", ArgKind::Bool, "The clearance overrides, mask and paste margins and zone connection come from the library. Without it true.").default("true"),
         ArgDef::new("reset_3d_models", ArgKind::Bool, "The 3D models come from the library. Without it true.").default("true"),
     ],

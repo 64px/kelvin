@@ -19,7 +19,7 @@ pub(in crate::core) const DESIGN_AUDIT: QueryDef = QueryDef {
                   are not looked for. Nothing changes.",
     args: &[
         ArgDef::new("check", ArgKind::Text, "What to audit.").required().values(&["rail_mismatch", "missing_3d"]),
-        ArgDef::new("net", ArgKind::Text, "The rail for rail_mismatch, such as VCC."),
+        ArgDef::new("net", ArgKind::Text, "The rail to compare, such as VCC. Required for rail_mismatch; missing_3d ignores it."),
     ],
     run: audit,
 };

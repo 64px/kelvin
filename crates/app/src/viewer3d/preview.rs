@@ -14,7 +14,7 @@ use kelvin_render::model3d::camera::TrackBall;
 use kelvin_render::model3d::spheres_gizmo::SpheresGizmo;
 use rune::{Drag, El, Phase, Tx, WheelEvent, effect};
 
-use super::{Built, WHEEL_ZOOM, appearance, build};
+use super::{Built, appearance, build, navigation::Navigation};
 use crate::shell::{HEADLESS_OPEN_AT, State};
 
 pub const PREVIEW_MARK: u32 = 0x6B34;
@@ -31,6 +31,7 @@ pub struct Preview3d {
     pub generation: u64,
     pub scale: f32,
     pub moving: bool,
+    navigation: Navigation,
     running: Option<Receiver<Result<Built, String>>>,
     cache: Option<((PathBuf, bool), Arc<Mutex<ModelCache>>)>,
 }
@@ -46,6 +47,7 @@ impl Default for Preview3d {
             generation: 0,
             scale: 1.0,
             moving: false,
+            navigation: Navigation::default(),
             running: None,
             cache: None,
         }
@@ -78,7 +80,10 @@ impl Preview3d {
         }
         let native = self.native(drag.x, drag.y);
         match drag.phase {
-            Phase::Down => self.moving = false,
+            Phase::Down => {
+                self.navigation.stop();
+                self.moving = false;
+            }
             Phase::Move => {
                 self.camera.drag(native);
                 self.moving = true;
@@ -92,17 +97,17 @@ impl Preview3d {
         if self.built.is_none() || self.camera.window_size[0] <= 0 {
             return false;
         }
-        let rotation = if e.dy != 0.0 { e.dy } else { e.dx };
-        self.camera.zoom(if rotation > 0.0 { WHEEL_ZOOM } else { 1.0 / WHEEL_ZOOM })
+        self.navigation.wheel(&mut self.camera, self.scale, e)
     }
 }
 
 pub fn slot() -> El {
-    effect(PREVIEW_MARK)
+    let slot = effect(PREVIEW_MARK)
         .key("footprint-3d")
         .w_full()
         .h_full()
-        .help("Drag to rotate")
+        .label("3D footprint preview")
+        .help("Drag to orbit. Pinch to zoom.")
         .on_drag(|s: &mut State, d: &mut Drag, tx: &mut Tx| {
             s.viewer3d.preview.drag(d);
             tx.live_only();
@@ -111,7 +116,35 @@ pub fn slot() -> El {
             let moved = s.viewer3d.preview.wheel(&e);
             tx.live_only();
             moved
-        })
+        });
+    if !cfg!(target_os = "macos") {
+        return slot;
+    }
+    slot.on_smart_magnify(|s: &mut State, _, _, _| {
+        let preview = &mut s.viewer3d.preview;
+        let Some(built) = &preview.built else { return false };
+        preview.navigation.stop();
+        preview.camera = fitted_camera(preview.camera.window_size, built);
+        true
+    }).on_magnify(|s: &mut State, e: rune::MagnifyEvent, tx: &mut Tx| {
+        let preview = &mut s.viewer3d.preview;
+        tx.live_only();
+        preview.built.is_some() && preview.camera.window_size[0] > 0 && preview.navigation.pinch(&mut preview.camera, preview.scale, e)
+    })
+}
+
+fn fitted_camera(window: [i32; 2], built: &Built) -> TrackBall {
+    let mut camera = TrackBall::new(2.0 * RANGE_SCALE_3D);
+    let (center, radius) = match kelvin_render::model3d::pbr::model_bounds(&built.adapter, &built.studio) {
+        Some((min, max)) => sphere(min, max),
+        None => sphere(built.adapter.board_bounding_box.min, built.adapter.board_bounding_box.max),
+    };
+    camera.set_cur_window_size(window);
+    camera.set_board_look_at_pos(center);
+    camera.rotate_x(TILT);
+    camera.rotate_z(TURN);
+    camera.zoom(fit_factor(window, radius));
+    camera
 }
 
 fn sphere(min: [f32; 3], max: [f32; 3]) -> ([f32; 3], f32) {
@@ -207,16 +240,8 @@ impl State {
         match result {
             Ok(mut built) => {
                 built.adapter.cfg = cfg;
-                let window = preview.camera.window_size;
-                preview.camera = TrackBall::new(2.0 * RANGE_SCALE_3D);
-                let (center, radius) = match kelvin_render::model3d::pbr::model_bounds(&built.adapter, &built.studio) {
-                    Some((min, max)) => sphere(min, max),
-                    None => sphere(built.adapter.board_bounding_box.min, built.adapter.board_bounding_box.max),
-                };
-                preview.camera.set_board_look_at_pos(center);
-                preview.camera.rotate_x(TILT);
-                preview.camera.rotate_z(TURN);
-                preview.camera.zoom(fit_factor(window, radius));
+                preview.navigation.stop();
+                preview.camera = fitted_camera(preview.camera.window_size, &built);
                 preview.generation += 1;
                 preview.built = Some(built);
             }

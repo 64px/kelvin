@@ -269,16 +269,17 @@ pub(super) fn readout(s: &State, strings: Vec<String>, origin: V2, end: V2, at: 
     let height = LINE_PITCH * strings.len() as f32 + 8.0;
     let pref = if super::tuning_tool(s) { [1, 1] } else { [if end.y < origin.y { -1 } else { 1 }, if end.x < origin.x { 1 } else { -1 }] };
     let viewport = super::canvas(s).viewport();
+    let floor = viewport[1] as f32 - crate::shell::frame::ABOVE_PALETTE;
     let place = |q: [i32; 2]| {
         let x = if q[0] < 0 { at[0] + TEXT_OFFSET } else { at[0] - TEXT_OFFSET - width };
         let y = if q[1] > 0 { at[1] - LINE_PITCH - height } else { at[1] + LINE_PITCH };
         [x, y]
     };
-    let fits = |p: [f32; 2]| p[0] >= 0.0 && p[1] >= 0.0 && p[0] + width <= viewport[0] as f32 && p[1] + height <= viewport[1] as f32;
+    let fits = |p: [f32; 2]| p[0] >= 0.0 && p[1] >= 0.0 && p[0] + width <= viewport[0] as f32 && p[1] + height <= floor;
     let candidates = [pref, [-pref[0], pref[1]], [pref[0], -pref[1]], [-pref[0], -pref[1]]];
     let mut p = candidates.into_iter().map(place).find(|&p| fits(p)).unwrap_or_else(|| place(pref));
     p[0] = p[0].clamp(0.0, (viewport[0] as f32 - width).max(0.0));
-    p[1] = p[1].clamp(0.0, (viewport[1] as f32 - height).max(0.0));
+    p[1] = p[1].clamp(0.0, (floor - height).max(0.0));
     surface(c)
         .key("measure-readout")
         .pin(Some(p[0]), Some(p[1]), None, None)

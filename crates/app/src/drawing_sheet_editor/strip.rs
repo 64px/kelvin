@@ -1,5 +1,5 @@
 // Port of KiCad 10.0.8 pagelayout_editor, the tool strip of the drawing sheet editor: KiCad's right toolbar (selection, Draw Lines, Draw Rectangles, Draw Text,
-// Place Bitmaps) above the page, with the hint of the running tool and the file of Place Bitmaps.
+// Place Bitmaps) with the hint of the running tool and the file of Place Bitmaps.
 
 use rune::{El, Icon, col, edit_access, row, text, text_input};
 
@@ -34,26 +34,30 @@ pub fn view(s: &State) -> El {
         .help_keys(s.keymap.caps(Action::ClearSelection))
         .on_press(|s: &mut State| tools::stop(s));
     let glyph_of = |action: Action| Some(Kind::of(action).map_or(&icons::LAYERS, glyph));
-    let buttons = view_strip::buttons(s, "ds-tool", ToolbarEditor::DrawingSheetEditor, &glyph_of, &|action| running.is_some_and(|kind| kind.action() == action), &|_| None);
+    let (mut buttons, hidden) = view_strip::buttons(s, "ds-tool", ToolbarEditor::DrawingSheetEditor, room(s) - BUTTON - 10.0, &glyph_of, &|action| running.is_some_and(|kind| kind.action() == action), &|_| None);
+    if !hidden.is_empty() {
+        const MORE: &str = "ds-tools-more";
+        let open = s.palette.menu.as_ref().is_some_and(|menu| menu.anchor == Some(MORE));
+        buttons.push(icon_button(c, MORE.into(), &icons::MORE, BUTTON, open)
+            .label("More tools").help("More tools")
+            .on_press(move |s: &mut State| crate::shell::palette::menu::toggle_flyout_after(s, MORE, &hidden, &[])));
+    }
     let tools_pill = pill(c).key("ds-tools").px(4.0).gap(2.0).child(select).children(buttons);
     let hint = tools::hint(s).map(|hint| text(hint).font(ty::LABEL).color(c.ink_muted));
-    let mut strip = col().key("ds-strip").gap(6.0).items_center().child(tools_pill).children(hint);
-    if tools::wants_image(s) {
-        strip = strip.child(image_field(s));
-    }
-    strip
+    let field = tools::wants_image(s).then(|| image_field(s));
+    col().key("ds-strip").gap(6.0).items_center().children(field).children(hint).child(tools_pill)
 }
 
-fn field_width(s: &State) -> f32 {
+fn room(s: &State) -> f32 {
     let [left, _, right, _] = super::insets(s);
-    let free = s.canvases[SHEET].viewport()[0] - 2.0 * (left.max(right) + f64::from(space::EDGE));
-    (free as f32).clamp(FIELD_MIN_W, FIELD_W)
+    let free = s.canvases[SHEET].viewport()[0] - left - right - 2.0 * f64::from(space::EDGE);
+    free as f32
 }
 
 fn image_field(s: &State) -> El {
     let c = &s.theme.c;
     let ed = s.ds.as_ref().expect("the editor is open");
-    let inner = field_width(s) - 2.0 * space::ROW_PAD;
+    let inner = room(s).clamp(FIELD_MIN_W, FIELD_W) - 2.0 * space::ROW_PAD;
     let input = text_input(&ed.tools.image_path, ty::FIGURE)
         .key("ds-image-path")
         .label("PNG file to place")

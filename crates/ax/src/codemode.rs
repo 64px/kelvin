@@ -1,8 +1,8 @@
 use std::path::{Path, PathBuf};
 
-use kelvin_engine::ax::{AxError, Doc, Fault, engine_docs};
+use kelvin_engine::ax::{AxError, Detail, Doc, Fault, engine_docs};
 use kelvin_engine::core::{Author, DocId, Engine};
-use kelvin_plugins::{Failure, Invocation, Level, Limits, Mode, Mount, Outcome, Plugin, Registry, Runner, Runtime, Script, scope_of};
+use kelvin_plugins::{Failure, Invocation, Level, Limits, Logs, Mode, Mount, Outcome, Plugin, Registry, Runner, Runtime, Script, scope_of};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
@@ -13,23 +13,16 @@ pub const TESTS_AT_ONCE: usize = 2;
 const SLOW: std::time::Duration = std::time::Duration::from_secs(1);
 
 pub const INSTRUCTIONS: &str = "Kelvin edits KiCad 10 designs: open, execute (one script per job: read, change, check, return a short answer), save.\n\
-In execute, kelvin.* calls are synchronous (no await). find kinds: part, symbol, pad, net, track, via, zone, shape. Names: R1, U3.14, +3V3, F.Cu. find, summary and drc take mm; apply and query nm or mm(1.27). Names in one apply are read before it runs: place in one, route in the next.\n\
+In execute, kelvin.* calls are synchronous (no await). find kinds: part, symbol, power, pad, hole, net, track, via, zone, shape (graphic), pin, wire, label, sheet, field, text. Names: R1, U3.14, +3V3, F.Cu. find, summary and drc take mm; apply and query nm or mm(1.27). Names in one apply are read before it runs: place in one, route in the next.\n\
 One call does each of these (search \"name\" shows the arguments); write no algorithm of your own:\n\
 - board.place_footprint {footprint, near:\"U7.3\" or at, reference, value, nets:{\"1\":\"SIG\"}, side}; board.route {from:\"R4.1\", to:\"U7.3\", net}; board.route_diff_pair {from:\"J1:2\", to:\"U1:30\", gap}; then zone.fill\n\
 - board.stitch_vias {net, spacing, offset}; board.exchange_footprints {mode:\"change\", match:\"reference\", pattern, footprint}\n\
 - schematic.annotate, wire.add, field.set; board.update_from_schematic; copy a channel: board.repeat_layout\n\
 - board-house package: kelvin.export.fab({house, folder}); check a change: kelvin.drc.local({parts:[\"Q2\"]})";
 
-pub const EXECUTE: &str = "Runs JavaScript on the open design; returns its result. \
-One script per task: read, apply, check (.drc.local), return a short answer. kelvin.* calls are synchronous. \
-API (`search` finds more): kelvin.find({kind, ref, value, net, layer, near, radius, box, fields}), .summary(of?), .drc.local({near | box | parts}), \
-.drc(), .erc(), .footprints(\"R*\"), .footprint(ref), .pads(refs), .symbols(), .layers(), .items({kind, box}), .properties(id), .board.outline(), .board.zonesAt(points), \
-.apply(calls, {preview}), .query(name, args), .commands(words), .help(name); mm, toMm; a failure throws {error, cause, hint}. \
-find, summary and drc take mm or \"87.63mm\" (toMm(x) for a read). apply and query take names (U1, U1.3, id:<uuid>) and lengths as whole nm, mm(1.27) or \"1.27mm\". Reads give nm and ids. A run is one undo step; a throw changes nothing. \
-Limits: 5 s of script, 120 s in all. Results over 6 KB have long lists cut.";
+pub const EXECUTE: &str = "Synchronous JS. Return a short result. kelvin.find, summary and drc take mm. kelvin.apply(calls) and kelvin.query(name,args) take references or ids and whole nm, mm(1.27) or \"1.27mm\". Use kelvin.help(name) for fields and units. One design undo step. Uncaught errors roll back edits. Limits: 5 s of script, 120 s in all. Lists over 6 KB may be cut.";
 
-pub const PLUGIN: &str = "Plugins: a folder with kelvin-plugin.toml and a JS or Python script. list; scaffold {id} writes a working plugin; test {id or dir, params} runs it on a copy and gives errors, the DRC change and a picture; run applies it (one undo step); reload. \
-Python plugins run with the user's permissions and are not sandboxed, also in test. A project plugin that is Python or asks for files, the network or programs runs only after the user trusts it in its panel or with `kelvin plugin trust DIR`.";
+pub const PLUGIN: &str = "list, scaffold {id}, test {id or dir, params} on a copy, run or reload. Python runs unsandboxed with your permissions even in tests. Trust project plugins using Python, files, network or programs in the app or with kelvin plugin trust DIR.";
 
 pub fn execute_schema() -> Value {
     json!({
@@ -61,10 +54,12 @@ pub fn plugin_schema() -> Value {
     })
 }
 
-const SYNONYMS: [(&str, &str); 17] = [
+const SYNONYMS: [(&str, &str); 19] = [
     ("board.place_footprint", "add put place part component capacitor resistor decoupling bypass flip bottom back side"),
     ("board.route", "route connect wire trace track pad to pad"),
     ("board.route_diff_pair", "route differential pair usb diff pair length match"),
+    ("board.fanout", "fanout power ground pad pads local via vias plane stub"),
+    ("kelvin.tryCopper", "try copper track via alternatives crossing"),
     ("board.stitch_vias", "stitching stitch via vias ground gnd ring perimeter edge fence plane"),
     ("board.exchange_footprints", "replace swap change update footprint library package"),
     ("zone.fill", "refill fill pour copper zones"),
@@ -81,10 +76,17 @@ const SYNONYMS: [(&str, &str); 17] = [
     ("kelvin.drc.local", "check drc region touched part new violations after a change"),
 ];
 
+pub fn external_docs() -> Vec<Doc> {
+    let mut docs = crate::cli::shell_docs();
+    docs.push(crate::cli::bounded::doc());
+    docs.extend(crate::ax::ipc_docs::docs());
+    docs
+}
+
 pub fn docs() -> Vec<Doc> {
     let mut docs = engine_docs();
     docs.extend(kelvin_plugins::reference::docs());
-    docs.extend(crate::cli::shell_docs());
+    docs.extend(external_docs());
     for (name, words) in SYNONYMS {
         if let Some(doc) = docs.iter_mut().find(|doc| doc.name == name) {
             doc.about.push_str(&format!("{} {words}.", crate::ax::KEYWORDS));
@@ -103,6 +105,9 @@ pub fn docs() -> Vec<Doc> {
 #[serde(deny_unknown_fields)]
 pub struct ExecuteArgs {
     pub code: String,
+    pub snapshot: Option<Value>,
+    #[serde(default)]
+    pub keep_build: bool,
     #[serde(default)]
     pub preview: bool,
 }
@@ -176,22 +181,50 @@ struct Failed<'a> {
     #[serde(skip_serializing_if = "str::is_empty")]
     hint: &'a str,
     changed: &'static str,
+    #[serde(flatten, skip_serializing_if = "Option::is_none")]
+    detail: Option<&'a Detail>,
     #[serde(skip_serializing_if = "<[String]>::is_empty")]
     logs: &'a [String],
+    #[serde(skip_serializing_if = "<[String]>::is_empty")]
+    warnings: &'a [String],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    warnings_dropped: Option<usize>,
 }
 
 pub fn failed(failure: &Failure, logs: &[String], out: Out) -> String {
-    let failed = Failed { error: &failure.error, target: &failure.target, cause: &failure.cause, hint: &failure.hint, changed: "nothing", logs };
+    said_of(failure, logs, &[], 0, out)
+}
+
+pub fn failed_run(failure: &Failure, logs: &Logs, out: Out) -> String {
+    said_of(failure, &logs.lines, &logs.warnings, logs.warnings_dropped, out)
+}
+
+fn said_of(failure: &Failure, logs: &[String], warnings: &[String], warnings_dropped: usize, out: Out) -> String {
+    let changed = match failure.detail.as_deref().map(|detail| detail.effects) {
+        Some(effects) if effects.exports == kelvin_engine::ax::Touch::Written => "export files written",
+        Some(effects) if effects != kelvin_engine::ax::Effects::UNTOUCHED => "inspect effects",
+        _ => "nothing",
+    };
+    let failed = Failed { error: &failure.error, target: &failure.target, cause: &failure.cause, hint: &failure.hint, changed, detail: failure.detail.as_deref(), logs, warnings, warnings_dropped: (warnings_dropped > 0).then_some(warnings_dropped) };
     out.text(&failed, &[])
 }
 
 pub fn answer(ran: &Outcome, preview: bool, since_start: Option<(usize, usize)>, out: Out) -> Result<String, String> {
     if let Err(failure) = &ran.result {
-        return Err(failed(failure, &ran.logs.lines, out));
+        return Err(failed_run(failure, &ran.logs, out));
     }
     let mut report = kelvin_plugins::reply(ran);
     let object = report.as_object_mut().expect("an outcome is an object");
     object.remove("ok");
+    if let Some(failure) = &ran.outputs.build_failure {
+        object.insert("build_failed".into(), json!(failure.reason));
+        if out.syntax == Syntax::Do && out.format == Format::Json
+            && let Some(spec) = &failure.spec
+            && spec.len() <= 256 * 1024
+        {
+            object.insert("build_spec_kept".into(), json!(spec));
+        }
+    }
     if out.format != Format::Json {
         object.remove("result_kept");
     }
@@ -320,10 +353,13 @@ pub fn agent_name() -> String {
 const REPORTING: std::time::Duration = std::time::Duration::from_secs(15);
 
 pub fn execute(plugins: &mut Plugins, engine: Option<&mut Engine>, args: Value, level: Level) -> Result<Reply, String> {
-    let (args, out): (ExecuteArgs, Out) = parse("execute", args)?;
+    let (args, mut out): (ExecuteArgs, Out) = parse("execute", args)?;
+    if args.keep_build { out.syntax = Syntax::Do; }
     let callable = callable(plugins.refresh(project_folder(engine.as_deref())));
     let engine = engine.ok_or_else(|| refused(out, AxError::new(Fault::NoDesign, None, "no design is open", "pass path in the same call: do {path: \"board.kicad_pro\", code}")))?;
     let mut script = Script::agent(args.code, level.permissions());
+    script.shell_docs = Some(external_docs);
+    if let Some(value) = args.snapshot { script.params = serde_json::json!({"snapshot":value}); }
     script.author = Author::Agent { name: agent_name() };
     script.callable = callable;
     script.external = true;
@@ -371,10 +407,10 @@ pub fn plugin(plugins: &mut Plugins, mut engine: Option<&mut Engine>, args: Valu
 #[cfg(test)]
 mod tests {
     use kelvin_engine::ax::search;
-    use kelvin_plugins::{Outcome, REPLY_RESULT_BYTES};
+    use kelvin_plugins::{Failure, Logs, Outcome, REPLY_RESULT_BYTES};
     use serde_json::{Value, json};
 
-    use super::{PluginArgs, answer, docs, scaffold};
+    use super::{PluginArgs, answer, docs, failed_run, scaffold};
     use crate::ax::{Format, Out, Syntax};
 
     #[test]
@@ -398,6 +434,34 @@ mod tests {
         assert!(reply["result"].to_string().len() <= REPLY_RESULT_BYTES, "{text}");
         assert_eq!((&reply["result_bytes"], &reply["result"]["count"]), (&json!(bytes), &json!(40_000)));
         assert!(reply.get("result_start").is_none() && reply.get("ok").is_none(), "{text}");
+    }
+
+    #[test]
+    fn a_nested_brief_result_keeps_its_canonical_object_and_answers_the_paths_the_reply_showed() {
+        use crate::do_keys::{Keys, Selection, take_kept};
+        let brief = json!({"$kelvin": "brief", "summary": {"drc": {"errors": 1}}, "details": {"drc": {"errors": 1, "rules": [{"rule": "clearance"}]}}});
+        let result = json!({"check": brief, "parts": [{"reference": "R1"}]});
+        let ran = Outcome { result: Ok(Some(result.clone())), logs: Default::default(), diff: Default::default(), revision: 0, parked: None, timing: Default::default(), outputs: Default::default(), reports: Vec::new() };
+        let text = answer(&ran, false, None, Out { format: Format::Json, syntax: Syntax::Mcp }).unwrap();
+        let mut reply: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!((&reply["result"]["check"], &reply["nested_briefs"]), (&json!({"drc": {"errors": 1}}), &json!(true)), "{text}");
+        let mut keys = Keys::default();
+        take_kept(&mut reply, &mut keys);
+        assert_eq!(keys.snapshot("r1").unwrap(), result);
+        for asked in ["/check/drc/rules", "/result/check/drc/rules", "/drc/rules"] {
+            let page = keys.read_kept("r1", 0, Some(&Selection::One(asked.to_owned()))).unwrap();
+            assert_eq!((&page["result"], &page["resolved"][asked]), (&json!([{"rule": "clearance"}]), &json!("/check/details/drc/rules")), "{asked}: {page}");
+        }
+        assert!(keys.read_kept("r1", 0, Some(&Selection::One("/check/summary/drc/rules".to_owned()))).is_err());
+    }
+
+    #[test]
+    fn a_failed_run_still_lists_its_warnings() {
+        let mut logs = Logs::default();
+        logs.warnings.push("careful".to_string());
+        let failure = Failure::new("the script threw", "script.js", "stop", "fix it");
+        let reply: Value = serde_json::from_str(&failed_run(&failure, &logs, Out { format: Format::Json, syntax: Syntax::Mcp })).unwrap();
+        assert_eq!(reply["warnings"], json!(["careful"]), "{reply}");
     }
 
     #[test]

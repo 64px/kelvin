@@ -1,6 +1,6 @@
 use super::*;
 
-fn project() -> PathBuf {
+pub(super) fn project() -> PathBuf {
     let board = copied("pic_programmer", "pic_programmer");
     let source = PathBuf::from(std::env::var("KELVIN_REF").expect("KELVIN_REF is set")).join("kicad/demos/pic_programmer");
     for sheet in ["pic_programmer.kicad_sch", "pic_sockets.kicad_sch"] {
@@ -9,7 +9,7 @@ fn project() -> PathBuf {
     board.with_extension("kicad_pro")
 }
 
-fn identities(erc: bool, saved: bool) -> CheckArgs {
+pub(super) fn identities(erc: bool, saved: bool) -> CheckArgs {
     CheckArgs { erc, identities: true, saved, ..CheckArgs::default() }
 }
 
@@ -102,6 +102,22 @@ fn every_override_that_changes_what_a_check_finds_is_a_change_of_rules() {
     assert!(!rules_changed(&engine, true).is_empty(), "schematic_formatting.set connection_grid_size");
 }
 
+#[test]
+fn the_rule_diff_names_every_changed_setting_with_its_old_and_new_value() {
+    let mut engine = Engine::open(&project()).unwrap();
+    let diff = |engine: &Engine| checked(engine, identities(false, true)).rule_diff;
+    let entry = |diff: &[serde_json::Value], path: &str| diff.iter().find(|change| change["path"] == path).map(|change| (change["before"].clone(), change["after"].clone()));
+    assert_eq!(diff(&engine), None);
+    let tented = engine.ax().board().unwrap().design.tent_vias_front;
+    edited(&mut engine, serde_json::json!([{ "command": "mask_paste.set", "args": { "tent_vias_front": !tented } }]));
+    let one = diff(&engine).expect("a described change");
+    assert_eq!(one, vec![serde_json::json!({ "path": "board_setup.tent_vias_front", "before": tented, "after": !tented })]);
+    edited(&mut engine, serde_json::json!([{ "command": "mask_paste.set", "args": { "solder_mask_to_copper_clearance": 0.01 } }]));
+    let two = diff(&engine).expect("a described change");
+    assert_eq!(entry(&two, "project.board.design_settings.rules.solder_mask_to_copper_clearance").map(|(_, after)| after), Some(serde_json::json!(0.01)), "{two:?}");
+    assert!(two.contains(&one[0]) && two.len() > one.len(), "a second change is not folded into the first: {two:?}");
+}
+
 fn facade_undo(engine: &mut Engine) {
     crate::ax::undo(engine, false, None, false).unwrap_or_else(|error| panic!("{}", error.cause));
 }
@@ -152,4 +168,27 @@ fn a_stopped_check_is_not_kept_as_the_last_report() {
     assert!(report.unread.is_some(), "a stopped check read as a result");
     assert!(engine.ax().last_check(Checked::Drc).is_none());
     assert_eq!(drc_status(&engine), None);
+}
+
+#[test]
+fn a_table_line_width_from_an_agent_is_not_stored_a_hundred_times_too_wide() {
+    let mut engine = Engine::open(&whole_project("pic_programmer")).unwrap();
+    let ids = |engine: &Engine| {
+        let tables = engine.design().schematic().screens.iter().flat_map(|loaded| loaded.screen.items.iter()).filter_map(|item| match item {
+            crate::sch::screen::SchItem::Table(table) => Some(table),
+            _ => None,
+        });
+        tables.map(|table| (table.cells[0].uuid.to_string(), table.border_stroke.width, table.separators_stroke.width)).collect::<Vec<_>>()
+    };
+    assert!(ids(&engine).is_empty());
+    let add = serde_json::json!({ "document": "pic_programmer.kicad_sch", "start": [0, 0], "end": [80_000_000, 12_000_000] });
+    engine.apply_batch(&[Call { command: "table.add".into(), args: add }]).unwrap();
+    let cell = ids(&engine)[0].0.clone();
+    for (border, separators) in [(serde_json::json!("0.1524mm"), serde_json::json!("10mil")), (serde_json::json!(152_400), serde_json::json!(254_000))] {
+        let args = serde_json::json!({ "ids": [cell], "external_border": true, "row_lines": true, "border_width": border, "separators_width": separators });
+        let calls = engine.ax().resolve(&[Call { command: "table.edit".into(), args }]).unwrap();
+        engine.apply_batch(&calls).unwrap();
+        assert_eq!((ids(&engine)[0].1, ids(&engine)[0].2), (1_524, 2_540), "{border} {separators}");
+        engine.undo().unwrap();
+    }
 }

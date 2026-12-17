@@ -1,5 +1,7 @@
 use crate::shell::chrome::Cut;
 use rune::{Align, Cursor, El, Side, col, el, icon, row, spacer, text, text_input};
+
+use super::format::starts_with_number;
 use rune_kit::glyphs;
 
 use super::form::{Access, Alert, Form, Row};
@@ -23,7 +25,14 @@ pub fn label(text_: &str, tip: &str, strong: bool, c: &Colors) -> El {
     if tip.is_empty() { e } else { e.help(tip.to_owned()) }
 }
 
+fn not_a_number(form: &Form, field: usize) -> bool {
+    form.panel.fields[field].access == Access::Input && !form.disabled[field] && !starts_with_number(form.text(field))
+}
+
 fn alert_edge(form: &Form, field: usize, c: &Colors) -> (f32, rune::Color) {
+    if not_a_number(form, field) {
+        return (1.5, c.error);
+    }
     match form.alerts[field] {
         Alert::None => (0.5, c.edge),
         Alert::Warning => (1.5, c.warning),
@@ -31,11 +40,39 @@ fn alert_edge(form: &Form, field: usize, c: &Colors) -> (f32, rune::Color) {
     }
 }
 
+fn state_words(form: &Form, field: usize) -> Option<&'static str> {
+    if not_a_number(form, field) {
+        return Some("Not a number");
+    }
+    match form.alerts[field] {
+        Alert::None => None,
+        Alert::Warning => Some("Check value"),
+        Alert::Error => Some("Not valid"),
+    }
+}
+
+fn state_note(form: &Form, field: usize, c: &Colors) -> Option<El> {
+    let words = state_words(form, field)?;
+    let (mark, color) = if not_a_number(form, field) || form.alerts[field] == Alert::Error {
+        (el().size(8.0, 8.0).radius(radius::FULL).fill(c.error), c.error)
+    } else {
+        (el().size(7.0, 7.0).radius(radius::MARK).fill(c.warning).rotate(std::f32::consts::FRAC_PI_4), c.warning)
+    };
+    Some(row().key(format!("field-state-{field}")).gap(crate::theme::step::S1H).items_center().min_w(0.0).shrink().child(mark).child(Cut::Tail.text(words.to_owned()).font(ty::LABEL).color(color).min_w(0.0).shrink()))
+}
+
+fn field_name(form: &Form, field: usize) -> String {
+    form.panel.fields[field].label.trim_end_matches(':').to_owned()
+}
+
 pub fn input(s: &State, form: &Form, field: usize) -> El {
     let c = &s.theme.c;
     text_input(&form.fields[field].edit, ty::FIGURE)
         .key(format!("field-{field}"))
-        .label(form.panel.fields[field].label.trim_end_matches(':').to_owned())
+        .label(match state_words(form, field) {
+            Some(words) => format!("{}, {}", field_name(form, field), words.to_lowercase()),
+            None => field_name(form, field),
+        })
         .single_line()
         .w(INPUT_W)
         .h(CONTROL_H)
@@ -53,13 +90,28 @@ pub fn input(s: &State, form: &Form, field: usize) -> El {
 
 pub fn output(s: &State, form: &Form, field: usize) -> El {
     let c = &s.theme.c;
-    row().w(if form.panel.fields[field].wide { WIDE_W } else { INPUT_W })
+    let value = form.text(field).to_owned();
+    let unit = form.unit_label(field);
+    let shown = if unit.is_empty() { value.clone() } else { format!("{value} {unit}") };
+    let cell = row().key(format!("result-{field}"))
+        .w(if form.panel.fields[field].wide { WIDE_W } else { INPUT_W })
         .h(CONTROL_H)
         .px(8.0)
         .items_center()
         .radius(radius::ROW)
         .border(if form.alerts[field] == Alert::None { 0.0 } else { 1.5 }, alert_edge(form, field, c).1)
-        .child(text(form.text(field).to_owned()).font(ty::FIGURE).color(c.ink).truncate().help_when_truncated(form.text(field).to_owned()))
+        .child(text(value.clone()).font(ty::FIGURE).color(c.ink).truncate().help_when_truncated(value.clone()));
+    if value.is_empty() {
+        return cell;
+    }
+    cell.role("button")
+        .label(format!("{}: {shown}. Press to copy", field_name(form, field)))
+        .help("Copy the result")
+        .cursor(Cursor::Pointer)
+        .hover(c.hover)
+        .press(c.pressed)
+        .motion(motion::FAST)
+        .on_press_tx(move |_: &mut State, tx| tx.copy(shown.clone()))
 }
 
 fn unit_cell(s: &State, calculator: &Calculator, form: &Form, field: usize) -> El {
@@ -139,6 +191,7 @@ pub fn field_row(s: &State, calculator: &Calculator, form: &Form, field: usize, 
         .child(value)
         .child(unit_cell(s, calculator, form, field))
         .children(picker.map(|title| pick_button(s, calculator, field, title)))
+        .children(state_note(form, field, c))
 }
 
 pub fn choice_row(s: &State, calculator: &Calculator, form: &Form, choice: usize) -> El {
@@ -203,7 +256,7 @@ pub fn copy_button(s: &State, label: &str, content: String) -> El {
     let c = &s.theme.c;
     row().key("button-copy")
         .h(space::ROW_H + 4.0)
-        .px(14.0)
+        .px(crate::theme::step::S3H)
         .center()
         .radius(radius::ROW)
         .fill(c.hover)
@@ -218,7 +271,7 @@ pub fn copy_button(s: &State, label: &str, content: String) -> El {
 
 pub fn rows(s: &State, calculator: &Calculator, form: &Form, list: &'static [Row]) -> El {
     let c = &s.theme.c;
-    let mut column = col().gap(2.0).w_full();
+    let mut column = col().gap(crate::theme::step::HALF).w_full();
     for item in list {
         column = column.child(match item {
             Row::Section(title) => section(title, c),
@@ -230,7 +283,7 @@ pub fn rows(s: &State, calculator: &Calculator, form: &Form, list: &'static [Row
             Row::Button { label, id } => row().child(button(s, label, *id)),
             Row::Note(note) => {
                 let message = note(form);
-                if message.is_empty() { el() } else { text(message).font(ty::LABEL).color(c.warning).wrap().py(6.0) }
+                if message.is_empty() { el() } else { text(message).font(ty::LABEL).color(c.warning).wrap().py(crate::theme::step::S1H) }
             }
             Row::Text(source) => col().gap(8.0).children(super::help::paragraphs(&source(form)).into_iter().map(|p| text(p).font(ty::LABEL).color(c.ink_muted).wrap())),
             Row::Help(source) => col().gap(8.0).children(super::help::paragraphs(&source()).into_iter().map(|p| text(p).font(ty::LABEL).color(c.ink_muted).wrap())),
@@ -260,7 +313,7 @@ pub fn menu(s: &State, calculator: &Calculator, form: &Form, open: Menu) -> El {
         let on = current == Some(index);
         row().key(format!("menu-{index}"))
             .h(space::ROW_H)
-            .px(10.0)
+            .px(crate::theme::step::S2H)
             .items_center()
             .radius(radius::ROW)
             .fill(if on { c.accent_wash } else { rune::Color::TRANSPARENT })

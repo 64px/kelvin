@@ -10,7 +10,7 @@ use super::args::{ArgDef, ArgKind, Args};
 use super::commands::CommandDef;
 use super::commit::Commit;
 use super::queries::QueryDef;
-use super::{CommandError, Engine};
+use super::{CommandError, Design, Engine};
 use crate::jobs::{RPT_SEVERITY_ERROR, RPT_SEVERITY_EXCLUSION, RPT_SEVERITY_WARNING};
 use crate::libeval::drc_rule::Severity;
 use crate::libeval::units::EdaUnits;
@@ -29,6 +29,8 @@ use crate::pcb::drc::engine::{DrcEngine, RulesError};
 use crate::pcb::drc::inspection::Inspector;
 use crate::pcb::drc::interactive_courtyard_clearance::interactive_courtyard_conflicts;
 use crate::pcb::layer::{F_CU, PcbLayerId};
+use crate::pcb::zone::Zone;
+use crate::pcb::zone_fill::{FillReport, refused_zone_warning};
 use crate::pcb::drc::job::{BoardSettings, DrcBoard, board_drawing_sheet, schematic_netlist};
 use crate::pcb::drc::marker_list::{DrcLists, DrcMarkers, drc_lists};
 use crate::pcb::drc::phase::phase;
@@ -41,6 +43,7 @@ use crate::pcb::export::{BoardFile, DateTime, Reporter};
 use crate::pcb::text_vars;
 use crate::project::drawing_sheet::DrawingSheet;
 use crate::progress_reporter::ProgressReporter;
+use crate::project::Project;
 use crate::project::project_file::ProjectFile;
 use crate::rc_tree::{MarkerNode, Page};
 use crate::sch::eeschema_helpers::{LoadedSchematic, same_file};
@@ -121,16 +124,17 @@ fn edit_checks(commit: &mut Commit, change: impl FnOnce(&mut CheckSettings)) -> 
     })
 }
 
-const SEVERITIES: ArgDef = ArgDef::new("severities", ArgKind::Texts, "The severity filter of the dialog: any of error, warning and exclusion.")
+const SEVERITIES: ArgDef = ArgDef::new("severities", ArgKind::Texts, "Which markers the result holds, a list from \"error\", \"warning\" and \"exclusion\" (excluded markers). Left out, [\"error\",\"warning\"]; [] selects none.")
     .default(r#"["error", "warning"]"#);
 const UNITS: ArgDef = ArgDef::new("units", ArgKind::Text, "The units of the item descriptions.").values(&["mm", "mils", "in"]).default(r#""mm""#);
 const ALL_TRACK_ERRORS: ArgDef = ArgDef::new("all_track_errors", ArgKind::Bool, "Report all errors of each track, not only the first.").default("false");
 const SHOW_ALL_ERRORS: ArgDef = ArgDef::new("show_all_errors", ArgKind::Bool, "Mark every pin of a net that no pin drives, not only the first (the option Show all errors of the ERC window).").default("false");
 const PARITY: ArgDef =
     ArgDef::new("parity", ArgKind::Bool, "Test the parity of the board with the open schematic, unsaved edits included; with no schematic open, with the schematic file beside the board.").default("false");
-const FORMAT: ArgDef = ArgDef::new("format", ArgKind::Text, "The report file format.").values(&["report", "json"]).default(r#""report""#);
+const REFILL: ArgDef = ArgDef::new("refill", ArgKind::Bool, "Refill every board zone on a scratch copy of the board before the check, so the check sees current fills; the open board, its revision and the files do not change. The result has zone_fill, the fill coverage. Fills with the open rules text and the saved project file's settings; slow on a large board.").default("false");
+const FORMAT: ArgDef = ArgDef::new("format", ArgKind::Text, "The format of the returned report text: report is KiCad's text report, json its JSON report. Left out, report.").values(&["report", "json"]).default(r#""report""#);
 const MARKER: ArgDef = ArgDef::new("marker", ArgKind::Text, "The key of the marker, as the markers query gives it.").required();
-const COMMENT: ArgDef = ArgDef::new("comment", ArgKind::Text, "The comment of the exclusion.").default(r#""""#);
+const COMMENT: ArgDef = ArgDef::new("comment", ArgKind::Text, "The comment stored with the exclusion. Left out, it is empty and replaces the comment of a marker that is already excluded.").default(r#""""#);
 const SEVERITY: ArgDef = ArgDef::new("severity", ArgKind::Text, "The new severity of the test.").required().values(&["error", "warning", "ignore"]);
 const DRC_CODE: ArgDef = ArgDef::new("code", ArgKind::Text, "The test, by its key in the report, such as clearance.").required();
 const ERC_CODE: ArgDef = ArgDef::new("code", ArgKind::Text, "The test, by its key in the report, such as pin_not_connected.").required();
@@ -146,7 +150,7 @@ pub(super) const DRC_MARKERS: QueryDef = QueryDef {
                   order of next and previous marker; a marker has its key for the exclusion commands, its text, its \
                   items, and the comment of its exclusion. Also the error, warning and exclusion counts of the \
                   badges, and the ignored tests.",
-    args: &[SEVERITIES, UNITS, ALL_TRACK_ERRORS, PARITY],
+    args: &[SEVERITIES, UNITS, ALL_TRACK_ERRORS, PARITY, REFILL],
     run: drc_markers,
 };
 
@@ -338,30 +342,50 @@ impl DrcInput {
     }
 
     fn sharing(engine: &Engine, board: Arc<Board>) -> Result<DrcInput, CommandError> {
-        let design = engine.design();
+        DrcInput::of(engine.design(), engine.project.as_ref(), board)
+    }
+
+    pub(super) fn of(design: &Design, project: Option<&Project>, board: Arc<Board>) -> Result<DrcInput, CommandError> {
         let Some((path, _)) = &design.board else {
             return Err(CommandError::Refused("the design has no board to check".to_string()));
         };
         Ok(DrcInput {
             path: path.clone(),
             board,
-            project: project_file(engine),
+            project: project.map(|project| project.file.clone()),
             rules: design.drc_rules.clone(),
             rules_file: design.drc_rules_file().map(|file| file.to_string_lossy().into_owned()).unwrap_or_default(),
             netlist: None,
         })
     }
 
+    pub(super) fn never_ignore(&mut self, codes: &[DrcCode]) {
+        let Some(project) = &mut self.project else { return };
+        let mut settings = CheckSettings::load(project);
+        for code in codes {
+            if let Some(severity) = settings.drc_severities.get_mut(code)
+                && *severity == Severity::Ignore
+            {
+                *severity = Severity::Warning;
+            }
+        }
+        settings.write(project);
+    }
+
     pub fn refill_zones(&mut self, progress: &ProgressReporter) -> Option<(Board, Vec<Kiid>)> {
+        self.refill_zones_reporting(progress).map(|report| ((*self.board).clone(), report.refused))
+    }
+
+    pub fn refill_zones_reporting(&mut self, progress: &ProgressReporter) -> Option<FillReport> {
         progress.advance_phase("Refilling all zones…");
         let board = Arc::make_mut(&mut self.board);
         let unfilled = board.clone();
-        let report = crate::pcb::zone_fill::fill_board_zones_with_progress(board, &self.path, progress, self.rules.as_deref(), &self.rules_file);
+        let report = crate::pcb::zone_fill::fill_board_zones_with_progress(board, &self.path, self.project.as_ref(), progress, self.rules.as_deref(), &self.rules_file);
         if progress.is_cancelled() {
             *board = unfilled;
             return None;
         }
-        Some((board.clone(), report.refused))
+        Some(report)
     }
 
     pub fn run<T>(self, mut options: RunOptions, progress: Option<&ProgressReporter>, use_run: impl FnOnce(&ReportContext, &DrcEngine, &[Violation], bool) -> T) -> Result<T, DrcRefused> {
@@ -672,19 +696,62 @@ fn drc_options(args: &Args) -> RunOptions {
     RunOptions { units, report_all_track_errors: args.bool("all_track_errors"), test_footprints: args.bool("parity") }
 }
 
-fn with_drc<T>(engine: &Engine, args: &Args, use_run: impl FnOnce(&ReportContext, &DrcEngine, &[Violation], bool) -> T) -> Result<T, CommandError> {
-    let progress = engine.interrupt();
+fn drc_input(engine: &Engine, args: &Args) -> Result<(DrcInput, RunOptions), CommandError> {
     let mut input = DrcInput::new(engine)?;
     let options = drc_options(args);
     if options.test_footprints && engine.design().schematic.is_some() {
         input.use_open_schematic(engine)?;
     }
+    Ok((input, options))
+}
+
+fn with_drc<T>(engine: &Engine, args: &Args, use_run: impl FnOnce(&ReportContext, &DrcEngine, &[Violation], bool) -> T) -> Result<T, CommandError> {
+    let progress = engine.interrupt();
+    let (input, options) = drc_input(engine, args)?;
     input.run(options, progress.as_deref(), use_run).map_err(|refused| CommandError::Refused(refused.to_string()))
+}
+
+fn zone_fill_json(filled: &Board, report: &FillReport) -> Value {
+    let fillable = |zone: &&Zone| !zone.is_rule_area;
+    let zones: Vec<&Zone> = filled.zones.iter().filter(fillable).collect();
+    let empty: Vec<String> = zones.iter().filter(|zone| zone.fills.values().all(|fill| fill.outlines.is_empty())).map(|zone| zone.uuid.to_string()).collect();
+    let footprint_zones = filled.footprints.iter().flat_map(|footprint| &footprint.zones).filter(fillable).count();
+    let complete = report.refill_converged && report.refused.is_empty();
+    let mut listed = json!({
+        "refilled": true,
+        "complete": complete,
+        "zones": zones.len(),
+        "filled": zones.len() - empty.len(),
+        "empty": empty,
+        "refused": report.refused.iter().map(Kiid::to_string).collect::<Vec<_>>(),
+        "refill_converged": report.refill_converged,
+        "footprint_zones_as_filled": footprint_zones,
+    });
+    if !complete {
+        let mut warnings: Vec<String> = report.refused.iter().map(|&zone| refused_zone_warning(zone)).collect();
+        if !report.refill_converged {
+            warnings.push("The zone refill did not converge: some fills may still be stale.".to_string());
+        }
+        listed["warnings"] = json!(warnings);
+    }
+    listed
 }
 
 fn drc_markers(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
     let severities = severity_bits(args)?;
-    with_drc(engine, args, |context, checker, violations, parity| drc_lists_json(&drc_lists(context, checker, violations, severities, parity)))
+    if !args.bool("refill") {
+        return with_drc(engine, args, |context, checker, violations, parity| drc_lists_json(&drc_lists(context, checker, violations, severities, parity)));
+    }
+    let progress = engine.interrupt();
+    let reporter = progress.clone().unwrap_or_else(|| Arc::new(ProgressReporter::new(0)));
+    let (mut input, options) = drc_input(engine, args)?;
+    let Some(report) = input.refill_zones_reporting(&reporter) else {
+        return Err(CommandError::Refused("the zone refill was stopped: no DRC ran".to_string()));
+    };
+    let zone_fill = zone_fill_json(&input.board, &report);
+    let mut listed = input.run(options, progress.as_deref(), |context, checker, violations, parity| drc_lists_json(&drc_lists(context, checker, violations, severities, parity))).map_err(|refused| CommandError::Refused(refused.to_string()))?;
+    listed["zone_fill"] = zone_fill;
+    Ok(listed)
 }
 
 pub(crate) fn drc_lists_json(lists: &DrcLists) -> Value {

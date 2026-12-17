@@ -365,7 +365,8 @@ These are not choices of Kelvin. KiCad orders some results by the heap addresses
 | PNS regression player (`xtask/src/pns/pns_log_file.rs`): the `net` field of a logged item | `qa/tools/pns/pns_log_file.cpp` `parseCommonPnsProps`; `pcbnew/router/pns_item.cpp` `ITEM::Format` | KiCad 10 writes `net NAME` and reads the field with `wxAtoi`, so each net of a log that 10.0.8 wrote becomes 0 in KiCad's own player and no logged item equals a routed item. The Kelvin player takes the name (also with spaces) first and the number as a fallback for old logs. | `cargo xtask pns-regressions`: `STRICT SUMMARY: 9/10` on the logs of `xtask/fixtures/pns/`; no file of the user and no output of Kelvin changes (a test tool). Decision of lane checks, 2026-11-23; the orchestrator may reverse it. |
 | Sheets of a file that Import Sheet or Draw Sheet from File brings in: the file names of its sub-sheets | `eeschema/sheet.cpp` `SCH_EDIT_FRAME::LoadSheetFromFile` (the loop over `loadedSheets` that makes names relative to `Prj().GetProjectPath()`) | KiCad writes the name of each first-level sub-sheet relative to the project folder, also when the sheet that holds it lies in another folder, where the name then points to a wrong file. Kelvin writes it relative to the folder of the screen that holds the sheet (the copy in the project folder for Draw Sheet from File, the current sheet's file for Import Sheet). The two are equal when that screen lies in the project folder. | engine tests `a_sheet_drawn_from_a_file_of_another_folder_takes_its_sub_sheets_from_there_with_a_relative_file_name_and_new_page_numbers` and `an_imported_sheet_with_sub_sheets_adds_the_sheet_and_loads_its_file_where_the_source_keeps_it` (`core/sch_import_tests.rs`). Lane schematic, 2026-11-24. |
 | Tuning path assembly from a via (`find_lines_from_via`): the order of the colliding segments and arcs | `pcbnew/router/pns_topology.cpp` `TOPOLOGY::findLinesFromVia` over `NODE::QueryColliding`, `pcbnew/router/pns_node.h` `NODE::OBSTACLES` (`std::set<OBSTACLE>`) | KiCad walks the obstacles in the order of the heap addresses of the items, which no file stores and which changes between runs. The order decides the orientation of the assembled line that holds an arc, and with it the arc re-polygonization of the via clip (`clipLineToVia`): `drc_skew` pattern `8dbb7323` has a start point 166 nm off and a saved skew of +13 nm in KiCad against -18 nm. Kelvin visits the arcs first, then the segments, each in item order. This order gives the saved result of the KiCad 10.0.8 GUI on `drc_skew` (3 of 3 patterns equal) and the same result as before on `jetson` (167 of 167), `vme-wren-qa` and `vme-wren-demo` (89 of 89 each) and the other oracle boards. | engine test `topology_assemble_tuning_path_from_a_fanout_via_starts_with_the_arc` (`router/tests/tuning_path.rs`); `cargo xtask generators-gui`. Lane checks, 2026-11-25. |
-| Two-finger trackpad scroll on the canvas (macOS only) | `common/view/wx_view_controls.cpp` `WX_VIEW_CONTROLS::onWheel`; `common/view/zoom_controller.cpp` | a scroll with point-precise deltas (a trackpad) pans the canvas and Cmd with the scroll zooms, when the scroll settings are the mouse ones (zoom modifier none); KiCad zooms on any wheel delta, so a two-finger scroll on a Mac zooms by a large step. A notched mouse wheel and the Trackpad preset of the Mouse page keep KiCad's behaviour; pinch zooms as in KiCad. Decision of the Mac install stage 1 (2026-12-01), for the orchestrator to keep or drop: the commit is separate. | `crates/app/src/canvas/wheel.rs` test `a_precise_scroll_pans_and_command_scroll_zooms_on_macos_while_a_notched_wheel_keeps_the_scroll_settings` (macOS only); scripted `--script` wheel and magnify events on `pic_programmer`, 2026-12-01 |
+| Canvas navigation in the Kelvin preset | `common/view/wx_view_controls.cpp` `WX_VIEW_CONTROLS::onWheel` and `common/view/zoom_controller.cpp` | On macOS, precise two-finger scroll pans and Command-scroll zooms under the default mouse bindings. Steady zoom uses 1.2× per wheel step at automatic speed, preserves fractional deltas and ignores acceleration. A change in gesture stops momentum. Native pinch keeps its own gain. The KiCad preset retains its wheel controller. This changes the viewport only. | `crates/app/src/canvas/wheel.rs`, `canvas/physics_tests.rs` and `shell/mouse_drag_tests.rs` cover modifiers, event grouping, reverse steps and anchoring. Editor UX decision, 17 December 2026. |
+| Trackpad gestures and framing in Kelvin | `3d-viewer/3d_canvas/eda_3d_canvas.cpp`, `common/gal/hidpi_gl_3D_canvas.cpp` and `common/view/wx_view_controls.cpp` | In 3D and footprint previews, precise scroll pans by fractional pixels. On Mac, Command-scroll zooms around the pointer at the board rate and Option-scroll orbits. A change of gesture drops momentum. A two-finger double tap fits the current editor, board or preview immediately. Opening and fitting the 3D board leave room for the palette. Mouse detents keep the 1.1× step in 3D. No design data changes. | `crates/app/src/viewer3d/navigation.rs`, `viewer3d/stage.rs`, `viewer3d/studio.rs` and `shell/mouse_drag_tests.rs`. Replayed on the Mac build on 17 December 2026. |
 
 The owner lanes complete this table (source lines, the name of each proof) in their ledger slice for this file.
 
@@ -1072,3 +1073,65 @@ The jobset editor now belongs to its project tab. A clean board can still have a
 - Test: `an_interrupted_restore_rolls_back_new_and_replaced_files_without_touching_old_scratch_names`, `a_restore_whose_rollback_fails_keeps_the_originals_and_names_their_folder`, `restore_and_rollback_refuse_a_link_to_an_unrelated_directory` and `restore_rejects_changes_to_the_snapshot_or_the_files_present_and_missing_at_offer_time`.
 - Outputs: successful restores copy the same snapshot bytes. Only scratch paths, retained backups and conflict handling differ.
 - Decided: 2026-12-12, orchestrator approval in BATCH at 23:50 UTC.
+
+### Unchanged setup pages keep their original data
+
+KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog controls on OK. That can drop a non-default class’s differential via gap, replace a custom finish or insert an implicit stackup. Kelvin leaves an unchanged page alone so a read followed by an identical write preserves those values. When a class keeps its name or changes only its capitalization, changing its patterns or other visible settings also preserves its hidden differential via gap and unrecognized project fields. See `common/dialogs/panel_setup_netclasses.cpp` and `pcbnew/board_stackup_manager/panel_board_stackup.cpp` and `panel_board_finish.cpp`.
+
+### ngspice init files in the current folder
+
+- Lane: simulator (release hardening, 2026-12-14).
+- Reason class: loses or corrupts work
+- KiCad source: `eeschema/sim/ngspice.cpp`, `NGSPICE::init_dll` (the `m_ngSpice_Init` call, about line 579)
+- KiCad does: calls `ngSpice_Init` in whatever folder is current. ngspice then runs `.spiceinit` (and on Windows `spice.rc`, `spinit` and `../share/ngspice/scripts/spinit`) from that folder.
+- Kelvin does: `refuse_working_folder_init` (`crates/engine/src/sim/simulator/ngspice.rs`) does not start the simulator when one of these files is in the current folder, unless that folder is the user's home. `candidate_folders` skips relative `PATH` entries.
+- Why: these files are command files that can run programs, so a downloaded project folder could run code when a simulation starts.
+- Test: `contract_an_init_file_in_the_working_folder_stops_the_simulator_unless_the_folder_is_home`, `contract_a_relative_path_entry_loads_no_library_from_the_working_folder`
+- Outputs: a run that starts gives the same numbers and files as before. A folder with one of these files gives an error and no output.
+
+### Interrupted Windows checkpoints release the history lock
+
+- Kelvin's long-running router can publish a checked draft while it continues to search. In the interrupted workflow, terminating the worker left the recovery offer visible but blocked access to the saved draft.
+- KiCad 10.0.8 uses a scoped file lock in `common/history_lock.cpp` and `include/lockfile.h`. Normal cleanup runs when the owner is destroyed. Forced process termination skips that cleanup.
+- Kelvin keeps its existing exclusive `.history/.repo.lock` marker open on Windows. Windows removes it when the last handle closes, including at process exit. A second writer cannot open or delete the active marker. A pre-existing marker still follows the existing stale-lock policy. Other platforms are unchanged.
+- This covers recovery of an interrupted agent job, which runs outside KiCad. Project files, snapshots and generated outputs are unchanged. The regression is `an_interrupted_checkpoint_releases_the_history_lock_on_process_exit`. The MCP workflow also kills a live route, refuses a generic save and loads the draft into memory without writing the board.
+
+## IPC clients
+
+### An open commit belongs to one connection
+
+- Lane: audit 2026-12-16, S-IPC-06
+- Reason class: loses or corrupts work
+- KiCad source: `common/api/api_handler_editor.cpp`, `handleBeginCommit`, `handleEndCommit`, `getCurrentCommit` and `pushCurrentCommit`.
+- KiCad does: keys `m_commits` and `m_activeClients` by client name only and keeps them when the client goes away. A second process with the same name is refused `BeginCommit`, but its edits join the first one's commit, and its `EndCommit` with the right id pushes or drops them.
+- Kelvin does: `commit_key` in `crates/api/src/editor.rs` is (connection, client name), and `drop_connection` discards the staged edits when the socket closes. Two connections with one name each hold a commit of their own.
+- Why: two programs, or a new run of a program that crashed, would otherwise share staged edits and apply or drop work that is not theirs. A commit left by a dead process would also block its client name until the editor closes.
+- Cost: a client that reconnects between `BeginCommit` and `EndCommit` loses its staged edits. They never reached the board, and its `EndCommit` answers `AS_BAD_REQUEST` ("does not has a commit in progress"), so the loss is reported.
+- Test: `a_commit_dies_with_its_connection` and `two_connections_with_one_name_do_not_share_a_commit` (`crates/api/src/tests.rs`).
+- Outputs: no file format, number or order differs. Only which staged edits an `EndCommit` applies differs.
+- Decided: approved on 2026-12-16 for Kelvin 0.2.0.
+
+### `GetKiCadBinaryPath("kicad-cli")` answers the `kelvin` program
+
+- Lane: audit 2026-12-16, S-IPC-08
+- Reason class: cannot exist outside KiCad's program
+- KiCad source: `common/api/api_handler_common.cpp`, `handleGetKiCadBinaryPath`, and `FindKicadFile` of `common/gestfich.cpp`.
+- KiCad does: looks for the named program beside its own, then under `$KICAD` and the system folders, and answers the bare name when it finds none.
+- Kelvin does: the same, with one added step. When no `kicad-cli` lies beside the running program and a `kelvin` program does, `beside_program` in `crates/api/src/common.rs` answers its path for `kicad-cli`, ahead of `$KICAD` and the system folders. `kelvin` takes the `kicad-cli` commands. No other name is redirected, and a path is added only for a file that exists.
+- Why: Kelvin has no program named `kicad-cli`, so a plugin got a name that does not run, or another installation's program.
+- Test: `kicad_cli_is_answered_with_the_kelvin_program_only_when_that_file_exists_and_no_kicad_cli_does` (`crates/api/src/tests/origin.rs`).
+- Outputs: files that a plugin exports through this path are Kelvin's. `GetVersion` and the message schemas are unchanged. `kelvin version` prints Kelvin's text, not KiCad's.
+- Decided: approved on 2026-12-16 for Kelvin 0.2.0.
+
+### The app keeps a recovery point before a client discards work
+
+- Lane: audit 2026-12-16, S-IPC-04
+- Reason class: loses or corrupts work
+- KiCad source: `pcbnew/api/api_handler_pcb.cpp`, `handleRevertDocument`, and `common/api/api_handler_common.cpp`, `handleSetTextVariables`.
+- KiCad does: `RevertDocument` drops the unsaved edits and the undo history with no prompt. `SetTextVariables` with `MMM_REPLACE` clears every text variable and saves the project.
+- Kelvin does: the same, with the same reply. In the app it first stores the unsaved design or the old project file in the store that autosave uses, keeps the replaced design or variables, and shows a notice with Restore. When that copy cannot be written, the request answers `AS_BAD_REQUEST` and changes nothing.
+- Why: a plugin would otherwise destroy the person's work with no way back.
+- Cost: a client gets an error where KiCad would proceed, only when the recovery copy fails. `kelvin api serve` is unchanged.
+- Tests: `restore_brings_back_what_a_client_s_revert_discarded_and_the_reply_is_unchanged` and `restore_brings_back_the_text_variables_that_a_client_replaced` (`crates/app/src/shell/api_host.rs`).
+- Outputs: no file format, number or order differs.
+- Decided: approved on 2026-12-16 for Kelvin 0.2.0.

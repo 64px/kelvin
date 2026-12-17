@@ -74,7 +74,7 @@ pub(super) const SELECT_POINT: QueryDef = QueryDef {
              footprint is larger than the view.",
         ),
         ArgDef::new("zone_fills", ArgKind::Bool, "Whether zone fills show, so that a click inside a fill hits the zone.").default("true"),
-        ArgDef::new("hidden_layers", ArgKind::Texts, "Layers that the view hides: their items are not selectable."),
+        ArgDef::new("hidden_layers", ArgKind::Texts, "Layer names treated as hidden, such as [\"B.Cu\"]: their items are not selectable. Omit to hide none."),
         ArgDef::new(
             "high_contrast",
             ArgKind::Bool,
@@ -82,8 +82,8 @@ pub(super) const SELECT_POINT: QueryDef = QueryDef {
         )
         .default("false"),
         ArgDef::new("on_drag", ArgKind::Bool, "The click starts a drag: locked items are left out.").default("false"),
-        ArgDef::new("filter", ArgKind::Json, FILTER_DOC),
-        ArgDef::new("entered_group", ArgKind::Id, ENTERED_DOC),
+        ArgDef::new("filter", ArgKind::Json, "An object of booleans that are all true by default: locked_items, footprints, text, tracks, vias, pads, graphics, zones, keepouts, dimensions, points, other_items; such as {\"zones\":false}. Omit to select every kind."),
+        ArgDef::new("entered_group", ArgKind::Id, "A group id to select inside: items outside it are left out and its members are returned in place of the group. Omit to select at the top level."),
     ],
     run: select_point,
 };

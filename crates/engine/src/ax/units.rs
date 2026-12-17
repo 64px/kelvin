@@ -17,46 +17,52 @@ pub const SCH_NM: i64 = 100;
 const LARGEST_MM: f64 = 10_000.0;
 const LARGEST_RADIUS_MM: f64 = 1_000.0;
 
-const LENGTH_WORDS: [&str; 23] = [
-    "error", "width", "thickness", "size", "clearance", "gap", "pitch", "radius", "margin", "expansion", "diameter", "drill", "length", "offset", "annular", "hole", "spacing", "grid", "dx", "dy", "distance", "height", "min",
+const LENGTH_WORDS: [&str; 30] = [
+    "error", "width", "thickness", "size", "clearance", "gap", "pitch", "radius", "margin", "expansion", "diameter", "drill", "length", "offset", "annular", "hole", "spacing", "grid", "dx", "dy", "distance", "height", "min", "skew", "tolerance", "amplitude", "depth", "setback", "outset", "cost",
 ];
 
 const COUNT_WORDS: [&str; 15] = ["percentage", "choice", "index", "steps", "count", "ratio", "precision", "units", "delay", "spokes", "level", "mode", "style", "exponent", "notation"];
-
-fn says_sch(text: &str, schematic: bool) -> bool {
-    text.contains("schematic unit") || (schematic && text.contains("internal unit"))
-}
-
-fn says_nm(text: &str, schematic: bool) -> bool {
-    text.contains("nanometre") || text.contains("nanometer") || text.contains(" nm") || (!schematic && text.contains("internal unit"))
-}
-
-fn enumerated(text: &str) -> bool {
-    let choices = text.split([',', ':', ';', '(']).filter(|part| {
-        let mut words = part.split_whitespace();
-        matches!((words.next(), words.next()), (Some(number), Some(word)) if number.parse::<i64>().is_ok() && word != "to" && word.chars().all(char::is_alphabetic))
-    });
-    choices.count() >= 2
-}
 
 fn length_named(name: &str) -> bool {
     let words: Vec<&str> = name.split('_').collect();
     words.iter().any(|word| LENGTH_WORDS.contains(word)) && !words.iter().any(|word| COUNT_WORDS.contains(word)) || matches!(name, "x" | "y")
 }
 
-pub fn measure(command_text: &str, arg: &ArgDef, schematic: bool) -> Measure {
-    let text = arg.description.to_lowercase();
-    let command = command_text.to_lowercase();
+fn stored_in_schematic_units(operation: &str, name: &str) -> bool {
+    matches!(
+        (operation, name),
+        ("table.edit", "border_width" | "separators_width")
+            | ("schematic.connection_at", "at" | "slop")
+            | ("schematic_formatting.set", "default_text_size" | "default_line_thickness" | "pin_symbol_size" | "connection_grid_size")
+    )
+}
+
+fn stored_in_millimetres(operation: &str, name: &str) -> bool {
+    matches!(
+        (operation, name),
+        ("board.set_page_settings" | "schematic.set_page_settings", "width" | "height")
+            | ("board.import_graphics" | "graphics.import" | "lib_graphics.import", "line_width")
+            | ("ds_item.add", "x" | "y" | "end_x" | "end_y")
+            | ("ds_item.move", "dx" | "dy")
+            | ("ds_item.set_point", "x" | "y")
+            | ("ds_settings.set", "value")
+    )
+}
+
+fn integer_length(operation: &str, name: &str) -> bool {
+    match (operation, name) {
+        ("footprint.candidates" | "items" | "library.items" | "library.search", "offset") => false,
+        ("board.set_pad_properties" | "footprint.set_pad_properties", "trapezoid_delta") | ("lib_symbol.create", "pin_text_position") | ("lib_pin.repeat", "step") => true,
+        _ => length_named(name),
+    }
+}
+
+pub fn measure(operation: &str, arg: &ArgDef) -> Measure {
     match arg.kind {
-        ArgKind::Json | ArgKind::Number if text.contains("in millimetres") && !arg.name.ends_with("_mm") => Measure::Mm,
-        ArgKind::Point | ArgKind::Points | ArgKind::Box | ArgKind::Anchor | ArgKind::Anchors => {
-            if says_sch(&text, schematic) || (!says_nm(&text, schematic) && says_sch(&command, schematic)) { Measure::Sch } else { Measure::Nm }
-        }
-        ArgKind::Integer if enumerated(&text) => Measure::Raw,
-        ArgKind::Integer | ArgKind::Length if says_sch(&text, schematic) => Measure::Sch,
-        ArgKind::Integer | ArgKind::Length if says_nm(&text, schematic) => Measure::Nm,
-        ArgKind::Integer | ArgKind::Length if length_named(arg.name) && says_sch(&command, schematic) => Measure::Sch,
-        ArgKind::Integer | ArgKind::Length if length_named(arg.name) && (command.contains("in nanometres") || command.contains("are in nanometres") || command.contains("lengths are in nanometres")) => Measure::Nm,
+        ArgKind::Json | ArgKind::Number if stored_in_millimetres(operation, arg.name) => Measure::Mm,
+        ArgKind::Integer | ArgKind::Length | ArgKind::Point | ArgKind::Points | ArgKind::Box | ArgKind::Anchor | ArgKind::Anchors if stored_in_schematic_units(operation, arg.name) => Measure::Sch,
+        ArgKind::Length | ArgKind::Point | ArgKind::Points | ArgKind::Box | ArgKind::Anchor | ArgKind::Anchors => Measure::Nm,
+        ArgKind::Integer if integer_length(operation, arg.name) => Measure::Nm,
         _ => Measure::Raw,
     }
 }
@@ -152,17 +158,63 @@ pub fn raw_integer(name: &str, value: &Value) -> Result<Option<Value>, AxError> 
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use super::*;
-    use crate::core::COMMANDS;
+    use crate::ax::engine_docs;
+    use crate::core::{COMMANDS, PROJECT_OPS, QUERIES, ROUTE_STEPS, VCS_COMMANDS, VCS_QUERIES};
+
+    fn registered() -> impl Iterator<Item = (&'static str, &'static [ArgDef])> {
+        let queries = QUERIES.iter().chain(VCS_QUERIES).map(|op| (op.name, op.args));
+        let commands = COMMANDS.iter().map(|op| (op.name, op.args));
+        let vcs = VCS_COMMANDS.iter().map(|op| (op.name, op.args));
+        let projects = PROJECT_OPS.iter().map(|op| (op.name, op.args));
+        let steps = ROUTE_STEPS.iter().map(|op| (op.name, op.args));
+        queries.chain(commands).chain(vcs).chain(projects).chain(steps)
+    }
+
+    #[test]
+    fn every_registered_argument_keeps_its_unit_whatever_its_help_says() {
+        let mut seen = BTreeSet::new();
+        for (operation, args) in registered() {
+            for arg in args {
+                let unit = measure(operation, arg);
+                assert_eq!(measure(operation, &ArgDef { description: "", ..*arg }), unit, "{operation}.{}", arg.name);
+                if unit != Measure::Raw {
+                    seen.insert(format!("{operation} {} {unit:?}", arg.name));
+                }
+            }
+        }
+        let expected: BTreeSet<String> = include_str!("unit_baseline.txt")
+            .lines()
+            .flat_map(|line| {
+                let mut words = line.split(' ');
+                let (unit, operation) = (words.next().unwrap(), words.next().unwrap());
+                words.map(move |name| format!("{operation} {name} {unit}"))
+            })
+            .collect();
+        let drift: Vec<&String> = seen.symmetric_difference(&expected).collect();
+        assert!(drift.is_empty(), "arguments whose unit differs from unit_baseline.txt: {drift:#?}");
+    }
+
+    #[test]
+    fn a_model_list_keeps_millimetre_offsets_in_the_agent_reference() {
+        let docs = engine_docs();
+        for operation in ["board.set_footprint_models", "footprint.set_properties"] {
+            let doc = docs.iter().find(|doc| doc.name == operation).unwrap();
+            let models = doc.args.iter().find(|arg| arg.name == "models").unwrap();
+            assert_eq!(models.kind, "json", "{operation}");
+            assert!(models.about.contains("offset is in millimetres"), "{operation}: {}", models.about);
+        }
+    }
 
     #[test]
     fn lengths_are_told_from_counts() {
         let mut lengths = Vec::new();
         let mut counts = Vec::new();
         for command in COMMANDS {
-            let schematic = super::super::edit::schematic_side(command.name);
             for arg in command.args.iter().filter(|arg| arg.kind == ArgKind::Integer) {
-                match measure(command.description, arg, schematic) {
+                match measure(command.name, arg) {
                     Measure::Raw => counts.push(format!("{}.{}", command.name, arg.name)),
                     measure => lengths.push(format!("{}.{} {measure:?}", command.name, arg.name)),
                 }

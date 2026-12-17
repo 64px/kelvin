@@ -88,6 +88,43 @@ pub(super) const SYMBOL_LIBRARY_CREATE: CommandDef = CommandDef {
     run: symbol_library_create,
 };
 
+pub(super) const LIB_SYMBOL_FROM_PINS: CommandDef = CommandDef {
+    name: "lib_symbol.from_pins",
+    effects: &[],
+    title: "Create symbol from pins",
+    description: "Draws a new symbol and links it to an open footprint. The pin and pad numbers must match. For both at once use kelvin.lib.create.",
+    args: &[
+        LIBRARY,
+        ArgDef::new("name", ArgKind::Text, "Unused symbol name without spaces.").required(),
+        ArgDef::new("reference", ArgKind::Text, "Designator prefix.").default("\"U\""),
+        ArgDef::new("description", ArgKind::Text, "Part description.").default("\"\""),
+        ArgDef::new("footprint", ArgKind::Text, "Open library footprint, Nickname:Name.").required(),
+        ArgDef::new("pins", ArgKind::Json, "List of {number, name, type, side?, group?, unit?}.").required(),
+    ],
+    kicad_actions: &[],
+    run: from_pins,
+};
+
+fn from_pins(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
+    let library = args.text("library");
+    let name = args.text("name");
+    if name.is_empty() || dialog_symbol_name(name) != name {
+        return Err(CommandError::argument("name", "use a symbol name without spaces or library separators".to_string()));
+    }
+    let doc = commit.open_library(library)?;
+    if symbol_name_in_use(commit.design().lib(doc), name) {
+        return Err(CommandError::Refused(format!("Symbol '{name}' already exists in library '{library}'.")));
+    }
+    let fp = super::footprint_edit::footprint_document(commit.design(), args.text("footprint"))?;
+    let pins: Vec<crate::parts::create::PinSpec> = serde_json::from_value(args.json("pins").clone())
+        .map_err(|e| CommandError::argument("pins", e.to_string()))?;
+    let symbol = crate::parts::create::linked_symbol(
+        library, name, args.text("reference"), args.text("description"), &pins, commit.design().footprint(fp),
+    ).map_err(|e| CommandError::Refused(e.to_string()))?;
+    commit.set_library_symbol(doc, name, Some(symbol));
+    Ok(())
+}
+
 pub(super) const LIB_SYMBOL_CREATE: CommandDef = CommandDef {
     name: "lib_symbol.create",
     effects: &[],
@@ -99,7 +136,7 @@ pub(super) const LIB_SYMBOL_CREATE: CommandDef = CommandDef {
     args: &[
         LIBRARY,
         ArgDef::new("name", ArgKind::Text, "The symbol name. A space becomes an underscore.").required(),
-        ArgDef::new("parent", ArgKind::Text, "A symbol of the same library to derive from."),
+        ArgDef::new("parent", ArgKind::Text, "A symbol of the same library to derive from, e.g. \"R\". Omitted: a new root symbol."),
         ArgDef::new("reference", ArgKind::Text, "The default reference designator.").default("\"U\""),
         ArgDef::new("unit_count", ArgKind::Integer, "The number of units per package, 1 to 64.").default("1"),
         ArgDef::new("units_interchangeable", ArgKind::Bool, "All units are interchangeable.").default("false"),

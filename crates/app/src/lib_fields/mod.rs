@@ -575,6 +575,7 @@ impl State {
         let row = (t.active.0 as isize + rows).clamp(0, t.shown_rows.len() as isize - 1) as usize;
         t.active = (row, column);
         tx.scroll_into_view(row_key(t, row));
+        tx.scroll_into_view(cell_key(row, column));
         tx.focus_when_shown(cell_key(row, column), true);
     }
 
@@ -661,6 +662,7 @@ impl State {
         };
         t.active = (row, column);
         tx.scroll_into_view(row_key(t, row));
+        tx.scroll_into_view(cell_key(row, column));
         tx.focus_when_shown(cell_key(row, column), true);
     }
 

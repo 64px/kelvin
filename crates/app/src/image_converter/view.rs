@@ -13,8 +13,9 @@ use kelvin_engine::bitmap2component::image::{FOOTPRINT_LAYERS, SizeUnit};
 const WIDTH: f32 = 1040.0;
 const HEIGHT: f32 = 780.0;
 const SIDE_W: f32 = 340.0;
+const NARROW_SIDE_W: f32 = 292.0;
+const NARROW_BELOW: f32 = 780.0;
 const ROW_H: f32 = space::ROW_H;
-const SLIDER_W: f32 = 300.0;
 const FIELD_W: f32 = 76.0;
 
 fn fact(c: &Colors, name: &'static str, value: String) -> El {
@@ -47,6 +48,7 @@ fn recent(s: &State, p: &ImageConverter, c: &Colors) -> Option<El> {
 }
 
 fn information(p: &ImageConverter, c: &Colors) -> El {
+    let file = p.image.as_ref().and_then(|loaded| loaded.file.file_name()).map_or_else(|| "\u{2014}".to_owned(), |name| name.to_string_lossy().into_owned());
     let (size, ppi, depth) = match &p.image {
         Some(loaded) => (
             format!("{} \u{d7} {} pixels", loaded.image.width, loaded.image.height),
@@ -57,6 +59,10 @@ fn information(p: &ImageConverter, c: &Colors) -> El {
     };
     let load = Button::new("Load Source Image").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press_tx(|s: &mut State, tx| s.image_converter_choose_image(tx)).build(&p.kit).key("image-load");
     col().child(group_label(c, "Image Information"))
+        .child(match &p.image {
+            Some(loaded) => fact(c, "File", file).help(loaded.file.display().to_string()),
+            None => fact(c, "File", file),
+        })
         .child(fact(c, "Image size", size))
         .child(fact(c, "Image PPI", ppi))
         .child(fact(c, "BPP", depth))
@@ -95,14 +101,19 @@ fn output_size(p: &ImageConverter, c: &Colors) -> El {
             .child(text(x_name).font(ty::LABEL).color(c.ink_muted)).child(size_field(p, Axis::X))
             .child(text(y_name).font(ty::LABEL).color(c.ink_muted)).child(size_field(p, Axis::Y)))
         .child(row().min_h(ROW_H).px(space::ROW_PAD).items_center().child(lock))
+        .children(p.size_problem().map(|problem| {
+            row().key("image-size-problem").min_h(ROW_H).px(space::ROW_PAD).gap(8.0).items_center().role("status").label(problem.clone())
+                .child(el().size(8.0, 8.0).radius(radius::FULL).fill(c.error))
+                .child(text(problem).font(ty::LABEL).color(c.error).wrap().min_w(0.0).shrink())
+        }))
 }
 
-fn slider(p: &ImageConverter, c: &Colors) -> El {
+fn slider(p: &ImageConverter, c: &Colors, width: f32) -> El {
     let threshold = p.settings.threshold;
-    let fill = SLIDER_W * threshold as f32 / 100.0;
-    let value_x = if fill + space::CONTROL + step::S3 > SLIDER_W { fill - space::CONTROL - step::S1 } else { fill + step::S2H };
+    let fill = width * threshold as f32 / 100.0;
+    let value_x = if fill + space::CONTROL + step::S3 > width { fill - space::CONTROL - step::S1 } else { fill + step::S2H };
     el().key("image-threshold")
-        .size(SLIDER_W, space::ROW_H)
+        .size(width, space::ROW_H)
         .cursor(Cursor::Pointer)
         .role("slider")
         .range_value(f64::from(threshold), 0.0, 100.0)
@@ -132,7 +143,8 @@ fn slider(p: &ImageConverter, c: &Colors) -> El {
         .child(el().pin(Some(fill - 5.0), Some(space::ROW_H / 2.0 - 5.0), None, None).size(10.0, 10.0).radius(radius::FULL).fill(c.ink).motion(motion::FAST))
 }
 
-fn options(p: &ImageConverter, c: &Colors) -> El {
+fn options(p: &ImageConverter, c: &Colors, width: f32) -> El {
+    let reset = Button::new("Reset").variant(ButtonVariant::Ghost).control_size(ControlSize::Regular).disabled(p.image.is_none()).on_press(|s: &mut State| s.image_converter_reset()).build(&p.kit).key("image-reset");
     let negative = Checkbox::new(p.settings.negative).label("Negative").on_toggle(|s: &mut State| s.image_converter_negative()).build(&p.kit).key("image-negative");
     col().child(group_label(c, "Options"))
         .child(
@@ -142,8 +154,8 @@ fn options(p: &ImageConverter, c: &Colors) -> El {
                 .items_center()
                 .child(Cut::Tail.text("Black / white threshold").font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0)),
         )
-        .child(row().px(space::ROW_PAD).items_center().child(slider(p, c)))
-        .child(row().min_h(ROW_H + 4.0).px(space::ROW_PAD).items_center().child(negative))
+        .child(row().px(space::ROW_PAD).items_center().child(slider(p, c, width)))
+        .child(row().min_h(ROW_H + 4.0).px(space::ROW_PAD).gap(8.0).items_center().child(negative).child(el().grow(1.0)).child(reset))
 }
 
 fn format_group(p: &ImageConverter, c: &Colors, layer: &mut Vec<El>) -> El {
@@ -176,14 +188,14 @@ fn format_group(p: &ImageConverter, c: &Colors, layer: &mut Vec<El>) -> El {
         .child(row().min_h(ROW_H + 8.0).px(space::ROW_PAD).gap(8.0).items_center().child(text("Layer").font(ty::LABEL).color(if footprint { c.ink } else { c.ink_muted }).w(48.0)).child(select))
 }
 
-fn side(s: &State, p: &ImageConverter, c: &Colors, room: f32, layer: &mut Vec<El>) -> El {
-    let controls = col().child(format_group(p, c, layer)).child(output_size(p, c)).child(options(p, c));
+fn side(s: &State, p: &ImageConverter, c: &Colors, room: f32, side_w: f32, layer: &mut Vec<El>) -> El {
+    let controls = col().child(options(p, c, side_w - 2.0 * space::ROW_PAD)).child(output_size(p, c)).child(format_group(p, c, layer));
     let controls = if p.image.is_some() { controls } else { controls.inert().opacity(motion::DISABLED_OPACITY) };
     let rows = chrome::scrolled(col().key("image-side").h((room / ROW_H).floor() * ROW_H))
         .child(information(p, c))
         .child(controls)
         .children(recent(s, p, c));
-    col().w(SIDE_W).h_full().min_h(0.0).border_sides([0.0, 0.5, 0.0, 0.0], c.rule).child(rows)
+    col().w(side_w).h_full().min_h(0.0).border_sides([0.0, 0.5, 0.0, 0.0], c.rule).child(rows)
 }
 
 fn picture(p: &ImageConverter, c: &Colors) -> El {
@@ -208,8 +220,10 @@ pub fn view(s: &State, p: &ImageConverter, window: [f32; 2]) -> El {
     let c = &s.theme.c;
     let mut layer = Vec::new();
     let height = HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H;
-    let room = fit(window, &Width::Fixed(WIDTH), space::HEADER_H, space::DIALOG_FOOTER_H).1.min(height);
-    let content = row().w_full().h_full().min_h(0.0).child(side(s, p, c, room, &mut layer)).child(main_pane(p, c));
+    let (dialog_w, body_max) = fit(window, &Width::Fixed(WIDTH), space::HEADER_H, space::DIALOG_FOOTER_H);
+    let room = body_max.min(height);
+    let side_w = if dialog_w < NARROW_BELOW { NARROW_SIDE_W } else { SIDE_W };
+    let content = row().w_full().h_full().min_h(0.0).child(side(s, p, c, room, side_w, &mut layer)).child(main_pane(p, c));
     let spec = Spec {
         key: "image-converter",
         scrim: "image-converter-scrim",
@@ -223,19 +237,28 @@ pub fn view(s: &State, p: &ImageConverter, window: [f32; 2]) -> El {
         click_outside: false,
         close: Some(State::close_image_converter),
     };
-    let (summary, error) = match &p.status {
-        Some((words, error)) => (Some(words.clone()), *error),
-        None => (None, false),
+    let problem = p.size_problem();
+    let (summary, error) = match (&problem, &p.status) {
+        (Some(problem), _) => (Some(problem.clone()), true),
+        (None, Some((words, error))) => (Some(words.clone()), *error),
+        (None, None) => (p.default_file_name(p.settings.format).map(|name| format!("Exports as {name}")), false),
     };
     let footer = Footer::Actions {
         summary,
         error,
-        extra: p.image.iter().map(|_| Action::new("image-export-clipboard", "Export to Clipboard", |s: &mut State, tx| s.image_converter_export_clipboard(tx))).collect(),
+        extra: p.image.iter().map(|_| {
+            let action = Action::new("image-export-clipboard", "Export to Clipboard", |s: &mut State, tx| s.image_converter_export_clipboard(tx));
+            match &problem {
+                Some(problem) => action.disabled(problem.clone()),
+                None => action,
+            }
+        }).collect(),
         cancel: Some(("Close", State::close_image_converter)),
-        primary: Primary::Built(match p.image {
-            Some(_) => chrome::button(&s.theme.kit, "image-export-file", "Export to File\u{2026}", Weight::Primary).default_button().on_press_tx(|s: &mut State, tx| s.image_converter_export_file(tx)),
-            None => chrome::button_if(&s.theme.kit, "image-export-file", "Export to File\u{2026}", Weight::Primary, false),
-        }),
+        primary: match (&p.image, &problem) {
+            (None, _) => Primary::Blocked { key: "image-export-file".to_owned(), label: "Export to File\u{2026}".to_owned(), reason: if p.status.is_some() { String::new() } else { "Load an image first.".to_owned() } },
+            (Some(_), Some(problem)) => Primary::Blocked { key: "image-export-file".to_owned(), label: "Export to File\u{2026}".to_owned(), reason: problem.clone() },
+            (Some(_), None) => Primary::Built(chrome::button(&s.theme.kit, "image-export-file", "Export to File\u{2026}", Weight::Primary).default_button().on_press_tx(|s: &mut State, tx| s.image_converter_export_file(tx))),
+        },
     };
     dialog(s, window, spec, Body::Fill(content), footer).children(layer)
 }

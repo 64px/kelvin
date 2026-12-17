@@ -1,0 +1,101 @@
+[
+ {
+  "demo": "pic_programmer",
+  "stripped": "{\"removed\": {\"segment\": 370, \"arc\": 0, \"via\": 6}, \"track_mm\": 1745.7}",
+  "steps": [
+   {
+    "step": "autoroute+save",
+    "bytes": 3105,
+    "error": false,
+    "persisted": false,
+    "holds": [
+     "new_error"
+    ],
+    "next": [
+     "render {violation: 1}",
+     "do {code: \\"
+    ],
+    "seconds": 30.6,
+    "image_tokens": 0
+   }
+  ],
+  "routed": [
+   [
+    [
+     "board_opens",
+     "1"
+    ],
+    [
+     "of",
+     "86"
+    ],
+    [
+     "routed",
+     "85"
+    ],
+    [
+     "status",
+     "partial"
+    ]
+   ]
+  ],
+  "saved": false,
+  "kicad_after": {},
+  "last": "job: j1\napplied: true\nautoroute:\n  board_copper:\n    tracks[2]:\n      - layer: B.Cu\n        length_mm: 543.668634\n        width_range_mm[2]: 0.35,0.8\n      - layer: F.Cu\n        length_mm: 1154.423459\n        width_range_mm[2]: 0.5,0.8\n    vias: 0\n  board_opens: 1\n  failed[1]:\n    - at_mm[2]: 179.07,128.27\n      blocker: GND pour\n      fix: \"Route /VPP{slash}MCLR around the GND pour or change layers. Refill and check connectivity.\"\n      from: U6.4\n      kind: plane_split\n      layer: top_layer\n      net: \"/VPP{slash}MCLR\"\n      to: U5.4\n      why: \"the route would cut a zone of GND off from its net; no path: the widest way to the end is 40 um too narrow for a 500 um track at (201.570, 113.120)\u2026\"\n  failed_cursor: null\n  failed_total: 1\n  length_mm: 1698.1\n  narrowed[3]{because,mm,net}:\n    JP1.2 has room for 0.35 mm,0.4,/pic_sockets/VCC_PIC\n    JP1.2 has room for 0.35 mm,0.4,/pic_sockets/VCC_PIC\n    JP1.2 has room for 0.35 mm,0.4,/pic_sockets/VCC_PIC\n  next: []\n  not_tried_count: 0\n  of: 86\n  open_by:\n    attempted: 1\n    blocked: 0\n    untried: 0\n  retry:\n    attempts[4]:\n      - connected: 1\n        options:\n          plane_cost: false\n      - connected: 2\n        options:\n          plane_cost: false\n          shove: true\n      - connected: 2\n        options:\n          search_order: alternate\n      - connected: 2\n        options:\n          shove: true\n    connected: 2\n    kept: true\n    moved: 31\n    options:\n      plane_cost: false\n      shove: true\n    tried: 3\n  routed: 85\n  run_id: 7c57de1db25a\n  seconds: 30.3\n  status: partial\n  summary:\n    plane_splits: 1\n  vias: 0\nblocked: true\nchanges:\n  added:\n    segment: 342\n  modified:\n    zone: 1\nhint: \"do {job: \\\"r1\\\", from: 0} reads it. Add select for a field. Or pass snapshot:\\\"r1\\\" to code as params.snapshot.\"\nleft_u\u2026 [3103 chars]"
+ },
+ {
+  "demo": "complex_hierarchy",
+  "stripped": "{\"removed\": {\"segment\": 365, \"arc\": 0, \"via\": 0}, \"track_mm\": 1264.7}",
+  "steps": [
+   {
+    "step": "autoroute+save",
+    "bytes": 1488,
+    "error": false,
+    "persisted": true,
+    "holds": [],
+    "next": [],
+    "seconds": 8.4,
+    "image_tokens": 0
+   }
+  ],
+  "routed": [
+   [
+    [
+     "board_opens",
+     "0"
+    ],
+    [
+     "of",
+     "87"
+    ],
+    [
+     "routed",
+     "87"
+    ],
+    [
+     "status",
+     "complete"
+    ]
+   ]
+  ],
+  "saved": true,
+  "kicad_after": {
+   "drc": {
+    "error": 1,
+    "warning": 4
+   },
+   "drc_rules": [
+    "silk_edge_clearance",
+    "silk_overlap"
+   ],
+   "unconnected": 0,
+   "parity": 0,
+   "erc": {
+    "error": 0,
+    "warning": 0
+   },
+   "erc_rules": []
+  },
+  "last": "job: j1\napplied: true\nautoroute:\n  board_copper:\n    tracks[2]:\n      - layer: B.Cu\n        length_mm: 159.881229\n        width_range_mm[2]: 0.4,0.6\n      - layer: F.Cu\n        length_mm: 1032.801724\n        width_range_mm[2]: 0.4,0.6\n    vias: 0\n  board_opens: 0\n  failed: []\n  failed_cursor: null\n  failed_total: 0\n  length_mm: 1192.7\n  next: []\n  not_tried_count: 0\n  of: 87\n  routed: 87\n  run_id: d723b94d0d25\n  seconds: 7.4\n  status: complete\n  vias: 0\n  warnings[1]{code,count}:\n    zones_filled_before_search,168\nblocked: false\nchanges:\n  added:\n    segment: 317\n    zone: 173\n  modified:\n    zone: 1\n  removed:\n    zone: 167\nhint: \"do {job: \\\"r1\\\", from: 0} reads it. Add select for a field. Or pass snapshot:\\\"r1\\\" to code as params.snapshot.\"\nms:\n  engine: 7461.2\n  script: 5.3\npersisted: true\nreplayed: false\nresult:\n  details: see autoroute\n  run_id: d723b94d0d25\nresult_bytes: 11719\nresult_id: r1\nrevision: 1\nsaved:\n  history: \"Agent: Agent script (1 step)\"\n  revision: 1\n  written[1]: complex_hierarchy.kicad_pcb\nsession_changes: \"1 document, 658 items\"\nverify:\n  drc:\n    better[1]{fewer,rule,severity}:\n      84,unconnected_items,error\n    coverage:\n      input: live\n      parity: compared\n      tracks: all\n      zones: as_filled\n    errors[2]: 85,1\n    scope: board\n    warnings[2]: 4,4\n  erc:\n    coverage:\n      input: live\n    errors[2]: 0,0\n    scope: schematic\n    warnings[2]: 0,0\n  library_checks: ran against 224 symbol and 156 footprint libraries\n  revision: 1"
+ }
+]

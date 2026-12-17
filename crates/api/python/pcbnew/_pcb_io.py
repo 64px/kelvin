@@ -2,6 +2,7 @@ import os
 import tempfile
 import uuid
 
+from . import _files, _host
 from . import _session as session_module
 from ._board import _current
 from ._items import BOARD_ITEM, FOOTPRINT, PAD, proto
@@ -133,33 +134,16 @@ class PRETTIFIED_FILE_OUTPUTFORMATTER(OUTPUTFORMATTER):
         if len(arguments) > 1:
             raise TypeError("in method 'new_PRETTIFIED_FILE_OUTPUTFORMATTER', argument 2 of type 'KICAD_FORMAT::FORMAT_MODE'\nAdditional information:\n" + _PRETTIFIED_PROTOTYPES)
         self._quote_char = '"'
-        self._path = _text(arguments[0], "new_PRETTIFIED_FILE_OUTPUTFORMATTER", 1)
-        self._temp = f"{self._path}.kicad-save-{os.getpid()}-{next(_formatter._TEMP_COUNTER)}"
-        self._buffer = []
-        try:
-            self._handle = open(self._temp, "w", encoding="utf-8", newline=None)
-        except OSError:
-            raise RuntimeError(f"Unable to open {self._path} for writing.") from None
-
-    def __del__(self):
-        handle = getattr(self, "_handle", None)
-        if handle is not None:
-            handle.close()
-            try:
-                os.remove(self._temp)
-            except OSError:
-                pass
+        self._pending = _formatter._PendingFile(_text(arguments[0], "new_PRETTIFIED_FILE_OUTPUTFORMATTER", 1))
 
     def _write(self, text):
-        self._buffer.append(text)
+        self._pending.parts.append(text)
 
     def Finish(self):
-        if self._handle is not None:
-            pretty = _library_session().query("library.prettify", text="".join(self._buffer))["text"]
-            self._handle.write(pretty)
-            self._handle.close()
-            self._handle = None
-            os.replace(self._temp, self._path)
+        if self._pending is not None:
+            text = _library_session().query("library.prettify", text="".join(self._pending.parts))["text"]
+            _files.write(self._pending.path, text)
+            self._pending = None
         return True
 
     def __repr__(self):
@@ -214,7 +198,7 @@ class FP_CACHE:
 
     def Save(self, aFootprintFilter=None):
         if not os.path.isdir(self._path):
-            os.makedirs(self._path)
+            _files.make_folder(self._path)
         if not self.IsWritable():
             raise IOError(f"Footprint library '{self._path}' is read only.")
 
@@ -265,7 +249,7 @@ def _remove_footprint(path, name):
         raise IOError(f"Library '{path}' has no footprint '{name}'.")
     for entry in os.listdir(path):
         if entry.lower().endswith(_EXTENSION) and entry[: -len(_EXTENSION)] == name:
-            os.remove(os.path.join(path, entry))
+            _files.remove(os.path.join(path, entry))
             return
 
 
@@ -354,8 +338,7 @@ class PCB_IO:
                 return None
             raise IOError(f"Library '{library}' is read only.")
         text = _library_session().query("library.footprint_format", footprint=_footprint_message(aFootprint).SerializeToString().hex(), origin=getattr(aFootprint, "_origin", None) or "")["text"]
-        with open(os.path.join(library, _illegal_file_name(name) + _EXTENSION), "w", encoding="utf-8", newline=None) as handle:
-            handle.write(text)
+        _files.write(os.path.join(library, _illegal_file_name(name) + _EXTENSION), text)
 
     def FootprintDelete(self, aLibraryPath, aFootprintName, aProperties=None):
         self._kicad()
@@ -416,7 +399,7 @@ class PCB_IO_KICAD_SEXPR(PCB_IO):
         path = _text(aLibraryPath, "PCB_IO_KICAD_SEXPR_CreateLibrary", 2)
         if os.path.isdir(path):
             raise IOError(f"Cannot overwrite library path '{path}'.")
-        os.makedirs(path)
+        _files.make_folder(path)
 
     def DeleteLibrary(self, aLibraryPath, aProperties=None):
         path = _text(aLibraryPath, "PCB_IO_KICAD_SEXPR_DeleteLibrary", 2)
@@ -431,8 +414,8 @@ class PCB_IO_KICAD_SEXPR(PCB_IO):
             if not entry.lower().endswith(_EXTENSION):
                 raise IOError(f"Unexpected file '{os.path.join(path, entry)}' found in library path '{path}'.")
         for entry in entries:
-            os.remove(os.path.join(path, entry))
-        os.rmdir(path)
+            _files.remove(os.path.join(path, entry))
+        _files.remove_folder(path)
         return True
 
     def IsLibraryWritable(self, aLibraryPath):
@@ -584,13 +567,20 @@ def _frame_session():
     return board._session
 
 
-def GetFootprintLibraries():
+def _editor_only(name):
     session = _frame_session()
+    if session is None:
+        _host.warn_once(name, "no board in an editor, so the editor's library table is not reachable")
+    return session
+
+
+def GetFootprintLibraries():
+    session = _editor_only("GetFootprintLibraries")
     return [] if session is None else list(session.query("library.nicknames")["names"])
 
 
 def GetFootprints(aNickName):
-    session = _frame_session()
+    session = _editor_only("GetFootprints")
     return [] if session is None else list(session.query("library.nickname_footprints", nickname=_text(aNickName, "GetFootprints", 1))["names"])
 
 
@@ -598,7 +588,7 @@ def ExportFootprintsToLibrary(aStoreInNewLib, aLibName="", aLibPath=None):
     if not isinstance(aStoreInNewLib, bool):
         raise TypeError("in method 'ExportFootprintsToLibrary', argument 1 of type 'bool'")
     board = _current["board"]
-    if _frame_session() is None:
+    if _editor_only("ExportFootprintsToLibrary") is None:
         return False
     library = _text(aLibName, "ExportFootprintsToLibrary", 2)
     path = os.path.join(aLibPath or os.path.dirname(board._session.filename), library + ".pretty") if aStoreInNewLib else library

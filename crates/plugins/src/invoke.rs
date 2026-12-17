@@ -209,7 +209,8 @@ impl Runner {
                 let clock = Arc::new(Clock::start(script.limits));
                 let state = HostState::new(engine, &script, mode, logs.clone(), clock.clone())?;
                 let heap = Heap::new(script.limits.memory);
-                let guest = python::guest(&plugin, &script.params, logs).map(|guest| Box::new(guest) as Box<dyn Guest>);
+                let start = if mode == Mode::Preview { python::preview_guest } else { python::guest };
+                let guest = start(&plugin, &script.params, logs).map(|guest| Box::new(guest) as Box<dyn Guest>);
                 Session::over(state, script, mode, clock, heap, guest)
             }
         };
@@ -255,6 +256,8 @@ fn script(engine: &Engine, plugin: &Plugin, invocation: Invocation<'_>) -> Resul
         limits: invocation.limits.unwrap_or(default_limits),
         callable: invocation.callable,
         external: invocation.external,
+        shell_docs: None,
         reads,
+        refill: false,
     })
 }

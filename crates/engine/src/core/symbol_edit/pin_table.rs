@@ -50,8 +50,8 @@ pub(in crate::core) const LIB_PIN_IMPORT_TABLE: CommandDef = CommandDef {
     args: &[
         LIBRARY,
         SYMBOL,
-        ArgDef::new("text", ArgKind::Text, "The CSV or TSV text, as the clipboard holds it."),
-        ArgDef::new("path", ArgKind::Text, "A CSV or TSV file to read instead, absolute or relative to the project directory.").file(FileArg::Path),
+        ArgDef::new("text", ArgKind::Text, "CSV or TSV text with a header row, e.g. \"Number,Name,Electrical Type\\n1,VCC,Power input\"; columns as lib_symbol.pin_table_text writes them, sizes and positions in `units`. Give exactly one of text and path; omit this when the other is given."),
+        ArgDef::new("path", ArgKind::Text, "A CSV or TSV file to read, absolute or relative to the project directory. Give exactly one of text and path; omit this when the other is given.").file(FileArg::Path),
         ArgDef::new("mode", ArgKind::Text, "Whether the new pins replace the symbol's pins or are added to them.")
             .default("\"replace\"")
             .values(&["replace", "append"]),
@@ -76,7 +76,7 @@ pub(in crate::core) const LIB_SYMBOL_PIN_TABLE_TEXT: QueryDef = QueryDef {
     scope: ReadScope::Schematic,
     title: "Export rows of the pin table",
     description: "The CSV text that the pin table's Export writes for the given rows, as the dialog holds them before OK: each row has the keys of the pins that lib_symbol.pin_table returns (number, name, type, shape, orientation, number_size, name_size, length, at in nanometres, visible, unit, body_style), and the symbol gives the names of units and body styles.",
-    args: &[LIBRARY, SYMBOL, UNITS, ArgDef::new("rows", ArgKind::Json, "The pins to export, in the order of the file.").required()],
+    args: &[LIBRARY, SYMBOL, UNITS, ArgDef::new("rows", ArgKind::Json, "Array of pin objects in file order with the keys number, name, type, shape, orientation, number_size, name_size, length (nm), at ([x, y] nm), visible, unit, body_style, e.g. [{\"number\":\"1\",\"name\":\"VCC\",\"type\":\"power_in\",\"shape\":\"line\",\"orientation\":\"right\",\"number_size\":1270000,\"name_size\":1270000,\"length\":2540000,\"at\":[0,0],\"visible\":true,\"unit\":1,\"body_style\":1}]; a missing size, length or coordinate counts as 0 and missing visible as true.").required()],
     run: lib_symbol_pin_table_text,
 };
 
@@ -90,8 +90,8 @@ pub(in crate::core) const LIB_PIN_PARSE_TABLE: QueryDef = QueryDef {
         LIBRARY,
         SYMBOL,
         UNITS,
-        ArgDef::new("text", ArgKind::Text, "The CSV or TSV text, as the clipboard holds it."),
-        ArgDef::new("path", ArgKind::Text, "A CSV or TSV file to read instead, absolute or relative to the project directory.").file(FileArg::Path),
+        ArgDef::new("text", ArgKind::Text, "CSV or TSV text with a header row, e.g. \"Number,Name,Electrical Type\\n1,VCC,Power input\"; columns as lib_symbol.pin_table_text writes them, sizes and positions in `units`. Give exactly one of text and path; omit this when the other is given."),
+        ArgDef::new("path", ArgKind::Text, "A CSV or TSV file to read, absolute or relative to the project directory. Give exactly one of text and path; omit this when the other is given.").file(FileArg::Path),
     ],
     run: lib_pin_parse_table,
 };

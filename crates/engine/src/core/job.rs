@@ -1,7 +1,9 @@
-use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::{Duration, Instant};
 
+use super::pcb_route_auto::draft::RouteDraft;
+use crate::pcb::board::Board;
 use crate::progress_reporter::ProgressReporter;
 use crate::router::pns_kicad_iface::BoardChange;
 
@@ -66,7 +68,13 @@ pub struct Job {
     started: Mutex<Instant>,
     held: Mutex<Option<Duration>>,
     deadline: Mutex<Option<Instant>>,
-    ceiling: Mutex<Option<Instant>>,
+    ceiling: Mutex<Option<(Instant, Duration)>>,
+    routing: AtomicBool,
+    checked_ms: AtomicU64,
+    keeps_drafts: AtomicBool,
+    previewing: AtomicBool,
+    draft: Mutex<RouteDraft>,
+    draft_note: Mutex<Option<String>>,
     history: Mutex<Vec<(Phase, Duration)>>,
     reporters: Mutex<Vec<(Weak<ProgressReporter>, Stop)>>,
     checkpoint: Mutex<Option<Arc<Checkpoint>>>,
@@ -86,11 +94,74 @@ impl Job {
     }
 
     pub fn bound(&self, limit: Duration) {
-        *self.ceiling.lock().expect("the ceiling lock is not poisoned") = Some(Instant::now() + limit);
+        *self.ceiling.lock().expect("the ceiling lock is not poisoned") = Some((Instant::now() + limit, limit));
     }
 
     pub fn time_left(&self) -> Option<Duration> {
-        self.ceiling.lock().expect("the ceiling lock is not poisoned").map(|ceiling| ceiling.saturating_duration_since(Instant::now()))
+        self.ceiling.lock().expect("the ceiling lock is not poisoned").map(|(end, _)| end.saturating_duration_since(Instant::now()))
+    }
+
+    fn ends(&self) -> Option<(Instant, Instant)> {
+        let (end, limit) = (*self.ceiling.lock().expect("the ceiling lock is not poisoned"))?;
+        if !self.routing.load(Ordering::Relaxed) {
+            return Some((end, end));
+        }
+        let check = Duration::from_millis(self.checked_ms.load(Ordering::Relaxed));
+        let before = |margin: Duration| end.checked_sub(margin.min(limit)).unwrap_or(end);
+        let search = (limit / 10).min(Duration::from_secs(10)).saturating_add(check.saturating_mul(3));
+        let checking = (limit / 50).min(Duration::from_secs(1)).saturating_add(check);
+        Some((before(search), before(checking)))
+    }
+
+    fn checking_ends(&self) -> Option<Instant> {
+        self.ends().filter(|_| self.routing.load(Ordering::Relaxed)).map(|(_, end)| end)
+    }
+
+    pub(super) fn note_check(&self, took: Duration) {
+        self.checked_ms.store(u64::try_from(took.as_millis()).unwrap_or(u64::MAX), Ordering::Relaxed);
+    }
+
+    pub(super) fn route_ended(&self) {
+        self.routing.store(false, Ordering::Relaxed);
+    }
+
+    pub fn keep_drafts(&self) {
+        self.keeps_drafts.store(true, Ordering::Relaxed);
+    }
+
+    pub fn set_previewing(&self, previewing: bool) {
+        self.previewing.store(previewing, Ordering::Relaxed);
+    }
+
+    pub(super) fn keeps_drafts(&self) -> bool {
+        self.keeps_drafts.load(Ordering::Relaxed) && !self.previewing.load(Ordering::Relaxed)
+    }
+
+    pub(super) fn draft(&self) -> MutexGuard<'_, RouteDraft> {
+        self.draft.lock().expect("the draft lock is not poisoned")
+    }
+
+    pub(super) fn keep_draft(&self, base: &Board, changes: &[BoardChange], routed: usize) {
+        if !self.keeps_drafts() {
+            return;
+        }
+        let progress = self.reporter();
+        let mut draft = self.draft();
+        if self.stop() == Stop::Discard {
+            return;
+        }
+        if let Some(note) = draft.keep(base, changes, routed, &progress) {
+            *self.draft_note.lock().expect("the draft note lock is not poisoned") = Some(note);
+        }
+    }
+
+    pub fn retract_draft(&self) {
+        self.draft().retract();
+        self.draft_note.lock().expect("the draft note lock is not poisoned").take();
+    }
+
+    pub fn draft_note(&self) -> Option<String> {
+        self.draft_note.lock().expect("the draft note lock is not poisoned").clone()
     }
 
     pub fn restart(&self, limit: Option<Duration>) {
@@ -99,6 +170,8 @@ impl Job {
         *self.started.lock().expect("the start lock is not poisoned") = now;
         *self.deadline.lock().expect("the deadline lock is not poisoned") = limit.map(|limit| now + limit);
         self.history.lock().expect("the history lock is not poisoned").clear();
+        self.checked_ms.store(0, Ordering::Relaxed);
+        self.routing.store(true, Ordering::Relaxed);
         let _ = self.cause.compare_exchange(STOPPED_BY_TIME, RUNNING, Ordering::Relaxed, Ordering::Relaxed);
     }
 
@@ -114,6 +187,12 @@ impl Job {
             held: Mutex::new(None),
             deadline: Mutex::new(limit.map(|limit| created + limit)),
             ceiling: Mutex::new(None),
+            routing: AtomicBool::new(false),
+            checked_ms: AtomicU64::new(0),
+            keeps_drafts: AtomicBool::new(false),
+            previewing: AtomicBool::new(false),
+            draft: Mutex::default(),
+            draft_note: Mutex::new(None),
             history: Mutex::new(Vec::new()),
             reporters: Mutex::new(Vec::new()),
             checkpoint: Mutex::new(None),
@@ -169,15 +248,24 @@ impl Job {
 
     pub fn stop(&self) -> Stop {
         match self.stop.load(Ordering::Relaxed) {
+            0 if self.checking_ends().is_some_and(|end| Instant::now() >= end) => {
+                let _ = self.cause.compare_exchange(RUNNING, STOPPED_BY_TIME, Ordering::Relaxed, Ordering::Relaxed);
+                Stop::Finish
+            }
             0 => Stop::Run,
             1 => Stop::Finish,
             _ => Stop::Discard,
         }
     }
 
+    pub(super) fn search_time_left(&self) -> Option<Duration> {
+        let deadline = *self.deadline.lock().expect("the deadline lock is not poisoned");
+        let search = self.ends().map(|(end, _)| end);
+        deadline.into_iter().chain(search).min().map(|end| end.saturating_duration_since(Instant::now()))
+    }
+
     pub fn cancelled(&self) -> bool {
-        let past = |limit: &Mutex<Option<Instant>>| limit.lock().expect("the time limit lock is not poisoned").is_some_and(|limit| Instant::now() >= limit);
-        if past(&self.deadline) || past(&self.ceiling) {
+        if self.search_time_left() == Some(Duration::ZERO) {
             let _ = self.cause.compare_exchange(RUNNING, STOPPED_BY_TIME, Ordering::Relaxed, Ordering::Relaxed);
             return true;
         }
@@ -253,7 +341,10 @@ impl Job {
     }
 
     pub(super) fn reporter_until(&self, stop: Stop) -> Arc<ProgressReporter> {
-        let reporter = Arc::new(ProgressReporter::default());
+        let reporter = Arc::new(match self.checking_ends().filter(|_| stop == Stop::Finish) {
+            Some(end) => ProgressReporter::watching(move || Instant::now() >= end),
+            None => ProgressReporter::default(),
+        });
         let mut reporters = self.reporters.lock().expect("the reporter lock is not poisoned");
         reporters.retain(|(known, _)| known.strong_count() > 0);
         reporters.push((Arc::downgrade(&reporter), stop));

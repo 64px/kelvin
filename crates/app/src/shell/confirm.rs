@@ -739,7 +739,7 @@ pub fn view(s: &State, window: [f32; 2]) -> Option<rune::El> {
         match &dialog.details {
             Some(details) => {
                 let chevron = icon(if details.open { &glyphs::CHEVRON_DOWN } else { &glyphs::CARET_RIGHT }, 12.0).color(c.ink_muted);
-                let toggle = row().key("confirm-details").h(space::ROW_H).gap(6.0).items_center().cursor(Cursor::Pointer).role("button").label(details.label).on_press(|s: &mut State| toggle_details(s)).child(chevron).child(text(s.tr(details.label).to_owned()).font(ty::LABEL_STRONG).color(c.ink));
+                let toggle = row().key("confirm-details").h(space::ROW_H).gap(6.0).items_center().cursor(Cursor::Pointer).focusable(true).role("button").label(details.label).expanded(details.open).on_press(|s: &mut State| toggle_details(s)).child(chevron).child(text(s.tr(details.label).to_owned()).font(ty::LABEL_STRONG).color(c.ink));
                 body = body.child(toggle);
                 if details.open {
                     body = body.child(list_view(s, list));

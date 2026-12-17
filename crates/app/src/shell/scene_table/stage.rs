@@ -524,3 +524,16 @@ pub(super) fn nets_filtered(s: &mut State) {
     s.appearance.tab = layers_panel::appearance::Tab::Nets;
     s.net_filter = TextEdit::new("v");
 }
+
+pub fn palette(s: &mut State) {
+    s.ui.palette_open = true;
+    s.ui.query = TextEdit::new("r1");
+}
+
+pub fn position_relative(s: &mut State) {
+    dialog_scene(s, Action::PositionRelative, &[("x", "2.54"), ("y", "-1"), ("reference_x", "100"), ("reference_y", "80")], &[]);
+    if let Some(form) = s.palette.form.as_mut() {
+        form.choose("reference", "point");
+    }
+    palette::form::check(s);
+}

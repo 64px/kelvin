@@ -139,7 +139,7 @@ fn refused_line(text: &str) -> Option<String> {
     None
 }
 
-fn program() -> String {
+pub(super) fn program() -> String {
     std::env::var("NGSPICE").ok().filter(|value| !value.is_empty())
         .or_else(|| std::env::var("KELVIN_NGSPICE").ok().filter(|value| {
             let path = Path::new(value);

@@ -322,7 +322,7 @@ mod tests {
     const ALT: &str = if MAC { "Option+" } else { "Alt+" };
     const ALT_CAPS: &str = if MAC { "⌥" } else { "Alt+" };
     const FIT: &str = if MAC { "⌘0" } else { "Home" };
-    const TAB_CAPS: &str = if MAC { "⌃⇥" } else { "Ctrl+Tab" };
+    const TAB_CAPS: &str = if MAC { "⌘⇥" } else { "Ctrl+Tab" };
 
     fn defaults() -> Editor {
         let mut editor = Editor {
@@ -439,6 +439,6 @@ mod tests {
         assert_eq!(caps_of(MD_CTRL + '0' as i32, KeyPlatform::Mac), "⌘0");
         assert_eq!(caps_of(MD_CTRL + 'S' as i32, KeyPlatform::Mac), "⌘S");
         assert_eq!(caps_of(MD_ALT + WXK_F5, KeyPlatform::Mac), "⌥F5");
-        assert_eq!(caps_of(MD_CTRL + 'S' as i32, KeyPlatform::Windows), "Ctrl+S");
+        assert_eq!(caps_of(MD_CTRL + 'S' as i32, KeyPlatform::Windows), if MAC { "Cmd+S" } else { "Ctrl+S" }, "off the Mac glyphs the page shows KiCad's own key name of the host");
     }
 }

@@ -2,7 +2,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use super::local_history::{HistoryLock, collect_project_files, is_project_directory};
+use super::history_config::autosave_root;
+use super::local_history::{HistoryLock, collect_project_files, is_project_directory, swap_lock_path};
 use super::sha256::hash256_hex_string;
 use super::{LocalHistory, SnapshotResult};
 
@@ -10,6 +11,34 @@ const VIEW_STATE_EXTENSION: &str = ".kicad_prl";
 const OPENED: &str = "open";
 const DISK_UNDER_AUTOSAVE: &str = "kelvin-disk-under-autosave";
 const SAVE_JOURNAL: &str = "kelvin-save-journal";
+const DRAFTED: &str = "draft";
+const ROUTE_CANDIDATE: &str = "route-candidate";
+const AUTOSAVE_BASES: &str = "kelvin-autosave-base";
+const HISTORY_ROUTE_MANIFEST: &str = "route-draft.json";
+const AUTOSAVE_ROUTE_MANIFEST: &str = "_autosave-route-draft.json";
+
+#[derive(Default)]
+pub(super) struct DraftNote {
+    pub(super) files: Vec<String>,
+    pub(super) moved: Vec<String>,
+    pub(super) route_candidate: bool,
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct DraftState {
+    pub files: Vec<String>,
+    pub changed: Vec<String>,
+    pub route_candidate: bool,
+}
+
+#[derive(Default)]
+struct UnderAutosave {
+    recorded: bool,
+    on_disk: HashMap<String, String>,
+    opened: HashSet<String>,
+    drafted: HashSet<String>,
+    route_candidate: bool,
+}
 
 pub struct SaveJournal {
     journal: PathBuf,
@@ -111,13 +140,15 @@ impl LocalHistory {
         std::fs::metadata(self.project.join(path)).and_then(|meta| meta.modified()).ok().map(seconds)
     }
 
-    pub fn note_the_files_under_the_autosave(&self, opened: &[String]) -> bool {
+    pub(super) fn note_the_files_under_the_autosave(&self, opened: &[String], draft: &DraftNote) -> bool {
         let head = self.head_hash();
         let Some(held) = self.blobs(&head) else { return true };
         let Some(on_disk) = self.blobs_on_disk(held.keys()) else { return true };
-        let on_disk = on_disk.iter().map(|(path, blob)| format!("{blob}\t{path}\n"));
+        let on_disk = on_disk.iter().filter(|(path, _)| !draft.moved.iter().any(|moved| moved.as_str() == **path)).map(|(path, blob)| format!("{blob}\t{path}\n"));
         let opened = opened.iter().map(|path| format!("{OPENED}\t{path}\n"));
-        let record: String = std::iter::once(format!("{head}\n")).chain(on_disk).chain(opened).collect();
+        let drafted = draft.files.iter().map(|path| format!("{DRAFTED}\t{path}\n"));
+        let candidate = draft.route_candidate.then(|| format!("{ROUTE_CANDIDATE}\t\n"));
+        let record: String = std::iter::once(format!("{head}\n")).chain(opened).chain(drafted).chain(candidate).chain(on_disk).collect();
         let file = self.history.join(DISK_UNDER_AUTOSAVE);
         let Err(error) = crate::atomic_file::write(&file, record.as_bytes()) else { return true };
         let _ = crate::fs_retry::remove_file(&file);
@@ -125,20 +156,28 @@ impl LocalHistory {
         false
     }
 
-    fn under_autosave(&self, head: &str) -> (HashMap<String, String>, HashSet<String>) {
+    fn under_autosave(&self, head: &str) -> UnderAutosave {
         let record = std::fs::read_to_string(self.history.join(DISK_UNDER_AUTOSAVE)).unwrap_or_default();
-        let (mut on_disk, mut opened) = (HashMap::new(), HashSet::new());
+        let mut under = UnderAutosave::default();
         let mut lines = record.lines();
         if lines.next() == Some(head) {
+            under.recorded = true;
             for (what, path) in lines.filter_map(|line| line.split_once('\t')) {
-                if what == OPENED {
-                    opened.insert(path.to_owned());
-                } else {
-                    on_disk.insert(path.to_owned(), what.to_owned());
+                match what {
+                    OPENED => {
+                        under.opened.insert(path.to_owned());
+                    }
+                    DRAFTED => {
+                        under.drafted.insert(path.to_owned());
+                    }
+                    ROUTE_CANDIDATE => under.route_candidate = true,
+                    blob => {
+                        under.on_disk.insert(path.to_owned(), blob.to_owned());
+                    }
                 }
             }
         }
-        (on_disk, opened)
+        under
     }
 
     pub fn start_save_journal(&self, written: &[PathBuf]) -> Option<SaveJournal> {
@@ -192,7 +231,7 @@ impl LocalHistory {
         let replaced: Vec<&String> = held.iter().filter(|(path, blob)| on_disk.get(path.as_str()) != Some(blob)).map(|(path, _)| path).collect();
         let (own, nothing_newer) = self.written_by_an_unfinished_save(&held);
         let unsaved: Vec<&String> = replaced.iter().copied().filter(|path| saved_then.get(*path) != held.get(*path) && !nothing_newer.contains(*path)).collect();
-        let (under, opened) = self.under_autosave(&head);
+        let UnderAutosave { on_disk: under, opened, .. } = self.under_autosave(&head);
         let written_over_since = |path: &String| !own.contains(path) && on_disk.get(path.as_str()).zip(under.get(path)).is_some_and(|(now, then)| now != then);
         if unsaved.is_empty() || unsaved.iter().all(|path| written_over_since(path)) {
             return None;
@@ -229,6 +268,97 @@ impl LocalHistory {
         Ok(())
     }
 
+    fn blob_bytes(&self, commit: &str, path: &str) -> Result<Vec<u8>, String> {
+        let output = self.git.output(&["cat-file", "blob", &format!("{commit}:{path}")]).map_err(|e| e.to_string())?;
+        match output.status.success() {
+            true => Ok(output.stdout),
+            false => Err(format!("Cannot read {path} from the recovery copy")),
+        }
+    }
+
+    fn matches_the_route_manifest(&self, board_of_the_draft: impl FnOnce(&str) -> Option<Vec<u8>>) -> bool {
+        let file = match self.config.enabled {
+            true => self.history.join(HISTORY_ROUTE_MANIFEST),
+            false => autosave_root(&self.config, &self.project).join(AUTOSAVE_ROUTE_MANIFEST),
+        };
+        let Some(manifest) = std::fs::read(file).ok().and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok()) else { return false };
+        let (Some(board), Some(sha256)) = (manifest["board"].as_str(), manifest["sha256"].as_str()) else { return false };
+        board_of_the_draft(board).is_some_and(|bytes| hash256_hex_string(&bytes) == sha256)
+    }
+
+    pub fn draft_state(&self, offer: &RecoveryOffer) -> DraftState {
+        let held = self.blobs(&offer.head).unwrap_or_default();
+        let saved = self.latest_marked_ancestor(&offer.head).and_then(|mark| self.blobs(&mark)).unwrap_or_default();
+        let under = self.under_autosave(&offer.head);
+        let drafted = |path: &String| match under.drafted.is_empty() {
+            true => saved.get(path) != held.get(path),
+            false => under.drafted.contains(path),
+        };
+        let files: Vec<String> = self.files_of_the_offer(offer).into_iter().filter(drafted).collect();
+        let (own, _) = self.written_by_an_unfinished_save(&held);
+        let changed = {
+            let on_disk = self.blobs_on_disk(files.iter()).unwrap_or_default();
+            let moved = |path: &&String| !under.recorded || !own.contains(*path) && on_disk.get(path.as_str()) != under.on_disk.get(*path);
+            files.iter().filter(moved).cloned().collect()
+        };
+        let route_candidate = under.route_candidate || self.matches_the_route_manifest(|board| files.iter().any(|path| path == board).then(|| self.blob_bytes(&offer.head, board).ok()).flatten());
+        DraftState { files, changed, route_candidate }
+    }
+
+    pub fn draft_files(&self, offer: &RecoveryOffer, expected: &BTreeMap<String, Option<String>>) -> Result<(DraftState, BTreeMap<PathBuf, Vec<u8>>), String> {
+        let _lock = self.lock_offer(offer, expected)?;
+        let state = self.draft_state(offer);
+        let files = state.files.iter().map(|path| self.blob_bytes(&offer.head, path).map(|bytes| (self.project.join(path), bytes))).collect::<Result<_, String>>()?;
+        Ok((state, files))
+    }
+
+    fn autosave_bases(&self) -> PathBuf {
+        self.config.user_settings.join(AUTOSAVE_BASES).join(hash256_hex_string(self.project.to_string_lossy().as_bytes()))
+    }
+
+    pub(super) fn note_the_base_of_autosave_files(&self, pairs: &[(PathBuf, PathBuf)], written: &[(PathBuf, String)], draft: &DraftNote) -> bool {
+        let file = self.autosave_bases();
+        let record = std::fs::read_to_string(&file).unwrap_or_default();
+        let mut lines: BTreeMap<String, String> = record.lines().filter_map(|line| line.rsplit_once('\t')).map(|(about, source)| (source.to_owned(), about.to_owned())).collect();
+        let hash = |path: &Path| std::fs::read(path).ok().map(|bytes| hash256_hex_string(&bytes));
+        for (copy, source) in pairs {
+            let Some((_, wanted)) = written.iter().find(|(known, _)| known == source) else { continue };
+            let key = source.to_string_lossy().into_owned();
+            if super::relative_to_project(&self.project, source).is_some_and(|relative| draft.moved.contains(&relative)) {
+                lines.remove(&key);
+            } else if hash(copy).as_ref() == Some(wanted) {
+                let kind = if draft.route_candidate { ROUTE_CANDIDATE } else { DRAFTED };
+                lines.insert(key, format!("{wanted}\t{}\t{kind}", hash(source).unwrap_or_default()));
+            }
+        }
+        let record: String = lines.iter().map(|(source, about)| format!("{about}\t{source}\n")).collect();
+        let written = file.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| crate::atomic_file::write(&file, record.as_bytes()));
+        let Err(error) = written else { return true };
+        let _ = crate::fs_retry::remove_file(&file);
+        eprintln!("kelvin: local history: {}: {error}", file.display());
+        false
+    }
+
+    pub fn autosave_file_draft(&self, stale: &[(PathBuf, PathBuf)]) -> Result<(DraftState, BTreeMap<PathBuf, Vec<u8>>), String> {
+        let record = std::fs::read_to_string(self.autosave_bases()).unwrap_or_default();
+        let (mut state, mut files) = (DraftState::default(), BTreeMap::new());
+        for (copy, source) in stale {
+            let bytes = std::fs::read(copy).map_err(|error| format!("{}: {error}", copy.display()))?;
+            let relative = super::relative_to_project(&self.project, source).unwrap_or_else(|| source.to_string_lossy().into_owned());
+            let key = source.to_string_lossy();
+            let about: Vec<&str> = record.lines().filter_map(|line| line.rsplit_once('\t')).find(|(_, known)| *known == key).map(|(about, _)| about.split('\t').collect()).unwrap_or_default();
+            let base = std::fs::read(source).ok().map(|bytes| hash256_hex_string(&bytes)).unwrap_or_default();
+            match about[..] {
+                [held, under, kind] if held == hash256_hex_string(&bytes) && under == base => state.route_candidate |= kind == ROUTE_CANDIDATE,
+                _ => state.changed.push(relative.clone()),
+            }
+            state.files.push(relative);
+            files.insert(source.clone(), bytes);
+        }
+        state.route_candidate |= self.matches_the_route_manifest(|board| files.get(&self.project.join(board)).cloned());
+        Ok((state, files))
+    }
+
     pub fn restore_offer(&self, offer: &RecoveryOffer, expected: &BTreeMap<String, Option<String>>) -> Result<(), String> {
         let _lock = self.lock_offer(offer, expected)?;
         self.restore_locked(&offer.head, &offer.left_alone, Some(expected))
@@ -245,7 +375,7 @@ impl LocalHistory {
     }
 
     pub fn is_locked(&self) -> bool {
-        self.history.join(".repo.lock").exists()
+        self.history.join(".repo.lock").exists() || (cfg!(windows) && swap_lock_path(&self.history).exists())
     }
 
     pub fn has_tag(&self, tag: &str) -> bool {

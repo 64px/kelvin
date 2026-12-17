@@ -1,24 +1,18 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use rune::{Anim, Curve, Easing, Edge, LoopSpec, Spring, SpringPair, Transition};
+use rune::{Anim, Curve, Easing, Spring, SpringPair, Transition};
 
 pub const AT_ONCE: Spring = Spring::NONE;
 pub const FAST: Spring = Spring::new(0.08, 0.0);
 pub const MODERATE: Spring = Spring::new(0.16, 0.0);
 pub const SLOW: Spring = Spring::new(0.17, 0.0);
-pub const PANEL_SECS: f32 = 0.24;
-pub const DRAWER: Spring = Spring::new(PANEL_SECS, 0.0);
-pub const PANEL: Curve = Curve::tween(PANEL_SECS, Easing::cubic(0.32, 0.72, 0.0, 1.0));
 pub const TIP_DELAY: f64 = 0.45;
 pub const RING_SECS: f32 = 0.26;
 pub const RING: Curve = Curve::tween(RING_SECS, Easing::EASE_OUT);
 
 pub const BUSY_AFTER: f64 = 0.1;
-pub const PRESS_SCALE: f32 = 0.97;
-pub const CARD_PRESS_SCALE: f32 = 0.985;
 pub const TIP_ENTER: f64 = 0.08;
-pub const TIP_SCALE: f32 = 0.97;
-const BREATH: f64 = 1.6;
+pub const TIP_SCALE: f32 = 1.0;
 pub const DISABLED_OPACITY: f32 = 0.45;
 pub const FAST_EXIT: f32 = 0.06;
 pub const MODERATE_EXIT: f32 = 0.12;
@@ -34,23 +28,12 @@ pub fn reduced() -> bool {
     REDUCED.load(Ordering::Relaxed)
 }
 
-pub fn panel_progress(t: f32) -> f32 {
-    match PANEL {
-        Curve::Tween { easing, .. } => easing.eval(t.clamp(0.0, 1.0)),
-        _ => t.clamp(0.0, 1.0),
-    }
-}
-
 pub fn ring_pose(t: f32) -> (f32, f32) {
     let e = match RING {
         Curve::Tween { easing, .. } => easing.eval(t.clamp(0.0, 1.0)),
         _ => t.clamp(0.0, 1.0),
     };
-    if reduced() { (1.0, e) } else { (1.7 - 0.7 * e, e) }
-}
-
-pub fn breathe(rest: f32, dim: f32) -> LoopSpec {
-    LoopSpec::opacity(BREATH, 0.0, rest, dim)
+    if reduced() { (1.0, 1.0) } else { (1.7 - 0.7 * e, e) }
 }
 
 pub fn exit_tween(duration: f32) -> Curve {
@@ -81,21 +64,12 @@ pub fn enter_only(enter: Spring) -> Transition {
     Transition::opacity().springs(SpringPair::new(enter, Spring::NONE))
 }
 
-fn rise_r(reduced: bool, enter: Spring, exit: f32, dy: f32) -> Transition {
-    if reduced {
-        Transition::opacity().springs(pair(enter, exit))
-    } else {
-        Transition::offset(0.0, dy).combined(Transition::opacity()).springs(pair(enter, exit))
-    }
-}
-
 pub fn drawer_aside() -> Transition {
-    let travel = if reduced() { Transition::opacity() } else { Transition::move_edge(Edge::Leading) };
-    travel.springs(SpringPair::new(DRAWER, DRAWER))
+    fade(FAST, FAST_EXIT)
 }
 
-pub fn rise(enter: Spring, exit: f32, dy: f32) -> Transition {
-    rise_r(reduced(), enter, exit, dy)
+pub fn rise(enter: Spring, exit: f32, _dy: f32) -> Transition {
+    fade(enter, exit)
 }
 
 #[cfg(test)]
@@ -103,12 +77,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn reduced_motion_keeps_opacity_and_drops_travel() {
-        let calm = rise_r(true, MODERATE, FAST_EXIT, 8.0);
-        assert_eq!(calm.insertion.offset.y, 0.0, "reduced rise has no travel");
-        assert_eq!(calm.insertion.opacity, 0.0, "reduced rise keeps its fade");
-        let moving = rise_r(false, MODERATE, FAST_EXIT, 8.0);
-        assert_eq!(moving.insertion.offset.y, 8.0, "a rise at rest keeps its travel");
-        assert_eq!(moving.insertion.opacity, 0.0);
+    fn a_rise_fades_in_place_without_travel() {
+        let calm = rise(MODERATE, FAST_EXIT, 8.0);
+        assert_eq!(calm.insertion.offset.y, 0.0, "no element slides in");
+        assert_eq!(calm.insertion.opacity, 0.0, "the fade stays");
     }
 }

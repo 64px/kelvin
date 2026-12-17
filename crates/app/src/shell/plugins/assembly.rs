@@ -308,7 +308,6 @@ fn tick(key: String, state: (usize, usize), label: String, c: &Colors) -> El {
         .hover(c.hover)
         .press(c.pressed)
         .focusable(true)
-        .press_scale(motion::PRESS_SCALE)
         .role("checkbox")
         .label(format!("{label}: {}", if full { "placed" } else if done > 0 { "partly placed" } else { "not placed" }))
         .child(row().size(14.0, 14.0).items_center().justify_center().radius(radius::CHECK).fill(if full { c.primary_fill } else { c.well }).border(1.0, if full { c.primary_fill } else { c.ink_muted.alpha(0.5) }).children(mark));
@@ -340,7 +339,6 @@ fn chips(at: usize, line: &Line, assembly: &Assembly, c: &Colors) -> El {
             .press(c.pressed)
             .cursor(Cursor::Pointer)
             .focusable(true)
-            .press_scale(motion::PRESS_SCALE)
             .role("button")
             .label(format!("{}{}", placed.reference, if done { ", placed" } else { "" }))
             .help(if focused { "Press again to tick it" } else { "Show it on the board" })
@@ -390,7 +388,6 @@ fn line_row(at: usize, assembly: &Assembly, c: &Colors) -> El {
                         assembly.hovered = inside.then_some(at);
                     }
                 })
-                .press_scale(motion::PRESS_SCALE)
                 .cursor(Cursor::Pointer)
                 .role("button")
                 .label(format!("{value}, {all} parts, {done} placed"))

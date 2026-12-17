@@ -1,0 +1,54 @@
+[
+ {
+  "demo": "pic_programmer",
+  "stripped": "{\"removed\": {\"segment\": 370, \"arc\": 0, \"via\": 6}, \"track_mm\": 1745.7}",
+  "steps": [
+   {
+    "step": "autoroute+save",
+    "bytes": 2161,
+    "error": false,
+    "persisted": true,
+    "holds": [],
+    "next": [],
+    "seconds": 38.4,
+    "image_tokens": 0
+   }
+  ],
+  "routed": [
+   [
+    [
+     "board_opens",
+     "0"
+    ],
+    [
+     "of",
+     "86"
+    ],
+    [
+     "routed",
+     "86"
+    ],
+    [
+     "status",
+     "complete"
+    ]
+   ]
+  ],
+  "saved": true,
+  "kicad_after": {
+   "drc": {
+    "error": 0,
+    "warning": 0
+   },
+   "drc_rules": [],
+   "unconnected": 0,
+   "parity": 0,
+   "erc": {
+    "error": 0,
+    "warning": 0
+   },
+   "erc_rules": []
+  },
+  "last": "job: j1\napplied: true\nautoroute:\n  board_copper:\n    tracks[2]:\n      - layer: B.Cu\n        length_mm: 544.924708\n        width_range_mm[2]: 0.35,0.8\n      - layer: F.Cu\n        length_mm: 1188.878575\n        width_range_mm[2]: 0.5,0.8\n    vias: 1\n  board_opens: 0\n  failed: []\n  failed_cursor: null\n  failed_total: 0\n  length_mm: 1733.8\n  narrowed[3]{because,mm,net}:\n    JP1.2 has room for 0.35 mm,0.4,/pic_sockets/VCC_PIC\n    JP1.2 has room for 0.35 mm,0.4,/pic_sockets/VCC_PIC\n    JP1.2 has room for 0.35 mm,0.4,/pic_sockets/VCC_PIC\n  next: []\n  not_tried_count: 0\n  of: 86\n  retry:\n    attempts[5]:\n      - connected: 1\n        options:\n          plane_cost: false\n      - connected: 2\n        options:\n          plane_cost: false\n          shove: true\n      - connected: 2\n        options:\n          search_order: alternate\n      - connected: 2\n        options:\n          shove: true\n      - connected: 1\n        options:\n          order: first_refused_net\n    connected: 3\n    kept: true\n    options:\n      order: first_refused_net\n    reordered:\n      first[1]: Net-(R8-Pad1)\n      from: the original board\n      nets: 1\n    tried: 3\n  routed: 86\n  run_id: 7c57de1db25a\n  seconds: 37.5\n  status: complete\n  vias: 1\nblocked: false\nchanges:\n  added:\n    segment: 341\n    via: 1\n  modified:\n    zone: 1\nhint: \"do {job: \\\"r1\\\", from: 0} reads it. Add select for a field. Or pass snapshot:\\\"r1\\\" to code as params.snapshot.\"\nms:\n  engine: 37501.9\n  script: 6.1\npersisted: true\nreplayed: false\nresult:\n  details: see autoroute\n  run_id: 7c57de1db25a\nresult_bytes: 13269\nresult_id: r1\nrevision: 1\nsaved:\n  history: \"Agent: Agent script (1 step)\"\n  revision: 1\n  written[1]: pic_programmer.kicad_pcb\nsession_changes: \"1 document, 343 items\"\nverify:\n  drc:\n    better[1]{fewer,rule,severity}:\n      86,unconnected_items,error\n    coverage:\n      input: live\n      parity: compared\n      tracks: all\n      zones: as_filled\n    errors[2]: 86,0\n    scope: board\n    warnings[2]: 0,0\n  erc:\n    coverage:\n      input: live\n    errors[2]: 0,0\n    scope: schematic\n    warnings[2]: 0,0\n  library_checks: ran against 224 symbol and 156 footprint libraries\n  revision: 1"
+ }
+]

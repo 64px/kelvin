@@ -10,6 +10,7 @@ use super::super::args::{ArgDef, ArgKind, Args};
 use super::super::commands::CommandDef;
 use super::super::commit::Commit;
 use super::super::CommandError;
+use super::refuse_unknown;
 
 const SETTINGS: &str = "component_class_settings";
 
@@ -36,12 +37,13 @@ pub const COMPONENT_CLASSES: CommandDef = CommandDef {
     title: "Set component classes",
     description: "Replaces the project's component class assignments, as the Component Classes page of Board Setup \
                   does. Each assignment names a class, whether all or any of its conditions must match, and its \
-                  conditions. A condition type is REFERENCE, FOOTPRINT, SIDE, ROTATION, FOOTPRINT_FIELD, CUSTOM, or \
-                  SHEET_NAME; FOOTPRINT_FIELD takes the field name as primary and the value as secondary. The setup \
-                  query with page component_classes returns them in this form.",
+                  conditions. A condition type is REFERENCE, FOOTPRINT, SIDE, ROTATION, FOOTPRINT_FIELD, CUSTOM, \
+                  or SHEET_NAME; FOOTPRINT_FIELD takes the field name as primary and the value as secondary. The \
+                  setup query with page component_classes returns them in this form. An omitted assignments list \
+                  removes every assignment; an omitted sheet_component_classes turns it off. Unknown fields are refused.",
     args: &[
-        ArgDef::new("sheet_component_classes", ArgKind::Bool, "Assign a component class per sheet.").default("false"),
-        ArgDef::new("assignments", ArgKind::Json, "The assignments: objects with component_class, match_all, and conditions (objects with type, primary, secondary).")
+        ArgDef::new("sheet_component_classes", ArgKind::Bool, "true assigns a component class per schematic sheet. Omitted means false.").default("false"),
+        ArgDef::new("assignments", ArgKind::Json, "List of {\"component_class\": name (required), \"match_all\": true for all conditions (default) or false for any, \"conditions\": [{\"type\", \"primary\", \"secondary\"}]}. type: REFERENCE (primary is comma-separated references), FOOTPRINT (library id), SIDE (Front, Back or Any), ROTATION (whole degrees or Any), FOOTPRINT_FIELD (primary field name, secondary value), CUSTOM (rule expression), SHEET_NAME. Omitted or [] removes all. Example: [{\"component_class\":\"HV\",\"conditions\":[{\"type\":\"REFERENCE\",\"primary\":\"R1,R2\"}]}].")
             .default("[]"),
     ],
     kicad_actions: &[],
@@ -63,10 +65,16 @@ fn component_classes_set(commit: &mut Commit, args: &Args) -> Result<(), Command
     let mut assignments = Vec::new();
     for (index, entry) in given.iter().enumerate() {
         let arg = format!("assignments[{index}]");
+        refuse_unknown(entry, &["component_class", "match_all", "conditions"], &arg)?;
+        let match_all = match entry.get("match_all") {
+            None | Some(Value::Null) => true,
+            Some(value) => value.as_bool().ok_or_else(|| CommandError::argument(&arg, "match_all is true or false".to_string()))?,
+        };
         let mut conditions = Vec::new();
         if let Some(list) = entry.get("conditions").filter(|list| !list.is_null()) {
             let Value::Array(list) = list else { return Err(CommandError::argument(&arg, "conditions is a list".to_string())) };
-            for condition in list {
+            for (row, condition) in list.iter().enumerate() {
+                refuse_unknown(condition, &["type", "primary", "secondary"], &format!("{arg}.conditions[{row}]"))?;
                 let name = text(condition, "type", &arg)?;
                 let ty = ConditionType::from_known_name(name)
                     .ok_or_else(|| CommandError::argument(&arg, format!("no condition type is named {name:?}")))?;
@@ -75,7 +83,7 @@ fn component_classes_set(commit: &mut Commit, args: &Args) -> Result<(), Command
         }
         let assignment = ComponentClassAssignment {
             component_class: text(entry, "component_class", &arg)?.to_string(),
-            match_all: entry.get("match_all").and_then(Value::as_bool).unwrap_or(true),
+            match_all,
             conditions,
         };
         if !assignment.compiles() {

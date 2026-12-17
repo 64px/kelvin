@@ -31,6 +31,16 @@ impl Default for HistoryConfig {
 }
 
 impl HistoryConfig {
+    pub fn for_agent(directory: &Path) -> HistoryConfig {
+        let mut config = Self::load();
+        if config.enabled && !super::local_history::is_project_directory(directory) {
+            config.enabled = false;
+            config.location = BackupLocation::UserDir;
+            config.user_settings = config.user_settings.join("agent-drafts").join(hash256_hex_string(directory.to_string_lossy().as_bytes()));
+        }
+        config
+    }
+
     pub fn load() -> HistoryConfig {
         let mut common = new_common_settings();
         let _ = common.load_from_file(user_settings_dir().as_deref());

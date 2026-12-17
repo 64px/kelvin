@@ -55,8 +55,11 @@ fn cold(record: &Value) -> f64 {
 
 type Column = (&'static str, fn(&Value) -> f64);
 
-const COLUMNS: [Column; 11] = [
+const COLUMNS: [Column; 14] = [
     ("calls", |r| number(r, "/tool_calls/total")),
+    ("responses with usage", |r| r["turns_usage"].as_array().map_or(0, Vec::len) as f64),
+    ("all tokens", |r| number(r, "/tokens/total")),
+    ("excluding cache reads", |r| number(r, "/tokens/total") - number(r, "/tokens/cache_read")),
     ("shell", |r| number(r, "/shell_calls")),
     ("shell into install", |r| number(r, "/shell_into_install")),
     ("tool errors", |r| number(r, "/errors")),

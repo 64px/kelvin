@@ -17,7 +17,7 @@ use super::pcb_property::layer_by_name;
 use super::setup::{GlobalTargets, global_targets, pad_defaults, set_global_targets};
 use super::{CommandError, bad};
 
-const EMPTY: &str = "Without it the value of each teardrop stays.";
+const EMPTY: &str = "Used by action specified; omit to keep each teardrop value.";
 
 pub(super) const EDIT_TEARDROPS: CommandDef = CommandDef {
     name: "board.edit_teardrops",
@@ -31,26 +31,26 @@ pub(super) const EDIT_TEARDROPS: CommandDef = CommandDef {
                   Track-to-track teardrops always follow the default values of the board setup. The teardrop zones are rebuilt \
                   at the end. Not ported: a board with legacy teardrop zones is refused, and the selection filter does not look at groups.",
     args: &[
-        ArgDef::new("action", ArgKind::Text, "What to do with the teardrops of the items that pass the filters.").values(&["add", "specified", "remove", "remove_all"]),
-        ArgDef::new("vias", ArgKind::Bool, "Teardrops on vias. Without it the board setup value."),
-        ArgDef::new("pth_pads", ArgKind::Bool, "Teardrops on through hole pads. Without it the board setup value."),
-        ArgDef::new("smd_pads", ArgKind::Bool, "Teardrops on SMD and connector pads. Without it the board setup value."),
-        ArgDef::new("track_to_track", ArgKind::Bool, "Teardrops between tracks of different widths. Without it the board setup value."),
-        ArgDef::new("net", ArgKind::Text, "Filter: only the items of this net."),
-        ArgDef::new("netclass", ArgKind::Text, "Filter: only the items whose net class has this name."),
-        ArgDef::new("layer", ArgKind::Text, "Filter: only the items on this copper layer."),
-        ArgDef::new("round_pads_only", ArgKind::Bool, "Filter: only round pads and vias. Without it the board setup value."),
+        ArgDef::new("action", ArgKind::Text, "add turns on teardrops with the board setup values, specified applies the given values, remove turns off the filtered ones, remove_all ignores the filters. Omit for add.").values(&["add", "specified", "remove", "remove_all"]),
+        ArgDef::new("vias", ArgKind::Bool, "Teardrops on vias. Omit to use the board setup value."),
+        ArgDef::new("pth_pads", ArgKind::Bool, "Teardrops on through hole pads. Omit to use the board setup value."),
+        ArgDef::new("smd_pads", ArgKind::Bool, "Teardrops on SMD and connector pads. Omit to use the board setup value."),
+        ArgDef::new("track_to_track", ArgKind::Bool, "Teardrops between tracks of different widths; must be false for action specified. Omit to use the board setup value."),
+        ArgDef::new("net", ArgKind::Text, "Filter: only items of this net name. Omit for every net."),
+        ArgDef::new("netclass", ArgKind::Text, "Filter: only items whose net class has this name. Omit for every class."),
+        ArgDef::new("layer", ArgKind::Text, "Filter: only items on this copper layer, such as F.Cu. Omit for every layer."),
+        ArgDef::new("round_pads_only", ArgKind::Bool, "Filter: only round pads and vias. Omit to use the board setup value."),
         ArgDef::new("existing_only", ArgKind::Bool, "Filter: only items that have a teardrop.").default("false"),
         ArgDef::new("selected_only", ArgKind::Bool, "Filter: only the items of the selection, or the pads of its footprints.").default("false"),
-        ArgDef::new("selection", ArgKind::Ids, "The selection for selected_only."),
-        ArgDef::new("prefer_zone_connection", ArgKind::Bool, EMPTY),
-        ArgDef::new("allow_two_tracks", ArgKind::Bool, EMPTY),
-        ArgDef::new("width_to_size_filter_percent", ArgKind::Number, EMPTY),
-        ArgDef::new("length_percent", ArgKind::Number, EMPTY),
-        ArgDef::new("max_length", ArgKind::Integer, "The maximum teardrop length in nanometres."),
-        ArgDef::new("width_percent", ArgKind::Number, EMPTY),
-        ArgDef::new("max_width", ArgKind::Integer, "The maximum teardrop width in nanometres."),
-        ArgDef::new("curved_edges", ArgKind::Bool, EMPTY),
+        ArgDef::new("selection", ArgKind::Ids, "The ids used with selected_only (vias, pads, or footprints for their pads). Omit with selected_only true to match nothing."),
+        ArgDef::new("prefer_zone_connection", ArgKind::Bool, "Prefer a zone connection over a teardrop. Used by action specified; omit to keep each teardrop value."),
+        ArgDef::new("allow_two_tracks", ArgKind::Bool, "Let a teardrop span two track segments. Used by action specified; omit to keep each teardrop value."),
+        ArgDef::new("width_to_size_filter_percent", ArgKind::Number, "Largest track width, in percent of the pad or via size. Used by action specified; omit to keep each teardrop value."),
+        ArgDef::new("length_percent", ArgKind::Number, "Best teardrop length, in percent of the size. Used by action specified; omit to keep each teardrop value."),
+        ArgDef::new("max_length", ArgKind::Integer, "The maximum teardrop length in nanometres. Used by action specified; omit to keep each teardrop value."),
+        ArgDef::new("width_percent", ArgKind::Number, "Best teardrop width, in percent of the size. Used by action specified; omit to keep each teardrop value."),
+        ArgDef::new("max_width", ArgKind::Integer, "The maximum teardrop width in nanometres. Used by action specified; omit to keep each teardrop value."),
+        ArgDef::new("curved_edges", ArgKind::Bool, "Curved teardrop edges. Used by action specified; omit to keep each teardrop value."),
     ],
     kicad_actions: &["pcbnew.GlobalEdit.editTeardrops"],
     run: edit_teardrops,

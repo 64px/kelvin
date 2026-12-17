@@ -1,3 +1,25 @@
+_INT_RANGES = {"unsigned int": (0, 2**32 - 1), "EDA_ITEM_FLAGS": (0, 2**32 - 1), "long": (-(2**63), 2**63 - 1), "long long": (-(2**63), 2**63 - 1)}
+
+
+def _swig_int(value, method, position=2, kind="int"):
+    if not isinstance(value, int):
+        raise TypeError(f"in method '{method}', argument {position} of type '{kind}'")
+    low, high = _INT_RANGES.get(kind, (-(2**31), 2**31 - 1))
+    if not low <= value <= high:
+        raise OverflowError(f"in method '{method}', argument {position} of type '{kind}'")
+    return int(value)
+
+
+def _swig_optional_int(value, method):
+    if value is None:
+        return None
+    if not isinstance(value, int):
+        raise TypeError("Need an int or None")
+    if not -(2**31) <= value < 2**31:
+        raise SystemError(f"<built-in function {method}> returned a result with an exception set")
+    return int(value)
+
+
 class SwigPyIterator:
     thisown = True
 

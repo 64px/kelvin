@@ -32,6 +32,24 @@ pub fn stock() -> PathBuf {
     if shared.is_dir() { shared } else { install().join("SharedSupport") }
 }
 
+pub fn stock_tables() -> Result<[PathBuf; 2], String> {
+    std::iter::once(stock())
+        .chain(kelvin_engine::project::env_vars::stock_data_dir())
+        .map(|dir| ["sym-lib-table", "fp-lib-table"].map(|name| dir.join("template").join(name)))
+        .find(|tables| tables.iter().all(|path| path.is_file()))
+        .ok_or_else(|| "missing the stock KiCad symbol or footprint table".to_owned())
+}
+
+pub fn install_tables(config: &Path) -> Result<(), String> {
+    let version = config.join("10.0");
+    std::fs::create_dir_all(&version).map_err(|e| e.to_string())?;
+    for table in stock_tables()? {
+        let target = version.join(table.file_name().expect("a stock table has a name"));
+        std::fs::copy(&table, target).map_err(|e| format!("copy {}: {e}", table.display()))?;
+    }
+    Ok(())
+}
+
 pub fn agent_wrappers() -> [(&'static str, String); 2] {
     let environment: String = private_environment().iter().map(|(name, value)| format!("{name}='{}' ", value.display())).collect();
     let (python, _) = python();
@@ -57,8 +75,60 @@ pub fn command() -> Command {
 }
 
 pub fn python() -> (PathBuf, [(&'static str, PathBuf); 2]) {
-    let interpreter = install().join("bin").join(if cfg!(windows) { "python.exe" } else { "python3" });
+    let interpreter = if cfg!(target_os = "macos") {
+        install().join("Frameworks/Python.framework/Versions/Current/bin/python3")
+    } else {
+        install().join("bin").join(if cfg!(windows) { "python.exe" } else { "python3" })
+    };
     (interpreter, private_environment())
+}
+
+pub fn journey(kind: &str, input: &str, output: &str) -> ExitCode {
+    let args: &[&str] = match kind {
+        "drc" => &["pcb", "drc", "--format", "json", "--severity-all", "--schematic-parity", "--refill-zones"],
+        "drc-saved" => &["pcb", "drc", "--format", "json", "--severity-all", "--schematic-parity"],
+        "gerbers" => &["pcb", "export", "gerbers", "--no-protel-ext"],
+        "drills" => &["pcb", "export", "drill"],
+        "drills-separate" => &["pcb", "export", "drill", "--excellon-separate-th"],
+        "erc" => &["sch", "erc", "--format", "json", "--severity-all"],
+        "sym" | "fp" => &[kind, "export", "svg"],
+        _ => return ExitCode::FAILURE,
+    };
+    let output = Path::new(output);
+    let files = match kind {
+        "sym" | "fp" => Some("svg"),
+        "gerbers" => Some("gbr"),
+        "drills" | "drills-separate" => Some("drl"),
+        _ => None,
+    };
+    if !matches!(output.try_exists(), Ok(false)) {
+        eprintln!("expected a new output path: {}", output.display());
+        return ExitCode::FAILURE;
+    }
+    if files.is_some() && let Err(error) = std::fs::create_dir(output) {
+        eprintln!("{}: {error}", output.display());
+        return ExitCode::FAILURE;
+    }
+    let mut job = command();
+    job.args(args).arg("--output").arg(output).arg(input);
+    if let Err(error) = crate::oracle_run::run_oracle(&mut job, std::time::Duration::from_secs(590), &[0]) {
+        eprintln!("{kind}: {error}");
+        return ExitCode::FAILURE;
+    }
+    let written = |file: &Path| file.metadata().is_ok_and(|meta| meta.is_file() && meta.len() > 0);
+    let found = if let Some(extension) = files {
+        std::fs::read_dir(output).is_ok_and(|mut entries| entries.any(|entry| entry.is_ok_and(|entry| {
+            let path = entry.path();
+            path.extension().is_some_and(|ext| ext == extension) && written(&path)
+        })))
+    } else {
+        written(output)
+    };
+    if !found {
+        eprintln!("{kind}: no {} was written to {}", files.unwrap_or("report"), output.display());
+        return ExitCode::FAILURE;
+    }
+    ExitCode::SUCCESS
 }
 
 fn names_the_program(name: &str, line: &str) -> bool {

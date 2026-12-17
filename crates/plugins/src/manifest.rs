@@ -153,6 +153,56 @@ pub struct Manifest {
     pub params: Vec<Param>,
 }
 
+pub const MANIFEST_REFERENCE: &str = r#"kelvin-plugin.toml: the manifest of a plugin, in TOML. An unknown key is an error.
+
+Top level
+  key          type       default      meaning
+  id           string     required     lower-case letters, digits, - and _; at most 64
+  name         string     required     shown in the palette and the panel
+  version      string     required     such as "0.1.0"
+  description  string     ""           what the plugin does
+  runtime      string     "js"         js or python
+  entry        string     required     the script, a file inside the plugin folder
+  preview      string     none         JavaScript only: the script of the live preview
+  mounts       strings    ["palette"]  where the plugin shows: palette, panel, mcp
+  permissions  strings    []           board.read, board.write, schematic.read, schematic.write,
+                                       project.write, files.read, files.write, network, programs.open
+  params       tables     []           one [[params]] table for each value that the script receives
+
+[[params]]
+  key          type       default      meaning
+  name         string     required     letters, digits and _; the key in `params`
+  kind         string     required     net, layer, length_mm, int, bool, choice, string, ref, file
+  label        string     from name    the title of the field in the panel
+  description  string     ""           help of the field
+  default      by kind    none         used when the caller passes no value; a ref without one takes the selection
+  min          number     none         lowest value of a length_mm or int
+  max          number     none         highest value of a length_mm or int
+  choices      strings    []           the values of a choice; required for that kind, refused for the others
+  extensions   strings    []           file name extensions that the file dialog of a file offers
+  zero         string     ""           text of the empty field in the panel; when set, a default of 0 shows as empty
+
+A script receives length_mm in millimetres (board commands take nanometres: mm(params.width_mm)),
+int as a whole number, bool as true or false, ref as a list of references, and the other kinds as strings.
+"#;
+
+fn key_hint(message: &str) -> String {
+    let fields = "`kelvin plugin api --manifest` lists every field";
+    let near = message.strip_prefix("unknown field ").and_then(|rest| {
+        let mut names = rest.split('`').skip(1).step_by(2);
+        let wrong = names.next()?;
+        let letters: Vec<char> = wrong.to_lowercase().chars().collect();
+        names
+            .map(|known| (crate::sim::distance(&letters, &known.chars().collect::<Vec<_>>()), known))
+            .filter(|&(away, known)| away <= 2 && away < letters.len() || letters.len() >= 3 && known.starts_with(wrong))
+            .min()
+    });
+    match near {
+        Some((_, known)) => format!("did you mean `{known}`? {fields}"),
+        None => format!("{fields}; `kelvin plugin scaffold` writes a valid manifest to start from"),
+    }
+}
+
 fn palette() -> Vec<Mount> {
     vec![Mount::Palette]
 }
@@ -164,7 +214,7 @@ pub fn valid_id(id: &str) -> bool {
 impl Manifest {
     pub fn parse(text: &str) -> Result<Manifest, Failure> {
         let bad = |target: &str, cause: String, hint: &str| Failure::new("bad manifest", format!("{FILE_NAME}{target}"), cause, hint.to_string());
-        let manifest: Manifest = toml::from_str(text).map_err(|error| bad("", error.to_string().trim_end().to_string(), "`kelvin plugin scaffold` writes a valid manifest to start from"))?;
+        let manifest: Manifest = toml::from_str(text).map_err(|error| bad("", error.to_string().trim_end().to_string(), &key_hint(error.message())))?;
         if !valid_id(&manifest.id) {
             return Err(bad(" id", format!("{:?} is not an id", manifest.id), "use lower-case letters, digits, - and _"));
         }
@@ -241,6 +291,40 @@ max = 10.0
         ] {
             let text = Manifest::parse(&GOOD.replace(change.0, change.1)).unwrap_err().to_string();
             assert!(text.contains(expected), "{expected}: {text}");
+        }
+    }
+
+    #[test]
+    fn contract_a_misspelled_key_names_the_nearest_field() {
+        for (change, near) in
+            [(("permissions =", "permission ="), Some("permissions")), (("max = 10.0", "mx = 10.0"), Some("max")), (("version = \"0.1.0\"", "version = \"0.1.0\"\nauthor = \"x\""), None)]
+        {
+            let failure = Manifest::parse(&GOOD.replace(change.0, change.1)).unwrap_err().to_string();
+            match near {
+                Some(near) => assert!(failure.contains(&format!("did you mean `{near}`?")), "{failure}"),
+                None => assert!(!failure.contains("did you mean") && failure.contains("api --manifest"), "{failure}"),
+            }
+        }
+    }
+
+    #[test]
+    fn contract_the_manifest_reference_lists_every_key_and_value_that_the_parser_takes() {
+        let (top, param) = MANIFEST_REFERENCE.split_once("\n[[params]]\n").unwrap();
+        for (change, section, row) in [
+            (("id = ", "nope = 1\nid = "), top, true),
+            (("name = \"spacing_mm\"", "name = \"spacing_mm\"\nnope = 1"), param, true),
+            (("kind = \"length_mm\"", "kind = \"nope\""), param, false),
+            (("\"mcp\"]", "\"nope\"]"), top, false),
+            (("\"board.write\"]", "\"nope\"]"), top, false),
+            (("entry = ", "runtime = \"nope\"\nentry = "), top, false),
+        ] {
+            let failure = Manifest::parse(&GOOD.replacen(change.0, change.1, 1)).unwrap_err();
+            let expected: Vec<&str> = failure.cause.split("expected ").nth(1).unwrap_or_else(|| panic!("{failure}")).split('`').skip(1).step_by(2).collect();
+            assert!(expected.len() > 1, "{failure}");
+            for name in expected {
+                let listed = if row { section.contains(&format!("\n  {name} ")) } else { section.contains(name) };
+                assert!(listed, "{name} is not in the reference");
+            }
         }
     }
 }

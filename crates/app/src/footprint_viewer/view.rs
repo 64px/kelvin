@@ -19,6 +19,10 @@ const TOOLBAR_H: f32 = 52.0;
 const ROW_H: f32 = 28.0;
 const LIBRARY_W: f32 = 250.0;
 const FOOTPRINT_W: f32 = 330.0;
+const NARROW_LIBRARY_W: f32 = 200.0;
+const NARROW_FOOTPRINT_W: f32 = 260.0;
+const PREVIEW_PANE_W: f32 = super::PREVIEW_SIZE.0 as f32 + 32.0;
+const WIDTH_SPEC: dialog_shell::Width = dialog_shell::Width::Wide { ideal: WIDTH, max: WIDTH * 1.4 };
 const FILTER_H: f32 = 28.0;
 const TAB_H: f32 = 24.0;
 const LIBRARY_FILTER: &str = "fpv-library-filter";
@@ -153,11 +157,11 @@ fn filter_input(v: &Viewer, key: &'static str, label: &'static str, library: boo
     col().px(8.0).py(6.0).child(if library { field.autofocus() } else { field })
 }
 
-fn libraries(s: &State, v: &Viewer) -> El {
+fn libraries(s: &State, v: &Viewer, width: f32) -> El {
     let c = &s.theme.c;
     let rows = col().key("fpv-library-rows").growth(GrowthSpec::default()).virtual_rows(v.libraries.len(), ROW_H, library_line_key, library_line);
     let empty = v.libraries.is_empty().then(|| col().px(12.0).py(4.0).child(text("No library matches the filter.").font(ty::LABEL).color(c.ink_muted).wrap()));
-    col().w(LIBRARY_W)
+    col().w(width)
         .shrink()
         .border_sides([0.0, 0.0, 0.0, 0.5], c.rule)
         .child(group_label(c, "Libraries"))
@@ -165,14 +169,14 @@ fn libraries(s: &State, v: &Viewer) -> El {
         .child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0).px(4.0)).child(rows).children(empty))
 }
 
-fn footprints(s: &State, v: &Viewer) -> El {
+fn footprints(s: &State, v: &Viewer, width: f32) -> El {
     let c = &s.theme.c;
     let rows = col().key("fpv-footprint-rows").growth(GrowthSpec::default()).virtual_rows(v.footprints.len(), ROW_H, footprint_line_key, footprint_line);
     let empty = v.footprints.is_empty().then(|| {
         let words = if v.library.is_empty() { "Choose a library." } else if v.footprint_filter.text.trim().is_empty() { "The library holds no footprint." } else { "No footprint matches the filter." };
         col().px(12.0).py(4.0).child(text(words).font(ty::LABEL).color(c.ink_muted).wrap())
     });
-    col().w(FOOTPRINT_W)
+    col().w(width)
         .shrink()
         .border_sides([0.0, 0.0, 0.0, 0.5], c.rule)
         .child(group_label(c, "Footprints"))
@@ -280,12 +284,20 @@ fn toolbar(s: &State, v: &Viewer) -> El {
 
 pub fn view(s: &State, window: [f32; 2]) -> El {
     let Some(v) = viewer(s) else { return el() };
+    let dialog_w = dialog_shell::fit(window, &WIDTH_SPEC, space::HEADER_H, space::DIALOG_FOOTER_H).0;
+    let narrow = dialog_w < LIBRARY_W + FOOTPRINT_W + PREVIEW_PANE_W;
+    let (library_w, footprint_w) = if narrow { (NARROW_LIBRARY_W, NARROW_FOOTPRINT_W) } else { (LIBRARY_W, FOOTPRINT_W) };
+    let pane = if narrow {
+        col().key("fpv-preview-scroll").w((dialog_w - library_w - footprint_w).max(240.0)).shrink().min_w(0.0).scroll_x().scroll_edge_fade(24.0).child(preview(s, v).w(PREVIEW_PANE_W))
+    } else {
+        preview(s, v)
+    };
     let content = col()
         .w_full()
         .h_full()
         .min_h(0.0)
         .child(toolbar(s, v))
-        .child(row().grow(1.0).min_h(0.0).child(libraries(s, v)).child(footprints(s, v)).child(preview(s, v)));
+        .child(row().grow(1.0).min_h(0.0).child(libraries(s, v, library_w)).child(footprints(s, v, footprint_w)).child(pane));
     let spec = dialog_shell::Spec {
         key: "footprint-viewer",
         scrim: "footprint-viewer-scrim",
@@ -293,16 +305,16 @@ pub fn view(s: &State, window: [f32; 2]) -> El {
         role: "dialog",
         title: TITLE.to_owned(),
         subject: if v.library.is_empty() { None } else { Some(v.lib_id().unwrap_or_else(|| v.library.clone())) },
-        width: dialog_shell::Width::Wide { ideal: WIDTH, max: WIDTH * 1.4 },
+        width: WIDTH_SPEC,
         height_hint: Some(HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H),
         top: None,
         click_outside: false,
         close: Some(State::fpv_close),
     };
     let summary = match (v.library.is_empty(), v.footprints.len()) {
-        (true, _) => "No library".to_owned(),
-        (false, 1) => "1 footprint".to_owned(),
-        (false, count) => format!("{count} footprints"),
+        (true, _) => "Read only \u{b7} no library".to_owned(),
+        (false, 1) => "Read only \u{b7} 1 footprint".to_owned(),
+        (false, count) => format!("Read only \u{b7} {count} footprints"),
     };
     let footer = dialog_shell::Footer::Actions {
         summary: Some(summary),

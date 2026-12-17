@@ -35,7 +35,7 @@ use super::design_block::sch::{group_names, unique_group_name};
 use super::{CommandError, sch_annotate, sch_create, sch_item};
 
 const DOCUMENT: ArgDef = ArgDef::new("document", ArgKind::Text, "The schematic document, as summary names it; leave it out when the design has one.");
-const PAGE: ArgDef = ArgDef::new("page", ArgKind::Text, "The page number of the sheet when several sheets use the document's file.");
+const PAGE: ArgDef = ArgDef::new("page", ArgKind::Text, "Which sheet instance to use when several sheets show the document: its page number such as \"2\", or its sheet path (/uuid/uuid). Omitted: the first sheet path of the document.");
 const KEEP_ANNOTATIONS: ArgDef =
     ArgDef::new("keep_annotations", ArgKind::Bool, "Keep the references that the file's symbols have.").default("false");
 const AUTO_ANNOTATE: ArgDef =
@@ -91,8 +91,8 @@ pub(super) const SHEET_ADD_FROM_FILE: CommandDef = CommandDef {
         ArgDef::new("size", ArgKind::Point, "The width and height in nanometres.").required(),
         ArgDef::new("name", ArgKind::Text, "The sheet name; left out, the source file's name without its extension."),
         ArgDef::new("file", ArgKind::Text, "The sheet file relative to the document's directory; left out, the source's name.").file(FileArg::Path),
-        ArgDef::new("border_color", ArgKind::Text, "The border colour as #rrggbb, #rrggbbaa or default."),
-        ArgDef::new("background_color", ArgKind::Text, "The background colour as #rrggbb, #rrggbbaa or default."),
+        ArgDef::new("border_color", ArgKind::Text, "Border color as #rrggbb, #rrggbbaa or default. Omitted: as for a newly drawn sheet."),
+        ArgDef::new("background_color", ArgKind::Text, "Background color as #rrggbb, #rrggbbaa or default. Omitted: as for a newly drawn sheet."),
         KEEP_ANNOTATIONS,
         AUTO_ANNOTATE,
         CONTINUE_LOAD,

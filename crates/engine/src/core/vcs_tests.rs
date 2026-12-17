@@ -67,6 +67,39 @@ fn a_repository_command_needs_arguments_and_an_open_project() {
 }
 
 #[test]
+fn a_project_in_a_subfolder_keeps_its_neighbours_and_gets_no_success_for_nothing() {
+    let root = crate::test_ref::scratch("vcs-core-subfolder");
+    let dir = root.join("demo");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("t.kicad_pro"), "{}\n").unwrap();
+    std::fs::write(
+        dir.join("t.kicad_sch"),
+        "(kicad_sch (version 20260306) (generator \"eeschema\") (generator_version \"10.0\") \
+         (uuid \"aaaaaaaa-0000-4000-8000-0000000000ff\") (paper \"A4\") (lib_symbols) (embedded_fonts no))\n",
+    )
+    .unwrap();
+    std::fs::write(root.join("neighbour.txt"), "committed\n").unwrap();
+    let git = crate::vcs::Git::new(&root);
+    git.run(&["init", "--quiet"]).unwrap();
+    git.run(&["config", "core.autocrlf", "false"]).unwrap();
+    let engine = Engine::open(&dir.join("t.kicad_sch")).unwrap();
+    let first = json!({ "paths": ["demo/t.kicad_pro", "neighbour.txt"], "message": "First", "author_name": "Ada", "author_email": "ada@example.com" });
+    let head = run(&engine, "vcs.commit", first.clone())["head"].clone();
+
+    assert!(matches!(vcs_command(Some(&engine), "vcs.commit", &first), Err(CommandError::Refused(_))));
+    assert_eq!(engine.query("vcs.repository", &json!({})).unwrap()["head"], head);
+
+    std::fs::write(dir.join("t.kicad_pro"), "changed\n").unwrap();
+    std::fs::write(root.join("neighbour.txt"), "changed\n").unwrap();
+    run(&engine, "vcs.revert", json!({ "paths": [] }));
+    assert_eq!(std::fs::read_to_string(dir.join("t.kicad_pro")).unwrap(), "{}\n");
+    assert_eq!(std::fs::read_to_string(root.join("neighbour.txt")).unwrap(), "changed\n");
+
+    assert!(matches!(vcs_command(Some(&engine), "vcs.remove", &json!({ "delete_history": true })), Err(CommandError::Refused(_))));
+    assert!(root.join(".git").is_dir());
+}
+
+#[test]
 fn the_local_history_commands_snapshot_and_restore_the_project() {
     let engine = project("history");
     let dir = engine.design().dir.clone();

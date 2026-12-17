@@ -7,19 +7,19 @@ use super::model::ComponentEntry;
 
 pub(crate) const NOTHING_CHANGED: &str = "Nothing changed: the design was already up to date.";
 
-const REPORTS_NO_OP: [&str; 9] = [
+const REPORTS_NO_OP: [&str; 8] = [
     "schematic.annotate",
     "board.update_from_schematic",
     "schematic.update_from_board",
     "zone.fill",
-    "zone.merge_filled",
     "board.cleanup_tracks_and_vias",
     "board.cleanup_graphics",
     "footprint.cleanup_graphics",
     "sheet.cleanup_pins",
 ];
 
-const ANSWERED_IN_PLACE: [&str; 32] = [
+const ANSWERED_IN_PLACE: [&str; 33] = [
+    "zone.merge_filled",
     "board.add_",
     "board_item.",
     "footprint_item.",
@@ -123,6 +123,7 @@ pub(crate) fn command_error(names: &Names, error: &CommandError) -> String {
     match error {
         CommandError::UnknownCommand(_) => "Kelvin cannot do this yet.".to_owned(),
         CommandError::Argument { reason, .. } => sentence(&clean(names, reason)),
+        CommandError::Arguments(_) => command_error(names, &error.clone().leading()),
         CommandError::UnknownDocument(_) => "The document of this item is not open. Open the project again.".to_owned(),
         CommandError::UnknownItem(_) => "The item is no longer in the design. Select it again.".to_owned(),
         CommandError::InsideItem { parent, .. } => {

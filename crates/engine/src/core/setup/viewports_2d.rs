@@ -8,6 +8,7 @@ use super::super::CommandError;
 use super::super::args::{ArgDef, ArgKind, Args};
 use super::super::commands::CommandDef;
 use super::super::commit::Commit;
+use super::refuse_unknown;
 
 pub const PATH: &str = "board.viewports";
 
@@ -26,11 +27,12 @@ pub const VIEWPORTS_2D: CommandDef = CommandDef {
     name: "viewports_2d.set",
     effects: &[],
     title: "Set the board viewports",
-    description: "Replaces the project's saved view locations of the PCB editor, as the Viewports choice of the appearance panel \
-                  does with Save viewport and Delete viewport. `viewports` is a list of objects with a `name` and the rectangle of the \
-                  view in board units: `x`, `y`, `w`, `h`. A name that a viewport has already is ignored (the first wins). The \
-                  viewports are written in the order of their names.",
-    args: &[ArgDef::new("viewports", ArgKind::Json, "The viewports, in the form that the project file stores.").required()],
+    description: "Replaces the project's saved view locations of the PCB editor, as the Viewports choice of the \
+                  appearance panel does with Save viewport and Delete viewport. `viewports` is a list of objects \
+                  with a `name` and the rectangle of the view in board units (nm): `x`, `y`, `w`, `h`. A name that \
+                  a viewport has already is ignored (the first wins). The viewports are written in the order of \
+                  their names.",
+    args: &[ArgDef::new("viewports", ArgKind::Json, "List of {\"name\" (required), \"x\", \"y\", \"w\", \"h\"}: the top-left corner and size of the view in nm; absent numbers are 0. [] removes all. Example: [{\"name\":\"Connector\",\"x\":0,\"y\":0,\"w\":20000000,\"h\":10000000}].").required()],
     kicad_actions: &[],
     run: viewports_2d_set,
 };
@@ -39,7 +41,8 @@ fn viewports_2d_set(commit: &mut Commit, args: &Args) -> Result<(), CommandError
     let refused = || CommandError::argument("viewports", "is a list of objects with a name and the rectangle x, y, w and h".to_string());
     let Some(Value::Array(items)) = args.opt_json("viewports") else { return Err(refused()) };
     let mut viewports: Vec<Viewport2d> = Vec::new();
-    for item in items {
+    for (row, item) in items.iter().enumerate() {
+        refuse_unknown(item, &["name", "x", "y", "w", "h"], &format!("viewports[{row}]"))?;
         let viewport: Viewport2d = serde_json::from_value(item.clone()).map_err(|_| refused())?;
         if !viewports.iter().any(|existing| existing.name == viewport.name) {
             viewports.push(viewport);

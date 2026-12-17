@@ -43,7 +43,7 @@ fn a_saved_view_matrix_brings_the_camera_back_to_the_same_view() {
     viewer.camera.zoom(0.6);
     let saved = viewer.camera.view_matrix;
     let (zoom, position) = (viewer.camera.zoom, viewer.camera.camera_pos);
-    viewer.fit_screen();
+    viewer.fit_screen(true);
     viewer.view(View3dType::Back);
     assert!(viewer.camera.view_matrix != saved);
     viewer.apply_matrix(saved);
@@ -145,4 +145,14 @@ fn a_3d_build_that_cannot_start_a_thread_shows_the_failed_state() {
     set_spawn_failure_for_test(false);
     assert_eq!(s.viewer3d.failed.as_deref(), Some("Kelvin could not start a thread for the 3D view. Close other programs and try again."), "{label}");
     assert!(s.viewer3d.running.is_none(), "{label}");
+}
+
+#[test]
+fn a_selected_part_says_what_the_3d_view_shows_in_place_of_its_model() {
+    use super::stage::part_note;
+    assert_eq!(part_note(None, false, true), None, "a part with its model needs no note");
+    assert_eq!(part_note(None, false, false).as_deref(), Some("no 3D model"));
+    assert_eq!(part_note(None, true, true).as_deref(), Some("model not found"));
+    assert_eq!(part_note(Some("pin header"), false, false).as_deref(), Some("no 3D model, showing a generated pin header"));
+    assert_eq!(part_note(Some("relay"), true, true).as_deref(), Some("model not found, showing a generated relay"));
 }

@@ -1,0 +1,124 @@
+{
+ "binary": "/private/tmp/claude-501/-Users-hridyaagrawal-Honey-kelvin/aa5f5d2f-b027-420a-acf2-6b80941569c7/scratchpad/kelvin-ec1063a7774f",
+ "stripped": "{\"removed\": {\"segment\": 370, \"arc\": 0, \"via\": 6}, \"track_mm\": 1745.7}",
+ "failed_nets": [
+  "Net-(R8-Pad1)"
+ ],
+ "rows": [
+  {
+   "options": "board, max_seconds 240, retry",
+   "seconds": 176.3220398329995,
+   "nets": [
+    "Net-(R8-Pad1)"
+   ],
+   "routed": 85,
+   "of": 86,
+   "failed_kinds": [
+    "plane_split",
+    "plane_split"
+   ],
+   "router_next": "attempted: 1\n    blocked: 0",
+   "hints": [
+    "render {box: [115.65, 114.38, 125.65, 124.38], annotate: [ratsnest]}"
+   ],
+   "board_opens": 1,
+   "vias": 1,
+   "length_mm": 1635.7,
+   "errors": [
+    86,
+    1
+   ],
+   "worse": [],
+   "reply": "job: j1\napplied: true\nautoroute:\n  board_copper:\n    tracks[2]:\n      - layer: B.Cu\n        length_mm: 561.558079\n        width_range_mm[2]: 0.35,0.8\n      - layer: F.Cu\n        length_mm: 1074.158125\n        width_range_mm[2]: 0.5,0.8\n    vias: 1\n  board_opens: 1\n  failed[1]:\n    - at_mm[2]: 120.65,119.38\n      fix: \"Check the reference pour for top_layer near U2.3 (120.65, 119.40 mm).\"\n      from: U2.3\n      kind: plane_split\n      layer: top_layer\n      net: Net-(R8-Pad1)\n      to: R8.1\n      why: \"PlaneSplit: the route would cut a zone of GND off from its net\"\n  failed_cursor: null\n  failed_total: 1\n  length_mm: 1635.7\n  narrowed[3]{because,mm,net}:\n    JP1.2 has room for 0.35 mm,0.4,/pic_sockets/VCC_PIC\n    JP1.2 has room for 0.35 mm,0.4,/pic_sockets/VCC_PIC\n    JP1.2 has room for 0.35 mm,0.4,/pic_sockets/VCC_PIC\n  next: []\n  not_tried_count: 0\n  of: 86\n  open_by:\n    attempted: 1\n    blocked: 0\n    untried: 0\n  retry:\n    because: not enough time is left for a second attempt\n    blocker:\n      fix: \"Check the reference pour for top_layer near U2.3 (120.65, 119.40 mm).\"\n      item: null\n      kind: plane_split\n      net: Net-(R8-Pad1)\n    kept: false\n    tried: 1\n  routed: 85\n  run_id: 7c57de1db25a\n  seconds: 175.2\n  status: partial\n  summary:\n    plane_splits: 1\n  vias: 1\nchanges:\n  added:\n    segment: 331\n    via: 1\n  modified:\n    zone: 1\nleft_undone: 1\nms:\n  engine: 175463.5\n  script: 5.4\nnext[1]{call,why}:\n  \"render {box: [115.65, 114.38, 125.65, 124.38], annotate: [ratsnest]}\",see where the autoroute stopped\nresult:\nrevision: 1\nsession_changes: \"1 document, 333 items\"\nunsaved: pic_programmer.kicad_pcb\nverify:\n  drc:\n    better[1]{fewer,rule,severity}:\n      85,unconnected_items,error\n    coverage:\n      input: live\n      parity: compared\n      tracks: all\n      zones: as_filled\n    errors[2]: 86,1\n    scope: board\n    warnings[2]: 0,0\n  erc:\n    coverage:\n      input: live\n    errors[2]: 0,0\n    scope: schematic\n    warnings[2]: 0,0\n  library_checks: ran against 224 symbol and 156 footprint libraries\n  revision: 1"
+  },
+  {
+   "options": {
+    "shove": true
+   },
+   "seconds": 15.865472792000219,
+   "changed": false,
+   "routed": 0,
+   "of": 1,
+   "failed_kinds": [
+    "plane_split"
+   ],
+   "router_next": "attempted: 1\n    blocked: 0\n    next:\n      args:\n        max_seconds: 60\n        nets[1]: Net-(R8-Pad1)\n        retry: true\n        shove: true\n      command: board.autoroute",
+   "hints": [
+    "render {box: [115.65, 114.38, 125.65, 124.38], annotate: [ratsnest]}"
+   ],
+   "board_opens": 1,
+   "vias": 1,
+   "length_mm": 0.0,
+   "errors": null,
+   "worse": [],
+   "reply": "job: j2\nautoroute:\n  board_copper:\n    tracks[2]:\n      - layer: B.Cu\n        length_mm: 561.558079\n        width_range_mm[2]: 0.35,0.8\n      - layer: F.Cu\n        length_mm: 1074.158125\n        width_range_mm[2]: 0.5,0.8\n    vias: 1\n  board_opens: 1\n  failed[1]:\n    - at_mm[2]: 120.65,119.38\n      fix: \"Check the reference pour for top_layer near U2.3 (120.65, 119.40 mm).\"\n      from: U2.3\n      kind: plane_split\n      layer: top_layer\n      net: Net-(R8-Pad1)\n      to: R8.1\n      why: \"PlaneSplit: the route would cut a zone of GND off from its net\"\n  failed_cursor: null\n  failed_total: 1\n  length_mm: 0\n  next: []\n  not_tried_count: 0\n  of: 1\n  open_by:\n    attempted: 1\n    blocked: 0\n    next:\n      args:\n        max_seconds: 60\n        nets[1]: Net-(R8-Pad1)\n        retry: true\n        shove: true\n      command: board.autoroute\n    untried: 0\n  routed: 0\n  run_id: 3d2c654ce3d7\n  seconds: 15.1\n  status: partial\n  summary:\n    plane_splits: 1\n  vias: 0\nleft_undone: 1\nms:\n  engine: 15189\n  script: 0.6\nnext[1]{call,why}:\n  \"render {box: [115.65, 114.38, 125.65, 124.38], annotate: [ratsnest]}\",see where the autoroute stopped\nresult:"
+  },
+  {
+   "options": {
+    "plane_cost": false
+   },
+   "seconds": 6.942615833000673,
+   "changed": false,
+   "routed": 0,
+   "of": 1,
+   "failed_kinds": [
+    "plane_split"
+   ],
+   "router_next": "attempted: 1\n    blocked: 0\n    next:\n      args:\n        max_seconds: 60\n        nets[1]: Net-(R8-Pad1)\n        plane_cost: false\n        retry: true\n      command: board.autoroute",
+   "hints": [
+    "render {box: [102.1, 120.93, 112.1, 130.93], annotate: [ratsnest]}"
+   ],
+   "board_opens": 1,
+   "vias": 1,
+   "length_mm": 0.0,
+   "errors": null,
+   "worse": [],
+   "reply": "job: j3\nautoroute:\n  board_copper:\n    tracks[2]:\n      - layer: B.Cu\n        length_mm: 561.558079\n        width_range_mm[2]: 0.35,0.8\n      - layer: F.Cu\n        length_mm: 1074.158125\n        width_range_mm[2]: 0.5,0.8\n    vias: 1\n  board_opens: 1\n  failed[1]:\n    - at_mm[2]: 107.1,125.93\n      blocker: \"pad D6.1 (net VCC) at [107.95, 125.095] mm\"\n      fix: \"Check the reference pour for top_layer near U2.3 (107.10, 125.95 mm).\"\n      from: U2.3\n      kind: plane_split\n      layer: top_layer\n      net: Net-(R8-Pad1)\n      to: R8.1\n      why: \"318 µm available, 1059 µm required\"\n  failed_cursor: null\n  failed_total: 1\n  length_mm: 0\n  next: []\n  not_tried_count: 0\n  of: 1\n  open_by:\n    attempted: 1\n    blocked: 0\n    next:\n      args:\n        max_seconds: 60\n        nets[1]: Net-(R8-Pad1)\n        plane_cost: false\n        retry: true\n      command: board.autoroute\n    untried: 0\n  routed: 0\n  run_id: f9036baa45f8\n  seconds: 6.8\n  status: partial\n  summary:\n    plane_splits: 1\n  vias: 0\nleft_undone: 1\nms:\n  engine: 6939.8\n  script: 1.1\nnext[1]{call,why}:\n  \"render {box: [102.1, 120.93, 112.1, 130.93], annotate: [ratsnest]}\",see where the autoroute stopped\nresult:"
+  },
+  {
+   "options": {
+    "shove": true,
+    "plane_cost": false
+   },
+   "seconds": 11.090359292000358,
+   "changed": true,
+   "routed": 1,
+   "of": 1,
+   "failed_kinds": [],
+   "router_next": null,
+   "hints": [],
+   "board_opens": 0,
+   "vias": 1,
+   "length_mm": 346.2,
+   "errors": [
+    86,
+    0
+   ],
+   "worse": [],
+   "reply": "job: j4\napplied: true\nautoroute:\n  board_copper:\n    tracks[2]:\n      - layer: B.Cu\n        length_mm: 561.558079\n        width_range_mm[2]: 0.35,0.8\n      - layer: F.Cu\n        length_mm: 1171.885049\n        width_range_mm[2]: 0.5,0.8\n    vias: 1\n  board_opens: 0\n  failed: []\n  failed_cursor: null\n  failed_total: 0\n  length_mm: 346.2\n  next: []\n  not_tried_count: 0\n  of: 1\n  routed: 1\n  run_id: 702545a8951b\n  seconds: 10.1\n  status: complete\n  vias: 0\nchanges:\n  added:\n    segment: 48\n  removed:\n    segment: 31\nms:\n  engine: 10298.8\n  script: 1.5\nresult:\nrevision: 2\nsession_changes: \"1 document, 381 items\"\nunsaved: pic_programmer.kicad_pcb\nverify:\n  drc:\n    better[1]{fewer,rule,severity}:\n      86,unconnected_items,error\n    coverage:\n      input: live\n      parity: compared\n      tracks: all\n      zones: as_filled\n    errors[2]: 86,0\n    scope: board\n    since_previous:\n      new: 0\n      resolved: 1\n      revision: 1\n    warnings[2]: 0,0\n  erc:\n    coverage:\n      input: live\n    errors[2]: 0,0\n    scope: schematic\n    warnings[2]: 0,0\n  library_checks: ran against 224 symbol and 156 footprint libraries\n  revision: 2"
+  },
+  {
+   "options": {
+    "preset": "thorough",
+    "max_seconds": 120
+   },
+   "seconds": 15.641362209000363,
+   "changed": false,
+   "routed": 0,
+   "of": 1,
+   "failed_kinds": [
+    "plane_split"
+   ],
+   "router_next": "attempted: 1\n    blocked: 0\n    next:\n      args:\n        check: full\n        dfm: true\n        max_seconds: 120\n        nets[1]: Net-(R8-Pad1)\n        preset: thorough\n        retry: true\n        variants: true\n      command: board.autoroute",
+   "hints": [
+    "render {box: [115.65, 114.38, 125.65, 124.38], annotate: [ratsnest]}"
+   ],
+   "board_opens": 1,
+   "vias": 1,
+   "length_mm": 0.0,
+   "errors": null,
+   "worse": [],
+   "reply": "job: j5\nautoroute:\n  board_copper:\n    tracks[2]:\n      - layer: B.Cu\n        length_mm: 561.558079\n        width_range_mm[2]: 0.35,0.8\n      - layer: F.Cu\n        length_mm: 1074.158125\n        width_range_mm[2]: 0.5,0.8\n    vias: 1\n  board_opens: 1\n  failed[1]:\n    - at_mm[2]: 120.65,119.38\n      fix: \"Check the reference pour for top_layer near U2.3 (120.65, 119.40 mm).\"\n      from: U2.3\n      kind: plane_split\n      layer: top_layer\n      net: Net-(R8-Pad1)\n      to: R8.1\n      why: \"PlaneSplit: the route would cut a zone of GND off from its net\"\n  failed_cursor: null\n  failed_total: 1\n  length_mm: 0\n  next: []\n  not_tried_count: 0\n  of: 1\n  open_by:\n    attempted: 1\n    blocked: 0\n    next:\n      args:\n        check: full\n        dfm: true\n        max_seconds: 120\n        nets[1]: Net-(R8-Pad1)\n        preset: thorough\n        retry: true\n        variants: true\n      command: board.autoroute\n    untried: 0\n  routed: 0\n  run_id: 1b22e934933b\n  seconds: 15.5\n  status: partial\n  summary:\n    plane_splits: 1\n  vias: 0\nleft_undone: 1\nms:\n  engine: 15638.7\n  script: 0.6\nnext[1]{call,why}:\n  \"render {box: [115.65, 114.38, 125.65, 124.38], annotate: [ratsnest]}\",see where the autoroute stopped\nresult:"
+  }
+ ]
+}

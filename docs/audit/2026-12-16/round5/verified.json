@@ -1,0 +1,840 @@
+{
+  "pool_fingerprint": "4c8e6b822eb1cb943f0338bb6b76a4e02da8859e479e63ca20f857bafb0d638f",
+  "selected": "33f55f91fe9116910c2c73f20ef3374d6667aeb6da2245a7cad744d0b3854ae6",
+  "case_hashes": [
+    "049308c0621d2ab1780c05ba61c9a0c0a6bc8c84a130c0a0248c2520b7e97c76",
+    "1366bc04288cde7b1d0a509cbb53c8360a0585958b07c0480aabd6fecd3174af",
+    "229a623e56ae9c685f9935431dcf0c30aa4e0bea245bec801942a9d146507b71",
+    "3860184358a021b787e601dbfe30b8f40cfa605fe3da82987be88e1e39be9c6b",
+    "3a4c85dd5bdbc2a0e5a788980921423724dd633979bca37849277fe2bdfe1247",
+    "3b05d3f193e4a3992bf6804b716d0c07a836b49ce8fddfe04db4aa9e9bb2a8e6",
+    "41fde15c9c5590179d37f2d2bd71a631a98290031f70443a614b12e02f63c88d",
+    "428c1da6fbcd47ff74ff589b8994d4075ea256ef6882f51adffaceb1ecccaa46",
+    "4e61b3803ffb7fe0424e981f43e2aa6f8d2db778b690e788d6d358cc623c784e",
+    "5bff1ef87dbf114bdcb5cbf4226d5adadb5cef55935ac380113a503d6364910d",
+    "5d645618239136539081adc8b05367e74a6aba30deafac27e6811abb8b89fc3c",
+    "6b01343ea00068086c85843c1ca53c8fab2234633a7e40f7971a7e442ce6a23e",
+    "6e8e1f295ae58b5c1c3c4a1a01ef5487bad256c5809a76f6253b81174f8f04f8",
+    "6f8a5b55ab68fff73b043f9b4132ea1e85895fa0200ac19ea13c839b91610e38",
+    "7bccb4c9f8b4d52dee3f1de7d6dda5b42c6e1d02eaef87c99bbfb5b82ed13609",
+    "7e0fef34d24777e0134d4163340e06fa7d9923fc9ca066722afa11359dbb3858",
+    "7fed6a73c2ee6d68332c5f4440ca055ea3724d70540be5205ba90f98d7d6864e",
+    "96e491c5c95895fb4dde82f30c4b8af01d2037e14fa1c0743a4792a0d9857609",
+    "9ca1689f582d9e77fc2e97a7ae3ad57e088af0b39852c317382448701cd3a0d0",
+    "a176a4a1018e7151f8e1f0d5971fc60227dc2122e36a420ff708d342c49afe16",
+    "a2542e99c42ea7265ad5c6d584c6c6cba966c67fa858cfcc8a9b07779a4fa3a8",
+    "aa7c6dacd31d9707017beb1b5cb75213691e5c953164863cc14a93148a3ca9c6",
+    "cd0e5d0261fd2667f3091ed8157e8b8d4903e14762146d3d0568eaaf6b22f799",
+    "d682708e10a706b240dca4f33521d8235108a93095f6afe315b4278c05719cbf",
+    "dd132c68db0e0bbd3154b1be1821808077e682fcceeadb3e2dd377048ac5383a",
+    "e2eb7a5f1215a0909b5aef650531690cc990d8f44facda0a300e3efd1a6bbf0e",
+    "e32a6b67f2b4a62ff21e76f4edf50a6c0c5a76d5e023b6ca809e23b443f7702f",
+    "e72d09631e7497e3d605ba9b3301005ebf5a4770bb7632d186e0b56951359c67",
+    "ed0151756326620728a9f605892ddb70aa2518c1a390e742a50c6c1ccfb5c3e9",
+    "ed09cf44b935208a129413defce20433fbe6662e67a475a1c61ec1b3d6644c93",
+    "efe6111d05f836eee7a0825ccdedf7e412f23fcf835a005b06c02f7f65699a94",
+    "f71171932227b3c2e37049587494e42234b6818ae4c70a639b506e335d8f0e8a",
+    "fa6a466656482bec904ec7791a5f15af4f066ccffcc664adf71c0c3e9e578b42",
+    "fba08a7b3384ab8e9bd47a79faa5fe0f8098c91745ed55bfbf1d15a1f4385fd4",
+    "fdbee612619e630ec3b76bd296ff941947711fd60d34dff1edad81371ef36688"
+  ],
+  "plan": "858fee049224b76676d44f3c15b6e1e54152f3ccdb42e61266fe40f5523e5153",
+  "first": {
+    "kelvin": 4,
+    "kicad-skill": 4
+  },
+  "retired": 35,
+  "receipts": {
+    "plan_sha256": "858fee049224b76676d44f3c15b6e1e54152f3ccdb42e61266fe40f5523e5153",
+    "prior_sha256": "d1705fc3b013a3bd13e14390e8af6734533a966929a978e15f7493024cdc05bf",
+    "record_set_sha256": "22b60dae66e0a24614736e4ea43f6967fcef6e4ea45a9e77dbdce8f9b7ec8c62",
+    "original_trials": 16,
+    "provider_receipts": 16,
+    "timed_out_without_receipt": {},
+    "receipt_totals": {
+      "kelvin": {
+        "input": 15495,
+        "output": 19680,
+        "cache_read": 889624,
+        "cache_write": 95916,
+        "total": 1020715,
+        "main_model": 1005014,
+        "responses": 62,
+        "calls": 59,
+        "tool_errors": 4,
+        "permission_denials": 0,
+        "provider_list_usd": 0.6680765000000002,
+        "strict": 8,
+        "pass": 8
+      },
+      "kicad-skill": {
+        "input": 15443,
+        "output": 97677,
+        "cache_read": 1984230,
+        "cache_write": 237296,
+        "total": 2334646,
+        "main_model": 2318986,
+        "responses": 76,
+        "calls": 77,
+        "tool_errors": 12,
+        "permission_denials": 0,
+        "provider_list_usd": 2.1227046,
+        "strict": 8,
+        "pass": 8
+      }
+    },
+    "order": [
+      "kelvin",
+      "kicad-skill"
+    ],
+    "all_trials": {
+      "pairs": 8,
+      "strict": [
+        8,
+        8
+      ],
+      "recorded_ratio": 0.4372,
+      "matched_strict": 8,
+      "matched_recorded_wins": 6,
+      "matched_recorded_at_quarter": 2,
+      "matched_with_receipts": 8,
+      "matched_receipt_wins": 6,
+      "matched_receipt_ties": 0,
+      "matched_receipt_ratio": 0.4372,
+      "matched_receipt_median": 0.7458,
+      "matched_receipt_at_quarter": 2
+    },
+    "families": {
+      "design": {
+        "pairs": 2,
+        "strict": [
+          2,
+          2
+        ],
+        "recorded_ratio": 0.4216,
+        "matched_strict": 2,
+        "matched_recorded_wins": 2,
+        "matched_recorded_at_quarter": 1,
+        "matched_with_receipts": 2,
+        "matched_receipt_wins": 2,
+        "matched_receipt_ties": 0,
+        "matched_receipt_ratio": 0.4216,
+        "matched_receipt_median": 0.4474,
+        "matched_receipt_at_quarter": 1
+      },
+      "fabcheck": {
+        "pairs": 1,
+        "strict": [
+          1,
+          1
+        ],
+        "recorded_ratio": 1.36773,
+        "matched_strict": 1,
+        "matched_recorded_wins": 0,
+        "matched_recorded_at_quarter": 0,
+        "matched_with_receipts": 1,
+        "matched_receipt_wins": 0,
+        "matched_receipt_ties": 0,
+        "matched_receipt_ratio": 1.36773,
+        "matched_receipt_median": 1.3677,
+        "matched_receipt_at_quarter": 0
+      },
+      "library": {
+        "pairs": 1,
+        "strict": [
+          1,
+          1
+        ],
+        "recorded_ratio": 0.73837,
+        "matched_strict": 1,
+        "matched_recorded_wins": 1,
+        "matched_recorded_at_quarter": 0,
+        "matched_with_receipts": 1,
+        "matched_receipt_wins": 1,
+        "matched_receipt_ties": 0,
+        "matched_receipt_ratio": 0.73837,
+        "matched_receipt_median": 0.7384,
+        "matched_receipt_at_quarter": 0
+      },
+      "review": {
+        "pairs": 1,
+        "strict": [
+          1,
+          1
+        ],
+        "recorded_ratio": 0.36095,
+        "matched_strict": 1,
+        "matched_recorded_wins": 1,
+        "matched_recorded_at_quarter": 0,
+        "matched_with_receipts": 1,
+        "matched_receipt_wins": 1,
+        "matched_receipt_ties": 0,
+        "matched_receipt_ratio": 0.36095,
+        "matched_receipt_median": 0.3609,
+        "matched_receipt_at_quarter": 0
+      },
+      "route": {
+        "pairs": 1,
+        "strict": [
+          1,
+          1
+        ],
+        "recorded_ratio": 0.21212,
+        "matched_strict": 1,
+        "matched_recorded_wins": 1,
+        "matched_recorded_at_quarter": 1,
+        "matched_with_receipts": 1,
+        "matched_receipt_wins": 1,
+        "matched_receipt_ties": 0,
+        "matched_receipt_ratio": 0.21212,
+        "matched_receipt_median": 0.2121,
+        "matched_receipt_at_quarter": 1
+      },
+      "setup": {
+        "pairs": 1,
+        "strict": [
+          1,
+          1
+        ],
+        "recorded_ratio": 1.12039,
+        "matched_strict": 1,
+        "matched_recorded_wins": 0,
+        "matched_recorded_at_quarter": 0,
+        "matched_with_receipts": 1,
+        "matched_receipt_wins": 0,
+        "matched_receipt_ties": 0,
+        "matched_receipt_ratio": 1.12039,
+        "matched_receipt_median": 1.1204,
+        "matched_receipt_at_quarter": 0
+      },
+      "sim": {
+        "pairs": 1,
+        "strict": [
+          1,
+          1
+        ],
+        "recorded_ratio": 0.98424,
+        "matched_strict": 1,
+        "matched_recorded_wins": 1,
+        "matched_recorded_at_quarter": 0,
+        "matched_with_receipts": 1,
+        "matched_receipt_wins": 1,
+        "matched_receipt_ties": 0,
+        "matched_receipt_ratio": 0.98424,
+        "matched_receipt_median": 0.9842,
+        "matched_receipt_at_quarter": 0
+      }
+    }
+  },
+  "results": {
+    "cases": 8,
+    "all_recorded": {
+      "kelvin": {
+        "pass": 8,
+        "strict": 8,
+        "responses": 62,
+        "calls": 59,
+        "errors": 4,
+        "total": 1020715,
+        "input": 15495,
+        "output": 19680,
+        "cache_write": 95916,
+        "cache_read": 889624,
+        "seconds": 199.0,
+        "usd": 0.6682,
+        "cost_estimated": 0
+      },
+      "kicad-skill": {
+        "pass": 8,
+        "strict": 8,
+        "responses": 76,
+        "calls": 77,
+        "errors": 12,
+        "total": 2334646,
+        "input": 15443,
+        "output": 97677,
+        "cache_write": 237296,
+        "cache_read": 1984230,
+        "seconds": 803.1,
+        "usd": 2.1226,
+        "cost_estimated": 0
+      }
+    },
+    "matched": 8,
+    "matched_totals": {
+      "kelvin": {
+        "pass": 8,
+        "strict": 8,
+        "responses": 62,
+        "calls": 59,
+        "errors": 4,
+        "total": 1020715,
+        "input": 15495,
+        "output": 19680,
+        "cache_write": 95916,
+        "cache_read": 889624,
+        "seconds": 199.0,
+        "usd": 0.6682,
+        "cost_estimated": 0
+      },
+      "kicad-skill": {
+        "pass": 8,
+        "strict": 8,
+        "responses": 76,
+        "calls": 77,
+        "errors": 12,
+        "total": 2334646,
+        "input": 15443,
+        "output": 97677,
+        "cache_write": 237296,
+        "cache_read": 1984230,
+        "seconds": 803.1,
+        "usd": 2.1226,
+        "cost_estimated": 0
+      }
+    },
+    "ratio": 0.4372033276136939,
+    "median": 0.7457721292916791,
+    "wins": 6,
+    "losses": 2,
+    "ties": 0,
+    "quarter": 2,
+    "sign_p": 0.2890625,
+    "by_family": {
+      "design": {
+        "cases": 2,
+        "all_recorded": {
+          "kelvin": {
+            "pass": 2,
+            "strict": 2,
+            "responses": 32,
+            "calls": 32,
+            "errors": 2,
+            "total": 720363,
+            "input": 4084,
+            "output": 10816,
+            "cache_write": 50902,
+            "cache_read": 654561,
+            "seconds": 114.6,
+            "usd": 0.3773,
+            "cost_estimated": 0
+          },
+          "kicad-skill": {
+            "pass": 2,
+            "strict": 2,
+            "responses": 43,
+            "calls": 46,
+            "errors": 10,
+            "total": 1708641,
+            "input": 4086,
+            "output": 75014,
+            "cache_write": 129686,
+            "cache_read": 1499855,
+            "seconds": 595.9,
+            "usd": 1.419,
+            "cost_estimated": 0
+          }
+        },
+        "matched": 2,
+        "matched_totals": {
+          "kelvin": {
+            "pass": 2,
+            "strict": 2,
+            "responses": 32,
+            "calls": 32,
+            "errors": 2,
+            "total": 720363,
+            "input": 4084,
+            "output": 10816,
+            "cache_write": 50902,
+            "cache_read": 654561,
+            "seconds": 114.6,
+            "usd": 0.3773,
+            "cost_estimated": 0
+          },
+          "kicad-skill": {
+            "pass": 2,
+            "strict": 2,
+            "responses": 43,
+            "calls": 46,
+            "errors": 10,
+            "total": 1708641,
+            "input": 4086,
+            "output": 75014,
+            "cache_write": 129686,
+            "cache_read": 1499855,
+            "seconds": 595.9,
+            "usd": 1.419,
+            "cost_estimated": 0
+          }
+        },
+        "ratio": 0.4215999733121235,
+        "median": 0.44738271135935737,
+        "wins": 2,
+        "losses": 0,
+        "ties": 0,
+        "quarter": 1,
+        "sign_p": 0.5
+      },
+      "route": {
+        "cases": 1,
+        "all_recorded": {
+          "kelvin": {
+            "pass": 1,
+            "strict": 1,
+            "responses": 5,
+            "calls": 4,
+            "errors": 0,
+            "total": 45572,
+            "input": 1767,
+            "output": 855,
+            "cache_write": 6892,
+            "cache_read": 36058,
+            "seconds": 12.4,
+            "usd": 0.0397,
+            "cost_estimated": 0
+          },
+          "kicad-skill": {
+            "pass": 1,
+            "strict": 1,
+            "responses": 10,
+            "calls": 9,
+            "errors": 1,
+            "total": 214841,
+            "input": 1767,
+            "output": 11493,
+            "cache_write": 26699,
+            "cache_read": 174882,
+            "seconds": 106.3,
+            "usd": 0.2392,
+            "cost_estimated": 0
+          }
+        },
+        "matched": 1,
+        "matched_totals": {
+          "kelvin": {
+            "pass": 1,
+            "strict": 1,
+            "responses": 5,
+            "calls": 4,
+            "errors": 0,
+            "total": 45572,
+            "input": 1767,
+            "output": 855,
+            "cache_write": 6892,
+            "cache_read": 36058,
+            "seconds": 12.4,
+            "usd": 0.0397,
+            "cost_estimated": 0
+          },
+          "kicad-skill": {
+            "pass": 1,
+            "strict": 1,
+            "responses": 10,
+            "calls": 9,
+            "errors": 1,
+            "total": 214841,
+            "input": 1767,
+            "output": 11493,
+            "cache_write": 26699,
+            "cache_read": 174882,
+            "seconds": 106.3,
+            "usd": 0.2392,
+            "cost_estimated": 0
+          }
+        },
+        "ratio": 0.21211966058620096,
+        "median": 0.21211966058620096,
+        "wins": 1,
+        "losses": 0,
+        "ties": 0,
+        "quarter": 1,
+        "sign_p": 1
+      },
+      "review": {
+        "cases": 1,
+        "all_recorded": {
+          "kelvin": {
+            "pass": 1,
+            "strict": 1,
+            "responses": 7,
+            "calls": 8,
+            "errors": 1,
+            "total": 89137,
+            "input": 1896,
+            "output": 3337,
+            "cache_write": 12162,
+            "cache_read": 71742,
+            "seconds": 27.1,
+            "usd": 0.0892,
+            "cost_estimated": 0
+          },
+          "kicad-skill": {
+            "pass": 1,
+            "strict": 1,
+            "responses": 9,
+            "calls": 9,
+            "errors": 0,
+            "total": 246954,
+            "input": 1890,
+            "output": 6074,
+            "cache_write": 34142,
+            "cache_read": 204848,
+            "seconds": 53.7,
+            "usd": 0.2178,
+            "cost_estimated": 0
+          }
+        },
+        "matched": 1,
+        "matched_totals": {
+          "kelvin": {
+            "pass": 1,
+            "strict": 1,
+            "responses": 7,
+            "calls": 8,
+            "errors": 1,
+            "total": 89137,
+            "input": 1896,
+            "output": 3337,
+            "cache_write": 12162,
+            "cache_read": 71742,
+            "seconds": 27.1,
+            "usd": 0.0892,
+            "cost_estimated": 0
+          },
+          "kicad-skill": {
+            "pass": 1,
+            "strict": 1,
+            "responses": 9,
+            "calls": 9,
+            "errors": 0,
+            "total": 246954,
+            "input": 1890,
+            "output": 6074,
+            "cache_write": 34142,
+            "cache_read": 204848,
+            "seconds": 53.7,
+            "usd": 0.2178,
+            "cost_estimated": 0
+          }
+        },
+        "ratio": 0.3609457631785677,
+        "median": 0.3609457631785677,
+        "wins": 1,
+        "losses": 0,
+        "ties": 0,
+        "quarter": 0,
+        "sign_p": 1
+      },
+      "setup": {
+        "cases": 1,
+        "all_recorded": {
+          "kelvin": {
+            "pass": 1,
+            "strict": 1,
+            "responses": 7,
+            "calls": 7,
+            "errors": 1,
+            "total": 78506,
+            "input": 1944,
+            "output": 1416,
+            "cache_write": 10253,
+            "cache_read": 64893,
+            "seconds": 13.1,
+            "usd": 0.0617,
+            "cost_estimated": 0
+          },
+          "kicad-skill": {
+            "pass": 1,
+            "strict": 1,
+            "responses": 4,
+            "calls": 4,
+            "errors": 1,
+            "total": 70070,
+            "input": 1928,
+            "output": 1534,
+            "cache_write": 19832,
+            "cache_read": 46776,
+            "seconds": 16.1,
+            "usd": 0.0993,
+            "cost_estimated": 0
+          }
+        },
+        "matched": 1,
+        "matched_totals": {
+          "kelvin": {
+            "pass": 1,
+            "strict": 1,
+            "responses": 7,
+            "calls": 7,
+            "errors": 1,
+            "total": 78506,
+            "input": 1944,
+            "output": 1416,
+            "cache_write": 10253,
+            "cache_read": 64893,
+            "seconds": 13.1,
+            "usd": 0.0617,
+            "cost_estimated": 0
+          },
+          "kicad-skill": {
+            "pass": 1,
+            "strict": 1,
+            "responses": 4,
+            "calls": 4,
+            "errors": 1,
+            "total": 70070,
+            "input": 1928,
+            "output": 1534,
+            "cache_write": 19832,
+            "cache_read": 46776,
+            "seconds": 16.1,
+            "usd": 0.0993,
+            "cost_estimated": 0
+          }
+        },
+        "ratio": 1.1203938918224632,
+        "median": 1.1203938918224632,
+        "wins": 0,
+        "losses": 1,
+        "ties": 0,
+        "quarter": 0,
+        "sign_p": 1
+      },
+      "library": {
+        "cases": 1,
+        "all_recorded": {
+          "kelvin": {
+            "pass": 1,
+            "strict": 1,
+            "responses": 4,
+            "calls": 3,
+            "errors": 0,
+            "total": 36073,
+            "input": 2027,
+            "output": 2084,
+            "cache_write": 9970,
+            "cache_read": 21992,
+            "seconds": 15.7,
+            "usd": 0.0629,
+            "cost_estimated": 0
+          },
+          "kicad-skill": {
+            "pass": 1,
+            "strict": 1,
+            "responses": 4,
+            "calls": 4,
+            "errors": 0,
+            "total": 48855,
+            "input": 2017,
+            "output": 2417,
+            "cache_write": 15258,
+            "cache_read": 29163,
+            "seconds": 18.5,
+            "usd": 0.088,
+            "cost_estimated": 0
+          }
+        },
+        "matched": 1,
+        "matched_totals": {
+          "kelvin": {
+            "pass": 1,
+            "strict": 1,
+            "responses": 4,
+            "calls": 3,
+            "errors": 0,
+            "total": 36073,
+            "input": 2027,
+            "output": 2084,
+            "cache_write": 9970,
+            "cache_read": 21992,
+            "seconds": 15.7,
+            "usd": 0.0629,
+            "cost_estimated": 0
+          },
+          "kicad-skill": {
+            "pass": 1,
+            "strict": 1,
+            "responses": 4,
+            "calls": 4,
+            "errors": 0,
+            "total": 48855,
+            "input": 2017,
+            "output": 2417,
+            "cache_write": 15258,
+            "cache_read": 29163,
+            "seconds": 18.5,
+            "usd": 0.088,
+            "cost_estimated": 0
+          }
+        },
+        "ratio": 0.7383686418994985,
+        "median": 0.7383686418994985,
+        "wins": 1,
+        "losses": 0,
+        "ties": 0,
+        "quarter": 0,
+        "sign_p": 1
+      },
+      "sim": {
+        "cases": 1,
+        "all_recorded": {
+          "kelvin": {
+            "pass": 1,
+            "strict": 1,
+            "responses": 4,
+            "calls": 3,
+            "errors": 0,
+            "total": 27907,
+            "input": 1875,
+            "output": 663,
+            "cache_write": 2464,
+            "cache_read": 22905,
+            "seconds": 8.8,
+            "usd": 0.0188,
+            "cost_estimated": 0
+          },
+          "kicad-skill": {
+            "pass": 1,
+            "strict": 1,
+            "responses": 3,
+            "calls": 3,
+            "errors": 0,
+            "total": 28354,
+            "input": 1863,
+            "output": 573,
+            "cache_write": 8754,
+            "cache_read": 17164,
+            "seconds": 6.5,
+            "usd": 0.0424,
+            "cost_estimated": 0
+          }
+        },
+        "matched": 1,
+        "matched_totals": {
+          "kelvin": {
+            "pass": 1,
+            "strict": 1,
+            "responses": 4,
+            "calls": 3,
+            "errors": 0,
+            "total": 27907,
+            "input": 1875,
+            "output": 663,
+            "cache_write": 2464,
+            "cache_read": 22905,
+            "seconds": 8.8,
+            "usd": 0.0188,
+            "cost_estimated": 0
+          },
+          "kicad-skill": {
+            "pass": 1,
+            "strict": 1,
+            "responses": 3,
+            "calls": 3,
+            "errors": 0,
+            "total": 28354,
+            "input": 1863,
+            "output": 573,
+            "cache_write": 8754,
+            "cache_read": 17164,
+            "seconds": 6.5,
+            "usd": 0.0424,
+            "cost_estimated": 0
+          }
+        },
+        "ratio": 0.9842350285673979,
+        "median": 0.9842350285673979,
+        "wins": 1,
+        "losses": 0,
+        "ties": 0,
+        "quarter": 0,
+        "sign_p": 1
+      },
+      "fabcheck": {
+        "cases": 1,
+        "all_recorded": {
+          "kelvin": {
+            "pass": 1,
+            "strict": 1,
+            "responses": 3,
+            "calls": 2,
+            "errors": 0,
+            "total": 23157,
+            "input": 1902,
+            "output": 509,
+            "cache_write": 3273,
+            "cache_read": 17473,
+            "seconds": 7.3,
+            "usd": 0.0186,
+            "cost_estimated": 0
+          },
+          "kicad-skill": {
+            "pass": 1,
+            "strict": 1,
+            "responses": 3,
+            "calls": 2,
+            "errors": 0,
+            "total": 16931,
+            "input": 1892,
+            "output": 572,
+            "cache_write": 2925,
+            "cache_read": 11542,
+            "seconds": 6.1,
+            "usd": 0.0169,
+            "cost_estimated": 0
+          }
+        },
+        "matched": 1,
+        "matched_totals": {
+          "kelvin": {
+            "pass": 1,
+            "strict": 1,
+            "responses": 3,
+            "calls": 2,
+            "errors": 0,
+            "total": 23157,
+            "input": 1902,
+            "output": 509,
+            "cache_write": 3273,
+            "cache_read": 17473,
+            "seconds": 7.3,
+            "usd": 0.0186,
+            "cost_estimated": 0
+          },
+          "kicad-skill": {
+            "pass": 1,
+            "strict": 1,
+            "responses": 3,
+            "calls": 2,
+            "errors": 0,
+            "total": 16931,
+            "input": 1892,
+            "output": 572,
+            "cache_write": 2925,
+            "cache_read": 11542,
+            "seconds": 6.1,
+            "usd": 0.0169,
+            "cost_estimated": 0
+          }
+        },
+        "ratio": 1.3677278365129053,
+        "median": 1.3677278365129053,
+        "wins": 0,
+        "losses": 1,
+        "ties": 0,
+        "quarter": 0,
+        "sign_p": 1
+      }
+    },
+    "ratio_without": {
+      "design": 0.4797916949545131,
+      "route": 0.46001542594719796,
+      "review": 0.4462238682717566,
+      "setup": 0.4160641992143342,
+      "library": 0.43076641740211596,
+      "sim": 0.43047801405893094,
+      "fabcheck": 0.4304058091698073
+    }
+  }
+}

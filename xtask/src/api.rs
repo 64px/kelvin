@@ -39,6 +39,7 @@ use prost::Message;
 use prost_types::Any;
 
 mod board_edit_script;
+mod client_script;
 pub(crate) mod common_script;
 mod connected_script;
 mod document_script;
@@ -47,7 +48,11 @@ mod enabled_layers_script;
 mod flip_children_script;
 mod expected;
 mod geometry_script;
+mod golden;
+#[cfg(test)]
+mod golden_record;
 mod net_classes_script;
+mod pairs_script;
 mod schematic_script;
 mod session_script;
 mod teardrop_commits;
@@ -72,6 +77,7 @@ pub(crate) struct Tally {
     responses: usize,
     responses_equal: usize,
     failures: Vec<String>,
+    golden: golden::Goldens,
 }
 
 impl Tally {
@@ -232,7 +238,9 @@ pub fn compare(filter: Option<&str>) -> ExitCode {
         let snapshot = Snapshot::of(&api.engine);
         *shared.lock().unwrap_or_else(|p| p.into_inner()) = Some(api);
         eprintln!("{name}: request script at {:.1} s", started.elapsed().as_secs_f64());
+        tally.golden.open(&name);
         run_script(&mut tally, &mut client, &name, &snapshot, board_uuid, &token);
+        tally.golden.close(&name, &mut tally.failures);
         common_script::run_read_only(&mut tally, &mut client, &name, &snapshot, &token);
         common_script::run_board_settings(&mut tally, &mut client, &name, &snapshot, &token);
         let geometry = with_server(&shared, |api| geometry_script::expectations(&api.engine, &snapshot, &token));
@@ -252,6 +260,8 @@ pub fn compare(filter: Option<&str>) -> ExitCode {
         text_script::run(&mut tally, &mut client, &shared, &name, &snapshot, &token);
         embedded_script::run(&mut tally, &mut client, &shared, &name, &snapshot, &token);
         enabled_layers_script::run(&mut tally, &mut client, &shared, &name, &snapshot, &token);
+        client_script::run(&mut tally, &mut client, &name, &snapshot, &token);
+        pairs_script::run(&mut tally, &mut client, &shared, &name, &snapshot, &token);
         eprintln!("{name}: done at {:.1} s", started.elapsed().as_secs_f64());
     }
     let mut schematics = 0;
@@ -262,6 +272,7 @@ pub fn compare(filter: Option<&str>) -> ExitCode {
         println!("{kind}: {} items, {} messages equal, {} objects equal", counts.items, counts.bytes_equal, counts.objects_equal);
     }
     println!("responses: {}, equal: {}", tally.responses, tally.responses_equal);
+    println!("{}", tally.golden.summary());
     println!("failures: {}", tally.failures.len());
     let mut groups: BTreeMap<String, Vec<&String>> = BTreeMap::new();
     for failure in &tally.failures {
@@ -460,6 +471,7 @@ fn run_script(tally: &mut Tally, client: &mut RequestClient, name: &str, snapsho
     let mut send = |label: &str, bytes: Vec<u8>, expected: ApiResponse| {
         let got = client.request(&bytes).unwrap_or_else(|e| panic!("{name}: {label}: {e}"));
         tally.response(name, label, &got, &expected);
+        tally.golden.reply(name, label, &bytes, &got, &mut tally.failures);
     };
 
     let version = cmd::GetVersionResponse { version: Some(ct::KiCadVersion { major: 10, minor: 0, patch: 8, full_version: "10.0.8".into() }) };
@@ -518,7 +530,7 @@ fn run_script(tally: &mut Tally, client: &mut RequestClient, name: &str, snapsho
         unknown.encode_to_vec(),
         error(token, ApiStatusCode::AsUnhandled, "no handler available for request of type kiapi.common.commands.Nothing"),
     );
-    let other = ct::DocumentSpecifier { identifier: Some(ct::document_specifier::Identifier::BoardFilename(format!("other-{file_name}"))), ..document };
+    let other = ct::DocumentSpecifier { identifier: Some(ct::document_specifier::Identifier::BoardFilename(format!("other-{file_name}"))), ..document.clone() };
     let wrong = cmd::GetItems { header: Some(ct::ItemHeader { document: Some(other), container: None, field_mask: None }), types: vec![kicad_t_to_proto(KicadT::PcbFootprint) as i32] };
     send(
         "GetItems of another document",
@@ -527,6 +539,7 @@ fn run_script(tally: &mut Tally, client: &mut RequestClient, name: &str, snapsho
     );
     let no_types = cmd::GetItems { header, types: Vec::new() };
     send("GetItems without types", request("", &no_types), error(token, ApiStatusCode::AsBadRequest, "none of the requested types are valid for a Board object"));
+    text_script::kicad_probes(&mut send, snapshot, &document, token);
 }
 
 fn nets_by_name(board: &Board) -> Vec<(i32, &str)> {

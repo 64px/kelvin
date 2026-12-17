@@ -23,7 +23,9 @@ use crate::theme::{motion, radius, space, text as ty};
 use form::{Body, Event, Form, Panel};
 
 pub const NAV_W: f32 = 232.0;
-const COLUMN_MIN_W: f32 = 480.0;
+const NARROW_NAV_W: f32 = 176.0;
+const NARROW_BELOW: f32 = 900.0;
+const COLUMN_MIN_W: f32 = 448.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Menu {
@@ -216,9 +218,9 @@ fn nav_item(s: &State, index: usize, panel: &'static Panel, current: bool) -> El
         .child(text(panel.title.to_owned()).font(if current { ty::LABEL_STRONG } else { ty::LABEL }).color(if current { c.ink } else { c.ink_muted }))
 }
 
-fn nav(s: &State, calculator: &Calculator, titled: bool) -> El {
+fn nav(s: &State, calculator: &Calculator, titled: bool, width: f32) -> El {
     let c = &s.theme.c;
-    let mut column = crate::shell::chrome::scrolled(col().key("calculator-nav").w(NAV_W).h_full().padding(space::EDGE).gap(2.0).fill(c.substrate).border_sides([0.0, 0.0, 0.5, 0.0], c.rule));
+    let mut column = crate::shell::chrome::scrolled(col().key("calculator-nav").w(width).h_full().padding(space::EDGE).gap(2.0).fill(c.substrate).border_sides([0.0, 0.0, 0.5, 0.0], c.rule));
     if titled {
         column = column.child(row().h(space::CONTROL).px(space::ROW_PAD).items_center().child(text("Calculator Tools").font(ty::BODY_STRONG).color(c.ink)));
     }
@@ -263,13 +265,14 @@ fn close(s: &mut State) {
 pub fn view(s: &State, calculator: &Calculator, window: [f32; 2]) -> El {
     let c = &s.theme.c;
     let form = calculator.current();
+    let nav_w = if window[0] < NARROW_BELOW { NARROW_NAV_W } else { NAV_W };
     let menu = calculator.menu.map(|open| widgets::menu(s, calculator, form, open));
     let dialogs = regulator_dialogs::view(s, form, window);
     if calculator.standalone {
         return el().key("calculator")
             .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
             .fill(c.ground)
-            .child(row().w_full().h_full().child(nav(s, calculator, true)).child(body(s, calculator)))
+            .child(row().w_full().h_full().child(nav(s, calculator, true, nav_w)).child(body(s, calculator)))
             .children(menu)
             .children(dialogs);
     }
@@ -287,7 +290,7 @@ pub fn view(s: &State, calculator: &Calculator, window: [f32; 2]) -> El {
         close: Some(close),
     };
     let footer = Footer::Actions { summary: None, error: false, extra: Vec::new(), cancel: None, primary: Primary::Ready { key: "calculator-close".to_owned(), label: "Close".to_owned(), press: close } };
-    let sheet = dialog(s, window, spec, SheetBody::Fill(row().w_full().h_full().child(nav(s, calculator, false)).child(body(s, calculator))), footer);
+    let sheet = dialog(s, window, spec, SheetBody::Fill(row().w_full().h_full().child(nav(s, calculator, false, nav_w)).child(body(s, calculator))), footer);
     el().key("calculator")
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
         .child(sheet)

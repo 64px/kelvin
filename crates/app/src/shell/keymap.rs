@@ -6,7 +6,6 @@ pub(super) mod differs;
 mod platform;
 pub mod editor;
 use std::collections::HashMap;
-
 use kelvin_engine::action::{BoundAction, find_action};
 use rune::{KeyPlatform, Keybind};
 pub use chord::kicad_chord;
@@ -151,6 +150,7 @@ pub enum Action {
     KeepRoutes,
     KeepRouteArea,
     RepairMoved,
+    RestoreDiscarded,
     DiscardRoutes,
     AgentBar,
     StopAgent,
@@ -223,7 +223,7 @@ pub enum Action {
     NewTab,
     NextTab,
     PreviousTab,
-    SplitView, FocusLeftHalf, FocusRightHalf, SplitViewModel, SplitSchematic3d, SwapSplitSides, SplitWithSchematic, SplitWithBoard, SplitWith3d, CloseSplit, FullWidthPane,
+    SplitView, FocusLeftHalf, FocusRightHalf, SplitViewModel, SplitSchematic3d, SwapSplitSides, ToggleSplitLink, SplitWithSchematic, SplitWithBoard, SplitWith3d, CloseSplit, FullWidthPane,
     ToggleBoardCheck,
     ToggleBom,
     CopyCircuit,
@@ -994,6 +994,7 @@ const ROWS: &[Row] = &[
     Row(Action::RejectProposal, "kelvin.Agent.reject", "Reject the agent's proposal", "Agent", Scope::Everywhere, "mod+backspace"),
     Row(Action::KeepRouteArea, "kelvin.Autoroute.keepArea", "Keep routes in an area", "Route", Scope::Board, ""),
     Row(Action::RepairMoved, "kelvin.Autoroute.repairMoved", "Repair around the moved footprint", "Route", Scope::Board, ""),
+    Row(Action::RestoreDiscarded, "kelvin.Api.restoreDiscarded", "Restore what a plugin discarded", "File", Scope::Everywhere, ""),
     Row(Action::KeepRoutes, "kelvin.Autoroute.keep", "Keep the previewed routes", "Route", Scope::Board, "mod+enter"),
     Row(Action::DiscardRoutes, "kelvin.Autoroute.discard", "Discard the previewed routes", "Route", Scope::Board, "mod+backspace"),
     Row(Action::AgentBar, "kelvin.Agent.bar", "Ask an agent", "Agent", Scope::Everywhere, "mod+j"),
@@ -1072,6 +1073,7 @@ const ROWS: &[Row] = &[
     Row(Action::PreviousTab, "kelvin.Workspace.previousTab", "Show the previous project", "View", Scope::Everywhere, "mod+shift+bracketleft"),
     Row(Action::FocusLeftHalf, "kelvin.Workspace.focusLeftHalf", "Move focus to the left editor", "View", Scope::Everywhere, "mod+alt+left"), Row(Action::FocusRightHalf, "kelvin.Workspace.focusRightHalf", "Move focus to the right editor", "View", Scope::Everywhere, "mod+alt+right"),
     Row(Action::SplitView, "kelvin.Workspace.splitView", "Toggle split view", "View", Scope::Everywhere, "mod+shift+backslash"), Row(Action::SplitViewModel, "kelvin.Workspace.splitViewModel", "Show the board and the 3D view side by side", "View", Scope::Everywhere, ""),
+    Row(Action::ToggleSplitLink, "kelvin.Workspace.toggleSplitLink", "Link Selection", "View", Scope::Everywhere, ""),
     Row(Action::SplitSchematic3d, "kelvin.Workspace.splitSchematic3d", "Show the schematic and the 3D view side by side", "View", Scope::Everywhere, ""), Row(Action::SwapSplitSides, "kelvin.Workspace.swapSplitSides", "Swap Sides", "View", Scope::Everywhere, "mod+alt+shift+backslash"),
     Row(Action::SplitWithSchematic, "kelvin.Workspace.splitWithSchematic", "Split with Schematic", "View", Scope::Everywhere, ""), Row(Action::SplitWithBoard, "kelvin.Workspace.splitWithBoard", "Split with Board", "View", Scope::Everywhere, ""),
     Row(Action::SplitWith3d, "kelvin.Workspace.splitWith3d", "Split with 3D Viewer", "View", Scope::Everywhere, ""), Row(Action::CloseSplit, "kelvin.Workspace.closeSplit", "Close Split", "View", Scope::Everywhere, ""),
@@ -1465,10 +1467,7 @@ pub struct Keymap {
 
 impl Keymap {
     pub(super) fn with_hotkeys(preset: Preset, user: Option<UserHotkeys>) -> Keymap {
-        let (kicad, bound) = match user {
-            Some(user) => (Some(user.keys), user.bound),
-            None => (None, Vec::new()),
-        };
+        let (kicad, bound) = user.map(|user| (Some(user.keys), user.bound)).unwrap_or_default();
         let applied = kicad.filter(|_| preset == Preset::KiCad);
         let binds: Vec<Binding> = ROWS
             .iter()

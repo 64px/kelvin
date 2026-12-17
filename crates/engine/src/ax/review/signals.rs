@@ -11,7 +11,7 @@ use crate::pcb::track::BoardTrack;
 use super::parts::{Class, Parts};
 use super::rails::Rails;
 use super::super::geometry::arc_points;
-use super::{CRYSTAL_LOOP_MM2, CRYSTAL_REACH_MM, DDR_SKEW_MM, Evidence, Pass, Raw, SERIAL_SKEW_MM, Severity, USB2_SKEW_MM, count, distance_mm, letters, round, track_length_mm};
+use super::{CRYSTAL_LOOP_MM2, CRYSTAL_REACH_MM, Cause, DDR_SKEW_MM, Evidence, Pass, Raw, SERIAL_SKEW_MM, USB2_SKEW_MM, count, distance_mm, letters, round, track_length_mm};
 
 const COUPLED_SHARE: f64 = 0.5;
 const COUPLED_GAP_WIDTHS: f64 = 4.0;
@@ -88,10 +88,10 @@ pub(super) fn crystals(board: &Board, rails: &Rails, parts: &Parts) -> Pass {
                 detail.push_str(&format!("; the crystal nets pass {}", count(vias, "via")));
             }
             let evidence = if area > CRYSTAL_LOOP_MM2 { Evidence { measured: round(area, 3), limit: CRYSTAL_LOOP_MM2, unit: "mm2" } } else { Evidence { measured: round(reach, 3), limit: CRYSTAL_REACH_MM, unit: "mm" } };
-            found.push(Raw::new(Severity::Advisory, crystal.pos, items.clone(), net_names.clone(), items.join(", "), detail, format!("move {driver} and its load capacitors closer to {}", crystal.reference())).sized(area).with_evidence(evidence));
+            found.push(Raw::new(Cause::CrystalLoop, crystal.pos, items.clone(), net_names.clone(), items.join(", "), detail, format!("move {driver} and its load capacitors closer to {}", crystal.reference())).sized(area).with_evidence(evidence));
         }
         if load_caps.is_empty() {
-            found.push(Raw::new(Severity::Advisory, crystal.pos, items.clone(), net_names, items.join(", "), format!("no load capacitor joins {}'s pins to ground; right only if {driver} has internal load capacitance", crystal.reference()), format!("add load capacitors from {} to ground, unless {driver} has internal load capacitance", crystal.reference())));
+            found.push(Raw::new(Cause::NoLoadCapacitor, crystal.pos, items.clone(), net_names, items.join(", "), format!("no load capacitor joins {}'s pins to ground; right only if {driver} has internal load capacitance", crystal.reference()), format!("add load capacitors from {} to ground, unless {driver} has internal load capacitance", crystal.reference())));
         }
     }
     Pass { looked_at, not_judged, found }
@@ -164,11 +164,11 @@ pub(super) fn pairs(board: &Board, rails: &Rails) -> Pass {
         match limit {
             Some((limit, source)) if skew > limit => {
                 let detail = format!("{p_name} is {} mm, {n_name} {} mm: skew {} mm (limit {limit} mm, {source}){vias_said}", round(p_length, 2), round(n_length, 2), round(skew, 2));
-                found.push(Raw::new(Severity::Warning, at, Vec::new(), vec![p_name.clone(), n_name.clone()], format!("{p_name}, {n_name}"), detail, format!("lengthen the shorter of {p_name} and {n_name} until the skew is at most {limit} mm")).sized(skew / limit).with_evidence(Evidence { measured: round(skew, 3), limit, unit: "mm" }));
+                found.push(Raw::new(Cause::SkewOverLimit, at, Vec::new(), vec![p_name.clone(), n_name.clone()], format!("{p_name}, {n_name}"), detail, format!("lengthen the shorter of {p_name} and {n_name} until the skew is at most {limit} mm")).sized(skew / limit).with_evidence(Evidence { measured: round(skew, 3), limit, unit: "mm" }));
             }
             None if skew > SERIAL_SKEW_MM => {
                 let detail = format!("{p_name} is {} mm, {n_name} {} mm: skew {} mm; no published limit is known for this pair{vias_said}", round(p_length, 2), round(n_length, 2), round(skew, 2));
-                found.push(Raw::new(Severity::Advisory, at, Vec::new(), vec![p_name.clone(), n_name.clone()], format!("{p_name}, {n_name}"), detail, format!("lengthen the shorter of {p_name} and {n_name} to reduce the skew")).sized(skew).with_evidence(Evidence { measured: round(skew, 3), limit: SERIAL_SKEW_MM, unit: "mm" }));
+                found.push(Raw::new(Cause::SkewWithoutLimit, at, Vec::new(), vec![p_name.clone(), n_name.clone()], format!("{p_name}, {n_name}"), detail, format!("lengthen the shorter of {p_name} and {n_name} to reduce the skew")).sized(skew).with_evidence(Evidence { measured: round(skew, 3), limit: SERIAL_SKEW_MM, unit: "mm" }));
             }
             _ => {}
         }

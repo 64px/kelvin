@@ -50,12 +50,11 @@ fn section(c: &Colors, color: Color, index: usize, core: &std::ops::RangeInclusi
     el().size(SECTION_W, space::ROW_H).items_center().children(core).child(bar.opacity(if visible { 1.0 } else { 0.3 }).motion(motion::FAST))
 }
 
-fn layer_row(s: &State, l: &LayerRow, index: usize, hovered: bool) -> El {
+fn layer_row(s: &State, l: &LayerRow, index: usize) -> El {
     let c = &s.theme.c;
     let id = l.id;
     let active = s.doc.active_layer == id;
     let ink = if l.visible { c.ink } else { c.ink_muted };
-    let show_opacity = hovered || l.opacity != 100;
     let eye = el().key(format!("eye{}", id.0))
         .size(space::FIELD_H, space::FIELD_H)
         .center()
@@ -83,6 +82,8 @@ fn layer_row(s: &State, l: &LayerRow, index: usize, hovered: bool) -> El {
         .motion(motion::FAST)
         .cursor(Cursor::Pointer)
         .press(c.pressed)
+        .role("button")
+        .label(format!("Make {} the active layer", l.name))
         .on_press(move |s: &mut State| activate(s, id))
         .child(
             if index < s.doc.stackup && id != LayerId::EDGE_CUTS {
@@ -100,13 +101,9 @@ fn layer_row(s: &State, l: &LayerRow, index: usize, hovered: bool) -> El {
         )
         .child(weighted(&l.name, ty::LABEL, ty::LABEL_STRONG, active, ink))
         .child(spacer())
-        .child(
-            text(format!("{}%", l.opacity)).help(format!("{}% opacity", l.opacity))
-                .font(ty::FIGURE)
-                .color(c.ink)
-                .opacity(if show_opacity { 1.0 } else { 0.0 })
-                .opacity_motion(motion::flip(show_opacity)),
-        )
+        .children((l.opacity != 100).then(|| {
+            text(format!("{}%", l.opacity)).help(format!("{}% opacity", l.opacity)).font(ty::FIGURE).color(c.ink)
+        }))
         .child(eye)
 }
 
@@ -304,13 +301,13 @@ fn header(s: &State) -> El {
 fn layer_rows(s: &State, hover: Option<usize>) -> El {
     let c = &s.theme.c;
     let stackup = s.doc.stackup;
-    let mut rows: Vec<El> = s.doc.layers[..stackup].iter().enumerate().map(|(i, l)| layer_row(s, l, i, hover == Some(i))).collect();
+    let mut rows: Vec<El> = s.doc.layers[..stackup].iter().enumerate().map(|(i, l)| layer_row(s, l, i)).collect();
     if stackup < s.doc.layers.len() {
         let count = s.doc.layers.len() - stackup;
         rows.push(disclosure(s, "technical", "Technical", Some(count), s.ui.technical_open, |s| s.ui.technical_open = !s.ui.technical_open));
     }
     if s.ui.technical_open {
-        rows.extend(s.doc.layers[stackup..].iter().enumerate().map(|(i, l)| layer_row(s, l, stackup + i, hover == Some(stackup + 1 + i))));
+        rows.extend(s.doc.layers[stackup..].iter().enumerate().map(|(i, l)| layer_row(s, l, stackup + i)));
     }
     let count = rows.len();
     col().child(glide(List::Layers, hover, space::ROW_H, count, rows, c))

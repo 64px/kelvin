@@ -192,9 +192,8 @@ impl Penalty<'_> {
 
     pub(in crate::core) fn transition(&self, from: PcbLayerId, to: PcbLayerId, at: V2) -> Option<u32> {
         if self.blocked(to, at) { return None; }
-        let old = self.map.reference(from, at);
         let new = self.map.reference(to, at);
-        if new == 0 || old == new { Some(0) } else { self.cost }
+        if new == 0 || self.map.reference(from, at) == new { Some(0) } else { self.cost }
     }
 
     pub(in crate::core) fn step(&self, layer: PcbLayerId, from: V2, to: V2) -> Option<u32> {
@@ -213,27 +212,48 @@ pub(in crate::core) fn needs_fill(zone: &crate::pcb::zone::Zone, enabled: crate:
 
 pub(in crate::core) fn prepare(board: &Board, inputs: &RouterInputs, job: &Job) -> Result<(Board, usize), String> {
     let mut base = board.clone();
-    if !board.zones.iter().any(|zone| needs_fill(zone, board.enabled_layers)) {
-        return Ok((base, 0));
+    let count = if board.zones.iter().any(|zone| needs_fill(zone, board.enabled_layers)) {
+        refill(&mut base, inputs, job, false)?
+    } else { 0 };
+    Ok((base, count))
+}
+
+pub(in crate::core) fn prepare_plan(board: &Board, inputs: &RouterInputs, job: &Job, retry: bool) -> Result<(Board, usize), String> {
+    let rebuild = inputs.rebuild_teardrops && !board.legacy_teardrops && board.zones.iter().any(|z| z.is_teardrop_area());
+    if !rebuild && !retry {
+        return prepare(board, inputs, job);
     }
+    let mut base = board.clone();
+    let count = refill(&mut base, inputs, job, rebuild)?;
+    Ok((base, count))
+}
+
+pub(in crate::core) fn refill(board: &mut Board, inputs: &RouterInputs, job: &Job, rebuild: bool) -> Result<usize, String> {
     if job.cancelled() {
         return Err("zone preparation stopped".into());
     }
     let indices: Vec<_> = board.zones.iter().enumerate()
         .filter(|(_, z)| !z.is_rule_area && z.layers.and(board.enabled_layers).any())
         .map(|(i, _)| i as u32).collect();
+    if indices.is_empty() {
+        return Ok(0);
+    }
     if indices.iter().any(|&i| board.zones[i as usize].total_vertices() <= 2) {
         return Err("invalid zone outline".into());
     }
     let rules = inputs.rules().ok_or("missing router rules source")?;
     let progress = job.reporter_until(Stop::Finish);
-    let report = fill_board_zones_subset_with_progress(&mut base, inputs.board_file(), &indices, &progress, rules.text.as_deref(), &rules.name);
+    let report = if rebuild {
+        crate::pcb::zone_fill::fill_board_zones_with_progress(board, inputs.board_file(), inputs.project_file(), &progress, rules.text.as_deref(), &rules.name)
+    } else {
+        fill_board_zones_subset_with_progress(board, inputs.board_file(), inputs.project_file(), &indices, &progress, rules.text.as_deref(), &rules.name)
+    };
     if job.cancelled() || progress.is_cancelled() || !report.refill_converged || !report.refused.is_empty()
-        || base.zones.iter().any(|zone| needs_fill(zone, base.enabled_layers))
+        || board.zones.iter().any(|zone| needs_fill(zone, board.enabled_layers))
     {
         return Err("could not complete zone preparation".into());
     }
-    Ok((base, indices.len()))
+    Ok(indices.len())
 }
 
 pub(in crate::core) fn drop_ends(board: &Board, source: ItemRef, target: ItemRef) -> Option<(ItemRef, u32)> {

@@ -139,6 +139,18 @@ fn a_package_archive_installs_from_a_file() {
 }
 
 #[test]
+fn a_failed_install_stays_in_the_footer_after_done_closes_the_progress() {
+    let (mut s, root) = opened("failed-stays");
+    s.pcm_install_file(root.join("missing.zip"));
+    s.pcm_finish_progress();
+    let pcm = s.pcm.as_ref().unwrap();
+    assert!(pcm.progress.is_none(), "Done closes the progress");
+    let (words, error) = pcm.status.clone().expect("the failure stays visible");
+    assert!(error && words.starts_with("Not applied: Install missing.zip"), "{words}");
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
 fn an_install_adds_the_library_to_the_global_table_and_an_uninstall_removes_the_row() {
     use kelvin_engine::project::library_table::{LibraryTable, LibraryTableType};
     let (mut s, root) = opened("library-table");

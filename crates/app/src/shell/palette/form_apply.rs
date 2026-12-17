@@ -80,7 +80,7 @@ fn silk_preview(s: &mut State, mut call: Call) {
         lines.push(format!("{}: {} → {}", row["reference"].as_str().unwrap_or_default(), row["why"].as_str().unwrap_or_default(), shift.join(", ")));
     }
     for row in s.last_output["stays"].as_array().into_iter().flatten() {
-        lines.push(format!("{}: no free place", row["reference"].as_str().unwrap_or_default()));
+        lines.push(format!("{}: {}", row["reference"].as_str().unwrap_or_default(), row["why"].as_str().unwrap_or_default()));
     }
     if lines.is_empty() {
         return s.say(Kind::Info, "Tidy silkscreen", "No reference labels need moving.");

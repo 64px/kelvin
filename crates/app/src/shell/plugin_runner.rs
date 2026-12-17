@@ -10,7 +10,6 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use kelvin_api::plugin::{ActionHandle, Killer, MAX_OUTPUT_LEN, PluginActionScope, PluginManager, PluginRuntimeType, Spawned, drain, plugin_directories as api_plugin_directories, python_environments_path};
 use kelvin_engine::project::env_vars::stock_data_dir;
 use kelvin_engine::project::platform::user_document_path;
-use kelvin_engine::settings::settings_manager::{Platform, calculate_user_settings_path};
 use serde_json::Value;
 
 use super::State;
@@ -169,35 +168,12 @@ pub fn ordered(entries: &[Entry], saved: &Value) -> Vec<(Entry, bool)> {
     rows
 }
 
-fn executable_folder() -> Option<PathBuf> {
-    std::env::current_exe().ok()?.parent().map(Path::to_path_buf)
-}
-
 pub(super) fn package_folder() -> Option<PathBuf> {
-    let candidates = [
-        std::env::var_os("KELVIN_PCBNEW_PATH").map(PathBuf::from),
-        executable_folder().map(|folder| folder.join("python")),
-        cfg!(debug_assertions).then(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("api").join("python")),
-    ];
-    candidates.into_iter().flatten().find(|folder| folder.join("pcbnew").is_dir())
-}
-
-fn kelvin_program() -> Option<PathBuf> {
-    let name = if cfg!(windows) { "kelvin.exe" } else { "kelvin" };
-    std::env::var_os("KELVIN_BINARY").map(PathBuf::from).or_else(|| executable_folder().map(|folder| folder.join(name)).filter(|path| path.is_file()))
-}
-
-fn private_python_next_to(settings: &Path) -> Option<PathBuf> {
-    let python = settings.with_file_name("plugin-venv").join(if cfg!(windows) { "Scripts/python.exe" } else { "bin/python" });
-    python.is_file().then_some(python)
-}
-
-fn private_python() -> Option<PathBuf> {
-    private_python_next_to(&calculate_user_settings_path(Platform::current(), &|name| std::env::var(name).ok(), false, true))
+    kelvin_plugins::python_package_folder()
 }
 
 pub(super) fn python_program() -> PathBuf {
-    std::env::var_os("KELVIN_PYTHON").map(PathBuf::from).or_else(private_python).unwrap_or_else(|| PathBuf::from(if cfg!(windows) { "python" } else { "python3" }))
+    kelvin_plugins::python_program()
 }
 
 fn plugin_directories() -> [String; 3] {
@@ -226,7 +202,7 @@ impl State {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         kelvin_engine::offline::tell_child(&mut command);
-        if let Some(program) = kelvin_program() {
+        if let Some(program) = kelvin_plugins::kelvin_program() {
             command.env("KELVIN_BINARY", program);
         }
         #[cfg(windows)]
@@ -271,6 +247,9 @@ fn run_swig(mut spawned: Spawned, sender: Sender<Result<(), String>>, lingering:
                     Ok(_) => {
                         if !returned && String::from_utf8_lossy(&chunk).trim() == "KELVIN-PLUGIN-RETURNED" {
                             returned = true;
+                            for warning in String::from_utf8_lossy(&kept).lines().filter(|line| line.starts_with("pcbnew: ")) {
+                                eprintln!("{warning}");
+                            }
                             let _ = events.send(StderrEvent::Returned);
                             kept.clear();
                             discarded = 0;
@@ -424,7 +403,7 @@ impl State {
     fn run_api_plugin(&mut self, index: usize, identifier: &str) {
         let name = self.plugins.entries.iter().find(|entry| entry.index == index).map(|entry| entry.name.clone()).unwrap_or_default();
         if self.plugins.api_run.is_some() || self.plugins.running.is_some() {
-            self.say(Kind::Refusal { near: None }, name, "Another plugin is running.");
+            self.say(Kind::Refusal { near: None }, name, "Another plugin is running. Run Stop Plugin from the command palette, then start this one.");
             return;
         }
         let (Some(socket), Some(token)) = (self.api_socket(), self.api_token()) else {
@@ -534,7 +513,7 @@ impl State {
             return;
         }
         if self.plugins.running.is_some() {
-            self.say(Kind::Refusal { near: None }, entry.name, "Another plugin is running.");
+            self.say(Kind::Refusal { near: None }, entry.name, "Another plugin is running. Run Stop Plugin from the command palette, then start this one.");
             return;
         }
         let Some(engine) = self.engine.as_ref() else { return };
@@ -546,7 +525,7 @@ impl State {
         if live.is_none() {
             let Some(engine) = self.engine.as_ref() else { return };
             if super::plot::unsaved(engine) {
-                self.say(Kind::Refusal { near: None }, entry.name, "Unsaved changes are not in the file: save first.");
+                self.say(Kind::Refusal { near: None }, entry.name, "Unsaved changes are not in the file the plugin reads. Save the board, then run the plugin again.");
                 return;
             }
             let backup = PathBuf::from(format!("{}.before-plugin", board.to_string_lossy()));
@@ -940,7 +919,7 @@ SelectionProbe().register()
     fn a_wx_plugin_shows_its_window_on_the_desktop() {
         let python = PathBuf::from(std::env::var_os("KELVIN_PLUGIN_VENV").expect("KELVIN_PLUGIN_VENV names the plugin Python environment")).join("Scripts/python.exe");
         let fixtures = PathBuf::from(std::env::var_os("KELVIN_PLUGIN_FIXTURES").expect("KELVIN_PLUGIN_FIXTURES names the plugin fixtures"));
-        let kelvin = kelvin_program().expect("stage kelvin.exe next to the test program or set KELVIN_BINARY");
+        let kelvin = kelvin_plugins::kelvin_program().expect("stage kelvin.exe next to the test program or set KELVIN_BINARY");
         let package = package_folder().expect("the package pcbnew is found");
         let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../xtask/fixtures/kipy/wx_visible.py");
         let (directory, source) = crate::shell::plot_board_tests::board_copy("wx-plugin");
@@ -974,18 +953,6 @@ SelectionProbe().register()
             assert!(shown["shown"] == true && shown["width"].as_i64() > Some(100) && shown["height"].as_i64() > Some(50), "{name}: {shown}");
         }
         let _ = std::fs::remove_dir_all(&directory);
-    }
-
-    #[test]
-    fn the_private_python_is_the_plugin_venv_next_to_the_settings_folder() {
-        let root = crate::test_ref::scratch("private-python");
-        let settings = root.join("kicad-config");
-        assert_eq!(private_python_next_to(&settings), None);
-        let python = root.join("plugin-venv").join(if cfg!(windows) { "Scripts/python.exe" } else { "bin/python" });
-        std::fs::create_dir_all(python.parent().unwrap()).unwrap();
-        std::fs::write(&python, "").unwrap();
-        assert_eq!(private_python_next_to(&settings), Some(python));
-        let _ = std::fs::remove_dir_all(&root);
     }
 
 }

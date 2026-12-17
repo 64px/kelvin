@@ -25,7 +25,7 @@ use super::pcb_property::layer_by_name;
 use super::pcb_text::{is_back_layer, text_defaults};
 use super::CommandError;
 
-const SCOPE: &str = "Visit these items, as the Scope check boxes of the dialog.";
+const SCOPE: &str = "Include this kind of item in the edit; false leaves it unchanged.";
 
 pub(super) const EDIT_TEXT_AND_GRAPHICS: CommandDef = CommandDef {
     name: "board.edit_text_and_graphics",
@@ -38,10 +38,10 @@ pub(super) const EDIT_TEXT_AND_GRAPHICS: CommandDef = CommandDef {
                   text height, thickness (or auto thickness), bold, italic, font, keep upright (footprint text) and visible (fields). \
                   With action defaults, each item takes the text size, thickness, italic, keep upright and line width that the \
                   board setup gives for its layer class. center_on_footprint moves the text of a footprint to the centre of the footprint. Table cells count as text; barcodes take the text height (or width) as their text size. Dimensions also take the units, \
-                  precision, zero suppression and text position of the board setup.",
+                  precision, zero suppression and text position of the board setup. Example: {\"board_text\":true,\"references\":false,\"values\":false,\"other_fields\":false,\"footprint_graphics\":false,\"footprint_text\":false,\"footprint_dimensions\":false,\"board_graphics\":false,\"board_dimensions\":false,\"text_height\":1500000}.",
     args: &[
-        ArgDef::new("document", ArgKind::Text, "A library footprint document, as Nickname:Name: edit its text and graphics in place of the board's, as the footprint editor's dialog does. The board scope and the footprint filters do not apply."),
-        ArgDef::new("references", ArgKind::Bool, "Visit the Reference fields and, as KiCad does, every footprint text that is exactly ${REFERENCE}. The other scopes default to true too; for the Reference field alone use item.set on its field id from board.footprint_field_table.").default("true"),
+        ArgDef::new("document", ArgKind::Text, "A library footprint as Nickname:Name: edit the text and graphics of that footprint document; board items and the footprint filters are then not used. Omit to edit the board."),
+        ArgDef::new("references", ArgKind::Bool, "Include Reference properties and every footprint text that is exactly ${REFERENCE}. The other scopes default to true too; to edit only Reference entries, use item.set on their ids from board.footprint_field_table.").default("true"),
         ArgDef::new("values", ArgKind::Bool, SCOPE).default("true"),
         ArgDef::new("other_fields", ArgKind::Bool, SCOPE).default("true"),
         ArgDef::new("footprint_graphics", ArgKind::Bool, SCOPE).default("true"),
@@ -50,22 +50,22 @@ pub(super) const EDIT_TEXT_AND_GRAPHICS: CommandDef = CommandDef {
         ArgDef::new("board_graphics", ArgKind::Bool, SCOPE).default("true"),
         ArgDef::new("board_text", ArgKind::Bool, SCOPE).default("true"),
         ArgDef::new("board_dimensions", ArgKind::Bool, SCOPE).default("true"),
-        ArgDef::new("filter_layer", ArgKind::Text, "Only items on this layer: a layer name of the board."),
-        ArgDef::new("filter_reference", ArgKind::Text, "Only items of footprints whose reference designator matches this wildcard pattern."),
-        ArgDef::new("filter_footprint", ArgKind::Text, "Only items of footprints whose library link matches this wildcard pattern."),
-        ArgDef::new("selection", ArgKind::Ids, "Only these items, the items of these footprints and the items of these groups."),
-        ArgDef::new("action", ArgKind::Text, "Set to the specified values, or to the defaults of the layer.").values(&["specified", "defaults"]).default("\"specified\""),
-        ArgDef::new("layer", ArgKind::Text, "Move the items to this layer: a layer name of the board."),
-        ArgDef::new("line_width", ArgKind::Integer, "The line width of shapes and dimensions, in nanometres."),
-        ArgDef::new("text_width", ArgKind::Integer, "The text width in nanometres."),
-        ArgDef::new("text_height", ArgKind::Integer, "The text height in nanometres."),
-        ArgDef::new("thickness", ArgKind::Integer, "The text thickness in nanometres."),
+        ArgDef::new("filter_layer", ArgKind::Text, "Only items on this layer: a layer name of the board. Omit for every layer."),
+        ArgDef::new("filter_reference", ArgKind::Text, "Only items of footprints whose reference matches this wildcard pattern such as \"R*\". Omit for every footprint; board items are not filtered."),
+        ArgDef::new("filter_footprint", ArgKind::Text, "Only items of footprints whose library link matches this wildcard pattern such as \"Resistor_SMD:*\". Omit for every footprint; board items are not filtered."),
+        ArgDef::new("selection", ArgKind::Ids, "Only these items, the items of these footprints and the items of these groups. Omit for no selection filter."),
+        ArgDef::new("action", ArgKind::Text, "specified applies the values given here; defaults applies the board setup values of each item's layer class and ignores the value arguments.").values(&["specified", "defaults"]).default("\"specified\""),
+        ArgDef::new("layer", ArgKind::Text, "Move the items to this layer: a layer name of the board. Omit to leave unchanged (action specified)."),
+        ArgDef::new("line_width", ArgKind::Integer, "The line width of shapes and dimensions, in nanometres. Omit to leave unchanged (action specified)."),
+        ArgDef::new("text_width", ArgKind::Integer, "The text width in nanometres, 1000 to 250000000. Omit to leave unchanged (action specified)."),
+        ArgDef::new("text_height", ArgKind::Integer, "The text height in nanometres, 1000 to 250000000. Omit to leave unchanged (action specified)."),
+        ArgDef::new("thickness", ArgKind::Integer, "The text thickness in nanometres; ignored when auto_thickness is true. Omit to leave unchanged (action specified)."),
         ArgDef::new("auto_thickness", ArgKind::Bool, "Derive the text thickness from the text size.").default("false"),
-        ArgDef::new("bold", ArgKind::Bool, "Bold text."),
-        ArgDef::new("italic", ArgKind::Bool, "Italic text."),
-        ArgDef::new("keep_upright", ArgKind::Bool, "Keep footprint text upright."),
-        ArgDef::new("visible", ArgKind::Bool, "Show or hide footprint fields."),
-        ArgDef::new("font", ArgKind::Text, "The font name."),
+        ArgDef::new("bold", ArgKind::Bool, "Set or clear bold text. Omit to leave unchanged (action specified)."),
+        ArgDef::new("italic", ArgKind::Bool, "Set or clear italic text. Omit to leave unchanged (action specified)."),
+        ArgDef::new("keep_upright", ArgKind::Bool, "Keep footprint text upright or not. Omit to leave unchanged (action specified)."),
+        ArgDef::new("visible", ArgKind::Bool, "Show or hide footprint fields. Omit to leave unchanged (action specified)."),
+        ArgDef::new("font", ArgKind::Text, "The font name. Omit to leave unchanged (action specified)."),
         ArgDef::new("center_on_footprint", ArgKind::Bool, "With action specified, move the text of footprints to the centre of the footprint.").default("false"),
     ],
     kicad_actions: &["pcbnew.GlobalEdit.editTextAndGraphics"],

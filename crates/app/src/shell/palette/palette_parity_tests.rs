@@ -238,5 +238,6 @@ fn a_menu_hit_highlights_the_typed_letters_and_keeps_kicads_key() {
     let hits = board(&mut s, ">Zoom to Fit");
     let fit = hits.iter().find(|hit| hit.target == Target::Command(Action::ZoomFit)).expect("zoom to fit is listed");
     assert!(fit.label.contains(menubar::STEP), "{:?}", fit.label);
-    assert_eq!(fit.meta, "KiCad: Home", "{:?}", fit.label);
+    let kicads_key = if rune::KeyPlatform::current() == rune::KeyPlatform::Mac { "" } else { "KiCad: Home" };
+    assert_eq!(fit.meta, kicads_key, "{:?}", fit.label);
 }

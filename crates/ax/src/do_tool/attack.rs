@@ -73,6 +73,15 @@ fn attack_undo_false_or_null_undoes_nothing() {
     }
 }
 
+#[test]
+fn conflicting_undo_and_code_run_neither_and_leave_the_draft_for_repair() {
+    let mut log = Log::new();
+    let reply = run(&mut log, &mut Keys::default(), clean, json!({ "undo": "undo", "code": "return 1", "save": true }));
+    let message = reply.err().expect("mixing undo and code must be refused");
+    assert!(message.contains("Nothing ran") && message.contains("omit undo"), "{message}");
+    assert!(log.is_empty(), "{:?}", names(&log));
+}
+
 fn no_board(log: &mut Log, tool: &str, args: Value) -> Result<Answer, String> {
     if tool == "check" && args["erc"] != true {
         log.push((tool.to_owned(), args));

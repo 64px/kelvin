@@ -1,14 +1,16 @@
 use std::collections::VecDeque;
+use std::ffi::OsString;
 use std::hash::{BuildHasher, RandomState};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use kelvin_engine::project::pcm::user_cache_base;
 use kelvin_engine::project::user_settings_protected;
+use kelvin_engine::settings::settings_manager::{Platform, calculate_user_settings_path};
 use kelvin_engine::vcs::sha256::hash256_hex_string;
 use serde_json::{Value, json};
 
@@ -23,13 +25,67 @@ const WORKER: &str = include_str!("worker.py");
 const FRAME_LIMIT: usize = 64 << 20;
 const STDERR_LINES: usize = 12;
 const EXIT_GRACE: Duration = Duration::from_millis(200);
+const REPORT_MARGIN: Duration = Duration::from_secs(1);
 
 pub fn limits() -> Limits {
     Limits { cpu: Duration::from_secs(60), ..Limits::default() }
 }
 
-fn program() -> PathBuf {
-    std::env::var_os("KELVIN_PYTHON").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(if cfg!(windows) { "python" } else { "python3" }))
+pub fn program() -> PathBuf {
+    std::env::var_os("KELVIN_PYTHON").map(PathBuf::from).or_else(private_python).unwrap_or_else(|| PathBuf::from(if cfg!(windows) { "python" } else { "python3" }))
+}
+
+fn private_python_next_to(settings: &Path) -> Option<PathBuf> {
+    let python = settings.with_file_name("plugin-venv").join(if cfg!(windows) { "Scripts/python.exe" } else { "bin/python" });
+    python.is_file().then_some(python)
+}
+
+fn private_python() -> Option<PathBuf> {
+    if cfg!(test) {
+        return None;
+    }
+    private_python_next_to(&calculate_user_settings_path(Platform::current(), &|name| std::env::var(name).ok(), false, true))
+}
+
+fn executable_folder() -> Option<PathBuf> {
+    std::env::current_exe().ok()?.canonicalize().ok()?.parent().map(Path::to_path_buf)
+}
+
+pub fn package_folder() -> Option<PathBuf> {
+    let candidates = [
+        std::env::var_os("KELVIN_PCBNEW_PATH").map(PathBuf::from),
+        #[cfg(target_os = "macos")]
+        executable_folder().filter(|folder| folder.ends_with("Contents/MacOS")).and_then(|folder| Some(folder.parent()?.join("Resources/python"))),
+        executable_folder().map(|folder| folder.join("python")),
+        cfg!(debug_assertions).then(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("api").join("python")),
+    ];
+    candidates.into_iter().flatten().find(|folder| folder.join("pcbnew").is_dir())
+}
+
+static RUNNING_AS_KELVIN: OnceLock<Option<PathBuf>> = OnceLock::new();
+
+pub fn this_program_is_kelvin() {
+    RUNNING_AS_KELVIN.get_or_init(|| std::env::current_exe().ok());
+}
+
+pub fn kelvin_program() -> Option<PathBuf> {
+    find_kelvin(std::env::var_os("KELVIN_BINARY"), RUNNING_AS_KELVIN.get().cloned().flatten(), executable_folder())
+}
+
+fn find_kelvin(chosen: Option<OsString>, running: Option<PathBuf>, folder: Option<PathBuf>) -> Option<PathBuf> {
+    if let Some(chosen) = chosen.filter(|value| !value.is_empty()).map(PathBuf::from) {
+        // Forced by the OS: a relative path would start from the plugin folder, the worker's working directory.
+        let is_path = chosen.components().count() > 1;
+        return Some(if is_path { std::path::absolute(&chosen).unwrap_or(chosen) } else { chosen });
+    }
+    let name = if cfg!(windows) { "kelvin.exe" } else { "kelvin" };
+    running.into_iter().chain(folder.map(|folder| folder.join(name))).find(|path| path.is_file())
+}
+
+fn search_path(package: PathBuf, inherited: Option<OsString>) -> std::io::Result<OsString> {
+    let inherited = inherited.unwrap_or_default();
+    let kept = std::env::split_paths(&inherited).filter(|path| !path.as_os_str().is_empty());
+    std::env::join_paths(std::iter::once(std::path::absolute(package)?).chain(kept)).map_err(std::io::Error::other)
 }
 
 fn cache_base() -> Option<PathBuf> {
@@ -81,6 +137,28 @@ fn owner_only(_dir: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+struct PreviewScratch(PathBuf);
+
+impl PreviewScratch {
+    fn new() -> std::io::Result<PreviewScratch> {
+        let name = format!("kp-{:08x}", RandomState::new().hash_one(0) as u32);
+        let folder = std::path::absolute(std::env::temp_dir().join(name))?;
+        std::fs::create_dir(&folder)?;
+        let scratch = PreviewScratch(folder);
+        owner_only(&scratch.0)?;
+        Ok(scratch)
+    }
+}
+
+impl Drop for PreviewScratch {
+    fn drop(&mut self) {
+        if let Ok(refused) = std::fs::read_to_string(self.0.join(kelvin_engine::offline::LOG_NAME)) {
+            refused.lines().for_each(kelvin_engine::offline::record_refusal);
+        }
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 struct Worker {
     child: Child,
     input: ChildStdin,
@@ -103,6 +181,12 @@ impl Worker {
         let bytecode = Bytecode::for_plugin(base, &dir).map_err(|error| Failure::new("cannot make Python's cache folder", "the temporary folder", error.to_string(), "free space in the temporary folder, or set TMPDIR (TEMP on Windows) to a folder you can write"))?;
         let mut command = Command::new(&program);
         kelvin_engine::offline::tell_child(&mut command);
+        if let Some(package) = package_folder() {
+            command.env("PYTHONPATH", search_path(package, std::env::var_os("PYTHONPATH")).map_err(failed)?);
+        }
+        if let Some(kelvin) = kelvin_program() {
+            command.env("KELVIN_BINARY", kelvin);
+        }
         let mut child = command
             .env("PYTHONPYCACHEPREFIX", &bytecode.prefix)
             .args(["-u", "-c", WORKER])
@@ -192,6 +276,25 @@ impl Drop for Worker {
 pub(crate) struct PythonGuest {
     worker: Option<Worker>,
     logs: LogSink,
+    _scratch: Option<PreviewScratch>,
+}
+
+fn noted(logs: &LogSink, message: &Value) -> bool {
+    if let Some(line) = message["log"].as_str() {
+        logs.push(line.to_string());
+    } else if let Some(line) = message["warning"].as_str() {
+        logs.warn(line.to_string());
+    } else if let Some(path) = message["written"].as_str() {
+        logs.file(path, false);
+    } else if let Some(path) = message["removed"].as_str() {
+        logs.file(path, true);
+    } else if let Some(target) = message["refused"].as_str() {
+        kelvin_engine::offline::record_refusal(&format!("python {target}"));
+        logs.push(format!("network refused: {target} (KELVIN_OFFLINE=1)"));
+    } else {
+        return false;
+    }
+    true
 }
 
 impl Guest for PythonGuest {
@@ -207,14 +310,10 @@ impl Guest for PythonGuest {
             let Ok(mut message) = serde_json::from_slice::<Value>(&frame) else {
                 return Event::Lost("the Python process sent a message that is not JSON".to_string());
             };
-            if let Some(line) = message["log"].as_str() {
-                self.logs.push(line.to_string());
+            if noted(&self.logs, &message) {
                 if Instant::now() >= deadline {
                     return Event::Quiet;
                 }
-            } else if let Some(target) = message["refused"].as_str() {
-                kelvin_engine::offline::record_refusal(&format!("python {target}"));
-                self.logs.push(format!("network refused: {target} (KELVIN_OFFLINE=1)"));
             } else if let Some(op) = message["call"].as_str() {
                 let op = op.to_string();
                 return Event::Call { op, args: message["args"].take().to_string(), sent };
@@ -236,22 +335,35 @@ impl Guest for PythonGuest {
     }
 
     fn abandon(&mut self) {
-        self.worker = None;
+        let Some(mut worker) = self.worker.take() else { return };
+        let _ = worker.child.kill();
+        while let Ok((_, frame)) = worker.frames.recv_timeout(EXIT_GRACE) {
+            if let Ok(message) = serde_json::from_slice::<Value>(&frame) {
+                noted(&self.logs, &message);
+            }
+        }
     }
 }
 
 pub(crate) fn guest(plugin: &Plugin, params: &Value, logs: LogSink) -> Result<PythonGuest, Failure> {
-    guest_in(&trust::list(), plugin, params, logs)
+    guest_in(&trust::list(), plugin, params, logs, None)
 }
 
-fn guest_in(trust_list: &Path, plugin: &Plugin, params: &Value, logs: LogSink) -> Result<PythonGuest, Failure> {
+pub(crate) fn preview_guest(plugin: &Plugin, params: &Value, logs: LogSink) -> Result<PythonGuest, Failure> {
+    let scratch = PreviewScratch::new().map_err(|error| Failure::new("cannot make the preview's scratch folder", "the temporary folder", error.to_string(), "free space in the temporary folder, or set TMPDIR (TEMP on Windows) to a folder you can write"))?;
+    guest_in(&trust::list(), plugin, params, logs, Some(scratch))
+}
+
+fn guest_in(trust_list: &Path, plugin: &Plugin, params: &Value, logs: LogSink, scratch: Option<PreviewScratch>) -> Result<PythonGuest, Failure> {
     trust::admit_in(trust_list, plugin)?;
     let mut worker = Worker::spawn(&plugin.dir)?;
-    let request = json!({ "run": { "entry": plugin.manifest.entry, "params": params } }).to_string();
+    let budget = limits().cpu.min(limits().wall).saturating_sub(REPORT_MARGIN);
+    let preview = scratch.as_ref().map(|scratch| scratch.0.to_string_lossy());
+    let request = json!({ "run": { "entry": plugin.manifest.entry, "params": params, "seconds": budget.as_secs(), "preview": preview } }).to_string();
     if worker.send(&request).is_err() {
         return Err(Failure::new("Python does not answer", plugin.manifest.id.clone(), worker.last_words(), "the Python worker stopped; run the plugin again"));
     }
-    Ok(PythonGuest { worker: Some(worker), logs })
+    Ok(PythonGuest { worker: Some(worker), logs, _scratch: scratch })
 }
 
 #[cfg(test)]
@@ -337,6 +449,56 @@ def run(kelvin, params):
     }
 
     #[test]
+    fn contract_a_headless_python_plugin_finds_kelvins_pcbnew() {
+        let dir = crate::testing::scratch("headless-pcbnew");
+        std::fs::write(dir.join("kelvin-plugin.toml"), "id='p'\nname='P'\nversion='1'\nruntime='python'\nentry='p.py'").unwrap();
+        std::fs::write(dir.join("p.py"), "import importlib.util\ndef run(kelvin, params):\n    return importlib.util.find_spec('pcbnew').origin\n").unwrap();
+        let origin: String = serde_json::from_str(&run_once(&dir)).unwrap();
+        let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../api/python/pcbnew/__init__.py");
+        assert_eq!(std::fs::canonicalize(origin).unwrap(), std::fs::canonicalize(shipped).unwrap());
+    }
+
+    #[test]
+    fn contract_python_is_given_the_users_kelvin_or_a_kelvin_cli_never_another_program() {
+        let dir = crate::testing::scratch("kelvin-program");
+        let sibling = dir.join(if cfg!(windows) { "kelvin.exe" } else { "kelvin" });
+        let (renamed, other) = (dir.join("kelvin-renamed"), dir.join("kelvin-app"));
+        for file in [&sibling, &renamed, &other] {
+            std::fs::write(file, "").unwrap();
+        }
+        let found = |chosen: Option<&str>, running: Option<&PathBuf>| find_kelvin(chosen.map(OsString::from), running.cloned(), Some(dir.clone()));
+        assert_eq!(found(None, Some(&renamed)), Some(renamed.clone()), "a renamed CLI beats a kelvin beside it");
+        assert_eq!(found(Some(""), Some(&renamed)), Some(renamed.clone()), "an empty override is no override");
+        assert_eq!(found(Some("kelvin-nightly"), Some(&renamed)), Some(PathBuf::from("kelvin-nightly")), "a bare name is left to PATH");
+        assert_eq!(found(Some("./tools/kelvin"), Some(&renamed)), Some(std::path::absolute("tools/kelvin").unwrap()));
+        assert_eq!(found(None, None), Some(sibling.clone()), "the app uses the kelvin beside it");
+        std::fs::remove_file(sibling).unwrap();
+        assert_eq!(found(None, None), None, "an app or test runner with no kelvin beside it names nothing");
+    }
+
+    #[test]
+    fn contract_the_users_python_path_stays_behind_kelvins_package() {
+        let package = std::env::temp_dir().join("package");
+        let mine = std::env::temp_dir().join("mine");
+        let inherited = std::env::join_paths([&mine]).unwrap();
+        let joined = search_path(package.clone(), Some(inherited)).unwrap();
+        assert_eq!(std::env::split_paths(&joined).collect::<Vec<_>>(), [package.clone(), mine]);
+        assert_eq!(std::env::split_paths(&search_path(package.clone(), None).unwrap()).collect::<Vec<_>>(), [package]);
+    }
+
+    #[test]
+    fn contract_the_private_python_is_the_plugin_venv_next_to_the_settings_folder() {
+        let root = crate::testing::scratch("private-python");
+        let settings = root.join("kicad-config");
+        let python = root.join("plugin-venv").join(if cfg!(windows) { "Scripts/python.exe" } else { "bin/python" });
+        std::fs::remove_file(&python).ok();
+        assert_eq!(private_python_next_to(&settings), None);
+        std::fs::create_dir_all(python.parent().unwrap()).unwrap();
+        std::fs::write(&python, "").unwrap();
+        assert_eq!(private_python_next_to(&settings), Some(python));
+    }
+
+    #[test]
     fn a_plugin_folder_given_as_a_relative_path_runs() {
         let dir = PathBuf::from(format!("kelvin-relative-plugin-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -345,6 +507,48 @@ def run(kelvin, params):
         let said = std::panic::catch_unwind(|| run_once(&dir));
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(said.ok().as_deref(), Some("7"));
+    }
+
+    #[test]
+    fn a_killed_plugin_still_reports_its_package_files_and_requests_that_did_nothing() {
+        let dir = crate::testing::scratch("package-files");
+        std::fs::create_dir_all(dir.join("pcbnew")).unwrap();
+        std::fs::create_dir_all(dir.join("kipy")).unwrap();
+        std::fs::write(dir.join("kelvin-plugin.toml"), "id='p'\nname='P'\nversion='1'\nruntime='python'\nentry='p.py'").unwrap();
+        std::fs::write(dir.join("pcbnew/__init__.py"), "from . import _files\n").unwrap();
+        std::fs::write(dir.join("pcbnew/_files.py"), include_str!("../../api/python/pcbnew/_files.py")).unwrap();
+        std::fs::write(dir.join("kipy/__init__.py"), "").unwrap();
+        std::fs::write(dir.join("kipy/client.py"), "class KiCadClient:\n    def send(self, command, response_type):\n        return command.reply\n").unwrap();
+        std::fs::write(
+            dir.join("p.py"),
+            r#"import time
+from types import SimpleNamespace as N
+
+import pcbnew
+from kipy.client import KiCadClient
+
+def run(kelvin, params):
+    pcbnew._files.write("made.txt", "x")
+    pcbnew._files.write("gone.txt", "x")
+    pcbnew._files.remove("gone.txt")
+    KiCadClient().send(N(DESCRIPTOR=N(name="ParseAndCreateItemsFromString"), reply=N(created_items=[])), None)
+    open("ready", "w").close()
+    time.sleep(60)
+"#,
+        )
+        .unwrap();
+        let plugin = Plugin::load(&dir, Scope::User).unwrap();
+        let logs = LogSink::new(4096);
+        let mut guest = guest(&plugin, &json!({}), logs.clone()).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while !dir.join("ready").exists() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        guest.abandon();
+        let said = logs.take();
+        let files: Vec<(String, bool)> = said.files.iter().map(|(path, removed)| (Path::new(path).file_name().unwrap().to_string_lossy().into_owned(), *removed)).collect();
+        assert_eq!(files, [("gone.txt".to_string(), true), ("made.txt".to_string(), false)], "{:?}", said.lines);
+        assert_eq!(said.warnings, ["ParseAndCreateItemsFromString created nothing (KiCad 10.0.8 does not implement it); use CreateItems"]);
     }
 
     fn listing(dir: &Path) -> Vec<String> {
@@ -398,7 +602,7 @@ def run(kelvin, params):
         let list = dir.with_extension("trust.json");
         std::fs::remove_file(&list).ok();
         let plugin = Plugin::load(&dir, Scope::Project).unwrap();
-        let run = |plugin: &Plugin| guest_in(&list, plugin, &json!({}), LogSink::new(1024)).map(reply);
+        let run = |plugin: &Plugin| guest_in(&list, plugin, &json!({}), LogSink::new(1024), None).map(reply);
         trust::trust_in(&list, &dir).unwrap();
         let first = run(&plugin).unwrap();
         assert_eq!((first[0].as_str(), first[1].as_str()), ("one", "one"));
@@ -439,7 +643,7 @@ def run(kelvin, params):
         )
         .unwrap();
         let plugin = Plugin::load(&dir, Scope::Project).unwrap();
-        let run = || guest_in(&list, &plugin, &json!({}), LogSink::new(1024)).map(finished).unwrap();
+        let run = || guest_in(&list, &plugin, &json!({}), LogSink::new(1024), None).map(finished).unwrap();
         plant(&dir, "helper");
         trust::trust_in(&list, &dir).unwrap();
         assert_eq!(run(), r#"["source","source","source"]"#, "planted before trust");

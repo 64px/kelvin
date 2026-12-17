@@ -107,7 +107,7 @@ simulator-cursor-format	needs	ngspice
 simulator-cursor-format	differs	simulator-ac 0.05,0.15,0.7,0.5 1.5	
 simulator-analysis	design	sim-rc	
 simulator-cursors	needs	ngspice	
-simulator-cursors	differs	simulator-ac 0.05,0.15,0.7,0.5 1.5	
+simulator-cursors	differs	simulator-ac 0.09,0.63,0.65,0.23 1.5	Compare cursor values and the fixed readout.
 simulator-probe	design	sim-rc	
 simulator-dark	needs	ngspice	
 simulator-dark	differs	simulator-ac 0.05,0.15,0.7,0.5 5	
@@ -269,21 +269,21 @@ plugin-form	differs	plugin-stitch-preview 0.78,0.05,0.22,0.45 5	the form replace
 plugin-suggestions	shows	VCC	the net suggestions are drawn
 plugin-suggestions	differs	plugin-form 0.78,0.05,0.22,0.45 5	the suggestion list opens over the form
 plugin-proposal	shows	Proposal from a plugin	the proposal card is drawn
-plugin-proposal	differs	plugin-form 0.24,0.02,0.46,0.26 5	the proposal card replaces the form centre
+plugin-proposal	differs	plugin-form 0.26,0.93,0.46,0.06 5	the review bar replaces the tool strip
 plugin-form-dark	differs	plugin-form 0.78,0.05,0.22,0.45 5	the dark panel differs from the light one
-plugin-proposal-dark	differs	plugin-proposal 0.24,0.02,0.46,0.26 5	the dark card differs from the light one
+plugin-proposal-dark	differs	plugin-proposal 0.26,0.93,0.46,0.06 5	the dark review bar differs from the light one
 plugin-aligned	shows	Proposal accepted	the run result is confirmed
-plugin-aligned	differs	plugin-proposal 0.24,0.02,0.46,0.26 5	the proposal card is gone after accepting
+plugin-aligned	differs	plugin-proposal 0.26,0.93,0.46,0.06 5	the review bar is gone after accepting
 plugin-failed	shows	no part is selected	the failing check is named
 plugin-failed	differs	plugin-aligned 0.78,0.05,0.22,0.45 5	the error replaces the result
 plugins-menu	shows	Round Tracks	the plugins menu lists the plugins
 plugins-menu	differs	board 0,0,0.62,0.55 5	the menu opens over the board
-plugins-toolbar	differs	board 0.28,0.03,0.44,0.1 0.5	the plugin buttons join the tool strip
+plugins-toolbar	differs	board 0.38,0.93,0.4,0.06 0.5	the plugin buttons join the tool strip
 plugins-run	shows	Round Tracks	the run result names the plugin
 plugins-run	differs	plugins-toolbar 0.62,0.72,0.38,0.28 2	the run result toast appears
 dogbone-corners	shows	Arc radius	the dogbone dialog is drawn
 dogbone-corners	differs	board 0.24,0.14,0.52,0.3 5	the dialog opens over the board
-dogbone-corners-no-slots	shows	Off	the slots switch is off
+dogbone-corners-no-slots	shows	arg-add_slots-switch=unchecked	the slots switch is off
 dogbone-corners-no-slots	differs	dogbone-corners 0.3,0.45,0.4,0.2 0.2	the slots switch differs
 force-show-fields	differs	force-show-fields-off 0.08,0.2,0.42,0.45 5	the forced fields show on the selected footprint
 force-show-fields-off	differs	force-show-fields 0.08,0.2,0.42,0.45 5	the fields stay hidden without forcing
@@ -311,19 +311,19 @@ draw-import-dxf	differs	draw-import 0.2,0.2,0.6,0.6 0.08	the DXF graphics follow
 draw-import-dxf	shows	outline.dxf	the DXF file is named
 draw-characteristics	differs	draw-characteristics-idle 0.08,0.15,0.5,0.5 0.08	the placed characteristics set differs from the ghost
 draw-stackup	differs	draw-stackup-idle 0.08,0.15,0.5,0.5 0.08	the placed stackup differs from the ghost
-inspect-dimension	differs	board 0.8,0.05,0.2,0.5 0.8	the dimension inspector opens
+inspect-dimension	differs	board 0.0,0.5,0.17,0.45 0.8	the dimension inspector opens
 inspect-dimension	shows	Dimension	the dimension panel is drawn
-inspect-dimension-edit	differs	inspect-dimension 0.8,0.1,0.2,0.3 0.8	the focused field opens its editor
+inspect-dimension-edit	differs	inspect-dimension 0.0,0.6,0.17,0.17 0.8	the focused field opens its editor
 inspect-dimension-edit	shows	Millimeters	the unit menu is open
-inspect-footprint	differs	board 0.8,0.05,0.2,0.5 0.8	the footprint inspector opens
+inspect-footprint	differs	board 0.0,0.5,0.17,0.45 0.8	the footprint inspector opens
 inspect-footprint	shows	Footprint	the footprint panel is drawn
-inspect-footprint-edit	differs	inspect-footprint 0.8,0.2,0.2,0.25 0.8	the focused field opens its editor
+inspect-footprint-edit	differs	inspect-footprint 0.0,0.52,0.17,0.1 0.8	the focused field opens its editor
 inspect-footprint-edit	shows	Reference	the reference field is focused
-inspect-zone	differs	board 0.8,0.05,0.2,0.5 0.8	the zone inspector opens
+inspect-zone	differs	board 0.0,0.5,0.17,0.45 0.8	the zone inspector opens
 inspect-zone	shows	Zone properties	the zone panel is drawn
-inspect-zone-edit	differs	inspect-zone 0.8,0.1,0.2,0.3 0.8	the hatch editor opens
+inspect-zone-edit	differs	inspect-zone 0.0,0.72,0.17,0.12 0.8	the hatch editor opens
 inspect-zone-edit	shows	Hatch pattern	the hatch field is focused
-inspect-error	differs	inspect-zone 0.78,0.6,0.22,0.12 3	the error replaces the field
+inspect-error	differs	inspect-zone 0.0,0.78,0.17,0.15 3	the error replaces the field
 inspect-error	shows	must be greater than or equal	the validation error is stated
 pad-backdrill	differs	pad-properties 0.3,0.2,0.4,0.5 0.8	the backdrill section shows
 pad-backdrill	shows	Backdrill	the backdrill option is drawn
@@ -358,7 +358,12 @@ rule-editor-delete	differs	rule-editor 0.35,0.1,0.3,0.4 0.08	the delete confirma
 rule-editor-unsaved	differs	rule-editor-first-rule 0.35,0.1,0.3,0.4 0.08	the edited marker appears
 rule-editor-menu	differs	rule-editor 0.35,0.1,0.3,0.4 0.08	the add-rule menu opens
 checks-not-run	differs	board 0.78,0.07,0.21,0.18 5	the checks tab shows before any run
-checks-not-run	shows	Run	the run button is drawn
+checks-not-run	shows	Run DRC	the run button is drawn
+checks-not-run	shows	No DRC results yet.	unrun differs from a clean run
+checks-problem	absent	No errors or warnings.	a failed check cannot clear a design
+checks-problem	absent	Checked just now	a failed check has no completion stamp
+checks-stale	shows	Board changed since the last DRC.	results refer to an older revision
+checks-stale	absent	No errors or warnings.	a changed board needs a fresh run
 import-non-kicad-done	differs	import-non-kicad 0.3,0.3,0.4,0.4 0.08	the wizard closes with a confirmation
 import-non-kicad-done	shows	Imported into	the import is confirmed
 import-non-kicad-done	differs	import-non-kicad-report 0.3,0.3,0.4,0.4 0.08	done replaces the report
@@ -386,9 +391,10 @@ draw-zone-similar	differs	board 0.05,0.05,0.9,0.9 0.08	the similar zones differ
 draw-zone-similar	shows	Zoom	the zoom readout is in range
 route-menu	differs	route-tool 0.05,0.05,0.9,0.9 0.08	the route menu differs
 route-menu	shows	Zoom	the zoom readout is in range
+sheet-unfold-menu	shows	D7	The bus chooser displays the last of the eight members.
 sheet-pin-selected	differs	sheet-plain 0.08,0.08,0.84,0.84 0.08	the selected pin differs
 sheet-pin-selected	shows	Zoom	the zoom readout is in range
-sheet-pin-font-list	differs	sheet-pin-selected 0.8,0.05,0.2,0.5 0.08	the font list floods the inspector
+sheet-pin-font-list	differs	sheet-pin-selected 0.0,0.3,0.17,0.45 0.08	the font list floods the inspector
 sheet-pin-font-list	shows	Zoom	the zoom readout is in range
 table-cell-selected	differs	sheet-plain 0.08,0.08,0.84,0.84 0.08	the selected cell differs
 table-cell-selected	shows	Zoom	the zoom readout is in range
@@ -473,7 +479,7 @@ symbol-fields-table-export-name	differs	symbol-fields-table-export 0.05,0.10,0.9
 footprint-assignment-pins	differs	footprint-assignment-open 0.05,0.10,0.90,0.85 1	the matching result list and the preview with pin functions
 simulator-failed	shows	unimplemented dot command '.bogus'	
 simulator-ac	shows	Small-Signal Analysis	
-simulator-missing	shows	The simulator library is missing	
+simulator-missing	shows	ngspice was not found	Explain the missing dependency and the next step.
 vcs-changes	design	pic_programmer+git	
 vcs-ready	design	pic_programmer+git	
 vcs-clean	design	pic_programmer+git	
@@ -505,7 +511,7 @@ vcs-branches	differs	vcs-changes 0.1,0.1,0.8,0.8 5
 vcs-branches-chosen	differs	vcs-branches 0.1,0.1,0.8,0.8 1	
 vcs-history-selected	differs	vcs-changes 0.1,0.1,0.8,0.8 2	
 vcs-remote-https	differs	vcs-remote 0.1,0.1,0.8,0.8 1	
-vcs-remote-https-user-missing	differs	vcs-remote-https 0.1,0.1,0.8,0.8 0.5	
+vcs-remote-https-user-missing	differs	vcs-remote-https 0,0.31,0.25,0.22 0.5	An HTTPS remote needs a user name.
 vcs-remote-local	differs	vcs-remote 0.1,0.1,0.8,0.8 0.4	
 vcs-remote-ssh	differs	vcs-remote 0.1,0.1,0.8,0.8 1	
 vcs-remote-ssh-encrypted	differs	vcs-remote-ssh 0.1,0.1,0.8,0.8 0.5	
@@ -513,9 +519,9 @@ vcs-remote-ssh-missing-key	differs	vcs-remote-ssh 0.1,0.1,0.8,0.8 0.5
 vcs-prefs	differs	vcs-changes 0.1,0.1,0.8,0.8 5	
 vcs-prefs-bad-interval	differs	vcs-prefs 0.1,0.1,0.8,0.8 1	
 vcs-prefs-own-author	differs	vcs-prefs 0.1,0.1,0.8,0.8 2	
-vcs-repository-edit	differs	vcs-prefs 0.1,0.1,0.8,0.8 5	
-vcs-repository-add-problem	differs	vcs-prefs 0.1,0.1,0.8,0.8 5	
-vcs-repository-add-problem	differs	vcs-repository-edit 0.1,0.1,0.8,0.8 0.8	
+vcs-repository-edit	differs	vcs-prefs 0,0.53,0.25,0.45 5	The repository editor occupies the navigator.
+vcs-repository-add-problem	differs	vcs-prefs 0,0.53,0.25,0.45 5	Show the invalid repository field.
+vcs-repository-add-problem	differs	vcs-repository-edit 0,0.53,0.25,0.45 0.8	Keep the error visible in the editor.
 vcs-error	differs	vcs-changes 0.1,0.1,0.8,0.8 2	
 vcs-dirty	differs	vcs-changes 0,0.3,0.27,0.6 1	
 vcs-tracking-off	differs	vcs-changes 0.1,0.1,0.8,0.8 5	
@@ -666,7 +672,7 @@ agent-run-stale	shows	You changed the design during this run	Undo stops at the u
 agent-run-stale	shows	1 board update from the schematic	Wait for the board check after the manual deletion.
 agent-run-split	shows	Undo run	Keep run decisions in the focused board pane.
 agent-run-history	shows	Claude, 12 steps	One row covers the run.
-agent-bar	extra	small	Both review modes fit.
+agent-bar	extra	small	The agent mark, prompt and review mode fit on one line.
 agent-presence	extra	dark	The activity stays legible in the dark theme.
 agent-run-stale	extra	dark	The warning stays legible in the dark theme.
 agent-run-history	extra	small	The folded run fits in a narrow window.
@@ -699,7 +705,8 @@ change-symbols	extra	matrix	U5 dialog
 remote-symbols-invalid	extra	matrix	U5 dialog
 board-setup-layers	extra	matrix	U5 dialog
 symbol-viewer	extra	matrix	U5 dialog
-checks-drc	extra	matrix	U5 panel
+checks-drc	extra	matrix	Right panel with broken connections
+checks-drc	shows	Zoom to issue	The fixture has a selected finding even with all stock libraries installed.
 checks-detail	extra	matrix	U5 panel
 assembly	extra	matrix	U5 panel
 plugin-panel-preview	extra	matrix	U5 panel
@@ -749,4 +756,10 @@ preferences-agents	design	none	The scene supplies its own project or has none.
 ai-off-preferences	design	none	The scene supplies its own project or has none.
 ai-turn-off-confirm	design	none	The scene supplies its own project or has none.
 agent-bar-no-project	design	none	The agent bar has no board to work on.
-agent-bar-no-project	shows	Open a project first	The bar explains why a prompt cannot be sent.
+agent-bar-no-project	shows	Open a project to ask an agent	The bar explains why a prompt cannot be sent.
+agent-bar-working	shows	Stop	A running agent can be stopped.
+agent-bar-mode-menu	shows	Auto-apply	The edit policy is an explicit choice.
+agent-bar-mode-menu-read-only	shows	Read-only	The access limit remains visible.
+agent-ghost-fields	shows	Field changes	Review includes the old and proposed property values.
+agent-ghost-edits	shows	1 of 2	The selection identifies the edit being reviewed.
+checks-refill	shows	Refill all zones	The check options show the active refill setting.

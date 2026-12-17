@@ -10,7 +10,7 @@ use kelvin_engine::plot::PlotFormat;
 
 use crate::cli::Outcome;
 
-const USAGE: &str = "usage: kelvin pcb plot --output FILE --layers LAYER[,LAYER...] [--single-layer] [--no-kicad-version] [--sheet-name NAME] [--sheet-path PATH] \
+pub const USAGE: &str = "usage: kelvin pcb plot --output FILE --layers LAYER[,LAYER...] [--single-layer] [--no-kicad-version] [--sheet-name NAME] [--sheet-path PATH] \
                      [--color-mode on|off] [--script FILE] [--variant NAME] [--set OPTION=VALUE]... BOARD";
 
 fn failure(message: String) -> Outcome {

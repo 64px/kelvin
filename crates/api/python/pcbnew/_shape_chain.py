@@ -329,7 +329,9 @@ class SHAPE_SIMPLE(SHAPE_LINE_CHAIN_BASE):
 
     def CDPoint(self, aIndex):
         select("SHAPE_SIMPLE", "CDPoint", [("i",)], (aIndex,))
-        return SwigPyObject("VECTOR2< double > *")
+        point = SwigPyObject("VECTOR2< double > *")
+        point._xy = tuple(self._chain.CPoint(aIndex))
+        return point
 
     Distance = SHAPE.Distance
 

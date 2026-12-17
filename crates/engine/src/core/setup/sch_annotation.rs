@@ -74,11 +74,11 @@ pub const SCHEMATIC_ANNOTATION: CommandDef = CommandDef {
                   X 100, 2 X 1000), and whether references may be reused. An absent argument keeps its value. The \
                   setup query with page schematic_annotation returns them.",
     args: &[
-        ArgDef::new("unit_notation", ArgKind::Integer, "Symbol unit notation, 0 to 6."),
-        ArgDef::new("sort_order", ArgKind::Integer, "0 sorts symbols by X position, 1 by Y position."),
-        ArgDef::new("method", ArgKind::Integer, "0 first free number after start_number, 1 after sheet number X 100, 2 X 1000."),
-        ArgDef::new("start_number", ArgKind::Integer, "The number that the first free number follows."),
-        ArgDef::new("reuse_designators", ArgKind::Bool, "Allow reference reuse."),
+        ArgDef::new("unit_notation", ArgKind::Integer, "Multi-unit suffix: 0 A, 1 .A, 2 -A, 3 _A, 4 .1, 5 -1, 6 _1. Omit to keep."),
+        ArgDef::new("sort_order", ArgKind::Integer, "Annotate by 0 X position or 1 Y position. Omit to keep."),
+        ArgDef::new("method", ArgKind::Integer, "Numbering: 0 first free after start_number, 1 sheet number x 100, 2 sheet number x 1000. Omit to keep."),
+        ArgDef::new("start_number", ArgKind::Integer, "Integer that first-free numbering starts after. Omit to keep."),
+        ArgDef::new("reuse_designators", ArgKind::Bool, "Allow reuse of freed references. Omit to keep."),
     ],
     kicad_actions: &[],
     run: schematic_annotation_set,

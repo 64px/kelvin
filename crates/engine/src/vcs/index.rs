@@ -120,6 +120,14 @@ impl Repo {
         for file in files {
             self.add_by_path(file).map_err(|error| failure("Failed to add file to index", error))?;
         }
+        let git = self.git();
+        let staged = match git.try_run(&["rev-parse", "--verify", "-q", "HEAD^{tree}"]) {
+            Some(head) => git.run(&["write-tree"]).map_err(|error| failure("Failed to write tree", error))? != head,
+            None => !git.run(&["ls-files", "--cached"]).map_err(|error| failure("Failed to read index", error))?.is_empty(),
+        };
+        if !staged {
+            return Err(CommitError("Nothing to commit: no staged change.".to_string()));
+        }
         Repo::commit_index(self.git(), message, author_name, author_email, false)
     }
 
@@ -149,7 +157,7 @@ impl Repo {
         }
         let mut args = vec!["checkout", "HEAD", "--"];
         if paths.is_empty() {
-            args.push(".");
+            args.push(if self.prefix().is_empty() { "." } else { self.prefix() });
         } else {
             args.extend(paths.iter().map(String::as_str));
         }

@@ -7,6 +7,7 @@ from ._item_geometry import FOOTPRINT_GEOMETRY
 from ._lib_id import LIB_ID
 from ._structs import SwigPyObject
 from ._kelvin import KelvinReferencePointPosition
+from ._swig import _swig_int, _swig_optional_int
 from ._transform import rotate_point
 
 
@@ -239,7 +240,7 @@ class FOOTPRINT(FOOTPRINT_VIEW, FOOTPRINT_GEOMETRY, FOOTPRINT_EXTRA, BOARD_ITEM_
         return getattr(self, "_flag", 0)
 
     def SetFlag(self, flag):
-        self._flag = int(flag)
+        self._flag = _swig_int(flag, "FOOTPRINT_SetFlag")
 
     def IncrementFlag(self):
         self._flag = self.GetFlag() + 1
@@ -549,10 +550,11 @@ class FOOTPRINT(FOOTPRINT_VIEW, FOOTPRINT_GEOMETRY, FOOTPRINT_EXTRA, BOARD_ITEM_
         return overrides.copper_clearance.value_nm
 
     def SetLocalClearance(self, value):
+        value = _swig_optional_int(value, "FOOTPRINT_SetLocalClearance")
         if value is None:
             self._proto.overrides.ClearField("copper_clearance")
         else:
-            self._proto.overrides.copper_clearance.value_nm = int(value)
+            self._proto.overrides.copper_clearance.value_nm = value
         self._touch()
 
     def GetLocalSolderMaskMargin(self):
@@ -562,10 +564,11 @@ class FOOTPRINT(FOOTPRINT_VIEW, FOOTPRINT_GEOMETRY, FOOTPRINT_EXTRA, BOARD_ITEM_
         return overrides.solder_mask_margin.value_nm
 
     def SetLocalSolderMaskMargin(self, value):
+        value = _swig_optional_int(value, "FOOTPRINT_SetLocalSolderMaskMargin")
         if value is None:
             self._proto.overrides.solder_mask.ClearField("solder_mask_margin")
         else:
-            self._proto.overrides.solder_mask.solder_mask_margin.value_nm = int(value)
+            self._proto.overrides.solder_mask.solder_mask_margin.value_nm = value
         self._touch()
 
     def GetLocalSolderPasteMargin(self):
@@ -575,10 +578,11 @@ class FOOTPRINT(FOOTPRINT_VIEW, FOOTPRINT_GEOMETRY, FOOTPRINT_EXTRA, BOARD_ITEM_
         return overrides.solder_paste_margin.value_nm
 
     def SetLocalSolderPasteMargin(self, value):
+        value = _swig_optional_int(value, "FOOTPRINT_SetLocalSolderPasteMargin")
         if value is None:
             self._proto.overrides.solder_paste.ClearField("solder_paste_margin")
         else:
-            self._proto.overrides.solder_paste.solder_paste_margin.value_nm = int(value)
+            self._proto.overrides.solder_paste.solder_paste_margin.value_nm = value
         self._touch()
 
     def GetLocalSolderPasteMarginRatio(self):
@@ -598,7 +602,7 @@ class FOOTPRINT(FOOTPRINT_VIEW, FOOTPRINT_GEOMETRY, FOOTPRINT_EXTRA, BOARD_ITEM_
         return ZONE_CONNECTION_FROM_PROTO.get(self._proto.overrides.zone_connection, C.ZONE_CONNECTION_INHERITED)
 
     def SetLocalZoneConnection(self, value):
-        self._proto.overrides.zone_connection = ZONE_CONNECTION_TO_PROTO[int(value)]
+        self._proto.overrides.zone_connection = ZONE_CONNECTION_TO_PROTO[_swig_int(value, "FOOTPRINT_SetLocalZoneConnection", 2, "ZONE_CONNECTION")]
         self._touch()
 
     def GetPath(self):

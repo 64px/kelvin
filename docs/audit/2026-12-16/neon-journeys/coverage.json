@@ -1,0 +1,1485 @@
+{
+  "audit_date": "2026-12-16",
+  "binary_freshness": {
+    "binary": "/Users/hridyaagrawal/kelvin-build/target-tokens16/debug/kelvin",
+    "size_bytes": 263756832,
+    "mtime_epoch": 1797456054,
+    "mtime_iso": "2026-12-16T21:20:54",
+    "newer_source_files": [],
+    "matches_current_tree": true
+  },
+  "prior_audit_inventory": {
+    "opus_entries": 900,
+    "supplement_entries": 182,
+    "members_named_entries": 5,
+    "members_python_defs": 3595,
+    "members_python_classes": 218,
+    "members_inherited_lookups": 7132,
+    "implementation_notes_count": 67,
+    "post_token_results_additions": [
+      "Live JS kelvin.* surface grew from 72 (after11.json) to 74 methods (adding kelvin.tryLabels and kelvin.board.pour, unreviewed in opus/supplement/members)",
+      "21:01-21:16 live edits updated search_needs_script_dev.tsv (74 rows), discovery/script.tsv, prelude.js tryLabels validation, do_tool/text.rs, and surface.rs:72 (clobbered by constrain_do)"
+    ]
+  },
+  "recommendations_128_summary": {
+    "total": 128,
+    "counts": {
+      "fixed": 110,
+      "partial": 12,
+      "open": 6,
+      "regressed": 0
+    },
+    "by_source": {
+      "opus": {
+        "total": 61,
+        "fixed": 49,
+        "partial": 8,
+        "open": 4,
+        "regressed": 0
+      },
+      "supplement": {
+        "total": 46,
+        "fixed": 41,
+        "partial": 3,
+        "open": 2,
+        "regressed": 0
+      },
+      "members": {
+        "total": 21,
+        "fixed": 20,
+        "partial": 1,
+        "open": 0,
+        "regressed": 0
+      }
+    }
+  },
+  "recommendations_128": [
+    {
+      "id": "K-MCP-01",
+      "source_audit": "opus",
+      "title": "Retire or gate the --full-tools surface",
+      "status": "open",
+      "evidence": "measured",
+      "detail": "--full-tools still serves all 686 tools across 22 pages (813,157 B)",
+      "implementation_notes": [
+        "mcp.md"
+      ]
+    },
+    {
+      "id": "K-MCP-02",
+      "source_audit": "opus",
+      "title": "Full-tools project_* tools: use project_needs and reload after import",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in drop.md",
+      "implementation_notes": [
+        "drop.md"
+      ]
+    },
+    {
+      "id": "K-MCP-03",
+      "source_audit": "opus",
+      "title": "Full-tools open must not drop unsaved work silently",
+      "status": "fixed",
+      "evidence": "measured",
+      "detail": "full-tools open refuses dirty design (measured in probe 2F)",
+      "implementation_notes": []
+    },
+    {
+      "id": "K-MCP-04",
+      "source_audit": "opus",
+      "title": "Annotate the tools of the legacy surface",
+      "status": "partial",
+      "evidence": "measured",
+      "detail": "legacy summary/check/search now set readOnlyHint:true, destructiveHint:false, but edit/execute/plugin still omit annotations",
+      "implementation_notes": []
+    },
+    {
+      "id": "K-MCP-05",
+      "source_audit": "opus",
+      "title": "Give the do, open, render and find schemas machine constraints instead of prose",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in attached.md",
+      "implementation_notes": [
+        "attached.md"
+      ]
+    },
+    {
+      "id": "K-MCP-06",
+      "source_audit": "opus",
+      "title": "Attached open must refuse a path instead of ignoring it",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in attached.md",
+      "implementation_notes": [
+        "attached.md"
+      ]
+    },
+    {
+      "id": "K-MCP-07",
+      "source_audit": "opus",
+      "title": "Do not route MCP-only agents to shell commands in the server instructions",
+      "status": "partial",
+      "evidence": "source",
+      "detail": "instructions shortened, but search still returns via:shell for all 11 export formats without mentioning job.run",
+      "implementation_notes": [
+        "attached.md"
+      ]
+    },
+    {
+      "id": "K-AX-01",
+      "source_audit": "opus",
+      "title": "kelvin ax render/diff: never overwrite an existing picture without --out",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in ax.md",
+      "implementation_notes": [
+        "ax.md"
+      ]
+    },
+    {
+      "id": "K-AX-02",
+      "source_audit": "opus",
+      "title": "kelvin ax check --fail-on must fail when the check did not run",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in ax.md",
+      "implementation_notes": [
+        "ax.md"
+      ]
+    },
+    {
+      "id": "K-AX-03",
+      "source_audit": "opus",
+      "title": "Add --fail-on to kelvin ax review",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in ax.md",
+      "implementation_notes": [
+        "ax.md"
+      ]
+    },
+    {
+      "id": "K-AX-04",
+      "source_audit": "opus",
+      "title": "kelvin ax setup --print should include kelvin.d.ts or say where to get it",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in ax.md",
+      "implementation_notes": [
+        "ax.md"
+      ]
+    },
+    {
+      "id": "K-CLI-01",
+      "source_audit": "opus",
+      "title": "Every Kelvin subcommand answers --help with exit 0",
+      "status": "fixed",
+      "evidence": "measured",
+      "detail": "108/108 CLI --help paths exit 0",
+      "implementation_notes": []
+    },
+    {
+      "id": "K-CLI-02",
+      "source_audit": "opus",
+      "title": "List the hidden Kelvin commands in kelvin --help",
+      "status": "fixed",
+      "evidence": "measured",
+      "detail": "all subcommands listed in kelvin --help",
+      "implementation_notes": []
+    },
+    {
+      "id": "K-CLI-03",
+      "source_audit": "opus",
+      "title": "Search results for shell commands should carry their flags",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in flags.md",
+      "implementation_notes": [
+        "flags.md"
+      ]
+    },
+    {
+      "id": "K-CLI-04",
+      "source_audit": "opus",
+      "title": "Keep removed HPGL commands out of search",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in flags.md",
+      "implementation_notes": [
+        "flags.md"
+      ]
+    },
+    {
+      "id": "K-CLI-05",
+      "source_audit": "opus",
+      "title": "MCP-only agents cannot run KiCad job exports",
+      "status": "partial",
+      "evidence": "measured",
+      "detail": "job.run exists and runs 11 exports, but 0/11 discoverable via NL search, 0/11 shell docs mention it, cannot combine with save:true on dirty board, absent in full/legacy",
+      "implementation_notes": [
+        "jobs.md",
+        "mechanical.md"
+      ]
+    },
+    {
+      "id": "K-CLI-06",
+      "source_audit": "opus",
+      "title": "Kelvin CLI writers save without the checked-save gate, sometimes after reporting failure",
+      "status": "partial",
+      "evidence": "measured",
+      "detail": "CLI board writers gained gate, but kelvin plugin run still writes DRC-broken boards by default unless --if-clean is passed",
+      "implementation_notes": [
+        "cli-fixes.md"
+      ]
+    },
+    {
+      "id": "K-CLI-07",
+      "source_audit": "opus",
+      "title": "kelvin plugin test must fail when the plugin adds DRC or ERC errors",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in cli-fixes.md",
+      "implementation_notes": [
+        "cli-fixes.md"
+      ]
+    },
+    {
+      "id": "K-CLI-08",
+      "source_audit": "opus",
+      "title": "kelvin lib import --json must report failed parts in the JSON",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in cli-fixes.md",
+      "implementation_notes": [
+        "cli-fixes.md"
+      ]
+    },
+    {
+      "id": "K-CLI-09",
+      "source_audit": "opus",
+      "title": "Disambiguate kelvin lib (LCSC) from kelvin.lib (local libraries)",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in cli-fixes.md",
+      "implementation_notes": [
+        "cli-fixes.md"
+      ]
+    },
+    {
+      "id": "K-CLI-10",
+      "source_audit": "opus",
+      "title": "kelvin pcb place should write a file, not JSON-wrapped text",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in cli-fixes.md",
+      "implementation_notes": [
+        "cli-fixes.md"
+      ]
+    },
+    {
+      "id": "K-CLI-11",
+      "source_audit": "opus",
+      "title": "kelvin api serve: say how to stop it and print the socket before blocking",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in serve.md",
+      "implementation_notes": [
+        "serve.md"
+      ]
+    },
+    {
+      "id": "K-JS-01",
+      "source_audit": "opus",
+      "title": "State units on every numeric position in kelvin.d.ts; stop mixing mm and nm silently",
+      "status": "partial",
+      "evidence": "measured",
+      "detail": "comments note nm, but runtime still mixes nm (footprints/pads/symbols/items/outline) vs mm (find) silently across interfaces with plain x/y:number",
+      "implementation_notes": [
+        "jsdoc.md"
+      ]
+    },
+    {
+      "id": "K-JS-02",
+      "source_audit": "opus",
+      "title": "Replace any/object returns in kelvin.d.ts with the real shapes",
+      "status": "partial",
+      "evidence": "source",
+      "detail": "crates/plugins/kelvin.d.ts still has 25 `: any` and 12 `: object`, and omits keepout/rule_area from find kind union",
+      "implementation_notes": [
+        "jsdoc.md",
+        "query-types.md"
+      ]
+    },
+    {
+      "id": "K-JS-03",
+      "source_audit": "opus",
+      "title": "Document the undocumented script calls",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in jsdoc.md",
+      "implementation_notes": [
+        "jsdoc.md"
+      ]
+    },
+    {
+      "id": "K-JS-04",
+      "source_audit": "opus",
+      "title": "kelvin.help on a script call should return its parameter shape",
+      "status": "fixed",
+      "evidence": "measured",
+      "detail": "kelvin.help() succeeds on 73/73 JS methods with typed signatures",
+      "implementation_notes": []
+    },
+    {
+      "id": "K-JS-05",
+      "source_audit": "opus",
+      "title": "Add search-need rows for script calls that no row pins",
+      "status": "partial",
+      "evidence": "measured",
+      "detail": "kelvin.tryLabels added to search_needs_script_dev.tsv at 21:11:49 (file problems=0), but script_search.py still misses 15/74 top-3 (41/74 top-1, 59/74 top-3)",
+      "implementation_notes": [
+        "script-search.md"
+      ]
+    },
+    {
+      "id": "K-OP-ENUM",
+      "source_audit": "opus",
+      "title": "Declare .values() for arguments whose description lists the choices",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "board.md, schematic.md, setup.md, project.md",
+      "implementation_notes": []
+    },
+    {
+      "id": "K-OP-UNIT",
+      "source_audit": "opus",
+      "title": "Name the unit of length-like integer arguments",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "units.md",
+      "implementation_notes": []
+    },
+    {
+      "id": "K-OP-JSON",
+      "source_audit": "opus",
+      "title": "Describe the shape of ArgKind::Json arguments",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "board.md, setup.md, schematic.md, project.md",
+      "implementation_notes": []
+    },
+    {
+      "id": "K-OP-UNDO",
+      "source_audit": "opus",
+      "title": "Mark operations that cannot be undone",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "undo.md",
+      "implementation_notes": []
+    },
+    {
+      "id": "K-OP-OMIT",
+      "source_audit": "opus",
+      "title": "Say what happens when an optional argument is left out",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "board.md, schematic.md, setup.md, project.md",
+      "implementation_notes": []
+    },
+    {
+      "id": "K-OP-UIWORDS",
+      "source_audit": "opus",
+      "title": "Describe dialog-derived arguments by meaning, not by widget",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "board.md, schematic.md, setup.md, project.md",
+      "implementation_notes": []
+    },
+    {
+      "id": "K-OP-LONG",
+      "source_audit": "opus",
+      "title": "Shorten descriptions over 700 characters",
+      "status": "open",
+      "evidence": "measured",
+      "detail": "46/677 engine op descriptions still exceed 700 chars (max 2,358 B on board.autoroute)",
+      "implementation_notes": []
+    },
+    {
+      "id": "K-OP-EXAMPLE",
+      "source_audit": "opus",
+      "title": "Generate a runnable example for every operation",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "invocation.md",
+      "implementation_notes": []
+    },
+    {
+      "id": "K-OP-OUTPUT",
+      "source_audit": "opus",
+      "title": "Describe what each operation returns",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "query_returns.md, change_returns.md",
+      "implementation_notes": []
+    },
+    {
+      "id": "K-OP-NEED",
+      "source_audit": "opus",
+      "title": "Pin discovery of the operation with a search-need row",
+      "status": "partial",
+      "evidence": "measured",
+      "detail": "tuned search_needs_dev.tsv scores 60/60, but independent 677-op benchmark scores 38.6% top-1 / 63.1% top-3 / 72.1% top-5",
+      "implementation_notes": []
+    },
+    {
+      "id": "K-OP-DTS",
+      "source_audit": "opus",
+      "title": "Generate typed overloads of kelvin.apply/kelvin.query from the registries",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "types.md, strict.md",
+      "implementation_notes": [
+        "strict.md"
+      ]
+    },
+    {
+      "id": "K-OP-FULLROW",
+      "source_audit": "opus",
+      "title": "Remove the per-operation tool from --full-tools (see K-MCP-01)",
+      "status": "open",
+      "evidence": "measured",
+      "detail": "all 677 engine ops still exposed as individual tools under --full-tools",
+      "implementation_notes": []
+    },
+    {
+      "id": "K-KCLI-REPORT",
+      "source_audit": "opus",
+      "title": "Guide agents to structured job reports",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "cli.md, skill.md",
+      "implementation_notes": [
+        "flags.md"
+      ]
+    },
+    {
+      "id": "K-IPC-01",
+      "source_audit": "opus",
+      "title": "Answer the two proto requests the server does not handle, or document them",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in ipc.md",
+      "implementation_notes": [
+        "ipc.md"
+      ]
+    },
+    {
+      "id": "K-IPC-02",
+      "source_audit": "opus",
+      "title": "Document the Kelvin IPC extensions and what a headless server answers",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in ipc-save.md, ipc.md",
+      "implementation_notes": [
+        "ipc-save.md",
+        "ipc.md"
+      ]
+    },
+    {
+      "id": "K-IPC-04",
+      "source_audit": "opus",
+      "title": "List the pcbnew compatibility gaps in one place",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in ipc.md",
+      "implementation_notes": [
+        "ipc.md"
+      ]
+    },
+    {
+      "id": "K-DO-01",
+      "source_audit": "opus",
+      "title": "One meaning per do key: split discard",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in drop.md",
+      "implementation_notes": [
+        "drop.md"
+      ]
+    },
+    {
+      "id": "K-DO-02",
+      "source_audit": "opus",
+      "title": "Advertise setup and deliver only where they work",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in attached.md",
+      "implementation_notes": [
+        "attached.md"
+      ]
+    },
+    {
+      "id": "K-MCP-08",
+      "source_audit": "opus",
+      "title": "Say so when open rereads changed files",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in drop.md",
+      "implementation_notes": [
+        "drop.md"
+      ]
+    },
+    {
+      "id": "K-MCP-09",
+      "source_audit": "opus",
+      "title": "render save must not replace an existing project picture silently",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in picture.md",
+      "implementation_notes": [
+        "picture.md"
+      ]
+    },
+    {
+      "id": "K-MCP-10",
+      "source_audit": "opus",
+      "title": "Carry the approval notes into the attached v2 render and search descriptions",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in attached.md",
+      "implementation_notes": [
+        "attached.md"
+      ]
+    },
+    {
+      "id": "K-MCP-12",
+      "source_audit": "opus",
+      "title": "Attached open should report what the person has selected",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in attached.md",
+      "implementation_notes": [
+        "attached.md"
+      ]
+    },
+    {
+      "id": "K-MCP-13",
+      "source_audit": "opus",
+      "title": "Type the items of render marks",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in attached.md",
+      "implementation_notes": [
+        "attached.md"
+      ]
+    },
+    {
+      "id": "K-MCP-14",
+      "source_audit": "opus",
+      "title": "Retire the legacy MCP surface",
+      "status": "open",
+      "evidence": "measured",
+      "detail": "legacy MCP surface (10 tools) still active via KELVIN_MCP_TOOLS=legacy",
+      "implementation_notes": []
+    },
+    {
+      "id": "K-JS-06",
+      "source_audit": "opus",
+      "title": "Two different calls are named datasheet",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in jsfix.md",
+      "implementation_notes": [
+        "jsfix.md"
+      ]
+    },
+    {
+      "id": "K-JS-07",
+      "source_audit": "opus",
+      "title": "Give each script call one example in its doc comment",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "examples added in kelvin.d.ts / jsdoc.md",
+      "implementation_notes": []
+    },
+    {
+      "id": "K-JS-08",
+      "source_audit": "opus",
+      "title": "Do not declare options that the call refuses or ignores",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in jsdoc.md",
+      "implementation_notes": [
+        "jsdoc.md"
+      ]
+    },
+    {
+      "id": "K-JS-09",
+      "source_audit": "opus",
+      "title": "State the default of each optional script option",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "defaults documented in kelvin.d.ts / jsdoc.md",
+      "implementation_notes": []
+    },
+    {
+      "id": "K-JS-10",
+      "source_audit": "opus",
+      "title": "kelvin.lib.symbol should give pin positions",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in jsfix.md",
+      "implementation_notes": [
+        "jsfix.md"
+      ]
+    },
+    {
+      "id": "K-JS-11",
+      "source_audit": "opus",
+      "title": "kelvin.fab.check must not write into the package it verifies",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in jsfix.md",
+      "implementation_notes": [
+        "jsfix.md"
+      ]
+    },
+    {
+      "id": "K-JS-12",
+      "source_audit": "opus",
+      "title": "kelvin.shape.setPoints should keep the shape's id",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in jsfix.md",
+      "implementation_notes": [
+        "jsfix.md"
+      ]
+    },
+    {
+      "id": "K-JS-13",
+      "source_audit": "opus",
+      "title": "kelvin.lib.pick could show runners-up",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in jsfix.md",
+      "implementation_notes": [
+        "jsfix.md"
+      ]
+    },
+    {
+      "id": "K-IPC-06",
+      "source_audit": "opus",
+      "title": "IPC SaveDocument writes without the checked-save gate",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in ipc-check.md, ipc-save.md",
+      "implementation_notes": [
+        "ipc-check.md",
+        "ipc-save.md"
+      ]
+    },
+    {
+      "id": "K-IPC-07",
+      "source_audit": "opus",
+      "title": "Pin the untested Kelvin IPC extensions",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in ipc-save.md",
+      "implementation_notes": [
+        "ipc-save.md"
+      ]
+    },
+    {
+      "id": "S-IPC-01",
+      "source_audit": "supplement",
+      "title": "IPC view requests must reach the app's canvas",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in ipc-state.md, py-discovery.md",
+      "implementation_notes": [
+        "ipc-state.md",
+        "py-discovery.md"
+      ]
+    },
+    {
+      "id": "S-IPC-02",
+      "source_audit": "supplement",
+      "title": "Compare each IPC reply with KiCad 10.0.8's own reply",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in ipy-proof.md",
+      "implementation_notes": [
+        "ipy-proof.md"
+      ]
+    },
+    {
+      "id": "S-IPC-03",
+      "source_audit": "supplement",
+      "title": "One row per handled IPC request, in the guide and in search",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in py-discovery.md",
+      "implementation_notes": [
+        "py-discovery.md"
+      ]
+    },
+    {
+      "id": "S-IPC-04",
+      "source_audit": "supplement",
+      "title": "Keep a recovery point before an IPC request discards work that undo cannot restore",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in ipc-recovery.md, ipc-state.md",
+      "implementation_notes": [
+        "ipc-recovery.md",
+        "ipc-state.md"
+      ]
+    },
+    {
+      "id": "S-IPC-05",
+      "source_audit": "supplement",
+      "title": "Tell the plugin author when a request did nothing or needs the editor",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in py-life.md, py-reports.md",
+      "implementation_notes": [
+        "py-life.md",
+        "py-reports.md"
+      ]
+    },
+    {
+      "id": "S-IPC-06",
+      "source_audit": "supplement",
+      "title": "Record or remove the per-connection commit deviation",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in ipc-origin.md",
+      "implementation_notes": [
+        "ipc-origin.md"
+      ]
+    },
+    {
+      "id": "S-IPC-07",
+      "source_audit": "supplement",
+      "title": "Give agents the reads that only IPC answers",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in ipc-reads.md",
+      "implementation_notes": [
+        "ipc-reads.md"
+      ]
+    },
+    {
+      "id": "S-IPC-08",
+      "source_audit": "supplement",
+      "title": "Let plugins find Kelvin's own programs and know they run in Kelvin",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in ipc-origin.md",
+      "implementation_notes": [
+        "ipc-origin.md"
+      ]
+    },
+    {
+      "id": "S-IPC-09",
+      "source_audit": "supplement",
+      "title": "Record direct IPC edits under the client's name, not the person's",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in ipc-origin.md",
+      "implementation_notes": [
+        "ipc-origin.md"
+      ]
+    },
+    {
+      "id": "S-IPC-10",
+      "source_audit": "supplement",
+      "title": "kipy checks: call every handled request, on more than two boards",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in ipy-proof.md",
+      "implementation_notes": [
+        "ipy-proof.md"
+      ]
+    },
+    {
+      "id": "S-IPC-11",
+      "source_audit": "supplement",
+      "title": "Pin the KelvinQuery reads of pcbnew to the KiCad request that answers the same question",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in ipy-proof.md",
+      "implementation_notes": [
+        "ipy-proof.md"
+      ]
+    },
+    {
+      "id": "S-PY-01",
+      "source_audit": "supplement",
+      "title": "Write pcbnew's files atomically",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in py-life.md",
+      "implementation_notes": [
+        "py-life.md"
+      ]
+    },
+    {
+      "id": "S-PY-02",
+      "source_audit": "supplement",
+      "title": "LoadBoard: show why kelvin api serve did not start",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "crates/api/python/pcbnew/_session.py:131-164 captures stderr",
+      "implementation_notes": []
+    },
+    {
+      "id": "S-PY-03",
+      "source_audit": "supplement",
+      "title": "Find the Kelvin program without KELVIN_BINARY",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in py-life.md",
+      "implementation_notes": [
+        "py-life.md"
+      ]
+    },
+    {
+      "id": "S-PY-04",
+      "source_audit": "supplement",
+      "title": "Stop the server of a board that the script dropped",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "py-life.md + _session.py close/atexit",
+      "implementation_notes": []
+    },
+    {
+      "id": "S-PY-05",
+      "source_audit": "supplement",
+      "title": "Say why an editor-only pcbnew call returned nothing",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in py-life.md",
+      "implementation_notes": [
+        "py-life.md"
+      ]
+    },
+    {
+      "id": "S-PY-06",
+      "source_audit": "supplement",
+      "title": "pcbnew.NewBoard: build it on an empty served board",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in py-life.md",
+      "implementation_notes": [
+        "py-life.md"
+      ]
+    },
+    {
+      "id": "S-PY-07",
+      "source_audit": "supplement",
+      "title": "WriteDRCReport: check the exit code and remove its folder",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "crates/api/python/pcbnew/_export_functions.py:224-245",
+      "implementation_notes": []
+    },
+    {
+      "id": "S-PY-08",
+      "source_audit": "supplement",
+      "title": "List the files a Python plugin wrote or deleted in its run report",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in py-effect.md, py-life.md, py-reports.md",
+      "implementation_notes": [
+        "py-effect.md",
+        "py-life.md",
+        "py-reports.md"
+      ]
+    },
+    {
+      "id": "S-PY-09",
+      "source_audit": "supplement",
+      "title": "Bound each kelvin child process of the pcbnew package",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in py-life.md, py-reports.md",
+      "implementation_notes": [
+        "py-life.md",
+        "py-reports.md"
+      ]
+    },
+    {
+      "id": "S-PY-10",
+      "source_audit": "supplement",
+      "title": "Say that footprint wizards load but do not run",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in py-reports.md",
+      "implementation_notes": [
+        "py-reports.md"
+      ]
+    },
+    {
+      "id": "S-PY-11",
+      "source_audit": "supplement",
+      "title": "Property-test the pure pcbnew helpers against KiCad's own pcbnew module",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in ipy-proof.md",
+      "implementation_notes": [
+        "ipy-proof.md"
+      ]
+    },
+    {
+      "id": "S-PY-12",
+      "source_audit": "supplement",
+      "title": "Index the pcbnew API where agents look",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in py-discovery.md, python-members.md",
+      "implementation_notes": [
+        "py-discovery.md",
+        "python-members.md"
+      ]
+    },
+    {
+      "id": "S-JS-01",
+      "source_audit": "supplement",
+      "title": "mm and mil must refuse lengths outside the coordinate range",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in js-limits.md",
+      "implementation_notes": [
+        "js-limits.md"
+      ]
+    },
+    {
+      "id": "S-JS-02",
+      "source_audit": "supplement",
+      "title": "toMm and toMil must refuse values that are not whole nanometres",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in js-limits.md",
+      "implementation_notes": [
+        "js-limits.md"
+      ]
+    },
+    {
+      "id": "S-JS-03",
+      "source_audit": "supplement",
+      "title": "Declare console and the log limits; return warnings apart from logs",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in js-limits.md",
+      "implementation_notes": [
+        "js-limits.md"
+      ]
+    },
+    {
+      "id": "S-JS-04",
+      "source_audit": "supplement",
+      "title": "Declare every field that KelvinError carries",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in js-limits.md",
+      "implementation_notes": [
+        "js-limits.md"
+      ]
+    },
+    {
+      "id": "S-JS-05",
+      "source_audit": "supplement",
+      "title": "Type params from the plugin manifest",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in js-limits.md, manifest.md",
+      "implementation_notes": [
+        "js-limits.md",
+        "manifest.md"
+      ]
+    },
+    {
+      "id": "S-JS-06",
+      "source_audit": "supplement",
+      "title": "Namespace rows in search must name their calls",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in namespaces.md",
+      "implementation_notes": [
+        "namespaces.md"
+      ]
+    },
+    {
+      "id": "S-JS-07",
+      "source_audit": "supplement",
+      "title": "Say which call returns each type in search",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in namespaces.md",
+      "implementation_notes": [
+        "namespaces.md"
+      ]
+    },
+    {
+      "id": "S-OP-01",
+      "source_audit": "supplement",
+      "title": "board.model3d: bound the reply",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in models.md",
+      "implementation_notes": [
+        "models.md"
+      ]
+    },
+    {
+      "id": "S-OP-02",
+      "source_audit": "supplement",
+      "title": "3D model migration: report each reference it rewrote",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in models.md",
+      "implementation_notes": [
+        "models.md"
+      ]
+    },
+    {
+      "id": "S-OP-03",
+      "source_audit": "supplement",
+      "title": "project.set_ipc2581_bom: keep the fields a call leaves out, or let agents read them first",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in models.md",
+      "implementation_notes": [
+        "models.md"
+      ]
+    },
+    {
+      "id": "S-OP-04",
+      "source_audit": "supplement",
+      "title": "Fold board.unresolved_wrl_references into board.migrate_3d_models_missing",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in models.md",
+      "implementation_notes": [
+        "models.md"
+      ]
+    },
+    {
+      "id": "S-CLI-01",
+      "source_audit": "supplement",
+      "title": "Group help names Kelvin and every subcommand; probe the groups",
+      "status": "fixed",
+      "evidence": "measured",
+      "detail": "0 kicad-cli branding leaks across 108 CLI help paths",
+      "implementation_notes": []
+    },
+    {
+      "id": "S-CLI-02",
+      "source_audit": "supplement",
+      "title": "kelvin mcp: say which access level is in force and why",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "crates/cli/src/main.rs:21-46 tracks and passes level source",
+      "implementation_notes": []
+    },
+    {
+      "id": "S-CLI-03",
+      "source_audit": "supplement",
+      "title": "One name for the LCSC command",
+      "status": "partial",
+      "evidence": "measured",
+      "detail": "kelvin lib prints deprecation to stderr, but both kelvin lib and kelvin parts remain live with separate usage text",
+      "implementation_notes": []
+    },
+    {
+      "id": "S-MCP-01",
+      "source_audit": "supplement",
+      "title": "Unknown tool replies: closest names first, a byte cap, and a probe",
+      "status": "partial",
+      "evidence": "measured",
+      "detail": "catalog suggests closest tools, but check/summary omit required path, vcs/project point to search instead of plan, job.run and kelvin.* get no redirect",
+      "implementation_notes": []
+    },
+    {
+      "id": "S-MCP-02",
+      "source_audit": "supplement",
+      "title": "Name the answered methods in a method-not-found error",
+      "status": "fixed",
+      "evidence": "measured",
+      "detail": "resources/list returns named supported methods",
+      "implementation_notes": []
+    },
+    {
+      "id": "S-DO-01",
+      "source_audit": "supplement",
+      "title": "do {path}: one meaning, stated in the schema of each surface",
+      "status": "partial",
+      "evidence": "measured",
+      "detail": "do.path has no property description in crates/cli/src/surface.rs:73 (prose only in tool description)",
+      "implementation_notes": []
+    },
+    {
+      "id": "S-DO-02",
+      "source_audit": "supplement",
+      "title": "do {limit} and {wait}: say what each bounds and its default",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "crates/cli/src/surface.rs:60-61 sets minimum/maximum/default on limit/wait",
+      "implementation_notes": []
+    },
+    {
+      "id": "S-DO-03",
+      "source_audit": "supplement",
+      "title": "do {why}: say when it is cut",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "crates/cli/src/surface.rs:67 states 80-char limit on why",
+      "implementation_notes": []
+    },
+    {
+      "id": "S-DO-04",
+      "source_audit": "supplement",
+      "title": "Stop advertising discard beside drop_copper",
+      "status": "open",
+      "evidence": "source",
+      "detail": "discard still in do_tool/parse.rs:27 TAKES and ax/surface.rs:183 ATTACHED_DO_ARGS (alongside removed stop)",
+      "implementation_notes": []
+    },
+    {
+      "id": "S-ATT-01",
+      "source_audit": "supplement",
+      "title": "The attach dispatcher should answer only the tools its client was offered",
+      "status": "open",
+      "evidence": "source",
+      "detail": "crates/app/src/shell/attach.rs:191-199 still dispatches 600+ raw WIRE_NAMES/TOOLS/QUERIES/COMMANDS",
+      "implementation_notes": [
+        "wire.md"
+      ]
+    },
+    {
+      "id": "S-ATT-02",
+      "source_audit": "supplement",
+      "title": "Document the attach wire",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in wire.md",
+      "implementation_notes": [
+        "wire.md"
+      ]
+    },
+    {
+      "id": "S-PLG-01",
+      "source_audit": "supplement",
+      "title": "Show the manifest schema where plugin authors look",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in manifest.md",
+      "implementation_notes": [
+        "manifest.md"
+      ]
+    },
+    {
+      "id": "M-PY-01",
+      "source_audit": "members",
+      "title": "GetTextBox: answer rotated text as KiCad does",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "text-box.md",
+      "implementation_notes": []
+    },
+    {
+      "id": "M-PY-02",
+      "source_audit": "members",
+      "title": "FILE_OUTPUTFORMATTER: one synced write that keeps the file's mode",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "formatters.md + _formatter.py:148",
+      "implementation_notes": []
+    },
+    {
+      "id": "M-PY-03",
+      "source_audit": "members",
+      "title": "TextHitTest: test in the text frame",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in py-text.md",
+      "implementation_notes": [
+        "py-text.md"
+      ]
+    },
+    {
+      "id": "M-PY-04",
+      "source_audit": "members",
+      "title": "Print each pcbnew call's effects in kelvin plugin api --python",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in py-effect.md",
+      "implementation_notes": [
+        "py-effect.md"
+      ]
+    },
+    {
+      "id": "M-PY-05",
+      "source_audit": "members",
+      "title": "BOARD._flush: one commit for one flush",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in py-flush.md",
+      "implementation_notes": [
+        "py-flush.md"
+      ]
+    },
+    {
+      "id": "M-PY-06",
+      "source_audit": "members",
+      "title": "Reject float arguments where SWIG does",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in py-swig.md",
+      "implementation_notes": [
+        "py-swig.md"
+      ]
+    },
+    {
+      "id": "M-PY-07",
+      "source_audit": "members",
+      "title": "PCB_TABLE.Autosize: the text metrics now exist",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in py-text.md",
+      "implementation_notes": [
+        "py-text.md"
+      ]
+    },
+    {
+      "id": "M-PY-08",
+      "source_audit": "members",
+      "title": "kelvin plugin test: flag calls to raising pcbnew members",
+      "status": "partial",
+      "evidence": "measured",
+      "detail": "raising-pcbnew lint exists in crates/ax/src/plugin.rs, but crates/plugins/src/python.rs omits PYTHONPATH so Python plugins crash on import pcbnew first",
+      "implementation_notes": [
+        "py-warning.md"
+      ]
+    },
+    {
+      "id": "M-PY-09",
+      "source_audit": "members",
+      "title": "Remove broad excepts that drop errors",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in py-swig.md",
+      "implementation_notes": [
+        "py-swig.md"
+      ]
+    },
+    {
+      "id": "M-PY-10",
+      "source_audit": "members",
+      "title": "Cache IPC-backed item reads per board edit",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in py-flush.md",
+      "implementation_notes": [
+        "py-flush.md"
+      ]
+    },
+    {
+      "id": "M-PY-11",
+      "source_audit": "members",
+      "title": "Lineage: a raising owner shadows a working base",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in py-text.md",
+      "implementation_notes": [
+        "py-text.md"
+      ]
+    },
+    {
+      "id": "M-PY-12",
+      "source_audit": "members",
+      "title": "Show inherited raising members on the concrete class",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in py-effect.md",
+      "implementation_notes": [
+        "py-effect.md"
+      ]
+    },
+    {
+      "id": "M-PY-13",
+      "source_audit": "members",
+      "title": "Compute shape geometry without a hidden server",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in shape.md",
+      "implementation_notes": [
+        "shape.md"
+      ]
+    },
+    {
+      "id": "M-OP-01",
+      "source_audit": "members",
+      "title": "pad.polygon: the mask layer does not give the mask shape",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in geometry.md",
+      "implementation_notes": [
+        "geometry.md"
+      ]
+    },
+    {
+      "id": "M-OP-02",
+      "source_audit": "members",
+      "title": "pad.polygon: say whether the pad is on the layer",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in geometry.md",
+      "implementation_notes": [
+        "geometry.md"
+      ]
+    },
+    {
+      "id": "M-OP-03",
+      "source_audit": "members",
+      "title": "item.bounding_box: one stale id loses every box",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in geometry.md",
+      "implementation_notes": [
+        "geometry.md"
+      ]
+    },
+    {
+      "id": "M-OP-04",
+      "source_audit": "members",
+      "title": "text.extents: catch millimetre sizes and say which font measured",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in geometry.md",
+      "implementation_notes": [
+        "geometry.md"
+      ]
+    },
+    {
+      "id": "M-OP-05",
+      "source_audit": "members",
+      "title": "text.extents: pin the rotated case against KiCad",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in geometry.md",
+      "implementation_notes": [
+        "geometry.md"
+      ]
+    },
+    {
+      "id": "M-OP-06",
+      "source_audit": "members",
+      "title": "board.origin: one shape and one unit across the new reads",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in geometry.md",
+      "implementation_notes": [
+        "geometry.md"
+      ]
+    },
+    {
+      "id": "M-JS-01",
+      "source_audit": "members",
+      "title": "specFromDatasheet: share kelvin.datasheet's path rules and cache",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in datasheet.md",
+      "implementation_notes": [
+        "datasheet.md"
+      ]
+    },
+    {
+      "id": "M-JS-02",
+      "source_audit": "members",
+      "title": "Drop the kelvin.parts.datasheet alias",
+      "status": "fixed",
+      "evidence": "source",
+      "detail": "implemented in datasheet.md",
+      "implementation_notes": [
+        "datasheet.md"
+      ]
+    }
+  ],
+  "entrypoint_coverage": {
+    "mcp_default": {
+      "tools": 4,
+      "bytes": 4131,
+      "evidence": "measured"
+    },
+    "mcp_legacy": {
+      "tools": 10,
+      "bytes": 5987,
+      "evidence": "measured"
+    },
+    "mcp_full": {
+      "tools": 686,
+      "pages": 22,
+      "total_bytes": 813910,
+      "evidence": "measured"
+    },
+    "mcp_attached": {
+      "advertised_tools": 4,
+      "dispatched_wire_and_raw_ops": "600+ (WIRE_NAMES + TOOLS + QUERIES + COMMANDS)",
+      "evidence": "source (GUI not launched per constraints)"
+    },
+    "engine_operations": {
+      "total": 677,
+      "exact_detail_checked": 677,
+      "independent_search_checked": 677,
+      "evidence": "measured"
+    },
+    "js_prelude": {
+      "methods": 74,
+      "globals": 7,
+      "help_checked": 74,
+      "evidence": "measured"
+    },
+    "installed_skill": {
+      "files": 15,
+      "total_bytes": 819877,
+      "evidence": "measured"
+    },
+    "cli_help_tree": {
+      "paths": 51,
+      "evidence": "measured"
+    },
+    "ipc_api": {
+      "unique_requests": 81,
+      "kelvin_extensions": 11,
+      "evidence": "source"
+    },
+    "python_pcbnew": {
+      "files": 96,
+      "defs_indexed": 3595,
+      "classes": 218,
+      "broad_swallowing_excepts": 0,
+      "single_raise_stubs": 189,
+      "evidence": "source"
+    },
+    "python_plugin_worker": {
+      "kelvin_methods": 38,
+      "js_methods": 74,
+      "missing_vs_js": 36,
+      "evidence": "source+measured"
+    },
+    "recipes_tsv": {
+      "total_rows": 46,
+      "evidence": "source"
+    }
+  },
+  "limits": [
+    "No GUI process started: attached-mode app behavior (crates/app/src/shell/attach*) and live IPC canvas sync (api_host.rs) were audited from source and unit tests rather than live TCP attachment.",
+    "KELVIN_OFFLINE=1 enforced: LCSC network search/import (kelvin parts search/import), PCM remote repositories, and online datasheet fetching were not exercised over the network.",
+    "No cargo/blaze builds run: all live measurements ran against the existing prebuilt binary /Users/hridyaagrawal/kelvin-build/target-tokens16/debug/kelvin, verified to have 0 newer source files in crates/ or xtask/.",
+    "3D Blender open and KiCad native pcbnew cross-execution were not invoked; Python pcbnew was audited via AST, source inspection, and kelvin plugin test."
+  ]
+}

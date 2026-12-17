@@ -146,7 +146,7 @@ fn list(p: &Pcm, c: &Colors) -> El {
         };
         body = body.child(row().px(16.0).py(16.0).child(text(message).font(ty::LABEL).color(c.ink_muted).wrap()));
     }
-    let update_all = Button::new(format!("Update All ({updatable})")).variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).disabled(updatable == 0).on_press(|s: &mut State| s.pcm_update_all()).build(&p.kit).key("pcm-update-all");
+    let update_all = Button::new(format!("Update all ({updatable})")).variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).disabled(updatable == 0).on_press(|s: &mut State| s.pcm_update_all()).build(&p.kit).key("pcm-update-all");
     let header = row().h(40.0).px(16.0).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.rule).child(text(p.category.label()).font(ty::BODY_STRONG).color(c.ink)).child(spacer()).children((p.category != Category::Pending).then_some(update_all));
     col().w(LIST_W).border_sides([0.0, 0.5, 0.0, 0.0], c.rule).child(header).child(body)
 }
@@ -276,8 +276,8 @@ fn toolbar(p: &Pcm, c: &Colors, layer: &mut Vec<El>) -> El {
         .build(&p.kit, layer);
     let refresh = Button::new("Refresh").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).disabled(p.repositories.is_empty() || p.loading).on_press(|s: &mut State| s.pcm_load(true)).build(&p.kit).key("pcm-refresh");
     let manage = Button::new("Manage…").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| s.pcm_manage_open()).build(&p.kit).key("pcm-manage");
-    let from_file = Button::new("Install from File…").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press_tx(|s: &mut State, tx| s.pcm_choose_archive(tx)).build(&p.kit).key("pcm-from-file");
-    let directory = Button::new("Open Package Folder").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| {
+    let from_file = Button::new("Install from file…").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press_tx(|s: &mut State, tx| s.pcm_choose_archive(tx)).build(&p.kit).key("pcm-from-file");
+    let directory = Button::new("Open package folder").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| {
         if let Some(p) = s.pcm.as_mut() {
             let path = p.setup.third_party.clone();
             p.status = if path.is_dir() { crate::project_manager::files::launch(&path); None } else { Some((format!("Package directory '{}' does not exist.", path.display()), true)) };
@@ -372,12 +372,14 @@ fn confirm_close(s: &State, p: &Pcm, c: &Colors, window: [f32; 2]) -> Option<El>
         click_outside: false,
         close: Some(State::pcm_keep_open),
     };
-    let content = col().w_full().px(20.0).py(8.0).child(text("Are you sure you want to close the package manager and discard pending changes?").font(ty::BODY).color(c.ink).wrap());
+    let pending = p.pending.len();
+    let words = format!("{pending} pending package {} will be discarded. Nothing has been installed, updated or removed yet.", if pending == 1 { "change" } else { "changes" });
+    let content = col().w_full().px(20.0).py(8.0).child(text(words).font(ty::BODY).color(c.ink).wrap());
     let footer = dialog_shell::Footer::Actions {
         summary: None,
         error: false,
-        extra: vec![dialog_shell::Action::new("pcm-close-discard", "Close and Discard", |s: &mut State, _tx| s.close_pcm()).danger()],
-        cancel: Some(("Keep Open", State::pcm_keep_open)),
+        extra: vec![dialog_shell::Action::new("pcm-close-discard", "Close and discard", |s: &mut State, _tx| s.close_pcm()).danger()],
+        cancel: Some(("Keep open", State::pcm_keep_open)),
         primary: dialog_shell::Primary::None,
     };
     Some(dialog_shell::dialog(s, window, spec, dialog_shell::Body::Scroll(content), footer))
@@ -423,16 +425,16 @@ fn manage_panel(p: &Pcm, m: &Manage, c: &Colors) -> El {
         .items_center()
         .child(url.grow(1.0).min_w(0.0))
         .child(Button::new(if m.busy { "Reading…" } else { "Add" }).variant(ButtonVariant::Submit).control_size(ControlSize::Regular).disabled(m.busy).on_press(|s: &mut State| s.pcm_manage_add(None)).build(&p.kit).key("pcm-repository-add"))
-        .child(small("Add Default Repository", "pcm-repository-default", |s| s.pcm_manage_add_default()));
+        .child(small("Add default repository", "pcm-repository-default", |s| s.pcm_manage_add_default()));
     let order = row()
         .px(20.0)
         .py(8.0)
         .gap(8.0)
-        .child(small("Move Up", "pcm-repository-up", |s| s.pcm_manage_move(false)))
-        .child(small("Move Down", "pcm-repository-down", |s| s.pcm_manage_move(true)))
+        .child(small("Move up", "pcm-repository-up", |s| s.pcm_manage_move(false)))
+        .child(small("Move down", "pcm-repository-down", |s| s.pcm_manage_move(true)))
         .child(small("Remove", "pcm-repository-remove", |s| s.pcm_manage_remove()));
     let error = m.error.clone().map(|message| row().px(20.0).child(text(message).font(ty::LABEL).color(c.error).wrap()));
-    let head = row().h(40.0).px(20.0).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.rule).child(text("Manage Repositories").font(ty::BODY_STRONG).color(c.ink));
+    let head = row().h(40.0).px(20.0).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.rule).child(text("Manage repositories").font(ty::BODY_STRONG).color(c.ink));
     col().key("pcm-manage-panel").w_full().h_full().min_h(0.0).child(head).child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(rows).child(order).child(tools).children(error))
 }
 
@@ -472,7 +474,7 @@ pub fn view(s: &State, p: &Pcm, window: [f32; 2]) -> El {
         None => (None, false),
     };
     let pending = p.pending.len();
-    let apply_label = if pending == 0 { "Apply Pending Changes".to_owned() } else { format!("Apply Pending Changes ({pending})") };
+    let apply_label = if pending == 0 { "Apply pending changes".to_owned() } else { format!("Apply pending changes ({pending})") };
     let primary = if p.manage.is_some() {
         dialog_shell::Primary::Ready { key: "pcm-repository-save".to_owned(), label: "Save".to_owned(), press: State::pcm_manage_save }
     } else if running {
@@ -484,7 +486,7 @@ pub fn view(s: &State, p: &Pcm, window: [f32; 2]) -> El {
     } else {
         dialog_shell::Primary::Ready { key: "pcm-apply".to_owned(), label: apply_label, press: State::pcm_apply }
     };
-    let discard = dialog_shell::Action::new("pcm-discard-all", "Discard Pending Changes", |s: &mut State, _tx| s.pcm_discard(None));
+    let discard = dialog_shell::Action::new("pcm-discard-all", "Discard pending changes", |s: &mut State, _tx| s.pcm_discard(None));
     let discard = if pending == 0 || running { discard.disabled("No pending changes to discard.") } else { discard };
     let footer = if p.progress.is_some() {
         let cancel = running.then(|| {

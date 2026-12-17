@@ -41,18 +41,16 @@ pub(super) const ADD_VIA: CommandDef = CommandDef {
                   track under it, else of the pad, else of a copper graphic with a net, else of the filled zone at \
                   the point; a via on a zone net is free. A via inside a straight track, off its ends, splits the \
                   track there. The size is the via size of the default net class, or the custom diameter and drill. \
-                  A via that violates DRC (a clearance or hole clearance of the board's rules, a rule area that \n                  keeps vias out, a disallow rule) is refused, as KiCad refuses it with its router setting for DRC \n                  violations off.",
+                  A via that violates DRC (a clearance or hole clearance of the board's rules, a rule area that \n                  keeps vias out, a disallow rule) is refused, as KiCad refuses it with its router setting for DRC \n                  violations off. Example: {\"at\":[100000000,80000000],\"diameter\":600000,\"drill\":300000}.",
     args: &[
         ArgDef::new("at", ArgKind::Point, "The via's centre, [x, y] in nanometres.").required(),
-        ArgDef::new("allow_drc_violations", ArgKind::Bool, "Place the via although it violates DRC, as KiCad does when the router setting Allow DRC violations is on."),
-        ArgDef::new("diameter", ArgKind::Integer, "A custom via diameter in nanometres, given with drill."),
-        ArgDef::new("drill", ArgKind::Integer, "A custom drill diameter in nanometres, given with diameter."),
+        ArgDef::new("allow_drc_violations", ArgKind::Bool, "Place the via although it violates DRC. Omit or false to refuse such a via."),
+        ArgDef::new("diameter", ArgKind::Integer, "A custom via diameter in nanometres, larger than drill; give it with drill. Omit both to use the Default net class via size."),
+        ArgDef::new("drill", ArgKind::Integer, "A custom drill diameter in nanometres, smaller than diameter; give it with diameter. Omit both to use the Default net class via size."),
         ArgDef::new(
             "net",
             ArgKind::Text,
-            "The via's net where no copper is at the point (the via is then free, so it keeps the net), or the one \
-             to take when filled zones of more than one net cover it. Refused where a track, pad, copper graphic or \
-             single zone gives another net.",
+            "A net name of the board. Used where no copper is at the point (the via is then free and keeps it) or to choose among filled zones of several nets (then required). Omit where the copper decides the net, or for a via with no net; a different net than the copper gives is refused.",
         ),
     ],
     kicad_actions: &["pcbnew.InteractiveDrawing.via"],
@@ -280,7 +278,7 @@ fn add_via(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
             asked = nets.len() > 1;
             via.net = match nets.first() {
                 None => match args.opt_text("net") {
-                    Some(name) => board.find_net_by_name(name).ok_or_else(|| CommandError::argument("net", format!("the board has no net {name:?}")))?,
+                    Some(name) => board.find_net_by_name(name).ok_or_else(|| super::pcb_net_query::missing_net(board, "net", name))?,
                     None => 0,
                 },
                 Some(&net) if !asked => net,

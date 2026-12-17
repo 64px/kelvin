@@ -74,12 +74,12 @@ pub(super) const SYMBOL_RENAME_FIELD: CommandDef = CommandDef {
                   name; a generated new name such as ${DNP} sets the attribute, and others add no field. Mandatory \
                   fields are not renamed. An empty new name, or one that a column has already, is refused.",
     args: &[
-        ArgDef::new("from", ArgKind::Text, "The column's field name.").required(),
-        ArgDef::new("to", ArgKind::Text, "The new field name.").required(),
+        ArgDef::new("from", ArgKind::Text, "Current field column name, e.g. \"Part Number\".").required(),
+        ArgDef::new("to", ArgKind::Text, "New name for that column, e.g. \"MPN\".").required(),
         ArgDef::new(
             "keep_empty",
             ArgKind::Bool,
-            "Give the new name to the empty fields of the old name too, as a column that the user added in the dialog does; else an empty field goes with the old name.",
+            "true: an empty field of the old name is renamed too, as KiCad does for a column added by hand; false: it is removed. Omitted: false.",
         )
         .default("false"),
     ],

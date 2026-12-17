@@ -277,7 +277,6 @@ fn action(s: &State, c: &Colors, action: Action, label: &'static str, primary: b
         .shadow(1.0, 2.0, c.shadow.alpha(if primary { 0.2 } else { 0.07 }))
         .hover(over)
         .press(down)
-        .press_scale(motion::PRESS_SCALE)
         .motion(motion::FAST)
         .cursor(Cursor::Pointer)
         .role("button")
@@ -346,14 +345,16 @@ fn card_view(card: &Card, index: usize, c: &Colors, tray_size: [f32; 2], unit: U
     let project = card.project.clone();
     let tag = (card.kind == Kind::Demo).then(|| text("Demo").font(ty::LABEL).color(c.ink_muted));
     let aside = (!card.edited.is_empty()).then(|| text(card.edited.clone()).font(ty::FIGURE).color(c.ink_muted));
+    let kind = if card.kind == Kind::Demo { ", demo project" } else { "" };
+    let when = if card.edited.is_empty() { String::new() } else { format!(", edited {}", card.edited.to_lowercase()) };
+    let words = format!("Open {}{kind}{when}, in {}", card.name, card.folder);
     col().key(format!("welcome-card-{index}"))
         .w(tray_size[0])
         .gap(12.0)
         .hover_group()
-        .press_scale(motion::CARD_PRESS_SCALE)
         .cursor(Cursor::Pointer)
         .role("button")
-        .label(format!("Open {}", card.name))
+        .label(words)
         .on_press(move |s: &mut State| super::open(s, &project, false))
         .focus_ring(2.0, 3.0, c.accent)
         .child(tray(card, c, tray_size, unit))

@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 pub use ipc::{Density, Range};
+pub(crate) use land::{explicit_land, package_land};
 pub use land::{Package, paste_windows};
 pub use schematic::Side;
 
@@ -32,7 +33,7 @@ const SPEC_FIELDS: &str = "A part spec is one JSON object. Sizes are millimetres
                      text
   reference          designator prefix, U when absent; R, C, L, D and LED parts get KiCad's standard symbol
   package            type, then the sizes of that type (square brackets: optional)
-    chip             length width terminal [code density]
+    chip             length width terminal [code polarized density]
     soic             pins pitch span body lead_length lead_width [family exposed_pad thermal_vias land density]
     sot              pins pitch span body lead_length lead_width [family land density]
     qfp              pins pitch span body lead_length lead_width [pins_x span_y family exposed_pad thermal_vias density]
@@ -42,6 +43,9 @@ const SPEC_FIELDS: &str = "A part spec is one JSON object. Sizes are millimetres
                      thermal_vias is [columns, rows, drill] in the exposed pad, with a pad on B.Cu
                      land is {\"pad\": [length, width], \"spacing\": centre to centre of the two pad rows}, the
                      datasheet's recommended pads; span and the lead sizes are then not needed
+    dip              pins pitch row_spacing body pad drill; down the left then up the right from pin 1 at top left
+    connector        rows columns pitch body pad [row_pitch drill]; pads count row by row from the top
+                     left, pin 1 at the origin; body and pad are [width, height]; drill makes them through-hole
   pins               every pad: number, name, type [side group unit]
                      side is left, right, top or bottom; pins of one group stay together; units start at 1";
 const KINDS: [PinType; 12] = [
@@ -62,7 +66,7 @@ const KINDS: [PinType; 12] = [
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PinSpec {
-    #[serde(deserialize_with = "text_or_number")]
+    #[serde(default, deserialize_with = "text_or_number")]
     pub number: String,
     #[serde(default)]
     pub name: String,
@@ -116,6 +120,7 @@ fn text_or_number<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<S
         Number(u64),
     }
     Ok(match Written::deserialize(deserializer)? {
+        Written::Text(text) if text.trim().is_empty() => return Err(serde::de::Error::custom("empty pin number; leave out every number for package order")),
         Written::Text(text) => text,
         Written::Number(number) => number.to_string(),
     })
@@ -141,17 +146,24 @@ fn listed(numbers: &BTreeSet<String>) -> String {
     format!("{}{more}", shown.join(", "))
 }
 
-fn drafts(pins: &[PinSpec]) -> Result<(Vec<Draft>, BTreeSet<String>), PartError> {
+fn drafts(pins: &[PinSpec], footprint: &Footprint) -> Result<(Vec<Draft>, BTreeSet<String>), PartError> {
     if pins.is_empty() {
         return Err(bad("pins is empty; list every pin of the datasheet"));
     }
+    let ordered = pins.iter().all(|pin| pin.number.is_empty());
+    let mut unique = BTreeSet::new();
+    let mut pads = numbered_pads(footprint).map(|pad| pad.number.as_str()).filter(|number| unique.insert(*number));
     let mut seen = BTreeSet::new();
     let mut repeated = BTreeSet::new();
     let mut drafted = Vec::new();
     for (index, pin) in pins.iter().enumerate() {
-        let number = pin.number.trim();
+        let number = if ordered {
+            pads.next().ok_or_else(|| bad(format!("pins[{index}] has no matching pad. Supply one pin per distinct package pad, including exposed pads.")))?
+        } else {
+            pin.number.trim()
+        };
         if number.is_empty() {
-            return Err(bad(format!("pins[{index}] has an empty number")));
+            return Err(bad(format!("pins[{index}] has no number. Number every pin or omit every number to use pad order.")));
         }
         let (expanded, valid) = expand_stacked_pin_notation(number);
         if !valid {
@@ -204,25 +216,54 @@ pub fn create_part(library: &PartLibrary, spec: &PartSpec, replace: bool) -> Res
     Ok(report)
 }
 
+fn validate_reference(reference: &str) -> Result<(), PartError> {
+    if reference.is_empty() || reference.len() > 6 || !reference.chars().all(|c| c.is_ascii_alphabetic() || c == '#') {
+        return Err(bad("reference is a designator prefix of up to 6 letters, such as U, R or J"));
+    }
+    Ok(())
+}
+
+fn draw_symbol(
+    library: &str, name: &str, reference: &str, about: &str, pins: &[Draft],
+    value: String, keywords: &[String], fields: &SymbolFields,
+) -> Result<crate::sch::lib_symbol::LibSymbol, PartError> {
+    let mut drawing = schematic::draw(name, reference, about, pins)?;
+    drawing.symbol.lib_id.lib_nickname = library.to_string();
+    let places = drawing.standard.then(|| drawing.symbol.clone());
+    let mut symbol = drawing.symbol;
+    set_fields(&mut symbol, fields, &Dress { prefix: reference, value, keywords, corners: places.is_none(), source: "" });
+    if let Some(template) = &places {
+        schematic::keep_standard_places(&mut symbol, template);
+    }
+    Ok(symbol)
+}
+
+pub(crate) fn linked_symbol(
+    library: &str, name: &str, reference: &str, description: &str, pins: &[PinSpec], footprint: &Footprint,
+) -> Result<crate::sch::lib_symbol::LibSymbol, PartError> {
+    validate_reference(reference)?;
+    let (pins, numbers) = drafts(pins, footprint)?;
+    match_pads(&numbers, footprint)?;
+    let fields = SymbolFields {
+        number: "", mpn: "", manufacturer: "", package: &footprint.fpid.item, description,
+        datasheet: "", category: "", footprint: &format!("{}:{}", footprint.fpid.library, footprint.fpid.item),
+    };
+    draw_symbol(library, name, reference, &format!("{name} {description}"), &pins, name.to_string(), &[], &fields)
+}
+
 pub fn plan_part(library: &PartLibrary, spec: &PartSpec, replace: bool) -> Result<PlannedPart, PartError> {
     library.check_tables()?;
     let wanted = [&spec.name, &spec.mpn].into_iter().map(|text| text.trim()).find(|text| !text.is_empty()).ok_or_else(|| bad("give the part a name or an mpn"))?;
     let name = file_safe_name(wanted, &sha256_hex(wanted.as_bytes())[..8]);
     let mpn = if spec.mpn.trim().is_empty() { name.clone() } else { spec.mpn.trim().to_string() };
     let reference = if spec.reference.trim().is_empty() { "U" } else { spec.reference.trim() };
-    if reference.len() > 6 || !reference.chars().all(|c| c.is_ascii_alphabetic() || c == '#') {
-        return Err(bad("reference is a designator prefix of up to 6 letters, such as U, R or J"));
-    }
-    let (pins, numbers) = drafts(&spec.pins)?;
+    validate_reference(reference)?;
     let mut notes = Vec::new();
     let mut land = land::land_pattern(&spec.package, reference, &mut notes)?;
+    let (pins, numbers) = drafts(&spec.pins, &land)?;
     match_pads(&numbers, &land)?;
 
     let about = format!("{} {} {}", wanted, spec.description, spec.keywords);
-    let mut drawing = schematic::draw(&name, reference, &about, &pins)?;
-    drawing.symbol.lib_id.lib_nickname = LIBRARY_NICKNAME.to_string();
-    let places = drawing.standard.then(|| drawing.symbol.clone());
-    let mut symbol = drawing.symbol;
     let (footprint_name, _) = library.free_footprint_name(&land, &name, &mpn, replace);
     if let Some(value) = land.fields.iter_mut().find(|field| field.id == FieldId::Value) {
         value.text.base.text = footprint_name.clone();
@@ -230,8 +271,7 @@ pub fn plan_part(library: &PartLibrary, spec: &PartSpec, replace: bool) -> Resul
     let footprint_id = format!("{LIBRARY_NICKNAME}:{footprint_name}");
     let keywords: Vec<String> = spec.keywords.split_whitespace().map(str::to_string).collect();
     let value = if spec.value.trim().is_empty() { name.clone() } else { spec.value.trim().to_string() };
-    set_fields(
-        &mut symbol,
+    let mut symbol = draw_symbol(LIBRARY_NICKNAME, &name, reference, &about, &pins, value, &keywords,
         &SymbolFields {
             number: "",
             mpn: &mpn,
@@ -242,11 +282,7 @@ pub fn plan_part(library: &PartLibrary, spec: &PartSpec, replace: bool) -> Resul
             category: "",
             footprint: &footprint_id,
         },
-        &Dress { prefix: reference, value, keywords: &keywords, corners: places.is_none(), source: "" },
-    );
-    if let Some(template) = &places {
-        schematic::keep_standard_places(&mut symbol, template);
-    }
+    )?;
     let (symbol_name, existing) = library.free_symbol_name(&symbol)?;
     if existing.is_some() && !replace {
         return Err(bad(format!("{symbol_name} is already in the project library; pass --replace to draw it again")));

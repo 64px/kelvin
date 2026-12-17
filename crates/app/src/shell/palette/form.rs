@@ -963,14 +963,14 @@ pub fn check(s: &mut State) {
             Outcome::Preview(diff)
         }
         Err(failure) => {
-            let at = match &failure.error {
-                CommandError::Argument { name, .. } => {
-                    let control = form.dialog.map_or(Some(name.as_str()), |d| d.control(name));
-                    control.and_then(|c| form.fields.iter().position(|f| f.def.name == c))
-                }
+            let error = failure.error.leading();
+            let at = match &error {
+                CommandError::Argument { name, .. } => form.dialog
+                    .map_or(Some(name.as_str()), |d| d.control(name))
+                    .and_then(|c| form.fields.iter().position(|f| f.def.name == c)),
                 _ => None,
             };
-            match (at, failure.error) {
+            match (at, error) {
                 (Some(i), CommandError::Argument { reason, .. }) => {
                     form.fields[i].error = Some(crate::shell::words::field_note(&crate::shell::words::Names { components, design: Some(engine.design()) }, &reason));
                     Outcome::Invalid

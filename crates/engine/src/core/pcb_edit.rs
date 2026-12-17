@@ -39,9 +39,9 @@ pub(super) const ITEM_ROTATE: CommandDef = CommandDef {
                   a polygon or a text box about its center), as KiCad's rotate does; several items need a center. \
                   Locked items turn too. A footprint field or text turns inside its footprint; a pad stands for its                   footprint unless free pads are allowed.",
     args: &[
-        ArgDef::new("ids", ArgKind::Ids, "The board items to rotate.").required(),
-        ArgDef::new("angle", ArgKind::Number, "The angle in degrees.").default("90"),
-        ArgDef::new("center", ArgKind::Point, "The center of the rotation, [x, y] in nanometres."),
+        ArgDef::new("ids", ArgKind::Ids, "The board items to rotate, by id.").required(),
+        ArgDef::new("angle", ArgKind::Number, "The angle in degrees, counterclockwise on screen; negative turns clockwise.").default("90"),
+        ArgDef::new("center", ArgKind::Point, "The center of the rotation, [x, y] in nanometres. Omit only for one item that is not a group or generator: it turns about its own position (a rectangle, polygon or text box about its center). Several items need it."),
     ],
     kicad_actions: &["pcbnew.InteractiveEdit.rotateCcw", "pcbnew.InteractiveEdit.rotateCw"],
     run: item_rotate,
@@ -57,7 +57,7 @@ pub(super) const ITEM_FLIP: CommandDef = CommandDef {
     args: &[
         ArgDef::new("ids", ArgKind::Ids, "The board items to flip.").required(),
         ArgDef::new("direction", ArgKind::Text, "The flip: left_right mirrors x, top_bottom mirrors y.").default("\"top_bottom\"").values(DIRECTIONS),
-        ArgDef::new("center", ArgKind::Point, "The point that stays, [x, y] in nanometres."),
+        ArgDef::new("center", ArgKind::Point, "The point that stays, [x, y] in nanometres. Omit only for one item that is not a group or generator: it flips about its own position (a rectangle about its center). Several items need it."),
     ],
     kicad_actions: &["pcbnew.InteractiveEdit.flip"],
     run: item_flip,
@@ -74,7 +74,7 @@ pub(super) const ITEM_MIRROR: CommandDef = CommandDef {
     args: &[
         ArgDef::new("ids", ArgKind::Ids, "The board items to mirror.").required(),
         ArgDef::new("flip", ArgKind::Text, "left_right mirrors x, top_bottom mirrors y.").required().values(DIRECTIONS),
-        ArgDef::new("center", ArgKind::Point, "A point on the mirror axis, [x, y] in nanometres."),
+        ArgDef::new("center", ArgKind::Point, "A point on the mirror axis, [x, y] in nanometres. Omit only for one item that is not a group or generator: it mirrors about its own position. Several items need it."),
     ],
     kicad_actions: &["pcbnew.InteractiveEdit.mirrorHoriontally", "pcbnew.InteractiveEdit.mirrorVertically"],
     run: item_mirror,
@@ -413,14 +413,14 @@ pub(super) const MOVE_EXACT: CommandDef = CommandDef {
                   for its top group. A locked item, or a group that holds one, makes KiCad move nothing, and the \
                   command is refused.",
     args: &[
-        ArgDef::new("ids", ArgKind::Ids, "The board items.").required(),
-        ArgDef::new("dx", ArgKind::Length, "The offset to the right, in nanometres.").default("0"),
-        ArgDef::new("dy", ArgKind::Length, "The offset down, in nanometres.").default("0"),
+        ArgDef::new("ids", ArgKind::Ids, "The board items to move, by id.").required(),
+        ArgDef::new("dx", ArgKind::Length, "The offset to the right, in nanometres; negative moves left.").default("0"),
+        ArgDef::new("dy", ArgKind::Length, "The offset down, in nanometres; negative moves up.").default("0"),
         ArgDef::new("angle", ArgKind::Number, "The turn in degrees, counterclockwise on screen.").default("0"),
-        ArgDef::new("anchor", ArgKind::Text, "What each item turns about: item, selection_center, aux_origin or point (anchor_x and anchor_y, the local coordinates origin).")
+        ArgDef::new("anchor", ArgKind::Text, "What the turn is about: item (each item's own position), selection_center (centre of the boxes after the move), aux_origin (the board's auxiliary origin) or point (anchor_x, anchor_y). Omit for item with one item, selection_center with several. No effect when angle is 0.")
             .values(&["item", "selection_center", "aux_origin", "point"]),
-        ArgDef::new("anchor_x", ArgKind::Length, "The x of the point that anchor point turns about, in nanometres.").default("0"),
-        ArgDef::new("anchor_y", ArgKind::Length, "The y of the point that anchor point turns about, in nanometres.").default("0"),
+        ArgDef::new("anchor_x", ArgKind::Length, "Used with anchor \"point\": x of the point turned about, in nanometres; the offset dx moves it too.").default("0"),
+        ArgDef::new("anchor_y", ArgKind::Length, "Used with anchor \"point\": y of the point turned about, in nanometres; the offset dy moves it too.").default("0"),
     ],
     kicad_actions: &["pcbnew.InteractiveEdit.moveExact"],
     run: item_move_exact,

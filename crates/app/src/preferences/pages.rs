@@ -200,16 +200,18 @@ static VERSION_CONTROL: [Row; 7] = [
     Row::Text("Author e-mail", "git.authorEmail"),
 ];
 
-static MOUSE: [Row; 24] = [
+static MOUSE: [Row; 26] = [
     Row::WorkLike,
     Row::Group("Pan and Zoom"),
+    Row::Note("Mouse wheel: zoom speed and the scroll gestures on this page. Touchpad: two-finger scroll and steady zoom. A pinch zooms by the finger distance and ignores zoom speed."),
     Row::Check("Center and warp cursor on zoom", "input.center_on_zoom"),
     Row::Check("Automatically pan while moving object", "input.auto_pan"),
     Row::Check("Use zoom acceleration", "input.zoom_acceleration"),
     Row::Check("Automatic", "input.zoom_speed_auto"),
     ranged_whole("Zoom speed", "input.zoom_speed", "\u{d7}", 1.0, 10.0),
     ranged_whole("Auto pan speed", "input.auto_pan_acceleration", "\u{d7}", 1.0, 10.0),
-    Row::Habit("Two-finger scroll pans", "two_finger_pans"),
+    Row::Habit("Touchpad: two-finger scroll pans", "two_finger_pans"),
+    Row::Habit("Steady zoom: 1.2\u{d7} per wheel notch, and the same scroll distance always zooms the same (acceleration is ignored)", "steady_zoom"),
     Row::Habit("Smooth panning and zoom", "smooth_motion"),
     Row::Group("Drag Gestures"),
     Row::Pick("Left button drag", "input.mouse_left", &[(0, "Draw selection rectangle"), (-1, "Drag selected objects; otherwise draw selection rectangle"), (-2, "Drag any object (selected or not)")]),

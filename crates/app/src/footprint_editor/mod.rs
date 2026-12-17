@@ -27,8 +27,10 @@ use super::pcb::Pcb;
 use super::stage::{notice, slot};
 use super::{FOOTPRINT, List, State, View};
 use crate::theme::LayerPalette;
+use crate::shell::chrome::{Weight, button};
 use crate::theme::{motion, radius, space, text as ty};
 
+mod card;
 mod libraries;
 
 pub const WIDTH: f32 = 300.0;
@@ -593,7 +595,14 @@ fn empty(s: &State) -> El {
     } else {
         (format!("No footprint matches \u{201c}{filter}\u{201d}"), "The filter reads names, descriptions and keywords.".to_owned())
     };
-    col().key("fp-empty").px(12.0).py(8.0).gap(4.0).child(text(title).font(ty::LABEL_STRONG).color(c.ink)).child(text(detail).font(ty::LABEL).color(c.ink_muted).wrap())
+    let recover = if filter.is_empty() {
+        button(&s.theme.kit, "fp-manage-libraries", "Manage footprint libraries", Weight::Secondary).on_press(|s: &mut State| s.run(Action::ManageFootprintLibraries))
+    } else {
+        button(&s.theme.kit, "fp-clear-filter", "Clear filter", Weight::Secondary).on_press(|s: &mut State| {
+            s.clear_footprint_filter();
+        })
+    };
+    col().key("fp-empty").px(12.0).py(8.0).gap(4.0).child(text(title).font(ty::LABEL_STRONG).color(c.ink)).child(text(detail).font(ty::LABEL).color(c.ink_muted).wrap()).child(el().h(4.0)).child(row().child(recover))
 }
 
 fn viewer_controls(s: &State) -> Vec<El> {
@@ -603,7 +612,7 @@ fn viewer_controls(s: &State) -> Vec<El> {
         .map(|(action, glyph, key)| {
             let name = s.keymap.binding(action).name.clone();
             let on = menubar::checked(s, action) == Some(true);
-            icon_button(c, key.to_owned(), glyph, 24.0, on).label(name.clone()).help(name).on_press(move |s: &mut State| s.run(action))
+            icon_button(c, key.to_owned(), glyph, space::ICON_BUTTON, on).label(name.clone()).help(name).on_press(move |s: &mut State| s.run(action))
         })
         .collect()
 }
@@ -628,7 +637,7 @@ pub fn panel(s: &State, room: f32) -> El {
     } else {
         let lit = hovered(s, List::Footprints).or(fe.keyed.then_some(fe.cursor));
         let rows = col().key("fp-rows").growth(GrowthSpec::default()).virtual_rows(count, space::ROW_H, |s: &State, i| s.footprint_editor.rows.get(i).map(TreeRow::key).unwrap_or_default().into(), tree_row);
-        let room = room - 2.0 * space::CONTROL - 16.0;
+        let room = room - 2.0 * space::CONTROL - 16.0 - card::height(s);
         crate::shell::chrome::scrolled(col().px(4.0).pb(4.0).child(glide(List::Footprints, lit, space::ROW_H, count, [rows], c)).max_h(room.max(space::ROW_H)))
     };
     crate::shell::chrome::panel(c)
@@ -636,7 +645,7 @@ pub fn panel(s: &State, room: f32) -> El {
         .w_full()
         .h_full()
         .min_h(0.0)
-        .child(face(col(), "fp-tree-face").gap(4.0).child(header).child(filter_field(s)).child(body))
+        .child(face(col(), "fp-tree-face").gap(4.0).child(header).child(filter_field(s)).child(body).children(card::open_card(s)))
 }
 
 pub fn stage(s: &State) -> El {

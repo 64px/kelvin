@@ -2,6 +2,7 @@ use kelvin_engine::core::{Call, Engine};
 use serde_json::json;
 
 use super::PcbHandler;
+use crate::editor::apply_as;
 use crate::kiapi::board::commands as bc;
 use crate::kiapi::common::ApiResponseStatus;
 use crate::server::{bad_request, unhandled};
@@ -14,10 +15,9 @@ impl PcbHandler {
         Ok(bc::KelvinSpecctraDsnResponse { header: request.header.clone(), text })
     }
 
-    pub(super) fn handle_import_specctra_session(&self, engine: &mut Engine, request: &bc::KelvinImportSpecctraSession) -> Result<(), ApiResponseStatus> {
+    pub(super) fn handle_import_specctra_session(&self, engine: &mut Engine, client: &str, request: &bc::KelvinImportSpecctraSession) -> Result<(), ApiResponseStatus> {
         Self::validate_item_header_document(engine, request.header.as_ref()).map_err(|_| unhandled())?;
-        engine
-            .apply_batch(&[Call { command: "board.import_specctra_session".to_string(), args: json!({ "text": request.text }) }])
+        apply_as(engine, client, &[Call { command: "board.import_specctra_session".to_string(), args: json!({ "text": request.text }) }])
             .map(|_| ())
             .map_err(|error| bad_request(error.to_string()))
     }

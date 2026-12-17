@@ -214,6 +214,7 @@ fn claude_program() -> PathBuf {
 pub fn summarize(transcript: &str) -> Value {
     let mut tools: BTreeMap<String, u64> = BTreeMap::new();
     let mut result_bytes = 0usize;
+    let mut image_bytes = 0usize;
     let mut errors = 0u64;
     let mut shell_calls = 0u64;
     let mut shell_into_install = 0u64;
@@ -234,7 +235,7 @@ pub fn summarize(transcript: &str) -> Value {
                     if block["type"] == "tool_use" {
                         let name = block["name"].as_str().unwrap_or("?");
                         *tools.entry(name.to_string()).or_default() += 1;
-                        if name == "Bash" {
+                        if matches!(name, "Bash" | "mcp__trial__Bash") {
                             shell_calls += 1;
                             shell_into_install += u64::from(reaches_into_install(block["input"]["command"].as_str().unwrap_or_default()));
                         }
@@ -244,7 +245,7 @@ pub fn summarize(transcript: &str) -> Value {
             Some("user") => {
                 for block in event["message"]["content"].as_array().into_iter().flatten() {
                     if block["type"] == "tool_result" {
-                        result_bytes += tool_result_bytes(&block["content"]);
+                        result_bytes += tool_result_bytes(&block["content"], &mut image_bytes);
                         errors += u64::from(block["is_error"] == true);
                     }
                 }
@@ -291,6 +292,7 @@ pub fn summarize(transcript: &str) -> Value {
             "cache_read": cache_read,
             "cache_write": cache_write,
             "output": output,
+            "excluding_cache_reads": input + cache_write + output,
             "total": input + cache_read + cache_write + output,
         },
         "cost_usd": (cost * 10000.0).round() / 10000.0,
@@ -298,6 +300,12 @@ pub fn summarize(transcript: &str) -> Value {
         "turns": result["num_turns"],
         "tool_calls": {"total": calls, "mcp": mcp_calls, "by_tool": tools},
         "tool_result_bytes": result_bytes,
+        "tool_text_bytes": result_bytes - image_bytes,
+        "tool_image_base64_bytes": image_bytes,
+        "model_responses": turns_usage.len(),
+        "peak_input_tokens": turns_usage.iter().map(|(_, usage)| {
+            ["input", "cache_write", "cache_read"].iter().filter_map(|key| usage[*key].as_u64()).sum::<u64>()
+        }).max(),
         "errors": errors,
         "shell_calls": shell_calls,
         "shell_into_install": shell_into_install,
@@ -312,14 +320,18 @@ fn reaches_into_install(command: &str) -> bool {
     ["SharedSupport", ".kicad_sym", ".kicad_mod", "kicad-cli", "/Applications/KiCad", "KiCad/share"].iter().any(|word| command.contains(word))
 }
 
-fn tool_result_bytes(content: &Value) -> usize {
+fn tool_result_bytes(content: &Value, image_bytes: &mut usize) -> usize {
     match content {
         Value::String(text) => text.len(),
         Value::Array(blocks) => blocks
             .iter()
             .map(|block| match block["type"].as_str() {
                 Some("text") => block["text"].as_str().map_or(0, str::len),
-                Some("image") => block["source"]["data"].as_str().map_or(0, str::len),
+                Some("image") => {
+                    let bytes = block["source"]["data"].as_str().map_or(0, str::len);
+                    *image_bytes += bytes;
+                    bytes
+                }
                 _ => 0,
             })
             .sum(),
@@ -336,7 +348,7 @@ mod tests {
         let transcript = [
             r#"{"type":"system","subtype":"init","model":"claude-sonnet-5-5","claude_code_version":"2.1.336","tools":["Bash","mcp__kelvin__find"],"mcp_servers":[]}"#,
             r#"{"type":"assistant","message":{"content":[{"type":"text","text":"x"},{"type":"tool_use","name":"mcp__kelvin__find","input":{}}]}}"#,
-            r#"{"type":"user","message":{"content":[{"type":"tool_result","content":[{"type":"text","text":"12345"}]}]}}"#,
+            r#"{"type":"user","message":{"content":[{"type":"tool_result","content":[{"type":"text","text":"12345"},{"type":"image","source":{"data":"QUJD"}}]}]}}"#,
             r#"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"grep SCL /usr/share/kicad/symbols/Sensor.kicad_sym"}}]}}"#,
             r#"{"type":"user","message":{"content":[{"type":"tool_result","content":"abc","is_error":true}]}}"#,
             r#"{"type":"result","subtype":"success","is_error":false,"num_turns":3,"result":"done","modelUsage":{"claude-sonnet-5-5":{"inputTokens":10,"outputTokens":5,"cacheReadInputTokens":100,"cacheCreationInputTokens":20,"costUSD":0.5},"claude-haiku-5-5":{"inputTokens":7,"outputTokens":1,"cacheReadInputTokens":0,"cacheCreationInputTokens":0,"costUSD":0.01}}}"#,
@@ -346,7 +358,10 @@ mod tests {
         assert_eq!(record["tokens"]["total"], 143);
         assert_eq!(record["tool_calls"]["total"], 2);
         assert_eq!(record["tool_calls"]["mcp"], 1);
-        assert_eq!(record["tool_result_bytes"], 8);
+        assert_eq!(record["tool_result_bytes"], 12);
+        assert_eq!(record["tool_text_bytes"], 8);
+        assert_eq!(record["tool_image_base64_bytes"], 4);
+        assert_eq!(record["tokens"]["excluding_cache_reads"], 43);
         assert_eq!(record["turns"], 3);
         assert_eq!((record["errors"].as_u64(), record["shell_calls"].as_u64(), record["shell_into_install"].as_u64()), (Some(1), Some(1), Some(1)));
         assert_eq!(record["cost_estimated"], false);

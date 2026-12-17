@@ -103,10 +103,10 @@ pub(super) const MOVE_POINT: CommandDef = CommandDef {
                   point-edited; a shape or a zone of an open library footprint is, by the id of the child.",
     args: &[
         ArgDef::new("id", ArgKind::Id, "The graphic shape, the zone or the tuning pattern of the board.").required(),
-        ArgDef::new("point", ArgKind::Integer, "The index of the edit point; give point or line."),
-        ArgDef::new("line", ArgKind::Integer, "The index of the side whose centre moves; give point or line."),
+        ArgDef::new("point", ArgKind::Integer, "The 0-based index of an edit point, from board_item.edit_points. Give exactly one of point and line: omit point to move a side."),
+        ArgDef::new("line", ArgKind::Integer, "The 0-based index of a side whose centre moves, from board_item.edit_points. Give exactly one of point and line: omit line to move a point."),
         ArgDef::new("to", ArgKind::Point, "The new position [x, y] in nanometres; an arc edit also takes it as the cursor.").required(),
-        ArgDef::new("arc_mode", ArgKind::Text, "How an arc follows its points, as KiCad's arc edit mode.")
+        ArgDef::new("arc_mode", ArgKind::Text, "How an arc follows a moved point (arcs only): keep the center and adjust the angle or radius, keep the center and ends and adjust the angle, or keep the end points or start direction.")
             .default("\"keep_center_adjust_angle_radius\"")
             .values(ARC_MODES),
     ],

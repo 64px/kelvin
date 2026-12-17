@@ -7,11 +7,18 @@ use prost::Message;
 
 use crate::common::CommonHandler;
 use crate::kiapi::common::{ApiRequest, ApiResponse, ApiResponseHeader, ApiResponseStatus, ApiStatusCode};
-use crate::pcb::PcbHandler;
+use crate::pcb::{EditorView, PcbHandler};
 use crate::sch::SchHandler;
 use crate::utils::{pack_any, unpack_any};
 
 pub type ApiResult = Result<ApiResponse, ApiResponseStatus>;
+pub type SaveGate = fn(&mut Engine, Option<serde_json::Value>) -> Result<(), String>;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Discards {
+    Document,
+    TextVariables,
+}
 
 pub fn request_bytes<M: prost::Name>(token: &str, client_name: &str, message: &M) -> Vec<u8> {
     let header = Some(crate::kiapi::common::ApiRequestHeader { kicad_token: token.to_string(), client_name: client_name.to_string() });
@@ -77,9 +84,18 @@ impl ApiServer {
     }
 
     pub fn for_session(engine: &Engine, token: &str) -> ApiServer {
-        let pcb = engine.design().board.is_some().then(PcbHandler::new);
+        let mut pcb = engine.design().board.is_some().then(PcbHandler::new);
+        if let Some(pcb) = &mut pcb {
+            pcb.keep_reverted = true;
+        }
         let sch = engine.design().schematic.is_some().then(SchHandler::new);
         ApiServer { token: token.to_string(), engine: Engine::empty(), common: CommonHandler::new(), pcb, sch }
+    }
+
+    pub fn set_save_gate(&mut self, gate: SaveGate) {
+        if let Some(pcb) = &mut self.pcb {
+            pcb.save_gate = Some(gate);
+        }
     }
 
     pub fn stage_call(&mut self, connection: u64, client: &str, call: Call) -> bool {
@@ -105,6 +121,37 @@ impl ApiServer {
 
     pub fn selection(&self) -> Vec<Kiid> {
         self.pcb.as_ref().map(PcbHandler::selection).unwrap_or_default()
+    }
+
+    pub fn set_view(&mut self, view: EditorView) {
+        if let Some(pcb) = self.pcb.as_mut() {
+            pcb.set_view(view);
+        }
+    }
+
+    pub fn view(&self) -> Option<EditorView> {
+        self.pcb.as_ref().and_then(PcbHandler::view)
+    }
+
+    pub fn take_reverted(&mut self) -> Option<Engine> {
+        self.pcb.as_mut().and_then(|pcb| pcb.reverted.take())
+    }
+
+    pub fn discards(&self, bytes: &[u8]) -> Option<Discards> {
+        let request = ApiRequest::decode(bytes).ok()?;
+        let token = request.header.as_ref().map_or("", |header| header.kicad_token.as_str());
+        if !token.is_empty() && token != self.token {
+            return None;
+        }
+        let message = request.message.as_ref()?;
+        match message.type_url.rsplit_once('/')?.1 {
+            "kiapi.common.commands.RevertDocument" => Some(Discards::Document),
+            "kiapi.common.commands.SetTextVariables" => {
+                let request = unpack_any::<crate::kiapi::common::commands::SetTextVariables>(message)?;
+                (request.merge_mode() == crate::kiapi::common::types::MapMergeMode::MmmReplace).then_some(Discards::TextVariables)
+            }
+            _ => None,
+        }
     }
 
     pub fn staged_calls(&self) -> usize {

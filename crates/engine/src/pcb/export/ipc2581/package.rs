@@ -64,6 +64,7 @@ pub(super) fn normalized_shell(board: &crate::pcb::board::Board, footprint: &Foo
         lib_description: footprint.lib_description.clone(),
         keywords: footprint.keywords.clone(),
         fields: footprint.fields.clone(),
+        generated_field_ids: footprint.generated_field_ids.clone(),
         filters: footprint.filters.clone(),
         path: footprint.path.clone(),
         sheetname: footprint.sheetname.clone(),

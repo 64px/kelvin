@@ -10,10 +10,9 @@ use super::right_drag_tests::{board, centre};
 use super::open::Opening;
 use super::{BOARD, State, View, after_frame, frame_drawn};
 use super::frame::BAR_H;
-use crate::theme::space::STATUS_H;
 
 const SIDEBAR: f32 = 244.0;
-const STAGE: [u32; 2] = [(1440.0 - SIDEBAR - 272.0) as u32, 900 - (BAR_H + STATUS_H) as u32];
+const STAGE: [u32; 2] = [(1440.0 - SIDEBAR) as u32, 900 - BAR_H as u32];
 
 fn armed() -> rune::Runtime<State> {
     let (mut rt, _) = board();

@@ -349,6 +349,35 @@ fn reads_back(syntax: Syntax, hint: Hint) -> (String, Value) {
 }
 
 #[test]
+fn shell_follow_ups_read_only_the_remaining_rows_and_preserve_query_arguments() {
+    let (_, read) = reads_back(Syntax::Shell, Hint::new("check","").arg("review",true).arg("from",20).arg("box",json!([1.0,2.0,3.0,4.0])));
+    assert_eq!(read, json!({"from":20,"box":[1.0,2.0,3.0,4.0]}));
+    let project = copied("pic_programmer", "shell-rows", |board| board);
+    let mut shell = Crawl::new(&project, Syntax::Shell);
+    let error = shell.ask("query", &json!({"name":"board.tracks","args":{"net":"GND"}})).unwrap_err();
+    assert_eq!(error["next"][0]["tool"], "find", "{error}");
+    assert_eq!(error["next"][0]["args"], json!({"kind":"track","net":"GND"}));
+    let first = shell.ask("query", &json!({"name":"items","args":{"document":"pic_programmer.kicad_pcb"},"limit":1})).unwrap();
+    assert_eq!(first["next_offset"], 1, "{first}");
+    let second = shell.ask("query", &first["next"][0]["args"]).unwrap();
+    assert_eq!(second["offset"], 1);
+    assert_eq!(second["next_offset"], 2);
+    assert_ne!(first["items"][0]["id"], second["items"][0]["id"]);
+    drop(shell);
+    std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
+    let rows = json!({"nets":["A","B","C"],"warnings":["check"],"count":3});
+    let (page, more) = super::trimmed(rows, 2, 2);
+    assert_eq!(page["nets"]["items"], json!(["C"]));
+    assert_eq!(page["warnings"], json!(["check"]));
+    assert!(!more);
+    let args = json!({"net":"Bob's power", "pins":[1,2]});
+    let (_, read) = reads_back(Syntax::Shell, Hint::new("query","").arg("name","nets").arg("args",args.clone()).arg("limit",2).arg("from",2));
+    assert_eq!(read, json!({"name":"nets","args":args,"limit":2,"from":2}));
+    let (_, read) = reads_back(Syntax::Shell, Hint::new("search","").arg("query","board.update; type:Footprint").arg("detail",true));
+    assert_eq!(read, json!({"query":"board.update; type:Footprint","detail":true}));
+}
+
+#[test]
 fn printed_calls_read_back_as_the_same_call() {
     let tricky = ["/VPP{slash}MCLR", "-12V", "a b, c: d", "05", "true", "U1.8", "\"quoted\"", "it's"];
     for name in tricky {
@@ -598,9 +627,11 @@ fn a_change_picture_is_at_most_1000_pixels_on_its_long_side() {
     let footprint = engine.design().pcb().footprints[0].uuid.to_string();
     let edit = json!({ "calls": [{ "command": "item.move", "args": { "ids": [footprint], "dx": 3_000_000 } }] });
     call(Some(&mut engine), &mut views, &docs, "edit", edit, Syntax::Mcp).unwrap();
-    let reply = call(Some(&mut engine), &mut views, &docs, "render", json!({ "changes": true }), Syntax::Mcp).unwrap();
-    let ((width, height), _) = decode_rgba(&reply.images[0]);
-    assert_eq!(width.max(height), 1000, "{width}x{height}");
+    for (args, expected) in [(json!({"changes":true}), 800), (json!({"changes":true,"size":480}), 480), (json!({"changes":true,"size":1600}), 1000)] {
+        let reply = call(Some(&mut engine), &mut views, &docs, "render", args, Syntax::Mcp).unwrap();
+        let ((width, height), _) = decode_rgba(&reply.images[0]);
+        assert_eq!(width.max(height), expected, "{width}x{height}");
+    }
     let _ = std::fs::remove_dir_all(project.parent().unwrap());
 }
 
@@ -775,7 +806,7 @@ fn search_by_a_kelvin_name_returns_its_typed_block() {
     let block = ask("kelvin.find");
     let about = block["results"][0]["about"].as_str().unwrap_or_default();
     assert!(about.contains("function find(") && about.contains("\"pin\""), "{block}");
-    assert!(about.len() <= 1200, "{}", about.len());
+    assert!(about.ends_with("fields?: Row[] };"), "{block}");
     let members = ask("kelvin.lib.");
     let names: Vec<&str> = members["results"].as_array().unwrap().iter().filter_map(|row| row["name"].as_str()).collect();
     assert!(names.contains(&"kelvin.lib.find") && names.contains(&"kelvin.lib.pick"), "{members}");
@@ -911,6 +942,11 @@ fn replies_stay_within_their_budget_on_the_corpus_calls() {
             over.push(format!("{project} {verb}: {} bytes", reply.text.len()));
         }
     }
+    for engine in engines.into_values() {
+        let dir = engine.design().dir.clone();
+        drop(engine);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
     assert!(over.is_empty(), "over budget:\n{}", over.join("\n"));
 }
 
@@ -936,4 +972,19 @@ fn a_picture_by_finding_id_draws_its_box() {
     assert!(ignored.contains("finding"), "a view that cannot draw a finding refuses it: {ignored}");
     let refused = call(Some(&mut engine), &mut views, &docs, "render", json!({ "finding": "F-zzzz" }), Syntax::Mcp).unwrap_err();
     assert!(refused.contains("finding"), "{refused}");
+}
+
+#[test]
+fn nested_query_pages_preserve_whole_rows_and_the_last_page() {
+    let nested = json!({"units":["nm"], "groups":[{"name":"top", "nets":["a","b","c"]}]});
+    let (last, more) = super::trimmed(nested, 2, 1);
+    assert!(!more);
+    assert_eq!(last, json!({"units":["nm"], "groups":[{"name":"top", "nets":{"showing":"1 of 3","from":2,"items":["c"]}}]}));
+    let rows = json!({"group": {"box":[0,0,4,6], "pins": [{"at":[1,2]},{"at":[3,4]},{"at":[5,6]}], "unit":"nm"}});
+    let (first, more) = super::trimmed(rows.clone(), 0, 1);
+    assert!(more);
+    assert_eq!(first["group"]["pins"]["items"], json!([{"at":[1,2]}]));
+    let (last, more) = super::trimmed(rows, 2, 1);
+    assert!(!more);
+    assert_eq!(last["group"], json!({"box":[0,0,4,6], "pins":{"showing":"1 of 3","from":2,"items":[{"at":[5,6]}]}, "unit":"nm"}));
 }

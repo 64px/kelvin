@@ -32,7 +32,7 @@ pub(super) const ALIGN: CommandDef = CommandDef {
     description: "Moves board items so that an edge or the centre of their boxes lines up, as KiCad's Align does in a \
                   view that is not mirrored. A pad stands for its footprint, with the pad's box, unless the session allows free pads: then the pad moves alone; a footprint's box \
                   leaves out its texts. The line is that of a locked item when there is one, else that of the item \
-                  whose box holds the cursor, else the leftmost left, the rightmost right, the highest top, the \
+                  whose box holds the `cursor` point, else the leftmost left, the rightmost right, the highest top, the \
                   lowest bottom or the smallest centre. Locked items stay.",
     args: &[
         ArgDef::new("ids", ArgKind::Ids, "The top-level board items and pads to align.").required(),
@@ -44,7 +44,7 @@ pub(super) const ALIGN: CommandDef = CommandDef {
         )
         .required()
         .values(EDGES),
-        ArgDef::new("cursor", ArgKind::Point, "KiCad's cursor, [x, y] in nanometres: the item whose box holds it gives the line."),
+        ArgDef::new("cursor", ArgKind::Point, "A point [x, y] in nanometres that picks the reference item: the first item whose bounding rectangle contains it sets the line (among locked items when any is locked). Omit, or give a point outside all of them, to use the outermost item in the edge direction (center_x, center_y: the smallest centre)."),
     ],
     kicad_actions: &[
         "pcbnew.AlignAndDistribute.alignLeft",

@@ -34,14 +34,14 @@ pub(super) const SYMBOL_FIELDS_TABLE: QueryDef = QueryDef {
         ArgDef::new("scope", ArgKind::Text, "The symbols that the table lists: all sheets, the sheet, or the sheet and those below it.")
             .values(&["all", "sheet", "sheet_down"])
             .default("\"all\""),
-        ArgDef::new("document", ArgKind::Text, "The sheet of the sheet scopes: its document."),
-        ArgDef::new("page", ArgKind::Text, "The sheet of the sheet scopes: its page number, when several sheets use the document."),
+        ArgDef::new("document", ArgKind::Text, "Schematic document of the sheet for the scopes sheet and sheet_down, which require it. Omitted: allowed only with scope all."),
+        ArgDef::new("page", ArgKind::Text, "Page number of that sheet, when several sheets use the document's file. Omitted: the first sheet path."),
         ArgDef::new(
             "preset",
             ArgKind::Json,
-            "A preset in the project file's shape: name, fields_ordered, sort_field, sort_asc, filter_string, group_symbols, exclude_dnp, include_excluded_from_bom.",
+            "View preset in the project file's shape: name, fields_ordered ({name, label, show, group_by} objects), sort_field, sort_asc, filter_string, group_symbols, exclude_dnp, and include_excluded_from_bom (false when left out), e.g. {\"name\":\"by value\",\"fields_ordered\":[{\"name\":\"Reference\",\"label\":\"Refs\",\"show\":true,\"group_by\":false},{\"name\":\"Value\",\"label\":\"Value\",\"show\":true,\"group_by\":true}],\"sort_field\":\"Value\",\"sort_asc\":true,\"filter_string\":\"\",\"group_symbols\":true,\"exclude_dnp\":false}. Omitted: the project's schematic.bom_settings, else Default Editing.",
         ),
-        ArgDef::new("format", ArgKind::Json, "A BOM format preset in the project file's shape (field_delimiter, string_delimiter, ref_delimiter, ref_range_delimiter, keep_tabs, keep_line_breaks): the answer then holds `export`, the text that the Export tab of the dialog writes."),
+        ArgDef::new("format", ArgKind::Json, "BOM format preset, all keys required: name, field_delimiter, string_delimiter, ref_delimiter, ref_range_delimiter, keep_tabs, keep_line_breaks, e.g. {\"name\":\"CSV\",\"field_delimiter\":\",\",\"string_delimiter\":\"\\\"\",\"ref_delimiter\":\",\",\"ref_range_delimiter\":\"\",\"keep_tabs\":false,\"keep_line_breaks\":false}; the answer then holds `export`, the table as BOM file text. Omitted: no export."),
         ArgDef::new("resolve", ArgKind::Bool, "Show the text with its variables resolved, as the cell tooltip does.").default("false"),
     ],
     run: symbol_fields_table,

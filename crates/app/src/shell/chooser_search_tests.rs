@@ -176,19 +176,25 @@ fn the_choosers_put_the_exact_and_the_whole_word_match_first_and_the_basic_part_
 }
 
 #[test]
-fn a_shrunk_chooser_shows_fewer_rows_and_keeps_the_cursor_row_visible() {
-    assert_eq!(super::chooser::shown_rows(610.0, true, 0), 9);
-    assert_eq!(super::chooser::shown_rows(386.0, true, 0), 9);
-    assert_eq!(super::chooser::shown_rows(200.0, true, 0), 3);
-    assert_eq!(super::chooser::shown_rows(200.0, true, 2), 1);
-    assert_eq!(super::chooser::shown_rows(90.0, true, 0), 1);
-    assert_eq!(super::chooser::shown_rows(610.0, false, 0), 9);
-    for len in [1usize, 9, 50] {
-        for cursor in 0..len {
-            for shown in [1usize, 2, 3, 9] {
-                let first = super::chooser::window_first(cursor, len, shown);
-                assert!(first <= cursor && cursor < first + shown, "len {len} cursor {cursor} shown {shown}: window starts {first}");
-            }
-        }
+fn the_footprint_library_scrolls_past_the_first_page_then_follows_the_next_arrow_key() {
+    use super::layout_tests::{open_pic, rect_of};
+    let mut rt = open_pic(960.0, 640.0);
+    rt.update(|s: &mut State, _| super::chooser::open_footprints(s));
+    rt.frame(0.1);
+    let [x, y, _, _] = rect_of(&rt, "chooser-row-0");
+    rt.wheel(x + 24.0, y + 12.0, -420.0);
+    rt.frame(0.2);
+    let bottom = rect_of(&rt, "chooser")[1] + rect_of(&rt, "chooser")[3];
+    let visible = |rt: &rune::Runtime<State>, index| {
+        let key = format!("chooser-row-{index}");
+        rt.elements().iter().any(|e| e.key.as_ref() == Some(&key) && e.rect[1] >= y - 1.0 && e.rect[1] + e.rect[3] <= bottom)
+    };
+    assert!(visible(&rt, 16), "the wheel should reach later libraries");
+    assert!(!visible(&rt, 0));
+    for i in 1..19 {
+        rt.key(KeyEvent { key: Key::Down, mods: Mods::default() });
+        rt.frame(1.0 / 60.0);
+        assert_eq!(rt.state.chooser.as_ref().unwrap().cursor, i);
+        assert!(visible(&rt, i), "library {i} must be visible when highlighted, top {y}, row {:?}", rt.elements().iter().find(|e| e.key.as_ref() == Some(&format!("chooser-row-{i}"))).map(|e| e.rect));
     }
 }

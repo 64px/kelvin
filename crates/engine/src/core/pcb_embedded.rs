@@ -23,9 +23,9 @@ pub const SET_EMBEDDED_FILES: CommandDef = CommandDef {
                   filled in) and then adds the files to the embedded files of the board, or with replace makes them the embedded \
                   files of the board. A file that does not pass leaves the board as it was. Replacing clears the flag that embeds fonts.",
     args: &[
-        ArgDef::new("files", ArgKind::Json, "The files: objects with name, type (datasheet, font, model, worksheet, other), data (base64 of zstd) and data_hash.")
+        ArgDef::new("files", ArgKind::Json, "A list of {\"name\",\"type\",\"data\",\"data_hash\"}: name is the file name; type is datasheet, font, model, worksheet or other (other when omitted or unknown); data is base64 of the zstd-compressed bytes; data_hash may be omitted and is then computed, otherwise it must match. Example: [{\"name\":\"sheet.kicad_wks\",\"type\":\"worksheet\",\"data\":\"KLUv/SA...\",\"data_hash\":\"\"}] (data abbreviated).")
             .required(),
-        ArgDef::new("replace", ArgKind::Bool, "Make the files the embedded files of the board instead of adding them."),
+        ArgDef::new("replace", ArgKind::Bool, "True makes these the only embedded files of the board (an empty files list removes all). Omit or false to add to the present files."),
     ],
     kicad_actions: &[],
     run: set_embedded_files,

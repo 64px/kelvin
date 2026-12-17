@@ -15,6 +15,8 @@ use crate::pcb::drc::report::Violation;
 use crate::pcb::layer::{Lset, F_CU};
 use crate::pcb::net_settings::NetSettings;
 use crate::pcb::track::{BoardTrack, Via};
+use crate::pcb::zone_fill::{fill_board_zones_with_progress, fill_board_zones_without_teardrops_with_progress};
+use crate::progress_reporter::ProgressReporter;
 use crate::project::project_file::ProjectFile;
 
 use super::checks::{Examined, Rules};
@@ -122,14 +124,11 @@ fn default_size(design: &BoardDesignSettings, class: (i32, i32), predefined: &[(
 }
 
 fn refill(board: &mut Board, setting: &Setting) -> Vec<Kiid> {
-    if setting.teardrops {
-        crate::pcb::zone_fill::fill_board_zones(board, setting.path).refused
-    } else {
-        crate::pcb::zone_fill::fill_board_zones_without_teardrops(board, setting.path).refused
-    }
+    let fill = if setting.teardrops { fill_board_zones_with_progress } else { fill_board_zones_without_teardrops_with_progress };
+    fill(board, setting.path, setting.project, &ProgressReporter::new(1), setting.rules, setting.rules_file).refused
 }
 
-fn violations(board: &Board, setting: &Setting) -> Vec<Violation> {
+pub(crate) fn violations(board: &Board, setting: &Setting) -> Vec<Violation> {
     let mut checked = board.clone();
     crate::pcb::text_vars::set_project(&mut checked, setting.path);
     checked.synchronize_properties();
@@ -151,7 +150,7 @@ fn key(violation: &Violation) -> (DrcCode, Vec<Kiid>) {
     (violation.code, items)
 }
 
-fn caused<'a>(before: &[Violation], after: &'a [Violation], added: &HashSet<Kiid>) -> Vec<&'a Violation> {
+pub(crate) fn caused<'a>(before: &[Violation], after: &'a [Violation], added: &HashSet<Kiid>) -> Vec<&'a Violation> {
     let involves = |violation: &Violation| violation.items.iter().any(|item| added.contains(item));
     let mut allowed: BTreeMap<DrcCode, usize> = BTreeMap::new();
     let mut known: BTreeMap<(DrcCode, Vec<Kiid>), usize> = BTreeMap::new();

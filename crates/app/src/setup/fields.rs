@@ -255,15 +255,38 @@ pub fn ratio(value: &Ratio, field: &str) -> Result<f64, (String, String)> {
     value.get().map_err(|message| (field.to_owned(), message))
 }
 
+fn spoken(key: &str) -> String {
+    let mut words = String::with_capacity(key.len() + 4);
+    let mut chars = key.chars();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '_' | '-' => words.push(' '),
+            '.' => words.push_str(", "),
+            '[' => {
+                let inside: String = chars.by_ref().take_while(|&ch| ch != ']').collect();
+                words.push(' ');
+                match inside.parse::<usize>() {
+                    Ok(index) => words.push_str(&(index + 1).to_string()),
+                    Err(_) => words.push_str(&inside),
+                }
+            }
+            ch => words.push(ch),
+        }
+    }
+    let words = words.trim();
+    let mut letters = words.chars();
+    letters.next().map_or_else(String::new, |first| first.to_uppercase().chain(letters).collect())
+}
+
 pub fn input(k: &Kit, edit: &TextEdit, key: String, invalid: bool, width: f32, on_edit: impl for<'a> Fn(&'a mut State) -> &'a mut TextEdit + 'static) -> El {
-    TextInput::new(edit).width(Some(width)).invalid(invalid).label(key.clone()).on_edit(on_edit).build(k).key(key)
+    TextInput::new(edit).width(Some(width)).invalid(invalid).label(spoken(&key)).on_edit(on_edit).build(k).key(key)
 }
 
 pub fn unit_input(k: &Kit, edit: &TextEdit, key: String, invalid: bool, width: f32, unit: &'static str, on_edit: impl for<'a> Fn(&'a mut State) -> &'a mut TextEdit + 'static) -> El {
     TextInput::new(edit)
         .width(Some(width))
         .invalid(invalid)
-        .label(key.clone())
+        .label(format!("{}, {unit}", spoken(&key)))
         .text_style(ty::FIGURE)
         .trailing(text(unit).font(ty::LABEL).color(k.c.text_muted))
         .on_edit(on_edit)
@@ -292,6 +315,13 @@ pub fn labelled_at(c: &Colors, label: &str, width: f32, field: El, units: Option
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_field_key_is_spoken_as_words_and_not_as_the_machine_key() {
+        assert_eq!(spoken("dash_ratio"), "Dash ratio");
+        assert_eq!(spoken("tuning-3-via-delay"), "Tuning 3 via delay");
+        assert_eq!(spoken("assignments[0].conditions[1].primary"), "Assignments 1, conditions 2, primary");
+    }
 
     #[test]
     fn a_length_that_is_not_a_length_is_an_error_not_zero() {

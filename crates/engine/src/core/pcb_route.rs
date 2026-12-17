@@ -37,11 +37,11 @@ pub(super) const ROUTE: CommandDef = CommandDef {
                   may move other tracks and vias. Without a width, the width is the start track's width, or the width \
                   of the narrowest track at the start via or pad, when the project's automatic track width is on (the \
                   default); else the track width of the net class. A route that does not reach `to` is refused with \
-                  the point where it stops in mm, the item that blocks it by name, and what to try next.",
+                  the point where it stops in mm, the item that blocks it by name, and what to try next. Example: {\"from\":\"R4:1\",\"to\":\"U7:3\"}.",
     args: &[
-        ArgDef::new("from", ArgKind::Anchor, "The start: a pad name such as R4.1, or [x, y] in nanometres on a pad, via or track.").required(),
-        ArgDef::new("to", ArgKind::Anchor, "The end: a pad name such as U7.3, or [x, y] in nanometres on a pad, via or track.").required(),
-        ArgDef::new("net", ArgKind::Text, "A net name: only an item of this net starts the route."),
+        ArgDef::new("from", ArgKind::Anchor, "The start, on a pad, via or track: a pad as REF:PIN such as \"R4:1\", or [x, y] in nanometres.").required(),
+        ArgDef::new("to", ArgKind::Anchor, "The end, on an item of the same net: a pad as REF:PIN such as \"U7:3\", or [x, y] in nanometres.").required(),
+        ArgDef::new("net", ArgKind::Text, "A net name such as GND: only an item of this net starts the route. Omit to accept an item of any net at `from`; the route takes that item's net."),
         ArgDef::new(
             "layer",
             ArgKind::Text,
@@ -49,8 +49,8 @@ pub(super) const ROUTE: CommandDef = CommandDef {
              start item's first layer.",
         )
         .default("\"F.Cu\""),
-        ArgDef::new("width", ArgKind::Integer, "The track width in nanometres; without it, the width that KiCad's router takes."),
-        ArgDef::new("mode", ArgKind::Text, "The router mode.")
+        ArgDef::new("width", ArgKind::Integer, "The track width in nanometres, positive, such as 250000. Omit to let the router choose it (start item width, else net class width)."),
+        ArgDef::new("mode", ArgKind::Text, "How obstacles are handled: walkaround goes around them, shove may move other tracks and vias, mark_obstacles keeps the path and marks collisions.")
             .default("\"walkaround\"")
             .values(&["walkaround", "shove", "mark_obstacles"]),
     ],
@@ -91,7 +91,7 @@ pub(super) fn mode(name: &str) -> PnsMode {
 pub(super) fn net(board: &Board, name: Option<&str>) -> Result<NetHandle, CommandError> {
     match name {
         Some(name) => {
-            let code = board.find_net_by_name(name).ok_or_else(|| CommandError::argument("net", format!("the board has no net {name:?}")))?;
+            let code = board.find_net_by_name(name).ok_or_else(|| super::pcb_net_query::missing_net(board, "net", name))?;
             Ok(net_handle(code))
         }
         None => Ok(NetHandle::NULL),
@@ -127,11 +127,12 @@ pub(super) const REUSING_COMMANDS: &[&str] = &["board.route", "board.autoroute_s
 pub(super) fn command_tool(commit: &mut Commit) -> Result<RouterTool, CommandError> {
     match commit.take_route_tool() {
         Some(mut tool) => {
-            let project = commit.project();
+            let staged = commit.staged_project();
+            let project = staged.as_deref();
             tool.reset_session(default_sizes(project), LayerPairSettings::from_project(project.map(|p| &p.file)), RouterTool::command_settings());
             Ok(tool)
         }
-        None => router_tool(commit.design(), commit.project(), None, None),
+        None => router_tool(commit.design(), commit.staged_project().as_deref(), None, None),
     }
 }
 
@@ -146,6 +147,7 @@ pub(super) fn finish_command(commit: &mut Commit, mut tool: RouterTool, changes:
 
 #[derive(Clone)]
 pub(super) struct RouterInputs {
+    pub(super) rebuild_teardrops: bool,
     project_file: Option<ProjectFile>,
     auto_track_width: bool,
     rules: Option<RulesText>,
@@ -157,7 +159,8 @@ pub(super) struct RouterInputs {
 
 impl PartialEq for RouterInputs {
     fn eq(&self, other: &RouterInputs) -> bool {
-        self.project_file == other.project_file
+        self.rebuild_teardrops == other.rebuild_teardrops
+            && self.project_file == other.project_file
             && self.auto_track_width == other.auto_track_width
             && self.rules.as_ref().map(RulesText::stamp) == other.rules.as_ref().map(RulesText::stamp)
             && self.board_file == other.board_file
@@ -169,6 +172,7 @@ impl PartialEq for RouterInputs {
 impl RouterInputs {
     pub(super) fn of(design: &Design, project: Option<&Project>, size_choice: Option<SizeChoice>, layer_pairs: Option<LayerPairSettings>) -> RouterInputs {
         RouterInputs {
+            rebuild_teardrops: !design.keep_nets_on_commit,
             project_file: project.map(|p| p.file.clone()),
             auto_track_width: auto_track_width(project),
             rules: Some(design.rules_source().to_owned()),
@@ -266,7 +270,7 @@ fn route(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
 
     let mut tool = command_tool(commit)?;
     if let Err(failure) = request.run(&mut tool) {
-        return Err(pcb_route_why::route(commit.design(), commit.project(), &mut tool, &request, failure));
+        return Err(pcb_route_why::route(commit.design(), commit.staged_project().as_deref(), &mut tool, &request, failure));
     }
     let changes = tool.take_changes();
     let (length, vias) = added_copper(&changes);

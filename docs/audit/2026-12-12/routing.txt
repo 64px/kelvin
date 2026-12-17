@@ -1,0 +1,18 @@
+Cursor through 15.1 to 18 mm, saved endpoint 15.1 mm
+Cursor through 16 to 18 mm, saved endpoint 16 mm
+Cursor through 17 to 18 mm, saved endpoint 17 mm
+Cursor through 17.4 to 18 mm, saved endpoint 17.4 mm
+Cursor through 17.5 to 18 mm, saved endpoint 17.5 mm
+Cursor through 17.6 to 18 mm, saved endpoint 15 mm
+walkaround [2] saved X at Y 18, 20, 22 mm [20.0, 22.0, 20.0]
+walkaround [2, 3] saved X at Y 18, 20, 22 mm [20.0, 22.0, 20.0]
+walkaround [3, 2] saved X at Y 18, 20, 22 mm [20.0, 20.0, 20.0]
+shove [2] saved X at Y 18, 20, 22 mm [20.0, 22.0, 20.0]
+shove [2, 3] saved X at Y 18, 20, 22 mm [20.0, 22.0, 20.0]
+shove [3, 2] saved X at Y 18, 20, 22 mm [20.0, 20.0, 20.0]
+mark_obstacles [2] saved X at Y 18, 20, 22 mm [20.0, 22.0, 20.0]
+mark_obstacles [2, 3] saved X at Y 18, 20, 22 mm [20.0, 22.0, 20.0]
+mark_obstacles [3, 2] saved X at Y 18, 20, 22 mm [20.0, 20.0, 20.0]
+direct DRC errors 0 warnings 3 pins checked 1 decoupling findings 0 review warnings 0 advisories 0
+detour DRC errors 0 warnings 3 pins checked 1 decoupling findings 0 review warnings 0 advisories 0
+far DRC errors 0 warnings 3 pins checked 1 decoupling findings 1 review warnings 1 advisories 0

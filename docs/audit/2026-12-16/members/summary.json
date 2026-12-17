@@ -1,0 +1,78 @@
+{
+ "index": {
+  "functions": 212,
+  "classes": 218,
+  "methods": 3383,
+  "members_after_inheritance": 10178,
+  "inherited_lookups": 7132
+ },
+ "ast": {
+  "modules": 96,
+  "function_nodes": 4691,
+  "index_rows_without_node": [],
+  "lineage_agrees": 210
+ },
+ "categories": {
+  "unsupported": 193,
+  "file_effects": 32,
+  "state_mutation": 881,
+  "adapter": 954,
+  "accessor": 1354,
+  "pure_helper": 181
+ },
+ "concrete_items": {
+  "all_three": 147,
+  "two": 279,
+  "one": 986,
+  "none": 2183
+ },
+ "classes": {
+  "shadowed_implementations": 0,
+  "inherited_always_raising": 75
+ },
+ "gaps": {
+  "rows": 68,
+  "nie_sites_without_row": [],
+  "rows_without_definition": [],
+  "rows_whose_definition_no_longer_raises": []
+ },
+ "recommendation_use": {
+  "S-IPC-02": 3045,
+  "S-PY-12": 2786,
+  "S-PY-11": 2557,
+  "M-PY-04": 916,
+  "S-IPC-09": 267,
+  "M-PY-10": 258,
+  "M-PY-06": 211,
+  "M-PY-08": 205,
+  "K-IPC-04": 193,
+  "M-PY-05": 147,
+  "M-PY-13": 111,
+  "S-PY-10": 35,
+  "S-PY-08": 29,
+  "S-PY-03": 9,
+  "S-PY-05": 6,
+  "S-PY-04": 5,
+  "M-PY-01": 1,
+  "M-PY-03": 1,
+  "M-PY-02": 1,
+  "M-PY-07": 1,
+  "M-PY-09": 1
+ },
+ "index_effects_column": {
+  "present": true,
+  "files_agree": 3588,
+  "raises_tagged": 190,
+  "raises_tagged_and_unsupported": 187,
+  "files_differ": 7,
+  "file_disagreements": [
+   "PLACE_FILE_EXPORTER.GenPositionData:files,kelvin/state_mutation",
+   "PLACE_FILE_EXPORTER.GenReportData:files,kelvin/adapter",
+   "PLOT_CONTROLLER.OpenPlotfile:kelvin,plot/file_effects",
+   "PLOT_CONTROLLER.PlotLayer:kelvin,plot/file_effects",
+   "PLOT_CONTROLLER.PlotLayers:kelvin,plot/file_effects",
+   "UTILS_STEP_MODEL.SaveSTEP:files,kelvin/adapter",
+   "pcbnew.ExportFootprintsToLibrary:files,kelvin/pure_helper"
+  ]
+ }
+}

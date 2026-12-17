@@ -1,0 +1,30 @@
+{
+ "capabilities": {
+  "tools": {}
+ },
+ "instructions": "do {path,code} opens a design. For settings alone use do {path,setup:{title_block:{revision:\"B\"}},save:true}. Add job.run exports to a save via plan. Batch reads and edits in JS. Return data. Throws roll back edits. Only persisted:true means saved. Fix refusals in place. Never discard to retry. Add look:\"R1\" for a picture with an edit.\nReview: return kelvin.inspect({refill:true}). Nets: return kelvin.connections({ref:\"U1\"}).\nFab check: return kelvin.fab.check({folder:'fab',compact:true}). With a shell: kelvin sim netlist circuit.cir --signal 'V(out)' --brief\nParts: return kelvin.find({ref:\"R*\"}). Move: kelvin.apply(\"item.move\",{ids:[\"R1\"],dx:mm(1)}). Board commands use nm, find and measure use mm.\nSearch by task. kelvin.build with finish:true places, routes and tidies. Test layouts with kelvin.tryLabels. Use kelvin.lib.create with picture:true for parts.\nInitial level: project.",
+ "instructions_bytes": 890,
+ "tools_list_bytes": 3791,
+ "tools": {
+  "open": {
+   "bytes": 448,
+   "description": 30,
+   "schema": 296
+  },
+  "do": {
+   "bytes": 1757,
+   "description": 219,
+   "schema": 1477
+  },
+  "render": {
+   "bytes": 1153,
+   "description": 59,
+   "schema": 990
+  },
+  "search": {
+   "bytes": 418,
+   "description": 76,
+   "schema": 172
+  }
+ }
+}

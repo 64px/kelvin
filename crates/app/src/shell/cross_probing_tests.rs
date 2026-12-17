@@ -25,7 +25,7 @@ fn assert_board_centered(s: &State) {
     let (lo, hi) = s.selection_bounds_in(View::Board).unwrap();
     let canvas = &s.canvases[BOARD];
     let [w, h] = canvas.viewport();
-    let at = canvas.world_at([w / 2.0, h / 2.0 + 21.0]);
+    let at = canvas.world_at([w / 2.0, (h - 46.0) / 2.0]);
     for (axis, middle) in [(0, (lo.x + hi.x) as f64 / 2.0), (1, (lo.y + hi.y) as f64 / 2.0)] {
         let offset = (at[axis] - middle).abs() * canvas.points_per_nm;
         assert!(offset <= 1.0, "axis {axis}: footprint centre is {offset} pt from the visible centre");
@@ -115,4 +115,45 @@ fn a_chord_for_a_half_that_does_not_exist_does_nothing_quietly() {
     s.run(Action::SplitView);
     s.run(Action::SwapSplitSides);
     assert_eq!((s.split.left, s.split.right), (View::Board, View::Schematic));
+}
+
+#[test]
+fn an_unlinked_split_leaves_the_other_half_where_it_was_until_it_is_linked_again() {
+    let mut s = project();
+    s.set_view(View::Schematic);
+    split::toggle(&mut s);
+    split::toggle_link(&mut s);
+    assert!(!s.split.linked);
+    let id = s.doc.components.iter().find(|c| c.reference == "U3").unwrap().symbols[0].id;
+    s.set_selection([id].into());
+    s.probe_other = true;
+    s.canvases[BOARD].center = [123.0, 456.0];
+    let zoom = s.canvases[BOARD].points_per_nm;
+    assert!(!split::follow(&mut s));
+    assert!(!s.probe_other, "the request is spent, not saved for later");
+    assert_eq!((s.canvases[BOARD].center, s.canvases[BOARD].points_per_nm), ([123.0, 456.0], zoom));
+    assert!(!s.cross_flash_running());
+    split::toggle_link(&mut s);
+    assert!(s.split.linked);
+    assert_ne!(s.canvases[BOARD].center, [123.0, 456.0], "linking again brings the board to the selection");
+}
+
+#[test]
+fn a_symbol_without_a_footprint_leaves_the_board_in_place_and_names_the_gap() {
+    let mut s = project();
+    s.set_view(View::Schematic);
+    split::toggle(&mut s);
+    let part = s.doc.components.iter_mut().find(|c| c.reference == "U3").unwrap();
+    part.footprint_id = None;
+    let symbol = part.symbols[0].id;
+    s.set_selection([symbol].into());
+    s.probe_other = true;
+    s.canvases[BOARD].center = [123.0, 456.0];
+    assert!(split::follow(&mut s));
+    assert_eq!(s.canvases[BOARD].center, [123.0, 456.0]);
+    assert_eq!(s.split.missing, Some((View::Board, symbol)));
+    s.set_selection(Default::default());
+    s.probe_other = true;
+    assert!(split::follow(&mut s));
+    assert_eq!(s.split.missing, None, "a selection with no part in it names no gap");
 }

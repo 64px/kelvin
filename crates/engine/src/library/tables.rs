@@ -89,7 +89,8 @@ pub fn merged_rows(kind: LibraryKind, files: &TableFiles, environment: &Environm
 }
 
 pub fn configured_rows(kind: LibraryKind, settings_dir: Option<&Path>, project_dir: Option<&Path>, environment: &Environment) -> Vec<LibraryRow> {
-    merged_rows(kind, &TableFiles::find(kind, settings_dir, None, project_dir), environment).0
+    let stock = crate::project::env_vars::stock_data_dir();
+    merged_rows(kind, &TableFiles::find(kind, settings_dir, stock.as_deref(), project_dir), environment).0
 }
 
 #[allow(clippy::too_many_arguments)]

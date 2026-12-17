@@ -1,0 +1,44 @@
+{
+ "first_nets": [
+  "/VPP{slash}MCLR",
+  "Net-(R8-Pad1)"
+ ],
+ "first": {
+  "exit": 0,
+  "routed": 5,
+  "failed": []
+ },
+ "rest": {
+  "exit": 0,
+  "routed": 80,
+  "failed": [
+   {
+    "net": "/DATA-RB7",
+    "kind": "plane_split"
+   }
+  ]
+ },
+ "kicad": {
+  "drc": {
+   "error": 0,
+   "warning": 0
+  },
+  "drc_rules": [],
+  "unconnected": 1,
+  "parity": 0,
+  "erc": {
+   "error": 0,
+   "warning": 0
+  },
+  "erc_rules": []
+ },
+ "detail": {
+  "rules": {},
+  "unconnected": [
+   [
+    "Track [/DATA-RB7] on top_layer, length 4.5000 mm",
+    "Track [/DATA-RB7] on top_layer, length 7.2125 mm"
+   ]
+  ]
+ }
+}

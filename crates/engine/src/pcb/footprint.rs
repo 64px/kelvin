@@ -1,5 +1,8 @@
 // Port of KiCad 10.0.8 pcbnew/footprint.cpp, common/lib_id.cpp and the footprint parts of pcbnew/pcb_io/kicad_sexpr.
 
+mod model;
+pub use model::Model3d;
+
 use std::collections::{BTreeSet, HashSet};
 
 use crate::geom::V2;
@@ -57,16 +60,6 @@ impl LibId {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct Model3d {
-    pub filename: String,
-    pub offset: [f64; 3],
-    pub scale: [f64; 3],
-    pub rotation: [f64; 3],
-    pub opacity: f64,
-    pub show: bool,
-}
-
-#[derive(Debug, Clone, PartialEq)]
 pub struct UnitInfo {
     pub name: String,
     pub pins: Vec<String>,
@@ -92,6 +85,7 @@ pub struct Footprint {
     pub lib_description: String,
     pub keywords: String,
     pub fields: Vec<Field>,
+    pub generated_field_ids: Vec<(Kiid, Kiid)>,
     pub filters: String,
     pub path: String,
     pub sheetname: String,
@@ -143,6 +137,7 @@ impl Footprint {
             orient: ANGLE_0,
             lib_description: String::new(),
             keywords: String::new(),
+            generated_field_ids: Vec::new(),
             fields: vec![
                 field(FieldId::Reference, F_SILKS, true),
                 field(FieldId::Value, F_FAB, true),
@@ -247,52 +242,6 @@ impl Default for Footprint {
 }
 
 impl Parser<'_> {
-    fn parse_3d_model(&mut self) -> Result<Model3d> {
-        self.lx.need_symbol_or_number()?;
-        let mut model = Model3d {
-            filename: self.text(),
-            offset: [0.0; 3],
-            scale: [1.0; 3],
-            rotation: [0.0; 3],
-            opacity: 1.0,
-            show: true,
-        };
-        let xyz = |p: &mut Parser| -> Result<[f64; 3]> {
-            p.need_left()?;
-            p.next()?;
-            if !p.is("xyz") {
-                return Err(p.lx.expecting("xyz"));
-            }
-            let v = [p.parse_double("x value")?, p.parse_double("y value")?, p.parse_double("z value")?];
-            p.need_right()?;
-            p.need_right()?;
-            Ok(v)
-        };
-        while self.next()? != Tok::Right {
-            if self.lx.cur_tok() == Tok::Left {
-                self.next()?;
-            }
-            let token = self.keyword();
-            match token.as_str() {
-                "at" => {
-                    let v = xyz(self)?;
-                    let inch = 25.4f32 as f64;
-                    model.offset = [v[0] * inch, v[1] * inch, v[2] * inch];
-                }
-                "hide" => model.show = !self.parse_maybe_absent_bool(true)?,
-                "opacity" => {
-                    model.opacity = self.parse_double("opacity value")?;
-                    self.need_right()?;
-                }
-                "offset" => model.offset = xyz(self)?,
-                "scale" => model.scale = xyz(self)?,
-                "rotate" => model.rotation = xyz(self)?,
-                _ => return Err(self.lx.expecting("at, hide, opacity, offset, scale, or rotate")),
-            }
-        }
-        Ok(model)
-    }
-
     fn parse_local_margin(&mut self, what: &str) -> Result<Option<i32>> {
         let value = self.parse_board_units(what)?;
         self.need_right()?;
@@ -301,6 +250,8 @@ impl Parser<'_> {
 
     pub fn parse_footprint_body(&mut self, initial_comments: Vec<String>) -> Result<Footprint> {
         let mut fp = Footprint::new();
+        let defaults = [FieldId::Reference, FieldId::Value, FieldId::Datasheet, FieldId::Description]
+            .map(|id| (id, fp.field(id).text.uuid));
         fp.initial_comments = initial_comments;
         let mut attributes = 0;
         let tok = self.next()?;
@@ -483,6 +434,10 @@ impl Parser<'_> {
                             fp.fields[index] = Field { text: field.text, id: field.id, ordinal, name: String::new() };
                         }
                         FpText::Field(field) => fp.fields.push(field),
+                        FpText::Hidden(field, source) => {
+                            fp.generated_field_ids.push((field.text.uuid, source));
+                            fp.fields.push(field);
+                        }
                         FpText::Text(text) => fp.drawings.push(Drawing::Text(Box::new(text))),
                     }
                 }
@@ -579,6 +534,11 @@ impl Parser<'_> {
         fp.fpid = fpid;
         fp.drawings.shrink_to_fit();
         fp.pads.shrink_to_fit();
+        for (id, uuid) in defaults {
+            if fp.field(id).text.uuid == uuid {
+                fp.generated_field_ids.push((uuid, Kiid::NIL));
+            }
+        }
         fp.fields.shrink_to_fit();
         Ok(fp)
     }
@@ -1027,21 +987,7 @@ impl Out<'_> {
             self.format_embedded_files(files.into_iter(), !for_board);
         }
         for model in &fp.models {
-            if model.filename.is_empty() {
-                continue;
-            }
-            self.print(&format!("(model {}", quote(&model.filename)));
-            if !model.show {
-                self.format_bool("hide", true);
-            }
-            if model.opacity != 1.0 {
-                self.print(&format!("(opacity {:.4})", model.opacity));
-            }
-            let triple = |v: &[f64; 3]| format!("{} {} {}", format_double2str(v[0]), format_double2str(v[1]), format_double2str(v[2]));
-            self.print(&format!("(offset (xyz {}))", triple(&model.offset)));
-            self.print(&format!("(scale (xyz {}))", triple(&model.scale)));
-            self.print(&format!("(rotate (xyz {}))", triple(&model.rotation)));
-            self.print(")");
+            self.format_3d_model(model);
         }
         self.print(")");
     }

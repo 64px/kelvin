@@ -1,12 +1,33 @@
 # Kelvin design bar
 
-This file is the standard that every change to the interface must meet. The look and the motion tokens are in the section "Experience design" of `docs/plans/2026-11-16-agent-native-eda.md`. This file adds the rules of behaviour and the gate that enforces them.
+This is the current standard for Kelvin's interface. The editor decisions of 14 December 2026 take precedence over earlier pictures, motion examples and phase schedules. Section 8 owns the measurements. The [implementation plan](plans/2026-12-14-editor-ux.md) covers migration and verification. Existing screens may still be awaiting that work.
 
 The owner set the bar on 2026-11-18: Kelvin must feel like the most pleasant software that a hardware engineer uses. KiCad is the function list, not the model of interaction. Parity means that every KiCad capability is reachable and that the KiCad keymap works. It does not mean that Kelvin copies KiCad's dialogs, toolbars, or batch runs.
 
 ## Skills
 
 Load `design-engineering` first for every interface task. Then load `product-design` for an interaction decision, `emil-design-eng` for motion, and `design-slop` (audit mode) before a merge. Use `gather` for references only: its component libraries are for React, and Kelvin uses Rune.
+
+## Editor decisions
+
+The user approved the bottom editing palette, right Checks panel and compact agent interaction. The generated references show hierarchy and placement. Take geometry, connectivity, measurements, state, permissions and shortcuts from the live design. Use the benchmarks below for equivalent tasks in other editors.
+
+| When the user… | Keep in view | Open on demand |
+| --- | --- | --- |
+| [Edits a board](design-bar/2026-12-14/board.png) | Quiet document header, primary views, search, Checks, left navigator, one bottom palette, grid and zoom | Other editors, detailed coordinates, history, infrequent tools and display options |
+| [Selects a symbol](design-bar/2026-12-14/schematic.png) | Sheet tree and editable selection below it. Select stays in the same slot across editors | Full symbol properties, alternate units and libraries |
+| [Fixes an issue](design-bar/2026-12-14/checks.png) | Checks on the right, list and selected finding together, relevant measurement on the drawing | Rule details, exclusions, options, report and comparison |
+| [Asks an agent](design-bar/2026-12-14/ask.png) | One line in the palette's place. Provider mark, input, explicit review mode and send control | Provider names, access level, settings and transcript. Show restricted access or a change in authority before it matters |
+| [Reviews a change](design-bar/2026-12-14/review.png) | Old and proposed geometry, concise change, preview toggle, Reject and Accept | Full change list, rule effects and run log |
+| [Compares two views](design-bar/2026-12-14/split.png) | One selected object, a clear active pane and independent cameras | Link or unlink selection, swap and close |
+
+**Keep the work still.** Changing tools, layers, selection, labels or panels leaves the target at its window position while it remains visible. Reserve space when fitting. A panel toggle never initiates a fly-to. If a panel would cover the active target, reveal it with the smallest translation and keep the scale. Opening Checks and navigating to an issue are distinct actions.
+
+**Give each control a job.** The title bar identifies the document and switches views. Editing belongs to the focused canvas. Group related tools behind a named command or More. Keep the name and shortcut available on hover and keyboard focus. A short, fixed label can distinguish unfamiliar tools before the click. Changing the active tool must never insert text, reorder buttons or change overflow membership at the same width.
+
+**Let the object explain the result.** Put a snap mark on its anchor, spacing between the measured features, clearance at the closest edges, and a proposed move beside the original. Keep the pointer, landing pad and next segment clear. Use a single local cue per decision and expose the same information through accessible controls. Remove the cue when the interaction ends.
+
+**Protect work and attention.** Opening a menu, collapsing a panel or switching panes preserves drafts, selection, scroll position and outstanding decisions in the correct document. Never hide an error, changed access, an automatic write mode, a stale result or an unsaved edit to make a screen quieter. Remove sample prompts and redundant status text from ordinary editing.
 
 ## 1. Response comes first
 
@@ -17,16 +38,14 @@ Load `design-engineering` first for every interface task. Then load `product-des
 | How often the user does it | Motion |
 | --- | --- |
 | 100 times a day or more: tool change, hotkey action, palette open and close, selection, layer change, snap | None. The result appears in the next frame. |
-| Tens of times a day: hover, list navigation | `FAST` only |
-| Occasional: dialog, side panel, toast, proposal card | Enter on `MODERATE` or `SLOW`; the exit is one tier quicker |
-| Rare: first run, intro, a board that becomes clean in DRC | Delight is permitted |
+| Repeated pointing, list navigation, tool feedback, inspector changes | Immediate state and focus. Optional brief hover wash |
+| Occasional dialog, popover or toast | A brief interruptible fade if it clarifies origin or dismissal |
+| First run | Keep the experience skippable. Respect reduced motion |
 
 - An action that the keyboard starts has no animation.
-- Nothing enters from scale 0. An entering surface starts at scale 0.95 and opacity 0.
-- A popover grows from its trigger. A dialog grows from the centre.
-- Each pressable control scales to 0.97 while it is pressed.
+- Anchor a popover to its trigger. Keep repeated controls at full size and use the pressed fill.
 - The first tooltip has a delay. The next tooltips appear immediately while the pointer stays in the same group.
-- Each motion can be interrupted and retargeted. A drag follows the pointer 1:1, captures the pointer, and carries its velocity into the release.
+- A drag captures the pointer and follows it 1:1. Object placement stops on release. Only navigation may coast, and only once per gesture.
 - Reduced motion keeps fades and removes travel.
 
 ## 2. Interaction decisions
@@ -53,11 +72,11 @@ Load `design-engineering` first for every interface task. Then load `product-des
 
 ## 4. The canvas
 
-- Zoom holds the point under the cursor. Pan has inertia. The target is 120 frames per second on the largest corpus board.
+- Direct zoom holds the point under the cursor. In Kelvin mode, the same scroll distance must produce the same scale whether it arrives in one event or many. Reversing the gesture returns to the starting scale away from limits. Keep pinch independent of wheel sensitivity. Preserve explicit navigation preferences. Stop coasting on new input. The target is 120 frames per second on the largest corpus board.
 - A snap shows its target before the user commits.
 - The cursor shows the state of the active tool.
 - A preview is the real result: a route preview is the track that the router will place, with live clearance.
-- An agent's change arrives as a ghost that the user accepts or rejects.
+- In Review, show the proposed change before any write. Auto-apply stays explicit throughout the run. An applied change and a pending proposal have different actions.
 
 ## 5. The first pass and the owner's phase
 
@@ -69,19 +88,19 @@ For each slice that touches `crates/app` or a render scene, the agent does these
 
 1. **Skills.** Load `design-engineering` first, then `product-design` for the interaction decision, and `emil-design-eng` for motion and detail.
 2. **The user's task, before the code.** Write in a few lines in the progress file of the scope: who does this task, how often, and what the shortest path is. KiCad's dialog layout is the list of functions. It is not the model of the interface.
-3. **The build.** Meet all of sections 1 to 4. Design every state that the user can reach (empty, loading, error, disabled, selected, edited, long text, many rows). Make the flow complete with the keyboard.
-4. **The look.** Write `--snap` PNG files for each state that the slice touches, open them, list the faults against this file, and correct them. Grade each snapshot with `docs/screen-grades.md`; the gate is `cargo xtask scenes`.
+3. **The build.** Apply the editor decisions and sections 1 to 4. Design every reachable state (empty, loading, error, disabled, selected, edited, long text, many rows). Complete the flow with the keyboard. For spatial or motion changes, compare the same pointer path before and after and inspect intermediate frames.
+4. **The look.** Write `--snap` PNG files for each affected state, open them and correct visible faults. Follow the [screen grades](screen-grades.md) and [verification commands](plans/2026-12-14-editor-ux.md#verification).
 5. **The audit.** Run `design-slop` in audit mode on the snapshots before the report. The report lists the snapshot files and the faults that were corrected.
 
 At the merge the orchestrator judges the snapshots of each interface slice against this file. It sends a slice back when the slice is a copy of KiCad's dialog with no thought about the user's task, or when it shows a hard fail of section 3.
 
-One honest best pass for each slice, then the next slice. Parity speed is the priority between slices, not inside a slice.
+Fix shared defects at their source and recheck each affected screen. Record missing evidence separately from a passing grade.
 
-These items wait for the owner's phase, which starts after full parity and which the owner directs in person: repeated polish loops on finished slices, the reference collection of section 6, the wordmark, and the intro film of section 7. At parity the orchestrator reports and waits. Before each release: a `design-slop` audit of all snapshot scenes, and a keyboard-only pass through the main flows.
+The editor work in the 14 December plan can proceed independently of the intro film. Before each release, audit the snapshot scenes with `design-slop` and complete the main flows with the keyboard alone.
 
 ## 6. References
 
-This collection waits for the owner's phase (section 5). The app lane collects three to six references with one named takeaway each when the owner starts that phase, and records them here. Candidates that are not checked yet: Linear, Raycast, Figma, Zed, the Blender 4 viewport, Rive, Flux, Horizon EDA.
+Use the six editor references above. Judge a new screen by its task, hierarchy and behavior. A schematic viewer, export form and parts table each need different controls.
 
 ## 7. Intro film (late item)
 
@@ -98,11 +117,11 @@ Kelvin gets a cinematic intro for the first run after the editor is complete; th
 - **No sound.** The reference film is silent. If the Kelvin film gets sound, load `real-sound` and `earshot`.
 - **The owner's method for quality.** A fresh critic compares each piece blind against the first-run flows of the best products (Arc and Raycast for the reference), and the work repeats until it wins.
 
-## 8. The measured bar (owner-approved 2026-12-09)
+## 8. Measurements and shared controls
 
-Sections 1 to 7 say how Kelvin should feel and what fails review. This section gives the numbers. A package and a reviewer ask "does it meet row N of section 8", not "does it feel right". The owner: "that level of quality though, should be throughout the whole app, not just in a few places."
+Use the 9 December control sizes as the baseline. The editor dimensions in section 8.2 are starting values for the new layout. Test them with long names, real designs and narrow windows before fixing the defaults.
 
-The approved design is the three pictures [window-checks.png](design-bar/window-checks.png), [window-autoroute.png](design-bar/window-autoroute.png) and [window-focus.png](design-bar/window-focus.png). Their source is [window-mock.tpl.html](design-bar/window-mock.tpl.html), whose CSS holds the exact values (the `%%…%%` fields are filled in by the template's builder). Sizes are in points. A name in code font is the token in `crates/app/src/theme`; a row whose token does not exist yet is added by the first package that uses it, under the name in the delta table.
+The [9 December template](design-bar/window-mock.tpl.html) and its three window pictures are historical. Follow the [current editor references](#editor-decisions). Sizes are in points. Use the tokens in `crates/app/src/theme`.
 
 ### 8.1 Colour (porcelain; the dark values are U5's)
 
@@ -129,14 +148,16 @@ The approved design is the three pictures [window-checks.png](design-bar/window-
 
 ### 8.2 Layout
 
-1. Left dock 244, right dock (inspector) 272, top bar 52, bottom dock 248, status rail 26 (`space::STATUS_H`).
-2. Docks run the full height with a 1 px hairline (`rule`) and no shadow. The window radius is 12.
+1. Start with a 244 left navigator and 52 top bar. Put selection fields below navigation. Give the list and fields independent scrolling. With nothing selected, reclaim the space.
+2. Start Checks at 320 on the right, resizable. Docks run the full height below the title bar with a 1 px hairline (`rule`) and no shadow. The window radius is 12.
+3. Centre one editing palette near the bottom of the focused pane. Keep grid and zoom in the lower corners. Account for the palette in fit, pointer handling and overlay placement. Move secondary controls into menus before they collide. Preserve the user's panel choices through temporary width changes.
+4. In a tall dialog, keep the title, cancellation and primary action reachable while the body scrolls. Reveal the focused field and its error together. In dense tables, preserve column identity, selection and the user's place through filtering and validation.
 
 ### 8.3 Rows and lists
 
 1. A row is 28 high (`space::ROW_H`), radius 6 (`radius::ROW`), 8 inset left and right (`space::ROW_PAD`), 10 gap. The list container has 8 side padding.
 2. A selected row is the `active` fill with the name at weight 500.
-3. One hover highlight (`hover` fill, radius 6) glides from row to row in 80 ms (`chrome::glide`).
+3. Hover uses one `hover` fill, radius 6, on the row under the pointer. Keyboard focus and selection are immediate and distinct.
 4. A list group header is 26 high, 12 pt, muted, with a count in tabular figures.
 
 ### 8.4 Controls
@@ -146,7 +167,7 @@ The approved design is the three pictures [window-checks.png](design-bar/window-
 | Icon button | 28 by 28 (`space::ICON_BUTTON`), radius 7 (`radius::BUTTON`) |
 | Button | 26 high, radius 7, 12 pt at weight 500, inset 1 px edge, `raised` fill |
 | Primary button | ink fill, near-white text, no inset; 32 high in a form |
-| Segmented control | 28 high, 2 padding, radius 9; buttons 24 high, radius 7, padding 0 12, weight 500; a sliding thumb (`overlay` fill, 0.5 edge and a 1 px 2 px shadow) |
+| Segmented control | 28 high, 2 padding, radius 9. Buttons 24 high, radius 7, padding 0 12, weight 500. Selected fill uses `overlay`, 0.5 edge and a 1 px 2 px shadow |
 | Small segmented control | 26 and 22 high, radius 6 |
 | Search field | 28 high, radius 8, `hover` fill with a 1 px `rule` inset |
 | Key cap | 18 high, minimum width 18, radius 4, 11 pt at weight 500 |
@@ -180,20 +201,20 @@ The approved design is the three pictures [window-checks.png](design-bar/window-
 
 1. Docked panels, bars and dialog bodies have a hairline and no shadow.
 2. A shadow only on what floats: the tool strip (`overlay` fill, 36 high, radius 10, 0.5 edge, 1 px 2 px and 6 px 16 px at 16 percent), menus, popovers, tooltips (ink fill, 26 high, radius 6, 12 pt). Dialogs float and take the dialog shadow.
-3. Colour appears only on data: layers, severity marks (error dot, warning diamond, ignored ring, 7 pt), net and layer swatches. Chrome (panels, buttons, selection, tabs, focus) is ink and its washes.
+3. Use colour for layers, nets, severity (error dot, warning diamond, ignored ring, 7 pt), direct geometry feedback and the active provider mark. Pair colour with shape or text. Keep other controls in ink and its washes.
 4. One filled near-black action per view.
 
 ### 8.9 Motion (frequency decides)
 
-1. A panel opened or closed with the pointer moves together with the board refit in about 240 ms on the drawer curve (0.32, 0.72, 0, 1). The same action from the keyboard is instant.
-2. Layer and tool switches are instant.
-3. The list highlight glides in 80 ms; segmented thumbs slide in 160 ms.
-4. Every pressable thing scales to 0.97.
+1. A panel toggle resolves its layout once. Keep the camera steady under the editor rules. Never animate the camera to accommodate chrome.
+2. Layer, tool, tab, focus and selection changes take effect on the next frame.
+3. Hover may fade in place for up to 80 ms. Keep the highlight on the actual target.
+4. Show press with the pressed fill. Keep the glyph and hit area fixed.
 5. The first tooltip waits 450 ms and its neighbours show at once.
-6. A jump to a violation lands with one short ring (260 ms, no loop).
+6. On explicit pointer navigation to a violation, one short ring (up to 260 ms) may identify it. Keep a static marker for keyboard and reduced motion.
 7. Reduced motion keeps opacity changes and drops movement.
 
-### 8.10 Where the app differs from the bar
+### 8.10 Historical token migration (9 December)
 
 | Bar value | Before | Change | Closed by |
 | --- | --- | --- | --- |
@@ -215,8 +236,8 @@ Dialogs, popovers and menus are built from these (U1a, U2h):
 
 1. The **dock panel** (`chrome::panel`, built by W3A): `substrate` fill, no shadow, no radius, a 0.5 rule on the canvas side.
 2. The **label and field rows** of the inspector. U1a moves them into `shell/parts.rs` as `field_row(label, control)` and `section(title, rows)`.
-3. The **list row with one gliding hover** (`chrome::glide`, plus U2b's row state).
+3. The **list row** with the shared hover, pressed and selected states (`chrome::glide` and `chrome::row_state`).
 
 ### 8.12 Judging
 
-The orchestrator judges the three approved pictures, the scenes `default`, `checks-drc`, `checks-detail`, `selection` and `route-autoroute-running`, and for each package the list in its own Proof. A screen is grade A when the picture shows every row of this section that a picture can show and has no finding (`docs/screen-grades.md`).
+Compare the affected scenes against the nearest [editor reference](#editor-decisions) and [screen grades](screen-grades.md). Verify the same task at normal and narrow widths, in light and dark, by pointer and keyboard. Record any unchecked native interaction separately. A screenshot grade alone cannot establish input behavior.

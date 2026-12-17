@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use rune::{Color, El, ScrollSpec, Tx, col, el, row, spacer, text};
+use rune::{Color, El, LiveRegion, ScrollSpec, Tx, col, el, row, spacer, text};
 use rune_kit::{Kit, Menu, MenuItem, glyphs};
 
 use super::State;
@@ -181,7 +181,7 @@ fn foot(s: &State, footer: Footer, width: f32, layer: &mut Vec<El>) -> El {
     let sentence = |words: String, color: Color| text(words.clone()).key("dialog-summary").font(ty::LABEL).color(color).grow(1.0).min_w(0.0).truncate().help_when_truncated(words);
     let (summary, error, extra, cancel, primary) = match footer {
         Footer::Buttons(buttons) => return bar.child(match notice {
-            Some(notice) => sentence(notice, c.ink).role("status"),
+            Some(notice) => sentence(notice, c.ink).role("status").live_region(LiveRegion::Off),
             None => spacer(),
         })
         .children(buttons),
@@ -202,7 +202,7 @@ fn foot(s: &State, footer: Footer, width: f32, layer: &mut Vec<El>) -> El {
     let (dangerous, routine): (Vec<Action>, Vec<Action>) = extra.into_iter().partition(|action| action.danger);
     let no_room = !dangerous.is_empty() && notice.is_none() && crowded(width, dangerous.iter().map(|action| action.label.as_str()).chain(["More"]).chain(fixed.iter().copied()));
     let line = if no_room { spacer() } else { sentence(words, color) };
-    let bar = bar.child(if notice.is_some() { line.role("status") } else { line });
+    let bar = bar.child(if notice.is_some() { line.role("status").live_region(LiveRegion::Off) } else { line });
     let bar = {
         let rendered = |action: Action| {
             let press = action.press;

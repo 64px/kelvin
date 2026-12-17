@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use kelvin_engine::project::history::ManagerSettings;
 use kelvin_engine::project::template::{Category, ProjectTemplate};
-use rune::{Cursor, El, GrowthSpec, ScrollSpec, col, icon, row, text, text_input};
+use rune::{Cursor, El, GrowthSpec, ScrollSpec, TextEdit, col, icon, row, text, text_input};
 use rune_kit::{SegmentedControl, glyphs};
 
 use super::new::{button, well};
@@ -199,7 +199,21 @@ fn recent_group(s: &State, c: &Colors) -> Option<El> {
 fn list(s: &State, c: &Colors) -> El {
     let shown = visible(s);
     if shown.is_empty() {
-        return col().px(space::ROW_PAD).py(8.0).child(text("No template matches.").font(ty::LABEL).color(c.ink_muted));
+        let search = s.manager.template_search.text.trim().to_owned();
+        let words = if s.manager.templates.is_empty() {
+            "No templates were found. Choose a templates folder under Other folder.".to_owned()
+        } else if !search.is_empty() {
+            format!("No template matches \u{201c}{search}\u{201d}.")
+        } else {
+            "No template comes from this source. Try All.".to_owned()
+        };
+        let clear = (!search.is_empty()).then(|| {
+            button("template-clear-search", "Clear search", false, &s.theme.kit).on_press(|s: &mut State| {
+                s.manager.template_search = TextEdit::new("");
+                refilter(s);
+            })
+        });
+        return col().px(space::ROW_PAD).py(8.0).gap(8.0).items_start().child(text(words).font(ty::LABEL).color(c.ink_muted).wrap()).children(clear);
     }
     let count = shown.len();
     let rows = col().key("templates").growth(GrowthSpec::default()).virtual_rows(

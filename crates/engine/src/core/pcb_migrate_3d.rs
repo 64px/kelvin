@@ -40,7 +40,8 @@ pub(super) const MIGRATE_3D_MODELS: CommandDef = CommandDef {
     description: "Replaces the references of the footprints to VRML models that no search path resolves with STEP models, as the Replace button of \
                   KiCad's Migrate 3D Models dialog does. Each reference takes the file in its entry of choices, or else the best candidate of \
                   board.migrate_3d_models_missing; the new name is shortened with the variable of the search path that holds the file. The output \
-                  holds the count of references and of names that were replaced.",
+                  holds the count of references and of names that were replaced, and changes: each footprint reference with its old and new \
+                  name. To review before the change, read board.migrate_3d_models_missing; do {preview} shows which footprints would change.",
     args: &[CHOICES, DIRECTORIES],
     kicad_actions: &["pcbnew.GlobalEdit.migrate3DModels"],
     run: migrate_3d_models,
@@ -53,7 +54,8 @@ pub(super) const AUTO_MIGRATE_3D_MODELS: CommandDef = CommandDef {
     description: "Replaces the references to VRML models that no search path resolves by the STEP model of the same file name, as the board editor \
                   does silently when it loads a board (AutoMigrateByFilename): the file in the folder with the name of the VRML folder, else \
                   the first file of that name under the search paths, the project 3dshapes folder and the extra directories. A name with no \
-                  STEP file of the same name stays as it is. The output holds the count of references that were rewritten.",
+                  STEP file of the same name stays as it is. The output holds the count of references that were rewritten and changes: each \
+                  footprint reference with its old and new name. To review before the change, run this with do {preview}, which shows which footprints would change.",
     args: &[DIRECTORIES],
     kicad_actions: &[],
     run: auto_migrate_3d_models,
@@ -64,9 +66,10 @@ pub(super) const UNRESOLVED_WRL_REFERENCES: QueryDef = QueryDef {
     effects: &[],
     scope: ReadScope::Board,
     title: "Count of VRML models that no search path resolves",
-    description: "Counts the different VRML model names of the footprints that no search path resolves (CountUnresolvedWrlReferences); the board \
-                  editor tells the user about them when it loads a board. The result holds the count and has_unresolved, which is true for a count \
-                  over zero (BoardHasUnresolvedWrlReferences).",
+    description: "Counts the different VRML model names of the footprints that no search path resolves (CountUnresolvedWrlReferences), for the \
+                  board editor's load notice. The result holds the count and has_unresolved, which is true for a count over zero \
+                  (BoardHasUnresolvedWrlReferences). For the names and their STEP candidates, read board.migrate_3d_models_missing instead; \
+                  its length is this count.",
     args: &[],
     run: unresolved_wrl_references,
 };
@@ -173,6 +176,31 @@ fn unresolved_wrl_references(engine: &Engine, _args: &Args) -> Result<Value, Com
     Ok(json!({ "count": count, "has_unresolved": count > 0 }))
 }
 
+fn replace_models(commit: &mut Commit, replacements: &HashMap<String, String>) -> Result<Vec<Value>, CommandError> {
+    let ids: Vec<Kiid> = commit
+        .design()
+        .pcb()
+        .footprints
+        .iter()
+        .filter(|footprint| footprint.models.iter().any(|model| replacements.contains_key(&model.filename)))
+        .map(|footprint| footprint.uuid)
+        .collect();
+    let mut changes = Vec::new();
+    for id in ids {
+        commit.modify(DocId::Board, id, |slot| {
+            let Item::Board(BoardItem::Footprint(footprint)) = slot else { return };
+            let reference = footprint.reference().to_string();
+            for model in &mut footprint.models {
+                if let Some(new_name) = replacements.get(&model.filename) {
+                    changes.push(json!({ "reference": reference, "old": model.filename, "new": new_name }));
+                    model.filename = new_name.clone();
+                }
+            }
+        })?;
+    }
+    Ok(changes)
+}
+
 fn auto_migrate_3d_models(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let resolver = resolver_of(commit.design(), commit.project());
     let project_path = resolver.project_path().to_string();
@@ -210,20 +238,8 @@ fn auto_migrate_3d_models(commit: &mut Commit, args: &Args) -> Result<(), Comman
             replacements.insert(name, if shortened.is_empty() { matched.clone() } else { shortened });
         }
     }
-    let changes: Vec<Kiid> = commit.design().pcb().footprints.iter().filter(|footprint| footprint.models.iter().any(|model| replacements.contains_key(&model.filename))).map(|footprint| footprint.uuid).collect();
-    let mut rewritten = 0;
-    for id in changes {
-        commit.modify(DocId::Board, id, |slot| {
-            let Item::Board(BoardItem::Footprint(footprint)) = slot else { return };
-            for model in &mut footprint.models {
-                if let Some(new_name) = replacements.get(&model.filename) {
-                    model.filename = new_name.clone();
-                    rewritten += 1;
-                }
-            }
-        })?;
-    }
-    commit.output(json!({ "rewritten": rewritten }));
+    let changes = replace_models(commit, &replacements)?;
+    commit.output(json!({ "rewritten": changes.len(), "changes": changes }));
     Ok(())
 }
 
@@ -275,29 +291,7 @@ fn migrate_3d_models(commit: &mut Commit, args: &Args) -> Result<(), CommandErro
             replacements.insert(entry.name.clone(), shortened);
         }
     }
-    if replacements.is_empty() {
-        commit.output(json!({ "replaced": 0, "names": 0 }));
-        return Ok(());
-    }
-    let mut changes: Vec<Kiid> = Vec::new();
-    let mut references = 0;
-    for footprint in &commit.design().pcb().footprints {
-        let hits = footprint.models.iter().filter(|model| replacements.contains_key(&model.filename)).count();
-        if hits > 0 {
-            references += hits;
-            changes.push(footprint.uuid);
-        }
-    }
-    for id in changes {
-        commit.modify(DocId::Board, id, |slot| {
-            let Item::Board(BoardItem::Footprint(footprint)) = slot else { return };
-            for model in &mut footprint.models {
-                if let Some(new_name) = replacements.get(&model.filename) {
-                    model.filename = new_name.clone();
-                }
-            }
-        })?;
-    }
-    commit.output(json!({ "replaced": references, "names": replacements.len() }));
+    let changes = replace_models(commit, &replacements)?;
+    commit.output(json!({ "replaced": changes.len(), "names": replacements.len(), "changes": changes }));
     Ok(())
 }

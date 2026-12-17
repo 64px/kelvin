@@ -109,3 +109,17 @@ fn the_x_and_y_columns_follow_the_display_origin_and_the_inverted_axes_of_the_pr
     assert_eq!(flipped[4], format!("-{}", plain.1), "{plain:?} -> {:?}", flipped[4]);
 }
 
+
+#[test]
+fn typing_in_the_search_keeps_a_selected_row_while_it_still_matches_and_drops_it_when_it_does_not() {
+    use super::search_pane::Click;
+    let mut s = opened();
+    search_pane::click(&mut s, 0, Click::Replace);
+    let id = s.search_pane.as_ref().unwrap().rows[0].id.clone();
+    search_pane::refresh(&mut s);
+    let pane = s.search_pane.as_ref().unwrap();
+    assert_eq!(pane.selected.iter().map(|at| pane.rows[*at].id.clone()).collect::<Vec<_>>(), [id]);
+    search(&mut s, "no footprint is named like this");
+    assert!(s.search_pane.as_ref().unwrap().rows.is_empty());
+    assert!(s.search_pane.as_ref().unwrap().selected.is_empty());
+}

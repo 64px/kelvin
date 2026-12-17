@@ -6,13 +6,14 @@ This page covers `kelvin mcp`. A server attached to the app (`--attach`) leaves 
 
 | Argument | Meaning | Default |
 | --- | --- | --- |
-| `wait` | Seconds this call waits for its own run, 1 to 300. | 45 |
+| `wait` | Positive whole seconds to wait for a reply. Values above 300 wait for 300 seconds. The work limit stays separate. | 45 seconds, extended by a longer explicit limit up to 300 seconds |
 | `limit` | Seconds the run may take, 1 to 900. | 120 |
 | `job` | A job id. The call reports that job and runs nothing. | |
 | `from` | With `job: "r1"`: byte offset into a kept script result. | 0 |
+| `select` | With code or a result ID, one path or an ordered list of up to eight paths. | Whole result |
 | `stop` | With `job`: stop it and keep what is checked. | |
-| `discard` | With `job` and `stop`: drop what the router laid. | |
-| `recover` | Write the unsaved work of an earlier session over the files. | |
+| `drop_copper` | With `job` and `stop:true`, drop the copper laid by that run. | false |
+| `recover` | Use `"load"` to inspect an earlier draft. Use `true` to check and save an ordinary draft whose files are unchanged. | |
 
 ## Jobs
 
@@ -31,14 +32,15 @@ The server holds one design on one thread, so until the job ends every other too
 
 ## Kept script results
 
-A script result cut at 6,000 bytes is kept whole when it is at most 24,000 bytes, as `r1`, `r2` and so on; the last 8 are kept. The reply that cut it says `result_id` and the call that reads it:
+The server keeps the last eight snapshots in the open project. A reply with a `result_id` such as `r1` lets you read the original data after edits without rerunning a script. Switching projects clears the snapshots. Kelvin keeps ordinary results over 6,000 bytes up to 1 MiB. To choose a summary and its supporting data, return `kelvin.brief(summary, details)` with up to 1 MiB of details. Return objects directly to preserve field access.
 
-```
-result_id: r1
-hint: do {job: "r1", from: 0} reads the full result in pages of at most 6000 bytes
-```
+To read a single column immediately, use `do {code:"return kelvin.footprints()",select:"/*/reference"}`. Use the returned `result_id` to select other fields later. For `kelvin.brief` the paths address the details. If a path misses, read `selection_error` and check the edit and save status. The script already ran. Correct the path using the result ID alone. When a selection has a `next_from` offset, continue with the same ID and selection.
 
-`do {job: "r1", from: n}` answers with at most 6,000 bytes of the result from byte `n`, with `result_bytes` and `next_from` while more remains. The pages joined are the full result. A result over 24,000 bytes is not kept; its reply says to slice it in the script. Opening another design drops the kept results.
+Use `do {job:"r1",select:"/review/findings/*/id"}` to read every finding ID in that snapshot. To read two columns together, use `select:["/review/findings/*/id","/review/findings/*/what"]`. Each path gives one result in request order. An array keeps its row order, including null values and empty groups. This only covers rows in the snapshot. Check the original query for pagination.
+
+Paths use JSON Pointer escaping. Write `~1` for a slash and `~0` for a tilde. Kelvin extends pointers with `*` on arrays. On objects, `*` still reads the field named `*`. If a field is missing, Kelvin refuses the selection and names the first failing row for each bad path. No partial columns are returned.
+
+Read a byte page with `do {job:"r1",from:0}`. Each page carries up to 6,000 bytes. Repeat the same selection with `from` set to `next_from` until that field disappears, then join the pieces before parsing the JSON.
 
 `do {job: "j3"}` returns `state: done`, `stopped` or `cancelled` and then the reply of the call. The server keeps the last 8 runs that took more than 3 s, did not end well or went on in the background, 16 KB of each. A quick call has no `job` line.
 
@@ -46,7 +48,11 @@ A `notifications/cancelled` for a call that already answered with a job does not
 
 ## Limits and stops
 
-The autorouter is the one command that stops in the middle and keeps a part. Its reply says `stopped`, `left` (how many connections were not tried) and `continue` (the call that routes up to 20 of those nets). A script cut off by the clock keeps nothing: the failed run is rewound.
+If routing stops early, inspect `stopped` and `left`. A `continue` call uses the server’s retained request and the remaining connections. A report ID alone cannot resume routing. If the board or rules change, request a new route. After a stop, inspect the result and send `do {save: true}` separately to keep it. A script that exceeds its deadline rolls back its edits. Only a recovery copy written before interruption can survive process loss.
+
+Use `continue_id` once, in the same session, within 30 minutes. The server keeps the original scope, layers and protected items. Only `max_seconds` can change on continuation. Use the next ID if another stop leaves work untried. A process restart can restore stored copper, but it cannot restore the live continuation.
+
+For failed connections, `retry: true` on the initial routing request allows a different search order and up to three other combinations of shove and plane costs within the budget. Explicit settings stay fixed. The router can skip a retry when time is short. Read `retry.kept` and the remaining connections before deciding whether to save. A plain `kelvin.apply("board.autoroute", options)` reports the routing summary. Add `return` only when you need the complete command result.
 
 The script has 15 s past `limit` to report what the router did. A script's own work outside `kelvin.*` calls still has 5 s of CPU time, which a loop that never ends reaches first.
 
@@ -59,13 +65,13 @@ After a `do` that changed a board or a sheet, the server writes a recovery copy 
 The next `open`, or the first `do`, of that project says what is there:
 
 ```
-next: "an earlier session left unsaved work; do {recover: true} writes it over these files, open with discard: true drops it"
+next: "an earlier session left unsaved work; do {recover: 'load'} reads it and writes nothing, open with discard: true drops it"
 recovery:
   autosaved: "2026-Dec-10 10:35:25 UTC"
   files[1]: board.kicad_pcb
 ```
 
-Nothing is written without `recover: true`. `open` with `discard: true` drops the offer.
+Start with `do {recover: "load"}`. Inspect the draft and use `do {save: true}` to keep it after checks. A draft whose source changed on disk is for inspection only. An unfinished route always requires a separate save. For an ordinary draft on unchanged files, `do {recover: true}` combines loading and checked saving. Use `discard: true` only when you intend to lose that work.
 
 A killed process keeps the last copy it wrote. Changes made less than 10 s after that copy are missing from it unless a later `do` ran.
 

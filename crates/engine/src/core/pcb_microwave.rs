@@ -25,7 +25,7 @@ use super::pcb_item::{BoardItem, move_footprint};
 use super::pcb_text::graphics_defaults;
 use super::CommandError;
 
-const TRACK_WIDTH: ArgDef = ArgDef::new("track_width", ArgKind::Integer, "The width of the pads in nm; the current track width of the router when it is not given (the width of the default net class when the router takes the one of the net class).");
+const TRACK_WIDTH: ArgDef = ArgDef::new("track_width", ArgKind::Integer, "The pad width in nanometres. Omit for the current track width of the router, or the default net class width when the router follows the net class (0.2 mm if it sets none).");
 
 pub(super) const ADD_GAP: CommandDef = CommandDef {
     name: "board.add_microwave_gap",
@@ -34,8 +34,8 @@ pub(super) const ADD_GAP: CommandDef = CommandDef {
     description: "Adds the footprint `muwave_gap` that Draw Microwave Gaps places: two square pads with the gap between them, \
                   centred on `at`. The `size` of the gap is the current track width of the router when it is not given.",
     args: &[
-        ArgDef::new("at", ArgKind::Point, "The position of the footprint; the origin when it is not given.").default("[0, 0]"),
-        ArgDef::new("size", ArgKind::Integer, "The size of the gap in nm."),
+        ArgDef::new("at", ArgKind::Point, "The position of the footprint centre, [x, y] in nanometres; omit for [0, 0].").default("[0, 0]"),
+        ArgDef::new("size", ArgKind::Integer, "The distance between the two pads in nanometres. Omit to use the track width."),
         TRACK_WIDTH,
     ],
     kicad_actions: &["pcbnew.MicrowaveTool.createGap"],
@@ -49,8 +49,8 @@ pub(super) const ADD_STUB: CommandDef = CommandDef {
     description: "Adds the footprint `muwave_stub` that Draw Microwave Stubs places: a square pad and a pad of the stub `size` \
                   beside it, on `at`.",
     args: &[
-        ArgDef::new("at", ArgKind::Point, "The position of the footprint; the origin when it is not given.").default("[0, 0]"),
-        ArgDef::new("size", ArgKind::Integer, "The size of the stub in nm."),
+        ArgDef::new("at", ArgKind::Point, "The position of the footprint centre, [x, y] in nanometres; omit for [0, 0].").default("[0, 0]"),
+        ArgDef::new("size", ArgKind::Integer, "The height of the stub pad in nanometres. Omit to use the track width."),
         TRACK_WIDTH,
     ],
     kicad_actions: &["pcbnew.MicrowaveTool.createStub"],
@@ -64,9 +64,9 @@ pub(super) const ADD_STUB_ARC: CommandDef = CommandDef {
     description: "Adds the footprint `muwave_arcstub` that Draw Microwave Arc Stubs places: one custom pad with a fan of the given \
                   `radius` and `angle` in degrees (a negative angle counts as its absolute value, an angle over 180 as 180).",
     args: &[
-        ArgDef::new("at", ArgKind::Point, "The position of the footprint; the origin when it is not given.").default("[0, 0]"),
-        ArgDef::new("radius", ArgKind::Integer, "The radius of the arc stub in nm."),
-        ArgDef::new("angle", ArgKind::Number, "The angle of the fan in degrees.").default("0"),
+        ArgDef::new("at", ArgKind::Point, "The position of the footprint, [x, y] in nanometres; omit for [0, 0].").default("[0, 0]"),
+        ArgDef::new("radius", ArgKind::Integer, "The radius of the arc stub in nanometres. Omit to use the track width."),
+        ArgDef::new("angle", ArgKind::Number, "The angle of the fan in degrees; its absolute value is used, at most 180.").default("0"),
         TRACK_WIDTH,
     ],
     kicad_actions: &["pcbnew.MicrowaveTool.createStubArc"],
@@ -98,9 +98,9 @@ pub(super) const ADD_INDUCTOR: CommandDef = CommandDef {
                   segments of the given `length`, with a pad at each end. The length is the distance of the two points when it is \
                   not given.",
     args: &[
-        ArgDef::new("start", ArgKind::Point, "The first end of the coil.").required(),
-        ArgDef::new("end", ArgKind::Point, "The second end of the coil.").required(),
-        ArgDef::new("length", ArgKind::Integer, "The length of the track in nm."),
+        ArgDef::new("start", ArgKind::Point, "The first end of the coil (pad 2), [x, y] in nanometres.").required(),
+        ArgDef::new("end", ArgKind::Point, "The second end of the coil (pad 1), [x, y] in nanometres.").required(),
+        ArgDef::new("length", ArgKind::Integer, "The length of the coil track in nanometres, not less than the distance from start to end. Omit for that straight distance."),
         ArgDef::new("name", ArgKind::Text, "The component value, which is also the name of the footprint.").default("\"L\""),
         TRACK_WIDTH,
     ],

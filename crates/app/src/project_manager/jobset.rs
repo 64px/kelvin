@@ -367,7 +367,7 @@ fn icon_button(key: String, glyph: &'static rune::Icon, help: &str, enabled: boo
 fn layer_checklist(s: &State, k: usize, names: &[String], on: &[kelvin_engine::pcb::layer::PcbLayerId], label: &str, kit: &rune_kit::Kit, c: &Colors) -> El {
     let (copper, technical): (Vec<&String>, Vec<&String>) = names.iter().partition(|name| name.ends_with(".Cu"));
     let column = |names: Vec<&String>| {
-        col().gap(1.0).shrink().min_w(0.0).children(
+        col().gap(crate::theme::step::HAIR).shrink().min_w(0.0).children(
             names
                 .into_iter()
                 .map(|name| {
@@ -380,7 +380,7 @@ fn layer_checklist(s: &State, k: usize, names: &[String], on: &[kelvin_engine::p
                     let toggled = name.clone();
                     row().key(format!("jobset-option-{k}-{name}"))
                         .h(space::ROW_H - 4.0)
-                        .px(6.0)
+                        .px(crate::theme::step::S1H)
                         .gap(8.0)
                         .items_center()
                         .radius(radius::ROW)
@@ -393,14 +393,14 @@ fn layer_checklist(s: &State, k: usize, names: &[String], on: &[kelvin_engine::p
                 .collect::<Vec<El>>(),
         )
     };
-    row().role("group").label(label.to_owned()).gap(28.0).items_start().grow(1.0).shrink().min_w(0.0).px(6.0).py(6.0).radius(radius::ROW).fill(c.well).border(0.5, c.edge).child(column(copper)).child(column(technical))
+    row().role("group").label(label.to_owned()).gap(28.0).items_start().grow(1.0).shrink().min_w(0.0).px(crate::theme::step::S1H).py(crate::theme::step::S1H).radius(radius::ROW).fill(c.well).border(0.5, c.edge).child(column(copper)).child(column(technical))
 }
 
 fn option_row(s: &State, k: usize, field: &OptionField) -> El {
     let t = &s.theme;
     let c = &t.c;
     let label = field.label.clone();
-    let chips = |children: Vec<El>| row().role("radiogroup").label(label.clone()).flex_wrap().gap(6.0).grow(1.0).shrink().min_w(0.0).children(children);
+    let chips = |children: Vec<El>| row().role("radiogroup").label(label.clone()).flex_wrap().gap(crate::theme::step::S1H).grow(1.0).shrink().min_w(0.0).children(children);
     let input = match &field.kind {
         Kind::Toggle => {
             let on = field.value.as_bool().unwrap_or(false);
@@ -418,7 +418,7 @@ fn option_row(s: &State, k: usize, field: &OptionField) -> El {
         ),
         Kind::Layers(names) => layer_checklist(s, k, names, &chosen_layers(&field.value), &field.label, &t.kit, c),
         Kind::Fixed => text(jobset_options::choice_label(&field.value)).font(ty::LABEL).color(c.ink).grow(1.0),
-        Kind::Text | Kind::List => row().h(space::CONTROL).px(10.0).items_center().grow(1.0).shrink().min_w(0.0).radius(radius::ROW).fill(c.well).border(0.5, c.edge).child(
+        Kind::Text | Kind::List => row().h(space::CONTROL).px(crate::theme::step::S2H).items_center().grow(1.0).shrink().min_w(0.0).radius(radius::ROW).fill(c.well).border(0.5, c.edge).child(
             text_input(&field.edit, ty::BODY).color(c.ink)
                 .key(format!("jobset-option-{k}"))
                 .label(label.clone())
@@ -431,7 +431,7 @@ fn option_row(s: &State, k: usize, field: &OptionField) -> El {
                 .on_input_change(move |s: &mut State, _| change(s, k, false)),
         ),
     };
-    row().min_h(space::CONTROL + 4.0).py(2.0).gap(10.0).items_start().child(text(label).font(ty::LABEL).color(c.ink_muted).wrap().w(260.0).pt(6.0)).child(input)
+    row().min_h(space::CONTROL + 4.0).py(crate::theme::step::HALF).gap(crate::theme::step::S2H).items_start().child(text(label).font(ty::LABEL).color(c.ink_muted).wrap().w(260.0).shrink().min_w(140.0).pt(crate::theme::step::S1H)).child(input)
 }
 
 fn job_row(i: usize, entry: &JobsetJob, last: bool, selected: bool, c: &Colors) -> El {
@@ -439,7 +439,7 @@ fn job_row(i: usize, entry: &JobsetJob, last: bool, selected: bool, c: &Colors) 
     row().key(format!("jobset-job-{i}"))
         .h(space::ROW_H + 8.0)
         .px(space::ROW_PAD)
-        .gap(10.0)
+        .gap(crate::theme::step::S2H)
         .items_center()
         .radius(radius::ROW)
         .hover(c.hover).press(c.pressed)
@@ -461,7 +461,7 @@ fn type_row(job_type: &'static str, c: &Colors) -> El {
     row().key(format!("jobset-type-{job_type}"))
         .h(space::ROW_H)
         .px(space::ROW_PAD)
-        .gap(10.0)
+        .gap(crate::theme::step::S2H)
         .items_center()
         .radius(radius::ROW)
         .hover(c.hover)
@@ -516,7 +516,7 @@ fn log_panel(s: &State, editor: &Editor, destination: &kelvin_engine::jobs::jobs
         row().key(format!("jobset-log-job-{k}"))
             .h(space::ROW_H)
             .px(space::ROW_PAD)
-            .gap(10.0)
+            .gap(crate::theme::step::S2H)
             .items_center()
             .radius(radius::ROW)
             .hover(c.hover).press(c.pressed)
@@ -552,7 +552,7 @@ fn log_panel(s: &State, editor: &Editor, destination: &kelvin_engine::jobs::jobs
     )
 }
 
-fn destination_row(i: usize, jobset: &Jobset, logged: bool, t: &crate::theme::Theme) -> El {
+fn destination_row(i: usize, jobset: &Jobset, project: Option<&Path>, logged: bool, t: &crate::theme::Theme) -> El {
     let c = &t.c;
     let destination = &jobset.destinations[i];
     let count = jobset.jobs_for_destination(destination).len();
@@ -565,9 +565,9 @@ fn destination_row(i: usize, jobset: &Jobset, logged: bool, t: &crate::theme::Th
     row().key(format!("jobset-destination-{i}"))
         .h(space::ROW_H + 8.0)
         .px(space::ROW_PAD)
-        .gap(10.0)
+        .gap(crate::theme::step::S2H)
         .items_center()
-        .child(col().shrink().child(Cut::Middle.text(name).font(ty::LABEL_STRONG).color(c.ink)).child(Cut::Head.text(format!("{kind}: {} ({} {})", destination.output_path, count, if count == 1 { "job" } else { "jobs" })).font(ty::MICRO).color(c.ink_muted)))
+        .child(col().shrink().child(Cut::Middle.text(name).font(ty::LABEL_STRONG).color(c.ink)).child(Cut::Head.text(format!("{kind}: {} ({} {}). {}", destination.output_path, count, if count == 1 { "job" } else { "jobs" }, overwrite_state(destination, project))).font(ty::MICRO).color(c.ink_muted)))
         .child(spacer())
         .children(logged.then(|| button(&format!("jobset-destination-log-{i}"), "Log", false, &t.kit).on_press({
             let id = id.clone();
@@ -578,10 +578,64 @@ fn destination_row(i: usize, jobset: &Jobset, logged: bool, t: &crate::theme::Th
         .child(button(&format!("jobset-generate-{i}"), "Generate", false, &t.kit).on_press(move |s: &mut State| run(s, Some(id.clone()))))
 }
 
+fn overwrite_state(destination: &kelvin_engine::jobs::jobset::JobsetDestination, project: Option<&Path>) -> &'static str {
+    let path = destination.output_path.replace('\\', "/");
+    let Some(directory) = project.and_then(Path::parent).filter(|_| !path.is_empty() && !path.contains("${")) else { return "Resolved when it runs." };
+    let target = directory.join(path);
+    match destination.destination_type {
+        DestinationType::Folder if target.is_dir() => "Exists: same-named files are replaced.",
+        DestinationType::Folder => "New folder.",
+        DestinationType::Archive if target.is_file() => "Exists: the archive is replaced.",
+        DestinationType::Archive => "New archive.",
+    }
+}
+
+fn before_running(s: &State, editor: &Editor) -> Option<El> {
+    let c = &s.theme.c;
+    if editor.jobset.jobs.is_empty() {
+        return None;
+    }
+    let project = s.manager.project()?;
+    let name = project.file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default();
+    let engine = s.engine.as_ref();
+    let unsaved = engine.is_some_and(|engine| {
+        let documents = engine.design().documents();
+        engine.modified().iter().any(|doc| documents.contains(doc))
+    });
+    let source = if unsaved { (format!("Runs on the saved files of {name}. Unsaved edits are not included."), c.warning) } else { (format!("Runs on the saved files of {name}."), c.ink_muted) };
+    let kinds = |wanted: fn(&str) -> bool| editor.jobset.jobs.iter().any(|entry| wanted(&entry.job_type));
+    let checks = if kinds(|job_type| matches!(job_type, "pcb_drc" | "sch_erc")) {
+        Some(("Checks run as jobs here. Read their results in the log after the run.".to_owned(), c.ink_muted))
+    } else if let (true, Some(engine)) = (kinds(|job_type| job_type.starts_with("pcb_export_")), engine) {
+        let revision = engine.revision();
+        if s.checks.never_ran() {
+            Some(("DRC has not run on this board yet.".to_owned(), c.warning))
+        } else if s.checks.stale(revision) {
+            Some(("DRC has not run since your last edit.".to_owned(), c.warning))
+        } else {
+            let errors = s.checks.drc.as_ref().map_or(0, |finished| finished.markers.errors);
+            (errors > 0).then(|| (format!("DRC shows {errors} {}.", if errors == 1 { "error" } else { "errors" }), c.warning))
+        }
+    } else {
+        None
+    };
+    Some(col().key("jobset-before-running").px(space::ROW_PAD).py(crate::theme::step::S1H).gap(crate::theme::step::HALF).border_sides([0.0, 0.0, 0.5, 0.0], c.rule).children([Some(source), checks].into_iter().flatten().map(|(words, color)| text(words).font(ty::MICRO).color(color).wrap())))
+}
+
 pub fn view(s: &State, editor: &Editor, height: f32) -> El {
     let c = &s.theme.c;
     let busy = s.manager.jobs_running();
     let dirty = editor.dirty();
+    let count = editor.jobset.jobs.len();
+    let run_label = match (busy, count) {
+        (true, _) => "Running\u{2026}".to_owned(),
+        (false, 0) => "Run".to_owned(),
+        (false, 1) => "Run 1 job".to_owned(),
+        (false, n) => format!("Run {n} jobs"),
+    };
+    let ready = count > 0 && !busy;
+    let run_button = crate::shell::chrome::button_if(&s.theme.kit, "jobset-run", &run_label, crate::shell::chrome::Weight::Primary, ready);
+    let run_button = if ready { run_button.help("Saves the jobset, then runs every job and writes to each destination.").on_press(|s: &mut State| run(s, None)) } else { run_button };
     let header = row()
         .h(space::CONTROL + 8.0)
         .pl(16.0)
@@ -596,8 +650,7 @@ pub fn view(s: &State, editor: &Editor, height: f32) -> El {
         .child(button("jobset-save", "Save", false, &s.theme.kit).on_press(|s: &mut State| {
             save(s);
         }))
-        .child(button("jobset-run", if busy { "Running\u{2026}" } else { "Run all" }, true, &s.theme.kit).on_press(|s: &mut State| run(s, None)));
-    let count = editor.jobset.jobs.len();
+        .child(run_button);
     let jobs = editor.jobset.jobs.iter().enumerate().flat_map(|(i, entry)| {
         let selected = editor.selected == Some(i);
         let options = selected.then(|| {
@@ -616,20 +669,20 @@ pub fn view(s: &State, editor: &Editor, height: f32) -> El {
                     heading.into_iter().chain(std::iter::once(option_row(s, k, field)))
                 })
                 .collect();
-            col().key("jobset-options").pl(40.0).pr(8.0).pb(8.0).gap(2.0).children(rows).children(settings)
+            col().key("jobset-options").pl(40.0).pr(8.0).pb(8.0).gap(crate::theme::step::HALF).children(rows).children(settings)
         });
         std::iter::once(job_row(i, entry, i + 1 == count, selected, c)).chain(options)
     });
     let empty = (count == 0).then(|| col().px(space::ROW_PAD).py(8.0).child(text("This jobset has no job. Press Add job to choose one.").font(ty::LABEL).color(c.ink_muted)));
-    let types = editor.adding.then(|| col().key("jobset-types").px(4.0).py(4.0).gap(1.0).radius(radius::ROW).fill(c.well).border(0.5, c.edge).children(REGISTERED_TYPES.iter().map(|job_type| type_row(job_type, c))));
+    let types = editor.adding.then(|| col().key("jobset-types").px(4.0).py(4.0).gap(crate::theme::step::HAIR).radius(radius::ROW).fill(c.well).border(0.5, c.edge).children(REGISTERED_TYPES.iter().map(|job_type| type_row(job_type, c))));
     let destinations = (0..editor.jobset.destinations.len()).flat_map(|i| {
         let destination = &editor.jobset.destinations[i];
         let logged = s.manager.run_logs.iter().any(|(path, kept)| *path == editor.path && kept.id == destination.id);
         let panel = editor.log.as_ref().filter(|(open, _)| *open == destination.id).and_then(|(_, selected)| log_panel(s, editor, destination, *selected, c));
-        std::iter::once(destination_row(i, &editor.jobset, logged, &s.theme)).chain(panel)
+        std::iter::once(destination_row(i, &editor.jobset, s.manager.project(), logged, &s.theme)).chain(panel)
     });
     let destination_types = editor.adding_destination.then(|| {
-        col().key("jobset-destination-types").px(4.0).py(4.0).gap(1.0).radius(radius::ROW).fill(c.well).border(0.5, c.edge).children([DestinationType::Folder, DestinationType::Archive].map(|kind| {
+        col().key("jobset-destination-types").px(4.0).py(4.0).gap(crate::theme::step::HAIR).radius(radius::ROW).fill(c.well).border(0.5, c.edge).children([DestinationType::Folder, DestinationType::Archive].map(|kind| {
             let name = crate::destination_dialog::default_description(kind);
             row().key(format!("jobset-destination-type-{name}")).h(space::ROW_H).px(space::ROW_PAD).items_center().radius(radius::ROW).hover(c.hover).press(c.pressed).cursor(Cursor::Pointer).role("button").label(name).on_press(move |s: &mut State| s.destination_new(kind)).child(text(name).font(ty::LABEL).color(c.ink))
         }))
@@ -639,7 +692,7 @@ pub fn view(s: &State, editor: &Editor, height: f32) -> El {
     let body = col()
         .key("jobset-body")
         .padding(8.0)
-        .gap(2.0)
+        .gap(crate::theme::step::HALF)
         .scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0)
         .grow(1.0)
         .child(section("Jobs", count, c))
@@ -652,7 +705,7 @@ pub fn view(s: &State, editor: &Editor, height: f32) -> El {
         .children(no_destination)
         .children(destinations)
         .children(error);
-    face(col(), "pane-jobset").key("pane-jobset").h(height).child(header).child(body)
+    face(col(), "pane-jobset").key("pane-jobset").h(height).child(header).children(before_running(s, editor)).child(body)
 }
 
 pub fn scene(s: &mut State) {

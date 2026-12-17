@@ -564,23 +564,25 @@ impl TrackBall {
     }
 
     pub fn drag(&mut self, new_mouse_position: [i32; 2]) {
+        self.orbit(self.last_position.map(f64::from), new_mouse_position.map(f64::from));
+    }
+
+    pub fn orbit(&mut self, from: [f64; 2], to: [f64; 2]) {
         self.parameters_changed = true;
-        let (w, h) = (f64::from(self.window_size[0]), f64::from(self.window_size[1]));
-        let spin_quat = trackball(
-            (2.0 * f64::from(self.last_position[0]) - w) / w,
-            (h - 2.0 * f64::from(self.last_position[1])) / h,
-            (2.0 * f64::from(new_mouse_position[0]) - w) / w,
-            (h - 2.0 * f64::from(new_mouse_position[1])) / h,
-        );
+        let [w, h] = self.window_size.map(f64::from);
+        let spin_quat = trackball((2.0 * from[0] - w) / w, (h - 2.0 * from[1]) / h, (2.0 * to[0] - w) / w, (h - 2.0 * to[1]) / h);
         self.rotation_matrix = glm::mul(&build_rotmatrix(spin_quat), &self.rotation_matrix);
         self.update_view_matrix();
         self.update_frustum();
     }
 
     pub fn pan_mouse(&mut self, new_mouse_position: [i32; 2]) {
+        self.pan_pixels([(new_mouse_position[0] - self.last_position[0]) as f32, (new_mouse_position[1] - self.last_position[1]) as f32]);
+    }
+
+    pub fn pan_pixels(&mut self, [dx, dy]: [f32; 2]) {
         self.parameters_changed = true;
-        let dx = (self.last_position[0] - new_mouse_position[0]) as f32;
-        let dy = (new_mouse_position[1] - self.last_position[1]) as f32;
+        let dx = -dx;
         let (w, h) = (self.window_size[0] as f32, self.window_size[1] as f32);
         match self.projection_type {
             ProjectionType::Ortho => {

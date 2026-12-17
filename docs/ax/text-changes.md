@@ -19,3 +19,42 @@ One line per pin of `xtask/checks/agent-text-hash.txt`: the new hash, then the r
 - cbda7ff9cd0e0d4788e084b1e67bcfd0b61255b4d7c53dc1dc0fb73021ffcdda: A9a: render takes `finding` (a review finding id); the check description drops its scoped-cap numbers and find drops its filter-refusal sentence to pay for it (4398 / 2499 B).
 - 8eeb1d0827741e6087e984a9f9eeb9d581697e685d4e1820e04b8a556735b189: A6c on top of A9a: render takes view 3d, footprint and symbol, with side, layers and of (names and types only); the legacy ten's tool text and the render description shortened to pay for them; `marks` and `save` are said by their own fields.
 - 95f55b2f16aef4be614920ae1beaa81ae72bcc2698828490100df65024e6f29e A7d adds optional `do.why` for the activity line and shortens the `open` and `do` descriptions to keep tools/list at 4432 B and instructions at 2499 B.
+- d2d3c40ccd59991fa0e2e8d6f943e6c7ce0e67f2a60f2e3fadb76ad034908021: Explain how to find complete examples and choose a project path, clarify units, and state that narrowing verification never bypasses save checks.
+- 9757c3b09baa3a15b0f10cb968b1fd2e7af692555469a93cc78e2c4bbfbd33be Names the save confirmation, millimetre fields, job limits and the skill for new designs. The instructions use 25 fewer bytes.
+- 3fcd5aca4725cccbf388a89c42c401d7270237691d065ae810fbcd5f10399438 gives agents exact search results, scoped identities, safe draft loading, rule approval, continuation and checked package delivery. The tool list uses 4,299 bytes and instructions use 2,473.
+- dc9ba86fdc0ba8c71ba9d5ed9ce4f96512bdfdca6edbceee8e9a142b58a80c3c covers atomic setup with explicit list replacement, exact approvals, raw netlist simulation and route continuation. The four tools use 4,320 bytes and the instructions use 1,985.
+
+- 0ce6e9c0bb1f5b81cf4f4ba9c8ce83eb90d0bb7d42907cb78bf792cf0eb8b2b5 records the linked part command, front-to-back stackup sizes and route summary in the installed guidance. The tool list stays at 4,320 bytes and startup instructions fall to 1,902 bytes.
+- 687d2d0d00bdd55ae7ac9401cbf43343235df17c4681bdaf91ca6a18408870fe: Expose a standalone setup patch in do and point agents to package creation and impedance targets. The two byte ceilings stay unchanged.
+- 61d75cae760fea171adef51fae71fca02df885fc443643435f1694b564be7746 adds flat delivery and BOM columns to the tool schema and points agents to pad fanout and checked copper alternatives.
+
+- b66a2af45350340d669a05f15570bc33986f3fe35bf57eb7ddc24750dc1c3ef4 splits the installed guide into a short entry and task examples. It covers design review, compact fabrication checks, selecting evidence from a saved reply, document lookup and board sides. The text scanner checks both guide files.
+
+- 6c38af1e837460f89fb23e5f457a6e678aed0f46aa7ac38930c094ae7c1016a1 shortens the four tool descriptions and startup instructions. It points to read-only fabrication checks, brief circuit measurements and fresh zone fills. The combined budget drops from 7,000 to 4,700 bytes.
+
+- 264622b2c84f0b871be2c6e6c7bddf64a1c2912f945fe279d0f9d69b6da041a7 adds ordered lists of JSON pointers to saved results and shortens the startup instructions.
+
+- 71f35c56d64d1ae9a13e0366afb219914ab463b7dc705c73d3fce35b2a8976e2 shows how to select a field from every array row in a saved result. The new example shortens the tool list by two bytes.
+
+- fec02258ee9ee6ade841c49a3dab6636dc3b6aef94a60d27403e9ad3cf7ef547 lets scripts reuse a prior result and shows how to trace net endpoints. The tool list and instructions together take 4,412 bytes.
+
+- 32245ecada388107b9a6b2dca98282bc6d560dd6f8eca209229e987919ce456a documents field selection on the first script call as well as on saved results. The tool list and instructions together take 4,420 bytes.
+
+- d28d2811e7ae3f8dd56bf769069b0b1f9f8338bdb69a7d98783ab564db9792b5 separates reload, job cancellation and copper removal, names the limits on waits and documents refusal before overwriting a picture. The default tool list uses 3,770 bytes and the instructions use 707 bytes.
+
+- a3650513ea478138b37af61af2d3de6d0f38be71e8d9f9183d970cab6b8b7453 adds an optional picture to edit replies, shows a compact fabrication check and accepts positive wait values capped at 300 seconds. The default tool list uses 3,793 bytes and the instructions use 762 bytes.
+
+- 0360ad026c813128d51d245fedac7232b43ba7c5f0d22edee6e5f1005ad603ff directs agents to standalone setup, pours, label alternatives, paired library previews and checked plugin saves. The default tool list uses 3,785 bytes and the instructions use 869 bytes.
+
+- ab2786bb3236f93487b5d1c8e2c06edbee42ccf935bb7fd93971683e21522cbe shows the initial standalone access level and explains how explicit time limits affect the wait. The tool list uses 3,788 bytes and the instructions use 893 bytes.
+- aeb0645a696bf9d6c5de55f3884ef5e652811c23c85bc7f77fa33194fcecb07f introduces the combined build and save with export in 890 bytes of instructions. The four tools still use 3,788 bytes.
+
+- da8dcffeef874ffb6aa54c4503695b5b9c13069bab7884db939bcf128e9a864e: Include a focused image with reads and edits. Keep board and schematic targets distinct.
+
+- af2ce6b57ddc95ee5d4e212b0f4bb7a975fd5c6bcca86284c45fcaf318b84086: Add schematic wire discovery, the checked build example and the pin-one mark option.
+
+- a027d40f594b531c4b8276c84470d2f7c2460c000229b2d4d85f40f2c586ec04 serves task guides through search and shows how to open a folder or create a project in one call.
+
+- ff2d37a4c60fa09f196c4a275748e4cf1d29a9e78e811f3d773565b5a4ba0471 gives a new design the placement and routing arguments together, shows manual pad coordinates for a linked part, and points fabrication checks to the project folder. The four tools and instructions total 4,679 bytes.
+
+- 0112f82c7fe767afd1a7ef4e9f05974c3dcf449b7aa4deaa6ff93891d900ee87 shows how to include pad nets in a review, request structured SPICE readings and distinguish an explicit wait from the default.

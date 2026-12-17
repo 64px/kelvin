@@ -25,7 +25,7 @@ fn a_scan_loads_what_kicad_loads() {
     let root = crate::tests::scratch("scan");
     let exec_actions = r#"[
         { "identifier": "run", "name": "Run", "description": "Runs", "entrypoint": "run.cmd", "scopes": ["PCB", "schematic", "nowhere"], "args": ["a", 1, "b"], "show-button": true },
-        { "identifier": "absolute", "name": "Abs", "description": "Absolute", "entrypoint": "C:/tools/run.exe" },
+        { "identifier": "absolute", "name": "Abs", "description": "Absolute", "entrypoint": "/tools/run.exe" },
         { "identifier": "broken", "name": "Broken" }
     ]"#;
     write_plugin(&root, "a", &manifest("org.example.exec", "Exec", exec_actions));

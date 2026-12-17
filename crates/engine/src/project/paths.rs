@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 common/paths.cpp: GetStockDataPath, GetStockEDALibraryPath and the stock folders below them, getWindowsKiCadRoot, getOSXBundleRoot, GetOSXKicadDataDir, getBuildDirectoryRoot and the KICAD_RUN_FROM_BUILD_DIR branches, for the install folder of Kelvin.
 // Forced by Kelvin: where KiCad's Linux build uses the compile-time folders KICAD_DATA and KICAD_LIBRARY_DATA, Kelvin uses `share/kicad` beside the program folder, as on Windows.
+// Forced by Kelvin: Kelvin is installed apart from KiCad, so on macOS it also looks for the stock data inside an installed KiCad.app.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -153,6 +154,34 @@ pub fn demo_project_in(demos: &Path, name: &str) -> Option<PathBuf> {
     std::fs::read_dir(demos.join(name)).ok()?.flatten().map(|entry| entry.path()).find(|path| crate::vcs::is_project_file(path) && path.is_file() && path.with_extension("kicad_pcb").is_file())
 }
 
+fn stock_data_path_of_kicad_cli(sources: &Sources) -> Option<PathBuf> {
+    let cli = PathBuf::from((sources.env)(crate::project::env_vars::CLI_ENV)?);
+    let root = cli.parent()?.parent()?;
+    let beside = Some(root.join("share").join("kicad"));
+    let in_bundle = (sources.platform == Platform::Mac).then(|| root.join("SharedSupport"));
+    [beside, in_bundle].into_iter().flatten().find(|path| path.is_dir())
+}
+
+fn stock_data_path_of_kicad_app(sources: &Sources) -> Option<PathBuf> {
+    if sources.platform != Platform::Mac || non_empty(sources, "KICAD_STOCK_DATA_HOME").is_some() || (sources.env)("KICAD_RUN_FROM_BUILD_DIR").is_some() {
+        return None;
+    }
+    let of_user = non_empty(sources, "HOME").map(|home| PathBuf::from(home).join("Applications"));
+    of_user
+        .into_iter()
+        .chain([PathBuf::from("/Applications")])
+        .flat_map(|applications| [applications.join("KiCad").join("KiCad.app"), applications.join("KiCad.app")])
+        .map(|app| app.join("Contents").join("SharedSupport"))
+        .find(|path| path.is_dir())
+}
+
+pub fn find_stock_data_path(sources: &Sources) -> Option<PathBuf> {
+    get_stock_data_path(sources, true)
+        .filter(|path| path.is_dir())
+        .or_else(|| stock_data_path_of_kicad_cli(sources))
+        .or_else(|| stock_data_path_of_kicad_app(sources))
+}
+
 pub fn installed_stock_data_path() -> Option<PathBuf> {
     let stock = process_sources(|sources| get_stock_data_path(sources, true))?;
     stock.is_dir().then_some(stock)
@@ -219,6 +248,32 @@ mod tests {
         assert_eq!(resolved(Platform::Unix, &[("KICAD_STOCK_DATA_HOME", "")], None), vec![None; 8]);
         let windows = resolved(Platform::Windows, &[("APPDIR", "/tmp/image")], Some("/opt/kelvin/bin"));
         assert_eq!(windows[1], Some(PathBuf::from("/opt/kelvin/share/kicad/symbols")));
+    }
+
+    #[test]
+    fn a_mac_without_variables_finds_the_stock_data_of_an_installed_kicad_and_an_override_stops_that_search() {
+        let root = crate::test_ref::scratch("paths-mac-kicad");
+        let stock = |app: &str| {
+            let folder = root.join(app).join("Contents").join("SharedSupport");
+            std::fs::create_dir_all(&folder).unwrap();
+            folder
+        };
+        let of_user = stock("home/Applications/KiCad/KiCad.app");
+        let of_cli = stock("tools/KiCad.app");
+        let own = stock("Kelvin.app");
+        let text = |path: &str| root.join(path).to_string_lossy().into_owned();
+        let (home, cli, missing) = (text("home"), text("tools/KiCad.app/Contents/MacOS/kicad-cli"), text("missing"));
+        let found = |platform, environment: &[(&str, &str)], program: &str| with_sources(platform, environment, Some(program), find_stock_data_path);
+        let plain = "/opt/kelvin/bin";
+        let results = [
+            found(Platform::Mac, &[("HOME", &home)], plain),
+            found(Platform::Mac, &[("HOME", &home), (crate::project::env_vars::CLI_ENV, &cli)], plain),
+            found(Platform::Mac, &[("HOME", &home), (crate::project::env_vars::CLI_ENV, &cli)], &text("Kelvin.app/Contents/MacOS")),
+            found(Platform::Mac, &[("HOME", &home), ("KICAD_STOCK_DATA_HOME", &missing)], plain),
+            found(Platform::Unix, &[("HOME", &home)], plain),
+        ];
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(results, [Some(of_user), Some(of_cli), Some(own), None, None]);
     }
 
     #[test]

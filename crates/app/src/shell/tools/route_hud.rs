@@ -32,13 +32,14 @@ const LOOK_BACK: f32 = 60.0;
 const PADS_WITHIN: f32 = 480.0;
 const MATCHED_NM: i64 = 500;
 const SAME_LENGTH_NM: i64 = 1_000;
-const FLOATING: &[&str] = &["layers", "board-tools", "checks-card", "inspector", "history", "proposal", "toasts", "console-panel", "find-bar", "search-pane", "net-inspector", "design-blocks", "vertex-pane", "autoplace-progress", "agent-bar", "assembly", "plugin", "ghost-drc", "sync", "bom"];
+const FLOATING: &[&str] = &["layers", "board-tools", "inspector", "history", "proposal", "toasts", "console-panel", "find-bar", "search-pane", "net-inspector", "design-blocks", "vertex-pane", "autoplace-progress", "agent-bar", "assembly", "plugin", "status-modes", "sync", "bom"];
 
 #[derive(Default)]
 pub struct Hud {
     meter: Option<RouteMeter>,
     impedance: Option<Result<TrackImpedance, NoImpedance>>,
     spot: Cell<Option<Spot>>,
+    docked: Cell<bool>,
     pads: RefCell<NearPads>,
 }
 
@@ -107,6 +108,10 @@ impl Hud {
         self.meter.is_some()
     }
 
+    pub fn docked(&self) -> bool {
+        self.docked.get()
+    }
+
     pub fn meter(&self) -> Option<&RouteMeter> {
         self.meter.as_ref()
     }
@@ -115,6 +120,7 @@ impl Hud {
         self.meter = s.engine.as_mut().and_then(|engine| engine.route_meter());
         let Some(meter) = &self.meter else {
             self.spot.set(None);
+            self.docked.set(false);
             self.impedance = None;
             return;
         };
@@ -149,7 +155,7 @@ fn spanned(a: [f32; 2], b: [f32; 2]) -> Rect {
 
 fn around(s: &State, hud: &Hud, meter: &RouteMeter, cursor: V2, items: &[PreviewItem]) -> Around {
     let scale = super::canvas(s).points_per_nm as f32;
-    let mut around = Around { cursor: on_screen(s, cursor), viewport: super::canvas(s).viewport().map(|v| v as f32), ..Around::default() };
+    let mut around = Around { cursor: on_screen(s, cursor), viewport: super::canvas(s).viewport().map(|v| v as f32), reserved_bottom: crate::shell::frame::ABOVE_PALETTE, ..Around::default() };
     for item in items {
         match &item.shape {
             PreviewShape::Chain { points, width } => {
@@ -199,26 +205,21 @@ pub fn halos(s: &State, hud: &Hud) -> Vec<El> {
         return Vec::new();
     }
     let c = &s.theme.c;
-    let mut glow = Shape::new();
     let mut ring = Shape::new();
     let readable = f64::from(meter.clearance) * super::canvas(s).points_per_nm >= SMALLEST_CLEARANCE;
     for near in meter.near.iter().filter(|near| readable || near.gap < VIOLATION) {
         let closeness = 1.0 - (near.gap.max(0) as f32 / meter.near_reach.max(1) as f32).min(1.0);
-        let (color, soft, sharp, width) = if near.gap < VIOLATION {
-            (c.error, 0.28, 0.95, 1.5)
+        let (color, sharp, width) = if near.gap < VIOLATION {
+            (c.error, 0.95, 1.5)
         } else {
-            (c.accent, 0.05 + 0.14 * closeness, 0.18 + 0.6 * closeness, 1.0)
+            (c.accent, 0.18 + 0.6 * closeness, 1.0)
         };
         for outline in &near.keep_out {
             let points: Vec<[f32; 2]> = outline.iter().map(|&p| screen(s, editor(s).mirror(s, p))).collect();
-            glow = glow.stroke_with(points.clone(), true, 5.0, LineCap::Round, color.alpha(soft));
             ring = ring.stroke_with(points, true, width, LineCap::Round, color.alpha(sharp));
         }
     }
-    [("route-halo-glow", glow), ("route-halo-ring", ring)]
-        .into_iter()
-        .map(|(key, shape)| canvas(shape).key(key).pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).transition(motion::at_once()))
-        .collect()
+    vec![canvas(ring).key("route-halo-ring").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).transition(motion::at_once())]
 }
 
 pub struct Lines {
@@ -266,8 +267,11 @@ pub fn lines(s: &State, hud: &Hud) -> Option<Lines> {
     };
     let (total, pair) = match meter.nets.as_slice() {
         [p, n] => {
-            let skew = meter.skew.unwrap_or(0);
-            let words = if skew.abs() < MATCHED_NM { "P and N matched".to_owned() } else { format!("{} longer by {}", short(if skew > 0 { p } else { n }), length(skew.abs())) };
+            let words = match meter.skew {
+                None => "Skew unavailable".to_owned(),
+                Some(skew) if skew.abs() < MATCHED_NM => "P and N matched".to_owned(),
+                Some(skew) => format!("{} longer by {}", short(if skew > 0 { p } else { n }), length(skew.abs())),
+            };
             (None, Some(PairLines { nets: [format!("P {}", length(p.length)), format!("N {}", length(n.length))], skew: words }))
         }
         nets => (nets.first().filter(|net| (net.length - meter.length).abs() > SAME_LENGTH_NM).map(|net| format!("Whole net {}", length(net.length))), None),
@@ -330,8 +334,13 @@ pub fn card(s: &State, hud: &Hud, cursor: V2, items: &[PreviewItem]) -> Option<E
     }
     rows.push((SMALL_ROW, one_line(lines.model, ty::MICRO, c.ink_muted)));
     let height = 2.0 * PAD_Y + rows.iter().map(|(h, _)| h).sum::<f32>() + GAP * rows.len().saturating_sub(1) as f32;
-    let (spot, at) = place(&around(s, hud, meter, cursor, items), [WIDTH, height], hud.spot.get())?;
+    let Some((spot, at)) = place(&around(s, hud, meter, cursor, items), [WIDTH, height], hud.spot.get()) else {
+        hud.spot.set(None);
+        hud.docked.set(true);
+        return None;
+    };
     hud.spot.set(Some(spot));
+    hud.docked.set(false);
     let body = col().gap(GAP).children(rows.into_iter().map(|(h, content)| content.h(h)));
     let placed = surface(c).key("route-hud").pin(Some(at[0]), Some(at[1]), None, None).size(WIDTH, height).px(10.0).py(PAD_Y);
     Some(placed.transition(motion::at_once()).instant_changes().child(body))

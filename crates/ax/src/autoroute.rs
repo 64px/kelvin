@@ -8,19 +8,22 @@ use kelvin_engine::core::job::Job;
 use kelvin_engine::core::{Call, Engine, autoroute_digest};
 use serde_json::{Map, Value, json};
 
-use crate::cli::Outcome;
+use crate::cli::{Outcome, gate};
 use crate::fab::failure;
 use crate::stitch::{nanometres, save};
 
 const USAGE: &str = "usage: kelvin pcb autoroute BOARD [--net NAME]... [--pairs] [--shove] [--no-vias] [--via-cost MM]\n\
-                                              [--max-seconds N] [--check fast|full] [--explain]\n\
-                                              [-o FILE.kicad_pcb] [--dry-run] [--json] [--require-complete]\n\
+                                              [--max-seconds N] [--retry] [--check fast|full] [--explain]\n\
+                                              [-o FILE.kicad_pcb] [--dry-run] [--json] [--require-complete] [--force]\n\
 \n\
 Routes the open connections of a board (of the given nets with --net, repeated) with the board router,\n\
 then saves the board in place (or to -o). --dry-run routes but writes nothing. With --json the full\n\
-result is printed as JSON and nothing else. Lengths are in millimetres. Ctrl-C ends the run at once;\n\
+result is printed as JSON and nothing else; its written list names the files that were saved.\n\
+--retry tries checked alternatives within the time limit. Lengths are in millimetres. Ctrl-C ends the run at once;\n\
 the board file is written only at the end, so it stays untouched. Exit code 2 with --require-complete\n\
-when a connection stays open, is skipped, or was not tried.";
+when a connection stays open, is skipped, or was not tried, and when the run stopped before its end.\n\
+Nothing is written then, nor when the checks that do {save: true} runs hold the change (new DRC or ERC\n\
+errors, changed rules, pads off their nets; exit code 1). --force writes anyway.";
 
 #[derive(Debug, PartialEq)]
 struct Options {
@@ -30,10 +33,11 @@ struct Options {
     dry_run: bool,
     json: bool,
     require_complete: bool,
+    force: bool,
 }
 
 fn options(args: &[String]) -> Result<Options, String> {
-    let (mut board, mut output, mut dry_run, mut json, mut require_complete) = (None, None, false, false, false);
+    let (mut board, mut output, mut dry_run, mut json, mut require_complete, mut force) = (None, None, false, false, false, false);
     let mut call = Map::new();
     let mut args = args.iter();
     while let Some(arg) = args.next() {
@@ -47,6 +51,7 @@ fn options(args: &[String]) -> Result<Options, String> {
                 }
             }
             "--pairs" => drop(call.insert("pairs".to_string(), json!(true))),
+            "--retry" => drop(call.insert("retry".to_string(), json!(true))),
             "--shove" => drop(call.insert("shove".to_string(), json!(true))),
             "--explain" => drop(call.insert("explain".to_string(), json!(true))),
             "--no-vias" => drop(call.insert("vias".to_string(), json!(false))),
@@ -70,16 +75,24 @@ fn options(args: &[String]) -> Result<Options, String> {
             "--dry-run" => dry_run = true,
             "--json" => json = true,
             "--require-complete" => require_complete = true,
+            "--force" => force = true,
             other if other.starts_with('-') || board.is_some() => return Err(format!("unknown argument {other}")),
             other => board = Some(PathBuf::from(other)),
         }
     }
     let board: PathBuf = board.ok_or("no board given")?;
-    Ok(Options { board, output, args: call, dry_run, json, require_complete })
+    Ok(Options { board, output, args: call, dry_run, json, require_complete, force })
 }
 
 fn summary(digest: &Value) -> String {
     let mut out = format!("routed {} of {}\n", digest["routed"], digest["of"]);
+    if let Some(board) = digest["board_opens"].as_u64() {
+        if let Some(nets) = digest["net_opens"].as_u64() {
+            out.push_str(&format!("open connections on requested nets {nets}, whole board {board}\n"));
+        } else {
+            out.push_str(&format!("open connections on board {board}\n"));
+        }
+    }
     let rows = |list: &Value| {
         list.as_array()
             .into_iter()
@@ -99,6 +112,10 @@ fn summary(digest: &Value) -> String {
     };
     out.push_str(&rows(&digest["open"]));
     out.push_str(&rows(&digest["skipped"]));
+    if let Some(next) = digest["open_by"]["next"].as_str() {
+        out.push_str(next);
+        out.push('\n');
+    }
     out.push_str(&format!("vias {}, length {} mm, {} s\n", digest["vias"], digest["length_mm"], digest["seconds"]));
     if let Some(stopped) = digest["stopped"].as_str() {
         out.push_str(&format!("stopped: {stopped}\n"));
@@ -174,25 +191,47 @@ pub fn run(args: &[String]) -> Outcome {
         Ok(applied) => applied,
         Err(error) => return failure(1, error.error.to_string()),
     };
-    let output = applied.output.into_iter().next().unwrap_or(Value::Null);
+    let mut output = applied.output.into_iter().next().unwrap_or(Value::Null);
     let digest = autoroute_digest(&output, 100_000);
-    let code = if options.require_complete && (digest["open_count"].as_u64().unwrap_or(0) > 0 || digest["skipped"].as_array().is_some_and(|skipped| !skipped.is_empty())) { 2 } else { 0 };
-    let mut stdout = if options.json {
-        format!("{}\n", serde_json::to_string(&output).unwrap_or_default())
-    } else {
-        summary(&digest)
+    let remaining = digest["net_opens"].as_u64().or_else(|| digest["board_opens"].as_u64());
+    let open = remaining != Some(0) || digest["open_count"].as_u64().unwrap_or(0) > 0 || digest["skipped"].as_array().is_some_and(|skipped| !skipped.is_empty());
+    let unfinished = match digest["stopped"].as_str() {
+        Some(stopped) => Some(format!("the run stopped early ({stopped})")),
+        None => (options.require_complete && open).then(|| "--require-complete and connections stay open".to_string()),
     };
+    let mut code = if unfinished.is_some() { 2 } else { 0 };
+    let (mut written, mut said, mut stderr) = (Vec::new(), String::new(), String::new());
     if !options.dry_run {
-        match save(&mut engine, options.output.as_deref()) {
-            Ok(written) => {
-                if !options.json {
-                    written.iter().for_each(|path| stdout.push_str(&format!("Saved {}\n", path.display())));
+        let held = match unfinished {
+            Some(why) => Some(why),
+            None => gate::holds(&mut engine).err(),
+        };
+        if let Some(why) = held.as_ref().filter(|_| !options.force) {
+            code = code.max(1);
+            stderr = format!("nothing was written: {why}\n--force writes it anyway\n");
+        } else {
+            if let Some(why) = &held {
+                said = format!("Saving because of --force, although {why}\n");
+            }
+            match save(&mut engine, options.output.as_deref()) {
+                Ok(paths) => written = paths.iter().map(|path| path.display().to_string()).collect(),
+                Err(message) => {
+                    code = 1;
+                    stderr = format!("{message}\n");
                 }
             }
-            Err(message) => return Outcome { code: 1, stdout, stderr: format!("{message}\n"), ..Outcome::default() },
         }
     }
-    Outcome { code, stdout, ..Outcome::default() }
+    let stdout = if options.json {
+        if let Some(fields) = output.as_object_mut() {
+            fields.insert("written".to_string(), json!(written));
+        }
+        stderr.insert_str(0, &said);
+        format!("{}\n", serde_json::to_string(&output).unwrap_or_default())
+    } else {
+        written.iter().fold(summary(&digest) + &said, |out, path| out + &format!("Saved {path}\n"))
+    };
+    Outcome { code, stdout, stderr, ..Outcome::default() }
 }
 
 #[cfg(test)]
@@ -275,11 +314,54 @@ mod tests {
     }
 
     #[test]
+    fn an_open_on_the_board_cannot_pass_require_complete_because_the_planner_filled_its_copy() {
+        let file = board("autoroute-cli-unfilled");
+        let result = run(&words(&file, &["--net", "GND", "--require-complete", "--json"]));
+        assert_eq!(result.code, 2, "{}{}", result.stdout, result.stderr);
+        let report: Value = serde_json::from_str(&result.stdout).unwrap();
+        assert_eq!(report["connections"], 0, "{report}");
+        assert_eq!(report["net_opens"], 1, "{report}");
+        assert_eq!(report["open_by"]["remaining"], 1, "{report}");
+        assert_eq!(report["written"], json!([]));
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), BOARD);
+        std::fs::remove_dir_all(file.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn requiring_only_one_net_checks_its_remaining_connections_separately_from_the_board() {
+        let file = board("autoroute-cli-retry");
+        let result = run(&words(&file, &["--net", "B", "--retry", "--require-complete", "--dry-run", "--json"]));
+        assert_eq!(result.code, 0, "{}{}", result.stdout, result.stderr);
+        let report: Value = serde_json::from_str(&result.stdout).unwrap();
+        assert_eq!(report["net_opens"], 0, "{report}");
+        assert_eq!(report["board_opens"], 1, "{report}");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), BOARD);
+        std::fs::remove_dir_all(file.parent().unwrap()).unwrap();
+    }
+
+    #[test]
     fn a_cli_run_that_leaves_a_connection_open_exits_two_when_complete_is_required() {
         let file = board("autoroute-cli-required");
         let outcome = run(&words(&file, &["--net", "A", "--net", "B", "--no-vias", "--require-complete"]));
         assert_eq!(outcome.code, 2, "{}{}", outcome.stdout, outcome.stderr);
         assert!(outcome.stdout.contains("routed 1 of 2"), "{}", outcome.stdout);
+        std::fs::remove_dir_all(file.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn contract_an_unfinished_run_writes_the_board_only_when_forced_and_json_names_the_files() {
+        let file = board("autoroute-cli-held");
+        let args = ["--net", "A", "--net", "B", "--no-vias", "--require-complete", "--json"];
+        let held = run(&words(&file, &args));
+        assert_eq!(held.code, 2, "{}{}", held.stdout, held.stderr);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), BOARD, "a failed run left the board byte-identical");
+        assert!(held.stderr.contains("nothing was written"), "{}", held.stderr);
+        assert_eq!(serde_json::from_str::<Value>(&held.stdout).unwrap()["written"], json!([]));
+        let forced = run(&words(&file, &[&args[..], &["--force"]].concat()));
+        assert_eq!(forced.code, 2, "{}{}", forced.stdout, forced.stderr);
+        assert_ne!(std::fs::read_to_string(&file).unwrap(), BOARD);
+        let written = serde_json::from_str::<Value>(&forced.stdout).unwrap()["written"].clone();
+        assert!(written.as_array().unwrap().iter().any(|path| path.as_str().unwrap().ends_with("b.kicad_pcb")), "{written}");
         std::fs::remove_dir_all(file.parent().unwrap()).unwrap();
     }
 

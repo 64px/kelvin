@@ -37,15 +37,15 @@ use crate::pcb::expr::item::ItemId;
 
 pub use diff::{Compared, DiffPicture, DiffReport, DocumentDiff, diff_fault, diff_targets};
 pub use saved::{CheckedSave, SaveArgs};
-pub use check::{CheckArgs, CheckJob, Checked, DEFAULT_PER_RULE, Report, RuleGroup, Scope, Spot, Spotted, Totals, Violation};
+pub use check::{CheckArgs, CheckCoverage, CheckJob, Checked, DEFAULT_PER_RULE, Parity, Report, library_line, RuleGroup, Scope, Spot, Spotted, Totals, Violation};
 pub use edit::{Changed, Edited, LISTED_CHANGES, Unrouted, answer, batch_error, named, net_warnings, touched_box, undo, undo_run, undone};
-pub use error::{AxError, Fault};
+pub use error::{AxError, Detail, Effects, Fault, Reason, Touch};
 pub use find::{Around, Cell, DEFAULT_LIMIT, DEFAULT_RADIUS_MM, Found, Glob, Kind, Place, Query, Row};
 pub use handles::handle;
-pub use library::{FootprintCard, Hit, LibHits, LibList, LibRow, ModelRow, LibPadRow, Pick, PinRow, SymbolCard, find_cards, footprint_card, libraries_list, pick, symbol_card};
+pub use library::{Alternative, FootprintCard, Hit, LibHits, LibList, LibRow, ModelRow, LibPadRow, Pick, PinRow, SymbolCard, find_cards, find_cards_in, footprint_card, libraries_list, libraries_page, pick, symbol_card};
 pub use measure::{Coverage, Gap, Named, Neck, TrackWidths};
 pub use names::{Names, SymbolAt, id_of, pad_label};
-pub use reference::{Doc, DocArg, engine_docs, recipe_for, search, unknown_name};
+pub use reference::{arg as argument_doc, Doc, DocArg, Need, OperationGuide, SearchIndex, engine_docs, external_operation, merged, needs, needs_plan, operation_guide, recipe_for, script_refusal, search, stages_files, unknown_name};
 pub use review::{Evidence, Finding, Review, ReviewArgs, RubricRow, Severity};
 pub use units::facade_lengths;
 pub use summary::{BoardFacts, Inspected, ItemFacts, NetFacts, PadFacts, PadRow, PartFacts, SchematicFacts, SheetRow, Status, Summary, SymbolFacts};
@@ -60,7 +60,6 @@ struct Slots {
     committed: Verdicts,
     drafted: Verdicts,
     scenes: scene::Scenes,
-    baselines: saved::Baselines,
 }
 
 #[derive(Debug, Default)]

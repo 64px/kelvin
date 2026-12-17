@@ -1,15 +1,15 @@
 use rune::{El, Icon, col, row, text};
 
 use super::super::tools::{self, SymbolDrawKind as DrawKind};
-use crate::shell::chrome::{icon_button, pill, tool_chip};
+use crate::shell::chrome::{disabled_with, icon_button, pill};
 use crate::shell::icons;
 use crate::shell::keymap::Action;
 use crate::shell::toolbar_config::ToolbarEditor;
 use crate::shell::view_strip;
 use crate::shell::{State, View};
-use crate::theme::text as ty;
+use crate::theme::{space, text as ty};
 
-const BUTTON: f32 = 28.0;
+const BUTTON: f32 = space::ICON_BUTTON;
 
 pub(crate) const KINDS: [DrawKind; 10] = [DrawKind::Pin, DrawKind::Rectangle, DrawKind::Circle, DrawKind::Arc, DrawKind::Bezier, DrawKind::Polyline, DrawKind::Polygon, DrawKind::Text, DrawKind::TextBox, DrawKind::Anchor];
 
@@ -28,7 +28,10 @@ fn glyph(kind: DrawKind) -> &'static Icon {
     }
 }
 
-pub fn strip(s: &State) -> Option<El> {
+const FLYOUT_GAP: f32 = 6.0;
+const MORE_TOOLS: &str = "sym-tools-more";
+
+pub fn strip(s: &State, room: f32) -> Option<El> {
     if s.ui.view != View::Symbol || s.symbol_editor.open.is_none() {
         return None;
     }
@@ -40,25 +43,38 @@ pub fn strip(s: &State) -> Option<El> {
         .help("Select")
         .help_keys(s.keymap.caps(Action::ClearSelection))
         .on_press(|s: &mut State| tools::selection_tool(s));
-    let opacity = if locked.is_some() { 0.45 } else { 1.0 };
     let glyph_of = |action: Action| Some(KINDS.iter().find(|kind| kind.action() == action).map_or(&icons::LAYERS, |&kind| glyph(kind)));
-    let buttons: Vec<El> = view_strip::buttons(s, "sym-tool", ToolbarEditor::SymbolEditor, &glyph_of, &|action| running.is_some_and(|kind| kind.action() == action), &|action| KINDS.iter().any(|kind| kind.action() == action).then_some(c.ink)).into_iter().map(|button| button.opacity(opacity)).collect();
+    let running_of = |action: Action| running.is_some_and(|kind| kind.action() == action);
+    let fixed = 3.0 * (BUTTON + 2.0) + 2.0 * space::STRIP_PAD;
+    let (drawn, hidden) = view_strip::buttons(s, "sym-tool", ToolbarEditor::SymbolEditor, room - fixed, &glyph_of, &running_of, &|action| KINDS.iter().any(|kind| kind.action() == action).then_some(c.ink));
+    let buttons: Vec<El> = drawn.into_iter().map(|button| match &locked {
+        Some(reason) => disabled_with(button, Some(reason.as_str())),
+        None => button,
+    }).collect();
+    let overflow = (!hidden.is_empty()).then(|| {
+        let open = s.palette.menu.as_ref().is_some_and(|menu| menu.anchor == Some(MORE_TOOLS));
+        let button = icon_button(c, MORE_TOOLS.into(), &rune_kit::glyphs::CHEVRON_UP, BUTTON, open).label("More tools").help("More tools");
+        match &locked {
+            Some(reason) => disabled_with(button, Some(reason.as_str())),
+            None => button.on_press(move |s: &mut State| crate::shell::palette::menu::toggle_flyout_after(s, MORE_TOOLS, &hidden, &[])),
+        }
+    });
     let delete = icon_button(c, "sym-tool-delete".into(), &icons::REMOVE, BUTTON, matches!(s.tools.active, Some(tools::Active::Delete)))
         .label("Delete")
         .help("Delete")
         .help_keys(s.keymap.caps(Action::DeleteTool))
         .on_press(|s: &mut State| s.run(Action::DeleteTool));
     let more = icon_button(c, "sym-tool-actions".into(), &icons::MORE, BUTTON, s.symbol_editor.actions_open)
-        .label("Actions")
-        .help("Toolbar actions")
+        .label("More")
+        .help("All symbol tools and commands")
         .on_press(|s: &mut State| s.symbol_editor.actions_open = !s.symbol_editor.actions_open);
     let flyout = s.symbol_editor.actions_open.then(|| crate::shell::palette::menu::toolbar_panel(s));
-    let hint = locked.map(|_| text(format!("Derived from {}. Its drawing is the parent's.", s.symbol_editor.parent)).font(ty::LABEL).color(c.ink_muted));
-    let lead = running.is_none().then(|| tool_chip(c, "sym-tool-chip-select".into(), "Select"));
-    let pill = pill(c).key("sym-tools").px(4.0).gap(2.0).children(lead).child(select).children(buttons).child(delete).child(more);
-    Some(col().key("sym-strip").gap(6.0).items_center().child(pill).children(hint).children(flyout))
+    let hint = locked.map(|_| text(format!("Derived from {}. Its drawing is the parent's.", s.symbol_editor.parent)).font(ty::LABEL).color(c.ink));
+    let pill = pill(c).key("sym-tools").px(space::STRIP_PAD).gap(crate::theme::step::HALF).child(select).children(buttons).children(overflow).child(delete).child(more);
+    Some(col().key("sym-strip").gap(FLYOUT_GAP).items_center().children(flyout).children(hint).child(pill))
 }
 
 pub fn row_of(s: &State, frame: &crate::shell::frame::Frame) -> Option<El> {
-    strip(s).map(|strip| frame.pin_in_focus(s, row().key("sym-tools-row").justify_center().child(strip), Some(12.0), Some(0.0), None, Some(0.0)))
+    let room = frame.focus_rect(s)[2] - 2.0 * space::EDGE;
+    strip(s, room).map(|strip| frame.pin_in_focus(s, row().key("sym-tools-row").justify_center().child(strip), None, Some(0.0), Some(crate::shell::frame::PALETTE_BOTTOM), Some(0.0)))
 }

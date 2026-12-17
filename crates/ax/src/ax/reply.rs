@@ -3,6 +3,40 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+pub(super) fn trimmed(mut value: Value, from: usize, limit: usize) -> (Value, bool) {
+    fn page(value: &mut Value, from: usize, limit: usize, depth: usize) -> bool {
+        match value {
+            Value::Object(fields) => {
+                let mut more = false;
+                for field in fields.values_mut() {
+                    more |= page(field, from, limit, depth + 1);
+                }
+                more
+            }
+            Value::Array(rows) if rows.len() > limit => {
+                if depth > 1 && rows.len() <= 4 && rows.iter().all(Value::is_number) {
+                    return false;
+                }
+                let total = rows.len();
+                let shown: Vec<_> = std::mem::take(rows).into_iter().skip(from).take(limit).collect();
+                let end = from.saturating_add(shown.len());
+                *value = serde_json::json!({"showing":format!("{} of {total}", shown.len()), "from":from, "items":shown});
+                end < total
+            }
+            Value::Array(rows) => {
+                let mut more = false;
+                for row in rows {
+                    more |= page(row, from, limit, depth + 1);
+                }
+                more
+            }
+            _ => false,
+        }
+    }
+    let more = page(&mut value, from, limit, 0);
+    (value, more)
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Format {
@@ -93,7 +127,7 @@ impl Out {
                 let named = |name: &str| hint.args.iter().position(|(given, _)| *given == name).unwrap_or(usize::MAX);
                 let mut args: Vec<(&String, &Value)> = args.iter().collect();
                 args.sort_by_key(|(name, _)| named(name));
-                format!("{tool} {{{}}}", args.iter().map(|(name, value)| format!("{name}: {}", flow(value))).collect::<Vec<_>>().join(", "))
+                format!("{tool} {{{}}}", args.iter().map(|(name, value)| format!("{name}: {}", if name.as_str() == "undo" { value.to_string() } else { flow(value) })).collect::<Vec<_>>().join(", "))
             }
             None => String::new(),
         }
@@ -109,7 +143,7 @@ impl Out {
                 let arg = |name: &str| hint.args.iter().find(|(key, _)| *key == name).map(|(_, value)| value);
                 let code = |text: String| Some(("do", one("code", text.into())));
                 match hint.tool {
-                    "find" | "query" => code(script_of(hint)?),
+                    "find" | "query" | "opens" => code(script_of(hint)?),
                     "check" if arg("review").is_some() => None,
                     "check" if ["box", "near", "parts"].iter().any(|name| arg(name).is_some()) => code(format!("return kelvin.drc.local({})", js(&Value::Object(given())))),
                     "check" if arg("erc") == Some(&Value::Bool(true)) => code("return kelvin.erc()".to_owned()),
@@ -137,6 +171,7 @@ fn script_of(hint: &Hint) -> Option<String> {
     match hint.tool {
         "find" => Some(format!("return kelvin.find({})", js(&Value::Object(hint.args.iter().map(|(name, value)| ((*name).to_owned(), value.clone())).collect())))),
         "query" => Some(format!("return kelvin.query({}, {})", js(arg("name")?), arg("args").map_or_else(|| "{}".to_owned(), js))),
+        "opens" => Some("return kelvin.board.opens()".to_owned()),
         _ => None,
     }
 }
@@ -188,6 +223,7 @@ fn shell_call(hint: &Hint) -> String {
             for (name, value) in args {
                 let flag = format!("--{}", name.replace('_', "-"));
                 match value {
+                    _ if matches!((tool, *name), ("query", "name") | ("search", "query")) => words.push(shell_word(value)),
                     Value::Array(items) if *name == "versions" => words.extend(items.iter().map(shell_word)),
                     Value::Bool(true) => words.push(flag),
                     value => words.extend([flag, shell_word(value)]),

@@ -1,0 +1,53 @@
+{
+ "first": {
+  "exit": 0,
+  "routed": 85,
+  "of": null,
+  "failed": [
+   {
+    "net": "Net-(R8-Pad1)",
+    "kind": "plane_split",
+    "why": null
+   }
+  ]
+ },
+ "kicad_after_first": {
+  "drc": {
+   "error": 0,
+   "warning": 0
+  },
+  "drc_rules": [],
+  "unconnected": 1,
+  "parity": 0,
+  "erc": {
+   "error": 0,
+   "warning": 0
+  },
+  "erc_rules": []
+ },
+ "refused": [
+  "Net-(R8-Pad1)"
+ ],
+ "zones": 1,
+ "second": {
+  "exit": 0,
+  "routed": 1,
+  "of": null,
+  "vias": 0,
+  "raw": null
+ },
+ "kicad_zones_restored_and_refilled": {
+  "drc": {
+   "error": 0,
+   "warning": 0
+  },
+  "drc_rules": [],
+  "unconnected": 1,
+  "parity": 0,
+  "erc": {
+   "error": 0,
+   "warning": 0
+  },
+  "erc_rules": []
+ }
+}

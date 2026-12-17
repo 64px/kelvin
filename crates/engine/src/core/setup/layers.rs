@@ -72,14 +72,15 @@ pub const LAYERS: CommandDef = CommandDef {
     name: "board_layers.set",
     effects: &[],
     title: "Set board layers",
-    description: "Names, types, and enables the board's layers, as the Board Editor Layers page of Board Setup does. \
-                  Each entry names a layer by its standard name (F.Cu, User.1, ...) with name, type, and enabled; an \
-                  absent field keeps its value. Copper types are signal, power, mixed, or jumper; user layer types are \
-                  auxiliary, front, or back. The copper layer count is set by the physical stackup. A layer that \
-                  still holds board items is not removed. The setup query with page board_layers returns them.",
+    description: "Names, types, and enables the board's layers, as the Board Editor Layers page of Board Setup \
+                  does. Each entry names a layer by its standard name (F.Cu, User.1, ...) with name, type, and \
+                  enabled; an absent field keeps its value. Copper types are signal, power, mixed, or jumper; user \
+                  layer types are auxiliary, front, or back. The copper layer count is set by the physical \
+                  stackup. A layer that still holds board items is not removed unless delete_items is true. The \
+                  setup query with page board_layers returns them.",
     args: &[
-        ArgDef::new("layers", ArgKind::Json, "The layers: objects with id, name, type, and enabled.").required(),
-        ArgDef::new("delete_items", ArgKind::Bool, "Delete the items on the layers that this call disables, as the Items list dialog of Board Setup does when the user answers OK.").default("false"),
+        ArgDef::new("layers", ArgKind::Json, "List of {\"id\": standard layer name (required), \"name\": display name, \"type\": layer type or null for layers without one, \"enabled\": true or false}; a read-back mandatory field is accepted unchanged. Omitted fields are kept. Example: [{\"id\":\"User.1\",\"name\":\"Assembly\",\"type\":\"front\",\"enabled\":true}].").required(),
+        ArgDef::new("delete_items", ArgKind::Bool, "true deletes the board items on the layers that this call disables; false (default) refuses the call when such a layer holds items.").default("false"),
     ],
     kicad_actions: &[],
     run: layers_set,
@@ -107,14 +108,28 @@ fn layers_set(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
         return Err(CommandError::argument("layers", "the value is a list".to_string()));
     };
     let board = commit.design().pcb();
+    if args.json("layers") == &read_layers(Some(board))["layers"] {
+        return Ok(());
+    }
     let mut enabled = board.enabled_layers;
     let mut names: Vec<(PcbLayerId, String)> = Vec::new();
     let mut types: Vec<(PcbLayerId, LayerType)> = Vec::new();
     for (index, entry) in given.iter().enumerate() {
         let arg = format!("layers[{index}]");
-        let id = entry.get("id").and_then(Value::as_str).unwrap_or_default();
+        super::refuse_unknown(entry, &["id", "enabled", "name", "type", "mandatory"], &arg)?;
+        let id = entry["id"].as_str().ok_or_else(|| CommandError::argument(&format!("{arg}.id"), "give the standard layer name, such as F.Cu".to_owned()))?;
         let layer = PcbLayerId::name_to_layer(id).ok_or_else(|| CommandError::argument(&arg, format!("no layer is named {id:?}")))?;
-        if let Some(on) = entry.get("enabled").and_then(Value::as_bool) {
+        if entry.get("mandatory").is_some_and(|value| *value != (layer.is_copper() || MANDATORY.contains(&layer))) {
+            return Err(CommandError::argument(&format!("{arg}.mandatory"), "this field is read-only".to_owned()));
+        }
+        if entry.get("name").is_some_and(|value| !value.is_string()) {
+            return Err(CommandError::argument(&format!("{arg}.name"), "give a layer name as text".to_owned()));
+        }
+        if entry.get("type").is_some_and(|value| !value.is_string() && !(value.is_null() && type_names(layer).is_empty())) {
+            return Err(CommandError::argument(&format!("{arg}.type"), "give the layer type as text".to_owned()));
+        }
+        if let Some(value) = entry.get("enabled") {
+            let on = value.as_bool().ok_or_else(|| CommandError::argument(&format!("{arg}.enabled"), "use true or false".to_owned()))?;
             if on != enabled.contains(layer) && (layer.is_copper() || MANDATORY.contains(&layer)) {
                 return Err(CommandError::argument(&arg, "Use the Physical Stackup page to change the number of copper layers.".to_string()));
             }

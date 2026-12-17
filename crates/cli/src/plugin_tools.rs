@@ -17,9 +17,15 @@ fn output(reply: ax::Reply) -> ToolOutput {
 }
 
 fn execute(session: &mut Session, _: &str, args: Value) -> Result<ToolOutput, String> {
+    if args["preview"] != true {
+        session.recovery.before_write()?;
+    }
     codemode::execute(&mut session.plugins, session.engine.as_mut(), args, session.access.level()).map(output)
 }
 
 fn plugin(session: &mut Session, _: &str, args: Value) -> Result<ToolOutput, String> {
+    if args["preview"] != true {
+        session.recovery.before_write()?;
+    }
     codemode::plugin(&mut session.plugins, session.engine.as_mut(), args, session.access.level()).map(output)
 }

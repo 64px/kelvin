@@ -77,6 +77,7 @@ pub(super) fn zone_row(s: &State, form: &Form, index: usize, c: &Colors) -> El {
         Input::Text(edit) => text_field(field, index, edit, form.units, c).w(64.0),
         _ => el(),
     };
+    let spoken = format!("{}, {net_label}", if name.is_empty() { "Unnamed zone" } else { name });
     row().key(format!("zone-row-{index}"))
         .gap(12.0)
         .items_center()
@@ -88,7 +89,7 @@ pub(super) fn zone_row(s: &State, form: &Form, index: usize, c: &Colors) -> El {
         .hover(c.hover).press(c.pressed)
         .cursor(Cursor::Pointer)
         .role("row")
-        .label(field.label.clone())
+        .label(spoken)
         .on_press(move |s: &mut State| zone_manager::select(s, index))
         .child(facts_col)
         .child(number)

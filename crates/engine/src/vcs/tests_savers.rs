@@ -6,6 +6,7 @@ use super::history_limit::dir_size;
 use super::tests::{Temp, write};
 use super::tests_history::history_git;
 use super::*;
+use crate::core::{Call, Engine};
 
 fn project(temp: &Temp) -> PathBuf {
     let dir = temp.path().join("board");
@@ -509,11 +510,11 @@ fn a_recovery_record_that_cannot_be_written_says_so_and_does_not_hide_the_offer(
     assert!(manager.run_registered_savers_and_commit("Autosave", ""));
     assert!(manager.wait_for_pending_save());
     let opened = ["board.kicad_pcb".to_string()];
-    assert!(history.note_the_files_under_the_autosave(&opened));
+    assert!(history.note_the_files_under_the_autosave(&opened, &Default::default()));
     write(&dir, "board.kicad_pcb", "v3");
     let record = dir.join(".history").join("kelvin-disk-under-autosave");
     set_read_only(&record, true);
-    assert!(!history.note_the_files_under_the_autosave(&opened));
+    assert!(!history.note_the_files_under_the_autosave(&opened, &Default::default()));
     assert!(history.recovery_offer().is_some(), "the record of the older tick would say that v3 was written over the auto-save");
 
     assert_eq!(history.start_save_journal(&[]).unwrap().failure(), None);
@@ -521,4 +522,52 @@ fn a_recovery_record_that_cannot_be_written_says_so_and_does_not_hide_the_offer(
     std::fs::create_dir(dir.join(".history").join("kelvin-save-journal")).unwrap();
     let journal = history.start_save_journal(&[]).unwrap();
     assert!(journal.failure().is_some_and(|failure| failure.contains("kelvin-save-journal")), "{:?}", journal.failure());
+}
+
+const BOARD: &str = "(kicad_pcb (version 20260206) (generator \"pcbnew\") (generator_version \"10.0\") (general (thickness 1.6)) (paper \"A4\") (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user)))";
+
+fn retitled(dir: &Path, title: &str) -> Engine {
+    let mut engine = Engine::open(&dir.join("board.kicad_pcb")).unwrap();
+    engine.apply_batch(&[Call { command: "board.set_page_settings".into(), args: serde_json::json!({ "title": title }) }]).unwrap();
+    engine
+}
+
+#[test]
+fn a_draft_in_autosave_files_counts_as_unchanged_only_with_its_own_record_and_an_untouched_source() {
+    let temp = Temp::new();
+    let dir = project(&temp);
+    write(&dir, "board.kicad_pcb", BOARD);
+    let config = HistoryConfig::from_settings(true, 1, 0, temp.path().join("settings"));
+    let history = LocalHistory::with_config(&dir, config.clone());
+    let manager = HistoryManager::new(history.clone());
+    let kept = |engine: &Engine| {
+        std::thread::sleep(Duration::from_millis(50));
+        assert!(autosave_write(autosave_snapshot(engine), &config, None, &[]));
+        history.autosave_file_draft(&manager.find_stale_autosave_files(&["kicad_pcb"])).unwrap().0
+    };
+    let engine = retitled(&dir, "one");
+    let own = kept(&engine);
+    assert_eq!((own.files.as_slice(), own.changed.len()), (["board.kicad_pcb".to_string()].as_slice(), 0));
+
+    write(&dir, "_autosave-board.kicad_pcb", "written by another program");
+    let stale = manager.find_stale_autosave_files(&["kicad_pcb"]);
+    assert_eq!(history.autosave_file_draft(&stale).unwrap().0.changed, ["board.kicad_pcb"]);
+
+    assert!(kept(&engine).changed.is_empty());
+    write(&dir, "board.kicad_pcb", &format!("{BOARD}\n"));
+    assert_eq!(kept(&engine).changed, ["board.kicad_pcb"]);
+}
+
+#[test]
+fn a_file_written_while_its_draft_is_stored_is_reported_changed() {
+    let temp = Temp::new();
+    let dir = project(&temp);
+    write(&dir, "board.kicad_pcb", BOARD);
+    let config = HistoryConfig { user_settings: temp.path().join("settings"), ..HistoryConfig::default() };
+    let snapshot = autosave_snapshot(&retitled(&dir, "one"));
+    write(&dir, "board.kicad_pcb", &format!("{BOARD}\n"));
+    assert!(autosave_write(snapshot, &config, Some(Vec::new()), &[]));
+    let history = LocalHistory::with_config(&dir, config);
+    let offer = history.recovery_offer().unwrap();
+    assert_eq!(history.draft_state(&offer).changed, ["board.kicad_pcb"]);
 }

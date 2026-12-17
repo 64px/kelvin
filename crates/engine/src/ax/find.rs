@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use serde::ser::{SerializeMap, SerializeSeq};
-use serde::{Deserialize, Serialize, Serializer};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Value, json};
 
 use crate::core::Engine;
@@ -14,16 +14,17 @@ use crate::pcb::drc::describe::track_length;
 use crate::pcb::expr::item::ItemId;
 use crate::pcb::footprint::Footprint;
 use crate::pcb::footprint_courtyard::courtyard;
-use crate::pcb::item::Drawing;
 use crate::pcb::item_bbox::{pad_bbox, track_bbox};
-use crate::pcb::shape::{FillType, Shape, ShapeType};
 use crate::pcb::layer::{B_CRTYD, B_CU, F_CRTYD, F_CU, PcbLayerId};
 use crate::pcb::track::BoardTrack;
 
 use super::error::{AxError, Fault};
 use super::geometry::{point_box_distance, track_box_distance};
-use super::names::{Names, drawing_name, id_of, layer, natural, pad_label, shown_net};
+use super::names::{Names, id_of, layer, natural, pad_label, shown_net};
 use super::{Hint, mm, nm};
+
+mod holes;
+mod shapes;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -31,17 +32,22 @@ pub enum Kind {
     #[default]
     Part,
     Symbol,
+    Power,
     Pad,
     Net,
     Track,
     Via,
+    Hole,
     #[serde(alias = "rule_area", alias = "keepout")]
     Zone,
+    #[serde(alias = "graphic")]
     Shape,
     Pin,
     Label,
     Sheet,
     Field,
+    Text,
+    Wire,
 }
 
 impl Kind {
@@ -49,16 +55,20 @@ impl Kind {
         match self {
             Kind::Part => "parts",
             Kind::Symbol => "symbols",
+            Kind::Power => "powers",
             Kind::Pad => "pads",
             Kind::Net => "nets",
             Kind::Track => "tracks",
             Kind::Via => "vias",
+            Kind::Hole => "holes",
             Kind::Zone => "zones",
             Kind::Shape => "shapes",
             Kind::Pin => "pins",
             Kind::Label => "labels",
             Kind::Sheet => "sheets",
             Kind::Field => "fields",
+            Kind::Text => "texts",
+            Kind::Wire => "wires",
         }
     }
 
@@ -69,31 +79,39 @@ impl Kind {
     pub fn fields(self) -> (&'static [&'static str], &'static [&'static str]) {
         match self {
             Kind::Part => (&["ref", "value", "x", "y", "side"], &["footprint", "angle", "rot", "pads", "dnp", "id", "x1", "y1", "x2", "y2", "sheet_path", "models", "courtyard"]),
-            Kind::Symbol => (&["ref", "value", "sheet", "x", "y"], &["lib", "unit", "dnp", "id"]),
-            Kind::Pad => (&["pad", "net", "x", "y"], &["side", "type", "layers", "id", "w", "h", "shape", "drill"]),
+            Kind::Power => (&["ref", "value", "sheet", "x", "y", "id"], &["lib", "unit", "dnp", "footprint"]),
+            Kind::Symbol => (&["ref", "value", "sheet", "x", "y"], &["lib", "unit", "dnp", "id", "footprint"]),
+            Kind::Pad => (&["pad", "net", "x", "y"], &["ref", "side", "type", "layers", "id", "w", "h", "shape", "drill"]),
             Kind::Net => (&["net", "pads", "unrouted"], &["class", "tracks", "vias", "length"]),
             Kind::Track => (&["id", "net", "layer", "width", "x1", "y1", "x2", "y2", "xm", "ym"], &["length"]),
             Kind::Via => (&["id", "net", "x", "y", "size", "drill"], &["layers"]),
-            Kind::Zone => (&["id", "net", "layers", "priority"], &["name", "keepout", "x1", "y1", "x2", "y2"]),
-            Kind::Shape => (&["id", "layer", "shape", "width"], &["x1", "y1", "x2", "y2", "points", "points_more", "closed", "filled", "name"]),
+            Kind::Hole => (
+                &["id", "type", "pad", "net", "x", "y", "drill", "shape"],
+                &["source", "ref", "plated", "side", "length", "slot", "from", "to", "layers", "copper_at", "part_id", "footprint", "filled", "capped", "backdrill", "post_machining"],
+            ),
+            Kind::Zone => (&["id", "net", "layers", "priority"], &["name", "keepout", "teardrop", "x1", "y1", "x2", "y2"]),
+            Kind::Shape => (&["id", "layer", "shape", "width", "loose", "gap"], &["x1", "y1", "x2", "y2", "points", "points_more", "closed", "filled", "name", "ends"]),
             Kind::Pin => (&["pin", "name", "net", "type"], &["x", "y", "sheet", "id", "unit", "ref"]),
             Kind::Label => (&["text", "scope", "sheet"], &["x", "y", "net", "id"]),
             Kind::Sheet => (&["sheet", "page", "file", "parts", "labels"], &["id"]),
-            Kind::Field => (&["ref", "field", "text", "sheet"], &["x", "y", "id"]),
+            Kind::Field => (&["on", "ref", "field", "text", "sheet", "shown"], &["x", "y", "id", "layer"]),
+            Kind::Text => (&["id", "text", "layer", "x", "y"], &["shown"]),
+            Kind::Wire => (&["id", "sheet", "x1", "y1", "x2", "y2"], &["net", "length"]),
         }
     }
 
     fn filters(self) -> &'static [&'static str] {
         match self {
-            Kind::Part | Kind::Pad => &["ref", "value", "net", "layer", "near", "box"],
+            Kind::Part | Kind::Pad | Kind::Hole => &["ref", "value", "net", "layer", "near", "box"],
             Kind::Net | Kind::Track | Kind::Via => &["ref", "net", "layer", "near", "box"],
             Kind::Zone => &["net", "layer", "near", "box"],
             Kind::Shape => &["layer", "near", "box"],
-            Kind::Symbol => &["ref", "value"],
+            Kind::Symbol | Kind::Power => &["ref", "value", "near", "box"],
             Kind::Pin => &["ref", "net", "name", "near", "box"],
-            Kind::Label => &["net", "near", "box"],
+            Kind::Label | Kind::Wire => &["net", "near", "box"],
             Kind::Sheet => &[],
             Kind::Field => &["ref", "text", "field"],
+            Kind::Text => &["text", "layer"],
         }
     }
 }
@@ -117,7 +135,7 @@ impl Place {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Query {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, deserialize_with = "kind_or_guidance", skip_serializing_if = "Option::is_none")]
     pub kind: Option<Kind>,
     #[serde(default, rename = "ref", skip_serializing_if = "Option::is_none")]
     pub reference: Option<String>,
@@ -145,6 +163,14 @@ pub struct Query {
     pub limit: Option<usize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from: Option<usize>,
+}
+
+fn kind_or_guidance<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Kind>, D::Error> {
+    let Some(value) = Option::<Value>::deserialize(deserializer)? else { return Ok(None) };
+    if matches!(value.as_str(), Some("ratsnest" | "ratsnests")) {
+        return Err(serde::de::Error::custom("ratsnest is not a kind of row; the open connections of a net come from the board.ratsnest query, kelvin.board.opens({net: \"GND\"}) in code mode, which lists each open connection with both ends"));
+    }
+    Kind::deserialize(value).map(Some).map_err(serde::de::Error::custom)
 }
 
 pub const DEFAULT_LIMIT: usize = 50;
@@ -181,6 +207,12 @@ impl Serialize for Cell {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Row(pub Vec<(&'static str, Cell)>);
+
+impl Row {
+    pub fn text(&self, field: &str) -> Option<&str> {
+        text_of(&self.0, field)
+    }
+}
 
 impl Serialize for Row {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
@@ -273,7 +305,7 @@ impl Filter<'_> {
         }
     }
 
-    fn keeps_area(&self, distance_to: impl Fn(&Box2I) -> i64) -> bool {
+    pub(super) fn keeps_area(&self, distance_to: impl Fn(&Box2I) -> i64) -> bool {
         self.area.is_none_or(|area| distance_to(&area) == 0)
     }
 }
@@ -350,11 +382,14 @@ pub fn find(engine: &Engine, names: &Names, query: &Query) -> Result<Found, AxEr
             field => vec![field],
         })
         .collect();
-    for &field in &fields {
-        if !defaults.contains(&field) && !extras.contains(&field) && field != "dist" {
-            let all: Vec<&str> = defaults.iter().chain(extras).copied().collect();
-            return Err(AxError::argument("fields", format!("{field:?} is not a field of a {} row", kind.singular()), format!("the fields are {}", all.join(", "))));
-        }
+    let unknown: Vec<_> = fields.iter().copied().filter(|field| !defaults.contains(field) && !extras.contains(field) && *field != "dist").collect();
+    if !unknown.is_empty() {
+        let all: Vec<&str> = defaults.iter().chain(extras).copied().collect();
+        let problem = match unknown.as_slice() {
+            [field] => format!("{field:?} is not a field of a {} row", kind.singular()),
+            _ => format!("{unknown:?} are not fields of a {} row", kind.singular()),
+        };
+        return Err(AxError::argument("fields", problem, format!("the fields are {}", all.join(", "))));
     }
     if query.limit == Some(0) {
         return Err(AxError::argument("limit", "the limit is 1 or more", format!("leave it out for {DEFAULT_LIMIT}")));
@@ -374,12 +409,16 @@ pub fn find(engine: &Engine, names: &Names, query: &Query) -> Result<Found, AxEr
         }
     }
     let arcs = shown.iter().any(|candidate| candidate.row.iter().any(|(name, cell)| *name == "xm" && *cell != Cell::Empty));
+    let loose = shown.iter().any(|candidate| candidate.row.iter().any(|(name, cell)| *name == "loose" && *cell != Cell::Empty));
+    let shared: Vec<bool> = shown.iter().map(|candidate| shares_reference(names, kind, &candidate.row)).collect();
+    let selectors = shared.contains(&true);
     let rows: Vec<Row> = shown
         .into_iter()
-        .map(|candidate| {
+        .zip(shared)
+        .map(|(candidate, shared)| {
             let mut row: Vec<(&'static str, Cell)> = Vec::new();
             for field in &wanted {
-                if query.fields.is_empty() && !arcs && matches!(*field, "xm" | "ym") {
+                if query.fields.is_empty() && (!arcs && matches!(*field, "xm" | "ym") || !loose && matches!(*field, "loose" | "gap")) {
                     continue;
                 }
                 if let Some((name, value)) = candidate.row.iter().find(|(name, _)| name == field) {
@@ -390,6 +429,9 @@ pub fn find(engine: &Engine, names: &Names, query: &Query) -> Result<Found, AxEr
                 row.push(("dist", Cell::Number(mm(distance))));
             } else if wanted.contains(&"dist") {
                 row.push(("dist", candidate.distance.map_or(Cell::Empty, |distance| Cell::Number(mm(distance)))));
+            }
+            if selectors {
+                row.push(("selector", if shared { Cell::Text(format!("id:{}", candidate.uuid)) } else { Cell::Empty }));
             }
             Row(row)
         })
@@ -403,6 +445,19 @@ pub fn find(engine: &Engine, names: &Names, query: &Query) -> Result<Found, AxEr
         next.push(Hint::new("find", "the next rows").args_of(&Query { from: Some(next_from), limit: Some(limit), kind: Some(kind), ..query.clone() }));
     }
     Ok(Found { kind, matches, next_from, rows, next })
+}
+
+fn shares_reference(names: &Names, kind: Kind, row: &[(&'static str, Cell)]) -> bool {
+    let reference = text_of(row, "ref");
+    match kind {
+        Kind::Part => reference.is_some_and(|reference| names.is_duplicate(reference)),
+        Kind::Pad | Kind::Hole => text_of(row, "pad").and_then(|pad| pad.rsplit_once('.')).is_some_and(|(reference, _)| names.is_duplicate(reference)),
+        Kind::Symbol | Kind::Power | Kind::Pin => reference.is_some_and(|reference| names.is_doubled_symbol(reference)),
+        Kind::Field => reference.is_some_and(|reference| {
+            reference.is_empty() || if text_of(row, "on") == Some("board") { names.is_duplicate(reference) } else { names.is_doubled_symbol(reference) }
+        }),
+        _ => false,
+    }
 }
 
 fn relaxed(engine: &Engine, names: &Names, query: &Query, kind: Kind) -> Vec<Hint> {
@@ -465,21 +520,23 @@ fn candidates(engine: &Engine, names: &Names, query: &Query, kind: Kind) -> Resu
         }
     }
     let mut candidates = match kind {
-        Kind::Symbol => super::find_sch::symbols(engine, names, query)?,
+        Kind::Symbol | Kind::Power => super::find_sch::symbols(engine, names, query, kind == Kind::Power)?,
         Kind::Pin => super::find_sch::pins(engine, names, query)?,
         Kind::Label => super::find_sch::labels(engine, names, query)?,
         Kind::Sheet => super::find_sch::sheets(engine, names, query)?,
-        Kind::Field => super::find_sch::field_rows(engine, names, query)?,
+        Kind::Field | Kind::Text => super::find_sch::field_rows(engine, names, query)?,
+        Kind::Wire => super::find_sch::wires(engine, names, query)?,
         kind => {
             let board = engine.design().board.as_ref().map(|(_, board)| &**board).ok_or_else(AxError::no_board)?;
             let filter = filter(engine, board, names, query, kind)?;
             let mut found = match kind {
                 Kind::Part => parts(board, names, &filter, query.fields.iter().any(|field| field == "courtyard")),
                 Kind::Pad => pads(board, &filter),
+                Kind::Hole => holes::holes(board, &filter),
                 Kind::Net => nets(board, &filter),
                 Kind::Track | Kind::Via => tracks(board, &filter, kind),
                 Kind::Zone => zones(board, &filter),
-                Kind::Shape => shapes(board, &filter),
+                Kind::Shape => shapes::shapes(board, &filter),
                 _ => unreachable!("schematic kinds are listed above"),
             };
             if let Some((target, _)) = &filter.near {
@@ -563,6 +620,9 @@ fn filter<'a>(engine: &Engine, board: &Board, names: &Names, query: &'a Query, k
     if kind == Kind::Part && layer.is_some_and(|layer| layer != F_CU && layer != B_CU) {
         return Err(AxError::argument("layer", "a part sits on F.Cu or B.Cu", "pass layer: F.Cu or layer: B.Cu"));
     }
+    if kind == Kind::Hole && layer.is_some_and(|layer| !layer.is_copper()) {
+        return Err(AxError::argument("layer", "a hole is drilled through copper layers", "pass a copper layer such as F.Cu, In1.Cu or B.Cu"));
+    }
     Ok(Filter { reference: query.reference.as_deref().map(Glob), value: query.value.as_deref().map(Glob), net: query.net.as_deref().map(Glob), layer, area, near })
 }
 
@@ -637,6 +697,7 @@ fn pads(board: &Board, filter: &Filter) -> Vec<Candidate> {
             let Some(distance) = filter.keep(&bbox, |target| target.distance_box(&bbox)) else { continue };
             let row = vec![
                 ("pad", Cell::Text(name)),
+                ("ref", Cell::Text(footprint.reference().to_owned())),
                 ("net", Cell::Text(shown_net(net).into_owned())),
                 ("x", Cell::Number(mm(pad.pos.x.into()))),
                 ("y", Cell::Number(mm(pad.pos.y.into()))),
@@ -837,6 +898,7 @@ fn zones(board: &Board, filter: &Filter) -> Vec<Candidate> {
                 ("priority", Cell::Count(zone.priority as usize)),
                 ("name", Cell::Text(zone.name.clone())),
                 ("keepout", Cell::Flag(zone.is_rule_area)),
+                ("teardrop", Cell::Flag(zone.is_teardrop_area())),
                 ("x1", Cell::Number(mm(bbox.left().into()))),
                 ("y1", Cell::Number(mm(bbox.top().into()))),
                 ("x2", Cell::Number(mm(bbox.right().into()))),
@@ -845,73 +907,6 @@ fn zones(board: &Board, filter: &Filter) -> Vec<Candidate> {
             Some(Candidate { distance, uuid: zone.uuid, part: None, net: Some(zone.net), row })
         })
         .collect()
-}
-
-fn shapes(board: &Board, filter: &Filter) -> Vec<Candidate> {
-    board
-        .drawings
-        .iter()
-        .filter_map(|drawing| {
-            let Drawing::Shape(shape) = drawing else { return None };
-            if filter.layer.is_some_and(|layer| shape.layer != layer) {
-                return None;
-            }
-            let bbox = shape.base.bounding_box(board.design.max_error);
-            let distance = filter.keep(&bbox, |target| target.distance_box(&bbox))?;
-            let (points, more) = shape_numbers(shape);
-            let mut row = vec![
-                ("id", Cell::Text(shape.uuid.to_string())),
-                ("layer", Cell::Text(shape.layer.standard_name())),
-                ("shape", Cell::Text(shape_kind(shape.base.shape).to_owned())),
-                ("width", Cell::Number(mm(shape.base.stroke.width.into()))),
-                ("x1", Cell::Number(mm(bbox.left().into()))),
-                ("y1", Cell::Number(mm(bbox.top().into()))),
-                ("x2", Cell::Number(mm(bbox.right().into()))),
-                ("y2", Cell::Number(mm(bbox.bottom().into()))),
-                ("points", Cell::Numbers(points)),
-                ("closed", Cell::Flag(shape_closed(shape))),
-                ("filled", Cell::Flag(shape.base.fill != FillType::NoFill)),
-                ("name", Cell::Text(drawing_name(board, drawing))),
-            ];
-            if more > 0 {
-                row.push(("points_more", Cell::Count(more)));
-            }
-            Some(Candidate { distance, uuid: shape.uuid, part: None, net: None, row })
-        })
-        .collect()
-}
-
-fn shape_kind(shape: ShapeType) -> &'static str {
-    match shape {
-        ShapeType::Segment => "line",
-        ShapeType::Rectangle => "rect",
-        ShapeType::Arc => "arc",
-        ShapeType::Circle => "circle",
-        ShapeType::Poly => "poly",
-        ShapeType::Bezier => "bezier",
-    }
-}
-
-fn shape_closed(shape: &Shape) -> bool {
-    match shape.base.shape {
-        ShapeType::Rectangle | ShapeType::Circle => true,
-        ShapeType::Poly => shape.base.poly.first().and_then(|chains| chains.first()).is_some_and(|chain| chain.closed),
-        _ => false,
-    }
-}
-
-fn shape_numbers(shape: &Shape) -> (Vec<f64>, usize) {
-    let base = &shape.base;
-    let flat = |points: &[V2]| -> Vec<f64> { points.iter().flat_map(|point| [mm(point.x.into()), mm(point.y.into())]).collect() };
-    let mut all = match base.shape {
-        ShapeType::Poly => base.poly.first().and_then(|chains| chains.first()).map_or_else(Vec::new, |chain| flat(&chain.points)),
-        ShapeType::Segment | ShapeType::Rectangle | ShapeType::Circle => flat(&[base.start, base.end]),
-        ShapeType::Arc => flat(&[base.start, base.arc_mid(), base.end]),
-        ShapeType::Bezier => flat(&[base.start, base.bezier_c1, base.bezier_c2, base.end]),
-    };
-    let more = all.len().saturating_sub(200);
-    all.truncate(200);
-    (all, more)
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -939,5 +934,29 @@ impl Glob<'_> {
             }
         }
         pattern[p..].iter().all(|&c| c == '*')
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn kind_of(name: &str) -> Result<Option<Kind>, String> {
+        serde_json::from_value::<Query>(json!({ "kind": name })).map(|query| query.kind).map_err(|error| error.to_string())
+    }
+
+    #[test]
+    fn graphic_asks_for_the_board_shapes() {
+        assert_eq!(kind_of("graphic"), Ok(Some(Kind::Shape)));
+        assert_eq!(kind_of("shape"), Ok(Some(Kind::Shape)));
+        assert_eq!(kind_of("keepout"), Ok(Some(Kind::Zone)));
+    }
+
+    #[test]
+    fn ratsnest_points_to_the_opens_and_other_unknown_kinds_keep_the_variant_list() {
+        let ratsnest = kind_of("ratsnest").unwrap_err();
+        assert!(ratsnest.contains("kelvin.board.opens") && !ratsnest.contains("expected one of"), "{ratsnest}");
+        let unknown = kind_of("gizmo").unwrap_err();
+        assert!(unknown.contains("unknown variant `gizmo`") && unknown.contains("`part`"), "{unknown}");
     }
 }

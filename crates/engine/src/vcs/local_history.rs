@@ -13,6 +13,7 @@ use super::{Git, Repo, VcsError};
 pub(super) const AUTHOR_NAME: &str = "KiCad";
 pub(super) const AUTHOR_EMAIL: &str = "noreply@kicad.org";
 const STALE_LOCK_SECONDS: u64 = 300;
+const LOCKED: &str = "History repository is locked";
 const BACKUPS_SUFFIX: &str = "-backups";
 
 const GITIGNORE: &str = "# KiCad local history exclusions. Edit to add your own rules.\nfp-info-cache\n*-backups/\n";
@@ -43,7 +44,12 @@ pub struct LocalHistory {
     pub(super) config: HistoryConfig,
 }
 
-pub(super) struct HistoryLock(PathBuf);
+pub(super) struct HistoryLock {
+    #[cfg(windows)]
+    _handle: std::fs::File,
+    #[cfg(not(windows))]
+    path: PathBuf,
+}
 
 impl HistoryLock {
     pub(super) fn acquire(history: &Path) -> Result<HistoryLock, String> {
@@ -52,17 +58,62 @@ impl HistoryLock {
         if age.is_some_and(|age| age > Duration::from_secs(STALE_LOCK_SECONDS)) {
             let _ = std::fs::remove_file(&path);
         }
-        match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
-            Ok(_) => Ok(HistoryLock(path)),
-            Err(_) => Err("History repository is locked".to_string()),
+        let lock = HistoryLock::hold(path)?;
+        #[cfg(windows)]
+        if swap_lock_path(history).try_exists().unwrap_or(true) {
+            return Err(LOCKED.to_string());
         }
+        Ok(lock)
+    }
+
+    #[cfg(windows)]
+    pub(super) fn for_recovery(history: &Path) -> Result<HistoryLock, String> {
+        Self::hold(swap_lock_path(history))
+    }
+
+    // Forced by Windows: a directory with an open file inside cannot be renamed, so the lock of a swap stands beside it.
+    #[cfg(windows)]
+    pub(super) fn into_swap_guard(self, history: &Path) -> Result<HistoryLock, String> {
+        let guard = HistoryLock::for_recovery(history)?;
+        drop(self);
+        Ok(guard)
+    }
+
+    #[cfg(not(windows))]
+    pub(super) fn into_swap_guard(self, _history: &Path) -> Result<HistoryLock, String> {
+        Ok(self)
+    }
+
+    fn hold(path: PathBuf) -> Result<HistoryLock, String> {
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            use windows_sys::Win32::Storage::FileSystem::{DELETE, FILE_FLAG_DELETE_ON_CLOSE, FILE_GENERIC_WRITE, FILE_SHARE_READ};
+            options.access_mode(FILE_GENERIC_WRITE | DELETE).share_mode(FILE_SHARE_READ).custom_flags(FILE_FLAG_DELETE_ON_CLOSE);
+        }
+        let _handle = options.open(&path).map_err(|_| LOCKED.to_string())?;
+        Ok(HistoryLock {
+            #[cfg(windows)]
+            _handle,
+            #[cfg(not(windows))]
+            path,
+        })
     }
 }
 
+#[cfg(not(windows))]
 impl Drop for HistoryLock {
     fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
+        let _ = std::fs::remove_file(&self.path);
     }
+}
+
+pub(super) fn swap_lock_path(history: &Path) -> PathBuf {
+    let mut path = history.as_os_str().to_owned();
+    path.push("_swap.lock");
+    PathBuf::from(path)
 }
 
 pub fn is_project_file(path: &Path) -> bool {
@@ -146,6 +197,10 @@ impl LocalHistory {
         }
         if !self.config.enabled {
             return true;
+        }
+        #[cfg(windows)]
+        if !self.history.is_dir() && swap_lock_path(&self.history).try_exists().unwrap_or(true) {
+            return false;
         }
         if !self.history.is_dir() && std::fs::create_dir_all(&self.history).is_err() {
             return false;

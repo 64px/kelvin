@@ -66,6 +66,37 @@ fn laid(engine: &Engine) -> (Vec<(i32, i32)>, usize) {
 }
 
 #[test]
+fn ratsnest_pages_count_only_requested_nets_and_resume_without_repeating_an_edge() {
+    let mut items = String::new();
+    for (i, name) in ["A", "A", "B", "B", "C", "C"].into_iter().enumerate() {
+        items.push_str(&smd(i as u32 + 1, (100.0 + 4.0 * i as f64, 100.0), (1.0, 1.0), name));
+    }
+    let (engine, _) = on_disk("ratsnest-page", &items, "", "{}");
+    let read = |args: Value| engine.query("board.ratsnest", &args);
+    let all = read(json!({})).unwrap();
+    assert_eq!(all["edges"].as_array().unwrap().len(), 3);
+    assert!(all.get("total").is_none());
+    let counts = read(json!({"nets":["A","C","A"],"limit":0})).unwrap();
+    assert_eq!(counts, json!({"nets":{"A":1,"C":1},"total":2,"edges":[]}));
+    let first = read(json!({"nets":["A","C"],"limit":1})).unwrap();
+    assert_eq!(first["next_from"], 1);
+    let second = read(json!({"nets":["A","C"],"limit":1,"from":first["next_from"]})).unwrap();
+    assert!(second.get("next_from").is_none());
+    let mut xs = [&first, &second].map(|page| {
+        assert_eq!(page["edges"].as_array().unwrap().len(), 1);
+        assert_eq!(page["total"], 2);
+        let e = &page["edges"][0];
+        [e["source"]["at"][0].as_i64().unwrap(), e["target"]["at"][0].as_i64().unwrap()]
+    }).concat();
+    xs.sort_unstable();
+    assert_eq!(xs, [100_000_000, 104_000_000, 116_000_000, 120_000_000]);
+    for args in [json!({"nets":[]}),json!({"nets":["A","missing"]}),json!({"net":"A","nets":["C"]}),
+        json!({"from":-1,"limit":3}),json!({"from":1}),json!({"limit":101})] {
+        assert!(read(args.clone()).is_err(), "{args}");
+    }
+}
+
+#[test]
 fn a_layer_with_a_pour_and_no_tracks_is_searched() {
     let items = [outline((96.0, 96.0), (120.0, 112.0)), smd(1, (100.0, 104.0), (1.0, 1.0), "A"), smd(2, (116.0, 104.0), (1.0, 1.0), "A"), smd(3, (108.0, 104.0), (1.0, 16.0), "WALL"), pour(1, "GND", "B.Cu", (97.0, 97.0), (119.0, 111.0))].concat();
     let (mut engine, _) = on_disk("inputs-pour", &items, "", "{}");
@@ -338,4 +369,88 @@ fn a_plane_drop_can_leave_an_elongated_pad_off_centre() {
     let issues = super::route_critic_tests::drc(&path);
     assert_eq!(issues.get("DanglingVia"), None, "{issues:?}");
     assert_eq!(issues.get("UnconnectedItems"), None, "{issues:?}");
+}
+
+#[test]
+fn a_retry_routes_to_the_connected_pad_of_a_same_layer_pour_and_undo_restores_the_open() {
+    let (mut engine, path) = on_disk("inputs-retry-zone", &a_pad_outside_a_poured_zone(), "", "{}");
+    engine.apply_batch(&[call("zone.fill", json!({}))]).unwrap();
+    let before = crate::pcb::write_board(engine.design().pcb());
+    let plan = run(&mut engine, json!({"retry":true,"plan_only":true}));
+    assert_eq!(plan["connections"], 1, "{plan}");
+    assert_eq!(crate::pcb::write_board(engine.design().pcb()), before);
+    let output = run(&mut engine, json!({"retry":true, "vias":false}));
+    assert_eq!((output["routed"].as_u64(),output["board_opens"].as_u64()), (Some(1), Some(0)), "{output}");
+    let (tracks, vias) = laid(&engine);
+    assert!(!tracks.is_empty() && tracks.iter().all(|&(layer,_)| layer == F_CU.0 as i32) && vias == 0);
+    engine.save().unwrap();
+    let checks = super::route_critic_tests::drc(&path);
+    assert!(checks.keys().all(|rule| matches!(rule.as_str(), "LibFootprintIssues" | "LibFootprintMismatch")), "{checks:?}");
+    engine.undo().unwrap();
+    assert_eq!(crate::pcb::write_board(engine.design().pcb()), before);
+}
+
+#[test]
+fn retry_does_not_attach_a_pad_to_a_floating_pour_or_route_an_unrequested_net() {
+    let empty = [
+        outline((96.0, 96.0), (120.0, 112.0)),
+        pour(1, "GND", "F.Cu", (100.0, 100.0), (106.0, 108.0)).replace("(fill yes", "(fill yes (island_removal_mode 1)"),
+        smd(2, (112.0, 104.0), (1.0, 1.0), "GND"),
+    ].concat();
+    let (mut engine, _) = on_disk("inputs-retry-floating", &empty, "", "{}");
+    let output = run(&mut engine, json!({"retry":true}));
+    assert_eq!(output["connections"], 0, "{output}");
+    assert_eq!(engine.design().pcb().tracks.len(), 0);
+    let items = [a_pad_outside_a_poured_zone(), smd(3,(115.,100.),(0.5,0.5),"S"), smd(4,(115.,106.),(0.5,0.5),"S")].concat();
+    let (mut engine, _) = on_disk("inputs-retry-one-net", &items, "", "{}");
+    let output = run(&mut engine, json!({"retry":true, "nets":["S"]}));
+    assert_eq!((output["routed"].as_u64(), output["board_opens"].as_u64()), (Some(1),Some(1)), "{output}");
+    let board = engine.design().pcb();
+    assert!(board.tracks.iter().all(|track| board.net_name(track.net()) == "S"));
+}
+
+#[test]
+fn a_retry_plans_from_the_zone_outline_when_the_stale_fill_stops_short_of_the_other_pad() {
+    let items = a_pad_outside_a_poured_zone().replace("(at 112 104)", "(at 105 104)").replace("(xy 100 108))))",
+        r#"(xy 100 108))) (filled_polygon (layer "F.Cu") (pts (xy 100 100) (xy 103 100) (xy 103 108) (xy 100 108))))"#);
+    let (mut engine, _) = on_disk("inputs-retry-stale", &items, "", "{}");
+    let before = crate::pcb::write_board(engine.design().pcb());
+    assert_eq!(super::pcb_route_check::Joins::new(engine.design().pcb()).unconnected_nets().count(), 1);
+    let fresh = run(&mut engine, json!({"plan_only":true, "retry":true}));
+    assert_eq!(fresh["connections"], 0, "{fresh}");
+    assert_eq!(crate::pcb::write_board(engine.design().pcb()), before);
+    engine.apply_batch(&[call("zone.fill", json!({}))]).unwrap();
+    let explicit = run(&mut engine, json!({"plan_only":true, "retry":true}));
+    assert_eq!(super::pcb_route_check::Joins::new(engine.design().pcb()).unconnected_nets().count(), 0);
+    assert_eq!(fresh["nets"], explicit["nets"]);
+    assert_eq!(explicit["connections"], 0, "{explicit}");
+}
+
+#[test]
+fn pads_on_opposite_islands_of_one_pour_are_not_joined_by_the_zone_id() {
+    use crate::pcb::board_connected_item::ItemRef;
+    use super::pcb_route_check::Joins;
+
+    let items = [
+        outline((96., 96.), (122., 112.)),
+        pour(1, "GND", "F.Cu", (100., 100.), (118., 108.)),
+        smd(1, (102., 104.), (1., 1.), "GND"),
+        smd(2, (105., 104.), (1., 1.), "GND"),
+        smd(3, (113., 104.), (1., 1.), "GND"),
+        smd(4, (116., 104.), (1., 1.), "GND"),
+        smd(5, (109., 104.), (1., 10.), "SIGNAL"),
+    ].concat();
+    let (mut engine, _) = on_disk("inputs-pad-islands", &items, "", "{}");
+    engine.apply_batch(&[call("zone.fill", json!({}))]).unwrap();
+    let board = engine.design().pcb();
+    let joins = Joins::new(board);
+    let zone = ItemRef::Zone(0);
+    let pad = |x| ItemRef::Pad { footprint: board.footprints.iter().position(|fp| fp.pads[0].pos.x == x * 1_000_000).unwrap() as u32, pad: 0 };
+    for x in [102, 105, 109, 113, 116] {
+        assert_eq!(joins.joined(zone, pad(x)), x != 109);
+        assert_eq!(joins.joined(pad(x), zone), x != 109);
+        for y in [102, 105, 109, 113, 116] {
+            assert_eq!(joins.joined(pad(x), pad(y)), x.cmp(&109) == y.cmp(&109), "{x} vs {y}");
+        }
+    }
 }

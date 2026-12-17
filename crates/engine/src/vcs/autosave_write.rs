@@ -2,7 +2,10 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::SystemTime;
 
+use super::recovery_offer::DraftNote;
+use super::sha256::hash256_hex_string;
 use super::{HistoryConfig, HistoryFileData, HistoryManager, LocalHistory};
 use crate::core::{DocId, Engine};
 use crate::pcb::board::Board;
@@ -26,12 +29,39 @@ pub struct Snapshot {
     dir: PathBuf,
     pub files: Vec<(String, PathBuf, Content)>,
     pub kept_back: bool,
+    pub route_candidate: bool,
+    moved: Vec<String>,
+    stamps: Vec<(String, PathBuf, Option<(u64, SystemTime)>)>,
+}
+
+fn stamp(file: &Path) -> Option<(u64, SystemTime)> {
+    std::fs::metadata(file).ok().and_then(|meta| Some((meta.len(), meta.modified().ok()?)))
+}
+
+impl Snapshot {
+    pub(crate) fn of_rendered(dir: PathBuf, files: Vec<(String, PathBuf, String)>) -> Snapshot {
+        let files = files.into_iter().map(|(relative, file, text)| (relative, file, Content::Later(Box::new(move || text)))).collect();
+        Snapshot { dir, files, kept_back: false, route_candidate: false, moved: Vec::new(), stamps: Vec::new() }
+    }
+
+    pub(crate) fn rendered(self) -> Vec<(String, PathBuf, String)> {
+        self.files.into_iter().map(|(relative, file, content)| (relative, file, content.text())).collect()
+    }
+}
+
+impl Content {
+    fn text(self) -> String {
+        match self {
+            Content::Later(render) => render(),
+            Content::Board(board) => write_board(&board),
+        }
+    }
 }
 
 pub fn autosave_snapshot(engine: &Engine) -> Snapshot {
     let design = engine.design();
     let mut kept_back = false;
-    let files = engine
+    let files: Vec<(String, PathBuf, Content)> = engine
         .modified()
         .iter()
         .filter(|doc| matches!(doc, DocId::Screen(_) | DocId::Board))
@@ -54,7 +84,9 @@ pub fn autosave_snapshot(engine: &Engine) -> Snapshot {
             Some((relative, file, content))
         })
         .collect();
-    Snapshot { dir: design.dir.clone(), files, kept_back }
+    let moved = engine.disk_changes().iter().filter_map(|file| relative_to_project(&design.dir, file)).collect();
+    let stamps = files.iter().map(|(relative, file, _)| (relative.clone(), file.clone(), stamp(file))).collect();
+    Snapshot { dir: design.dir.clone(), files, kept_back, route_candidate: false, moved, stamps }
 }
 
 pub fn autosave_write(snapshot: Snapshot, config: &HistoryConfig, baseline: Option<AutosaveBlobs>, files_at_open: &[String]) -> bool {
@@ -65,25 +97,31 @@ pub fn autosave_write(snapshot: Snapshot, config: &HistoryConfig, baseline: Opti
         let edited: Vec<&str> = snapshot.files.iter().map(|(relative, ..)| relative.as_str()).collect();
         LocalHistory::with_config(&snapshot.dir, config.clone()).mark_as_saved(as_opened, &edited, AUTOSAVE_BASELINE);
     }
-    let files: Vec<HistoryFileData> = snapshot
-        .files
+    let Snapshot { dir, files, moved, stamps, route_candidate, .. } = snapshot;
+    let drafted: Vec<String> = files.iter().map(|(relative, ..)| relative.clone()).collect();
+    let files: Vec<HistoryFileData> = files
         .into_iter()
         .map(|(relative_path, source, content)| {
-            let text = match content {
-                Content::Later(render) => render(),
-                Content::Board(board) => write_board(&board),
-            };
-            HistoryFileData { relative_path, content: text.into_bytes(), source_path: Some(source), prettify: None }
+            HistoryFileData { relative_path, content: content.text().into_bytes(), source_path: Some(source), prettify: None }
         })
         .collect();
     let config = config.clone();
-    let mut manager = HistoryManager::new(LocalHistory::with_config(&snapshot.dir, config.clone()));
+    let mut manager = HistoryManager::new(LocalHistory::with_config(&dir, config.clone()));
+    let contents: Vec<(PathBuf, String)> = match config.enabled {
+        true => Vec::new(),
+        false => files.iter().filter_map(|file| Some((file.source_path.clone()?, hash256_hex_string(&file.content)))).collect(),
+    };
     manager.register_saver(1, Box::new(move |_, data| data.extend(files.clone())), Default::default());
-    if !config.enabled {
-        return manager.run_registered_savers_as_autosave_files();
-    }
-    let written = manager.run_registered_savers_and_commit("Autosave", "") && manager.wait_for_pending_save();
-    let noted = manager.history().note_the_files_under_the_autosave(files_at_open);
+    let written = match config.enabled {
+        true => manager.run_registered_savers_and_commit("Autosave", "") && manager.wait_for_pending_save(),
+        false => manager.run_registered_savers_as_autosave_files(),
+    };
+    let moved = moved.into_iter().chain(stamps.into_iter().filter(|(_, file, seen)| stamp(file) != *seen).map(|(relative, ..)| relative)).collect();
+    let note = DraftNote { files: drafted, moved, route_candidate };
+    let noted = match config.enabled {
+        true => manager.history().note_the_files_under_the_autosave(files_at_open, &note),
+        false => manager.history().note_the_base_of_autosave_files(&manager.autosave_pairs(), &contents, &note),
+    };
     written && noted
 }
 

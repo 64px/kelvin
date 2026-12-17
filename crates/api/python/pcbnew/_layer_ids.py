@@ -1,4 +1,5 @@
 from . import _constants as C
+from ._swig import _swig_int
 
 F_PAIRS = {
     C.B_Cu: C.F_Cu,
@@ -22,26 +23,27 @@ GERBER_DRAWLAYERS_COUNT = C.PCB_LAYER_ID_COUNT
 
 
 def IsValidLayer(layer):
-    return 0 <= int(layer) < C.PCB_LAYER_ID_COUNT
+    return 0 <= _swig_int(layer, "IsValidLayer", 1) < C.PCB_LAYER_ID_COUNT
 
 
 def IsPcbLayer(layer):
-    return C.F_Cu <= int(layer) < C.PCB_LAYER_ID_COUNT
+    return C.F_Cu <= _swig_int(layer, "IsPcbLayer", 1) < C.PCB_LAYER_ID_COUNT
 
 
 def IsNonCopperLayer(layer):
-    return bool(int(layer) & 1) and int(layer) <= C.PCB_LAYER_ID_COUNT
+    layer = _swig_int(layer, "IsNonCopperLayer", 1)
+    return bool(layer & 1) and layer <= C.PCB_LAYER_ID_COUNT
 
 
 def IsCopperLayer(layer, include_synthetic=None):
-    layer = int(layer)
+    layer = _swig_int(layer, "IsCopperLayer", 1)
     if include_synthetic:
         return not IsNonCopperLayer(layer)
     return not (layer & 1) and 0 <= layer < C.PCB_LAYER_ID_COUNT
 
 
 def IsExternalCopperLayer(layer):
-    return int(layer) in (C.F_Cu, C.B_Cu)
+    return _swig_int(layer, "IsExternalCopperLayer", 1) in (C.F_Cu, C.B_Cu)
 
 
 def IsInnerCopperLayer(layer):
@@ -49,32 +51,33 @@ def IsInnerCopperLayer(layer):
 
 
 def IsViaPadLayer(layer):
-    return int(layer) in (C.LAYER_VIA_THROUGH, C.LAYER_VIA_MICROVIA, C.LAYER_VIA_BLIND, C.LAYER_VIA_BURIED)
+    return _swig_int(layer, "IsViaPadLayer", 1) in (C.LAYER_VIA_THROUGH, C.LAYER_VIA_MICROVIA, C.LAYER_VIA_BLIND, C.LAYER_VIA_BURIED)
 
 
 def IsHoleLayer(layer):
-    return int(layer) in (C.LAYER_VIA_HOLES, C.LAYER_VIA_HOLEWALLS, C.LAYER_PAD_PLATEDHOLES, C.LAYER_PAD_HOLEWALLS, C.LAYER_NON_PLATEDHOLES)
+    return _swig_int(layer, "IsHoleLayer", 1) in (C.LAYER_VIA_HOLES, C.LAYER_VIA_HOLEWALLS, C.LAYER_PAD_PLATEDHOLES, C.LAYER_PAD_HOLEWALLS, C.LAYER_NON_PLATEDHOLES)
 
 
 def IsSolderMaskLayer(layer):
-    return int(layer) in (C.F_Mask, C.B_Mask)
+    return _swig_int(layer, "IsSolderMaskLayer", 1) in (C.F_Mask, C.B_Mask)
 
 
 def IsUserLayer(layer):
-    layer = int(layer)
+    layer = _swig_int(layer, "IsUserLayer", 1, "PCB_LAYER_ID")
     return layer in (C.Dwgs_User, C.Cmts_User, C.Eco1_User, C.Eco2_User) or (layer >= C.User_1 and not IsCopperLayer(layer))
 
 
 def IsFrontLayer(layer):
-    return int(layer) in FRONT_LAYERS
+    return _swig_int(layer, "IsFrontLayer", 1, "PCB_LAYER_ID") in FRONT_LAYERS
 
 
 def IsBackLayer(layer):
-    return int(layer) in BACK_LAYERS
+    return _swig_int(layer, "IsBackLayer", 1, "PCB_LAYER_ID") in BACK_LAYERS
 
 
 def IsCopperLayerLowerThan(layer_a, layer_b):
-    layer_a, layer_b = int(layer_a), int(layer_b)
+    layer_a = _swig_int(layer_a, "IsCopperLayerLowerThan", 1, "PCB_LAYER_ID")
+    layer_b = _swig_int(layer_b, "IsCopperLayerLowerThan", 2, "PCB_LAYER_ID")
     if layer_a == layer_b:
         return False
     if layer_a == C.B_Cu:
@@ -85,7 +88,8 @@ def IsCopperLayerLowerThan(layer_a, layer_b):
 
 
 def FlipLayer(layer, copper_layers_count=0):
-    layer = int(layer)
+    layer = _swig_int(layer, "FlipLayer", 1, "PCB_LAYER_ID")
+    copper_layers_count = _swig_int(copper_layers_count, "FlipLayer", 2)
     if layer in F_PAIRS:
         return F_PAIRS[layer]
     if IsCopperLayer(layer) and copper_layers_count >= 4:
@@ -97,35 +101,35 @@ def FlipLayer(layer, copper_layers_count=0):
 
 
 def IsNetnameLayer(layer):
-    return C.NETNAMES_LAYER_ID_START + C.F_Cu <= int(layer) < C.NETNAMES_LAYER_ID_END
+    return C.NETNAMES_LAYER_ID_START + C.F_Cu <= _swig_int(layer, "IsNetnameLayer", 1) < C.NETNAMES_LAYER_ID_END
 
 
 def IsZoneFillLayer(layer):
-    return C.LAYER_ZONE_START <= int(layer) <= C.LAYER_ZONE_END
+    return C.LAYER_ZONE_START <= _swig_int(layer, "IsZoneFillLayer", 1) <= C.LAYER_ZONE_END
 
 
 def IsPadCopperLayer(layer):
-    return C.LAYER_PAD_COPPER_START <= int(layer) <= C.LAYER_PAD_COPPER_END
+    return C.LAYER_PAD_COPPER_START <= _swig_int(layer, "IsPadCopperLayer", 1) <= C.LAYER_PAD_COPPER_END
 
 
 def IsViaCopperLayer(layer):
-    return C.LAYER_VIA_COPPER_START <= int(layer) <= C.LAYER_VIA_COPPER_END
+    return C.LAYER_VIA_COPPER_START <= _swig_int(layer, "IsViaCopperLayer", 1) <= C.LAYER_VIA_COPPER_END
 
 
 def IsClearanceLayer(layer):
-    return C.LAYER_CLEARANCE_START <= int(layer) <= C.LAYER_CLEARANCE_END
+    return C.LAYER_CLEARANCE_START <= _swig_int(layer, "IsClearanceLayer", 1) <= C.LAYER_CLEARANCE_END
 
 
 def IsPointsLayer(layer):
-    return C.LAYER_POINT_START <= int(layer) <= C.LAYER_POINT_END
+    return C.LAYER_POINT_START <= _swig_int(layer, "IsPointsLayer", 1) <= C.LAYER_POINT_END
 
 
 def IsDCodeLayer(layer):
-    return C.GERBVIEW_LAYER_ID_START + GERBER_DRAWLAYERS_COUNT <= int(layer) < C.GERBVIEW_LAYER_ID_START + 2 * GERBER_DRAWLAYERS_COUNT
+    return C.GERBVIEW_LAYER_ID_START + GERBER_DRAWLAYERS_COUNT <= _swig_int(layer, "IsDCodeLayer", 1) < C.GERBVIEW_LAYER_ID_START + 2 * GERBER_DRAWLAYERS_COUNT
 
 
 def CopperLayerToOrdinal(layer):
-    layer = int(layer)
+    layer = _swig_int(layer, "CopperLayerToOrdinal", 1, "PCB_LAYER_ID")
     if not IsCopperLayer(layer):
         return 0
     if layer == C.F_Cu:

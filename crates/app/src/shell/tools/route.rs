@@ -24,6 +24,7 @@ use crate::shell::feedback::Kind;
 
 mod autoroute;
 pub(super) use autoroute::{apply_autoroute, commit_routes};
+mod inspector;
 mod loan;
 mod scenes;
 mod worker;
@@ -33,6 +34,7 @@ mod action_tests;
 mod worker_tests;
 
 pub use autoroute::{AutorouteRun, finish_by_hand, finished, forget as forget_autoroute, hand_over, stop as stop_autoroute, take as take_autoroute};
+pub use inspector::inspector;
 pub use loan::{give_back_now, keep_warm, run_pending_move, take_moved};
 use loan::{Waiting, cancel_lent, deferred, fix_lent, forget_ended, lent, send_move, start_lent, wait};
 pub use scenes::{pair_dimensions_scene, scene, settings_scene, unrouted_pad};
@@ -228,6 +230,22 @@ pub fn route_selected(s: &mut State, from_end: bool) {
     s.tools.select.cancel();
     s.set_selection(Default::default());
     s.tools.active = Some(Active::Route(Route { queue, looping: true, from_end, original_layer: Some(s.doc.active_layer), ..Route::default() }));
+    advance(s);
+}
+
+pub fn route_from_pad(s: &mut State, pad: Kiid) {
+    if !matches!(s.ui.view, super::super::View::Board) || s.engine.is_none() || s.refused_while_autorouting() {
+        return;
+    }
+    let at = s.engine.as_ref().and_then(|engine| engine.design().board.as_ref()).and_then(|(_, board)| board.footprints.iter().flat_map(|footprint| footprint.pads.iter()).find(|found| found.uuid == pad).map(|found| found.pos));
+    let Some(at) = at else {
+        s.say(Kind::Info, "Route", "The pad is no longer on the board.");
+        return;
+    };
+    super::end_active(s);
+    s.tools.select.cancel();
+    s.set_selection(Default::default());
+    s.tools.active = Some(Active::Route(Route { queue: VecDeque::from([at]), original_layer: Some(s.doc.active_layer), ..Route::default() }));
     advance(s);
 }
 
@@ -896,26 +914,6 @@ pub fn cancel(s: &mut State) {
     }
 }
 
-fn color(s: &State, item: &PreviewItem, alpha: f32) -> Color {
-    if item.collision {
-        return s.theme.c.warning;
-    }
-    let c = match item.shape {
-        PreviewShape::Via { .. } => s.theme.c.ink_muted,
-        PreviewShape::Chain { .. } | PreviewShape::Solid { .. } => s.layer_color(LayerId(item.layer.0 as u8)),
-    };
-    Color { a: alpha, ..c }
-}
-
-fn circle(center: [f32; 2], radius: f32) -> Vec<[f32; 2]> {
-    (0..32)
-        .map(|k| {
-            let a = k as f32 / 32.0 * std::f32::consts::TAU;
-            [center[0] + radius * a.cos(), center[1] + radius * a.sin()]
-        })
-        .collect()
-}
-
 pub fn rebuilds_beside(s: &State) -> bool {
     matches!(&s.tools.active, Some(Active::Route(r)) if !r.dragging && !r.looping)
 }
@@ -931,59 +929,8 @@ pub fn board_installed(s: &mut State, settled: bool) {
     }
 }
 
-pub fn overlay(s: &State, r: &Route) -> Vec<El> {
-    let c = &s.theme.c;
-    let scale = super::canvas(s).points_per_nm as f32;
-    let to_screen = |p: V2| screen(s, editor(s).mirror(s, p));
-    let mut out = super::courtyard::overlay(s, &r.shades);
-    out.extend(super::inline_drag::overlay(s, &r.dynamic_ratsnest));
-    out.extend(grid::guides(s, &r.snapper));
-    if let Some((_, Some(anchor))) = r.cursor {
-        out.push(grid::marker(s, anchor));
-    }
-    if let Some(start) = r.start.filter(|_| r.routing && !r.dragging) {
-        out.push(super::draw_marks::start_mark(s, to_screen(start)));
-    }
-    let routing = r.routing && !r.dragging;
-    if routing {
-        out.extend(route_hud::halos(s, &r.hud));
-    }
-    for (k, item) in r.bridge.iter().flat_map(|bridge| &bridge.items).chain(&r.preview.items).enumerate() {
-        let shows_clearance = item.clearance > 0;
-        match &item.shape {
-            PreviewShape::Chain { points, width } => {
-                let points: Vec<[f32; 2]> = points.iter().map(|&p| to_screen(p)).collect();
-                let mut shape = Shape::new();
-                if shows_clearance {
-                    shape = shape.stroke(points.clone(), (*width + 2 * item.clearance) as f32 * scale, color(s, item, 0.2));
-                }
-                shape = shape.stroke_with(points, false, (*width as f32 * scale).max(1.0), LineCap::Round, color(s, item, 0.8));
-                out.push(canvas(shape).key(format!("route{k}")).pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)));
-            }
-            PreviewShape::Solid { outlines } => {
-                let mut shape = Shape::new();
-                for outline in outlines {
-                    shape = shape.fill(outline.iter().map(|&p| to_screen(p)).collect::<Vec<_>>(), color(s, item, 0.8));
-                }
-                out.push(canvas(shape).key(format!("route{k}")).pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)));
-            }
-            PreviewShape::Via { center, diameter, drill } => {
-                let p = to_screen(*center);
-                let mut shape = Shape::new();
-                if shows_clearance {
-                    shape = shape.fill(circle(p, (*diameter / 2 + item.clearance) as f32 * scale), color(s, item, 0.2));
-                }
-                shape = shape.fill(circle(p, *diameter as f32 / 2.0 * scale), color(s, item, 0.8));
-                shape = shape.fill(circle(p, *drill as f32 / 2.0 * scale), c.ground);
-                out.push(canvas(shape).key(format!("route{k}")).pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)));
-            }
-        }
-    }
-    if let Some((cursor, _)) = r.cursor.filter(|_| routing) {
-        out.extend(route_hud::card(s, &r.hud, cursor, &r.preview.items));
-    }
-    out
-}
+mod overlay;
+pub use overlay::overlay;
 
 #[cfg(test)]
 mod settings_tests;

@@ -19,6 +19,47 @@ use super::pcb_route_verify::{board_with, new_items, violations};
 
 const NOT_JOINED: &str = "the laid copper does not join its two ends";
 
+pub(super) struct Joins {
+    data: ConnectivityData,
+    cluster: Vec<usize>,
+}
+
+impl Joins {
+    pub(super) fn new(board: &Board) -> Self {
+        let data = ConnectivityData::build(&mut board.clone());
+        let mut cluster = vec![0; data.algo.list.items.len()];
+        for (index, group) in data.algo.ratsnest_clusters.iter().enumerate() {
+            for &id in group.items() {
+                cluster[id] = index + 1;
+            }
+        }
+        Self { data, cluster }
+    }
+
+    pub(super) fn joined(&self, a: ItemRef, b: ItemRef) -> bool {
+        let targets = self.data.algo.item_entry(b);
+        self.data.algo.item_entry(a).iter().any(|&source| {
+            let group = self.cluster[source];
+            group != 0 && targets.iter().any(|&target| self.cluster[target] == group)
+        })
+    }
+
+    pub(super) fn lost_pad(&self, next: &Self) -> Option<ItemRef> {
+        let algo = &self.data.algo;
+        for group in &algo.ratsnest_clusters {
+            let mut pads = group.items().iter().map(|&id| algo.list.items[id].parent).filter(|item| matches!(item, ItemRef::Pad { .. }));
+            if let Some(first) = pads.next() && pads.any(|pad| !next.joined(first, pad)) {
+                return Some(first);
+            }
+        }
+        None
+    }
+
+    pub(super) fn unconnected_nets(&self) -> impl Iterator<Item = i32> {
+        self.data.unconnected_edges().into_iter().map(|edge| edge.net)
+    }
+}
+
 #[derive(Default, Serialize)]
 pub(super) struct ReadBack {
     pub(super) unjoined: usize,
@@ -77,17 +118,17 @@ fn unjoined(plan: &Plan, base_board: &Board, log: &[Entry]) -> Vec<usize> {
     if log.is_empty() {
         return Vec::new();
     }
-    let mut board = board_with(base_board, log);
-    let connectivity = ConnectivityData::build(&mut board);
+    let board = board_with(base_board, log);
+    let connectivity = Joins::new(&board);
     log.iter()
         .flat_map(|entry| entry.of.iter().copied())
         .filter(|&index| !joined(base_board, &board, &connectivity, &plan.connections[index]))
         .collect()
 }
 
-fn joined(base_board: &Board, board: &Board, connectivity: &ConnectivityData, connection: &Connection) -> bool {
+fn joined(base_board: &Board, board: &Board, connectivity: &Joins, connection: &Connection) -> bool {
     let (Some(source), Some(target)) = (end_in(base_board, board, connection.source, connection.from, connection.net), end_in(base_board, board, connection.target, connection.to, connection.net)) else { return false };
-    connectivity.connected_items_clean(board, source, false, false).contains(&target)
+    connectivity.joined(source, target)
 }
 
 fn end_in(base_board: &Board, board: &Board, item: ItemRef, at: V2, net: i32) -> Option<ItemRef> {

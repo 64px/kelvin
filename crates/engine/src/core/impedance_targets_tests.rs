@@ -395,3 +395,72 @@ fn a_board_without_planes_is_refused_with_the_way_to_name_them() {
     assert!(refused.contains("In1.Cu: ") && !refused.contains('{'), "{refused}");
     assert!(refused.contains("power in Board Setup > Board Editor Layers"), "{refused}");
 }
+
+const PROFILE_LIST: &str = "tuning_profiles.tuning_profiles_impedance_geometric";
+
+fn refusal(engine: &mut Engine, targets: Value) -> String {
+    engine.apply_batch(&[call("board_stackup.impedance_targets", json!({ "targets": targets }))]).expect_err("the targets are refused").error.to_string()
+}
+
+fn profiles(engine: &Engine) -> Value {
+    engine.project.as_ref().expect("a project").file.get(PROFILE_LIST).cloned().unwrap_or_else(|| json!([]))
+}
+
+fn set_profiles(engine: &mut Engine, profiles: Value) {
+    engine.project.as_mut().expect("a project").file.set(PROFILE_LIST, profiles);
+}
+
+#[test]
+fn a_target_with_an_unknown_key_a_wrong_type_or_a_clashing_twin_writes_nothing() {
+    let mut engine = stackup("impedance-bad-targets", "jlcpcb-4-7628", "");
+    for (targets, cause) in [
+        (json!([{ "netclass": "Default", "ohms": 50, "planes": ["In1.Cu"] }]), "not planes"),
+        (json!([{ "netclass": "Default", "ohms": 50, "type": 2 }]), "not 2"),
+        (json!([{ "netclass": "Default", "ohms": 50, "type": null }]), "not null"),
+        (json!([{ "netclass": "Default", "ohms": 50 }, { "netclass": "Default", "ohms": 60 }]), "two targets"),
+        (json!([{ "netclass": "Default", "ohms": 90, "type": "differential", "gap": 150_000 }, { "netclass": "USB", "ohms": 90, "type": "differential", "gap": 200_000 }]), "different gaps"),
+    ] {
+        let refused = refusal(&mut engine, targets);
+        assert!(refused.contains(cause), "{cause}: {refused}");
+    }
+    assert_eq!(profiles(&engine), json!([]));
+}
+
+#[test]
+fn a_re_solve_keeps_the_via_delays_and_refuses_to_take_over_another_profile_of_the_same_name() {
+    let mut engine = stackup("impedance-replace", "jlcpcb-4-7628", "");
+    let usb = |ohms: u32, gap: i64| json!([{ "netclass": "USB", "ohms": ohms, "type": "differential", "gap": gap }]);
+    engine.apply_batch(&[call("board_stackup.impedance_targets", json!({ "targets": usb(90, 150_000) }))]).unwrap();
+    let mut kept = profiles(&engine);
+    let via = json!([{ "signal_layer_from": "F.Cu", "signal_layer_to": "B.Cu", "via_layer_from": "F.Cu", "via_layer_to": "B.Cu", "delay": 2_000 }]);
+    kept[0]["via_prop_delay"] = json!(7_000);
+    kept[0]["via_overrides"] = via.clone();
+    kept[0]["enable_time_domain_tuning"] = json!(true);
+    set_profiles(&mut engine, kept);
+
+    engine.apply_batch(&[call("board_stackup.impedance_targets", json!({ "targets": usb(90, 200_000) }))]).unwrap();
+    let solved = profiles(&engine);
+    assert_eq!((&solved[0]["via_prop_delay"], &solved[0]["via_overrides"], &solved[0]["enable_time_domain_tuning"]), (&json!(7_000), &via, &json!(true)));
+    assert_eq!(solved[0]["layer_entries"][0]["diff_pair_gap"], 200_000, "the only user of the profile may change its gap");
+
+    let shared = json!([{ "netclass": "Default", "ohms": 90, "type": "differential", "gap": 150_000 }]);
+    let refused = refusal(&mut engine, shared);
+    assert!(refused.contains("also used by USB"), "{refused}");
+    engine.apply_batch(&[call("board_stackup.impedance_targets", json!({ "targets": [{ "netclass": "Default", "ohms": 90, "type": "differential", "gap": 200_000 }] }))]).unwrap();
+
+    let mut manual = solved.clone();
+    manual[0]["layer_entries"][0]["width"] = json!(345_678);
+    set_profiles(&mut engine, manual.clone());
+    let refused = refusal(&mut engine, usb(90, 200_000));
+    assert!(refused.contains("also used by Default"), "{refused}");
+    assert_eq!(profiles(&engine), manual);
+
+    for (field, value) in [("target_impedance", json!(75.0)), ("type", json!(0))] {
+        let mut other = solved.clone();
+        other[0][field] = value;
+        set_profiles(&mut engine, other.clone());
+        let refused = refusal(&mut engine, usb(90, 200_000));
+        assert!(refused.contains("another type or target impedance"), "{field}: {refused}");
+        assert_eq!(profiles(&engine), other);
+    }
+}

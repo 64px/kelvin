@@ -1,0 +1,953 @@
+{
+  "type": "Open development cases, including held drafts. Length in mm rounded to 0.1 per board. The machines also ran other jobs. No timing claims.",
+  "before": [
+    {
+      "kelvin": "64c92cf55bc99e9e5b6014b47ee15b6b8c05e7b84dc3f0862f1e3907f4a5ad63",
+      "case": "opamp2",
+      "ok": true,
+      "seconds": 2.82,
+      "bytes": 2316,
+      "error": false,
+      "tracks": 51.0,
+      "length": 124.3,
+      "vias": 5.0,
+      "opens": 0.0,
+      "nets": 0.0,
+      "check": {
+        "drc": {
+          "error": 0,
+          "warning": 0
+        },
+        "drc_rules": [],
+        "unconnected": 0,
+        "parity": 0,
+        "erc": {
+          "error": 0,
+          "warning": 0
+        },
+        "erc_rules": []
+      }
+    },
+    {
+      "kelvin": "64c92cf55bc99e9e5b6014b47ee15b6b8c05e7b84dc3f0862f1e3907f4a5ad63",
+      "case": "rs485",
+      "ok": true,
+      "seconds": 3.27,
+      "bytes": 2092,
+      "error": false,
+      "tracks": 81.0,
+      "length": 238.0,
+      "vias": 5.0,
+      "opens": 0.0,
+      "nets": 0.0,
+      "check": {
+        "drc": {
+          "error": 0,
+          "warning": 0
+        },
+        "drc_rules": [],
+        "unconnected": 0,
+        "parity": 0,
+        "erc": {
+          "error": 0,
+          "warning": 0
+        },
+        "erc_rules": []
+      }
+    },
+    {
+      "kelvin": "64c92cf55bc99e9e5b6014b47ee15b6b8c05e7b84dc3f0862f1e3907f4a5ad63",
+      "case": "ldo_usb",
+      "ok": true,
+      "seconds": 3.37,
+      "bytes": 2241,
+      "error": false,
+      "tracks": 53.0,
+      "length": 80.9,
+      "vias": 2.0,
+      "opens": 0.0,
+      "nets": 0.0,
+      "check": {
+        "drc": {
+          "error": 0,
+          "warning": 0
+        },
+        "drc_rules": [],
+        "unconnected": 0,
+        "parity": 0,
+        "erc": {
+          "error": 0,
+          "warning": 0
+        },
+        "erc_rules": []
+      }
+    },
+    {
+      "kelvin": "64c92cf55bc99e9e5b6014b47ee15b6b8c05e7b84dc3f0862f1e3907f4a5ad63",
+      "case": "blink555",
+      "ok": true,
+      "seconds": 2.97,
+      "bytes": 2151,
+      "error": false,
+      "tracks": 50.0,
+      "length": 108.2,
+      "vias": 1.0,
+      "opens": 0.0,
+      "nets": 0.0,
+      "check": {
+        "drc": {
+          "error": 0,
+          "warning": 0
+        },
+        "drc_rules": [],
+        "unconnected": 0,
+        "parity": 0,
+        "erc": {
+          "error": 0,
+          "warning": 0
+        },
+        "erc_rules": []
+      }
+    },
+    {
+      "kelvin": "64c92cf55bc99e9e5b6014b47ee15b6b8c05e7b84dc3f0862f1e3907f4a5ad63",
+      "case": "m328",
+      "ok": true,
+      "seconds": 8.74,
+      "bytes": 2606,
+      "error": false,
+      "tracks": 302.0,
+      "length": 669.7,
+      "vias": 38.0,
+      "opens": 0.0,
+      "nets": 0.0,
+      "check": {
+        "drc": {
+          "error": 0,
+          "warning": 0
+        },
+        "drc_rules": [],
+        "unconnected": 0,
+        "parity": 0,
+        "erc": {
+          "error": 0,
+          "warning": 0
+        },
+        "erc_rules": []
+      }
+    },
+    {
+      "kelvin": "64c92cf55bc99e9e5b6014b47ee15b6b8c05e7b84dc3f0862f1e3907f4a5ad63",
+      "case": "compact328",
+      "ok": false,
+      "seconds": 10.13,
+      "bytes": 4441,
+      "error": false,
+      "tracks": 276.0,
+      "length": 594.8,
+      "vias": 31.0,
+      "opens": 0.0,
+      "nets": 0.0
+    },
+    {
+      "kelvin": "64c92cf55bc99e9e5b6014b47ee15b6b8c05e7b84dc3f0862f1e3907f4a5ad63",
+      "case": "lamp4",
+      "ok": true,
+      "seconds": 4.49,
+      "bytes": 2364,
+      "error": false,
+      "tracks": 64.0,
+      "length": 142.7,
+      "vias": 5.0,
+      "opens": 0.0,
+      "nets": 0.0,
+      "check": {
+        "drc": {
+          "error": 0,
+          "warning": 0
+        },
+        "drc_rules": [],
+        "unconnected": 0,
+        "parity": 0,
+        "erc": {
+          "error": 0,
+          "warning": 0
+        },
+        "erc_rules": []
+      }
+    },
+    {
+      "kelvin": "64c92cf55bc99e9e5b6014b47ee15b6b8c05e7b84dc3f0862f1e3907f4a5ad63",
+      "case": "lamp8",
+      "ok": true,
+      "seconds": 9.86,
+      "bytes": 2646,
+      "error": false,
+      "tracks": 98.0,
+      "length": 238.7,
+      "vias": 8.0,
+      "opens": 0.0,
+      "nets": 0.0,
+      "check": {
+        "drc": {
+          "error": 0,
+          "warning": 0
+        },
+        "drc_rules": [],
+        "unconnected": 0,
+        "parity": 0,
+        "erc": {
+          "error": 0,
+          "warning": 0
+        },
+        "erc_rules": []
+      }
+    },
+    {
+      "kelvin": "64c92cf55bc99e9e5b6014b47ee15b6b8c05e7b84dc3f0862f1e3907f4a5ad63",
+      "case": "lamp12",
+      "ok": true,
+      "seconds": 7.32,
+      "bytes": 2670,
+      "error": false,
+      "tracks": 137.0,
+      "length": 454.1,
+      "vias": 22.0,
+      "opens": 0.0,
+      "nets": 0.0,
+      "check": {
+        "drc": {
+          "error": 0,
+          "warning": 0
+        },
+        "drc_rules": [],
+        "unconnected": 0,
+        "parity": 0,
+        "erc": {
+          "error": 0,
+          "warning": 0
+        },
+        "erc_rules": []
+      }
+    },
+    {
+      "kelvin": "64c92cf55bc99e9e5b6014b47ee15b6b8c05e7b84dc3f0862f1e3907f4a5ad63",
+      "case": "filter4",
+      "ok": true,
+      "seconds": 8.15,
+      "bytes": 2192,
+      "error": false,
+      "tracks": 80.0,
+      "length": 174.7,
+      "vias": 8.0,
+      "opens": 0.0,
+      "nets": 0.0,
+      "check": {
+        "drc": {
+          "error": 0,
+          "warning": 0
+        },
+        "drc_rules": [],
+        "unconnected": 0,
+        "parity": 0,
+        "erc": {
+          "error": 0,
+          "warning": 0
+        },
+        "erc_rules": []
+      }
+    },
+    {
+      "kelvin": "64c92cf55bc99e9e5b6014b47ee15b6b8c05e7b84dc3f0862f1e3907f4a5ad63",
+      "case": "filter8",
+      "ok": true,
+      "seconds": 11.98,
+      "bytes": 2597,
+      "error": false,
+      "tracks": 127.0,
+      "length": 355.2,
+      "vias": 9.0,
+      "opens": 0.0,
+      "nets": 0.0,
+      "check": {
+        "drc": {
+          "error": 0,
+          "warning": 0
+        },
+        "drc_rules": [],
+        "unconnected": 0,
+        "parity": 0,
+        "erc": {
+          "error": 0,
+          "warning": 0
+        },
+        "erc_rules": []
+      }
+    },
+    {
+      "kelvin": "64c92cf55bc99e9e5b6014b47ee15b6b8c05e7b84dc3f0862f1e3907f4a5ad63",
+      "case": "filter12",
+      "ok": true,
+      "seconds": 14.72,
+      "bytes": 2509,
+      "error": false,
+      "tracks": 255.0,
+      "length": 767.8,
+      "vias": 25.0,
+      "opens": 0.0,
+      "nets": 0.0,
+      "check": {
+        "drc": {
+          "error": 0,
+          "warning": 0
+        },
+        "drc_rules": [],
+        "unconnected": 0,
+        "parity": 0,
+        "erc": {
+          "error": 0,
+          "warning": 0
+        },
+        "erc_rules": []
+      }
+    }
+  ],
+  "after": [
+    {
+      "kelvin": "2bcfbf6b606eb326fb4490615b663b4dae01e967a2a14082f1ac43c7f88f0dc4",
+      "case": "opamp2",
+      "ok": true,
+      "seconds": 3.07,
+      "bytes": 2282,
+      "error": false,
+      "tracks": 51.0,
+      "length": 124.3,
+      "vias": 5.0,
+      "opens": 0.0,
+      "nets": 0.0,
+      "check": {
+        "drc": {
+          "error": 0,
+          "warning": 0
+        },
+        "drc_rules": [],
+        "unconnected": 0,
+        "parity": 0,
+        "erc": {
+          "error": 0,
+          "warning": 0
+        },
+        "erc_rules": []
+      }
+    },
+    {
+      "kelvin": "2bcfbf6b606eb326fb4490615b663b4dae01e967a2a14082f1ac43c7f88f0dc4",
+      "case": "rs485",
+      "ok": true,
+      "seconds": 3.59,
+      "bytes": 2274,
+      "error": false,
+      "tracks": 81.0,
+      "length": 241.5,
+      "vias": 5.0,
+      "opens": 0.0,
+      "nets": 0.0,
+      "check": {
+        "drc": {
+          "error": 0,
+          "warning": 0
+        },
+        "drc_rules": [],
+        "unconnected": 0,
+        "parity": 0,
+        "erc": {
+          "error": 0,
+          "warning": 0
+        },
+        "erc_rules": []
+      }
+    },
+    {
+      "kelvin": "2bcfbf6b606eb326fb4490615b663b4dae01e967a2a14082f1ac43c7f88f0dc4",
+      "case": "ldo_usb",
+      "ok": true,
+      "seconds": 3.45,
+      "bytes": 2199,
+      "error": false,
+      "tracks": 51.0,
+      "length": 80.9,
+      "vias": 2.0,
+      "opens": 0.0,
+      "nets": 0.0,
+      "check": {
+        "drc": {
+          "error": 0,
+          "warning": 0
+        },
+        "drc_rules": [],
+        "unconnected": 0,
+        "parity": 0,
+        "erc": {
+          "error": 0,
+          "warning": 0
+        },
+        "erc_rules": []
+      }
+    },
+    {
+      "kelvin": "2bcfbf6b606eb326fb4490615b663b4dae01e967a2a14082f1ac43c7f88f0dc4",
+      "case": "blink555",
+      "ok": true,
+      "seconds": 2.99,
+      "bytes": 2109,
+      "error": false,
+      "tracks": 46.0,
+      "length": 108.2,
+      "vias": 1.0,
+      "opens": 0.0,
+      "nets": 0.0,
+      "check": {
+        "drc": {
+          "error": 0,
+          "warning": 0
+        },
+        "drc_rules": [],
+        "unconnected": 0,
+        "parity": 0,
+        "erc": {
+          "error": 0,
+          "warning": 0
+        },
+        "erc_rules": []
+      }
+    },
+    {
+      "kelvin": "2bcfbf6b606eb326fb4490615b663b4dae01e967a2a14082f1ac43c7f88f0dc4",
+      "case": "m328",
+      "ok": true,
+      "seconds": 7.38,
+      "bytes": 2467,
+      "error": false,
+      "tracks": 254.0,
+      "length": 567.2,
+      "vias": 36.0,
+      "opens": 0.0,
+      "nets": 0.0,
+      "check": {
+        "drc": {
+          "error": 0,
+          "warning": 0
+        },
+        "drc_rules": [],
+        "unconnected": 0,
+        "parity": 0,
+        "erc": {
+          "error": 0,
+          "warning": 0
+        },
+        "erc_rules": []
+      }
+    },
+    {
+      "kelvin": "2bcfbf6b606eb326fb4490615b663b4dae01e967a2a14082f1ac43c7f88f0dc4",
+      "case": "compact328",
+      "ok": false,
+      "seconds": 10.65,
+      "bytes": 4265,
+      "error": false,
+      "tracks": 269.0,
+      "length": 594.8,
+      "vias": 31.0,
+      "opens": 0.0,
+      "nets": 0.0
+    },
+    {
+      "kelvin": "2bcfbf6b606eb326fb4490615b663b4dae01e967a2a14082f1ac43c7f88f0dc4",
+      "case": "lamp4",
+      "ok": true,
+      "seconds": 2.6,
+      "bytes": 2294,
+      "error": false,
+      "tracks": 25.0,
+      "length": 69.0,
+      "vias": 1.0,
+      "opens": 0.0,
+      "nets": 0.0,
+      "check": {
+        "drc": {
+          "error": 0,
+          "warning": 0
+        },
+        "drc_rules": [],
+        "unconnected": 0,
+        "parity": 0,
+        "erc": {
+          "error": 0,
+          "warning": 0
+        },
+        "erc_rules": []
+      }
+    },
+    {
+      "kelvin": "2bcfbf6b606eb326fb4490615b663b4dae01e967a2a14082f1ac43c7f88f0dc4",
+      "case": "lamp8",
+      "ok": true,
+      "seconds": 2.97,
+      "bytes": 2206,
+      "error": false,
+      "tracks": 68.0,
+      "length": 142.1,
+      "vias": 1.0,
+      "opens": 0.0,
+      "nets": 0.0,
+      "check": {
+        "drc": {
+          "error": 0,
+          "warning": 0
+        },
+        "drc_rules": [],
+        "unconnected": 0,
+        "parity": 0,
+        "erc": {
+          "error": 0,
+          "warning": 0
+        },
+        "erc_rules": []
+      }
+    },
+    {
+      "kelvin": "2bcfbf6b606eb326fb4490615b663b4dae01e967a2a14082f1ac43c7f88f0dc4",
+      "case": "lamp12",
+      "ok": true,
+      "seconds": 4.1,
+      "bytes": 2439,
+      "error": false,
+      "tracks": 87.0,
+      "length": 215.2,
+      "vias": 5.0,
+      "opens": 0.0,
+      "nets": 0.0,
+      "check": {
+        "drc": {
+          "error": 0,
+          "warning": 0
+        },
+        "drc_rules": [],
+        "unconnected": 0,
+        "parity": 0,
+        "erc": {
+          "error": 0,
+          "warning": 0
+        },
+        "erc_rules": []
+      }
+    },
+    {
+      "kelvin": "2bcfbf6b606eb326fb4490615b663b4dae01e967a2a14082f1ac43c7f88f0dc4",
+      "case": "filter4",
+      "ok": true,
+      "seconds": 3.01,
+      "bytes": 2315,
+      "error": false,
+      "tracks": 48.0,
+      "length": 121.5,
+      "vias": 1.0,
+      "opens": 0.0,
+      "nets": 0.0,
+      "check": {
+        "drc": {
+          "error": 0,
+          "warning": 0
+        },
+        "drc_rules": [],
+        "unconnected": 0,
+        "parity": 0,
+        "erc": {
+          "error": 0,
+          "warning": 0
+        },
+        "erc_rules": []
+      }
+    },
+    {
+      "kelvin": "2bcfbf6b606eb326fb4490615b663b4dae01e967a2a14082f1ac43c7f88f0dc4",
+      "case": "filter8",
+      "ok": true,
+      "seconds": 4.15,
+      "bytes": 2414,
+      "error": false,
+      "tracks": 125.0,
+      "length": 267.3,
+      "vias": 5.0,
+      "opens": 0.0,
+      "nets": 0.0,
+      "check": {
+        "drc": {
+          "error": 0,
+          "warning": 0
+        },
+        "drc_rules": [],
+        "unconnected": 0,
+        "parity": 0,
+        "erc": {
+          "error": 0,
+          "warning": 0
+        },
+        "erc_rules": []
+      }
+    },
+    {
+      "kelvin": "2bcfbf6b606eb326fb4490615b663b4dae01e967a2a14082f1ac43c7f88f0dc4",
+      "case": "filter12",
+      "ok": true,
+      "seconds": 5.03,
+      "bytes": 2468,
+      "error": false,
+      "tracks": 227.0,
+      "length": 544.3,
+      "vias": 13.0,
+      "opens": 0.0,
+      "nets": 0.0,
+      "check": {
+        "drc": {
+          "error": 0,
+          "warning": 0
+        },
+        "drc_rules": [],
+        "unconnected": 0,
+        "parity": 0,
+        "erc": {
+          "error": 0,
+          "warning": 0
+        },
+        "erc_rules": []
+      }
+    }
+  ],
+  "checked_retry": [
+    {
+      "kelvin": "fab2d28075a64cc0565d24bacfe86730c909eac16d9eea01987fb9ee01ad2c05",
+      "case": "opamp2",
+      "ok": true,
+      "seconds": 2.72,
+      "bytes": 2274,
+      "error": false,
+      "tracks": 51.0,
+      "length": 124.3,
+      "vias": 5.0,
+      "opens": 0.0,
+      "nets": 0.0,
+      "check": {
+        "drc": {
+          "error": 0,
+          "warning": 0
+        },
+        "drc_rules": [],
+        "unconnected": 0,
+        "parity": 0,
+        "erc": {
+          "error": 0,
+          "warning": 0
+        },
+        "erc_rules": []
+      }
+    },
+    {
+      "kelvin": "fab2d28075a64cc0565d24bacfe86730c909eac16d9eea01987fb9ee01ad2c05",
+      "case": "rs485",
+      "ok": true,
+      "seconds": 3.1,
+      "bytes": 2050,
+      "error": false,
+      "tracks": 79.0,
+      "length": 238.0,
+      "vias": 5.0,
+      "opens": 0.0,
+      "nets": 0.0,
+      "check": {
+        "drc": {
+          "error": 0,
+          "warning": 0
+        },
+        "drc_rules": [],
+        "unconnected": 0,
+        "parity": 0,
+        "erc": {
+          "error": 0,
+          "warning": 0
+        },
+        "erc_rules": []
+      }
+    },
+    {
+      "kelvin": "fab2d28075a64cc0565d24bacfe86730c909eac16d9eea01987fb9ee01ad2c05",
+      "case": "ldo_usb",
+      "ok": true,
+      "seconds": 3.17,
+      "bytes": 2201,
+      "error": false,
+      "tracks": 51.0,
+      "length": 80.9,
+      "vias": 2.0,
+      "opens": 0.0,
+      "nets": 0.0,
+      "check": {
+        "drc": {
+          "error": 0,
+          "warning": 0
+        },
+        "drc_rules": [],
+        "unconnected": 0,
+        "parity": 0,
+        "erc": {
+          "error": 0,
+          "warning": 0
+        },
+        "erc_rules": []
+      }
+    },
+    {
+      "kelvin": "fab2d28075a64cc0565d24bacfe86730c909eac16d9eea01987fb9ee01ad2c05",
+      "case": "blink555",
+      "ok": true,
+      "seconds": 2.8,
+      "bytes": 2111,
+      "error": false,
+      "tracks": 46.0,
+      "length": 108.2,
+      "vias": 1.0,
+      "opens": 0.0,
+      "nets": 0.0,
+      "check": {
+        "drc": {
+          "error": 0,
+          "warning": 0
+        },
+        "drc_rules": [],
+        "unconnected": 0,
+        "parity": 0,
+        "erc": {
+          "error": 0,
+          "warning": 0
+        },
+        "erc_rules": []
+      }
+    },
+    {
+      "kelvin": "fab2d28075a64cc0565d24bacfe86730c909eac16d9eea01987fb9ee01ad2c05",
+      "case": "m328",
+      "ok": true,
+      "seconds": 7.5,
+      "bytes": 2467,
+      "error": false,
+      "tracks": 254.0,
+      "length": 567.2,
+      "vias": 36.0,
+      "opens": 0.0,
+      "nets": 0.0,
+      "check": {
+        "drc": {
+          "error": 0,
+          "warning": 0
+        },
+        "drc_rules": [],
+        "unconnected": 0,
+        "parity": 0,
+        "erc": {
+          "error": 0,
+          "warning": 0
+        },
+        "erc_rules": []
+      }
+    },
+    {
+      "kelvin": "fab2d28075a64cc0565d24bacfe86730c909eac16d9eea01987fb9ee01ad2c05",
+      "case": "compact328",
+      "ok": true,
+      "seconds": 11.38,
+      "bytes": 2525,
+      "error": false,
+      "tracks": 259.0,
+      "length": 479.2,
+      "vias": 32.0,
+      "opens": 0.0,
+      "nets": 0.0,
+      "check": {
+        "drc": {
+          "error": 0,
+          "warning": 0
+        },
+        "drc_rules": [],
+        "unconnected": 0,
+        "parity": 0,
+        "erc": {
+          "error": 0,
+          "warning": 0
+        },
+        "erc_rules": []
+      }
+    },
+    {
+      "kelvin": "fab2d28075a64cc0565d24bacfe86730c909eac16d9eea01987fb9ee01ad2c05",
+      "case": "lamp4",
+      "ok": true,
+      "seconds": 2.63,
+      "bytes": 2294,
+      "error": false,
+      "tracks": 25.0,
+      "length": 69.0,
+      "vias": 1.0,
+      "opens": 0.0,
+      "nets": 0.0,
+      "check": {
+        "drc": {
+          "error": 0,
+          "warning": 0
+        },
+        "drc_rules": [],
+        "unconnected": 0,
+        "parity": 0,
+        "erc": {
+          "error": 0,
+          "warning": 0
+        },
+        "erc_rules": []
+      }
+    },
+    {
+      "kelvin": "fab2d28075a64cc0565d24bacfe86730c909eac16d9eea01987fb9ee01ad2c05",
+      "case": "lamp8",
+      "ok": true,
+      "seconds": 2.91,
+      "bytes": 2208,
+      "error": false,
+      "tracks": 68.0,
+      "length": 142.1,
+      "vias": 1.0,
+      "opens": 0.0,
+      "nets": 0.0,
+      "check": {
+        "drc": {
+          "error": 0,
+          "warning": 0
+        },
+        "drc_rules": [],
+        "unconnected": 0,
+        "parity": 0,
+        "erc": {
+          "error": 0,
+          "warning": 0
+        },
+        "erc_rules": []
+      }
+    },
+    {
+      "kelvin": "fab2d28075a64cc0565d24bacfe86730c909eac16d9eea01987fb9ee01ad2c05",
+      "case": "lamp12",
+      "ok": true,
+      "seconds": 4.15,
+      "bytes": 2396,
+      "error": false,
+      "tracks": 87.0,
+      "length": 215.2,
+      "vias": 5.0,
+      "opens": 0.0,
+      "nets": 0.0,
+      "check": {
+        "drc": {
+          "error": 0,
+          "warning": 0
+        },
+        "drc_rules": [],
+        "unconnected": 0,
+        "parity": 0,
+        "erc": {
+          "error": 0,
+          "warning": 0
+        },
+        "erc_rules": []
+      }
+    },
+    {
+      "kelvin": "fab2d28075a64cc0565d24bacfe86730c909eac16d9eea01987fb9ee01ad2c05",
+      "case": "filter4",
+      "ok": true,
+      "seconds": 2.87,
+      "bytes": 2307,
+      "error": false,
+      "tracks": 48.0,
+      "length": 121.5,
+      "vias": 1.0,
+      "opens": 0.0,
+      "nets": 0.0,
+      "check": {
+        "drc": {
+          "error": 0,
+          "warning": 0
+        },
+        "drc_rules": [],
+        "unconnected": 0,
+        "parity": 0,
+        "erc": {
+          "error": 0,
+          "warning": 0
+        },
+        "erc_rules": []
+      }
+    },
+    {
+      "kelvin": "fab2d28075a64cc0565d24bacfe86730c909eac16d9eea01987fb9ee01ad2c05",
+      "case": "filter8",
+      "ok": true,
+      "seconds": 4.11,
+      "bytes": 2414,
+      "error": false,
+      "tracks": 125.0,
+      "length": 267.3,
+      "vias": 5.0,
+      "opens": 0.0,
+      "nets": 0.0,
+      "check": {
+        "drc": {
+          "error": 0,
+          "warning": 0
+        },
+        "drc_rules": [],
+        "unconnected": 0,
+        "parity": 0,
+        "erc": {
+          "error": 0,
+          "warning": 0
+        },
+        "erc_rules": []
+      }
+    },
+    {
+      "kelvin": "fab2d28075a64cc0565d24bacfe86730c909eac16d9eea01987fb9ee01ad2c05",
+      "case": "filter12",
+      "ok": true,
+      "seconds": 5.33,
+      "bytes": 2494,
+      "error": false,
+      "tracks": 227.0,
+      "length": 544.3,
+      "vias": 13.0,
+      "opens": 0.0,
+      "nets": 0.0,
+      "check": {
+        "drc": {
+          "error": 0,
+          "warning": 0
+        },
+        "drc_rules": [],
+        "unconnected": 0,
+        "parity": 0,
+        "erc": {
+          "error": 0,
+          "warning": 0
+        },
+        "erc_rules": []
+      }
+    }
+  ]
+}

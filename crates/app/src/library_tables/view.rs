@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use rune::{Color, Cursor, El, FileDialogOptions, GrowthSpec, Tx, col, edit_access, el, row, spacer, text, text_input};
+use rune::{Color, Cursor, El, FileDialogOptions, GrowthSpec, TextEdit, Tx, col, edit_access, el, row, spacer, text, text_input};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, TextInput};
 
 use super::{DESCRIPTION, FORMAT, LibraryTables, NICKNAME, OPTIONS, TableKind, URI, edit_of, filter_of};
@@ -21,6 +21,8 @@ const SUBS_H: f32 = 104.0;
 const SELECT_W: f32 = 36.0;
 const FLAG_W: f32 = 56.0;
 const PATH_MIN_W: f32 = 180.0;
+const GRID_MIN_W: f32 = 1120.0;
+const WIDTH_SPEC: dialog_shell::Width = dialog_shell::Width::Wide { ideal: WIDTH, max: WIDTH * 1.4 };
 const COLUMNS: [(usize, &str, f32); 4] = [(NICKNAME, "Nickname", 190.0), (FORMAT, "Library Format", 130.0), (OPTIONS, "Options", 150.0), (DESCRIPTION, "Description", 230.0)];
 
 fn tab(p: &LibraryTables, c: &Colors, index: usize, title: &str) -> El {
@@ -178,7 +180,7 @@ fn line(s: &State, position: usize) -> El {
     let c = &s.theme.c;
     let Some(entry) = p.side().and_then(|side| side.entries.get(index)) else { return el() };
     let on = p.selected == Some(index);
-    let marker = row().key(format!("library-select-{index}")).w(SELECT_W).shrink().h(ROW_H).items_center().justify_center().cursor(Cursor::Pointer).focusable(true).role("row").checked(on).label("Select row").on_press(move |s: &mut State| s.library_tables_select(index)).child(text((index + 1).to_string()).font(ty::MONO).color(if on { c.ink } else { c.ink_muted }));
+    let marker = row().key(format!("library-select-{index}")).w(SELECT_W).shrink().h(ROW_H).items_center().justify_center().cursor(Cursor::Pointer).focusable(true).role("row").checked(on).label("Select row").on_press(move |s: &mut State| s.library_tables_select(index)).child(text((index + 1).to_string()).font(ty::MONO).color(c.ink));
     let mut line = row().h(ROW_H).px(12.0).items_center().fill(crate::shell::chrome::stripe(s, position, if on { c.accent_wash } else { Color::TRANSPARENT })).child(marker).child(flag(p, index, false, entry.enabled)).child(flag(p, index, true, entry.visible)).child(cell(p, c, p.tab, index, NICKNAME, Some(COLUMNS[0].2))).child(cell(p, c, p.tab, index, URI, None));
     for (column, _, width) in &COLUMNS[1..] {
         line = line.child(cell(p, c, p.tab, index, *column, Some(*width)));
@@ -186,13 +188,33 @@ fn line(s: &State, position: usize) -> El {
     line
 }
 
-fn grid(p: &LibraryTables, c: &Colors) -> El {
+fn nothing(p: &LibraryTables, c: &Colors, filtered: bool) -> El {
+    let filter = p.filter.text.trim();
+    let (title, detail) = if filtered {
+        (format!("No library matches \u{201c}{filter}\u{201d}"), "The filter reads the nickname, the path and the description.")
+    } else {
+        ("This table lists no library".to_owned(), "Add Existing picks a library from disk. Add Row starts an empty entry.")
+    };
+    let recover = filtered.then(|| tool(p, "library-clear-filter", "Clear filter", true, |s| *filter_of(s) = TextEdit::new("")));
+    col().key("library-nothing").grow(1.0).min_h(0.0).center().gap(4.0).child(text(title).font(ty::BODY_STRONG).color(c.ink)).child(text(detail).font(ty::LABEL).color(c.ink_muted).wrap()).children(recover.map(|button| el().pt(8.0).child(button)))
+}
+
+fn grid(p: &LibraryTables, c: &Colors, room: f32) -> El {
     let Some(side) = p.side() else {
         let note = if p.tab == 1 { "Open a project to edit the libraries of the project." } else { "The global library table is not available." };
         return col().grow(1.0).min_h(0.0).items_center().justify_center().child(text(note).font(ty::LABEL).color(c.ink_muted));
     };
-    let rows = col().key(format!("library-rows-{}", p.tab)).growth(GrowthSpec::default()).virtual_rows(if p.filter.text.trim().is_empty() { side.entries.len() } else { p.shown().len() }, ROW_H, line_key, line);
-    col().grow(1.0).min_h(0.0).child(grid_head(c)).child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(rows))
+    let filtered = !p.filter.text.trim().is_empty();
+    let count = if filtered { p.shown().len() } else { side.entries.len() };
+    if count == 0 {
+        return nothing(p, c, filtered);
+    }
+    let rows = col().key(format!("library-rows-{}", p.tab)).growth(GrowthSpec::default()).virtual_rows(count, ROW_H, line_key, line);
+    let content = col().grow(1.0).min_h(0.0).child(grid_head(c)).child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(rows));
+    if room < GRID_MIN_W {
+        return col().scroll_x().scroll_edge_fade(24.0).w_full().grow(1.0).min_h(0.0).child(content.w(GRID_MIN_W));
+    }
+    content
 }
 
 fn substitutions(p: &LibraryTables, c: &Colors) -> El {
@@ -217,7 +239,7 @@ pub fn view(s: &State, p: &LibraryTables, window: [f32; 2]) -> El {
         TableKind::Footprint => "footprint-libraries",
         TableKind::DesignBlock => "design-block-libraries",
     };
-    let content = col().w_full().h_full().min_h(0.0).child(toolbar(p, c)).child(grid(p, c)).children(p.options.as_ref().map(|_| super::options::section(p, c))).children(p.options.is_none().then(|| substitutions(p, c)));
+    let content = col().w_full().h_full().min_h(0.0).child(toolbar(p, c)).child(grid(p, c, dialog_shell::fit(window, &WIDTH_SPEC, space::HEADER_H, space::DIALOG_FOOTER_H).0)).children(p.options.as_ref().map(|_| super::options::section(p, c))).children(p.options.is_none().then(|| substitutions(p, c)));
     let spec = dialog_shell::Spec {
         key,
         scrim: "library-tables-scrim",
@@ -225,7 +247,7 @@ pub fn view(s: &State, p: &LibraryTables, window: [f32; 2]) -> El {
         role: "dialog",
         title: p.title().to_owned(),
         subject: None,
-        width: dialog_shell::Width::Wide { ideal: WIDTH, max: WIDTH * 1.4 },
+        width: WIDTH_SPEC,
         height_hint: Some(HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H),
         top: None,
         click_outside: false,

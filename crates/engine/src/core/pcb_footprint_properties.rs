@@ -10,6 +10,7 @@ use super::args::{ArgDef, ArgKind, Args};
 use super::commands::{CommandDef, set_item_property};
 use super::commit::Commit;
 use super::design::{DocId, Item};
+use super::pcb_zone_edit::{ZONE_OVERRIDES, zone_connection};
 use super::pcb_item::BoardItem;
 use super::{CommandError, bad};
 
@@ -23,25 +24,25 @@ pub(super) const SET_FOOTPRINT_PROPERTIES: CommandDef = CommandDef {
                   does: the position, the orientation, the board side, locked, the component type with the four fabrication \
                   attributes, the pad clearance, solder mask and solder paste overrides (null clears an override), the bridged \
                   solder mask apertures and the pad connection to zones. An argument that is absent leaves the value as it is. \
-                  With a current variant on the board, dnp and the two exclusions are written to that variant and the base flags stay. The fields grid is `board.edit_footprint_fields`. Not ported here: the 3D models and the embedded files pages.",
+                  With a current variant on the board, dnp and the two exclusions are written to that variant and the base flags stay. The fields grid is `board.edit_footprint_fields`. Not ported here: the 3D models and the embedded files pages. Example: {\"selection\":[\"<footprint id>\"],\"x\":100000000,\"y\":80000000,\"clearance\":200000}.",
     args: &[
-        ArgDef::new("selection", ArgKind::Ids, "The footprints to edit.").required(),
-        ArgDef::new("x", ArgKind::Integer, "The X position in nanometres."),
-        ArgDef::new("y", ArgKind::Integer, "The Y position in nanometres."),
-        ArgDef::new("orientation", ArgKind::Number, "The orientation in degrees."),
-        ArgDef::new("side", ArgKind::Text, EMPTY).values(&["front", "back"]),
-        ArgDef::new("locked", ArgKind::Bool, EMPTY),
-        ArgDef::new("type", ArgKind::Text, EMPTY).values(&["through_hole", "smd", "unspecified"]),
-        ArgDef::new("board_only", ArgKind::Bool, "Not in schematic."),
-        ArgDef::new("exclude_from_position_files", ArgKind::Bool, "Exclude from position files."),
-        ArgDef::new("exclude_from_bom", ArgKind::Bool, "Exclude from the bill of materials."),
-        ArgDef::new("dnp", ArgKind::Bool, "Do not populate."),
-        ArgDef::new("clearance", ArgKind::Json, "The pad clearance override in nanometres, or null."),
-        ArgDef::new("solder_mask_margin", ArgKind::Json, "The solder mask expansion override in nanometres, or null."),
-        ArgDef::new("solder_paste_margin", ArgKind::Json, "The solder paste absolute clearance override in nanometres, or null."),
-        ArgDef::new("solder_paste_margin_ratio", ArgKind::Json, "The solder paste relative clearance override in percent, or null."),
-        ArgDef::new("allow_solder_mask_bridges", ArgKind::Bool, "Allow bridged solder mask apertures between pads."),
-        ArgDef::new("zone_connection", ArgKind::Text, EMPTY).values(&["inherited", "full", "thermal", "none"]),
+        ArgDef::new("selection", ArgKind::Ids, "Ids of the footprints to edit; other ids are ignored, and at least one footprint is required.").required(),
+        ArgDef::new("x", ArgKind::Integer, "The new anchor X position in nanometres. Omit to leave unchanged."),
+        ArgDef::new("y", ArgKind::Integer, "The new anchor Y position in nanometres. Omit to leave unchanged."),
+        ArgDef::new("orientation", ArgKind::Number, "The new orientation in degrees, counterclockwise. Omit to leave unchanged."),
+        ArgDef::new("side", ArgKind::Text, "The board side. Omit to leave unchanged.").values(&["front", "back"]),
+        ArgDef::new("locked", ArgKind::Bool, "Lock or unlock. Omit to leave unchanged."),
+        ArgDef::new("type", ArgKind::Text, "The component type. Omit to leave unchanged.").values(&["through_hole", "smd", "unspecified"]),
+        ArgDef::new("board_only", ArgKind::Bool, "Not in schematic. Omit to leave unchanged."),
+        ArgDef::new("exclude_from_position_files", ArgKind::Bool, "Leave out of position files. Omit to leave unchanged."),
+        ArgDef::new("exclude_from_bom", ArgKind::Bool, "Leave out of the bill of materials. Omit to leave unchanged."),
+        ArgDef::new("dnp", ArgKind::Bool, "Do not populate. Omit to leave unchanged."),
+        ArgDef::new("clearance", ArgKind::Json, "Pad clearance override as an integer in nanometres such as 200000, not negative; null clears the override. Omit to leave unchanged. Shape: {\"clearance\":200000} or {\"clearance\":null}."),
+        ArgDef::new("solder_mask_margin", ArgKind::Json, "Solder mask expansion override as an integer in nanometres such as 50000; null clears the override. Omit to leave unchanged. Shape: {\"solder_mask_margin\":50000} or {\"solder_mask_margin\":null}."),
+        ArgDef::new("solder_paste_margin", ArgKind::Json, "Solder paste clearance override as an integer in nanometres, usually negative such as -50000; null clears the override. Omit to leave unchanged. Shape: {\"solder_paste_margin\":-50000} or {\"solder_paste_margin\":null}."),
+        ArgDef::new("solder_paste_margin_ratio", ArgKind::Json, "Solder paste relative clearance override as a number in percent such as -10; null clears the override. Omit to leave unchanged. Shape: {\"solder_paste_margin_ratio\":-10} or {\"solder_paste_margin_ratio\":null}."),
+        ArgDef::new("allow_solder_mask_bridges", ArgKind::Bool, "Allow bridged solder mask apertures between pads. Omit to leave unchanged."),
+        ArgDef::new("zone_connection", ArgKind::Text, "How the pads connect to zones. Omit to leave unchanged.").values(ZONE_OVERRIDES),
     ],
     kicad_actions: &["pcbnew.InteractiveEdit.properties"],
     run: set_footprint_properties,
@@ -96,12 +97,7 @@ fn set_footprint_properties(commit: &mut Commit, args: &Args) -> Result<(), Comm
                 footprint.solder_paste_margin_ratio = value;
             }
             if let Some(connection) = args.opt_text("zone_connection") {
-                footprint.zone_connection = match connection {
-                    "inherited" => -1,
-                    "none" => 0,
-                    "thermal" => 1,
-                    _ => 2,
-                };
+                footprint.zone_connection = zone_connection(connection) as i32;
             }
             let mut attributes = footprint.attributes;
             if let Some(kind) = args.opt_text("type") {

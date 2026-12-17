@@ -105,7 +105,7 @@ fn title(s: &State, count: usize, c: &Colors) -> El {
 pub fn view(s: &State, room: f32) -> Option<El> {
     let ed = s.ds.as_ref()?;
     let c = &s.theme.c;
-    if !ed.tree_open {
+    if !super::tree_shown(s) {
         return Some(super::panel::collapsed(s, "ds-tree-pill", &icons::SHEETS, "Design tree".into(), Action::DsInspector));
     }
     let count = ed.tree.len();

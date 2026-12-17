@@ -1,0 +1,71 @@
+{
+  "board_sha256": "2d384e19b2ec8300f31d6035cc559255c603e0deb86022550fc5c3d3c433605d",
+  "route": "const r = kelvin.apply(\"board.autoroute\",{retry:true, max_seconds:240, timing:true}).output[0];\nreturn [r.routed,r.connections,r.stopped,r.timing.phases.filter(s=>s.phase===\"routing_again\").length]",
+  "check": "const d = kelvin.drc({refill:true,parity:true,all_track_errors:true});\nreturn [d.errors,d.warnings,d.unconnected.length,d.parity.length,d.zone_fill.complete,kelvin.board.opens({limit:0}).total]",
+  "runs": [
+    {
+      "label": "old",
+      "binary_sha256": "4e223002516489e5a6f2d9465b9731c39ad5edfa9c72eba738f26b6bed550dcf",
+      "elapsed_s": 243.66,
+      "calls": 1,
+      "routed": 126,
+      "requested": 162,
+      "stopped": "time_limit",
+      "retries": 22,
+      "errors": 40,
+      "warnings": 22,
+      "unconnected": 40,
+      "parity": 22,
+      "refill_complete": true,
+      "board_opens": 40
+    },
+    {
+      "label": "new",
+      "binary_sha256": "1667cf5f5617a1af6cec46ac5c8e7cee294b810728b8aaa5c9a73637f30fa829",
+      "elapsed_s": 113.84,
+      "calls": 1,
+      "routed": 142,
+      "requested": 162,
+      "stopped": null,
+      "retries": 2,
+      "errors": 24,
+      "warnings": 22,
+      "unconnected": 24,
+      "parity": 22,
+      "refill_complete": true,
+      "board_opens": 24
+    },
+    {
+      "label": "new-repeat",
+      "binary_sha256": "1667cf5f5617a1af6cec46ac5c8e7cee294b810728b8aaa5c9a73637f30fa829",
+      "elapsed_s": 113.65,
+      "calls": 1,
+      "routed": 142,
+      "requested": 162,
+      "stopped": null,
+      "retries": 2,
+      "errors": 24,
+      "warnings": 22,
+      "unconnected": 24,
+      "parity": 22,
+      "refill_complete": true,
+      "board_opens": 24
+    },
+    {
+      "label": "old-repeat",
+      "binary_sha256": "4e223002516489e5a6f2d9465b9731c39ad5edfa9c72eba738f26b6bed550dcf",
+      "elapsed_s": 242.73,
+      "calls": 1,
+      "routed": 124,
+      "requested": 162,
+      "stopped": "time_limit",
+      "retries": 22,
+      "errors": 42,
+      "warnings": 22,
+      "unconnected": 42,
+      "parity": 22,
+      "refill_complete": true,
+      "board_opens": 42
+    }
+  ]
+}

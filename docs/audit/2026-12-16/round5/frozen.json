@@ -1,0 +1,41 @@
+{
+  "timestamp": "2026-12-17T15:41:29.620241+00:00",
+  "base": "12f23811626b3e11afa978a9d8508f4f78cd5993",
+  "build": "cargo build --locked --profile perf -p kelvin-cli -p xtask",
+  "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+  "source": {
+    ".cargo": "7197df5e63187f7814ff36bfce1dd5b4270bd8c0",
+    "Cargo.lock": "e0862c01cafaf1e5783a5f0c57b6ceb5dfd643a6",
+    "Cargo.toml": "6e682f8bdc5d21e1f41b3a066832a3617e47760c",
+    "crates": "b9ebe0dd386927d1dc4a07cb1dd79c744decbceb",
+    "docs/ax": "101904d0a7ef7e270cd9c14728c827903c824031",
+    "docs/deviations.md": "0a2f73021107732d767592a84284ad8016a05a69",
+    "tools": "167628c5cbc4a3b67ece95b153ce367fcf84c2b4",
+    "vendor": "894e3125165f4b5da5e812ee02fc49b3ab07a73e",
+    "xtask": "a1b9cd4e714f0c7ef815c8749314b24c272976f5"
+  },
+  "sha256": {
+    "protocol.md": "ebc82b7d0e7ed3c10b4780a9956cb2b7add00238c23751f04b6f5e25eb6ea44e",
+    "verify_final.py": "71af8b9f995d43e4374c8c6ac63b891c0147f87ac0c1ac5b7c48aa515f69ef26",
+    "discovery.py": "3eb8255d3b00601a30b203dc014391549c63b80cccb4303774a2535feadef1a6",
+    "quiet_windows.py": "71f905898ba3b1fd02d9cad8f2fe47e4b7fcd034eb1a1ed086c9000c12a16259",
+    "verify.py": "fb5aa83f11d737aeb88b8211ffe05b1b5dd4a0c00de1fb529e5c8d8376efcde3",
+    "quality.py": "985cb28579e251eb5770327c3d1a926595195ad4a452e3a15e032492a0d97c0c",
+    "value_prefix.py": "77c20095aed4e4a6ce8b86ffa98e4248fd2eef2343f7e895e41782e8206db914",
+    "audit_limits.py": "25f94baf4b5ca53fde4fc80f2b69672dfed20ac21a9c57bf3c1ad025526a9d65",
+    "audit_pairs.py": "219d92b4c9c53d486d6820acad8c6e0420c083b4576c248e297c80cf67f70b86",
+    "score.py": "06e8dc1d59763c3c4575e501c4e461b2ba827248c6ed84cead085b29c3ebc375",
+    "paired.py": "d99e0c5f98e261a9cc4819b4f8629363ff66f1f0069f8aba2b93b894571fea12",
+    "paired_client.py": "74bf8afd24ba611aeed76e6840535d8ce4e249851caa39bd378f2a9a3bc0b201",
+    "paired_guard.py": "597bd5acb361e5b21535415c78146e53e43fc24b568a16e82dfa2805757c07d0",
+    "trial_tools.py": "cee32b7c9ef9ff7521d7c472bc1d1edc86dcfae5c5d597d5745e91ff06fe8e41",
+    "paired.sb": "3baa89425ff1f6e6b3adfe75409486b1eeeb113231957b7d815b4738ff0d664a",
+    "kelvin": "421c2f1e19008354d38e225b7455c4956f796a47744206cb1cb138b5a8ba1056",
+    "xtask": "d6fbf91344cea16da41c1c599323fca165acd62940b8f6f0b43b34658a2c7830",
+    "reference": "2bcfbf6b606eb326fb4490615b663b4dae01e967a2a14082f1ac43c7f88f0dc4",
+    "supplemental_xtask": "b99e4e28816e48e858b9c6d3e590688aeaa622892bc1b60832bf090fd7e378da",
+    "exclusions": "d1705fc3b013a3bd13e14390e8af6734533a966929a978e15f7493024cdc05bf",
+    "authors": "38c59ece139fef27e9b388ee7dd7a3ef50518eb809e95e273302c7bd4f87f0fa",
+    "discovery_inputs": "4906e706c88ed7572c2021fbdd0c78cd9df53ec6045b8196f68e40501136e27e"
+  }
+}

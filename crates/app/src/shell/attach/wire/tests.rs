@@ -1,6 +1,8 @@
+use std::collections::BTreeSet;
 use std::io::Read;
 
 use super::*;
+use crate::shell::attach::tests::documented;
 
 const WAIT: Duration = Duration::from_secs(10);
 
@@ -239,4 +241,14 @@ fn silent_connections_do_not_lock_out_a_client_with_the_token() {
     let first = Instant::now();
     assert!(closed(&mut silent[0]));
     assert!(first.elapsed() < Duration::from_secs(2), "the oldest silent connection is dropped at once: {:?}", first.elapsed());
+}
+
+#[test]
+fn contract_the_documented_wire_fields_are_the_fields_the_parser_reads() {
+    let read: BTreeSet<&str> = HELLO_FIELDS.into_iter().chain(CALL_FIELDS).chain([CANCEL_FIELD]).collect();
+    assert_eq!(documented("### Fields a client sends"), read);
+    let page = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/ax/mcp.md"));
+    for refusal in [OUTDATED, BUSY] {
+        assert!(page.contains(&format!("`{refusal}`")), "{refusal}");
+    }
 }

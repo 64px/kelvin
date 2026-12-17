@@ -7,7 +7,7 @@ use std::collections::HashSet;
 use rune::{Cursor, El, GrowthSpec, Key, TextEdit, col, edit_access, el, row, text, text_input};
 use serde_json::{Value, json};
 
-use super::chrome::{Cut, face, panel};
+use super::chrome::{Cut, Weight, button, face, panel};
 use crate::theme::Colors;
 use super::State;
 use crate::theme::{motion, radius, space, text as ty};
@@ -315,7 +315,15 @@ fn net_line(s: &State, position: usize) -> El {
         .fill(if lit { c.accent_wash } else if group.is_some() { c.well } else { rune::Color::TRANSPARENT })
         .hover(c.hover).press(c.pressed)
         .cursor(Cursor::Pointer)
+        .label(match group {
+            Some((class, _, members)) => format!("Net class {class}, {members} nets"),
+            None => super::net_name::display_net(&net.name),
+        })
         .on_press(move |s: &mut State| pick(s, position));
+    line = match group {
+        Some((class, _, _)) => line.expanded(!inspector.closed.contains(class)),
+        None => line.checked(lit),
+    };
     for column in COLUMNS {
         let strong = group.is_some() || lit;
         line = line.child(match (group, column) {
@@ -370,12 +378,14 @@ fn options(s: &State, inspector: &NetInspector) -> El {
             }
             _ => false,
         });
-    let field = row().grow(1.0).min_w(0.0).h(28.0).px(8.0).items_center().radius(radius::ROW).fill(c.well).child(input);
+    let field = row().grow(1.0).min_w(160.0).h(28.0).px(8.0).items_center().radius(radius::ROW).fill(c.well).child(input);
     row()
-        .h(space::CONTROL + 4.0)
+        .min_h(space::CONTROL + 4.0)
         .px(8.0)
-        .gap(6.0)
+        .py(crate::theme::step::HALF)
+        .gap(crate::theme::step::S1H)
         .items_center()
+        .flex_wrap()
         .child(field)
         .child(chip("net-inspector-groups", "By net class", inspector.group_by_class, c).on_press(|s: &mut State| change(s, |i| i.group_by_class = !i.group_by_class)))
         .child(chip("net-inspector-zero", "No pads", inspector.zero_pad_nets, c).on_press(|s: &mut State| change(s, |i| i.zero_pad_nets = !i.zero_pad_nets)))
@@ -388,7 +398,7 @@ fn columns(s: &State, inspector: &NetInspector) -> El {
     let mut line = row().h(ROW_H).pl(8.0).pr(16.0).gap(8.0).items_center();
     for column in COLUMNS {
         let sorted = inspector.sort == column;
-        let label = row().gap(2.0).items_center().min_w(0.0).child(Cut::Tail.text(column.title(inspector.delay)).font(ty::LABEL_STRONG).color(if sorted { c.ink } else { c.ink_muted }).min_w(0.0)).children(sorted.then(|| super::chrome::sort_mark(c, inspector.ascending)));
+        let label = row().gap(crate::theme::step::HALF).items_center().min_w(0.0).child(Cut::Tail.text(column.title(inspector.delay)).font(ty::LABEL_STRONG).color(if sorted { c.ink } else { c.ink_muted }).min_w(0.0)).children(sorted.then(|| super::chrome::sort_mark(c, inspector.ascending)));
         let cell = match column.width() {
             Some(width) if column.number() => row().w(width).justify_end().child(label),
             Some(width) => row().w(width).min_w(0.0).child(label),
@@ -399,12 +409,30 @@ fn columns(s: &State, inspector: &NetInspector) -> El {
     line
 }
 
+fn clear_filter(s: &mut State) {
+    change(s, |inspector| inspector.filter = TextEdit::default());
+}
+
+fn empty(s: &State, inspector: &NetInspector) -> El {
+    let c = &s.theme.c;
+    let filter = inspector.filter.text.trim();
+    let line = row().key("net-inspector-empty").h(ROW_H * 2.0).px(12.0).gap(8.0).items_center().role("status");
+    if !filter.is_empty() {
+        return line
+            .child(Cut::Middle.text(format!("No net matches \u{201c}{filter}\u{201d}.")).font(ty::LABEL).color(c.ink_muted).min_w(0.0).shrink())
+            .child(button(&s.theme.kit, "net-inspector-clear", "Clear filter", Weight::Secondary).on_press(clear_filter));
+    }
+    let hidden = !inspector.zero_pad_nets || !inspector.unconnected_nets;
+    let words = if hidden { "No nets to list. Turn on No pads or Unconnected to include more." } else { "This board has no nets." };
+    line.child(text(words).font(ty::LABEL).color(c.ink_muted).wrap())
+}
+
 pub fn view(s: &State) -> Option<El> {
     let inspector = s.net_inspector.as_ref()?;
     let c = &s.theme.c;
     let rows = col().key("net-inspector-rows").growth(GrowthSpec::default()).virtual_rows(inspector.lines(), ROW_H, line_key, net_line);
     let list = if inspector.lines() == 0 {
-        row().h(ROW_H * 2.0).px(12.0).items_center().child(text("No net matches.").font(ty::LABEL).color(c.ink_muted))
+        empty(s, inspector)
     } else {
         crate::shell::chrome::scrolled(col().key("net-inspector-list").w_full().grow(1.0).min_h(0.0)).child(rows)
     };

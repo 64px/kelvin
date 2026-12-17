@@ -66,6 +66,7 @@ pub mod space {
 }
 
 pub mod step {
+    pub const HAIR: f32 = 1.0;
     pub const HALF: f32 = 2.0;
     pub const S1: f32 = 4.0;
     pub const S1H: f32 = 6.0;
@@ -91,7 +92,6 @@ pub mod size {
     pub const DRAWER_H: f32 = 264.0;
     pub const DRAWER_W: f32 = 820.0;
     pub const TRANSCRIPT_H: f32 = 360.0;
-    pub const TRANSCRIPT_REVIEW_H: f32 = 144.0;
     pub const TRANSCRIPT_REVIEW_MIN_H: f32 = 64.0;
     pub const GRIP_W: f32 = 4.0;
     pub const GRIP_H: f32 = 28.0;
@@ -128,9 +128,16 @@ pub fn kit(c: &Colors) -> Kit {
     kit.c.submit_highlight = rune::Color::TRANSPARENT;
     kit.elevation.button_contrast = Vec::new();
     kit.elevation.button_neutral = vec![rune::Shadow { spread: 1.0, color: c.ink.alpha(0.13), ..rune::Shadow::default() }];
+    let lift = |y: f32, blur: f32| Shadow { y, blur, color: c.shadow, ..Shadow::default() };
+    kit.elevation.md = vec![lift(1.0, 2.0), lift(6.0, 16.0)];
+    kit.elevation.floating = kit.elevation.md.clone();
+    kit.elevation.overlay = vec![lift(24.0, 64.0)];
     kit.c.hover = c.hover;
     kit.c.pressed = c.ink.alpha(0.154);
     kit.c.text_muted = c.ink_muted;
+    if c.appearance == Appearance::Porcelain {
+        kit.c.text_faint = c.ink_muted;
+    }
     kit.c.icon_muted = c.ink_muted;
     kit.radius = rune_kit::Radius { xs: radius::KEYCAP, sm: radius::TIP, md: radius::ROW, lg: radius::PANEL, xl: radius::SHEET };
     kit.motion = rune_kit::Motion { control: motion::FAST, overlay: motion::MODERATE, disclosure: motion::MODERATE };

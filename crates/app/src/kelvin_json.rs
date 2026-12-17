@@ -30,7 +30,8 @@ pub fn update(dir: &Path, change: impl FnOnce(&mut Value)) -> Result<(), String>
     }
     change(&mut settings);
     let text = serde_json::to_string_pretty(&settings).expect("a JSON value serializes");
-    kelvin_engine::atomic_file::write(&path, text.as_bytes()).map_err(|error| format!("{}: {error}", path.display()))
+    kelvin_engine::atomic_file::write(&path, text.as_bytes()).map_err(|error| format!("{}: {error}", path.display()))?;
+    lock.unlock().map_err(|error| format!("{}: {error}", lock_path.display()))
 }
 
 #[cfg(test)]
@@ -74,7 +75,7 @@ mod tests {
         let (release, released) = std::sync::mpsc::channel::<()>();
         let holder = std::thread::spawn(move || {
             let _ = released.recv_timeout(std::time::Duration::from_millis(500));
-            drop(lock);
+            lock.unlock().unwrap();
         });
         let error = update(&dir, |settings| settings["appearance"] = json!({ "theme": "dark" })).unwrap_err();
         assert!(error.contains("another Kelvin") && error.contains(FILE), "{error}");

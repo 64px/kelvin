@@ -1,0 +1,44 @@
+{
+ "binary": "$RUN/kelvin-f05",
+ "sha256": "f05cb5ad1419f66ffa9574c2a0a5af603943d19025ef984c2b43f87792add07a",
+ "demo": "interf_u",
+ "rows": [
+  {
+   "call": "guide autoroute",
+   "seconds": 284.1459121250009,
+   "bytes": 3419,
+   "routed": [
+    [
+     "of",
+     "162"
+    ],
+    [
+     "routed",
+     "132"
+    ],
+    [
+     "status",
+     "time_budget"
+    ],
+    [
+     "stopped",
+     "time_limit"
+    ]
+   ],
+   "retry_block": false,
+   "plane_splits": 3
+  },
+  {
+   "call": "follow-up with ladder options",
+   "seconds": 247.53469487500115,
+   "bytes": 4527,
+   "persisted": false,
+   "holds": [
+    "route_stopped"
+   ],
+   "result": "  failed[28]: plane_split,unknown,plane_split,plane_split,via_too_large,unknown,plane_split,plane_split,blocked_channel,plane_split,blocked_channel,blocked_channel,unknown,unknown,blocked_channel,plane_split,blocked_channel,blocked_channel,blocked_channel,unknown,blocked_channel,plane_split,blocked_channel,plane_split,plane_split,plane_split,plane_split,plane_split\n  nets: 31\n  opens: 32\n  routed: 2\n  stopped: time_limit\n"
+  }
+ ],
+ "kicad_after": {},
+ "follow_tail": "job: j2\napplied: true\nautoroute:\n  board_copper:\n    tracks[2]:\n      - layer: B.Cu\n        length_mm: 1020.386748\n        width_range_mm[2]: 0.4,0.5\n      - layer: F.Cu\n        length_mm: 2161.169644\n        width_range_mm[2]: 0.4,0.5\n    vias: 32\n  board_opens: 32\n  failed[3]:\n    - at_mm[2]: 95.885,138.43\n      fix: \"Check the reference pour for top_copper near BUS1.61 (95.90, 138.45 mm).\"\n      from: BUS1.61\n      kind: plane_split\n      layer: top_copper\n      net: /PC-A1\n      to: track of /PC-A1\n      why: \"PlaneSplit: the route would cut a zone of GND off from its net\"\n    - at_mm[2]: 100.965,138.43\n      from: BUS1.59\n      kind: unknown\n      layer: top_copper\n      net: /PC-A3\n      to: track of /PC-A3\n      why: \"the route would break a design rule: Thermal relief connection to zone incomplete (layer bottom_copper; 1 spokes connected to isolated island)\"\n    - at_mm[2]: 93.345,138.43\n      fix: \"Check the reference pour for top_copper near BUS1.62 (93.35, 138.45 mm).\"\n      from: BUS1.62\n      kind: plane_split\n      layer: top_copper\n      net: /PC-A0\n      to: track of /PC-A0\n      why: \"PlaneSplit: the route would cut a zone of GND off from its net\"\n  failed_cursor: f_3\n  failed_total: 32\n  length_mm: 9\n  next[1]:\n    - args:\n        cursor: f_3\n        run_id: 0a73ec3c0457\n      query: board.autoroute_failed\n  not_tried_count: 0\n  of: 30\n  open_by:\n    attempted: 28\n    blocked: 0\n    next:\n      args:\n        max_seconds: 240\n        nets[31]: /8MH-OUT,/D0,/DIR,/DONE,/ENBBUF,/LED1,/MA0,/MA13,/MA15,/MA16,/MA5,/MA7,/MATCHL,/MD1,/OE-,/PC-A0,/PC-A1,/PC-A3,/PC-A4,/PC-AEN,/PC-IOR,/PC-IOW,/PC-RD,/PC-RST,/PC-WR,/PROG-,/REF11,/REF5,/REF9,/SEL_LPT,GND\n        plane_cost: false\n        retry: true\n        shove: true\n      command: board.autoroute\n    untried: 0\n ... [1200 more chars]"
+}

@@ -1,5 +1,4 @@
 crates/api/src/pcb/query_library.rs::a_missing_library_reports_that_it_is_not_found	the test spells a drive-letter corpus path; seeded 2026-12-09
-crates/api/src/plugin/tests.rs::a_scan_loads_what_kicad_loads	the test spells a drive-letter corpus path; seeded 2026-12-09
 crates/api/tests/plugin_python.rs::a_real_python_makes_the_environment_and_runs_the_entrypoint	the test returns early when its environment variable is unset; seeded 2026-12-09
 crates/app/src/autosave/tests.rs::a_file_that_is_unchecked_in_the_recovery_list_keeps_its_autosave_copy	the test waits on a real timer; seeded 2026-12-09
 crates/app/src/autosave/tests.rs::a_history_without_save_marks_is_not_offered_even_when_it_is_newer_than_the_files	the test waits on a real timer; seeded 2026-12-09
@@ -66,7 +65,6 @@ crates/cli/src/replay.rs::attack2_repeat_sheet_with_a_huge_offset_is_an_error_an
 crates/cli/src/replay.rs::attack2_rules_lowered_in_one_do_do_not_open_the_save_of_the_next	the test prints what it measures; seeded 2026-12-09
 crates/cli/src/replay.rs::attack3_a_drc_rule_change_without_a_board_is_not_saved	the test prints what it measures; seeded 2026-12-09
 crates/cli/src/replay.rs::attack3_a_fiducial_that_adds_no_error_is_saved	the test prints what it measures; seeded 2026-12-09
-crates/cli/src/replay.rs::attack3_a_lower_zone_clearance_does_not_hide_a_new_error	the test prints what it measures; seeded 2026-12-09
 crates/cli/src/replay.rs::attack3_a_module_with_a_keepout_can_be_moved_and_saved	the test prints what it measures; seeded 2026-12-09
 crates/cli/src/replay.rs::attack3_a_track_added_on_disk_by_another_program_is_not_overwritten	the test prints what it measures; seeded 2026-12-09
 crates/cli/src/replay.rs::attack3_an_erc_rule_change_without_a_schematic_is_not_saved	the test prints what it measures; seeded 2026-12-09
@@ -85,7 +83,6 @@ crates/cli/src/replay.rs::gate_do_writes_nothing_outside_the_project_and_no_desi
 crates/cli/src/replay.rs::stitching_vias_are_one_edit_call	the test prints what it measures; seeded 2026-12-09
 crates/cli/src/replay.rs::swapped_pad_nets_are_reported_as_a_parity_fault_and_not_saved	the test prints what it measures; seeded 2026-12-09
 crates/cli/src/replay.rs::the_digest_of_open_names_pours_classes_and_references	the test prints what it measures; seeded 2026-12-09
-crates/cli/src/session.rs::the_default_surface_is_four_tools_within_4500_bytes	the test prints what it measures; seeded 2026-12-09
 crates/engine/src/ax/tests.rs::an_updated_scene_equals_a_full_one	ignored measurement or listing program, run by name; seeded 2026-12-09
 crates/engine/src/ax/tests.rs::an_updated_scene_equals_a_full_one_on_large_boards	ignored measurement or listing program, run by name; seeded 2026-12-09
 crates/engine/src/ax/tests/narrow.rs::a_track_that_only_a_via_joins_to_a_deleted_track_is_checked_again	the test prints what it measures; seeded 2026-12-09

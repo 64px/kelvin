@@ -79,6 +79,11 @@ const MODULES: [Module; 9] = [
     Module { part: stock("Arduino Nano", "MCU_Module:Arduino_Nano_v3.x", "Module:Arduino_Nano"), volts: 50, supply_pins: &["+5V"], radio: false },
 ];
 
+pub(super) fn module_source(pattern: &str) -> Option<&'static str> {
+    let label = pattern.strip_prefix('*')?.strip_suffix('*')?;
+    MODULES.iter().find(|module| module.part.say == label).map(|module| module.part.symbol)
+}
+
 const REGULATORS_3V3: [Stock; 4] = [
     stock("AMS1117-3.3", "Regulator_Linear:AMS1117-3.3", "Package_TO_SOT_SMD:SOT-223-3_TabPin2"),
     stock("AP2112K-3.3", "Regulator_Linear:AP2112K-3.3", "Package_TO_SOT_SMD:SOT-23-5"),

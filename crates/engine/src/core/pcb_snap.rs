@@ -69,11 +69,11 @@ pub(super) const SNAP: QueryDef = QueryDef {
                   (dimensions, reference images, and footprints and groups that hold them).",
     args: &[
         ArgDef::new("point", ArgKind::Point, "The cursor, [x, y] in nanometres.").required(),
-        ArgDef::new("layers", ArgKind::Json, "The layer names whose items attract: the active layer, or the layers of the items that move.")
+        ArgDef::new("layers", ArgKind::Json, "A list of board layer names whose items attract, such as [\"F.Cu\"]: the active layer, or the layers of the items that move.")
             .required(),
         ArgDef::new("pixel", ArgKind::Number, "The size of one screen pixel in nanometres, which the zoom sets.").required(),
         ArgDef::new("grid", ArgKind::Point, "The grid size [x, y] in nanometres.").required(),
-        ArgDef::new("grid_origin", ArgKind::Point, "The grid origin; by default the board's."),
+        ArgDef::new("grid_origin", ArgKind::Point, "The grid origin [x, y] in nanometres. Omit to use the board's."),
         ArgDef::new("use_grid", ArgKind::Bool, "The tool uses the grid; KiCad turns it off while the user holds the grid key.")
             .default("true"),
         ArgDef::new("grid_snapping", ArgKind::Bool, "The view snaps to the grid (KiCad's grid snapping setting).").default("true"),
@@ -85,13 +85,13 @@ pub(super) const SNAP: QueryDef = QueryDef {
             .default("false"),
         ArgDef::new("magnetic_graphics", ArgKind::Bool, "Graphic shapes, text boxes and tables attract.").default("true"),
         ArgDef::new("all_layers", ArgKind::Bool, "Items on every layer attract.").default("false"),
-        ArgDef::new("skip", ArgKind::Ids, "Items that do not attract, with their children and members, such as the items that move."),
-        ArgDef::new("held", ArgKind::Point, "The anchor that the previous call snapped to: it holds while the cursor stays within the range plus the hysteresis."),
-        ArgDef::new("aux_axis", ArgKind::Point, "An origin whose x and y attract the grid point, as during a move."),
+        ArgDef::new("skip", ArgKind::Ids, "Ids of items that do not attract, with their children and members, such as the items being moved. Omit to skip none."),
+        ArgDef::new("held", ArgKind::Point, "The anchor [x, y] that the previous call snapped to; it holds while the cursor stays within range plus hysteresis. Omit on the first call."),
+        ArgDef::new("aux_axis", ArgKind::Point, "A point [x, y] whose x and y attract the grid point, such as the start of a move. Omit for none."),
         ArgDef::new(
             "construction",
             ArgKind::Json,
-            "The items with active construction geometry (KiCad extension snaps), a list of {id, extension_only, geometry}: a graphic line gives its line, or with extension_only two half lines past its ends; an arc gives its circle, or its opposite arc; an arc, a circle and a rectangle give their centre. The geometry {kind, start, end, center, mid} stands for a clone of an item that is not on the board any more. The intersections of that geometry with the other items snap, and only for items listed here.",
+            "Items with active construction geometry, such as [{\"id\":\"<item id>\",\"extension_only\":false}]. A graphic line gives its line (with extension_only, two half lines past its ends); an arc gives its circle (or its opposite arc) and centre; a circle and a rectangle give their centre. Instead of an item on the board, geometry {\"kind\":\"segment\",\"start\":[x,y],\"end\":[x,y],\"center\":[x,y],\"mid\":[x,y]} describes a removed one (kind: segment, arc, circle or rectangle; nanometres). Only intersections with listed geometry snap. Omit for none.",
         ),
     ],
     run: snap,

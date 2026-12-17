@@ -125,7 +125,7 @@ pub(super) fn narrowed(edit: Edit, board: &Board, names: &Names) -> Narrowed {
         tracks.extend(board.tracks.iter().zip(names.track_boxes(board)).filter(|(_, bbox)| meets(&reach, bbox)).map(|(track, _)| track.uuid()));
     }
     let within_limit = TRACK_CODES.iter().all(|code| base.iter().filter(|found| found.code == code.settings_key()).count() + 2 * tracks.len() <= ERROR_LIMIT as usize);
-    let outline_named = base.iter().any(|found| found.code == DrcCode::InvalidOutline.settings_key() && found.uuids.contains(&board_uuid));
+    let outline_named = base.iter().any(|found| found.code == DrcCode::InvalidOutline.settings_key() && (found.uuids.is_empty() || found.uuids.contains(&board_uuid)));
     let mut skipped = Vec::new();
     if !outline_named {
         skipped.push(DrcCode::InvalidOutline);

@@ -116,6 +116,8 @@ pub struct NetClass {
     pub diff_pair_gap: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub diff_pair_via_gap: Option<f64>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
 }
 
 fn serialize_whole_mils<S: serde::Serializer>(mils: &Option<f64>, serializer: S) -> Result<S::Ok, S::Error> {

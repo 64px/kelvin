@@ -291,7 +291,7 @@ impl Engine {
         let label = "Routing".to_string();
         let diff = self.diff(&pickers);
         self.record(&pickers, &diff);
-        self.push_entry(label.clone(), Author::Human, pickers, Named::default());
+        self.push_entry(label.clone(), Author::Human, pickers, Named::default(), runs::Dirty::between(self.dirty_zones.clone(), self.dirty_zones.clone()));
         Ok(Applied { revision: self.revision, description: label, diff, output })
     }
 }

@@ -1,0 +1,34 @@
+{
+  "timestamp": "2026-12-17T12:12:16.134285+00:00",
+  "base": "12f23811626b3e11afa978a9d8508f4f78cd5993",
+  "build": "cargo build --locked --profile perf -p kelvin-cli -p xtask",
+  "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+  "source": {
+    "Cargo.toml": "6e682f8bdc5d21e1f41b3a066832a3617e47760c",
+    "Cargo.lock": "e0862c01cafaf1e5783a5f0c57b6ceb5dfd643a6",
+    ".cargo": "7197df5e63187f7814ff36bfce1dd5b4270bd8c0",
+    "crates": "e01961c77a637b535d30550519f56d32924c2d31",
+    "xtask": "065a309f05b3159652d525354db26e3a3a090d8c",
+    "tools": "42478c68c718fa721c0cdee7b9f012d26bdde6f1",
+    "vendor": "894e3125165f4b5da5e812ee02fc49b3ab07a73e",
+    "docs/ax": "88d96722bbebd32fe17acf190cac8d9ff8276126",
+    "docs/deviations.md": "0a2f73021107732d767592a84284ad8016a05a69",
+    "docs/speed": "2faf7092089af07d5cc3e0b63ebc29199b3c762a"
+  },
+  "sha256": {
+    "r4-excluded.json": "054bcef40d03e26cc15c30917cc7dfc05d099c28020987709db392faa505bd73",
+    "kelvin": "2bcfbf6b606eb326fb4490615b663b4dae01e967a2a14082f1ac43c7f88f0dc4",
+    "xtask": "d6fbf91344cea16da41c1c599323fca165acd62940b8f6f0b43b34658a2c7830",
+    "protocol.md": "529fb9ae4ff071b7f0997e8ea19319337b14781f6574491fe1b317350fd2fba1",
+    "verify.py": "fb5aa83f11d737aeb88b8211ffe05b1b5dd4a0c00de1fb529e5c8d8376efcde3",
+    "audit_limits.py": "25f94baf4b5ca53fde4fc80f2b69672dfed20ac21a9c57bf3c1ad025526a9d65",
+    "audit_pairs.py": "219d92b4c9c53d486d6820acad8c6e0420c083b4576c248e297c80cf67f70b86",
+    "score.py": "06e8dc1d59763c3c4575e501c4e461b2ba827248c6ed84cead085b29c3ebc375",
+    "paired.py": "0e6e6ccb495f74080aad613a2dfc2d79be49b3178dcea45ca075cddcd5a4b556",
+    "paired_client.py": "74bf8afd24ba611aeed76e6840535d8ce4e249851caa39bd378f2a9a3bc0b201",
+    "paired_guard.py": "597bd5acb361e5b21535415c78146e53e43fc24b568a16e82dfa2805757c07d0",
+    "trial_tools.py": "cee32b7c9ef9ff7521d7c472bc1d1edc86dcfae5c5d597d5745e91ff06fe8e41",
+    "paired.sb": "3baa89425ff1f6e6b3adfe75409486b1eeeb113231957b7d815b4738ff0d664a",
+    "reference": "a6be53d6573a79d879f2565e76ab0bcbd12233e29af9a372a531b452aaded007"
+  }
+}

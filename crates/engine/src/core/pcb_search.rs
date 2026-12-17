@@ -30,7 +30,7 @@ pub(super) const SEARCH: QueryDef = QueryDef {
     effects: &[],
     scope: ReadScope::Board,
     title: "Search pane",
-    description: "Returns one tab of the search pane of the board editor: the column names and one row for each hit. The \
+    description: "Searches one kind of board item and returns the column names and one row for each hit. The \
                   tab is footprints, zones, nets, text, groups, ratsnest (the nets with unrouted connections) or drills (one row for each kind of hole, with its count). The query matches as the pane does (a substring, a wildcard \
                   pattern with * and ?, a regular expression between slashes, or a relation such as w>1mm), ignoring \
                   case; an empty query lists every item. A footprint matches by the text of any of its fields; hidden \
@@ -38,14 +38,14 @@ pub(super) const SEARCH: QueryDef = QueryDef {
                   keywords. A row has the id of the item (net: the net code) and its cells, written in the units \
                   (mm, mil or in).",
     args: &[
-        ArgDef::new("tab", ArgKind::Text, "The tab of the pane.").values(&["footprints", "zones", "nets", "text", "groups", "ratsnest", "drills"]).default("\"footprints\""),
-        ArgDef::new("query", ArgKind::Text, "The text to search."),
+        ArgDef::new("tab", ArgKind::Text, "Which kind of result to list: footprints, zones, nets, text, groups, ratsnest (nets with unrouted connections) or drills (one row for each kind of hole).").values(&["footprints", "zones", "nets", "text", "groups", "ratsnest", "drills"]).default("\"footprints\""),
+        ArgDef::new("query", ArgKind::Text, "Text to match, case ignored: a substring, a wildcard with * and ?, a /regular expression/ or a relation such as w>1mm. Omit, or give empty text, to list every item."),
         ArgDef::new("units", ArgKind::Text, "The units of the coordinates and areas.").values(&["mm", "mil", "in"]).default("\"mm\""),
-        ArgDef::new("origin", ArgKind::Point, "The display origin of the editor, in nanometres; the X and Y columns are relative to it."),
-        ArgDef::new("invert_x", ArgKind::Bool, "Count X to the left."),
-        ArgDef::new("invert_y", ArgKind::Bool, "Count Y upwards."),
-        ArgDef::new("search_hidden_fields", ArgKind::Bool, "Also search the hidden fields of the footprints."),
-        ArgDef::new("search_metadata", ArgKind::Bool, "Also search the library link, the description and the keywords of the footprints."),
+        ArgDef::new("origin", ArgKind::Point, "Origin [x, y] in nanometres that the X and Y columns are measured from. Omit for [0, 0]."),
+        ArgDef::new("invert_x", ArgKind::Bool, "Count X to the left. Omit for false."),
+        ArgDef::new("invert_y", ArgKind::Bool, "Count Y upwards. Omit for false."),
+        ArgDef::new("search_hidden_fields", ArgKind::Bool, "Also search hidden footprint fields. Omit for false."),
+        ArgDef::new("search_metadata", ArgKind::Bool, "Also search the library link, description and keywords of footprints. Omit for false."),
     ],
     run: search,
 };

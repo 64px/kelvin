@@ -43,21 +43,20 @@ pub(super) const SYMBOL_UPDATE: CommandDef = CommandDef {
                   (`R1: OK` after the description of the update) for each symbol that changes; and changed, the \
                   number of symbols that changed.",
     args: &[
-        ArgDef::new("new_lib_id", ArgKind::Text, "The library symbol to change to, as LIBRARY:NAME. Without it, each symbol updates from its own."),
-        ArgDef::new("ids", ArgKind::Ids, "Match these symbols."),
-        ArgDef::new("reference", ArgKind::Text, "Match the symbols whose reference on a sheet path fits this pattern, with * and ?, in any case."),
-        ArgDef::new("value", ArgKind::Text, "Match the symbols whose value fits this pattern, with * and ?, in any case."),
-        ArgDef::new("lib_id", ArgKind::Text, "Match the symbols of this library identifier, as LIBRARY:NAME."),
+        ArgDef::new("new_lib_id", ArgKind::Text, "The library symbol to change to, as LIBRARY:NAME, e.g. \"Device:R\". Omitted: each symbol updates from its own library symbol."),
+        ArgDef::new("ids", ArgKind::Ids, "Uuids of the symbols to match. Give at most one of ids, reference, value and lib_id. Omitted: no id match; with none of the four, an update takes every symbol and a change is refused."),
+        ArgDef::new("reference", ArgKind::Text, "Match the symbols whose reference on a sheet path fits this pattern, with * and ?, in any case. Omitted: no reference match."),
+        ArgDef::new("value", ArgKind::Text, "Match the symbols whose value fits this pattern, with * and ?, in any case. Omitted: no value match."),
+        ArgDef::new("lib_id", ArgKind::Text, "Match the symbols of this library identifier, as LIBRARY:NAME. Omitted: no library match."),
         ArgDef::new(
             "fields",
             ArgKind::Texts,
-            "The names of the fields to update. Default: Footprint, Datasheet, Description, and each user field of the \
-             matched symbols and of their library symbols.",
+            "Field names to update, e.g. [\"Datasheet\"]. Default: Footprint, Datasheet, Description, and each user field of matched symbols and of their library symbols.",
         ),
         ArgDef::new("user_fields", ArgKind::Bool, "With fields: update each user field of the matched symbols and of their library symbols as well.").default("false"),
-        ArgDef::new("remove_extra", ArgKind::Bool, "Remove the user fields that the library symbol does not have.").default("false"),
-        ArgDef::new("reset_empty", ArgKind::Bool, "Set the text of a field whose library text is empty.").default("false"),
-        ArgDef::new("reset_text", ArgKind::Bool, "Set the text of a field whose library text is not empty.").default("true"),
+        ArgDef::new("remove_extra", ArgKind::Bool, "Delete user fields that the library symbol lacks.").default("false"),
+        ArgDef::new("reset_empty", ArgKind::Bool, "Overwrite text where library text is empty.").default("false"),
+        ArgDef::new("reset_text", ArgKind::Bool, "Overwrite text where library text is not empty.").default("true"),
         ArgDef::new("reset_visibility", ArgKind::Bool, "Set the field visibilities from the library. Default: true for a change, false for an update."),
         ArgDef::new("reset_effects", ArgKind::Bool, "Set the field sizes and styles from the library. Default: true for a change, false for an update."),
         ArgDef::new(
@@ -93,11 +92,11 @@ pub(super) const UPDATE_SYMBOL_FIELDS: QueryDef = QueryDef {
                   match: ids, reference, value, or lib_id; without one every symbol matches. Returns the names in the \
                   order of the dialog.",
     args: &[
-        ArgDef::new("ids", ArgKind::Ids, "Match these symbols."),
-        ArgDef::new("reference", ArgKind::Text, "Match the symbols whose reference on a sheet path fits this pattern."),
-        ArgDef::new("value", ArgKind::Text, "Match the symbols whose value fits this pattern."),
-        ArgDef::new("lib_id", ArgKind::Text, "Match the symbols of this library identifier, as LIBRARY:NAME."),
-        ArgDef::new("new_lib_id", ArgKind::Text, "The library symbol of a change, as LIBRARY:NAME."),
+        ArgDef::new("ids", ArgKind::Ids, "Uuids of the symbols to match. Give at most one of ids, reference, value and lib_id. Omitted: no id match; with none of the four, every symbol."),
+        ArgDef::new("reference", ArgKind::Text, "Match the symbols whose reference on a sheet path fits this pattern, with * and ?, in any case. Omitted: no reference match."),
+        ArgDef::new("value", ArgKind::Text, "Match the symbols whose value fits this pattern, with * and ?, in any case. Omitted: no value match."),
+        ArgDef::new("lib_id", ArgKind::Text, "Match the symbols of this library identifier, as LIBRARY:NAME. Omitted: no library match."),
+        ArgDef::new("new_lib_id", ArgKind::Text, "The library symbol of a change, as LIBRARY:NAME. Omitted: list names for an update from each symbol's own library symbol."),
     ],
     run: update_symbol_fields,
 };

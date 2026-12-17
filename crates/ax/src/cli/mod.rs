@@ -3,8 +3,12 @@
 
 pub mod api;
 pub mod argparse;
+pub mod bounded;
 pub mod common;
+mod doc_args;
 mod export3d;
+mod fab_check;
+pub mod gate;
 pub mod jobset_run;
 mod misc;
 mod pcb;
@@ -13,6 +17,8 @@ pub mod pcb_studio;
 mod sch;
 mod sch_jobs;
 mod sim;
+mod sim_json;
+mod sim_netlist;
 pub mod schema;
 #[cfg(test)]
 mod tests;
@@ -29,11 +35,14 @@ pub type JobBuilder = fn(&mut Args) -> Result<Job, Failure>;
 
 pub const PROGRAM_NAME: &str = "kicad-cli";
 
-const KELVIN_COMMANDS: &[(&str, &str)] = &[
-    ("mcp", "MCP server for agents: kelvin mcp [PROJECT]"),
+pub const KELVIN_COMMANDS: &[(&str, &str)] = &[
+    ("mcp", "MCP server for agents: kelvin mcp [PROJECT], or --attach [PORT] for a running app"),
+    ("do", "run one script on one project without MCP, preview or checked save: kelvin do PROJECT CODE [--save] [--json]"),
     ("ax", "run agent tool calls from the shell"),
     ("api", "KiCad IPC API server: kelvin api serve FILE"),
-    ("lib", "search, import and create parts: kelvin lib --help"),
+    ("lib", "deprecated alias for kelvin parts. Use kelvin parts --help"),
+    ("parts", "check and create local parts or search and import LCSC parts. See kelvin parts --help"),
+    ("parts check", "check local files and pin to pad mapping: kelvin parts check [LIBRARY.kicad_sym] [FOOTPRINT.kicad_mod] [--symbol NAME] [--json]"),
     ("plugin", "list, scaffold, test and run plugins: kelvin plugin --help"),
     ("render", "render a symbol or footprint to PNG: kelvin render --snap OUT.png"),
     ("pcb fab", "board-house fab package: kelvin pcb fab BOARD --preset ..."),
@@ -49,13 +58,19 @@ const KELVIN_COMMANDS: &[(&str, &str)] = &[
     ("pcb vrml", "export VRML: kelvin pcb vrml BOARD"),
     ("pcb jobfile", "write a Gerber job file: kelvin pcb jobfile BOARD"),
     ("pcb drill", "drill export with an offset: kelvin pcb drill BOARD"),
+    ("pcb export pcb3d", "export for the pcb2blender Blender importer: kelvin pcb export pcb3d BOARD"),
+    ("pcb export glb --studio", "glb with studio materials and synthesized parts: kelvin pcb export glb --studio BOARD"),
+    ("pcb render --studio", "studio-lit board picture or turntable: kelvin pcb render --studio BOARD"),
     ("sch diff", "compare two schematic versions: kelvin sch diff --help"),
+    ("sch sim", "measure with ngspice: kelvin sch sim SCHEMATIC --signal 'V(/out)' --brief [--json]"),
+    ("fab check", "verify a fab folder against the saved board, read only: kelvin fab check PROJECT FOLDER"),
+    ("sim netlist", "measure a SPICE file: kelvin sim netlist FILE --signal 'V(out)' [--brief] [--json] [--at VALUE] [--cross LEVEL]"),
 ];
 
 fn kelvin_commands_text() -> String {
     let mut text = String::from("Kelvin commands:\n");
     for (name, about) in KELVIN_COMMANDS {
-        text.push_str(&format!("  {name:<14}{about}\n"));
+        text.push_str(&format!("  {name:<24}{about}\n"));
     }
     text.trim_end().to_string()
 }
@@ -324,6 +339,12 @@ pub fn execute(argv: &[String]) -> Outcome {
     if argv.get(1).is_some_and(|group| group == "sch") && argv.get(2).is_some_and(|command| command == "sim") {
         return sim::run(&argv[3..]);
     }
+    if argv.get(1..3).is_some_and(|words| words == ["fab", "check"]) {
+        return fab_check::run(&argv[3..]);
+    }
+    if argv.get(1).is_some_and(|group| group == "sim") {
+        return sim_netlist::run(&argv[2..]);
+    }
     let (outcome, job) = execute_to_job(argv);
     match job {
         Some(job) => finish(outcome, &job),
@@ -434,12 +455,17 @@ pub fn job_from_argv(argv: &[String]) -> Result<Job, Failure> {
 }
 
 pub fn shell_docs() -> Vec<kelvin_engine::ax::Doc> {
+    fn doc(name: String, about: &str, args: Vec<kelvin_engine::ax::DocArg>) -> kelvin_engine::ax::Doc {
+        let about = format!("{}. A shell command: `{name} --help` lists its options.", about.trim_end_matches('.'));
+        kelvin_engine::ax::Doc { about, name, via: "shell", args }
+    }
     fn walk(command: &Command, prefix: &mut Vec<&'static str>, docs: &mut Vec<kelvin_engine::ax::Doc>) {
         for sub in &command.subcommands {
             prefix.push(sub.name);
-            if matches!(sub.action, Action::Job(_)) {
+            if matches!(sub.action, Action::Job(_)) && sub.name != "hpgl" {
                 let line = format!("kelvin {}", prefix.join(" "));
-                docs.push(kelvin_engine::ax::Doc { about: format!("{}. A shell command: `{line} --help` lists its options.", sub.description.trim_end_matches('.')), name: line, via: "shell", args: Vec::new() });
+                let args = doc_args::of_command(&line, sub);
+                docs.push(doc(line, &sub.description, args));
             }
             walk(sub, prefix, docs);
             prefix.pop();
@@ -447,6 +473,9 @@ pub fn shell_docs() -> Vec<kelvin_engine::ax::Doc> {
     }
     let mut docs = Vec::new();
     walk(&tree(), &mut Vec::new(), &mut docs);
+    for (name, about) in KELVIN_COMMANDS.iter().filter(|(name, _)| *name != "ax") {
+        docs.push(doc(format!("kelvin {name}"), about, doc_args::of_kelvin(name)));
+    }
     docs
 }
 

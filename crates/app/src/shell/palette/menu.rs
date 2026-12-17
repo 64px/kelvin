@@ -26,11 +26,13 @@ pub(super) mod bar;
 mod edit;
 mod board_tools;
 mod footprint;
+mod view_menus;
 mod view_rows;
 mod sch_tools;
 pub(in crate::shell) use bar::{bar_key, checked, toggle_bar};
 pub(in crate::shell) use sch_tools::is_sheet_tool;
 pub(crate) use view_rows::place_popup;
+pub(in crate::shell) use view_menus::{toggle_grid, toggle_more, toggle_tools, toggle_view, toggle_viewer, toggle_zoom};
 use view_rows::{gerber_rows, grid_rows, zoom_rows};
 
 type Condition = fn(&State) -> bool;
@@ -372,6 +374,8 @@ pub enum Pick {
     Simulator(crate::simulator::menu::SimPick),
     Check(crate::shell::checks::CheckPick),
     CancelTool,
+    RoutePad(kelvin_engine::kiid::Kiid),
+    View(Action),
     Layer(crate::shell::layers_panel::layer_menu::LayerPick),
     Net(crate::shell::layers_panel::nets::NetPick),
     ZoomPreset(usize),
@@ -386,6 +390,7 @@ pub enum Pick {
     PinHelper(&'static str),
     OpenRecent(std::path::PathBuf),
     Branch,
+    EditHistory,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -773,7 +778,7 @@ pub fn rows(s: &State) -> Vec<Row> {
         View::Footprint => footprint::menu(),
         _ => board_menu(),
     };
-    evaluate(s, &entries)
+    view_menus::with_pad_route(s, evaluate(s, &entries))
 }
 
 pub const SELECTION_MENU: &str = "Selection";
@@ -943,25 +948,11 @@ pub(crate) fn flyout_rows(s: &State, groups: &[(&'static str, &[&'static str])])
 }
 
 pub fn toggle_flyout(s: &mut State, anchor: &'static str, groups: &[(&'static str, &[&'static str])]) {
-    if s.palette.menu.as_ref().is_some_and(|menu| menu.anchor == Some(anchor)) {
-        s.palette.menu = None;
-        return;
-    }
-    let rows = flyout_rows(s, groups);
-    s.palette.menu = Some(Menu { at: [0.0, 0.0], rows, open: None, open_sub: None, clear: None, anchor: Some(anchor) });
+    view_menus::open(s, anchor, flyout_rows(s, groups));
 }
 
 pub fn toggle_flyout_after(s: &mut State, anchor: &'static str, first: &[Action], groups: &[(&'static str, &[&'static str])]) {
-    if s.palette.menu.as_ref().is_some_and(|menu| menu.anchor == Some(anchor)) {
-        s.palette.menu = None;
-        return;
-    }
-    let mut rows: Vec<Row> = first.iter().map(|&a| Row::Item { label: s.action_name(a), keys: s.keymap.caps(a), pick: Pick::Run(Target::Command(a)), disabled: reason_for_action(s, a), checked: None }).collect();
-    if !rows.is_empty() && !groups.is_empty() {
-        rows.push(Row::Separator);
-    }
-    rows.extend(flyout_rows(s, groups));
-    s.palette.menu = Some(Menu { at: [0.0, 0.0], rows, open: None, open_sub: None, clear: None, anchor: Some(anchor) });
+    view_menus::toggle_more(s, anchor, first, None, groups, &[]);
 }
 
 pub(crate) fn pick(s: &mut State, choice: &Pick, tx: &mut rune::Tx) {
@@ -994,6 +985,8 @@ pub(crate) fn pick(s: &mut State, choice: &Pick, tx: &mut rune::Tx) {
         Pick::Simulator(choice) => s.simulator_pick(choice, tx),
         Pick::Check(choice) => crate::shell::checks::pick(s, choice, tx),
         Pick::CancelTool => tools::cancel(s),
+        Pick::RoutePad(pad) => tools::route_from_pad(s, *pad),
+        Pick::View(action) => view_menus::choose(s, tx, *action),
         Pick::Layer(choice) => crate::shell::layers_panel::layer_menu::pick(s, *choice),
         Pick::Net(choice) => crate::shell::layers_panel::nets::pick(s, *choice),
         Pick::ZoomPreset(index) => s.zoom_preset(*index),
@@ -1013,6 +1006,7 @@ pub(crate) fn pick(s: &mut State, choice: &Pick, tx: &mut rune::Tx) {
             s.manager.shown = false;
             crate::project_manager::open(s, file, false);
         }
+        Pick::EditHistory => s.ui.feedback.history_open = true,
         Pick::Branch => {
             s.manager.shown = false;
             if !s.vcs.open {

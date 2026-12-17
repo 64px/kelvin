@@ -1,0 +1,255 @@
+{
+  "sha256": "4e39d256552080138d068a157ea620a8097ed1cbdc4290a97200e2f8472ae5a6",
+  "runs": [
+    {
+      "spec": "blink555",
+      "variant": "guide",
+      "holds": [
+        [
+          "rules_changed"
+        ],
+        []
+      ],
+      "built": true,
+      "persisted": true,
+      "kicad": {
+        "drc": {
+          "error": 0,
+          "warning": 0
+        },
+        "drc_rules": [],
+        "unconnected": 0,
+        "parity": 0,
+        "erc": {
+          "error": 0,
+          "warning": 0
+        },
+        "erc_rules": []
+      }
+    },
+    {
+      "spec": "blink555",
+      "variant": "solid",
+      "holds": [
+        [
+          "rules_changed"
+        ],
+        []
+      ],
+      "built": true,
+      "persisted": true,
+      "kicad": {
+        "drc": {
+          "error": 0,
+          "warning": 0
+        },
+        "drc_rules": [],
+        "unconnected": 0,
+        "parity": 0,
+        "erc": {
+          "error": 0,
+          "warning": 0
+        },
+        "erc_rules": []
+      }
+    },
+    {
+      "spec": "rs485",
+      "variant": "guide",
+      "holds": [
+        [
+          "rules_changed"
+        ],
+        []
+      ],
+      "built": true,
+      "persisted": true,
+      "kicad": {
+        "drc": {
+          "error": 0,
+          "warning": 0
+        },
+        "drc_rules": [],
+        "unconnected": 0,
+        "parity": 0,
+        "erc": {
+          "error": 0,
+          "warning": 0
+        },
+        "erc_rules": []
+      }
+    },
+    {
+      "spec": "rs485",
+      "variant": "solid",
+      "holds": [
+        [
+          "rules_changed"
+        ],
+        []
+      ],
+      "built": true,
+      "persisted": true,
+      "kicad": {
+        "drc": {
+          "error": 0,
+          "warning": 0
+        },
+        "drc_rules": [],
+        "unconnected": 0,
+        "parity": 0,
+        "erc": {
+          "error": 0,
+          "warning": 0
+        },
+        "erc_rules": []
+      }
+    },
+    {
+      "spec": "opamp2",
+      "variant": "guide",
+      "holds": [
+        []
+      ],
+      "built": true,
+      "persisted": true,
+      "kicad": {
+        "drc": {
+          "error": 0,
+          "warning": 0
+        },
+        "drc_rules": [],
+        "unconnected": 0,
+        "parity": 0,
+        "erc": {
+          "error": 0,
+          "warning": 0
+        },
+        "erc_rules": []
+      }
+    },
+    {
+      "spec": "opamp2",
+      "variant": "solid",
+      "holds": [
+        []
+      ],
+      "built": true,
+      "persisted": true,
+      "kicad": {
+        "drc": {
+          "error": 0,
+          "warning": 0
+        },
+        "drc_rules": [],
+        "unconnected": 0,
+        "parity": 0,
+        "erc": {
+          "error": 0,
+          "warning": 0
+        },
+        "erc_rules": []
+      }
+    },
+    {
+      "spec": "ldo_usb",
+      "variant": "guide",
+      "holds": [
+        [
+          "rules_changed"
+        ],
+        []
+      ],
+      "built": true,
+      "persisted": true,
+      "kicad": {
+        "drc": {
+          "error": 0,
+          "warning": 0
+        },
+        "drc_rules": [],
+        "unconnected": 0,
+        "parity": 0,
+        "erc": {
+          "error": 0,
+          "warning": 0
+        },
+        "erc_rules": []
+      }
+    },
+    {
+      "spec": "ldo_usb",
+      "variant": "solid",
+      "holds": [
+        [
+          "rules_changed"
+        ],
+        []
+      ],
+      "built": true,
+      "persisted": true,
+      "kicad": {
+        "drc": {
+          "error": 0,
+          "warning": 0
+        },
+        "drc_rules": [],
+        "unconnected": 0,
+        "parity": 0,
+        "erc": {
+          "error": 0,
+          "warning": 0
+        },
+        "erc_rules": []
+      }
+    },
+    {
+      "spec": "rs485_badfp",
+      "variant": "guide",
+      "holds": [
+        [
+          "build_failed"
+        ]
+      ],
+      "built": false,
+      "persisted": false,
+      "kicad": {}
+    },
+    {
+      "spec": "rs485_badfp",
+      "variant": "solid",
+      "holds": [
+        [
+          "build_failed"
+        ]
+      ],
+      "built": false,
+      "persisted": false,
+      "kicad": {}
+    },
+    {
+      "spec": "blink555_tight",
+      "variant": "guide",
+      "holds": [
+        [
+          "build_failed"
+        ]
+      ],
+      "built": false,
+      "persisted": false,
+      "kicad": {}
+    },
+    {
+      "spec": "blink555_tight",
+      "variant": "solid",
+      "holds": [
+        [
+          "build_failed"
+        ]
+      ],
+      "built": false,
+      "persisted": false,
+      "kicad": {}
+    }
+  ]
+}

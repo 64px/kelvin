@@ -18,7 +18,20 @@ use super::pcb_property::layer_by_name;
 use super::pcb_zone_derived::unique_zone_name;
 use super::CommandError;
 
-const EMPTY: &str = "Without it the zone keeps its value.";
+const EMPTY: &str = "Omit to keep the zone value.";
+pub(super) const ZONE_OVERRIDES: &[&str] = &["inherited", "full", "thermal", "none", "solid"];
+
+pub(super) fn zone_connection(value: &str) -> ZoneConnection {
+    match value {
+        "inherited" => ZoneConnection::Inherited,
+        "full" | "solid" => ZoneConnection::Full,
+        "thermal" => ZoneConnection::Thermal,
+        "tht_thermal" => ZoneConnection::ThtThermal,
+        "none" => ZoneConnection::None,
+        _ => unreachable!("unvalidated zone connection {value}"),
+    }
+}
+
 const ZONE_CLEARANCE_MAX_VALUE_MM: f64 = 25.0;
 const ZONE_THICKNESS_MIN_VALUE_MM: f64 = 0.025;
 const ZONE_BORDER_HATCH_MINDIST_MM: f64 = 0.1;
@@ -36,37 +49,37 @@ pub(super) const EDIT_ZONE: CommandDef = CommandDef {
                   more, a thermal spoke width of at least the minimum width, hatch width and gap of at least the minimum width in \
                   a hatched zone, and an outline hatch pitch from 0.1 mm to 2 mm.",
     args: &[
-        ArgDef::new("selection", ArgKind::Ids, "The zones to edit.").required(),
-        ArgDef::new("layers", ArgKind::Texts, "The layers of the zone: layer names of the board."),
-        ArgDef::new("name", ArgKind::Text, EMPTY),
-        ArgDef::new("net", ArgKind::Text, "The net of a copper zone: a net name, or empty for no net."),
-        ArgDef::new("locked", ArgKind::Bool, EMPTY),
-        ArgDef::new("fill_mode", ArgKind::Text, EMPTY).values(&["solid", "hatched"]),
-        ArgDef::new("hatch_orientation", ArgKind::Number, "The hatch angle in degrees, normalized to more than -180 and at most 180 as the dialog does."),
-        ArgDef::new("hatch_width", ArgKind::Integer, "The hatch line width in nanometres."),
-        ArgDef::new("hatch_gap", ArgKind::Integer, "The hatch gap in nanometres."),
-        ArgDef::new("hatch_offsets", ArgKind::Json, "The hatch offsets of the copper layers: an object from layer name to [x, y] in nanometres. The layers of the zone that it does not name lose their offset, as the table of the dialog does."),
-        ArgDef::new("smoothing_level", ArgKind::Integer, "The hatch smoothing level, 0 to 3."),
-        ArgDef::new("smoothing_value", ArgKind::Number, "The hatch smoothing amount, 0 to 1."),
-        ArgDef::new("clearance", ArgKind::Integer, "The zone clearance in nanometres."),
-        ArgDef::new("min_width", ArgKind::Integer, "The minimum width in nanometres."),
-        ArgDef::new("pad_connection", ArgKind::Text, EMPTY).values(&["full", "thermal", "tht_thermal", "none"]),
-        ArgDef::new("thermal_gap", ArgKind::Integer, "The thermal relief gap in nanometres."),
-        ArgDef::new("spoke_width", ArgKind::Integer, "The thermal spoke width in nanometres."),
-        ArgDef::new("island_removal", ArgKind::Text, EMPTY).values(&["always", "never", "area"]),
-        ArgDef::new("min_island_area", ArgKind::Number, "The island area limit in square millimetres."),
-        ArgDef::new("corner_smoothing", ArgKind::Text, EMPTY).values(&["none", "chamfer", "fillet"]),
-        ArgDef::new("corner_radius", ArgKind::Integer, "The chamfer distance or fillet radius in nanometres."),
-        ArgDef::new("outline_style", ArgKind::Text, EMPTY).values(&["none", "edge", "full"]),
-        ArgDef::new("outline_hatch_pitch", ArgKind::Integer, "The outline hatch pitch in nanometres."),
-        ArgDef::new("keepout_tracks", ArgKind::Bool, "A rule area: no tracks."),
-        ArgDef::new("keepout_vias", ArgKind::Bool, "A rule area: no vias."),
-        ArgDef::new("keepout_pads", ArgKind::Bool, "A rule area: no pads."),
-        ArgDef::new("keepout_zone_fills", ArgKind::Bool, "A rule area: no copper pour."),
-        ArgDef::new("keepout_footprints", ArgKind::Bool, "A rule area: no footprints."),
-        ArgDef::new("placement", ArgKind::Text, "A rule area: the kind of source that places footprints in it. None turns the placement area off and clears the source.")
+        ArgDef::new("selection", ArgKind::Ids, "Ids of the zones to edit; ids that are not zones are ignored, and at least one zone is required.").required(),
+        ArgDef::new("layers", ArgKind::Texts, "The layer names the zone is on, such as [\"F.Cu\",\"B.Cu\"], replacing the present set; enabled layers only, not empty. Omit to keep the layers."),
+        ArgDef::new("name", ArgKind::Text, "The zone name; a rule area name is made unique. Omit to keep the zone value."),
+        ArgDef::new("net", ArgKind::Text, "The net of a copper zone: a net name, or empty text for no net; ignored for rule areas. Omit to keep the net."),
+        ArgDef::new("locked", ArgKind::Bool, "Lock or unlock the zone. Omit to keep the zone value."),
+        ArgDef::new("fill_mode", ArgKind::Text, "Solid or hatched fill. Omit to keep the zone value.").values(&["solid", "hatched"]),
+        ArgDef::new("hatch_orientation", ArgKind::Number, "Angle of the hatch lines in degrees, stored in the range above -180 up to 180. Omit to keep it."),
+        ArgDef::new("hatch_width", ArgKind::Integer, "The hatch line width in nanometres, at least min_width in a hatched zone. Omit to keep the zone value."),
+        ArgDef::new("hatch_gap", ArgKind::Integer, "The hatch gap in nanometres, at least min_width in a hatched zone. Omit to keep the zone value."),
+        ArgDef::new("hatch_offsets", ArgKind::Json, "Hatch offsets as {\"layer name\":[x,y]} in nanometres, such as {\"F.Cu\":[100000,0]}; enabled copper layers only. Layers of the zone that are not named lose their offset. Omit to keep all offsets."),
+        ArgDef::new("smoothing_level", ArgKind::Integer, "The hatch smoothing level, 0 to 3. Omit to keep the zone value."),
+        ArgDef::new("smoothing_value", ArgKind::Number, "The hatch smoothing amount, 0 to 1. Omit to keep the zone value."),
+        ArgDef::new("clearance", ArgKind::Integer, "The zone clearance in nanometres, 0 to 25000000. Omit to keep the zone value."),
+        ArgDef::new("min_width", ArgKind::Integer, "The minimum width in nanometres, at least 25000. Omit to keep the zone value."),
+        ArgDef::new("pad_connection", ArgKind::Text, "How pads connect to the zone. Omit to keep the zone value.").values(&["full", "thermal", "tht_thermal", "none", "solid"]),
+        ArgDef::new("thermal_gap", ArgKind::Integer, "The thermal relief gap in nanometres. Omit to keep the zone value."),
+        ArgDef::new("spoke_width", ArgKind::Integer, "The thermal spoke width in nanometres, at least min_width. Omit to keep the zone value."),
+        ArgDef::new("island_removal", ArgKind::Text, "Which unconnected fill islands are removed; area uses min_island_area. Omit to keep the zone value.").values(&["always", "never", "area"]),
+        ArgDef::new("min_island_area", ArgKind::Number, "The island area limit in square millimetres. Omit to keep the zone value."),
+        ArgDef::new("corner_smoothing", ArgKind::Text, "Corner smoothing of the outline; none also sets the radius to 0. Omit to keep the zone value.").values(&["none", "chamfer", "fillet"]),
+        ArgDef::new("corner_radius", ArgKind::Integer, "The chamfer distance or fillet radius in nanometres. Omit to keep the zone value."),
+        ArgDef::new("outline_style", ArgKind::Text, "How the zone outline is drawn. Omit to keep the zone value.").values(&["none", "edge", "full"]),
+        ArgDef::new("outline_hatch_pitch", ArgKind::Integer, "The outline hatch pitch in nanometres, 100000 to 2000000. Omit to keep the zone value."),
+        ArgDef::new("keepout_tracks", ArgKind::Bool, "Rule area only: forbid tracks. Omit to keep the zone value."),
+        ArgDef::new("keepout_vias", ArgKind::Bool, "Rule area only: forbid vias. Omit to keep the zone value."),
+        ArgDef::new("keepout_pads", ArgKind::Bool, "Rule area only: forbid pads. Omit to keep the zone value."),
+        ArgDef::new("keepout_zone_fills", ArgKind::Bool, "Rule area only: forbid copper pour. Omit to keep the zone value."),
+        ArgDef::new("keepout_footprints", ArgKind::Bool, "Rule area only: forbid footprints. Omit to keep the zone value."),
+        ArgDef::new("placement", ArgKind::Text, "Rule area only: the kind of source that places footprints in it; none turns placement off and clears the source. Giving placement also replaces the source with placement_source. Omit to keep both.")
             .values(&["none", "sheet", "component_class", "group"]),
-        ArgDef::new("placement_source", ArgKind::Text, "A rule area: the sheet name, component class or group name of the placement."),
+        ArgDef::new("placement_source", ArgKind::Text, "Rule area only, used with placement: the sheet name, component class or group name. Omit with placement set to clear the source. A source without placement sheet, component_class or group is refused."),
     ],
     kicad_actions: &["pcbnew.InteractiveEdit.properties"],
     run: edit_zone,
@@ -86,6 +99,10 @@ fn edit_zone(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
 }
 
 pub(super) fn edit_zones(commit: &mut Commit, args: &Args, ids: Vec<Kiid>) -> Result<(), CommandError> {
+    let sourced = args.opt_text("placement_source").is_some_and(|source| !source.is_empty());
+    if sourced && !matches!(args.opt_text("placement"), Some("sheet" | "component_class" | "group")) {
+        return Err(CommandError::argument("placement_source", "give placement sheet, component_class or group with placement_source".to_string()));
+    }
     let board = commit.design().pcb();
     let layers = match args.opt_texts("layers") {
         None => None,
@@ -118,7 +135,7 @@ pub(super) fn edit_zones(commit: &mut Commit, args: &Args, ids: Vec<Kiid>) -> Re
     let net = match args.opt_text("net") {
         None => None,
         Some("") => Some(0),
-        Some(name) => Some(board.find_net_by_name(name).ok_or_else(|| CommandError::argument("net", format!("the board has no net {name:?}")))?),
+        Some(name) => Some(board.find_net_by_name(name).ok_or_else(|| super::pcb_net_query::missing_net(board, "net", name))?),
     };
     let clearance = args.opt_int("clearance").map(|value| within("clearance", value, 0, mm_to_iu(ZONE_CLEARANCE_MAX_VALUE_MM), "The clearance is from 0 to 25 mm.")).transpose()?;
     let min_width = args.opt_int("min_width").map(|value| within("min_width", value, mm_to_iu(ZONE_THICKNESS_MIN_VALUE_MM), i32::MAX, "The minimum width is at least 0.025 mm.")).transpose()?;
@@ -212,12 +229,7 @@ pub(super) fn edit_zones(commit: &mut Commit, args: &Args, ids: Vec<Kiid>) -> Re
                 zone.min_thickness = width;
             }
             if let Some(connection) = args.opt_text("pad_connection") {
-                zone.pad_connection = match connection {
-                    "full" => ZoneConnection::Full,
-                    "tht_thermal" => ZoneConnection::ThtThermal,
-                    "none" => ZoneConnection::None,
-                    _ => ZoneConnection::Thermal,
-                };
+                zone.pad_connection = zone_connection(connection);
             }
             if let Some(gap) = thermal_gap {
                 zone.thermal_gap = gap;
@@ -284,4 +296,54 @@ pub(super) fn edit_zones(commit: &mut Commit, args: &Args, ids: Vec<Kiid>) -> Re
         })?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::super::pcb_tests::{FOOTPRINT, PAD, board, call, footprint};
+
+    #[test]
+    fn the_solid_choice_on_a_zone_footprint_and_pad_saves_as_full_copper() {
+        use crate::core::DocId;
+        let pad = format!(r#"(pad "1" smd rect (at -1 0) (size 1 1) (layers "F.Cu") (net "N2") (uuid "{PAD}"))"#);
+        let mut engine = board("solid-zone", &footprint(&pad));
+        engine.apply_batch(&[call("board.add_zone", json!({
+            "net": "N2", "layer": "F.Cu",
+            "points": [[0, 0], [20000000, 0], [20000000, 20000000], [0, 20000000]]
+        }))]).unwrap();
+        let zone = engine.design().pcb().zones[0].uuid.to_string();
+        let set = |choice| [
+            call("board.set_pad_properties", json!({"selection": [PAD], "zone_connection": choice})),
+            call("board.set_footprint_properties", json!({"selection": [FOOTPRINT], "zone_connection": choice})),
+            call("board.edit_zone", json!({"selection": [zone], "pad_connection": choice})),
+        ];
+        let before = engine.design().render(DocId::Board);
+        engine.apply_batch(&set("solid")).unwrap();
+        let edited = engine.design().render(DocId::Board);
+        assert_eq!(edited.matches("(zone_connect 2)").count(), 2, "{edited}");
+        assert!(edited.contains("(connect_pads yes"), "{edited}");
+        engine.undo().unwrap();
+        assert_eq!(engine.design().render(DocId::Board), before);
+        assert!(engine.apply_batch(&set("solidish")).is_err());
+        assert_eq!(engine.design().render(DocId::Board), before);
+        engine.apply_batch(&set("full")).unwrap();
+        assert_eq!(engine.design().render(DocId::Board), edited);
+    }
+
+    #[test]
+    fn a_placement_source_that_would_be_dropped_is_refused() {
+        let zone = "(zone (layers \"F.Cu\") (uuid \"eeeeeeee-0000-4000-8000-000000000001\") (hatch edge 0.5) (connect_pads (clearance 0)) (min_thickness 0.25) \
+                    (keepout (tracks allowed) (vias allowed) (pads allowed) (copperpour allowed) (footprints allowed)) \
+                    (fill (thermal_gap 0.5) (thermal_bridge_width 0.5)) (polygon (pts (xy 0 0) (xy 10 0) (xy 10 10) (xy 0 10))))";
+        let mut engine = board("zone-source", zone);
+        let id = engine.design().pcb().zones[0].uuid.to_string();
+        for args in [json!({ "selection": [id], "placement_source": "/A/" }), json!({ "selection": [id], "placement": "none", "placement_source": "/A/" })] {
+            let error = engine.apply_batch(&[call("board.edit_zone", args)]).unwrap_err().error.to_string();
+            assert!(error.contains("'placement_source'"), "{error}");
+        }
+        engine.apply_batch(&[call("board.edit_zone", json!({ "selection": [id], "placement": "sheet", "placement_source": "/A/" }))]).unwrap();
+        assert_eq!(engine.design().pcb().zones[0].placement_source, "/A/");
+    }
 }

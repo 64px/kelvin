@@ -1,0 +1,23 @@
+{
+ "binary": "$RUN/kelvin-f05",
+ "sha256": "f05cb5ad1419f66ffa9574c2a0a5af603943d19025ef984c2b43f87792add07a",
+ "first_persisted": true,
+ "flags_before": "result[2]: \"#FLG01\",\"#FLG02\"",
+ "flags_after": "result[4]: \"#FLG01\",\"#FLG02\",\"#FLG03\",\"#FLG04\"",
+ "change_persisted": false,
+ "change_holds": [
+  "new_error"
+ ],
+ "change_differs": [
+  "pin_to_pin: 2 more\""
+ ],
+ "erc_spots": [
+  "Pins of type Power output and Power output are connected,\"#FLG01.1, #FLG03.1\",1,/,63.5,33.02",
+  "Pins of type Power output and Power output are connected,\"#FLG02.1, #FLG04.1\",2,/,63.5,45.72"
+ ],
+ "next": [
+  "render {violation: 1, view: schematic}",
+  "do {undo: \\"
+ ],
+ "change_reply": "applied: true\nautoroute:\n  board_copper:\n    tracks[2]:\n      - layer: B.Cu\n        length_mm: 24.921901\n        width_mm: 0.2\n      - layer: F.Cu\n        length_mm: 127.20854\n        width_range_mm[2]: 0.2,0.300387\n    vias: 4\n  board_opens: 0\n  failed: []\n  failed_cursor: null\n  failed_total: 0\n  length_mm: 13.7\n  next: []\n  not_tried_count: 0\n  of: 2\n  routed: 2\n  run_id: 4fd61259cadc\n  seconds: 1.5\n  status: complete\n  vias: 0\nblocked: true\nchanges:\n  added:\n    footprint: 2\n    junction: 2\n    label: 2\n    segment: 14\n    symbol: 6\n  modified:\n    zone: 1\nms:\n  engine: 1676.3\n  script: 46.6\nnext[2]{call,why}:\n  \"render {violation: 1, view: schematic}\",look at the first new violation\n  \"do {undo: \\\"undo\\\"}\",take the change back\npersisted: false\nreplayed: false\nresult:\n  applied: true\n  route:\n    of: 2\n    routed: 2\n    shove: false\n    vias: 0\n  silk:\n    left: []\n    moved: 2\n  unconnected:\n    nets: []\n    total: 0\nrevision: 16\nsave_advice: Inspect the unsaved design before saving. Do not repeat the edit.\nsaved:\n  differs[1]: \"pin_to_pin: 2 more\"\n  no: new_error\n  why: an error is new; fix what verify names and save again\nsession_changes: \"2 documents, 137 items\"\nverify:\n  drc:\n    coverage:\n      input: live\n      parity: compared\n      tracks: all\n      zones: as_filled\n    errors[2]: 0,0\n    scope: board\n    since_previous:\n      new: 1\n      resolved: 0\n      revision: 10\n    warnings[2]: 0,1\n    worse[1]:\n      - more: 1\n        rule: silk_over_copper\n        severity: warning\n        spots[1]{detail,ids,items,n,x,y}:\n          Silkscreen clipped by solder mask,\"#bc03b1\",\"C2 reference, R3.1\",1,123.6435,103.7108\n  erc:\n    coverage:\n      input: live\n    errors[2]: 0,2\n    render: \"view: schematic\"\n    scope: schematic\n    since_previous:\n      new: 2\n      r... [463 more chars]"
+}

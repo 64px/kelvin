@@ -48,6 +48,9 @@ pub(super) fn narrow(board: &Board, track: &Track, spec: &mut Spec, asymmetric: 
             continue;
         }
         let (neck, trunk) = super::super::power::split_entry(track, source.pos, width, 500_000.0)?;
+        if source.hit_test_on_layer(neck.end, 0, layer, board.design.max_error) {
+            continue;
+        }
         return Some(Edit {
             tee: None,
             pass: "small_parts",

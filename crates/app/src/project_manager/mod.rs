@@ -214,7 +214,6 @@ impl Manager {
 }
 
 pub fn launch(s: &mut State) {
-    new::load_templates(s);
     welcome::open(s);
 }
 
@@ -378,16 +377,14 @@ pub fn run(s: &mut State, action: Action) {
                 s.manager.load_recent();
                 if let Some(files) = s.manager.files.as_mut() {
                     files.refresh();
+                    s.manager.pane = Pane::Files;
+                } else {
+                    new::load_templates(s);
+                    s.manager.pane = Pane::New;
                 }
-                s.manager.pane = if s.manager.files.is_some() { Pane::Files } else { Pane::New };
             }
         }
-        Action::NewProject => {
-            new::load_templates(s);
-            s.manager.load_recent();
-            s.manager.shown = true;
-            s.manager.pane = Pane::New;
-        }
+        Action::NewProject => start(s),
         Action::CloneProject => repository::show(s),
         Action::OpenProject => s.manager.ask = Some(Ask::OpenProject),
         Action::OpenDemoProject => s.manager.ask = Some(Ask::OpenDemo),

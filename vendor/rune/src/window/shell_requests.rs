@@ -33,7 +33,6 @@ impl<S: 'static> Host<S> {
         if let Some(title) = self.rt.window_title.take_change() && let Some(w) = &self.win { w.window.set_title(title); }
         #[cfg(target_os = "macos")]
         {
-            use objc2::msg_send;
             use winit::platform::macos::WindowExtMacOS;
             // Taken only with a window to take them: a request latched before the window
             // exists applies once it does, not never.
@@ -42,9 +41,7 @@ impl<S: 'static> Host<S> {
                 if let Some(file) = self.rt.take_represented_file() && let Some(w) = &self.win && let Some(ns) = crate::platform::macos::ns_window(&w.window) {
                     match file {
                         Some(path) => unsafe { ns.setRepresentedFilename(&objc2_foundation::NSString::from_str(&path.to_string_lossy())) },
-                        // SAFETY: AppKit runs on the main thread, where the shell runs; nil
-                        // clears the represented filename, as `setRepresentedFilename:nil`.
-                        None => unsafe { let _: () = msg_send![&*ns, setRepresentedFilename: std::ptr::null_mut::<objc2::runtime::AnyObject>()]; },
+                        None => unsafe { ns.setRepresentedURL(None) },
                     }
                 }
             }

@@ -3,6 +3,7 @@ import re
 
 from ._geometry import KiROUND
 from ._structs import SwigPyObject, _int, _Struct
+from ._swig import _swig_int
 
 COLOR_REFS = (
     (0, 0, 0, 0),
@@ -165,9 +166,10 @@ class COLOR4D:
         raise NotImplementedError("wxColour is not provided")
 
     def FromCSSRGBA(self, red, green, blue, alpha=1.0):
-        self.r = max(0, min(255, int(red))) / 255.0
-        self.g = max(0, min(255, int(green))) / 255.0
-        self.b = max(0, min(255, int(blue))) / 255.0
+        red, green, blue = (_swig_int(value, "COLOR4D_FromCSSRGBA", position) for position, value in enumerate((red, green, blue), 2))
+        self.r = max(0, min(255, red)) / 255.0
+        self.g = max(0, min(255, green)) / 255.0
+        self.b = max(0, min(255, blue)) / 255.0
         self.a = max(0.0, min(1.0, float(alpha)))
         self._label = None
         return self

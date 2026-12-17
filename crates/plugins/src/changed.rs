@@ -116,5 +116,28 @@ pub(crate) fn properties(was: &Board, now: &Board) -> Vec<String> {
             tally.add("board text", text_changes(old, text, true));
         }
     }
-    tally.lines()
+    let mut lines = Vec::new();
+    let mut field = |name: &str, before: &str, after: &str| {
+        if before != after {
+            let shown = |value: &str| {
+                let mut chars = value.chars();
+                let mut text: String = chars.by_ref().take(96).collect();
+                if chars.next().is_some() {
+                    text.push('…');
+                }
+                text
+            };
+            lines.push(format!("{name}: {:?} -> {:?}", shown(before), shown(after)));
+        }
+    };
+    let (a, b) = (&was.title_block, &now.title_block);
+    field("title", &a.title, &b.title);
+    field("revision", &a.revision, &b.revision);
+    field("date", &a.date, &b.date);
+    field("company", &a.company, &b.company);
+    for (index, (before, after)) in a.comments.iter().zip(&b.comments).enumerate() {
+        field(&format!("comment {}", index + 1), before, after);
+    }
+    lines.extend(tally.lines());
+    lines
 }

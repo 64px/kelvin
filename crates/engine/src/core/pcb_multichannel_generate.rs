@@ -60,11 +60,11 @@ pub(super) const GENERATE_RULE_AREAS: CommandDef = CommandDef {
                   footprints of the source (and the items of their groups and the tracks of nets that only they use), 0.1 mm \
                   larger; a group source takes the items of the group. A source that already has a rule area is skipped unless \
                   replace_existing is set, which replaces the area. group_items puts each new area and its footprints in one \
-                  new group.",
+                  new group. Give at least one of sheets, component_classes and groups, or nothing is generated.",
     args: &[
-        ArgDef::new("sheets", ArgKind::Texts, "The sheet paths to generate areas for."),
-        ArgDef::new("component_classes", ArgKind::Texts, "The component classes to generate areas for."),
-        ArgDef::new("groups", ArgKind::Texts, "The group names to generate areas for."),
+        ArgDef::new("sheets", ArgKind::Texts, "Sheet paths exactly as board.rule_area_sources lists them; a name it does not list is refused. Omit to generate none for sheets."),
+        ArgDef::new("component_classes", ArgKind::Texts, "Component class names as board.rule_area_sources lists them. Omit to generate none for classes."),
+        ArgDef::new("groups", ArgKind::Texts, "Group names as board.rule_area_sources lists them. Omit to generate none for groups."),
         ArgDef::new("replace_existing", ArgKind::Bool, "Replace the rule area of a source that has one.").default("false"),
         ArgDef::new("group_items", ArgKind::Bool, "Group each new area with its footprints.").default("false"),
     ],
@@ -302,9 +302,15 @@ fn generate_rule_areas(commit: &mut Commit, args: &Args) -> Result<(), CommandEr
     let (sheets, classes, groups) = (chosen("sheets"), chosen("component_classes"), chosen("groups"));
     let (replace, group_items) = (args.bool("replace_existing"), args.bool("group_items"));
     let (plan, made) = with_expr(board, file, |expr| {
+        let sources = potential_sources(expr);
+        for (argument, kind, names) in [("sheets", PlacementSource::Sheetname, &sheets), ("component_classes", PlacementSource::ComponentClass, &classes), ("groups", PlacementSource::GroupPlacement, &groups)] {
+            if let Some(missing) = names.iter().find(|name| !sources.iter().any(|source| source.kind == kind && source.key == **name)) {
+                return Err(CommandError::argument(argument, format!("board.rule_area_sources lists no {missing:?}")));
+            }
+        }
         let mut plan = Plan::default();
         let mut made: Vec<String> = Vec::new();
-        for source in potential_sources(expr) {
+        for source in sources {
             let wanted = match source.kind {
                 PlacementSource::Sheetname => &sheets,
                 PlacementSource::ComponentClass => &classes,
@@ -337,8 +343,8 @@ fn generate_rule_areas(commit: &mut Commit, args: &Args) -> Result<(), CommandEr
                 plan.new_groups.push(BoardItem::Group(crate::pcb::group::Group { name: String::new(), uuid: Kiid::random(), locked: false, lib_id: None, members }));
             }
         }
-        (plan, made)
-    });
+        Ok((plan, made))
+    })?;
     apply_plan(commit, plan)?;
     commit.output(json!({ "generated": made }));
     Ok(())

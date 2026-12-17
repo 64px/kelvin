@@ -16,7 +16,7 @@ use kelvin_engine::geom::V2;
 use kelvin_engine::pcb::board::Board;
 use kelvin_engine::jobs::{RPT_SEVERITY_ERROR, RPT_SEVERITY_EXCLUSION, RPT_SEVERITY_WARNING};
 use kelvin_engine::libeval::units::EdaUnits;
-use kelvin_engine::pcb::drc::marker_list::{DrcMarkers, DrcPage};
+use kelvin_engine::pcb::drc::marker_list::{DrcMarker, DrcMarkers, DrcPage};
 use kelvin_engine::pcb::drc::provider::RunOptions;
 use kelvin_engine::pcb::drc::run::phase_count;
 use kelvin_engine::pcb::zone_fill::REFILL_PHASES;
@@ -148,6 +148,7 @@ pub struct Running {
     pub(super) started: f64,
     pub phases: u64,
     pub busy: bool,
+    of: Option<(Stamp, u64)>,
 }
 
 pub struct Checks {
@@ -162,9 +163,11 @@ pub struct Checks {
     pub test_footprints: bool,
     pub rows: Vec<Row>,
     pub more_open: bool,
-    pub detail_w: f32,
     pub done_at: f64,
     pub ran_at: Box<Option<u64>>,
+    ran_for: [Option<Stamp>; 2],
+    pub(super) followed: Option<(u32, String)>,
+    pub released: Option<String>,
     scroll_to: Option<u32>,
     pub(super) erc_drawn: Vec<Option<ScreenMarker>>,
     pub(super) deleted: Option<Box<super::edit::Deleted>>,
@@ -193,9 +196,11 @@ impl Default for Checks {
             test_footprints: false,
             rows: Vec::new(),
             more_open: false,
-            detail_w: 340.0,
             done_at: 0.0,
             ran_at: Box::new(None),
+            ran_for: [None, None],
+            followed: None,
+            released: None,
             scroll_to: None,
             erc_drawn: Vec::new(),
             deleted: None,
@@ -214,7 +219,7 @@ impl Default for Checks {
 
 impl Checks {
     pub(in crate::shell) fn cleared(&self) -> Checks {
-        Checks { severities: self.severities, pages: self.pages, refill_zones: self.refill_zones, test_footprints: self.test_footprints, detail_w: self.detail_w, next_id: self.next_id, ..Checks::default() }
+        Checks { severities: self.severities, pages: self.pages, refill_zones: self.refill_zones, test_footprints: self.test_footprints, next_id: self.next_id, ..Checks::default() }
     }
 
     fn list_ids(&mut self, checker: Checker) {
@@ -256,6 +261,10 @@ impl Checks {
         (*self.ran_at).is_some_and(|ran| ran != revision)
     }
 
+    pub fn out_of_date(&self, now: &Stamp) -> bool {
+        self.ran_for[self.shown.index()].as_ref().is_some_and(|ran| ran != now)
+    }
+
     pub fn never_ran(&self) -> bool {
         self.ran_at.is_none()
     }
@@ -284,6 +293,23 @@ impl Checks {
                 let m = &f.markers;
                 [(m.errors, m.errors_overflowed), (m.warnings, m.warnings_overflowed), (m.exclusions, false)]
             }),
+        }
+    }
+
+    pub fn page_counts(&self) -> Option<[(usize, bool); 3]> {
+        match self.shown {
+            Checker::Electrical => self.badges(),
+            Checker::Design => {
+                let finished = self.drc.as_ref()?;
+                let parity = self.page() == Section::Parity;
+                let listed = |marker: &&DrcMarker| (marker.page == DrcPage::Parity) == parity && (!parity || finished.markers.footprint_tests_run);
+                let count = |severity: i32| finished.markers.markers.iter().filter(listed).filter(|marker| marker.node.severity & severity > 0).count();
+                Some([
+                    (count(RPT_SEVERITY_ERROR), !parity && finished.markers.errors_overflowed),
+                    (count(RPT_SEVERITY_WARNING), !parity && finished.markers.warnings_overflowed),
+                    (count(RPT_SEVERITY_EXCLUSION), false),
+                ])
+            }
         }
     }
 
@@ -396,17 +422,42 @@ impl State {
 
     fn start_check(&mut self, checker: Checker, progress: Arc<ProgressReporter>, result: Receiver<Result<Outcome, String>>, phases: u64) {
         self.forget_deleted_marker();
-        self.checks.shown = checker;
+        let followed = if self.checks.shown == checker { self.followed_finding() } else { None };
+        self.show_checker(checker);
+        self.checks.followed = followed;
+        self.checks.released = None;
         self.checks.inspection = None;
         self.checks.problem = None;
-        self.checks.running = Some(Running { checker, progress, result, started: self.ui.now, phases, busy: false });
-        self.ui.selected_violation = None;
+        let of = self.engine.as_ref().map(|engine| (engine.stamp(), self.engine_nonce));
+        self.checks.running = Some(Running { checker, progress, result, started: self.ui.now, phases, busy: false, of });
         self.checks.comment = None;
         self.set_view(match checker {
             Checker::Electrical => View::Schematic,
             Checker::Design => View::Board,
         });
-        super::super::dock::open_tab(self, super::super::dock::BottomTab::Checks, super::super::dock::via_of(self));
+        super::super::dock::open_checks(self, super::super::dock::via_of(self));
+    }
+
+    fn followed_finding(&self) -> Option<(u32, String)> {
+        let id = self.ui.selected_violation?;
+        let violation = self.doc.violations.iter().find(|v| v.id == id)?;
+        Some((id, super::panel::describe(self, violation)))
+    }
+
+    fn announce_cleared(&mut self, followed: Option<(u32, String)>) {
+        let Some((id, what)) = followed else { return };
+        if self.doc.violations.iter().any(|v| v.id == id) {
+            return;
+        }
+        let sentence = format!("{what} is no longer reported.");
+        if !self.ui.checks_open {
+            self.say(super::super::feedback::Kind::Info, "Finding cleared", sentence.clone());
+        }
+        self.checks.released = Some(sentence);
+    }
+
+    pub(in crate::shell) fn checks_out_of_date(&self) -> bool {
+        self.engine.as_ref().is_some_and(|engine| self.checks.out_of_date(&engine.stamp()))
     }
 
     pub(in crate::shell) fn run_erc(&mut self) {
@@ -567,9 +618,24 @@ impl State {
         }
     }
 
+    pub(in crate::shell) fn checked_fills_merged(&mut self, before: &Stamp) {
+        let stamp = &mut self.checks.ran_for[Checker::Design.index()];
+        if stamp.as_ref() == Some(before)
+            && let Some(engine) = &self.engine {
+            *self.checks.ran_at = Some(engine.revision());
+            *stamp = Some(engine.stamp());
+        }
+    }
+
     fn finish_check(&mut self, result: Result<Outcome, String>) {
         let Some(running) = self.checks.running.take() else { return };
         let checker = running.checker;
+        let followed = self.checks.followed.take();
+        let current = self.engine.as_ref().map(|_| self.engine_nonce);
+        if running.of.as_ref().map(|(_, document)| document) != current.as_ref() {
+            self.say(super::super::feedback::Kind::Info, format!("{} result discarded", checker.short()), "The document changed while the check ran. Run it again.");
+            return;
+        }
         match result {
             Ok(Outcome::Design(finished, filled, of, revision)) => {
                 let finished_seconds = finished.seconds;
@@ -577,19 +643,21 @@ impl State {
                 let violations = finished.markers.errors + finished.markers.warnings;
                 self.checks.drc = Some(finished);
                 self.checks.done_at = self.ui.now;
-                let unchanged = self.engine.as_ref().is_none_or(|engine| engine.revision() == revision);
+                *self.checks.ran_at = (!cancelled).then_some(revision);
+                self.checks.ran_for[Checker::Design.index()] = (!cancelled).then(|| of.clone());
                 if let Some(filled) = filled {
-                    self.keep_filled_zones(filled, &of, finished_seconds);
+                    self.keep_filled_zones(filled, &of, finished_seconds, false);
                 }
-                *self.checks.ran_at = (!cancelled).then(|| if unchanged { self.engine.as_ref().map_or(revision, |engine| engine.revision()) } else { revision });
                 if !cancelled {
                     crate::receipt::check_finished(self, (finished_seconds * 1000.0).round() as u64, violations);
                 }
             }
             Ok(Outcome::Electrical(finished, drawn)) => {
+                let cancelled = finished.cancelled;
                 self.checks.erc = Some(finished);
                 self.checks.erc_drawn = drawn;
                 self.checks.done_at = self.ui.now;
+                self.checks.ran_for[Checker::Electrical.index()] = running.of.map(|(stamp, _)| stamp).filter(|_| !cancelled);
             }
             Ok(Outcome::Failed(failure)) => {
                 self.checks.problem = Some(Problem { checker, text: failure.text, rules: failure.rules });
@@ -597,8 +665,12 @@ impl State {
                     Checker::Design => {
                         self.checks.drc = None;
                         *self.checks.ran_at = None;
+                        self.checks.ran_for[Checker::Design.index()] = None;
                     }
-                    Checker::Electrical => self.checks.erc = None,
+                    Checker::Electrical => {
+                        self.checks.erc = None;
+                        self.checks.ran_for[Checker::Electrical.index()] = None;
+                    }
                 }
                 self.show_markers();
                 return;
@@ -609,7 +681,11 @@ impl State {
             }
         };
         self.checks.comment = None;
+        let cancelled = self.checks.finished().is_some_and(|(_, cancelled)| cancelled);
         self.show_markers();
+        if !cancelled {
+            self.announce_cleared(followed);
+        }
     }
 
     pub(in crate::shell) fn forget_missing(&mut self) {
@@ -687,6 +763,7 @@ impl State {
         if self.checks.shown != checker {
             self.forget_deleted_marker();
             self.checks.shown = checker;
+            self.checks.released = None;
             self.checks.inspection = None;
             self.ui.selected_violation = None;
             self.sync_checks();
@@ -741,24 +818,29 @@ impl State {
     }
 
     pub fn travel_to_violation(&mut self, id: u32) {
-        self.travel_to_violation_scrolling(id, true);
+        self.locate_violation(id, true, false);
+    }
+
+    pub(in crate::shell) fn zoom_to_violation(&mut self, id: u32) {
+        self.locate_violation(id, true, true);
     }
 
     pub(in crate::shell) fn click_violation(&mut self, id: u32) {
         let electrical = self.checks.shown == Checker::Electrical;
         if electrical && !self.ui.eeschema.erc_crossprobe {
             self.checks.inspection = None;
+            self.checks.released = None;
             self.ui.selected_violation = Some(id);
             return;
         }
         let scroll = !electrical || self.ui.eeschema.erc_scroll_on_crossprobe;
-        self.travel_to_violation_scrolling(id, scroll);
+        self.locate_violation(id, scroll, false);
     }
 
-    fn travel_to_violation_scrolling(&mut self, id: u32, scroll: bool) {
+    fn locate_violation(&mut self, id: u32, scroll: bool, zoom: bool) {
         self.checks.inspection = None;
+        self.checks.released = None;
         self.ui.selected_violation = Some(id);
-        self.ui.checks_open = true;
         let Some(v) = self.doc.violations.iter().find(|v| v.id == id).cloned() else { return };
         let section = self.checks.sections().into_iter().find(|(_, ids)| ids.contains(&id)).map(|(section, _)| section);
         if let Some(section) = section.filter(|&section| section != self.checks.page()) {
@@ -776,19 +858,27 @@ impl State {
                 MARKER_REACH_NM
             }
         };
+        super::super::dock::open_checks(self, super::super::dock::via_of(self));
         self.set_selection(v.ids.iter().copied().collect());
         if !scroll {
             return;
         }
-        match self.selection_bounds() {
-            Some((lo, hi)) => self.go_to(lo, hi, !self.ui.by_key),
-            None => {
-                let reach = V2::new(reach_nm, reach_nm);
-                let at = if matches!(v.place, Place::Board { .. }) { crate::shell::tools::board::mirror(self, v.at) } else { v.at };
-                self.go_to(at - reach, at + reach, !self.ui.by_key);
-            }
-        }
         let at = if matches!(v.place, Place::Board { .. }) { crate::shell::tools::board::mirror(self, v.at) } else { v.at };
+        if zoom {
+            match self.selection_bounds() {
+                Some((lo, hi)) => self.go_to(lo, hi, !self.ui.by_key),
+                None => {
+                    let reach = V2::new(reach_nm, reach_nm);
+                    self.go_to(at - reach, at + reach, !self.ui.by_key);
+                }
+            }
+        } else {
+            self.reveal_finding([f64::from(at.x), f64::from(at.y)]);
+        }
+        if self.ui.by_key {
+            self.ui.ring = None;
+            return;
+        }
         let canvas = &self.canvases[self.ui.view.canvas()];
         let (centre, scale) = canvas.destination();
         let vp = canvas.viewport();

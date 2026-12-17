@@ -180,7 +180,7 @@ pub fn full_prompt(job: &Job, spec: &ArmSpec) -> String {
         if job.family == Family::App {
             return format!("{}\n\n{CLOSING}", job.prompt.trim());
         }
-        return format!("{}\n\n{}\n\n{CLOSING}", job.prompt.trim(), spec.note);
+        return format!("{}\n\n{} Work only in this trial. Stop only your own child processes by individual PID, never by name.\n\n{CLOSING}", job.prompt.trim(), spec.note);
     }
     match (spec.name, job.prompt.split_once("shell command). ")) {
         ("kicad-bare", Some((_, task))) => format!("{}\n\n{task}", spec.note),

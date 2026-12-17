@@ -34,7 +34,7 @@ const DRILL_JOB: JobSpec = JobSpec {
     name: "pcb.drill",
     args: &DRILL_ARGS,
     output: "Output folder",
-    output_note: "Absolute, or relative to the board file. Created when it does not exist.",
+    output_note: "Absolute, or relative to the board file. Created when it does not exist. Files with the same names are replaced.",
     default_output: super::plot_board::output_directory,
     notice,
     run: Runner::Worker(run_drill),
@@ -47,7 +47,7 @@ const DRILL_JOB: JobSpec = JobSpec {
     preview: drill_preview,
     suffix: |_| None,
     asks_before_replacing: None,
-    extras: None,
+    extras: Some(&super::plot_board::CHECKS_ONLY),
 };
 
 const DRILL: ExportSpec = ExportSpec {
@@ -99,7 +99,7 @@ const POS_JOB: JobSpec = JobSpec {
     name: "pcb.position",
     args: &POS_ARGS,
     output: "Output folder",
-    output_note: "Absolute, or relative to the board file. Created when it does not exist.",
+    output_note: "Absolute, or relative to the board file. Created when it does not exist. Files with the same names are replaced.",
     default_output: output_directory,
     notice,
     run: Runner::Worker(run_position),
@@ -112,7 +112,7 @@ const POS_JOB: JobSpec = JobSpec {
     preview: position_preview,
     suffix: |_| None,
     asks_before_replacing: None,
-    extras: None,
+    extras: Some(&super::plot_board::CHECKS_ONLY),
 };
 
 const POSITION: ExportSpec = ExportSpec {

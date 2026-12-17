@@ -4,6 +4,7 @@ from . import _constants as C
 from ._arc import calc_arc_center, vector_angle_degrees
 from ._geometry import EDA_ANGLE, VECTOR2I, KiROUND
 from ._shape_base import rotate_point
+from ._swig import _swig_int
 
 FILL_NO_FILL = 1
 FILL_FILLED_SHAPE = 2
@@ -662,12 +663,15 @@ class EDA_SHAPE_SET:
 
         if not isinstance(aBuffer, SHAPE_POLY_SET):
             raise TypeError("in method 'EDA_SHAPE_TransformShapeToPolygon', argument 2 of type 'SHAPE_POLY_SET &'")
+        aClearance = _swig_int(aClearance, "EDA_SHAPE_TransformShapeToPolygon", 3)
+        aError = _swig_int(aError, "EDA_SHAPE_TransformShapeToPolygon", 4)
+        aErrorLoc = _swig_int(aErrorLoc, "EDA_SHAPE_TransformShapeToPolygon", 5, "ERROR_LOC")
         answer = self._item_query(
             "shape.polygon",
             "TransformShapeToPolygon",
-            clearance=int(aClearance),
-            error=int(aError),
-            error_loc=int(aErrorLoc),
+            clearance=aClearance,
+            error=aError,
+            error_loc=aErrorLoc,
             ignore_line_width=bool(ignoreLineWidth),
             include_fill=bool(includeFill),
             proxy=bool(self._slots()["proxy"]),

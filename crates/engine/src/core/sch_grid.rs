@@ -49,7 +49,7 @@ pub(super) const GRID_SNAP: QueryDef = QueryDef {
         ArgDef::new("grid_wires", ArgKind::Length, "The size of the grid of wires in nanometres; by default 50 mils."),
         ArgDef::new("grid_text", ArgKind::Length, "The size of the grid of text in nanometres; by default 10 mils."),
         ArgDef::new("grid_graphics", ArgKind::Length, "The size of the grid of graphics in nanometres; by default the current grid."),
-        ArgDef::new("skip", ArgKind::Ids, "Items that the cursor moves: their anchors are skipped, and the grid is the largest grid of these items, as for KiCad's selection grid."),
+        ArgDef::new("skip", ArgKind::Ids, "Uuids of items whose anchors snap ignores; the largest of their grids replaces grid. Omitted: nothing is skipped."),
     ],
     run: grid_snap,
 };

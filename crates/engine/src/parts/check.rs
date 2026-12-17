@@ -9,6 +9,9 @@ use crate::libeval::units::EdaUnits;
 use crate::pcb::footprint::Footprint;
 use crate::pcb::footprint_editor::EditorDesignSettings;
 use crate::pcb::footprint_editor::checker::run_checks;
+use crate::pcb::layer::RESCUE;
+use crate::pcb::lexer::{PcbError, Tok};
+use crate::pcb::parser::Parser;
 use crate::sch::connectivity::items::expand_stacked_pin_notation;
 use crate::sch::format::mils_to_iu;
 use crate::sch::lib_symbol::{LibItem, LibSymbol, str_num_cmp};
@@ -49,6 +52,28 @@ pub fn pin_numbers(symbol: &LibSymbol) -> BTreeSet<String> {
 
 pub fn symbol_messages(symbol: &LibSymbol) -> Vec<String> {
     check_lib_symbol(symbol, mils_to_iu(50.0), EdaUnits::Mils).iter().map(|message| plain(message)).collect()
+}
+
+pub fn read_library_footprint(text: &str) -> Result<Footprint, PcbError> {
+    let mut parser = Parser::new(text);
+    let footprint = crate::pcb::read_footprint(&mut parser)?;
+    if !parser.undefined_layers.is_empty() {
+        let choices: Vec<_> = parser.layer_indices.keys().map(String::as_str).collect();
+        let layers = parser.undefined_layers.iter().take(8).map(|name| {
+            match crate::core::args::nearest_name(name, &choices) {
+                Some(near) => format!("{name:?} (check {near:?})"),
+                None => format!("{name:?}"),
+            }
+        }).collect::<Vec<_>>();
+        return Err(parser.lx.error(format!("undefined footprint layers: {}", layers.join(", "))));
+    }
+    if let Some(pad) = footprint.pads.iter().find(|pad| pad.padstack.layer_set.contains(RESCUE)) {
+        return Err(parser.lx.error(format!("pad {:?} has an undefined layer in its layers list", pad.number)));
+    }
+    if parser.next()? != Tok::Eof {
+        return Err(parser.lx.error("expected a single footprint in a .kicad_mod file"));
+    }
+    Ok(footprint)
 }
 
 pub fn footprint_messages(footprint: &Footprint) -> Vec<String> {

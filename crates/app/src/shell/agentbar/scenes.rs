@@ -9,7 +9,7 @@ use super::super::{State, View};
 use super::agents::{Agent, Launch, Like, passed_env};
 use super::run::Process;
 use super::store::{Outcome, Turn};
-use super::{Home, Running, toggle};
+use super::{Home, Menu, Running, toggle};
 
 fn agent(like: Like, name: &str) -> Agent {
     let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
@@ -94,6 +94,31 @@ fn move_u2(s: &mut State) -> Option<(Vec<Call>, Vec<Call>)> {
     Some((vec![Call { command: "item.move".into(), args: json!({ "ids": [moved], "dx": 3_000_000 }) }], vec![Call { command: "item.move".into(), args: json!({ "ids": ["U2"], "dx": 3 }) }]))
 }
 
+fn dnp_u1(s: &State) -> Option<(Call, Call)> {
+    let id = part(s, "U1")?;
+    Some((Call { command: "board.set_footprint_properties".into(), args: json!({ "selection": [id], "dnp": true }) }, Call { command: "board.set_footprint_properties".into(), args: json!({ "selection": ["U1"], "dnp": true }) }))
+}
+
+pub fn ghost_fields(s: &mut State) {
+    let Some((call, asked)) = dnp_u1(s) else {
+        eprintln!("kelvin: scene set-up agentbar-ghost-fields: no part U1");
+        return;
+    };
+    proposed(s, vec![call], vec![asked]);
+    tick_until(s, |s| s.agents.ghost.is_some());
+    s.agent_bar.menu = Some(Menu::Edits);
+}
+
+pub fn ghost_edits(s: &mut State) {
+    let (Some((moved, moved_asked)), Some((call, asked))) = (move_u2(s), dnp_u1(s)) else {
+        eprintln!("kelvin: scene set-up agentbar-ghost-edits: no part U1 or U2");
+        return;
+    };
+    proposed(s, moved.into_iter().chain([call]).collect(), moved_asked.into_iter().chain([asked]).collect());
+    tick_until(s, |s| s.agents.ghost.is_some());
+    s.agent_bar.menu = Some(Menu::Edits);
+}
+
 pub fn ghost(s: &mut State) {
     let Some((calls, asked)) = move_u2(s) else {
         eprintln!("kelvin: scene set-up agentbar-ghost: no part U2 to move");
@@ -102,13 +127,13 @@ pub fn ghost(s: &mut State) {
     proposed(s, calls, asked);
 }
 
-pub fn waiting(s: &mut State) {
+fn working_run(s: &mut State) -> bool {
     s.set_view(View::Board);
     opened(s, vec![agent(Like::Claude, "Claude"), agent(Like::Codex, "Codex")]);
     let waiter = if cfg!(windows) { Launch { program: "powershell".into(), args: vec!["-NoProfile".into(), "-Command".into(), "Start-Sleep 600".into()], env: passed_env(Like::Claude, std::env::vars()), stdin: String::new(), files: Vec::new() } } else { Launch { program: "sleep".into(), args: vec!["600".into()], env: passed_env(Like::Claude, std::env::vars()), stdin: String::new(), files: Vec::new() } };
     let Ok(process) = Process::start(&waiter, &std::env::temp_dir(), None) else {
         eprintln!("kelvin: scene set-up agentbar-waiting: the waiter process did not start");
-        return;
+        return false;
     };
     s.agent_bar.conversation.turns = vec![
         turn(
@@ -120,11 +145,50 @@ pub fn waiting(s: &mut State) {
         turn("Move U2 3 mm right so its capacitor fits", &["summary", "find  kind part, ref U2", "edit  item.move U2"], "", Outcome::Running),
     ];
     s.agent_bar.running = Some(Running { process, run: "scene".into(), started: s.ui.now, sessions: vec![1], reader_done: false });
+    true
+}
+
+pub fn working(s: &mut State) {
+    if working_run(s) {
+        s.agents.sessions.push((1, "Claude".into(), 0.0));
+        s.agent_status("Looking at the board".into());
+    }
+}
+
+pub fn waiting(s: &mut State) {
+    if !working_run(s) {
+        return;
+    }
     let Some((calls, asked)) = move_u2(s) else {
         eprintln!("kelvin: scene set-up agentbar-waiting: no part U2 to move");
         return;
     };
     proposed(s, calls, asked);
+}
+
+pub fn details(s: &mut State) {
+    waiting(s);
+    s.agent_bar.menu = Some(Menu::Edits);
+}
+
+pub fn provider_menu(s: &mut State) {
+    bar(s);
+    s.agent_bar.menu = Some(Menu::Provider);
+}
+
+pub fn mode_menu(s: &mut State) {
+    bar(s);
+    s.agent_bar.menu = Some(Menu::Mode);
+}
+
+pub fn mode_menu_read_only(s: &mut State) {
+    mode_menu(s);
+    s.agent_bar.level = kelvin_ax::access::Level::Read;
+}
+
+pub fn history(s: &mut State) {
+    bar(s);
+    s.agent_bar.menu = Some(Menu::History);
 }
 
 fn settle_board_check(s: &mut State) {
@@ -272,4 +336,5 @@ pub fn stale_before_the_ghost(s: &mut State) {
     s.agents.ghost_job = None;
     tick_until(s, |s| s.agents.ghost.is_some());
     settle_board_check(s);
+    s.agent_bar.menu = Some(Menu::Edits);
 }

@@ -1,0 +1,4 @@
+board.origin	What point does my drill output measure from?
+item.bounding_box	How much space do my selected components occupy including their labels?
+pad.polygon	Give me the vertices around these lands on the rear copper layer
+text.extents	How much space will my rotated lettering occupy?

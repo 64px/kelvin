@@ -76,6 +76,9 @@ pub fn split_view(s: &mut State) {
     net_navigator::toggle(s);
     s.run_erc();
     s.wait_for_check();
+    if let Some(finished) = &mut s.checks.erc {
+        finished.seconds = 0.0;
+    }
     dock::set_open(s, dock::Side::Bottom, false, dock::Via::Key);
     probe_u3(s);
 }

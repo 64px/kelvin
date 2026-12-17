@@ -114,9 +114,9 @@ pub(in super::super) const ITEM_ROTATE: CommandDef = CommandDef {
                   screen. Without a center, one item turns about its position (a rectangle or a polygon about its \
                   center); several items or a group need a center.",
     args: &[
-        ArgDef::new("ids", ArgKind::Ids, "The children to rotate.").required(),
-        ArgDef::new("angle", ArgKind::Number, "The angle in degrees.").default("90"),
-        ArgDef::new("center", ArgKind::Point, "The center of the rotation, [x, y] in nanometres."),
+        ArgDef::new("ids", ArgKind::Ids, "The ids of the children of one footprint document to rotate.").required(),
+        ArgDef::new("angle", ArgKind::Number, "The angle in degrees, counterclockwise on screen; negative turns clockwise.").default("90"),
+        ArgDef::new("center", ArgKind::Point, "The center of the rotation, [x, y] in nanometres. Omit only for one item that is not a group or zone: it turns about its position (a rectangle or polygon about its center)."),
     ],
     kicad_actions: &["pcbnew.InteractiveEdit.rotateCcw", "pcbnew.InteractiveEdit.rotateCw"],
     run: item_rotate,
@@ -131,7 +131,7 @@ pub(in super::super) const ITEM_FLIP: CommandDef = CommandDef {
     args: &[
         ArgDef::new("ids", ArgKind::Ids, "The children to flip.").required(),
         ArgDef::new("direction", ArgKind::Text, "left_right mirrors x, top_bottom mirrors y.").default("\"left_right\"").values(DIRECTIONS),
-        ArgDef::new("center", ArgKind::Point, "The point that stays, [x, y] in nanometres."),
+        ArgDef::new("center", ArgKind::Point, "The point that stays, [x, y] in nanometres. Omit only for one item that is not a group or zone: it flips about its own position."),
     ],
     kicad_actions: &["pcbnew.InteractiveEdit.flip"],
     run: item_flip,
@@ -147,7 +147,7 @@ pub(in super::super) const ITEM_MIRROR: CommandDef = CommandDef {
     args: &[
         ArgDef::new("ids", ArgKind::Ids, "The children to mirror.").required(),
         ArgDef::new("flip", ArgKind::Text, "left_right mirrors x, top_bottom mirrors y.").required().values(DIRECTIONS),
-        ArgDef::new("center", ArgKind::Point, "A point on the mirror axis, [x, y] in nanometres."),
+        ArgDef::new("center", ArgKind::Point, "A point on the mirror axis, [x, y] in nanometres. Omit only for one item that is not a group or zone: it mirrors about its own position."),
     ],
     kicad_actions: &["pcbnew.InteractiveEdit.mirrorHoriontally", "pcbnew.InteractiveEdit.mirrorVertically"],
     run: item_mirror,

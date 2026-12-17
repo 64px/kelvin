@@ -314,7 +314,6 @@ crates/engine/src/sim/model.rs::SIM_REFERENCE_FIELD	no caller outside test code 
 crates/engine/src/sim/model.rs::create_with_base	unwired KiCad port: sim_lib_mgr.cpp:189
 crates/engine/src/sim/simulator/mod.rs::LOG_FREQUENCY	no caller outside test code today; kept (the checks lane removes no code)
 crates/engine/src/sim/simulator/mod.rs::X_AXIS_MASK	no caller outside test code today; kept (the checks lane removes no code)
-crates/engine/src/sim/simulator/ngspice.rs::get_complex_vector	no caller outside test code today; kept (the checks lane removes no code)
 crates/engine/src/specctra/mod.rs::export_session	no caller outside test code today; kept (the checks lane removes no code)
 crates/engine/src/text_eval/mod.rs::error_summary	no caller outside test code today; kept (the checks lane removes no code)
 crates/engine/src/text_eval/mod.rs::has_variable_callback	no caller outside test code today; kept (the checks lane removes no code)

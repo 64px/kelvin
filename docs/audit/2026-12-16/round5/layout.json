@@ -1,0 +1,37 @@
+{
+  "sha256": "bc642dab7a121122d452c44abf356a0e1056957b2176fee27da1cb1ff204ad23",
+  "cases": [
+    {
+      "task": "06",
+      "parts": 15,
+      "assigned_nets": 9,
+      "separate_fields_bytes": 6486,
+      "layout_bytes": 5907,
+      "checks_equal": true
+    },
+    {
+      "task": "13",
+      "parts": 22,
+      "assigned_nets": 22,
+      "separate_fields_bytes": 7025,
+      "layout_bytes": 6708,
+      "checks_equal": true
+    },
+    {
+      "task": "15",
+      "parts": 9,
+      "assigned_nets": 7,
+      "separate_fields_bytes": 6342,
+      "layout_bytes": 5297,
+      "checks_equal": true
+    },
+    {
+      "task": "20",
+      "parts": 16,
+      "assigned_nets": 13,
+      "separate_fields_bytes": 6733,
+      "layout_bytes": 4881,
+      "checks_equal": true
+    }
+  ]
+}

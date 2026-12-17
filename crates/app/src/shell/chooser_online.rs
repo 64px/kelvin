@@ -66,14 +66,6 @@ impl Online {
             Some(_) => 1,
         }
     }
-
-    pub fn list_rows_taken(&self) -> usize {
-        match self.stage() {
-            None => 0,
-            Some(Stage::Imported(_) | Stage::Failed(..)) => 3,
-            Some(_) => self.rows() + usize::from(self.rows() > 1),
-        }
-    }
 }
 
 pub fn action(chooser: &Chooser) -> Option<(&'static str, bool)> {

@@ -67,6 +67,56 @@ pub enum Severity {
     Advisory,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Basis {
+    Observation,
+    Inference,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cause {
+    RailWithOnePad,
+    OneVoltageTwoNames,
+    ThinPowerTrack,
+    NoCapacitor,
+    FarCapacitor,
+    CrystalLoop,
+    NoLoadCapacitor,
+    SkewOverLimit,
+    SkewWithoutLimit,
+    SolidLead,
+    OneSidedPour,
+}
+
+impl Cause {
+    fn described(self) -> (&'static str, Basis, Severity) {
+        use Basis::{Inference, Observation};
+        use Severity::{Advisory, Warning};
+        match self {
+            Cause::RailWithOnePad => ("power.one_pad", Observation, Advisory),
+            Cause::OneVoltageTwoNames => ("power.two_names", Inference, Advisory),
+            Cause::ThinPowerTrack => ("power.thin_track", Inference, Advisory),
+            Cause::NoCapacitor => ("decoupling.missing", Observation, Warning),
+            Cause::FarCapacitor => ("decoupling.far", Observation, Warning),
+            Cause::CrystalLoop => ("crystal.loop", Inference, Advisory),
+            Cause::NoLoadCapacitor => ("crystal.no_load_capacitor", Inference, Advisory),
+            Cause::SkewOverLimit => ("pairs.over_limit", Inference, Warning),
+            Cause::SkewWithoutLimit => ("pairs.no_limit", Inference, Advisory),
+            Cause::SolidLead => ("thermal.solid_lead", Observation, Warning),
+            Cause::OneSidedPour => ("thermal.one_sided", Inference, Advisory),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct CauseRow {
+    pub cause: &'static str,
+    pub basis: Basis,
+    pub severity: Severity,
+    pub findings: Vec<usize>,
+}
+
 #[derive(Debug, Clone, Copy, Serialize)]
 pub struct Evidence {
     pub measured: f64,
@@ -93,6 +143,8 @@ pub struct Finding {
     pub parts: Vec<String>,
     #[serde(skip)]
     pub label: String,
+    #[serde(skip)]
+    pub cause: Cause,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -120,6 +172,8 @@ pub struct Review {
     pub advisories: usize,
     pub checks: Vec<CheckRow>,
     pub rubric: Vec<RubricRow>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub causes: Vec<CauseRow>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_from: Option<usize>,
     pub findings: Vec<Finding>,
@@ -134,7 +188,7 @@ pub struct Review {
 }
 
 struct Raw {
-    severity: Severity,
+    cause: Cause,
     at: V2,
     refs: Vec<String>,
     nets: Vec<String>,
@@ -146,8 +200,8 @@ struct Raw {
 }
 
 impl Raw {
-    fn new(severity: Severity, at: V2, refs: Vec<String>, nets: Vec<String>, label: String, what: String, fix: String) -> Raw {
-        Raw { severity, at, refs, nets, label, what, fix, evidence: None, size: 0.0 }
+    fn new(cause: Cause, at: V2, refs: Vec<String>, nets: Vec<String>, label: String, what: String, fix: String) -> Raw {
+        Raw { cause, at, refs, nets, label, what, fix, evidence: None, size: 0.0 }
     }
 
     fn sized(mut self, size: f64) -> Raw {
@@ -200,11 +254,11 @@ pub fn review(engine: &Engine, names: &Names, args: &ReviewArgs) -> Result<Revie
             _ => layout::thermal(board),
         };
         let mut found = pass.found;
-        found.sort_by(|a, b| a.severity.cmp(&b.severity).then(b.size.total_cmp(&a.size)).then(a.label.cmp(&b.label)));
+        found.sort_by(|a, b| a.cause.described().2.cmp(&b.cause.described().2).then(b.size.total_cmp(&a.size)).then(a.label.cmp(&b.label)));
         for raw in found {
             let id = finding_id(check, &raw.refs, raw.at);
             let parts = raw.refs.clone();
-            all.push(Finding { id, n: 0, check, severity: raw.severity, refs: raw.refs, nets: raw.nets, at_mm: [mm(raw.at.x.into()), mm(raw.at.y.into())], what: raw.what, evidence: raw.evidence, fix: raw.fix, at: raw.at, parts, label: raw.label });
+            all.push(Finding { id, n: 0, check, severity: raw.cause.described().2, refs: raw.refs, nets: raw.nets, at_mm: [mm(raw.at.x.into()), mm(raw.at.y.into())], what: raw.what, evidence: raw.evidence, fix: raw.fix, at: raw.at, parts, label: raw.label, cause: raw.cause });
         }
         rows.push(CheckRow { check, looked_at: pass.looked_at, found: 0, shown: 0, rule, not_judged: pass.not_judged });
     }
@@ -247,6 +301,7 @@ pub fn review(engine: &Engine, names: &Names, args: &ReviewArgs) -> Result<Revie
         row.shown = findings.iter().chain(&advisory).filter(|finding| finding.check == row.check).count();
     }
     let rubric_rows = rubric::rubric(&rows);
+    let causes = if args.from.is_none() { causes_of(&all) } else { Vec::new() };
     let mut next: Vec<Hint> = Vec::new();
     if let Some(first) = findings.first() {
         next.push(Hint::new("render", "the first finding").arg("finding", first.id.as_str()));
@@ -260,15 +315,30 @@ pub fn review(engine: &Engine, names: &Names, args: &ReviewArgs) -> Result<Revie
             more = more.arg("box", serde_json::json!(area));
         }
         next.push(more);
-    } else if findings.len() + advisory.len() < all.len() {
+    } else if args.from.is_none() && findings.len() + advisory.len() < all.len() {
         let mut every = Hint::new("check", "every finding of each check").arg("review", true);
         if let Some(checks) = &args.checks {
             every = every.arg("checks", serde_json::json!(checks));
         }
+        if let Some(area) = &args.area {
+            every = every.arg("box", serde_json::json!(area));
+        }
         next.push(every.arg("per_rule", rows.iter().map(|row| row.found).max().unwrap_or(0)));
     }
     let pinned = if args.pin == Some(true) { Some(pins::pin(engine, names, &findings)?) } else { None };
-    Ok(Review { warnings, advisories, checks: rows, rubric: rubric_rows, next_from, findings, advisory, rails: rail_rows, pinned, all, next })
+    Ok(Review { warnings, advisories, checks: rows, rubric: rubric_rows, causes, next_from, findings, advisory, rails: rail_rows, pinned, all, next })
+}
+
+fn causes_of(all: &[Finding]) -> Vec<CauseRow> {
+    let mut rows: Vec<CauseRow> = Vec::new();
+    for finding in all {
+        let (cause, basis, severity) = finding.cause.described();
+        match rows.iter_mut().find(|row| row.cause == cause) {
+            Some(row) => row.findings.push(finding.n),
+            None => rows.push(CauseRow { cause, basis, severity, findings: vec![finding.n] }),
+        }
+    }
+    rows
 }
 
 const FINDINGS_PAGE_BYTES: usize = 1536;

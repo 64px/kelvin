@@ -51,7 +51,7 @@ pub(super) const SWAP_GATE_NETS: CommandDef = CommandDef {
                   in board.swap_pad_nets.",
     args: &[
         ArgDef::new("ids", ArgKind::Ids, "Pads of one footprint, in the order of the gates' cycle.").required(),
-        ArgDef::new("unit", ArgKind::Text, "The name of the gate to swap with, when the pads are of one gate."),
+        ArgDef::new("unit", ArgKind::Text, "The name of the gate (unit) to swap with, such as \"B\"; needed when all the pads are of one gate, ignored when they span two or more. Omit in that case."),
         ArgDef::new("connected_pads", ArgKind::Text, CONNECTED_PADS_DOC).values(&["ask", "ignore", "swap"]).default("\"ask\""),
     ],
     kicad_actions: &["pcbnew.InteractiveEdit.swapGateNets"],

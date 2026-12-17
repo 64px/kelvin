@@ -47,6 +47,7 @@ pub struct SavedPicture {
 pub(crate) struct SaveSpec {
     pub rel: String,
     pub full: PathBuf,
+    pub overwrite: bool,
 }
 
 pub(crate) enum MarkKind {
@@ -128,16 +129,25 @@ pub(crate) fn marks_bbox(marks: &[MarkDraw]) -> Option<Box2I> {
     bbox
 }
 
-pub(crate) fn resolve_save(engine: &Engine, rel: &str) -> Result<SaveSpec, AxError> {
+fn taken(rel: &str) -> AxError {
+    AxError::argument("save", format!("{rel} exists and is not replaced"), "pass {\"overwrite\":true} to replace it, or save under another name")
+}
+
+pub(crate) fn resolve_save(engine: &Engine, rel: &str, overwrite: bool) -> Result<SaveSpec, AxError> {
     let bad = |cause: String| AxError::argument("save", cause, "pictures are saved inside the project folder, such as \"review/f1.png\"");
     if !Path::new(rel).extension().is_some_and(|extension| extension.eq_ignore_ascii_case("png")) {
         return Err(bad(format!("{rel} does not end in .png")));
     }
     let full = kelvin_plugins::inside(engine, "render", rel).map_err(|failure| bad(format!("pictures are saved inside the project folder: {}", failure.cause)))?;
-    if full.is_file() && !std::fs::read(&full).is_ok_and(|bytes| bytes.starts_with(b"\x89PNG\r\n\x1a\n")) {
-        return Err(AxError::argument("save", format!("{rel} exists and is not a PNG picture"), "choose another name"));
+    if full.is_file() {
+        if !std::fs::read(&full).is_ok_and(|bytes| bytes.starts_with(b"\x89PNG\r\n\x1a\n")) {
+            return Err(AxError::argument("save", format!("{rel} exists and is not a PNG picture"), "choose another name"));
+        }
+        if !overwrite {
+            return Err(taken(rel));
+        }
     }
-    Ok(SaveSpec { rel: rel.to_owned(), full })
+    Ok(SaveSpec { rel: rel.to_owned(), full, overwrite })
 }
 
 fn write_save(spec: &SaveSpec, bytes: &[u8], pixels: (u32, u32), frame_mm: [f64; 4]) -> Result<SavedPicture, AxError> {
@@ -145,7 +155,15 @@ fn write_save(spec: &SaveSpec, bytes: &[u8], pixels: (u32, u32), frame_mm: [f64;
     if let Some(parent) = spec.full.parent() {
         std::fs::create_dir_all(parent).map_err(failed)?;
     }
-    kelvin_engine::atomic_file::write(&spec.full, bytes).map_err(failed)?;
+    if !spec.overwrite {
+        std::fs::File::create_new(&spec.full).map_err(|error| if error.kind() == std::io::ErrorKind::AlreadyExists { taken(&spec.rel) } else { failed(error) })?;
+    }
+    if let Err(error) = kelvin_engine::atomic_file::write(&spec.full, bytes) {
+        if !spec.overwrite {
+            std::fs::remove_file(&spec.full).map_err(failed)?;
+        }
+        return Err(failed(error));
+    }
     Ok(SavedPicture { path: spec.rel.clone(), bytes: bytes.len() as u64, px: [pixels.0, pixels.1], box_mm: frame_mm })
 }
 

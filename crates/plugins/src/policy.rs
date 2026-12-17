@@ -1,4 +1,4 @@
-use std::path::{Component, Path};
+use std::path::{Component, Path, PathBuf};
 
 use kelvin_engine::core::{ArgDef, COMMANDS, Diff, Effect, Engine, FileArg, PROJECT_OPS, QUERIES, ReadScope, VCS_COMMANDS, VCS_QUERIES};
 use serde::{Deserialize, Serialize};
@@ -245,42 +245,11 @@ pub fn file_arguments<'a>(command: &str, args: &'a Value) -> Vec<(&'static str, 
     op.args.iter().filter(|def| def.file.is_some()).filter_map(|def| given(args, def).map(|value| (def.name, value))).collect()
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RefusalKind {
-    Simulator,
-    Git,
-    Download,
-    File,
-}
-
-pub fn refusal_kind(effects: &[Effect], args: &[ArgDef]) -> Option<RefusalKind> {
-    if effects.contains(&Effect::RunsSimulator) {
-        return Some(RefusalKind::Simulator);
-    }
-    if effects.contains(&Effect::RunsGit) {
-        return Some(RefusalKind::Git);
-    }
-    if effects.contains(&Effect::DownloadsPart) {
-        return Some(RefusalKind::Download);
-    }
-    if args.iter().any(|def| matches!(def.file, Some(FileArg::Path | FileArg::TextPath))) {
-        return Some(RefusalKind::File);
-    }
-    None
-}
-
-pub fn refusal(effects: &[Effect], args: &[ArgDef]) -> Option<&'static str> {
-    match refusal_kind(effects, args) {
-        None => None,
-        Some(RefusalKind::Simulator) => Some("it starts the simulator, a separate program"),
-        Some(RefusalKind::Git) => Some("it runs Git on the project folder"),
-        Some(RefusalKind::Download) => Some("it downloads a part from the network; use kelvin.parts.import"),
-        Some(RefusalKind::File) => Some("it reads or writes a file, and scripts have no file system"),
-    }
-}
+pub use kelvin_engine::ax::script_refusal as refusal;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Route {
+    Interactive,
     Script,
     Step { needs: Level },
     Project,
@@ -290,8 +259,17 @@ pub fn route_of(command: &str) -> Route {
     if PROJECT_OPS.iter().any(|def| def.name == command) {
         return Route::Project;
     }
+    if kelvin_engine::core::find_route_step(command).is_some() {
+        return Route::Interactive;
+    }
     match operation(command) {
-        Some(op) if refusal_kind(op.effects, op.args).is_some() => Route::Step { needs: level_for(&op, &Value::Null) },
+        Some(op) if kelvin_engine::ax::needs_plan(op.name, op.effects, op.args) => {
+            let mut needs = level_for(&op, &Value::Null);
+            if op.args.iter().any(|arg| arg.required && arg.file == Some(FileArg::Reads)) {
+                needs = needs.max(Level::Project);
+            }
+            Route::Step { needs }
+        }
         _ => Route::Script,
     }
 }
@@ -353,7 +331,11 @@ pub fn project_needs(name: &str, args: &Value, project: &Path) -> Level {
     }
     for arg in project_file_args(name) {
         let Some(named) = args.get(arg).and_then(Value::as_str).filter(|named| !named.is_empty()) else { continue };
-        if !inside_project(project, Path::new(named)) {
+        let base = match (name, *arg) {
+            ("project.tree", "dir") => args["project"].as_str().and_then(|file| Path::new(file).parent()),
+            _ => None,
+        };
+        if !inside_project(project, &base.map_or_else(|| PathBuf::from(named), |base| base.join(named))) {
             return Level::All;
         }
     }
@@ -402,10 +384,10 @@ pub fn operation(name: &str) -> Option<Operation> {
     operations().find(|op| op.name == name)
 }
 
-pub fn similar(name: &str, limit: usize) -> Vec<&'static str> {
+pub fn similar(name: &str, limit: usize, command: Option<bool>) -> Vec<&'static str> {
     let words: Vec<String> = name.split(['.', '_', ' ']).filter(|word| word.len() > 1).map(str::to_lowercase).collect();
     let mut scored: Vec<(usize, &'static str)> = operations()
-        .filter(|op| op.refusal().is_none())
+        .filter(|op| command.is_none_or(|write| op.command == write) && op.refusal().is_none())
         .filter_map(|op| {
             let own = op.name.to_lowercase();
             let score = words.iter().filter(|word| own.contains(word.as_str())).map(|word| word.len()).sum::<usize>();
@@ -429,13 +411,16 @@ mod tests {
         for doc in kelvin_engine::ax::engine_docs() {
             match (route_of(&doc.name), doc.via) {
                 (Route::Step { .. } | Route::Project, "plan") => {}
-                (Route::Script, "query" | "edit") => {}
+                (Route::Interactive, "full") | (Route::Script, "query" | "edit") => {}
                 (route, via) => panic!("{}: route {route:?} but the docs say via {via}", doc.name),
             }
         }
         assert_eq!(route_of("vcs.commit"), Route::Step { needs: Level::All });
         assert_eq!(route_of("vcs.log"), Route::Step { needs: Level::Project });
         assert_eq!(route_of("project.templates"), Route::Project);
+        assert_eq!(route_of("route.start"), Route::Interactive);
+        assert!(matches!(route_of("board.import_netlist"), Route::Step { needs: Level::Project | Level::All }));
+        assert!(matches!(route_of("project.create"), Route::Step { .. }));
         assert_eq!(route_of("item.move"), Route::Script);
         assert_eq!(route_of("no.such.thing"), Route::Script);
     }
@@ -457,6 +442,7 @@ mod tests {
             assert!(!inside_project(&inner, &inner.join("link/x.net")));
         }
         assert_eq!(project_needs("project.templates", &json!({}), &inner), Level::Project);
+        assert_eq!(project_needs("project.tree", &json!({ "project": inner.join("p.kicad_pro"), "dir": "sub" }), &inner), Level::Project);
         assert_eq!(project_needs("project.templates", &json!({ "browsed": outer.display().to_string() }), &inner), Level::All);
         assert_eq!(project_needs("pcm.install", &json!({}), &inner), Level::All);
         assert!(inside_project(&inner, Path::new("${KIPRJMOD}/a.net")));

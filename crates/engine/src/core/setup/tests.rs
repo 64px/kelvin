@@ -6,7 +6,7 @@ use super::super::{Call, Engine};
 use crate::project::project_file::ProjectFile;
 use crate::sch::items::BusAlias;
 
-fn open_copy(project: &str, name: &str) -> (Engine, PathBuf, String) {
+pub(super) fn open_copy(project: &str, name: &str) -> (Engine, PathBuf, String) {
     let source = crate::test_ref::reference(&format!("kicad/demos/{project}"));
     let dir = crate::test_ref::scratch(&format!("setup-{name}"));
     let mut pro = None;
@@ -28,7 +28,7 @@ fn open_copy(project: &str, name: &str) -> (Engine, PathBuf, String) {
     (Engine::open(&pro).unwrap(), pro, text)
 }
 
-fn apply(engine: &mut Engine, command: &str, args: Value) {
+pub(super) fn apply(engine: &mut Engine, command: &str, args: Value) {
     engine.apply_batch(&[Call { command: command.to_string(), args }]).unwrap();
 }
 
@@ -44,7 +44,7 @@ fn replace_after(text: &str, anchor: &str, old: &str, new: &str) -> String {
     format!("{}{new}{}", &text[..at], &text[at + old.len()..])
 }
 
-fn saved_board(path: &std::path::Path) -> String {
+pub(super) fn saved_board(path: &std::path::Path) -> String {
     let text = std::fs::read_to_string(path).unwrap();
     let lines = text.replace("\r\n", "\n");
     assert_eq!(text, crate::richio::text_mode(&lines), "a saved board has the line ends that KiCad writes on this platform");
@@ -76,6 +76,30 @@ fn constraints_set_cases() {
     }
 }
 
+
+#[test]
+fn the_millimetre_names_of_kelvin_rules_write_the_same_minima_and_refuse_a_conflict() {
+    let (mut engine, _, _) = open_copy("pic_programmer", "rules-mm");
+    let read = |engine: &Engine| engine.query("setup", &json!({ "page": "constraints" })).unwrap();
+    apply(&mut engine, "constraints.set", json!({
+        "min_clearance_mm": 0.15, "min_track_mm": 0.2, "min_annular_mm": 0.13, "min_via_diameter_mm": 0.6,
+        "min_copper_edge_mm": 0.3, "min_via_drill_mm": 0.3, "min_hole_to_hole_mm": 0.254, "min_silk_clearance_mm": 0.1,
+    }));
+    let page = read(&engine);
+    for (key, nm) in [
+        ("min_clearance", 150_000), ("min_track_width", 200_000), ("min_via_annular_width", 130_000), ("min_via_diameter", 600_000),
+        ("min_copper_edge_clearance", 300_000), ("min_through_hole_diameter", 300_000), ("min_hole_to_hole", 254_000), ("min_silk_clearance", 100_000),
+    ] {
+        assert_eq!(page[key], json!(nm), "{key}");
+    }
+    let refused = |engine: &mut Engine, args| engine.apply_batch(&[Call { command: "constraints.set".to_string(), args }]).unwrap_err().error.to_string();
+    let conflict = refused(&mut engine, json!({ "min_track_width": 300_000, "min_track_mm": 0.25 }));
+    assert_eq!(conflict, "The argument 'min_track_mm': 0.25 mm is 250000 nm, but min_track_width is 300000 nm; give one of the two.");
+    assert_eq!(refused(&mut engine, json!({ "min_via_drill_mm": 0.01 })), "Minimum drill size must be at least 0.0508 mm.");
+    assert_eq!(read(&engine), page);
+    apply(&mut engine, "constraints.set", json!({ "min_track_width": 250_000, "min_track_mm": 0.25 }));
+    assert_eq!(read(&engine)["min_track_width"], json!(250_000));
+}
 
 #[test]
 fn text_variables_replace_the_map() {
@@ -126,7 +150,7 @@ fn predefined_sizes_sort_and_lead_with_the_net_class_entry() {
 }
 
 #[test]
-fn net_classes_round_trip_and_a_new_class_loses_what_the_grid_lacks() {
+fn editing_class_clearance_preserves_every_other_setting_in_the_project() {
     let (mut engine, pro, before) = open_copy("pic_programmer", "netclasses");
     let mut page = engine.query("setup", &json!({ "page": "net_classes" })).unwrap();
     assert_eq!(page["classes"][0]["name"], "POWER");
@@ -138,7 +162,7 @@ fn net_classes_round_trip_and_a_new_class_loses_what_the_grid_lacks() {
     let start = before[..power].rfind('{').unwrap();
     let class = &before[start..];
     let class = &class[..class.find('}').unwrap()];
-    let edited = class.replace("\"clearance\": 0.28,", "\"clearance\": 0.3,").replace("        \"diff_pair_via_gap\": 0.25,\n", "");
+    let edited = class.replace("\"clearance\": 0.28,", "\"clearance\": 0.3,");
     let expected = before.replacen(class, &edited, 1);
     assert_eq!(saved(&mut engine, &pro), expected);
 
@@ -488,19 +512,8 @@ fn every_page_written_back_unchanged_keeps_the_bytes() {
         );
         let after = std::fs::read_to_string(&pro).unwrap();
         let mut expected: Value = serde_json::from_str(&before).unwrap();
-        let sizes = &mut expected["board"]["design_settings"];
-        let lead = |list: &mut Value, zero: Value| match list.as_array_mut() {
-            Some(entries) if !entries.is_empty() => entries[0] = zero,
-            _ => *list = json!([zero]),
-        };
-        lead(&mut sizes["track_widths"], json!(0.0));
-        lead(&mut sizes["via_dimensions"], json!({ "diameter": 0.0, "drill": 0.0 }));
-        lead(&mut sizes["diff_pair_dimensions"], json!({ "gap": 0.0, "via_gap": 0.0, "width": 0.0 }));
-        for target in sizes["teardrop_parameters"].as_array_mut().into_iter().flatten() {
+        for target in expected["board"]["design_settings"]["teardrop_parameters"].as_array_mut().into_iter().flatten() {
             target.as_object_mut().unwrap().entry("td_enabled").or_insert(json!(false));
-        }
-        for class in expected["net_settings"]["classes"].as_array_mut().into_iter().flatten().filter(|class| class["name"] != "Default") {
-            class.as_object_mut().unwrap().remove("diff_pair_via_gap");
         }
         if expected.get("component_class_settings").is_none() {
             expected["component_class_settings"] = json!({ "assignments": [], "meta": { "version": 0 }, "sheet_component_classes": { "enabled": false } });

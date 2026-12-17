@@ -1,0 +1,84 @@
+{
+ "binary": "$RUN/kelvin-f05",
+ "sha256": "f05cb5ad1419f66ffa9574c2a0a5af603943d19025ef984c2b43f87792add07a",
+ "cases": [
+  {
+   "case": "route ecc83 (stripped), save",
+   "bytes": 1086,
+   "lines": 59,
+   "persisted_line": 31,
+   "alarm_lines": [],
+   "alarm_count": 0,
+   "next_offered_after_success": [],
+   "kicad": {
+    "drc": {
+     "error": 0,
+     "warning": 2
+    },
+    "drc_rules": [
+     "silk_edge_clearance"
+    ],
+    "unconnected": 0,
+    "parity": 6,
+    "erc": {
+     "error": 0,
+     "warning": 0
+    },
+    "erc_rules": []
+   }
+  },
+  {
+   "case": "design opamp2, build+finish+save",
+   "bytes": 2072,
+   "lines": 111,
+   "persisted_line": 41,
+   "alarm_lines": [
+    "reports[1]{command,refused,zones}:"
+   ],
+   "alarm_count": 1,
+   "next_offered_after_success": [
+    "render {view: \\",
+    "do {save: true}"
+   ],
+   "kicad": {
+    "drc": {
+     "error": 0,
+     "warning": 0
+    },
+    "drc_rules": [],
+    "unconnected": 0,
+    "parity": 0,
+    "erc": {
+     "error": 0,
+     "warning": 0
+    },
+    "erc_rules": []
+   }
+  },
+  {
+   "case": "setup stickhub, do {setup}",
+   "bytes": 1045,
+   "lines": 44,
+   "persisted_line": 10,
+   "alarm_lines": [],
+   "alarm_count": 0,
+   "next_offered_after_success": [
+    "do {job: \\"
+   ],
+   "kicad": {
+    "drc": {
+     "error": 0,
+     "warning": 0
+    },
+    "drc_rules": [],
+    "unconnected": 0,
+    "parity": 0,
+    "erc": {
+     "error": 0,
+     "warning": 0
+    },
+    "erc_rules": []
+   }
+  }
+ ]
+}

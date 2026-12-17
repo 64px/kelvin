@@ -1,3 +1,4 @@
+    use std::collections::BTreeSet;
     use std::path::PathBuf;
     use std::sync::mpsc::channel;
 
@@ -33,6 +34,34 @@
             s.agent_events();
             std::thread::yield_now();
         }
+    }
+
+    pub(super) fn documented(heading: &str) -> BTreeSet<&'static str> {
+        let page: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/ax/mcp.md"));
+        let section = page.split_once(heading).expect("the page has the heading").1;
+        section.lines().skip_while(|line| !line.starts_with("| `")).take_while(|line| line.starts_with("| `")).filter_map(|line| line.split('`').nth(1)).collect()
+    }
+
+    #[test]
+    fn contract_the_documented_wire_names_are_the_names_the_dispatcher_answers() {
+        let listed = documented("### Names the app answers");
+        assert_eq!(listed, WIRE_NAMES.into_iter().chain(TOOLS.iter().map(|def| def.name)).collect::<BTreeSet<_>>());
+        let project = pic_programmer("wire-names");
+        let mut s = State::blank();
+        s.install(open::open(&project, s.look(), None).unwrap());
+        s.agents.sessions.push((1, "Probe".into(), 0.0));
+        let mut refusal = |tool: &str| {
+            let answer = ask(&mut s, tool, json!({ "unlisted": true })).recv_timeout(std::time::Duration::from_secs(60));
+            answer.unwrap_or_else(|_| panic!("{tool}: no answer")).err().unwrap_or_default()
+        };
+        for tool in listed.into_iter().chain(["item_move", "history"]) {
+            let said = refusal(tool);
+            assert!(!said.starts_with("unknown tool") && !said.contains("no tool has this name"), "{tool}: {said}");
+        }
+        for tool in ["vcs_status", "review", "deliver"] {
+            assert_eq!(refusal(tool), format!("unknown tool: {tool}"));
+        }
+        std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
     }
 
     fn text(answer: &Receiver<Result<Value, String>>) -> String {
@@ -347,6 +376,7 @@
         s.settle_proposal(true);
         saved.try_recv().unwrap().unwrap();
         assert_ne!(std::fs::read(&board).unwrap(), before, "the accepted save wrote the file");
+        s.finish_autosave_for_test();
         std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
     }
 

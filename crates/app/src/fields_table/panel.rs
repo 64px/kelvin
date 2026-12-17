@@ -334,15 +334,17 @@ pub fn presets(t: &FieldsTable, list: &PresetList, c: &Colors) -> El {
     col().pb(8.0).gap(6.0).child(title).child(rows).child(col().px(space::ROW_PAD).gap(6.0).child(actions).children(error))
 }
 
-pub fn controls(t: &FieldsTable, c: &Colors) -> El {
+pub fn controls(t: &FieldsTable, c: &Colors, short: bool) -> El {
     let rows = t.columns.iter().enumerate().map(|(at, column)| field_row(t, at, column, c));
+    let fields = col().px(4.0).children(rows);
+    let fields = if short { fields } else { crate::shell::chrome::scrolled(fields.grow(1.0).min_h(0.0)) };
     let titles = row().h(space::ROW_H).px(space::ROW_PAD).gap(8.0).items_center().child(text("Show").font(ty::MICRO).color(c.ink_muted)).child(spacer()).child(text("Group by").font(ty::MICRO).color(c.ink_muted));
     col().w(SIDE_W)
         .border_sides([0.0, 0.5, 0.0, 0.0], c.rule)
         .child(presets(t, &PresetList { kind: Kind::Bom, title: "Preset", presets: &t.presets, current: t.current_preset(), naming: t.naming.as_ref(), error: t.preset_error.as_ref() }, c))
         .child(group_label(c, "Fields"))
         .child(titles)
-        .child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0).px(4.0)).children(rows))
+        .child(fields)
         .child(add_field(t, c))
         .child(include(t, c))
 }

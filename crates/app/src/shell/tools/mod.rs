@@ -1112,6 +1112,7 @@ pub fn routing(s: &State) -> bool {
     matches!(&s.tools.active, Some(Active::Route(r)) if r.routing())
 }
 
+pub use route::route_from_pad;
 pub use route::routing_now;
 
 pub fn route_has_other_end(s: &State) -> bool {
@@ -1190,7 +1191,6 @@ pub fn set_lasso_mode(s: &mut State, lasso: bool) {
     s.tools.select.mode = if lasso { select::Mode::Lasso } else { select::Mode::Rect };
 }
 
-#[cfg(test)]
 pub fn filter_rows_of_view(s: &State) -> &'static [filter::Row] {
     editor(s).filter_rows()
 }

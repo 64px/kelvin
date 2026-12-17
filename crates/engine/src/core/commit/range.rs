@@ -12,6 +12,9 @@ impl Commit<'_> {
     pub fn translate(&mut self, doc: DocId, id: Kiid, delta: V2) -> Result<(), CommandError> {
         let extremes = self.item_extremes(doc, id)?;
         check_extremes(&extremes, delta, "dx", "dy")?;
+        if doc == DocId::Board && delta == V2::new(0, 0) {
+            return Ok(());
+        }
         self.modify(doc, id, |item| item.move_by(delta))
     }
 

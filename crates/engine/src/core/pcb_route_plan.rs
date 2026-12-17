@@ -123,6 +123,7 @@ pub(super) fn describe(board: &Board, plan: &Plan, spec: &mut Spec) -> Value {
     let length_rules = plan.connections.iter().map(|connection| connection.net).collect::<BTreeSet<_>>().into_iter().filter(|&net| spec.net(net).is_some_and(|net| !net.length.is_empty())).count();
     let no_copper = plan.connections.iter().flat_map(|connection| [connection.source, connection.target]).filter(|&item| layers_of(board, item).is_empty()).count();
     let mut result = json!({
+        "plan_only": true,
         "intent": plan.intent.as_ref().map(|i| i.table(board)),
         "intent_summary": plan.intent.as_ref().map(|i| i.summary()),
         "blocking": plan.intent.as_ref().map_or_else(Vec::new, |i| i.blocking()),

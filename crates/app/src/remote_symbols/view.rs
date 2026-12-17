@@ -63,7 +63,6 @@ fn provider_row(p: &RemoteSymbols, c: &Colors, at: usize) -> El {
             }
         })
         .press(c.pressed)
-        .press_scale(motion::PRESS_SCALE)
         .cursor(Cursor::Pointer)
         .role("button")
         .focusable(true)

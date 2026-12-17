@@ -1,13 +1,14 @@
 import os
 import re
 import shutil
-import subprocess
 import tempfile
 
 from . import _constants as C
+from . import _files, _host
 from ._layers import canonical_layer_name, is_copper_layer, copper_layers_in_order
 from ._plot import PCB_PLOT_PARAMS
 from ._plotter_object import _INTERNAL, PLOTTER
+from ._swig import _swig_int
 
 FORBIDDEN_FILE_CHARACTERS = '<>:"/\\|?*%.'
 DEFAULT_EXTENSIONS = {
@@ -73,7 +74,7 @@ class PLOT_CONTROLLER:
         return self._options
 
     def SetLayer(self, layer):
-        self._layer = int(layer)
+        self._layer = _swig_int(layer, "PLOT_CONTROLLER_SetLayer")
 
     def GetLayer(self):
         return self._layer
@@ -116,6 +117,7 @@ class PLOT_CONTROLLER:
         directory = self._options.GetOutputDirectory()
         board_directory = os.path.dirname(os.path.abspath(board_file))
         output_directory = os.path.normpath(os.path.join(board_directory, directory)) if directory else board_directory
+        _files.allow(output_directory)
         os.makedirs(output_directory, exist_ok=True)
         extension = GetDefaultPlotExtension(plot_format)
         if plot_format == C.PLOT_FORMAT_GERBER and self._options.GetUseGerberProtelExtensions():
@@ -155,19 +157,12 @@ class PLOT_CONTROLLER:
         return True
 
 
-def _program():
-    binary = os.environ.get("KELVIN_BINARY")
-    if not binary:
-        raise RuntimeError("plotting needs the Kelvin program: set KELVIN_BINARY")
-    return binary
-
-
 def _plot_gerber_layer(board, options, layer, target, common=()):
     name = canonical_layer_name(layer)
     if not name:
         raise ValueError(f"no plot layer {layer}")
     source = board._export_path()
-    arguments = [_program(), "pcb", "export", "gerbers", "--layers", name, "--no-protel-ext"]
+    arguments = [_host.program(), "pcb", "export", "gerbers", "--layers", name, "--no-protel-ext"]
     names = [canonical_layer_name(item) for item in (layer, *common)]
     if not all(names):
         raise ValueError(f"no plot layer in {list(common)}")
@@ -200,11 +195,11 @@ def _plot_gerber_layer(board, options, layer, target, common=()):
     folder = tempfile.mkdtemp(prefix="pcbnew-plot-")
     try:
         arguments += ["--output", folder, source]
-        result = subprocess.run(arguments, capture_output=True, text=True)
+        result = _host.run(arguments)
         produced = [entry for entry in os.listdir(folder) if entry.endswith(".gbr")]
         if result.returncode != 0 or len(produced) != 1:
             raise RuntimeError(f"gerber export failed ({result.returncode}): {result.stderr.strip() or result.stdout.strip()}")
-        shutil.move(os.path.join(folder, produced[0]), target)
+        _files.move(os.path.join(folder, produced[0]), target)
     finally:
         shutil.rmtree(folder, ignore_errors=True)
 
@@ -228,7 +223,7 @@ def _plot_arguments(options, names, color_mode, sheet_name, sheet_path):
         ("dxf_units_inch", str(options.GetDXFPlotUnits() == C.DXF_UNITS_INCH).lower()),
         ("dxf_sketch", str(options.GetDXFPlotMode() == C.SKETCH).lower()),
     ]
-    arguments = [_program(), "pcb", "plot", "--layers", ",".join(names), "--sheet-name", sheet_name, "--sheet-path", sheet_path]
+    arguments = [_host.program(), "pcb", "plot", "--layers", ",".join(names), "--sheet-name", sheet_name, "--sheet-path", sheet_path]
     arguments += ["--color-mode", "on" if color_mode else "off", "--no-kicad-version"]
     for name, value in settings:
         arguments += ["--set", f"{name}={value}"]
@@ -249,12 +244,12 @@ def _run_plot(board, arguments, target, must_write=True):
     folder = tempfile.mkdtemp(prefix="pcbnew-plot-")
     try:
         produced = os.path.join(folder, os.path.basename(target))
-        result = subprocess.run(arguments + ["--output", produced, board._export_path()], capture_output=True, text=True)
+        result = _host.run(arguments + ["--output", produced, board._export_path()])
         written = os.path.isfile(produced)
         if result.returncode != 0 or (must_write and not written):
             raise RuntimeError(f"plot failed ({result.returncode}): {result.stderr.strip() or result.stdout.strip()}")
         if written:
-            shutil.move(produced, target)
+            _files.move(produced, target)
         return result.stdout
     finally:
         shutil.rmtree(folder, ignore_errors=True)

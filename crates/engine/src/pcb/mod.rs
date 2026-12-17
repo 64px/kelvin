@@ -115,7 +115,10 @@ pub const LEGACY_ARC_FORMATTING: i32 = 20210925;
 pub const LEGACY_NET_TIES: i32 = 20220815;
 
 pub fn parse_footprint(source: &str) -> Result<Footprint, PcbError> {
-    let mut parser = Parser::new(source);
+    read_footprint(&mut Parser::new(source))
+}
+
+pub(crate) fn read_footprint(parser: &mut Parser<'_>) -> Result<Footprint, PcbError> {
     let comments = parser.lx.read_comment_lines()?.unwrap_or_default();
     match parser.lx.cur_tok() {
         Tok::Eof => return Err(parser.lx.unexpected()),
@@ -171,11 +174,35 @@ pub fn is_valid_board_header(source: &str) -> bool {
 }
 
 pub fn write_board(board: &board::Board) -> String {
+    board_text(board, false)
+}
+
+pub fn board_matches_after_reload(open: &board::Board, saved: &board::Board) -> bool {
+    if !saved.footprints.iter().any(|fp| !fp.generated_field_ids.is_empty()) {
+        return board_text(open, true) == board_text(saved, true);
+    }
+    let originals: std::collections::BTreeMap<_, _> = open.footprints.iter().filter(|fp| !fp.generated_field_ids.is_empty()).map(|fp| (fp.uuid, fp)).collect();
+    let mut normalized = saved.clone();
+    for fp in &mut normalized.footprints {
+        let Some(original) = originals.get(&fp.uuid) else { continue };
+        let fp = &mut **fp;
+        for field in &mut fp.fields {
+            let Some((_, source)) = fp.generated_field_ids.iter().find(|(id, _)| *id == field.text.uuid) else { continue };
+            if let Some(other) = original.fields.iter().find(|other| other.id == field.id && other.name == field.name
+                && original.generated_field_ids.contains(&(other.text.uuid, *source))) {
+                field.text.uuid = other.text.uuid;
+            }
+        }
+    }
+    board_text(open, true) == board_text(&normalized, true)
+}
+
+fn board_text(board: &board::Board, by_net_name: bool) -> String {
     let mut out = Out::new(CTL_FOR_BOARD, Some(board.copper_layer_count), &board.nets);
     out.board_layers = Some(board.enabled_layers);
     out.legacy = Some(&board.legacy);
     out.board = Some(board);
-    out.format_board(board);
+    out.format_board(board, by_net_name);
     out.w.finish(FormatMode::Normal)
 }
 
@@ -184,7 +211,7 @@ pub fn write_board_for_clipboard(board: &board::Board) -> String {
     out.board_layers = Some(board.enabled_layers);
     out.legacy = Some(&board.legacy);
     out.board = Some(board);
-    out.format_board(board);
+    out.format_board(board, false);
     out.w.finish(FormatMode::CompactTextProperties)
 }
 

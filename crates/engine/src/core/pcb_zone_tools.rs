@@ -226,7 +226,7 @@ fn duplicate(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let net = match args.opt_text("net") {
         None => None,
         Some("") => Some(0),
-        Some(name) => Some(board.find_net_by_name(name).ok_or_else(|| CommandError::argument("net", format!("the board has no net {name:?}")))?),
+        Some(name) => Some(board.find_net_by_name(name).ok_or_else(|| super::pcb_net_query::missing_net(board, "net", name))?),
     };
     let mut zone = source.clone();
     zone.uuid = Kiid::random();
@@ -415,34 +415,43 @@ fn unfill(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
 }
 
 fn fill_selected(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
-    let Some((path, board)) = &commit.design().board else {
+    let Some((_, board)) = &commit.design().board else {
         return Err(CommandError::Refused("the project has no board".to_string()));
     };
     let indices: Vec<u32> = args.ids("zones").iter().filter_map(|&id| zone_of(board, id)).map(|at| at as u32).collect();
     if indices.is_empty() {
         return Err(CommandError::argument("zones", "no zone is given".to_string()));
     }
-    crate::pcb::zone_fill::set_fill_memo_enabled(true);
-    let mut filled = crate::pcb::board::Board::clone(board);
-    let report = crate::pcb::zone_fill::with_board_rules(&mut filled, path, |board, rules| crate::pcb::zone_fill::fill(board, rules, &indices));
-    merge_filled(commit, &filled)?;
-    report_refused(commit, &report);
-    Ok(())
+    fill_indices(commit, &indices)
 }
 
 fn fill_dirty(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
-    let Some((path, board)) = &commit.design().board else {
+    let Some((_, board)) = &commit.design().board else {
         return Err(CommandError::Refused("the project has no board".to_string()));
     };
     let dirty = args.opt_ids("zones").unwrap_or_default();
     let indices: Vec<u32> = (0..board.zones.len() as u32).filter(|&at| !board.zones[at as usize].is_filled || dirty.contains(&board.zones[at as usize].uuid)).collect();
+    fill_indices(commit, &indices)
+}
+
+fn fill_indices(commit: &mut Commit, indices: &[u32]) -> Result<(), CommandError> {
+    let Some((path, board)) = &commit.design().board else {
+        return Err(CommandError::Refused("the project has no board".to_string()));
+    };
     let mut listed: Vec<Kiid> = indices.iter().map(|&at| board.zones[at as usize].uuid).collect();
     if !indices.is_empty() {
         crate::pcb::zone_fill::set_fill_memo_enabled(true);
         let mut filled = crate::pcb::board::Board::clone(board);
-        let report = crate::pcb::zone_fill::with_board_rules(&mut filled, path, |board, rules| crate::pcb::zone_fill::fill(board, rules, &indices));
+        let rules = commit.design().rules_source();
+        let progress = crate::progress_reporter::ProgressReporter::new(1);
+        let report = crate::pcb::zone_fill::fill_board_zones_subset_with_progress(&mut filled, path, commit.project_file().ok(), indices, &progress, rules.text, &rules.name);
         merge_filled(commit, &filled)?;
-        listed.retain(|zone| !report.refused.contains(zone));
+        if report.refill_converged {
+            listed.retain(|zone| !report.refused.contains(zone));
+        } else {
+            listed.clear();
+            commit.output(json!({ "warnings": ["Zone refill did not converge. Check the zone settings before saving."] }));
+        }
         report_refused(commit, &report);
     }
     commit.output(json!({ "filled": listed.iter().map(Kiid::to_string).collect::<Vec<_>>() }));

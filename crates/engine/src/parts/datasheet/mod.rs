@@ -180,10 +180,6 @@ fn spec(chosen: &Chosen, pattern: &Pattern, body: &Body, pins: Vec<Value>, maker
     json!({ "mpn": mpn, "manufacturer": maker, "reference": "U", "package": package, "pins": pins })
 }
 
-pub fn read(bytes: &[u8], hint: &Hint) -> Result<Reading, PartError> {
-    interpret(&text::pages(bytes)?, hint)
-}
-
 pub fn interpret(pages: &[Page], hint: &Hint) -> Result<Reading, PartError> {
     let tables = pins::tables(pages);
     if tables.is_empty() {

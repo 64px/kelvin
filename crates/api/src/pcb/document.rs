@@ -16,6 +16,7 @@ use kelvin_engine::project::project_file::ProjectFile;
 
 use super::info::validate_document;
 use super::{board, PcbHandler};
+use crate::editor::apply_as;
 use crate::kiapi::board::commands as bc;
 use crate::kiapi::common::commands as cmd;
 use crate::kiapi::common::types as ct;
@@ -125,25 +126,27 @@ impl PcbHandler {
         write_copy(engine, &destination, include_project).map_err(|error| bad_request(error.to_string()))
     }
 
-    pub(super) fn handle_revert_document(&self, engine: &mut Engine, request: &cmd::RevertDocument) -> Result<(), ApiResponseStatus> {
+    pub(super) fn handle_revert_document(&mut self, engine: &mut Engine, request: &cmd::RevertDocument) -> Result<(), ApiResponseStatus> {
         validate_document(engine, request.document.as_ref())?;
         let path = board(engine)?.0.to_path_buf();
-        *engine = Engine::open(&path).map_err(|error| bad_request(error.to_string()))?;
+        let previous = std::mem::replace(engine, Engine::open(&path).map_err(|error| bad_request(error.to_string()))?);
+        if self.keep_reverted {
+            self.reverted = Some(previous);
+        }
         Ok(())
     }
 
-    pub(super) fn handle_refill_zones(&self, engine: &mut Engine, request: &bc::RefillZones) -> Result<(), ApiResponseStatus> {
+    pub(super) fn handle_refill_zones(&self, engine: &mut Engine, client: &str, request: &bc::RefillZones) -> Result<(), ApiResponseStatus> {
         validate_document(engine, request.board.as_ref())?;
         if !request.zones.is_empty() {
             return Err(status(ApiStatusCode::AsUnimplemented, ""));
         }
-        engine
-            .apply_batch(&[Call { command: "zone.fill".to_string(), args: serde_json::json!({}) }])
+        apply_as(engine, client, &[Call { command: "zone.fill".to_string(), args: serde_json::json!({}) }])
             .map(|_| ())
             .map_err(|error| bad_request(error.to_string()))
     }
 
-    pub(super) fn handle_inject_drc_error(&self, engine: &mut Engine, request: &bc::InjectDrcError) -> Result<bc::InjectDrcErrorResponse, ApiResponseStatus> {
+    pub(super) fn handle_inject_drc_error(&self, engine: &mut Engine, client: &str, request: &bc::InjectDrcError) -> Result<bc::InjectDrcErrorResponse, ApiResponseStatus> {
         validate_document(engine, request.board.as_ref())?;
         let severity = if request.severity() == bc::DrcSeverity::DrsWarning { "warning" } else { "error" };
         let position = unpack_vector2(request.position.as_ref(), "position")?;
@@ -156,16 +159,15 @@ impl PcbHandler {
         if !items.is_empty() {
             args["items"] = serde_json::json!(items);
         }
-        let applied = engine.apply_batch(&[Call { command: "board.inject_marker".to_string(), args }]).map_err(|error| bad_request(error.to_string()))?;
+        let applied = apply_as(engine, client, &[Call { command: "board.inject_marker".to_string(), args }]).map_err(|error| bad_request(error.to_string()))?;
         let id = applied.output.first().and_then(|output| output["id"].as_str()).unwrap_or_default().to_string();
         Ok(bc::InjectDrcErrorResponse { marker: Some(ct::Kiid { value: id }) })
     }
 
-    pub(super) fn handle_fill_zones(&self, engine: &mut Engine, request: &bc::KelvinFillZones) -> Result<(), ApiResponseStatus> {
+    pub(super) fn handle_fill_zones(&self, engine: &mut Engine, client: &str, request: &bc::KelvinFillZones) -> Result<(), ApiResponseStatus> {
         Self::validate_item_header_document(engine, request.header.as_ref()).map_err(|_| unhandled())?;
         let zones: Vec<String> = request.zones.iter().map(|zone| zone.value.clone()).collect();
-        engine
-            .apply_batch(&[Call { command: "zone.fill_selected".to_string(), args: serde_json::json!({ "zones": zones }) }])
+        apply_as(engine, client, &[Call { command: "zone.fill_selected".to_string(), args: serde_json::json!({ "zones": zones }) }])
             .map(|_| ())
             .map_err(|error| bad_request(error.to_string()))
     }

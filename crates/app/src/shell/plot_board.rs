@@ -76,7 +76,7 @@ pub(super) const JOB: JobSpec = JobSpec {
     name: "pcb.plot",
     args: &ARGS,
     output: "Output folder",
-    output_note: "Absolute, or relative to the board file. Created when it does not exist.",
+    output_note: "Absolute, or relative to the board file. Created when it does not exist. Files with the same names are replaced.",
     default_output: output_directory,
     notice,
     run: Runner::Worker(run),
@@ -284,14 +284,26 @@ pub(super) fn generate_drill_files(s: &mut State) {
     s.fab_board(super::Action::GenerateDrill);
 }
 
+fn unresolved_checks(s: &State, c: &Colors, with_errors: bool) -> Option<El> {
+    let notice = job_run::notice_for(s).filter(|notice| with_errors || notice.run_drc)?;
+    Some(text(notice.sentence).font(ty::LABEL).color(c.warning).wrap())
+}
+
+pub(super) const CHECKS_ONLY: Extras = Extras { remember: |_, _, _| None, movable: &[], below: checks_below, risk: |_| None };
+
+fn checks_below(s: &State, c: &Colors) -> Option<(El, f32)> {
+    unresolved_checks(s, c, true).map(|line| (line, crate::theme::space::ROW_H))
+}
+
 fn plot_alert(s: &State, c: &Colors) -> Option<(El, f32)> {
     let alert = mask_alert(s, c);
     let counts = drc_summary(s).map(|summary| text(summary).font(ty::LABEL).color(c.ink_muted));
-    if alert.is_none() && counts.is_none() {
+    let unresolved = unresolved_checks(s, c, false);
+    if alert.is_none() && counts.is_none() && unresolved.is_none() {
         return None;
     }
-    let height = if alert.is_some() { 64.0 } else { 0.0 } + if counts.is_some() { crate::theme::space::ROW_H } else { 0.0 };
-    Some((col().w_full().children(alert).children(counts), height))
+    let height = if alert.is_some() { 64.0 } else { 0.0 } + if counts.is_some() { crate::theme::space::ROW_H } else { 0.0 } + if unresolved.is_some() { crate::theme::space::ROW_H } else { 0.0 };
+    Some((col().w_full().gap(4.0).children(alert).children(unresolved).children(counts), height))
 }
 
 pub(super) fn mask_alert_shown(s: &State) -> bool {

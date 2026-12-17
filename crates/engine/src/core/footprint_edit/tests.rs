@@ -7,6 +7,9 @@ use crate::pcb::footprint::Footprint;
 
 use super::super::{Call, DocId, Engine};
 
+mod package;
+mod pad_commands;
+
 const R: &str = "(footprint \"R\" (version 20241229) (generator \"pcbnew\") (layer \"F.Cu\") \
      (property \"Reference\" \"REF**\" (at 0 -2 0) (layer \"F.SilkS\") (uuid \"dddddddd-0000-4000-8000-000000000001\") \
      (effects (font (size 1 1) (thickness 0.15)))) \
@@ -228,6 +231,18 @@ fn rotate_flip_and_mirror_pads() {
     assert!(footprint(&engine, "Test:R").pads[0].padstack.layer_set.contains(crate::pcb::layer::B_CU));
     apply(&mut engine, "footprint_item.mirror", json!({ "ids": [PAD_2], "flip": "top_bottom", "center": [0, 0] }));
     assert_eq!(footprint(&engine, "Test:R").pads[1].pos, V2::new(0, 1_000_000));
+}
+
+#[test]
+fn library_models_take_the_opacity_range_and_file_name_cleanup_of_board_models() {
+    let (mut engine, _) = project("model-policy");
+    apply(&mut engine, "footprint.edit", json!({ "footprint": "Test:R" }));
+    apply(&mut engine, "footprint.set_properties", json!({ "document": "Test:R", "models": [{ "filename": "lib\\a.step\n" }] }));
+    assert_eq!(footprint(&engine, "Test:R").models[0].filename, "lib/a.step");
+    for model in [json!({ "filename": "b.step", "opacity": 2 }), json!({ "filename": "b.step", "show": "no" })] {
+        let error = refused(&mut engine, "footprint.set_properties", json!({ "document": "Test:R", "models": [model] }));
+        assert!(error.contains("models"), "{error}");
+    }
 }
 
 #[test]
@@ -942,4 +957,19 @@ fn the_handles_of_a_pad_in_an_open_library_footprint_resize_it_around_its_hole_a
 
     apply(&mut engine, "board_item.move_point", json!({ "id": ROUND, "point": 0, "to": [2_000_000, 5_000_000] }));
     assert_eq!(pad(&engine, ROUND).size(crate::pcb::layer::F_CU), V2::new(4_000_000, 4_000_000));
+}
+
+#[test]
+fn a_manual_pin_one_mark_is_refused_on_a_pad_mask_or_without_pin_one() {
+    let (mut engine, _) = project("pin-one-mark");
+    let land = |number: &str, x: f64| json!({ "library": "Test", "name": "M", "pads": [{ "number": number, "at_mm": [0, 0], "size_mm": [1, 1] }], "pin1_mark_mm": [x, 0] });
+    assert!(refused(&mut engine, "footprint.new", land("1", 0.74)).contains("clearance"));
+    assert!(refused(&mut engine, "footprint.new", land("2", 2.0)).contains("no pad is numbered 1"));
+    apply(&mut engine, "footprint.new", land("1", 0.76));
+    let made = footprint(&engine, "Test:M");
+    let edges: Vec<_> = made.drawings.iter().filter_map(|drawing| match drawing {
+        crate::pcb::item::Drawing::Shape(shape) if shape.layer == crate::pcb::layer::F_SILKS => Some((shape.base.start, shape.base.end)),
+        _ => None,
+    }).collect();
+    assert_eq!(edges, [(V2::new(760_000, 0), V2::new(860_000, 0))]);
 }

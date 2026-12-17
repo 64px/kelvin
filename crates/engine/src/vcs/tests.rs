@@ -256,9 +256,9 @@ fn a_commit_keeps_the_message_and_signs_with_the_author() {
     assert_eq!(git_in(temp.path(), &["log", "-1", "--format=%an|%ae|%cn|%ce"]).trim(), "Ada|ada@example.com|Ada|ada@example.com");
     assert_eq!(git_in(temp.path(), &["cat-file", "commit", "HEAD"]).split_once("\n\n").unwrap().1, "Second\n\nBody without final newline");
     assert!(!repo.has_changed_files());
-    let empty = repo.commit(&[], "empty tree change", "Ada", "ada@example.com");
-    assert!(empty.is_ok());
-    assert_eq!(git_in(temp.path(), &["rev-list", "--count", "HEAD"]).trim(), "3");
+    let unchanged = repo.commit(&["a.txt".to_string()], "nothing new", "Ada", "ada@example.com").unwrap_err();
+    assert!(unchanged.0.starts_with("Nothing to commit"), "{unchanged}");
+    assert_eq!(git_in(temp.path(), &["rev-list", "--count", "HEAD"]).trim(), "2");
 }
 
 #[test]
@@ -267,7 +267,8 @@ fn a_commit_fails_for_a_missing_file_and_for_an_empty_author() {
     let repo = repository(temp.path(), &[("a.txt", "a\n")]);
     let error = repo.commit(&["missing.txt".to_string()], "x", "Ada", "ada@example.com").unwrap_err();
     assert!(error.0.starts_with("Failed to add file to index"), "{error}");
-    let error = repo.commit(&[], "x", "", "ada@example.com").unwrap_err();
+    write(temp.path(), "a.txt", "changed\n");
+    let error = repo.commit(&["a.txt".to_string()], "x", "", "ada@example.com").unwrap_err();
     assert!(error.0.starts_with("Failed to create author signature"), "{error}");
     assert_eq!(git_in(temp.path(), &["rev-list", "--count", "HEAD"]).trim(), "1");
 }
@@ -276,6 +277,7 @@ fn a_commit_fails_for_a_missing_file_and_for_an_empty_author() {
 fn the_first_commit_of_a_repository_has_no_parent() {
     let temp = Temp::new();
     let repo = repository(temp.path(), &[]);
+    assert!(repo.commit(&[], "empty", "Ada", "ada@example.com").unwrap_err().0.starts_with("Nothing to commit"));
     write(temp.path(), "a.txt", "a\n");
     repo.commit(&["a.txt".to_string()], "initial", "Ada", "ada@example.com").unwrap();
     assert_eq!(git_in(temp.path(), &["rev-list", "--count", "HEAD"]).trim(), "1");
@@ -558,6 +560,10 @@ fn removing_the_repository_deletes_only_the_git_directory_when_asked() {
     assert!(!temp.path().join(".git").exists());
     assert!(temp.path().join("a.txt").is_file());
     assert!(!is_repository(temp.path()));
+    assert!(remove_vcs(temp.path(), true).is_err());
+    write(temp.path(), ".git", "gitdir: elsewhere\n");
+    assert!(remove_vcs(temp.path(), true).is_err());
+    assert!(temp.path().join(".git").is_file());
 }
 
 #[test]

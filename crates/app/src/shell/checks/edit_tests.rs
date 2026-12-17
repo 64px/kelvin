@@ -36,6 +36,7 @@ fn first(s: &State) -> u32 {
 #[test]
 fn an_exclusion_with_a_comment_moves_the_badges_survives_undo_and_redo_and_is_in_the_project_file() {
     let (mut s, dir) = opened("exclude");
+    super::super::remove_power_flags(&mut s);
     s.run(Action::RunErc);
     finish(&mut s);
     let before = counts(&s);
@@ -119,6 +120,7 @@ fn menu_pick(s: &State, label: &str) -> CheckPick {
 #[test]
 fn ctrl_and_shift_pick_several_rows_and_one_menu_choice_excludes_them_all_as_one_undo_step() {
     let (mut s, dir) = opened("many");
+    super::super::remove_power_flags(&mut s);
     s.run(Action::RunErc);
     finish(&mut s);
     let rows = listed_markers(&s);
@@ -153,15 +155,7 @@ fn the_marker_menu_offers_the_flag_only_for_power_pin_not_driven() {
     use kelvin_engine::sch::erc::item::ErcCode;
     use kelvin_engine::sch::screen::SchItem;
     let (mut s, dir) = opened("power-flag");
-    let flags: Vec<String> = {
-        let design = s.engine.as_ref().unwrap().design();
-        design.documents().into_iter().filter(|doc| matches!(doc, kelvin_engine::core::DocId::Screen(_))).flat_map(|doc| design.screen(doc).items.iter().filter_map(|item| match item {
-            SchItem::Symbol(symbol) if symbol.lib_id.item_name.eq_ignore_ascii_case("PWR_FLAG") => Some(symbol.uuid.to_string()),
-            _ => None,
-        })).collect()
-    };
-    assert!(!flags.is_empty(), "pic_programmer has PWR_FLAGs to delete");
-    s.engine_apply(kelvin_engine::core::Call { command: "item.delete".into(), args: json!({ "ids": flags }) }).unwrap();
+    super::super::remove_power_flags(&mut s);
     s.run(Action::RunErc);
     finish(&mut s);
     let Some(index) = s.checks.erc.as_ref().unwrap().markers.markers.iter().position(|marker| marker.code == ErcCode::PowerpinNotDriven) else {
@@ -221,6 +215,8 @@ fn kux_built_new(s: &mut State) -> Vec<u64> {
 #[test]
 fn kux_after_every_marker_path_the_shown_sheet_equals_a_sheet_built_new() {
     let (mut s, dir) = opened("kux-fresh");
+    super::super::remove_power_flags(&mut s);
+    super::super::break_traces(&mut s);
     s.set_view(View::Schematic);
     kux_built_new(&mut s);
     let mut differing = Vec::new();
@@ -317,6 +313,7 @@ fn probe_the_sheet_scene(s: &mut State) -> usize {
 #[test]
 fn a_check_rebuilds_the_sheet_only_when_the_sheet_markers_change() {
     let (mut s, dir) = opened("sheet-rebuild");
+    super::super::remove_power_flags(&mut s);
     let count = |s: &State| s.canvases[crate::shell::SHEET].scene.primitive_count();
     let probed = probe_the_sheet_scene(&mut s);
     s.run(Action::RunDrc);
@@ -336,6 +333,7 @@ fn a_check_rebuilds_the_sheet_only_when_the_sheet_markers_change() {
 #[test]
 fn a_saved_drc_report_lists_the_markers_of_the_dialog_without_running_the_check_again() {
     let (mut s, dir) = opened("drc-report");
+    super::super::break_traces(&mut s);
     s.run(Action::RunDrc);
     finish(&mut s);
     s.show_checker(Checker::Design);
@@ -372,8 +370,10 @@ fn a_saved_drc_report_lists_the_markers_of_the_dialog_without_running_the_check_
 #[test]
 fn a_saved_report_is_the_report_of_the_checker_in_the_format_of_the_file() {
     let (mut s, dir) = opened("report");
+    super::super::remove_power_flags(&mut s);
     s.run(Action::RunErc);
     finish(&mut s);
+    assert!(!s.doc.violations.is_empty(), "the report has findings to list");
     s.show_checker(Checker::Electrical);
     let text = dir.join("ERC.rpt");
     let json = dir.join("ERC.json");
@@ -395,6 +395,9 @@ fn a_saved_report_is_the_report_of_the_checker_in_the_format_of_the_file() {
 #[test]
 fn marker_ids_survive_deletion_and_rerun() {
     let (mut s, dir) = opened("stable-ids");
+    super::super::remove_power_flags(&mut s);
+    s.set_view(View::Schematic);
+    super::super::seed_erc_error(&mut s, "stable-ids");
     s.run(Action::RunErc);
     finish(&mut s);
     assert!(s.doc.violations.len() > 5, "the ERC lists more than five markers");
@@ -421,6 +424,7 @@ fn marker_ids_survive_deletion_and_rerun() {
 #[test]
 fn a_reopen_clears_the_check_results() {
     let (mut s, dir) = opened("reopen");
+    super::super::remove_power_flags(&mut s);
     s.checks.test_footprints = true;
     s.run(Action::RunErc);
     finish(&mut s);
@@ -432,4 +436,56 @@ fn a_reopen_clears_the_check_results() {
     assert_eq!(s.ui.selected_violation, None);
     assert!(s.checks.test_footprints, "the user's options survive the reopen");
     let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_fix_clears_the_finding_on_a_rerun_and_undoing_the_fix_brings_it_back_on_the_next_rerun() {
+    use kelvin_engine::sch::erc::item::ErcCode;
+    let (mut s, dir) = opened("fix-rerun");
+    super::super::remove_power_flags(&mut s);
+    let undriven = |s: &State| s.checks.erc.as_ref().unwrap().markers.markers.iter().filter(|m| m.code == ErcCode::PowerpinNotDriven).count();
+    s.run(Action::RunErc);
+    finish(&mut s);
+    let broken = undriven(&s);
+    assert!(broken > 0, "without its flags the design has undriven power pins");
+    let index = s.checks.erc.as_ref().unwrap().markers.markers.iter().position(|m| m.code == ErcCode::PowerpinNotDriven).unwrap();
+    let position = s.checks.erc.as_ref().unwrap().markers.markers[index].position;
+    let id = s.checks.id_at(Checker::Electrical, index).unwrap();
+
+    pick_now(&mut s, CheckPick::AddPowerFlag(id));
+    s.run(Action::RunErc);
+    finish(&mut s);
+    assert!(undriven(&s) < broken, "the flag drives its net, so the rerun lists fewer undriven pins");
+    assert!(!s.checks.erc.as_ref().unwrap().markers.markers.iter().any(|m| m.code == ErcCode::PowerpinNotDriven && m.position == position));
+
+    s.run(Action::Undo);
+    s.run(Action::RunErc);
+    finish(&mut s);
+    assert_eq!(undriven(&s), broken, "the undone fix leaves the finding as it was");
+    assert!(s.checks.erc.as_ref().unwrap().markers.markers.iter().any(|m| m.code == ErcCode::PowerpinNotDriven && m.position == position));
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_late_result_is_discarded_when_the_same_folder_was_opened_again_with_a_new_engine() {
+    let (mut s, dir) = opened("late-result");
+    super::super::remove_power_flags(&mut s);
+    s.run(Action::RunErc);
+    let late = s.checks.running.take().expect("a check runs");
+    let nonce = s.engine_nonce;
+    s.install(open::open(&dir.join("pic_programmer.kicad_pro"), s.look(), None).unwrap());
+    assert_ne!(s.engine_nonce, nonce, "the reopened folder has a new engine");
+    assert!(s.checks.running.is_none());
+    let result = late.result.recv().expect("the check thread answers");
+    s.checks.running = Some(late);
+    s.finish_check(result);
+    assert!(s.checks.erc.is_none() && s.doc.violations.is_empty(), "the old engine's findings do not show on the new document");
+    assert!(s.checks.running.is_none());
+    assert!(s.ui.toasts.iter().any(|toast| toast.title == "ERC result discarded"), "{:?}", s.ui.toasts);
+
+    super::super::remove_power_flags(&mut s);
+    s.run(Action::RunErc);
+    finish(&mut s);
+    assert!(!s.doc.violations.is_empty(), "a run on the new engine lists its findings");
+    let _ = fs::remove_dir_all(dir);
 }

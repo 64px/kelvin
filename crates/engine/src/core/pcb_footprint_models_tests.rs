@@ -24,3 +24,14 @@ fn set_footprint_models_replaces_the_list_with_the_defaults_of_a_new_model_in_on
     engine.undo().unwrap();
     assert_eq!(engine.design().render(DocId::Board), before);
 }
+
+#[test]
+fn set_footprint_models_refuses_two_footprints_instead_of_editing_one_of_them() {
+    let mut engine = board("set-models-two", &footprint(""));
+    let second = footprint("").replace("cccccccc-", "dddddddd-");
+    engine.apply_batch(&[call("item.add", json!({ "document": "b.kicad_pcb", "text": second }))]).unwrap();
+    let ids: Vec<String> = engine.design().pcb().footprints.iter().map(|footprint| footprint.uuid.to_string()).collect();
+    let refused = engine.apply_batch(&[call("board.set_footprint_models", json!({ "selection": ids, "models": [{ "filename": "a.step" }] }))]);
+    assert!(format!("{refused:?}").contains("more than one footprint"), "{refused:?}");
+    assert!(engine.design().pcb().footprints.iter().all(|footprint| footprint.models.is_empty()));
+}

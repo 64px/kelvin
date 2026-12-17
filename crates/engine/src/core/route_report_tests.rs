@@ -59,6 +59,22 @@ fn discarding_a_job_cancels_the_reporters_that_its_checks_hold() {
 }
 
 #[test]
+fn retries_respect_the_shorter_of_the_route_budget_and_the_outer_search_window() {
+    let job = Job::default();
+    job.bound(Duration::from_secs(300));
+    job.restart(Some(Duration::from_secs(60)));
+    let left = job.search_time_left().unwrap();
+    assert!(left <= Duration::from_secs(60) && left > Duration::from_secs(30), "{left:?}");
+    assert!(job.time_left().unwrap() > Duration::from_secs(200));
+    job.bound(Duration::from_secs(30));
+    job.restart(Some(Duration::from_secs(120)));
+    assert!(job.search_time_left().unwrap() <= Duration::from_secs(27));
+    job.restart(Some(Duration::ZERO));
+    assert_eq!(job.search_time_left(), Some(Duration::ZERO));
+    assert!(job.cancelled());
+}
+
+#[test]
 fn a_benchmark_timeout_interrupts_the_fill_but_leaves_verification_running() {
     use super::job::Stop;
     let job = Job::default();
@@ -263,7 +279,7 @@ fn a_merge_skips_and_reports_a_change_that_names_a_missing_item() {
     let missing = Kiid::random();
     let changed = segment((101_000_000, 101_000_000), (102_000_000, 101_000_000));
     let kept = segment((101_000_000, 103_000_000), (102_000_000, 103_000_000));
-    engine.pending_autoroute = Some(std::sync::Arc::new(super::Autorouted { of: engine.stamp(), dry_run: false, routed: Routed { repair: None, changes: vec![BoardChange::Remove(missing), BoardChange::Modify(changed.clone()), add(&kept)], entries: Vec::new(), shoved: false, output: json!({}) } }));
+    engine.pending_autoroute = Some(std::sync::Arc::new(super::Autorouted { of: engine.stamp(), dry_run: false, routed: Routed { repair: None, changes: vec![BoardChange::Remove(missing), BoardChange::Modify(changed.clone()), add(&kept)], entries: Vec::new(), shoved: false, output: json!({}), open: Default::default() } }));
     let output = engine.apply_batch(&[call("board.merge_autorouted", json!({}))]).unwrap().output.remove(0);
     assert_eq!(output["not_applied"], json!([missing.to_string(), changed.uuid().to_string()]));
     assert!(engine.design().pcb().tracks.iter().any(|track| track.uuid() == kept.uuid()));
@@ -275,7 +291,7 @@ fn a_stopped_job_still_refills_the_zones_around_the_merged_routes() {
     engine.apply_batch(&[call("zone.fill", json!({}))]).unwrap();
     let before = engine.design().pcb().zones[0].fills.clone();
     let track = segment((105_000_000, 105_000_000), (115_000_000, 105_000_000));
-    engine.pending_autoroute = Some(std::sync::Arc::new(super::Autorouted { of: engine.stamp(), dry_run: false, routed: Routed { repair: None, changes: vec![add(&track)], entries: Vec::new(), shoved: false, output: json!({}) } }));
+    engine.pending_autoroute = Some(std::sync::Arc::new(super::Autorouted { of: engine.stamp(), dry_run: false, routed: Routed { repair: None, changes: vec![add(&track)], entries: Vec::new(), shoved: false, output: json!({}), open: Default::default() } }));
     engine.run_job().cancel();
     engine.apply_batch(&[call("board.merge_autorouted", json!({}))]).unwrap();
     assert_ne!(engine.design().pcb().zones[0].fills, before);

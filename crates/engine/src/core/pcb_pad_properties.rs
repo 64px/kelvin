@@ -14,6 +14,7 @@ use super::args::{ArgDef, ArgKind, Args};
 use super::commands::CommandDef;
 use super::commit::Commit;
 use super::design::{DocId, Item};
+use super::pcb_zone_edit::{ZONE_OVERRIDES, zone_connection};
 use super::pcb_item::BoardItem;
 use super::pcb_pad_primitives;
 use super::pcb_transform::reverse_pad_of_back_footprint;
@@ -74,7 +75,7 @@ pub(super) const ARGS: &[ArgDef] = &[
         ArgDef::new("solder_mask_margin", ArgKind::Json, "The solder mask expansion override in nanometres, or null."),
         ArgDef::new("solder_paste_margin", ArgKind::Json, "The solder paste clearance override in nanometres, or null."),
         ArgDef::new("solder_paste_margin_ratio", ArgKind::Json, "The solder paste relative clearance override in percent, or null."),
-        ArgDef::new("zone_connection", ArgKind::Text, EMPTY).values(&["inherited", "full", "thermal", "none"]),
+        ArgDef::new("zone_connection", ArgKind::Text, EMPTY).values(ZONE_OVERRIDES),
         ArgDef::new("thermal_gap", ArgKind::Json, "The thermal relief gap override in nanometres, or null."),
         ArgDef::new("spoke_width", ArgKind::Json, "The thermal spoke width override in nanometres, or null."),
         ArgDef::new("spoke_angle", ArgKind::Number, "The thermal spoke angle in degrees."),
@@ -279,12 +280,7 @@ impl Edit<'_> {
                 props.thermal_spoke_angle = Some(EdaAngle(angle));
             }
             if let Some(connection) = args.opt_text("zone_connection") {
-                props.zone_connection = Some(match connection {
-                    "inherited" => -1,
-                    "none" => 0,
-                    "thermal" => 1,
-                    _ => 2,
-                });
+                props.zone_connection = Some(zone_connection(connection) as i32);
             }
         }
         if let Some(value) = nullable(args, "solder_mask_margin")? {

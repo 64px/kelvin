@@ -1,15 +1,15 @@
 import os
 import platform
-import subprocess
+import shutil
 import sys
 import tempfile
 import time
 
+from . import _files, _host
 from ._board import BOARD, GetBuildDate, GetBuildVersion, _current
 from ._constants import EDA_UNITS_INCH, EDA_UNITS_MILS, EDA_UNITS_MM, UNDEFINED_LAYER
 from ._items import EDA_ITEM
 from ._paths import ExpandEnvVarSubstitutions, ExpandTextVars
-from ._plotter import _program
 from ._settings import SETTINGS_MANAGER
 
 _FOR_URI = 2
@@ -122,6 +122,7 @@ def FocusOnItem(aItem, aLayer=UNDEFINED_LAYER):
         raise TypeError("in method 'FocusOnItem', argument 1 of type 'BOARD_ITEM *'")
     if isinstance(aLayer, bool) or not isinstance(aLayer, int):
         raise TypeError("in method 'FocusOnItem', argument 2 of type 'PCB_LAYER_ID'")
+    _host.warn_once("FocusOnItem", "Kelvin cannot move the editor view from pcbnew; nothing was focused")
     return None
 
 
@@ -146,9 +147,9 @@ def _export_dsn(board, path):
     board._flush()
     try:
         text = board._session.export_specctra_dsn(path)
-        with open(path, "w", encoding="utf-8") as handle:
-            handle.write(text)
-    except Exception:
+        _files.write(path, text)
+    except Exception as error:
+        _host.warn(f"ExportSpecctraDSN: {error}")
         return False
     return True
 
@@ -159,7 +160,8 @@ def _import_ses(board, path):
             text = handle.read().decode("utf-8", "replace")
         board._flush()
         board._session.import_specctra_session(text)
-    except Exception:
+    except Exception as error:
+        _host.warn(f"ImportSpecctraSES: {error}")
         return False
     board._edited = True
     for key in [key for key in board._cache if key in ("footprints", "pads", "tracks", "net_classes")]:
@@ -171,7 +173,10 @@ def _import_ses(board, path):
 def ExportSpecctraDSN(*arguments):
     if len(arguments) == 1:
         board = _frame_board()
-        return False if board is None else _export_dsn(board, str(arguments[0]))
+        if board is None:
+            _host.warn("ExportSpecctraDSN: no board in an editor; pass the board from LoadBoard as the first argument")
+            return False
+        return _export_dsn(board, str(arguments[0]))
     if len(arguments) == 2 and isinstance(arguments[0], BOARD):
         return _export_dsn(arguments[0], str(arguments[1]))
     raise _overload_error("ExportSpecctraDSN")
@@ -180,7 +185,10 @@ def ExportSpecctraDSN(*arguments):
 def ImportSpecctraSES(*arguments):
     if len(arguments) == 1:
         board = _frame_board()
-        return False if board is None else _import_ses(board, str(arguments[0]))
+        if board is None:
+            _host.warn("ImportSpecctraSES: no board in an editor; pass the board from LoadBoard as the first argument")
+            return False
+        return _import_ses(board, str(arguments[0]))
     if len(arguments) == 2 and isinstance(arguments[0], BOARD):
         return _import_ses(arguments[0], str(arguments[1]))
     raise _overload_error("ImportSpecctraSES")
@@ -193,6 +201,7 @@ def ExportVRML(aFullFileName, aMMtoWRMLunit, aIncludeUnspecified, aIncludeDNP, a
     x_ref, y_ref = _double(aXRef, "ExportVRML"), _double(aYRef, "ExportVRML")
     board = _frame_board()
     if board is None:
+        _host.warn("ExportVRML: no board in an editor; pass the board from LoadBoard to EXPORTER_VRML")
         return False
     from ._drill import EXPORTER_VRML
 
@@ -213,21 +222,27 @@ def WriteDRCReport(aBoard, aFileName, aUnits, aReportAllTrackErrors):
         return False
     source = aBoard._export_path()
     folder = tempfile.mkdtemp(prefix="pcbnew-drc-")
-    report = os.path.join(folder, "report.rpt")
-    command = [_program(), "pcb", "drc", "--format", "report", "--units", _DRC_UNITS.get(aUnits, "mm"), "--severity-all", "--severity-exclusions", "--output", report]
-    if aReportAllTrackErrors:
-        command.append("--all-track-errors")
-    subprocess.run(command + [source], capture_output=True, text=True, encoding="utf-8")
     try:
-        with open(report, encoding="utf-8", newline="") as handle:
-            lines = handle.read().split("\n")
-        lines[0] = f"** Drc report for {aBoard.GetFileName()} **"
-        lines[1] = f"** Created on {time.strftime('%Y-%m-%d %H:%M:%S')} **"
-        with open(name, "wb") as handle:
-            handle.write("\n".join(lines).encode("utf-8"))
-    except OSError:
-        return False
-    return True
+        report = os.path.join(folder, "report.rpt")
+        command = [_host.program(), "pcb", "drc", "--format", "report", "--units", _DRC_UNITS.get(aUnits, "mm"), "--severity-all", "--severity-exclusions", "--output", report]
+        if aReportAllTrackErrors:
+            command.append("--all-track-errors")
+        result = _host.run(command + [source])
+        if result.returncode != 0:
+            _host.warn(f"WriteDRCReport: kelvin pcb drc exited with {result.returncode}: {result.stderr.strip() or result.stdout.strip()}")
+            return False
+        try:
+            with open(report, encoding="utf-8", newline="") as handle:
+                lines = handle.read().split("\n")
+            lines[0] = f"** Drc report for {aBoard.GetFileName()} **"
+            lines[1] = f"** Created on {time.strftime('%Y-%m-%d %H:%M:%S')} **"
+            _files.write(name, "\n".join(lines).encode("utf-8"))
+        except OSError as error:
+            _host.warn(f"WriteDRCReport: {error}")
+            return False
+        return True
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
 
 
 GetPlatformGetBitnessName.__doc__ = "GetPlatformGetBitnessName() -> wxString"

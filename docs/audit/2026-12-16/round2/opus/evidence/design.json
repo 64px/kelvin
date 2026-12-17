@@ -1,0 +1,665 @@
+{
+ "binary": "$RUN/kelvin-f05",
+ "sha256": "f05cb5ad1419f66ffa9574c2a0a5af603943d19025ef984c2b43f87792add07a",
+ "runs": [
+  {
+   "spec": "blink555",
+   "variant": "guide",
+   "startup": {
+    "instructions": 890,
+    "tools": 3788
+   },
+   "calls": [
+    {
+     "step": "build+finish+save",
+     "bytes": 4031,
+     "error": false,
+     "holds": [
+      "new_error",
+      "rules_changed"
+     ],
+     "persisted": false,
+     "differs": [
+      "starved_thermal: 2 more\"",
+      "H1 carries check settings that its library footprint does not,H2 carries check settings that its library footprint does not"
+     ],
+     "next": [
+      "render {violation: 1}",
+      "do {code: \\",
+      "do {undo: \\"
+     ]
+    },
+    {
+     "step": "expected_rules+code+save",
+     "bytes": 1245,
+     "error": false,
+     "holds": [],
+     "persisted": true,
+     "differs": [],
+     "next": []
+    }
+   ],
+   "finish": "    applied: true\n    pour:\n      added[2]: F.Cu,B.Cu\n      kept: []\n      net: GND\n    route:\n      of: 17\n      routed: 17\n      shove: true\n      vias: 0\n    silk:\n      left: []\n      moved: 10\n    unconnected:\n      nets: []\n      total: 0\n",
+   "persisted": true,
+   "built": true,
+   "kicad": {
+    "drc": {
+     "error": 0,
+     "warning": 0
+    },
+    "drc_rules": [],
+    "unconnected": 0,
+    "parity": 0,
+    "erc": {
+     "error": 0,
+     "warning": 0
+    },
+    "erc_rules": []
+   },
+   "spec_error": [],
+   "rows": [
+    {
+     "tool": "do",
+     "request_bytes": 1012,
+     "reply_bytes": 4031,
+     "image_tokens": 0
+    },
+    {
+     "tool": "do",
+     "request_bytes": 313,
+     "reply_bytes": 1245,
+     "image_tokens": 0
+    }
+   ],
+   "first_reply": "job: j1\ncreated[3]: blink555.kicad_pro,blink555.kicad_sch,blink555.kicad_pcb\napplied: true\nautoroute:\n  board_copper:\n    tracks[2]:\n      - layer: B.Cu\n        length_mm: 16.827891\n        width_range_mm[2]: 0.2,0.300387\n      - layer: F.Cu\n        length_mm: 154.797517\n        width_range_mm[2]: 0.2,0.300387\n    vias: 0\n  board_opens: 0\n  failed: []\n  failed_cursor: null\n  failed_total: 0\n  length_mm: 171.6\n  next: []\n  not_tried_count: 0\n  of: 17\n  routed: 17\n  run_id: cfe038ca52a0\n  seconds: 2.9\n  status: complete\n  vias: 0\nblocked: true\nchanges:\n  added:\n    footprint: 11\n    gr_rect: 1\n    junction: 2\n    label: 13\n    segment: 77\n    symbol: 22\n    zone: 2\nms:\n  engine: 4026.7\n  script: 60.5\nnext[3]{call,why}:\n  \"render {violation: 1}\",look at the first new violation\n  \"do {code: \\\"return kelvin.drc.local({parts: ['C2']})\\\"}\",check around the part\n  \"do {undo: \\\"undo\\\"}\",take the change back\npersisted: false\nreplayed: false\nreports[1]{command,refused,zones}:\n  zone.fill,0,2\nresult:\n  board:\n    courtyard_overlaps: 0\n    footprints: 9\n    outline_mm[4]: 100,100,140,130\n    outside_outline: []\n    placed: auto\n  board_net_names:\n    CV: /CV\n    DIS: /DIS\n    LED: /LED\n    OUT: /OUT\n    THR: /THR\n  finish:\n    applied: true\n    pour:\n      added[2]: F.Cu,B.Cu\n      kept: []\n      net: GND\n    route:\n      of: 17\n      routed: 17\n      shove: true\n      vias: 0\n    silk:\n      left: []\n      moved: 10\n    unconnected:\n      nets: []\n      total: 0\n  kept: 0\n  labels: 13\n  nets: 7\n  next[2]: \"render {view: \\\"board\\\"}\",\"do {save: true}\"\n  no_connects: 0\n  parts: 9\n  placed: 9\n  power_symbols: 13\n  rails[2]: +5V,GND\n  unresolved: []\nrevision: 11\nrule_diff[2]:\n  - after:\n      footprint: \"MountingHole:MountingHole_2.2mm_M2\"\n      reach_nm: []\n      reference: H1\n      se... [2127 more chars]"
+  },
+  {
+   "spec": "blink555",
+   "variant": "solid",
+   "startup": {
+    "instructions": 890,
+    "tools": 3788
+   },
+   "calls": [
+    {
+     "step": "build+finish+save",
+     "bytes": 3261,
+     "error": false,
+     "holds": [
+      "rules_changed"
+     ],
+     "persisted": false,
+     "differs": [
+      "H2 carries check settings that its library footprint does not,H1 carries check settings that its library footprint does not"
+     ],
+     "next": []
+    },
+    {
+     "step": "expected_rules+save",
+     "bytes": 1011,
+     "error": false,
+     "holds": [],
+     "persisted": true,
+     "differs": [],
+     "next": []
+    }
+   ],
+   "finish": "    applied: true\n    pour:\n      added[2]: F.Cu,B.Cu\n      kept: []\n      net: GND\n    route:\n      of: 17\n      routed: 17\n      shove: true\n      vias: 0\n    silk:\n      left: []\n      moved: 10\n    unconnected:\n      nets: []\n      total: 0\n",
+   "persisted": true,
+   "built": true,
+   "kicad": {
+    "drc": {
+     "error": 0,
+     "warning": 0
+    },
+    "drc_rules": [],
+    "unconnected": 0,
+    "parity": 0,
+    "erc": {
+     "error": 0,
+     "warning": 0
+    },
+    "erc_rules": []
+   },
+   "spec_error": [],
+   "rows": [
+    {
+     "tool": "do",
+     "request_bytes": 1042,
+     "reply_bytes": 3261,
+     "image_tokens": 0
+    },
+    {
+     "tool": "do",
+     "request_bytes": 78,
+     "reply_bytes": 1011,
+     "image_tokens": 0
+    }
+   ],
+   "first_reply": "job: j1\ncreated[3]: blink555.kicad_pro,blink555.kicad_sch,blink555.kicad_pcb\napplied: true\nautoroute:\n  board_copper:\n    tracks[2]:\n      - layer: B.Cu\n        length_mm: 16.827891\n        width_range_mm[2]: 0.2,0.300387\n      - layer: F.Cu\n        length_mm: 154.797517\n        width_range_mm[2]: 0.2,0.300387\n    vias: 0\n  board_opens: 0\n  failed: []\n  failed_cursor: null\n  failed_total: 0\n  length_mm: 171.6\n  next: []\n  not_tried_count: 0\n  of: 17\n  routed: 17\n  run_id: 471d7c732514\n  seconds: 2.9\n  status: complete\n  vias: 0\nblocked: true\nchanges:\n  added:\n    footprint: 11\n    gr_rect: 1\n    junction: 2\n    label: 13\n    segment: 77\n    symbol: 22\n    zone: 2\nms:\n  engine: 4040.8\n  script: 49\npersisted: false\nreplayed: false\nreports[1]{command,refused,zones}:\n  zone.fill,0,2\nresult:\n  board:\n    courtyard_overlaps: 0\n    footprints: 9\n    outline_mm[4]: 100,100,140,130\n    outside_outline: []\n    placed: auto\n  board_net_names:\n    CV: /CV\n    DIS: /DIS\n    LED: /LED\n    OUT: /OUT\n    THR: /THR\n  finish:\n    applied: true\n    pour:\n      added[2]: F.Cu,B.Cu\n      kept: []\n      net: GND\n    route:\n      of: 17\n      routed: 17\n      shove: true\n      vias: 0\n    silk:\n      left: []\n      moved: 10\n    unconnected:\n      nets: []\n      total: 0\n  kept: 0\n  labels: 13\n  nets: 7\n  next[2]: \"render {view: \\\"board\\\"}\",\"do {save: true}\"\n  no_connects: 0\n  parts: 9\n  placed: 9\n  power_symbols: 13\n  rails[2]: +5V,GND\n  unresolved: []\nrevision: 11\nrule_diff[2]:\n  - after:\n      footprint: \"MountingHole:MountingHole_2.2mm_M2\"\n      reach_nm: []\n      reference: H2\n      settings: \"allowed (false, false, true)\"\n    before: null\n    path: footprint.6f7e72b4-ac97-4b79-9b31-4bc629f84c7f.check_settings\n  - after:\n      footprint: \"MountingHole:MountingHole_2.2mm_M2\"\n      reach_n... [1357 more chars]"
+  },
+  {
+   "spec": "rs485",
+   "variant": "guide",
+   "startup": {
+    "instructions": 890,
+    "tools": 3788
+   },
+   "calls": [
+    {
+     "step": "build+finish+save",
+     "bytes": 4730,
+     "error": false,
+     "holds": [
+      "new_error",
+      "rules_changed"
+     ],
+     "persisted": false,
+     "differs": [
+      "starved_thermal: 2 more\"",
+      "H2 carries check settings that its library footprint does not,H3 carries check settings that its library footprint does not,H1 carries check settings that its library footprint does not,H4 carries check settings that its library footprint does not"
+     ],
+     "next": [
+      "render {violation: 1}",
+      "do {code: \\",
+      "do {undo: \\"
+     ]
+    },
+    {
+     "step": "expected_rules+code+save",
+     "bytes": 1354,
+     "error": false,
+     "holds": [],
+     "persisted": true,
+     "differs": [],
+     "next": []
+    }
+   ],
+   "finish": "    applied: true\n    pour:\n      added[2]: F.Cu,B.Cu\n      kept: []\n      net: GND\n    route:\n      of: 16\n      routed: 16\n      shove: true\n      vias: 8\n    silk:\n      left: []\n      moved: 7\n    unconnected:\n      nets: []\n      total: 0\n",
+   "persisted": true,
+   "built": true,
+   "kicad": {
+    "drc": {
+     "error": 0,
+     "warning": 0
+    },
+    "drc_rules": [],
+    "unconnected": 0,
+    "parity": 0,
+    "erc": {
+     "error": 0,
+     "warning": 0
+    },
+    "erc_rules": []
+   },
+   "spec_error": [],
+   "rows": [
+    {
+     "tool": "do",
+     "request_bytes": 1055,
+     "reply_bytes": 4730,
+     "image_tokens": 0
+    },
+    {
+     "tool": "do",
+     "request_bytes": 313,
+     "reply_bytes": 1354,
+     "image_tokens": 0
+    }
+   ],
+   "first_reply": "job: j1\ncreated[3]: rs485.kicad_pro,rs485.kicad_sch,rs485.kicad_pcb\napplied: true\nautoroute:\n  board_copper:\n    tracks[2]:\n      - layer: B.Cu\n        length_mm: 25.818272\n        width_mm: 0.2\n      - layer: F.Cu\n        length_mm: 246.766504\n        width_range_mm[2]: 0.2,0.300387\n    vias: 8\n  board_opens: 0\n  failed: []\n  failed_cursor: null\n  failed_total: 0\n  length_mm: 279.9\n  next: []\n  not_tried_count: 0\n  of: 16\n  routed: 16\n  run_id: 2073e0b3db1b\n  seconds: 6.2\n  status: complete\n  vias: 8\nblocked: true\nchanges:\n  added:\n    footprint: 11\n    gr_rect: 1\n    junction: 2\n    label: 15\n    segment: 95\n    symbol: 17\n    via: 8\n    zone: 2\nms:\n  engine: 7428.5\n  script: 57\nnext[3]{call,why}:\n  \"render {violation: 1}\",look at the first new violation\n  \"do {code: \\\"return kelvin.drc.local({parts: ['C1']})\\\"}\",check around the part\n  \"do {undo: \\\"undo\\\"}\",take the change back\npersisted: false\nreplayed: false\nreports[1]{command,refused,zones}:\n  zone.fill,0,2\nresult:\n  board:\n    courtyard_overlaps: 0\n    footprints: 7\n    outline_mm[4]: 100,100,145,130\n    outside_outline: []\n    placed: auto\n  board_net_names:\n    A: /A\n    B: /B\n    DE: /DE\n    DI: /DI\n    RO: /RO\n  finish:\n    applied: true\n    pour:\n      added[2]: F.Cu,B.Cu\n      kept: []\n      net: GND\n    route:\n      of: 16\n      routed: 16\n      shove: true\n      vias: 8\n    silk:\n      left: []\n      moved: 7\n    unconnected:\n      nets: []\n      total: 0\n  kept: 0\n  labels: 15\n  nets: 7\n  next[2]: \"render {view: \\\"board\\\"}\",\"do {save: true}\"\n  no_connects: 0\n  parts: 7\n  placed: 7\n  power_symbols: 10\n  rails[2]: +5V,GND\n  unresolved: []\nrevision: 11\nrule_diff[4]:\n  - after:\n      footprint: \"MountingHole:MountingHole_2.2mm_M2\"\n      reach_nm: []\n      reference: H2\n      settings: \"allowed (false, false,... [2826 more chars]"
+  },
+  {
+   "spec": "rs485",
+   "variant": "solid",
+   "startup": {
+    "instructions": 890,
+    "tools": 3788
+   },
+   "calls": [
+    {
+     "step": "build+finish+save",
+     "bytes": 3952,
+     "error": false,
+     "holds": [
+      "rules_changed"
+     ],
+     "persisted": false,
+     "differs": [
+      "H1 carries check settings that its library footprint does not,H4 carries check settings that its library footprint does not,H2 carries check settings that its library footprint does not,H3 carries check settings that its library footprint does not"
+     ],
+     "next": []
+    },
+    {
+     "step": "expected_rules+save",
+     "bytes": 1120,
+     "error": false,
+     "holds": [],
+     "persisted": true,
+     "differs": [],
+     "next": []
+    }
+   ],
+   "finish": "    applied: true\n    pour:\n      added[2]: F.Cu,B.Cu\n      kept: []\n      net: GND\n    route:\n      of: 16\n      routed: 16\n      shove: true\n      vias: 8\n    silk:\n      left: []\n      moved: 7\n    unconnected:\n      nets: []\n      total: 0\n",
+   "persisted": true,
+   "built": true,
+   "kicad": {
+    "drc": {
+     "error": 0,
+     "warning": 0
+    },
+    "drc_rules": [],
+    "unconnected": 0,
+    "parity": 0,
+    "erc": {
+     "error": 0,
+     "warning": 0
+    },
+    "erc_rules": []
+   },
+   "spec_error": [],
+   "rows": [
+    {
+     "tool": "do",
+     "request_bytes": 1085,
+     "reply_bytes": 3952,
+     "image_tokens": 0
+    },
+    {
+     "tool": "do",
+     "request_bytes": 78,
+     "reply_bytes": 1120,
+     "image_tokens": 0
+    }
+   ],
+   "first_reply": "job: j1\ncreated[3]: rs485.kicad_pro,rs485.kicad_sch,rs485.kicad_pcb\napplied: true\nautoroute:\n  board_copper:\n    tracks[2]:\n      - layer: B.Cu\n        length_mm: 25.818272\n        width_mm: 0.2\n      - layer: F.Cu\n        length_mm: 249.936854\n        width_range_mm[2]: 0.2,0.300387\n    vias: 8\n  board_opens: 0\n  failed: []\n  failed_cursor: null\n  failed_total: 0\n  length_mm: 283\n  next: []\n  not_tried_count: 0\n  of: 16\n  routed: 16\n  run_id: 7dd628a39943\n  seconds: 6\n  status: complete\n  vias: 8\nblocked: true\nchanges:\n  added:\n    footprint: 11\n    gr_rect: 1\n    junction: 2\n    label: 15\n    segment: 97\n    symbol: 17\n    via: 8\n    zone: 2\nms:\n  engine: 7238.9\n  script: 46.6\npersisted: false\nreplayed: false\nreports[1]{command,refused,zones}:\n  zone.fill,0,2\nresult:\n  board:\n    courtyard_overlaps: 0\n    footprints: 7\n    outline_mm[4]: 100,100,145,130\n    outside_outline: []\n    placed: auto\n  board_net_names:\n    A: /A\n    B: /B\n    DE: /DE\n    DI: /DI\n    RO: /RO\n  finish:\n    applied: true\n    pour:\n      added[2]: F.Cu,B.Cu\n      kept: []\n      net: GND\n    route:\n      of: 16\n      routed: 16\n      shove: true\n      vias: 8\n    silk:\n      left: []\n      moved: 7\n    unconnected:\n      nets: []\n      total: 0\n  kept: 0\n  labels: 15\n  nets: 7\n  next[2]: \"render {view: \\\"board\\\"}\",\"do {save: true}\"\n  no_connects: 0\n  parts: 7\n  placed: 7\n  power_symbols: 10\n  rails[2]: +5V,GND\n  unresolved: []\nrevision: 11\nrule_diff[4]:\n  - after:\n      footprint: \"MountingHole:MountingHole_2.2mm_M2\"\n      reach_nm: []\n      reference: H1\n      settings: \"allowed (false, false, true)\"\n    before: null\n    path: footprint.3f4fefa5-098a-4564-954e-9ff8db4eab2c.check_settings\n  - after:\n      footprint: \"MountingHole:MountingHole_2.2mm_M2\"\n      reach_nm: []\n      reference: H4\n     ... [2048 more chars]"
+  },
+  {
+   "spec": "opamp2",
+   "variant": "guide",
+   "startup": {
+    "instructions": 890,
+    "tools": 3788
+   },
+   "calls": [
+    {
+     "step": "build+finish+save",
+     "bytes": 2635,
+     "error": false,
+     "holds": [
+      "new_error"
+     ],
+     "persisted": false,
+     "differs": [
+      "starved_thermal: 1 more\""
+     ],
+     "next": [
+      "render {violation: 1}",
+      "do {code: \\",
+      "do {undo: \\"
+     ]
+    },
+    {
+     "step": "code+save",
+     "bytes": 827,
+     "error": false,
+     "holds": [],
+     "persisted": true,
+     "differs": [],
+     "next": []
+    }
+   ],
+   "finish": "    applied: true\n    pour:\n      added[2]: F.Cu,B.Cu\n      kept: []\n      net: GND\n    route:\n      of: 14\n      routed: 14\n      shove: true\n      vias: 4\n    silk:\n      left: []\n      moved: 4\n    unconnected:\n      nets: []\n      total: 0\n",
+   "persisted": true,
+   "built": true,
+   "kicad": {
+    "drc": {
+     "error": 0,
+     "warning": 0
+    },
+    "drc_rules": [],
+    "unconnected": 0,
+    "parity": 0,
+    "erc": {
+     "error": 0,
+     "warning": 0
+    },
+    "erc_rules": []
+   },
+   "spec_error": [],
+   "rows": [
+    {
+     "tool": "do",
+     "request_bytes": 929,
+     "reply_bytes": 2635,
+     "image_tokens": 0
+    },
+    {
+     "tool": "do",
+     "request_bytes": 249,
+     "reply_bytes": 827,
+     "image_tokens": 0
+    }
+   ],
+   "first_reply": "job: j1\ncreated[3]: opamp2.kicad_pro,opamp2.kicad_sch,opamp2.kicad_pcb\napplied: true\nautoroute:\n  board_copper:\n    tracks[2]:\n      - layer: B.Cu\n        length_mm: 24.921901\n        width_mm: 0.2\n      - layer: F.Cu\n        length_mm: 113.543422\n        width_range_mm[2]: 0.2,0.300387\n    vias: 4\n  board_opens: 0\n  failed: []\n  failed_cursor: null\n  failed_total: 0\n  length_mm: 138.5\n  next: []\n  not_tried_count: 0\n  of: 14\n  routed: 14\n  run_id: 933e9c986646\n  seconds: 2.3\n  status: complete\n  vias: 4\nblocked: true\nchanges:\n  added:\n    footprint: 6\n    gr_rect: 1\n    junction: 2\n    label: 14\n    segment: 64\n    symbol: 18\n    via: 4\n    zone: 2\nms:\n  engine: 3447.3\n  script: 53.5\nnext[3]{call,why}:\n  \"render {violation: 1}\",look at the first new violation\n  \"do {code: \\\"return kelvin.drc.local({parts: ['J1']})\\\"}\",check around the part\n  \"do {undo: \\\"undo\\\"}\",take the change back\npersisted: false\nreplayed: false\nreports[1]{command,refused,zones}:\n  zone.fill,0,2\nresult:\n  board:\n    courtyard_overlaps: 0\n    footprints: 6\n    outline_mm[4]: 100,100,135,125\n    outside_outline: []\n    placed: auto\n  board_net_names:\n    INA: /INA\n    INA_F: /INA_F\n    INB: /INB\n    INB_F: /INB_F\n    OUTA: /OUTA\n    OUTB: /OUTB\n  finish:\n    applied: true\n    pour:\n      added[2]: F.Cu,B.Cu\n      kept: []\n      net: GND\n    route:\n      of: 14\n      routed: 14\n      shove: true\n      vias: 4\n    silk:\n      left: []\n      moved: 4\n    unconnected:\n      nets: []\n      total: 0\n  kept: 0\n  labels: 14\n  nets: 8\n  next[2]: \"render {view: \\\"board\\\"}\",\"do {save: true}\"\n  no_connects: 0\n  parts: 6\n  placed: 6\n  power_symbols: 10\n  rails[2]: +12V,GND\n  unresolved: []\nrevision: 10\nsave_advice: Inspect the unsaved design before saving. Do not repeat the edit.\nsaved:\n  differs[1]: \"starved_the... [835 more chars]"
+  },
+  {
+   "spec": "opamp2",
+   "variant": "solid",
+   "startup": {
+    "instructions": 890,
+    "tools": 3788
+   },
+   "calls": [
+    {
+     "step": "build+finish+save",
+     "bytes": 2072,
+     "error": false,
+     "holds": [],
+     "persisted": true,
+     "differs": [],
+     "next": []
+    }
+   ],
+   "finish": "    applied: true\n    pour:\n      added[2]: F.Cu,B.Cu\n      kept: []\n      net: GND\n    route:\n      of: 14\n      routed: 14\n      shove: true\n      vias: 4\n    silk:\n      left: []\n      moved: 4\n    unconnected:\n      nets: []\n      total: 0\n",
+   "persisted": true,
+   "built": true,
+   "kicad": {
+    "drc": {
+     "error": 0,
+     "warning": 0
+    },
+    "drc_rules": [],
+    "unconnected": 0,
+    "parity": 0,
+    "erc": {
+     "error": 0,
+     "warning": 0
+    },
+    "erc_rules": []
+   },
+   "spec_error": [],
+   "rows": [
+    {
+     "tool": "do",
+     "request_bytes": 959,
+     "reply_bytes": 2072,
+     "image_tokens": 0
+    }
+   ],
+   "first_reply": "job: j1\ncreated[3]: opamp2.kicad_pro,opamp2.kicad_sch,opamp2.kicad_pcb\napplied: true\nautoroute:\n  board_copper:\n    tracks[2]:\n      - layer: B.Cu\n        length_mm: 24.921901\n        width_mm: 0.2\n      - layer: F.Cu\n        length_mm: 113.543422\n        width_range_mm[2]: 0.2,0.300387\n    vias: 4\n  board_opens: 0\n  failed: []\n  failed_cursor: null\n  failed_total: 0\n  length_mm: 138.5\n  next: []\n  not_tried_count: 0\n  of: 14\n  routed: 14\n  run_id: d05246b718d4\n  seconds: 2.3\n  status: complete\n  vias: 4\nblocked: false\nchanges:\n  added:\n    footprint: 6\n    gr_rect: 1\n    junction: 2\n    label: 14\n    segment: 64\n    symbol: 18\n    via: 4\n    zone: 2\nms:\n  engine: 3446.4\n  script: 44.5\npersisted: true\nreplayed: false\nreports[1]{command,refused,zones}:\n  zone.fill,0,2\nresult:\n  board:\n    courtyard_overlaps: 0\n    footprints: 6\n    outline_mm[4]: 100,100,135,125\n    outside_outline: []\n    placed: auto\n  board_net_names:\n    INA: /INA\n    INA_F: /INA_F\n    INB: /INB\n    INB_F: /INB_F\n    OUTA: /OUTA\n    OUTB: /OUTB\n  finish:\n    applied: true\n    pour:\n      added[2]: F.Cu,B.Cu\n      kept: []\n      net: GND\n    route:\n      of: 14\n      routed: 14\n      shove: true\n      vias: 4\n    silk:\n      left: []\n      moved: 4\n    unconnected:\n      nets: []\n      total: 0\n  kept: 0\n  labels: 14\n  nets: 8\n  next[2]: \"render {view: \\\"board\\\"}\",\"do {save: true}\"\n  no_connects: 0\n  parts: 6\n  placed: 6\n  power_symbols: 10\n  rails[2]: +12V,GND\n  unresolved: []\nrevision: 10\nsaved:\n  history: \"Agent: Agent script (1 step)\"\n  revision: 10\n  written[3]: opamp2.kicad_sch,opamp2.kicad_pcb,opamp2.kicad_pro\nsession_changes: \"2 documents, 111 items\"\nverify:\n  drc:\n    better[1]{fewer,rule,severity}:\n      1,invalid_outline,error\n    coverage:\n      input: live\n      parity: compared\n      tra... [272 more chars]"
+  },
+  {
+   "spec": "ldo_usb",
+   "variant": "guide",
+   "startup": {
+    "instructions": 890,
+    "tools": 3788
+   },
+   "calls": [
+    {
+     "step": "build+finish+save",
+     "bytes": 3837,
+     "error": false,
+     "holds": [
+      "new_error",
+      "rules_changed"
+     ],
+     "persisted": false,
+     "differs": [
+      "starved_thermal: 1 more\"",
+      "H2 carries check settings that its library footprint does not,H1 carries check settings that its library footprint does not"
+     ],
+     "next": [
+      "render {violation: 1}",
+      "do {code: \\",
+      "do {undo: \\"
+     ]
+    },
+    {
+     "step": "expected_rules+code+save",
+     "bytes": 1240,
+     "error": false,
+     "holds": [],
+     "persisted": true,
+     "differs": [],
+     "next": []
+    }
+   ],
+   "finish": "    applied: true\n    pour:\n      added[2]: F.Cu,B.Cu\n      kept: []\n      net: GND\n    route:\n      of: 19\n      routed: 19\n      shove: true\n      vias: 1\n    silk:\n      left: []\n      moved: 7\n    unconnected:\n      nets: []\n      total: 0\n",
+   "persisted": true,
+   "built": true,
+   "kicad": {
+    "drc": {
+     "error": 0,
+     "warning": 0
+    },
+    "drc_rules": [],
+    "unconnected": 0,
+    "parity": 0,
+    "erc": {
+     "error": 0,
+     "warning": 0
+    },
+    "erc_rules": []
+   },
+   "spec_error": [],
+   "rows": [
+    {
+     "tool": "do",
+     "request_bytes": 958,
+     "reply_bytes": 3837,
+     "image_tokens": 0
+    },
+    {
+     "tool": "do",
+     "request_bytes": 313,
+     "reply_bytes": 1240,
+     "image_tokens": 0
+    }
+   ],
+   "first_reply": "job: j1\ncreated[3]: ldo_usb.kicad_pro,ldo_usb.kicad_sch,ldo_usb.kicad_pcb\napplied: true\nautoroute:\n  board_copper:\n    tracks[2]:\n      - layer: B.Cu\n        length_mm: 10.007553\n        width_mm: 0.300387\n      - layer: F.Cu\n        length_mm: 91.096505\n        width_range_mm[2]: 0.2,0.300387\n    vias: 1\n  board_opens: 0\n  failed: []\n  failed_cursor: null\n  failed_total: 0\n  length_mm: 101.1\n  next: []\n  not_tried_count: 0\n  of: 19\n  routed: 19\n  run_id: 8521d240e4c4\n  seconds: 4.4\n  status: complete\n  vias: 1\nblocked: true\nchanges:\n  added:\n    footprint: 9\n    gr_rect: 1\n    label: 4\n    no_connect: 3\n    segment: 71\n    symbol: 22\n    via: 1\n    zone: 2\nms:\n  engine: 5813.4\n  script: 60.3\nnext[3]{call,why}:\n  \"render {violation: 1}\",look at the first new violation\n  \"do {code: \\\"return kelvin.drc.local({parts: ['J1']})\\\"}\",check around the part\n  \"do {undo: \\\"undo\\\"}\",take the change back\npersisted: false\nreplayed: false\nreports[1]{command,refused,zones}:\n  zone.fill,0,2\nresult:\n  board:\n    courtyard_overlaps: 0\n    footprints: 7\n    outline_mm[4]: 100,100,130,125\n    outside_outline: []\n    placed: auto\n  board_net_names:\n    LED: /LED\n    SIG: /SIG\n  finish:\n    applied: true\n    pour:\n      added[2]: F.Cu,B.Cu\n      kept: []\n      net: GND\n    route:\n      of: 19\n      routed: 19\n      shove: true\n      vias: 1\n    silk:\n      left: []\n      moved: 7\n    unconnected:\n      nets: []\n      total: 0\n  kept: 0\n  labels: 4\n  nets: 5\n  next[2]: \"render {view: \\\"board\\\"}\",\"do {save: true}\"\n  no_connects: 3\n  parts: 7\n  placed: 7\n  power_symbols: 15\n  rails[3]: VBUS,+3V3,GND\n  unresolved: []\nrevision: 11\nrule_diff[2]:\n  - after:\n      footprint: \"MountingHole:MountingHole_2.2mm_M2\"\n      reach_nm: []\n      reference: H2\n      settings: \"allowed (false, false, true)\"\n   ... [1933 more chars]"
+  },
+  {
+   "spec": "ldo_usb",
+   "variant": "solid",
+   "startup": {
+    "instructions": 890,
+    "tools": 3788
+   },
+   "calls": [
+    {
+     "step": "build+finish+save",
+     "bytes": 3219,
+     "error": false,
+     "holds": [
+      "rules_changed"
+     ],
+     "persisted": false,
+     "differs": [
+      "H2 carries check settings that its library footprint does not,H1 carries check settings that its library footprint does not"
+     ],
+     "next": []
+    },
+    {
+     "step": "expected_rules+save",
+     "bytes": 1006,
+     "error": false,
+     "holds": [],
+     "persisted": true,
+     "differs": [],
+     "next": []
+    }
+   ],
+   "finish": "    applied: true\n    pour:\n      added[2]: F.Cu,B.Cu\n      kept: []\n      net: GND\n    route:\n      of: 19\n      routed: 19\n      shove: true\n      vias: 1\n    silk:\n      left: []\n      moved: 7\n    unconnected:\n      nets: []\n      total: 0\n",
+   "persisted": true,
+   "built": true,
+   "kicad": {
+    "drc": {
+     "error": 0,
+     "warning": 0
+    },
+    "drc_rules": [],
+    "unconnected": 0,
+    "parity": 0,
+    "erc": {
+     "error": 0,
+     "warning": 0
+    },
+    "erc_rules": []
+   },
+   "spec_error": [],
+   "rows": [
+    {
+     "tool": "do",
+     "request_bytes": 988,
+     "reply_bytes": 3219,
+     "image_tokens": 0
+    },
+    {
+     "tool": "do",
+     "request_bytes": 78,
+     "reply_bytes": 1006,
+     "image_tokens": 0
+    }
+   ],
+   "first_reply": "job: j1\ncreated[3]: ldo_usb.kicad_pro,ldo_usb.kicad_sch,ldo_usb.kicad_pcb\napplied: true\nautoroute:\n  board_copper:\n    tracks[2]:\n      - layer: B.Cu\n        length_mm: 10.007553\n        width_mm: 0.300387\n      - layer: F.Cu\n        length_mm: 91.096505\n        width_range_mm[2]: 0.2,0.300387\n    vias: 1\n  board_opens: 0\n  failed: []\n  failed_cursor: null\n  failed_total: 0\n  length_mm: 101.1\n  next: []\n  not_tried_count: 0\n  of: 19\n  routed: 19\n  run_id: bdae31125c86\n  seconds: 4.6\n  status: complete\n  vias: 1\nblocked: true\nchanges:\n  added:\n    footprint: 9\n    gr_rect: 1\n    label: 4\n    no_connect: 3\n    segment: 71\n    symbol: 22\n    via: 1\n    zone: 2\nms:\n  engine: 6019.8\n  script: 35.9\npersisted: false\nreplayed: false\nreports[1]{command,refused,zones}:\n  zone.fill,0,2\nresult:\n  board:\n    courtyard_overlaps: 0\n    footprints: 7\n    outline_mm[4]: 100,100,130,125\n    outside_outline: []\n    placed: auto\n  board_net_names:\n    LED: /LED\n    SIG: /SIG\n  finish:\n    applied: true\n    pour:\n      added[2]: F.Cu,B.Cu\n      kept: []\n      net: GND\n    route:\n      of: 19\n      routed: 19\n      shove: true\n      vias: 1\n    silk:\n      left: []\n      moved: 7\n    unconnected:\n      nets: []\n      total: 0\n  kept: 0\n  labels: 4\n  nets: 5\n  next[2]: \"render {view: \\\"board\\\"}\",\"do {save: true}\"\n  no_connects: 3\n  parts: 7\n  placed: 7\n  power_symbols: 15\n  rails[3]: VBUS,+3V3,GND\n  unresolved: []\nrevision: 11\nrule_diff[2]:\n  - after:\n      footprint: \"MountingHole:MountingHole_2.2mm_M2\"\n      reach_nm: []\n      reference: H2\n      settings: \"allowed (false, false, true)\"\n    before: null\n    path: footprint.774c81fb-52d7-489c-aca2-5b9ea9b23c48.check_settings\n  - after:\n      footprint: \"MountingHole:MountingHole_2.2mm_M2\"\n      reach_nm: []\n      reference: H1\n      settings... [1315 more chars]"
+  },
+  {
+   "spec": "rs485_badfp",
+   "variant": "guide",
+   "startup": {
+    "instructions": 890,
+    "tools": 3788
+   },
+   "calls": [
+    {
+     "step": "build+finish+save",
+     "bytes": 486,
+     "error": false,
+     "holds": [],
+     "persisted": true,
+     "differs": [],
+     "next": []
+    }
+   ],
+   "finish": null,
+   "persisted": true,
+   "built": false,
+   "kicad": {},
+   "spec_error": [
+    "    \"check the footprint with kelvin.lib.footprint(\\\"TerminalBlock:TerminalBlock_bornier-3_P5.08mm\\\")\",J2,\"cannot read TerminalBlock:TerminalBlock_bornier-3_P5.08mm: library \\\"TerminalBlock\\\" has no item \\\"TerminalBlock_bornier-3_P5.08mm\\\"\"\n"
+   ],
+   "rows": [
+    {
+     "tool": "do",
+     "request_bytes": 1028,
+     "reply_bytes": 486,
+     "image_tokens": 0
+    }
+   ],
+   "first_reply": "created[3]: rs485_badfp.kicad_pro,rs485_badfp.kicad_sch,rs485_badfp.kicad_pcb\nblocked: false\nms:\n  engine: 1038.4\n  script: 7.7\npersisted: true\nreplayed: false\nresult:\n  error: spec\n  problems[1]{fix,part,why}:\n    \"check the footprint with kelvin.lib.footprint(\\\"TerminalBlock:TerminalBlock_bornier-3_P5.08mm\\\")\",J2,\"cannot read TerminalBlock:TerminalBlock_bornier-3_P5.08mm: library \\\"TerminalBlock\\\" has no item \\\"TerminalBlock_bornier-3_P5.08mm\\\"\"\nsaved:\n  revision: 0\n  written: []"
+  },
+  {
+   "spec": "rs485_badfp",
+   "variant": "solid",
+   "startup": {
+    "instructions": 890,
+    "tools": 3788
+   },
+   "calls": [
+    {
+     "step": "build+finish+save",
+     "bytes": 486,
+     "error": false,
+     "holds": [],
+     "persisted": true,
+     "differs": [],
+     "next": []
+    }
+   ],
+   "finish": null,
+   "persisted": true,
+   "built": false,
+   "kicad": {},
+   "spec_error": [
+    "    \"check the footprint with kelvin.lib.footprint(\\\"TerminalBlock:TerminalBlock_bornier-3_P5.08mm\\\")\",J2,\"cannot read TerminalBlock:TerminalBlock_bornier-3_P5.08mm: library \\\"TerminalBlock\\\" has no item \\\"TerminalBlock_bornier-3_P5.08mm\\\"\"\n"
+   ],
+   "rows": [
+    {
+     "tool": "do",
+     "request_bytes": 1058,
+     "reply_bytes": 486,
+     "image_tokens": 0
+    }
+   ],
+   "first_reply": "created[3]: rs485_badfp.kicad_pro,rs485_badfp.kicad_sch,rs485_badfp.kicad_pcb\nblocked: false\nms:\n  engine: 1035.9\n  script: 7.6\npersisted: true\nreplayed: false\nresult:\n  error: spec\n  problems[1]{fix,part,why}:\n    \"check the footprint with kelvin.lib.footprint(\\\"TerminalBlock:TerminalBlock_bornier-3_P5.08mm\\\")\",J2,\"cannot read TerminalBlock:TerminalBlock_bornier-3_P5.08mm: library \\\"TerminalBlock\\\" has no item \\\"TerminalBlock_bornier-3_P5.08mm\\\"\"\nsaved:\n  revision: 0\n  written: []"
+  },
+  {
+   "spec": "blink555_tight",
+   "variant": "guide",
+   "startup": {
+    "instructions": 890,
+    "tools": 3788
+   },
+   "calls": [
+    {
+     "step": "build+finish+save",
+     "bytes": 975,
+     "error": false,
+     "holds": [],
+     "persisted": true,
+     "differs": [],
+     "next": []
+    }
+   ],
+   "finish": "    applied: false\n    blocked[1]: \"did not fit: U1\"\n",
+   "persisted": true,
+   "built": false,
+   "kicad": {},
+   "spec_error": [],
+   "rows": [
+    {
+     "tool": "do",
+     "request_bytes": 1018,
+     "reply_bytes": 975,
+     "image_tokens": 0
+    }
+   ],
+   "first_reply": "created[3]: blink555_tight.kicad_pro,blink555_tight.kicad_sch,blink555_tight.kicad_pcb\nblocked: false\nchanges: none\nms:\n  engine: 1002.4\n  script: 10.7\npersisted: true\nreplayed: false\nresult:\n  board:\n    courtyard_overlaps: 0\n    footprints: 9\n    outline_mm[4]: 100,100,118,114\n    outside_outline[1]: U1\n    placed: auto\n    unplaced[1]:\n      - centre_from_anchor_mm[2]: 3.8050000000000006,3.8100000000000005\n        ref: U1\n        size_mm[2]: 9.82,10.75\n  board_net_names:\n    CV: /CV\n    DIS: /DIS\n    LED: /LED\n    OUT: /OUT\n    THR: /THR\n  finish:\n    applied: false\n    blocked[1]: \"did not fit: U1\"\n  kept: 0\n  labels: 13\n  nets: 7\n  next[1]: \"Nothing was kept. Set board.anchors_mm or a larger board.size_mm, give each part a footprint, then run the same build again.\"\n  no_connects: 0\n  parts: 9\n  placed: 9\n  power_symbols: 13\n  rails[2]: +5V,GND\n  unresolved: []\nsaved:\n  revision: 0\n  written[1]: blink555_tight.kicad_pro\nundo: No step added. Nothing to undo."
+  },
+  {
+   "spec": "blink555_tight",
+   "variant": "solid",
+   "startup": {
+    "instructions": 890,
+    "tools": 3788
+   },
+   "calls": [
+    {
+     "step": "build+finish+save",
+     "bytes": 972,
+     "error": false,
+     "holds": [],
+     "persisted": true,
+     "differs": [],
+     "next": []
+    }
+   ],
+   "finish": "    applied: false\n    blocked[1]: \"did not fit: U1\"\n",
+   "persisted": true,
+   "built": false,
+   "kicad": {},
+   "spec_error": [],
+   "rows": [
+    {
+     "tool": "do",
+     "request_bytes": 1048,
+     "reply_bytes": 972,
+     "image_tokens": 0
+    }
+   ],
+   "first_reply": "created[3]: blink555_tight.kicad_pro,blink555_tight.kicad_sch,blink555_tight.kicad_pcb\nblocked: false\nchanges: none\nms:\n  engine: 999\n  script: 10.6\npersisted: true\nreplayed: false\nresult:\n  board:\n    courtyard_overlaps: 0\n    footprints: 9\n    outline_mm[4]: 100,100,118,114\n    outside_outline[1]: U1\n    placed: auto\n    unplaced[1]:\n      - centre_from_anchor_mm[2]: 3.8050000000000006,3.8100000000000005\n        ref: U1\n        size_mm[2]: 9.82,10.75\n  board_net_names:\n    CV: /CV\n    DIS: /DIS\n    LED: /LED\n    OUT: /OUT\n    THR: /THR\n  finish:\n    applied: false\n    blocked[1]: \"did not fit: U1\"\n  kept: 0\n  labels: 13\n  nets: 7\n  next[1]: \"Nothing was kept. Set board.anchors_mm or a larger board.size_mm, give each part a footprint, then run the same build again.\"\n  no_connects: 0\n  parts: 9\n  placed: 9\n  power_symbols: 13\n  rails[2]: +5V,GND\n  unresolved: []\nsaved:\n  revision: 0\n  written[1]: blink555_tight.kicad_pro\nundo: No step added. Nothing to undo."
+  }
+ ]
+}

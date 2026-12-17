@@ -22,7 +22,6 @@ const DOT_GAP: f32 = 5.0;
 const CONTENT_TOP: f32 = 44.0;
 const HEADING_GAP: f32 = 12.0;
 const LEAD_GAP: f32 = 30.0;
-const TRAVEL: f32 = 14.0;
 const PRIMARY_H: f32 = 38.0;
 const ALT_BLEED: f32 = -10.0;
 const MARK_SIZE: f32 = 16.0;
@@ -43,7 +42,6 @@ pub fn link(c: &Colors, key: &str, label: &str) -> El {
         .cursor(Cursor::Pointer)
         .hover(c.hover)
         .press(c.pressed)
-        .press_scale(motion::PRESS_SCALE)
         .motion(motion::FAST)
         .focus_ring(2.0, 0.0, c.accent)
         .child(text(label.to_owned()).font(ty::LABEL_STRONG).color(c.ink_muted))
@@ -78,7 +76,6 @@ fn choice(c: &Colors, key: &str, title: &str, words: &str, on: bool) -> El {
         .label(title.to_owned())
         .checked(on)
         .cursor(Cursor::Pointer)
-        .press_scale(motion::CARD_PRESS_SCALE)
         .motion(motion::FAST)
         .focus_ring(2.0, 2.0, c.accent)
         .child(
@@ -109,7 +106,7 @@ fn agent_lines(open: &FirstRun, c: &Colors) -> El {
 
 fn ai_step(open: &FirstRun, c: &Colors) -> El {
     let here = if cfg!(target_os = "macos") { "this Mac" } else { "this computer" };
-    let with = choice(c, "first-run-ai-on", "Use AI agents", &format!("Kelvin adds itself to the agents on {here}."), open.ai)
+    let with = choice(c, "first-run-ai-on", "Use AI agents", &format!("When you open a board, Kelvin adds itself to the agents on {here} listed below, so they can read your designs and propose edits."), open.ai)
         .child(agent_lines(open, c))
         .on_press(|s: &mut State| s.first_run_ai(true));
     let without = choice(c, "first-run-ai-off", "No AI", "No agent bar, no agent commands, no MCP. You can turn it on later in Preferences.", !open.ai).on_press(|s: &mut State| s.first_run_ai(false));
@@ -161,7 +158,6 @@ fn board_row(c: &Colors, at: usize, board: &Board, on: bool, open_now: bool) -> 
         .label(label)
         .checked(on)
         .cursor(Cursor::Pointer)
-        .press_scale(motion::CARD_PRESS_SCALE)
         .motion(motion::FAST)
         .focus_ring(2.0, 2.0, c.accent)
         .child(tray(c, board))
@@ -316,7 +312,7 @@ fn report_column(s: &State, ledger: &Ledger) -> El {
         rows.push(report_block(c, format!("first-run-report-missing-{at}"))
             .child(text(missing.nickname.clone()).font(ty::BODY_MEDIUM).color(c.ink))
             .child(text(because).font(ty::LABEL).color(c.ink_muted).wrap())
-            .child(link(c, &format!("first-run-fix-{at}"), "Fix path").ml(-step::S2H).self_start().on_press(move |s: &mut State| s.first_run_fix_missing(at))));
+            .child(link(c, &format!("first-run-fix-{at}"), "Fix path").label(format!("Fix path for {}", missing.nickname)).ml(-step::S2H).self_start().on_press(move |s: &mut State| s.first_run_fix_missing(at))));
     }
     if !ledger.report.left.is_empty() {
         rows.push(text(format!("Left in KiCad: {}", ledger.report.left.join(", "))).font(ty::LABEL).color(c.ink).wrap().pt(step::S2H));
@@ -354,11 +350,8 @@ fn step_column(s: &State, open: &FirstRun, shown: Step, which: Step) -> El {
         Step::Failed => ("Some of it did not come over.", "The rest is in place. Your KiCad folder is unchanged.".to_owned(), failed_step(open, c)),
     };
     let current = which == shown;
-    let side = if current { 0.0 } else if which < shown { -TRAVEL } else { TRAVEL };
     let column = col().key(format!("first-run-step-{which:?}"))
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .offset(side, 0.0)
-        .offset_motion(if motion::reduced() { motion::AT_ONCE } else { motion::DRAWER })
         .opacity(if current { 1.0 } else { 0.0 })
         .opacity_motion(motion::MODERATE)
         .scroll(ScrollSpec { stick_bottom: false })
@@ -379,7 +372,7 @@ fn primary(c: &Colors, label: String, enabled: bool) -> El {
         .focus_ring(2.0, 2.0, c.accent)
         .child(crate::shell::chrome::cut(text(label.clone()).font(ty::BODY_MEDIUM).color(c.primary_ink), &label, crate::shell::chrome::Cut::Middle));
     if enabled {
-        face.cursor(Cursor::Pointer).hover(c.ground.alpha(0.1)).press(c.ground.alpha(0.18)).press_scale(motion::PRESS_SCALE).motion(motion::FAST)
+        face.cursor(Cursor::Pointer).hover(c.ground.alpha(0.1)).press(c.ground.alpha(0.18)).motion(motion::FAST)
     } else {
         face.disabled(true).group_opacity(motion::DISABLED_OPACITY, motion::DISABLED_OPACITY)
     }
@@ -429,7 +422,7 @@ fn masthead(c: &Colors, step: Option<Step>) -> El {
             Step::Ai => 2,
             Step::Boards | Step::Failed => 3,
         };
-        row().gap(DOT_GAP).a11y_hidden().children((0..3).map(move |at| el().key(format!("first-run-dot-{at}")).size(DOT[0], DOT[1]).radius(radius::MARK).fill(if at < lit { c.ink } else { c.pressed }).motion(motion::MODERATE)))
+        row().gap(DOT_GAP).role("img").label(format!("Step {lit} of 3")).children((0..3).map(move |at| el().key(format!("first-run-dot-{at}")).size(DOT[0], DOT[1]).radius(radius::MARK).fill(if at < lit { c.ink } else { c.pressed }).motion(motion::MODERATE)))
     });
     row().key("first-run-masthead").items_center().child(wordmark(BRAND_W, c.ink)).child(spacer()).children(marks)
 }
@@ -479,7 +472,7 @@ fn stage(s: &State, open: &FirstRun) -> Vec<El> {
     }
     if open.step == Step::Ai && open.ai && s.agent_bar.open {
         let bar = col().key("first-run-agent").pin(Some(PANEL_W), None, Some(0.0), Some(BAR_BOTTOM)).inert().transition(motion::fade(motion::MODERATE, motion::MODERATE_EXIT));
-        layers.push(bar.children(agentbar::view(s)));
+        layers.push(bar.items_center().children(agentbar::onboarding_preview(s, s.ui.window_size[0] - PANEL_W - 2.0 * space::EDGE)));
     }
     layers
 }

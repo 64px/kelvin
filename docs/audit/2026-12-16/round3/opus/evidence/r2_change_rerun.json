@@ -1,0 +1,13 @@
+{
+ "binary": "$RUN/kelvin-0e13",
+ "sha256": "0e1340e0a59f0346bf5b0a36c58302a41119c8506b7122b94bb179c40396d50d",
+ "first_persisted": true,
+ "flags_before": "result[2]: \"#FLG01\",\"#FLG02\"",
+ "flags_after": "result[2]: \"#FLG01\",\"#FLG02\"",
+ "change_persisted": true,
+ "change_holds": [],
+ "change_differs": [],
+ "erc_spots": [],
+ "next": [],
+ "change_reply": "applied: true\nautoroute:\n  board_copper:\n    tracks[2]:\n      - layer: B.Cu\n        length_mm: 24.921901\n        width_mm: 0.2\n      - layer: F.Cu\n        length_mm: 97.589226\n        width_range_mm[2]: 0.2,0.300387\n    vias: 4\n  board_opens: 0\n  failed: []\n  failed_cursor: null\n  failed_total: 0\n  length_mm: 10\n  next: []\n  not_tried_count: 0\n  of: 2\n  routed: 2\n  run_id: d66208efe7c5\n  seconds: 0.8\n  status: complete\n  vias: 0\nblocked: false\nchanges:\n  added:\n    footprint: 2\n    label: 2\n    segment: 10\n    symbol: 4\n  modified:\n    zone: 1\npersisted: true\nreplayed: false\nresult:\n  applied: true\n  route:\n    of: 2\n    routed: 2\n    shove: false\n    vias: 0\n  silk:\n    left: []\n    moved: 2\n  unconnected:\n    nets: []\n    total: 0\nrevision: 23\nsaved:\n  history: \"Agent: Agent script (2 steps)\"\n  revision: 23\n  written[3]: opamp2.kicad_sch,opamp2.kicad_pcb,opamp2.kicad_pro\nsession_changes: \"2 documents, 118 items\"\nverify:\n  drc:\n    coverage:\n      input: live\n      parity: compared\n      tracks: all\n      zones: as_filled\n    errors[2]: 0,0\n    scope: board\n    since_previous:\n      new: 1\n      resolved: 0\n      revision: 14\n    warnings[2]: 0,1\n    worse[1]:\n      - more: 1\n        rule: silk_over_copper\n        severity: warning\n        spots[1]{detail,ids,items,n,x,y}:\n          Silkscreen clipped by solder mask,\"#e7f614\",\"C2 reference, R3.1\",1,123.6435,103.7108\n  erc:\n    coverage:\n      input: live\n    errors[2]: 0,0\n    scope: schematic\n    warnings[2]: 0,0\n  library_checks: ran against 223 symbol and 155 footprint libraries\n  revision: 23"
+}

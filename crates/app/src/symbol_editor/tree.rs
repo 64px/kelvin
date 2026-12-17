@@ -6,8 +6,9 @@ use kelvin_engine::sch::lib_symbol::str_num_cmp_ignore_case;
 use rune::{Color, Cursor, El, GrowthSpec, Key, col, edit_access, el, icon, row, spacer, text, text_input};
 use rune_kit::glyphs;
 
-use super::{FILTER, TREE, WIDTH};
-use crate::shell::chrome::{Cut, face, glide, hovered};
+use super::{FILTER, TREE};
+use crate::shell::chrome::{Cut, Weight, button, face, glide, hovered};
+use crate::shell::keymap::Action;
 use crate::shell::{List, State};
 use crate::theme::{motion, radius, space, text as ty};
 
@@ -161,11 +162,18 @@ fn empty(s: &State) -> El {
     let c = &s.theme.c;
     let filter = s.symbol_editor.filter.text.trim();
     let (title, detail) = if filter.is_empty() {
-        ("No symbol libraries".to_owned(), "The library tables of the project and the user list none. Add one in Preferences > Manage Symbol Libraries.".to_owned())
+        ("No symbol libraries".to_owned(), "The library tables of the project and the user list none.".to_owned())
     } else {
-        (format!("No symbol matches \u{201c}{filter}\u{201d}"), "The filter reads names, descriptions and keywords. Press Esc to clear it.".to_owned())
+        (format!("No symbol matches \u{201c}{filter}\u{201d}"), "The filter reads names, descriptions and keywords.".to_owned())
     };
-    col().key("sym-empty").px(12.0).py(8.0).gap(4.0).child(text(title).font(ty::LABEL_STRONG).color(c.ink)).child(text(detail).font(ty::LABEL).color(c.ink_muted).wrap())
+    let recover = if filter.is_empty() {
+        button(&s.theme.kit, "sym-manage-libraries", "Manage symbol libraries", Weight::Secondary).on_press(|s: &mut State| s.run(Action::ManageSymbolLibraries))
+    } else {
+        button(&s.theme.kit, "sym-clear-filter", "Clear filter", Weight::Secondary).on_press(|s: &mut State| {
+            s.clear_symbol_filter();
+        })
+    };
+    col().key("sym-empty").px(12.0).py(8.0).gap(4.0).child(text(title).font(ty::LABEL_STRONG).color(c.ink)).child(text(detail).font(ty::LABEL).color(c.ink_muted).wrap()).child(el().h(4.0)).child(row().child(recover))
 }
 
 fn failure(s: &State) -> Option<El> {
@@ -180,7 +188,7 @@ fn failure(s: &State) -> Option<El> {
             .radius(radius::ROW)
             .fill(c.well)
             .child(text(format!("{nickname} did not load")).font(ty::LABEL_STRONG).color(c.ink))
-            .child(text(format!("{cause}. Fix its path in Preferences > Manage Symbol Libraries, then press its row to try again.")).font(ty::LABEL).color(c.ink_muted).wrap()),
+            .child(text(format!("{cause}. Fix its path in the symbol library table, then press its row to try again.")).font(ty::LABEL).color(c.ink).wrap()),
     )
 }
 

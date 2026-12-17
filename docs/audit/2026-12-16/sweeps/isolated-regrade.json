@@ -1,0 +1,122 @@
+[
+  {
+    "label": "01-kelvin",
+    "original": true,
+    "rechecked": true,
+    "changed": [],
+    "failed": []
+  },
+  {
+    "label": "01-kicad-skill",
+    "original": true,
+    "rechecked": true,
+    "changed": [],
+    "failed": []
+  },
+  {
+    "label": "02-kelvin",
+    "original": true,
+    "rechecked": true,
+    "changed": [],
+    "failed": []
+  },
+  {
+    "label": "02-kicad-skill",
+    "original": true,
+    "rechecked": true,
+    "changed": [],
+    "failed": []
+  },
+  {
+    "label": "03-kelvin",
+    "original": true,
+    "rechecked": true,
+    "changed": [],
+    "failed": []
+  },
+  {
+    "label": "03-kicad-skill",
+    "original": true,
+    "rechecked": true,
+    "changed": [],
+    "failed": []
+  },
+  {
+    "label": "04-kelvin",
+    "original": false,
+    "rechecked": true,
+    "changed": [
+      "clean_strict",
+      "pass",
+      "structure"
+    ],
+    "failed": []
+  },
+  {
+    "label": "04-kicad-skill",
+    "original": false,
+    "rechecked": true,
+    "changed": [
+      "clean_strict",
+      "pass",
+      "structure"
+    ],
+    "failed": []
+  },
+  {
+    "label": "05-kelvin",
+    "original": true,
+    "rechecked": true,
+    "changed": [],
+    "failed": []
+  },
+  {
+    "label": "05-kicad-skill",
+    "original": true,
+    "rechecked": true,
+    "changed": [],
+    "failed": []
+  },
+  {
+    "label": "06-kelvin",
+    "original": true,
+    "rechecked": true,
+    "changed": [],
+    "failed": []
+  },
+  {
+    "label": "06-kicad-skill",
+    "original": true,
+    "rechecked": true,
+    "changed": [],
+    "failed": []
+  },
+  {
+    "label": "07-kelvin",
+    "original": true,
+    "rechecked": true,
+    "changed": [],
+    "failed": []
+  },
+  {
+    "label": "07-kicad-skill",
+    "original": true,
+    "rechecked": true,
+    "changed": [],
+    "failed": []
+  },
+  {
+    "label": "08-kelvin",
+    "original": true,
+    "rechecked": true,
+    "changed": [],
+    "failed": []
+  },
+  {
+    "label": "08-kicad-skill",
+    "original": true,
+    "rechecked": true,
+    "changed": [],
+    "failed": []
+  }
+]

@@ -167,8 +167,15 @@ fn compare(boards: &Boards, was: &Footprint, is: &Footprint, ids_kept: bool) -> 
         parts.add(Property::new("re-created on the board", "", ""));
         parts.whole = true;
     } else if !moved && parts.properties.is_empty() {
-        let before = printed(boards.after, &anonymous_footprint(&aligned.footprint), boards.before);
-        let after = printed(boards.after, &anonymous_footprint(is), boards.after);
+        let mut prior = anonymous_footprint(&aligned.footprint);
+        for pad in &mut prior.pads {
+            pad.net = boards.nets.in_after(pad.net);
+        }
+        for zone in &mut prior.zones {
+            zone.net = boards.nets.in_after(zone.net);
+        }
+        let before = printed(boards.after, &prior);
+        let after = printed(boards.after, &anonymous_footprint(is));
         let key = differing_key(&before, &after)?;
         parts.add(Property::new(format!("footprint data ({key})"), "", ""));
         parts.whole = true;
@@ -197,10 +204,10 @@ fn compare(boards: &Boards, was: &Footprint, is: &Footprint, ids_kept: bool) -> 
     Some(change)
 }
 
-fn printed(layers: &Board, footprint: &Footprint, nets: &Board) -> Vec<String> {
+fn printed(layers: &Board, footprint: &Footprint) -> Vec<String> {
     let mut copy = footprint.clone();
     copy.file_format_version_at_load = 0;
-    let mut out = Out::new(CTL_FOR_BOARD, Some(layers.copper_layer_count), &nets.nets);
+    let mut out = Out::new(CTL_FOR_BOARD, Some(layers.copper_layer_count), &layers.nets);
     out.board = Some(layers);
     out.format_footprint(&copy, None);
     let text = out.w.finish(crate::sexpr::FormatMode::Normal);

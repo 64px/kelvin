@@ -75,7 +75,10 @@ pub fn remote(s: &mut State) {
 }
 
 pub fn none(s: &mut State) {
-    prepare(s, "vcs.remove", json!({ "delete_history": true }));
+    let has_repo = s.engine.as_ref().is_some_and(|engine| engine.design().dir.join(".git").exists());
+    if has_repo {
+        prepare(s, "vcs.remove", json!({ "delete_history": true }));
+    }
     s.vcs.open = true;
 }
 

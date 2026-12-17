@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use kelvin_ax::do_keys::kept_id;
+use kelvin_ax::do_tool::renamed_flag;
 use kelvin_engine::core::job::Job;
 use serde_json::{Value, json};
 
@@ -12,15 +13,17 @@ const KEPT: usize = 8;
 const KEPT_AFTER: Duration = Duration::from_secs(3);
 const REPLY_BYTES: usize = 16 * 1024;
 const STOP_PATIENCE: Duration = Duration::from_secs(10);
-const WAIT_SECONDS: u64 = 45;
+pub(crate) const WAIT_SECONDS: u64 = 45;
+const STOP_IN_APP: &str = "this server is attached to the Kelvin app and cannot stop a call that runs there; to end the agent's session, use \"Stop the agent\" in the app (Ctrl+period, Cmd+period on a Mac)";
 
 pub(crate) fn wait_of(arguments: &Value) -> Duration {
-    Duration::from_secs(arguments["wait"].as_u64().unwrap_or(WAIT_SECONDS).clamp(1, 300))
+    Duration::from_secs(arguments["wait"].as_u64().unwrap_or_else(|| arguments["limit"].as_u64().unwrap_or(0).max(WAIT_SECONDS)).clamp(1, 300))
 }
 
 struct Finished {
     id: String,
     state: &'static str,
+    left: String,
     reply: Result<ToolOutput, String>,
 }
 
@@ -28,13 +31,15 @@ struct Finished {
 pub(crate) struct Jobs {
     last: u64,
     finished: VecDeque<Finished>,
+    in_app: bool,
 }
 
 pub(crate) struct Running {
     id: String,
     started: Instant,
     job: Arc<Job>,
-    waiters: Vec<(Value, Instant)>,
+    waiters: Vec<(Value, Instant, Option<String>)>,
+    in_app: bool,
 }
 
 fn ended(job: &Job, cancelled: bool) -> &'static str {
@@ -44,6 +49,18 @@ fn ended(job: &Job, cancelled: bool) -> &'static str {
         "stopped"
     } else {
         "done"
+    }
+}
+
+fn left_by(job: &Job, in_app: bool) -> String {
+    if in_app && job.stopped_because().is_some() {
+        return "by: client cancel; the app was asked to withdraw the call, and what it kept is not known here\n".to_owned();
+    }
+    let draft = job.draft_note().map_or_else(String::new, |note| format!("draft: {note}\n"));
+    match job.stopped_because() {
+        Some("discarded") => "by: discarded\ndraft: none; a discarded route leaves no recovery draft\n".to_owned(),
+        Some(why) => format!("by: {why}\n{draft}"),
+        None => String::new(),
     }
 }
 
@@ -58,7 +75,36 @@ fn kept_reply(reply: Result<ToolOutput, String>) -> Result<ToolOutput, String> {
     reply.map(|out| ToolOutput { text: cut(out.text), png_base64: out.png_base64 }).map_err(cut)
 }
 
+pub(crate) fn noted(reply: Result<ToolOutput, String>, note: Option<String>) -> Result<ToolOutput, String> {
+    let Some(note) = note else { return reply };
+    reply.map(|out| ToolOutput { text: format!("{}\n{note}", out.text), png_base64: out.png_base64 }).map_err(|text| format!("{text}\n{note}"))
+}
+
+fn stop_flags(arguments: &Value) -> Result<(bool, Option<String>), String> {
+    if let Some(key) = arguments.as_object().into_iter().flat_map(|map| map.keys()).find(|key| !matches!(key.as_str(), "job" | "stop" | "drop_copper" | "discard" | "wait" | "why" | "replace_missing")) {
+        return Err(format!("do: {key} cannot accompany a running job. Use job, wait, stop or drop_copper. The job was not touched."));
+    }
+    if let Some(wait) = arguments.get("wait") && !wait.as_u64().is_some_and(|seconds| seconds > 0) {
+        return Err("do: wait takes whole positive seconds. The job was not touched.".to_owned());
+    }
+    let (drop_copper, deprecated) = renamed_flag(arguments, "drop_copper", "discard")?;
+    if !matches!(arguments["stop"], Value::Null | Value::Bool(_)) {
+        return Err(format!("do: stop takes true or false, not {}; the job was not touched", arguments["stop"]));
+    }
+    if drop_copper && arguments["stop"] != json!(true) {
+        return Err("do: drop_copper goes with stop: true; the job was not touched".to_owned());
+    }
+    if !matches!(arguments["replace_missing"], Value::Null | Value::Bool(false)) {
+        return Err("do: replace_missing goes with create: true; the job was not touched".to_owned());
+    }
+    Ok((drop_copper, deprecated))
+}
+
 impl Jobs {
+    pub(crate) fn new(stops_jobs: bool) -> Jobs {
+        Jobs { in_app: !stops_jobs, ..Jobs::default() }
+    }
+
     fn next_id(&mut self) -> String {
         self.last += 1;
         format!("j{}", self.last)
@@ -72,13 +118,13 @@ impl Jobs {
     }
 
     pub(crate) fn detach(&mut self, started: Instant, job: Arc<Job>) -> Running {
-        Running { id: self.next_id(), started, job, waiters: Vec::new() }
+        Running { id: self.next_id(), started, job, waiters: Vec::new(), in_app: self.in_app }
     }
 
     pub(crate) fn file(&mut self, running: Running, reply: Result<ToolOutput, String>) -> Vec<(Value, Result<ToolOutput, String>)> {
-        let state = ended(&running.job, false);
-        self.keep(Finished { id: running.id.clone(), state, reply: kept_reply(reply) });
-        running.waiters.into_iter().map(|(request, _)| (request, self.answer(&running.id))).collect()
+        let (state, left) = (ended(&running.job, false), left_by(&running.job, running.in_app));
+        self.keep(Finished { id: running.id.clone(), state, left, reply: kept_reply(reply) });
+        running.waiters.into_iter().map(|(request, _, note)| (request, noted(self.answer(&running.id), note))).collect()
     }
 
     pub(crate) fn notable(&mut self, started: Instant, job: &Job, cancelled: bool, reply: Result<ToolOutput, String>) -> Result<ToolOutput, String> {
@@ -88,8 +134,16 @@ impl Jobs {
         }
         let id = self.next_id();
         let line = format!("job: {id}\n");
-        self.keep(Finished { id, state, reply: kept_reply(reply.clone()) });
+        self.keep(Finished { id, state, left: left_by(job, self.in_app), reply: kept_reply(reply.clone()) });
         reply.map(|out| ToolOutput { text: format!("{line}{}", out.text), png_base64: out.png_base64 }).map_err(|text| format!("{line}{text}"))
+    }
+
+    pub(crate) fn completed_reply(&self, id: &str, arguments: &Value) -> Result<ToolOutput, String> {
+        let (drop_copper, note) = stop_flags(arguments)?;
+        if drop_copper || arguments["stop"] == true {
+            return Err(format!("Job {id} is not running. Nothing was stopped or dropped. Request the result with job alone."));
+        }
+        noted(self.answer(id), note)
     }
 
     pub(crate) fn answer(&self, id: &str) -> Result<ToolOutput, String> {
@@ -97,7 +151,7 @@ impl Jobs {
             let held: Vec<&str> = self.finished.iter().map(|finished| finished.id.as_str()).collect();
             return Err(format!("no job {id}; {}", if held.is_empty() { "no job is held".to_owned() } else { format!("the jobs held are {}", held.join(", ")) }));
         };
-        let head = format!("job: {id}\nstate: {}\n", finished.state);
+        let head = format!("job: {id}\nstate: {}\n{}", finished.state, finished.left);
         match &finished.reply {
             Ok(out) => Ok(ToolOutput { text: format!("{head}{}", out.text), png_base64: out.png_base64.clone() }),
             Err(text) => Err(format!("{head}{text}")),
@@ -113,16 +167,19 @@ impl Running {
 
     pub(crate) fn status(&self) -> ToolOutput {
         let id = &self.id;
-        let checkpoint = self.job.latest().map_or_else(String::new, |snapshot| {
+        let none = if self.job.history().is_empty() { "" } else { "checkpoint: none yet; a stop now keeps the board as it was before this route\n" };
+        let draft = self.job.draft_note().map_or_else(String::new, |note| format!("draft: {note}\n"));
+        let checkpoint = self.job.latest().map_or_else(|| none.to_owned(), |snapshot| {
             let state = if snapshot.unfilled { "preview, zones not filled" } else { "checked" };
             format!(
                 "checkpoint: {} routed, {} vias, {} ms, {state}\n",
                 snapshot.routed, snapshot.vias, snapshot.elapsed_ms
             )
         });
+        let stop = if self.in_app { STOP_IN_APP.to_owned() } else { format!("do {{job: \"{id}\", stop: true}} stops it and keeps what is checked") };
         ToolOutput {
             text: format!(
-                "job: {id}\nstate: running\nphase: {}\nelapsed: {} s\n{checkpoint}design: busy until it ends; nothing else can be read or changed meanwhile\nnext: do {{job: \"{id}\", wait: 120}} waits; do {{job: \"{id}\", stop: true}} stops it and keeps what is checked",
+                "job: {id}\nstate: running\nphase: {}\nelapsed: {} s\n{checkpoint}{draft}busy: waits return after at most 300 s. The job keeps running.\nnext: do {{job: \"{id}\", wait: 120}} waits; {stop}",
                 self.phase(),
                 self.started.elapsed().as_secs()
             ),
@@ -132,21 +189,33 @@ impl Running {
 
     fn busy(&self) -> String {
         let id = &self.id;
-        format!("the design is busy with job {id} ({}); do {{job: \"{id}\", wait: 60}} to wait, or {{job: \"{id}\", stop: true}}", self.phase())
+        let stop = if self.in_app { format!("; {STOP_IN_APP}") } else { format!(", or {{job: \"{id}\", stop: true}}") };
+        format!("the design is busy with job {id} ({}); do {{job: \"{id}\", wait: 60}} to wait{stop}", self.phase())
     }
 
     pub(crate) fn take_call(&mut self, jobs: &Jobs, request: Value, name: &str, arguments: &Value) -> Option<(Value, Result<ToolOutput, String>)> {
         let wanted = (name == "do").then(|| arguments["job"].as_str()).flatten();
         let Some(wanted) = wanted else { return Some((request, Err(self.busy()))) };
+        let (drop_copper, deprecated) = match stop_flags(arguments) {
+            Ok(flags) => flags,
+            Err(error) => return Some((request, Err(error))),
+        };
         if wanted != self.id {
+            if drop_copper {
+                return Some((request, Err(format!("job {wanted} is not the running job, so nothing was stopped or dropped; job {} runs", self.id))));
+            }
             if kept_id(wanted) {
                 let id = &self.id;
                 return Some((request, Err(format!("the design is busy with job {id} ({}); do {{job: \"{id}\"}} waits for it, then do {{job: \"{wanted}\", from: n}} reads the kept result", self.phase()))));
             }
             return Some((request, jobs.answer(wanted)));
         }
+        if self.in_app && arguments["stop"] == json!(true) {
+            let id = &self.id;
+            return Some((request, Err(format!("job {id} was not stopped and nothing was dropped: {STOP_IN_APP}. do {{job: \"{id}\", wait: 120}} waits for the reply"))));
+        }
         let patience = if arguments["stop"] == json!(true) {
-            if arguments["discard"] == json!(true) {
+            if drop_copper {
                 self.job.discard();
             } else {
                 self.job.cancel();
@@ -155,15 +224,15 @@ impl Running {
         } else {
             wait_of(arguments)
         };
-        self.waiters.push((request, Instant::now() + patience));
+        self.waiters.push((request, Instant::now() + patience, deprecated));
         None
     }
 
     pub(crate) fn overdue(&mut self) -> Vec<(Value, Result<ToolOutput, String>)> {
         let now = Instant::now();
-        let (overdue, waiting): (Vec<_>, Vec<_>) = std::mem::take(&mut self.waiters).into_iter().partition(|(_, deadline)| *deadline <= now);
+        let (overdue, waiting): (Vec<_>, Vec<_>) = std::mem::take(&mut self.waiters).into_iter().partition(|(_, deadline, _)| *deadline <= now);
         self.waiters = waiting;
-        overdue.into_iter().map(|(request, _)| (request, Ok(self.status()))).collect()
+        overdue.into_iter().map(|(request, _, note)| (request, noted(Ok(self.status()), note))).collect()
     }
 }
 
@@ -381,6 +450,105 @@ mod tests {
     }
 
     #[test]
+    fn drop_copper_needs_stop_and_the_old_name_says_it_is_deprecated() {
+        let fresh = || {
+            let job = Arc::new(kelvin_engine::core::job::Job::default());
+            (super::Jobs::default().detach(Instant::now(), job.clone()), job)
+        };
+        for args in [
+            json!({ "job": "j1", "drop_copper": true }),
+            json!({ "job": "j1", "discard": true }),
+            json!({ "job": "j1", "stop": true, "drop_copper": true, "discard": false }),
+            json!({ "job": "j1", "stop": true, "drop_copper": "yes" }),
+            json!({ "job": "j1", "stop": true, "replace_missing": true }),
+            json!({ "job": "j1", "stop": "true" }),
+            json!({ "job": "j0", "stop": true, "drop_copper": true }),
+        ] {
+            let (mut running, job) = fresh();
+            let reply = running.take_call(&super::Jobs::default(), json!(1), "do", &args);
+            assert!(matches!(reply, Some((_, Err(_)))), "{args}");
+            assert_eq!(job.stopped_because(), None, "{args}");
+        }
+        for (name, dropped, deprecated) in [("drop_copper", true, false), ("discard", true, true), ("why", false, false)] {
+            let (mut running, job) = fresh();
+            assert!(running.take_call(&super::Jobs::default(), json!(1), "do", &json!({ "job": "j1", "stop": true, name: true })).is_none());
+            assert_eq!((job.discarded(), job.stopped_because().is_some()), (dropped, true), "{name}");
+            let replies = super::Jobs::default().file(running, Ok(ToolOutput { text: "routed".to_owned(), png_base64: Vec::new() }));
+            let text = replies.into_iter().next().and_then(|(_, reply)| reply.ok()).map(|out| out.text).unwrap_or_default();
+            assert!(text.starts_with("job: j1\n") && text.contains("routed"), "{name}: {text}");
+            assert_eq!(text.contains("discard is deprecated"), deprecated, "{name}: {text}");
+        }
+    }
+
+    #[test]
+    fn an_attached_stop_is_refused_and_never_reported_as_done() {
+        for args in [json!({ "job": "j1", "stop": true }), json!({ "job": "j1", "stop": true, "drop_copper": true }), json!({ "job": "j1", "stop": true, "discard": true })] {
+            let job = Arc::new(kelvin_engine::core::job::Job::default());
+            let mut jobs = super::Jobs::new(false);
+            let mut running = jobs.detach(Instant::now(), job.clone());
+            let refused = match running.take_call(&jobs, json!(1), "do", &args) {
+                Some((_, Err(refused))) => refused,
+                _ => panic!("an attached stop was taken: {args}"),
+            };
+            assert!(refused.contains("was not stopped and nothing was dropped") && refused.contains("Stop the agent"), "{refused}");
+            assert_eq!(job.stopped_because(), None, "{args}");
+            for said in [running.status().text, running.busy()] {
+                assert!(said.contains("Stop the agent") && !said.contains("stop: true"), "{said}");
+            }
+            jobs.file(running, Ok(ToolOutput { text: "routed".to_owned(), png_base64: Vec::new() }));
+            let kept = jobs.answer("j1").map(|out| out.text).unwrap_or_default();
+            assert_eq!(kept, "job: j1\nstate: done\nrouted", "{args}");
+        }
+    }
+
+    fn asks_the_app(remote: &mut crate::session::Remote, _: &str, _: Value) -> Result<ToolOutput, String> {
+        crate::session::forward(remote, "execute", json!({}))
+    }
+
+    #[test]
+    fn a_stop_in_an_attached_session_sends_the_app_nothing_and_claims_nothing() {
+        use std::io::BufRead;
+
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (release, released) = std::sync::mpsc::channel::<()>();
+        let app = std::thread::spawn(move || {
+            let (mut connection, _) = listener.accept().unwrap();
+            let mut lines = BufReader::new(connection.try_clone().unwrap()).lines().map_while(Result::ok);
+            let mut got: Vec<String> = lines.by_ref().take(2).collect();
+            released.recv_timeout(Duration::from_secs(60)).unwrap();
+            writeln!(connection, "{}", json!({ "ok": { "text": "routed", "png_base64": [] } })).unwrap();
+            got.extend(lines);
+            got
+        });
+        let stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        let mut remote = crate::session::Remote::join(stream, port, json!({ "hello": "Probe" })).unwrap();
+        let tools = [Tool { name: "do".to_owned(), title: "", description: String::new(), input_schema: json!({ "type": "object" }), hints: Hints::unspecified(), call: asks_the_app }];
+        against(&mut remote, &tools, |client| {
+            let (early, _) = client.call("do", json!({ "wait": 1 }));
+            assert!(early.starts_with("job: j1\nstate: running\n") && early.contains("Stop the agent"), "{early}");
+            let (refused, failed) = client.call("do", json!({ "job": "j1", "stop": true, "drop_copper": true }));
+            assert!(failed && refused.contains("was not stopped and nothing was dropped"), "{refused}");
+            release.send(()).unwrap();
+            assert_eq!(client.call("do", json!({ "job": "j1", "wait": 30 })).0, "job: j1\nstate: done\nrouted");
+        });
+        drop(remote);
+        let sent = app.join().unwrap();
+        assert_eq!(sent.len(), 2, "the hello and the one call: {sent:?}");
+    }
+
+    #[test]
+    fn a_cancelled_attached_call_is_never_reported_as_discarded() {
+        let job = kelvin_engine::core::job::Job::default();
+        job.discard();
+        let mut jobs = super::Jobs::new(false);
+        let reply = Ok(ToolOutput { text: "cancelled by the client".to_owned(), png_base64: Vec::new() });
+        assert!(jobs.notable(Instant::now(), &job, true, reply).is_ok());
+        let kept = jobs.answer("j1").map(|out| out.text).unwrap_or_default();
+        assert!(kept.contains("state: cancelled\nby: client cancel") && kept.contains("is not known here") && !kept.contains("discarded"), "{kept}");
+    }
+
+    #[test]
     fn stop_on_a_job_ends_the_router_and_keeps_the_routed_part() {
         let project = crossed_board("jobs-stop", 60);
         against(&mut crate::session::Session::new(None), &crate::surface::tools(), |client| {
@@ -402,7 +570,7 @@ mod tests {
             }
             assert!(!failed && stopped.starts_with("job: j1\nstate: stopped\n"), "{stopped}");
             assert!(stopped.contains("stopped: stopped") && stopped.contains("connections not tried"), "{stopped}");
-            assert!(stopped.contains("kelvin.apply('board.autoroute', {nets: ['N"), "{stopped}");
+            assert!(stopped.contains("kelvin.apply('board.autoroute', {continue_id: 'c_") && !stopped.contains("{nets: ["), "{stopped}");
             let (kept, _) = client.call("do", json!({ "code": "return kelvin.find({kind: 'track'}).matches", "verify": "none" }));
             assert!(!kept.contains("result: 0"), "{kept}");
         });
@@ -432,10 +600,14 @@ mod tests {
     #[test]
     fn a_limit_stops_the_router_and_says_so() {
         let project = crossed_board("jobs-limit", 60);
+        let board = project.with_extension("kicad_pcb");
+        let before = std::fs::read(&board).unwrap();
         against(&mut crate::session::Session::new(None), &crate::surface::tools(), |client| {
             opened(client, &project);
-            let (reply, _) = client.call("do", json!({ "code": "kelvin.apply('board.autoroute', {}); return 1", "limit": 1, "verify": "none" }));
+            let (reply, _) = client.call("do", json!({ "code": "kelvin.apply('board.autoroute', {}); return 1", "limit": 1, "verify": "none", "save": true }));
             assert!(reply.contains("stopped: time_limit") && reply.contains("limit: 600"), "{reply}");
+            assert!(reply.contains("persisted: false") && reply.contains("route_stopped"), "{reply}");
+            assert_eq!(std::fs::read(&board).unwrap(), before);
         });
     }
 }

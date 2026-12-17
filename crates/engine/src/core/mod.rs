@@ -92,6 +92,7 @@ mod lookup_carry_tests;
 mod lookup_carry_attack_tests;
 pub use pcb_snap::snap_board;
 mod pcb_inspect;
+pub mod pcb_item_reads;
 mod pcb_shape_edit;
 mod pcb_modify_lines;
 mod pcb_polygon_boolean;
@@ -155,6 +156,7 @@ mod pcb_create;
 mod pcb_dimension;
 mod pcb_table_board;
 mod pcb_via;
+mod pcb_fanout;
 mod stitch_vias;
 mod impedance_targets;
 mod stackup_preset;
@@ -174,7 +176,7 @@ mod pcb_track_via_net;
 mod pcb_track_via_properties;
 mod pcb_step_sizes;
 mod pcb_unused_pad_layers;
-mod pcb_footprint_fields;
+pub(crate) mod pcb_footprint_fields;
 #[cfg(test)]
 mod pcb_footprint_fields_tests;
 mod pcb_footprint_properties;
@@ -248,7 +250,7 @@ mod pcb_route_repair;
 mod repair_tests;
 mod pcb_route_check;
 mod pcb_route_report;
-pub use pcb_route_report::digest as autoroute_digest;
+pub use pcb_route_report::{board_copper, digest as autoroute_digest};
 mod pcb_route_limits;
 mod pcb_route_spec;
 mod pcb_route_tune;
@@ -515,26 +517,26 @@ use crate::kiid::Kiid;
 use crate::pcb::board::Board;
 use crate::pcb::board_connected_item::ItemRef;
 use crate::pcb::connectivity::{ConnectivityData, RnDynamicLine};
-use crate::project::local_settings::LocalSettings;
-use crate::project::drawing_sheet::DrawingSheet;
 use crate::pcb::lexer::PcbError;
 use crate::library::LibraryManager;
-use crate::project::{Project, ProjectError};
+use crate::project::{Project, ProjectError, drawing_sheet::DrawingSheet, local_settings::LocalSettings};
 use crate::sch::{self, LoadError};
 
-pub use args::{ArgDef, ArgKind, Args};
+pub use args::{ArgDef, ArgKind, Args, PROBLEMS_SHOWN, Problem, ProblemKind, call_problems, problem_sentences};
 pub use commands::{COMMANDS, CommandDef, find_command};
 pub use commit::Commit;
 pub use board_save_as::ensure_board_extension;
 pub use design::{Design, DocId, Item};
-pub use draft::{Draft, DraftMark, Parked, Stale};
+pub use draft::{Draft, DraftMark, Parked, Refill, Stale};
+pub(crate) use draft::holds_pour;
 pub use runs::{Checkpoint, RunUndoError, RunUndone};
+use runs::Entry;
 pub use sch_project::CREATE_PROJECT_CALL;
 pub use pcb_property::completed as board_property_completed;
 pub use pcb_teardrops::{free_teardrop_ids, teardrop_edit, teardrops_possible};
 pub use pcb_text::{GraphicsDefault, graphics_defaults};
 pub use project::{PROJECT_OPS, ProjectOpDef, project_op};
-pub use queries::{QUERIES, QueryDef, find_query};
+pub use queries::{QUERIES, QueryDef, find_query, instead_of};
 pub use route_steps::{ROUTE_STEPS, RouteLoan, RouteStep, StepDef, find_route_step};
 pub use vcs::{REWRITES, VCS_COMMANDS, VCS_QUERIES, VcsCommandDef, VcsProject, find_vcs_command, vcs_call, vcs_command};
 
@@ -594,6 +596,7 @@ pub struct Applied {
 pub enum CommandError {
     UnknownCommand(String),
     Argument { name: String, reason: String },
+    Arguments(Vec<Problem>),
     UnknownDocument(String),
     UnknownItem(Kiid),
     InsideItem { id: Kiid, parent: Kiid },
@@ -613,6 +616,32 @@ impl CommandError {
     pub fn argument(name: &str, reason: String) -> CommandError {
         CommandError::Argument { name: name.to_string(), reason }
     }
+
+    pub fn from_problems(mut problems: Vec<Problem>) -> CommandError {
+        if problems.len() > 1 {
+            return CommandError::Arguments(problems);
+        }
+        let problem = problems.pop().expect("a refusal names a problem");
+        CommandError::Argument { name: problem.argument, reason: problem.said }
+    }
+
+    pub fn problems(&self) -> Vec<Problem> {
+        match self {
+            CommandError::Argument { name, reason } => vec![Problem::new(name, ProblemKind::InvalidValue, reason.clone())],
+            CommandError::Arguments(problems) => problems.clone(),
+            _ => Vec::new(),
+        }
+    }
+
+    pub fn leading(self) -> CommandError {
+        match self {
+            CommandError::Arguments(mut problems) => {
+                problems.truncate(1);
+                CommandError::from_problems(problems)
+            }
+            other => other,
+        }
+    }
 }
 
 fn refused(error: impl std::fmt::Display) -> CommandError {
@@ -630,8 +659,9 @@ fn bad_rows(reason: impl Into<String>) -> CommandError {
 impl fmt::Display for CommandError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            CommandError::UnknownCommand(name) => write!(f, "There is no command or query named '{name}'."),
+            CommandError::UnknownCommand(name) => write!(f, "There is no command or query named '{name}'.{}", instead_of(name)),
             CommandError::Argument { name, reason } => write!(f, "The argument '{name}': {}.", reason.trim_end_matches('.')),
+            CommandError::Arguments(problems) => f.write_str(&problem_sentences(problems)),
             CommandError::UnknownDocument(name) => write!(f, "No document is named '{name}'. List the open documents with the summary query."),
             CommandError::UnknownItem(id) => write!(f, "The item {id} is no longer in the design."),
             CommandError::InsideItem { id, parent } => {
@@ -715,16 +745,6 @@ impl fmt::Display for SaveError {
 }
 
 impl std::error::Error for SaveError {}
-
-#[derive(Debug)]
-struct Entry {
-    label: String,
-    author: Author,
-    pickers: Vec<Picker>,
-    named: Named,
-    run: Option<u64>,
-    after: Vec<String>,
-}
 
 const EMPTY_DRAWING_SHEET_FILE: &str = "empty.kicad_wks";
 

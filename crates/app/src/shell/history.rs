@@ -57,6 +57,10 @@ fn entries(s: &State) -> Option<Kept> {
     (!kept.0.is_empty()).then_some(kept)
 }
 
+pub(super) fn available(s: &State) -> bool {
+    entries(s).is_some()
+}
+
 pub(super) fn last_action(s: &State) -> Option<(String, String)> {
     let kept = entries(s)?;
     let entry = kept.0.get(kept.1.checked_sub(1)?)?;
@@ -69,8 +73,20 @@ pub(super) fn labels(s: &State) -> Vec<String> {
 }
 
 impl State {
+    fn history_block(&self) -> Option<&'static str> {
+        if self.plugin_locks_board() {
+            Some("A plugin is changing the board. Wait for it to finish.")
+        } else if self.autoroute_locks_board() {
+            Some("An autoroute is running. Stop it or keep its routes first.")
+        } else if super::tools::moving(self) {
+            Some("Finish or cancel the move first.")
+        } else {
+            None
+        }
+    }
+
     pub(super) fn scrub_to(&mut self, applied: usize) {
-        if self.plugin_locks_board() || self.autoroute_locks_board() || super::tools::moving(self) {
+        if self.history_block().is_some() {
             return;
         }
         let Some(depth) = self.engine.as_ref().map(Engine::undo_depth) else { return };
@@ -167,7 +183,7 @@ pub fn popover(s: &State, frame: &Frame) -> Option<El> {
             .press(c.pressed)
             .cursor(Cursor::Pointer)
             .role("button")
-            .label(entry.label.clone())
+            .label(if on { format!("{}, current step", entry.label) } else if future { format!("{}, undone", entry.label) } else { entry.label.clone() })
             .on_press(move |s: &mut State| s.scrub_to(i + 1))
             .children(indent.then(|| el().w(16.0)))
             .child(Cut::Tail.text(entry.label.clone()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(ink).min_w(0.0).shrink())
@@ -249,12 +265,15 @@ pub fn popover(s: &State, frame: &Frame) -> Option<El> {
                     .gap(12.0)
                     .items_center()
                     .child(text("History").font(ty::LABEL_STRONG).color(c.ink))
+                    .children((applied < entries.len()).then(|| text(format!("{} undone", entries.len() - applied)).font(ty::FIGURE).color(c.ink_muted).key("history-undone")))
                     .child(el().grow(1.0))
                     .child(row().gap(4.0).child(caps(c, &s.keymap.caps(Action::Undo))).child(caps(c, &s.keymap.caps(Action::Redo)))),
             )
+            .children(s.history_block().map(|why| text(why).key("history-blocked").font(ty::LABEL).color(c.warning).px(space::ROW_PAD).wrap().role("status")))
             .children((entries.len() > 1).then(|| row().key("history-track-row").justify_center().child(track(s, &kept))))
             .child(list);
-    let placed = frame.pin_in_free(row().key("history-popover-row").justify_end().child(card), None, Some(space::EDGE), Some(8.0), None);
+    let bottom = if frame.rail == 0.0 { super::frame::ABOVE_PALETTE } else { 8.0 };
+    let placed = frame.pin_in_free(row().key("history-popover-row").justify_end().child(card), None, Some(space::EDGE), Some(bottom), None);
     Some(el().key("history-scrim").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).on_press(close).child(placed))
 }
 

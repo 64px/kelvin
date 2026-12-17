@@ -1,7 +1,8 @@
+mod viewport;
+pub(super) use viewport::Offset;
+
 use std::path::Path;
 
-use kelvin_app::canvas::fit_scale;
-use kelvin_render::fit_margin_px;
 use rune::{Cursor, Drag, El, Key, Phase, Tx, col, el, icon, row, spacer, text};
 use serde_json::{Value, json};
 
@@ -18,6 +19,7 @@ pub(crate) const MIN_CANVAS_W: f32 = 480.0;
 const MIN_CANVAS_H: f32 = 240.0;
 const SIDEBAR_MIN: f32 = 200.0;
 const SIDEBAR_MAX: f32 = 360.0;
+use checks::{PANEL_MIN_W as CHECKS_MIN, PANEL_W as CHECKS_DEFAULT};
 const INSPECTOR_MIN: f32 = 240.0;
 const INSPECTOR_MAX: f32 = 400.0;
 const BOTTOM_MIN: f32 = 120.0;
@@ -38,7 +40,6 @@ pub enum Via {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BottomTab {
-    Checks,
     Autoroute,
     Search,
     NetInspector,
@@ -48,7 +49,6 @@ pub enum BottomTab {
 impl BottomTab {
     pub fn label(self) -> &'static str {
         match self {
-            BottomTab::Checks => "Checks",
             BottomTab::Autoroute => "Autoroute",
             BottomTab::Search => "Search",
             BottomTab::NetInspector => "Net inspector",
@@ -58,7 +58,6 @@ impl BottomTab {
 
     fn id(self) -> &'static str {
         match self {
-            BottomTab::Checks => "checks",
             BottomTab::Autoroute => "autoroute",
             BottomTab::Search => "search",
             BottomTab::NetInspector => "net-inspector",
@@ -68,7 +67,6 @@ impl BottomTab {
 
     fn from_id(id: &str) -> Option<BottomTab> {
         match id {
-            "checks" => Some(BottomTab::Checks),
             "autoroute" => Some(BottomTab::Autoroute),
             "search" => Some(BottomTab::Search),
             "net-inspector" => Some(BottomTab::NetInspector),
@@ -86,6 +84,8 @@ impl BottomTab {
 pub struct Layout {
     pub sidebar_w: f32,
     pub inspector_w: f32,
+    pub checks_w: f32,
+    pub checks: bool,
     pub bottom_h: f32,
     pub sidebar: bool,
     pub inspector: bool,
@@ -99,11 +99,13 @@ impl Layout {
         Layout {
             sidebar_w: if kind >= 4 { 300.0 } else { 244.0 },
             inspector_w: 272.0,
+            checks_w: CHECKS_DEFAULT,
+            checks: false,
             bottom_h: BOTTOM_DEFAULT,
             sidebar: true,
             inspector: true,
             bottom: false,
-            tab: if kind >= 4 { BottomTab::Search } else { BottomTab::Checks },
+            tab: BottomTab::Search,
             filter_open: false,
         }
     }
@@ -116,6 +118,8 @@ impl Layout {
         json!({
             "sidebar_w": self.sidebar_w,
             "inspector_w": self.inspector_w,
+            "checks_w": self.checks_w,
+            "checks": self.checks,
             "bottom_h": self.bottom_h,
             "sidebar": self.sidebar,
             "inspector": self.inspector,
@@ -134,7 +138,16 @@ impl Layout {
         if let Some(open) = object.get("sidebar").and_then(Value::as_bool) { layout.sidebar = open }
         if let Some(open) = object.get("inspector").and_then(Value::as_bool) { layout.inspector = open }
         if let Some(open) = object.get("bottom").and_then(Value::as_bool) { layout.bottom = open }
-        if let Some(tab) = object.get("tab").and_then(Value::as_str).and_then(BottomTab::from_id) { layout.tab = tab }
+        let tab = object.get("tab").and_then(Value::as_str);
+        if let Some(w) = object.get("checks_w").and_then(Value::as_f64) {
+            layout.checks_w = (w as f32).clamp(CHECKS_MIN, INSPECTOR_MAX);
+        }
+        layout.checks = object.get("checks").and_then(Value::as_bool).unwrap_or(tab == Some("checks") && layout.bottom && kind < 2);
+        if let Some(tab) = tab.and_then(BottomTab::from_id) {
+            layout.tab = tab;
+        } else {
+            layout.bottom = false;
+        }
         if let Some(open) = object.get("filter_open").and_then(Value::as_bool) { layout.filter_open = open }
         layout
     }
@@ -145,13 +158,6 @@ pub struct Resolved {
     pub sidebar: f32,
     pub inspector: f32,
     pub dock: f32,
-}
-
-#[derive(Clone, Copy, Debug)]
-pub struct Slide {
-    pub started: f64,
-    pub from: Resolved,
-    pub to: Resolved,
 }
 
 pub fn kind_of(view: View) -> usize {
@@ -176,8 +182,8 @@ fn kind_name(kind: usize) -> &'static str {
     }
 }
 
-const BOARD_TABS: [BottomTab; 5] = [BottomTab::Checks, BottomTab::Autoroute, BottomTab::Search, BottomTab::NetInspector, BottomTab::Console];
-const SCHEMATIC_TABS: [BottomTab; 3] = [BottomTab::Checks, BottomTab::Search, BottomTab::Console];
+const BOARD_TABS: [BottomTab; 4] = [BottomTab::Autoroute, BottomTab::Search, BottomTab::NetInspector, BottomTab::Console];
+const SCHEMATIC_TABS: [BottomTab; 2] = [BottomTab::Search, BottomTab::Console];
 const LIBRARY_TABS: [BottomTab; 2] = [BottomTab::Search, BottomTab::Console];
 const NO_TABS: [BottomTab; 0] = [];
 
@@ -189,8 +195,6 @@ pub fn tabs_of(view: View) -> &'static [BottomTab] {
         View::Gerber | View::Board3d => &NO_TABS,
     }
 }
-
-const COMPARE_DOCK_H: f32 = 340.0;
 
 pub(crate) const SPLIT_MIN_CANVAS_W: f32 = 2.0 * split::MIN_HALF + split::DIVIDER;
 const NARROW_WINDOW: f32 = 1100.0;
@@ -208,9 +212,11 @@ pub fn resolve(layout: &Layout, window: [f32; 2], rail: f32, want: (Option<f32>,
     if let Some(want) = want.0.filter(|_| side_open) {
         sidebar = want.min((width * 0.4).max(SIDEBAR_MIN));
     }
-    let right_open = layout.inspector && content[1] && !focus;
+    let right_open = (layout.inspector || layout.checks) && content[1] && !focus;
     let mut inspector = if right_open { layout.inspector_w.clamp(INSPECTOR_MIN, INSPECTOR_MAX) } else { 0.0 };
-    if let Some(want) = want.1.filter(|_| right_open) {
+    if layout.checks && right_open {
+        inspector = layout.checks_w.clamp(CHECKS_MIN, INSPECTOR_MAX).min((width - MIN_CANVAS_W).max(CHECKS_MIN));
+    } else if let Some(want) = want.1.filter(|_| right_open) {
         inspector = want.min((width * 0.4).max(INSPECTOR_MIN));
     } else if width < NARROW_WINDOW {
         inspector = inspector.min((width / 4.0).max(INSPECTOR_MIN));
@@ -218,13 +224,13 @@ pub fn resolve(layout: &Layout, window: [f32; 2], rail: f32, want: (Option<f32>,
     let bottom_max = bottom_limit(height, rail);
     let mut dock = if layout.bottom && content[2] && !focus { layout.bottom_h.clamp(BOTTOM_MIN, bottom_max) } else { 0.0 };
     if width - sidebar - inspector < min_canvas_w {
-        if want.0.is_some() && want.1.is_none() && width - sidebar >= min_canvas_w {
+        if !layout.checks && want.0.is_some() && want.1.is_none() && width - sidebar >= min_canvas_w {
             inspector = 0.0;
         } else {
             sidebar = 0.0;
         }
     }
-    if width - sidebar - inspector < min_canvas_w {
+    if width - sidebar - inspector < (if layout.checks { MIN_CANVAS_W } else { min_canvas_w }) {
         inspector = 0.0;
     }
     if height - BAR_H - rail - dock < MIN_CANVAS_H {
@@ -233,8 +239,8 @@ pub fn resolve(layout: &Layout, window: [f32; 2], rail: f32, want: (Option<f32>,
     Resolved { sidebar, inspector, dock }
 }
 
-fn rail_of(s: &State) -> f32 {
-    if crate::project_manager::welcome_shown(s) { 0.0 } else { space::STATUS_H }
+pub(super) fn rail_of(s: &State) -> f32 {
+    if crate::project_manager::welcome_shown(s) || matches!(s.ui.view, View::Board | View::Schematic) { 0.0 } else { space::RAIL_H }
 }
 
 fn content_of(s: &State, view: View) -> [bool; 3] {
@@ -247,9 +253,11 @@ fn content_of(s: &State, view: View) -> [bool; 3] {
         View::Footprint | View::Symbol => s.engine.is_some(),
     };
     let inspector = match view {
-        View::Board | View::Schematic | View::Footprint => ready,
+        View::Board | View::Schematic => ready && (layout_of(s).checks || s.native.panel.is_some() || s.native.assembly.is_some() ||
+            (view == View::Schematic && s.simulator.as_ref().is_some_and(|simulator| !simulator.expanded))),
+        View::Footprint => ready,
         View::Gerber => s.gerbview.loaded() > 0 && (s.gerbview.selected.is_some() || s.gerbview.dcodes_open || s.gerbview.export.is_some() || s.gerbview.draw_params.is_some() || s.gerbview.print.is_some()),
-        View::Board3d => split::stored_both(s),
+        View::Board3d => split::stored_both(s) && layout_of(s).checks,
         View::Symbol => s.symbol_editor.open.is_some(),
     };
     let bottom = !tabs_of(view).is_empty() && match view {
@@ -265,14 +273,6 @@ fn want_of(s: &State) -> (Option<f32>, Option<f32>) {
     let left = (s.vcs.open && s.engine.is_some()).then_some(360.0);
     let right = (!split::stored_both(s) && s.ui.view == View::Schematic && s.simulator.as_ref().is_some_and(|simulator| !simulator.expanded)).then_some(crate::simulator::DOCK_W);
     (left, right)
-}
-
-pub(crate) fn slide_progress(now: f64, started: f64) -> f32 {
-    let t = ((now - started) / f64::from(motion::PANEL_SECS)).clamp(0.0, 1.0) as f32;
-    if t >= 1.0 {
-        return 1.0;
-    }
-    motion::panel_progress(t)
 }
 
 pub(crate) fn layout_of(s: &State) -> &Layout {
@@ -294,19 +294,41 @@ fn min_canvas_w(s: &State) -> f32 {
 }
 
 pub fn resolved(s: &State, window: [f32; 2], rail: f32) -> Resolved {
-    let layout = layout_of(s);
-    let mut tall = *layout;
-    if crate::shell::checks::comparing(s) {
-        tall.bottom_h = tall.bottom_h.max(COMPARE_DOCK_H);
+    resolve(layout_of(s), window, rail, want_of(s), content_of(s, s.ui.view), !s.ui.panels, min_canvas_w(s))
+}
+
+pub(super) fn board_resolved(s: &State, window: [f32; 2], rail: f32) -> Resolved {
+    let layout = &s.ui.docks[kind_of(View::Board)];
+    let right = layout.checks || s.native.panel.is_some() || s.native.assembly.is_some();
+    resolve(layout, window, rail, (None, None), [true, right, true], !s.ui.panels, MIN_CANVAS_W)
+}
+
+pub(crate) fn checks_open(s: &State) -> bool {
+    s.ui.panels && layout_of(s).checks
+}
+
+pub(super) fn open_checks(s: &mut State, _via: Via) {
+    if !checks_open(s) {
+        toggle_checks(s);
     }
-    let fin = resolve(&tall, window, rail, want_of(s), content_of(s, s.ui.view), !s.ui.panels, min_canvas_w(s));
-    let Some(slide) = s.ui.slide.filter(|_| window == s.ui.window_size) else { return fin };
-    let p = slide_progress(s.ui.now, slide.started);
-    Resolved {
-        sidebar: slide.from.sidebar + (slide.to.sidebar - slide.from.sidebar) * p,
-        inspector: slide.from.inspector + (slide.to.inspector - slide.from.inspector) * p,
-        dock: slide.from.dock + (slide.to.dock - slide.from.dock) * p,
+}
+
+pub(super) fn toggle_checks(s: &mut State) -> bool {
+    let open = !checks_open(s);
+    if open && !matches!(s.ui.view, View::Board | View::Schematic) {
+        if split::shows(s, View::Board) {
+            split::focus(s, View::Board);
+        } else if split::shows(s, View::Schematic) {
+            split::focus(s, View::Schematic);
+        } else {
+            return false;
+        }
     }
+    let previous = Frame::of(s, s.ui.window_size);
+    s.ui.panels = true;
+    layout_mut(s).checks = open;
+    finish(s, previous);
+    open
 }
 
 pub fn run_by_key(s: &mut State, by_key: bool, action: Action) {
@@ -329,6 +351,9 @@ pub fn stored_open(s: &State, side: Side) -> bool {
 }
 
 pub fn has_content(s: &State, side: Side) -> bool {
+    if side == Side::Right && matches!(s.ui.view, View::Board | View::Schematic) {
+        return matches!(s.opening, Opening::Ready);
+    }
     let content = content_of(s, s.ui.view);
     match side {
         Side::Left => content[0],
@@ -355,50 +380,10 @@ pub(crate) fn layout_mut(s: &mut State) -> &mut Layout {
     }
 }
 
-fn refit(s: &mut State, to: Resolved, animate: bool) {
-    let [width, height] = s.ui.window_size;
-    let free = [to.sidebar, BAR_H, (width - to.sidebar - to.inspector).max(1.0), (height - BAR_H - to.dock - rail_of(s)).max(1.0)];
-    for (view, [_, _, width, height]) in split::rects(s, free) {
-        refit_view(s, view, [width, height], animate);
-    }
-}
-
-fn refit_view(s: &mut State, view: View, [free_w, free_h]: [f32; 2], animate: bool) {
-    let index = view.canvas();
-    if !s.canvases[index].fitted {
-        return;
-    }
-    let document = s.pcb.as_ref().filter(|_| view == View::Board).map(|pcb| pcb.zoom_to_fit_extent());
-    let Some(extent) = document.or_else(|| s.view_extent(view)) else { return };
-    let (lo, hi) = extent;
-    let insets = s.panel_insets(view);
-    let room = [(f64::from(free_w) - insets[0] - insets[2]).max(1.0), (f64::from(free_h) - insets[1] - insets[3]).max(1.0)];
-    let zoom = fit_scale(lo, hi, room, fit_margin_px(room));
-    let centre = s.canvases[index].centring(lo, hi, insets, zoom);
-    if animate {
-        s.canvases[index].fly_to((centre, zoom), motion::PANEL);
-    } else {
-        s.canvases[index].jump_to((centre, zoom));
-    }
-}
-
-pub(crate) fn refit_fitted(s: &mut State) {
-    refit_shown(s, false);
-}
-
-pub(crate) fn refit_shown(s: &mut State, animate: bool) {
-    let to = resolved(s, s.ui.window_size, rail_of(s));
-    refit(s, to, animate);
-}
-
-fn drive(s: &mut State, from: Resolved, to: Resolved, via: Via) {
-    if via == Via::Pointer && !s.reduced_motion.get() {
-        s.ui.slide = Some(Slide { started: s.ui.now, from, to });
-        refit(s, to, true);
-    } else {
-        s.ui.slide = None;
-        refit(s, to, false);
-    }
+fn finish(s: &mut State, previous: Frame) {
+    reflect(s);
+    viewport::preserve(s, previous);
+    save(s);
 }
 
 pub(crate) fn reflect(s: &mut State) {
@@ -420,11 +405,12 @@ pub(crate) fn reflect(s: &mut State) {
     }
     s.ui.inspector_open = layout.inspector;
     s.ui.seen_inspector = layout.inspector;
-    s.ui.checks_open = layout.bottom && layout.tab == BottomTab::Checks;
+    s.ui.checks_open = layout.checks;
     s.ui.seen_checks = s.ui.checks_open;
 }
 
 fn sync_mirrors(s: &mut State) {
+    let previous = Frame::of(s, s.ui.window_size);
     let mut changed = false;
     match s.ui.view {
         View::Board | View::Gerber if s.ui.layers_open != s.ui.seen_layers => {
@@ -457,17 +443,11 @@ fn sync_mirrors(s: &mut State) {
     }
     if s.ui.checks_open != s.ui.seen_checks {
         s.ui.seen_checks = s.ui.checks_open;
-        if s.ui.checks_open {
-            layout_mut(s).tab = BottomTab::Checks;
-            layout_mut(s).bottom = true;
-        } else if layout_of(s).bottom && layout_of(s).tab == BottomTab::Checks {
-            layout_mut(s).bottom = false;
-        }
+        layout_mut(s).checks = s.ui.checks_open;
         changed = true;
     }
     if changed {
-        s.ui.slide = None;
-        refit_fitted(s);
+        viewport::preserve(s, previous);
     }
 }
 
@@ -480,58 +460,44 @@ pub fn poll(s: &mut State, now: f64) -> bool {
             active = true;
         }
     }
-    if let Some(slide) = s.ui.slide {
-        if (now - slide.started) / f64::from(motion::PANEL_SECS) >= 1.0 {
-            s.ui.slide = None;
-        } else {
-            active = true;
-        }
-    }
     sync_mirrors(s);
     if let Some(size) = rune::memo::layout_size("shell") {
         if size != s.ui.window_size {
+            let previous = Frame::of(s, s.ui.window_size);
             s.ui.window_size = size;
-            s.ui.slide = None;
-            refit_fitted(s);
+            viewport::preserve(s, previous);
         }
     }
     active
 }
 
 pub fn toggle(s: &mut State, side: Side, via: Via) {
-    let window = s.ui.window_size;
-    let rail = rail_of(s);
-    let from = resolved(s, window, rail);
+    let returning = side == Side::Left && Frame::of(s, s.ui.window_size).sidebar == 0.0;
+    set_open(s, side, returning || !stored_open(s, side), via);
+}
+
+pub fn set_open(s: &mut State, side: Side, open: bool, _via: Via) {
+    let previous = Frame::of(s, s.ui.window_size);
     s.ui.panels = true;
+    let navigation = matches!(s.ui.view, View::Board | View::Schematic);
     let layout = layout_mut(s);
     match side {
-        Side::Left => layout.sidebar = !layout.sidebar,
-        Side::Right => layout.inspector = !layout.inspector,
-        Side::Bottom => layout.bottom = !layout.bottom,
+        Side::Left => layout.sidebar = open,
+        Side::Right => {
+            layout.inspector = open;
+            if navigation && open {
+                layout.sidebar = true;
+            }
+        }
+        Side::Bottom => layout.bottom = open,
     }
-    let to = resolve(layout_of(s), window, rail, want_of(s), content_of(s, s.ui.view), false, min_canvas_w(s));
-    drive(s, from, to, via);
-    reflect(s);
-    save(s);
+    if open && side != Side::Bottom && navigation && checks_open(s) && Frame::of(s, s.ui.window_size).sidebar == 0.0 {
+        layout_mut(s).checks = false;
+    }
+    finish(s, previous);
 }
 
-pub fn set_open(s: &mut State, side: Side, open: bool, via: Via) {
-    let window = s.ui.window_size;
-    let rail = rail_of(s);
-    let from = resolved(s, window, rail);
-    s.ui.panels = true;
-    match side {
-        Side::Left => layout_mut(s).sidebar = open,
-        Side::Right => layout_mut(s).inspector = open,
-        Side::Bottom => layout_mut(s).bottom = open,
-    }
-    let to = resolve(layout_of(s), window, rail, want_of(s), content_of(s, s.ui.view), false, min_canvas_w(s));
-    drive(s, from, to, via);
-    reflect(s);
-    save(s);
-}
-
-pub fn open_tab(s: &mut State, tab: BottomTab, via: Via) {
+pub fn open_tab(s: &mut State, tab: BottomTab, _via: Via) {
     if tab == BottomTab::Autoroute && split::shows(s, View::Board) {
         split::focus(s, View::Board);
     }
@@ -540,41 +506,19 @@ pub fn open_tab(s: &mut State, tab: BottomTab, via: Via) {
         s.say(Kind::Refusal { near: None }, tab.label(), detail);
         return;
     }
-    let window = s.ui.window_size;
-    let rail = rail_of(s);
-    let from = resolved(s, window, rail);
+    let previous = Frame::of(s, s.ui.window_size);
     s.ui.panels = true;
     let layout = layout_mut(s);
     layout.tab = tab;
     layout.bottom = true;
-    let to = resolve(layout_of(s), window, rail, want_of(s), content_of(s, s.ui.view), false, min_canvas_w(s));
-    drive(s, from, to, via);
-    reflect(s);
-    save(s);
+    finish(s, previous);
 }
 
-pub fn toggle_tab(s: &mut State, tab: BottomTab, via: Via) -> bool {
-    if !tabs_of(s.ui.view).contains(&tab) {
-        s.say(Kind::Refusal { near: None }, tab.label(), format!("{} is not available in this editor.", tab.label()));
-        return false;
-    }
-    let layout = layout_of(s);
-    if layout.bottom && layout.tab == tab {
-        toggle(s, Side::Bottom, via);
-        false
-    } else {
-        open_tab(s, tab, via);
-        true
-    }
-}
 
-pub fn toggle_focus(s: &mut State, via: Via) {
-    let window = s.ui.window_size;
-    let rail = rail_of(s);
-    let from = resolved(s, window, rail);
+pub fn toggle_focus(s: &mut State, _via: Via) {
+    let previous = Frame::of(s, s.ui.window_size);
     s.ui.panels = !s.ui.panels;
-    let to = resolve(layout_of(s), window, rail, want_of(s), content_of(s, s.ui.view), !s.ui.panels, min_canvas_w(s));
-    drive(s, from, to, via);
+    viewport::preserve(s, previous);
 }
 
 pub fn load(s: &mut State, dir: &Path) {
@@ -595,12 +539,15 @@ pub fn save(s: &State) {
 }
 
 fn set_width(s: &mut State, side: Side, value: f32, max_bottom: f32) {
+    let previous = Frame::of(s, s.ui.window_size);
     let layout = layout_mut(s);
     match side {
         Side::Left => layout.sidebar_w = value.clamp(SIDEBAR_MIN, SIDEBAR_MAX),
+        Side::Right if layout.checks => layout.checks_w = value.clamp(CHECKS_MIN, INSPECTOR_MAX),
         Side::Right => layout.inspector_w = value.clamp(INSPECTOR_MIN, INSPECTOR_MAX),
         Side::Bottom => layout.bottom_h = value.clamp(BOTTOM_MIN, max_bottom),
     }
+    viewport::preserve(s, previous);
 }
 
 pub fn splitter(s: &State, side: Side, frame: &Frame) -> El {
@@ -610,6 +557,7 @@ pub fn splitter(s: &State, side: Side, frame: &Frame) -> El {
     let bottom_max = bottom_limit(s.ui.window_size[1], rail_of(s));
     let (current, reset, label) = match side {
         Side::Left => (frame.sidebar, defaults.sidebar_w, "Resize sidebar"),
+        Side::Right if checks_open(s) => (frame.inspector, CHECKS_DEFAULT, "Resize Checks"),
         Side::Right => (frame.inspector, defaults.inspector_w, "Resize inspector"),
         Side::Bottom => (frame.dock, defaults.bottom_h, "Resize bottom panel"),
     };
@@ -662,7 +610,6 @@ pub fn splitter(s: &State, side: Side, frame: &Frame) -> El {
             set_width(s, side, value, bottom_max);
             tx.instant();
             save(s);
-            refit_fitted(s);
             true
         })
         .on_drag(move |s: &mut State, d: &mut Drag, tx: &mut Tx| {
@@ -672,7 +619,6 @@ pub fn splitter(s: &State, side: Side, frame: &Frame) -> El {
                 if d.clicks == 2 {
                     set_width(s, side, reset, bottom_max);
                     save(s);
-                    refit_fitted(s);
                     return;
                 }
             }
@@ -684,7 +630,6 @@ pub fn splitter(s: &State, side: Side, frame: &Frame) -> El {
             set_width(s, side, d.data + delta, bottom_max);
             if d.phase == Phase::Up {
                 save(s);
-                refit_fitted(s);
             }
         });
     e = match side {
@@ -726,11 +671,11 @@ fn header_row(s: &State, title: &str, action: Action) -> El {
         .child(Cut::Tail.text(title.to_owned()).font(ty::LABEL_STRONG).color(c.ink).min_w(0.0))
 }
 
-fn schematic_stack(s: &State, width: f32) -> El {
+fn schematic_stack(s: &State, width: f32, room: f32) -> El {
     let sheets = s.sheets.as_ref().expect("the schematic sidebar shows only with sheets");
     let remote = s.remote_panel.as_ref().and_then(|p| crate::remote_panel::view(s, p, width));
     let mut panels: Vec<(String, Option<El>, Option<Action>)> = Vec::new();
-    panels.push(("Sheets".to_owned(), Some(hierarchy::view(s, sheets)), None));
+    panels.push(("Sheets".to_owned(), Some(hierarchy::view_in(s, sheets, room)), None));
     panels.push(("Net navigator".to_owned(), net_navigator::view(s), Some(Action::ToggleNetNavigator)));
     panels.push(("Design Blocks".to_owned(), design_blocks::view(s), Some(Action::ToggleDesignBlocks)));
     panels.push(("Remote symbols".to_owned(), remote, Some(Action::ToggleRemoteSymbols)));
@@ -757,7 +702,7 @@ pub fn left(s: &State, frame: &Frame) -> Option<El> {
     }
     let c = &s.theme.c;
     let content_h = frame.free()[3] + frame.dock;
-    let width = s.ui.slide.map_or(frame.sidebar, |slide| slide.from.sidebar.max(slide.to.sidebar));
+    let width = frame.sidebar;
     let body = if let Some(vcs) = crate::vcs::view(s, content_h) {
         col().key("sidebar-vcs").grow(1.0).min_h(96.0).min_w(0.0).child(vcs)
     } else {
@@ -768,13 +713,13 @@ pub fn left(s: &State, frame: &Frame) -> Option<El> {
                         .child(header_row(s, "Layers", Action::ToggleDesignBlocks))
                         .child(col().grow(1.0).min_h(96.0).min_w(0.0).child(blocks))
                 } else {
-                    let room = (content_h - space::CONTROL - 3.0 * space::ROW_H).max(space::ROW_H * 3.0);
+                    let room = (inspector::navigator_room(s, content_h) - space::CONTROL - 3.0 * space::ROW_H).max(space::ROW_H * 3.0);
                     col().grow(1.0).min_h(0.0).min_w(0.0)
                         .child(col().grow(1.0).min_h(96.0).min_w(0.0).child(layers_panel::view(s, room)))
                         .child(layers_panel::foot(s))
                 }
             }
-            View::Schematic => crate::shell::chrome::scrolled(col().key("sidebar-scroll").grow(1.0).min_h(0.0).min_w(0.0)).child(schematic_stack(s, width)),
+            View::Schematic => crate::shell::chrome::scrolled(col().key("sidebar-scroll").grow(1.0).min_h(0.0).min_w(0.0)).child(schematic_stack(s, width, inspector::navigator_room(s, content_h))),
             View::Gerber => col().grow(1.0).min_h(96.0).min_w(0.0).child(gerbview::panel(s, content_h)),
             View::Board3d => {
                 if s.viewer3d.panel_shown() {
@@ -786,6 +731,16 @@ pub fn left(s: &State, frame: &Frame) -> Option<El> {
             View::Footprint => col().grow(1.0).min_h(96.0).min_w(0.0).child(footprint_editor::panel(s, content_h)),
             View::Symbol => col().grow(1.0).min_h(96.0).min_w(0.0).child(symbol_editor::panel(s, content_h)),
         }
+    };
+    let body = if matches!(s.ui.view, View::Board | View::Schematic) && !s.vcs.open {
+        let upper = if let Some(route) = super::tools::route::inspector(s) {
+            col().grow(1.0).min_h(0.0).child(body).child(route)
+        } else {
+            body
+        };
+        inspector::navigator(s, width, content_h, upper)
+    } else {
+        body
     };
     Some(
         el()
@@ -806,6 +761,7 @@ pub fn right(s: &State, frame: &Frame) -> Option<El> {
     let c = &s.theme.c;
     let content_h = frame.free()[3] + frame.dock + frame.rail;
     let body: El = match s.ui.view {
+        _ if checks_open(s) => checks::right_panel(s, frame.inspector, content_h),
         View::Gerber => gerbview::right(s, content_h),
         View::Symbol => symbol_editor::side(s, content_h),
         View::Schematic if s.simulator.as_ref().is_some_and(|simulator| !simulator.expanded) => crate::simulator::dock(s, frame.inspector, content_h - space::ROW_H).unwrap_or_else(|| inspector_body(s)),
@@ -817,8 +773,8 @@ pub fn right(s: &State, frame: &Frame) -> Option<El> {
             }
         }
     };
-    let filter = super::tools::filter::panel(s, s.ui.now);
-    let width = s.ui.slide.map_or(frame.inspector, |slide| slide.from.inspector.max(slide.to.inspector));
+    let filter = (!checks_open(s) && !matches!(s.ui.view, View::Board | View::Schematic)).then(|| super::tools::filter::panel(s, s.ui.now)).flatten();
+    let width = frame.inspector;
     let mut column = col().key("inspector-body").pin(Some(0.0), Some(0.0), None, Some(0.0)).w(width).min_w(0.0).child(col().w_full().grow(1.0).min_h(0.0).min_w(0.0).child(body));
     if let Some(filter) = filter {
         column = column.child(filter);
@@ -853,15 +809,14 @@ fn header_of(s: &State, tab: BottomTab) -> Option<El> {
     let count = match tab {
         BottomTab::Search => s.search_pane.as_ref().map(|pane| format!("{} results", pane.rows.len())),
         BottomTab::NetInspector => s.net_inspector.as_ref().map(|inspector| format!("{} nets", inspector.rows.len())),
-        BottomTab::Checks | BottomTab::Autoroute | BottomTab::Console => None,
+        BottomTab::Autoroute | BottomTab::Console => None,
     };
     count.map(|count| text(count).font(ty::FIGURE).color(s.theme.c.ink_muted).ml(crate::theme::step::S4))
 }
 
-fn body_of(s: &State, tab: BottomTab, width: f32) -> El {
+fn body_of(s: &State, tab: BottomTab) -> El {
     let c = &s.theme.c;
     let body = match tab {
-        BottomTab::Checks => checks::dock_body(s, width),
         BottomTab::Autoroute => super::tools::autoroute_dock_body(s).unwrap_or_else(|| note("No autoroute run yet. Choose Autoroute to route the board.", c)),
         BottomTab::Search => search_pane::view(s).unwrap_or_else(|| note("Nothing is being searched.", c)),
         BottomTab::NetInspector => net_inspector::view(s).unwrap_or_else(|| note("No net inspector is open.", c)),
@@ -916,7 +871,6 @@ pub fn bottom(s: &State, frame: &Frame) -> Option<El> {
         }
         header = header.child(item);
     }
-    let checks_header = (active == BottomTab::Checks).then(|| checks::dock_header(s, frame.free()[2]));
     header = header.children(header_of(s, active)).child(spacer()).child(
         icon_button(c, "bottom-dock-hide".into(), &icons::PANEL_HIDE, space::ICON_BUTTON, false)
             .label("Hide bottom panel")
@@ -942,7 +896,7 @@ pub fn bottom(s: &State, frame: &Frame) -> Option<El> {
                     false
                 }
             })
-            .child(col().key("bottom-dock-column").h_full().w_full().min_w(0.0).child(header).children(checks_header).child(body_of(s, active, frame.free()[2]))),
+            .child(col().key("bottom-dock-column").h_full().w_full().min_w(0.0).child(header).child(body_of(s, active))),
     )
 }
 
@@ -953,13 +907,13 @@ fn narrow_version_control_keeps_the_requested_panel_without_changing_dock_prefer
         let frame = Frame::of(s, [width, 640.0]);
         (frame.sidebar, frame.free()[2], frame.inspector)
     };
-    assert_eq!(widths(&s, 960.0), (0.0, 720.0, 240.0));
+    assert_eq!(widths(&s, 960.0), (244.0, 716.0, 0.0));
     s.vcs_open_section(crate::vcs::Section::Changes);
     assert_eq!(widths(&s, 960.0), (360.0, 600.0, 0.0));
-    assert_eq!(widths(&s, 1440.0), (360.0, 808.0, 272.0));
+    assert_eq!(widths(&s, 1440.0), (360.0, 1080.0, 0.0));
     layout_mut(&mut s).sidebar = false;
-    assert_eq!(widths(&s, 960.0), (0.0, 720.0, 240.0));
+    assert_eq!(widths(&s, 960.0), (0.0, 960.0, 0.0));
     layout_mut(&mut s).sidebar = true;
     s.split.on = true;
-    assert_eq!(widths(&s, 960.0), (0.0, 720.0, 240.0));
+    assert_eq!(widths(&s, 960.0), (0.0, 960.0, 0.0));
 }

@@ -1,0 +1,178 @@
+{
+  "scope": "Open development prompts, one per operation and 74 script needs. These have guided changes. No claim about unseen queries.",
+  "sha256": "01a06713f61fd67ce642584debec4c496e18babdf06854ff6ffb96c96962ca87",
+  "bins": {
+    "baseline": "2bcfbf6b606eb326fb4490615b663b4dae01e967a2a14082f1ac43c7f88f0dc4",
+    "candidate": "fab2d28075a64cc0565d24bacfe86730c909eac16d9eea01987fb9ee01ad2c05"
+  },
+  "all": {
+    "samples": 677,
+    "top1": {
+      "baseline": 283,
+      "candidate": 362,
+      "gains": 94,
+      "losses": 15
+    },
+    "top3": {
+      "baseline": 478,
+      "candidate": 538,
+      "gains": 65,
+      "losses": 5
+    },
+    "top5": {
+      "baseline": 526,
+      "candidate": 579,
+      "gains": 59,
+      "losses": 6
+    }
+  },
+  "by_group": {
+    "command": {
+      "samples": 443,
+      "top1": {
+        "baseline": 194,
+        "candidate": 233,
+        "gains": 51,
+        "losses": 12
+      },
+      "top3": {
+        "baseline": 323,
+        "candidate": 351,
+        "gains": 31,
+        "losses": 3
+      },
+      "top5": {
+        "baseline": 352,
+        "candidate": 380,
+        "gains": 31,
+        "losses": 3
+      }
+    },
+    "git_read": {
+      "samples": 10,
+      "top1": {
+        "baseline": 6,
+        "candidate": 6,
+        "gains": 0,
+        "losses": 0
+      },
+      "top3": {
+        "baseline": 8,
+        "candidate": 9,
+        "gains": 1,
+        "losses": 0
+      },
+      "top5": {
+        "baseline": 8,
+        "candidate": 9,
+        "gains": 1,
+        "losses": 0
+      }
+    },
+    "git_write": {
+      "samples": 22,
+      "top1": {
+        "baseline": 10,
+        "candidate": 9,
+        "gains": 1,
+        "losses": 2
+      },
+      "top3": {
+        "baseline": 13,
+        "candidate": 15,
+        "gains": 2,
+        "losses": 0
+      },
+      "top5": {
+        "baseline": 15,
+        "candidate": 18,
+        "gains": 3,
+        "losses": 0
+      }
+    },
+    "project": {
+      "samples": 22,
+      "top1": {
+        "baseline": 15,
+        "candidate": 16,
+        "gains": 1,
+        "losses": 0
+      },
+      "top3": {
+        "baseline": 18,
+        "candidate": 20,
+        "gains": 2,
+        "losses": 0
+      },
+      "top5": {
+        "baseline": 19,
+        "candidate": 21,
+        "gains": 2,
+        "losses": 0
+      }
+    },
+    "query": {
+      "samples": 158,
+      "top1": {
+        "baseline": 54,
+        "candidate": 92,
+        "gains": 39,
+        "losses": 1
+      },
+      "top3": {
+        "baseline": 101,
+        "candidate": 126,
+        "gains": 27,
+        "losses": 2
+      },
+      "top5": {
+        "baseline": 115,
+        "candidate": 132,
+        "gains": 20,
+        "losses": 3
+      }
+    },
+    "route": {
+      "samples": 22,
+      "top1": {
+        "baseline": 4,
+        "candidate": 6,
+        "gains": 2,
+        "losses": 0
+      },
+      "top3": {
+        "baseline": 15,
+        "candidate": 17,
+        "gains": 2,
+        "losses": 0
+      },
+      "top5": {
+        "baseline": 17,
+        "candidate": 19,
+        "gains": 2,
+        "losses": 0
+      }
+    }
+  },
+  "query_and_git_read": {
+    "samples": 168,
+    "first_result_is_engine_command_or_git_write": {
+      "baseline": 21,
+      "candidate": 12
+    }
+  },
+  "script": {
+    "baseline": {
+      "samples": 74,
+      "top1": 53,
+      "top3": 74,
+      "write_first_on_read": 0
+    },
+    "candidate": {
+      "samples": 74,
+      "top1": 61,
+      "top3": 74,
+      "write_first_on_read": 0
+    }
+  }
+}

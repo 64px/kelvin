@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
 use crate::core::{Design, Engine};
@@ -33,8 +33,9 @@ pub struct SymbolAt {
 pub struct Names {
     parts: HashMap<String, Vec<u32>>,
     part_ids: HashMap<Kiid, u32>,
-    placed: Vec<(Kiid, V2)>,
+    placed: Vec<(Kiid, V2, String)>,
     symbols: HashMap<String, Vec<SymbolAt>>,
+    doubled_symbols: HashSet<String>,
     nets: HashMap<String, i32>,
     net_aliases: HashMap<String, Option<i32>>,
     sheets: Vec<String>,
@@ -122,7 +123,7 @@ impl Names {
             for (index, footprint) in board.footprints.iter().enumerate() {
                 names.parts.entry(footprint.reference().to_owned()).or_default().push(index as u32);
                 names.part_ids.insert(footprint.uuid, index as u32);
-                names.placed.push((footprint.uuid, footprint.pos));
+                names.placed.push((footprint.uuid, footprint.pos, footprint.sheetname.clone()));
             }
             for (code, net) in board.nets.iter().enumerate().skip(1) {
                 names.nets.entry(net.clone()).or_insert(code as i32);
@@ -136,6 +137,7 @@ impl Names {
         }
         if let Some(schematic) = &design.schematic {
             names.sheets = sheet_names(schematic);
+            let mut units = HashSet::new();
             for (sheet, path) in schematic.hierarchy.iter().enumerate() {
                 for (item, entry) in schematic.screens[path.screen].screen.items.iter().enumerate() {
                     let SchItem::Symbol(symbol) = entry else { continue };
@@ -143,6 +145,9 @@ impl Names {
                         Some(instance) => instance.reference.clone(),
                         None => symbol.fields.iter().find(|field| field.id == FieldId::Reference).map_or_else(String::new, |field| field.text.text.clone()),
                     };
+                    if !units.insert((reference.clone(), symbol.unit)) {
+                        names.doubled_symbols.insert(reference.clone());
+                    }
                     names.symbols.entry(reference).or_default().push(SymbolAt { uuid: symbol.uuid, sheet, screen: path.screen, item });
                 }
             }
@@ -179,7 +184,14 @@ impl Names {
         match self.parts.get(reference).map(Vec::as_slice) {
             Some([index]) => Ok(*index),
             Some(many) => {
-                let listed: Vec<String> = many.iter().map(|&index| self.placed[index as usize]).map(|(uuid, at)| format!("id:{uuid} at {},{}", super::mm(at.x.into()), super::mm(at.y.into()))).collect();
+                let listed: Vec<String> = many
+                    .iter()
+                    .map(|&index| &self.placed[index as usize])
+                    .map(|(uuid, at, sheet)| {
+                        let on = if sheet.is_empty() { String::new() } else { format!(" on sheet {sheet}") };
+                        format!("id:{uuid} at {},{}{on}", super::mm(at.x.into()), super::mm(at.y.into()))
+                    })
+                    .collect();
                 Err(AxError::new(
                     Fault::Ambiguous,
                     Some(reference),
@@ -194,6 +206,10 @@ impl Names {
 
     pub fn is_duplicate(&self, reference: &str) -> bool {
         self.parts.get(reference).is_some_and(|many| many.len() > 1)
+    }
+
+    pub fn is_doubled_symbol(&self, reference: &str) -> bool {
+        self.doubled_symbols.contains(reference)
     }
 
     pub fn symbols(&self, reference: &str) -> Result<&[SymbolAt], AxError> {

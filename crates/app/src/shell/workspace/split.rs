@@ -1,9 +1,13 @@
+use kelvin_engine::kiid::Kiid;
 use rune::{Cursor, Drag, El, Key, KeyEvent, Phase, PointerEvent, Tx, el, row};
 
+mod chrome;
+
+pub use chrome::pane_top;
 use super::split_memory::save;
-use super::super::dock::{self, Via};
+use super::super::dock;
 use super::super::feedback::Kind;
-use super::super::frame::{BAR_H, BELOW_STRIP, Frame};
+use super::super::frame::Frame;
 use super::super::open::Opening;
 use super::super::{BOARD, SHEET, State, View, stage, tools, viewer3d};
 use crate::theme::{motion, radius, size, space, stroke};
@@ -21,12 +25,13 @@ pub struct Split {
     pub right: View,
     pub share: f32,
     pub full: Option<View>,
-    pub sliding: Option<(f64, View)>,
+    pub linked: bool,
+    pub missing: Option<(View, Kiid)>,
 }
 
 impl Default for Split {
     fn default() -> Split {
-        Split { on: false, left: View::Schematic, right: View::Board, share: 0.5, full: None, sliding: None }
+        Split { on: false, left: View::Schematic, right: View::Board, share: 0.5, full: None, linked: true, missing: None }
     }
 }
 
@@ -101,25 +106,25 @@ pub fn rects(s: &State, free: [f32; 4]) -> Vec<(View, [f32; 4])> {
     vec![(split.left, left), (split.right, right)]
 }
 
-pub fn settle(s: &mut State, animate: bool) {
+pub fn settle(s: &mut State) {
     let free = Frame::of(s, s.ui.window_size).free();
     for (view, [_, _, width, height]) in rects(s, free) {
         if view != View::Board3d && width > 0.0 && height > 0.0 {
             s.canvases[view.canvas()].set_viewport([f64::from(width), f64::from(height)]);
+            if s.canvases[view.canvas()].fitted {
+                s.fit(view, false);
+            }
         }
     }
-    dock::refit_shown(s, animate);
 }
 
 fn open_pair(s: &mut State, focused: View, partner: View) {
     let was_on = split(s).on;
-    let animate = dock::via_of(s) == Via::Pointer && !s.reduced_motion.get();
-    let sliding = animate.then_some((s.ui.now, partner));
     let mut pair = Split::open(focused, partner);
     if s.split.left == pair.right && s.split.right == pair.left {
         std::mem::swap(&mut pair.left, &mut pair.right);
     }
-    *s.split = Split { share: split(s).share, sliding, ..pair };
+    *s.split = Split { share: split(s).share, linked: split(s).linked, ..pair };
     s.set_view(focused);
     if !was_on {
         dock::seed_split_layout(s);
@@ -128,14 +133,14 @@ fn open_pair(s: &mut State, focused: View, partner: View) {
         s.start_3d_build(false);
     }
     save(s);
-    settle(s, animate);
+    settle(s);
     s.catch_up_sheet_emphasis();
 }
 
 fn close(s: &mut State) {
     s.split.on = false;
+    s.split.missing = None;
     save(s);
-    s.split.sliding = None;
     view_changed(s);
 }
 
@@ -236,7 +241,7 @@ pub fn split_with(s: &mut State, partner: View) {
             s.start_3d_build(false);
         }
         save(s);
-        settle(s, false);
+        settle(s);
         s.catch_up_sheet_emphasis();
         return;
     }
@@ -251,7 +256,7 @@ pub fn swap(s: &mut State) {
     std::mem::swap(&mut split.left, &mut split.right);
     split.share = 1.0 - split.share;
     save(s);
-    settle(s, false);
+    settle(s);
 }
 
 pub fn build_model(s: &mut State) -> bool {
@@ -268,14 +273,13 @@ pub fn full_width(s: &mut State) {
     }
     let view = s.ui.view;
     s.split.full = if s.split.full == Some(view) { None } else { Some(view) };
-    s.split.sliding = None;
     view_changed(s);
     s.catch_up_sheet_emphasis();
 }
 
 pub fn view_changed(s: &mut State) {
     dock::reflect(s);
-    settle(s, false);
+    settle(s);
 }
 
 pub fn on_view_chosen(s: &mut State, view: View) {
@@ -337,24 +341,28 @@ pub fn takes_pointer(s: &State, index: usize) -> bool {
 
 fn pane(s: &State, view: View, width: Option<f32>) -> El {
     let focused = s.ui.view == view;
+    let both = showing_both(s);
     let content = match view {
         View::Board3d if focused => viewer3d::stage(s),
         View::Board3d => viewer3d::pane(s),
         _ => stage::slot(s, view.canvas()).secondary_on_down(stage::menu_on_press(s)),
     };
-    let body = el().key(format!("pane-{}", view.name())).h_full().clip_rounded(0.0).child(content);
+    let body = el().key(format!("pane-{}", view.name())).h_full().clip_rounded(0.0).role("group").label(format!("{} view", chrome::pane_name(view))).child(content);
     let body = match width {
         Some(width) => body.w(width),
         None => body.grow(1.0).min_w(0.0),
     };
     let body = if focused && view != View::Board3d { body.children(stage::canvas_overlays(s, true)) } else { body };
     let body = if view == View::Board3d { body.on_press(|s: &mut State| focus(s, View::Board3d)) } else { body };
-    let body = body.children((focused && showing_both(s)).then(|| active_mark(s)));
+    let body = body.children((focused && both).then(|| active_mark(s)));
+    let body = body.children(both.then(|| chrome::head(s, view)));
+    let body = body.children((both && view == split(s).left).then(|| chrome::link_toggle(s)));
+    let body = body.children(chrome::notice(s, view));
     let sync = (view == View::Board).then(|| super::sync::view(s)).flatten().map(|badge| {
         let room = rune::memo::layout_size(&format!("pane-{}", View::Board.name())).map_or(size::POPOVER_W, |[width, _]| (width - space::EDGE * 2.0).min(size::POPOVER_W));
         badge.max_w(room)
     });
-    body.children(sync.map(|badge| row().key("sync-row").pin(Some(space::EDGE), Some(BELOW_STRIP - BAR_H), Some(space::EDGE), None).justify_center().child(badge)))
+    body.children(sync.map(|badge| row().key("sync-row").pin(Some(space::EDGE), Some(pane_top(s)), Some(space::EDGE), None).justify_center().child(badge)))
 }
 
 fn active_mark(s: &State) -> El {
@@ -370,8 +378,7 @@ fn resize(s: &mut State, share: f32) {
     let total = Frame::of(s, s.ui.window_size).free()[2] - DIVIDER;
     let least = NARROWEST.max(MIN_HALF / total.max(1.0)).min(0.5);
     s.split.share = share.clamp(least, 1.0 - least);
-    s.split.sliding = None;
-    settle(s, false);
+    settle(s);
 }
 
 fn divider_key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
@@ -440,13 +447,6 @@ fn divider(s: &State) -> El {
         .child(line())
 }
 
-fn entering(s: &State, left: f32, total: f32) -> f32 {
-    let split = split(s);
-    let Some((started, partner)) = split.sliding else { return left };
-    let from = if partner == split.right { total } else { 0.0 };
-    from + (left - from) * dock::slide_progress(s.ui.now, started)
-}
-
 pub fn view(s: &State, frame: &Frame) -> El {
     let split = split(s);
     let both = row().key("split").w_full().h_full();
@@ -455,15 +455,19 @@ pub fn view(s: &State, frame: &Frame) -> El {
     }
     let free = frame.free();
     let [[_, _, left, _], _] = halves(free, split.share);
-    both.child(pane(s, split.left, Some(entering(s, left, free[2])))).child(divider(s)).child(pane(s, split.right, None))
+    both.child(pane(s, split.left, Some(left))).child(divider(s)).child(pane(s, split.right, None))
 }
 
-pub fn poll(s: &mut State, now: f64) -> bool {
-    let Some((started, _)) = s.split.sliding else { return false };
-    if dock::slide_progress(now, started) >= 1.0 {
-        s.split.sliding = None;
+pub fn toggle_link(s: &mut State) {
+    let selection = s.shown_selection().into_iter().collect();
+    s.split.linked = !s.split.linked;
+    s.set_selection(selection);
+    s.split.missing = None;
+    save(s);
+    if s.split.linked {
+        s.probe_other = true;
+        follow(s);
     }
-    true
 }
 
 pub fn follow(s: &mut State) -> bool {
@@ -472,7 +476,8 @@ pub fn follow(s: &mut State) -> bool {
         return false;
     }
     s.probe_other = false;
-    if !s.cross_probing().cross_probing_on_selection {
+    s.split.missing = None;
+    if !split.linked || !s.cross_probing().cross_probing_on_selection {
         return false;
     }
     let other = split.other(s.ui.view);
@@ -485,13 +490,16 @@ pub fn follow(s: &mut State) -> bool {
     if other == View::Schematic {
         s.go_to_selected_sheet();
     }
-    if let Some((lo, hi)) = s.selection_bounds_in(other) {
-        if flash {
-            s.flash_selection(Some(other));
+    match s.selection_bounds_in(other) {
+        Some((lo, hi)) => {
+            if flash {
+                s.flash_selection(Some(other));
+            }
+            if center {
+                s.probe_in(other, lo, hi, false, zoom);
+            }
         }
-        if center {
-            s.probe_in(other, lo, hi, false, zoom);
-        }
+        None => s.split.missing = s.missing_counterpart(other),
     }
     true
 }

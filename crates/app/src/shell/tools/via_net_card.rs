@@ -84,11 +84,12 @@ pub fn view(s: &State) -> Option<El> {
         let x = origin[0] + if canvas.scene.mirror { canvas.viewport()[0] as f32 - local[0] } else { local[0] };
         let y = origin[1] + local[1];
         let h = 45.0 + card.nets.len() as f32 * space::ROW_H;
-        super::super::palette::menu::place_popup([x, y, x, y], [CARD_W, h], None, window)
+        let clear = [window[0], (origin[1] + canvas.viewport()[1] as f32 - crate::shell::frame::ABOVE_PALETTE + space::EDGE).min(window[1])];
+        super::super::palette::menu::place_popup([x, y, x, y], [CARD_W, h], None, clear)
     });
     match placed {
         Some([x, y]) => Some(el().key("via-net-row").pin(Some(x), Some(y), None, None).child(panel)),
-        None => Some(row().key("via-net-row").pin(Some(0.0), Some(crate::shell::frame::BELOW_STRIP), Some(0.0), None).justify_center().child(panel)),
+        None => Some(row().key("via-net-row").pin(Some(0.0), Some(crate::shell::frame::CANVAS_TOP), Some(0.0), None).justify_center().child(panel)),
     }
 }
 

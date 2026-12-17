@@ -21,13 +21,13 @@ pub(super) const POSITION_RELATIVE: CommandDef = CommandDef {
                   smallest y), else the top-left pad, else the top-left item. The reference is the grid origin of the board \
                   (grid_origin), the position of another item (item with reference_item) or a point (point with reference_x and \
                   reference_y). A pad moves its footprint. A locked item makes KiCad move nothing, and the command is refused. \
-                  Not ported: the local coordinates origin of the screen as a reference; use point with its coordinates.",
+                  Not ported: the local coordinates origin of the screen as a reference; use point with its coordinates. Example: {\"ids\":[\"<id>\"],\"reference\":\"point\",\"reference_x\":100000000,\"reference_y\":80000000,\"dx\":2540000}.",
     args: &[
         ArgDef::new("ids", ArgKind::Ids, "The board items to move.").required(),
         ArgDef::new("reference", ArgKind::Text, "What the offset counts from: grid_origin, item or point.").values(&["grid_origin", "item", "point"]).default("\"grid_origin\""),
-        ArgDef::new("reference_item", ArgKind::Id, "The reference item, for reference item."),
-        ArgDef::new("reference_x", ArgKind::Length, "The x of the reference point in nanometres, for reference point."),
-        ArgDef::new("reference_y", ArgKind::Length, "The y of the reference point in nanometres, for reference point."),
+        ArgDef::new("reference_item", ArgKind::Id, "The id of the reference item; required when reference is item, ignored otherwise."),
+        ArgDef::new("reference_x", ArgKind::Length, "The x of the reference point in nanometres; required with reference_y when reference is point, ignored otherwise."),
+        ArgDef::new("reference_y", ArgKind::Length, "The y of the reference point in nanometres; required with reference_x when reference is point, ignored otherwise."),
         ArgDef::new("dx", ArgKind::Length, "The offset to the right of the reference, in nanometres.").default("0"),
         ArgDef::new("dy", ArgKind::Length, "The offset down from the reference, in nanometres.").default("0"),
     ],

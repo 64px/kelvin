@@ -36,7 +36,7 @@ pub(super) const CIRCUIT_COPY: QueryDef = QueryDef {
                   `left_out`: the tracks and vias of runs that also reach other parts. Zones are not copied.",
     args: &[
         ArgDef::new("ids", ArgKind::Ids, "Schematic items of one sheet: the symbols, wires and labels of the circuit.").required(),
-        ArgDef::new("page", ArgKind::Text, "The page number of the sheet, when several sheets show the document."),
+        ArgDef::new("page", ArgKind::Text, "The page number, or a sheet path such as /uuid/uuid, when several sheets show the document. Left out, the first of them in the hierarchy."),
     ],
     run: circuit_copy,
 };
@@ -55,12 +55,12 @@ pub(super) const CIRCUIT_PASTE: CommandDef = CommandDef {
                   change, because KiCad's wire cleanup merged pasted wires with the wires of the sheet; Undo takes the paste back.",
     args: &[
         ArgDef::new("document", ArgKind::Text, "The schematic document, as summary names it; leave it out when the design has one."),
-        ArgDef::new("page", ArgKind::Text, "The page number of the sheet, when several sheets show the document."),
+        ArgDef::new("page", ArgKind::Text, "The page number, or a sheet path such as /uuid/uuid, when several sheets show the document. Left out, the first of them in the hierarchy."),
         ArgDef::new("schematic", ArgKind::Text, "The schematic text of circuit.copy.").required(),
         ArgDef::new("board", ArgKind::Text, "The board text of circuit.copy; empty when the circuit has no layout.").default("\"\""),
-        ArgDef::new("at", ArgKind::Point, "Where the top-left item of the schematic part lands, in nanometres."),
+        ArgDef::new("at", ArgKind::Point, "Where the top-left item of the schematic part lands, in nanometres. Left out, the items keep their copied positions."),
         ArgDef::new("board_at", ArgKind::Point, "Where the top-left corner of the layout lands, in nanometres; left out, beside the board."),
-        ArgDef::new("options", ArgKind::Json, "The options of board.update_from_schematic for the paste's check and update, as the user saved them; left out, KiCad's defaults.").default("{}"),
+        ArgDef::new("options", ArgKind::Json, "An object of board.update_from_schematic options, such as {\"delete_extra_footprints\":false,\"replace_footprints\":true}. It takes relink_footprints, replace_footprints, delete_extra_footprints, override_locks, update_fields, remove_extra_fields, transfer_groups and dry_run (true skips the update, so the pasted footprints get no nets and no track is kept). Other names are refused. Left out, {}, KiCad's defaults.").default("{}"),
     ],
     kicad_actions: &[],
     run: circuit_paste,

@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use rune::{Cursor, Drag, El, GrowthSpec, Key, KeyEvent, Phase, ScrollSpec, Tx, WheelEvent, col, el, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit, SegmentedControl, TextInput, glyphs};
 
-use super::analysis_view;
+use super::{analysis_view, failure, readout};
 use crate::shell::keymap::Action;
 use super::tuner::{ESeries, TunerField};
 use super::plot::{self, plot, trace_color};
@@ -27,6 +27,7 @@ const TABS_H: f32 = 28.0;
 const STRIP_H: f32 = 32.0;
 const POINT_H: f32 = ROW_H - 4.0;
 const BOTTOM_H: f32 = 170.0;
+const OUTPUT_SHARE: f32 = 0.32;
 const VIEW_H: f32 = 32.0;
 const EXPORT_H: f32 = 28.0;
 const ROW_H: f32 = 24.0;
@@ -225,7 +226,7 @@ fn unit_of(title: &str) -> &str {
 pub(crate) struct CursorLine {
     pub(crate) label: String,
     pub(crate) value: String,
-    format: Option<(usize, String)>,
+    pub(super) format: Option<(usize, String)>,
 }
 
 fn shown(value: f64, format: &str, unit: &str) -> String {
@@ -508,7 +509,6 @@ pub(super) fn pill(c: &Colors, key: &str, label: &str, on: bool, press: impl Fn(
         .motion(motion::FAST)
         .role("button")
         .focusable(true)
-        .press_scale(motion::PRESS_SCALE)
         .label(label.to_owned())
         .fill(if on { c.active } else { rune::Color::TRANSPARENT })
         .on_press(press)
@@ -707,7 +707,9 @@ fn plot_area(s: &State, c: &Colors, w: f32, h: f32) -> El {
         return missing(s, c, problem, w, h);
     }
     if let Some(message) = simulator.error.as_ref() {
-        return col().w(w).h(h).center().gap(4.0).px(24.0).child(text("The simulation did not run").font(ty::BODY_STRONG).color(c.ink)).child(text(message.clone()).font(ty::LABEL).color(c.ink_muted).wrap());
+        let log = simulator.run.as_ref().map_or(&[][..], |run| run.log.as_slice());
+        let failure = failure::classify(Some(message.as_str()), log).unwrap_or_else(|| failure::generic(message));
+        return failure::card(s, simulator, failure, message.clone(), w, h);
     }
     match simulator.run.as_ref() {
         Some(run) if !run.traces.is_empty() => {
@@ -733,6 +735,11 @@ fn plot_area(s: &State, c: &Colors, w: f32, h: f32) -> El {
             .h(h)
             .child(row().h(48.0).px(12.0).items_center().gap(12.0).child(text("Operating point").font(ty::BODY_STRONG).color(c.ink)).child(text("The values are also on the schematic.").font(ty::LABEL).color(c.ink_muted)))
             .child(point_rows(c, &run.points, h - 48.0)),
+        Some(run) if run.traces.is_empty() && failure::classify(None, &run.log).is_some() => {
+            let failure = failure::classify(None, &run.log).expect("checked by the guard");
+            let copy = std::iter::once(failure.title.clone()).chain(run.problems.iter().cloned()).collect::<Vec<_>>().join("\n");
+            failure::card(s, simulator, failure, copy, w, h)
+        }
         Some(run) if !run.problems.is_empty() => col()
             .w(w)
             .h(h)
@@ -749,7 +756,8 @@ fn plot_area(s: &State, c: &Colors, w: f32, h: f32) -> El {
 fn missing(s: &State, c: &Colors, problem: &str, w: f32, h: f32) -> El {
     let Some(simulator) = s.simulator.as_ref() else { return el() };
     let k = &simulator.kit;
-    let reason = (problem != NOT_FOUND).then(|| text(problem.to_owned()).font(ty::LABEL).color(c.error).wrap());
+    let wrap = (w - 48.0).clamp(0.0, 560.0);
+    let reason = (problem != NOT_FOUND).then(|| text(problem.to_owned()).font(ty::LABEL).color(c.error).wrap().max_w(wrap));
     let path = TextInput::new(&simulator.path_input)
         .width(None)
         .label("Path of the ngspice library")
@@ -767,15 +775,17 @@ fn missing(s: &State, c: &Colors, problem: &str, w: f32, h: f32) -> El {
         .grow(1.0)
         .min_w(0.0);
     let apply = Button::new("Use this path").variant(ButtonVariant::Submit).control_size(ControlSize::Regular).on_press(|s: &mut State| s.simulator_use_path()).build(k).key("sim-ngspice-use");
-    col().w(w)
-        .h(h)
-        .center()
-        .gap(8.0)
-        .px(16.0)
-        .child(text("The simulator library is missing").font(ty::BODY_STRONG).color(c.ink))
-        .child(text("Enter the path to the ngspice shared library to run simulations.").font(ty::LABEL).color(c.ink_muted).wrap().max_w(520.0))
-        .children(reason)
-        .child(row().gap(8.0).items_center().w((w - 32.0).min(520.0)).child(path).child(apply))
+    let again = chrome::button(&s.theme.kit, "sim-ngspice-again", "Check again", chrome::Weight::Secondary).on_press(|s: &mut State| s.simulator_check_ngspice());
+    let title = row().gap(8.0).items_center().child(el().size(8.0, 8.0).radius(radius::FULL).fill(c.error)).child(text("ngspice was not found").font(ty::BODY_STRONG).color(c.ink));
+    chrome::scrolled(col().w(w).h(h).min_h(0.0)).child(
+        col().key("sim-missing").w(w).px(24.0).py(20.0).gap(8.0).role("status").label("ngspice was not found")
+            .child(title)
+            .child(text("Simulation needs the ngspice shared library. The schematic, its signals and your settings are unchanged.").font(ty::LABEL).color(c.ink_muted).wrap().max_w(wrap))
+            .children(reason)
+            .child(text("Install ngspice, then enter the path of its library below. Kelvin remembers the path.").font(ty::LABEL).color(c.ink).wrap().max_w(wrap))
+            .child(row().gap(8.0).items_center().w(wrap).child(path).child(apply))
+            .child(row().pt(4.0).child(again)),
+    )
 }
 
 fn close_or_cancel_analysis(s: &mut State) {
@@ -821,14 +831,17 @@ fn content(s: &State, w: f32, h: f32) -> El {
     let (controls, controls_h) = view_strip(simulator, c, width < 760.0, side);
     let (tuners, tuner_h) = tuners(simulator, c, width);
     let signals_h = if stacked && side { 32.0 + 4.0 * space::ROW_H } else { 0.0 };
-    let free = room - controls_h - tuner_h - signals_h - 2.0 * space::EDGE;
+    let plotted = simulator.error.is_none() && simulator.missing.is_none() && simulator.run.as_ref().is_some_and(|run| !run.traces.is_empty());
+    let readout_h = if plotted { readout::READOUT_H } else { 0.0 };
+    let free = room - controls_h - tuner_h - signals_h - readout_h - 2.0 * space::EDGE;
     let min_output = if simulator.format_form.is_some() { BOTTOM_H } else { 112.0 };
-    let output_h = (free - MIN_PLOT_H - TABS_H).clamp(min_output, BOTTOM_H);
+    let output_h = (free - MIN_PLOT_H - TABS_H).min(free * OUTPUT_SHARE).clamp(min_output, BOTTOM_H);
     let plot_h = (free - if simulator.console { output_h + TABS_H } else { 0.0 }).max(MIN_PLOT_H);
     let center = col().w(width)
         .child(controls)
         .children(tuners)
         .child(col().padding(space::EDGE).child(plot_area(s, c, width - 2.0 * space::EDGE, plot_h)))
+        .children(plotted.then(|| readout::strip(simulator, c)))
         .children((stacked && side).then(|| signals(s, c, width, false, Some(4))))
         .children(simulator.console.then(|| tabs(s, c)))
         .children(simulator.console.then(|| col().h(output_h).child(bottom_body(s, c, output_h))));

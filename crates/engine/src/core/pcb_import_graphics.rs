@@ -37,18 +37,18 @@ pub(super) const IMPORT_GRAPHICS: CommandDef = CommandDef {
                   (or the `units` argument when it has none); the result is multiplied by the scale; open shapes that meet \
                   are joined within the tolerance; two items or more go in one group. With `at` the top left item \
                   lands on that point, as the interactive placement does; with `origin` the import offset is set, as \
-                  the dialog's Place at does; with neither the file's own coordinates stay.",
+                  the dialog's Place at does; with neither the file's own coordinates stay. Example: {\"file\":\"outline.dxf\",\"layer\":\"Edge.Cuts\",\"units\":\"Millimeters\",\"at\":[50000000,50000000]}.",
     args: &[
-        ArgDef::new("file", ArgKind::Text, "The SVG or DXF file; a relative name is relative to the project folder.").file(FileArg::Path).required(),
-        ArgDef::new("layer", ArgKind::Text, "The layer of the graphics: a layer name of the board, such as Dwgs.User.").required(),
+        ArgDef::new("file", ArgKind::Text, "The SVG or DXF file path; a relative name is relative to the project folder.").file(FileArg::Path).required(),
+        ArgDef::new("layer", ArgKind::Text, "The layer for the graphics: a layer name of the board (or footprint), such as Dwgs.User.").required(),
         ArgDef::new("scale", ArgKind::Number, "The import scale, positive.").default("1.0"),
-        ArgDef::new("units", ArgKind::Text, "The unit of a DXF file without units in its header: inches, feet, millimeters, centimeter or mils.").default("\"Inches\""),
-        ArgDef::new("line_width", ArgKind::Number, "The line width in millimetres of DXF items that have none.").default("0.2"),
-        ArgDef::new("at", ArgKind::Point, "The point of the cursor in nanometres: the top left item lands on it."),
-        ArgDef::new("origin", ArgKind::Point, "The place at point in nanometres: it sets the import offset."),
+        ArgDef::new("units", ArgKind::Text, "DXF only, for a file whose header gives no unit: Inches, Feet, Millimeters, Centimeter or Mils, matched without regard to case.").default("\"Inches\""),
+        ArgDef::new("line_width", ArgKind::Number, "DXF only: the line width in millimetres for items that have none.").default("0.2"),
+        ArgDef::new("at", ArgKind::Point, "A point [x, y] in nanometres where the top left item lands (applied after origin). Omit to keep the coordinates from the file and origin."),
+        ArgDef::new("origin", ArgKind::Point, "The import offset, [x, y] in nanometres: the file's origin is placed here. Omit for no offset."),
         ArgDef::new("group", ArgKind::Bool, "Put the items in one group.").default("true"),
         ArgDef::new("fix_discontinuities", ArgKind::Bool, "Trim and extend open shapes so that their ends meet.").default("true"),
-        ArgDef::new("tolerance", ArgKind::Integer, "The distance in nanometres within which open shapes meet.").default("1000000"),
+        ArgDef::new("tolerance", ArgKind::Integer, "With fix_discontinuities: the distance in nanometres within which open shape ends are joined.").default("1000000"),
         DOCUMENT,
     ],
     kicad_actions: &["pcbnew.InteractiveDrawing.placeImportedGraphics", "pcbnew.InteractiveDrawing.ddImportGraphics"],

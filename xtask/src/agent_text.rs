@@ -6,11 +6,12 @@ use std::process::{Command, ExitCode, Stdio};
 use kelvin_engine::project::backup::sha256_hex;
 use serde_json::{Value, json};
 
-const HINT_FILES: [&str; 16] = [
+const HINT_FILES: [&str; 17] = [
     "crates/ax/src/ax/diff.rs",
     "crates/ax/src/ax/mod.rs",
     "crates/ax/src/ax/picture.rs",
     "crates/ax/src/ax/reply.rs",
+    "crates/ax/src/ax/search_names.rs",
     "crates/ax/src/cli/pcb.rs",
     "crates/ax/src/codemode.rs",
     "crates/ax/src/do_tool.rs",
@@ -90,17 +91,31 @@ fn spawn_mcp(kelvin: Option<&Path>, surface: Surface, root: &Path) -> Result<Ser
         }
         serde_json::from_str(&line).map_err(|e| format!("the kelvin server replied with non-JSON {line:?}: {e}"))
     };
-    let first = read_reply(&mut reader)?;
-    let second = read_reply(&mut reader)?;
+    let mut collect = || -> Result<Served, String> {
+        let first = read_reply(&mut reader)?;
+        let second = read_reply(&mut reader)?;
+        let (init, listed) = if first["id"] == 1 { (first, second) } else { (second, first) };
+        let instructions = init["result"]["instructions"].as_str().ok_or("the kelvin server sent no instructions in its initialize reply")?.to_string();
+        let mut tools = listed["result"].clone();
+        let mut seen = std::collections::HashSet::new();
+        let mut cursor = tools.as_object_mut().and_then(|object| object.remove("nextCursor"));
+        let rows = tools["tools"].as_array_mut().ok_or("tools/list reply has no tools array")?;
+        while let Some(next) = cursor {
+            if !seen.insert(next.as_str().ok_or("invalid tools/list cursor")?.to_owned()) {
+                return Err("tools/list repeated a cursor".into());
+            }
+            let request = json!({"jsonrpc":"2.0", "id":2 + seen.len(), "method":"tools/list", "params":{"cursor":next}});
+            writeln!(stdin, "{request}").and_then(|_| stdin.flush()).map_err(|e| format!("request next tools/list page: {e}"))?;
+            let mut page = read_reply(&mut reader)?;
+            rows.append(page["result"]["tools"].as_array_mut().ok_or("tools/list page has no tools array")?);
+            cursor = page["result"].as_object_mut().and_then(|object| object.remove("nextCursor"));
+        }
+        Ok(Served { tools, instructions })
+    };
+    let served = collect();
     let _ = child.kill();
     let _ = child.wait();
-    let (init, listed) = if first["id"] == 1 { (first, second) } else { (second, first) };
-    let instructions = init["result"]["instructions"].as_str().ok_or("the kelvin server sent no instructions in its initialize reply")?.to_string();
-    let tools = listed["result"].clone();
-    if !tools["tools"].is_array() {
-        return Err(format!("the kelvin server tools/list reply has no tools array: {listed}"));
-    }
-    Ok(Served { tools, instructions })
+    served
 }
 
 fn sources(root: &Path, served: &Served, legacy: &Served) -> Result<Vec<SourceText>, String> {
@@ -128,6 +143,7 @@ fn sources(root: &Path, served: &Served, legacy: &Served) -> Result<Vec<SourceTe
     }
     out.push(SourceText { name: "search docs".into(), text: search });
     out.push(SourceText { name: "skill".into(), text: kelvin_ax::ax::shell::skill() });
+    out.push(SourceText { name: "workflows".into(), text: kelvin_ax::ax::shell::workflows() });
     let types_path = root.join("crates/plugins/kelvin.d.ts");
     let types = fs::read_to_string(&types_path).map_err(|e| format!("read {}: {e}", types_path.display()))?;
     out.push(SourceText { name: "kelvin.d.ts".into(), text: types });

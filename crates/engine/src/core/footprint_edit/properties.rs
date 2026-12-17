@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use serde_json::Value as Json;
 
 use crate::pcb::footprint::{
-    FP_BOARD_ONLY, FP_DNP, FP_EXCLUDE_FROM_BOM, FP_EXCLUDE_FROM_POS_FILES, FP_SMD, FP_THROUGH_HOLE, Footprint, Model3d, StackupMode,
+    FP_BOARD_ONLY, FP_DNP, FP_EXCLUDE_FROM_BOM, FP_EXCLUDE_FROM_POS_FILES, FP_SMD, FP_THROUGH_HOLE, Footprint, StackupMode,
 };
 use crate::pcb::footprint_editor::tech_and_user_layers;
 use crate::pcb::layer::{
@@ -17,12 +17,13 @@ use crate::pcb::layer::{
 use super::super::args::{ArgDef, ArgKind, Args};
 use super::super::commands::CommandDef;
 use super::super::commit::Commit;
+use super::super::pcb_zone_edit::{ZONE_OVERRIDES, zone_connection};
+use super::super::pcb_footprint_models::parse_models;
 use super::super::{CommandError, bad};
 use super::library::{check_name, make_room};
 use super::{footprint_document, modify_footprint};
 
 const TYPES: &[&str] = &["through_hole", "smd", "unspecified"];
-const ZONE_CONNECTIONS: &[&str] = &["inherited", "none", "thermal", "full"];
 
 pub(in super::super) const SET_PROPERTIES: CommandDef = CommandDef {
     name: "footprint.set_properties",
@@ -31,39 +32,38 @@ pub(in super::super) const SET_PROPERTIES: CommandDef = CommandDef {
     description: "Changes the properties of a library footprint that the footprint editor's Footprint Properties \
                   dialog holds besides its fields and name: description, keywords, type and attributes, overrides, \
                   private layers, custom layers, net tie and jumper pad groups, and 3D models. An argument that is \
-                  left out keeps its value. Lengths are in nanometres; null clears an override.",
+                  left out keeps its value. Lengths are in nanometres; null clears an override. Example: {\"document\":\"Lib:Name\",\"clearance\":null,\"keywords\":\"resistor\"}.",
     args: &[
         ArgDef::new("document", ArgKind::Text, "The footprint document, as Nickname:Name.").required(),
-        ArgDef::new("name", ArgKind::Text, "The footprint name; a save writes the footprint under it. The value does not follow the name."),
-        ArgDef::new("overwrite", ArgKind::Bool, "Replace a footprint of that name in the library.").default("false"),
-        ArgDef::new("description", ArgKind::Text, "The library description."),
-        ArgDef::new("keywords", ArgKind::Text, "The keywords."),
-        ArgDef::new("type", ArgKind::Text, "The component type.").values(TYPES),
-        ArgDef::new("board_only", ArgKind::Bool, "Not in schematic."),
-        ArgDef::new("exclude_from_position_files", ArgKind::Bool, "Exclude from position files."),
-        ArgDef::new("exclude_from_bom", ArgKind::Bool, "Exclude from bill of materials."),
-        ArgDef::new("dnp", ArgKind::Bool, "Do not populate."),
-        ArgDef::new("allow_missing_courtyard", ArgKind::Bool, "Exempt from the courtyard requirement."),
-        ArgDef::new("allow_solder_mask_bridges", ArgKind::Bool, "Allow bridged solder mask apertures between pads."),
-        ArgDef::new("clearance", ArgKind::Json, "The pad clearance override in nanometres, or null."),
-        ArgDef::new("solder_mask_margin", ArgKind::Json, "The solder mask expansion override in nanometres, or null."),
-        ArgDef::new("solder_paste_margin", ArgKind::Json, "The solder paste absolute clearance override in nanometres, or null."),
-        ArgDef::new("solder_paste_margin_ratio", ArgKind::Json, "The solder paste relative clearance override in percent, or null."),
-        ArgDef::new("zone_connection", ArgKind::Text, "The pad connection to zones.").values(ZONE_CONNECTIONS),
-        ArgDef::new("private_layers", ArgKind::Json, "The private layers, as a list of layer names."),
+        ArgDef::new("name", ArgKind::Text, "The new footprint name; a save writes the footprint under it. The value does not follow the name. Omit to keep the name."),
+        ArgDef::new("overwrite", ArgKind::Bool, "With name: replace a footprint of that name in the library.").default("false"),
+        ArgDef::new("description", ArgKind::Text, "The library description. Omit to keep the present value."),
+        ArgDef::new("keywords", ArgKind::Text, "The keywords. Omit to keep the present value."),
+        ArgDef::new("type", ArgKind::Text, "The component type. Omit to keep the present value.").values(TYPES),
+        ArgDef::new("board_only", ArgKind::Bool, "Not in schematic. Omit to keep the present value."),
+        ArgDef::new("exclude_from_position_files", ArgKind::Bool, "Exclude from position files. Omit to keep the present value."),
+        ArgDef::new("exclude_from_bom", ArgKind::Bool, "Exclude from bill of materials. Omit to keep the present value."),
+        ArgDef::new("dnp", ArgKind::Bool, "Do not populate. Omit to keep the present value."),
+        ArgDef::new("allow_missing_courtyard", ArgKind::Bool, "Exempt from the courtyard requirement. Omit to keep the present value."),
+        ArgDef::new("allow_solder_mask_bridges", ArgKind::Bool, "Allow bridged solder mask apertures between pads. Omit to keep the present value."),
+        ArgDef::new("clearance", ArgKind::Json, "Pad clearance override as an integer in nanometres such as 200000, not negative; null clears the override. Omit to keep it. Shape: {\"clearance\":200000} or {\"clearance\":null}."),
+        ArgDef::new("solder_mask_margin", ArgKind::Json, "Solder mask expansion override as an integer in nanometres such as 50000; null clears the override. Omit to keep it. Shape: {\"solder_mask_margin\":50000} or {\"solder_mask_margin\":null}."),
+        ArgDef::new("solder_paste_margin", ArgKind::Json, "Solder paste clearance override as an integer in nanometres, usually negative such as -50000; null clears the override. Omit to keep it. Shape: {\"solder_paste_margin\":-50000} or {\"solder_paste_margin\":null}."),
+        ArgDef::new("solder_paste_margin_ratio", ArgKind::Json, "Solder paste relative clearance override as a number in percent such as -10; null clears the override. Omit to keep it. Shape: {\"solder_paste_margin_ratio\":-10} or {\"solder_paste_margin_ratio\":null}."),
+        ArgDef::new("zone_connection", ArgKind::Text, "The pad connection to zones. Omit to keep the present value.").values(ZONE_OVERRIDES),
+        ArgDef::new("private_layers", ArgKind::Json, "The private layers as a list of layer names such as [\"Dwgs.User\"], replacing the present set (empty list removes all). Copper, adhesive, paste, silkscreen, mask, courtyard, fab, edge and margin layers are refused. Omit to keep them."),
         ArgDef::new(
             "custom_layers",
             ArgKind::Json,
-            "null for the default stackup, or {\"copper_layers\": n, \"user_layers\": [names]} for custom layers.",
+            "null for the default stackup, or {\"copper_layers\":4,\"user_layers\":[\"User.1\"]} with copper_layers even from 2 to 32; a layer in use cannot be removed. Omit to keep the present setting.",
         ),
-        ArgDef::new("net_tie_pad_groups", ArgKind::Json, "The net tie pad groups, as a list of texts such as \"1, 2\"."),
-        ArgDef::new("duplicate_pad_numbers_are_jumpers", ArgKind::Bool, "Pads with the same number are connected."),
-        ArgDef::new("jumper_pad_groups", ArgKind::Json, "The jumper pad groups, as a list of texts such as \"1, 2\"."),
+        ArgDef::new("net_tie_pad_groups", ArgKind::Json, "The net tie pad groups as a list of texts such as [\"1, 2\"], replacing the present list. Omit to keep it."),
+        ArgDef::new("duplicate_pad_numbers_are_jumpers", ArgKind::Bool, "Pads with the same number are connected. Omit to keep the present value."),
+        ArgDef::new("jumper_pad_groups", ArgKind::Json, "The jumper pad groups as a list of texts such as [\"1, 2\"]; every pad number must exist. Replaces the present list. Omit to keep it."),
         ArgDef::new(
             "models",
             ArgKind::Json,
-            "The 3D models, as a list of {filename, show, opacity, offset, scale, rotation}; offset is in millimetres, \
-             rotation in degrees.",
+            "The new list of 3D models, replacing all: [{\"filename\":\"${KICAD10_3DMODEL_DIR}/R_0603.step\",\"offset\":[0,0,0],\"rotation\":[0,0,0],\"scale\":[1,1,1],\"opacity\":1,\"show\":true}]. Only filename is required; offset is in millimetres, rotation in degrees, opacity 0 to 1. A filename loses its line breaks and tabs, and its backslashes become slashes. Omit to keep the models.",
         ),
     ],
     kicad_actions: &["pcbnew.ModuleEditor.footprintProperties"],
@@ -94,30 +94,6 @@ fn texts(json: &Json, name: &str) -> Result<Vec<String>, CommandError> {
     json.as_array()
         .and_then(|list| list.iter().map(|text| text.as_str().map(str::to_string)).collect())
         .ok_or_else(|| bad(name, "expected a list of texts"))
-}
-
-fn triple(model: &Json, key: &str, default: f64) -> Result<[f64; 3], CommandError> {
-    let Some(value) = model.get(key) else { return Ok([default; 3]) };
-    let list = value.as_array().filter(|list| list.len() == 3).ok_or_else(|| bad("models", &format!("{key} is a list of three numbers")))?;
-    let number = |index: usize| list[index].as_f64().ok_or_else(|| bad("models", &format!("{key} is a list of three numbers")));
-    Ok([number(0)?, number(1)?, number(2)?])
-}
-
-fn models(json: &Json) -> Result<Vec<Model3d>, CommandError> {
-    let list = json.as_array().ok_or_else(|| bad("models", "expected a list of models"))?;
-    list.iter()
-        .map(|model| {
-            let filename = model.get("filename").and_then(Json::as_str).ok_or_else(|| bad("models", "a model needs a filename"))?;
-            Ok(Model3d {
-                filename: filename.to_string(),
-                offset: triple(model, "offset", 0.0)?,
-                scale: triple(model, "scale", 1.0)?,
-                rotation: triple(model, "rotation", 0.0)?,
-                opacity: model.get("opacity").map_or(Some(1.0), Json::as_f64).ok_or_else(|| bad("models", "opacity is a number"))?,
-                show: model.get("show").map_or(Some(true), Json::as_bool).ok_or_else(|| bad("models", "show is a boolean"))?,
-            })
-        })
-        .collect()
 }
 
 pub(super) fn used_footprint_layers(footprint: &Footprint) -> Lset {
@@ -272,12 +248,7 @@ fn set_properties(commit: &mut Commit, args: &Args) -> Result<(), CommandError> 
             };
         }
         if let Some(connection) = args.opt_text("zone_connection") {
-            footprint.zone_connection = match connection {
-                "inherited" => -1,
-                "none" => 0,
-                "thermal" => 1,
-                _ => 2,
-            };
+            footprint.zone_connection = zone_connection(connection) as i32;
         }
         if let Some(json) = args.opt_json("private_layers") {
             let chosen = layers(json, "private_layers")?;
@@ -299,7 +270,7 @@ fn set_properties(commit: &mut Commit, args: &Args) -> Result<(), CommandError> 
             footprint.jumper_pad_groups = jumper_pad_groups(footprint, &texts(json, "jumper_pad_groups")?)?;
         }
         if let Some(json) = args.opt_json("models") {
-            footprint.models = models(json)?;
+            footprint.models = parse_models(json)?;
         }
         Ok(())
     })?;

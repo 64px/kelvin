@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use kelvin_engine::core::pcb_item::BoardItem;
 use kelvin_engine::core::typed_items::{Typed, REPLACE_TYPED};
-use kelvin_engine::core::{Author, Call, Engine, Transaction};
+use kelvin_engine::core::{describe, Applied, Author, BatchError, Call, Engine, Transaction};
 use kelvin_engine::import::common::render_cache::fill_footprint_render_caches;
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::pcb::footprint::Footprint;
@@ -77,8 +77,9 @@ impl Commits {
             return Ok(());
         }
         let label = if message.is_empty() { DEFAULT_COMMIT_MESSAGE } else { message };
-        let transaction = Transaction { label: label.to_string(), author: Author::Agent { name: client.to_string() }, calls };
-        engine.apply_typed(transaction, Typed { nets: Some(nets), items: typed }).map(|_| ()).map_err(|error| bad_request(error.to_string()))
+        as_client(engine, client, |engine, author| engine.apply_typed(Transaction { label: label.to_string(), author, calls }, Typed { nets: Some(nets), items: typed }))
+            .map(|_| ())
+            .map_err(|error| bad_request(error.to_string()))
     }
 
     pub fn begin(&mut self, connection: u64, client: &str) -> Result<cmd::BeginCommitResponse, ApiResponseStatus> {
@@ -113,6 +114,19 @@ impl Commits {
         }
         Ok(cmd::EndCommitResponse {})
     }
+}
+
+pub(crate) fn apply_as(engine: &mut Engine, client: &str, calls: &[Call]) -> Result<Applied, BatchError> {
+    as_client(engine, client, |engine, author| engine.apply(Transaction { label: describe(calls), author, calls: calls.to_vec() }))
+}
+
+fn as_client<T>(engine: &mut Engine, client: &str, edit: impl FnOnce(&mut Engine, Author) -> T) -> T {
+    let name = if client.is_empty() { "API client" } else { client };
+    let run = engine.agent_run();
+    engine.set_agent_run(None);
+    let edited = edit(engine, Author::Agent { name: name.to_string() });
+    engine.set_agent_run(run);
+    edited
 }
 
 fn board_nets(engine: &Engine) -> Vec<String> {

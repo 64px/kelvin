@@ -1,0 +1,751 @@
+annotation.check	query	check for duplicate references, unannotated parts and units that exceed the part
+annotation.clear	command	reset all reference designators back to R? so I can renumber
+annotation.increment	command	bump all reference designators from R5 up by 10
+board.add_arc	command	place a circular arc on a layer with centre, start and end
+board.add_barcode	command	add a QR code to my board with some text on it
+board.add_bezier	command	draw a smooth curve with two control handles between a start and end point
+board.add_board_characteristics	command	add a table to the fab drawing listing layer count, board thickness and minimum track spacing
+board.add_circle	command	draw an unfilled circle from a center and a point on its edge
+board.add_dimension_aligned	command	add a linear dimension measuring distance between two points on the fab or silkscreen layer
+board.add_dimension_center	command	add a hierarchical subsheet to the schematic
+board.add_dimension_leader	command	draw a callout arrow with text pointing to a spot
+board.add_dimension_orthogonal	command	add a horizontal or vertical distance measurement between two points on the board
+board.add_dimension_radial	command	annotate a circle's radius with a dimension
+board.add_embedded_file	command	bundle a STEP model or a font inside the PCB file
+board.add_footprint_embedded_file	command	attach a datasheet or other file inside one footprint on the board
+board.add_footprint_field	command	create a missing standard field such as reference or value on a footprint
+board.add_line	command	draw a single straight segment on a graphics layer
+board.add_microwave_gap	command	create an RF microstrip gap between two pads at a chosen spot
+board.add_microwave_inductor	command	create an RF spiral inductor footprint between two points
+board.add_microwave_polygon	command	build a microwave polygon footprint from a shape description file with scale values
+board.add_microwave_stub	command	add an RF open stub with a square pad for a microwave circuit
+board.add_microwave_stub_arc	command	create a microwave radial stub shape for an RF layout
+board.add_point	command	drop a small reference marker on a board layer
+board.add_polygon	command	draw a closed polygon outline on a user layer through given points
+board.add_rectangle	command	draw an unfilled box from two corners
+board.add_reference_image	command	put a picture on the pcb as a reference underlay, centred on a spot
+board.add_rule_area	command	draw a keepout region that forbids tracks and vias on the board
+board.add_stackup_table	command	place a layer stackup table with thicknesses and dielectric constants on the drawing
+board.add_table	command	place an empty table on the schematic page
+board.add_text	command	put some text on the silkscreen layer
+board.add_text_box	command	drop a bordered multi-line note box by dragging corner to corner
+board.add_track	command	draw a single straight copper trace from a pad on the top layer
+board.add_track_arc	command	route a curved trace through three coordinates
+board.add_via	command	drop a through via onto the board and have it pick up the right net automatically
+board.add_zone	command	outline a new copper pour on a layer from a list of corner points
+board.add_zone_cutout	command	cut a hole out of an existing copper fill area
+board.add_zone_similar	command	draw another pour using the same settings as an existing zone
+board.append_board	command	merge another pcb file into my current board, bringing in its parts, traces and zones
+board.auto_migrate_3d_models	command	my board points at missing VRML models, swap them for matching STEP files
+board.autoplace_offboard	command	automatically place components that sit outside the board edge
+board.autoplace_selected	command	auto-arrange the selected parts in the empty board area
+board.autoroute	command	automatically route all remaining unconnected nets on the PCB
+board.autoroute_accept	command	accept or reject the proposed autorouting result
+board.autoroute_failed	query	after autorouting, page through the connections that are still open
+board.autoroute_intent	query	before routing, which nets are power versus signal and what order should I route them
+board.autoroute_selected	command	finish the remaining ratsnest lines for the selected pads and parts by autorouting just those
+board.cleanup_graphics	command	tidy board graphics: remove zero-length and duplicate lines and turn four lines into a rectangle
+board.cleanup_tracks_and_vias	command	remove shorting tracks, dangling vias and zero length segments from the board
+board.collect_3d_models	command	package the STEP and WRL models into the pcb file so it is self-contained
+board.delete_items	command	move reference designators off pads and the board edge so silkscreen DRC clears
+board.diff_footprint	query	why does this placed footprint differ from the library version
+board.edit_barcode	command	change the content and type of a QR code on my schematic
+board.edit_footprint_fields	command	update the custom fields on a placed footprint, adding a new one and keeping the others
+board.edit_table	command	fill in the cell contents of a table on my drawing and tweak its border settings
+board.edit_teardrops	command	add teardrops to all vias and pads in one go
+board.edit_text_and_graphics	command	bulk change text height and line width on the board for selected layer
+board.edit_tracks_and_vias	command	change width of every track on a given net and resize its vias
+board.edit_zone	command	change layers, net, fill style and hatch settings for several selected copper zones at once
+board.exchange_footprints	command	pull updated library versions into the footprints placed on my board, or swap them for different ones
+board.expand_connection	query	grow my selection along connected copper to the next pads
+board.export_footprints	command	save all footprints on my board into a footprint library so I can reuse them
+board.export_hyperlynx	query	export the board for signal integrity analysis in HyperLynx format
+board.export_idf	query	send the board outline and component positions to the mechanical team as an IDF file
+board.export_specctra_dsn	query	I need to send my board to Freerouting for autorouting, how do I generate the file it reads?
+board.export_table_csv	command	save the text of a board table as a spreadsheet-friendly file
+board.export_vrml	query	generate a 3D VRML model of the current board including unsaved changes
+board.fanout	command	connect power pads straight to a ground or supply plane on another layer with short stubs and vias
+board.filter_selection	query	narrow down my current selection to certain item types, like keeping only tracks and vias
+board.find	command	search the board for a text string in references, values and fields
+board.find_footprint	command	list nets with their net class and pad count, no coordinates
+board.footprint_associations	command	which schematic symbol is this footprint linked to and from which library?
+board.footprint_field_table	query	table of all properties and fields on a placed footprint
+board.generate_rule_areas	command	create placement areas to replicate repeated channels across sheets
+board.generators	query	list all the meanders and other generated routing patterns on the PCB, grouped by type
+board.grab_unconnected	query	pull in the closest footprint that is still unconnected to my selected one
+board.import_graphics	command	bring an SVG logo or DXF outline onto a board layer as drawings
+board.import_layers	query	importing a foreign board file, what layer mapping would be suggested for each layer?
+board.import_netlist	command	load a netlist file to update the pcb with new parts and connections
+board.import_specctra_session	command	bring the routed result from freerouting back into the board
+board.inject_marker	command	drop a manual DRC warning marker at a coordinate with a message
+board.inspect_clearance	query	what clearance applies between these two pads on each layer
+board.inspect_constraints	query	why does this trace get the width it does, show which constraints win for one item
+board.inspect_violation	query	jump to component U7 on the board
+board.measure	query	measure the distance and angle between two points on the board
+board.merge_autorouted	command	apply the tracks from the background autorouter to the board as one undo step
+board.migrate_3d_models	command	replace dead VRML 3D references in footprints with the matching STEP files
+board.migrate_3d_models_missing	query	which footprints point to .wrl models that can't be found, and what STEP files could replace them?
+board.model3d	query	summarize the board 3D model per layer: triangle counts, bounding box and materials
+board.move_tuning_pattern	command	nudge a serpentine length tuning section along its path
+board.multichannel_areas	query	which footprints belong to each placement rule area on the board
+board.net_colors	query	what colours are assigned to each net in the layout view?
+board.net_inspector	query	show me every net with pad count, via count and total routed length, like the net table in the board editor
+board.net_items	query	list everything connected to a net: pads, tracks, vias and zones
+board.netclass_assignment	query	assign a net class to nets used by these tracks
+board.nets	query	list all nets with pad counts and unrouted connection counts
+board.origin	query	where is the drill and place file origin and the grid origin?
+board.patch_fields	command	turn off visibility of all reference designators on the board without touching other text
+board.place_footprint	command	add a part from the footprint library to the layout
+board.place_footprints	command	apply the positions found by the automatic placer to the footprints as one undo step
+board.place_tuning_pattern	command	add a serpentine to match trace length
+board.ratsnest	query	list the connections that are still unrouted on the board
+board.reannotate	command	renumber footprint references by board location, left to right then top to bottom
+board.regenerate_generators	command	regenerate length-tuning meanders after I changed the board
+board.remove_embedded_file	command	delete an embedded file from the pcb by its name
+board.remove_footprint_embedded_file	command	delete a file that was embedded inside one footprint on the layout
+board.remove_unused_pad_layers	command	strip unused inner-layer copper rings from through-hole pads and vias
+board.repair_board	command	my board has duplicate item IDs, fix them
+board.repeat_layout	command	replicate the placement and routing of one channel into identical channels on the board
+board.repeat_sheet	command	copy the layout of one hierarchical sheet's parts onto another sheet's parts at a displaced position
+board.route	command	push and shove route a single trace between two pads
+board.route_diff_pair	command	route a USB differential pair with coupled tracks from one pad to another through waypoints
+board.route_selected_anchors	query	which pad or track ends would the router start from if I route my current selection from either end
+board.rule_area_sources	query	what can I base repeated-channel placement areas on: hierarchical sheets, classes or groups?
+board.search	query	search the board for footprints, zones, nets, text or unrouted nets and show results in a table
+board.select_box	query	which items does a rubber-band selection pick up, left drag versus right drag?
+board.select_lasso	query	select items with a freehand polygon, inside only or anything touching
+board.select_net	query	highlight every trace and via that belongs to one net
+board.select_point	query	what would get picked if I click at this spot on the PCB?
+board.select_sheet	query	select all the PCB parts that came from one schematic sheet
+board.select_unconnected	query	find the other footprints connected by ratsnest lines to what I selected
+board.set_embedded_files	command	attach files to the board such as fonts or datasheets inside the pcb file
+board.set_embedded_fonts	command	turn on the option that keeps fonts inside the PCB file
+board.set_enabled_layers	command	change the number of copper layers and which board layers are enabled
+board.set_footprint_embedded_fonts	command	make a footprint keep its fonts embedded so the file is portable
+board.set_footprint_models	command	assign 3D models to a footprint on the board with offset, rotation and scale
+board.set_footprint_properties	command	change position, rotation, side, locked state and type of several chosen footprints at once
+board.set_origin	command	move the origin used for the grid, or for drill and placement files
+board.set_pad_properties	command	edit pad type, pad number and net for one pad or many at once
+board.set_page_settings	command	change the board sheet size, landscape or portrait, and fill out the title block fields
+board.set_properties	command	set the custom name and value properties stored in the board file
+board.set_title_block	command	edit the title block text on the pcb such as company, revision and date
+board.set_variants	command	define the list of assembly variants on a board and pick the active one from a script
+board.snap	query	where would the cursor snap near this coordinate, pad centers or track ends
+board.statistics	query	board stats: dimensions, smallest trace width and drill, parts per side, via count
+board.step_sizes	command	bump the selected traces up to the next wider preset width, or shrink vias to the next size down
+board.stitch_vias	command	add rows of stitching vias for a ground net along the board outline or around a pour
+board.swap_gate_nets	command	swap which nets go to the gates of a multi-unit chip to ease routing
+board.swap_layers	command	move everything routed on the top copper layer over to an inner layer
+board.swap_pad_nets	command	rotate nets among three pads to fix a pinout
+board.sync_selection	query	when I click a part in the schematic, which layout items should light up in the PCB?
+board.table_add_column_after	command	add another column to the right of my selected table cell
+board.table_add_column_before	command	insert a new column to the left of the selected cell in a schematic table
+board.table_add_row_above	command	insert an extra table row above my selected cell
+board.table_add_row_below	command	insert a new row under a schematic table selection
+board.table_delete_columns	command	remove selected columns from a table, whole table if all go
+board.table_delete_rows	command	remove table rows containing selected cells
+board.table_merge_cells	command	combine several adjacent table cells into one spanning cell
+board.table_unmerge_cells	command	split a merged table cell back into individual cells
+board.tidy_silkscreen	command	set the master pad from an existing pad
+board.unresolved_wrl_references	query	how many 3D wrl model files cannot be found in the search paths?
+board.unroute_segment	command	rip up the selected trace piece but leave the neighbouring segments
+board.unroute_segment_remainder	query	after removing a routed segment, what stays selected so I can keep backing up the trace?
+board.unroute_selected	command	remove the routing joining these selected parts back to their pads
+board.update_from_schematic	command	sync my schematic changes into the layout: new parts, swapped footprints, nets
+board_defaults.set	command	default line widths, text sizes and dimension style for new items on silkscreen, copper and fab layers
+board_finish.set	command	choose ENIG as the surface finish and mark edge connector plating for the fab
+board_formatting.set	command	freeze board items so they cannot be moved by accident
+board_group.set	command	rename a group, lock it and change which items belong to it
+board_item.add_corner	command	insert a new vertex in the middle of an edge of a copper pour outline
+board_item.add_to_group	command	put several objects into one group on the board
+board_item.align	command	line up the tops of these board parts
+board_item.chamfer_corner	command	bevel a corner on a copper pour or polygon
+board_item.chamfer_lines	command	chamfer the corners where graphic lines meet by a set distance
+board_item.change_track_width	command	reset selected tracks and vias to the current width and via diameter and drill
+board_item.convert_to_arc	command	convert a straight line or a track segment into an arc
+board_item.convert_to_lines	command	turn rectangles, polygons and zones into plain graphic lines on a layer
+board_item.convert_to_polygon	command	turn selected zones, lines and arcs into one polygon shape
+board_item.convert_to_rule_area	command	turn selected shapes into a keepout or rule area
+board_item.convert_to_tracks	command	convert drawn lines, arcs and polygons into copper traces
+board_item.convert_to_zone	command	turn drawn outlines into copper zones
+board_item.create_array	command	bulk change library identifiers on schematic symbols after renaming a library
+board_item.delete	command	remove selected tracks, vias and footprints from the pcb, respecting locks and groups
+board_item.distribute	command	space selected parts evenly between the first and last one
+board_item.dogbone_corners	command	add relief cuts in inside corners for a round milling bit
+board_item.duplicate	command	clone pcb items and shift the copies by an offset
+board_item.edit_points	query	which grip points can I drag on this zone or rectangle
+board_item.extend_lines	command	make two crossing lines on the silkscreen end exactly at their intersection
+board_item.fillet_lines	command	round off the corners where my outline lines meet using a given radius
+board_item.fillet_tracks	command	round off the corners between two straight tracks with an arc
+board_item.flip	command	put this component on the bottom side of the board
+board_item.group	command	bundle several board objects into one movable group
+board_item.heal_shapes	command	close tiny gaps between edge cut lines and arcs so the outline is one closed shape
+board_item.intersect_polygons	command	keep only the overlapping area of several shapes
+board_item.justify_text	command	right-align the text of these silkscreen labels
+board_item.lock	command	save or delete named layer visibility presets
+board_item.merge_polygons	command	combine overlapping shapes into a single polygon
+board_item.mirror	command	flip the selected board items left to right about a vertical axis
+board_item.move_exact	command	shift selected parts exactly 5 mm to the right and rotate them 90 degrees
+board_item.move_point	command	drag a polygon vertex or an edge midpoint to exact coordinates
+board_item.offset	command	nudge selected board items by an exact x and y offset
+board_item.outset	command	generate a copy of the outline of a pad offset outward by 0.2 mm
+board_item.pack_footprints	command	tightly pack footprints into rows starting at the top left
+board_item.position_relative	command	change line width, fill and style of a shape in a library symbol
+board_item.remove_corner	command	delete a vertex of a copper pour outline
+board_item.remove_from_group	command	ungroup a few board items so they are no longer part of their group
+board_item.rotate	command	spin these board items 90 degrees around a pivot
+board_item.set_track_via_properties	command	change width, layer and net of selected traces and vias together
+board_item.set_vertices	command	type exact corner coordinates for a keepout zone polygon
+board_item.simplify_polygons	command	reduce vertex count on zone outlines and polygons within a tolerance
+board_item.subtract_polygons	command	cut one shape out of another polygon on the silkscreen layer
+board_item.swap	command	exchange the positions of two footprints and also their rotations
+board_item.toggle_footprint_attribute	command	mark parts to be excluded from the BOM or from the placement file, toggling them
+board_item.ungroup	command	break apart a group so its members are independent again
+board_item.vertices	query	list the corner coordinates of a polygon or zone outline including its holes
+board_layers.set	command	enable layers and assign names and types such as user layers
+board_stackup.apply_preset	command	use JLCPCB-style layer buildup for the board's stackup
+board_stackup.impedance_targets	command	controlled impedance 50 ohm single-ended and 90 ohm USB pairs tied to net classes
+board_stackup.report	query	give me the board stackup as text with thickness, dielectric constant and loss tangent per layer
+board_stackup.set	command	configure number of copper layers, dielectric thickness and impedance control
+board_text.increment	command	auto-increment the trailing number or letter in the text items on the board
+bom_presets.set	command	replace the saved bill of materials export presets for my project
+bus.add	command	route a bus line across the schematic
+bus.members	query	show the member signals of a bus, including nested buses
+bus.unfold	command	pull one signal out of a bus with a tap and label
+bus_aliases.set	command	define a bus alias with a list of member nets in the schematic setup
+bus_entry.add	command	connect a wire to a bus with a diagonal entry stub
+bus_migration.apply	command	apply the new name chosen for a bus after the migration dialog flagged conflicting labels
+calc.attenuator	query	compute resistor values for a 6 dB pi pad between 50 and 75 ohms
+calc.board_class	query	table of minimum line width and clearance for the fabrication classes
+calc.cable_size	query	what wire gauge do I need for 10 A and how much voltage will it drop over a given length
+calc.color_code	query	what resistance does a brown black red gold band set mean
+calc.eseries	query	list standard E24 resistor values for one decade
+calc.fusing_current	query	how thick must a copper trace be to survive a given current spike without fusing?
+calc.galvanic_corrosion	query	which metals touching cause galvanic corrosion?
+calc.regulator	query	calculate feedback divider resistors for an adjustable regulator output voltage including tolerance
+calc.resistor_combination	query	which combination of two, three or four standard-value resistors gets closest to my target ohms?
+calc.spacing_iec60664	query	how much creepage and clearance do I need at 400 V, pollution degree 2, per the insulation coordination standard
+calc.spacing_ipc2221	query	minimum conductor spacing for 400 V according to IPC-2221 creepage tables
+calc.track_width	query	how wide should a trace be to carry 3 A on an outer layer
+calc.transline	query	how wide should a microstrip be for 50 ohm on this dielectric
+calc.via_size	query	how much current can a via carry and what is its resistance, inductance and temperature rise?
+calc.wavelength	query	register a .pretty folder in the footprint library table
+circuit.copy	query	copy part of a schematic together with the pcb placement of its parts to paste into another project
+circuit.paste	command	copy a sub-circuit with its placed footprints and paste both schematic and board parts together, keeping relative layout
+clipboard.copy	query	what would be put on the clipboard if I copied these schematic symbols and wires
+clipboard.copy_as_text	query	get the visible text of selected schematic items as plain lines, like a copy to clipboard
+clipboard.paste	command	paste copied text into the schematic sheet
+component_classes.set	command	define component classes with matching conditions in board setup
+components	query	give me the parts list across board and schematic with references, values and positions
+constraints.set	command	set the minimum trace width, via drill and annular ring for the board
+custom_rules.check	query	validate my custom design rules text for syntax errors
+custom_rules.set	command	replace the text in the board setup custom rules page
+design.audit	query	check schematic and PCB agree: any pads on wrong nets?
+design_block.apply_layout	command	reapply the stored placement of a block to a placed group
+design_block.create_library	command	make a new library for reusable circuit blocks
+design_block.delete	command	remove a reusable block from the library
+design_block.info	query	reapply my local commits on top of the fetched remote branch
+design_block.layout	query	where do the items of a saved layout block sit before I place it, bounding boxes
+design_block.libraries	query	list the available design block libraries and whether I can write to them
+design_block.list	query	what reusable layout blocks are available in my libraries
+design_block.place	command	insert a reusable block of circuitry from a block library onto my sheet or pcb at a given point
+design_block.place_as_sheet	command	create a hierarchical sheet from a saved schematic block
+design_block.place_linked	command	drop another instance of the reusable layout block this group came from
+design_block.save_board	command	store the whole current layout as a reusable block
+design_block.save_selection	command	turn the parts I've selected into a reusable block I can drop into other designs later
+design_block.save_sheet	command	turn this hierarchical sheet into a reusable block
+design_block.save_to_linked	command	update the reusable circuit block from the group I just edited
+design_block.set_properties	command	rename a reusable design block and change its keywords
+design_block.update_from_board	command	bring a .kicad_mod file into a footprint library
+design_block.update_from_selection	command	refresh a saved reusable block using the parts I currently selected
+design_block.update_from_sheet	command	overwrite a saved block's schematic with the sheet I am looking at
+drc.exclude	command	mark a DRC error as accepted with a note
+drc.include	command	un-waive a design rule violation I excluded earlier
+drc.markers	query	run design rule check on the board and give me violations, unconnected items and mismatches against the schematic
+drc.report	query	run design rule check and give me the report as json or text
+drc.set_severity	command	downgrade a design rule check test from error to warning or turn it off completely
+drc_rules	query	read my custom rules file for the board and see unsaved changes
+drc_rules.matches	query	preview which parts and tracks one custom constraint rule would apply to
+drc_rules.set	command	write the custom rules file for the board, for example specific clearance constraints for a net
+drc_severities.set	command	downgrade a design rule violation to a warning or ignore it entirely
+ds_item	query	what settings does a title block or frame element in the worksheet have
+ds_item.add	command	put a line or text box on my page border template at a given position inside the margins
+ds_item.delete	command	remove a line or text from the page template including its repeated copies
+ds_item.move	command	nudge title block or frame elements in the page layout editor by a small distance
+ds_item.set	command	change one property, like a font or line width, of an element in the worksheet layout
+ds_item.set_point	command	drag the endpoint of a title block line to a new spot on the page
+ds_items	query	list everything in the page layout template: title block lines, frames, logos
+ds_preview	query	turn graphics that touch a pad into a custom shaped pad
+ds_preview.set	command	set the page size and title block shown in the worksheet editor preview
+ds_settings	query	what are the default page margins and values for the worksheet frame
+ds_settings.reset	command	set default text size and line thickness for the title block template
+ds_settings.set	command	create a new assembly variant for the schematic
+ds_sheet.append	command	load a worksheet template file and add its lines to the current page layout
+erc.exclude	command	waive an electrical rules checker marker and leave a comment explaining why
+erc.include	command	re-enable a schematic electrical rule violation I earlier waived so it shows up again
+erc.markers	query	run electrical rules check on the schematic and list errors and warnings
+erc.report	query	export the ERC violations as a JSON report
+erc.set_severity	command	turn an electrical rules check from error into warning
+erc_severities.set	command	downgrade a few schematic checks from error to warning or ignore them completely
+fab.apply_house	command	compare my design rules against a manufacturer's minimums and apply them
+field.set	command	hide the Value field of a symbol and change its justification and text size
+field_name_templates.set	command	configure custom field name templates for symbols in schematic setup
+footprint.add_embedded_file	command	draw a cross mark at the center of a circle
+footprint.apply_pad_settings	command	apply the footprint editor's default pad settings to the pads I selected without moving them
+footprint.assignments	query	list each component with its value and currently assigned footprint for review before layout
+footprint.auto_associate	query	preview which footprints would be matched automatically from equivalence files for unassigned parts
+footprint.candidates	query	suggest footprints for a component filtered by pin count and library
+footprint.check	query	check my footprint for missing courtyard, overlapping pads and clipped silk
+footprint.checker	command	run error checks on a library footprint
+footprint.cleanup_graphics	command	remove zero-length and duplicate lines from a footprint's graphics
+footprint.close	command	discard my edits and close the footprint open in the library editor
+footprint.copy	query	get a footprint as text so I can paste it into another board
+footprint.copy_pad_settings	command	what is the wavelength of 2.4 GHz in FR4
+footprint.delete	command	permanently remove a footprint from my library and close its editor
+footprint.duplicate	command	make a copy of a footprint in the same library with a numbered name suffix
+footprint.edit	command	load a footprint from a library into the editor
+footprint.edit_fields	command	edit the user fields of a footprint in the library, add or change rows like the properties table
+footprint.edit_pads	command	edit many pads of a footprint at once from a table, changing number, type, shape and size
+footprint.explode_pad	command	explode a custom-shaped pad into separate drawing shapes
+footprint.export_file	query	get the .kicad_mod text for the footprint I'm editing so I can save it as a file
+footprint.field_table	query	show the text fields of a library footprint like reference, value and their visibility
+footprint.import	command	delete the git history of my project but keep the files
+footprint.legacy	query	old design has footprints without a library name, which library would each match?
+footprint.load_from_board	command	open a placed footprint from my board in the footprint editor to tweak it
+footprint.new	command	create a fresh empty footprint in a library, what happens if the name is taken
+footprint.pad_table	query	tabulate every pad of a library footprint with number, type, size and drill
+footprint.paste	command	configure the list of copper layer pair presets for via placement
+footprint.place_pad	command	show commit history with authors and dates
+footprint.push_pad_settings	command	make every pad in the footprint match the shape and layers of this one pad
+footprint.recombine_pad	command	duplicate the last pin along its side with the number incremented
+footprint.remove_embedded_file	command	delete an attached embedded file from a footprint in the library editor
+footprint.rename	command	change the name of a footprint in a library
+footprint.renumber_pads	command	renumber pads in the order I click them with a prefix, start value and step
+footprint.repair_footprint	command	two items in my footprint share the same unique identifier, how do I fix that
+footprint.revert	command	throw away my changes to the footprint and restore the saved one
+footprint.save_as	command	copy this footprint to another library under a new name
+footprint.save_to_board	command	send the footprint I am editing into the board layout
+footprint.set_anchor	command	set a new origin for my footprint at a chosen point
+footprint.set_embedded_fonts	command	tick the option to embed fonts inside a library footprint file
+footprint.set_equivalence_files	command	manage the list of footprint equivalence files for assignment
+footprint.set_pad_properties	command	update pad shape, size, drill and layers on pads of a footprint in the library
+footprint.set_properties	command	edit footprint description, keywords, component type and exclusion attributes in the footprint editor
+footprint.wizard	command	generate a parametric footprint from one of the built-in generators and open it for editing
+footprint.wizards	query	which footprint generators exist and what parameters do they take?
+footprint_item.add	command	add pads and silkscreen to a library footprint from pasted text
+footprint_item.delete	command	remove graphics from a library footprint in the editor, fields only get hidden
+footprint_item.duplicate	command	copy graphics inside a footprint in the editor and offset the copies
+footprint_item.flip	command	flip pads and graphics in the footprint editor to the opposite side
+footprint_item.group	command	bundle several pads and graphics inside the footprint editor into one group
+footprint_item.mirror	command	mirror pads and silkscreen of a footprint in the footprint editor around a centre
+footprint_item.move	command	shift pads and graphics inside a library footprint by a given distance
+footprint_item.replace	command	swap out a single pad in a library footprint with a revised definition
+footprint_item.rotate	command	rotate pads and graphics of a footprint by an angle around a chosen point
+footprint_item.ungroup	command	break apart groups inside a footprint I am editing
+footprint_library.add	command	set the dash and gap ratios of dashed lines and whether defaults apply to new footprints
+footprint_library.create	command	create an empty footprint library and register it in the library table
+graphics.import	command	bring an SVG or DXF drawing into the schematic as lines and shapes
+grid.snap	query	where would the cursor snap to on the schematic grid here
+history	query	show me the undo stack, what has been applied and what was undone
+image.add	command	drop a logo bitmap onto the schematic page
+image.edit	command	resize a bitmap logo placed in the schematic and make it greyscale
+item	query	dump one object as raw file text the way it would be saved
+item.add	command	paste S-expression text into the board or schematic as new items
+item.align	command	line up the left edges of these schematic parts
+item.align_to_grid	command	snap schematic parts and wires back onto the grid
+item.autoplace_fields	command	tidy up where the reference and value text sit around each symbol
+item.bounding_box	query	get the bounding rectangle of each footprint and track
+item.delete	command	erase the selected objects and their group members
+item.drag	command	move a symbol so the connected wires stretch along with it by an exact offset
+item.duplicate	command	copy and paste a selection of schematic symbols nearby
+item.mirror	command	mirror selected schematic symbols, labels and sheet pins
+item.move	command	shift selected parts by a precise offset in nm without dragging connected wires
+item.move_to_sheet	command	move these symbols into a hierarchical sub-sheet
+item.properties	query	what properties can I read or edit on a pad, with units and allowed choices?
+item.repeat	command	duplicate the last placed labels with an offset and auto-incrementing numbers
+item.replace	command	overwrite an existing schematic or board object with edited s-expression text keeping the same uuid
+item.rotate	command	turn a selected resistor or label 90 degrees on the schematic sheet
+item.save_repeat	command	remember the items I just placed so I can repeat them with a hotkey
+item.set	command	change a single attribute of the selected item the way the properties side panel does
+item.set_attribute	command	mark a part as not fitted or exclude it from simulation
+item.swap	command	exchange the locations of two schematic labels or symbols
+items	query	page through everything inside this board or schematic file
+junction.add	command	put a junction dot where wires cross and split them there
+kelvin.apply	script	apply a batch of edits atomically, with dry run diff, rolled back if any fails
+kelvin.attempt	script	try a batch of edits and automatically undo them if the result is invalid
+kelvin.blender.open	script	set up a studio lighting render of my board model
+kelvin.board.opens	script	how many unrouted connections are left per net?
+kelvin.board.outline	script	give me the board outline as polygons with cutouts and tell me if the edge line is closed
+kelvin.board.pour	script	flood the board with a ground plane on the inner layers with set thermal spoke width
+kelvin.board.pours	script	get the outline of the copper pour belonging to the ground net
+kelvin.board.setOutline	script	redraw the board edge as a rectangle from corner coordinates in one undo step
+kelvin.board.stitchPlan	script	preview candidate positions for vias along the edge or a zone boundary before placing any
+kelvin.board.zonesAt	script	which copper pours cover this coordinate
+kelvin.brief	script	keep big results out of the reply and fetch part of them later
+kelvin.build	script	generate a whole schematic from a parts list and net connections in one go, plus a starting board
+kelvin.changes	script	diff my open design against the last saved version or a checkpoint
+kelvin.checkpoint	script	mark a checkpoint I can roll everything back to later
+kelvin.commands	script	quick overview of how many operations exist and which categories are biggest
+kelvin.connections	script	trace which nets touch particular components, using wildcard patterns on the reference
+kelvin.datasheet	script	search a component datasheet PDF for phrases and show which pages mention them, or list the document's table of contents
+kelvin.documents	script	how many items of each kind are in the open document
+kelvin.drc	script	run a complete rules check on the entire big board and list marker positions in mm
+kelvin.drc.local	script	run design rule checking only around one component instead of the whole board
+kelvin.erc	script	change page margins or default text size for the title block template
+kelvin.export.fab	script	prepare the whole manufacturing package for JLCPCB with gerbers, drill, BOM and placement
+kelvin.export.ibom	script	generate an offline interactive page showing the assembly with its bill of materials
+kelvin.export.layers	script	export a PNG picture of just the copper and edge cut layers at high resolution
+kelvin.export.model	script	export the board as a 3D glTF model with components
+kelvin.export.render3d	script	make a nice presentation picture of the PCB from the top, product-photo style
+kelvin.fab	script	export manufacturing files for JLCPCB, PCBWay or OSH Park with gerbers and drill files
+kelvin.fab.check	script	check gerber files in the fab folder still match the current board
+kelvin.find	script	find all vias, pads or nets near a point matching some criteria
+kelvin.footprint	script	find a single footprint on the board by reference and give me its coordinates
+kelvin.footprints	script	list components on the PCB with their coordinates, filter by reference like C*
+kelvin.help	script	see the arguments and return structure for an available operation before calling it
+kelvin.inspect	script	give me a full design review of the project: DRC, ERC, schematic to board consistency
+kelvin.item	script	inspect details of U1 or look up several components in one go
+kelvin.items	script	list the items within a rectangle on the board or schematic
+kelvin.layers	script	which copper and technical layers are turned on and which one is active
+kelvin.lib.create	script	create a new part with its matching land pattern in one step from a pin list
+kelvin.lib.find	script	search the libraries by keyword for a part and rank the best matches with pin counts
+kelvin.lib.footprint	script	read one library footprint's pad list, dimensions, courtyard and attached 3D models
+kelvin.lib.libraries	script	which libraries are available? quick list without opening them, filter by name
+kelvin.lib.pick	script	what part and footprint should I use for a 100nF 0603 capacitor
+kelvin.lib.resolve	script	look up a bunch of library parts by name or ID at once and pick among the candidates
+kelvin.lib.symbol	script	inspect a single library part: pin names, units, datasheet link and default package
+kelvin.log	script	drag a vertex of a schematic rectangle, line or sheet box
+kelvin.measure	script	how far apart are pad 3 of U1 and that via, edge to edge in millimetres
+kelvin.measure.coverage	script	what percentage of this region is filled with copper for a given net on a layer
+kelvin.measure.neck	script	what's the thinnest trace on this net and the smallest via annular ring along it?
+kelvin.near	script	what is near this coordinate? list parts, pads, tracks and vias within a few mm
+kelvin.nets	script	view a design block's description, keywords and the paths of its files
+kelvin.pads	script	get pad positions, nets and layers for the parts on the board
+kelvin.panel.plan	script	dry run of the panel layout, tell me the problems without writing anything
+kelvin.panel.write	script	build a panelized board with rails, tabs and score lines, preview first without writing files
+kelvin.parts.create	script	create a new part from a spec in the project's own library
+kelvin.parts.import	script	attach a 3D model file inside a library footprint
+kelvin.parts.search	script	search LCSC for a part number and see stock prices
+kelvin.parts.specFromDatasheet	script	pull the pinout and recommended land pattern out of an SOIC or SOT-23 datasheet
+kelvin.plugin	script	execute a javascript plugin with parameters in the middle of an automated job and get its output
+kelvin.plugins	script	what extension plugins are mounted for the model context server and what settings do they take
+kelvin.properties	script	what is the diameter or net or orientation of this item, as the properties panel lists it?
+kelvin.query	script	run a named read query to fetch an item's text, page by page
+kelvin.review	script	run a design review and give me findings with suggested fixes
+kelvin.rules	script	show me board minimums, net classes, stackup and copper layer count for this project
+kelvin.selection	script	which reference designators do I have selected in the GUI
+kelvin.setup	script	dump the board setup: design rules, enabled layers, stackup, net classes, title
+kelvin.shape.setPoints	script	redefine the vertices of an existing polygon in millimetres without losing its layer or width
+kelvin.sim.run	script	run a transient simulation for 5 ms and get the node voltages back
+kelvin.summary	script	give me an overview of the design: board size, layer count, number of parts and nets, drc and erc state
+kelvin.symbols	script	list every placed symbol with its sheet instance and position, filtering by reference
+kelvin.tryCopper	script	try several routing candidates for a copper change and keep the first one that still passes DRC and refill
+kelvin.tryLabels	script	put silkscreen text where it causes no new DRC problems, trying several alternate positions
+label.add	command	put a project at the top of the recently opened list
+label.convert	command	turn this local net label into a global label
+layer_presets.set	command	add copied footprint text into a library
+layers	query	show all enabled layers with colors opacity and visibility
+lib_field.move	command	reorder a custom property in a symbol, move it up or down the list
+lib_field.remove	command	remove a custom property from a library symbol
+lib_field.set	command	add or change a datasheet link field on a symbol in my library
+lib_graphics.import	command	overwrite a block's saved layout with the current board
+lib_item.copy	query	copy chosen graphics of a symbol to the clipboard as library text
+lib_item.delete	command	remove pins or graphics from a library part, with pins staying in sync across units
+lib_item.duplicate	command	I'm laying out a schematic symbol and want to clone a handful of its graphic elements and pins in one go, with the cloned pins getting the next free pin numbers after the highest one already used.
+lib_item.mirror	command	flip the graphic items of a library symbol horizontally
+lib_item.move	command	nudge a symbol's pins and body graphics by an offset
+lib_item.paste	command	paste copied graphics into a symbol being edited
+lib_item.rotate	command	turn selected pins and graphics 90 degrees in the symbol editor
+lib_item.swap	command	exchange the places of two pins in the symbol editor
+lib_pin.add	command	add a pin to the symbol I'm drawing, with multi-unit symbols getting matching pins in every unit
+lib_pin.convert_stacked	command	combine several pins sitting at the same spot into one stacked pin number like 1-3
+lib_pin.explode_stacked	command	split a pin with stacked numbers like 1-4 into separate pins
+lib_pin.import_table	command	paste a CSV of pin names, numbers and types to fill out a library symbol's pins
+lib_pin.parse_table	query	preview what a CSV of pins would import as, with any parsing warnings
+lib_pin.push	command	make all the pins in the symbol the same length
+lib_pin.repeat	command	write a message to the run log output
+lib_pin.set	command	change a pin's name, electrical type, length and orientation in the symbol editor
+lib_shape.add	command	add a circle, arc, rectangle, bezier or polyline graphic to a symbol in the library editor
+lib_shape.add_corner	command	insert an extra vertex on a line shape in the symbol editor
+lib_shape.edit_points	query	get the drag handles of a rectangle or arc in a library symbol
+lib_shape.move_point	command	drag one handle of a rectangle or arc in the symbol editor by a small step
+lib_shape.remove_corner	command	delete one vertex from a symbol outline polygon in the library editor
+lib_shape.set	command	make a grid or circular array of copies of the selected items
+lib_symbol.add	command	add several symbols from library clipboard text into a library
+lib_symbol.add_embedded_file	command	attach a datasheet PDF to a library symbol
+lib_symbol.check	query	validate a library symbol for duplicate pin numbers, odd reference prefix and power pin mistakes
+lib_symbol.create	command	create a new symbol in a library, derived from another symbol
+lib_symbol.delete	command	remove a symbol from a library together with the ones derived from it
+lib_symbol.duplicate	command	copy a library symbol under a new auto-numbered name
+lib_symbol.export	command	write one symbol out to a standalone symbol library file, flattening its parent
+lib_symbol.export_svg	command	export a library symbol to vector graphics, one file per unit
+lib_symbol.file_symbols	query	what symbols are inside this library file before I import it
+lib_symbol.flatten	command	make a derived symbol standalone by pulling in everything from its parent
+lib_symbol.from_pins	command	generate a schematic symbol from the pads of my footprint
+lib_symbol.import	command	bring symbols from a downloaded symbol file into my own library
+lib_symbol.items	query	enumerate every pin, rectangle and field inside a library symbol with positions
+lib_symbol.move_anchor	command	relocate the origin point of a symbol in the library editor
+lib_symbol.pin_table	query	save the pins of a symbol to a CSV file or copy to clipboard
+lib_symbol.pin_table_text	query	turn these edited pin rows into CSV text
+lib_symbol.remove_embedded_file	command	remove an attached file from a library symbol
+lib_symbol.rename	command	change the name of a library symbol and update derived symbols that extend it
+lib_symbol.save_as	command	duplicate a library symbol under a new name, possibly into a different library
+lib_symbol.set_properties	command	change the number of units, power flag or reference prefix of a symbol in the library
+lib_symbol.text	query	copy a library symbol to the clipboard with its parent symbol flattened in
+lib_symbol.update_fields	command	pull field values from the base symbol into a symbol derived from it
+lib_text.add	command	add a text annotation to the graphics of a symbol in the library
+lib_text_box.add	command	add a multiline text frame inside a symbol in the library editor
+library.item	query	look up details of a library part: pins, pads, 3D model names, keywords
+library.items	query	browse the parts of a library with descriptions and keywords, page by page
+library.list	query	show me which symbol and footprint libraries are available, project versus global
+library.search	query	search the part libraries by keywords with the same ranking as the chooser dialog
+library.set_pinned	command	keep a library at the top of the list by pinning it
+line.add	command	draw plain decorative lines on a schematic that aren't wires
+mask_paste.set	command	set solder mask expansion, minimum web and paste margin or ratio for the board
+mil	script	convert mils to nm
+mm	script	convert millimetres into whole nanometre integers
+net.rename	command	rename a signal everywhere in a multi-sheet design in a single undo
+net_classes.merge	command	update just a few net class values such as clearance without wiping the other classes
+net_classes.set	command	overwrite all net class definitions and the net name pattern assignments for the whole project
+net_color.set	command	highlight a net in a custom colour in the appearance panel
+netclass.assign	command	assign a net class to all nets whose names match a pattern from the schematic side
+nets	query	list every net on the pcb with its class and how many pads it has
+no_connect.add	command	mark an unused pin with a not-connected cross
+pad.polygon	query	give me each pad's outline on a layer as a polygon in board coordinates
+part.import	command	pull a part from LCSC into my project including its symbol, land pattern and 3D model
+part.search	query	search LCSC for a part by number or keyword and show stock and price
+pcb.courtyard_conflicts	query	if I shift these parts 2 mm, which courtyards or holes would collide?
+pcm.install	project	download and install a plugin or library from the content manager repository
+pcm.install_file	project	install a downloaded zip as a library package
+pcm.installed	project	what add-ons are installed right now
+pcm.packages	project	browse packages from the plugin repository and see which are installed
+pcm.pin	project	stop one installed package from being touched when I update everything
+pcm.repositories	project	which package sources does the content manager pull from
+pcm.uninstall	project	remove an installed add-on package
+pin.helper	command	add stub wires, no-connect markers or labels to the pins of this symbol quickly
+pin.swap_labels	command	exchange the net label names between two or more connected pins
+pin.swap_pins	command	swap the positions of two pins on a symbol
+pin_map.set	command	change which pin type pairs raise an electrical rules error
+plot_settings.set	command	configure Gerber output options, layers and output folder
+predefined_sizes.set	command	set my preset list of trace widths, via sizes and differential pairs
+project.archive	project	zip up my whole project folder to email to a colleague, with fab outputs and 3D models included
+project.backup	project	make a zip backup of the project folder now
+project.copy_setup	command	reuse board setup, net classes and layer presets from my previous project
+project.create	command	schematic has no project, make the project and settings files next to it
+project.forget	project	copy graphics or pins within the symbol editor and give new pins the next number
+project.from_template	project	start a new project from a template and rename the files to my project name
+project.import	project	convert an Eagle schematic and board into a new KiCad project
+project.import_board	project	replace my project's PCB with one converted from another layout tool
+project.import_board_layers	project	importing a foreign PCB file, how does it guess where each source layer maps
+project.import_schematic	project	swap the schematic in my project for one converted from another EDA package
+project.lock	project	who has this project locked? a lock file seems to be preventing me from opening it
+project.new	project	pull the symbol, footprint and 3D model for an LCSC part number
+project.recent	project	list the projects I opened lately in the project manager
+project.remap_symbols	command	old project symbols lack library names, map them to the library table
+project.remember	project	start a blank project with an empty schematic and board
+project.rescue_candidates	query	which cached symbols would the rescue tool recover for this project
+project.rescue_symbols	command	symbols in my schematic differ from the library or are missing, recover them from the project cache
+project.set_ipc2581_bom	command	map manufacturer part number and distributor fields for the IPC-2581 bill of materials
+project.templates	project	which project templates can I start a new design from?
+project.tree	project	run the electrical rules check on the schematic and give errors and warnings
+project.unarchive	project	unzip a project archive into a folder safely
+route.attempt_finish	route	finish the trace automatically by following the rat's nest line to the closest unconnected pad
+route.break_track	route	cut a trace in two at a point near where I clicked
+route.cancel	route	abort routing and discard the half-finished trace
+route.continue_from_end	route	interactive routing: keep going from the opposite end of the net after fixing what I already routed
+route.corner_mode	route	switch routing bends between 45 degree mitered and rounded corners
+route.cycle_layer_pair	route	switch the router to the next preset pair of layers
+route.drag	route	drag a part or a track segment while keeping its connections routed
+route.drag_fix	route	release the mouse on a track drag and commit the new position, even if it violates rules
+route.finish	route	end the current routing in progress and keep the trace
+route.fix	route	commit the trace to the current point and continue routing, switching layers at a via
+route.flip_posture	route	flip whether the router puts the diagonal segment first or last when I draw a corner
+route.move	route	update where the routing cursor is while laying a trace
+route.place_via	route	add a via at the end of the trace I'm routing to change layer
+route.set_layer_pair	route	choose which two copper layers the router flips between when I place a via
+route.set_layer_pairs	route	why does this clearance error happen, which rule applies to these two items
+route.set_magnetic	route	make the router snap to pads and tracks of the same net
+route.set_mode	route	switch the push-and-shove router between highlight, walk around and shove behaviour
+route.set_settings	route	change the push and shove routing mode and walkaround options
+route.set_sizes	route	switch to a different trace width and via size while routing
+route.start	route	begin routing a track starting at a pad
+route.switch_layer	route	hop to the other side of the board while routing and add a via
+route.undo_segment	route	backspace in the router to take back the last placed trace segment
+rule_area.add	command	draw a keepout region on the board outline by clicking corners with 45 degree bends
+sch.add_embedded_file	command	attach a PDF datasheet inside the schematic file itself
+sch.bom_generator	query	what scripts are available to generate a BOM and how are they invoked
+sch.bom_netlist	query	generate the XML netlist for BOM scripts
+sch.diff_symbol	query	check what is different between a placed schematic symbol and its library version
+sch.remove_embedded_file	command	delete an attached file stored in the schematic
+sch.set_embedded_fonts	command	turn on embedding of fonts for the schematic document
+sch_item.edit_points	query	what are the drag handles for resizing a sheet or rectangle on the schematic
+sch_item.move_point	command	attach a net label, global label or hierarchical label to a pin
+schematic.annotate	command	what page size and title block info does the sheet template editor show
+schematic.bus_migrations	query	older schematic has buses with several conflicting vector labels, which ones need migrating?
+schematic.connection_at	query	which net is under this coordinate on the schematic sheet, same as highlighting a net
+schematic.drag_net_collision	query	show shorts that would occur if I move a part by this much
+schematic.edit_text_and_graphics	command	bulk change text size and line thickness for all notes and shapes on every sheet
+schematic.expand_connection	query	select everything electrically connected to this wire or pin, like the expand connected shortcut
+schematic.export_symbols	command	copy the parts used in this schematic into a new library
+schematic.find	query	search the schematic for a text string across fields and labels
+schematic.item_name	query	what is the reference of the part with this uuid on the sheet, including unit letter
+schematic.kicad_netlist	query	dump the netlist for the schematic I have open as text
+schematic.net_navigator	query	tree view of every net showing which sheets, labels and pins it touches
+schematic.netclass_assignment	query	what net class patterns apply to the wires and labels I have selected, and which classes are available to assign
+schematic.replace	command	substitute the found text with new text on the current hit and jump to the next
+schematic.replace_all	command	find and replace text across the whole schematic
+schematic.search	query	search all sheets for a label or symbol text and list the hits
+schematic.set_page_settings	command	set A3 landscape with company, revision and date in the schematic title block
+schematic.update_from_board	command	push footprint changes from the board back into the schematic
+schematic.update_symbol_fields	query	which custom fields would appear when I refresh symbols from the library?
+schematic.wire_label_name	query	set the fill order of copper zones
+schematic_annotation.set	command	set how multi-unit reference suffixes and annotation order work
+schematic_formatting.set	command	set the default text size, line thickness, junction size and overbar formatting for the schematic
+setup	query	read back the current net classes and text variables from the setup pages
+shape.add	command	draw a rectangle, arc or bezier curve graphic
+shape.add_corner	command	insert a new vertex into a drawn polygon or keepout outline near a clicked spot
+shape.remove_corner	command	delete a vertex from a polyline or a keepout outline
+sheet.add	command	bring an SVG or DXF drawing into a symbol as shapes
+sheet.add_from_file	command	add a hierarchical sheet that is a copy of another schematic file
+sheet.add_labels	command	my sheet symbol has pins but the child sheet lacks matching labels, create them automatically
+sheet.autoplace_pins	command	automatically create sheet pins for labels in a subsheet that don't have one yet
+sheet.cleanup_pins	command	clean up hierarchical sheet pins that have no matching label inside the subsheet
+sheet.drop_target	query	if I drag these parts over a sub-sheet, which sheet do they land in
+sheet.import	command	merge another schematic file's contents into the open sheet
+sheet.pin_sync	query	which labels inside a subsheet have no matching sheet pin and which ones already pair up?
+sheet.save_copy	command	save a duplicate of this sheet under another file name
+sheet.set_page_number	command	change the page number of a sub-sheet in the hierarchy
+sheet.sync_pin	command	make the hierarchical pin match the label name in the child sheet
+sheet_pin.add	command	add a connection pin to a hierarchical sheet symbol at a given distance along its edge
+sheet_pin.set	command	change the name and direction shape of a pin on a sub-sheet symbol
+sim.command_build	query	build the transient or AC sweep simulation directive from the analysis settings I typed
+sim.command_form	query	what inputs does the analysis setup dialog need for an AC sweep
+sim.library_model_editor	query	what is the spice model setup state for a library part, with its pins
+sim.model_editor	query	edit SPICE model parameters and pin mapping for a symbol
+sim.ngspice	query	is the spice simulator library installed and where does it live?
+sim.probe	query	click a net on the schematic to choose the signal to plot in simulation
+sim.run	query	simulate my circuit with SPICE and show waveforms and DC operating points
+sim.set_library_model	command	attach a SPICE model to a library symbol after editing it
+sim.set_model	command	save the chosen SPICE model onto the symbol's fields
+sim.signals	query	run the spice simulation and tell me which voltage, current and AC gain/phase traces I can plot
+sim.trace	query	run the simulation and return a waveform of one signal over time
+sim.tuner	query	shift selected footprints by an offset from a reference point
+sim.update_tuner_value	command	store the value I tweaked in the simulator slider back into the part's spice model
+sim.workbook	query	show the simulator tabs, traces and measurements saved in the workbook
+sim.workbook_text	query	what text gets saved for a simulation workbook with plots?
+summary	query	project status: revision, undo depth, open documents with item counts and the sheet hierarchy
+symbol.add_field	command	add a new custom column to the symbol properties spreadsheet
+symbol.add_power_flag	command	flag a power net as driven so ERC stops complaining about a power input
+symbol.assign_footprints	command	set the footprint for every R and C by reference designator across all units and sheets
+symbol.auto_assign_footprints	command	fill in missing footprints automatically from equivalence files by component value
+symbol.convert_legacy_footprints	command	footprints have no library prefix, convert the assignments when opening the assignment tool
+symbol.field_add	command	attach a custom property field to a single component in the schematic
+symbol.field_delete	command	remove a custom property from one placed symbol
+symbol.field_move	command	reorder the properties of a sheet or net label, shifting one field up or down
+symbol.fields	query	give me a bill-of-materials style table of all symbols with reference, value, footprint and unit per sheet
+symbol.fields_table	query	spreadsheet-like view of all symbol fields across the design with grouping
+symbol.import_footprint_assignments	command	load a .cmp association file from the pcb editor to fill in footprint fields in the schematic
+symbol.library_links	query	which libraries do my schematic symbols come from, and can I relink them in bulk?
+symbol.pin_alt	command	pick which alternate function a microcontroller pin should use on a placed part
+symbol.pin_display	command	turn off pin name display on one placed schematic part
+symbol.place	command	put a resistor from the Device library on the schematic
+symbol.place_unit	command	place the next unused gate of an op-amp or logic IC that I already put down
+symbol.remove_field	command	delete a custom column from the symbol fields spreadsheet
+symbol.rename_field	command	rename a custom property column across every symbol in the table
+symbol.set_body_style	command	toggle the alternate De Morgan representation of a symbol
+symbol.set_fields	command	set property values on symbols by reference designator, covering all units and sheets
+symbol.set_footprint_defaults	command	choose default footprints for symbols like resistors when placing them
+symbol.set_library_links	command	add a pad that copies the default pad into a library footprint
+symbol.set_unit	command	how do I switch a multi-unit symbol from unit A to unit B on the sheet
+symbol.swap_unit_labels	command	exchange the net names between two units of a dual op-amp
+symbol.update	command	refresh placed symbols from the library or swap them for another symbol
+symbol.update_from_editor	command	push my edited symbol back into the schematic from the library editor
+symbol_library.add	command	register an existing symbol library file so it shows up in the library table
+symbol_library.apply_fields_table	command	bulk edit fields of all symbols in a library as a spreadsheet and create derived symbols
+symbol_library.create	command	create an empty symbol library and register it in the project library table
+symbol_library.fields_table	query	show every symbol in a grid with its fields and attributes so I can edit them in bulk
+symbol_library.save_as	command	save my symbol library under a different filename, keeping a backup of the old one
+table.add	command	drag out a table between two corner clicks on the sheet
+table.add_column_after	command	insert a new column to the right of a selected cell in a table on the schematic
+table.add_column_before	command	insert a new column to the left of the selected cells in a table on my schematic
+table.add_row_above	command	add a table row above the selected cell on the schematic
+table.add_row_below	command	append a row under the selected table cells on the schematic
+table.delete_columns	command	delete a column from a schematic table
+table.delete_rows	command	remove a row from a table in the schematic
+table.edit	command	change cell text and properties of a table through its properties dialog
+table.export_csv	command	save a schematic table's content as a spreadsheet-readable file
+table.merge_cells	command	combine adjacent table cells in a schematic into one
+table.unmerge_cells	command	split merged cells of a schematic table back into separate cells
+teardrops.set	command	set default teardrop sizes for round pads, vias and track junctions in board setup
+terminal.point	query	can a wire finish at this point on the sheet?
+text.add	command	put a text label on the silkscreen at a position
+text.extents	query	measure how big a piece of text will be before I place it
+text.increment	command	bump the number at the end of net labels by one
+text.justify	command	left align or centre several text items and fields
+text_box.add	command	place a wrapping text box on the sheet that no net reads
+text_variables.set	command	define project-wide text variables used in title blocks and labels
+toMil	script	convert a length in nanometres to mils without rounding
+toMm	script	convert nanometres to millimetres exactly
+tuning_patterns.set	command	configure default meander amplitude and spacing for length matching of single traces and differential pairs
+tuning_profile.calculate	query	work out the trace width that gives the target delay or impedance using my stackup
+tuning_profiles.set	command	define differential and single-ended length matching profiles with target impedance
+variant.add	command	what net name would a new label take when placed on this wire
+variant.copy	command	clone an existing design variant to start a new one
+variant.delete	command	get rid of an assembly variant entirely from the project
+variant.item	query	show a component as assembled in a particular variant, DNP status and fields
+variant.rename	command	rename a design variant and everything that uses it
+variant.set_attribute	command	mark a resistor as do-not-populate only in the low-cost variant of my design
+variant.set_current	command	switch to a different variant of the design, or go back to the default
+variant.set_description	command	change the description label of a design variant
+variant.set_field	command	for my assembly variant, change the value text of one part without altering the base design
+variants	query	which design variants exist in this project and which one is active right now?
+vcs.add	git_write	stage files for version control even if they're gitignored
+vcs.amend	git_write	rewrite my last git commit to include another file
+vcs.branch	git_write	make a new git branch from the current commit without switching to it
+vcs.branches	git_read	show me which local git branches exist, newest first
+vcs.changes	git_read	which files will be offered when I commit the project to git?
+vcs.clone	git_write	download a git repository and tell me which projects are inside
+vcs.commit	git_write	commit my staged changes with a message
+vcs.compare	git_read	what changed in the schematic or layout between two revisions
+vcs.diff	git_read	show the patch of what I changed since the last commit
+vcs.fetch	git_write	get the newest commits from the upstream remote without merging
+vcs.history	git_read	view the history of project snapshots and which files changed
+vcs.history_restore	git_write	roll the project back to an earlier saved snapshot and keep a backup of what gets replaced
+vcs.history_snapshot	git_write	save a checkpoint of all project files in local version history
+vcs.history_tag_save	git_write	label the latest backup snapshot as a numbered save point
+vcs.init	git_write	put the project under version control with a sensible ignore file for generated KiCad files
+vcs.log	git_read	wipe all tracks and zones on one layer of the board
+vcs.pcb_merge	git_read	three-way merge of a board file, which parts did both of us edit?
+vcs.pin_add	git_write	leave a comment marker at a spot on the board without changing the design
+vcs.pin_remove	git_write	delete a review marker I placed on the design
+vcs.pin_resolve	git_write	mark this review comment as resolved, or reopen it
+vcs.pull	git_write	update my project from the remote repository and merge changes
+vcs.push	git_write	send my committed changes to the remote repository
+vcs.rebase	git_write	browse the files in the project folder like the project manager shows them
+vcs.remote	git_write	point my repo at a new remote URL named origin
+vcs.remove	git_write	take a project off the recently opened list
+vcs.remove_from_index	git_write	stop tracking some files in version control but keep them on my disk
+vcs.repository	git_read	is my project under version control and which branch am I on
+vcs.reset_to_upstream	git_write	throw away local commits and make my branch identical to the remote
+vcs.revert	git_write	discard my edits and restore tracked files to the last commit
+vcs.review	git_read	where are the reviewer comments pinned on my design?
+vcs.status	git_read	which files in my project folder are modified, untracked or ahead of the remote in version control
+vcs.switch	git_write	switch version control branch, or check out a tag or a remote branch without losing local changes
+viewports_2d.set	command	store named zoom views for the layout editor
+viewports_3d.set	command	save named camera angles for the 3D viewer in this project
+wire.add	command	draw a wire and automatically add junctions
+wire.break	command	split a wire at a point into two connected pieces and drag the corner out
+wire.connect	command	wire two pins together, with an L-shaped route that avoids touching other connection points
+wire.slice	command	cut a wire in two separate unconnected pieces at a point
+zone.auto_assign_priorities	command	automatically set the fill order of overlapping copper zones
+zone.auto_assigned_priorities	query	preview how copper zone priorities would be renumbered automatically
+zone.duplicate	command	copy a keepout or copper zone onto another layer without carrying the fill
+zone.fill	command	refill every copper pour after I changed clearances
+zone.fill_dirty	command	refill only the pours that are stale or never filled after I edited the board
+zone.fill_selected	command	refill just these particular pours and leave the rest of the board untouched
+zone.merge	command	combine overlapping copper pours on the same net into a single zone
+zone.merge_filled	command	commit the zone fills computed in the background to the board as one undoable step
+zone.move_priority	command	raise or lower a copper pour's priority relative to the pours that overlap it
+zone.set_priorities	command	auto-number the reference designators in the schematic
+zone.unfill	command	clear the copper fill from some or all zones
+zone_hatch_offsets.set	command	adjust the grid pattern offset for hatched copper pours on each layer

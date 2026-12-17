@@ -156,6 +156,10 @@ impl Compare {
         self.pins().filter(|pin| !pin.resolved).count()
     }
 
+    pub fn note_waiting(&self) -> bool {
+        self.draft.as_ref().is_some_and(|draft| !draft.note.text.trim().is_empty())
+    }
+
     fn review_path(&self) -> PathBuf {
         Review::sidecar(&self.dir, &self.name)
     }
@@ -242,6 +246,13 @@ impl State {
         self.vcs.compare = Some(Box::new(compare));
         self.vcs.open = false;
         self.compare_load();
+    }
+
+    pub fn compare_done(&mut self) {
+        if self.vcs.compare.as_deref().is_some_and(Compare::note_waiting) {
+            return;
+        }
+        self.compare_close();
     }
 
     pub fn compare_close(&mut self) {
@@ -617,18 +628,12 @@ impl State {
 
     pub fn compare_wheel(&mut self, event: rune::WheelEvent, clock: f64) {
         let settings = crate::shell::scroll_settings(self);
-        let master = &mut self.canvases[CHANGES];
-        for gesture in settings.gestures(&event) {
-            match gesture {
-                kelvin_app::canvas::Gesture::Zoom(rotation) => master.zoom_by_rotation([f64::from(event.x), f64::from(event.y)], rotation, settings.zoom, clock),
-                kelvin_app::canvas::Gesture::Pan(dx, dy) => master.pan_by(dx, dy),
-            }
-        }
+        self.canvases[CHANGES].scroll_by(&event, &settings, clock);
         self.compare_follow();
     }
 
     pub fn compare_magnify(&mut self, event: rune::MagnifyEvent) {
-        self.canvases[CHANGES].zoom_about([f64::from(event.x), f64::from(event.y)], 1.0 + f64::from(event.delta));
+        self.canvases[CHANGES].pinch_by(&event);
         self.compare_follow();
     }
 
@@ -699,7 +704,8 @@ pub fn on_key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> Option<bool> {
     }
     let taken = match &event.key {
         Key::Escape => {
-            if compare.draft.take().is_some() || std::mem::take(&mut compare.placing) || compare.menu.take().is_some() || compare.pin.take().is_some() {
+            if compare.note_waiting() {
+            } else if compare.draft.take().is_some() || std::mem::take(&mut compare.placing) || compare.menu.take().is_some() || compare.pin.take().is_some() {
             } else if compare.focus.is_some() {
                 s.compare_unfocus();
             } else {

@@ -41,6 +41,7 @@ fn recent_row(s: &State, i: usize, c: &Colors) -> El {
     let file = r.file.clone();
     let current = s.manager.files.as_ref().is_some_and(|f| f.project == r.file);
     let ink = if r.exists { c.ink } else { c.ink_muted };
+    let words = if r.exists { r.name.clone() } else { format!("{}, project file missing", r.name) };
     let title = row().gap(8.0).items_center().child(Cut::Middle.text(r.name.clone()).font(ty::LABEL_STRONG).color(ink).shrink()).children(
         (!r.exists).then(|| text("Missing").font(ty::MICRO).color(c.warning)).into_iter().chain(current.then(|| text("Open").font(ty::MICRO).color(c.ink_muted))),
     );
@@ -53,7 +54,8 @@ fn recent_row(s: &State, i: usize, c: &Colors) -> El {
         .radius(radius::ROW)
         .press(c.pressed)
         .role("button")
-        .label(r.name.clone())
+        .label(words)
+        .focus_ring(2.0, 0.0, c.accent)
         .on_press(move |s: &mut State| super::open(s, &file, false))
         .child(title)
         .child(cut(text(shown(std::path::Path::new(&r.folder))).font(ty::MICRO).color(c.ink_muted), &r.folder, Cut::Middle).min_w(0.0))
@@ -193,7 +195,12 @@ fn files_pane(s: &State, files: &Files, height: f32) -> El {
         .child(button("files-archive", "Archive\u{2026}", false, &s.theme.kit).on_press(|s: &mut State| s.run(Action::ArchiveProject)))
         .child(button("files-close", "Close", false, &s.theme.kit).help(s.action_name(Action::CloseProject)).on_press(|s: &mut State| s.run(Action::CloseProject)));
     let body = if !files.exists {
-        col().padding(16.0).child(text("The project file is missing.").font(ty::BODY).color(c.ink_muted))
+        let name = files.project.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+        col().padding(16.0)
+            .gap(12.0)
+            .items_start()
+            .child(text(format!("{name} is no longer in this folder. It was moved or deleted.")).font(ty::BODY).color(c.ink_muted).wrap())
+            .child(button("files-open-another", "Open another project\u{2026}", true, &s.theme.kit).help(s.action_name(Action::OpenProject)).on_press(|s: &mut State| s.run(Action::OpenProject)))
     } else if count == 0 {
         col().padding(16.0).child(text("This folder holds no file that KiCad lists.").font(ty::BODY).color(c.ink_muted))
     } else {
@@ -246,46 +253,55 @@ fn prompt_card(s: &State, p: &Prompt) -> El {
     let c = &s.theme.c;
     let (title, body, buttons): (String, String, Vec<El>) = match p {
         Prompt::Locked { file, user, host } => (
-            "File Open Warning".into(),
+            "Project is open elsewhere".into(),
             format!(
-                "Project '{}' is already open by '{user}' at '{host}'.\n\nInterleaved saves may produce very unexpected results.",
+                "{} is open by {user} on {host}. If you open it here too, whichever copy saves last replaces the other's changes.",
                 file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
             ),
             vec![
                 crate::shell::chrome::button(&s.theme.kit, "prompt-cancel", "Cancel", Weight::Primary).default_button().on_press(|s: &mut State| s.manager.prompt = None),
-                crate::shell::chrome::button(&s.theme.kit, "prompt-anyway", "Open Anyway", Weight::Danger).on_press(|s: &mut State| {
+                crate::shell::chrome::button(&s.theme.kit, "prompt-anyway", "Open anyway", Weight::Danger).on_press(|s: &mut State| {
                     if let Some(Prompt::Locked { file, .. }) = s.manager.prompt.take() {
                         super::open(s, &file, true);
                     }
                 }),
             ],
         ),
-        Prompt::Overwrite { project, files } => (
-            "Confirm".into(),
-            format!("Create {}?\n\nFiles to overwrite\n{}", project.display(), files.iter().map(|file| {
-                project.parent().and_then(|dir| file.strip_prefix(dir).ok()).unwrap_or(file).display().to_string()
-            }).collect::<Vec<_>>().join("\n")),
-            vec![
-                crate::shell::chrome::button(&s.theme.kit, "prompt-cancel", "Cancel", Weight::Primary).default_button().on_press(|s: &mut State| s.manager.prompt = None),
-                crate::shell::chrome::button(&s.theme.kit, "prompt-overwrite", &format!("Overwrite {} {}", files.len(), if files.len() == 1 { "file" } else { "files" }), Weight::Danger).on_press(|s: &mut State| super::new::create(s, true)),
-            ],
-        ),
+        Prompt::Overwrite { project, files } => {
+            const LISTED: usize = 8;
+            let names = files.iter().take(LISTED).map(|file| project.parent().and_then(|dir| file.strip_prefix(dir).ok()).unwrap_or(file).display().to_string()).collect::<Vec<_>>();
+            let more = files.len().saturating_sub(LISTED);
+            let more_line = if more > 0 { format!("\nand {more} more") } else { String::new() };
+            let count = format!("{} {}", files.len(), if files.len() == 1 { "file" } else { "files" });
+            (
+                format!("Replace {count}?"),
+                format!("Creating {} replaces these files in its folder:\n\n{}{more_line}", project.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default(), names.join("\n")),
+                vec![
+                    crate::shell::chrome::button(&s.theme.kit, "prompt-cancel", "Cancel", Weight::Primary).default_button().on_press(|s: &mut State| s.manager.prompt = None),
+                    crate::shell::chrome::button(&s.theme.kit, "prompt-overwrite", &format!("Replace {count}"), Weight::Danger).on_press(|s: &mut State| super::new::create(s, true)),
+                ],
+            )
+        }
         Prompt::Missing { file } => {
             let path = std::path::Path::new(file);
             let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| file.clone());
             let folder = path.parent().map(shown);
-            let folder_line = folder.as_ref().filter(|line| !line.is_empty()).map_or_else(String::new, |line| format!("\n{line}"));
+            let folder_line = folder.as_ref().filter(|line| !line.is_empty()).map_or_else(String::new, |line| format!("\nLast seen in {line}"));
             (
-            "Project Not Found".into(),
-            format!("Cannot open project file '{name}'.\nIt may have been moved or deleted.{folder_line}"),
+            "Project not found".into(),
+            format!("Kelvin cannot find {name}. It was moved or deleted.{folder_line}"),
             vec![
-                button("prompt-forget", "Remove from Recent", false, &s.theme.kit).on_press(|s: &mut State| {
+                button("prompt-forget", "Remove from recent", false, &s.theme.kit).on_press(|s: &mut State| {
                     if let Some(Prompt::Missing { file }) = s.manager.prompt.take() {
                         let _ = kelvin_engine::core::project_op("project.forget", &serde_json::json!({ "project": file }));
                         s.manager.load_recent();
                     }
                 }),
-                button("prompt-ok", "Close", true, &s.theme.kit).on_press(|s: &mut State| s.manager.prompt = None),
+                button("prompt-ok", "Close", false, &s.theme.kit).on_press(|s: &mut State| s.manager.prompt = None),
+                button("prompt-locate", "Open another project\u{2026}", true, &s.theme.kit).on_press(|s: &mut State| {
+                    s.manager.prompt = None;
+                    s.manager.ask = Some(super::Ask::OpenProject);
+                }),
             ],
             )
         }
@@ -331,11 +347,11 @@ fn prompt_card(s: &State, p: &Prompt) -> El {
         Prompt::ChooseEditor { files } => {
             let files = files.clone();
             (
-                "Select Preferred Editor".into(),
-                "No default editor found, you must choose one.".into(),
+                "Choose a text editor".into(),
+                "Kelvin found no default editor for this file. Choose a program to open it with. Kelvin remembers your choice.".into(),
                 vec![
                     button("prompt-cancel", "Cancel", false, &s.theme.kit).on_press(|s: &mut State| s.manager.prompt = None),
-                    button("prompt-ok", "Choose Editor…", true, &s.theme.kit).on_press(move |s: &mut State| {
+                    button("prompt-ok", "Choose editor\u{2026}", true, &s.theme.kit).on_press(move |s: &mut State| {
                         s.manager.editing = files.clone();
                         s.manager.prompt = None;
                         s.manager.ask = Some(super::Ask::Editor);

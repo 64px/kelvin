@@ -1,24 +1,101 @@
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use super::args::{ArgDef, ArgKind, Args};
 use super::commands::CommandDef;
 use super::commit::Commit;
-use super::design::DocId;
-use super::job::Job;
-use super::pcb_route::RouterInputs;
-use super::pcb_route_auto::{AUTOROUTE, Entry, Plan, Routed, RoutedNet, route};
+use super::design::{Design, DocId};
+use super::job::{Job, Stop};
+use super::pcb_route::{RouterInputs, command_tool};
+use super::pcb_route_contract::caller_set;
+use super::pcb_route_check::Joins;
+use super::pcb_route_auto::{AUTOROUTE, Connection, Entry, Layers, Plan, Routed, RoutedNet, layers_of, route, search_layers};
 use super::pcb_route_close::read_spec;
+use super::pcb_route_field::Experiment;
+use super::pcb_route_intent::DesignIntent;
+use super::pcb_route_limits::apply_to_board;
 use super::pcb_route_plan::describe;
+use super::pcb_route_report::NotTried;
 use super::{CommandError, Engine, Stamp};
+use crate::geom::V2;
 use crate::kiid::Kiid;
 use crate::pcb::board::Board;
+use crate::pcb::board_connected_item::ItemRef;
 use crate::progress_reporter::ProgressReporter;
+use crate::project::Project;
+use crate::project::backup::sha256_hex;
 use crate::pcb::track::BoardTrack;
 use crate::router::pns_kicad_iface::BoardChange;
+
+mod ladder;
+
+pub(super) fn autoroute(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
+    let resumed = Resume::of(commit, args)?;
+    let args = resumed.as_ref().map_or(args, |resumed| &resumed.args);
+    let design = commit.design();
+    let board = design.board.as_ref().ok_or_else(|| CommandError::Refused("the design has no board".to_string()))?;
+    let job = commit.run_job_arc();
+    if resumed.is_some() && args.bool("dry_run") {
+        *job.draft() = Default::default();
+    } else if resumed.is_some() && job.keeps_drafts() {
+        job.draft().resume(request(args));
+    }
+    job.restart(u64::try_from(args.int("max_seconds")).ok().filter(|&seconds| seconds > 0).map(std::time::Duration::from_secs));
+    let (mut inputs, setup_edited) = {
+        let project = commit.staged_project();
+        (RouterInputs::of(commit.design(), project.as_deref(), None, None), matches!(project, Some(Cow::Owned(_))))
+    };
+    let intent = DesignIntent::read(design,&inputs,args)?;
+    let staged = resumed.as_ref().and_then(|resumed| resumed.planning(&board.1));
+    let (base, mut plan) = super::pcb_route_repair::prepare(staged.as_ref().unwrap_or(&board.1), design.file(DocId::Board),args,&inputs,intent,&job)?;
+    if let Some(resumed) = &resumed {
+        resumed.restrict(&mut plan, &base)?;
+    }
+    if args.bool("plan_only") {
+        let mut spec = read_spec(&plan, &base, &inputs, Some(job.as_ref()));
+        let mut output = describe(&base, &plan, &mut spec);
+        output["preset"] = super::pcb_route_contract::preset(args);
+        commit.output(output);
+        return Ok(());
+    }
+    let clearance = plan.intent.as_ref().map(|i| i.clearance_rules(args)).transpose()?.unwrap_or_default();
+    inputs.add_clearance_rules(&clearance);
+    let reusable = !setup_edited && plan.repair.is_none() && plan.shove && plan.prepared == 0 && clearance.is_empty() && !args.bool("dry_run") && base.tracks.iter().all(|item| plan.movable(&base, item));
+    let tool = if reusable {
+        Some(command_tool(commit)?)
+    } else {
+        drop(commit.take_route_tool());
+        None
+    };
+    let (routed, tool) = route(&plan, &base, &inputs, tool, job.as_ref())?;
+    let searched = routed.changes.len();
+    let mut routed = follow_up(&plan, &base, &inputs, routed, args, resumed.as_ref(), job.as_ref());
+    let tool = tool.filter(|_| reusable && routed.changes.len() == searched && routed.output["retry"]["kept"] != true);
+    if let Some(resumed) = &resumed {
+        resumed.consume(commit);
+    }
+    routed.output["preset"] = super::pcb_route_contract::preset(args);
+    if !args.bool("dry_run") {
+        if let Some((_, revision)) = commit.resume_at.filter(|(index, _)| *index == commit.current_call) {
+            routed.output["run_id"] = run_id(commit.design().pcb(), args, plan.intent.as_deref(), revision);
+        }
+    }
+    if args.bool("dry_run") {
+        return hold(commit, routed, args, plan.intent.as_deref());
+    }
+    if routed.repair.is_some() { return super::pcb_route_repair::apply_repair(commit,routed); }
+    let stale = !routed.changes.is_empty() && commit.design().pcb().zones.iter().any(|zone| !zone.is_rule_area);
+    land(commit, routed, false, stale)?;
+    if let Some(tool) = tool.filter(|_| !stale) {
+        commit.give_route_tool(tool);
+    }
+    Ok(())
+}
 
 pub struct AutorouteInput {
     args: Args,
@@ -46,6 +123,9 @@ impl Engine {
 
     pub fn autoroute_input(&self, args: &Value) -> Result<AutorouteInput, CommandError> {
         let args = super::pcb_route_contract::parse(args)?;
+        if args.opt_text("continue_id").is_some() {
+            return Err(CommandError::Refused("Run continue_id through board.autoroute, not as a background run.".into()));
+        }
         let Some((_, board)) = &self.design().board else {
             return Err(CommandError::Refused("the design has no board".to_string()));
         };
@@ -155,7 +235,8 @@ impl AutorouteInput {
         }
         let (base, mut plan) = self.prepare(job)?;
         plan.experiment = super::pcb_route_field::Experiment { direction: direction.into(), turns: turns.into(), shove_first, force_rebuild };
-        let (mut routed, _) = route(&plan, &base, &self.inputs, None, job)?;
+        let (routed, _) = route(&plan, &base, &self.inputs, None, job)?;
+        let mut routed = follow_up(&plan, &base, &self.inputs, routed, &self.args, None, job);
         routed.output["preset"] = super::pcb_route_contract::preset(&self.args);
         Ok(Autorouted::new(routed, self.of, &self.board, &self.args, self.intent.as_deref()))
     }
@@ -175,12 +256,12 @@ pub(super) const AUTOROUTE_ACCEPT: CommandDef = CommandDef {
     name: "board.autoroute_accept",
     effects: &[],
     title: "Accept autoroute",
-    description: "Apply a held autoroute as one undo step, discard it or keep a subset. keep_and_reroute returns the next call without starting it. Run this command on its own.",
+    description: "Apply a held autoroute as one undo step, discard it or keep a subset. keep_and_reroute returns the next call without starting it. Run this command on its own. Example: {\"run_id\":\"<run_id>\",\"mode\":\"keep_and_reroute\",\"keep_nets\":[\"GND\"]}.",
     args: &[
-        ArgDef::new("run_id", ArgKind::Text, "The run_id of the held autoroute.").required(),
-        ArgDef::new("mode", ArgKind::Text, "Keep all, discard, or keep selected nets and whole routes inside a box.").values(&["all", "discard", "keep_and_reroute"]).default(r#""all""#),
-        ArgDef::new("keep_nets", ArgKind::Texts, "Keep the routes of these nets."),
-        ArgDef::new("keep_regions_mm", ArgKind::Json, "List of [x1,y1,x2,y2] boxes in mm. Keep a route if one box contains all its copper."),
+        ArgDef::new("run_id", ArgKind::Text, "The run_id of the held autoroute (from a board.autoroute run with dry_run).").required(),
+        ArgDef::new("mode", ArgKind::Text, "all applies the whole held run, discard drops it, keep_and_reroute applies only the routes selected by keep_nets or keep_regions_mm and returns the next call.").values(&["all", "discard", "keep_and_reroute"]).default(r#""all""#),
+        ArgDef::new("keep_nets", ArgKind::Texts, "Only with mode keep_and_reroute: keep the routes of these net names. A route is kept if its net is named here or a keep_regions_mm rectangle contains it; omit both to keep none."),
+        ArgDef::new("keep_regions_mm", ArgKind::Json, "Only with mode keep_and_reroute: keep a route if one box contains all its copper, given as [[x1,y1,x2,y2],...] in millimetres, such as [[10,10,30,20]]."),
     ],
     kicad_actions: &[],
     run: merge_autorouted,
@@ -188,17 +269,24 @@ pub(super) const AUTOROUTE_ACCEPT: CommandDef = CommandDef {
 
 impl Autorouted {
     fn new(mut routed: Routed, of: Stamp, board: &Board, args: &Args, intent: Option<&super::pcb_route_intent::DesignIntent>) -> Self {
-        routed.output["run_id"] = run_id(board, args, intent, of.revision);
+        routed.open.request = request(args);
+        let id = run_id(board, args, intent, of.revision);
+        routed.output["run_id"] = match routed.output["continued"].as_str() {
+            Some(from) => json!(&sha256_hex(format!("{id}{from}").as_bytes())[..12]),
+            None => id,
+        };
         routed.output["held"] = json!(true);
         Self { routed, of, dry_run: args.bool("dry_run") }
     }
 }
 
-pub(super) fn hold(commit: &mut Commit, routed: Routed, args: &Args, intent: Option<&super::pcb_route_intent::DesignIntent>) -> Result<(), CommandError> {
+fn hold(commit: &mut Commit, routed: Routed, args: &Args, intent: Option<&super::pcb_route_intent::DesignIntent>) -> Result<(), CommandError> {
     let of = commit.route_stamp.clone().ok_or_else(|| CommandError::Refused("Run a dry autoroute on its own.".into()))?;
-    let done = Autorouted::new(routed, of, commit.design().pcb(), args, intent);
-    commit.output(done.output().clone());
-    commit.pending_autoroute = Some(Arc::new(done));
+    let done = Arc::new(Autorouted::new(routed, of, commit.design().pcb(), args, intent));
+    let mut output = done.output().clone();
+    offer(commit, &done.routed.open, &mut output, Some(done.clone()))?;
+    commit.output(output);
+    commit.pending_autoroute = Some(done);
     Ok(())
 }
 
@@ -237,14 +325,17 @@ fn merge_autorouted(commit: &mut Commit, args: &Args) -> Result<(), CommandError
         return Err(CommandError::Refused("Keep or discard the whole repair.".into()));
     }
     if partial && done.shoved() {
-        return Err(CommandError::Refused("You allowed existing tracks to move. Keep or discard the whole run.".into()));
+        let by_retry = done.output()["retry"]["moved"].as_u64().is_some_and(|moved| moved > 0) && done.routed.open.request["shove"] != true;
+        let why = if by_retry { "A retry moved tracks to make room" } else { "You allowed existing tracks to move" };
+        return Err(CommandError::Refused(format!("{why}. Keep or discard the whole run.")));
     }
     let changes = if partial {
         done.entries().iter().filter(|entry| selected.contains(&entry.net)).flat_map(|entry| entry.changes.iter().cloned()).collect()
     } else {
         done.routed.changes.clone()
     };
-    let mut routed = Routed { repair: done.routed.repair, changes, entries: Vec::new(), shoved: done.shoved(), output: done.output().clone() };
+    let open = if accept || partial { Open::default() } else { done.routed.open.clone() };
+    let mut routed = Routed { repair: done.routed.repair, changes, entries: Vec::new(), shoved: done.shoved(), output: done.output().clone(), open };
     if accept || partial {
         let mut kept = BTreeSet::new();
         let mut reroute = BTreeSet::new();
@@ -272,7 +363,14 @@ fn merge_autorouted(commit: &mut Commit, args: &Args) -> Result<(), CommandError
             }
         }
         if !reroute.is_empty() {
-            routed.output["next"] = json!(format!("board.autoroute {}",json!({"nets":reroute,"keep_nets":kept})));
+            let request = &done.routed.open.request;
+            let mut next = compact(request);
+            let protected: BTreeSet<&str> = request["keep_nets"].as_array().into_iter().flatten().filter_map(Value::as_str).chain(kept.iter().map(|name| name.as_str())).collect();
+            if !next.contains_key("items") && !next.contains_key("region_mm") {
+                next.insert("nets".into(), json!(reroute));
+            }
+            next.insert("keep_nets".into(), json!(protected));
+            routed.output["next"] = json!(format!("board.autoroute {}", Value::Object(next)));
         }
     } else if let Some(output) = routed.output.as_object_mut() {
         output.remove("held");
@@ -282,10 +380,7 @@ fn merge_autorouted(commit: &mut Commit, args: &Args) -> Result<(), CommandError
     }
     let before = (partial && !routed.changes.is_empty()).then(|| board.clone());
     let stale = !routed.changes.is_empty() && board.zones.iter().any(|zone| !zone.is_rule_area);
-    keep(commit, routed, accept || partial)?;
-    if stale {
-        super::commands::fill_zones(commit, ProgressReporter::new(1))?;
-    }
+    land(commit, routed, accept || partial, stale)?;
     if let Some(before) = before {
         let inputs = RouterInputs::of(commit.design(), commit.project(), None, None);
         super::pcb_route_verify::check_retained(commit.design().file(DocId::Board), &inputs, before, commit.design().pcb())?;
@@ -314,7 +409,50 @@ fn drop_stale(board: &Board, changes: &mut Vec<BoardChange>) -> Vec<String> {
     stale
 }
 
-pub(super) fn keep(commit: &mut Commit, mut routed: Routed, strict: bool) -> Result<(), CommandError> {
+fn land(commit: &mut Commit, routed: Routed, strict: bool, refill: bool) -> Result<(), CommandError> {
+    let open = routed.open.clone();
+    let mut output = keep(commit, routed, strict)?;
+    let mut fill = None;
+    if refill {
+        super::commands::fill_zones(commit, ProgressReporter::new(1))?;
+        fill = commit.take_output();
+    }
+    let board = commit.design().pcb();
+    let joins = Joins::new(board);
+    let nets = open.request["nets"].as_array().map(|names| names.iter().filter_map(Value::as_str).collect::<BTreeSet<_>>());
+    let mut total = 0;
+    let mut remaining = 0;
+    for net in joins.unconnected_nets() {
+        total += 1;
+        if nets.as_ref().is_none_or(|names| names.contains(board.net_name(net))) {
+            remaining += 1;
+        }
+    }
+    output["board_opens"] = json!(total);
+    if nets.is_some() {
+        output["net_opens"] = json!(remaining);
+    }
+    if remaining > 0 && open.request.is_object() && ["items", "region_mm", "moved"].iter().all(|key| open.request[key].is_null())
+        && output["open_by"].is_null() && output["stopped"].is_null() && rows(&output, "skipped").next().is_none()
+    {
+        let next = if !refill && rows(&output, "warnings").any(|row| row["code"] == "zones_filled_before_search") {
+            "The search used fresh pours, but the board still has its old fills. Refill with zone.fill and check board.ratsnest."
+        } else {
+            "Check board.ratsnest for connections still open on the resulting board."
+        };
+        output["open_by"] = json!({"remaining":remaining,"next":next});
+    }
+    output["board_copper"] = super::pcb_route_report::board_copper(board);
+    offer(commit, &open, &mut output, None)?;
+    advise(commit, &open, &joins, &mut output);
+    commit.output(output);
+    if let Some(fill) = fill {
+        commit.output(fill);
+    }
+    Ok(())
+}
+
+fn keep(commit: &mut Commit, mut routed: Routed, strict: bool) -> Result<Value, CommandError> {
     let stale = drop_stale(commit.design().pcb(), &mut routed.changes);
     if strict && !stale.is_empty() {
         return Err(CommandError::Refused("the board changed since the run; run again".into()));
@@ -323,12 +461,10 @@ pub(super) fn keep(commit: &mut Commit, mut routed: Routed, strict: bool) -> Res
         routed.output["not_applied"] = json!(stale);
     }
     super::pcb_route::apply(commit, routed.changes)?;
-    commit.output(routed.output);
-    Ok(())
+    Ok(routed.output)
 }
 
-pub(super) fn run_id(board: &Board, args: &Args, intent: Option<&super::pcb_route_intent::DesignIntent>, revision_number: u64) -> Value {
-    use crate::project::backup::sha256_hex;
+fn run_id(board: &Board, args: &Args, intent: Option<&super::pcb_route_intent::DesignIntent>, revision_number: u64) -> Value {
     let revision = intent.map_or("", |i| i.revision.as_str());
     let board_id = sha256_hex(crate::pcb::write_board(board).as_bytes());
     let mut canonical = BTreeMap::new();
@@ -345,6 +481,360 @@ pub(super) fn run_id(board: &Board, args: &Args, intent: Option<&super::pcb_rout
         };
         canonical.insert(key, value);
     }
+    let chosen: Vec<&str> = ["shove", "plane_cost"].into_iter().filter(|key| caller_set(args, key)).collect();
+    if !chosen.is_empty() {
+        canonical.insert("caller_set", json!(chosen));
+    }
     let key = json!([board_id, revision_number, canonical, revision]).to_string();
     json!(&sha256_hex(key.as_bytes())[..12])
+}
+
+const CONTINUATION_LIFE: Duration = Duration::from_secs(30 * 60);
+const CONTINUATIONS_KEPT: usize = 4;
+const LONGEST_SEARCH: i64 = 900;
+const NETS_NAMED: usize = 20;
+
+#[derive(Debug, Clone, Copy)]
+struct Want {
+    net: i32,
+    source: Kiid,
+    target: Kiid,
+    from: V2,
+    to: V2,
+    length: i64,
+}
+
+impl Want {
+    fn of(board: &Board, connection: &Connection) -> Want {
+        Want { net: connection.net, source: board.item_uuid(connection.source), target: board.item_uuid(connection.target), from: connection.from, to: connection.to, length: connection.length }
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub(super) struct Open {
+    request: Value,
+    untried: Vec<Want>,
+    retriable: Vec<Want>,
+    carried: Vec<Want>,
+    stalled: bool,
+}
+
+impl Open {
+    pub(super) fn of(board: &Board, connections: &[Connection], untried: &[NotTried], failed: &BTreeMap<usize, String>, rows: &[Value], cut: &BTreeSet<usize>) -> Open {
+        let want = |index: usize| Want::of(board, &connections[index]);
+        let (unfinished, retriable): (Vec<usize>, Vec<usize>) = failed.keys().zip(rows).filter(|(_, row)| !blocked(row)).map(|(&index, _)| index).partition(|index| cut.contains(index));
+        Open {
+            untried: untried.iter().map(|row| row.index).chain(unfinished).map(want).collect(),
+            retriable: retriable.into_iter().map(want).collect(),
+            ..Open::default()
+        }
+    }
+}
+
+#[derive(Debug)]
+pub(super) struct Continuation {
+    id: String,
+    open: Open,
+    intent: String,
+    file: PathBuf,
+    board: String,
+    rules: String,
+    held: Option<Arc<Autorouted>>,
+    pub(super) expires: Instant,
+}
+
+impl Continuation {
+    pub(super) fn seal(&mut self, design: &Design, project: Option<&Project>) {
+        if self.board.is_empty()
+            && let Some((_, board)) = &design.board
+        {
+            self.board = board_digest(board);
+            self.rules = rules_digest(design, project);
+        }
+    }
+}
+
+fn request(args: &Args) -> Value {
+    let mut out = Map::new();
+    for def in AUTOROUTE.args {
+        if matches!(def.name, "continue_id" | "intent_rev") || matches!(def.name, "shove" | "plane_cost") && !caller_set(args, def.name) {
+            continue;
+        }
+        let value = match def.kind {
+            ArgKind::Bool => Some(json!(args.bool(def.name))),
+            ArgKind::Integer => args.opt_int(def.name).map(|value| json!(value)),
+            ArgKind::Ids => args.opt_ids(def.name).map(|ids| json!(ids.iter().map(Kiid::to_string).collect::<Vec<_>>())),
+            ArgKind::Text => args.opt_text(def.name).map(|value| json!(value)),
+            ArgKind::Texts => args.opt_texts(def.name).map(|value| json!(value)),
+            ArgKind::Json => args.opt_json(def.name).cloned(),
+            _ => unreachable!("unsupported autoroute argument {}", def.name),
+        };
+        if let Some(value) = value {
+            out.insert(def.name.into(), value);
+        }
+    }
+    Value::Object(out)
+}
+
+fn rows<'a>(output: &'a Value, key: &str) -> impl Iterator<Item = &'a Value> {
+    output[key].as_array().into_iter().flatten()
+}
+
+fn blocked(row: &Value) -> bool {
+    matches!(row["kind"].as_str(), Some("no_pad_layer" | "rule_forbids"))
+}
+
+fn classify(output: &mut Value) {
+    let failed = rows(output, "failed").count();
+    let barred = rows(output, "failed").filter(|row| blocked(row)).count();
+    let untried = output["not_tried_count"].as_u64().unwrap_or(0);
+    if failed > 0 || untried > 0 {
+        output["open_by"] = json!({"untried": untried, "attempted": failed - barred, "blocked": barred});
+    }
+}
+
+fn locate(board: &Board, wants: &[Want]) -> Vec<Option<Connection>> {
+    let pads = board.footprints.iter().enumerate().flat_map(|(footprint, item)| {
+        item.pads.iter().enumerate().map(move |(pad, item)| (item.uuid, ItemRef::Pad { footprint: footprint as u32, pad: pad as u32 }))
+    });
+    let tracks = board.tracks.iter().enumerate().map(|(index, item)| (item.uuid(), ItemRef::Track(index as u32)));
+    let zones = board.zones.iter().enumerate().map(|(index, zone)| (zone.uuid, ItemRef::Zone(index as u32)));
+    let items: HashMap<Kiid, ItemRef> = pads.chain(tracks).chain(zones).collect();
+    wants
+        .iter()
+        .map(|want| Some(Connection { net: want.net, source: *items.get(&want.source)?, target: *items.get(&want.target)?, from: want.from, to: want.to, length: want.length }))
+        .collect()
+}
+
+fn made(board: &Board, wants: &[Want], joins: &Joins) -> Vec<bool> {
+    locate(board, wants)
+        .into_iter()
+        .map(|connection| connection.is_some_and(|connection| joins.joined(connection.source, connection.target)))
+        .collect()
+}
+
+fn restrict(plan: &mut Plan, board: &Board, wants: &[Want]) -> bool {
+    let Some(found) = locate(board, wants).into_iter().collect::<Option<Vec<_>>>() else { return false };
+    let joins = Joins::new(board);
+    let connections: Vec<Connection> = found.into_iter().filter(|c| !joins.joined(c.source, c.target)).collect();
+    let middle = search_layers(board);
+    let planes = plan.planes().to_vec();
+    plan.layers_for = connections
+        .iter()
+        .map(|connection| Layers { source: layers_of(board, connection.source), target: layers_of(board, connection.target), middle: middle.clone(), planes: planes.clone(), vias: plan.vias, bias: None, avoid_pour: None })
+        .collect();
+    plan.connections = connections;
+    plan.plane_nets.retain(|net| plan.connections.iter().any(|connection| connection.net == *net));
+    plan.skipped.clear();
+    !plan.connections.is_empty()
+}
+
+fn board_digest(board: &Board) -> String {
+    sha256_hex(crate::pcb::write_board(board).as_bytes())
+}
+
+fn rules_digest(design: &Design, project: Option<&Project>) -> String {
+    let rules = design.rules_source();
+    let project = project.and_then(|project| serde_json::from_str::<Value>(&project.file.write()).ok());
+    let parts = ["/board/design_settings", "/net_settings", "/component_class_settings", "/tuning_profiles", "/text_variables"].map(|pointer| project.as_ref().and_then(|project| project.pointer(pointer)));
+    sha256_hex(json!([rules.name, rules.text, parts]).to_string().as_bytes())
+}
+
+fn compact(request: &Value) -> Map<String, Value> {
+    let plain = super::pcb_route_contract::parse(&Value::Null).map(|args| self::request(&args)).unwrap_or_default();
+    let preset = request["preset"] != plain["preset"];
+    let mut args = request.as_object().cloned().unwrap_or_default();
+    args.retain(|key, value| key != "scope" && (plain.get(key) != Some(&*value) || preset && matches!(key.as_str(), "check" | "variants" | "dfm" | "max_seconds")));
+    args
+}
+
+fn advise(commit: &Commit, open: &Open, joins: &Joins, output: &mut Value) {
+    if !output["continue_id"].is_null() || output["stopped"] == "discarded" || open.request.is_null() || open.request.get("moved").is_some() {
+        return;
+    }
+    let mut args = compact(&open.request);
+    let next = if output["stopped"].is_string() && !open.untried.is_empty() {
+        if output["stopped"] == "time_limit" && open.stalled && open.request["max_seconds"].as_i64().is_some_and(|given| given >= LONGEST_SEARCH) {
+            json!(format!("No connection was searched in {LONGEST_SEARCH} s. Route fewer: pass nets or region_mm."))
+        } else {
+            json!({"command": "board.autoroute", "args": args})
+        }
+    } else {
+        let Some((_, board)) = &commit.design().board else { return };
+        let fresh: &[Want] = if output["retry"].is_null() { &open.retriable } else { &[] };
+        let wants: Vec<Want> = fresh.iter().chain(&open.carried).copied().collect();
+        if wants.is_empty() {
+            return;
+        }
+        let nets: BTreeSet<&str> = wants.iter().zip(made(board, &wants, joins)).filter(|(_, made)| !made).map(|(want, _)| board.net_name(want.net)).collect();
+        if nets.is_empty() {
+            return;
+        }
+        if nets.len() <= NETS_NAMED && !args.contains_key("items") && !args.contains_key("region_mm") {
+            args.insert("nets".into(), json!(nets));
+        }
+        args.insert("retry".into(), json!(true));
+        json!({"command": "board.autoroute", "args": args})
+    };
+    output["open_by"]["next"] = next;
+}
+
+fn offer(commit: &mut Commit, open: &Open, output: &mut Value, held: Option<Arc<Autorouted>>) -> Result<(), CommandError> {
+    let Some((_, revision)) = commit.resume_at.filter(|(index, _)| *index == commit.current_call) else { return Ok(()) };
+    if open.untried.is_empty() || open.request.get("moved").is_some() || output["stopped"].as_str().is_none_or(|why| why == "discarded") {
+        return Ok(());
+    }
+    let given = open.request["max_seconds"].as_i64().unwrap_or(0);
+    let starved = output["stopped"] == "time_limit" && open.stalled;
+    if starved && given >= LONGEST_SEARCH {
+        return Ok(());
+    }
+    let design = commit.design();
+    let Some((_, board)) = &design.board else { return Ok(()) };
+    let mut planning = (**board).clone();
+    if let Some(held) = &held {
+        apply_to_board(&mut planning, &held.routed.changes);
+    }
+    if locate(&planning, &open.untried).iter().any(Option::is_none) {
+        return Ok(());
+    }
+    let args = super::pcb_route_contract::parse(&open.request)?;
+    let inputs = RouterInputs::of(design, commit.staged_project().as_deref(), None, None);
+    let intent = DesignIntent::read(design, &inputs, &args)?.map_or_else(String::new, |intent| intent.revision.clone());
+    let ends: Vec<[String; 2]> = open.untried.iter().map(|want| [want.source.to_string(), want.target.to_string()]).collect();
+    let key = json!([intent, open.request, ends, revision, held.is_some()]).to_string();
+    let id = format!("c_{}", &sha256_hex(key.as_bytes())[..16]);
+    let file = design.file(DocId::Board).to_path_buf();
+    output["continue_id"] = json!(id);
+    if starved && given > 0 {
+        output["continue_max_seconds"] = json!((given * 2).min(LONGEST_SEARCH));
+    }
+    let continuation = Continuation { id, open: open.clone(), intent, file, board: String::new(), rules: String::new(), held, expires: Instant::now() + CONTINUATION_LIFE };
+    commit.route_resumes.retain(|known| known.id != continuation.id);
+    commit.route_resumes.push_front(Arc::new(continuation));
+    commit.route_resumes.truncate(CONTINUATIONS_KEPT);
+    Ok(())
+}
+
+fn stale(why: &str) -> CommandError {
+    CommandError::Refused(format!("{why}; nothing was changed. Plan again: board.autoroute {{\"plan_only\":true}}"))
+}
+
+struct Resume {
+    args: Args,
+    known: Arc<Continuation>,
+}
+
+impl Resume {
+    fn of(commit: &Commit, args: &Args) -> Result<Option<Resume>, CommandError> {
+        let Some(id) = args.opt_text("continue_id") else { return Ok(None) };
+        if commit.route_stamp.is_none() {
+            return Err(CommandError::Refused("Run board.autoroute with continue_id on its own.".into()));
+        }
+        let known = commit.route_resumes.iter().find(|known| known.id == id).ok_or_else(|| stale("no continuation has this continue_id"))?;
+        if Instant::now() >= known.expires {
+            return Err(stale("this continue_id expired"));
+        }
+        let design = commit.design();
+        let Some((_, board)) = &design.board else { return Err(stale("the design has no board")) };
+        let file: &Path = design.file(DocId::Board);
+        if file != known.file.as_path() {
+            return Err(stale("this continue_id belongs to another project"));
+        }
+        if board_digest(board) != known.board {
+            return Err(stale("the board changed since that run"));
+        }
+        if rules_digest(design, commit.project()) != known.rules {
+            return Err(stale("the rules or project settings changed since that run"));
+        }
+        let mut request = known.open.request.clone();
+        if args.int("max_seconds") > 0 {
+            request["max_seconds"] = json!(args.int("max_seconds"));
+        }
+        Ok(Some(Resume { args: super::pcb_route_contract::parse(&request)?, known: known.clone() }))
+    }
+
+    fn planning(&self, board: &Board) -> Option<Board> {
+        let held = self.known.held.as_ref()?;
+        let mut staged = board.clone();
+        apply_to_board(&mut staged, &held.routed.changes);
+        Some(staged)
+    }
+
+    fn restrict(&self, plan: &mut Plan, board: &Board) -> Result<(), CommandError> {
+        if plan.intent.as_ref().map_or("", |intent| intent.revision.as_str()) != self.known.intent {
+            return Err(stale("the inferred constraints changed since that run"));
+        }
+        if !restrict(plan, board, &self.known.open.untried) {
+            return Err(stale("no connection of that run is left to route"));
+        }
+        Ok(())
+    }
+
+    fn consume(&self, commit: &mut Commit) {
+        commit.route_resumes.retain(|known| known.id != self.known.id);
+    }
+}
+
+fn compose(first: &Routed, second: Routed, replaced: &[Want], add_time: bool) -> Routed {
+    let mut out = first.clone();
+    let total = |key: &str| first.output[key].as_i64().unwrap_or(0) + second.output[key].as_i64().unwrap_or(0);
+    for key in ["routed", "vias", "length_nm"] {
+        out.output[key] = json!(total(key));
+    }
+    out.output["elapsed_ms"] = if add_time { json!(total("elapsed_ms")) } else { second.output["elapsed_ms"].clone() };
+    let superseded = |row: &Value| replaced.iter().any(|want| row["at"] == json!([want.from.x, want.from.y]) && row["to"] == json!([want.to.x, want.to.y]));
+    let failed: Vec<Value> = rows(&first.output, "failed").filter(|row| !superseded(row)).chain(rows(&second.output, "failed")).cloned().collect();
+    out.output["failed"] = Value::Array(failed);
+    for key in ["narrowed", "passes", "warnings", "pairs", "vias_short"] {
+        let both: Vec<Value> = rows(&first.output, key).chain(rows(&second.output, key)).cloned().collect();
+        if !both.is_empty() {
+            out.output[key] = Value::Array(both);
+        }
+    }
+    for key in ["not_tried", "not_tried_count", "stopped", "cancelled"] {
+        out.output[key] = second.output[key].clone();
+    }
+    for key in ["unjoined", "dangling_removed"] {
+        out.output["read_back"][key] = json!(first.output["read_back"][key].as_u64().unwrap_or(0) + second.output["read_back"][key].as_u64().unwrap_or(0));
+    }
+    for key in ["relaxed", "analog_close"] {
+        let both: Vec<Value> = [&first.output, &second.output].into_iter().flat_map(|output| output["intent"][key].as_array().into_iter().flatten()).cloned().collect();
+        if !both.is_empty() {
+            out.output["intent"][key] = Value::Array(both);
+        }
+    }
+    out.changes.extend(second.changes);
+    for entry in second.entries {
+        match out.entries.iter_mut().find(|known| known.net == entry.net) {
+            Some(known) => {
+                known.connections += entry.connections;
+                known.changes.extend(entry.changes);
+            }
+            None => out.entries.push(entry),
+        }
+    }
+    out.shoved |= second.shoved;
+    out.open.untried = second.open.untried;
+    out.open.retriable.retain(|want| !replaced.iter().any(|done| (done.from, done.to) == (want.from, want.to)));
+    out.open.retriable.extend(second.open.retriable);
+    out
+}
+
+fn follow_up(plan: &Plan, base: &Board, inputs: &RouterInputs, routed: Routed, args: &Args, resumed: Option<&Resume>, job: &Job) -> Routed {
+    let mut routed = ladder::retry(plan, base, inputs, routed, args, job);
+    let stalled = routed.output["routed"] == 0 && routed.output["failed"].as_array().is_none_or(Vec::is_empty);
+    if let Some(resumed) = resumed {
+        let before = &resumed.known.open;
+        if let Some(held) = &resumed.known.held {
+            routed = compose(&held.routed, routed, &before.untried, true);
+            routed.output["continued"] = json!(resumed.known.id);
+        } else {
+            routed.open.carried = before.retriable.iter().chain(&before.carried).copied().collect();
+        }
+    }
+    routed.open.request = request(args);
+    routed.open.stalled = stalled;
+    classify(&mut routed.output);
+    routed
 }

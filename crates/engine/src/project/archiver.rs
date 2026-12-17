@@ -67,7 +67,7 @@ fn extension_lower(path: &Path) -> String {
     path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default()
 }
 
-fn wants(path: &Path, include_extra: bool) -> bool {
+pub(crate) fn wants(path: &Path, include_extra: bool) -> bool {
     let ext = extension_lower(path);
     if !ext.is_empty() {
         return EXTENSIONS.contains(&ext.as_str())
@@ -172,6 +172,13 @@ fn resolve_entry(dest_dir: &Path, name: &str) -> Option<PathBuf> {
     let mut target = dest_dir.to_path_buf();
     target.extend(super::pcm::split_archive_entry_name(name)?);
     Some(target)
+}
+
+pub(crate) fn destinations(src_file: &Path, dest_dir: &Path) -> Result<Vec<PathBuf>, ArchiveError> {
+    let read_error = |error| ArchiveError::Read { path: src_file.to_path_buf(), error };
+    let bytes = std::fs::read(src_file).map_err(|_| read_error(ZipError::NotAZip))?;
+    let list = zip::entries(&bytes).map_err(read_error)?;
+    Ok(list.iter().filter_map(|entry| resolve_entry(dest_dir, &entry.name)).collect())
 }
 
 pub fn unarchive(src_file: &Path, dest_dir: &Path) -> Result<Vec<Report>, ArchiveError> {

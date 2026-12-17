@@ -1,0 +1,166 @@
+{
+  "meta": {
+    "binary": "/Users/hridyaagrawal/kelvin-build/tmp-tokens16/first-checked",
+    "sha256": "f05cb5ad1419f66ffa9574c2a0a5af603943d19025ef984c2b43f87792add07a",
+    "stock": "/Applications/KiCad/KiCad.app/Contents/SharedSupport",
+    "offline": true
+  },
+  "findings": {
+    "R2-01_zone_setup_deadlock": {
+      "reproduces": true,
+      "evidence": {
+        "initial_persisted": true,
+        "gnd_tracks_before_pour": "result:\n  gnd_tracks: 1\n  zones: 1",
+        "mid_050_persisted_without_refill": true,
+        "tight_080_zones_tag": "as_filled",
+        "tight_080_clearance_more": 3,
+        "tight_080_has_rules_changed": true,
+        "refill_changes_none": true,
+        "refill_still_blocked": true,
+        "refill_clearance_more": 3
+      }
+    },
+    "R2-02_build_finish_defects": {
+      "reproduces": true,
+      "evidence": {
+        "pour_routes_gnd_tracks_first": "result:\n  gnd_tracks: 27\n  zones: 1",
+        "persisted_true_still_emits_save_next": true,
+        "holes_blocks_one_call_build_save": true,
+        "incremental_finish_sets_shove_false": true,
+        "plain_build_silk_overlaps": "result: 3"
+      }
+    },
+    "R2-03_in_script_drc_vs_refill": {
+      "reproduces": true,
+      "evidence": {
+        "in_script_drc_errors": 5,
+        "in_script_zones_tag": "as_filled",
+        "verify_drc_errors_after_refill": 1,
+        "changed_prints_raw_zone_uuid": true
+      }
+    },
+    "R2-04_setup_and_approval_traps": {
+      "reproduces": true,
+      "evidence": {
+        "min_track_width_mm_suggests_nm_key": true,
+        "bad_key_error_bytes": 2345,
+        "tiny_setup_reply_bytes": 822,
+        "tiny_setup_has_result_id_envelope": true,
+        "guide_js_example_blocked_by_rules_changed": true,
+        "checkpoint_refused_with_expected_rules": true,
+        "case_collision_omits_existing_POWER": true,
+        "case_collision_leaks_internal_helper": true
+      }
+    },
+    "R2-05_deliver_vs_fabcheck_and_step_prl": {
+      "reproduces": true,
+      "evidence": {
+        "default_kicad_deliver_preflight": "unchecked",
+        "jlcpcb_deliver_preflight": "passed",
+        "step_standalone_bytes": 1570,
+        "step_standalone_abs_path_mentions": 6,
+        "step_created_side_effect_kicad_prl": true
+      }
+    },
+    "R2-06_sim_surface_splits": {
+      "reproduces": true,
+      "evidence": {
+        "mcp_default_refused_without_cli_hint": true,
+        "cli_without_command_rc": 1,
+        "cli_without_command_err": "--signal: needs --command",
+        "mcp_all_without_command_silent_empty": true,
+        "mcp_all_brief_bytes": 1020,
+        "mcp_all_brief_unused_signals_count": 36,
+        "cli_brief_bytes": 260,
+        "cli_brief_sec": 0.049
+      }
+    },
+    "R2-07_vision_and_look_traps": {
+      "reproduces": true,
+      "evidence": {
+        "lib_create_default_img_b64": [
+          47412
+        ],
+        "lib_create_default_sec": 0.166,
+        "lib_create_picture_false_img_b64": [],
+        "lib_create_picture_false_sec": 0.106,
+        "speedup_ratio": 1.6,
+        "look_silently_dropped_on_readonly": true,
+        "look_silently_dropped_on_preview": true,
+        "render_3d_side_back_rejected": true,
+        "render_default_800_b64": [
+          306676
+        ],
+        "render_480_b64": [
+          146784
+        ]
+      }
+    },
+    "R2-08_python_and_ipc_gaps": {
+      "reproduces": true,
+      "evidence": {
+        "python_KELVIN_BINARY": "",
+        "python_PYTHONPATH": "/Users/hridyaagrawal/Honey/kelvin/crates/plugins/../api/python",
+        "js_scaffold_total_bytes": 763411,
+        "js_scaffold_ops_dts_bytes": 687444,
+        "plugin_run_json_refusal_rc": 3,
+        "plugin_run_json_embeds_raw_mcp_toon": true,
+        "plugin_run_refusal_hits_stale_pour": true,
+        "plugin_run_refusal_head": "{\"changes\":{\"modified\":{\"footprint\":1}},\"ms\":{\"engine\":13.5,\"script\":185.2},\"not_saved\":\"blocked: true\\npersisted: false\\nreplayed: false\\nsaved:\\n  differs[3]: \\\"clearance: 2 more\\\",\\\"courtyards_overlap: 1 more\\\",\\\"solder_mask_bridge: 2 more\\\"\\n  no: new_erro",
+        "api_serve_sch_ready": true
+      }
+    },
+    "R2-09_units_noops_and_cli_papercuts": {
+      "reproduces": true,
+      "evidence": {
+        "open_first_bytes": 657,
+        "open_repeat_bytes": 750,
+        "units_nm_vs_mm": "result:\n  find_x_mm: 110.49\n  footprints_x_nm: 110490000\n  ratio: 1000000\n  ref: C1",
+        "fanout_default_noop": true,
+        "tidy_silkscreen_default_noop": true,
+        "fab_apply_house_default_noop": true,
+        "find_wire_rejected": true,
+        "ax_query_from_tail": "00000,152400\n  304800,250000,250000,250000,0,508000,127000,Default,\"rgba(0, 0, 0, 0.000)\",\"rgba(0, 0, 0, 0.000)\",500000,\"\",1600000,600000,152400\npatterns[2]{netclass,pattern}:\n  POWER,GND\n  POWER,VCC\n",
+        "unset_KICAD_STOCK_DATA_HOME_empty_no_diag": true
+      }
+    }
+  },
+  "negative_controls": {
+    "nc_fab_tamper_fails": {
+      "passed": true,
+      "ok_rc": 0,
+      "tampered_rc": 5
+    },
+    "nc_sim_netlist_include_refused": {
+      "passed": true,
+      "rc": 3,
+      "stderr": "line 2: '.include' is refused"
+    },
+    "nc_untrusted_python_refused": {
+      "passed": true,
+      "rc": 2
+    },
+    "nc_offline_python_network_refused": {
+      "passed": true,
+      "rc": 1
+    },
+    "nc_plugin_gate_preserves_disk": {
+      "passed": true
+    },
+    "nc_held_save_skips_job_run": {
+      "passed": true
+    },
+    "nc_rule_mismatch_held": {
+      "passed": true
+    },
+    "nc_preview_zero_mutation": {
+      "passed": true
+    }
+  },
+  "summary": {
+    "findings_reproduced": 9,
+    "findings_total": 9,
+    "negative_controls_passed": 8,
+    "negative_controls_total": 8
+  }
+}

@@ -1,0 +1,200 @@
+{
+  "binary": "/Users/hridyaagrawal/kelvin-build/target-tokens16/perf/kelvin",
+  "binary_sha256": "0e1340e0a59f0346bf5b0a36c58302a41119c8506b7122b94bb179c40396d50d",
+  "binary_mtime_utc": "2026-12-17T04:15:04Z",
+  "mcp_startup": {
+    "v2_default": {
+      "instructions_bytes": 881,
+      "tool_count": 4,
+      "tools_json_bytes": 4122,
+      "startup_total_bytes": 5003,
+      "nextCursor": null,
+      "annotations": {
+        "open": {
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "do": null,
+        "render": {
+          "openWorldHint": false
+        },
+        "search": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false,
+          "readOnlyHint": true
+        }
+      },
+      "stderr": ""
+    },
+    "legacy": {
+      "instructions_bytes": 1119,
+      "tool_count": 10,
+      "tools_json_bytes": 5978,
+      "startup_total_bytes": 7097,
+      "nextCursor": null,
+      "annotations": {
+        "summary": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false,
+          "readOnlyHint": true
+        },
+        "check": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false,
+          "readOnlyHint": true
+        },
+        "render": {
+          "openWorldHint": false
+        },
+        "edit": null
+      },
+      "stderr": ""
+    },
+    "full_page1": {
+      "instructions_bytes": 1119,
+      "tool_count": 32,
+      "tools_json_bytes": 53544,
+      "startup_total_bytes": 54663,
+      "nextCursor": "32:32:",
+      "annotations": {
+        "open": null,
+        "save": null,
+        "undo": null,
+        "redo": null
+      },
+      "stderr": "Full MCP lists 32 tools per page. Follow nextCursor or pass a prefix in _meta[\"dev.trykelvin/tools\"] to tools/list."
+    }
+  },
+  "parallel_mcp": {
+    "all_ok": true,
+    "calls": {
+      "2": {
+        "ok": true,
+        "bytes": 789
+      },
+      "3": {
+        "ok": true,
+        "bytes": 1012
+      },
+      "4": {
+        "ok": true,
+        "bytes": 901
+      }
+    }
+  },
+  "skill_install": {
+    "rc": 0,
+    "file_count": 15,
+    "total_bytes": 832010,
+    "largest_files": [
+      [
+        "kelvin-operations.d.ts",
+        687999
+      ],
+      [
+        "kelvin.d.ts",
+        77492
+      ],
+      [
+        "kelvin-workflows.md",
+        31614
+      ],
+      [
+        "kelvin-settings.md",
+        5251
+      ],
+      [
+        "kelvin-design.md",
+        5231
+      ]
+    ]
+  },
+  "plugin_scaffold": {
+    "js_rc": 0,
+    "js_total_bytes": 766671,
+    "js_files": {
+      "index.js": 550,
+      "kelvin-operations.d.ts": 687999,
+      "kelvin-plugin.toml": 291,
+      "kelvin.d.ts": 77492,
+      "params.d.ts": 339
+    },
+    "py_rc": 0,
+    "py_total_bytes": 506,
+    "py_test_result": {
+      "KELVIN_BINARY": "/Users/hridyaagrawal/kelvin-build/target-tokens16/perf/kelvin",
+      "PYTHONPATH": null,
+      "pcbnew": "ModuleNotFoundError: No module named 'pcbnew'"
+    }
+  },
+  "design_ldo": {
+    "bytes": 3300,
+    "dt": 1.64,
+    "persisted": false,
+    "rules_changed": true,
+    "gnd_tracks_after_pour": 13,
+    "zone_fill_calls": 3,
+    "ce_tight_persisted_false": true,
+    "ce_badfp_persisted_false": true,
+    "ce_badfp_has_candidates": false
+  },
+  "fab_delivery": {
+    "deliver_kicad_bytes": 2810,
+    "deliver_flat_bytes": 1010,
+    "chk_kic_compact_bytes": 404,
+    "chk_kic_default_bytes": 3886,
+    "chk_kic_preflight_passed": true,
+    "chk_kic_opaque_not_checked": true,
+    "chk_loose_compact_bytes": 366,
+    "chk_loose_default_bytes": 3640,
+    "cli_kic_rc": 0,
+    "cli_kic_bytes": 303,
+    "cli_external_rc": 3,
+    "cli_external_err": "bad output path (kelvin.fab.check): \"/Users/hridyaagrawal/kelvin-build/tmp-tokens16/neon-round3-proof/fab/ext_fab\" does not stay inside the project folder\nhint: name a path inside the project folder, such as \"fab/jlcpcb\"",
+    "step_alone_bytes": 1135,
+    "step_alone_abs_paths": 4,
+    "step_combo_bytes": 290,
+    "step_combo_abs_paths": 0
+  },
+  "sim": {
+    "cli_sch_nocmd_rc": 1,
+    "cli_sch_cmd_rc": 0,
+    "cli_sch_cmd_bytes": 257,
+    "cli_rc_rc": 0,
+    "cli_rc_bytes": 282,
+    "cli_diode_rc": 3,
+    "cli_diode_err": "line 4: 'D1' is refused: only R, C, L, V and I elements are accepted",
+    "mcp_default_has_shell_hint": false,
+    "mcp_all_nocmd_bytes": 385,
+    "mcp_all_nocmd_ok": true
+  },
+  "library": {
+    "skill_local_new_project_fails": true,
+    "nolead_fails": true,
+    "register_default_bytes": 1239,
+    "register_default_imgs": [],
+    "register_default_abs_paths": 8,
+    "register_pic_true_look_dropped": true,
+    "register_pic_true_img_b64": [
+      44744
+    ]
+  },
+  "review_setup_cli": {
+    "interf_u_inspect_bytes": 3117,
+    "inspect_default_has_fill_note": true,
+    "select_findings_bytes": 2647,
+    "select_double_escaped_json": true,
+    "first_hint_is_render": true,
+    "setup_constraints_bytes": 1028,
+    "setup_constraints_has_result_id": true,
+    "setup_case_leaks_wrapper": true,
+    "ipc_gaps_bytes": 2690,
+    "ax_query_stackup_bytes": 13823,
+    "mcp_attach_eq_treated_as_file": true,
+    "unit_collision_text": "result:\n  find_x: 87.63\n  fp_x: 87630000"
+  },
+  "negative_controls_passed": "10/10"
+}

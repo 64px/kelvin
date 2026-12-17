@@ -1,8 +1,10 @@
 import atexit
+import contextlib
 import os
 import shutil
 import subprocess
 import tempfile
+import threading
 
 from kipy import KiCad
 from kipy.proto.board import board_types_pb2
@@ -10,7 +12,7 @@ from kipy.proto.common.commands import base_commands_pb2, editor_commands_pb2
 from kipy.proto.common.types import KiCadObjectType as KOT
 from kipy.proto.common.types import base_types_pb2
 
-from . import _table_proto  # noqa: E402
+from . import _host, _table_proto  # noqa: E402
 
 ITEM_MESSAGES = {
     "kiapi.board.types.Track": board_types_pb2.Track,
@@ -35,14 +37,30 @@ ITEM_MESSAGES["kiapi.board.commands.KelvinTarget"] = KelvinTarget
 MESSAGE_TYPE_URL = {message: name for name, message in ITEM_MESSAGES.items()}
 DIMENSION_UNIT_OF_EDA_UNITS = {0: board_types_pb2.DU_INCHES, 5: board_types_pb2.DU_MILS, 1: board_types_pb2.DU_MILLIMETERS}
 
+CACHED_QUERIES = ("pad.", "track.", "item.effective_shape", "item.hit_test", "item.own_clearance", "item.polygon")
+
 _servers = []
 _folders = []
 
 
+def _stop(process):
+    if process.stdin is not None:
+        process.stdin.close()
+    elif process.poll() is None:
+        process.terminate()
+    if process.poll() is None:
+        try:
+            process.wait(5)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+    if process.stdout is not None:
+        process.stdout.close()
+
+
 def _stop_servers():
-    for process in _servers:
-        if process.poll() is None:
-            process.terminate()
+    for process in list(_servers):
+        _stop(process)
     for folder in _folders:
         shutil.rmtree(folder, ignore_errors=True)
 
@@ -59,6 +77,13 @@ def _header_field(tag, payload):
     return bytes([tag]) + bytes(prefix) + payload
 
 
+def _check_items(results, verb, *tolerated):
+    accepted = (editor_commands_pb2.ItemStatusCode.ISC_OK, *tolerated)
+    for result in results:
+        if result.status.code not in accepted:
+            raise RuntimeError(f"Kelvin refused to {verb} an item: {result.status.error_message}")
+
+
 class Session:
     def __init__(self, kicad, board, process=None):
         self.kicad = kicad
@@ -68,6 +93,23 @@ class Session:
         self.process = process
         self.selection = None
         self.filename = ""
+        self.shown_filename = None
+        self.socket_folder = None
+        self._reads = {}
+        if process is not None:
+            self._forget_reads_on_write()
+
+    def _forget_reads_on_write(self):
+        from ._kelvin import KelvinQuery
+
+        forward, reads = self.client.send, self._reads
+
+        def send(command, response_type):
+            if not isinstance(command, KelvinQuery):
+                reads.clear()
+            return forward(command, response_type)
+
+        self.client.send = send
 
     @staticmethod
     def attach():
@@ -80,25 +122,46 @@ class Session:
 
     @staticmethod
     def serve(filename):
-        binary = os.environ.get("KELVIN_BINARY")
-        if not binary:
-            raise RuntimeError("LoadBoard needs the Kelvin program: set KELVIN_BINARY, or run inside a plugin with KICAD_API_SOCKET")
+        binary = _host.program()
+        budget = _host.time_left()
+        if budget <= 0:
+            raise TimeoutError("the run has no time left to start kelvin api serve")
         socket_folder = tempfile.mkdtemp(prefix="pcbnew-")
         _folders.append(socket_folder)
-        process = subprocess.Popen(
-            [binary, "api", "serve", filename, "--keep-nets", "--socket", os.path.join(socket_folder, "api.sock")],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            text=True,
-        )
+        error_log = os.path.join(socket_folder, "stderr.log")
+        with open(error_log, "wb") as errors:
+            process = subprocess.Popen(
+                [binary, "api", "serve", filename, "--keep-nets", "--exit-on-eof", "--socket", os.path.join(socket_folder, "api.sock")],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=errors,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+        timer = threading.Timer(budget, process.kill)
+        timer.daemon = True
+        timer.start()
         values = {}
-        for _ in range(2):
-            line = process.stdout.readline().strip()
-            name, _, value = line.partition("=")
-            values[name] = value
+        try:
+            for _ in range(2):
+                line = process.stdout.readline().strip()
+                name, _, value = line.partition("=")
+                values[name] = value
+        finally:
+            timer.cancel()
         if "KICAD_API_SOCKET" not in values:
-            process.kill()
-            raise RuntimeError("kelvin api serve did not print its socket")
+            try:
+                process.wait(1)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+            process.stdout.close()
+            process.stdin.close()
+            with open(error_log, "rb") as errors:
+                cause = _host.last_lines(errors.read())
+            shutil.rmtree(socket_folder, ignore_errors=True)
+            raise RuntimeError(f"kelvin api serve did not print its socket ({binary}, exit {process.returncode}):\n{cause}".rstrip())
         _servers.append(process)
         kicad = KiCad(
             socket_path=values["KICAD_API_SOCKET"],
@@ -107,11 +170,18 @@ class Session:
         )
         session = Session(kicad, kicad.get_board(), process)
         session.filename = filename
+        session.socket_folder = socket_folder
         return session
 
     def close(self):
-        if self.process is not None and self.process.poll() is None:
-            self.process.terminate()
+        if self.process is None:
+            return
+        _stop(self.process)
+        self._reads.clear()
+        if self.process in _servers:
+            _servers.remove(self.process)
+        if self.socket_folder is not None:
+            shutil.rmtree(self.socket_folder, ignore_errors=True)
 
     def send(self, command, response_type):
         if hasattr(command, "header"):
@@ -213,7 +283,13 @@ class Session:
         command = KelvinQuery()
         command.name = name
         command.arguments = json.dumps(arguments)
-        return json.loads(self.send(command, KelvinQueryResponse).result)
+        key = (name, command.arguments)
+        result = self._reads.get(key)
+        if result is None:
+            result = self.send(command, KelvinQueryResponse).result
+            if self.process is not None and name.startswith(CACHED_QUERIES):
+                self._reads[key] = result
+        return json.loads(result)
 
     def arc_centers(self):
         from ._kelvin import KelvinArcCentersResponse, KelvinGetArcCenters
@@ -297,10 +373,23 @@ class Session:
         self.send(command, Empty)
 
     def update_items(self, messages):
-        self._commit(editor_commands_pb2.UpdateItems, editor_commands_pb2.UpdateItemsResponse, messages)
+        if not messages:
+            return
+        response = self._send_items(editor_commands_pb2.UpdateItems, editor_commands_pb2.UpdateItemsResponse, messages)
+        _check_items(response.updated_items, "update", editor_commands_pb2.ItemStatusCode.ISC_NONEXISTENT)
 
     def create_items(self, messages):
-        return self._commit(editor_commands_pb2.CreateItems, editor_commands_pb2.CreateItemsResponse, messages)
+        if not messages:
+            return None
+        response = self._send_items(editor_commands_pb2.CreateItems, editor_commands_pb2.CreateItemsResponse, messages)
+        _check_items(response.created_items, "create")
+        return response
+
+    def _send_items(self, command_type, response_type, messages):
+        command = command_type()
+        for message in messages:
+            command.items.add().Pack(message)
+        return self.send(command, response_type)
 
     def delete_items(self, ids):
         if not ids:
@@ -310,30 +399,26 @@ class Session:
         self.send(command, editor_commands_pb2.DeleteItemsResponse)
 
     # BeginCommit.header (field 1) and EndCommit.header (field 4) exist since KiCad 10.0.7; kipy 0.8.0 lacks them.
-    def _commit(self, command_type, response_type, messages):
-        if not messages:
-            return None
+    @contextlib.contextmanager
+    def commit(self):
         header = base_types_pb2.ItemHeader()
         header.document.CopyFrom(self.document)
         header_bytes = header.SerializeToString()
         begin = editor_commands_pb2.BeginCommit()
         begin.MergeFromString(_header_field(0x0A, header_bytes))
-        commit = self.client.send(begin, editor_commands_pb2.BeginCommitResponse)
-        command = command_type()
-        for message in messages:
-            command.items.add().Pack(message)
+        opened = self.client.send(begin, editor_commands_pb2.BeginCommitResponse)
         end = editor_commands_pb2.EndCommit()
-        end.id.CopyFrom(commit.id)
+        end.id.CopyFrom(opened.id)
         end.MergeFromString(_header_field(0x22, header_bytes))
         try:
-            response = self.send(command, response_type)
-        except Exception:
-            end.action = editor_commands_pb2.CommitAction.CMA_DROP
+            yield
+            end.action = editor_commands_pb2.CommitAction.CMA_COMMIT
             self.client.send(end, editor_commands_pb2.EndCommitResponse)
+        except BaseException:
+            end.action = editor_commands_pb2.CommitAction.CMA_DROP
+            with contextlib.suppress(Exception):
+                self.client.send(end, editor_commands_pb2.EndCommitResponse)
             raise
-        end.action = editor_commands_pb2.CommitAction.CMA_COMMIT
-        self.client.send(end, editor_commands_pb2.EndCommitResponse)
-        return response
 
     def set_title_block(self, title_block):
         command = editor_commands_pb2.SetTitleBlockInfo()

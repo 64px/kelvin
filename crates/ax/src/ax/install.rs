@@ -1,3 +1,4 @@
+use std::io::Read;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
@@ -72,14 +73,14 @@ fn connect_in(machine: &Machine, client: Client, exe: &str, skill: &str, replace
 enum Skill {
     Current,
     Absent,
-    Earlier,
+    Earlier(String),
     Theirs(String),
 }
 
 fn with_skill(path: &Path, skill: &str, force: bool, register: impl FnOnce() -> Result<String, AxError>) -> Result<Vec<String>, AxError> {
     let held = match std::fs::read_to_string(path) {
         Ok(text) if text == skill => Skill::Current,
-        Ok(text) if super::shell::EARLIER_SKILL_OPENINGS.iter().any(|opening| text.starts_with(opening)) => Skill::Earlier,
+        Ok(text) if super::shell::EARLIER_SKILL_OPENINGS.iter().any(|opening| text.starts_with(opening)) => Skill::Earlier(text),
         Ok(text) => Skill::Theirs(text),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Skill::Absent,
         Err(error) => return Err(io_error(path, &error, "nothing was installed")),
@@ -97,17 +98,37 @@ fn with_skill(path: &Path, skill: &str, force: bool, register: impl FnOnce() -> 
     Ok(vec![registered, wrote])
 }
 
+fn generated(path: &Path, prefix: &[u8]) -> bool {
+    if !path.is_file() || path.is_symlink() { return false; }
+    let Ok(mut file) = std::fs::File::open(path) else { return false };
+    let mut start = vec![0; prefix.len()];
+    file.read_exact(&mut start).is_ok() && start == prefix
+}
+
 fn write_skill(path: &Path, skill: &str, held: Skill) -> Result<String, AxError> {
     let current = matches!(held, Skill::Current);
+    let upgrade = current || matches!(held, Skill::Earlier(_));
     let backup = match held {
-        Skill::Current | Skill::Absent | Skill::Earlier => None,
-        Skill::Theirs(text) => Some(backed_up(path, &text)?),
+        Skill::Current | Skill::Absent => None,
+        Skill::Earlier(text) | Skill::Theirs(text) => Some(backed_up(path, &text)?),
     };
     let folder = path.parent().expect("a skill path has a folder");
     std::fs::create_dir_all(folder).map_err(|error| io_error(path, &error, "nothing was written"))?;
-    let api = folder.join(super::shell::SKILL_API_FILE);
-    if std::fs::read_to_string(&api).ok().as_deref() != Some(kelvin_plugins::reference::TYPES) {
-        replace(&api, kelvin_plugins::reference::TYPES)?;
+    let workflows = super::shell::workflows();
+    let combined = folder.join("kelvin-workflows.md");
+    if upgrade && generated(&combined, b"# Kelvin workflows") {
+        write_beside(&combined, &workflows, "the workflows were not updated")?;
+    }
+    for (name, text) in super::shell::topics(&workflows) {
+        write_beside(&folder.join(format!("kelvin-{name}.md")), &text, "the workflow example was not installed")?;
+    }
+    let api = folder.join("kelvin.d.ts");
+    let operations = folder.join(kelvin_plugins::operation_types::FILE_NAME);
+    if upgrade && (generated(&api, b"/**\n * The Kelvin script API")
+        || generated(&operations, b"// Argument types of every Kelvin command and query"))
+    {
+        write_beside(&api, kelvin_plugins::reference::TYPES, "the API types were not updated")?;
+        write_beside(&operations, &kelvin_plugins::operation_types::declarations(), "the operation types were not updated")?;
     }
     if current {
         return Ok(format!("kept {}, already current", path.display()));
@@ -117,6 +138,18 @@ fn write_skill(path: &Path, skill: &str, held: Skill) -> Result<String, AxError>
         Some(backup) => format!("wrote {}, the old one is {}", path.display(), backup.display()),
         None => format!("wrote {}", path.display()),
     })
+}
+
+fn write_beside(path: &Path, text: &str, outcome: &str) -> Result<(), AxError> {
+    match std::fs::read_to_string(path) {
+        Ok(existing) if existing == text => Ok(()),
+        Ok(existing) => {
+            backed_up(path, &existing)?;
+            replace(path, text)
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => replace(path, text),
+        Err(error) => Err(io_error(path, &error, outcome)),
+    }
 }
 
 fn free_name(path: &Path) -> PathBuf {
@@ -624,23 +657,88 @@ mod tests {
     }
 
     #[test]
-    fn an_earlier_kelvin_skill_is_replaced_without_force_and_the_api_lands_beside_it() {
+    fn an_earlier_kelvin_skill_is_replaced_without_force_and_kept_as_a_backup() {
         let dir = crate::ax::tests::scratch("skill-earlier");
         let path = dir.join("kelvin/SKILL.md");
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        let earlier = format!("{}\n---\n\n# Kelvin\nold tools: summary, check, edit\n", super::super::shell::EARLIER_SKILL_OPENINGS[0]);
-        std::fs::write(&path, &earlier).unwrap();
         let skill = super::super::shell::skill();
-        let done = with_skill(&path, &skill, false, || Ok("registered".to_owned())).unwrap();
-        assert_eq!(done[1], format!("wrote {}", path.display()));
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), skill);
-        assert!(!path.with_extension("md.bak").exists());
-        let api = path.with_file_name(super::super::shell::SKILL_API_FILE);
-        assert_eq!(std::fs::read_to_string(&api).unwrap(), kelvin_plugins::reference::TYPES);
-        std::fs::write(&api, "stale").unwrap();
+        let shipped = [
+            "Read, check, picture, compare and edit KiCad designs with the kelvin CLI. Use for any task on a .kicad_pro file.",
+            "Use for any task on a KiCad design (.kicad_pro, .kicad_pcb, .kicad_sch, .kicad_sym, .kicad_mod): reading or editing a board.",
+            "KiCad designs through the kelvin shell commands, for when the kelvin MCP tools (open, do, render, search) are not connected.",
+        ];
+        for (at, description) in shipped.iter().enumerate() {
+            let earlier = format!("---\nname: kelvin\ndescription: {description}\n---\n\n# Kelvin\nold tools and a line its user added\n");
+            std::fs::write(&path, &earlier).unwrap();
+            let done = with_skill(&path, &skill, false, || Ok("registered".to_owned())).unwrap();
+            let backup = path.with_extension(if at == 0 { "md.bak".to_owned() } else { format!("md.bak{}", at + 1) });
+            assert_eq!(done[1], format!("wrote {}, the old one is {}", path.display(), backup.display()));
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), skill);
+            assert_eq!(std::fs::read_to_string(&backup).unwrap(), earlier);
+        }
+        let api = path.with_file_name("kelvin.d.ts");
+        assert!(!api.exists());
+        for (name, heading) in [("design", "New design"), ("settings", "Project setup"), ("routing", "Routing and repair"), ("delivery", "Deliver")] {
+            let file = format!("kelvin-{name}.md");
+            assert!(skill.contains(&file));
+            let text = std::fs::read_to_string(path.with_file_name(file)).unwrap();
+            assert!(text.contains(&format!("## {heading}\n")));
+            assert!(!text.contains("## Simulation\n"));
+        }
+        std::fs::write(&api, "/**\n * The Kelvin script API\n */\n// outdated").unwrap();
         with_skill(&path, &skill, false, || Ok("registered".to_owned())).unwrap();
         assert_eq!(std::fs::read_to_string(&api).unwrap(), kelvin_plugins::reference::TYPES);
-        assert!(skill.contains("`open`, `do`, `render` and `search`") && skill.contains(&crate::do_tool::instructions(false)));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_users_edit_to_an_installed_type_file_is_kept_as_a_backup() {
+        let dir = crate::ax::tests::scratch("skill-types");
+        let path = dir.join("kelvin/SKILL.md");
+        write_skill(&path, "generated", Skill::Absent).unwrap();
+        let combined = path.with_file_name("kelvin-workflows.md");
+        std::fs::write(&combined, "# Kelvin workflows\nold workflows").unwrap();
+        std::fs::write(path.with_file_name("kelvin.d.ts"), kelvin_plugins::reference::TYPES).unwrap();
+        write_skill(&path, "generated", Skill::Current).unwrap();
+        assert_eq!(std::fs::read_to_string(combined).unwrap(), super::super::shell::workflows());
+        for name in ["kelvin.d.ts", kelvin_plugins::operation_types::FILE_NAME] {
+            let installed = path.with_file_name(name);
+            let shipped = std::fs::read_to_string(&installed).unwrap();
+            std::fs::write(&installed, "my own types").unwrap();
+            write_skill(&path, "generated", Skill::Current).unwrap();
+            assert_eq!(std::fs::read_to_string(&installed).unwrap(), shipped);
+            assert_eq!(std::fs::read_to_string(path.with_file_name(format!("{name}.bak"))).unwrap(), "my own types");
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_fresh_skill_installs_just_the_linked_topics_and_leaves_other_types_alone() {
+        let dir = crate::ax::tests::scratch("skill-topics");
+        let path = dir.join("SKILL.md");
+        let skill = super::super::shell::skill();
+        for installed in [Skill::Absent, Skill::Current] {
+            write_skill(&path, &skill, installed).unwrap();
+            let mut total = 0;
+            for entry in std::fs::read_dir(&dir).unwrap() {
+                let entry = entry.unwrap();
+                let name = entry.file_name().into_string().unwrap();
+                assert!(name == "SKILL.md" || skill.contains(&format!("]({name})")), "{name}");
+                total += entry.metadata().unwrap().len();
+            }
+            assert!(total < 64 * 1024, "{total} bytes");
+        }
+        let api = dir.join("kelvin.d.ts");
+        let combined = dir.join("kelvin-workflows.md");
+        let operations = dir.join(kelvin_plugins::operation_types::FILE_NAME);
+        std::fs::write(&api, "private").unwrap();
+        std::fs::write(&combined, "private guide").unwrap();
+        for installed in [Skill::Absent, Skill::Current] {
+            write_skill(&path, &skill, installed).unwrap();
+            assert_eq!(std::fs::read_to_string(&api).unwrap(), "private");
+            assert_eq!(std::fs::read_to_string(&combined).unwrap(), "private guide");
+            assert!(!operations.exists());
+        }
         std::fs::remove_dir_all(dir).unwrap();
     }
 

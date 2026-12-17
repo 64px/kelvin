@@ -35,6 +35,8 @@ const SHORTEST_SILK_MM: f64 = 0.2;
 const SPECK_RADIUS_MM: f64 = 0.06;
 const MARK_REACH_MM: f64 = 1.0;
 const MARKED_FROM_PADS: usize = 5;
+const PIN_ONE_RADIUS_MM: f64 = 0.1;
+const PIN_ONE_WIDTH_MM: f64 = 0.1;
 
 pub struct Drawn {
     pub footprint: Footprint,
@@ -470,23 +472,28 @@ fn mark_first_pad(footprint: &mut Footprint, notes: &mut Vec<String>) {
     let (low, high) = pad_box(footprint);
     let centre = V2::new((low.x + high.x) / 2, (low.y + high.y) / 2);
     let middle = V2::new((pad.left() + pad.right()) / 2, (pad.top() + pad.bottom()) / 2);
-    let radius = mm_to_iu(0.1);
-    let width = mm_to_iu(0.1);
-    let reach = radius + width / 2 + mm_to_iu(SILK_CLEARANCE_MM + 0.05);
+    let reach = mm_to_iu(PIN_ONE_RADIUS_MM) + mm_to_iu(PIN_ONE_WIDTH_MM) / 2 + mm_to_iu(SILK_CLEARANCE_MM + 0.05);
     let at = if pad.bottom() - pad.top() >= pad.right() - pad.left() {
         V2::new(if middle.x <= centre.x { pad.left() - reach } else { pad.right() + reach }, middle.y)
     } else {
         V2::new(middle.x, if middle.y <= centre.y { pad.top() - reach } else { pad.bottom() + reach })
     };
+    let Some(dot) = pin_one_dot(footprint, at) else { return };
+    footprint.drawings.push(Drawing::Shape(dot));
+    notes.push("a pin 1 dot is added on the silkscreen; the source marks pin 1 only under the body".to_string());
+}
+
+pub fn pin_one_dot(footprint: &Footprint, at: V2) -> Option<Shape> {
+    let radius = mm_to_iu(PIN_ONE_RADIUS_MM);
+    let width = mm_to_iu(PIN_ONE_WIDTH_MM);
     if silk_obstacles(footprint, F_MASK).iter().any(|other| ring_touches(at, f64::from(radius), f64::from(width / 2), true, other)) {
-        return;
+        return None;
     }
     let mut dot = shape(ShapeType::Circle, F_SILKS, width);
     dot.base.start = at;
     dot.base.end = at + V2::new(radius, 0);
     dot.base.fill = FillType::FilledShape;
-    footprint.drawings.push(Drawing::Shape(dot));
-    notes.push("a pin 1 dot is added on the silkscreen; the source marks pin 1 only under the body".to_string());
+    Some(dot)
 }
 
 pub fn numbered_pads(footprint: &Footprint) -> impl Iterator<Item = &Pad> {

@@ -31,6 +31,7 @@ fn the_hotkeys_page_sits_under_common_and_holds_the_editor_that_ok_writes_as_use
     use kelvin_engine::action::hotkeys_basic::key_code_from_key_name;
 
     let alt_f7 = if cfg!(target_os = "macos") { "Option+F7" } else { "Alt+F7" };
+    let alt_f7_caps = if cfg!(target_os = "macos") { "⌥F7" } else { "Alt+F7" };
     let (mut s, page) = opened("Common", "Hotkeys");
     assert!(matches!(PAGES[page].rows, [Row::Hotkeys]), "one control: KiCad's PANEL_HOTKEYS_EDITOR");
     let rotate = "pcbnew.InteractiveEdit.rotateCcw";
@@ -39,7 +40,7 @@ fn the_hotkeys_page_sits_under_common_and_holds_the_editor_that_ok_writes_as_use
     assert_eq!(editor.columns(row)[1], "R", "the page shows the key that KiCad binds");
     editor.edit_item(row, key_code_from_key_name(alt_f7), false);
     editor.accept_conflict();
-    assert_eq!(editor.columns(row)[1], alt_f7);
+    assert_eq!(editor.columns(row)[1], alt_f7_caps);
     editor.reset_all(false);
     assert_eq!(editor.columns(row)[1], "R", "Undo All Changes returns to the keys of the file");
     editor.edit_item(row, key_code_from_key_name(alt_f7), false);
@@ -56,7 +57,7 @@ fn the_hotkeys_page_sits_under_common_and_holds_the_editor_that_ok_writes_as_use
     again.preferences_page(page);
     let editor = again.preferences.as_mut().unwrap().hotkeys.as_mut().unwrap();
     editor.import(&dir.join("user.hotkeys"));
-    assert_eq!(editor.columns(hotkey_row(editor, rotate))[1], alt_f7, "Import Hotkeys reads the file back");
+    assert_eq!(editor.columns(hotkey_row(editor, rotate))[1], alt_f7_caps, "Import Hotkeys reads the file back");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

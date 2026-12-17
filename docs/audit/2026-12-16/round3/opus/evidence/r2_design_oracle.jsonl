@@ -1,0 +1,8 @@
+{"folder": "$RUN/r2design/blink555-guide/work", "drc": {"error": 0, "warning": 0}, "drc_rules": [], "unconnected": 0, "parity": 0, "erc": {"error": 0, "warning": 0}, "erc_rules": []}
+{"folder": "$RUN/r2design/blink555-solid/work", "drc": {"error": 0, "warning": 0}, "drc_rules": [], "unconnected": 0, "parity": 0, "erc": {"error": 0, "warning": 0}, "erc_rules": []}
+{"folder": "$RUN/r2design/rs485-guide/work", "drc": {"error": 0, "warning": 0}, "drc_rules": [], "unconnected": 0, "parity": 0, "erc": {"error": 0, "warning": 0}, "erc_rules": []}
+{"folder": "$RUN/r2design/rs485-solid/work", "drc": {"error": 0, "warning": 0}, "drc_rules": [], "unconnected": 0, "parity": 0, "erc": {"error": 0, "warning": 0}, "erc_rules": []}
+{"folder": "$RUN/r2design/opamp2-guide/work", "drc": {"error": 0, "warning": 0}, "drc_rules": [], "unconnected": 0, "parity": 0, "erc": {"error": 0, "warning": 0}, "erc_rules": []}
+{"folder": "$RUN/r2design/opamp2-solid/work", "drc": {"error": 0, "warning": 0}, "drc_rules": [], "unconnected": 0, "parity": 0, "erc": {"error": 0, "warning": 0}, "erc_rules": []}
+{"folder": "$RUN/r2design/ldo_usb-guide/work", "drc": {"error": 0, "warning": 0}, "drc_rules": [], "unconnected": 0, "parity": 0, "erc": {"error": 0, "warning": 0}, "erc_rules": []}
+{"folder": "$RUN/r2design/ldo_usb-solid/work", "drc": {"error": 0, "warning": 0}, "drc_rules": [], "unconnected": 0, "parity": 0, "erc": {"error": 0, "warning": 0}, "erc_rules": []}

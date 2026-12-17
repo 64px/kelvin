@@ -63,6 +63,45 @@ fn a_repair_leaves_a_locked_and_a_kept_track_in_the_halo_alone() {
 }
 
 #[test]
+fn a_retry_rejoins_a_moved_pad_to_a_distant_stub_or_junction_without_routing_other_opens() {
+    for junction in [false,true] {
+        retry_moved_pad(junction);
+    }
+}
+
+fn retry_moved_pad(junction: bool) {
+    let mut items = [
+        footprint(1, (10., 10.), &pair_pad(1, "A")),
+        footprint(2, (14., 10.), &pair_pad(2, "A")),
+        footprint(3, (6., 12.), &pair_pad(3, "B")),
+        footprint(4, (10., 12.), &pair_pad(4, "B")),
+        r#"(segment (start 14 10) (end 10 10) (width 0.4) (layer "F.Cu") (net "A") (uuid "eeeeeeee-0000-4000-8000-000000000100"))"#.to_owned(),
+    ].concat();
+    if junction {
+        items += &footprint(5,(10.,6.),&pair_pad(5,"A"));
+        items += r#"(segment (start 10 10) (end 10 6) (width 0.4) (layer "F.Cu") (net "A") (uuid "eeeeeeee-0000-4000-8000-000000000101"))"#;
+    }
+    let mut engine = board(if junction {"repair-junction"} else {"repair-detached"}, &items);
+    let pad_owner = engine.design().pcb().footprints[0].uuid;
+    engine.apply_batch(&[call("item.move", json!({"ids":[pad_owner.to_string()],"dx":-8_000_000}))]).unwrap();
+    let before = engine.design().pcb().clone();
+    let local = engine.apply_batch(&[call("board.autoroute", json!({"moved":["P1"]}))]).unwrap();
+    let digest = super::autoroute_digest(&local.output[0], 3);
+    assert_eq!(digest["repair"]["outside"], 1, "{digest}");
+    assert_eq!(digest["status"], "partial", "{digest}");
+    assert_eq!(write_board(engine.design().pcb()), write_board(&before));
+    let result = engine.apply_batch(&[call("board.autoroute", json!({"moved":["P1"], "retry":true}))]).unwrap();
+    let after = engine.design().pcb();
+    assert_eq!(result.output[0]["repair"]["connections_closed"], 1, "{}", result.output[0]);
+    assert!(before.tracks.iter().all(|item| after.tracks.contains(item)));
+    let opens = crate::pcb::connectivity::ConnectivityData::build(&mut after.clone()).unconnected_edges();
+    assert_eq!(opens.len(), 1);
+    assert_eq!(after.net_name(opens[0].net), "B");
+    engine.undo().unwrap();
+    assert_eq!(write_board(engine.design().pcb()), write_board(&before));
+}
+
+#[test]
 fn moving_a_part_and_repairing_touches_only_copper_near_it() {
     repair_pic(json!({"moved":["U5"]}));
 }

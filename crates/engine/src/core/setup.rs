@@ -8,6 +8,7 @@ mod defaults;
 mod enabled_layers;
 mod hatch;
 mod layers;
+mod millimetres;
 use crate::core::ReadScope;
 pub use layers::{RemovedItem, items_on_removed_layers};
 pub(super) mod net_classes;
@@ -24,6 +25,7 @@ mod rules;
 mod sch_annotation;
 mod sch_formatting;
 mod stackup;
+pub(super) use stackup::stackup_facts;
 pub(crate) mod tuning;
 
 use std::collections::BTreeMap;
@@ -46,6 +48,7 @@ use super::commands::CommandDef;
 use super::commit::Commit;
 use super::queries::QueryDef;
 use super::{CommandError, Engine};
+use millimetres::{fold_millimetres, from_millimetres, refuse_unknown};
 
 pub use board_rules::{global_targets, pad_defaults, set_global_targets, GlobalTargets, FORMATTING, MASK_PASTE, STYLE_FLAGS, TEARDROPS, TEARDROP_TARGETS, TUNING_KINDS, TUNING_PATTERNS};
 pub use component_classes::COMPONENT_CLASSES;
@@ -104,20 +107,23 @@ pub const NET_CLASSES: CommandDef = CommandDef {
     name: "net_classes.set",
     effects: &[],
     title: "Set net classes",
-    description: "Replaces the project's net classes and pattern assignments, as the Net Classes page of Board Setup \
-                  and Schematic Setup does. The class named Default is the default class; the order of the others \
-                  is their priority. Lengths are in nanometres; an absent or null value leaves the class without it. \
-                  The setup query with page net_classes returns them in this form.",
+    description: "Replaces the project's net classes and pattern assignments, as the Net Classes page of Board \
+                  Setup and Schematic Setup does. The class named Default is the default class; the order of the \
+                  others is their priority. Lengths are in nanometres; an absent or null value leaves the class \
+                  without it. The setup query with page net_classes returns them in this form; written back \
+                  unchanged it changes nothing. The names track_mm, clearance_mm, via_mm, via_drill_mm, \
+                  diff_width_mm and diff_gap_mm of kelvin.rules() are accepted too, in millimetres; two units that \
+                  disagree are refused. wire_width and bus_width round to whole mils. The class named Default is \
+                  required once and keeps its colours. An omitted patterns list removes every assignment.",
     args: &[
         ArgDef::new(
             "classes",
             ArgKind::Json,
-            "The classes: objects with name, clearance, track_width, via_diameter, via_drill, microvia_diameter, \
-             microvia_drill, diff_pair_width, diff_pair_gap, tuning_profile, pcb_color, wire_width, bus_width, \
-             schematic_color, line_style (0 solid, 1 dashed, 2 dotted, 3 dash-dot, 4 dash-dot-dot, or null).",
+            "All classes, as a list of objects: name (required, unique ignoring case); clearance (at most 500000000), track_width, via_diameter, via_drill, microvia_diameter, microvia_drill, diff_pair_width, diff_pair_gap, wire_width, bus_width (integer nm or null); tuning_profile (name); pcb_color, schematic_color (CSS colour text, empty for unset); line_style (0 solid, 1 dashed, 2 dotted, 3 dash-dot, 4 dash-dot-dot, or null). Unknown fields are refused. Example: [{\"name\":\"Default\",\"clearance\":200000},{\"name\":\"Power\",\"track_width\":500000}].",
         )
         .required(),
-        ArgDef::new("patterns", ArgKind::Json, "The pattern assignments: objects with pattern and netclass.").default("[]"),
+        ArgDef::new("preserve", ArgKind::Bool, "true keeps existing priorities, field precision and class order; classes must then include every existing class, and new ones go after them. Default false.").default("false"),
+        ArgDef::new("patterns", ArgKind::Json, "All pattern assignments, as a list of {\"pattern\": net name pattern, \"netclass\": class name}, both required; a bus pattern expands to one per member. Class names are not checked. Omitted or [] removes every assignment. Example: [{\"pattern\":\"/VCC*\",\"netclass\":\"Power\"}].").default("[]"),
     ],
     kicad_actions: &[],
     run: net_classes::net_classes_set,
@@ -127,7 +133,7 @@ pub const NET_CLASSES_MERGE: CommandDef = CommandDef {
     name: "net_classes.merge",
     effects: &[],
     title: "Merge net classes",
-    description: "Sets the given values of net classes of the project, as the IPC API command SetNetClasses does: a class                   that the project lacks is made, a value that an entry omits stays as it is, and with replace the classes                   other than Default are removed first. Lengths of the board are in nanometres, wire_width and bus_width                   are in schematic units (100 nm), colours are CSS texts. The priority of an entry that has none is 0.",
+    description: "Sets the given values of net classes of the project, as the IPC API command SetNetClasses does: a class                   that the project lacks is made, a value that an entry omits stays as it is, and with replace the classes                   other than Default are removed first. Lengths of the board are in nanometres, wire_width and bus_width                   are in schematic units (100 nm), colours are CSS texts. An entry without a priority keeps the priority of its class; a new class gets 0. The names track_mm, clearance_mm, via_mm, via_drill_mm, diff_width_mm and diff_gap_mm are accepted too, in millimetres; two units that disagree are refused, as is a field that the command does not know.",
     args: &[
         ArgDef::new(
             "classes",
@@ -257,27 +263,41 @@ pub const CONSTRAINTS_SET: CommandDef = CommandDef {
     effects: &[],
     title: "Set design constraints",
     description: "Sets the board's minimum constraints, as the Constraints page of Board Setup does. Lengths are in \
-                  nanometres; an absent argument keeps its value. The setup query with page constraints returns them.",
+                  nanometres; an absent argument keeps its value. The setup query with page constraints returns them. \
+                  The minima of kelvin.rules() are accepted too, under their _mm names, in millimetres. A value equal to \
+                  the present one is not written.",
     args: &[
-        ArgDef::new("min_clearance", ArgKind::Integer, "Minimum clearance."),
-        ArgDef::new("min_track_width", ArgKind::Integer, "Minimum track width."),
-        ArgDef::new("min_connection", ArgKind::Integer, "Minimum connection width."),
-        ArgDef::new("min_via_annular_width", ArgKind::Integer, "Minimum annular width."),
-        ArgDef::new("min_via_diameter", ArgKind::Integer, "Minimum via diameter."),
-        ArgDef::new("min_hole_clearance", ArgKind::Integer, "Copper to hole clearance."),
-        ArgDef::new("min_copper_edge_clearance", ArgKind::Integer, "Copper to edge clearance."),
-        ArgDef::new("min_groove_width", ArgKind::Integer, "Minimum groove for creepage."),
-        ArgDef::new("min_through_hole_diameter", ArgKind::Integer, "Minimum drill size."),
-        ArgDef::new("min_hole_to_hole", ArgKind::Integer, "Hole to hole clearance."),
-        ArgDef::new("min_microvia_diameter", ArgKind::Integer, "Minimum uVia diameter."),
-        ArgDef::new("min_microvia_drill", ArgKind::Integer, "Minimum uVia hole."),
-        ArgDef::new("min_silk_clearance", ArgKind::Integer, "Minimum silkscreen item clearance."),
-        ArgDef::new("min_text_height", ArgKind::Integer, "Minimum text height."),
-        ArgDef::new("min_text_thickness", ArgKind::Integer, "Minimum text thickness."),
-        ArgDef::new("max_error", ArgKind::Integer, "Maximum allowed deviation of arc approximations; kept between 1 and 100 µm."),
-        ArgDef::new("zones_allow_external_fillets", ArgKind::Json, "Allow fillets and chamfers outside the zone outline: true or false."),
-        ArgDef::new("min_resolved_spokes", ArgKind::Integer, "Minimum thermal relief spoke count."),
-        ArgDef::new("use_height_for_length_calcs", ArgKind::Json, "Include the stackup height in track lengths: true or false."),
+        ArgDef::new("min_clearance", ArgKind::Integer, "Minimum copper clearance between nets, integer nm, 0 to 254000000. Omit to keep."),
+        ArgDef::new("min_track_width", ArgKind::Integer, "Minimum track width, integer nm, 0 to 254000000. Omit to keep."),
+        ArgDef::new("min_connection", ArgKind::Integer, "Minimum connected copper width, integer nm, 0 to 254000000. Omit to keep."),
+        ArgDef::new("min_via_annular_width", ArgKind::Integer, "Minimum via annular ring width, integer nm, 0 to 254000000. Omit to keep."),
+        ArgDef::new("min_via_diameter", ArgKind::Integer, "Minimum via diameter, integer nm, 0 to 254000000. Omit to keep."),
+        ArgDef::new("min_hole_clearance", ArgKind::Integer, "Minimum copper to hole clearance, integer nm, 0 to 254000000. Omit to keep."),
+        ArgDef::new("min_copper_edge_clearance", ArgKind::Integer, "Minimum copper to board edge clearance, integer nm, 0 to 254000000. Omit to keep."),
+        ArgDef::new("min_groove_width", ArgKind::Integer, "Minimum groove width for creepage checks, integer nm, 0 to 254000000. Omit to keep."),
+        ArgDef::new("min_through_hole_diameter", ArgKind::Integer, "Minimum drill size, integer nm, 50800 to 25400000. Omit to keep."),
+        ArgDef::new("min_hole_to_hole", ArgKind::Integer, "Minimum clearance between drilled holes, integer nm, 0 to 254000000. Omit to keep."),
+        ArgDef::new("min_microvia_diameter", ArgKind::Integer, "Minimum microvia diameter, integer nm. Omit to keep."),
+        ArgDef::new("min_microvia_drill", ArgKind::Integer, "Minimum microvia hole, integer nm. Omit to keep."),
+        ArgDef::new("min_silk_clearance", ArgKind::Integer, "Minimum silkscreen item clearance, integer nm. Omit to keep."),
+        ArgDef::new("min_text_height", ArgKind::Integer, "Minimum silkscreen text height, integer nm. Omit to keep."),
+        ArgDef::new("min_text_thickness", ArgKind::Integer, "Minimum silkscreen text thickness, integer nm. Omit to keep."),
+        ArgDef::new("max_error", ArgKind::Integer, "Maximum deviation of segments from a true arc, integer nm, clamped to 1000 to 100000. Omit to keep."),
+        ArgDef::new("zones_allow_external_fillets", ArgKind::Json, "JSON true or false: allow zone fillets and chamfers outside the outline. Omitted or null keeps it."),
+        ArgDef::new("min_resolved_spokes", ArgKind::Integer, "Minimum thermal relief spoke count. Omit to keep."),
+        ArgDef::new("use_height_for_length_calcs", ArgKind::Json, "JSON true or false: include stackup height in track length calculations. Omitted or null keeps it."),
+        ArgDef::new("min_clearance_mm", ArgKind::Number, "min_clearance in millimetres. Omit to keep. Must match min_clearance when both are given."),
+        ArgDef::new("min_track_mm", ArgKind::Number, "min_track_width in millimetres. Omit to keep. Must match min_track_width when both are given."),
+        ArgDef::new("min_annular_mm", ArgKind::Number, "min_via_annular_width in millimetres. Omit to keep. Must match min_via_annular_width when both are given."),
+        ArgDef::new("min_via_diameter_mm", ArgKind::Number, "min_via_diameter in millimetres. Omit to keep. Must match min_via_diameter when both are given."),
+        ArgDef::new("min_copper_edge_mm", ArgKind::Number, "min_copper_edge_clearance in millimetres. Omit to keep. Must match min_copper_edge_clearance when both are given."),
+        ArgDef::new("min_via_drill_mm", ArgKind::Number, "min_through_hole_diameter in millimetres. Omit to keep. Must match min_through_hole_diameter when both are given."),
+        ArgDef::new("min_hole_to_hole_mm", ArgKind::Number, "min_hole_to_hole in millimetres. Omit to keep. Must match min_hole_to_hole when both are given."),
+        ArgDef::new("min_silk_clearance_mm", ArgKind::Number, "min_silk_clearance in millimetres. Omit to keep. Must match min_silk_clearance when both are given."),
+        ArgDef::new("min_track_width_mm", ArgKind::Number, "The same as min_track_mm."),
+        ArgDef::new("min_via_annular_width_mm", ArgKind::Number, "The same as min_annular_mm."),
+        ArgDef::new("min_copper_edge_clearance_mm", ArgKind::Number, "The same as min_copper_edge_mm."),
+        ArgDef::new("min_through_hole_diameter_mm", ArgKind::Number, "The same as min_via_drill_mm."),
     ],
     kicad_actions: &[],
     run: constraints_set,
@@ -287,12 +307,15 @@ pub const PREDEFINED_SIZES: CommandDef = CommandDef {
     name: "predefined_sizes.set",
     effects: &[],
     title: "Set pre-defined sizes",
-    description: "Replaces the board's pre-defined track widths, via sizes, and differential pairs, as the Pre-defined \
-                  Sizes page of Board Setup does. Lengths are in nanometres. Each list is sorted, as KiCad sorts it.",
+    description: "Replaces the board's pre-defined track widths, via sizes, and differential pairs, as the \
+                  Pre-defined Sizes page of Board Setup does. Lengths are in nanometres; diameter_mm, drill_mm, \
+                  width_mm, gap_mm and via_gap_mm take millimetres. Each list is sorted, as KiCad sorts it. The \
+                  page written back unchanged changes nothing. A list that is omitted is emptied, so send every \
+                  list to keep.",
     args: &[
-        ArgDef::new("track_widths", ArgKind::Json, "Track widths.").default("[]"),
-        ArgDef::new("via_dimensions", ArgKind::Json, "Vias: objects with diameter and drill.").default("[]"),
-        ArgDef::new("diff_pair_dimensions", ArgKind::Json, "Differential pairs: objects with width, gap, and via_gap (null for none).")
+        ArgDef::new("track_widths", ArgKind::Json, "List of track widths as integer nm. Omitted or [] empties the list. Example: [150000,250000].").default("[]"),
+        ArgDef::new("via_dimensions", ArgKind::Json, "List of {\"diameter\", \"drill\"} in nm, both at least 1000 with diameter larger than drill; or diameter_mm, drill_mm. Omitted or [] empties the list. Example: [{\"diameter\":600000,\"drill\":300000}].").default("[]"),
+        ArgDef::new("diff_pair_dimensions", ArgKind::Json, "List of {\"width\", \"gap\", \"via_gap\"} in nm, or width_mm, gap_mm, via_gap_mm; gap is required with width, via_gap may be null. Omitted or [] empties the list. Example: [{\"width\":150000,\"gap\":150000,\"via_gap\":null}].")
             .default("[]"),
     ],
     kicad_actions: &[],
@@ -337,18 +360,25 @@ pub const SETUP_QUERY: QueryDef = QueryDef {
     title: "Setup page",
     description: "Returns the values of one page of Board Setup or Schematic Setup in the form that its command takes: \
                   text_variables, net_classes, constraints, and predefined_sizes as the arguments of their set commands; \
-                  board_severities and schematic_severities as a list of rules with heading, key, title, and severity.",
-    args: &[ArgDef::new("page", ArgKind::Text, "The page.").required().values(PAGES)],
+                  board_severities and schematic_severities as a list of rules with heading, key, title, and severity. \
+                  title_block reads the board's title block and needs no project file.",
+    args: &[ArgDef::new("page", ArgKind::Text, "Omit to list available page names.").values(PAGES)],
     run: setup_query,
 };
 
 fn setup_query(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
-    let project = engine.project.as_ref().map(|project| &project.file).ok_or_else(no_project)?;
+    if args.opt_text("page").is_none() {
+        return Ok(json!({ "pages": PAGES }));
+    }
     let design = engine.design();
-    if args.text("page") == "custom_rules" && design.board.is_some() {
+    let board = design.board.as_ref().map(|(path, board)| (path.as_path(), &**board));
+    if args.text("page") == "title_block" {
+        return Ok(super::pcb_origin::read_title_block(board.map(|(_, board)| board)));
+    }
+    let project = engine.project.as_ref().map(|project| &project.file).ok_or_else(no_project)?;
+    if args.text("page") == "custom_rules" && board.is_some() {
         return Ok(rules::custom_rules_page(design.drc_rules.as_deref()));
     }
-    let board = design.board.as_ref().map(|(path, board)| (path.as_path(), &**board));
     read_page(args.text("page"), project, board).ok_or_else(|| CommandError::argument("page", "no such page".to_string()))
 }
 
@@ -562,20 +592,46 @@ fn read_constraints(file: &ProjectFile, board: Option<&Board>) -> Value {
     Value::Object(out)
 }
 
-fn constraints_set(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
-    let fields = CONSTRAINTS.iter().flat_map(|group| group.fields);
-    for field in fields.clone().filter(|field| field.kind == ConstraintKind::Length) {
-        if let (Some(range), Some(value)) = (field.range, args.opt_int(constraint_arg(field.key))) {
-            check_range(field.label, value, range, EdaUnits::Mm).map_err(CommandError::Refused)?;
+const RULES_MM: [(&str, &str); 12] = [
+    ("min_clearance", "min_clearance_mm"),
+    ("min_track_width", "min_track_mm"),
+    ("min_via_annular_width", "min_annular_mm"),
+    ("min_via_diameter", "min_via_diameter_mm"),
+    ("min_copper_edge_clearance", "min_copper_edge_mm"),
+    ("min_through_hole_diameter", "min_via_drill_mm"),
+    ("min_hole_to_hole", "min_hole_to_hole_mm"),
+    ("min_silk_clearance", "min_silk_clearance_mm"),
+    ("min_track_width", "min_track_width_mm"),
+    ("min_via_annular_width", "min_via_annular_width_mm"),
+    ("min_copper_edge_clearance", "min_copper_edge_clearance_mm"),
+    ("min_through_hole_diameter", "min_through_hole_diameter_mm"),
+];
+
+fn constraint_length(args: &Args, name: &str) -> Result<Option<i64>, CommandError> {
+    let mut nm = args.opt_int(name);
+    let mut said = name;
+    for &(_, alias) in RULES_MM.iter().filter(|(canonical, _)| *canonical == name) {
+        if let Some(mm) = args.opt_number(alias) {
+            nm = Some(from_millimetres(nm, mm, said, alias)?);
+            said = alias;
         }
     }
+    Ok(nm)
+}
+
+fn constraints_set(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
+    let board = commit.design().board.as_ref().map(|(_, board)| &**board);
+    let current = read_constraints(commit.project_file()?, board);
     let mut writes: Vec<(String, Value)> = Vec::new();
-    for field in fields {
+    for field in CONSTRAINTS.iter().flat_map(|group| group.fields) {
         let name = constraint_arg(field.key);
         let path = format!("{DESIGN_SETTINGS}.{}", field.key);
         match field.kind {
             ConstraintKind::Length => {
-                if let Some(mut value) = args.opt_int(name) {
+                if let Some(mut value) = constraint_length(args, name)?.filter(|&value| current[name] != json!(value)) {
+                    if let Some(range) = field.range {
+                        check_range(field.label, value, range, EdaUnits::Mm).map_err(CommandError::Refused)?;
+                    }
                     if name == "max_error" {
                         value = (value as f64).clamp(1e6 * ERROR_SIZE_MM.0, 1e6 * ERROR_SIZE_MM.1).round() as i64;
                     }
@@ -583,12 +639,13 @@ fn constraints_set(commit: &mut Commit, args: &Args) -> Result<(), CommandError>
                 }
             }
             ConstraintKind::Count => {
-                if let Some(value) = args.opt_int(name) {
+                if let Some(value) = args.opt_int(name).filter(|&value| current[name] != json!(value)) {
                     writes.push((path, json!(value)));
                 }
             }
             ConstraintKind::Flag => match args.opt_json(name) {
                 None | Some(Value::Null) => {}
+                Some(Value::Bool(flag)) if current[name] == json!(flag) => {}
                 Some(Value::Bool(flag)) => writes.push((path, json!(flag))),
                 Some(_) => return Err(CommandError::argument(name, "the value is true or false".to_string())),
             },
@@ -651,24 +708,38 @@ pub fn check_via(diameter: Option<i64>, drill: Option<i64>) -> Result<(), (bool,
     }
 }
 
+const VIA_MM: [(&str, &str); 2] = [("diameter", "diameter_mm"), ("drill", "drill_mm")];
+const PAIR_MM: [(&str, &str); 3] = [("width", "width_mm"), ("gap", "gap_mm"), ("via_gap", "via_gap_mm")];
+
+fn size_entries(args: &Args, name: &str, fields: &[(&str, &str)]) -> Result<Vec<Value>, CommandError> {
+    let Value::Array(entries) = args.json(name) else { return Err(CommandError::argument(name, "the value is a list".to_string())) };
+    let mut entries = entries.clone();
+    if fields.is_empty() {
+        return Ok(entries);
+    }
+    let known: Vec<&str> = fields.iter().map(|(field, _)| *field).collect();
+    for (row, entry) in entries.iter_mut().enumerate() {
+        let at = format!("{name}[{row}]");
+        fold_millimetres(entry, fields, &at)?;
+        refuse_unknown(entry, &known, &at)?;
+    }
+    Ok(entries)
+}
+
 fn predefined_sizes_set(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
-    let entries = |name: &str| match args.json(name) {
-        Value::Array(entries) => Ok(entries.clone()),
-        _ => Err(CommandError::argument(name, "the value is a list".to_string())),
-    };
     let mut tracks = Vec::new();
-    for entry in entries("track_widths")? {
+    for entry in size_entries(args, "track_widths", &[])? {
         tracks.push(optional_length(Some(&entry), "track_widths")?.unwrap_or(0));
     }
     let mut vias = Vec::new();
-    for (row, entry) in entries("via_dimensions")?.iter().enumerate() {
+    for (row, entry) in size_entries(args, "via_dimensions", &VIA_MM)?.iter().enumerate() {
         let diameter = optional_length(entry.get("diameter"), "via_dimensions")?;
         let drill = optional_length(entry.get("drill"), "via_dimensions")?;
         check_via(diameter, drill).map_err(|(_, message)| CommandError::argument(&format!("via_dimensions[{row}]"), message.to_string()))?;
         vias.push((diameter.unwrap_or(0), drill.unwrap_or(0)));
     }
     let mut pairs = Vec::new();
-    for (row, entry) in entries("diff_pair_dimensions")?.iter().enumerate() {
+    for (row, entry) in size_entries(args, "diff_pair_dimensions", &PAIR_MM)?.iter().enumerate() {
         let width = optional_length(entry.get("width"), "diff_pair_dimensions")?;
         let gap = optional_length(entry.get("gap"), "diff_pair_dimensions")?;
         let via_gap = optional_length(entry.get("via_gap"), "diff_pair_dimensions")?;
@@ -676,6 +747,15 @@ fn predefined_sizes_set(commit: &mut Commit, args: &Args) -> Result<(), CommandE
             return Err(CommandError::argument(&format!("diff_pair_dimensions[{row}]"), "No differential pair gap defined.".to_string()));
         }
         pairs.push((width.unwrap_or(0), gap.unwrap_or(0), via_gap.unwrap_or(0)));
+    }
+    let positive = |value: i64| (value > 0).then_some(value);
+    let shown = json!({
+        "track_widths": tracks,
+        "via_dimensions": vias.iter().map(|&(diameter, drill)| json!({ "diameter": diameter, "drill": positive(drill) })).collect::<Vec<_>>(),
+        "diff_pair_dimensions": pairs.iter().map(|&(width, gap, via_gap)| json!({ "width": width, "gap": positive(gap), "via_gap": positive(via_gap) })).collect::<Vec<_>>(),
+    });
+    if shown == read_sizes(commit.project_file()?) {
+        return Ok(());
     }
     tracks.sort();
     vias.sort();
@@ -695,5 +775,9 @@ fn predefined_sizes_set(commit: &mut Commit, args: &Args) -> Result<(), CommandE
     })
 }
 
+#[cfg(test)]
+mod integrity_tests;
+#[cfg(test)]
+mod projection_tests;
 #[cfg(test)]
 mod tests;

@@ -11,6 +11,7 @@ mod items;
 mod move_items;
 mod app_actions;
 mod arc_centers;
+mod checked_save;
 mod specctra;
 mod merge_primitives;
 mod query;
@@ -43,17 +44,21 @@ use crate::kiapi::board::commands as bc;
 use crate::kiapi::common::commands as cmd;
 use crate::kiapi::common::types as ct;
 use crate::kiapi::common::{ApiRequest, ApiResponseStatus};
-use crate::server::{bad_request, run, unhandled, ApiResult};
+use crate::server::{bad_request, run, unhandled, ApiResult, SaveGate};
 
 pub use commit::type_name_from_any;
 pub use info::connected_item;
 pub use items::{drawing_type, resolve_item, ItemRef};
+pub use session::{Appearance, EditorView};
 
 pub struct PcbHandler {
     pub board_uuid: Kiid,
     commits: Commits,
     session: session::Session,
     item_settings: BTreeMap<Kiid, item_settings::ItemSettings>,
+    pub(crate) save_gate: Option<SaveGate>,
+    pub(crate) keep_reverted: bool,
+    pub(crate) reverted: Option<Engine>,
 }
 
 fn board(engine: &Engine) -> Result<(&Path, &Board), ApiResponseStatus> {
@@ -66,7 +71,7 @@ fn file_name(path: &Path) -> String {
 
 impl PcbHandler {
     pub fn new() -> PcbHandler {
-        PcbHandler { board_uuid: Kiid::random(), commits: Commits::default(), session: session::Session::default(), item_settings: BTreeMap::new() }
+        PcbHandler { board_uuid: Kiid::random(), commits: Commits::default(), session: session::Session::default(), item_settings: BTreeMap::new(), save_gate: None, keep_reverted: false, reverted: None }
     }
 
     pub fn handle(&mut self, type_name: &str, request: &ApiRequest, engine: &mut Engine, connection: u64) -> Option<ApiResult> {
@@ -82,12 +87,12 @@ impl PcbHandler {
             "kiapi.board.commands.GetBoardStackup" => run(request, |_, request: bc::GetBoardStackup| self.handle_get_stackup(engine, &request)),
             "kiapi.board.commands.GetGraphicsDefaults" => run(request, |_, request: bc::GetGraphicsDefaults| self.handle_get_graphics_defaults(engine, &request)),
             "kiapi.common.commands.ExpandTextVariables" => run(request, |_, request| self.handle_expand_text_variables(engine, &request)),
-            "kiapi.common.commands.SetTitleBlockInfo" => run(request, |_, request| self.handle_set_title_block_info(engine, &request)),
-            "kiapi.board.commands.SetBoardOrigin" => run(request, |_, request: bc::SetBoardOrigin| self.handle_set_board_origin(engine, &request)),
+            "kiapi.common.commands.SetTitleBlockInfo" => run(request, |client, request| self.handle_set_title_block_info(engine, client, &request)),
+            "kiapi.board.commands.SetBoardOrigin" => run(request, |client, request: bc::SetBoardOrigin| self.handle_set_board_origin(engine, client, &request)),
             "kiapi.common.commands.SaveCopyOfDocument" => run(request, |_, request| self.handle_save_copy_of_document(engine, &request)),
             "kiapi.common.commands.RevertDocument" => run(request, |_, request| self.handle_revert_document(engine, &request)),
-            "kiapi.board.commands.RefillZones" => run(request, |_, request: bc::RefillZones| self.handle_refill_zones(engine, &request)),
-            "kiapi.board.commands.InjectDrcError" => run(request, |_, request: bc::InjectDrcError| self.handle_inject_drc_error(engine, &request)),
+            "kiapi.board.commands.RefillZones" => run(request, |client, request: bc::RefillZones| self.handle_refill_zones(engine, client, &request)),
+            "kiapi.board.commands.InjectDrcError" => run(request, |client, request: bc::InjectDrcError| self.handle_inject_drc_error(engine, client, &request)),
             "kiapi.common.commands.SaveDocumentToString" => run(request, |_, request| self.handle_save_document_to_string(engine, &request)),
             "kiapi.common.commands.ParseAndCreateItemsFromString" => {
                 run(request, |_, request| self.handle_parse_and_create_items_from_string(engine, &request))
@@ -108,25 +113,26 @@ impl PcbHandler {
                 run(request, |_, request: bc::SetBoardEditorAppearanceSettings| Ok(self.handle_set_appearance(&request)))
             }
             "kiapi.common.commands.SaveDocument" => run(request, |_, request| self.handle_save_document(engine, &request)),
+            "kiapi.board.commands.KelvinCheckedSave" => run(request, |client, request: bc::KelvinCheckedSave| self.handle_checked_save(engine, connection, client, &request)),
             "kiapi.common.commands.GetVariants" => run(request, |_, request| self.handle_get_variants(engine, &request)),
             "kiapi.common.commands.GetCurrentVariant" => run(request, |_, request| self.handle_get_current_variant(engine, &request)),
-            "kiapi.common.commands.AddVariant" => run(request, |_, request| self.handle_add_variant(engine, &request)),
-            "kiapi.common.commands.DeleteVariant" => run(request, |_, request| self.handle_delete_variant(engine, &request)),
-            "kiapi.common.commands.RenameVariant" => run(request, |_, request| self.handle_rename_variant(engine, &request)),
-            "kiapi.common.commands.CopyVariant" => run(request, |_, request| self.handle_copy_variant(engine, &request)),
-            "kiapi.common.commands.SetVariantDescription" => run(request, |_, request| self.handle_set_variant_description(engine, &request)),
-            "kiapi.common.commands.SetCurrentVariant" => run(request, |_, request| self.handle_set_current_variant(engine, &request)),
+            "kiapi.common.commands.AddVariant" => run(request, |client, request| self.handle_add_variant(engine, client, &request)),
+            "kiapi.common.commands.DeleteVariant" => run(request, |client, request| self.handle_delete_variant(engine, client, &request)),
+            "kiapi.common.commands.RenameVariant" => run(request, |client, request| self.handle_rename_variant(engine, client, &request)),
+            "kiapi.common.commands.CopyVariant" => run(request, |client, request| self.handle_copy_variant(engine, client, &request)),
+            "kiapi.common.commands.SetVariantDescription" => run(request, |client, request| self.handle_set_variant_description(engine, client, &request)),
+            "kiapi.common.commands.SetCurrentVariant" => run(request, |client, request| self.handle_set_current_variant(engine, client, &request)),
             "kiapi.common.commands.RunAction" => run(request, |_, request| self.handle_run_action(engine, &request)),
             "kiapi.board.commands.InteractiveMoveItems" => run(request, |client, request| self.handle_interactive_move_items(engine, connection, client, &request)),
             "kiapi.board.commands.FlipItems" => run(request, |client, request| self.handle_flip_items(engine, connection, client, &request)),
             "kiapi.board.commands.KelvinMoveItems" => run(request, |client, request| self.handle_move_items(engine, connection, client, &request)),
-            "kiapi.board.commands.KelvinFillZones" => run(request, |_, request: bc::KelvinFillZones| self.handle_fill_zones(engine, &request)),
+            "kiapi.board.commands.KelvinFillZones" => run(request, |client, request: bc::KelvinFillZones| self.handle_fill_zones(engine, client, &request)),
             "kiapi.board.commands.KelvinSetItemSettings" => run(request, |_, request: bc::KelvinSetItemSettings| self.handle_set_item_settings(engine, &request)),
             "kiapi.board.commands.KelvinExportSpecctraDsn" => run(request, |_, request: bc::KelvinExportSpecctraDsn| self.handle_export_specctra_dsn(engine, &request)),
-            "kiapi.board.commands.KelvinImportSpecctraSession" => run(request, |_, request: bc::KelvinImportSpecctraSession| self.handle_import_specctra_session(engine, &request)),
+            "kiapi.board.commands.KelvinImportSpecctraSession" => run(request, |client, request: bc::KelvinImportSpecctraSession| self.handle_import_specctra_session(engine, client, &request)),
             "kiapi.board.commands.KelvinMergePrimitives" => run(request, |_, request: bc::KelvinMergePrimitives| self.handle_merge_primitives(engine, &request)),
             "kiapi.board.commands.KelvinGetArcCenters" => run(request, |_, request: bc::KelvinGetArcCenters| self.handle_get_arc_centers(engine, &request)),
-            "kiapi.board.commands.KelvinCommand" => run(request, |_, request: bc::KelvinCommand| self.handle_kelvin_command(engine, &request)),
+            "kiapi.board.commands.KelvinCommand" => run(request, |client, request: bc::KelvinCommand| self.handle_kelvin_command(engine, client, &request)),
             "kiapi.board.commands.KelvinQuery" => run(request, |_, request: bc::KelvinQuery| self.handle_query(engine, &request)),
             "kiapi.board.commands.KelvinRotateItems" => run(request, |client, request| self.handle_rotate_items(engine, connection, client, &request)),
             "kiapi.board.commands.GetConnectedItems" => {
@@ -136,11 +142,11 @@ impl PcbHandler {
                 run(request, |_, request: bc::GetNetClassForNets| Ok(crate::net_classes::handle_get_net_class_for_nets(engine, &request)))
             }
             "kiapi.board.commands.SetBoardEnabledLayers" => {
-                run(request, |_, request: bc::SetBoardEnabledLayers| self.handle_set_board_enabled_layers(engine, &request))
+                run(request, |client, request: bc::SetBoardEnabledLayers| self.handle_set_board_enabled_layers(engine, client, &request))
             }
             "kiapi.board.commands.GetEmbeddedFiles" => run(request, |_, request: bc::GetEmbeddedFiles| self.handle_get_embedded_files(engine, &request)),
-            "kiapi.board.commands.AddEmbeddedFiles" => run(request, |_, request: bc::AddEmbeddedFiles| self.handle_add_embedded_files(engine, &request)),
-            "kiapi.board.commands.SetEmbeddedFiles" => run(request, |_, request: bc::SetEmbeddedFiles| self.handle_set_embedded_files(engine, &request)),
+            "kiapi.board.commands.AddEmbeddedFiles" => run(request, |client, request: bc::AddEmbeddedFiles| self.handle_add_embedded_files(engine, client, &request)),
+            "kiapi.board.commands.SetEmbeddedFiles" => run(request, |client, request: bc::SetEmbeddedFiles| self.handle_set_embedded_files(engine, client, &request)),
             "kiapi.board.commands.GetNets" => run(request, |_, request: bc::GetNets| self.handle_get_nets(engine, &request)),
             "kiapi.board.commands.GetItemsByNet" => run(request, |_, request: bc::GetItemsByNet| self.handle_get_items_by_net(engine, &request)),
             "kiapi.board.commands.GetItemsByNetClass" => {

@@ -1,6 +1,7 @@
-import itertools
 import os
+import tempfile
 
+from . import _files
 from ._maps import wxString
 from ._string import string
 
@@ -117,7 +118,15 @@ class STRING_FORMATTER(OUTPUTFORMATTER):
         return f"<pcbnew.STRING_FORMATTER; proxy of <Swig Object of type 'STRING_FORMATTER *' at 0x{id(self):x}> >"
 
 
-_TEMP_COUNTER = itertools.count()
+class _PendingFile:
+    def __init__(self, path):
+        self.path = os.path.join(os.getcwd(), path)
+        _files.allow(self.path)
+        try:
+            tempfile.TemporaryFile(dir=os.path.dirname(os.path.realpath(self.path))).close()
+        except OSError:
+            raise RuntimeError(f"Unable to open {path} for writing.") from None
+        self.parts = []
 
 
 class FILE_OUTPUTFORMATTER(OUTPUTFORMATTER):
@@ -130,30 +139,15 @@ class FILE_OUTPUTFORMATTER(OUTPUTFORMATTER):
         if isinstance(name, wxString):
             raise TypeError("in method 'new_FILE_OUTPUTFORMATTER', argument 1 of type 'wxString const &'")
         self._quote_char = '"'
-        self._path = name.decode("utf-8") if isinstance(name, bytes) else str(name)
-        self._temp = f"{self._path}.kicad-save-{os.getpid()}-{next(_TEMP_COUNTER)}"
-        try:
-            self._handle = open(self._temp, "w", encoding="utf-8", newline=None)
-        except OSError:
-            raise RuntimeError(f"Unable to open {self._path} for writing.") from None
-
-    def __del__(self):
-        handle = getattr(self, "_handle", None)
-        if handle is not None:
-            handle.close()
-            try:
-                os.remove(self._temp)
-            except OSError:
-                pass
+        self._pending = _PendingFile(name.decode("utf-8") if isinstance(name, bytes) else str(name))
 
     def _write(self, text):
-        self._handle.write(text)
+        self._pending.parts.append(text)
 
     def Finish(self):
-        if self._handle is not None:
-            self._handle.close()
-            self._handle = None
-            os.replace(self._temp, self._path)
+        if self._pending is not None:
+            _files.write(self._pending.path, "".join(self._pending.parts))
+            self._pending = None
         return True
 
     def __repr__(self):

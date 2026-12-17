@@ -31,7 +31,9 @@ fn grid_row(s: &State, i: usize) -> El {
         return crate::shell::chrome::group_label(c, label).key(format!("fields-group-header-{at}"));
     }
     let Some(r) = t.rows.get(at) else { return el() };
-    let cells = t.shown().into_iter().map(|(column_at, column)| cell(t, at, column_at, column, r.cells.get(column_at).map_or("", String::as_str), c));
+    let shown = t.shown();
+    let count = shown.len();
+    let cells = shown.into_iter().map(|(column_at, column)| cell(t, at, column_at, column, r.cells.get(column_at).map_or("", String::as_str), count, c));
     row().h(ROW_H).items_center().px(8.0).fill(crate::shell::chrome::stripe(s, at, rune::Color::TRANSPARENT)).border_sides([0.0, 0.0, 0.5, 0.0], c.rule).children(cells)
 }
 
@@ -44,11 +46,26 @@ fn width(column: &Column) -> Option<f32> {
     }
 }
 
-fn sized(e: El, column: &Column) -> El {
+const CROWDED: usize = 8;
+const FLOOR: f32 = 96.0;
+const CROWDED_FLOOR: f32 = 72.0;
+
+fn floor(shown: usize) -> f32 {
+    if shown > CROWDED { CROWDED_FLOOR } else { FLOOR }
+}
+
+fn min_total(t: &FieldsTable) -> f32 {
+    let shown = t.shown();
+    let floor = floor(shown.len());
+    shown.iter().map(|(_, column)| width(column).unwrap_or(floor)).sum::<f32>() + 16.0
+}
+
+fn sized(e: El, column: &Column, shown: usize) -> El {
+    let floor = floor(shown);
     match width(column) {
         Some(w) => e.w(w).shrink(),
-        None if column.name == "Footprint" => e.grow(2.0).min_w(96.0),
-        None => e.grow(1.0).min_w(96.0),
+        None if column.name == "Footprint" => e.grow(2.0).min_w(floor),
+        None => e.grow(1.0).min_w(floor),
     }
 }
 
@@ -79,19 +96,20 @@ fn cell_keys(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-fn cell(t: &FieldsTable, row_at: usize, column_at: usize, column: &Column, shown: &str, c: &Colors) -> El {
+fn cell(t: &FieldsTable, row_at: usize, column_at: usize, column: &Column, shown: &str, columns: usize, c: &Colors) -> El {
     let editing = t.cell == Some((row_at, column_at));
     let key = cell_key(row_at, column_at);
     if editing {
-        let input = text_input(&t.edit, ty::FIGURE).color(c.ink)
+        let invalid = t.invalid == Some((row_at, column_at));
+        let input = text_input(&t.edit, ty::FIGURE).color(if invalid { c.error } else { c.ink })
             .key(EDIT)
-            .label(column.label.clone())
+            .label(if invalid { format!("{}, invalid value", column.label) } else { column.label.clone() })
             .single_line()
             .px(space::ROW_PAD)
             .py(3.0)
             .radius(radius::TIP)
             .fill(c.well)
-            .border(1.0, c.accent)
+            .border(1.0, if invalid { c.error } else { c.accent })
             .caret(c.accent, c.accent_wash)
             .on_edit(|s: &mut State| &mut table(s).edit)
             .on_input_key(|s: &mut State, ev, tx| {
@@ -103,7 +121,11 @@ fn cell(t: &FieldsTable, row_at: usize, column_at: usize, column: &Column, shown
                 }
                 true
             });
-        return sized(input, column);
+        let input = match t.status.as_ref().filter(|status| invalid && status.error) {
+            Some(status) => input.description(status.text.clone()),
+            None => input,
+        };
+        return sized(input, column, columns);
     }
     let active = t.active == (row_at, column_at);
     let mixed = shown == "-- mixed values --";
@@ -121,14 +143,16 @@ fn cell(t: &FieldsTable, row_at: usize, column_at: usize, column: &Column, shown
     let face = if column.name == "Reference" || column.name.starts_with("${") && !column.attribute() { ty::FIGURE } else { ty::LABEL };
     let body = text(label.to_owned()).font(face).color(ink).truncate().help_when_truncated(label.to_owned());
     let flips = column.attribute();
-    sized(row().key(key).h(ROW_H - 2.0).px(space::ROW_PAD).items_center().radius(radius::TIP).child(body), column)
+    let body = if mixed { body.help("The symbols of this row differ here. Type a value to set all of them.") } else { body };
+    sized(row().key(key).h(ROW_H - 2.0).px(space::ROW_PAD).items_center().radius(radius::TIP).child(body), column, columns)
         .fill(if active { c.active } else { rune::Color::TRANSPARENT })
         .hover(c.hover).press(c.pressed)
         .cursor(if column.derived() { Cursor::Default } else { Cursor::Text })
         .motion(motion::FAST)
         .focusable(active)
+        .focus_ring(1.5, -1.5, c.accent)
         .role("button")
-        .label(format!("{}: {label}", column.label))
+        .label(if mixed { format!("{}: mixed values", column.label) } else { format!("{}: {label}", column.label) })
         .on_press_tx(move |s: &mut State, tx| {
             s.fields_table_commit(Step::Stay, tx);
             if flips || table(s).active == (row_at, column_at) {
@@ -148,13 +172,14 @@ fn grid_key(s: &State, i: usize) -> Cow<'_, str> {
 
 fn header(t: &FieldsTable, c: &Colors) -> El {
     let sorted = t.sorted_by();
+    let columns = t.shown().len();
     let heads = t.shown().into_iter().map(|(at, column)| {
         let arrow = sorted.filter(|(current, _)| *current == at).map(|(_, ascending)| {
             icon(if ascending { &icons::MOVE_UP } else { &icons::MOVE_DOWN }, 12.0).color(c.ink_muted)
         });
         let label = Cut::Tail.text(column.label.clone()).font(ty::LABEL_STRONG).color(c.ink);
         let head = row().key(format!("fields-head-{at}")).h(GRID_HEAD_H).px(space::ROW_PAD).gap(4.0).items_center().child(label).children(arrow);
-        let head = sized(head, column);
+        let head = sized(head, column, columns);
         if column.name == "${ITEM_NUMBER}" {
             return head;
         }
@@ -163,7 +188,7 @@ fn header(t: &FieldsTable, c: &Colors) -> El {
     row().h(GRID_HEAD_H).px(8.0).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.edge).children(heads)
 }
 
-fn grid(_s: &State, t: &FieldsTable, c: &Colors) -> El {
+fn grid(t: &FieldsTable, c: &Colors, room: f32) -> El {
     if t.rows.is_empty() {
         let filtered = !t.filter.text.trim().is_empty();
         let (title, hint) = if !filtered {
@@ -188,13 +213,19 @@ fn grid(_s: &State, t: &FieldsTable, c: &Colors) -> El {
         return col().grow(1.0).center().gap(4.0).child(text("No column is shown").font(ty::BODY_STRONG).color(c.ink)).child(text("Tick Show next to a field to see its column.").font(ty::LABEL).color(c.ink_muted));
     }
     let rows = col().key("fields-rows").growth(GrowthSpec::default()).virtual_rows(t.grouped_rows.len().max(t.rows.len()), ROW_H, grid_key, grid_row);
-    col().grow(1.0).min_h(0.0).child(header(t, c)).child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(rows))
+    let content = col().grow(1.0).min_h(0.0).child(header(t, c)).child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(rows));
+    let total = min_total(t);
+    if total > room {
+        return col().key("fields-scroll").scroll_x().scroll_edge_fade(24.0).w_full().grow(1.0).min_h(0.0).child(content.w(total));
+    }
+    content
 }
 
-fn toolbar(t: &FieldsTable, c: &Colors, layer: &mut Vec<El>) -> El {
+fn toolbar(t: &FieldsTable, c: &Colors, layer: &mut Vec<El>, compact: bool) -> El {
+    let filter_w = if compact { 196.0 } else { 260.0 };
     let k = &t.kit;
     let filter = TextInput::new(&t.filter)
-        .width(Some(260.0))
+        .width(Some(filter_w))
         .label("Filter")
         .placeholder("Filter by reference\u{2026}")
         .on_edit(|s: &mut State| &mut table(s).filter)
@@ -215,7 +246,7 @@ fn toolbar(t: &FieldsTable, c: &Colors, layer: &mut Vec<El>) -> El {
     let names: Vec<&str> = Scope::ALL.iter().map(|scope| scope.label()).collect();
     let scope = Select::new("fields-scope", &names)
         .appearance(SelectAppearance::Field)
-        .width(190.0)
+        .width(if compact { 168.0 } else { 190.0 })
         .current(Some(t.scope.label()))
         .label("Scope")
         .open(t.menu)
@@ -231,16 +262,35 @@ fn toolbar(t: &FieldsTable, c: &Colors, layer: &mut Vec<El>) -> El {
         })
         .build(k, layer);
     let group = Checkbox::new(t.grouping()).label("Group symbols").on_toggle(|s: &mut State| s.fields_table_group_symbols()).build(k).key("fields-group-symbols");
-    let filter = col().w(260.0).gap(crate::theme::step::HALF).child(filter).child(text("\u{2193} to edit first row").font(ty::MICRO).color(c.ink_muted));
-    row().h(TOOLBAR_H).px(16.0).gap(16.0).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.rule).child(filter).child(scope).child(group)
+    let filter = col().w(filter_w).gap(crate::theme::step::HALF).child(filter).child(text("\u{2193} to edit first row").font(ty::MICRO).color(c.ink_muted));
+    row().h(TOOLBAR_H).px(16.0).gap(if compact { 8.0 } else { 16.0 }).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.rule).child(filter).child(scope).child(group)
 }
 
 pub fn view(s: &State, t: &FieldsTable, window: [f32; 2]) -> El {
     let c = &s.theme.c;
     let mut layer = Vec::new();
+    let width = dialog_shell::Width::Wide { ideal: WIDTH, max: WIDTH * 1.4 };
+    let (dialog, height) = dialog_shell::fit(window, &width, space::HEADER_H, space::DIALOG_FOOTER_H);
+    let room = dialog - SIDE_W;
+    let compact = room < 660.0;
+    let short = height < 568.0;
     let (side, body) = match t.tab {
-        Tab::Edit => (controls(t, c), col().grow(1.0).min_w(0.0).min_h(0.0).h_full().child(toolbar(t, c, &mut layer)).child(variants::strip(t, c, &mut layer)).child(grid(s, t, c))),
+        Tab::Edit => {
+            let tools = col().child(toolbar(t, c, &mut layer, compact)).child(variants::strip(t, c, &mut layer, compact));
+            let tools = if room < 560.0 {
+                col().w_full().scroll_x().scroll_edge_fade(24.0).child(tools.w(560.0))
+            } else {
+                tools
+            };
+            let body = col().grow(1.0).min_w(0.0).min_h(0.0).h_full().child(tools).child(grid(t, c, room));
+            (controls(t, c, short), body)
+        }
         Tab::Export => (export_view::side(t, c), export_view::body(t, c).h_full()),
+    };
+    let side = if short {
+        crate::shell::chrome::scrolled(col().key("fields-options-scroll").min_h(0.0)).child(side)
+    } else {
+        side
     };
     let content = col()
         .w_full()
@@ -255,7 +305,7 @@ pub fn view(s: &State, t: &FieldsTable, window: [f32; 2]) -> El {
         role: "dialog",
         title: TITLE.to_owned(),
         subject: None,
-        width: dialog_shell::Width::Wide { ideal: WIDTH, max: WIDTH * 1.4 },
+        width,
         height_hint: Some(HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H),
         top: None,
         click_outside: false,

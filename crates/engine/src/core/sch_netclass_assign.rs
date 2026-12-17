@@ -31,9 +31,9 @@ pub(super) const NETCLASS_ASSIGNMENT: QueryDef = QueryDef {
                   the nets that a netclass may be assigned to (candidates), and those that match the pattern (the given \
                   pattern, else the proposed one). The command netclass.assign makes the assignment.",
     args: &[
-        ArgDef::new("ids", ArgKind::Ids, "The selection of one sheet."),
-        ArgDef::new("page", ArgKind::Text, "The page number of the sheet, for a file that several sheets use."),
-        ArgDef::new("pattern", ArgKind::Text, "The pattern to match against the nets; the proposed pattern when absent."),
+        ArgDef::new("ids", ArgKind::Ids, "Uuids of wires, buses, labels, junctions, symbol pins and sheet pins of one sheet. Omitted: no proposed pattern; the netclasses and candidate nets are still returned."),
+        ArgDef::new("page", ArgKind::Text, "Page number or sheet path (/uuid/uuid) of the sheet, when several sheets use the document's file. Omitted: the first sheet path."),
+        ArgDef::new("pattern", ArgKind::Text, "Pattern to match against the net names, e.g. \"/DATA*\". Omitted: the proposed pattern of ids."),
     ],
     run: netclass_assignment,
 };

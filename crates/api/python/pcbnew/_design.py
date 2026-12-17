@@ -4,6 +4,7 @@ import re
 
 from ._design_extra import BDS_EXTRA
 from ._geometry import VECTOR2I
+from ._swig import _swig_int
 
 FILE_KEYS = {
     "m_SolderMaskExpansion": "pad_to_mask_clearance",
@@ -464,7 +465,7 @@ class BOARD_DESIGN_SETTINGS(BDS_EXTRA):
         from ._layer_ids import IsCopperLayer
         from ._constants import B_CrtYd, B_Fab, B_SilkS, Edge_Cuts, F_CrtYd, F_Fab, F_SilkS
 
-        layer = int(layer)
+        layer = _swig_int(layer, "BOARD_DESIGN_SETTINGS_GetLayerClass", 2, "PCB_LAYER_ID")
         if layer in (F_SilkS, B_SilkS):
             return 0
         if IsCopperLayer(layer):

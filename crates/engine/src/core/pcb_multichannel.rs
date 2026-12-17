@@ -34,10 +34,10 @@ pub(super) const MULTICHANNEL_AREAS: QueryDef = QueryDef {
                   areas match by their connections, error is the first reason when not, and reasons lists all of them. Nothing \
                   on the board changes.",
     args: &[
-        ArgDef::new("reference", ArgKind::Id, "The reference rule area: the uuid of its zone."),
-        ArgDef::new("source", ArgKind::Id, "Preview moving this footprint from its current position. Requires reference, anchor and after."),
-        ArgDef::new("anchor", ArgKind::Id, "The fixed footprint UUID in the reference area for the move preview."),
-        ArgDef::new("after", ArgKind::Point, "Proposed source position [x, y] in nm. Each target reports a preview or a skip reason."),
+        ArgDef::new("reference", ArgKind::Id, "The reference rule area: the uuid of its zone. Omit to only list the areas."),
+        ArgDef::new("source", ArgKind::Id, "Preview moving this footprint of the reference area. Give with reference, anchor and after; omit all of source, anchor and after for no preview."),
+        ArgDef::new("anchor", ArgKind::Id, "The footprint uuid in the reference area that stays fixed in the preview; differs from source. Needed only for a preview; omit otherwise."),
+        ArgDef::new("after", ArgKind::Point, "Proposed position [x, y] in nanometres of the source footprint; each target reports a preview or a skip reason. Needed only for a preview; omit otherwise."),
     ],
     run: multichannel_areas,
 };
@@ -57,14 +57,14 @@ pub(super) const REPEAT_LAYOUT: CommandDef = CommandDef {
                   the reference, moved and turned. Not ported: tuning patterns (meanders) are not copied.",
     args: &[
         ArgDef::new("reference", ArgKind::Id, "The reference rule area: the uuid of its zone.").required(),
-        ArgDef::new("targets", ArgKind::Ids, "The target rule areas: the uuids of their zones. Without it, every area that matches the reference."),
+        ArgDef::new("targets", ArgKind::Ids, "The target rule areas: the uuids of their zones. Omit for every area that matches the reference."),
         ArgDef::new("copy_placement", ArgKind::Bool, "Copy the placement of the footprints.").default("true"),
         ArgDef::new("copy_routing", ArgKind::Bool, "Copy the routing.").default("true"),
         ArgDef::new("connected_routing_only", ArgKind::Bool, "Copy only the routing of the nets of the matched footprints.").default("false"),
         ArgDef::new("copy_other_items", ArgKind::Bool, "Copy zones and graphics inside the area.").default("true"),
         ArgDef::new("group_items", ArgKind::Bool, "Group the items of each target area.").default("false"),
         ArgDef::new("include_locked", ArgKind::Bool, "Also replace and copy locked items.").default("true"),
-        ArgDef::new("anchor", ArgKind::Text, "The reference designator of the reference footprint that anchors each copy."),
+        ArgDef::new("anchor", ArgKind::Text, "The reference designator, such as \"R1\", of the footprint in the reference area that sets the position and rotation of each copy. Omit (or empty) to shift each copy by the difference of the area centres, without rotation."),
     ],
     kicad_actions: &["pcbnew.Multichannel.repeatLayout"],
     run: repeat_layout,

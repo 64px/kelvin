@@ -33,8 +33,8 @@ pub(super) const DELETE: CommandDef = CommandDef {
                   the cutout is filled in and the zone unfilled instead. Delete Full Track is board.expand_connection \
                   followed by this command.",
     args: &[
-        ArgDef::new("ids", ArgKind::Ids, "The board items.").required(),
-        ArgDef::new("cursor", ArgKind::Point, "The cursor, [x, y] in nanometres; it matters for one zone only."),
+        ArgDef::new("ids", ArgKind::Ids, "The board items to delete, by id.").required(),
+        ArgDef::new("cursor", ArgKind::Point, "A point [x, y] in nanometres, used only when ids is one zone: inside one of its cutouts it fills that cutout and unfills the zone instead of deleting. Omit to delete the items."),
     ],
     kicad_actions: &["common.Interactive.delete", "pcbnew.InteractiveEdit.deleteFull", "pcbnew.Generator.genRemove"],
     run: delete,

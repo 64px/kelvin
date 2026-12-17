@@ -66,8 +66,17 @@ pub struct ChangedOnDisk(pub Vec<PathBuf>);
 
 impl fmt::Display for ChangedOnDisk {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let files: Vec<String> = self.0.iter().map(|file| file.display().to_string()).collect();
-        write!(f, "{} was written on disk after Kelvin read it, and a save would lose that", files.join(", "))
+        for (index, path) in self.0.iter().enumerate() {
+            if index != 0 {
+                f.write_str(". ")?;
+            }
+            match path.try_exists() {
+                Ok(false) => write!(f, "{} is missing from disk. Saving would recreate it", path.display())?,
+                Ok(true) => write!(f, "{} was written on disk after Kelvin read it. Saving would overwrite that change", path.display())?,
+                Err(error) => write!(f, "Cannot verify {} before saving. {error}", path.display())?,
+            }
+        }
+        Ok(())
     }
 }
 

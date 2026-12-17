@@ -106,7 +106,7 @@ pub(super) fn notice(s: &State) -> Option<El> {
                 .label(format!("Locate {name}. {cause}")).disabled(s.gerbers_loading()).on_press_tx(move |s: &mut State, tx| s.locate_gerber(index, tx)))
     });
     let list = scrolled(col().children(rows).max_h((height / 3.0).max(space::ROW_H)));
-    let top = crate::shell::frame::BELOW_STRIP - crate::shell::frame::BAR_H;
+    let top = crate::shell::frame::CANVAS_TOP - crate::shell::frame::BAR_H;
     Some(surface(c).key("gerber-reload-issues").pin(None, Some(top), Some(space::EDGE), None)
         .w((width - space::EDGE * 2.0).clamp(0.0, 360.0)).px(step::S3).pb(step::S2)
         .child(heading)

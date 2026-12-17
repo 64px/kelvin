@@ -12,6 +12,8 @@ use crate::bench_ax::board::{Part, Pcb, distance, parse_pcb, text_of};
 use crate::bench_ax::oracle::{self, Report};
 use crate::bench_ax::{Verdict, corpus};
 
+mod evidence;
+
 const LIBRARY_RULES: [&str; 5] = ["lib_footprint_issues", "lib_footprint_mismatch", "lib_symbol_issues", "lib_symbol_mismatch", "footprint_link_issues"];
 const DRC: [&str; 8] = ["pcb", "drc", "--format", "json", "--severity-all", "--all-track-errors", "--schematic-parity", "--refill-zones"];
 const ERC: [&str; 5] = ["sch", "erc", "--format", "json", "--severity-all"];
@@ -32,15 +34,7 @@ impl Kicad {
             fs::remove_dir_all(&scratch).map_err(|e| format!("clear {}: {e}", scratch.display()))?;
         }
         let config = scratch.join("kicad-config");
-        let tables = config.join("10.0");
-        fs::create_dir_all(&tables).map_err(|e| e.to_string())?;
-        let template = std::iter::once(crate::kicad_cli::stock().join("template"))
-            .chain(kelvin_engine::project::env_vars::stock_data_dir().map(|stock| stock.join("template")))
-            .find(|folder| folder.join("fp-lib-table").is_file())
-            .ok_or("no stock library tables beside kicad-cli")?;
-        for table in ["sym-lib-table", "fp-lib-table"] {
-            fs::copy(template.join(table), tables.join(table)).map_err(|e| format!("copy {table}: {e}"))?;
-        }
+        crate::kicad_cli::install_tables(&config)?;
         Ok(Kicad { scratch, config })
     }
 
@@ -118,6 +112,7 @@ struct Node {
 struct Netlist {
     components: Vec<Component>,
     nets: Vec<Vec<Node>>,
+    ground: BTreeSet<String>,
 }
 
 fn field(list: &List, name: &str) -> String {
@@ -135,7 +130,7 @@ fn netlist(text: &str) -> Result<Netlist, String> {
             Component { reference: field(comp, "ref"), source, value: field(comp, "value") }
         })
         .collect();
-    let nets = root
+    let nets: Vec<Vec<Node>> = root
         .child("nets")
         .into_iter()
         .flat_map(|list| list.children())
@@ -151,14 +146,25 @@ fn netlist(text: &str) -> Result<Netlist, String> {
                 .collect()
         })
         .collect();
-    Ok(Netlist { components, nets })
+    let ground = root
+        .child("nets")
+        .into_iter()
+        .flat_map(|list| list.children())
+        .zip(&nets)
+        .filter(|(_, nodes)| nodes.iter().any(|node| pin_matches(&Pin::Ground, node)))
+        .map(|(net, _)| field(net, "name"))
+        .collect();
+    Ok(Netlist { components, nets, ground })
 }
 
 impl Netlist {
     fn of(&self, rule: &PartRule) -> BTreeSet<&str> {
         self.components
             .iter()
-            .filter(|c| rule.any_of.iter().any(|pattern| glob(pattern, &c.source) || glob(pattern, &c.value)))
+            .filter(|c| rule.any_of.iter().any(|pattern| {
+                glob(pattern, &c.source) || glob(pattern, &c.value)
+                    || (rule.class == "mcu" && design::module_source(pattern) == Some(c.source.as_str()))
+            }))
             .filter(|c| rule.values.is_empty() || rule.values.iter().any(|pattern| glob(pattern, &c.value)))
             .map(|c| c.reference.as_str())
             .collect()
@@ -199,28 +205,12 @@ fn millimetres(value: &Value) -> f64 {
     value.as_str().and_then(|text| text.split_whitespace().next()).and_then(|word| word.parse().ok()).unwrap_or(0.0)
 }
 
-fn copper_layers(board: &Path) -> Result<u32, String> {
-    let text = fs::read_to_string(board).map_err(|e| format!("read {}: {e}", board.display()))?;
-    let root = sexpr::parse(&text).map_err(|e| e.to_string())?;
-    let layers = root.child("layers").into_iter().flat_map(|list| list.children()).filter(|layer| text_of(layer, 0).ends_with(".Cu")).count();
-    Ok(layers as u32)
+fn copper_layers(board: &List) -> u32 {
+    let layers = board.child("layers").into_iter().flat_map(|list| list.children()).filter(|layer| text_of(layer, 0).ends_with(".Cu")).count();
+    layers as u32
 }
 
-fn fab_verdict(work: &Path) -> Verdict {
-    let (mut gerbers, mut drills, mut tables) = (0, 0, 0);
-    for entry in fs::read_dir(work.join("fab")).into_iter().flatten().flatten() {
-        let extension = entry.path().extension().and_then(|ext| ext.to_str()).unwrap_or_default().to_ascii_lowercase();
-        match extension.as_str() {
-            "drl" | "xln" => drills += 1,
-            "csv" => tables += 1,
-            ext if ext.len() == 3 && ext.starts_with('g') => gerbers += 1,
-            _ => {}
-        }
-    }
-    Verdict::new("fab files", gerbers >= 4 && drills >= 1 && tables >= 2, format!("{gerbers} Gerbers, {drills} drill files, {tables} CSV files in fab/"))
-}
-
-fn design_checks(kicad: &Kicad, work: &Path, name: &str, wanted: &design::Wanted) -> Result<Vec<Verdict>, String> {
+fn design_checks(kicad: &Kicad, work: &Path, name: &str, wanted: &design::Wanted, pour: bool) -> Result<Vec<Verdict>, String> {
     let (board, schematic) = (format!("{name}.kicad_pcb"), format!("{name}.kicad_sch"));
     let netlist = netlist(&kicad.report(&NETLIST, work, &schematic, "netlist")?)?;
     let mut verdicts: Vec<Verdict> = wanted
@@ -238,7 +228,9 @@ fn design_checks(kicad: &Kicad, work: &Path, name: &str, wanted: &design::Wanted
     let fits = |w: f64, h: f64| w <= wanted.max_mm[0] + 0.1 && h <= wanted.max_mm[1] + 0.1;
     let outline = stats["board"]["has_outline"] == true;
     verdicts.push(Verdict::new("board size", outline && (fits(width, height) || fits(height, width)), format!("{width} x {height} mm, at most {} x {}", wanted.max_mm[0], wanted.max_mm[1])));
-    let layers = copper_layers(&work.join(&board))?;
+    let text = fs::read_to_string(work.join(&board)).map_err(|e| format!("read {board}: {e}"))?;
+    let root = sexpr::parse(&text).map_err(|e| format!("{board}: {e}"))?;
+    let layers = copper_layers(&root);
     verdicts.push(Verdict::new("layers", layers == wanted.layers, format!("{layers} of {}", wanted.layers)));
     let holes: u64 = stats["drill_holes"]
         .as_array()
@@ -248,7 +240,10 @@ fn design_checks(kicad: &Kicad, work: &Path, name: &str, wanted: &design::Wanted
         .map(|hole| hole["count"].as_u64().unwrap_or(0))
         .sum();
     verdicts.push(Verdict::new("mounting holes", holes >= u64::from(wanted.holes_min), format!("{holes} holes of 2 to 4.5 mm, at least {}", wanted.holes_min)));
-    verdicts.push(fab_verdict(work));
+    if pour {
+        verdicts.push(evidence::ground_zone_verdict(&root, &netlist.ground));
+    }
+    verdicts.push(evidence::fab_verdict(&work.join("fab"), &root, layers)?);
     Ok(verdicts)
 }
 
@@ -302,7 +297,7 @@ pub(super) fn review_checks(kicad: &Kicad, job: &Job, seed: &Path, work: &Path, 
         }
     };
     let board = format!("{}.kicad_pcb", job.name);
-    let originals = kicad.json(&DRC, &corpus_folder(job)?, &board, "natural")?;
+    let originals = kicad.json(&DRC, &review_original(kicad, job)?, &board, "natural")?;
     let natural: Vec<[f64; 2]> = ["violations", "unconnected_items"]
         .iter()
         .flat_map(|list| originals[list].as_array().into_iter().flatten())
@@ -381,10 +376,10 @@ pub fn grade(run_dir: &Path, job: &Job, stop: &str) -> Result<Value, String> {
     let (drc, erc) = design_rules(&kicad, &work, &job.name, "now")?;
     let (base_drc, base_erc) = match &job.expect {
         Expect::Route(_) | Expect::Change(_) | Expect::Setup(_) | Expect::Fabcheck(_) => design_rules(&kicad, &seed, &job.name, "base")?,
-        Expect::Review(_) => design_rules(&kicad, &corpus_folder(job)?, &job.name, "base")?,
+        Expect::Review(_) => design_rules(&kicad, &review_original(&kicad, job)?, &job.name, "base")?,
         Expect::App(wanted) => match &wanted.kind {
             app::Kind::Change(_) => design_rules(&kicad, &seed, &job.name, "base")?,
-            app::Kind::Review(_) => design_rules(&kicad, &corpus_folder(job)?, &job.name, "base")?,
+            app::Kind::Review(_) => design_rules(&kicad, &review_original(&kicad, job)?, &job.name, "base")?,
         },
         _ => (Tally::default(), Tally::default()),
     };
@@ -392,7 +387,10 @@ pub fn grade(run_dir: &Path, job: &Job, stop: &str) -> Result<Value, String> {
         (vec![Verdict::new("files", false, format!("missing {}", missing.join(", ")))], Value::Null)
     } else {
         match &job.expect {
-            Expect::Design(wanted) => (design_checks(&kicad, &work, &job.name, wanted)?, Value::Null),
+            Expect::Design(wanted) => {
+                let pour = job.variant != Variant::Frozen && evidence::asks_for_ground_zone(&job.prompt);
+                (design_checks(&kicad, &work, &job.name, wanted, pour)?, Value::Null)
+            }
             Expect::Route(wanted) => route_checks(&seed, &work, &job.name, wanted)?,
             Expect::Review(wanted) => review_checks(&kicad, job, &seed, &work, wanted)?,
             Expect::Change(wanted) => (change_checks(&kicad, &work, &job.name, wanted)?, Value::Null),
@@ -424,7 +422,16 @@ pub fn grade(run_dir: &Path, job: &Job, stop: &str) -> Result<Value, String> {
     }))
 }
 
-fn corpus_folder(job: &Job) -> Result<PathBuf, String> {
+fn review_original(kicad: &Kicad, job: &Job) -> Result<PathBuf, String> {
+    if job.variant == Variant::Sealed
+        && job.family == super::spec::Family::Review
+        && let Some(original) = kicad.scratch.parent().map(|dir| dir.join("baseline")).filter(|path| path.is_dir())
+    {
+        if !original.join(format!("{}.kicad_pcb", job.name)).is_file() {
+            return Err("the sealed review baseline is missing its original board".into());
+        }
+        return Ok(original);
+    }
     review::folder_of(&job.name).map(|folder| corpus().join(folder)).ok_or_else(|| format!("{} is not a board of the review pool", job.name))
 }
 
@@ -433,6 +440,16 @@ mod tests {
     use super::*;
     use crate::bench_agent::spec::{Family, Seeding, fill};
     use std::collections::BTreeSet;
+
+    #[test]
+    fn a_module_display_name_matches_its_stock_source_but_not_a_different_model() {
+        let netlist = netlist(r#"(export (components
+            (comp (ref "A1") (value "Arduino_Nano_v3.x") (libsource (lib MCU_Module) (part Arduino_Nano_v3.x)))
+            (comp (ref "A2") (value "Arduino_Nano_Every") (libsource (lib MCU_Module) (part Arduino_Nano_Every)))
+            (comp (ref "A3") (value "Nano") (libsource (lib MCU_Module) (part Arduino_Nano_v3.x_extra)))))"#).unwrap();
+        let rule = PartRule { class: "mcu".to_string(), min: 1, any_of: vec!["*Arduino Nano*".into()], values: Vec::new() };
+        assert_eq!(netlist.of(&rule), BTreeSet::from(["A1"]));
+    }
 
     #[test]
     #[ignore = "release: needs kicad-cli: set KICAD_CLI to a real install"]

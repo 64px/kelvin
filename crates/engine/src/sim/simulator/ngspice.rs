@@ -132,6 +132,8 @@ const LIBRARY_NAMES: &[&str] = &["libngspice.so", "libngspice.so.0"];
 
 const CODE_MODEL_FOLDERS: &[&str] = &["../eeschema/ngspice", "../lib/ngspice", "../../lib/ngspice", "lib/ngspice", "ngspice"];
 const SPICEINIT_FOLDERS: &[&str] = &[".", "../share/kicad", "../share", "../../share/kicad", "../../share"];
+// Forced by ngspice: `ngSpice_Init` runs these from the current folder, and `ngSpice_nospiceinit` or `ngSpice_nospinit` before it crashes the library.
+const WORKING_FOLDER_INIT_FILES: &[&str] = &[".spiceinit", "spice.rc", "spinit", "../share/ngspice/scripts/spinit"];
 
 type SendChar = extern "C" fn(*mut c_char, c_int, *mut c_void) -> c_int;
 type ControlledExit = extern "C" fn(c_int, bool, bool, c_int, *mut c_void) -> c_int;
@@ -223,7 +225,7 @@ fn candidate_folders(directory: Option<PathBuf>, path: Option<OsString>) -> Vec<
     #[cfg(target_os = "linux")]
     folders.extend(["/usr/lib", "/usr/lib/x86_64-linux-gnu", "/usr/local/lib"].map(PathBuf::from));
     if let Some(path) = path {
-        folders.extend(std::env::split_paths(&path));
+        folders.extend(std::env::split_paths(&path).filter(|dir| dir.is_absolute()));
     }
     folders
 }
@@ -254,6 +256,15 @@ fn open_library(path: &Path) -> Result<libloading::Library, SimError> {
     #[cfg(not(windows))]
     let library = unsafe { libloading::Library::new(path) };
     library.map_err(|_| SimError(LOAD_FAILED.to_string()))
+}
+
+fn refuse_working_folder_init(folder: &Path, homes: &[OsString]) -> Result<(), SimError> {
+    let Some(name) = WORKING_FOLDER_INIT_FILES.iter().find(|name| folder.join(name).exists()) else { return Ok(()) };
+    let here = std::fs::canonicalize(folder).ok();
+    if here.is_some() && homes.iter().any(|home| std::fs::canonicalize(home).ok() == here) {
+        return Ok(());
+    }
+    Err(SimError(format!("The simulator was not started: ngspice would run '{name}' from the current folder. Remove or rename that file, or start Kelvin from another folder.")))
 }
 
 fn run_text(loaded: &Loaded, command: &str) -> bool {
@@ -293,6 +304,8 @@ fn unload(loaded: Option<Loaded>) {
 }
 
 fn load(path: &Path) -> Result<Loaded, SimError> {
+    let homes: Vec<OsString> = ["HOME", "USERPROFILE"].into_iter().filter_map(std::env::var_os).collect();
+    refuse_working_folder_init(Path::new("."), &homes)?;
     let library = open_library(path)?;
     macro_rules! symbol {
         ($name:literal) => {
@@ -603,6 +616,37 @@ mod discovery_tests {
         }, MAC_NAMES);
         std::fs::remove_dir_all(root).unwrap();
         assert_eq!(found.unwrap().library, expected);
+    }
+
+    #[test]
+    fn contract_an_init_file_in_the_working_folder_stops_the_simulator_unless_the_folder_is_home() {
+        let root = std::env::temp_dir().join(crate::kiid::Kiid::random().to_string());
+        let folder = root.join("project");
+        std::fs::create_dir_all(&folder).unwrap();
+        let clean = refuse_working_folder_init(&folder, &[]);
+        let mut refused = Vec::new();
+        for name in [".spiceinit", "spice.rc", "spinit", "../share/ngspice/scripts/spinit"] {
+            let file = folder.join(name);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(&file, "echo kelvin_marker\n").unwrap();
+            refused.push((name, refuse_working_folder_init(&folder, &[root.clone().into_os_string()])));
+            std::fs::remove_file(file).unwrap();
+        }
+        std::fs::write(folder.join(".spiceinit"), "echo kelvin_marker\n").unwrap();
+        let at_home = refuse_working_folder_init(&folder, &[folder.clone().into_os_string()]);
+        std::fs::remove_dir_all(root).unwrap();
+        assert_eq!(clean, Ok(()));
+        assert_eq!(at_home, Ok(()));
+        for (name, result) in refused {
+            let error = result.expect_err(name).0;
+            assert!(error.contains(&format!("'{name}'")), "{error}");
+        }
+    }
+
+    #[test]
+    fn contract_a_relative_path_entry_loads_no_library_from_the_working_folder() {
+        let folders = candidate_folders(None, Some(std::env::join_paths(["", ".", "kelvin-relative"]).unwrap()));
+        assert!(!folders.iter().any(|dir| dir.as_os_str().is_empty() || dir == Path::new(".") || dir == Path::new("kelvin-relative")), "{folders:?}");
     }
 
     #[test]

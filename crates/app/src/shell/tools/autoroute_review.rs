@@ -177,6 +177,9 @@ fn route_row_el(s: &State, review: &AutorouteReview, route: &RouteRow) -> El {
         .cursor(Cursor::Pointer)
         .hover(c.hover)
         .press(c.pressed)
+        .role("checkbox")
+        .checked(ticked)
+        .label(display_net(&route.label))
         .on_press(move |s: &mut State| toggle_row(s, names.clone()))
         .on_hover_change(move |s: &mut State, inside, _tx| set_hover(s, inside.then(|| label.clone())))
         .child(mark)
@@ -588,6 +591,7 @@ pub(super) fn piece(label: String, changes: &[BoardChange]) -> Piece {
     });
     Piece {
         label,
+        layer: String::new(),
         footprint: false,
         anchor,
         frame,

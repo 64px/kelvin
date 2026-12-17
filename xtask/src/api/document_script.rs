@@ -7,6 +7,7 @@ use kelvin_api::kiapi::common::types as ct;
 use kelvin_api::kiapi::common::{ApiResponse, ApiStatusCode};
 use kelvin_api::server::ApiServer;
 use kelvin_engine::core::Engine;
+use kelvin_engine::geom::V2;
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::pcb::{parse_board, write_board};
 use prost::Message;
@@ -193,5 +194,17 @@ pub fn run(tally: &mut Tally, name: &str, copy: &Path, scratch: &Path) {
             tally.response(name, "RefillZones", &response, &ok(&token, &()));
         }
     }
+
+    let save = |document: &ct::DocumentSpecifier| request(&token, &cmd::SaveDocument { document: Some(document.clone()) });
+    tally.response(name, "SaveDocument (other board)", &api.handle(1, &save(&other)), &error(&token, ApiStatusCode::AsBadRequest, missing));
+    let moved = bc::SetBoardOrigin {
+        board: Some(document.clone()),
+        r#type: bc::BoardOriginType::BotGrid as i32,
+        origin: Some(ct::Vector2 { x_nm: 9_000_000, y_nm: 10_000_000 }),
+    };
+    tally.response(name, "SetBoardOrigin (before save)", &api.handle(1, &request(&token, &moved)), &ok(&token, &()));
+    tally.response(name, "SaveDocument", &api.handle(1, &save(&document)), &ok(&token, &()));
+    let stored = fs::read_to_string(&board_file).ok().and_then(|text| parse_board(&text).ok()).map(|board| board.design.grid_origin);
+    tally.check(name, "SaveDocument (the board file holds the change)", stored == Some(V2::new(9_000_000, 10_000_000)), || format!("the file holds {stored:?}"));
     let _ = fs::remove_dir_all(scratch);
 }

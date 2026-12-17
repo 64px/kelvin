@@ -1,5 +1,6 @@
 from . import _constants as C
-from ._geometry import BOX2I, EDA_ANGLE, VECTOR2I
+from ._geometry import BOX2I, EDA_ANGLE, VECTOR2I, KiROUND
+from ._transform import rotate_point
 
 KICAD_FONT_NAME = "KiCad Font"
 LOD_SHOW = 0.0
@@ -244,7 +245,6 @@ class EDA_TEXT_SET:
     def Format(self, aFormatter, aControlBits):
         from ._color import COLOR4D
         from ._formatter import OUTPUTFORMATTER
-        from ._geometry import KiROUND
         from ._plot import format_double_2_str
         from ._units import FormatInternalUnits, pcbIUScale
 
@@ -294,24 +294,58 @@ class EDA_TEXT_SET:
         return self._text_box(aLine)
 
     def _text_box(self, line=-1):
-        if not self.GetDrawRotation().IsZero():
-            raise NotImplementedError(f"{self._class_name}.GetTextBox for rotated text")
-        if line == -1 or not hasattr(self, "_item_query"):
-            return self.GetBoundingBox()
-        x, y, width, height = self._item_query("item.text_line_box", "GetTextBox", line=int(line))["box"]
+        line = int(line)
+        if self._class_name == "PCB_FIELD" and line == -1:
+            return self._field_text_box()
+        if self._class_name != "PCB_TEXT":
+            if not self.GetDrawRotation().IsZero():
+                raise NotImplementedError(f"{self._class_name}.GetTextBox for rotated text")
+            if line == -1 or not hasattr(self, "_item_query"):
+                return self.GetBoundingBox()
+        x, y, width, height = self._item_query("item.text_line_box", "GetTextBox", line=line)["box"]
         return BOX2I(VECTOR2I(x, y), VECTOR2I(width, height))
 
+    def _field_text_box(self):
+        from kipy.proto.common.commands import base_commands_pb2
+        from kipy.proto.common.types import base_types_pb2
+
+        from ._textvars import _restore, unescape_string
+
+        board = self._query_board()
+        if board is None or board._session is None:
+            raise NotImplementedError("PCB_FIELD.GetTextBox needs a field of a board")
+        footprint, name = self.GetParentFootprint(), self.GetName()
+        variant = footprint.GetVariant(board.GetCurrentVariant()) if footprint is not None else None
+        text = variant.GetFieldValue(name) if variant is not None and variant.HasFieldValue(name) else self.GetText()
+        if "${" in text or "@{" in text or _restore(unescape_string(text)) != text:
+            raise NotImplementedError("PCB_FIELD.GetTextBox for text variables or escape sequences")
+        command = base_commands_pb2.GetTextExtents()
+        command.text.CopyFrom(self._text_message())
+        command.text.text = text
+        command.text.attributes.angle.value_degrees = 0.0
+        box = board._session.send(command, base_types_pb2.Box2)
+        return BOX2I(VECTOR2I(box.position.x_nm, box.position.y_nm), VECTOR2I(box.size.x_nm, box.size.y_nm))
+
     def TextHitTest(self, aPoint, *arguments):
+        textbox = self._class_name == "PCB_TEXTBOX"
         if isinstance(aPoint, BOX2I):
-            contains, accuracy = (bool(arguments[0]), int(arguments[1])) if len(arguments) >= 2 else (False, 0)
+            contains = bool(arguments[0]) if arguments else False
+            accuracy = int(arguments[1]) if len(arguments) > 1 else 0
+            target = self._text_box() if textbox else self.GetBoundingBox()
             box = BOX2I(VECTOR2I(aPoint.GetX() - accuracy, aPoint.GetY() - accuracy), VECTOR2I(aPoint.GetWidth() + 2 * accuracy, aPoint.GetHeight() + 2 * accuracy))
-            return box.Contains(self.GetBoundingBox()) if contains else box.Intersects(self.GetBoundingBox())
+            return box.Contains(target) if contains else box.Intersects(target)
         if not isinstance(aPoint, VECTOR2I):
             raise _wrong("TextHitTest", 2, "VECTOR2I const &", "PCB_TEXT")
         accuracy = int(arguments[0]) if arguments else 0
-        box = self.GetBoundingBox()
-        inflated = BOX2I(VECTOR2I(box.GetX() - accuracy, box.GetY() - accuracy), VECTOR2I(box.GetWidth() + 2 * accuracy, box.GetHeight() + 2 * accuracy))
-        return inflated.Contains(aPoint)
+        rotation = self.GetDrawRotation()
+        knockout = not textbox and self.__dict__.get("_knockout", getattr(self._proto, "knockout", False))
+        if knockout:
+            accuracy += max(KiROUND(self.GetEffectiveTextPenWidth() / 2.0), KiROUND(self.GetTextSize().y / 9.0))
+        box = self._text_box() if knockout or not rotation.IsZero() else self.GetBoundingBox()
+        if not rotation.IsZero():
+            origin = self.GetTextPos()
+            aPoint = VECTOR2I(*rotate_point(aPoint.x, aPoint.y, origin.x, origin.y, -rotation.AsDegrees()))
+        return box.GetInflated(accuracy).Contains(aPoint)
 
     def TransformTextToPolySet(self, aBuffer, aClearance, aError, aErrorLoc):
         from ._shape import SHAPE_POLY_SET

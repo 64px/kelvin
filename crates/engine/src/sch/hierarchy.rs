@@ -2,7 +2,7 @@
 // eeschema/sch_sheet_path.cpp (BuildSheetList, TestForRecursion, SortByPageNumbers, ComparePageNum, GetOrdinalPath).
 
 use std::cmp::Ordering;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::path::{Component, Path, PathBuf};
 
@@ -160,6 +160,10 @@ pub fn load_top_level_sheets(files: &[(PathBuf, Kiid)], project_name: &str) -> R
 }
 
 fn load_top_level_sheets_with(files: &[(PathBuf, Kiid)], project_name: &str, prefetch: bool) -> Result<Schematic, LoadError> {
+    load_sheets(files, project_name, prefetch, &BTreeMap::new())
+}
+
+pub(crate) fn load_sheets(files: &[(PathBuf, Kiid)], project_name: &str, prefetch: bool, draft: &BTreeMap<PathBuf, Vec<u8>>) -> Result<Schematic, LoadError> {
     let mut schematic = Schematic {
         screens: Vec::new(),
         top_levels: Vec::new(),
@@ -179,13 +183,18 @@ fn load_top_level_sheets_with(files: &[(PathBuf, Kiid)], project_name: &str, pre
             None => {
                 let legacy = is_legacy_file(&file);
                 let reader = if legacy { Reader::Legacy { root_uuid: None } } else { Reader::SExpr { root: true } };
-                let mut screen = read_screen(&file, reader)?;
+                let mut screen = read_screen(&file, reader, draft.get(&file))?;
                 schematic.errors.extend(screen.load_error.as_ref().map(|failure| failure.error.clone()));
                 move_to_schematic(&mut schematic, &mut screen);
                 fixup_embedded_data(&mut screen, &schematic.embedded_files);
                 let legacy_root = legacy.then_some(screen.uuid);
                 let index = push_screen(&mut schematic, file, screen);
-                let mut prefetched = if prefetch { prefetch_descendants(&schematic, index, legacy_root) } else { Prefetched::new() };
+                let mut prefetched = if prefetch {
+                    prefetch_descendants(&schematic, index, legacy_root)
+                } else {
+                    draft.iter().filter(|(path, _)| path.extension().is_some_and(|e| e == "kicad_sch") && **path != schematic.screens[index].file)
+                        .map(|(path, bytes)| (path.clone(), read_screen(path, Reader::SExpr { root: false }, Some(bytes)))).collect()
+                };
                 load_children_with(&mut schematic, index, &mut vec![index], legacy_root, &mut prefetched);
                 index
             }
@@ -269,7 +278,7 @@ fn load_children_with(schematic: &mut Schematic, parent: usize, ancestors: &mut 
             Some(root_uuid) => Reader::Legacy { root_uuid: Some(root_uuid) },
             None => Reader::SExpr { root: false },
         };
-        let read = prefetched.remove(&file).unwrap_or_else(|| read_screen(&file, reader));
+        let read = prefetched.remove(&file).unwrap_or_else(|| read_screen(&file, reader, None));
         let screen = match read {
             Ok(mut screen) => {
                 schematic.errors.extend(screen.load_error.as_ref().map(|failure| failure.error.clone()));
@@ -304,7 +313,7 @@ fn prefetch_descendants(schematic: &Schematic, parent: usize, legacy_root: Optio
     while !level.is_empty() {
         level.retain(|file| seen.insert(file.clone()));
         let read: Vec<(PathBuf, Result<Screen, LoadError>)> =
-            level.into_par_iter().map(|file| (file.clone(), read_screen(&file, Reader::SExpr { root: false }))).collect();
+            level.into_par_iter().map(|file| (file.clone(), read_screen(&file, Reader::SExpr { root: false }, None))).collect();
         level = read.iter().filter_map(|(file, screen)| screen.as_ref().ok().map(|screen| sheet_files(screen, file, None))).flatten().collect();
         prefetched.extend(read);
     }
@@ -325,23 +334,27 @@ enum Reader {
     Legacy { root_uuid: Option<Kiid> },
 }
 
-fn read_screen(file: &Path, reader: Reader) -> Result<Screen, LoadError> {
+fn read_screen(file: &Path, reader: Reader, draft: Option<&Vec<u8>>) -> Result<Screen, LoadError> {
     let io = |error| LoadError::Io { file: file.to_path_buf(), error };
     let parse = |error| LoadError::Parse { file: file.to_path_buf(), error };
     let partial = |mut screen: Screen, error: SchError| {
         screen.load_error = Some(LoadFailure { file: file.to_path_buf(), error: parse(error).to_string() });
         screen
     };
+    let text = || match draft {
+        Some(bytes) => String::from_utf8(bytes.clone()).map_err(|e| io(std::io::Error::new(std::io::ErrorKind::InvalidData, e))),
+        None => std::fs::read_to_string(file).map_err(io),
+    };
     match reader {
         Reader::SExpr { root: true } => {
-            let (screen, error) = parse_root_sheet(&std::fs::read_to_string(file).map_err(io)?).map_err(parse)?;
+            let (screen, error) = parse_root_sheet(&text()?).map_err(parse)?;
             Ok(match error {
                 Some(error) => partial(screen, error),
                 None => screen,
             })
         }
         Reader::SExpr { root: false } => {
-            let (screen, error) = parse_sub_sheet(&std::fs::read_to_string(file).map_err(io)?);
+            let (screen, error) = parse_sub_sheet(&text()?);
             Ok(match error {
                 Some(error) => partial(screen, error),
                 None => screen,

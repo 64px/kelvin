@@ -476,7 +476,7 @@ pub fn pair_dimensions_scene(s: &mut State) {
 }
 
 pub(super) fn route_fixture(s: &mut State, voltage: bool) {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let root = std::path::Path::new(if cfg!(debug_assertions) { env!("CARGO_MANIFEST_DIR") } else { "crates/app" });
     let project = root.join(if voltage {
         "../../xtask/fixtures/router/synth_hv_creepage.kicad_pro"
     } else {

@@ -37,11 +37,11 @@ pub(super) const SEARCH: QueryDef = QueryDef {
                   description, keywords and the texts of its library symbol. A row has the id of the item, the sheet path \
                   and its cells, written in the units (mm, mil or in).",
     args: &[
-        ArgDef::new("tab", ArgKind::Text, "The tab of the pane.").values(&["symbols", "power", "text", "labels", "groups"]).default("\"symbols\""),
-        ArgDef::new("query", ArgKind::Text, "The text to search."),
+        ArgDef::new("tab", ArgKind::Text, "Which result list: symbols, power symbols, texts, labels or groups.").values(&["symbols", "power", "text", "labels", "groups"]).default("\"symbols\""),
+        ArgDef::new("query", ArgKind::Text, "Substring, * and ? pattern, /regular expression/ or relation such as w>1mm, ignoring case. Omitted or empty: every item."),
         ArgDef::new("units", ArgKind::Text, "The units of the coordinates.").values(&["mm", "mil", "in"]).default("\"mm\""),
-        ArgDef::new("search_hidden_fields", ArgKind::Bool, "Also search the hidden fields of the symbols."),
-        ArgDef::new("search_metadata", ArgKind::Bool, "Also search the library link, the description, the keywords and the texts of the library symbol."),
+        ArgDef::new("search_hidden_fields", ArgKind::Bool, "Also match text in hidden symbol fields. Omitted: false."),
+        ArgDef::new("search_metadata", ArgKind::Bool, "Also search the library link, description, keywords and library symbol texts. Omitted: false."),
     ],
     run: search,
 };

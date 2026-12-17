@@ -28,12 +28,12 @@ pub(super) const ITEM_ALIGN: CommandDef = CommandDef {
     args: &[
         ArgDef::new("ids", ArgKind::Ids, "The items to align, all on one sheet.").required(),
         ArgDef::new("edge", ArgKind::Text, "The edge or centre to align.").values(EDGES).required(),
-        ArgDef::new("target", ArgKind::Id, "The item that keeps its place, as the item under KiCad's cursor."),
-        ArgDef::new("grid_current", ArgKind::Length, "The size of the current grid in nanometres; by default 50 mils."),
-        ArgDef::new("grid_connectable", ArgKind::Length, "The size of the grid of connectable items in nanometres; by default 50 mils."),
-        ArgDef::new("grid_wires", ArgKind::Length, "The size of the grid of wires in nanometres; by default 50 mils."),
-        ArgDef::new("grid_text", ArgKind::Length, "The size of the grid of text in nanometres; by default 10 mils."),
-        ArgDef::new("grid_graphics", ArgKind::Length, "The size of the grid of graphics in nanometres; by default the current grid."),
+        ArgDef::new("target", ArgKind::Id, "Uuid, one of ids, of the item that stays put. Omitted: the leftmost, rightmost, topmost or bottommost item by `edge`; for a centre edge, the item with the smallest centre."),
+        ArgDef::new("grid_current", ArgKind::Length, "Size in nanometres of the current grid. Accepted as grid.snap takes it; item.align does not read it. Omitted: no effect."),
+        ArgDef::new("grid_connectable", ArgKind::Length, "Grid of connectable items in nanometres, rounded to 100 nm: the only grid item.align snaps to. Omitted: 1270000 (50 mils)."),
+        ArgDef::new("grid_wires", ArgKind::Length, "Size in nanometres of the wire grid. Accepted as grid.snap takes it; item.align does not read it. Omitted: no effect."),
+        ArgDef::new("grid_text", ArgKind::Length, "Size in nanometres of the text grid. Accepted as grid.snap takes it; item.align does not read it. Omitted: no effect."),
+        ArgDef::new("grid_graphics", ArgKind::Length, "Size in nanometres of the graphics grid. Accepted as grid.snap takes it; item.align does not read it. Omitted: no effect."),
     ],
     kicad_actions: &[
         "eeschema.Align.alignLeft",

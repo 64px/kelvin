@@ -30,7 +30,7 @@ pub(super) const SYMBOL_FIELD_ADD: CommandDef = CommandDef {
                   (Label Properties).",
     args: &[
         ArgDef::new("id", ArgKind::Id, "The symbol, sheet or label.").required(),
-        ArgDef::new("name", ArgKind::Text, "The field name; the default name of the dialog when absent."),
+        ArgDef::new("name", ArgKind::Text, "Name for this new user field, e.g. \"MPN\"; a name already present is refused. Omitted: an automatic name (Field<n> on a symbol or sheet; Net Class or Field on a label)."),
     ],
     kicad_actions: &[],
     run: symbol_field_add,

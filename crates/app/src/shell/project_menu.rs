@@ -56,6 +56,13 @@ pub fn rows(s: &State) -> Vec<Row> {
     rows.push(command(s, "Open Project...", Action::OpenProject));
     rows.push(command(s, "New Project...", Action::NewProject));
     rows.push(Row::Separator);
+    let mut editors = super::hud::editor_rows(s);
+    editors.push(command(s, "Drawing sheet editor", Action::EditDrawingSheet));
+    rows.push(Row::Submenu { title: "Editors", rows: editors });
+    rows.push(Row::Separator);
+    if super::history::available(s) {
+        rows.push(Row::Item { label: "Edit history".into(), keys: Vec::new(), pick: Pick::EditHistory, disabled: None, checked: None });
+    }
     if let Some(branch) = crate::vcs::branch(s) {
         rows.push(Row::Item { label: format!("Branch: {branch}"), keys: Vec::new(), pick: Pick::Branch, disabled: None, checked: None });
     }

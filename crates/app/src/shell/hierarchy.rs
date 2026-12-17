@@ -95,6 +95,8 @@ fn sheet_row(entries: &[SheetEntry], index: usize, current: bool, collapsed: &Ha
         .motion(motion::FAST)
         .cursor(Cursor::Pointer)
         .press(c.pressed)
+        .role("button")
+        .label(format!("Open sheet {}", entry.name))
         .help(entry.path.clone())
         .on_press(move |s: &mut State| s.go_to_sheet(index))
         .on_secondary_press({
@@ -103,7 +105,7 @@ fn sheet_row(entries: &[SheetEntry], index: usize, current: bool, collapsed: &Ha
         })
         .child(disclosure(index, &entry.path, has_children(entries, index), collapsed.contains(&entry.path), c))
         .child(weighted(&entry.name, ty::LABEL, ty::LABEL_STRONG, current, if current { c.ink } else { c.ink_muted }).grow(1.0).min_w(0.0))
-        .child(text(entry.page.clone()).font(ty::FIGURE).color(c.ink_muted))
+        .child(text(entry.page.clone()).font(ty::FIGURE).color(if current { c.ink } else { c.ink_muted }))
 }
 
 fn header(s: &State, sheets: &Sheets, c: &Colors) -> El {
@@ -136,13 +138,18 @@ fn header(s: &State, sheets: &Sheets, c: &Colors) -> El {
 }
 
 pub fn view(s: &State, sheets: &Sheets) -> El {
+    view_in(s, sheets, VISIBLE_ROWS * space::ROW_H + space::CONTROL + 4.0)
+}
+
+pub fn view_in(s: &State, sheets: &Sheets, room: f32) -> El {
     let c = &s.theme.c;
     let hover = hovered(s, List::Sheets);
     let shown = visible(&sheets.entries, &s.ui.hierarchy_collapsed);
     let rows: Vec<El> = shown.iter().map(|&i| sheet_row(&sheets.entries, i, i == sheets.current, &s.ui.hierarchy_collapsed, c)).collect();
     let rows_len = rows.len();
+    let fits = (((room - space::CONTROL - 4.0) / space::ROW_H).floor().max(1.0)).min(VISIBLE_ROWS);
     let list = col().px(4.0).pb(4.0).child(glide(List::Sheets, hover, space::ROW_H, rows_len, rows, c));
-    let list = if rows_len as f32 > VISIBLE_ROWS { crate::shell::chrome::scrolled(list.max_h(space::ROW_H * VISIBLE_ROWS)) } else { list };
+    let list = if rows_len as f32 > fits { crate::shell::chrome::scrolled(list.max_h(space::ROW_H * fits)) } else { list };
     panel(c)
         .key("hierarchy")
         .w_full()

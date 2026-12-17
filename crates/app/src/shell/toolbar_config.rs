@@ -137,6 +137,10 @@ impl Toolbars {
         self.stored[editor as usize] = config;
     }
 
+    pub fn customized(&self, editor: ToolbarEditor) -> bool {
+        self.custom(editor) && self.stored(editor).is_some()
+    }
+
     pub fn config(&self, editor: ToolbarEditor, default: ToolbarConfiguration) -> ToolbarConfiguration {
         toolbar_config(self.stored(editor).cloned(), self.custom(editor), default)
     }

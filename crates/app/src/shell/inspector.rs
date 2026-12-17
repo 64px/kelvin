@@ -1,11 +1,13 @@
 mod choose;
 pub mod color;
 mod edit;
+mod held;
 #[cfg(test)]
 mod gate;
 #[cfg(test)]
 mod item_dialog_tests;
 mod members;
+mod navigator;
 mod scenes;
 mod symbol;
 mod value;
@@ -18,14 +20,16 @@ use kelvin_engine::properties::units::{get_text, message_text_from_value};
 use rune::{Align, Color, Cursor, El, GrowthSpec, Key, KeyEvent, ScrollSpec, Side, Tx, col, el, icon, row, spacer, text, text_input};
 
 pub use edit::{Draft, Popup};
+pub use held::Held;
+pub use navigator::{navigator, navigator_room};
 pub(super) use members::breadcrumb;
 pub(crate) use members::empty_fields;
 pub use scenes::{long_sheet_path, scene};
 
 use super::chrome::{Cut, face, group_label, icon_button, panel};
 use super::keymap::Action;
-use super::model::{PropValue, Property, Selection, StandInNote, ItemAction};
-use super::props::Edit;
+use super::model::{ItemAction, PropValue, Property, PropertyGroup, Selection, StandInNote};
+use super::props::{ChoiceList, Edit};
 use super::{LayerId, State, View, icons};
 use crate::theme::{Colors, motion, radius, space, text as ty};
 
@@ -135,6 +139,7 @@ fn cell_keys(s: &mut State, name: &str, ev: &KeyEvent, tx: &mut Tx) -> bool {
     match &ev.key {
         Key::Enter => s.begin_edit(name, tx),
         Key::Text(t) if t == " " => s.begin_edit(name, tx),
+        Key::Escape => return s.discard_held(name),
         Key::Tab => return s.travel(name, !ev.mods.shift, tx),
         _ => return false,
     }
@@ -176,11 +181,20 @@ fn field(s: &State, name: &str, c: &Colors, unit: Option<String>) -> El {
         .children(unit.map(|unit| text(unit).font(ty::LABEL).color(c.ink_muted)))
 }
 
+fn unsaved(kept: &held::Kept, c: &Colors) -> El {
+    let note = match &kept.error {
+        Some(error) => format!("Unsaved edit, refused: {error}. Enter to continue, Escape to discard."),
+        None => "Unsaved edit. Enter to continue, Escape to discard.".to_owned(),
+    };
+    Cut::Tail.text(kept.text.clone()).font(ty::FIGURE).color(if kept.error.is_some() { c.error } else { c.accent }).help(note)
+}
+
 fn prop_row(s: &State, p: &Property, c: &Colors) -> El {
     let d = &s.ui.inspect;
     let locked = s.editing_object().is_some();
     let editing = !locked && d.row.as_deref() == Some(p.name.as_str()) && s.draft_live();
-    let label = s.tr(p.label.as_deref().unwrap_or(&p.name)).to_owned();
+    let side = p.label.is_none() && matches!(p.edit, Edit::Choice { list: ChoiceList::Sides, .. });
+    let label = s.tr(p.label.as_deref().unwrap_or(if side { "Side" } else { p.name.as_str() })).to_owned();
     let toggle = p.edit == Edit::Toggle;
     let name = Cut::Tail.text(label).font(ty::LABEL).color(c.ink_muted).shrink().max_lines(1);
     let name = if toggle { name.grow(1.0).min_w(0.0) } else { name.w_frac(0.5).max_w(NAME_WIDTH) };
@@ -210,8 +224,12 @@ fn prop_row(s: &State, p: &Property, c: &Colors) -> El {
             } else if toggle {
                 row().justify_end().child(value(s, p, c.ink, c))
             } else {
+                let shown = match s.ui.inspect_held.pending(&p.name).filter(|_| *edit == Edit::Field) {
+                    Some(kept) => unsaved(kept, c),
+                    None => value(s, p, c.ink, c),
+                };
                 super::chrome::field_state(row().grow(1.0).min_w(0.0).items_center().h(space::FIELD_H).px(space::ROW_PAD)
-                    .radius(radius::ROW).child(value(s, p, c.ink, c)), c, super::chrome::FieldState::Editable)
+                    .radius(radius::ROW).child(shown), c, super::chrome::FieldState::Editable)
             };
             let chevron = matches!(edit, Edit::Choice { .. }).then(|| icon(&rune_kit::glyphs::CHEVRON_DOWN, 12.0).color(c.ink_muted));
             let (press, keys) = (p.name.clone(), p.name.clone());
@@ -251,13 +269,37 @@ fn optional_empty(p: &Property) -> bool {
     matches!(&p.value, PropValue::Text(text) if text.is_empty()) && !matches!(p.name.as_str(), "Name" | "Zone Name" | "Text")
 }
 
-fn entries<'a>(s: &State, sel: &'a Selection) -> impl Iterator<Item = Entry<'a>> + use<'a> {
+fn lead_names(kind: &str) -> &'static [&'static str] {
+    match kind.to_ascii_lowercase().as_str() {
+        "footprint" => &["Reference", "Value", "Locked", "Position X", "Position Y", "Orientation", "Layer"],
+        "segment" | "arc" => &["Net", "Layer", "Width"],
+        _ => &[],
+    }
+}
+
+fn entries<'a>(s: &State, sel: &'a Selection) -> std::vec::IntoIter<Entry<'a>> {
     let show = s.ui.show_empty_fields;
     let said = move |p: &Property| show || !optional_empty(p);
-    let leads = |g: &&super::model::PropertyGroup| sel.kind == "Symbol" && g.title == "Fields";
-    let first = sel.groups.iter().filter(leads);
-    let rest = sel.groups.iter().filter(move |g| !leads(g));
-    first.chain(rest).filter(move |g| g.props.iter().any(said)).flat_map(move |g| std::iter::once(Entry::Group(&g.title)).chain(g.props.iter().filter(move |p| said(p)).map(Entry::Prop)))
+    let symbol_first = |g: &&PropertyGroup| sel.kind == "Symbol" && g.title == "Fields";
+    let mut taken: Vec<(usize, usize)> = Vec::new();
+    let mut out: Vec<Entry<'a>> = Vec::new();
+    for name in lead_names(&sel.kind) {
+        let found = sel.groups.iter().enumerate().find_map(|(g, group)| group.props.iter().position(|p| p.name == *name && said(p)).map(|i| (g, i)));
+        if let Some((g, i)) = found {
+            taken.push((g, i));
+            out.push(Entry::Prop(&sel.groups[g].props[i]));
+        }
+    }
+    let (first, rest): (Vec<_>, Vec<_>) = sel.groups.iter().enumerate().partition(|(_, g)| symbol_first(g));
+    for (g, group) in first.into_iter().chain(rest) {
+        let props: Vec<&Property> = group.props.iter().enumerate().filter(|(i, p)| said(*p) && !taken.contains(&(g, *i))).map(|(_, p)| p).collect();
+        if props.is_empty() {
+            continue;
+        }
+        out.push(Entry::Group(&group.title));
+        out.extend(props.into_iter().map(Entry::Prop));
+    }
+    out.into_iter()
 }
 
 fn entry_key(s: &State, i: usize) -> Cow<'_, str> {
@@ -435,23 +477,28 @@ fn group_section(s: &State, c: &Colors) -> Option<El> {
     )
 }
 
-pub fn view(s: &State, sel: &Selection) -> El {
-    let c = &s.theme.c;
+fn list_scroll(s: &State, sel: &Selection, tail: Vec<El>) -> El {
     let count = entries(s, sel).count();
     let rows = col().key("inspector-rows").growth(GrowthSpec::default()).virtual_rows(count, space::ROW_H, entry_key, entry_row);
     let hidden = sel.groups.iter().flat_map(|group| &group.props).any(optional_empty);
-    let list = col().key("inspector-list").px(space::ROW_PAD).pb(space::ROW_PAD).grow(1.0).min_h(0.0)
+    col().key("inspector-list").px(space::ROW_PAD).pb(space::ROW_PAD).grow(1.0).min_h(0.0)
         .scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(space::FIELD_H)
-        .children(members::list(s, sel)).children(hidden.then(|| empty_fields(s))).children((count > 0).then_some(rows));
-    let actions = (!sel.actions.is_empty()).then(|| {
+        .children(members::list(s, sel)).children(hidden.then(|| empty_fields(s))).children((count > 0).then_some(rows)).children(tail)
+}
+
+fn actions_block(s: &State, sel: &Selection, c: &Colors) -> Option<El> {
+    (!sel.actions.is_empty()).then(|| {
         if sel.actions.len() <= ACTION_BUTTONS {
             col().px(8.0).py(8.0).child(row().gap(crate::theme::step::S1H).children(sel.actions.iter().map(|&a| action_button(s, a, &sel.reference))))
         } else {
             let lines = sel.actions.chunks(ACTIONS_PER_ROW).map(|line| row().children(line.iter().map(|&a| action_link(s, a, &sel.reference))));
             col().px(4.0).pt(4.0).pb(4.0).border_sides([0.5, 0.0, 0.0, 0.0], c.rule).children(lines)
         }
-    });
-    let banner = s.editing_object().map(|title| {
+    })
+}
+
+fn editing_banner(s: &State, c: &Colors) -> Option<El> {
+    s.editing_object().map(|title| {
         row().key("inspector-editing")
             .h(space::ROW_H)
             .px(space::ROW_PAD)
@@ -460,14 +507,19 @@ pub fn view(s: &State, sel: &Selection) -> El {
             .fill(c.well)
             .child(text("Editing in").font(ty::LABEL).color(c.ink_muted))
             .child(Cut::Middle.text(title).font(ty::LABEL).color(c.ink).min_w(0.0))
-    });
+    })
+}
+
+pub fn view(s: &State, sel: &Selection) -> El {
+    let c = &s.theme.c;
+    let list = list_scroll(s, sel, Vec::new());
     panel(c)
         .key("inspector")
         .w_full()
         .grow(1.0)
         .min_h(0.0)
         .instant_changes()
-        .child(face(col().h_full().min_h(0.0), "inspector-face").child(title(s, sel, c)).children(members::group(s)).children(banner).children(sel.stand_in.as_ref().map(|note| stand_in_row(s, note, c))).child(list).children(super::vertex_pane::section(s)).children(group_section(s, c)).children(actions))
+        .child(face(col().h_full().min_h(0.0), "inspector-face").child(title(s, sel, c)).children(members::group(s)).children(editing_banner(s, c)).children(sel.stand_in.as_ref().map(|note| stand_in_row(s, note, c))).child(list).children(super::vertex_pane::section(s)).children(group_section(s, c)).children(actions_block(s, sel, c)))
 }
 
 pub fn empty(s: &State) -> El {

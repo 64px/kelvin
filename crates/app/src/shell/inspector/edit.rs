@@ -15,6 +15,7 @@ use super::super::props::{self, ChoiceList, Edit, Picked};
 use super::super::{State, View};
 use super::choose::{self, Choice};
 use super::color::{Host, Picker};
+use super::held::Scope;
 use super::value::{self, Doc};
 use super::{cell_key, row_key};
 
@@ -30,6 +31,9 @@ pub struct Draft {
     pub display: Option<properties::Display>,
     pub error: Option<String>,
     pub popup: Option<Popup>,
+    pub scope: Option<Scope>,
+    pub original: String,
+    pub reveal: bool,
 }
 
 pub enum Popup {
@@ -187,12 +191,15 @@ impl State {
     fn settle(&mut self, name: &str, result: Result<(), String>, tx: &mut Tx) -> bool {
         match result {
             Ok(()) => {
+                let scope = self.draft_scope(&self.shown_selection());
+                self.ui.inspect_held.forget(&scope, name);
                 *self.ui.inspect = Draft::default();
                 true
             }
             Err(message) => {
                 self.ui.inspect.row = Some(name.to_owned());
                 self.ui.inspect.error = Some(message);
+                self.ui.inspect.reveal = true;
                 self.ui.inspect.field.focused = self.ui.inspect.popup.is_none() && self.inspected(name).is_some_and(|p| p.edit == Edit::Field);
                 tx.scroll_into_view(row_key(name));
                 false
@@ -225,7 +232,8 @@ impl State {
         let Some(p) = self.inspected(name).cloned() else { return };
         let ids = self.shown_selection();
         tx.scroll_into_view(row_key(name));
-        let draft = Draft { row: Some(p.name.clone()), ids: ids.clone(), ..Draft::default() };
+        let scope = self.draft_scope(&ids);
+        let draft = Draft { row: Some(p.name.clone()), ids: ids.clone(), scope: Some(scope.clone()), ..Draft::default() };
         match p.edit {
             Edit::ReadOnly(_) => {}
             Edit::Toggle => {
@@ -259,10 +267,14 @@ impl State {
                         _ => String::new(),
                     }
                 };
-                let mut field = TextEdit::new(text);
-                field.set_selection(0, field.text.len());
+                let kept = self.ui.inspect_held.take(&scope, &p.name).filter(|kept| kept.original == text);
+                self.ui.inspect.original = text.clone();
+                let mut field = TextEdit::new(kept.as_ref().map_or(text, |kept| kept.text.clone()));
+                let from = if kept.is_some() { field.text.len() } else { 0 };
+                field.set_selection(from, field.text.len());
                 field.focused = true;
                 self.ui.inspect.field = field;
+                self.ui.inspect.error = kept.and_then(|kept| kept.error);
             }
             Edit::Choice { list, current } => {
                 *self.ui.inspect = draft;
@@ -289,6 +301,9 @@ impl State {
     pub fn commit_edit(&mut self, tx: &mut Tx) -> bool {
         if self.editing_object().is_some() {
             *self.ui.inspect = Draft::default();
+            return true;
+        }
+        if self.park_stale_draft() {
             return true;
         }
         let d = &self.ui.inspect;
@@ -388,15 +403,21 @@ impl State {
     }
 
     pub fn commit_blurred(&mut self, tx: &mut Tx) -> bool {
+        if let Some(name) = self.ui.inspect.row.clone().filter(|_| std::mem::take(&mut self.ui.inspect.reveal)) {
+            tx.scroll_into_view(row_key(&name));
+        }
+        if self.park_stale_draft() {
+            return true;
+        }
+        let followed = self.follow_inspector_drafts();
         let d = &self.ui.inspect;
-        let Some(name) = d.row.as_deref() else { return false };
+        let Some(name) = d.row.as_deref() else { return followed };
         if !self.draft_live() {
-            self.commit_edit(tx);
             *self.ui.inspect = Draft::default();
             return true;
         }
         if d.popup.is_some() || d.field.focused || self.inspected(name).is_some_and(|p| p.edit != Edit::Field) {
-            return false;
+            return followed;
         }
         self.commit_edit(tx);
         true

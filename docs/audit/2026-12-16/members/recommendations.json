@@ -1,0 +1,318 @@
+[
+ {
+  "id": "M-PY-01",
+  "value": 4,
+  "batch": "B08",
+  "title": "GetTextBox: answer rotated text as KiCad does",
+  "problem": "EDA_TEXT_SET._text_box raises NotImplementedError for any text with a draw rotation, and for line -1 returns GetBoundingBox. KiCad's EDA_TEXT::GetTextBox never rotates: it returns the unrotated, justified box (common/eda_text.cpp, GetTextBox ends with bbox.Normalize() and no rotation). GetBoundingBox adds the knockout margin and the rotation, so line -1 is wrong for knockout text even at 0 degrees.",
+  "evidence": [
+   "crates/api/python/pcbnew/_eda_text_set.py:296-302",
+   "~/kelvin-ref/kicad/common/eda_text.cpp:750-848",
+   "crates/engine/src/pcb/item_bbox.rs:30-40 (text_line_box: unrotated, any line)",
+   "crates/api/src/pcb/query_item.rs:253-262 (item.text_line_box)"
+  ],
+  "fix": "Drop the rotation guard and always ask item.text_line_box with the requested line, -1 included. Keep GetBoundingBox only for a detached text with no board, and say so in the gap row.",
+  "verify": "On a corpus board with a rotated footprint field and a knockout text, compare GetTextBox() with KiCad's pcbnew module (S-PY-11 harness) for line -1, 0 and 1.",
+  "risk": "Low: the engine function is already the port of GetTextBox.",
+  "status": "partly-in-tree: PCB_TEXT now asks item.text_line_box for every line and angle, PCB_FIELD has _field_text_box; other EDA_TEXT_SET classes still raise for rotated text and use GetBoundingBox for line -1"
+ },
+ {
+  "id": "M-PY-02",
+  "value": 3,
+  "batch": "B08",
+  "title": "FILE_OUTPUTFORMATTER: one synced write that keeps the file's mode",
+  "problem": "The formatter wrote to a side file and renamed it, losing the target's permission bits and never syncing; a failed open surfaced late.",
+  "evidence": [
+   "crates/api/python/pcbnew/_formatter.py (FILE_OUTPUTFORMATTER, _PendingFile)",
+   "crates/api/python/pcbnew/_files.py:55-86 (write: temp file, fsync, chmod, os.replace, record_written)"
+  ],
+  "fix": "Buffer the text and write it with _files.write in Finish; probe the folder's writability in the constructor so the error comes where KiCad raises it.",
+  "verify": "Write over a read-only-bit file and a 0640 file; check the mode after Finish and the run report's files_written.",
+  "risk": "Underway in the working tree (identified by the previous Opus pass).",
+  "status": "addressed-in-tree (uncommitted)"
+ },
+ {
+  "id": "M-PY-03",
+  "value": 3,
+  "batch": "B08",
+  "title": "TextHitTest: test in the text frame",
+  "problem": "EDA_TEXT_SET.TextHitTest tests the point against the axis-aligned GetBoundingBox. KiCad rotates the point by -GetDrawRotation around the draw position and tests GetTextBox (unrotated), and the box form uses a rotated-rectangle intersection. Rotated text answers true at the empty corners of its bounding box; knockout text answers true inside the knockout margin.",
+  "evidence": [
+   "crates/api/python/pcbnew/_eda_text_set.py:304-314",
+   "~/kelvin-ref/kicad/common/eda_text.cpp:851-866"
+  ],
+  "fix": "Port the two TextHitTest forms on top of the M-PY-01 GetTextBox: rotate the point, inflate the unrotated box; for the box form use BOX2I.Intersects with the rotation.",
+  "verify": "Points at the corners of a 45 degree text: Kelvin and KiCad's module must agree (S-PY-11 harness).",
+  "risk": "Low.",
+  "status": "open"
+ },
+ {
+  "id": "M-PY-04",
+  "value": 2,
+  "batch": "B08",
+  "title": "Print each pcbnew call's effects in kelvin plugin api --python",
+  "problem": "All 3,383 methods and 194 of 212 functions have no docstring, so `kelvin plugin api --python X` prints a signature and, for gap rows, a reason. It does not say that a call writes files, starts `kelvin pcb ...`, or edits the served board. Only LoadBoard has a hand-written note (crates/ax/src/ax/ipc_docs/python.rs:7).",
+  "evidence": [
+   "crates/ax/src/ax/ipc_docs/python.rs:43-51 (notes: doc, LoadBoard, gap)",
+   "members/definitions.tsv category column"
+  ],
+  "fix": "Add an effect column to tools/ax/pcbnew_index.py from this builder's category (file_effects, state_mutation, unsupported) and print it as one note line.",
+  "verify": "`kelvin plugin api --python PLOT_CONTROLLER.PlotLayer` names the folder it writes; the index --check test still passes.",
+  "risk": "None.",
+  "status": "partly-in-tree: pcbnew_index.tsv gained an effects column (board, kelvin, files, plot, raises) at 18:13; check that python.rs prints it"
+ },
+ {
+  "id": "M-PY-05",
+  "value": 3,
+  "batch": "B08",
+  "title": "BOARD._flush: one commit for one flush",
+  "problem": "A flush sends SetTitleBlockInfo, one KelvinSetItemSettings per item, an UpdateItems commit, a CreateItems commit and a DeleteItems request outside any commit. If CreateItems fails, the updates are already committed; deletes are not grouped with the rest. In the app this gives several undo steps for one script save.",
+  "evidence": [
+   "crates/api/python/pcbnew/_board.py (BOARD._flush)",
+   "crates/api/python/pcbnew/_session.py:338-375 (_commit per request; delete_items sends without a commit)"
+  ],
+  "fix": "Open one BeginCommit before the first request of a flush, send update, create and delete inside it, EndCommit CMA_COMMIT at the end and CMA_DROP on any exception.",
+  "verify": "A script that edits, creates and deletes, then fails on create: the board is unchanged. One script save is one undo step in the attached app (interactive test, rule 31).",
+  "risk": "KelvinSetItemSettings and SetTitleBlockInfo may not join a commit; check the server before moving them.",
+  "status": "open"
+ },
+ {
+  "id": "M-PY-06",
+  "value": 2,
+  "batch": "B08",
+  "title": "Reject float arguments where SWIG does",
+  "problem": "Bodies call int(param) on caller values without an isinstance check. KiCad's SWIG wrappers raise TypeError (\"argument N of type 'int'\") for a float, so a script that works in Kelvin with SetWidth(0.2e6) fails in KiCad, and a millimetre value such as 1.6 silently becomes 1 nm.",
+  "evidence": [
+   "members/definitions.tsv rows with signal int_cast (each cites its lines)"
+  ],
+  "fix": "Route these through the package's existing checked converters (_int, _integer, _int_argument) that raise the SWIG message.",
+  "verify": "S-PY-11 harness: float arguments raise in both modules.",
+  "risk": "A script that relied on truncation now raises, as it would in KiCad.",
+  "status": "open"
+ },
+ {
+  "id": "M-PY-07",
+  "value": 2,
+  "batch": "B08",
+  "title": "PCB_TABLE.Autosize: the text metrics now exist",
+  "problem": "The gap row says Autosize 'Needs text metrics'. The engine has text_extents and text_line_box (crates/engine/src/core/pcb_item_reads.rs:54, crates/engine/src/pcb/item_bbox.rs:34), and the IPC answers GetTextExtents.",
+  "evidence": [
+   "docs/ax/ipc.md gap table (PCB_TABLE.Autosize)",
+   "crates/api/src/text.rs:24"
+  ],
+  "fix": "Port PCB_TABLE::Autosize on GetTextExtents per cell, or update the reason to the real blocker.",
+  "verify": "Autosize a corpus table and compare column widths with KiCad's module.",
+  "risk": "Low.",
+  "status": "open"
+ },
+ {
+  "id": "M-PY-08",
+  "value": 2,
+  "batch": "B08",
+  "title": "kelvin plugin test: flag calls to raising pcbnew members",
+  "problem": "A plugin learns of a gap only when the call runs. The gap table and this mapping know every always-raising member.",
+  "evidence": [
+   "docs/ax/ipc.md gap table",
+   "members/definitions.tsv category unsupported"
+  ],
+  "fix": "In kelvin plugin test, scan the plugin's Python with ast for attribute names that resolve only to unsupported members and print them as warnings with the gap reason.",
+  "verify": "A sample plugin calling PCB_TABLE.Autosize gets one warning naming the reason.",
+  "risk": "Name-only matching gives false positives for same-named supported methods; warn only when every owner of that name raises.",
+  "status": "open"
+ },
+ {
+  "id": "M-PY-09",
+  "value": 2,
+  "batch": "B08",
+  "title": "Remove broad excepts that drop errors",
+  "problem": "Some bodies catch Exception (or use contextlib.suppress(Exception)) and continue or return a constant. The repository's swallow gate checks Rust only.",
+  "evidence": [
+   "members/definitions.tsv rows with signal swallow"
+  ],
+  "fix": "Narrow each to the expected exception, or let it propagate; extend `cargo xtask swallow` to the Python package.",
+  "verify": "The extended gate lists zero sites.",
+  "risk": "A KiCad behaviour that swallows must be kept; check each against KiCad's C++.",
+  "status": "open"
+ },
+ {
+  "id": "M-PY-10",
+  "value": 1,
+  "batch": "B08",
+  "title": "Cache IPC-backed item reads per board edit",
+  "problem": "Item geometry reads (_item_query, _ask, session.query) make one IPC round trip per call. A plugin that loops over all pads calling GetBoundingBox makes one request per pad.",
+  "evidence": [
+   "crates/api/python/pcbnew/_items_board_extra.py:226-229",
+   "crates/api/python/pcbnew/_item_geometry.py"
+  ],
+  "fix": "Cache answers keyed by (query, item, args, board edit counter); clear on _flush.",
+  "verify": "Count requests for a 500-pad loop before and after.",
+  "risk": "Stale reads if a mutation path forgets to bump the counter.",
+  "status": "open"
+ },
+ {
+  "id": "M-PY-11",
+  "value": 3,
+  "batch": "B08",
+  "title": "Lineage: a raising owner shadows a working base",
+  "problem": "For a class, a member resolves (MRO) to an owner whose body always raises while a later class in the same MRO implements it.",
+  "evidence": [
+   "members/definitions.tsv class rows with M-PY-11"
+  ],
+  "fix": "Delete the raising override or reorder the bases so the implementation wins.",
+  "verify": "Rerun build.py: shadowed_implementations is 0.",
+  "risk": "The raising override may be deliberate (a KiCad class that lacks the method): check KiCad's class.",
+  "status": "addressed-in-tree: the two cases found at 18:10 (PCB_TARGET.TransformShapeToPolygon, PCB_TABLE.ViewGetLOD) were changed by another session by 18:20; build.py now reports 0"
+ },
+ {
+  "id": "M-PY-12",
+  "value": 2,
+  "batch": "B08",
+  "title": "Show inherited raising members on the concrete class",
+  "problem": "A concrete class inherits always-raising members (abstract hooks, base shapes) without overriding them. The gap table names only the base, so `kelvin plugin api --python CLASS` lists them as ordinary methods.",
+  "evidence": [
+   "members/inherited.tsv rows with category unsupported"
+  ],
+  "fix": "In python.rs members(), mark a member whose owner row is a gap with the gap reason even when looked up through a subclass; or implement the hook.",
+  "verify": "`kelvin plugin api --python <subclass>` marks each.",
+  "risk": "None.",
+  "status": "open"
+ },
+ {
+  "id": "M-PY-13",
+  "value": 3,
+  "batch": "B08",
+  "title": "Compute shape geometry without a hidden server",
+  "problem": "111 SHAPE_ARC, SHAPE_LINE_CHAIN, SHAPE_LINE_CHAIN_BASE, SHAPE_SIMPLE and SHAPE_POLY_SET methods are installed from tables (install() in _shape_arc.py, _shape_chain.py, _shape_poly.py) and run as KelvinQuery 'shape.call' on the engine. With no board loaded, _shape_engine.session() writes an empty board to a temp folder and starts kelvin api serve. A standalone script that only measures an arc length therefore needs the kelvin program and a socket, and a loop over 10,000 segments makes 10,000 IPC requests. These methods are also invisible to `kelvin plugin api --python` docs beyond '(*arguments)'.",
+  "evidence": [
+   "crates/api/python/pcbnew/_shape_engine.py:12-33, 216-238",
+   "crates/api/python/pcbnew/_shape_arc.py:142-158",
+   "crates/api/python/pcbnew/_shape_poly.py:345"
+  ],
+  "fix": "Keep the engine as the one geometry implementation (porting rule), but batch: let a script call shape methods on many shapes in one request, or cache results by (state, method, args). Print the overload list from the table in the --python help instead of (*arguments).",
+  "verify": "Count requests for SHAPE_LINE_CHAIN.Length over 1,000 chains; `kelvin plugin api --python SHAPE_ARC.GetLength` shows '()' -> float.",
+  "risk": "A second Python implementation would break the single-port rule; do not add one.",
+  "status": "open"
+ },
+ {
+  "id": "M-OP-01",
+  "value": 3,
+  "batch": "B05",
+  "title": "pad.polygon: the mask layer does not give the mask shape",
+  "problem": "The description says 'the copper or mask shape of each pad on one layer'. The run uses clearance 0 on padstack.effective_layer_for(layer), as KiCad's GetPadShapeAsPolygon does, so F.Mask returns the copper shape without the solder-mask expansion.",
+  "evidence": [
+   "crates/engine/src/core/pcb_item_reads.rs:48-52, 117-149",
+   "~/kelvin-ref/kicad/pcbnew/api/api_handler_pcb.cpp:1371-1400"
+  ],
+  "fix": "Keep the exact port and correct the description ('the pad shape for that layer, without mask or paste margins'), or add a margin argument that applies the pad's mask margin.",
+  "verify": "A pad with a 0.05 mm mask margin: F.Mask outline equals F.Cu outline today; the description must say so.",
+  "risk": "None for the wording.",
+  "status": "open"
+ },
+ {
+  "id": "M-OP-02",
+  "value": 3,
+  "batch": "B05",
+  "title": "pad.polygon: say whether the pad is on the layer",
+  "problem": "A pad not on the asked layer still gets an outline (KiCad does the same), and the layer defaults to F.Cu, so a back-side SMD pad answers a front shape. Only the first outline of the first polygon is returned, and an empty set becomes an empty list with no word.",
+  "evidence": [
+   "crates/engine/src/core/pcb_item_reads.rs:51, 126, 142"
+  ],
+  "fix": "Add on_layer: bool per pad (pad.is_on_layer) and drop the F.Cu default, or default to the pad's own side.",
+  "verify": "A B.Cu SMD pad asked without layer: on_layer false or the B.Cu shape.",
+  "risk": "None; the output only gains a field.",
+  "status": "open"
+ },
+ {
+  "id": "M-OP-03",
+  "value": 2,
+  "batch": "B05",
+  "title": "item.bounding_box: one stale id loses every box",
+  "problem": "An unknown id fails the whole query (CommandError::UnknownItem); KiCad's handler and Kelvin's IPC path skip it. The discovery phrase 'how big is this footprint' leads to the axis-aligned box, which for a rotated footprint is larger than the part.",
+  "evidence": [
+   "crates/engine/src/core/pcb_item_reads.rs:101-115",
+   "crates/api/src/pcb/geometry.rs:37-41 (IPC skips)",
+   "crates/engine/src/ax/reference/discovery.tsv:675"
+  ],
+  "fix": "Return the found boxes plus missing: [ids]; add 'axis-aligned; a rotated footprint's box is larger than its body' to the description.",
+  "verify": "Two ids, one stale: one box and one missing id.",
+  "risk": "None.",
+  "status": "open"
+ },
+ {
+  "id": "M-OP-04",
+  "value": 3,
+  "batch": "B05",
+  "title": "text.extents: catch millimetre sizes and say which font measured",
+  "problem": "position, size and thickness are nanometres while kelvin.find returns millimetres (K-JS-01). size [1, 1] is accepted and measures a 1 nm text; KiCad's TEXT_MIN_SIZE_MM is 0.001 mm (1000 nm). An unknown font name falls back to the stroke font in get_font with no word, so the box is for another font.",
+  "evidence": [
+   "crates/engine/src/core/pcb_item_reads.rs:151-218",
+   "crates/engine/src/font/mod.rs:58-71",
+   "~/kelvin-ref/kicad/include/eda_text.h:63"
+  ],
+  "fix": "Reject sizes under 1000 nm with a hint naming nm; return font: the name actually used.",
+  "verify": "size [1, 1] fails naming nanometres; font 'NoSuchFont' returns font 'KiCad Font'.",
+  "risk": "None.",
+  "status": "open"
+ },
+ {
+  "id": "M-OP-05",
+  "value": 2,
+  "batch": "B07",
+  "title": "text.extents: pin the rotated case against KiCad",
+  "problem": "Rotation follows KiCad's handleGetTextExtents in source: GetTextBox, then GetBoundingBoxRotated around the text position when the angle is not zero (api_handler_common.cpp:192-196 against pcb_item_reads.rs:54-59). No run compares the numbers, so the earlier 'rotated text unconfirmed' stays open for values.",
+  "evidence": [
+   "crates/engine/src/core/pcb_item_reads.rs:54-59",
+   "~/kelvin-ref/kicad/common/api/api_handler_common.cpp:175-204"
+  ],
+  "fix": "Add rows for 30, 90 and 225 degrees, multiline and italic to the kipy oracle that runs KiCad's GetTextExtents on the PC (lands with S-IPC-02).",
+  "verify": "The oracle rows equal KiCad's.",
+  "risk": "None.",
+  "status": "open"
+ },
+ {
+  "id": "M-OP-06",
+  "value": 2,
+  "batch": "B05",
+  "title": "board.origin: one shape and one unit across the new reads",
+  "problem": "board.origin returns point [x, y], item.bounding_box {x, y, width, height}, pad.polygon [[x, y]], all nanometres, while kelvin.find and the d.ts Item use millimetres (K-JS-01). type is required with no default, so 'where is the origin' needs two calls.",
+  "evidence": [
+   "crates/engine/src/core/pcb_item_reads.rs:69-85",
+   "crates/plugins/src/operation_types/query_results.d.ts:913-916 (KelvinXY, no unit)"
+  ],
+  "fix": "Name the unit in each query_results type (x_nm or a doc line); with type omitted return {grid, drill}.",
+  "verify": "kelvin.query('board.origin') returns both points.",
+  "risk": "None.",
+  "status": "open"
+ },
+ {
+  "id": "M-JS-01",
+  "value": 3,
+  "batch": "B04",
+  "title": "specFromDatasheet: share kelvin.datasheet's path rules and cache",
+  "problem": "kelvin.parts.specFromDatasheet resolves its file without the checks of kelvin.datasheet: a web address gets an OS error instead of 'save the PDF into the project', an absolute path outside the project is refused even at the level that allows it, and the PDF is parsed again on every call while kelvin.datasheet caches pages.",
+  "evidence": [
+   "crates/plugins/src/parts.rs:33-44",
+   "crates/plugins/src/datasheet.rs:33-70"
+  ],
+  "fix": "Move the resolver and page cache of datasheet.rs into one function and call it from both.",
+  "verify": "specFromDatasheet({file: 'https://...'}) gives the web-address hint; two calls parse once.",
+  "risk": "None.",
+  "status": "open"
+ },
+ {
+  "id": "M-JS-02",
+  "value": 2,
+  "batch": "B04",
+  "title": "Drop the kelvin.parts.datasheet alias",
+  "problem": "kelvin.parts.datasheet is an alias of specFromDatasheet, and kelvin.datasheet is a different call (a text reader). Two names one dot apart do different things.",
+  "evidence": [
+   "crates/plugins/src/prelude.js:588, 673-674",
+   "crates/plugins/kelvin.d.ts (parts.datasheet: Alias of specFromDatasheet)",
+   "crates/plugins/src/reference.rs:123"
+  ],
+  "fix": "Remove the alias (prototype mode allows it) and keep the search row pointing at specFromDatasheet.",
+  "verify": "kelvin.help('kelvin.parts.datasheet') suggests specFromDatasheet.",
+  "risk": "Scripts that use the alias break; tests_agent.rs:404 asserts it and must change.",
+  "status": "open"
+ }
+]

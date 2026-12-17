@@ -1,7 +1,10 @@
+import importlib
 import os
+import pkgutil
 import re
 import sys
 
+import kipy.proto
 from kipy import KiCad
 from kipy.board_types import BoardLayer, Track, Via
 from kipy.common_types import Text
@@ -16,6 +19,11 @@ from kipy.proto.board import board_types_pb2
 from kipy.proto.common.types import base_types_pb2
 from kipy.util import proto as kipy_proto
 from google.protobuf import descriptor_pb2, descriptor_pool, message_factory
+from google.protobuf.empty_pb2 import Empty
+
+for info in pkgutil.walk_packages(kipy.proto.__path__, "kipy.proto."):
+    if info.name.endswith("_pb2"):
+        importlib.import_module(info.name)
 
 
 BOARD = sys.argv[1]
@@ -87,11 +95,27 @@ PCB_OBJECT_TYPES = [
 counts = {"calls": 0, "passed": 0, "known": 0, "failed": 0}
 
 
+class Unavailable(Exception):
+    pass
+
+
+def kiapi(full_name):
+    try:
+        descriptor = descriptor_pool.Default().FindMessageTypeByName(f"kiapi.{full_name}")
+    except KeyError:
+        raise Unavailable(f"kicad-python ships no message kiapi.{full_name}") from None
+    return message_factory.GetMessageClass(descriptor)
+
+
 def run(name, function):
     counts["calls"] += 1
     expected = KNOWN.get(name)
     try:
         function()
+    except Unavailable as error:
+        counts["calls"] -= 1
+        print(f"UNAVAILABLE {name}: {error}")
+        return
     except Exception as error:
         text = f"{type(error).__name__}: {error}".replace("\n", " ")[:240]
         if expected is not None and expected in text:
@@ -122,6 +146,17 @@ in_file_tracks = in_file.get("segment", 0) + in_file.get("arc", 0)
 
 kicad = KiCad(timeout_ms=120000)
 board = kicad.get_board()
+sent = set()
+client_class = type(board._kicad)
+send_of_kipy = client_class.send
+
+
+def recording_send(client, command, *arguments):
+    sent.add(command.DESCRIPTOR.full_name)
+    return send_of_kipy(client, command, *arguments)
+
+
+client_class.send = recording_send
 project = board.get_project()
 state = {}
 
@@ -467,6 +502,104 @@ def check_reference_points():
     require(all(point.id.value for point in points), "a reference point without an id")
 
 
+def request(full_name, response=None, **fields):
+    command = kiapi(full_name)()
+    for field in ("board", "document"):
+        if field in command.DESCRIPTOR.fields_by_name:
+            getattr(command, field).CopyFrom(board._doc)
+    for name, value in fields.items():
+        if isinstance(value, list):
+            getattr(command, name).extend(value)
+        elif hasattr(value, "DESCRIPTOR"):
+            getattr(command, name).CopyFrom(value)
+        else:
+            setattr(command, name, value)
+    return board._kicad.send(command, Empty if response is None else kiapi(response))
+
+
+def variant_names():
+    listed = request("common.commands.GetVariants", "common.commands.VariantsResponse")
+    return {variant.name: variant.description for variant in listed.variants}
+
+
+def current_variant():
+    return request("common.commands.GetCurrentVariant", "common.commands.CurrentVariantResponse").name
+
+
+def check_get_variants():
+    state["variants"] = variant_names()
+
+
+def check_add_variant():
+    request("common.commands.AddVariant", name="KipyA", description="first")
+    require(variant_names().get("KipyA") == "first", "variant not added")
+
+
+def check_set_variant_description():
+    request("common.commands.SetVariantDescription", name="KipyA", description="second")
+    require(variant_names().get("KipyA") == "second", "description not set")
+
+
+def check_copy_variant():
+    request("common.commands.CopyVariant", old_name="KipyA", new_name="KipyB")
+    require("KipyB" in variant_names(), "variant not copied")
+
+
+def check_rename_variant():
+    request("common.commands.RenameVariant", old_name="KipyB", new_name="KipyC")
+    names = variant_names()
+    require("KipyC" in names and "KipyB" not in names, "variant not renamed")
+
+
+def check_set_current_variant():
+    request("common.commands.SetCurrentVariant", name="KipyA")
+    require(current_variant() == "KipyA", "current variant not set")
+
+
+def check_delete_variant():
+    for name in ("KipyA", "KipyC"):
+        request("common.commands.DeleteVariant", name=name)
+    require(variant_names() == state["variants"], "variants not deleted")
+
+
+def embedded_files():
+    return request("board.commands.GetEmbeddedFiles", "common.types.EmbeddedFiles")
+
+
+def check_get_embedded_files():
+    state["embedded"] = embedded_files()
+
+
+def check_add_embedded_files():
+    request("board.commands.AddEmbeddedFiles", files=state["embedded"])
+    require(embedded_files() == state["embedded"], "adding the held files changed them")
+
+
+def check_set_embedded_files():
+    request("board.commands.SetEmbeddedFiles", files=state["embedded"])
+    require(embedded_files() == state["embedded"], "setting the held files changed them")
+
+
+def check_inject_drc_error():
+    position = kiapi("common.types.Vector2")(x_nm=1000, y_nm=2000)
+    answer = request("board.commands.InjectDrcError", "board.commands.InjectDrcErrorResponse", severity=1, message="kipy gate", position=position)
+    require(answer.marker.value, "no marker id")
+
+
+def check_parse_and_create():
+    request("common.commands.ParseAndCreateItemsFromString", "common.commands.CreateItemsResponse", contents='(footprint "x")')
+
+
+def check_set_net_classes():
+    def classes():
+        return request("common.commands.GetNetClasses", "common.commands.NetClassesResponse").net_classes
+
+    before = list(classes())
+    request("common.commands.SetNetClasses", net_classes=before, merge_mode=MapMergeMode.MMM_MERGE)
+    after = list(classes())
+    require([(held.name, held.board.clearance.value_nm) for held in after] == [(held.name, held.board.clearance.value_nm) for held in before], "setting the held net classes changed them")
+
+
 def simple(name, call):
     run(name, lambda: call())
 
@@ -533,8 +666,22 @@ run("board.create_items(via)", check_create_via)
 run("board.flip_items", check_flip)
 run("board.refill_zones", check_refill)
 run("board.get_as_string", check_get_as_string)
+run("GetVariants", check_get_variants)
+run("AddVariant", check_add_variant)
+run("SetVariantDescription", check_set_variant_description)
+run("CopyVariant", check_copy_variant)
+run("RenameVariant", check_rename_variant)
+run("SetCurrentVariant", check_set_current_variant)
+run("DeleteVariant", check_delete_variant)
+run("GetEmbeddedFiles", check_get_embedded_files)
+run("AddEmbeddedFiles", check_add_embedded_files)
+run("SetEmbeddedFiles", check_set_embedded_files)
+run("InjectDrcError", check_inject_drc_error)
+run("ParseAndCreateItemsFromString", check_parse_and_create)
+run("SetNetClasses", check_set_net_classes)
 run("board.save", check_save)
 run("board.save_as", check_save_as)
 
+print("SENT " + " ".join(sorted(sent)))
 print(f"SUMMARY {LABEL} calls {counts['calls']} passed {counts['passed']} known {counts['known']} failed {counts['failed']}")
 sys.exit(0 if counts["failed"] == 0 else 1)

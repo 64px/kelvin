@@ -182,7 +182,12 @@ pub fn create(s: &mut State, overwrite: bool) {
 
 fn details(s: &State, c: &Colors) -> El {
     let Some(t) = s.manager.template.and_then(|i| s.manager.templates.get(i)) else {
-        return col().child(text("No templates were found. Check the templates folder in Configure Paths, or start empty.").font(ty::BODY).color(c.ink_muted));
+        let words = if s.manager.templates.is_empty() {
+            "No templates were found. Choose a folder of templates under Other folder, or check the template path in Configure paths."
+        } else {
+            "Choose a template from the list."
+        };
+        return col().child(text(words).font(ty::BODY).color(c.ink_muted).wrap());
     };
     let description = if t.description.is_empty() { "This template has no description.".to_owned() } else { t.description.clone() };
     col().gap(6.0)

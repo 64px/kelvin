@@ -1,0 +1,38 @@
+1228 0.6682265840001946
+created[3]: m328.kicad_pro,m328.kicad_sch,m328.kicad_pcb
+result[4]:
+  - error: "library \"MCU_Microchip_ATmega\" has no item \"ATmega328P-AU\""
+    hint: "kelvin.lib.find(\"ATmega328P-AU\", {kind: \"symbol\"}) searches the libraries; kelvin.lib.libraries() lists them"
+    need: "MCU_Microchip_ATmega:ATmega328P-AU"
+    status: error
+  - candidates: []
+    need:
+      symbol: "Connector:USB_C_Receptacle_PowerOnly_6P"
+    pin_count: 7
+    pins: []
+    status: needs_footprint
+    symbol: "Connector:USB_C_Receptacle_PowerOnly_6P"
+    total: 0
+    unmatched[3]: XTAL1,"~{RESET}",VCC
+  - candidates: []
+    need: "Connector_Generic:Conn_02x03_Odd_Even"
+    pin_count: 6
+    pins: []
+    status: needs_footprint
+    symbol: "Connector_Generic:Conn_02x03_Odd_Even"
+    total: 0
+    unmatched[3]: XTAL1,"~{RESET}",VCC
+  - courtyard_mm[2]: 10.39,10.39
+    extra_pads: []
+    footprint: "Package_QFP:TQFP-32_7x7mm_P0.8mm"
+    footprint_source: symbol
+    missing_pads: []
+    need:
+      symbol: "MCU_Microchip_ATmega:ATmega328P-A"
+    pin_count: 32
+    pins[2]{kind,name,number}:
+      power_in,VCC,"4"
+      passive,VCC,"6"
+    status: numbers_match
+    symbol: "MCU_Microchip_ATmega:ATmega328P-A"
+    unmatched[2]: XTAL1,"~{RESET}"

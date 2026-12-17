@@ -1,13 +1,13 @@
 crates/app/src/shell/dialog_tests.rs	1139
-crates/app/src/shell/keymap.rs	1504
-crates/app/src/shell/mod.rs	3449
+crates/app/src/shell/keymap.rs	1503
+crates/app/src/shell/mod.rs	3448
 crates/app/src/shell/palette/form.rs	1636
-crates/app/src/shell/palette/menu.rs	1302
+crates/app/src/shell/palette/menu.rs	1296
 crates/app/src/shell/palette/menubar.rs	1067
-crates/app/src/shell/scene_table.rs	2135
+crates/app/src/shell/scene_table.rs	2134
 crates/app/src/shell/tools/draw.rs	1046
 crates/app/src/shell/tools/mod.rs	1454
-crates/app/src/shell/tools/sheet_draw.rs	2012
+crates/app/src/shell/tools/sheet_draw.rs	2000
 crates/engine/src/core/pcb_select_point.rs	1056
 crates/engine/src/core/pcb_tests.rs	2318
 crates/engine/src/core/sch_create.rs	1094
@@ -16,7 +16,6 @@ crates/engine/src/geom/shape_line_chain/mod.rs	1045
 crates/engine/src/import/eagle/pcb_io_eagle.rs	1031
 crates/engine/src/pcb/connectivity/algo.rs	1109
 crates/engine/src/pcb/drc/rule_editor/tests.rs	1127
-crates/engine/src/pcb/footprint.rs	1048
 crates/engine/src/pcb/pad.rs	1033
 crates/engine/src/router/pns_router/mod.rs	1036
 crates/engine/src/sim/ngspice_data/b3soi.rs	1388

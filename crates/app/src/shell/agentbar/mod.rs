@@ -1,4 +1,10 @@
 pub mod agents;
+mod answer;
+mod glyph;
+mod line;
+mod menus;
+mod place;
+mod review;
 pub mod run;
 pub mod scenes;
 pub mod store;
@@ -6,27 +12,36 @@ pub mod store;
 mod tests;
 mod view;
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::TryRecvError;
 
 use rune::TextEdit;
 use serde_json::Value;
 
-pub use view::view;
+pub use line::Line;
+pub use place::{covered_above, covered_below, layer, occupies_palette, palette_button};
+pub use review::preview_hidden;
+pub(super) use view::WIDTH;
 
 use kelvin_ax::access::Level;
 
+use super::State;
 use super::model::AgentMode;
-use super::{State, frame};
-use crate::theme::space;
 use agents::{Agent, Ask};
 use run::{Ended, Process, Said};
 use store::{Conversation, Outcome, Turn};
 
 const STEP_WORDS: usize = 64;
-pub const LIFT: f32 = space::CONTROL + 16.0;
-const PROPOSAL_CARD_H: f32 = 160.0;
-const PROPOSAL_LINE_H: f32 = 18.0;
+pub const LIFT: f32 = super::frame::ABOVE_PALETTE;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Menu {
+    Provider,
+    Mode,
+    History,
+    Edits,
+}
 
 pub struct Home {
     pub store: PathBuf,
@@ -67,7 +82,10 @@ pub struct Running {
 pub struct Bar {
     pub open: bool,
     sent: bool,
-    pub card_bottom: Option<f32>,
+    menu: Option<Menu>,
+    pub preview_off: Option<u64>,
+    pub edit_at: usize,
+    drafts: HashMap<PathBuf, String>,
     pub edit: TextEdit,
     pub home: Option<Home>,
     pub agents: Vec<Agent>,
@@ -135,6 +153,12 @@ pub(super) fn follow_project(s: &mut State) {
     stop(s);
     let bar = &mut s.agent_bar;
     bar.home.get_or_insert_with(Home::of_this_computer);
+    let focused = bar.edit.focused;
+    let draft = swap_draft(&mut bar.drafts, bar.project.as_deref(), project.as_deref(), &bar.edit.text);
+    bar.edit = TextEdit::new(draft);
+    bar.edit.focused = focused;
+    bar.menu = None;
+    bar.edit_at = 0;
     bar.project = project;
     let (conversation, problem) = match (bar.file(), &bar.project) {
         (Some(file), Some(project)) => Conversation::load(&file, project),
@@ -151,6 +175,17 @@ pub(super) fn follow_project(s: &mut State) {
     }
     let remembered = bar.conversation.agent.as_ref().and_then(|name| bar.agents.iter().position(|agent| &agent.name == name));
     bar.chosen = remembered.unwrap_or(0);
+}
+
+fn swap_draft(drafts: &mut HashMap<PathBuf, String>, from: Option<&Path>, to: Option<&Path>, typed: &str) -> String {
+    if let Some(from) = from {
+        if typed.trim().is_empty() {
+            drafts.remove(from);
+        } else {
+            drafts.insert(from.to_path_buf(), typed.to_owned());
+        }
+    }
+    to.and_then(|to| drafts.get(to)).cloned().unwrap_or_else(|| if from.is_none() { typed.to_owned() } else { String::new() })
 }
 
 pub(crate) enum Offer {
@@ -206,9 +241,13 @@ fn offer_toast(s: &mut State, name: &str) {
     s.say_with_action(format!("{name} is on this computer."), "Ask it about your board. It sees the board through Kelvin and changes nothing until you accept.", ("Open the agent bar", super::keymap::Action::AgentBar));
 }
 
+pub(crate) fn onboarding_preview(s: &State, width: f32) -> Option<rune::El> {
+    view::line_view(s, line::of(s), width.clamp(0.0, view::WIDTH))
+}
+
 pub fn toggle(s: &mut State) {
     if s.agent_bar.open {
-        s.agent_bar.open = false;
+        close(s);
         return;
     }
     if s.agent_bar.running.is_none() {
@@ -223,27 +262,55 @@ pub fn toggle(s: &mut State) {
     }
     s.agent_bar.sent = crate::ledger::read().agents.contains_key("first_message");
     s.agent_bar.open = true;
+    s.agent_bar.menu = None;
     s.agent_bar.edit.focused = true;
 }
 
 pub fn close(s: &mut State) {
     s.agent_bar.open = false;
+    s.agent_bar.menu = None;
+}
+
+fn toggle_menu(s: &mut State, menu: Menu) {
+    let bar = &mut s.agent_bar;
+    bar.menu = if bar.menu == Some(menu) { None } else { Some(menu) };
+    bar.edit_at = 0;
+}
+
+fn close_menu(s: &mut State) -> Option<Menu> {
+    s.agent_bar.menu.take()
+}
+
+pub(super) fn choose(s: &mut State, index: usize) {
+    let bar = &mut s.agent_bar;
+    bar.menu = None;
+    bar.edit.focused = true;
+    if bar.running.is_some() || index >= bar.agents.len() || bar.chosen == index {
+        return;
+    }
+    bar.chosen = index;
+    bar.conversation.agent = bar.agent().map(|agent| agent.name.clone());
+    bar.save();
+}
+
+pub(super) fn retry(s: &mut State) {
+    let bar = &mut s.agent_bar;
+    let Some(turn) = bar.conversation.turns.last().filter(|turn| matches!(turn.outcome, Outcome::Failed(_) | Outcome::Stopped)) else { return };
+    bar.edit = TextEdit::new(turn.prompt.as_str());
+    bar.edit.focused = true;
+    bar.menu = None;
+}
+
+pub(super) fn look_again(s: &mut State) {
+    if s.agent_bar.running.is_none() {
+        s.agent_bar.scan();
+    }
 }
 
 pub(super) fn set_mode(s: &mut State, mode: AgentMode) {
     s.doc.agent.mode = mode;
     s.agent_bar.conversation.mode = mode;
     s.agent_bar.save();
-}
-
-pub fn choose_next(s: &mut State) {
-    let bar = &mut s.agent_bar;
-    if bar.running.is_some() || bar.agents.is_empty() {
-        return;
-    }
-    bar.chosen = (bar.chosen + 1) % bar.agents.len();
-    bar.conversation.agent = bar.agent().map(|agent| agent.name.clone());
-    bar.save();
 }
 
 pub fn new_conversation(s: &mut State) {
@@ -253,6 +320,7 @@ pub fn new_conversation(s: &mut State) {
     }
     bar.conversation.turns.clear();
     bar.conversation.sessions.clear();
+    bar.menu = None;
     bar.save();
 }
 
@@ -272,6 +340,10 @@ pub fn submit(s: &mut State) {
     }
     follow_project(s);
     let Some(agent) = s.agent_bar.agent().cloned() else { return };
+    if s.agents.pending.is_some() {
+        s.agent_bar.problem = Some("Another change waits for your review. Accept or reject it first.".to_owned());
+        return;
+    }
     let (Some(port), Some(token)) = (s.agents.port, s.agents.token.clone()) else {
         s.agent_bar.problem = Some(format!("Agents cannot reach Kelvin: port {} is taken by another program. Close it and open the project again.", super::attach::port()));
         return;
@@ -303,6 +375,10 @@ pub fn submit(s: &mut State) {
             bar.edit = TextEdit::new("");
             bar.edit.focused = true;
             bar.problem = None;
+            bar.menu = None;
+            if let Some(project) = bar.project.clone() {
+                bar.drafts.remove(&project);
+            }
         }
         Err(error) => bar.problem = Some(format!("{} did not start: {error}. Check {}.", agent.name, agent.program.display())),
     }
@@ -328,6 +404,14 @@ pub fn stop(s: &mut State) {
 }
 
 pub fn poll(s: &mut State) -> bool {
+    if s.agent_bar.preview_off.is_some() && s.agents.pending.is_none() {
+        s.agent_bar.preview_off = None;
+    }
+    if let Some(menu) = s.agent_bar.menu
+        && !place::fits(menu, line::of(s))
+    {
+        s.agent_bar.menu = None;
+    }
     let bar = &mut s.agent_bar;
     let Some(running) = bar.running.as_mut() else { return false };
     let mut heard = Vec::new();
@@ -378,6 +462,9 @@ pub fn poll(s: &mut State) -> bool {
             };
         }
         bar.save();
+        if bar.open && s.agents.pending.is_none() {
+            bar.menu = Some(Menu::History);
+        }
         if s.agents.pending.as_ref().is_some_and(|pending| running.sessions.contains(&pending.session)) {
             s.settle_proposal(false);
         }
@@ -387,22 +474,6 @@ pub fn poll(s: &mut State) -> bool {
 
 pub fn waiting(s: &State) -> bool {
     s.agent_bar.running.as_ref().is_some_and(|run| s.agents.pending.as_ref().is_some_and(|pending| run.sessions.contains(&pending.session)))
-}
-
-pub fn covered_below(s: &State) -> f32 {
-    if !s.agent_bar.open || !waiting(s) {
-        return 0.0;
-    }
-    let transcript = if s.agent_bar.conversation.turns.is_empty() { 0.0 } else { view::review_transcript_h(s) };
-    space::EDGE + LIFT + view::WAITING_H + transcript + space::EDGE
-}
-
-pub fn covered_above(s: &State) -> f32 {
-    let Some(proposal) = s.doc.agent.proposal.as_ref().filter(|_| s.agent_bar.open && waiting(s)) else { return 0.0 };
-    if let Some(bottom) = s.agent_bar.card_bottom {
-        return bottom - frame::BAR_H;
-    }
-    frame::BELOW_STRIP - frame::BAR_H + PROPOSAL_CARD_H + PROPOSAL_LINE_H * super::agent::proposal_lines(proposal).min(super::agent::LINES_SHOWN) as f32
 }
 
 pub fn joined(s: &mut State, session: u64, run: Option<&str>) {

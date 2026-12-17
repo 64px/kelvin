@@ -473,8 +473,26 @@ impl State {
 
     pub fn pcm_finish_progress(&mut self) {
         let pcm = panel(self);
+        let failed = pcm.progress.as_ref().filter(|progress| progress.finished).and_then(|progress| {
+            let names: Vec<&str> = progress.steps.iter().filter(|(_, step)| *step == Step::Failed).map(|(name, _)| name.as_str()).collect();
+            if names.is_empty() {
+                return None;
+            }
+            let cause = progress.reports.iter().rev().find_map(|report| match report {
+                Report::Error(message) => Some(view::error_words(&*pcm, message)),
+                Report::Info(_) => None,
+            });
+            let words = match cause {
+                Some(cause) => format!("Not applied: {}. {cause}", names.join(", ")),
+                None => format!("Not applied: {}.", names.join(", ")),
+            };
+            Some((words, true))
+        });
         if pcm.progress.as_ref().is_some_and(|progress| progress.finished) {
             pcm.progress = None;
+            if failed.is_some() {
+                pcm.status = failed;
+            }
         }
     }
 

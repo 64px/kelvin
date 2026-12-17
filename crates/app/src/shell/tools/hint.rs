@@ -14,7 +14,6 @@ const OFFSET: [f32; 2] = [20.0, 28.0];
 const EDGE: f32 = 8.0;
 const CHAR_WIDTH: f32 = 6.5;
 const PAD: f32 = 20.0;
-const HEIGHT: f32 = 28.0;
 
 #[derive(Default)]
 pub struct Hint {
@@ -108,7 +107,7 @@ fn overlaps(a: [f32; 2], size: [f32; 2], b: [f32; 4]) -> bool {
 pub fn place(s: &State, point: [f32; 2], size: [f32; 2], viewport: [f64; 2]) -> [f32; 2] {
     let from = first_point(s).map(|at| super::screen(s, super::editor(s).mirror(s, at)));
     let (right, below) = from.map_or((true, true), |from| (point[0] >= from[0], point[1] >= from[1]));
-    let room = [(viewport[0] as f32 - size[0] - EDGE).max(EDGE), (viewport[1] as f32 - size[1] - EDGE).max(EDGE)];
+    let room = [(viewport[0] as f32 - size[0] - EDGE).max(EDGE), (viewport[1] as f32 - size[1] - crate::shell::frame::ABOVE_PALETTE).max(EDGE)];
     let kept = item_box(s, point);
     let mut fallback: Option<[f32; 2]> = None;
     for (r, b) in [(right, below), (!right, below), (right, !below), (!right, !below)] {
@@ -153,13 +152,13 @@ mod tests {
     fn the_hint_flips_away_from_the_item_at_the_edge() {
         let label = "the_hint_flips_away_from_the_item_at_the_edge";
         let s = State::blank();
-        assert_eq!(place(&s, [390.0, 290.0], [120.0, 28.0], [400.0, 300.0]), [250.0, 264.0], "{label}: at the corner the hint takes the free side");
+        assert_eq!(place(&s, [390.0, 290.0], [120.0, 28.0], [400.0, 300.0]), [272.0, 212.0], "{label}: at the corner the hint clears the bottom palette");
         assert_eq!(place(&s, [100.0, 100.0], [120.0, 28.0], [400.0, 300.0]), [120.0, 128.0], "{label}: in the open it keeps the near side");
     }
 }
 
 pub fn view(s: &State) -> Option<El> {
-    if s.palette.menu.is_some() || (s.ui.view == crate::shell::View::Board && s.tools.via_nets.is_some()) || matches!(&s.tools.active, Some(Active::Route(r)) if r.hud_shown()) {
+    if s.chooser.is_some() || s.palette.menu.is_some() || (s.ui.view == crate::shell::View::Board && s.tools.via_nets.is_some()) || matches!(&s.tools.active, Some(Active::Route(r)) if r.hud_shown()) {
         return None;
     }
     if s.ui.view == crate::shell::View::Board && s.net.is_some() && matches!(s.tools.active, None | Some(Active::HighlightNets | Active::Route(_))) {
@@ -183,7 +182,7 @@ pub fn view(s: &State) -> Option<El> {
         return Some(chrome::pill(c).key("tool-hint").pin(Some(x), Some(y), None, None).max_w(w).px(space::ROW_PAD)
             .child(text(words.clone()).font(ty::LABEL).color(c.ink).min_w(0.0).shrink().truncate().help_when_truncated(words)));
     }
-    let size = [words.chars().count() as f32 * CHAR_WIDTH + PAD, HEIGHT];
+    let size = [words.chars().count() as f32 * CHAR_WIDTH + PAD, space::CONTROL];
     let [x, y] = place(s, point, size, canvas(s).viewport());
     let c = &s.theme.c;
     Some(chrome::pill(c).key("tool-hint").px(crate::theme::step::S2H).pin(Some(x), Some(y), None, None).child(text(words).font(ty::LABEL).color(c.ink)))

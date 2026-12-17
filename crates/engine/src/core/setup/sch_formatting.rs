@@ -16,6 +16,7 @@ use super::super::CommandError;
 const SCHEMATIC: &str = "schematic";
 const MILS: f64 = 254.0;
 const CONNECTION_GRID_MILS: (f64, f64) = (25.0, 10_000.0);
+const TEXT_RATIO_LIMITS: (f64, f64) = (0.0, 2.0);
 pub const JUNCTION_SIZES: [&str; 6] = ["None", "Smallest", "Small", "Default", "Large", "Largest"];
 pub const HOP_OVER_SIZES: [&str; 6] = ["None", "Smallest", "Small", "Medium", "Large", "Largest"];
 pub const VOLTAGE_RANGES: [&str; 12] = ["~V", "fV", "pV", "nV", "uV", "mV", "V", "KV", "MV", "GV", "TV", "PV"];
@@ -50,12 +51,20 @@ fn check_length(arg: &str, value: i64) -> Result<(), CommandError> {
 fn ratios() -> [(&'static str, Param<f64>); 5] {
     let drawing = |key: &str, default: f64| Param::new(format!("drawing.{key}"), default);
     [
-        ("text_offset_ratio", drawing("text_offset_ratio", 0.15).limits(0.0, 2.0)),
-        ("label_size_ratio", drawing("label_size_ratio", 0.375).limits(0.0, 2.0)),
+        ("text_offset_ratio", drawing("text_offset_ratio", 0.15).limits(TEXT_RATIO_LIMITS.0, TEXT_RATIO_LIMITS.1)),
+        ("label_size_ratio", drawing("label_size_ratio", 0.375).limits(TEXT_RATIO_LIMITS.0, TEXT_RATIO_LIMITS.1)),
         ("overbar_offset_ratio", drawing("overbar_offset_ratio", 1.23)),
         ("dashed_lines_dash_length_ratio", drawing("dashed_lines_dash_length_ratio", 12.0)),
         ("dashed_lines_gap_length_ratio", drawing("dashed_lines_gap_length_ratio", 3.0)),
     ]
+}
+
+fn check_ratio(arg: &str, value: f64) -> Result<f64, CommandError> {
+    let (min, max) = TEXT_RATIO_LIMITS;
+    match !matches!(arg, "text_offset_ratio" | "label_size_ratio") || (min..=max).contains(&value) {
+        true => Ok(value),
+        false => Err(CommandError::argument(arg, format!("the ratio is {min} to {max}; KiCad drops a value outside it when the project loads"))),
+    }
 }
 
 fn integers() -> [(&'static str, Param<i32>); 4] {
@@ -127,26 +136,26 @@ pub const SCHEMATIC_FORMATTING: CommandDef = CommandDef {
                   unit such as mV). An absent argument keeps its value. The setup query with page \
                   schematic_formatting returns them.",
     args: &[
-        ArgDef::new("default_text_size", ArgKind::Integer, "Default text size."),
-        ArgDef::new("default_line_thickness", ArgKind::Integer, "Default line width."),
-        ArgDef::new("pin_symbol_size", ArgKind::Integer, "Pin symbol size."),
-        ArgDef::new("connection_grid_size", ArgKind::Integer, "Connection grid, 25 to 10000 mils."),
-        ArgDef::new("text_offset_ratio", ArgKind::Json, "Label offset ratio."),
-        ArgDef::new("label_size_ratio", ArgKind::Json, "Global label margin ratio."),
-        ArgDef::new("overbar_offset_ratio", ArgKind::Json, "Overbar offset ratio."),
-        ArgDef::new("dashed_lines_dash_length_ratio", ArgKind::Json, "Dash length, as a ratio of the line width."),
-        ArgDef::new("dashed_lines_gap_length_ratio", ArgKind::Json, "Gap length, as a ratio of the line width."),
-        ArgDef::new("junction_size_choice", ArgKind::Integer, "Junction dot size, 0 to 5."),
-        ArgDef::new("hop_over_size_choice", ArgKind::Integer, "Hop-over size, 0 to 5."),
-        ArgDef::new("operating_point_overlay_v_precision", ArgKind::Integer, "Significant digits of voltages, 1 to 10."),
-        ArgDef::new("operating_point_overlay_i_precision", ArgKind::Integer, "Significant digits of currents, 1 to 10."),
-        ArgDef::new("intersheets_ref_show", ArgKind::Bool, "Show inter-sheet references."),
-        ArgDef::new("intersheets_ref_own_page", ArgKind::Bool, "Show own page reference."),
-        ArgDef::new("intersheets_ref_short", ArgKind::Bool, "Abbreviated (1..3) rather than standard (1,2,3)."),
-        ArgDef::new("intersheets_ref_prefix", ArgKind::Text, "Inter-sheet reference prefix."),
-        ArgDef::new("intersheets_ref_suffix", ArgKind::Text, "Inter-sheet reference suffix."),
-        ArgDef::new("operating_point_overlay_v_range", ArgKind::Text, "Range of voltages.").values(&VOLTAGE_RANGES),
-        ArgDef::new("operating_point_overlay_i_range", ArgKind::Text, "Range of currents.").values(&CURRENT_RANGES),
+        ArgDef::new("default_text_size", ArgKind::Integer, "Default text size in schematic units (100 nm), 5 to 1000 mils. Omit to keep."),
+        ArgDef::new("default_line_thickness", ArgKind::Integer, "Default line width in schematic units (100 nm), 5 to 1000 mils. Omit to keep."),
+        ArgDef::new("pin_symbol_size", ArgKind::Integer, "Pin symbol size in schematic units (100 nm), 0 to 1000 mils. Omit to keep."),
+        ArgDef::new("connection_grid_size", ArgKind::Integer, "Connection grid in schematic units (100 nm), 25 to 10000 mils. Omit to keep."),
+        ArgDef::new("text_offset_ratio", ArgKind::Json, "Label offset as a fraction of text size: a JSON number 0 to 2, e.g. 0.15. Omitted or null keeps it."),
+        ArgDef::new("label_size_ratio", ArgKind::Json, "Global label margin as a fraction of text size: a JSON number 0 to 2, e.g. 0.375. Omitted or null keeps it."),
+        ArgDef::new("overbar_offset_ratio", ArgKind::Json, "Overbar offset ratio: a JSON number, e.g. 1.23. Omitted or null keeps it."),
+        ArgDef::new("dashed_lines_dash_length_ratio", ArgKind::Json, "Dash length as a multiple of line width: a JSON number, e.g. 12. Omitted or null keeps it."),
+        ArgDef::new("dashed_lines_gap_length_ratio", ArgKind::Json, "Gap length as a multiple of line width: a JSON number, e.g. 3. Omitted or null keeps it."),
+        ArgDef::new("junction_size_choice", ArgKind::Integer, "Junction dot size: 0 none, 1 smallest, 2 small, 3 default, 4 large, 5 largest. Omit to keep."),
+        ArgDef::new("hop_over_size_choice", ArgKind::Integer, "Hop-over size: 0 none, 1 smallest, 2 small, 3 medium, 4 large, 5 largest. Omit to keep."),
+        ArgDef::new("operating_point_overlay_v_precision", ArgKind::Integer, "Significant digits of displayed voltages, 1 to 10. Omit to keep."),
+        ArgDef::new("operating_point_overlay_i_precision", ArgKind::Integer, "Significant digits of displayed currents, 1 to 10. Omit to keep."),
+        ArgDef::new("intersheets_ref_show", ArgKind::Bool, "Show inter-sheet references. Omit to keep."),
+        ArgDef::new("intersheets_ref_own_page", ArgKind::Bool, "Include the label's own page in references. Omit to keep."),
+        ArgDef::new("intersheets_ref_short", ArgKind::Bool, "Abbreviate reference lists (1..3 rather than 1,2,3). Omit to keep."),
+        ArgDef::new("intersheets_ref_prefix", ArgKind::Text, "Text before inter-sheet references. Omit to keep."),
+        ArgDef::new("intersheets_ref_suffix", ArgKind::Text, "Text after inter-sheet references. Omit to keep."),
+        ArgDef::new("operating_point_overlay_v_range", ArgKind::Text, "Voltage display unit; ~V selects automatically. Omit to keep.").values(&VOLTAGE_RANGES),
+        ArgDef::new("operating_point_overlay_i_range", ArgKind::Text, "Current display unit; ~A selects automatically. Omit to keep.").values(&CURRENT_RANGES),
     ],
     kicad_actions: &[],
     run: schematic_formatting_set,
@@ -193,7 +202,7 @@ fn schematic_formatting_set(commit: &mut Commit, args: &Args) -> Result<(), Comm
     for (arg, spec) in ratios() {
         match args.opt_json(arg) {
             None | Some(Value::Null) => {}
-            Some(value) => ratios_given.push((spec, value.as_f64().ok_or_else(|| CommandError::argument(arg, "the ratio is a number".to_string()))?)),
+            Some(value) => ratios_given.push((spec, check_ratio(arg, value.as_f64().ok_or_else(|| CommandError::argument(arg, "the ratio is a number".to_string()))?)?)),
         }
     }
     let flags_given: Vec<(Param<bool>, bool)> = flags().into_iter().filter_map(|(arg, spec)| args.opt_bool(arg).map(|value| (spec, value))).collect();

@@ -42,7 +42,7 @@ pub(super) const CLEANUP_TRACKS_AND_VIAS: CommandDef = CommandDef {
                   tracks that start and end in one pad and lie inside it. Locked items stay. The filters are the net, the net \
                   class, the layer and the selection. With dry_run nothing changes. The output holds the report: a row for each \
                   change with its message and the uuids of its items. Not ported: the group of an item does not count for the \
-                  selection filter; the refill of the zones before and after belongs to zone.fill.",
+                  selection filter; the refill of the zones before and after belongs to zone.fill. Set at least one removal option to true. Example: {\"dangling_tracks\":true,\"dangling_vias\":true,\"dry_run\":true}.",
     args: &[
         ArgDef::new("remove_shorting", ArgKind::Bool, "Remove tracks and vias that short two nets.").default("false"),
         ArgDef::new("redundant_vias", ArgKind::Bool, "Remove duplicated vias and vias on through hole pads.").default("false"),
@@ -50,12 +50,12 @@ pub(super) const CLEANUP_TRACKS_AND_VIAS: CommandDef = CommandDef {
         ArgDef::new("dangling_tracks", ArgKind::Bool, "Remove tracks that are not connected at both ends.").default("false"),
         ArgDef::new("dangling_vias", ArgKind::Bool, "Remove vias that are connected on less than two layers.").default("false"),
         ArgDef::new("tracks_in_pads", ArgKind::Bool, "Remove tracks that lie fully inside a pad.").default("false"),
-        ArgDef::new("net", ArgKind::Text, "Filter: only the items of this net."),
-        ArgDef::new("netclass", ArgKind::Text, "Filter: only the items whose net class has this name."),
-        ArgDef::new("layer", ArgKind::Text, "Filter: only the items on this copper layer."),
+        ArgDef::new("net", ArgKind::Text, "Filter: only the items of this net name. Omit, or give empty text, for every net."),
+        ArgDef::new("netclass", ArgKind::Text, "Filter: only the items whose net class has this name. Omit for every class."),
+        ArgDef::new("layer", ArgKind::Text, "Filter: only the items on this copper layer, such as F.Cu. Omit for every layer."),
         ArgDef::new("selected_only", ArgKind::Bool, "Filter: only the items of the selection.").default("false"),
-        ArgDef::new("selection", ArgKind::Ids, "The selection for selected_only."),
-        ArgDef::new("refill_zones", ArgKind::Bool, "Fill all zones before and after the cleanup, as the dialog option Refill zones before and after cleanup does; a dry run fills nothing.").default("false"),
+        ArgDef::new("selection", ArgKind::Ids, "The ids (groups include their members) used when selected_only is true. Omit with selected_only to match nothing."),
+        ArgDef::new("refill_zones", ArgKind::Bool, "Fill all zones before and after the cleanup; ignored with dry_run.").default("false"),
         ArgDef::new("dry_run", ArgKind::Bool, "Report the changes and make none.").default("false"),
     ],
     kicad_actions: &["pcbnew.GlobalEdit.cleanupTracksAndVias"],

@@ -20,12 +20,15 @@ enum Stored {
     Flag(bool),
     Choice(i32, i32, i32),
     Raw(i32),
-    Real(f64, f64, f64),
+    Bounded(f64, f64, f64),
+    Real(f64, Option<(f64, f64)>),
 }
 
 const fn stroke(default: i32) -> Stored {
     Stored::Scaled(default, 1, 100_000_000)
 }
+
+const INVISIBLE_BORDER: i64 = 3;
 
 const fn size(default: i32) -> Stored {
     Stored::Scaled(default, 1_000, 250_000_000)
@@ -71,16 +74,16 @@ const PARAMS: [(&str, &str, Stored); 51] = [
     ("zone_min_thickness", "zones.min_thickness", Stored::Scaled(250_000, 25_000, 25_000_000)),
     ("zone_hatch_thickness", "zones.hatch_thickness", Stored::Scaled(1_000_000, 0, 25_000_000)),
     ("zone_hatch_gap", "zones.hatch_gap", Stored::Scaled(1_500_000, 0, 25_000_000)),
-    ("zone_hatch_orientation", "zones.hatch_orientation", Stored::Real(0.0, -180.0, 180.0)),
+    ("zone_hatch_orientation", "zones.hatch_orientation", Stored::Real(0.0, None)),
     ("zone_hatch_smoothing_level", "zones.hatch_smoothing_level", Stored::Choice(0, 0, 2)),
-    ("zone_hatch_smoothing_value", "zones.hatch_smoothing_value", Stored::Real(0.1, 0.0, 1.0)),
+    ("zone_hatch_smoothing_value", "zones.hatch_smoothing_value", Stored::Bounded(0.1, 0.0, 1.0)),
     ("zone_thermal_relief_gap", "zones.thermal_relief_gap", Stored::Scaled(500_000, 0, 25_000_000)),
     ("zone_thermal_relief_spoke_width", "zones.thermal_relief_spoke_width", Stored::Scaled(500_000, 0, 25_000_000)),
     ("zone_pad_connection", "zones.pad_connection", Stored::Choice(1, 0, 3)),
     ("zone_corner_smoothing", "zones.corner_smoothing", Stored::Choice(0, 0, 2)),
     ("zone_corner_radius", "zones.corner_radius", Stored::Scaled(0, 0, 100_000_000)),
     ("zone_remove_islands", "zones.remove_islands", Stored::Choice(0, 0, 2)),
-    ("zone_min_island_area", "zones.min_island_area", Stored::Real(10.0, 0.0, 1_000_000.0)),
+    ("zone_min_island_area", "zones.min_island_area", Stored::Real(10.0, Some((0.0, 1_000_000.0)))),
     ("zone_border_display_style", "zones.border_display_style", Stored::Choice(2, 0, 3)),
     ("zone_border_hatch_pitch", "zones.border_hatch_pitch", Stored::Scaled(500_000, 100_000, 2_000_000)),
 ];
@@ -123,9 +126,14 @@ pub fn read_defaults(file: &ProjectFile) -> Value {
                 Param::new(path, default).load(&mut value, &settings, true);
                 json!(value)
             }
-            Stored::Real(default, min, max) => {
+            Stored::Bounded(default, min, max) => {
                 let mut value = default;
                 Param::new(path, default).limits(min, max).load(&mut value, &settings, true);
+                json!(value)
+            }
+            Stored::Real(default, _) => {
+                let mut value = default;
+                Param::new(path, default).load(&mut value, &settings, true);
                 json!(value)
             }
         };
@@ -162,62 +170,64 @@ pub const DEFAULTS: CommandDef = CommandDef {
     description: "Sets the default properties of new graphics, text and dimensions, as the Defaults page of Board \
                   Setup does. Per layer class (silk, copper, fab, other) the line width, text width (text_size_h), \
                   text height (text_size_v), text thickness, italic and keep-upright flags; the line width of \
-                  board_outline and courtyard; and the dimension units (0 inches, 1 mils, 2 millimetres, 3 automatic), \
-                  precision (0 to 5 digits), units format (0 1234, 1 1234 mm, 2 1234 (mm)), zero suppression, text \
-                  position (0 outside, 1 inline), text alignment, arrow length and extension offset. Lengths are in \
-                  nanometres. An absent argument keeps its value. The setup query with page board_defaults returns them.",
+                  board_outline and courtyard; and the dimension units (0 inches, 1 mils, 2 millimetres, 3 \
+                  automatic), precision (0 to 5 fixed digits, 6 to 9 unit-dependent), units format (0 1234, 1 1234 \
+                  mm, 2 1234 (mm)), zero suppression, text position (0 outside, 1 inline), text alignment, arrow \
+                  length and extension offset. Lengths are in nanometres. An absent argument keeps its value. The \
+                  setup query with page board_defaults returns them. The zone_ arguments set the defaults for new \
+                  zones.",
     args: &[
-        ArgDef::new("silk_line_width", ArgKind::Integer, "Silk layers: line thickness."),
-        ArgDef::new("silk_text_size_v", ArgKind::Integer, "Silk layers: text height."),
-        ArgDef::new("silk_text_size_h", ArgKind::Integer, "Silk layers: text width."),
-        ArgDef::new("silk_text_thickness", ArgKind::Integer, "Silk layers: text thickness."),
-        ArgDef::new("silk_text_italic", ArgKind::Bool, "Silk layers: italic text."),
-        ArgDef::new("silk_text_upright", ArgKind::Bool, "Silk layers: keep text upright."),
-        ArgDef::new("copper_line_width", ArgKind::Integer, "Copper layers: line thickness."),
-        ArgDef::new("copper_text_size_v", ArgKind::Integer, "Copper layers: text height."),
-        ArgDef::new("copper_text_size_h", ArgKind::Integer, "Copper layers: text width."),
-        ArgDef::new("copper_text_thickness", ArgKind::Integer, "Copper layers: text thickness."),
-        ArgDef::new("copper_text_italic", ArgKind::Bool, "Copper layers: italic text."),
-        ArgDef::new("copper_text_upright", ArgKind::Bool, "Copper layers: keep text upright."),
-        ArgDef::new("board_outline_line_width", ArgKind::Integer, "Edge cuts: line thickness."),
-        ArgDef::new("courtyard_line_width", ArgKind::Integer, "Courtyards: line thickness."),
-        ArgDef::new("fab_line_width", ArgKind::Integer, "Fab layers: line thickness."),
-        ArgDef::new("fab_text_size_v", ArgKind::Integer, "Fab layers: text height."),
-        ArgDef::new("fab_text_size_h", ArgKind::Integer, "Fab layers: text width."),
-        ArgDef::new("fab_text_thickness", ArgKind::Integer, "Fab layers: text thickness."),
-        ArgDef::new("fab_text_italic", ArgKind::Bool, "Fab layers: italic text."),
-        ArgDef::new("fab_text_upright", ArgKind::Bool, "Fab layers: keep text upright."),
-        ArgDef::new("other_line_width", ArgKind::Integer, "Other layers: line thickness."),
-        ArgDef::new("other_text_size_v", ArgKind::Integer, "Other layers: text height."),
-        ArgDef::new("other_text_size_h", ArgKind::Integer, "Other layers: text width."),
-        ArgDef::new("other_text_thickness", ArgKind::Integer, "Other layers: text thickness."),
-        ArgDef::new("other_text_italic", ArgKind::Bool, "Other layers: italic text."),
-        ArgDef::new("other_text_upright", ArgKind::Bool, "Other layers: keep text upright."),
-        ArgDef::new("dimension_units", ArgKind::Integer, "Dimension units: 0 inches, 1 mils, 2 millimetres, 3 automatic."),
-        ArgDef::new("dimension_precision", ArgKind::Integer, "Dimension precision: the number of digits, 0 to 5."),
-        ArgDef::new("dimension_units_format", ArgKind::Integer, "Dimension units format: 0 1234, 1 1234 mm, 2 1234 (mm)."),
-        ArgDef::new("dimension_suppress_zeroes", ArgKind::Bool, "Suppress trailing zeroes in dimension text."),
-        ArgDef::new("dimension_text_position", ArgKind::Integer, "Dimension text position: 0 outside, 1 inline."),
-        ArgDef::new("dimension_keep_text_aligned", ArgKind::Bool, "Keep dimension text aligned with the dimension line."),
-        ArgDef::new("dimension_arrow_length", ArgKind::Integer, "Dimension arrow length."),
-        ArgDef::new("dimension_extension_offset", ArgKind::Integer, "Dimension extension line offset."),
-        ArgDef::new("zone_fill_mode", ArgKind::Integer, "Default zones: fill mode, 0 solid, 1 hatched."),
-        ArgDef::new("zone_min_clearance", ArgKind::Integer, "Default zones: clearance."),
-        ArgDef::new("zone_min_thickness", ArgKind::Integer, "Default zones: minimum width."),
-        ArgDef::new("zone_hatch_thickness", ArgKind::Integer, "Default zones: hatch line width."),
-        ArgDef::new("zone_hatch_gap", ArgKind::Integer, "Default zones: hatch gap."),
-        ArgDef::new("zone_hatch_orientation", ArgKind::Number, "Default zones: hatch orientation in degrees."),
-        ArgDef::new("zone_hatch_smoothing_level", ArgKind::Integer, "Default zones: hatch smoothing effort, 0 none, 1 chamfer, 2 round corners."),
-        ArgDef::new("zone_hatch_smoothing_value", ArgKind::Number, "Default zones: hatch smoothing value, 0 to 1."),
-        ArgDef::new("zone_thermal_relief_gap", ArgKind::Integer, "Default zones: thermal relief gap."),
-        ArgDef::new("zone_thermal_relief_spoke_width", ArgKind::Integer, "Default zones: thermal relief spoke width."),
-        ArgDef::new("zone_pad_connection", ArgKind::Integer, "Default zones: pad connection, 0 none, 1 thermal relief, 2 solid, 3 thermal relief for through-hole pads."),
-        ArgDef::new("zone_corner_smoothing", ArgKind::Integer, "Default zones: corner smoothing, 0 none, 1 chamfer, 2 fillet."),
-        ArgDef::new("zone_corner_radius", ArgKind::Integer, "Default zones: corner smoothing radius."),
-        ArgDef::new("zone_remove_islands", ArgKind::Integer, "Default zones: islands, 0 always remove, 1 never remove, 2 below the area limit."),
-        ArgDef::new("zone_min_island_area", ArgKind::Number, "Default zones: the island area limit in square millimetres."),
-        ArgDef::new("zone_border_display_style", ArgKind::Integer, "Default zones: outline display, 0 none, 1 diagonal full, 2 diagonal edge."),
-        ArgDef::new("zone_border_hatch_pitch", ArgKind::Integer, "Default zones: outline hatch pitch."),
+        ArgDef::new("silk_line_width", ArgKind::Integer, "Silk layer line width, integer nm, 5000 to 100000000. Omit to keep."),
+        ArgDef::new("silk_text_size_v", ArgKind::Integer, "Silk layer text height, integer nm, 1000 to 250000000. Omit to keep."),
+        ArgDef::new("silk_text_size_h", ArgKind::Integer, "Silk layer text width, integer nm, 1000 to 250000000. Omit to keep."),
+        ArgDef::new("silk_text_thickness", ArgKind::Integer, "Silk layer text stroke, integer nm, 5000 up to a quarter of the smaller text size. Omit to keep."),
+        ArgDef::new("silk_text_italic", ArgKind::Bool, "Silk layer text is italic. Omit to keep."),
+        ArgDef::new("silk_text_upright", ArgKind::Bool, "Silk layer text stays upright. Omit to keep."),
+        ArgDef::new("copper_line_width", ArgKind::Integer, "Copper layer line width, integer nm, 5000 to 100000000. Omit to keep."),
+        ArgDef::new("copper_text_size_v", ArgKind::Integer, "Copper layer text height, integer nm, 1000 to 250000000. Omit to keep."),
+        ArgDef::new("copper_text_size_h", ArgKind::Integer, "Copper layer text width, integer nm, 1000 to 250000000. Omit to keep."),
+        ArgDef::new("copper_text_thickness", ArgKind::Integer, "Copper layer text stroke, integer nm, 5000 up to a quarter of the smaller text size. Omit to keep."),
+        ArgDef::new("copper_text_italic", ArgKind::Bool, "Copper layer text is italic. Omit to keep."),
+        ArgDef::new("copper_text_upright", ArgKind::Bool, "Copper layer text stays upright. Omit to keep."),
+        ArgDef::new("board_outline_line_width", ArgKind::Integer, "Edge.Cuts line width, integer nm, 5000 to 100000000. Omit to keep."),
+        ArgDef::new("courtyard_line_width", ArgKind::Integer, "Courtyard line width, integer nm, 5000 to 100000000. Omit to keep."),
+        ArgDef::new("fab_line_width", ArgKind::Integer, "Fab layer line width, integer nm, 5000 to 100000000. Omit to keep."),
+        ArgDef::new("fab_text_size_v", ArgKind::Integer, "Fab layer text height, integer nm, 1000 to 250000000. Omit to keep."),
+        ArgDef::new("fab_text_size_h", ArgKind::Integer, "Fab layer text width, integer nm, 1000 to 250000000. Omit to keep."),
+        ArgDef::new("fab_text_thickness", ArgKind::Integer, "Fab layer text stroke, integer nm, 5000 up to a quarter of the smaller text size. Omit to keep."),
+        ArgDef::new("fab_text_italic", ArgKind::Bool, "Fab layer text is italic. Omit to keep."),
+        ArgDef::new("fab_text_upright", ArgKind::Bool, "Fab layer text stays upright. Omit to keep."),
+        ArgDef::new("other_line_width", ArgKind::Integer, "Other layer line width, integer nm, 5000 to 100000000. Omit to keep."),
+        ArgDef::new("other_text_size_v", ArgKind::Integer, "Other layer text height, integer nm, 1000 to 250000000. Omit to keep."),
+        ArgDef::new("other_text_size_h", ArgKind::Integer, "Other layer text width, integer nm, 1000 to 250000000. Omit to keep."),
+        ArgDef::new("other_text_thickness", ArgKind::Integer, "Other layer text stroke, integer nm, 5000 up to a quarter of the smaller text size. Omit to keep."),
+        ArgDef::new("other_text_italic", ArgKind::Bool, "Other layer text is italic. Omit to keep."),
+        ArgDef::new("other_text_upright", ArgKind::Bool, "Other layer text stays upright. Omit to keep."),
+        ArgDef::new("dimension_units", ArgKind::Integer, "Dimension units: 0 inches, 1 mils, 2 millimetres, 3 automatic. Omit to keep."),
+        ArgDef::new("dimension_precision", ArgKind::Integer, "Dimension decimal places: 0 to 5 fixed; 6 to 9 vary by unit (inch/mils/mm: 6 is 2/0/1, 7 is 3/0/2, 8 is 4/1/3, 9 is 5/2/4). Omit to keep."),
+        ArgDef::new("dimension_units_format", ArgKind::Integer, "Dimension unit suffix: 0 1234, 1 1234 mm, 2 1234 (mm). Omit to keep."),
+        ArgDef::new("dimension_suppress_zeroes", ArgKind::Bool, "Suppress trailing zeroes in dimension text. Omit to keep."),
+        ArgDef::new("dimension_text_position", ArgKind::Integer, "Dimension text position: 0 outside, 1 inline. Omit to keep."),
+        ArgDef::new("dimension_keep_text_aligned", ArgKind::Bool, "Keep dimension text aligned with the dimension line. Omit to keep."),
+        ArgDef::new("dimension_arrow_length", ArgKind::Integer, "Dimension arrow length, integer nm. Omit to keep."),
+        ArgDef::new("dimension_extension_offset", ArgKind::Integer, "Dimension extension line offset, integer nm. Omit to keep."),
+        ArgDef::new("zone_fill_mode", ArgKind::Integer, "New zone fill: 0 solid, 1 hatched. Omit to keep."),
+        ArgDef::new("zone_min_clearance", ArgKind::Integer, "New zone clearance, integer nm, 0 to 25000000. Omit to keep."),
+        ArgDef::new("zone_min_thickness", ArgKind::Integer, "New zone minimum width, integer nm, 25000 to 25000000. Omit to keep."),
+        ArgDef::new("zone_hatch_thickness", ArgKind::Integer, "New zone hatch line width, integer nm, 0 to 25000000. Omit to keep."),
+        ArgDef::new("zone_hatch_gap", ArgKind::Integer, "New zone hatch gap, integer nm, 0 to 25000000. Omit to keep."),
+        ArgDef::new("zone_hatch_orientation", ArgKind::Number, "New zone hatch angle in degrees. Omit to keep."),
+        ArgDef::new("zone_hatch_smoothing_level", ArgKind::Integer, "New zone hatch hole smoothing: 0 none, 1 chamfer, 2 rounded. Omit to keep."),
+        ArgDef::new("zone_hatch_smoothing_value", ArgKind::Number, "New zone hatch smoothing amount, a fraction from 0 to 1. Omit to keep."),
+        ArgDef::new("zone_thermal_relief_gap", ArgKind::Integer, "New zone thermal relief gap, integer nm, 0 to 25000000. Omit to keep."),
+        ArgDef::new("zone_thermal_relief_spoke_width", ArgKind::Integer, "New zone thermal spoke width, integer nm, 0 to 25000000. Omit to keep."),
+        ArgDef::new("zone_pad_connection", ArgKind::Integer, "New zone pad connection: 0 none, 1 thermal relief, 2 solid, 3 thermal relief for through-hole pads only. Omit to keep."),
+        ArgDef::new("zone_corner_smoothing", ArgKind::Integer, "New zone corner smoothing: 0 none, 1 chamfer, 2 fillet. Omit to keep."),
+        ArgDef::new("zone_corner_radius", ArgKind::Integer, "New zone corner smoothing radius, integer nm, 0 to 100000000. Omit to keep."),
+        ArgDef::new("zone_remove_islands", ArgKind::Integer, "New zone unconnected islands: 0 always remove, 1 never remove, 2 remove below zone_min_island_area. Omit to keep."),
+        ArgDef::new("zone_min_island_area", ArgKind::Number, "New zone island area limit in square millimetres, 0 to 1000000. Omit to keep."),
+        ArgDef::new("zone_border_display_style", ArgKind::Integer, "New zone outline hatching: 0 none, 1 diagonal full, 2 diagonal edge. 3 (invisible) is only kept where the project already has it. Omit to keep."),
+        ArgDef::new("zone_border_hatch_pitch", ArgKind::Integer, "New zone outline hatch pitch, integer nm, 100000 to 2000000. Omit to keep."),
     ],
     kicad_actions: &[],
     run: defaults_set,
@@ -233,7 +243,7 @@ fn defaults_set(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
                 && match stored {
                     Stored::Flag(_) => args.opt_bool(arg).is_some(),
                     Stored::Scaled(..) | Stored::Choice(..) | Stored::Raw(_) => args.opt_int(arg).is_some(),
-                    Stored::Real(..) => args.opt_number(arg).is_some(),
+                    Stored::Bounded(..) | Stored::Real(..) => args.opt_number(arg).is_some(),
                 }
         });
         if !touched {
@@ -259,6 +269,25 @@ fn defaults_set(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
             return Err(CommandError::argument(arg, format!("the value is between {min} and {max} nanometres")));
         }
     }
+    for (arg, _, stored) in PARAMS {
+        if let Stored::Bounded(_, min, max) | Stored::Real(_, Some((min, max))) = stored
+            && let Some(value) = args.opt_number(arg)
+            && current[arg].as_f64() != Some(value)
+            && !(min..=max).contains(&value)
+        {
+            return Err(CommandError::argument(arg, format!("the value is between {min} and {max}")));
+        }
+        if let Stored::Raw(_) = stored
+            && let Some(value) = args.opt_int(arg)
+            && i32::try_from(value).is_err()
+        {
+            return Err(CommandError::argument(arg, "the length does not fit a board length".to_string()));
+        }
+    }
+    let border = "zone_border_display_style";
+    if args.opt_int(border) == Some(INVISIBLE_BORDER) && current[border].as_i64() != Some(INVISIBLE_BORDER) {
+        return Err(CommandError::argument(border, "a zone cannot keep the invisible border (3): KiCad saves it as none; use 0, 1 or 2".to_string()));
+    }
     let changes: Vec<(String, Value)> = PARAMS
         .iter()
         .filter_map(|&(arg, key, stored)| {
@@ -266,7 +295,7 @@ fn defaults_set(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
                 Stored::Scaled(..) => (mm(args.opt_int(arg)?), args.opt_int(arg) == current[arg].as_i64()),
                 Stored::Flag(_) => (json!(args.opt_bool(arg)?), args.opt_bool(arg) == current[arg].as_bool()),
                 Stored::Choice(..) | Stored::Raw(_) => (json!(args.opt_int(arg)?), args.opt_int(arg) == current[arg].as_i64()),
-                Stored::Real(..) => (json!(args.opt_number(arg)?), args.opt_number(arg) == current[arg].as_f64()),
+                Stored::Bounded(..) | Stored::Real(..) => (json!(args.opt_number(arg)?), args.opt_number(arg) == current[arg].as_f64()),
             };
             (!same).then(|| (format!("{DESIGN_SETTINGS}.defaults.{key}"), value))
         })

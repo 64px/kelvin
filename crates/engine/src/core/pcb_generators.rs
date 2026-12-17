@@ -73,28 +73,28 @@ pub(super) const PLACE: CommandDef = CommandDef {
                   defaults for the mode; a pair mode tunes the track's net with its coupled net. The tracks within \
                   the pattern's outline become its members. A track inside a tuning pattern is refused, and so is a \
                   net whose rule is in the time domain. The output gives the new pattern's id, tuning status and \
-                  tuned length in nanometres.",
+                  tuned length in nanometres. Example: {\"track\":\"<track id>\",\"at\":[100000000,80000000],\"to\":[110000000,81000000]}.",
     args: &[
         ArgDef::new("track", ArgKind::Id, "The track or arc to tune.").required(),
-        ArgDef::new("at", ArgKind::Point, "The first click, at or near the track.").required(),
-        ArgDef::new("to", ArgKind::Point, "The cursor at the second click: it sets the pattern's end and side.").required(),
+        ArgDef::new("at", ArgKind::Point, "The first click [x, y] in nanometres, at or near the track.").required(),
+        ArgDef::new("to", ArgKind::Point, "The second click [x, y] in nanometres: it sets the pattern end and side.").required(),
         ArgDef::new("mode", ArgKind::Text, "The tuning mode.")
             .values(&["single", "diff_pair", "diff_pair_skew"])
             .default("\"single\""),
         ArgDef::new("spacing_steps", ArgKind::Integer, "Key presses of Increase Spacing (positive) or Decrease Spacing (negative) before the second click.").default("0"),
         ArgDef::new("amplitude_steps", ArgKind::Integer, "Key presses of Increase Amplitude (positive) or Decrease Amplitude (negative) before the second click.").default("0"),
-        ArgDef::new("min_amplitude", ArgKind::Integer, "Length Tuning Settings: the least amplitude of a meander in nanometres."),
-        ArgDef::new("max_amplitude", ArgKind::Integer, "Length Tuning Settings: the greatest amplitude of a meander in nanometres."),
-        ArgDef::new("spacing", ArgKind::Integer, "Length Tuning Settings: the spacing of the meanders in nanometres."),
-        ArgDef::new("corner_style", ArgKind::Text, "Length Tuning Settings: the corner style of a meander.").values(&["chamfer", "round"]),
-        ArgDef::new("corner_radius_percentage", ArgKind::Integer, "Length Tuning Settings: the corner radius in percent."),
-        ArgDef::new("single_sided", ArgKind::Bool, "Length Tuning Settings: put the meanders on one side only."),
-        ArgDef::new("override_custom_rules", ArgKind::Bool, "Length Tuning Settings: take target_length instead of the length rule of the net."),
-        ArgDef::new("target_length", ArgKind::Integer, "Length Tuning Settings: the target length in nanometres; it needs override_custom_rules."),
-        ArgDef::new("time_domain", ArgKind::Bool, "Length Tuning Settings: tune the delay instead of the length."),
-        ArgDef::new("target_delay", ArgKind::Integer, "Length Tuning Settings: the target delay in picoseconds, up to 2,147; it needs override_custom_rules."),
-        ArgDef::new("target_skew", ArgKind::Integer, "Length Tuning Settings: the target skew in nanometres; it needs override_custom_rules."),
-        ArgDef::new("target_skew_delay", ArgKind::Integer, "Length Tuning Settings: the target skew in picoseconds, up to 2,147; it needs override_custom_rules."),
+        ArgDef::new("min_amplitude", ArgKind::Integer, "Least meander amplitude in nanometres, not above max_amplitude. Omit to use the board's tuning defaults for the mode."),
+        ArgDef::new("max_amplitude", ArgKind::Integer, "Greatest meander amplitude in nanometres. Omit to use the board's tuning defaults for the mode."),
+        ArgDef::new("spacing", ArgKind::Integer, "Spacing between meanders in nanometres. Omit to use the board's tuning defaults for the mode."),
+        ArgDef::new("corner_style", ArgKind::Text, "Corner style of a meander. Omit to use the board's tuning defaults for the mode.").values(&["chamfer", "round"]),
+        ArgDef::new("corner_radius_percentage", ArgKind::Integer, "Corner radius in percent, clamped to 0 to 100. Omit to use the board's tuning defaults for the mode."),
+        ArgDef::new("single_sided", ArgKind::Bool, "Put the meanders on one side only. Omit to use the board's tuning defaults for the mode."),
+        ArgDef::new("override_custom_rules", ArgKind::Bool, "True takes your target in place of the net's length rule; required by every target_ argument. Omit for false."),
+        ArgDef::new("target_length", ArgKind::Integer, "Target length in nanometres; needs override_custom_rules. Omit to use the rule."),
+        ArgDef::new("time_domain", ArgKind::Bool, "Tune delay instead of length. Omit to use the board's tuning defaults for the mode."),
+        ArgDef::new("target_delay", ArgKind::Integer, "Target delay in picoseconds, 0 to 2147; needs override_custom_rules. Omit to use the rule."),
+        ArgDef::new("target_skew", ArgKind::Integer, "Target skew in nanometres; needs override_custom_rules. Omit to use the rule."),
+        ArgDef::new("target_skew_delay", ArgKind::Integer, "Target skew in picoseconds, 0 to 2147; needs override_custom_rules. Omit to use the rule."),
     ],
     kicad_actions: &[
         "pcbnew.LengthTuner.TuneSingleTrack",

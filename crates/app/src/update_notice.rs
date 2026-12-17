@@ -163,13 +163,13 @@ pub fn card(s: &State) -> Option<El> {
             .transition(motion::rise(motion::MODERATE, motion::MODERATE_EXIT, size::DOT))
             .child(row().gap(step::S2).items_center().child(text(format!("Kelvin {} is available", release.version)).font(ty::BODY_STRONG).color(c.ink)).child(spacer()).child(close))
             .children(notes)
-            .child(text(format!("You have version {RUNNING}.")).font(ty::LABEL).color(c.ink))
+            .child(text(format!("This copy is version {RUNNING}. Kelvin does not install updates itself.")).font(ty::LABEL).color(c.ink))
             .child(
                 row()
                     .gap(step::S2)
                     .pt(step::S1)
                     .child(button(k, "update-later", "Remind me later", Weight::Secondary).on_press(remind_later))
-                    .child(button(k, "update-install", "Install\u{2026}", Weight::Primary).on_press(install)),
+                    .child(button(k, "update-install", "Open release page", Weight::Primary).on_press(install)),
             )
             .anchored_fit("status-update", Side::Top, Align::End, step::S1H)
             .modal_tx(true, |s: &mut State, _tx| s.updates.card = false),

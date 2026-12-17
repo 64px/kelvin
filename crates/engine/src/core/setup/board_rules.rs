@@ -13,9 +13,11 @@ use super::super::args::{ArgDef, ArgKind, Args};
 use super::super::commands::CommandDef;
 use super::super::commit::Commit;
 use super::super::CommandError;
-use super::{DESIGN_SETTINGS, mm};
+use super::{DESIGN_SETTINGS, mm, refuse_unknown};
 
 pub const TEARDROP_TARGETS: [(&str, &str); 3] = [("round", "td_round_shape"), ("rect", "td_rect_shape"), ("track", "td_track_end")];
+const TEARDROP_FIELDS: [&str; 8] = ["max_length", "max_width", "length_ratio", "width_ratio", "width_to_size_filter_ratio", "curved_edges", "allow_two_tracks", "prefer_zone_connection"];
+const MEANDER_FIELDS: [&str; 6] = ["min_amplitude", "max_amplitude", "spacing", "corner_style", "corner_radius_percentage", "single_sided"];
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Teardrop {
@@ -142,13 +144,14 @@ pub const TEARDROPS: CommandDef = CommandDef {
     name: "teardrops.set",
     effects: &[],
     title: "Set teardrop defaults",
-    description: "Sets the default teardrop properties for round pads and vias, rectangular pads, and track-to-track \
-                  joints, as the Teardrops page of Board Setup does. Lengths are in nanometres; ratios are fractions \
-                  (0.5 is 50%). An absent field keeps its value. The setup query with page teardrops returns them.",
+    description: "Sets the default teardrop properties for round pads and vias, rectangular pads, and \
+                  track-to-track joints, as the Teardrops page of Board Setup does. Lengths are in nanometres; \
+                  ratios are fractions (0.5 is 50%). An absent field keeps its value. The setup query with page \
+                  teardrops returns them. Unknown fields are refused.",
     args: &[
-        ArgDef::new("round", ArgKind::Json, "Round shapes: max_length, max_width, length_ratio, width_ratio, width_to_size_filter_ratio, curved_edges, allow_two_tracks, prefer_zone_connection."),
-        ArgDef::new("rect", ArgKind::Json, "Rectangular shapes: the fields of round."),
-        ArgDef::new("track", ArgKind::Json, "Track-to-track: the fields of round without prefer_zone_connection."),
+        ArgDef::new("round", ArgKind::Json, "Object for round pads and vias: max_length, max_width (integer nm); length_ratio, width_ratio, width_to_size_filter_ratio (fractions); curved_edges, allow_two_tracks, prefer_zone_connection (true or false). Omitted or null keeps all; each omitted field is kept. Example: {\"max_length\":1000000,\"length_ratio\":0.5}."),
+        ArgDef::new("rect", ArgKind::Json, "Object for rectangular pads, with the fields of round. Omitted object or field is kept. Example: {\"curved_edges\":true}."),
+        ArgDef::new("track", ArgKind::Json, "Object for track-to-track joints, with the fields of round; prefer_zone_connection is ignored. Omitted object or field is kept. Example: {\"max_width\":2000000}."),
     ],
     kicad_actions: &[],
     run: teardrops_set,
@@ -162,25 +165,24 @@ fn number(given: &Map<String, Value>, arg: &str, key: &str) -> Result<Option<f64
     field(given, key).map(|value| value.as_f64().ok_or_else(|| CommandError::argument(arg, format!("{key} is a number")))).transpose()
 }
 
-fn length(given: &Map<String, Value>, arg: &str, key: &str) -> Result<Option<i64>, CommandError> {
+fn whole(given: &Map<String, Value>, arg: &str, key: &str, what: &str) -> Result<Option<i64>, CommandError> {
     field(given, key)
-        .map(|value| {
-            value
-                .as_i64()
-                .filter(|value| i32::try_from(*value).is_ok())
-                .ok_or_else(|| CommandError::argument(arg, format!("{key} is an integer in nanometres that fits a board length")))
-        })
+        .map(|value| value.as_i64().filter(|value| i32::try_from(*value).is_ok()).ok_or_else(|| CommandError::argument(arg, format!("{key} is {what}"))))
         .transpose()
+}
+
+fn length(given: &Map<String, Value>, arg: &str, key: &str) -> Result<Option<i64>, CommandError> {
+    whole(given, arg, key, "an integer in nanometres that fits a board length")
 }
 
 fn flag(given: &Map<String, Value>, arg: &str, key: &str) -> Result<Option<bool>, CommandError> {
     field(given, key).map(|value| value.as_bool().ok_or_else(|| CommandError::argument(arg, format!("{key} is true or false")))).transpose()
 }
 
-fn object<'a>(args: &'a Args, name: &str) -> Result<Option<&'a Map<String, Value>>, CommandError> {
+fn object<'a>(args: &'a Args, name: &str, known: &[&str]) -> Result<Option<&'a Map<String, Value>>, CommandError> {
     match args.opt_json(name) {
         None | Some(Value::Null) => Ok(None),
-        Some(Value::Object(given)) => Ok(Some(given)),
+        Some(value @ Value::Object(given)) => refuse_unknown(value, known, name).map(|()| Some(given)),
         Some(_) => Err(CommandError::argument(name, "the value is an object".to_string())),
     }
 }
@@ -188,7 +190,7 @@ fn object<'a>(args: &'a Args, name: &str) -> Result<Option<&'a Map<String, Value
 fn teardrops_set(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let mut list = load_teardrops(commit.project_file()?);
     for ((name, _), target) in TEARDROP_TARGETS.iter().zip(&mut list.targets) {
-        let Some(given) = object(args, name)? else { continue };
+        let Some(given) = object(args, name, &TEARDROP_FIELDS)? else { continue };
         if let Some(value) = length(given, name, "max_length")? {
             target.max_length = value;
         }
@@ -358,11 +360,11 @@ pub const TUNING_PATTERNS: CommandDef = CommandDef {
     description: "Sets the default properties of length-tuning patterns for single tracks, differential pairs, and \
                   differential pair skew, as the Length-tuning Patterns page of Board Setup does. Lengths are in \
                   nanometres; corner_style is chamfer or fillet. An absent field keeps its value. The setup query \
-                  with page tuning_patterns returns them.",
+                  with page tuning_patterns returns them. Unknown fields are refused.",
     args: &[
-        ArgDef::new("single_track", ArgKind::Json, "Single track: min_amplitude, max_amplitude, spacing, corner_style, corner_radius_percentage, single_sided."),
-        ArgDef::new("diff_pair", ArgKind::Json, "Differential pairs: the fields of single_track."),
-        ArgDef::new("diff_pair_skew", ArgKind::Json, "Differential pair skew: the fields of single_track."),
+        ArgDef::new("single_track", ArgKind::Json, "Object: min_amplitude, max_amplitude, spacing (integer nm); corner_style (\"chamfer\" or \"fillet\"); corner_radius_percentage (integer percent); single_sided (true or false). Omitted or null keeps all; each omitted field is kept. Example: {\"max_amplitude\":1000000,\"corner_style\":\"fillet\"}."),
+        ArgDef::new("diff_pair", ArgKind::Json, "Object for differential pairs, with the fields of single_track. Omitted object or field is kept. Example: {\"spacing\":1000000}."),
+        ArgDef::new("diff_pair_skew", ArgKind::Json, "Object for differential pair skew, with the fields of single_track. Omitted object or field is kept. Example: {\"single_sided\":true}."),
     ],
     kicad_actions: &[],
     run: tuning_patterns_set,
@@ -371,7 +373,7 @@ pub const TUNING_PATTERNS: CommandDef = CommandDef {
 fn tuning_patterns_set(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let mut kinds = load_tuning(commit.project_file()?);
     for ((name, _, _), meander) in TUNING_KINDS.iter().zip(&mut kinds) {
-        let Some(given) = object(args, name)? else { continue };
+        let Some(given) = object(args, name, &MEANDER_FIELDS)? else { continue };
         if let Some(value) = length(given, name, "min_amplitude")? {
             meander.min_amplitude = value;
         }
@@ -387,7 +389,7 @@ fn tuning_patterns_set(commit: &mut Commit, args: &Args) -> Result<(), CommandEr
             Some(Some("fillet")) => meander.fillet = true,
             Some(_) => return Err(CommandError::argument(name, "corner_style is chamfer or fillet".to_string())),
         }
-        if let Some(value) = length(given, name, "corner_radius_percentage")? {
+        if let Some(value) = whole(given, name, "corner_radius_percentage", "a whole number of percent")? {
             meander.corner_radius_percentage = value;
         }
         if let Some(value) = flag(given, name, "single_sided")? {
@@ -441,13 +443,13 @@ pub const FORMATTING: CommandDef = CommandDef {
                   defaults apply to footprints added to the board, as the Formatting page of Board Setup does. An \
                   absent argument keeps its value. The setup query with page board_formatting returns them.",
     args: &[
-        ArgDef::new("dash_ratio", ArgKind::Json, "Dash length as a ratio of the line width."),
-        ArgDef::new("gap_ratio", ArgKind::Json, "Gap length as a ratio of the line width."),
-        ArgDef::new("style_fp_fields", ArgKind::Bool, "Apply board defaults to footprint fields."),
-        ArgDef::new("style_fp_text", ArgKind::Bool, "Apply board defaults to footprint text."),
-        ArgDef::new("style_fp_shapes", ArgKind::Bool, "Apply board defaults to non-copper footprint shapes."),
-        ArgDef::new("style_fp_dimensions", ArgKind::Bool, "Apply board defaults to footprint dimensions."),
-        ArgDef::new("style_fp_barcodes", ArgKind::Bool, "Apply board defaults to footprint barcodes."),
+        ArgDef::new("dash_ratio", ArgKind::Json, "Dash length as a multiple of line width: a JSON number, e.g. 12. Omitted or null keeps it."),
+        ArgDef::new("gap_ratio", ArgKind::Json, "Gap length as a multiple of line width: a JSON number, e.g. 3. Omitted or null keeps it."),
+        ArgDef::new("style_fp_fields", ArgKind::Bool, "Apply board defaults to added footprint fields. Omit to keep."),
+        ArgDef::new("style_fp_text", ArgKind::Bool, "Apply board defaults to added footprint text. Omit to keep."),
+        ArgDef::new("style_fp_shapes", ArgKind::Bool, "Apply board defaults to added non-copper footprint shapes. Omit to keep."),
+        ArgDef::new("style_fp_dimensions", ArgKind::Bool, "Apply board defaults to added footprint dimensions. Omit to keep."),
+        ArgDef::new("style_fp_barcodes", ArgKind::Bool, "Apply board defaults to added footprint barcodes. Omit to keep."),
     ],
     kicad_actions: &[],
     run: formatting_set,
@@ -505,14 +507,14 @@ pub const MASK_PASTE: CommandDef = CommandDef {
                   Lengths are in nanometres; the paste ratio is a fraction (-0.05 is -5%). An absent argument keeps \
                   its value. The setup query with page mask_paste returns them.",
     args: &[
-        ArgDef::new("solder_mask_expansion", ArgKind::Length, "Solder mask expansion."),
-        ArgDef::new("solder_mask_min_width", ArgKind::Length, "Solder mask minimum web width."),
-        ArgDef::new("solder_mask_to_copper_clearance", ArgKind::Integer, "Solder mask to copper clearance."),
-        ArgDef::new("tent_vias_front", ArgKind::Bool, "Tent vias on the front."),
-        ArgDef::new("tent_vias_back", ArgKind::Bool, "Tent vias on the back."),
-        ArgDef::new("solder_paste_margin", ArgKind::Length, "Solder paste clearance: the absolute part."),
-        ArgDef::new("solder_paste_margin_ratio", ArgKind::Json, "Solder paste clearance: the part relative to pad size, as a fraction."),
-        ArgDef::new("allow_soldermask_bridges_in_fps", ArgKind::Bool, "Allow bridged solder mask apertures between pads within footprints."),
+        ArgDef::new("solder_mask_expansion", ArgKind::Length, "Solder mask expansion around pads, integer nm. Omit to keep."),
+        ArgDef::new("solder_mask_min_width", ArgKind::Length, "Minimum solder mask web width, integer nm. Omit to keep."),
+        ArgDef::new("solder_mask_to_copper_clearance", ArgKind::Integer, "Solder mask to copper clearance, integer nm. Omit to keep."),
+        ArgDef::new("tent_vias_front", ArgKind::Bool, "Cover front vias with solder mask. Omit to keep."),
+        ArgDef::new("tent_vias_back", ArgKind::Bool, "Cover back vias with solder mask. Omit to keep."),
+        ArgDef::new("solder_paste_margin", ArgKind::Length, "Absolute solder paste margin, integer nm; negative shrinks the paste. Omit to keep."),
+        ArgDef::new("solder_paste_margin_ratio", ArgKind::Json, "Paste margin relative to pad size: a JSON number as a fraction, e.g. -0.05. Omitted or null keeps it."),
+        ArgDef::new("allow_soldermask_bridges_in_fps", ArgKind::Bool, "Allow solder mask apertures to bridge pads within a footprint. Omit to keep."),
     ],
     kicad_actions: &[],
     run: mask_paste_set,

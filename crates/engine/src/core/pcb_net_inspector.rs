@@ -29,10 +29,10 @@ pub(super) const NET_INSPECTOR: QueryDef = QueryDef {
                   whose name or net class contains the text, ignoring case; zero_pad_nets keeps the nets without a \
                   pad; unconnected_nets keeps the nets that start with UNCONNECTED-(.",
     args: &[
-        ArgDef::new("filter", ArgKind::Text, "Only the nets whose name or net class contains this text."),
-        ArgDef::new("delay", ArgKind::Bool, "Add the delays of the net."),
-        ArgDef::new("zero_pad_nets", ArgKind::Bool, "Keep the nets that have no pad."),
-        ArgDef::new("unconnected_nets", ArgKind::Bool, "Keep the nets that KiCad names UNCONNECTED-(...)."),
+        ArgDef::new("filter", ArgKind::Text, "Only nets whose name or net class contains this text, case ignored. Omit, or give empty text, for every net."),
+        ArgDef::new("delay", ArgKind::Bool, "Add the delays of each net in picoseconds. Omit for false."),
+        ArgDef::new("zero_pad_nets", ArgKind::Bool, "Also list nets that have no pad. Omit for false (they are left out)."),
+        ArgDef::new("unconnected_nets", ArgKind::Bool, "Also list the automatically named UNCONNECTED-( nets. Omit for false (they are left out)."),
     ],
     run: net_inspector,
 };

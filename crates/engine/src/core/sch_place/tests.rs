@@ -264,7 +264,13 @@ fn a_huge_table_is_refused_quickly() {
         let started = std::time::Instant::now();
         let refused = engine.apply_batch(&[Call { command: "table.add".to_string(), args: json!({ "document": "t.kicad_sch", "start": [0, 0], "end": end }) }]);
         assert!(started.elapsed() < std::time::Duration::from_secs(1), "{end:?}: {:?}", started.elapsed());
-        assert!(matches!(refused, Err(ref error) if matches!(error.error, crate::core::CommandError::Argument { ref name, .. } if name == "end")), "{end:?}: {refused:?}");
+        match refused.unwrap_err().error {
+            crate::core::CommandError::Arguments(problems) if end[0] > i32::MAX as i64 => {
+                assert_eq!(problems.iter().map(|p| p.path.as_str()).collect::<Vec<_>>(), ["end[0]", "end[1]"]);
+            }
+            crate::core::CommandError::Argument { name, .. } if end[0] <= i32::MAX as i64 => assert_eq!(name, "end"),
+            other => panic!("{end:?}: {other:?}"),
+        }
         assert_eq!(engine.undo_depth(), depth);
     }
     let doc = engine.design().documents()[0];

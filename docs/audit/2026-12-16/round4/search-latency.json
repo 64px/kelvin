@@ -1,0 +1,50 @@
+{
+  "scope": "Local development measurement. Includes MCP transport and Python. Excludes startup.",
+  "order": [
+    "old",
+    "new",
+    "new",
+    "old",
+    "new",
+    "old",
+    "old",
+    "new"
+  ],
+  "cases": 677,
+  "sha256": "27d51eaa9ae72decf12dea32417161a476a1de115532c49a0c05f6856ab68281",
+  "method": "One warmup per new process. Median per request across four passes then inclusive percentiles.",
+  "results": {
+    "old": {
+      "sha256": "2bcfbf6b606eb326fb4490615b663b4dae01e967a2a14082f1ac43c7f88f0dc4",
+      "passes_ms": [
+        3127.223083,
+        3079.605284,
+        3115.423676,
+        3094.549318
+      ],
+      "p50_ms": 4.528625,
+      "p95_ms": 6.3167331,
+      "top": [
+        283,
+        478,
+        526
+      ]
+    },
+    "new": {
+      "sha256": "fab2d28075a64cc0565d24bacfe86730c909eac16d9eea01987fb9ee01ad2c05",
+      "passes_ms": [
+        610.434956,
+        604.901957,
+        604.985416,
+        600.379202
+      ],
+      "p50_ms": 0.8105415,
+      "p95_ms": 1.1961919,
+      "top": [
+        362,
+        538,
+        579
+      ]
+    }
+  }
+}

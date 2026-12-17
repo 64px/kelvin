@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
@@ -12,6 +13,7 @@ const OPTIONAL_STOCK_FOLDERS: [&str; 3] = ["3dmodels", "colors", "plugins"];
 const BUNDLE: &str = "Kelvin.app";
 const BUNDLE_ICON: &[u8] = include_bytes!("../../assets/Kelvin.icns");
 const INTRO_FILM: (&str, &str) = ("intro", "kelvin-intro.mp4");
+const PCBNEW_ENTRIES: [&str; 3] = ["__init__", "_console", "_runner"];
 
 struct Options {
     folder: PathBuf,
@@ -79,7 +81,7 @@ fn license_folder(folder: &Path) -> PathBuf {
 
 fn info_plist() -> String {
     format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n\t<key>CFBundleDocumentTypes</key>\n\t<array>\n\t\t<dict>\n\t\t\t<key>CFBundleTypeRole</key>\n\t\t\t<string>Editor</string>\n\t\t\t<key>CFBundleTypeExtensions</key>\n\t\t\t<array>\n\t\t\t\t<string>pro</string>\n\t\t\t\t<string>kicad_pro</string>\n\t\t\t</array>\n\t\t\t<key>CFBundleTypeName</key>\n\t\t\t<string>KiCad project file</string>\n\t\t\t<key>LSHandlerRank</key>\n\t\t\t<string>Owner</string>\n\t\t</dict>\n\t\t<dict>\n\t\t\t<key>CFBundleTypeRole</key>\n\t\t\t<string>Editor</string>\n\t\t\t<key>CFBundleTypeExtensions</key>\n\t\t\t<array>\n\t\t\t\t<string>kicad_pcb</string>\n\t\t\t</array>\n\t\t\t<key>CFBundleTypeName</key>\n\t\t\t<string>KiCad board file</string>\n\t\t\t<key>LSHandlerRank</key>\n\t\t\t<string>Alternate</string>\n\t\t</dict>\n\t\t<dict>\n\t\t\t<key>CFBundleTypeRole</key>\n\t\t\t<string>Editor</string>\n\t\t\t<key>CFBundleTypeExtensions</key>\n\t\t\t<array>\n\t\t\t\t<string>kicad_sch</string>\n\t\t\t</array>\n\t\t\t<key>CFBundleTypeName</key>\n\t\t\t<string>KiCad schematic file</string>\n\t\t\t<key>LSHandlerRank</key>\n\t\t\t<string>Alternate</string>\n\t\t</dict>\n\t</array>\n\t<key>CFBundleName</key>\n\t<string>Kelvin</string>\n\t<key>CFBundleDisplayName</key>\n\t<string>Kelvin</string>\n\t<key>CFBundleIdentifier</key>\n\t<string>dev.kelvin.Kelvin</string>\n\t<key>CFBundleIconFile</key>\n\t<string>Kelvin</string>\n\t<key>CFBundleExecutable</key>\n\t<string>kelvin-app</string>\n\t<key>CFBundlePackageType</key>\n\t<string>APPL</string>\n\t<key>CFBundleVersion</key>\n\t<string>{version}</string>\n\t<key>CFBundleShortVersionString</key>\n\t<string>{version}</string>\n\t<key>LSMinimumSystemVersion</key>\n\t<string>11.0</string>\n\t<key>NSHighResolutionCapable</key>\n\t<true/>\n\t<key>NSPrincipalClass</key>\n\t<string>NSApplication</string>\n</dict>\n</plist>\n",
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n\t<key>CFBundleDocumentTypes</key>\n\t<array>\n\t\t<dict>\n\t\t\t<key>CFBundleTypeRole</key>\n\t\t\t<string>Editor</string>\n\t\t\t<key>CFBundleTypeExtensions</key>\n\t\t\t<array>\n\t\t\t\t<string>pro</string>\n\t\t\t\t<string>kicad_pro</string>\n\t\t\t</array>\n\t\t\t<key>CFBundleTypeName</key>\n\t\t\t<string>KiCad project file</string>\n\t\t\t<key>LSHandlerRank</key>\n\t\t\t<string>Owner</string>\n\t\t</dict>\n\t\t<dict>\n\t\t\t<key>CFBundleTypeRole</key>\n\t\t\t<string>Editor</string>\n\t\t\t<key>CFBundleTypeExtensions</key>\n\t\t\t<array>\n\t\t\t\t<string>kicad_pcb</string>\n\t\t\t</array>\n\t\t\t<key>CFBundleTypeName</key>\n\t\t\t<string>KiCad board file</string>\n\t\t\t<key>LSHandlerRank</key>\n\t\t\t<string>Alternate</string>\n\t\t</dict>\n\t\t<dict>\n\t\t\t<key>CFBundleTypeRole</key>\n\t\t\t<string>Editor</string>\n\t\t\t<key>CFBundleTypeExtensions</key>\n\t\t\t<array>\n\t\t\t\t<string>kicad_sch</string>\n\t\t\t</array>\n\t\t\t<key>CFBundleTypeName</key>\n\t\t\t<string>KiCad schematic file</string>\n\t\t\t<key>LSHandlerRank</key>\n\t\t\t<string>Alternate</string>\n\t\t</dict>\n\t</array>\n\t<key>CFBundleName</key>\n\t<string>Kelvin</string>\n\t<key>CFBundleDisplayName</key>\n\t<string>Kelvin</string>\n\t<key>CFBundleIdentifier</key>\n\t<string>dev.kelvin.Kelvin</string>\n\t<key>CFBundleIconFile</key>\n\t<string>Kelvin</string>\n\t<key>CFBundleExecutable</key>\n\t<string>kelvin-app</string>\n\t<key>CFBundlePackageType</key>\n\t<string>APPL</string>\n\t<key>CFBundleVersion</key>\n\t<string>{version}</string>\n\t<key>CFBundleShortVersionString</key>\n\t<string>{version}</string>\n\t<key>LSMinimumSystemVersion</key>\n\t<string>11.0</string>\n\t<key>LSEnvironment</key>\n\t<dict>\n\t\t<key>PYTHONDONTWRITEBYTECODE</key>\n\t\t<string>1</string>\n\t</dict>\n\t<key>NSHighResolutionCapable</key>\n\t<true/>\n\t<key>NSPrincipalClass</key>\n\t<string>NSApplication</string>\n</dict>\n</plist>\n",
         version = env!("CARGO_PKG_VERSION")
     )
 }
@@ -149,9 +151,10 @@ fn stage(options: &Options) -> Result<(), String> {
         println!("ngspice not packaged: {} is missing", library.display());
     }
     stage_python(install, &bin)?;
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR")).parent().ok_or("no repository folder")?;
+    stage_pcbnew(&pcbnew_source(repository), &pcbnew_folder(&options.folder))?;
     let licenses = license_folder(&options.folder);
     fs::create_dir_all(&licenses).map_err(io("create licenses"))?;
-    let repository = Path::new(env!("CARGO_MANIFEST_DIR")).parent().ok_or("no repository folder")?;
     fs::copy(repository.join("LICENSE"), licenses.join("Kelvin-LICENSE.txt")).map_err(io("copy LICENSE"))?;
     fs::copy(repository.join("NOTICE"), licenses.join("Kelvin-NOTICE.txt")).map_err(io("copy NOTICE"))?;
     fs::copy(repository.join("docs").join("credits").join("KICAD-AUTHORS.txt"), licenses.join("KiCad-AUTHORS.txt")).map_err(io("copy KiCad authors"))?;
@@ -219,10 +222,122 @@ fn stage_python(install: &Path, bin: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn query(folder: &Path, scratch: &Path, calls: &[(&str, Value)]) -> Result<Vec<Value>, String> {
-    let mut command = Command::new(program_folder(folder).join(program_name("kelvin")));
-    command.args(["mcp", "--full-tools"]).env_clear().envs(["SystemRoot", "SYSTEMROOT", "WINDIR"].iter().filter_map(|name| env::var_os(name).map(|value| (*name, value))));
+fn pcbnew_source(repository: &Path) -> PathBuf {
+    repository.join("crates").join("api").join("python").join("pcbnew")
+}
+
+fn pcbnew_folder(folder: &Path) -> PathBuf {
+    let root = if cfg!(target_os = "macos") { folder.join(BUNDLE).join("Contents/Resources") } else { program_folder(folder) };
+    root.join("python/pcbnew")
+}
+
+fn pcbnew_modules(source: &Path) -> Result<BTreeMap<String, Vec<u8>>, String> {
+    let mut modules = BTreeMap::new();
+    let mut wanted: Vec<String> = PCBNEW_ENTRIES.map(String::from).to_vec();
+    while let Some(module) = wanted.pop() {
+        let name = format!("{module}.py");
+        if modules.contains_key(&name) {
+            continue;
+        }
+        let path = source.join(&name);
+        if !fs::symlink_metadata(&path).map_err(io(&name))?.is_file() {
+            return Err(format!("pcbnew {name} is not a regular file"));
+        }
+        let text = fs::read_to_string(&path).map_err(io(&name))?;
+        for line in text.lines() {
+            let Some(import) = line.trim_start().strip_prefix("from .") else { continue };
+            let import = import.split('#').next().unwrap_or("").trim_end();
+            if let Some(names) = import.strip_prefix(" import ") {
+                if names.starts_with('(') || names.ends_with('\\') {
+                    return Err(format!("pcbnew {name}: write `from . import` on one line"));
+                }
+                let names = names.split(',').filter_map(|part| part.split_whitespace().next());
+                wanted.extend(names.filter(|part| part.starts_with('_') || source.join(format!("{part}.py")).exists()).map(String::from));
+            } else {
+                wanted.extend(import.split([' ', '.']).next().map(String::from));
+            }
+        }
+        modules.insert(name, text.into_bytes());
+    }
+    Ok(modules)
+}
+
+fn stage_pcbnew(source: &Path, target: &Path) -> Result<(), String> {
+    let modules = pcbnew_modules(source)?;
+    match fs::remove_dir_all(target) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(format!("remove the old pcbnew: {error}")),
+        _ => {}
+    }
+    fs::create_dir_all(target).map_err(io("create pcbnew"))?;
+    for (name, bytes) in &modules {
+        fs::write(target.join(name), bytes).map_err(io(name))?;
+    }
+    println!("pcbnew adapter: {} modules", modules.len());
+    Ok(())
+}
+
+fn pcbnew_files_match(source: &Path, shipped: &Path) -> Result<usize, String> {
+    let wanted = pcbnew_modules(source)?;
+    let mut found = BTreeMap::new();
+    for entry in fs::read_dir(shipped).map_err(|error| format!("read {}: {error}", shipped.display()))? {
+        let entry = entry.map_err(|error| error.to_string())?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !entry.file_type().map_err(io(&name))?.is_file() {
+            return Err(format!("{name} in the packaged pcbnew is not a regular file"));
+        }
+        let bytes = fs::read(entry.path()).map_err(io(&name))?;
+        found.insert(name, bytes);
+    }
+    let differing: Vec<&str> = wanted.keys().chain(found.keys().filter(|name| !wanted.contains_key(*name))).filter(|name| wanted.get(*name) != found.get(*name)).map(String::as_str).collect();
+    if !differing.is_empty() {
+        return Err(format!("the packaged pcbnew is not the source package: {}", differing.join(", ")));
+    }
+    Ok(found.len())
+}
+
+fn isolated(program: PathBuf, scratch: &Path) -> Command {
+    let mut command = Command::new(program);
+    command.env_clear().envs(["SystemRoot", "SYSTEMROOT", "WINDIR"].iter().filter_map(|name| env::var_os(name).map(|value| (*name, value))));
     command.env("HOME", scratch).env("USERPROFILE", scratch).env("APPDATA", scratch).env("LOCALAPPDATA", scratch).env("TMP", scratch).env("TEMP", scratch).env("XDG_CONFIG_HOME", scratch);
+    command
+}
+
+fn pcbnew_run(folder: &Path, scratch: &Path) -> Result<String, String> {
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR")).parent().ok_or("no repository folder")?;
+    let shipped = pcbnew_folder(folder);
+    let count = pcbnew_files_match(&pcbnew_source(repository), &shipped)?;
+    let plugin = scratch.join("pcbnew-probe");
+    fs::create_dir_all(&plugin).map_err(io("create the probe plugin"))?;
+    fs::write(plugin.join("kelvin-plugin.toml"), "id='p'\nname='P'\nversion='1'\nruntime='python'\nentry='p.py'\n").map_err(io("write the probe manifest"))?;
+    fs::write(plugin.join("p.py"), "import importlib.util\ndef run(kelvin, params):\n    return importlib.util.find_spec('pcbnew').origin\n").map_err(io("write the probe"))?;
+    let run = |args: &[&std::ffi::OsStr]| -> Result<Vec<u8>, String> {
+        let mut command = isolated(program_folder(folder).join(program_name("kelvin")), scratch);
+        command.arg("plugin").args(args).env("KELVIN_OFFLINE", "1");
+        let runtime = program_folder(folder).join("python-runtime").join("python.exe");
+        if runtime.is_file() {
+            command.env("KELVIN_PYTHON", runtime);
+        }
+        let ran = command.output().map_err(|error| format!("start kelvin: {error}"))?;
+        if !ran.status.success() {
+            return Err(format!("kelvin plugin exit {:?}: {}{}", ran.status.code(), String::from_utf8_lossy(&ran.stdout), String::from_utf8_lossy(&ran.stderr)));
+        }
+        Ok(ran.stdout)
+    };
+    let board = scratch.join("pic_programmer").join("pic_programmer.kicad_pcb");
+    run(&["trust".as_ref(), plugin.as_os_str()])?;
+    let report = run(&["test".as_ref(), plugin.as_os_str(), "--board".as_ref(), board.as_os_str()])?;
+    let report: Value = serde_json::from_slice(&report).map_err(|error| format!("the probe report: {error}"))?;
+    let origin = report["result"].as_str().ok_or_else(|| format!("the CLI found no pcbnew: {report}"))?;
+    let expected = shipped.join("__init__.py").canonicalize().map_err(io("the packaged __init__.py"))?;
+    if Path::new(origin).canonicalize().map_err(io(origin))? != expected {
+        return Err(format!("the CLI took pcbnew from {origin}, not from the package"));
+    }
+    Ok(format!("{count} modules match the source, and a plugin of the packaged CLI finds them"))
+}
+
+fn query(folder: &Path, scratch: &Path, calls: &[(&str, Value)]) -> Result<Vec<Value>, String> {
+    let mut command = isolated(program_folder(folder).join(program_name("kelvin")), scratch);
+    command.args(["mcp", "--full-tools"]);
     if calls.iter().any(|(name, _)| matches!(*name, "sim_ngspice" | "sim_run")) {
         command.args(["--level", "all"]);
     }
@@ -315,9 +430,8 @@ fn model_export_run(folder: &Path, scratch: &Path) -> Result<String, String> {
         return Ok("not checked: the package was staged without --with-3dmodels".into());
     }
     let output = scratch.join("pic_programmer.glb");
-    let mut command = Command::new(program_folder(folder).join(program_name("kelvin")));
-    command.args(["pcb", "export", "glb", "--output"]).arg(&output).arg(scratch.join("pic_programmer").join("pic_programmer.kicad_pcb")).env_clear().envs(["SystemRoot", "SYSTEMROOT", "WINDIR"].iter().filter_map(|name| env::var_os(name).map(|value| (*name, value))));
-    command.env("HOME", scratch).env("USERPROFILE", scratch).env("APPDATA", scratch).env("LOCALAPPDATA", scratch).env("TMP", scratch).env("TEMP", scratch).env("XDG_CONFIG_HOME", scratch);
+    let mut command = isolated(program_folder(folder).join(program_name("kelvin")), scratch);
+    command.args(["pcb", "export", "glb", "--output"]).arg(&output).arg(scratch.join("pic_programmer").join("pic_programmer.kicad_pcb"));
     let ran = command.output().map_err(|error| format!("start kelvin: {error}"))?;
     let text = format!("{}{}", String::from_utf8_lossy(&ran.stdout), String::from_utf8_lossy(&ran.stderr));
     let missing = text.matches("Could not add 3D model").count();
@@ -515,6 +629,7 @@ pub fn check(folder: &str, archives: Option<&str>) -> ExitCode {
     let bom = bom_script_run(&folder, &scratch);
     let demos = demos_run(&folder, &scratch);
     let models = model_export_run(&folder, &scratch);
+    let pcbnew = pcbnew_run(&folder, &scratch);
     let _ = fs::remove_dir_all(&scratch);
     let answers = match answers {
         Ok(answers) => answers,
@@ -524,7 +639,7 @@ pub fn check(folder: &str, archives: Option<&str>) -> ExitCode {
         }
     };
     let mut failed = false;
-    for (subject, outcome) in [("system libraries", system_libraries_run(&folder)), ("macOS version", minimum_system_run(&folder)), ("user folder", user_folder_run(&folder)), ("demos", demos)] {
+    for (subject, outcome) in [("system libraries", system_libraries_run(&folder)), ("macOS version", minimum_system_run(&folder)), ("user folder", user_folder_run(&folder)), ("demos", demos), ("pcbnew", pcbnew)] {
         match outcome {
             Ok(text) => println!("{subject}: {text}"),
             Err(message) => {
@@ -587,4 +702,41 @@ fn package_replies_follow_request_ids_and_reject_missing_duplicate_or_failed_ope
     ] {
         assert!(read(bad).is_err());
     }
+}
+
+#[cfg(test)]
+#[test]
+fn contract_a_package_takes_only_the_pcbnew_modules_it_imports() {
+    let root = env::temp_dir().join(format!("kelvin-pcbnew-stage-{}", std::process::id()));
+    let (source, target) = (root.join("source"), root.join("target"));
+    fs::create_dir_all(source.join("__pycache__")).unwrap();
+    fs::create_dir_all(&target).unwrap();
+    let files = [
+        ("__init__.py", "from . import plugins as _plugins, PCB_TABLE\nfrom ._a import *\n"),
+        ("_a.py", "def f():\n    from . import _b  # late\n"),
+        ("_b.py", ""),
+        ("plugins.py", ""),
+        ("_console.py", ""),
+        ("_runner.py", ""),
+        ("scratch.py", "/Users/someone\n"),
+        ("__pycache__/_a.pyc", ""),
+    ];
+    for (name, text) in files {
+        fs::write(source.join(name), text).unwrap();
+    }
+    fs::write(target.join("_stale.py"), "").unwrap();
+    stage_pcbnew(&source, &target).unwrap();
+    let mut staged: Vec<_> = fs::read_dir(&target).unwrap().map(|entry| entry.unwrap().file_name().into_string().unwrap()).collect();
+    staged.sort();
+    assert_eq!(staged, ["__init__.py", "_a.py", "_b.py", "_console.py", "_runner.py", "plugins.py"]);
+    assert_eq!(pcbnew_files_match(&source, &target), Ok(6));
+    fs::write(target.join("scratch.py"), "").unwrap();
+    assert!(pcbnew_files_match(&source, &target).is_err());
+    #[cfg(unix)]
+    {
+        fs::remove_file(source.join("_b.py")).unwrap();
+        std::os::unix::fs::symlink(source.join("scratch.py"), source.join("_b.py")).unwrap();
+        assert!(stage_pcbnew(&source, &target).is_err());
+    }
+    fs::remove_dir_all(&root).unwrap();
 }

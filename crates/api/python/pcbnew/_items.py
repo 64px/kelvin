@@ -770,26 +770,26 @@ class PCB_TRACK(TRACK_VIEW, TRACK_GEOMETRY, TRACK_EXTRA, BOARD_CONNECTED_ITEM, S
         self._touch()
 
     def SetStartX(self, value):
-        self._proto.start.x_nm = int(value)
+        self._proto.start.x_nm = _swig_int(value, "PCB_TRACK_SetStartX")
         self._touch()
 
     def SetStartY(self, value):
-        self._proto.start.y_nm = int(value)
+        self._proto.start.y_nm = _swig_int(value, "PCB_TRACK_SetStartY")
         self._touch()
 
     def SetEndX(self, value):
-        self._proto.end.x_nm = int(value)
+        self._proto.end.x_nm = _swig_int(value, "PCB_TRACK_SetEndX")
         self._touch()
 
     def SetEndY(self, value):
-        self._proto.end.y_nm = int(value)
+        self._proto.end.y_nm = _swig_int(value, "PCB_TRACK_SetEndY")
         self._touch()
 
     def GetWidth(self):
         return self._proto.width.value_nm
 
     def SetWidth(self, width):
-        self._proto.width.value_nm = int(width)
+        self._proto.width.value_nm = _swig_int(width, "PCB_TRACK_SetWidth")
         self._touch()
 
     def GetPosition(self):
@@ -966,23 +966,25 @@ class PCB_VIA(VIA_VIEW, VIA_EXTRA, PADSTACK_READS, PCB_TRACK):
         self._set_end_offset(int(point.x) - self._proto.position.x_nm, int(point.y) - self._proto.position.y_nm)
 
     def SetStartX(self, value):
-        self.SetStart(VECTOR2I(int(value), self._proto.position.y_nm))
+        self.SetStart(VECTOR2I(_swig_int(value, "PCB_TRACK_SetStartX"), self._proto.position.y_nm))
 
     def SetStartY(self, value):
-        self.SetStart(VECTOR2I(self._proto.position.x_nm, int(value)))
+        self.SetStart(VECTOR2I(self._proto.position.x_nm, _swig_int(value, "PCB_TRACK_SetStartY")))
 
     def SetEndX(self, value):
-        self.SetEnd(VECTOR2I(int(value), self.GetEndY()))
+        self.SetEnd(VECTOR2I(_swig_int(value, "PCB_TRACK_SetEndX"), self.GetEndY()))
 
     def SetEndY(self, value):
-        self.SetEnd(VECTOR2I(self.GetEndX(), int(value)))
+        self.SetEnd(VECTOR2I(self.GetEndX(), _swig_int(value, "PCB_TRACK_SetEndY")))
 
     def GetWidth(self, *_layer):
         layers = self._proto.pad_stack.copper_layers
         return layers[0].size.x_nm if len(layers) else 0
 
     def SetWidth(self, *arguments):
-        diameter = int(arguments[-1])
+        if len(arguments) > 1:
+            _swig_int(arguments[0], "PCB_VIA_SetWidth", 2, "PCB_LAYER_ID")
+        diameter = _swig_int(arguments[-1], "PCB_VIA_SetWidth", len(arguments) + 1)
         stack = self._proto.pad_stack
         if not len(stack.copper_layers):
             stack.copper_layers.add()
@@ -1002,12 +1004,13 @@ class PCB_VIA(VIA_VIEW, VIA_EXTRA, PADSTACK_READS, PCB_TRACK):
         return netclass.GetuViaDrill() if self.GetViaType() == C.VIATYPE_MICROVIA else netclass.GetViaDrill()
 
     def SetDrill(self, drill):
-        self._proto.pad_stack.drill.diameter.x_nm = int(drill)
-        self._proto.pad_stack.drill.diameter.y_nm = int(drill)
+        drill = _swig_int(drill, "PCB_VIA_SetDrill")
+        self._proto.pad_stack.drill.diameter.x_nm = drill
+        self._proto.pad_stack.drill.diameter.y_nm = drill
         self._touch()
 
     def IsTented(self, layer):
-        front = int(layer) in (C.F_Mask, C.F_Cu)
+        front = _swig_int(layer, "BOARD_ITEM_IsTented", 2, "PCB_LAYER_ID") in (C.F_Mask, C.F_Cu)
         mode = self.GetFrontTentingMode() if front else self.GetBackTentingMode()
         if mode:
             return mode == 1
@@ -1179,7 +1182,9 @@ class PAD(PAD_VIEW, PAD_GEOMETRY, PAD_EXTRA, PAD_READS, PADSTACK_READS, BOARD_CO
         numbers = [argument for argument in arguments if not hasattr(argument, "_outlines")]
         layer = numbers[0] if numbers else C.F_Cu
         error_location = numbers[1] if len(numbers) > 1 else C.ERROR_INSIDE
-        answer = ask(self, "pad.custom_polygon", layer=int(layer), error_loc=error_location)
+        layer = _swig_int(layer, "PAD_MergePrimitivesAsPolygon", 2, "PCB_LAYER_ID")
+        error_location = _swig_int(error_location, "PAD_MergePrimitivesAsPolygon", 4, "ERROR_LOC")
+        answer = ask(self, "pad.custom_polygon", layer=layer, error_loc=error_location)
         target._outlines[:] = poly_set_from(answer)._outlines
 
     def GetNumber(self):
@@ -1253,10 +1258,11 @@ class PAD(PAD_VIEW, PAD_GEOMETRY, PAD_EXTRA, PAD_READS, PADSTACK_READS, BOARD_CO
         return self._proto.copper_clearance_override.value_nm if self._proto.HasField("copper_clearance_override") else None
 
     def SetLocalClearance(self, value):
+        value = _swig_optional_int(value, "PAD_SetLocalClearance")
         if value is None:
             self._proto.ClearField("copper_clearance_override")
         else:
-            self._proto.copper_clearance_override.value_nm = int(value)
+            self._proto.copper_clearance_override.value_nm = value
         self._touch()
 
     def GetLocalSolderMaskMargin(self):
@@ -1264,12 +1270,13 @@ class PAD(PAD_VIEW, PAD_GEOMETRY, PAD_EXTRA, PAD_READS, PADSTACK_READS, BOARD_CO
         return settings.solder_mask_margin.value_nm if settings.HasField("solder_mask_margin") else None
 
     def SetLocalSolderMaskMargin(self, value):
+        value = _swig_optional_int(value, "PAD_SetLocalSolderMaskMargin")
         for layers in (self._proto.pad_stack.front_outer_layers, self._proto.pad_stack.back_outer_layers):
             settings = layers.solder_mask_settings
             if value is None:
                 settings.ClearField("solder_mask_margin")
             else:
-                settings.solder_mask_margin.value_nm = int(value)
+                settings.solder_mask_margin.value_nm = value
         self._touch()
 
     def GetLocalSolderPasteMargin(self):
@@ -1277,12 +1284,13 @@ class PAD(PAD_VIEW, PAD_GEOMETRY, PAD_EXTRA, PAD_READS, PADSTACK_READS, BOARD_CO
         return settings.solder_paste_margin.value_nm if settings.HasField("solder_paste_margin") else None
 
     def SetLocalSolderPasteMargin(self, value):
+        value = _swig_optional_int(value, "PAD_SetLocalSolderPasteMargin")
         for layers in (self._proto.pad_stack.front_outer_layers, self._proto.pad_stack.back_outer_layers):
             settings = layers.solder_paste_settings
             if value is None:
                 settings.ClearField("solder_paste_margin")
             else:
-                settings.solder_paste_margin.value_nm = int(value)
+                settings.solder_paste_margin.value_nm = value
         self._touch()
 
     def GetLocalSolderPasteMarginRatio(self):
@@ -1302,7 +1310,7 @@ class PAD(PAD_VIEW, PAD_GEOMETRY, PAD_EXTRA, PAD_READS, PADSTACK_READS, BOARD_CO
         return ZONE_CONNECTIONS.get(self._proto.pad_stack.zone_settings.zone_connection, C.ZONE_CONNECTION_INHERITED)
 
     def SetLocalZoneConnection(self, value):
-        self._proto.pad_stack.zone_settings.zone_connection = ZONE_CONNECTIONS_TO_PROTO[int(value)]
+        self._proto.pad_stack.zone_settings.zone_connection = ZONE_CONNECTIONS_TO_PROTO[_swig_int(value, "PAD_SetLocalZoneConnection", 2, "ZONE_CONNECTION")]
         self._touch()
 
     def GetZoneConnectionOverrides(self, *_source):
@@ -1317,7 +1325,7 @@ class PAD(PAD_VIEW, PAD_GEOMETRY, PAD_EXTRA, PAD_READS, PADSTACK_READS, BOARD_CO
         if value is None:
             spokes.ClearField("gap")
         else:
-            spokes.gap.value_nm = int(value)
+            spokes.gap.value_nm = _swig_int(value, "PAD_SetLocalThermalGapOverride", 2, "std::optional< int > const &")
         self._touch()
 
     def GetLocalThermalSpokeWidthOverride(self):
@@ -1325,11 +1333,12 @@ class PAD(PAD_VIEW, PAD_GEOMETRY, PAD_EXTRA, PAD_READS, PADSTACK_READS, BOARD_CO
         return spokes.width.value_nm if spokes.HasField("width") else None
 
     def SetLocalThermalSpokeWidthOverride(self, value):
+        value = _swig_optional_int(value, "PAD_SetLocalThermalSpokeWidthOverride")
         spokes = self._proto.pad_stack.zone_settings.thermal_spokes
         if value is None:
             spokes.ClearField("width")
         else:
-            spokes.width.value_nm = int(value)
+            spokes.width.value_nm = value
         self._touch()
 
     def GetPinFunction(self):
@@ -1354,7 +1363,7 @@ class PAD(PAD_VIEW, PAD_GEOMETRY, PAD_EXTRA, PAD_READS, PADSTACK_READS, BOARD_CO
         return UNCONNECTED_MODES.get(self._proto.pad_stack.unconnected_layer_removal, C.UNCONNECTED_LAYER_MODE_KEEP_ALL)
 
     def SetUnconnectedLayerMode(self, mode):
-        self._proto.pad_stack.unconnected_layer_removal = UNCONNECTED_MODES_TO_PROTO[int(mode)]
+        self._proto.pad_stack.unconnected_layer_removal = UNCONNECTED_MODES_TO_PROTO[_swig_int(mode, "PAD_SetUnconnectedLayerMode", 2, "UNCONNECTED_LAYER_MODE")]
         self._touch()
 
     def GetRemoveUnconnected(self):
@@ -1374,7 +1383,7 @@ class PAD(PAD_VIEW, PAD_GEOMETRY, PAD_EXTRA, PAD_READS, PADSTACK_READS, BOARD_CO
         return PAD_PROPERTIES.get(_unknown_varint(self._proto, FAB_PROPERTY_FIELD), C.PAD_PROP_NONE)
 
     def SetProperty(self, value):
-        _append_varint(self._proto, FAB_PROPERTY_FIELD, PAD_PROPERTIES_TO_PROTO[int(value)])
+        _append_varint(self._proto, FAB_PROPERTY_FIELD, PAD_PROPERTIES_TO_PROTO[_swig_int(value, "PAD_SetProperty", 2, "PAD_PROP")])
         self._touch()
 
     def GetOrientation(self):
@@ -1472,7 +1481,7 @@ class ZONE(ZONE_VIEW, ZONE_GEOMETRY, ZONE_EXTRA, BOARD_CONNECTED_ITEM):
         return self._proto.priority
 
     def SetAssignedPriority(self, priority):
-        self._proto.priority = priority
+        self._proto.priority = _swig_int(priority, "ZONE_SetAssignedPriority", 2, "unsigned int")
         self._touch()
 
     def GetLayer(self):
@@ -1718,3 +1727,4 @@ def wrap(message, board):
 
 from ._items_text import *  # noqa: E402,F401,F403
 from ._items_footprint import *  # noqa: E402,F401,F403
+from ._swig import _swig_int, _swig_optional_int

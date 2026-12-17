@@ -43,32 +43,7 @@ pub(crate) fn datasheet(engine: &Engine, reach: &Reach, cache: &mut HashMap<Path
     if args.page.is_none() && args.from.is_some() {
         return Err(Failure::new("bad arguments", OP, "`from` pages the text of one page", "give page with from, or leave from out"));
     }
-    if args.file.starts_with("http://") || args.file.starts_with("https://") {
-        return Err(Failure::new("cannot read the datasheet", OP, format!("{} is a web address, not a file path", args.file), "save the PDF into the project folder, then give its path inside the project, such as \"datasheet.pdf\""));
-    }
-    let chosen = reach.reads.iter().find(|path| path.as_os_str() == args.file.as_str()).cloned();
-    let path = match chosen {
-        Some(path) if path.is_absolute() => path,
-        Some(path) => outputs::project_dir(engine, OP)?.join(path),
-        None => match permissions.level() {
-            Some(level) if Path::new(&args.file).is_absolute() => {
-                let path = PathBuf::from(&args.file);
-                if !crate::policy::inside_project(&outputs::project_dir(engine, OP)?, &path) {
-                    level.require(Level::All, OP)?;
-                }
-                path
-            }
-            _ => outputs::inside(engine, OP, &args.file)?,
-        },
-    };
-    if !cache.contains_key(&path) {
-        let bytes = std::fs::read(&path).map_err(|error| missing(engine, &args.file, error))?;
-        if !bytes.starts_with(b"%PDF-") {
-            return Err(not_pdf(&args.file, &bytes));
-        }
-        cache.insert(path.clone(), pages(&bytes).map_err(extract_error)?);
-    }
-    let doc = &cache[&path];
+    let (_, doc) = load(OP, &args.file, engine, reach, cache, permissions)?;
     if let Some(page) = args.page {
         return page_reply(&args.file, doc, page, args.from.unwrap_or(0));
     }
@@ -79,9 +54,41 @@ pub(crate) fn datasheet(engine: &Engine, reach: &Reach, cache: &mut HashMap<Path
     Ok(json!({ "file": args.file, "pages": doc.len(), "outline": headings }))
 }
 
-fn missing(engine: &Engine, file: &str, error: std::io::Error) -> Failure {
+pub(crate) fn load<'c>(op: &str, file: &str, engine: &Engine, reach: &Reach, cache: &'c mut HashMap<PathBuf, Vec<Page>>, permissions: &Permissions) -> Result<(PathBuf, &'c [Page]), Failure> {
+    if file.starts_with("http://") || file.starts_with("https://") {
+        return Err(Failure::new("cannot read the datasheet", op, format!("{file} is a web address, not a file path"), "save the PDF into the project folder, then give its path inside the project, such as \"datasheet.pdf\""));
+    }
+    let chosen = reach.reads.iter().find(|path| path.as_os_str() == file).cloned();
+    let path = match chosen {
+        Some(path) if path.is_absolute() => path,
+        Some(path) => outputs::project_dir(engine, op)?.join(path),
+        None => match permissions.level() {
+            Some(level) if Path::new(file).is_absolute() => {
+                let path = PathBuf::from(file);
+                if crate::policy::inside_project(&outputs::project_dir(engine, op)?, &path) {
+                    outputs::confined(engine, op, &path)?;
+                } else {
+                    level.require(Level::All, op)?;
+                }
+                path
+            }
+            _ => outputs::inside(engine, op, file)?,
+        },
+    };
+    if !cache.contains_key(&path) {
+        let bytes = std::fs::read(&path).map_err(|error| missing(op, engine, file, error))?;
+        if !bytes.starts_with(b"%PDF-") {
+            return Err(not_pdf(op, file, &bytes));
+        }
+        cache.insert(path.clone(), pages(&bytes).map_err(|error| extract_error(op, error))?);
+    }
+    let doc = &cache[&path];
+    Ok((path, doc))
+}
+
+fn missing(op: &str, engine: &Engine, file: &str, error: std::io::Error) -> Failure {
     let mut cause = format!("{file}: {error}");
-    if let Ok(dir) = outputs::project_dir(engine, OP) {
+    if let Ok(dir) = outputs::project_dir(engine, op) {
         let mut pdfs: Vec<String> = std::fs::read_dir(&dir)
             .into_iter()
             .flatten()
@@ -98,24 +105,24 @@ fn missing(engine: &Engine, file: &str, error: std::io::Error) -> Failure {
             cause.push_str(&format!("; PDFs in the project folder: {}", pdfs.join(", ")));
         }
     }
-    Failure::new("cannot read the datasheet", OP, cause, "give the path of a datasheet PDF inside the project folder, such as \"datasheet.pdf\", or save the PDF there first")
+    Failure::new("cannot read the datasheet", op, cause, "give the path of a datasheet PDF inside the project folder, such as \"datasheet.pdf\", or save the PDF there first")
 }
 
-fn not_pdf(file: &str, bytes: &[u8]) -> Failure {
+fn not_pdf(op: &str, file: &str, bytes: &[u8]) -> Failure {
     let hint = "give the path of a datasheet PDF, such as \"datasheet.pdf\"";
     if bytes.is_empty() {
-        return Failure::new("cannot read the datasheet", OP, format!("{file} is empty, not a PDF"), hint);
+        return Failure::new("cannot read the datasheet", op, format!("{file} is empty, not a PDF"), hint);
     }
     let shown = String::from_utf8_lossy(&bytes[..bytes.len().min(4)]);
-    Failure::new("cannot read the datasheet", OP, format!("{file} is not a PDF; it starts with {shown:?}"), hint)
+    Failure::new("cannot read the datasheet", op, format!("{file} is not a PDF; it starts with {shown:?}"), hint)
 }
 
-fn extract_error(error: PartError) -> Failure {
+fn extract_error(op: &str, error: PartError) -> Failure {
     let text = error.to_string();
     if text.contains("encrypted") {
-        return Failure::new("cannot read the datasheet", OP, "the PDF is encrypted and needs a password; save an unlocked copy in the project", "save an unlocked copy of the PDF into the project folder, then call again");
+        return Failure::new("cannot read the datasheet", op, "the PDF is encrypted and needs a password; save an unlocked copy in the project", "save an unlocked copy of the PDF into the project folder, then call again");
     }
-    Failure::new("cannot read the datasheet", OP, text, "give a readable PDF with a text layer; a scanned PDF cannot be read")
+    Failure::new("cannot read the datasheet", op, text, "give a readable PDF with a text layer; a scanned PDF cannot be read")
 }
 
 fn find_reply(file: &str, doc: &[Page], phrases: &[String], max: usize) -> Result<Value, Failure> {
@@ -393,6 +400,32 @@ mod tests {
     }
 
     #[test]
+    fn the_part_reader_and_the_text_reader_share_one_parse_of_a_file() {
+        let (engine, dir) = project("datasheet-once", &sheet_pdf(&sample_pages(), false));
+        let (reach, permissions) = (Reach { external: false, dry: false, reads: Vec::new() }, Level::Project.permissions());
+        let mut cache = HashMap::new();
+        assert_eq!(load(OP, "sheet.pdf", &engine, &reach, &mut cache, &permissions).unwrap().1.len(), 2);
+        std::fs::remove_file(dir.join("sheet.pdf")).unwrap();
+        assert_eq!(load("kelvin.parts.specFromDatasheet", "sheet.pdf", &engine, &reach, &mut cache, &permissions).unwrap().1.len(), 2);
+    }
+
+    #[test]
+    fn absolute_and_relative_datasheets_respect_the_same_private_project_directories() {
+        let (mut engine, dir) = project("datasheet-private", &sheet_pdf(&sample_pages(), false));
+        let folder = dir.join(".kelvin");
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("sheet.pdf");
+        std::fs::copy(dir.join("sheet.pdf"), &path).unwrap();
+        for method in ["kelvin.datasheet", "kelvin.parts.specFromDatasheet"] {
+            for file in [path.to_str().unwrap(), ".kelvin/sheet.pdf"] {
+                let source = format!("return {method}({{file: {}}})", serde_json::to_string(file).unwrap());
+                let said = crate::tests::error(run(&mut engine, Script::agent(&source, Level::Project.permissions()), Mode::Apply));
+                assert!(said.contains("version control or history folder, or .kelvin"), "{said}");
+            }
+        }
+    }
+
+    #[test]
     fn a_file_outside_the_project_needs_level_all() {
         let (mut engine, _) = project("datasheet-level", &sheet_pdf(&sample_pages(), false));
         let outside_dir = crate::testing::scratch("datasheet-outside");
@@ -407,5 +440,12 @@ mod tests {
         assert_eq!(allowed["pages"], json!(2), "{allowed}");
         let inside = crate::tests::value(run(&mut engine, Script::agent("return kelvin.datasheet({file: 'sheet.pdf'})", Level::Project.permissions()), Mode::Apply));
         assert_eq!(inside["pages"], json!(2), "{inside}");
+        let spec = source.replace("kelvin.datasheet", "kelvin.parts.specFromDatasheet");
+        let said = crate::tests::error(run(&mut engine, Script::agent(spec.as_str(), Level::Project.permissions()), Mode::Apply));
+        assert!(said.contains("needs level all"), "{said}");
+        let plugin = denied(&mut engine, &spec);
+        assert!(plugin.contains("does not stay inside the project folder"), "a plugin reads no file outside the project: {plugin}");
+        let past = crate::tests::error(run(&mut engine, Script::agent(spec.as_str(), Level::All.permissions()), Mode::Apply));
+        assert!(past.contains("cannot read a part from the datasheet"), "{past}");
     }
 }

@@ -4,7 +4,7 @@ use kelvin_render::render_png;
 
 use crate::cli::Outcome;
 
-const USAGE: &str = "usage: kelvin render (--symbol LIB_ID [--unit N] [--body-style N] | --footprint LIB_ID) --snap OUT.png [--size WxH]";
+pub const USAGE: &str = "usage: kelvin render (--symbol LIB_ID [--unit N] [--body-style N] | --footprint LIB_ID) --snap OUT.png [--size WxH]";
 
 struct Request {
     symbol: Option<String>,

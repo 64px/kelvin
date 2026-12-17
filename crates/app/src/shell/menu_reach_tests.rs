@@ -136,6 +136,10 @@ fn baseline_path() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/parity/reach-open.txt")
 }
 
+fn documented_on_mac(id: &str) -> bool {
+    cfg!(target_os = "macos") && matches!(id, "common.Control.zoomTool" | "common.SuiteControl.listHotKeys")
+}
+
 fn lacking_ways() -> BTreeMap<String, String> {
     let directory = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/parity");
     let kicad: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(directory.join("kicad-reach.json")).expect("the KiCad reach file exists")).expect("the KiCad reach file is JSON");
@@ -149,6 +153,10 @@ fn lacking_ways() -> BTreeMap<String, String> {
         for (editor, _) in REACH_EDITORS {
             for way in RATCHET_WAYS {
                 let Some(source) = per_editor.get(editor).and_then(|ways| ways.get(way)).and_then(|source| source.as_str()) else { continue };
+                if way == "hotkey" && documented_on_mac(id) {
+                    assert!(reach[&(editor, "palette")].contains(id), "the reserved shortcut for {id} needs a palette command in {editor}");
+                    continue;
+                }
                 if !reach.get(&(editor, way)).is_some_and(|ids| ids.contains(id)) {
                     lacking.insert(format!("{editor}|{way}|{id}"), source.to_owned());
                 }

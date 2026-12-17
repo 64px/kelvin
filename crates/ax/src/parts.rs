@@ -1,6 +1,8 @@
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
+use serde_json::json;
+
 use kelvin_engine::parts::import::ImportOptions;
 use kelvin_engine::parts::check::Verification;
 use kelvin_engine::parts::{CreateReport, Fetcher, ImportReport, PartError, PartLibrary, PartNumber, Supply, create_part, import_part, parse_spec, search, spec_help};
@@ -8,9 +10,16 @@ use kelvin_engine::parts::{CreateReport, Fetcher, ImportReport, PartError, PartL
 use crate::cli::Outcome;
 use crate::cli::common::{ERR_ARGS, ERR_INVALID_INPUT_FILE, ERR_UNKNOWN};
 
-const USAGE: &str = "usage: kelvin lib import <C-number>... [--project DIR] [--replace] [--refresh] [--json]
-       kelvin lib search <part number or keywords> [--limit N] [--refresh] [--json]
-       kelvin lib create-part --spec part.json [--project DIR] [--replace] [--json]";
+mod check;
+
+pub const USAGE: &str = "usage: kelvin parts import <C-number>... [--project DIR] [--replace] [--refresh] [--json]
+       kelvin parts search <part number or keywords> [--limit N] [--refresh] [--json]
+       kelvin parts create-part --spec part.json [--project DIR] [--replace] [--json]
+       kelvin parts check [LIBRARY.kicad_sym] [FOOTPRINT.kicad_mod] [--symbol NAME] [--json]
+Check local files, create a part from dimensions or search and import LCSC parts. With --json, import prints {imported, failed}.";
+
+pub const CHECK_HELP: &str = "Read one or both local files. For a library with multiple symbols give --symbol NAME. Checks the symbol and footprint with the editor checks, and compares pin and pad numbers when both files are given. Does not check a datasheet or load project library tables.
+Exit 0 for clean checks, 5 for findings, 3 for unreadable or invalid input, 1 for usage.";
 
 struct Args {
     words: Vec<String>,
@@ -55,6 +64,9 @@ fn parse(args: &[String]) -> Result<Args, String> {
 
 pub fn run(args: &[String]) -> Outcome {
     let Some((command, rest)) = args.split_first() else { return failure(ERR_ARGS, USAGE.to_string()) };
+    if command == "check" {
+        return check::run(rest);
+    }
     if command == "create-part" && rest.iter().any(|word| word == "--help" || word == "-h") {
         return Outcome { stdout: format!("{USAGE}\n\n{}", spec_help()), ..Outcome::default() };
     }
@@ -69,7 +81,7 @@ pub fn run(args: &[String]) -> Outcome {
         "search" => run_search(&fetcher, &parsed),
         "create-part" => run_create(&parsed),
         "--help" | "-h" => Outcome { stdout: format!("{USAGE}\n"), ..Outcome::default() },
-        other => failure(ERR_ARGS, format!("unknown lib command {other}\n{USAGE}")),
+        other => failure(ERR_ARGS, format!("unknown parts command {other}\n{USAGE}")),
     }
 }
 
@@ -77,19 +89,18 @@ fn run_import(fetcher: &Fetcher, args: &Args) -> Outcome {
     if args.words.is_empty() {
         return failure(ERR_ARGS, format!("name at least one part number\n{USAGE}"));
     }
-    let numbers: Result<Vec<PartNumber>, PartError> = args.words.iter().map(|word| PartNumber::parse(word)).collect();
-    let numbers = match numbers {
-        Ok(numbers) => numbers,
-        Err(error) => return failure(exit_code(&error), error.to_string()),
-    };
+    let numbers: Vec<(&String, Result<PartNumber, PartError>)> = args.words.iter().map(|word| (word, PartNumber::parse(word))).collect();
+    if !args.json && let Some(error) = numbers.iter().find_map(|(_, number)| number.as_ref().err()) {
+        return failure(exit_code(error), error.to_string());
+    }
     let library = match PartLibrary::open(&args.project) {
         Ok(library) => library,
         Err(error) => return failure(exit_code(&error), error.to_string()),
     };
     let mut outcome = Outcome::default();
-    let mut reports = Vec::new();
-    for number in &numbers {
-        match import_part(fetcher, &library, number, ImportOptions { replace: args.replace }) {
+    let (mut reports, mut failed) = (Vec::new(), Vec::new());
+    for (word, number) in numbers {
+        match number.and_then(|number| import_part(fetcher, &library, &number, ImportOptions { replace: args.replace })) {
             Ok(report) => {
                 if !args.json {
                     outcome.stdout.push_str(&describe(&report, &library.project_dir));
@@ -98,12 +109,13 @@ fn run_import(fetcher: &Fetcher, args: &Args) -> Outcome {
             }
             Err(error) => {
                 outcome.code = exit_code(&error);
-                outcome.stderr.push_str(&format!("{number}: {error}\n"));
+                outcome.stderr.push_str(&format!("{word}: {error}\n"));
+                failed.push(json!({ "number": word, "error": error.to_string(), "code": outcome.code }));
             }
         }
     }
     if args.json {
-        outcome.stdout = serde_json::to_string_pretty(&reports).expect("a report is plain data") + "\n";
+        outcome.stdout = serde_json::to_string(&json!({ "imported": reports, "failed": failed })).expect("a report is plain data") + "\n";
     }
     outcome
 }
@@ -174,7 +186,7 @@ fn run_create(args: &Args) -> Outcome {
     });
     match created {
         Ok((library, report)) => {
-            let stdout = if args.json { serde_json::to_string_pretty(&report).expect("a report is plain data") + "\n" } else { describe_created(&report, &library.project_dir) };
+            let stdout = if args.json { serde_json::to_string(&report).expect("a report is plain data") + "\n" } else { describe_created(&report, &library.project_dir) };
             Outcome { stdout, ..Outcome::default() }
         }
         Err(error) => failure(exit_code(&error), error.to_string()),
@@ -191,7 +203,7 @@ fn run_search(fetcher: &Fetcher, args: &Args) -> Outcome {
         Err(error) => return failure(exit_code(&error), error.to_string()),
     };
     if args.json {
-        return Outcome { stdout: serde_json::to_string_pretty(&result).expect("a result is plain data") + "\n", ..Outcome::default() };
+        return Outcome { stdout: serde_json::to_string(&result).expect("a result is plain data") + "\n", ..Outcome::default() };
     }
     let mut text = String::new();
     if result.parts.is_empty() {
@@ -205,9 +217,9 @@ fn run_search(fetcher: &Fetcher, args: &Args) -> Outcome {
             let _ = writeln!(text, "{:<10} {:<28} {:<16} {:>9} in stock  {price:<9} {class:<8} {}", part.number, part.mpn, part.package, part.stock, part.manufacturer);
         }
         if result.exact {
-            let _ = writeln!(text, "next: kelvin lib import {}", result.parts[0].number);
+            let _ = writeln!(text, "next: kelvin parts import {}", result.parts[0].number);
         } else {
-            let _ = writeln!(text, "no part number here is exactly {query:?}; check the one you pick, then: kelvin lib import <C-number>");
+            let _ = writeln!(text, "no part number here is exactly {query:?}; check the one you pick, then: kelvin parts import <C-number>");
         }
     }
     Outcome { stdout: text, ..Outcome::default() }

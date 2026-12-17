@@ -29,7 +29,7 @@ pub(in crate::core) fn check(plan: &Plan, base: &Board, log: &[Entry], inputs: &
         return Err(CommandError::Refused(format!("Enable clearance and short checks to verify {} after project refill", names())));
     }
     if board.zones.iter().any(|z| !z.is_rule_area) {
-        let fill = fill_board_zones_with_progress(&mut board, &plan.file, &job.reporter_until(Stop::Finish), original.text.as_deref(), &original.name);
+        let fill = fill_board_zones_with_progress(&mut board, &plan.file, inputs.project_file(), &job.reporter_until(Stop::Finish), original.text.as_deref(), &original.name);
         if job.stop() != Stop::Run {
             return Ok(());
         }

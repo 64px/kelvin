@@ -3,6 +3,7 @@ import math
 from ._arc import vector_angle_degrees
 
 from ._constants import DEGREES_T, RADIANS_T, TENTHS_OF_A_DEGREE_T
+from ._swig import _swig_int
 
 IU_PER_MM = 1000000
 IU_PER_MILS = 25400
@@ -32,24 +33,40 @@ def euclidean_norm(x, y, integral):
     return KiROUND(value) if integral else float(value)
 
 
-def FromMM(value):
-    if isinstance(value, (VECTOR2I, wxPoint, wxSize)):
-        return type(value)(FromMM(value.x), FromMM(value.y))
-    if isinstance(value, (tuple, list)):
-        return tuple(FromMM(item) for item in value)
-    return int(value * IU_PER_MM)
+def _unit_type_error(name, value):
+    return TypeError(f"{name}() expects int, float, wxPoint, wxSize, VECTOR2I or VECTOR2L, instead got type {type(value)}")
 
 
-def ToMM(value):
-    if isinstance(value, (VECTOR2I, wxPoint, wxSize)):
-        return (ToMM(value.x), ToMM(value.y))
-    if isinstance(value, (tuple, list)):
-        return tuple(ToMM(item) for item in value)
-    return value / IU_PER_MM
+def ToMM(iu):
+    if type(iu) in [int, float]:
+        return float(iu) / float(IU_PER_MM)
+    if type(iu) in [wxPoint, wxSize, VECTOR2I, VECTOR2L]:
+        return tuple(map(ToMM, iu))
+    raise _unit_type_error("ToMM", iu)
 
 
-def FromMils(value):
-    return int(value * IU_PER_MILS)
+def FromMM(mm):
+    if type(mm) in [int, float]:
+        return int(float(mm) * float(IU_PER_MM))
+    if type(mm) in [wxPoint, wxSize, VECTOR2I, VECTOR2L]:
+        return tuple(map(FromMM, mm))
+    raise _unit_type_error("FromMM", mm)
+
+
+def ToMils(iu):
+    if type(iu) in [int, float]:
+        return float(iu) / float(IU_PER_MILS)
+    if type(iu) in [wxPoint, wxSize, VECTOR2I, VECTOR2L]:
+        return tuple(map(ToMils, iu))
+    raise _unit_type_error("ToMils", iu)
+
+
+def FromMils(mils):
+    if type(mils) in [int, float]:
+        return int(float(mils) * float(IU_PER_MILS))
+    if type(mils) in [wxPoint, wxSize, VECTOR2I, VECTOR2L]:
+        return tuple(map(FromMils, mils))
+    raise _unit_type_error("FromMils", mils)
 
 
 def PutOnGridMM(value, gridSizeMM):
@@ -62,22 +79,76 @@ def PutOnGridMils(value, gridSizeMils):
     return round(value / thresh) * thresh
 
 
-def ToMils(value):
-    if isinstance(value, (VECTOR2I, wxPoint, wxSize)):
-        return (ToMils(value.x), ToMils(value.y))
-    return value / IU_PER_MILS
+def _as_double(value):
+    if isinstance(value, (int, float)):
+        try:
+            return float(value)
+        except OverflowError:
+            return None
+    return None
 
 
-def Mm2mils(value):
-    return value * 1000.0 / 25.4
+def _llround(value):
+    if not abs(value) <= 2**63:
+        return 0
+    if value == 2**63:
+        return -(2**63)
+    return KiROUND(value)
 
 
-def Mils2mm(value):
-    return value * 25.4 / 1000.0
+def _int32_round(value):
+    return max(-(2**31), min(2**31 - 1, _llround(value)))
 
 
-def Mils2IU(_scale, value):
-    return KiROUND(value * IU_PER_MILS)
+def _double_argument(value, method):
+    number = _as_double(value)
+    if number is None:
+        error = OverflowError if isinstance(value, int) else TypeError
+        raise error(f"in method '{method}', argument 1 of type 'double'")
+    return number
+
+
+def Mm2mils(aVal):
+    """Mm2mils(double aVal) -> int"""
+    return _int32_round(_double_argument(aVal, "Mm2mils") * 1000.0 / 25.4)
+
+
+def Mils2mm(aVal):
+    """Mils2mm(double aVal) -> int"""
+    return _int32_round(_double_argument(aVal, "Mils2mm") * 25.4 / 1000.0)
+
+
+def Mils2IU(aIuScale, mils):
+    """Mils2IU(EDA_IU_SCALE aIuScale, int mils) -> int"""
+    from ._units import EDA_IU_SCALE
+
+    message = "in method 'Mils2IU', argument 1 of type 'EDA_IU_SCALE const &'"
+    if aIuScale is None:
+        raise ValueError(f"invalid null reference {message}")
+    if not isinstance(aIuScale, EDA_IU_SCALE):
+        raise TypeError(message)
+    return aIuScale.MilsToIU(_swig_int(mils, "Mils2IU"))
+
+
+def _swig_KiROUND(*args):
+    """
+    KiROUND(VECTOR2D const & vec) -> VECTOR2I
+    KiROUND(double x, double y) -> VECTOR2I
+    KiROUND(BOX2D const & aBoxD) -> BOX2I
+    """
+    if len(args) == 1:
+        from ._structs import SwigPyObject
+
+        point = args[0]
+        if isinstance(point, SwigPyObject) and point.__type_name__ == "VECTOR2< double > *" and point._xy is not None:
+            return VECTOR2I(*point._xy)
+    numbers = [_as_double(value) for value in args]
+    if len(numbers) != 2 or None in numbers:
+        raise TypeError("Wrong number or type of arguments for overloaded function 'KiROUND'.")
+    return VECTOR2I(*map(_int32_round, numbers))
+
+
+_swig_KiROUND.__name__ = _swig_KiROUND.__qualname__ = "KiROUND"
 
 
 def _coordinate(owner, axis, c_type, bits):
@@ -157,6 +228,8 @@ class VECTOR2I:
         return (self.x, self.y)[index]
 
     def __setitem__(self, index, value):
+        if not isinstance(self, _wxCoordinates):
+            value = _swig_int(value, f"{type(self).__name__}_{'xy'[(0, 1)[index]]}_set", 2, self._C_TYPE)
         if (0, 1)[index] == 0:
             self._x = int(value)
         else:
@@ -214,6 +287,10 @@ class VECTOR2I:
         return (self.x, self.y)
 
     def Set(self, x, y):
+        if not isinstance(self, _wxCoordinates):
+            method = f"{type(self).__name__}_Set"
+            x = _wrap(_swig_int(x, method, 2, "long"), self._BITS)
+            y = _wrap(_swig_int(y, method, 3, "long"), self._BITS)
         self._x, self._y = int(x), int(y)
 
     def Cross(self, other):
@@ -240,6 +317,8 @@ class VECTOR2I:
         return self._make(-self.y, self.x)
 
     def Resize(self, length):
+        if not isinstance(self, _wxCoordinates):
+            length = _swig_int(length, f"{type(self).__name__}_Resize", 2, self._C_TYPE)
         if self.x == 0 and self.y == 0:
             return self._make(0, 0)
         length = int(length)
@@ -355,28 +434,28 @@ for _owner, _class, _type, _bits in (("VECTOR2I", VECTOR2I, "int", 32), ("VECTOR
         setattr(_class, _axis, _coordinate(_owner, _axis, _type, _bits))
 
 
-def VECTOR2I_MM(x, y):
-    return VECTOR2I(FromMM(x), FromMM(y))
+def VECTOR2I_MM(mmx, mmy):
+    return VECTOR2I(FromMM(mmx), FromMM(mmy))
 
 
-def VECTOR2I_Mils(x, y):
-    return VECTOR2I(FromMils(x), FromMils(y))
+def VECTOR2I_Mils(mmx, mmy):
+    return VECTOR2I(FromMils(mmx), FromMils(mmy))
 
 
-def wxPointMM(x, y):
-    return wxPoint(FromMM(x), FromMM(y))
+def wxPointMM(mmx, mmy):
+    return wxPoint(FromMM(mmx), FromMM(mmy))
 
 
-def wxPointMils(x, y):
-    return wxPoint(FromMils(x), FromMils(y))
+def wxPointMils(mmx, mmy):
+    return wxPoint(FromMils(mmx), FromMils(mmy))
 
 
-def wxSizeMM(x, y):
-    return wxSize(FromMM(x), FromMM(y))
+def wxSizeMM(mmx, mmy):
+    return wxSize(FromMM(mmx), FromMM(mmy))
 
 
-def wxSizeMils(x, y):
-    return wxSize(FromMils(x), FromMils(y))
+def wxSizeMils(mmx, mmy):
+    return wxSize(FromMils(mmx), FromMils(mmy))
 
 
 _INT32_MAX = 2**31 - 1
@@ -804,12 +883,12 @@ for _field in ("x", "y", "width", "height"):
     setattr(wxRect, _field, _coordinate("wxRect", _field, "int", 32))
 
 
-def wxRectMM(x, y, width, height):
-    return wxRect(FromMM(x), FromMM(y), FromMM(width), FromMM(height))
+def wxRectMM(x, y, wx, wy):
+    return wxRect(int(FromMM(x)), int(FromMM(y)), int(FromMM(wx)), int(FromMM(wy)))
 
 
-def wxRectMils(x, y, width, height):
-    return wxRect(FromMils(x), FromMils(y), FromMils(width), FromMils(height))
+def wxRectMils(x, y, wx, wy):
+    return wxRect(int(FromMils(x)), int(FromMils(y)), int(FromMils(wx)), int(FromMils(wy)))
 
 
 class EDA_ANGLE:

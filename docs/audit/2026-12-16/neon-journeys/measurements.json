@@ -1,0 +1,828 @@
+{
+  "generated_at": "2026-12-16T21:22:25+0000",
+  "binary_freshness": {
+    "binary": "/Users/hridyaagrawal/kelvin-build/target-tokens16/debug/kelvin",
+    "size_bytes": 263756832,
+    "mtime_epoch": 1797456054,
+    "mtime_iso": "2026-12-16T21:20:54",
+    "newer_source_files": [],
+    "matches_current_tree": true
+  },
+  "mcp": {
+    "default": {
+      "tool_count": 4,
+      "tool_names": [
+        "open",
+        "do",
+        "render",
+        "search"
+      ],
+      "tools_list_bytes": 4131,
+      "instructions_bytes": 869,
+      "do_schema_keys": [
+        "accept",
+        "checkpoint",
+        "code",
+        "create",
+        "deliver",
+        "drop_copper",
+        "expected_rules",
+        "from",
+        "job",
+        "key",
+        "limit",
+        "look",
+        "path",
+        "plan",
+        "plugin",
+        "preview",
+        "recover",
+        "replace_missing",
+        "save",
+        "select",
+        "setup",
+        "snapshot",
+        "stop",
+        "undo",
+        "verify",
+        "wait",
+        "why"
+      ],
+      "do_path_has_description": false,
+      "do_setup_has_description": false,
+      "unknown_rpc_method": {
+        "code": -32601,
+        "message": "method not found: resources/list. Use initialize, ping, tools/list or tools/call"
+      },
+      "unknown_tool_redirects": {
+        "check": "unknown tool: check. To check the design, call `open` with check: true. The tools of this session are: open, do, render, search. Call one of those",
+        "summary": "unknown tool: summary. For the design summary, call `open`. The tools of this session are: open, do, render, search. Call one of those",
+        "vcs.status": "unknown tool: vcs.status. `vcs.status` is not a tool here: `search` with {\"query\":\"vcs.status\"} says how to call it. The tools of this session are: open, do, render, search. Call one of those",
+        "job.run": "unknown tool: job.run. The tools of this session are: open, do, render, search. Call one of those",
+        "kelvin.drc": "unknown tool: kelvin.drc. The tools of this session are: open, do, render, search. Call one of those"
+      }
+    },
+    "legacy": {
+      "tool_count": 10,
+      "tool_names": [
+        "summary",
+        "check",
+        "render",
+        "edit",
+        "search",
+        "open",
+        "save",
+        "undo",
+        "execute",
+        "plugin"
+      ],
+      "tools_list_bytes": 5987,
+      "annotations": {
+        "summary": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false,
+          "readOnlyHint": true
+        },
+        "check": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false,
+          "readOnlyHint": true
+        },
+        "render": {
+          "openWorldHint": false
+        },
+        "edit": {},
+        "search": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false,
+          "readOnlyHint": true
+        },
+        "open": {
+          "openWorldHint": false
+        },
+        "save": {
+          "openWorldHint": false
+        },
+        "undo": {
+          "openWorldHint": false
+        },
+        "execute": {},
+        "plugin": {}
+      },
+      "destructive_read_tools": []
+    },
+    "full_tools": {
+      "pages": 22,
+      "page1_count": 32,
+      "page1_bytes": 53579,
+      "total_tool_count": 686,
+      "total_bytes_all_pages": 813910,
+      "has_job_run": false
+    },
+    "cli_mcp": {
+      "attach_equals_rc": 1,
+      "attach_equals_err": "/private/var/folders/w9/p_fpb3_x05n45_bt9_3wp5hw0000gn/T/kelvin-neon-probe-w26a5ell/--attach=49999: open takes a .kicad_pro, .kicad_sch, .kicad_pcb, or .kicad_wks file",
+      "help_mentions_full_tools": false,
+      "help_text": "usage: kelvin mcp [PROJECT] [--level LEVEL]\n       kelvin mcp --attach [PORT] [--level LEVEL]\nThe stricter of --level and KELVIN_LEVEL wins."
+    }
+  },
+  "search": {
+    "repo_dev_suites": {
+      "search_needs_dev.tsv": {
+        "total": 60,
+        "top1": 59,
+        "top3": 60,
+        "top3_misses": []
+      },
+      "search_needs_held_out.tsv": {
+        "total": 12,
+        "top1": 11,
+        "top3": 12,
+        "top3_misses": []
+      },
+      "search_needs.tsv": {
+        "total": 50,
+        "top1": 44,
+        "top3": 49,
+        "top3_misses": [
+          {
+            "need": "list the filled polygons of a zone",
+            "want": [
+              "zone.fill"
+            ],
+            "got": [
+              "kelvin.find",
+              "kelvin.measure.coverage",
+              "pad.polygon"
+            ]
+          }
+        ]
+      }
+    },
+    "independent_677_ops": {
+      "total": 677,
+      "top1": 264,
+      "top1_pct": 39.0,
+      "top3": 428,
+      "top3_pct": 63.2,
+      "top5": 488,
+      "top5_pct": 72.1,
+      "by_domain": {
+        "0": {
+          "total": 169,
+          "top1": 56,
+          "top3": 89,
+          "top5": 106
+        },
+        "1": {
+          "total": 168,
+          "top1": 70,
+          "top3": 118,
+          "top5": 133
+        },
+        "2": {
+          "total": 168,
+          "top1": 75,
+          "top3": 117,
+          "top5": 128
+        },
+        "3": {
+          "total": 168,
+          "top1": 63,
+          "top3": 102,
+          "top5": 119
+        },
+        "added": {
+          "total": 4,
+          "top1": 0,
+          "top3": 2,
+          "top5": 2
+        }
+      },
+      "sample_read_returning_write": []
+    },
+    "exact_677_detail": {
+      "checked": 677,
+      "faults": 0,
+      "descriptions_over_700_chars": [
+        {
+          "op": "symbol.update",
+          "bytes": 882
+        },
+        {
+          "op": "board.place_footprint",
+          "bytes": 776
+        },
+        {
+          "op": "board_stackup.impedance_targets",
+          "bytes": 1639
+        },
+        {
+          "op": "board.edit_footprint_fields",
+          "bytes": 848
+        },
+        {
+          "op": "board.cleanup_tracks_and_vias",
+          "bytes": 1079
+        },
+        {
+          "op": "board.snap",
+          "bytes": 848
+        },
+        {
+          "op": "project.import",
+          "bytes": 1180
+        },
+        {
+          "op": "clipboard.paste",
+          "bytes": 802
+        },
+        {
+          "op": "item.repeat",
+          "bytes": 788
+        },
+        {
+          "op": "symbol.set_fields",
+          "bytes": 754
+        },
+        {
+          "op": "board.route",
+          "bytes": 722
+        },
+        {
+          "op": "board_item.move_point",
+          "bytes": 785
+        },
+        {
+          "op": "board.autoplace_selected",
+          "bytes": 939
+        },
+        {
+          "op": "board.edit_tracks_and_vias",
+          "bytes": 781
+        },
+        {
+          "op": "board.edit_zone",
+          "bytes": 1005
+        },
+        {
+          "op": "net_classes.set",
+          "bytes": 737
+        },
+        {
+          "op": "board_defaults.set",
+          "bytes": 764
+        },
+        {
+          "op": "tuning_profiles.set",
+          "bytes": 955
+        },
+        {
+          "op": "board.repeat_layout",
+          "bytes": 951
+        },
+        {
+          "op": "board.model3d",
+          "bytes": 762
+        },
+        {
+          "op": "board.search",
+          "bytes": 714
+        },
+        {
+          "op": "project.import_schematic",
+          "bytes": 1006
+        },
+        {
+          "op": "schematic.edit_text_and_graphics",
+          "bytes": 972
+        },
+        {
+          "op": "circuit.paste",
+          "bytes": 924
+        },
+        {
+          "op": "board.route_diff_pair",
+          "bytes": 705
+        },
+        {
+          "op": "board_item.delete",
+          "bytes": 818
+        },
+        {
+          "op": "board.stitch_vias",
+          "bytes": 846
+        },
+        {
+          "op": "board.edit_text_and_graphics",
+          "bytes": 1223
+        },
+        {
+          "op": "board_item.set_track_via_properties",
+          "bytes": 882
+        },
+        {
+          "op": "board.edit_teardrops",
+          "bytes": 768
+        },
+        {
+          "op": "board.set_footprint_properties",
+          "bytes": 752
+        },
+        {
+          "op": "schematic.update_from_board",
+          "bytes": 1372
+        },
+        {
+          "op": "board_stackup.set",
+          "bytes": 1013
+        },
+        {
+          "op": "board.autoroute",
+          "bytes": 2358
+        },
+        {
+          "op": "board.reannotate",
+          "bytes": 1208
+        },
+        {
+          "op": "board.exchange_footprints",
+          "bytes": 730
+        },
+        {
+          "op": "footprint.edit_pads",
+          "bytes": 1070
+        },
+        {
+          "op": "field.set",
+          "bytes": 730
+        },
+        {
+          "op": "label.convert",
+          "bytes": 709
+        },
+        {
+          "op": "symbol.field_add",
+          "bytes": 907
+        },
+        {
+          "op": "board.fanout",
+          "bytes": 1114
+        },
+        {
+          "op": "board.set_pad_properties",
+          "bytes": 744
+        },
+        {
+          "op": "board_item.position_relative",
+          "bytes": 756
+        },
+        {
+          "op": "board.place_tuning_pattern",
+          "bytes": 886
+        },
+        {
+          "op": "footprint.save_to_board",
+          "bytes": 802
+        },
+        {
+          "op": "symbol_library.apply_fields_table",
+          "bytes": 956
+        }
+      ],
+      "noop_default_commands": [
+        {
+          "op": "fab.apply_house",
+          "arg": "apply?: bool. Apply the rows the preview lists. Default false: list only. Default false."
+        },
+        {
+          "op": "board.tidy_silkscreen",
+          "arg": "apply?: bool. Move the labels in one undo step. Leave off to preview the positions in nanometres. Default false."
+        },
+        {
+          "op": "board.fanout",
+          "arg": "preview?: bool. Report what would be added and write nothing. Default true."
+        }
+      ]
+    },
+    "script_search": {
+      "script_search_py_rc": 0,
+      "script_search_py_output": "declared calls=78 needs=74 file problems=0\nneeds=74 top1=49/74 top3=69/74 write-first-on-read=0\n\nmissed top 3: 5\n  kelvin.symbols | enumerate the schematic components on every sheet | schematic.edit_text_and_graphics, schematic.find, sheet.import\n  kelvin.pads | where are the solder lands of the microcontroller along with their signals | board.nets, board.net_items, nets\n  kelvin.properties | show every editable attribute of one object by name | item.properties, kelvin.find, kelvin.item\n  kelvin",
+      "total_needs": 74,
+      "top1": 48,
+      "top1_pct": 64.9,
+      "top3": 69,
+      "top3_pct": 93.2,
+      "top3_misses": [
+        {
+          "need": "enumerate the schematic components on every sheet",
+          "want": [
+            "kelvin.symbols"
+          ],
+          "got": [
+            "schematic.edit_text_and_graphics",
+            "schematic.find",
+            "sheet.import"
+          ]
+        },
+        {
+          "need": "where are the solder lands of the microcontroller along with their signals",
+          "want": [
+            "kelvin.pads"
+          ],
+          "got": [
+            "board.nets",
+            "board.net_items",
+            "nets"
+          ]
+        },
+        {
+          "need": "show every editable attribute of one object by name",
+          "want": [
+            "kelvin.properties"
+          ],
+          "got": [
+            "item.properties",
+            "kelvin.find",
+            "kelvin.item"
+          ]
+        },
+        {
+          "need": "place captions where they will not collide with exposed pads",
+          "want": [
+            "kelvin.tryLabels"
+          ],
+          "got": [
+            "board.set_pad_properties",
+            "board.tidy_silkscreen",
+            "board.remove_unused_pad_layers"
+          ]
+        },
+        {
+          "need": "show the pad dimensions of a specific library package",
+          "want": [
+            "kelvin.lib.footprint"
+          ],
+          "got": [
+            "footprint.pad_table",
+            "library.list",
+            "library.item"
+          ]
+        }
+      ]
+    },
+    "job_run_discovery": {
+      "nl_queries": 11,
+      "nl_top5_hits": 0,
+      "nl_rows": [
+        {
+          "format": "step",
+          "query": "export 3D STEP file of board",
+          "top3": [
+            "kelvin.export.model",
+            "board.collect_3d_models",
+            "board.add_embedded_file"
+          ],
+          "has_job_run": false
+        },
+        {
+          "format": "odb",
+          "query": "export ODB++ manufacturing archive",
+          "top3": [
+            "kelvin.export.fab",
+            "kelvin pcb export odb",
+            "plot_settings.set"
+          ],
+          "has_job_run": false
+        },
+        {
+          "format": "ipc2581",
+          "query": "export IPC-2581 file",
+          "top3": [
+            "kelvin.export.model",
+            "kelvin pcb export ipcd356",
+            "kelvin pcb export ipc2581"
+          ],
+          "has_job_run": false
+        },
+        {
+          "format": "ipcd356",
+          "query": "export IPC-D-356 netlist test file",
+          "top3": [
+            "board.import_netlist",
+            "kelvin.export.model",
+            "kelvin pcb export ipcd356"
+          ],
+          "has_job_run": false
+        },
+        {
+          "format": "gencad",
+          "query": "export GenCAD file",
+          "top3": [
+            "kelvin.export.model",
+            "kelvin pcb export gencad",
+            "symbol_library.save_as"
+          ],
+          "has_job_run": false
+        },
+        {
+          "format": "pos",
+          "query": "export component placement pos file",
+          "top3": [
+            "kelvin.export.fab",
+            "kelvin.export.model",
+            "kelvin pcb export pos"
+          ],
+          "has_job_run": false
+        },
+        {
+          "format": "stats",
+          "query": "export board statistics json",
+          "top3": [
+            "kelvin.export.model",
+            "board.export_table_csv",
+            "board.export_footprints"
+          ],
+          "has_job_run": false
+        },
+        {
+          "format": "netlist",
+          "query": "export schematic netlist",
+          "top3": [
+            "board.import_netlist",
+            "kelvin sch export netlist",
+            "schematic.export_symbols"
+          ],
+          "has_job_run": false
+        },
+        {
+          "format": "bom",
+          "query": "export schematic BOM csv",
+          "top3": [
+            "kelvin.export.fab",
+            "table.export_csv",
+            "board.export_table_csv"
+          ],
+          "has_job_run": false
+        },
+        {
+          "format": "python-bom",
+          "query": "export BOM with python script",
+          "top3": [
+            "kelvin.export.fab",
+            "ipc.specctra_export.KelvinExportSpecctraDsn",
+            "kelvin sch export python-bom"
+          ],
+          "has_job_run": false
+        },
+        {
+          "format": "pdf",
+          "query": "export schematic to PDF",
+          "top3": [
+            "kelvin pcb export pdf",
+            "kelvin sch export pdf",
+            "schematic.export_symbols"
+          ],
+          "has_job_run": false
+        }
+      ],
+      "shell_exact_queries": 11,
+      "shell_docs_mentioning_job_run": 0
+    },
+    "adversarial_queries": {
+      "git status": {
+        "top5": [
+          "vcs.status",
+          "vcs.init",
+          "vcs.remove",
+          "vcs.repository",
+          "kelvin.fab"
+        ],
+        "reply_bytes": 971
+      },
+      "git diff": {
+        "top5": [
+          "Diff",
+          "vcs.diff",
+          "kelvin pcb diff",
+          "kelvin sch diff",
+          "sch.diff_symbol"
+        ],
+        "reply_bytes": 790
+      },
+      "git log": {
+        "top5": [
+          "vcs.log",
+          "kelvin.log",
+          "vcs.init",
+          "vcs.remove",
+          "vcs.status"
+        ],
+        "reply_bytes": 980
+      },
+      "vcs status": {
+        "top5": [
+          "vcs.status",
+          "vcs.changes",
+          "vcs.add",
+          "vcs.log",
+          "vcs.diff"
+        ],
+        "reply_bytes": 1088
+      },
+      "calculate track width for 2A": {
+        "top5": [
+          "board_item.change_track_width",
+          "board_item.set_track_via_properties",
+          "net_classes.merge",
+          "constraints.set",
+          "tuning_profile.calculate"
+        ],
+        "reply_bytes": 1599
+      },
+      "place silkscreen labels": {
+        "top5": [
+          "kelvin.tryLabels",
+          "board.add_text",
+          "board.tidy_silkscreen",
+          "label.convert",
+          "sheet.add_labels"
+        ],
+        "reply_bytes": 1055
+      },
+      "kelvin.tryLabels": {
+        "top5": [
+          "kelvin.tryLabels"
+        ],
+        "reply_bytes": 1147
+      },
+      "kelvin.": {
+        "top5": [
+          "kelvin.mm",
+          "kelvin.mil",
+          "kelvin.toMm",
+          "kelvin.toMil",
+          "kelvin.summary"
+        ],
+        "reply_bytes": 2288
+      },
+      "ipc.pcbnew_gaps": {
+        "top5": [
+          "ipc.pcbnew_gaps"
+        ],
+        "reply_bytes": 2710
+      }
+    }
+  },
+  "js_and_skill": {
+    "js_walk_raw": "created[3]: /var/folders/w9/p_fpb3_x05n45_bt9_3wp5hw0000gn/T/kelvin-neon-probe-w26a5ell/js_proj/p.kicad_pro,/var/folders/w9/p_fpb3_x05n45_bt9_3wp5hw0000gn/T/kelvin-neon-probe-w26a5ell/js_proj/p.kicad_sch,/var/folders/w9/p_fpb3_x05n45_bt9_3wp5hw0000gn/T/kelvin-neon-probe-w26a5ell/js_proj/p.kicad_pcb\nresult:\n  bad_help:\n  bad_help_count: 0\n  globals[7]: mm,mil,toMm,toMil,KelvinError,console,params\n  method_count: 74\n  methods[74]: kelvin.apply,kelvin.attempt,kelvin.blender.open,kelvin.board.opens,kelvin.board.outline,kelvin.board.pour,kelvin.board.pours,kelvin.board.setOutline,kelvin.board.stitchPlan,kelvin.board.zonesAt,kelvin.brief,kelvin.build,kelvin.changes,kelvin.checkpoint,kelvin.commands,kelvin.connections,kelvin.datasheet,kelvin.documents,kelvin.drc,kelvin.drc.local,kelvin.erc,kelvin.export.fab,kelvin.export.ibom,kelvin.export.layers,kelvin.export.model,kelvin.export.render3d,kelvin.fab,kelvin.fab.check,kelvin.find,kelvin.footprint,kelvin.footprints,kelvin.help,kelvin.inspect,kelvin.item,kelvin.items,kelvin.layers,kelvin.lib.create,kelvin.lib.find,kelvin.lib.footprint,kelvin.lib.libraries,kelvin.lib.pick,kelvin.lib.resolve,kelvin.lib.symbol,kelvin.log,kelvin.measure,kelvin.measure.coverage,kelvin.measure.neck,kelvin.mil,kelvin.mm,kelvin.near,kelvin.nets,kelvin.pads,kelvin.panel.plan,kelvin.panel.write,kelvin.parts.create,kelvin.parts.import,kelvin.parts.search,kelvin.parts.specFromDatasheet,kelvin.plugin,kelvin.plugins,kelvin.properties,kelvin.query,kelvin.review,kelvin.rules,kelvin.selection,kelvin.setup,kelvin.shape.setPoints,kelvin.sim.run,kelvin.summary,kelvin.symbols,kelvin.toMil,kelvin.toMm,kelvin.tryCopper,kelvin.tryLabels",
+    "js_walk_error": false,
+    "installed_skill": {
+      "install_rc": 0,
+      "file_count": 15,
+      "total_bytes": 819877,
+      "files": {
+        "SKILL.md": 3000,
+        "kelvin-delivery.md": 1990,
+        "kelvin-design.md": 3205,
+        "kelvin-edits.md": 1339,
+        "kelvin-operations.d.ts": 687320,
+        "kelvin-parts.md": 3240,
+        "kelvin-recovery.md": 392,
+        "kelvin-results.md": 1791,
+        "kelvin-review.md": 2687,
+        "kelvin-routing.md": 3658,
+        "kelvin-settings.md": 4887,
+        "kelvin-shell.md": 3513,
+        "kelvin-simulation.md": 1393,
+        "kelvin-workflows.md": 28244,
+        "kelvin.d.ts": 73218
+      }
+    },
+    "kelvin_dts_static": {
+      "bytes": 73218,
+      "lines": 818,
+      "any_count": 25,
+      "object_count": 13,
+      "has_tryLabels": true,
+      "find_kind_has_keepout": false
+    }
+  },
+  "cli_help": {
+    "paths_checked": 51,
+    "nonzero_exit": [],
+    "kicad_cli_brand_leaks": []
+  },
+  "journeys": {
+    "family1_design": {
+      "build_err": false,
+      "build_bytes": 883,
+      "tryLabels_null_err": true,
+      "tryLabels_null_raw_typeerror": true,
+      "tryLabels_null_text": "{\"error\":\"TypeError\",\"target\":\"script.js:1:25\",\"cause\":\"Cannot convert undefined or null to object\\n  at line: return kelvin.tryLabels(null);\",\"hint\":\"kelvin.help(name) and kelvin.commands(words) describe the API and its results\",\"changed\":\"nothing\",\"reason\":\""
+    },
+    "family2_route": {
+      "fanout_default_applied": false,
+      "fanout_default_snippet": "result:\n  description: Fan out power pads\n  diff:\n    added: []\n    modified: []\n    removed: []\n  output[1]:\n    - added: []\n      added_count: 0\n      applied: false\n      covered[40]: C1.2,C2.2,C3.2,C4.2,C5.2,C6.2,C7.2,D12.1,D3.2,D5.2,D7",
+      "tryCopper_9_err": true,
+      "tryCopper_9_text": "{\"error\":\"bad arguments\",\"target\":\"kelvin.tryCopper, script.js:1:44\",\"cause\":\"there are 9 candidates\\n  at line: return kelvin.tryCopper({candidates: Array.from({length:9}, () => [{command:\\\"board.add_via\\\", args:{at:[0,"
+    },
+    "family3_review": {
+      "inspect_bytes": 1787,
+      "drc_coverage_diff": "result:\n  full:\n    input: live\n    parity: compared\n    tracks: all\n    zones: refilled\n  plain:\n    input: live\n    parity: skipped\n    tracks: first_per_track\n    zones: as_filled",
+      "render_default_png": [
+        [
+          331,
+          800,
+          176096
+        ]
+      ],
+      "render_480_png": [
+        [
+          199,
+          480,
+          92581
+        ]
+      ],
+      "zero_disk_change_negative_control": true
+    },
+    "family4_change": {
+      "open1_bytes": 627,
+      "open2_repeat_bytes": 720,
+      "unit_mismatch_text": "result:\n  find_pad_x_mm: 145.4517\n  find_part_x_mm: 145.7699\n  find_symbol_x_mm: 203.2\n  footprints_x_nm: 145769922\n  outline_pt0_nm[2]: 147799250,80002402\n  pads_x_nm: 145451724\n  symbols_x_nm: 203200000\n  wire_x_nm: 346710000",
+      "look_on_readonly_imgs": 0,
+      "look_on_readonly_has_look_key": false,
+      "look_on_preview_imgs": 0,
+      "look_on_refused_save_imgs": 0,
+      "sch_edit_with_board_look_imgs": [
+        [
+          640,
+          640,
+          85241
+        ]
+      ],
+      "sch_edit_with_board_look_renders_pcb": true,
+      "sch_edit_erc_suggests_drc_local": false,
+      "sch_edit_suggests_unquoted_undo": true,
+      "sch_edit_snippet": "applied: true\nchanges:\n  modified:\n    symbol: 1\nlook:\n  box_mm[4]: 143.769922,92.994796,147.769921,96.994796\n  drawn[2]: \"layers: B.Cu\",\"scale: 160.000 px/mm\"\n  revision: 4\n  size[2]: 640,640\n  view: board\nnext[2]{call,why}:\n  \"render {violation: 1, view: schematic}\",look at the first new violation\n  \"do {undo: undo}\",take the change back\nresult: R1\nrevision: 4\nsession_changes: \"1 document, 1 item\"\nunsaved: \"StickHub.kicad_sch, StickHub.kicad_pr",
+      "sch_only_look_renders_schematic": true,
+      "tidy_silkscreen_default_applied": false
+    },
+    "family5_setup": {
+      "kelvin_setup_read_keys_text": "result[4]: title_block,board_stackup,net_classes,text_variables",
+      "do_setup_save_persisted": true,
+      "do_setup_dirty_refused": true,
+      "do_code_kelvin_setup_save_blocked": true
+    },
+    "family6_library": {
+      "esp32_c6_keepouts": {
+        "checked": true,
+        "has_keepouts": true,
+        "bytes": 1887
+      },
+      "lib_create_default_png": [],
+      "lib_create_picture_false_png": [],
+      "lib_create_local_picture_true_err": true,
+      "lib_create_local_picture_true_text": "{\"error\":\"command failed\",\"target\":\"calls[0] footprint.new, script.js:1:19\",\"cause\":\"no footprint library table names the library \\\"Local\\\"\\n  at line: return kelvin.lib.create({name: \\\"TEST_R3\\\", reference: \\\"R\\\", pins:"
+    },
+    "family7_sim": {
+      "cli_at_159hz_rc": 0,
+      "cli_at_159hz_out": "AC: 101 points from 1 to 100000 Hz\nV(out) at 159.15 Hz: 0.707126 V (-3.01006 dBV), phase -44.9859 deg (interpolated from 158.489 to 177.828 Hz)",
+      "cli_ratio_rc": 0,
+      "cli_include_refused_rc": 3,
+      "mcp_sim_run": {
+        "default_level_refused": true,
+        "level_all_ok": true
+      }
+    },
+    "family8_fab_deliver_job": {
+      "deliver_ok": true,
+      "deliver_writes_keyed_subdir": "fab_out/kicad-8f72b1935365",
+      "fab_check_parent_folder_fails_no_fab_files": true,
+      "fab_check_keyed_subdir_ok": true,
+      "fab_check_tampered_ok_false": true,
+      "cli_fab_check_relative_rc": 0,
+      "cli_fab_check_absolute_rc": 3,
+      "cli_fab_check_absolute_err": "bad output path (kelvin.fab.check): \"/var/folders/w9/p_fpb3_x05n45_bt9_3wp5hw0000gn/T/kelvin-neon-probe-w26a5ell/f8_stickhub/fab_out/kicad-8f72b1935365\" does not stay inside the project folder\nhint: name a path inside the project folder, su",
+      "job_run_step_ok": true,
+      "job_run_odb_none_refused": true,
+      "job_run_with_save_on_dirty_refused": true
+    },
+    "neglected_families": {
+      "vcs_init_refused_at_default_project_level": true,
+      "vcs_init_ok_at_level_all": true,
+      "plugin_run_default_saves_drc_error_rc": 0,
+      "plugin_run_default_wrote_broken_board": true,
+      "plugin_run_if_clean_rc": 3,
+      "plugin_run_if_clean_blocked_write": true,
+      "plugin_run_if_clean_embeds_mcp_toon_in_json": true,
+      "python_plugin_import_pcbnew_rc": 1,
+      "python_plugin_import_pcbnew_fails_missing_module": true,
+      "ax_query_from_slices_small_sibling_array": false,
+      "ax_query_from_out": "{\"classes\":[{\"bus_width\":152400,\"clearance\":150000,\"diff_pair_gap\":150000,\"diff_pair_width\":150000,\"line_style\":0,\"microvia_diameter\":300000,\"microvia_drill\":100000,\"name\":\"Default\",\"pcb_color\":\"rgba(0, 0, 0, 0.000)\",\"schematic_color\":\"rgba(0, 0, 0, 0.000)\",\"track_width\":150000,\"tuning_profile\":\"\",\"via_diameter\":500000,\"via_drill\":300000,\"wire_width\":152400}],\"patterns\":[]}"
+    }
+  }
+}

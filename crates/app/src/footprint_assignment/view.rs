@@ -14,6 +14,7 @@ use crate::theme::{Colors, motion, radius, space, text as ty};
 use kelvin_app::canvas::CANVAS_MARK;
 
 const WIDTH: f32 = 1240.0;
+const COMPACT_W: f32 = 1100.0;
 const HEIGHT: f32 = 760.0;
 const TOOLBAR_H: f32 = 52.0;
 const FILTER_H: f32 = 40.0;
@@ -395,7 +396,7 @@ fn footprints(s: &State, a: &Assign, body: f32) -> El {
         return equ_pane(c, a, equ);
     }
     let rows = col().key("fp-candidate-rows").growth(GrowthSpec::default()).virtual_rows(a.candidates.len(), ROW_H, candidate_line_key, candidate_line);
-    let note = (a.total > a.candidates.len()).then(|| text(format!("The first {} of {} footprints are listed; narrow the search.", a.candidates.len(), a.total)).font(ty::LABEL).color(c.ink_muted));
+    let note = (a.total > a.candidates.len()).then(|| text(format!("The first {} of {} footprints are listed; narrow the search.", a.candidates.len(), a.total)).font(ty::LABEL).color(c.ink));
     if a.loading.is_some() {
         return loading_pane(c, a);
     }
@@ -441,9 +442,9 @@ fn filter_bar(c: &Colors, a: &Assign) -> El {
         .child(pill(c, "library", "Library", "Show only the footprints of the selected library", a.filters.by_library, |s| s.fp_toggle_filter(2)))
 }
 
-fn toolbar(s: &State, a: &Assign) -> El {
+fn toolbar(s: &State, a: &Assign, compact: bool, layer: &mut Vec<El>) -> El {
     let c = &s.theme.c;
-    row().h(TOOLBAR_H)
+    let bar = row().h(TOOLBAR_H)
         .px(16.0)
         .gap(6.0)
         .items_center()
@@ -458,24 +459,37 @@ fn toolbar(s: &State, a: &Assign) -> El {
         }))
         .child(el().w(0.5).h(20.0).mx(6.0).fill(c.rule))
         .child(button(a, "fp-previous", "Previous Unassigned", a.unassigned() > 0, |s| s.fp_step_unassigned(false)))
-        .child(button(a, "fp-next", "Next Unassigned", a.unassigned() > 0, |s| s.fp_step_unassigned(true)))
-        .child(button(a, "fp-equ", if a.equ.is_some() { "Footprints" } else { "Equivalence Files" }, true, |s| s.fp_equ_toggle()))
+        .child(button(a, "fp-next", "Next Unassigned", a.unassigned() > 0, |s| s.fp_step_unassigned(true)));
+    let equ = if a.equ.is_some() { "Footprints" } else { "Equivalence Files" };
+    let assigned = a.model.netlist.components.len() - a.unassigned();
+    let remove_all = format!("Remove all {assigned} assignments");
+    if compact {
+        let remove = dialog_shell::Action::new("fp-delete-all", remove_all, |s: &mut State, _tx| s.fp_ask_delete_all()).danger();
+        let actions = vec![
+            dialog_shell::Action::new("fp-equ", equ, |s: &mut State, _tx| s.fp_equ_toggle()),
+            dialog_shell::Action::new("fp-delete", "Delete Assignment", |s: &mut State, _tx| s.fp_delete()),
+            if assigned == 0 { remove.disabled("No footprint is assigned yet.") } else { remove },
+        ];
+        return bar.child(spacer()).child(crate::dialogs::overflow_menu(s, "fp-more", actions, layer));
+    }
+    bar.child(button(a, "fp-equ", equ, true, |s| s.fp_equ_toggle()))
         .child(spacer())
         .child(button(a, "fp-delete", "Delete Assignment", true, |s| s.fp_delete()))
-        .child(Button::new(format!("Remove all {} assignments", a.model.netlist.components.len() - a.unassigned())).variant(ButtonVariant::Danger).control_size(ControlSize::Regular).disabled(a.unassigned() == a.model.netlist.components.len()).on_press(|s: &mut State| s.fp_ask_delete_all()).build(&a.kit).key("fp-delete-all"))
+        .child(Button::new(remove_all).variant(ButtonVariant::Danger).control_size(ControlSize::Regular).disabled(assigned == 0).on_press(|s: &mut State| s.fp_ask_delete_all()).build(&a.kit).key("fp-delete-all"))
 }
 
 pub fn view(s: &State, window: [f32; 2]) -> El {
     let Some(a) = assign(s) else { return el() };
     let width = dialog_shell::Width::Wide { ideal: WIDTH, max: WIDTH * 1.4 };
-    let (_, body_max) = dialog_shell::fit(window, &width, space::HEADER_H, space::DIALOG_FOOTER_H);
+    let (dialog_w, body_max) = dialog_shell::fit(window, &width, space::HEADER_H, space::DIALOG_FOOTER_H);
     let body_h = (HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H).min(body_max);
     let body = body_h - TOOLBAR_H;
+    let mut layer = Vec::new();
     let content = col()
         .w_full()
         .h_full()
         .min_h(0.0)
-        .child(toolbar(s, a))
+        .child(toolbar(s, a, dialog_w < COMPACT_W, &mut layer))
         .child(row().grow(1.0).min_h(0.0).child(libraries(s, a, body)).child(symbols(s, a, body)).child(footprints(s, a, body)));
     let spec = dialog_shell::Spec {
         key: "footprint-assignment",
@@ -520,5 +534,5 @@ pub fn view(s: &State, window: [f32; 2]) -> El {
             primary: dialog_shell::Primary::Ready { key: "fp-save".to_owned(), label: "Save to Schematic".to_owned(), press: |s| { s.fp_save(true); } },
         },
     };
-    dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer)
+    dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer).children(layer)
 }

@@ -9,6 +9,7 @@ use super::super::CommandError;
 use super::super::args::{ArgDef, ArgKind, Args};
 use super::super::commands::CommandDef;
 use super::super::commit::Commit;
+use super::refuse_unknown;
 use crate::sch::field::{TemplateField, add_template_field_name, template_fields};
 
 const FIELD_NAMES: &str = "schematic.drawing.field_names";
@@ -47,7 +48,8 @@ fn template(entry: &Value) -> Result<TemplateField, CommandError> {
 fn field_name_templates_set(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let entries = args.json("templates").as_array().ok_or_else(|| CommandError::argument("templates", "the templates are a list".to_string()))?;
     let mut templates = Vec::new();
-    for entry in entries {
+    for (row, entry) in entries.iter().enumerate() {
+        refuse_unknown(entry, &["name", "visible", "url"], &format!("templates[{row}]"))?;
         let field = template(entry)?;
         if !field.name.is_empty() {
             add_template_field_name(&mut templates, field);

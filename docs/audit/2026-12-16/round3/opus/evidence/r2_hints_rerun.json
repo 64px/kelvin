@@ -1,0 +1,78 @@
+{
+ "binary": "$RUN/kelvin-0e13",
+ "sha256": "0e1340e0a59f0346bf5b0a36c58302a41119c8506b7122b94bb179c40396d50d",
+ "runs": [
+  {
+   "spec": "blink555",
+   "first_holds": [
+    "rules_changed"
+   ],
+   "steps": [
+    {
+     "call": "build+finish+save",
+     "holds": [
+      "rules_changed"
+     ],
+     "persisted": false
+    },
+    {
+     "call": null,
+     "note": "no next hint"
+    }
+   ],
+   "saved": false
+  },
+  {
+   "spec": "rs485",
+   "first_holds": [
+    "rules_changed"
+   ],
+   "steps": [
+    {
+     "call": "build+finish+save",
+     "holds": [
+      "rules_changed"
+     ],
+     "persisted": false
+    },
+    {
+     "call": null,
+     "note": "no next hint"
+    }
+   ],
+   "saved": false
+  },
+  {
+   "spec": "opamp2",
+   "first_holds": [],
+   "steps": [
+    {
+     "call": "build+finish+save",
+     "holds": [],
+     "persisted": true
+    }
+   ],
+   "saved": true
+  },
+  {
+   "spec": "ldo_usb",
+   "first_holds": [
+    "rules_changed"
+   ],
+   "steps": [
+    {
+     "call": "build+finish+save",
+     "holds": [
+      "rules_changed"
+     ],
+     "persisted": false
+    },
+    {
+     "call": null,
+     "note": "no next hint"
+    }
+   ],
+   "saved": false
+  }
+ ]
+}

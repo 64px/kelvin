@@ -39,11 +39,11 @@ pub const TRANSLINE: &[ArgDef] = &[
     ArgDef::new(
         "solve_for",
         ArgKind::Text,
-        "What a synthesis solves: width or gap (coplanar), spacing or even_odd (coupled lines; width is the default), inner_diameter or \
-         outer_diameter (coax and twisted pair). The other models have one choice.",
+        "What a synthesis solves: width or gap (coplanar), width, spacing or even_odd (coupled lines), inner_diameter or outer_diameter \
+         (coax and twisted pair). Left out, width, or inner_diameter for coax and twisted pair. Analysis and the other models ignore it.",
     )
     .values(&["width", "gap", "spacing", "even_odd", "inner_diameter", "outer_diameter"]),
-    ArgDef::new("inputs", ArgKind::Json, "The inputs of the model in SI units. A missing input takes the panel's default.").default("{}"),
+    ArgDef::new("inputs", ArgKind::Json, "An object of numbers in SI units (m, Hz, ohm, rad) that replace the model's defaults, such as {\"width_m\":0.0002,\"substrate_height_m\":0.0002,\"epsilon_r\":4.5}. Left out, {}. Other names are refused. Every model takes epsilon_r, rho_ohm_m, frequency_hz, mur_conductor, length_m; every model but coupled_stripline takes tan_delta. Also microstrip: substrate_height_m, cover_height_m, conductor_thickness_m, roughness_m, mur_substrate, width_m, z0_ohm, angle_rad. coupled_microstrip: substrate_height_m, cover_height_m, conductor_thickness_m, roughness_m, width_m, spacing_m, z0_even_ohm, z0_odd_ohm, angle_rad. stripline: substrate_height_m, distance_to_top_plane_m, conductor_thickness_m, width_m, z0_ohm. coupled_stripline: substrate_height_m, conductor_thickness_m, width_m, spacing_m, z0_even_ohm, z0_odd_ohm. coplanar and grounded_coplanar: substrate_height_m, conductor_thickness_m, width_m, gap_m, z0_ohm, angle_rad. twisted_pair: twists_per_m, epsilon_r_environment, inner_diameter_m, outer_diameter_m, z0_ohm, angle_rad. coax: mur_insulator, inner_diameter_m, outer_diameter_m, z0_ohm, angle_rad. rect_waveguide: mur_insulator, width_a_m, height_b_m, z0_ohm, angle_rad.").default("{}"),
 ];
 
 pub const ESERIES: &[ArgDef] = &[

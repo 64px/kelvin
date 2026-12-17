@@ -20,7 +20,7 @@ use super::pcb_item::BoardItem;
 use super::pcb_property::layer_by_name;
 use super::CommandError;
 
-const SCOPE: &str = "Visit these items, as the Scope check boxes of the dialog.";
+const SCOPE: &str = "Include this kind of item in the edit; false leaves it unchanged.";
 
 pub(super) const EDIT_TRACKS_AND_VIAS: CommandDef = CommandDef {
     name: "board.edit_tracks_and_vias",
@@ -31,27 +31,26 @@ pub(super) const EDIT_TRACKS_AND_VIAS: CommandDef = CommandDef {
                   track width, a via diameter, a list of selected items). With action specified, track_width, layer (tracks), \
                   via_diameter, via_drill, annular_rings and protection (an IPC-4761 preset) are applied to the items that have \
                   them. With action netclass, each item takes the track width, or the via diameter and drill, of its net class. \
-                  Not ported: the preset lists of the board setup (the values are numbers) and the custom rule values.",
+                  Not ported: the preset lists of the board setup (the values are numbers) and the custom rule values. Example: {\"filter_net\":\"GND\",\"through_vias\":false,\"micro_vias\":false,\"blind_vias\":false,\"buried_vias\":false,\"track_width\":400000}.",
     args: &[
         ArgDef::new("tracks", ArgKind::Bool, SCOPE).default("true"),
         ArgDef::new("through_vias", ArgKind::Bool, SCOPE).default("true"),
         ArgDef::new("micro_vias", ArgKind::Bool, SCOPE).default("true"),
         ArgDef::new("blind_vias", ArgKind::Bool, SCOPE).default("true"),
         ArgDef::new("buried_vias", ArgKind::Bool, SCOPE).default("true"),
-        ArgDef::new("filter_net", ArgKind::Text, "Only items of this net."),
-        ArgDef::new("filter_netclass", ArgKind::Text, "Only items whose net class is, or contains, this net class."),
-        ArgDef::new("filter_layer", ArgKind::Text, "Only items on this layer: a layer name of the board."),
-        ArgDef::new("filter_track_width", ArgKind::Length, "Only tracks of this width in nanometres."),
-        ArgDef::new("filter_via_diameter", ArgKind::Length, "Only vias of this diameter in nanometres."),
-        ArgDef::new("selection", ArgKind::Ids, "Only these items and the items of these groups."),
-        ArgDef::new("action", ArgKind::Text, "Set to the specified values, or to the values of the net class.").values(&["specified", "netclass"]).default("\"specified\""),
-        ArgDef::new("track_width", ArgKind::Length, "The track width in nanometres."),
-        ArgDef::new("via_diameter", ArgKind::Length, "The via diameter in nanometres."),
-        ArgDef::new("via_drill", ArgKind::Length, "The via drill in nanometres."),
-        ArgDef::new("annular_rings", ArgKind::Text, "The copper rings that vias keep.").values(&["keep_all", "remove_unused_except_start_and_end", "remove_all_unused", "start_and_end_only"]),
-        ArgDef::new("layer", ArgKind::Text, "Move the tracks to this copper layer: a layer name of the board."),
-        ArgDef::new("protection", ArgKind::Text, "The IPC-4761 via protection preset of the vias.").values(&via_protection::KEYS),
-        ArgDef::new("protection", ArgKind::Text, "The IPC-4761 via protection preset of the vias.").values(&via_protection::KEYS),
+        ArgDef::new("filter_net", ArgKind::Text, "Only items of this net name. Omit, or give empty text, for every net."),
+        ArgDef::new("filter_netclass", ArgKind::Text, "Only items whose effective net class is, or contains, this net class name. Omit, or give empty text, for every class."),
+        ArgDef::new("filter_layer", ArgKind::Text, "Only items on this layer: a layer name of the board (a via has no single layer, so this leaves vias out). Omit for every layer."),
+        ArgDef::new("filter_track_width", ArgKind::Length, "Only tracks of exactly this width in nanometres; vias are not affected by this filter. Omit for every width."),
+        ArgDef::new("filter_via_diameter", ArgKind::Length, "Only vias of exactly this diameter in nanometres; tracks are not affected by this filter. Omit for every size."),
+        ArgDef::new("selection", ArgKind::Ids, "Only these items and the items of these groups. Omit for every item."),
+        ArgDef::new("action", ArgKind::Text, "specified applies the values given here; netclass gives each item the track width, or via diameter and drill, of its net class and ignores the value arguments.").values(&["specified", "netclass"]).default("\"specified\""),
+        ArgDef::new("track_width", ArgKind::Length, "The new track width in nanometres. Omit to leave unchanged (action specified)."),
+        ArgDef::new("via_diameter", ArgKind::Length, "The new via diameter in nanometres. Omit to leave unchanged (action specified)."),
+        ArgDef::new("via_drill", ArgKind::Length, "The new via drill in nanometres. Omit to leave unchanged (action specified)."),
+        ArgDef::new("annular_rings", ArgKind::Text, "Which layers of the vias keep a copper ring. Omit to leave unchanged (action specified).").values(&["keep_all", "remove_unused_except_start_and_end", "remove_all_unused", "start_and_end_only"]),
+        ArgDef::new("layer", ArgKind::Text, "Move the tracks to this copper layer: a layer name of the board. Omit to leave unchanged (action specified)."),
+        ArgDef::new("protection", ArgKind::Text, "The IPC-4761 via protection preset of the vias. Omit to leave unchanged (action specified).").values(&via_protection::KEYS),
     ],
     kicad_actions: &["pcbnew.GlobalEdit.editTracksAndVias"],
     run: edit_tracks_and_vias,
@@ -77,7 +76,7 @@ fn edit_tracks_and_vias(commit: &mut Commit, args: &Args) -> Result<(), CommandE
         return Err(CommandError::argument("layer", format!("{name:?} is not a copper layer")));
     }
     let filter_net = match args.opt_text("filter_net").filter(|name| !name.is_empty()) {
-        Some(name) => Some((0..board.net_count() as i32).find(|&code| board.net_name(code) == name).ok_or_else(|| CommandError::argument("filter_net", format!("the board has no net {name:?}")))?),
+        Some(name) => Some((0..board.net_count() as i32).find(|&code| board.net_name(code) == name).ok_or_else(|| super::pcb_net_query::missing_net(board, "filter_net", name))?),
         None => None,
     };
     let chosen: Option<HashSet<Kiid>> = args.opt_ids("selection").map(|ids| ids.iter().copied().collect());

@@ -1,13 +1,179 @@
 use super::FileArg;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::geom::V2;
 use crate::kiid::Kiid;
 
-use super::CommandError;
+use super::commands::find_command;
 use super::commit::Commit;
 use super::design::{Design, DocId};
 use super::sch_create::screen_document;
+use super::typed_items::{ADD_TYPED, REPLACE_TYPED};
+use super::{Call, CommandError, pcb_route_contract};
+
+pub const PROBLEMS_SHOWN: usize = 8;
+const ECHOED_CHARS: usize = 40;
+const KEY_CHARS: usize = 64;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProblemKind {
+    UnknownKey,
+    Missing,
+    WrongType,
+    InvalidValue,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Problem {
+    pub path: String,
+    pub reason: ProblemKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub got: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub allowed: Vec<String>,
+    #[serde(skip)]
+    pub argument: String,
+    #[serde(skip)]
+    pub said: String,
+}
+
+impl Problem {
+    pub fn new(path: &str, reason: ProblemKind, said: impl Into<String>) -> Problem {
+        Problem { path: path.to_string(), reason, got: None, expected: None, allowed: Vec::new(), argument: path.to_string(), said: said.into() }
+    }
+
+    pub fn under(mut self, prefix: &str) -> Problem {
+        self.path = format!("{prefix}.{}", self.path);
+        self
+    }
+
+    pub(super) fn expecting(mut self, expected: &str) -> Problem {
+        self.expected = Some(expected.to_string());
+        self
+    }
+
+    fn got(mut self, value: &Value) -> Problem {
+        self.got = Some(json_type(value).to_string());
+        self
+    }
+
+    pub(super) fn allowing<S: ToString>(mut self, allowed: &[S]) -> Problem {
+        self.allowed = allowed.iter().map(ToString::to_string).collect();
+        self
+    }
+}
+
+pub fn problem_sentences(problems: &[Problem]) -> String {
+    let mut sentences: Vec<String> = problems.iter().take(PROBLEMS_SHOWN).map(|problem| format!("The argument '{}': {}.", problem.path, problem.said.trim_end_matches('.'))).collect();
+    if problems.len() > PROBLEMS_SHOWN {
+        sentences.push(format!("{} more argument problems are not shown.", problems.len() - PROBLEMS_SHOWN));
+    }
+    sentences.join(" ")
+}
+
+pub fn call_problems(call: &Call) -> Vec<Problem> {
+    match call.command.as_str() {
+        ADD_TYPED | REPLACE_TYPED => Vec::new(),
+        "board.autoroute" => pcb_route_contract::parse(&call.args).err().map(|error| error.problems()).unwrap_or_default(),
+        name => find_command(name).and_then(|def| Args::collect(def.args, &call.args).err()).unwrap_or_default(),
+    }
+}
+
+pub(crate) fn nearest_name<'a>(key: &str, accepted: &[&'a str]) -> Option<&'a str> {
+    let plain = |name: &str| name.to_ascii_lowercase().replace('_', "");
+    let wanted = plain(key);
+    let only = |fits: &dyn Fn(&str) -> bool| {
+        let mut found = accepted.iter().copied().filter(|name| fits(name));
+        found.next().filter(|_| found.next().is_none())
+    };
+    only(&|name| plain(name) == wanted)
+        .or_else(|| only(&|name| wanted.len() >= 3 && plain(name).starts_with(&wanted) || name.len() >= 4 && wanted.starts_with(&plain(name))))
+        .or_else(|| accepted.iter().copied().filter(|name| key.ends_with(&format!("_{name}"))).max_by_key(|name| name.len()))
+        .or_else(|| only(&|name| wanted.len() >= 4 && one_edit(wanted.as_bytes(), plain(name).as_bytes())))
+}
+
+fn one_edit(a: &[u8], b: &[u8]) -> bool {
+    let start = a.iter().zip(b).take_while(|(x, y)| x == y).count();
+    let (a, b) = (&a[start..], &b[start..]);
+    match (a.len(), b.len()) {
+        (0, 0) => true,
+        (x, y) if x == y => a[1..] == b[1..] || x > 1 && a[0] == b[1] && a[1] == b[0] && a[2..] == b[2..],
+        (x, y) if x == y + 1 => a[1..] == *b,
+        (x, y) if x + 1 == y => *a == b[1..],
+        _ => false,
+    }
+}
+
+pub(super) fn meant<'a>(key: &str, object: &Map<String, Value>, accepted: &[&'a str], required: &[&'a str]) -> String {
+    let free: Vec<&str> = accepted.iter().copied().filter(|name| !object.contains_key(*name)).collect();
+    let alone = object.keys().filter(|key| !accepted.contains(&key.as_str())).count() == 1;
+    let mut missing = required.iter().copied().filter(|name| !object.contains_key(*name));
+    let only_missing = missing.next().filter(|_| alone && missing.next().is_none());
+    nearest_name(key, &free).or(only_missing).map_or_else(String::new, |name| {
+        let unit = if key.strip_suffix("_mm") == Some(name) { " It has no _mm form; check its unit" } else { "" };
+        format!(" (did you mean {name}?{unit})")
+    })
+}
+
+pub fn json_type(value: &Value) -> &'static str {
+    match value {
+        Value::Null => "null",
+        Value::Bool(_) => "boolean",
+        Value::Number(_) => "number",
+        Value::String(_) => "string",
+        Value::Array(_) => "array",
+        Value::Object(_) => "object",
+    }
+}
+
+fn found(value: &Value) -> String {
+    match value {
+        Value::Null | Value::Bool(_) | Value::Number(_) => value.to_string(),
+        Value::String(_) => "a string".to_string(),
+        Value::Array(list) => format!("an array of {}", list.len()),
+        Value::Object(_) => "an object".to_string(),
+    }
+}
+
+fn echoed(text: &str, quote: char) -> String {
+    let length = text.chars().count();
+    if length > ECHOED_CHARS || text.chars().any(char::is_control) {
+        format!("a string of {length} characters")
+    } else {
+        format!("{quote}{text}{quote}")
+    }
+}
+
+fn clipped(key: &str) -> String {
+    key.chars().filter(|ch| !ch.is_control()).take(KEY_CHARS).collect()
+}
+
+fn wrong(expected: &str, value: &Value) -> Vec<Problem> {
+    vec![Problem::new("", ProblemKind::WrongType, format!("expected {expected}, found {}", found(value))).expecting(expected).got(value)]
+}
+
+fn invalid(said: String, expected: &str) -> Vec<Problem> {
+    vec![Problem::new("", ProblemKind::InvalidValue, said).expecting(expected)]
+}
+
+fn each<T>(list: &[Value], parse: impl Fn(&Value) -> Result<T, Vec<Problem>>) -> Result<Vec<T>, Vec<Problem>> {
+    let mut items = Vec::with_capacity(list.len());
+    let mut problems = Vec::new();
+    for (index, value) in list.iter().enumerate() {
+        match parse(value) {
+            Ok(item) => items.push(item),
+            Err(found) => problems.extend(found.into_iter().map(|mut problem| {
+                problem.path = format!("[{index}]{}", problem.path);
+                problem
+            })),
+        }
+    }
+    if problems.is_empty() { Ok(items) } else { Err(problems) }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ArgKind {
@@ -101,27 +267,55 @@ pub struct Args {
 
 impl Args {
     pub fn parse(defs: &'static [ArgDef], json: &Value) -> Result<Args, CommandError> {
+        Args::collect(defs, json).map_err(CommandError::from_problems)
+    }
+
+    fn collect(defs: &'static [ArgDef], json: &Value) -> Result<Args, Vec<Problem>> {
         let empty = Map::new();
         let object = match json {
             Value::Null => &empty,
             Value::Object(object) => object,
-            _ => return Err(CommandError::argument("args", "the arguments are a JSON object".to_string())),
+            _ => {
+                let problem = Problem::new("args", ProblemKind::WrongType, "the arguments are a JSON object").expecting("an object").got(json);
+                return Err(vec![problem]);
+            }
         };
-        if let Some(unknown) = object.keys().find(|key| !defs.iter().any(|def| def.name == *key)) {
-            return Err(CommandError::argument(unknown, "the command has no argument of this name".to_string()));
+        let names: Vec<&str> = defs.iter().map(|def| def.name).collect();
+        let required: Vec<&str> = defs.iter().filter(|def| def.required).map(|def| def.name).collect();
+        let takes = if names.is_empty() { "it takes no arguments".to_string() } else { format!("it takes {}", names.join(", ")) };
+        let mut problems: Vec<Problem> = object
+            .keys()
+            .filter(|key| !names.contains(&key.as_str()))
+            .enumerate()
+            .map(|(index, key)| {
+                let mut said = format!("the command has no argument of this name{}", meant(key, object, &names, &required));
+                if index == 0 {
+                    said = format!("{said}; {takes}");
+                }
+                Problem::new(&clipped(key), ProblemKind::UnknownKey, said)
+            })
+            .collect();
+        if let Some(first) = problems.first_mut() {
+            first.allowed = names.iter().map(ToString::to_string).collect();
         }
         let mut values = Vec::with_capacity(defs.len());
         for def in defs {
             let given = object.get(def.name).filter(|value| def.kind == ArgKind::Json || !value.is_null());
             let default = def.default.map(|text| serde_json::from_str(text).expect("a default is valid JSON"));
-            let value = match given.or(default.as_ref()) {
-                Some(value) => Some(parse_value(def, value).map_err(|reason| CommandError::argument(def.name, reason))?),
-                None if def.required => return Err(CommandError::argument(def.name, "the argument is required".to_string())),
-                None => None,
-            };
-            values.push((def.name, value));
+            match given.or(default.as_ref()) {
+                Some(value) => match parse_value(def, value) {
+                    Ok(value) => values.push((def.name, Some(value))),
+                    Err(found) => problems.extend(found.into_iter().map(|mut problem| {
+                        problem.path = format!("{}{}", def.name, problem.path);
+                        problem.argument = def.name.to_string();
+                        problem
+                    })),
+                },
+                None if def.required => problems.push(Problem::new(def.name, ProblemKind::Missing, "the argument is required")),
+                None => values.push((def.name, None)),
+            }
         }
-        Ok(Args { values })
+        if problems.is_empty() { Ok(Args { values }) } else { Err(problems) }
     }
 
     fn get(&self, name: &str) -> Option<&ArgValue> {
@@ -403,98 +597,134 @@ pub(super) fn document_for_commit(commit: &mut Commit, args: &Args) -> Result<Do
     Ok(doc)
 }
 
-fn parse_field_edit(value: &Value) -> Result<FieldEdit, String> {
-    let object = value.as_object().ok_or_else(|| format!("expected an object with reference, field, and value, found {value}"))?;
-    if let Some(unknown) = object.keys().find(|key| !matches!(key.as_str(), "reference" | "field" | "value")) {
-        return Err(format!("a field edit has no member {unknown:?}"));
+fn parse_field_edit(value: &Value) -> Result<FieldEdit, Vec<Problem>> {
+    const KEYS: [&str; 3] = ["reference", "field", "value"];
+    let Some(object) = value.as_object() else { return Err(wrong("an object with reference, field, and value", value)) };
+    let mut problems: Vec<Problem> = object
+        .keys()
+        .filter(|key| !KEYS.contains(&key.as_str()))
+        .map(|key| {
+            let said = meant(key, object, &KEYS, &KEYS);
+            let key = clipped(key);
+            Problem::new(&format!(".{key}"), ProblemKind::UnknownKey, format!("a field edit has no member {key:?}{said}; it takes {}", KEYS.join(", ")))
+        })
+        .collect();
+    if let Some(first) = problems.first_mut() {
+        first.allowed = KEYS.iter().map(ToString::to_string).collect();
     }
-    let text = |key: &str| object.get(key).and_then(Value::as_str).map(str::to_string).ok_or_else(|| format!("a field edit needs the string {key:?}"));
-    Ok(FieldEdit { reference: text("reference")?, field: text("field")?, value: text("value")? })
+    let [reference, field, value] = KEYS.map(|key| match object.get(key) {
+        Some(Value::String(text)) => Some(text.clone()),
+        given => {
+            let kind = if given.is_some() { ProblemKind::WrongType } else { ProblemKind::Missing };
+            let problem = Problem::new(&format!(".{key}"), kind, format!("a field edit needs the string {key:?}")).expecting("a string");
+            problems.push(match given {
+                Some(given) => problem.got(given),
+                None => problem,
+            });
+            None
+        }
+    });
+    match (reference, field, value) {
+        (Some(reference), Some(field), Some(value)) if problems.is_empty() => Ok(FieldEdit { reference, field, value }),
+        _ => Err(problems),
+    }
 }
 
-fn checked_coordinate(value: i64) -> Result<i64, String> {
-    i32::try_from(value).map(i64::from).map_err(|_| format!("{value} nm does not fit a board coordinate; a length is at most 2147483647 nm"))
+fn checked_coordinate(value: i64) -> Result<i64, Vec<Problem>> {
+    i32::try_from(value)
+        .map(i64::from)
+        .map_err(|_| invalid(format!("{value} nm does not fit a board coordinate; a length is at most 2147483647 nm"), "a length of at most 2147483647 nm"))
 }
 
-fn parse_point(value: &Value) -> Result<[i64; 2], String> {
-    let list = value.as_array().filter(|list| list.len() == 2).ok_or_else(|| format!("expected [x, y], found {value}"))?;
-    Ok([checked_coordinate(parse_integer(&list[0])?)?, checked_coordinate(parse_integer(&list[1])?)?])
+fn parse_coordinate(value: &Value) -> Result<i64, Vec<Problem>> {
+    parse_integer(value).and_then(checked_coordinate)
 }
 
-fn parse_anchor(value: &Value) -> Result<Anchor, String> {
+fn parse_point(value: &Value) -> Result<[i64; 2], Vec<Problem>> {
+    let list = value.as_array().filter(|list| list.len() == 2).ok_or_else(|| wrong("[x, y]", value))?;
+    let pair = each(list, parse_coordinate)?;
+    Ok([pair[0], pair[1]])
+}
+
+fn parse_anchor(value: &Value) -> Result<Anchor, Vec<Problem>> {
     if let Some(text) = value.as_str() {
-        let (symbol, pin) = text.rsplit_once(':').filter(|(s, p)| !s.is_empty() && !p.is_empty()).ok_or_else(|| {
-            format!("{text:?} is not REF:PIN, such as \"U1:3\"")
-        })?;
+        let (symbol, pin) = text
+            .rsplit_once(':')
+            .filter(|(s, p)| !s.is_empty() && !p.is_empty())
+            .ok_or_else(|| invalid(format!("{} is not REF:PIN, such as \"U1:3\"", echoed(text, '"')), "[x, y] or \"REF:PIN\""))?;
         return Ok(Anchor::Pin { symbol: symbol.to_string(), pin: pin.to_string() });
     }
-    parse_point(value).map(Anchor::Point).map_err(|_| format!("expected [x, y] or \"REF:PIN\", found {value}"))
+    parse_point(value).map(Anchor::Point).map_err(|_| wrong("[x, y] or \"REF:PIN\"", value))
 }
 
-fn parse_id(value: &Value) -> Result<Kiid, String> {
-    let text = value.as_str().ok_or_else(|| format!("expected an id string, found {value}"))?;
-    Kiid::parse(text).ok_or_else(|| format!("'{text}' is not an item id."))
+fn parse_id(value: &Value) -> Result<Kiid, Vec<Problem>> {
+    let text = value.as_str().ok_or_else(|| wrong("an id string", value))?;
+    Kiid::parse(text).ok_or_else(|| invalid(format!("{} is not an item id.", echoed(text, '\'')), "an id string"))
 }
 
-fn parse_integer(value: &Value) -> Result<i64, String> {
-    value.as_i64().ok_or_else(|| format!("expected an integer, found {value}"))
+fn parse_integer(value: &Value) -> Result<i64, Vec<Problem>> {
+    value.as_i64().ok_or_else(|| wrong("an integer", value))
 }
 
-fn parse_value(def: &ArgDef, value: &Value) -> Result<ArgValue, String> {
+fn parse_text(value: &Value) -> Result<String, Vec<Problem>> {
+    value.as_str().map(str::to_string).ok_or_else(|| wrong("a string", value))
+}
+
+fn parse_value(def: &ArgDef, value: &Value) -> Result<ArgValue, Vec<Problem>> {
     match def.kind {
         ArgKind::Id => parse_id(value).map(ArgValue::Id),
         ArgKind::Ids => {
-            let list = value.as_array().ok_or_else(|| format!("expected an array of id strings, found {value}"))?;
+            let list = value.as_array().ok_or_else(|| wrong("an array of id strings", value))?;
             if list.is_empty() {
-                return Err("the list holds no id".to_string());
+                return Err(invalid("the list holds no id".to_string(), "at least one id string"));
             }
-            list.iter().map(parse_id).collect::<Result<_, _>>().map(ArgValue::Ids)
+            each(list, parse_id).map(ArgValue::Ids)
         }
         ArgKind::Text => {
-            let text = value.as_str().ok_or_else(|| format!("expected a string, found {value}"))?;
-            if !def.values.is_empty() && !def.values.contains(&text) {
-                return Err(format!("{text:?} is not one of {}", def.values.join(", ")));
+            let text = parse_text(value)?;
+            if !def.values.is_empty() && !def.values.contains(&text.as_str()) {
+                let problems = invalid(format!("{} is not one of {}", echoed(&text, '"'), def.values.join(", ")), "one of the allowed values");
+                return Err(problems.into_iter().map(|problem| problem.allowing(def.values)).collect());
             }
-            Ok(ArgValue::Text(text.to_string()))
+            Ok(ArgValue::Text(text))
         }
         ArgKind::Texts => {
-            let list = value.as_array().ok_or_else(|| format!("expected an array of strings, found {value}"))?;
-            let text = |value: &Value| value.as_str().map(str::to_string).ok_or_else(|| format!("expected a string, found {value}"));
-            list.iter().map(text).collect::<Result<_, _>>().map(ArgValue::Texts)
+            let list = value.as_array().ok_or_else(|| wrong("an array of strings", value))?;
+            each(list, parse_text).map(ArgValue::Texts)
         }
         ArgKind::Integer => parse_integer(value).map(ArgValue::Integer),
         ArgKind::Length => {
             let value = parse_integer(value)?;
-            i32::try_from(value).map(ArgValue::Length).map_err(|_| format!("{value} nm does not fit a board coordinate; a length is at most 2147483647 nm"))
+            i32::try_from(value)
+                .map(ArgValue::Length)
+                .map_err(|_| invalid(format!("{value} nm does not fit a board coordinate; a length is at most 2147483647 nm"), "a length of at most 2147483647 nm"))
         }
         ArgKind::Json => Ok(ArgValue::Json(value.clone())),
         ArgKind::Box => {
-            let list = value.as_array().filter(|list| list.len() == 4).ok_or_else(|| format!("expected [x1, y1, x2, y2], found {value}"))?;
-            let numbers: Vec<i64> = list.iter().map(parse_integer).map(|number| number.and_then(checked_coordinate)).collect::<Result<_, _>>()?;
+            let list = value.as_array().filter(|list| list.len() == 4).ok_or_else(|| wrong("[x1, y1, x2, y2]", value))?;
+            let numbers = each(list, parse_coordinate)?;
             Ok(ArgValue::Box([numbers[0], numbers[1], numbers[2], numbers[3]]))
         }
-        ArgKind::Bool => value.as_bool().map(ArgValue::Bool).ok_or_else(|| format!("expected true or false, found {value}")),
+        ArgKind::Bool => value.as_bool().map(ArgValue::Bool).ok_or_else(|| wrong("true or false", value)),
         ArgKind::Point => parse_point(value).map(ArgValue::Point),
         ArgKind::Points => {
-            let list = value.as_array().filter(|list| list.len() >= 2).ok_or_else(|| format!("expected at least two [x, y] points, found {value}"))?;
-            list.iter().map(parse_point).collect::<Result<_, _>>().map(ArgValue::Points)
+            let list = value.as_array().filter(|list| list.len() >= 2).ok_or_else(|| wrong("at least two [x, y] points", value))?;
+            each(list, parse_point).map(ArgValue::Points)
         }
         ArgKind::Anchor => parse_anchor(value).map(ArgValue::Anchor),
         ArgKind::Anchors => {
-            let list = value.as_array().filter(|list| !list.is_empty()).ok_or_else(|| format!("expected a list of anchors, found {value}"))?;
-            list.iter().map(parse_anchor).collect::<Result<_, _>>().map(ArgValue::Anchors)
+            let list = value.as_array().filter(|list| !list.is_empty()).ok_or_else(|| wrong("a list of anchors", value))?;
+            each(list, parse_anchor).map(ArgValue::Anchors)
         }
         ArgKind::Angle => match parse_integer(value)? {
             angle @ (0 | 90 | 180 | 270) => Ok(ArgValue::Integer(angle)),
-            other => Err(format!("{other} is not one of 0, 90, 180, 270")),
+            other => Err(invalid(format!("{other} is not one of 0, 90, 180, 270"), "0, 90, 180 or 270")),
         },
         ArgKind::FieldEdits => {
-            let list = value.as_array().filter(|list| !list.is_empty()).ok_or_else(|| format!("expected a list of field edits, found {value}"))?;
-            list.iter().map(parse_field_edit).collect::<Result<_, _>>().map(ArgValue::FieldEdits)
+            let list = value.as_array().filter(|list| !list.is_empty()).ok_or_else(|| wrong("a list of field edits", value))?;
+            each(list, parse_field_edit).map(ArgValue::FieldEdits)
         }
-        ArgKind::Number => {
-            value.as_f64().filter(|number| number.is_finite()).map(ArgValue::Number).ok_or_else(|| format!("expected a number, found {value}"))
-        }
+        ArgKind::Number => value.as_f64().filter(|number| number.is_finite()).map(ArgValue::Number).ok_or_else(|| wrong("a number", value)),
     }
 }
 

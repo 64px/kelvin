@@ -15,8 +15,8 @@ use super::super::{PREVIEW, State, View};
 use super::Checker;
 use crate::theme::schematic::{sheet_colors, to_color4d};
 
-pub const VISUAL_W: f32 = 276.0;
-pub const VISUAL_H: f32 = 220.0;
+pub const VISUAL_W: f32 = 248.0;
+pub const VISUAL_H: f32 = 200.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Shown {

@@ -54,6 +54,8 @@ impl State {
         self.agent_busy()?;
         let author = self.author_of(session);
         let mut script = Script::agent(args.code, self.level_of(session).permissions());
+        script.shell_docs = Some(kelvin_ax::codemode::external_docs);
+        if let Some(value) = args.snapshot { script.params = serde_json::json!({"snapshot":value}); }
         script.author = Author::Agent { name: author.clone() };
         script.callable = self.native.callable();
         script.selection = self.selected_references();

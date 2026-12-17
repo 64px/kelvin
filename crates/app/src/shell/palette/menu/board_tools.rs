@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 pcbnew/tools/pcb_selection_tool.cpp (PCB_SELECTION_TOOL::Init), common/eda_draw_frame.cpp (AddStandardSubMenus), pcbnew/tools/board_editor_control.cpp (BOARD_EDITOR_CONTROL::Init), board_inspection_tool.cpp, align_distribute_tool.cpp, convert_tool.cpp, pad_tool.cpp, pcb_point_editor.cpp, generator_tool.cpp and drawing_tool.cpp (DRAWING_TOOL::Init): the entries that each tool adds to the context menu of the selection tool.
 
+use kelvin_engine::kiid::Kiid;
 use kelvin_engine::pcb::expr::item;
 use kelvin_engine::pcb::item::{PCB_ARC_T, PCB_BARCODE_T, PCB_FIELD_T, PCB_GENERATOR_T, PCB_GROUP_T, PCB_PAD_T, PCB_SHAPE_T, PCB_TABLECELL_T, PCB_TEXT_T, PCB_TRACE_T, PCB_VIA_T, PCB_ZONE_T};
 use kelvin_engine::pcb::shape::ShapeType;
@@ -83,6 +84,10 @@ fn can_distribute(s: &State) -> bool {
 
 fn single_pad(s: &State) -> bool {
     count(s, 1) && only_types(s, &PAD_TYPES)
+}
+
+pub(super) fn routable_pad(s: &State) -> Option<Kiid> {
+    if single_pad(s) { s.shown_selection().into_iter().next() } else { None }
 }
 
 fn explode_pad(s: &State) -> bool {

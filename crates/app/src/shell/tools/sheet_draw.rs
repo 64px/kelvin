@@ -26,10 +26,12 @@ use super::draw_marks;
 use super::grid::{self, Anchor};
 use super::{Active, screen, world};
 
+mod cues;
 mod edge;
 mod preview;
 mod scenes;
 mod unfold;
+use cues::cues;
 use edge::sheet_edge;
 use preview::preview;
 pub use scenes::{scene_unfold, scene_next_unit, scene_drag, scene_drag_collision, scene_sheet_import_staged, scene_image_staged, scene_label_staged, scene_class_label_form, scene_sheet_pin_template, scene_sheet_from_file, scene_sheet_form, scene_sheet_pin, wire_zoom};
@@ -45,6 +47,7 @@ const BUS_WIDTH: f64 = 3_048.0;
 const JUNCTION_DIAMETER: f64 = 9_144.0;
 const NO_CONNECT_SIZE: f64 = 12_192.0;
 const BUS_ENTRY: i32 = 25_400;
+const PILL_H: f32 = 18.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -1230,29 +1233,14 @@ pub fn overlay(s: &State, draw: &Draw) -> Vec<El> {
     let arm = 9.0;
     let cross = Shape::new().line([p[0] - arm, p[1]], [p[0] + arm, p[1]], 1.0, LineCap::Butt, c.accent).line([p[0], p[1] - arm], [p[0], p[1] + arm], 1.0, LineCap::Butt, c.accent);
     let mut out = vec![canvas(preview(s, draw, cursor)).key("draw-preview").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)), canvas(cross).key("draw-cursor").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))];
+    out.extend(cues(s, draw, cursor));
     if draw.kind == Kind::TextBox
         && let [first] = draw.corners.as_slice()
     {
         let centre = screen(s, V2::new((first.x + cursor.x) / 2, (first.y + cursor.y) / 2));
         out.push(draw_marks::value_pill(s, "Text".to_owned(), [centre[0] - 14.0, centre[1] - 9.0]));
     }
-    if draw.kind == Kind::Import
-        && let Some(&(lo, hi)) = draw.staged_bounds.as_ref()
-    {
-        let corners = [lo, V2::new(hi.x, lo.y), hi, V2::new(lo.x, hi.y)].map(|q| screen(s, q)).to_vec();
-        let shape = draw_marks::dashed(Shape::new(), &corners, true, draw_marks::PREVIEW_OUTLINE, c.accent);
-        out.push(canvas(shape).key("import-staged-bounds").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)));
-        let nm = super::editor(s).nm_per_iu();
-        let wide = super::measure::dimension_label("", f64::from((hi.x - lo.x).abs()) * nm, super::measure::units(s), true);
-        let tall = super::measure::dimension_label("", f64::from((hi.y - lo.y).abs()) * nm, super::measure::units(s), true);
-        let top = screen(s, lo);
-        out.push(draw_marks::value_pill(s, format!("{wide} \u{d7} {tall}"), [top[0], top[1] - 24.0]));
-    }
-    if draw.placing.is_some() || draw.staged.is_some() {
-        let viewport = super::canvas(s).viewport();
-        let x = (p[0] + 16.0).min((viewport[0] as f32 - 160.0).max(8.0));
-        out.push(draw_marks::value_pill(s, draw.hint(), [x, p[1] + 18.0]));
-    }
+    cues::placement(s, draw, p, &mut out);
     if anchored {
         out.push(grid::marker(s, Anchor { pos: cursor, types: PT_END }));
     }
@@ -1613,7 +1601,7 @@ mod tests {
         d.click(v(700_000, 500_000));
         d.track(v(700_000, 450_000));
         let Some(Active::SheetDraw(d)) = &s.tools.active else { panic!("the wire tool runs") };
-        assert_eq!(overlay(&s, d).len(), 4, "the start mark and the ghost label of the member follow the wire");
+        assert_eq!(overlay(&s, d).len(), 6, "the preview, cursor, start mark, member label, terminal dot and connection hint follow the wire");
         let before = items(&s).len();
         finish(&mut s);
         assert!(s.tools.active.is_none());

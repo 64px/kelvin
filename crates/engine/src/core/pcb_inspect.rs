@@ -34,7 +34,7 @@ pub(super) const STATISTICS: QueryDef = QueryDef {
     effects: &[],
     scope: ReadScope::Board,
     title: "Board statistics",
-    description: "The board statistics of KiCad's dialog, as `kicad-cli pcb export stats --format json` writes them: \
+    description: "Returns the board statistics as `kicad-cli pcb export stats --format json` writes them: \
                   board size and areas, minimum track width, clearance and drill, footprint counts by type and side, \
                   pad and via counts by type, and the drill holes. Values carry their units as text.",
     args: &[
@@ -42,7 +42,7 @@ pub(super) const STATISTICS: QueryDef = QueryDef {
         ArgDef::new("exclude_footprints_without_pads", ArgKind::Bool, "Leave out footprints that have no pad.").default("false"),
         ArgDef::new("subtract_holes_from_board", ArgKind::Bool, "Subtract the holes from the board area.").default("false"),
         ArgDef::new("subtract_holes_from_copper", ArgKind::Bool, "Subtract the holes from the copper areas.").default("false"),
-        ArgDef::new("format", ArgKind::Text, "json answers the values; text answers `text`, the report file of the dialog.").default("\"json\"").values(&["json", "text"]),
+        ArgDef::new("format", ArgKind::Text, "json returns the values as an object; text returns {\"text\":...}, the same statistics as a plain text report.").default("\"json\"").values(&["json", "text"]),
     ],
     run: statistics,
 };
@@ -154,14 +154,14 @@ pub(super) const VRML: QueryDef = QueryDef {
                   is relative to the directory of `path`) and the file links them, as `--models-dir` does.",
     args: &[
         ArgDef::new("units", ArgKind::Text, "The units of the file.").default("\"mm\"").values(&["mm", "m", "tenths", "in"]),
-        ArgDef::new("origin", ArgKind::Point, "The user origin, [x, y] in nanometres. Without it, the centre of the board edges."),
+        ArgDef::new("origin", ArgKind::Point, "The user origin, [x, y] in nanometres. Omit to use the centre of the board edges."),
         ArgDef::new("include_unspecified", ArgKind::Bool, "Export footprints that are neither through-hole nor SMD.").default("true"),
         ArgDef::new("include_dnp", ArgKind::Bool, "Export footprints marked Do not populate.").default("true"),
         ArgDef::new("variant", ArgKind::Text, "The design variant; empty for the default variant.").default("\"\""),
-        ArgDef::new("copy_models", ArgKind::Bool, "Copy the model files into models_dir. Off embeds the models in the file and ignores models_dir and relative_paths, as the Copy 3D model files check box of the dialog does.").default("true"),
+        ArgDef::new("copy_models", ArgKind::Bool, "true copies the 3D model files into models_dir and links them; false puts the models inside the file and ignores models_dir and relative_paths.").default("true"),
         ArgDef::new("models_dir", ArgKind::Text, "The directory for the model files; empty puts the models into the file.").file(FileArg::Target).default("\"\""),
-        ArgDef::new("relative_paths", ArgKind::Bool, "Link the model files with paths relative to the file.").default("false"),
-        ArgDef::new("path", ArgKind::Text, "The path that the file will have. Without it, the board file with the extension .wrl.").file(FileArg::TextPath),
+        ArgDef::new("relative_paths", ArgKind::Bool, "With copied models: link them with paths relative to the file.").default("false"),
+        ArgDef::new("path", ArgKind::Text, "The path that the file will have, used for relative links; nothing is written. Omit for the board file with extension .wrl.").file(FileArg::TextPath),
     ],
     run: vrml,
 };

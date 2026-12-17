@@ -23,7 +23,7 @@ impl BoardItems {
 
 impl Engine {
     pub fn open_with<T: Send>(path: &Path, early: impl FnOnce(Early<'_>) -> T + Send) -> Result<(Engine, Option<T>), OpenError> {
-        Engine::open_early(path, Some(early))
+        Engine::open_early(path, Some(early), &BTreeMap::new())
     }
 
     pub fn load_errors(&self) -> Vec<String> {
@@ -32,10 +32,25 @@ impl Engine {
     }
 
     pub fn open(path: &Path) -> Result<Engine, OpenError> {
-        Engine::open_early(path, None::<fn(Early<'_>)>).map(|(engine, _)| engine)
+        Engine::open_early(path, None::<fn(Early<'_>)>, &BTreeMap::new()).map(|(engine, _)| engine)
     }
 
-    pub(super) fn open_early<T: Send>(path: &Path, early: Option<impl FnOnce(Early<'_>) -> T + Send>) -> Result<(Engine, Option<T>), OpenError> {
+    pub fn open_draft(path: &Path, draft: &BTreeMap<PathBuf, Vec<u8>>) -> Result<Engine, String> {
+        let (mut engine, _) = Self::open_early(path, None::<fn(Early<'_>)>, draft).map_err(|error| error.to_string())?;
+        let design = engine.design();
+        let screens = design.schematic.iter().flat_map(|s| (0..s.screens.len()).map(DocId::Screen));
+        let docs = screens.chain(design.board.iter().map(|_| DocId::Board));
+        let dirty: Vec<_> = docs.filter(|doc| draft.contains_key(design.file(*doc))).collect();
+        if dirty.is_empty() || dirty.len() != draft.len() || !engine.load_errors().is_empty() {
+            return Err(format!("Cannot load the full draft. The recovery copy is unchanged. {}", engine.load_errors().join(" ")));
+        }
+        for doc in dirty {
+            engine.mark_unsaved(doc);
+        }
+        Ok(engine)
+    }
+
+    fn open_early<T: Send>(path: &Path, early: Option<impl FnOnce(Early<'_>) -> T + Send>, draft: &BTreeMap<PathBuf, Vec<u8>>) -> Result<(Engine, Option<T>), OpenError> {
         crate::trace::mark("engine open: start");
         let mut load_errors = Vec::new();
         let path = std::path::absolute(path).map_err(|error| OpenError::Io { path: path.to_path_buf(), error })?;
@@ -50,6 +65,16 @@ impl Engine {
         if extension == "kicad_wks" {
             return open_drawing_sheet(path, dir).map(|engine| (engine, None));
         }
+        let sheets_from = |file: &Path| {
+            if draft.is_empty() {
+                return load_fixed(file);
+            }
+            sch::eeschema_helpers::load_schematic_with(file, |files, name| sch::hierarchy::load_sheets(files, name, false, draft)).map(|loaded| loaded.schematic)
+        };
+        let board_from = |file: PathBuf, prefetched| {
+            let Some(bytes) = draft.get(&file) else { return load_board(file, prefetched) };
+            load_board(file.clone(), Some((file, bytes.clone())))
+        };
         let project_file = path.with_extension("kicad_pro");
         let (project, schematic, board) = if project_file.is_file() {
             match Project::open(&project_file) {
@@ -64,10 +89,10 @@ impl Engine {
                         false => sheets.iter().map(|sheet| dir.join(&sheet.file_name)).find(|file| file.is_file()),
                     };
                     let (schematic, board) = rayon::join(
-                        || root.map(|root| load_fixed(&root)),
+                        || root.map(|root| sheets_from(&root)),
                         || {
                             let prefetched = prefetch.join().ok().and_then(Result::ok);
-                            project.board_file.clone().map(|file| load_board(file, prefetched))
+                            project.board_file.clone().map(|file| board_from(file, prefetched))
                         },
                     );
                     crate::trace::mark("engine open: schematic and board loaded");
@@ -87,7 +112,7 @@ impl Engine {
                     };
                     (Some(project), schematic, board)
                 }
-                Err(error) if project_file_damage(&error, &project_file) => {
+                Err(error) if draft.is_empty() && project_file_damage(&error, &project_file) => {
                     load_errors.push(format!("{error}. Kelvin opened the design files without the project; the project file is left as it is."));
                     match open_without_project(&path, &extension, &mut load_errors) {
                         Ok((None, None)) => return Err(OpenError::Project(error)),
@@ -100,9 +125,9 @@ impl Engine {
         } else if !path.is_file() {
             return Err(OpenError::Io { path, error: std::io::Error::from(std::io::ErrorKind::NotFound) });
         } else if extension == "kicad_sch" {
-            (None, Some(load_fixed(&path).map_err(OpenError::Schematic)?), None)
+            (None, Some(sheets_from(&path).map_err(OpenError::Schematic)?), None)
         } else if extension == "kicad_pcb" {
-            (None, None, Some(load_board(path, None)?))
+            (None, None, Some(board_from(path, None)?))
         } else {
             return Err(OpenError::Io { path, error: std::io::Error::from(std::io::ErrorKind::NotFound) });
         };

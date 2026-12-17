@@ -11,7 +11,7 @@ use kelvin_engine::settings::app_settings_params::AppSettingsParams;
 use rune_kit::TextInput;
 use serde_json::{Value, json};
 
-use super::chrome::{Cut, face, panel};
+use super::chrome::{Cut, Weight, button, face, panel};
 use super::keymap::Action;
 use super::{State, View};
 use crate::theme::Colors;
@@ -158,13 +158,21 @@ pub fn refresh(s: &mut State) {
     let Ok(reply) = engine.query(if pane.view == View::Schematic { "schematic.search" } else { "board.search" }, &args) else { return };
     let (columns, rows) = read(&reply);
     if let Some(pane) = s.search_pane.as_mut() {
+        let kept: Vec<String> = pane.selected.iter().filter_map(|at| pane.rows.get(*at)).map(|hit| hit.id.clone()).collect();
         pane.columns = columns;
         pane.rows = rows;
-        pane.selected.clear();
-        pane.anchor = None;
         sort_rows(pane);
+        pane.selected = pane.rows.iter().enumerate().filter(|(_, hit)| kept.contains(&hit.id)).map(|(at, _)| at).collect();
+        pane.anchor = pane.selected.first().copied();
         pane.shown = filled_columns(pane);
     }
+}
+
+fn clear_query(s: &mut State) {
+    if let Some(pane) = s.search_pane.as_mut() {
+        pane.query = TextEdit::default();
+    }
+    refresh(s);
 }
 
 pub fn toggle(s: &mut State) {
@@ -288,6 +296,10 @@ fn list_keys(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     match &ev.key {
         Key::Command('a') => select_all(s),
         Key::Command('c') => copy_rows(s, tx),
+        Key::Enter => {
+            let Some(at) = s.search_pane.as_ref().and_then(|pane| pane.selected.last().copied()) else { return false };
+            activate(s, at);
+        }
         Key::Up => step(s, false, ev.mods.shift),
         Key::Down => step(s, true, ev.mods.shift),
         _ => return false,
@@ -373,6 +385,8 @@ fn line(s: &State, position: usize) -> El {
         .fill(if selected { c.accent_wash } else { rune::Color::TRANSPARENT })
         .hover(c.hover).press(c.pressed)
         .cursor(Cursor::Pointer)
+        .checked(selected)
+        .label(hit.cells.iter().filter(|cell| !cell.is_empty()).cloned().collect::<Vec<_>>().join(", "))
         .on_press_tx(move |s: &mut State, tx| {
             let mods = tx.mods();
             click(s, position, if mods.shift { Click::Range } else if mods.ctrl || mods.cmd { Click::Toggle } else { Click::Replace });
@@ -407,11 +421,13 @@ fn chip(key: String, label: &'static str, on: bool, c: &Colors) -> El {
 
 fn tabs(s: &State, pane: &SearchPane) -> El {
     let c = &s.theme.c;
-    let mut line = row().h(28.0).px(8.0).gap(4.0).items_center();
+    let mut line = row().min_h(28.0).px(8.0).gap(4.0).items_center().flex_wrap();
     for (index, (label, _)) in tabs_of(pane.view).iter().enumerate() {
         line = line.child(chip(format!("search-pane-tab-{index}"), label, pane.tab == index, c).on_press(move |s: &mut State| set_tab(s, index)));
     }
-    line
+    let picked = pane.selected.len();
+    let selection = (picked > 0).then(|| text(format!("{picked} of {} selected", pane.rows.len())).key("search-pane-count").font(ty::FIGURE).color(c.ink_muted).role("status"));
+    line.child(el().grow(1.0)).children(selection)
 }
 
 fn options(s: &State, pane: &SearchPane) -> El {
@@ -427,12 +443,14 @@ fn options(s: &State, pane: &SearchPane) -> El {
         .on_change(|s: &mut State, _| refresh(s))
         .build(&crate::theme::kit(c))
         .key(FIELD);
-    let field = row().grow(1.0).min_w(0.0).child(input);
+    let field = row().grow(1.0).min_w(180.0).child(input);
     row()
-        .h(space::CONTROL + 4.0)
+        .min_h(space::CONTROL + 4.0)
         .px(8.0)
-        .gap(6.0)
+        .py(crate::theme::step::HALF)
+        .gap(crate::theme::step::S1H)
         .items_center()
+        .flex_wrap()
         .child(field)
         .child(chip("search-pane-zoom".into(), "Zoom to Selection", params.search_pane_selection_zoom == ZOOM_ZOOM, c).on_press(|s: &mut State| set_zoom(s, ZOOM_ZOOM)))
         .child(chip("search-pane-pan".into(), "Pan to Selection", params.search_pane_selection_zoom == ZOOM_PAN, c).on_press(|s: &mut State| set_zoom(s, ZOOM_PAN)))
@@ -453,10 +471,27 @@ fn columns(s: &State, pane: &SearchPane) -> El {
     let mut line = row().h(ROW_H).px(8.0).pr(16.0).gap(8.0).items_center();
     for (index, name) in pane.shown.iter().map(|&index| (index, &pane.columns[index])) {
         let sorted = pane.sort == Some(index);
-        let label = row().gap(2.0).items_center().min_w(0.0).child(Cut::Middle.text(name.clone()).font(ty::LABEL_STRONG).color(if sorted { c.ink } else { c.ink_muted }).min_w(0.0)).children(sorted.then(|| super::chrome::sort_mark(c, pane.ascending)));
+        let label = row().gap(crate::theme::step::HALF).items_center().min_w(0.0).child(Cut::Middle.text(name.clone()).font(ty::LABEL_STRONG).color(if sorted { c.ink } else { c.ink_muted }).min_w(0.0)).children(sorted.then(|| super::chrome::sort_mark(c, pane.ascending)));
         line = line.child(slot(pane.view, pane.tab, index).key(format!("search-pane-sort-{index}")).cursor(Cursor::Pointer).on_press(move |s: &mut State| sort_by(s, index)).child(label));
     }
     line
+}
+
+fn empty(s: &State, pane: &SearchPane) -> El {
+    let c = &s.theme.c;
+    let kind = tabs_of(pane.view)[pane.tab].0.to_lowercase();
+    let query = pane.query.text.trim();
+    if query.is_empty() {
+        return row().key("search-pane-empty").h(ROW_H * 2.0).px(12.0).items_center().role("status").child(text(format!("This design has no {kind}.")).font(ty::LABEL).color(c.ink_muted));
+    }
+    row().key("search-pane-empty")
+        .h(ROW_H * 2.0)
+        .px(12.0)
+        .gap(8.0)
+        .items_center()
+        .role("status")
+        .child(Cut::Middle.text(format!("No {kind} match \u{201c}{query}\u{201d}.")).font(ty::LABEL).color(c.ink_muted).min_w(0.0).shrink())
+        .child(button(&s.theme.kit, "search-pane-clear", "Clear search", Weight::Secondary).on_press(clear_query))
 }
 
 pub fn view(s: &State) -> Option<El> {
@@ -464,7 +499,7 @@ pub fn view(s: &State) -> Option<El> {
     let c = &s.theme.c;
     let rows = col().key("search-pane-rows").growth(GrowthSpec::default()).virtual_rows(pane.rows.len(), ROW_H, line_key, line);
     let list = if pane.rows.is_empty() {
-        row().h(ROW_H * 2.0).px(12.0).items_center().child(text("Nothing matches.").font(ty::LABEL).color(c.ink_muted))
+        empty(s, pane)
     } else {
         crate::shell::chrome::scrolled(col().key("search-pane-list").w_full().grow(1.0).min_h(0.0).focusable(true).on_key(list_keys)).child(rows)
     };

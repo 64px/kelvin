@@ -151,6 +151,19 @@ impl Console {
         self.ready = writeln!(process.stdin, "{line}").and_then(|()| process.stdin.flush()).is_err();
     }
 
+    fn abandon_line(&mut self) -> bool {
+        let line = self.edit.text.clone();
+        if line.trim().is_empty() {
+            return false;
+        }
+        if self.history.last() != Some(&line) {
+            self.history.push(line);
+        }
+        self.edit = TextEdit::new("");
+        self.recall = None;
+        true
+    }
+
     fn complete(&mut self) {
         if !self.ready || self.completing.is_some() {
             return;
@@ -253,10 +266,7 @@ fn on_key(s: &mut State, ev: &rune::KeyEvent, tx: &mut rune::Tx) -> bool {
             console.complete();
             true
         }),
-        Key::Escape => {
-            s.console = None;
-            true
-        }
+        Key::Escape => s.console.as_mut().is_some_and(|console| console.abandon_line()),
         _ => false,
     }
 }
@@ -291,6 +301,8 @@ pub fn view(s: &State) -> Option<El> {
     let shown_lines = if console.failure.is_some() && !console.details { &[][..] } else { &console.lines[..] };
     let output = col()
         .key("console-output")
+        .role("log")
+        .label("Console output")
         .grow(1.0)
         .min_h(0.0)
         .px(12.0)
@@ -404,6 +416,15 @@ mod tests {
         let stdin = child.stdin.take().expect("stdin is piped");
         let (_sender, output) = channel();
         Console { process: Some(Process { child, stdin, output }), ..Console::default() }
+    }
+
+    #[test]
+    fn escape_moves_a_typed_line_to_the_history_instead_of_dropping_it_and_leaves_an_empty_line_alone() {
+        let mut console = Console { edit: TextEdit::new("board.GetFootprints()"), ..Console::default() };
+        assert!(console.abandon_line());
+        assert_eq!(console.history, ["board.GetFootprints()"]);
+        assert!(console.edit.text.is_empty());
+        assert!(!console.abandon_line());
     }
 
     #[test]

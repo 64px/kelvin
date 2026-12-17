@@ -3,6 +3,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, SendError, Sender, channel};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
+use kelvin_engine::ax::Detail;
 use rquickjs::{CatchResultExt, CaughtError, Context, Ctx, Function, Promise, Runtime, context::EvalOptions, promise::PromiseState};
 use serde_json::Value;
 
@@ -12,7 +13,7 @@ use crate::guest::{Event, Guest};
 use crate::heap::{Counted, Heap, Meter};
 use crate::logs::LogSink;
 
-const PRELUDE: &str = concat!(include_str!("prelude.js"), "\n;\n", include_str!("build.js"));
+const PRELUDE: &str = include_str!("prelude.js");
 const PRELUDE_NAME: &str = "kelvin.js";
 const WRAPPER_LINES: u32 = 1;
 const SPARE_WORKERS: usize = 2;
@@ -160,7 +161,10 @@ impl Guest for JsGuest {
     fn wait(&mut self, timeout: Duration) -> Event {
         match self.messages.recv_timeout(timeout) {
             Ok(Message::Call { op, args, sent }) => Event::Call { op, args, sent },
-            Ok(Message::Done(done)) => Event::Done(done),
+            Ok(Message::Done(done)) => {
+                self.replies = None;
+                Event::Done(done)
+            }
             Err(RecvTimeoutError::Timeout) => Event::Quiet,
             Err(RecvTimeoutError::Disconnected) => Event::Lost("the script thread stopped without a result".to_string()),
         }
@@ -180,7 +184,9 @@ impl Guest for JsGuest {
 
 impl Drop for JsGuest {
     fn drop(&mut self) {
-        self.clock.stop();
+        if self.replies.is_some() {
+            self.clock.stop();
+        }
     }
 }
 
@@ -301,14 +307,25 @@ fn install<'js>(ctx: &Ctx<'js>, wires: Arc<OnceLock<Wires>>) -> rquickjs::Result
         }
         wires.answers.lock().unwrap_or_else(PoisonError::into_inner).recv().unwrap_or_else(|_| closed())
     })?;
-    let log = Function::new(ctx.clone(), move |line: String| {
+    let log = Function::new(ctx.clone(), move |line: String, warning: Option<String>| {
         if let Some(wires) = wires.get() {
             wires.logs.push(line);
+            if let Some(warning) = warning {
+                wires.logs.warn(warning);
+            }
         }
     })?;
     let globals = ctx.globals();
     globals.set("__kelvinHost", host)?;
     globals.set("__kelvinLog", log)?;
+    globals.set("__kelvinScriptBytes", crate::report::REPLY_RESULT_BYTES)?;
+    for (name, source) in [("__loadBuild", include_str!("build.js")), ("__loadSetup", include_str!("setup.js")), ("__loadInspect", include_str!("inspect.js"))] {
+        globals.set(name, Function::new(ctx.clone(), move |ctx: Ctx<'js>| {
+            let mut options = EvalOptions::default();
+            options.filename = Some(PRELUDE_NAME.to_string());
+            ctx.eval_with_options::<rquickjs::Value<'js>, _>(source, options)
+        })?)?;
+    }
     let mut options = EvalOptions::default();
     options.filename = Some(PRELUDE_NAME.to_string());
     ctx.eval_with_options::<(), _>(PRELUDE, options)
@@ -498,7 +515,12 @@ fn describe<'js>(ctx: &Ctx<'js>, error: CaughtError<'js>, request: &JsRequest, c
             target if target.is_empty() => place.clone(),
             target => format!("{target}, {place}"),
         };
-        return Failure::new(&text("error"), target, format!("{}{line}", text("cause")), text("hint"));
+        let failure = Failure::new(&text("error"), target, format!("{}{line}", text("cause")), text("hint"));
+        let detail = ctx.json_stringify(object.into_value()).ok().flatten().and_then(|json| json.to_string().ok()).and_then(|json| serde_json::from_str::<Detail>(&json).ok());
+        return match detail {
+            Some(detail) => failure.with(detail),
+            None => failure,
+        };
     }
     let hint = match name.as_str() {
         "SyntaxError" if request.source.contains("import ") => "scripts have no imports: kelvin and params are globals",

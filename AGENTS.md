@@ -64,6 +64,14 @@ The user's order of 2026-11-22: "it should all still make working code but like 
 - The porting rules and the safety rules stay: the user's files, the session boundary, the network rule, the disk floor, at most fifteen child agents on `claude-sonnet-5-5`.
 - The user's goal since 2026-11-23 16:49 ("ok hmu as soon as its 100"; "i want to make sure 100% means like fully 100% is done"): 100 % means that every row is `done`, that no row has an `unverified: ` note (its full gate ran on the whole corpus and passed, or its interactive test ran), and that the row list is complete against KiCad's own lists. The order of work in a lane (the relay's ruling): feature rows, then the rows that were set aside (the speed rows, the database drivers, the 5 zone fills as an exact port, the Board painter layer), then the `unverified: ` list. This order wins over the line "Moved to the polish and release phase" above for those rows and gates. One exception: a Space mouse row closes with `unverified: no 3Dconnexion device` (KiCad's navlib code is ported, the 3Dconnexion library loads at run time when it is present, a stand-in library tests it).
 
+## Interface work
+
+Before changing a Kelvin screen, canvas, gesture, shortcut, animation or UI copy, read [the design bar](docs/design-bar.md) and open the closest reference in its editor section. The [implementation plan](docs/plans/2026-12-14-editor-ux.md) maps the approved direction to code, migration and proof. It replaces the older layout and motion examples.
+
+- Start with the user's next action. Keep editing tools in fixed positions at the bottom of the focused canvas, selection details with the navigator, and Checks on the right. Show measurements and proposed edits on the affected geometry. Keep review authority visible.
+- Use the existing command, keymap and theme. Before adding a persistent control or sentence, identify the frequent decision it helps with. Put the rest in context, with a keyboard path and an accessible name.
+- Verify the interaction as well as the picture. Replay the same task before and after, grade the affected states using [screen grades](docs/screen-grades.md), and record the images, input method, observed result and any untested path. A generated concept is a reference. Only a running build can prove behavior.
+
 ## Verification
 
 Four gates replace a broad unit-test suite. A test is code that must earn its place (the user's order of 2026-12-08, after a sample of the suite showed 30 % of its 6,220 tests, and 60 % of the app's, proved nothing: "if the test stays, it really proves its purpose").

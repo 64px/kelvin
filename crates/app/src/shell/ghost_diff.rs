@@ -1,4 +1,3 @@
-use crate::shell::chrome::Cut;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::mpsc::{Receiver, channel};
 
@@ -11,11 +10,14 @@ use kelvin_engine::pcb::board::Board;
 use kelvin_engine::pcb::item_bbox::{drawing_bbox, footprint_bbox, pad_bbox};
 use kelvin_engine::pcb::layer::F_CU;
 use kelvin_engine::pcb::track::BoardTrack;
-use rune::{El, LineCap, Shape, canvas, el, row, text};
+use rune::{El, LineCap, Shape, canvas, el, text};
 
 use super::tools::{board as board_tool, draw_marks, screen};
+use super::plugins::Change;
 use super::{State, View};
-use crate::theme::{motion, radius, size, space, text as ty};
+use crate::theme::{motion, radius, text as ty};
+
+pub(in crate::shell) mod fields;
 
 const ARC_STEPS: usize = 16;
 const CIRCLE_STEPS: usize = 20;
@@ -38,6 +40,7 @@ pub enum Mark {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Piece {
     pub label: String,
+    pub layer: String,
     pub footprint: bool,
     pub anchor: V2,
     pub frame: Box2I,
@@ -52,12 +55,23 @@ pub enum Drc {
     Unavailable(String),
 }
 
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PieceIds {
+    pub added: Vec<Kiid>,
+    pub changed: Vec<Kiid>,
+    pub moved: Vec<Kiid>,
+    pub removed: Vec<Kiid>,
+}
+
 pub struct Ghost {
     pub revision: u64,
     pub added: Vec<Piece>,
     pub changed: Vec<(Piece, Piece)>,
     pub moved: Vec<(Piece, Piece)>,
     pub removed: Vec<Piece>,
+    pub ids: PieceIds,
+    pub owners: Option<Vec<HashSet<Kiid>>>,
+    pub fields: Vec<fields::Edit>,
     pub stale: Option<String>,
     pub drc: Drc,
     drc_answer: Option<Receiver<Drc>>,
@@ -120,9 +134,13 @@ pub fn pieces(board: &Board, ids: &HashSet<Kiid>) -> HashMap<Kiid, Piece> {
         let mut marks: Vec<Mark> = footprint.pads.iter().map(|pad| Mark::Frame(pad_bbox(pad, max_error))).collect();
         let body = footprint_bbox(board, footprint, false).unwrap_or_else(|| span(footprint.pos, footprint.pos));
         marks.push(Mark::Body(body));
-        out.insert(footprint.uuid, Piece { label: footprint.reference().to_owned(), footprint: true, anchor: footprint.pos, frame: body, marks });
+        out.insert(footprint.uuid, Piece { label: footprint.reference().to_owned(), layer: footprint.layer.name(), footprint: true, anchor: footprint.pos, frame: body, marks });
     }
     for track in board.tracks.iter().filter(|track| ids.contains(&track.uuid())) {
+        let layer = match track {
+            BoardTrack::Track(t) => t.layer.name(),
+            BoardTrack::Via(v) => format!("{}\u{2013}{}", v.padstack.drill.start.name(), v.padstack.drill.end.name()),
+        };
         let (marks, anchor) = match track {
             BoardTrack::Track(t) => {
                 let points = t.mid.map_or_else(|| vec![t.start, t.end], |mid| arc_points(t.start, mid, t.end));
@@ -131,16 +149,16 @@ pub fn pieces(board: &Board, ids: &HashSet<Kiid>) -> HashMap<Kiid, Piece> {
             BoardTrack::Via(v) => (vec![Mark::Disc { at: v.pos, radius: v.width(F_CU) / 2 }], v.pos),
         };
         let frame = hull(&marks).unwrap_or_default();
-        out.insert(track.uuid(), Piece { label: super::net_name::display_net(board.net_name(track_net(track))), footprint: false, anchor, frame, marks });
+        out.insert(track.uuid(), Piece { label: super::net_name::display_net(board.net_name(track_net(track))), layer, footprint: false, anchor, frame, marks });
     }
     for zone in board.zones.iter().filter(|zone| ids.contains(&zone.uuid)) {
         let marks: Vec<Mark> = zone.outline.first().map(|chain| vec![Mark::Area(chain.points.clone())]).unwrap_or_default();
         let frame = hull(&marks).unwrap_or_default();
-        out.insert(zone.uuid, Piece { label: super::net_name::display_net(board.net_name(zone.net)), footprint: false, anchor: frame.centre(), frame, marks });
+        out.insert(zone.uuid, Piece { label: super::net_name::display_net(board.net_name(zone.net)), layer: String::new(), footprint: false, anchor: frame.centre(), frame, marks });
     }
     for drawing in board.drawings.iter().filter(|drawing| ids.contains(&drawing.uuid())) {
         if let Some(frame) = drawing_bbox(board, None, drawing) {
-            out.insert(drawing.uuid(), Piece { label: String::new(), footprint: false, anchor: frame.centre(), frame, marks: vec![Mark::Frame(frame)] });
+            out.insert(drawing.uuid(), Piece { label: String::new(), layer: drawing.layer().name(), footprint: false, anchor: frame.centre(), frame, marks: vec![Mark::Frame(frame)] });
         }
     }
     out
@@ -160,26 +178,42 @@ fn ids_of(diff: &Diff, board_name: &str) -> (Vec<Kiid>, Vec<Kiid>, Vec<Kiid>) {
 
 pub fn compose(diff: &Diff, board_name: &str, before: &HashMap<Kiid, Piece>, after: &HashMap<Kiid, Piece>, revision: u64) -> Ghost {
     let (added, modified, removed) = ids_of(diff, board_name);
-    let mut ghost = Ghost { revision, added: Vec::new(), changed: Vec::new(), moved: Vec::new(), removed: Vec::new(), stale: None, drc: Drc::NotRun, drc_answer: None };
-    ghost.added = added.iter().filter_map(|id| after.get(id).cloned()).collect();
-    ghost.removed = removed.iter().filter_map(|id| before.get(id).cloned()).collect();
+    let mut ghost = Ghost { revision, added: Vec::new(), changed: Vec::new(), moved: Vec::new(), removed: Vec::new(), ids: PieceIds::default(), owners: None, fields: Vec::new(), stale: None, drc: Drc::NotRun, drc_answer: None };
+    for id in added.iter().filter(|id| after.contains_key(*id)) {
+        ghost.added.push(after[id].clone());
+        ghost.ids.added.push(*id);
+    }
+    for id in removed.iter().filter(|id| before.contains_key(*id)) {
+        ghost.removed.push(before[id].clone());
+        ghost.ids.removed.push(*id);
+    }
     for id in &modified {
         let (Some(was), Some(now)) = (before.get(id), after.get(id)) else { continue };
-        if was.marks == now.marks {
+        if was.marks == now.marks && was.layer == now.layer {
             continue;
         }
         if was.footprint && was.anchor != now.anchor {
             ghost.moved.push((was.clone(), now.clone()));
+            ghost.ids.moved.push(*id);
         } else {
             ghost.changed.push((was.clone(), now.clone()));
+            ghost.ids.changed.push(*id);
         }
     }
     ghost
 }
 
 impl Ghost {
-    pub fn is_empty(&self) -> bool {
+    pub fn draws_nothing(&self) -> bool {
         self.added.is_empty() && self.changed.is_empty() && self.moved.is_empty() && self.removed.is_empty()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.draws_nothing() && self.fields.is_empty()
+    }
+
+    pub fn owners_of_edit(&self, at: usize) -> Option<&HashSet<Kiid>> {
+        self.owners.as_ref().and_then(|owners| owners.get(at))
     }
 
     pub fn bounds(&self) -> Option<Box2I> {
@@ -251,9 +285,10 @@ pub fn stale_words(error: &BatchError, calls: &[Call], asked: &[Call]) -> String
 
 pub fn of_calls(engine: &mut Engine, calls: &[Call], asked: &[Call], waker: Option<rune::Waker>) -> Option<Ghost> {
     let board_name = engine.design().board.as_ref().map(|_| engine.design().name(kelvin_engine::core::DocId::Board))?;
-    let (diff, after) = match engine.preview_batch_with(calls, |design, diff| {
+    let (diff, (after, fields_after)) = match engine.preview_batch_with(calls, |design, diff| {
         let ids: HashSet<Kiid> = diff.added.iter().chain(&diff.modified).filter_map(|change| Kiid::parse(&change.id)).collect();
-        design.board.as_ref().map(|(_, board)| pieces(board, &ids)).unwrap_or_default()
+        let modified: HashSet<Kiid> = diff.modified.iter().filter_map(|change| Kiid::parse(&change.id)).collect();
+        (design.board.as_ref().map(|(_, board)| pieces(board, &ids)).unwrap_or_default(), fields::read(design, &modified))
     }) {
         Ok(previewed) => previewed,
         Err(error) => {
@@ -265,6 +300,9 @@ pub fn of_calls(engine: &mut Engine, calls: &[Call], asked: &[Call], waker: Opti
     let gone: HashSet<Kiid> = diff.removed.iter().chain(&diff.modified).filter_map(|change| Kiid::parse(&change.id)).collect();
     let before = engine.design().board.as_ref().map(|(_, board)| pieces(board, &gone)).unwrap_or_default();
     let mut ghost = compose(&diff, &board_name, &before, &after, engine.revision());
+    let modified: Vec<Kiid> = diff.modified.iter().filter_map(|change| Kiid::parse(&change.id)).collect();
+    ghost.fields = fields::changes(&modified, &fields::read(engine.design(), &modified.iter().copied().collect()), &fields_after);
+    ghost.owners = owners_of(engine, calls, &diff);
     match ghost.bounds() {
         Some(bounds) => {
             let jobs = drc_jobs(engine, calls, bounds);
@@ -295,6 +333,30 @@ pub fn of_calls(engine: &mut Engine, calls: &[Call], asked: &[Call], waker: Opti
     Some(ghost)
 }
 
+fn ids_in(diff: &Diff) -> impl Iterator<Item = Kiid> + '_ {
+    diff.added.iter().chain(&diff.modified).chain(&diff.removed).filter_map(|change| Kiid::parse(&change.id))
+}
+
+fn owners_of(engine: &mut Engine, calls: &[Call], batch: &Diff) -> Option<Vec<HashSet<Kiid>>> {
+    if calls.len() < 2 {
+        return None;
+    }
+    let mut draft = engine.begin_draft().ok()?;
+    let mut owners = Vec::with_capacity(calls.len());
+    for call in calls {
+        match engine.extend_draft(&mut draft, std::slice::from_ref(call)) {
+            Ok(applied) => owners.push(ids_in(&applied.diff).collect::<HashSet<Kiid>>()),
+            Err(_) => {
+                engine.abort_draft(draft);
+                return None;
+            }
+        }
+    }
+    engine.abort_draft(draft);
+    let seen: HashSet<Kiid> = owners.iter().flatten().copied().collect();
+    ids_in(batch).all(|id| seen.contains(&id)).then_some(owners)
+}
+
 fn drc_jobs(engine: &mut Engine, calls: &[Call], bounds: Box2I) -> Result<(CheckJob, CheckJob), String> {
     let args = area_args(bounds);
     let before = engine.ax().check(&args).map_err(|error| error.cause)?;
@@ -305,11 +367,6 @@ fn drc_jobs(engine: &mut Engine, calls: &[Call], bounds: Box2I) -> Result<(Check
     };
     engine.abort_draft(draft);
     Ok((before, after?))
-}
-
-fn unplaced_top() -> f32 {
-    let below_strip = super::frame::STRIP_TOP - super::frame::BAR_H + space::CONTROL + space::STRIP_GAP;
-    rune::memo::layout("proposal").map_or(below_strip, |[_, y, _, h]| (y + h + space::BUTTON_GAP - super::frame::BAR_H).max(below_strip))
 }
 
 pub(in crate::shell) fn to_screen(s: &State, at: V2) -> [f32; 2] {
@@ -328,18 +385,35 @@ fn outline(mut shape: Shape, points: &[[f32; 2]], color: rune::Color) -> Shape {
     shape
 }
 
+fn circle_points(centre: [f32; 2], r: f32) -> Vec<[f32; 2]> {
+    (0..CIRCLE_STEPS)
+        .map(|k| {
+            let t = std::f32::consts::TAU * k as f32 / CIRCLE_STEPS as f32;
+            [centre[0] + r * t.cos(), centre[1] + r * t.sin()]
+        })
+        .collect()
+}
+
+fn draw_was(s: &State, mut shape: Shape, piece: &Piece, edge: rune::Color) -> Shape {
+    let scale = s.canvases[super::BOARD].points_per_nm as f32;
+    for mark in &piece.marks {
+        shape = match mark {
+            Mark::Stroke { a, b, width } => draw_marks::dashed(shape, &[to_screen(s, *a), to_screen(s, *b)], false, (*width as f32 * scale).max(OUTLINE), edge),
+            Mark::Disc { at, radius } => draw_marks::dashed(shape, &circle_points(to_screen(s, *at), (*radius as f32 * scale).max(OUTLINE)), true, OUTLINE, edge),
+            Mark::Area(points) => draw_marks::dashed(shape, &points.iter().map(|&p| to_screen(s, p)).collect::<Vec<_>>(), true, OUTLINE, edge),
+            Mark::Frame(b) | Mark::Body(b) => draw_marks::dashed(shape, &frame_points(s, b), true, OUTLINE, edge),
+        };
+    }
+    shape
+}
+
 pub(in crate::shell) fn draw(s: &State, mut shape: Shape, piece: &Piece, fill: rune::Color, edge: rune::Color) -> Shape {
     let scale = s.canvases[super::BOARD].points_per_nm as f32;
     for mark in &piece.marks {
         shape = match mark {
             Mark::Stroke { a, b, width } => shape.line(to_screen(s, *a), to_screen(s, *b), (*width as f32 * scale).max(OUTLINE), LineCap::Round, fill),
             Mark::Disc { at, radius } => {
-                let centre = to_screen(s, *at);
-                let r = (*radius as f32 * scale).max(OUTLINE);
-                let points: Vec<[f32; 2]> = (0..CIRCLE_STEPS).map(|k| {
-                    let t = std::f32::consts::TAU * k as f32 / CIRCLE_STEPS as f32;
-                    [centre[0] + r * t.cos(), centre[1] + r * t.sin()]
-                }).collect();
+                let points = circle_points(to_screen(s, *at), (*radius as f32 * scale).max(OUTLINE));
                 outline(shape.fill(points.clone(), fill), &points, edge)
             }
             Mark::Area(points) => {
@@ -442,94 +516,109 @@ fn sheet_overlay(s: &State) -> Vec<El> {
     let at = [a[0].max(b[0]), b[1]];
     vec![
         canvas(shape).key("ghost-sheet").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).transition(motion::at_once()),
-        el().key("ghost-sheet-move")
-            .pin(Some(at[0].round() + 4.0), Some(at[1].round() + 4.0), None, None)
-            .px(4.0)
-            .radius(radius::KEYCAP)
-            .fill(c.accent)
-            .transition(motion::at_once())
-            .child(text(format!("{label} {}", super::model::length_text(moved.round() as i64, s.doc.cursor.units))).font(ty::MICRO).color(c.accent_ink)),
+        badge(s, "ghost-sheet-move".into(), at, format!("{label} {}", super::model::length_text(moved.round() as i64, s.doc.cursor.units))),
     ]
 }
 
+fn badge(s: &State, key: String, at: [f32; 2], words: String) -> El {
+    let c = &s.theme.c;
+    let [width, height] = s.canvases[s.ui.view.canvas()].viewport();
+    let room = width as f32 - 2.0 * BADGE_EDGE;
+    let floor = height as f32 - super::frame::ABOVE_PALETTE;
+    if room <= 0.0 || floor <= BADGE_EDGE || at[0] < 0.0 || at[0] > width as f32 || at[1] < 0.0 || at[1] > height as f32 {
+        return el();
+    }
+    let [_, _, w, h] = rune::memo::layout(&key).unwrap_or([0.0, 0.0, 8.0 * words.chars().count() as f32 + 8.0, 16.0]);
+    let x = if at[0] + 4.0 + w > room + BADGE_EDGE { at[0] - w - 4.0 } else { at[0] + 4.0 };
+    let y = if at[1] + 4.0 + h > floor { at[1] - h - 4.0 } else { at[1] + 4.0 };
+    el().key(key)
+        .pin(Some(x.round().max(BADGE_EDGE)), Some(y.round().clamp(BADGE_EDGE, (floor - h).max(BADGE_EDGE))), None, None)
+        .max_w(room)
+        .px(4.0)
+        .radius(radius::KEYCAP)
+        .fill(c.accent)
+        .transition(motion::at_once())
+        .child(text(words).font(ty::MICRO).color(c.accent_ink))
+}
+
+fn layer_move(was: &Piece, now: &Piece) -> Option<String> {
+    (was.layer != now.layer && !was.layer.is_empty() && !now.layer.is_empty()).then(|| format!("{} \u{2192} {}", was.layer, now.layer))
+}
+
+fn chosen_owners<'a>(s: &State, ghost: &'a Ghost) -> Option<&'a HashSet<Kiid>> {
+    let Some(Change::Calls(calls)) = s.agents.pending.as_ref().map(|pending| &pending.change) else { return None };
+    if calls.len() < 2 || ghost.owners.as_ref().is_none_or(|owners| owners.len() != calls.len()) {
+        return None;
+    }
+    ghost.owners_of_edit(s.agent_bar.edit_at.min(calls.len() - 1))
+}
+
+fn lit_frame(s: &State, shape: Shape, piece: &Piece, halo: rune::Color, color: rune::Color) -> Shape {
+    let points = frame_points(s, &piece.frame);
+    let edges: Vec<([f32; 2], [f32; 2])> = (0..points.len()).map(|k| (points[k], points[(k + 1) % points.len()])).collect();
+    let shape = edges.iter().fold(shape, |shape, &(a, b)| shape.line(a, b, OUTLINE + 2.0 * ARROW_HALO, LineCap::Round, halo));
+    edges.iter().fold(shape, |shape, &(a, b)| shape.line(a, b, OUTLINE + 1.0, LineCap::Round, color))
+}
+
 pub fn overlay(s: &State) -> Vec<El> {
+    if super::agentbar::preview_hidden(s) {
+        return Vec::new();
+    }
     if s.ui.view == View::Schematic {
         return sheet_overlay(s);
     }
     let Some(ghost) = s.agents.ghost.as_ref().filter(|_| s.ui.view == View::Board && s.agents.pending.is_some()) else { return Vec::new() };
+    if ghost.stale.is_some() {
+        return Vec::new();
+    }
     let c = &s.theme.c;
     let (add_fill, add_edge) = (c.accent.alpha(0.5), c.accent);
-    let (cut_fill, cut_edge) = (c.error.alpha(0.12), c.error);
-    let was_fill = c.ink.alpha(0.06);
-    let was_edge = c.ink_muted.alpha(0.7);
+    let cut_edge = c.error;
+    let was_edge = c.ink_muted.alpha(0.8);
     let mut shape = Shape::new();
     for piece in &ghost.removed {
-        shape = draw(s, shape, piece, cut_fill, cut_edge);
+        shape = draw_was(s, shape, piece, cut_edge);
         shape = struck(s, shape, piece, cut_edge);
     }
     for (was, now) in &ghost.changed {
-        shape = draw(s, shape, was, was_fill, was_edge);
+        shape = draw_was(s, shape, was, was_edge);
         shape = draw(s, shape, now, add_fill, add_edge);
     }
     for (was, now) in &ghost.moved {
-        shape = draw(s, shape, was, was_fill, was_edge);
+        shape = draw_was(s, shape, was, was_edge);
         shape = draw(s, shape, now, add_fill, add_edge);
         shape = move_arrow(s, shape, was, now, c.panel, add_edge);
     }
     for piece in &ghost.added {
         shape = draw(s, shape, piece, add_fill, add_edge);
     }
+    if let Some(owned) = chosen_owners(s, ghost) {
+        let ids = &ghost.ids;
+        let lit: Vec<&Piece> = ghost
+            .added
+            .iter()
+            .zip(&ids.added)
+            .chain(ghost.removed.iter().zip(&ids.removed))
+            .chain(ghost.changed.iter().map(|(_, now)| now).zip(&ids.changed))
+            .chain(ghost.moved.iter().map(|(_, now)| now).zip(&ids.moved))
+            .filter(|(_, id)| owned.contains(*id))
+            .map(|(piece, _)| piece)
+            .collect();
+        shape = lit.iter().fold(shape, |shape, piece| lit_frame(s, shape, piece, c.panel, c.ink));
+    }
     let mut out = vec![canvas(shape).key("ghost-diff").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).transition(motion::at_once())];
     for (k, (was, now)) in ghost.moved.iter().enumerate() {
-        let at = to_screen(s, now.frame.end());
         let moved = (f64::from(now.anchor.x) - f64::from(was.anchor.x)).hypot(f64::from(now.anchor.y) - f64::from(was.anchor.y));
-        out.push(
-            el().key(format!("ghost-move-{k}"))
-                .pin(Some(at[0].round() + 4.0), Some(at[1].round() + 4.0), None, None)
-                .px(4.0)
-                .radius(radius::KEYCAP)
-                .fill(c.accent)
-                .transition(motion::at_once())
-                .child(text(format!("{} {}", now.label, super::model::length_text(moved.round() as i64, s.doc.cursor.units))).font(ty::MICRO).color(c.accent_ink)),
-        );
+        let mut words = format!("{} {}", now.label, super::model::length_text(moved.round() as i64, s.doc.cursor.units));
+        if let Some(layer) = layer_move(was, now) {
+            words = format!("{words}, {layer}");
+        }
+        out.push(badge(s, format!("ghost-move-{k}"), to_screen(s, now.frame.end()), words));
     }
-    if s.agent_bar.open && super::agentbar::waiting(s) && s.doc.agent.proposal.is_some() {
-        return out;
-    }
-    if let Some(words) = ghost.stale.clone().map(|cause| format!("No longer applies: {cause}")).or_else(|| ghost.words()) {
-        let bad = ghost.stale.is_some() || matches!(&ghost.drc, Drc::Delta { new, .. } if !new.is_empty());
-        let banner = super::chrome::lifted(
-            row().key("ghost-drc")
-                .h(space::ROW_H)
-                .max_w(size::POPOVER_W)
-                .min_w(0.0)
-                .px(space::ROW_PAD)
-                .gap(6.0)
-                .items_center()
-                .radius(radius::KEYCAP)
-                .fill(c.panel)
-                .border(if bad { 1.0 } else { 0.5 }, if bad { c.error } else { c.edge })
-                .transition(motion::at_once())
-                .role("status")
-                .label(words.clone())
-                .help(words.clone())
-                .child(el().size(size::DOT, size::DOT).radius(radius::FULL).fill(if bad { c.error } else { c.accent }))
-                .child(Cut::Tail.text(words).font(ty::LABEL).color(c.ink).min_w(0.0)),
-            c,
-        );
-        out.push(match ghost.bounds() {
-            Some(bounds) => {
-                let (a, b) = (to_screen(s, bounds.origin()), to_screen(s, bounds.end()));
-                let corner = [a[0].min(b[0]), a[1].min(b[1])];
-                banner.pin(Some(corner[0].round().max(BADGE_EDGE)), Some((corner[1] - space::ROW_H - space::STRIP_GAP).round().max(BADGE_EDGE)), None, None)
-            }
-            None => row()
-                .key("ghost-drc-row")
-                .pin(Some(space::EDGE), Some(unplaced_top()), Some(space::EDGE), None)
-                .justify_center()
-                .transition(motion::at_once())
-                .child(banner),
-        });
+    for (k, (was, now)) in ghost.changed.iter().enumerate() {
+        if let Some(layer) = layer_move(was, now) {
+            out.push(badge(s, format!("ghost-layer-{k}"), to_screen(s, now.frame.end()), format!("{} {layer}", now.label)));
+        }
     }
     out
 }
@@ -542,7 +631,7 @@ mod tests {
     use crate::shell::{State, open};
 
     #[test]
-    fn a_proposal_that_went_stale_before_it_was_drawn_still_says_why() {
+    fn a_proposal_that_went_stale_before_it_was_drawn_still_says_why_and_cannot_be_accepted() {
         let mut rt = runtime(1440.0, 900.0);
         rt.update(|s: &mut State, _| {
             let path = crate::test_ref::demo_for("ghost-stale", "pic_programmer/pic_programmer.kicad_pro");
@@ -555,13 +644,14 @@ mod tests {
         }
         let ghost = rt.state.agents.ghost.as_ref().expect("the stale ghost");
         assert!(ghost.stale.is_some() && ghost.bounds().is_none());
-        let said = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("ghost-drc")).expect("the banner is on screen");
-        assert_eq!(said.label.as_deref(), Some("No longer applies: U2 no longer exists"));
-        let [x, y, width, height] = said.rect;
-        assert!(width > 0.0 && height > 0.0 && x >= 0.0 && x + width <= 1440.0 && y + height <= 900.0, "{:?}", said.rect);
+        assert!(rt.elements().iter().all(|e| e.key.as_deref() != Some("ghost-diff")), "a stale proposal draws no geometry");
+        let summary = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("agent-summary")).expect("the decision line is on screen");
+        assert!(summary.label.as_deref().is_some_and(|label| label.contains("No longer applies: U2 no longer exists")), "{:?}", summary.label);
+        let [x, y, width, height] = summary.rect;
+        assert!(width > 0.0 && height > 0.0 && x >= 0.0 && x + width <= 1440.0 && y + height <= 900.0, "{:?}", summary.rect);
         let button = |key: &str| rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key));
-        assert_eq!(button("reject").expect("the card has one button").label.as_deref(), Some("Dismiss"));
-        assert!(button("accept").is_none(), "a stale proposal offers no Accept");
+        assert_eq!(button("agent-reject").expect("the line has a dismiss button").label.as_deref(), Some("Dismiss"));
+        assert!(!button("agent-accept").expect("Accept stays, disabled").focusable, "a stale proposal cannot be accepted");
         rt.update(|s: &mut State, _| s.run(crate::shell::keymap::Action::AcceptProposal));
         assert!(rt.state.doc.agent.proposal.is_some(), "the accept key does not settle a stale proposal");
         assert!(rt.state.ui.toasts.iter().any(|toast| toast.title == "This proposal no longer applies"));

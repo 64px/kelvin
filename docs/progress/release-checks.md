@@ -1,5 +1,37 @@
 # 0.2.0 release checks
 
+## 2026-12-14 · Windows agent pilot
+
+The [frozen pilot](paired-1214.md) is a separate Windows development build from the installed Mac bundle. Logs are in `~/kelvin-build/release-exec/paired-1214`. Counts from overlapping runs below must not be added.
+
+- `workspace.log` records a successful Windows check of the locked workspace and all targets in 109 seconds. Compiler warnings remain, including future incompatibilities in nom 3.2.1 and quick-xml 0.22.0.
+- `candidate.log` records 44 AX, 50 CLI, 57 plugin and 34 harness tests passed, zero failed, 11 ignored. The engine rule-alias regression passed separately in `engine.log`. The first run found two tests expecting duplicate route rows and a prompt length imbalance. The tests now check for exactly one summary and preserved unresolved counts. Shortening the identical guide notice restored the original length bound.
+- `extended.log` records all 24 selected benchmark tests, including independent reference solutions and 20 ngspice cases, six normally ignored CLI workflow tests and ten MCP integration tests passed. The MCP warm-call timing test was skipped. The scratch-board MCP routing contract passed separately. The attached GUI benchmark was outside this pilot.
+- `mutate.log` covers six deliberate defects in the disposable PC checkout. Accepting a client-supplied save stamp, demoting errors, dropping a mixed-plan route, repeating a route, accepting an empty pour and accepting a package without drill hits triggered 11 failures. All 15 selected tests passed after restoration.
+- `controls.log` records five warnings per guide board before the stock path correction, including LED_SMD. The same two boards reopened with zero errors, warnings and opens in `replay.log`. All 31 checks passed, including name lookups, query correction, a 200037 nm minimum, a conflicting rule refusal, live parity on both export paths, damaged ZIP rejection and recovery after restart. The first executable failed the new name and read-hint checks.
+- Both retained design packages tested on scratch copies passed the new copper, hole, placement, BOM and ground checks. The original grades remain unchanged. The report formatter processed 16 historical fixture records separately. A local stand-in process proved that a stale answer key was removed before launch, returned for grading afterwards and the transcript retained. This was not a model trial.
+- `preflight.log` records zero findings for comments, test-bar, dead-pub, file-size, dup-fn, swallow and the KiCad invocation check. The first scan caught an attempt to find the reference executable outside the harness. The runner now gets all reference tool paths from xtask. Agent text passed at 4,425 bytes for the tools and 2,473 bytes for instructions. A disposable rehearsal rejected a wrong approval, changed content and a second start. The frozen plan passed 16 dry launches in `freeze.log` and matched all 16 again in `final-verify.log`. The user settings check passed.
+
+## 2026-12-14 · Local Mac candidate
+
+Installed the ad hoc signed ARM64 build at `/Applications/Kelvin.app` on the MacBook. The versioned shortcut in the user's Applications directory points there. The original December 8 bundle remains in `~/kelvin-build/release-exec/studio/mac-ship-1213/previous-install`. The source was the local working tree over `12f238116`. Use the binary hashes below to identify the tested candidate.
+
+| File | SHA-256 on both Macs |
+| --- | --- |
+| kelvin-app | `00d5a3f855a1708072bc4036f37a2727704c9266ec18c830c4c10d96466d03a8` |
+| kelvin | `e37d5490b6c9928f60df0c7bad43c18a4a393355a99a0ef956919b52b8e6a03e` |
+
+Evidence lives under `~/kelvin-build/release-exec/studio/mac-ship-1213/` on the MacBook.
+
+- Native Mac mini, M4 and Metal. First run and direct project launch both drew 63 footprints, reported no errors and exited 0. A separate normal Launch Services start displayed Welcome. The app quit on request and produced no new crash report. Inspected `welcome11.png` plus `wizard.png`, `board.png`, `schematic.png`, `sheet.png`, `solo.png`, `agent.png`, `narrow.png`, `route.png` and `checks.png`. Native logs and both JSON results are in `~/Honey/kelvin-test-ship-1213/` on the mini. No interactive session ran on the MacBook.
+- Final package. Strict signature verification, demo and library discovery, bundled ngspice execution and the agent text check passed. See `package-check.log` and `bundle11.log`. All eight source checks in `source11.log` exited 0. The installed CLI printed 0.2.0 and the corrected skill. The package tool resolves LICENSE and NOTICE relative to its original build directory. A temporary link to the actual source directory supplied them for packaging and was removed afterward.
+- Final [replay](../audit/2026-12-12/replay.py) with `--agent-workflows` and `--xtask` passed 27 of 27 checks, including synthetic score validation. No paid calls. The earlier guide failed on clipped hole labels and an isolated thermal connection. Both final designs reopened with zero DRC errors, warnings, unconnected pads or ERC errors. Their placement files listed D1, J1 and R1 only. Both fabrication paths detected an unsaved R1 mismatch. A rejected board edit survived restart in memory and a corrected draft reopened cleanly. A separate multi-sheet test recovered both edited symbols without altering the three original files. See `oldguide.log`, `replay11.log` and `sheets11.log`.
+- Earlier focused builds. 123 tests passed across the app, AX, CLI and plugins. Another CLI selection passed 29 ordinary tests and all six selected release replays. See `focused9.log`, `cli-extra.log` and `cli-release.log`. These selections predate the final guide edit. They are not a full workspace or cross-platform pass.
+
+Hold publication under the [shipping plan](../plans/2026-12-14-ship.md). Distribution signing, archive checks, optional 3D models, Windows BOM, same-build platform and KiCad comparisons, legacy write paths and human checks remain open. The Windows crash cause remains unknown. No fresh speed or agent-efficiency claim is supported.
+
+## Earlier platform results
+
 The Windows release run started on 13 December 2026 from the clean 97f7f88f0 tree. It is still in progress. Use the commands in the [gate checklist](../plans/2026-12-09-release/L3-release-gate.md#the-gate-in-the-order-to-run-it). The [owner checklist](../plans/2026-12-09-release/L2-human-and-real-machine-checks.md) is separate.
 
 Windows logs are in `~/kelvin-build/release-exec/studio/`. The first batch used `release-start-1213.sh` and wrote `pc-release-start-1213.log`. The build seat snapshot a63da0733 has the same tree 06b79c3d5 as 97f7f88f0. Full logs on Windows are under `C:/kelvin-build/tmp-v02-seat-router/gate1213.GYVpKT/`.
@@ -16,7 +48,7 @@ Windows logs are in `~/kelvin-build/release-exec/studio/`. The first batch used 
 | G7 | Passed the full Windows rerun on 91bda2770. All 1,279 pictures including the baseline, zero problems. The two earlier access violations and one timeout are still unexplained. |
 | G8 | 46 pictures inspected and the affected scenes retested. Human review and keyboard pass pending |
 | G9 | Desktop smoke reports on three platforms |
-| G10 | In progress. The owner approved one full Sonnet 5.5 run on b59a32e3c. The pilot passed. See the [execution log](release-exec.md). |
+| G10 | Stopped at the owner’s request after 31 scored jobs. Eight matched design pairs cost $7.67 for Kelvin and $5.40 for KiCad with its skill. [Transcript review](agent-efficiency-2026-12-13.md). No public conclusion. |
 | G11 | Owner checklist and first-run study |
 | G12 | Open. The Windows probe counted 4 default tools and 679 with `--full-tools`. The release notes now match. The README and site distinguish both modes. Corrections to the 30 November figures use the saved scoreboard. The quiet run and package sizes are pending. |
 | G13 | 13 Dec, draft 1f7c900ec covers 23 of 23 limits. Review again after the final fixes. |

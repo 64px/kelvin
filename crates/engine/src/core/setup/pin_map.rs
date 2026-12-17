@@ -32,12 +32,13 @@ pub const PIN_MAP_SET: CommandDef = CommandDef {
     name: "pin_map.set",
     effects: &[],
     title: "Set the pin conflicts map",
-    description: "Sets the ERC pin conflicts map of the project, as the Pin Conflicts Map page of Schematic Setup does. \
-                  pin_map is 12 rows of 12 levels (0 no error, 1 warning, 2 error, 3 unconnected), indexed by pin type \
-                  in the order input, output, bidirectional, tri-state, passive, free, unspecified, power input, power \
-                  output, open collector, open emitter, no connection. The page sets a cell and its mirror together. \
-                  The setup query with page pin_map returns the map.",
-    args: &[ArgDef::new("pin_map", ArgKind::Json, "12 rows of 12 levels, 0 to 3.").required()],
+    description: "Sets the ERC pin conflicts map of the project, as the Pin Conflicts Map page of Schematic Setup \
+                  does. pin_map is 12 rows of 12 levels (0 no error, 1 warning, 2 error, 3 unconnected), indexed \
+                  by pin type in the order input, output, bidirectional, tri-state, passive, free, unspecified, \
+                  power input, power output, open collector, open emitter, no connection. The page sets a cell and \
+                  its mirror together; this command does not, so set both. The setup query with page pin_map \
+                  returns the map.",
+    args: &[ArgDef::new("pin_map", ArgKind::Json, "The whole matrix: an array of 12 rows, each an array of 12 integers 0 to 3, such as the row [0,0,0,0,0,0,1,0,0,0,0,2]. Read it from the setup query, edit cells and mirrors, and send all of it.").required()],
     kicad_actions: &[],
     run: pin_map_set,
 };

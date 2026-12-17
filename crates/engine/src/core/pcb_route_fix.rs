@@ -20,6 +20,7 @@ pub(super) enum FailureKind {
     BlockedChannel,
     ViaTooLarge,
     PlaneSplit,
+    StarvedThermal,
     NoPlaneSite,
     ZoneKeepsPadOut,
     LengthUnsatisfiable,
@@ -29,10 +30,12 @@ pub(super) enum FailureKind {
     Unknown,
 }
 
-fn kind_of(reason: &str, neck: &Value) -> FailureKind {
+pub(super) fn kind_of(reason: &str, neck: &Value) -> FailureKind {
     use FailureKind::*;
     if reason.contains("PlaneSplit:") {
         PlaneSplit
+    } else if reason.strip_prefix("the route would break a design rule: ").is_some_and(|detail| detail.starts_with(DrcCode::StarvedThermal.title())) {
+        StarvedThermal
     } else if reason.starts_with("NoPlaneSite:") {
         NoPlaneSite
     } else if reason.starts_with("ZoneKeepsPadOut:") {
@@ -179,7 +182,13 @@ pub(super) fn fix_for(d: &mut FailureDiagnostic, board: &Board, plan: &Plan, ind
                 _ => {}
             }
         }
+        StarvedThermal => d.suggest(format!("Leave room for thermal spokes when routing {net}. Try the opposite layer, then refill and check the pour.")),
         PlaneSplit => {
+            if let Some(cut) = reason.strip_prefix("PlaneSplit: the route would cut a zone of ").and_then(|cut| cut.split_once(" off from its net")).map(|(net, _)| net) {
+                d.identify(format!("{cut} pour"));
+                d.suggest(format!("Route {net} around the {cut} pour or change layers. Refill and check connectivity."));
+                return;
+            }
             let layers = &plan.layers_for[index];
             if let Some(other) = layers.middle.iter().copied().find(|&layer| layers.vias && !layers.source.contains(&layer) && plan.map.reference(layer, connection.from) > 0) {
                 d.suggest(format!("Route {net} on {} with a via near {}.", board.layer_name(other), pad()));

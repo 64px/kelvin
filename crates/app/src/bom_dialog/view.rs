@@ -65,7 +65,9 @@ fn list(s: &State, d: &BomDialog, c: &Colors) -> El {
 
 fn details(d: &BomDialog, c: &Colors) -> El {
     let disabled = d.selected.is_none();
+    let unnamed = !disabled && d.name.text.trim().is_empty();
     let name = TextInput::new(&d.name).width(None).label("Name").text_style(ty::LABEL).height(space::ROW_H)
+        .invalid(unnamed)
         .disabled(disabled)
         .on_edit(|s: &mut State| &mut s.bom_dialog.as_mut().expect("open").name)
         .on_change(|s: &mut State, _| s.bom_dialog_name_edited())
@@ -85,6 +87,7 @@ fn details(d: &BomDialog, c: &Colors) -> El {
     let label = |name: &'static str| text(name).font(ty::LABEL_STRONG).color(c.ink);
     col().grow(1.0).min_w(0.0).padding(crate::theme::step::S4).gap(crate::theme::step::S1H)
         .child(label("Name")).child(name)
+        .children(unnamed.then(|| text("Enter a name. Until then the generator keeps its previous one.").role("alert").font(ty::LABEL).color(c.error).wrap()))
         .child(label("Command line")).child(command)
         .child(text("%I is the input XML file. %O is the output path without its extension.").font(ty::LABEL).color(c.ink_muted).wrap())
         .child(label("Messages")).child(messages)
@@ -131,7 +134,9 @@ fn asking(d: &BomDialog, c: &Colors) -> Option<El> {
 
 fn adding(d: &BomDialog, c: &Colors) -> Option<El> {
     let adding = d.adding.as_ref()?;
-    let input = TextInput::new(&adding.name).width(Some(260.0)).label("Generator nickname").text_style(ty::LABEL).height(28.0).on_edit(|s: &mut State| &mut s.bom_dialog.as_mut().expect("open").adding.as_mut().expect("adding").name).build(&d.kit).key("bom-add-name");
+    let empty = adding.name.text.trim().is_empty();
+    let problem = if empty { Some("Enter a nickname.".to_owned()) } else { d.error.clone().filter(|error| !error.is_empty()) };
+    let input = TextInput::new(&adding.name).width(Some(260.0)).label("Generator nickname").text_style(ty::LABEL).height(28.0).invalid(problem.is_some()).on_edit(|s: &mut State| &mut s.bom_dialog.as_mut().expect("open").adding.as_mut().expect("adding").name).build(&d.kit).key("bom-add-name");
     Some(
         row()
             .h(48.0)
@@ -141,10 +146,11 @@ fn adding(d: &BomDialog, c: &Colors) -> Option<El> {
             .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
             .child(text("Generator nickname:").font(ty::LABEL).color(c.ink))
             .child(row().fill(c.well).radius(radius::ROW).border(0.5, c.edge).child(input))
+            .children(problem.map(|message| text(message.clone()).key("bom-add-problem").role("alert").font(ty::LABEL).color(c.error).truncate().help_when_truncated(message).min_w(0.0).shrink()))
             .child(cut(text(shown(std::path::Path::new(&adding.path))).font(ty::MICRO).color(c.ink_muted), &adding.path, Cut::Middle).min_w(0.0).shrink())
             .child(spacer())
             .child(Button::new("Cancel").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| s.bom_dialog_cancel_add()).build(&d.kit).key("bom-add-cancel"))
-            .child(Button::new("Add generator").variant(ButtonVariant::Submit).control_size(ControlSize::Regular).on_press(|s: &mut State| s.bom_dialog_add()).build(&d.kit).key("bom-add-ok")),
+            .child(Button::new("Add generator").variant(ButtonVariant::Submit).control_size(ControlSize::Regular).disabled(empty).on_press(|s: &mut State| s.bom_dialog_add()).build(&d.kit).key("bom-add-ok")),
     )
 }
 
@@ -171,17 +177,15 @@ pub fn view(s: &State, d: &BomDialog, window: [f32; 2]) -> El {
         close: Some(State::close_bom_dialog),
     };
     let ready = d.selected.and_then(|index| d.entries.get(index)).is_some_and(|entry| !entry.missing);
+    let shown_error = d.error.clone().filter(|error| !error.is_empty() && d.adding.is_none());
     let (summary, primary) = if ready {
         (
-            d.error.clone().filter(|error| !error.is_empty()),
+            shown_error.clone(),
             dialog_shell::Primary::Ready { key: "bom-generate".to_owned(), label: "Generate".to_owned(), press: State::bom_dialog_generate },
         )
     } else {
         let missing = d.selected.and_then(|index| d.entries.get(index)).is_some_and(|entry| entry.missing);
-        let reason = d
-            .error
-            .clone()
-            .filter(|error| !error.is_empty())
+        let reason = shown_error
             .unwrap_or_else(|| if missing { "The selected generator is missing.".to_owned() } else { "Select a generator first.".to_owned() });
         (None, dialog_shell::Primary::Blocked { key: "bom-generate".to_owned(), label: "Generate".to_owned(), reason })
     };

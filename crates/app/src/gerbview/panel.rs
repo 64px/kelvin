@@ -199,9 +199,34 @@ fn highlight_row(s: &State) -> Option<El> {
     })
 }
 
+fn source_row(s: &State) -> Option<El> {
+    let c = &s.theme.c;
+    let g = &s.gerbview;
+    let file = g.file_at(g.active)?;
+    let name = std::path::Path::new(&file.name).file_name().map_or_else(|| file.name.clone(), |n| n.to_string_lossy().into_owned());
+    Some(
+        row().key("gerber-source")
+            .h(space::ROW_H)
+            .px(8.0)
+            .gap(8.0)
+            .items_center()
+            .help(file.name.clone())
+            .child(text("Source").font(ty::LABEL).color(c.ink_muted))
+            .child(el().grow(1.0).min_w(0.0).child(Cut::Middle.text(name).font(ty::LABEL).color(c.ink))),
+    )
+}
+
+fn dcode_row(s: &State) -> El {
+    let open = s.gerbview.dcodes_open;
+    value_row(s, "gerber-dcode-list", "D codes", if open { "Listed" } else { "Hidden" }, open, "List the D codes of the active layer.", Action::GerbShowDCodes)
+}
+
 fn options(s: &State) -> Vec<El> {
     let has_clear = s.gerbview.files.iter().any(|f| f.image.items.iter().any(|i| i.clear));
-    has_clear.then(|| toggle_row(s, "gerber-ghost", "Ghost Negative Objects", s.gerbview.ghost, Action::GerbNegative)).into_iter().chain(page_rows(s)).collect()
+    std::iter::once(toggle_row(s, "gerber-dcode-labels", "D code labels", s.gerbview.show_dcodes, Action::GerbDcodeDisplay))
+        .chain(has_clear.then(|| toggle_row(s, "gerber-ghost", "Ghost Negative Objects", s.gerbview.ghost, Action::GerbNegative)))
+        .chain(page_rows(s))
+        .collect()
 }
 
 pub fn view(s: &State, room: f32) -> El {
@@ -228,8 +253,10 @@ pub fn view(s: &State, room: f32) -> El {
     let count = rows.len();
     let switch = g.has_sides().then(|| sides(s));
     let options_open = g.options_open;
-    let footer: Vec<El> = highlight_row(s)
+    let footer: Vec<El> = source_row(s)
         .into_iter()
+        .chain(highlight_row(s))
+        .chain(std::iter::once(dcode_row(s)))
         .chain(std::iter::once(disclosure(s, "gerber-options", "Display Options", None, options_open, |s| s.gerbview.options_open = !s.gerbview.options_open)))
         .chain(if options_open { options(s) } else { Vec::new() })
         .collect();

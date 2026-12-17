@@ -88,6 +88,7 @@ gatekeeper --type execute "$work/mnt/Kelvin.app" && ditto "$work/mnt/Kelvin.app"
 hdiutil detach -quiet "$work/mnt"
 [ "$accepted" = 0 ]
 xcrun stapler validate "$work/copied/Kelvin.app"
+codesign --verify --deep --strict "$work/copied/Kelvin.app"
 rm -rf "$work/copied"
 mv "$dmg" "$final"
 du -sm "$app"

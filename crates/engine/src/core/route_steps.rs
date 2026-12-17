@@ -316,14 +316,14 @@ pub static ROUTE_STEPS: &[StepDef] = &[
                       then the fixed part is one transaction. Sizes given here act as the custom track and via size.",
         args: &[
             AT,
-            ArgDef::new("net", ArgKind::Text, "A net name: only an item of this net starts the route."),
+            ArgDef::new("net", ArgKind::Text, "A net name such as GND: only an item of this net starts the route. Omit to accept an item of any net at `at`; the route takes its net."),
             ArgDef::new("layer", ArgKind::Text, "The active copper layer, such as F.Cu.").default("\"F.Cu\""),
-            ArgDef::new("mode", ArgKind::Text, "The router mode.").default("\"walkaround\"").values(&["walkaround", "shove", "mark_obstacles"]),
+            ArgDef::new("mode", ArgKind::Text, "How obstacles are handled: walkaround goes around them, shove may move other tracks and vias, mark_obstacles keeps the path and marks collisions.").default("\"walkaround\"").values(&["walkaround", "shove", "mark_obstacles"]),
             ArgDef::new("via", ArgKind::Bool, "Start with a through via, as the via key pressed before the click does.").default("false"),
             ArgDef::new("diff_pair", ArgKind::Bool, "Route the differential pair of the item at `at`, as Route Differential Pair does: the head is two tracks.").default("false"),
-            ArgDef::new("width", ArgKind::Integer, "A custom track width in nanometres."),
-            ArgDef::new("via_diameter", ArgKind::Integer, "A custom via diameter in nanometres."),
-            ArgDef::new("via_drill", ArgKind::Integer, "A custom via drill in nanometres."),
+            ArgDef::new("width", ArgKind::Integer, "A custom track width in nanometres, positive. Giving any size switches to custom sizes. Omit all three to keep the current size choice; an omitted one keeps its stored custom value."),
+            ArgDef::new("via_diameter", ArgKind::Integer, "A custom via diameter in nanometres, positive. Giving any size switches to custom sizes. Omit all three to keep the current size choice; an omitted one keeps its stored custom value."),
+            ArgDef::new("via_drill", ArgKind::Integer, "A custom via drill in nanometres, positive. Giving any size switches to custom sizes. Omit all three to keep the current size choice; an omitted one keeps its stored custom value."),
         ],
         kicad_actions: &[
             "pcbnew.InteractiveRouter.SingleTrack",
@@ -503,8 +503,8 @@ pub static ROUTE_STEPS: &[StepDef] = &[
                       layer of the route layer pair. When the head cannot change layer where it is, it ends in a through \
                       via to that layer. Without a route in progress, it sets the layer of the next route.",
         args: &[
-            ArgDef::new("layer", ArgKind::Text, "The copper layer, such as B.Cu."),
-            ArgDef::new("direction", ArgKind::Text, "Without a layer: the layer to go to.").default("\"toggle\"").values(&["next", "prev", "toggle"]),
+            ArgDef::new("layer", ArgKind::Text, "The enabled copper layer to go to, such as B.Cu. Omit to move by `direction`."),
+            ArgDef::new("direction", ArgKind::Text, "Used when layer is omitted: next or prev copper layer, or toggle to the other layer of the route layer pair.").default("\"toggle\"").values(&["next", "prev", "toggle"]),
         ],
         kicad_actions: &["pcbnew.Control.layerTop", "pcbnew.Control.layerBottom", "pcbnew.Control.layerNext", "pcbnew.Control.layerPrev", "pcbnew.Control.layerToggle"],
         run: |tool, board, args| {
@@ -525,8 +525,8 @@ pub static ROUTE_STEPS: &[StepDef] = &[
         description: "Ends the head in a via, or removes the via that ends it. Without a layer, a through via goes to \
                       the layer of the nearest unrouted item of the net, else to the other layer of the pair.",
         args: &[
-            ArgDef::new("type", ArgKind::Text, "The via type.").default("\"through\"").values(&["through", "blind", "micro"]),
-            ArgDef::new("layer", ArgKind::Text, "The layer the via goes to."),
+            ArgDef::new("type", ArgKind::Text, "The via type; ignored without a route in progress or when a via already ends the head (it is removed).").default("\"through\"").values(&["through", "blind", "micro"]),
+            ArgDef::new("layer", ArgKind::Text, "The copper layer the via goes to, such as B.Cu. Omit for the automatic choice: a through via goes to the layer of the nearest unrouted item of the net, else the other layer of the pair; blind and micro vias go to the other layer of the pair. Without a route, the next route just starts with a via."),
         ],
         kicad_actions: &[
             "pcbnew.InteractiveRouter.PlaceVia",
@@ -541,19 +541,19 @@ pub static ROUTE_STEPS: &[StepDef] = &[
     StepDef {
         name: "route.set_settings",
         title: "Router settings",
-        description: "Sets the options of the Interactive Router Settings dialog: the mode and the switches of the router.                       An option that is not given keeps its value. A route in progress takes them at once; they stay for the next routes.",
+        description: "Sets the interactive router mode and switches. An option that is not given keeps its value. A route in progress takes them at once; they stay for the next routes. Example: {\"mode\":\"shove\",\"shove_vias\":true}.",
         args: &[
-            ArgDef::new("mode", ArgKind::Text, "The router mode.").values(&["walkaround", "shove", "mark_obstacles"]),
-            ArgDef::new("shove_vias", ArgKind::Bool, "Shove vias (shove mode)."),
-            ArgDef::new("jump_over_obstacles", ArgKind::Bool, "Jump over movable obstacles (shove mode)."),
-            ArgDef::new("remove_loops", ArgKind::Bool, "Remove redundant tracks."),
-            ArgDef::new("smart_pads", ArgKind::Bool, "Optimize pad connections."),
-            ArgDef::new("smooth_dragged_segments", ArgKind::Bool, "Smooth dragged segments."),
-            ArgDef::new("optimize_entire_dragged_track", ArgKind::Bool, "Optimize the entire track being dragged."),
-            ArgDef::new("auto_posture", ArgKind::Bool, "Pick the posture of the next corner from the mouse."),
-            ArgDef::new("fix_all_segments", ArgKind::Bool, "Fix all segments when a route is fixed."),
-            ArgDef::new("allow_drc_violations", ArgKind::Bool, "Allow DRC violations (mark obstacles mode)."),
-            ArgDef::new("free_angle_mode", ArgKind::Bool, "Free angle mode (mark obstacles mode)."),
+            ArgDef::new("mode", ArgKind::Text, "The router mode. Omit to keep the present mode.").values(&["walkaround", "shove", "mark_obstacles"]),
+            ArgDef::new("shove_vias", ArgKind::Bool, "Shove vias (shove mode). Omit to keep the present value."),
+            ArgDef::new("jump_over_obstacles", ArgKind::Bool, "Jump over movable obstacles (shove mode). Omit to keep the present value."),
+            ArgDef::new("remove_loops", ArgKind::Bool, "Remove redundant tracks. Omit to keep the present value."),
+            ArgDef::new("smart_pads", ArgKind::Bool, "Optimize pad connections. Omit to keep the present value."),
+            ArgDef::new("smooth_dragged_segments", ArgKind::Bool, "Smooth dragged segments. Omit to keep the present value."),
+            ArgDef::new("optimize_entire_dragged_track", ArgKind::Bool, "Optimize the entire track being dragged. Omit to keep the present value."),
+            ArgDef::new("auto_posture", ArgKind::Bool, "Pick the posture of the next corner from the mouse. Omit to keep the present value."),
+            ArgDef::new("fix_all_segments", ArgKind::Bool, "Fix all segments when a route is fixed. Omit to keep the present value."),
+            ArgDef::new("allow_drc_violations", ArgKind::Bool, "Allow DRC violations (mark obstacles mode). Omit to keep the present value."),
+            ArgDef::new("free_angle_mode", ArgKind::Bool, "Free angle mode (mark obstacles mode). Omit to keep the present value."),
         ],
         kicad_actions: &["pcbnew.InteractiveRouter.SettingsDialog"],
         run: |tool, _, args| {
@@ -599,18 +599,18 @@ pub static ROUTE_STEPS: &[StepDef] = &[
         description: "Chooses the track and via sizes, as the size menu of the routing tool does: `custom` with the \
                       given sizes, `auto` for the width of the starting track, `auto_toggle` for the width of the starting track switched on or off as the Automatically select track width action does, `net_class` for the net class values, or \
                       `list` with an index into the project's track width and via size lists. A route in progress takes \
-                      them at once; the choice stays for the next routes.",
+                      them at once; the choice stays for the next routes. Example: {\"choice\":\"custom\",\"width\":250000,\"via_diameter\":600000,\"via_drill\":300000}.",
         args: &[
-            ArgDef::new("choice", ArgKind::Text, "The kind of size choice.").required().values(&["custom", "auto", "auto_toggle", "net_class", "list", "track_width_next", "track_width_prev", "via_size_next", "via_size_prev", "diff_pair_custom", "diff_pair_net_class", "diff_pair_list"]),
-            ArgDef::new("diff_pair_width", ArgKind::Integer, "With diff_pair_custom: the track width of each track of the pair in nanometres."),
-            ArgDef::new("diff_pair_gap", ArgKind::Integer, "With diff_pair_custom: the gap between the tracks of the pair in nanometres, more than 0."),
-            ArgDef::new("diff_pair_via_gap", ArgKind::Integer, "With diff_pair_custom: the gap of the pair at a via in nanometres; without it, the gap of the tracks."),
-            ArgDef::new("diff_pair_index", ArgKind::Integer, "With diff_pair_list: the index in the differential pair dimension list; 0 is the net class."),
-            ArgDef::new("width", ArgKind::Integer, "With custom: the track width in nanometres."),
-            ArgDef::new("via_diameter", ArgKind::Integer, "With custom: the via diameter in nanometres."),
-            ArgDef::new("via_drill", ArgKind::Integer, "With custom: the via drill in nanometres."),
-            ArgDef::new("track_width_index", ArgKind::Integer, "With list: the index in the track width list; 0 is the net class."),
-            ArgDef::new("via_size_index", ArgKind::Integer, "With list: the index in the via size list; 0 is the net class."),
+            ArgDef::new("choice", ArgKind::Text, "custom uses width, via_diameter and via_drill; diff_pair_custom the diff_pair_ sizes; list and diff_pair_list an index; net_class, diff_pair_net_class, auto and auto_toggle as named; the _next and _prev choices step through the project lists.").required().values(&["custom", "auto", "auto_toggle", "net_class", "list", "track_width_next", "track_width_prev", "via_size_next", "via_size_prev", "diff_pair_custom", "diff_pair_net_class", "diff_pair_list"]),
+            ArgDef::new("diff_pair_width", ArgKind::Integer, "With diff_pair_custom: width of each track of the pair in nanometres, positive. Omit to keep the stored value (initially 125000)."),
+            ArgDef::new("diff_pair_gap", ArgKind::Integer, "With diff_pair_custom: gap between the tracks in nanometres, positive. Omit to keep the stored value (initially 180000)."),
+            ArgDef::new("diff_pair_via_gap", ArgKind::Integer, "With diff_pair_custom: gap of the pair at a via in nanometres, positive. Omit to use the track gap."),
+            ArgDef::new("diff_pair_index", ArgKind::Integer, "With diff_pair_list: index in the differential pair dimension list; 0 is the net class. Omit for 0."),
+            ArgDef::new("width", ArgKind::Integer, "With custom: track width in nanometres, at least 10000. Omit to keep the stored custom value (initially 200000)."),
+            ArgDef::new("via_diameter", ArgKind::Integer, "With custom: via diameter in nanometres, at least 10000 and above the drill. Omit to keep the stored custom value (initially 500000)."),
+            ArgDef::new("via_drill", ArgKind::Integer, "With custom: via drill in nanometres, at least 10000 and below the diameter. Omit to keep the stored custom value (initially 300000)."),
+            ArgDef::new("track_width_index", ArgKind::Integer, "With list: index in the track width list; 0 is the net class. Omit to keep the present track width choice."),
+            ArgDef::new("via_size_index", ArgKind::Integer, "With list: index in the via size list; 0 is the net class. Omit to keep the present via size choice."),
         ],
         kicad_actions: &["pcbnew.InteractiveRouter.CustomTrackViaSize", "pcbnew.EditorControl.trackViaSizeChanged", "pcbnew.InteractiveRouter.DiffPairDialog", "pcbnew.EditorControl.autoTrackWidth"],
         run: set_sizes,

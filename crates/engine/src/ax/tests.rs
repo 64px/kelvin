@@ -1,13 +1,17 @@
 use std::path::PathBuf;
-
 use super::*;
 
 mod agent;
+mod identities;
+mod coverage;
 mod library;
 mod paging;
 mod saved;
 mod narrow;
 mod scoped;
+mod wires;
+mod holes;
+mod shapes;
 
 fn copied(project: &str, stem: &str) -> PathBuf {
     copied_from(&format!("demos/{project}"), stem, project)
@@ -64,10 +68,13 @@ fn copied_from(folder: &str, stem: &str, name: &str) -> PathBuf {
 #[test]
 fn a_check_without_library_tables_says_that_the_library_checks_were_skipped() {
     let dir = scratch("no-lib-tables");
-    assert_eq!(super::check::library_line_at(None, Some(&dir), true), "skipped (no library table)");
+    for name in ["sym-lib-table", "fp-lib-table"] {
+        std::fs::write(dir.join(name), format!("({} (version 7))", name.replace('-', "_"))).unwrap();
+    }
+    assert_eq!(super::check::library_line_at(Some(&dir), None, false), "skipped (no library table)");
     let with_table = scratch("one-lib-table");
     std::fs::write(with_table.join("sym-lib-table"), "(sym_lib_table\n\t(version 7)\n\t(lib (name \"Mine\") (type \"KiCad\") (uri \"libs\") (options \"\") (descr \"Mine d\"))\n)\n").unwrap();
-    assert_eq!(super::check::library_line_at(None, Some(&with_table), true), "ran against 1 symbol and 0 footprint libraries");
+    assert_eq!(super::check::library_line_at(Some(&dir), Some(&with_table), true), "ran against 1 symbol and 0 footprint libraries");
     let file = dir.join("b.kicad_pcb");
     std::fs::write(&file, crate::pcb::write_board(&crate::pcb::board::Board::default())).unwrap();
     let engine = Engine::open(&file).unwrap();
@@ -717,9 +724,9 @@ fn every_argument_measured_in_schematic_units_takes_nanometres() {
     let engine = Engine::open(&whole_project("pic_programmer")).unwrap();
     let ax = engine.ax();
     let mut seen = Vec::new();
-    let defs = COMMANDS.iter().map(|def| (def.name, def.description, def.args, true)).chain(QUERIES.iter().map(|def| (def.name, def.description, def.args, false)));
-    for (name, about, args, command) in defs {
-        for arg in args.iter().filter(|arg| units::measure(about, arg, edit::schematic_side(name)) == units::Measure::Sch) {
+    let defs = COMMANDS.iter().map(|def| (def.name, def.args, true)).chain(QUERIES.iter().map(|def| (def.name, def.args, false)));
+    for (name, args, command) in defs {
+        for arg in args.iter().filter(|arg| units::measure(name, arg) == units::Measure::Sch) {
             let resolved = |given: serde_json::Value| {
                 let given = serde_json::json!({ arg.name: given });
                 match command {
@@ -735,7 +742,7 @@ fn every_argument_measured_in_schematic_units_takes_nanometres() {
             seen.push(format!("{name}.{}", arg.name));
         }
     }
-    for known in ["schematic_formatting.set.default_text_size", "schematic_formatting.set.connection_grid_size", "schematic.connection_at.at", "schematic.connection_at.slop"] {
+    for known in ["schematic_formatting.set.default_text_size", "schematic_formatting.set.connection_grid_size", "schematic.connection_at.at", "schematic.connection_at.slop", "table.edit.border_width", "table.edit.separators_width"] {
         assert!(seen.iter().any(|name| name == known), "{known} is measured in schematic units: {seen:?}");
     }
     for (command, arg, fields) in edit::NESTED_SCHEMATIC_LENGTHS {
@@ -773,9 +780,9 @@ fn every_argument_stored_in_millimetres_takes_nanometres() {
     let engine = Engine::open(&whole_project("pic_programmer")).unwrap();
     let ax = engine.ax();
     let mut seen = Vec::new();
-    let defs = COMMANDS.iter().map(|def| (def.name, def.description, def.args, true)).chain(QUERIES.iter().map(|def| (def.name, def.description, def.args, false)));
-    for (name, about, args, command) in defs {
-        for arg in args.iter().filter(|arg| units::measure(about, arg, edit::schematic_side(name)) == units::Measure::Mm) {
+    let defs = COMMANDS.iter().map(|def| (def.name, def.args, true)).chain(QUERIES.iter().map(|def| (def.name, def.args, false)));
+    for (name, args, command) in defs {
+        for arg in args.iter().filter(|arg| units::measure(name, arg) == units::Measure::Mm) {
             let resolved = |given: serde_json::Value| {
                 let given = serde_json::json!({ arg.name: given });
                 match command {
@@ -933,63 +940,4 @@ fn shape_cache_release_cases() {
             panic!("case {label}: {}", payload.downcast_ref::<String>().map_or_else(|| payload.downcast_ref::<&str>().map_or("panic".to_owned(), |m| (*m).to_owned()), Clone::clone));
         }
     }
-}
-
-#[test]
-fn find_lists_the_edge_cuts_shapes_of_a_board_with_their_corners() {
-    use crate::pcb::item::Drawing;
-    use crate::pcb::layer::{EDGE_CUTS, F_SILKS};
-    use crate::pcb::shape::ShapeType;
-    let engine = Engine::open(&copied("pic_programmer", "pic_programmer")).unwrap();
-    let (expected, silk_count, edge_count) = {
-        let board = &engine.design().board.as_ref().unwrap().1;
-        let expected: Vec<Vec<f64>> = board
-            .drawings
-            .iter()
-            .filter_map(|drawing| match drawing {
-                Drawing::Shape(shape) if shape.layer == EDGE_CUTS && shape.base.shape == ShapeType::Segment => Some(vec![
-                    mm(shape.base.start.x.into()),
-                    mm(shape.base.start.y.into()),
-                    mm(shape.base.end.x.into()),
-                    mm(shape.base.end.y.into()),
-                ]),
-                _ => None,
-            })
-            .collect();
-        let silk_count = board.drawings.iter().filter(|drawing| matches!(drawing, Drawing::Shape(shape) if shape.layer == F_SILKS)).count();
-        let edge_count = board.drawings.iter().filter(|drawing| matches!(drawing, Drawing::Shape(shape) if shape.layer == EDGE_CUTS)).count();
-        (expected, silk_count, edge_count)
-    };
-    assert_eq!(edge_count, 5, "pic_programmer outline is five Edge.Cuts lines");
-    assert_eq!(expected.len(), edge_count);
-    fn text<'a>(row: &'a Row, field: &str) -> Option<&'a str> {
-        row.0.iter().find(|(name, _)| *name == field).and_then(|(_, cell)| match cell {
-            Cell::Text(text) => Some(text.as_str()),
-            _ => None,
-        })
-    }
-    let found = engine
-        .ax()
-        .find(&Query { kind: Some(Kind::Shape), layer: Some("Edge.Cuts".into()), fields: vec!["layer".into(), "shape".into(), "points".into()], ..Query::default() })
-        .unwrap();
-    assert_eq!(found.kind, Kind::Shape);
-    assert_eq!(found.matches, edge_count, "the Edge.Cuts shapes are listed");
-    for row in &found.rows {
-        assert_eq!(text(row, "layer"), Some("Edge.Cuts"), "the layer filter keeps only Edge.Cuts");
-    }
-    let mut shown: Vec<Vec<f64>> = found
-        .rows
-        .iter()
-        .filter(|row| text(row, "shape") == Some("line"))
-        .filter_map(|row| row.0.iter().find(|(name, _)| *name == "points").and_then(|(_, cell)| match cell {
-            Cell::Numbers(numbers) => Some(numbers.clone()),
-            _ => None,
-        }))
-        .collect();
-    let mut wanted = expected;
-    shown.sort_by(|a, b| a.partial_cmp(b).unwrap());
-    wanted.sort_by(|a, b| a.partial_cmp(b).unwrap());
-    assert_eq!(shown, wanted, "line corners match the board file corners, rounded to mm rows");
-    let silk = engine.ax().find(&Query { kind: Some(Kind::Shape), layer: Some("F.SilkS".into()), ..Query::default() }).unwrap();
-    assert_eq!(silk.matches, silk_count, "the layer filter counts the silk shapes of the board file");
 }

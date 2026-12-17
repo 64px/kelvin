@@ -35,12 +35,12 @@ use super::{CommandError, Engine, design_block, footprint_edit, pcb_clipboard, s
 const PAGE: ArgDef = ArgDef::new(
     "page",
     ArgKind::Text,
-    "The page number of the current sheet when several sheets use the document's file; left out, the first such sheet.",
+    "Current sheet instance when several sheets show the document: its page number, or its sheet path (/uuid/uuid). Omitted: the first such sheet.",
 );
 const AUTO_ANNOTATE: ArgDef = ArgDef::new(
     "auto_annotate",
     ArgKind::Bool,
-    "The automatic annotation setting: a plain paste makes references unique when it is set and removes them when not.",
+    "Schematic only, read when no paste mode is given (always for item.duplicate): true annotates the new symbols so references stay unique, false leaves them unannotated.",
 )
 .default("true");
 
@@ -56,7 +56,7 @@ pub(super) const CLIPBOARD_COPY: QueryDef = QueryDef {
     args: &[
         ArgDef::new("ids", ArgKind::Ids, "The items, all on one document.").required(),
         PAGE,
-        ArgDef::new("reference", ArgKind::Point, "Board only: the reference point of the selection, in nanometres."),
+        ArgDef::new("reference", ArgKind::Point, "Board or footprint items only: point [x, y] in nanometres that the copy moves to the origin; ignored for schematic items. Omitted: coordinates unchanged."),
     ],
     run: clipboard_copy,
 };
@@ -77,13 +77,13 @@ pub(super) const CLIPBOARD_PASTE: CommandDef = CommandDef {
         ArgDef::new("document", ArgKind::Text, "The schematic document, as summary names it; leave it out when the design has one."),
         ArgDef::new("text", ArgKind::Text, "The clipboard text.").required(),
         PAGE,
-        ArgDef::new("mode", ArgKind::Text, "The choice of the Paste Special dialog; left out, a plain paste.").values(&["unique", "keep", "remove"]),
+        ArgDef::new("mode", ArgKind::Text, "Reference handling of pasted symbols: unique renumbers them, keep keeps their references, remove leaves them unannotated (a schematic always annotates power symbols). Omitted: a schematic follows auto_annotate (unique if true, else remove); a board keeps references. A footprint paste ignores it.").values(&["unique", "keep", "remove"]),
         AUTO_ANNOTATE,
-        ArgDef::new("at", ArgKind::Point, "Where the anchor lands, in nanometres; left out, the items keep their coordinates."),
+        ArgDef::new("at", ArgKind::Point, "Point [x, y] in nanometres where the anchor lands (top-left connectable item, else top-left item); a multiple of 100 on a schematic. Omitted: the items keep their coordinates."),
         ArgDef::new("clear_nets", ArgKind::Bool, "Board only: the Paste Special option; the pasted items have no net.").default("false"),
         ArgDef::new("layer", ArgKind::Text, "Board only: the layer of the text item that text without items becomes.").default("\"F.Cu\""),
-        ArgDef::new("ids", ArgKind::Ids, "Board only: the selected cells of one table. When the clipboard holds a table, its cells go into the block of the selected cells as KiCad's Paste Cells does, and the table grows when the block lacks room."),
-        ArgDef::new("image", ArgKind::Text, "Board only: the bitmap on the clipboard, as the bytes of a PNG file in base64. When the text does not read as items, the bitmap becomes a reference image on F.Cu centred on `at` (or on the origin) and the text is not used; a bitmap that is not a PNG places nothing."),
+        ArgDef::new("ids", ArgKind::Ids, "Board only: uuids of selected cells of one table; a pasted table's cells then fill that block, growing the table when it lacks room. Omitted: a clipboard table is pasted as a new table."),
+        ArgDef::new("image", ArgKind::Text, "Board only: the bitmap on the clipboard, as the bytes of a PNG file in base64. When the text does not read as items, the bitmap becomes a reference image on F.Cu centred on `at` (or on the origin) and the text is not used; a bitmap that is not a PNG places nothing. Omitted: no bitmap."),
     ],
     kicad_actions: &["common.Interactive.paste", "common.Interactive.pasteSpecial"],
     run: clipboard_paste,
@@ -101,7 +101,7 @@ pub(super) const ITEM_DUPLICATE: CommandDef = CommandDef {
         ArgDef::new("ids", ArgKind::Ids, "The items, all on one schematic document.").required(),
         PAGE,
         AUTO_ANNOTATE,
-        ArgDef::new("at", ArgKind::Point, "The pointer position, where the anchor lands, in nanometres."),
+        ArgDef::new("at", ArgKind::Point, "Point [x, y] in nanometres, a multiple of 100: the connection point of the items nearest to it becomes the anchor and lands there. Omitted: the copy lies on top of the originals."),
     ],
     kicad_actions: &["common.Interactive.duplicate"],
     run: item_duplicate,

@@ -9,7 +9,7 @@ use super::CommandError;
 use super::args::Args;
 use super::job::{Job, Stop};
 use super::pcb_route::RouterInputs;
-use super::pcb_route_auto::{Plan, Routed, planes};
+use super::pcb_route_auto::{Connection, Plan, Routed, planes};
 use super::pcb_route_intent::DesignIntent;
 use super::pcb_route_limits::CopperIds;
 use super::pcb_route_protect::Protect;
@@ -25,8 +25,18 @@ use crate::pcb::track::{BoardTrack, Track};
 use crate::router::pns_kicad_iface::BoardChange;
 
 #[derive(Clone)]
+struct RemoteAnchor {
+    net: i32,
+    pad: V2,
+    tip: V2,
+    bounds: Box2I,
+}
+
+#[derive(Clone)]
 pub(super) struct Scope {
     pub(super) region: Box2I,
+    reach: Vec<RemoteAnchor>,
+    deferred: usize,
     ripped: Vec<Kiid>,
     trims: Vec<BoardChange>,
     conflicts_only: bool,
@@ -112,8 +122,8 @@ impl Scope {
                 }
             }
         }
-        let halo = ((region.width() as f64).hypot(region.height() as f64) / 2.).round() as i32;
-        region.inflate_by(halo.max(3_000_000));
+        let halo = (((region.width() as f64).hypot(region.height() as f64) / 2.).round() as i32).max(3_000_000);
+        region.inflate_by(halo);
         let window = Instant::now();
         let findings = Window::new(board, inputs).check_edit(region, &PLACEMENT, job).map_err(CommandError::Refused)?;
         let conflicts: HashSet<_> = findings
@@ -127,16 +137,31 @@ impl Scope {
         let edges = connectivity.unconnected_edges();
         let mut damaged = BTreeSet::new();
         let mut detached = HashSet::new();
+        let mut reach = Vec::new();
+        let mut deferred = 0;
         let mut turns: Vec<(u32, V2, V2)> = Vec::new();
         for edge in edges {
             if !nets.contains(&edge.net) || (!touches(edge.source) && !touches(edge.target)) {
                 continue;
             }
             damaged.insert(edge.net);
-            for (item, other, pos) in [(edge.source, edge.target, edge.source_pos), (edge.target, edge.source, edge.target_pos)] {
-                if let ItemRef::Track(index) = item
-                    && let Some(tip) = connectivity.test_track_endpoint_dangling(board, item, true)
-                {
+            let ends = [
+                (edge.source, edge.target, edge.source_pos, edge.target_pos),
+                (edge.target, edge.source, edge.target_pos, edge.source_pos),
+            ];
+            for (item, other, pos, pad) in ends {
+                let ItemRef::Track(index) = item else { continue };
+                if !region.contains(pos) && touches(other) {
+                    if args.bool("retry") {
+                        let mut bounds = region;
+                        bounds.merge_point(pos).inflate_by(halo);
+                        reach.push(RemoteAnchor { net: edge.net, pad, tip: pos, bounds });
+                    } else {
+                        deferred += 1;
+                    }
+                    continue;
+                }
+                if let Some(tip) = connectivity.test_track_endpoint_dangling(board, item, true) {
                     if let (Item::Track(track), Item::Pad(pad)) = (board.item(item), board.item(other))
                         && track.mid.is_none() && board.item_layer_set(other).contains(track.layer)
                         && region.contains(tip) && region.contains(pad.pos)
@@ -335,6 +360,8 @@ impl Scope {
         }
         Ok(Some(Self {
             region,
+            reach,
+            deferred,
             conflicts_only,
             ripped,
             trims,
@@ -443,20 +470,37 @@ impl Scope {
         }
     }
 
+    fn includes(&self, edge: &Connection) -> bool {
+        self.nets.contains(&edge.net) && (
+            (self.region.contains(edge.from) && self.region.contains(edge.to)) ||
+            self.reach.iter().any(|end| end.net == edge.net &&
+                ((edge.from == end.pad && edge.to == end.tip) || (edge.from == end.tip && edge.to == end.pad)))
+        )
+    }
+
     pub(super) fn report(&self) -> Value {
         let r = self.region;
-        json!({"region":[r.left(),r.top(),r.right(),r.bottom()],"ripped":self.ripped.len(),"kept_in_region":self.kept,
-            "scope_ms":self.scope_ms,"window_ms":self.window_ms,"status":if self.nets.is_empty() {"nothing to repair"} else {"planned"}})
+        let mut report = json!({"region":[r.left(),r.top(),r.right(),r.bottom()],"ripped":self.ripped.len(),"kept_in_region":self.kept,
+            "scope_ms":self.scope_ms,"window_ms":self.window_ms,"status":if self.nets.is_empty() {"nothing to repair"} else {"planned"}});
+        if self.deferred > 0 {
+            report["outside"] = json!(self.deferred);
+            report["hint"] = json!("Use moved with retry:true to reconnect these pads to existing copper outside the local area.");
+        }
+        report
     }
 
     pub(super) fn finish(&self, original: &Board, result: &mut Routed, job: &Job) -> Result<(), CommandError> {
+        let mut filled_area = self.region;
+        let was_outside = |id| original.tracks.iter().find(|t| t.uuid() == id)
+            .is_some_and(|t| !self.region.contains_box(&track_bbox(original, t)));
         let outside = result.changes.iter().any(|change| match change {
-            BoardChange::Add { item, .. } | BoardChange::Modify(item) => !self.region.contains_box(&track_bbox(original, item)),
-            BoardChange::Remove(id) => original
-                .tracks
-                .iter()
-                .find(|item| item.uuid() == *id)
-                .is_some_and(|item| !self.region.contains_box(&track_bbox(original, item))),
+            BoardChange::Add { item, .. } => {
+                let bounds = track_bbox(original, item);
+                filled_area.merge(&bounds);
+                !self.region.contains_box(&bounds) && !self.reach.iter().any(|end| end.net == item.net() && end.bounds.contains_box(&bounds))
+            }
+            BoardChange::Modify(item) => was_outside(item.uuid()) || !self.region.contains_box(&track_bbox(original, item)),
+            BoardChange::Remove(id) => was_outside(*id),
             BoardChange::MoveFootprint { .. } => true,
         });
         if outside {
@@ -488,6 +532,10 @@ impl Scope {
         result.shoved |= !self.ripped.is_empty();
         result.changes.splice(..0, self.ripped.iter().copied().map(BoardChange::Remove).chain(self.trims.iter().cloned()));
         result.output["repair"] = self.report();
+        if filled_area != self.region {
+            result.repair = Some(filled_area);
+            result.output["repair"]["added_within_nm"] = json!([filled_area.left(),filled_area.top(),filled_area.right(),filled_area.bottom()]);
+        }
         result.output["repair"]["route_ms"] = json!(job.elapsed().as_secs_f64() * 1000. - self.scope_ms - self.window_ms);
         if !self.nets.is_empty() {
             result.output["repair"]["status"] = json!(if removal_only {
@@ -528,7 +576,11 @@ pub(super) fn prepare(
     } else {
         board
     };
-    let (base, prepared) = planes::prepare(source, inputs, job).map_err(CommandError::Refused)?;
+    let (base, prepared) = if scope.is_none() {
+        planes::prepare_plan(source, inputs, job, args.bool("retry"))
+    } else {
+        planes::prepare(source, inputs, job)
+    }.map_err(CommandError::Refused)?;
     let repair = scope.as_ref().filter(|scope| !scope.ripped.is_empty()).map(|scope| (scope, board));
     let mut plan = Plan::read_with_cuts(&base, file, args, repair, intent.as_deref())?;
     plan.prepared = prepared;
@@ -538,10 +590,9 @@ pub(super) fn prepare(
         plan.layers_for.retain(|_| {
             let edge = &plan.connections[index];
             index += 1;
-            scope.nets.contains(&edge.net) && scope.region.contains(edge.from) && scope.region.contains(edge.to)
+            scope.includes(edge)
         });
-        plan.connections
-            .retain(|edge| scope.nets.contains(&edge.net) && scope.region.contains(edge.from) && scope.region.contains(edge.to));
+        plan.connections.retain(|edge| scope.includes(edge));
         plan.skipped
             .retain(|skip| board.find_net_by_name(&skip.net).is_some_and(|net| scope.nets.contains(&net)));
         for edge in &mut plan.connections {
@@ -603,7 +654,7 @@ pub(super) fn apply_repair(commit: &mut super::commit::Commit, mut routed: Route
         let mut filled = board.clone();
         let rules = commit.design().rules_source();
         let progress = crate::progress_reporter::ProgressReporter::new(1);
-        let report = crate::pcb::zone_fill::fill_board_zones_subset_with_progress(&mut filled, &file, &zones, &progress, rules.text, &rules.name);
+        let report = crate::pcb::zone_fill::fill_board_zones_subset_with_progress(&mut filled, &file, commit.project_file().ok(), &zones, &progress, rules.text, &rules.name);
         if !report.refill_converged || !report.refused.is_empty() || progress.is_cancelled() {
             return Err(CommandError::Refused(
                 "Could not refill the repair area. The board was left unchanged.".into(),
@@ -614,7 +665,7 @@ pub(super) fn apply_repair(commit: &mut super::commit::Commit, mut routed: Route
     routed.output["repair"]["fill_ms"] = json!(start.elapsed().as_secs_f64() * 1000.);
     let start = Instant::now();
     let closed = if changed {
-        let inputs = RouterInputs::of(commit.design(), commit.project(), None, None);
+        let inputs = RouterInputs::of(commit.design(), commit.staged_project().as_deref(), None, None);
         super::pcb_route_verify::check_retained(&file, &inputs, before, commit.design().pcb())?
     } else {
         0

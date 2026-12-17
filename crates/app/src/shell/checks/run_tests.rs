@@ -22,6 +22,7 @@ fn find_next_marker_cases() {
     let cases: &[(&str, fn())] = &[
         ("find_next_marker_walks_the_erc_markers_in_position_order_and_wraps", || {
     let mut s = opened();
+    super::super::remove_power_flags(&mut s);
     s.run(Action::RunErc);
     finish(&mut s);
     assert_eq!(s.checks.shown, Checker::Electrical);
@@ -49,6 +50,7 @@ fn find_next_marker_cases() {
         ("a_fresh_find_next_marker_starts_on_the_current_sheet_as_kicad_does", || {
     use super::super::super::model::Place;
     let mut s = opened();
+    super::super::remove_power_flags(&mut s);
     s.run(Action::RunErc);
     finish(&mut s);
     let sheets = s.sheets.as_ref().unwrap();
@@ -66,6 +68,7 @@ fn find_next_marker_cases() {
 }),
         ("find_next_marker_goes_on_after_the_last_found_marker_and_not_after_the_selection", || {
     let mut s = opened();
+    super::super::remove_power_flags(&mut s);
     s.run(Action::RunErc);
     finish(&mut s);
     let sheets = s.sheets.as_ref().unwrap();

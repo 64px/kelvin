@@ -38,8 +38,8 @@ pub(super) const COPY_AS_TEXT: QueryDef = QueryDef {
                   symbol editor.",
     args: &[
         ArgDef::new("ids", ArgKind::Ids, "Schematic items, symbol pins, sheet pins or table cells, or draw items of the library symbol.").required(),
-        ArgDef::new("library", ArgKind::Text, "The library nickname, for draw items of a library symbol."),
-        ArgDef::new("symbol", ArgKind::Text, "The symbol name in the library, with library."),
+        ArgDef::new("library", ArgKind::Text, "Library nickname, for draw items of a library symbol; give both library and symbol or neither. Omitted: ids are schematic or board items."),
+        ArgDef::new("symbol", ArgKind::Text, "Symbol name in the library; give both library and symbol or neither. Omitted: ids are schematic or board items."),
     ],
     run: copy_as_text,
 };

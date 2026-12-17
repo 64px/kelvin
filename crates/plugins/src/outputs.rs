@@ -27,9 +27,19 @@ pub struct Outputs {
     pub picture: Option<Vec<u8>>,
     pub asked_to_show: bool,
     pub changed: Vec<String>,
+    pub(crate) unchanged_edit: Option<String>,
+    pub build_failure: Option<BuildFailure>,
     pub autoroute: Vec<Value>,
+    pub(crate) final_copper: Option<Value>,
+    libraries: std::collections::BTreeSet<String>,
     replaced: Vec<(PathBuf, Option<Vec<u8>>)>,
     folders: Vec<FolderGuard>,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct BuildFailure {
+    pub reason: String,
+    pub spec: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -63,6 +73,20 @@ pub(crate) struct Reach {
 }
 
 impl Outputs {
+    pub(crate) fn added_pair(&mut self, engine: &mut Engine, nickname: &str, files: &[PathBuf]) {
+        engine.reread_library(nickname);
+        self.libraries.insert(nickname.to_owned());
+        for file in files {
+            self.record(file);
+        }
+    }
+
+    pub(crate) fn reload_withdrawn(&mut self, engine: &mut Engine) {
+        for nickname in std::mem::take(&mut self.libraries) {
+            engine.reread_library(&nickname);
+        }
+    }
+
     pub(crate) fn provisional(&mut self, op: &str, path: &Path) -> Result<(), Failure> {
         if self.replaced.iter().any(|(known, _)| known == path) {
             return Ok(());
@@ -88,7 +112,10 @@ impl Outputs {
             match undone {
                 Ok(()) => said.push(format!("{name} {}", if existed { "put back as it was" } else { "removed" })),
                 Err(error) if !existed && error.kind() == std::io::ErrorKind::NotFound => continue,
-                Err(error) => said.push(format!("{name} could not be taken back ({error})")),
+                Err(error) => {
+                    said.push(format!("{name} could not be taken back ({error})"));
+                    continue;
+                }
             }
             self.files.retain(|file| file.path != path);
         }
@@ -278,11 +305,25 @@ pub(crate) fn board_path(engine: &Engine, op: &str) -> Result<PathBuf, Failure> 
 
 pub(crate) fn board_on_disk(engine: &Engine, op: &str) -> Result<(Option<Scratch>, PathBuf), Failure> {
     let path = board_path(engine, op)?;
-    if path.is_file() && !engine.modified().contains(&DocId::Board) {
+    let changed = engine.modified().contains(&DocId::Board);
+    if path.is_file() && !changed && !engine.project_modified() && !engine.drc_rules_modified() {
         return Ok((None, path));
     }
     let (scratch, copy) = copy_design(&path)?;
-    std::fs::write(&copy, engine.design().render(DocId::Board)).map_err(|error| Failure::new("cannot stage the board", op, error.to_string(), "free space where temp files go, then run again"))?;
+    if changed {
+        write_staged(op, &copy, engine.design().render(DocId::Board).as_bytes())?;
+    }
+    if engine.project_modified() && let Some(project) = &engine.project {
+        write_staged(op, &copy.with_extension("kicad_pro"), project.file.write().as_bytes())?;
+    }
+    if engine.drc_rules_modified() {
+        let rules = copy.with_extension("kicad_dru");
+        if let Some(text) = &engine.design().drc_rules {
+            write_staged(op, &rules, text.as_bytes())?;
+        } else if rules.try_exists().map_err(|error| Failure::new("cannot inspect the staged rules", op, error.to_string(), "check the temporary folder"))? {
+            std::fs::remove_file(&rules).map_err(|error| Failure::new("cannot remove the staged rules", op, error.to_string(), "check the temporary folder"))?;
+        }
+    }
     Ok((Some(scratch), copy))
 }
 

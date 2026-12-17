@@ -56,7 +56,7 @@ pub(super) const ITEM_DRAG: CommandDef = CommandDef {
         ArgDef::new("ids", ArgKind::Ids, "The items to drag; also sheet pins, which slide along their sheet's edge.").required(),
         ArgDef::new("dx", ArgKind::Integer, "The offset to the right, in nanometres.").default("0"),
         ArgDef::new("dy", ArgKind::Integer, "The offset down, in nanometres.").default("0"),
-        ArgDef::new("end_only", ArgKind::Ids, "Wires of `ids` whose end point only is selected, as the wires of Pin Wire are: the start point stays."),
+        ArgDef::new("end_only", ArgKind::Ids, "Uuids of wires in ids of which only the end point moves; their start points stay. Omitted: each selected wire moves both ends."),
     ],
     kicad_actions: &["eeschema.InteractiveMove.drag"],
     run: item_drag,

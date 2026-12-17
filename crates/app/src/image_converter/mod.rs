@@ -246,6 +246,27 @@ impl ImageConverter {
         Some(export_to_buffer(&loaded.bitmap, format.output(clipboard), &self.sx, &self.sy, layer))
     }
 
+    pub fn size_problem(&self) -> Option<String> {
+        self.image.as_ref()?;
+        [("width", &self.size_x), ("height", &self.size_y)].into_iter().find_map(|(name, edit)| match edit.text.trim().parse::<f64>() {
+            Ok(value) if value.is_finite() && value > 0.0 => None,
+            _ => Some(format!("Enter an output {name} above 0.")),
+        })
+    }
+
+    fn follow_edit(&mut self) {
+        self.changed();
+        if self.tab == Tab::Original {
+            self.tab = Tab::BlackWhite;
+        }
+    }
+
+    fn changed(&mut self) {
+        if self.status.as_ref().is_some_and(|(_, error)| !error) {
+            self.status = None;
+        }
+    }
+
     pub fn default_file_name(&self, format: Format) -> Option<String> {
         let loaded = self.image.as_ref()?;
         Some(format!("{}.{}", loaded.file.file_stem()?.to_string_lossy(), format.extension()))
@@ -344,7 +365,7 @@ impl State {
         converter.image = Some(Loaded { file: path.to_path_buf(), image, bitmap });
         converter.refresh_pictures();
         converter.show_sizes();
-        converter.status = Some((format!("Loaded '{}'", path.display()), false));
+        converter.status = None;
     }
 
     pub fn image_converter_size_edited(&mut self, axis: Axis) {
@@ -354,6 +375,7 @@ impl State {
             Axis::X => converter.size_x.text.clone(),
             Axis::Y => converter.size_y.text.clone(),
         };
+        converter.changed();
         let Ok(new_size) = text.trim().parse::<f64>() else { return };
         if converter.lock {
             let other = match axis {
@@ -392,6 +414,7 @@ impl State {
     pub fn image_converter_unit(&mut self, index: usize) {
         let converter = panel(self);
         let unit = UNITS[index].1;
+        converter.changed();
         converter.settings.unit = unit;
         converter.sx.set_unit(unit);
         converter.sy.set_unit(unit);
@@ -410,6 +433,7 @@ impl State {
         let converter = panel(self);
         converter.settings.threshold = value.clamp(0, 100);
         converter.refresh_black_white();
+        converter.follow_edit();
     }
 
     pub fn image_converter_negative(&mut self) {
@@ -417,16 +441,36 @@ impl State {
         converter.settings.negative = !converter.settings.negative;
         converter.refresh_pictures();
         converter.refresh_black_white();
+        converter.follow_edit();
+    }
+
+    pub fn image_converter_reset(&mut self) {
+        let converter = panel(self);
+        if converter.image.is_none() {
+            return;
+        }
+        let defaults = Settings::default();
+        converter.settings.threshold = defaults.threshold;
+        converter.settings.negative = defaults.negative;
+        converter.sx.set_output_size_from_initial_image_size();
+        converter.sy.set_output_size_from_initial_image_size();
+        converter.refresh_pictures();
+        converter.refresh_black_white();
+        converter.show_sizes();
+        converter.changed();
     }
 
     pub fn image_converter_format(&mut self, format: Format) {
         let converter = panel(self);
         converter.settings.format = format;
         converter.layer_menu = false;
+        converter.changed();
     }
 
     pub fn image_converter_layer(&mut self, layer: usize) {
-        panel(self).settings.layer = layer.min(FOOTPRINT_LAYERS.len() - 1);
+        let converter = panel(self);
+        converter.settings.layer = layer.min(FOOTPRINT_LAYERS.len() - 1);
+        converter.changed();
     }
 
     pub fn image_converter_tab(&mut self, tab: Tab) {
@@ -437,6 +481,9 @@ impl State {
         let converter = panel(self);
         let format = converter.settings.format;
         let Some(file_name) = converter.default_file_name(format) else { return };
+        if converter.size_problem().is_some() {
+            return;
+        }
         let directory = converter.image.as_ref().and_then(|loaded| loaded.file.parent().map(Path::to_path_buf));
         let options = FileDialogOptions { title: format.dialog_title().into(), directory, file_name: Some(file_name), ..FileDialogOptions::default() }.filter(format.label(), &[format.extension()]);
         tx.save_file(options, move |s: &mut State, result, _| match result {
@@ -461,6 +508,9 @@ impl State {
     pub fn image_converter_export_clipboard(&mut self, tx: &mut Tx) {
         let converter = panel(self);
         let format = converter.settings.format;
+        if converter.size_problem().is_some() {
+            return;
+        }
         let Some(conversion) = converter.generate(format, true) else { return };
         converter.status = Some(if conversion.errors.is_empty() { ("Copied to the clipboard.".to_owned(), false) } else { (conversion.errors.join(" "), true) });
         tx.copy(conversion.data);

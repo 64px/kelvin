@@ -25,8 +25,8 @@ pub(super) const BOM_GENERATOR: QueryDef = QueryDef {
                   the arguments give replace the derived ones.",
     args: &[
         ArgDef::new("path", ArgKind::Text, "The script (.py, .pyw, .xsl or any program); a relative name is searched in the user and stock plugin folders.").file(FileArg::Path).required(),
-        ArgDef::new("name", ArgKind::Text, "The nickname that the list shows."),
-        ArgDef::new("command", ArgKind::Text, "A command line that replaces the derived one."),
+        ArgDef::new("name", ArgKind::Text, "Nickname of the generator. Omitted or empty: derived from the script."),
+        ArgDef::new("command", ArgKind::Text, "Command line that runs the script, with %I and %O placeholders. Omitted or empty: derived from the script."),
     ],
     run: bom_generator,
 };

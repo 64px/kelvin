@@ -1,0 +1,69 @@
+kelvin.summary	overview of the whole design with counts of parts nets tracks vias and unrouted connections|brief facts about one part pad net or symbol
+kelvin.inspect	review trace lengths per layer and off angle routing|review the whole design in one call with DRC ERC and heuristic findings|overall health check of board and schematic with parity
+kelvin.brief	return a short summary and keep the large details for a later script|store a big result so the reply stays small
+kelvin.item	fetch a design object by unique identifier or UUID|look up one item by name id or handle with its position and properties
+kelvin.find	locate power symbols and supply flags on a schematic|filter parts pads nets tracks vias zones labels or pins by name value net layer or area|nearest matching objects with positions in millimetres
+kelvin.near	everything within a radius around a part pad or point|neighbours surrounding a component
+kelvin.documents	project documents and open files including local libraries|open design files with item counts per kind
+kelvin.items	raw ids of every object in a board or sheet inside a box with nanometre positions
+kelvin.footprints	all PCB component placement coordinates and angles|positions side and value of many footprints for a script loop
+kelvin.footprint	position side and value of the single footprint with this reference
+kelvin.symbols	list all schematic components by sheet|schematic symbol instances with references values and positions on every sheet
+kelvin.nets	every net name with its net class and pad count
+kelvin.connections	trace which pins or pads each net joins|endpoints of named signals touching a component
+kelvin.pads	copper lands of a footprint with their signals and hole sizes|pad positions nets and copper layers of footprints with attached track count|board coordinates of the pins of a chip
+kelvin.layers	enabled board layers and the active one|layer names and visibility
+kelvin.properties	all property panel values of one object by name such as position orientation or diameter
+kelvin.drc	run the whole design rule check of the board and return violations to a script|verify the layout for parity and unconnected items
+kelvin.drc.local	fast design rule check of one area or a few parts after a change|violations near a component only
+kelvin.measure	edge to edge distance and clearance margin between two parts pads nets or the outline|how much gap separates two things
+kelvin.measure.neck	narrowest track width along a net|bottleneck of a power path
+kelvin.measure.coverage	fraction of an area covered by filled copper|how much ground pour lies under a region
+kelvin.erc	run the electrical rules check of the schematic and return violations to a script
+kelvin.rules	design rule minimums net classes stackup and custom rules in millimetres|current clearance track and via limits
+kelvin.setup	change the title block stackup net classes and text variables together|patch project settings in one atomic call|solve class track width for an impedance target|apply a board house stackup preset
+kelvin.review	design review findings with evidence and fixes for power decoupling and signals
+kelvin.lib.create	generate a matching land pattern from the component pinout|make a library symbol and linked footprint together from pins and pads|custom connector QFN SOIC BGA package part from dimensions
+kelvin.lib.find	search library symbols or footprints by text|which stock library entry matches this name
+kelvin.lib.resolve	match several parts to library symbols and compare pin numbers with footprint pads|resolve pin names and extra pads for a parts list
+kelvin.lib.symbol	pin names types and coordinates of one library symbol
+kelvin.lib.footprint	library package pad dimensions and spacing|pad sizes courtyard and 3d models of one library footprint
+kelvin.lib.pick	choose a stock symbol and footprint for a need like a ceramic capacitor or led
+kelvin.lib.libraries	available symbol and footprint libraries with entry counts
+kelvin.apply	run several engine commands together as one script step|preview the diff of a command before keeping it|batch edits that succeed or fail together
+kelvin.tryLabels	avoid overlapping silkscreen captions with pads|compare silkscreen label placements avoiding new violations|choose clean board lettering positions
+kelvin.tryCopper	try alternative track and via routes and keep the first that passes DRC
+kelvin.attempt	run edits and roll them back if they fail or return false|try a change and keep it only when valid
+kelvin.checkpoint	bookmark a script state for later rollback|mark a named point in the script run to compare with or undo back to
+kelvin.changes	what differs from the saved files or a checkpoint|unsaved items added removed and modified
+kelvin.query	run one engine query by its name with arguments
+kelvin.commands	which engine commands and queries exist matching a word|discover available operations
+kelvin.help	argument schema signature and reply type of a command or script function
+kelvin.selection	references of the parts the user has selected in the app
+kelvin.plugins	installed plugins available to scripts and their parameters
+kelvin.plugin	run a JavaScript plugin inside this script and use its result
+kelvin.board.opens	ratsnest gaps between unconnected pads with distances|remaining unconnected pad to pad gaps and open counts per net|what still needs routing with pad coordinates
+kelvin.board.pour	flood copper across a whole board on multiple layers|add and refill a ground plane or power pour along the board outline
+kelvin.board.outline	board edge polygons and cutouts and whether the outline is closed
+kelvin.board.setOutline	replace the board outline with a rectangle or polygon|change the size or shape of the board edge
+kelvin.board.zonesAt	which copper zones cover a point|net of the pour under given coordinates
+kelvin.board.pours	copper zones belonging to one net
+kelvin.board.stitchPlan	preview where stitching vias would go without placing them|candidate via positions along the edge or a zone
+kelvin.shape.setPoints	move the corners of a drawn polygon or line shape to new points
+kelvin.blender.open	render a 3d model with studio lighting in Blender|write a Blender scene script for product shots
+kelvin.parts.search	look up LCSC stock price and manufacturer number online|source a component to buy
+kelvin.parts.import	download symbol footprint and 3d model of an LCSC number into the project library
+kelvin.parts.specFromDatasheet	extract the pin table and land pattern from a datasheet PDF into a part spec
+kelvin.parts.create	draw a part spec into the project library as symbol and footprint
+kelvin.datasheet	search the text pages and headings of a datasheet PDF|find thermal resistance or pin configuration in the document
+kelvin.sim.run	spice simulate the circuit transient AC or DC|measure voltage waveforms while tuning component values
+kelvin.panel.plan	preview panel geometry rails tabs and problems without writing|try an array of boards before saving
+kelvin.panel.write	save a panel of multiple boards with tabs or v-score rails and fiducials
+kelvin.fab kelvin.export.fab	write gerber drill BOM and placement files for a board house|manufacturing package with preflight for JLCPCB PCBWay or OSH Park
+kelvin.fab.check	check exported gerber and drill files against the open board|find stale or wrong layers in the manufacturing output
+kelvin.export.ibom	interactive HTML assembly view with its bill of materials
+kelvin.export.model	mechanical CAD export GLB mesh and PCB3D model|write a 3d glb or pcb3d model file of the board
+kelvin.export.layers	render copper silkscreen or mask layers to a PNG picture from above
+kelvin.export.render3d	studio 3d picture of the board seen from the top or bottom
+kelvin.build	make a connected schematic and first board from parts and nets in one call|generate a circuit with labels power symbols and placement
+kelvin.log	print a debug line in the script run log

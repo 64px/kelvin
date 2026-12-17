@@ -33,7 +33,7 @@ pub(super) const SYMBOL_SET_UNIT: CommandDef = CommandDef {
         ArgDef::new("id", ArgKind::Id, "The symbol.").required(),
         ArgDef::new("unit", ArgKind::Integer, "The new unit, from 1.").required(),
         ArgDef::new("swap", ArgKind::Bool, "Whether a symbol that already has the new unit takes the old unit.").default("false"),
-        ArgDef::new("autoplace_fields", ArgKind::Bool, "Place the fields of the symbol again: the editing option Automatically place symbol fields.").default("true"),
+        ArgDef::new("autoplace_fields", ArgKind::Bool, "Re-place this symbol's fields if they are autoplaced; false leaves them in place.").default("true"),
     ],
     kicad_actions: &[],
     run: symbol_set_unit,

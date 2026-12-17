@@ -27,17 +27,17 @@ pub(super) const ROUTE_DIFF_PAIR: CommandDef = CommandDef {
                   _P/_N), and it is committed only when both tracks reach items of their nets at `to`. At a waypoint \
                   named in `vias` the pair drops a via pair and goes on on the other layer of the layer pair. Width \
                   and gap are the net class's pair values unless given. A route that cannot be completed is refused \
-                  with the point where it stops and the item that blocks it, and nothing changes.",
+                  with the point where it stops and the item that blocks it, and nothing changes. Example: {\"from\":\"J1:3\",\"to\":\"U1:8\"}.",
     args: &[
-        ArgDef::new("from", ArgKind::Anchor, "The start: a pad of the pair as REF:PIN, or a point on an item of the pair.").required(),
-        ArgDef::new("to", ArgKind::Anchor, "The end: a pad of the pair as REF:PIN, or a point on an item of the pair.").required(),
-        ArgDef::new("waypoints", ArgKind::Anchors, "Points the pair passes on the way, in order."),
-        ArgDef::new("vias", ArgKind::Anchors, "Waypoints at which the pair changes layer; each is also in `waypoints`."),
-        ArgDef::new("net", ArgKind::Text, "A net of the pair: only an item of this net starts the route."),
+        ArgDef::new("from", ArgKind::Anchor, "The start: a pad of either net of the pair as REF:PIN such as \"J1:3\", or [x, y] in nanometres on an item of the pair.").required(),
+        ArgDef::new("to", ArgKind::Anchor, "The end: a pad of the pair as REF:PIN such as \"U1:8\", or [x, y] in nanometres on an item of the pair.").required(),
+        ArgDef::new("waypoints", ArgKind::Anchors, "Points the pair passes on the way, in order: each [x, y] in nanometres or REF:PIN. Omit to go straight from `from` to `to`; an empty list is refused."),
+        ArgDef::new("vias", ArgKind::Anchors, "The waypoints at which the pair drops a via pair and changes layer; each must also be listed in `waypoints`. Omit for no layer change."),
+        ArgDef::new("net", ArgKind::Text, "A net of the pair: only an item of this net starts the route. Omit to accept either net of the pair at `from`."),
         ArgDef::new("layer", ArgKind::Text, "The layer to start on when the start item is on several, such as F.Cu.").default("\"F.Cu\""),
-        ArgDef::new("width", ArgKind::Integer, "The track width of the pair in nanometres; given with gap."),
-        ArgDef::new("gap", ArgKind::Integer, "The gap between the two tracks in nanometres; given with width."),
-        ArgDef::new("mode", ArgKind::Text, "The router mode.").default("\"walkaround\"").values(&["walkaround", "shove", "mark_obstacles"]),
+        ArgDef::new("width", ArgKind::Integer, "The track width of each track of the pair in nanometres, positive. Give it with gap; omit both to use the net class pair values."),
+        ArgDef::new("gap", ArgKind::Integer, "The gap between the two tracks in nanometres, positive; also used as the via gap. Give it with width; omit both to use the net class pair values."),
+        ArgDef::new("mode", ArgKind::Text, "How obstacles are handled: walkaround goes around them, shove may move other tracks and vias, mark_obstacles keeps the path and marks collisions.").default("\"walkaround\"").values(&["walkaround", "shove", "mark_obstacles"]),
     ],
     kicad_actions: &["pcbnew.InteractiveRouter.DiffPair"],
     run: route_diff_pair,
@@ -101,7 +101,7 @@ fn route_diff_pair(commit: &mut Commit, args: &Args) -> Result<(), CommandError>
         (None, None) => None,
         _ => return Err(CommandError::argument("gap", "width and gap are given together".to_string())),
     };
-    let mut tool = router_tool(commit.design(), commit.project(), None, None)?;
+    let mut tool = router_tool(commit.design(), commit.staged_project().as_deref(), None, None)?;
     tool.set_mode(mode(args.text("mode")));
     tool.set_diff_pair(true);
     tool.set_active_layer(layer);

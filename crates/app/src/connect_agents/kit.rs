@@ -33,7 +33,7 @@ pub fn button(c: &Colors, key: &str, label: impl Into<String>, weight: Weight, e
         .child(text(label).font(ty::BODY_MEDIUM).color(ink));
     let face = if weight == Weight::Secondary { face.border(0.5, c.edge).shadow(1.0, 2.0, c.shadow.alpha(0.07)) } else { face };
     if enabled {
-        face.hover(over).press(down).press_scale(motion::PRESS_SCALE).motion(motion::FAST).cursor(Cursor::Pointer)
+        face.hover(over).press(down).motion(motion::FAST).cursor(Cursor::Pointer)
     } else {
         face.group_opacity(motion::DISABLED_OPACITY, motion::DISABLED_OPACITY).disabled(true)
     }

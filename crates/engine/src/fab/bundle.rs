@@ -213,7 +213,6 @@ pub fn build(options: &Options) -> Result<Bundle, FabError> {
 
     let produced = preflight::read(&files);
     let mut checks = board_checks(house, &board);
-    let board_failed = checks.iter().any(|check| check.level == Level::Fail);
     let folder_matches = files.iter().all(|(name, bytes)| {
         use std::io::Read;
         let mut written = Vec::new();
@@ -267,7 +266,7 @@ pub fn build(options: &Options) -> Result<Bundle, FabError> {
         "revision_blake3": source,
         "files_blake3": hashes,
         "zip_blake3": zip_hash,
-        "board_preflight": if board_failed { "failed" } else { "passed" },
+        "board_preflight": if tally(Level::Fail) > 0 { "failed" } else if options.drc { "passed" } else { "unchecked" },
         "drc_run": options.drc,
         "house": house.id(),
         "board": file_name(&options.board),

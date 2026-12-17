@@ -1,5 +1,5 @@
 use super::text::{Cell, Line, Page};
-use super::{Hint, Reading, interpret, read};
+use super::{Hint, Reading, interpret};
 use crate::parts::{PartError, PartLibrary, create_part, parse_spec};
 
 fn pages(fixture: &str) -> Vec<Page> {
@@ -79,7 +79,7 @@ fn what_cannot_be_read_says_why() {
     assert!(refused(Hint { package: "QFN-16", mpn: "X" }).contains("SOT89-5"));
     assert!(refused(Hint { package: "SO-8", mpn: "X" }).contains("no land pattern"));
     assert!(refused(Hint { package: "", mpn: "" }).contains("mpn"));
-    assert!(matches!(read(b"not a pdf", &Hint::default()), Err(PartError::Datasheet(message)) if message.contains("not a PDF")));
+    assert!(matches!(super::text::pages(b"not a pdf"), Err(PartError::Datasheet(message)) if message.contains("not a PDF")));
 }
 
 #[test]

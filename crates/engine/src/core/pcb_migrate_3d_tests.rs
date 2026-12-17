@@ -66,8 +66,9 @@ fn migrating_replaces_the_chosen_references_keeps_the_others_and_one_undo_takes_
     let directories = json!([dir.to_string_lossy()]);
     let other = dir.join("Other.3dshapes/unit_0603.stp").to_string_lossy().into_owned();
     let outputs = engine.apply_batch(&[call("board.migrate_3d_models", json!({ "directories": directories, "choices": { WANTED: other } }))]).unwrap();
-    assert!(format!("{outputs:?}").contains("replaced"), "{outputs:?}");
     let after = names(&engine);
+    let reference = engine.design().pcb().footprints[0].reference().to_string();
+    assert_eq!(outputs.output, [json!({ "replaced": 1, "names": 1, "changes": [{ "reference": reference, "old": WANTED, "new": after[0] }] })]);
     assert!(after[0].ends_with("/Other.3dshapes/unit_0603.stp") && !after[0].contains('\\'), "the choice wins over the best candidate: {after:?}");
     assert_eq!(after[1], LONE, "no candidate, no change");
     assert!(after[2].ends_with("present.wrl"));
@@ -102,8 +103,9 @@ fn the_load_migration_rewrites_a_name_that_has_a_step_file_of_the_same_stem_and_
     assert_eq!((counted["count"].as_i64(), counted["has_unresolved"].as_bool()), (Some(2), Some(true)), "the model that exists is not counted");
     let before = engine.design().render(DocId::Board);
     let outputs = engine.apply_batch(&[call("board.auto_migrate_3d_models", json!({ "directories": directories }))]).unwrap();
-    assert!(format!("{outputs:?}").contains("rewritten"), "{outputs:?}");
     let after = names(&engine);
+    let reference = engine.design().pcb().footprints[0].reference().to_string();
+    assert_eq!(outputs.output, [json!({ "rewritten": 1, "changes": [{ "reference": reference, "old": WANTED, "new": after[0] }] })]);
     assert!(after[0].ends_with("/Kelvin_Test.3dshapes/Unit-0603.step") && !after[0].contains('\\'), "the file of the same folder name wins over the one of the other folder: {after:?}");
     assert_eq!(after[1], LONE, "a name with no STEP file of its stem stays");
     assert!(after[2].ends_with("present.wrl"));

@@ -37,7 +37,7 @@ impl Like {
         }
     }
 
-    fn shown(self) -> &'static str {
+    pub fn shown(self) -> &'static str {
         match self {
             Like::Claude => "Claude",
             Like::Codex => "Codex",

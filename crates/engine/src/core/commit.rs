@@ -191,6 +191,8 @@ pub struct Commit<'a> {
     pending_fill: Option<crate::pcb::board::Board>,
     pub(super) pending_autoroute: Option<Arc<super::Autorouted>>,
     pub(super) route_stamp: Option<super::Stamp>,
+    pub(super) resume_at: Option<(usize, u64)>,
+    pub(super) route_resumes: super::pcb_route_contract::Resumes,
     route_tool: Option<crate::router::router_tool::RouterTool>,
     run_job: Arc<Job>,
     pub(super) current_call: usize,
@@ -206,7 +208,7 @@ pub(super) struct Finished {
 impl<'a> Commit<'a> {
     pub(super) fn new(design: &'a mut Design, project: Option<&'a Project>) -> Commit<'a> {
         let skip_teardrops = design.keep_nets_on_commit;
-        Commit { design, project, edited: None, pickers: Vec::new(), outputs: Vec::new(), files: Vec::new(), typed: None, teardrop_anchors: None, track_links: Default::default(), skip_teardrops, records_changes_only: false, autoplace_hooks: Default::default(), current_track_width: None, free_pads: false, pending_fill: None, pending_autoroute: None, route_stamp: None, route_tool: None, run_job: Arc::new(Job::default()), current_call: 0 }
+        Commit { design, project, edited: None, pickers: Vec::new(), outputs: Vec::new(), files: Vec::new(), typed: None, teardrop_anchors: None, track_links: Default::default(), skip_teardrops, records_changes_only: false, autoplace_hooks: Default::default(), current_track_width: None, free_pads: false, pending_fill: None, pending_autoroute: None, route_stamp: None, resume_at: None, route_resumes: Default::default(), route_tool: None, run_job: Arc::new(Job::default()), current_call: 0 }
     }
 
     pub(super) fn with_autoplace_hooks(mut self, hooks: super::ar_autoplacer::AutoplaceHooks) -> Commit<'a> {
@@ -327,6 +329,7 @@ impl<'a> Commit<'a> {
         change(&mut edited)?;
         if edited != *current {
             self.edited = Some(edited);
+            self.route_tool = None;
         }
         Ok(())
     }
@@ -361,6 +364,14 @@ impl<'a> Commit<'a> {
             }
         }
         Ok(())
+    }
+
+    pub(super) fn staged_project(&self) -> Option<std::borrow::Cow<'_, Project>> {
+        let project = self.project?;
+        Some(match &self.edited {
+            Some(file) => std::borrow::Cow::Owned(Project { file: file.clone(), ..project.clone() }),
+            None => std::borrow::Cow::Borrowed(project),
+        })
     }
 
     pub fn project(&self) -> Option<&'a Project> {

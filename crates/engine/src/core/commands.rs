@@ -1,15 +1,12 @@
 use std::collections::{BTreeMap, BTreeSet};
-
 use crate::kiid::Kiid;
 use crate::pcb::track::BoardTrack;
-use crate::sch::LibSymbol;
-use crate::sch::screen::SchItem;
+use crate::sch::{LibSymbol, screen::SchItem};
 
 use super::args::{ArgDef, ArgKind, Args};
 use super::commit::Commit;
 use super::design::{DocId, Item, List, Slot};
-use super::pcb_item::BoardItem;
-use super::pcb_transform::FlipContext;
+use super::{pcb_item::BoardItem, pcb_transform::FlipContext};
 use super::{
     CommandError, Effect, design_block, drawing_sheet, drc_rules, item_effects, item_properties, pcb_align, pcb_array, pcb_barcode, pcb_corner, pcb_image, pcb_import_graphics,
     pcb_autoplace, pcb_convert, pcb_convert_polys, pcb_create, pcb_delete, pcb_dimension, pcb_table_board, pcb_draw, pcb_edit, pcb_edit_attributes, pcb_fillet_tracks, pcb_group, pcb_item,
@@ -192,9 +189,9 @@ pub static COMMANDS: &[CommandDef] = &[
                       number, a colour as {r, g, b, a} between 0 and 1, an optional value as null or a number.",
         args: &[
             ArgDef::new("id", ArgKind::Id, "The item, or an item that it holds: a pad, a footprint field, a symbol pin, a sheet pin, a table cell.").required(),
-            ArgDef::new("field", ArgKind::Text, "The name of a field of the item (a symbol, sheet, or label) when the property is the field's; id names the item that holds it."),
+            ArgDef::new("field", ArgKind::Text, "A field name of a schematic symbol, sheet or label, matched without case; id then names the item that holds it. Left out, the property of id itself is set."),
             ArgDef::new("property", ArgKind::Text, "The property name, as item.properties lists it.").required(),
-            ArgDef::new("value", ArgKind::Json, "The new value.").required(),
+            ArgDef::new("value", ArgKind::Json, "The new value, typed as item.properties lists the property: a number in its unit (a length is a whole number of nm, a multiple of 100 in a schematic), true or false, text, a choice name or number, {\"r\":1,\"g\":0,\"b\":0,\"a\":1} for a colour, or null to clear an optional value. For example 2540000, true or \"F.Cu\".").required(),
         ],
         kicad_actions: &["eeschema.InteractiveEdit.properties", "pcbnew.InteractiveEdit.properties"],
         run: item_set,
@@ -333,7 +330,7 @@ pub static COMMANDS: &[CommandDef] = &[
             ArgDef::new("id", ArgKind::Id, "A symbol, sheet, or footprint.").required(),
             ArgDef::new("variant", ArgKind::Text, "The variant name; empty for the item's own attribute.").default("\"\""),
             ArgDef::new("attribute", ArgKind::Text, "The attribute.").required().values(variants::ATTRIBUTES),
-            ArgDef::new("value", ArgKind::Json, "true or false.").required(),
+            ArgDef::new("value", ArgKind::Json, "A JSON boolean: true sets the attribute, false clears it. A string is refused.").required(),
             ArgDef::new("sheet_path", ArgKind::Text, "The sheet path of the instance, such as /uuid/uuid; the first path that shows the item's sheet by default."),
         ],
         kicad_actions: &[],
@@ -405,6 +402,7 @@ pub static COMMANDS: &[CommandDef] = &[
     pcb_create::PLACE_FOOTPRINT,
     pcb_via::ADD_VIA,
     super::stitch_vias::STITCH_VIAS,
+    super::pcb_fanout::FANOUT,
     super::stackup_preset::APPLY,
     super::fab_apply::APPLY_HOUSE,
     super::fab_apply::COPY_SETUP,
@@ -442,6 +440,7 @@ pub static COMMANDS: &[CommandDef] = &[
     super::pcb_global_teardrops::EDIT_TEARDROPS,
     super::pcb_pad_properties::SET_PAD_PROPERTIES,
     super::pcb_footprint_fields::EDIT_FOOTPRINT_FIELDS,
+    super::pcb_footprint_fields::PATCH_FIELDS,
     super::pcb_footprint_properties::SET_FOOTPRINT_PROPERTIES,
     super::pcb_collect_models::COLLECT_3D_MODELS,
     super::pcb_migrate_3d::MIGRATE_3D_MODELS,
@@ -624,6 +623,7 @@ pub static COMMANDS: &[CommandDef] = &[
     symbol_edit::SYMBOL_LIBRARY_ADD,
     symbol_edit::LIBRARY_SET_PINNED,
     symbol_edit::LIB_SYMBOL_CREATE,
+    symbol_edit::LIB_SYMBOL_FROM_PINS,
     symbol_edit::LIB_SYMBOL_DELETE,
     symbol_edit::LIB_SYMBOL_RENAME,
     symbol_edit::LIB_SYMBOL_DUPLICATE,
@@ -895,9 +895,9 @@ pub(super) fn fill_zones(commit: &mut Commit, progress: crate::progress_reporter
     let mut filled = (**board).clone();
     let rules = commit.design().rules_source();
     let report = if commit.design().keep_nets_on_commit {
-        crate::pcb::zone_fill::fill_board_zones_without_teardrops_with_progress(&mut filled, path, &progress, rules.text, &rules.name)
+        crate::pcb::zone_fill::fill_board_zones_without_teardrops_with_progress(&mut filled, path, commit.project_file().ok(), &progress, rules.text, &rules.name)
     } else {
-        crate::pcb::zone_fill::fill_board_zones_with_progress(&mut filled, path, &progress, rules.text, &rules.name)
+        crate::pcb::zone_fill::fill_board_zones_with_progress(&mut filled, path, commit.project_file().ok(), &progress, rules.text, &rules.name)
     };
     let zones = board.zones.iter().filter(|zone| !zone.is_rule_area).count();
     let refused: Vec<String> = report
@@ -915,7 +915,7 @@ pub(super) fn fill_zones(commit: &mut Commit, progress: crate::progress_reporter
         return Err(CommandError::Refused("the zone fill was stopped: no zone changed".to_string()));
     }
     merge_filled(commit, &filled)?;
-    let mut output = serde_json::json!({ "zones": zones, "refused": refused });
+    let mut output = serde_json::json!({ "zones": zones, "refused": refused, "refill_converged": report.refill_converged });
     if !report.refused.is_empty() {
         output["warnings"] = serde_json::json!(report.refused.iter().map(|&zone| crate::pcb::zone_fill::refused_zone_warning(zone)).collect::<Vec<_>>());
     }

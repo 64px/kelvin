@@ -28,11 +28,10 @@ pub(super) const ITEM_REPEAT: CommandDef = CommandDef {
                   A symbol copy moves by the offset too, where KiCad moves it with the cursor, and loses its \
                   annotation and is annotated on the sheet as KiCad's automatic annotation does. A sheet copy uses \
                   the same file and keeps the source's page numbers, as KiCad's copy keeps its instances; its symbols \
-                  get instances on the new sheet paths. Groups are refused: KiCad's copy of a group holds the members \
-                  of the source. The command saves a copy of each new item, as KiCad does, and undo restores the                   saved items of before.",
+                  get instances on the new sheet paths. A selected group is repeated as a new group of copies of its members. The command saves a copy of each new item, as KiCad does, and undo restores the                   saved items of before.",
     args: &[
         ArgDef::new("ids", ArgKind::Ids, "The items to repeat, all on one sheet; left out, the items that the last placement or repeat saved."),
-        ArgDef::new("document", ArgKind::Text, "The schematic document, as summary names it; required without ids."),
+        ArgDef::new("document", ArgKind::Text, "The schematic document, as summary names it, whose saved repeat items are copied. Required without ids; omitted when ids is given."),
         ArgDef::new("dx", ArgKind::Integer, "The offset to the right, in nanometres, a multiple of 100.").default("0"),
         ArgDef::new("dy", ArgKind::Integer, "The offset down, in nanometres, a multiple of 100.").default("2540000"),
         ArgDef::new("increment", ArgKind::Integer, "The step of a label's last number.").default("1"),

@@ -374,16 +374,11 @@ pub(crate) mod tools;
 #[path = "../viewer3d/mod.rs"]
 pub(crate) mod viewer3d;
 
-use std::{collections::HashSet, path::PathBuf, time::Instant};
-use std::sync::{OnceLock, mpsc::{Receiver, TryRecvError}};
+use std::{collections::HashSet, path::PathBuf, sync::{OnceLock, mpsc::{Receiver, TryRecvError}}, time::Instant};
 
 use kelvin_app::canvas::Canvas;
-use kelvin_engine::core::{Call, Diff, DocId, Engine};
-use kelvin_engine::geom::V2;
-use kelvin_engine::kiid::Kiid;
-use kelvin_engine::settings::app_settings::default_grid_size_list;
-use kelvin_engine::settings::color4d::Color4d;
-use kelvin_engine::threads::drop_later;
+use kelvin_engine::{core::{Call, Diff, DocId, Engine}, geom::V2, kiid::Kiid, threads::drop_later};
+use kelvin_engine::settings::{app_settings::default_grid_size_list, color4d::Color4d};
 use kelvin_engine::settings::common_settings::{CommonSettings, new_common_settings};
 use kelvin_engine::settings::eeschema_settings::{EeschemaSettings, new_eeschema_settings};
 use kelvin_engine::settings::footprint_editor_settings::{FootprintEditorSettings, new_footprint_editor_settings};
@@ -497,7 +492,7 @@ pub struct Ui {
     Window pub inspector_open: bool,
     Window pub show_empty_fields: bool,
     Window pub docks: Box<[dock::Layout; 6]>,
-    Window pub slide: Option<dock::Slide>,
+    Tab pub dock_offsets: [Option<dock::Offset>; 5],
     Window pub action_by_key: bool,
     Window pub window_size: [f32; 2],
     Window seen_layers: bool,
@@ -539,6 +534,7 @@ pub struct Ui {
     Window pub grids: [Vec<i64>; 5],
     Window pub grid: [usize; 5],
     Tab pub inspect: Box<inspector::Draft>,
+    Tab pub inspect_held: Box<inspector::Held>,
     Window pub common: Box<CommonSettings>,
     Window pub toolbars: Box<toolbar_config::Toolbars>,
     Window pub eeschema: Box<EeschemaSettings>,
@@ -585,6 +581,7 @@ pub struct State {
     Tab pub checks: checks::Checks,
     Window pub api: Option<Box<api_host::ApiHost>>,
     Tab pub api_staged_shown: bool,
+    Tab pub(crate) api_discarded: Vec<api_host::Discarded>,
     Tab pub autoplace_run: Option<autoplace::Running>,
     Tab pub vertex_pane: Option<Box<vertex_pane::VertexPane>>,
     Tab pub tools: tools::Tools,
@@ -820,7 +817,7 @@ impl State {
                 inspector_open: true,
                 show_empty_fields: false,
                 docks: Box::new(dock::Layout::all_defaults()),
-                slide: None,
+                dock_offsets: [None; 5],
                 action_by_key: false,
                 window_size: [1440.0, 900.0],
                 seen_layers: true,
@@ -862,6 +859,7 @@ impl State {
                 grids: [grids("pcbnew"), grids("eeschema"), grids("gerbview"), grids("fpedit"), grids("symbol_editor")],
                 grid: [BOARD_GRID, SCHEMATIC_GRID, usize::try_from(crate::dialogs::app_settings(new_gerbview_settings).base.window.inner.grid.last_size_idx).unwrap_or(0), BOARD_GRID, SCHEMATIC_GRID],
                 inspect: Box::default(),
+                inspect_held: Box::default(),
                 common: Box::default(),
                 toolbars: Box::default(),
                 eeschema: Box::default(),
@@ -901,6 +899,7 @@ impl State {
             checks: checks::Checks::default(),
             api: None,
             api_staged_shown: false,
+            api_discarded: Vec::new(),
             autoplace_run: None,
             vertex_pane: None,
             tools: tools::Tools::default(),
@@ -1118,11 +1117,12 @@ impl State {
         if opened.connected {
             self.refresh_net_colors();
         }
-        self.ui.view = if self.board_drawn() || self.sheets.is_none() { View::Board } else { View::Schematic };
+        self.ui.view = if self.sheets.is_some() && (opened.requested_schematic || !self.board_drawn()) { View::Schematic } else { View::Board };
         if let Some(view) = self.keep_view.take() {
             self.ui.view = view;
         }
         self.opening = Opening::Ready;
+        self.ui.dock_offsets.fill(None);
         self.fit(View::Board, false);
         self.fit(View::Schematic, false);
         self.vcs_refresh();
@@ -1732,7 +1732,7 @@ impl State {
         self.checks_follow_view(view);
         self.ui.marquee = None;
         let marked = std::mem::take(&mut self.probe_other);
-        let probe = marked && (!matches!(view, View::Schematic | View::Board) || self.cross_probing().cross_probing_on_selection);
+        let probe = marked && (!workspace::split::stored_both(self) || self.split.linked) && (!matches!(view, View::Schematic | View::Board) || self.cross_probing().cross_probing_on_selection);
         if probe && view == View::Schematic {
             self.go_to_selected_sheet();
         }
@@ -2041,7 +2041,7 @@ impl State {
                 }
             }
             Action::ToggleChecks => {
-                let opened = dock::toggle_tab(self, dock::BottomTab::Checks, dock::via_of(self));
+                let opened = dock::toggle_checks(self);
                 if opened && self.checks.running.is_none() {
                     match self.ui.view {
                         View::Board => self.show_checker(checks::Checker::Design),
@@ -2162,7 +2162,7 @@ impl State {
                     self.symbol_pin_library(pinned);
                 }
             }
-            Action::NewTab | Action::NextTab | Action::PreviousTab | Action::SplitView | Action::FocusLeftHalf | Action::FocusRightHalf | Action::SplitViewModel | Action::SplitSchematic3d | Action::SwapSplitSides | Action::SplitWithSchematic | Action::SplitWithBoard | Action::SplitWith3d | Action::CloseSplit | Action::FullWidthPane | Action::ToggleBoardCheck | Action::ToggleBom | Action::CopyCircuit | Action::PasteCircuit => workspace::run(self, a),
+            Action::NewTab | Action::NextTab | Action::PreviousTab | Action::SplitView | Action::FocusLeftHalf | Action::FocusRightHalf | Action::SplitViewModel | Action::SplitSchematic3d | Action::SwapSplitSides | Action::ToggleSplitLink | Action::SplitWithSchematic | Action::SplitWithBoard | Action::SplitWith3d | Action::CloseSplit | Action::FullWidthPane | Action::ToggleBoardCheck | Action::ToggleBom | Action::CopyCircuit | Action::PasteCircuit => workspace::run(self, a),
             Action::ViewBoard => self.set_view(View::Board),
             Action::ViewSchematic => self.set_view(View::Schematic),
             Action::FootprintEditor => self.show_footprint_editor(),
@@ -2232,12 +2232,11 @@ impl State {
             Action::PlaceClassLabel => tools::start_sheet_draw(self, tools::SheetDrawKind::ClassLabel),
             Action::PlaceSheetPin => tools::start_sheet_draw(self, tools::SheetDrawKind::SheetPin),
             Action::PlaceNextUnit => tools::start_next_unit(self),
-            Action::PlaceSymbol if self.ui.common.input_immediate_actions => chooser::open(self, false),
+            Action::PlaceSymbol | Action::PlacePower if self.ui.common.input_immediate_actions => chooser::open(self, a == Action::PlacePower),
             Action::PlaceSymbol => tools::start_sheet_draw(self, tools::SheetDrawKind::Symbol),
             Action::PlaceSchText => tools::start_sheet_draw(self, tools::SheetDrawKind::Text),
             Action::DrawSheet => tools::start_sheet_draw(self, tools::SheetDrawKind::Sheet),
             Action::PlaceBusEntry => tools::start_sheet_draw(self, tools::SheetDrawKind::BusEntry),
-            Action::PlacePower if self.ui.common.input_immediate_actions => chooser::open(self, true),
             Action::PlacePower => tools::start_sheet_draw(self, tools::SheetDrawKind::Power),
             Action::DrawWires => tools::start_sheet_draw(self, tools::SheetDrawKind::Wire),
             Action::DrawBuses => tools::start_sheet_draw(self, tools::SheetDrawKind::Bus),
@@ -2586,6 +2585,7 @@ impl State {
                 }
             }
             Action::VersionControl | Action::LocalHistory | Action::RestoreLocalHistory => self.vcs_toggle(crate::vcs::Section::Changes),
+            Action::RestoreDiscarded => self.restore_discarded(),
             Action::WorkLikeKicad => self.work_like(true, false),
             Action::WorkLikeKelvin => self.work_like(false, false),
             Action::SwitchKeymap => self.switch_keymap(),
@@ -3087,6 +3087,7 @@ fn poll_shell(s: &mut State, now: f64, tx: &mut Tx) -> bool {
         _ => false,
     };
     let inspected = s.commit_blurred(tx) | s.simulator_commit_blurred();
+    chooser::reveal(s, tx);
     s.reveal_footprint(tx);
     s.reveal_symbol(tx);
     s.reveal_library_row(tx);
@@ -3154,7 +3155,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             .children(dock::right(s, &frame).map(|r| r.tab_index(6)))
             .children(dock::bottom(s, &frame).map(|b| b.tab_index(7)))
             .children(dock::splitters(s, &frame))
-            .children(workspace::bom::view(s).map(|b| chrome_stop(frame.pin_in_focus(s, row().key("bom-row").justify_center().child(b), None, Some(e), Some(e + 8.0), Some(e)), 7)));
+            .children(workspace::bom::view(s).map(|b| chrome_stop(frame.pin_in_focus(s, row().key("bom-row").justify_center().child(b), None, Some(e), Some(frame::ABOVE_PALETTE), Some(e)), 7)));
     }
     if !welcome {
         root = root.child(titlebar::view(s, cx, &frame));
@@ -3162,7 +3163,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let strips = !s.manager.shown && !welcome;
     let mut free_notices = col().key("free-notices").gap(8.0).items_center();
     let mut has_notice = false;
-    if strips && window_w < titlebar::NARROW && s.agents.run_card.is_none() && s.doc.agent.proposal.is_none()
+    if strips && !agentbar::occupies_palette(s) && window_w < titlebar::NARROW && s.agents.run_card.is_none() && s.doc.agent.proposal.is_none()
         && let Some(session) = &s.doc.agent.session
     {
         free_notices = free_notices.child(agent::presence(s, session).fill(s.theme.c.panel));
@@ -3182,18 +3183,16 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         free_notices = free_notices.child(row().key("autoplace").justify_center().child(panel));
         has_notice = true;
     }
-    let agent_bottom = (space::STATUS_H + e + agentbar::LIFT - frame.dock - frame.rail).max(e);
+    let strips = strips && !agentbar::occupies_palette(s);
     root.children(strips.then(|| symbol_editor::tool_strip(s, &frame)).flatten().map(|strip| chrome_stop(strip, 2)))
         .children(strips.then(|| sheet_strip::row_of(s, &frame)).flatten().map(|strip| chrome_stop(strip, 2)))
         .children(strips.then(|| board_strip::row_of(s, &frame)).flatten().map(|strip| chrome_stop(strip, 2)))
         .children(strips.then(|| gerbview::strip::row_of(s, &frame)).flatten().map(|strip| chrome_stop(strip, 2)))
         .children(strips.then(|| viewer3d::strip::row_of(s, &frame)).flatten().map(|strip| chrome_stop(strip, 2)))
-        .children(has_notice.then(|| frame.pin_in_focus(s, free_notices, Some(56.0), Some(0.0), None, Some(0.0))))
-        .children(agent::proposal_card(s, &frame))
-        .children(agent::agent_run_card(s, &frame, cx.layout_size("free-notices").filter(|_| has_notice)))
-        .children(agentbar::view(s).map(|bar| frame.pin_in_focus(s, row().key("agent-bar-row").justify_center().child(bar.tab_index(2)), None, Some(0.0), Some(agent_bottom), Some(0.0))))
+        .children(has_notice.then(|| frame.pin_in_focus(s, free_notices, Some(workspace::split::pane_top(s)), Some(0.0), None, Some(0.0))))
+        .children(agentbar::layer(s, &frame, cx.layout_size("free-notices").filter(|_| has_notice)))
         .children(history::popover(s, &frame).map(|p| chrome_stop(p, 7)))
-        .child(frame.pin_in_free(col().key("notices").gap(8.0).items_end().children(crate::support::card(s)).child(toasts::view(s)), None, Some(e), Some(12.0), None))
+        .child(frame.pin_in_free(col().key("notices").gap(8.0).items_end().children(crate::support::card(s)).child(toasts::view(s)), None, Some(e), Some(frame::ABOVE_PALETTE), None))
         .children((!welcome).then(|| chrome_stop(rail::view(s, &frame), 8)))
         .children(tools::layer(s))
         .children(s.calculator.as_ref().map(|calculator| crate::calculator::view(s, calculator, cx.layout_size("shell").unwrap_or([1280.0, window_h]))))

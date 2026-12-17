@@ -1,6 +1,60 @@
 # Release 0.2.0: execution log
 
+## 2026-12-14 · Package creation and manufacturing setup
+
+The [implementation and evidence](agent-parts-1214.md) cover checked project registration, package pin mapping, preset and impedance setup, class preservation and context accounting. This is local work on `v02`. The paid pilots remain closed.
+
+## 2026-12-14 · Library, setup and routing follow-up
+
+The [paired record](paired-1214.md#follow-up-after-the-four-pairs) distinguishes Windows MCP evidence from paid model results. Local changes remain in the shared `v02` checkout. No paid run, publication or Mac installation in this pass.
+
+## 2026-12-14 · Agent workflow integration
+
+[Integration and evidence](agent-workflows-1214.md) covers the local v02 changes. The Windows CLI passed 105 workflow checks, 36 installed-guide checks, 31 replays and the locked workspace check. The record lists remaining app, recovery and review evidence. The installed Mac bundle predates these changes. Keep the earlier pilot sealed. No paid comparison or publication.
+
+## 2026-12-14 · Agent workflow design
+
+[The proposed work](../plans/2026-12-14-agent-workflows.md) combines Fable 5.2 and Gemini 4 Neon findings with a new analysis of the old eight pairs. Start retrieval, edit safety, verification and routing baselines together. No product code or pilot inputs changed in this planning step. No paid run started.
+
+## 2026-12-14 · Agent guide and paired pilot
+
+See the [operator instructions and hashes](paired-1214.md). Sonnet 5.5 High workers changed rule aliases, error ordering, router reports, mixed plans, standalone legacy saves, fabrication grading and key handling. The orchestrator integrated those changes, corrected stock library lookup on Windows, fixed property and query lookup, revised the guide and built the matched runner. The [checks](release-checks.md) apply to this local Windows CLI and harness. No paid session, GitHub push or publication. Wait for paid approval. The attached app and public release still require the platform and safety checks in the [shipping plan](../plans/2026-12-14-ship.md).
+
+## 2026-12-14 · Local Mac candidate
+
+Work remains local on `v02` over `12f238116`. See the [current test record](release-checks.md) and [six release requirements](../plans/2026-12-14-ship.md). Five Sonnet 5.5 High workers contributed agent changes. Neon traced the launch exception. The recovery worker failed Claude authentication, so the orchestrator implemented recovery directly. The owner approved Cargo for the Mac build and replacement of the old app. The previous installation is preserved at `~/kelvin-build/release-exec/studio/mac-ship-1213/previous-install`.
+
+Next, check the legacy tools and attached approval path against the refused-save and restart cases. Run the affected KiCad comparisons, Windows crash diagnostics and platform gates on one identified candidate. Test clean and upgrade installations and collect real-user results. Preserve the stopped benchmark and use separate, matched guided and unguided trials only after approval. Leave speed and agent claims unchanged until measured.
+
+## 2026-12-13 22:39 UTC · Local Mac build and agent findings
+
+The [agent workflow report](../plans/2026-12-13-agent-workflows.md) supersedes the earlier explanation of skill availability. All 16 design sessions listed the Kelvin skill, none invoked it. Neon and Opus 5.5 High reviewed independently. No product source change or paid benchmark. Keep the comparison and speed runs stopped.
+
+On the MacBook at `12f238116`, Blaze failed in zune-jpeg. The owner approved Cargo for this build. Installed `~/Applications/Kelvin 0.2.0.app` separately. Local package checks passed after remapping the fixture path and stripping debug paths. No public archive or notarization. The 17 offline replays passed. Inspected nine images and repeated the board capture after removing build artifacts. Interactive checks still open.
+
+Private evidence in `~/kelvin-build/release-exec/studio/mac-12f238116` includes build-local.log, app-rebuild.log, package-check.log, replay.log, probe.py, probe.log, reopen2.log, checks/ and the PNGs. See also `~/kelvin-build/release-exec/inbox/{neon,opus}-agent-review-1213.md`. On copies only, an unchecked save after a rejected U1 move reopened with 404 quick DRC errors. A PIC edit changed exported R1 while preflight reported zero mismatches. Address both before unattended use. Preserve complete evidence in offline tests.
+
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
+
+## 2026-12-13 22:09 UTC · Campaign stopped and transcripts reviewed
+
+The owner stopped the campaign at 21:57 UTC. Keep paid jobs and speed checks stopped. There were 31 scored jobs, three interrupted sessions and one separate pilot. The [offline review](agent-efficiency-2026-12-13.md) covers all 30 retained streams and five summaries. The private call index is in `~/kelvin-build/release-exec/studio/trace-review/trace-ledger.md`. Keep it out of Git.
+
+Eight design pairs cost $7.6697 for Kelvin and $5.4043 for KiCad with the skill. Two nested projects explain the difference in matched passes. Both passed when regraded from copies at their actual roots. Keep the original grades. Neither StickHub timeout has a KiCad counterpart. The sample cannot support a public comparison.
+
+## 2026-12-13 21:41 UTC · Earlier scope of 24 per side
+
+The owner chose the shorter option. Count the first 16 design runs (eight tasks twice), the first four routing runs and the first four reviews per side. No other paid jobs. The original pilot remains outside the comparison. This sample cannot meet the public comparison threshold. Do not compare wall times because some jobs overlapped on the PC.
+
+Use main/kelvin for the 16 designs and four routes, vreview for the four Kelvin reviews, and kdesign, kreview and kroute for KiCad. The original runner stops before the fifth routing job by design. Reserved paths prevent further launches. The paired 48-run plan was only prepared and must stay idle. The KiCad side runs on seat-app2 through kicad24.sh. The revised idle-speed.sh starts the four Kelvin reviews, waits for kicad24.finished and runs the separate speed checks. Verify the records before using them. Keep private work directories and scores outside Git.
+
+## 2026-12-13 21:05 UTC · Reduced comparison supersedes the full campaign
+
+The owner chose 48 Kelvin and 48 KiCad runs, with the completed pilot separate. No further arms, extra families or frozen jobs. Each side gets eight designs, eight routing jobs and eight reviews, twice each. The older KiCad 10.0.8 comparison used a different task set and Claude Code version. No saved seed matched.
+
+The private Windows folder is D:/kelvin/bench-runs/sonnet-b59a32e3c. Keep the main lock intact. Only its first 48 slots count. The four reserved arm paths deliberately stop the original suite before another paid arm starts. Exclude those setup messages. The paired lock uses the exact 48 corresponding kicad-skill entries from the original plan. Its dry run passed. The checkout snapshot d275ddac7 has the b59a32e3c tree. Read the original grades and report copies checked under diagnostics/nested separately.
+
+The existing after-campaign.zsh process waits for seat-router. On the expected stop, it runs idle-speed.sh on seat-app1. That file now runs kicad48-live.sh first, followed by quiet-b59.sh. Check the logs before starting anything. Never relaunch live-suite.sh or frozen-live.sh.
 
 ## 2026-12-13 20:26 UTC · Benchmark checks
 

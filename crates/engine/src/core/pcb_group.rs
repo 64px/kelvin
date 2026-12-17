@@ -198,11 +198,11 @@ pub(super) const GROUP_SET: CommandDef = CommandDef {
                   the item name of a link has its illegal characters replaced. The new members leave the group that \
                   holds them. A group cannot hold itself, and cannot hold a group that already holds it.",
     args: &[
-        ArgDef::new("id", ArgKind::Id, "The group.").required(),
-        ArgDef::new("name", ArgKind::Text, "The group name."),
-        ArgDef::new("locked", ArgKind::Bool, "Locks or unlocks the group and its members."),
-        ArgDef::new("library_link", ArgKind::Text, "The library link of the design block, as Library:Name; empty for none."),
-        ArgDef::new("members", ArgKind::Ids, "The members of the group, replacing the present ones."),
+        ArgDef::new("id", ArgKind::Id, "The id of the group.").required(),
+        ArgDef::new("name", ArgKind::Text, "The new group name; empty text clears the name. Omit to keep the present name."),
+        ArgDef::new("locked", ArgKind::Bool, "True locks and false unlocks the group and its present members. Omit to keep the lock state."),
+        ArgDef::new("library_link", ArgKind::Text, "The design block library link as Library:Name; empty text removes the link. Omit to keep it."),
+        ArgDef::new("members", ArgKind::Ids, "Ids of all members of the group, replacing the present list (include the ones to keep). Omit to keep the present members."),
     ],
     kicad_actions: &["common.Groups.groupProperties"],
     run: group_set,

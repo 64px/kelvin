@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde_json::json;
 
@@ -68,11 +68,29 @@ impl Engine {
     }
 
     pub fn disk_changes(&self) -> Vec<PathBuf> {
+        self.disk.changed(&self.held_files())
+    }
+
+    pub fn holds_any(&self, files: &[PathBuf]) -> bool {
+        let held = self.held_files();
+        files.iter().any(|file| held.iter().any(|held| crate::same_file_on_disk(held, file)))
+    }
+
+    pub(super) fn holds_under(&self, folder: &Path) -> bool {
+        self.held_files().iter().any(|held| {
+            held.ancestors().skip(1).any(|above| {
+                let above = if above.as_os_str().is_empty() { Path::new(".") } else { above };
+                crate::same_file_on_disk(above, folder)
+            })
+        })
+    }
+
+    fn held_files(&self) -> Vec<PathBuf> {
         let mut files = self.stamped_files();
         files.extend(self.files_to_write(Editor::Board));
         files.sort();
         files.dedup();
-        self.disk.changed(&files)
+        files
     }
 
     pub fn accept_disk_changes(&self) {

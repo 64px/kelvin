@@ -654,7 +654,7 @@ pub fn view(s: &State, frame: &super::frame::Frame) -> Option<El> {
             .label("Replace with")
             .single_line()
             .grow(1.0)
-            .min_w(0.0)
+            .min_w(120.0)
             .placeholder(" Replace with", c.ink_muted)
             .caret(c.accent, c.accent_wash)
             .on_edit(edit_access(|s: &mut State| match s.find_bar.as_mut().map(|bar| &mut bar.replace) {
@@ -686,6 +686,7 @@ pub fn view(s: &State, frame: &super::frame::Frame) -> Option<El> {
             .pb(crate::theme::step::S2H)
             .gap(crate::theme::step::S1H)
             .items_center()
+            .flex_wrap()
             .child(icon(&glyphs::ARROW_RIGHT, 16.0).color(c.ink_muted))
             .child(input)
             .child(button("find-replace-one", "Replace").on_press(|s: &mut State| replace(s, false)))

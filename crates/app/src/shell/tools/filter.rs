@@ -143,7 +143,7 @@ fn toggle(s: &mut State, row: Option<Row>) {
     }
 }
 
-fn check_row(s: &State, key: String, label: &str, on: bool, marked: bool, target: Option<Row>) -> El {
+fn check_row(s: &State, key: String, label: &str, on: bool, marked: bool, target: Option<Row>, half: bool) -> El {
     let c = &s.theme.c;
     let mark = el().size(14.0, 14.0)
         .center()
@@ -152,7 +152,7 @@ fn check_row(s: &State, key: String, label: &str, on: bool, marked: bool, target
         .border(if on { 0.0 } else { 1.0 }, c.edge)
         .motion(motion::FAST)
         .child(icon(&glyphs::CHECK, 12.0).color(c.panel).opacity(if on { 1.0 } else { 0.0 }).opacity_motion(motion::FAST));
-    row()
+    let line = row()
         .key(key)
         .h(space::ROW_H)
         .px(space::ROW_PAD)
@@ -164,17 +164,53 @@ fn check_row(s: &State, key: String, label: &str, on: bool, marked: bool, target
         .motion(motion::FAST)
         .cursor(Cursor::Pointer)
         .role("checkbox")
+        .label(label.to_owned())
         .checked(on)
         .on_press(move |s: &mut State| toggle(s, target))
         .child(mark)
-        .child(text(label.to_owned()).font(ty::LABEL).color(c.ink))
+        .child(text(label.to_owned()).font(ty::LABEL).color(c.ink).truncate().help_when_truncated(label.to_owned()).min_w(0.0).shrink());
+    if half { line.w_frac(0.5) } else { line }
 }
 
 fn has_panel(s: &State) -> bool {
     matches!(s.ui.view, View::Board | View::Schematic | View::Footprint) && !super::editor(s).filter_rows().is_empty()
 }
 
+fn home(s: &State) -> Side {
+    if matches!(s.ui.view, View::Board | View::Schematic) { Side::Left } else { Side::Right }
+}
+
+fn flashed_rows(s: &State, canvas: usize, now: f64) -> Vec<Row> {
+    match &s.tools.select.filter.flashed {
+        Some((on, rows, until)) if *on == canvas && now < *until => rows.clone(),
+        _ => Vec::new(),
+    }
+}
+
+fn expanded(s: &State, flashed: &[Row]) -> bool {
+    dock::layout_of(s).filter_open || (!flashed.is_empty() && s.ui.panels && dock::stored_open(s, home(s)))
+}
+
+const COLUMNS: usize = 2;
+const BODY_PAD: f32 = 4.0;
+
+pub fn height(s: &State, now: f64, cap: f32) -> f32 {
+    if !has_panel(s) {
+        return 0.0;
+    }
+    let editor = super::editor(s);
+    if !expanded(s, &flashed_rows(s, editor.canvas(), now)) {
+        return space::ROW_H;
+    }
+    let lines = 2 + editor.filter_rows().len().div_ceil(COLUMNS);
+    (space::ROW_H * lines as f32 + BODY_PAD).min(cap.max(space::ROW_H * 3.0))
+}
+
 pub fn panel(s: &State, now: f64) -> Option<El> {
+    panel_in(s, now, None)
+}
+
+pub fn panel_in(s: &State, now: f64, room: Option<f32>) -> Option<El> {
     if !has_panel(s) {
         return None;
     }
@@ -183,14 +219,11 @@ pub fn panel(s: &State, now: f64) -> Option<El> {
     let c = &s.theme.c;
     let canvas = editor.canvas();
     let filter = &s.tools.select.filter;
-    let flashed: Vec<Row> = match &filter.flashed {
-        Some((on, rows, until)) if *on == canvas && now < *until => rows.clone(),
-        _ => Vec::new(),
-    };
-    let stored = dock::layout_of(s).filter_open;
-    let expanded = stored || (!flashed.is_empty() && s.ui.panels && dock::stored_open(s, Side::Right));
+    let flashed = flashed_rows(s, canvas, now);
+    let expanded = expanded(s, &flashed);
     let all = rows.iter().all(|&r| r == Row::Locked || !filter.is_off(canvas, r));
     let mut header = row()
+        .key("selection-filter-head")
         .h(space::ROW_H)
         .px(space::ROW_PAD)
         .gap(8.0)
@@ -206,7 +239,7 @@ pub fn panel(s: &State, now: f64) -> Option<El> {
     if !expanded {
         let on = rows.iter().filter(|&&r| !filter.is_off(canvas, r)).count();
         let line = if all { "All items".to_owned() } else { format!("{on} of {} kinds", rows.len()) };
-        header = header.child(text(line).font(ty::LABEL).color(c.ink_muted));
+        header = header.child(super::super::chrome::Cut::Tail.text(line).font(ty::LABEL).color(if all { c.ink_muted } else { c.ink }).min_w(0.0).shrink());
     }
     header = header.child(spacer()).child(super::super::chrome::disclosure(c, expanded));
     let mut root = super::super::chrome::panel(c)
@@ -215,11 +248,15 @@ pub fn panel(s: &State, now: f64) -> Option<El> {
         .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
         .child(header);
     if expanded {
-        root = root.child(
-            col().px(4.0).pb(4.0)
-                .child(check_row(s, "filter-all".into(), "All items", all, false, None))
-                .child(col().children(rows.iter().map(|&r| check_row(s, format!("filter-{r:?}"), r.label(), !filter.is_off(canvas, r), flashed.contains(&r), Some(r))))),
-        );
+        let all_row = check_row(s, "filter-all".into(), "All items", all, false, None, false);
+        let cell = |r: Row| check_row(s, format!("filter-{r:?}"), r.label(), !filter.is_off(canvas, r), flashed.contains(&r), Some(r), room.is_some());
+        root = match room {
+            Some(room) => root
+                .h(room)
+                .min_h(0.0)
+                .child(super::super::chrome::scrolled(col().key("selection-filter-rows").px(BODY_PAD).pb(BODY_PAD).grow(1.0).min_h(0.0).child(all_row).children(rows.chunks(COLUMNS).map(|line| row().children(line.iter().map(|&r| cell(r))))))),
+            None => root.child(col().px(BODY_PAD).pb(BODY_PAD).child(all_row).child(col().children(rows.iter().map(|&r| cell(r))))),
+        };
     }
     Some(root)
 }
@@ -228,10 +265,11 @@ pub fn toggle_filter(s: &mut State) {
     if !has_panel(s) {
         return;
     }
-    let hidden = !s.ui.panels || !dock::stored_open(s, Side::Right);
+    let side = home(s);
+    let hidden = !s.ui.panels || !dock::stored_open(s, side);
     let opened = hidden || !dock::layout_of(s).filter_open;
     if hidden {
-        dock::set_open(s, Side::Right, true, dock::via_of(s));
+        dock::set_open(s, side, true, dock::via_of(s));
     }
     dock::layout_mut(s).filter_open = opened;
     dock::save(s);

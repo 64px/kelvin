@@ -321,7 +321,7 @@ impl HistoryManager {
         any_written
     }
 
-    fn autosave_pairs(&self) -> Vec<(PathBuf, PathBuf)> {
+    pub(super) fn autosave_pairs(&self) -> Vec<(PathBuf, PathBuf)> {
         let config = self.config();
         collect_autosave_file_pairs(&autosave_root(config, &self.history.project), &self.history.project, config.location)
     }

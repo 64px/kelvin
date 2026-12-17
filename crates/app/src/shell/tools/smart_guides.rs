@@ -12,7 +12,7 @@ use kelvin_engine::pcb::layer::{B_CRTYD, B_CU, B_FAB, EDGE_CUTS, F_CRTYD, F_FAB,
 use kelvin_engine::pcb::shape::ShapeType;
 use kelvin_engine::settings::layer_ids::{LAYER_FOOTPRINTS_BK, LAYER_FOOTPRINTS_FR};
 use kelvin_engine::pcb::text::Text;
-use rune::{El, LineCap, Shape, canvas, el, row, text};
+use rune::{El, LineCap, Shape, canvas, col, row, text};
 
 use super::super::model::length_text;
 use super::super::pcb::visible_layers;
@@ -28,10 +28,11 @@ const VISIBLE_POINTS: f64 = 5.0;
 const SEGMENT_NM: i64 = 2_000_000;
 const TICK: f32 = 5.0;
 const LABEL_ROOM: [f32; 2] = [160.0, 24.0];
+const LABEL_LINE: f32 = 16.0;
 const SMALLEST_GAP: f32 = 3.0;
 const LINE: f32 = 1.5;
 const CASING: f32 = 4.5;
-const BAND: f32 = 0.24;
+const BAND: f32 = 0.12;
 
 pub struct Smart {
     made_for: Seen,
@@ -366,27 +367,32 @@ pub fn overlay(s: &State, guided: &Guided) -> Vec<El> {
     };
     let mut labels = Vec::new();
     let mut labelled = [false; 2];
-    let mut label = |from: [f32; 2], to: [f32; 2], axis: usize, length: i64| {
+    let mut label = |from: [f32; 2], to: [f32; 2], axis: usize, length: i64, pitch: Option<i64>| {
         if labelled[axis] || (to[axis] - from[axis]).abs() < SMALLEST_GAP {
             return;
         }
         labelled[axis] = true;
         let middle = [(from[0] + to[0]) / 2.0, (from[1] + to[1]) / 2.0];
-        let said = tidy(&length_text(length, s.doc.cursor.units));
-        let label = el().key(format!("guide-gap-{axis}"))
+        let said = |word: &str, value: i64| format!("{word} {}", tidy(&length_text(value, s.doc.cursor.units)));
+        let lines: Vec<String> = std::iter::once(said("Gap", length)).chain(pitch.map(|pitch| said("Pitch", pitch))).collect();
+        let glyphs = lines.iter().map(|line| line.chars().count()).max().unwrap_or(0);
+        let rows = lines.len();
+        let label = col().key(format!("guide-gap-{axis}"))
             .px(crate::theme::step::S1H).py(crate::theme::step::HALF)
             .radius(radius::KEYCAP)
             .fill(s.theme.c.ground)
             .transition(motion::at_once())
             .instant_changes()
-            .child(text(said).font(ty::BODY_STRONG.features("'tnum' 1")).color(s.theme.c.ink));
-        labels.push(centred_on(middle, axis).child(label));
+            .children(lines.into_iter().enumerate().map(|(k, line)| text(line).font(ty::BODY_STRONG.features("'tnum' 1")).color(if k == 0 { s.theme.c.ink } else { s.theme.c.ink_muted })));
+        labels.push(centred_on(s, middle, axis, glyphs, rows).child(label));
     };
-    for line in &guided.lines {
+    let mut best: [Option<i32>; 2] = [None; 2];
+    let decided = |axis: usize| guided.gaps.iter().any(|gap| gap.axis == axis);
+    for line in guided.lines.iter().filter(|line| *best[line.axis].get_or_insert(line.at) == line.at && !decided(line.axis)) {
         let [from, to] = line.span.map(|n| screen(s, if line.axis == 0 { V2::new(line.at, n) } else { V2::new(n, line.at) }));
         ticked(from, to, 1 - line.axis);
         if guided.gaps.is_empty() {
-            label(from, to, 1 - line.axis, i64::from(line.span[1]) - i64::from(line.span[0]));
+            label(from, to, 1 - line.axis, i64::from(line.span[1]) - i64::from(line.span[0]), None);
         }
     }
     for gap in &guided.gaps {
@@ -398,7 +404,7 @@ pub fn overlay(s: &State, guided: &Guided) -> Vec<El> {
         let [low, high] = gap.span;
         bands = bands.fill(vec![corner(gap.from, low), corner(gap.to, low), corner(gap.to, high), corner(gap.from, high)], color.alpha(BAND));
         ticked(from, to, gap.axis);
-        label(from, to, gap.axis, i64::from(gap.to) - i64::from(gap.from));
+        label(from, to, gap.axis, i64::from(gap.to) - i64::from(gap.from), Some(i64::from(gap.pitch)));
     }
     let casing = s.theme.c.ground;
     let under = strokes.iter().fold(bands, |shape, &(a, b)| shape.line(a, b, CASING, LineCap::Round, casing));
@@ -408,12 +414,24 @@ pub fn overlay(s: &State, guided: &Guided) -> Vec<El> {
     out
 }
 
-fn centred_on([x, y]: [f32; 2], axis: usize) -> El {
+fn centred_on(s: &State, [x, y]: [f32; 2], axis: usize, glyphs: usize, rows: usize) -> El {
+    let [width, height] = view_of(s).viewport();
+    let floor = height as f32 - crate::shell::frame::ABOVE_PALETTE;
+    let room = [LABEL_ROOM[0], LABEL_ROOM[1] + (rows.max(1) - 1) as f32 * LABEL_LINE];
+    let wide = (glyphs as f32 * 7.2 + 16.0).min(room[0]);
     let holder = row().key(format!("guide-gap-room-{axis}")).transition(motion::at_once()).instant_changes();
     if axis == 0 {
-        holder.pin(Some((x - LABEL_ROOM[0] / 2.0).round()), Some((y + TICK + 4.0).round()), None, None).w(LABEL_ROOM[0]).justify_center()
+        let below = y + TICK + 4.0;
+        let top = if below + room[1] <= floor { below } else { y - TICK - 4.0 - room[1] };
+        holder.pin(Some((x - room[0] / 2.0).round()), Some(top.max(0.0).round()), None, None).w(room[0]).justify_center()
     } else {
-        holder.pin(Some((x + TICK + 4.0).round()), Some((y - LABEL_ROOM[1] / 2.0).round()), None, None).h(LABEL_ROOM[1]).items_center()
+        let top = (y - room[1] / 2.0).min(floor - room[1]).max(0.0).round();
+        let right = x + TICK + 4.0;
+        if right + wide <= width as f32 {
+            holder.pin(Some(right.round()), Some(top), None, None).h(room[1]).items_center()
+        } else {
+            holder.pin(Some((x - TICK - 4.0 - room[0]).round()), Some(top), None, None).w(room[0]).h(room[1]).items_center().justify_end()
+        }
     }
 }
 

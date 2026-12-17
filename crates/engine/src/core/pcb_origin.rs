@@ -15,22 +15,22 @@ pub const SET_TITLE_BLOCK: CommandDef = CommandDef {
     name: "board.set_title_block",
     effects: &[],
     title: "Set the title block of the board",
-    description: "Replaces the title, date, revision, company and the nine comments of the board's title block. \
-                  An argument that is absent sets that field to the empty text, as the IPC API command does.",
+    description: "Updates the named fields of the board title block. Omitted fields stay unchanged. Use empty text to clear one or replace:true to clear all omitted fields.",
     args: &[
-        ArgDef::new("title", ArgKind::Text, "The title."),
-        ArgDef::new("date", ArgKind::Text, "The date."),
-        ArgDef::new("revision", ArgKind::Text, "The revision."),
-        ArgDef::new("company", ArgKind::Text, "The company."),
-        ArgDef::new("comment1", ArgKind::Text, "Comment 1."),
-        ArgDef::new("comment2", ArgKind::Text, "Comment 2."),
-        ArgDef::new("comment3", ArgKind::Text, "Comment 3."),
-        ArgDef::new("comment4", ArgKind::Text, "Comment 4."),
-        ArgDef::new("comment5", ArgKind::Text, "Comment 5."),
-        ArgDef::new("comment6", ArgKind::Text, "Comment 6."),
-        ArgDef::new("comment7", ArgKind::Text, "Comment 7."),
-        ArgDef::new("comment8", ArgKind::Text, "Comment 8."),
-        ArgDef::new("comment9", ArgKind::Text, "Comment 9."),
+        ArgDef::new("title", ArgKind::Text, "Drawing title. Omit to keep it."),
+        ArgDef::new("date", ArgKind::Text, "Issue date as free text. Omit to keep it."),
+        ArgDef::new("revision", ArgKind::Text, "Revision printed on the drawing. Omit to keep it."),
+        ArgDef::new("company", ArgKind::Text, "Company printed on the drawing. Omit to keep it."),
+        ArgDef::new("comment1", ArgKind::Text, "Comment 1. Omit to keep it."),
+        ArgDef::new("comment2", ArgKind::Text, "Comment 2. Omit to keep it."),
+        ArgDef::new("comment3", ArgKind::Text, "Comment 3. Omit to keep it."),
+        ArgDef::new("comment4", ArgKind::Text, "Comment 4. Omit to keep it."),
+        ArgDef::new("comment5", ArgKind::Text, "Comment 5. Omit to keep it."),
+        ArgDef::new("comment6", ArgKind::Text, "Comment 6. Omit to keep it."),
+        ArgDef::new("comment7", ArgKind::Text, "Comment 7. Omit to keep it."),
+        ArgDef::new("comment8", ArgKind::Text, "Comment 8. Omit to keep it."),
+        ArgDef::new("comment9", ArgKind::Text, "Comment 9. Omit to keep it."),
+        ArgDef::new("replace", ArgKind::Bool, "True clears every omitted field, as in KiCad IPC. False keeps it.").default("false"),
     ],
     kicad_actions: &[],
     run: set_title_block,
@@ -71,14 +71,10 @@ pub(crate) fn read_title_block(board: Option<&Board>) -> Value {
 
 fn set_title_block(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     commit.edit_board_settings(|settings| {
-        let block = &mut settings.title_block;
-        block.title = args.opt_text("title").unwrap_or_default().to_string();
-        block.date = args.opt_text("date").unwrap_or_default().to_string();
-        block.revision = args.opt_text("revision").unwrap_or_default().to_string();
-        block.company = args.opt_text("company").unwrap_or_default().to_string();
-        for (index, name) in ["comment1", "comment2", "comment3", "comment4", "comment5", "comment6", "comment7", "comment8", "comment9"].into_iter().enumerate() {
-            block.comments[index] = args.opt_text(name).unwrap_or_default().to_string();
+        if args.bool("replace") {
+            settings.title_block = Default::default();
         }
+        super::pcb_page::patch_title(&mut settings.title_block, args);
         Ok(())
     })
 }

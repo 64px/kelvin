@@ -79,6 +79,13 @@ impl Engine {
         &self.dirty_zones
     }
 
+    pub fn stale_pours(&self) -> impl Iterator<Item = Kiid> + '_ {
+        self.design.board.iter()
+            .flat_map(|(_, board)| board.zones.iter())
+            .filter(|zone| holds_pour(zone) && self.dirty_zones.contains(&zone.uuid))
+            .map(|zone| zone.uuid)
+    }
+
     pub(super) fn apply_with(&mut self, mut tx: Transaction, typed: typed_items::Typed, append_undo: bool) -> Result<Applied, BatchError> {
         if self.drafting.is_some() {
             let command = tx.calls.first().map_or(String::new(), |call| call.command.clone());
@@ -98,9 +105,6 @@ impl Engine {
             }
         }
         let (pickers, output, files) = self.run_with(&tx.calls, typed, lend, true, &|| false)?;
-        if fills_dirty {
-            self.dirty_zones.clear();
-        }
         let refuse = |error: String| {
             let command = tx.calls.last().map_or(String::new(), |call| call.command.clone());
             BatchError { index: tx.calls.len().saturating_sub(1), command, error: CommandError::Refused(error) }
@@ -130,10 +134,11 @@ impl Engine {
         if parts {
             self.reread_parts_library();
         }
+        let dirty_before = self.dirty_zones.clone();
+        settle_filled(&tx.calls, &output, &mut self.dirty_zones);
         if pickers.is_empty() {
-            if tx.calls.len() == 1
-                && tx.calls[0].command == "board.autoroute"
-                && let Some(report) = output.first()
+            if tx.calls.last().is_some_and(|call| call.command == "board.autoroute")
+                && let Some(report) = output.iter().rev().find(|row| row["run_id"].is_string() && row["connections"].is_number())
             {
                 self.remember_route(report);
             }
@@ -141,21 +146,24 @@ impl Engine {
         }
         let diff = self.diff(&pickers);
         self.record(&pickers, &diff);
-        if tx.calls.len() == 1
-            && matches!(tx.calls[0].command.as_str(), "board.autoroute" | "board.merge_autorouted")
-            && let Some(report) = output.first()
+        if tx.calls.last().is_some_and(|call| matches!(call.command.as_str(), "board.autoroute" | "board.merge_autorouted"))
+            && let Some(report) = output.iter().rev().find(|row| row["run_id"].is_string() && row["connections"].is_number())
         {
             self.remember_route(report);
         }
         if !tx.calls.iter().all(|call| pcb_zone_damage::FILL_COMMANDS.contains(&call.command.as_str())) {
-            pcb_zone_damage::mark_dirty(&self.design, &pickers, &mut self.dirty_zones);
+            let mut damaged = self.damaged_zones(&pickers);
+            settle_filled(&tx.calls, &output, &mut damaged);
+            self.dirty_zones.extend(damaged);
         }
+        let dirty = runs::Dirty::between(dirty_before, self.dirty_zones.clone());
         match self.undo.last_mut() {
             Some(previous) if append_undo => {
                 previous.pickers.extend(pickers);
                 previous.named.join(Named::of(&tx.calls));
+                previous.dirty.then(dirty);
             }
-            _ => self.push_entry(tx.label.clone(), tx.author, pickers, Named::of(&tx.calls)),
+            _ => self.push_entry(tx.label.clone(), tx.author, pickers, Named::of(&tx.calls), dirty),
         }
         self.redo.clear();
         Ok(Applied { revision: self.revision, description: tx.label, diff, output })
@@ -215,7 +223,14 @@ impl Engine {
     pub fn query(&self, name: &str, args: &Value) -> Result<Value, CommandError> {
         crate::frame_guard::touch("query", || name.to_owned());
         let def = find_query(name).ok_or_else(|| CommandError::UnknownCommand(name.to_string()))?;
-        (def.run)(self, &Args::parse(def.args, args)?)
+        let mut value = (def.run)(self, &Args::parse(def.args, args)?)?;
+        if let Some(key) = super::queries::page_rows(name)
+            && let (Some(offset), Some(total), Some(rows)) = (value["offset"].as_u64(), value["total"].as_u64(), value[key].as_array())
+            && !rows.is_empty() && offset + (rows.len() as u64) < total
+        {
+            value["next_offset"] = Value::from(offset + rows.len() as u64);
+        }
+        Ok(value)
     }
 
     pub(super) fn run(&mut self, calls: &[Call], typed: typed_items::Typed) -> Result<(Vec<Picker>, Vec<Value>, Vec<crate::design_block::FileOp>), BatchError> {
@@ -250,12 +265,22 @@ impl Engine {
         let saved = lent.as_mut().map(|tool| (tool.size_choice(), tool.layer_pairs(), tool.settings()));
         let shape = (reuses && self.design.board.is_some()).then(|| route_steps::BoardShape::of(self.design.pcb()));
         let stamp = self.stamp();
+        if self.run_job.keeps_drafts() && calls.iter().any(|call| call.command == "board.autoroute") {
+            super::pcb_route_auto::draft::begin(self, calls);
+        }
         let mut commit = Commit::new(&mut self.design, self.project.as_ref()).with_typed(typed).with_autoplace_hooks(self.autoplace_hooks.clone()).with_current_track_width(current_track_width).with_free_pads(self.free_pads).with_pending_fill(self.pending_fill.take()).with_route_tool(lent.take()).with_run_job(self.run_job.clone());
+        let can_resume = publish && calls.last().is_some_and(|call| call.command == "board.autoroute");
+        if can_resume {
+            commit.resume_at = Some((calls.len() - 1, stamp.revision));
+            commit.route_resumes = self.autoroute_reports.resumes.clone();
+        }
         if calls.len() == 1 {
             commit.route_stamp = Some(stamp);
             commit.pending_autoroute = self.pending_autoroute.clone();
         }
-        match catch_unwind(AssertUnwindSafe(|| run_calls(&mut commit, calls, stop))) {
+        let ran = catch_unwind(AssertUnwindSafe(|| run_calls(&mut commit, calls, stop)));
+        self.run_job.route_ended();
+        match ran {
             Ok(Ok(())) => {}
             Ok(Err(error)) => {
                 commit.revert();
@@ -278,6 +303,9 @@ impl Engine {
         }
         if publish && calls.len() == 1 {
             self.pending_autoroute = commit.pending_autoroute.take();
+        }
+        if can_resume {
+            self.autoroute_reports.resumes = std::mem::take(&mut commit.route_resumes);
         }
         let kept = commit.take_route_tool();
         let Finished { mut pickers, edited, outputs, files } = commit.finish();
@@ -315,6 +343,9 @@ impl Engine {
                 self.load_errors.push(message);
             }
         }
+        if can_resume && let Some(newest) = self.autoroute_reports.resumes.front_mut().and_then(std::sync::Arc::get_mut) {
+            newest.seal(&self.design, self.project.as_ref());
+        }
         Ok((pickers, outputs, files))
     }
 
@@ -336,8 +367,23 @@ impl Engine {
         pickers
     }
 
+    fn damaged_zones(&self, pickers: &[Picker]) -> BTreeSet<Kiid> {
+        let mut damaged = pcb_zone_damage::settings_damage(&self.design, self.project.as_ref().map(|project| &project.file), pickers.iter());
+        pcb_zone_damage::mark_dirty(&self.design, pickers, &mut damaged);
+        damaged
+    }
+
     pub(super) fn restore(&mut self, mut entry: Entry, verb: &str, redo: bool) -> Applied {
+        let current = self.dirty_zones.clone();
         let pickers = self.put_back(std::mem::take(&mut entry.pickers));
+        if entry.dirty.expect.as_ref() == Some(&current) {
+            self.dirty_zones = std::mem::take(&mut entry.dirty.restore);
+        } else {
+            let damaged = self.damaged_zones(&pickers);
+            self.dirty_zones.extend(damaged);
+            self.dirty_zones.append(&mut entry.dirty.restore);
+        }
+        entry.dirty = runs::Dirty::between(current, self.dirty_zones.clone());
         let diff = self.diff(&pickers);
         self.record(&pickers, &diff);
         let description = format!("{verb} {}", entry.label);
@@ -352,7 +398,6 @@ impl Engine {
     }
 
     pub(super) fn record(&mut self, pickers: &[Picker], diff: &Diff) {
-        self.autoroute_reports.clear();
         let from = self.revision;
         self.next_revision();
         let board = self.design.board.is_some().then(|| self.design.name(DocId::Board));
@@ -370,6 +415,30 @@ impl Engine {
     pub(super) fn diff(&self, pickers: &[Picker]) -> Diff {
         let project = self.project.as_ref().map(|p| (p.path.file_name().and_then(|n| n.to_str()).unwrap_or_default(), &p.file));
         diff(&self.design, project, pickers)
+    }
+}
+
+pub(super) fn settle_filled(calls: &[Call], output: &[Value], stale: &mut BTreeSet<Kiid>) {
+    let Some(last) = calls.last() else { return };
+    let row = output.last();
+    let listed = |ids: Option<&Value>| ids.and_then(Value::as_array).map(|ids| ids.iter().filter_map(|id| id.as_str().and_then(Kiid::parse)).collect::<Vec<_>>());
+    let filled = match last.command.as_str() {
+        "zone.fill" | "board.autoroute" | "board.autoroute_accept" | "board.merge_autorouted" => {
+            if row.is_some_and(|row| row["zones"].is_u64() && row["refill_converged"] != false && row["refused"].as_array().is_some_and(Vec::is_empty)) {
+                stale.clear();
+            }
+            return;
+        }
+        "zone.merge_filled" => return stale.clear(),
+        "zone.fill_dirty" | "zone.fill_selected" => listed(row.map(|row| &row["filled"])),
+        "zone.unfill" => match listed(last.args.get("zones")) {
+            None => return stale.clear(),
+            named => named,
+        },
+        _ => return,
+    };
+    for zone in filled.into_iter().flatten() {
+        stale.remove(&zone);
     }
 }
 

@@ -5,6 +5,7 @@ from ._color import COLOR4D
 from ._layers import is_copper_layer
 from ._lset import LSEQ, LSET
 from ._structs import SwigPyObject
+from ._swig import _swig_int
 
 SVG_PRECISION_MIN = 3
 SVG_PRECISION_MAX = 6
@@ -395,55 +396,55 @@ class PCB_PLOT_PARAMS:
         return self._text_mode
 
     def SetTextMode(self, value):
-        self._text_mode = int(value)
+        self._text_mode = _swig_int(value, "PCB_PLOT_PARAMS_SetTextMode", 2, "PLOT_TEXT_MODE")
 
     def GetDXFPlotMode(self):
         return self._dxf_plot_mode
 
     def SetDXFPlotMode(self, value):
-        self._dxf_plot_mode = int(value)
+        self._dxf_plot_mode = _swig_int(value, "PCB_PLOT_PARAMS_SetDXFPlotMode", 2, "DXF_OUTLINE_MODE")
 
     def GetDXFPlotUnits(self):
         return self._dxf_units
 
     def SetDXFPlotUnits(self, value):
-        self._dxf_units = int(value)
+        self._dxf_units = _swig_int(value, "PCB_PLOT_PARAMS_SetDXFPlotUnits", 2, "DXF_UNITS")
 
     def GetDrillMarksType(self):
         return self._drill_marks
 
     def SetDrillMarksType(self, value):
-        self._drill_marks = int(value)
+        self._drill_marks = _swig_int(value, "PCB_PLOT_PARAMS_SetDrillMarksType", 2, "DRILL_MARKS")
 
     def GetFormat(self):
         return self._format
 
     def SetFormat(self, value):
-        self._format = int(value)
+        self._format = _swig_int(value, "PCB_PLOT_PARAMS_SetFormat", 2, "PLOT_FORMAT")
 
     def GetLayer(self):
         return self._layer
 
     def SetLayer(self, layer):
-        self._layer = int(layer)
+        self._layer = _swig_int(layer, "PCB_PLOT_PARAMS_SetLayer", 2, "PCB_LAYER_ID")
 
     def GetScaleSelection(self):
         return self._scale_selection
 
     def SetScaleSelection(self, value):
-        self._scale_selection = int(value)
+        self._scale_selection = _swig_int(value, "PCB_PLOT_PARAMS_SetScaleSelection")
 
     def GetWidthAdjust(self):
         return self._width_adjust
 
     def SetWidthAdjust(self, value):
-        self._width_adjust = int(value)
+        self._width_adjust = _swig_int(value, "PCB_PLOT_PARAMS_SetWidthAdjust")
 
     def GetSketchPadLineWidth(self):
         return self._sketch_pad_line_width
 
     def SetSketchPadLineWidth(self, value):
-        self._sketch_pad_line_width = int(value)
+        self._sketch_pad_line_width = _swig_int(value, "PCB_PLOT_PARAMS_SetSketchPadLineWidth")
 
     def GetGerberPrecision(self):
         return self._gerber_precision
@@ -455,7 +456,7 @@ class PCB_PLOT_PARAMS:
         return self._svg_precision
 
     def SetSvgPrecision(self, precision):
-        self._svg_precision = clamp(int(precision), SVG_PRECISION_MIN, SVG_PRECISION_MAX)
+        self._svg_precision = clamp(_swig_int(precision, "PCB_PLOT_PARAMS_SetSvgPrecision", 2, "unsigned int"), SVG_PRECISION_MIN, SVG_PRECISION_MAX)
 
     def GetOutputDirectory(self):
         return self._output_directory

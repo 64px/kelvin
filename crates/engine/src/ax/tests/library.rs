@@ -114,7 +114,7 @@ fn the_largest_stock_symbol_card_fits_its_byte_budget() {
     let (pins, id) = largest.expect("a stock symbol");
     let card = symbol_card(&manager, &id, None).unwrap();
     let bytes = toon::to_string(&card).len();
-    assert!(bytes <= 2500, "{id} has {pins} pins; the card is {bytes} bytes");
+    assert!(bytes <= crate::ax::library::SYMBOL_CARD_BYTES, "{id} has {pins} pins; the card is {bytes} bytes");
     assert!(card.pins_more > 0 || card.pins.len() == pins, "{id}");
 }
 
@@ -126,6 +126,9 @@ fn footprint_card_contains_the_usb_c_pads_and_its_edge_note() {
     let detail = manager.footprint_library("Connector_USB").unwrap().detail("USB_C_Receptacle_GCT_USB4125-xx-x_6P_TopMnt_Horizontal").unwrap();
     let shown: usize = card.pads.iter().map(|pad| pad.count).sum();
     assert_eq!(shown, detail.pads.len(), "{card:?}");
+    let edge = card.guide_lines.iter().find(|line| line.layer == "Dwgs.User").expect("the edge shown in the library");
+    assert_eq!((edge.start_mm, edge.end_mm), ([5.0, 3.4], [-5.0, 3.4]));
+    assert_eq!(card.guide_lines_more, 0);
     assert!(card.notes.iter().any(|note| note.contains("PCB Edge")), "{:?}", card.notes);
     assert!(card.size_mm[0] > 0.0 && card.size_mm[1] > 0.0, "{:?}", card.size_mm);
     assert!(toon::to_string(&card).len() <= 2000);
@@ -159,9 +162,32 @@ fn pick_finds_stock_parts_for_the_needs_we_ask_for() {
 }
 
 #[test]
+fn symbol_card_places_each_pin_end_where_the_library_file_does() {
+    let Some(manager) = stock_manager() else { return };
+    let card = symbol_card(&manager, "Device:R", None).unwrap();
+    let ends: Vec<(&str, f64, f64, f64)> = card.pins.iter().map(|pin| (pin.n.as_str(), pin.x_mm, pin.y_mm, pin.length_mm)).collect();
+    assert_eq!(ends, [("1", 0.0, 3.81, 1.27), ("2", 0.0, -3.81, 1.27)]);
+}
+
+#[test]
+fn pick_names_the_runners_up_of_an_ambiguous_need() {
+    let Some(manager) = stock_manager() else { return };
+    let got = pick(&manager, "led 0603").unwrap();
+    assert!((1..=3).contains(&got.alternatives.len()), "{got:?}");
+    for other in &got.alternatives {
+        assert!((&other.symbol, &other.footprint) != (&got.symbol, &got.footprint), "{got:?}");
+        assert!(symbol_card(&manager, &other.symbol, None).is_ok() && footprint_card(&manager, &other.footprint).is_ok(), "{other:?}");
+    }
+    assert!(got.alternatives.iter().any(|other| other.footprint.starts_with("LED_SMD:LED_0603_1608Metric_")), "{got:?}");
+    let unsized_need = pick(&manager, "res 10k").unwrap();
+    assert!(unsized_need.footprint.is_empty());
+    assert!(unsized_need.alternatives.iter().any(|other| other.footprint == "Resistor_SMD:R_0603_1608Metric"), "{unsized_need:?}");
+}
+
+#[test]
 fn find_cards_stay_in_their_byte_budget() {
     let Some(manager) = stock_manager() else { return };
-    let found = find_cards(&manager, "symbol", "resistor", 5, None).unwrap();
+    let found = find_cards(&manager, "symbol", "resistor", 0, 5, None).unwrap();
     assert!(toon::to_string(&found).len() <= 1500, "{}", toon::to_string(&found).len());
     assert!(found.total >= found.hits.len());
     assert!(!found.hits.is_empty());
@@ -245,4 +271,38 @@ fn label_sheet_and_field_finds_list_a_demo_schematic() {
     let fields = engine.ax().find( &Query { kind: Some(Kind::Field), field: Some("Value".into()), limit: Some(100000), ..Query::default() }).unwrap();
     assert!(fields.matches >= 10, "{}", fields.matches);
     assert!(fields.rows.iter().all(|row| text_of(row, "field") == "Value"), "{:?}", fields.rows[0]);
+}
+
+#[test]
+fn a_missing_item_names_the_nearest_items_of_its_own_library_before_any_other() {
+    let Some(manager) = stock_manager() else { return };
+    let miss = symbol_card(&manager, "MCU_Microchip_ATmega:ATmega328P-AU", None).unwrap_err();
+    assert_eq!(miss.choices.first().map(String::as_str), Some("MCU_Microchip_ATmega:ATmega328P-A"), "{:?}", miss.choices);
+    assert!(miss.choices.len() <= 5 && miss.choices.iter().all(|id| id.starts_with("MCU_Microchip_ATmega:")), "{:?}", miss.choices);
+    let case = symbol_card(&manager, "MCU_Microchip_ATmega:atmega328p-a", None).unwrap_err();
+    assert_eq!(case.choices.first().map(String::as_str), Some("MCU_Microchip_ATmega:ATmega328P-A"), "{:?}", case.choices);
+    let typo = footprint_card(&manager, "Resistor_SMD:R_0603_1609Metric").unwrap_err();
+    assert_eq!(typo.choices.first().map(String::as_str), Some("Resistor_SMD:R_0603_1608Metric"), "{:?}", typo.choices);
+    assert!(symbol_card(&manager, "MCU_Microchip_ATmega:ATmega328P-A", None).is_ok());
+}
+
+#[test]
+fn a_missing_item_in_an_unknown_library_still_finds_the_part_by_a_shorter_name() {
+    let Some(manager) = stock_manager() else { return };
+    let miss = symbol_card(&manager, "NoSuchLibrary:ATmega328P-AU", None).unwrap_err();
+    assert_eq!(miss.choices.first().map(String::as_str), Some("MCU_Microchip_ATmega:ATmega328P-A"), "{:?}", miss.choices);
+    let nothing = symbol_card(&manager, "NoSuchLibrary:Qzxwv", None).unwrap_err();
+    assert!(nothing.choices.is_empty(), "{:?}", nothing.choices);
+}
+
+#[test]
+fn a_footprint_search_for_a_symbol_reports_the_filters_and_pad_count_it_applied() {
+    let Some(manager) = stock_manager() else { return };
+    let found = find_cards(&manager, "footprint", "", 0, 5, Some("Connector:USB_C_Receptacle_PowerOnly_6P")).unwrap();
+    assert_eq!(found.total, 4, "{found:?}");
+    assert_eq!(found.filter_pins, 7);
+    assert!(!found.filters.is_empty() && found.filters.len() <= 4, "{:?}", found.filters);
+    assert!(found.hits.iter().all(|hit| hit.id.starts_with("Connector_USB:USB_C_Receptacle")), "{found:?}");
+    let plain = find_cards(&manager, "footprint", "resistor", 0, 5, None).unwrap();
+    assert!(plain.filters.is_empty() && plain.filter_pins == 0);
 }

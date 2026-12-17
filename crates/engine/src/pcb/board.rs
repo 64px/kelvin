@@ -737,12 +737,18 @@ fn cmp_drawings(a: &&Drawing, b: &&Drawing) -> bool {
 }
 
 impl Out<'_> {
-    pub fn format_board(&mut self, board: &Board) {
+    pub fn format_board(&mut self, board: &Board, by_net_name: bool) {
         let mut footprints: Vec<&Footprint> = board.footprints.iter().map(|footprint| &**footprint).collect();
         stable_sort_by_less(&mut footprints, &ptr_cmp_footprints);
         let drawings = ordered_set_by_less(board.drawings.iter().collect(), cmp_drawings);
         let mut tracks: Vec<&BoardTrack> = board.tracks.iter().collect();
-        stable_sort_by_less(&mut tracks, &cmp_tracks);
+        stable_sort_by_less(&mut tracks, &|a, b| {
+            if by_net_name && a.net() != b.net() {
+                board.net_name(a.net()) < board.net_name(b.net())
+            } else {
+                cmp_tracks(a, b)
+            }
+        });
         let mut points: Vec<&Point> = board.points.iter().collect();
         stable_sort_by_less(&mut points, &cmp_points);
         self.group_locked = board.group_locked_items();
@@ -770,7 +776,14 @@ impl Out<'_> {
         }
         self.format_in_parallel(&tracks, 512, |out, track| out.format_track(track, &cu_stack));
         let mut zones: Vec<&Zone> = board.zones.iter().collect();
-        stable_sort_by_less(&mut zones, &ptr_cmp_zones);
+        if by_net_name {
+            zones.sort_by_key(|zone| match zone.teardrop_type {
+                super::zone::TeardropType::None => (false, zone.uuid, 0),
+                _ => (true, Kiid::NIL, zone.priority),
+            });
+        } else {
+            stable_sort_by_less(&mut zones, &ptr_cmp_zones);
+        }
         self.format_in_parallel(&zones, 1, |out, zone| out.format_zone(zone));
         let mut items: HashMap<Kiid, Lset> = board.child_items().collect();
         let generator_sets: Vec<(Kiid, Lset)> = board.generators.iter().map(|g| (g.uuid, g.layer_set(&items))).collect();

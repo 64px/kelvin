@@ -27,7 +27,7 @@ fn assert_extent(shape: &Value, axis: usize, expected: (f64, f64)) {
 
 #[test]
 fn the_board_scene_is_in_mm_centred_with_one_shape_set_per_layer() {
-    let scene = board_engine().query("board.model3d", &json!({})).unwrap();
+    let scene = board_engine().query("board.model3d", &json!({ "detail": true })).unwrap();
     assert_eq!(scene["units"], "mm");
     let layers: Vec<&str> = scene["layers"].as_array().unwrap().iter().map(|l| l["layer"].as_str().unwrap()).collect();
     assert_eq!(layers, ["Board", "TopCopper", "TopPaste", "TopSolderMask", "BottomSolderMask"]);
@@ -49,6 +49,43 @@ fn the_board_scene_is_in_mm_centred_with_one_shape_set_per_layer() {
     assert!(near(&numbers(&model["translation"]), &[-2.0, 1.0, 3.8]), "{}", model["translation"]);
     assert!(near(&numbers(&model["rotation_axis"]), &[0.0, 0.0, 1.0]), "{}", model["rotation_axis"]);
     assert!((model["rotation_angle"].as_f64().unwrap() - std::f64::consts::FRAC_PI_2).abs() < 1e-9);
+}
+
+#[test]
+fn the_default_scene_summarizes_each_layer_and_detail_returns_only_the_named_layers() {
+    let engine = board_engine();
+    let summary = engine.query("board.model3d", &json!({ "layers": ["TopCopper"] })).unwrap();
+    assert_eq!(summary["layers"].as_array().unwrap().len(), 1);
+    let copper = &summary["layers"][0];
+    assert_eq!((copper["layer"].as_str(), copper["shapes"].as_u64(), copper["triangles"].as_u64()), (Some("TopCopper"), Some(1), Some(2)));
+    assert_eq!(copper["bbox"], json!([[-0.5, -0.5, 0.8], [0.5, 0.5, 0.8]]));
+    assert_eq!(summary["models_total"], 1);
+    assert_eq!((summary["model_files"][0]["filename"].as_str(), summary["model_files"][0]["count"].as_u64()), (Some("r.wrl"), Some(1)));
+
+    let detail = engine.query("board.model3d", &json!({ "detail": true, "layers": ["TopCopper"] })).unwrap();
+    assert_eq!(detail["layers"].as_array().unwrap().len(), 1);
+    assert_eq!(detail["layers"][0]["shapes"][0]["triangles"].as_array().unwrap().len(), 6);
+    assert!(engine.query("board.model3d", &json!({ "layers": ["F.Cu"] })).is_err());
+}
+
+#[test]
+fn the_default_scene_stays_under_the_script_reply_cap_on_a_board_with_many_model_files() {
+    let mut engine = board_engine();
+    let calls: Vec<Call> = (0..150)
+        .map(|at| {
+            let text = format!(
+                "(footprint \"R\" (layer \"F.Cu\") (uuid \"cccccccc-0000-4000-9000-{at:012}\") (at 10 5) \
+                 (model \"${{KICAD10_3DMODEL_DIR}}/Resistor_SMD.3dshapes/R_long_model_name_{at}.step\" (offset (xyz 0 0 0)) (scale (xyz 1 1 1)) (rotate (xyz 0 0 0))))"
+            );
+            Call { command: "item.add".into(), args: json!({ "document": "b.kicad_pcb", "text": text }) }
+        })
+        .collect();
+    engine.apply_batch(&calls).unwrap();
+    let summary = engine.query("board.model3d", &json!({})).unwrap();
+    assert!(summary.to_string().len() < 6 * 1024, "{}", summary.to_string().len());
+    let listed = summary["model_files"].as_array().unwrap().len() as u64;
+    assert_eq!(summary["models_total"], 151);
+    assert_eq!(listed + summary["model_files_omitted"].as_u64().unwrap(), 151);
 }
 
 #[test]

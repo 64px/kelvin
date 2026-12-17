@@ -80,11 +80,16 @@ fn event_of(code: i32) -> KeyEvent {
 fn each_default_hotkey_of_an_action_that_the_symbol_editor_handles_runs_that_action_with_the_kicad_keys() {
     let keymap = Keymap::new(Preset::KiCad);
     let mut wrong = Vec::new();
+    let mac = rune::KeyPlatform::current() == rune::KeyPlatform::Mac;
     for &id in SYMBOL_EDITOR_HOTKEYS {
         let code = find_action(id).unwrap_or_else(|| panic!("{id} is an action of KiCad")).get_default_hot_key();
         let reached = keymap.actions(&event_of(code), &Tx::default(), Area::Symbol);
         let row = if id == "eeschema.InteractiveMove.move" { "pcbnew.InteractiveMove.move" } else { id };
         let expected = keymap.binds.iter().find(|b| b.id == row).map(|b| b.action);
+        if mac && id == "common.Interactive.cycleArcEditMode" {
+            assert!(expected.is_some() && reached.is_empty(), "Command-Space belongs to Spotlight");
+            continue;
+        }
         let works = expected.is_some_and(|expected| reached.contains(&expected));
         let ran = reached.first().copied();
         match (works, UNBOUND.iter().any(|(name, _)| *name == id)) {

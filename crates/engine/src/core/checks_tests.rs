@@ -16,6 +16,14 @@ fn apply(engine: &mut Engine, command: &str, args: Value) {
     engine.apply_batch(&[Call { command: command.to_string(), args }]).unwrap_or_else(|error| panic!("{command}: {error:?}"));
 }
 
+fn add_small_silk(engine: &mut Engine) {
+    apply(engine, "board.add_text", json!({ "layer": "F.SilkS", "at": [75_000_000, 43_000_000], "text": "T", "size": [500_000, 500_000] }));
+}
+
+fn add_dangling_label(engine: &mut Engine) {
+    apply(engine, "label.add", json!({ "document": "pic_programmer.kicad_sch", "text": "UNCONNECTED_TEST", "at": [0, 0] }));
+}
+
 fn without_date(text: &str) -> String {
     text.lines().filter(|line| !line.contains("\"date\"") && !line.contains("Created on")).collect::<Vec<_>>().join("\n")
 }
@@ -29,8 +37,9 @@ fn first_marker(markers: &Value) -> &Value {
 fn drc_exclusion_with_comment_undoes_and_saves() {
     let (mut engine, dir) = open("drc-exclude");
     let all = json!({ "severities": ["error", "warning", "exclusion"] });
+    add_small_silk(&mut engine);
     let before = engine.query("drc.markers", &all).unwrap();
-    let marker = first_marker(&before).clone();
+    let marker = before["pages"][0]["markers"].as_array().unwrap().iter().find(|m| m["key"].as_str().is_some_and(|k| k.starts_with("text_height|"))).expect("0.5 mm silk is below the 0.8 mm minimum");
     assert!(marker["text"].as_str().unwrap().starts_with("Warning: "), "{marker}");
     assert!(before["pages"][0]["title"].as_str().unwrap().starts_with("Violations ("));
     let key = marker["key"].as_str().unwrap().to_string();
@@ -88,6 +97,7 @@ fn erc_markers_report_and_exclusion() {
     let written = crate::sch::erc::json_report_file(&file, severities, crate::sch::erc::describe::Units::Mm).unwrap();
     assert_eq!(without_date(report["text"].as_str().unwrap()), without_date(&written));
 
+    add_dangling_label(&mut engine);
     let before = engine.query("erc.markers", &all).unwrap();
     let marker = first_marker(&before).clone();
     let key = marker["key"].as_str().unwrap().to_string();
@@ -115,7 +125,9 @@ fn reporter_cancels_and_filters_after_the_run() {
     use crate::sch::erc::describe::Units;
     use crate::sch::erc::marker_list::ErcMarkers;
 
-    let (engine, dir) = open("progress");
+    let (mut engine, dir) = open("progress");
+    add_small_silk(&mut engine);
+    add_dangling_label(&mut engine);
     let options = RunOptions { units: EdaUnits::Mm, report_all_track_errors: false, test_footprints: false };
     let cancelled = ProgressReporter::new(crate::pcb::drc::run::phase_count());
     cancelled.cancel();
@@ -187,7 +199,8 @@ fn a_cancel_during_the_clearance_provider_stops_it_and_the_run_before_the_next_p
     use crate::progress_reporter::ProgressReporter;
 
     const CLEARANCES: &str = "Checking track & via clearances...";
-    let (engine, dir) = open("progress-inside");
+    let (mut engine, dir) = open("progress-inside");
+    add_small_silk(&mut engine);
     let options = RunOptions { units: EdaUnits::Mm, report_all_track_errors: false, test_footprints: false };
     let reporter = ProgressReporter::new(crate::pcb::drc::run::phase_count());
     let done = AtomicBool::new(false);
@@ -329,6 +342,8 @@ fn parity_uses_the_open_schematic_and_refuses_when_it_cannot_read_one() {
 #[test]
 fn an_exclusion_key_must_parse() {
     let (mut engine, dir) = open("key-parse");
+    add_dangling_label(&mut engine);
+    add_small_silk(&mut engine);
     let revision = engine.revision();
     let erc = format!("{:?}", engine.apply_batch(&[Call { command: "erc.exclude".to_string(), args: json!({ "marker": "pin_not_connected|garbage" }) }]).unwrap_err());
     assert!(erc.contains("not a marker key; use a key listed by erc.markers"), "{erc}");

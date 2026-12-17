@@ -36,17 +36,17 @@ fn texts(rt: &rune::Runtime<State>) -> Vec<String> {
 }
 
 #[test]
-fn the_selection_filter_is_a_panel_of_the_right_dock_in_the_board() {
+fn the_selection_filter_is_a_panel_of_the_left_navigator_in_the_board() {
     let mut rt = open_pic();
     frames(&mut rt, 10);
-    let dock = keys(&rt, "inspector-dock");
+    let dock = keys(&rt, "sidebar");
     let collapsed = keys(&rt, "selection-filter");
-    assert_eq!(dock.len(), 1, "the right dock is on screen");
+    assert_eq!(dock.len(), 1, "the navigator is on screen");
     assert_eq!(collapsed.len(), 1, "one selection filter panel root when collapsed: {collapsed:?}");
     let [dx, dy, dw, dh] = dock[0];
     let [x, y, w, h] = collapsed[0];
     let rect = [x, y, w, h];
-    assert!(x >= dx && x + w <= dx + dw + 0.5 && y >= dy && y + h <= dy + dh + 0.5, "the panel {rect:?} sits inside the right dock {dock:?}");
+    assert!(x >= dx && x + w <= dx + dw + 0.5 && y >= dy && y + h <= dy + dh + 0.5, "the panel {rect:?} sits inside the navigator {dock:?}");
     rt.update(|s: &mut State, _| {
         s.set_view(View::Board);
         s.ui.docks[kind_of(View::Board)].filter_open = true;
@@ -56,7 +56,7 @@ fn the_selection_filter_is_a_panel_of_the_right_dock_in_the_board() {
     assert_eq!(expanded.len(), 1, "one selection filter panel root when expanded, no overlay beside it: {expanded:?}");
     let [x, y, w, h] = expanded[0];
     let rect = [x, y, w, h];
-    assert!(x >= dx && x + w <= dx + dw + 0.5 && y >= dy && y + h <= dy + dh + 0.5, "the expanded panel {rect:?} sits inside the right dock");
+    assert!(x >= dx && x + w <= dx + dw + 0.5 && y >= dy && y + h <= dy + dh + 0.5, "the expanded panel {rect:?} sits inside the navigator");
     assert_eq!(keys(&rt, "filter-Tracks").len(), 1, "the expanded panel shows the board rows");
 }
 
@@ -67,13 +67,13 @@ fn alt_f_expands_the_panel_and_opens_a_hidden_dock() {
     rt.update(|s: &mut State, _| {
         s.set_view(View::Board);
         let kind = kind_of(View::Board);
-        s.ui.docks[kind].inspector = false;
+        s.ui.docks[kind].sidebar = false;
         s.ui.docks[kind].filter_open = false;
         reflect(s);
         s.run(Action::SelectionFilter);
-        seen = (s.ui.docks[kind].inspector, s.ui.docks[kind].filter_open, s.ui.panels);
+        seen = (s.ui.docks[kind].sidebar, s.ui.docks[kind].filter_open, s.ui.panels);
     });
-    assert!(seen.0, "Alt+F opens the hidden right dock");
+    assert!(seen.0, "Alt+F opens the hidden navigator");
     assert!(seen.1, "Alt+F expands the filter panel");
     assert!(seen.2, "Alt+F leaves focus mode");
     frames(&mut rt, 10);
@@ -81,10 +81,10 @@ fn alt_f_expands_the_panel_and_opens_a_hidden_dock() {
     assert_eq!(keys(&rt, "filter-Tracks").len(), 1, "the expanded panel shows its rows");
     rt.update(|s: &mut State, _| {
         let kind = kind_of(View::Board);
-        s.ui.docks[kind].inspector = false;
+        s.ui.docks[kind].sidebar = false;
         reflect(s);
         s.run(Action::SelectionFilter);
-        seen = (s.ui.docks[kind].inspector, s.ui.docks[kind].filter_open, s.ui.panels);
+        seen = (s.ui.docks[kind].sidebar, s.ui.docks[kind].filter_open, s.ui.panels);
     });
     assert!(seen.0 && seen.1, "with the panel left expanded in a hidden dock, Alt+F shows it and does not collapse it");
 }
@@ -119,7 +119,7 @@ fn a_click_the_filter_rejects_flashes_its_row_in_the_panel() {
     rt.update(|s: &mut State, _| {
         s.set_view(View::Board);
         let kind = kind_of(View::Board);
-        s.ui.docks[kind].inspector = true;
+        s.ui.docks[kind].sidebar = true;
         s.ui.docks[kind].filter_open = false;
         reflect(s);
         turn_off(s, &[Row::Tracks]);

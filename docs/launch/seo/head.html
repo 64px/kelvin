@@ -1,0 +1,57 @@
+<!-- Replaces the contents of <head> in site/index.html. Keep Vite's module script in <body>.
+     Also set the same title and description in site/src/content/copy.json (meta.title,
+     meta.description): main.ts writes copy.meta.title over document.title, and Google
+     renders JavaScript, so a mismatch shows Google a different title.
+     Before deploy: replace {{SITE_URL}} (see seo-aeo.md, "Install the drafts").
+     Make favicon-96.png and apple-touch-icon.png (180x180) from public/favicon.svg. -->
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+
+<title>Kelvin: PCB design in Rust, compatible with KiCad 10</title>
+<meta name="description" content="Free, open-source PCB design tool in Rust. Opens and saves KiCad 10 projects, with an MCP server for AI agents. Windows, macOS and Linux." />
+<link rel="canonical" href="{{SITE_URL}}/" />
+<meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
+<meta name="author" content="hridaya423" />
+<meta name="application-name" content="Kelvin" />
+
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="Kelvin" />
+<meta property="og:locale" content="en_US" />
+<meta property="og:url" content="{{SITE_URL}}/" />
+<meta property="og:title" content="Kelvin: PCB design in Rust, compatible with KiCad 10" />
+<meta property="og:description" content="Free and open source. Opens and saves KiCad 10 projects, and an AI agent can edit the board with you." />
+<meta property="og:image" content="{{SITE_URL}}/og.png" />
+<meta property="og:image:type" content="image/png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="The Kelvin wordmark in copper on a white circuit board" />
+
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="Kelvin: PCB design in Rust, compatible with KiCad 10" />
+<meta name="twitter:description" content="Free and open source. Opens and saves KiCad 10 projects, and an AI agent can edit the board with you." />
+<meta name="twitter:image" content="{{SITE_URL}}/og.png" />
+<meta name="twitter:image:alt" content="The Kelvin wordmark in copper on a white circuit board" />
+
+<meta name="theme-color" content="#ebebec" />
+<meta name="color-scheme" content="light" />
+
+<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+<link rel="icon" type="image/png" sizes="96x96" href="/favicon-96.png" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+
+<link rel="preload" as="image" href="/shots/board.webp" fetchpriority="high" />
+<link rel="alternate" type="text/markdown" href="/llms.txt" title="Kelvin for language models" />
+<link rel="me" href="https://github.com/hridaya423" />
+
+<!-- Site verification. Uncomment and paste each token, or verify by DNS (preferred for Google and Bing).
+<meta name="google-site-verification" content="" />
+<meta name="msvalidate.01" content="" />
+<meta name="yandex-verification" content="" />
+<meta name="naver-site-verification" content="" />
+-->
+
+<style>
+  html {
+    background: #ededee;
+  }
+</style>

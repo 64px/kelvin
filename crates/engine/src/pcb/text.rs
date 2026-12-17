@@ -260,6 +260,7 @@ impl Field {
 }
 
 pub enum FpText {
+    Hidden(Field, Kiid),
     Text(Text),
     Field(Field),
 }
@@ -465,12 +466,14 @@ impl Parser<'_> {
             return Err(self.lx.error(format!("Cannot handle footprint text type {}", self.lx.text())));
         };
         let mut text = Text::new_in_footprint(frame.pos, fp_layer);
+        let default_uuid = text.uuid;
         self.parse_text_value_and_effects(&mut text, Some(frame))?;
         Ok(match field_id {
             Some(id) => FpText::Field(Field { text, id, ordinal: 0, name: String::new() }),
             None if !text.base.visible => {
+                let source = if text.uuid == default_uuid { Kiid::NIL } else { text.uuid };
                 let text = Text { uuid: Kiid::random(), ..text };
-                FpText::Field(Field { text, id: FieldId::User, ordinal: 0, name: format!("Field{field_count}") })
+                FpText::Hidden(Field { text, id: FieldId::User, ordinal: 0, name: format!("Field{field_count}") }, source)
             }
             None => FpText::Text(text),
         })

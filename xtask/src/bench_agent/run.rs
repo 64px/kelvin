@@ -34,6 +34,9 @@ pub fn make(order: &Order, folder: &Path) -> Result<Job, String> {
         return Err("the app family runs with the kelvin arm and the app launch configuration".into());
     }
     let made = generate(&Request { family: order.family, variant: order.variant, seed: order.seed, source: order.source })?;
+    if order.variant == Variant::Sealed && order.family == Family::Review && folder.join("baseline").symlink_metadata().is_ok() {
+        return Err("a sealed review must use a fresh folder without an earlier baseline".to_string());
+    }
     for name in ["seed", "work", "client", "bin"] {
         let old = folder.join(name);
         if old.exists() {
@@ -46,8 +49,23 @@ pub fn make(order: &Order, folder: &Path) -> Result<Job, String> {
     Ok(made.job)
 }
 
-pub fn save_job(job: &Job, folder: &Path) -> Result<(), String> {
+pub fn save_job(order: &Order, job: &Job, folder: &Path) -> Result<(), String> {
+    if job.variant == Variant::Sealed && job.family == Family::Review
+        && let Some(original) = order.source.map(|source| source.join("baseline")).filter(|path| path.is_dir())
+    {
+        let baseline = folder.join("baseline");
+        fs::create_dir(&baseline).map_err(|e| format!("create {}: {e}", baseline.display()))?;
+        fill(&Seeding { copy: Some(original), write: Vec::new() }, &baseline)?;
+    }
     write_json(&folder.join("job.json"), &serde_json::to_value(job).map_err(|e| e.to_string())?)
+}
+
+fn remove_job(folder: &Path) -> Result<(), String> {
+    let path = folder.join("job.json");
+    match fs::remove_file(&path) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(format!("remove {}: {error}", path.display())),
+        _ => Ok(()),
+    }
 }
 
 fn printed(command: &Command, folder: &Path) -> String {
@@ -88,8 +106,13 @@ pub fn run_one(order: &Order, root: &Path, kelvin: Option<&Path>, model: &str, b
     let folder = run_folder(root, order.arm.name, order.family, order.variant, order.seed, order.repeat);
     fs::create_dir_all(&folder).map_err(|e| format!("create {}: {e}", folder.display()))?;
     let job = make(order, &folder)?;
-    save_job(&job, &folder)?;
-    let mut record = if order.family == Family::App {
+    let withhold_job = order.variant == Variant::Sealed && order.family != Family::App;
+    if withhold_job {
+        remove_job(&folder)?;
+    } else {
+        save_job(order, &job, &folder)?;
+    }
+    let ran = if order.family == Family::App {
         let (host, command) = app::launch(&folder, kelvin, model, budget_usd)?;
         let mut record = agent_finish(&order.arm, &folder, command, model, limit)?;
         record["mcp_tools"] = json!("default");
@@ -100,10 +123,14 @@ pub fn run_one(order: &Order, root: &Path, kelvin: Option<&Path>, model: &str, b
                 record["attach_error"] = json!(result.err().unwrap_or_else(|| "the benchmark host received no attached tool calls".into()));
             }
         }
-        record
+        Ok(record)
     } else {
-        agent_run(&order.arm, &folder, kelvin, model, budget_usd, limit)?
+        agent_run(&order.arm, &folder, kelvin, model, budget_usd, limit)
     };
+    if withhold_job {
+        save_job(order, &job, &folder)?;
+    }
+    let mut record = ran?;
     let stop = record["stop"].as_str().unwrap_or("").to_string();
     record["family"] = json!(job.family.name());
     record["variant"] = json!(job.variant.name());
@@ -136,7 +163,7 @@ pub fn run(order: &Order, root: &Path, kelvin: Option<&Path>, model: &str, budge
     if dry {
         fs::create_dir_all(&folder).map_err(|e| format!("create {}: {e}", folder.display()))?;
         let job = make(order, &folder)?;
-        save_job(&job, &folder)?;
+        save_job(order, &job, &folder)?;
         if order.family == Family::App {
             let (host, command) = app::launch(&folder, kelvin, model, budget_usd)?;
             println!("{}", printed(&command, &folder));

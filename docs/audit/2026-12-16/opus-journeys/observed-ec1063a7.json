@@ -1,0 +1,947 @@
+{
+ "binary": "/private/tmp/claude-501/-Users-hridyaagrawal-Honey-kelvin/aa5f5d2f-b027-420a-acf2-6b80941569c7/scratchpad/kelvin-ec1063a7774f",
+ "sha256": "ec1063a7774f7dc2a0548d60bd233c61565173780a7101772f53a9ec54d6d248",
+ "stock": "/Applications/KiCad/KiCad.app/Contents/SharedSupport",
+ "checks": {
+  "rule_approval": {
+   "doc": "A build with holes:2 holds the next save for rules the build itself declared; a rule_id cannot ride with the edit, the exact array can, and blanket accept can.",
+   "reproduces": true,
+   "evidence": {
+    "build_offers_rule_id": true,
+    "held": [
+     "rule_id: rules-0a3de9be-d22b-46fe-b72d-3101854d5b01",
+     "next: \"Pass rule_diff_unchanged.read to do to review the full list. If every change is intended, save with expected_rules set to the current rule_id or the exact array. Do not repeat the edit.\"",
+     "no: rules_changed"
+    ],
+    "rule_id_with_code": "do: use the returned rule_id in a save-only call. Do not repeat the edit.",
+    "blanket_accept_with_code": [
+     "persisted: true",
+     "accepted[1]: rules"
+    ]
+   },
+   "calls": 6,
+   "rows": [
+    {
+     "n": 1,
+     "kind": "mcp",
+     "tool": "do",
+     "args": {
+      "path": "lamp.kicad_pro",
+      "create": true,
+      "code": "const spec = {\n  parts: [\n    {ref:\"J1\", symbol:\"Connector_Generic:Conn_01x04\", footprint:\"Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical\"},\n    {ref:\"U1\", symbol:\"Regulator_Linear:AMS1117-3.3\", footprint:\"Package_TO_SOT_SMD:SOT-223-3_TabPin2\"},\n    {ref:\"C1\", pick:\"cap 10uF 0805\"}, {ref:\"C2\", pick:\"cap 10uF 0805\"},\n    {ref:\"R1\", pick:\"res 1k 0603\"}, {ref:\"D1\", pick:\"led 0603\"},\n    {ref:\"R2\", pick:\"res 10k 0603\"}, {ref:\"SW1\", symbol:\"Switch:SW_Push\", footprint:\"Button_Switch_SMD:SW_Push_1TS009xxxx-xxxx-xxxx_6x6x5mm\"}],\n  nets: {\"+5V\":[\"J1.1\",\"U1.3\",\"C1.1\"], \"+3V3\":[\"U1.2\",\"C2.1\",\"R1.1\",\"R2.1\",\"J1.2\"], \"LED_A\":[\"R1.2\",\"D1.A\"],\n         \"BTN\":[\"R2.2\",\"SW1.1\",\"J1.3\"], \"GND\":[\"J1.4\",\"U1.1\",\"C1.2\",\"C2.2\",\"D1.K\",\"SW1.2\"]},\n  board: {place:\"auto\", size_mm:[40,30], holes:2}};\nkelvin.build(spec); return 'built'"
+     },
+     "argv": null,
+     "error": false,
+     "reply_bytes": 2604,
+     "images": [],
+     "seconds": 2.03,
+     "text": "created[3]: lamp.kicad_pro,lamp.kicad_sch,lamp.kicad_pcb\napplied: true\nchanges:\n  added:\n    footprint: 10\n    gr_rect: 1\n    junction: 2\n    label: 5\n    symbol: 24\nms:\n  engine: 1305.7\n  script: 11.3\nnext[3]{call,why}:\n  \"render {violation: 1}\",look at the first new violation\n  \"do {code: \\\"return kelvin.drc.local({parts: ['J1']})\\\"}\",check around the part\n  \"do {undo: \\\"undo\\\"}\",take the change back\nresult: built\nrevision: 6\nrule_diff[2]:\n  - after:\n      footprint: \"MountingHole:MountingHole_2.2mm_M2\"\n      reach_nm: []\n      reference: H2\n      settings: \"allowed (false, false, true)\"\n    before: null\n    path: footprint.13419618-33f7-4630-a6f2-e7aa39c5abe0.check_settings\n  - after:\n      footprint: \"MountingHole:MountingHole_2.2mm_M2\"\n      reach_nm: []\n      reference: H1\n      settings: \"allowed (false, false, true)\"\n    before: null\n    path: footprint.62ebe132-4fef-407b-9737-11897630df38.check_settings\nrule_id: rules-e568029a-3db7-4d20-b573-48cad9786d5b\nrule_source:\n  project: /private/tmp/claude-501/-Users-hridyaagrawal-Honey-kelvin/aa5f5d2f-b027-420a-acf2-6b80941569c7/scratchpad/findD/rule_approval/work/lamp.kicad_pro\n  revision: 6\nsession_changes: \"2 documents, 42 items\"\nunsaved: \"lamp.kicad_sch, lamp.kicad_pcb\"\nverify:\n  drc:\n    better[1]{fewer,rule,severity}:\n      1,invalid_outline,error\n    coverage:\n      input: live\n      parity: compared\n      tracks: all\n      zones: as_filled\n    errors[2]: 1,15\n    scope: board\n    warnings[2]: 0,5\n    worse[3]:\n      - more: 15\n        rule: unconnected_items\n        severity: error\n        spots[3]{detail,items,n,x,y}:\n          Missing connection between items,\"J1.4, C1.2\",1,105.085,116.8013\n          Missing connection between items,\"U1.1, C1.2\",2,111.295,106.345\n          Missing connection between items,\"C2.2, U1.1\",3,117.5651,103.3249\n      - more: 2\n        rule: silk_edge_clearance\n        severity: warning\n        spots[1]{detail,ids,items,n,x,y}:\n          Silkscreen clipped by board edge,\"#fdc4a4 #b79cc4\",\"Edge.Cuts rectangle, H1 reference\",19,102.7381,100\n      - more: 3\n        rule: silk_overlap\n        severity: warning\n        spots[1]{detail,ids,items,n,x,y}:\n          Silkscreen clearance,\"#a69d9b #ca3abb\",\"U1 F.Silkscreen line, R2 reference\",16,115.6556,112.055\n  erc:\n    coverage:\n      input: live\n    errors[2]: 0,0\n    scope: schematic\n    warnings[2]: 0,0\n  library_checks: ran against 223 symbol and 155 footprint libraries\n  revision: 6\n  rules_changed[2]: H2 carries check settings that its library footprint does not,H1 carries check settings that its library footprint does not"
+    },
+    {
+     "n": 2,
+     "kind": "mcp",
+     "tool": "do",
+     "args": {
+      "save": true,
+      "code": "kelvin.apply(\"board.autoroute\", {max_seconds: 60});\nkelvin.apply(\"board.add_zone\", {layer: \"F.Cu\", net: \"GND\", points: kelvin.board.outline().polygons[0].outline});\nkelvin.apply(\"zone.fill\", {});\nreturn 1"
+     },
+     "argv": null,
+     "error": false,
+     "reply_bytes": 2931,
+     "images": [],
+     "seconds": 4.51,
+     "text": "job: j1\napplied: true\nautoroute:\n  board_copper:\n    tracks[2]:\n      - layer: B.Cu\n        length_mm: 13.15\n        width_range_mm[2]: 0.2,0.300387\n      - layer: F.Cu\n        length_mm: 129.415751\n        width_range_mm[2]: 0.2,0.300387\n    vias: 4\n  board_opens: 0\n  failed: []\n  failed_cursor: null\n  failed_total: 0\n  length_mm: 142.6\n  next: []\n  not_tried_count: 0\n  of: 15\n  routed: 15\n  run_id: af45d4040bee\n  seconds: 2.9\n  status: complete\n  vias: 4\nblocked: true\nchanges:\n  added:\n    segment: 67\n    via: 4\n    zone: 1\nms:\n  engine: 3025.1\n  script: 1.5\npersisted: false\nreplayed: false\nreports[1]{command,refused,zones}:\n  zone.fill,0,1\nresult: 1\nrevision: 9\nrule_diff_unchanged:\n  count: 2\n  read:\n    from: 0\n    job: r1\nrule_id: rules-0a3de9be-d22b-46fe-b72d-3101854d5b01\nrule_source:\n  project: /private/tmp/claude-501/-Users-hridyaagrawal-Honey-kelvin/aa5f5d2f-b027-420a-acf2-6b80941569c7/scratchpad/findD/rule_approval/work/lamp.kicad_pro\n  revision: 9\nsave_advice: Inspect the unsaved design before saving. Do not repeat the edit.\nsaved:\n  differs[2]: H2 carries check settings that its library footprint does not,H1 carries check settings that its library footprint does not\n  next: \"Pass rule_diff_unchanged.read to do to review the full list. If every change is intended, save with expected_rules set to the current rule_id or the exact array. Do not repeat the edit.\"\n  no: rules_changed\n  why: the design rules differ from the saved files\nsession_changes: \"2 documents, 114 items\"\nverify:\n  drc:\n    better[1]{fewer,rule,severity}:\n      1,invalid_outline,error\n    coverage:\n      input: live\n      parity: compared\n      tracks: all\n      zones: as_filled\n    errors[2]: 1,0\n    scope: board\n    since_previous:\n      new: 0\n      resolved: 15\n      revision: 6\n    warnings[2]: 0,5\n    worse[2]:\n      - more: 2\n        rule: silk_edge_clearance\n        severity: warning\n        spots[2]{detail,ids,items,n,x,y}:\n          Silkscreen clipped by board edge,\"#fdc4a4 #b79cc4\",\"Edge.Cuts rectangle, H1 reference\",4,102.7381,100\n          Silkscreen clipped by board edge,\"#fdc4a4 #b374e2\",\"Edge.Cuts rectangle, H2 reference\",5,135.7381,100\n      - more: 3\n        rule: silk_overlap\n        severity: warning\n        spots[3]{detail,ids,items,n,x,y}:\n          Silkscreen clearance,\"#a69d9b #ca3abb\",\"U1 F.Silkscreen line, R2 reference\",1,115.6556,112.055\n          Silkscreen clearance,\"#ca3abb #ebf06f\",\"R2 reference, U1 F.Silkscreen line\",2,116.227,111.959\n          Silkscreen clearance,\"#9ca6b3 #bc9875\",\"SW1 reference, SW1 F.Silkscreen text \\\"REF**\\\"\",3,126.3623,102.9082\n  erc:\n    coverage:\n      input: live\n    errors[2]: 0,0\n    scope: schematic\n    warnings[2]: 0,0\n  library_checks: ran against 223 symbol and 155 footprint libraries\n  revision: 9\n  rules_changed[2]: H2 carries check settings that its library footprint does not,H1 carries check settings that its library footprint does not"
+    },
+    {
+     "n": 3,
+     "kind": "mcp",
+     "tool": "do",
+     "args": {
+      "save": true,
+      "expected_rules": "rules-e568029a-3db7-4d20-b573-48cad9786d5b",
+      "code": "return 2"
+     },
+     "argv": null,
+     "error": true,
+     "reply_bytes": 73,
+     "images": [],
+     "seconds": 0.0,
+     "text": "do: use the returned rule_id in a save-only call. Do not repeat the edit."
+    },
+    {
+     "n": 4,
+     "kind": "mcp",
+     "tool": "do",
+     "args": {
+      "undo": "undo"
+     },
+     "argv": null,
+     "error": false,
+     "reply_bytes": 2575,
+     "images": [],
+     "seconds": 0.91,
+     "text": "added: 0\napplied: true\nchanged: 0\ndescription: Undo Agent script\nitems[8]{change,item,kind}:\n  removed,02f99206-9960-5ed4-89a4-9eff0f632cae,via\n  removed,04476406-77b8-5a46-921d-69cee55d5494,segment\n  removed,086c42aa-6a03-51e4-90f8-ea832363f646,segment\n  removed,0bad1d3a-47e2-576f-8ed0-0f3dd4accf09,segment\n  removed,159dedbd-a899-52d8-9573-83947be8f89b,segment\n  removed,197fac49-ffa0-5e61-a743-b537594c2ee7,segment\n  removed,21d7a75f-2ce1-5323-84c3-6cff48da14ea,segment\n  removed,24f1df15-6fcf-536b-83ee-0e282e655175,via\nitems_more: 64\nnext[3]{call,why}:\n  \"render {violation: 1}\",look at the first new violation\n  \"do {code: \\\"return kelvin.drc.local({parts: ['J1']})\\\"}\",check around the part\n  \"do {undo: \\\"redo\\\"}\",put the change back\nremoved: 72\nrevision: 10\nrule_diff_unchanged:\n  count: 2\n  read:\n    from: 0\n    job: r1\nrule_id: rules-e9b9ae39-f4b5-4ee8-ac60-a31d0bb2bca6\nrule_source:\n  project: /private/tmp/claude-501/-Users-hridyaagrawal-Honey-kelvin/aa5f5d2f-b027-420a-acf2-6b80941569c7/scratchpad/findD/rule_approval/work/lamp.kicad_pro\n  revision: 10\nunrouted:\n  after: 15\n  before: 0\nunsaved: \"lamp.kicad_sch, lamp.kicad_pcb\"\nverify:\n  drc:\n    better[1]{fewer,rule,severity}:\n      1,invalid_outline,error\n    coverage:\n      input: live\n      parity: compared\n      tracks: all\n      zones: as_filled\n    errors[2]: 1,15\n    scope: board\n    since_previous:\n      new: 15\n      resolved: 0\n      revision: 9\n    warnings[2]: 0,5\n    worse[3]:\n      - more: 15\n        rule: unconnected_items\n        severity: error\n        spots[3]{detail,items,n,x,y}:\n          Missing connection between items,\"J1.4, C1.2\",1,105.085,116.8013\n          Missing connection between items,\"U1.1, C1.2\",2,111.295,106.345\n          Missing connection between items,\"C2.2, U1.1\",3,117.5651,103.3249\n      - more: 2\n        rule: silk_edge_clearance\n        severity: warning\n        spots[1]{detail,ids,items,n,x,y}:\n          Silkscreen clipped by board edge,\"#fdc4a4 #b79cc4\",\"Edge.Cuts rectangle, H1 reference\",19,102.7381,100\n      - more: 3\n        rule: silk_overlap\n        severity: warning\n        spots[1]{detail,ids,items,n,x,y}:\n          Silkscreen clearance,\"#a69d9b #ca3abb\",\"U1 F.Silkscreen line, R2 reference\",16,115.6556,112.055\n  erc:\n    coverage:\n      input: live\n    errors[2]: 0,0\n    scope: schematic\n    warnings[2]: 0,0\n  library_checks: ran against 223 symbol and 155 footprint libraries\n  revision: 10\n  rules_changed[2]: H2 carries check settings that its library footprint does not,H1 carries check settings that its library footprint does not"
+    },
+    {
+     "n": 1,
+     "kind": "mcp",
+     "tool": "do",
+     "args": {
+      "path": "lamp.kicad_pro",
+      "create": true,
+      "code": "const spec = {\n  parts: [\n    {ref:\"J1\", symbol:\"Connector_Generic:Conn_01x04\", footprint:\"Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical\"},\n    {ref:\"U1\", symbol:\"Regulator_Linear:AMS1117-3.3\", footprint:\"Package_TO_SOT_SMD:SOT-223-3_TabPin2\"},\n    {ref:\"C1\", pick:\"cap 10uF 0805\"}, {ref:\"C2\", pick:\"cap 10uF 0805\"},\n    {ref:\"R1\", pick:\"res 1k 0603\"}, {ref:\"D1\", pick:\"led 0603\"},\n    {ref:\"R2\", pick:\"res 10k 0603\"}, {ref:\"SW1\", symbol:\"Switch:SW_Push\", footprint:\"Button_Switch_SMD:SW_Push_1TS009xxxx-xxxx-xxxx_6x6x5mm\"}],\n  nets: {\"+5V\":[\"J1.1\",\"U1.3\",\"C1.1\"], \"+3V3\":[\"U1.2\",\"C2.1\",\"R1.1\",\"R2.1\",\"J1.2\"], \"LED_A\":[\"R1.2\",\"D1.A\"],\n         \"BTN\":[\"R2.2\",\"SW1.1\",\"J1.3\"], \"GND\":[\"J1.4\",\"U1.1\",\"C1.2\",\"C2.2\",\"D1.K\",\"SW1.2\"]},\n  board: {place:\"auto\", size_mm:[40,30], holes:2}};\nkelvin.build(spec); return 'built'"
+     },
+     "argv": null,
+     "error": false,
+     "reply_bytes": 2610,
+     "images": [],
+     "seconds": 2.39,
+     "text": "created[3]: lamp.kicad_pro,lamp.kicad_sch,lamp.kicad_pcb\napplied: true\nchanges:\n  added:\n    footprint: 10\n    gr_rect: 1\n    junction: 2\n    label: 5\n    symbol: 24\nms:\n  engine: 1532\n  script: 12.9\nnext[3]{call,why}:\n  \"render {violation: 1}\",look at the first new violation\n  \"do {code: \\\"return kelvin.drc.local({parts: ['J1']})\\\"}\",check around the part\n  \"do {undo: \\\"undo\\\"}\",take the change back\nresult: built\nrevision: 6\nrule_diff[2]:\n  - after:\n      footprint: \"MountingHole:MountingHole_2.2mm_M2\"\n      reach_nm: []\n      reference: H2\n      settings: \"allowed (false, false, true)\"\n    before: null\n    path: footprint.529533de-2ee2-4930-b859-9e0b1f91d99f.check_settings\n  - after:\n      footprint: \"MountingHole:MountingHole_2.2mm_M2\"\n      reach_nm: []\n      reference: H1\n      settings: \"allowed (false, false, true)\"\n    before: null\n    path: footprint.606711cb-4366-47d5-aa15-93d33ab16a76.check_settings\nrule_id: rules-420eb24e-1b5d-49d6-a849-dde5b1c0cc60\nrule_source:\n  project: /private/tmp/claude-501/-Users-hridyaagrawal-Honey-kelvin/aa5f5d2f-b027-420a-acf2-6b80941569c7/scratchpad/findD/rule_approval_blanket/work/lamp.kicad_pro\n  revision: 6\nsession_changes: \"2 documents, 42 items\"\nunsaved: \"lamp.kicad_sch, lamp.kicad_pcb\"\nverify:\n  drc:\n    better[1]{fewer,rule,severity}:\n      1,invalid_outline,error\n    coverage:\n      input: live\n      parity: compared\n      tracks: all\n      zones: as_filled\n    errors[2]: 1,15\n    scope: board\n    warnings[2]: 0,5\n    worse[3]:\n      - more: 15\n        rule: unconnected_items\n        severity: error\n        spots[3]{detail,items,n,x,y}:\n          Missing connection between items,\"J1.4, C1.2\",1,105.085,116.8013\n          Missing connection between items,\"U1.1, C1.2\",2,111.295,106.345\n          Missing connection between items,\"C2.2, U1.1\",3,117.5651,103.3249\n      - more: 2\n        rule: silk_edge_clearance\n        severity: warning\n        spots[1]{detail,ids,items,n,x,y}:\n          Silkscreen clipped by board edge,\"#8d9a17 #8c5bbe\",\"Edge.Cuts rectangle, H1 reference\",19,102.7381,100\n      - more: 3\n        rule: silk_overlap\n        severity: warning\n        spots[1]{detail,ids,items,n,x,y}:\n          Silkscreen clearance,\"#4bc7c1 #7bf39d\",\"U1 F.Silkscreen line, R2 reference\",16,115.6556,112.055\n  erc:\n    coverage:\n      input: live\n    errors[2]: 0,0\n    scope: schematic\n    warnings[2]: 0,0\n  library_checks: ran against 223 symbol and 155 footprint libraries\n  revision: 6\n  rules_changed[2]: H2 carries check settings that its library footprint does not,H1 carries check settings that its library footprint does not"
+    },
+    {
+     "n": 2,
+     "kind": "mcp",
+     "tool": "do",
+     "args": {
+      "save": true,
+      "accept": [
+       "rules"
+      ],
+      "code": "kelvin.apply(\"board.autoroute\", {max_seconds: 60});\nkelvin.apply(\"board.add_zone\", {layer: \"F.Cu\", net: \"GND\", points: kelvin.board.outline().polygons[0].outline});\nkelvin.apply(\"zone.fill\", {});\nreturn 1"
+     },
+     "argv": null,
+     "error": false,
+     "reply_bytes": 2591,
+     "images": [],
+     "seconds": 4.58,
+     "text": "job: j1\napplied: true\nautoroute:\n  board_copper:\n    tracks[2]:\n      - layer: B.Cu\n        length_mm: 13.15\n        width_range_mm[2]: 0.2,0.300387\n      - layer: F.Cu\n        length_mm: 129.415751\n        width_range_mm[2]: 0.2,0.300387\n    vias: 4\n  board_opens: 0\n  failed: []\n  failed_cursor: null\n  failed_total: 0\n  length_mm: 142.6\n  next: []\n  not_tried_count: 0\n  of: 15\n  routed: 15\n  run_id: 092de21dc406\n  seconds: 2.3\n  status: complete\n  vias: 4\nblocked: false\nchanges:\n  added:\n    segment: 67\n    via: 4\n    zone: 1\nms:\n  engine: 2425.6\n  script: 1.2\npersisted: true\nreplayed: false\nreports[1]{command,refused,zones}:\n  zone.fill,0,1\nresult: 1\nrevision: 9\nrule_diff_unchanged:\n  count: 2\n  read:\n    from: 0\n    job: r1\nrule_id: rules-e49878d8-5762-426f-a4af-2f2c6f2fd29b\nrule_source:\n  project: /private/tmp/claude-501/-Users-hridyaagrawal-Honey-kelvin/aa5f5d2f-b027-420a-acf2-6b80941569c7/scratchpad/findD/rule_approval_blanket/work/lamp.kicad_pro\n  revision: 9\nsaved:\n  accepted[1]: rules\n  history: \"Agent: Agent script (2 steps)\"\n  revision: 9\n  written[3]: lamp.kicad_sch,lamp.kicad_pcb,lamp.kicad_pro\nsession_changes: \"2 documents, 114 items\"\nverify:\n  drc:\n    better[1]{fewer,rule,severity}:\n      1,invalid_outline,error\n    coverage:\n      input: live\n      parity: compared\n      tracks: all\n      zones: as_filled\n    errors[2]: 1,0\n    scope: board\n    since_previous:\n      new: 0\n      resolved: 15\n      revision: 6\n    warnings[2]: 0,5\n    worse[2]:\n      - more: 2\n        rule: silk_edge_clearance\n        severity: warning\n        spots[2]{detail,ids,items,n,x,y}:\n          Silkscreen clipped by board edge,\"#8d9a17 #8c5bbe\",\"Edge.Cuts rectangle, H1 reference\",4,102.7381,100\n          Silkscreen clipped by board edge,\"#8d9a17 #d97c7e\",\"Edge.Cuts rectangle, H2 reference\",5,135.7381,100\n      - more: 3\n        rule: silk_overlap\n        severity: warning\n        spots[3]{detail,ids,items,n,x,y}:\n          Silkscreen clearance,\"#4bc7c1 #7bf39d\",\"U1 F.Silkscreen line, R2 reference\",1,115.6556,112.055\n          Silkscreen clearance,\"#7bf39d #fed53d\",\"R2 reference, U1 F.Silkscreen line\",2,116.227,111.959\n          Silkscreen clearance,\"#5f3978 #b96c3f\",\"SW1 F.Silkscreen text \\\"REF**\\\", SW1 reference\",3,126.3399,102.9239\n  erc:\n    coverage:\n      input: live\n    errors[2]: 0,0\n    scope: schematic\n    warnings[2]: 0,0\n  library_checks: ran against 223 symbol and 155 footprint libraries\n  revision: 9\n  rules_changed[2]: H2 carries check settings that its library footprint does not,H1 carries check settings that its library footprint does not"
+    }
+   ]
+  },
+  "stale_fill": {
+   "doc": "Moving a part near a pour is refused for errors that a refill removes; the refill costs a separate call.",
+   "reproduces": true,
+   "evidence": {
+    "errors_before_refill": 5,
+    "errors_after_refill": 1,
+    "zone_spots": 4
+   },
+   "calls": 2,
+   "rows": [
+    {
+     "n": 1,
+     "kind": "mcp",
+     "tool": "do",
+     "args": {
+      "path": "pic_programmer/pic_programmer.kicad_pro",
+      "save": true,
+      "code": "return kelvin.apply('item.move',{ids:['R1'],dx:mm(1)}).revision"
+     },
+     "argv": null,
+     "error": false,
+     "reply_bytes": 1939,
+     "images": [],
+     "seconds": 1.26,
+     "text": "applied: true\nblocked: true\nchanged[1]: \"footprint: position (1)\"\nchanges:\n  modified:\n    footprint: 1\nnext[3]{call,why}:\n  \"render {violation: 1}\",look at the first new violation\n  \"do {code: \\\"return kelvin.drc.local({parts: ['R1']})\\\"}\",check around the part\n  \"do {undo: \\\"undo\\\"}\",take the change back\npersisted: false\nreplayed: false\nresult: 1\nrevision: 1\nsave_advice: Inspect the unsaved design before saving. Do not repeat the edit.\nsaved:\n  differs[3]: \"clearance: 2 more\",\"courtyards_overlap: 1 more\",\"solder_mask_bridge: 2 more\"\n  no: new_error\n  why: an error is new; fix what verify names and save again\nsession_changes: \"1 document, 1 item\"\nverify:\n  drc:\n    coverage:\n      input: live\n      parity: compared\n      tracks: all\n      zones: as_filled\n    errors[2]: 0,5\n    scope: board\n    warnings[2]: 0,0\n    worse[3]:\n      - more: 2\n        rule: clearance\n        severity: error\n        spots[2]{detail,ids,items,n,x,y}:\n          Clearance violation (zone clearance 0.5080 mm; actual 0.0000 mm),\"#5b22134f\",\"R1.1, zone GND bottom_layer\",1,88.9047,118.848\n          Clearance violation (zone clearance 0.5080 mm; actual 0.0000 mm),\"#5b22134f\",\"R1.2, zone GND bottom_layer\",2,98.9365,117.3515\n      - more: 1\n        rule: courtyards_overlap\n        severity: error\n        spots[1]{detail,items,n,x,y}:\n          Courtyards overlap,\"D2, R1\",5,99.285,116.992\n      - more: 2\n        rule: solder_mask_bridge\n        severity: error\n        spots[2]{detail,ids,items,n,x,y}:\n          Rear solder mask aperture bridges items with different nets,\"#5b22134f\",\"R1.1, zone GND bottom_layer\",3,88.9047,118.848\n          Rear solder mask aperture bridges items with different nets,\"#5b22134f\",\"R1.2, zone GND bottom_layer\",4,98.9365,117.3515\n  erc:\n    coverage:\n      input: live\n    errors[2]: 0,0\n    scope: schematic\n    warnings[2]: 0,0\n  library_checks: ran against 224 symbol and 156 footprint libraries\n  revision: 1"
+    },
+    {
+     "n": 2,
+     "kind": "mcp",
+     "tool": "do",
+     "args": {
+      "save": true,
+      "code": "kelvin.apply('zone.fill',{}); return 'refilled'"
+     },
+     "argv": null,
+     "error": false,
+     "reply_bytes": 1222,
+     "images": [],
+     "seconds": 2.39,
+     "text": "applied: true\nblocked: true\nchanges:\n  modified:\n    zone: 1\nnext[3]{call,why}:\n  \"render {violation: 1}\",look at the first new violation\n  \"do {code: \\\"return kelvin.drc.local({parts: ['D2']})\\\"}\",check around the part\n  \"do {undo: \\\"undo\\\"}\",take the change back\npersisted: false\nreplayed: false\nreports[1]{command,refused,zones}:\n  zone.fill,0,1\nresult: refilled\nrevision: 2\nsave_advice: Inspect the unsaved design before saving. Do not repeat the edit.\nsaved:\n  differs[1]: \"courtyards_overlap: 1 more\"\n  no: new_error\n  why: an error is new; fix what verify names and save again\nsession_changes: \"1 document, 2 items\"\nverify:\n  drc:\n    coverage:\n      input: live\n      parity: compared\n      tracks: all\n      zones: as_filled\n    errors[2]: 0,1\n    scope: board\n    since_previous:\n      new: 0\n      resolved: 4\n      revision: 1\n    warnings[2]: 0,0\n    worse[1]:\n      - more: 1\n        rule: courtyards_overlap\n        severity: error\n        spots[1]{detail,items,n,x,y}:\n          Courtyards overlap,\"D2, R1\",1,99.285,116.992\n  erc:\n    coverage:\n      input: live\n    errors[2]: 0,0\n    scope: schematic\n    warnings[2]: 0,0\n  library_checks: ran against 224 symbol and 156 footprint libraries\n  revision: 2"
+    }
+   ]
+  },
+  "label_identity": {
+   "doc": "tryLabels rejects a label far from any silk because a pre-existing overlap's marker moved (try_copper.rs keys findings by exact x,y).",
+   "reproduces": false,
+   "evidence": {
+    "silk_overlaps_before": "result: 3",
+    "far_label": [
+     "accepted[1]: 0"
+    ]
+   },
+   "calls": 3,
+   "rows": [
+    {
+     "n": 1,
+     "kind": "mcp",
+     "tool": "do",
+     "args": {
+      "path": "lamp.kicad_pro",
+      "create": true,
+      "accept": [
+       "rules"
+      ],
+      "save": true,
+      "code": "const spec = {\n  parts: [\n    {ref:\"J1\", symbol:\"Connector_Generic:Conn_01x04\", footprint:\"Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical\"},\n    {ref:\"U1\", symbol:\"Regulator_Linear:AMS1117-3.3\", footprint:\"Package_TO_SOT_SMD:SOT-223-3_TabPin2\"},\n    {ref:\"C1\", pick:\"cap 10uF 0805\"}, {ref:\"C2\", pick:\"cap 10uF 0805\"},\n    {ref:\"R1\", pick:\"res 1k 0603\"}, {ref:\"D1\", pick:\"led 0603\"},\n    {ref:\"R2\", pick:\"res 10k 0603\"}, {ref:\"SW1\", symbol:\"Switch:SW_Push\", footprint:\"Button_Switch_SMD:SW_Push_1TS009xxxx-xxxx-xxxx_6x6x5mm\"}],\n  nets: {\"+5V\":[\"J1.1\",\"U1.3\",\"C1.1\"], \"+3V3\":[\"U1.2\",\"C2.1\",\"R1.1\",\"R2.1\",\"J1.2\"], \"LED_A\":[\"R1.2\",\"D1.A\"],\n         \"BTN\":[\"R2.2\",\"SW1.1\",\"J1.3\"], \"GND\":[\"J1.4\",\"U1.1\",\"C1.2\",\"C2.2\",\"D1.K\",\"SW1.2\"]},\n  board: {place:\"auto\", size_mm:[40,30], holes:2}};\nkelvin.build(spec);\nkelvin.apply(\"board.autoroute\", {max_seconds: 60});\nkelvin.apply(\"board.add_zone\", {layer: \"F.Cu\", net: \"GND\", points: kelvin.board.outline().polygons[0].outline});\nkelvin.apply(\"zone.fill\", {});\nreturn 1"
+     },
+     "argv": null,
+     "error": false,
+     "reply_bytes": 3078,
+     "images": [],
+     "seconds": 5.85,
+     "text": "job: j1\ncreated[3]: lamp.kicad_pro,lamp.kicad_sch,lamp.kicad_pcb\napplied: true\nautoroute:\n  board_copper:\n    tracks[2]:\n      - layer: B.Cu\n        length_mm: 13.15\n        width_range_mm[2]: 0.2,0.300387\n      - layer: F.Cu\n        length_mm: 129.415751\n        width_range_mm[2]: 0.2,0.300387\n    vias: 4\n  board_opens: 0\n  failed: []\n  failed_cursor: null\n  failed_total: 0\n  length_mm: 142.6\n  next: []\n  not_tried_count: 0\n  of: 15\n  routed: 15\n  run_id: 061609268b56\n  seconds: 3.1\n  status: complete\n  vias: 4\nblocked: false\nchanges:\n  added:\n    footprint: 10\n    gr_rect: 1\n    junction: 2\n    label: 5\n    segment: 67\n    symbol: 24\n    via: 4\n    zone: 1\nms:\n  engine: 4437.7\n  script: 12.5\npersisted: true\nreplayed: false\nreports[1]{command,refused,zones}:\n  zone.fill,0,1\nresult: 1\nrevision: 9\nrule_diff[2]:\n  - after:\n      footprint: \"MountingHole:MountingHole_2.2mm_M2\"\n      reach_nm: []\n      reference: H1\n      settings: \"allowed (false, false, true)\"\n    before: null\n    path: footprint.bbfe13af-3468-4dd4-a220-a5d0a164a6bd.check_settings\n  - after:\n      footprint: \"MountingHole:MountingHole_2.2mm_M2\"\n      reach_nm: []\n      reference: H2\n      settings: \"allowed (false, false, true)\"\n    before: null\n    path: footprint.e6ccfb53-18af-450b-b692-b9fe207a73df.check_settings\nrule_id: rules-004e93e4-185f-4a7f-a878-c96823f503dc\nrule_source:\n  project: /private/tmp/claude-501/-Users-hridyaagrawal-Honey-kelvin/aa5f5d2f-b027-420a-acf2-6b80941569c7/scratchpad/findD/label_identity/work/lamp.kicad_pro\n  revision: 9\nsaved:\n  accepted[1]: rules\n  history: \"Agent: Agent script (1 step)\"\n  revision: 9\n  written[3]: lamp.kicad_sch,lamp.kicad_pcb,lamp.kicad_pro\nsession_changes: \"2 documents, 114 items\"\nverify:\n  drc:\n    better[1]{fewer,rule,severity}:\n      1,invalid_outline,error\n    coverage:\n      input: live\n      parity: compared\n      tracks: all\n      zones: as_filled\n    errors[2]: 1,0\n    scope: board\n    warnings[2]: 0,5\n    worse[2]:\n      - more: 2\n        rule: silk_edge_clearance\n        severity: warning\n        spots[2]{detail,ids,items,n,x,y}:\n          Silkscreen clipped by board edge,\"#318d0c #fee720\",\"Edge.Cuts rectangle, H1 reference\",4,102.7381,100\n          Silkscreen clipped by board edge,\"#318d0c #8666dd\",\"Edge.Cuts rectangle, H2 reference\",5,135.7381,100\n      - more: 3\n        rule: silk_overlap\n        severity: warning\n        spots[3]{detail,ids,items,n,x,y}:\n          Silkscreen clearance,\"#1a865f #27cbaa\",\"U1 F.Silkscreen line, R2 reference\",1,115.6556,112.055\n          Silkscreen clearance,\"#27cbaa #cfed33\",\"R2 reference, U1 F.Silkscreen line\",2,116.227,111.959\n          Silkscreen clearance,\"#18d684 #eff9ba\",\"SW1 F.Silkscreen text \\\"REF**\\\", SW1 reference\",3,126.3399,102.9239\n  erc:\n    coverage:\n      input: live\n    errors[2]: 0,0\n    scope: schematic\n    warnings[2]: 0,0\n  library_checks: ran against 223 symbol and 155 footprint libraries\n  revision: 9\n  rules_changed[2]: H1 carries check settings that its library footprint does not,H2 carries check settings that its library footprint does not"
+    },
+    {
+     "n": 2,
+     "kind": "mcp",
+     "tool": "do",
+     "args": {
+      "code": "return kelvin.drc().violations.filter(v=>v.rule==='silk_overlap').length"
+     },
+     "argv": null,
+     "error": false,
+     "reply_bytes": 9,
+     "images": [],
+     "seconds": 0.06,
+     "text": "result: 3"
+    },
+    {
+     "n": 3,
+     "kind": "mcp",
+     "tool": "do",
+     "args": {
+      "code": "return kelvin.tryLabels({labels:[{text:'lamp v1',layer:'F.SilkS',positions_mm:[[120,127]]}]})"
+     },
+     "argv": null,
+     "error": false,
+     "reply_bytes": 518,
+     "images": [],
+     "seconds": 1.23,
+     "text": "applied: true\nchanges:\n  added:\n    gr_text: 1\nresult:\n  accepted[1]: 0\n  applied: true\nrevision: 10\nsession_changes: \"2 documents, 115 items\"\nunsaved: lamp.kicad_pcb\nverify:\n  drc:\n    coverage:\n      input: live\n      parity: compared\n      tracks: all\n      zones: as_filled\n    errors[2]: 0,0\n    scope: board\n    warnings[2]: 5,5\n  erc:\n    coverage:\n      input: live\n    errors[2]: 0,0\n    scope: schematic\n    warnings[2]: 0,0\n  library_checks: ran against 223 symbol and 155 footprint libraries\n  revision: 10"
+    }
+   ]
+  },
+  "build_silk": {
+   "doc": "The design page tidies only H1,H2; build-placed parts keep silk warnings that tidy without refs clears.",
+   "reproduces": true,
+   "evidence": {
+    "after_guide_tidy": [
+     "result[1]: \"silk_overlap:3\"",
+     "project: /private/tmp/claude-501/-Users-hridyaagrawal-Honey-kelvin/aa5f5d2f-b027-420a-acf2-6b80941569c7/scratchpad/findD/build_silk/work/lamp.kicad_pro",
+     "rule: silk_overlap"
+    ],
+    "after_full_tidy": "applied: true\nchanged[1]: \"footprint field Reference: position (7)\"\nchanges:\n  modified:\n    footprint: 7\nnext[3]{call,why}:\n  \"render {violation: 1}\",look at the first new violation\n  \"do {code: \\\"re"
+   },
+   "calls": 3,
+   "rows": [
+    {
+     "n": 1,
+     "kind": "mcp",
+     "tool": "do",
+     "args": {
+      "path": "lamp.kicad_pro",
+      "create": true,
+      "code": "const spec = {\n  parts: [\n    {ref:\"J1\", symbol:\"Connector_Generic:Conn_01x04\", footprint:\"Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical\"},\n    {ref:\"U1\", symbol:\"Regulator_Linear:AMS1117-3.3\", footprint:\"Package_TO_SOT_SMD:SOT-223-3_TabPin2\"},\n    {ref:\"C1\", pick:\"cap 10uF 0805\"}, {ref:\"C2\", pick:\"cap 10uF 0805\"},\n    {ref:\"R1\", pick:\"res 1k 0603\"}, {ref:\"D1\", pick:\"led 0603\"},\n    {ref:\"R2\", pick:\"res 10k 0603\"}, {ref:\"SW1\", symbol:\"Switch:SW_Push\", footprint:\"Button_Switch_SMD:SW_Push_1TS009xxxx-xxxx-xxxx_6x6x5mm\"}],\n  nets: {\"+5V\":[\"J1.1\",\"U1.3\",\"C1.1\"], \"+3V3\":[\"U1.2\",\"C2.1\",\"R1.1\",\"R2.1\",\"J1.2\"], \"LED_A\":[\"R1.2\",\"D1.A\"],\n         \"BTN\":[\"R2.2\",\"SW1.1\",\"J1.3\"], \"GND\":[\"J1.4\",\"U1.1\",\"C1.2\",\"C2.2\",\"D1.K\",\"SW1.2\"]},\n  board: {place:\"auto\", size_mm:[40,30], holes:2}};\nkelvin.build(spec); return 1"
+     },
+     "argv": null,
+     "error": false,
+     "reply_bytes": 2597,
+     "images": [],
+     "seconds": 1.89,
+     "text": "created[3]: lamp.kicad_pro,lamp.kicad_sch,lamp.kicad_pcb\napplied: true\nchanges:\n  added:\n    footprint: 10\n    gr_rect: 1\n    junction: 2\n    label: 5\n    symbol: 24\nms:\n  engine: 1192.3\n  script: 10.5\nnext[3]{call,why}:\n  \"render {violation: 1}\",look at the first new violation\n  \"do {code: \\\"return kelvin.drc.local({parts: ['J1']})\\\"}\",check around the part\n  \"do {undo: \\\"undo\\\"}\",take the change back\nresult: 1\nrevision: 6\nrule_diff[2]:\n  - after:\n      footprint: \"MountingHole:MountingHole_2.2mm_M2\"\n      reach_nm: []\n      reference: H1\n      settings: \"allowed (false, false, true)\"\n    before: null\n    path: footprint.6c4adfa1-8142-4225-a07d-e273c0c8285a.check_settings\n  - after:\n      footprint: \"MountingHole:MountingHole_2.2mm_M2\"\n      reach_nm: []\n      reference: H2\n      settings: \"allowed (false, false, true)\"\n    before: null\n    path: footprint.bff14c80-cc01-4526-92d1-1df1d8a1caba.check_settings\nrule_id: rules-5cc6c1e9-8c47-4bf0-a1a0-16af3837a6f7\nrule_source:\n  project: /private/tmp/claude-501/-Users-hridyaagrawal-Honey-kelvin/aa5f5d2f-b027-420a-acf2-6b80941569c7/scratchpad/findD/build_silk/work/lamp.kicad_pro\n  revision: 6\nsession_changes: \"2 documents, 42 items\"\nunsaved: \"lamp.kicad_sch, lamp.kicad_pcb\"\nverify:\n  drc:\n    better[1]{fewer,rule,severity}:\n      1,invalid_outline,error\n    coverage:\n      input: live\n      parity: compared\n      tracks: all\n      zones: as_filled\n    errors[2]: 1,15\n    scope: board\n    warnings[2]: 0,5\n    worse[3]:\n      - more: 15\n        rule: unconnected_items\n        severity: error\n        spots[3]{detail,items,n,x,y}:\n          Missing connection between items,\"J1.4, C1.2\",1,105.085,116.8013\n          Missing connection between items,\"U1.1, C1.2\",2,111.295,106.345\n          Missing connection between items,\"C2.2, U1.1\",3,117.5651,103.3249\n      - more: 2\n        rule: silk_edge_clearance\n        severity: warning\n        spots[1]{detail,ids,items,n,x,y}:\n          Silkscreen clipped by board edge,\"#230e93 #b96dfb\",\"Edge.Cuts rectangle, H1 reference\",19,102.7381,100\n      - more: 3\n        rule: silk_overlap\n        severity: warning\n        spots[1]{detail,ids,items,n,x,y}:\n          Silkscreen clearance,\"#9f9d7d #d5c116\",\"R2 reference, U1 F.Silkscreen line\",16,115.6556,112.055\n  erc:\n    coverage:\n      input: live\n    errors[2]: 0,0\n    scope: schematic\n    warnings[2]: 0,0\n  library_checks: ran against 223 symbol and 155 footprint libraries\n  revision: 6\n  rules_changed[2]: H1 carries check settings that its library footprint does not,H2 carries check settings that its library footprint does not"
+    },
+    {
+     "n": 2,
+     "kind": "mcp",
+     "tool": "do",
+     "args": {
+      "code": "kelvin.apply('board.tidy_silkscreen',{refs:['H1','H2'],apply:true}); return kelvin.drc().rules.filter(r=>r.severity==='warning').map(r=>r.rule+':'+r.count)"
+     },
+     "argv": null,
+     "error": false,
+     "reply_bytes": 1831,
+     "images": [],
+     "seconds": 1.35,
+     "text": "applied: true\nchanged[1]: \"footprint field Reference: position (2)\"\nchanges:\n  modified:\n    footprint: 2\nnext[3]{call,why}:\n  \"render {violation: 1}\",look at the first new violation\n  \"do {code: \\\"return kelvin.drc.local({parts: ['J1']})\\\"}\",check around the part\n  \"do {undo: \\\"undo\\\"}\",take the change back\nresult[1]: \"silk_overlap:3\"\nrevision: 7\nrule_diff_unchanged:\n  count: 2\n  read:\n    from: 0\n    job: r1\nrule_id: rules-2313944f-fc0a-472b-9bbf-fdf51d4f12c3\nrule_source:\n  project: /private/tmp/claude-501/-Users-hridyaagrawal-Honey-kelvin/aa5f5d2f-b027-420a-acf2-6b80941569c7/scratchpad/findD/build_silk/work/lamp.kicad_pro\n  revision: 7\nsession_changes: \"2 documents, 42 items\"\nunsaved: \"lamp.kicad_sch, lamp.kicad_pcb\"\nverify:\n  drc:\n    better[1]{fewer,rule,severity}:\n      1,invalid_outline,error\n    coverage:\n      input: live\n      parity: compared\n      tracks: all\n      zones: as_filled\n    errors[2]: 1,15\n    scope: board\n    since_previous:\n      new: 0\n      resolved: 2\n      revision: 6\n    unchanged_warnings:\n      from: 0\n      job: r2\n    warnings[2]: 0,3\n    worse[2]:\n      - more: 15\n        rule: unconnected_items\n        severity: error\n        spots[3]{detail,items,n,x,y}:\n          Missing connection between items,\"J1.4, C1.2\",1,105.085,116.8013\n          Missing connection between items,\"U1.1, C1.2\",2,111.295,106.345\n          Missing connection between items,\"C2.2, U1.1\",3,117.5651,103.3249\n      - more: 3\n        rule: silk_overlap\n        severity: warning\n  erc:\n    coverage:\n      input: live\n    errors[2]: 0,0\n    scope: schematic\n    warnings[2]: 0,0\n  library_checks: ran against 223 symbol and 155 footprint libraries\n  revision: 7\n  rules_changed[2]: H1 carries check settings that its library footprint does not,H2 carries check settings that its library footprint does not"
+    },
+    {
+     "n": 3,
+     "kind": "mcp",
+     "tool": "do",
+     "args": {
+      "code": "kelvin.apply('board.tidy_silkscreen',{apply:true}); return kelvin.drc().rules.filter(r=>r.severity==='warning').map(r=>r.rule+':'+r.count)"
+     },
+     "argv": null,
+     "error": false,
+     "reply_bytes": 1693,
+     "images": [],
+     "seconds": 0.7,
+     "text": "applied: true\nchanged[1]: \"footprint field Reference: position (7)\"\nchanges:\n  modified:\n    footprint: 7\nnext[3]{call,why}:\n  \"render {violation: 1}\",look at the first new violation\n  \"do {code: \\\"return kelvin.drc.local({parts: ['J1']})\\\"}\",check around the part\n  \"do {undo: \\\"undo\\\"}\",take the change back\nresult: []\nrevision: 8\nrule_diff_unchanged:\n  count: 2\n  read:\n    from: 0\n    job: r1\nrule_id: rules-c75fb2f4-098e-4d77-ab87-74c301ce51b8\nrule_source:\n  project: /private/tmp/claude-501/-Users-hridyaagrawal-Honey-kelvin/aa5f5d2f-b027-420a-acf2-6b80941569c7/scratchpad/findD/build_silk/work/lamp.kicad_pro\n  revision: 8\nsession_changes: \"2 documents, 42 items\"\nunsaved: \"lamp.kicad_sch, lamp.kicad_pcb\"\nverify:\n  drc:\n    better[1]{fewer,rule,severity}:\n      1,invalid_outline,error\n    coverage:\n      input: live\n      parity: compared\n      tracks: all\n      zones: as_filled\n    errors[2]: 1,15\n    scope: board\n    since_previous:\n      new: 0\n      resolved: 3\n      revision: 7\n    warnings[2]: 0,0\n    worse[1]:\n      - more: 15\n        rule: unconnected_items\n        severity: error\n        spots[3]{detail,items,n,x,y}:\n          Missing connection between items,\"J1.4, C1.2\",1,105.085,116.8013\n          Missing connection between items,\"U1.1, C1.2\",2,111.295,106.345\n          Missing connection between items,\"C2.2, U1.1\",3,117.5651,103.3249\n  erc:\n    coverage:\n      input: live\n    errors[2]: 0,0\n    scope: schematic\n    warnings[2]: 0,0\n  library_checks: ran against 223 symbol and 155 footprint libraries\n  revision: 8\n  rules_changed[2]: H1 carries check settings that its library footprint does not,H2 carries check settings that its library footprint does not"
+    }
+   ]
+  },
+  "deliver_folder": {
+   "doc": "deliver {folder:'fab'} publishes into fab/<house>-<id>; the documented check of folder 'fab' then fails without naming that subfolder.",
+   "reproduces": false,
+   "evidence": {
+    "published": "fab/kicad-a5d0e41933c6",
+    "script_check": [
+     "folder: fab/kicad-a5d0e41933c6",
+     "folder_check: passed",
+     "ok: true"
+    ],
+    "shell_check": [
+     "fab check PASS, not fully verified: fab/kicad-a5d0e41933c6 (folder passed, zip unchecked, board preflight unchecked, export DRC unknown)",
+     "bom.csv 7 data rows"
+    ]
+   },
+   "calls": 4,
+   "rows": [
+    {
+     "n": 1,
+     "kind": "mcp",
+     "tool": "do",
+     "args": {
+      "path": "lamp.kicad_pro",
+      "create": true,
+      "code": "const spec = {\n  parts: [\n    {ref:\"J1\", symbol:\"Connector_Generic:Conn_01x04\", footprint:\"Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical\"},\n    {ref:\"U1\", symbol:\"Regulator_Linear:AMS1117-3.3\", footprint:\"Package_TO_SOT_SMD:SOT-223-3_TabPin2\"},\n    {ref:\"C1\", pick:\"cap 10uF 0805\"}, {ref:\"C2\", pick:\"cap 10uF 0805\"},\n    {ref:\"R1\", pick:\"res 1k 0603\"}, {ref:\"D1\", pick:\"led 0603\"},\n    {ref:\"R2\", pick:\"res 10k 0603\"}, {ref:\"SW1\", symbol:\"Switch:SW_Push\", footprint:\"Button_Switch_SMD:SW_Push_1TS009xxxx-xxxx-xxxx_6x6x5mm\"}],\n  nets: {\"+5V\":[\"J1.1\",\"U1.3\",\"C1.1\"], \"+3V3\":[\"U1.2\",\"C2.1\",\"R1.1\",\"R2.1\",\"J1.2\"], \"LED_A\":[\"R1.2\",\"D1.A\"],\n         \"BTN\":[\"R2.2\",\"SW1.1\",\"J1.3\"], \"GND\":[\"J1.4\",\"U1.1\",\"C1.2\",\"C2.2\",\"D1.K\",\"SW1.2\"]},\n  board: {place:\"auto\", size_mm:[40,30], holes:2}};\nkelvin.build(spec); return 1"
+     },
+     "argv": null,
+     "error": false,
+     "reply_bytes": 2600,
+     "images": [],
+     "seconds": 1.87,
+     "text": "created[3]: lamp.kicad_pro,lamp.kicad_sch,lamp.kicad_pcb\napplied: true\nchanges:\n  added:\n    footprint: 10\n    gr_rect: 1\n    junction: 2\n    label: 5\n    symbol: 24\nms:\n  engine: 1174.6\n  script: 10.2\nnext[3]{call,why}:\n  \"render {violation: 1}\",look at the first new violation\n  \"do {code: \\\"return kelvin.drc.local({parts: ['C1']})\\\"}\",check around the part\n  \"do {undo: \\\"undo\\\"}\",take the change back\nresult: 1\nrevision: 6\nrule_diff[2]:\n  - after:\n      footprint: \"MountingHole:MountingHole_2.2mm_M2\"\n      reach_nm: []\n      reference: H1\n      settings: \"allowed (false, false, true)\"\n    before: null\n    path: footprint.a3c657aa-8a10-41a6-beff-98dd01d8b4c4.check_settings\n  - after:\n      footprint: \"MountingHole:MountingHole_2.2mm_M2\"\n      reach_nm: []\n      reference: H2\n      settings: \"allowed (false, false, true)\"\n    before: null\n    path: footprint.d784dca4-c53a-4706-9e1c-d84b43b4b25c.check_settings\nrule_id: rules-ce72ba16-8d66-4cbe-8fa2-c3670164c1b6\nrule_source:\n  project: /private/tmp/claude-501/-Users-hridyaagrawal-Honey-kelvin/aa5f5d2f-b027-420a-acf2-6b80941569c7/scratchpad/findD/deliver_folder/work/lamp.kicad_pro\n  revision: 6\nsession_changes: \"2 documents, 42 items\"\nunsaved: \"lamp.kicad_sch, lamp.kicad_pcb\"\nverify:\n  drc:\n    better[1]{fewer,rule,severity}:\n      1,invalid_outline,error\n    coverage:\n      input: live\n      parity: compared\n      tracks: all\n      zones: as_filled\n    errors[2]: 1,15\n    scope: board\n    warnings[2]: 0,5\n    worse[3]:\n      - more: 15\n        rule: unconnected_items\n        severity: error\n        spots[3]{detail,items,n,x,y}:\n          Missing connection between items,\"C1.1, U1.3\",1,110.345,114.4688\n          Missing connection between items,\"U1.3, J1.1\",2,111.295,110.945\n          Missing connection between items,\"J1.4, C1.2\",3,105.085,116.8013\n      - more: 2\n        rule: silk_edge_clearance\n        severity: warning\n        spots[1]{detail,ids,items,n,x,y}:\n          Silkscreen clipped by board edge,\"#e534e2 #96094b\",\"Edge.Cuts rectangle, H1 reference\",19,102.7381,100\n      - more: 3\n        rule: silk_overlap\n        severity: warning\n        spots[1]{detail,ids,items,n,x,y}:\n          Silkscreen clearance,\"#117f0b #f9c6b1\",\"U1 F.Silkscreen line, R2 reference\",16,115.6556,112.055\n  erc:\n    coverage:\n      input: live\n    errors[2]: 0,0\n    scope: schematic\n    warnings[2]: 0,0\n  library_checks: ran against 223 symbol and 155 footprint libraries\n  revision: 6\n  rules_changed[2]: H1 carries check settings that its library footprint does not,H2 carries check settings that its library footprint does not"
+    },
+    {
+     "n": 2,
+     "kind": "mcp",
+     "tool": "do",
+     "args": {
+      "save": true,
+      "accept": [
+       "rules"
+      ],
+      "deliver": {
+       "folder": "fab",
+       "house": "kicad"
+      },
+      "code": "kelvin.apply(\"board.autoroute\", {max_seconds: 60});\nkelvin.apply(\"board.add_zone\", {layer: \"F.Cu\", net: \"GND\", points: kelvin.board.outline().polygons[0].outline});\nkelvin.apply(\"zone.fill\", {});\nreturn 1"
+     },
+     "argv": null,
+     "error": false,
+     "reply_bytes": 3597,
+     "images": [],
+     "seconds": 5.15,
+     "text": "job: j1\napplied: true\nautoroute:\n  board_copper:\n    tracks[2]:\n      - layer: B.Cu\n        length_mm: 13.15\n        width_range_mm[2]: 0.2,0.300387\n      - layer: F.Cu\n        length_mm: 129.415751\n        width_range_mm[2]: 0.2,0.300387\n    vias: 4\n  board_opens: 0\n  failed: []\n  failed_cursor: null\n  failed_total: 0\n  length_mm: 142.6\n  next: []\n  not_tried_count: 0\n  of: 15\n  routed: 15\n  run_id: 452f5001b150\n  seconds: 2.2\n  status: complete\n  vias: 4\nblocked: false\nchanges:\n  added:\n    segment: 67\n    via: 4\n    zone: 1\ndelivery:\n  delivered: true\n  export:\n    content_digest: 1797879716043e05f84312128f721b340a733365d867cbcc61a7505ae86b7898\n    files[14]{bytes,path}:\n      458,bom.csv\n      627,cpl.csv\n      1292,lamp-B_Cu.gbl\n      756,lamp-B_Mask.gbs\n      463,lamp-B_Paste.gbp\n      464,lamp-B_Silkscreen.gbo\n      623,lamp-Edge_Cuts.gm1\n      36431,lamp-F_Cu.gtl\n      2517,lamp-F_Mask.gts\n      2219,lamp-F_Paste.gtp\n      12821,lamp-F_Silkscreen.gto\n      370,lamp-NPTH.drl\n      530,lamp-PTH.drl\n      2655,lamp-job.gbrjob\n    folder: fab/kicad-a5d0e41933c6\n    status: published\n    warnings[1]{check,detail,status}:\n      drc,\"0 errors, 0 unconnected, 5 warnings\",warn\n  readiness:\n    preflight[4]{check,detail,status}:\n      drc,\"0 errors, 0 unconnected, 5 warnings\",warn\n      erc,0 errors,pass\n      parity,0 mismatches,pass\n      outline,\"closed, 40 x 30 mm\",pass\n    status: ready\n  reopen:\n    status: verified\n  source_digest: 8d9f089b303ebd3c5c2633505dd717f50b9686e08564441a774e02e6ccf12ef7\n  status: delivered\nms:\n  engine: 2323.5\n  script: 1.1\npersisted: true\nreplayed: false\nreports[1]{command,refused,zones}:\n  zone.fill,0,1\nresult: 1\nrevision: 9\nrule_diff_unchanged:\n  count: 2\n  read:\n    from: 0\n    job: r1\nrule_id: rules-00abee01-3ca7-426c-b145-c7b72f467079\nrule_source:\n  project: /private/tmp/claude-501/-Users-hridyaagrawal-Honey-kelvin/aa5f5d2f-b027-420a-acf2-6b80941569c7/scratchpad/findD/deliver_folder/work/lamp.kicad_pro\n  revision: 9\nsaved:\n  accepted[1]: rules\n  history: \"Agent: Agent script (2 steps)\"\n  revision: 9\n  written[3]: lamp.kicad_sch,lamp.kicad_pcb,lamp.kicad_pro\nsession_changes: \"2 documents, 114 items\"\nverify:\n  drc:\n    better[1]{fewer,rule,severity}:\n      1,invalid_outline,error\n    coverage:\n      input: live\n      parity: compared\n      tracks: all\n      zones: as_filled\n    errors[2]: 1,0\n    scope: board\n    since_previous:\n      new: 0\n      resolved: 15\n      revision: 6\n    warnings[2]: 0,5\n    worse[2]:\n      - more: 2\n        rule: silk_edge_clearance\n        severity: warning\n        spots[2]{detail,ids,items,n,x,y}:\n          Silkscreen clipped by board edge,\"#e534e2 #96094b\",\"Edge.Cuts rectangle, H1 reference\",4,102.7381,100\n          Silkscreen clipped by board edge,\"#e534e2 #7d43a0\",\"Edge.Cuts rectangle, H2 reference\",5,135.7381,100\n      - more: 3\n        rule: silk_overlap\n        severity: warning\n        spots[3]{detail,ids,items,n,x,y}:\n          Silkscreen clearance,\"#117f0b #f9c6b1\",\"U1 F.Silkscreen line, R2 reference\",1,115.6556,112.055\n          Silkscreen clearance,\"#f6f01a #f9c6b1\",\"U1 F.Silkscreen line, R2 reference\",2,116.355,111.959\n          Silkscreen clearance,\"#2c3452 #ece582\",\"SW1 F.Silkscreen text \\\"REF**\\\", SW1 reference\",3,126.3399,102.9239\n  erc:\n    coverage:\n      input: live\n    errors[2]: 0,0\n    scope: schematic\n    warnings[2]: 0,0\n  library_checks: ran against 223 symbol and 155 footprint libraries\n  revision: 9\n  rules_changed[2]: H1 carries check settings that its library footprint does not,H2 carries check settings that its library footprint does not"
+    },
+    {
+     "n": 3,
+     "kind": "mcp",
+     "tool": "do",
+     "args": {
+      "code": "return kelvin.fab.check({folder:'fab',compact:true})"
+     },
+     "argv": null,
+     "error": false,
+     "reply_bytes": 376,
+     "images": [],
+     "seconds": 0.03,
+     "text": "result:\n  assembly_files[2]{file,rows}:\n    bom.csv,7\n    cpl.csv,8\n  board_preflight: unchecked\n  drawn_layers[7]: F.Cu,F.Mask,B.Cu,B.Mask,F.Silkscreen,F.Paste,Edge.Cuts\n  files: []\n  folder: fab/kicad-a5d0e41933c6\n  folder_check: passed\n  ok: true\n  other_files:\n    excellon: 2\n    gerber: 9\n    holes: 10\n    job: 1\n    not_checked: 3\n  problems: []\n  zip_check: unchecked"
+    },
+    {
+     "n": 4,
+     "kind": "shell",
+     "tool": null,
+     "args": null,
+     "argv": [
+      "/private/tmp/claude-501/-Users-hridyaagrawal-Honey-kelvin/aa5f5d2f-b027-420a-acf2-6b80941569c7/scratchpad/kelvin-ec1063a7774f",
+      "fab",
+      "check",
+      ".",
+      "fab"
+     ],
+     "error": false,
+     "reply_bytes": 322,
+     "images": null,
+     "seconds": 0.05,
+     "text": "fab check PASS, not fully verified: fab/kicad-a5d0e41933c6 (folder passed, zip unchecked, board preflight unchecked, export DRC unknown)\nbom.csv 7 data rows\ncpl.csv 8 data rows\ndrawn layers (7): F.Cu, F.Mask, B.Cu, B.Mask, F.Silkscreen, F.Paste, Edge.Cuts\nnot flagged: excellon 2, gerber 9, holes 10, job 1, not_checked 3\n"
+    }
+   ]
+  },
+  "default_wait": {
+   "doc": "The routing page's call (limit 180, no wait) returns a running job at 45 s, so the agent spends a poll.",
+   "reproduces": true,
+   "evidence": {
+    "stripped": "{\"removed\": {\"segment\": 370, \"arc\": 0, \"via\": 6}, \"track_mm\": 1745.7}",
+    "first_reply": [
+     "state: running",
+     "phase: Routing 74 of 86",
+     "next: do {job: \"j1\", wait: 120} waits; do {job: \"j1\", stop: true} stops it and keeps what is checked"
+    ],
+    "after_poll": [
+     "kind: plane_split",
+     "kind: plane_split",
+     "kind: plane_split",
+     "narrowed[3]{because,mm,net}:",
+     "plane_splits: 3",
+     "\"render {violation: 2}\",look at the first new violation",
+     "\"do {undo: \\\"undo\\\"}\",take the change back",
+     "stopped: time_limit"
+    ]
+   },
+   "calls": 2,
+   "rows": [
+    {
+     "n": 1,
+     "kind": "mcp",
+     "tool": "do",
+     "args": {
+      "path": "pic_programmer/pic_programmer.kicad_pro",
+      "save": true,
+      "limit": 180,
+      "code": "const r=kelvin.apply('board.autoroute',{max_seconds:120,retry:true}); return {routed:r.routed, of:r.of}"
+     },
+     "argv": null,
+     "error": false,
+     "reply_bytes": 326,
+     "images": [],
+     "seconds": 45.01,
+     "text": "job: j1\nstate: running\nphase: Routing 74 of 86\nelapsed: 45 s\ncheckpoint: 68 routed, 0 vias, 39914 ms, checked\ndraft: 68 routed connections are stored for recovery\nbusy: waits return after at most 300 s. The job keeps running.\nnext: do {job: \"j1\", wait: 120} waits; do {job: \"j1\", stop: true} stops it and keeps what is checked"
+    },
+    {
+     "n": 2,
+     "kind": "mcp",
+     "tool": "do",
+     "args": {
+      "job": "j1",
+      "wait": 300
+     },
+     "argv": null,
+     "error": false,
+     "reply_bytes": 4035,
+     "images": [],
+     "seconds": 78.25,
+     "text": "job: j1\nstate: stopped\nby: time_limit\ndraft: 83 routed connections are stored for recovery\napplied: true\nautoroute:\n  board_copper:\n    tracks[2]:\n      - layer: B.Cu\n        length_mm: 472.113725\n        width_range_mm[2]: 0.35,0.8\n      - layer: F.Cu\n        length_mm: 1054.601072\n        width_range_mm[2]: 0.5,0.8\n    vias: 1\n  board_opens: 3\n  failed[3]:\n    - at_mm[2]: 120.65,119.38\n      fix: \"Check the reference pour for top_layer near U2.3 (120.65, 119.40 mm).\"\n      from: U2.3\n      kind: plane_split\n      layer: top_layer\n      net: Net-(R8-Pad1)\n      to: R8.1\n      why: \"PlaneSplit: the route would cut a zone of GND off from its net\"\n    - at_mm[2]: 179.07,128.27\n      fix: \"Check the reference pour for top_layer near U6.4 (179.05, 128.25 mm).\"\n      from: U6.4\n      kind: plane_split\n      layer: top_layer\n      net: \"/VPP{slash}MCLR\"\n      to: U5.4\n      why: \"PlaneSplit: the route would cut a zone of GND off from its net\"\n    - at_mm[2]: 207.899,115.57\n      fix: \"Check the reference pour for top_layer near U5.4 (207.90, 115.55 mm).\"\n      from: U5.4\n      kind: plane_split\n      layer: top_layer\n      net: \"/VPP{slash}MCLR\"\n      to: P2.1\n      why: \"PlaneSplit: the route would cut a zone of GND off from its net\"\n  failed_cursor: null\n  failed_total: 3\n  length_mm: 1526.7\n  narrowed[3]{because,mm,net}:\n    JP1.2 has room for 0.35 mm,0.4,/pic_sockets/VCC_PIC\n    JP1.2 has room for 0.35 mm,0.4,/pic_sockets/VCC_PIC\n    JP1.2 has room for 0.35 mm,0.4,/pic_sockets/VCC_PIC\n  next: []\n  not_tried_count: 0\n  of: 86\n  open_by:\n    attempted: 3\n    blocked: 0\n    next:\n      args:\n        max_seconds: 120\n        nets[2]: \"/VPP{slash}MCLR\",Net-(R8-Pad1)\n        retry: true\n      command: board.autoroute\n    untried: 0\n  routed: 83\n  run_id: ea2f995f03b4\n  seconds: 122\n  status: time_budget\n  stopped: time_limit\n  summary:\n    plane_splits: 3\n  vias: 1\nblocked: true\nchanges:\n  added:\n    segment: 299\n    via: 1\n  modified:\n    zone: 1\nleft[2]:\n  - at[2]: 120.65,119.38\n    command: board.autoroute\n    net: Net-(R8-Pad1)\n    reason: \"PlaneSplit: the route would cut a zone of GND off from its net\"\n  - at[2]: 179.07,128.27\n    command: board.autoroute\n    net: \"/VPP{slash}MCLR\"\n    reason: \"PlaneSplit: the route would cut a zone of GND off from its net\"\nleft_undone: 3\nlimit: \"this call had 180 s; do takes limit: up to 900\"\nms:\n  engine: 122283.3\n  script: 5.2\nnext[3]{call,why}:\n  \"render {violation: 2}\",look at the first new violation\n  \"do {code: \\\"return kelvin.drc.local({parts: ['U5']})\\\"}\",check around the part\n  \"do {undo: \\\"undo\\\"}\",take the change back\npersisted: false\nreplayed: false\nreports[1]:\n  - cancelled: true\n    command: board.autoroute\n    left[2]:\n      - at[2]: 120.65,119.38\n        net: Net-(R8-Pad1)\n        reason: \"PlaneSplit: the route would cut a zone of GND off from its net\"\n      - at[2]: 179.07,128.27\n        net: \"/VPP{slash}MCLR\"\n        reason: \"PlaneSplit: the route would cut a zone of GND off from its net\"\n    left_more: 1\n    not_tried: 0\n    of: 86\n    routed: 83\n    stopped: time_limit\n    vias: 1\nresult:\nrevision: 1\nsave_advice: Inspect the unsaved design before saving. Do not repeat the edit.\nsaved:\n  no: route_stopped\n  why: \"The route stopped early. Inspect the checked draft, then send save: true separately to keep it.\"\nsession_changes: \"1 document, 301 items\"\nstopped: time_limit\nverify:\n  drc:\n    better[1]{fewer,rule,severity}:\n      84,unconnected_items,error\n    coverage:\n      input: live\n      parity: compared\n      tracks: all\n      zones: as_filled\n    errors[2]: 86,3\n    scope: board\n    warnings[2]: 0,0\n    worse[1]:\n      - more: 1\n        rule: unconnected_items\n        severity: error\n        spots[1]{detail,ids,items,n,x,y}:\n          Missing connection between items,\"#be88a7\",\"U5.4, track /VPP/MCLR bottom_layer\",2,207.899,115.57\n  erc:\n    coverage:\n      input: live\n    errors[2]: 0,0\n    scope: schematic\n    warnings[2]: 0,0\n  library_checks: ran against 224 symbol and 156 footprint libraries\n  revision: 1"
+    }
+   ]
+  },
+  "code_and_plan": {
+   "doc": "An edit with save and a job.run export cannot share one do.",
+   "reproduces": true,
+   "evidence": {
+    "combined": "do takes one of code, plan, setup, plugin or undo; got code and plan. Example: do {code: \"return kelvin.find({kind: 'part', ref: 'R1'})\"}",
+    "export_reply_bytes": 1906,
+    "absolute_path_mentions": 6
+   },
+   "calls": 2,
+   "rows": [
+    {
+     "n": 1,
+     "kind": "mcp",
+     "tool": "do",
+     "args": {
+      "path": "pic_programmer/pic_programmer.kicad_pro",
+      "save": true,
+      "code": "kelvin.setup({title_block:{revision:'D'}}); return 1",
+      "plan": [
+       {
+        "command": "job.run",
+        "args": {
+         "argv": [
+          "pcb",
+          "export",
+          "step",
+          "--board-only",
+          "-o",
+          "out/board.step",
+          "pic_programmer.kicad_pcb"
+         ]
+        }
+       }
+      ]
+     },
+     "argv": null,
+     "error": true,
+     "reply_bytes": 137,
+     "images": [],
+     "seconds": 0.39,
+     "text": "do takes one of code, plan, setup, plugin or undo; got code and plan. Example: do {code: \"return kelvin.find({kind: 'part', ref: 'R1'})\"}"
+    },
+    {
+     "n": 2,
+     "kind": "mcp",
+     "tool": "do",
+     "args": {
+      "plan": [
+       {
+        "command": "job.run",
+        "args": {
+         "argv": [
+          "pcb",
+          "export",
+          "step",
+          "--board-only",
+          "-o",
+          "out/board.step",
+          "pic_programmer.kicad_pcb"
+         ]
+        }
+       }
+      ]
+     },
+     "argv": null,
+     "error": false,
+     "reply_bytes": 1906,
+     "images": [],
+     "seconds": 0.62,
+     "text": "effects:\n  design: unchanged\n  files: may_have_changed\nfiles_written[2]{bytes,path}:\n  5824058,/private/tmp/claude-501/-Users-hridyaagrawal-Honey-kelvin/aa5f5d2f-b027-420a-acf2-6b80941569c7/scratchpad/findD/code_and_plan/work/pic_programmer/out/board.step\n  2301,/private/tmp/claude-501/-Users-hridyaagrawal-Honey-kelvin/aa5f5d2f-b027-420a-acf2-6b80941569c7/scratchpad/findD/code_and_plan/work/pic_programmer/pic_programmer.kicad_prl\nsteps[1]:\n  - command: job.run\n    n: 1\n    ok: true\n    result:\n      job: pcb export step\n      log[2]: STEP file '/private/tmp/claude-501/-Users-hridyaagrawal-Honey-kelvin/aa5f5d2f-b027-420a-acf2-6b80941569c7/scratchpad/findD/code_and_plan/work/pic_programmer/out/board.step' created.,Export time 0.307 s\n      note: \"bare board: component 3D models are not in this file\"\n      source:\n        path: /private/tmp/claude-501/-Users-hridyaagrawal-Honey-kelvin/aa5f5d2f-b027-420a-acf2-6b80941569c7/scratchpad/findD/code_and_plan/work/pic_programmer/pic_programmer.kicad_pcb\n        sha256: 1ca70b620506818eb0227e2863bbd573d1fec1672072dc43d0dbe8475e69c8fb\n      written[2]:\n        - bytes: 5824058\n          path: /private/tmp/claude-501/-Users-hridyaagrawal-Honey-kelvin/aa5f5d2f-b027-420a-acf2-6b80941569c7/scratchpad/findD/code_and_plan/work/pic_programmer/out/board.step\n          sha256: f746732c70c02f86ad6c9f448fac54d07b2bef881dc455413209bbd20a1c484a\n        - note: \"KiCad's local settings, made by loading the project\"\n          path: /private/tmp/claude-501/-Users-hridyaagrawal-Honey-kelvin/aa5f5d2f-b027-420a-acf2-6b80941569c7/scratchpad/findD/code_and_plan/work/pic_programmer/pic_programmer.kicad_prl\n    undo: \"none: undo does not remove the exported file, and the step added no undo step\"\nundo: \"undo does not take back the files of step 1 (job.run); no step here is known to have added an undo step, so do {undo: \\\"undo\\\"} may take back an earlier change\""
+    }
+   ]
+  },
+  "level_split": {
+   "doc": "At the default level the script simulation is refused, while the shell simulates the same schematic with model libraries.",
+   "reproduces": true,
+   "evidence": {
+    "mcp": "{\"error\":\"needs level all\",\"target\":\"kelvin.sim.run, script.js:1:19\",\"cause\":\"this session runs at level project\\n  at line: return kelvin.sim.run({command:'.ac",
+    "shell_exit": 0,
+    "shell_rows": 82,
+    "shell_brief_exit": 1,
+    "shell_brief": "Unknown argument: --brief\nUsage: kelvin sch sim [--help] [--command COMMAND] [--options OPTIONS] [--signal SIGNAL]... [-"
+   },
+   "calls": 3,
+   "rows": [
+    {
+     "n": 1,
+     "kind": "mcp",
+     "tool": "do",
+     "args": {
+      "path": "sallen_key/sallen_key.kicad_pro",
+      "code": "return kelvin.sim.run({command:'.ac dec 20 10 100k', signals:['V(/lowpass)']})"
+     },
+     "argv": null,
+     "error": true,
+     "reply_bytes": 523,
+     "images": [],
+     "seconds": 0.1,
+     "text": "{\"error\":\"needs level all\",\"target\":\"kelvin.sim.run, script.js:1:19\",\"cause\":\"this session runs at level project\\n  at line: return kelvin.sim.run({command:'.ac dec 20 10 100k', signals:['V(/lowpass)']})\",\"hint\":\"ask the user to start the server with `kelvin mcp --level all`; a project's .kelvin/agent-level can hold it lower\",\"changed\":\"nothing\",\"reason\":\"permission\",\"operation\":\"kelvin.sim.run\",\"effects\":{\"memory\":\"unchanged\",\"disk\":\"unchanged\",\"exports\":\"none\"},\"stop\":\"only the user can grant this access; ask them\"}"
+    },
+    {
+     "n": 2,
+     "kind": "shell",
+     "tool": null,
+     "args": null,
+     "argv": [
+      "/private/tmp/claude-501/-Users-hridyaagrawal-Honey-kelvin/aa5f5d2f-b027-420a-acf2-6b80941569c7/scratchpad/kelvin-ec1063a7774f",
+      "sch",
+      "sim",
+      "sallen_key.kicad_sch",
+      "--command",
+      ".ac dec 20 10 100k",
+      "--signal",
+      "V(/lowpass) (gain)"
+     ],
+     "error": false,
+     "reply_bytes": 1546,
+     "images": null,
+     "seconds": 0.07,
+     "text": "frequency;V(/lowpass) (gain);\n10;-0.000487811;\n11.2202;-0.000576595;\n12.5893;-0.000688367;\n14.1254;-0.000829077;\n15.8489;-0.00100622;\n17.7828;-0.00122922;\n19.9526;-0.00150995;\n22.3872;-0.00186336;\n25.1189;-0.00230826;\n28.1838;-0.00286832;\n31.6228;-0.00357334;\n35.4813;-0.00446082;\n39.8107;-0.00557797;\n44.6684;-0.00698418;\n50.1187;-0.00875416;\n56.2341;-0.0109819;\n63.0957;-0.0137857;\n70.7946;-0.0173142;\n79.4328;-0.0217542;\n89.1251;-0.0273407;\n100;-0.0343685;\n112.202;-0.0432079;\n125.893;-0.0543233;\n141.254;-0.0682965;\n158.489;-0.0858559;\n177.828;-0.107912;\n199.526;-0.135599;\n223.872;-0.170329;\n251.189;-0.213856;\n281.838;-0.268346;\n316.228;-0.336461;\n354.813;-0.42146;\n398.107;-0.527299;\n446.684;-0.658735;\n501.187;-0.821424;\n562.341;-1.022;\n630.957;-1.26809;\n707.946;-1.56832;\n794.328;-1.93209;\n891.251;-2.36941;\n1000;-2.89039;\n1122.02;-3.50474;\n1258.93;-4.22108;\n1412.54;-5.04626;\n1584.89;-5.98471;\n1778.28;-7.03806;\n1995.26;-8.20489;\n2238.72;-9.48098;\n2511.89;-10.8596;\n2818.38;-12.3323;\n3162.28;-13.8895;\n3548.13;-15.5209;\n3981.07;-17.2166;\n4466.84;-18.9672;\n5011.87;-20.7639;\n5623.41;-22.5992;\n6309.57;-24.4662;\n7079.46;-26.3594;\n7943.28;-28.2739;\n8912.51;-30.2057;\n10000;-32.1517;\n11220.2;-34.1092;\n12589.3;-36.076;\n14125.4;-38.0505;\n15848.9;-40.0315;\n17782.8;-42.0179;\n19952.6;-44.0091;\n22387.2;-46.0046;\n25118.9;-48.0041;\n28183.8;-50.0077;\n31622.8;-52.0156;\n35481.3;-54.0281;\n39810.7;-56.046;\n44668.4;-58.0702;\n50118.7;-60.102;\n56234.1;-62.1431;\n63095.7;-64.1954;\n70794.6;-66.2613;\n79432.8;-68.3434;\n89125.1;-70.4439;\n100000;-72.5633;\n"
+    },
+    {
+     "n": 3,
+     "kind": "shell",
+     "tool": null,
+     "args": null,
+     "argv": [
+      "/private/tmp/claude-501/-Users-hridyaagrawal-Honey-kelvin/aa5f5d2f-b027-420a-acf2-6b80941569c7/scratchpad/kelvin-ec1063a7774f",
+      "sch",
+      "sim",
+      "sallen_key.kicad_sch",
+      "--command",
+      ".ac dec 20 10 100k",
+      "--signal",
+      "V(/lowpass) (gain)",
+      "--brief"
+     ],
+     "error": true,
+     "reply_bytes": 293,
+     "images": null,
+     "seconds": 0.01,
+     "text": "\n[stderr]\nUnknown argument: --brief\nUsage: kelvin sch sim [--help] [--command COMMAND] [--options OPTIONS] [--signal SIGNAL]... [--workbook FILE] [--tune REF=VALUE]... [--multi-run REF[=MIN:MAX:STEPS]]... [--fourier SIGNAL FUNDAMENTAL]... [--output OUTPUT_FILE] [--timeout SECONDS] INPUT_FILE\n"
+    }
+   ]
+  },
+  "lookup_gaps": {
+   "doc": "resolve says needs_footprint without candidates; a footprint id guessed from the symbol name fails with a generic hint.",
+   "reproduces": true,
+   "evidence": {
+    "resolve": [
+     "status: needs_footprint"
+    ],
+    "created": "files[4]{bytes,path}:\n  4381,/private/tmp/claude-501/-Users-hridyaagrawal-Honey-kelvin/aa5f5d2f-b027-420a-acf2-6b8094156",
+    "picture_with_create": [
+     [
+      856,
+      376
+     ]
+    ],
+    "guessed_render": "error: bad_argument\ntarget: of\ncause: \"no footprint \\\"kelvin-parts:OPA_SO8\\\": library \\\"kelvin-parts\\\" has no item \\\"OPA_SO8\\\"\"\nhint: kelvin.lib.find lists the footprints"
+   },
+   "calls": 3,
+   "rows": [
+    {
+     "n": 1,
+     "kind": "mcp",
+     "tool": "do",
+     "args": {
+      "path": "amp.kicad_pro",
+      "create": true,
+      "code": "return kelvin.lib.resolve([\"Switch:SW_Push\"])"
+     },
+     "argv": null,
+     "error": false,
+     "reply_bytes": 223,
+     "images": [],
+     "seconds": 0.11,
+     "text": "created[3]: amp.kicad_pro,amp.kicad_sch,amp.kicad_pcb\nresult[1]:\n  - need: \"Switch:SW_Push\"\n    pins[2]{kind,name,number}:\n      passive,\"1\",\"1\"\n      passive,\"2\",\"2\"\n    status: needs_footprint\n    symbol: \"Switch:SW_Push\""
+    },
+    {
+     "n": 2,
+     "kind": "mcp",
+     "tool": "do",
+     "args": {
+      "code": "return kelvin.lib.create({register:true,name:\"OPA_SO8\",reference:\"U\",package:{type:\"soic\",pins:8,pitch:1.27,body:[3.9,4.9],span:[5.8,6.2],lead_length:[0.4,1.27],lead_width:[0.31,0.51]},pin_type:\"passive\",pins:[\"OUT_A\",\"IN-_A\",\"IN+_A\",\"V-\",\"IN+_B\",\"IN-_B\",\"OUT_B\",\"V+\"]}).footprint_id"
+     },
+     "argv": null,
+     "error": false,
+     "reply_bytes": 726,
+     "images": [
+      [
+       856,
+       376
+      ]
+     ],
+     "seconds": 0.21,
+     "text": "files[4]{bytes,path}:\n  4381,/private/tmp/claude-501/-Users-hridyaagrawal-Honey-kelvin/aa5f5d2f-b027-420a-acf2-6b80941569c7/scratchpad/findD/lookup_gaps/work/libs/kelvin-parts.pretty/SOIC-8_3.9x4.9mm_P1.27mm.kicad_mod\n  3956,/private/tmp/claude-501/-Users-hridyaagrawal-Honey-kelvin/aa5f5d2f-b027-420a-acf2-6b80941569c7/scratchpad/findD/lookup_gaps/work/libs/kelvin-parts.kicad_sym\n  181,/private/tmp/claude-501/-Users-hridyaagrawal-Honey-kelvin/aa5f5d2f-b027-420a-acf2-6b80941569c7/scratchpad/findD/lookup_gaps/work/sym-lib-table\n  177,/private/tmp/claude-501/-Users-hridyaagrawal-Honey-kelvin/aa5f5d2f-b027-420a-acf2-6b80941569c7/scratchpad/findD/lookup_gaps/work/fp-lib-table\nresult: \"kelvin-parts:SOIC-8_3.9x4.9mm_P1.27mm\""
+    },
+    {
+     "n": 3,
+     "kind": "mcp",
+     "tool": "render",
+     "args": {
+      "view": "footprint",
+      "of": "kelvin-parts:OPA_SO8",
+      "size": 480
+     },
+     "argv": null,
+     "error": true,
+     "reply_bytes": 170,
+     "images": [],
+     "seconds": 0.0,
+     "text": "error: bad_argument\ntarget: of\ncause: \"no footprint \\\"kelvin-parts:OPA_SO8\\\": library \\\"kelvin-parts\\\" has no item \\\"OPA_SO8\\\"\"\nhint: kelvin.lib.find lists the footprints"
+    }
+   ]
+  },
+  "hint_direction": {
+   "doc": "The next hints after a rules-only hold point at a warning and at undo, not at the approval that unblocks the save.",
+   "reproduces": false,
+   "evidence": {
+    "hold": "rules_changed",
+    "hints": []
+   },
+   "calls": 2,
+   "rows": [
+    {
+     "n": 1,
+     "kind": "mcp",
+     "tool": "do",
+     "args": {
+      "path": "lamp.kicad_pro",
+      "create": true,
+      "code": "const spec = {\n  parts: [\n    {ref:\"J1\", symbol:\"Connector_Generic:Conn_01x04\", footprint:\"Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical\"},\n    {ref:\"U1\", symbol:\"Regulator_Linear:AMS1117-3.3\", footprint:\"Package_TO_SOT_SMD:SOT-223-3_TabPin2\"},\n    {ref:\"C1\", pick:\"cap 10uF 0805\"}, {ref:\"C2\", pick:\"cap 10uF 0805\"},\n    {ref:\"R1\", pick:\"res 1k 0603\"}, {ref:\"D1\", pick:\"led 0603\"},\n    {ref:\"R2\", pick:\"res 10k 0603\"}, {ref:\"SW1\", symbol:\"Switch:SW_Push\", footprint:\"Button_Switch_SMD:SW_Push_1TS009xxxx-xxxx-xxxx_6x6x5mm\"}],\n  nets: {\"+5V\":[\"J1.1\",\"U1.3\",\"C1.1\"], \"+3V3\":[\"U1.2\",\"C2.1\",\"R1.1\",\"R2.1\",\"J1.2\"], \"LED_A\":[\"R1.2\",\"D1.A\"],\n         \"BTN\":[\"R2.2\",\"SW1.1\",\"J1.3\"], \"GND\":[\"J1.4\",\"U1.1\",\"C1.2\",\"C2.2\",\"D1.K\",\"SW1.2\"]},\n  board: {place:\"auto\", size_mm:[40,30], holes:2}};\nkelvin.build(spec); return 1"
+     },
+     "argv": null,
+     "error": false,
+     "reply_bytes": 2599,
+     "images": [],
+     "seconds": 2.21,
+     "text": "created[3]: lamp.kicad_pro,lamp.kicad_sch,lamp.kicad_pcb\napplied: true\nchanges:\n  added:\n    footprint: 10\n    gr_rect: 1\n    junction: 2\n    label: 5\n    symbol: 24\nms:\n  engine: 1463.7\n  script: 14\nnext[3]{call,why}:\n  \"render {violation: 1}\",look at the first new violation\n  \"do {code: \\\"return kelvin.drc.local({parts: ['J1']})\\\"}\",check around the part\n  \"do {undo: \\\"undo\\\"}\",take the change back\nresult: 1\nrevision: 6\nrule_diff[2]:\n  - after:\n      footprint: \"MountingHole:MountingHole_2.2mm_M2\"\n      reach_nm: []\n      reference: H1\n      settings: \"allowed (false, false, true)\"\n    before: null\n    path: footprint.0937a268-7925-4ba0-ae55-11a68b901b94.check_settings\n  - after:\n      footprint: \"MountingHole:MountingHole_2.2mm_M2\"\n      reach_nm: []\n      reference: H2\n      settings: \"allowed (false, false, true)\"\n    before: null\n    path: footprint.2d806c74-445e-4807-a7cd-4700e9a42e24.check_settings\nrule_id: rules-7ac8b279-5c58-4cf6-be1e-a19e0419ccc5\nrule_source:\n  project: /private/tmp/claude-501/-Users-hridyaagrawal-Honey-kelvin/aa5f5d2f-b027-420a-acf2-6b80941569c7/scratchpad/findD/hint_direction/work/lamp.kicad_pro\n  revision: 6\nsession_changes: \"2 documents, 42 items\"\nunsaved: \"lamp.kicad_sch, lamp.kicad_pcb\"\nverify:\n  drc:\n    better[1]{fewer,rule,severity}:\n      1,invalid_outline,error\n    coverage:\n      input: live\n      parity: compared\n      tracks: all\n      zones: as_filled\n    errors[2]: 1,15\n    scope: board\n    warnings[2]: 0,5\n    worse[3]:\n      - more: 15\n        rule: unconnected_items\n        severity: error\n        spots[3]{detail,items,n,x,y}:\n          Missing connection between items,\"J1.4, C1.2\",1,105.085,116.8013\n          Missing connection between items,\"U1.1, C1.2\",2,111.295,106.345\n          Missing connection between items,\"C2.2, U1.1\",3,117.5651,103.3249\n      - more: 2\n        rule: silk_edge_clearance\n        severity: warning\n        spots[1]{detail,ids,items,n,x,y}:\n          Silkscreen clipped by board edge,\"#597f47 #57dc60\",\"Edge.Cuts rectangle, H1 reference\",19,102.7381,100\n      - more: 3\n        rule: silk_overlap\n        severity: warning\n        spots[1]{detail,ids,items,n,x,y}:\n          Silkscreen clearance,\"#70390a #ab58b9\",\"R2 reference, U1 F.Silkscreen line\",16,115.6556,112.055\n  erc:\n    coverage:\n      input: live\n    errors[2]: 0,0\n    scope: schematic\n    warnings[2]: 0,0\n  library_checks: ran against 223 symbol and 155 footprint libraries\n  revision: 6\n  rules_changed[2]: H1 carries check settings that its library footprint does not,H2 carries check settings that its library footprint does not"
+    },
+    {
+     "n": 2,
+     "kind": "mcp",
+     "tool": "do",
+     "args": {
+      "save": true,
+      "code": "kelvin.apply(\"board.autoroute\", {max_seconds: 60});\nkelvin.apply(\"board.add_zone\", {layer: \"F.Cu\", net: \"GND\", points: kelvin.board.outline().polygons[0].outline});\nkelvin.apply(\"zone.fill\", {});\nreturn 1"
+     },
+     "argv": null,
+     "error": false,
+     "reply_bytes": 2932,
+     "images": [],
+     "seconds": 3.59,
+     "text": "job: j1\napplied: true\nautoroute:\n  board_copper:\n    tracks[2]:\n      - layer: B.Cu\n        length_mm: 13.15\n        width_range_mm[2]: 0.2,0.300387\n      - layer: F.Cu\n        length_mm: 129.415751\n        width_range_mm[2]: 0.2,0.300387\n    vias: 4\n  board_opens: 0\n  failed: []\n  failed_cursor: null\n  failed_total: 0\n  length_mm: 142.6\n  next: []\n  not_tried_count: 0\n  of: 15\n  routed: 15\n  run_id: f01ae32117f1\n  seconds: 2.3\n  status: complete\n  vias: 4\nblocked: true\nchanges:\n  added:\n    segment: 67\n    via: 4\n    zone: 1\nms:\n  engine: 2341.4\n  script: 1.1\npersisted: false\nreplayed: false\nreports[1]{command,refused,zones}:\n  zone.fill,0,1\nresult: 1\nrevision: 9\nrule_diff_unchanged:\n  count: 2\n  read:\n    from: 0\n    job: r1\nrule_id: rules-cadc9bce-6831-4e73-90a2-9b79031b83b4\nrule_source:\n  project: /private/tmp/claude-501/-Users-hridyaagrawal-Honey-kelvin/aa5f5d2f-b027-420a-acf2-6b80941569c7/scratchpad/findD/hint_direction/work/lamp.kicad_pro\n  revision: 9\nsave_advice: Inspect the unsaved design before saving. Do not repeat the edit.\nsaved:\n  differs[2]: H1 carries check settings that its library footprint does not,H2 carries check settings that its library footprint does not\n  next: \"Pass rule_diff_unchanged.read to do to review the full list. If every change is intended, save with expected_rules set to the current rule_id or the exact array. Do not repeat the edit.\"\n  no: rules_changed\n  why: the design rules differ from the saved files\nsession_changes: \"2 documents, 114 items\"\nverify:\n  drc:\n    better[1]{fewer,rule,severity}:\n      1,invalid_outline,error\n    coverage:\n      input: live\n      parity: compared\n      tracks: all\n      zones: as_filled\n    errors[2]: 1,0\n    scope: board\n    since_previous:\n      new: 0\n      resolved: 15\n      revision: 6\n    warnings[2]: 0,5\n    worse[2]:\n      - more: 2\n        rule: silk_edge_clearance\n        severity: warning\n        spots[2]{detail,ids,items,n,x,y}:\n          Silkscreen clipped by board edge,\"#597f47 #57dc60\",\"Edge.Cuts rectangle, H1 reference\",4,102.7381,100\n          Silkscreen clipped by board edge,\"#597f47 #a6ac87\",\"Edge.Cuts rectangle, H2 reference\",5,135.7381,100\n      - more: 3\n        rule: silk_overlap\n        severity: warning\n        spots[3]{detail,ids,items,n,x,y}:\n          Silkscreen clearance,\"#70390a #ab58b9\",\"R2 reference, U1 F.Silkscreen line\",1,115.6556,112.055\n          Silkscreen clearance,\"#70390a #ecf1f8\",\"R2 reference, U1 F.Silkscreen line\",2,116.227,111.959\n          Silkscreen clearance,\"#28b2ca #3c7976\",\"SW1 F.Silkscreen text \\\"REF**\\\", SW1 reference\",3,126.3399,102.9239\n  erc:\n    coverage:\n      input: live\n    errors[2]: 0,0\n    scope: schematic\n    warnings[2]: 0,0\n  library_checks: ran against 223 symbol and 155 footprint libraries\n  revision: 9\n  rules_changed[2]: H1 carries check settings that its library footprint does not,H2 carries check settings that its library footprint does not"
+    }
+   ]
+  },
+  "title_block": {
+   "doc": "board.set_title_block({revision}) clears the title; the edit reply says only 'settings: 1'.",
+   "reproduces": true,
+   "evidence": {
+    "edit_reply": [
+     "settings: 1"
+    ],
+    "title_block_after": "result:\n  title_block:\n    revision: E"
+   },
+   "calls": 2,
+   "rows": [
+    {
+     "n": 1,
+     "kind": "mcp",
+     "tool": "do",
+     "args": {
+      "path": "pic_programmer/pic_programmer.kicad_pro",
+      "code": "kelvin.apply('board.set_title_block',{revision:'E'}); return 1"
+     },
+     "argv": null,
+     "error": false,
+     "reply_bytes": 495,
+     "images": [],
+     "seconds": 0.97,
+     "text": "applied: true\nchanges:\n  modified:\n    settings: 1\nresult: 1\nrevision: 1\nsession_changes: \"1 document, 1 item\"\nunsaved: pic_programmer.kicad_pcb\nverify:\n  drc:\n    coverage:\n      input: live\n      parity: compared\n      tracks: all\n      zones: as_filled\n    errors[2]: 0,0\n    scope: board\n    warnings[2]: 0,0\n  erc:\n    coverage:\n      input: live\n    errors[2]: 0,0\n    scope: schematic\n    warnings[2]: 0,0\n  library_checks: ran against 224 symbol and 156 footprint libraries\n  revision: 1"
+    },
+    {
+     "n": 2,
+     "kind": "mcp",
+     "tool": "do",
+     "args": {
+      "code": "return kelvin.setup(['title_block'])"
+     },
+     "argv": null,
+     "error": false,
+     "reply_bytes": 38,
+     "images": [],
+     "seconds": 0.77,
+     "text": "result:\n  title_block:\n    revision: E"
+    }
+   ]
+  },
+  "git_first_commit": {
+   "doc": "vcs.init then vcs.commit {message} commits nothing; read-only Git steps report files_written.",
+   "reproduces": true,
+   "evidence": {
+    "first": [
+     "error: \"Nothing to commit: no staged change.\""
+    ],
+    "status_claims_writes": [
+     "files: may_have_changed",
+     "files_written[14]{bytes,path}:"
+    ],
+    "named_commit": [
+     "steps[1]{command,error,n,ok}:"
+    ]
+   },
+   "calls": 3,
+   "rows": [
+    {
+     "n": 1,
+     "kind": "mcp",
+     "tool": "do",
+     "args": {
+      "path": "pic_programmer/pic_programmer.kicad_pro",
+      "plan": [
+       {
+        "command": "vcs.init",
+        "args": {}
+       },
+       {
+        "command": "vcs.commit",
+        "args": {
+         "message": "baseline"
+        }
+       }
+      ]
+     },
+     "argv": null,
+     "error": false,
+     "reply_bytes": 402,
+     "images": [],
+     "seconds": 0.27,
+     "text": "effects:\n  design: unchanged\n  files: may_have_changed\nsteps[2]:\n  - command: vcs.init\n    n: 1\n    ok: true\n    result:\n      result: success\n      success: true\n  - command: vcs.commit\n    error: \"Nothing to commit: no staged change.\"\n    n: 2\n    ok: false\nstopped: stopped at step 2; steps before it ran and stay (undo takes back the design steps; files are not taken back); later steps did not run"
+    },
+    {
+     "n": 2,
+     "kind": "mcp",
+     "tool": "do",
+     "args": {
+      "plan": [
+       {
+        "command": "vcs.status",
+        "args": {}
+       }
+      ]
+     },
+     "argv": null,
+     "error": false,
+     "reply_bytes": 1451,
+     "images": [],
+     "seconds": 0.09,
+     "text": "effects:\n  design: unchanged\n  files: may_have_changed\nfiles_written[14]{bytes,path}:\n  0,.gitignore\n  0,fp-lib-table\n  0,libs/3d_shapes/adjustable_rx2v4.wrl\n  0,libs/3d_shapes/textool_40.wrl\n  0,libs/pic_programmer_fp.pretty/40tex-Ell600.kicad_mod\n  0,libs/pic_programmer_fp.pretty/RV2X4.kicad_mod\n  0,libs/pic_programmer_fp.pretty/SolderJumper-2_P1.3mm_Open_TrianglePad1.0x1.5mm.kicad_mod\n  0,libs/pic_programmer_fp.pretty/TO-92.kicad_mod\n  0,pic_programmer.kicad_pcb\n  0,pic_programmer.kicad_pro\n  0,pic_programmer.kicad_sch\n  0,pic_programmer.kicad_sym\n  0,pic_sockets.kicad_sch\n  0,sym-lib-table\nsteps[1]:\n  - command: vcs.status\n    n: 1\n    ok: true\n    result:\n      branch: \"\"\n      files[14]{flags,path,status}:\n        128,.gitignore,added\n        128,fp-lib-table,added\n        128,libs/3d_shapes/adjustable_rx2v4.wrl,added\n        128,libs/3d_shapes/textool_40.wrl,added\n        128,libs/pic_programmer_fp.pretty/40tex-Ell600.kicad_mod,added\n        128,libs/pic_programmer_fp.pretty/RV2X4.kicad_mod,added\n        128,libs/pic_programmer_fp.pretty/SolderJumper-2_P1.3mm_Open_TrianglePad1.0x1.5mm.kicad_mod,added\n        128,libs/pic_programmer_fp.pretty/TO-92.kicad_mod,added\n        128,pic_programmer.kicad_pcb,added\n        128,pic_programmer.kicad_pro,added\n        128,pic_programmer.kicad_sch,added\n        128,pic_programmer.kicad_sym,added\n        128,pic_sockets.kicad_sch,added\n        128,sym-lib-table,added\n      upstream: \"\""
+    },
+    {
+     "n": 3,
+     "kind": "mcp",
+     "tool": "do",
+     "args": {
+      "plan": [
+       {
+        "command": "vcs.commit",
+        "args": {
+         "message": "baseline",
+         "paths": [
+          "pic_programmer.kicad_pcb"
+         ]
+        }
+       }
+      ]
+     },
+     "argv": null,
+     "error": false,
+     "reply_bytes": 261,
+     "images": [],
+     "seconds": 0.11,
+     "text": "effects:\n  design: unchanged\n  files: may_have_changed\nsteps[1]{command,error,n,ok}:\n  vcs.commit,\"Failed to create author signature: the name and the email must not be empty\",1,false\nstopped: stopped at step 1; no earlier step stays and later steps did not run"
+    }
+   ]
+  },
+  "undo_after_noop": {
+   "doc": "A retry that changes nothing adds no undo step and says nothing about it, so the undo a model sends next takes back the earlier route.",
+   "reproduces": true,
+   "evidence": {
+    "retry_reply": "autoroute:\n  board_copper:\n    tracks[2]:\n      - layer: B.Cu\n        length_mm: 13.15\n        width_range_mm[2]: 0.2,0.300387\n      - layer: F.Cu\n        length_mm: 129.415751\n        width_range_mm[2]: 0.2,0.300387\n    vias: 4\n  board_opens: 0\n  failed: []\n  failed_cursor: null\n  failed_total: 0\n ",
+    "undo": [
+     "description: Undo Agent script",
+     "removed,04476406-77b8-5a46-921d-69cee55d5494,segment",
+     "removed,086c42aa-6a03-51e4-90f8-ea832363f646,segment",
+     "removed,0bad1d3a-47e2-576f-8ed0-0f3dd4accf09,segment",
+     "removed,159dedbd-a899-52d8-9573-83947be8f89b,segment",
+     "removed,197fac49-ffa0-5e61-a743-b537594c2ee7,segment",
+     "removed,21d7a75f-2ce1-5323-84c3-6cff48da14ea,segment",
+     "removed: 113"
+    ]
+   },
+   "calls": 3,
+   "rows": [
+    {
+     "n": 1,
+     "kind": "mcp",
+     "tool": "do",
+     "args": {
+      "path": "lamp.kicad_pro",
+      "create": true,
+      "code": "const spec = {\n  parts: [\n    {ref:\"J1\", symbol:\"Connector_Generic:Conn_01x04\", footprint:\"Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical\"},\n    {ref:\"U1\", symbol:\"Regulator_Linear:AMS1117-3.3\", footprint:\"Package_TO_SOT_SMD:SOT-223-3_TabPin2\"},\n    {ref:\"C1\", pick:\"cap 10uF 0805\"}, {ref:\"C2\", pick:\"cap 10uF 0805\"},\n    {ref:\"R1\", pick:\"res 1k 0603\"}, {ref:\"D1\", pick:\"led 0603\"},\n    {ref:\"R2\", pick:\"res 10k 0603\"}, {ref:\"SW1\", symbol:\"Switch:SW_Push\", footprint:\"Button_Switch_SMD:SW_Push_1TS009xxxx-xxxx-xxxx_6x6x5mm\"}],\n  nets: {\"+5V\":[\"J1.1\",\"U1.3\",\"C1.1\"], \"+3V3\":[\"U1.2\",\"C2.1\",\"R1.1\",\"R2.1\",\"J1.2\"], \"LED_A\":[\"R1.2\",\"D1.A\"],\n         \"BTN\":[\"R2.2\",\"SW1.1\",\"J1.3\"], \"GND\":[\"J1.4\",\"U1.1\",\"C1.2\",\"C2.2\",\"D1.K\",\"SW1.2\"]},\n  board: {place:\"auto\", size_mm:[40,30], holes:2}};\nkelvin.build(spec); return kelvin.apply('board.autoroute',{max_seconds:60}).routed"
+     },
+     "argv": null,
+     "error": false,
+     "reply_bytes": 2993,
+     "images": [],
+     "seconds": 8.98,
+     "text": "job: j1\ncreated[3]: lamp.kicad_pro,lamp.kicad_sch,lamp.kicad_pcb\napplied: true\nautoroute:\n  board_copper:\n    tracks[2]:\n      - layer: B.Cu\n        length_mm: 13.15\n        width_range_mm[2]: 0.2,0.300387\n      - layer: F.Cu\n        length_mm: 129.415751\n        width_range_mm[2]: 0.2,0.300387\n    vias: 4\n  board_opens: 0\n  failed: []\n  failed_cursor: null\n  failed_total: 0\n  length_mm: 142.6\n  next: []\n  not_tried_count: 0\n  of: 15\n  routed: 15\n  run_id: 73f8a4ac5e2f\n  seconds: 6.6\n  status: complete\n  vias: 4\nchanges:\n  added:\n    footprint: 10\n    gr_rect: 1\n    junction: 2\n    label: 5\n    segment: 67\n    symbol: 24\n    via: 4\nms:\n  engine: 8005.4\n  script: 12.5\nnext[2]{call,why}:\n  \"render {violation: 4}\",look at the first new violation\n  \"do {undo: \\\"undo\\\"}\",take the change back\nresult: null\nrevision: 7\nrule_diff[2]:\n  - after:\n      footprint: \"MountingHole:MountingHole_2.2mm_M2\"\n      reach_nm: []\n      reference: H1\n      settings: \"allowed (false, false, true)\"\n    before: null\n    path: footprint.bcf46abf-d0c6-487f-a4ca-328c7a62a958.check_settings\n  - after:\n      footprint: \"MountingHole:MountingHole_2.2mm_M2\"\n      reach_nm: []\n      reference: H2\n      settings: \"allowed (false, false, true)\"\n    before: null\n    path: footprint.beee8392-25e8-4a64-91c1-bb960dc3ef52.check_settings\nrule_id: rules-e488406f-cdc1-462d-ab3e-7c6f7d7002d9\nrule_source:\n  project: /private/tmp/claude-501/-Users-hridyaagrawal-Honey-kelvin/aa5f5d2f-b027-420a-acf2-6b80941569c7/scratchpad/findU/undo_after_noop/work/lamp.kicad_pro\n  revision: 7\nsession_changes: \"2 documents, 113 items\"\nunsaved: \"lamp.kicad_sch, lamp.kicad_pcb\"\nverify:\n  drc:\n    better[1]{fewer,rule,severity}:\n      1,invalid_outline,error\n    coverage:\n      input: live\n      parity: compared\n      tracks: all\n      zones: as_filled\n    errors[2]: 1,0\n    scope: board\n    warnings[2]: 0,5\n    worse[2]:\n      - more: 2\n        rule: silk_edge_clearance\n        severity: warning\n        spots[2]{detail,ids,items,n,x,y}:\n          Silkscreen clipped by board edge,\"#cdcbf4 #431fe4\",\"Edge.Cuts rectangle, H1 reference\",4,102.7381,100\n          Silkscreen clipped by board edge,\"#cdcbf4 #3f54e0\",\"Edge.Cuts rectangle, H2 reference\",5,135.7381,100\n      - more: 3\n        rule: silk_overlap\n        severity: warning\n        spots[3]{detail,ids,items,n,x,y}:\n          Silkscreen clearance,\"#a96024 #c4c24b\",\"R2 reference, U1 F.Silkscreen line\",1,115.6556,112.055\n          Silkscreen clearance,\"#61a168 #a96024\",\"U1 F.Silkscreen line, R2 reference\",2,116.355,111.959\n          Silkscreen clearance,\"#1edfa5 #fa7d5c\",\"SW1 F.Silkscreen text \\\"REF**\\\", SW1 reference\",3,126.3399,102.9239\n  erc:\n    coverage:\n      input: live\n    errors[2]: 0,0\n    scope: schematic\n    warnings[2]: 0,0\n  library_checks: ran against 223 symbol and 155 footprint libraries\n  revision: 7\n  rules_changed[2]: H1 carries check settings that its library footprint does not,H2 carries check settings that its library footprint does not"
+    },
+    {
+     "n": 2,
+     "kind": "mcp",
+     "tool": "do",
+     "args": {
+      "code": "return kelvin.apply('board.autoroute',{max_seconds:60}).routed"
+     },
+     "argv": null,
+     "error": false,
+     "reply_bytes": 443,
+     "images": [],
+     "seconds": 0.67,
+     "text": "autoroute:\n  board_copper:\n    tracks[2]:\n      - layer: B.Cu\n        length_mm: 13.15\n        width_range_mm[2]: 0.2,0.300387\n      - layer: F.Cu\n        length_mm: 129.415751\n        width_range_mm[2]: 0.2,0.300387\n    vias: 4\n  board_opens: 0\n  failed: []\n  failed_cursor: null\n  failed_total: 0\n  length_mm: 0\n  next: []\n  not_tried_count: 0\n  of: 0\n  routed: 0\n  run_id: bed5a1a8edb4\n  seconds: 0\n  status: complete\n  vias: 0\nresult: null"
+    },
+    {
+     "n": 3,
+     "kind": "mcp",
+     "tool": "do",
+     "args": {
+      "undo": "undo"
+     },
+     "argv": null,
+     "error": false,
+     "reply_bytes": 1066,
+     "images": [],
+     "seconds": 0.11,
+     "text": "added: 0\napplied: true\nchanged: 0\ndescription: Undo Agent script\nitems[8]{change,item,kind}:\n  removed,02f99206-9960-5ed4-89a4-9eff0f632cae,via\n  removed,04476406-77b8-5a46-921d-69cee55d5494,segment\n  removed,086c42aa-6a03-51e4-90f8-ea832363f646,segment\n  removed,0bad1d3a-47e2-576f-8ed0-0f3dd4accf09,segment\n  removed,0c8caeeb-51b8-4cd6-8b8f-4157e6849510,footprint\n  removed,159dedbd-a899-52d8-9573-83947be8f89b,segment\n  removed,197fac49-ffa0-5e61-a743-b537594c2ee7,segment\n  removed,21d7a75f-2ce1-5323-84c3-6cff48da14ea,segment\nitems_more: 105\nremoved: 113\nrevision: 8\nunrouted:\n  after: 0\n  before: 0\nunsaved: \"lamp.kicad_sch, lamp.kicad_pcb\"\nverify:\n  drc:\n    coverage:\n      input: live\n      parity: compared\n      tracks: all\n      zones: as_filled\n    errors[2]: 1,1\n    scope: board\n    since_previous:\n      new: 1\n      resolved: 5\n      revision: 7\n    warnings[2]: 0,0\n  erc:\n    coverage:\n      input: live\n    errors[2]: 0,0\n    scope: schematic\n    warnings[2]: 0,0\n  library_checks: ran against 223 symbol and 155 footprint libraries\n  revision: 8"
+    }
+   ]
+  },
+  "rails_build": {
+   "doc": "Control: build with rails gives power symbols and a clean ERC in the same call (the pilot spent 12 responses on power symbols).",
+   "reproduces": false,
+   "evidence": {
+    "power_symbols": "16",
+    "erc_errors": "0",
+    "result": [
+     "labels: 5",
+     "rails[3]: +5V,+3V3,GND",
+     "unresolved: []",
+     "project: /private/tmp/claude-501/-Users-hridyaagrawal-Honey-kelvin/aa5f5d2f-b027-420a-acf2-6b80941569c7/scratchpad/findR/rails_build/work/lamp.kicad_pro"
+    ]
+   },
+   "calls": 1,
+   "rows": [
+    {
+     "n": 1,
+     "kind": "mcp",
+     "tool": "do",
+     "args": {
+      "path": "lamp.kicad_pro",
+      "create": true,
+      "code": "const spec = {\n  parts: [\n    {ref:\"J1\", symbol:\"Connector_Generic:Conn_01x04\", footprint:\"Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical\"},\n    {ref:\"U1\", symbol:\"Regulator_Linear:AMS1117-3.3\", footprint:\"Package_TO_SOT_SMD:SOT-223-3_TabPin2\"},\n    {ref:\"C1\", pick:\"cap 10uF 0805\"}, {ref:\"C2\", pick:\"cap 10uF 0805\"},\n    {ref:\"R1\", pick:\"res 1k 0603\"}, {ref:\"D1\", pick:\"led 0603\"},\n    {ref:\"R2\", pick:\"res 10k 0603\"}, {ref:\"SW1\", symbol:\"Switch:SW_Push\", footprint:\"Button_Switch_SMD:SW_Push_1TS009xxxx-xxxx-xxxx_6x6x5mm\"}],\n  nets: {\"+5V\":[\"J1.1\",\"U1.3\",\"C1.1\"], \"+3V3\":[\"U1.2\",\"C2.1\",\"R1.1\",\"R2.1\",\"J1.2\"], \"LED_A\":[\"R1.2\",\"D1.A\"],\n         \"BTN\":[\"R2.2\",\"SW1.1\",\"J1.3\"], \"GND\":[\"J1.4\",\"U1.1\",\"C1.2\",\"C2.2\",\"D1.K\",\"SW1.2\"]},\n  rails: [\"+5V\",\"+3V3\",\"GND\"], board: {place:\"auto\", size_mm:[40,30], holes:2}};\nconst r=kelvin.build(spec); return {power_symbols:r.power_symbols, labels:r.labels, rails:r.rails, unresolved:r.unresolved}"
+     },
+     "argv": null,
+     "error": false,
+     "reply_bytes": 2667,
+     "images": [],
+     "seconds": 1.88,
+     "text": "created[3]: lamp.kicad_pro,lamp.kicad_sch,lamp.kicad_pcb\napplied: true\nchanges:\n  added:\n    footprint: 10\n    gr_rect: 1\n    junction: 2\n    label: 5\n    symbol: 24\nms:\n  engine: 1187\n  script: 10.8\nnext[3]{call,why}:\n  \"render {violation: 1}\",look at the first new violation\n  \"do {code: \\\"return kelvin.drc.local({parts: ['C1']})\\\"}\",check around the part\n  \"do {undo: \\\"undo\\\"}\",take the change back\nresult:\n  labels: 5\n  power_symbols: 16\n  rails[3]: +5V,+3V3,GND\n  unresolved: []\nrevision: 6\nrule_diff[2]:\n  - after:\n      footprint: \"MountingHole:MountingHole_2.2mm_M2\"\n      reach_nm: []\n      reference: H2\n      settings: \"allowed (false, false, true)\"\n    before: null\n    path: footprint.2058c146-a20a-4983-8114-4fcfdfc6132f.check_settings\n  - after:\n      footprint: \"MountingHole:MountingHole_2.2mm_M2\"\n      reach_nm: []\n      reference: H1\n      settings: \"allowed (false, false, true)\"\n    before: null\n    path: footprint.2b6b2a2a-dfc7-422f-93a5-cc6806d10348.check_settings\nrule_id: rules-907db3a5-bf08-4d76-88a1-555ad17a2c5d\nrule_source:\n  project: /private/tmp/claude-501/-Users-hridyaagrawal-Honey-kelvin/aa5f5d2f-b027-420a-acf2-6b80941569c7/scratchpad/findR/rails_build/work/lamp.kicad_pro\n  revision: 6\nsession_changes: \"2 documents, 42 items\"\nunsaved: \"lamp.kicad_sch, lamp.kicad_pcb\"\nverify:\n  drc:\n    better[1]{fewer,rule,severity}:\n      1,invalid_outline,error\n    coverage:\n      input: live\n      parity: compared\n      tracks: all\n      zones: as_filled\n    errors[2]: 1,15\n    scope: board\n    warnings[2]: 0,5\n    worse[3]:\n      - more: 15\n        rule: unconnected_items\n        severity: error\n        spots[3]{detail,items,n,x,y}:\n          Missing connection between items,\"C1.1, U1.3\",1,110.345,114.4688\n          Missing connection between items,\"U1.3, J1.1\",2,111.295,110.945\n          Missing connection between items,\"J1.4, C1.2\",3,105.085,116.8013\n      - more: 2\n        rule: silk_edge_clearance\n        severity: warning\n        spots[1]{detail,ids,items,n,x,y}:\n          Silkscreen clipped by board edge,\"#c8d0eb #1d87ad\",\"Edge.Cuts rectangle, H1 reference\",19,102.7381,100\n      - more: 3\n        rule: silk_overlap\n        severity: warning\n        spots[1]{detail,ids,items,n,x,y}:\n          Silkscreen clearance,\"#d12f69 #17ccda\",\"U1 F.Silkscreen line, R2 reference\",16,115.6556,112.055\n  erc:\n    coverage:\n      input: live\n    errors[2]: 0,0\n    scope: schematic\n    warnings[2]: 0,0\n  library_checks: ran against 223 symbol and 155 footprint libraries\n  revision: 6\n  rules_changed[2]: H2 carries check settings that its library footprint does not,H1 carries check settings that its library footprint does not"
+    }
+   ]
+  },
+  "review_one_call": {
+   "doc": "Control: one inspect call surfaces the four injected faults (expected not to need a fix).",
+   "reproduces": false,
+   "evidence": {
+    "found": {
+     "narrow_track": true,
+     "missing_decap": true,
+     "close_track": true,
+     "small_drill": true
+    },
+    "reply_bytes": 3687
+   },
+   "calls": 1,
+   "rows": [
+    {
+     "n": 1,
+     "kind": "mcp",
+     "tool": "do",
+     "args": {
+      "path": "video/video.kicad_pro",
+      "code": "return kelvin.inspect({refill:true})"
+     },
+     "argv": null,
+     "error": false,
+     "reply_bytes": 3687,
+     "images": [],
+     "seconds": 6.97,
+     "text": "job: j1\ndetail_bytes: 12946\nhint: \"do {job:\\\"r1\\\",select:\\\"/drc/rules\\\"} reads one example per rule. Omit code. Or pass snapshot:\\\"r1\\\" to code as params.snapshot.\"\nms:\n  engine: 6272.6\n  script: 5\nresult:\n  board:\n    layers: 4\n    nets: 588\n    parts: 188\n    size_mm[2]: 312.2422,106.8832\n    tracks: 7933\n    unrouted: 1\n    vias: 808\n    zones: 2\n  drc:\n    coverage:\n      input: live\n      parity: compared\n      tracks: all\n      zones: refilled\n    errors: 5\n    exclusions: 0\n    ignored_rules: 6\n    library_checks: ran against 224 symbol and 156 footprint libraries\n    parity: 1\n    rules[6]:\n      - at_mm[2]: 321.961,106.811\n        count: 2\n        items: \"Track [Net-(BUS1-TDI)] on B.Cu, length 7.6520 mm, Track [/TVB6] on B.Cu, length 9.6520 mm\"\n        rule: clearance\n        severity: error\n        text: \"Error: Clearance violation ( clearance 0.2000 mm; actual 0.0500 mm)\"\n      - at_mm[2]: 99.06,92.075\n        count: 1\n        items: \"Via [/DQ10] on top_copper - B.Cu\"\n        rule: drill_out_of_range\n        severity: error\n        text: \"Error: Hole size out of range (board setup constraints min hole 0.4000 mm; actual 0.1000 mm)\"\n      - at_mm[2]: 131.191,117.2718\n        count: 1\n        items: \"Track [/DQ20] on top_copper, length 2.4384 mm\"\n        rule: track_width\n        severity: error\n        text: \"Error: Track width (board setup constraints min width 0.2000 mm; actual 0.0500 mm)\"\n      - at_mm[2]: 314.309,106.811\n        count: 1\n        items: \"Track [Net-(BUS1-TDI)] on B.Cu, length 7.6520 mm, Track [Net-(BUS1-TDI)] on top_copper, length 5.4610 mm\"\n        rule: unconnected_items\n        severity: error\n        text: \"Error: Missing connection between items\"\n      - at_mm[2]: 345.567,65.786\n        count: 3\n        items: \"Track [GND] on B.Cu, length 0.1270 mm\"\n        rule: track_dangling\n        severity: warning\n        text: \"Warning: Track has unconnected end\"\n      - at_mm[2]: 0,0\n        count: 1\n        rule: missing_footprint\n        severity: warning\n        text: \"Warning: Missing footprint C2 (100nF)\"\n    unconnected: 1\n    warnings: 4\n    zone_fill:\n      complete: true\n      empty: 0\n      footprint_zones_as_filled: 0\n      refused: 0\n      settings: saved project\n      zones: 2\n  erc:\n    coverage:\n      input: live\n    errors: 0\n    exclusions: 0\n    ignored_rules: 4\n    library_checks: ran against 224 symbol and 156 footprint libraries\n    parity: 0\n    rules: []\n    unconnected: 0\n    warnings: 0\n  review:\n    findings[6]:\n      - at_mm[2]: 202.389,133.096\n        id: F-ede6\n        what: \"1 power pin on +5V has no capacitor within 6.35 mm; nearest is C38 (4,7uF) at 50.6 mm\"\n      - at_mm[2]: 173.433,112.268\n        id: F-0456\n        what: 1 power pin on +5V has no capacitor within 6.35 mm; nearest is C26 (100nF) at 23.8 mm\n      - at_mm[2]: 298.927,82.0845\n        id: F-4e8a\n        what: 8 power pins on +5V have no capacitor within 6.35 mm; nearest is C11 (100nF) at 22.9 mm\n      - at_mm[2]: 108.585,118.11\n        id: F-ad68\n        what: 1 power pin on +5V has no capacitor within 6.35 mm; nearest is C22 (100nF) at 21.9 mm\n      - at_mm[2]: 173.433,126.746\n        id: F-62dc\n        what: 1 power pin on +5V has no capacitor within 6.35 mm; nearest is C26 (100nF) at 21.6 mm\n      - at_mm[2]: 94.615,65.405\n        id: F-99bd\n        what: 1 power pin on +5V has no capacitor within 6.35 mm; nearest is C70 (100nF) at 21.4 mm\n    next_from: 6\n    partial[1]:\n      - [2]: decoupling,1\n    total: 13\n    unchecked[7]: impedance,return paths,creepage,thermal vias under a hot part,antenna keep-out,silkscreen,assembly\n  revision: 0\n  schematic:\n    sheets: 8\n    symbols: 189\nresult_id: r1"
+    }
+   ]
+  }
+ }
+}

@@ -134,7 +134,8 @@ impl Side {
         }
         let mut sorted = self.runs.clone();
         sorted.sort_by(f64::total_cmp);
-        Some(sorted[sorted.len() / 2])
+        let mid = sorted.len() / 2;
+        Some(sorted[mid].midpoint(sorted[(sorted.len() - 1) / 2]))
     }
 
     fn json(&self) -> Value {
@@ -173,6 +174,11 @@ impl Row {
     }
 }
 
+fn run_order(run: usize) -> [bool; 2] {
+    let kelvin_first = run > 0 && run % 2 == 0;
+    [kelvin_first, !kelvin_first]
+}
+
 pub fn run(args: &[&str]) -> ExitCode {
     let Some(options) = parse(args) else {
         eprintln!("{USAGE}");
@@ -204,7 +210,12 @@ pub fn run(args: &[&str]) -> ExitCode {
         eprintln!("bench: --quiet-check: other processes run: {}", machine.others.join(", "));
         return ExitCode::FAILURE;
     }
-    let scratch = env::temp_dir().join("bench-work");
+    let private = env::temp_dir().join(format!("bench-{}", std::process::id()));
+    if let Err(error) = fs::create_dir(&private).map_err(|e| e.to_string()).and_then(|()| crate::kicad_cli::install_tables(&private.join("config"))) {
+        eprintln!("bench: cannot stage matched stock library tables: {error}");
+        return ExitCode::FAILURE;
+    }
+    let scratch = private.join("work");
     let mut rows = Vec::new();
     let started = Instant::now();
     for job in JOBS.iter().filter(|job| options.job.as_deref().is_none_or(|part| job.name.contains(part))) {
@@ -214,23 +225,19 @@ pub fn run(args: &[&str]) -> ExitCode {
                 continue;
             }
             let mut row = Row::new(job.name, board.unwrap_or("-"), "process");
-            for kelvin_side in [false, true] {
-                let program = if kelvin_side { Command::new(&kelvin) } else { crate::kicad_cli::command() };
-                let sample = run_job(program, job, board, boards, &scratch, options.timeout);
-                println!("{} | {} | {} | warm-up | {:.2} s | {}", job.name, board.unwrap_or("-"), if kelvin_side { "kelvin" } else { "kicad" }, sample.seconds, sample.status.text());
-                if matches!(sample.status, Status::Timeout) {
-                    if kelvin_side { row.kelvin.add(&sample) } else { row.kicad.add(&sample) }
-                }
-            }
-            for _ in 0..options.runs {
-                for kelvin_side in [false, true] {
-                    if matches!((if kelvin_side { &row.kelvin } else { &row.kicad }).status, Some(Status::Timeout)) {
+            for run in 0..=options.runs {
+                for kelvin_side in run_order(run) {
+                    let side = if kelvin_side { &mut row.kelvin } else { &mut row.kicad };
+                    if matches!(side.status, Some(Status::Timeout)) {
                         continue;
                     }
                     let program = if kelvin_side { Command::new(&kelvin) } else { crate::kicad_cli::command() };
                     let sample = run_job(program, job, board, boards, &scratch, options.timeout);
-                    println!("{} | {} | {} | {:.2} s | {}", job.name, board.unwrap_or("-"), if kelvin_side { "kelvin" } else { "kicad" }, sample.seconds, sample.status.text());
-                    if kelvin_side { row.kelvin.add(&sample) } else { row.kicad.add(&sample) }
+                    let label = if run == 0 { "warm-up | " } else { "" };
+                    println!("{} | {} | {} | {label}{:.2} s | {}", job.name, board.unwrap_or("-"), if kelvin_side { "kelvin" } else { "kicad" }, sample.seconds, sample.status.text());
+                    if run > 0 || matches!(sample.status, Status::Timeout) {
+                        side.add(&sample);
+                    }
                 }
             }
             rows.push(row);
@@ -245,7 +252,7 @@ pub fn run(args: &[&str]) -> ExitCode {
             rows.extend(derived);
         }
     }
-    let _ = fs::remove_dir_all(&scratch);
+    if let Err(error) = fs::remove_dir_all(&private) { eprintln!("bench: cannot remove {}: {error}", private.display()); }
     let cut = options.job.is_some() || options.board.is_some();
     let target = if cut { env::temp_dir() } else { Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/speed") };
     let _ = fs::create_dir_all(&target);
@@ -406,6 +413,7 @@ fn measure(mut program: Command, directory: &Path, scratch: &Path, timeout: Dura
     let (Ok(stdout), Ok(stderr)) = (File::create(&log), File::create(scratch.join("stderr.txt"))) else {
         return failed_sample("cannot create the log files".into());
     };
+    program.env("KICAD_CONFIG_HOME", scratch.with_file_name("config")).env("KICAD_CACHE_HOME", scratch.with_file_name("cache"));
     program.current_dir(directory).env("TMP", &temporary).env("TEMP", &temporary).stdin(Stdio::null()).stdout(stdout).stderr(stderr);
     let started = Instant::now();
     let mut child = match program.spawn() {
@@ -489,27 +497,26 @@ fn pcb_phases(board: &str, boards: &Path, phases_program: &Path, scratch: &Path,
     let mut rows = phase_rows(board, &PCB_PHASES, "phase");
     for run in 0..=options.runs {
         let label = if run == 0 { "warm-up | " } else { "" };
-        if !timed_out(&rows, false) {
-            let _ = fs::remove_dir_all(scratch);
-            let _ = fs::create_dir_all(scratch.join("out"));
-            let (interpreter, environment) = crate::kicad_cli::python();
-            let mut python = Command::new(interpreter);
-            python.arg("-I").arg(PHASE_SCRIPT).arg(&path).envs(environment);
-            let sample = measure(python, &scratch.join("out"), scratch, options.timeout);
-            println!("phases | {board} | kicad | {label}{:.2} s | {}", sample.seconds, sample.status.text());
-            if run > 0 || matches!(sample.status, Status::Timeout) {
-                add_phases(&mut rows, &sample, false);
+        for kelvin_side in run_order(run) {
+            if timed_out(&rows, kelvin_side) {
+                continue;
             }
-        }
-        if !timed_out(&rows, true) {
             let _ = fs::remove_dir_all(scratch);
             let _ = fs::create_dir_all(scratch.join("out"));
-            let mut kelvin = Command::new(phases_program);
-            kelvin.args(["bench-phases", "pcb"]).arg(&path).arg(scratch.join("out").join("drc.rpt"));
-            let sample = measure(kelvin, &scratch.join("out"), scratch, options.timeout);
-            println!("phases | {board} | kelvin | {label}{:.2} s | {}", sample.seconds, sample.status.text());
+            let program = if kelvin_side {
+                let mut kelvin = Command::new(phases_program);
+                kelvin.args(["bench-phases", "pcb"]).arg(&path).arg(scratch.join("out").join("drc.rpt"));
+                kelvin
+            } else {
+                let (interpreter, environment) = crate::kicad_cli::python();
+                let mut python = Command::new(interpreter);
+                python.arg("-I").arg(PHASE_SCRIPT).arg(&path).envs(environment);
+                python
+            };
+            let sample = measure(program, &scratch.join("out"), scratch, options.timeout);
+            println!("phases | {board} | {} | {label}{:.2} s | {}", if kelvin_side { "kelvin" } else { "kicad" }, sample.seconds, sample.status.text());
             if run > 0 || matches!(sample.status, Status::Timeout) {
-                add_phases(&mut rows, &sample, true);
+                add_phases(&mut rows, &sample, kelvin_side);
             }
         }
     }
@@ -690,6 +697,7 @@ fn machine() -> Machine {
 
 fn seconds(value: Option<f64>, side: &Side) -> String {
     match (value, &side.status) {
+        (Some(value), _) if value < 0.01 => format!("{:.2} ms", value * 1000.0),
         (Some(value), _) => format!("{value:.2} s"),
         (None, Some(status)) if !matches!(status, Status::Ok) => status.text(),
         _ => "n/a".into(),
@@ -697,7 +705,7 @@ fn seconds(value: Option<f64>, side: &Side) -> String {
 }
 
 fn megabytes(bytes: Option<u64>) -> String {
-    bytes.map_or("n/a".into(), |bytes| format!("{:.0} MB", bytes as f64 / 1_048_576.0))
+    bytes.map_or("n/a".into(), |bytes| format!("{:.0} MiB", bytes as f64 / 1_048_576.0))
 }
 
 fn report(rows: &mut Vec<Row>, machine: &Machine, options: &Options, elapsed: Duration, reused_date: &str) -> (String, Value) {
@@ -712,7 +720,8 @@ fn report(rows: &mut Vec<Row>, machine: &Machine, options: &Options, elapsed: Du
     let mut md = String::new();
     md.push_str("# Speed scoreboard\n\n");
     md.push_str(&format!("- Date: {date} (UTC)\n"));
-    md.push_str(&format!("- Source: HEAD `{}`, `main` `{}`\n", machine.head, machine.dev));
+    let main = if machine.dev.is_empty() { String::new() } else { format!(", `main` `{}`", machine.dev) };
+    md.push_str(&format!("- Source: HEAD `{}`{main}\n", machine.head));
     md.push_str(&format!("- Machine: {}, {} logical processors\n", machine.cpu, machine.logical));
     md.push_str(&format!("- Compiler processes at the start: {}\n", machine.compilers));
     md.push_str(&format!("- Runs per job and side: {}, median wall time; timeout {} s; whole run took {:.1} min\n", options.runs, options.timeout.as_secs(), elapsed.as_secs_f64() / 60.0));
@@ -722,7 +731,11 @@ fn report(rows: &mut Vec<Row>, machine: &Machine, options: &Options, elapsed: Du
     if let Some(path) = &options.reuse {
         md.push_str(&format!("- The `process` rows come from the run of {reused_date} (`{}`); this run measured the other rows\n", path.display()));
     }
-    md.push_str(&format!("- Command: `{COMMAND}`\n"));
+    let quiet = if options.quiet_check { " --quiet-check" } else { "" };
+    let command = COMMAND.replace("xtask bench", &format!("xtask bench --runs {} --timeout {}{quiet}", options.runs, options.timeout.as_secs()));
+    md.push_str(&format!("- To repeat the complete suite: `{command}`\n"));
+    md.push_str("- Measured pairs start with KiCad on odd runs and Kelvin on even runs. An even number of successful runs uses the mean of the two middle times.\n");
+    md.push_str("- Both programs used private settings with the same stock symbol and footprint tables.\n");
     md.push_str("- Kelvin: `perf` profile. KiCad: 10.0.8 `kicad-cli`, and KiCad's Python for the `phase` rows. Boards: copies on drive C.\n");
     md.push_str("- Kind: `process` = whole process (start, load, work, write) on both sides; `phase` = in-process timers on both sides; `derived` = KiCad's time is a difference of process times (see the notes).\n");
     md.push_str("- Each job and side runs once as a warm-up before the timed runs; the warm-up is not counted. A side whose warm-up times out has no timed runs and is marked as a timeout.\n");
@@ -792,7 +805,9 @@ fn report(rows: &mut Vec<Row>, machine: &Machine, options: &Options, elapsed: Du
         "compilers_at_start": machine.compilers,
         "runs": options.runs,
         "timeout_s": options.timeout.as_secs(),
-        "command": COMMAND,
+        "command": command,
+        "quiet_check": options.quiet_check,
+        "first_per_measured_pair": (1..=options.runs).map(|run| if run_order(run)[0] { "kelvin" } else { "kicad" }).collect::<Vec<_>>(),
         "rows": rows.iter().map(|row| json!({
             "job": row.job,
             "board": row.board,
@@ -806,6 +821,26 @@ fn report(rows: &mut Vec<Row>, machine: &Machine, options: &Options, elapsed: Du
         })).collect::<Vec<_>>(),
     });
     (md, value)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn paired_timings_use_both_middle_samples_and_both_starting_positions() {
+        let mut side = Side { runs: vec![5.0, 8.0, 2.0, 1.0], status: Some(Status::Ok), ..Side::default() };
+        assert_eq!(side.median(), Some(3.5));
+        side.runs.pop();
+        assert_eq!(side.median(), Some(5.0));
+        side.status = Some(Status::Timeout);
+        assert_eq!(side.median(), None);
+        for pairs in 1..=10 {
+            let first = (1..=2 * pairs).filter(|&run| run_order(run)[0]).count();
+            assert_eq!(first, pairs);
+            assert!((1..=2 * pairs).all(|run| run_order(run)[0] != run_order(run)[1]));
+        }
+    }
 }
 
 #[cfg(windows)]

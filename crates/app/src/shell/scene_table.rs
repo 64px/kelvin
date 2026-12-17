@@ -64,10 +64,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("report-book", crate::report_dialog::scenes::book),
     ("layer-menu", stage::layer_menu),
     ("nets-filtered", stage::nets_filtered),
-    ("palette", |s| {
-        s.ui.palette_open = true;
-        s.ui.query = TextEdit::new("r1");
-    }),
+    ("palette", stage::palette),
     ("language-german", stage::language_german),
     ("point-editor", tools::point_edit_scene),
     ("move-corner-to", tools::move_corner_scene),
@@ -114,13 +111,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("grid-origin", |s| dialog_scene(s, Action::GridOrigin, &[("x", "12.5"), ("y", "-3")], &[])),
     ("move-exact", |s| dialog_scene(s, Action::MoveExact, &[("x", "2.54"), ("rotate", "90")], &[])),
     ("move-exact-polar", |s| dialog_scene(s, Action::MoveExact, &[("x", "1"), ("y", "2")], &["polar"])),
-    ("position-relative", |s| {
-        dialog_scene(s, Action::PositionRelative, &[("x", "2.54"), ("y", "-1"), ("reference_x", "100"), ("reference_y", "80")], &[]);
-        if let Some(form) = s.palette.form.as_mut() {
-            form.choose("reference", "point");
-        }
-        palette::form::check(s);
-    }),
+    ("position-relative", stage::position_relative),
     ("move-exact-error", |s| dialog_scene(s, Action::MoveExact, &[("x", "2.54 +"), ("y", "-1")], &[])),
     ("create-array", |s| dialog_scene(s, Action::CreateArray, &[], &[])),
     ("create-array-circular", |s| dialog_scene(s, Action::CreateArray, &[("centre_x", "100"), ("centre_y", "80")], &["kind", "full_circle"])),
@@ -482,6 +473,12 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("find-replace-done", |s| find_replace_scene(s, "BAT43", "all")),
     ("find-replace-none", |s| find_replace_scene(s, "QQQ", "found")),
     ("proposal", stage::propose_move),
+    ("agent-bar-working", agentbar::scenes::working),
+    ("agent-bar-details", agentbar::scenes::details),
+    ("agent-bar-provider-menu", agentbar::scenes::provider_menu),
+    ("agent-bar-mode-menu", agentbar::scenes::mode_menu),
+    ("agent-bar-mode-menu-read-only", agentbar::scenes::mode_menu_read_only),
+    ("agent-bar-history", agentbar::scenes::history),
     ("agent-bar", agentbar::scenes::bar),
     ("agent-bar-empty", agentbar::scenes::empty),
     ("agent-bar-none", agentbar::scenes::none),
@@ -489,6 +486,8 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("agent-offer-toast", agentbar::scenes::offer),
     ("agent-bar-no-project", agentbar::scenes::no_project),
     ("agent-ghost", agentbar::scenes::ghost),
+    ("agent-ghost-fields", agentbar::scenes::ghost_fields),
+    ("agent-ghost-edits", agentbar::scenes::ghost_edits),
     ("agent-bar-waiting", agentbar::scenes::waiting),
     ("agent-bar-waiting-stale", agentbar::scenes::waiting_stale),
     ("agent-ghost-added", agentbar::scenes::added),
@@ -654,8 +653,8 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.ui.palette_open = true;
         palette::open_form(s, "board.add_microwave_gap");
         if let Some(form) = s.palette.form.as_mut() {
-            form.fill("size", "2000000");
-            form.fill("track_width", "1500000");
+            form.fill_length("size", 2_000_000);
+            form.fill_length("track_width", 1_500_000);
         }
         palette::form::check(s);
         palette::form::apply(s);

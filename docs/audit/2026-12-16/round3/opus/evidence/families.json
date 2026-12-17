@@ -1,0 +1,490 @@
+{
+ "binary": "$RUN/kelvin-0e13",
+ "sha256": "0e1340e0a59f0346bf5b0a36c58302a41119c8506b7122b94bb179c40396d50d",
+ "families": {
+  "review": {
+   "evidence": {
+    "wanted": [
+     {
+      "kind": "open",
+      "rule": "unconnected_items",
+      "net": "65"
+     },
+     {
+      "kind": "small_via_drill",
+      "rule": "drill_out_of_range|via_diameter|annular",
+      "at": [
+       128.905,
+       120.65
+      ]
+     },
+     {
+      "kind": "courtyard_overlap",
+      "rule": "courtyards_overlap",
+      "refs": [
+       "R5",
+       "R4"
+      ]
+     }
+    ],
+    "found": {
+     "open": true,
+     "small_via_drill": true,
+     "courtyard_overlap": true
+    },
+    "refs_named": {
+     "open": true,
+     "small_via_drill": true,
+     "courtyard_overlap": true
+    },
+    "reply_bytes": 4524,
+    "images": [],
+    "kicad_oracle": {
+     "drc": {
+      "error": 15,
+      "warning": 3
+     },
+     "drc_rules": [
+      "courtyards_overlap",
+      "drill_out_of_range",
+      "hole_to_hole",
+      "shorting_items",
+      "silk_overlap",
+      "solder_mask_bridge",
+      "starved_thermal",
+      "track_dangling"
+     ],
+     "unconnected": 3,
+     "parity": 22,
+     "erc": {
+      "error": 0,
+      "warning": 1
+     },
+     "erc_rules": [
+      "footprint_link_issues"
+     ]
+    },
+    "hashes_unchanged": true,
+    "reply": "detail_bytes: 35233\nhint: \"do {job:\\\"r1\\\",select:\\\"/drc/rules\\\"} reads one example per rule with affected nets and parts. Omit code. Or pass snapshot:\\\"r1\\\" to code as params.snapshot.\"\nresult:\n  board:\n    layers: 2\n    nets: 173\n    parts: 25\n    size_mm[2]: 115.697,108.331\n    tracks: 730\n    unrouted: 3\n    vias: 84\n    zones: 1\n  drc:\n    coverage:\n      input: live\n      parity: compared\n      tracks: all\n      zones: refilled\n    errors: 20\n    exclusions: 0\n    ignored_rules: 7\n    library_checks: ran against 225 symbol and 156 footprint libraries\n    parity: 22\n    rules[11]:\n      - at_mm[2]: 171.958,42.037\n        count: 4\n        items: \"Track [Net-(D2-A)] on top_copper, length 0.2490 mm, PTH pad 1 [Net-(D1-A)] of R4\"\n        rule: shorting_items\n        severity: error\n        text: \"Error: Items shorting two nets (nets Net-(D2-A) and Net-(D1-A))\"\n      - at_mm[2]: 171.958,42.037\n        count: 2\n        items: \"Track [Net-(D2-A)] on top_copper, length 0.2490 mm, PTH pad 1 [Net-(D1-A)] of R4\"\n        rule: hole_clearance\n        severity: error\n        text: \"Error: Hole clearance violation (board setup constraints hole clearance 0 mm; actual < 0)\"\n      - at_mm[2]: 171.562498,40.742\n        count: 2\n        items: \"Footprint R5, Footprint R4\"\n        rule: courtyards_overlap\n        severity: error\n        text: \"Error: Courtyards overlap\"\n      - at_mm[2]: 171.958,42.037\n        count: 1\n        items: \"PTH pad 1 [Net-(D1-A)] of R4, PTH pad 1 [Net-(D2-A)] of R5\"\n        rule: hole_to_hole\n        severity: error\n        text: \"Error: Drilled hole too close to other hole (board setup constraints min 0.2500 mm; actual 0.0000 mm)\"\n      - at_mm[2]: 128.905,120.65\n        count: 1\n        items: \"Via [/PC-A0] on top_copper - bottom_copper\"\n        rule: drill\u2026 [4000 chars]"
+   },
+   "rows": [
+    {
+     "kind": "mcp",
+     "tool": "do",
+     "argv": null,
+     "request_bytes": 87,
+     "reply_bytes": 4524,
+     "image_tokens": 0,
+     "error": false,
+     "seconds": 0.42
+    }
+   ]
+  },
+  "fabcheck": {
+   "evidence": {
+    "made": [
+     "status: complete",
+     "delivered: true",
+     "status: published",
+     "preflight[4]{check,detail,status}:",
+     "status: ready",
+     "status: verified",
+     "status: delivered",
+     "persisted: true"
+    ],
+    "files": [
+     "bom.csv",
+     "cpl.csv",
+     "delivery.json",
+     "opamp2-B_Cu.gbl",
+     "opamp2-B_Mask.gbs",
+     "opamp2-B_Paste.gbp",
+     "opamp2-B_Silkscreen.gbo",
+     "opamp2-Edge_Cuts.gm1",
+     "opamp2-F_Cu.gtl",
+     "opamp2-F_Mask.gts",
+     "opamp2-F_Paste.gtp",
+     "opamp2-F_Silkscreen.gto",
+     "opamp2-NPTH.drl",
+     "opamp2-PTH.drl",
+     "opamp2-job.gbrjob"
+    ],
+    "clean_exit": 0,
+    "clean_bytes": 390,
+    "damaged": [
+     "opamp2-PTH.drl: first hit moved 1 mm",
+     "opamp2-F_Mask.gts: deleted"
+    ],
+    "exit": 5,
+    "reply_bytes": 1423,
+    "names_drill": true,
+    "names_mask": true,
+    "reply": "{\"assembly_files\":[{\"file\":\"bom.csv\",\"rows\":5},{\"file\":\"cpl.csv\",\"rows\":6}],\"board_preflight\":\"unchecked\",\"drawn_layers\":[\"F.Cu\",\"B.Cu\",\"B.Mask\",\"F.Silkscreen\",\"F.Paste\",\"Edge.Cuts\"],\"export_drc_run\":true,\"files\":[{\"checks\":[\"delivery_differs\"],\"file\":\"opamp2-F_Mask.gts\"},{\"checks\":[\"delivery_differs\",\"drill_geometry_differs\"],\"file\":\"opamp2-PTH.drl\",\"kind\":\"excellon\"},{\"checks\":[\"job_files_differ\"],\"file\":\"opamp2-job.gbrjob\",\"kind\":\"job\"}],\"folder\":\"fab\",\"folder_check\":\"failed\",\"ok\":false,\"other_files\":{\"excellon\":1,\"gerber\":8,\"holes\":0,\"not_checked\":3},\"problems\":[{\"check\":\"layer_missing\",\"detail\":\"no Gerber holds layer F.Mask, but the board has items on it (expected opamp2-F_Mask.gts by sibling naming)\",\"fix\":\"export the Gerbers and drills to a new folder and check it\"},{\"check\":\"drill_geometry_differs\",\"detail\":\"no matching plated 0.3 mm hole at (113.435, 112.705) mm in the drill files. Check the drill origin, plating and tool assignment\",\"fix\":\"export the Gerbers and drills to a new folder and check it\"},{\"check\":\"job_files_differ\",\"detail\":\"opamp2-job.gbrjob: \\\"opamp2-F_Mask.gts\\\" (missing or unchecked file)\",\"fix\":\"export the Gerbers and drills to a new folder and check it\"},{\"check\":\"delivery_differs\",\"detail\":\"files that differ from a new export of the saved design: opamp2-F_Mask.gts, opamp2-PTH.drl (2 in all)\",\"fix\":\"deliver to a new folder from the saved design\"}],\"zip_check\":\"unchecked\"}\n"
+   },
+   "rows": [
+    {
+     "kind": "mcp",
+     "tool": "do",
+     "argv": null,
+     "request_bytes": 1032,
+     "reply_bytes": 2588,
+     "image_tokens": 0,
+     "error": false,
+     "seconds": 3.68
+    },
+    {
+     "kind": "shell",
+     "tool": null,
+     "argv": [
+      "$RUN/kelvin-0e13",
+      "fab",
+      "check",
+      ".",
+      "fab",
+      "--json"
+     ],
+     "request_bytes": null,
+     "reply_bytes": 390,
+     "image_tokens": 0,
+     "error": false,
+     "seconds": 0.24
+    },
+    {
+     "kind": "shell",
+     "tool": null,
+     "argv": [
+      "$RUN/kelvin-0e13",
+      "fab",
+      "check",
+      ".",
+      "fab",
+      "--json"
+     ],
+     "request_bytes": null,
+     "reply_bytes": 1423,
+     "image_tokens": 0,
+     "error": true,
+     "seconds": 0.23
+    }
+   ]
+  },
+  "sim": {
+   "evidence": {
+    "rc": {
+     "expected_fc": 1026.1440560405888,
+     "reply": "AC: 201 points from 10 to 100000 Hz\nV(out): peak 0.999953 V at 10 Hz, half power rising none, falling 1025.97 Hz, lower edge unresolved\n  Peak at sweep edge. Crossings use the measured peak only. Extend the sweep to verify the passband.",
+     "exit": 0,
+     "bytes": 237
+    },
+    "rlc": {
+     "expected_f0": 5032.921210448703,
+     "reply": "AC: 301 points from 100 to 100000 Hz\nV(out): peak 0.998598 V at 5011.87 Hz, half power rising 4649.6 Hz, falling 5447.57 Hz, width 797.969 Hz",
+     "exit": 0,
+     "bytes": 142
+    },
+    "sch_brief": {
+     "exit": 0,
+     "reply": "Small-Signal Analysis: 81 points from 10 to 100000 Hz\nV(/lowpass): peak 0.999944 V at 10 Hz, half power rising none, falling 1022.82 Hz, lower edge unresolved\n  Peak at sweep edge. Crossings use the measured peak only. Extend the sweep to verify the passband.",
+     "bytes": 260
+    },
+    "script": {
+     "error": true,
+     "reply": "{\"error\":\"needs level all\",\"target\":\"kelvin.sim.run, script.js:1:19\",\"cause\":\"this session runs at level project\\n  at line: return kelvin.sim.run({command:'.ac dec 20 10 100k', signals:['V(/lowpass)'], brief:true})\",\"hint\":\"ask the user to start the server with `kelvin mcp --level all`; a project's .kelvin/agent-level can hold it lower\",\"changed\":\"nothing\",\"reason\":\"permission\",\"operation\":\"kelvin.sim.run\",\"effects\":{\"memory\":\"unchanged\",\"disk\":\"unchanged\",\"exports\":\"none\"},\"stop\":\"only the user can grant this access; ask them\"}"
+    }
+   },
+   "rows": [
+    {
+     "kind": "shell",
+     "tool": null,
+     "argv": [
+      "$RUN/kelvin-0e13",
+      "sim",
+      "netlist",
+      "rc.cir",
+      "--signal",
+      "V(out)",
+      "--brief"
+     ],
+     "request_bytes": null,
+     "reply_bytes": 237,
+     "image_tokens": 0,
+     "error": false,
+     "seconds": 0.03
+    },
+    {
+     "kind": "shell",
+     "tool": null,
+     "argv": [
+      "$RUN/kelvin-0e13",
+      "sim",
+      "netlist",
+      "rlc.cir",
+      "--signal",
+      "V(out)",
+      "--brief"
+     ],
+     "request_bytes": null,
+     "reply_bytes": 142,
+     "image_tokens": 0,
+     "error": false,
+     "seconds": 0.03
+    },
+    {
+     "kind": "shell",
+     "tool": null,
+     "argv": [
+      "$RUN/kelvin-0e13",
+      "sch",
+      "sim",
+      "sallen_key.kicad_sch",
+      "--command",
+      ".ac dec 20 10 100k",
+      "--signal",
+      "V(/lowpass)",
+      "--brief"
+     ],
+     "request_bytes": null,
+     "reply_bytes": 260,
+     "image_tokens": 0,
+     "error": false,
+     "seconds": 0.04
+    },
+    {
+     "kind": "mcp",
+     "tool": "do",
+     "argv": null,
+     "request_bytes": 145,
+     "reply_bytes": 535,
+     "image_tokens": 0,
+     "error": true,
+     "seconds": 0.11
+    }
+   ]
+  },
+  "library": {
+   "evidence": {
+    "create_bytes": 1212,
+    "image": [
+     [
+      1536,
+      636
+     ]
+    ],
+    "image_tokens": 1303,
+    "verification": [
+     "footprint_messages: []",
+     "pads: 14",
+     "pads_without_pin: []",
+     "pins: 14",
+     "pins_without_pad: []",
+     "symbol_messages: []"
+    ],
+    "footprint_id": "\"kelvin-parts:SOIC-14_4.4x5mm_P0.65mm\"",
+    "render_by_symbol": {
+     "error": true,
+     "text": "error: bad_argument\ntarget: of\ncause: \"no footprint \\\"kelvin-parts:SN74HC14PW\\\": library \\\"kelvin-parts\\\" has no item \\\"SN74HC14PW\\\"\"\nhint: \"the symbol \\\"kelvin-parts:SN74HC14PW\\\" specifies render {vi",
+     "images": []
+    },
+    "kicad_loads": {
+     "sym_exit": 0,
+     "fp_exit": 0,
+     "svgs": [
+      "SN74HC14PW_unit1.svg",
+      "SOIC-14_4.4x5mm_P0.65mm.svg"
+     ]
+    }
+   },
+   "rows": [
+    {
+     "kind": "mcp",
+     "tool": "do",
+     "argv": null,
+     "request_bytes": 626,
+     "reply_bytes": 1212,
+     "image_tokens": 1303,
+     "error": false,
+     "seconds": 0.24
+    },
+    {
+     "kind": "mcp",
+     "tool": "render",
+     "argv": null,
+     "request_bytes": 67,
+     "reply_bytes": 265,
+     "image_tokens": 0,
+     "error": true,
+     "seconds": 0.0
+    }
+   ]
+  },
+  "setup": {
+   "evidence": {
+    "one_call": [
+     "approval: exact_setup",
+     "changed[3]: \"title: \\\"\\\" -> \\\"StickHub r2 probe\\\"\",\"revision: \\\"\\\" -> \\\"C\\\"\",\"zone fill: refilled 5 in this step (GND, +5V, GND, +5V)\"",
+     "persisted: true",
+     "setup_rules: 11"
+    ],
+    "bytes": 1298,
+    "layers_in_file": 2,
+    "revision_in_file": true,
+    "read_back": "result:\n  constraints:\n    max_error: 5000\n    min_clearance: 150000\n    min_connection: 0\n    min_copper_edge_clearance: 0\n    min_groove_width: 0\n    min_hole_clearance: 0\n    min_hole_to_hole: 250000\n    min_microvia_diameter: 200000\n    min_microvia_drill: 100000\n    min_resolved_spokes: 2\n    min_silk_clearance: 0\n    min_text_height: 400000\n    min_text_thickness: 100000\n    min_through_hole",
+    "kicad_oracle": {
+     "drc": {
+      "error": 0,
+      "warning": 0
+     },
+     "drc_rules": [],
+     "unconnected": 0,
+     "parity": 0,
+     "erc": {
+      "error": 0,
+      "warning": 0
+     },
+     "erc_rules": []
+    }
+   },
+   "rows": [
+    {
+     "kind": "mcp",
+     "tool": "do",
+     "argv": null,
+     "request_bytes": 300,
+     "reply_bytes": 1298,
+     "image_tokens": 0,
+     "error": false,
+     "seconds": 2.35
+    },
+    {
+     "kind": "mcp",
+     "tool": "do",
+     "argv": null,
+     "request_bytes": 62,
+     "reply_bytes": 646,
+     "image_tokens": 0,
+     "error": false,
+     "seconds": 0.0
+    }
+   ]
+  },
+  "route": {
+   "evidence": {
+    "ecc83": {
+     "stripped": "{\"removed\": {\"segment\": 59, \"arc\": 0, \"via\": 0}, \"track_mm\": 211.0}",
+     "calls": 1,
+     "persisted": true,
+     "before": {
+      "drc": {
+       "error": 0,
+       "warning": 2
+      },
+      "drc_rules": [
+       "silk_edge_clearance"
+      ],
+      "unconnected": 14,
+      "parity": 6,
+      "erc": {
+       "error": 0,
+       "warning": 0
+      },
+      "erc_rules": []
+     },
+     "after": {
+      "drc": {
+       "error": 0,
+       "warning": 2
+      },
+      "drc_rules": [
+       "silk_edge_clearance"
+      ],
+      "unconnected": 0,
+      "parity": 6,
+      "erc": {
+       "error": 0,
+       "warning": 0
+      },
+      "erc_rules": []
+     },
+     "holds": [],
+     "next": [],
+     "routed": [
+      [
+       "routed",
+       "14"
+      ],
+      [
+       "routed",
+       "14"
+      ],
+      [
+       "stopped",
+       "null"
+      ]
+     ],
+     "retry": [],
+     "bytes": [
+      4527
+     ],
+     "seconds": [
+      2.6296577089999573
+     ],
+     "tail": "applied: true\nblocked: false\nchanges:\n  added:\n    segment: 32\n  modified:\n    zone: 1\nms:\n  engine: 1620\n  script: 4.4\npersisted: true\nreplayed: false\nresult:\n  board_copper:\n    tracks[2]{layer,length_mm,width_mm}:\n      B.Cu,41.304965,0.8\n      F.Cu,119.422987,0.8\n    vias: 0\n  board_opens: 0\n  cancelled: false\n  connections: 14\n  dfm:\n    applied:\n    margin:\n      applied: 0\n      median_after: 3\n      median_before: 3\n      tried: 2\n      undone: 2\n    pour_asymmetry: []\n    skipped_length: 0\n    tried:\n      margin: 2\n      straighten: 2\n    undone[4]{net,pass,why}:\n      Net-(P1-PM),straighten,foreign zone fill\n      Net-(P1-PM),straighten,foreign zone fill\n      Net-(P1-PM),margin,Clearance violation\n      Net-(P1-PM),margin,Clearance violation\n    via_on_silk: []\n  elapsed_ms: 1593\n  failed: []\n  field:\n    cells_expanded: 24992\n    cells_stamped: 52907\n    forced_rebuilds: 0\n    found: 14\n    laid: 14\n    lay:\n      accepted: 14\n      accepted_first_try: 14\n      distinct_pairs:\n        accepted_first_try: 0\n        found: 0\n        no_path_searches: 0\n      distinct_singles:\n        accepted_first_try: 14\n        found: 14\n        no_path_searches: 0\n      found: 14\n      pair_accepted: 0\n      pair_found: 0\n      pairs:\n      rejected_after_all_trims: 0\n      rounds: 0\n      single_accepted: 14\n      single_first: 14\n      single_found: 14\n      tries: 14\n      trim_failures:\n    obstacles: 242\n    ripped: 0\n    rips: []\n    rule_border_tiles: 0\n    searched: 14\n    through_tight_cells: 0\n    tile_hits: 0\n    tile_misses: 590\n    tiles: 590\n    vias_planned: 0\n  floor:\n    length_nm: 160359267\n    vias: 0\n  intent:\n    analog_close: []\n    board_only: false\n    decoupling_count: 0\n    intent_rev: 0178c4ba0914\n    overridden: []\n    relaxed: []\n    roles:\n  \u2026 [2500 chars]"
+    },
+    "interf_u": {
+     "stripped": "{\"removed\": {\"segment\": 731, \"arc\": 0, \"via\": 84}, \"track_mm\": 5101.5}",
+     "calls": 1,
+     "persisted": false,
+     "before": {
+      "drc": {
+       "error": 0,
+       "warning": 0
+      },
+      "drc_rules": [],
+      "unconnected": 164,
+      "parity": 22,
+      "erc": {
+       "error": 0,
+       "warning": 1
+      },
+      "erc_rules": [
+       "footprint_link_issues"
+      ]
+     },
+     "after": {},
+     "holds": [
+      "new_error"
+     ],
+     "next": [
+      "render {violation: 1}",
+      "do {code: \\"
+     ],
+     "routed": [
+      [
+       "of",
+       "162"
+      ],
+      [
+       "routed",
+       "142"
+      ],
+      [
+       "status",
+       "partial"
+      ]
+     ],
+     "retry": [
+      "    attempts[1]:\n      - connected: 9\n        options:\n          search_order: alternate\n    connected: 9\n    kept: true\n    not_run[1]{shove}:\n      true\n    options:\n      search_order: alternate\n    tried: 29\n"
+     ],
+     "bytes": [
+      3892
+     ],
+     "seconds": [
+      128.27197612500004
+     ],
+     "tail": "job: j1\napplied: true\nautoroute:\n  board_copper:\n    tracks[2]:\n      - layer: B.Cu\n        length_mm: 1477.17865\n        width_range_mm[2]: 0.4,0.5\n      - layer: F.Cu\n        length_mm: 2118.681146\n        width_range_mm[2]: 0.4,0.5\n    vias: 43\n  board_opens: 24\n  failed[3]:\n    - at_mm[2]: 95.885,138.43\n      blocker: GND pour\n      fix: Route /PC-A1 around the GND pour or change layers. Refill and check connectivity.\n      from: BUS1.61\n      kind: plane_split\n      layer: top_copper\n      net: /PC-A1\n      to: U3.2\n      why: \"the route would cut a zone of GND off from its net; no path: the widest way to the end is 186 um too narrow for a 400 um track at (122.335, 142.480\u2026\"\n    - at_mm[2]: 100.965,138.43\n      fix: \"Leave room for thermal spokes when routing /PC-A3. Try the opposite layer, then refill and check the pour.\"\n      from: BUS1.59\n      kind: starved_thermal\n      layer: top_copper\n      net: /PC-A3\n      to: U3.5\n      why: Thermal relief connection to zone incomplete (layer bottom_copper; 1 spokes connected to isolated island)\n    - at_mm[2]: 158.115,97.79\n      blocker: GND pour\n      fix: Route /PC-A9 around the GND pour or change layers. Refill and check connectivity.\n      from: U9.N7\n      kind: plane_split\n      layer: top_copper\n      net: /PC-A9\n      to: U2.6\n      why: \"the route would cut a zone of GND off from its net; no path: the widest way to the end is 324 um too narrow for a 400 um track at (114.415, 116.290\u2026\"\n  failed_cursor: f_3\n  failed_total: 27\n  length_mm: 3595.9\n  next[1]:\n    - args:\n        cursor: f_3\n        run_id: 718d4d6f5478\n      query: board.autoroute_failed\n  not_tried_count: 0\n  of: 162\n  open_by:\n    attempted: 20\n    blocked: 0\n    untried: 0\n  retry:\n    attempts[1]:\n      - connected: 9\n        options:\n        \u2026 [2500 chars]"
+    }
+   },
+   "rows": []
+  }
+ }
+}

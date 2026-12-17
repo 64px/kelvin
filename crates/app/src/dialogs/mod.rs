@@ -19,8 +19,14 @@ use kelvin_engine::settings::maintenance::unreadable_settings;
 use kelvin_engine::settings::params::Params;
 use serde_json::{Map, Value};
 
+use rune::El;
+use rune_kit::{Menu, MenuItem};
+
 use crate::shell::State;
+use crate::shell::chrome::{self, Weight};
+use crate::shell::dialog_shell::Action;
 use crate::shell::palette::form::{self, Form};
+use crate::theme::space;
 
 pub type Values = Map<String, Value>;
 
@@ -322,6 +328,34 @@ pub(crate) fn merge(controls: &mut Value, key: &str, saved: &Values) {
         *entry = Value::Object(Map::new());
     }
     entry.as_object_mut().expect("the entry is an object").extend(saved.clone());
+}
+
+pub(crate) fn cancel_cell(tx: &mut rune::Tx, cell: &mut Option<(usize, usize)>, invalid: &mut Option<(usize, usize)>, status: &mut Option<(String, bool)>, key: fn(usize, usize) -> String) {
+    *invalid = None;
+    *status = None;
+    if let Some((row, column)) = cell.take() {
+        tx.focus_when_shown(key(row, column), true);
+    }
+}
+
+pub(crate) fn overflow_menu(s: &State, key: &'static str, actions: Vec<Action>, layer: &mut Vec<El>) -> El {
+    let k = &s.theme.kit;
+    let trigger = chrome::button(k, key, "More", Weight::Secondary).h(space::BUTTON_H).on_press(|s: &mut State| s.palette.more = !s.palette.more);
+    let menu = actions.into_iter().fold(Menu::new(key), |menu, action| {
+        let press = action.press;
+        let item = MenuItem::new(action.label)
+            .danger(action.danger)
+            .disabled(action.disabled.is_some())
+            .on_select_tx(move |s: &mut State, tx| {
+                s.palette.more = false;
+                press(s, tx);
+            });
+        menu.item(match action.disabled {
+            Some(reason) => item.description(reason),
+            None => item,
+        })
+    });
+    menu.trigger(trigger).open(s.palette.more).on_close(|s: &mut State| s.palette.more = false).build(k, layer)
 }
 
 #[cfg(test)]

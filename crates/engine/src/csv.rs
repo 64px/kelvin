@@ -27,7 +27,7 @@ fn unquote(cell: &[u8]) -> Vec<u8> {
     cell.to_vec()
 }
 
-fn parse_csv(input: &[u8], separator: u8) -> Vec<Vec<String>> {
+pub fn parse_csv(input: &[u8], separator: u8) -> Vec<Vec<String>> {
     let input = input.strip_prefix(b"\xef\xbb\xbf").unwrap_or(input);
     let mut data: Vec<Vec<String>> = Vec::new();
     let mut row: Vec<String> = Vec::new();

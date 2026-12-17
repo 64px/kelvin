@@ -43,6 +43,10 @@ impl Extent {
         hi - lo
     }
 
+    fn anchor(&self, axis: usize) -> i64 {
+        self.origin.map_or_else(|| self.mid(axis), |origin| along(origin, axis))
+    }
+
     fn mid(&self, axis: usize) -> i64 {
         let [lo, hi] = self.range(axis);
         lo + (hi - lo) / 2
@@ -120,6 +124,7 @@ pub struct Gap {
     pub to: i32,
     pub cross: i32,
     pub span: [i32; 2],
+    pub pitch: i32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -319,7 +324,7 @@ fn gaps(placed: &Extent, targets: &[Target]) -> Vec<Gap> {
                 let ([a, b], [c, d]) = (low.range(across), high.range(across));
                 let span = [a.max(c), b.min(d)];
                 let cross = (span[0] + span[1]) / 2;
-                let gap = Gap { axis, from: clamp(low.range(axis)[1]), to: clamp(high.range(axis)[0]), cross: clamp(cross), span: span.map(clamp) };
+                let gap = Gap { axis, from: clamp(low.range(axis)[1]), to: clamp(high.range(axis)[0]), cross: clamp(cross), span: span.map(clamp), pitch: clamp(if low.origin.is_some() && high.origin.is_some() { (high.anchor(axis) - low.anchor(axis)).abs() } else { (high.mid(axis) - low.mid(axis)).abs() }) };
                 if !found.iter().any(|g| g.from == gap.from && g.to == gap.to) {
                     found.push(gap);
                 }
@@ -385,6 +390,15 @@ mod tests {
         assert_eq!(guided.by.x, 9 * MM, "7 mm of room on each side");
         let widths: Vec<i32> = guided.gaps.iter().filter(|g| g.axis == 0).map(|g| g.to - g.from).collect();
         assert_eq!(widths, [7 * MM, 7 * MM]);
+    }),
+            ("a_gap_carries_the_centre_pitch_of_its_two_parts_apart_from_the_edge_clearance", || {
+        let origin = |extent: Extent, at: V2| Extent { origin: Some(at), ..extent };
+        let low = Target { extent: origin(body(0, 0, 2, 2), V2::new(MM / 2, MM)), ..part(0, 0, 2, 2) };
+        let high = Target { extent: origin(body(20, 0, 2, 2), V2::new(21 * MM, MM)), ..part(20, 0, 2, 2) };
+        let moving = origin(body(0, 0, 4, 2), V2::new(2 * MM, MM));
+        let guided = ask(moving, &[low, high], V2::new(8_800_000, 0), V2::new(8_500_000, 0));
+        let gaps: Vec<(i32, i32)> = guided.gaps.iter().filter(|g| g.axis == 0).map(|g| (g.to - g.from, g.pitch)).collect();
+        assert!(gaps.contains(&(7 * MM, 10 * MM + MM / 2)) && gaps.contains(&(7 * MM, 10 * MM)), "{gaps:?}: the pitch runs between the anchors, the gap between the edges");
     }),
             ("a_part_continues_the_rhythm_of_a_row", || {
         let targets = [part(0, 0, 2, 2), part(5, 0, 2, 2)];

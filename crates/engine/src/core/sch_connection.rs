@@ -36,7 +36,7 @@ pub(super) const CONNECTION_EXPAND: QueryDef = QueryDef {
                   and pin number; hidden pins are left out.",
     args: &[
         ArgDef::new("ids", ArgKind::Ids, "The selection: items, symbol pins, and sheet pins of one sheet.").required(),
-        ArgDef::new("page", ArgKind::Text, "The page number of the sheet, for a file that several sheets use."),
+        ArgDef::new("page", ArgKind::Text, "Page number or sheet path (/uuid/uuid) of the sheet, when several sheets use the document's file. Omitted: the first sheet path."),
     ],
     run: connection_expand,
 };

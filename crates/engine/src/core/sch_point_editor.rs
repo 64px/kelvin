@@ -23,8 +23,8 @@ use super::pcb_corner::{ARC_MODES, arc_mode, edited_handle};
 use super::queries::QueryDef;
 use super::{CommandError, Engine, sch_create, sch_draw};
 
-pub(super) const POINT: ArgDef = ArgDef::new("point", ArgKind::Integer, "The index of the edit point; give point or line.");
-pub(super) const LINE: ArgDef = ArgDef::new("line", ArgKind::Integer, "The index of the side whose centre moves; give point or line.");
+pub(super) const POINT: ArgDef = ArgDef::new("point", ArgKind::Integer, "Index, from 0, of an edit point as the matching edit_points query lists it. Give exactly one of point and line; omit this when line is given.");
+pub(super) const LINE: ArgDef = ArgDef::new("line", ArgKind::Integer, "Index, from 0, of the side whose centre moves, as the matching edit_points query lists it. Give exactly one of point and line; omit this when point is given.");
 pub(super) const TO: ArgDef = ArgDef::new("to", ArgKind::Point, "The new position [x, y] in nanometres, a multiple of 100; an arc edit also takes it as the cursor.").required();
 pub(super) const ARC_MODE: ArgDef = ArgDef::new("arc_mode", ArgKind::Text, "How an arc follows its points, as KiCad's arc edit mode.")
     .default("\"keep_center_adjust_angle_radius\"")
@@ -35,8 +35,8 @@ pub(super) const ITEM_EDIT_POINTS: QueryDef = QueryDef {
     effects: &[],
     scope: ReadScope::Schematic,
     title: "Edit points of a schematic item",
-    description: "The handles of KiCad's point editor on a graphic shape, a rule area, a text box or a hierarchical sheet of a schematic sheet: the points,                   and the sides, each with its two points and the centre that sch_item.move_point moves, in nanometres.                   A rectangle has its four corners, its centre and its corner radius, an arc its start, midpoint, end and                   centre, a circle its centre and a point on it, a Bezier curve its ends and control points, a polyline                   and a rule area their corners. An indicator side has no centre.",
-    args: &[ArgDef::new("id", ArgKind::Id, "The graphic shape, the rule area, the text box or the hierarchical sheet.").required()],
+    description: "The handles of KiCad's point editor on a graphic shape or line, image, rule area, text box, table cell or hierarchical sheet of a schematic sheet: the points,                   and the sides, each with its two points and the centre that sch_item.move_point moves, in nanometres.                   A rectangle has its four corners, its centre and its corner radius, an arc its start, midpoint, end and                   centre, a circle its centre and a point on it, a Bezier curve its ends and control points, a polyline                   and a rule area their corners. An indicator side has no centre.",
+    args: &[ArgDef::new("id", ArgKind::Id, "Uuid of a graphic shape, graphic (non-wire) line, image, rule area, hierarchical sheet, text box or table cell.").required()],
     run: item_edit_points,
 };
 
@@ -44,8 +44,8 @@ pub(super) const ITEM_MOVE_POINT: CommandDef = CommandDef {
     name: "sch_item.move_point",
     effects: &[],
     title: "Move a point of a schematic item",
-    description: "One step of a drag of the point editor on a graphic shape or a rule area of a schematic sheet: the edit                   point, or the centre of the side, goes to `to`, and the shape follows as KiCad's point editor updates                   it. A moved point of a polyline turns no arc into a corner, as the schematic has none.                   sch_item.edit_points lists the points and the sides.",
-    args: &[ArgDef::new("id", ArgKind::Id, "The graphic shape, the rule area, the text box or the hierarchical sheet.").required(), POINT, LINE, TO, ARC_MODE],
+    description: "One step of a drag of the point editor on a graphic shape or line, image, rule area, hierarchical sheet, text box or table cell of a schematic sheet: the edit                   point, or the centre of the side, goes to `to`, and the shape follows as KiCad's point editor updates                   it. A moved point of a polyline turns no arc into a corner, as the schematic has none.                   sch_item.edit_points lists the points and the sides.",
+    args: &[ArgDef::new("id", ArgKind::Id, "Uuid of a graphic shape, graphic (non-wire) line, image, rule area, hierarchical sheet, text box or table cell.").required(), POINT, LINE, TO, ARC_MODE],
     kicad_actions: &["eeschema.PointEditor.addCorner", "pcbnew.PointEditor.arcKeepCenter", "pcbnew.PointEditor.arcKeepRadius", "pcbnew.PointEditor.arcKeepEndpoint"],
     run: item_move_point,
 };

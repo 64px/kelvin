@@ -1,0 +1,33 @@
+{
+ "first_nets": [
+  "Net-(R8-Pad1)"
+ ],
+ "first": {
+  "exit": 0,
+  "routed": 1,
+  "failed": []
+ },
+ "rest": {
+  "exit": 0,
+  "routed": 85,
+  "failed": []
+ },
+ "kicad": {
+  "drc": {
+   "error": 0,
+   "warning": 0
+  },
+  "drc_rules": [],
+  "unconnected": 0,
+  "parity": 0,
+  "erc": {
+   "error": 0,
+   "warning": 0
+  },
+  "erc_rules": []
+ },
+ "detail": {
+  "rules": {},
+  "unconnected": []
+ }
+}

@@ -20,15 +20,10 @@ pub(super) const NETCLASS_ASSIGNMENT: QueryDef = QueryDef {
     effects: &[],
     scope: ReadScope::Board,
     title: "Assign Netclass (board)",
-    description: "Returns the data of KiCad's Assign Netclass dialog for the board. With ids (the selection: tracks, vias, pads, \
-                  and zones) it returns the net names of the selection without the nets that have an automatic name and the \
-                  pattern that the dialog proposes for them; it refuses a selection with no labeled net. It always returns \
-                  the netclasses that the project offers (Default first), the nets that a netclass may be assigned to \
-                  (candidates), and those that match the pattern (the given pattern, else the proposed one). The command \
-                  netclass.assign makes the assignment.",
+    description: "Returns what you need to assign a netclass on the board. With ids (tracks, vias, pads and zones) it gives their net names, without automatically named nets, and a proposed pattern; it refuses ids with no labeled net. It always gives the netclasses of the project (Default first), the nets that may be assigned one (candidates) and those matching the pattern. netclass.assign makes the assignment.",
     args: &[
-        ArgDef::new("ids", ArgKind::Ids, "The selection."),
-        ArgDef::new("pattern", ArgKind::Text, "The pattern to match against the nets; the proposed pattern when absent."),
+        ArgDef::new("ids", ArgKind::Ids, "Ids of tracks, vias, pads and zones to take net names from. Omit (or empty) for no selection: the result then lists netclasses and candidates, and matches only a given pattern."),
+        ArgDef::new("pattern", ArgKind::Text, "A net name pattern, such as \"USB*\", matched from the start of the names. Omit to use the pattern proposed from ids."),
     ],
     run: netclass_assignment,
 };

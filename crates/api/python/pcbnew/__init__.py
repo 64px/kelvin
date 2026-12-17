@@ -43,6 +43,7 @@ from ._board import *
 from ._export_functions import *
 from ._pcb_io import *
 from .plugins import *
+from ._geometry import _swig_KiROUND as KiROUND
 
 _PLUGIN_GLOBALS = ("NOT_LOADED_WIZARDS", "PLUGIN_DIRECTORIES_SEARCH", "FULL_BACK_TRACE")
 

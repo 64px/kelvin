@@ -12,8 +12,7 @@ use crate::theme::{Colors, motion, radius, size, space, step, text as ty};
 const ITEM_Y: f32 = (BAR_H - space::ROW_H) / 2.0;
 const GAP: f32 = 8.0;
 pub(super) const NARROW: f32 = 1100.0;
-const TITLE_MIN: f32 = 96.0;
-const TITLE_UNMEASURED: f32 = 160.0;
+const TITLE_MIN: f32 = 84.0;
 const RIGHT_UNMEASURED: f32 = 400.0;
 const TOGGLE_BESIDE_TITLE: f32 = space::ROW_H + 8.0;
 const OPEN_TOGGLE_INSET: f32 = 36.0;
@@ -150,13 +149,23 @@ fn mark(severity: Severity, count: usize, c: &Colors) -> El {
 fn checks_button(s: &State, window_w: f32) -> El {
     let c = &s.theme.c;
     let live = matches!(s.ui.view, View::Board | View::Schematic) && matches!(s.opening, Opening::Ready);
-    let counted = (live && s.checks.ran()).then(|| {
-        let badges = s.checks.badges().unwrap_or([(0, false); 3]);
-        (badges[0].0, badges[1].0)
-    });
+    let status = if s.checks.running.is_some() {
+        Some("Running")
+    } else if s.checks.problem.as_ref().is_some_and(|p| p.checker == s.checks.shown) {
+        Some("Incomplete")
+    } else if matches!(s.checks.finished(), Some((_, true))) {
+        Some("Cancelled")
+    } else if s.checks_out_of_date() {
+        Some("Out of date")
+    } else if !s.checks.ran() {
+        Some("Not checked yet")
+    } else {
+        None
+    };
+    let counted = s.checks.badges().filter(|_| live && status.is_none()).map(|badges| (badges[0].0, badges[1].0));
     let label = match counted {
         Some((errors, warnings)) => format!("Checks, {errors} errors, {warnings} warnings"),
-        None => "Checks, not checked yet".to_owned(),
+        None => format!("Checks, {}", status.unwrap_or("Unavailable")),
     };
     let button = row()
         .key("checks")
@@ -166,19 +175,18 @@ fn checks_button(s: &State, window_w: f32) -> El {
         .gap(GAP)
         .items_center()
         .radius(radius::CHIP)
-        .fill(if live && super::dock::stored_open(s, super::dock::Side::Bottom) && super::dock::bottom_tab(s) == super::dock::BottomTab::Checks { c.active } else { Color::TRANSPARENT })
+        .fill(if live && super::dock::checks_open(s) { c.active } else { Color::TRANSPARENT })
         .role("button")
         .label(label)
         .child(icon(&icons::CHECKS, 16.0).color(c.ink_muted))
         .children((counted.is_none() || window_w >= 720.0).then(|| text("Checks").font(ty::BODY_MEDIUM).color(c.ink)))
-        .children(counted.map(|(errors, warnings)| row().gap(GAP).items_center().child(mark(Severity::Error, errors, c)).child(mark(Severity::Warning, warnings, c))));
+        .children(counted.filter(|(errors, warnings)| errors + warnings > 0).map(|(errors, warnings)| row().gap(GAP).items_center().children((errors > 0).then(|| mark(Severity::Error, errors, c))).children((warnings > 0).then(|| mark(Severity::Warning, warnings, c)))));
     if !live {
         return disabled_with(button, Some("Checks run on the board and the schematic"));
     }
     let button = button
         .hover(c.hover)
         .press(c.pressed)
-        .press_scale(motion::PRESS_SCALE)
         .cursor(Cursor::Pointer)
         .motion(motion::FAST)
         .on_press_tx(|s: &mut State, tx| {
@@ -187,18 +195,12 @@ fn checks_button(s: &State, window_w: f32) -> El {
             }
             super::dock::run_by_key(s, tx.by_keys(), Action::ToggleChecks);
         });
-    match counted {
-        Some(_) => {
-            let name = s.action_name(Action::ToggleChecks);
-            let name = if s.checks.shown == checks::Checker::Design && s.engine.as_ref().is_some_and(|engine| s.checks.stale(engine.revision())) {
-                format!("{name} \u{00b7} Out of date")
-            } else {
-                name
-            };
-            button.help(name).help_keys(s.keymap.caps(Action::ToggleChecks))
-        }
-        None => button.help("Not checked yet"),
+    let mut help = s.action_name(Action::ToggleChecks);
+    if let Some(status) = status {
+        help.push_str(" · ");
+        help.push_str(status);
     }
+    button.help(help).help_keys(s.keymap.caps(Action::ToggleChecks))
 }
 
 pub(super) fn toggle_split_menu(s: &mut State) {
@@ -247,7 +249,6 @@ fn split_control(s: &State, frame: &Frame) -> Option<El> {
         .radius(radius::BUTTON)
         .hover(c.hover)
         .press(c.pressed)
-        .press_scale(motion::PRESS_SCALE)
         .cursor(Cursor::Pointer)
         .motion(motion::FAST)
         .role("button")
@@ -256,20 +257,11 @@ fn split_control(s: &State, frame: &Frame) -> Option<El> {
         .on_press(|s: &mut State| toggle_split_menu(s))
         .on_secondary_press(|s: &mut State, _, _| toggle_split_menu(s))
         .child(icon(&icons::CHEVRON_DOWN, 12.0).color(c.ink_muted));
-    Some(
-        row()
-            .key(SPLIT_ANCHOR)
-            .h(space::ROW_H)
-            .gap(space::STRIP_GAP)
-            .items_center()
-            .child(main)
-            .child(chevron),
-    )
+    Some(row().key(SPLIT_ANCHOR).h(space::ROW_H).gap(space::STRIP_GAP).items_center().child(main).children(active.then_some(chevron)))
 }
 
 fn right_cluster(s: &State, window_w: f32, editing: bool, frame: &Frame) -> El {
-    let presence = s.doc.agent.session.as_ref().filter(|_| editing && window_w >= NARROW).map(|session| agent::presence(s, session));
-    let no_panel = hidden_reason(s, super::dock::Side::Right, frame.inspector, "This view has no inspector");
+    let presence = s.doc.agent.session.as_ref().filter(|_| editing && !super::agentbar::occupies_palette(s) && window_w >= NARROW).map(|session| agent::presence(s, session));
     stop(row().key("bar-right"), 3)
         .pin(None, Some(ITEM_Y), Some(space::EDGE), None)
         .h(space::ROW_H)
@@ -279,7 +271,6 @@ fn right_cluster(s: &State, window_w: f32, editing: bool, frame: &Frame) -> El {
         .children(split_control(s, frame))
         .child(hud::search_trigger(s).mr(4.0))
         .children(editing.then(|| checks_button(s, window_w)))
-        .children(editing.then(|| dock_toggle(s, "bar-inspector", &icons::INSPECTOR, "Inspector", super::dock::Side::Right, Action::ToggleInspector, no_panel)))
 }
 
 pub fn view(s: &State, cx: &Cx<State>, frame: &Frame) -> El {
@@ -292,11 +283,12 @@ pub fn view(s: &State, cx: &Cx<State>, frame: &Frame) -> El {
     let title_x = if editing { (frame.sidebar + 12.0).max(toggle_x + TOGGLE_BESIDE_TITLE) } else if frame.sidebar > 0.0 { frame.sidebar + 12.0 } else { bare_title_x(cx, !home) };
     let right_w = cx.layout_size("bar-right").map_or(RIGHT_UNMEASURED, |[w, _]| w);
     let switch_end = window_w - space::EDGE - right_w - GAP;
-    let switch_w = if switch_end - title_x - TITLE_MIN - GAP < hud::SWITCH_W { hud::ICON_SWITCH_W } else { hud::SWITCH_W };
-    let switch_max = (switch_end - switch_w).max(title_x + TITLE_MIN + GAP);
-    let room = if home { switch_end - title_x } else { (switch_max - GAP - title_x).max(TITLE_MIN) };
-    let title_w = cx.layout_size(project_menu::ANCHOR).map_or(TITLE_UNMEASURED, |[w, _]| w);
-    let switch_x = ((window_w - switch_w) / 2.0).max(title_x + title_w + GAP).min(switch_max);
+    let switch_start = title_x + TITLE_MIN + GAP;
+    let centred_room = 2.0 * (window_w / 2.0 - switch_start).min(switch_end - window_w / 2.0);
+    let full = hud::switch_w(s);
+    let switch_w = if centred_room >= full { full } else { hud::collapsed_w() };
+    let switch_x = ((window_w - switch_w) / 2.0).clamp(switch_start, (switch_end - switch_w).max(switch_start));
+    let room = if home { switch_end - title_x } else { switch_x - GAP - title_x };
     let title = if home { home_button(c) } else { title_button(s, room) };
     let menu = (!cfg!(target_os = "macos") && !home).then(|| {
         let open = s.palette.menu.as_ref().is_some_and(|menu| menu.anchor == Some(super::palette::menubar::BUTTON));

@@ -48,7 +48,7 @@ rune = { path = "vendor/rune" }
 rune-kit = { path = "vendor/rune-kit" }
 
 [profile.dev]
-debug = false
+debug = "line-tables-only"
 incremental = true
 
 [profile.dev.package."*"]

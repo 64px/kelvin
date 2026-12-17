@@ -9,7 +9,7 @@ use crate::pcb::polyline::LineChain;
 use crate::pcb::zone::{TeardropType, Zone};
 
 use super::super::names::pad_label;
-use super::{Evidence, Pass, Raw, Severity, TOMBSTONE_PAD_MM, count, listed};
+use super::{Cause, Evidence, Pass, Raw, TOMBSTONE_PAD_MM, count, listed};
 
 fn inside(chain: &LineChain, p: V2) -> bool {
     let points = &chain.points;
@@ -103,11 +103,11 @@ pub(super) fn thermal(board: &Board) -> Pass {
                     refs.push(part);
                 }
             }
-            found.push(Raw::new(Severity::Warning, at, refs, vec![net.clone()], listed(&joins.leads, 4), detail, format!("set the {net} pour to thermal relief where it joins those leads")).sized(joins.leads.len() as f64).with_evidence(Evidence { measured: joins.leads.len() as f64, limit: 0.0, unit: "leads" }));
+            found.push(Raw::new(Cause::SolidLead, at, refs, vec![net.clone()], listed(&joins.leads, 4), detail, format!("set the {net} pour to thermal relief where it joins those leads")).sized(joins.leads.len() as f64).with_evidence(Evidence { measured: joins.leads.len() as f64, limit: 0.0, unit: "leads" }));
         }
         if !joins.one_sided.is_empty() {
             let detail = format!("the {net} pour joins one pad of {} solidly and not the other; those pads heat unevenly and the parts can tombstone", count(joins.one_sided.len(), "two-pad SMD part"));
-            found.push(Raw::new(Severity::Advisory, at, joins.one_sided.clone(), vec![net.clone()], listed(&joins.one_sided, 4), detail, format!("join both pads of each part through the {net} pour with the same relief")).sized(joins.one_sided.len() as f64).with_evidence(Evidence { measured: joins.one_sided.len() as f64, limit: 0.0, unit: "parts" }));
+            found.push(Raw::new(Cause::OneSidedPour, at, joins.one_sided.clone(), vec![net.clone()], listed(&joins.one_sided, 4), detail, format!("join both pads of each part through the {net} pour with the same relief")).sized(joins.one_sided.len() as f64).with_evidence(Evidence { measured: joins.one_sided.len() as f64, limit: 0.0, unit: "parts" }));
         }
     }
     Pass { looked_at, not_judged: 0, found }

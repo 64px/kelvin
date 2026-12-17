@@ -113,7 +113,7 @@ fn hand_tab_to(from: &mut State, to: &mut State) {
     to.palette.menu = None;
     if to.split.on || from.split.on {
         super::dock::reflect(to);
-        split::settle(to, false);
+        split::settle(to);
     }
     hand_agents_back(from, to);
 }
@@ -430,7 +430,7 @@ pub fn left(s: &mut State) {
 pub fn poll(s: &mut State, now: f64) -> bool {
     measure(s);
     bom::refresh(s);
-    let mut changed = split::follow(s) | split::build_model(s) | split::poll(s, now) | sync::poll(s, now) | shared::spread(s);
+    let mut changed = split::follow(s) | split::build_model(s) | sync::poll(s, now) | shared::spread(s);
     changed |= poll_disk(s, now);
     shared::announce(s);
     shared::ask_when_due(s);
@@ -470,6 +470,7 @@ pub fn run(s: &mut State, action: Action) {
         Action::SplitViewModel => split::toggle_model(s),
         Action::SplitSchematic3d => split::toggle_schematic_model(s),
         Action::SwapSplitSides => split::swap(s),
+        Action::ToggleSplitLink => split::toggle_link(s),
         Action::SplitWithSchematic => split::split_with(s, View::Schematic),
         Action::SplitWithBoard => split::split_with(s, View::Board),
         Action::SplitWith3d => split::split_with(s, View::Board3d),

@@ -1,9 +1,11 @@
+import gc
 import os
 import re
 import shutil
 import tempfile
 import time
 import uuid
+import weakref
 
 from kipy.errors import ApiError
 from kipy.proto.board import board_commands_pb2 as board_commands
@@ -11,6 +13,7 @@ from kipy.proto.common.commands import editor_commands_pb2 as editor_commands
 from kipy.proto.common.types import KiCadObjectType as KOT
 
 from . import _constants as C
+from . import _files
 from . import _items as items
 from . import _layer_ids as layer_ids
 from . import _session as _session_module
@@ -27,6 +30,7 @@ from ._netclass import NET_SETTINGS, NETCLASS
 from ._maps import NETCODES_MAP, NETNAMES_MAP
 from ._plot import PCB_PLOT_PARAMS
 from ._session import Session
+from ._shape_engine import _EMPTY_BOARD
 
 __all__ = [
     "BOARD",
@@ -38,6 +42,7 @@ __all__ = [
     "NETINFO_LIST",
     "LoadBoard",
     "SaveBoard",
+    "KelvinCheckedSave",
     "GetBoard",
     "NewBoard",
     "CreateEmptyBoard",
@@ -506,11 +511,16 @@ class BOARD(BOARD_MORE, BOARD_EXTRA, BOARD_READS, BOARD_LAYER_WRITES, BOARD_ITEM
     def GetFileName(self):
         if self._session is None:
             return ""
-        return self._session.filename
+        shown = getattr(self._session, "shown_filename", None)
+        return self._session.filename if shown is None else shown
 
     def SetFileName(self, name):
-        if self._session is not None:
+        if self._session is None:
+            return
+        if getattr(self._session, "shown_filename", None) is None:
             self._session.filename = name
+        else:
+            self._session.shown_filename = name
 
     def GetTitleBlock(self):
         if self._title_block is None:
@@ -784,7 +794,12 @@ class BOARD(BOARD_MORE, BOARD_EXTRA, BOARD_READS, BOARD_LAYER_WRITES, BOARD_ITEM
         if hasattr(item._proto, "id") and not item._proto.id.value:
             item._proto.id.value = str(uuid.uuid4())
         self._pool_for(item).append(item)
-        self._added.append(item)
+        kept = [member for member in self._removed if member is not item]
+        if len(kept) < len(self._removed):
+            self._removed = kept
+            self._changed[id(item)] = item
+        else:
+            self._added.append(item)
 
     def Remove(self, item, *_mode):
         pool = self._pool_for(item)
@@ -925,22 +940,53 @@ class BOARD(BOARD_MORE, BOARD_EXTRA, BOARD_READS, BOARD_LAYER_WRITES, BOARD_ITEM
         if not (created or removed or changed or title_block):
             return
         self._added, self._removed, self._changed, self._title_block_dirty = [], [], {}, False
+        try:
+            if created or changed or removed:
+                self._commit_edits(created, changed, removed)
+        except BaseException:
+            self._added[:0] = created
+            self._removed[:0] = removed
+            self._changed = {**{id(item): item for item in changed}, **self._changed}
+            self._title_block_dirty = title_block is not None
+            raise
+        try:
+            if title_block is not None:
+                session.set_title_block(title_block)
+                self._edited = True
+        except BaseException:
+            self._title_block_dirty = True
+            raise
+        finally:
+            self._refresh()
+
+    def _commit_edits(self, created, changed, removed):
+        session = self._session
+        response = None
+        with session.commit():
+            created_ids = {id(item) for item in created}
+            for item in changed + created:
+                for owner in [item, *item._graphics] if isinstance(item, items.FOOTPRINT) else [item]:
+                    settings = owner._take_settings(id(item) in created_ids) if hasattr(owner, "_take_settings") else None
+                    if settings:
+                        session.set_item_settings(owner._proto.id.value, **settings)
+            if changed:
+                for item in changed:
+                    if isinstance(item, items.FOOTPRINT):
+                        item._sync_user_fields()
+                session.update_items([_wire(item) for item in changed])
+            if created:
+                response = session.create_items([_wire(item) for item in created])
+            if removed:
+                from kipy.proto.common.types import base_types_pb2
+
+                ids = []
+                for item in removed:
+                    kiid = base_types_pb2.KIID()
+                    kiid.value = item.m_Uuid.AsString()
+                    ids.append(kiid)
+                session.delete_items(ids)
         self._edited = True
-        if title_block is not None:
-            session.set_title_block(title_block)
-        created_ids = {id(item) for item in created}
-        for item in changed + created:
-            for owner in [item, *item._graphics] if isinstance(item, items.FOOTPRINT) else [item]:
-                settings = owner._take_settings(id(item) in created_ids) if hasattr(owner, "_take_settings") else None
-                if settings:
-                    session.set_item_settings(owner._proto.id.value, **settings)
-        if changed:
-            for item in changed:
-                if isinstance(item, items.FOOTPRINT):
-                    item._sync_user_fields()
-            session.update_items([_wire(item) for item in changed])
-        if created:
-            response = session.create_items([_wire(item) for item in created])
+        if response is not None:
             for item, result in zip(created, response.created_items):
                 message = Session.unpack(result.item)
                 if message is not None and message.id.value:
@@ -948,16 +994,6 @@ class BOARD(BOARD_MORE, BOARD_EXTRA, BOARD_READS, BOARD_LAYER_WRITES, BOARD_ITEM
                         item._proto.id.value = message.id.value
                     else:
                         item._proto.CopyFrom(message)
-        if removed:
-            from kipy.proto.common.types import base_types_pb2
-
-            ids = []
-            for item in removed:
-                kiid = base_types_pb2.KIID()
-                kiid.value = item.m_Uuid.AsString()
-                ids.append(kiid)
-            session.delete_items(ids)
-        self._refresh()
 
     def _sync_pool(self, name, kinds, mapper=None):
         if name not in self._cache:
@@ -1058,30 +1094,113 @@ class NETINFO_LIST:
         return self._board.FindNet(key)
 
 
-def LoadBoard(filename, *_format):
-    filename = os.path.abspath(filename)
-    session = Session.serve(filename)
+def _serve_board(path):
+    gc.collect()
+    session = Session.serve(path)
     board = BOARD(session)
-    session.filename = filename
+    weakref.finalize(board, session.close)
+    session.filename = path
+    return board
+
+
+def LoadBoard(filename, *_format):
+    """Load once, edit, save once: board = pcbnew.LoadBoard(path); [f.GetReference() for f in board.GetFootprints()]; pcbnew.SaveBoard(path, board)"""
+    board = _serve_board(os.path.abspath(filename))
     board._visible_items()
     _current["board"] = board
     return board
 
 
 def GetBoard():
+    """The board of the running editor, or the last LoadBoard result. Without an editor: board = pcbnew.LoadBoard(path)"""
     if _current["board"] is None:
-        _current["board"] = BOARD(Session.attach())
+        try:
+            session = Session.attach()
+        except Exception as error:
+            if not os.environ.get("KICAD_API_SOCKET"):
+                error.kelvin_hint = "no editor runs and KICAD_API_SOCKET is not set: use pcbnew.LoadBoard(path) for a board file; in a `kelvin plugin run` script, `kelvin` reads and changes the board of the run"
+                if hasattr(error, "add_note"):
+                    error.add_note(error.kelvin_hint)
+            raise
+        _current["board"] = BOARD(session)
     return _current["board"]
 
 
+def _new_board(filename):
+    folder = tempfile.mkdtemp(prefix="pcbnew-new-")
+    _session_module._folders.append(folder)
+    stem = os.path.splitext(filename)[0]
+    name = os.path.basename(stem) or "board"
+    path = os.path.join(folder, name + ".kicad_pcb")
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(_EMPTY_BOARD)
+    for extension in ("kicad_pro", "kicad_prl", "kicad_dru"):
+        if filename and os.path.isfile(f"{stem}.{extension}"):
+            shutil.copyfile(f"{stem}.{extension}", os.path.join(folder, f"{name}.{extension}"))
+    board = _serve_board(path)
+    with tempfile.TemporaryDirectory(dir=folder) as side:
+        complete = os.path.join(side, name + ".kicad_pcb")
+        board._session.save_as(complete)
+        os.replace(complete, path)
+    board._session.shown_filename = filename
+    board._edited = True
+    board._visible_items()
+    return board
+
+
 def NewBoard(filename):
-    raise NotImplementedError("NewBoard")
+    """board = pcbnew.NewBoard(path); board.Add(item); pcbnew.SaveBoard(path, board)"""
+    return _new_board(os.path.abspath(str(filename)))
 
 
-CreateEmptyBoard = NewBoard
+def CreateEmptyBoard():
+    return _new_board("")
+
+
+def KelvinCheckedSave(board, *, expected_rules=None, refill=False):
+    """Save the open design after checks. Inspect ApiError.gate for holds. pcbnew.KelvinCheckedSave(board, refill=True) updates stale pours in memory before checking."""
+    import json
+
+    from google.protobuf.empty_pb2 import Empty
+
+    from ._kelvin import KelvinCheckedSave as Request
+
+    session = board._session
+    if session is None or session.shown_filename is not None:
+        raise ValueError("KelvinCheckedSave needs a board opened by LoadBoard or GetBoard")
+    target = os.path.abspath(os.path.join(session.document.project.path, session.document.board_filename))
+    if os.path.normcase(target) != os.path.normcase(os.path.abspath(session.filename)) or not os.path.isfile(target):
+        raise ValueError("KelvinCheckedSave only writes the original open board. The file was renamed or is missing.")
+    if not isinstance(refill, bool):
+        raise TypeError("refill must be True or False")
+    request = Request(document=session.document, refill=refill)
+    if expected_rules is not None:
+        if not isinstance(expected_rules, list) or not expected_rules:
+            raise ValueError("expected_rules needs the complete list of reviewed {path, before, after} changes")
+        request.expected_rules = json.dumps(expected_rules, allow_nan=False)
+    stem = os.path.splitext(target)[0]
+    with _files.tracking(target, *(f"{stem}.{ext}" for ext in ("kicad_pro", "kicad_prl", "kicad_dru", "kicad_sch"))):
+        board._flush()
+        if "_properties" in vars(board):
+            session.command("board.set_properties", properties=dict(board.GetProperties().asdict()))
+        if "_variants" in vars(board):
+            variants, current = board._variant_list()
+            session.command("board.set_variants", variants=variants, current=current)
+        try:
+            session.send(request, Empty)
+        except ApiError as error:
+            _, _, detail = str(error).partition("nothing was written: ")
+            if detail.startswith("{"):
+                try:
+                    error.gate = json.loads(detail)
+                except json.JSONDecodeError:
+                    error.gate = None
+            raise
+    return True
 
 
 def SaveBoard(filename, board, *_arguments):
+    """Writes the pending edits and the board file: pcbnew.SaveBoard(board.GetFileName(), board)"""
     board._flush()
     if board._session is None:
         raise NotImplementedError("SaveBoard of a board that is not loaded from a file")
@@ -1090,7 +1209,10 @@ def SaveBoard(filename, board, *_arguments):
     if "_variants" in board.__dict__:
         variants, current = board._variant_list()
         board._session.command("board.set_variants", variants=variants, current=current)
-    board._session.save_as(os.path.abspath(filename))
+    target = os.path.abspath(filename)
+    stem = os.path.splitext(target)[0]
+    with _files.tracking(target, *(f"{stem}.{extension}" for extension in ("kicad_pro", "kicad_prl", "kicad_dru"))):
+        board._session.save_as(target)
     if not (_arguments and _arguments[-1] is True):
         _save_project_files(board, os.path.splitext(os.path.abspath(filename))[0])
         board._rename_project(filename)
@@ -1102,8 +1224,7 @@ def _save_project_files(board, stem):
     files = board._session.query("board.project_files", stem=os.path.basename(stem), visible_layers=layers, visible_layers_forced=forced, visible_items=board._changed_visible_items(), design_overrides=legacy_project_overrides(board))
     if files is not None:
         for extension, key in (("kicad_pro", "project"), ("kicad_prl", "local_settings")):
-            with open(f"{stem}.{extension}", "w", encoding="utf-8", newline="") as handle:
-                handle.write(files[key])
+            _files.write(f"{stem}.{extension}", files[key], newline="")
 
 
 def Refresh():

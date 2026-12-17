@@ -1,24 +1,49 @@
 // Port of KiCad 10.0.8 common/api/api_server.cpp (KICAD_API_SERVER: Start, Running, SocketPath) and
 // common/dialogs/panel_plugin_settings.cpp (updateApiStatusText).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::Arc;
+use std::task::Poll;
 use std::time::Duration;
 
 use kelvin_api::nng::{Callback, ConnectionClosed, RequestServer, StopHandle, default_socket_path};
-use kelvin_api::server::{ApiServer, bad_request, busy_response, failure_bytes};
-use kelvin_engine::core::{AppRequest, Engine};
+use kelvin_api::pcb::{Appearance, EditorView};
+use kelvin_api::server::{ApiServer, Discards, bad_request, busy_response, failure_bytes};
+use kelvin_engine::core::{AppRequest, Call, DocId, Engine};
 use kelvin_engine::kiid::Kiid;
+use kelvin_engine::pcb::layer::PcbLayerId;
+use kelvin_render::pcb::HighContrastMode;
 
 use rune::Waker;
 
 use super::api_actions::knows_action;
 use super::keymap::Action;
-use super::{State, View};
+use super::layers_panel::appearance::mode_index;
+use super::model::LayerId;
+use super::ratsnest::{Mode, NetColorMode};
+use super::{BoardChange, State, View, tools};
+use crate::autosave::RecoveryCopy;
 use crate::shell::feedback::Kind;
+
+pub(crate) enum Discarded {
+    Design(Box<Engine>),
+    TextVariables(BTreeMap<String, String>),
+}
+
+const DISCARDED_KEPT: usize = 4;
+const RESTORE: (&str, Action) = ("Restore", Action::RestoreDiscarded);
+const NO_RECOVERY_COPY: &str = "Kelvin could not store a recovery copy, so it changed nothing";
+
+fn worth_keeping(engine: &Engine) -> bool {
+    super::plot::unsaved(engine) || engine.undo_depth() > 0
+}
+
+fn marker_ids(engine: &Engine) -> HashSet<Kiid> {
+    engine.design().board.as_ref().map(|(_, board)| board.markers.iter().map(|marker| marker.uuid).collect()).unwrap_or_default()
+}
 
 struct Request {
     connection: u64,
@@ -54,6 +79,8 @@ pub struct ApiHost {
     token: String,
     servers: HashMap<PathBuf, ApiServer>,
     connections: HashMap<u64, PathBuf>,
+    waiting: VecDeque<HostMessage>,
+    copy: RecoveryCopy,
 }
 
 const SOCKET_TAKEN: &str = "Another Kelvin or KiCad holds its socket. Quit it, then switch the server off and on in Preferences.";
@@ -108,7 +135,7 @@ impl ApiHost {
             let _ = closed_send.send(HostMessage::Closed(connection));
         });
         std::thread::Builder::new().name("kelvin-api".into()).spawn(move || drop(listener.run(callback, closed)))?;
-        Ok(ApiHost { requests, enabled, stop, socket, token, servers: HashMap::new(), connections: HashMap::new() })
+        Ok(ApiHost { requests, enabled, stop, socket, token, servers: HashMap::new(), connections: HashMap::new(), waiting: VecDeque::new(), copy: RecoveryCopy::default() })
     }
 
     pub fn running(&self) -> bool {
@@ -211,11 +238,232 @@ impl State {
         self.set_selection(ids);
     }
 
+    fn editor_view(&self) -> Option<EditorView> {
+        self.engine.as_ref()?.design().board.as_ref()?;
+        let a = &self.appearance;
+        Some(EditorView {
+            visible: super::pcb::visible_layers(&self.doc.layers),
+            active: PcbLayerId(i32::from(self.doc.active_layer.0)),
+            appearance: Appearance {
+                contrast: mode_index(a.high_contrast),
+                net_color: a.net_color_mode.index(),
+                flipped: a.flipped,
+                ratsnest: i64::from(a.ratsnest_mode == Mode::Visible),
+            },
+        })
+    }
+
+    fn take_view_of_api(&mut self, before: Option<EditorView>, after: Option<EditorView>) {
+        let (Some(before), Some(after)) = (before, after) else { return };
+        let (was, now) = (before.appearance, after.appearance);
+        if now.flipped != was.flipped {
+            self.flip_board();
+        }
+        if now != was {
+            self.appearance.high_contrast = match now.contrast {
+                1 => HighContrastMode::Dimmed,
+                2 => HighContrastMode::Hidden,
+                _ => HighContrastMode::Normal,
+            };
+            self.appearance.net_color_mode = NetColorMode::from_index(now.net_color);
+            self.appearance.ratsnest_mode = if now.ratsnest == 1 { Mode::Visible } else { Mode::All };
+            self.show_appearance();
+            if now.net_color != was.net_color && !self.rebuilding_board() {
+                self.refresh_net_colors();
+            }
+        }
+        if after.visible != before.visible {
+            for row in &mut self.doc.layers {
+                row.visible = after.visible.contains(PcbLayerId(i32::from(row.id.0)));
+            }
+        }
+        if after.active != before.active
+            && let Some(row) = self.doc.layers.iter().find(|row| i32::from(row.id.0) == after.active.0)
+        {
+            let id: LayerId = row.id;
+            self.doc.active_layer = id;
+            self.layer_changed();
+        } else if after.visible != before.visible {
+            self.show_layers();
+        }
+    }
+
+    fn project_variables(&self) -> Option<BTreeMap<String, String>> {
+        self.engine.as_ref()?.project.as_ref().map(|project| project.text_variables())
+    }
+
+    fn copy_when_settled(&mut self, copy: &mut RecoveryCopy, project_file: bool) -> Poll<bool> {
+        if self.away.is_some() || self.saving.is_some() {
+            return Poll::Pending;
+        }
+        self.recovery_copy(copy, project_file)
+    }
+
+    fn keep_before_discard(&mut self, discards: Discards, copy: &mut RecoveryCopy) -> Poll<Result<Option<BTreeMap<String, String>>, ()>> {
+        if self.away.is_some() {
+            return Poll::Pending;
+        }
+        let old = match discards {
+            Discards::Document => None,
+            Discards::TextVariables => match self.project_variables().filter(|old| !old.is_empty()) {
+                Some(old) => Some(old),
+                None => return Poll::Ready(Ok(None)),
+            },
+        };
+        self.copy_when_settled(copy, old.is_some()).map(|kept| {
+            if !kept {
+                return Err(());
+            }
+            if discards == Discards::Document && tools::any_active(self) {
+                tools::cancel(self);
+            }
+            Ok(old)
+        })
+    }
+
+    fn hold_discarded(&mut self, discarded: Discarded) {
+        if self.api_discarded.len() == DISCARDED_KEPT {
+            self.api_discarded.remove(0);
+        }
+        self.api_discarded.push(discarded);
+    }
+
+    fn engine_swapped(&mut self) {
+        self.agents_forget_project();
+        self.finish_board_rebuild();
+        self.forget_work_beside_the_frame();
+        self.autosave.engine_replaced();
+        self.connecting = None;
+        self.engine_nonce = std::hash::BuildHasher::hash_one(&std::collections::hash_map::RandomState::new(), std::time::SystemTime::now());
+        self.refresh(BoardChange::Whole);
+    }
+
+    fn after_api_revert(&mut self, previous: Engine) {
+        if let Some(engine) = self.engine.as_mut() {
+            engine.host_app(knows_action);
+            engine.set_footprint_editor_defaults(&self.ui.footprint_editor);
+            engine.set_global_field_templates(&self.ui.eeschema.drawing_field_names);
+            engine.set_ratsnest_later(true);
+        }
+        self.engine_swapped();
+        if worth_keeping(&previous) {
+            self.hold_discarded(Discarded::Design(Box::new(previous)));
+            self.say_kept("A plugin reverted the project", "Your design and its undo history were kept.", RESTORE);
+        }
+    }
+
+    fn after_api_variables(&mut self, old: BTreeMap<String, String>) {
+        let lost = self.project_variables().is_some_and(|now| old.iter().any(|(name, value)| now.get(name) != Some(value)));
+        if lost {
+            self.hold_discarded(Discarded::TextVariables(old));
+            self.say_kept("A plugin replaced the text variables", "The previous variables were kept.", RESTORE);
+        }
+    }
+
+    pub(super) fn restore_discarded(&mut self) {
+        if self.autosave.restoring.is_some() {
+            return;
+        }
+        if self.api_discarded.is_empty() {
+            self.say(Kind::Info, "Nothing to restore", "No plugin has discarded work in this project.");
+            return;
+        }
+        if self.engine.as_ref().is_none_or(Engine::drafting) {
+            self.say_kept("Not restored", "A job is using the design. Restore when it ends.", RESTORE);
+            return;
+        }
+        match self.api_discarded.pop() {
+            Some(Discarded::TextVariables(variables)) => self.restore_text_variables(variables),
+            Some(design) => {
+                self.api_discarded.push(design);
+                self.autosave.restoring = Some(RecoveryCopy::default());
+                self.continue_restore();
+            }
+            None => {}
+        }
+    }
+
+    fn continue_restore(&mut self) -> bool {
+        let Some(mut copy) = self.autosave.restoring.take() else { return false };
+        if self.engine.as_ref().is_some_and(Engine::drafting) {
+            self.say_kept("Not restored", "A job is using the design. Restore when it ends.", RESTORE);
+            return true;
+        }
+        match self.copy_when_settled(&mut copy, false) {
+            Poll::Pending => {
+                self.autosave.restoring = Some(copy);
+                false
+            }
+            Poll::Ready(false) => {
+                self.say_kept("Not restored", "Kelvin could not store a recovery copy of the current design. Save it, then restore.", RESTORE);
+                true
+            }
+            Poll::Ready(true) => {
+                self.restore_design();
+                true
+            }
+        }
+    }
+
+    fn restore_design(&mut self) {
+        let mut previous = match self.api_discarded.pop() {
+            Some(Discarded::Design(previous)) => previous,
+            other => return self.api_discarded.extend(other),
+        };
+        if tools::any_active(self) {
+            tools::cancel(self);
+        }
+        let changed = previous.disk_changes();
+        let stale: Vec<DocId> = previous.design().documents().into_iter().filter(|&doc| changed.iter().any(|file| file == previous.design().file(doc))).collect();
+        for doc in stale {
+            previous.mark_unsaved(doc);
+        }
+        let current = self.engine.replace(*previous);
+        self.engine_swapped();
+        match current.filter(worth_keeping) {
+            Some(current) => {
+                self.hold_discarded(Discarded::Design(Box::new(current)));
+                self.say_kept("Restored", "Restore again to return to the reverted version.", RESTORE);
+            }
+            None => self.say(Kind::Info, "Restored", "Your design from before the plugin's revert is back."),
+        }
+    }
+
+    fn restore_text_variables(&mut self, variables: BTreeMap<String, String>) {
+        let call = Call { command: "text_variables.set".to_owned(), args: serde_json::json!({ "variables": variables, "validate": false }) };
+        let kept = variables.clone();
+        self.engine_send_checked(vec![call], move |s| s.save_restored_variables(variables), move |s, error| s.keep_for_restore(kept, error));
+    }
+
+    fn save_restored_variables(&mut self, variables: BTreeMap<String, String>) {
+        let Some(engine) = self.engine.as_mut() else { return self.keep_for_restore(variables, "The project is not open.".to_owned()) };
+        let saved = engine.save_project().map(drop).map_err(|error| error.to_string());
+        self.refresh(BoardChange::Whole);
+        match saved {
+            Ok(()) => self.say(Kind::Info, "Restored", "The previous text variables are back."),
+            Err(error) => self.keep_for_restore(variables, error),
+        }
+    }
+
+    fn keep_for_restore(&mut self, variables: BTreeMap<String, String>, error: String) {
+        self.api_discarded.push(Discarded::TextVariables(variables));
+        self.say_kept("Text variables not restored", error, RESTORE);
+    }
+
     pub fn take_api(&mut self) -> bool {
+        if self.autosave.restoring.is_some() {
+            let ended = self.continue_restore();
+            if ended && let Some(waker) = &self.waker {
+                waker();
+            }
+            return ended;
+        }
         let selected: Vec<_> = self.selection_order.iter().filter(|id| self.selected.contains(id)).copied().collect();
-        let Some(host) = self.api.as_mut() else { return false };
-        let messages: Vec<HostMessage> = host.requests.try_iter().collect();
-        if messages.is_empty() {
+        let Some(mut host) = self.api.take() else { return false };
+        let held = !host.waiting.is_empty();
+        host.waiting.extend(host.requests.try_iter());
+        if host.waiting.is_empty() || (held && self.away.is_some()) {
+            self.api = Some(host);
             return false;
         }
         let mut idle = Engine::empty();
@@ -231,17 +479,22 @@ impl State {
         }
         host.servers.retain(|key, _| live.contains(key));
         let before = engine.revision();
-        let known_markers: std::collections::HashSet<_> = engine.design().board.as_ref().map(|(_, board)| board.markers.iter().map(|marker| marker.uuid).collect()).unwrap_or_default();
-        for message in messages {
+        let mut known_markers = marker_ids(engine);
+        let shown = self.editor_view();
+        let mut view = shown;
+        let mut handled = false;
+        while let Some(message) = host.waiting.pop_front() {
             match message {
                 HostMessage::Closed(connection) => {
                     for server in host.servers.values_mut() {
                         server.connection_closed(connection);
                     }
                     host.connections.remove(&connection);
+                    handled = true;
                 }
                 HostMessage::Request(request) => {
                     if request.abandoned.load(Ordering::Relaxed) {
+                        host.copy = RecoveryCopy::default();
                         continue;
                     }
                     if let Some(bound) = host.connections.get(&request.connection).cloned()
@@ -253,18 +506,62 @@ impl State {
                             "the project of this session was closed".to_string()
                         };
                         let _ = request.reply.send(failure_bytes(&host.token, bad_request(text)));
+                        host.copy = RecoveryCopy::default();
+                        handled = true;
                         continue;
                     }
                     host.connections.entry(request.connection).or_insert_with(|| front_key.clone());
                     let token = host.token.clone();
-                    let server = host.servers.entry(front_key.clone()).or_insert_with(|| ApiServer::for_session(engine, &token));
+                    let engine = self.engine.as_mut().unwrap_or(&mut idle);
+                    let server = host.servers.entry(front_key.clone()).or_insert_with(|| {
+                        let mut server = ApiServer::for_session(engine, &token);
+                        server.set_save_gate(kelvin_ax::cli::gate::ipc);
+                        server
+                    });
+                    let kept = match server.discards(&request.bytes) {
+                        Some(discards) => self.keep_before_discard(discards, &mut host.copy),
+                        None => Poll::Ready(Ok(None)),
+                    };
+                    let old_variables = match kept {
+                        Poll::Pending => {
+                            host.waiting.push_front(HostMessage::Request(request));
+                            break;
+                        }
+                        Poll::Ready(Err(())) => {
+                            self.say(Kind::Refusal { near: None }, "Plugin request refused", NO_RECOVERY_COPY);
+                            let _ = request.reply.send(failure_bytes(&host.token, bad_request(NO_RECOVERY_COPY)));
+                            handled = true;
+                            continue;
+                        }
+                        Poll::Ready(Ok(old)) => old,
+                    };
+                    handled = true;
                     server.set_selection(selected.clone());
-                    let _ = request.reply.send(server.handle_with(engine, request.connection, &request.bytes));
+                    if let Some(view) = view {
+                        server.set_view(view);
+                    }
+                    let engine = self.engine.as_mut().unwrap_or(&mut idle);
+                    let reply = server.handle_with(engine, request.connection, &request.bytes);
+                    view = server.view().or(view);
+                    if let Some(previous) = server.take_reverted() {
+                        self.after_api_revert(previous);
+                        known_markers = self.engine.as_ref().map(marker_ids).unwrap_or_default();
+                    }
+                    if let Some(old) = old_variables {
+                        self.after_api_variables(old);
+                    }
+                    let _ = request.reply.send(reply);
                 }
             }
         }
+        if !handled {
+            self.api = Some(host);
+            return false;
+        }
         let (staged_left, selection_after) =
             host.servers.get(&front_key).map_or((0, selected.clone()), |server| (server.staged_calls(), server.selection()));
+        self.api = Some(host);
+        let engine = self.engine.as_mut().unwrap_or(&mut idle);
         let changed = engine.revision() != before;
         let injected: Vec<_> = engine.design().board.as_ref().map(|(_, board)| board.markers.iter().filter(|marker| !known_markers.contains(&marker.uuid)).cloned().collect()).unwrap_or_default();
         let requests = engine.take_app_requests();
@@ -277,6 +574,7 @@ impl State {
             self.show_layers();
             self.rebuild_sheet();
         }
+        self.take_view_of_api(shown, view);
         if !injected.is_empty() {
             self.list_injected_markers(injected);
         }
@@ -430,6 +728,114 @@ mod tests {
                 }
             }
         }
+    }
+
+    fn board_document() -> kelvin_api::kiapi::common::types::DocumentSpecifier {
+        use kelvin_api::kiapi::common::types as ct;
+        ct::DocumentSpecifier { r#type: ct::DocumentType::DoctypePcb as i32, project: None, identifier: Some(ct::document_specifier::Identifier::BoardFilename("pic_programmer.kicad_pcb".to_owned())) }
+    }
+
+    #[test]
+    fn a_client_s_view_requests_drive_the_layer_panel_and_read_it_back() {
+        use kelvin_api::kiapi::board::commands as bc;
+        use kelvin_api::kiapi::board::types::BoardLayer;
+        use kelvin_api::server::{request_bytes, response_message};
+        use crate::shell::model::LayerId;
+        let (directory, mut s) = board_copy("api-view");
+        let (token, path) = started_api(&mut s);
+        let client = persistent_client(&path);
+        let visible = |s: &mut crate::shell::State| {
+            let reply = client.request(s, request_bytes(&token, "script", &bc::GetVisibleLayers { board: Some(board_document()) }));
+            response_message::<bc::BoardLayers>(&reply).expect("the layers").layers
+        };
+        let shown = |s: &crate::shell::State, id: LayerId| s.doc.layers.iter().find(|row| row.id == id).expect("the layer has a row").visible;
+        let mut layers = visible(&mut s);
+        layers.retain(|&layer| layer != BoardLayer::BlFCu as i32);
+        client.request(&mut s, request_bytes(&token, "script", &bc::SetVisibleLayers { board: Some(board_document()), layers }));
+        client.request(&mut s, request_bytes(&token, "script", &bc::SetActiveLayer { board: Some(board_document()), layer: BoardLayer::BlBCu as i32 }));
+        assert!(!shown(&s, LayerId::F_CU), "the layer panel hides the layer");
+        assert!(shown(&s, LayerId::B_CU), "the other layers stay");
+        assert_eq!(s.doc.active_layer, LayerId::B_CU, "the active layer of the app changes");
+        s.doc.layers.iter_mut().find(|row| row.id == LayerId::F_CU).expect("the row").visible = true;
+        s.doc.active_layer = LayerId::F_CU;
+        assert!(visible(&mut s).contains(&(BoardLayer::BlFCu as i32)), "the client reads what the person switched on");
+        let reply = client.request(&mut s, request_bytes(&token, "script", &bc::GetActiveLayer { board: Some(board_document()) }));
+        assert_eq!(response_message::<bc::BoardLayerResponse>(&reply).expect("the layer").layer, BoardLayer::BlFCu as i32);
+        drop(client);
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn restore_brings_back_what_a_client_s_revert_discarded_and_the_reply_is_unchanged() {
+        use kelvin_api::kiapi::common::commands as cmd;
+        use kelvin_api::server::{ApiServer, request_bytes};
+        use kelvin_engine::core::{Call, Engine};
+        let (directory, mut s) = board_copy("api-revert");
+        let file = directory.join("pic_programmer.kicad_pcb");
+        let disk = std::fs::read(&file).unwrap();
+        let (token, path) = started_api(&mut s);
+        let client = persistent_client(&path);
+        let footprint = s.engine.as_ref().unwrap().design().pcb().footprints[0].uuid;
+        let at = |s: &crate::shell::State| s.engine.as_ref().unwrap().design().pcb().footprints.iter().find(|found| found.uuid == footprint).unwrap().pos;
+        let start = at(&s);
+        s.engine_call(Call { command: "item.move".into(), args: serde_json::json!({ "ids": [footprint.to_string()], "dx": 1_000_000, "dy": 0 }) });
+        let (moved, depth) = (at(&s), s.engine.as_ref().unwrap().undo_depth());
+        assert_ne!(moved, start, "the edit");
+        let request = request_bytes(&token, "script", &cmd::RevertDocument { document: Some(board_document()) });
+        let reply = client.request(&mut s, request.clone());
+        let mut headless = Engine::open(&file).unwrap();
+        assert_eq!(reply, ApiServer::for_session(&headless, &token).handle_with(&mut headless, 1, &request), "the reply is the one without the recovery point");
+        assert_eq!(at(&s), start, "the revert happened");
+        assert_eq!(s.ui.toasts.last().and_then(|toast| toast.action), Some(super::RESTORE));
+        s.run(super::Action::RestoreDiscarded);
+        assert_eq!((at(&s), s.engine.as_ref().unwrap().undo_depth()), (moved, depth), "the edit and its history are back");
+        assert!(crate::shell::plot::unsaved(s.engine.as_ref().unwrap()), "the restored edit is still unsaved");
+        assert_eq!(std::fs::read(&file).unwrap(), disk, "neither step wrote the board");
+        drop(client);
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn restore_brings_back_the_text_variables_that_a_client_replaced() {
+        use kelvin_api::kiapi::common::commands as cmd;
+        use kelvin_api::kiapi::common::project as cp;
+        use kelvin_api::kiapi::common::types as ct;
+        use kelvin_api::server::{request_bytes, response_status_code};
+        use kelvin_engine::core::Call;
+        let (directory, mut s) = board_copy("api-variables");
+        let engine = s.engine.as_mut().unwrap();
+        engine.apply_batch(&[Call { command: "text_variables.set".into(), args: serde_json::json!({ "variables": { "MINE": "kept" }, "validate": false }) }]).unwrap();
+        engine.save_project().unwrap();
+        let project = directory.join("pic_programmer.kicad_pro");
+        let (token, path) = started_api(&mut s);
+        let client = persistent_client(&path);
+        let document = ct::DocumentSpecifier { r#type: ct::DocumentType::DoctypeProject as i32, project: None, identifier: None };
+        let variables = cp::TextVariables { variables: [("THEIRS".to_owned(), "new".to_owned())].into_iter().collect() };
+        let reply = client.request(&mut s, request_bytes(&token, "script", &cmd::SetTextVariables { document: Some(document), variables: Some(variables), merge_mode: ct::MapMergeMode::MmmReplace as i32 }));
+        assert_eq!(response_status_code(&reply), Some(kelvin_api::kiapi::common::ApiStatusCode::AsOk as i32));
+        assert!(!std::fs::read_to_string(&project).unwrap().contains("MINE"), "the replace wrote the project file");
+        s.run(super::Action::RestoreDiscarded);
+        assert!(std::fs::read_to_string(&project).unwrap().contains("MINE"), "the project file holds the variable again");
+        drop(client);
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn contract_a_recovery_copy_of_a_design_edited_while_it_was_written_does_not_count() {
+        use std::task::Poll;
+        use kelvin_engine::core::Call;
+        let (directory, mut s) = board_copy("api-stale-copy");
+        let footprint = s.engine.as_ref().unwrap().design().pcb().footprints[0].uuid.to_string();
+        let nudge = |s: &mut crate::shell::State| s.engine_call(Call { command: "item.move".into(), args: serde_json::json!({ "ids": [footprint.clone()], "dx": 1_000_000, "dy": 0 }) });
+        nudge(&mut s);
+        let mut copy = crate::autosave::RecoveryCopy::default();
+        assert_eq!(s.recovery_copy(&mut copy, false), Poll::Pending, "the copy is written off the frame thread");
+        nudge(&mut s);
+        s.finish_autosave_for_test();
+        assert_eq!(s.recovery_copy(&mut copy, false), Poll::Pending, "the later edit needs its own copy");
+        s.finish_autosave_for_test();
+        assert_eq!(s.recovery_copy(&mut copy, false), Poll::Ready(true));
+        let _ = std::fs::remove_dir_all(&directory);
     }
 
     #[test]

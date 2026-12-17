@@ -1,0 +1,50 @@
+[
+ {
+  "demo": "pic_programmer",
+  "step": "inspect",
+  "bytes": 2012,
+  "error": false,
+  "persisted": false,
+  "holds": [],
+  "next": [],
+  "seconds": 0.2,
+  "image_tokens": 0,
+  "text": "detail_bytes: 4966\nhint: \"do {job:\\\"r1\\\",select:\\\"/review/findings/0\\\"} reads the first finding. Omit code. Or pass snapshot:\\\"r1\\\" to code as params.snapshot.\"\nresult:\n  board:\n    layers: 2\n    nets: 111\n    parts: 63\n    size_mm[2]: 160.12,99.16\n    tracks: 370\n    unrouted: 0\n    vias: 6\n    zones: 1\n  drc:\n    coverage:\n      input: live\n      parity: compared\n      tracks: all\n      zones: refilled\n    errors: 0\n    exclusions: 0\n    ignored_rules: 4\n    library_checks: ran against 224 symbol and 156 footprint libraries\n    parity: 0\n    rules: []\n    unconnected: 0\n    warnings: 0\n    zone_fill:\n      complete: true\n      empty: 0\n      footprint_zones_as_filled: 0\n      refused: 0\n      settings: live project\n      zones: 1\n  erc:\n    coverage:\n      input: live\n    errors: 0\n    exclusions: 0\n    ignored_rules: 3\n    library_checks: ran against 224 symbol and 156 footprint libraries\n    parity: 0\n    rules: []\n    unconnected: 0\n    warnings: 0\n  review:\n    findings[5]:\n      - at_mm[2]: 115.57,111.76\n        id: F-04cf\n        what: 1 power pin on VCC has no capacitor within 6.35 mm; nearest is C1 (100\u00b5F) at 33.3 mm\n      - at_mm[2]: 179.07,120.65\n        id: F-8776\n        what: 1 power pin on /pic_sockets/VCC_PIC has no capacitor within 6.35 mm; nearest is C6 (100nF) at 19.6 mm\n      - at_mm[2]: 215.519,118.11\n        id: F-3a01\n        what: 1 power pin on /pic_sockets/VCC_PIC has no capacitor within 6.35 mm; nearest is C6 (100nF) at 19.5 mm\n      - at_mm[2]: 118.11,64.77\n        id: F-ff28\n        what: 1 power pin on VCC has no capacitor within 6.35 mm; nearest is C1 (100\u00b5F) at 16 mm\n      - at_mm[2]: 186.69,109.22\n        id: F-d671\n        what: 1 power pin on /pic_sockets/VCC_PIC has no capacitor within 6.35 mm; nearest is C6 (100nF) at 10.6 mm\n    pa\u2026 [2010 chars]"
+ },
+ {
+  "demo": "stickhub",
+  "step": "inspect",
+  "bytes": 1759,
+  "error": false,
+  "persisted": false,
+  "holds": [],
+  "next": [],
+  "seconds": 0.2,
+  "image_tokens": 0,
+  "text": "detail_bytes: 4640\nhint: \"do {job:\\\"r1\\\",select:\\\"/review/findings/0\\\"} reads the first finding. Omit code. Or pass snapshot:\\\"r1\\\" to code as params.snapshot.\"\nresult:\n  board:\n    layers: 2\n    nets: 47\n    parts: 94\n    size_mm[2]: 16.6,40.1\n    tracks: 1293\n    unrouted: 0\n    vias: 87\n    zones: 5\n  drc:\n    coverage:\n      input: live\n      parity: compared\n      tracks: all\n      zones: refilled\n    errors: 0\n    exclusions: 0\n    ignored_rules: 8\n    library_checks: ran against 224 symbol and 156 footprint libraries\n    parity: 0\n    rules: []\n    unconnected: 0\n    warnings: 0\n    zone_fill:\n      complete: true\n      empty: 0\n      footprint_zones_as_filled: 0\n      refused: 0\n      settings: live project\n      zones: 5\n  erc:\n    coverage:\n      input: live\n    errors: 0\n    exclusions: 0\n    ignored_rules: 4\n    library_checks: ran against 224 symbol and 156 footprint libraries\n    parity: 0\n    rules: []\n    unconnected: 0\n    warnings: 0\n  review:\n    findings[3]:\n      - at_mm[2]: 150.9975,105.9271\n        id: F-6726\n        what: no load capacitor joins Y1's pins to ground; right only if U1 has internal load capacitance\n      - at_mm[2]: 146.25,107.2\n        id: F-d894\n        what: the GND pour joins one pad of 18 two-pad SMD parts solidly and not the other; those pads heat unevenly and the parts can tombstone\n      - at_mm[2]: 150.4,96.75\n        id: F-b96b\n        what: the GND pour joins one pad of 14 two-pad SMD parts solidly and not the other; those pads heat unevenly and the parts can tombstone\n    partial: []\n    total: 3\n    unchecked[7]: impedance,return paths,creepage,thermal vias under a hot part,antenna keep-out,silkscreen,assembly\n  revision: 0\n  schematic:\n    sheets: 1\n    symbols: 94\nresult_id: r1"
+ },
+ {
+  "demo": "ecc83",
+  "step": "inspect",
+  "bytes": 1760,
+  "error": false,
+  "persisted": false,
+  "holds": [],
+  "next": [],
+  "seconds": 0.1,
+  "image_tokens": 0,
+  "text": "detail_bytes: 8615\nhint: \"do {job:\\\"r1\\\",select:\\\"/drc/rules\\\"} reads one example per rule with affected nets and parts. Omit code. Or pass snapshot:\\\"r1\\\" to code as params.snapshot.\"\nresult:\n  board:\n    layers: 2\n    nets: 13\n    parts: 15\n    size_mm[2]: 52.197,46.482\n    tracks: 59\n    unrouted: 0\n    vias: 0\n    zones: 1\n  drc:\n    coverage:\n      input: live\n      parity: compared\n      tracks: all\n      zones: refilled\n    errors: 0\n    exclusions: 0\n    ignored_rules: 3\n    library_checks: ran against 224 symbol and 156 footprint libraries\n    parity: 6\n    rules[2]:\n      - at_mm[2]: 142.922,136.525\n        count: 2\n        items: \"Segment on Edge.Cuts, Segment of P4 on F.Silkscreen\"\n        rule: silk_edge_clearance\n        severity: warning\n        text: \"Warning: Silkscreen clipped by board edge\"\n      - at_mm[2]: 141.605,99.695\n        count: 6\n        items: Footprint C1\n        rule: footprint_symbol_mismatch\n        severity: warning\n        text: \"Warning: Footprints:CP_Radial_D10.0mm_P5.00mm doesn't match footprint given by symbol (Capacitor_THT:CP_Radial_D10.0mm_P5.00mm)\"\n    unconnected: 0\n    warnings: 8\n    zone_fill:\n      complete: true\n      empty: 0\n      footprint_zones_as_filled: 0\n      refused: 0\n      settings: live project\n      zones: 1\n  erc:\n    coverage:\n      input: live\n    errors: 0\n    exclusions: 0\n    ignored_rules: 4\n    library_checks: ran against 224 symbol and 156 footprint libraries\n    parity: 0\n    rules: []\n    unconnected: 0\n    warnings: 0\n  review:\n    findings: []\n    partial: []\n    total: 0\n    unchecked[7]: impedance,return paths,creepage,thermal vias under a hot part,antenna keep-out,silkscreen,assembly\n  revision: 0\n  schematic:\n    sheets: 1\n    symbols: 17\nresult_id: r1"
+ },
+ {
+  "demo": "complex_hierarchy",
+  "step": "inspect",
+  "bytes": 1883,
+  "error": false,
+  "persisted": false,
+  "holds": [],
+  "next": [],
+  "seconds": 0.4,
+  "image_tokens": 0,
+  "text": "detail_bytes: 6124\nhint: \"do {job:\\\"r1\\\",select:\\\"/drc/rules\\\"} reads one example per rule with affected nets and parts. Omit code. Or pass snapshot:\\\"r1\\\" to code as params.snapshot.\"\nresult:\n  board:\n    layers: 2\n    nets: 53\n    parts: 68\n    size_mm[2]: 100.8982,80.2292\n    tracks: 365\n    unrouted: 0\n    vias: 0\n    zones: 168\n  drc:\n    coverage:\n      input: live\n      parity: compared\n      tracks: all\n      zones: refilled\n    errors: 1\n    exclusions: 0\n    ignored_rules: 3\n    library_checks: ran against 224 symbol and 156 footprint libraries\n    parity: 0\n    rules[2]:\n      - at_mm[2]: 116.98,76.5\n        count: 1\n        items: \"Segment of C102 on F.Silkscreen, Segment of C302 on F.Silkscreen\"\n        rule: silk_overlap\n        severity: error\n        text: \"Error: Silkscreen clearance\"\n      - at_mm[2]: 87.9,57.174098\n        count: 4\n        items: \"Segment on Edge.Cuts, Polygon of P101 on F.Silkscreen\"\n        rule: silk_edge_clearance\n        severity: warning\n        text: \"Warning: Silkscreen clipped by board edge\"\n    unconnected: 0\n    warnings: 4\n    zone_fill:\n      complete: true\n      empty: 0\n      footprint_zones_as_filled: 0\n      refused: 0\n      settings: live project\n      zones: 168\n  erc:\n    coverage:\n      input: live\n    errors: 0\n    exclusions: 0\n    ignored_rules: 2\n    library_checks: ran against 224 symbol and 156 footprint libraries\n    parity: 0\n    rules: []\n    unconnected: 0\n    warnings: 0\n  review:\n    findings[1]:\n      - at_mm[2]: 145.415,64.516\n        id: F-d4a8\n        what: 1 power pin on VCC has no capacitor within 6.35 mm; nearest is C102 (47uF) at 28.5 mm\n    partial[1]:\n      - [2]: decoupling,2\n    total: 1\n    unchecked[7]: impedance,return paths,creepage,thermal vias under a hot part,antenna keep-out,silkscr\u2026 [1883 chars]"
+ }
+]

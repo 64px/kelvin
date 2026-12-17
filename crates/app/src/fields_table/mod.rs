@@ -143,6 +143,7 @@ pub struct FieldsTable {
     pub filter: TextEdit,
     pub active: (usize, usize),
     pub cell: Option<(usize, usize)>,
+    pub invalid: Option<(usize, usize)>,
     pub edit: TextEdit,
     pub selected: Option<usize>,
     pub name_edit: TextEdit,
@@ -290,6 +291,7 @@ impl State {
             filter: TextEdit::new(""),
             active: (0, 0),
             cell: None,
+            invalid: None,
             edit: TextEdit::new(""),
             selected: None,
             name_edit: TextEdit::new(""),
@@ -513,6 +515,7 @@ impl State {
         let moved = t.active.0 != row;
         t.active = (row, column);
         tx.scroll_into_view(row_key(t, row));
+        tx.scroll_into_view(cell_key(row, column));
         tx.focus_when_shown(cell_key(row, column), true);
         if moved {
             self.fields_table_probe();
@@ -574,6 +577,7 @@ impl State {
         edit.focused = true;
         t.edit = edit;
         t.cell = Some((row, column));
+        t.invalid = None;
         t.status = None;
         tx.focus_when_shown("fields-cell-edit", true);
     }
@@ -595,10 +599,21 @@ impl State {
         let edited = t.first_id(row);
         let after = t.first_id(row + 1);
         let unchanged = t.rows.get(row).and_then(|r| r.cells.get(column)).is_some_and(|shown| *shown == value);
-        if !unchanged && value != INDETERMINATE {
-            self.fields_table_set(row, column, &value);
-        }
+        t.invalid = None;
+        let refused = !unchanged && value != INDETERMINATE && !self.fields_table_set(row, column, &value);
         let t = table(self);
+        if refused {
+            let mut edit = TextEdit::new(value);
+            edit.set_selection(0, edit.text.len());
+            edit.focused = true;
+            t.edit = edit;
+            t.cell = Some((row, column));
+            t.active = (row, column);
+            t.invalid = Some((row, column));
+            tx.scroll_into_view(row_key(t, row));
+            tx.focus_when_shown("fields-cell-edit", true);
+            return;
+        }
         let follow = |id: Option<String>, t: &FieldsTable| id.and_then(|id| t.row_of(&id));
         let shown: Vec<usize> = t.shown().into_iter().map(|(at, _)| at).collect();
         if shown.is_empty() {
@@ -619,14 +634,15 @@ impl State {
 
     pub fn fields_table_cancel(&mut self, tx: &mut Tx) {
         let t = table(self);
+        t.invalid = None;
         if let Some((row, column)) = t.cell.take() {
             tx.focus_when_shown(cell_key(row, column), true);
         }
     }
 
-    fn fields_table_set(&mut self, row: usize, column: usize, value: &str) {
+    fn fields_table_set(&mut self, row: usize, column: usize, value: &str) -> bool {
         let t = table(self);
-        let (Some(c), Some(r)) = (t.columns.get(column), t.rows.get(row)) else { return };
+        let (Some(c), Some(r)) = (t.columns.get(column), t.rows.get(row)) else { return true };
         let mut references: Vec<&str> = r.members.iter().map(|m| m.reference.as_str()).collect();
         references.dedup();
         let label = c.label.clone();
@@ -652,12 +668,14 @@ impl State {
         };
         let result = self.engine_apply_all(&calls);
         let t = table(self);
+        let accepted = result.is_ok();
         match result {
             Ok(Some(_)) => t.say(format!("{label} of {target} changed."), true),
             Ok(None) => t.status = None,
-            Err(error) => t.refuse(error),
+            Err(error) => t.refuse(format!("{label} of {target} not changed. {error}")),
         }
         self.fields_table_load();
+        accepted
     }
 
     pub fn fields_table_history(&mut self, redo: bool) {

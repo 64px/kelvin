@@ -3,13 +3,13 @@
 
 use rune::{Cursor, Drag, El, MagnifyEvent, Phase, PointerButton, PointerEvent, Tx, WheelEvent, col, el, row, text};
 
-use super::{MARK, WHEEL_ZOOM, Viewer3d};
-use crate::shell::chrome::caps;
+use super::{MARK, Viewer3d};
+use crate::shell::chrome::{Weight, button, caps};
 use crate::shell::keymap::Action;
 use crate::shell::stage::notice;
 use crate::shell::workspace::split;
 use crate::shell::{State, View};
-use crate::theme::{motion, radius, space, text as ty};
+use crate::theme::{motion, radius, size, space, text as ty};
 
 impl Viewer3d {
     fn native(&self, x: f32, y: f32) -> [i32; 2] {
@@ -27,7 +27,11 @@ impl Viewer3d {
         let native = self.native(drag.x, drag.y);
         let mut clicked = false;
         match drag.phase {
-            Phase::Down => self.mouse_is_moving = false,
+            Phase::Down => {
+                self.moving = None;
+                self.navigation.stop();
+                self.mouse_is_moving = false;
+            }
             Phase::Move => {
                 match button {
                     PointerButton::Primary => self.camera.drag(native),
@@ -55,25 +59,23 @@ impl Viewer3d {
         if !self.sized() {
             return false;
         }
-        let native = self.native(e.x, e.y);
-        self.camera.set_cur_mouse_position(native);
-        if e.precise && !e.mods.cmd {
-            let moved = [native[0] + (e.dx * self.scale).round() as i32, native[1] + (e.dy * self.scale).round() as i32];
-            self.camera.pan_mouse(moved);
-            self.camera.set_cur_mouse_position(native);
-            return true;
-        }
-        let rotation = if e.dy != 0.0 { e.dy } else { e.dx };
-        let delta_move = if rotation < 0.0 { -self.delta_move() } else { self.delta_move() };
-        if e.mods.shift {
-            self.camera.pan([0.0, -delta_move, 0.0]);
-            true
-        } else if e.mods.ctrl {
-            self.camera.pan([delta_move, 0.0, 0.0]);
+        self.camera.set_cur_mouse_position(self.native(e.x, e.y));
+        let moved = if !e.precise && (e.mods.shift || e.mods.ctrl) {
+            self.navigation.stop();
+            let rotation = if e.dy != 0.0 { e.dy } else { e.dx };
+            if rotation == 0.0 {
+                return false;
+            }
+            let delta = self.delta_move().copysign(rotation);
+            self.camera.pan(if e.mods.shift { [0.0, -delta, 0.0] } else { [delta, 0.0, 0.0] });
             true
         } else {
-            self.zoom_about([native[0] as f32, native[1] as f32], if rotation > 0.0 { WHEEL_ZOOM } else { 1.0 / WHEEL_ZOOM })
+            self.navigation.wheel(&mut self.camera, self.scale, e)
+        };
+        if moved {
+            self.moving = None;
         }
+        moved
     }
 }
 
@@ -110,11 +112,17 @@ fn canvas() -> El {
     if !cfg!(target_os = "macos") {
         return slot;
     }
-    slot.on_magnify(|s: &mut State, e: MagnifyEvent, tx: &mut Tx| {
+    slot.on_smart_magnify(|s: &mut State, _, _, _| {
+        if !s.viewer3d.sized() {
+            return false;
+        }
+        split::focus(s, View::Board3d);
+        s.viewer3d.fit_screen(false);
+        true
+    }).on_magnify(|s: &mut State, e: MagnifyEvent, tx: &mut Tx| {
         let viewer = &mut s.viewer3d;
-        if viewer.sized() {
-            let native = viewer.native(e.x, e.y);
-            viewer.zoom_about([native[0] as f32, native[1] as f32], 1.0 + e.delta);
+        if viewer.sized() && viewer.navigation.pinch(&mut viewer.camera, viewer.scale, e) {
+            viewer.moving = None;
         }
         tx.live_only();
         true
@@ -155,7 +163,7 @@ pub fn stage(s: &State) -> El {
             .child(cancel_button(s)),
     };
     let area = el().key("viewer3d-stage").w_full().h_full().fill(ground(s));
-    if viewer.built.is_some() && has_board { area.child(content).children(missing_models(s)).child(super::look_bar::look_bar(s)).children(super::studio::progress(s)) } else { area.center().child(content) }
+    if viewer.built.is_some() && has_board { area.child(content).children(notes(s, true)).children(super::studio::progress(s)) } else { area.center().child(content) }
 }
 
 fn failed(s: &State, message: &str) -> El {
@@ -172,7 +180,7 @@ pub fn pane(s: &State) -> El {
     let viewer = &s.viewer3d;
     let area = el().key("viewer3d-pane").w_full().h_full().fill(ground(s));
     match (&viewer.built, &viewer.failed) {
-        (Some(_), _) => area.child(canvas().w_full()).children((viewer.stale || viewer.running.is_some()).then(|| behind(s))),
+        (Some(_), _) => area.child(canvas().w_full()).children(notes(s, false)),
         (None, Some(message)) => area.center().child(failed(s, message)),
         (None, None) => area.center().child(notice(s, "viewer3d-notice", "Building the 3D view".into(), building_detail(&viewer.stage()), true)),
     }
@@ -182,10 +190,65 @@ fn behind(s: &State) -> El {
     let c = &s.theme.c;
     let busy = s.viewer3d.running.is_some();
     let words = text(if busy { "Updating the 3D view" } else { "The board changed" }).font(ty::LABEL).color(c.ink);
-    let words = if busy { words.looping(motion::breathe(1.0, 0.55)) } else { words };
     let reload = (!busy).then(|| crate::shell::chrome::button(&s.theme.kit, "viewer3d-pane-reload", "Reload", crate::shell::chrome::Weight::Secondary).on_press(|s: &mut State| s.start_3d_build(true)));
     let pill = crate::shell::chrome::pill(c).key("viewer3d-pane-behind").px(space::EDGE).gap(space::ROW_PAD).items_center().role("status").child(words).children(reload);
-    row().key("viewer3d-pane-status").pin(Some(0.0), Some(crate::shell::frame::BELOW_STRIP - crate::shell::frame::BAR_H), Some(0.0), None).justify_center().child(pill)
+    row().key("viewer3d-pane-status").justify_center().child(pill)
+}
+
+fn notes(s: &State, focused: bool) -> Option<El> {
+    let viewer = &s.viewer3d;
+    let mut rows = Vec::new();
+    if !focused && (viewer.stale || viewer.running.is_some()) {
+        rows.push(behind(s));
+    }
+    rows.extend(selected_part(s));
+    if focused {
+        rows.extend(missing_models(s));
+    }
+    (!rows.is_empty()).then(|| col().key("viewer3d-notes").pin(Some(0.0), Some(split::pane_top(s)), Some(0.0), None).items_center().gap(space::BUTTON_GAP).children(rows))
+}
+
+pub(super) fn part_note(stand_in: Option<&str>, not_found: bool, shows_model: bool) -> Option<String> {
+    match (stand_in, not_found, shows_model) {
+        (Some(package), true, _) => Some(format!("model not found, showing a generated {package}")),
+        (Some(package), false, _) => Some(format!("no 3D model, showing a generated {package}")),
+        (None, true, _) => Some("model not found".to_owned()),
+        (None, false, false) => Some("no 3D model".to_owned()),
+        (None, false, true) => None,
+    }
+}
+
+fn selected_part(s: &State) -> Option<El> {
+    let built = s.viewer3d.built.as_ref()?;
+    let mut picked = built.adapter.board.footprints.iter().enumerate().filter(|(_, footprint)| s.selected.contains(&footprint.uuid) && built.adapter.is_footprint_shown(footprint));
+    let (index, footprint) = picked.next()?;
+    if picked.next().is_some() {
+        return None;
+    }
+    let reference = footprint.reference().to_owned();
+    let stand_in = built.stand_ins.iter().find(|part| part.footprint == index).map(|part| part.package.label());
+    let not_found = built.missing.iter().any(|(owner, _)| *owner == reference);
+    let shows_model = footprint.models.iter().any(|model| model.show && !model.filename.is_empty());
+    let note = part_note(stand_in, not_found, shows_model);
+    let actionable = note.is_some();
+    let c = &s.theme.c;
+    let id = footprint.uuid.to_string();
+    let words = match &note {
+        Some(note) => format!("{reference}, {note}"),
+        None => reference.clone(),
+    };
+    let chip = crate::shell::chrome::pill(c)
+        .key("viewer3d-part")
+        .px(space::EDGE)
+        .gap(space::ROW_PAD)
+        .items_center()
+        .role("status")
+        .label(words)
+        .child(el().size(size::STATUS_DOT, size::STATUS_DOT).radius(radius::FULL).fill(if actionable { c.warning } else { c.accent }).a11y_hidden())
+        .child(text(reference).font(ty::MONO).color(c.ink))
+        .children(note.map(|note| crate::shell::chrome::Cut::Tail.text(note).font(ty::LABEL).color(c.ink_muted).max_w(size::POPOVER_W / 2.0)))
+        .children(actionable.then(|| button(&s.theme.kit, "viewer3d-part-model", "Choose model\u{2026}", Weight::Secondary).on_press(move |s: &mut State| s.open_footprint_models(std::slice::from_ref(&id)))));
+    Some(row().key("viewer3d-part-row").justify_center().child(chip))
 }
 
 fn building_detail(stage: &str) -> String {
@@ -235,7 +298,6 @@ fn missing_models(s: &State) -> Option<El> {
     Some(
         row()
             .key("viewer3d-missing")
-            .pin(Some(0.0), Some(crate::shell::frame::BELOW_STRIP - crate::shell::frame::BAR_H), Some(0.0), None)
             .justify_center()
             .gap(space::BUTTON_GAP)
             .child(pill.help(lines.join("\n")))
@@ -246,8 +308,43 @@ fn missing_models(s: &State) -> Option<El> {
 pub fn status(s: &State) -> Option<El> {
     let viewer = &s.viewer3d;
     if viewer.building() && viewer.built.is_some() {
-        return Some(text("Updating the 3D view").font(ty::LABEL).color(s.theme.c.ink_muted).looping(motion::breathe(1.0, 0.55)));
+        return Some(text("Updating the 3D view").font(ty::LABEL).color(s.theme.c.ink_muted));
     }
     (s.ui.view == View::Board3d).then_some(()).and(viewer.built.as_ref()).map(|_| text("Pad 00  Net 0000000000  Net class 0000000000").live_text(&viewer.hover).font(ty::LABEL).color(s.theme.c.ink))
 }
 
+#[cfg(test)]
+#[test]
+fn trackpad_zoom_and_pan_follow_distance_instead_of_event_count() {
+    let mut s = State::blank();
+    s.install(crate::shell::open::open(std::path::Path::new(crate::test_ref::pic_project()), s.look(), None).unwrap());
+    s.set_view(View::Board3d);
+    s.start_3d_build(false);
+    while s.viewer3d.running.is_some() {
+        s.take_3d_build(f64::MAX);
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    let v = &mut s.viewer3d;
+    v.camera.set_cur_window_size([800, 600]);
+    v.scale = 1.0;
+    let start = v.camera.clone();
+    let zoom = |dy| WheelEvent::new(0.0, dy).precise(true).mods(rune::Mods { cmd: true, ..Default::default() });
+    for _ in 0..40 {
+        v.wheel(&zoom(1.0));
+    }
+    let scale = v.camera.zoom;
+    v.camera = start.clone();
+    v.wheel(&zoom(40.0));
+    assert!((scale - v.camera.zoom).abs() < 0.00001 && scale < start.zoom, "40 small events gave {scale}, one gave {}", v.camera.zoom);
+    v.camera = start.clone();
+    v.wheel(&WheelEvent::new(1.0, -2.0).precise(true));
+    let displaced = v.camera.camera_pos;
+    assert_ne!(displaced, start.camera_pos);
+    v.camera = start;
+    for _ in 0..8 {
+        v.wheel(&WheelEvent::new(0.125, -0.25).precise(true));
+    }
+    for (got, want) in v.camera.camera_pos.iter().zip(displaced) {
+        assert!((got - want).abs() < 0.00001, "{got} instead of {want}");
+    }
+}

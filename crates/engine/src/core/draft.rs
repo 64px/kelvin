@@ -1,7 +1,12 @@
 use std::collections::BTreeSet;
+use std::ops::Range;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use crate::kiid::Kiid;
+use crate::pcb::board::Board;
+use crate::pcb::zone::Zone;
+use crate::progress_reporter::ProgressReporter;
 
 use super::commit::Picker;
 use super::design::{Design, DocId, Held, Item};
@@ -12,18 +17,45 @@ pub struct Draft {
     pickers: Vec<Picker>,
     held_routes: Vec<super::pcb_route_contract::Held>,
     dirty_zones: BTreeSet<Kiid>,
+    unfilled_edits: Vec<Range<usize>>,
     modified: BTreeSet<DocId>,
     project_modified: bool,
     drc_rules_modified: bool,
     revision: u64,
     named: Named,
     design_files: BTreeSet<PathBuf>,
-    checkpoints: Vec<(DraftMark, String, Checkpoint)>,
+    checkpoints: Vec<Arc<DraftCheckpoint>>,
     run: Option<u64>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct DraftMark(usize, usize, bool, usize);
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DraftMark {
+    position: Position,
+    checkpoints: Vec<Arc<DraftCheckpoint>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct DraftCheckpoint {
+    position: Position,
+    name: String,
+    checkpoint: Checkpoint,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Position {
+    pickers: usize,
+    ids: usize,
+    renets_connected: bool,
+    routes: usize,
+    dirty_zones: BTreeSet<Kiid>,
+    unfilled_edits: Vec<Range<usize>>,
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Refill {
+    pub filled: Vec<(Kiid, String)>,
+    pub left_stale: Vec<String>,
+}
 
 #[derive(Debug)]
 pub struct Parked {
@@ -57,13 +89,31 @@ impl std::error::Error for Busy {}
 pub(super) const BUSY: &str = "a plugin run is in progress; wait for it or cancel it";
 
 impl Draft {
+    fn position(&self) -> Position {
+        Position {
+            pickers: self.pickers.len(),
+            ids: self.named.ids.len(),
+            renets_connected: self.named.renets_connected,
+            routes: self.held_routes.len(),
+            dirty_zones: self.dirty_zones.clone(),
+            unfilled_edits: self.unfilled_edits.clone(),
+        }
+    }
+
     pub fn mark(&self) -> DraftMark {
-        DraftMark(
-            self.pickers.len(),
-            self.named.ids.len(),
-            self.named.renets_connected,
-            self.held_routes.len(),
-        )
+        DraftMark { position: self.position(), checkpoints: self.checkpoints.clone() }
+    }
+
+    pub fn edited_since(&self, mark: &DraftMark) -> bool {
+        self.position() != mark.position
+    }
+
+    pub fn has_stale_pour(&self, design: &super::Design) -> bool {
+        !self.dirty_zones.is_empty() && design.board.as_ref().is_some_and(|(_, board)| board.zones.iter().any(|zone| holds_pour(zone) && self.dirty_zones.contains(&zone.uuid)))
+    }
+
+    pub fn damages_zones(&self) -> bool {
+        !self.unfilled_edits.is_empty()
     }
 
     pub fn has_route_changes(&self) -> bool {
@@ -75,7 +125,7 @@ impl Draft {
     }
 
     pub(super) fn checkpoint(&self, name: &str) -> Option<&Checkpoint> {
-        self.checkpoints.iter().rev().find(|(_, known, _)| known == name).map(|(_, _, checkpoint)| checkpoint)
+        self.checkpoints.iter().find(|held| held.name == name).map(|held| &held.checkpoint)
     }
 }
 
@@ -98,6 +148,7 @@ impl Engine {
             pickers: Vec::new(),
             held_routes: Vec::new(),
             dirty_zones: self.dirty_zones.clone(),
+            unfilled_edits: Vec::new(),
             modified: self.modified.clone(),
             project_modified: self.project_modified,
             drc_rules_modified: self.drc_rules_modified,
@@ -110,9 +161,9 @@ impl Engine {
     }
 
     pub fn checkpoint_draft(&self, draft: &mut Draft, name: &str) {
-        draft.checkpoints.retain(|(_, known, _)| known != name);
-        let mark = draft.mark();
-        draft.checkpoints.push((mark, name.to_owned(), self.checkpoint_now()));
+        draft.checkpoints.retain(|held| held.name != name);
+        let mark = DraftCheckpoint { position: draft.position(), name: name.to_owned(), checkpoint: self.checkpoint_now() };
+        draft.checkpoints.push(Arc::new(mark));
     }
 
     pub fn draft_targets(&self, draft: &Draft) -> Vec<PathBuf> {
@@ -134,46 +185,98 @@ impl Engine {
                 }
             }
         }
-        let route = calls.len() == 1
-            && matches!(
-                calls[0].command.as_str(),
-                "board.autoroute" | "board.autoroute_accept" | "board.merge_autorouted"
-            );
-        let previous = (route || !self.autoroute_reports.is_empty()).then(|| self.held_routes());
+        let route = calls.last().map(|call| call.command.as_str());
+        let remember = matches!(route, Some("board.autoroute" | "board.merge_autorouted"));
+        let previous = (remember || route == Some("board.autoroute_accept")).then(|| self.held_routes());
         let (pickers, output, files) = self.run_stopping(&calls, typed_items::Typed::default(), stop)?;
         if !files.is_empty() {
             self.put_back(pickers);
+            if let Some(previous) = previous {
+                self.restore_routes(previous);
+            }
             let index = calls.len().saturating_sub(1);
             let command = calls.get(index).map_or_else(String::new, |call| call.command.clone());
             return Err(BatchError { index, command, error: CommandError::Refused("the command writes files outside the design".to_string()) });
         }
-        if let Some(previous) = previous
-            && (route || !pickers.is_empty())
-        {
+        if let Some(previous) = previous {
             draft.held_routes.push(previous);
         }
         let description = super::describe(&calls);
         draft.named.join(Named::of(&calls));
+        super::engine_apply::settle_filled(&calls, &output, &mut draft.dirty_zones);
+        let mut unsettled = BTreeSet::from([Kiid::default()]);
+        super::engine_apply::settle_filled(&calls, &output, &mut unsettled);
+        if unsettled.is_empty() {
+            draft.unfilled_edits.clear();
+        }
         if pickers.is_empty() {
-            if route && calls[0].command!="board.autoroute_accept" && let Some(report)=output.first(){self.remember_route(report);}
+            if remember && let Some(report) = output.last() {
+                self.remember_route(report);
+            }
             return Ok(Applied { revision: self.revision, description, diff: Diff::default(), output });
         }
         let diff = self.diff(&pickers);
         self.record(&pickers, &diff);
-        if route
-            && calls[0].command != "board.autoroute_accept"
-            && let Some(report) = output.first()
-        {
+        if remember && let Some(report) = output.last() {
             self.remember_route(report);
         }
-        if fills_dirty {
-            draft.dirty_zones.clear();
-        }
         if !calls.iter().all(|call| pcb_zone_damage::FILL_COMMANDS.contains(&call.command.as_str())) {
-            pcb_zone_damage::mark_dirty(&self.design, &pickers, &mut draft.dirty_zones);
+            let mut damaged = BTreeSet::new();
+            pcb_zone_damage::mark_drafted(&self.design, &pickers, &mut damaged);
+            damaged.extend(pcb_zone_damage::settings_damage(&self.design, self.project.as_ref().map(|project| &project.file), pickers.iter()));
+            super::engine_apply::settle_filled(&calls, &output, &mut damaged);
+            draft.dirty_zones.extend(damaged);
+            if !unsettled.is_empty() {
+                draft.unfilled_edits.push(draft.pickers.len()..draft.pickers.len() + pickers.len());
+            }
         }
         draft.pickers.extend(pickers);
         Ok(Applied { revision: self.revision, description, diff, output })
+    }
+
+    pub fn refill_damaged(&mut self, draft: &mut Draft, progress: &ProgressReporter) -> Result<Refill, BatchError> {
+        let refused = |error| BatchError { index: 0, command: "zone.fill_selected".to_string(), error };
+        let Some((path, board)) = &self.design.board else { return Ok(Refill::default()) };
+        let edits = draft.unfilled_edits.iter().flat_map(|range| &draft.pickers[range.clone()]);
+        let project = self.project.as_ref().map(|project| &project.file);
+        let mut damaged = pcb_zone_damage::damaged_within_reach(&self.design, project, edits.clone());
+        damaged.extend(pcb_zone_damage::settings_damage(&self.design, project, edits));
+        let targets: Vec<u32> = (0u32..)
+            .zip(board.zones.iter())
+            .filter(|(_, zone)| holds_pour(zone) && damaged.contains(&zone.uuid))
+            .map(|(at, _)| at)
+            .collect();
+        if targets.is_empty() {
+            return Ok(Refill::default());
+        }
+        draft.dirty_zones.extend(targets.iter().map(|&at| board.zones[at as usize].uuid));
+        let rules = self.design.rules_source();
+        let mut filled = Board::clone(board);
+        crate::pcb::zone_fill::set_fill_memo_enabled(true);
+        let report = crate::pcb::zone_fill::fill_board_zones_subset_with_progress(&mut filled, path, project, &targets, progress, rules.text, &rules.name);
+        if progress.is_cancelled() {
+            return Err(refused(CommandError::Interrupted));
+        }
+        let name = |zone: &Zone| {
+            let label = if zone.name.is_empty() { zone.uuid.to_string() } else { zone.name.clone() };
+            format!("{label} ({})", board.net_name(zone.net.max(0)))
+        };
+        if !report.refill_converged || !report.refused.is_empty() {
+            let left_stale = targets.iter().map(|&at| name(&board.zones[at as usize])).collect();
+            return Ok(Refill { filled: Vec::new(), left_stale });
+        }
+        let changed = targets.iter().map(|&at| at as usize).filter(|&at| board.zones[at] != filled.zones[at]).map(|at| {
+            let zone = &board.zones[at];
+            let label = if zone.name.is_empty() { board.net_name(zone.net.max(0)).to_string() } else { name(zone) };
+            (zone.uuid, label)
+        }).collect();
+        let targets: Vec<Kiid> = targets.iter().map(|&at| board.zones[at as usize].uuid).collect();
+        let mut dirty = draft.dirty_zones.clone();
+        dirty.retain(|zone| !targets.contains(zone));
+        self.pending_fill = Some(filled);
+        self.extend_draft(draft, &[Call { command: "zone.merge_filled".to_string(), args: serde_json::json!({}) }])?;
+        draft.dirty_zones = dirty;
+        Ok(Refill { filled: changed, left_stale: Vec::new() })
     }
 
     pub fn draft_diff(&self, draft: &Draft) -> Diff {
@@ -198,17 +301,20 @@ impl Engine {
     }
 
     pub fn rewind_draft(&mut self, draft: &mut Draft, mark: DraftMark) {
-        if mark.3 < draft.held_routes.len() {
-            self.restore_routes(draft.held_routes[mark.3].clone());
-            draft.held_routes.truncate(mark.3);
+        draft.checkpoints = mark.checkpoints;
+        let mark = mark.position;
+        if mark.routes < draft.held_routes.len() {
+            self.restore_routes(draft.held_routes[mark.routes].clone());
+            draft.held_routes.truncate(mark.routes);
         }
-        draft.named.ids.truncate(mark.1);
-        draft.named.renets_connected = mark.2;
-        if mark.0 >= draft.pickers.len() {
+        draft.dirty_zones = mark.dirty_zones;
+        draft.unfilled_edits = mark.unfilled_edits;
+        draft.named.ids.truncate(mark.ids);
+        draft.named.renets_connected = mark.renets_connected;
+        if mark.pickers >= draft.pickers.len() {
             return;
         }
-        let tail = draft.pickers.split_off(mark.0);
-        draft.checkpoints.retain(|(taken, ..)| taken.0 <= mark.0);
+        let tail = draft.pickers.split_off(mark.pickers);
         self.put_back(tail);
         self.next_revision();
     }
@@ -217,7 +323,8 @@ impl Engine {
         if draft.pickers.is_empty() {
             let checkpoints = draft.checkpoints.clone();
             self.take_back(draft);
-            for (_, name, checkpoint) in checkpoints {
+            for held in checkpoints {
+                let DraftCheckpoint { name, checkpoint, .. } = Arc::unwrap_or_clone(held);
                 self.keep_checkpoint(name, checkpoint);
             }
             return Applied { revision: self.revision, description: label.to_string(), diff: Diff::default(), output: Vec::new() };
@@ -227,21 +334,27 @@ impl Engine {
         let Draft { pickers, dirty_zones, mut named, checkpoints, run, .. } = draft;
         let current = std::mem::replace(&mut self.agent_run, run);
         let diff = self.diff(&pickers);
-        self.dirty_zones = dirty_zones;
+        let mut after = dirty_zones.clone();
+        let before = std::mem::replace(&mut self.dirty_zones, dirty_zones);
         let mut head = pickers;
         let mut segments = Vec::new();
-        for (mark, name, checkpoint) in checkpoints.into_iter().rev() {
-            let tail = head.split_off(mark.0.min(head.len()));
-            let tail_named = Named { ids: named.ids.split_off(mark.1.min(named.ids.len())), renets_connected: named.renets_connected };
-            segments.push((Some((name, checkpoint)), tail, tail_named));
+        for held in checkpoints.into_iter().rev() {
+            let DraftCheckpoint { position: mark, name, checkpoint } = Arc::unwrap_or_clone(held);
+            let tail = head.split_off(mark.pickers.min(head.len()));
+            let tail_named = Named { ids: named.ids.split_off(mark.ids.min(named.ids.len())), renets_connected: named.renets_connected };
+            let dirty = super::runs::Dirty::between(mark.dirty_zones, after.clone());
+            if !tail.is_empty() {
+                after = dirty.restore.clone();
+            }
+            segments.push((Some((name, checkpoint)), tail, tail_named, dirty));
         }
-        segments.push((None, head, named));
-        for (mark, pickers, named) in segments.into_iter().rev() {
+        segments.push((None, head, named, super::runs::Dirty::between(before, after)));
+        for (mark, pickers, named, dirty) in segments.into_iter().rev() {
             if let Some((name, checkpoint)) = mark {
                 self.keep_checkpoint(name, checkpoint);
             }
             if !pickers.is_empty() {
-                self.push_entry(label.to_string(), author.clone(), pickers, named);
+                self.push_entry(label.to_string(), author.clone(), pickers, named, dirty);
             }
         }
         self.agent_run = current;
@@ -318,6 +431,10 @@ impl Engine {
         }
         Ok(self.commit_draft(draft, label, author))
     }
+}
+
+pub(crate) fn holds_pour(zone: &Zone) -> bool {
+    zone.is_filled && !zone.is_rule_area && !zone.is_teardrop_area()
 }
 
 fn same(held: &Held, now: &Item) -> bool {
@@ -443,9 +560,13 @@ mod tests {
             let mut engine = engine(&format!("rewound-{commit}"));
             let before = engine.revision();
             let mut draft = engine.begin_draft().unwrap();
+            let zone = Kiid::parse("ab112233-1234-4321-8111-111111111111").unwrap();
+            draft.dirty_zones.insert(zone);
             let mark = draft.mark();
             engine.extend_draft(&mut draft, &edit()).unwrap();
+            draft.dirty_zones.clear();
             engine.rewind_draft(&mut draft, mark);
+            assert_eq!(draft.dirty_zones.iter().copied().collect::<Vec<_>>(), [zone]);
             match commit {
                 true => drop(engine.commit_draft(draft, "Edit", Author::Human)),
                 false => engine.abort_draft(draft),
@@ -454,6 +575,25 @@ mod tests {
             assert_eq!(engine.revision(), before, "commit {commit}");
             assert!(engine.undo().is_none());
         }
+    }
+
+    #[test]
+    fn a_check_says_a_pour_may_be_stale_until_it_is_filled_again() {
+        let file = crate::test_ref::scratch("draft-stale-pour").join("t.kicad_pcb");
+        let square = "(pts (xy 100 100) (xy 120 100) (xy 120 120) (xy 100 120))";
+        let zone = format!("(zone (net \"\") (layer \"F.Cu\") (uuid \"eeeeeeee-0000-4000-8000-0000000000a1\") (hatch edge 0.5) (connect_pads (clearance 0.5)) (min_thickness 0.25) (fill yes (thermal_gap 0.5) (thermal_bridge_width 0.5)) (polygon {square}) (filled_polygon (layer \"F.Cu\") {square}))");
+        let track = format!("(segment (start 130 110) (end 135 110) (width 0.25) (layer \"F.Cu\") (uuid \"{}\"))", TRACKS[0]);
+        std::fs::write(&file, format!("(kicad_pcb (version 20260206) (generator \"pcbnew\") (generator_version \"10.0\") (general (thickness 1.6)) (paper \"A4\") (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user)) {track} {zone})")).unwrap();
+        let mut engine = Engine::open(&file).unwrap();
+        let said = |engine: &Engine| {
+            let coverage = engine.ax().check(&crate::ax::CheckArgs::default()).unwrap().run().coverage.unwrap();
+            (coverage.zones, coverage.refill)
+        };
+        assert_eq!(said(&engine), (Some("as_filled"), None));
+        engine.apply_batch(&[call("item.move", json!({ "ids": [TRACKS[0]], "dx": -20_000_000 }))]).unwrap();
+        assert_eq!(said(&engine), (Some("may_be_stale"), Some("zone.fill_dirty")));
+        engine.apply_batch(&[call("zone.fill", json!({}))]).unwrap();
+        assert_eq!(said(&engine), (Some("as_filled"), None));
     }
 
     #[test]

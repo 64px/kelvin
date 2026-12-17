@@ -10,16 +10,17 @@ use serde_json::json;
 
 use crate::cli::Outcome;
 
-const PLACE_USAGE: &str = "usage: kelvin pcb place [--units mm|in] [--only-smd] [--exclude-th] [--exclude-dnp] [--exclude-bom] [--top] [--bottom] [--csv] \
-                           [--aux-origin] [--negate-bottom-x] [--variant NAME] [--report] BOARD";
-const JOBFILE_USAGE: &str = "usage: kelvin pcb jobfile [--gerber LAYER=FILE]... --output FILE BOARD";
+pub const PLACE_USAGE: &str = "usage: kelvin pcb place [--units mm|in] [--only-smd] [--exclude-th] [--exclude-dnp] [--exclude-bom] [--top] [--bottom] [--csv] \
+                           [--aux-origin] [--negate-bottom-x] [--variant NAME] [--report] [-o|--output FILE] BOARD\nIncludes both sides unless --top or --bottom selects one.";
+pub const JOBFILE_USAGE: &str = "usage: kelvin pcb jobfile [--gerber LAYER=FILE]... --output FILE BOARD";
+pub const VRML_USAGE: &str = "usage: kelvin pcb vrml --scale FACTOR --origin X,Y [export vrml options] BOARD";
 
 fn failure(message: String) -> Outcome {
     Outcome { code: 1, stderr: format!("{message}\n"), ..Outcome::default() }
 }
 
 pub fn run_place(args: &[String]) -> Outcome {
-    let (mut board, mut units_mm, mut variant, mut report) = (None, true, String::new(), false);
+    let (mut board, mut units_mm, mut variant, mut report, mut output) = (None, true, String::new(), false, None);
     let mut flags = [false; 8];
     let names = ["--only-smd", "--exclude-th", "--exclude-dnp", "--exclude-bom", "--top", "--bottom", "--csv", "--aux-origin"];
     let mut negate_bottom_x = false;
@@ -35,6 +36,10 @@ pub fn run_place(args: &[String]) -> Outcome {
                 Some(name) => variant = name.clone(),
                 None => return failure(PLACE_USAGE.into()),
             },
+            "-o" | "--output" => match rest.next() {
+                Some(file) => output = Some(file.clone()),
+                None => return failure(PLACE_USAGE.into()),
+            },
             "--negate-bottom-x" => negate_bottom_x = true,
             "--report" => report = true,
             flag if names.contains(&flag) => flags[names.iter().position(|name| *name == flag).expect("the flag is listed")] = true,
@@ -46,10 +51,25 @@ pub fn run_place(args: &[String]) -> Outcome {
     let mut reporter = Reporter::default();
     let Some(loaded) = get_board(&board, &mut reporter) else { return failure(format!("The board {board} could not be read: {}. Check the path.", crate::cli::common::board_read_error(&reporter))) };
     let [only_smd, exclude_th, exclude_dnp, exclude_bom, top, bottom, csv, aux_origin] = flags;
-    let mut exporter = PlaceFileExporter::new(&loaded.board, units_mm, only_smd, exclude_th, exclude_dnp, exclude_bom, top, bottom, csv, aux_origin, negate_bottom_x);
+    let both = !top && !bottom;
+    let mut exporter = PlaceFileExporter::new(&loaded.board, units_mm, only_smd, exclude_th, exclude_dnp, exclude_bom, top || both, bottom || both, csv, aux_origin, negate_bottom_x);
     exporter.set_variant(&variant);
     let text = if report { exporter.gen_report_data(&BoardVisibility::default()) } else { exporter.gen_position_data() };
-    Outcome { stdout: json!({ "text": text, "count": exporter.footprint_count() }).to_string(), ..Outcome::default() }
+    let count = exporter.footprint_count();
+    let Some(output) = output else { return Outcome { stdout: json!({ "text": text, "count": count }).to_string(), ..Outcome::default() } };
+    match write_placement(Path::new(&output), &text) {
+        Ok(()) => Outcome { stdout: format!("Saved {output} ({count} footprints)\n"), ..Outcome::default() },
+        Err(message) => failure(message),
+    }
+}
+
+fn write_placement(output: &Path, text: &str) -> Result<(), String> {
+    let target = std::fs::canonicalize(output).unwrap_or_else(|_| output.to_path_buf());
+    let design = target.extension().is_some_and(|extension| extension.to_string_lossy().to_ascii_lowercase().starts_with("kicad_"));
+    if design {
+        return Err(format!("{}: -o writes a placement file, and this is a KiCad design file", output.display()));
+    }
+    kelvin_engine::atomic_file::write(output, text.as_bytes()).map_err(|error| format!("{}: {error}", output.display()))
 }
 
 pub fn run_jobfile(args: &[String]) -> Outcome {
@@ -91,7 +111,7 @@ pub fn run_vrml(args: &[String]) -> Outcome {
             _ => rest.push(arg.clone()),
         }
     }
-    let (Some(scale), Some((x, y))) = (scale, origin) else { return failure("usage: kelvin pcb vrml --scale FACTOR --origin X,Y [export vrml options] BOARD".into()) };
+    let (Some(scale), Some((x, y))) = (scale, origin) else { return failure(VRML_USAGE.into()) };
     let (outcome, job) = crate::cli::execute_to_job(&rest);
     match job {
         Some(Job::ExportPcb3d(mut vrml)) => {

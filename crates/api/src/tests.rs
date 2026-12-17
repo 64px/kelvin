@@ -17,6 +17,9 @@ use crate::kiapi::common::{ApiRequest, ApiRequestHeader, ApiResponse, ApiStatusC
 use crate::server::ApiServer;
 use crate::utils::{pack_any, unpack_any};
 
+mod extensions;
+mod origin;
+
 fn send<M: prost::Name>(server: &mut ApiServer, message: &M) -> ApiResponse {
     let header = Some(ApiRequestHeader { kicad_token: server.token().to_string(), client_name: "test".to_string() });
     let bytes = ApiRequest { header, message: Some(pack_any(message)) }.encode_to_vec();

@@ -1,9 +1,11 @@
 import re
 
 from . import _constants as C
+from . import _host
 from ._items import DRAWINGS, KIID
 from ._layer_ids import IsCopperLayer, IsViaPadLayer
 from ._layer_tables import LAYER_NAMES, LEGACY_LAYERS, MAP_3D_TO_PCB, MAP_PCB_TO_3D
+from ._swig import _swig_int
 
 _BASE_TYPES = {
     **dict.fromkeys((C.SCH_FIELD_LOCATE_REFERENCE_T, C.SCH_FIELD_LOCATE_VALUE_T, C.SCH_FIELD_LOCATE_FOOTPRINT_T, C.SCH_FIELD_LOCATE_DATASHEET_T), C.SCH_FIELD_T),
@@ -212,36 +214,37 @@ _HTML_ESCAPES = (("&", "&amp;"), ('"', "&quot;"), ("'", "&apos;"), ("<", "&lt;")
 
 
 def BaseType(type_id):
-    return _BASE_TYPES.get(int(type_id), int(type_id))
+    type_id = _swig_int(type_id, "BaseType", 1, "KICAD_T")
+    return _BASE_TYPES.get(type_id, type_id)
 
 
 def IsNullType(type_id):
-    return int(type_id) <= 0
+    return _swig_int(type_id, "IsNullType", 1, "KICAD_T") <= 0
 
 
 def IsInstantiableType(type_id):
-    type_id = int(type_id)
+    type_id = _swig_int(type_id, "IsInstantiableType", 1, "KICAD_T")
     return not IsNullType(type_id) and type_id not in _NOT_INSTANTIABLE
 
 
 def IsEeschemaType(type_id):
-    return int(type_id) in _EESCHEMA_TYPES
+    return _swig_int(type_id, "IsEeschemaType", 1, "KICAD_T") in _EESCHEMA_TYPES
 
 
 def IsPcbnewType(type_id):
-    return int(type_id) in _PCBNEW_TYPES
+    return _swig_int(type_id, "IsPcbnewType", 1, "KICAD_T") in _PCBNEW_TYPES
 
 
 def IsGerbviewType(type_id):
-    return int(type_id) in _GERBVIEW_TYPES
+    return _swig_int(type_id, "IsGerbviewType", 1, "KICAD_T") in _GERBVIEW_TYPES
 
 
 def IsPageLayoutEditorType(type_id):
-    return int(type_id) in _PAGE_LAYOUT_TYPES
+    return _swig_int(type_id, "IsPageLayoutEditorType", 1, "KICAD_T") in _PAGE_LAYOUT_TYPES
 
 
 def IsMiscType(type_id):
-    return int(type_id) in _MISC_TYPES
+    return _swig_int(type_id, "IsMiscType", 1, "KICAD_T") in _MISC_TYPES
 
 
 def IsTypeCorrect(type_id):
@@ -249,7 +252,7 @@ def IsTypeCorrect(type_id):
 
 
 def LayerName(layer):
-    layer = int(layer)
+    layer = _swig_int(layer, "LayerName", 1)
     if layer in LAYER_NAMES:
         return LAYER_NAMES[layer]
     if 0 < layer < C.PCB_LAYER_ID_COUNT and layer & 1:
@@ -258,7 +261,7 @@ def LayerName(layer):
 
 
 def BoardLayerFromLegacyId(legacy_id):
-    legacy_id = int(legacy_id)
+    legacy_id = _swig_int(legacy_id, "BoardLayerFromLegacyId", 1)
     if legacy_id in LEGACY_LAYERS:
         return LEGACY_LAYERS[legacy_id]
     if legacy_id < 0:
@@ -269,25 +272,25 @@ def BoardLayerFromLegacyId(legacy_id):
 
 
 def Map3DLayerToPCBLayer(layer):
-    return MAP_3D_TO_PCB.get(int(layer), C.UNDEFINED_LAYER)
+    return MAP_3D_TO_PCB.get(_swig_int(layer, "Map3DLayerToPCBLayer", 1), C.UNDEFINED_LAYER)
 
 
 def MapPCBLayerTo3DLayer(layer):
-    return MAP_PCB_TO_3D.get(int(layer), C.UNDEFINED_LAYER)
+    return MAP_PCB_TO_3D.get(_swig_int(layer, "MapPCBLayerTo3DLayer", 1, "PCB_LAYER_ID"), C.UNDEFINED_LAYER)
 
 
 def SHAPE_TYPE_asString(shape_type):
-    return _SHAPE_TYPE_NAMES.get(int(shape_type), "")
+    return _SHAPE_TYPE_NAMES.get(_swig_int(shape_type, "SHAPE_TYPE_asString", 1, "SHAPE_TYPE"), "")
 
 
 def EDAItemFlagsToString(flags):
-    flags = int(flags)
+    flags = _swig_int(flags, "EDAItemFlagsToString", 1, "EDA_ITEM_FLAGS")
     names = [name for name in _ITEM_FLAG_NAMES if flags & getattr(C, name)]
     return " | ".join(names) if names else "0"
 
 
 def GetNetnameLayer(layer):
-    layer = int(layer)
+    layer = _swig_int(layer, "GetNetnameLayer", 1)
     if IsCopperLayer(layer) or IsViaPadLayer(layer):
         return C.NETNAMES_LAYER_ID_START + layer
     return C.Cmts_User
@@ -406,6 +409,7 @@ def ToGalLayer(aInteger):
 
 
 def IsActionRunning():
+    _host.warn_once("IsActionRunning", "Kelvin does not tell pcbnew whether an editor action runs; the answer is False")
     return False
 
 
@@ -436,7 +440,10 @@ def GetCurrentSelection():
     from ._board import _current
 
     board = _current["board"]
-    return DRAWINGS([] if board is None or board._session is None else board._selected_items())
+    selected = [] if board is None or board._session is None else board._selected_items()
+    if not selected and (board is None or board._session is None or board._session.process is not None):
+        _host.warn_once("GetCurrentSelection", "no board in an editor, so there is no editor selection")
+    return DRAWINGS(selected)
 
 
 def new_clone(aItem):

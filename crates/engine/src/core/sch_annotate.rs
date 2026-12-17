@@ -38,13 +38,13 @@ const SCOPE: ArgDef = ArgDef::new(
 )
 .values(&["all", "sheet", "selection"])
 .default("\"all\"");
-const DOCUMENT: ArgDef = ArgDef::new("document", ArgKind::Text, "The schematic document of the sheet; needed for the sheet and selection scopes.");
+const DOCUMENT: ArgDef = ArgDef::new("document", ArgKind::Text, "The schematic document of the sheet, as summary names it; required for the sheet and selection scopes. Omitted with scope all: the first sheet of the hierarchy.");
 const PAGE: ArgDef = ArgDef::new(
     "page",
     ArgKind::Text,
     "The sheet when the document's file is used by several sheets: its page number, or its sheet path (/uuid/uuid); left out, the first page of the document.",
 );
-const IDS: ArgDef = ArgDef::new("ids", ArgKind::Ids, "The selection: symbols, groups, and sheets, all in the document.");
+const IDS: ArgDef = ArgDef::new("ids", ArgKind::Ids, "Uuids of symbols, groups and sheets in the document; read by the selection scope. Omitted: nothing is selected.");
 const RECURSIVE: ArgDef = ArgDef::new("recursive", ArgKind::Bool, "Include the sheets below the sheet or the selected sheets.").default("true");
 
 pub(super) const ANNOTATE: CommandDef = CommandDef {
@@ -63,14 +63,14 @@ pub(super) const ANNOTATE: CommandDef = CommandDef {
         PAGE,
         IDS,
         RECURSIVE,
-        ArgDef::new("order", ArgKind::Text, "Number by X position (left to right) or by Y position (top to bottom).").values(&["x", "y"]),
+        ArgDef::new("order", ArgKind::Text, "Numbering order: x numbers by X position (left to right), y by Y position (top to bottom). Omitted: the project's annotation sort order.").values(&["x", "y"]),
         ArgDef::new(
             "method",
             ArgKind::Text,
-            "incremental: the first free number. sheet_x100 and sheet_x1000: start at the page number times 100 or 1000.",
+            "incremental: the first free number. sheet_x100 and sheet_x1000: start at the page number times 100 or 1000. Omitted: the project's annotation numbering method.",
         )
         .values(&["incremental", "sheet_x100", "sheet_x1000"]),
-        ArgDef::new("start_number", ArgKind::Integer, "Numbers start above this value with the incremental method."),
+        ArgDef::new("start_number", ArgKind::Integer, "Numbers start above this value, 0 to 999999, with the incremental method. Omitted: the project's annotation start number."),
         ArgDef::new("reset", ArgKind::Bool, "Renumber symbols that already have a reference.").default("false"),
         ArgDef::new("regroup_units", ArgKind::Bool, "With reset, let the units of multi-unit symbols form new packages.").default("false"),
     ],
@@ -104,7 +104,7 @@ pub(super) const ANNOTATION_INCREMENT: CommandDef = CommandDef {
         ArgDef::new("first", ArgKind::Text, "The first reference to change, such as R5; its prefix and its number.").required(),
         ArgDef::new("increment", ArgKind::Integer, "The number to add, from 1 to 64.").default("1"),
         ArgDef::new("all_sheets", ArgKind::Bool, "Every sheet, instead of the sheet of the document.").default("false"),
-        ArgDef::new("document", ArgKind::Text, "The schematic document of the sheet; needed without all_sheets."),
+        ArgDef::new("document", ArgKind::Text, "The schematic document of the sheet, as summary names it. Required unless all_sheets is true; it may be omitted with all_sheets."),
         PAGE,
     ],
     kicad_actions: &["eeschema.EditorControl.incrementAnnotations"],

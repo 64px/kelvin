@@ -88,7 +88,7 @@ impl State {
         let Some(run) = self.checks.fill.take() else { return false };
         self.background_jobs.remove(&run.job);
         match filled {
-            Some(filled) => self.keep_filled_zones(filled, &run.of, run.started.elapsed().as_secs_f64()),
+            Some(filled) => self.keep_filled_zones(filled, &run.of, run.started.elapsed().as_secs_f64(), true),
             None if run.progress.is_cancelled() => self.say(super::feedback::Kind::Info, "Fill all zones", "Canceled. The zones keep their fills."),
             None => self.say(super::feedback::Kind::Info, "Fill all zones", "The fill stopped before it finished."),
         }
@@ -102,11 +102,20 @@ impl State {
         }
     }
 
-    pub(in crate::shell) fn keep_filled_zones(&mut self, (filled, refused): (Board, Vec<Kiid>), of: &Stamp, seconds: f64) {
+    pub(in crate::shell) fn keep_filled_zones(&mut self, (filled, refused): (Board, Vec<Kiid>), of: &Stamp, seconds: f64, explicit: bool) {
         let handed = self.engine.as_mut().is_some_and(|engine| engine.hand_over_filled_board(filled, of));
         if handed {
-            self.defer_refresh = true;
-            self.engine_call(Call { command: "zone.merge_filled".into(), args: json!({}) });
+            let call = Call { command: "zone.merge_filled".into(), args: json!({}) };
+            let before = of.clone();
+            self.engine_send_checked_now(vec![call], move |s| {
+                if explicit {
+                    if s.engine.as_ref().is_some_and(|engine| engine.stamp() == before) {
+                        s.say(super::feedback::Kind::HiddenEdit { undo: false }, "Fill all zones", super::words::NOTHING_CHANGED);
+                    }
+                } else {
+                    s.checked_fills_merged(&before);
+                }
+            }, |s, cause| s.say(super::feedback::Kind::Refusal { near: None }, "Fill all zones", cause));
             if !refused.is_empty() {
                 self.say(super::feedback::Kind::Refusal { near: None }, "Hatched zone not filled", refused.into_iter().map(refused_zone_warning).collect::<Vec<_>>().join(" "));
             }

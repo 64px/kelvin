@@ -231,7 +231,7 @@ impl State {
                 Some(parked) => self.propose_parked(parked, seen, run.title, author, session, Some(reply), Some(out), result_lines(&report), kelvin_plugins::reply(&ran)),
                 None if run.cancel => {
                     let cancelled = Failure::new("cancelled", run.title, "the user stopped the run", "ask the user before running it again");
-                    let _ = reply.send(Err(codemode::failed(&cancelled, &ran.logs.lines, out)));
+                    let _ = reply.send(Err(codemode::failed_run(&cancelled, &ran.logs, out)));
                 }
                 None => {
                     let _ = reply.send(codemode::answer(&ran, preview, None, out).map(super::agent::text));
@@ -240,7 +240,7 @@ impl State {
         }
     }
 
-    pub(super) fn selected_references(&self) -> Vec<String> {
+    pub(in crate::shell) fn selected_references(&self) -> Vec<String> {
         let chosen = |id: &kelvin_engine::kiid::Kiid| self.selected.contains(id);
         self.doc
             .components

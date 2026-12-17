@@ -1,6 +1,5 @@
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, PoisonError};
 
 use serde::Deserialize;
 
@@ -8,28 +7,7 @@ use crate::core::rule_state::RuleState;
 use crate::core::{DocId, Editor, Engine};
 use crate::library::manager::LibraryManager;
 
-use super::check::{CheckArgs, Checked, Report};
-
-#[derive(Debug)]
-struct Read {
-    of: PathBuf,
-    per_rule: usize,
-    files: Vec<PathBuf>,
-    stamp: u64,
-    rules: RuleState,
-    report: Arc<Report>,
-}
-
-type Held = Option<Read>;
-
-#[derive(Debug, Default)]
-pub(super) struct Baselines([Mutex<Held>; 2]);
-
-impl Baselines {
-    fn held(&self, erc: bool) -> std::sync::MutexGuard<'_, Held> {
-        self.0[usize::from(erc)].lock().unwrap_or_else(PoisonError::into_inner)
-    }
-}
+use super::check::{CheckArgs, CheckCoverage, Checked, Report};
 
 pub(super) struct SavedFiles {
     open: Option<(PathBuf, PathBuf)>,
@@ -56,11 +34,12 @@ impl SavedCheck {
         SavedCheck { files: SavedFiles::of(engine, args.erc), live, args: args.clone() }
     }
 
-    pub(super) fn report(self, baselines: &Baselines) -> Report {
+    pub(super) fn report(self) -> Report {
         let SavedCheck { files, live, args } = self;
-        let (mut report, rules) = files.read(baselines, &args);
+        let (mut report, rules) = files.read(&args);
+        report.coverage = report.coverage.map(|coverage| CheckCoverage { input: "saved", ..coverage });
         if let Some(rules) = rules {
-            report.rules_changed = live.rules.changed_from(&rules, &live.libraries);
+            (report.rules_changed, report.rule_diff) = live.rules.changed_from(&rules, &live.libraries);
         }
         report.revision = live.revision;
         report.project = live.design;
@@ -90,23 +69,16 @@ impl SavedFiles {
         SavedFiles { open, project, files: engine.stamped_files() }
     }
 
-    fn read(&self, baselines: &Baselines, args: &CheckArgs) -> (Report, Option<RuleState>) {
-        let (erc, per_rule) = (args.erc, args.per_rule.unwrap_or(super::DEFAULT_PER_RULE));
+    fn read(&self, args: &CheckArgs) -> (Report, Option<RuleState>) {
+        let erc = args.erc;
         let checked = if erc { Checked::Erc } else { Checked::Drc };
         let unread = |why: String| (Report { unread: Some(why), ..Report::of_nothing(checked) }, None);
         let Some((path, expected)) = &self.open else {
             return match self.project.as_ref().filter(|project| project.is_file()) {
                 Some(project) => unread(format!("{} is there and the file to check beside it is not, so its rules cannot be compared", project.display())),
-                None => (Report::of_nothing(checked), None),
+                None => (Report { not_checked: Some("no saved file to check"), ..Report::of_nothing(checked) }, None),
             };
         };
-        if let Some(read) = &*baselines.held(erc)
-            && read.of == *expected
-            && read.per_rule == per_rule
-            && read.stamp == stamp(&read.files)
-        {
-            return ((*read.report).clone(), Some(read.rules.clone()));
-        }
         let before = stamp(&self.files);
         let read = Engine::open(path).map_err(|error| error.to_string()).and_then(|engine| {
             if checked_file(&engine, erc).as_ref() != Some(expected) {
@@ -120,14 +92,10 @@ impl SavedFiles {
             if stamp(&self.files) != before || stamp(&files) != held {
                 return Err("the files changed while they were read".to_owned());
             }
-            Ok(Read { of: expected.clone(), per_rule, files, stamp: held, rules, report: Arc::new(report) })
+            Ok((report, rules))
         });
         match read {
-            Ok(read) => {
-                let found = ((*read.report).clone(), Some(read.rules.clone()));
-                *baselines.held(erc) = Some(read);
-                found
-            }
+            Ok((report, rules)) => (report, Some(rules)),
             Err(why) => unread(why),
         }
     }
@@ -164,6 +132,77 @@ pub struct CheckedSave {
 }
 
 impl Engine {
+    pub fn setup_delta(&self) -> impl FnOnce(&Engine) -> Option<Vec<serde_json::Value>> + use<> {
+        let before = RuleState::of(self);
+        move |engine| RuleState::of(engine).changed_from(&before, &engine.design().library_manager).1
+    }
+
+    pub(super) fn checked_library_additions(&self) -> Option<Vec<String>> {
+        let design = self.design();
+        let mut additions = self.modified().iter().copied().filter(|doc| !matches!(doc, DocId::Board | DocId::Screen(_))).peekable();
+        additions.peek()?;
+        let root = design.dir.canonicalize().ok()?;
+        let mut destinations = std::collections::BTreeSet::new();
+        let mut footprints = std::collections::BTreeMap::new();
+        let mut symbols = Vec::new();
+        let mut documents = Vec::new();
+        for doc in additions {
+            match doc {
+                DocId::Footprint(_) => {
+                    let entry = design.library_footprint(doc);
+                    let dir = &entry.target.dir;
+                    let resolved = if dir.try_exists().ok()? {
+                        dir.canonicalize().ok()?
+                    } else {
+                        dir.parent()?.canonicalize().ok()?.join(dir.file_name()?)
+                    };
+                    let path = entry.file();
+                    if !entry.target.in_library || entry.on_disk.is_some() || entry.board_origin.is_some()
+                        || !resolved.starts_with(&root) || !destinations.insert(resolved.join(path.file_name()?))
+                        || path.try_exists().ok()? || footprints.insert(entry.lib_id(), entry.footprint.as_ref()?).is_some() {
+                        return None;
+                    }
+                }
+                DocId::SymbolLib(index) => {
+                    let entry = &design.libraries[index];
+                    let path = entry.file.canonicalize().ok()?;
+                    if entry.table_row.is_some() || entry.schematic_symbol.is_some() || !path.starts_with(&root) || !destinations.insert(path) {
+                        return None;
+                    }
+                    let saved = crate::core::design::read_library(&entry.file).ok()?;
+                    let current = &entry.lib;
+                    let count = saved.symbols.len();
+                    if count >= current.symbols.len() {
+                        return None;
+                    }
+                    if saved.version != current.version || saved.generator_version != current.generator_version || !current.symbols.starts_with(&saved.symbols) {
+                        // Forced by KiCad: saving sorts symbols and rewrites the header, but the editor keeps insertion order and session IDs.
+                        let mut prior = current.clone();
+                        prior.symbols.truncate(count);
+                        if crate::richio::text_mode(&crate::sch::write_symbol_lib(&prior)) != std::fs::read_to_string(&entry.file).ok()? {
+                            return None;
+                        }
+                    }
+                    symbols.extend(&current.symbols[count..]);
+                }
+                _ => return None,
+            }
+            documents.push(design.name(doc));
+        }
+        if symbols.is_empty() || symbols.len() != footprints.len() {
+            return None;
+        }
+        for symbol in symbols {
+            let id = &symbol.field(crate::sch::field::FieldId::Footprint)?.text.text;
+            let footprint = footprints.remove(id)?;
+            let check = crate::parts::check::verify(Some(symbol), Some(footprint));
+            if check.pins == 0 || !check.clean() {
+                return None;
+            }
+        }
+        Some(documents)
+    }
+
     pub fn checked_save_holds(&self, checked: &CheckedSave) -> Result<(), String> {
         let dirty = !self.modified().is_empty() || self.project_modified() || self.drc_rules_modified();
         if checked.clean {
@@ -175,7 +214,7 @@ impl Engine {
         if checked.revision != Some(self.revision()) {
             return Err("the design changed after it was checked".to_owned());
         }
-        if !checked.uncovered && self.modified().iter().any(|doc| !matches!(doc, DocId::Board | DocId::Screen(_))) {
+        if !checked.uncovered && self.modified().iter().any(|doc| !matches!(doc, DocId::Board | DocId::Screen(_))) && self.checked_library_additions().is_none() {
             return Err("the save would write a file that no check covers".to_owned());
         }
         self.check_disk(&self.files_to_write(Editor::Board)).map_err(|error| error.to_string())

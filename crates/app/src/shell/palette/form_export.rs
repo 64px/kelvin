@@ -266,6 +266,33 @@ fn follow_suffix(form: &mut Form, values: &Value) {
     }
 }
 
+fn replacement_words(engine: &Engine, export: &Export, values: &Value, target: &Path) -> Option<String> {
+    let spec = export.spec;
+    if spec.job.is_some_and(|job| job.opens) {
+        return None;
+    }
+    let existing: Vec<PathBuf> = known_files(engine, spec, values, target)?.into_iter().filter(|file| file.is_file()).collect();
+    let confirms = spec.job.and_then(|job| job.asks_before_replacing).is_some_and(|flag| values[flag].as_bool() != Some(true) && !export.replace);
+    Some(match existing.as_slice() {
+        [] => "Nothing is overwritten.".to_owned(),
+        [_] if confirms => format!("{} exists: you confirm before it is replaced.", names(&existing)),
+        [_] => format!("Replaces {}.", names(&existing)),
+        many => format!("Replaces {} existing files.", many.len()),
+    })
+}
+
+fn source_words(engine: &Engine, spec: &ExportSpec, values: &Value) -> Option<String> {
+    let job = spec.job?;
+    let name_of = |path: &Path| path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+    let board = || engine.design().board.as_ref().map(|(path, _)| name_of(path));
+    match job.name {
+        "pcb.plot" | "pcb.print" | "pcb.drill" | "pcb.position" => Some(if (job.notice)(engine).is_some() { format!("From {}, without its unsaved edits.", board()?) } else { format!("From {}, as saved.", board()?) }),
+        "pcb.export_3d" if super::super::export_studio::Studio::chosen(values).is_some() => Some(format!("From {} as it is open now.", board()?)),
+        "sch.plot" | "sch.print" => Some(format!("From {} as it is open now.", name_of(&super::super::plot::root_file(engine)?))),
+        _ => None,
+    }
+}
+
 pub fn check(form: &mut Form, engine: &Engine) {
     follow_choices(form);
     for field in &mut form.fields {
@@ -283,17 +310,20 @@ pub fn check(form: &mut Form, engine: &Engine) {
         let preview = export.spec.job.map(|job| listing(job, engine, &values)).unwrap_or_default();
         let words = match export.spec.job {
             Some(job) if job.name == "sch.netlist" && values.get("format").and_then(Value::as_str) == Some("plugin") => "The plugin chooses the output extension.".to_owned(),
-            Some(job) if matches!(job.name, "pcb.position" | "pcb.drill" | "sch.netlist") && !preview.is_empty() => format!("Writes {preview}."),
+            Some(job) if matches!(job.name, "pcb.position" | "pcb.drill") && !preview.is_empty() => format!("Writes {preview} into {}.", near_end(target)),
+            Some(job) if job.name == "sch.netlist" && !preview.is_empty() => format!("Writes {preview}."),
             Some(_) if !preview.is_empty() => format!("Writes into {}: {preview}.", near_end(target)),
             Some(job) if job.opens => format!("Imports {} and reloads the project.", target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()),
-            Some(job) if job.file => format!("Writes {}.", target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()),
+            Some(job) if job.file => format!("Writes {}.", near_end(target)),
             Some(_) => format!("Writes into {}.", near_end(target)),
             None => format!("Writes {}.", names(&files_of(export.spec, target))),
         };
-        Outcome::Ready(match output_units(form, &values) {
+        let words = match output_units(form, &values) {
             Some(units) => format!("{} ({units}).", words.trim_end_matches('.')),
             None => words,
-        })
+        };
+        let before_writing = [replacement_words(engine, export, &values, target), super::super::print_board::destination(&values, export.spec.job), source_words(engine, export.spec, &values)];
+        Outcome::Ready(before_writing.into_iter().flatten().fold(words, |all, part| format!("{all} {part}")))
     } else {
         Outcome::Missing(missing)
     };
@@ -420,7 +450,7 @@ fn run_form(s: &mut State, guarded: bool) {
     conclude(s, written, opens);
 }
 
-fn claimed(engine: &Engine, spec: &ExportSpec, args: &Value, first: &Path) -> Vec<PathBuf> {
+fn known_files(engine: &Engine, spec: &ExportSpec, args: &Value, first: &Path) -> Option<Vec<PathBuf>> {
     let files = match spec.job {
         None => {
             let mut files = files_of(spec, first);
@@ -432,17 +462,21 @@ fn claimed(engine: &Engine, spec: &ExportSpec, args: &Value, first: &Path) -> Ve
         Some(job) if job.file => vec![first.to_path_buf()],
         Some(job) => {
             let sheet_pdf = matches!(job.name, "sch.plot" | "sch.print") && args["format"].as_str().is_none_or(|format| format == "pdf");
-            let mut names = match engine.design().schematic.as_ref() {
+            let names: Vec<String> = match engine.design().schematic.as_ref() {
                 Some(_) if sheet_pdf => engine.design().file(kelvin_engine::core::DocId::Screen(0)).with_extension("pdf").file_name().map(|name| name.to_string_lossy().into_owned()).into_iter().collect(),
                 _ => (job.preview)(engine, args),
             };
             if names.is_empty() {
-                names.push(job.name.to_owned());
+                return None;
             }
             names.iter().map(|name| first.join(name)).collect()
         }
     };
-    in_the_project(engine, files)
+    Some(in_the_project(engine, files))
+}
+
+fn claimed(engine: &Engine, spec: &ExportSpec, args: &Value, first: &Path) -> Vec<PathBuf> {
+    known_files(engine, spec, args, first).unwrap_or_else(|| in_the_project(engine, vec![first.join(spec.job.map_or("", |job| job.name))]))
 }
 
 pub(crate) fn in_the_project(engine: &Engine, files: Vec<PathBuf>) -> Vec<PathBuf> {

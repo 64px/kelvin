@@ -3,17 +3,21 @@ use kelvin_engine::core::Engine;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::error::Failure;
+use crate::error::{Failure, detail_of};
 use crate::policy::{Permission, Permissions};
 
-fn failed(target: &str, error: AxError) -> Failure {
+mod connections;
+pub(crate) use connections::trace;
+
+pub(crate) fn failed(target: &str, error: AxError) -> Failure {
+    let detail = detail_of(&error, target);
     let fault = serde_json::to_value(error.error).ok().and_then(|value| value.as_str().map(|name| name.replace('_', " "))).unwrap_or_default();
     let target = match error.target {
         Some(own) => format!("{target} {own}"),
         None => target.to_string(),
     };
     let hint = if error.choices.is_empty() { error.hint } else { format!("{}; choices: {}", error.hint, error.choices.join(", ")) };
-    Failure::new(&fault, target, error.cause, hint)
+    Failure::new(&fault, target, error.cause, hint).with(detail)
 }
 
 fn plain<T: Serialize>(value: T) -> Value {
@@ -161,9 +165,13 @@ pub(crate) struct LibFindOf {
     #[serde(default)]
     kind: Option<String>,
     #[serde(default)]
+    from: Option<usize>,
+    #[serde(default)]
     limit: Option<usize>,
     #[serde(default, rename = "for")]
     for_symbol: Option<String>,
+    #[serde(default)]
+    library: Option<String>,
 }
 
 pub(crate) fn lib_find(engine: &Engine, args: LibFindOf) -> Result<Value, Failure> {
@@ -171,7 +179,7 @@ pub(crate) fn lib_find(engine: &Engine, args: LibFindOf) -> Result<Value, Failur
         return Err(Failure::example("bad arguments", "kelvin.lib.find limit", "the limit is 1 or more", "leave it out for 5", "kelvin.lib.find(\"resistor\", {kind: \"symbol\"})"));
     }
     let kind = args.kind.as_deref().unwrap_or("symbol");
-    kelvin_engine::ax::find_cards(engine.libraries(), kind, &args.text, args.limit.unwrap_or(5).min(10), args.for_symbol.as_deref())
+    kelvin_engine::ax::find_cards_in(engine.libraries(), kind, &args.text, args.from.unwrap_or(0), args.limit.unwrap_or(5).min(10), args.for_symbol.as_deref(), args.library.as_deref())
         .map(plain)
         .map_err(|error| failed("kelvin.lib.find", error))
 }
@@ -215,10 +223,18 @@ pub(crate) struct LibLibrariesOf {
     needle: Option<String>,
     #[serde(default)]
     kind: Option<String>,
+    from: Option<usize>,
+    limit: Option<usize>,
+    counts: Option<bool>,
 }
 
 pub(crate) fn lib_libraries(engine: &Engine, args: LibLibrariesOf) -> Result<Value, Failure> {
-    kelvin_engine::ax::libraries_list(engine.libraries(), args.kind.as_deref(), args.needle.as_deref()).map(plain).map_err(|error| failed("kelvin.lib.libraries", error))
+    let (manager, kind, needle) = (engine.libraries(), args.kind.as_deref(), args.needle.as_deref());
+    let page = match (args.from, args.limit, args.counts) {
+        (None, None, None) => kelvin_engine::ax::libraries_list(manager, kind, needle),
+        (from, limit, counts) => kelvin_engine::ax::libraries_page(manager, kind, needle, from.unwrap_or(0), limit.unwrap_or(40), counts.unwrap_or(true)),
+    };
+    page.map(plain).map_err(|error| failed("kelvin.lib.libraries", error))
 }
 
 #[derive(Deserialize)]
@@ -238,18 +254,25 @@ pub(crate) struct ReviewOf {
     area: Option<[f64; 4]>,
     #[serde(default)]
     from: Option<usize>,
+    limit: Option<usize>,
 }
 
 pub(crate) fn review(engine: &Engine, args: ReviewOf) -> Result<Value, Failure> {
+    if args.limit.is_some_and(|n| !(1..=64).contains(&n)) {
+        return Err(Failure::new("bad arguments", "kelvin.review", "limit must be 1 to 64", "Omit limit for a short page or use the returned next_from as from."));
+    }
     let from = args.from.unwrap_or(0);
     let review = engine
         .ax()
         .review(&ReviewArgs { checks: args.checks, per_rule: None, pin: None, area: args.area, from: Some(from) })
         .map_err(|error| failed("kelvin.review", error))?;
-    let left_undone = review.all.len().saturating_sub(from + review.findings.len());
-    let mut value = serde_json::json!({ "rubric": review.rubric, "findings": review.findings, "left_undone": left_undone });
-    if let Some(next_from) = review.next_from {
-        value["next_from"] = serde_json::json!(next_from);
+    let start = from.min(review.all.len());
+    let count = args.limit.unwrap_or(review.findings.len()).min(review.all.len() - start);
+    let end = start + count;
+    let left_undone = review.all.len() - end;
+    let mut value = serde_json::json!({ "rubric": review.rubric, "findings": &review.all[start..end], "left_undone": left_undone, "total": review.all.len() });
+    if left_undone > 0 {
+        value["next_from"] = serde_json::json!(end);
     }
     Ok(value)
 }
@@ -286,6 +309,8 @@ mod tests {
     fn lib_ops_return_cards_picks_and_libraries() {
         let mut engine = engine("measure");
         let card = value(go(&mut engine, "return kelvin.lib.symbol('Device:R')", Mode::Apply));
+        let end = value(go(&mut engine, "return kelvin.lib.symbol('Device:R').pins[0].at_mm", Mode::Apply));
+        assert_eq!(end.as_array().map(|at| at.iter().filter_map(serde_json::Value::as_f64).collect::<Vec<_>>()), Some(vec![0.0, 3.81]), "{end}");
         assert_eq!(card["pins"].as_array().map(Vec::len), Some(2), "{card}");
         assert_eq!(card["pins"][0]["n"], json!("1"), "{card}");
         let picked = value(go(&mut engine, "return kelvin.lib.pick('cap 100nF 0603')", Mode::Apply));

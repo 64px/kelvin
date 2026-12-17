@@ -5,6 +5,7 @@ use kelvin_engine::core::{Call, Engine};
 use super::info::validate_document;
 use super::{board, PcbHandler};
 use crate::board::pack_embedded_files;
+use crate::editor::apply_as;
 use crate::kiapi::board::commands as bc;
 use crate::kiapi::common::types as ct;
 use crate::kiapi::common::ApiResponseStatus;
@@ -22,10 +23,10 @@ fn entry(file: &ct::EmbeddedFile) -> Result<serde_json::Value, ApiResponseStatus
     Ok(serde_json::json!({ "name": file.name, "type": kind, "data": data, "data_hash": file.data_hash }))
 }
 
-fn set(engine: &mut Engine, files: Option<&ct::EmbeddedFiles>, replace: bool) -> Result<(), ApiResponseStatus> {
+fn set(engine: &mut Engine, client: &str, files: Option<&ct::EmbeddedFiles>, replace: bool) -> Result<(), ApiResponseStatus> {
     let entries = files.map(|files| files.files.iter().map(entry).collect::<Result<Vec<_>, _>>()).transpose()?.unwrap_or_default();
     let call = Call { command: "board.set_embedded_files".to_string(), args: serde_json::json!({ "files": entries, "replace": replace }) };
-    engine.apply_batch(&[call]).map(|_| ()).map_err(|_| bad_request("embedded file validation failed".to_string()))
+    apply_as(engine, client, &[call]).map(|_| ()).map_err(|_| bad_request("embedded file validation failed".to_string()))
 }
 
 impl PcbHandler {
@@ -34,13 +35,13 @@ impl PcbHandler {
         Ok(pack_embedded_files(&board(engine)?.1.embedded_files))
     }
 
-    pub(super) fn handle_add_embedded_files(&self, engine: &mut Engine, request: &bc::AddEmbeddedFiles) -> Result<(), ApiResponseStatus> {
+    pub(super) fn handle_add_embedded_files(&self, engine: &mut Engine, client: &str, request: &bc::AddEmbeddedFiles) -> Result<(), ApiResponseStatus> {
         validate_document(engine, request.board.as_ref())?;
-        set(engine, request.files.as_ref(), false)
+        set(engine, client, request.files.as_ref(), false)
     }
 
-    pub(super) fn handle_set_embedded_files(&self, engine: &mut Engine, request: &bc::SetEmbeddedFiles) -> Result<(), ApiResponseStatus> {
+    pub(super) fn handle_set_embedded_files(&self, engine: &mut Engine, client: &str, request: &bc::SetEmbeddedFiles) -> Result<(), ApiResponseStatus> {
         validate_document(engine, request.board.as_ref())?;
-        set(engine, request.files.as_ref(), true)
+        set(engine, client, request.files.as_ref(), true)
     }
 }

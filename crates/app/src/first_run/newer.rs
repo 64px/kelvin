@@ -80,7 +80,7 @@ pub fn view(s: &State) -> Option<El> {
     let found = s.manager.welcome.newer.found.as_ref()?;
     let kit = &s.theme.kit;
     Some(row().key("newer-kicad").mt(12.0).gap(8.0).items_center()
-        .child(text(format!("KiCad {} settings were found. Bring them over?", version(found))).font(ty::LABEL).color(s.theme.c.ink_muted))
+        .child(text(format!("KiCad {} settings were found. Bring them over?", version(found))).font(ty::LABEL).color(s.theme.c.ink))
         .child(button(kit, "newer-bring", "Bring them over", Weight::Secondary).on_press(|s: &mut State| answer(s, true)))
         .child(button(kit, "newer-later", "Not now", Weight::Secondary).on_press(|s: &mut State| answer(s, false))))
 }

@@ -7,6 +7,7 @@ from ._gal import GAL_SET
 from ._layers import layer_to_proto
 from ._kiid import KIID
 from ._structs import SwigPyObject as _SwigPyObject
+from ._swig import _swig_int
 from ._textvars import board_resolve, footprint_resolve
 
 DEFAULT_VARIANT = "< Default >"
@@ -421,11 +422,11 @@ class BOARD_EXTRA:
             self.SetElementVisibility(C.GAL_LAYER_ID_START + position, position in aMask._bits)
 
     def IsElementVisible(self, element):
-        return int(element) - C.GAL_LAYER_ID_START in self._visible_items()
+        return _swig_int(element, "BOARD_IsElementVisible", 2, "GAL_LAYER_ID") - C.GAL_LAYER_ID_START in self._visible_items()
 
     def SetElementVisibility(self, element, visible):
         bits = self._visible_items()
-        position = int(element) - C.GAL_LAYER_ID_START
+        position = _swig_int(element, "BOARD_SetElementVisibility", 2, "GAL_LAYER_ID") - C.GAL_LAYER_ID_START
         if visible:
             bits.add(position)
         else:

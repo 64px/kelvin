@@ -5,7 +5,7 @@ use crate::pcb::expr::item::{ItemId, find_by_uuid};
 use crate::pcb::layer::{B_CU, EDGE_CUTS, F_CU, PcbLayerId};
 use crate::project::Project;
 use crate::router::pns_item::{BoardItemRef, NetHandle};
-use crate::router::pns_kicad_iface::net_handle;
+use crate::router::pns_kicad_iface::{net_code, net_handle};
 use crate::router::pns_routing_settings::PnsMode;
 use crate::router::router_tool::{RouteFailure, RouterTool};
 
@@ -163,7 +163,15 @@ pub(super) fn route(design: &Design, project: Option<&Project>, tool: &mut Route
             message.push_str(&format!("; the nearest point where a track of this net fits is {}", mm(free)));
         }
     } else {
-        message.push_str(&format!("; next: no other layer, direction or shove mode reaches {end}: move {part} or the blocking item, or route to a free point first and on from there"));
+        let code = from.as_ref().map_or_else(|| net_code(request.net), |(_, pad)| pad.net);
+        let name = board.net_name(code);
+        message.push_str(&format!("; no single-layer attempt reached {end}"));
+        if !name.is_empty() && request.width.is_none() && (request.net == NetHandle::NULL || request.net == net_handle(code)) {
+            let args = serde_json::json!({"nets": [name], "retry": true, "max_seconds": 30});
+            message.push_str(&format!("; next: if vias are allowed and you want to route all opens on this net, try board.autoroute {args}"));
+        } else {
+            message.push_str(&format!("; next: inspect the path from {part} to {end} for a legal via or a different endpoint on the same net"));
+        }
     }
     CommandError::Refused(message)
 }

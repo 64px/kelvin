@@ -161,7 +161,7 @@ fn layer_picker(s: &State, side: Side, name: String) -> El {
     let open = s.tools.pair_picker == Some(side);
     row().key(format!("pair-{label}")).h(space::FIELD_H).grow(1.0).min_w(0.0)
         .px(space::ROW_PAD).gap(space::BUTTON_GAP).items_center().radius(radius::ROW)
-        .fill(if open { c.active } else { c.hover }).press(c.pressed).press_scale(motion::PRESS_SCALE)
+        .fill(if open { c.active } else { c.hover }).press(c.pressed)
         .role("button").label(format!("{label}: {name}")).cursor(Cursor::Pointer).focusable(true)
         .on_press(move |s: &mut State| s.tools.pair_picker = (!open).then_some(side))
         .child(text(name.clone()).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0).truncate().help_when_truncated(name))
@@ -220,8 +220,8 @@ pub fn view(s: &State) -> Option<El> {
         .child(row().items_center().child(add).child(spacer()).child(
             chrome::button(&s.theme.kit, "pair-done", "Done", chrome::Weight::Primary).mx(space::ROW_PAD).on_press(close),
         ));
-    let [left, top, width, height] = crate::shell::frame::Frame::of(s, s.ui.window_size).free();
-    let [x, y, ..] = rune::memo::layout("status-layer").unwrap_or([left, top + height, 0.0, 0.0]);
+    let [left, top, width, height] = crate::shell::frame::Frame::of(s, s.ui.window_size).focus_rect(s);
+    let [x, y, ..] = rune::memo::layout("board-tools").unwrap_or([left, top + height - crate::shell::frame::ABOVE_PALETTE, 0.0, 0.0]);
     let x = x.clamp(left, left + (width - CARD_W).max(0.0));
     let bottom = s.ui.window_size[1] - y + space::BUTTON_GAP;
     Some(chrome::scrolled(panel.max_h((y - top - space::DIALOG_PAD).max(space::ROW_H)))

@@ -281,9 +281,9 @@ pub fn view(s: &State, window: [f32; 2]) -> El {
         close: Some(State::sv_close),
     };
     let summary = match (v.library.is_empty(), v.symbols.len()) {
-        (true, _) => "No library".to_owned(),
-        (false, 1) => "1 symbol".to_owned(),
-        (false, count) => format!("{count} symbols"),
+        (true, _) => "Read only \u{b7} no library".to_owned(),
+        (false, 1) => "Read only \u{b7} 1 symbol".to_owned(),
+        (false, count) => format!("Read only \u{b7} {count} symbols"),
     };
     let footer = dialog_shell::Footer::Actions {
         summary: Some(summary),

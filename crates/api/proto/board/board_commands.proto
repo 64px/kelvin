@@ -718,3 +718,14 @@ message KelvinImportSpecctraSession
 
   string text = 2;
 }
+
+// Kelvin extension, not in KiCad: SaveDocument behind the checked-save gate of the host (the gate of do {save}).
+// Returns Empty when the files are written.  A held save answers AS_BAD_REQUEST with the reasons in the error
+// message, and a server whose host installed no gate answers AS_UNIMPLEMENTED; neither writes a file.
+// SaveDocument is not gated.
+message KelvinCheckedSave
+{
+  kiapi.common.types.DocumentSpecifier document = 1;
+  string expected_rules = 2;
+  bool refill = 3;
+}

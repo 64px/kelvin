@@ -20,18 +20,14 @@ pub fn is_versioned_env_var(name: &str, base_name: &str) -> bool {
     !version.is_empty() && version.chars().all(|c| c.is_ascii_digit())
 }
 
+pub(super) const CLI_ENV: &str = "KICAD_CLI";
+
 pub fn install_bin_dir() -> Option<PathBuf> {
-    PathBuf::from(std::env::var_os("KICAD_CLI")?).parent().map(PathBuf::from)
+    PathBuf::from(std::env::var_os(CLI_ENV)?).parent().map(PathBuf::from)
 }
 
 pub fn stock_data_dir() -> Option<PathBuf> {
-    super::paths::installed_stock_data_path().or_else(stock_data_dir_of_kicad_cli)
-}
-
-fn stock_data_dir_of_kicad_cli() -> Option<PathBuf> {
-    let cli = PathBuf::from(std::env::var_os("KICAD_CLI")?);
-    let stock = cli.parent()?.parent()?.join("share").join("kicad");
-    stock.is_dir().then_some(stock)
+    super::paths::process_sources(super::paths::find_stock_data_path)
 }
 
 impl Environment {

@@ -1,0 +1,384 @@
+--- a/crates/engine/src/ax/reference.rs
++++ b/crates/engine/src/ax/reference.rs
+@@ -1,10 +1,14 @@
+ mod change_returns;
+ mod discovery;
++mod index;
+ mod invocation;
+ mod query_returns;
+ 
+ use serde::Serialize;
+ 
++pub use index::SearchIndex;
++use index::{Indexed, Vocabulary};
++
+ use crate::core::setup::PAGES;
+ use crate::core::{ArgDef, ArgKind, COMMANDS, Effect, FileArg, PROJECT_OPS, QUERIES, ROUTE_STEPS, VCS_COMMANDS, VCS_QUERIES};
+ 
+@@ -209,25 +213,7 @@
+ }
+ 
+ pub fn needs<'d>(docs: &[&'d Doc], query: &str, in_scope: impl Fn(&Doc, &str) -> bool) -> Vec<Need<'d>> {
+-    let vocabulary = Vocabulary::of(docs);
+-    let mut before = None;
+-    clauses(query)
+-        .into_iter()
+-        .map(|(text, limit)| {
+-            if limit {
+-                return Need { text, limit, guided: false, choices: Vec::new(), read_as: None, hits: Vec::new() };
+-            }
+-            let asked = Asked::of(&text, &vocabulary, before);
+-            before = asked.access;
+-            let scoped: Vec<&Doc> = docs.iter().copied().filter(|doc| asked.names(doc) || in_scope(doc, &text)).collect();
+-            let mut ranked = ranked(&scoped, &asked);
+-            if ranked.hits.is_empty() && scoped.len() < docs.len() {
+-                ranked = self::ranked(docs, &asked);
+-            }
+-            let choices = ranked.choices.iter().copied().filter(|(op, _)| ranked.hits.iter().any(|doc| doc.name == *op)).collect();
+-            Need { text, limit, guided: ranked.guided, choices, read_as: asked.read_as, hits: ranked.hits }
+-        })
+-        .collect()
++    SearchIndex::default().needs(docs, query, in_scope)
+ }
+ 
+ pub fn merged<'d>(needs: &[Need<'d>]) -> Vec<&'d Doc> {
+@@ -396,63 +382,6 @@
+     let verbless = !words.iter().any(|word| is_verb(word));
+     let question = verbless && ["is ", "are ", "does ", "how ", "any "].iter().any(|opening| clause.starts_with(opening));
+     intent(words).or(question.then_some(Access::Reads)).or(before.filter(|_| verbless))
+-}
+-
+-struct Vocabulary<'d> {
+-    parts: std::collections::BTreeMap<String, usize>,
+-    about: std::collections::HashSet<String>,
+-    names: Vec<&'d str>,
+-}
+-
+-impl<'d> Vocabulary<'d> {
+-    fn of(docs: &[&'d Doc]) -> Self {
+-        let mut parts = std::collections::BTreeMap::new();
+-        let mut about = std::collections::HashSet::new();
+-        for doc in docs {
+-            for part in doc.name.to_lowercase().split(['.', '_', ' ']) {
+-                *parts.entry(stem(part).to_owned()).or_default() += 1;
+-            }
+-            about.extend(doc.about.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty()).map(|word| stem(word).to_owned()));
+-        }
+-        Vocabulary { parts, about, names: docs.iter().map(|doc| doc.name.as_str()).collect() }
+-    }
+-
+-    fn named(&self, word: &str) -> bool {
+-        let stem = stem(word);
+-        known_word(&canonical(word)).is_some() || self.parts.contains_key(stem) || (stem.len() > 3 && self.parts.keys().any(|part| part.starts_with(stem)))
+-    }
+-
+-    fn knows(&self, word: &str) -> bool {
+-        let stem = stem(word);
+-        self.named(word) || self.about.contains(stem) || (stem.len() > 4 && self.about.iter().any(|held| held.starts_with(stem)))
+-    }
+-
+-    fn spelled(&self, word: &str) -> Option<String> {
+-        let allowed = match word.len() {
+-            0..4 => return None,
+-            4..7 => 1,
+-            _ => 2,
+-        };
+-        let listed = SAME.iter().copied().map(|(said, _)| said).chain(READ_VERBS).chain(WRITE_VERBS).chain(NOUNS);
+-        self.parts
+-            .iter()
+-            .map(|(part, seen)| (part.as_str(), *seen))
+-            .chain(listed.map(|word| (word, 1)))
+-            .filter(|(held, _)| held.len() > 2 && held.len().abs_diff(word.len()) <= allowed)
+-            .map(|(held, seen)| (distance(word, held), std::cmp::Reverse(seen), held))
+-            .filter(|(apart, _, _)| *apart <= allowed)
+-            .min()
+-            .map(|(_, _, held)| held.to_owned())
+-    }
+-
+-    fn spelled_name(&self, token: &str) -> Option<&'d str> {
+-        let dotted = |name: &str| name.contains(['.', '_']);
+-        if token.len() < 6 || !dotted(token) || self.names.iter().any(|name| name.to_lowercase() == token) {
+-            return None;
+-        }
+-        let near = self.names.iter().filter(|name| dotted(name)).map(|name| (distance(token, &name.to_lowercase()), *name));
+-        near.filter(|(apart, _)| *apart <= 2).min().map(|(_, name)| name)
+-    }
+ }
+ 
+ fn distance(a: &str, b: &str) -> usize {
+@@ -535,9 +464,8 @@
+         Asked { whole, tokens, words, canonical, access, unmatched, read_as }
+     }
+ 
+-    fn names(&self, doc: &Doc) -> bool {
+-        let name = doc.name.to_lowercase();
+-        name == self.whole || self.tokens.contains(&name)
++    fn names(&self, lower: &str) -> bool {
++        lower == self.whole || self.tokens.iter().any(|token| token == lower)
+     }
+ 
+     fn has(&self, pattern: &str) -> bool {
+@@ -650,30 +578,22 @@
+     choices: Choices,
+ }
+ 
+-fn ranked<'d>(docs: &[&'d Doc], asked: &Asked) -> Ranked<'d> {
++fn ranked<'d>(docs: &[Indexed<'d, '_>], asked: &Asked) -> Ranked<'d> {
+     let (guide, choices) = guide_scores(asked);
+     let intents = discovery::intents(&asked.whole);
+-    let prepared: Vec<(Vec<String>, Vec<String>)> = docs
+-        .iter()
+-        .map(|doc| {
+-            let parts: Vec<String> = doc.name.to_lowercase().split(['.', '_', ' ']).map(|part| stem(part).to_owned()).collect();
+-            let about: Vec<String> = doc.about.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty()).map(str::to_owned).collect();
+-            (parts, about)
+-        })
+-        .collect();
+     let weights: Vec<u32> = asked
+         .words
+         .iter()
+         .map(|word| {
+             let stem = stem(word);
+-            let seen = prepared.iter().filter(|(parts, about)| parts.iter().any(|part| part == stem) || about.iter().any(|about| about.starts_with(stem))).count();
++            let seen = docs.iter().filter(|(_, terms)| terms.parts.iter().any(|part| part == stem) || terms.words.iter().any(|about| about.starts_with(stem))).count();
+             ((((docs.len() + 1) as f64).ln() - ((seen + 1) as f64).ln()) * 100.0) as u32
+         })
+         .collect();
+     let mut scored: Vec<((bool, bool, usize, u32, usize), &Doc)> = docs
+         .iter()
+-        .zip(&prepared)
+-        .filter_map(|(&doc, (parts, about))| {
++        .filter_map(|&(doc, terms)| {
++            let (parts, about) = (&terms.parts, &terms.words);
+             let named = |word: &str| parts.iter().any(|part| part == stem(word));
+             let (mut matched, mut score) = (0, 0u32);
+             for (word, weight) in asked.words.iter().zip(&weights) {
+@@ -692,9 +612,9 @@
+                     score = score.saturating_add(hit * 100_000 + weight);
+                 }
+             }
+-            let exact = asked.names(doc);
++            let exact = asked.names(&terms.lower);
+             let guided = guide.get(doc.name.as_str()).copied().unwrap_or_default();
+-            let fits = match (asked.access, access(&doc.name)) {
++            let fits = match (asked.access, terms.access) {
+                 (Some(wanted), Some(does)) => wanted == does,
+                 _ => true,
+             };
+--- a/crates/engine/src/ax/mod.rs
++++ b/crates/engine/src/ax/mod.rs
+@@ -45,7 +45,7 @@
+ pub use library::{Alternative, FootprintCard, Hit, LibHits, LibList, LibRow, ModelRow, LibPadRow, Pick, PinRow, SymbolCard, find_cards, find_cards_in, footprint_card, libraries_list, libraries_page, pick, symbol_card};
+ pub use measure::{Coverage, Gap, Named, Neck, TrackWidths};
+ pub use names::{Names, SymbolAt, id_of, pad_label};
+-pub use reference::{Doc, DocArg, Need, OperationGuide, engine_docs, external_operation, merged, needs, needs_plan, operation_guide, recipe_for, script_refusal, search, stages_files, unknown_name};
++pub use reference::{Doc, DocArg, Need, OperationGuide, SearchIndex, engine_docs, external_operation, merged, needs, needs_plan, operation_guide, recipe_for, script_refusal, search, stages_files, unknown_name};
+ pub use review::{Evidence, Finding, Review, ReviewArgs, RubricRow, Severity};
+ pub use units::facade_lengths;
+ pub use summary::{BoardFacts, Inspected, ItemFacts, NetFacts, PadFacts, PadRow, PartFacts, SchematicFacts, SheetRow, Status, Summary, SymbolFacts};
+--- a/crates/ax/src/ax/mod.rs
++++ b/crates/ax/src/ax/mod.rs
+@@ -72,7 +72,7 @@
+     }
+     let given = args.clone();
+     let answer = match (tool, engine) {
+-        ("search", _) => search(docs, args, out).map(Started::done),
++        ("search", _) => search(docs, &mut views.search, args, out).map(Started::done),
+         (_, None) => Err(no_design(syntax)),
+         ("summary", Some(engine)) => summary(engine, args, out).map(Started::done),
+         ("find", Some(engine)) => find(engine, args, out).map(Started::done),
+@@ -743,7 +743,7 @@
+     None
+ }
+ 
+-fn search(docs: &[Doc], args: Value, out: Out) -> Result<Reply, AxError> {
++fn search(docs: &[Doc], index: &mut facade::SearchIndex, args: Value, out: Out) -> Result<Reply, AxError> {
+     let args: SearchArgs = parse("search", args)?;
+     if args.limit == Some(0) {
+         return Err(AxError::argument("limit", "the limit is 1 or more", format!("leave it out for {DEFAULT_SEARCH_LIMIT}")));
+@@ -759,7 +759,7 @@
+         }
+     }
+     let pool: Vec<&Doc> = docs.iter().collect();
+-    let asked = facade::needs(&pool, &args.query, in_scope);
++    let asked = index.needs(&pool, &args.query, in_scope);
+     let mut found = facade::merged(&asked);
+     let setup = combined_setup(docs, &args.query, &asked);
+     if let Some(setup) = setup {
+--- a/crates/ax/src/ax/picture.rs
++++ b/crates/ax/src/ax/picture.rs
+@@ -48,6 +48,7 @@
+     gpu: Option<Headless>,
+     board: Option<BoardView>,
+     sheet: Option<SheetView>,
++    pub(super) search: kelvin_engine::ax::SearchIndex,
+ }
+ 
+ struct BoardView {
+--- /dev/null
++++ b/crates/engine/src/ax/reference/index.rs
+@@ -0,0 +1,164 @@
++use std::collections::{BTreeMap, HashSet};
++
++use super::{Access, Asked, Doc, NOUNS, Need, READ_VERBS, SAME, WRITE_VERBS, access, canonical, clauses, distance, known_word, ranked, stem};
++
++#[derive(Debug, Default)]
++pub struct SearchIndex {
++    terms: Vec<DocTerms>,
++    vocabulary: Vocabulary,
++}
++
++#[derive(Debug)]
++pub(super) struct DocTerms {
++    name: String,
++    about: String,
++    pub(super) lower: String,
++    pub(super) parts: Vec<String>,
++    pub(super) words: Vec<String>,
++    pub(super) access: Option<Access>,
++}
++
++pub(super) type Indexed<'d, 't> = (&'d Doc, &'t DocTerms);
++
++impl DocTerms {
++    fn of(doc: &Doc) -> Self {
++        let lower = doc.name.to_lowercase();
++        let parts = lower.split(['.', '_', ' ']).map(|part| stem(part).to_owned()).collect();
++        let words = doc.about.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty()).map(str::to_owned).collect();
++        DocTerms { name: doc.name.clone(), about: doc.about.clone(), parts, words, access: access(&doc.name), lower }
++    }
++}
++
++impl SearchIndex {
++    pub fn needs<'d>(&mut self, docs: &[&'d Doc], query: &str, in_scope: impl Fn(&Doc, &str) -> bool) -> Vec<Need<'d>> {
++        self.refresh(docs);
++        let pool: Vec<Indexed<'d, '_>> = docs.iter().copied().zip(&self.terms).collect();
++        let mut before = None;
++        clauses(query)
++            .into_iter()
++            .map(|(text, limit)| {
++                if limit {
++                    return Need { text, limit, guided: false, choices: Vec::new(), read_as: None, hits: Vec::new() };
++                }
++                let asked = Asked::of(&text, &self.vocabulary, before);
++                before = asked.access;
++                let scoped: Vec<Indexed> = pool.iter().copied().filter(|&(doc, terms)| asked.names(&terms.lower) || in_scope(doc, &text)).collect();
++                let mut found = ranked(&scoped, &asked);
++                if found.hits.is_empty() && scoped.len() < pool.len() {
++                    found = ranked(&pool, &asked);
++                }
++                let choices = found.choices.iter().copied().filter(|(op, _)| found.hits.iter().any(|doc| doc.name == *op)).collect();
++                Need { text, limit, guided: found.guided, choices, read_as: asked.read_as, hits: found.hits }
++            })
++            .collect()
++    }
++
++    fn refresh(&mut self, docs: &[&Doc]) {
++        let current = self.terms.len() == docs.len() && self.terms.iter().zip(docs).all(|(terms, doc)| terms.name == doc.name && terms.about == doc.about);
++        if !current {
++            let terms: Vec<DocTerms> = docs.iter().map(|doc| DocTerms::of(doc)).collect();
++            self.vocabulary = Vocabulary::of(&terms);
++            self.terms = terms;
++        }
++    }
++}
++
++#[derive(Debug, Default)]
++pub(super) struct Vocabulary {
++    parts: BTreeMap<String, usize>,
++    about: HashSet<String>,
++    names: Vec<String>,
++}
++
++impl Vocabulary {
++    fn of(docs: &[DocTerms]) -> Self {
++        let mut parts = BTreeMap::new();
++        let mut about = HashSet::new();
++        for doc in docs {
++            for part in &doc.parts {
++                *parts.entry(part.clone()).or_default() += 1;
++            }
++            about.extend(doc.words.iter().map(|word| stem(word).to_owned()));
++        }
++        Vocabulary { parts, about, names: docs.iter().map(|doc| doc.name.clone()).collect() }
++    }
++
++    pub(super) fn named(&self, word: &str) -> bool {
++        let stem = stem(word);
++        known_word(&canonical(word)).is_some() || self.parts.contains_key(stem) || (stem.len() > 3 && self.parts.keys().any(|part| part.starts_with(stem)))
++    }
++
++    pub(super) fn knows(&self, word: &str) -> bool {
++        let stem = stem(word);
++        self.named(word) || self.about.contains(stem) || (stem.len() > 4 && self.about.iter().any(|held| held.starts_with(stem)))
++    }
++
++    pub(super) fn spelled(&self, word: &str) -> Option<String> {
++        let allowed = match word.len() {
++            0..4 => return None,
++            4..7 => 1,
++            _ => 2,
++        };
++        let listed = SAME.iter().copied().map(|(said, _)| said).chain(READ_VERBS).chain(WRITE_VERBS).chain(NOUNS);
++        self.parts
++            .iter()
++            .map(|(part, seen)| (part.as_str(), *seen))
++            .chain(listed.map(|word| (word, 1)))
++            .filter(|(held, _)| held.len() > 2 && held.len().abs_diff(word.len()) <= allowed)
++            .map(|(held, seen)| (distance(word, held), std::cmp::Reverse(seen), held))
++            .filter(|(apart, _, _)| *apart <= allowed)
++            .min()
++            .map(|(_, _, held)| held.to_owned())
++    }
++
++    pub(super) fn spelled_name(&self, token: &str) -> Option<&str> {
++        let dotted = |name: &str| name.contains(['.', '_']);
++        if token.len() < 6 || !dotted(token) || self.names.iter().any(|name| name.to_lowercase() == token) {
++            return None;
++        }
++        let near = self.names.iter().filter(|name| dotted(name)).map(|name| (distance(token, &name.to_lowercase()), name.as_str()));
++        near.filter(|(apart, _)| *apart <= 2).min().map(|(_, name)| name)
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn custom(rows: &[(&str, &str)]) -> Vec<Doc> {
++        rows.iter().map(|(name, about)| Doc { name: (*name).to_owned(), via: "execute", about: (*about).to_owned(), args: Vec::new() }).collect()
++    }
++
++    fn found<'d>(index: &mut SearchIndex, docs: &'d [Doc], query: &str) -> Vec<&'d str> {
++        let pool: Vec<&Doc> = docs.iter().collect();
++        index.needs(&pool, query, |_, _| true).into_iter().flat_map(|need| need.hits).map(|doc| doc.name.as_str()).collect()
++    }
++
++    #[test]
++    fn a_warmed_index_ranks_custom_docs_by_their_present_names_and_text() {
++        let mut index = SearchIndex::default();
++        let first = custom(&[("custom.alpha", "Grinds the widget"), ("custom.beta", "Paints the gadget")]);
++        assert_eq!(found(&mut index, &first, "widget"), ["custom.alpha"]);
++
++        let retold = custom(&[("custom.alpha", "Paints the gadget"), ("custom.beta", "Grinds the widget")]);
++        assert_eq!(found(&mut index, &retold, "widget"), ["custom.beta"]);
++
++        let renamed = custom(&[("custom.alpha", "Paints the gadget"), ("custom.sprocket", "Grinds the widget")]);
++        assert_eq!(found(&mut index, &renamed, "sprocket"), ["custom.sprocket"]);
++
++        let grown = custom(&[("custom.alpha", "Paints the gadget"), ("custom.sprocket", "Grinds the widget"), ("custom.gamma", "Folds the doohickey")]);
++        assert_eq!(found(&mut index, &grown, "doohickey"), ["custom.gamma"]);
++
++        assert_eq!(found(&mut index, &first, "widget"), ["custom.alpha"]);
++    }
++
++    #[test]
++    fn a_repeated_search_does_not_parse_unchanged_documents_again() {
++        let mut index = SearchIndex::default();
++        let rows = [("custom.alpha", "Grinds the widget"), ("custom.beta", "Paints the gadget")];
++        assert_eq!(found(&mut index, &custom(&rows), "widget"), ["custom.alpha"]);
++        let parsed = index.terms.as_ptr();
++        assert_eq!(found(&mut index, &custom(&rows), "gadget"), ["custom.beta"]);
++        assert_eq!(index.terms.as_ptr(), parsed);
++    }
++}

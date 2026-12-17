@@ -3,16 +3,19 @@ use std::path::{Path, PathBuf};
 use kelvin_engine::core::{Call, DocId, Engine};
 use serde_json::{json, Map, Value};
 
-use crate::cli::Outcome;
+use crate::cli::{Outcome, gate};
 use crate::fab::failure;
 
 const USAGE: &str = "usage: kelvin pcb stitch BOARD --net NAME [--along edge|zone] [--zone UUID] [--spacing MM] [--offset MM]\n\
-                                              [--via DIAMETER/DRILL] [-o FILE.kicad_pcb] [--dry-run]\n\
+                                              [--via DIAMETER/DRILL] [-o FILE.kicad_pcb] [--dry-run] [--force]\n\
 \n\
 Places stitching vias for a net along the board edge or along a zone outline, 2 mm apart by default,\n\
 with the via size of the net's class. A place that would break a design rule is skipped: the full DRC\n\
 runs with refilled zones, and no new violation stays. Lengths are in millimetres. The board is saved\n\
-in place unless -o names another file; --dry-run only reports.";
+in place unless -o names another file; --dry-run only reports.\n\
+Nothing is written when the checks that do {save: true} runs hold the change (new DRC or ERC errors,\n\
+changed rules, pads off their nets; exit code 1); --force writes anyway. A run that gives up places no\n\
+via, writes nothing and exits 1.";
 
 #[derive(Debug, PartialEq)]
 struct Options {
@@ -20,6 +23,7 @@ struct Options {
     output: Option<PathBuf>,
     args: Map<String, Value>,
     dry_run: bool,
+    force: bool,
 }
 
 pub(crate) fn nanometres(flag: &str, text: &str) -> Result<i64, String> {
@@ -31,7 +35,7 @@ pub(crate) fn nanometres(flag: &str, text: &str) -> Result<i64, String> {
 }
 
 fn options(args: &[String]) -> Result<Options, String> {
-    let (mut board, mut output, mut dry_run) = (None, None, false);
+    let (mut board, mut output, mut dry_run, mut force) = (None, None, false, false);
     let mut call = Map::new();
     let mut args = args.iter();
     while let Some(arg) = args.next() {
@@ -50,12 +54,13 @@ fn options(args: &[String]) -> Result<Options, String> {
             }
             "-o" | "--output" => output = Some(PathBuf::from(value()?)),
             "--dry-run" => dry_run = true,
+            "--force" => force = true,
             other if other.starts_with('-') || board.is_some() => return Err(format!("unknown argument {other}")),
             other => board = Some(PathBuf::from(other)),
         }
     }
     let board: PathBuf = board.ok_or("no board given")?;
-    Ok(Options { board, output, args: call, dry_run })
+    Ok(Options { board, output, args: call, dry_run, force })
 }
 
 fn millimetres(value: &Value) -> f64 {
@@ -109,27 +114,33 @@ pub fn run(args: &[String]) -> Outcome {
         Err(error) => return failure(3, format!("{}: {error}", options.board.display())),
     };
     let call = Call { command: "board.stitch_vias".to_string(), args: Value::Object(options.args) };
-    let applied = match engine.apply_batch(&[call]) {
-        Ok(applied) => applied,
-        Err(error) => return failure(1, error.error.to_string()),
+    let report = match gate::board_edit(&mut engine, call) {
+        Ok(report) => report,
+        Err(error) => return failure(1, error),
     };
-    let report = &applied.output[0];
-    let mut stdout = summary(report);
+    let mut stdout = summary(&report);
     for warning in report["warnings"].as_array().into_iter().flatten().filter_map(Value::as_str) {
         stdout.push_str(&format!("{warning}\n"));
     }
-    if report["gave_up"] == true {
+    let gave_up = report["gave_up"] == true;
+    if gave_up {
         stdout.push_str("The DRC still found a new violation after the last round: every via was taken out again\n");
     }
     if report["placed"] == 0 {
         stdout.push_str("Nothing placed: the board is unchanged\n");
     } else if !options.dry_run {
+        if let Err(why) = gate::holds(&mut engine) {
+            if !options.force {
+                return Outcome { code: 1, stdout, stderr: format!("nothing was written: {why}\n--force writes it anyway\n"), ..Outcome::default() };
+            }
+            stdout.push_str(&format!("Saving because of --force, although {why}\n"));
+        }
         match save(&mut engine, options.output.as_deref()) {
             Ok(written) => written.iter().for_each(|path| stdout.push_str(&format!("Saved {}\n", path.display()))),
             Err(message) => return Outcome { code: 1, stdout, stderr: format!("{message}\n"), ..Outcome::default() },
         }
     }
-    Outcome { stdout, ..Outcome::default() }
+    Outcome { code: i32::from(gave_up), stdout, ..Outcome::default() }
 }
 
 #[cfg(test)]

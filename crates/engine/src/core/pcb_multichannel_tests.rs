@@ -87,6 +87,19 @@ fn generating_a_rule_area_for_a_sheet_that_has_one_needs_replace_existing_and_th
     assert!(!after.zones.iter().any(|zone| zone.name == "Test1"), "the old area is gone");
 }
 
+#[test]
+fn a_rule_area_source_that_is_not_listed_is_refused_and_nothing_is_generated() {
+    let mut engine = corpus_board(ISSUE_21184);
+    let zones = engine.design().pcb().zones.len();
+    for argument in ["sheets", "component_classes", "groups"] {
+        let mut args = json!({ "sheets": ["/Test1/"], "replace_existing": true });
+        args[argument] = json!(["no such source"]);
+        let error = engine.apply_batch(&[call("board.generate_rule_areas", args)]).unwrap_err().error.to_string();
+        assert!(error.contains(&format!("'{argument}'")), "{error}");
+    }
+    assert_eq!((engine.design().pcb().zones.len(), engine.undo_depth()), (zones, 0));
+}
+
 const MM: i32 = 1_000_000;
 
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]

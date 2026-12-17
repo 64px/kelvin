@@ -1,0 +1,37 @@
+[
+ {"id": "board.origin", "family": "engine query (kelvin.query, do plan, IPC GetBoardOrigin)", "source": "crates/engine/src/core/pcb_item_reads.rs:69-85",
+  "category": "accessor",
+  "kicad": "Same fields as handleGetBoardOrigin (api_handler_pcb.cpp:1198-1230): grid -> GetGridOrigin, drill -> GetAuxOrigin. Exact.",
+  "improvements": [
+   {"rank": 1, "rec": "K-JS-01", "value": 3, "why_here": "point is [x, y] in nanometres; kelvin.find returns millimetres and KelvinXY in query_results.d.ts:913 carries no unit, so an agent comparing the origin with a found pad is off by 10^6."},
+   {"rank": 2, "rec": "M-OP-06", "value": 2, "why_here": "type is required with no default; 'where is the origin' (discovery.tsv:674) needs two calls. Return {grid, drill} when type is omitted."},
+   {"rank": 3, "rec": "S-IPC-02", "value": 1, "why_here": "the engine query and the IPC handler (crates/api/src/pcb/info.rs:237-246) read the same two fields by separate code; no check compares either with KiCad on a corpus board with a non-zero aux origin."}]},
+ {"id": "item.bounding_box", "family": "engine query (kelvin.query, do plan, IPC GetBoundingBox)", "source": "crates/engine/src/core/pcb_item_reads.rs:41-46, 87-115",
+  "category": "accessor",
+  "kicad": "Box per item as handleGetBoundingBox (api_handler_pcb.cpp:1330-1368), footprint with or without its texts. KiCad skips unknown ids; the engine query refuses the whole call.",
+  "improvements": [
+   {"rank": 1, "rec": "M-OP-03", "value": 3, "why_here": "one stale id fails the call (CommandError::UnknownItem) although the IPC path skips it (crates/api/src/pcb/geometry.rs:37-41); and the box is axis-aligned, so 'how big is this footprint' (discovery.tsv:675) overstates a rotated part."},
+   {"rank": 2, "rec": "K-JS-01", "value": 3, "why_here": "x, y, width and height in nanometres beside mm reads in kelvin.find."},
+   {"rank": 3, "rec": "M-OP-06", "value": 2, "why_here": "{x, y, width, height} here, [x, y] in board.origin and pad.polygon: three shapes for points and boxes in four reads added together."}]},
+ {"id": "pad.polygon", "family": "engine query (kelvin.query, do plan, IPC GetPadShapeAsPolygon)", "source": "crates/engine/src/core/pcb_item_reads.rs:48-52, 117-149",
+  "category": "accessor",
+  "kicad": "TransformShapeToPolygon(EffectiveLayerFor(layer), clearance 0, ERROR_INSIDE) and COutline(0), as handleGetPadShapeAsPolygon (api_handler_pcb.cpp:1371-1400). Exact, faults included.",
+  "improvements": [
+   {"rank": 1, "rec": "M-OP-01", "value": 3, "why_here": "the description promises 'copper or mask shape', but clearance 0 means F.Mask returns the copper shape without the mask expansion; an agent checking mask slivers gets the wrong polygon."},
+   {"rank": 2, "rec": "M-OP-02", "value": 3, "why_here": "layer defaults to F.Cu and a pad not on the layer still answers a shape, so a back-side SMD pad returns a front outline; only the first outline is kept and an empty set becomes [] silently (unwrap_or_default, line 51)."},
+   {"rank": 3, "rec": "K-JS-01", "value": 2, "why_here": "outline points are nanometres; kelvin.pads agrees, kelvin.find does not."}]},
+ {"id": "text.extents", "family": "engine query (kelvin.query, do plan, IPC GetTextExtents)", "source": "crates/engine/src/core/pcb_item_reads.rs:54-59, 151-218",
+  "category": "pure_helper",
+  "kicad": "GetTextBox, then GetBoundingBoxRotated around the text position when the angle is not zero, as handleGetTextExtents (api_handler_common.cpp:175-204). Rotation matches in source; values not yet compared.",
+  "improvements": [
+   {"rank": 1, "rec": "M-OP-04", "value": 3, "why_here": "size [1, 1] (millimetres by mistake) measures a 1 nm text with no error, below KiCad's TEXT_MIN_SIZE_MM of 0.001 mm; an unknown font name silently measures the stroke font (font/mod.rs:58-71)."},
+   {"rank": 2, "rec": "M-OP-05", "value": 2, "why_here": "the earlier 'rotated text unconfirmed' is settled for source (same rotation centre and order as KiCad) but not for numbers; add 30, 90 and 225 degree rows to the KiCad oracle."},
+   {"rank": 3, "rec": "K-JS-01", "value": 2, "why_here": "position, size and thickness in nanometres in and out; the default size [1270000, 1270000] is the only hint."}]},
+ {"id": "kelvin.parts.specFromDatasheet", "family": "script API (kelvin.parts)", "source": "crates/plugins/src/parts.rs:33-44, crates/plugins/src/host.rs:551-554",
+  "category": "adapter",
+  "kicad": "Kelvin only; no KiCad counterpart. Reads SOIC and SOT-23 pin tables and land patterns (crates/engine/src/parts/datasheet/mod.rs:54-75, 183-208).",
+  "improvements": [
+   {"rank": 1, "rec": "M-JS-01", "value": 3, "why_here": "its path resolver lacks kelvin.datasheet's checks (web address, absolute path at an allowed level) and its page cache, so the same PDF is parsed on every call."},
+   {"rank": 2, "rec": "M-JS-02", "value": 2, "why_here": "the alias kelvin.parts.datasheet sits one dot from kelvin.datasheet, a different call that returns text, not a spec."},
+   {"rank": 3, "rec": "K-JS-02", "value": 2, "why_here": "kelvin.d.ts types spec as { pins: Record<string, any>[]; [field: string]: any }; the fields that parts.create needs are only in kelvin.help('kelvin.parts.create')."}]}
+]

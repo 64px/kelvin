@@ -1,0 +1,193 @@
+{
+  "plan_sha256": "f8ae95962e2772963b97d72023b02fa72d332c089df0f1d6301aedfc790eabdf",
+  "prior_sha256": "6c23135f707942910cac9106eb58aa0784ce5796a8b78aaedfaa602851a4f8a2",
+  "record_set_sha256": "f742f8d0a7db8f8bcc081cc32f49a7cee9fd738cc0265517aae5b234d95685e7",
+  "original_trials": 32,
+  "provider_receipts": 30,
+  "timed_out_without_receipt": {
+    "02-kicad-skill": {
+      "observed": 2166702,
+      "responses": 29,
+      "calls": 30
+    },
+    "16-kicad-skill": {
+      "observed": 3698019,
+      "responses": 37,
+      "calls": 38
+    }
+  },
+  "receipt_totals": {
+    "kelvin": {
+      "input": 34052,
+      "output": 101401,
+      "cache_read": 7306145,
+      "cache_write": 363617,
+      "total": 7805215,
+      "main_model": 7770447,
+      "responses": 201,
+      "calls": 208,
+      "tool_errors": 21,
+      "permission_denials": 0,
+      "provider_list_usd": 3.1926405000000004,
+      "strict": 15,
+      "pass": 15
+    },
+    "kicad-skill": {
+      "input": 27408,
+      "output": 164857,
+      "cache_read": 2589649,
+      "cache_write": 352595,
+      "total": 3134509,
+      "main_model": 3106336,
+      "responses": 114,
+      "calls": 110,
+      "tool_errors": 10,
+      "permission_denials": 0,
+      "provider_list_usd": 3.3116554,
+      "strict": 13,
+      "pass": 14
+    }
+  },
+  "order": [
+    "kelvin",
+    "kicad-skill"
+  ],
+  "all_trials": {
+    "pairs": 16,
+    "strict": [
+      15,
+      13
+    ],
+    "recorded_ratio": 0.86732,
+    "matched_strict": 12,
+    "matched_recorded_wins": 7,
+    "matched_recorded_at_quarter": 2,
+    "matched_with_receipts": 12,
+    "matched_receipt_wins": 7,
+    "matched_receipt_ties": 0,
+    "matched_receipt_ratio": 0.56398,
+    "matched_receipt_median": 0.8058000000000001,
+    "matched_receipt_at_quarter": 2
+  },
+  "families": {
+    "design": {
+      "pairs": 4,
+      "strict": [
+        4,
+        1
+      ],
+      "recorded_ratio": 0.93269,
+      "matched_strict": 1,
+      "matched_recorded_wins": 1,
+      "matched_recorded_at_quarter": 0,
+      "matched_with_receipts": 1,
+      "matched_receipt_wins": 1,
+      "matched_receipt_ties": 0,
+      "matched_receipt_ratio": 0.63397,
+      "matched_receipt_median": 0.634,
+      "matched_receipt_at_quarter": 0
+    },
+    "fabcheck": {
+      "pairs": 2,
+      "strict": [
+        2,
+        2
+      ],
+      "recorded_ratio": 1.32287,
+      "matched_strict": 2,
+      "matched_recorded_wins": 0,
+      "matched_recorded_at_quarter": 0,
+      "matched_with_receipts": 2,
+      "matched_receipt_wins": 0,
+      "matched_receipt_ties": 0,
+      "matched_receipt_ratio": 1.32287,
+      "matched_receipt_median": 1.3405,
+      "matched_receipt_at_quarter": 0
+    },
+    "library": {
+      "pairs": 2,
+      "strict": [
+        1,
+        2
+      ],
+      "recorded_ratio": 1.17262,
+      "matched_strict": 1,
+      "matched_recorded_wins": 0,
+      "matched_recorded_at_quarter": 0,
+      "matched_with_receipts": 1,
+      "matched_receipt_wins": 0,
+      "matched_receipt_ties": 0,
+      "matched_receipt_ratio": 1.60236,
+      "matched_receipt_median": 1.6024,
+      "matched_receipt_at_quarter": 0
+    },
+    "review": {
+      "pairs": 2,
+      "strict": [
+        2,
+        2
+      ],
+      "recorded_ratio": 0.5296,
+      "matched_strict": 2,
+      "matched_recorded_wins": 2,
+      "matched_recorded_at_quarter": 0,
+      "matched_with_receipts": 2,
+      "matched_receipt_wins": 2,
+      "matched_receipt_ties": 0,
+      "matched_receipt_ratio": 0.5296,
+      "matched_receipt_median": 0.5294,
+      "matched_receipt_at_quarter": 0
+    },
+    "route": {
+      "pairs": 2,
+      "strict": [
+        2,
+        2
+      ],
+      "recorded_ratio": 0.17211,
+      "matched_strict": 2,
+      "matched_recorded_wins": 2,
+      "matched_recorded_at_quarter": 2,
+      "matched_with_receipts": 2,
+      "matched_receipt_wins": 2,
+      "matched_receipt_ties": 0,
+      "matched_receipt_ratio": 0.17211,
+      "matched_receipt_median": 0.18555,
+      "matched_receipt_at_quarter": 2
+    },
+    "setup": {
+      "pairs": 2,
+      "strict": [
+        2,
+        2
+      ],
+      "recorded_ratio": 0.77992,
+      "matched_strict": 2,
+      "matched_recorded_wins": 1,
+      "matched_recorded_at_quarter": 0,
+      "matched_with_receipts": 2,
+      "matched_receipt_wins": 1,
+      "matched_receipt_ties": 0,
+      "matched_receipt_ratio": 0.77992,
+      "matched_receipt_median": 0.9172,
+      "matched_receipt_at_quarter": 0
+    },
+    "sim": {
+      "pairs": 2,
+      "strict": [
+        2,
+        2
+      ],
+      "recorded_ratio": 1.05675,
+      "matched_strict": 2,
+      "matched_recorded_wins": 1,
+      "matched_recorded_at_quarter": 0,
+      "matched_with_receipts": 2,
+      "matched_receipt_wins": 1,
+      "matched_receipt_ties": 0,
+      "matched_receipt_ratio": 1.05675,
+      "matched_receipt_median": 1.06325,
+      "matched_receipt_at_quarter": 0
+    }
+  }
+}

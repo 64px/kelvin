@@ -32,7 +32,7 @@ const BOLD: ArgDef = ArgDef::new("bold", ArgKind::Bool, "Bold; derived from the 
 const ITALIC: ArgDef = ArgDef::new("italic", ArgKind::Bool, "Italic; the layer's default when it is not given.");
 const ANGLE: ArgDef = ArgDef::new("angle", ArgKind::Number, "The text angle in degrees; 0 when it is not given.");
 const LOCKED: ArgDef = ArgDef::new("locked", ArgKind::Bool, "Locked; false when it is not given.");
-const BORDER: ArgDef = ArgDef::new("border", ArgKind::Bool, "Draw the border of the box; the default of a new box when it is not given.");
+const BORDER: ArgDef = ArgDef::new("border", ArgKind::Bool, "Draw the border of the box; omit for true.");
 
 pub(super) const ADD_TEXT: CommandDef = CommandDef {
     name: "board.add_text",
@@ -65,7 +65,7 @@ pub(super) const ADD_TEXT_BOX: CommandDef = CommandDef {
     title: "Place a text box",
     description: "Places a text box as KiCad's Draw Text Boxes tool does after its dialog closes with OK: a rectangle                   from one corner to the opposite one, normalized, with the line width of the layer, the text size,                   thickness, italic and keep-upright defaults of the layer's class in the board setup, bold when the                   thickness is nearer to a bold pen than to a normal one, mirrored on a back layer, aligned left and                   top. A cross-reference such as ${R1:VALUE} is stored with the footprint's id, as the dialog stores                   it. Equal corners are refused.",
     args: &[
-        ArgDef::new("layer", ArgKind::Text, "The layer of the text box: a layer name of the board, such as F.SilkS.").required(),
+        ArgDef::new("layer", ArgKind::Text, "Layer the text and its border go on: a layer name such as F.SilkS, enabled on the board.").required(),
         ArgDef::new("start", ArgKind::Point, "One corner, [x, y] in nanometres.").required(),
         ArgDef::new("end", ArgKind::Point, "The opposite corner, [x, y] in nanometres.").required(),
         ArgDef::new("text", ArgKind::Text, "The text; a line break starts a new line.").default("\"\""),

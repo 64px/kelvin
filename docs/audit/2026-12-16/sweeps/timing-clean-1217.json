@@ -1,0 +1,267 @@
+{
+  "head": "8a74c58619f38c99e6db89773ac5205bbe7b1d06",
+  "command": "xtask.exe bench --runs 3 --timeout 600 --quiet-check",
+  "binaries": [
+    "23705498dbb0284eed8a79398436c2d540d52ff1bd024cbf8f5e0851083339ec",
+    "c294dd2ebc23d3f7d748cee665b46a022d99c3f518da7a8823c6ce2f9f379790"
+  ],
+  "cpu_percent": [
+    0.559323970463332,
+    1.08249135156607,
+    5.18315706875188,
+    5.11761652254082,
+    0.0,
+    4.03896311077906,
+    3.48370800355996,
+    2.24227789004209,
+    6.6865607203635,
+    1.12994080447487,
+    0.0,
+    4.34332805103996,
+    5.66176185002886,
+    4.09017207282859,
+    0.131552153256265,
+    0.480686586042534,
+    2.8303108081162,
+    9.62546113962134,
+    0.0,
+    3.26359255443469,
+    1.44534725583869,
+    2.0320734520122,
+    2.46093202692,
+    6.1470463816633,
+    0.0,
+    1.85790545167235,
+    1.64806981074955,
+    4.76856099667889,
+    3.33720503177315,
+    1.90461828783478
+  ],
+  "working_sets": {
+    "kelvin": 247664640,
+    "pcbnew": 614928384
+  },
+  "attempts": [
+    {
+      "kelvin": {
+        "ok": true,
+        "load_seconds": 0.393,
+        "sample_seconds": 60.0,
+        "loaded": {
+          "server": {
+            "name": "kelvin",
+            "version": "0.2.0"
+          },
+          "parts": 1125,
+          "nets": 1387,
+          "tracks": 22151,
+          "vias": 3235,
+          "zones": 125
+        },
+        "working_set_bytes": 257785856,
+        "peak_working_set_bytes": 473038848,
+        "private_bytes": 258052096
+      },
+      "pcbnew": {
+        "ok": true,
+        "load_seconds": 5.311,
+        "sample_seconds": 60.0,
+        "loaded": {
+          "version": "10.0.8",
+          "python": "3.11.5 (main, Oct 29 2026, 05:20:44) [MSC v.1951 64 bit (AMD64)]",
+          "footprints": 1125,
+          "tracks_and_vias": 25386,
+          "nets": 1388
+        },
+        "working_set_bytes": 614928384,
+        "peak_working_set_bytes": 618053632,
+        "private_bytes": 592195584
+      },
+      "used": true
+    },
+    {
+      "kelvin": {
+        "ok": true,
+        "load_seconds": 0.384,
+        "sample_seconds": 60.0,
+        "loaded": {
+          "server": {
+            "name": "kelvin",
+            "version": "0.2.0"
+          },
+          "parts": 1125,
+          "nets": 1387,
+          "tracks": 22151,
+          "vias": 3235,
+          "zones": 125
+        },
+        "working_set_bytes": 246276096,
+        "peak_working_set_bytes": 475684864,
+        "private_bytes": 236277760
+      },
+      "pcbnew": {
+        "ok": true,
+        "load_seconds": 5.854,
+        "sample_seconds": 60.0,
+        "loaded": {
+          "version": "10.0.8",
+          "python": "3.11.5 (main, Oct 29 2026, 05:20:44) [MSC v.1951 64 bit (AMD64)]",
+          "footprints": 1125,
+          "tracks_and_vias": 25386,
+          "nets": 1388
+        },
+        "working_set_bytes": 615796736,
+        "peak_working_set_bytes": 618926080,
+        "private_bytes": 592941056
+      },
+      "used": true
+    },
+    {
+      "kelvin": {
+        "ok": true,
+        "load_seconds": 0.403,
+        "sample_seconds": 60.0,
+        "loaded": {
+          "server": {
+            "name": "kelvin",
+            "version": "0.2.0"
+          },
+          "parts": 1125,
+          "nets": 1387,
+          "tracks": 22151,
+          "vias": 3235,
+          "zones": 125
+        },
+        "working_set_bytes": 247664640,
+        "peak_working_set_bytes": 473497600,
+        "private_bytes": 236277760
+      },
+      "pcbnew": {
+        "ok": true,
+        "load_seconds": 6.114,
+        "sample_seconds": 60.0,
+        "loaded": {
+          "version": "10.0.8",
+          "python": "3.11.5 (main, Oct 29 2026, 05:20:44) [MSC v.1951 64 bit (AMD64)]",
+          "footprints": 1125,
+          "tracks_and_vias": 25386,
+          "nets": 1388
+        },
+        "working_set_bytes": 614920192,
+        "peak_working_set_bytes": 618049536,
+        "private_bytes": 591409152
+      },
+      "used": true
+    }
+  ],
+  "tools": {
+    "default": {
+      "listed": 4,
+      "unique": 4,
+      "duplicates": [],
+      "reply_bytes": 3826,
+      "pages": [
+        {
+          "tools": 4,
+          "reply_bytes": 3826
+        }
+      ]
+    },
+    "full": {
+      "listed": 686,
+      "unique": 686,
+      "duplicates": [],
+      "reply_bytes": 784286,
+      "pages": [
+        {
+          "tools": 32,
+          "reply_bytes": 51333
+        },
+        {
+          "tools": 32,
+          "reply_bytes": 31548
+        },
+        {
+          "tools": 32,
+          "reply_bytes": 24202
+        },
+        {
+          "tools": 32,
+          "reply_bytes": 37972
+        },
+        {
+          "tools": 32,
+          "reply_bytes": 24441
+        },
+        {
+          "tools": 32,
+          "reply_bytes": 20236
+        },
+        {
+          "tools": 32,
+          "reply_bytes": 35535
+        },
+        {
+          "tools": 32,
+          "reply_bytes": 41615
+        },
+        {
+          "tools": 32,
+          "reply_bytes": 33045
+        },
+        {
+          "tools": 32,
+          "reply_bytes": 33108
+        },
+        {
+          "tools": 32,
+          "reply_bytes": 31554
+        },
+        {
+          "tools": 32,
+          "reply_bytes": 39086
+        },
+        {
+          "tools": 32,
+          "reply_bytes": 58295
+        },
+        {
+          "tools": 32,
+          "reply_bytes": 45884
+        },
+        {
+          "tools": 32,
+          "reply_bytes": 32498
+        },
+        {
+          "tools": 32,
+          "reply_bytes": 53742
+        },
+        {
+          "tools": 32,
+          "reply_bytes": 44211
+        },
+        {
+          "tools": 32,
+          "reply_bytes": 34538
+        },
+        {
+          "tools": 32,
+          "reply_bytes": 38657
+        },
+        {
+          "tools": 32,
+          "reply_bytes": 37625
+        },
+        {
+          "tools": 32,
+          "reply_bytes": 24843
+        },
+        {
+          "tools": 14,
+          "reply_bytes": 10318
+        }
+      ]
+    }
+  }
+}

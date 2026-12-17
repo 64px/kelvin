@@ -1,0 +1,30 @@
+{
+ "capabilities": {
+  "tools": {}
+ },
+ "instructions": "do {path:\".\",code} opens this project. Create here with path:\"name.kicad_pro\",create:true. Settings: do {path,setup,save:true}. Batch reads and edits in JS. Return objects directly. Throws roll back edits. Only persisted:true means saved. Fix refusals in place. Never discard to retry. Add look:\"R1\" to see a read or edit.\nReview: return kelvin.inspect({refill:true}). Nets: return kelvin.connections({ref:\"U1\"}).\nFab check: return kelvin.fab.check({folder:'fab',compact:true}). With a shell: kelvin sim netlist circuit.cir --signal 'V(out)' --brief\nParts: return kelvin.find({ref:\"R*\"}). Move: kelvin.apply(\"item.move\",{ids:[\"R1\"],dx:mm(1)}). Board commands use nm, find and measure use mm.\nSearch by task. kelvin.build with finish:true places, routes and tidies. Test layouts with kelvin.tryLabels. kelvin.lib.create makes a symbol and footprint together.\nInitial level: project.",
+ "instructions_bytes": 881,
+ "tools_list_bytes": 3793,
+ "tools": {
+  "open": {
+   "bytes": 448,
+   "description": 30,
+   "schema": 296
+  },
+  "do": {
+   "bytes": 1757,
+   "description": 219,
+   "schema": 1477
+  },
+  "render": {
+   "bytes": 1156,
+   "description": 59,
+   "schema": 993
+  },
+  "search": {
+   "bytes": 417,
+   "description": 75,
+   "schema": 172
+  }
+ }
+}

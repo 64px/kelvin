@@ -75,6 +75,19 @@ impl State {
         }
     }
 
+    pub(super) fn missing_counterpart(&self, other: View) -> Option<(View, Kiid)> {
+        self.doc.components.iter().find_map(|component| {
+            let picked_symbol = component.symbols.iter().map(|symbol| symbol.id).find(|id| self.selected.contains(id));
+            let picked_footprint = component.footprint_id.filter(|id| self.selected.contains(id));
+            let missing = match other {
+                View::Board if component.footprint_id.is_none() => picked_symbol,
+                View::Schematic if component.symbols.is_empty() => picked_footprint,
+                _ => None,
+            };
+            missing.map(|id| (other, id))
+        })
+    }
+
     pub(super) fn focus_position(&self, id: Kiid) -> Option<[f64; 2]> {
         let sheets = self.sheets.as_ref()?;
         let schematic = self.engine.as_ref()?.design().schematic.as_ref()?;

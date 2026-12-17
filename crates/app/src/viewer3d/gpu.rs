@@ -77,7 +77,12 @@ impl Viewer3dGpu {
         }
         let size = (rect[2].round().max(1.0) as u32, rect[3].round().max(1.0) as u32);
         viewer.scale = f.rt.env.scale;
+        let opening = viewer.camera.window_size == [0, 0] && viewer.camera.zoom == 1.0;
         viewer.camera.set_cur_window_size([size.0 as i32, size.1 as i32]);
+        if opening {
+            let zoom = super::navigation::fit_zoom(&viewer.camera, viewer.scale, &built.adapter);
+            viewer.camera.zoom(zoom.recip());
+        }
         viewer.gizmo.set_viewport(0, 0, size.0 as i32, size.1 as i32);
         viewer.gizmo.set_axis_colors(axes);
         if viewer.cfg.render_engine != 0 {

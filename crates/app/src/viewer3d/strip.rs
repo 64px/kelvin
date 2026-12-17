@@ -1,10 +1,11 @@
-use rune::{El, Icon};
+use rune::{El, Icon, row};
 
+use crate::shell::frame;
 use crate::shell::icons;
 use crate::shell::keymap::Action;
-use crate::shell::toolbar_config::ToolbarEditor;
-use crate::shell::view_strip::{self, Group};
+use crate::shell::view_strip::Group;
 use crate::shell::{State, View};
+use crate::theme::space;
 
 pub const GROUPS: [Group; 9] = [
     &[Action::V3dReload, Action::V3dCopyToClipboard, Action::V3dToggleRaytracing],
@@ -18,7 +19,7 @@ pub const GROUPS: [Group; 9] = [
     &[Action::V3dShowLayersManager],
 ];
 
-fn glyph(action: Action) -> Option<&'static Icon> {
+pub(super) fn glyph(action: Action) -> Option<&'static Icon> {
     match action {
         Action::V3dReload => Some(&icons::REFRESH),
         Action::V3dCopyToClipboard => Some(&icons::COPY),
@@ -43,6 +44,17 @@ fn glyph(action: Action) -> Option<&'static Icon> {
     }
 }
 
-pub fn row_of(s: &State, frame: &crate::shell::frame::Frame) -> Option<El> {
-    (s.ui.view == View::Board3d && s.engine.as_ref().is_some_and(|engine| engine.design().board.is_some())).then(|| view_strip::row_of(s, frame, "viewer3d-tools", ToolbarEditor::Viewer3d, glyph))
+pub fn row_of(s: &State, frame: &frame::Frame) -> Option<El> {
+    if s.ui.view != View::Board3d || s.engine.as_ref()?.design().board.is_none() {
+        return None;
+    }
+    let [_, _, width, height] = frame.focus_rect(s);
+    let clearance = super::studio::navigator_clearance(&s.viewer3d, (height * s.viewer3d.scale).round() as i32);
+    let centered = width - 2.0 * clearance;
+    let narrow = centered < 120.0;
+    let (left, right) = if narrow { (clearance, space::EDGE) } else { (0.0, 0.0) };
+    let room = if narrow { width - left - right } else { centered };
+    let strip = super::look_bar::look_bar(s, room);
+    let place = row().key("viewer3d-tools-row").justify_center().child(strip);
+    Some(frame.pin_in_focus(s, place, None, Some(right), Some(frame::PALETTE_BOTTOM), Some(left)))
 }

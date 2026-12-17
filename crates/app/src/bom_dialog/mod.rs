@@ -180,7 +180,9 @@ impl State {
 
     pub fn bom_dialog_choose(&mut self, path: &Path) {
         let name = path.file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default();
-        panel(self).adding = Some(Adding { path: path.to_string_lossy().into_owned(), name: TextEdit::new(&name) });
+        let dialog = panel(self);
+        dialog.error = None;
+        dialog.adding = Some(Adding { path: path.to_string_lossy().into_owned(), name: TextEdit::new(&name) });
     }
 
     pub fn bom_dialog_cancel_add(&mut self) {

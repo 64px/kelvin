@@ -1,13 +1,13 @@
-use rune::{Cursor, El, el, row, spacer, text};
+use rune::{Color, Cursor, El, col, el, icon, row, spacer, text};
 
-use super::chrome::caps;
-use super::frame::Frame;
+use super::chrome::{caps, icon_button};
+use super::frame::{self, Frame};
 use super::history;
 use super::hud;
 use super::keymap::Action;
 use super::model::length;
 use super::status_flash::{Field, lit, mark, transient};
-use super::{State, View, viewer3d};
+use super::{State, View, icons, mode_chip, tools, view_strip, viewer3d};
 use crate::theme::{LayerPalette, motion, radius, space, step, text as ty};
 
 const GAP: f32 = step::S4 + step::HALF;
@@ -79,7 +79,112 @@ fn caps_w(caps: &[String]) -> f32 {
     caps.iter().map(|cap| est(cap) + step::S3).sum()
 }
 
+fn restriction(s: &State) -> Option<String> {
+    let canvas = s.ui.view.canvas();
+    let rows = tools::filter_rows_of_view(s);
+    let filter = &s.tools.select.filter;
+    let kinds: Vec<_> = rows.iter().filter(|kind| **kind != tools::filter::Row::Locked).collect();
+    let on = kinds.iter().filter(|kind| !filter.is_off(canvas, ***kind)).count();
+    (on < kinds.len()).then(|| format!("{on} of {} kinds", kinds.len()))
+}
+
+fn hidden_layer(s: &State) -> Option<String> {
+    s.doc.layer(s.doc.active_layer).filter(|layer| !layer.visible).map(|layer| layer.name.clone())
+}
+
+fn active_mode(s: &State) -> Option<String> {
+    use tools::Active;
+    match s.tools.active.as_ref()? {
+        Active::Move(m) if m.moves_with_wires() => Some("Move · wires follow".to_owned()),
+        Active::SheetDraw(draw) => Some(s.action_name(draw.action())),
+        Active::PlaceFootprint(_) | Active::Route(_) | Active::Measure(_) | Active::PointEdit(_) | Active::Probe | Active::Tune => None,
+        _ => Some(tools::status(s)?.split(" · ").next()?.to_owned()),
+    }
+}
+
+fn corner_chips(s: &State) -> Vec<El> {
+    let c = &s.theme.c;
+    let mut chips = mode_chip::chips(s);
+    if let Some(note) = transient(s) {
+        chips.push(note);
+    } else if s.chooser.is_none() && let Some(mode) = active_mode(s) {
+        chips.push(text(mode).key("status-tool").font(ty::LABEL_STRONG).color(c.ink)
+            .px(step::S2).py(step::S1).fill(c.panel).radius(radius::ROW));
+    }
+    if let Some(words) = restriction(s) {
+        chips.push(mode_chip::mode_chip(c, "Selection filter", &words).cursor(Cursor::Pointer).hover(c.active).press(c.pressed).on_press(|s: &mut State| s.run(Action::SelectionFilter)));
+    }
+    if s.ui.view == View::Board
+        && let Some(name) = hidden_layer(s)
+    {
+        chips.push(mode_chip::mode_chip(c, &format!("{name} hidden"), "Show layers").cursor(Cursor::Pointer).hover(c.active).press(c.pressed).on_press(|s: &mut State| s.run(Action::ToggleLayers)));
+    }
+    if s.tools.active.is_none() && !super::agentbar::occupies_palette(s) && chips.is_empty() {
+        chips.extend(crate::update_notice::notice(s));
+    }
+    chips.extend(super::background_jobs::status_item(s, true));
+    chips
+}
+
+fn corners(s: &State, frame: &Frame) -> El {
+    let c = &s.theme.c;
+    let drawn = match s.ui.view {
+        View::Board => s.board_drawn(),
+        View::Schematic => s.sheets.is_some(),
+        _ => false,
+    };
+    if !view_strip::corners_shown(s, frame) || !drawn || (super::agentbar::occupies_palette(s) && frame.focus_rect(s)[2] < 480.0) {
+        return el().key("status-corners").size(0.0, 0.0);
+    }
+    let layout = view_strip::corners_for(s, frame.focus_rect(s)[2]);
+    let (grid, unit) = length(s.grid(), s.doc.cursor.units);
+    let grid = if grid.contains('.') { grid.trim_end_matches('0').trim_end_matches('.') } else { &grid };
+    let value = format!("{grid} {unit}");
+    let chip = |key: &'static str, open: bool| {
+        row().key(key).h(space::ROW_H).px(step::S2).gap(step::S1H).items_center().radius(radius::ROW).fill(if open { c.active } else { Color::TRANSPARENT }).hover(c.hover).press(c.pressed).cursor(Cursor::Pointer).motion(motion::FAST).focusable(true).role("button")
+    };
+    let open = |anchor: &str| s.palette.menu.as_ref().is_some_and(|menu| menu.anchor == Some(anchor));
+    let mut left: Vec<El> = Vec::new();
+    let mut right: Vec<El> = Vec::new();
+    if layout.grouped {
+        left.push(icon_button(c, "status-view".into(), &icons::ZOOM_FIT, space::ICON_BUTTON, open("status-view")).label("Grid and zoom").help("Grid and zoom").on_press(|s: &mut State| super::palette::menu::toggle_view(s, "status-view")));
+    } else {
+        left.push(
+            chip("status-grid", open("status-grid") || lit(s, Field::Grid))
+                .label(format!("Grid {value}, choose grid"))
+                .help("Grid")
+                .on_press(|s: &mut State| super::palette::menu::toggle_grid(s, "status-grid"))
+                .on_secondary_press(|s: &mut State, _, _| super::palette::menu::toggle_grid(s, "status-grid"))
+                .child(text(s.tr("Grid").to_owned()).font(ty::LABEL).color(c.ink_muted))
+                .child(text(value).font(ty::FIGURE).color(c.ink))
+                .child(icon(&icons::CHEVRON_DOWN, 10.0).color(c.ink_muted)),
+        );
+        if layout.cursor {
+            left.push(text(hud::cursor_sizing(s)).live_text(&s.cursor).font(ty::MONO).color(c.ink_muted).key("rail-cursor"));
+        }
+        let fit = s.action_name(Action::ZoomFitObjects);
+        right.push(icon_button(c, "status-fit".into(), &icons::ZOOM_FIT, space::ICON_BUTTON, false).label(fit.clone()).help(fit).help_keys(s.keymap.caps(Action::ZoomFitObjects)).on_press(|s: &mut State| s.run(Action::ZoomFitObjects)));
+        right.push(
+            chip("status-zoom", open("status-zoom"))
+                .label("Zoom, choose level")
+                .help("Zoom")
+                .on_press(|s: &mut State| super::palette::menu::toggle_zoom(s, "status-zoom"))
+                .on_secondary_press(|s: &mut State, _, _| super::palette::menu::toggle_zoom(s, "status-zoom"))
+                .child(text("00000%").live_text(&s.zoom).font(ty::FIGURE).color(c.ink).key("rail-zoom"))
+                .child(icon(&icons::CHEVRON_DOWN, 10.0).color(c.ink_muted)),
+        );
+    }
+    let bar = row().key("status-bar").w_full().h(space::ROW_H).gap(step::S2).items_center().children(left).child(spacer()).children(right);
+    let chips = corner_chips(s);
+    let modes = (!chips.is_empty()).then(|| row().key("status-modes").w_full().gap(step::S2).items_center().child(spacer()).children(chips));
+    let stack = col().key("status-corners").w((frame.focus_rect(s)[2] - 2.0 * space::EDGE).max(0.0)).gap(space::BUTTON_GAP).children(modes).child(bar);
+    frame.pin_in_focus(s, stack, None, Some(space::EDGE), Some(frame::PALETTE_BOTTOM + (space::CONTROL - space::ROW_H) / 2.0), Some(space::EDGE))
+}
+
 pub fn view(s: &State, frame: &Frame) -> El {
+    if frame.rail <= 0.0 {
+        return corners(s, frame);
+    }
     let c = &s.theme.c;
     let canvas = !s.manager.shown;
     let (grid, unit) = length(s.grid(), s.doc.cursor.units);
@@ -123,7 +228,7 @@ pub fn view(s: &State, frame: &Frame) -> El {
     let viewer = viewer3d::status(s);
     let show_keymap = s.keymap.preset != super::keymap::Preset::Kelvin;
     let update = crate::update_notice::notice(s);
-    let last = history::last_action(s);
+    let last = if s.ui.view == View::Board3d { None } else { history::last_action(s) };
     let undo_caps: Vec<String> = if last.is_some() { s.keymap.caps(Action::Undo) } else { Vec::new() };
     let saved = if hud::unsaved(s) { "Edited" } else { "Saved" };
     let mut widths: Vec<(Slot, f32)> = Vec::new();
@@ -186,7 +291,7 @@ pub fn view(s: &State, frame: &Frame) -> El {
         widths.push((Slot::Author, est(author)));
         widths.push((Slot::UndoCaps, caps_w(&undo_caps)));
     }
-    if s.engine.is_some() {
+    if s.engine.is_some() && s.ui.view != View::Board3d {
         widths.push((Slot::Edited, measured("rail-edited", est(saved))));
     }
     widths.iter_mut().for_each(|(_, w)| *w += GAP);
@@ -215,7 +320,7 @@ pub fn view(s: &State, frame: &Frame) -> El {
         items.push(
             row().key("gerber-layer-colors").h(space::RAIL_H - step::S1).px(step::S1H)
                 .items_center().radius(radius::ROW).fill(c.active).hover(c.hover).press(c.pressed)
-                .press_scale(motion::PRESS_SCALE).cursor(Cursor::Pointer).focusable(true)
+                .cursor(Cursor::Pointer).focusable(true)
                 .role("button").label(format!("{words}. Use Kelvin colors")).help("Use Kelvin layer colors")
                 .on_press(|s: &mut State| s.set_layer_palette(LayerPalette::Kelvin))
                 .gap(step::S1)
@@ -392,10 +497,12 @@ mod tests {
             let mut rt = open_pic(width, height);
             let (mut sidebar, mut free_w) = (0.0, 0.0);
             rt.update(|s: &mut State, _| {
+                s.set_view(View::Gerber);
                 let frame = Frame::of(s, [width, height]);
                 sidebar = frame.sidebar;
                 free_w = frame.free()[2];
             });
+            rt.frame(1.0 / 60.0);
             let rect = rect_of(&rt, "rail");
             assert!((rect[0] - sidebar).abs() <= 0.6, "{width}x{height}: the rail starts at {} and the sidebar ends at {sidebar}", rect[0]);
             assert!((rect[2] - free_w).abs() <= 0.6, "{width}x{height}: the rail is {} wide and the free column is {free_w}", rect[2]);
@@ -411,22 +518,22 @@ mod tests {
         let mut board_shown = false;
         for _ in 0..120 {
             rt.frame(1.0 / 60.0);
-            if has(&rt, "status-layer") && has(&rt, "rail-cursor") {
+            if has(&rt, "status-grid") && has(&rt, "rail-zoom") {
                 board_shown = true;
                 break;
             }
         }
-        assert!(board_shown, "the board rail shows the layer and the cursor");
+        assert!(board_shown, "the board shows the grid and the zoom");
         rt.update(|s: &mut State, _| s.set_view(View::Schematic));
         let mut page_shown = false;
         for _ in 0..120 {
             rt.frame(1.0 / 60.0);
-            if has(&rt, "rail-page") {
+            if has(&rt, "status-grid") && has(&rt, "rail-zoom") {
                 page_shown = true;
                 break;
             }
         }
-        assert!(page_shown, "the schematic rail shows the page");
+        assert!(page_shown, "the schematic shows the grid and the zoom");
         assert!(!has(&rt, "status-layer"), "the schematic rail has no layer");
         rt.update(|s: &mut State, _| s.set_view(View::Board3d));
         for _ in 0..3 {

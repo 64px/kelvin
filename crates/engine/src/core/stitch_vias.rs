@@ -26,14 +26,14 @@ pub(super) const STITCH_VIAS: CommandDef = CommandDef {
                   before and after (equal or fewer: no placed via broke a rule), how many placed vias the filled zones \
                   of the net reach on each layer (connected), and the vias reached on fewer than two layers (isolated). removed_for counts, by DRC rule, the violations that took vias out. After 8 rounds that still find a new violation, nothing is placed and gave_up is true.",
     args: &[
-        ArgDef::new("net", ArgKind::Text, "The net of the vias. Required along the edge; along a zone it picks the zone when no zone is given."),
+        ArgDef::new("net", ArgKind::Text, "The net name. Required when along is edge. When along is zone, it narrows the zones to choose from and may be left out if zone names one or the board has one copper zone."),
         ArgDef::new("along", ArgKind::Text, "Where the vias go.").values(&["edge", "zone"]).default("\"edge\""),
-        ArgDef::new("zone", ArgKind::Id, "The copper zone to follow, when along is zone."),
+        ArgDef::new("zone", ArgKind::Id, "The copper zone to follow when along is zone. Left out, the only copper zone (of net, if given); several are refused."),
         ArgDef::new("spacing", ArgKind::Integer, "The distance from one via to the next in nanometres, 2000000 when not given."),
         ArgDef::new("offset", ArgKind::Integer, "How far inside the edge or zone outline the via centres lie, in nanometres. When not given: the copper to edge clearance (along the edge only) plus half the via plus 0.25 mm."),
         ArgDef::new("diameter", ArgKind::Integer, "The via diameter in nanometres, given with drill. When not given: the via size of the net's class if it meets the board's minimum via diameter, annular width and drill, else the first predefined via size that does, else the class size raised to them."),
-        ArgDef::new("drill", ArgKind::Integer, "The drill diameter in nanometres, given with diameter."),
-        ArgDef::new("fill_gaps", ArgKind::Bool, "Where a place is blocked, try spots up to 1 mm nearer to or further from the edge and between the places, keeping 0.8 of the spacing, so that no gap that has room is left."),
+        ArgDef::new("drill", ArgKind::Integer, "The drill diameter in nanometres, given with diameter. Left out with diameter, the via size is chosen as diameter describes."),
+        ArgDef::new("fill_gaps", ArgKind::Bool, "Where a place is blocked, try spots up to 1 mm nearer to or further from the edge and between the places, keeping 0.8 of the spacing, so that no gap that has room is left. Left out, false."),
     ],
     kicad_actions: &[],
     run: stitch_vias,

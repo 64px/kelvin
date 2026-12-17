@@ -90,7 +90,7 @@ pub(super) fn overlay(s: &State) -> Option<El> {
         .line(a, b, stroke::HAIRLINE, LineCap::Butt, c.ink);
     let width = space::FIELD_H * 5.0;
     let x = ((a[0] + b[0] - width) / 2.0).clamp(0.0, (w - width).max(0.0));
-    let y = ((a[1] + b[1] - space::FIELD_H) / 2.0).clamp(0.0, (h - space::FIELD_H).max(0.0));
+    let y = ((a[1] + b[1] - space::FIELD_H) / 2.0).clamp(0.0, (h - crate::shell::frame::ABOVE_PALETTE - space::FIELD_H).max(0.0));
     let badge = row().pin(Some(x), Some(y), None, None).w(width).justify_center()
         .child(row().h(space::FIELD_H).px(step::S2).items_center().radius(radius::ROW)
             .fill(c.overlay).border(0.5, c.edge).child(text(label).font(ty::FIGURE).color(c.ink)));

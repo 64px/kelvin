@@ -10,6 +10,7 @@ use kelvin_engine::pcb::netclass::{NetClass, DEFAULT};
 use kelvin_engine::settings::color4d::Color4d;
 use kelvin_engine::sch::connectivity::graph::wx_cmp;
 
+use crate::editor::apply_as;
 use crate::enums::layer_to_proto;
 use crate::kiapi::board::types as bt;
 use crate::kiapi::common::commands as cmd;
@@ -132,7 +133,7 @@ fn entry(class: &cp::NetClass) -> serde_json::Value {
     entry
 }
 
-pub fn handle_set_net_classes(engine: &mut Engine, request: &cmd::SetNetClasses) -> Result<(), ApiResponseStatus> {
+pub fn handle_set_net_classes(engine: &mut Engine, client: &str, request: &cmd::SetNetClasses) -> Result<(), ApiResponseStatus> {
     if engine.project.is_none() {
         return Err(status(ApiStatusCode::AsNotReady, "no valid project is loaded, cannot set net classes".to_string()));
     }
@@ -146,7 +147,7 @@ pub fn handle_set_net_classes(engine: &mut Engine, request: &cmd::SetNetClasses)
         .map(entry)
         .collect();
     let call = Call { command: "net_classes.merge".to_string(), args: serde_json::json!({ "classes": kept, "replace": replace }) };
-    engine.apply_batch(&[call]).map_err(|error| bad_request(error.to_string()))?;
+    apply_as(engine, client, &[call]).map_err(|error| bad_request(error.to_string()))?;
     match rejected {
         Some(at) => Err(bad_request(format!("could not unpack netclass '{}'", request.net_classes[at].name))),
         None => Ok(()),

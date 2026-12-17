@@ -268,7 +268,10 @@ fn entries(dir: &Path, draft: &ImportDraft) -> Option<Vec<(PathBuf, bool)>> {
 }
 
 fn entry_row(key: String, label: String, folder: bool, c: &Colors) -> El {
+    let spoken = if folder { format!("Open folder {}", label.trim_end_matches('/')) } else { format!("Choose {label}") };
     row().key(key)
+        .role("button")
+        .label(spoken)
         .h(26.0)
         .px(8.0)
         .gap(8.0)
@@ -286,7 +289,7 @@ fn browse_panel(form: &Form, dir: &Path, c: &Colors) -> El {
     let mut rows: Vec<El> = Vec::new();
     if let Some(parent) = dir.parent() {
         let parent = parent.to_path_buf();
-        rows.push(entry_row("import-up".into(), "\u{2191} Up one folder".into(), true, c).on_press(move |s: &mut State| open_folder(s, parent.clone())));
+        rows.push(entry_row("import-up".into(), "\u{2191} Up one folder".into(), true, c).label("Up one folder").on_press(move |s: &mut State| open_folder(s, parent.clone())));
     }
     let kinds = if form.import.as_ref().is_some_and(|draft| draft.imports_graphics()) { "SVG or DXF" } else { "schematic" };
     match form.import.as_ref().and_then(|draft| entries(dir, draft)) {
@@ -325,6 +328,8 @@ fn recent_chip(at: usize, file: &str, c: &Colors) -> El {
         .press(c.pressed)
         .cursor(Cursor::Pointer)
         .focusable(true)
+        .role("button")
+        .label(format!("Recent file {name}"))
         .help(file.clone())
         .fill(Color::TRANSPARENT)
         .motion(motion::FAST)

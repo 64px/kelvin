@@ -92,7 +92,7 @@ pub fn insert_line_break(s: &mut State, at: usize) {
 fn cell_box(draft: &TableDraft, at: usize, weight: f32, height: f32, c: &Colors) -> El {
     let frame = row().key(format!("table-cell-box-{at}")).grow(weight).min_w(CELL_MIN_W).h(height).items_center().border(0.5, c.edge);
     if draft.covered[at] {
-        return frame.fill(c.rule);
+        return frame.fill(c.rule).label(format!("Row {}, column {}, covered by a merged cell", at / draft.columns + 1, at % draft.columns + 1));
     }
     let input = text_input(&draft.cells[at], ty::BODY).color(c.ink)
         .key(format!("table-cell-{at}"))

@@ -33,12 +33,12 @@ pub(super) const CREATE_ARRAY: CommandDef = CommandDef {
                   the items themselves are placed one per place in id order instead. A footprint's own item stands \
                   for its footprint, an item in a group for its top group. Footprint copies get free references \
                   unless reannotate is false. The arguments are the dialog's fields with its first values; locked \
-                  items are arrayed too, as in KiCad.",
+                  items are arrayed too, as in KiCad. Example circular array: {\"ids\":[\"<id>\"],\"kind\":\"circular\",\"centre\":[100000000,100000000],\"count\":8,\"angle\":45}.",
     args: &[
-        ArgDef::new("ids", ArgKind::Ids, "The board items.").required(),
+        ArgDef::new("ids", ArgKind::Ids, "The board items to array, by id.").required(),
         ArgDef::new("kind", ArgKind::Text, "The array: grid or circular.").values(&["grid", "circular"]).default("\"grid\""),
-        ArgDef::new("nx", ArgKind::Integer, "Grid: the number of columns.").default("5"),
-        ArgDef::new("ny", ArgKind::Integer, "Grid: the number of rows.").default("5"),
+        ArgDef::new("nx", ArgKind::Integer, "Grid: the number of columns, at least 1; nx times ny is at most 10000.").default("5"),
+        ArgDef::new("ny", ArgKind::Integer, "Grid: the number of rows, at least 1; nx times ny is at most 10000.").default("5"),
         ArgDef::new("dx", ArgKind::Length, "Grid: the column spacing in nanometres.").default("2540000"),
         ArgDef::new("dy", ArgKind::Length, "Grid: the row spacing in nanometres.").default("2540000"),
         ArgDef::new("offset_x", ArgKind::Length, "Grid: the x shift of each row, in nanometres.").default("0"),
@@ -48,12 +48,12 @@ pub(super) const CREATE_ARRAY: CommandDef = CommandDef {
         ArgDef::new("centred", ArgKind::Bool, "Grid: centre the array on the items instead of starting at them.").default("true"),
         ArgDef::new("horizontal_first", ArgKind::Bool, "Grid: fill rows first, not columns.").default("true"),
         ArgDef::new("reverse_alternate", ArgKind::Bool, "Grid: run every other row back.").default("false"),
-        ArgDef::new("centre", ArgKind::Point, "Circular: the centre, [x, y] in nanometres; required for a circular array."),
+        ArgDef::new("centre", ArgKind::Point, "Circular arrays only: the centre of the circle, [x, y] in nanometres. Required when kind is \"circular\"; omit for a grid, where it is not used."),
         ArgDef::new("angle", ArgKind::Number, "Circular: the step in degrees; 0 spreads the items over the full circle.")
             .default("90"),
         ArgDef::new("angle_offset", ArgKind::Number, "Circular: the angle of the first place, in degrees.").default("0"),
         ArgDef::new("clockwise", ArgKind::Bool, "Circular: step clockwise on screen.").default("true"),
-        ArgDef::new("count", ArgKind::Integer, "Circular: the number of places.").default("4"),
+        ArgDef::new("count", ArgKind::Integer, "Circular: the number of places including the original, 1 to 10000.").default("4"),
         ArgDef::new("rotate_items", ArgKind::Bool, "Circular: turn each copy with its step.").default("false"),
         ArgDef::new("arrange", ArgKind::Bool, "Place the items themselves instead of copying them.").default("false"),
         ArgDef::new("reannotate", ArgKind::Bool, "Give footprint copies free references.").default("true"),

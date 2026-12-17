@@ -21,7 +21,7 @@ use super::Viewer3d;
 use crate::shell::State;
 use crate::shell::chrome::{Weight, button_if, pill};
 use crate::shell::keymap::Action;
-use crate::theme::{motion, size as sizes, space, text as ty};
+use crate::theme::{size as sizes, space, text as ty};
 use crate::shell::feedback::Kind;
 
 pub const STILL_SIZE: (u32, u32) = (3840, 2160);
@@ -354,11 +354,6 @@ impl State {
             return;
         }
         self.viewer3d.capture = None;
-        self.capture_cancelled();
-    }
-
-    fn capture_cancelled(&mut self) {
-        self.say(Kind::Info, "Capture cancelled", "Nothing was written.");
     }
 
     fn launch_studio_capture(&mut self, shot: Shot) -> Launch {
@@ -434,7 +429,7 @@ impl State {
         match (outcome, shot) {
             (Ok(Some(path)), Shot::Still) => self.say(Kind::Info, "Picture saved", path),
             (Ok(Some(path)), Shot::Turntable) => self.say(Kind::Info, "Turntable saved", path),
-            (Ok(None), _) => self.capture_cancelled(),
+            (Ok(None), _) => {}
             (Err(issue), shot) => {
                 self.say_error(issue.retry(match shot {
                     Shot::Still => Action::V3dCaptureStill,
@@ -465,7 +460,7 @@ pub(super) fn progress(s: &State) -> Option<El> {
         Shot::Turntable if done < TURNTABLE_FRAMES => (format!("Rendering turntable {done} / {TURNTABLE_FRAMES}"), Some(done as f32 / TURNTABLE_FRAMES as f32)),
         Shot::Turntable => ("Encoding the video\u{2026}".to_owned(), None),
     };
-    let cancel = button_if(&s.theme.kit, "studio-capture-cancel", "Cancel", Weight::Secondary, !cancelling).press_scale(motion::PRESS_SCALE).on_press(State::cancel_studio_capture);
+    let cancel = button_if(&s.theme.kit, "studio-capture-cancel", "Cancel", Weight::Secondary, !cancelling).on_press(State::cancel_studio_capture);
     let bar = rune_kit::Progress::new(fraction).build(&s.theme.kit).label("Capture progress").w(sizes::COLUMN_L);
     let content = pill(c)
         .key("studio-capture")
@@ -477,7 +472,7 @@ pub(super) fn progress(s: &State) -> Option<El> {
         .child(text(words).font(ty::FIGURE).color(c.ink).min_w(sizes::COLUMN_XL))
         .child(bar)
         .child(cancel);
-    let place = row().key("studio-capture-place").pin(Some(0.0), None, Some(0.0), Some(space::EDGE + space::CONTROL + space::BUTTON_GAP));
+    let place = row().key("studio-capture-place").pin(Some(0.0), None, Some(0.0), Some(crate::shell::frame::ABOVE_PALETTE));
     Some(place.child(el().grow(1.0).min_w(clear_of_navigator(s))).child(content).child(el().grow(1.0).min_w(space::EDGE)))
 }
 
@@ -548,18 +543,18 @@ mod tests {
         cancel.join().unwrap();
     }
 
-    fn capturing_in_a_window(owner: &str, width: f32, height: f32) -> rune::Runtime<State> {
+    #[cfg(target_os = "macos")]
+    fn viewer_in_a_window(owner: &str, width: f32, height: f32) -> rune::Runtime<State> {
         let mut rt = crate::shell::layout_tests::runtime(width, height);
         rt.update(|s: &mut State, _| {
             let path = crate::test_ref::demo_for(owner, "pic_programmer/pic_programmer.kicad_pro");
             s.install(crate::shell::open::open(std::path::Path::new(path), s.look(), None).unwrap());
             s.manager.shown = false;
             s.run(crate::shell::keymap::Action::View3d);
-            s.capture_scene(Shot::Turntable, 37, false);
         });
         let started = Instant::now();
-        while !rt.elements().iter().any(|e| e.key.as_deref() == Some("studio-capture-cancel")) {
-            assert!(started.elapsed() < Duration::from_secs(60), "the 3D view and its capture pill");
+        while !rt.elements().iter().any(|e| e.key.as_deref() == Some("viewer3d")) {
+            assert!(started.elapsed() < Duration::from_secs(60), "the 3D view");
             rt.update(|s: &mut State, _| {
                 s.take_3d_build(0.0);
             });
@@ -570,28 +565,51 @@ mod tests {
     }
 
 
+    #[cfg(target_os = "macos")]
     #[test]
-    fn a_cancel_is_reported_once() {
-        let said = |s: &State| s.ui.toasts.iter().filter(|toast| toast.title == "Capture cancelled").count();
+    fn a_two_finger_double_tap_fits_the_board_inside_a_narrow_3d_view() {
+        use crate::shell::layout_tests::rect_of;
+        let mut rt = viewer_in_a_window("3d-trackpad", 960.0, 640.0);
+        let [x, y, w, h] = rect_of(&rt, "viewer3d");
+        let [x, y] = [x + w * 0.5, y + h * 0.5];
+        rt.update(|s: &mut State, _| {
+            s.viewer3d.cfg.camera_animation_enabled = true;
+            s.viewer3d.camera.set_cur_window_size([360, 600]);
+        });
+        rt.magnify_event(rune::MagnifyEvent::new(1.0).at(x, y));
+        rt.frame(0.0);
+        rt.update(|s: &mut State, _| assert_eq!(s.viewer3d.camera.zoom, 0.5));
+        rt.smart_magnify(x, y);
+        rt.frame(0.0);
+        rt.update(|s: &mut State, _| {
+            let camera = &s.viewer3d.camera;
+            let projected_width = 12.8 * 300.0 / (-camera.camera_pos[2] * 22.5_f32.to_radians().tan());
+            assert!(projected_width <= 340.0 && projected_width >= 300.0, "board occupies {projected_width} of 360 pt");
+        });
+    }
+
+    #[test]
+    fn cancelling_capture_is_quiet_and_a_running_capture_is_held_until_cleanup() {
         let mut s = State::blank();
         s.run_studio(crate::shell::keymap::Action::V3dCaptureTurntable);
         s.cancel_studio_capture();
         s.cancel_studio_capture();
         assert!(!s.viewer3d.capturing());
-        assert_eq!(said(&s), 1);
+        assert!(s.ui.toasts.is_empty());
 
         let mut s = State::blank();
         s.capture_scene(Shot::Turntable, 37, false);
         s.cancel_studio_capture();
         s.cancel_studio_capture();
+        assert!(s.viewer3d.capture.as_ref().unwrap().watch.cancelled());
         assert!(s.viewer3d.capturing(), "a running capture stays until its thread has cleaned up");
-        assert_eq!(said(&s), 0);
+        assert!(s.ui.toasts.is_empty());
         let (send, result) = std::sync::mpsc::channel();
         send.send(Ok(None)).unwrap();
         s.viewer3d.capture.as_mut().unwrap().result = Some(result);
         assert!(s.take_studio_capture());
         assert!(!s.take_studio_capture());
-        assert_eq!(said(&s), 1);
+        assert!(s.ui.toasts.is_empty());
     }
 
     #[test]

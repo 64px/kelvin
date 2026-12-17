@@ -1,0 +1,34 @@
+{
+  "plan": "c5191203608688d2719a49ccf11beb4364daa7770254520bf313af23b2c8f919",
+  "case": "08",
+  "rows": {
+    "kicad-skill": {
+      "original": {
+        "pass": false,
+        "clean_strict": false
+      },
+      "with_class_prefix": {
+        "pass": true,
+        "clean_strict": true
+      },
+      "wrong_resistance": {
+        "pass": false,
+        "clean_strict": false
+      }
+    },
+    "kelvin": {
+      "original": {
+        "pass": false,
+        "clean_strict": false
+      },
+      "with_class_prefix": {
+        "pass": true,
+        "clean_strict": true
+      },
+      "wrong_resistance": {
+        "pass": false,
+        "clean_strict": false
+      }
+    }
+  }
+}

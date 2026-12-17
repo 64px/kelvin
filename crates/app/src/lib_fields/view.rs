@@ -19,7 +19,6 @@ const TOOLBAR_H: f32 = 52.0;
 const ROW_H: f32 = 28.0;
 const GRID_HEAD_H: f32 = 52.0;
 const TEXT_W: f32 = 150.0;
-const ROOM_W: f32 = WIDTH - SIDE_W - 32.0;
 const EDIT: &str = "libfields-cell-edit";
 
 fn width(column: &Column) -> Option<f32> {
@@ -30,6 +29,11 @@ fn width(column: &Column) -> Option<f32> {
     } else {
         None
     }
+}
+
+fn wide(window: [f32; 2], t: &LibFields) -> bool {
+    let (dialog, _) = dialog_shell::fit(window, &dialog_shell::Width::Wide { ideal: WIDTH, max: WIDTH * 1.4 }, space::HEADER_H, space::DIALOG_FOOTER_H);
+    total_width(t) > dialog - if t.side_open { SIDE_W } else { 0.0 } - 32.0
 }
 
 fn total_width(t: &LibFields) -> f32 {
@@ -141,8 +145,9 @@ fn cell(t: &LibFields, shown_row: usize, at: usize, column_at: usize, column: &C
         .cursor(if column.read_only() { Cursor::Default } else if column.check { Cursor::Pointer } else { Cursor::Text })
         .motion(motion::FAST)
         .focusable(active)
+        .focus_ring(1.5, -1.5, c.accent)
         .role("button")
-        .label(format!("{}: {label}", column.label))
+        .label(if changed { format!("{}: {label}, changed", column.label) } else { format!("{}: {label}", column.label) })
         .on_press_tx(move |s: &mut State, tx| {
             s.lib_fields_commit(Step::Stay, tx);
             if table(s).columns.get(column_at).is_some_and(|column| column.check) || table(s).active == (shown_row, column_at) {
@@ -158,7 +163,7 @@ fn grid_row(s: &State, shown_row: usize) -> El {
     let c = &s.theme.c;
     let Some(t) = s.lib_fields.as_ref() else { return el() };
     let Some(&at) = t.shown_rows.get(shown_row) else { return el() };
-    let wide = total_width(t) > ROOM_W;
+    let wide = wide(s.ui.window_size, t);
     let cells = t.shown().into_iter().map(|(column_at, column)| cell(t, shown_row, at, column_at, column, wide, c));
     row().h(ROW_H).items_center().px(8.0).fill(crate::shell::chrome::stripe(s, shown_row, rune::Color::TRANSPARENT)).border_sides([0.0, 0.0, 0.5, 0.0], c.rule).children(cells)
 }
@@ -170,8 +175,7 @@ fn grid_key(s: &State, shown_row: usize) -> Cow<'_, str> {
     }
 }
 
-fn header(t: &LibFields, c: &Colors) -> El {
-    let wide = total_width(t) > ROOM_W;
+fn header(t: &LibFields, c: &Colors, wide: bool) -> El {
     let heads = t.shown().into_iter().map(|(at, column)| {
         let arrow = t.sort.filter(|(current, _)| *current == at).map(|(_, ascending)| icon(if ascending { &icons::MOVE_UP } else { &icons::MOVE_DOWN }, 12.0).color(c.ink_muted));
         let label = text(column.label.clone()).font(ty::LABEL_STRONG).color(c.ink).wrap().grow(1.0).min_w(0.0);
@@ -181,7 +185,7 @@ fn header(t: &LibFields, c: &Colors) -> El {
     row().h(GRID_HEAD_H).px(8.0).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.edge).children(heads)
 }
 
-fn grid(t: &LibFields, c: &Colors) -> El {
+fn grid(t: &LibFields, c: &Colors, wide: bool) -> El {
     if t.shown_rows.is_empty() {
         let (title, hint) = if t.rows.is_empty() { ("The library has no symbol", "Create a symbol to see its fields here.") } else { ("No symbol matches the filter", "Clear the filter to see every symbol of the scope.") };
         return col().grow(1.0).center().gap(4.0).child(text(title).font(ty::BODY_STRONG).color(c.ink)).child(text(hint).font(ty::LABEL).color(c.ink_muted));
@@ -190,8 +194,8 @@ fn grid(t: &LibFields, c: &Colors) -> El {
         return col().grow(1.0).center().gap(4.0).child(text("No column is shown").font(ty::BODY_STRONG).color(c.ink)).child(text("Tick a field in the list to see its column.").font(ty::LABEL).color(c.ink_muted));
     }
     let rows = col().key("libfields-rows").growth(GrowthSpec::default()).virtual_rows(t.shown_rows.len(), ROW_H, grid_key, grid_row);
-    let content = col().grow(1.0).min_h(0.0).child(header(t, c)).child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(rows));
-    if total_width(t) > ROOM_W {
+    let content = col().grow(1.0).min_h(0.0).child(header(t, c, wide)).child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(rows));
+    if wide {
         return col().scroll_x().scroll_edge_fade(24.0).w_full().grow(1.0).min_h(0.0).child(content.w(total_width(t)));
     }
     content.w_full()
@@ -334,7 +338,7 @@ fn side(t: &LibFields, c: &Colors) -> El {
 pub fn view(s: &State, t: &LibFields, window: [f32; 2]) -> El {
     let c = &s.theme.c;
     let mut layer = Vec::new();
-    let body = col().grow(1.0).min_w(0.0).min_h(0.0).h_full().child(toolbar(t, c, &mut layer)).child(grid(t, c));
+    let body = col().grow(1.0).min_w(0.0).min_h(0.0).h_full().child(toolbar(t, c, &mut layer)).child(grid(t, c, wide(window, t)));
     let content = row().w_full().h_full().min_h(0.0).children(t.side_open.then(|| side(t, c).h_full())).child(body);
     let spec = dialog_shell::Spec {
         key: "lib-fields",

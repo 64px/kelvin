@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 
-use crate::library::search::{FootprintFilter, search as library_search};
+use crate::library::search::{FootprintFilter, search_in as library_search};
 use crate::library::{LibraryError, LibraryKind, split_lib_id};
 
 use super::args::{ArgDef, ArgKind, Args};
@@ -84,8 +84,10 @@ pub const SEARCH_ARGS: &[ArgDef] = &[
     ArgDef::new("kind", ArgKind::Text, "The kind of library item.").values(LibraryKind::NAMES).required(),
     ArgDef::new("text", ArgKind::Text, "The words to search for. Every word must match; a word may be a wildcard (`10k*`), a `/regular expression/`, or a relation (`res<10k`).")
         .default("\"\""),
+    ArgDef::new("offset", ArgKind::Integer, "The number of ranked hits to skip.").default("0"),
     ArgDef::new("limit", ArgKind::Integer, "The largest number of rows to return.").default("20"),
-    ArgDef::new("footprint_filter_for", ArgKind::Text, "A symbol as Nickname:Name. Footprint search then keeps only the footprints that its footprint filters and pin count allow.",),
+    ArgDef::new("library", ArgKind::Text, "Search only this exact library nickname, as library.list gives it. Left out, every library that a chooser lists. An unknown nickname gives no hits and says so in problems."),
+    ArgDef::new("footprint_filter_for", ArgKind::Text, "A symbol as Nickname:Name. Footprint search then keeps only the footprints that its footprint filters and pin count allow. Left out, no filter; a symbol search refuses it.",),
 ];
 
 pub fn search(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
@@ -97,5 +99,8 @@ pub fn search(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
         None => None,
     };
     let limit = args.int("limit").max(0) as usize;
-    Ok(to_json(&library_search(libraries, kind, args.text("text"), limit, filter.as_ref())))
+    let offset = args.int("offset").max(0) as usize;
+    let mut result = to_json(&library_search(libraries, kind, args.text("text"), offset, limit, filter.as_ref(), args.opt_text("library")));
+    result["offset"] = Value::from(offset);
+    Ok(result)
 }

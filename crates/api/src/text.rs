@@ -1,16 +1,13 @@
 // Port of KiCad 10.0.8 common/api/api_handler_common.cpp (handleGetTextExtents, handleGetTextAsShapes) and
 // common/eda_text.cpp (EDA_TEXT::Deserialize, GetTextBox, GetEffectiveTextShape).
 
+use kelvin_engine::core::pcb_item_reads::text_extents;
 use kelvin_engine::font::strings::unescape_string;
-use kelvin_engine::font::{get_font, Metrics, TextItem};
-use kelvin_engine::geom::box2::Box2I;
+use kelvin_engine::font::get_font;
 use kelvin_engine::geom::shape::Shape;
-use kelvin_engine::geom::vector2d::V2L;
-use kelvin_engine::pcb::item_polygons::geom_angle;
 use kelvin_engine::pcb::shape::{EdaShape, LineStyle, ShapeType, Stroke};
 use kelvin_engine::pcb::text::EdaText;
-use kelvin_engine::pcb::text_polygons::{attributes, effective_shown_text_shape};
-use kelvin_engine::pcb::trigo::ANGLE_0;
+use kelvin_engine::pcb::text_polygons::effective_shown_text_shape;
 
 use crate::kiapi::common::commands as cmd;
 use crate::kiapi::common::types as ct;
@@ -24,19 +21,9 @@ fn deserialize(text: &ct::Text) -> Result<EdaText, OutOfRange> {
     Ok(base)
 }
 
-fn text_box(base: &EdaText) -> Box2I {
-    let shown = unescape_string(&base.text);
-    let item = TextItem { shown_text: shown, draw_pos: base.pos, attributes: attributes(base, base.angle) };
-    let font_box = item.text_box(-1, &Metrics::DEFAULT);
-    Box2I::new(font_box.pos, V2L::new(font_box.width, font_box.height))
-}
-
 pub fn handle_get_text_extents(request: &cmd::GetTextExtents) -> Result<ct::Box2, ApiResponseStatus> {
     let base = deserialize(&request.text.clone().unwrap_or_default())?;
-    let mut bbox = text_box(&base);
-    if base.angle != ANGLE_0 {
-        bbox = bbox.bounding_box_rotated(base.pos, geom_angle(base.angle));
-    }
+    let bbox = text_extents(&base);
     Ok(ct::Box2 { position: pack_vector2(bbox.position()), size: Some(ct::Vector2 { x_nm: bbox.width(), y_nm: bbox.height() }) })
 }
 

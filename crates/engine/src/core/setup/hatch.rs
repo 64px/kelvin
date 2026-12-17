@@ -10,6 +10,7 @@ use crate::pcb::layer::*;
 use super::super::args::{ArgDef, ArgKind, Args};
 use super::super::commands::CommandDef;
 use super::super::commit::Commit;
+use super::refuse_unknown;
 use super::super::CommandError;
 
 fn rows(board: &Board) -> Vec<PcbLayerId> {
@@ -32,11 +33,12 @@ pub const HATCH_OFFSETS: CommandDef = CommandDef {
     name: "zone_hatch_offsets.set",
     effects: &[],
     title: "Set zone hatch offsets",
-    description: "Sets the default offset of the hatched zone fill per copper layer, as the Zone Hatch Offsets page of \
-                  Board Setup does. Each entry names an enabled copper layer (F.Cu, In1.Cu, ...) with offset [x, y] \
-                  in nanometres, or null for no offset. Every enabled copper layer is written, as KiCad writes every \
-                  row of the page. The setup query with page zone_hatch_offsets returns them.",
-    args: &[ArgDef::new("layers", ArgKind::Json, "The layers: objects with layer and offset.").required()],
+    description: "Sets the default offset of the hatched zone fill per copper layer, as the Zone Hatch Offsets \
+                  page of Board Setup does. Each entry names an enabled copper layer (F.Cu, In1.Cu, ...) with \
+                  offset [x, y] in nanometres, or null for no offset. Every enabled copper layer is written, as \
+                  KiCad writes every row of the page. The setup query with page zone_hatch_offsets returns them. A \
+                  layer that is not listed keeps its offset. An entry without offset clears it. KiCad 10.0.8 and Kelvin write these defaults but ignore them on reload. Use per-zone properties for persistent offsets.",
+    args: &[ArgDef::new("layers", ArgKind::Json, "List of {\"layer\": enabled copper layer name, \"offset\": [x, y] integer nm or null}. An entry with null or no offset clears it; unlisted layers are kept. Example: [{\"layer\":\"F.Cu\",\"offset\":[100000,0]}].").required()],
     kicad_actions: &[],
     run: hatch_offsets_set,
 };
@@ -50,6 +52,7 @@ fn hatch_offsets_set(commit: &mut Commit, args: &Args) -> Result<(), CommandErro
     let mut offsets: Vec<(PcbLayerId, Option<V2>)> = shown.iter().map(|&layer| (layer, board.design.zone_layer_properties.get(&layer).copied().flatten())).collect();
     for (index, entry) in given.iter().enumerate() {
         let arg = format!("layers[{index}]");
+        refuse_unknown(entry, &["layer", "name", "offset"], &arg)?;
         let name = entry.get("layer").and_then(Value::as_str).unwrap_or_default();
         let layer = PcbLayerId::name_to_layer(name).ok_or_else(|| CommandError::argument(&arg, format!("no layer is named {name:?}")))?;
         let slot = offsets.iter_mut().find(|(l, _)| *l == layer).ok_or_else(|| CommandError::argument(&arg, format!("{name} is not an enabled copper layer")))?;
@@ -61,6 +64,13 @@ fn hatch_offsets_set(commit: &mut Commit, args: &Args) -> Result<(), CommandErro
             }
             Some(_) => return Err(CommandError::argument(&arg, "offset is [x, y] in nanometres, or null".to_string())),
         };
+    }
+    let active: Vec<_> = offsets.iter().filter_map(|(layer, offset)| offset.map(|_| layer.name())).collect();
+    if !active.is_empty() {
+        commit.output(json!({
+            "layers": active,
+            "warning": "KiCad 10.0.8 and Kelvin write these hatch defaults but ignore them after reopening. Use per-zone hatch positions for lasting offsets."
+        }));
     }
     commit.edit_board_settings(|settings| {
         for (layer, offset) in offsets {

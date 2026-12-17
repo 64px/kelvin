@@ -1,28 +1,94 @@
 use rune::{Cursor, El, LiveText, Shadow, el, icon, row, text};
 use rune_kit::glyphs;
 
-use super::chrome::caps;
 use super::keymap::Action;
+use super::palette::menu::{Menu, Pick, Row};
 use super::workspace::split;
 use kelvin_engine::geom::V2;
 use super::{State, View, icons};
 use crate::theme::{Colors, motion, radius, space, step, text as ty};
 
-const SEGMENTS: [(View, &str, &str, f32, Action); 6] = [
+static SEGMENTS: [(View, &str, &str, f32, Action); 6] = [
     (View::Board, "Board", "Show the board in the PCB Editor", 64.0, Action::ViewBoard),
-    (View::Schematic, "Schematic", "Show the schematic in the Schematic Editor", 88.0, Action::ViewSchematic),
+    (View::Schematic, "Schematic", "Show the schematic in the Schematic Editor", 92.0, Action::ViewSchematic),
+    (View::Board3d, "3D", "Show the board in 3D", 64.0, Action::View3d),
     (View::Gerber, "Gerber", "Show the Gerber Viewer", 68.0, Action::ViewGerber),
-    (View::Board3d, "3D", "Show the board in 3D", 44.0, Action::View3d),
     (View::Footprint, "Footprint", "Edit library footprints", 84.0, Action::FootprintEditor),
     (View::Symbol, "Symbol", "Edit library symbols", 68.0, Action::SymbolEditor),
 ];
 
+const PRIMARY: usize = 3;
 const SEGMENT_H: f32 = space::ROW_H - 4.0;
-pub(super) const SWITCH_W: f32 = 420.0;
+const COLLAPSED_W: f32 = 104.0;
+const SWITCH_ANCHOR: &str = "view-switch";
 
-pub(super) const ICON_SWITCH_W: f32 = 6.0 * space::ICON_BUTTON + 4.0;
+fn shown_segments(s: &State) -> impl Iterator<Item = &'static (View, &'static str, &'static str, f32, Action)> + '_ {
+    SEGMENTS.iter().enumerate().filter(move |(index, segment)| *index < PRIMARY || (!s.manager.shown && segment.0 == s.ui.view)).map(|(_, segment)| segment)
+}
+
+pub(super) fn switch_w(s: &State) -> f32 {
+    shown_segments(s).map(|segment| segment.3).sum::<f32>() + 2.0 * step::HALF
+}
+
+pub(super) const fn collapsed_w() -> f32 {
+    COLLAPSED_W
+}
+
+pub(super) fn view_rows(s: &State) -> Vec<Row> {
+    SEGMENTS
+        .iter()
+        .map(|&(view, name, _, _, action)| Row::Item { label: name.to_owned(), keys: s.keymap.caps(action), pick: Pick::View(action), disabled: None, checked: Some(!s.manager.shown && s.ui.view == view) })
+        .collect()
+}
+
+pub(super) fn editor_rows(s: &State) -> Vec<Row> {
+    [("Gerber viewer", Action::ViewGerber, View::Gerber), ("Footprint editor", Action::FootprintEditor, View::Footprint), ("Symbol editor", Action::SymbolEditor, View::Symbol)]
+        .into_iter()
+        .map(|(label, action, view)| Row::Item { label: label.to_owned(), keys: s.keymap.caps(action), pick: Pick::View(action), disabled: None, checked: Some(!s.manager.shown && s.ui.view == view) })
+        .collect()
+}
+
+fn toggle_views(s: &mut State) {
+    if s.palette.menu.as_ref().is_some_and(|menu| menu.anchor == Some(SWITCH_ANCHOR)) {
+        s.palette.menu = None;
+        return;
+    }
+    s.palette.menu = Some(Menu { at: [0.0, 0.0], rows: view_rows(s), open: None, open_sub: None, clear: None, anchor: Some(SWITCH_ANCHOR) });
+}
+
+fn collapsed_switch(s: &State, width: f32) -> El {
+    let c = &s.theme.c;
+    let name = SEGMENTS.iter().find(|segment| !s.manager.shown && segment.0 == s.ui.view).map_or("Views", |segment| segment.1);
+    let open = s.palette.menu.as_ref().is_some_and(|menu| menu.anchor == Some(SWITCH_ANCHOR));
+    row()
+        .key(SWITCH_ANCHOR)
+        .w(width)
+        .h(space::ROW_H)
+        .px(step::S2)
+        .gap(step::S1H)
+        .items_center()
+        .justify_center()
+        .radius(radius::SEGMENTED)
+        .fill(if open { c.pressed } else { c.active })
+        .hover(c.pressed)
+        .press(c.pressed)
+        .cursor(Cursor::Pointer)
+        .motion(motion::FAST)
+        .role("button")
+        .label(format!("{name}, switch view"))
+        .help("Switch view")
+        .on_press_tx(|s: &mut State, tx| {
+            tx.instant();
+            toggle_views(s);
+        })
+        .child(text(name).font(ty::BODY_MEDIUM).color(c.ink))
+        .child(icon(&icons::CHEVRON_DOWN, 12.0).color(c.ink_muted))
+}
 
 pub(super) fn switch(s: &State, width: f32) -> El {
+    if width < switch_w(s) - 0.5 {
+        return collapsed_switch(s, width);
+    }
     let c = &s.theme.c;
     let other_half = split::showing_both(s).then(|| {
         let pair = *s.split;
@@ -31,18 +97,10 @@ pub(super) fn switch(s: &State, width: f32) -> El {
     let mut x = 0.0;
     let mut indicator = None;
     let mut segments = Vec::new();
-    for (view, name, help, w, action) in SEGMENTS {
+    for &(view, name, help, w, action) in shown_segments(s) {
         let on = !s.manager.shown && s.ui.view == view;
         let ink = if on { c.ink } else { c.ink_muted };
-        let (w, face) = if width == ICON_SWITCH_W {
-            let glyph = match view {
-                View::Board => &icons::ROUTE, View::Schematic => &icons::SHEET, View::Gerber => &icons::LAYERS,
-                View::Board3d => &icons::PACKAGE, View::Footprint => &icons::PAD, View::Symbol => &icons::SYMBOL,
-            };
-            (space::ICON_BUTTON, icon(glyph, 14.0).color(ink))
-        } else {
-            (w, text(name).font(ty::BODY_MEDIUM).color(ink).motion(motion::AT_ONCE))
-        };
+        let face = text(name).font(ty::BODY_MEDIUM).color(ink).motion(motion::AT_ONCE);
         let dotted = other_half == Some(view);
         if on {
             indicator = Some((x, w));
@@ -78,7 +136,7 @@ pub(super) fn switch(s: &State, width: f32) -> El {
             .box_shadow(Shadow { y: 1.0, blur: 2.0, color: c.shadow.alpha(0.5), ..Shadow::default() })
             .motion(motion::AT_ONCE)
     });
-    el().key("view-switch")
+    el().key(SWITCH_ANCHOR)
         .w(width)
         .padding(step::HALF)
         .radius(radius::SEGMENTED)
@@ -88,7 +146,6 @@ pub(super) fn switch(s: &State, width: f32) -> El {
 }
 
 const COMPACT_BELOW: f32 = 1280.0;
-const COMPACT_WITH_AGENT_BELOW: f32 = 1440.0;
 
 pub(super) fn compact() -> bool {
     rune::memo::layout_size("shell").is_some_and(|[w, _]| w < COMPACT_BELOW)
@@ -96,36 +153,24 @@ pub(super) fn compact() -> bool {
 
 pub fn search_trigger(s: &State) -> El {
     let c = &s.theme.c;
-    let compact = compact() || (s.doc.agent.session.is_some() && rune::memo::layout_size("shell").is_some_and(|[w, _]| w <= COMPACT_WITH_AGENT_BELOW));
-    let trigger = row()
+    row()
         .key("search")
-        .h(space::ROW_H)
-        .items_center()
+        .size(space::ROW_H, space::ROW_H)
+        .center()
         .radius(radius::CHIP)
         .role("button")
         .label("Search or run a command")
+        .help("Search or run a command")
         .help_keys(s.keymap.caps(Action::Palette))
         .cursor(Cursor::Pointer)
-        .hover(c.active)
+        .hover(c.hover)
         .press(c.pressed)
         .motion(motion::FAST)
         .on_press_tx(|s: &mut State, tx| {
             tx.instant();
             s.run(Action::Palette);
         })
-        .child(icon(&glyphs::SEARCH, 16.0).color(c.ink_muted));
-    if compact {
-        return trigger.w(space::ROW_H).center();
-    }
-    trigger
-        .min_w(236.0)
-        .pl(step::S2)
-        .pr(4.0)
-        .gap(step::S2)
-        .fill(c.hover)
-        .border(1.0, c.rule)
-        .child(text("Search or run a command").font(ty::BODY).color(c.ink_muted).grow(1.0))
-        .child(caps(c, &s.keymap.caps(Action::Palette)))
+        .child(icon(&glyphs::SEARCH, 16.0).color(c.ink_muted))
 }
 
 pub(super) fn field(label: &str, value: String, c: &Colors) -> El {

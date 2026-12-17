@@ -40,12 +40,12 @@ pub(super) const NET_NAVIGATOR: QueryDef = QueryDef {
                   valid regular expression comes back with an error text and no nets. Each item has the \
                   id to select, the sheet to show and the centre of its bounding box to focus on.",
     args: &[
-        ArgDef::new("net", ArgKind::Text, "The highlighted connection; the tree shows this net alone."),
-        ArgDef::new("filter", ArgKind::Text, "The filter on the net names."),
-        ArgDef::new("regex", ArgKind::Bool, "Match the filter as a regular expression instead of a wildcard pattern."),
-        ArgDef::new("ids", ArgKind::Ids, "The selection of one sheet; the reply names the net of its first connected item."),
-        ArgDef::new("page", ArgKind::Text, "The page number of the sheet of the selection, for a file that several sheets use."),
-        ArgDef::new("units", ArgKind::Text, "The units of the positions in the item texts.").values(&["mm", "mils", "in"]),
+        ArgDef::new("net", ArgKind::Text, "Name of the highlighted net, e.g. \"/SCL\"; the tree holds this net alone and filter does not apply. Omitted or empty: every named net."),
+        ArgDef::new("filter", ArgKind::Text, "Net name filter, a * and ? pattern or a substring, case ignored. Omitted: no filtering."),
+        ArgDef::new("regex", ArgKind::Bool, "Read filter as a regular expression instead. Omitted: false."),
+        ArgDef::new("ids", ArgKind::Ids, "Uuids of items of one sheet; the reply names the net of the first connected one. Omitted: selection_net is empty."),
+        ArgDef::new("page", ArgKind::Text, "Page number or sheet path of the sheet of ids, when several sheets use the document's file. Omitted: the first sheet path."),
+        ArgDef::new("units", ArgKind::Text, "Units of the positions in the item texts. Omitted: mm.").values(&["mm", "mils", "in"]),
     ],
     run: net_navigator,
 };
@@ -276,9 +276,9 @@ pub(super) const CONNECTION_AT: QueryDef = QueryDef {
     title: "Connection at a point",
     description: "Returns the name of the connection that KiCad's Highlight Net action finds under a point of a sheet: the                   pin or sheet pin whose box holds the point first, then a label, then a wire or bus, then a junction.                   The name is empty when no connected item is there. The sheet is the index of the sheet in the hierarchy.",
     args: &[
-        ArgDef::new("sheet", ArgKind::Integer, "The index of the sheet in the hierarchy.").required(),
-        ArgDef::new("at", ArgKind::Point, "The point, in schematic units.").required(),
-        ArgDef::new("slop", ArgKind::Length, "The reach of a hit in schematic units."),
+        ArgDef::new("sheet", ArgKind::Integer, "Index, from 0, of the sheet in the sheet hierarchy.").required(),
+        ArgDef::new("at", ArgKind::Point, "Point [x, y] in schematic units (100 nm).").required(),
+        ArgDef::new("slop", ArgKind::Length, "Reach of a hit in schematic units (100 nm), not negative. Omitted: 0 (wires and buses still reach half their width)."),
     ],
     run: connection_at,
 };

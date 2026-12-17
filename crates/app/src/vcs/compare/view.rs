@@ -465,7 +465,7 @@ fn header(s: &State, compare: &Compare, k: &Kit, lead: f32, width: f32) -> El {
         .px(4.0)
         .gap(4.0)
         .children(add)
-        .child(Button::new("Done").variant(ButtonVariant::Submit).help("Close the comparison (Escape)").on_press(|s: &mut State| s.compare_close()).build(k).key("compare-done"));
+        .child(Button::new("Done").variant(ButtonVariant::Submit).help("Close the comparison (Escape)").on_press(|s: &mut State| s.compare_done()).build(k).key("compare-done"));
     row().key("compare-header")
         .pin(Some(lead), Some((crate::shell::frame::BAR_H - space::CONTROL) / 2.0), Some(space::EDGE), None)
         .gap(8.0)
@@ -630,9 +630,10 @@ fn summary(s: &State, compare: &Compare) -> El {
             pages => format!("Sheet {} \u{b7} {} of {pages} changed", page.title, compare.page + 1),
         })
         .map(|line| Cut::Tail.text(line).font(ty::LABEL).color(c.ink_muted));
-    let unsaved = compare.unsaved.then(|| text("Unsaved edits are not compared. Save to include them.").font(ty::LABEL).color(c.warning).wrap());
+    let unsaved = compare.unsaved.then(|| text("Unsaved edits are not compared. Close the comparison, save, then compare again.").font(ty::LABEL).color(c.warning).wrap());
+    let waiting = compare.note_waiting().then(|| text("A review note is waiting. Pin it or cancel it before you close.").key("compare-note-waiting").font(ty::LABEL).color(c.ink).wrap());
     let problem = compare.error.clone().or_else(|| compare.review_error.clone()).map(|error| text(error).font(ty::LABEL).color(c.error).wrap());
-    col().px(PAD).pt(10.0).pb(8.0).gap(8.0).child(text(title).font(ty::BODY_STRONG).color(c.ink)).children(sheet).children(detail).children(unsaved).children(problem)
+    col().px(PAD).pt(10.0).pb(8.0).gap(8.0).child(text(title).font(ty::BODY_STRONG).color(c.ink)).children(sheet).children(detail).children(unsaved).children(waiting).children(problem)
 }
 
 fn panel(s: &State, compare: &Compare, k: &Kit, height: f32, width: f32) -> El {

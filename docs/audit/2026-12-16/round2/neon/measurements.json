@@ -1,0 +1,446 @@
+{
+  "meta": {
+    "binary": "/Users/hridyaagrawal/kelvin-build/tmp-tokens16/first-checked",
+    "sha256": "f05cb5ad1419f66ffa9574c2a0a5af603943d19025ef984c2b43f87792add07a",
+    "stock": "/Applications/KiCad/KiCad.app/Contents/SharedSupport",
+    "offline": true
+  },
+  "surfaces": {
+    "mcp_compact": {
+      "instructions_bytes": 890,
+      "tools_list_bytes": 4131,
+      "total_startup_bytes": 5021,
+      "tool_names": [
+        "open",
+        "do",
+        "render",
+        "search"
+      ],
+      "annotations": {
+        "open": {
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "do": {},
+        "render": {
+          "openWorldHint": false
+        },
+        "search": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false,
+          "readOnlyHint": true
+        }
+      }
+    },
+    "mcp_legacy": {
+      "instructions_bytes": 1113,
+      "tools_list_bytes": 5987,
+      "tool_count": 10,
+      "tool_names": [
+        "summary",
+        "check",
+        "render",
+        "edit",
+        "search",
+        "open",
+        "save",
+        "undo",
+        "execute",
+        "plugin"
+      ]
+    },
+    "mcp_full_tools": {
+      "tool_count": 686,
+      "pages": 22,
+      "first_page_bytes": 53579,
+      "all_pages_bytes": 814034,
+      "has_do": false,
+      "has_job_run": false,
+      "k_op_long_over_700": 49,
+      "top5_longest": [
+        [
+          "board_autoroute",
+          2358
+        ],
+        [
+          "board_stackup_impedance_targets",
+          1639
+        ],
+        [
+          "schematic_update_from_board",
+          1372
+        ],
+        [
+          "board_edit_text_and_graphics",
+          1223
+        ],
+        [
+          "board_reannotate",
+          1208
+        ]
+      ]
+    },
+    "skill_install": {
+      "rc": 0,
+      "file_count": 15,
+      "total_bytes": 823866,
+      "top_files": [
+        [
+          "kelvin-operations.d.ts",
+          687444
+        ],
+        [
+          "kelvin.d.ts",
+          74791
+        ],
+        [
+          "kelvin-workflows.md",
+          29390
+        ],
+        [
+          "kelvin-settings.md",
+          4898
+        ],
+        [
+          "kelvin-design.md",
+          3922
+        ],
+        [
+          "kelvin-routing.md",
+          3803
+        ],
+        [
+          "kelvin-shell.md",
+          3501
+        ],
+        [
+          "kelvin-parts.md",
+          3240
+        ]
+      ]
+    },
+    "mcp_parallel_readonly_search": {
+      "second_call_rejected": true,
+      "second_call_error": {
+        "code": -32000,
+        "message": "a call is in progress"
+      }
+    },
+    "cli_mcp_flags": {
+      "help_mentions_full_tools": false,
+      "attach_eq_rc": 1,
+      "attach_eq_stderr": "/private/var/folders/w9/p_fpb3_x05n45_bt9_3wp5hw0000gn/T/kelvin-r2-neon-kg777abn/--attach=49999: open takes a .kicad_pro, .kicad_sch, .kicad_pcb, or .kicad_wks file"
+    }
+  },
+  "families": {
+    "design_no_holes": {
+      "calls": [
+        {
+          "bytes": 1880,
+          "sec": 4.697,
+          "imgs": [],
+          "persisted": true,
+          "blocked": false
+        }
+      ],
+      "total_bytes": 1880,
+      "total_sec": 4.697,
+      "gnd_and_zones": "result:\n  gnd_tracks: 27\n  zones: 0",
+      "r1_has_stale_save_next": true,
+      "r1_has_rules_changed": false,
+      "silk_overlap_plain": null
+    },
+    "design_with_pour": {
+      "calls": [
+        {
+          "bytes": 2004,
+          "sec": 4.896,
+          "imgs": [],
+          "persisted": true,
+          "blocked": false
+        }
+      ],
+      "total_bytes": 2004,
+      "total_sec": 4.896,
+      "gnd_and_zones": "result:\n  gnd_tracks: 27\n  zones: 1",
+      "r1_has_stale_save_next": true,
+      "r1_has_rules_changed": false,
+      "silk_overlap_plain": null
+    },
+    "design_with_holes": {
+      "calls": [
+        {
+          "bytes": 3050,
+          "sec": 4.117,
+          "imgs": [],
+          "persisted": false,
+          "blocked": true
+        },
+        {
+          "bytes": 954,
+          "sec": 1.354,
+          "imgs": [],
+          "persisted": true
+        }
+      ],
+      "total_bytes": 4004,
+      "total_sec": 5.471,
+      "gnd_and_zones": "result:\n  gnd_tracks: 26\n  zones: 0",
+      "r1_has_stale_save_next": true,
+      "r1_has_rules_changed": true,
+      "silk_overlap_plain": null
+    },
+    "design_plain_no_finish": {
+      "calls": [
+        {
+          "bytes": 2994,
+          "sec": 1.774,
+          "imgs": [],
+          "persisted": false,
+          "blocked": false
+        }
+      ],
+      "total_bytes": 2994,
+      "total_sec": 1.774,
+      "gnd_and_zones": "logs[1]: \"kelvin.find: no track matches net GND; check the spelling with kelvin.find({kind: \\\"net\\\"}) or {kind: \\\"part\\\"}\"\nresult:\n  gnd_tracks: 0\n  zones: 0",
+      "r1_has_stale_save_next": false,
+      "r1_has_rules_changed": true,
+      "silk_overlap_plain": "result: 3"
+    },
+    "setup": {
+      "clean_do_setup_calls": 1,
+      "clean_do_setup_bytes": 822,
+      "clean_do_setup_sec": 1.699,
+      "wrong_key_penalty_bytes": 2345,
+      "guide_js_blocked": true
+    },
+    "fabcheck": {
+      "kicad_deliver_bytes": 1011,
+      "kicad_deliver_sec": 0.897,
+      "kicad_check_bytes": 379,
+      "jlcpcb_deliver_bytes": 1245,
+      "jlcpcb_deliver_sec": 11.449,
+      "jlcpcb_check_bytes": 421
+    },
+    "sim": {
+      "mcp_default_blocked": true,
+      "mcp_all_bytes": 1020,
+      "mcp_all_sec": 0.068,
+      "cli_brief_bytes": 260,
+      "cli_brief_sec": 0.049
+    },
+    "library": {
+      "default_create_bytes": 722,
+      "default_create_img_b64": [
+        47412
+      ],
+      "default_create_sec": 0.166,
+      "picture_false_bytes": 359,
+      "picture_false_sec": 0.106
+    },
+    "review": {
+      "calls": 1,
+      "bytes": 2228,
+      "sec": 5.949,
+      "imgs": []
+    }
+  },
+  "token_model": {
+    "pilot_baseline": {
+      "kicad_total_tokens": 2472572,
+      "kicad_cache_reads": 2187839,
+      "kicad_responses": 46,
+      "kelvin_r1_total_tokens": 5017867,
+      "kelvin_r1_cache_reads": 4746134,
+      "kelvin_r1_responses": 80,
+      "quarter_kicad_ceiling": 618143
+    },
+    "scenarios": {
+      "first_checked_projected": {
+        "responses_per_task": [
+          14,
+          5,
+          5,
+          5
+        ],
+        "total_responses": 29,
+        "base_prefix_tokens": 26000,
+        "delta_per_turn_tokens": 1800,
+        "out_per_turn_tokens": 500,
+        "est_cache_reads": 940600,
+        "est_other_tokens": 97900,
+        "est_total_tokens": 1038500,
+        "ratio_vs_kicad": 0.42,
+        "meets_quarter_kicad": false
+      },
+      "round2_structural_target": {
+        "responses_per_task": [
+          5,
+          3,
+          2,
+          2
+        ],
+        "total_responses": 12,
+        "base_prefix_tokens": 22000,
+        "delta_per_turn_tokens": 1100,
+        "out_per_turn_tokens": 450,
+        "est_cache_reads": 254096,
+        "est_other_tokens": 45000,
+        "est_total_tokens": 299096,
+        "ratio_vs_kicad": 0.121,
+        "meets_quarter_kicad": true
+      },
+      "round2_stretch_oneshot": {
+        "responses_per_task": [
+          3,
+          2,
+          2,
+          2
+        ],
+        "total_responses": 9,
+        "base_prefix_tokens": 20000,
+        "delta_per_turn_tokens": 900,
+        "out_per_turn_tokens": 400,
+        "est_cache_reads": 161400,
+        "est_other_tokens": 35700,
+        "est_total_tokens": 197100,
+        "ratio_vs_kicad": 0.08,
+        "meets_quarter_kicad": true
+      }
+    }
+  },
+  "separated_in_flight_search": {
+    "search_needs_dev": {
+      "total": 60,
+      "top1": 58,
+      "top3": 60,
+      "top5": 60,
+      "misses_top5": []
+    },
+    "search_needs_script_dev": {
+      "total": 74,
+      "top1": 53,
+      "top3": 74,
+      "top5": 74,
+      "misses_top5": []
+    },
+    "ood_natural_queries": {
+      "total": 10,
+      "top1": 7,
+      "top3": 8,
+      "rows": [
+        {
+          "q": "add decoupling capacitor",
+          "top3": [
+            "board.place_footprint",
+            "symbol.add_field",
+            "board.add_footprint_field"
+          ],
+          "recipe": null,
+          "hit1": false,
+          "hit3": false
+        },
+        {
+          "q": "pour ground plane",
+          "top3": [
+            "board.add_zone",
+            "kelvin.board.pour",
+            "kelvin.board.pours"
+          ],
+          "recipe": null,
+          "hit1": true,
+          "hit3": true
+        },
+        {
+          "q": "run spice simulation",
+          "top3": [
+            "kelvin.sim.run",
+            "sim.run",
+            "job.run"
+          ],
+          "recipe": null,
+          "hit1": true,
+          "hit3": true
+        },
+        {
+          "q": "export gerbers for jlcpcb",
+          "top3": [
+            "kelvin.export.fab",
+            "kelvin.fab",
+            "kelvin"
+          ],
+          "recipe": "\"make a fab package: kelvin.drc; kelvin.fab\"",
+          "hit1": true,
+          "hit3": true
+        },
+        {
+          "q": "check manufacturing files",
+          "top3": [
+            "kelvin.fab.check",
+            "annotation.check",
+            "kelvin"
+          ],
+          "recipe": null,
+          "hit1": true,
+          "hit3": true
+        },
+        {
+          "q": "make custom footprint",
+          "top3": [
+            "kelvin.lib.create",
+            "footprint.new",
+            "footprint.duplicate"
+          ],
+          "recipe": null,
+          "hit1": true,
+          "hit3": true
+        },
+        {
+          "q": "check board errors",
+          "top3": [
+            "drc.report",
+            "drc.markers",
+            "kelvin.drc"
+          ],
+          "recipe": "\"run the checks: kelvin.drc; kelvin.erc; check {review:true}\"",
+          "hit1": false,
+          "hit3": true
+        },
+        {
+          "q": "commit to git",
+          "top3": [
+            "vcs.commit",
+            "vcs.status",
+            "vcs.repository"
+          ],
+          "recipe": "\"compare with the last commit: do {plan: [{command: \\\"vcs.diff\\\", args: {staged: true}}]}\"",
+          "hit1": true,
+          "hit3": true
+        },
+        {
+          "q": "change track width rules",
+          "top3": [
+            "board_item.change_track_width",
+            "board_item.set_track_via_properties",
+            "board.edit_tracks_and_vias"
+          ],
+          "recipe": "\"read the project rules: kelvin.rules; kelvin.lib.footprint\"",
+          "hit1": false,
+          "hit3": false
+        },
+        {
+          "q": "route board automatically",
+          "top3": [
+            "board.autoroute",
+            "board.autoplace_offboard",
+            "board.route"
+          ],
+          "recipe": "\"route the board: board.autoroute; board.route; kelvin.drc.local\"",
+          "hit1": true,
+          "hit3": true
+        }
+      ]
+    }
+  }
+}

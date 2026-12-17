@@ -1,0 +1,87 @@
+{
+  "R3-01_mcp_base_and_annotations": {
+    "reproduces": true,
+    "v2_startup_bytes": 5003,
+    "v2_tools_bytes": 4122,
+    "v2_instructions_bytes": 881,
+    "open_annotations": {
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "render_annotations": {
+      "openWorldHint": false
+    }
+  },
+  "R3-02_context_bomb_dts_files": {
+    "reproduces": true,
+    "skill_total_bytes": 832010,
+    "skill_ops_dts_bytes": 687999,
+    "skill_kelvin_dts_bytes": 77492,
+    "js_scaffold_total_bytes": 766671
+  },
+  "R3-03_python_pcbnew_missing_in_perf_build": {
+    "reproduces": true,
+    "kelvin_binary": "/Users/hridyaagrawal/kelvin-build/target-tokens16/perf/kelvin",
+    "pythonpath": null,
+    "pcbnew": "ModuleNotFoundError: No module named 'pcbnew'"
+  },
+  "R3-04_build_holes_and_pour_order": {
+    "reproduces": true,
+    "holes_held_rules_changed": true,
+    "redundant_gnd_tracks": 13,
+    "held_reply_bytes": 3300,
+    "badfp_missing_candidates": true
+  },
+  "R3-05_fabcheck_compact_default_and_external_refusal": {
+    "reproduces": true,
+    "default_vs_compact_bytes": [
+      3886,
+      404
+    ],
+    "opaque_not_checked_on_clean_delivery": true,
+    "external_folder_rc": 3,
+    "step_alone_vs_combo_bytes": [
+      1135,
+      290
+    ]
+  },
+  "R3-06_sim_cli_embedded_and_mcp_level_gap": {
+    "reproduces": true,
+    "cli_sch_nocmd_rc": 1,
+    "mcp_all_nocmd_works": true,
+    "mcp_default_omits_cli_hint": true,
+    "netlist_refuses_diode_model": true
+  },
+  "R3-07_library_create_schema_cliff_and_look_drop": {
+    "reproduces": true,
+    "local_table_missing_on_new_project": true,
+    "missing_lead_length_refused": true,
+    "look_dropped_with_picture": true,
+    "abs_path_repeats": 8
+  },
+  "R3-08_review_select_escaping_and_render_hint_first": {
+    "reproduces": true,
+    "select_double_escaped_json": true,
+    "first_hint_is_render": true,
+    "inspect_default_refill_false": true
+  },
+  "R3-09_setup_envelope_ax_query_and_cli_papercuts": {
+    "reproduces": true,
+    "setup_constraints_bytes": 1028,
+    "ax_query_stackup_bytes": 13823,
+    "ipc_gaps_bytes": 2690,
+    "attach_eq_as_file": true
+  },
+  "negative_controls": {
+    "nc01_preview_zero_mutation": true,
+    "nc02_held_save_skips_deliver_and_job": true,
+    "nc03_rule_mismatch_held": true,
+    "nc04_board_only_electrical_held": true,
+    "nc05_fab_tamper_zip_fails": true,
+    "nc06_fab_missing_mask_fails": true,
+    "nc07_sim_include_and_control_refused": true,
+    "nc08_untrusted_python_refused": true,
+    "nc09_offline_python_network_refused": true,
+    "nc10_plugin_run_drc_hold_preserves_disk": true
+  }
+}

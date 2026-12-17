@@ -30,7 +30,7 @@ pub(in crate::core) const LIB_SYMBOL_SAVE_AS: CommandDef = CommandDef {
         ArgDef::new("new_library", ArgKind::Text, "The library to save into; without it, the symbol's own."),
         ArgDef::new("new_name", ArgKind::Text, "The name of the copy; without it, the symbol's name. A space becomes an underscore."),
         ArgDef::new("flatten", ArgKind::Bool, "The copy of a derived symbol has its inheritance removed.").default("false"),
-        ArgDef::new("conflicts", ArgKind::Text, "The answer when a name is in use.").values(&["overwrite", "rename"]),
+        ArgDef::new("conflicts", ArgKind::Text, "Needed when a name is in use: overwrite replaces the symbols; rename numbers every copy <name>_<n> and is accepted only when the name of a parent collides. Omitted: a collision refuses the command.").values(&["overwrite", "rename"]),
     ],
     kicad_actions: &["eeschema.SymbolLibraryControl.saveSymbolAs", "eeschema.SymbolLibraryControl.saveSymbolCopyAs"],
     run: lib_symbol_save_as,

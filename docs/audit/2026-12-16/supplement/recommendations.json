@@ -1,0 +1,752 @@
+{
+ "recommendations": [
+  {
+   "id": "S-IPC-01",
+   "value": 3,
+   "batch": "B08",
+   "title": "IPC view requests must reach the app's canvas",
+   "problem": "In the Kelvin app, SetVisibleLayers, SetActiveLayer and SetBoardEditorAppearanceSettings change only the API server's own memory (self.session.visible, .active, .appearance in crates/api/src/pcb/session.rs). The app copies only the selection into and out of the server (take_api and take_selection_of_api in crates/app/src/shell/api_host.rs). So a plugin that hides a layer or switches the active layer gets Ok and the canvas does not change; GetVisibleLayers, GetActiveLayer and GetBoardEditorAppearanceSettings answer from that memory or from the .kicad_prl, not from the layer panel the person sees. In KiCad these requests drive the editor (pcbnew/api/api_handler_pcb.cpp:2108-2253). docs/ax/ipc.md documents the headless case only.",
+   "evidence": [
+    "crates/api/src/pcb/session.rs: handle_get_visible_layers, handle_set_visible_layers, handle_get_active_layer, handle_set_active_layer, handle_get_appearance, handle_set_appearance",
+    "crates/app/src/shell/api_host.rs:197-290 (take_selection_of_api, take_api: server.set_selection and server.selection only)",
+    "~/kelvin-ref/kicad/pcbnew/api/api_handler_pcb.cpp:2108-2253",
+    "docs/ax/ipc.md section Headless server (says the state is server memory; silent about the app)"
+   ],
+   "fix": "In take_api, seed the server's visible set, active layer and appearance from the app's layer panel before handling, and apply what the server holds after it, the same way the selection is handled. Keep kelvin api serve as it is (memory only, as documented).",
+   "verify": "An #[ignore] interactive test (rule 31) that sends SetVisibleLayers and SetActiveLayer over the socket to a running app, then reads the app's layer panel state; a snapshot with --snap before and after shows the hidden layer gone.",
+   "risk": "Low. The app already round-trips the selection through the same function.",
+   "status": "open (read in source on 2026-12-16 17:20; no automatic probe)",
+   "entries": 6
+  },
+  {
+   "id": "S-IPC-02",
+   "value": 2,
+   "batch": "B08",
+   "title": "Compare each IPC reply with KiCad 10.0.8's own reply",
+   "problem": "The original audit excluded the 70 KiCad messages as 'exact ports covered by the xtask kipy oracle'. Neither check compares with KiCad. `cargo xtask api` (xtask/src/api.rs and xtask/src/api/*_script.rs) builds each expected reply from Kelvin's own engine (BoardCtx, items_of, nets_by_name), so a handler and its expectation can share a mistake. `cargo xtask kipy` runs the kicad-python client against Kelvin only, on two boards (xtask/src/kipy.rs:23). No golden reply from a KiCad process exists for any request.",
+   "evidence": [
+    "xtask/src/api.rs:169-290 (compare), 562-671 (run_board_queries builds expectations from the board model)",
+    "xtask/src/kipy.rs:23 (BOARDS: interf_u, pic_programmer)",
+    "xtask/src/kipy_calls.py:474-537 (checks against Kelvin replies)",
+    "docs/audit/2026-12-16/opus/coverage.json excluded.ipc_kicad_messages.reason"
+   ],
+   "fix": "Record KiCad 10.0.8's replies once: an #[ignore] interactive test (rule 31, run from run-interactive-tests.cmd) starts pcbnew with the API enabled on the two kipy boards, sends the fixed request script of xtask api, and stores the replies under D:/kelvin/oracle/ipc/<board>/<request>.bin. Then `cargo xtask api` diffs Kelvin's replies against the stored ones and keeps its own expectations only for Kelvin messages.",
+   "verify": "Change one field in a handler (for example the order of GetNets) and see the golden diff fail; restore it.",
+   "risk": "Needs the desktop session once per KiCad version. Replies that carry KIIDs or paths must be normalised before the diff.",
+   "status": "open (read in source on 2026-12-16 17:20; no automatic probe)",
+   "entries": 68
+  },
+  {
+   "id": "S-IPC-03",
+   "value": 2,
+   "batch": "B08",
+   "title": "One row per handled IPC request, in the guide and in search",
+   "problem": "The search pool (codemode::docs, 791 rows in the compiled snapshot) has no row for any of the 80 handled IPC requests, and `kelvin api --help` prints only the serve usage. docs/ax/ipc.md (new in the working tree) lists the Kelvin messages, the headless differences and the two unhandled requests, but not the 70 KiCad requests: which document types each takes (pcb, sch or both), whether it writes the design or a file, what kelvin api serve answers, and which Kelvin operation or kelvin.* call does the same for an agent.",
+   "evidence": [
+    "~/kelvin-build/release-exec/access-1216/registry.json docs: no name starts with kiapi",
+    "crates/api/src/pcb/mod.rs, crates/api/src/sch.rs, crates/api/src/common.rs (the dispatch arms)",
+    "docs/ax/ipc.md (working tree, untracked)"
+   ],
+   "fix": "Generate one table from the dispatch arms into docs/ax/ipc.md: request, document types, headless answer, writes (design, project file, other file), KiCad handler line, agent equivalent (for example SetTitleBlockInfo -> board.set_title_block, GetNets -> kelvin.nets). Add one search row per request with via: ipc. A crates/api test fails when an arm has no row. Lands with K-IPC-02.",
+   "verify": "`kelvin ax search \"set the board origin from a plugin\"` returns SetBoardOrigin with board.set_origin beside it; the test fails after adding a dummy arm.",
+   "risk": "None; text only.",
+   "status": "partly addressed in the working tree: docs/ax/ipc.md covers the Kelvin messages and headless differences, not the 70 KiCad requests; no search row",
+   "entries": 28
+  },
+  {
+   "id": "S-IPC-04",
+   "value": 3,
+   "batch": "B08",
+   "title": "Keep a recovery point before an IPC request discards work that undo cannot restore",
+   "problem": "RevertDocument replaces the engine (`*engine = Engine::open(&path)`, crates/api/src/pcb/document.rs handle_revert_document): in the app a plugin drops the person's unsaved edits and the whole undo history with no prompt. SetTextVariables with MMM_REPLACE clears every project text variable and saves the project file at once (crates/api/src/common.rs:168-185). KiCad does both (api_handler_pcb.cpp:275-293, api_handler_common.cpp:381-412). The relay's ruling allows a deviation where KiCad loses the user's work; docs/deviations.md:242 already holds one for InteractiveMoveItems.",
+   "evidence": [
+    "crates/api/src/pcb/document.rs: handle_revert_document",
+    "crates/api/src/common.rs:168-185 (handle_set_text_variables: apply_batch then save_project)",
+    "~/kelvin-ref/kicad/pcbnew/api/api_handler_pcb.cpp:275-293",
+    "~/kelvin-ref/kicad/common/api/api_handler_common.cpp:381-412",
+    "docs/deviations.md:242-251 (precedent)"
+   ],
+   "fix": "In the app host, before handling RevertDocument or a replacing SetTextVariables from a client, store the unsaved design or the old project file in the recovery store that autosave uses and show a notice with Restore. The reply and the files written stay KiCad's. Add the docs/deviations.md entry in the same commit; the orchestrator decides (rule 37).",
+   "verify": "App test over the socket: edit, RevertDocument, Restore brings the edit back; the reply bytes equal the reply without the change.",
+   "risk": "Recovery files take disk space; reuse the autosave retention.",
+   "status": "open (read in source on 2026-12-16 17:20; no automatic probe)",
+   "entries": 2
+  },
+  {
+   "id": "S-IPC-05",
+   "value": 2,
+   "batch": "B08",
+   "title": "Tell the plugin author when a request did nothing or needs the editor",
+   "problem": "Several requests answer success-shaped replies that do nothing: ParseAndCreateItemsFromString returns an empty CreateItemsResponse (KiCad 10.0.8 too, api_handler_pcb.cpp:2092-2104); DeleteItems on a schematic marks every id IDS_NONEXISTENT with IRS_OK (crates/api/src/sch.rs:141-155); HitTest on a schematic always answers 'not present' (sch.rs:157-160); under kelvin api serve, and in any plugin run without the app, the selection and view requests act on server memory only, and RunAction and InteractiveMoveItems answer AS_UNIMPLEMENTED. RefillZones with a zone list answers AS_UNIMPLEMENTED with an empty message. The reply bytes must stay KiCad's, so a plugin learns nothing at run time.",
+   "evidence": [
+    "crates/api/src/pcb/document.rs: handle_parse_and_create_items_from_string, handle_refill_zones",
+    "crates/api/src/sch.rs:141-160",
+    "crates/api/src/pcb/app_actions.rs:14-16 (without_app)",
+    "~/kelvin-ref/kicad/pcbnew/api/api_handler_pcb.cpp:2015-2045, 2092-2104"
+   ],
+   "fix": "The plugin host already sees each request. In `kelvin plugin test` and `kelvin plugin run`, and in the do {plugin} reply, add one line per such request: 'ParseAndCreateItemsFromString created nothing (KiCad 10.0.8 does not implement it); use CreateItems', 'GetSelection: this run has no editor, the selection is empty'. Leave the IPC replies unchanged.",
+   "verify": "Run the kipy fixture plugin that calls ParseAndCreateItemsFromString under kelvin plugin test and see the line; the reply bytes stay equal.",
+   "risk": "None to output files.",
+   "status": "open (read in source on 2026-12-16 17:20; no automatic probe)",
+   "entries": 12
+  },
+  {
+   "id": "S-IPC-06",
+   "value": 2,
+   "batch": "B08",
+   "title": "Record or remove the per-connection commit deviation",
+   "problem": "Kelvin keys an open commit by (connection, client name) and drops it when the socket closes (crates/api/src/editor.rs:34-36, 51-54). KiCad keys it by client name only and keeps it (common/api/api_handler_editor.cpp:88-101). So two connections with one client name can both hold a commit in Kelvin, where KiCad answers 'the client X already has a commit in progress', and a client that reconnects between BeginCommit and EndCommit loses its staged edits in Kelvin. docs/deviations.md has no entry for it.",
+   "evidence": [
+    "crates/api/src/editor.rs:34-36 (commit_key), 51-54 (drop_connection)",
+    "~/kelvin-ref/kicad/common/api/api_handler_editor.cpp:68-109",
+    "docs/deviations.md (no entry naming commit keys)"
+   ],
+   "fix": "Decide (orchestrator, rule 37): either key commits by client name as KiCad does and keep them across reconnects, or write the deviation entry with its reason (a dead connection would otherwise block its client name forever) and a test.",
+   "verify": "kipy script: BeginCommit on connection A, BeginCommit with the same client name on B; compare the answer with KiCad's.",
+   "risk": "Changing the key changes behaviour for clients that open several sockets.",
+   "status": "open (read in source on 2026-12-16 17:20; no automatic probe)",
+   "entries": 5
+  },
+  {
+   "id": "S-IPC-07",
+   "value": 2,
+   "batch": "B08",
+   "title": "Give agents the reads that only IPC answers",
+   "problem": "Some reads exist only as IPC handlers: text extents and text as shapes, pad shape as polygon, padstack presence on layers, hit test, item bounding box, graphics defaults, the title block and the board origin. None of the 673 compiled operations is named for them (only board.set_title_block and board.set_origin exist), so an agent on MCP or in do {code} cannot ask what a plugin can.",
+   "evidence": [
+    "~/kelvin-build/release-exec/access-1216/before.json ops: no name contains extent, hit, bound, padstack, title (read) or origin (read)",
+    "crates/api/src/text.rs, crates/api/src/pcb/query_geometry.rs, crates/api/src/pcb/info.rs (the handlers compute from Engine)"
+   ],
+   "fix": "Register a QueryDef for each read whose handler already computes from the engine (board.title_block, board.origin, item.bounding_box, pad.polygon, text.extents), calling the same Rust function, so do {plan} and kelvin.query reach it. Skip any that has no agent task in the search-needs table.",
+   "verify": "For one board, the JSON of the new query equals the decoded IPC reply for the same item.",
+   "risk": "Adds registry rows; keep each a thin wrapper.",
+   "status": "open (read in source on 2026-12-16 17:20; no automatic probe)",
+   "entries": 9
+  },
+  {
+   "id": "S-IPC-08",
+   "value": 2,
+   "batch": "B08",
+   "title": "Let plugins find Kelvin's own programs and know they run in Kelvin",
+   "problem": "GetKiCadBinaryPath looks for the named KiCad program beside the Kelvin executable, under $KICAD and in /usr/bin (crates/api/src/common.rs:51-83) and returns the bare name when none is found. A plugin that asks for kicad-cli gets 'kicad-cli', though `kelvin` answers the kicad-cli command tree. GetVersion answers 10.0.8 with full_version '10.0.8' (common.rs:46-49), so a plugin cannot tell Kelvin from KiCad except by trying a Kelvin message.",
+   "evidence": [
+    "crates/api/src/common.rs:46-83",
+    "~/kelvin-ref/kicad/common/api/api_handler_common.cpp:69-99"
+   ],
+   "fix": "Answer GetKiCadBinaryPath(kicad-cli) with the path of the running kelvin binary when no kicad-cli lies beside it (KiCad's lookup cannot exist outside KiCad's program, a ruled deviation class; write the docs/deviations.md entry). Document in docs/ax/ipc.md how a plugin detects Kelvin (a KelvinGetArcCenters request answers; KiCad answers AS_UNHANDLED).",
+   "verify": "kipy: get_kicad_binary_path('kicad-cli') returns a path that runs `version`.",
+   "risk": "A plugin that parses kicad-cli's version text sees Kelvin's.",
+   "status": "open (read in source on 2026-12-16 17:20; no automatic probe)",
+   "entries": 3
+  },
+  {
+   "id": "S-IPC-09",
+   "value": 3,
+   "batch": "B08",
+   "title": "Record direct IPC edits under the client's name, not the person's",
+   "problem": "Edits staged in a commit apply with Author::Agent { name: client } (crates/api/src/editor.rs push). Every other IPC edit calls Engine::apply_batch, which records Author::Human (crates/engine/src/core/engine_apply.rs:27-29): SetTitleBlockInfo, SetBoardOrigin, SetBoardEnabledLayers, SetNetClasses, SetTextVariables, Add/SetEmbeddedFiles, the six variant writes, RefillZones, InjectDrcError, and the Kelvin messages KelvinCommand, KelvinFillZones and KelvinImportSpecctraSession. In the app the person's history shows a plugin's change as their own, and agent review cannot tell it apart.",
+   "evidence": [
+    "crates/engine/src/core/engine_apply.rs:27-29",
+    "crates/api/src/editor.rs (push: Author::Agent)",
+    "crates/api/src/pcb/info.rs, document.rs, session.rs, embedded.rs, variants.rs:34-36, net_classes.rs:149, common.rs:182, specctra.rs (apply_batch call sites)"
+   ],
+   "fix": "Give the handlers the client name (run already passes it to commit handlers) and apply through a Transaction with Author::Agent { name: client }, as push does. No file output changes.",
+   "verify": "App test: SetTitleBlockInfo from client 'script' shows 'script' as the author of the undo entry.",
+   "risk": "Low; history labels change.",
+   "status": "open (read in source on 2026-12-16 17:20; no automatic probe)",
+   "entries": 19
+  },
+  {
+   "id": "S-IPC-10",
+   "value": 2,
+   "batch": "B08",
+   "title": "kipy checks: call every handled request, on more than two boards",
+   "problem": "`cargo xtask kipy` is the only check that a real KiCad client works with the server. It runs on two boards (xtask/src/kipy.rs:23) and never calls the embedded-file, variant, InjectDrcError, ParseAndCreateItemsFromString or SetNetClasses requests (no call in xtask/src/kipy_calls.py). Six requests are reached by kipy only and by no corpus script in xtask/src/api: GetNetClassForNets, GetKiCadBinaryPath, RunAction, InteractiveMoveItems, SaveDocument and SaveSelectionToString.",
+   "evidence": [
+    "xtask/src/kipy.rs:23",
+    "xtask/src/kipy_calls.py:474-537",
+    "grep of bc::/cmd:: names in xtask/src/api.rs and xtask/src/api/*.rs"
+   ],
+   "fix": "Add one kipy call per missing request to kipy_calls.py, and run the kipy pass over every corpus board that `cargo xtask api` uses (the release-phase gate, not the edit loop). Add the six kipy-only requests to the corpus script.",
+   "verify": "The kipy report lists every handled request name at least once.",
+   "risk": "Longer gate; run it in the release phase.",
+   "status": "open (read in source on 2026-12-16 17:20; no automatic probe)",
+   "entries": 58
+  },
+  {
+   "id": "S-IPC-11",
+   "value": 1,
+   "batch": "B08",
+   "title": "Pin the KelvinQuery reads of pcbnew to the KiCad request that answers the same question",
+   "problem": "The pcbnew package reads variants, net classes and bounding boxes through KelvinQuery (board.variants, net_settings.effective, net_settings.dump, shape.bounding_box) while kipy clients read the same facts through GetVariants, GetCurrentVariant, GetNetClasses, GetNetClassForNets and GetBoundingBox. Two code paths answer one question and nothing checks that they agree.",
+   "evidence": [
+    "crates/api/python/pcbnew/*.py: .query(\"board.variants\"), .query(\"net_settings.effective\"), .query(\"net_settings.dump\"), .query(\"shape.bounding_box\")",
+    "crates/api/src/pcb/query.rs:149 (handle_query)"
+   ],
+   "fix": "In `cargo xtask api`, compare each pair on every corpus board (for example GetNetClassForNets against net_settings.effective for each net).",
+   "verify": "Break one side (drop a net class field) and see the pair fail.",
+   "risk": "None.",
+   "status": "open (read in source on 2026-12-16 17:20; no automatic probe)",
+   "entries": 5
+  },
+  {
+   "id": "S-PY-01",
+   "value": 3,
+   "batch": "B08",
+   "title": "Write pcbnew's files atomically",
+   "problem": "The pcbnew package writes the user's files with a plain open('w'), which truncates first: SaveBoard writes the .kicad_pro and .kicad_prl this way (_board.py _save_project_files), FootprintSave writes the .kicad_mod (_pcb_io.py:345-358) and WriteDRCReport writes its report (_export_functions.py:205-230). A crash or a full disk mid-write leaves an empty or cut project or footprint. The engine writes through richio::write_text.",
+   "evidence": [
+    "crates/api/python/pcbnew/_board.py:1084-1107",
+    "crates/api/python/pcbnew/_pcb_io.py:345-358",
+    "crates/api/python/pcbnew/_export_functions.py:205-230"
+   ],
+   "fix": "Add one helper that writes to a temporary file in the same folder and os.replace()s it, and use it at these sites. The bytes written stay the same.",
+   "verify": "Test that kills the write between open and close (monkeypatched write raises) and checks the old file is intact.",
+   "risk": "None to output bytes.",
+   "status": "open (read in source on 2026-12-16 17:20; no automatic probe)",
+   "entries": 5
+  },
+  {
+   "id": "S-PY-02",
+   "value": 2,
+   "batch": "B08",
+   "title": "LoadBoard: show why kelvin api serve did not start",
+   "problem": "Session.serve starts `kelvin api serve` with stderr=subprocess.DEVNULL (_session.py:88-101). When the board does not parse or the socket fails, the script gets 'kelvin api serve did not print its socket' with no cause.",
+   "evidence": [
+    "crates/api/python/pcbnew/_session.py:82-110"
+   ],
+   "fix": "Capture stderr and put its last lines in the RuntimeError.",
+   "verify": "LoadBoard on a truncated .kicad_pcb names the parse error.",
+   "risk": "None.",
+   "status": "open (read in source on 2026-12-16 17:20; no automatic probe)",
+   "entries": 1
+  },
+  {
+   "id": "S-PY-03",
+   "value": 2,
+   "batch": "B08",
+   "title": "Find the Kelvin program without KELVIN_BINARY",
+   "problem": "LoadBoard, every plotter and drill writer, WriteDRCReport and the library calls without a loaded board need KELVIN_BINARY (_session.py:83-85, _plotter.py:158-162). A standalone script fails with 'set KELVIN_BINARY'; GetBoard outside a plugin connects to kipy's default socket and fails with kipy's connection error.",
+   "evidence": [
+    "crates/api/python/pcbnew/_session.py:73-85",
+    "crates/api/python/pcbnew/_plotter.py:158-162",
+    "crates/api/python/pcbnew/_pcb_io.py:66-76 (_library_session)"
+   ],
+   "fix": "Fall back to shutil.which('kelvin'), then to the binary that started the plugin worker; name both in the error. Say in docs/ax/ipc.md how to run a pcbnew script outside a plugin.",
+   "verify": "python -c 'import pcbnew; pcbnew.LoadBoard(...)' with kelvin on PATH and no KELVIN_BINARY.",
+   "risk": "A different kelvin on PATH than the app's; print which one was used.",
+   "status": "open (read in source on 2026-12-16 17:20; no automatic probe)",
+   "entries": 8
+  },
+  {
+   "id": "S-PY-04",
+   "value": 2,
+   "batch": "B08",
+   "title": "Stop the server of a board that the script dropped",
+   "problem": "Each LoadBoard starts its own `kelvin api serve` process and keeps it in _servers until the interpreter exits (_session.py:44-50, 102). A script that loops over 50 boards holds 50 servers; memory is the tight resource on the build PC.",
+   "evidence": [
+    "crates/api/python/pcbnew/_session.py:44-50, 82-114",
+    "crates/api/python/pcbnew/_board.py:1061-1068"
+   ],
+   "fix": "Register weakref.finalize(board, session.close) in LoadBoard, so a BOARD that no name holds stops its server.",
+   "verify": "Load 20 boards in a loop without keeping them; the process count stays at one or two.",
+   "risk": "A script that keeps only items of a dropped board loses their server; KiCad's items keep their board alive, so keep the board referenced from its items.",
+   "status": "open (read in source on 2026-12-16 17:20; no automatic probe)",
+   "entries": 2
+  },
+  {
+   "id": "S-PY-05",
+   "value": 2,
+   "batch": "B08",
+   "title": "Say why an editor-only pcbnew call returned nothing",
+   "problem": "Calls that need KiCad's editor return quietly: FocusOnItem returns None, IsActionRunning False, GetCurrentSelection [] when no editor selection exists, and the one-argument ExportSpecctraDSN and ImportSpecctraSES and ExportVRML return False when no frame board exists, which is every LoadBoard script (_export_functions.py:120-199, _functions.py:408-439). The plugin cannot tell 'no board in the editor' from 'export failed'.",
+   "evidence": [
+    "crates/api/python/pcbnew/_export_functions.py:120-199",
+    "crates/api/python/pcbnew/_functions.py:408-439"
+   ],
+   "fix": "Keep the return values (KiCad's), and write one warning line to the plugin log naming the reason ('ExportVRML: no board in an editor; pass the board from LoadBoard to EXPORTER_VRML'). Lands with S-IPC-05.",
+   "verify": "kelvin plugin test on a fixture that calls ExportVRML from a LoadBoard script shows the line.",
+   "risk": "None.",
+   "status": "open (read in source on 2026-12-16 17:20; no automatic probe)",
+   "entries": 16
+  },
+  {
+   "id": "S-PY-06",
+   "value": 2,
+   "batch": "B08",
+   "title": "pcbnew.NewBoard: build it on an empty served board",
+   "problem": "NewBoard raises NotImplementedError (_board.py:1077-1078), so ZONE_FILLER, SaveBoard and every writer fail for a board made in a script. The package already serves an empty board for library work (_pcb_io.py:66-76, _EMPTY_BOARD).",
+   "evidence": [
+    "crates/api/python/pcbnew/_board.py:1077-1078",
+    "crates/api/python/pcbnew/_pcb_io.py:66-76"
+   ],
+   "fix": "NewBoard(filename) serves _EMPTY_BOARD from a scratch folder and remembers filename; SaveBoard writes to it. No file is written before SaveBoard, as in KiCad.",
+   "verify": "NewBoard, add a track, SaveBoard: the file loads in Kelvin and round-trips.",
+   "risk": "The empty board must equal KiCad's new-board defaults; compare with a board that KiCad's NewBoard saves.",
+   "status": "open (read in source on 2026-12-16 17:20; no automatic probe)",
+   "entries": 2
+  },
+  {
+   "id": "S-PY-07",
+   "value": 1,
+   "batch": "B08",
+   "title": "WriteDRCReport: check the exit code and remove its folder",
+   "problem": "WriteDRCReport ignores the exit code of `kelvin pcb drc` and leaves its mkdtemp folder behind, because it is not added to _folders (_export_functions.py:214-220).",
+   "evidence": [
+    "crates/api/python/pcbnew/_export_functions.py:205-230"
+   ],
+   "fix": "Register the folder in _folders and return False with the child's stderr in the plugin log on a non-zero exit.",
+   "verify": "Call it on a board path that does not exist; no folder remains, the log names the cause.",
+   "risk": "None.",
+   "status": "open (read in source on 2026-12-16 17:20; no automatic probe)",
+   "entries": 1
+  },
+  {
+   "id": "S-PY-08",
+   "value": 2,
+   "batch": "B08",
+   "title": "List the files a Python plugin wrote or deleted in its run report",
+   "problem": "A JavaScript run lists the files it writes in its reply. A Python plugin writes and deletes files directly: FootprintSave, FootprintDelete, FootprintLibCreate, FootprintLibDelete (_pcb_io.py:345-440), the plot and drill writers and the exports. Undo of the run cannot restore them, and the report does not name them.",
+   "evidence": [
+    "crates/api/python/pcbnew/_pcb_io.py:345-440",
+    "crates/api/python/pcbnew/_drill.py",
+    "crates/api/python/pcbnew/_plotter.py",
+    "crates/plugins/kelvin.d.ts header (a run that writes files lists them)"
+   ],
+   "fix": "Have the worker record each path the package writes or removes (one helper used by the write sites, plus the output folders of the child processes) and add files_written and files_removed to the run report.",
+   "verify": "kelvin plugin run on a fixture that saves a footprint lists its path.",
+   "risk": "None.",
+   "status": "open (read in source on 2026-12-16 17:20; no automatic probe)",
+   "entries": 9
+  },
+  {
+   "id": "S-PY-09",
+   "value": 2,
+   "batch": "B08",
+   "title": "Bound each kelvin child process of the pcbnew package",
+   "problem": "The writers and exports run `kelvin pcb ...` with subprocess.run and no timeout (_drill.py:68, 88, 177, 206, 253, 275; _plotter.py:203, 252; _export_functions.py:220). A hung child hangs the plugin until the host's own limit, and the error then names the host limit, not the export.",
+   "evidence": [
+    "crates/api/python/pcbnew/_drill.py",
+    "crates/api/python/pcbnew/_plotter.py",
+    "crates/api/python/pcbnew/_export_functions.py:220"
+   ],
+   "fix": "Pass a timeout taken from the run's remaining budget and raise with the command and the child's stderr on expiry.",
+   "verify": "Point KELVIN_BINARY at a script that sleeps; the writer raises within the budget naming the command.",
+   "risk": "A large board export needs a generous budget; use the host's remaining time, not a constant.",
+   "status": "open (read in source on 2026-12-16 17:20; no automatic probe)",
+   "entries": 4
+  },
+  {
+   "id": "S-PY-10",
+   "value": 2,
+   "batch": "B08",
+   "title": "Say that footprint wizards load but do not run",
+   "problem": "FootprintWizardPlugin subclasses register through LoadPlugins, but nothing in Kelvin runs a wizard: crates/plugins has no wizard runner and the app refuses the pcbnew.FpWizard actions ('only the tools of the footprint wizard handle it', crates/app/src/shell/api_actions.rs:50-52). A wizard author sees the plugin load and never sees it offered.",
+   "evidence": [
+    "crates/api/python/pcbnew/plugins.py:403-409",
+    "crates/app/src/shell/api_actions.rs:50-52"
+   ],
+   "fix": "Have `kelvin plugin list` and `kelvin plugin test` report a wizard as 'footprint wizard: loads, not run by Kelvin', and add the row to the gap table of docs/ax/ipc.md.",
+   "verify": "kelvin plugin list on a folder with a wizard shows the line.",
+   "risk": "None.",
+   "status": "open (read in source on 2026-12-16 17:20; no automatic probe)",
+   "entries": 4
+  },
+  {
+   "id": "S-PY-11",
+   "value": 2,
+   "batch": "B08",
+   "title": "Property-test the pure pcbnew helpers against KiCad's own pcbnew module",
+   "problem": "Unit conversions (FromMM, ToMM, Mils2IU, KiROUND, StringFromValue), layer predicates (IsCopperLayer, FlipLayer, CopperLayerToOrdinal) and type helpers are Python rewrites of SWIG-wrapped C++. No check runs them against KiCad's pcbnew module, which ships with the KiCad install on the PC (D:/KiCad/bin).",
+   "evidence": [
+    "crates/api/python/pcbnew/_geometry.py, _units.py, _layer_ids.py, _functions.py"
+   ],
+   "fix": "An xtask that imports KiCad's pcbnew in the plugin venv and Kelvin's package in another process, feeds both the same 10,000 generated inputs per helper, and diffs the outputs, rounding included.",
+   "verify": "Change KiROUND to banker's rounding and see the diff fail.",
+   "risk": "Needs KiCad's Python on the PC; the 3D model gap of the install does not matter here.",
+   "status": "open (read in source on 2026-12-16 17:20; no automatic probe)",
+   "entries": 11
+  },
+  {
+   "id": "S-PY-12",
+   "value": 1,
+   "batch": "B08",
+   "title": "Index the pcbnew API where agents look",
+   "problem": "An agent writing a Python plugin through do {plugin} or `kelvin plugin scaffold` finds no pcbnew name in search (no row in the 791-row pool) and `kelvin plugin api` describes the JavaScript API. The package has 232 public classes with 2,985 public methods and about 150 module functions.",
+   "evidence": [
+    "~/kelvin-build/release-exec/access-1216/registry.json docs",
+    "crates/api/python/pcbnew/__init__.py"
+   ],
+   "fix": "Generate `kelvin plugin api --python` from the package (name, signature, the SWIG docstring it already carries, and the gap-table reason) and add the module functions to the search pool with via: python. K-IPC-04 proposed the same flag for the gaps only.",
+   "verify": "`kelvin plugin api --python LoadBoard` prints the signature and the KELVIN_BINARY note.",
+   "risk": "None.",
+   "status": "open (read in source on 2026-12-16 17:20; no automatic probe)",
+   "entries": 31
+  },
+  {
+   "id": "S-JS-01",
+   "value": 2,
+   "batch": "B04",
+   "title": "mm and mil must refuse lengths outside the coordinate range",
+   "problem": "mm(x) is Math.round(x * 1e6) and mil(x) is Math.round(x * 25400) with only a finiteness check (crates/plugins/src/prelude.js:66-77). Board coordinates are i32 (crates/engine/src/geom/vector2d.rs:9-12). mm(3000) returns 3,000,000,000, which no board can hold; kelvin.shape.setPoints already refuses beyond 2,147,000,000 (prelude.js:566). The same wrappers back the globals mm and mil (prelude.js:707).",
+   "evidence": [
+    "crates/plugins/src/prelude.js:66-77, 566, 707",
+    "crates/engine/src/geom/vector2d.rs:9-12"
+   ],
+   "fix": "Throw KelvinError when the rounded result is outside ±2,147,483,647, with the hint 'mm takes millimetres; 3000 mm is beyond a board'.",
+   "verify": "do {code: 'return mm(3000)'} fails with the hint; mm(2000) passes.",
+   "risk": "None for real boards.",
+   "status": "open (read in source on 2026-12-16 17:20; no automatic probe)",
+   "entries": 4
+  },
+  {
+   "id": "S-JS-02",
+   "value": 2,
+   "batch": "B04",
+   "title": "toMm and toMil must refuse values that are not whole nanometres",
+   "problem": "toMm(x) and toMil(x) divide any finite number (prelude.js:74-75). toMm(1.27), a value already in millimetres such as a kelvin.find row, returns 0.00000127 with no error. kelvin.board.zonesAt already refuses a coordinate that looks like millimetres (prelude.js:215-216).",
+   "evidence": [
+    "crates/plugins/src/prelude.js:74-75, 215-216"
+   ],
+   "fix": "Throw when the input is not an integer, hint 'toMm takes nanometres; this looks like millimetres already'.",
+   "verify": "toMm(1.27) throws; toMm(1270000) returns 1.27.",
+   "risk": "A script that passes computed non-integer nanometres (an average) breaks; the hint says to round.",
+   "status": "open (read in source on 2026-12-16 17:20; no automatic probe)",
+   "entries": 4
+  },
+  {
+   "id": "S-JS-03",
+   "value": 2,
+   "batch": "B04",
+   "title": "Declare console and the log limits; return warnings apart from logs",
+   "problem": "kelvin.log and console.log/info/debug write one line cut at 2,000 characters; console.warn and console.error only prefix 'warning: ' and 'error: ' (prelude.js:60-65). kelvin.d.ts declares kelvin.log with no comment and does not declare console. A warning sits among up to 32 KB of logs, so an agent must read them all to find it.",
+   "evidence": [
+    "crates/plugins/src/prelude.js:60-65",
+    "crates/plugins/kelvin.d.ts (kelvin.log has no doc comment)",
+    "crates/plugins/kelvin.d.ts header (32 KB of logs)"
+   ],
+   "fix": "Declare console in kelvin.d.ts with the 2,000-character line cut and the 32 KB run cap; return warn and error lines also in a warnings list of the reply.",
+   "verify": "do {code: 'console.warn(\"x\"); return 1'} has warnings: ['x'].",
+   "risk": "None.",
+   "status": "open (read in source on 2026-12-16 17:20; no automatic probe)",
+   "entries": 2
+  },
+  {
+   "id": "S-JS-04",
+   "value": 2,
+   "batch": "B04",
+   "title": "Declare every field that KelvinError carries",
+   "problem": "kelvin.d.ts (declare class KelvinError) declares it with error, target, cause and hint. The class also copies reason, operation, effects, problems, total, candidates, next and stop when the failure has them (prelude.js:19-31), and scripts that catch it cannot see those fields in types or help.",
+   "evidence": [
+    "crates/plugins/kelvin.d.ts (declare class KelvinError)",
+    "crates/plugins/src/prelude.js:19-31"
+   ],
+   "fix": "Add the eight optional fields with one-line meanings. Lands with K-JS-02.",
+   "verify": "A d.ts check (tsc --noEmit on a fixture that reads e.candidates) passes.",
+   "risk": "None.",
+   "status": "open (read in source on 2026-12-16 17:20; no automatic probe)",
+   "entries": 1
+  },
+  {
+   "id": "S-JS-05",
+   "value": 2,
+   "batch": "B04",
+   "title": "Type params from the plugin manifest",
+   "problem": "kelvin.d.ts:20 declares params as Record<string, any>. The manifest declares each parameter with a kind (length_mm, int, bool, choice, net, layer, string, file, ref; crates/plugins/src/manifest.rs:58-130), and a length_mm value reaches the script in millimetres while board commands take nanometres.",
+   "evidence": [
+    "crates/plugins/kelvin.d.ts:20",
+    "crates/plugins/src/manifest.rs:58-130 (Param, coerce)"
+   ],
+   "fix": "`kelvin plugin scaffold` and `kelvin plugin test` write a params.d.ts next to the entry script from the manifest (length_mm as number with 'millimetres: convert with mm()'); kelvin.d.ts keeps the loose declaration for do {code}, where params is undefined, and says so.",
+   "verify": "Scaffold a plugin with a length_mm param; tsc flags params.width as number and the comment names the unit.",
+   "risk": "None.",
+   "status": "open (read in source on 2026-12-16 17:20; no automatic probe)",
+   "entries": 2
+  },
+  {
+   "id": "S-JS-06",
+   "value": 2,
+   "batch": "B07",
+   "title": "Namespace rows in search must name their calls",
+   "problem": "The search pool has one row per script namespace (kelvin.blender, kelvin.export, kelvin.panel, kelvin.parts, kelvin.sim). kelvin.blender's row has an empty summary, and none of the five lists its methods, so a search that lands on the namespace does not show kelvin.export.fab or kelvin.sim.run.",
+   "evidence": [
+    "~/kelvin-build/release-exec/access-1216/registry.json docs: kelvin.blender about ''",
+    "~/kelvin-build/release-exec/access-1216/before.json help_gaps: kelvin.blender"
+   ],
+   "fix": "Build each namespace row from its methods (name and first sentence) in codemode::docs; add a test that no row has an empty about.",
+   "verify": "`kelvin ax search blender` shows kelvin.blender.open with its summary.",
+   "risk": "None.",
+   "status": "open (read in source on 2026-12-16 17:20; no automatic probe)",
+   "entries": 5
+  },
+  {
+   "id": "S-JS-07",
+   "value": 1,
+   "batch": "B07",
+   "title": "Say which call returns each type in search",
+   "problem": "The search pool has 16 rows for script types (Footprint, Item, Row, Report, Violation and others). A row gives the shape and not the call that returns it, so a search for 'footprint position' returns the Footprint type without kelvin.footprints.",
+   "evidence": [
+    "~/kelvin-build/release-exec/access-1216/registry.json docs with via execute and a capitalised name"
+   ],
+   "fix": "Add 'Returned by: kelvin.footprints(), kelvin.footprint()' to each type row, generated from the d.ts return types.",
+   "verify": "Search 'Footprint' shows the two calls.",
+   "risk": "None.",
+   "status": "open (read in source on 2026-12-16 17:20; no automatic probe)",
+   "entries": 20
+  },
+  {
+   "id": "S-OP-01",
+   "value": 3,
+   "batch": "B05",
+   "title": "board.model3d: bound the reply",
+   "problem": "board.model3d returns every triangle of the board body, of each copper, paste, mask and silkscreen layer and of the plated holes, with per-vertex normals (crates/engine/src/pcb/model3d/mod.rs:98-131). There is no layer filter, no summary form and no size bound. A script result comes back cut over 6 KB in the execute reply and over 24 KB elsewhere (kelvin.d.ts header), so an agent gets a cut array; through IPC KelvinQuery the whole scene is serialised.",
+   "evidence": [
+    "crates/engine/src/pcb/model3d/mod.rs:98-131",
+    "crates/plugins/kelvin.d.ts header (6 KB and 24 KB reply caps)"
+   ],
+   "fix": "Default to a summary (per layer: material, triangle count, bounding box; models with placement) and take layers and detail: true for the triangles, or write the scene to a file under the project folder and return its path.",
+   "verify": "On pic_programmer the default reply is under 6 KB; detail with one layer returns that layer's triangles.",
+   "risk": "Callers of the full form (the Blender export) pass detail.",
+   "status": "open (read in source on 2026-12-16 17:20; no automatic probe)",
+   "entries": 1
+  },
+  {
+   "id": "S-OP-02",
+   "value": 2,
+   "batch": "B07",
+   "title": "3D model migration: report each reference it rewrote",
+   "problem": "board.migrate_3d_models and board.auto_migrate_3d_models output only counts (crates/engine/src/core/pcb_migrate_3d.rs:36-60). An agent cannot check which footprint got which STEP file, and auto_migrate has no list to review before it runs.",
+   "evidence": [
+    "crates/engine/src/core/pcb_migrate_3d.rs:36-60"
+   ],
+   "fix": "Add a changes list (footprint reference, old name, new name) to both outputs. For review before the change, point the description to board.migrate_3d_models_missing and to do {preview}.",
+   "verify": "On a board with one WRL model, the output names the footprint and both paths; undo restores the old name.",
+   "risk": "None.",
+   "status": "open (read in source on 2026-12-16 17:20; no automatic probe)",
+   "entries": 2
+  },
+  {
+   "id": "S-OP-03",
+   "value": 2,
+   "batch": "B05",
+   "title": "project.set_ipc2581_bom: keep the fields a call leaves out, or let agents read them first",
+   "problem": "The operation writes all six board.ipc2581.* keys on every call, and a left-out argument clears its key (crates/engine/src/core/project_ipc2581.rs:9-36), as KiCad's dialog does on OK. An agent that sets only mpn erases the other five, and no query reads the six keys.",
+   "evidence": [
+    "crates/engine/src/core/project_ipc2581.rs:9-36"
+   ],
+   "fix": "Either add project.ipc2581_bom (a query of the six keys) and say in the description to read first, or keep keys whose argument is absent (an explicit empty text still clears). With every argument given, the project file is the same as KiCad's.",
+   "verify": "Set mpn only; the other keys survive (or the read shows them first).",
+   "risk": "Changes the meaning of a left-out argument; the description already says 'cleared' in the working tree.",
+   "status": "open (read in source on 2026-12-16 17:20; no automatic probe)",
+   "entries": 1
+  },
+  {
+   "id": "S-OP-04",
+   "value": 1,
+   "batch": "B06",
+   "title": "Fold board.unresolved_wrl_references into board.migrate_3d_models_missing",
+   "problem": "board.unresolved_wrl_references returns a count and a has_unresolved flag (pcb_migrate_3d.rs:62-72); board.migrate_3d_models_missing returns the same names with candidates. Two operations answer one question.",
+   "evidence": [
+    "crates/engine/src/core/pcb_migrate_3d.rs:62-84"
+   ],
+   "fix": "Prototype mode allows removing baggage: drop the count query and add count to migrate_3d_models_missing, or keep it only if the app's load notice uses it.",
+   "verify": "grep finds no caller left; the registry count drops by one.",
+   "risk": "The app's load notice may call it; check before removing.",
+   "status": "open (read in source on 2026-12-16 17:20; no automatic probe)",
+   "entries": 1
+  },
+  {
+   "id": "S-CLI-01",
+   "value": 2,
+   "batch": "B03",
+   "title": "Group help names Kelvin and every subcommand; probe the groups",
+   "problem": "In the compiled snapshot, group help printed KiCad's text: `kelvin pcb --help` gave 'Usage: kicad-cli pcb [--help] {drc,export,import,render,upgrade}' without autoroute, stitch, fab and the other Kelvin commands; `kelvin fab --help` printed the kicad-cli root usage; `kelvin fp export --help` began 'Usage: fp export'. Subcommands have no one-line purpose. The working tree's crates/cli/src/help.rs answers groups through from_tree and extensions(), but the access probe still treats groups as ordinary paths.",
+   "evidence": [
+    "~/kelvin-build/release-exec/access-1216/before.json cli: kelvin pcb, kelvin fab, kelvin fp export, kelvin sch, kelvin sym",
+    "crates/cli/src/help.rs:10-100 (working tree)"
+   ],
+   "fix": "Print 'usage: kelvin <group> <command>' with one line per subcommand (KiCad's tree plus KELVIN_COMMANDS rows of that prefix). Add a group check to docs/audit/2026-12-16/access.py: branded must be false and every child path must appear.",
+   "verify": "Rerun access.py: no group reply contains 'kicad-cli' and each lists its children.",
+   "risk": "KiCad-compatible scripts that parse group help; none known.",
+   "status": "partly addressed in the working tree: crates/cli/src/help.rs from_tree and extensions(); not probed",
+   "entries": 15
+  },
+  {
+   "id": "S-CLI-02",
+   "value": 2,
+   "batch": "B03",
+   "title": "kelvin mcp: say which access level is in force and why",
+   "problem": "The working tree adds --level and KELVIN_LEVEL to kelvin mcp; asked_level takes the stricter of the two (crates/ax/src/access.rs:17-20). `--level all` under KELVIN_LEVEL=read silently runs at read, and neither the usage text nor the initialize reply says which level won.",
+   "evidence": [
+    "crates/ax/src/access.rs:17-20",
+    "crates/cli/src/main.rs:21-38 (leveled)",
+    "crates/cli/src/help.rs:7-8 (usage)"
+   ],
+   "fix": "Write 'level: read (from KELVIN_LEVEL; --level all asked)' to stderr at start and into the initialize instructions; say in the usage that the stricter value wins.",
+   "verify": "KELVIN_LEVEL=read kelvin mcp --level all prints the line; initialize carries it.",
+   "risk": "None.",
+   "status": "open (read in source on 2026-12-16 17:20; no automatic probe)",
+   "entries": 2
+  },
+  {
+   "id": "S-CLI-03",
+   "value": 1,
+   "batch": "B03",
+   "title": "One name for the LCSC command",
+   "problem": "The working tree renames `kelvin lib` to `kelvin parts` and keeps `lib` as an alias (crates/cli/src/main.rs:68, crates/ax/src/cli/mod.rs:41-42). Both rows show in kelvin --help, so two names for one command reach agents and scripts, and `lib` still collides with kelvin.lib (local libraries).",
+   "evidence": [
+    "crates/ax/src/cli/mod.rs:41-42",
+    "crates/ax/src/parts.rs:13-16",
+    "crates/cli/src/main.rs:68"
+   ],
+   "fix": "Drop the lib row from KELVIN_COMMANDS, print a one-line deprecation notice when `lib` is used, and remove the alias in the next release.",
+   "verify": "kelvin --help has no lib row; `kelvin lib search x` prints the notice and works.",
+   "risk": "Scripts using lib see the notice on stderr only.",
+   "status": "open (read in source on 2026-12-16 17:20; no automatic probe)",
+   "entries": 5
+  },
+  {
+   "id": "S-MCP-01",
+   "value": 2,
+   "batch": "B01",
+   "title": "Unknown tool replies: closest names first, a byte cap, and a probe",
+   "problem": "In the compiled snapshot a misspelled tool name on the full surface returned up to 13,833 bytes; across 682 such calls the intended name was in the first 512 characters of 31 replies, 9,421,239 bytes in all. The working tree's crates/cli/src/mcp/catalog.rs adds suggestions (same, elsewhere, close) and a short form for large tool lists, but no check measures it.",
+   "evidence": [
+    "~/kelvin-build/release-exec/access-1216/before.json mistakes.full",
+    "crates/cli/src/mcp/catalog.rs:150-180 (working tree)"
+   ],
+   "fix": "Keep catalog::unknown under 512 bytes for every surface and add a cli test that misspells each tool of each surface and asserts the intended name appears and the size cap holds.",
+   "verify": "Rerun access.py; the full-surface recovery count equals the number of attempts.",
+   "risk": "None.",
+   "status": "partly addressed in the working tree: crates/cli/src/mcp/catalog.rs suggestions; not measured",
+   "entries": 2
+  },
+  {
+   "id": "S-MCP-02",
+   "value": 1,
+   "batch": "B01",
+   "title": "Name the answered methods in a method-not-found error",
+   "problem": "An unknown JSON-RPC method gets -32601 'method not found: X' (crates/cli/src/mcp.rs, handle, last arm). The server answers initialize, ping, tools/list and tools/call only, and advertises only tools; a client probing resources/list or prompts/list learns nothing from the text.",
+   "evidence": [
+    "crates/cli/src/mcp.rs:431-467"
+   ],
+   "fix": "Append 'this server answers initialize, ping, tools/list and tools/call'.",
+   "verify": "Send resources/list; the error names the four methods.",
+   "risk": "None.",
+   "status": "open (read in source on 2026-12-16 17:20; no automatic probe)",
+   "entries": 1
+  },
+  {
+   "id": "S-DO-01",
+   "value": 2,
+   "batch": "B01",
+   "title": "do {path}: one meaning, stated in the schema of each surface",
+   "problem": "The local do schema has path (crates/cli/src/surface.rs, do_schema) with no description; the attached do refuses it ('do has no argument path: this server is attached to the app', crates/ax/src/do_tool/parse.rs:101-103). An agent moving from local to attached learns the difference only from the error.",
+   "evidence": [
+    "crates/cli/src/surface.rs (do_schema)",
+    "crates/ax/src/do_tool/parse.rs:101-106"
+   ],
+   "fix": "Describe path in the local schema ('project folder or file to open for this call') and keep it out of the attached schema, as now; say in the attached do description that the app holds the design. Lands with K-DO-02.",
+   "verify": "tools/list of each surface: local path has a description; attached has none.",
+   "risk": "None.",
+   "status": "open (read in source on 2026-12-16 17:20; no automatic probe)",
+   "entries": 1
+  },
+  {
+   "id": "S-DO-02",
+   "value": 2,
+   "batch": "B01",
+   "title": "do {limit} and {wait}: say what each bounds and its default",
+   "problem": "limit (1 to 900) and wait (1 to 300) are both seconds with no description (crates/cli/src/surface.rs, do_schema). limit bounds a long run such as the autorouter and appears in the continuation hint (crates/ax/src/do_tool/long.rs:23-45); wait bounds how long the call blocks before returning a job. Neither default is stated.",
+   "evidence": [
+    "crates/cli/src/surface.rs (do_schema: limit, wait)",
+    "crates/ax/src/do_tool/long.rs:1-50"
+   ],
+   "fix": "Describe both with their defaults ('limit: seconds a long run may work, default N; wait: seconds this call blocks before it returns a job id, default M').",
+   "verify": "tools/list shows both descriptions.",
+   "risk": "None.",
+   "status": "open (read in source on 2026-12-16 17:20; no automatic probe)",
+   "entries": 1
+  },
+  {
+   "id": "S-DO-03",
+   "value": 1,
+   "batch": "B01",
+   "title": "do {why}: say when it is cut",
+   "problem": "why is cut to 80 characters without notice (crates/ax/src/do_tool/parse.rs:182-185); the attached app removes it before admission (crates/app/src/shell/attach.rs:433-436).",
+   "evidence": [
+    "crates/ax/src/do_tool/parse.rs:182-185",
+    "crates/app/src/shell/attach.rs:433-436"
+   ],
+   "fix": "Add a note to the reply when the text was cut, and say in the schema where the text shows (the app's activity line).",
+   "verify": "A 120-character why returns the note.",
+   "risk": "None.",
+   "status": "open (read in source on 2026-12-16 17:20; no automatic probe)",
+   "entries": 1
+  },
+  {
+   "id": "S-DO-04",
+   "value": 1,
+   "batch": "B01",
+   "title": "Stop advertising discard beside drop_copper",
+   "problem": "The working tree adds drop_copper and replace_missing (crates/ax/src/do_tool/parse.rs:27; crates/ax/src/ax/surface.rs:201-203) and answers discard with a deprecation note, but the do schema still lists discard (crates/cli/src/surface.rs, do_schema). A model sees two names for one action and picks either; drop_copper and replace_missing are bare booleans with no description.",
+   "evidence": [
+    "crates/cli/src/surface.rs (do_schema: discard)",
+    "crates/ax/src/ax/surface.rs:195-205",
+    "crates/ax/src/do_tool/parse.rs:38-46"
+   ],
+   "fix": "Remove discard from the advertised schema (keep accepting it for one release) and describe drop_copper and replace_missing in one line each.",
+   "verify": "tools/list has no discard; a call with discard still works and carries the note.",
+   "risk": "None.",
+   "status": "open (read in source on 2026-12-16 17:20; no automatic probe)",
+   "entries": 1
+  },
+  {
+   "id": "S-ATT-01",
+   "value": 3,
+   "batch": "B01",
+   "title": "The attach dispatcher should answer only the tools its client was offered",
+   "problem": "The app's attach wire takes {tool, args} lines after a token hello (crates/app/src/shell/attach/wire.rs:234-245, 325-345). Its dispatcher answers far more names than the four v2 tools or nine legacy tools that kelvin mcp --attach lists: execute, plugin, the ten legacy TOOLS, vcs, project, preview_batch, redo, and every one of the 154 engine queries by tool name (crates/app/src/shell/attach.rs:455-470). Any process with the token reaches them, and no tools/list describes them.",
+   "evidence": [
+    "crates/app/src/shell/attach.rs:425-546",
+    "crates/app/src/shell/attach/wire.rs:228-245"
+   ],
+   "fix": "Carry the surface in the hello (v2 or legacy) and refuse names outside it, or document the wire names as a protocol in docs/ax/mcp.md with a test that the list does not grow silently.",
+   "verify": "A raw wire client that sends {tool: 'redo'} on a v2 hello is refused.",
+   "risk": "kelvin mcp --attach must send only listed names; check surface.rs forwards before tightening.",
+   "status": "open (read in source on 2026-12-16 17:20; no automatic probe)",
+   "entries": 3
+  },
+  {
+   "id": "S-ATT-02",
+   "value": 2,
+   "batch": "B01",
+   "title": "Document the attach wire",
+   "problem": "The wire protocol (hello with token, level and run; {tool, args}; {cancel: true}; replies {ok} or {error}; the OUTDATED answer for a tokenless hello) is described only by its code (crates/app/src/shell/attach/wire.rs). No page under docs/ax mentions hello or the token line.",
+   "evidence": [
+    "crates/app/src/shell/attach/wire.rs:19, 228-260, 325-345",
+    "grep of docs/ax for hello: none"
+   ],
+   "fix": "A short section in docs/ax/mcp.md: port, token file, hello fields, message and reply shapes, cancel, refusal texts.",
+   "verify": "A crate test keeps the section's field list equal to the fields the parser reads.",
+   "risk": "None.",
+   "status": "open (read in source on 2026-12-16 17:20; no automatic probe)",
+   "entries": 2
+  },
+  {
+   "id": "S-PLG-01",
+   "value": 2,
+   "batch": "B03",
+   "title": "Show the manifest schema where plugin authors look",
+   "problem": "plugin.toml is parsed with deny_unknown_fields (crates/plugins/src/manifest.rs:58-60, 135-137): id, name, version, description, runtime, entry, preview, mounts, permissions, params, and per param name, kind, label, description, default, min, max, choices, extensions, zero. A misspelled key fails with toml's message and the hint 'kelvin plugin scaffold writes a valid manifest'; no command prints the field list.",
+   "evidence": [
+    "crates/plugins/src/manifest.rs:55-200"
+   ],
+   "fix": "`kelvin plugin api --manifest` prints each field with type, default and meaning; on an unknown key, name the nearest field.",
+   "verify": "A manifest with 'permission' instead of 'permissions' names the right key.",
+   "risk": "None.",
+   "status": "open (read in source on 2026-12-16 17:20; no automatic probe)",
+   "entries": 3
+  }
+ ]
+}

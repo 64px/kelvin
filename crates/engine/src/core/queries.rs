@@ -4,9 +4,10 @@ use std::collections::BTreeMap;
 use serde_json::{Value, json};
 
 use crate::geom::V2;
+use crate::kiid::Kiid;
 
-use super::args::{ArgDef, ArgKind, Args};
-use super::design::DocId;
+use super::args::{ArgDef, ArgKind, Args, missing_document};
+use super::design::{Design, DocId};
 use crate::sim::simulator::command_dialog;
 use crate::sim::simulator::queries as sim;
 use super::sim_model_editor;
@@ -97,9 +98,10 @@ pub static QUERIES: &[QueryDef] = &[
                       label, one page at a time. A board lists footprints, graphics, tracks, zones, points, groups, and \
                       generators in that order.",
         args: &[
-            ArgDef::new("document", ArgKind::Text, "The document, as summary names it; leave it out when the design has one."),
-            ArgDef::new("kind", ArgKind::Text, "Only items of this kind.").values(ITEM_KINDS),
-            ArgDef::new("box", ArgKind::Box, "Only items whose position is inside [x1, y1, x2, y2], in nanometres."),
+            ArgDef::new("document", ArgKind::Text, "The document, as summary names it; leave it out when the design has one, or when ids or kind fit only one."),
+            ArgDef::new("kind", ArgKind::Text, "Only items of this kind. Left out, items of every kind.").values(ITEM_KINDS),
+            ArgDef::new("ids", ArgKind::Ids, "Only these items; they name their document. Left out, no id filter."),
+            ArgDef::new("box", ArgKind::Box, "Only items whose position is inside [x1, y1, x2, y2], in nanometres. Left out, no area filter."),
             ArgDef::new("offset", ArgKind::Integer, "The number of matching items to skip.").default("0"),
             ArgDef::new("limit", ArgKind::Integer, "The largest number of items to return.").default("100"),
         ],
@@ -118,6 +120,10 @@ pub static QUERIES: &[QueryDef] = &[
     sch_annotate::ANNOTATION_CHECK,
     crate::pcb::model3d::BOARD_MODEL3D,
     sch_grid::GRID_SNAP,
+    super::pcb_item_reads::ORIGIN,
+    super::pcb_item_reads::BOUNDING_BOX,
+    super::pcb_item_reads::PAD_POLYGON,
+    super::pcb_item_reads::TEXT_EXTENTS,
     sch_terminal::TERMINAL_POINT,
     sch_bus::BUS_MEMBERS,
     sch_fields::SYMBOL_FIELDS,
@@ -202,7 +208,7 @@ pub static QUERIES: &[QueryDef] = &[
                       takes it. A property whose setter is not complete says why.",
         args: &[
             ArgDef::new("id", ArgKind::Id, "The item, or an item that it holds: a pad, a footprint field, a symbol pin, a sheet pin, a table cell.").required(),
-            ArgDef::new("field", ArgKind::Text, "The name of a field of the item (a symbol, sheet, or label) when the properties are the field's."),
+            ArgDef::new("field", ArgKind::Text, "A field name of a schematic symbol, sheet or label, matched without case; id then names the item that holds it. Left out, the properties of id itself."),
         ],
         run: item_properties_query,
     },
@@ -678,9 +684,137 @@ struct Listed {
     label: String,
 }
 
+const SCREEN_KINDS: &[&str] = &[
+    "symbol", "sheet", "junction", "no_connect", "bus_entry", "wire", "bus", "polyline", "arc", "circle", "rectangle", "bezier", "rule_area", "text",
+    "label", "global_label", "hierarchical_label", "netclass_flag", "text_box", "table", "image", "group",
+];
+const BOARD_KINDS: &[&str] = &[
+    "footprint", "gr_line", "gr_rect", "gr_arc", "gr_circle", "gr_poly", "gr_curve", "gr_text", "gr_text_box", "dimension", "target", "barcode",
+    "image", "table", "segment", "arc", "via", "zone", "point", "group", "generated",
+];
+const FOOTPRINT_KINDS: &[&str] = &[
+    "property", "pad", "fp_line", "fp_rect", "fp_arc", "fp_circle", "fp_poly", "fp_curve", "fp_text", "fp_text_box", "dimension", "target",
+    "barcode", "image", "table", "zone", "point", "group",
+];
+
+fn documents_with_kind(design: &Design, kind: Option<&str>) -> Vec<DocId> {
+    let able: Vec<DocId> = design
+        .documents()
+        .into_iter()
+        .filter(|doc| {
+            let held = match doc {
+                DocId::Screen(_) => SCREEN_KINDS,
+                DocId::Board => BOARD_KINDS,
+                DocId::Footprint(_) => FOOTPRINT_KINDS,
+                DocId::DrawingSheet | DocId::SymbolLib(_) => &[],
+            };
+            kind.is_some_and(|kind| held.contains(&kind))
+        })
+        .collect();
+    if able.is_empty() { design.documents() } else { able }
+}
+
+fn documents_with_id(design: &Design, id: Kiid) -> Vec<DocId> {
+    let mut found: Vec<DocId> = design.find(id).into_iter().map(|(doc, _)| doc).filter(|doc| !matches!(doc, DocId::Footprint(_))).collect();
+    found.extend(design.documents().into_iter().filter(|&doc| {
+        matches!(doc, DocId::Footprint(_)) && super::footprint_edit::children(design.footprint(doc)).iter().any(|(child, _)| *child == id)
+    }));
+    found.dedup();
+    found
+}
+
+fn names_of(design: &Design, docs: &[DocId]) -> Vec<String> {
+    docs.iter().map(|&doc| design.name(doc)).collect()
+}
+
+fn not_listed(design: &Design, id: Kiid) -> CommandError {
+    match design.container(id) {
+        Some(parent) => CommandError::InsideItem { id, parent },
+        None => CommandError::UnknownItem(id),
+    }
+}
+
+fn listed_document(design: &Design, args: &Args) -> Result<DocId, CommandError> {
+    let ids = args.opt_ids("ids").unwrap_or_default();
+    if let Some(name) = args.opt_text("document") {
+        let doc = design.document(name)?;
+        for &id in ids {
+            let homes = documents_with_id(design, id);
+            if homes.is_empty() {
+                return Err(not_listed(design, id));
+            }
+            if !homes.contains(&doc) {
+                let homes = names_of(design, &homes).join(", ");
+                return Err(CommandError::Refused(format!("The id {id} is not in {name}; it is in {homes}. Pass that document, or leave document out.")));
+            }
+        }
+        return Ok(doc);
+    }
+    let mut groups: Vec<(DocId, Vec<String>)> = Vec::new();
+    for &id in ids {
+        match documents_with_id(design, id).as_slice() {
+            [] => return Err(not_listed(design, id)),
+            [doc] => match groups.iter_mut().find(|(at, _)| at == doc) {
+                Some((_, held)) => held.push(id.to_string()),
+                None => groups.push((*doc, vec![id.to_string()])),
+            },
+            many => {
+                let homes = names_of(design, many).join(", ");
+                return Err(CommandError::Refused(format!("The id {id} is in more than one document: {homes}. Pass document as one of them.")));
+            }
+        }
+    }
+    match groups.as_slice() {
+        [] => match documents_with_kind(design, args.opt_text("kind")).as_slice() {
+            [doc] => Ok(*doc),
+            many => Err(missing_document(&names_of(design, many), "document")),
+        },
+        [(doc, _)] => Ok(*doc),
+        many => {
+            let each: Vec<String> = many.iter().map(|(doc, held)| format!("{} has {}", design.name(*doc), held.join(", "))).collect();
+            Err(CommandError::Refused(format!("The ids are in {} documents: {}. Call items once for each document with its own ids.", many.len(), each.join("; "))))
+        }
+    }
+}
+
+pub fn items_reads(design: &Design, args: &Value) -> Vec<DocId> {
+    let Some(Ok(args)) = find_query("items").map(|def| Args::parse(def.args, args)) else { return Vec::new() };
+    if let Ok(doc) = listed_document(design, &args) {
+        return vec![doc];
+    }
+    let named = args.opt_text("document").and_then(|name| design.document(name).ok());
+    let ids = args.opt_ids("ids").unwrap_or_default();
+    let mut docs: Vec<DocId> = ids.iter().flat_map(|&id| documents_with_id(design, id)).chain(named).collect();
+    if ids.is_empty() && args.opt_text("document").is_none() {
+        docs = documents_with_kind(design, args.opt_text("kind"));
+    }
+    docs
+}
+
+fn across_documents(design: &Design, error: CommandError) -> CommandError {
+    let CommandError::AmbiguousItem(id) = error else { return error };
+    let homes = documents_with_id(design, id);
+    if homes.len() < 2 {
+        return error;
+    }
+    let homes = names_of(design, &homes).join(", ");
+    CommandError::Refused(format!(
+        "More than one item has the id {id}, in {homes}. Read one with the items query, {{document, ids}}; give them their own ids before a change by id."
+    ))
+}
+
+pub fn page_rows(name: &str) -> Option<&'static str> {
+    match name {
+        "items" | "library.items" => Some("items"),
+        "footprint.candidates" => Some("footprints"),
+        "library.search" => Some("hits"),
+        _ => None,
+    }
+}
+
 fn items(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
     let design = engine.design();
-    let (doc, _) = super::args::document_arg(design, args)?;
+    let doc = listed_document(design, args)?;
     let all: Vec<Listed> = match doc {
         DocId::Screen(index) => {
             let ordinal_path = design.schematic().hierarchy.iter().find(|path| path.screen == index).map(|path| &path.path);
@@ -716,11 +850,12 @@ fn items(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
     };
     let kind = args.opt_text("kind");
     let area = args.opt_box("box");
+    let wanted: Option<Vec<String>> = args.opt_ids("ids").map(|ids| ids.iter().map(Kiid::to_string).collect());
     let (offset, limit) = (args.int("offset").max(0) as usize, args.int("limit").max(0) as usize);
     let mut total = 0;
     let mut listed = Vec::new();
     for item in all {
-        if kind.is_some_and(|kind| kind != item.kind) {
+        if kind.is_some_and(|kind| kind != item.kind) || wanted.as_ref().is_some_and(|wanted| !wanted.contains(&item.id)) {
             continue;
         }
         let position = item.position.map(|at| nanometres(doc, at));
@@ -750,7 +885,7 @@ fn items(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
 fn item(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
     let id = args.id("id");
     let design = engine.design();
-    let (doc, slot) = design.find_one(id)?;
+    let (doc, slot) = design.find_one(id).map_err(|error| across_documents(design, error))?;
     let (kind, text, label, position) = match doc {
         DocId::Screen(screen) => {
             let schematic = design.schematic();
@@ -779,7 +914,7 @@ fn item(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
 fn item_properties_query(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
     let id = args.id("id");
     let design = engine.design();
-    let (doc, holder) = item_properties::holder(design, id)?;
+    let (doc, holder) = item_properties::holder(design, id).map_err(|error| across_documents(design, error))?;
     let slot = design.locate(doc, holder).ok_or(CommandError::UnknownItem(id))?;
     let item = design.get(doc, slot);
     let target = item_properties::Target { id, field: args.opt_text("field") };
@@ -800,4 +935,22 @@ fn item_properties_query(engine: &Engine, args: &Args) -> Result<Value, CommandE
         "holder": holder.to_string(),
         "properties": listed,
     }))
+}
+
+pub fn instead_of(name: &str) -> String {
+    let (scope, last) = name.rsplit_once('.').unwrap_or(("", name));
+    if matches!(last, "undo" | "redo") {
+        return format!(" It is not a command: send do {{undo: {last:?}}} by itself, outside a script or plan.");
+    }
+    let prefix = match scope {
+        "board" | "pcb" => "gr_",
+        "schematic" | "sch" => "",
+        _ => return String::new(),
+    };
+    let one = last.strip_suffix('s').unwrap_or(last);
+    ITEM_KINDS
+        .iter()
+        .find(|kind| kind.strip_prefix(prefix) == Some(one))
+        .or_else(|| ITEM_KINDS.iter().find(|kind| **kind == one))
+        .map_or_else(String::new, |kind| format!(" Read them with the items query, kind {kind:?}; in a script, kelvin.items({{kind: {kind:?}}})."))
 }

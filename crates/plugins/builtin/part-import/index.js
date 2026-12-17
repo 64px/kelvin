@@ -1,7 +1,7 @@
 const part = params.part.trim();
 if (params.datasheet) {
   if (part) throw new Error("give a part or a datasheet, not both");
-  const reading = kelvin.parts.datasheet({ file: params.datasheet, package: params.package, mpn: params.mpn });
+  const reading = kelvin.parts.specFromDatasheet({ file: params.datasheet, package: params.package, mpn: params.mpn });
   const report = kelvin.parts.create({ spec: reading.spec, replace: params.replace });
   return {
     summary: summarize(report, reading.notes.concat(report.notes)),

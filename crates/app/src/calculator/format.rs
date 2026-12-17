@@ -12,6 +12,12 @@ pub fn double_from_string(text: &str) -> f64 {
     text[..end].parse().unwrap_or(0.0)
 }
 
+pub fn starts_with_number(text: &str) -> bool {
+    let text = text.trim().replace(',', ".");
+    let end = text.find(|c: char| !(c.is_ascii_digit() || matches!(c, '.' | '-' | '+' | 'e' | 'E'))).unwrap_or(text.len());
+    text.is_empty() || text[..end].parse::<f64>().is_ok()
+}
+
 pub fn to_double(text: &str) -> Option<f64> {
     let text = text.trim();
     if text.is_empty() || text.contains(char::is_whitespace) {
@@ -37,6 +43,16 @@ mod tests {
         assert_eq!(g(-2.5), "-2.5");
         assert_eq!(g(299792458.0), "2.99792e+08");
         assert_eq!(g(0.035), "0.035");
+    }
+
+    #[test]
+    fn a_field_is_a_number_when_it_starts_with_one_and_an_empty_field_is_left_alone() {
+        for good in ["", "  ", "4.7", "4,7 k", "-2.5e-3", "1e+3 Hz", "+5"] {
+            assert!(starts_with_number(good), "{good:?}");
+        }
+        for bad in ["abc", "-", "e5", "..", "k4.7", "1e"] {
+            assert!(!starts_with_number(bad), "{bad:?}");
+        }
     }
 
     #[test]

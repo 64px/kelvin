@@ -22,6 +22,7 @@ use super::sheets::Sheets;
 
 pub struct Opened {
     pub engine: Engine,
+    pub requested_schematic: bool,
     pub as_opened: crate::autosave::AsOpened,
     pub sheets: Option<Sheets>,
     pub sheet_scene: Option<Scene>,
@@ -250,7 +251,8 @@ fn open_on(path: &Path, look: Look, waker: Option<Waker>, gpu: Option<Receiver<G
     let doc_board = engine.design().board_snapshot();
     as_opened.wait_until_read();
     kelvin_engine::trace::mark("open_on: done");
-    Ok(Opened { engine, as_opened, sheets, sheet_scene, pcb, connecting, connected, doc, doc_board, net_classes, board_ready, sheet_ready, parse_ms, scene_ms, board_ms })
+    let requested_schematic = path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("kicad_sch"));
+    Ok(Opened { engine, requested_schematic, as_opened, sheets, sheet_scene, pcb, connecting, connected, doc, doc_board, net_classes, board_ready, sheet_ready, parse_ms, scene_ms, board_ms })
 }
 
 pub fn spawn(path: PathBuf, look: Look, waker: Waker, since: f64) -> Opening {

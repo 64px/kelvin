@@ -4,6 +4,7 @@ from . import _constants as C
 from ._geometry import BOX2I, VECTOR2I
 from ._items import BOARD_ITEM, EDA_ITEM
 from ._lib_id import LIB_ID
+from ._swig import _swig_int
 
 
 class BOARD_ITEM_CONTAINER(BOARD_ITEM):
@@ -169,8 +170,9 @@ class PCB_TARGET(BOARD_ITEM):
         return self._proto.layer
 
     def SetLayer(self, layer):
+        layer = _swig_int(layer, "BOARD_ITEM_SetLayer", 2, "PCB_LAYER_ID")
         self._touch()
-        self._proto.layer = int(layer)
+        self._proto.layer = layer
 
     def GetPosition(self):
         return VECTOR2I(self._proto.position.x, self._proto.position.y)
@@ -185,25 +187,25 @@ class PCB_TARGET(BOARD_ITEM):
         return self._proto.shape
 
     def SetShape(self, aShape):
+        shape = _swig_int(aShape, "PCB_TARGET_SetShape")
         self._touch()
-        _integer(aShape, "PCB_TARGET_SetShape", 2)
-        self._proto.shape = int(aShape)
+        self._proto.shape = shape
 
     def GetSize(self):
         return self._proto.size
 
     def SetSize(self, aSize):
+        size = _swig_int(aSize, "PCB_TARGET_SetSize")
         self._touch()
-        _integer(aSize, "PCB_TARGET_SetSize", 2)
-        self._proto.size = int(aSize)
+        self._proto.size = size
 
     def GetWidth(self):
         return self._proto.width
 
     def SetWidth(self, aWidth):
+        width = _swig_int(aWidth, "PCB_TARGET_SetWidth")
         self._touch()
-        _integer(aWidth, "PCB_TARGET_SetWidth", 2)
-        self._proto.width = int(aWidth)
+        self._proto.width = width
 
     def IsLocked(self):
         return self._proto.locked
@@ -245,7 +247,9 @@ class PCB_TARGET(BOARD_ITEM):
         return as_shape_view(SHAPE_CIRCLE(self.GetPosition(), self._proto.size // 2))
 
     def TransformShapeToPolygon(self, aBuffer, aLayer, aClearance, aError, aErrorLoc, ignoreLineWidth=False):
-        raise NotImplementedError("PCB_TARGET.TransformShapeToPolygon needs a detached PCB_SHAPE polygon: not provided")
+        if ignoreLineWidth:
+            raise NotImplementedError("PCB_TARGET.TransformShapeToPolygon without the line width is not provided")
+        return super().TransformShapeToPolygon(aBuffer, aLayer, aClearance, aError, aErrorLoc)
 
     def GetItemDescription(self, aUnitsProvider=None, aFull=True):
         return "Target"
@@ -307,7 +311,7 @@ class MARKER_BASE:
         return self._marker_state()["type"]
 
     def SetMarkerType(self, aMarkerType):
-        self._marker_state()["type"] = int(aMarkerType)
+        self._marker_state()["type"] = _swig_int(aMarkerType, "MARKER_BASE_SetMarkerType", 2, "MARKER_BASE::MARKER_T")
 
     def IsExcluded(self):
         return self._marker_state()["excluded"]
@@ -327,7 +331,7 @@ class MARKER_BASE:
         return self._marker_state()["scale"]
 
     def SetMarkerScale(self, aScale):
-        self._marker_state()["scale"] = int(aScale)
+        self._marker_state()["scale"] = _swig_int(aScale, "MARKER_BASE_SetMarkerScale")
 
     def GetRCItem(self):
         return self._marker_state()["item"]

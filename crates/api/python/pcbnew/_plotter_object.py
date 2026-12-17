@@ -2,6 +2,8 @@ import json
 import os
 import tempfile
 
+from ._swig import _swig_int
+
 
 def _json(value):
     if hasattr(value, "_outlines"):
@@ -99,7 +101,7 @@ class PLOTTER:
         self._record("SetColor", color)
 
     def SetDash(self, line_width, line_style):
-        self._record("SetDash", line_width, int(line_style))
+        self._record("SetDash", _swig_int(line_width, "PLOTTER_SetDash"), _swig_int(line_style, "PLOTTER_SetDash", 3, "LINE_STYLE"))
 
     def SetCreator(self, creator):
         self._record("SetCreator", creator)
@@ -134,10 +136,10 @@ class PLOTTER:
         self._record("SetLayerPolarity", bool(positive))
 
     def Rect(self, p1, p2, fill, width, corner_radius=0):
-        self._record("Rect", p1, p2, int(fill), width, corner_radius)
+        self._record("Rect", p1, p2, _swig_int(fill, "PLOTTER_Rect", 4, "FILL_T"), _swig_int(width, "PLOTTER_Rect", 5), _swig_int(corner_radius, "PLOTTER_Rect", 6))
 
     def Circle(self, pos, diametre, fill, width):
-        self._record("Circle", pos, diametre, int(fill), width)
+        self._record("Circle", pos, _swig_int(diametre, "PLOTTER_Circle", 3), _swig_int(fill, "PLOTTER_Circle", 4, "FILL_T"), _swig_int(width, "PLOTTER_Circle", 5))
 
     def Arc(self, *arguments):
         self._record("Arc3" if len(arguments) == 5 else "Arc", *arguments)
@@ -161,7 +163,9 @@ class PLOTTER:
         self._record("PenFinish")
 
     def PlotPoly(self, corners, fill, width=0, data=None):
-        self._record("PlotPoly", list(corners), int(fill), width)
+        if not (isinstance(fill, int) and isinstance(width, int)):
+            raise TypeError("Wrong number or type of arguments for overloaded function 'PLOTTER_PlotPoly'.")
+        self._record("PlotPoly", list(corners), _swig_int(fill, "PLOTTER_PlotPoly", 3, "FILL_T"), _swig_int(width, "PLOTTER_PlotPoly", 4))
 
     def ThickSegment(self, start, end, width, data=None):
         self._record("ThickSegment", start, end, width)
@@ -203,7 +207,7 @@ class PLOTTER:
         self._record("Marker", position, diametre, shape_id)
 
     def Text(self, pos, color, text, orient, size, h_justify, v_justify, pen_width, italic, bold, multiline, font=None, metrics=None, data=None):
-        self._record("Text", pos, color, text, orient, size, int(h_justify), int(v_justify), pen_width, bool(italic), bool(bold), bool(multiline))
+        self._record("Text", pos, color, text, orient, size, _swig_int(h_justify, "PLOTTER_Text", 7, "GR_TEXT_H_ALIGN_T"), _swig_int(v_justify, "PLOTTER_Text", 8, "GR_TEXT_V_ALIGN_T"), _swig_int(pen_width, "PLOTTER_Text", 9), bool(italic), bool(bold), bool(multiline))
 
     def GetLayer(self):
         return self._layer
@@ -266,13 +270,13 @@ class PLOTTER:
         self._record("EndBlock")
 
     def SetTextMode(self, mode):
-        self._record("SetTextMode", int(mode))
+        self._record("SetTextMode", _swig_int(mode, "PLOTTER_SetTextMode", 2, "PLOT_TEXT_MODE"))
 
     def SetSvgCoordinatesFormat(self, precision):
-        self._record("SetSvgCoordinatesFormat", int(precision))
+        self._record("SetSvgCoordinatesFormat", _swig_int(precision, "PLOTTER_SetSvgCoordinatesFormat", 2, "unsigned int"))
 
     def SetGerberCoordinatesFormat(self, resolution, use_inches=False):
-        self._record("SetGerberCoordinatesFormat", int(resolution), bool(use_inches))
+        self._record("SetGerberCoordinatesFormat", _swig_int(resolution, "PLOTTER_SetGerberCoordinatesFormat"), bool(use_inches))
 
     def SetViewport(self, offset, ius_per_decimil, scale, mirror):
         self._record("SetViewport", offset, float(ius_per_decimil), float(scale), bool(mirror))

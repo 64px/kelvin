@@ -18,6 +18,10 @@ const MAX_CONNECTIONS: usize = 16;
 const MAX_UNAUTHENTICATED: usize = 8;
 const OUTDATED: &str = "this MCP client is older than the Kelvin app: it sent no attach token. Use the kelvin binary that ships with this app";
 const HANDSHAKE_TIME: Duration = Duration::from_secs(5);
+const BUSY: &str = "a call is already waiting; cancel it first";
+const HELLO_FIELDS: [&str; 4] = ["hello", "token", "run", "level"];
+const CALL_FIELDS: [&str; 2] = ["tool", "args"];
+const CANCEL_FIELD: &str = "cancel";
 
 pub enum Event {
     Connected { session: u64, name: String, run: Option<String>, level: Option<Level> },
@@ -233,10 +237,11 @@ enum Greeting {
 
 fn greeting(line: &[u8], expected: &str) -> Greeting {
     let Ok(hello) = serde_json::from_slice::<Value>(line) else { return Greeting::Refused };
-    let name = hello["hello"].as_str();
-    match (hello.get("token"), name) {
-        (Some(Value::String(token)), Some(name)) if same(token.as_bytes(), expected.as_bytes()) => match hello["level"].as_str().map(Level::parse).transpose() {
-            Ok(level) => Greeting::Joined(name.to_owned(), hello["run"].as_str().map(str::to_owned), level),
+    let [name, token, run, level] = HELLO_FIELDS.map(|field| hello.get(field));
+    let name = name.and_then(Value::as_str);
+    match (token, name) {
+        (Some(Value::String(token)), Some(name)) if same(token.as_bytes(), expected.as_bytes()) => match level.and_then(Value::as_str).map(Level::parse).transpose() {
+            Ok(level) => Greeting::Joined(name.to_owned(), run.and_then(Value::as_str).map(str::to_owned), level),
             Err(_) => Greeting::Refused,
         },
         (None, Some(_)) => Greeting::Outdated,
@@ -251,7 +256,7 @@ fn turn_away(writer: &mut TcpStream, reader: &mut BufReader<TcpStream>) {
 }
 
 fn is_cancel(message: &Value) -> bool {
-    message.get("cancel") == Some(&Value::Bool(true))
+    message.get(CANCEL_FIELD) == Some(&Value::Bool(true))
 }
 
 enum Poll {
@@ -330,8 +335,9 @@ fn serve(session: u64, stream: TcpStream, expected: &str, (waiting, open): (&Wai
             continue;
         }
         let (reply, answer) = channel();
-        let tool = message["tool"].as_str().unwrap_or_default().to_owned();
-        if send.send(Event::Call { session, tool, args: message["args"].clone(), reply }).is_err() {
+        let [tool, args] = CALL_FIELDS.map(|field| &message[field]);
+        let tool = tool.as_str().unwrap_or_default().to_owned();
+        if send.send(Event::Call { session, tool, args: args.clone(), reply }).is_err() {
             break;
         }
         waker();
@@ -356,7 +362,7 @@ fn serve(session: u64, stream: TcpStream, expected: &str, (waiting, open): (&Wai
                             waker();
                             continue;
                         }
-                        if writeln!(writer, "{}", json!({ "error": "a call is already waiting; cancel it first" })).and_then(|()| writer.flush()).is_err() {
+                        if writeln!(writer, "{}", json!({ "error": BUSY })).and_then(|()| writer.flush()).is_err() {
                             closed = true;
                             break json!({ "error": "the app closed" });
                         }

@@ -39,7 +39,7 @@ fn fixture() -> Result<(State, bool), String> {
 
 fn allowed(state: &State, tool: &str) -> Result<(), String> {
     match tool {
-        "summary" | "check" | "render" | "search" | "execute" | "edit" | "query" | "undo" => Ok(()),
+        "observe" | "summary" | "check" | "render" | "search" | "execute" | "edit" | "query" | "undo" => Ok(()),
         "save" => {
             let engine = state.engine.as_ref().ok_or("no benchmark project")?;
             let writes = about_to_write(engine);

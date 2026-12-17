@@ -1,0 +1,382 @@
+{
+  "binaries": [
+    "174feafa38124f084a4681b665c7bf7dd77575d987d459993cf7d6f91849c79b",
+    "3af9d9791efdbc9bfeaa0032ae35a312658366b10d69430905e3faa9752d35bd"
+  ],
+  "exports_and_guards": {
+    "footprint choices": [
+      false,
+      true
+    ],
+    "git status": [
+      false,
+      true
+    ],
+    "git diff": [
+      false,
+      true
+    ],
+    "git log": [
+      false,
+      true
+    ],
+    "step": [
+      false,
+      true
+    ],
+    "odb": [
+      false,
+      true
+    ],
+    "ipc2581": [
+      false,
+      true
+    ],
+    "ipcd356": [
+      false,
+      true
+    ],
+    "gencad": [
+      false,
+      true
+    ],
+    "pos": [
+      false,
+      true
+    ],
+    "stats": [
+      false,
+      true
+    ],
+    "netlist": [
+      false,
+      true
+    ],
+    "bom": [
+      false,
+      true
+    ],
+    "python-bom": [
+      false,
+      true
+    ],
+    "pdf": [
+      false,
+      true
+    ],
+    "export PCB PDF": [
+      true,
+      true
+    ],
+    "generate schematic STEP": [
+      true,
+      true
+    ],
+    "read a BOM": [
+      true,
+      true
+    ],
+    "generate placement areas for these sheets": [
+      true,
+      true
+    ],
+    "label guidance": [
+      false,
+      true
+    ],
+    "setup": [
+      false,
+      true
+    ],
+    "schematic": [
+      false,
+      true
+    ],
+    "parent": [
+      false,
+      true
+    ],
+    "absolute": [
+      false,
+      true
+    ],
+    "outside": [
+      true,
+      true
+    ],
+    "ambiguous": [
+      false,
+      true
+    ],
+    "tamper": [
+      false,
+      true
+    ]
+  },
+  "engine_top_1_3_5": [
+    [
+      261,
+      427,
+      488
+    ],
+    [
+      263,
+      427,
+      489
+    ]
+  ],
+  "changed_top3": [
+    {
+      "operation": "annotation.check",
+      "group": "query",
+      "request": "are there any duplicate or unassigned reference designators I need to fix",
+      "baseline": {
+        "rank": null,
+        "top": [
+          "board.tidy_silkscreen",
+          "board.repair_board",
+          "footprint.repair_footprint",
+          "board.auto_migrate_3d_models",
+          "symbol.set_library_links"
+        ]
+      },
+      "candidate": {
+        "rank": 1,
+        "top": [
+          "annotation.check",
+          "route.drag_fix",
+          "route.fix",
+          "board.unresolved_wrl_references",
+          "route.start"
+        ]
+      }
+    },
+    {
+      "operation": "board.export_footprints",
+      "group": "command",
+      "request": "Save all the land patterns used on this PCB into a library of my own",
+      "baseline": {
+        "rank": 4,
+        "top": [
+          "footprint.new",
+          "symbol_library.save_as",
+          "symbol.assign_footprints",
+          "board.export_footprints",
+          "kelvin.parts.specFromDatasheet"
+        ]
+      },
+      "candidate": {
+        "rank": 1,
+        "top": [
+          "board.export_footprints",
+          "schematic.export_symbols",
+          "symbol_library.save_as",
+          "lib_symbol.save_as",
+          "footprint.save_to_board"
+        ]
+      }
+    },
+    {
+      "operation": "board.place_footprint",
+      "group": "command",
+      "request": "add a QFN land pattern onto the PCB that isn't in the schematic",
+      "baseline": {
+        "rank": null,
+        "top": [
+          "footprint.new",
+          "board.update_from_schematic",
+          "schematic.update_from_board",
+          "table.add_column_after",
+          "table.add_column_before"
+        ]
+      },
+      "candidate": {
+        "rank": 2,
+        "top": [
+          "kelvin.lib.create",
+          "board.place_footprint",
+          "board.update_from_schematic",
+          "schematic.update_from_board",
+          "table.add_column_after"
+        ]
+      }
+    },
+    {
+      "operation": "item.set",
+      "group": "command",
+      "request": "change just one attribute on this object, like its lock state or line width",
+      "baseline": {
+        "rank": 1,
+        "top": [
+          "item.set",
+          "board_item.lock",
+          "item.set_attribute",
+          "board.edit_text_and_graphics",
+          "item.replace"
+        ]
+      },
+      "candidate": {
+        "rank": 5,
+        "top": [
+          "field.set",
+          "board_item.lock",
+          "item.set_attribute",
+          "board.edit_text_and_graphics",
+          "item.set"
+        ]
+      }
+    },
+    {
+      "operation": "nets",
+      "group": "query",
+      "request": "List every net on the PCB with its net class and how many pads it has",
+      "baseline": {
+        "rank": 3,
+        "top": [
+          "kelvin.rules",
+          "kelvin.nets",
+          "nets",
+          "kelvin.pads",
+          "board.net_colors"
+        ]
+      },
+      "candidate": {
+        "rank": 4,
+        "top": [
+          "kelvin.pads",
+          "kelvin.rules",
+          "kelvin.nets",
+          "nets",
+          "board.net_colors"
+        ]
+      }
+    },
+    {
+      "operation": "pad.polygon",
+      "group": "query",
+      "request": "Give me the vertices around these lands on the rear copper layer",
+      "baseline": {
+        "rank": null,
+        "top": [
+          "kelvin.export.layers",
+          "board.swap_layers",
+          "route.switch_layer",
+          "board.set_enabled_layers",
+          "board_stackup.set"
+        ]
+      },
+      "candidate": {
+        "rank": 3,
+        "top": [
+          "kelvin.pads",
+          "route.switch_layer",
+          "pad.polygon",
+          "kelvin.near",
+          "layers"
+        ]
+      }
+    },
+    {
+      "operation": "vcs.history_restore",
+      "group": "git_write",
+      "request": "roll the design back to an earlier saved checkpoint",
+      "baseline": {
+        "rank": 3,
+        "top": [
+          "kelvin.changes",
+          "kelvin.attempt",
+          "vcs.history_restore",
+          "kelvin.checkpoint",
+          "design.audit"
+        ]
+      },
+      "candidate": {
+        "rank": 4,
+        "top": [
+          "kelvin.checkpoint",
+          "kelvin.attempt",
+          "kelvin.changes",
+          "vcs.history_restore",
+          "design.audit"
+        ]
+      }
+    },
+    {
+      "operation": "zone.duplicate",
+      "group": "command",
+      "request": "Copy a copper pour's outline onto another layer, say front to back",
+      "baseline": {
+        "rank": 3,
+        "top": [
+          "board.add_zone",
+          "project.backup",
+          "zone.duplicate",
+          "kelvin.setup",
+          "kelvin.board.pours"
+        ]
+      },
+      "candidate": {
+        "rank": 5,
+        "top": [
+          "board.add_zone",
+          "project.backup",
+          "kelvin.board.pour",
+          "kelvin.setup",
+          "zone.duplicate"
+        ]
+      }
+    }
+  ],
+  "script_search": [
+    "needs=74 top1=40/74 top3=58/74 write-first-on-read=0",
+    "needs=74 top1=54/74 top3=74/74 write-first-on-read=0"
+  ],
+  "design": [
+    {
+      "journey": "design",
+      "calls": 6,
+      "turns": 6,
+      "errors": 0,
+      "forced": [
+        {
+          "n": 2,
+          "forced": "lookup: resolve names no footprint candidates"
+        },
+        {
+          "n": 5,
+          "forced": "rule approval for rules the agent's own build created"
+        }
+      ],
+      "reply_bytes": 9981,
+      "image_tokens": 0
+    },
+    {
+      "journey": "design",
+      "calls": 5,
+      "turns": 5,
+      "errors": 0,
+      "forced": [
+        {
+          "n": 4,
+          "forced": "rule approval for rules the agent's own build created"
+        }
+      ],
+      "reply_bytes": 10129,
+      "image_tokens": 0
+    }
+  ],
+  "design_current_guide": {
+    "journey": "design",
+    "calls": 5,
+    "turns": 5,
+    "errors": 0,
+    "forced": [
+      {
+        "n": 4,
+        "forced": "rule approval for rules the agent's own build created"
+      }
+    ],
+    "reply_bytes": 9151,
+    "image_tokens": 0
+  }
+}

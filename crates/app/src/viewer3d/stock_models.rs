@@ -170,7 +170,6 @@ pub fn control(s: &State) -> Option<El> {
             .cursor(Cursor::Pointer)
             .hover(c.hover)
             .press(c.pressed)
-            .press_scale(motion::PRESS_SCALE)
             .focusable(true)
             .on_press(|s: &mut State| s.fetch_stock_models())
             .gap(space::ROW_PAD)

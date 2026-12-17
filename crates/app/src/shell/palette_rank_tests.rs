@@ -99,19 +99,26 @@ fn kicad_words_reach_the_command_a_kicad_user_means() {
 #[test]
 fn a_typed_key_finds_the_command_bound_to_it_in_either_keymap() {
     let mut s = State::blank();
-    let hit = first(&mut s, View::Board, "ctrl+shift+f");
+    s.keymap = super::keymap::Keymap::with_hotkeys(super::keymap::Preset::Kelvin, None);
+    let hit = first(&mut s, View::Board, "mod+shift+f");
     assert_eq!(hit.target, Target::Command(Action::ImportGraphics), "{:?}", hit.label);
     assert!(hit.meta.starts_with("Key "), "{}", hit.meta);
     let hit = first(&mut s, View::Board, "cmd+b");
     assert_eq!(hit.target, Target::Command(Action::Command("pcbnew.ZoneFiller.zoneUnfillAll")), "{:?}", hit.label);
     let bare = first(&mut s, View::Board, "x");
     assert!(!bare.meta.starts_with("Key "), "bare x forced a key hit first: {} {:?}", bare.meta, bare.label);
-    let redo = first(&mut s, View::Board, "cmd+y");
+    let mac = rune::KeyPlatform::current() == rune::KeyPlatform::Mac;
+    let redo = first(&mut s, View::Board, if mac { "⌘⇧Z" } else { "ctrl+y" });
     assert_eq!(redo.target, Target::Command(Action::Redo), "{:?} {}", redo.label, redo.meta);
-    assert!(!redo.meta.starts_with("Key "), "KiCad's redo key resolved as the active key: {}", redo.meta);
+    assert_eq!(redo.disabled, Some("Open a project first."));
+    assert_eq!(redo.meta, "Open a project first.");
+    let hierarchy = first(&mut s, View::Schematic, "mod+h");
+    assert_eq!(hierarchy.target, Target::Command(Action::ToggleHierarchy));
+    assert!(hierarchy.meta.starts_with("KiCad key "), "{}", hierarchy.meta);
     let dir = crate::test_ref::scratch("palette-key-user");
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("user.hotkeys"), "pcbnew.InteractiveDrawing.placeImportedGraphics\tCtrl+Alt+9\t\n").unwrap();
+    let stored = if mac { "Cmd+Option+9" } else { "Ctrl+Alt+9" };
+    std::fs::write(dir.join("user.hotkeys"), format!("pcbnew.InteractiveDrawing.placeImportedGraphics\t{stored}\t\n")).unwrap();
     s.keymap = super::keymap::Keymap::in_settings_dir(super::keymap::Preset::Kelvin, Some(&dir));
     let yours = first(&mut s, View::Board, "mod+alt+9");
     assert_eq!(yours.target, Target::Command(Action::ImportGraphics), "{:?}", yours.label);

@@ -296,10 +296,11 @@ class DRILL_PRECISION(_Struct):
 
 
 class SwigPyObject:
-    __slots__ = ("__type_name__",)
+    __slots__ = ("__type_name__", "_xy")
 
     def __init__(self, type_name):
         self.__type_name__ = type_name
+        self._xy = None
 
     def acquire(self):
         return None

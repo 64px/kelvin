@@ -3,6 +3,7 @@ import copy
 from . import _items as items
 from ._geometry import VECTOR2I
 from ._structs import SwigPyObject
+from ._swig import _swig_int
 from ._vector import PADS_VEC, TRACKS_VEC
 
 _IGNORE_NETS = 1
@@ -13,10 +14,8 @@ def _type_error(method, argument, kind):
     return TypeError(f"in method 'CONNECTIVITY_DATA_{method}', argument {argument} of type '{kind}'\nAdditional information:\nWrong number or type of arguments for overloaded function 'CONNECTIVITY_DATA_{method}'.")
 
 
-def _integer(method, argument, value):
-    if isinstance(value, bool) or not isinstance(value, int):
-        raise _type_error(method, argument, "int")
-    return value
+def _integer(method, argument, value, kind="int"):
+    return _swig_int(value, f"CONNECTIVITY_DATA_{method}", argument, kind)
 
 
 def _as_base(item):
@@ -169,10 +168,10 @@ class CONNECTIVITY_DATA:
 
     def IsConnectedOnLayer(self, aItem, aLayer, *aTypes):
         identifier = self._item_argument("IsConnectedOnLayer", aItem)
-        _integer("IsConnectedOnLayer", 3, aLayer)
+        aLayer = _integer("IsConnectedOnLayer", 3, aLayer)
         if aTypes:
             raise _type_error("IsConnectedOnLayer", 4, "std::initializer_list< KICAD_T > const &")
-        return self._ask("connectivity.is_connected_on_layer", item=identifier, layer=int(aLayer), types=[])["value"]
+        return self._ask("connectivity.is_connected_on_layer", item=identifier, layer=aLayer, types=[])["value"]
 
     def TestTrackEndpointDangling(self, aTrack, aIgnoreTracksInPads, aPos=None):
         identifier = self._item_argument("TestTrackEndpointDangling", aTrack, "PCB_TRACK *", items.PCB_TRACK)
@@ -185,10 +184,10 @@ class CONNECTIVITY_DATA:
 
     def GetZoneIslandConnections(self, aZone, aLayer, aIslands):
         identifier = self._item_argument("GetZoneIslandConnections", aZone, "ZONE const *", items.ZONE)
-        _integer("GetZoneIslandConnections", 3, aLayer)
+        aLayer = _integer("GetZoneIslandConnections", 3, aLayer, "PCB_LAYER_ID")
         if not isinstance(aIslands, list):
             raise _type_error("GetZoneIslandConnections", 4, "std::vector< std::set< BOARD_ITEM const *,std::less< BOARD_ITEM const * >,std::allocator< BOARD_ITEM const * > >,std::allocator< std::set< BOARD_ITEM const *,std::less< BOARD_ITEM const * >,std::allocator< BOARD_ITEM const * > > > > *")
-        answer = self._ask("connectivity.zone_islands", item=identifier, layer=int(aLayer))
+        answer = self._ask("connectivity.zone_islands", item=identifier, layer=aLayer)
         aIslands.extend(self._resolve(island) for island in answer["islands"])
 
     def HasNetNameForNetCode(self, nc):

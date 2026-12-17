@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::hash::{DefaultHasher, Hash, Hasher};
+
+use serde_json::{Value, json};
 
 use super::Engine;
 use crate::kiid::Kiid;
@@ -11,7 +12,7 @@ use crate::pcb::pad::PadProp;
 use crate::pcb::padstack::ZONE_CONNECTION_INHERITED;
 use crate::pcb::zone::{TeardropType, Zone};
 
-const PROJECT_SECTIONS: [&str; 6] = ["erc", "schematic.connection_grid_size", "component_class_settings", "board.design_settings.rules", "board.design_settings.rule_severities", "board.design_settings.drc_exclusions"];
+const PROJECT_SECTIONS: [&str; 7] = ["tuning_profiles.tuning_profiles_impedance_geometric", "erc", "schematic.connection_grid_size", "component_class_settings", "board.design_settings.rules", "board.design_settings.rule_severities", "board.design_settings.drc_exclusions"];
 const SAME_REACH_NM: i64 = 100;
 
 #[derive(Debug, Clone, Default)]
@@ -37,45 +38,127 @@ struct Part {
     rules: PartRules,
 }
 
+#[derive(Debug, Clone)]
+struct Pour {
+    clearance: i32,
+    name: String,
+}
+
+type Facts = BTreeMap<String, Value>;
+
+#[derive(Debug, Default)]
+struct Diff(BTreeMap<String, (Option<Value>, Option<Value>)>);
+
+impl Diff {
+    fn push(&mut self, path: String, before: Option<Value>, after: Option<Value>) {
+        if path == "project.net_settings.classes"
+            && let (Some((old_order, old)), Some((new_order, new))) = (named_classes(before.as_ref()), named_classes(after.as_ref()))
+        {
+            if old_order != new_order {
+                self.0.insert("net_classes.order".into(), (Some(json!(old_order)), Some(json!(new_order))));
+            }
+            for (name, row) in &old {
+                self.class(name, Some(row), new.get(name).copied());
+            }
+            for (name, row) in new {
+                if !old.contains_key(name) {
+                    self.class(name, None, Some(row));
+                }
+            }
+            return;
+        }
+        self.0.insert(path, (before, after));
+    }
+
+    fn class(&mut self, name: &str, before: Option<&Value>, after: Option<&Value>) {
+        if before == after {
+            return;
+        }
+        let path = format!("net_classes[{}]", json!(name));
+        if let (Some(Value::Object(a)), Some(Value::Object(b))) = (before, after)
+            && a.keys().eq(b.keys())
+        {
+            for (field, value) in a {
+                if value != &b[field] {
+                    self.0.insert(format!("{path}[{}]", json!(field)), (Some(value.clone()), Some(b[field].clone())));
+                }
+            }
+        } else {
+            self.0.insert(path, (before.cloned(), after.cloned()));
+        }
+    }
+
+    fn described(self) -> Vec<Value> {
+        let side = |value: &Option<Value>, other: &Option<Value>| match value {
+            Some(value) => value.clone(),
+            None if *other == Some(Value::Null) => json!("(absent)"),
+            None => Value::Null,
+        };
+        self.0.into_iter().map(|(path, (before, after))| json!({ "path": path, "before": side(&before, &after), "after": side(&after, &before) })).collect()
+    }
+}
+
+fn named_classes(value: Option<&Value>) -> Option<(Vec<&str>, BTreeMap<&str, &Value>)> {
+    let rows = value?.as_array()?;
+    let mut names = Vec::with_capacity(rows.len());
+    let mut classes = BTreeMap::new();
+    for row in rows {
+        let name = row.get("name")?.as_str()?;
+        if classes.insert(name, row).is_some() {
+            return None;
+        }
+        names.push(name);
+    }
+    Some((names, classes))
+}
+
 #[derive(Debug, Clone, Default)]
 pub(crate) struct RuleState {
-    shared: u64,
-    areas: BTreeSet<String>,
+    shared: Facts,
+    names_matter: bool,
+    layer_names: Vec<String>,
+    areas: BTreeMap<String, BTreeSet<String>>,
     parts: BTreeMap<Kiid, Part>,
-    pours: BTreeMap<Kiid, String>,
+    pours: BTreeMap<Kiid, Pour>,
 }
 
 impl RuleState {
     pub(crate) fn of(engine: &Engine) -> RuleState {
         let design = engine.design();
         let project = engine.project.as_ref().map(|project| &project.file);
-        let mut hasher = DefaultHasher::new();
+        let mut state = RuleState { names_matter: design.drc_rules.is_some(), ..RuleState::default() };
         for section in PROJECT_SECTIONS {
-            project.and_then(|file| file.get(section)).map(ToString::to_string).hash(&mut hasher);
-        }
-        let mut classes = project.and_then(|file| file.get("net_settings")).cloned();
-        if let Some(classes) = classes.as_mut().and_then(|value| value.as_object_mut()) {
-            classes.remove("net_colors");
-        }
-        classes.map(|value| value.to_string()).hash(&mut hasher);
-        design.drc_rules.hash(&mut hasher);
-        let names_matter = design.drc_rules.is_some();
-        let mut state = RuleState::default();
-        if let Some((_, board)) = &design.board {
-            format!("{:?}", BoardDesignSettings::load(project, board)).hash(&mut hasher);
-            let setup = &board.design;
-            (setup.allow_soldermask_bridges_in_fps, setup.tent_vias_front, setup.tent_vias_back, format!("{:?}", board.enabled_layers)).hash(&mut hasher);
-            (setup.has_stackup, format!("{:?}", setup.stackup)).hash(&mut hasher);
-            if names_matter {
-                board.layers.iter().for_each(|layer| layer.user_name.hash(&mut hasher));
+            if let Some(value) = project.and_then(|file| file.get(section)) {
+                flatten(&mut state.shared, &format!("project.{section}"), value);
             }
-            state.read(board, names_matter);
         }
-        state.shared = hasher.finish();
+        if let Some(mut classes) = project.and_then(|file| file.get("net_settings")).cloned() {
+            if let Some(classes) = classes.as_object_mut() {
+                classes.remove("net_colors");
+            }
+            flatten(&mut state.shared, "project.net_settings", &classes);
+        }
+        if let Some(rules) = &design.drc_rules {
+            state.shared.insert("drc_rules".to_owned(), json!(rules));
+        }
+        if let Some((_, board)) = &design.board {
+            fields(&mut state.shared, "board_settings", &pretty(&BoardDesignSettings::load(project, board)));
+            let setup = &board.design;
+            state.shared.insert("board_setup.allow_soldermask_bridges_in_fps".to_owned(), json!(setup.allow_soldermask_bridges_in_fps));
+            state.shared.insert("board_setup.tent_vias_front".to_owned(), json!(setup.tent_vias_front));
+            state.shared.insert("board_setup.tent_vias_back".to_owned(), json!(setup.tent_vias_back));
+            state.shared.insert("board_setup.enabled_layers".to_owned(), json!(board.enabled_layers.ui_order().into_iter().map(|layer| layer.name()).collect::<Vec<_>>()));
+            let implicit = (!setup.has_stackup && setup.stackup == Default::default())
+                .then(|| crate::pcb::board_stackup::build_default_stackup_list(board));
+            state.shared.insert("board_setup.has_stackup".to_owned(), json!(setup.has_stackup));
+            super::setup::stackup_facts(implicit.as_ref().unwrap_or(&setup.stackup), &mut state.shared);
+            state.layer_names = board.layers.iter().map(|layer| layer.user_name.clone()).collect();
+            state.read(board);
+        }
         state
     }
 
-    fn read(&mut self, board: &Board, names_matter: bool) {
+    fn read(&mut self, board: &Board) {
         for footprint in &board.footprints {
             let rules = part_rules(footprint);
             let part = self.parts.entry(footprint.uuid).or_insert_with(|| Part { fpid: footprint.fpid.format(), reference: footprint.reference().to_owned(), rules: PartRules::default() });
@@ -84,36 +167,124 @@ impl RuleState {
         }
         for zone in board.zones.iter() {
             if zone.is_rule_area {
-                self.areas.insert(format!("{} {} {:?} {:?} {:?}", zone.uuid, zone.name, zone.layers, forbidden(zone), zone.outline));
+                self.areas.entry(zone.uuid.to_string()).or_default().insert(format!("{} {:?} {:?} {:?}", zone.name, zone.layers, forbidden(zone), zone.outline));
             } else if zone.teardrop_type == TeardropType::None {
-                let name = if names_matter { zone.name.as_str() } else { "" };
-                self.pours.insert(zone.uuid, format!("{} {name}", zone.clearance));
+                self.pours.insert(zone.uuid, Pour { clearance: zone.clearance, name: zone.name.clone() });
             }
         }
     }
 
-    pub(crate) fn changed_from(&self, before: &RuleState, libraries: &LibraryManager) -> Vec<String> {
+    pub(crate) fn changed_from(&self, before: &RuleState, libraries: &LibraryManager) -> (Vec<String>, Option<Vec<Value>>) {
         let mut changed = Vec::new();
-        if self.shared != before.shared {
+        let mut diff = Diff::default();
+        let names_matter = self.names_matter || before.names_matter;
+        let renamed = names_matter && self.layer_names != before.layer_names;
+        if self.shared != before.shared || renamed {
             changed.push("the design rules or board settings".to_owned());
+            for path in self.shared.keys().chain(before.shared.keys()) {
+                let (old, new) = (before.shared.get(path), self.shared.get(path));
+                if old != new {
+                    diff.push(path.clone(), old.cloned(), new.cloned());
+                }
+            }
+            if renamed {
+                diff.push("board.layer_names".to_owned(), Some(json!(before.layer_names)), Some(json!(self.layer_names)));
+            }
         }
         if self.areas != before.areas {
             changed.push("a rule area of the board".to_owned());
-        }
-        for (uuid, part) in &self.parts {
-            match before.parts.get(uuid).filter(|old| old.fpid == part.fpid) {
-                Some(old) if !old.rules.same(&part.rules) => changed.push(format!("the check settings of {}", part.reference)),
-                Some(_) => {}
-                None if part.rules.is_plain() => {}
-                None if libraries.footprint(&part.fpid).is_ok_and(|original| part_rules(&original).same(&part.rules)) => {}
-                None => changed.push(format!("{} carries check settings that its library footprint does not", part.reference)),
+            for uuid in self.areas.keys().chain(before.areas.keys()) {
+                let (old, new) = (before.areas.get(uuid), self.areas.get(uuid));
+                if old != new {
+                    diff.push(format!("rule_area.{uuid}"), old.map(|old| json!(old)), new.map(|new| json!(new)));
+                }
             }
         }
-        if self.pours.iter().any(|(uuid, settings)| before.pours.get(uuid).is_some_and(|old| old != settings)) {
+        for (uuid, part) in &self.parts {
+            let old = before.parts.get(uuid);
+            match old.filter(|old| old.fpid == part.fpid) {
+                Some(old) if old.rules.same(&part.rules) => continue,
+                Some(_) => changed.push(format!("the check settings of {}", part.reference)),
+                None if part.rules.is_plain() => continue,
+                None if libraries.footprint(&part.fpid).is_ok_and(|original| part_rules(&original).same(&part.rules)) => continue,
+                None => changed.push(format!("{} carries check settings that its library footprint does not", part.reference)),
+            }
+            diff.push(format!("footprint.{uuid}.check_settings"), old.map(Part::described), Some(part.described()));
+        }
+        let mut poured = false;
+        for (uuid, pour) in &self.pours {
+            let Some(old) = before.pours.get(uuid) else { continue };
+            if old.clearance != pour.clearance || names_matter && old.name != pour.name {
+                poured = true;
+                diff.push(format!("copper_pour.{uuid}"), Some(old.described()), Some(pour.described()));
+            }
+        }
+        if poured {
             changed.push("the clearance or name of a copper pour".to_owned());
         }
-        changed
+        let described = (!changed.is_empty()).then(|| diff.described());
+        (changed, described)
     }
+}
+
+impl Part {
+    fn described(&self) -> Value {
+        json!({ "reference": self.reference, "footprint": self.fpid, "settings": self.rules.text, "reach_nm": self.rules.reach })
+    }
+}
+
+impl Pour {
+    fn described(&self) -> Value {
+        json!({ "clearance_nm": self.clearance, "name": self.name })
+    }
+}
+
+fn flatten(facts: &mut Facts, path: &str, value: &Value) {
+    match value.as_object() {
+        Some(map) if !map.is_empty() => {
+            for (key, value) in map {
+                flatten(facts, &format!("{path}.{}", key.replace('\\', "\\\\").replace('.', "\\.")), value);
+            }
+        }
+        _ => {
+            facts.insert(path.to_owned(), value.clone());
+        }
+    }
+}
+
+fn pretty(value: &impl std::fmt::Debug) -> String {
+    format!("{value:#?}")
+}
+
+fn fields(facts: &mut Facts, path: &str, debug: &str) {
+    let lines: Vec<&str> = debug.lines().collect();
+    debug_fields(facts, path, &lines);
+}
+
+fn debug_fields(facts: &mut Facts, path: &str, lines: &[&str]) {
+    let indent = |line: &str| line.len() - line.trim_start().len();
+    if let [first, inner @ .., _] = lines
+        && first.ends_with('{')
+        && let Some(depth) = inner.first().map(|line| indent(line))
+    {
+        let starts: Vec<usize> = (0..inner.len()).filter(|&at| indent(inner[at]) == depth && !inner[at].trim_start().starts_with(['}', ']', ')'])).collect();
+        let named: Option<Vec<(&str, &str)>> = starts
+            .iter()
+            .map(|&at| inner[at].trim_start().split_once(": ").filter(|(name, _)| name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')))
+            .collect();
+        if let Some(named) = named {
+            for (n, (name, head)) in named.into_iter().enumerate() {
+                let end = starts.get(n + 1).copied().unwrap_or(inner.len());
+                let mut child = vec![head];
+                child.extend_from_slice(&inner[starts[n] + 1..end]);
+                debug_fields(facts, &format!("{path}.{name}"), &child);
+            }
+            return;
+        }
+    }
+    let joined = lines.iter().map(|line| line.trim()).collect::<Vec<_>>().join(" ");
+    let text = joined.strip_suffix(',').unwrap_or(&joined);
+    facts.insert(path.to_owned(), serde_json::from_str(text).unwrap_or_else(|_| json!(text)));
 }
 
 fn forbidden(zone: &Zone) -> [bool; 5] {
@@ -156,4 +327,37 @@ fn part_rules(footprint: &Footprint) -> PartRules {
         reach.extend(corners);
     }
     PartRules { text: text.join("; "), reach }
+}
+
+#[test]
+fn a_class_approval_shows_only_changed_fields_without_losing_order_or_unknown_settings() {
+    let receipt = |before: Value, after: Value| {
+        let mut diff = Diff::default();
+        diff.push("project.net_settings.classes".into(), Some(before), Some(after));
+        diff.described()
+    };
+    let kept = json!({"name":"Power","width":1});
+    let first = json!({"name":"A.B","width":0.2,"other":{"key":1}});
+    let last = json!({"name":"A.B","width":0.3,"other":{"key":2}});
+    let got = receipt(json!([first, kept]), json!([kept, last]));
+    assert_eq!(got, [
+        json!({"path":"net_classes.order","before":["A.B","Power"],"after":["Power","A.B"]}),
+        json!({"path":r#"net_classes["A.B"]["other"]"#,"before":{"key":1},"after":{"key":2}}),
+        json!({"path":r#"net_classes["A.B"]["width"]"#,"before":0.2,"after":0.3}),
+    ]);
+    assert_eq!(receipt(json!([first, first]), json!([last, first])),
+        [json!({"path":"project.net_settings.classes","before":[first,first],"after":[last,first]})]);
+}
+
+#[test]
+fn a_setting_absent_on_one_side_and_null_on_the_other_keeps_the_rule_diff_approvable() {
+    let mut diff = Diff::default();
+    diff.push("added".into(), None, Some(Value::Null));
+    diff.push("removed".into(), Some(Value::Null), None);
+    diff.push("width".into(), None, Some(json!(1)));
+    assert_eq!(diff.described(), [
+        json!({"path":"added","before":"(absent)","after":null}),
+        json!({"path":"removed","before":null,"after":"(absent)"}),
+        json!({"path":"width","before":null,"after":1}),
+    ]);
 }

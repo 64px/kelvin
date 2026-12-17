@@ -103,6 +103,7 @@ pub struct PinTable {
     pub pin_step: i64,
     pub active: (usize, usize),
     pub cell: Option<(usize, usize)>,
+    pub invalid: Option<(usize, usize)>,
     pub edit: TextEdit,
     pub status: Option<(String, bool)>,
     pub display: Units,
@@ -261,6 +262,7 @@ impl State {
             pin_step,
             active: (0, 0),
             cell: None,
+            invalid: None,
             edit: TextEdit::new(""),
             status: None,
             display: self.doc.cursor.units,
@@ -331,6 +333,7 @@ impl State {
         let row = (t.active.0 as isize + rows).clamp(0, count as isize - 1) as usize;
         t.active = (row, column);
         tx.scroll_into_view(row_key(t, row));
+        tx.scroll_into_view(cell_key(row, column));
         tx.focus_when_shown(cell_key(row, column), true);
     }
 
@@ -372,7 +375,9 @@ impl State {
                 edit.focused = true;
                 t.edit = edit;
                 t.cell = Some((row, column));
+                t.invalid = None;
                 t.status = None;
+                tx.scroll_into_view(cell_key(row, column));
                 tx.focus_when_shown(view::EDIT, true);
             }
         }
@@ -381,6 +386,7 @@ impl State {
     pub fn pin_table_commit(&mut self, rows: isize, columns: isize, tx: &mut Tx) {
         let t = table(self);
         let Some((row, column)) = t.cell.take() else { return };
+        t.invalid = None;
         let value = t.edit.text.trim().to_owned();
         if row < t.layout.len() && value != rows::MIXED {
             let raw = match COLUMNS[column].kind {
@@ -394,7 +400,11 @@ impl State {
                 _ => Some(value),
             };
             let Some(raw) = raw else {
-                table(self).cell = Some((row, column));
+                let t = table(self);
+                t.cell = Some((row, column));
+                t.active = (row, column);
+                t.invalid = Some((row, column));
+                tx.scroll_into_view(cell_key(row, column));
                 tx.focus_when_shown(view::EDIT, true);
                 return;
             };
@@ -408,9 +418,7 @@ impl State {
 
     pub fn pin_table_cancel(&mut self, tx: &mut Tx) {
         let t = table(self);
-        if let Some((row, column)) = t.cell.take() {
-            tx.focus_when_shown(cell_key(row, column), true);
-        }
+        crate::dialogs::cancel_cell(tx, &mut t.cell, &mut t.invalid, &mut t.status, crate::pin_table::cell_key);
     }
 
     fn pin_table_set(&mut self, row: usize, column: usize, value: &str) {

@@ -309,3 +309,45 @@ fn two_findings_whose_16_bit_ids_collide_get_distinct_ids_so_render_by_id_draws_
     super::unique_ids(ids.iter_mut());
     assert_eq!(ids, ["F-1a2b", "F-0001", "F-1a2b-2", "F-1a2b-3"]);
 }
+
+fn smd(number: &str, x: f64, net: &str, kind: &str, id: u32) -> String {
+    format!("(pad \"{number}\" smd rect (at {x} 0) (size 0.8 0.8) (layers \"F.Cu\" \"F.Mask\") (net \"{net}\") (pintype \"{kind}\") (uuid \"eeeeeeee-0000-4000-8000-{id:012}\"))")
+}
+
+fn placed(footprint: &str, reference: &str, x: f64, id: u32, pads: &[String]) -> String {
+    format!("(footprint \"{footprint}\" (layer \"F.Cu\") (uuid \"eeeeeeee-0000-4000-8000-{id:012}\") (at {x} 10) (property \"Reference\" \"{reference}\" (at 0 -3 0) (layer \"F.SilkS\") (uuid \"eeeeeeee-0000-4000-8000-{:012}\") (effects (font (size 1 1) (thickness 0.15)))) {})", id + 10, pads.join(" "))
+}
+
+fn labelled_board(name: &str, capacitor_x: f64, extra: &str) -> super::Review {
+    let chip = placed("Package_SO:SOIC-8", "U1", 10.0, 100, &[smd("1", 0.0, "VCC", "power_in", 101), smd("2", -2.0, "GND", "power_in", 102), smd("3", -4.0, "IO", "bidirectional", 103)]);
+    let source = placed("Package_TO_SOT_SMD:SOT-23", "U2", 60.0, 200, &[smd("1", 0.0, "VCC", "power_out", 201), smd("2", 2.0, "GND", "power_in", 202)]);
+    let capacitor = placed("Capacitor_SMD:C_0603", "C1", capacitor_x, 300, &[smd("1", -0.5, "VCC", "passive", 301), smd("2", 0.5, "GND", "passive", 302)]);
+    let dir = crate::test_ref::scratch(&format!("review-labelled-{name}"));
+    let file = dir.join("b.kicad_pcb");
+    std::fs::write(&file, crate::pcb::write_board(&crate::pcb::board::Board::default())).unwrap();
+    let mut engine = crate::core::Engine::open(&file).unwrap();
+    let text = [chip, source, capacitor, extra.to_string()].join("\n");
+    engine.apply_batch(&[crate::core::Call { command: "item.add".to_string(), args: serde_json::json!({ "document": "b.kicad_pcb", "text": text }) }]).unwrap();
+    let review = engine.ax().review(&super::ReviewArgs::default()).unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    review
+}
+
+#[test]
+fn a_hand_labelled_fault_and_a_heuristic_are_grouped_by_cause_and_basis() {
+    let thin = "(segment (start 40 20) (end 45 20) (width 0.1) (layer \"F.Cu\") (net \"VCC\") (uuid \"eeeeeeee-0000-4000-8000-000000000400\"))";
+    let review = labelled_board("fault", 33.5, thin);
+    let causes: Vec<_> = review.causes.iter().map(|row| (row.cause, row.basis, row.findings.clone())).collect();
+    assert_eq!(causes, [("power.thin_track", super::Basis::Inference, vec![1]), ("decoupling.far", super::Basis::Observation, vec![2])]);
+    assert_eq!(review.all[1].evidence.map(|evidence| evidence.measured), Some(23.0));
+}
+
+#[test]
+fn a_hand_labelled_clean_board_has_no_cause_and_still_says_what_was_not_checked() {
+    let review = labelled_board("clean", 13.5, "");
+    assert!(review.all.is_empty(), "{:?}", review.all);
+    assert!(review.causes.is_empty());
+    let state = |area: &str| review.rubric.iter().find(|row| row.area == area).map(|row| (row.state, row.looked_at));
+    assert_eq!(state("decoupling"), Some(("checked", Some(1))));
+    assert_eq!(state("creepage"), Some(("not checked", None)));
+}

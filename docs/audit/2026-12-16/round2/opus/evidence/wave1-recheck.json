@@ -1,0 +1,200 @@
+{
+ "binary_sha256": "f05cb5ad1419f66ffa9574c2a0a5af603943d19025ef984c2b43f87792add07a",
+ "checks": {
+  "rule_approval": {
+   "reproduces": false,
+   "calls": 6,
+   "evidence": {
+    "build_offers_rule_id": true,
+    "held": [
+     "rule_id: rules-d4803b0e-6374-4585-9070-2b977cff915a",
+     "next: \"Pass rule_diff_unchanged.read to do to review the full list. If every change is intended, save with expected_rules set to the current rule_id or the exact array. Do not repeat the edit.\"",
+     "no: rules_changed"
+    ],
+    "rule_id_with_code": "blocked: true\nnext[1]{call,why}:\n  \"render {violation: 4}\",look at the first new violation\npersisted: false\nreplayed: fa",
+    "blanket_accept_with_code": [
+     "persisted: true",
+     "accepted[1]: rules"
+    ]
+   }
+  },
+  "stale_fill": {
+   "reproduces": false,
+   "calls": 2,
+   "evidence": {
+    "errors_before_refill": 1,
+    "errors_after_refill": 1,
+    "zone_spots": 0
+   }
+  },
+  "label_identity": {
+   "reproduces": false,
+   "calls": 3,
+   "evidence": {
+    "silk_overlaps_before": "result: 3",
+    "far_label": [
+     "accepted[1]: 0"
+    ]
+   }
+  },
+  "build_silk": {
+   "reproduces": true,
+   "calls": 3,
+   "evidence": {
+    "after_guide_tidy": [
+     "result[1]: \"silk_overlap:3\"",
+     "project: $RUN/wave1/out/build_silk/work/lamp.kicad_pro",
+     "rule: silk_overlap"
+    ],
+    "after_full_tidy": "applied: true\nchanged[1]: \"footprint field Reference: position (7)\"\nchanges:\n  modified:\n    footprint: 7\nnext[3]{call,why}:\n  \"render {violation: 1}\",look at the first new violation\n  \"do {code: \\\"re"
+   }
+  },
+  "deliver_folder": {
+   "reproduces": false,
+   "calls": 4,
+   "evidence": {
+    "published": "fab/kicad-7500fb7f34cb",
+    "script_check": [
+     "folder: fab/kicad-7500fb7f34cb",
+     "folder_check: passed",
+     "ok: true"
+    ],
+    "shell_check": [
+     "fab check PASS, not fully verified: fab/kicad-7500fb7f34cb (folder passed, zip unchecked, board preflight unchecked, export DRC unknown)",
+     "bom.csv 7 data rows"
+    ]
+   }
+  },
+  "default_wait": {
+   "reproduces": false,
+   "calls": 1,
+   "evidence": {
+    "stripped": "{\"removed\": {\"segment\": 370, \"arc\": 0, \"via\": 6}, \"track_mm\": 1745.7}",
+    "first_reply": [
+     "next[2]{call,why}:"
+    ],
+    "after_poll": [
+     "kind: plane_split",
+     "kind: plane_split",
+     "narrowed[3]{because,mm,net}:",
+     "plane_splits: 2",
+     "\"render {violation: 2}\",look at the first new violation",
+     "stopped: time_limit"
+    ]
+   }
+  },
+  "code_and_plan": {
+   "reproduces": false,
+   "calls": 2,
+   "evidence": {
+    "combined": "applied: true\nblocked: false\nchanged[1]: \"revision: \\\"\\\" -> \\\"D\\\"\"\nchanges:\n  modified:\n    settings: 1\nexports:\n  undo: does not remove the",
+    "export_reply_bytes": 202,
+    "absolute_path_mentions": 0
+   }
+  },
+  "level_split": {
+   "reproduces": true,
+   "calls": 3,
+   "evidence": {
+    "mcp": "{\"error\":\"needs level all\",\"target\":\"kelvin.sim.run, script.js:1:19\",\"cause\":\"this session runs at level project\\n  at line: return kelvin.sim.run({command:'.ac",
+    "shell_exit": 0,
+    "shell_rows": 82,
+    "shell_brief_exit": 0,
+    "shell_brief": "Small-Signal Analysis: 81 points from 10 to 100000 Hz\nV(/lowpass): peak 0.999944 V at 10 Hz, half power rising none, fal"
+   }
+  },
+  "lookup_gaps": {
+   "reproduces": false,
+   "calls": 3,
+   "evidence": {
+    "resolve": [
+     "- candidates[5]: \"Button_Switch_THT:SW_PUSH-12mm\",\"Button_Switch_THT:SW_PUSH-12mm_Wuerth-430476085716\",\"Button_Switch_THT:SW_PUSH_1P1T_6x3.5mm_H4.3_APEM_MJTP1243\",\"Button_Switch_THT:SW_PUSH_1P1T_6x3.5mm_H5.0_APEM_MJTP1250\",\"Button_Switch_SMD:SW_Push_1P1T_NO_CK_KMR2\"",
+     "status: needs_footprint"
+    ],
+    "created": "files[4]{bytes,path}:\n  4381,$RUN/...",
+    "picture_with_create": [
+     [
+      856,
+      376
+     ]
+    ],
+    "guessed_render": "error: bad_argument\ntarget: of\ncause: \"no footprint \\\"kelvin-parts:OPA_SO8\\\": library \\\"kelvin-parts\\\" has no item \\\"OPA_SO8\\\"\"\nhint: kelvin.lib.find lists the footprints"
+   }
+  },
+  "hint_direction": {
+   "reproduces": false,
+   "calls": 2,
+   "evidence": {
+    "hold": "rules_changed",
+    "hints": []
+   }
+  },
+  "title_block": {
+   "reproduces": false,
+   "calls": 2,
+   "evidence": {
+    "edit_reply": [
+     "changed[2]: \"title: \\\"SERIAL PIC PROGRAMMER\\\" -> \\\"\\\"\",\"revision: \\\"\\\" -> \\\"E\\\"\"",
+     "settings: 1"
+    ],
+    "title_block_after": "result:\n  title_block:\n    revision: E"
+   }
+  },
+  "git_first_commit": {
+   "reproduces": false,
+   "calls": 3,
+   "evidence": {
+    "first": [
+     "error: \"Nothing to commit: no staged change. Pass paths with the repository-relative files to stage. Without paths, vcs.commit commits only the index. Review vcs.status first.\""
+    ],
+    "status_claims_writes": [],
+    "named_commit": [
+     "steps[1]{command,error,n,ok}:"
+    ]
+   }
+  },
+  "undo_after_noop": {
+   "reproduces": false,
+   "calls": 3,
+   "evidence": {
+    "retry_reply": "autoroute:\n  board_copper:\n    tracks[2]:\n      - layer: B.Cu\n        length_mm: 13.15\n        width_range_mm[2]: 0.2,0.300387\n      - layer: F.Cu\n        length_mm: 129.415751\n        width_range_mm[2]: 0.2,0.300387\n    vias: 4\n  board_opens: 0\n  failed: []\n  failed_cursor: null\n  failed_total: 0\n ",
+    "undo": [
+     "description: Undo Agent script",
+     "removed,04476406-77b8-5a46-921d-69cee55d5494,segment",
+     "removed,086c42aa-6a03-51e4-90f8-ea832363f646,segment",
+     "removed,0bad1d3a-47e2-576f-8ed0-0f3dd4accf09,segment",
+     "removed,159dedbd-a899-52d8-9573-83947be8f89b,segment",
+     "removed,197fac49-ffa0-5e61-a743-b537594c2ee7,segment",
+     "removed: 113"
+    ]
+   }
+  },
+  "rails_build": {
+   "reproduces": false,
+   "calls": 1,
+   "evidence": {
+    "power_symbols": "16",
+    "erc_errors": "0",
+    "result": [
+     "labels: 5",
+     "rails[3]: +5V,+3V3,GND",
+     "unresolved: []",
+     "project: $RUN/wave1/out/rails_build/work/lamp.kicad_pro"
+    ]
+   }
+  },
+  "review_one_call": {
+   "reproduces": false,
+   "calls": 1,
+   "evidence": {
+    "found": {
+     "narrow_track": true,
+     "missing_decap": true,
+     "close_track": true,
+     "small_drill": true
+    },
+    "reply_bytes": 3689
+   }
+  }
+ }
+}

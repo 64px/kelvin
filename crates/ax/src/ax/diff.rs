@@ -1,12 +1,12 @@
 use std::path::{Path, PathBuf};
 
-use kelvin_engine::ax::{AxError, Compared, DEFAULT_LIMIT, DiffPicture, DiffReport, DocumentDiff, Fault, diff_fault, diff_targets};
+use kelvin_engine::ax::{AxError, Compared, DEFAULT_LIMIT, DiffPicture, DiffReport, DocumentDiff, diff_fault, diff_targets};
 use kelvin_engine::vcs::diff::{DocKind, named_design};
 use kelvin_render::diff::StripOptions;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::shell::find_project;
+use super::shell::{find_project, save_picture};
 use super::{Out, parse};
 use crate::diff::compare;
 
@@ -72,6 +72,7 @@ pub(super) fn diff(args: Value, project: Option<&str>, cwd: &Path, out: Out) -> 
     }
     let targets = diff_targets(&sources, view, cwd)?;
     let strips = targets.iter().filter(|target| matches!(target, Compared::Both(_))).count();
+    let keep = args.out.is_none();
     let base = args.out.unwrap_or_else(|| PathBuf::from(DEFAULT_STRIP));
     let mut report = DiffReport { compared: String::new(), documents: Vec::new(), limit, pictures: Vec::new(), picture_error: None };
     for target in targets {
@@ -82,8 +83,7 @@ pub(super) fn diff(args: Value, project: Option<&str>, cwd: &Path, out: Out) -> 
                 report.compared = format!("{} \u{2192} {}", pair.before.label(), pair.after.label());
                 match picture {
                     Some(Ok(png)) => {
-                        let path = strip_path(&base, pair.kind, strips);
-                        std::fs::write(cwd.join(&path), png).map_err(|error| AxError::new(Fault::Refused, Some(&path.to_string_lossy()), error.to_string(), "pass --out with a path that can be written"))?;
+                        let path = save_picture(cwd, strip_path(&base, pair.kind, strips), keep, &png)?;
                         report.pictures.push(DiffPicture { view: pair.kind.noun(), png: path.display().to_string() });
                     }
                     Some(Err(failure)) => report.picture_error = Some(format!("no GPU device for rendering: {failure}")),

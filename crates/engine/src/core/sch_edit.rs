@@ -44,8 +44,8 @@ pub(super) const ITEM_ROTATE: CommandDef = CommandDef {
     args: &[
         ArgDef::new("ids", ArgKind::Ids, "The items or sheet pins to rotate, all on one sheet.").required(),
         ArgDef::new("clockwise", ArgKind::Bool, "Turn clockwise; false turns counterclockwise.").default("false"),
-        ArgDef::new("autoplace_fields", ArgKind::Bool, "Place the fields of the turned symbols again: the editing option Automatically place symbol fields.").default("true"),
-        ArgDef::new("center", ArgKind::Point, "The reference point of a move in progress, [x, y] in nanometres: symbols, junctions, shapes and several items turn about it, as KiCad's rotate does during a move."),
+        ArgDef::new("autoplace_fields", ArgKind::Bool, "Re-place fields of turned symbols that have autoplaced fields; false leaves them where the turn put them.").default("true"),
+        ArgDef::new("center", ArgKind::Point, "Point [x, y] in nanometres, a multiple of 100, to turn about: used by symbols, junctions, no-connects, bus entries, shapes, rule areas, text boxes, images and multi-item selections. A single text, label, line, sheet, sheet pin, table or group ignores it. Omitted: a single connectable item turns about its anchor, anything else about the half-grid point nearest the centre."),
     ],
     kicad_actions: &["eeschema.InteractiveEdit.rotateCCW", "eeschema.InteractiveEdit.rotateCW"],
     run: item_rotate,
@@ -78,8 +78,8 @@ pub(super) const ITEM_AUTOPLACE_FIELDS: CommandDef = CommandDef {
     description: "Places the fields of symbols, sheets, and labels again, as KiCad's Autoplace Fields command (key O)                   does. A symbol's fields go to the side of its body that collides with no item of the sheet and stays                   inside the drawing sheet's border, else to the side with the fewest pins, and fit between horizontal                   wires; a sheet's name goes above it and its file name below; a label's fields go along it. A sheet                   pin stands for its sheet. Other items are ignored. The fields stay autoplaced after later edits.",
     args: &[
         ArgDef::new("ids", ArgKind::Ids, "The symbols, sheets, labels, and sheet pins, all on one sheet.").required(),
-        ArgDef::new("allow_rejustify", ArgKind::Bool, "Let the placement change the justification of a symbol's fields: the editing option Allow field autoplace to change justification.").default("true"),
-        ArgDef::new("align_to_grid", ArgKind::Bool, "Put the fields of a symbol on the 50 mil grid: the editing option Always align autoplaced fields to the 50 mil grid.").default("true"),
+        ArgDef::new("allow_rejustify", ArgKind::Bool, "Allow placement to change symbol field justification; affects symbols only.").default("true"),
+        ArgDef::new("align_to_grid", ArgKind::Bool, "Snap autoplaced symbol fields to the 50 mil (1270000 nm) grid; affects symbols only.").default("true"),
     ],
     kicad_actions: &["eeschema.InteractiveEdit.autoplaceFields"],
     run: item_autoplace_fields,

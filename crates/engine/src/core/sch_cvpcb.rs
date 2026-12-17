@@ -65,7 +65,7 @@ pub(super) const SYMBOL_AUTO_ASSIGN_FOOTPRINTS: CommandDef = CommandDef {
     args: &[ArgDef::new(
         "equivalence_files",
         ArgKind::Json,
-        "A list of .equ file names to use in place of the project's list.",
+        "Array of .equ file names, e.g. [\"my_parts.equ\"], used instead of the project's list (footprint.set_equivalence_files sets it). Omitted or null: the project's list; [] means no equivalences.",
     ).file(FileArg::Reads)],
     kicad_actions: &["cvpcb.Association.AutoAssociate"],
     run: symbol_auto_assign_footprints,
@@ -80,7 +80,7 @@ pub(super) const SYMBOL_IMPORT_FOOTPRINT_ASSIGNMENTS: CommandDef = CommandDef {
                   argument keeps, shows, or hides the footprint fields.",
     args: &[
         ArgDef::new("file", ArgKind::Text, "The .cmp file; a relative name is relative to the project folder.").file(FileArg::Path).required(),
-        ArgDef::new("visibility", ArgKind::Text, "What to do with the visibility of the footprint fields.")
+        ArgDef::new("visibility", ArgKind::Text, "keep leaves visibility unchanged; show and hide set it on each footprint field that the file writes.")
             .values(&["keep", "show", "hide"])
             .default("\"keep\""),
     ],
@@ -154,12 +154,12 @@ pub(super) const FOOTPRINT_CANDIDATES: QueryDef = QueryDef {
                   filters of the symbol, by pin count, by library, and by a search text. Lists in the order of the \
                   tool: library nickname, then name. The status text is the one of the tool's status bar.",
     args: &[
-        ArgDef::new("reference", ArgKind::Text, "The component whose filters and pin count apply."),
+        ArgDef::new("reference", ArgKind::Text, "Component reference such as \"R1\" whose footprint filters and pin count apply. Omitted: by_footprint_filters and by_pin_count filter nothing."),
         ArgDef::new("by_footprint_filters", ArgKind::Bool, "Keep the footprints that the symbol's filters allow.").default("false"),
         ArgDef::new("by_pin_count", ArgKind::Bool, "Keep the footprints with the symbol's pin count.").default("false"),
         ArgDef::new("by_library", ArgKind::Bool, "Keep the footprints of the library argument.").default("false"),
-        ArgDef::new("library", ArgKind::Text, "The library nickname for the library filter."),
-        ArgDef::new("text", ArgKind::Text, "The search text; every word must match."),
+        ArgDef::new("library", ArgKind::Text, "Library nickname that by_library keeps, e.g. \"Resistor_SMD\". Omitted or empty: no library filter."),
+        ArgDef::new("text", ArgKind::Text, "Search text; every word, split at white space, must match. Omitted: no text filter."),
         ArgDef::new("offset", ArgKind::Integer, "The number of footprints to skip.").default("0"),
         ArgDef::new("limit", ArgKind::Integer, "The largest number of footprints to return.").default("200"),
     ],
@@ -173,7 +173,7 @@ pub(super) const FOOTPRINT_AUTO_ASSOCIATE: QueryDef = QueryDef {
     title: "Automatic footprint association",
     description: "What symbol.auto_assign_footprints would assign: the footprint for each component without one, the \
                   number of equivalences found, and the messages of the tool.",
-    args: &[ArgDef::new("equivalence_files", ArgKind::Json, "A list of .equ file names to use in place of the project's list.").file(FileArg::Reads)],
+    args: &[ArgDef::new("equivalence_files", ArgKind::Json, "Array of .equ file names, e.g. [\"my_parts.equ\"], used instead of the project's list (footprint.set_equivalence_files sets it). Omitted or null: the project's list; [] means no equivalences.").file(FileArg::Reads)],
     run: footprint_auto_associate,
 };
 
@@ -342,7 +342,7 @@ pub fn filter_status(options: FilterOptions, component: Option<&Component>, libr
 
 fn footprint_candidates(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
     let design = engine.design();
-    let assignments = assignments_of(design, engine.project.as_ref())?;
+    let mut assignments = Assignments::new(component_list(design, engine.project.as_ref())?, FootprintList::default());
     let component = match args.opt_text("reference") {
         Some(reference) => Some(
             assignments
@@ -360,6 +360,16 @@ fn footprint_candidates(engine: &Engine, args: &Args) -> Result<Value, CommandEr
         by_library: args.bool("by_library"),
     };
     let (library, text) = (args.opt_text("library").unwrap_or_default(), args.opt_text("text").unwrap_or_default());
+    let manager = &design.library_manager;
+    assignments.footprints = if options.by_library && !library.is_empty() {
+        let selected: Vec<_> = manager.rows(LibraryKind::Footprint).iter()
+            .filter(|row| !row.disabled && row.nickname == library)
+            .map(|row| manager.footprint_library(&row.nickname).map_err(|error| error.to_string()))
+            .collect();
+        FootprintList::read(&selected)
+    } else {
+        footprint_list(manager)
+    };
     let found = assignments.candidates(component, library, text, options);
     let (offset, limit) = (args.int("offset").max(0) as usize, args.int("limit").max(0) as usize);
     let rows: Vec<Value> = found.iter().skip(offset).take(limit).map(|info| footprint_row(info)).collect();

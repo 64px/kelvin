@@ -8,11 +8,11 @@ mod wheel;
 use kelvin_engine::geom::V2;
 use kelvin_render::{Camera, Renderer, Scene, Stager, fit_margin_px};
 use rune::compose::DeviceKey;
-use rune::{Curve, Drag, El, MagnifyEvent, Phase, PointerButton, Tx, WheelEvent};
+use rune::{Curve, Drag, El, GesturePhase, MagnifyEvent, Phase, PointerButton, Tx, WheelEvent};
 
 pub use auto_pan::auto_pan_vector;
 pub use compositor::{CanvasCompositor, slot_rect};
-pub use wheel::{DragAction, Gesture, Scroll, ZoomController, modifier_held};
+pub use wheel::{DragAction, Gesture, NEUTRAL_ZOOM_SPEED, STEP_POINTS, Scroll, ZoomController, modifier_held, steady_factor};
 
 pub const CANVAS_MARK: u32 = 0x6B76;
 const MIN_POINTS_PER_NM: f64 = 1e-7;
@@ -91,6 +91,7 @@ pub struct Canvas {
     flight: Option<Flight>,
     fit: Option<(V2, V2, Insets)>,
     wheel: Option<(f64, bool)>,
+    scrolling: Option<bool>,
     zoom_drag: Option<f64>,
     auto_pan: [f64; 2],
     auto_panned_at: Option<f64>,
@@ -129,6 +130,7 @@ impl Canvas {
             flight: None,
             fit: None,
             wheel: None,
+            scrolling: None,
             zoom_drag: None,
             auto_pan: [0.0; 2],
             auto_panned_at: None,
@@ -185,6 +187,7 @@ impl Canvas {
     }
 
     pub fn jump_to(&mut self, (center, points_per_nm): ([f64; 2], f64)) {
+        self.scrolling = None;
         self.fit = None;
         self.flight = None;
         self.velocity = [0.0; 2];
@@ -208,6 +211,7 @@ impl Canvas {
     }
 
     pub fn fly_to(&mut self, (center, points_per_nm): ([f64; 2], f64), curve: Curve) {
+        self.scrolling = None;
         self.fit = None;
         if !self.smooth {
             self.jump_to((center, points_per_nm));
@@ -255,6 +259,45 @@ impl Canvas {
         let previous = self.wheel.map(|(at, positive)| (((clock - at) * 1000.0) as i64, positive));
         self.wheel = Some((clock, rotation > 0));
         self.zoom_about(point, controller.scale_for_rotation(rotation, previous));
+    }
+
+    pub fn stop_momentum(&mut self) {
+        self.scrolling = None;
+    }
+
+    pub fn scroll_by(&mut self, e: &WheelEvent, settings: &Scroll, clock: f64) {
+        let gestures = settings.gestures(e);
+        let zooms = gestures.iter().any(Gesture::zooms);
+        if e.momentum {
+            let continues = self.scrolling == Some(zooms) && !gestures.is_empty();
+            if e.phase == GesturePhase::Ended {
+                self.scrolling = None;
+            }
+            if !continues {
+                return;
+            }
+        } else if !gestures.is_empty() {
+            self.scrolling = Some(zooms);
+        }
+        let point = [f64::from(e.x), f64::from(e.y)];
+        for gesture in gestures {
+            match gesture {
+                Gesture::Zoom(rotation) => self.zoom_by_rotation(point, rotation, settings.zoom, clock),
+                Gesture::ZoomSteps(steps) if steps.is_finite() => self.zoom_about(point, steady_factor(steps)),
+                Gesture::ZoomSteps(_) => {}
+                Gesture::Pan(dx, dy) => self.pan_by(dx, dy),
+            }
+        }
+    }
+
+    pub fn pinch_by(&mut self, e: &MagnifyEvent) {
+        if e.phase == GesturePhase::Began {
+            self.stop_momentum();
+        }
+        let factor = 1.0 + f64::from(e.delta);
+        if factor.is_finite() && factor > 0.0 {
+            self.zoom_about([f64::from(e.x), f64::from(e.y)], factor);
+        }
     }
 
     pub fn pan_by(&mut self, dx: f64, dy: f64) {
@@ -392,21 +435,14 @@ pub fn slot_scrolling<S: 'static>(index: usize, access: fn(&mut S) -> &mut [Canv
         .pointer_buttons([PointerButton::Middle, PointerButton::Secondary])
         .on_wheel(move |s: &mut S, e: WheelEvent, tx: &mut Tx| {
             let settings = scroll(s);
-            let controller = settings.zoom;
-            for gesture in settings.gestures(&e) {
-                let canvas = &mut access(s)[index];
-                match gesture {
-                    Gesture::Zoom(rotation) => canvas.zoom_by_rotation([f64::from(e.x), f64::from(e.y)], rotation, controller, tx.clock()),
-                    Gesture::Pan(dx, dy) => canvas.pan_by(dx, dy),
-                }
-            }
+            access(s)[index].scroll_by(&e, &settings, tx.clock());
             if !touch(s, Touch::Zoom) {
                 tx.live_only();
             }
             true
         })
         .on_magnify(move |s: &mut S, e: MagnifyEvent, tx: &mut Tx| {
-            access(s)[index].zoom_about([f64::from(e.x), f64::from(e.y)], 1.0 + f64::from(e.delta));
+            access(s)[index].pinch_by(&e);
             if !touch(s, Touch::Zoom) {
                 tx.live_only();
             }
@@ -417,6 +453,9 @@ pub fn slot_scrolling<S: 'static>(index: usize, access: fn(&mut S) -> &mut [Canv
             if matches!(button, PointerButton::Middle | PointerButton::Secondary) {
                 let settings = scroll(s);
                 let action = if button == PointerButton::Middle { settings.middle_drag } else { settings.right_drag };
+                if d.phase == Phase::Down {
+                    access(s)[index].stop_momentum();
+                }
                 match action {
                     DragAction::Pan => access(s)[index].drag(d, tx.clock()),
                     DragAction::Zoom => access(s)[index].zoom_drag(d, settings.zoom_speed),
@@ -433,6 +472,7 @@ pub fn slot_scrolling<S: 'static>(index: usize, access: fn(&mut S) -> &mut [Canv
             } else {
                 if d.phase == Phase::Down {
                     access(s)[index].halt();
+                    access(s)[index].stop_momentum();
                 }
                 primary(s, d, tx);
             }

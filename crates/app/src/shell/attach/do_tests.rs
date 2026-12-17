@@ -126,14 +126,32 @@ fn a_save_through_do_is_the_save_tool() {
 }
 
 #[test]
+fn attached_setup_needs_the_same_review_as_a_script_and_a_refusal_keeps_the_design() {
+    let args = json!({"setup":{"title_block":{"title":"inspector's board"}},"save":true});
+    let mut refused = driven("setup-refused", false);
+    let before = board(&refused);
+    let error = do_tool::run(&mut refused, &mut kelvin_ax::do_keys::Keys::default(), through, args.clone()).unwrap_err();
+    assert!(error.contains("rejected the proposal"), "{error}");
+    assert_eq!(refused.tools, ["execute"]);
+    assert_eq!(refused.cards.len(), 1);
+    assert_eq!(board(&refused), before);
+    let mut approved = driven("setup-approved", true);
+    let reply = do_tool::run(&mut approved, &mut kelvin_ax::do_keys::Keys::default(), through, args).unwrap().text;
+    assert_eq!(approved.cards, refused.cards);
+    assert_eq!(approved.tools.last().map(String::as_str), Some("save"), "{reply}");
+    assert!(String::from_utf8(board(&approved)).unwrap().contains(r#"(title "inspector's board")"#), "{reply}");
+}
+
+#[test]
 fn an_accepted_change_through_do_has_the_card_of_execute_and_is_saved_after_the_user_said_yes() {
     let (mut legacy, mut new) = (driven("accept-legacy", true), driven("accept-do", true));
     let untouched = board(&new);
-    through(&mut legacy, "execute", json!({ "code": MOVE, "preview": false, "format": "json" })).unwrap();
-    let reply = do_tool::run(&mut new, &mut kelvin_ax::do_keys::Keys::default(), through, json!({ "code": MOVE, "save": true, "verify": "none" })).unwrap().text;
+    through(&mut legacy, "execute", json!({ "code": TITLE, "preview": false, "format": "json" })).unwrap();
+    let reply = do_tool::run(&mut new, &mut kelvin_ax::do_keys::Keys::default(), through, json!({ "code": TITLE, "save": true, "verify": "none" })).unwrap().text;
     assert_eq!(legacy.cards, new.cards);
-    assert_eq!(new.tools, ["execute", "save"], "{reply}");
+    assert_eq!(new.tools, ["execute", "summary", "check", "check", "check", "check", "save"], "{reply}");
     assert_ne!(board(&new), untouched);
+    assert!(String::from_utf8(board(&new)).unwrap().contains(r#"(title "agent")"#), "{reply}");
 }
 
 const SHORT: &str = "const rows = kelvin.find({kind: 'pad', ref: 'U2', limit: 60}).pads; const a = rows.find(r => r.pad === 'U2.14'), b = rows.find(r => r.pad === 'U2.13'); kelvin.apply({command: 'board.add_track', args: {layer: 'F.Cu', start: [mm(a.x), mm(a.y)], end: [mm(b.x), mm(b.y)]}}); return 1;";

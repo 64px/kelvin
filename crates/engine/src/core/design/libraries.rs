@@ -4,6 +4,7 @@ use std::sync::Arc;
 use crate::kiid::Kiid;
 use crate::library::{LibraryKind, SymbolLibrary};
 use crate::pcb::footprint::Footprint;
+use crate::sch::erc::mismatch::flatten;
 use crate::sch::screen::SchItem;
 use crate::sch::{LibSymbol, SymbolLib};
 
@@ -42,6 +43,30 @@ impl Design {
             return Ok(std::borrow::Cow::Borrowed(self.lib(doc)));
         }
         read_library(&self.symbol_library_file(nickname)?).map(std::borrow::Cow::Owned)
+    }
+
+    pub fn editor_symbol(&self, nickname: &str, name: &str) -> Option<Option<LibSymbol>> {
+        let lib = self.lib(self.library(nickname)?);
+        Some(lib.symbol(name).map(|symbol| {
+            let mut flat = flatten(lib, symbol);
+            flat.lib_id.lib_nickname = nickname.to_string();
+            flat
+        }))
+    }
+
+    pub fn editor_footprint(&self, nickname: &str, name: &str) -> Option<Option<&Footprint>> {
+        let mut entries = self.library_footprints.iter().filter(|entry| entry.target.in_library && entry.target.nickname == nickname && entry.target.name == name);
+        if let Some(footprint) = entries.find_map(|entry| entry.footprint.as_ref()) {
+            return Some(Some(footprint));
+        }
+        let row = self.library_manager.row(LibraryKind::Footprint, nickname).ok()?;
+        self.footprint_left_file(&row.path.join(format!("{name}.kicad_mod"))).then_some(None)
+    }
+
+    pub(crate) fn footprint_left_file(&self, file: &Path) -> bool {
+        self.library_footprints.iter().any(|entry| {
+            entry.on_disk.as_ref().is_some_and(|(on_disk, _)| on_disk == file) && (!entry.target.in_library || (entry.footprint.is_some() && entry.file() != file))
+        })
     }
 
     pub fn lib(&self, doc: DocId) -> &SymbolLib {
@@ -166,6 +191,14 @@ impl Design {
         if let Some(footprint) = entry.footprint.as_ref().filter(|_| in_library)
             && entry.on_disk.as_ref().is_none_or(|(file, saved)| *file != target || saved != footprint)
         {
+            if let Some(dir) = target.parent()
+                && dir.extension().is_some_and(|ext| ext == "pretty")
+                && !dir.try_exists()?
+                && let Some(parent) = dir.parent()
+                && parent.canonicalize()?.starts_with(self.dir.canonicalize()?)
+            {
+                std::fs::create_dir(dir)?;
+            }
             crate::atomic_file::write_text(&target, &crate::pcb::write_footprint(footprint))?;
             written.push(target.clone());
         }

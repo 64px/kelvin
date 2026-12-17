@@ -110,6 +110,10 @@ fn kicad_stock() -> String {
     crate::kicad_cli::stock().display().to_string()
 }
 
+fn guided(note: String) -> String {
+    format!("{note} Your tool guide is installed as a project skill.")
+}
+
 fn kelvin_note() -> String {
     format!("Your tools: Kelvin, a design engine that reads and writes KiCad 10 files: the kelvin MCP tools (open, do, render, search), and the kelvin shell command on PATH. Do not use KiCad's own programs (kicad-cli, pcbnew), even if you find them. {}", stock_sentence(&kelvin_stock()))
 }
@@ -166,11 +170,11 @@ fn kicad_mcp_server() -> McpServer {
 pub(crate) fn arms() -> Vec<ArmSpec> {
     let bare_what = "KiCad 10 without its GUI: the kicad-cli program and KiCad's Python with the pcbnew module (kipython script.py), both on PATH, plus reading and editing the project files directly";
     vec![
-        ArmSpec { name: "kelvin", mcp: vec![McpServer::Kelvin], path_tools: kelvin_tools(), skill: Vec::new(), instructions: Instructions::Full, note: kelvin_note(), claude_flags: flags(&["--setting-sources", "project"]), host: Host::Any },
+        ArmSpec { name: "kelvin", mcp: vec![McpServer::Kelvin], path_tools: kelvin_tools(), skill: Vec::new(), instructions: Instructions::Full, note: guided(kelvin_note()), claude_flags: flags(&["--setting-sources", "project"]), host: Host::Any },
         ArmSpec { name: "kelvin-bare", mcp: vec![McpServer::Kelvin], path_tools: kelvin_tools(), skill: Vec::new(), instructions: Instructions::None, note: kelvin_note(), claude_flags: flags(&["--setting-sources", "project"]), host: Host::Any },
         ArmSpec { name: "kelvin-cli", mcp: vec![McpServer::KelvinSkill], path_tools: kelvin_tools(), skill: Vec::new(), instructions: Instructions::None, note: kelvin_cli_note(), claude_flags: flags(&["--setting-sources", "project"]), host: Host::Any },
         ArmSpec { name: "kicad-bare", mcp: Vec::new(), path_tools: kicad_tools(), skill: Vec::new(), instructions: Instructions::None, note: kicad_note(bare_what), claude_flags: flags(&["--setting-sources", "", "--disable-slash-commands"]), host: Host::Any },
-        ArmSpec { name: "kicad-skill", mcp: Vec::new(), path_tools: kicad_tools(), skill: vec![skill_dir("kicad-skill")], instructions: Instructions::None, note: kicad_note(&format!("{bare_what}. A KiCad skill is installed for this job")), claude_flags: flags(&["--setting-sources", "project"]), host: Host::Any },
+        ArmSpec { name: "kicad-skill", mcp: Vec::new(), path_tools: kicad_tools(), skill: vec![skill_dir("kicad-skill")], instructions: Instructions::None, note: guided(kicad_note(bare_what)), claude_flags: flags(&["--setting-sources", "project"]), host: Host::Any },
         ArmSpec { name: "kicad-mcp", mcp: vec![kicad_mcp_server()], path_tools: kicad_tools(), skill: Vec::new(), instructions: Instructions::None, note: kicad_note("KiCad 10 through a connected KiCad MCP server (a public server, pinned for this run), plus the kicad-cli program and KiCad's Python (kipython) on PATH, plus reading and editing the project files directly"), claude_flags: flags(&["--setting-sources", "", "--disable-slash-commands"]), host: Host::Any },
         ArmSpec { name: "kicad-ipc", mcp: Vec::new(), path_tools: kicad_tools(), skill: vec![skill_dir("kicad-skill"), skill_dir("kicad-ipc")], instructions: Instructions::None, note: kicad_note("a running KiCad 10 board editor reached through its IPC API (the kipy Python package), plus the kicad-cli program and KiCad's Python (kipython) on PATH, plus reading and editing the project files directly"), claude_flags: flags(&["--setting-sources", "project"]), host: Host::Mini },
     ]

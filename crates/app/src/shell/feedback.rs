@@ -206,6 +206,10 @@ impl State {
         self.push_toast_kind(title.into(), detail.into(), false, Some(action), false, None, None);
     }
 
+    pub(crate) fn say_kept(&mut self, title: impl Into<String>, detail: impl Into<String>, action: (&'static str, Action)) {
+        self.push_toast_kind(title.into(), detail.into(), false, Some(action), true, None, None);
+    }
+
     pub(crate) fn toast_for(&mut self, title: impl Into<String>, detail: impl Into<String>, action: Option<(&'static str, Action)>, lifetime: f64) {
         self.push_toast_kind(title.into(), detail.into(), false, action, false, None, Some(lifetime));
     }
@@ -620,16 +624,14 @@ mod tests {
             });
             frames(&mut rt, 5);
             let pill = has(&rt, "tool-hint");
-            let rail_tool = text_of(&rt, "rail-tool").unwrap_or_default();
-            let name = full.split(" \u{b7} ").next().unwrap_or_default().to_owned();
+            assert!(!has(&rt, "rail-tool"), "the palette leaves the lower corners for view controls");
             assert!(!full.is_empty(), "{label}: the draw tool names itself on use {use_i}");
             if use_i < 4 {
                 assert!(pill, "{label}: the hint pill shows on use {use_i}");
-                assert_eq!(rail_tool, name, "{label}: the rail shows only the tool name while the pill shows, use {use_i}");
                 assert!(any_text_contains(&rt, "click the first point"), "{label}: the pill holds the sentence on use {use_i}");
             } else {
                 assert!(!pill, "{label}: the hint pill is gone on the fourth use");
-                assert_eq!(rail_tool, full, "{label}: the rail holds the sentence on the fourth use (slot present: {})", has(&rt, "rail-tool"));
+                assert!(!any_text_contains(&rt, "click the first point"), "the instruction retires with the pill");
             }
             rt.update(|s: &mut State, _| super::super::tools::selection_tool(s));
             frames(&mut rt, 3);

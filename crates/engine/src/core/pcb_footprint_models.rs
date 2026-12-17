@@ -1,5 +1,7 @@
 // Port of KiCad 10.0.8 pcbnew/dialogs/dialog_footprint_properties.cpp (TransferDataFromWindow: the models of the panel replace the models of the footprint) and pcbnew/dialogs/panel_fp_properties_3d_model.cpp (cleanupFilename).
 
+use std::collections::BTreeSet;
+
 use serde_json::Value as Json;
 
 use crate::pcb::footprint::Model3d;
@@ -20,8 +22,8 @@ pub(super) const SET_FOOTPRINT_MODELS: CommandDef = CommandDef {
                   rotation in degrees and offset in millimetres (default 0, 0, 0) and opacity (default 1). The filename loses its \
                   line breaks and tabs, and its backslashes become slashes.",
     args: &[
-        ArgDef::new("selection", ArgKind::Ids, "The footprint to edit.").required(),
-        ArgDef::new("models", ArgKind::Json, "The models: objects with filename, show, scale, rotation, offset and opacity.").required(),
+        ArgDef::new("selection", ArgKind::Ids, "The footprint id; ids that are no footprint of the board are passed over, and more than one footprint is refused.").required(),
+        ArgDef::new("models", ArgKind::Json, "The new list of models, replacing all (an empty list removes them): [{\"filename\":\"${KICAD10_3DMODEL_DIR}/R_0603.step\",\"offset\":[0,0,0],\"rotation\":[0,0,0],\"scale\":[1,1,1],\"opacity\":1,\"show\":true}]. Only filename is required; offset is in millimetres, rotation in degrees, opacity 0 to 1; offset and rotation default to 0,0,0, scale to 1,1,1, opacity to 1, show to true.").required(),
     ],
     kicad_actions: &[],
     run: set_footprint_models,
@@ -53,14 +55,23 @@ fn parse_model(model: &Json) -> Result<Model3d, CommandError> {
         scale: triple(model, "scale", 1.0)?,
         rotation: triple(model, "rotation", 0.0)?,
         opacity,
-        show: model.get("show").and_then(Json::as_bool).unwrap_or(true),
+        show: model.get("show").map_or(Some(true), Json::as_bool).ok_or_else(|| bad("models", "`show` is true or false"))?,
     })
 }
 
+pub(super) fn parse_models(json: &Json) -> Result<Vec<Model3d>, CommandError> {
+    json.as_array().ok_or_else(|| bad("models", "a list of models"))?.iter().map(parse_model).collect()
+}
+
 fn set_footprint_models(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
-    let id = args.ids("selection").iter().copied().find(|id| commit.design().pcb().footprints.iter().any(|footprint| footprint.uuid == *id)).ok_or_else(|| bad("selection", "no footprint is selected"))?;
-    let given = args.json("models").as_array().ok_or_else(|| bad("models", "a list of models"))?;
-    let models: Vec<Model3d> = given.iter().map(parse_model).collect::<Result<_, _>>()?;
+    let footprints = &commit.design().pcb().footprints;
+    let chosen: BTreeSet<_> = args.ids("selection").iter().copied().filter(|id| footprints.iter().any(|footprint| footprint.uuid == *id)).collect();
+    let mut chosen = chosen.into_iter();
+    let id = chosen.next().ok_or_else(|| bad("selection", "no footprint is selected"))?;
+    if chosen.next().is_some() {
+        return Err(bad("selection", "more than one footprint is selected; the models are set on one footprint"));
+    }
+    let models = parse_models(args.json("models"))?;
     commit.modify_changed(DocId::Board, id, |slot| {
         let Item::Board(BoardItem::Footprint(footprint)) = slot else { return };
         footprint.models = models;

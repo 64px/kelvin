@@ -1,13 +1,12 @@
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use kelvin_engine::core::{DocId, Engine};
 use kelvin_engine::core::checks::DrcInput;
 use kelvin_engine::fab::bundle::{Options, build};
-use kelvin_engine::fab::checks::{Level, outline as board_outline};
+use kelvin_engine::fab::checks::{Check as HouseCheck, Level, outline as board_outline};
 use kelvin_engine::fab::house::{House, layer_list, safe_name};
-use kelvin_engine::jobs::{
-    DrillFormat, DrillOrigin, DrillUnits, ExportPcbDrill, ExportPcbGerbers, ExportPcbPos, ExportSchBom, Job, PosFormat, PosSide, PosUnits, ZerosFormat,
-};
+use kelvin_engine::jobs::{DrillFormat, DrillOrigin, DrillUnits, ExportPcbDrill, ExportPcbGerbers, ExportPcbPos, Job, PosFormat, PosSide, PosUnits, ZerosFormat};
 use kelvin_engine::libeval::drc_rule::Severity as DrcSeverity;
 use kelvin_engine::libeval::units::EdaUnits;
 use kelvin_engine::pcb::board::Board;
@@ -28,11 +27,10 @@ use crate::picture::{self, Band, Image};
 use crate::reads::{self, Check};
 use crate::testing::{Scratch, copy_design};
 
+pub(super) mod bom;
+
 const OP: &str = "kelvin.export.fab";
 const BUNDLE_ENDS: [&str; 8] = ["-gerbers.zip", "-bom.csv", "-cpl.csv", "-order.txt", "-preflight.png", "-report.json", "-top.png", "-bottom.png"];
-const PLAIN_BOM_FIELDS: [&str; 4] = ["Reference", "Value", "Footprint", "${QUANTITY}"];
-const PLAIN_BOM_GROUP_BY: [&str; 2] = ["Value", "Footprint"];
-const PLAIN_BOM_REF_RANGE_DELIMITER: &str = "";
 const FILES_SHOWN: usize = 12;
 const REPLY_BUDGET: usize = 1200;
 
@@ -53,6 +51,8 @@ pub(crate) struct FabArgs {
     folder: String,
     #[serde(default)]
     layers: Vec<String>,
+    #[serde(skip)]
+    pub(super) bom_fields: Vec<String>,
 }
 
 fn yes() -> bool {
@@ -128,7 +128,8 @@ fn plain_layers(board: &Board, names: &[String]) -> Result<Vec<PcbLayerId>, Fail
         let mut layers = Vec::new();
         for name in names {
             match layer_id(name) {
-                Some(layer) => layers.push(layer),
+                Some(layer) if board.enabled_layers.contains(layer) => layers.push(layer),
+                Some(_) => return Err(Failure::new("bad arguments", OP, format!("requested layer {name} is disabled"), "enable it in board settings or omit it from layers")),
                 None => {
                     return Err(Failure::new(
                         "bad arguments",
@@ -199,27 +200,33 @@ fn first_text(violation: &kelvin_engine::pcb::drc::report::Violation) -> String 
     format!("{} at {},{}", violation.code.settings_key(), mm_text(violation.position.x), mm_text(violation.position.y))
 }
 
-fn drc_rows(engine: &Engine, refill: bool) -> Result<(Value, Value), String> {
+fn drc_rows(engine: &Engine, snapshot: &Snapshot, refill: bool) -> Result<(Value, Value), String> {
     let mut input = DrcInput::new(engine).map_err(|error| error.to_string())?;
     let reporter = engine.interrupt().unwrap_or_else(|| std::sync::Arc::new(ProgressReporter::new(0)));
     if refill {
-        match input.refill_zones(&reporter) {
-            Some((filled, _)) => input = DrcInput::with_board(engine, filled).map_err(|error| error.to_string())?,
-            None => return Err("zone refill was cancelled".to_string()),
+        let report = input.refill_zones_reporting(&reporter).ok_or_else(|| "zone refill was cancelled".to_string())?;
+        if let Some(id) = report.refused.first() {
+            return Err(format!("zone refill refused {} zone(s), starting with {id}", report.refused.len()));
+        }
+        if !report.refill_converged {
+            return Err("zone refill did not converge".to_string());
         }
     }
-    let beside = engine.design().board.as_ref().is_some_and(|(path, _)| path.with_extension("kicad_sch").is_file());
-    let mut parity_why = None;
-    let options = RunOptions { units: EdaUnits::Mm, report_all_track_errors: false, test_footprints: beside };
-    if !beside {
-        parity_why = Some("not checked: no schematic beside the board".to_string());
+    let beside = snapshot.schematic.is_some();
+    let mut parity_why = (!beside).then(|| "not checked: no schematic beside the board".to_string());
+    if snapshot.unsaved_schematic
+        && let Err(error) = input.use_open_schematic(engine)
+    {
+        parity_why = Some(format!("not checked: {error}"));
     }
+    let options = RunOptions { units: EdaUnits::Mm, report_all_track_errors: false, test_footprints: beside && !snapshot.unsaved_schematic };
     let (violations, footprint_tests) = input.run(options, Some(&reporter), |_, _, found, run| (found.to_vec(), run)).map_err(|refused| refused.to_string())?;
     let project = engine.project.as_ref().map(|project| project.file.clone());
     let settings = kelvin_engine::pcb::design_settings::BoardDesignSettings::load(project.as_ref(), engine.design().pcb());
     let design = &settings;
     let (mut errors, mut unconnected, mut warnings, mut first) = (0usize, 0usize, 0usize, None::<String>);
     let (mut parity_errors, mut parity_warnings, mut parity_first) = (0usize, 0usize, None::<String>);
+    let mut first_warning = None;
     for violation in &violations {
         let severity = violation.severity(design);
         if violation.marker_type() == MarkerType::Parity {
@@ -230,7 +237,10 @@ fn drc_rows(engine: &Engine, refill: bool) -> Result<(Value, Value), String> {
                         parity_first = Some(first_text(violation));
                     }
                 }
-                DrcSeverity::Warning => parity_warnings += 1,
+                DrcSeverity::Warning => {
+                    parity_warnings += 1;
+                    first_warning.get_or_insert_with(|| format!("{} ({})", violation.message, first_text(violation)));
+                }
                 _ => {}
             }
             continue;
@@ -265,7 +275,7 @@ fn drc_rows(engine: &Engine, refill: bool) -> Result<(Value, Value), String> {
     } else if parity_errors > 0 {
         row("parity", "FAIL", format!("{parity_errors} mismatches (first: {})", parity_first.unwrap_or_default()))
     } else if parity_warnings > 0 {
-        row("parity", "warn", format!("0 mismatches, {parity_warnings} warnings"))
+        row("parity", "FAIL", format!("{} ({parity_warnings} parity warnings)", first_warning.unwrap_or_default()))
     } else {
         row("parity", "pass", "0 mismatches")
     };
@@ -305,11 +315,11 @@ fn outline_row(engine: &Engine) -> Value {
     }
 }
 
-fn core_preflight(engine: &Engine, refill: bool, drc: bool) -> Vec<Value> {
+fn core_preflight(engine: &Engine, snapshot: &Snapshot, refill: bool, drc: bool) -> Vec<Value> {
     let (drc_row, parity_row) = if !drc {
         (row("drc", "FAIL", "not checked: drc is off"), row("parity", "FAIL", "not checked: drc is off"))
     } else {
-        match drc_rows(engine, refill) {
+        match drc_rows(engine, snapshot, refill) {
             Ok(rows) => rows,
             Err(cause) => (row("drc", "FAIL", format!("not checked: {cause}")), row("parity", "FAIL", format!("not checked: {cause}"))),
         }
@@ -317,6 +327,8 @@ fn core_preflight(engine: &Engine, refill: bool, drc: bool) -> Vec<Value> {
     let mut rows = vec![drc_row];
     if engine.design().schematic.is_some() {
         rows.push(erc_row(engine));
+    } else if snapshot.schematic.is_some() {
+        rows.push(row("erc", "FAIL", "not checked: the schematic beside the board is not open"));
     }
     rows.push(parity_row);
     rows.push(outline_row(engine));
@@ -366,7 +378,7 @@ fn shrink(reply: &mut Value) {
             break;
         }
         let Some(rows) = reply.get_mut("preflight").and_then(Value::as_array_mut) else { break };
-        if let Some(at) = rows.iter().rposition(|one| one["status"] != "FAIL") {
+        if let Some(at) = rows.iter().rposition(|one| one["status"] != "FAIL" && one["check"] != "parity") {
             rows.remove(at);
             continue;
         }
@@ -398,23 +410,54 @@ fn copy_staged(engine: &Engine, written: &mut Outputs, out: &Path, from: &Path, 
     put_file(engine, written, out, name, &bytes, paths)
 }
 
-fn schematic_on_disk(engine: &Engine, origin: &Path) -> Result<(Option<Scratch>, PathBuf), Failure> {
-    let schematic = origin.with_extension("kicad_sch");
-    let unsaved: Vec<DocId> = engine.modified().iter().copied().filter(|doc| matches!(doc, DocId::Screen(_))).collect();
-    if unsaved.is_empty() || !schematic.is_file() {
-        return Ok((None, schematic));
-    }
-    let (scratch, copy) = copy_design(&schematic)?;
-    let design = engine.design();
-    for doc in unsaved {
-        let file = design.file(doc);
-        let inside = file.strip_prefix(&design.dir).map_err(|_| Failure::new("the fab export failed", OP, format!("{} has unsaved changes and is outside the project folder", file.display()), "save the schematic first"))?;
-        outputs::write_staged(OP, &scratch.path().join(inside), design.render(doc).as_bytes())?;
-    }
-    Ok((Some(scratch), copy))
+struct Snapshot {
+    _scratch: Option<Scratch>,
+    board: PathBuf,
+    origin: PathBuf,
+    schematic: Option<PathBuf>,
+    unsaved_schematic: bool,
 }
 
-fn plain_exports(args: &FabArgs, board_path: &Path, origin: &Path, schematic: &Path, staging: &Path) -> Result<(), Failure> {
+fn snapshot(engine: &Engine) -> Result<Snapshot, Failure> {
+    let origin = outputs::board_path(engine, OP)?;
+    let (mut scratch, mut board) = outputs::board_on_disk(engine, OP)?;
+    let beside = origin.with_extension("kicad_sch").is_file();
+    let unsaved_schematic = beside && engine.modified().iter().any(|doc| matches!(doc, DocId::Screen(_)));
+    if unsaved_schematic {
+        let folder = match scratch.take() {
+            Some(folder) => folder,
+            None => {
+                let (folder, copy) = copy_design(&origin)?;
+                board = copy;
+                folder
+            }
+        };
+        stage_schematic(engine, folder.path())?;
+        scratch = Some(folder);
+    }
+    let schematic = beside.then(|| board.with_extension("kicad_sch"));
+    Ok(Snapshot { _scratch: scratch, board, origin, schematic, unsaved_schematic })
+}
+
+fn stage_schematic(engine: &Engine, folder: &Path) -> Result<(), Failure> {
+    let design = engine.design();
+    let screens = design.schematic.as_ref().map_or(0, |schematic| schematic.screens.len());
+    for doc in (0..screens).map(DocId::Screen) {
+        let file = design.file(doc);
+        let inside = file.strip_prefix(&design.dir).map_err(|_| Failure::new("the fab export failed", OP, format!("{} is outside the project folder, so the unsaved schematic cannot be exported", file.display()), "save the schematic first"))?;
+        let staged = folder.join(inside);
+        if engine.modified().contains(&doc) {
+            outputs::write_staged(OP, &staged, design.render(doc).as_bytes())?;
+        } else if !staged.is_file() && file.is_file() {
+            let bytes = std::fs::read(file).map_err(|error| Failure::new("the fab export failed", OP, format!("{}: {error}", file.display()), "make the sheet readable, then run the export again"))?;
+            outputs::write_staged(OP, &staged, &bytes)?;
+        }
+    }
+    Ok(())
+}
+
+fn plain_exports(args: &FabArgs, snapshot: &Snapshot, staging: &Path, variant: &str) -> Result<(), Failure> {
+    let board_path = snapshot.board.as_path();
     let board = kelvin_engine::fab::bundle::load(board_path).map_err(|error| Failure::new("the fab export failed", OP, error.to_string(), "save the design, then run the export again"))?;
     let layers = plain_layers(&board, &args.layers)?;
     for sub in ["gerbers", "drill", "pos", "bom"] {
@@ -470,61 +513,120 @@ fn plain_exports(args: &FabArgs, board_path: &Path, origin: &Path, schematic: &P
     pos.negate_bottom_x = false;
     outcome_error(kelvin_engine::pcb::export::jobs::run(&Job::ExportPcbPos(pos)), "position")?;
     let bom_path = staging.join("bom").join("bom.csv");
-    if schematic.is_file() {
-        let mut bom = ExportSchBom::default();
-        bom.filename = schematic.to_string_lossy().into_owned();
-        bom.base.set_configured_output_path(&bom_path.display().to_string());
-        bom.field_delimiter = ",".to_string();
-        bom.string_delimiter = "\"".to_string();
-        bom.ref_delimiter = ",".to_string();
-        bom.ref_range_delimiter = PLAIN_BOM_REF_RANGE_DELIMITER.to_string();
-        bom.fields_ordered = PLAIN_BOM_FIELDS.iter().map(|field| field.to_string()).collect();
-        bom.fields_labels = Vec::new();
-        bom.fields_group_by = PLAIN_BOM_GROUP_BY.iter().map(|field| field.to_string()).collect();
-        bom.sort_field = "Reference".to_string();
-        bom.sort_asc = true;
-        bom.group_symbols = true;
-        bom.exclude_dnp = false;
-        outcome_error(kelvin_engine::jobs::sch_bom::run(&Job::ExportSchBom(bom)), "BOM")?;
+    if let Some(schematic) = &snapshot.schematic {
+        outcome_error(bom::export(schematic, &bom_path, &args.bom_fields, variant), "BOM")?;
     } else {
-        std::fs::write(&bom_path, board_bom(&board, origin)).map_err(|error| Failure::new("the fab export failed", OP, format!("{}: {error}", bom_path.display()), "close the file in another program, or pick another folder"))?;
+        std::fs::write(&bom_path, board_bom(&board, &snapshot.origin)).map_err(|error| Failure::new("the fab export failed", OP, format!("{}: {error}", bom_path.display()), "close the file in another program, or pick another folder"))?;
     }
     Ok(())
 }
 
-fn plain_package(engine: &Engine, written: &mut Outputs, args: &FabArgs, out: &Path) -> Result<Vec<PathBuf>, Failure> {
-    let (_staged, board_path) = outputs::board_on_disk(engine, OP)?;
-    let origin = outputs::board_path(engine, OP)?;
-    let (_sheets, schematic) = schematic_on_disk(engine, &origin)?;
+fn plain_outputs(staging: &Path) -> Result<Vec<(String, PathBuf)>, Failure> {
+    let mut found = Vec::new();
+    for sub in ["gerbers", "drill"] {
+        for name in sorted_names(&staging.join(sub))? {
+            let from = staging.join(sub).join(&name);
+            found.push((name, from));
+        }
+    }
+    found.push(("cpl.csv".to_string(), staging.join("pos").join("cpl.csv")));
+    found.push(("bom.csv".to_string(), staging.join("bom").join("bom.csv")));
+    Ok(found)
+}
+
+fn current_variant(engine: &Engine) -> &str {
+    engine.design().schematic.as_ref().map_or("", |sheet| sheet.variants.get_current_variant())
+}
+
+fn plain_package(engine: &Engine, written: &mut Outputs, args: &FabArgs, snapshot: &Snapshot, out: &Path) -> Result<Vec<PathBuf>, Failure> {
     std::fs::create_dir_all(out).map_err(|error| Failure::new("the fab export failed", OP, format!("{}: {error}", out.display()), "free space in the project folder, then run the export again"))?;
     let staging = out.join(".fab-staging");
     let _ = std::fs::remove_dir_all(&staging);
     std::fs::create_dir_all(&staging).map_err(|error| Failure::new("the fab export failed", OP, format!("{}: {error}", staging.display()), "free space in the project folder, then run the export again"))?;
-    let result = plain_exports(args, &board_path, &origin, &schematic, &staging).and_then(|()| {
+    let result = plain_exports(args, snapshot, &staging, current_variant(engine)).and_then(|()| {
         let mut paths = Vec::new();
-        for sub in ["gerbers", "drill"] {
-            for name in sorted_names(&staging.join(sub))? {
-                copy_staged(engine, written, out, &staging.join(sub).join(&name), &name, &mut paths)?;
-            }
+        for (name, from) in plain_outputs(&staging)? {
+            copy_staged(engine, written, out, &from, &name, &mut paths)?;
         }
-        copy_staged(engine, written, out, &staging.join("pos").join("cpl.csv"), "cpl.csv", &mut paths)?;
-        copy_staged(engine, written, out, &staging.join("bom").join("bom.csv"), "bom.csv", &mut paths)?;
         Ok(paths)
     });
     let _ = std::fs::remove_dir_all(&staging);
     result
 }
 
-pub(crate) fn fab(engine: &Engine, reach: &Reach, written: &mut Outputs, args: FabArgs) -> Result<Value, Failure> {
+fn house_of(args: &FabArgs) -> Result<Option<House>, Failure> {
     let wanted = args.house.to_ascii_lowercase().replace(' ', "");
-    let house = if wanted.is_empty() || wanted == "kicad" {
-        None
+    if wanted.is_empty() || wanted == "kicad" {
+        return Ok(None);
+    }
+    House::from_id(&wanted)
+        .map(Some)
+        .ok_or_else(|| Failure::new("unknown board house", OP, format!("{:?} has no preset", args.house), "house is kicad, jlcpcb, pcbway or oshpark"))
+}
+
+fn house_preflight(engine: &Engine, snapshot: &Snapshot, args: &FabArgs, checks: &[HouseCheck]) -> Vec<Value> {
+    let mut preflight = core_preflight(engine, snapshot, args.refill, args.drc);
+    if let Some(outline_check) = checks.iter().find(|check| check.title == "Board outline") {
+        for one in &mut preflight {
+            if one["check"] == "outline" {
+                *one = row("outline", outline_check.level.word(), outline_check.detail.clone());
+            }
+        }
+    }
+    for check in checks {
+        if !matches!(check.title.as_str(), "Design rules" | "Unrouted connections" | "Board outline") {
+            preflight.push(row(&check.title, check.level.word(), check.detail.clone()));
+        }
+    }
+    preflight
+}
+
+pub(super) struct Rebuilt {
+    pub(super) preflight: Vec<Value>,
+    pub(super) files: BTreeMap<String, Vec<u8>>,
+}
+
+pub(super) fn rebuild(engine: &Engine, args: &FabArgs) -> Result<Rebuilt, Failure> {
+    let house = house_of(args)?;
+    let origin = outputs::board_path(engine, OP)?;
+    let (scratch, board) = copy_design(&origin)?;
+    let out = scratch.path().join(".kelvin-proof");
+    let design = engine.design();
+    let screens = design.schematic.as_ref().map_or(0, |schematic| schematic.screens.len());
+    let sheets_copied = (0..screens).all(|index| design.file(DocId::Screen(index)).starts_with(&design.dir));
+    let source = if sheets_copied { &board } else { &origin };
+    let schematic = origin.with_extension("kicad_sch").is_file().then(|| source.with_extension("kicad_sch"));
+    let snapshot = Snapshot { _scratch: Some(scratch), board, origin, schematic, unsaved_schematic: false };
+    let failed = |cause: String| Failure::new("the fab export failed", OP, cause, "fix what is named, then run the export again");
+    let (preflight, produced) = if let Some(house) = house {
+        let options = Options { house, board: snapshot.board.clone(), out: out.clone(), check_zones: args.refill, smd_only: args.smd_only, drc: false };
+        let bundle = build(&options).map_err(|error| failed(error.to_string()))?;
+        let mut produced: Vec<(String, PathBuf)> = bundle.zipped.iter().map(|name| (format!("gerbers/{name}"), out.join("gerbers").join(name))).collect();
+        for path in [&bundle.zip, &bundle.bom, &bundle.cpl, &bundle.order] {
+            produced.push((path.file_name().unwrap_or_default().to_string_lossy().into_owned(), path.clone()));
+        }
+        (house_preflight(engine, &snapshot, args, &bundle.checks), produced)
     } else {
-        Some(
-            House::from_id(&wanted)
-                .ok_or_else(|| Failure::new("unknown board house", OP, format!("{:?} has no preset", args.house), "house is kicad, jlcpcb, pcbway or oshpark"))?,
-        )
+        plain_exports(args, &snapshot, &out, current_variant(engine))?;
+        (core_preflight(engine, &snapshot, args.refill, args.drc), plain_outputs(&out)?)
     };
+    let files = produced
+        .into_iter()
+        .map(|(name, path)| std::fs::read(&path).map(|bytes| (name, bytes)).map_err(|error| failed(format!("{}: {error}", path.display()))))
+        .collect::<Result<BTreeMap<_, _>, _>>()?;
+    Ok(Rebuilt { preflight, files })
+}
+
+pub(crate) fn fab(engine: &Engine, reach: &Reach, written: &mut Outputs, args: FabArgs) -> Result<Value, Failure> {
+    let house = house_of(&args)?;
+    if !args.layers.is_empty() {
+        if house.is_some() {
+            return Err(Failure::new("bad arguments", OP, "the house preset chooses its own layers", "omit layers or use house kicad for an explicit layer list"));
+        }
+        if let Some((_, board)) = &engine.design().board {
+            plain_layers(board, &args.layers)?;
+        }
+    }
     let folder = if args.folder.is_empty() {
         match house {
             Some(house) => format!("fab/{}", house.id()),
@@ -542,10 +644,11 @@ pub(crate) fn fab(engine: &Engine, reach: &Reach, written: &mut Outputs, args: F
     } else if reach.dry {
         return Ok(json!({ "house": "kicad", "would_write": folder }));
     }
+    let snapshot = snapshot(engine)?;
     let Some(house) = house else {
-        let paths = plain_package(engine, written, &args, &out)?;
+        let paths = plain_package(engine, written, &args, &snapshot, &out)?;
         let (files, more) = capped_files(file_rows(&out, &paths));
-        let preflight = core_preflight(engine, args.refill, args.drc);
+        let preflight = core_preflight(engine, &snapshot, args.refill, args.drc);
         let (ready, next) = (no_row_failed(&preflight), next_step(&preflight));
         let mut reply = json!({
             "house": "kicad",
@@ -561,7 +664,7 @@ pub(crate) fn fab(engine: &Engine, reach: &Reach, written: &mut Outputs, args: F
         shrink(&mut reply);
         return Ok(reply);
     };
-    let (_staged, board) = outputs::board_on_disk(engine, OP)?;
+    let board = snapshot.board.clone();
     let options = Options { house, board: board.clone(), out: out.clone(), check_zones: args.refill, smd_only: args.smd_only, drc: args.drc };
     let prefix = safe_name(&board.file_stem().unwrap_or_default().to_string_lossy());
     written.guard_folder(OP, &out, &prefix)?;
@@ -596,19 +699,7 @@ pub(crate) fn fab(engine: &Engine, reach: &Reach, written: &mut Outputs, args: F
         .filter(|check| matches!(check.level, Level::Warn | Level::Fail))
         .map(|check| json!({ "level": check.level.word().to_lowercase(), "check": check.title, "detail": check.detail }))
         .collect();
-    let mut preflight = core_preflight(engine, args.refill, args.drc);
-    if let Some(outline_check) = bundle.checks.iter().find(|check| check.title == "Board outline") {
-        for one in &mut preflight {
-            if one["check"] == "outline" {
-                *one = row("outline", outline_check.level.word(), outline_check.detail.clone());
-            }
-        }
-    }
-    for check in &bundle.checks {
-        if !matches!(check.title.as_str(), "Design rules" | "Unrouted connections" | "Board outline") {
-            preflight.push(row(&check.title, check.level.word(), check.detail.clone()));
-        }
-    }
+    let preflight = house_preflight(engine, &snapshot, &args, &bundle.checks);
     let (ready, next) = (no_row_failed(&preflight), next_step(&preflight));
     let (files, more) = capped_files(file_rows(&out, &bundle_paths));
     let mut reply = json!({
@@ -716,6 +807,39 @@ mod tests {
         let reply = value(go(&mut engine, "kelvin.apply({command: 'item.set', args: {id: 'sch:R1', property: 'Value', value: '999k'}}); return kelvin.fab({folder: 'out', drc: false, refill: false})", Mode::Apply));
         let bom = std::fs::read_to_string(engine.design().dir.join("out").join("bom.csv")).unwrap();
         assert!(bom.contains("999k"), "{bom}\n{reply:#}");
+    }
+
+    fn check_mismatch(reply: &Value) {
+        let parity = preflight_row(reply, "parity");
+        assert_eq!(parity["status"], "FAIL", "{reply:#}");
+        assert_eq!(reply["ready"], false, "{reply:#}");
+        assert!(parity["detail"].as_str().unwrap().contains("Value (R1)"), "{reply:#}");
+    }
+
+    #[test]
+    fn fab_parity_and_bom_read_the_same_unsaved_schematic() {
+        let demo = std::path::PathBuf::from(std::env::var("KELVIN_REF").expect("KELVIN_REF is set (see .cargo/config.toml)")).join("kicad/demos/pic_programmer/pic_programmer.kicad_pro");
+        let (_scratch, project) = copy_design(&demo).unwrap();
+        let mut engine = Engine::open(&project).unwrap();
+        let plain = "return kelvin.fab({folder: 'plain', refill: false})";
+        let house = "return kelvin.fab({house: 'jlcpcb', folder: 'house', refill: false, view3d: false})";
+        assert_eq!(preflight_row(&value(go(&mut engine, plain, Mode::Apply)), "parity")["status"], "pass");
+        assert_eq!(preflight_row(&value(go(&mut engine, house, Mode::Apply)), "parity")["status"], "pass");
+        value(go(&mut engine, "kelvin.apply('symbol.set_fields', {edits: [{reference: 'R1', field: 'Value', value: '999k'}]}); kelvin.apply('item.move', {ids: [kelvin.footprint('R2').id], dx: mm(1)})", Mode::Apply));
+        let out = |name: &str| engine.design().dir.join(name);
+        let (plain_folder, house_folder) = (out("plain"), out("house"));
+
+        let reply = value(go(&mut engine, plain, Mode::Apply));
+        check_mismatch(&reply);
+        let bom = std::fs::read_to_string(plain_folder.join("bom.csv")).unwrap();
+        assert!(bom.contains("999k"), "{bom}");
+
+        let reply = value(go(&mut engine, house, Mode::Apply));
+        check_mismatch(&reply);
+        value(go(&mut engine, "kelvin.apply('symbol.set_fields', {edits: [{reference: 'R1', field: 'LCSC', value: 'C99999'}]})", Mode::Apply));
+        let reply = value(go(&mut engine, house, Mode::Apply));
+        let bom = folder_bytes(&house_folder).into_iter().find(|(name, _)| name.ends_with("-bom.csv")).map(|(_, bytes)| String::from_utf8_lossy(&bytes).into_owned()).expect("the bundle holds a BOM");
+        assert!(bom.contains("C99999"), "{bom}\n{reply:#}");
     }
 
     #[test]

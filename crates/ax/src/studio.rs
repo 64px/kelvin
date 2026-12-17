@@ -8,8 +8,8 @@ use kelvin_render::export::{self, Input, Options, Pcb3dSummary, Summary};
 
 use crate::cli::Outcome;
 
-const GLB_USAGE: &str = "usage: kelvin pcb export glb --studio [-o FILE] [-f] [--no-components] [--no-synth] [--paste | --no-paste] [--include-dnp] [--px-per-mm N] BOARD";
-const PCB3D_USAGE: &str = "usage: kelvin pcb export pcb3d [-o FILE] [-f] [--no-synth] [--include-dnp] BOARD";
+pub const GLB_USAGE: &str = "usage: kelvin pcb export glb --studio [-o FILE] [-f] [--no-components] [--no-synth] [--paste | --no-paste] [--include-dnp] [--px-per-mm N] BOARD";
+pub const PCB3D_USAGE: &str = "usage: kelvin pcb export pcb3d [-o FILE] [-f] [--no-synth] [--include-dnp] BOARD";
 const LISTED_MISSING: usize = 20;
 
 fn failure(message: String) -> Outcome {

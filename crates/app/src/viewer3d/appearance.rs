@@ -415,6 +415,7 @@ fn layer_row(s: &State, row_: &Row, adapter: &BoardAdapter, visible: &LayerFlags
             let readonly = adapter.cfg.use_stackup_colors && IN_STACKUP_COLORS.contains(&id);
             color::swatch(color, SWATCH, c)
                 .key(format!("swatch3d{id}"))
+                .label(format!("{label} color"))
                 .cursor(if readonly { Cursor::Default } else { Cursor::Pointer })
                 .help(if readonly { "Color from the board stackup" } else { "Change color" })
                 .opacity(if shown || !*eye { 1.0 } else { 0.35 })
@@ -425,7 +426,9 @@ fn layer_row(s: &State, row_: &Row, adapter: &BoardAdapter, visible: &LayerFlags
     };
     let toggle = eye.then(|| {
         el().key(format!("eye3d{id}"))
-            .size(24.0, 24.0)
+            .size(space::ICON_BUTTON, space::ICON_BUTTON)
+            .focusable(true)
+            .focus_ring(crate::theme::stroke::RING, 1.0, c.focus_ring)
             .center()
             .radius(radius::TIP)
             .cursor(Cursor::Pointer)
@@ -579,6 +582,7 @@ pub fn view(s: &State, room: f32) -> Option<El> {
         c,
         text("Appearance").font(ty::BODY_STRONG).color(c.ink),
         icon_button(c, "appearance3d-hide".into(), &icons::PANEL_HIDE, space::ICON_BUTTON, false)
+            .label("Hide Appearance Manager")
             .help("Hide Appearance Manager")
             .on_press(|s: &mut State| s.run(Action::V3dShowLayersManager)),
     );

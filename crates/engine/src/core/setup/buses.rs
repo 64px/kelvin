@@ -11,6 +11,7 @@ use super::super::CommandError;
 use super::super::args::{ArgDef, ArgKind, Args};
 use super::super::commands::CommandDef;
 use super::super::commit::Commit;
+use super::refuse_unknown;
 
 const BUS_ALIASES: &str = "schematic.bus_aliases";
 
@@ -58,6 +59,9 @@ fn alias(entry: &Value) -> Result<(String, Vec<String>), CommandError> {
 
 fn bus_aliases_set(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let entries = args.json("aliases").as_array().ok_or_else(|| CommandError::argument("aliases", "the aliases are a list".to_string()))?;
+    for (row, entry) in entries.iter().enumerate() {
+        refuse_unknown(entry, &["name", "members"], &format!("aliases[{row}]"))?;
+    }
     let aliases = entries.iter().map(alias).collect::<Result<Vec<_>, _>>()?;
     let names: Vec<&str> = aliases.iter().map(|(name, _)| name.as_str()).collect();
     check_bus_aliases(&names).map_err(|(row, message)| CommandError::argument(&format!("aliases[{row}].name"), message))?;

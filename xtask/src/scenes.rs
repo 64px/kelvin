@@ -284,6 +284,13 @@ fn region_difference(
 fn collect_texts(value: &serde_json::Value, out: &mut Vec<String>) {
     match value {
         serde_json::Value::Object(map) => {
+            if map.get("role").and_then(|role| role.as_str()) == Some("switch")
+                && let Some(key) = map.get("key").and_then(|k| k.as_str())
+                && let Some(states) = map.get("states").and_then(|s| s.as_array()) {
+                for state in states.iter().filter_map(|state| state.as_str()).filter(|state| matches!(*state, "checked" | "unchecked")) {
+                    out.push(format!("{key}={state}"));
+                }
+            }
             for (key, item) in map {
                 let lowered = key.to_lowercase();
                 if (lowered.contains("text") || lowered.contains("label") || lowered == "name")

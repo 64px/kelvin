@@ -29,6 +29,7 @@ use spec::{Family, Variant};
 
 const USAGE: &str = "usage: cargo xtask bench-agent list
        cargo xtask bench-agent list-arms
+       cargo xtask bench-agent tool-paths
        cargo xtask bench-agent make <family> [--seed N] [--variant generated|frozen|sealed] [--arm ARM] [--from RUN] [--sealed DIR] <dir>
        cargo xtask bench-agent run <family> --arm ARM --root DIR [--seed N] [--variant ...] [--from RUN] [--sealed DIR] [--kelvin BIN] [--model MODEL] [--timeout SECONDS] [--dry]
        cargo xtask bench-agent grade <run dir>
@@ -142,6 +143,18 @@ fn execute(args: &[&str]) -> Result<ExitCode, String> {
             list();
             Ok(ExitCode::SUCCESS)
         }
+        ["tool-paths"] => {
+            let cli = crate::kicad_cli::command();
+            let [symbols, footprints] = crate::kicad_cli::stock_tables()?;
+            println!("{}", serde_json::json!({
+                "kicad": PathBuf::from(cli.get_program()),
+                "sym-lib-table": symbols,
+                "fp-lib-table": footprints,
+                "python": crate::kicad_cli::python().0,
+                "ngspice": sim::program(),
+            }));
+            Ok(ExitCode::SUCCESS)
+        }
         ["list-arms"] => {
             list_arms();
             Ok(ExitCode::SUCCESS)
@@ -153,7 +166,7 @@ fn execute(args: &[&str]) -> Result<ExitCode, String> {
             std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
             let order = order(family, &flags)?;
             let job = run::make(&order, &folder)?;
-            run::save_job(&job, &folder)?;
+            run::save_job(&order, &job, &folder)?;
             println!("{} job {} in {}", job.family.name(), job.seed, folder.display());
             Ok(ExitCode::SUCCESS)
         }

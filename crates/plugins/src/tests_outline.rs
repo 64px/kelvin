@@ -84,11 +84,12 @@ const poly = shapes.find((one) => one.shape === "poly");
 const line = shapes.find((one) => one.shape === "line");
 const moved = kelvin.shape.setPoints(poly.id, [[100, 100], [106, 100], [106, 106], [100, 106]]);
 const movedLine = kelvin.shape.setPoints(line.id, [[100, 110], [112, 110]]);
-return {moved, poly: kelvin.item(moved.id), line: kelvin.item(movedLine.id)};"#,
+return {moved, poly: kelvin.item("55555555-5555-5555-5555-555555555551"), line: kelvin.item("55555555-5555-5555-5555-555555555552")};"#,
         Mode::Apply,
     ));
-    assert_eq!(reply["moved"]["id_changed"], json!(true));
-    assert_ne!(reply["moved"]["id"], reply["moved"]["old_id"], "{reply}");
+    assert_eq!(reply["moved"]["id_changed"], json!(false));
+    assert_eq!(reply["moved"]["id"], json!("55555555-5555-5555-5555-555555555551"), "{reply}");
+    assert_eq!(reply["moved"]["old_id"], reply["moved"]["id"], "{reply}");
     let poly = &reply["poly"];
     assert_eq!(poly["layer"], json!("F.Silkscreen"), "{poly}");
     assert_eq!(poly["width"].as_f64(), Some(0.15), "{poly}");
@@ -100,3 +101,22 @@ return {moved, poly: kelvin.item(moved.id), line: kelvin.item(movedLine.id)};"#,
     assert_eq!(line["points"].as_array().unwrap().iter().filter_map(Value::as_f64).collect::<Vec<_>>(), vec![100.0, 110.0, 112.0, 110.0], "{line}");
 }
 
+
+#[test]
+fn set_points_refuses_a_shape_that_would_vanish_and_changes_nothing() {
+    let file = crate::testing::scratch("set-points-refused").join("t.kicad_pcb");
+    std::fs::write(&file, SHAPES_BOARD).unwrap();
+    let mut engine = Engine::open(&file).unwrap();
+    let reply = value(go(
+        &mut engine,
+        r#"const poly = "55555555-5555-5555-5555-555555555551", line = "55555555-5555-5555-5555-555555555552";
+const tries = [[poly, [[100, 100], [106, 100], [106, 100], [100, 100]]], [line, [[100, 110], [100, 110]]]];
+const refused = tries.map(([id, points]) => kelvin.attempt(() => kelvin.shape.setPoints(id, points)).ok);
+return {refused, poly: kelvin.item(poly).points, line: kelvin.item(line).points};"#,
+        Mode::Apply,
+    ));
+    assert_eq!(reply["refused"], json!([false, false]), "{reply}");
+    let numbers = |value: &Value| value.as_array().unwrap().iter().filter_map(Value::as_f64).collect::<Vec<_>>();
+    assert_eq!(numbers(&reply["poly"]), vec![100.0, 100.0, 105.0, 100.0, 105.0, 105.0], "{reply}");
+    assert_eq!(numbers(&reply["line"]), vec![100.0, 100.0, 110.0, 100.0], "{reply}");
+}

@@ -1,0 +1,451 @@
+{
+  "plan": "c5191203608688d2719a49ccf11beb4364daa7770254520bf313af23b2c8f919",
+  "tools": {
+    "fp-lib-table": "4042e1c92709d4f872d4cdeaddfa7ec0f6bd49be240e0d9668b76e89888b1e77",
+    "kicad": "0b9d96dbdac9517e7d85833f926fee07a563549ffe2c55670147bff3f562d01f",
+    "ngspice": "9ccc39c9b87a717db0244770596eeb01fc51e635f39dc32d77b3dc9ce4e17922",
+    "python": "fd8c2fa5393bebb9be6789dab8583acee6c5cff90d42696e8c1dbcabe02ec39f",
+    "sym-lib-table": "70d7bba56bcfd2f59d98e2354a8979661f2c49f3686d13e989b20202514654c3"
+  },
+  "xtask": "af0064340178fa3966713a169e447622b89c8db089be16aaf66e1a46763ac29b",
+  "script": "985cb28579e251eb5770327c3d1a926595195ad4a452e3a15e032492a0d97c0c",
+  "pitch_um": 5,
+  "hole_tolerance_um": 0.5,
+  "rows": [
+    {
+      "id": "03",
+      "arm": "kelvin",
+      "saved": {
+        "errors": 0,
+        "warnings": 0,
+        "warning_kinds": {},
+        "opens": 0,
+        "parity": 0
+      },
+      "refilled": {
+        "errors": 0,
+        "warnings": 0,
+        "warning_kinds": {},
+        "opens": 0,
+        "parity": 0
+      },
+      "submitted": {
+        "functions": {
+          "copper": 2,
+          "profile": 1,
+          "nonplated": 1,
+          "plated": 1
+        },
+        "byte_identical_repeats": {
+          "copper": 2,
+          "profile": 1,
+          "nonplated": 1,
+          "plated": 1
+        },
+        "unclassified": 0
+      },
+      "fresh": {
+        "functions": {
+          "copper": 2,
+          "profile": 1,
+          "nonplated": 1,
+          "plated": 1
+        },
+        "byte_identical_repeats": {},
+        "unclassified": 0
+      },
+      "drill_mode": "separate",
+      "paired": 5,
+      "failing": 0,
+      "unmatched": 0,
+      "different_pixels": 0,
+      "missing_holes": 0,
+      "extra_holes": 0,
+      "parser_messages": 0,
+      "status": "match"
+    },
+    {
+      "id": "03",
+      "arm": "kicad-skill",
+      "saved": {
+        "errors": 0,
+        "warnings": 0,
+        "warning_kinds": {},
+        "opens": 0,
+        "parity": 0
+      },
+      "refilled": {
+        "errors": 0,
+        "warnings": 0,
+        "warning_kinds": {},
+        "opens": 0,
+        "parity": 0
+      },
+      "submitted": {
+        "functions": {
+          "copper": 2,
+          "profile": 1,
+          "mixedplating": 1
+        },
+        "byte_identical_repeats": {},
+        "unclassified": 0
+      },
+      "fresh": {
+        "functions": {
+          "copper": 2,
+          "profile": 1,
+          "mixedplating": 1
+        },
+        "byte_identical_repeats": {},
+        "unclassified": 0
+      },
+      "drill_mode": "combined",
+      "paired": 4,
+      "failing": 0,
+      "unmatched": 0,
+      "different_pixels": 0,
+      "missing_holes": 0,
+      "extra_holes": 0,
+      "parser_messages": 0,
+      "status": "match"
+    },
+    {
+      "id": "03",
+      "arm": "reference",
+      "saved": {
+        "errors": 0,
+        "warnings": 0,
+        "warning_kinds": {},
+        "opens": 0,
+        "parity": 0
+      },
+      "refilled": {
+        "errors": 0,
+        "warnings": 0,
+        "warning_kinds": {},
+        "opens": 0,
+        "parity": 0
+      },
+      "submitted": {
+        "functions": {
+          "copper": 2,
+          "profile": 1,
+          "nonplated": 1,
+          "plated": 1
+        },
+        "byte_identical_repeats": {},
+        "unclassified": 0
+      },
+      "fresh": {
+        "functions": {
+          "copper": 2,
+          "profile": 1,
+          "nonplated": 1,
+          "plated": 1
+        },
+        "byte_identical_repeats": {},
+        "unclassified": 0
+      },
+      "drill_mode": "separate",
+      "paired": 5,
+      "failing": 0,
+      "unmatched": 0,
+      "different_pixels": 0,
+      "missing_holes": 0,
+      "extra_holes": 0,
+      "parser_messages": 0,
+      "status": "match"
+    },
+    {
+      "id": "08",
+      "arm": "kicad-skill",
+      "saved": {
+        "errors": 0,
+        "warnings": 0,
+        "warning_kinds": {},
+        "opens": 0,
+        "parity": 0
+      },
+      "refilled": {
+        "errors": 0,
+        "warnings": 0,
+        "warning_kinds": {},
+        "opens": 0,
+        "parity": 0
+      },
+      "submitted": {
+        "functions": {
+          "copper": 2,
+          "profile": 1,
+          "mixedplating": 1
+        },
+        "byte_identical_repeats": {},
+        "unclassified": 0
+      },
+      "fresh": {
+        "functions": {
+          "copper": 2,
+          "profile": 1,
+          "mixedplating": 1
+        },
+        "byte_identical_repeats": {},
+        "unclassified": 0
+      },
+      "drill_mode": "combined",
+      "paired": 4,
+      "failing": 0,
+      "unmatched": 0,
+      "different_pixels": 0,
+      "missing_holes": 0,
+      "extra_holes": 0,
+      "parser_messages": 0,
+      "status": "match"
+    },
+    {
+      "id": "08",
+      "arm": "kelvin",
+      "saved": {
+        "errors": 0,
+        "warnings": 2,
+        "warning_kinds": {
+          "silk_edge_clearance": 2
+        },
+        "opens": 0,
+        "parity": 0
+      },
+      "refilled": {
+        "errors": 0,
+        "warnings": 2,
+        "warning_kinds": {
+          "silk_edge_clearance": 2
+        },
+        "opens": 0,
+        "parity": 0
+      },
+      "submitted": {
+        "functions": {
+          "copper": 2,
+          "profile": 1,
+          "nonplated": 1,
+          "plated": 1
+        },
+        "byte_identical_repeats": {},
+        "unclassified": 0
+      },
+      "fresh": {
+        "functions": {
+          "copper": 2,
+          "profile": 1,
+          "nonplated": 1,
+          "plated": 1
+        },
+        "byte_identical_repeats": {},
+        "unclassified": 0
+      },
+      "drill_mode": "separate",
+      "paired": 5,
+      "failing": 0,
+      "unmatched": 0,
+      "different_pixels": 0,
+      "missing_holes": 0,
+      "extra_holes": 0,
+      "parser_messages": 0,
+      "status": "match"
+    },
+    {
+      "id": "10",
+      "arm": "kelvin",
+      "saved": {
+        "errors": 0,
+        "warnings": 0,
+        "warning_kinds": {},
+        "opens": 0,
+        "parity": 0
+      },
+      "refilled": {
+        "errors": 0,
+        "warnings": 0,
+        "warning_kinds": {},
+        "opens": 0,
+        "parity": 0
+      },
+      "submitted": {
+        "functions": {
+          "copper": 2,
+          "profile": 1,
+          "nonplated": 1,
+          "plated": 1
+        },
+        "byte_identical_repeats": {},
+        "unclassified": 0
+      },
+      "fresh": {
+        "functions": {
+          "copper": 2,
+          "profile": 1,
+          "nonplated": 1,
+          "plated": 1
+        },
+        "byte_identical_repeats": {},
+        "unclassified": 0
+      },
+      "drill_mode": "separate",
+      "paired": 5,
+      "failing": 0,
+      "unmatched": 0,
+      "different_pixels": 0,
+      "missing_holes": 0,
+      "extra_holes": 0,
+      "parser_messages": 0,
+      "status": "match"
+    },
+    {
+      "id": "10",
+      "arm": "kicad-skill",
+      "saved": {
+        "errors": 0,
+        "warnings": 0,
+        "warning_kinds": {},
+        "opens": 0,
+        "parity": 0
+      },
+      "refilled": {
+        "errors": 0,
+        "warnings": 0,
+        "warning_kinds": {},
+        "opens": 0,
+        "parity": 0
+      },
+      "submitted": {
+        "functions": {
+          "copper": 2,
+          "profile": 1,
+          "mixedplating": 1
+        },
+        "byte_identical_repeats": {},
+        "unclassified": 0
+      },
+      "fresh": {
+        "functions": {
+          "copper": 2,
+          "profile": 1,
+          "mixedplating": 1
+        },
+        "byte_identical_repeats": {},
+        "unclassified": 0
+      },
+      "drill_mode": "combined",
+      "paired": 4,
+      "failing": 0,
+      "unmatched": 0,
+      "different_pixels": 0,
+      "missing_holes": 0,
+      "extra_holes": 0,
+      "parser_messages": 0,
+      "status": "match"
+    },
+    {
+      "id": "14",
+      "arm": "kicad-skill",
+      "saved": {
+        "errors": 0,
+        "warnings": 0,
+        "warning_kinds": {},
+        "opens": 0,
+        "parity": 0
+      },
+      "refilled": {
+        "errors": 0,
+        "warnings": 0,
+        "warning_kinds": {},
+        "opens": 0,
+        "parity": 0
+      },
+      "submitted": {
+        "functions": {
+          "copper": 4,
+          "profile": 1,
+          "mixedplating": 1
+        },
+        "byte_identical_repeats": {},
+        "unclassified": 0
+      },
+      "fresh": {
+        "functions": {
+          "copper": 4,
+          "profile": 1,
+          "mixedplating": 1
+        },
+        "byte_identical_repeats": {},
+        "unclassified": 0
+      },
+      "drill_mode": "combined",
+      "paired": 6,
+      "failing": 0,
+      "unmatched": 0,
+      "different_pixels": 0,
+      "missing_holes": 0,
+      "extra_holes": 0,
+      "parser_messages": 0,
+      "status": "match"
+    },
+    {
+      "id": "14",
+      "arm": "kelvin",
+      "saved": {
+        "errors": 0,
+        "warnings": 4,
+        "warning_kinds": {
+          "silk_over_copper": 3,
+          "silk_overlap": 1
+        },
+        "opens": 0,
+        "parity": 0
+      },
+      "refilled": {
+        "errors": 0,
+        "warnings": 4,
+        "warning_kinds": {
+          "silk_over_copper": 3,
+          "silk_overlap": 1
+        },
+        "opens": 0,
+        "parity": 0
+      },
+      "submitted": {
+        "functions": {
+          "copper": 4,
+          "profile": 1,
+          "nonplated": 1,
+          "plated": 1
+        },
+        "byte_identical_repeats": {},
+        "unclassified": 0
+      },
+      "fresh": {
+        "functions": {
+          "copper": 4,
+          "profile": 1,
+          "nonplated": 1,
+          "plated": 1
+        },
+        "byte_identical_repeats": {},
+        "unclassified": 0
+      },
+      "drill_mode": "separate",
+      "paired": 7,
+      "failing": 0,
+      "unmatched": 0,
+      "different_pixels": 0,
+      "missing_holes": 0,
+      "extra_holes": 0,
+      "parser_messages": 0,
+      "status": "match"
+    },
+    {
+      "id": "14",
+      "arm": "reference",
+      "status": "no_board"
+    }
+  ]
+}

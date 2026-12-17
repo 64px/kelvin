@@ -1,8 +1,14 @@
 mod clients;
 mod diff;
+#[cfg(test)]
+mod help_tests;
 mod install;
+pub mod ipc_docs;
 mod picture;
+mod query;
 mod reply;
+mod search_names;
+mod session_help;
 pub mod shell;
 mod surface;
 #[cfg(test)]
@@ -10,7 +16,7 @@ pub(crate) mod tests;
 
 use std::path::Path;
 
-use kelvin_engine::ax::{self as facade, AxError, CheckArgs, Compared, DEFAULT_RADIUS_MM, Doc, Fault, Hint, Query, Report, ReviewArgs, SaveArgs, mm, sch_mm};
+use kelvin_engine::ax::{self as facade, AxError, CheckArgs, Compared, DEFAULT_RADIUS_MM, Doc, Fault, Hint, Query, Report, ReviewArgs, SaveArgs, mm, sch_mm, Need};
 use kelvin_engine::vcs::{HistoryConfig, LocalHistory};
 use kelvin_render::diff::StripOptions;
 use kelvin_engine::core::{Author, CREATE_PROJECT_CALL, Call, CommandError, Engine, project_op};
@@ -22,8 +28,10 @@ use serde_json::{Value, json};
 pub use clients::{Client, Link, Machine, Os, Seen, find_program, search_dirs, survey};
 pub use install::{Preview, connect, disconnect, preview};
 pub use picture::{Drawing, Picture, RenderArgs, Views};
+use reply::trimmed;
 pub use reply::{Format, Out, Syntax, format_of, parse, syntax_of};
-pub use surface::{SCRIPTED, TOOLS, ToolDef};
+pub use session_help::session_search;
+pub use surface::{SCRIPTED, TOOLS, ToolDef, attached_do_args, attached_open_args, constrain_do, constrain_open};
 
 const DEFAULT_SEARCH_LIMIT: usize = 5;
 const SEARCH_LIMIT_MOST: usize = 10;
@@ -68,7 +76,7 @@ pub fn start(engine: Option<&mut Engine>, views: &mut Views, docs: &[Doc], tool:
     }
     let given = args.clone();
     let answer = match (tool, engine) {
-        ("search", _) => search(docs, args, out).map(Started::done),
+        ("search", _) => search(docs, &mut views.search, args, out).map(Started::done),
         (_, None) => Err(no_design(syntax)),
         ("summary", Some(engine)) => summary(engine, args, out).map(Started::done),
         ("find", Some(engine)) => find(engine, args, out).map(Started::done),
@@ -77,7 +85,7 @@ pub fn start(engine: Option<&mut Engine>, views: &mut Views, docs: &[Doc], tool:
         ("check", Some(engine)) => check(engine, args, out),
         ("render", Some(engine)) => render(engine, views, args, out),
         ("edit", Some(engine)) => edit(engine, args, out).map(Started::done),
-        ("query", Some(engine)) => query(engine, args, out).map(Started::done),
+        ("query", Some(engine)) => query::query(engine, args, out).map(Started::done),
         ("save", Some(engine)) => save(engine, args, out).map(Started::done),
         ("undo", Some(engine)) => undo(engine, args, out).map(Started::done),
         _ => Err(AxError::new(Fault::NotFound, Some(tool), "no tool has this name", "tools/list names the tools")),
@@ -85,9 +93,9 @@ pub fn start(engine: Option<&mut Engine>, views: &mut Views, docs: &[Doc], tool:
     answer.unwrap_or_else(|error| Started::Done(Err(out.error(&with_choices(tool, &given, error)))))
 }
 
-const ARG_NAMES: [&str; 37] = [
+const ARG_NAMES: [&str; 42] = [
     "of", "kind", "ref", "value", "net", "layer", "near", "radius", "box", "fields", "limit", "erc", "parts", "per_rule", "view", "focus", "violation", "sheet", "annotate", "size", "calls", "preview", "name", "args",
-    "query", "detail", "redo", "review", "checks", "pin", "marks", "save", "show", "save_size", "changes", "from", "finding",
+    "query", "detail", "redo", "review", "checks", "pin", "marks", "save", "overwrite", "show", "save_size", "changes", "from", "finding", "field", "text", "side", "layers",
 ];
 const LISTED_CHOICES: usize = 4;
 
@@ -133,23 +141,53 @@ struct OpenArgs {
     path: String,
 }
 
+fn design_choices(path: &Path) -> std::io::Result<Vec<std::path::PathBuf>> {
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(path)? {
+        let path = entry?.path();
+        if path.is_file() {
+            files.push(path);
+        }
+    }
+    for wanted in ["kicad_pro", "kicad_pcb", "kicad_sch"] {
+        let mut found: Vec<_> = files.iter().filter(|file| file.extension().is_some_and(|ext| ext == wanted)).cloned().collect();
+        if !found.is_empty() {
+            found.sort();
+            return Ok(found);
+        }
+    }
+    Ok(Vec::new())
+}
+
 pub fn design_file(path: &Path) -> Option<std::path::PathBuf> {
     if !path.is_dir() {
+        if path.extension().is_none() && path.file_name().is_some()
+            && path.symlink_metadata().is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+        {
+            let project = path.with_extension("kicad_pro");
+            return project.is_file().then_some(project);
+        }
         return None;
     }
-    let files: Vec<std::path::PathBuf> = std::fs::read_dir(path).ok()?.flatten().map(|entry| entry.path()).filter(|path| path.is_file()).collect();
-    ["kicad_pro", "kicad_pcb", "kicad_sch"].into_iter().find_map(|wanted| {
-        let mut found = files.iter().filter(|file| file.extension().is_some_and(|extension| extension == wanted));
-        found.next().filter(|_| found.next().is_none()).cloned()
-    })
+    let mut files = design_choices(path).ok()?;
+    if files.len() == 1 { files.pop() } else { None }
 }
 
 pub fn open(mut args: Value, syntax: Syntax) -> Result<(Engine, Reply), String> {
     let format = format_of(&mut args).map_err(|error| Out { format: Format::Toon, syntax }.error(&error))?;
     let out = Out { format, syntax };
     let mut args: OpenArgs = parse("open", args).map_err(|error| out.error(&error))?;
-    if let Some(file) = design_file(Path::new(&args.path)) {
-        args.path = file.to_string_lossy().into_owned();
+    if Path::new(&args.path).is_dir() {
+        let choices = design_choices(Path::new(&args.path))
+            .map_err(|error| out.error(&AxError::new(Fault::Refused, Some(&args.path), error.to_string(), "pass a readable design file")))?;
+        match choices.as_slice() {
+            [file] => args.path = file.to_string_lossy().into_owned(),
+            [] => return Err(out.error(&AxError::new(Fault::NotFound, Some(&args.path), "no design in this folder", "pass a .kicad_pro, .kicad_pcb or .kicad_sch path, or create a new project"))),
+            _ => {
+                let names = choices.iter().take(8).filter_map(|file| file.file_name()).map(|name| name.to_string_lossy()).collect::<Vec<_>>().join(", ");
+                return Err(out.error(&AxError::new(Fault::Refused, Some(&args.path), format!("{} designs in this folder: {names}", choices.len()), "pass the intended file as path")));
+            }
+        }
     }
     if !Path::new(&args.path).exists() {
         return Err(out.error(&AxError::new(Fault::NotFound, Some(&args.path), format!("{} does not exist", args.path), "do {path, create: true} makes a new project there")));
@@ -168,6 +206,10 @@ pub fn create_project(mut args: Value, syntax: Syntax) -> Result<(Engine, Reply)
     let out = Out { format, syntax };
     let args: OpenArgs = parse("open", args).map_err(|error| out.error(&error))?;
     let chosen = Path::new(&args.path);
+    let last = args.path.split(std::path::is_separator).rfind(|part| !part.is_empty()).unwrap_or_default();
+    if matches!(last.strip_suffix(".kicad_pro").unwrap_or(last).trim(), "" | "." | "..") {
+        return Err(out.error(&AxError::argument("path", format!("{:?} names no project", args.path), "end the path with the project's name, such as node or node.kicad_pro, with create: true")));
+    }
     let create_folder = match chosen.extension() {
         None => true,
         Some(extension) if extension == "kicad_pro" => false,
@@ -177,7 +219,14 @@ pub fn create_project(mut args: Value, syntax: Syntax) -> Result<(Engine, Reply)
     };
     let project_file = new_project_file(chosen, create_folder);
     let files: Vec<std::path::PathBuf> = ["kicad_pro", "kicad_sch", "kicad_pcb"].into_iter().map(|extension| project_file.with_extension(extension)).collect();
-    let existing: Vec<String> = files.iter().filter(|file| file.exists()).map(|file| file.file_name().map_or_else(|| file.to_string_lossy().into_owned(), |name| name.to_string_lossy().into_owned())).collect();
+    let mut existing = Vec::new();
+    for file in &files {
+        match std::fs::symlink_metadata(file) {
+            Ok(_) => existing.push(shown_path(file)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(out.error(&AxError::new(Fault::Refused, Some(&args.path), format!("cannot check {}: {error}", shown_path(file)), "check folder permissions before creating the project"))),
+        }
+    }
     if !existing.is_empty() {
         return Err(out.error(&AxError::new(Fault::Refused, Some(&args.path), format!("{} already exists", existing.join(", ")), "open it without create")));
     }
@@ -189,9 +238,13 @@ pub fn create_project(mut args: Value, syntax: Syntax) -> Result<(Engine, Reply)
     let ax = engine.ax();
     ax.prepare_check();
     let mut summary = ax.summary();
-    summary.created = files.iter().map(|file| file.file_name().map_or_else(|| file.to_string_lossy().into_owned(), |name| name.to_string_lossy().into_owned())).collect();
+    summary.created = files.iter().map(|file| shown_path(file)).collect();
     let text = out.text(&summary, &[]);
     Ok((engine, Reply::text(text)))
+}
+
+fn shown_path(file: &Path) -> String {
+    file.strip_prefix(".").unwrap_or(file).to_string_lossy().replace('\\', "/")
 }
 
 pub fn base64(bytes: &[u8]) -> String {
@@ -285,7 +338,7 @@ fn shell_render_hints(pages: &[String], report: &mut Report) {
 fn render(engine: &Engine, views: &mut Views, args: Value, out: Out) -> Result<Started, AxError> {
     let args: RenderArgs = parse("render", facade::facade_lengths(args)?)?;
     if args.changes {
-        return render_changes(engine, out);
+        return render_changes(engine, out, args.long_side()?);
     }
     let reply = move |(picture, png): (Picture, Vec<u8>)| Reply { text: out.text(&picture, &[]), images: if png.is_empty() { Vec::new() } else { vec![png] } };
     Ok(match picture::start(engine, views, args)? {
@@ -296,13 +349,13 @@ fn render(engine: &Engine, views: &mut Views, args: Value, out: Out) -> Result<S
 
 const CHANGE_CROPS: usize = 6;
 
-fn render_changes(engine: &Engine, out: Out) -> Result<Started, AxError> {
+fn render_changes(engine: &Engine, out: Out, size: u32) -> Result<Started, AxError> {
     let compared = facade::changes::compared(engine, None, None)?;
     Ok(Started::Away(Box::new(move |_| {
         let (mut images, mut shown) = (Vec::new(), Vec::new());
         for target in compared {
             let Compared::Both(pair) = target else { continue };
-            let (_, picture) = crate::diff::compare(&pair, |diff| (!diff.is_empty()).then_some(StripOptions { dark: false, crops: CHANGE_CROPS, longest: Some(picture::MAX_SIZE) }))
+            let (_, picture) = crate::diff::compare(&pair, |diff| (!diff.is_empty()).then_some(StripOptions { dark: false, crops: CHANGE_CROPS, longest: Some(size) }))
                 .map_err(|error| out.error(&facade::diff_fault(error)))?;
             if let Some(picture) = picture {
                 images.push(picture.map_err(|failure| out.error(&AxError::new(Fault::Refused, None, format!("no GPU device for rendering: {failure}"), "kelvin.changes() lists the changes as text")))?);
@@ -338,61 +391,6 @@ fn edit(engine: &mut Engine, args: Value, out: Out) -> Result<Reply, AxError> {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct QueryArgs {
-    name: String,
-    #[serde(default)]
-    args: Value,
-    #[serde(default)]
-    limit: Option<usize>,
-}
-
-fn query(engine: &Engine, args: Value, out: Out) -> Result<Reply, AxError> {
-    let args: QueryArgs = parse("query", args)?;
-    if args.limit == Some(0) {
-        return Err(AxError::argument("limit", "the limit is 1 or more", format!("leave it out for {DEFAULT_QUERY_LIMIT}")));
-    }
-    let given = if args.args.is_null() { Value::Object(serde_json::Map::new()) } else { args.args };
-    let resolved = engine.ax().resolve_query(&args.name, &given)?;
-    let value = engine.query(&args.name, &resolved).map_err(|error| match error {
-        CommandError::UnknownCommand(_) => facade::unknown_name(AxError::new(Fault::NotFound, Some(&args.name), "no engine query has this name", ""), &args.name, "query"),
-        CommandError::Argument { name, reason } => AxError::argument(&name, reason, "search lists the arguments").then(Hint::new("search", "the arguments of the query").arg("query", args.name.as_str()).arg("detail", true)),
-        other => AxError::new(Fault::Refused, Some(&args.name), other.to_string(), "fix the arguments and call again"),
-    })?;
-    let value = facade::answer(&args.name, &resolved, value);
-    let limit = args.limit.unwrap_or(DEFAULT_QUERY_LIMIT);
-    let (value, cut) = trimmed(value, limit);
-    let next = if cut { vec![Hint::new("query", "the same query with a higher limit").arg("name", args.name.as_str()).arg("args", given).arg("limit", limit * 4)] } else { Vec::new() };
-    Ok(Reply::text(out.text(&value, &next)))
-}
-
-fn trimmed(value: Value, limit: usize) -> (Value, bool) {
-    let cut_list = |items: Vec<Value>| {
-        let total = items.len();
-        let shown: Vec<Value> = items.into_iter().take(limit).collect();
-        json!({ "showing": format!("{} of {total}", shown.len()), "items": shown })
-    };
-    match value {
-        Value::Array(items) if items.len() > limit => (cut_list(items), true),
-        Value::Object(fields) => {
-            let mut cut = false;
-            let fields = fields
-                .into_iter()
-                .map(|(key, field)| match field {
-                    Value::Array(items) if items.len() > limit => {
-                        cut = true;
-                        (key, cut_list(items))
-                    }
-                    field => (key, field),
-                })
-                .collect();
-            (Value::Object(fields), cut)
-        }
-        value => (value, false),
-    }
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 struct SearchArgs {
     query: String,
     #[serde(default)]
@@ -410,6 +408,8 @@ const DETAIL_ENVELOPE_BYTES: usize = 100;
 
 #[derive(Serialize)]
 struct Searched {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    needs: Vec<String>,
     matches: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     showing: Option<String>,
@@ -425,12 +425,26 @@ struct Explained {
     name: String,
     via: &'static str,
     about: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    read: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    example: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    effect: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    call: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    returns: Option<&'static str>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     args: Vec<String>,
 }
 
 #[derive(Serialize)]
 struct Detailed {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    needs: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    recipe: Option<String>,
     matches: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     showing: Option<String>,
@@ -479,6 +493,18 @@ fn signature(doc: &Doc) -> String {
     format!("{}({})", doc.name, args.join(", "))
 }
 
+fn access_hint(doc: &Doc) -> &'static str {
+    if doc.name == "kelvin.sim.run" {
+        return "Requires level all. Shell alternative for trusted input: kelvin sch sim --command '.tran 1u 5m' --signal 'V(/out)' --brief FILE.kicad_sch. ";
+    }
+    if matches!(doc.via, "plan" | "edit" | "query")
+        && kelvin_plugins::operation(&doc.name).is_some_and(|op| kelvin_plugins::level_for(&op, &Value::Null) == kelvin_plugins::Level::All)
+    {
+        return "Requires level all. ";
+    }
+    ""
+}
+
 fn explained(doc: &Doc) -> Explained {
     let args = doc
         .args
@@ -490,16 +516,17 @@ fn explained(doc: &Doc) -> Explained {
         })
         .collect();
     let about = if doc.args.is_empty() { shown(&doc.about).to_owned() } else { first_sentence(&doc.about).to_owned() };
-    Explained { name: doc.name.clone(), via: doc.via, about, args }
+    let about = format!("{}{about}", access_hint(doc));
+    Explained { name: doc.name.clone(), via: doc.via, about, read: None, example: None, effect: None, call: None, returns: None, args }
 }
 
 fn compact(doc: &Doc) -> Explained {
-    Explained { name: doc.name.clone(), via: doc.via, about: gist(&doc.about), args: vec![format!("{}; search {:?} explains each argument", signature(doc), doc.name)] }
+    Explained { name: doc.name.clone(), via: doc.via, about: format!("{}{}", access_hint(doc), gist(&doc.about)), read: None, example: None, effect: None, call: None, returns: None, args: vec![format!("{}; search {:?} explains each argument", signature(doc), doc.name)] }
 }
 
-fn within_detail_budget(docs: &[&Doc], needs: usize) -> Vec<Explained> {
+fn within_detail_budget(docs: &[&Doc], needs: usize, spent: usize) -> Vec<Explained> {
     let hits = needs.clamp(DETAIL_HITS, DETAIL_HITS_MOST);
-    let budget = hits * DETAIL_BYTES_PER_HIT - DETAIL_ENVELOPE_BYTES;
+    let budget = (hits * DETAIL_BYTES_PER_HIT - DETAIL_ENVELOPE_BYTES).saturating_sub(spent);
     let size = |one: &Explained| serde_json::to_string(one).map_or(0, |text| text.len());
     let docs = &docs[..hits.min(docs.len())];
     let mut kept: Vec<(Explained, bool)> = docs.iter().map(|doc| (explained(doc), false)).collect();
@@ -510,26 +537,68 @@ fn within_detail_budget(docs: &[&Doc], needs: usize) -> Vec<Explained> {
     kept.into_iter().map(|(one, _)| one).collect()
 }
 
-const EDITOR_GROUPS: [&str; 17] = [
+const EDITOR_GROUPS: [&str; 18] = [
     "footprint.", "footprint_item.", "footprint_library.", "lib_symbol.", "lib_pin.", "lib_item.", "lib_shape.", "lib_field.", "symbol_library.", "library.", "ds_item.", "ds_settings.", "design_block.", "vcs.", "pcm.", "sim.",
-    "viewports_",
+    "viewports_", "calc.",
 ];
-const EDITOR_WORDS: [&str; 15] = ["editor", "lib_", "symbol library", "footprint library", "library table", "libraries", "design block", "worksheet", "drawing sheet", " git", "vcs", "pcm", "simulat", "spice", "viewport"];
+const EDITOR_WORDS: [&str; 24] = ["ipc", "kiapi", "pcbnew", "library", "pad table", "edit pads", "editor", "lib_", "symbol library", "footprint library", "library footprint", "library table", "libraries", "design block", "worksheet", "drawing sheet", "commit", "vcs", "pcm", "simulat", "spice", "viewport", "calc", "impedance"];
 
-fn searched<'d>(docs: &'d [Doc], query: &str, limit: usize, from: usize) -> (usize, Vec<&'d Doc>) {
-    let wanted = query.to_lowercase();
-    let editors = EDITOR_WORDS.iter().any(|word| wanted.contains(word)) || docs.iter().any(|doc| doc.name == query.trim());
-    if !editors {
-        let board: Vec<&Doc> = docs.iter().filter(|doc| !EDITOR_GROUPS.iter().any(|group| doc.name.starts_with(group))).collect();
-        let owned: Vec<Doc> = board.into_iter().cloned().collect();
-        let (matches, found) = facade::search(&owned, query, limit, from);
-        if matches > 0 {
-            let names: Vec<&str> = found.iter().map(|doc| doc.name.as_str()).collect();
-            let kept: Vec<&Doc> = names.iter().filter_map(|name| docs.iter().find(|doc| doc.name == *name)).collect();
-            return (matches, kept);
+fn in_scope(doc: &Doc, clause: &str) -> bool {
+    !EDITOR_GROUPS.iter().any(|group| doc.name.starts_with(group)) || EDITOR_WORDS.iter().any(|word| clause.contains(word))
+        || (doc.name.starts_with("calc.") && clause.split_whitespace().any(|word| matches!(word, "compute" | "estimate" | "sizing" | "ampacity" | "amps" | "watts" | "resistance" | "ohms" | "farads" | "e3" | "e6" | "e12" | "e24" | "e48" | "e96" | "e192")))
+        || (doc.name.starts_with("footprint") && clause.contains("land pattern"))
+        || (doc.name.starts_with("vcs.") && clause.split(|c: char| !c.is_alphanumeric()).any(|word| matches!(word, "git" | "branch" | "branches" | "repository" | "stash" | "rebase")))
+}
+
+fn best_of(need: &Need, short: bool) -> String {
+    let text = &need.text;
+    if need.limit {
+        return format!("{text}: a limit on the other calls, not a call");
+    }
+    let Some(best) = need.hits.first() else { return format!("{text}: no match") };
+    if best.name == "kelvin.sim.run" && text.to_lowercase().split_whitespace().any(|word| word == "netlist" || word.ends_with(".cir")) {
+        return format!("{text}: run kelvin sim netlist FILE --signal 'V(out)' in the shell. kelvin.sim.run uses the open schematic and takes no netlist file.");
+    }
+    let read_as = need.read_as.as_ref().map(|meant| format!(" (read {meant})")).unwrap_or_default();
+    if !need.choices.is_empty() {
+        let choices: Vec<String> = need.choices.iter().map(|(name, what)| format!("{name}: {what}")).collect();
+        return format!("{text}{read_as}: choose one: {}", choices.join("; "));
+    }
+    let mut line = format!("{text}{read_as}: {} [{}]", best.name, best.via);
+    if !short && let Some(example) = need.lookup_example() {
+        line.push_str(&format!(" -> {example}"));
+        return line;
+    }
+    if let Some(guide) = facade::operation_guide(&best.name).filter(|_| !short) {
+        if let Some(example) = guide.example {
+            line.push_str(&format!(" -> {example}"));
+        }
+        if let Some(read) = guide.read {
+            line.push_str(&format!("; read: {read}"));
+        }
+        if let Some(effect) = guide.effect {
+            line.push_str(&format!("; {effect}"));
         }
     }
-    facade::search(docs, query, limit, from)
+    line
+}
+
+fn bests(needs: &[Need], short: bool) -> Vec<String> {
+    let has_example = |need: &Need| need.guided && need.hits.first().and_then(|doc| facade::operation_guide(&doc.name)).is_some_and(|guide| guide.example.is_some());
+    let worth = needs.len() > 1 || needs.iter().any(|need| !need.choices.is_empty() || need.read_as.is_some() || has_example(need) || need.lookup_example().is_some());
+    if !worth {
+        return Vec::new();
+    }
+    needs.iter().map(|need| best_of(need, short)).collect()
+}
+
+const SETUP_AREAS: [&[&str]; 4] = [&["text variable", "project variable"], &["title block", "board title"], &["net class", "netclass"], &["stackup", "stack up", "layer stack"]];
+
+fn combined_setup<'d>(docs: &'d [Doc], query: &str, needs: &[Need]) -> Option<&'d Doc> {
+    let query = query.to_lowercase().replace(['_', '-'], " ");
+    let areas = SETUP_AREAS.iter().filter(|names| names.iter().any(|name| query.contains(name))).count();
+    let writes = !needs.is_empty() && needs.iter().all(|need| need.wants_edit);
+    docs.iter().find(|doc| doc.name == "kelvin.setup").filter(|_| areas > 1 && writes)
 }
 
 fn showing_for(matches: usize, shown_count: usize) -> Option<String> {
@@ -561,12 +630,23 @@ fn block_of(text: &str) -> String {
     format!("{}{ellipsis}", &text[..cut])
 }
 
-fn typed_block(doc: &Doc) -> Explained {
-    Explained { name: doc.name.clone(), via: doc.via, about: block_of(&doc.about), args: Vec::new() }
+fn typed_block(doc: &Doc, detail: bool) -> Explained {
+    let body = if detail { block_of(&doc.about) } else { gist(&doc.about) };
+    Explained { name: doc.name.clone(), via: doc.via, about: format!("{}{body}", access_hint(doc)), read: None, example: None, effect: None, call: None, returns: None, args: Vec::new() }
 }
 
-fn typed(docs: &[Doc], query: &str, out: Out) -> Option<Result<Reply, AxError>> {
+fn exact_entry(doc: &Doc) -> Explained {
+    let args = doc.args.iter().map(|arg| format!("{}{}: {}. {}", arg.name, if arg.need == "required" { "" } else { "?" }, arg.kind, arg.about)).collect();
+    let (read, example, effect, call, returns) = facade::operation_guide(&doc.name)
+        .map_or((None, None, None, None, None), |guide| (guide.read, guide.example, guide.effect, guide.call, guide.returns));
+    Explained { name: doc.name.clone(), via: doc.via, about: format!("{}{}", access_hint(doc), shown(&doc.about)), read, example, effect, call, returns, args }
+}
+
+fn typed(docs: &[Doc], query: &str, out: Out, from: usize, limit: usize, detail: bool) -> Option<Result<Reply, AxError>> {
     let name = query.trim().strip_prefix("api:").map_or(query.trim(), str::trim);
+    if from > 0 && (!name.starts_with("kelvin.") || search_names::exact(docs, name).is_some()) {
+        return None;
+    }
     if name == "types" {
         let mut names: Vec<&str> = docs.iter().map(|doc| doc.name.as_str()).filter(|name| name.chars().next().is_some_and(|c| c.is_ascii_uppercase())).collect();
         names.sort_unstable();
@@ -575,69 +655,154 @@ fn typed(docs: &[Doc], query: &str, out: Out) -> Option<Result<Reply, AxError>> 
     }
     if let Some(want) = name.strip_prefix("type:") {
         let want = want.trim();
-        let found: Vec<&Doc> = docs.iter().filter(|doc| doc.name.eq_ignore_ascii_case(want)).collect();
+        let found: Vec<&Doc> = docs.iter().filter(|doc| doc.name.starts_with(char::is_uppercase) && doc.name.eq_ignore_ascii_case(want)).collect();
         if found.is_empty() {
             return Some(Err(AxError::new(Fault::NotFound, Some(want), "no type has this name", "search {query: \"types\"} lists the type names")));
         }
-        let results: Vec<Explained> = found.iter().map(|doc| typed_block(doc)).collect();
-        return Some(Ok(Reply::text(out.text(&Detailed { matches: found.len(), showing: None, next_from: None, results }, &[]))));
+        let results: Vec<Explained> = found.iter().map(|doc| exact_entry(doc)).collect();
+        return Some(Ok(Reply::text(out.text(&Detailed { needs: Vec::new(), recipe: None, matches: found.len(), showing: None, next_from: None, results }, &[]))));
+    }
+    if let Some(doc) = search_names::exact(docs, name) {
+        return Some(Ok(Reply::text(out.text(&Detailed { needs: Vec::new(), recipe: None, matches: 1, showing: None, next_from: None, results: vec![exact_entry(doc)] }, &[]))));
     }
     if name.starts_with("kelvin.") {
-        let exact: Vec<&Doc> = docs.iter().filter(|doc| doc.name == name).collect();
-        if !exact.is_empty() {
-            let results: Vec<Explained> = exact.iter().map(|doc| typed_block(doc)).collect();
-            return Some(Ok(Reply::text(out.text(&Detailed { matches: 1, showing: None, next_from: None, results }, &[]))));
-        }
         let prefix = if name.ends_with('.') { name.to_owned() } else { format!("{name}.") };
         let members: Vec<&Doc> = docs.iter().filter(|doc| doc.name.starts_with(&prefix)).collect();
         if !members.is_empty() {
             let count = members.len();
-            let results: Vec<Explained> = members.iter().map(|doc| typed_block(doc)).collect();
-            return Some(Ok(Reply::text(out.text(&Detailed { matches: count, showing: None, next_from: None, results }, &[]))));
+            if from >= count {
+                return Some(Err(AxError::argument("from", format!("{name} has {count} members"), "leave from out for the first page")));
+            }
+            let results: Vec<Explained> = members.iter().skip(from).take(limit).map(|doc| typed_block(doc, detail)).collect();
+            let next_from = next_from_of(count, from, results.len());
+            let showing = showing_for_page(count, from, results.len(), next_from);
+            return Some(Ok(Reply::text(out.text(&Detailed { needs: Vec::new(), recipe: None, matches: count, showing, next_from, results }, &[]))));
         }
     }
     None
 }
 
-fn search(docs: &[Doc], args: Value, out: Out) -> Result<Reply, AxError> {
+fn python_batch_rows(docs: &[Doc], query: &str) -> Vec<Doc> {
+    if !query.contains([';', ',', '\n']) {
+        return Vec::new();
+    }
+    let words = query.split([';', ',', '\n']).map(|clause| clause.trim().strip_prefix("api:").unwrap_or(clause).trim());
+    words
+        .filter(|word| search_names::exact(docs, word).is_none())
+        .filter_map(|word| {
+            let mut rows = ipc_docs::python::named(word)?.ok()?;
+            let count = rows.len();
+            let mut row = rows.swap_remove(0);
+            if count > 1 {
+                row.about = format!("Python plugin class with {count} methods. Search {word:?} alone to page them.");
+            }
+            row.name = word.strip_suffix("()").unwrap_or(word).to_owned();
+            Some(row)
+        })
+        .collect()
+}
+
+fn python_page(docs: &[Doc], args: &SearchArgs, out: Out) -> Option<Result<Reply, AxError>> {
+    let query = args.query.trim();
+    let name = query.strip_prefix("api:").map_or(query, str::trim);
+    if search_names::exact(docs, name).is_some() {
+        return None;
+    }
+    let rows = match ipc_docs::python::named(name)? {
+        Ok(rows) => rows,
+        Err(unknown) => return Some(Err(AxError::new(Fault::NotFound, Some(&args.query), unknown.cause, unknown.hint).choices(unknown.choices))),
+    };
+    let (matches, from) = (rows.len(), args.from.unwrap_or(0));
+    if from >= matches {
+        return Some(Err(AxError::argument("from", format!("{name} has {matches} rows; from {from} is past the end"), "leave from out for the first page")));
+    }
+    let limit = args.limit.unwrap_or(SEARCH_LIMIT_MOST).min(SEARCH_LIMIT_MOST);
+    let results: Vec<Explained> = rows.iter().skip(from).take(limit).map(exact_entry).collect();
+    let next_from = next_from_of(matches, from, results.len());
+    let showing = (results.len() < matches).then(|| match next_from {
+        Some(next) => format!("matches: {matches}, shown: {from}..{next}; search with from: {next} reads on"),
+        None => format!("matches: {matches}, shown: {from}..{matches}"),
+    });
+    Some(Ok(Reply::text(out.text(&Detailed { needs: Vec::new(), recipe: None, matches, showing, next_from, results }, &[]))))
+}
+
+fn search(docs: &[Doc], index: &mut facade::SearchIndex, args: Value, out: Out) -> Result<Reply, AxError> {
     let args: SearchArgs = parse("search", args)?;
     if args.limit == Some(0) {
         return Err(AxError::argument("limit", "the limit is 1 or more", format!("leave it out for {DEFAULT_SEARCH_LIMIT}")));
     }
     let limit = if args.detail { args.limit.unwrap_or(SEARCH_LIMIT_MOST).min(SEARCH_LIMIT_MOST) } else { args.limit.unwrap_or(DEFAULT_SEARCH_LIMIT).min(SEARCH_LIMIT_MOST) };
     let from = args.from.unwrap_or(0);
-    if from == 0 {
-        if let Some(reply) = typed(docs, &args.query, out) {
-            return reply;
-        }
+    if let Some(guide) = shell::guide(&args.query, out) {
+        return guide;
     }
-    let (matches, results) = searched(docs, &args.query, limit, from);
+    let python = python_batch_rows(docs, &args.query);
+    let widened: Vec<Doc>;
+    let named = if python.is_empty() {
+        docs
+    } else {
+        widened = docs.iter().cloned().chain(python).collect();
+        &widened
+    };
+    if let Some(batch) = search_names::batch(named, &args.query, from, limit) {
+        return Ok(Reply::text(out.text(&batch, &[])));
+    }
+    if let Some(reply) = typed(docs, &args.query, out, from, args.limit.unwrap_or(SEARCH_LIMIT_MOST).min(SEARCH_LIMIT_MOST), args.detail) {
+        return reply;
+    }
+    if let Some(reply) = python_page(docs, &args, out) {
+        return reply;
+    }
+    let pool: Vec<&Doc> = docs.iter().collect();
+    let asked = index.needs(&pool, &args.query, in_scope);
+    let preview = asked.iter().any(Need::requests_preview);
+    let restricted = preview || asked.iter().any(|need| need.limit);
+    let topics = restricted.then(|| asked.iter().filter(|n| !n.limit).map(|n| n.text.as_str()).collect::<Vec<_>>().join("; "));
+    let mut found = ipc_docs::beside(docs, topics.as_deref().unwrap_or(&args.query), facade::merged(&asked));
+    let export = docs.iter().find(|doc| !restricted && doc.name == crate::cli::bounded::NAME)
+        .and_then(|doc| crate::cli::bounded::example(&args.query).map(|args| (doc, args)));
+    if let Some((doc, _)) = &export {
+        let direct = found.first().is_some_and(|hit| hit.name.eq_ignore_ascii_case(args.query.trim()));
+        found.retain(|hit| hit.name != doc.name);
+        found.insert(usize::from(direct), doc);
+    }
+    let setup = (!restricted).then(|| combined_setup(docs, &args.query, &asked)).flatten();
+    if let Some(setup) = setup {
+        found.retain(|doc| doc.name != setup.name);
+        found.insert(0, setup);
+    }
+    let matches = found.len();
+    let results: Vec<&Doc> = found.into_iter().skip(from).take(limit).collect();
     if matches == 0 {
         return Err(AxError::new(Fault::NotFound, Some(&args.query), format!("no command or query of {} matches these words", docs.len()), "try other words, such as the object (track, zone, symbol) and the action (move, set, add)"));
     }
-    if from == 0 {
-        if let Some(doc) = results.iter().find(|doc| doc.name == args.query.trim()) {
-            return Ok(Reply::text(out.text(&Detailed { matches: 1, showing: None, next_from: None, results: vec![explained(doc)] }, &[])));
-        }
+    let mut needs = if from == 0 { bests(&asked, preview || args.detail && asked.len() > 1) } else { Vec::new() };
+    if let Some(guide) = setup.filter(|_| from == 0).and_then(|doc| facade::operation_guide(&doc.name))
+        && let (Some(example), Some(read), Some(effect)) = (guide.example, guide.read, guide.effect)
+    {
+        needs.insert(0, format!("combined setup, one call: {example}; read: {read}; {effect}"));
     }
+    let recipe = export.filter(|_| from == 0).map(|(_, example)| example).or_else(|| {
+        (from == 0 && !restricted).then(|| facade::recipe_for(&args.query)).flatten().map(|(title, calls)| format!("{title}: {calls}"))
+    });
     if args.detail {
-        let needs = args.query.split([';', ',']).filter(|need| !need.trim().is_empty()).count();
-        let results = within_detail_budget(&results, needs);
+        let count = asked.iter().filter(|need| !need.limit).count();
+        let spent = serde_json::to_string(&(&needs, &recipe)).expect("search text serializes").len();
+        let results = within_detail_budget(&results, count, spent);
         let next_from = next_from_of(matches, from, results.len());
         let showing = showing_for_page(matches, from, results.len(), next_from);
-        return Ok(Reply::text(out.text(&Detailed { matches, showing, next_from, results }, &[])));
+        return Ok(Reply::text(out.text(&Detailed { needs, recipe, matches, showing, next_from, results }, &[])));
     }
     let next_from = next_from_of(matches, from, results.len());
     let showing = showing_for_page(matches, from, results.len(), next_from);
     let lines = results
         .iter()
         .map(|doc| {
-            let line = format!("{} [{}] {}", signature(doc), doc.via, gist(&doc.about));
-            if doc.via == "plan" { format!("{line}; run it as a plan step: do {{plan: [{{command: {:?}, args: {{...}}}}]}}", doc.name) } else { line }
+            let line = format!("{} [{}] {}{}", signature(doc), doc.via, access_hint(doc), gist(&doc.about));
+            if doc.via == "plan" && !restricted { format!("{line}; run it as a plan step: do {{plan: [{{command: {:?}, args: {{...}}}}]}}", doc.name) } else { line }
         })
         .collect();
-    let recipe = if from == 0 { facade::recipe_for(&args.query).map(|(title, calls)| format!("{title}: {calls}")) } else { None };
-    Ok(Reply::text(out.text(&Searched { matches, showing, recipe, next_from, results: lines }, &[])))
+    Ok(Reply::text(out.text(&Searched { needs, matches, showing, recipe, next_from, results: lines }, &[])))
 }
 
 #[derive(Serialize)]

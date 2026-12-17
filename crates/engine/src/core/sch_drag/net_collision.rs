@@ -42,7 +42,7 @@ pub(in crate::core) const DRAG_NET_COLLISION: QueryDef = QueryDef {
         ArgDef::new("ids", ArgKind::Ids, "The items to drag.").required(),
         ArgDef::new("dx", ArgKind::Integer, "The offset to the right, in nanometres.").default("0"),
         ArgDef::new("dy", ArgKind::Integer, "The offset down, in nanometres.").default("0"),
-        ArgDef::new("page", ArgKind::Text, "The page number of the sheet, for a file that several sheets use."),
+        ArgDef::new("page", ArgKind::Text, "Page number or sheet path (/uuid/uuid) of the sheet, when several sheets use the document's file. Omitted: the first sheet path."),
     ],
     run: drag_net_collision,
 };

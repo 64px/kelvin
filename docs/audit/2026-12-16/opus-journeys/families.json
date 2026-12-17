@@ -1,0 +1,4865 @@
+{
+ "summary": {
+  "project lifecycle": {
+   "mcp:default": 1,
+   "mcp:legacy": 3,
+   "mcp:full": 44,
+   "cli": 13,
+   "ipc": 10
+  },
+  "plugins and scripting": {
+   "mcp:default": 3,
+   "mcp:legacy": 5,
+   "mcp:full": 9,
+   "cli": 14,
+   "script": 1,
+   "ipc": 14
+  },
+  "review and checks": {
+   "mcp:legacy": 2,
+   "mcp:full": 33,
+   "cli": 12,
+   "script": 10,
+   "ipc": 20
+  },
+  "board layout edit": {
+   "mcp:full": 159,
+   "script": 33,
+   "ipc": 17
+  },
+  "schematic edit": {
+   "mcp:full": 127,
+   "cli": 1,
+   "ipc": 1
+  },
+  "routing and repair": {
+   "mcp:full": 58,
+   "cli": 2,
+   "script": 3,
+   "ipc": 1
+  },
+  "fabrication": {
+   "mcp:full": 27,
+   "cli": 51,
+   "script": 10,
+   "ipc": 1
+  },
+  "library": {
+   "mcp:full": 142,
+   "cli": 5,
+   "script": 12
+  },
+  "simulation": {
+   "mcp:full": 15,
+   "cli": 2,
+   "script": 1
+  },
+  "setup and rules": {
+   "mcp:full": 40,
+   "cli": 1,
+   "script": 2,
+   "ipc": 16
+  },
+  "git": {
+   "mcp:full": 32,
+   "cli": 3
+  },
+  "other": {
+   "ipc": 1
+  }
+ },
+ "counts": {
+  "default": 4,
+  "legacy": 10,
+  "full": 686
+ },
+ "full_not_in_snapshot": [],
+ "snapshot_not_in_full": [],
+ "rows": [
+  {
+   "kind": "mcp:default",
+   "name": "open",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:default",
+   "name": "do",
+   "family": "plugins and scripting"
+  },
+  {
+   "kind": "mcp:default",
+   "name": "render",
+   "family": "plugins and scripting"
+  },
+  {
+   "kind": "mcp:default",
+   "name": "search",
+   "family": "plugins and scripting"
+  },
+  {
+   "kind": "mcp:legacy",
+   "name": "summary",
+   "family": "review and checks"
+  },
+  {
+   "kind": "mcp:legacy",
+   "name": "check",
+   "family": "review and checks"
+  },
+  {
+   "kind": "mcp:legacy",
+   "name": "render",
+   "family": "plugins and scripting"
+  },
+  {
+   "kind": "mcp:legacy",
+   "name": "edit",
+   "family": "plugins and scripting"
+  },
+  {
+   "kind": "mcp:legacy",
+   "name": "search",
+   "family": "plugins and scripting"
+  },
+  {
+   "kind": "mcp:legacy",
+   "name": "open",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:legacy",
+   "name": "save",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:legacy",
+   "name": "undo",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:legacy",
+   "name": "execute",
+   "family": "plugins and scripting"
+  },
+  {
+   "kind": "mcp:legacy",
+   "name": "plugin",
+   "family": "plugins and scripting"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "open",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "save",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "undo",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "redo",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "apply_batch",
+   "family": "plugins and scripting"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "preview_batch",
+   "family": "plugins and scripting"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "render",
+   "family": "plugins and scripting"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "execute",
+   "family": "plugins and scripting"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "plugin",
+   "family": "plugins and scripting"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "summary",
+   "family": "review and checks"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "items",
+   "family": "review and checks"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "item",
+   "family": "review and checks"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "annotation_check",
+   "family": "review and checks"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_model3d",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "grid_snap",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_origin",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "item_bounding_box",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "pad_polygon",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "text_extents",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "terminal_point",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "bus_members",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "symbol_fields",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "symbol_fields_table",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "schematic_find",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "schematic_search",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "drc_rules",
+   "family": "review and checks"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "drc_rules_matches",
+   "family": "review and checks"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "drc_markers",
+   "family": "review and checks"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_route_selected_anchors",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_autoroute_intent",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_autoroute_failed",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "pcb_courtyard_conflicts",
+   "family": "review and checks"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_multichannel_areas",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_rule_area_sources",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "drc_report",
+   "family": "review and checks"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "erc_markers",
+   "family": "review and checks"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "erc_report",
+   "family": "review and checks"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_inspect_clearance",
+   "family": "review and checks"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_inspect_constraints",
+   "family": "review and checks"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_inspect_violation",
+   "family": "review and checks"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_diff_footprint",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "sch_diff_symbol",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "sch_bom_generator",
+   "family": "fabrication"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "sch_bom_netlist",
+   "family": "fabrication"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_assignments",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_candidates",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_auto_associate",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_legacy",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "library_list",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "library_items",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "library_item",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "library_search",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "item_properties",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "sim_run",
+   "family": "simulation"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "sim_probe",
+   "family": "simulation"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "sim_tuner",
+   "family": "simulation"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "sim_model_editor",
+   "family": "simulation"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "sim_library_model_editor",
+   "family": "simulation"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "sim_ngspice",
+   "family": "simulation"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "sim_signals",
+   "family": "simulation"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "sim_trace",
+   "family": "simulation"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "sim_workbook",
+   "family": "simulation"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "sim_command_form",
+   "family": "simulation"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "sim_command_build",
+   "family": "simulation"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "sim_workbook_text",
+   "family": "simulation"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "nets",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "components",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "layers",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "history",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "ds_items",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "ds_item",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "ds_settings",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "ds_preview",
+   "family": "review and checks"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "calc_regulator",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "calc_resistor_combination",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "calc_spacing_ipc2221",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "calc_spacing_iec60664",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "calc_via_size",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "calc_track_width",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "calc_fusing_current",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "calc_cable_size",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "calc_wavelength",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "calc_attenuator",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "calc_transline",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "calc_eseries",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "calc_color_code",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "calc_board_class",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "calc_galvanic_corrosion",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "schematic_expand_connection",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "schematic_netclass_assignment",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_netclass_assignment",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "schematic_net_navigator",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "schematic_bus_migrations",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "schematic_update_symbol_fields",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "project_rescue_candidates",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "schematic_connection_at",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "sheet_pin_sync",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "sheet_drop_target",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "schematic_drag_net_collision",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "clipboard_copy",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "circuit_copy",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "clipboard_copy_as_text",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "schematic_wire_label_name",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "schematic_kicad_netlist",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "design_audit",
+   "family": "review and checks"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "schematic_item_name",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "variants",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "variant_item",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_select_box",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_filter_selection",
+   "family": "plugins and scripting"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_select_lasso",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_select_point",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_item_edit_points",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "sch_item_edit_points",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_item_vertices",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_select_net",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_generators",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_select_sheet",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_snap",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_statistics",
+   "family": "review and checks"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_export_hyperlynx",
+   "family": "fabrication"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_export_idf",
+   "family": "fabrication"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_export_vrml",
+   "family": "fabrication"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_export_specctra_dsn",
+   "family": "fabrication"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_measure",
+   "family": "review and checks"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_expand_connection",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_sync_selection",
+   "family": "plugins and scripting"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_search",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_nets",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_net_items",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_ratsnest",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_select_unconnected",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_migrate_3d_models_missing",
+   "family": "fabrication"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_unresolved_wrl_references",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_grab_unconnected",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_unroute_segment_remainder",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_net_inspector",
+   "family": "review and checks"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_net_colors",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "setup",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_stackup_report",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "custom_rules_check",
+   "family": "review and checks"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "tuning_profile_calculate",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_check",
+   "family": "review and checks"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "zone_auto_assigned_priorities",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_wizards",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_copy",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_pad_table",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_field_table",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_footprint_field_table",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_import_layers",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_export_file",
+   "family": "fabrication"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_symbol_text",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_symbol_file_symbols",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_item_copy",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_symbol_items",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_shape_edit_points",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_symbol_check",
+   "family": "review and checks"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "symbol_library_links",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "symbol_library_fields_table",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_symbol_pin_table",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_symbol_pin_table_text",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_pin_parse_table",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "design_block_libraries",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "design_block_list",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "design_block_info",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "design_block_layout",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "part_search",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "vcs_repository",
+   "family": "git"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "vcs_status",
+   "family": "git"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "vcs_log",
+   "family": "git"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "vcs_diff",
+   "family": "git"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "vcs_branches",
+   "family": "git"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "vcs_changes",
+   "family": "git"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "vcs_history",
+   "family": "git"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "vcs_pcb_merge",
+   "family": "git"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "vcs_compare",
+   "family": "git"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "vcs_review",
+   "family": "git"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "vcs_init",
+   "family": "git"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "vcs_remove",
+   "family": "git"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "vcs_add",
+   "family": "git"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "vcs_remove_from_index",
+   "family": "git"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "vcs_commit",
+   "family": "git"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "vcs_amend",
+   "family": "git"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "vcs_branch",
+   "family": "git"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "vcs_switch",
+   "family": "git"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "vcs_revert",
+   "family": "git"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "vcs_remote",
+   "family": "git"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "vcs_fetch",
+   "family": "git"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "vcs_pull",
+   "family": "git"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "vcs_push",
+   "family": "git"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "vcs_reset_to_upstream",
+   "family": "git"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "vcs_rebase",
+   "family": "git"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "vcs_clone",
+   "family": "git"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "vcs_history_snapshot",
+   "family": "git"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "vcs_history_restore",
+   "family": "git"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "vcs_history_tag_save",
+   "family": "git"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "vcs_pin_add",
+   "family": "git"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "vcs_pin_resolve",
+   "family": "git"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "vcs_pin_remove",
+   "family": "git"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "project_create",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "item_add",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "item_delete",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "item_move",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "item_replace",
+   "family": "fabrication"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "symbol_place",
+   "family": "fabrication"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "symbol_add_power_flag",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "wire_add",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "bus_add",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "line_add",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "wire_connect",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "label_add",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "junction_add",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "no_connect_add",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "sheet_add",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "sheet_add_from_file",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "sheet_import",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "sheet_pin_add",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "sheet_pin_set",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "bus_entry_add",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "text_add",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "text_box_add",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "shape_add",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "graphics_import",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "table_add",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "table_add_row_above",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "table_add_row_below",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "table_add_column_before",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "table_add_column_after",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "table_delete_rows",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "table_delete_columns",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "table_merge_cells",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "table_unmerge_cells",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "table_export_csv",
+   "family": "fabrication"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "table_edit",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "rule_area_add",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "image_add",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "image_edit",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "schematic_annotate",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "annotation_clear",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "item_rotate",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "item_mirror",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "item_autoplace_fields",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "item_set_attribute",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "field_set",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "sheet_set_page_number",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "schematic_set_page_settings",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "sheet_cleanup_pins",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "sheet_autoplace_pins",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "sheet_sync_pin",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "sheet_add_labels",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "sheet_save_copy",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "label_convert",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "net_rename",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "text_justify",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "schematic_edit_text_and_graphics",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "text_increment",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "bus_migration_apply",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "clipboard_paste",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "circuit_paste",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "item_duplicate",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "item_align",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "item_move_to_sheet",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "item_swap",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "pin_swap_labels",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "symbol_swap_unit_labels",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "pin_helper",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "pin_swap_pins",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "project_rescue_symbols",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "project_remap_symbols",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "item_repeat",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "item_save_repeat",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "symbol_set_unit",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "symbol_set_body_style",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "symbol_set_fields",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "schematic_replace_all",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "schematic_replace",
+   "family": "fabrication"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "drc_rules_set",
+   "family": "review and checks"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "drc_exclude",
+   "family": "review and checks"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "drc_include",
+   "family": "review and checks"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "drc_set_severity",
+   "family": "review and checks"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "erc_exclude",
+   "family": "review and checks"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "erc_include",
+   "family": "review and checks"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "erc_set_severity",
+   "family": "review and checks"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "symbol_assign_footprints",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "symbol_auto_assign_footprints",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "symbol_import_footprint_assignments",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "symbol_convert_legacy_footprints",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_set_equivalence_files",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "item_set",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "ds_item_add",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "ds_item_delete",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "ds_item_move",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "ds_item_set",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "ds_item_set_point",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "ds_settings_set",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "ds_settings_reset",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "ds_preview_set",
+   "family": "review and checks"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "ds_sheet_append",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_route",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_route_diff_pair",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "item_drag",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "wire_break",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "wire_slice",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "item_align_to_grid",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "symbol_place_unit",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "annotation_increment",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "shape_add_corner",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "shape_remove_corner",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "sch_item_move_point",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "sim_set_model",
+   "family": "simulation"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "sim_set_library_model",
+   "family": "simulation"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "sim_update_tuner_value",
+   "family": "simulation"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "bus_unfold",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "symbol_add_field",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "symbol_rename_field",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "symbol_remove_field",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "symbol_field_add",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "symbol_field_delete",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "symbol_field_move",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "symbol_pin_alt",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "symbol_pin_display",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "symbol_update",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "symbol_update_from_editor",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "variant_add",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "variant_delete",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "variant_rename",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "variant_copy",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "variant_set_description",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "variant_set_current",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "variant_set_attribute",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "variant_set_field",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_item_rotate",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_item_flip",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_item_mirror",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_item_duplicate",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_item_move_exact",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_item_lock",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_item_group",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_item_ungroup",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_item_add_to_group",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_item_remove_from_group",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_group_set",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_item_align",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_item_distribute",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_item_swap",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_item_justify_text",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_item_change_track_width",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_item_toggle_footprint_attribute",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_text_increment",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_item_heal_shapes",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_item_simplify_polygons",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_item_add_corner",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_item_remove_corner",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_item_chamfer_corner",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_item_move_point",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_item_set_vertices",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_item_fillet_lines",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_item_chamfer_lines",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_item_dogbone_corners",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_item_extend_lines",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_item_merge_polygons",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_item_subtract_polygons",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_item_intersect_polygons",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_item_delete",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_item_fillet_tracks",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_item_outset",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_autoplace_selected",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_autoplace_offboard",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_place_footprints",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_item_convert_to_arc",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_item_convert_to_lines",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_item_convert_to_tracks",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_item_convert_to_polygon",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_item_convert_to_zone",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_item_convert_to_rule_area",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_item_create_array",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_item_pack_footprints",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_place_footprint",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_add_via",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_stitch_vias",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_fanout",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_stackup_apply_preset",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "fab_apply_house",
+   "family": "fabrication"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "project_copy_setup",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "symbol_set_footprint_defaults",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_stackup_impedance_targets",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_add_line",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_add_rectangle",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_add_circle",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_add_arc",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_add_bezier",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_inject_marker",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_set_title_block",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_set_origin",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_set_properties",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_set_variants",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_add_footprint_field",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_set_page_settings",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_set_embedded_files",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_add_embedded_file",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_remove_embedded_file",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_set_embedded_fonts",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "sch_add_embedded_file",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "sch_remove_embedded_file",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "sch_set_embedded_fonts",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_add_text",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_add_text_box",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_edit_text_and_graphics",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_delete_items",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_swap_layers",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_edit_tracks_and_vias",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_item_set_track_via_properties",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_step_sizes",
+   "family": "fabrication"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_remove_unused_pad_layers",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_edit_zone",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_edit_teardrops",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_set_pad_properties",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_edit_footprint_fields",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_patch_fields",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_set_footprint_properties",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_collect_3d_models",
+   "family": "fabrication"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_migrate_3d_models",
+   "family": "fabrication"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_auto_migrate_3d_models",
+   "family": "fabrication"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "schematic_update_from_board",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_set_footprint_models",
+   "family": "fabrication"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_add_footprint_embedded_file",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_remove_footprint_embedded_file",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_set_footprint_embedded_fonts",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_add_barcode",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_edit_barcode",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_add_reference_image",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_import_graphics",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_add_track",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_add_track_arc",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_add_polygon",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_add_zone",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_add_rule_area",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_add_zone_cutout",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_add_point",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_add_table",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_edit_table",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "project_set_ipc2581_bom",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_table_add_row_above",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_table_add_row_below",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_table_add_column_before",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_table_add_column_after",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_table_delete_rows",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_table_delete_columns",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_table_merge_cells",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_table_unmerge_cells",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_export_table_csv",
+   "family": "fabrication"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_append_board",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_repair_board",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_repair_footprint",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_add_microwave_gap",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_add_microwave_stub",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_add_microwave_stub_arc",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_add_microwave_polygon",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_add_microwave_inductor",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_unroute_selected",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_unroute_segment",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_add_zone_similar",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_add_dimension_aligned",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_add_dimension_orthogonal",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_add_dimension_center",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_add_dimension_radial",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_add_dimension_leader",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_add_board_characteristics",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_add_stackup_table",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "zone_fill",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "zone_merge_filled",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "text_variables_set",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "net_classes_set",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "net_classes_merge",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_set_enabled_layers",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "netclass_assign",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "drc_severities_set",
+   "family": "review and checks"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "erc_severities_set",
+   "family": "review and checks"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "constraints_set",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "predefined_sizes_set",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "teardrops_set",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "tuning_patterns_set",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "mask_paste_set",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_formatting_set",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "plot_settings_set",
+   "family": "fabrication"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "component_classes_set",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "custom_rules_set",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_layers_set",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_defaults_set",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_stackup_set",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_finish_set",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "zone_hatch_offsets_set",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "tuning_profiles_set",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "schematic_formatting_set",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "schematic_annotation_set",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "field_name_templates_set",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "pin_map_set",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "bus_aliases_set",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "bom_presets_set",
+   "family": "fabrication"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "net_color_set",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "viewports_3d_set",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "layer_presets_set",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "viewports_2d_set",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "zone_auto_assign_priorities",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_autoroute_selected",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_autoroute",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_merge_autorouted",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_autoroute_accept",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "zone_merge",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "zone_duplicate",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "zone_move_priority",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "zone_unfill",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "zone_fill_selected",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "zone_fill_dirty",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "zone_set_priorities",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_cleanup_graphics",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_repeat_layout",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_repeat_sheet",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_generate_rule_areas",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_cleanup_tracks_and_vias",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_footprint_associations",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_reannotate",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_item_position_relative",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_item_offset",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_tidy_silkscreen",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_import_specctra_session",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_swap_pad_nets",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_swap_gate_nets",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_regenerate_generators",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_move_tuning_pattern",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_place_tuning_pattern",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_update_from_schematic",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_import_netlist",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_exchange_footprints",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_checker",
+   "family": "review and checks"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_load_from_board",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_find",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_find_footprint",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "board_export_footprints",
+   "family": "fabrication"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_new",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_wizard",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_library_add",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_library_create",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_edit",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_close",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_save_as",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_rename",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_duplicate",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_delete",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_paste",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_import",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_revert",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_set_properties",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_item_add",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_item_replace",
+   "family": "fabrication"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_item_delete",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_item_move",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_item_rotate",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_item_flip",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_item_mirror",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_item_duplicate",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_item_group",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_item_ungroup",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_place_pad",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_explode_pad",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_set_anchor",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_recombine_pad",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_cleanup_graphics",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_renumber_pads",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_copy_pad_settings",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_apply_pad_settings",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_push_pad_settings",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_set_pad_properties",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_edit_pads",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_edit_fields",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_add_embedded_file",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_remove_embedded_file",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_set_embedded_fonts",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "footprint_save_to_board",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "symbol_library_create",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "symbol_library_add",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "library_set_pinned",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_symbol_create",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_symbol_from_pins",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_symbol_delete",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_symbol_rename",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_symbol_duplicate",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_symbol_add",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "schematic_export_symbols",
+   "family": "fabrication"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "symbol_set_library_links",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "symbol_library_apply_fields_table",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_symbol_flatten",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_symbol_set_properties",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_symbol_add_embedded_file",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_symbol_remove_embedded_file",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_field_set",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_field_move",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_field_remove",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_symbol_update_fields",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "symbol_library_save_as",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_symbol_save_as",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_symbol_export",
+   "family": "fabrication"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_symbol_export_svg",
+   "family": "fabrication"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_symbol_import",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_symbol_move_anchor",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_pin_add",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_pin_set",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_pin_repeat",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_pin_push",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_pin_convert_stacked",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_pin_explode_stacked",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_pin_import_table",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_shape_add",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_shape_set",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_shape_move_point",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_shape_add_corner",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_shape_remove_corner",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_graphics_import",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_text_add",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_text_box_add",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_item_move",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_item_rotate",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_item_mirror",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_item_swap",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_item_delete",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_item_paste",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "lib_item_duplicate",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "design_block_create_library",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "design_block_delete",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "design_block_set_properties",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "design_block_save_sheet",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "design_block_update_from_sheet",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "design_block_save_board",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "design_block_update_from_board",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "design_block_save_selection",
+   "family": "plugins and scripting"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "design_block_update_from_selection",
+   "family": "plugins and scripting"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "design_block_save_to_linked",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "design_block_place",
+   "family": "fabrication"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "design_block_place_linked",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "design_block_apply_layout",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "design_block_place_as_sheet",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "part_import",
+   "family": "library"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "project_templates",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "project_new",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "project_from_template",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "project_import",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "project_import_schematic",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "project_import_board",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "project_import_board_layers",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "project_tree",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "project_recent",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "project_remember",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "project_forget",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "project_archive",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "project_unarchive",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "project_backup",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "project_lock",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "pcm_repositories",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "pcm_packages",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "pcm_installed",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "pcm_install",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "pcm_install_file",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "pcm_uninstall",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "pcm_pin",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "route_start",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "route_set_mode",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "route_drag",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "route_break_track",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "route_drag_fix",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "route_move",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "route_fix",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "route_finish",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "route_cancel",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "route_attempt_finish",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "route_continue_from_end",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "route_undo_segment",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "route_flip_posture",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "route_corner_mode",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "route_switch_layer",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "route_place_via",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "route_set_settings",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "route_set_magnetic",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "route_set_sizes",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "route_set_layer_pair",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "route_cycle_layer_pair",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "mcp:full",
+   "name": "route_set_layer_pairs",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin api",
+   "family": "plugins and scripting"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin api serve",
+   "family": "plugins and scripting"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin ax",
+   "family": "plugins and scripting"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin ax check",
+   "family": "review and checks"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin ax diff",
+   "family": "git"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin ax find",
+   "family": "review and checks"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin ax inspect",
+   "family": "review and checks"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin ax query",
+   "family": "review and checks"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin ax render",
+   "family": "review and checks"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin ax review",
+   "family": "review and checks"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin ax search",
+   "family": "plugins and scripting"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin ax setup",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin ax summary",
+   "family": "review and checks"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin fab",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin fab check",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin fp",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin fp export",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin fp export svg",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin fp upgrade",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin jobset",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin jobset run",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin lib",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin lib create-part",
+   "family": "library"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin lib import",
+   "family": "library"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin lib search",
+   "family": "library"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin mcp",
+   "family": "plugins and scripting"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin mcp --attach",
+   "family": "plugins and scripting"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin parts",
+   "family": "library"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin pcb",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin pcb autoroute",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin pcb diff",
+   "family": "git"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin pcb drc",
+   "family": "review and checks"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin pcb drill",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin pcb export",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin pcb export 3dpdf",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin pcb export brep",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin pcb export drill",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin pcb export dxf",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin pcb export gencad",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin pcb export gerbers",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin pcb export glb",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin pcb export glb --studio",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin pcb export hpgl",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin pcb export ipc2581",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin pcb export ipcd356",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin pcb export odb",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin pcb export pcb3d",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin pcb export pdf",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin pcb export ply",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin pcb export pos",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin pcb export ps",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin pcb export stats",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin pcb export step",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin pcb export stl",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin pcb export stpz",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin pcb export svg",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin pcb export u3d",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin pcb export vrml",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin pcb export xao",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin pcb fab",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin pcb ibom",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin pcb import",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin pcb jobfile",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin pcb models",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin pcb place",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin pcb plot",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin pcb render",
+   "family": "review and checks"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin pcb render --studio",
+   "family": "review and checks"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin pcb stackup",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin pcb stitch",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin pcb update",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin pcb upgrade",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin pcb vrml",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin plugin",
+   "family": "plugins and scripting"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin plugin api",
+   "family": "plugins and scripting"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin plugin list",
+   "family": "plugins and scripting"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin plugin preview",
+   "family": "review and checks"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin plugin run",
+   "family": "plugins and scripting"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin plugin scaffold",
+   "family": "plugins and scripting"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin plugin test",
+   "family": "plugins and scripting"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin plugin trust",
+   "family": "plugins and scripting"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin plugin untrust",
+   "family": "plugins and scripting"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin render",
+   "family": "library"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin sch",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin sch diff",
+   "family": "git"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin sch erc",
+   "family": "review and checks"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin sch export",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin sch export bom",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin sch export dxf",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin sch export hpgl",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin sch export netlist",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin sch export pdf",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin sch export ps",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin sch export python-bom",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin sch export svg",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin sch sim",
+   "family": "simulation"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin sch upgrade",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin sim",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin sim netlist",
+   "family": "simulation"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin sym",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin sym export",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin sym export svg",
+   "family": "fabrication"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin sym upgrade",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "cli",
+   "name": "kelvin version",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.apply",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.attempt",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.blender.open",
+   "family": "fabrication"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.board.opens",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.board.outline",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.board.pours",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.board.setOutline",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.board.stitchPlan",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.board.zonesAt",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.brief",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.build",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.changes",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.checkpoint",
+   "family": "review and checks"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.commands",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.connections",
+   "family": "review and checks"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.datasheet",
+   "family": "library"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.documents",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.drc",
+   "family": "review and checks"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.drc.local",
+   "family": "review and checks"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.erc",
+   "family": "review and checks"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.export.fab",
+   "family": "fabrication"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.export.ibom",
+   "family": "fabrication"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.export.layers",
+   "family": "fabrication"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.export.model",
+   "family": "fabrication"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.export.render3d",
+   "family": "fabrication"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.fab",
+   "family": "fabrication"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.fab.check",
+   "family": "fabrication"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.find",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.footprint",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.footprints",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.help",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.inspect",
+   "family": "review and checks"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.item",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.items",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.layers",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.lib.create",
+   "family": "library"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.lib.find",
+   "family": "library"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.lib.footprint",
+   "family": "library"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.lib.libraries",
+   "family": "library"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.lib.pick",
+   "family": "library"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.lib.resolve",
+   "family": "library"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.lib.symbol",
+   "family": "library"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.log",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.measure",
+   "family": "review and checks"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.measure.coverage",
+   "family": "review and checks"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.measure.neck",
+   "family": "review and checks"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.mil",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.mm",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.near",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.nets",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.pads",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.panel.plan",
+   "family": "fabrication"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.panel.write",
+   "family": "fabrication"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.parts.create",
+   "family": "library"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.parts.import",
+   "family": "library"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.parts.search",
+   "family": "library"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.parts.specFromDatasheet",
+   "family": "library"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.plugin",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.plugins",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.properties",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.query",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.review",
+   "family": "review and checks"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.rules",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.selection",
+   "family": "plugins and scripting"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.setup",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.shape.setPoints",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.sim.run",
+   "family": "simulation"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.summary",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.symbols",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.toMil",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.toMm",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "script",
+   "name": "kelvin.tryCopper",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.board.commands.AddEmbeddedFiles",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.board.commands.CheckPadstackPresenceOnLayers",
+   "family": "review and checks"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.board.commands.FlipItems",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.board.commands.GetActiveLayer",
+   "family": "review and checks"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.board.commands.GetBoardEditorAppearanceSettings",
+   "family": "review and checks"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.board.commands.GetBoardEnabledLayers",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.board.commands.GetBoardLayerByName",
+   "family": "review and checks"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.board.commands.GetBoardLayerName",
+   "family": "review and checks"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.board.commands.GetBoardOrigin",
+   "family": "review and checks"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.board.commands.GetBoardStackup",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.board.commands.GetConnectedItems",
+   "family": "review and checks"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.board.commands.GetEmbeddedFiles",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.board.commands.GetGraphicsDefaults",
+   "family": "review and checks"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.board.commands.GetItemsByNet",
+   "family": "review and checks"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.board.commands.GetItemsByNetClass",
+   "family": "review and checks"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.board.commands.GetNetClassForNets",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.board.commands.GetNets",
+   "family": "review and checks"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.board.commands.GetPadShapeAsPolygon",
+   "family": "review and checks"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.board.commands.GetVisibleLayers",
+   "family": "review and checks"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.board.commands.InjectDrcError",
+   "family": "review and checks"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.board.commands.InteractiveMoveItems",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.board.commands.KelvinCheckedSave",
+   "family": "review and checks"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.board.commands.KelvinCommand",
+   "family": "plugins and scripting"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.board.commands.KelvinExportSpecctraDsn",
+   "family": "fabrication"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.board.commands.KelvinFillZones",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.board.commands.KelvinGetArcCenters",
+   "family": "plugins and scripting"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.board.commands.KelvinImportSpecctraSession",
+   "family": "routing and repair"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.board.commands.KelvinMergePrimitives",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.board.commands.KelvinMoveItems",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.board.commands.KelvinQuery",
+   "family": "plugins and scripting"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.board.commands.KelvinRotateItems",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.board.commands.KelvinSetItemSettings",
+   "family": "plugins and scripting"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.board.commands.RefillZones",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.board.commands.SetActiveLayer",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.board.commands.SetBoardEditorAppearanceSettings",
+   "family": "review and checks"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.board.commands.SetBoardEnabledLayers",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.board.commands.SetBoardOrigin",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.board.commands.SetEmbeddedFiles",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.board.commands.SetVisibleLayers",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.common.commands.AddToSelection",
+   "family": "plugins and scripting"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.common.commands.AddVariant",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.common.commands.BeginCommit",
+   "family": "plugins and scripting"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.common.commands.ClearSelection",
+   "family": "plugins and scripting"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.common.commands.CopyVariant",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.common.commands.CreateItems",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.common.commands.DeleteItems",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.common.commands.DeleteVariant",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.common.commands.EndCommit",
+   "family": "plugins and scripting"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.common.commands.ExpandTextVariables",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.common.commands.GetBoundingBox",
+   "family": "review and checks"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.common.commands.GetCurrentVariant",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.common.commands.GetItems",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.common.commands.GetItemsById",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.common.commands.GetKiCadBinaryPath",
+   "family": "other"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.common.commands.GetNetClasses",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.common.commands.GetOpenDocuments",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.common.commands.GetPluginSettingsPath",
+   "family": "plugins and scripting"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.common.commands.GetSelection",
+   "family": "plugins and scripting"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.common.commands.GetTextAsShapes",
+   "family": "schematic edit"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.common.commands.GetTextExtents",
+   "family": "review and checks"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.common.commands.GetTextVariables",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.common.commands.GetTitleBlockInfo",
+   "family": "review and checks"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.common.commands.GetVariants",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.common.commands.GetVersion",
+   "family": "plugins and scripting"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.common.commands.HitTest",
+   "family": "review and checks"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.common.commands.ParseAndCreateItemsFromString",
+   "family": "board layout edit"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.common.commands.Ping",
+   "family": "plugins and scripting"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.common.commands.RemoveFromSelection",
+   "family": "plugins and scripting"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.common.commands.RenameVariant",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.common.commands.RevertDocument",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.common.commands.RunAction",
+   "family": "plugins and scripting"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.common.commands.SaveCopyOfDocument",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.common.commands.SaveDocument",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.common.commands.SaveDocumentToString",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.common.commands.SaveSelectionToString",
+   "family": "project lifecycle"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.common.commands.SetCurrentVariant",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.common.commands.SetNetClasses",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.common.commands.SetTextVariables",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.common.commands.SetTitleBlockInfo",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.common.commands.SetVariantDescription",
+   "family": "setup and rules"
+  },
+  {
+   "kind": "ipc",
+   "name": "kiapi.common.commands.UpdateItems",
+   "family": "board layout edit"
+  }
+ ]
+}

@@ -1,0 +1,17 @@
+[
+  {"say": "nested result keeps its original as r1 and the hint names the brief", "call": {"code": "const check=kelvin.inspect({refill:true});return {check,parts:kelvin.footprints()}"}, "has": ["result_id: r1", "/check is a brief", "params.snapshot.check.details"]},
+  {"say": "exact pointer needs no rewrite", "call": {"job": "r1", "select": "/check/details/drc/rules"}, "has": ["result_bytes: 2"], "not": ["resolved"]},
+  {"say": "pointer without the brief wrapper", "call": {"job": "r1", "select": "/check/drc/rules"}, "has": ["resolved", "/check/details/drc/rules"], "not": ["has no"]},
+  {"say": "pointer without the key either", "call": {"job": "r1", "select": "/drc/rules"}, "has": ["resolved", "/check/details/drc/rules"], "not": ["has no"]},
+  {"say": "pointer with the reply's result prefix", "call": {"job": "r1", "select": "/result/check/drc/rules"}, "has": ["resolved", "/check/details/drc/rules"], "not": ["has no"]},
+  {"say": "batch mixes a rewritten and an exact pointer", "call": {"job": "r1", "select": ["/check/drc/rules", "/parts/*/reference"]}, "has": ["resolved", "/check/details/drc/rules", "C1"]},
+  {"say": "dotted names are refused with the pointer they probably meant", "call": {"job": "r1", "select": "params.snapshot.check.drc"}, "has": ["Try /check/drc."], "not": ["resolved"]},
+  {"say": "a refused select never runs the script", "call": {"code": "return 1", "select": "check.drc"}, "has": ["Try /check/drc."]},
+  {"say": "first call with select rewrites and says so", "call": {"code": "const check=kelvin.inspect({refill:true});return {check,parts:kelvin.footprints()}", "select": "/check/drc/rules"}, "has": ["resolved", "/check/details/drc/rules"], "not": ["selection_error"]},
+  {"say": "a path in no brief's data stays an error with the names it has", "call": {"job": "r1", "select": "/check/drc/nonexistent"}, "has": ["has no /check/drc/nonexistent"], "not": ["resolved"]},
+  {"say": "a key that two siblings own is ambiguous and offers both", "call": {"job": "r1", "select": "/errors"}, "has": ["paths end that way", "/check/details/drc/errors", "/check/details/erc/errors"], "not": ["resolved"]},
+  {"say": "explicit summary is never rewritten to details", "call": {"job": "r1", "select": "/check/summary/drc/nonexistent"}, "has": ["has no /check/summary/drc/nonexistent"], "not": ["details"]},
+  {"say": "a top-level brief keeps its details", "call": {"code": "return kelvin.inspect({refill:true})"}, "has": ["result_id", "detail_bytes"]},
+  {"say": "details prefix on a kept brief", "call": {"job": "LAST", "select": "/details/drc/rules"}, "has": ["resolved", "/drc/rules"], "not": ["has no"]},
+  {"say": "result prefix on a kept brief", "call": {"job": "LAST", "select": "/result/drc/rules"}, "has": ["resolved", "/drc/rules"], "not": ["has no"]}
+]

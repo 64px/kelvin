@@ -1,4 +1,5 @@
-use kelvin_engine::core::{COMMANDS, Call, Draft, DraftMark, Engine, args::schema, autoroute_digest};
+use kelvin_engine::ax::{Detail, Effects, Reason};
+use kelvin_engine::core::{Applied, COMMANDS, Call, CommandError, Draft, DraftMark, Engine, Problem, ProblemKind, args::schema, autoroute_digest, call_problems, problem_sentences};
 use kelvin_engine::geom::V2;
 use kelvin_engine::pcb::board_outline::board_polygon_outlines;
 use serde::Deserialize;
@@ -15,7 +16,7 @@ use kelvin_engine::progress_reporter::ProgressReporter;
 
 use crate::clock::{Clock, Limits};
 use crate::datasheet;
-use crate::error::Failure;
+use crate::error::{Failure, detail_of};
 use crate::export;
 use crate::facade;
 use crate::logs::LogSink;
@@ -30,12 +31,24 @@ use crate::registry::Plugin;
 use crate::run::{Mode, Script};
 use crate::stitch;
 
+mod savepoint;
+mod try_copper;
+
+pub(crate) use savepoint::Savepoint;
+
+struct Prepared {
+    given: Vec<Call>,
+    calls: Vec<Call>,
+    nets: Vec<Option<String>>,
+}
+
 pub(crate) struct HostState {
     pub(crate) draft: Draft,
     pub(crate) permissions: Permissions,
     pub(crate) selection: Vec<String>,
-    pub(crate) marks: Vec<DraftMark>,
-    pub(crate) mark_reports: Vec<usize>,
+    pub(crate) marks: Vec<Savepoint>,
+    pub(crate) auto_refill: bool,
+    pub(crate) refilled: Vec<(kelvin_engine::kiid::Kiid, String)>,
     pub(crate) reports: Vec<crate::run::Report>,
     pub(crate) callable: Vec<Plugin>,
     pub(crate) logs: LogSink,
@@ -51,7 +64,11 @@ pub(crate) struct HostState {
     mode: Mode,
     pub(crate) by_user: bool,
     pub(crate) attached: bool,
+    pub(crate) doubtful: bool,
     clean: DraftMark,
+    sdk: std::cell::OnceCell<Vec<kelvin_engine::ax::Doc>>,
+    external_help: std::cell::OnceCell<Vec<kelvin_engine::ax::Doc>>,
+    shell_docs: Option<fn() -> Vec<kelvin_engine::ax::Doc>>,
 }
 
 impl HostState {
@@ -63,7 +80,8 @@ impl HostState {
             permissions: script.permissions.clone(),
             selection: script.selection.clone(),
             marks: Vec::new(),
-            mark_reports: Vec::new(),
+            auto_refill: script.refill && matches!(script.author, kelvin_engine::core::Author::Agent { .. }),
+            refilled: Vec::new(),
             reports: Vec::new(),
             callable: script.callable.clone(),
             logs,
@@ -79,12 +97,16 @@ impl HostState {
             mode,
             by_user: false,
             attached: false,
+            doubtful: false,
             clean,
+            sdk: Default::default(),
+            external_help: Default::default(),
+            shell_docs: script.shell_docs,
         })
     }
 
     pub(crate) fn review_target(&self, op: &str) -> Option<&'static str> {
-        if self.draft.mark() != self.clean || !self.permissions.has(Permission::FilesWrite) {
+        if self.draft.edited_since(&self.clean) || !self.permissions.has(Permission::FilesWrite) {
             return None;
         }
         writes_or_starts(op)
@@ -159,11 +181,19 @@ pub(crate) fn bad_arguments(op: &str, error: &serde_json::Error) -> Failure {
 
 pub(crate) fn unreadable(target: &str, signature: Option<String>, error: &serde_json::Error) -> Failure {
     let said = error.to_string();
-    let said = said.split(" at line ").next().unwrap_or(&said);
+    let said = without_text(said.split(" at line ").next().unwrap_or(&said));
+    let mut problem = None;
     let cause = match said.strip_prefix("missing field ") {
-        Some(field) => format!("{field} is missing"),
+        Some(field) => {
+            problem = Some(Problem::new(field.trim_matches('`'), ProblemKind::Missing, "the argument is required"));
+            format!("{field} is missing")
+        }
         None => match said.strip_prefix("unknown field ") {
-            Some(field) => format!("{} is not an argument of {target}", field.split(',').next().unwrap_or(field)),
+            Some(field) => {
+                let field = field.split(',').next().unwrap_or(field);
+                problem = Some(Problem::new(field.trim_matches('`'), ProblemKind::UnknownKey, "the command has no argument of this name"));
+                format!("{field} is not an argument of {target}")
+            }
             None => said.to_string(),
         },
     };
@@ -171,7 +201,15 @@ pub(crate) fn unreadable(target: &str, signature: Option<String>, error: &serde_
         Some(signature) => format!("{signature}; kelvin.help({target:?}) describes each argument"),
         None => "kelvin.commands(\"words\") lists the calls and kelvin.help(name) describes each argument".to_string(),
     };
-    Failure::new("bad arguments", target, cause, hint)
+    let detail = Detail::new(Reason::BadArgument, target, Effects::UNTOUCHED).problems(problem.into_iter().collect());
+    Failure::new("bad arguments", target, cause, hint).with(detail)
+}
+
+fn without_text(said: &str) -> String {
+    match (said.find("string \""), said.rfind("\", expected")) {
+        (Some(start), Some(end)) if end > start => format!("{}a string{}", &said[..start], &said[end + 1..]),
+        _ => said.to_string(),
+    }
 }
 
 fn parse<T: serde::de::DeserializeOwned>(op: &str, args: Value) -> Result<T, Failure> {
@@ -185,6 +223,12 @@ fn parse<T: serde::de::DeserializeOwned>(op: &str, args: Value) -> Result<T, Fai
             });
             if let Some(name) = culprit && !failure.cause.starts_with(&format!("`{name}`")) {
                 failure.cause = format!("`{name}`: {}", failure.cause);
+                if let Some(detail) = failure.detail.as_mut()
+                    && detail.problems.is_empty()
+                {
+                    detail.total = Some(1);
+                    detail.problems.push(Problem::new(name, ProblemKind::InvalidValue, failure.cause.clone()));
+                }
             }
         }
         failure
@@ -262,7 +306,48 @@ fn no_file_read(op: &policy::Operation, args: &Value, target: &str) -> Result<()
 }
 
 fn unknown(name: &str, kind: &str) -> Failure {
-    let near = policy::similar(name, 5);
+    if let Some(doc) = kelvin_engine::ax::external_operation(name) {
+        let hint = if doc.via == "plan" { plan_hint(name) } else { format!("Use {} in a standalone kelvin mcp --full-tools session.", name.replace('.', "_")) };
+        return Failure::new("not allowed in a script", name, "this operation runs outside JavaScript", hint);
+    }
+    let command = match kind {
+        "command" => Some(true),
+        "query" => Some(false),
+        _ => None,
+    };
+    if command == Some(true) && let Some((scope, noun)) = name.split_once('.') {
+        let scope = match scope {
+            "pcb" => "board",
+            "sch" => "schematic",
+            other => other,
+        };
+        for item in noun.strip_suffix('s').into_iter().chain(std::iter::once(noun)) {
+            for verb in ["add", "place"] {
+                let candidate = format!("{scope}.{verb}_{item}");
+                if let Some(op) = policy::operation(&candidate)
+                    && op.command && op.refusal().is_none()
+                {
+                    let hint = format!("To create one, use kelvin.apply({:?}, args). {}", op.name, reference::usage_hint(op.name));
+                    return Failure::new("unknown command", name, "no command has this name", hint);
+                }
+            }
+        }
+    }
+    let redirect = kelvin_engine::core::instead_of(name);
+    if !redirect.is_empty() {
+        return Failure::new(&format!("unknown {kind}"), name, format!("no {kind} has this name"), redirect.trim().to_owned());
+    }
+    if command.is_some() && let Some(doc) = reference::sdk(name.strip_suffix("()").unwrap_or(name))
+        && doc.name.starts_with("kelvin.")
+    {
+        let hint = format!("{} is a script API. {}", doc.name, doc.about);
+        let mut failure = Failure::new(&format!("unknown {kind}"), name, format!("no {kind} has this name"), hint).detailed(if command == Some(true) { "kelvin.apply" } else { "kelvin.query" }, Effects::UNTOUCHED);
+        if let Some(detail) = &mut failure.detail {
+            detail.next = Some(format!("kelvin.help({:?})", doc.name));
+        }
+        return failure;
+    }
+    let near = policy::similar(name, 5, command);
     let hint = match near.is_empty() {
         true => "kelvin.commands(\"words\") searches the names".to_string(),
         false => format!("did you mean {}? kelvin.commands(\"words\") searches the names", near.join(", ")),
@@ -276,7 +361,7 @@ impl Host<'_> {
         if self.state.mode == Mode::Preview {
             return if op == "part_import" { Err(no_preview_download(target)) } else { Ok(()) };
         }
-        if self.state.for_agent() && self.state.draft.mark() != self.state.clean {
+        if self.state.for_agent() && self.state.draft.edited_since(&self.state.clean) {
             return Err(Failure::new(
                 "the design changes of this run are not accepted",
                 target,
@@ -288,11 +373,25 @@ impl Host<'_> {
     }
 
     pub fn call(&mut self, op: &str, args: Value) -> Result<Value, Failure> {
-        self.gate(op)?;
+        let name = reference::kelvin_name(op);
+        let operation = if name.is_empty() { op } else { name };
+        self.gate(op).map_err(|failure| failure.detailed(operation, Effects::UNTOUCHED))?;
+        let effects = if writes_or_starts(op).is_some() { Effects::UNKNOWN_OUTPUT } else { Effects::UNTOUCHED };
+        self.dispatch(op, args).map_err(|failure| {
+            let failure = failure.detailed(operation, effects);
+            self.state.doubtful |= failure.detail.as_ref().is_some_and(|detail| detail.effects == Effects::UNKNOWN_OUTPUT);
+            failure
+        })
+    }
+
+    fn dispatch(&mut self, op: &str, args: Value) -> Result<Value, Failure> {
         let permissions = &self.state.permissions;
         match op {
             "query" => self.query(parse(op, args)?),
             "apply" => self.apply(parse(op, args)?),
+            "try_copper" => self.try_candidates(try_copper::Trial::Copper, parse(op, args)?),
+            "label_positions" => self.label_positions(parse(op, args)?),
+            "try_labels" => self.try_candidates(try_copper::Trial::Labels, parse(op, args)?),
             "items" => {
                 let filter = parse(op, args)?;
                 for (_, kind) in reads::item_documents(self.engine, &filter)? {
@@ -315,7 +414,9 @@ impl Host<'_> {
                 reads::pads(self.engine, refs.as_deref()).map(Value::Array)
             }
             "properties" => {
-                let id = args["id"].as_str().unwrap_or_default();
+                permissions.require_any_read("kelvin.properties")?;
+                let resolved = self.engine.ax().resolve_query("item.properties", &args).map_err(|error| script_failure(error, "kelvin.properties"))?;
+                let id = resolved["id"].as_str().unwrap_or_default();
                 permissions.require(reads::document_of(self.engine, id), "kelvin.properties")?;
                 reads::properties(self.engine, id)
             }
@@ -325,14 +426,24 @@ impl Host<'_> {
                     Check::Drc => permissions.require(Permission::BoardRead, "kelvin.drc")?,
                     Check::Erc => permissions.require(Permission::SchematicRead, "kelvin.erc")?,
                 }
-                reads::report(self.engine, check, options)
+                self.state.checked_report(self.engine, check, options)
+            }
+            "routing" => {
+                permissions.require(Permission::BoardRead, "kelvin.inspect")?;
+                reads::routing(self.engine, parse::<usize>(op, args)?.min(20))
             }
             "summary" => {
                 permissions.require_any_read("kelvin.summary")?;
                 facade::summary(self.engine, permissions, parse(op, args)?)
             }
+            "connections" => facade::trace(self.engine, permissions, args),
             "find" => {
-                permissions.require(facade::find_needs(&args), "kelvin.find")?;
+                if args["kind"] == "field" && self.engine.design().schematic.is_some() {
+                    permissions.require(Permission::SchematicRead, "kelvin.find")?;
+                }
+                if args["kind"] != "field" || self.engine.design().board.is_some() {
+                    permissions.require(facade::find_needs(&args), "kelvin.find")?;
+                }
                 facade::find(self.engine, facade::lengths("kelvin.find", args)?)
             }
             "item" => {
@@ -452,8 +563,9 @@ impl Host<'_> {
                 panel::write(self.engine, &self.state.reach, &mut self.state.outputs, args)
             }
             "datasheet" => {
-                permissions.require(Permission::FilesRead, "kelvin.parts.datasheet")?;
-                parts::datasheet(self.engine, &self.state.reach, parse(op, args)?)
+                permissions.require(Permission::FilesRead, "kelvin.parts.specFromDatasheet")?;
+                let args = parse(op, args)?;
+                parts::datasheet(self.engine, &self.state.reach, &mut self.state.datasheets, permissions, args)
             }
             "datasheet_read" => {
                 permissions.require(Permission::FilesRead, "kelvin.datasheet")?;
@@ -465,6 +577,11 @@ impl Host<'_> {
                 permissions.require(Permission::FilesWrite, "kelvin.parts.import")?;
                 let args = parse(op, args)?;
                 parts::import(self.engine, &mut self.state.outputs, args)
+            }
+            "editor_sheet" => {
+                permissions.require(Permission::BoardRead, "kelvin.lib.create")?;
+                permissions.require(Permission::SchematicRead, "kelvin.lib.create")?;
+                Ok(parts::editor_sheet(self.engine, &mut self.state.outputs, parse(op, args)?))
             }
             "part_create" => {
                 permissions.require(Permission::FilesWrite, "kelvin.parts.create")?;
@@ -486,7 +603,7 @@ impl Host<'_> {
                 export::blender(self.engine, &self.state.reach, may_start, &mut self.state.outputs, args)
             }
             "commands" => Ok(self.commands(args["filter"].as_str().unwrap_or_default())),
-            "help" => help(args["name"].as_str().unwrap_or_default()),
+            "help" => help(args["name"].as_str().unwrap_or_default(), self.state),
             "outline" => self.outline(),
             "selection" => Ok(json!(self.state.selection)),
             "plugins" => Ok(json!(self.state.callable.iter().map(|plugin| json!({ "id": plugin.manifest.id, "name": plugin.manifest.name, "description": plugin.manifest.description, "params": plugin.manifest.params })).collect::<Vec<_>>())),
@@ -495,15 +612,17 @@ impl Host<'_> {
                 let ZonesAt { points } = parse(op, args)?;
                 reads::zones_at(self.engine, &points)
             }
+            "build_failure" => {
+                self.state.outputs.build_failure.get_or_insert(parse(op, args)?);
+                Ok(Value::Null)
+            }
             "mark" => {
-                self.state.marks.push(self.state.draft.mark());
-                self.state.mark_reports.push(self.state.reports.len());
+                self.state.marks.push(self.state.savepoint());
                 Ok(json!(self.state.marks.len() - 1))
             }
             "release" => {
                 self.mark_index(parse(op, args)?)?;
                 self.state.marks.pop();
-                self.state.mark_reports.pop();
                 Ok(Value::Null)
             }
             "checkpoint" => {
@@ -523,16 +642,11 @@ impl Host<'_> {
             }
             "rewind" => {
                 let index = self.mark_index(parse(op, args)?)?;
-                let mark = self.state.marks[index];
-                self.engine.rewind_draft(&mut self.state.draft, mark);
-                self.state.marks.truncate(index);
-                if let Some(count) = self.state.mark_reports.get(index).copied() {
-                    self.state.reports.truncate(count);
-                }
-                self.state.mark_reports.truncate(index);
+                let mark = self.state.marks.remove(index);
+                self.state.rewind(self.engine, mark);
                 Ok(Value::Null)
             }
-            other => Err(Failure::choices("unknown operation", other, "the kelvin object has no such operation", "call an operation of the kelvin object; kelvin.commands(\"words\") searches them by words", &policy::similar(other, 8))),
+            other => Err(Failure::choices("unknown operation", other, "the kelvin object has no such operation", "call an operation of the kelvin object; kelvin.commands(\"words\") searches them by words", &policy::similar(other, 8, None))),
         }
     }
 
@@ -566,26 +680,13 @@ impl Host<'_> {
         }
         let value = self.engine.query(op.name, &args).map_err(|error| {
             let cause = error.to_string();
-            let hint = argument_hint(&cause, &args).unwrap_or_else(|| usage_hint(op.name));
-            Failure::new("query failed", op.name, cause, hint)
+            let hint = argument_hint(&cause, &args).unwrap_or_else(|| reference::usage_hint(op.name));
+            Failure::new("query failed", op.name, cause, hint).with(Detail::command(&error, op.name))
         })?;
         Ok(kelvin_engine::ax::answer(op.name, &args, reads::within(&self.state.permissions, op.name, value)))
     }
 
-    fn apply(&mut self, mut apply: Apply) -> Result<Value, Failure> {
-        let limit = self.state.limits.changes;
-        if self.state.changes + apply.calls.len() > limit {
-            return Err(Failure::new(
-                "too many changes",
-                "kelvin.apply",
-                format!("this apply would bring the run to {} commands; a run applies at most {limit}", self.state.changes + apply.calls.len()),
-                "split the work into several runs",
-            ));
-        }
-        self.state.changes += apply.calls.len();
-        if apply.calls.is_empty() {
-            return Err(Failure::example("nothing to apply", "kelvin.apply", "the list of calls is empty", "pass at least one call in the list", "kelvin.apply([{command: \"item.move\", args: {ids: [\"R1\"], dx: mm(1)}}])"));
-        }
+    fn prepare(&mut self, mut apply: Apply) -> Result<Prepared, Failure> {
         for (index, call) in apply.calls.iter().enumerate() {
             let target = format!("calls[{index}] {}", call.command);
             let Some(def) = COMMANDS.iter().find(|def| def.name == call.command) else {
@@ -618,37 +719,71 @@ impl Host<'_> {
                 }
             }
         }
+        if let Some(failure) = invalid_calls(&calls, &apply.calls) {
+            return Err(failure);
+        }
+        Ok(Prepared { given: apply.calls, calls, nets: asked_nets })
+    }
+
+    fn extend(&mut self, given: &[Call], calls: &[Call], preview: bool) -> Result<Applied, Failure> {
         let mark = self.state.draft.mark();
-        let old = self.engine.design().board.as_ref().map(|(_, board)| board.clone());
         let (clock, interrupt) = (self.state.clock.clone(), self.state.interrupt.clone());
         let stop = || interrupt.as_ref().is_some_and(|interrupt| interrupt.is_cancelled()) || clock.must_interrupt();
         let draft = &mut self.state.draft;
-        let applied = stoppable(self.engine, || clock.stopped(), |engine| engine.extend_draft_until(draft, &calls, &stop)).map_err(|error| {
+        self.engine.run_job().set_previewing(preview);
+        let applied = stoppable(self.engine, || clock.stopped(), |engine| engine.extend_draft_until(draft, calls, &stop)).map_err(|error| {
             let cause = error.error.to_string();
-            let given = apply.calls.get(error.index).map_or(&Value::Null, |call| &call.args);
+            let given = given.get(error.index).map_or(&Value::Null, |call| &call.args);
             let hint = argument_hint(&cause, given).unwrap_or_else(|| match &error.error {
                 _ if cause.contains("the pair does not fit") => "the pair router starts straight or at 45 degrees from a pad: give waypoints that lie on those lines, or route each net with board.route {from, to, net}".to_string(),
-                kelvin_engine::core::CommandError::Argument { .. } => usage_hint(&error.command),
-                kelvin_engine::core::CommandError::UnknownItem(_) => "ids come from kelvin.footprints(), kelvin.items() or the diff of an earlier apply".to_string(),
-                _ => usage_hint(&error.command),
+                CommandError::UnknownItem(_) => "ids come from kelvin.footprints(), kelvin.items() or the diff of an earlier apply".to_string(),
+                _ => reference::usage_hint(&error.command),
             });
-            Failure::new("command failed", format!("calls[{}] {}", error.index, error.command), cause, hint)
+            let mut detail = Detail::command(&error.error, &error.command);
+            detail.problems = detail.problems.into_iter().map(|problem| problem.under(&format!("calls[{}].args", error.index))).collect();
+            Failure::new("command failed", format!("calls[{}] {}", error.index, error.command), cause, hint).with(detail)
         })?;
-        let allowed = if apply.preview {
+        let allowed = if preview {
             self.state.permissions.require_reads(self.engine, "kelvin.apply", &applied.diff)
         } else {
             self.state.permissions.require_writes(self.engine, "kelvin.apply", &applied.diff)
         };
-        if let Err(denied) = allowed.and_then(|()| crate::sugar::check_nets(self.engine, &apply.calls, &asked_nets, &applied)) {
+        if let Err(denied) = allowed {
             self.engine.rewind_draft(&mut self.state.draft, mark);
             return Err(denied);
         }
+        Ok(applied)
+    }
+
+    fn apply(&mut self, apply: Apply) -> Result<Value, Failure> {
+        let limit = self.state.limits.changes;
+        if self.state.changes + apply.calls.len() > limit {
+            return Err(Failure::new(
+                "too many changes",
+                "kelvin.apply",
+                format!("this apply would bring the run to {} commands; a run applies at most {limit}", self.state.changes + apply.calls.len()),
+                "split the work into several runs",
+            ));
+        }
+        self.state.changes += apply.calls.len();
+        if apply.calls.is_empty() {
+            return Err(Failure::example("nothing to apply", "kelvin.apply", "the list of calls is empty", "pass at least one call in the list", "kelvin.apply([{command: \"item.move\", args: {ids: [\"R1\"], dx: mm(1)}}])"));
+        }
+        let preview = apply.preview;
+        let Prepared { given, calls, nets } = self.prepare(apply)?;
+        let mark = self.state.draft.mark();
+        let old = self.engine.design().board.as_ref().map(|(_, board)| board.clone());
+        let applied = self.extend(&given, &calls, preview)?;
+        if let Err(wrong) = crate::sugar::check_nets(self.engine, &given, &nets, &applied) {
+            self.engine.rewind_draft(&mut self.state.draft, mark);
+            return Err(wrong);
+        }
         let warnings = old.as_ref().map_or_else(Vec::new, |old| kelvin_engine::ax::net_warnings(old, self.engine, &applied.diff, &calls));
         let touched = old.as_ref().and_then(|old| kelvin_engine::ax::touched_box(old, self.engine, &applied.diff));
-        if apply.preview {
+        if preview {
             self.engine.rewind_draft(&mut self.state.draft, mark);
         }
-        if !apply.preview {
+        if !preview {
             let mut cursor = 0;
             for call in &calls {
                 if !crate::digest::reports(&call.command) {
@@ -674,7 +809,7 @@ impl Host<'_> {
             let hit = applied.output.iter().enumerate().skip(cursor).find_map(|(index, output)| output.get("connections").map(|_| (index, output)));
             if let Some((index, output)) = hit {
                 cursor = index + 1;
-                self.state.outputs.autoroute.push(autoroute_digest(output, 20));
+                self.state.outputs.autoroute.push(autoroute_digest(output, crate::report::AUTOROUTE_ROWS));
             }
         }
         let mut value = serde_json::to_value(applied).expect("engine results serialize");
@@ -719,14 +854,29 @@ impl Host<'_> {
 
 fn script_failure(error: kelvin_engine::ax::AxError, call: &str) -> Failure {
     let fault = serde_json::to_value(error.error).ok().and_then(|fault| fault.as_str().map(str::to_owned)).unwrap_or_else(|| "bad argument".to_owned());
-    Failure::new(&fault, error.target.unwrap_or_else(|| call.to_owned()), error.cause, error.hint)
+    let detail = detail_of(&error, call);
+    Failure::new(&fault, error.target.unwrap_or_else(|| call.to_owned()), error.cause, error.hint).with(detail)
 }
 
-fn usage_hint(name: &str) -> String {
-    match reference::usage(name) {
-        Some(signature) => format!("{signature}; kelvin.help({name:?}) describes each argument"),
-        None => format!("kelvin.help({name:?}) lists the arguments"),
+fn invalid_calls(calls: &[Call], given: &[Call]) -> Option<Failure> {
+    let mut first = None;
+    let mut flawed = 0;
+    let mut problems = Vec::new();
+    for (index, call) in calls.iter().enumerate() {
+        let found = call_problems(call);
+        if found.is_empty() {
+            continue;
+        }
+        first.get_or_insert_with(|| (index, CommandError::from_problems(found.clone())));
+        flawed += 1;
+        problems.extend(found.into_iter().map(|problem| problem.under(&format!("calls[{index}].args"))));
     }
+    let (index, error) = first?;
+    let command = &calls[index].command;
+    let cause = if flawed == 1 { error.to_string() } else { problem_sentences(&problems) };
+    let hint = argument_hint(&cause, given.get(index).map_or(&Value::Null, |call| &call.args)).unwrap_or_else(|| reference::usage_hint(command));
+    let detail = Detail::new(Reason::BadArgument, command, Effects::UNTOUCHED).problems(problems);
+    Some(Failure::new("command failed", format!("calls[{index}] {command}"), cause, hint).with(detail))
 }
 
 fn argument_hint(cause: &str, args: &Value) -> Option<String> {
@@ -745,10 +895,49 @@ fn argument_hint(cause: &str, args: &Value) -> Option<String> {
     Some(format!("a name is not read in this place, which takes a UUID: kelvin.footprint({named:?}).id gives a footprint's id, kelvin.items({{kind, box}}) any item's"))
 }
 
-fn help(name: &str) -> Result<Value, Failure> {
+fn help(name: &str, state: &HostState) -> Result<Value, Failure> {
+    let name = name.trim();
+    let name = name.strip_suffix("()").unwrap_or(name);
     let Some(op) = policy::operation(name) else {
-        return match reference::sdk(name) {
-            Some(doc) => Ok(json!({ "name": doc.name, "kind": "script api", "about": doc.about })),
+        if let Some(doc) = kelvin_engine::ax::external_operation(name) {
+            let refused = if doc.via == "plan" { "Use a do plan outside the script." } else { "Requires a standalone MCP session started with --full-tools." };
+            return Ok(json!({"name":name, "kind":doc.via, "about":doc.about, "args":doc.args, "refused":refused, "guide":kelvin_engine::ax::operation_guide(name)}));
+        }
+        if (name.starts_with("kelvin ") || name == "job.run" || name.starts_with("ipc.") || name.starts_with("pcbnew."))
+            && let Some(docs) = state.shell_docs
+            && let Some(doc) = state.external_help.get_or_init(docs).iter().find(|doc| doc.name == name)
+        {
+            let refused = match doc.via {
+                "plan" => "Use a standalone do plan outside the script.",
+                "ipc" => "Use the IPC API outside the script.",
+                "python" => "Use this function in a Python plugin with import pcbnew.",
+                _ => "Run this in the shell outside the script.",
+            };
+            return Ok(json!({"name":name, "kind":doc.via, "about":doc.about, "args":doc.args, "refused":refused}));
+        }
+        if name.starts_with("pcbnew.") {
+            return Err(Failure::new("unknown Python function", name, "Class members use the Python index.", "Search for pcbnew.Class.method or run kelvin plugin api --python NAME."));
+        }
+        if matches!(name, "kelvin.parts.datasheet" | "parts.datasheet") {
+            let mut entry = help("kelvin.parts.specFromDatasheet", state)?;
+            entry["deprecated"] = json!("kelvin.parts.datasheet is a deprecated alias; call kelvin.parts.specFromDatasheet. kelvin.datasheet reads the text of a PDF.");
+            return Ok(entry);
+        }
+        return match reference::sdk_entry(state.sdk.get_or_init(reference::docs), name) {
+            Some(doc) => {
+                let kind = if doc.name.starts_with(char::is_uppercase) { "type" } else { "script api" };
+                let mut entry = json!({"name":doc.name,"kind":kind,"about":doc.about});
+                if let Some(guide) = kelvin_engine::ax::operation_guide(&doc.name) {
+                    entry["guide"] = json!(guide);
+                }
+                if let Some(fields) = reference::spec_fields(&doc.name) {
+                    entry["spec"] = json!(fields);
+                }
+                if kind == "script api" && let Some(signature) = reference::doc_signature(doc) {
+                    entry["signature"] = json!(signature);
+                }
+                Ok(entry)
+            }
             None => Err(unknown(name, "command or query")),
         };
     };
@@ -761,9 +950,16 @@ fn help(name: &str) -> Result<Value, Failure> {
     });
     if let Some(reason) = op.refusal() {
         help["refused"] = json!(format!("scripts cannot call it: {reason}"));
+    } else if let Some(file) = op.args.iter().find(|arg| arg.required && arg.file == Some(kelvin_engine::core::FileArg::Reads)) {
+        help["refused"] = json!(format!("{} reads a file. {}", file.name, plan_hint(name)));
+    } else if kelvin_engine::ax::stages_files(name, op.effects) {
+        help["refused"] = json!(format!("Scripts cannot commit file writes. {}", plan_hint(name)));
     }
     if let Some(text) = crate::sugar::text_for(op.name) {
         help["description"] = json!(format!("{} {text}", op.description));
+    }
+    if let Some(guide) = kelvin_engine::ax::operation_guide(op.name) {
+        help["guide"] = json!(guide);
     }
     Ok(help)
 }

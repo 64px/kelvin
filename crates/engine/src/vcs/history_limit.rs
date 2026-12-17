@@ -97,14 +97,18 @@ impl LocalHistory {
         if max_bytes == 0 {
             return false;
         }
-        self.recover_interrupted_swap();
         if !self.history.is_dir() {
-            return false;
+            #[cfg(windows)]
+            let Ok(_guard) = HistoryLock::for_recovery(&self.history) else { return false };
+            if !self.history.is_dir() {
+                self.recover_interrupted_swap();
+            }
         }
+        let Ok(lock) = HistoryLock::acquire(&self.history) else { return false };
+        self.recover_interrupted_swap();
         if dir_size(&self.history) <= max_bytes {
             return true;
         }
-        let Ok(_lock) = HistoryLock::acquire(&self.history) else { return false };
         compact(&self.git);
         let current = dir_size(&self.history);
         let target = max_bytes / 4 * 3;
@@ -156,6 +160,10 @@ impl LocalHistory {
             }
         }
         let old = self.swap_path("_old");
+        let Ok(_swap) = lock.into_swap_guard(&self.history) else {
+            let _ = crate::fs_retry::remove_dir_all(&trim);
+            return false;
+        };
         if crate::fs_retry::rename(&self.history, &old).is_err() {
             let _ = crate::fs_retry::remove_dir_all(&trim);
             return false;

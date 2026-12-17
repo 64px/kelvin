@@ -450,7 +450,6 @@ pub(super) fn write_card(s: &State, title: &'static str, issue: crate::shell::ex
         .expanded(open)
         .focusable(true)
         .cursor(Cursor::Pointer)
-        .press_scale(motion::PRESS_SCALE)
         .on_press(toggle)
         .child(chrome::disclosure(c, open))
         .child(text("Details").font(ty::LABEL).color(c.ink_muted));
@@ -489,7 +488,7 @@ fn report(s: &State, c: &Colors) -> Option<El> {
     let issue = describe(ErrorKind::Plugin, &failure.to_string(), None);
     let field = panel.fields.iter().find(|field| field.param.name == failure.target);
     let cause = if let Some(field) = field {
-        format!("Check the value of {} and run the plugin again.", field.param.title())
+        format!("{}: {}. Check the value and run the plugin again.", field.param.title(), failure.cause)
     } else if failure.error == "plugin removed" {
         "The plugin folder is gone. Close this panel and refresh the plugin list.".to_owned()
     } else {

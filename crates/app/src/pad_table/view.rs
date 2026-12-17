@@ -30,6 +30,10 @@ const WIDTHS: [Option<f32>; 11] = [
     Some(132.0),
 ];
 
+fn total_width() -> f32 {
+    WIDTHS.iter().map(|width| width.unwrap_or(120.0)).sum::<f32>() + 16.0
+}
+
 fn sized(e: El, column: usize) -> El {
     match WIDTHS[column] {
         Some(w) => e.w(w).shrink(),
@@ -71,15 +75,17 @@ pub(crate) fn cell_keys(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 fn cell(t: &PadTable, at: usize, column: usize, c: &Colors) -> El {
     let spec = &COLUMNS[column];
     if t.cell == Some((at, column)) {
-        let input = text_input(&t.edit, ty::FIGURE).color(c.ink)
+        let invalid = t.invalid == Some((at, column));
+        let mut input = text_input(&t.edit, ty::FIGURE).color(if invalid { c.error } else { c.ink })
             .key(EDIT)
-            .label(spec.label)
+            .label(if invalid { format!("{}, invalid value", spec.label) } else { spec.label.to_owned() })
+            .invalid(invalid)
             .single_line()
             .px(space::ROW_PAD)
             .py(3.0)
             .radius(radius::TIP)
             .fill(c.well)
-            .border(1.0, c.accent)
+            .border(1.0, if invalid { c.error } else { c.accent })
             .caret(c.accent, c.accent_wash)
             .on_edit(|s: &mut State| &mut table(s).edit)
             .on_input_key(|s: &mut State, ev, tx| {
@@ -91,6 +97,10 @@ fn cell(t: &PadTable, at: usize, column: usize, c: &Colors) -> El {
                 }
                 true
             });
+        if let Some((message, true)) = t.status.as_ref().filter(|_| invalid) {
+            let hint = if matches!(spec.kind, Kind::Length) { format!(" Type a number in {}, or add mm, mil or in.", t.length_unit()) } else { String::new() };
+            input = input.description(format!("{message}{hint}"));
+        }
         return sized(input, column);
     }
     let draft = &t.rows[at];
@@ -109,8 +119,9 @@ fn cell(t: &PadTable, at: usize, column: usize, c: &Colors) -> El {
         .cursor(if flips { Cursor::Pointer } else { Cursor::Text })
         .motion(motion::FAST)
         .focusable(active)
+        .focus_ring(1.5, -1.5, c.accent)
         .role("button")
-        .label(format!("{}: {shown}", spec.label))
+        .label(cell_label(spec.label, &shown, changed, duplicate, locked))
         .on_press_tx(move |s: &mut State, tx| {
             s.pad_table_commit(0, 0, tx);
             if table(s).cell.is_some() {
@@ -123,6 +134,20 @@ fn cell(t: &PadTable, at: usize, column: usize, c: &Colors) -> El {
             }
         })
         .on_key(cell_keys)
+}
+
+fn cell_label(label: &str, shown: &str, changed: bool, duplicate: bool, locked: bool) -> String {
+    let mut spoken = format!("{label}: {shown}");
+    if duplicate {
+        spoken.push_str(", duplicate pad number");
+    }
+    if locked {
+        spoken.push_str(", drill is not used by this pad type");
+    }
+    if changed {
+        spoken.push_str(", changed");
+    }
+    spoken
 }
 
 fn grid_row(s: &State, at: usize) -> El {
@@ -157,7 +182,8 @@ fn grid(t: &PadTable, c: &Colors) -> El {
             .child(text("Place pads in the footprint editor to list them here.").font(ty::LABEL).color(c.ink_muted));
     }
     let rows = col().key("pads-rows").growth(GrowthSpec::default()).virtual_rows(count, ROW_H, grid_key, grid_row);
-    col().grow(1.0).min_h(0.0).child(header(c)).child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(rows))
+    let content = col().w(total_width()).grow(1.0).min_h(0.0).child(header(c)).child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(rows));
+    col().key("pads-scroll").scroll_x().scroll_edge_fade(24.0).w_full().grow(1.0).min_h(0.0).child(content)
 }
 
 fn summary(t: &PadTable, c: &Colors) -> El {
@@ -181,7 +207,7 @@ fn summary(t: &PadTable, c: &Colors) -> El {
         .border_sides([0.0, 0.0, 0.5, 0.0], c.rule)
         .children(items)
         .child(spacer())
-        .child(text(format!("Lengths in {}, delay in ps", t.length_unit())).font(ty::LABEL).color(c.ink_muted))
+        .child(text(format!("Lengths in {}, delay in ps", t.length_unit())).font(ty::LABEL).color(c.ink))
 }
 
 pub fn view(s: &State, t: &PadTable, window: [f32; 2]) -> El {

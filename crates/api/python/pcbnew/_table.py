@@ -259,7 +259,7 @@ class PCB_TABLE(BOARD_ITEM_CONTAINER):
         raise NotImplementedError("PCB_TABLE.DeleteMarkedCells is not provided")
 
     def Autosize(self, *arguments):
-        raise NotImplementedError("PCB_TABLE.Autosize needs text metrics: not provided")
+        raise NotImplementedError("PCB_TABLE.Autosize needs the text polygons of each cell: not provided")
 
     def DrawBorders(self, *arguments):
         raise NotImplementedError("PCB_TABLE.DrawBorders needs a drawing callback: not provided")
@@ -274,7 +274,10 @@ class PCB_TABLE(BOARD_ITEM_CONTAINER):
         raise NotImplementedError("PCB_TABLE.Deserialize is not provided")
 
     def ViewGetLOD(self, aLayer, aView):
-        raise NotImplementedError("PCB_TABLE.ViewGetLOD needs a VIEW: not provided")
+        layer = _integer(aLayer, "ViewGetLOD", 2)
+        if aView is not None or layer == C.LAYER_LOCKED_ITEM_SHADOW:
+            raise _wrong("ViewGetLOD", 3, "KIGFX::VIEW const *")
+        return 0.0
 
     def TransformGraphicItemsToPolySet(self, *arguments):
         raise NotImplementedError("PCB_TABLE.TransformGraphicItemsToPolySet is not provided")

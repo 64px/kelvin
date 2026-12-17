@@ -88,7 +88,6 @@ fn link(s: &State, key: &'static str, label: &'static str, strong: bool) -> El {
         .radius(radius::ROW)
         .hover(c.hover)
         .press(c.pressed)
-        .press_scale(motion::PRESS_SCALE)
         .motion(motion::FAST)
         .cursor(Cursor::Pointer)
         .role("button")

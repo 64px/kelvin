@@ -32,10 +32,15 @@ pub(in super::super) const NEW: CommandDef = CommandDef {
     description: "Creates a footprint in a library and opens it as a document named Nickname:Name, as KiCad's New \
                   Footprint does: a name that the library holds gets _1, _2 and so on; the attributes come from the \
                   library's last footprint (SMD in an empty library); the reference, value and default text items of \
-                  the footprint editor's settings stand at the origin. A save writes the file.",
+                  the footprint editor's settings stand at the origin. With pads or package the name is used as given and \
+                  an existing name is refused. A save writes the file.",
     args: &[
         ArgDef::new("library", ArgKind::Text, "The nickname of a footprint library of the library tables.").required(),
         ArgDef::new("name", ArgKind::Text, "The footprint name; empty gives Untitled.").default("\"\""),
+        ArgDef::new("pads", ArgKind::Json, "Explicit SMD or plated pads: [{\"number\":\"1\",\"at_mm\":[-1,0],\"size_mm\":[1.2,1.4]},{\"number\":\"2\",\"at_mm\":[1,0],\"size_mm\":[1.2,1.4]}], with optional drill_mm (plated through hole) and shape (rect, roundrect, circle or oval). Millimetres. Refuses an existing name; Fab outline and courtyard follow pad bounds. Not with package. Omit both to create a footprint without pads."),
+        ArgDef::new("package", ArgKind::Json, "Instead of pads, a land pattern from datasheet sizes in mm, such as {\"type\":\"connector\",\"rows\":4,\"columns\":1,\"pitch\":2.54,\"body\":[2.54,10.16],\"pad\":[1.7,1.7],\"drill\":1.0}. Types: chip (length, width, terminal; each a number or [min,max]), soic, sot (pins, pitch, body and span, lead_length, lead_width, or land {pad:[w,h],spacing}), qfp (pins, pitch, span, body, lead_length, lead_width), qfn (the same without body), bga (rows, columns, pitch, body, ball), dip (pins, pitch, row_spacing, body, pad, drill), connector (rows, columns, pitch, body, pad, row_pitch?, drill?; pads count row by row from the top left, pin 1 at the origin). Not with pads; omit both to create a footprint without pads."),
+        ArgDef::new("description", ArgKind::Text, "Footprint description.").default("\"\""),
+        ArgDef::new("pin1_mark_mm", ArgKind::Json, "With pads only: [x,y], the centre of a filled 0.3 mm pin 1 dot on the front silkscreen. Refused without a pad numbered 1, or nearer than 0.1 mm to a pad mask opening."),
     ],
     kicad_actions: &["pcbnew.ModuleEditor.newFootprint"],
     run: new_footprint,
@@ -209,11 +214,7 @@ fn footprint_exists(design: &Design, nickname: &str, dir: &Path, name: &str) -> 
         return true;
     }
     let file = file_in(dir, name);
-    let leaves = design.library_footprints.iter().any(|entry| {
-        entry.on_disk.as_ref().is_some_and(|(on_disk, _)| *on_disk == file)
-            && (!entry.target.in_library || (entry.footprint.is_some() && entry.file() != file))
-    });
-    file.is_file() && !leaves
+    file.is_file() && !design.footprint_left_file(&file)
 }
 
 pub(super) fn check_name(name: &str) -> Result<(), CommandError> {
@@ -282,6 +283,39 @@ fn new_footprint(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
         name => name.to_string(),
     };
     check_name(&base)?;
+    let laid_out = match (args.opt_json("pads"), args.opt_json("package").filter(|package| !package.is_null())) {
+        (Some(_), Some(_)) => return Err(CommandError::argument("package", "give either pads or package: pads lists every pad, package draws the pads from datasheet sizes".to_string())),
+        (Some(pads), None) => Some(("pads", pads)),
+        (None, Some(package)) => Some(("package", package)),
+        (None, None) => None,
+    };
+    let pin1_mark = args.opt_json("pin1_mark_mm").filter(|mark| !mark.is_null());
+    if pin1_mark.is_some() && !matches!(laid_out, Some(("pads", _))) {
+        return Err(CommandError::argument("pin1_mark_mm", "goes with pads; a package draws its own pin 1 mark".to_string()));
+    }
+    if let Some((argument, layout)) = laid_out {
+        if footprint_exists(commit.design(), nickname, &dir, &base) {
+            return Err(CommandError::Refused(format!("Footprint '{nickname}:{base}' already exists.")));
+        }
+        let description = args.text("description");
+        let built = if argument == "pads" {
+            crate::parts::create::explicit_land(&base, layout, description, pin1_mark)
+        } else {
+            crate::parts::create::package_land(&base, layout, description)
+        };
+        let footprint = built.map_err(|e| CommandError::argument(argument, e.to_string()))?;
+        let issues = crate::pcb::footprint_editor::checker::run_checks(&footprint, None, &commit.design().footprint_editor.settings);
+        if !issues.is_empty() {
+            let settings = crate::pcb::design_settings::BoardDesignSettings::load(None, &crate::pcb::board::Board::default());
+            let errors: Vec<_> = issues.iter().filter(|issue| settings.severity(issue.code) == crate::libeval::drc_rule::Severity::Error)
+                .take(8).map(|issue| format!("{}: {} {}", issue.code.settings_key(), issue.detail, issue.descriptions.join(", "))).collect();
+            if !errors.is_empty() {
+                return Err(CommandError::argument(argument, errors.join("; ")));
+            }
+        }
+        open_new(commit, nickname, &dir, &base, footprint)?;
+        return Ok(());
+    }
     let mut name = base.clone();
     let mut index = 1;
     while footprint_exists(commit.design(), nickname, &dir, &name) {
@@ -294,7 +328,8 @@ fn new_footprint(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     {
         attributes = footprint.attributes;
     }
-    let footprint = create_new_footprint(&name, attributes, &commit.design().footprint_editor.settings);
+    let mut footprint = create_new_footprint(&name, attributes, &commit.design().footprint_editor.settings);
+    footprint.lib_description = args.text("description").to_string();
     open_new(commit, nickname, &dir, &name, footprint)?;
     Ok(())
 }

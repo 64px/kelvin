@@ -34,7 +34,7 @@ pub(super) const BUS_MEMBERS: QueryDef = QueryDef {
     description: "The members that KiCad's Unfold from Bus menu lists for a bus line: each member's full local name,                   and, for a member that is itself a bus, its own members. `ui` is the name as KiCad's PrintBusForUI shows it. A bus member is a submenu (`submenu` true) that holds its own members, and the members of a differential pair that end in +, -, P or N are grouped under one submenu, as the menu of KiCad nests them.",
     args: &[
         ArgDef::new("bus", ArgKind::Id, "The bus line.").required(),
-        ArgDef::new("page", ArgKind::Text, "The page number of the sheet, for a file that several sheets use."),
+        ArgDef::new("page", ArgKind::Text, "Page number or sheet path (/uuid/uuid) of the sheet, when several sheets use the document's file. Omitted: the first sheet path."),
     ],
     run: bus_members,
 };

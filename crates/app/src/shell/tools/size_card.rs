@@ -194,7 +194,7 @@ fn apply(s: &mut State) {
         card.error = Some((Field::Drill, format!("Drill size must be at least 0.01 mm and below {} mm.", field_length(diameter, Units::Mm))));
         return;
     }
-    match route::session_step(s, "route.set_sizes", args, "Track and via sizes") {
+    match route::session_step(s, "route.set_sizes", args, "Track and via sizes").map_err(CommandError::leading) {
         Ok(()) => close(s),
         Err(CommandError::Argument { name, reason }) => {
             if let Some(card) = s.tools.sizes.as_mut() {
@@ -250,7 +250,7 @@ pub(super) fn menu_row(s: &State, key: String, label: String, on: bool, press: i
         .items_center()
         .radius(radius::ROW)
         .fill(if on { c.active } else { Color::TRANSPARENT })
-        .press(c.pressed).press_scale(motion::PRESS_SCALE).focusable(true)
+        .press(c.pressed).focusable(true)
         .motion(motion::FAST)
         .cursor(Cursor::Pointer)
         .role("menuitem")
@@ -337,7 +337,7 @@ pub fn view(s: &State, card: &SizeCard) -> Option<El> {
         let row = menu_row(s, entry.key.clone(), entry.label.clone(), entry.on, move |s: &mut State| choose(s, args.clone()));
         if card.walk == Some(k) { row.fill(c.active).border(1.0, c.focus_ring) } else { row }
     });
-    let height = (s.ui.window_size[1] - crate::shell::frame::BELOW_STRIP - 272.0).clamp(space::ROW_H, space::ROW_H * VISIBLE_ROWS);
+    let height = (s.ui.window_size[1] - crate::shell::frame::CANVAS_TOP - crate::shell::frame::ABOVE_PALETTE - 272.0).clamp(space::ROW_H, space::ROW_H * VISIBLE_ROWS);
     let list = chrome::glide(List::RouteSizes, chrome::hovered(s, List::RouteSizes), space::ROW_H, card.entries.len(), rows, c);
     let list = chrome::scrolled(col().child(list).shrink().min_h(0.0).max_h(height));
     let error = card.error.as_ref().map(|(_, message)| col().px(space::ROW_PAD).child(text(message.clone()).font(ty::LABEL).color(c.error).w_full().wrap()));
@@ -358,7 +358,7 @@ pub fn view(s: &State, card: &SizeCard) -> Option<El> {
         .child(list)
         .child(el().h(1.0).mx(space::ROW_PAD).my(4.0).fill(c.rule))
         .child(custom);
-    Some(row().key("size-card-row").pin(Some(0.0), Some(crate::shell::frame::BELOW_STRIP), Some(0.0), None).justify_center().child(panel))
+    Some(row().key("size-card-row").pin(Some(0.0), Some(crate::shell::frame::CANVAS_TOP), Some(0.0), None).justify_center().child(panel))
 }
 
 pub fn scene(s: &mut State, kind: &str) {

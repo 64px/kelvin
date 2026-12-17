@@ -1,0 +1,47 @@
+{
+  "plan_sha256": "71608a1d754f8ca76f3d98ea2359e025ba3dcc0a89b45da3325a8bb080d14371",
+  "record_set_sha256": "17d96933c3aadafbc507975b3415edd46a7c2c4779504b1eba66775098411563",
+  "prior_sha256": "41f34a6ea490b94ec1cf64b61073a70e438a8f23c1dbc8cc94f24e7aa7696611",
+  "original_trials": 16,
+  "first_in_pair": {
+    "kelvin": 4,
+    "kicad-skill": 4
+  },
+  "totals": {
+    "kelvin": {
+      "input": 14585,
+      "output": 50520,
+      "cache_read": 2300422,
+      "cache_write": 182825,
+      "total": 2548352,
+      "main_model": 2533202,
+      "responses": 90,
+      "calls": 94,
+      "tool_errors": 7,
+      "permission_denials": 0,
+      "provider_list_usd": 1.4612652000000002,
+      "strict": 8,
+      "pass": 8
+    },
+    "kicad-skill": {
+      "input": 14587,
+      "output": 167259,
+      "cache_read": 6096817,
+      "cache_write": 344737,
+      "total": 6623400,
+      "main_model": 6608740,
+      "responses": 131,
+      "calls": 126,
+      "tool_errors": 13,
+      "permission_denials": 0,
+      "provider_list_usd": 3.6599937000000007,
+      "strict": 8,
+      "pass": 8
+    }
+  },
+  "strict_matches": 8,
+  "strict_token_wins": 6,
+  "ties": 0,
+  "strict_at_quarter": 2,
+  "descriptive_two_sided_sign_p": 0.289062
+}

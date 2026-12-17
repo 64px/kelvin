@@ -18,6 +18,7 @@ use super::CommandError;
 
 const PROFILES: &str = "tuning_profiles.tuning_profiles_impedance_geometric";
 const DEFAULT_GAP: i32 = 150_000;
+const TARGET_KEYS: [&str; 4] = ["netclass", "ohms", "type", "gap"];
 
 pub(super) const SET: CommandDef = CommandDef {
     name: "board_stackup.impedance_targets",
@@ -45,10 +46,11 @@ pub(super) const SET: CommandDef = CommandDef {
             "targets",
             ArgKind::Json,
             "The targets: objects with netclass, ohms, and type (single or differential, default single); a \
-             differential target may give gap in nanometres (default the class's diff pair gap, else 0.15 mm).",
+             differential target may give gap in nanometres (default the class's diff pair gap, else 0.15 mm). ohms is above 1 \
+             and below 500. Example: [{\"netclass\":\"USB\",\"ohms\":90,\"type\":\"differential\"}].",
         )
         .required(),
-        ArgDef::new("planes", ArgKind::Texts, "The reference plane layers, such as In1.Cu, instead of the ones found on the board."),
+        ArgDef::new("planes", ArgKind::Texts, "The reference plane copper layers, such as [\"In1.Cu\"]. Left out, they are found from the board's layer types and zones; [] names no plane."),
     ],
     kicad_actions: &[],
     run: set,
@@ -70,12 +72,15 @@ fn targets(args: &Args) -> Result<Vec<Target>, CommandError> {
         .enumerate()
         .map(|(index, entry)| {
             let arg = format!("targets[{index}]");
+            if let Some(key) = entry.as_object().and_then(|fields| fields.keys().find(|key| !TARGET_KEYS.contains(&key.as_str()))) {
+                return Err(CommandError::argument(&arg, format!("a target takes {}, not {key}", TARGET_KEYS.join(", "))));
+            }
             let netclass = entry.get("netclass").and_then(Value::as_str).filter(|name| !name.is_empty()).ok_or_else(|| CommandError::argument(&arg, "netclass names a net class".to_string()))?;
             let ohms = entry.get("ohms").and_then(Value::as_f64).filter(|ohms| *ohms > 1.0 && *ohms < 500.0).ok_or_else(|| CommandError::argument(&arg, "ohms is a number between 1 and 500".to_string()))?;
-            let differential = match entry.get("type").and_then(Value::as_str).unwrap_or("single") {
-                "single" => false,
-                "differential" => true,
-                other => return Err(CommandError::argument(&arg, format!("type is single or differential, not {other:?}"))),
+            let differential = match entry.get("type").map_or(Some("single"), Value::as_str) {
+                Some("single") => false,
+                Some("differential") => true,
+                _ => return Err(CommandError::argument(&arg, format!("type is single or differential, not {}", entry["type"]))),
             };
             let gap = match entry.get("gap") {
                 Some(value) => Some(value.as_i64().and_then(|gap| i32::try_from(gap).ok()).filter(|gap| *gap > 0).ok_or_else(|| CommandError::argument(&arg, "gap is a length in nanometres".to_string()))?),
@@ -249,6 +254,10 @@ fn set(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let project = commit.project_file()?;
     let classes = project.net_settings().classes;
     let minimum = BoardDesignSettings::load(Some(project), &board).track_min_width;
+    let existing = match project.get(PROFILES) {
+        Some(Value::Array(existing)) => existing.clone(),
+        _ => Vec::new(),
+    };
     let mut profiles = Vec::new();
     let mut report = Vec::new();
     let mut bind: Vec<(String, String)> = Vec::new();
@@ -265,29 +274,51 @@ fn set(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
             let fix = if typed_power_layers(&board).is_empty() { ". Type the board's plane layers power in Board Setup > Board Editor Layers, or name them in planes" } else { "" };
             return Err(CommandError::Refused(format!("no signal layer of the board can hold {name}{fix}:\n  {}", reasons.join("\n  "))));
         }
+        if report.iter().any(|row: &Value| row["netclass"] == class.name.as_str()) {
+            return Err(CommandError::argument("targets", format!("{} has two targets, but a net class holds one tuning profile", class.name)));
+        }
+        if report.iter().any(|row| row["profile"] == name.as_str() && row["layers"][0]["diff_pair_gap"] != gap.unwrap_or(0)) {
+            return Err(CommandError::argument("targets", format!("two targets write the one profile {name} with different gaps")));
+        }
+        let old = existing.iter().find(|profile| profile["profile_name"] == name.as_str());
+        if let Some(old) = old {
+            if old["type"].as_i64().unwrap_or_default() != i64::from(gap.is_some()) || old["target_impedance"].as_f64().unwrap_or_default() != target.ohms {
+                return Err(CommandError::Refused(format!("the project already has a tuning profile {name} with another type or target impedance; rename it first")));
+            }
+            let others: Vec<&str> = classes
+                .iter()
+                .filter(|class| class.tuning_profile.as_deref() == Some(name.as_str()) && !targets.iter().any(|target| target.netclass == class.name))
+                .map(|class| class.name.as_str())
+                .collect();
+            if !others.is_empty() && old["layer_entries"].as_array() != Some(&rows) {
+                return Err(CommandError::Refused(format!("profile {name} is also used by {}. Its layer widths, gaps or delays would change. Include those classes in the targets or keep the existing profile.", others.join(", "))));
+            }
+        }
         let kept = own_width(class, gap.is_some());
         if kept.is_none() {
             bind.push((class.name.clone(), name.clone()));
         }
         report.push(json!({ "netclass": class.name, "profile": name, "layers": rows, "skipped": skipped, "kept_own_width_mm": kept }));
         profiles.retain(|profile: &Value| profile["profile_name"] != name.as_str());
-        profiles.push(json!({
-            "profile_name": name,
-            "type": i32::from(gap.is_some()),
-            "target_impedance": target.ohms,
-            "enable_time_domain_tuning": false,
-            "layer_entries": rows,
-            "via_prop_delay": 0,
-            "via_overrides": [],
-        }));
+        let mut profile = old.cloned().unwrap_or_else(|| json!({ "enable_time_domain_tuning": false, "via_prop_delay": 0, "via_overrides": [] }));
+        profile["profile_name"] = json!(name);
+        profile["type"] = json!(i32::from(gap.is_some()));
+        profile["target_impedance"] = json!(target.ohms);
+        profile["layer_entries"] = json!(rows);
+        profiles.push(profile);
     }
     commit.edit_project(|file| {
         let mut all = match file.get(PROFILES) {
             Some(Value::Array(existing)) => existing.clone(),
             _ => Vec::new(),
         };
-        all.retain(|existing| !profiles.iter().any(|profile| profile["profile_name"] == existing["profile_name"]));
-        all.extend(profiles);
+        for profile in profiles {
+            if let Some(slot) = all.iter_mut().find(|existing| profile["profile_name"] == existing["profile_name"]) {
+                *slot = profile;
+            } else {
+                all.push(profile);
+            }
+        }
         if file.get("tuning_profiles.meta").is_none() {
             file.set("tuning_profiles.meta", json!({ "version": 0 }));
         }

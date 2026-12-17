@@ -57,7 +57,7 @@ fn a_microwave_footprint_follows_the_cursor_a_click_places_it_and_the_form_asks_
     s.install(crate::shell::open::open(path, s.look(), None).unwrap());
     s.ui.view = View::Board;
     let before = footprints(&s).len();
-    gap_form(&mut s, "300000");
+    gap_form(&mut s, "0.3 mm");
     assert_eq!(footprints(&s).len(), before + 1, "the form adds the gap");
     assert!(matches!(s.tools.active, Some(Active::Move(_))), "the gap follows the cursor");
     let point = s.ui.pointer.unwrap_or([600.0, 400.0]);
@@ -72,7 +72,7 @@ fn a_microwave_footprint_follows_the_cursor_a_click_places_it_and_the_form_asks_
     assert!(s.palette.form.as_ref().is_some_and(|form| form.name == "board.add_microwave_gap"), "the form asks for the next gap");
     assert!(s.tools.active.is_none());
 
-    gap_form(&mut s, "300000");
+    gap_form(&mut s, "0.3 mm");
     assert_eq!(footprints(&s).len(), before + 2);
     super::cancel(&mut s);
     assert_eq!(footprints(&s).len(), before + 1, "Esc puts the carried gap back");

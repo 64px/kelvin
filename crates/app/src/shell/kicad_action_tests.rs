@@ -32,6 +32,10 @@ const SHARED_WITH_THE_BOARD_EDITOR: [&str; 21] = [
     "common.Control.updatePcbFromSchematic",
 ];
 
+const MAC_CAPS_OF_THE_SHARED_KEYS: [&str; 21] = [
+    "⌘E", "L", "⇧⌦", "⇧⌘D", "F", "P", "R", "⇧R", "⌥S", "U", "⌫", "⌘N", "F1", "⌘E", "B", "⌘B", "⌥Z", "⌘E", "⌘E", "⇧P", "F8",
+];
+
 fn event(chord: &str) -> KeyEvent {
     let mut mods = Mods::default();
     let mut key = None;
@@ -142,14 +146,15 @@ fn page_row(editor: &super::keymap::editor::Editor, name: &str) -> (usize, usize
 fn the_hotkeys_page_shows_the_key_of_each_action_and_a_changed_key_moves_the_action_of_the_kicad_preset() {
     use kelvin_engine::action::{default_bindings, hotkeys_basic::{key_code_from_key_name, key_name_from_key_code, read_hot_key_config_into_actions}};
     let mut editor = page();
-    for id in SHARED_WITH_THE_BOARD_EDITOR {
+    for (id, mac_caps) in SHARED_WITH_THE_BOARD_EDITOR.iter().zip(MAC_CAPS_OF_THE_SHARED_KEYS) {
         let key = find_action(id).unwrap().get_default_hot_key();
-        assert_eq!(editor.columns(page_row(&editor, id))[1], key_name_from_key_code(key), "{id}");
+        let shown = if cfg!(target_os = "macos") { mac_caps.to_owned() } else { key_name_from_key_code(key) };
+        assert_eq!(editor.columns(page_row(&editor, id))[1], shown, "{id}");
     }
     let flip = page_row(&editor, "pcbnew.InteractiveEdit.flip");
     editor.edit_item(flip, key_code_from_key_name("Shift+Q"), false);
     editor.accept_conflict();
-    assert_eq!(editor.columns(flip)[1], "Shift+Q");
+    assert_eq!(editor.columns(flip)[1], if cfg!(target_os = "macos") { "⇧Q" } else { "Shift+Q" });
     let file = crate::test_ref::scratch("flip-hotkey").join("flip-hotkey.hotkeys");
     editor.write(&file).unwrap();
     let mut bound = default_bindings();

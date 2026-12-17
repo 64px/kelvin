@@ -68,11 +68,29 @@ fn the_names_an_agent_guesses_for_a_kind_or_a_column_are_taken() {
 }
 
 #[test]
+fn board_text_selectors_can_remove_a_note_without_touching_the_back_or_a_part_field() {
+    let file = crate::testing::scratch("board-text-selector").join("t.kicad_pcb");
+    std::fs::write(&file, BOARD.replace("(25 ", r#"(5 "F.SilkS" user) (7 "B.SilkS" user) (25 "#)).unwrap();
+    let mut engine = Engine::open(&file).unwrap();
+    let rows = value(go(&mut engine, r#"
+        for (const layer of ["F.SilkS","B.SilkS"])
+            kelvin.apply("board.add_text",{text:"R1",at:[120000000,110000000],layer});
+        const front = kelvin.find({kind:"text",text:"R*",layer:"F.SilkS"});
+        if (front.length !== 1) throw Error(JSON.stringify(front));
+        kelvin.apply("item.delete",{ids:[front[0].id]});
+        return [kelvin.find("text","R*").map(r=>[r.text,r.layer,r.x]), kelvin.find("part").map(r=>r.ref)];
+    "#));
+    assert_eq!(rows, json!([[["R1","B.Silkscreen",120]], ["R1"]]));
+}
+
+#[test]
 fn help_describes_the_script_api_as_well_as_the_engine() {
     let mut engine = engine("help");
     let found = value(go(&mut engine, "return kelvin.help('find')"));
     assert_eq!(found["kind"], "script api");
     assert!(found["about"].as_str().unwrap().contains("kind?:"), "{found}");
+    let help = value(go(&mut engine, r#"return ["kelvin.footprints()", "Footprint", "type:Footprint", "footprint"].map(name=>{const d=kelvin.help(name); return [d.kind,d.name]})"#));
+    assert_eq!(help,json!([["script api","kelvin.footprints"],["type","Footprint"],["type","Footprint"],["script api","kelvin.footprint"]]));
     let engine_name = value(go(&mut engine, "return kelvin.help('item.move').kind"));
     assert_eq!(engine_name, "command");
 }
@@ -167,6 +185,8 @@ fn a_failed_query_names_itself_and_suggests_the_call_that_answers() {
     let mut engine = engine("query-guess");
     let text = error(go(&mut engine, "kelvin.query('net.list', {})"));
     assert!(text.contains("net.list") && text.contains("did you mean kelvin.find({kind: \"net\"})") && text.contains("use it directly"), "{text}");
+    let caught = value(go(&mut engine, r#"try { kelvin.query("board.tracks",{net:"GND"}) } catch(e) { return [e.reason, e.effects.memory, e.next] }"#));
+    assert_eq!(caught, json!(["unknown_name","unchanged",r#"kelvin.find({kind: "track", net: "GND"})"#]));
     let plain = error(go(&mut engine, "kelvin.query('zzz_nope', {})"));
     assert!(!plain.contains("did you mean"), "{plain}");
 }
@@ -212,7 +232,7 @@ fn a_plain_integer_under_a_micrometre_names_mm() {
 fn a_bad_argument_shows_the_signature_of_the_command() {
     let mut engine = engine("usage");
     let text = error(go(&mut engine, "kelvin.apply('item.delete', {document: 'x.kicad_pcb', ids: ['id:22222222-2222-2222-2222-222222222222']})"));
-    assert!(text.contains("item.delete({ids"), "{text}");
+    assert!(text.contains(r#"kelvin.apply("item.delete", {ids: id[]"#), "{text}");
 }
 
 const WALLED: &str = r#"(kicad_pcb
@@ -250,17 +270,17 @@ fn an_autoroute_that_fails_some_connections_says_which_even_if_the_script_return
         Err(failure) => panic!("the script failed: {failure}"),
     }
     let report = crate::reply(&outcome);
-    let autoroute = &report["reports"][0];
-    assert_eq!(autoroute["command"], "board.autoroute", "{report}");
+    let autoroute = &report["autoroute"];
     assert_eq!((autoroute["routed"].as_u64(), autoroute["of"].as_u64(), report["left_undone"].as_u64()), (Some(0), Some(1), Some(1)), "{report}");
-    let left = &autoroute["left"][0];
-    assert_eq!(left["net"], "A", "{report}");
-    let at = left["at"].as_array().unwrap();
+    let open = &autoroute["failed"][0];
+    assert_eq!(open["net"], "A", "{report}");
+    assert_eq!(open["kind"], "plane_split", "{report}");
+    assert_eq!(autoroute["failed_cursor"], Value::Null, "{report}");
+    let at = open["at_mm"].as_array().unwrap();
     assert_eq!(at[0].as_f64(), Some(110.0), "{report}");
     assert!(matches!(at[1].as_f64(), Some(98.0) | Some(112.0)), "{report}");
-    assert!(left["reason"].as_str().unwrap().contains("cut a zone"), "{report}");
-    assert_eq!(report["left"][0]["command"], "board.autoroute", "{report}");
-    assert!(report["reports"].to_string().len() < 700, "{}", report["reports"].to_string().len());
+    assert!(open["why"].as_str().unwrap().contains("zone"), "{report}");
+    assert!(report.get("reports").is_none() && report.get("left").is_none(), "{report}");
 }
 
 const TWO_CONNECTIONS: &str = r#"(kicad_pcb
@@ -314,11 +334,14 @@ fn a_do_that_autoroutes_shows_what_stayed_open() {
     let outcome = go(&mut engine, "kelvin.apply('board.autoroute', {nets: ['A', 'B'], vias: false}); return 1;");
     let report = crate::reply(&outcome);
     let autoroute = &report["autoroute"];
-    assert_eq!((autoroute["routed"].as_u64(), autoroute["of"].as_u64(), autoroute["open_count"].as_u64()), (Some(1), Some(2), Some(1)), "{report}");
-    assert_eq!(autoroute["open"][0]["net"], "A", "{report}");
-    assert!(autoroute["open"][0]["why"].as_str().unwrap().contains("zone"), "{report}");
-    assert!(autoroute["open"][0]["from"].as_str().is_some_and(|name| !name.is_empty()), "{report}");
-    assert_eq!(report["left_undone"].as_u64(), Some(1), "the reports digest stays next to the autoroute digest: {report}");
+    assert_eq!((autoroute["routed"].as_u64(), autoroute["of"].as_u64(), autoroute["failed_total"].as_u64()), (Some(1), Some(2), Some(1)), "{report}");
+    assert_eq!(autoroute["failed"][0]["net"], "A", "{report}");
+    assert_eq!(autoroute["open_by"]["next"]["args"]["nets"], json!(["A"]), "{report}");
+    assert_eq!(autoroute["open_by"]["next"]["args"]["vias"], false, "{report}");
+    assert!(autoroute["failed"][0]["why"].as_str().unwrap().contains("zone"), "{report}");
+    assert!(autoroute["failed"][0]["from"].as_str().is_some_and(|name| !name.is_empty()), "{report}");
+    assert_eq!(report["left_undone"].as_u64(), Some(1), "{report}");
+    assert!(report.get("reports").is_none() && report.get("left").is_none(), "{report}");
 }
 
 const POWER_SCH: &str = r##"(kicad_sch (version 20260306) (generator "eeschema") (generator_version "10.0")
@@ -365,4 +388,111 @@ fn a_rename_that_leaves_a_power_flag_says_so_in_the_script_reply() {
     assert_eq!(renamed["changed"].as_u64(), Some(1), "{report}");
     assert_eq!(report["left_undone"].as_u64(), Some(1), "{report}");
     assert_eq!(renamed["left"][0]["why"], "its name is the library's", "{report}");
+}
+
+#[test]
+fn a_script_reads_by_id_or_name_only_from_a_document_it_may_read() {
+    let dir = crate::testing::scratch("reads-by-id");
+    std::fs::write(dir.join("t.kicad_pro"), "{}\n").unwrap();
+    std::fs::write(dir.join("t.kicad_sch"), "(kicad_sch (version 20250114) (generator \"eeschema\") (uuid \"aaaaaaaa-0000-4000-8000-000000000001\") (paper \"A4\"))\n").unwrap();
+    std::fs::write(dir.join("t.kicad_pcb"), BOARD.replace("\"R1\"", "\"C1\"")).unwrap();
+    let mut engine = Engine::open(&dir.join("t.kicad_pro")).unwrap();
+    let mut with = |permission: crate::Permission, source: &str| {
+        let mut script = Script::agent(source, crate::Permissions::all());
+        script.permissions = crate::Permissions::of(&[permission]);
+        run(&mut engine, script, Mode::Apply)
+    };
+    use crate::Permission::{BoardRead, SchematicRead};
+
+    assert!(error(with(BoardRead, "return kelvin.connections()")).contains("schematic.read"));
+    assert!(error(with(SchematicRead, "return kelvin.connections({source:'board'})")).contains("board.read"));
+    let zone_free = "return kelvin.query('items', {ids: ['22222222-2222-2222-2222-222222222222']}).document";
+    assert_eq!(value(with(BoardRead, zone_free)), json!("t.kicad_pcb"));
+    assert!(error(with(SchematicRead, zone_free)).contains("board.read"));
+    assert!(error(with(BoardRead, "return kelvin.query('items', {kind: 'text'})")).contains("schematic.read"));
+    assert_eq!(value(with(BoardRead, "return kelvin.properties('C1').Reference")), json!("C1"));
+    assert!(error(with(SchematicRead, "return kelvin.properties('C1')")).contains("board.read"));
+}
+
+#[test]
+fn the_deprecated_datasheet_alias_still_runs_and_help_names_the_new_call() {
+    let mut engine = engine("part-spec-help");
+    let reply = crate::tests::value(crate::tests::go(
+        &mut engine,
+        "return {help: kelvin.help('kelvin.parts.create'), same: kelvin.parts.datasheet === kelvin.parts.specFromDatasheet, listed: Object.keys(kelvin.parts).includes('datasheet'), old: kelvin.help('kelvin.parts.datasheet')}",
+        crate::Mode::Apply,
+    ));
+    let spec = reply["help"]["spec"].as_str().unwrap_or_default();
+    for field in ["name, mpn", "reference", "package", "pins", "Example:"] {
+        assert!(spec.contains(field), "{field} is missing: {reply}");
+    }
+    assert_eq!(reply["same"], serde_json::json!(true), "{reply}");
+    assert_eq!(reply["listed"], serde_json::json!(false), "{reply}");
+    assert_eq!(reply["old"]["name"], serde_json::json!("kelvin.parts.specFromDatasheet"), "{reply}");
+    let web = error(go(&mut engine, "return kelvin.parts.specFromDatasheet({file: 'https://example.com/a.pdf'})"));
+    assert!(web.contains("web address") && web.contains("save the PDF into the project"), "{web}");
+}
+
+#[test]
+fn a_length_no_board_holds_is_refused_and_the_last_one_that_fits_passes() {
+    let mut engine = engine("unit-range");
+    assert_eq!(value(go(&mut engine, "return [mm(2000), mm(2147.483647), mm(-2147.483647), kelvin.mil(84546)]")), json!([2_000_000_000, 2_147_483_647, -2_147_483_647, 2_147_468_400]));
+    for (code, hint) in [
+        ("return mm(3000)", "mm takes millimetres; 3000 mm is beyond a board"),
+        ("return kelvin.mm(-2147.483648)", "mm takes millimetres; -2147.483648 mm is beyond a board"),
+        ("return mil(84547)", "mil takes thousandths of an inch; 84547 mil is beyond a board"),
+    ] {
+        let refused = error(go(&mut engine, code));
+        assert!(refused.contains(hint), "{code}: {refused}");
+    }
+}
+
+#[test]
+fn millimetres_given_as_nanometres_are_refused_and_not_divided_again() {
+    let mut engine = engine("unit-nanometres");
+    assert_eq!(value(go(&mut engine, "return [toMm(1270000), kelvin.toMil(1270000), toMm(-25400)]")), json!([1.27, 50, -0.0254]));
+    for (code, hint) in [
+        ("return toMm(1.27)", "toMm takes nanometres; this looks like millimetres already"),
+        ("return kelvin.toMil(0.5)", "toMil takes nanometres; this looks like mil or millimetres already"),
+        ("return toMm('1270000')", "hint: toMm takes nanometres"),
+    ] {
+        let refused = error(go(&mut engine, code));
+        assert!(refused.contains(hint), "{code}: {refused}");
+    }
+}
+
+#[test]
+fn warnings_and_errors_are_listed_apart_from_the_log_that_keeps_them() {
+    let mut engine = engine("warnings");
+    let outcome = go(&mut engine, "console.log('warning: only text'); console.warn('x', {n: 1}); console.error('y'); console.warn('z'.repeat(2001)); return 1");
+    let reply = crate::reply(&outcome);
+    let long = format!("{}… (2001 characters)", "z".repeat(2000));
+    assert_eq!(reply["warnings"], json!(["x {\"n\":1}", "error: y", long]), "{reply}");
+    assert_eq!(reply["logs"].as_array().unwrap()[..3], [json!("warning: only text"), json!("warning: x {\"n\":1}"), json!("error: y")], "{reply}");
+    assert!(reply.get("warnings_dropped").is_none(), "{reply}");
+    let failed = crate::reply(&go(&mut engine, "console.warn('before the throw'); throw new Error('stop')"));
+    assert_eq!(failed["warnings"], json!(["before the throw"]), "{failed}");
+}
+
+#[test]
+fn a_connection_list_groups_shared_nets_once_and_keeps_the_requested_ends_first_when_capped() {
+    let file = crate::testing::scratch("connection-list").join("t.kicad_pcb");
+    let extra = r#"(footprint "J" (layer "F.Cu") (at 100 120)
+        (property "Reference" "J1" (at 0 0) (layer "F.SilkS"))
+        (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "VCC"))
+        (pad "2" smd rect (at 0 2) (size 1 1) (layers "F.Cu") (net 2 "OUT"))
+        (pad "3" smd rect (at 0 4) (size 1 1) (layers "F.Cu")))"#;
+    let board = BOARD.replace("(net 0 \"\")", "(net 0 \"\") (net 2 \"OUT\")");
+    std::fs::write(&file, format!("{}{extra})", board.trim_end().strip_suffix(')').unwrap())).unwrap();
+    let mut engine = Engine::open(&file).unwrap();
+    let all = value(go(&mut engine, r#"return kelvin.connections({source:"board", ref:["R1","R*","J1"]})"#));
+    assert_eq!(all, json!([{"net":"VCC","ends":["R1.1","R1.2","J1.1"]},{"net":"OUT","ends":["J1.2"]}]));
+    let capped = value(go(&mut engine, r#"return kelvin.connections({source:"board",ref:"j1",net:["V*","VCC"],max_ends:1})"#));
+    assert_eq!(capped, json!([{"net":"VCC","ends":["J1.1"],"more":2}]));
+    let one = value(go(&mut engine, r#"return kelvin.connections({source:"board", ref:"R1"})"#));
+    assert_eq!(one, json!([all[0]]));
+    for bad in [r#"ref:[]"#, r#"net:[""]"#, "max_ends:0", "max_ends:1.5", "ref:3", "limit:1"] {
+        let cause = error(go(&mut engine, &format!("return kelvin.connections({{source:'board',{bad}}})")));
+        assert!(cause.contains("kelvin.connections"), "{cause}");
+    }
 }

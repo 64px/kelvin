@@ -1,21 +1,25 @@
 use crate::shell::feedback::Kind;
 pub(in crate::shell) mod edit;
 pub(crate) mod inspect;
+mod detail;
+mod list;
+mod measure;
 mod panel;
 mod run;
 
 pub use edit::{CheckPick, pick};
-pub use panel::{dock_body, dock_header, overlay};
+pub use measure::measurement_tag;
+pub use panel::{PANEL_MIN_W, PANEL_W, overlay, right_panel};
 pub use run::{Checker, Checks, Row, Section, erc_scene_finish, seed_erc_error};
 use inspect::Block;
 
-use rune::{Color, Cursor, Drag, El, Key, Phase, col, el, row, spacer, text};
+use rune::{Color, Cursor, Drag, El, Key, Phase, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit};
 
 use super::keymap::Action;
 use super::model::Severity;
 use super::State;
-use crate::theme::{Colors, kit, motion, radius, space, text as ty};
+use crate::theme::{Colors, kit, motion, radius, space, step, text as ty};
 
 pub fn row_key(id: u32) -> String {
     format!("violation{id}")
@@ -157,9 +161,10 @@ fn blend_slider(blend: u8, c: &Colors) -> El {
 pub(super) fn inspection(s: &State, k: &Kit, c: &Colors) -> Option<El> {
     let report = s.checks.inspection.as_ref()?;
     let page = report.shown()?;
-    let close = Button::new("Close")
-        .variant(ButtonVariant::Neutral)
+    let back = Button::new("Back")
+        .variant(ButtonVariant::Ghost)
         .control_size(ControlSize::Regular)
+        .help("Back to the findings")
         .on_press(|s: &mut State| s.checks.inspection = None)
         .build(k)
         .key("checks-inspection-close");
@@ -184,10 +189,8 @@ pub(super) fn inspection(s: &State, k: &Kit, c: &Colors) -> Option<El> {
     });
     let answer = report.answer();
     let answer = (!answer.is_empty()).then(|| col().key("checks-inspection-answer").gap(2.0).children(answer.into_iter().map(|line| text(line).font(ty::LABEL_STRONG).color(c.ink).wrap())));
-    let trace = col().key("checks-inspection-trace").gap(2.0).children(page.shown(report.layer).iter().map(|block| report_block(block, k, c)));
-    let trace = crate::shell::chrome::scrolled(col().shrink().max_h(260.0)).child(trace);
     let visual = (page.title == "Visual").then(|| visual_diff(report, c)).flatten();
-    let trace = if visual.is_some() { None } else { Some(trace) };
+    let trace = visual.is_none().then(|| col().key("checks-inspection-trace").gap(2.0).children(page.shown(report.layer).iter().map(|block| report_block(block, k, c))));
     let verdict = report
         .visual
         .as_ref()
@@ -195,24 +198,24 @@ pub(super) fn inspection(s: &State, k: &Kit, c: &Colors) -> Option<El> {
         .map(|line| text(line).key("checks-inspection-verdict").font(ty::BODY_STRONG).color(c.ink).wrap());
     let (canvas, controls) = visual.map_or((None, None), |(canvas, controls)| (Some(canvas), Some(controls)));
     let details = col()
-        .gap(8.0)
-        .child(row().items_center().child(text(report.title.clone()).font(ty::LABEL_STRONG).color(c.ink)).child(spacer()).child(close))
+        .key("checks-inspection")
+        .gap(step::S3)
+        .on_key(|s: &mut State, ev: &rune::KeyEvent, _| {
+            let back = ev.key == Key::Escape && s.checks.inspection.is_some();
+            if back {
+                s.checks.inspection = None;
+            }
+            back
+        })
+        .child(row().gap(step::S2).items_center().child(back).child(text(report.title.clone()).font(ty::BODY_STRONG).color(c.ink).wrap().shrink().min_w(0.0)))
         .children(verdict)
+        .children(canvas.map(|canvas| row().justify_center().child(canvas)))
         .children(pages)
         .children(layers)
         .children(answer)
         .children(controls)
         .children(trace);
-    let panel = if report.visual.is_some() {
-        row().key("checks-inspection").padding(crate::theme::step::S2H).gap(16.0).items_start().children(canvas).child(details.grow(1.0).min_w(0.0).max_w(420.0))
-    } else {
-        details.key("checks-inspection")
-    };
-    Some(panel.transition(motion::fade(motion::FAST, motion::FAST_EXIT)))
-}
-
-pub(crate) fn comparing(s: &State) -> bool {
-    s.checks.inspection.as_ref().is_some_and(|report| report.visual.is_some())
+    Some(details.transition(motion::fade(motion::FAST, motion::FAST_EXIT)))
 }
 
 pub fn scene(s: &mut State, name: &str) {
@@ -226,6 +229,7 @@ pub fn scene(s: &mut State, name: &str) {
             s.run(Action::RunErc);
         }
         "filtered" => {
+            remove_power_flags(s);
             s.run(Action::RunErc);
             s.toggle_severity(kelvin_engine::jobs::RPT_SEVERITY_ERROR);
             s.toggle_severity(kelvin_engine::jobs::RPT_SEVERITY_WARNING);
@@ -266,16 +270,12 @@ pub fn scene(s: &mut State, name: &str) {
             s.set_view(super::View::Board);
             s.checks.refill_zones = true;
             s.run(Action::RunDrc);
-            let fill_started = |s: &State| s.checks.running.as_ref().is_some_and(|running| running.progress.message().ends_with("zone fills..."));
-            for _ in 0..1000 {
-                if fill_started(s) {
-                    break;
-                }
-                std::thread::sleep(std::time::Duration::from_millis(5));
-            }
+            s.wait_for_check();
+            s.checks.more_open = true;
         }
         "drc" => {
             s.set_view(super::View::Board);
+            break_traces(s);
             s.run(Action::RunDrc);
             s.wait_for_check();
             s.ui.selected_violation = s.doc.violations.first().map(|v| v.id);
@@ -298,6 +298,7 @@ pub fn scene(s: &mut State, name: &str) {
         }
         "drc-selected" => {
             s.set_view(super::View::Board);
+            break_traces(s);
             s.run(Action::RunDrc);
             s.wait_for_check();
             let footprint = s.engine.as_ref().and_then(|engine| engine.design().pcb().footprints.first().map(|fp| fp.uuid));
@@ -338,6 +339,9 @@ fn inspected(s: &mut State, name: &str) {
     s.set_view(super::View::Board);
     match name {
         "inspect-violation" => {
+            if let Ok(opened) = super::open::open(std::path::Path::new(hole_clearance_board_path()), s.look(), None) {
+                s.install(opened);
+            }
             s.run(Action::RunDrc);
             s.wait_for_check();
             let found = s.doc.violations.iter().map(|v| v.id).find(|id| {
@@ -367,11 +371,23 @@ fn inspected(s: &mut State, name: &str) {
     }
 }
 
-fn power_flag(s: &mut State, added: bool) {
+pub(super) fn break_traces(s: &mut State) {
+    use kelvin_engine::pcb::track::BoardTrack;
+    let Some(engine) = &s.engine else { return };
+    let mut nets = std::collections::HashSet::new();
+    let ids: Vec<_> = engine.design().pcb().tracks.iter().filter_map(|track| match track {
+        BoardTrack::Track(t) if nets.insert(t.net) => Some(t.uuid.to_string()),
+        _ => None,
+    }).take(4).collect();
+    if !ids.is_empty() {
+        s.engine_call(kelvin_engine::core::Call { command: "item.delete".into(), args: serde_json::json!({ "ids": ids }) });
+        s.ui.toasts.clear();
+    }
+}
+
+pub(super) fn remove_power_flags(s: &mut State) {
     use kelvin_engine::core::Call;
-    use kelvin_engine::sch::erc::item::ErcCode;
     use kelvin_engine::sch::screen::SchItem;
-    s.set_view(super::View::Schematic);
     let Some(schematic) = s.engine.as_ref().and_then(|engine| engine.design().schematic.as_ref()) else { return };
     let flags: Vec<_> = schematic.screens.iter().flat_map(|loaded| loaded.screen.items.iter()).filter_map(|item| match item {
         SchItem::Symbol(symbol) if symbol.lib_id.item_name == "PWR_FLAG" => Some(symbol.uuid.to_string()),
@@ -381,6 +397,12 @@ fn power_flag(s: &mut State, added: bool) {
         s.engine_call(Call { command: "item.delete".into(), args: serde_json::json!({ "ids": flags }) });
         s.ui.toasts.clear();
     }
+}
+
+fn power_flag(s: &mut State, added: bool) {
+    use kelvin_engine::sch::erc::item::ErcCode;
+    s.set_view(super::View::Schematic);
+    remove_power_flags(s);
     s.run(Action::RunErc);
     s.wait_for_check();
     let Some(index) = s.checks.erc.as_ref().and_then(|found| found.markers.markers.iter().position(|marker| marker.code == ErcCode::PowerpinNotDriven)) else { return };
@@ -448,6 +470,7 @@ pub(super) fn silk_scene(s: &mut State, apply: bool) {
 }
 
 fn marked(s: &mut State, name: &str) {
+    remove_power_flags(s);
     s.run(Action::RunErc);
     s.wait_for_check();
     let Some(id) = s.doc.violations.first().map(|v| v.id) else { return };

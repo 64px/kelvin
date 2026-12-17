@@ -5,46 +5,78 @@ use serde_json::{Value, json};
 use super::{State, feedback, keymap};
 use super::keymap::{Action, Preset};
 
+#[derive(PartialEq)]
+enum Profile {
+    New,
+    Existing,
+    Chose(bool),
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Habits {
     pub two_finger_pans: bool,
     pub smooth_motion: bool,
+    pub steady_zoom: bool,
 }
 
 impl Habits {
-    pub const KICAD: Self = Self { two_finger_pans: false, smooth_motion: false };
-    pub const KELVIN: Self = Self { two_finger_pans: true, smooth_motion: true };
+    pub const KICAD: Self = Self { two_finger_pans: false, smooth_motion: false, steady_zoom: false };
+    pub const KELVIN: Self = Self { two_finger_pans: true, smooth_motion: true, steady_zoom: true };
+
+    fn profile(dir: &Path) -> Profile {
+        match crate::kelvin_json::read(dir)["keymap"]["preset"].as_str() {
+            Some("kicad") => Profile::Chose(false),
+            Some("kelvin") => Profile::Chose(true),
+            _ if dir.join("kicad_common.json").exists() => Profile::Existing,
+            _ => Profile::New,
+        }
+    }
 
     pub(crate) fn defaults(dir: Option<&Path>) -> Habits {
-        Habits {
-            two_finger_pans: dir.is_none_or(|dir| !dir.join("kicad_common.json").exists()),
-            smooth_motion: true,
-        }
+        let kelvin = dir.is_none_or(|dir| !matches!(Self::profile(dir), Profile::Chose(false) | Profile::Existing));
+        Habits { two_finger_pans: kelvin, smooth_motion: true, steady_zoom: kelvin }
     }
 
     pub fn load(dir: Option<&Path>) -> Habits {
         let mut habits = Self::defaults(dir);
-        if let Some(dir) = dir {
-            let stored = crate::update_notice::section(dir, "habits");
-            if let Some(on) = stored.get("two_finger_pans").and_then(Value::as_bool) {
-                habits.two_finger_pans = on;
-            }
-            if let Some(on) = stored.get("smooth_motion").and_then(Value::as_bool) {
-                habits.smooth_motion = on;
-            }
+        let Some(dir) = dir else { return habits };
+        let stored = crate::update_notice::section(dir, "habits");
+        let flag = |key: &str| stored.get(key).and_then(Value::as_bool);
+        if let Some(on) = flag("two_finger_pans") {
+            habits.two_finger_pans = on;
+            habits.steady_zoom = on;
+        }
+        if let Some(on) = flag("smooth_motion") {
+            habits.smooth_motion = on;
+        }
+        if let Some(on) = flag("steady_zoom") {
+            habits.steady_zoom = on;
+        }
+        if stored.is_empty() && Self::profile(dir) == Profile::New {
+            habits.save(dir);
         }
         habits
     }
 
     pub fn save(&self, dir: &Path) {
-        crate::update_notice::remember_in(dir, "habits", "two_finger_pans", json!(self.two_finger_pans));
-        crate::update_notice::remember_in(dir, "habits", "smooth_motion", json!(self.smooth_motion));
+        if let Err(error) = crate::kelvin_json::update(dir, |settings| {
+            let section = &mut settings["habits"];
+            if !section.is_object() {
+                *section = json!({});
+            }
+            section["two_finger_pans"] = json!(self.two_finger_pans);
+            section["smooth_motion"] = json!(self.smooth_motion);
+            section["steady_zoom"] = json!(self.steady_zoom);
+        }) {
+            eprintln!("kelvin: navigation settings could not be saved: {error}");
+        }
     }
 
     pub(crate) fn value(&self, key: &str) -> bool {
         match key {
             "two_finger_pans" => self.two_finger_pans,
             "smooth_motion" => self.smooth_motion,
+            "steady_zoom" => self.steady_zoom,
             _ => false,
         }
     }
@@ -53,6 +85,7 @@ impl Habits {
         match key {
             "two_finger_pans" => self.two_finger_pans = on,
             "smooth_motion" => self.smooth_motion = on,
+            "steady_zoom" => self.steady_zoom = on,
             _ => {}
         }
     }
@@ -104,13 +137,52 @@ impl State {
 mod tests {
     use super::*;
 
+    fn kicad_navigation() -> Habits {
+        Habits { two_finger_pans: false, smooth_motion: true, steady_zoom: false }
+    }
+
     #[test]
-    fn the_default_of_two_finger_pans_follows_the_presence_of_kicad_common_json() {
-        let dir = crate::test_ref::scratch("habits-default");
-        assert_eq!(Habits::load(Some(&dir)), Habits { two_finger_pans: true, smooth_motion: true }, "no KiCad settings: today's pan stays");
+    fn a_new_profile_gets_kelvin_navigation_and_a_common_settings_file_written_later_does_not_change_it() {
+        let dir = crate::test_ref::scratch("habits-new-profile");
+        assert_eq!(Habits::load(Some(&dir)), Habits::KELVIN);
         std::fs::write(dir.join("kicad_common.json"), b"{}").unwrap();
-        assert_eq!(Habits::load(Some(&dir)), Habits { two_finger_pans: false, smooth_motion: true }, "a KiCad settings folder: scroll zooms");
-        assert_eq!(Habits::load(None), Habits { two_finger_pans: true, smooth_motion: true });
+        assert_eq!(Habits::load(Some(&dir)), Habits::KELVIN, "the first load pinned the choice in kelvin.json");
+        assert_eq!(Habits::load(None), Habits::KELVIN);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_existing_profile_with_only_a_common_settings_file_keeps_its_kicad_scroll_and_zoom() {
+        let dir = crate::test_ref::scratch("habits-existing-profile");
+        std::fs::write(dir.join("kicad_common.json"), b"{}").unwrap();
+        assert_eq!(Habits::load(Some(&dir)), kicad_navigation());
+        assert!(!dir.join("kelvin.json").exists(), "an ambiguous upgrade writes nothing");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_saved_preset_or_habit_wins_over_the_presence_of_a_common_settings_file() {
+        let dir = crate::test_ref::scratch("habits-explicit");
+        std::fs::write(dir.join("kicad_common.json"), b"{}").unwrap();
+        crate::update_notice::remember_in(&dir, "keymap", "preset", json!("kelvin"));
+        assert_eq!(Habits::load(Some(&dir)), Habits::KELVIN, "an explicit Kelvin preset");
+        let other = crate::test_ref::scratch("habits-explicit-kicad");
+        crate::update_notice::remember_in(&other, "keymap", "preset", json!("kicad"));
+        assert_eq!(Habits::load(Some(&other)), kicad_navigation(), "an explicit KiCad preset, with no KiCad file");
+        crate::update_notice::remember_in(&other, "habits", "steady_zoom", json!(true));
+        assert_eq!(Habits::load(Some(&other)), Habits { steady_zoom: true, ..kicad_navigation() }, "a saved habit beats the preset");
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&other);
+    }
+
+    #[test]
+    fn a_habits_section_saved_before_steady_zoom_existed_keeps_the_choice_it_made_for_scroll() {
+        let dir = crate::test_ref::scratch("habits-before-steady");
+        crate::update_notice::remember_in(&dir, "habits", "two_finger_pans", json!(true));
+        crate::update_notice::remember_in(&dir, "habits", "smooth_motion", json!(false));
+        assert_eq!(Habits::load(Some(&dir)), Habits { two_finger_pans: true, smooth_motion: false, steady_zoom: true });
+        crate::update_notice::remember_in(&dir, "habits", "two_finger_pans", json!(false));
+        assert_eq!(Habits::load(Some(&dir)), Habits { two_finger_pans: false, smooth_motion: false, steady_zoom: false });
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -120,7 +192,7 @@ mod tests {
         let kicad = b"kicad_common.json is written by KiCad alone";
         std::fs::write(dir.join("kicad_common.json"), kicad).unwrap();
         crate::preferences::appearance::save(&dir, crate::theme::Appearance::Cold).unwrap();
-        let habits = Habits { two_finger_pans: true, smooth_motion: false };
+        let habits = Habits { two_finger_pans: true, smooth_motion: false, steady_zoom: false };
         habits.save(&dir);
         assert_eq!(Habits::load(Some(&dir)), habits);
         assert_eq!(crate::preferences::appearance::load(&dir), crate::theme::Appearance::Cold, "the appearance section of kelvin.json stays");

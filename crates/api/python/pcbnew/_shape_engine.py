@@ -1,5 +1,9 @@
+import hashlib
+import json
 import os
 import tempfile
+import weakref
+from collections import OrderedDict
 
 from ._geometry import BOX2I, EDA_ANGLE, VECTOR2I
 from ._seg import SEG
@@ -7,6 +11,10 @@ from ._shape_base import INT_MAX, INT_MIN
 
 _EMPTY_BOARD = '(kicad_pcb (version 20260206) (generator "pcbnew") (generator_version "10.0"))\n'
 _stateless = {"session": None}
+_CACHE_ENTRIES = 16384
+_CACHE_BYTES = 4 << 20
+_ANSWER_BYTES = 64 << 10
+_reads = {"owner": None, "answers": OrderedDict(), "bytes": 0}
 
 
 def session():
@@ -27,8 +35,35 @@ def session():
     return _stateless["session"]
 
 
+def _answers_of(engine):
+    if _reads["owner"] is None or _reads["owner"]() is not engine:
+        _reads["owner"], _reads["bytes"] = weakref.ref(engine), 0
+        _reads["answers"].clear()
+    return _reads["answers"]
+
+
+def _remember(answers, key, text):
+    if len(text) > _ANSWER_BYTES:
+        return
+    answers[key] = text
+    _reads["bytes"] += len(text)
+    while len(answers) > _CACHE_ENTRIES or _reads["bytes"] > _CACHE_BYTES:
+        _reads["bytes"] -= len(answers.popitem(last=False)[1])
+
+
 def call(engine_class, method, state, *arguments):
-    answer = session().query("shape.call", **{"class": engine_class, "method": method, "state": state, "args": list(arguments)})
+    engine = session()
+    request = {"class": engine_class, "method": method, "state": state, "args": list(arguments)}
+    answers = _answers_of(engine)
+    key = hashlib.sha256(json.dumps(request).encode()).digest()
+    text = answers.get(key)
+    if text is None:
+        answer = engine.query("shape.call", **request)
+        if answer["state"] is None:
+            _remember(answers, key, json.dumps(answer))
+    else:
+        answers.move_to_end(key)
+        answer = json.loads(text)
     return answer["state"], answer["result"]
 
 
@@ -230,6 +265,7 @@ def method(owner, name, engine_class, spec):
 
     function.__name__ = name
     function.__qualname__ = f"{owner}.{name}"
+    function._shape_signature = overloads, defaults, result
     return function
 
 

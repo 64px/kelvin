@@ -34,6 +34,9 @@ impl VcsProject {
 }
 
 const PATHS: ArgDef = ArgDef::new("paths", ArgKind::Texts, "Paths from the root of the repository, with `/` as the separator.");
+const COMMIT_PATHS: ArgDef = ArgDef::new("paths", ArgKind::Texts, "Files to stage first, from the root of the repository, such as [\"demo/demo.kicad_pcb\"]. Left out or [], the index is committed as it is.");
+const AMEND_PATHS: ArgDef = ArgDef::new("paths", ArgKind::Texts, "Files from the root of the repository; the new commit is the parent's files plus these. Left out or [], the commit keeps its files and staged changes leave the index; files on disk stay.");
+const REVERT_PATHS: ArgDef = ArgDef::new("paths", ArgKind::Texts, "Files to restore from HEAD, from the root of the repository. Left out or [], every tracked file in the project folder; a path named here is restored wherever it is in the repository. Uncommitted changes to restored files are lost; Undo does not bring them back.");
 const TIMEOUT: ArgDef = ArgDef::new("timeout", ArgKind::Integer, "Seconds to wait for the remote before the command stops.").default("120");
 const MESSAGE: ArgDef = ArgDef::new("message", ArgKind::Text, "The commit message, stored as given.").required();
 const AUTHOR_NAME: ArgDef = ArgDef::new("author_name", ArgKind::Text, "The author and committer name. Default: user.name of the Git configuration.");
@@ -87,10 +90,10 @@ pub static VCS_QUERIES: &[QueryDef] = &[
                       compares the working directory with the index; `staged` compares the index with HEAD; `from` and `to` \
                       compare two revisions, and `from` alone compares it with the working directory.",
         args: &[
-            ArgDef::new("staged", ArgKind::Json, "true to compare the index with HEAD.").default("false"),
-            ArgDef::new("from", ArgKind::Text, "The older revision."),
-            ArgDef::new("to", ArgKind::Text, "The newer revision."),
-            ArgDef::new("paths", ArgKind::Texts, "Only these paths, from the root of the repository."),
+            ArgDef::new("staged", ArgKind::Json, "A JSON boolean: true compares the index with HEAD, or with from. Do not give it with to. Left out, false.").default("false"),
+            ArgDef::new("from", ArgKind::Text, "The older revision, a branch, tag or hash. Left out, the working directory is compared with the index, or with to when to is given."),
+            ArgDef::new("to", ArgKind::Text, "The newer revision. Given without from, it is compared with the working directory. Left out, from is compared with the working directory."),
+            ArgDef::new("paths", ArgKind::Texts, "Only these paths, from the root of the repository. Left out or [], every path."),
         ],
         run: |engine, args| diff(&VcsProject::of(engine), args),
     },
@@ -114,7 +117,7 @@ pub static VCS_QUERIES: &[QueryDef] = &[
         description: "Lists the files that the commit dialog of the project tree offers, with their libgit2 status bits: \
                       changed files of the project without lock, backup, and ignored files. With `amend`, the files of \
                       the last commit join the list.",
-        args: &[ArgDef::new("amend", ArgKind::Json, "true for the amend dialog.").default("false")],
+        args: &[ArgDef::new("amend", ArgKind::Json, "A JSON boolean: true also lists the project's files of the last commit, for an amend. Left out, false.").default("false")],
         run: |engine, args| changes(&VcsProject::of(engine), args),
     },
     QueryDef {
@@ -178,8 +181,9 @@ pub static VCS_COMMANDS: &[VcsCommandDef] = &[
         name: "vcs.remove",
         title: "Remove repository",
         description: "Deletes the .git directory of the project, with all its history, and keeps the files. With \
-                      delete_history false it changes nothing.",
-        args: &[ArgDef::new("delete_history", ArgKind::Json, "true to delete the .git directory.").default("false")],
+                      delete_history false it changes nothing. With true it fails when the project folder has no .git \
+                      directory of its own; a repository in a parent folder stays.",
+        args: &[ArgDef::new("delete_history", ArgKind::Json, "A JSON boolean: true deletes the .git directory in the project folder with all its history; Undo does not restore it. Left out, false, which changes nothing.").default("false")],
         run: remove,
     },
     VcsCommandDef {
@@ -201,8 +205,8 @@ pub static VCS_COMMANDS: &[VcsCommandDef] = &[
         name: "vcs.commit",
         title: "Commit",
         description: "Stages the files, then commits the whole index on HEAD. A file that does not exist on disk fails, as \
-                      in KiCad; stage a deletion with vcs.remove_from_index.",
-        args: &[PATHS, MESSAGE, AUTHOR_NAME, AUTHOR_EMAIL],
+                      in KiCad; stage a deletion with vcs.remove_from_index. It fails when nothing is staged that differs from HEAD.",
+        args: &[COMMIT_PATHS, MESSAGE, AUTHOR_NAME, AUTHOR_EMAIL],
         run: commit,
     },
     VcsCommandDef {
@@ -210,7 +214,7 @@ pub static VCS_COMMANDS: &[VcsCommandDef] = &[
         title: "Amend commit",
         description: "Replaces the last commit. With no files it keeps the tree of the commit and discards the index. With \
                       files its tree is the tree of the parent commit plus these files; a file that does not exist is removed.",
-        args: &[PATHS, MESSAGE, AUTHOR_NAME, AUTHOR_EMAIL],
+        args: &[AMEND_PATHS, MESSAGE, AUTHOR_NAME, AUTHOR_EMAIL],
         run: amend,
     },
     VcsCommandDef {
@@ -231,8 +235,9 @@ pub static VCS_COMMANDS: &[VcsCommandDef] = &[
     VcsCommandDef {
         name: "vcs.revert",
         title: "Revert files",
-        description: "Replaces files with their content in HEAD, on disk and in the index. With no path, every tracked file.",
-        args: &[PATHS],
+        description: "Replaces files with their content in HEAD, on disk and in the index. With no path, every tracked file in \
+                      the project folder.",
+        args: &[REVERT_PATHS],
         run: revert,
     },
     VcsCommandDef {
@@ -243,11 +248,11 @@ pub static VCS_COMMANDS: &[VcsCommandDef] = &[
                       so the address does not hold one.",
         args: &[
             ArgDef::new("url", ArgKind::Text, "The address of the remote repository.").required(),
-            ArgDef::new("username", ArgKind::Text, "The user name to put in the address."),
+            ArgDef::new("username", ArgKind::Text, "The user name to put in an HTTPS or SSH address. Left out, the address keeps the user it names, if any. A local address ignores it."),
             ArgDef::new("type", ArgKind::Text, "The connection type. Default: derived from the address.").values(&["https", "ssh", "local"]),
-            ArgDef::new("password", ArgKind::Text, "HTTPS: the password or token. It goes to the credential store of the system, never to a file."),
-            ArgDef::new("ssh_key", ArgKind::Text, "SSH: the path of the private key file.").file(FileArg::Reads),
-            ArgDef::new("ssh_key_password", ArgKind::Text, "SSH: the password of an encrypted key. It goes to the credential store of the system."),
+            ArgDef::new("password", ArgKind::Text, "HTTPS: the password or token; it needs a user name, in username or the address. It goes to the credential store of the system, never to a file. Left out, none is stored and the system credential helper answers a login."),
+            ArgDef::new("ssh_key", ArgKind::Text, "SSH: the path of the private key file. Other connections ignore it. Left out, the stored key setting does not change.").file(FileArg::Reads),
+            ArgDef::new("ssh_key_password", ArgKind::Text, "SSH: the password of an encrypted key, read only with ssh_key. It goes to the credential store of the system. Left out, a password already stored for the key is used; an encrypted key with none is refused."),
         ],
         run: remote,
     },
@@ -274,7 +279,7 @@ pub static VCS_COMMANDS: &[VcsCommandDef] = &[
         description: "Pushes the current branch to its remote and makes the remote branch the upstream of a branch that has \
                       none. Returns success, non_fast_forward (the remote has commits that the branch lacks; push again \
                       with force to overwrite them), or error.",
-        args: &[ArgDef::new("force", ArgKind::Json, "true to overwrite the remote branch.").default("false"), TIMEOUT],
+        args: &[ArgDef::new("force", ArgKind::Json, "A JSON boolean: true overwrites the remote branch, dropping its commits that the local branch lacks. Left out, false.").default("false"), TIMEOUT],
         run: push,
     },
     VcsCommandDef {
@@ -300,11 +305,11 @@ pub static VCS_COMMANDS: &[VcsCommandDef] = &[
         args: &[
             ArgDef::new("url", ArgKind::Text, "The address of the repository.").required(),
             ArgDef::new("path", ArgKind::Text, "The directory to clone into.").file(FileArg::Path).required(),
-            ArgDef::new("username", ArgKind::Text, "The user name to put in the address."),
+            ArgDef::new("username", ArgKind::Text, "The user name to put in an HTTPS or SSH address. Left out, the address keeps the user it names, if any. A local address ignores it."),
             ArgDef::new("type", ArgKind::Text, "The connection type. Default: derived from the address.").values(&["https", "ssh", "local"]),
-            ArgDef::new("password", ArgKind::Text, "HTTPS: the password or token. It goes to the credential store of the system, never to a file."),
-            ArgDef::new("ssh_key", ArgKind::Text, "SSH: the path of the private key file.").file(FileArg::Reads),
-            ArgDef::new("ssh_key_password", ArgKind::Text, "SSH: the password of an encrypted key. It goes to the credential store of the system."),
+            ArgDef::new("password", ArgKind::Text, "HTTPS: the password or token; it needs a user name, in username or the address. It goes to the credential store of the system, never to a file. Left out, none is stored and the system credential helper answers a login."),
+            ArgDef::new("ssh_key", ArgKind::Text, "SSH: the path of the private key file. Other connections ignore it. Left out, the stored key setting does not change.").file(FileArg::Reads),
+            ArgDef::new("ssh_key_password", ArgKind::Text, "SSH: the password of an encrypted key, read only with ssh_key. It goes to the credential store of the system. Left out, a password already stored for the key is used; an encrypted key with none is refused."),
             TIMEOUT,
         ],
         run: clone,

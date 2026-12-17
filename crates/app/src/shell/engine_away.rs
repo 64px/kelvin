@@ -308,7 +308,7 @@ impl State {
         self.engine_send_checked_now(calls, then_ok, then_failed);
     }
 
-    fn engine_send_checked_now(&mut self, calls: Vec<Call>, then_ok: impl FnOnce(&mut State) + 'static, then_failed: impl FnOnce(&mut State, String) + 'static) {
+    pub(super) fn engine_send_checked_now(&mut self, calls: Vec<Call>, then_ok: impl FnOnce(&mut State) + 'static, then_failed: impl FnOnce(&mut State, String) + 'static) {
         if !self.may_go_away() {
             let name = &calls[0].command;
             return match self.engine_apply_all(&calls) {

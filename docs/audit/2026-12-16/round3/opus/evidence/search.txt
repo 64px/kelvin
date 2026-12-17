@@ -1,0 +1,4 @@
+  6071 B  1 contracts  board_item.set_track_via_properties; board.autoplace_selected; board.update_from_schematic  | ['showing: "3 names. Repeat the query with from: 1 for the remaining contracts."', 'next_from: 1']
+  3273 B  2 contracts  board.autoplace_selected; board.update_from_schematic  | []
+  4528 B  0 contracts  kelvin.build; kelvin.lib.resolve  | ['showing: "2 names. Repeat the query with from: 1 for the remaining contracts."', 'next_from: 1']
+  8758 B  1 contracts  board.autoroute  | []

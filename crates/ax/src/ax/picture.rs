@@ -6,7 +6,7 @@ mod save;
 mod view_tests;
 mod views;
 
-use views::{render_3d, render_library};
+use views::{Side, render_3d, render_library};
 
 pub use save::SavedPicture;
 use save::{Delivered, MarkArg, MarkDraw, MarkKind, SaveSpec, deliver, marks_bbox, resolve_save, targets, to_draw, validate_marks};
@@ -21,7 +21,7 @@ use kelvin_engine::pcb::board::Board;
 use kelvin_engine::pcb::connectivity::ConnectivityData;
 use kelvin_engine::pcb::footprint::Footprint;
 use kelvin_engine::pcb::item_bbox::{drawing_bbox, track_bbox};
-use kelvin_engine::pcb::layer::PcbLayerId;
+use kelvin_engine::pcb::layer::{F_CU, PcbLayerId};
 use kelvin_engine::pcb::track::BoardTrack;
 use kelvin_engine::project::drawing_sheet::DrawingSheet;
 use kelvin_engine::project::read_drawing_sheet;
@@ -31,7 +31,7 @@ use kelvin_render::{Camera, Emphasis, Handle, Headless, LayerId, LayerStyle, Sce
 
 use serde::{Deserialize, Serialize};
 
-const DEFAULT_SIZE: u32 = 800;
+const DEFAULT_SIZE: u32 = 640;
 pub(super) const MAX_SIZE: u32 = 1000;
 const MAX_SAVE_SIZE: u32 = 2400;
 const MARGIN: f64 = 0.15;
@@ -48,6 +48,7 @@ pub struct Views {
     gpu: Option<Headless>,
     board: Option<BoardView>,
     sheet: Option<SheetView>,
+    pub(super) search: kelvin_engine::ax::SearchIndex,
 }
 
 struct BoardView {
@@ -118,6 +119,8 @@ pub struct RenderArgs {
     #[serde(default)]
     save: Option<String>,
     #[serde(default)]
+    overwrite: bool,
+    #[serde(default)]
     show: Option<bool>,
     #[serde(default)]
     save_size: Option<u32>,
@@ -129,13 +132,6 @@ pub struct RenderArgs {
     layers: Vec<String>,
     #[serde(default)]
     of: Option<String>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub(crate) enum Side {
-    Top,
-    Bottom,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -196,6 +192,7 @@ pub struct BoardDraw {
     lit: Vec<(ItemId, Emphasis)>,
     layers: Vec<Annotated>,
     shown: Vec<PcbLayerId>,
+    side: Option<Side>,
     numbers: bool,
     mark: Option<(String, V2)>,
     said: Option<String>,
@@ -218,11 +215,19 @@ enum Spots {
     Empty,
 }
 
-pub fn start(engine: &Engine, views: &mut Views, mut args: RenderArgs) -> Result<Drawing, AxError> {
-    let size = args.size.unwrap_or(DEFAULT_SIZE).min(MAX_SIZE);
-    if size < 64 {
-        return Err(AxError::argument("size", format!("{size} is under 64"), "leave it out for 800 pixels"));
+impl RenderArgs {
+    pub(super) fn long_side(&self) -> Result<u32, AxError> {
+        let size = self.size.unwrap_or(if self.changes { 800 } else { DEFAULT_SIZE }).min(MAX_SIZE);
+        if size < 64 {
+            return Err(AxError::argument("size", format!("{size} is under 64"), "pass 64 to 1000 pixels"));
+        }
+        Ok(size)
     }
+}
+
+pub fn start(engine: &Engine, views: &mut Views, mut args: RenderArgs) -> Result<Drawing, AxError> {
+    let size = args.long_side()?;
+    views::scope_focus(engine, &mut args)?;
     let mut finding_said: Option<String> = None;
     if let Some(wanted) = &args.finding {
         let id = wanted.clone();
@@ -231,7 +236,7 @@ pub fn start(engine: &Engine, views: &mut Views, mut args: RenderArgs) -> Result
         }
         let review = engine.ax().review(&ReviewArgs { checks: None, per_rule: None, pin: None, area: None, from: None })?;
         let found = review.all.iter().find(|finding| finding.id == id).ok_or_else(|| AxError::argument("finding", format!("no finding {id}"), "kelvin.review() lists the finding ids"))?;
-        if args.layers.is_empty() && let Some((_, board)) = engine.design().board.as_ref() {
+        if args.layers.is_empty() && args.side.is_none() && let Some((_, board)) = engine.design().board.as_ref() {
             let ax = engine.ax();
             let mut sides = found.refs.iter().map(|name| ax.names().part(name).ok().map(|i| board.footprints[i as usize].layer));
             if let Some(Some(side)) = sides.next() && sides.all(|other| other == Some(side)) {
@@ -248,7 +253,7 @@ pub fn start(engine: &Engine, views: &mut Views, mut args: RenderArgs) -> Result
         return Err(AxError::argument("save_size", format!("{save_size} is under 64"), "leave it out to save at size"));
     }
     let show = args.show.unwrap_or(true);
-    let save = args.save.as_deref().map(|rel| resolve_save(engine, rel)).transpose()?;
+    let save = args.save.as_deref().map(|rel| resolve_save(engine, rel, args.overwrite)).transpose()?;
     if matches!(args.view, Some(View::ThreeD | View::Footprint | View::Symbol)) && args.violation.is_some() {
         return Err(AxError::argument("violation", "violation numbers belong to a check picture", "leave violation out for this view"));
     }
@@ -281,8 +286,8 @@ pub fn start(engine: &Engine, views: &mut Views, mut args: RenderArgs) -> Result
     if args.of.is_some() && !matches!(view, View::Footprint | View::Symbol) {
         return Err(AxError::argument("of", "of names the library part of a footprint or symbol view", "pass view: footprint or symbol with it"));
     }
-    if args.side.is_some() && view != View::ThreeD {
-        return Err(AxError::argument("side", "side picks the side of the 3D view", "pass view: \"3d\" with it"));
+    if args.side.is_some() && !matches!(view, View::Board | View::ThreeD) {
+        return Err(AxError::argument("side", "side picks a side of the board", r#"pass {"view":"board","side":"back"}, or leave side out"#));
     }
     match view {
         View::Board => {
@@ -348,7 +353,19 @@ fn board_draw(engine: &Engine, views: &Views, args: &RenderArgs, spot: Option<Vi
     };
     let mut shown = Vec::new();
     for name in &args.layers {
-        shown.push(views::layer_named(board, name).ok_or_else(|| AxError::argument("layers", format!("no layer is named {name}"), "use KiCad layer names such as F.Cu or B.Cu"))?);
+        let layer = views::layer_named(board, name).ok_or_else(|| AxError::argument("layers", format!("no layer is named {name}"), "use KiCad layer names such as F.Cu or B.Cu"))?;
+        if !shown.contains(&layer) {
+            shown.push(layer);
+        }
+    }
+    if let Some(side) = args.side {
+        let allowed = side.layers();
+        if shown.is_empty() {
+            shown = allowed;
+        } else if let Some(other) = shown.iter().find(|layer| !allowed.contains(layer)) {
+            let example = serde_json::json!({"layers":[side.copper().standard_name(),"Edge.Cuts"]});
+            return Err(AxError::argument("side", format!("{} is outside the selected side", other.standard_name()), format!("choose layers on this side, for example {example}, or omit side")));
+        }
     }
     if shown.is_empty() && args.focus.as_ref().is_some_and(|name| !names.is_net(name)) {
         match lit.as_slice() {
@@ -376,6 +393,7 @@ fn board_draw(engine: &Engine, views: &Views, args: &RenderArgs, spot: Option<Vi
     if args.area.is_none() {
         pad_frame(&mut frame, 1e6);
     }
+    let only = args.side.map(Side::copper);
     let revision = engine.revision();
     let fresh = shown.is_empty() && views.board.as_ref().is_some_and(|view| view.revision == revision);
     let mut layers = Vec::new();
@@ -383,7 +401,7 @@ fn board_draw(engine: &Engine, views: &Views, args: &RenderArgs, spot: Option<Vi
         layers.push(match annotation {
             Annotation::Refs => {
                 let boxes = names.part_boxes(board);
-                let mut parts: Vec<usize> = (0..board.footprints.len()).filter(|&k| boxes[k].intersects(&frame)).collect();
+                let mut parts: Vec<usize> = (0..board.footprints.len()).filter(|&k| boxes[k].intersects(&frame) && only.is_none_or(|cu| board.footprints[k].layer == cu)).collect();
                 parts.sort_by_key(|&k| std::cmp::Reverse(boxes[k].width() * boxes[k].height()));
                 parts.truncate(MAX_LABELS);
                 let labels: Vec<(String, V2)> = parts.iter().map(|&k| (board.footprints[k].reference().to_owned(), boxes[k].centre())).collect();
@@ -391,14 +409,14 @@ fn board_draw(engine: &Engine, views: &Views, args: &RenderArgs, spot: Option<Vi
                 Annotated::Labels(labels, said)
             }
             Annotation::Nets => {
-                let labels: Vec<(String, V2)> = net_anchors(board, frame).into_iter().map(|(code, at)| (board.net_name(code).to_owned(), at)).collect();
+                let labels: Vec<(String, V2)> = net_anchors(board, frame, only).into_iter().map(|(code, at)| (board.net_name(code).to_owned(), at)).collect();
                 let said = format!("nets: {}", labels.len());
                 Annotated::Labels(labels, said)
             }
             Annotation::Pads => {
                 let pads = board.footprints.iter().flat_map(|footprint| footprint.pads.iter().map(move |pad| (footprint, pad)));
                 let labels: Vec<(String, V2)> = pads
-                    .filter(|(_, pad)| frame.contains(pad.pos) && pad.net > 0)
+                    .filter(|(_, pad)| frame.contains(pad.pos) && pad.net > 0 && only.is_none_or(|cu| pad.padstack.layer_set.contains(cu)))
                     .take(MAX_LABELS)
                     .map(|(footprint, pad)| (format!("{}.{} {}", footprint.reference(), pad.number, board.net_name(pad.net)), pad.pos))
                     .collect();
@@ -417,6 +435,7 @@ fn board_draw(engine: &Engine, views: &Views, args: &RenderArgs, spot: Option<Vi
         revision,
         board: shared.clone(),
         shown,
+        side: args.side,
         numbers: args.focus.is_some() || finding_said.is_some(),
         inputs: (!fresh).then(|| inputs_of(engine, board)),
         frame,
@@ -446,7 +465,7 @@ impl BoardDraw {
                 }
             }
         }
-        let BoardDraw { revision, board, inputs, shown, numbers, frame, size, lit, layers, mark: spot, said, marks, save, show, save_size } = self;
+        let BoardDraw { revision, board, inputs, shown, side, numbers, frame, size, lit, layers, mark: spot, said, marks, save, show, save_size } = self;
         let mut isolated;
         let view = if shown.is_empty() {
             if let Some(inputs) = inputs {
@@ -541,6 +560,9 @@ impl BoardDraw {
         let Delivered { pixels, png, saved } = deliver(&rendered, size, save_size, show, save.as_ref(), shown_pixels, box_mm(frame, 1e6))?;
         if !shown.is_empty() {
             drawn.push(format!("layers: {}", shown.iter().map(|l| l.standard_name()).collect::<Vec<_>>().join(", ")));
+        }
+        if let Some(side) = side {
+            drawn.push(format!("side: {}, seen from the front (not mirrored)", if side.copper() == F_CU { "front" } else { "back" }));
         }
         drawn.push(format!("scale: {:.3} px/mm", camera(frame, pixels.0.max(pixels.1)).1.pixels_per_nm * 1e6));
         let picture = Picture { view: View::Board, sheet: None, box_mm: box_mm(frame, 1e6), size: [pixels.0, pixels.1], revision, drawn, saved };
@@ -668,7 +690,7 @@ fn net_items(board: &Board, code: i32) -> Vec<(ItemId, Emphasis)> {
     items
 }
 
-fn net_anchors(board: &Board, frame: Box2I) -> Vec<(i32, V2)> {
+fn net_anchors(board: &Board, frame: Box2I, only: Option<PcbLayerId>) -> Vec<(i32, V2)> {
     let mut best: Vec<Option<(i64, V2)>> = vec![None; board.nets.len()];
     let mut offer = |code: i32, weight: i64, at: V2| {
         let named = usize::try_from(code).ok().filter(|&code| code > 0 && !board.net_name(code as i32).starts_with("unconnected-"));
@@ -679,7 +701,9 @@ fn net_anchors(board: &Board, frame: Box2I) -> Vec<(i32, V2)> {
         }
     };
     for track in board.tracks.iter() {
-        if let BoardTrack::Track(segment) = track {
+        if let BoardTrack::Track(segment) = track
+            && only.is_none_or(|cu| segment.layer == cu)
+        {
             let middle = V2::new(((i64::from(segment.start.x) + i64::from(segment.end.x)) / 2) as i32, ((i64::from(segment.start.y) + i64::from(segment.end.y)) / 2) as i32);
             if frame.contains(middle) {
                 let (dx, dy) = (i64::from(segment.end.x - segment.start.x), i64::from(segment.end.y - segment.start.y));
@@ -688,7 +712,7 @@ fn net_anchors(board: &Board, frame: Box2I) -> Vec<(i32, V2)> {
         }
     }
     for pad in board.footprints.iter().flat_map(|footprint| &footprint.pads) {
-        if frame.contains(pad.pos) {
+        if frame.contains(pad.pos) && only.is_none_or(|cu| pad.padstack.layer_set.contains(cu)) {
             offer(pad.net, 0, pad.pos);
         }
     }

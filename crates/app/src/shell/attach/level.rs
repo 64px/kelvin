@@ -56,6 +56,15 @@ impl State {
         access.admit(Some(engine), tool, args).map_err(said)
     }
 
+    fn written_over_in_a_tab(&self, operation: &str, args: &Value) -> Result<bool, String> {
+        for engine in self.engine.iter().chain(self.workspace.parked().filter_map(|tab| tab.engine.as_ref())) {
+            if engine.written_over_by(operation, args).map_err(|error| error.to_string())? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     pub(super) fn agent_step(&mut self, session: u64, tool: &str, args: &Value, reply: Sender<Result<Value, String>>, reviewed: bool) {
         let name = args["name"].as_str().unwrap_or_default().to_owned();
         let sargs = if args["args"].is_null() { json!({}) } else { args["args"].clone() };
@@ -73,7 +82,10 @@ impl State {
             },
             _ => match kelvin_engine::core::project::find_project_op(&name) {
                 Some(def) if matches!(def.name, "project.import_schematic" | "project.import_board") => Err(replaces(def.name)),
-                Some(def) => level.require(kelvin_plugins::project_needs(def.name, &sargs, &folder), def.name).map_err(|failure| failure.to_string()),
+                Some(def) => level.require(kelvin_plugins::project_needs(def.name, &sargs, &folder), def.name).map_err(|failure| failure.to_string()).and_then(|()| match self.written_over_in_a_tab(def.name, &sargs)? {
+                    true => Err(replaces(def.name)),
+                    false => Ok(()),
+                }),
                 None => Err(format!("no project operation has this name: {name}")),
             },
         };
@@ -114,6 +126,38 @@ mod tests {
     use super::{Level, SessionLevel, State};
     use crate::shell::attach::tests::{ask, pic_programmer};
     use crate::shell::open;
+
+    #[test]
+    fn an_attached_session_never_replaces_files_of_the_open_project() {
+        let project = pic_programmer("project-overwrite");
+        let folder = project.parent().unwrap();
+        let out = crate::test_ref::scratch("attach-project-overwrite-out");
+        let (zip, template) = (out.join("same.zip"), out.join("tpl"));
+        kelvin_engine::core::project_op("project.archive", &json!({ "project": project, "output": zip })).unwrap();
+        std::fs::create_dir_all(template.join("meta")).unwrap();
+        std::fs::write(template.join("meta/info.html"), "<html><head><title>T</title></head></html>").unwrap();
+        std::fs::write(template.join("tpl.kicad_pro"), "{}").unwrap();
+        let mut s = State::blank();
+        s.install(open::open(&project, s.look(), None).unwrap());
+        s.agents.sessions.push((1, "Probe".into(), 0.0));
+        super::allow_every_level(&mut s);
+        let board = std::fs::read(project.with_extension("kicad_pcb")).unwrap();
+        for (name, args) in [
+            ("project.unarchive", json!({ "archive": zip, "dest": folder })),
+            ("project.from_template", json!({ "template": template, "path": project })),
+            ("project.import", json!({ "format": "geda", "input": out.join("none.sch"), "path": folder.join("new.kicad_pro") })),
+        ] {
+            let answer = ask(&mut s, "project", json!({ "name": name, "args": args })).try_recv().unwrap_or_else(|_| panic!("{name}: no refusal, the call went on"));
+            let refused = answer.expect_err(name);
+            assert!(refused.contains("replaces files of the open project"), "{name}: {refused}");
+        }
+        assert!(s.agents.pending.is_none());
+        assert_eq!(std::fs::read(project.with_extension("kicad_pcb")).unwrap(), board);
+        let elsewhere = ask(&mut s, "project", json!({ "name": "project.unarchive", "args": { "archive": zip, "dest": out.join("elsewhere") } }));
+        assert!(elsewhere.try_recv().map_or(true, |answer| answer.is_ok()));
+        std::fs::remove_dir_all(folder).unwrap();
+        std::fs::remove_dir_all(out).unwrap();
+    }
 
     #[test]
     fn an_attached_session_at_level_read_changes_nothing() {

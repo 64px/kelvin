@@ -1,6 +1,6 @@
 use serde::Deserialize;
 
-use super::super::footprint::{FAB_WIDTH_MM, clip_silk, finish, segment, shape};
+use super::super::footprint::{FAB_WIDTH_MM, clip_silk, finish, pin_one_dot, segment, shape};
 use super::super::{LIBRARY_NICKNAME, PartError, file_safe_name};
 use super::ipc::{Density, Fillets, LeadKind, Range, Row, bga_pad, fillets, round_to, row};
 use crate::geom::V2;
@@ -10,6 +10,7 @@ use crate::pcb::footprint::{Footprint, LibId};
 use crate::pcb::item::Drawing;
 use crate::pcb::layer::{B_CU, F_CU, F_FAB, F_MASK, F_PASTE, F_SILKS, Lset};
 use crate::pcb::pad::{Pad, PadAttrib, PadProp};
+use crate::pcb::text::FieldId;
 use crate::pcb::padstack::PadShape;
 use crate::pcb::shape::{FillType, ShapeType};
 use crate::pcb::units::mm_to_iu;
@@ -22,6 +23,8 @@ const PASTE_FILL: f64 = 0.806;
 const VIA_ANNULUS_MM: f64 = 0.3;
 const VIA_GAP_MM: f64 = 0.2;
 const MOST_PADS: usize = 4096;
+const MOST_MM: f64 = 500.0;
+const CONNECTOR_COURTYARD_MM: f64 = 0.5;
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
@@ -31,6 +34,8 @@ pub enum Package {
         width: Range,
         terminal: Range,
         code: Option<String>,
+        #[serde(default)]
+        polarized: bool,
         #[serde(default)]
         density: Density,
     },
@@ -101,6 +106,23 @@ pub enum Package {
         #[serde(default)]
         density: Density,
     },
+    Dip {
+        pins: usize,
+        pitch: f64,
+        row_spacing: f64,
+        body: [f64; 2],
+        pad: [f64; 2],
+        drill: f64,
+    },
+    Connector {
+        rows: usize,
+        columns: usize,
+        pitch: f64,
+        row_pitch: Option<f64>,
+        body: [f64; 2],
+        pad: [f64; 2],
+        drill: Option<f64>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
@@ -120,11 +142,19 @@ fn number(value: f64) -> String {
 }
 
 fn checked(name: &str, range: Range) -> Result<Range, PartError> {
-    if range.valid() { Ok(range) } else { Err(bad(format!("package.{name} must be a positive size or [min, max]"))) }
+    if range.valid() && range.max <= MOST_MM { Ok(range) } else { Err(bad(format!("package.{name} must be a positive size or [min, max], min first, of at most {MOST_MM} mm"))) }
 }
 
 fn positive(name: &str, value: f64) -> Result<f64, PartError> {
-    if value > 0.0 && value.is_finite() { Ok(value) } else { Err(bad(format!("package.{name} must be a positive size"))) }
+    if (0.000001..=MOST_MM).contains(&value) { Ok(value) } else { Err(bad(format!("package.{name} must be a positive size of at most {MOST_MM} mm"))) }
+}
+
+fn spanned(count: usize, pitch: f64) -> Result<(), PartError> {
+    if count.saturating_sub(1) as f64 * pitch <= MOST_MM {
+        Ok(())
+    } else {
+        Err(bad(format!("the pads span more than {MOST_MM} mm; check package.pitch and the pad count")))
+    }
 }
 
 fn point(x: f64, y: f64) -> V2 {
@@ -143,6 +173,12 @@ fn pad(number: &str, at: (f64, f64), size: (f64, f64), kind: PadShape, layers: L
     props.round_rect_radius_ratio = (0.25 / size.0.min(size.1)).min(0.25);
     pad.padstack.set_size(point(size.0, size.1), F_CU);
     pad
+}
+
+fn plate(pad: &mut Pad, drill: f64) {
+    pad.set_attribute(PadAttrib::Pth);
+    pad.padstack.layer_set = Pad::pth_mask();
+    pad.padstack.drill.size = point(drill, drill);
 }
 
 fn lead_pad(number: usize, at: (f64, f64), size: (f64, f64)) -> Pad {
@@ -315,12 +351,15 @@ fn quad(footprint: &mut Footprint, counts: (usize, usize), pitch: f64, across: R
 }
 
 fn per_side(pins: usize, pins_x: Option<usize>) -> Result<(usize, usize), PartError> {
+    if pins > MOST_PADS {
+        return Err(bad(format!("package.pins is at most {MOST_PADS}")));
+    }
     let nx = match pins_x {
         Some(nx) => nx,
         None if pins % 4 == 0 => pins / 4,
         None => return Err(bad("package.pins does not divide into four equal sides; set package.pins_x")),
     };
-    if nx == 0 || pins % 2 != 0 || nx * 2 >= pins {
+    if nx == 0 || pins % 2 != 0 || nx >= pins / 2 {
         return Err(bad("package.pins_x does not fit package.pins"));
     }
     Ok((nx, pins / 2 - nx))
@@ -328,10 +367,15 @@ fn per_side(pins: usize, pins_x: Option<usize>) -> Result<(usize, usize), PartEr
 
 fn corners_clear(counts: (usize, usize), pitch: f64, across: Row, down: Row) -> Result<(), PartError> {
     let half = |count: usize, width: f64| (count as f64 - 1.0) / 2.0 * pitch + width / 2.0;
+    spanned(counts.0, pitch)?;
+    spanned(counts.1, pitch)?;
     let side_reaches = half(counts.1, across.width);
     let end_reaches = half(counts.0, down.width);
     if side_reaches >= down.inner / 2.0 && end_reaches >= across.inner / 2.0 {
-        return Err(bad("the pads of two sides overlap at the corners; check span, pitch and lead_length"));
+        return Err(bad(format!(
+            "the pads of two sides overlap at the corners. Inner gaps are {} by {} mm. Adjacent rows span {} by {} mm. Check span, pitch and lead_length against the package drawing. For exact copper use pads: [{{number:1, at_mm:[x,y], size_mm:[w,h]}}, ...] instead of package",
+            number(across.inner), number(down.inner), number(end_reaches * 2.0), number(side_reaches * 2.0)
+        )));
     }
     Ok(())
 }
@@ -370,14 +414,14 @@ fn gull(density: Density, pitch: f64) -> Fillets {
 
 fn draw(package: &Package, reference: &str, footprint: &mut Footprint, notes: &mut Vec<String>) -> Result<Drawn, PartError> {
     match package {
-        Package::Chip { length, width, terminal, code, density } => {
+        Package::Chip { length, width, terminal, code, polarized, density } => {
             let (length, width, terminal) = (checked("length", *length)?, checked("width", *width)?, checked("terminal", *terminal)?);
             let limits = fillets(LeadKind::Chip, *density, length.nominal());
             let found = sizes_ok(row(length, terminal, width, limits), 0.0)?;
             for (index, x) in [-found.centre(), found.centre()].into_iter().enumerate() {
                 footprint.pads.push(lead_pad(index + 1, (x, 0.0), (found.length(), found.width)));
             }
-            let polar = matches!(reference, "D" | "LED");
+            let polar = *polarized || matches!(reference, "D" | "LED");
             fab_body(footprint, length.nominal(), width.nominal(), polar);
             let edge = (width.nominal() / 2.0).max(found.width / 2.0) + SILK_OFFSET_MM;
             if found.inner > 0.4 {
@@ -399,6 +443,7 @@ fn draw(package: &Package, reference: &str, footprint: &mut Footprint, notes: &m
             let limits = gull(*density, pitch);
             let found = gull_row(*land, *span, *lead_length, *lead_width, limits)?;
             let found = sizes_ok(clear_of_exposed(found, exposed_pad.map(|size| size[0]), notes)?, pitch)?;
+            spanned(*pins / 2, pitch)?;
             dual(footprint, *pins, pitch, found);
             let (bw, bl) = (positive("body", body[0])?, positive("body", body[1])?);
             fab_body(footprint, bw, bl, true);
@@ -491,6 +536,7 @@ fn draw(package: &Package, reference: &str, footprint: &mut Footprint, notes: &m
                 if *pins < 4 || pins % 2 != 0 || *pins > MOST_PADS {
                     return Err(bad("package.pins of a two-sided package must be an even number of 4 or more"));
                 }
+                spanned(*pins / 2, pitch)?;
                 dual(footprint, *pins, pitch, across);
                 ((*pins / 2) as f64 - 1.0) / 2.0 * pitch + across.width / 2.0
             } else {
@@ -537,6 +583,8 @@ fn draw(package: &Package, reference: &str, footprint: &mut Footprint, notes: &m
             if land >= pitch {
                 return Err(bad("package.pad is not smaller than the pitch"));
             }
+            spanned(*rows, pitch)?;
+            spanned(*columns, pitch)?;
             let (bw, bl) = (positive("body", body[0])?, positive("body", body[1])?);
             let mut unknown = depopulated.clone();
             let mut count = 0;
@@ -553,6 +601,9 @@ fn draw(package: &Package, reference: &str, footprint: &mut Footprint, notes: &m
             }
             if let Some(first) = unknown.first() {
                 return Err(bad(format!("package.depopulated names {first}, which is not a ball of this array")));
+            }
+            if count == 0 {
+                return Err(bad("package.depopulated removes every ball; leave at least one"));
             }
             fab_body(footprint, bw, bl, true);
             let (x, y) = (bw / 2.0 + SILK_OFFSET_MM, bl / 2.0 + SILK_OFFSET_MM);
@@ -577,17 +628,109 @@ fn draw(package: &Package, reference: &str, footprint: &mut Footprint, notes: &m
             };
             Ok(Drawn { name, courtyard })
         }
+        Package::Dip { pins, pitch, row_spacing, body, pad, drill } => {
+            if !(4..=MOST_PADS).contains(pins) || pins % 2 != 0 {
+                return Err(bad(format!("package.pins must be even, from 4 to {MOST_PADS}, with one pin per plated hole")));
+            }
+            let rows = pins / 2;
+            let grid = Package::Connector {
+                rows, columns: 2, pitch: *row_spacing, row_pitch: Some(*pitch), body: *body, pad: *pad, drill: Some(*drill),
+            };
+            let mut drawn = draw(&grid, reference, footprint, notes)?;
+            let mut grid = std::mem::take(&mut footprint.pads).into_iter();
+            let mut right = Vec::with_capacity(rows);
+            for (left, opposite) in (1..=rows).zip((rows+1..=*pins).rev()) {
+                let mut a = grid.next().expect("left pad");
+                let mut b = grid.next().expect("right pad");
+                a.number = left.to_string();
+                b.number = opposite.to_string();
+                footprint.pads.push(a);
+                right.push(b);
+            }
+            footprint.pads.extend(right.into_iter().rev());
+            drawn.name = format!("DIP-{pins}_W{}mm_P{}mm_Drill{}mm", number(*row_spacing), number(*pitch), number(*drill));
+            Ok(drawn)
+        }
+        Package::Connector { rows, columns, pitch, row_pitch, body, pad: size, drill } => {
+            let (rows, columns) = (*rows, *columns);
+            if rows == 0 || columns == 0 || rows.saturating_mul(columns) > MOST_PADS {
+                return Err(bad(format!("package.rows times package.columns must be 1 to {MOST_PADS}")));
+            }
+            let pitch = positive("pitch", *pitch)?;
+            let down = positive("row_pitch", row_pitch.unwrap_or(pitch))?;
+            let (w, h) = (positive("pad", size[0])?, positive("pad", size[1])?);
+            let (bw, bl) = (positive("body", body[0])?, positive("body", body[1])?);
+            if columns > 1 && mm_to_iu(w) >= mm_to_iu(pitch) {
+                return Err(bad(format!("package.pad is {} mm wide at a package.pitch of {} mm, so columns touch; make the pad width smaller than the pitch", number(w), number(pitch))));
+            }
+            if rows > 1 && mm_to_iu(h) >= mm_to_iu(down) {
+                return Err(bad(format!("package.pad is {} mm high at a row pitch of {} mm, so rows touch; make the pad height smaller or set package.row_pitch larger", number(h), number(down))));
+            }
+            let drill = drill.map(|drill| positive("drill", drill)).transpose()?;
+            if let Some(drill) = drill
+                && mm_to_iu(drill) >= mm_to_iu(w.min(h))
+            {
+                return Err(bad(format!("package.drill of {} mm leaves no copper; make it smaller than {} mm or enlarge package.pad", number(drill), number(w.min(h)))));
+            }
+            let last = ((columns - 1) as f64 * pitch, (rows - 1) as f64 * down);
+            let centre = (last.0 / 2.0, last.1 / 2.0);
+            let reaches = |last: f64, pad: f64, body: f64| (last + pad / 2.0).max((last + body) / 2.0) > MOST_MM;
+            if reaches(last.0, w, bw) || reaches(last.1, h, bl) {
+                return Err(bad(format!("the connector reaches more than {MOST_MM} mm from pin 1; check package.pitch, package.row_pitch, package.rows, package.columns and package.body")));
+            }
+            for row in 0..rows {
+                for column in 0..columns {
+                    let index = row * columns + column + 1;
+                    let kind = match drill {
+                        None => PadShape::RoundRect,
+                        Some(_) if index == 1 => PadShape::Rectangle,
+                        Some(_) if w == h => PadShape::Circle,
+                        Some(_) => PadShape::Oval,
+                    };
+                    let mut made = pad(&index.to_string(), (column as f64 * pitch, row as f64 * down), (w, h), kind, smd_mask());
+                    if let Some(drill) = drill {
+                        plate(&mut made, drill);
+                    }
+                    footprint.pads.push(made);
+                }
+            }
+            fab_body(footprint, bw, bl, true);
+            let (x, y) = (bw / 2.0 + SILK_OFFSET_MM, bl / 2.0 + SILK_OFFSET_MM);
+            let outline = [(-x, -y), (x, -y), (x, y), (-x, y), (-x, -y)];
+            for pair in outline.windows(2) {
+                line(footprint, pair[0], pair[1], F_SILKS, SILK_WIDTH_MM);
+            }
+            let shift = point(centre.0, centre.1);
+            for drawing in &mut footprint.drawings {
+                if let Drawing::Shape(shape) = drawing {
+                    shape.base.start = shape.base.start + shift;
+                    shape.base.end = shape.base.end + shift;
+                }
+            }
+            dot(footprint, ((centre.0 - x).min(-w / 2.0) - 0.35, 0.0), 0.12);
+            let mut name = format!("Connector_{rows}x{columns:02}_P{}mm", number(pitch));
+            if down != pitch {
+                name.push_str(&format!("_RP{}mm", number(down)));
+            }
+            match drill {
+                Some(drill) => name.push_str(&format!("_Drill{}mm", number(drill))),
+                None => name.push_str("_SMD"),
+            }
+            Ok(Drawn { name, courtyard: CONNECTOR_COURTYARD_MM })
+        }
     }
 }
 
 pub fn land_pattern(package: &Package, reference: &str, notes: &mut Vec<String>) -> Result<Footprint, PartError> {
-    if matches!(
-        package,
-        Package::Soic { exposed_pad: None, thermal_vias: Some(_), .. }
-            | Package::Qfp { exposed_pad: None, thermal_vias: Some(_), .. }
-            | Package::Qfn { exposed_pad: None, thermal_vias: Some(_), .. }
-    ) {
-        return Err(bad("package.thermal_vias needs package.exposed_pad"));
+    if let Package::Soic { exposed_pad, thermal_vias, .. } | Package::Qfp { exposed_pad, thermal_vias, .. } | Package::Qfn { exposed_pad, thermal_vias, .. } = package {
+        match exposed_pad {
+            Some(size) => {
+                positive("exposed_pad", size[0])?;
+                positive("exposed_pad", size[1])?;
+            }
+            None if thermal_vias.is_some() => return Err(bad("package.thermal_vias needs package.exposed_pad")),
+            None => {}
+        }
     }
     let mut footprint = Footprint::new();
     let drawn = draw(package, reference, &mut footprint, notes)?;
@@ -595,7 +738,89 @@ pub fn land_pattern(package: &Package, reference: &str, notes: &mut Vec<String>)
     footprint.fpid = LibId { library: LIBRARY_NICKNAME.to_string(), item: name.clone() };
     let mut quiet = Vec::new();
     clip_silk(&mut footprint, &mut quiet);
-    let description = format!("{name}, IPC-7351 land pattern made from package dimensions");
+    let basis = match package {
+        Package::Dip { .. } => "dual in-line footprint made from datasheet dimensions",
+        Package::Connector { .. } => "connector footprint made from datasheet dimensions",
+        _ => "IPC-7351 land pattern made from package dimensions",
+    };
+    let description = format!("{name}, {basis}");
     finish(&mut footprint, &name, &description, "", drawn.courtyard, notes);
+    Ok(footprint)
+}
+
+pub(crate) fn package_land(name: &str, package: &serde_json::Value, description: &str) -> Result<Footprint, PartError> {
+    if !package.is_object() {
+        return Err(bad("package is an object with a type (chip, soic, sot, qfp, qfn, bga, dip or connector) and the sizes of that type in mm"));
+    }
+    let package = Package::deserialize(package).map_err(|error| bad(format!("package: {error}")))?;
+    let mut footprint = land_pattern(&package, "U", &mut Vec::new())?;
+    footprint.fpid.item = name.to_string();
+    if let Some(value) = footprint.fields.iter_mut().find(|field| field.id == FieldId::Value) {
+        value.text.base.text = name.to_string();
+    }
+    if !description.is_empty() {
+        footprint.lib_description = description.to_string();
+    }
+    Ok(footprint)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LandPad {
+    #[serde(deserialize_with = "super::text_or_number")]
+    number: String,
+    at_mm: [f64; 2],
+    size_mm: [f64; 2],
+    drill_mm: Option<f64>,
+    shape: Option<String>,
+}
+
+pub(crate) fn explicit_land(name: &str, pads: &serde_json::Value, description: &str, pin1_mark_mm: Option<&serde_json::Value>) -> Result<Footprint, PartError> {
+    let rows = pads.as_array().filter(|rows| (1..=MOST_PADS).contains(&rows.len()))
+        .ok_or_else(|| bad(format!("give 1 to {MOST_PADS} pads")))?;
+    let mut footprint = Footprint::new();
+    for (index, row) in rows.iter().enumerate() {
+        let fail = |why: &str| bad(format!("pads[{index}]: {why}"));
+        let spec: LandPad = serde_json::from_value(row.clone()).map_err(|e| fail(&e.to_string()))?;
+        let [x, y] = spec.at_mm;
+        let [w, h] = spec.size_mm;
+        let number = spec.number.trim();
+        if number.is_empty() {
+            return Err(fail("give a nonempty pad number"));
+        }
+        if w < 0.000001 || h < 0.000001 || x.abs() + w / 2.0 > MOST_MM || y.abs() + h / 2.0 > MOST_MM {
+            return Err(fail("use positive pad sizes and keep the footprint within ±500 mm of its origin"));
+        }
+        let default = if spec.drill_mm.is_none() { "rect" } else if w == h { "circle" } else { "oval" };
+        let shape = match spec.shape.as_deref().unwrap_or(default) {
+            "rect" => PadShape::Rectangle,
+            "roundrect" => PadShape::RoundRect,
+            "circle" if w == h => PadShape::Circle,
+            "circle" => return Err(fail("a circle needs equal width and height")),
+            "oval" => PadShape::Oval,
+            _ => return Err(fail("shape must be rect, roundrect, circle or oval")),
+        };
+        let mut made = pad(number, (x, y), (w, h), shape, smd_mask());
+        if let Some(drill) = spec.drill_mm {
+            if drill < 0.000001 || drill >= w.min(h) || mm_to_iu(drill) >= mm_to_iu(w.min(h)) {
+                return Err(fail("drill_mm must be positive and smaller than both pad dimensions"));
+            }
+            plate(&mut made, drill);
+        }
+        footprint.pads.push(made);
+    }
+    if let Some(value) = pin1_mark_mm {
+        let fail = |why: &str| bad(format!("pin1_mark_mm: {why}"));
+        let [x, y] = <[f64; 2]>::deserialize(value).map_err(|e| fail(&e.to_string()))?;
+        if x.abs() > MOST_MM || y.abs() > MOST_MM {
+            return Err(fail("keep the mark within ±500 mm of the origin"));
+        }
+        if !footprint.pads.iter().any(|pad| pad.number == "1") {
+            return Err(fail("no pad is numbered 1"));
+        }
+        let dot = pin_one_dot(&footprint, point(x, y)).ok_or_else(|| fail("the 0.3 mm dot needs 0.1 mm of clearance from every pad mask opening; move it outward"))?;
+        footprint.drawings.push(Drawing::Shape(dot));
+    }
+    finish(&mut footprint, name, description, "", 0.25, &mut Vec::new());
     Ok(footprint)
 }

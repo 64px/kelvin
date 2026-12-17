@@ -382,7 +382,7 @@ fn directories_line(s: &State, p: &ModelsPanel, c: &Colors, layer: &mut Vec<El>)
 }
 
 pub fn view(s: &State, window: [f32; 2]) -> Option<El> {
-    let p = s.viewer3d.models_panel.as_ref()?;
+    let p = s.viewer3d.models_panel.as_ref().filter(|panel| panel.select.is_none())?;
     let c = &s.theme.c;
     let mut layer = Vec::new();
     let directories = directories_line(s, p, c, &mut layer);

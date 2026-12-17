@@ -37,6 +37,7 @@ fn write(dir: &Path, key: String, pair: Split) -> Result<(), String> {
         entry.insert("left".into(), json!(pair.left.name().to_ascii_lowercase()));
         entry.insert("right".into(), json!(pair.right.name().to_ascii_lowercase()));
         entry.insert("share".into(), json!(pair.share));
+        entry.insert("linked".into(), json!(pair.linked));
         while splits.len() >= LIMIT {
             let oldest = splits.keys().find(|path| !order.contains(path)).cloned().unwrap_or_else(|| order.remove(0));
             splits.remove(&oldest);
@@ -60,7 +61,7 @@ fn read(s: &State, value: &Value) -> Option<Split> {
     if left == right || !(0.0 < share && share < 1.0) || !split::available(s, left) || !split::available(s, right) {
         return None;
     }
-    Some(Split { left, right, on: value["on"].as_bool()?, share, ..Split::default() })
+    Some(Split { left, right, on: value["on"].as_bool()?, share, linked: value["linked"].as_bool().unwrap_or(true), ..Split::default() })
 }
 
 pub(crate) fn restore(s: &mut State) {
@@ -78,7 +79,7 @@ fn restore_in(s: &mut State, dir: &Path) {
             s.ui.view = pair.left;
         }
         dock::seed_split_layout(s);
-        split::settle(s, false);
+        split::settle(s);
     }
 }
 
@@ -106,6 +107,14 @@ mod tests {
         restore_in(&mut s, &dir);
         assert_eq!(*s.split, pair);
         assert_eq!(dock::layout_of(&s).sidebar_w, 288.0);
+        let unlinked = Split { linked: false, ..pair };
+        write(&dir, key.clone(), unlinked).unwrap();
+        restore_in(&mut s, &dir);
+        assert_eq!(*s.split, unlinked, "an unlinked split comes back unlinked");
+        assert_eq!(kelvin_json::read(&dir)["splits"][&key]["linked"], false);
+        std::fs::write(&file, r#"{"splits":{"KEY":{"on":true,"left":"board","right":"3d","share":0.3}}}"#.replace("KEY", &key.replace('\\', "\\\\"))).unwrap();
+        restore_in(&mut s, &dir);
+        assert!(s.split.linked, "a split saved before linking existed comes back linked");
         write(&dir, key.clone(), Split::open(View::Board, View::Schematic)).unwrap();
         let before = std::fs::read(&file).unwrap();
         *s.split = Split::default();

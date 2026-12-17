@@ -24,7 +24,7 @@ pub struct Printers {
     pending: Option<Receiver<PanelPrinterList>>,
 }
 
-const JOB: JobSpec = JobSpec { title: "Print", name: "pcb.print", verb: "Print", run: Runner::Worker(run), preview, options, extras: None, ..plot_board::JOB };
+const JOB: JobSpec = JobSpec { title: "Print", name: "pcb.print", verb: "Print", run: Runner::Worker(run), preview, options, extras: Some(&plot_board::CHECKS_ONLY), ..plot_board::JOB };
 
 const SPEC: ExportSpec = ExportSpec {
     shown,
@@ -51,6 +51,18 @@ const SPEC: ExportSpec = ExportSpec {
     choices: &[("black_and_white", &["Color", "Black and white"]), ("drill_shape", &["No drill mark", "Small mark", "Real drill"]), ("print_scale", &["Fit to page", "1:1", "Custom"])],
     ..plot_board::SPEC
 };
+
+pub(super) fn destination(values: &Value, job: Option<&JobSpec>) -> Option<String> {
+    if job?.name != JOB.name || values["send_to_printer"].as_bool() != Some(true) {
+        return None;
+    }
+    let text = |name: &str| values[name].as_str().unwrap_or_default().trim();
+    Some(match (text("print_output_file"), text(PRINTER)) {
+        ("", "") => "Then sends it to the default printer.".to_owned(),
+        ("", printer) => format!("Then sends it to {printer}."),
+        (file, _) => format!("Then prints to the file {file}."),
+    })
+}
 
 pub(super) fn shown(values: &Value, name: &str) -> bool {
     match name {

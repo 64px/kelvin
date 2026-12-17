@@ -2,6 +2,7 @@ import contextlib
 from . import _constants as C
 from ._geometry import VECTOR2I
 from ._items_extra import check_vector
+from ._swig import _swig_int
 
 CAST_CLASSES = (
     "PCB_TEXT", "PCB_TEXTBOX", "BOARD", "PCB_DIM_ALIGNED", "PCB_DIM_LEADER", "PCB_DIM_CENTER", "PCB_DIM_RADIAL", "PCB_DIM_ORTHOGONAL", "PCB_SHAPE",
@@ -185,10 +186,10 @@ class BOARD_ITEM_EXTRA:
         if isinstance(aPosition, VECTOR2I):
             if len(rest) > 1:
                 raise bad
-            return self._hit_test("point", x=aPosition.x, y=aPosition.y, accuracy=int(rest[0]) if rest else 0)
+            return self._hit_test("point", x=aPosition.x, y=aPosition.y, accuracy=_swig_int(rest[0], "BOARD_ITEM_HitTest", 3) if rest else 0)
         if not rest or len(rest) > 2:
             raise bad
-        accuracy = int(rest[1]) if len(rest) > 1 else 0
+        accuracy = _swig_int(rest[1], "BOARD_ITEM_HitTest", 4) if len(rest) > 1 else 0
         if isinstance(aPosition, BOX2I):
             rect = [aPosition.GetX(), aPosition.GetY(), aPosition.GetWidth(), aPosition.GetHeight()]
             return self._hit_test("area", rect=rect, contained=bool(rest[0]), accuracy=accuracy)
@@ -212,14 +213,17 @@ class BOARD_ITEM_EXTRA:
             board._flush()
             yield True
         elif getattr(self, "_parent", None) is None and hasattr(self._proto, "id"):
-            board.Add(self)
             board._flush()
+            board.Add(self)
             try:
+                board._flush()
                 yield True
             finally:
                 board.Remove(self)
-                board._flush()
-                self._proto.id.value = ""
+                try:
+                    board._flush()
+                finally:
+                    self._proto.id.value = ""
         else:
             yield False
 
@@ -238,7 +242,7 @@ class BOARD_ITEM_EXTRA:
     def GetEffectiveShape(self, aLayer=C.UNDEFINED_LAYER, aFlash=C.FLASHING_DEFAULT):
         from ._shape_json import build_shape
 
-        return build_shape(self._item_query("item.effective_shape", "GetEffectiveShape", layer=int(aLayer))["shape"])
+        return build_shape(self._item_query("item.effective_shape", "GetEffectiveShape", layer=_swig_int(aLayer, f"{self._class_name}_GetEffectiveShape", 2, "PCB_LAYER_ID"))["shape"])
 
     def TransformShapeToPolygon(self, aBuffer, aLayer, aClearance, aError, aErrorLoc, ignoreLineWidth=False):
         from ._shape import SHAPE_POLY_SET
@@ -246,7 +250,12 @@ class BOARD_ITEM_EXTRA:
 
         if not isinstance(aBuffer, SHAPE_POLY_SET):
             raise TypeError(f"in method '{self._class_name}_TransformShapeToPolygon', argument 2 of type 'SHAPE_POLY_SET &'")
-        answer = self._item_query("item.polygon", "TransformShapeToPolygon", layer=int(aLayer), clearance=int(aClearance), error=int(aError), error_loc=int(aErrorLoc))
+        method = f"{self._class_name}_TransformShapeToPolygon"
+        layer = _swig_int(aLayer, method, 3, "PCB_LAYER_ID")
+        clearance = _swig_int(aClearance, method, 4)
+        error = _swig_int(aError, method, 5)
+        error_loc = _swig_int(aErrorLoc, method, 6, "ERROR_LOC")
+        answer = self._item_query("item.polygon", "TransformShapeToPolygon", layer=layer, clearance=clearance, error=error, error_loc=error_loc)
         aBuffer._outlines.extend(polygons_to_outlines(answer["polygons"]))
         return None
 
@@ -279,8 +288,7 @@ class BOARD_CONNECTED_ITEM_EXTRA:
         return None
 
     def GetOwnClearance(self, aLayer, aSource=None):
-        if not isinstance(aLayer, int):
-            raise TypeError("in method 'BOARD_CONNECTED_ITEM_GetOwnClearance', argument 2 of type 'PCB_LAYER_ID'")
+        _swig_int(aLayer, "BOARD_CONNECTED_ITEM_GetOwnClearance", 2, "PCB_LAYER_ID")
         if self._board is None or self._board._session is None:
             return 0
         return self._item_query("item.own_clearance", "GetOwnClearance", layer=int(aLayer))["value"]
@@ -325,10 +333,10 @@ class BOARD_CONNECTED_ITEM_EXTRA:
         self._set_teardrop(prefer_zone_connections=bool(aPrefer))
 
     def SetTeardropMaxLength(self, aMaxLength):
-        self._set_teardrop(max_length=int(aMaxLength))
+        self._set_teardrop(max_length=_swig_int(aMaxLength, "BOARD_CONNECTED_ITEM_SetTeardropMaxLength"))
 
     def SetTeardropMaxWidth(self, aMaxWidth):
-        self._set_teardrop(max_width=int(aMaxWidth))
+        self._set_teardrop(max_width=_swig_int(aMaxWidth, "BOARD_CONNECTED_ITEM_SetTeardropMaxWidth"))
 
     def SetTeardropBestLengthRatio(self, aRatio):
         self._set_teardrop(best_length_ratio=float(aRatio))

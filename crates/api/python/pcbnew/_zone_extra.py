@@ -5,6 +5,7 @@ from . import _constants as C
 from ._geometry import EDA_ANGLE, VECTOR2I
 from ._layer_ids import IsCopperLayer
 from ._structs import SwigPyObject
+from ._swig import _swig_int
 
 BORDER_STYLE_TO_PROTO = {
     C.ZONE_BORDER_DISPLAY_STYLE_NO_HATCH: proto.ZoneBorderStyle.ZBS_SOLID,
@@ -339,9 +340,9 @@ class ZONE_EXTRA:
         return int(layer in self.__dict__.get("_members", {}).get("fill_flags", set()))
 
     def SetFillFlag(self, layer, flag):
-        _int_argument(layer, "ZONE_SetFillFlag", 2, "PCB_LAYER_ID")
+        layer = _swig_int(layer, "ZONE_SetFillFlag", 2, "PCB_LAYER_ID")
         flags = set(self.__dict__.get("_members", {}).get("fill_flags", set()))
-        (flags.add if _bool_argument(flag, "ZONE_SetFillFlag", 3) else flags.discard)(int(layer))
+        (flags.add if _bool_argument(flag, "ZONE_SetFillFlag", 3) else flags.discard)(layer)
         self._member("fill_flags", flags)
 
     def SetTeardropAreaType(self, kind):

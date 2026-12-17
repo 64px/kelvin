@@ -83,7 +83,7 @@ fn tree(s: &State, p: &Preferences, c: &Colors) -> El {
                 .focusable(true)
                 .role("tab")
                 .checked(on)
-                .label(page_title(page))
+                .label(if broken { format!("{}, has an invalid value", page_title(page)) } else { page_title(page) })
                 .motion(motion::FAST)
                 .child(text(title.clone()).font(if on { ty::LABEL_STRONG } else { ty::LABEL })
                     .color(if on { c.ink } else { c.ink_muted }).min_w(0.0).shrink().truncate().help_when_truncated(title))
@@ -137,19 +137,25 @@ fn option(c: &Colors, (page, index): (usize, usize), value: i64, label: &str, on
 }
 
 fn field(p: &Preferences, (page, index): (usize, usize), unit: &str, width: f32, c: &Colors) -> El {
+    let item = &PAGES[page].rows[index];
+    let invalid = p.invalid.contains(&(page, index));
     let input = TextInput::new(&p.edits[page][index])
         .width(Some(width))
-        .label("Value")
-        .text_style(if matches!(PAGES[page].rows[index], Row::Number { .. }) { ty::FIGURE } else { ty::LABEL })
+        .label(item.label().unwrap_or("Value"))
+        .text_style(if matches!(item, Row::Number { .. }) { ty::FIGURE } else { ty::LABEL })
         .height(28.0)
+        .invalid(invalid)
         .disabled(p.greyed(page, index))
         .on_edit(move |s: &mut State| edit_of(s, page, index))
         .on_change(move |s: &mut State, _| s.preferences_edited(page, index));
     let input = if unit.is_empty() { input } else { input.trailing(text(unit.to_owned()).font(ty::LABEL).color(c.ink_muted)) };
     let input = input.build(&p.kit)
         .key(format!("preferences-field-{page}-{index}"));
-    let invalid = p.invalid.contains(&(page, index));
-    row().gap(8.0).items_center().child(input).children(invalid.then(|| text("Enter a number.").font(ty::LABEL).color(c.error)))
+    let message = match item {
+        Row::Number { range: Some((min, max)), unit, .. } if super::length_scale(unit).is_none() => format!("Enter a number from {min} to {max}."),
+        _ => "Enter a number.".to_owned(),
+    };
+    row().gap(8.0).items_center().child(input).children(invalid.then(|| text(message).role("alert").font(ty::LABEL).color(c.error)))
 }
 
 fn body_row(s: &State, p: &Preferences, at: (usize, usize), layer: &mut Vec<El>) -> El {
@@ -245,10 +251,11 @@ fn body_row(s: &State, p: &Preferences, at: (usize, usize), layer: &mut Vec<El>)
         }
         Row::Number { label, unit, range, .. } => {
             let suffix = match (*unit, range) {
-                ("deg", _) => "°".to_owned(),
-                ("×", Some((min, max))) => format!("×  {min}–{max}"),
                 _ if super::length_scale(unit).is_some() => p.units_of(file).short_name().to_owned(),
-                _ => (*unit).to_owned(),
+                ("deg", Some((min, max))) => format!("°  {min}–{max}"),
+                ("deg", None) => "°".to_owned(),
+                (unit, Some((min, max))) => format!("{unit}  {min}–{max}"),
+                (unit, None) => unit.to_owned(),
             };
             labelled(c, label, field(p, at, &suffix, FIELD_W, c))
         }
@@ -660,7 +667,13 @@ fn simulator_gestures(p: &Preferences, c: &Colors) -> El {
 fn found(s: &State, p: &Preferences, hits: &[(usize, usize)], layer: &mut Vec<El>) -> Vec<El> {
     let c = &s.theme.c;
     if hits.is_empty() {
-        return vec![text("No setting matches the search.").font(ty::LABEL).color(c.ink_muted).px(space::ROW_PAD).py(8.0)];
+        let clear = chrome::button(&p.kit, "preferences-search-clear", "Clear search", Weight::Secondary).on_press_tx(|s: &mut State, tx| {
+            super::panel(s).filter = rune::TextEdit::new("");
+            tx.focus_when_shown("preferences-search", true);
+        });
+        return vec![col().gap(space::ROW_PAD).items_start().px(space::ROW_PAD).py(8.0)
+            .child(text("No setting matches the search.").font(ty::LABEL).color(c.ink_muted))
+            .child(clear)];
     }
     let mut rows = Vec::new();
     let mut page = usize::MAX;
@@ -689,7 +702,10 @@ fn body(s: &State, p: &Preferences, layer: &mut Vec<El>) -> El {
     if !searching && entry.group == "Colors" && entry.file == File::SymbolEditor {
         rows.insert(0, preview_block(&t.c));
     }
-    let heading = if searching { "Search results".to_owned() } else { page_title(entry) };
+    let heading = match p.matches() {
+        Some(hits) if searching => format!("Search results · {}", hits.len()),
+        _ => page_title(entry),
+    };
     let header = parts::header_bar(&t.c, text(heading).font(ty::BODY_STRONG).color(t.c.ink), el());
     col().grow(1.0).min_w(0.0).min_h(0.0).h_full().child(header).child(chrome::scrolled(col().key(if searching { "preferences-results".to_owned() } else { format!("preferences-rows-{}", p.page) }).grow(1.0).min_h(0.0).py(8.0).gap(4.0)).children(rows))
 }

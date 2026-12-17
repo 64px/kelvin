@@ -17,18 +17,26 @@ use super::info::validate_document;
 use super::items::resolve_item;
 use super::{board, ItemRef, PcbHandler};
 use crate::board::{pack_layer_set, unpack_layer_set, BoardCtx};
+use crate::editor::apply_as;
 use crate::enums::{layer_from_proto, layer_to_proto, KicadT};
 use crate::kiapi::board::commands as bc;
 use crate::kiapi::common::commands as cmd;
 use crate::kiapi::common::ApiResponseStatus;
 use crate::server::{bad_request, unhandled};
 
-#[derive(Clone, Copy)]
-struct Appearance {
-    contrast: i64,
-    net_color: i64,
-    flipped: bool,
-    ratsnest: i64,
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Appearance {
+    pub contrast: i64,
+    pub net_color: i64,
+    pub flipped: bool,
+    pub ratsnest: i64,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub struct EditorView {
+    pub visible: Lset,
+    pub active: PcbLayerId,
+    pub appearance: Appearance,
 }
 
 #[derive(Default)]
@@ -105,6 +113,16 @@ impl PcbHandler {
 
     pub fn selection(&self) -> Vec<Kiid> {
         self.session.selection.clone()
+    }
+
+    pub fn set_view(&mut self, view: EditorView) {
+        self.session.visible = Some(view.visible);
+        self.session.active = Some(view.active);
+        self.session.appearance = Some(view.appearance);
+    }
+
+    pub fn view(&self) -> Option<EditorView> {
+        Some(EditorView { visible: self.session.visible?, active: self.session.active?, appearance: self.session.appearance? })
     }
 
     fn selected_items(&self, engine: &Engine, filter: &BTreeSet<KicadT>) -> Result<Vec<prost_types::Any>, ApiResponseStatus> {
@@ -209,7 +227,7 @@ impl PcbHandler {
 
     pub(super) fn handle_set_board_enabled_layers(
         &mut self,
-        engine: &mut Engine,
+        engine: &mut Engine, client: &str,
         request: &bc::SetBoardEnabledLayers,
     ) -> Result<bc::BoardEnabledLayersResponse, ApiResponseStatus> {
         validate_document(engine, request.board.as_ref())?;
@@ -223,7 +241,7 @@ impl PcbHandler {
         let previous = board(engine)?.1.enabled_layers;
         let names: Vec<String> = unpack_layer_set(&request.layers).seq().into_iter().map(PcbLayerId::name).collect();
         let call = Call { command: "board.set_enabled_layers".to_string(), args: serde_json::json!({ "layers": names, "copper_layers": request.copper_layer_count }) };
-        let applied = engine.apply_batch(&[call]).map_err(|error| bad_request(error.to_string()))?;
+        let applied = apply_as(engine, client, &[call]).map_err(|error| bad_request(error.to_string()))?;
         let removed = applied.output.iter().any(|output| output["removed_layers"].as_array().is_some_and(|layers| !layers.is_empty()));
         let enabled = board(engine)?.1.enabled_layers;
         let changed = enabled.without(previous).or(previous.without(enabled));

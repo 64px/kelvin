@@ -51,6 +51,26 @@ impl Access {
         operation(name).map_or(Ok(()), |op| self.level.require(level_for(&op, args), name))
     }
 
+    pub fn preflight(&self, plan: &[Value], project: &Path, preview: bool) -> Result<(), String> {
+        for (index, step) in plan.iter().enumerate() {
+            let Some(name) = step["command"].as_str() else { continue };
+            let args = &step["args"];
+            let needed = if kelvin_engine::core::project::find_project_op(name).is_some() {
+                project_needs(name, args, project)
+            } else if let Some(op) = operation(name) {
+                let level = level_for(&op, args);
+                if preview && level <= Level::Design {
+                    continue;
+                }
+                level
+            } else {
+                continue;
+            };
+            self.level.require(needed, name).map_err(|error| format!("plan[{}] {name} needs more access. No step ran. {error}", index))?;
+        }
+        Ok(())
+    }
+
     pub fn save(&self, engine: Option<&Engine>) -> Result<(), Failure> {
         let project = engine.is_some_and(|engine| engine.project_modified() || engine.drc_rules_modified());
         self.level.require(if project { Level::Project } else { Level::Design }, "save")

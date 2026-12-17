@@ -1,0 +1,277 @@
+{
+ "binary": "$RUN/kelvin-f05",
+ "sha256": "f05cb5ad1419f66ffa9574c2a0a5af603943d19025ef984c2b43f87792add07a",
+ "runs": [
+  {
+   "spec": "blink555",
+   "first_holds": [
+    "new_error",
+    "rules_changed"
+   ],
+   "steps": [
+    {
+     "call": "build+finish+save",
+     "holds": [
+      "new_error",
+      "rules_changed"
+     ],
+     "persisted": false
+    },
+    {
+     "call": "render {violation: 1}",
+     "why": "look at the first new violation",
+     "error": false,
+     "image": [
+      [
+       800,
+       800
+      ]
+     ],
+     "after_save_holds": [
+      "new_error",
+      "rules_changed"
+     ],
+     "persisted": false,
+     "removed": []
+    },
+    {
+     "call": "render {violation: 1}",
+     "why": "look at the first new violation",
+     "error": false,
+     "image": [
+      [
+       800,
+       800
+      ]
+     ],
+     "after_save_holds": [
+      "new_error",
+      "rules_changed"
+     ],
+     "persisted": false,
+     "removed": []
+    },
+    {
+     "call": "render {violation: 1}",
+     "why": "look at the first new violation",
+     "error": false,
+     "image": [
+      [
+       800,
+       800
+      ]
+     ],
+     "after_save_holds": [
+      "new_error",
+      "rules_changed"
+     ],
+     "persisted": false,
+     "removed": []
+    }
+   ],
+   "saved": false
+  },
+  {
+   "spec": "rs485",
+   "first_holds": [
+    "new_error",
+    "rules_changed"
+   ],
+   "steps": [
+    {
+     "call": "build+finish+save",
+     "holds": [
+      "new_error",
+      "rules_changed"
+     ],
+     "persisted": false
+    },
+    {
+     "call": "render {violation: 1}",
+     "why": "look at the first new violation",
+     "error": false,
+     "image": [
+      [
+       800,
+       800
+      ]
+     ],
+     "after_save_holds": [
+      "new_error",
+      "rules_changed"
+     ],
+     "persisted": false,
+     "removed": []
+    },
+    {
+     "call": "render {violation: 1}",
+     "why": "look at the first new violation",
+     "error": false,
+     "image": [
+      [
+       800,
+       800
+      ]
+     ],
+     "after_save_holds": [
+      "new_error",
+      "rules_changed"
+     ],
+     "persisted": false,
+     "removed": []
+    },
+    {
+     "call": "render {violation: 1}",
+     "why": "look at the first new violation",
+     "error": false,
+     "image": [
+      [
+       800,
+       800
+      ]
+     ],
+     "after_save_holds": [
+      "new_error",
+      "rules_changed"
+     ],
+     "persisted": false,
+     "removed": []
+    }
+   ],
+   "saved": false
+  },
+  {
+   "spec": "opamp2",
+   "first_holds": [
+    "new_error"
+   ],
+   "steps": [
+    {
+     "call": "build+finish+save",
+     "holds": [
+      "new_error"
+     ],
+     "persisted": false
+    },
+    {
+     "call": "render {violation: 1}",
+     "why": "look at the first new violation",
+     "error": false,
+     "image": [
+      [
+       800,
+       800
+      ]
+     ],
+     "after_save_holds": [
+      "new_error"
+     ],
+     "persisted": false,
+     "removed": []
+    },
+    {
+     "call": "render {violation: 1}",
+     "why": "look at the first new violation",
+     "error": false,
+     "image": [
+      [
+       800,
+       800
+      ]
+     ],
+     "after_save_holds": [
+      "new_error"
+     ],
+     "persisted": false,
+     "removed": []
+    },
+    {
+     "call": "render {violation: 1}",
+     "why": "look at the first new violation",
+     "error": false,
+     "image": [
+      [
+       800,
+       800
+      ]
+     ],
+     "after_save_holds": [
+      "new_error"
+     ],
+     "persisted": false,
+     "removed": []
+    }
+   ],
+   "saved": false
+  },
+  {
+   "spec": "ldo_usb",
+   "first_holds": [
+    "new_error",
+    "rules_changed"
+   ],
+   "steps": [
+    {
+     "call": "build+finish+save",
+     "holds": [
+      "new_error",
+      "rules_changed"
+     ],
+     "persisted": false
+    },
+    {
+     "call": "render {violation: 1}",
+     "why": "look at the first new violation",
+     "error": false,
+     "image": [
+      [
+       800,
+       800
+      ]
+     ],
+     "after_save_holds": [
+      "new_error",
+      "rules_changed"
+     ],
+     "persisted": false,
+     "removed": []
+    },
+    {
+     "call": "render {violation: 1}",
+     "why": "look at the first new violation",
+     "error": false,
+     "image": [
+      [
+       800,
+       800
+      ]
+     ],
+     "after_save_holds": [
+      "new_error",
+      "rules_changed"
+     ],
+     "persisted": false,
+     "removed": []
+    },
+    {
+     "call": "render {violation: 1}",
+     "why": "look at the first new violation",
+     "error": false,
+     "image": [
+      [
+       800,
+       800
+      ]
+     ],
+     "after_save_holds": [
+      "new_error",
+      "rules_changed"
+     ],
+     "persisted": false,
+     "removed": []
+    }
+   ],
+   "saved": false
+  }
+ ]
+}

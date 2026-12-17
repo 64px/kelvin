@@ -36,7 +36,7 @@ pub(in crate::core) const SYMBOL_SET_LIBRARY_LINKS: CommandDef = CommandDef {
                   new name. With update_fields the symbol's fields take the library symbol's text. A new identifier \
                   that is not valid or whose symbol cannot be loaded refuses the command, and nothing changes.",
     args: &[
-        ArgDef::new("links", ArgKind::Json, "A list of objects { \"from\": \"LIBRARY:NAME\", \"to\": \"LIBRARY:NAME\" }; the from values are the lib_id of the rows of symbol.library_links."),
+        ArgDef::new("links", ArgKind::Json, "Array of {\"from\",\"to\"} LIBRARY:NAME objects, e.g. [{\"from\":\"Device:R\",\"to\":\"Mylib:R\"}]; the from values are lib_id of rows of symbol.library_links. Omitted or not an array: nothing changes."),
         ArgDef::new("update_fields", ArgKind::Bool, "Replaces the symbols' fields by the fields of the new library symbols.").default("false"),
     ],
     kicad_actions: &["eeschema.EditorControl.editSymbolLibraryLinks"],

@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
@@ -7,6 +8,7 @@ use std::time::Duration;
 use std::{env, fs};
 
 use kelvin_api::plugin::{PluginActionScope, PluginManager};
+use kelvin_engine::core::Engine;
 
 use crate::cli_jobs::kelvin_binary;
 use crate::design_blocks::copy_project;
@@ -20,7 +22,7 @@ const WX_REQUIREMENTS: &str = include_str!("../fixtures/kipy/requirements-wx.txt
 const CALLS: &str = include_str!("kipy_calls.py");
 const PLUGIN: &str = include_str!("kipy_plugin.py");
 const PLUGIN_ACTION: &str = "org.kelvin.gate.report";
-const BOARDS: &[&str] = &["demos/interf_u/interf_u.kicad_pcb", "demos/pic_programmer/pic_programmer.kicad_pcb"];
+pub(crate) const BOARDS: &[&str] = &["demos/interf_u/interf_u.kicad_pcb", "demos/pic_programmer/pic_programmer.kicad_pcb"];
 const DEFAULT_VENV: &str = "C:/kelvin-build/kipy-venv";
 const DEFAULT_WX_VENV: &str = "C:/kelvin-build/plugin-venv";
 const INSTALL_LIMIT: Duration = Duration::from_secs(600);
@@ -32,6 +34,7 @@ struct Tally {
     passed: usize,
     known: usize,
     failed: usize,
+    sent: BTreeSet<String>,
 }
 
 struct Server {
@@ -152,10 +155,10 @@ fn pinned_python(work: &Path, variable: &str, default_venv: &str, requirements_f
     Ok(interpreter)
 }
 
-fn run_board(kelvin: &Path, interpreter: &Path, work: &Path, source: &str, tally: &mut Tally) -> Result<(), String> {
-    let stem = Path::new(source).file_stem().ok_or("a corpus file has a name")?.to_string_lossy().into_owned();
+fn run_board(kelvin: &Path, interpreter: &Path, work: &Path, source: &Path, tally: &mut Tally) -> Result<(), String> {
+    let stem = source.file_stem().ok_or("a corpus file has a name")?.to_string_lossy().into_owned();
     let folder = work.join(&stem);
-    let board = copy_project(&crate::fs_util::kicad_ref().join(source), &folder)?;
+    let board = copy_project(source, &folder)?;
     let socket = work.join(format!("{stem}.sock"));
     let server = Server::start(kelvin, &board, &PathBuf::from(socket.to_string_lossy().replace('\\', "/")))?;
     let script = work.join("kipy_calls.py");
@@ -183,6 +186,8 @@ fn run_board(kelvin: &Path, interpreter: &Path, work: &Path, source: &str, tally
                 summarised = true;
             }
             println!("{stem}: {rest}");
+        } else if let Some(names) = line.strip_prefix("SENT ") {
+            tally.sent.extend(names.split_whitespace().map(str::to_string));
         } else if !line.starts_with("PASS ") {
             println!("{stem}: {line}");
         }
@@ -250,7 +255,43 @@ fn plugin_round_trip(kelvin: &Path, interpreter: &Path, work: &Path) -> Result<S
     Ok(format!("{PLUGIN_ACTION} listed for the pcb scope, started by the manager with the socket and the token, and wrote {}", written.trim()))
 }
 
-pub fn gate() -> ExitCode {
+const CORPUS_BOARD_LIMIT: u64 = 4_000_000;
+
+fn meets_the_call_list(board: &Path) -> bool {
+    if fs::metadata(board).map_or(true, |meta| meta.len() > CORPUS_BOARD_LIMIT) {
+        return false;
+    }
+    let Ok(engine) = Engine::open(board) else { return false };
+    let Some((_, board)) = &engine.design().board else { return false };
+    board.nets.len() > 1 && board.tracks.len() > 1 && board.footprints.iter().any(|footprint| !footprint.pads.is_empty())
+}
+
+fn handled_requests(folder: &Path, names: &mut BTreeSet<String>) -> std::io::Result<()> {
+    for entry in fs::read_dir(folder)? {
+        let path = entry?.path();
+        if path.is_dir() {
+            handled_requests(&path, names)?;
+        } else if path.extension().is_some_and(|extension| extension == "rs") {
+            for line in fs::read_to_string(&path)?.lines() {
+                let Some((name, rest)) = line.trim().strip_prefix('"').and_then(|line| line.split_once('"')) else { continue };
+                if name.starts_with("kiapi.") && rest.trim_start().starts_with(['=', '|']) && !name.contains(".Kelvin") {
+                    names.insert(name.to_string());
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn coverage(sent: &BTreeSet<String>) -> Result<String, String> {
+    let mut handled = BTreeSet::new();
+    let sources = Path::new(env!("CARGO_MANIFEST_DIR")).join("../crates/api/src");
+    handled_requests(&sources, &mut handled).map_err(|error| format!("{}: {error}", sources.display()))?;
+    let missing: Vec<&str> = handled.difference(sent).map(String::as_str).collect();
+    Ok(format!("{} of {} handled KiCad requests sent by kicad-python; not sent: {}", handled.len() - missing.len(), handled.len(), if missing.is_empty() { "none".to_string() } else { missing.join(" ") }))
+}
+
+pub fn gate(corpus: bool) -> ExitCode {
     let work = work_root().join(format!("kipy-{}", std::process::id()));
     let result = (|| {
         fs::create_dir_all(&work).map_err(|error| error.to_string())?;
@@ -258,8 +299,20 @@ pub fn gate() -> ExitCode {
         let interpreter = kipy_python(&work)?;
         let mut tally = Tally::default();
         for source in BOARDS {
-            run_board(&kelvin, &interpreter, &work, source, &mut tally)?;
+            run_board(&kelvin, &interpreter, &work, &crate::fs_util::kicad_ref().join(source), &mut tally)?;
         }
+        if corpus {
+            let (eligible, other): (Vec<PathBuf>, Vec<PathBuf>) = crate::corpus(&["kicad_pcb"]).into_iter().partition(|board| meets_the_call_list(board));
+            println!("corpus: {} boards meet the call list, {} do not (over {CORPUS_BOARD_LIMIT} bytes, unreadable, or without nets, two tracks or a pad)", eligible.len(), other.len());
+            for board in eligible {
+                if let Err(message) = run_board(&kelvin, &interpreter, &work, &board, &mut tally) {
+                    tally.calls += 1;
+                    tally.failed += 1;
+                    println!("{}: FAIL {message}", board.display());
+                }
+            }
+        }
+        println!("{}", coverage(&tally.sent)?);
         tally.calls += 1;
         match plugin_round_trip(&kelvin, &interpreter, &work) {
             Ok(message) => {
@@ -276,7 +329,7 @@ pub fn gate() -> ExitCode {
     let _ = fs::remove_dir_all(&work);
     match result {
         Ok(tally) => {
-            println!("kipy gate: {} calls, {} passed, {} known, {} failed (kicad-python {KIPY_VERSION}, {} boards)", tally.calls, tally.passed, tally.known, tally.failed, BOARDS.len());
+            println!("kipy gate: {} calls, {} passed, {} known, {} failed (kicad-python {KIPY_VERSION}, {} boards)", tally.calls, tally.passed, tally.known, tally.failed, if corpus { "the two fixed and the eligible corpus".to_string() } else { BOARDS.len().to_string() });
             if tally.failed == 0 { ExitCode::SUCCESS } else { ExitCode::FAILURE }
         }
         Err(message) => {

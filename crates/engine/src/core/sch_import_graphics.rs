@@ -19,10 +19,10 @@ use super::CommandError;
 pub(super) const FILE: ArgDef = ArgDef::new("file", ArgKind::Text, "The SVG or DXF file; a relative name is relative to the project folder.").file(FileArg::Path).required();
 pub(super) const SCALE: ArgDef = ArgDef::new("scale", ArgKind::Number, "The import scale, positive.").default("1.0");
 pub(super) const UNITS: ArgDef =
-    ArgDef::new("units", ArgKind::Text, "The unit of a DXF file without units in its header: inches, feet, millimeters, centimeter or mils.").default("\"Inches\"");
+    ArgDef::new("units", ArgKind::Text, "Unit of a DXF file whose header has none: Inches, Feet, Millimeters, Centimeter or Mils, in any case; ignored for SVG.").default("\"Inches\"");
 pub(super) const LINE_WIDTH: ArgDef = ArgDef::new("line_width", ArgKind::Number, "The line width in millimetres of DXF items that have none.").default("0.2");
-pub(super) const AT: ArgDef = ArgDef::new("at", ArgKind::Point, "The cursor point in nanometres: every item moves by it, as the interactive placement does.");
-pub(super) const ORIGIN: ArgDef = ArgDef::new("origin", ArgKind::Point, "The place at point in nanometres: it sets the import offset.");
+pub(super) const AT: ArgDef = ArgDef::new("at", ArgKind::Point, "Cursor point [x, y] in nanometres, a multiple of 100: every imported item is moved by it, after origin and scale. Omitted: no extra move.");
+pub(super) const ORIGIN: ArgDef = ArgDef::new("origin", ArgKind::Point, "Import offset [x, y] in nanometres. It is divided by scale and added after scaling, so at scale 1 the file's (0, 0) lands here. Omitted: [0, 0].");
 
 pub(super) const IMPORT_GRAPHICS: CommandDef = CommandDef {
     name: "graphics.import",

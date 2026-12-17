@@ -99,12 +99,8 @@ fn fill_every_zone(board: &mut Board, rules: &FillRules) -> FillReport {
     fill(board, rules, &zones)
 }
 
-pub fn fill_board_zones_without_teardrops(board: &mut Board, path: &Path) -> FillReport {
-    with_board_rules(board, path, fill_every_zone)
-}
-
-pub fn fill_board_zones_without_teardrops_with_progress(board: &mut Board, path: &Path, progress: &ProgressReporter, rules_text: Option<&str>, rules_name: &str) -> FillReport {
-    with_rules_texts(board, path, project_file_of(path), rules_text, rules_name, |board, rules| {
+pub fn fill_board_zones_without_teardrops_with_progress(board: &mut Board, path: &Path, project: Option<&ProjectFile>, progress: &ProgressReporter, rules_text: Option<&str>, rules_name: &str) -> FillReport {
+    with_rules_texts(board, path, project, rules_text, rules_name, |board, rules| {
         fill_every_zone(board, &FillRules { progress: Some(progress), ..*rules })
     })
 }
@@ -117,17 +113,17 @@ pub fn fill_board_zones_subset(board: &mut Board, path: &Path, zones: &[u32]) ->
     with_board_rules(board, path, |board, rules| fill(board, rules, zones))
 }
 
-pub fn fill_board_zones_subset_with_progress(board: &mut Board, path: &Path, zones: &[u32], progress: &ProgressReporter, rules_text: Option<&str>, rules_name: &str) -> FillReport {
-    with_rules_texts(board, path, project_file_of(path), rules_text, rules_name, |board, rules| fill(board, &FillRules { progress: Some(progress), ..*rules }, zones))
+pub fn fill_board_zones_subset_with_progress(board: &mut Board, path: &Path, project: Option<&ProjectFile>, zones: &[u32], progress: &ProgressReporter, rules_text: Option<&str>, rules_name: &str) -> FillReport {
+    with_rules_texts(board, path, project, rules_text, rules_name, |board, rules| fill(board, &FillRules { progress: Some(progress), ..*rules }, zones))
 }
 
 pub fn fill_zones_with_project(board: &mut Board, path: &Path, project: &ProjectFile) -> FillReport {
     with_project_rules(board, path, Some(project.clone()), fill_every_zone)
 }
 
-pub fn fill_board_zones_with_progress(board: &mut Board, path: &Path, progress: &ProgressReporter, rules_text: Option<&str>, rules_name: &str) -> FillReport {
+pub fn fill_board_zones_with_progress(board: &mut Board, path: &Path, project: Option<&ProjectFile>, progress: &ProgressReporter, rules_text: Option<&str>, rules_name: &str) -> FillReport {
     memo::set_enabled(true);
-    with_rules_texts(board, path, project_file_of(path), rules_text, rules_name, |board, rules| {
+    with_rules_texts(board, path, project, rules_text, rules_name, |board, rules| {
         fill_all_zones(board, &FillRules { progress: Some(progress), ..*rules })
     })
 }
@@ -173,22 +169,22 @@ pub(crate) fn with_board_rules(board: &mut Board, path: &Path, run: impl FnOnce(
 
 fn with_project_rules(board: &mut Board, path: &Path, project: Option<ProjectFile>, run: impl FnOnce(&mut Board, &FillRules) -> FillReport) -> FillReport {
     let (text, name) = rules_file_text(path);
-    with_rules_texts(board, path, project, text.as_deref(), &name, run)
+    with_rules_texts(board, path, project.as_ref(), text.as_deref(), &name, run)
 }
 
-fn with_rules_texts(board: &mut Board, path: &Path, project: Option<ProjectFile>, rules_text: Option<&str>, rules_name: &str, run: impl FnOnce(&mut Board, &FillRules) -> FillReport) -> FillReport {
+fn with_rules_texts(board: &mut Board, path: &Path, project: Option<&ProjectFile>, rules_text: Option<&str>, rules_name: &str, run: impl FnOnce(&mut Board, &FillRules) -> FillReport) -> FillReport {
     op_trace::reset();
     let _scope = op_trace::scope("rules_load");
     let read = |extension: &str| std::fs::read_to_string(path.with_extension(extension)).ok();
     let local = read("kicad_prl").and_then(|text| LocalSettings::parse(&text).ok());
-    let design = BoardDesignSettings::load(project.as_ref(), board);
-    let net_settings = NetSettings::load(project.as_ref(), &board.legacy);
+    let design = BoardDesignSettings::load(project, board);
+    let net_settings = NetSettings::load(project, &board.legacy);
     let memo = memo::for_board(path);
     board.zone_triangulations.fill_memo = memo.as_ref().map(std::sync::Arc::downgrade).unwrap_or_default();
     let rules = FillRules {
         design: &design,
         net_settings: &net_settings,
-        project: project.as_ref(),
+        project,
         rules_text,
         rules_name,
         prototype_zone_fill: local.is_some_and(|local| local.board().prototype_zone_fills),

@@ -20,9 +20,9 @@ pub(super) const TEXT_JUSTIFY: CommandDef = CommandDef {
                   items stay as they are. With `field`, each id is a symbol, sheet, or label whose named field is \
                   justified, and the owner's fields are no longer autoplaced.",
     args: &[
-        ArgDef::new("ids", ArgKind::Ids, "The texts, text boxes, and labels, or the owners of the fields.").required(),
+        ArgDef::new("ids", ArgKind::Ids, "Uuids of texts, text boxes and horizontal local labels to justify; with `field`, uuids of the symbols, sheets or labels that own it.").required(),
         ArgDef::new("justify", ArgKind::Text, "The horizontal justification.").values(&["left", "center", "right"]).required(),
-        ArgDef::new("field", ArgKind::Text, "The name of the field to justify on each owner."),
+        ArgDef::new("field", ArgKind::Text, "Field name to justify on each owner, e.g. \"Value\". Omitted: justify the items themselves."),
     ],
     kicad_actions: &["common.Control.leftJustify", "common.Control.centerJustify", "common.Control.rightJustify"],
     run: text_justify,

@@ -3,7 +3,7 @@ use crate::core::pcb_tests::{board, call};
 use crate::core::route_tests::{footprint, pair_pad};
 
 #[test]
-fn pages_preserve_every_failure_and_invalidate_after_an_edit() {
+fn pages_preserve_every_failure_and_stay_readable_as_history_after_an_edit() {
     let mut engine = board("route-pages", &footprint(1, (10., 10.), &pair_pad(1, "A")));
     let failures: Vec<_> = (0..1000).map(|n| json!({"net":format!("signal-{n}"),"reason":"水".repeat(300),"kind":"blocked_channel","fix":"reduce width","blocker":"P3.1"})).collect();
     engine.remember_route(&json!({"run_id":"0123456789ab","failed":failures}));
@@ -28,7 +28,9 @@ fn pages_preserve_every_failure_and_invalidate_after_an_edit() {
     engine
         .apply_batch(&[call("item.move", json!({"ids":[id.to_string()],"dx":500000}))])
         .unwrap();
-    assert!(engine.query("board.autoroute_failed", &args).is_err());
+    let history = engine.query("board.autoroute_failed", &args).unwrap();
+    assert_eq!(history["historical"], json!(true), "{history}");
+    assert!(engine.query("board.autoroute_failed", &json!({"run_id":"c_0123456789ab"})).is_err());
 }
 
 #[test]
@@ -97,7 +99,7 @@ fn accepting_a_dry_run_across_drafts_survives_an_aborted_accept() {
     assert_eq!(result.output[0]["kept"], json!(["A"]));
     engine.commit_draft(draft, "Keep", Author::Human);
     assert_eq!(engine.design().pcb().tracks.len(), 1);
-    assert!(engine.query("board.autoroute_failed", &json!({"run_id":id})).is_err());
+    assert_eq!(engine.query("board.autoroute_failed", &json!({"run_id":id})).unwrap()["historical"], json!(true));
 }
 
 #[test]
@@ -110,4 +112,17 @@ fn the_descriptions_of_the_arguments_are_the_ones_in_the_docs_page() {
         .map(|arg| format!("| `{}` | `{}` | {} |\n", arg.name, arg.default.unwrap_or("none"), arg.description))
         .collect::<String>();
     assert_eq!(table, expected);
+}
+
+#[test]
+fn a_search_setting_the_caller_gave_stays_marked_and_the_mark_cannot_be_forged() {
+    let given = |args: serde_json::Value| {
+        let args = parse(&args).unwrap();
+        (caller_set(&args, "shove"), caller_set(&args, "plane_cost"))
+    };
+    assert_eq!(given(json!({})), (false, false));
+    assert_eq!(given(json!({"shove":false})), (true, false));
+    assert_eq!(given(json!({"shove":null,"plane_cost":true,"preset":"thorough"})), (false, true));
+    let forged = parse(&json!({"caller_set":["shove"]})).unwrap_err();
+    assert!(format!("{forged:?}").contains("caller_set"), "{forged:?}");
 }

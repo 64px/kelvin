@@ -28,6 +28,7 @@ pub enum Spot {
 pub struct Around {
     pub cursor: [f32; 2],
     pub viewport: [f32; 2],
+    pub reserved_bottom: f32,
     pub heading: [f32; 2],
     pub panels: Vec<Rect>,
     pub track: Vec<Track>,
@@ -85,8 +86,12 @@ fn rect_at(around: &Around, spot: Spot, size: [f32; 2]) -> Rect {
     [at[0], at[1], at[0] + size[0], at[1] + size[1]]
 }
 
+fn floor_y(around: &Around) -> f32 {
+    around.viewport[1] - around.reserved_bottom - EDGE
+}
+
 fn allowed(around: &Around, r: Rect) -> bool {
-    let inside = r[0] >= EDGE && r[1] >= EDGE && r[2] <= around.viewport[0] - EDGE && r[3] <= around.viewport[1] - EDGE;
+    let inside = r[0] >= EDGE && r[1] >= EDGE && r[2] <= around.viewport[0] - EDGE && r[3] <= floor_y(around);
     let cursor = grown([around.cursor[0], around.cursor[1], around.cursor[0], around.cursor[1]], CURSOR_CLEAR);
     inside
         && !overlaps(r, cursor)
@@ -144,7 +149,7 @@ pub fn place(around: &Around, size: [f32; 2], held: Option<Spot>) -> Option<(Spo
     }
     if best.is_none_or(|(price, ..)| price >= TARGET_COST - HOLD) {
         let columns = ((around.viewport[0] - size[0] - 2.0 * EDGE) / GRID_STEP).max(0.0) as usize;
-        let rows = ((around.viewport[1] - size[1] - 2.0 * EDGE) / GRID_STEP).max(0.0) as usize;
+        let rows = ((floor_y(around) - size[1] - EDGE) / GRID_STEP).max(0.0) as usize;
         let mut grid: Vec<(f32, usize, Spot, Rect)> = (0..=rows)
             .flat_map(|row| (0..=columns).map(move |column| Spot::Fixed([EDGE + column as f32 * GRID_STEP, EDGE + row as f32 * GRID_STEP])))
             .enumerate()

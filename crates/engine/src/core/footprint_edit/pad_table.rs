@@ -6,6 +6,8 @@ use serde_json::{Value, json};
 
 use crate::geom::V2;
 use crate::kiid::Kiid;
+use crate::pcb::board::Board;
+use crate::pcb::footprint::Footprint;
 use crate::pcb::layer::PcbLayerId;
 use crate::pcb::pad::{Pad, PadAttrib};
 use crate::pcb::padstack::PadShape;
@@ -51,7 +53,11 @@ pub(in super::super) const EDIT_PADS: CommandDef = CommandDef {
                   `size_x` and `size_y` (null or left out keeps the size of each layer), `drill_x` and `drill_y` (used \
                   on through-hole and not-plated pads when one of them is above zero; a missing one takes the other), \
                   `pad_to_die_length` and `pad_to_die_delay` (left out or null means zero). The shape and the size go to \
-                  every unique layer of the padstack. Lengths are nanometres.",
+                  every unique layer of the padstack. An id with only x or y moves the pad without changing its other \
+                  properties. A row without `id` moves the pad that has the row's `number` (string or whole number): it \
+                  holds only `number`, `x` and `y` (at least one of x and y) and changes nothing else; it is refused when \
+                  no pad or more than one pad has that number, when the pad or the footprint is locked, and when another \
+                  row sets the same pad. Lengths are nanometres.",
     args: &[
         ArgDef::new("document", ArgKind::Text, "The footprint document, as Nickname:Name.").required(),
         ArgDef::new("rows", ArgKind::Json, "An array with one object for each pad to set.").required(),
@@ -181,18 +187,60 @@ fn set_row(pad: &mut Pad, row: &Value) -> Result<(), CommandError> {
     Ok(())
 }
 
+fn target(footprint: &Footprint, row: &Value) -> Result<(usize, bool), CommandError> {
+    if row["id"].is_null() {
+        let number = match &row["number"] {
+            Value::String(value) => value.clone(),
+            Value::Number(value) if value.is_u64() => value.to_string(),
+            _ => return Err(CommandError::argument("rows", "give a pad id or its number as text or a nonnegative integer".to_string())),
+        };
+        let mut found = footprint.pads.iter().enumerate().filter(|(_, pad)| !number.is_empty() && pad.number == number);
+        return match (found.next(), found.next()) {
+            (Some((index, _)), None) => Ok((index, true)),
+            (Some(_), Some(_)) => Err(CommandError::Refused(format!("more than one pad has the number {number:?}; name the pad by id"))),
+            (None, _) => Err(CommandError::Refused(format!("no pad has the number {number:?}"))),
+        };
+    }
+    let id = row["id"].as_str().and_then(Kiid::parse).ok_or_else(|| CommandError::argument("rows", "a row has no pad id".to_string()))?;
+    let index = footprint.pads.iter().position(|pad| pad.uuid == id).ok_or_else(|| CommandError::Refused(format!("{id} is not a pad of the footprint")))?;
+    let position_only = (!row["x"].is_null() || !row["y"].is_null())
+        && row.as_object().is_some_and(|row| row.keys().all(|k| matches!(k.as_str(), "id" | "x" | "y")));
+    Ok((index, position_only))
+}
+
+fn move_pad(pad: &mut Pad, row: &Value) -> Result<(), CommandError> {
+    if row.as_object().is_some_and(|row| row.keys().any(|key| !["id", "number", "x", "y"].contains(&key.as_str()))) {
+        return Err(CommandError::argument("rows", "a row without `id` holds only `number`, `x` and `y`".to_string()));
+    }
+    let (x, y) = (length(row, "x")?, length(row, "y")?);
+    if x.is_none() && y.is_none() {
+        return Err(CommandError::argument("rows", "a row without `id` needs `x` or `y`".to_string()));
+    }
+    pad.pos = V2 { x: x.unwrap_or(pad.pos.x), y: y.unwrap_or(pad.pos.y) };
+    Ok(())
+}
+
 fn edit_pads(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let doc = footprint_document(commit.design(), args.text("document"))?;
     let rows = args.json("rows").as_array().ok_or_else(|| CommandError::argument("rows", "expected an array of rows".to_string()))?;
-    let mut footprint = commit.design().footprint(doc).clone();
+    let original = commit.design().footprint(doc);
+    let locked = Board { footprints: vec![original.clone().into()], ..Board::default() }.group_locked_items();
+    let mut seen = std::collections::BTreeSet::new();
+    let mut footprint = original.clone();
     for row in rows {
-        let id = row["id"].as_str().and_then(Kiid::parse).ok_or_else(|| CommandError::argument("rows", "a row has no pad id".to_string()))?;
-        let pad = footprint
-            .pads
-            .iter_mut()
-            .find(|pad| pad.uuid == id)
-            .ok_or_else(|| CommandError::Refused(format!("{id} is not a pad of the footprint")))?;
-        set_row(pad, row)?;
+        let (index, position_only) = target(original, row)?;
+        let pad = &original.pads[index];
+        if !seen.insert(index) {
+            return Err(CommandError::Refused(format!("more than one row sets pad {:?}", pad.number)));
+        }
+        if original.locked || locked.contains(&pad.uuid) {
+            return Err(CommandError::Refused(format!("pad {:?} is locked", pad.number)));
+        }
+        if position_only {
+            move_pad(&mut footprint.pads[index], row)?;
+        } else {
+            set_row(&mut footprint.pads[index], row)?;
+        }
     }
     if footprint == *commit.design().footprint(doc) {
         return Ok(());

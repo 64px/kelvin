@@ -23,9 +23,11 @@ pub(super) mod benchmark;
 #[cfg(test)]
 mod do_tests;
 pub(super) mod level;
+mod observe;
 mod outside;
 mod review;
 pub(super) use review::RunCard;
+mod seen;
 mod sheet_ghost;
 mod wire;
 pub use sheet_ghost::SheetGhost;
@@ -34,6 +36,7 @@ pub use wire::{Event, Listening, PORT_VAR, Token, listen, port};
 const SUMMARY_COMMANDS: usize = 4;
 type Previewed = Result<(kelvin_engine::core::Diff, HashSet<Kiid>, Vec<std::path::PathBuf>), kelvin_engine::core::BatchError>;
 const OTHER_PROJECT: &str = "the user opened another project; the call did not finish on it, so run it again";
+const WIRE_NAMES: [&str; 8] = ["execute", "plugin", "vcs", "project", "preview_batch", "redo", "apply_batch", observe::OBSERVE];
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ProjectKey {
@@ -189,6 +192,13 @@ fn calls_of(tool: &str, args: &Value) -> Result<Option<Vec<Call>>, String> {
     Ok(COMMANDS.iter().find(|def| tool_name(def.name) == tool).map(|def| vec![Call { command: def.name.to_owned(), args: args.clone() }]))
 }
 
+fn answers(tool: &str) -> bool {
+    WIRE_NAMES.contains(&tool)
+        || TOOLS.iter().any(|def| def.name == tool)
+        || QUERIES.iter().any(|def| tool_name(def.name) == tool)
+        || COMMANDS.iter().any(|def| tool_name(def.name) == tool)
+}
+
 fn to_value(applied: &Applied) -> Value {
     serde_json::to_value(applied).expect("engine results serialize")
 }
@@ -270,13 +280,16 @@ impl State {
                 Event::Disconnected { session } => self.agent_left(session),
                 Event::Cancel { session } => self.agent_cancel(session),
                 Event::Call { session, tool, args, reply } => {
-                    let activity = super::agent::activity(&tool, &args);
+                    let steps = observe::steps(&tool, &args);
+                    let activity = steps.last().map_or_else(|| super::agent::activity(&tool, &args), |(tool, args)| super::agent::activity(tool, args));
                     if let Some(s) = self.agents.sessions.iter().position(|s| s.0 == session) {
                         let entry = self.agents.sessions.remove(s);
                         self.agents.sessions.push(entry);
                     }
                     self.doc.agent.session = None;
-                    super::agentbar::called(self, session, &tool, &args);
+                    for (tool, args) in steps {
+                        super::agentbar::called(self, session, tool, args);
+                    }
                     self.agent_status(activity);
                     self.agent_call(session, &tool, &args, reply);
                 }
@@ -425,6 +438,9 @@ impl State {
         };
         let run = self.agents.run_card.as_ref().filter(|card| card.session == session).map_or(session * 2, |card| card.run);
         engine.set_agent_run(Some(run));
+        if tool == observe::OBSERVE {
+            return self.agent_observe(session, args, reply);
+        }
         if let Some(refusal) = outside::barred(tool, args) {
             let _ = reply.send(Err(refusal));
             return;
@@ -450,6 +466,10 @@ impl State {
                 return self.propose_file_call(session, tool, args, reply);
             }
         }
+        if !answers(tool) {
+            let _ = reply.send(Err(format!("unknown tool: {tool}")));
+            return;
+        }
         let args = &args;
         if matches!(tool, "execute" | "plugin") {
             return self.plugin_agent_call(session, tool, args, reply);
@@ -469,7 +489,7 @@ impl State {
             "preview_batch" => match calls_of("apply_batch", args) {
                 Ok(Some(calls)) => {
                     let mut aside = engine.aside();
-                    return self.agent_away(session, reply, move |_| aside.preview_batch(&calls).map(|diff| json!({ "diff": diff })).map_err(|error| error.to_string()));
+                    return self.agent_away(session, reply, move |_, _| aside.preview_batch(&calls).map(|diff| json!({ "diff": diff })).map_err(|error| error.to_string()));
                 }
                 Ok(None) => unreachable!("apply_batch has calls"),
                 Err(message) => Err(message),
@@ -540,6 +560,7 @@ impl State {
             }
             "save" if self.doc.agent.mode == AgentMode::ApplyThenReview => return self.propose_file_call(session, "save", args, reply),
             "save" => return self.agent_save_now(session, args, reply),
+            "summary" if args["of"].is_null() => self.digest_seen(args).map(reply_value),
             _ => return self.agent_start(session, tool, args, reply),
         };
         let _ = reply.send(answer);
@@ -653,33 +674,35 @@ impl State {
             }
             Started::Away(job) => job,
         };
-        self.agent_away(session, reply, move |views| job(views).map(reply_value));
+        self.agent_away(session, reply, move |views, _| job(views).map(reply_value));
     }
 
-    fn agent_away(&mut self, session: u64, reply: Sender<Result<Value, String>>, job: impl FnOnce(&mut Views) -> Result<Value, String> + Send + 'static) {
+    fn agent_away(&mut self, session: u64, reply: Sender<Result<Value, String>>, job: impl FnOnce(&mut Views, &dyn Fn() -> bool) -> Result<Value, String> + Send + 'static) {
         let mut views = std::mem::take(&mut self.agents.views);
         let waker = self.waker.clone().or_else(|| self.agents.wake_window.clone());
         let project = self.agents.project.clone();
         let cancelled = self.agents.cancelled.clone();
         self.agents.running_session = Some(session);
-        let started_on = *project.lock().unwrap_or_else(PoisonError::into_inner);
+        let generation = move || *project.lock().unwrap_or_else(PoisonError::into_inner);
+        let started_on = generation();
         let running = std::thread::Builder::new()
             .name("kelvin-agent-call".into())
             .spawn(move || {
-                let answer = job(&mut views);
-                let was_cancelled = {
+                let cancelled = |consume| {
                     let mut cancelled = cancelled.lock().unwrap_or_else(PoisonError::into_inner);
                     let was = cancelled.contains(&session);
-                    cancelled.retain(|known| *known != session);
+                    if consume {
+                        cancelled.retain(|known| *known != session);
+                    }
                     was
                 };
-                let sent = if was_cancelled {
+                let answer = job(&mut views, &|| cancelled(false) || generation() != started_on);
+                let sent = if cancelled(true) {
                     Err("cancelled by the client".to_owned())
+                } else if generation() != started_on {
+                    Err(OTHER_PROJECT.into())
                 } else {
-                    let open = project.lock().unwrap_or_else(PoisonError::into_inner);
-                    let value = if *open == started_on { answer } else { Err(OTHER_PROJECT.into()) };
-                    drop(open);
-                    value
+                    answer
                 };
                 let _ = reply.send(sent);
                 if let Some(wake) = waker {

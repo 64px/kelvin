@@ -9,6 +9,7 @@ pub mod jlc;
 mod klc;
 pub mod library;
 mod model;
+mod named;
 mod pin_types;
 mod step_marks;
 mod stock;
@@ -24,6 +25,7 @@ pub use fetch::Fetcher;
 pub use import::{ImportOptions, ImportReport, PlannedImport, Prepared, Supply, commit_import, import_part, plan_import, prepare_import};
 pub use jlc::{PartData, SearchResult, search};
 pub use library::{FileWrite, PartLibrary, write_all};
+pub use named::{NamedReport, NamedSpec, PlannedNamed, plan_named};
 
 pub const LIBRARY_NICKNAME: &str = "kelvin-parts";
 

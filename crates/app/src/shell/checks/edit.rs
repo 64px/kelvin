@@ -150,10 +150,10 @@ fn level_rows(code: &str, current: Level) -> Vec<Row> {
         .collect()
 }
 
-pub fn row_rect(at: PointerEvent) -> [f32; 4] {
+pub fn row_rect(at: PointerEvent, width: f32) -> [f32; 4] {
     let left = at.window_x - at.x;
     let top = at.window_y - at.y;
-    [left, top, left + super::super::inspector::WIDTH, top + space::ROW_H]
+    [left, top, left + width, top + space::ROW_H]
 }
 
 pub fn marker_menu(s: &mut State, id: u32, row: [f32; 4]) {

@@ -1,0 +1,168 @@
+item.move	Shift these selected parts over by an exact X and Y distance, leaving the wiring where it is
+variant.delete	Get rid of the assembly variant we no longer build, along with all its per-part overrides
+variant.set_current	Switch the design I'm viewing to the low-cost assembly variant
+zone.merge_filled	Repour every copper zone on the board and let me undo it in one go
+bus.add	Draw a bus across the schematic through a few corner points
+junction.add	Put a connection dot where these two crossing wires should actually join
+sheet.import	Dump the circuitry from another schematic file straight onto this page, not as a sub-sheet
+text.add	Write a free-standing note on the schematic that has no electrical effect
+table.add	Drag out a new blank grid of rows and columns on my schematic for a pinout chart
+table.add_column_after	Insert another column to the right of the selected cell in my schematic table
+table.unmerge_cells	Split a merged cell in a schematic table back into individual cells
+image.add	Place a PNG logo or screenshot onto the schematic page
+item.rotate	Turn the selected schematic symbol 90 degrees
+field.set	Change the font size and visibility of a part's value text on the schematic
+sheet.autoplace_pins	Automatically create the missing hierarchical pins on a sheet block from the labels inside it
+label.convert	Turn these local net labels into global labels without retyping them
+text.increment	Bump the number in a schematic label, like D0 to D1
+item.duplicate	Make a copy of this block of schematic circuitry and drop it next to the original
+pin.swap_labels	Exchange the net names on two IC pins so I don't have to rewire them
+project.rescue_symbols	Recover old schematic parts that no longer match their library by using the legacy KiCad 5 cached versions
+symbol.set_unit	Change this op-amp symbol from gate A to gate B
+schematic.replace	Replace just the current search hit in the schematic and jump to the next one
+drc.set_severity	Make this PCB design rule check only a warning, or ignore it entirely
+symbol.assign_footprints	Assign the 0603 land pattern to R1 through R10 from the schematic
+footprint.set_equivalence_files	Choose which .equ association files are used for automatic footprint matching
+ds_item.set	Change the line width or position of one element in my title block frame template
+ds_preview.set	Enter a sample paper size and title, revision and date to preview my drawing sheet template with
+item.drag	Move a schematic component while keeping its wires attached and at right angles
+symbol.place_unit	Add the next gate of a quad logic chip that isn't on the schematic yet
+sch_item.move_point	Reshape a schematic rectangle or rule area by pulling one of its corner handles
+bus.unfold	Pull a single signal like D3 out of a data bus with an entry and label
+symbol.field_add	Add a new custom property such as a manufacturer part number to this one component
+symbol.pin_display	Hide the pin numbers and pin names on this particular symbol in the schematic
+board_item.flip	Move the selected footprint to the bottom side of the PCB
+board_item.lock	Lock this connector in place on the board so it can't be nudged by accident
+board_item.remove_from_group	Pull a couple of items out of a PCB group without dissolving the whole thing
+board_item.swap	Trade the places of two footprints on the layout
+board_text.increment	Step up the channel number in this silkscreen text on the PCB
+board_item.remove_corner	Delete one vertex from a copper zone outline
+board_item.fillet_lines	Round off the sharp corners of my board outline lines with a given radius
+board_item.merge_polygons	Union these overlapping graphic shapes on the PCB into a single polygon
+board_item.fillet_tracks	Smooth the bends in my routed traces into arcs
+board.place_footprints	Apply a list of new coordinates from auto-placement to many footprints at once
+board_item.convert_to_polygon	Turn a closed loop of line segments on the PCB into a filled polygon shape
+board_item.pack_footprints	Gather the selected components into a tight tidy cluster sorted by reference
+board.fanout	Automatically drop short stubs and vias from power and ground pads down to their planes
+symbol.set_footprint_defaults	Make every new resistor placed from the chooser start with an 0402 footprint in this project
+board.add_circle	Draw a round graphic outline on a PCB layer from its center
+board.set_title_block	Fill in the company, revision and date in the PCB's title block
+board.add_footprint_field	Attach an extra text field to a footprint that is already on the board
+board.remove_embedded_file	Delete an attached file that is stored inside the PCB file
+sch.set_embedded_fonts	Bundle custom fonts into the schematic file so it looks the same on another computer
+board.delete_items	Wipe all tracks, or everything on a certain layer, from the PCB in bulk
+board.step_sizes	Bump the selected traces up to the next preset width in my list
+board.set_pad_properties	Change the drill size and net of a specific pad on a placed part
+board.collect_3d_models	Pack all the STEP models used by my components into the board file so I can share it
+board.set_footprint_models	Point this placed component at a different STEP file and adjust its 3D offset and rotation
+board.add_barcode	Put a QR code on the silkscreen of my PCB
+board.add_track	Lay down a single straight copper segment between two points by hand, without the router
+board.add_rule_area	Draw a keepout region on the board where no traces or vias are allowed
+board.edit_table	Edit the cell text and border settings of a table placed on the PCB
+board.table_add_column_before	Insert a column to the left of the selected cell in a PCB table
+board.table_merge_cells	Combine several adjacent cells of a table on the board into one
+board.repair_board	Fix a corrupted layout where several objects ended up with duplicate internal IDs
+board.add_microwave_stub_arc	Create a radial fan-shaped RF stub with a chosen radius and angle
+board.unroute_segment	Rip up just the selected piece of trace and leave the rest of the route
+board.add_dimension_center	Mark the center of a mounting hole with a crosshair
+board.add_stackup_table	Add a layer stack table with materials and thicknesses to my fab drawing on the PCB
+board.set_enabled_layers	Change my board from 2 copper layers to 4
+constraints.set	Set the minimum trace width, clearance and via size the board is allowed to use
+mask_paste.set	Adjust solder mask expansion and stencil paste shrink for the whole board
+custom_rules.set	Write my own design rules, like extra clearance for high voltage nets, into the board's rules file
+board_finish.set	Specify ENIG surface finish and gold edge fingers for fabrication
+schematic_annotation.set	Configure how reference designators get numbered and how multi-unit letters are formatted
+bom_presets.set	Manage the saved column layouts and export formats for my bill of materials
+viewports_2d.set	Save the current zoomed area of the PCB as a named view I can jump back to
+board.merge_autorouted	Auto-route the remaining ratsnest connections for me
+zone.move_priority	Raise this copper pour above the one it overlaps so it fills first
+zone.set_priorities	Assign exact fill priority numbers to several zones at once
+board.generate_rule_areas	Create placement areas for each repeated channel sheet so I can copy the layout between them
+board_item.position_relative	Place this part exactly 5 mm right and 2 mm below another reference point
+board.swap_pad_nets	Swap which signals go to two pads on the layout to untangle routing
+board.place_tuning_pattern	Add serpentine meanders to a trace for length matching
+footprint.checker	Check a library footprint for mistakes before I release it
+board.export_footprints	Save all the land patterns used on this PCB into a library of my own
+footprint_library.create	Start a new empty footprint library and register it in the library table
+footprint.rename	Give a footprint in my library a different name
+footprint.import	Bring a downloaded .kicad_mod file into one of my libraries
+footprint_item.replace	Overwrite one pad or graphic inside a library footprint using its raw file text
+footprint_item.flip	Mirror selected pads and graphics to the opposite side while editing a footprint
+footprint_item.ungroup	Break apart a group of shapes inside the footprint editor
+footprint.recombine_pad	I'm done editing a custom pad's shapes, merge the touching polygons back into the pad
+footprint.apply_pad_settings	Make the selected pads in my footprint match the default template pad's size and shape
+footprint.edit_fields	Edit the whole list of properties on a library footprint, adding and removing rows
+footprint.save_to_board	Send the footprint I'm editing over onto the PCB
+lib_symbol.create	Create a brand new schematic symbol in my library, possibly derived from a parent part
+lib_symbol.duplicate	Clone an existing library symbol so I can make a variation of it
+symbol_library.apply_fields_table	Bulk edit manufacturer and datasheet fields for many symbols in a library using a spreadsheet view
+lib_symbol.remove_embedded_file	Delete the datasheet PDF that is embedded inside a library symbol
+lib_symbol.update_fields	Sync a derived symbol's properties with the values from its parent part
+lib_symbol.export_svg	Export a schematic symbol as vector graphics for my documentation
+lib_pin.set	Change the electrical type, name or length of a pin in the symbol editor
+lib_pin.explode_stacked	Split a stacked pin like [1-4] into separate individual pins
+lib_shape.move_point	Drag a vertex to resize the body outline of a symbol I'm editing
+lib_text.add	Put a text annotation inside the graphic of a library symbol
+lib_item.mirror	Flip the pins and shapes horizontally in the symbol editor
+lib_item.duplicate	Copy a pin in the symbol editor and have the pin number increase automatically
+design_block.save_sheet	Turn an entire hierarchical sheet into a reusable circuit module
+design_block.save_selection	Save just the highlighted regulator circuit as a reusable snippet
+design_block.place_linked	Stamp down another instance of the reusable block that this group came from
+summary	Give me an overview of this project: sheets, item counts and whether there are unsaved changes
+library.items	Browse all the parts inside a particular symbol or footprint library with their descriptions
+sim.run	Run a SPICE analysis on my circuit and show me the results
+sim.library_model_editor	Inspect the SPICE model and pin mapping attached to a symbol in my library
+sim.workbook	Show my saved simulator setup with its analysis tabs, plotted traces and measurements
+nets	List every net on the PCB with its net class and how many pads it has
+calc.regulator	What feedback resistor values do I need to set an adjustable LDO to 3.3 V
+calc.via_size	How much current can a via carry and what are its resistance and inductance
+calc.wavelength	Convert 2.4 GHz into a wavelength inside FR4
+calc.color_code	What value is a resistor with brown black red gold bands
+variant.item	Is R5 marked do-not-populate in the lite version, and what value does it have there
+terminal.point	Check whether a wire drawn to this spot on the schematic would terminate there
+schematic.find	Search the schematic for every place that mentions U7 or a certain net label
+drc.markers	Run the design rule check on my layout and list violations and unrouted connections
+pcb.courtyard_conflicts	If I move this component by 2 mm, will its courtyard collide with anything
+erc.markers	Run the electrical rules check on my schematic and show the errors
+board.inspect_violation	Explain which rule and value caused this particular clearance error on the PCB
+sch.bom_netlist	Generate the XML netlist that my external BOM script reads
+footprint.legacy	Show parts whose footprint assignment is missing a library nickname and what they'd convert to
+ds_preview	What sample page size and title block values is the drawing sheet editor currently displaying
+schematic.net_navigator	Browse a tree of all nets and every pin and label on each one across the sheets
+schematic.connection_at	Which net is under this spot on the schematic
+clipboard.copy	Get the clipboard text for the selected schematic circuitry so I can paste it elsewhere
+schematic.kicad_netlist	Export a KiCad format netlist from the schematic I have open
+board.filter_selection	From my current PCB selection, keep only certain kinds of objects like vias or tracks
+sch_item.edit_points	Where are the draggable handles on this sheet box or schematic shape
+board.select_sheet	Select all the footprints and their local routing that belong to one schematic sheet
+board.export_idf	Export IDF files of the board outline and component heights for my mechanical engineer
+board.expand_connection	Grow my selection from one trace segment to the whole connected run of copper
+board.net_items	Show me everything connected to GND on the board: pads, vias, traces and zones
+board.unresolved_wrl_references	How many VRML 3D shapes on this board can't be found on disk
+board.net_colors	Which nets have custom highlight colors assigned
+tuning_profile.calculate	Work out the trace width or differential pair gap for a target impedance from my stackup
+footprint.copy	Get a library footprint as text on the clipboard so I can paste it somewhere else
+board.import_layers	For a foreign PCB file, show each source layer, its guessed KiCad match and the other layers I could map it to
+lib_item.copy	Copy selected pins and graphics from a symbol to the clipboard
+symbol.library_links	Show which library each schematic part points to and flag any that are missing
+lib_pin.parse_table	Read a CSV pinout from a datasheet into rows of new symbol pins before adding them
+design_block.layout	How big will this reusable block's footprint be on the page or board before I drop it in
+vcs.log	Show the git commit history for my hardware project
+vcs.history	List the automatic local backup snapshots and what changed in each
+vcs.init	Put this PCB project under git version control for the first time
+vcs.commit	Commit my schematic and layout changes with a message
+vcs.revert	Throw away my uncommitted edits and restore the files to the last commit
+vcs.push	Upload my committed design changes to the remote repository
+vcs.history_snapshot	Take a local restore point of all my design files right now
+vcs.pin_resolve	Mark a design review comment as addressed, or reopen it
+project.from_template	Start a new board project based on one of my template folders
+project.import_board_layers	I'm using File Import on a non-KiCad board, which of its layers need mapping before the project import
+project.forget	Remove an old design from the recently opened list
+project.lock	Who currently has this schematic file locked open
+pcm.install	Download and install a plugin or library add-on from the content manager
+route.start	Begin interactively routing a trace from this pad
+route.drag_fix	Release the track I'm dragging and keep it at the new position
+route.cancel	Abort the trace I'm currently routing
+route.flip_posture	While routing, switch whether the diagonal or the straight part comes first
+route.set_settings	Change the interactive router to shove mode or walk around obstacles
+route.cycle_layer_pair	Toggle to the next preset pair of layers that vias switch between while routing

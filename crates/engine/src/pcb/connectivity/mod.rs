@@ -7,7 +7,7 @@ pub mod items;
 pub mod ratsnest;
 pub mod topo_match;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use rayon::prelude::*;
 
@@ -440,6 +440,19 @@ impl ConnectivityData {
 
     fn connected_of(&self, item: ItemRef) -> impl Iterator<Item = ItemId> + '_ {
         self.algo.item_entry(item).iter().flat_map(|&c| self.algo.list.items[c].connected_items().iter().copied())
+    }
+
+    pub fn pad_clusters(&mut self, board: &mut Board) -> BTreeMap<(u32, u32), usize> {
+        let clusters = self.algo.search_clusters_filtered(board, ClusterSearchMode::ConnectivityCheck, false, -1);
+        let mut pads = BTreeMap::new();
+        for (index, cluster) in clusters.iter().enumerate() {
+            for &id in cluster.items() {
+                if let ItemRef::Pad { footprint, pad } = self.algo.list.items[id].parent {
+                    pads.insert((footprint, pad), index);
+                }
+            }
+        }
+        pads
     }
 
     pub fn connected_items(&mut self, board: &mut Board, item: ItemRef, ignore_nets: bool, exclude_zones: bool) -> Vec<ItemRef> {

@@ -10,6 +10,7 @@ use crate::oracle_run::{child_process_line, run_child};
 
 const RUN_LIMIT: Duration = Duration::from_secs(4 * 60 * 60);
 const SCRIPT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/fixtures/pcbnew/compare.py");
+const HELPERS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/fixtures/pcbnew/helpers.py");
 const PLUGIN_FIXTURES: &str = "D:/kelvin/plugin-fixtures";
 const FONT_BOARD: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/fixtures/pcbnew/fonts.kicad_pcb");
 const PLUGIN_LIST: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/fixtures/pcbnew/plugins.txt");
@@ -96,6 +97,28 @@ pub fn gate(arguments: &[&str]) -> ExitCode {
         Ok(false) => ExitCode::FAILURE,
         Err(message) => {
             eprintln!("pcbnew-compare: {message}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+pub fn helpers() -> ExitCode {
+    let work = work_root().join(format!("pcbnew-helpers-{}", std::process::id()));
+    let result = (|| {
+        fs::create_dir_all(&work).map_err(|error| error.to_string())?;
+        let interpreter = kipy_python(&work)?;
+        let (oracle, environment) = kicad_cli::python();
+        let mut command = Command::new(&interpreter);
+        command.arg("-I").arg(HELPERS).arg(&oracle).envs(environment).env("TMP", &work).env("TEMP", &work);
+        let code = run_child(&mut command, RUN_LIMIT).map_err(|reason| format!("{}: {reason}", interpreter.display()))?;
+        Ok::<bool, String>(code == 0)
+    })();
+    let _ = fs::remove_dir_all(&work);
+    match result {
+        Ok(true) => ExitCode::SUCCESS,
+        Ok(false) => ExitCode::FAILURE,
+        Err(message) => {
+            eprintln!("pcbnew-helpers: {message}");
             ExitCode::FAILURE
         }
     }

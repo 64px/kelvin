@@ -1,0 +1,34 @@
+{
+  "binary": "421c2f1e19008354d38e225b7455c4956f796a47744206cb1cb138b5a8ba1056",
+  "guides": 11,
+  "library": {
+    "pins": 3,
+    "pads": 3,
+    "unchanged_on_duplicate": 4,
+    "errors_in_one_reply": [
+      2,
+      3
+    ]
+  },
+  "design": {
+    "delivery_calls": 1,
+    "check": "passed",
+    "missing_drill": [
+      "drill_count_differs",
+      "delivery_differs"
+    ],
+    "swapped_masks": "layer_side_differs",
+    "setup": "exact_setup",
+    "reviewed_nets": [
+      "GND,D1.1,J1.2",
+      "/LED_A,D1.2,R1.2",
+      "+5V,J1.1,R1.1"
+    ],
+    "tombstone_advisory": true
+  },
+  "divider": {
+    "interpolated_volts": 1.25,
+    "rising_at_volts": 2.0,
+    "refused_at_volts": 7.0
+  }
+}

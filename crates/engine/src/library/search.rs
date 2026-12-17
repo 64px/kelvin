@@ -96,29 +96,50 @@ pub fn search(
     limit: usize,
     filter: Option<&FootprintFilter>,
 ) -> SearchResult {
-    manager.load_all(kind);
+    search_in(manager, kind, text, 0, limit, filter, None)
+}
+
+pub(crate) fn search_in(
+    manager: &LibraryManager,
+    kind: LibraryKind,
+    text: &str,
+    offset: usize,
+    limit: usize,
+    filter: Option<&FootprintFilter>,
+    library: Option<&str>,
+) -> SearchResult {
+    if let Some(nickname) = library {
+        if !manager.chooser_rows(kind).any(|row| row.nickname == nickname) {
+            let problems = vec![format!("No visible {} library named {nickname:?}. Check the library nickname and kind.", kind.name())];
+            return SearchResult { total: 0, hits: Vec::new(), problems };
+        }
+    } else {
+        manager.load_all(kind);
+    }
     let words: Vec<String> = text.split_whitespace().take(MAX_TERMS).map(str::to_lowercase).collect();
     let matchers: Vec<CombinedMatcher> = words.iter().map(|word| CombinedMatcher::new(word)).collect();
     let filter_matchers = filter.map(FootprintFilter::matchers).unwrap_or_default();
     let mut scored: Vec<Scored> = Vec::new();
     let mut problems = Vec::new();
     for (library_order, row) in manager.chooser_rows(kind).enumerate() {
-        let mut keep = |hit: SearchHit, terms: &[SearchTerm], pad_count: usize| {
+        if library.is_some_and(|name| row.nickname != name) {
+            continue;
+        }
+        let mut keep = |name: &str, description: &str, keywords: &str, terms: &[SearchTerm], pad_count: usize| {
             if let Some(filter) = filter
-                && !filter.accepts(&row.nickname, &hit.name, pad_count, &filter_matchers)
+                && !filter.accepts(&row.nickname, name, pad_count, &filter_matchers)
             {
                 return;
             }
             if let Some((score, exact)) = score_item(&matchers, terms) {
-                scored.push(Scored { hit: SearchHit { score, exact, ..hit }, library_order });
+                scored.push(Scored { hit: SearchHit { score, exact, ..hit(row, name, description, keywords, pad_count) }, library_order });
             }
         };
         match kind {
             LibraryKind::Symbol => match manager.symbol_library(&row.nickname) {
                 Ok(library) => {
                     for (info, terms) in library.infos.iter().zip(&library.terms) {
-                        let hit = hit(row, &info.name, &info.description, &info.keywords, info.pins);
-                        keep(hit, terms, info.pins);
+                        keep(&info.name, &info.description, &info.keywords, terms, info.pins);
                     }
                 }
                 Err(error) => problems.push(format!("{}: {error}", row.nickname)),
@@ -126,8 +147,7 @@ pub fn search(
             LibraryKind::Footprint => match manager.footprint_library(&row.nickname) {
                 Ok(library) => {
                     for (info, terms) in library.infos.iter().zip(&library.terms) {
-                        let hit = hit(row, &info.name, &info.description, &info.keywords, info.unique_pad_count);
-                        keep(hit, terms, info.unique_pad_count);
+                        keep(&info.name, &info.description, &info.keywords, terms, info.unique_pad_count);
                     }
                 }
                 Err(error) => problems.push(format!("{}: {error}", row.nickname)),
@@ -136,7 +156,7 @@ pub fn search(
     }
     scored.sort_by(compare);
     let total = scored.len();
-    SearchResult { total, hits: scored.into_iter().take(limit).map(|item| item.hit).collect(), problems }
+    SearchResult { total, hits: scored.into_iter().skip(offset).take(limit).map(|item| item.hit).collect(), problems }
 }
 
 struct Ranked {

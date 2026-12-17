@@ -1,0 +1,17 @@
+{
+ "setup": {
+  "edit": [
+   "changed[1]: \"revision: \\\"\\\" -> \\\"E\\\"\"",
+   "pages[1]: title_block"
+  ],
+  "after": "result:\n  title_block:\n    revision: E\n    title: SERIAL PIC PROGRAMMER",
+  "title_kept": true
+ },
+ "command": {
+  "edit": [
+   "changed[2]: \"title: \\\"SERIAL PIC PROGRAMMER\\\" -> \\\"\\\"\",\"revision: \\\"\\\" -> \\\"E\\\"\""
+  ],
+  "after": "result:\n  title_block:\n    revision: E",
+  "title_kept": false
+ }
+}
