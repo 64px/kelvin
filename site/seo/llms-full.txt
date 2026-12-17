@@ -72,6 +72,8 @@ Read-only questions also work from the shell: `kelvin ax summary`, `kelvin ax ch
 
 ## Measured speed
 
+For run order, background load, 3D model availability and the limits of estimated phases, see https://github.com/hridaya423/kelvin/blob/main/docs/speed/README.md#how-to-interpret-this-run
+
 Method: Kelvin's `perf` build against `kicad-cli` 10.0.8 on an Intel Core i9-13900K with Windows, median of 3 timed runs for each job after a warm-up, on 17 December 2026, on KiCad's own demo boards. These are command-line and in-process jobs, not interactive editing. No compiler was running at the start. Of 140 rows, 138 had comparable times. The median speedup across 106 whole processes was 9.3×. See https://github.com/hridaya423/kelvin/blob/main/docs/speed/scoreboard.md
 
 On the Jetson AGX Thor baseboard:

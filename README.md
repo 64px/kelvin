@@ -57,7 +57,7 @@ On KiCad's own demo boards, Kelvin finished faster in 138 of 138 comparable timi
   </picture>
 </p>
 
-On 17 December 2026 we compared Kelvin’s `perf` build with KiCad 10.0.8 on Windows (Intel Core i9-13900K). Each value is the median of 3 runs after a warm-up. No compiler was running at the start. “Load the board” and “Zone fill” use timers inside each program. The other four rows measure whole processes. [docs/speed/scoreboard.md](docs/speed/scoreboard.md) has the full results and the command that produced them.
+On 17 December 2026 we compared Kelvin’s `perf` build with KiCad 10.0.8 on Windows (Intel Core i9-13900K). Each value is the median of 3 runs after a warm-up. No compiler was running at the start. “Load the board” and “Zone fill” use timers inside each program. The other four rows measure whole processes, with KiCad running first in each pair. See the [full results](docs/speed/scoreboard.md) and [measurement limits](docs/speed/README.md#how-to-interpret-this-run).
 
 The canvas uses wgpu. Pan and zoom on a Mac mini M4 at 2880 × 1800 took 0.515 ms of CPU time per frame at the median and 144.1 ms at the 95th percentile. [Three traces](docs/audit/2026-12-16/sweeps/frame_cpu.json) cover the pan and zoom frames. GPU time was not measured.
 

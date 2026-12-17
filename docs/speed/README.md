@@ -6,6 +6,18 @@ The [scoreboard](scoreboard.md) and [raw timings](scoreboard.json) cover the Win
 
 The [website inputs](../../site/measured.json) record the commands for the [memory and tool counts](../../tools/ax/idle_memory.py) and [frame statistics](../../tools/ax/frame_cpu.py). Run `node site/scripts/measured.mjs --check` from the repository root to check the website against those inputs and the scoreboard.
 
+### How to interpret this run
+
+The CPU samples in the 30 seconds before the run averaged 4.45% and peaked at 9.41%. They describe the start of the benchmark. We did not record background load continuously.
+
+KiCad ran first in every timed whole-process pair. Both programs had a warm-up. We cannot separate any effect of run order, such as filesystem caching, from the measured difference. The machine had a partial KiCad 3D model installation. Rendering and 3D export timings apply to the models available on that machine.
+
+We calculated the median speedup from 106 whole-process comparisons. We kept 15 in-process measurements and 17 estimates separate. For example, the peak ERC ratio uses the difference between two KiCad timings. Subtracting nearly equal measurements can amplify small timing variations. Use the whole-process rows to estimate how long a command will take.
+
+The Jetson IPC-2581 export timed out in KiCad and the Video STEP export exited with an error in KiCad. Neither row contributes a speedup.
+
+Of the 138 timed comparisons, 121 rows reported at least one count in common, such as files or zones. All 217 shared counts agreed when excluding byte sizes. Of the 106 rows reporting byte sizes on both sides, 31 differed. Timing and counts alone cannot establish that the outputs are equivalent.
+
 ## Repeating the comparison
 
 - Command (one line, from the repository root): `TMP=C:/kelvin-build/tmp-bench TEMP=C:/kelvin-build/tmp-bench CARGO_TARGET_DIR=C:/kelvin-build/target-bench sh -c 'cargo build --profile perf -p kelvin-cli -p xtask && cargo xtask bench --runs 3 --timeout 600 --quiet-check'`. It writes `scoreboard.md` and `scoreboard.json` in this folder. The bench refuses to run when `target-bench/perf/kelvin.exe` or `perf/xtask.exe` is absent or older than the newest file of its sources (modification times, so an uncommitted edit counts).
