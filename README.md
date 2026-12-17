@@ -7,12 +7,12 @@
 
 <h3 align="center">PCB design, reimagined.</h3>
 
-<p align="center"><b>7.5x faster on the median command-line job in the November 2026 benchmark.</b></p>
+<p align="center"><b>9.3× faster on the median command-line job in the December 2026 benchmark.</b></p>
 
 <p align="center">
   <a href="https://github.com/hridaya423/kelvin/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/hridaya423/kelvin?include_prereleases&style=flat-square&label=release&labelColor=1a1815&color=b05420"></a>
   <a href="LICENSE"><img alt="License: GPL-3.0-or-later" src="https://img.shields.io/badge/license-GPL--3.0--or--later-6b665f?style=flat-square&labelColor=1a1815"></a>
-  <a href="docs/speed/scoreboard.md"><img alt="Median command-line job: 7.5x faster than KiCad 10" src="https://img.shields.io/badge/median_job-7.5x_faster-b05420?style=flat-square&labelColor=1a1815"></a>
+  <a href="docs/speed/scoreboard.md"><img alt="Median command-line job: 9.3x faster than KiCad 10" src="https://img.shields.io/badge/median_job-9.3x_faster-b05420?style=flat-square&labelColor=1a1815"></a>
   <a href="https://github.com/sponsors/hridaya423"><img alt="Sponsor" src="https://img.shields.io/badge/sponsor-GitHub_Sponsors-6b665f?style=flat-square&labelColor=1a1815"></a>
 </p>
 
@@ -28,7 +28,7 @@ Kelvin is a PCB design tool in Rust for people and AI agents. It opens a KiCad 1
 
 <p align="center"><sub>The film that plays on the first run. Any key skips it.</sub></p>
 
-- **Fast.** In the November benchmark, the median whole job took 13.3% of KiCad’s time and used 22% of its peak memory. The Jetson AGX Thor design rule check took 1.83 seconds in Kelvin and 48.8 seconds in KiCad. [See the numbers](#speed).
+- **Fast.** In the December benchmark, the median whole job took 10.7% of KiCad’s time and used 19% of its peak memory. The Jetson AGX Thor design rule check took 1.39 seconds in Kelvin and 29.0 seconds in KiCad. [See the numbers](#speed).
 - **One window.** Board, Schematic, Gerber, 3D, Footprint and Symbol are views of one window. KiCad gives each its own window.
 - **Agent-native.** `kelvin mcp` gives Claude Code, Codex, Cursor or any MCP client four tools by default. Each edit is a command, and undo reverts it. `kelvin mcp --attach` puts the agent on the board you have open, on local port 47913.
 - **All of KiCad.** The push-and-shove router, zone fill, DRC and ERC, the SPICE simulator, the 3D viewer, the symbol and footprint editors, the Gerber viewer, jobsets, and the Plugin and Content Manager.
@@ -48,18 +48,18 @@ Kelvin is a PCB design tool in Rust for people and AI agents. It opens a KiCad 1
 
 ## Speed
 
-On KiCad's own demo boards, Kelvin finished each of 138 measured jobs faster than KiCad 10.0.8. Across 106 whole jobs (start, load, work, write), Kelvin took a median of 0.133 of KiCad's time. The other 32 measurements covered individual phases. Two more jobs had no comparable timings, the Jetson IPC-2581 export and the Video STEP export.
+On KiCad's own demo boards, Kelvin finished faster in 138 of 138 comparable timings. Across 106 whole jobs (start, load, work, write), Kelvin took a median of 0.107 of KiCad's time. The other 32 comparisons covered individual phases. IPC-2581 export of the Jetson AGX Thor baseboard hit the 600 s timeout in KiCad. Kelvin finished in 2.98 s. STEP export of the video board exited with an error in KiCad. Kelvin finished in 1.35 s.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/speed-dark.svg">
-    <img alt="Bar chart of six jobs on the Jetson AGX Thor baseboard. Design rule check: 27 times faster than KiCad, 48.8 s to 1.83 s. Load the board: 19 times, 7.14 s to 0.38 s. Gerber export: 12 times, 14.3 s to 1.20 s. Design rule check with zone refill: 11 times, 90.8 s to 8.07 s. Electrical rule check: 7 times, 3.38 s to 0.52 s. Zone fill: 4 times, 15.7 s to 4.15 s." src=".github/assets/speed-light.svg" width="100%">
+    <img alt="Bar chart of six jobs on the Jetson AGX Thor baseboard. Design rule check took 29.0 s in KiCad and 1.39 s in Kelvin (21×). Load the board took 5.36 s in KiCad and 0.37 s in Kelvin (15×). Gerber export took 11.6 s in KiCad and 0.91 s in Kelvin (13×). Design rule check with zone refill took 53.2 s in KiCad and 4.80 s in Kelvin (11×). Electrical rule check took 5.83 s in KiCad and 0.32 s in Kelvin (18×). Zone fill took 11.3 s in KiCad and 3.03 s in Kelvin (4×)." src=".github/assets/speed-light.svg" width="100%">
   </picture>
 </p>
 
-On 30 November 2026 we compared Kelvin’s `perf` build with KiCad 10.0.8 on Windows (Intel Core i9-13900K). Each job ran once after a warm-up. Compilers were active at the start. “Load the board” and “Zone fill” use timers inside each program. The other four rows measure whole processes. [docs/speed/scoreboard.md](docs/speed/scoreboard.md) has the full results and the command that produced them.
+On 17 December 2026 we compared Kelvin’s `perf` build with KiCad 10.0.8 on Windows (Intel Core i9-13900K). Each value is the median of 3 runs after a warm-up. No compiler was running at the start. “Load the board” and “Zone fill” use timers inside each program. The other four rows measure whole processes. [docs/speed/scoreboard.md](docs/speed/scoreboard.md) has the full results and the command that produced them.
 
-The canvas is a wgpu renderer. A replay of pan and zoom on a Mac mini M4 at 2880 x 1800 cost 2.8 ms of CPU for the median frame. GPU time is not measured yet.
+The canvas uses wgpu. Pan and zoom on a Mac mini M4 at 2880 × 1800 took 0.515 ms of CPU time per frame at the median and 144.1 ms at the 95th percentile. [Three traces](docs/audit/2026-12-16/sweeps/frame_cpu.json) cover the pan and zoom frames. GPU time was not measured.
 
 ## Install
 
@@ -134,7 +134,7 @@ For any other MCP client, give the full path:
 
 `kelvin mcp` works on project files. `kelvin mcp --attach` works on the design that the running app has open.
 
-By default, `open` reads a design, `search` finds commands, `do` applies edits and runs checks, and `render` shows the result. To list commands individually, run `kelvin mcp --full-tools`. This exposes 679 tools.
+By default, `open` reads a design, `search` finds commands, `do` applies edits and runs checks, and `render` shows the result. To list commands individually, run `kelvin mcp --full-tools`. The [measured build](docs/audit/2026-12-16/round4/timing-r4-1217.json) exposed 686 tools.
 
 The `kelvin` CLI also accepts these `kicad-cli` subcommands: `fp`, `jobset`, `pcb`, `sch`, `sym` and `version`.
 

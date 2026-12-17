@@ -30,69 +30,69 @@
     "rows": [
       {
         "job": "Design rule check",
-        "kicad": 48.8,
-        "kelvin": 1.83,
-        "times": 27
+        "kicad": 29,
+        "kelvin": 1.39,
+        "times": 21
       },
       {
         "job": "Load the board",
-        "kicad": 7.14,
-        "kelvin": 0.38,
-        "times": 19
+        "kicad": 5.36,
+        "kelvin": 0.37,
+        "times": 15
       },
       {
         "job": "Gerber export",
-        "kicad": 14.3,
-        "kelvin": 1.2,
-        "times": 12
+        "kicad": 11.6,
+        "kelvin": 0.91,
+        "times": 13
       },
       {
         "job": "Design rule check with zone refill",
-        "kicad": 90.8,
-        "kelvin": 8.07,
+        "kicad": 53.2,
+        "kelvin": 4.8,
         "times": 11
       },
       {
         "job": "Electrical rule check",
-        "kicad": 3.38,
-        "kelvin": 0.52,
-        "times": 7
+        "kicad": 5.83,
+        "kelvin": 0.32,
+        "times": 18
       },
       {
         "job": "Zone fill",
-        "kicad": 15.7,
-        "kelvin": 4.15,
+        "kicad": 11.3,
+        "kelvin": 3.03,
         "times": 4
       }
     ],
-    "footnote": "Kelvin’s perf build against kicad-cli 10.0.8 on an Intel Core i9-13900K with Windows, one timed run per job after a warm-up, on 30 November 2026. Compilers were active at the start. Load the board and Zone fill use internal timers. The other four rows measure whole processes.",
+    "footnote": "Kelvin’s perf build against kicad-cli 10.0.8 on an Intel Core i9-13900K with Windows, median of 3 timed runs per job after a warm-up, on 17 December 2026. No compiler was running at the start. Load the board and Zone fill use internal timers. The other four rows measure whole processes.",
     "link": "See the full scoreboard",
     "race_caption": "Measured seconds on the Jetson AGX Thor baseboard.",
-    "chart_caption": "The best measured speedup for each kind of job."
+    "chart_caption": "Best speedup per job, including estimated phases."
   },
   "memory": {
-    "h2": "2.5× less memory.",
+    "h2": "59% less memory.",
     "sub": "The Jetson AGX Thor board open with nothing drawn, median of 3 runs. The table shows peak memory per job from the speed run.",
     "pair": {
       "job": "Board open: kelvin mcp and KiCad’s pcbnew",
-      "kicad_mb": 594,
-      "kelvin_mb": 240
+      "kicad_mb": 587,
+      "kelvin_mb": 242
     },
     "rows": [
       {
         "job": "Electrical rule check",
-        "kicad_mb": 680,
-        "kelvin_mb": 100
+        "kicad_mb": 2267,
+        "kelvin_mb": 93
       },
       {
         "job": "Netlist export",
-        "kicad_mb": 715,
-        "kelvin_mb": 110
+        "kicad_mb": 717,
+        "kelvin_mb": 97
       },
       {
         "job": "Design rule check",
-        "kicad_mb": 1001,
-        "kelvin_mb": 655
+        "kicad_mb": 2493,
+        "kelvin_mb": 399
       }
     ]
   },
@@ -109,27 +109,27 @@
     },
     "stats": [
       {
-        "value": "679",
+        "value": "686",
         "unit": "",
         "label": "tools with --full-tools"
       },
       {
-        "value": "12",
+        "value": "13",
         "unit": "×",
         "label": "faster Gerber export"
       }
     ],
-    "clients": "Claude Code, Codex, Cursor and other MCP clients see four tools by default.",
+    "clients": "On the measured build, Claude Code, Codex, Cursor and other MCP clients see four tools by default.",
     "lines": [
       {
         "side": "kicad",
         "cmd": "kicad-cli pcb export gerbers baseboard.kicad_pcb",
-        "s": 14.3
+        "s": 11.6
       },
       {
         "side": "kelvin",
         "cmd": "kelvin pcb export gerbers baseboard.kicad_pcb",
-        "s": 1.2
+        "s": 0.91
       }
     ],
     "cli": "Same subcommands and arguments as kicad-cli, so existing scripts keep working."
@@ -163,7 +163,7 @@
         "caption": "Edit a part’s schematic symbol."
       }
     ],
-    "stat": "Pan and zoom run on the GPU, taking 2.8 ms of CPU for the median frame."
+    "stat": "Pan and zoom on a Mac mini M4 took 0.515 ms median, 144.1 ms at the 95th percentile per frame on the CPU."
   },
   "everything": {
     "h2": "A full replacement for KiCad.",
@@ -214,20 +214,20 @@
   },
   "alts": {
     "hero.sub": [
-      "Kelvin ports KiCad 10.0.8 to Rust for people and AI agents. It beat KiCad on all 138 measured jobs, 7.5× faster on median.",
+      "Kelvin ports KiCad 10.0.8 to Rust for people and AI agents. It beat KiCad on all 138 measured jobs, 9.3× faster on median.",
       "A PCB design tool in Rust that opens and saves KiCad 10 projects. Includes an MCP server with four default tools."
     ],
     "speed.h2": [
       "138 jobs tested. Kelvin won every one.",
-      "7.5× faster on KiCad’s own demo boards."
+      "9.3× faster on KiCad’s own demo boards."
     ],
     "memory.h2": [
-      "78% less peak memory on median.",
-      "101 MB where KiCad peaks at 1019 MB."
+      "81% less peak memory on median.",
+      "88 MiB where KiCad peaks at 1011 MiB."
     ],
     "agents.h2": [
       "Hand the board to your agent.",
-      "679 tools with kelvin mcp --full-tools."
+      "686 tools with kelvin mcp --full-tools on the measured build."
     ],
     "views.h2": [
       "Six views in one GPU window.",
@@ -246,14 +246,14 @@
       "Search every command and part."
     ],
     "open.h2": [
-      "About 858,000 lines of Rust. GPL-3.0-or-later.",
+      "About 938,000 lines of Rust. GPL-3.0-or-later.",
       "Free software, under KiCad’s licence."
     ]
   },
   "every": {
     "failed": [
-      "IPC-2581 export of the Jetson AGX Thor baseboard hit the 300 s timeout in KiCad; Kelvin finished in 3.62 s.",
-      "STEP export of the video board exited with an error in KiCad; Kelvin finished in 1.05 s."
+      "IPC-2581 export of the Jetson AGX Thor baseboard hit the 600 s timeout in KiCad. Kelvin finished in 2.98 s.",
+      "STEP export of the video board exited with an error in KiCad. Kelvin finished in 1.35 s."
     ],
     "tip": {
       "runs": "runs",
@@ -315,7 +315,7 @@
     "items": [
       {
         "q": "Is Kelvin a fork of KiCad?",
-        "a": "No. Kelvin is about 858,000 lines of Rust porting KiCad 10.0.8 file by file, with a new GPU canvas and single-window UI. It is an independent project; the KiCad project does not endorse it."
+        "a": "No. Kelvin is about 938,000 lines of Rust porting KiCad 10.0.8 file by file, with a new GPU canvas and single-window UI. It is an independent project; the KiCad project does not endorse it."
       },
       {
         "q": "Can I move a project back to KiCad?",

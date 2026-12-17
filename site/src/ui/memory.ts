@@ -11,7 +11,7 @@ const ARROW =
 
 function figure<K extends 'p' | 'span'>(tag: K, cls: string, mb: number): HTMLElementTagNameMap[K] {
   const node = el(tag, `fig ${cls}`.trim(), String(mb));
-  node.append(el('span', 'fig-unit', 'MB'));
+  node.append(el('span', 'fig-unit', 'MiB'));
   return node;
 }
 
@@ -46,9 +46,9 @@ export function buildMemory(): HTMLElement {
     }
     li.append(
       el('span', 'mem-job', r.job),
-      el('span', 'mem-old', `${r.kicad_mb}\u00a0MB`),
+      el('span', 'mem-old', `${r.kicad_mb}\u00a0MiB`),
       svg(ARROW),
-      el('span', 'mem-new', `${r.kelvin_mb}\u00a0MB`),
+      el('span', 'mem-new', `${r.kelvin_mb}\u00a0MiB`),
       bars,
     );
     table.append(li);

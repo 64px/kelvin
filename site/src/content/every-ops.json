@@ -1,0 +1,22 @@
+[
+  ["ipc2581", ["pcb export ipc2581"]],
+  ["pos", ["pcb export pos"]],
+  ["drill", ["pcb export drill"]],
+  ["drc", ["drc", "pcb drc"]],
+  ["drc-refill", ["pcb drc --refill-zones"]],
+  ["erc", ["erc", "sch erc"]],
+  ["sch-open", ["sch-load", "sch upgrade (load only)"]],
+  ["pcb-open", ["board-load"]],
+  ["sch-save", ["sch upgrade --force"]],
+  ["pcb-save", ["pcb upgrade --force"]],
+  ["step", ["pcb export step"]],
+  ["odb", ["pcb export odb"]],
+  ["connectivity", ["connectivity"]],
+  ["gerbers", ["pcb export gerbers"]],
+  ["pcb-plots", ["pcb export pdf", "pcb export svg", "pcb export dxf"]],
+  ["sch-plots", ["sch export pdf", "sch export svg"]],
+  ["data", ["sch export bom", "sch export netlist"]],
+  ["render", ["pcb render"]],
+  ["fill", ["zone-fill"]],
+  ["start", ["start (version)"]]
+]

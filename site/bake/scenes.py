@@ -175,7 +175,7 @@ def speed():
     lay = every_layout()
     e = EVERY
     Vc = (lay['ops'][0]['x'] - e['zero']) / 4.4
-    one = e['zero'] + e['per']
+    one = e['zero'] + lay['plot']['per']
     s.track([(e['zero'], e['kicad_y']), (one, e['kicad_y'])], w=8, grp=100, r=0)
     s.track([(one, e['kicad_y'] + 11), (one, lay['ops'][-1]['y'] + 11)], w=2, dry=True, r=0)
     for o in lay['ops']:
@@ -281,28 +281,7 @@ def views():
     s.finish({'focus': [0.5, 0.6]})
 
 
-EVERY_OPS = [
-    ('ipc2581', ['pcb export ipc2581']),
-    ('pos', ['pcb export pos']),
-    ('drill', ['pcb export drill']),
-    ('drc', ['drc', 'pcb drc']),
-    ('drc-refill', ['pcb drc --refill-zones']),
-    ('erc', ['erc', 'sch erc']),
-    ('sch-open', ['sch-load', 'sch upgrade (load only)']),
-    ('pcb-open', ['board-load']),
-    ('sch-save', ['sch upgrade --force']),
-    ('pcb-save', ['pcb upgrade --force']),
-    ('step', ['pcb export step']),
-    ('odb', ['pcb export odb']),
-    ('connectivity', ['connectivity']),
-    ('gerbers', ['pcb export gerbers']),
-    ('pcb-plots', ['pcb export pdf', 'pcb export svg', 'pcb export dxf']),
-    ('sch-plots', ['sch export pdf', 'sch export svg']),
-    ('data', ['sch export bom', 'sch export netlist']),
-    ('render', ['pcb render']),
-    ('fill', ['zone-fill']),
-    ('start', ['start (version)']),
-]
+EVERY_OPS = json.load(open(os.path.join(HERE, '..', 'src', 'content', 'every-ops.json')))
 EVERY = {'zero': 1130, 'per': 4.0, 'kicad_y': 276, 'y0': 306, 'pitch': 27.5}
 
 
@@ -318,10 +297,11 @@ def every_layout():
         mid = gains[len(gains) // 2] if len(gains) % 2 else (gains[len(gains) // 2 - 1] + gains[len(gains) // 2]) / 2
         ops.append({'id': key, 'runs': sorted(mine, key=lambda i: -(1 / rows[i]['ratio']) if rows[i]['ratio'] else 1), 'median': round(mid, 2), 'min': round(gains[0], 2), 'max': round(gains[-1], 2)})
     ops.sort(key=lambda o: -o['max'])
+    per = min(e['per'], 286 / ops[0]['max'])
     for k, o in enumerate(ops):
         o['y'] = e['y0'] + k * e['pitch']
-        o['x'] = round(e['zero'] + o['max'] * e['per'], 1)
-    return {'plot': {**e, 'max': ops[0]['max']}, 'ops': ops}
+        o['x'] = round(e['zero'] + o['max'] * per, 1)
+    return {'plot': {**e, 'per': round(per, 4) if per < e['per'] else e['per'], 'max': ops[0]['max']}, 'ops': ops}
 
 
 def palette():

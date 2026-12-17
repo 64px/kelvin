@@ -51,7 +51,7 @@ export function render(c: any, version: string): string {
         tag('p', c.memory.sub),
         table(
           '',
-          ['Job', 'KiCad 10 (MB)', 'Kelvin (MB)'],
+          ['Job', 'KiCad 10 (MiB)', 'Kelvin (MiB)'],
           [c.memory.pair, ...c.memory.rows].map((r: any) => [r.job, r.kicad_mb, r.kelvin_mb]),
         ),
       ),

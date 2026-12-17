@@ -2,6 +2,12 @@
   display: block;
 }
 
+@media (max-width: 899px), (orientation: portrait) {
+  .sec {
+    scroll-margin-top: 32px;
+  }
+}
+
 .stage {
   position: relative;
   display: flex;

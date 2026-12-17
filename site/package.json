@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "bake": "python3 bake/scenes.py"
+    "bake": "python3 bake/scenes.py",
+    "measured": "node scripts/measured.mjs",
+    "test": "node --test scripts/measured.test.mjs"
   },
   "dependencies": {
     "@fontsource-variable/red-hat-mono": "^5.3.1",

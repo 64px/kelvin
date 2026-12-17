@@ -1,0 +1,274 @@
+{
+  "head": "94b3c46996627f2d0e1fccbaeac9e7ec19100a73",
+  "crates": "e01961c77a637b535d30550519f56d32924c2d31",
+  "command": "xtask.exe bench --runs 3 --timeout 600 --quiet-check",
+  "binaries": [
+    "a43a89c8abab5b1154fe2bb79776804ae0ae520f967a921d2af32722ac01da00",
+    "6a7816053eb55f262ff9dcd872ca4bbe3fbd862107260b48444534b14299ab84"
+  ],
+  "cpu_percent": [
+    2.2705314009661803,
+    4.287826515524884,
+    4.85908649173955,
+    8.431952662721898,
+    5.680705190989221,
+    3.738317757009346,
+    3.1143552311435507,
+    3.604481246955671,
+    4.196816208393628,
+    5.500000000000005,
+    2.283539486203612,
+    1.9743336623889385,
+    3.694701020904234,
+    4.509803921568622,
+    4.057971014492756,
+    3.696498054474706,
+    3.4889434889434856,
+    4.510556621881001,
+    5.343889163780302,
+    4.06464250734574,
+    2.92397660818714,
+    4.124211547792333,
+    2.898550724637683,
+    6.419753086419755,
+    5.471421592574499,
+    4.097116843702575,
+    2.5011798017932962,
+    6.4579256360078325,
+    9.414758269720103,
+    5.838041431261775
+  ],
+  "working_sets": {
+    "kelvin": 254107648,
+    "pcbnew": 615739392
+  },
+  "attempts": [
+    {
+      "kelvin": {
+        "ok": true,
+        "load_seconds": 0.359,
+        "sample_seconds": 60.0,
+        "loaded": {
+          "server": {
+            "name": "kelvin",
+            "version": "0.2.0"
+          },
+          "parts": 1125,
+          "nets": 1387,
+          "tracks": 22151,
+          "vias": 3235,
+          "zones": 125
+        },
+        "working_set_bytes": 245080064,
+        "peak_working_set_bytes": 468598784,
+        "private_bytes": 235175936
+      },
+      "pcbnew": {
+        "ok": true,
+        "load_seconds": 5.593,
+        "sample_seconds": 60.0,
+        "loaded": {
+          "version": "10.0.8",
+          "python": "3.11.5 (main, Oct 29 2026, 05:20:44) [MSC v.1951 64 bit (AMD64)]",
+          "footprints": 1125,
+          "tracks_and_vias": 25386,
+          "nets": 1388
+        },
+        "working_set_bytes": 615739392,
+        "peak_working_set_bytes": 618864640,
+        "private_bytes": 592719872
+      },
+      "used": true
+    },
+    {
+      "kelvin": {
+        "ok": true,
+        "load_seconds": 0.358,
+        "sample_seconds": 60.0,
+        "loaded": {
+          "server": {
+            "name": "kelvin",
+            "version": "0.2.0"
+          },
+          "parts": 1125,
+          "nets": 1387,
+          "tracks": 22151,
+          "vias": 3235,
+          "zones": 125
+        },
+        "working_set_bytes": 258646016,
+        "peak_working_set_bytes": 474419200,
+        "private_bytes": 250720256
+      },
+      "pcbnew": {
+        "ok": true,
+        "load_seconds": 5.388,
+        "sample_seconds": 60.001,
+        "loaded": {
+          "version": "10.0.8",
+          "python": "3.11.5 (main, Oct 29 2026, 05:20:44) [MSC v.1951 64 bit (AMD64)]",
+          "footprints": 1125,
+          "tracks_and_vias": 25386,
+          "nets": 1388
+        },
+        "working_set_bytes": 612741120,
+        "peak_working_set_bytes": 615870464,
+        "private_bytes": 589385728
+      },
+      "used": true
+    },
+    {
+      "kelvin": {
+        "ok": true,
+        "load_seconds": 0.348,
+        "sample_seconds": 60.001,
+        "loaded": {
+          "server": {
+            "name": "kelvin",
+            "version": "0.2.0"
+          },
+          "parts": 1125,
+          "nets": 1387,
+          "tracks": 22151,
+          "vias": 3235,
+          "zones": 125
+        },
+        "working_set_bytes": 254107648,
+        "peak_working_set_bytes": 465141760,
+        "private_bytes": 248254464
+      },
+      "pcbnew": {
+        "ok": true,
+        "load_seconds": 5.387,
+        "sample_seconds": 60.0,
+        "loaded": {
+          "version": "10.0.8",
+          "python": "3.11.5 (main, Oct 29 2026, 05:20:44) [MSC v.1951 64 bit (AMD64)]",
+          "footprints": 1125,
+          "tracks_and_vias": 25386,
+          "nets": 1388
+        },
+        "working_set_bytes": 615817216,
+        "peak_working_set_bytes": 618946560,
+        "private_bytes": 592805888
+      },
+      "used": true
+    }
+  ],
+  "tools": {
+    "default": {
+      "listed": 4,
+      "unique": 4,
+      "duplicates": [],
+      "reply_bytes": 3790,
+      "pages": [
+        {
+          "tools": 4,
+          "reply_bytes": 3790
+        }
+      ]
+    },
+    "full": {
+      "listed": 686,
+      "unique": 686,
+      "duplicates": [],
+      "reply_bytes": 784433,
+      "pages": [
+        {
+          "tools": 32,
+          "reply_bytes": 51333
+        },
+        {
+          "tools": 32,
+          "reply_bytes": 31548
+        },
+        {
+          "tools": 32,
+          "reply_bytes": 24202
+        },
+        {
+          "tools": 32,
+          "reply_bytes": 37972
+        },
+        {
+          "tools": 32,
+          "reply_bytes": 24831
+        },
+        {
+          "tools": 32,
+          "reply_bytes": 20236
+        },
+        {
+          "tools": 32,
+          "reply_bytes": 35535
+        },
+        {
+          "tools": 32,
+          "reply_bytes": 41615
+        },
+        {
+          "tools": 32,
+          "reply_bytes": 33045
+        },
+        {
+          "tools": 32,
+          "reply_bytes": 33108
+        },
+        {
+          "tools": 32,
+          "reply_bytes": 31554
+        },
+        {
+          "tools": 32,
+          "reply_bytes": 39086
+        },
+        {
+          "tools": 32,
+          "reply_bytes": 57647
+        },
+        {
+          "tools": 32,
+          "reply_bytes": 45884
+        },
+        {
+          "tools": 32,
+          "reply_bytes": 32498
+        },
+        {
+          "tools": 32,
+          "reply_bytes": 53985
+        },
+        {
+          "tools": 32,
+          "reply_bytes": 44373
+        },
+        {
+          "tools": 32,
+          "reply_bytes": 34538
+        },
+        {
+          "tools": 32,
+          "reply_bytes": 38657
+        },
+        {
+          "tools": 32,
+          "reply_bytes": 37625
+        },
+        {
+          "tools": 32,
+          "reply_bytes": 24843
+        },
+        {
+          "tools": 14,
+          "reply_bytes": 10318
+        }
+      ]
+    }
+  },
+  "scoreboard_sha256": "d34ec61837592a4473fcbc88a765405301a5674358a79ab072cc8e9202fcf2b2",
+  "process": {
+    "pairs": 106,
+    "faster": 106,
+    "median_speedup": 9.327255869425745
+  }
+}

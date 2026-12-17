@@ -68,6 +68,11 @@ export function mountEvery(stage: HTMLElement, place: Place): void {
         el('p', '', `${done.length} ${c.tip.runs}. ${c.tip.range.replace('{min}', gain(o.min)).replace('{max}', gain(o.max))}`),
       );
     }
+    const fastest = done[0];
+    if (fastest?.kind === 'derived') {
+      const board = boards[fastest.board] ?? fastest.board;
+      out.push(el('p', 'tip-note', `The best ratio uses an estimated KiCad phase time on ${board}. See the scoreboard for the calculation.`));
+    }
     for (const r of runs) if (r.ratio === null) out.push(el('p', 'tip-note', c.failed[unfinished.indexOf(r)]));
     return out;
   };
