@@ -1,13 +1,13 @@
 import { el } from './dom';
 
-const FALLBACK = '/shots/board.webp';
+export const shotUrl = (name: string) => `/shots/${name}.webp?v=${import.meta.env.VITE_KELVIN_VERSION}`;
 
 export function preload(host: Element, names: string[]): void {
   const io = new IntersectionObserver(
     ([e]) => {
       if (!e.isIntersecting) return;
       io.disconnect();
-      for (const n of names) new Image().src = `/shots/${n}.webp`;
+      for (const n of names) new Image().src = shotUrl(n);
     },
     { rootMargin: '100% 0px' },
   );
@@ -17,8 +17,8 @@ export function preload(host: Element, names: string[]): void {
 export function crossfade(win: HTMLElement): (name: string, alt: string) => void {
   const imgs = [el('img'), el('img')];
   for (const img of imgs) {
-    img.width = 1600;
-    img.height = 1000;
+    img.width = 2560;
+    img.height = 1600;
     img.decoding = 'async';
     win.append(img);
   }
@@ -48,9 +48,9 @@ export function crossfade(win: HTMLElement): (name: string, alt: string) => void
     back.onload = reveal;
     back.onerror = () => {
       back.onerror = null;
-      back.src = FALLBACK;
+      back.src = shotUrl('board');
     };
-    back.src = `/shots/${name}.webp`;
+    back.src = shotUrl(name);
     if (back.complete && back.naturalWidth > 0) reveal();
   };
 }

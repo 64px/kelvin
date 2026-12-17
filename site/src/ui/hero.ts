@@ -1,6 +1,7 @@
 import copy from '../content/copy.json';
 import { heroCta } from './cta';
 import { el } from './dom';
+import { shotUrl } from './shot';
 import { section, T } from './stage';
 
 export function buildHero(): HTMLElement {
@@ -15,10 +16,10 @@ export function buildHero(): HTMLElement {
 
   const win = place(el('div', 'window tile reveal'), { x: 240, y: 416, w: 1120, fs: T.body });
   const img = el('img');
-  img.src = '/shots/board.webp';
-  img.alt = 'The Kelvin board editor with an 8-layer board open';
-  img.width = 1600;
-  img.height = 1000;
+  img.src = shotUrl('board');
+  img.alt = 'The PIC programmer board in Kelvin with red and blue traces and the Layers panel open';
+  img.width = 2560;
+  img.height = 1600;
   img.decoding = 'async';
   win.append(img);
 

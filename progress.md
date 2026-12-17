@@ -1,5 +1,9 @@
 # Progress
 
+## 2026-12-17 · Website gallery
+
+Replaced all six gallery screenshots and the routing preview with 2560 × 1600 captures from the released Kelvin 0.2.0 app. Board, Schematic, Gerber and 3D show the same PIC programmer. Footprint shows pad 1 on an SOIC-8 and Symbol shows a Virtex-7 unit. Reviewed each capture, checked the production build, ran the four site tests and verified the benchmark data. The hero, static page, preload and gallery share the same versioned Board URL.
+
 ## 2026-12-17 · Production domain
 
 Spaceship delegates [trykelvin.app](https://trykelvin.app/) to Cloudflare. Both Cloudflare nameservers returned the Vercel project target. Vercel issued the certificate for the apex and www. The homepage returned 200 and www returned 308 to the apex. Check the canonical URL and crawl files after deployment.

@@ -20,7 +20,7 @@ intro, top (hero), speed, every (all 140 jobs), memory, views, palette, agents, 
 - `src/slab/shader.ts`, `engine.ts`: one WebGL2 fragment shader. Ceramic comes from the baked relief; copper is lit live from its normal map against a procedural studio environment that shifts with scroll position and the pointer; molten copper adds emission, ripples and glow. Uniform arrays per group: `uDone` (cooling start), `uHold` (held heat), `uPulse` (a heat pulse that travels along arrival time).
 - `src/slab/index.ts`: GSAP timelines and ScrollTrigger per slab. A slab further than about three viewports away gives up its WebGL context (`park`) and restores it when it comes near, so at most a few contexts are live.
 - DOM to slab events: `kelvin:fire {slab:'palette', group}` sends a pulse down one palette track; `kelvin:hold {slab:'everything', group, on}` heats the lead of the selected feature. The slab code toggles `.step.is-on` in `loop` and writes `.cli-time` in `cli`.
-- `public/shots/`: real captures of the app from `kelvin-app --snap` on the Windows PC.
+- The six gallery images and routing preview in `public/shots/` come from Kelvin 0.2.0 on macOS. Capture the PIC programmer demo with `kelvin-app --snap` at 1280 × 800 and scale 2. The Board image also appears in the hero.
 
 ## Seen in headless Chrome (1440x900 and 390x844) on 2026-12-07
 
