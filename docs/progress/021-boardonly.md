@@ -75,3 +75,7 @@ First tries that did not fail the harness, and why: a break in `ax/find_sch.rs` 
 - `board.add_microwave_inductor` with start equal to end and `length` above 0 never leaves the loop in `build_corners_list_s_shape` (`pcb_microwave.rs`, KiCad `MICROWAVE_TOOL::createInductorBetween` has the same `do ... while (full_len < length)`), so it panics on `segment_count` overflow in a debug build and spins in a release build. Not a board-only bug. Exact port kept; a deviation (refuse when the pads cannot hold the length) needs your decision. The harness avoids it by giving each point argument its own place.
 
 - 2026-12-18 20:15: the first build on seat-eng stopped at the build guard: drive C has 9.2 GB free (floor 10 GB, lane rule 27). Work that needs no build goes on; the build is retried every 10 minutes.
+
+## 021-microwave-guard (follow-up, 2026-12-18 23:40)
+
+Orchestrator approved the microwave inductor deviation. Branch `021-microwave-guard` from main. `board.add_microwave_inductor` refuses start equal to end with a positive length; `build_corners_list_s_shape` refuses "Requested length too large" when a pass has no segment length and no radius. Deviation entry added. Test `an_inductor_whose_pads_cannot_hold_any_coil_is_refused_where_kicad_loops_until_its_counter_overflows`; with both guards off it fails ("attempt to add with overflow", 36.7 s under `timeout 300`). The board-only harness uses start == end again and passes (60.8 s).
