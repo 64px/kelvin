@@ -20,7 +20,7 @@ Done (head of branch `021-autopan`):
 - Tests on the PC (seat-app1): `cargo test -p kelvin-app auto_pan`: 3 (canvas) + 1 (route head, `shell/tools/auto_pan_tests.rs`) pass.
 - Broken-then-restored (one changed line each): removing the `follow_pan` call fails the route test at the head assertion (auto_pan_tests.rs:44); making `Route::gesturing` return true fails it at the armed-tool assertion (:28); `powi(2)` to `powi(1)` fails the curve test (canvas/auto_pan_tests.rs:10). All restored.
 
-Remaining: slop gates, `cargo check --workspace --all-targets`, `cargo xtask settings` (default change), real-app scene snapshots.
+Remaining: real-app scene snapshots. Not run, by the owner's speed rule of 2026-12-18 (the orchestrator runs them on main): `cargo check --workspace --all-targets`, `cargo xtask comments|file-size|dead-pub|dup-fn|swallow|test-bar`. Also for the orchestrator: `cargo xtask settings` and `settings-migrate`, because `input.auto_pan` now defaults to true (a corpus `kicad_common.json` without the key would show an added key).
 
 Logs: `~/kelvin-build/021/autopan/*.log`.
 
