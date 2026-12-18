@@ -199,6 +199,9 @@ fn bus_unfold(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let id = args.id("bus");
     let doc = commit.find(id)?;
     let design = commit.design();
+    let DocId::Screen(_) = doc else {
+        return Err(CommandError::argument("bus", format!("{id} is not a bus")));
+    };
     let bus = design.screen(doc).items.iter().find_map(|item| match item {
         SchItem::Line(line) if line.uuid == id && line.layer == LineLayer::Bus => Some(line),
         _ => None,

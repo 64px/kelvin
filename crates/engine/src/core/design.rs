@@ -205,6 +205,10 @@ impl Design {
     }
 
 
+    pub fn loaded_schematic(&self) -> Result<&Schematic, CommandError> {
+        self.schematic.as_ref().ok_or_else(|| CommandError::Refused("the project has no schematic".to_owned()))
+    }
+
     pub fn schematic(&self) -> &Schematic {
         self.schematic.as_ref().expect("a screen document belongs to a loaded schematic")
     }

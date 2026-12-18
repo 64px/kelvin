@@ -57,6 +57,7 @@ mod pcb_pad_properties;
 mod pcb_property;
 pub use pcb_property::layer_by_name;
 mod pcb_filter_selection;
+mod schematic_only;
 mod pcb_select;
 mod pcb_select_point;
 mod pcb_select_unconnected;
@@ -71,6 +72,8 @@ mod pcb_marker;
 mod sch_symbol_editor;
 #[cfg(test)]
 mod board_project_tests;
+#[cfg(test)]
+mod board_only_tests;
 #[cfg(test)]
 mod save_tests;
 #[cfg(test)]

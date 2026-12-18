@@ -163,7 +163,7 @@ pub fn stage(s: &State) -> El {
     let viewer = &s.viewer3d;
     let has_board = s.engine.as_ref().is_some_and(|engine| engine.design().board.is_some());
     let content = match (&viewer.built, &viewer.failed) {
-        _ if !has_board => notice(s, "viewer3d-notice", "This project has no board".into(), "Open its schematic with the switch at the top left.".into(), false),
+        _ if !has_board => notice(s, "viewer3d-notice", "This project has no board".into(), "Switch to Schematic at the top.".into(), false),
         (Some(_), _) => canvas().w_full(),
         (None, Some(message)) => failed(s, message),
         (None, None) => col()

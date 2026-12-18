@@ -1,3 +1,5 @@
+#[cfg(test)]
+mod board_only_tests;
 mod delivery;
 mod help;
 mod jobs;

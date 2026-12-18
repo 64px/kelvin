@@ -746,9 +746,9 @@ pub fn view(s: &State, frame: &Frame, scale: f32) -> El {
         (Opening::Ready, View::Footprint) => footprint_editor::stage(s),
         (Opening::Ready, View::Symbol) => symbol_editor::stage(s),
         (Opening::Ready, View::Schematic) if s.sheets.is_some() => slot(s, SHEET).secondary_on_down(menu_on_press(s)),
-        (Opening::Ready, View::Schematic) => notice(s, "notice", "This project has no schematic".into(), "Open its board with the switch at the top left.".into(), false),
+        (Opening::Ready, View::Schematic) => notice(s, "notice", "This project has no schematic".into(), "Switch to Board at the top.".into(), false),
         (Opening::Ready, View::Board) if s.board_drawn() => slot(s, BOARD).secondary_on_down(menu_on_press(s)),
-        (Opening::Ready, View::Board) => notice(s, "notice", "This project has no board".into(), "Open its schematic with the switch at the top left.".into(), false),
+        (Opening::Ready, View::Board) => notice(s, "notice", "This project has no board".into(), "Switch to Schematic at the top.".into(), false),
         (Opening::Loading { path, picture, clock, .. }, view) => {
             let elapsed = clock.elapsed(s.ui.now);
             let [x, y, width, height] = frame.board_slot(s);

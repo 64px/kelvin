@@ -63,7 +63,7 @@ fn bom_generator(_: &Engine, args: &Args) -> Result<Value, CommandError> {
 
 fn bom_netlist(engine: &Engine, _: &Args) -> Result<Value, CommandError> {
     let design = engine.design();
-    let schematic = design.schematic.as_ref().ok_or_else(|| CommandError::Refused("the project has no schematic".to_owned()))?;
+    let schematic = design.loaded_schematic()?;
     let mut references = Vec::new();
     for path in &schematic.hierarchy {
         sheet_symbols(&mut references, schematic, path, SymbolFilter::NonPower, false);
