@@ -6,6 +6,7 @@ use crate::geom::V2;
 use crate::kiid::Kiid;
 use crate::router::pns_item::{ItemId, ItemRef, NetHandle, ANY_T, ARC_T, SEGMENT_T};
 use crate::router::pns_line::Line;
+use crate::router::pns_link_holder::LinkHolder;
 use crate::router::pns_node::World;
 use crate::router::pns_optimizer::{Optimizer, FANOUT_CLEANUP, MERGE_COLINEAR, MERGE_OBTUSE, MERGE_SEGMENTS, SMART_PADS};
 use crate::router::pns_router::commit_routing;
