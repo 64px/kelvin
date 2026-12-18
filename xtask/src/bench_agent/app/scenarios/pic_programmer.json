@@ -1,9 +1,10 @@
 [
   {"name": "summary", "tool": "open", "args": {}},
-  {"name": "probe-shape", "tool": "do", "args": {"code": "const parts = kelvin.find({kind: 'part'}); const tracks = kelvin.find({kind: 'track'}); return {part: parts[0], tracks: tracks.length, track: tracks[0], nets: kelvin.find({kind: 'net'}).slice(0, 3)};", "verify": "none"}},
+  {"name": "focus-u1", "tool": "open", "args": {"focus": "U1"}},
   {"name": "move-1", "tool": "do", "args": {"code": "kelvin.apply('item.move', {ids: ['C1'], dx: mm(1)}); return 'moved';"}},
   {"name": "move-2", "tool": "do", "args": {"code": "kelvin.apply('item.move', {ids: ['C1'], dx: mm(-1)}); return 'moved';"}},
   {"name": "place-4", "tool": "do", "args": {"code": "for (const ref of ['C2', 'C4', 'C5', 'C6']) kelvin.apply('item.move', {ids: [ref], dx: mm(1.5), dy: mm(0.5)}); return 'placed';"}},
+  {"name": "route", "tool": "do", "args": {"code": "const byNet = {}; for (const t of kelvin.find({kind: 'track', limit: 400})) { const n = t.net ?? t.label; if (n) (byNet[n] ??= []).push(t.id); } const net = Object.keys(byNet).filter(n => byNet[n].length >= 2 && byNet[n].length <= 12).sort()[0]; if (!net) return 'no net to route'; kelvin.apply('item.delete', {ids: byNet[net]}); kelvin.apply('board.autoroute', {nets: [net], max_seconds: 10}); return {net, removed: byNet[net].length};"}},
   {"name": "verify", "tool": "open", "args": {"check": true}},
   {"name": "render", "tool": "render", "args": {}},
   {"name": "save", "tool": "do", "args": {"save": true}}
