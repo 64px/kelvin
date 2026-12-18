@@ -1,4 +1,3 @@
-import { introWord } from '../slab';
 import { el } from './dom';
 
 let ended = false;
@@ -18,7 +17,8 @@ export function buildIntro(): HTMLElement {
   return root;
 }
 
-function land(): void {
+async function land(): Promise<void> {
+  const { introWord } = await import('../slab');
   const mark = document.querySelector<SVGSVGElement>('#nav-mark svg');
   const from = introWord();
   if (!mark || !from) return;
@@ -56,7 +56,7 @@ export function endIntro(instant = false): void {
   ended = true;
   const root = document.documentElement;
   if (instant) root.classList.add('is-instant');
-  else land();
+  else void land();
   document.getElementById('intro')?.classList.add('is-done');
   document.querySelector('.skip-intro')?.remove();
   root.classList.add('is-live');

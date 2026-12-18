@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { defineConfig, loadEnv, type Plugin } from 'vite';
+import { defineConfig, loadEnv, type Plugin, type Rollup } from 'vite';
 import { staticContent } from './static-content';
 
 const TODAY = new Date().toISOString().slice(0, 10);
@@ -20,12 +20,18 @@ function copyMeta(): Plugin {
           .replaceAll('{{description}}', escapeAttr(meta.description))
           .replaceAll('{{og_description}}', escapeAttr(meta.og_description))
           .replaceAll('{{date}}', TODAY),
-        tags: display
-          ? [{ tag: 'link', attrs: { rel: 'preload', as: 'font', type: 'font/woff2', href: `/${display}`, crossorigin: '' }, injectTo: 'head' }]
-          : [],
+        tags: [
+          ...(display ? [{ tag: 'link', attrs: { rel: 'preload', as: 'font', type: 'font/woff2', href: `/${display}`, crossorigin: '' }, injectTo: 'head' as const }] : []),
+          ...introChunks(ctx.bundle).map((href) => ({ tag: 'link', attrs: { rel: 'modulepreload', href: `/${href}` }, injectTo: 'head' as const })),
+        ],
       };
     },
   };
+}
+
+function introChunks(bundle: Rollup.OutputBundle | undefined): string[] {
+  const slab = Object.values(bundle ?? {}).find((c) => c.type === 'chunk' && c.facadeModuleId?.endsWith('/src/slab/index.ts'));
+  return slab?.type === 'chunk' ? [slab.fileName, ...slab.imports] : [];
 }
 
 function lastChanged(paths: string[]): string {

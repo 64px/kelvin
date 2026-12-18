@@ -16,13 +16,12 @@ import { buildHero } from './ui/hero';
 import { buildSpeed } from './ui/speed';
 import { buildMemory } from './ui/memory';
 import { buildAgents } from './ui/agents';
-import { buildViews, pinViews } from './ui/views';
+import { buildViews } from './ui/views';
 import { buildEverything } from './ui/everything';
 import { buildPalette } from './ui/palette';
 import { buildOpen } from './ui/open';
 import { buildFaq } from './ui/faq';
 import { buildDownload } from './ui/download';
-import { mountSlabs } from './slab';
 
 document.title = copy.meta.title;
 
@@ -64,10 +63,11 @@ legalText.textContent = copy.legal;
 legal.append(guideNav, legalText);
 app.replaceChildren(buildIntro(), buildNav(), main, legal, vignette);
 watchSections();
-pinViews(main.querySelector<HTMLElement>('#views')!);
+const views = main.querySelector<HTMLElement>('#views')!;
 
 initIntro();
-void mountSlabs();
+void import('./ui/pin').then(({ pinViews }) => pinViews(views));
+void import('./slab').then(({ mountSlabs }) => mountSlabs());
 
 if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
   const arrive = new IntersectionObserver(
