@@ -75,6 +75,8 @@ mod carry_tests;
 mod rotate_card_tests;
 #[cfg(test)]
 mod lifecycle_tests;
+#[cfg(test)]
+mod auto_pan_tests;
 mod lifecycle;
 #[cfg(test)]
 mod symbol_text_tests;
@@ -280,6 +282,7 @@ pub fn primary(s: &mut State, d: &Drag, tx: &mut Tx) {
     if autoroute_keep::drag(s, d) {
         return;
     }
+    let panning = matches!(d.phase, Phase::Move);
     s.palette.alt_down = None;
     s.finish_edit();
     if matches!(d.phase, Phase::Down) {
@@ -294,6 +297,9 @@ pub fn primary(s: &mut State, d: &Drag, tx: &mut Tx) {
         }
     }
     dispatch(s, ToolEvent::Primary(*d), tx);
+    if panning {
+        super::stage::auto_pan(s, grid_view::frame(s).0, [d.x, d.y]);
+    }
     if s.edit_tail_pending() {
         tx.live_only();
     }
@@ -460,6 +466,26 @@ fn esc_clears_net_highlight(s: &State) -> bool {
 
 pub fn any_active(s: &State) -> bool {
     s.tools.active.is_some()
+}
+
+pub fn gesture_active(s: &State) -> bool {
+    match &s.tools.active {
+        None => s.tools.select.gesturing(),
+        Some(Active::Route(r)) => r.gesturing(),
+        Some(Active::Move(_) | Active::PointEdit(_) | Active::Block(_)) => true,
+        Some(Active::Meander(m)) => m.picked(),
+        Some(Active::Draw(d)) => d.started(),
+        Some(Active::SymbolDraw(d)) => d.drawing(),
+        Some(Active::SheetDraw(d)) => d.drawing(),
+        Some(Active::MicrowaveLine(l)) => l.started(),
+        Some(Active::Measure(m)) => m.started(),
+        Some(_) => false,
+    }
+}
+
+pub fn follow_pan(s: &mut State, point: [f32; 2], tx: &mut Tx) {
+    moved(s, point, tx);
+    select::follow_pan(s, point);
 }
 
 pub fn revision(s: &State) -> Option<u64> {

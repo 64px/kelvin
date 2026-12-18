@@ -529,6 +529,8 @@ pub struct Ui {
     Window pub pointer: Option<[f32; 2]>,
     Window pub pointer_held: Option<[f32; 2]>,
     Window pub pointer_window: Option<[f32; 2]>,
+    Window pub pan_pointer: Option<[f32; 2]>,
+    Window pub focused: bool,
     Window pub bounding_boxes: bool,
     Window pub advanced: kelvin_engine::project::advanced_config::AdvancedConfig,
     Window pub grids: [Vec<i64>; 5],
@@ -854,6 +856,8 @@ impl State {
                 pointer: None,
                 pointer_held: None,
                 pointer_window: None,
+                pan_pointer: None,
+                focused: true,
                 advanced: Default::default(),
                 bounding_boxes: false,
                 grids: [grids("pcbnew"), grids("eeschema"), grids("gerbview"), grids("fpedit"), grids("symbol_editor")],
@@ -3074,7 +3078,7 @@ fn poll_shell(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     let called = s.agent_events() | agentbar::poll(s) | s.plugins_poll() | s.take_plugin_run() | s.take_api() | s.take_console_output();
     let toasts_expired = feedback::poll(s, now, tx) | crate::receipt::poll(s, now, tx);
     s.update_readouts();
-    stage::stop_idle_auto_pan(s);
+    let panned = stage::step_auto_pan(s, now, tx);
     let flashed = s.tick_cross_flash(now) | status_flash::tick(s, now, tx);
     let detailed = s.sync_vertex_pane() | s.repaint_board_detail() | s.repaint_gerber_detail() | s.repaint_sheet_detail();
     let tooled = tools::poll(s, now, tx);
@@ -3103,7 +3107,7 @@ fn poll_shell(s: &mut State, now: f64, tx: &mut Tx) -> bool {
         tx.animated();
     }
     frame::sync_window(s, tx, now);
-    finished || opened || connected || copied || checked || versioned || asked || built || called || ticked || detailed || tooled || flashed || gerbers || toasts_expired || inspected || sliding
+    finished || opened || connected || copied || checked || versioned || asked || built || called || ticked || detailed || tooled || flashed || gerbers || toasts_expired || inspected || sliding || panned
 }
 
 fn chrome_stop(region: El, rank: i32) -> El {
@@ -3141,7 +3145,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let frame = frame::Frame::of(s, [width, height]);
     let e = space::EDGE;
     let simulator_over = s.simulator.as_ref().is_some_and(|simulator| simulator.expanded);
-    let mut root = el().key("shell").w_full().h_full().fill(s.theme.c.ground).accepts_files(os_open::accepts_drop).on_drop_files(|s: &mut State, files, _| s.dropped_files(files)).children((!s.manager.shown).then(|| stage::view(s, &frame, cx.env().scale)));
+    let mut root = el().key("shell").w_full().h_full().fill(s.theme.c.ground).accepts_files(os_open::accepts_drop).on_drop_files(|s: &mut State, files, _| s.dropped_files(files)).on_window_focus(stage::window_focus).children((!s.manager.shown).then(|| stage::view(s, &frame, cx.env().scale)));
     let welcome = crate::project_manager::welcome_shown(s);
     let manager = (s.manager.shown && !welcome).then(|| crate::project_manager::view(s, [window_w, window_h]));
     if welcome {
