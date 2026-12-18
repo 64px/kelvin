@@ -26,6 +26,23 @@ macOS, this MacBook, no cargo (the std-only modules `target.rs`, `swap.rs`, `unp
 - Real install in a scratch folder (`~/kelvin-build/021/updater/mac-e2e.log`, never `/Applications`): a fake older `Kelvin.app` (OLD-VERSION 0.1.9) replaced by the unpacked real 0.2.0 app through `swap::run`: team check ok, version 0.2.0, swap ok, `kelvin version` of the new bundle ran as the smoke test, the old version kept in `.Kelvin.app.previous`, stage folder gone, then `commit` removed the previous version and the marker. No window was opened.
 - Mutation checks (one changed line, test fails, line restored), 13 of 13 caught: no put-back after a failed second rename, leftover `previous` kept, `roll_back` not restoring, early exit counted as success, smoke test always ok, no undo after a failed smoke test, start limit ignored, job arguments crossed, any folder counted as an install, translocation allowed, no team requirement, bundle identity unchecked, process wait returning at once.
 
+## PC evidence (seat-app1, 2026-12-18 20:08 to 20:16)
+
+- `cargo te update::`: 30 tests pass, 0 fail (trust vectors including the owner's key made with openssl, tampered sums, wrong key, hash vectors; fetch: ranged, resume, retry, stop, offline refusal, local copy; swap and rollback; target; unpack of a real tar.xz; the prepared-release tests of `update/tests.rs`).
+- `cargo test -p kelvin-ax --lib cli::`: 68 pass, 1 ignored (the command list now holds `update`).
+- `cargo build --bin kelvin --bin kelvin-app` (debug, version 0.2.0): builds; copies in `C:/kelvin-build/updater-e2e/a-bin` (kelvin.exe 137 MB, kelvin-app.exe 207 MB).
+- `kelvin-app --scene update-notice` and `--scene update-available` (`--snap`, `--scale 1 --size 1440x900`, light) ran headless with exit 0; PNGs in `~/kelvin-build/021/updater/`. Judged by eye: the ready card ("Kelvin 0.3.0 is ready", "Later" and "Restart now", status bar "Restart to update to Kelvin 0.3.0") and the fallback card ("Kelvin cannot update this copy by itself", "Remind me later", "Open release page") sit at the bottom right above the status bar, and no tool or panel is covered.
+- The app test build failed once: `contrast_tests.rs` held `SCENE_NAMES: [&str; 22]` for 23 names. Fixed in `528383743`; the app tests have not run since.
+
+## For the orchestrator
+
+Drive C of the PC fell to 6.1 GB free (floor 10 GB) at 20:18, with 18 GB in `target-v02-seat-app1` and builds of other lanes running. `pc-sh` answers exit 75 and `build.rs` refuses to build, so the lane stops its builds. What waits for room (each needs a build of about 1 to 3 GB):
+
+1. App tests `update_notice`, `leaving::`, `program_tests` (the fix of the scene count compiles only after a build).
+2. Build B (the 0.2.1 copy for the end to end run): `C:/kelvin-build/updater-e2e/target-b` was deleted again to give the space back; A is in `a-bin`.
+3. The end to end run (`/private/tmp/claude-501/job2.sh` on the lane's Mac, written; it needs `a-bin` and `b-bin`).
+4. Mutation checks of the crate-dependent tests, the dark snapshots (`update-notice-dark`, `update-available-dark`), the five gates.
+
 ## State
 
 Written: engine modules, `kelvin update`, app (state machine, notice, card, preference, restart and quit hooks), `xtask sign-update`, `xtask package` writes `VERSION`, `docs/release/updates.md`, deviations entry. Not yet built or tested on the PC; remaining after that: end to end on Windows with real builds A and B, snapshots, gates.
