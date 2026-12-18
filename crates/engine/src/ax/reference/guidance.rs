@@ -171,7 +171,8 @@ pub(super) fn guide_scores(asked: &Asked) -> Suggestions {
     for Guide { name: op, patterns } in GUIDES.iter() {
         let best = patterns.iter().filter(|pattern| !pattern.is_empty() && pattern.iter().all(|word| asked.canonical.contains(word))).map(Vec::len).max();
         if let Some(words) = best {
-            scores.insert(*op, words * 10);
+            let score = scores.entry(*op).or_default();
+            *score = (*score).max(words * 10);
         }
     }
     if asked.has("@ref") && !asked.words.iter().any(|word| matches!(word.as_str(), "stock" | "library" | "libraries" | "catalog" | "catalogue")) {
@@ -189,7 +190,8 @@ pub(super) fn guide_scores(asked: &Asked) -> Suggestions {
     let chosen = CHOICES.iter().find(|(when, unless, _)| when.split('|').any(|pattern| asked.has(pattern)) && !unless.split(' ').any(|word| asked.has(word)));
     let choices: Choices = chosen.map_or(&[], |&(_, _, choices)| choices);
     for (index, (op, _)) in choices.iter().enumerate() {
-        scores.insert(op, 1000 - index);
+        let score = scores.entry(op).or_default();
+        *score = (*score).max(1000 - index);
     }
     Suggestions { scores, choices }
 }

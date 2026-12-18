@@ -29,20 +29,27 @@ Text change (commit `6fe796619`): the MCP instructions now open with "Kelvin lay
 
 Test: `the_instructions_send_a_cold_agent_to_kelvin_for_layout_and_away_from_pcbnew` (crates/ax, do_tool) and the `do` description check in `every_name_in_the_always_on_text_exists` (crates/cli). Harness: `tools/ax/attach-small/analyze.py` now counts Kelvin MCP and CLI calls and prints `KELVIN AUDIT FAIL: zero Kelvin calls` (exit 3) for run A when there are none; checked against the baseline transcript (34 commands, 0 matches, so it fails as it should) and against the new run (ok). `harness.py` takes `KELVIN_BIN` (a binary other than the installed one); `tools/ax/attach-small/text_proxy.py` + `kelvin-text-proxy` run the installed `kelvin mcp` with the instructions and `do` description of this checkout, so the new text could be measured on the Mac without a Mac build (the PC builds Windows binaries only).
 
-One Astra run, `tools/ax/attach-small/run.sh A` with `KELVIN_BIN=.../kelvin-text-proxy` (Kelvin 0.2.0 tools, new text), buck kit, gpt-6.3-astra high:
+Astra runs, `tools/ax/attach-small/run.sh A`, buck kit, gpt-6.3-astra high, the installed Kelvin 0.2.0 server behind `kelvin-text-proxy` (0.2.0 tools, this checkout's instructions and `do` description; the proxy cannot test the new search intents, the annotations, the DSL or the compact search, which live in Rust that only a Windows build holds):
 
-| | baseline A (old text) | A with the new text | B plain KiCad |
-|---|---:|---:|---:|
-| Kelvin MCP calls | 0 | 9 (8 `search`, 1 `do`) | n/a |
-| `kelvin` CLI calls | 0 | 7 (`kelvin do ... layout.js`) | n/a |
-| pcbnew scripts | 17 | 0 | 20 |
-| Wall time | 510 s | 425 s (-17 %) | 507 s |
-| Cost at list price | $2.69 | $2.65 (-1.5 %) | $2.79 |
-| Output tokens | 20,094 | 15,881 (-21 %) | 19,547 |
-| Input tokens (cached) | 3,105,980 (3,020,843) | 3,406,994 (3,321,077) | 3,277,421 |
-| Judge, DRC, unconnected | PASS, 0, 0 | PASS, 0, 0 | PASS, 0, 0 |
+| | baseline A (old text) | run 1: steer after char 247, Codex blocks `do` | run 2: hint after char 247 | run 3: 247-char steer |
+|---|---:|---:|---:|---:|
+| Kelvin MCP calls | 0 | 9 | 0 | 66 (16 `search`, 31 `do`, 19 `render`) |
+| `kelvin` CLI calls | 0 | 7 | 0 | 0 |
+| Tool calls in all | 34 | 58 | n/a | 77 |
+| pcbnew scripts | 17 | 0 | 8 | 0 |
+| Wall time | 510 s | 425 s | 488 s | 440 s (-14 %) |
+| Cost at list price | $2.69 | $2.65 | $2.77 | $2.91 (+8 %) |
+| Output tokens | 20,094 | 15,881 | n/a | 16,363 (-19 %) |
+| Input tokens (cached) | 3,105,980 (3,020,843) | 3,406,994 (3,321,077) | n/a | 3,920,145 (3,829,950) |
+| Judge, DRC, unconnected | PASS, 0, 0 | PASS, 0, 0 | PASS, 0, 0 | PASS, 0, 0 |
 
-Verdict: the steer works for the choice of tool (0 -> 16 Kelvin calls, no pcbnew, no own router) and the run is faster, but the cost barely moves. Astra still placed every part with `board.place_footprints` at coordinates it computed, drew the copper with `board.add_track` and `board.add_via` at coordinates (8 and 16 calls, wrapped in one `layout.js`), and never called `board.autoroute`, `board.autoplace_offboard` or `kelvin.build`; its first messages say it wants to control the switching loop and the gate traces. The cost is then model time on coordinates, which is rank 2's target: the DSL (below) has `place`, `track` and `via` lines so the same hand layout is one short line per item instead of a script, and `route`/`pour` for the rest.
+What the runs show:
+
+- **The 247-character rule.** Codex 0.177.3 defers every MCP tool: the model sees one namespace whose description is the server instructions cut to 247 characters plus "...". Run 2 put the autoroute hint after that cut and got 0 Kelvin calls and 8 pcbnew scripts. Run 3 has the same steer inside the cut and made 66 Kelvin calls and no pcbnew script. The first 247 characters of both instruction texts therefore say who places and routes, what never to do, and the two commands (`board.autoplace_offboard`, `board.autoroute`); a test pins that.
+- **Codex approval.** Codex under `approval_policy=never` blocked `do` in run 1 ("MCP tool call requires approval, but approval policy is never"), so its `do` result was null. Measured with `codex exec` against the 0.2.0 server: default auto mode blocks `do`; `default_tools_approval_mode = "approve"` runs it; `"writes"` blocks it too; auto mode runs it when the tool carries `destructiveHint:false` and `openWorldHint:false` (through a rewriting proxy). 0.2.0 sent `do` with no annotations (destructive by default) and `open` and `render` destructive. 0.2.1 sends `open`, `do` and `render` with `destructiveHint:false`, `openWorldHint:false` (`open` also `idempotentHint:true`); only `search` is read-only. The harness config, `kelvin mcp --help`, README and the site's /mcp page also carry the `default_tools_approval_mode = "approve"` line for 0.2.0 and for users who want every call approved.
+- **Cost moved the wrong way in run 3 because the call count doubled (34 -> 77), not because anything got longer.** Each call re-reads the whole context, so cost follows calls times context: calls rose 126 % and cached input 27 %. Over the 66 Kelvin calls the model sent 26 KB of code and got 107 KB of text back (`search` 41.7 KB over 16 calls, `do` 65.6 KB over 31) but 2.4 MB of base64 PNG over 19 `render` calls (131 KB each). By a rough estimate text replies carry about 14 % of the cached re-reads, the images about as much; cutting reply text by a third is worth about 5 % of cost, one avoided call is worth about 1.3 %. The lever is fewer calls, so the layout has to take fewer, larger steps: the DSL (one `do` for a whole placement, routing and pour list), the exact-argument lookups that avoid `search` calls (16 of the 66), and rank 1's intent-level placement. The render images are the attach-live lane's rank 6.
+- **What run 3 still did by hand.** It placed with `board.place_footprints` (6 `do` calls), added 8 ground vias by hand, used `board.autoroute` in 4 `do` calls, and filled zones 5 times; it never called `board.autoplace_offboard`, `kelvin.build` or the DSL (not in 0.2.0). Its first searches asked for argument shapes (`board.place_footprints`, `board.add_zone`, `board.edit_zone`, `board.add_via`, `board.edit_footprint_fields`, `board.route`), which the DSL line and the compact lookup answer in one reply.
+- **Not measured.** No Astra run exists for the real 0.2.1 surface (DSL, intent search, compact lookups, annotations): the Mac cannot build Kelvin and the PC cannot run the harness. The next paid run needs a Mac binary of this branch (`KELVIN_BIN=... tools/ax/attach-small/run.sh A`).
 
 ## Remaining
 

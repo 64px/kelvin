@@ -58,3 +58,5 @@ One line per pin of `xtask/checks/agent-text-hash.txt`: the new hash, then the r
 - ff2d37a4c60fa09f196c4a275748e4cf1d29a9e78e811f3d773565b5a4ba0471 gives a new design the placement and routing arguments together, shows manual pad coordinates for a linked part, and points fabrication checks to the project folder. The four tools and instructions total 4,679 bytes.
 
 - 0112f82c7fe767afd1a7ef4e9f05974c3dcf449b7aa4deaa6ff93891d900ee87 shows how to include pad nets in a review, request structured SPICE readings and distinguish an explicit wait from the default.
+
+- 38116d68fcca96eac59857d7351534d57276334962219c0268647b38051d65d1 opens the instructions with who places, routes, checks and delivers, tells an agent never to script pcbnew or type tracks, and names board.autoplace_offboard and board.autoroute inside the 247 characters that Codex shows before it loads a tool; `do` takes board lines in a dsl argument, is marked non-destructive and closed-world, and the tool definitions shrink. Instructions use 1,339 bytes and the four tools 3,197.

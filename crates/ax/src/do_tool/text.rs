@@ -15,7 +15,7 @@ mod tests {
     fn the_instructions_send_a_cold_agent_to_kelvin_for_layout_and_away_from_pcbnew() {
         for attached in [false, true] {
             let text = instructions(attached);
-            let seen_by_codex: String = text.chars().take(CODEX_SHOWS).collect();
+            let seen_by_codex: String = text.chars().take(CODEX_SHOWS).collect::<String>().to_lowercase();
             for word in ["places, routes", "never script pcbnew", "type tracks", "board.autoplace_offboard", "board.autoroute"] {
                 assert!(seen_by_codex.contains(word), "Codex shows only the first {CODEX_SHOWS} characters of the instructions before a tool is loaded; they never say {word:?} (attached: {attached}): {seen_by_codex}");
             }
