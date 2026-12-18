@@ -356,7 +356,7 @@ fn read_json(path: &Path) -> Result<Value, String> {
 
 const RUN_TIME_VALUES: [&str; 1] = ["/system/working_dir"];
 
-const KELVIN_DEFAULTS_IN_DEVIATIONS: [(&str, &str, &str); 1] = [("/input/auto_pan", "false", "true")];
+const KELVIN_DEFAULTS_IN_DEVIATIONS: [(&str, &str, &str); 3] = [("/input/auto_pan", "false", "true"), ("/input/center_on_zoom", "true", "false"), ("/input/warp_mouse_on_move", "true", "false")];
 
 fn kelvin_default(path: &str, kicad: &Value, kelvin: &Value) -> bool {
     KELVIN_DEFAULTS_IN_DEVIATIONS.iter().any(|(known, from, to)| *known == path && kicad.to_string() == *from && kelvin.to_string() == *to)

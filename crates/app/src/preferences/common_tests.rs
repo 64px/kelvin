@@ -76,6 +76,7 @@ fn the_editing_group_writes_the_warp_and_the_inverted_first_hotkey_option() {
     assert!(!s.preferences.as_ref().unwrap().flag(&PAGES[COMMON].rows[row("First hotkey selects tool")], File::Common));
     flips(&mut s, "First hotkey selects tool", "input.immediate_actions", false);
     assert_eq!(stored(&s, "input.immediate_actions"), 0, "the box on means the first hotkey only selects the tool");
+    assert_eq!((stored(&s, "input.warp_mouse_on_move"), stored(&s, "input.center_on_zoom")), (0, 0), "Kelvin starts with the pointer left where the user put it");
     flips(&mut s, "Warp mouse to anchor of moved object", "input.warp_mouse_on_move", true);
 }
 

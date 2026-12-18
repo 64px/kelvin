@@ -2450,7 +2450,7 @@ impl State {
                     canvas.jump_to(([canvas.center[0] + mirror * f64::from(dx) * step, canvas.center[1] + f64::from(dy) * step], canvas.points_per_nm));
                     at = tools::screen(self, to);
                 }
-                self.warp_pointer(at);
+                self.place_pointer(at);
                 self.tools.keyed = Some(at);
                 tools::moved(self, at, &mut Tx::default());
             }
