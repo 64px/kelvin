@@ -2,7 +2,7 @@
 
 Lane `tour` of Kelvin 0.2.1. Branch `021-tour`. PC seat `seat-app2`. Review packages: `~/kelvin-build/021/tour/review-<N>/`.
 
-## Status (2026-12-18, 20:05 GMT)
+## Status (2026-12-18, 19:56 GMT)
 
 Checkpoint 1 (ring and card tour) failed the bar and is dropped. Approved direction: "The last trace" (`~/kelvin-build/021/tour/concept/concept.md`, 51 KB version of 19:52). Build order is its section "Build it in this order", 1 to 4. Checkpoint 2 = aligned drawing-to-board reveal (strip of every frame 0 to 320 ms, plus the reduced-motion cut), Search, drc, finding, route R1.2 to D1.2, stale result, Run DRC, zero (strip of snapshots), Leave back to a real origin tab; 1440x900 light and dark, 960x640 light; endpoint drift measured to one physical pixel. Isolation may be partial at checkpoint 2 and the README must say what is and is not isolated.
 
@@ -122,7 +122,7 @@ Cannot do, or traps to design around:
 
 Astra's concept (`~/kelvin-build/021/tour/concept/concept.md`, "The last trace") arrived at 19:47. A private copy of `concept/lamp` run through the same script (tap Checks, Run DRC) on the installed 0.2.0 app: 1 error, 0 warnings, "Missing connection between items: R1 · D1", with refill on and with refill off. The title stays clean and no update pill appears either way (no zones, so no refill merge). Lamp is 36 KB, three files, KiCad 10 format (`version 20260206`), so the old-format prompt does not apply. Not packaged: it would join `DEMO_BOARDS` (section 2c). Not read in this run: the "5 ignored" count and the ratsnest-only top edge.
 
-## Build plan (2026-12-18, 20:05 GMT)
+## Build plan (2026-12-18, 19:56 GMT)
 
 Where the code goes: `crates/app/src/shell/tour/{mod,lamp,align,reveal,view,scenes}.rs`, assets in `crates/app/assets/tour/lamp/`.
 
