@@ -1,6 +1,5 @@
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, PoisonError};
 
 use serde::Deserialize;
 
@@ -9,48 +8,6 @@ use crate::core::{DocId, Editor, Engine};
 use crate::library::manager::LibraryManager;
 
 use super::check::{CheckArgs, CheckCoverage, Checked, Report};
-use super::Slots;
-
-const KEPT: usize = 4;
-
-type Read = (Report, Option<RuleState>);
-
-#[derive(Debug, Default)]
-pub(super) struct SavedCache(Mutex<Vec<Entry>>);
-
-#[derive(Debug)]
-struct Entry {
-    open: (PathBuf, PathBuf),
-    args: CheckArgs,
-    asked: Watched,
-    opened: Watched,
-    read: Arc<Read>,
-}
-
-#[derive(Debug)]
-struct Watched {
-    files: Vec<PathBuf>,
-    content: u64,
-}
-
-impl SavedCache {
-    fn find(&self, open: &(PathBuf, PathBuf), args: &CheckArgs, files: &[PathBuf]) -> Option<Arc<Read>> {
-        let entries = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        let entry = entries.iter().find(|entry| entry.open == *open && entry.args == *args && entry.asked.files == files)?;
-        let asked = stamp(&entry.asked.files);
-        let opened = if entry.opened.files == entry.asked.files { asked } else { stamp(&entry.opened.files) };
-        (asked == entry.asked.content && opened == entry.opened.content).then(|| entry.read.clone())
-    }
-
-    fn keep(&self, open: &(PathBuf, PathBuf), args: &CheckArgs, asked: Watched, opened: Watched, read: Read) {
-        let mut entries = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        entries.retain(|entry| !(entry.open == *open && entry.args == *args));
-        if entries.len() == KEPT {
-            entries.remove(0);
-        }
-        entries.push(Entry { open: open.clone(), args: args.clone(), asked, opened, read: Arc::new(read) });
-    }
-}
 
 pub(super) struct SavedFiles {
     open: Option<(PathBuf, PathBuf)>,
@@ -69,18 +26,17 @@ pub(super) struct SavedCheck {
     files: SavedFiles,
     live: Live,
     args: CheckArgs,
-    slots: Arc<Slots>,
 }
 
 impl SavedCheck {
     pub(super) fn of(engine: &Engine, args: &CheckArgs) -> SavedCheck {
         let live = Live { rules: RuleState::of(engine), libraries: engine.design().library_manager.share(), revision: engine.revision(), design: identity(engine) };
-        SavedCheck { files: SavedFiles::of(engine, args.erc), live, args: args.clone(), slots: engine.ax_cache.0.clone() }
+        SavedCheck { files: SavedFiles::of(engine, args.erc), live, args: args.clone() }
     }
 
     pub(super) fn report(self) -> Report {
-        let SavedCheck { files, live, args, slots } = self;
-        let (mut report, rules) = files.read(&args, &slots.saved);
+        let SavedCheck { files, live, args } = self;
+        let (mut report, rules) = files.read(&args);
         report.coverage = report.coverage.map(|coverage| CheckCoverage { input: "saved", ..coverage });
         if let Some(rules) = rules {
             (report.rules_changed, report.rule_diff) = live.rules.changed_from(&rules, &live.libraries);
@@ -113,21 +69,16 @@ impl SavedFiles {
         SavedFiles { open, project, files: engine.stamped_files() }
     }
 
-    fn read(&self, args: &CheckArgs, cache: &SavedCache) -> Read {
+    fn read(&self, args: &CheckArgs) -> (Report, Option<RuleState>) {
         let erc = args.erc;
         let checked = if erc { Checked::Erc } else { Checked::Drc };
         let unread = |why: String| (Report { unread: Some(why), ..Report::of_nothing(checked) }, None);
-        let Some(open) = &self.open else {
+        let Some((path, expected)) = &self.open else {
             return match self.project.as_ref().filter(|project| project.is_file()) {
                 Some(project) => unread(format!("{} is there and the file to check beside it is not, so its rules cannot be compared", project.display())),
                 None => (Report { not_checked: Some("no saved file to check"), ..Report::of_nothing(checked) }, None),
             };
         };
-        let (path, expected) = open;
-        let key_args = CheckArgs { saved: false, ..args.clone() };
-        if let Some(hit) = cache.find(open, &key_args, &self.files) {
-            return (*hit).clone();
-        }
         let before = stamp(&self.files);
         let read = Engine::open(path).map_err(|error| error.to_string()).and_then(|engine| {
             if checked_file(&engine, erc).as_ref() != Some(expected) {
@@ -141,15 +92,10 @@ impl SavedFiles {
             if stamp(&self.files) != before || stamp(&files) != held {
                 return Err("the files changed while they were read".to_owned());
             }
-            Ok((report, rules, Watched { files, content: held }))
+            Ok((report, rules))
         });
         match read {
-            Ok((report, rules, opened)) => {
-                let read = (report, Some(rules));
-                let asked = Watched { files: self.files.clone(), content: before };
-                cache.keep(open, &key_args, asked, opened, read.clone());
-                read
-            }
+            Ok((report, rules)) => (report, Some(rules)),
             Err(why) => unread(why),
         }
     }

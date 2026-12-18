@@ -62,7 +62,6 @@ struct Slots {
     committed: Verdicts,
     drafted: Verdicts,
     scenes: scene::Scenes,
-    saved: saved::SavedCache,
 }
 
 #[derive(Debug, Default)]

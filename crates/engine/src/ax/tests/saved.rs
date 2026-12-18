@@ -64,26 +64,6 @@ fn the_saved_check_keys_on_what_the_files_say_and_not_on_their_size_or_time() {
     assert_ne!((second.errors, second.warnings), (first.errors, first.warnings), "one track went to the other side of the board");
 }
 
-#[test]
-fn unchanged_saved_files_are_checked_once_and_a_changed_file_is_read_again() {
-    use crate::ax::check::ENGINE_RUNS;
-    let board = copied("pic_programmer", "pic_programmer");
-    let engine = Engine::open(&board).unwrap();
-    let first = checked(&engine, identities(false, true));
-    let after_first = ENGINE_RUNS.get();
-    let again = checked(&engine, identities(false, true));
-    assert_eq!(ENGINE_RUNS.get(), after_first, "the files did not change, so the saved check is not run again");
-    assert_eq!((again.errors, again.warnings, again.rules.len()), (first.errors, first.warnings, first.rules.len()));
-    let text = std::fs::read_to_string(&board).unwrap();
-    let at = text.find("(segment").expect("a track");
-    let layer = at + text[at..].find(".Cu\")").unwrap() - 1;
-    let other = if &text[layer..=layer] == "F" { "B" } else { "F" };
-    std::fs::write(&board, format!("{}{other}{}", &text[..layer], &text[layer + 1..])).unwrap();
-    let changed = checked(&engine, identities(false, true));
-    assert_eq!(ENGINE_RUNS.get(), after_first + 1, "a changed file is checked again");
-    assert_ne!((changed.errors, changed.warnings), (first.errors, first.warnings));
-}
-
 fn rules_changed(engine: &Engine, erc: bool) -> Vec<String> {
     let report = checked(engine, identities(erc, true));
     assert!(report.unread.is_none(), "{:?}", report.unread);
