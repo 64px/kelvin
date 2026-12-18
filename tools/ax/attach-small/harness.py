@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Small baseline harness: Codex (gpt-6.3-astra, high) lays out buck/start, with (A) Kelvin MCP or (B) plain KiCad.
 
-usage: run.sh A|B     env CAP_SECONDS (default 1200), MODEL (default gpt-6.3-astra)
+usage: run.sh A|B     env CAP_SECONDS (default 1200), MODEL (default gpt-6.3-astra), KELVIN_BIN, APPROVE_MODE (default approve: Codex runs
+with approval_policy never and blocks every MCP tool it cannot call safely; auto leaves it to the tool annotations)
 """
 import os, sys, shutil, subprocess, threading, time, json, re, signal
 
@@ -97,6 +98,12 @@ def main():
         subprocess.run(["codex", "mcp", "add", "kelvin", "--env", "KICAD_CONFIG_HOME=" + env["KICAD_CONFIG_HOME"],
                         "--env", "KICAD_CACHE_HOME=" + env["KICAD_CACHE_HOME"], "--", KELVIN, "mcp"],
                        env=env, check=True, capture_output=True)
+        mode = os.environ.get("APPROVE_MODE", "approve")
+        config = os.path.join(codex_home, "config.toml")
+        text = open(config).read()
+        assert "[mcp_servers.kelvin]\n" in text
+        if mode != "auto":
+            open(config, "w").write(text.replace("[mcp_servers.kelvin]\n", '[mcp_servers.kelvin]\ndefault_tools_approval_mode = "%s"\n' % mode, 1))
 
     cmd = ["/usr/bin/time", "-l", "-o", os.path.join(base, "time.txt"),
            "codex", "exec", "--json", "--skip-git-repo-check", "-m", MODEL,

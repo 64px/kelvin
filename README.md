@@ -129,7 +129,7 @@ For Claude Code on macOS, run this once.
 /Applications/Kelvin.app/Contents/MacOS/kelvin ax setup --install claude-code
 ```
 
-For Codex, Cursor or Droid, replace `claude-code` with `codex`, `cursor` or `droid`. For a client with a JSON configuration, substitute the executable path below.
+For Codex, Cursor or Droid, replace `claude-code` with `codex`, `cursor` or `droid`. Under `approval_policy = "never"`, Codex 0.177 blocks MCP tools that are not marked safe; Kelvin 0.2.1 marks `open`, `do` and `render` as non-destructive and closed-world. On 0.2.0, or to approve every Kelvin tool, add `default_tools_approval_mode = "approve"` under `[mcp_servers.kelvin]` in `~/.codex/config.toml`. For a client with a JSON configuration, substitute the executable path below.
 
 ```json
 {

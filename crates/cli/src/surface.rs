@@ -14,6 +14,8 @@ mod setup;
 
 type Inner<S> = fn(&mut S, &str, Value) -> Result<ToolOutput, String>;
 
+const EDITS_THE_OPEN_DESIGN: Hints = Hints { read_only: false, destructive: false, idempotent: false, open_world: false };
+
 const OPEN: &str = "Design summary (mm). Optional.";
 
 const DO_HEAD: &str = "Lays out, places, routes, checks and delivers KiCad boards; use it, not pcbnew scripts or .kicad_pcb edits, which skip DRC, ERC and parity checks. Run JS (code), board lines (dsl) or a plan. ";
@@ -73,7 +75,7 @@ fn do_description(attached: bool) -> String {
 fn default_hints(name: &str) -> Hints {
     match name {
         "search" => Hints { read_only: true, destructive: false, idempotent: true, open_world: false },
-        "render" => Hints { read_only: false, destructive: true, idempotent: false, open_world: false },
+        "render" => Hints { read_only: false, destructive: false, idempotent: false, open_world: false },
         _ => Hints::unspecified(),
     }
 }
@@ -81,8 +83,8 @@ fn default_hints(name: &str) -> Hints {
 pub(crate) fn tools() -> Vec<Tool<Session>> {
     let mut kept: Vec<Tool<Session>> = agent_tools().into_iter().filter(|tool| matches!(tool.name.as_str(), "render" | "search")).map(|tool| Tool { call: local_call, title: if tool.name == "search" { "Search" } else { "Render" }, hints: default_hints(&tool.name), ..tool }).collect();
     let mut tools = vec![
-        Tool { name: "open".to_owned(), title: "Open", description: OPEN.to_owned(), input_schema: open_schema(), hints: Hints { read_only: false, destructive: true, idempotent: true, open_world: false }, call: open_local },
-        Tool { name: "do".to_owned(), title: "Do", description: do_description(false), input_schema: do_schema(true), hints: Hints::unspecified(), call: do_local },
+        Tool { name: "open".to_owned(), title: "Open", description: OPEN.to_owned(), input_schema: open_schema(), hints: Hints { read_only: false, destructive: false, idempotent: true, open_world: false }, call: open_local },
+        Tool { name: "do".to_owned(), title: "Do", description: do_description(false), input_schema: do_schema(true), hints: EDITS_THE_OPEN_DESIGN, call: do_local },
     ];
     tools.append(&mut kept);
     tools
@@ -93,7 +95,7 @@ pub(crate) fn attached() -> Vec<Tool<Remote>> {
     kelvin_ax::ax::constrain_open(&mut attach_open);
     let mut tools = vec![
         Tool { name: "open".to_owned(), title: "Open", description: "Current design, selection and view. Use focus for a part, pad, net or symbol. Add check for violations.".to_owned(), input_schema: attach_open, hints: Hints { read_only: true, destructive: false, idempotent: true, open_world: false }, call: open_remote },
-        Tool { name: "do".to_owned(), title: "Do", description: do_description(true), input_schema: do_schema(false), hints: Hints::unspecified(), call: do_remote },
+        Tool { name: "do".to_owned(), title: "Do", description: do_description(true), input_schema: do_schema(false), hints: EDITS_THE_OPEN_DESIGN, call: do_remote },
     ];
     tools.extend(agent_tools().into_iter().filter(|tool| matches!(tool.name.as_str(), "render" | "search")).map(|tool| { let hints = default_hints(&tool.name); let title = if tool.name == "search" { "Search" } else { "Render" }; Tool { description: format!("{}{}", tool.description, crate::session::attached_note(&tool.name)), name: tool.name, title, input_schema: tool.input_schema, hints, call: forward_do } }));
     tools
