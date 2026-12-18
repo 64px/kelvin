@@ -297,7 +297,6 @@ fn a_walkaround_via_drag_keeps_the_via_in_the_dragged_items_when_its_fanout_walk
     let mut dragger = start(&mut world, &settings, DM_ANY, V2::ZERO, via);
     assert!(run(&mut world, &settings, |ctx| dragger.drag(ctx, V2::new(0, 5000000))));
 
-    eprintln!("DBG lines {:?} vias {:?}", net_lines(&world, dragger.current_node(), NET), via_positions(&world, dragger.current_node(), NET));
     let traces = dragger.traces();
     assert_eq!(traces.count(&world, VIA_T), 1);
     assert!(traces.size() >= 2, "the walked fanout line is a dragged item too");

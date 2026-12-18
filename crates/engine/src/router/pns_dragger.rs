@@ -613,7 +613,6 @@ impl Dragger {
 
             dragged_line.clear_links();
 
-            eprintln!("DBG collides {:?} pts {:?}", ctx.world.check_colliding(last, ItemRef::from(&dragged_line), ANY_T).is_some(), dragged_line.line.cpoints());
             if ctx.world.check_colliding(last, ItemRef::from(&dragged_line), ANY_T).is_some() {
                 let Some(mut walk_line) = Dragger::try_walkaround(ctx, last, &dragged_line) else {
                     return false;
