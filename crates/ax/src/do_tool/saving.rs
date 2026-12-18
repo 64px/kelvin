@@ -196,7 +196,7 @@ pub(super) fn validate(args: &Value, create: bool, preview: bool, save: bool) ->
     for (name, value) in deliver.as_object().expect("a folder requires an object") {
         let valid = match name.as_str() {
             "folder" | "house" | "expected_digest" => value.is_string(),
-            "layout" => value == "flat" || value == "stamped",
+            "layout" => matches!(value.as_str(), Some("flat" | "stamped")),
             "bom_fields" => value.as_array().is_some_and(|items| !items.is_empty() && items.iter().all(|field| field.as_str().is_some_and(|s| !s.trim().is_empty()))),
             "view3d" | "smd_only" => value.is_boolean(),
             "layers" => value.as_array().is_some_and(|items| items.iter().all(Value::is_string)),

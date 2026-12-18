@@ -50,10 +50,10 @@ fn with_json(mut args: Value) -> Value {
     args
 }
 
-fn flat_by_default(deliver: &Value) -> Value {
+fn auto_layout(deliver: &Value) -> Value {
     let mut deliver = deliver.clone();
     if let Some(fields) = deliver.as_object_mut() {
-        fields.entry("layout").or_insert_with(|| json!("flat"));
+        fields.entry("layout").or_insert_with(|| json!("auto"));
     }
     deliver
 }
@@ -527,7 +527,7 @@ fn run_request<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value, 
         reply["delivery"] = if save && !save_ok {
             json!({ "status": "skipped", "reason": "save refused" })
         } else {
-            inner(state, "deliver", flat_by_default(&args["deliver"])).and_then(as_json).unwrap_or_else(|error| {
+            inner(state, "deliver", auto_layout(&args["deliver"])).and_then(as_json).unwrap_or_else(|error| {
                 json!({ "status": "failed", "error": error, "next": "Inspect the saved project and destination. Do not repeat the edit." })
             })
         };
