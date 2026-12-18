@@ -1135,3 +1135,41 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 - Tests: `restore_brings_back_what_a_client_s_revert_discarded_and_the_reply_is_unchanged` and `restore_brings_back_the_text_variables_that_a_client_replaced` (`crates/app/src/shell/api_host.rs`).
 - Outputs: no file format, number or order differs.
 - Decided: approved on 2026-12-16 for Kelvin 0.2.0.
+
+## Lane 021-pns-fix (0.2.1): router fixes from the KiCad forks
+
+### Walkaround head: the squared distance to the cursor is 64 bits
+
+- Lane: 021-pns-fix
+- Reason class: none of the three; the owner approved it on 2026-12-18 for 0.2.1 as a port of robbederks/kicad-source#4 (merged there).
+- KiCad source: `pcbnew/router/pns_line.cpp`, `LINE::Walkaround`, the variable `lastDst` and the local `d` inside the `inLast && v_next` branch.
+- KiCad does: keeps the squared distance from a hull vertex to the cursor in an `int`. Above 46 um it overflows, so the test "do the vertices still come closer to the cursor" compares leftover bits. For some cursor positions over an obstacle the walk goes round the whole hull and the head is cut back to the first hull corner, so the track blinks.
+- Kelvin does: the same walk with `last_dst` and `d` as `i64` (`crates/engine/src/router/pns_line/walkaround.rs`, `Line::walkaround`).
+- Why: the routed head leaves the cursor and returns on the next move.
+- Test: `walkaround_head_follows_a_cursor_over_the_obstacle_beyond_46_um` (`crates/engine/src/router/tests/pns_fork_fixes.rs`), the sweep of robbederks/kicad-source#4. Without the fix it fails at the cursor y = -182000 nm (routed end x = 10089884, cursor x = 30000000).
+- Outputs: no file format differs. The walkaround path differs only where KiCad's compare overflowed.
+- Decided: approved on 2026-12-18 for Kelvin 0.2.1.
+
+### ArcHull: the hull is built from a polyline with the same tolerance it is expanded by
+
+- Lane: 021-pns-fix
+- Reason class: none of the three; the owner approved it on 2026-12-18 for 0.2.1 as a port of robbederks/kicad-source#8 (merged there).
+- KiCad source: `pcbnew/router/pns_utils.cpp`, `ArcHull`.
+- KiCad does: expands the hull by `SHAPE_ARC::DefaultAccuracyForPCB()` (5 um) but converts the arc to a polyline with `ARC_LOW_DEF` (20 um). The polyline cuts up to about 10 um inside the arc, so the hull cuts into the clearance area, a track walked along it still collides, and the walkaround stops short of the cursor or gives up.
+- Kelvin does: the same, with the polyline converted at `default_accuracy_for_pcb()` (`arc_hull` in `crates/engine/src/router/pns_utils.rs`). The hull has up to about 1.8 times as many points.
+- Why: a track routed past an arc stops short with room to spare.
+- Test: `arc_hull_keeps_the_clearance_to_the_arc` (`crates/engine/src/router/tests/pns_fork_fixes.rs`), the hull-to-arc distance check of robbederks/kicad-source#8 over 144 arcs. Without the fix the first arc (radius 0.5 mm, 20 degrees) is 397403 nm from the track centre where 400000 nm is the limit.
+- Outputs: no file format differs. Walkaround paths past arc tracks differ, and no longer undercut the clearance.
+- Decided: approved on 2026-12-18 for Kelvin 0.2.1.
+
+### Via pushout: the hole is pushed out with the hole clearance
+
+- Lane: 021-pns-fix
+- Reason class: none of the three; the owner approved it on 2026-12-18 for 0.2.1 as a port of robbederks/kicad-source#9 (open there, not merged).
+- KiCad source: `pcbnew/router/pns_via.cpp`, `VIA::PushoutForce( NODE*, const ITEM*, VECTOR2I& )`.
+- KiCad does: pushes only the copper of the via out of the other item, with the copper clearance. The collision check also looks at the hole, so a via that only its hole makes too close (hole clearance plus hole radius larger than copper clearance plus via radius) finds nothing to push and the drag or the placement stops.
+- Kelvin does: also computes the push of the hole with `get_clearance(hole, other)` when that is not negative, on the layers that are relevant to the hole, and keeps the larger of the two forces (`pushout_force_from` in `crates/engine/src/router/pns_via.rs`).
+- Why: a dragged via sticks and a via placed at the end of a track does not follow the cursor, with free space beside the track.
+- Tests: `dragged_via_slides_along_neighbours_at_hole_clearance` and `placed_via_slides_along_the_track_at_hole_clearance` (`crates/engine/src/router/tests/pns_fork_fixes.rs`), the clearance sets of robbederks/kicad-source#9. Without the fix the drag finds no position at the sets where the hole decides (copper 0.09 mm, hole to copper 0.2 mm).
+- Outputs: no file format differs. A via is pushed out where KiCad left it stuck. A cursor far into the clearance can jump the via to the other side of the track, which KiCad does already when the copper clearance is the larger one.
+- Decided: approved on 2026-12-18 for Kelvin 0.2.1.
