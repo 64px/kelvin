@@ -17,6 +17,7 @@ use super::pns_item::{ItemId, ItemRef, NetHandle, ANY_T, SOLID_T, VIA_T};
 use super::pns_line::Line;
 use super::pns_link_holder::LinkHolder;
 use super::pns_node::{NodeId, World};
+use super::pns_pad_entry;
 use super::pns_utils::approximate_segment_as_rect;
 
 pub const MERGE_SEGMENTS: i32 = 0x01;
@@ -29,6 +30,7 @@ pub const RESTRICT_VERTEX_RANGE: i32 = 0x40;
 pub const MERGE_COLINEAR: i32 = 0x80;
 pub const RESTRICT_AREA: i32 = 0x100;
 pub const LIMIT_CORNER_COUNT: i32 = 0x200;
+pub const ORTHO_PAD_EXITS: i32 = 0x2000;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct CostEstimator {
@@ -692,8 +694,12 @@ impl Optimizer {
             return -1;
         }
 
-        let breakouts = self.compute_breakouts(line.width(), pad_ref, true);
         let chain = if end { line.line.reverse() } else { line.line.clone() };
+        let breakouts = if self.effort_level & ORTHO_PAD_EXITS != 0 {
+            pns_pad_entry::breakouts(pad_ref, line.base.layers.start(), chain.cpoint(0), line.width())
+        } else {
+            self.compute_breakouts(line.width(), pad_ref, true)
+        };
         let p_end = std::cmp::min(end_vertex, std::cmp::min(3, chain.point_count() - 1));
 
         for p in 1..=p_end {

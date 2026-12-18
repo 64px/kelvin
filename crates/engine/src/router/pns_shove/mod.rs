@@ -389,6 +389,10 @@ impl Shove {
 
         if settings.smart_pads && (corner_mode == CornerMode::Mitered45 || corner_mode == CornerMode::Rounded45) {
             opt_flags |= SMART_PADS;
+
+            if settings.orthogonal_pad_entry {
+                opt_flags |= ORTHO_PAD_EXITS;
+            }
         }
 
         optimizer.set_effort_level(opt_flags & !self.opt_flag_disable_mask);
