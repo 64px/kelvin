@@ -2900,6 +2900,10 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         tx.focus(canvas, tx.focus_visible());
         return true;
     }
+    if ev.key == rune::Key::Escape && !modal && !s.ui.palette_open && s.tour.is_some() && s.tools.active.is_none() && s.selected.is_empty() {
+        s.leave_tour();
+        return true;
+    }
     let plain_tab = ev.key == rune::Key::Tab && !ev.mods.ctrl && !ev.mods.alt && !ev.mods.cmd;
     let tab_is_a_tool_key = s.tools.active.is_some()
         || s.appearance.switcher.is_some()

@@ -2,34 +2,44 @@
 
 Lane `tour` of Kelvin 0.2.1. Branch `021-tour`. PC seat `seat-app2`. Review packages: `~/kelvin-build/021/tour/review-<N>/`.
 
-## Status (2026-12-18, 20:18 GMT)
+## Status (2026-12-18, 20:50 GMT)
 
 Building "The last trace" (`~/kelvin-build/021/tour/concept/concept.md`), order of its section "Build it in this order", 1 to 4. Checkpoint 2 = aligned drawing-to-board reveal (strip of frames 0 to 320 ms plus settled, and the reduced-motion cut), Search, drc, finding, route R1.2 to D1.2, stale result, Run DRC, zero (strip of snapshots), Leave back to a real origin tab; 1440x900 light and dark, 960x640 light; endpoint drift measured to one physical pixel. Isolation may be partial at checkpoint 2 and the README must say what is and is not isolated.
 
-Code state: committed `0ecdc5bb e` (Lamp package, aligned drawing and board scenes `tour-drawing` and `tour-board`, reveal edge, tour title, Leave tour). Uncommitted and not yet compiled: phase-driven margin sentence and actions (`tour/view.rs`), board facts (`tour/facts.rs`), practice Search (`tour/search.rs`, `palette.rs`). The ring-and-card tour of checkpoint 1 is dropped.
+The whole manual path runs on the practice board and was captured on seat-app2: Search, `drc`, finding, Route from R1, preview 12.7000 mm, connect, "Board changed since the last DRC.", Run DRC, "No errors or warnings." Wrong start and premature finish are refused with the margin sentences.
 
 ## Done
 
 - Prep: motion capture tool, facts, Rune note, Lamp check (sections below).
 - Lamp embedded under `crates/app/assets/tour/lamp/`, extracted per run to an owner-only temp folder, opened as a real project.
-- One camera pose for Board and Schematic (`shell/tour/align.rs`, `Canvas::pin_to`): endpoints share one screen position, the pin follows viewport changes in the same frame.
+- One camera pose for Board and Schematic (`shell/tour/align.rs`, `Canvas::pin_to`): endpoints share one screen position, the pin follows viewport changes in the same frame; Fit zooms re-run the layout (`tour_refit`), a resized window too.
 - Reveal: one moving clip edge, 320 ms `TOUR_REVEAL`, cut when keys or reduced motion drive it.
 - Title bar in tour: "Tour . Lamp", "Temporary copy", Search with key caps, Leave tour at the trailing edge.
+- Margin sentence and action per fact (`tour/facts.rs`, `tour/view.rs`): drawing, search, gap, locate, armed, routing (mouse and keyboard wording), prove, remaining, done; transient notes ("Check the board first...", "Start at R1, pad 2.", "Finish at D1, pad 2.") clear when the facts change.
+- Practice Search (`tour/search.rs`): "Tour commands" group, help line, Try "drc" chip; the palette lists only allowed actions.
+- Action guard (`tour/guard.rs`): `State::run` refuses every action outside an allowlist with "Leave the tour to {action}."; Fit zooms refit the pair.
+- Route gating (`tools/route.rs`): press and release must land on the pad the tour expects (R1 pad 2 to start, D1 pad 2 to finish); double click never finishes; track drag is off; the route tool ends itself when the gap closes.
+- Quiet board: fabrication and courtyard layers hidden, pad net text off, for the tour board only.
+- Agent requests get a busy reply while the tour runs; autosave and recovery are off; Escape at the tour root leaves; Lamp is exempt from FirstBoard, FirstCheck, the old-format prompt and the 90 s agent offer (the practice board is installed without `receipt::installed`).
+- Route inspector in the navigator got its missing horizontal padding (`tools/route/inspector.rs`; it clipped its labels at the sidebar edge in every route).
+- Tests (`shell/tour/tests.rs`, each seen failing once against a broken line): endpoint drift at 1, 1.5 and 2 times scale, docked and undocked, at 1440x900 and 960x640; opening Checks does not move the pads; Leave returns the open board.
 
 ## Decisions
 
 - Isolation reuses the tab-swap machinery without adding a workspace tab: `State.tour: Option<Box<Tour>>`, the origin `State` is held by the tour, `workspace::park_for_tour` and `unpark_from_tour`. Leave takes `self.tour` before swapping back.
 - Key caps come from `s.keymap.caps(action)`.
 - Practice Search lists only `RunDrc`, `ViewBoard`, `ViewSchematic`, `ToggleChecks`, `RouteSingleTrack`, `Undo`, `Redo`; the palette runnables are filtered while a tour runs.
+- A click on the board is accepted as a route start or finish when it lands within 0.8 mm of the pad centre (`TOUR_PAD_REACH`); the preview and the fix still use the router's own snap.
 
 ## Blocked
 
 - 19:10 GMT: `pc-sh` exit 75 (drive C 5.5 GB free, floor 10 GB). At 19:23 GMT drive C showed 26.8 GB free.
-- 20:14 GMT: `pc-sh` exit 75 again (C 9.5 GB, then 9.1 GB; at 20:18 GMT 6.2 GB). The other seats hold 17.8, 14.0 and 13.7 GB of target folders; mine holds 7.0 GB (incremental 2.9, deps 1.8). No build runs until C is above 10 GB. Code work that needs no build goes on.
+- 20:14 GMT: `pc-sh` exit 75 again (C 9.5 GB, then 9.1 GB; at 20:18 GMT 6.2 GB). At 20:22 GMT C showed 31 GB and builds went on.
+- 20:41 GMT on: `pc-sh` exit 76, lane `021-attach-live` holds seat-app2 with a cargo build in the same checkout and target folder; I retry in the background and write code meanwhile.
 
 ## Remaining
 
-Build and verify the uncommitted code, route gating (pad-first start, wrong start and premature finish messages), stale and zero states, isolation guards (agent events, disallowed actions, native menus, autosave, recents, ledger), Escape, a11y names, quiet display settings, measured drift test and its break check, entry and replay, review-2 package, gates (`cargo check --workspace --all-targets`, comments, file-size, dead-pub, dup-fn, swallow).
+Capture package (review-2), then: select-tool drags and other pointer edits are still allowed on the practice board (the guard covers `run` only), native menu items and file drops, plugin, console and IPC entry points, entry (invitation), Help and Search "Take the tour", ledger outcome, asynchronous preparation ("Opening the practice board..."), run-id stamping of async results, Checks tabs ERC and Parity are shown in the dock, `Review an example` fork, a11y names for the two pads, decision table of the error-recovery rows.
 
 ## Prep for the new concept (2026-12-18, 19:45 GMT)
 

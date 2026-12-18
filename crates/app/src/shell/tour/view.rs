@@ -1,3 +1,4 @@
+use kelvin_engine::geom::V2;
 use rune::{Cursor, El, Span, col, el, row, text};
 
 use super::super::chrome::{self, Weight};
@@ -64,6 +65,14 @@ fn margin_key(s: &State) -> String {
     format!("tour-margin-{:?}", phase(s))
 }
 
+fn words_of(s: &State, phase: Phase) -> Vec<Piece> {
+    match (phase, s.tour_keys()) {
+        (Phase::Routing, Some(false)) => vec![Piece::Plain("Preview the track to D1 before you connect it.")],
+        (Phase::Routing, Some(true)) => vec![Piece::Plain("The track is still a preview.")],
+        _ => words(phase),
+    }
+}
+
 fn words(phase: Phase) -> Vec<Piece> {
     match phase {
         Phase::Drawing => vec![Piece::Plain("This wire connects the resistor R1 to the LED D1.")],
@@ -78,28 +87,44 @@ fn words(phase: Phase) -> Vec<Piece> {
     }
 }
 
-fn action(s: &State, phase: Phase) -> Option<El> {
+fn cancel_route(s: &State) -> El {
+    chrome::button(&s.theme.kit, "tour-cancel-route", "Cancel route", Weight::Secondary).on_press_tx(|s: &mut State, tx| {
+        tx.instant();
+        super::super::tools::selection_tool(s);
+    })
+}
+
+fn action(s: &State, phase: Phase) -> Vec<El> {
     let k = &s.theme.kit;
-    match phase {
-        Phase::Drawing => Some(
-            chrome::button(k, "tour-show-board", "Show on board", Weight::Primary).on_press_tx(|s: &mut State, tx| {
+    match (phase, s.tour_keys()) {
+        (Phase::Drawing, _) => vec![chrome::button(k, "tour-show-board", "Show on board", Weight::Primary).autofocus().on_press_tx(|s: &mut State, tx| {
+            tx.instant();
+            s.tour_show_board(tx.by_keys());
+        })],
+        (Phase::Locate, _) => vec![chrome::button(k, "tour-route-from", "Route from R1", Weight::Secondary).on_press_tx(|s: &mut State, tx| {
+            tx.instant();
+            s.tour_route_from_r1(tx.by_keys());
+        })],
+        (Phase::Routing, Some(false)) => vec![
+            chrome::button(k, "tour-preview", "Preview to D1", Weight::Primary).on_press_tx(|s: &mut State, tx| {
                 tx.instant();
-                s.tour_show_board(tx.by_keys());
+                s.tour_preview_to_d1();
             }),
-        ),
-        Phase::Locate => Some(chrome::button(k, "tour-route-from", "Route from R1", Weight::Secondary).on_press_tx(|s: &mut State, tx| {
-            tx.instant();
-            s.tour_route_from_r1();
-        })),
-        Phase::Armed | Phase::Routing => Some(chrome::button(k, "tour-cancel-route", "Cancel route", Weight::Secondary).on_press_tx(|s: &mut State, tx| {
-            tx.instant();
-            super::super::tools::selection_tool(s);
-        })),
-        Phase::Done => Some(chrome::button(k, "tour-back", &s.tour_back_label(), Weight::Primary).on_press_tx(|s: &mut State, tx| {
+            cancel_route(s),
+        ],
+        (Phase::Routing, Some(true)) => vec![
+            chrome::button(k, "tour-connect", "Connect to D1", Weight::Primary).on_press_tx(|s: &mut State, tx| {
+                tx.instant();
+                s.tour_connect_to_d1();
+            }),
+            cancel_route(s),
+        ],
+        (Phase::Armed | Phase::Routing, _) => vec![cancel_route(s)],
+        (Phase::Done, _) => vec![chrome::button(k, "tour-back", &s.tour_back_label(), Weight::Primary).autofocus().on_press_tx(|s: &mut State, tx| {
             tx.instant();
             s.leave_tour();
-        })),
-        _ => None,
+        })],
+        _ => Vec::new(),
     }
 }
 
@@ -117,13 +142,13 @@ pub fn margin(s: &State, frame: &Frame) -> Option<El> {
     }
     let phase = phase(s);
     let noted = s.tour_noted();
-    let words = noted.map_or_else(|| words(phase), |note| vec![Piece::Plain(note.words())]);
-    let button = if noted == Some(Note::CheckFirst) { Some(search_button(s)) } else { action(s, phase) };
+    let words = noted.map_or_else(|| words_of(s, phase), |note| vec![Piece::Plain(note.words())]);
+    let buttons = if noted == Some(Note::CheckFirst) { vec![search_button(s)] } else { action(s, phase) };
     let wide = s.ui.window_size[0] >= WIDE;
     let line = if wide {
-        row().key(margin_key(s)).gap(12.0).items_center().child(sentence(s, &words)).children(button)
+        row().key(margin_key(s)).gap(12.0).items_center().child(sentence(s, &words)).children(buttons)
     } else {
-        col().key(margin_key(s)).gap(8.0).items_start().child(sentence(s, &words)).children(button)
+        col().key(margin_key(s)).gap(8.0).items_start().child(sentence(s, &words)).children(buttons)
     };
     Some(frame.pin_in_focus(s, line.transition(motion::at_once()), Some(MARGIN_TOP), None, None, Some(MARGIN_LEFT)))
 }
@@ -189,9 +214,33 @@ impl State {
         }
     }
 
-    pub(super) fn tour_route_from_r1(&mut self) {
-        let Some(pad) = self.tour.as_ref().map(|tour| tour.anchors.pads[0]) else { return };
+    pub(super) fn tour_route_from_r1(&mut self, by_keys: bool) {
+        let Some(tour) = self.tour.as_mut() else { return };
+        tour.keys = by_keys.then_some(false);
+        let pad = tour.anchors.pads[0];
         super::super::tools::route::route_from_pad(self, pad);
+    }
+
+    pub(super) fn tour_keys(&self) -> Option<bool> {
+        let tour = self.tour.as_ref()?;
+        self.tour_facts().filter(|facts| facts.routing)?;
+        tour.keys
+    }
+
+    pub(super) fn tour_preview_to_d1(&mut self) {
+        let Some(tour) = self.tour.as_ref() else { return };
+        let target = tour.anchors.board[1];
+        if super::super::tools::route::tour_move_to(self, V2::new(target[0] as i32, target[1] as i32))
+            && let Some(tour) = self.tour.as_mut()
+        {
+            tour.keys = Some(true);
+        }
+    }
+
+    pub(super) fn tour_connect_to_d1(&mut self) {
+        let Some(tour) = self.tour.as_ref() else { return };
+        let target = tour.anchors.board[1];
+        super::super::tools::route::tour_fix_at(self, V2::new(target[0] as i32, target[1] as i32));
     }
 
     pub(super) fn tour_back_label(&self) -> String {

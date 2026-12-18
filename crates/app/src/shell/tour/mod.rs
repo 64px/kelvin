@@ -34,6 +34,7 @@ pub struct Tour {
     reveal: Option<reveal::Reveal>,
     edge: facts::Edge,
     note: Option<(facts::Note, facts::Facts)>,
+    keys: Option<bool>,
 }
 
 impl State {
@@ -48,7 +49,7 @@ impl State {
         match self.tour_posed() {
             Ok((anchors, layout)) => {
                 self.apply_layout(&anchors, &layout);
-                self.tour = Some(Box::new(Tour { run: RUNS.fetch_add(1, Ordering::Relaxed), origin, scratch, anchors, layout, sized: self.ui.window_size, reveal: None, edge: facts::Edge::default(), note: None }));
+                self.tour = Some(Box::new(Tour { run: RUNS.fetch_add(1, Ordering::Relaxed), origin, scratch, anchors, layout, sized: self.ui.window_size, reveal: None, edge: facts::Edge::default(), note: None, keys: None }));
                 self.apply_board_display();
                 Ok(())
             }

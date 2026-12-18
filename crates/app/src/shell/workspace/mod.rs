@@ -130,6 +130,10 @@ fn hand_agents_back(from: &mut State, to: &mut State) {
 }
 
 pub(crate) fn route_agent_event(s: &mut State, event: super::attach::Event) -> Option<super::attach::Event> {
+    if s.tour.is_some() {
+        s.agents.busy(event);
+        return None;
+    }
     if s.agents.denies(&event) {
         s.agents.turn_away(event);
         return None;

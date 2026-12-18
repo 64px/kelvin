@@ -138,6 +138,16 @@ impl Agents {
         }
     }
 
+    pub(crate) fn busy(&mut self, event: Event) {
+        match event {
+            Event::Call { reply, .. } => {
+                let _ = reply.send(Err("Kelvin is showing a practice board to its user; try again when the tour has ended".into()));
+            }
+            Event::Disconnected { session } => self.denied.retain(|known| *known != session),
+            Event::Connected { .. } | Event::Cancel { .. } => {}
+        }
+    }
+
     pub(crate) fn queue(&mut self, event: Event) {
         self.queued.push_back(event);
     }

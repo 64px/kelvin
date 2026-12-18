@@ -255,6 +255,18 @@ pub fn route_from_pad(s: &mut State, pad: Kiid) {
     advance(s);
 }
 
+pub fn tour_move_to(s: &mut State, target: V2) -> bool {
+    let cursor = editor(s).mirror(s, target);
+    let Some(r) = route(s).filter(|r| r.routing) else { return false };
+    r.cursor = Some((cursor, None));
+    step(s, "route.move", json!({ "at": at(s, cursor) }))
+}
+
+pub fn tour_fix_at(s: &mut State, target: V2) -> bool {
+    let cursor = editor(s).mirror(s, target);
+    route(s).is_some_and(|r| r.routing) && step(s, "route.fix", json!({ "at": at(s, cursor) }))
+}
+
 fn advance(s: &mut State) {
     loop {
         let Some(r) = route(s) else { return };
