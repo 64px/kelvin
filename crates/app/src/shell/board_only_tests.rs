@@ -75,6 +75,20 @@ fn no_view_split_or_action_panics_on_a_project_without_a_schematic_issue_9() {
                 frames(&mut rt, 6);
             });
         }
+        for view in [View::Board, View::Schematic] {
+            let mut rt = fresh(&file);
+            for query in ["", ">", "/", "@", "#", "!", "u1", "net", "annotate", "erc", "bom", "netlist", "sheet", "symbol", "update"] {
+                attempt(&format!("{name}: {view:?} palette search {query:?}"), &mut found, || {
+                    rt.update(move |s: &mut State, _| {
+                        s.set_view(view);
+                        s.ui.palette_open = true;
+                        s.ui.query.text = query.to_owned();
+                        let _ = super::palette::hits(s);
+                    });
+                    frames(&mut rt, 2);
+                });
+            }
+        }
         for partner in [View::Schematic, View::Board3d, View::Board] {
             let mut rt = fresh(&file);
             attempt(&format!("{name}: split with {partner:?}"), &mut found, || {
