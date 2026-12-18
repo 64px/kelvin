@@ -26,15 +26,26 @@ Other: `bus.unfold` with the id of a board item panicked "Board is not a screen"
 
 CLI/MCP harness: 0 panics (the tools reach the engine through the same registry, and `summary`, `find`, `check` already guard). App harness, views and splits: 0 panics (issue 9 project and pic_programmer board alone, all six views, three splits).
 
+## After (seat-eng2, 2026-12-18 22:50, commit before the copy fix)
+
+- Engine `cargo te board_only`: `core::board_only_tests::no_query_or_command_panics_on_a_project_without_a_schematic_issue_9` ok, 52.6 s (4 fixtures, every query and command, 3 argument sets each, `DownloadsPart` and `SearchesParts` skipped).
+- App `cargo test -p kelvin-app --bin kelvin-app board_only`: ok, 34.1 s (6 views, 3 splits, 15 palette searches in 2 views, every enabled keymap action and menu entry in Board and Schematic, plus the actions whose only reason to be disabled is "The project has no schematic.").
+- CLI `cargo test -p kelvin-cli --bin kelvin board_only`: ok, 4.5 s (legacy and default tool surfaces, `find` kinds, ERC, review, render views, code mode, the `kelvin sch ...` jobs).
+- The first app pass found `RescueSymbols` (in every view), then `UpdateSymbols` and `ChangeSymbols`: the dialogs read `project.rescue_candidates`, `symbol.library_links` and `schematic.update_symbol_fields`, which panic without a schematic.
+- The library-effect pass of the engine harness (queries and commands that contact a library server, skipped in the first pass) found `project.rescue_symbols`, `symbol.update`, `symbol.set_library_links`, `symbol.library_links`, `schematic.update_symbol_fields`, `project.rescue_candidates`.
+
 ## Done
 
 - Harnesses written and run; the before-list above.
-- Guard: `core/schematic_only.rs` lists the commands and queries that need a loaded schematic; `Engine::query` and `run_calls` refuse them with `CommandError::Refused("the project has no schematic")`, the message `sch_bom.rs` and the others give. `Design::loaded_schematic()` is the typed accessor; `sch_bom.rs` and `sch_bus_migration.rs` use it.
+- Guard: `core/schematic_only.rs` lists the commands and queries that need a loaded schematic; `Engine::query` and `run_calls` refuse them with `CommandError::Refused("the project has no schematic")`, the message `sch_bom.rs` and the others give. `Design::loaded_schematic()` is the typed accessor; `sch_bom.rs` and `sch_bus_migration.rs` use it. PR #8's refusal for `schematic.bus_migrations` and `bus_migration.apply` is in its own commit with a `Co-authored-by` for the author.
 - `bus.unfold` refuses an id that is not on a sheet.
+- App: Rescue Symbols, Remap Symbols, Update Symbols and Change Symbols are disabled with "The project has no schematic." (`palette/enable.rs`); Rescue Symbols says why when the engine refuses.
+- Copy: the no-schematic, no-board and no-3D-board notices said "the switch at the top left"; the switch is at the top centre. Now "Switch to Board at the top." and "Switch to Schematic at the top."
+- Snapshots (before the copy fix): `~/kelvin-build/021/boardonly/board-issue9.png`, `board-pic.png`, `sheet-plain-issue9.png`, `sheet-plain-pic.png`.
 
 ## Remaining
 
-- Run the engine harness after the fix; the app action sweep (an action ends the test process with exit 0xffffffff: trace which); snapshots; break-and-restore of the harness.
+- Break-and-restore evidence; snapshots after the copy fix.
 
 ## Decisions
 
