@@ -1135,3 +1135,17 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 - Tests: `restore_brings_back_what_a_client_s_revert_discarded_and_the_reply_is_unchanged` and `restore_brings_back_the_text_variables_that_a_client_replaced` (`crates/app/src/shell/api_host.rs`).
 - Outputs: no file format, number or order differs.
 - Decided: approved on 2026-12-16 for Kelvin 0.2.0.
+
+## Kelvin 0.2.1: router drag
+
+### A walkaround drag that cannot be solved at the cursor stays at the nearest valid point
+
+- Lane: 021-pns-drag, Robbe Derks PR #1 (`robbederks/kicad-source`, "keep dragged track at the nearest valid position in walkaround")
+- Reason class: loses or corrupts work
+- KiCad source: `pcbnew/router/pns_dragger.cpp`, `DRAGGER::Drag`
+- KiCad does: when walkaround has no solution at the cursor, the preview falls back to the undragged track, while `FixRoute` commits the last position that did solve. The track snaps back on screen and the committed result differs from what was shown.
+- Kelvin does: `Dragger::drag_walkaround_nearest` (`crates/engine/src/router/pns_dragger.rs`) halves the distance between the last reachable point and the cursor up to 8 times, keeps the furthest point that solves and leaves that solution in the drag node, so the preview and the commit agree.
+- Why: the board changes to something other than what the person was shown.
+- Test: `walkaround_drag_stops_at_the_nearest_valid_point_instead_of_snapping_back` (`crates/engine/src/router/tests/drag.rs`).
+- Outputs: no file format, number or order differs; only a drag that KiCad would have shown snapped back is affected.
+- Decided: approved on 2026-12-18 for Kelvin 0.2.1.

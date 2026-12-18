@@ -630,6 +630,40 @@ impl Dragger {
         ok
     }
 
+    fn drag_walkaround_nearest(&mut self, ctx: &mut AlgoCtx<'_, '_>, p: V2) -> bool {
+        const MAX_STEPS: i32 = 8;
+
+        let mut reachable = self.last_valid_point;
+        let mut blocked = p;
+        let mut solved = false;
+
+        for _ in 0..MAX_STEPS {
+            let mid = reachable + V2::new((blocked.x - reachable.x) / 2, (blocked.y - reachable.y) / 2);
+
+            if mid == reachable {
+                break;
+            }
+
+            solved = self.drag_walkaround(ctx, mid);
+
+            if solved {
+                reachable = mid;
+            } else {
+                blocked = mid;
+            }
+        }
+
+        if !solved {
+            solved = self.drag_walkaround(ctx, reachable);
+        }
+
+        if solved {
+            self.last_valid_point = reachable;
+        }
+
+        solved
+    }
+
     fn shove_dragged_line(&mut self, ctx: &mut AlgoCtx<'_, '_>, p: V2) {
         let mut dragged_pre_shove = self.dragged_line.clone();
 
@@ -821,6 +855,7 @@ impl Dragger {
             if ret {
                 self.last_valid_point = p;
             }
+        } else if self.current_mode == PnsMode::Walkaround && self.drag_walkaround_nearest(ctx, p) {
         } else if let Some(last) = self.last_node {
             let parent = ctx.world.get_parent(last).expect("a drag node has a parent");
             let restored = ctx.world.branch(parent);
