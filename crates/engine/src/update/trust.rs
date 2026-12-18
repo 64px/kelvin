@@ -109,6 +109,13 @@ mod tests {
     }
 
     #[test]
+    fn a_signature_that_the_owners_vault_key_made_with_openssl_verifies_with_the_compiled_key() {
+        let signature = "15ad486e17592833f69e246e73ef5eaa45d41af79d10066582998e0ec084c63b09874bd64d6c2c874e736bf487be6963c950df81d6de730213425558f032f609";
+        verify_sums(b"kelvin update key check 1\n", signature.as_bytes(), &compiled_key()).unwrap();
+        assert!(verify_sums(b"kelvin update key check 2\n", signature.as_bytes(), &compiled_key()).is_err());
+    }
+
+    #[test]
     fn the_compiled_key_is_a_valid_key_and_a_signing_key_of_another_pair_is_refused() {
         compiled_key();
         let error = sign_sums(b"x", &to_hex(&[3u8; 32])).unwrap_err();
