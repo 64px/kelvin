@@ -545,7 +545,7 @@ fn first_pass(board: &Board, rules: &FillRules, connectivity: &ConnectivityData,
         if let Some(fill) = filled {
             if board.zones.get(z).is_some_and(|zone| zone.is_on_copper_layer()) {
                 let _scope = op_trace::scope("triangulate");
-                cache_fill_triangulation(board, z, layer, &fill, rules.memo);
+                inner_pool().install(|| cache_fill_triangulation(board, z, layer, &fill, rules.memo));
             }
             let _ = live.slots[i].set(fill);
             if let Some(progress) = rules.progress {
