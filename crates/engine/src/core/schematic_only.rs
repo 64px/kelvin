@@ -16,9 +16,12 @@ const COMMANDS: &[&str] = &[
     "annotation.increment",
     "annotation.clear",
     "project.remap_symbols",
+    "project.rescue_symbols",
+    "symbol.update",
+    "symbol.set_library_links",
 ];
 
-const QUERIES: &[&str] = &["symbol.fields", "schematic.netclass_assignment", "schematic.net_navigator", "schematic.find", "schematic.connection_at", "project.rescue_candidates"];
+const QUERIES: &[&str] = &["symbol.fields", "schematic.netclass_assignment", "schematic.net_navigator", "schematic.find", "schematic.connection_at", "project.rescue_candidates", "symbol.library_links", "schematic.update_symbol_fields"];
 
 pub(super) fn command(design: &Design, name: &str) -> Result<(), CommandError> {
     if COMMANDS.contains(&name) { design.loaded_schematic().map(drop) } else { Ok(()) }
