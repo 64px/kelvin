@@ -310,3 +310,63 @@ fn restore_and_rollback_refuse_a_link_to_an_unrelated_directory() {
     assert!(error.contains("rollback failed") && error.contains("Restore path is a link"), "{error}");
     assert_eq!(std::fs::read_to_string(outside.join("other.kicad_sch")).unwrap(), "keep");
 }
+
+fn modified_at(dir: &Path, name: &str, offset_seconds: i64) {
+    let now = std::time::SystemTime::now();
+    let at = if offset_seconds < 0 { now - Duration::from_secs(offset_seconds.unsigned_abs()) } else { now + Duration::from_secs(offset_seconds.unsigned_abs()) };
+    std::fs::File::options().write(true).open(dir.join(name)).unwrap().set_modified(at).unwrap();
+}
+
+fn an_autosave_over_a_saved_board(dir: &Path) -> LocalHistory {
+    let history = LocalHistory::new(dir);
+    write(dir, "board.kicad_sch", "saved");
+    assert!(snapshot_of(dir, "saved"));
+    assert!(history.tag_save("project"));
+    write(dir, "board.kicad_sch", "autosaved");
+    assert!(snapshot_of(dir, "Autosave"));
+    history
+}
+
+#[test]
+fn probe_crash_files_older_than_the_autosave() {
+    let temp = Temp::new();
+    let dir = project(&temp);
+    let history = an_autosave_over_a_saved_board(&dir);
+    write(&dir, "board.kicad_sch", "saved");
+    modified_at(&dir, "board.kicad_sch", -3600);
+    let offer = history.recovery_offer();
+    eprintln!("PROBE crash: {offer:?}");
+}
+
+#[test]
+fn probe_saved_outside_after_the_autosave() {
+    let temp = Temp::new();
+    let dir = project(&temp);
+    let history = an_autosave_over_a_saved_board(&dir);
+    write(&dir, "board.kicad_sch", "saved headless");
+    modified_at(&dir, "board.kicad_sch", 3600);
+    eprintln!("PROBE outside: {:?}", history.recovery_offer());
+}
+
+#[test]
+fn probe_touched_after_the_autosave() {
+    let temp = Temp::new();
+    let dir = project(&temp);
+    let history = an_autosave_over_a_saved_board(&dir);
+    write(&dir, "board.kicad_sch", "saved");
+    modified_at(&dir, "board.kicad_sch", 3600);
+    eprintln!("PROBE touched: {:?}", history.recovery_offer());
+}
+
+#[test]
+fn probe_view_state_only() {
+    let temp = Temp::new();
+    let dir = project(&temp);
+    write(&dir, "board.kicad_prl", "{}");
+    let history = an_autosave_over_a_saved_board(&dir);
+    write(&dir, "board.kicad_sch", "saved");
+    modified_at(&dir, "board.kicad_sch", -3600);
+    write(&dir, "board.kicad_prl", "{\"changed\":1}");
+    modified_at(&dir, "board.kicad_prl", 3600);
+    eprintln!("PROBE prl: {:?}", history.recovery_offer());
+}
