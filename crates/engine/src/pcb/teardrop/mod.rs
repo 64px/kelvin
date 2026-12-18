@@ -131,7 +131,7 @@ pub(super) fn rebuild(board: &mut Board, rules: &FillRules, dirty: Option<&Teard
     if rules.design.teardrop_track.enabled && dirty.is_none_or(|dirty| !dirty.tracks.is_empty()) {
         manager.add_teardrops_on_tracks(board, dirty.map(|dirty| &dirty.tracks));
     }
-    if rules.design.teardrop_t_junction.enabled && dirty.is_none_or(|dirty| !dirty.tracks.is_empty()) {
+    if dirty.is_none_or(|dirty| !dirty.tracks.is_empty()) {
         manager.add_teardrops_on_t_junctions(board, dirty.map(|dirty| &dirty.tracks));
     }
     manager.set_teardrop_priorities(board);
