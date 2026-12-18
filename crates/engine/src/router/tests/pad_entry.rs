@@ -175,7 +175,7 @@ fn pad_entry_an_exit_that_would_collide_is_not_taken() {
     let mut world = fixtures::world(&resolver);
     let center = V2::new(50000000, 50000000);
     world.add_raw(World::ROOT, Item::Solid(rotated_pad(center, PAD_SIZE, 0.0, NET)));
-    world.add_raw(World::ROOT, wall(center + V2::new(1300000, 0), V2::new(300000, 3000000)));
+    world.add_raw(World::ROOT, wall(center + V2::new(1300000, 0), V2::new(300000, 1500000)));
     let id = pad_in(&world, center);
     let target = center + V2::new(4000000, -4000000);
     let proto = line_of(&[(center.x, center.y), (target.x, target.y)]);
@@ -190,7 +190,7 @@ fn pad_entry_an_exit_that_would_collide_is_not_taken() {
     let straight_out = line_of(&[(center.x, center.y), (center.x + 800000 + WIDTH, center.y)]);
     assert!(world.check_colliding(World::ROOT, crate::router::pns_item::ItemRef::from(&straight_out), ANY_T).is_some());
 
-    world.add_raw(World::ROOT, wall(center + V2::new(-1300000, 0), V2::new(300000, 3000000)));
+    world.add_raw(World::ROOT, wall(center + V2::new(-1300000, 0), V2::new(300000, 1500000)));
     world.add_raw(World::ROOT, wall(center + V2::new(0, 900000), V2::new(3000000, 300000)));
     world.add_raw(World::ROOT, wall(center + V2::new(0, -900000), V2::new(3000000, 300000)));
     let mut boxed = proto.line.clone();
