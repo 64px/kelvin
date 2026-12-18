@@ -922,8 +922,9 @@ pub(super) fn a_route_leaves_a_turned_pad_along_the_pad_axis_and_a_free_route_do
     let turned = |index: u32, at: (f64, f64), pad: &str| {
         footprint(index, at, pad).replacen(&format!("(at {} {})", at.0, at.1), &format!("(at {} {} 30)", at.0, at.1), 1)
     };
-    let smd_rect = "(pad \"1\" smd rect (at 0 0) (size 1.6 0.8) (layers \"F.Cu\") (net \"N1\") (uuid \"dddddddd-0000-4000-8000-000000000204\"))";
-    for pad in [smd_rect, THT] {
+    let smd_rect = "(pad \"1\" smd rect (at 0 0 30) (size 1.6 0.8) (layers \"F.Cu\") (net \"N1\") (uuid \"dddddddd-0000-4000-8000-000000000204\"))";
+    let tht = THT.replace("(at 0 0)", "(at 0 0 30)");
+    for pad in [smd_rect, tht.as_str()] {
         let mut engine = board("route-turned-pad", &format!("{} {}", turned(1, (10.0, 10.0), pad), footprint(2, (30.0, 20.0), SMD_FRONT)));
         let first_direction = |engine: &mut Engine| {
             step(engine, "route.start", json!({ "at": mm(10.0, 10.0) }));
