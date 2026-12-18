@@ -6,6 +6,7 @@ use crate::geom::V2;
 use super::pns_item::{ItemId, ANY_T, ARC_T, MK_LOCKED, SEGMENT_T};
 use super::pns_itemset::ItemSet;
 use super::pns_line::Line;
+use super::pns_link_holder::LinkHolder;
 use super::pns_node::{NodeId, World};
 use super::pns_via::ViaHandle;
 
