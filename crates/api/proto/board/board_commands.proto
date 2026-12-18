@@ -532,8 +532,8 @@ message KelvinFillZones
 
 // Kelvin extension, not in KiCad: the router's optimizer on routed copper, headless, after kiapi.backplane.OptimizeTracks
 // of BackplaneWorks/Backplane_KiCad (pull request 50). Each requested track stands for its whole line, the chain of
-// tracks between pads, vias and junctions. Lines of differential pairs, with arcs and with a locked track stay as they
-// are, and a line whose optimized form would collide stays too. One undo step; zones are not refilled. With neither
+// tracks between pads, vias and junctions. Lines of differential pairs and with arcs stay as they
+// are, so does a locked track (a line is cut at each one), and a line whose optimized form would collide stays too. One undo step; zones are not refilled. With neither
 // items nor nets every track of the board is a target; give one of them, not both. Returns KelvinOptimizeTracksResponse.
 message KelvinOptimizeTracks
 {

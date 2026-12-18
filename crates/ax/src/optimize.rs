@@ -15,8 +15,8 @@ pub(crate) const USAGE: &str = "usage: kelvin pcb optimize-tracks BOARD [--net N
 Shortens and straightens routed copper with the router's optimizer: segments are merged, obtuse and colinear\n\
 corners joined, and pad entries and fanouts cleaned up, where the result is shorter or has fewer corners and\n\
 collides with nothing. With neither --net nor --track every track of the board is a target; give one of them,\n\
-not both. Lines of differential pairs, with arcs and with a locked track stay as they are. --remove-loops also\n\
-removes other lines between the same two joints. The board is saved in place unless -o names another file;\n\
+not both. Lines of differential pairs and with arcs stay as they are, and so does a locked track (a line is cut\n\
+at each one). --remove-loops also removes other lines between the same two joints. The board is saved in place unless -o names another file;\n\
 --dry-run only reports. Nothing is written when the checks that do {save: true} runs hold the change (new DRC\n\
 or ERC errors, changed rules, pads off their nets; exit code 1); --force writes anyway.";
 

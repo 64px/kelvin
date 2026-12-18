@@ -54,7 +54,7 @@ fn optimize(engine: &mut Engine, args: Value) -> Value {
 }
 
 fn zigzag_board(name: &str, locked: bool) -> Engine {
-    let mut items = vec![pad(1, (10.0, 10.0), "N1"), pad(2, (18.0, 18.0), "N1"), pad(3, (14.0, 14.0), "N2")];
+    let mut items = vec![pad(1, (10.0, 10.0), "N1"), pad(2, (18.0, 18.0), "N1"), pad(3, (13.0, 13.0), "N2")];
     items.extend(staircase(1, (10.0, 10.0), "N1", locked));
     board(name, &items.join("\n"))
 }
@@ -81,7 +81,7 @@ fn a_zigzag_track_becomes_shorter_with_fewer_segments_around_a_foreign_pad_and_o
 }
 
 #[test]
-fn locked_lines_and_lines_of_other_nets_stay_and_the_report_counts_the_locked_one() {
+fn locked_tracks_stay_and_lines_of_other_nets_stay_and_the_report_counts_each_locked_track_as_skipped() {
     let mut items = vec![pad(1, (10.0, 10.0), "N1"), pad(2, (18.0, 18.0), "N1"), pad(3, (10.0, 30.0), "N2"), pad(4, (18.0, 38.0), "N2")];
     items.extend(staircase(1, (10.0, 10.0), "N1", true));
     items.extend(staircase(11, (10.0, 30.0), "N2", false));
@@ -89,7 +89,7 @@ fn locked_lines_and_lines_of_other_nets_stay_and_the_report_counts_the_locked_on
     let before = engine.design().render(DocId::Board);
 
     let report = optimize(&mut engine, json!({ "nets": ["N1"] }));
-    assert_eq!((report["considered"].as_u64(), report["optimized"].as_u64(), report["skipped"]["locked"].as_u64()), (Some(1), Some(0), Some(1)));
+    assert_eq!((report["considered"].as_u64(), report["optimized"].as_u64(), report["skipped"]["locked"].as_u64()), (Some(8), Some(0), Some(8)), "a line is cut at each locked track");
     assert_eq!(engine.design().render(DocId::Board), before, "a locked line is not touched");
 
     let first_of_other_net = uuid(11);

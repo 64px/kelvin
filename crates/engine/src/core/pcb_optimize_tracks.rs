@@ -25,7 +25,7 @@ pub(super) const OPTIMIZE_TRACKS: CommandDef = CommandDef {
                   with no editor: each line of tracks between pads, vias and junctions is merged, its obtuse and colinear corners \
                   are joined, and its pad entries and fanouts are cleaned up, when the result is shorter or has fewer corners and \
                   collides with nothing. Give items (the tracks) or nets, or neither for every track of the board. Lines of \
-                  differential pairs, with arcs, and with a locked track stay as they are. One undo step. The output gives the lines \
+                  differential pairs and lines with arcs stay as they are, and so does a locked track: a line is cut at each locked track. One undo step. The output gives the lines \
                   seen, optimized and skipped, the tracks removed and added with their ids, and the length saved in nanometres. \
                   Zones are not refilled. Example: {\"nets\":[\"SCL\",\"SDA\"],\"effort\":\"medium\"}.",
     args: &[
