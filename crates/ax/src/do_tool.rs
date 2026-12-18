@@ -102,6 +102,10 @@ struct Facts {
     checked_library_additions: Vec<String>,
 }
 
+pub fn only_the_board_is_unsaved(unsaved: &[String]) -> bool {
+    !unsaved.is_empty() && unsaved.iter().all(|file| file.ends_with(".kicad_pcb") || file.ends_with(".kicad_dru"))
+}
+
 fn unchecked_files(unsaved: &[String]) -> Vec<&str> {
     unsaved.iter().map(String::as_str).filter(|file| !CHECKED_FILES.iter().any(|kind| file.ends_with(kind))).collect()
 }
@@ -364,6 +368,9 @@ fn run_request<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value, 
             for (name, erc, present, asked) in [("drc", false, facts.board, Verify::Drc), ("erc", true, facts.schematic, Verify::Erc)] {
                 let gated = save && present;
                 if !gated && !(verify == asked || (verify == Verify::All && present)) {
+                    continue;
+                }
+                if erc && !gated && verify == Verify::All && only_the_board_is_unsaved(&facts.unsaved) {
                     continue;
                 }
                 let before = check(state, inner, erc, true).and_then(|report| match report["unread"].as_str() {
