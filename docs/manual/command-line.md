@@ -144,7 +144,7 @@ For long jobs and full tool arguments, see the [MCP reference](https://github.co
 | `0` | The command finished and found nothing to report |
 | `1` | The command failed, was used wrongly, or had its save held back by checks |
 | `2` | A bad command line for `kelvin do`, or an incomplete autoroute with `--require-complete` |
-| `3` | A project or folder could not be read, or `--save` did not save |
+| `3` | A project or folder could not be read, `--save` did not save, or `kelvin plugin test` found new DRC or ERC errors |
 | `5` | Output was written and problems were found: failed rows in `kelvin pcb fab`, problems in `kelvin fab check`, or findings in `kelvin parts check` |
 
 The exact meaning of `1`, `2`, and `3` depends on the command; check each command's `--help` output. Commands that accept `--exit-code-violations` or `--exit-code` return a nonzero code when they find violations or differences.

@@ -117,7 +117,7 @@ kelvin plugin run via-stitch --board board.kicad_pcb --param net=GND --param spa
 <tr><th scope="row"><code>0</code></th><td>The command finished and found nothing to report</td></tr>
 <tr><th scope="row"><code>1</code></th><td>The command failed, was used wrongly, or had its save held back by checks</td></tr>
 <tr><th scope="row"><code>2</code></th><td>A bad command line for <code>kelvin do</code>, or an incomplete autoroute with <code>--require-complete</code></td></tr>
-<tr><th scope="row"><code>3</code></th><td>A project or folder could not be read, or <code>--save</code> did not save</td></tr>
+<tr><th scope="row"><code>3</code></th><td>A project or folder could not be read, <code>--save</code> did not save, or <code>kelvin plugin test</code> found new DRC or ERC errors</td></tr>
 <tr><th scope="row"><code>5</code></th><td>Output was written and problems were found: failed rows in <code>kelvin pcb fab</code>, problems in <code>kelvin fab check</code>, or findings in <code>kelvin parts check</code></td></tr>
 </tbody></table></div>
 <p>The exact meaning of <code>1</code>, <code>2</code>, and <code>3</code> depends on the command; check each command&#39;s <code>--help</code> output. Commands that accept <code>--exit-code-violations</code> or <code>--exit-code</code> return a nonzero code when they find violations or differences.</p>
