@@ -25,7 +25,7 @@ use super::fixtures::{self, points, NET};
 use super::mocks::{MockIface, MockRuleResolver};
 
 const OBSTACLE_NET: NetHandle = NetHandle(2);
-const WIDTH: i32 = 200000;
+pub(super) const WIDTH: i32 = 200000;
 
 fn new_world<'r>(resolver: &'r MockRuleResolver, iface: &'r MockIface<'r>) -> World<'r> {
     let mut world = fixtures::world(resolver);
@@ -60,7 +60,7 @@ fn visible_items(world: &World<'_>, node: NodeId) -> Vec<ItemId> {
     items
 }
 
-fn assert_drc_clean(world: &World<'_>, node: NodeId, extra: &[&Line]) {
+pub(super) fn assert_drc_clean(world: &World<'_>, node: NodeId, extra: &[&Line]) {
     for id in visible_items(world, node) {
         let obstacle = world.check_colliding(node, world.item(id), ANY_T);
         assert!(obstacle.is_none(), "item {id:?} violates clearance against {:?}", obstacle.map(|o| o.item));
@@ -281,20 +281,20 @@ fn shove_reduce_springback_restores_on_retreat() {
     assert_drc_clean(&world, retreat_node, &[&short_head]);
 }
 
-fn routing_settings(mode: PnsMode) -> RoutingSettings {
+pub(super) fn routing_settings(mode: PnsMode) -> RoutingSettings {
     let mut settings = RoutingSettings::default();
     settings.set_mode(mode);
     settings
 }
 
-fn router_sizes() -> SizesSettings {
+pub(super) fn router_sizes() -> SizesSettings {
     let mut sizes = SizesSettings::default();
     sizes.track_width = WIDTH;
     sizes.board_min_track_width = 100000;
     sizes
 }
 
-fn new_router<'r>(iface: &'r MockIface<'r>, mode: PnsMode) -> Router<'r> {
+pub(super) fn new_router<'r>(iface: &'r MockIface<'r>, mode: PnsMode) -> Router<'r> {
     let mut router = Router::new(iface);
     router.load_settings(routing_settings(mode));
     router.update_sizes(&router_sizes());
@@ -302,7 +302,7 @@ fn new_router<'r>(iface: &'r MockIface<'r>, mode: PnsMode) -> Router<'r> {
     router
 }
 
-fn line_placer<'a>(router: &'a Router<'_>) -> &'a LinePlacer {
+pub(super) fn line_placer<'a>(router: &'a Router<'_>) -> &'a LinePlacer {
     let Some(Placer::Line(placer)) = router.placer() else { panic!("the router is not placing a line") };
     placer
 }

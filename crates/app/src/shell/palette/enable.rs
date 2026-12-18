@@ -98,7 +98,7 @@ pub fn disabled(s: &State, target: &Target) -> Option<&'static str> {
         Action::SplitWith3d if !super::super::workspace::split::available(s, View::Board3d) => Some("This project has no board."),
         Action::CloseSplit if !s.split.on => Some("No split is open."),
         Action::SwapSplitSides | Action::ToggleSplitLink if !super::super::workspace::split::active(s) => Some("No split is open."),
-        Action::RouteSettings | Action::RoutePairDimensions if s.ui.view != View::Board => Some("The board editor sets up the router."),
+        Action::RouteSettings | Action::RouteOrthogonalPadEntry | Action::RoutePairDimensions if s.ui.view != View::Board => Some("The board editor sets up the router."),
         Action::DrawArcPosture | Action::DrawWidthUp | Action::DrawWidthDown | Action::DrawDeleteLastPoint | Action::DrawCloseOutline | Action::DrawDimensionArrows if !super::super::tools::drawing_tool(s) => Some("Start a drawing tool first."),
         Action::DrawRuleArea if s.ui.view == View::Footprint && s.footprint_editor.open.is_none() => Some("Open a footprint first."),
         Action::DrawTextBox | Action::DrawTable if !matches!(s.ui.view, View::Schematic | View::Board | View::Footprint) => Some("The schematic, board and footprint editors draw this."),
