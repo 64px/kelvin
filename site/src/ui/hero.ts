@@ -1,7 +1,7 @@
 import copy from '../content/copy.json';
 import { heroCta } from './cta';
 import { el } from './dom';
-import { shotUrl } from './shot';
+import { HERO_SIZES, setShot } from './shot';
 import { section, T } from './stage';
 
 export function buildHero(): HTMLElement {
@@ -16,7 +16,7 @@ export function buildHero(): HTMLElement {
 
   const win = place(el('div', 'window tile reveal'), { x: 240, y: 416, w: 1120, fs: T.body });
   const img = el('img');
-  img.src = shotUrl('board');
+  setShot(img, 'board', HERO_SIZES);
   img.alt = 'The PIC programmer board in Kelvin with red and blue traces and the Layers panel open';
   img.width = 2560;
   img.height = 1600;

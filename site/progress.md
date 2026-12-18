@@ -245,3 +245,10 @@ Analytics (2026-12-18): PostHog, organization "Kelvin", project "Kelvin site" (i
 Listings (2026-12-18): AlternativeTo "Kelvin PCB" submitted (free queue, 9 alternatives linked, `alternativeto.net/software/kelvin-pcb/`); Brave URL submit Success for 4 URLs; Glama already indexes `glama.ai/mcp/servers/hridaya423/kelvin` (backlink on `/mcp/` for the awesome-mcp-servers PR). mcpservers.org submitted on the free plan (review within 2 weeks; approval email goes to the user).
 
 Remaining: `../aeo/actions.md` N1–N11; Core Web Vitals (PageSpeed API quota was exhausted on 2026-12-18).
+
+## Mobile load (2026-12-18)
+
+- Live Lighthouse before (mobile, slow 4G, 4x CPU): score 59, LCP 4.2 s, TBT 810 ms, 751 KiB; desktop 98. The hero is a 2560 px, 300 KB screenshot sent to phones; the crawler copy in `#app` also fetched it before JS replaced it.
+- Fix: `pnpm shots` writes 800/1280/1920 px copies of each screenshot (`scripts/shot-sizes.mjs`, cwebp q85 sharp_yuv); hero, views, preload and the crawler `<img>` use `srcset`/`sizes`. `/assets/*` (hashed) now `immutable` for a year (`vercel.json`; was 4 h).
+- Local static server, before → after, 3 runs each: mobile score 75 → 79, LCP 5.6 → 4.6 s, 807 → 563 KiB; desktop 1,435 → 1,249 KiB. An iPhone (390 px, 3x) gets the 1280 copy; crop at device pixels matches the 2560 original by eye. Not deployed yet.
+- Left: LCP waits for the intro (plays on every load, by decision) and JS-built hero. TBT in Lighthouse is mostly WebGL texture upload under software GL; a real-phone trace is needed before acting on it. 105 KiB unused JS is GSAP/ScrollTrigger.

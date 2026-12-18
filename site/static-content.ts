@@ -72,7 +72,7 @@ export function render(c: any, version: string): string {
         tag('p', c.views.sub),
         list((c.views.tabs ?? []).map((t: any) => `${esc(t.name)}: ${esc(t.caption)}`)),
         tag('p', c.views.stat),
-        `<p><img src="/shots/board.webp?v=${esc(version)}" width="2560" height="1600" loading="lazy" alt="The PIC programmer board in Kelvin with red and blue traces and the Layers panel open"></p>`,
+        `<p><img src="/shots/board.webp?v=${esc(version)}" srcset="${[800, 1280, 1920].map((w) => `/shots/board-${w}.webp?v=${esc(version)} ${w}w`).join(', ')}, /shots/board.webp?v=${esc(version)} 2560w" sizes="(max-width: 899px) or (orientation: portrait) calc(100vw - 40px), 70vw" width="2560" height="1600" loading="lazy" alt="The PIC programmer board in Kelvin with red and blue traces and the Layers panel open"></p>`,
       ),
     c.palette && section('palette', tag('h2', c.palette.h2), tag('p', c.palette.sub)),
     c.everything &&

@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "bake": "python3 bake/scenes.py",
+    "shots": "node scripts/shot-sizes.mjs",
     "measured": "node scripts/measured.mjs",
     "test": "node --test scripts/measured.test.mjs",
     "indexnow": "node scripts/indexnow.mjs"

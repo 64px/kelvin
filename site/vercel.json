@@ -1,4 +1,7 @@
 {
+  "headers": [
+    { "source": "/assets/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }] }
+  ],
   "rewrites": [
     { "source": "/a/static/:path(.*)", "destination": "https://us-assets.i.posthog.com/static/:path" },
     { "source": "/a/:path(.*)", "destination": "https://us.i.posthog.com/:path" }
