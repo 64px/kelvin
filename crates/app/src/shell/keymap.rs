@@ -1501,3 +1501,5 @@ impl Keymap {
 }
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod manual;
