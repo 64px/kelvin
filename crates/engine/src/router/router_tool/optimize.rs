@@ -4,7 +4,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use crate::geom::V2;
 use crate::kiid::Kiid;
-use crate::router::pns_item::{ItemId, ItemRef, NetHandle, ANY_T, ARC_T, SEGMENT_T};
+use crate::router::pns_item::{ItemId, NetHandle, ARC_T, SEGMENT_T};
 use crate::router::pns_line::Line;
 use crate::router::pns_link_holder::LinkHolder;
 use crate::router::pns_node::World;
@@ -124,9 +124,6 @@ impl RouterTool {
                     }
                     best = next;
                     improved = true;
-                }
-                if improved && world.check_colliding(node, ItemRef::from(&best), ANY_T).is_some() {
-                    improved = false;
                 }
                 let node = if improved {
                     world.add_line(node, &mut best, false);
