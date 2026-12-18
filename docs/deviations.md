@@ -1135,3 +1135,19 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 - Tests: `restore_brings_back_what_a_client_s_revert_discarded_and_the_reply_is_unchanged` and `restore_brings_back_the_text_variables_that_a_client_replaced` (`crates/app/src/shell/api_host.rs`).
 - Outputs: no file format, number or order differs.
 - Decided: approved on 2026-12-16 for Kelvin 0.2.0.
+
+## Router in 0.2.1
+
+### Orthogonal pad entry and exit
+
+- Lane: 021 pad-entry
+- Reason class: none of the three; the owner's plan of 2026-12-18 (`docs/plans/2026-12-18-0.2.1.md`, "Orthogonal pad entry is on by default") orders it.
+- KiCad source: `pcbnew/router/pns_line_placer.cpp` (`LINE_PLACER::Trace`, `rhWalkBase`, `rhWalkOnly`, `rhShoveOnly`), `pns_optimizer.cpp` (`OPTIMIZER::smartPadsSingle`), `pns_shove.cpp` (`SHOVE::runOptimizer`), `pns_routing_settings.cpp`. The new code is a port of `pcbnew/router/pns_pad_entry.cpp` and `.h` of the Backplane KiCad fork (pull request 49, commit 82d468cd5cf); KiCad 10.0.8 has no such file.
+- KiCad does: a track that starts at a pad centre or ends on a pad leaves it along the router's own posture, often as a 45 degree line through the pad corner. The smart pad optimizer picks breakouts from a list that includes diagonals.
+- Kelvin does: with the router setting `orthogonal_pad_entry` on, the first segment leaves a start pad, and the last segment enters an end pad, along one of the pad's four own axes (its angle including the footprint rotation), and runs at least one track width past the pad edge before the first 45 or 90 degree bend. The smart pad optimizer uses only those four axis breakouts. In walkaround and shove an exit that would collide is not taken and the line stays as the router made it; in highlight mode the least bad exit is shown. Straight-line ortho mode and free-angle routing in highlight mode are left alone. Once a click has fixed the first segments, the exit is committed and not rebuilt.
+- Default: on, for the interactive router, the route commands of the CLI and the agent tools. The setting is `orthogonal_pad_entry` of `route.set_settings`, the checkbox "Leave and enter pads straight" in Interactive Router Settings, and the palette action "Straight pad exits". The route HUD shows its state.
+- Why: tracks that leave a pad at an angle through its corner are a manufacturing and review problem the owner wants gone by default.
+- Cost: routes that start or end on pads differ from KiCad's router in the first and last segment, and a few more corners can appear near a pad. A route that is the same as KiCad's with the setting off needs `orthogonal_pad_entry` set to false.
+- Outputs: the setting is router session state. It is written to no board, project or settings file, so saved `.kicad_pcb`, `.kicad_sch` and `.kicad_pro` files carry no new token and stay readable by KiCad 10. Only the tracks that the router places differ.
+- Tests: the `pad_entry_*` tests of `crates/engine/src/router/tests/pad_entry.rs`.
+- Decided: approved on 2026-12-18 for Kelvin 0.2.1.
