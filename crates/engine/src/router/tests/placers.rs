@@ -33,7 +33,7 @@ pub(super) fn new_world<'r>(resolver: &'r MockRuleResolver, iface: &'r MockIface
     world
 }
 
-fn rect_solid(x0: i32, y0: i32, w: i32, h: i32, net: NetHandle) -> Solid {
+pub(super) fn rect_solid(x0: i32, y0: i32, w: i32, h: i32, net: NetHandle) -> Solid {
     let mut s = Solid::default();
     s.set_pos(V2::new(x0 + w / 2, y0 + h / 2));
     s.set_shape(Shape::Rect(ShapeRect::new(x0, y0, w, h)));

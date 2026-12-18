@@ -12,7 +12,7 @@ use crate::router::pns_router::{DM_ANY, DM_CORNER};
 
 use super::fixtures::{self, NET};
 use super::mocks::{MockIface, MockRuleResolver};
-use super::placers::{assert_drc_clean, net_lines, new_world, routing_settings, run, starting_at, track, OBSTACLE_NET, WIDTH};
+use super::placers::{assert_drc_clean, net_lines, new_world, rect_solid, routing_settings, run, starting_at, track, OBSTACLE_NET, WIDTH};
 
 fn start(world: &mut World<'_>, settings: &RoutingSettings, mode: i32, at: V2, item: ItemId) -> Dragger {
     let mut dragger = Dragger::new(World::ROOT);
@@ -291,7 +291,7 @@ fn a_walkaround_via_drag_keeps_the_via_in_the_dragged_items_when_its_fanout_walk
     let mut world = new_world(&resolver, &iface);
     let via = world.add_raw(World::ROOT, Item::Via(fixtures::through_via((0, 0), NET)));
     track(&mut world, (-5000000, 0), (0, 0), NET);
-    track(&mut world, (-2500000, 2500000), (-2500000, 2501000), OBSTACLE_NET);
+    world.add_raw(World::ROOT, Item::Solid(rect_solid(-3500000, 1500000, 2000000, 2000000, OBSTACLE_NET)));
 
     let settings = routing_settings(PnsMode::Walkaround);
     let mut dragger = start(&mut world, &settings, DM_ANY, V2::ZERO, via);
