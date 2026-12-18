@@ -247,7 +247,7 @@ impl LocalHistory {
             })
             .map(|path| ((*path).clone(), self.modified_seconds(path).map(at)))
             .collect();
-        let saved = replaced.iter().filter_map(|path| self.modified_seconds(path)).max().or_else(|| self.commit_time(&mark))?;
+        let saved = replaced.iter().filter(|path| !path.ends_with(VIEW_STATE_EXTENSION) && !left_alone.contains(**path) && !own.contains(**path)).filter_map(|path| self.modified_seconds(path)).filter(|written| *written <= autosaved).max().or_else(|| self.commit_time(&mark))?;
         let expected = held.keys().map(|path| (path.clone(), on_disk.get(path.as_str()).cloned())).collect();
         Some((RecoveryOffer { head, autosaved: at(autosaved), saved: at(saved), changed_since, left_alone }, expected))
     }
