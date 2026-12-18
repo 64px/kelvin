@@ -447,6 +447,14 @@ pub fn open_settings(s: &mut State) {
     crate::shell::palette::form::check(s);
 }
 
+fn toggle_pad_entry(s: &mut State) {
+    let Some(on) = s.engine.as_mut().and_then(|engine| engine.route_settings().ok()).and_then(|current| current["orthogonal_pad_entry"].as_bool()) else { return };
+    if let Err(error) = session_step(s, "route.set_settings", json!({ "orthogonal_pad_entry": !on }), "Router settings") {
+        let words = s.command_error_words("route.set_settings", &error);
+        s.say(Kind::Refusal { near: None }, "Router settings", words);
+    }
+}
+
 pub fn settings_settled(s: &mut State, command: &str, settings: Value) {
     if let Some(mode) = settings["mode"].as_str() {
         s.tools.router_mode = Mode::of_name(mode);
@@ -513,6 +521,10 @@ pub fn action(s: &mut State, a: Action) -> bool {
         }
         Action::RouteSettings => {
             open_settings(s);
+            return true;
+        }
+        Action::RouteOrthogonalPadEntry => {
+            toggle_pad_entry(s);
             return true;
         }
         Action::RoutePairDimensions => {

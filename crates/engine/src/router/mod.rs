@@ -29,6 +29,7 @@ pub mod pns_multi_dragger;
 pub mod pns_node;
 pub mod pns_optimizer;
 pub mod pns_optimizer_dp;
+pub mod pns_pad_entry;
 pub mod pns_placement_algo;
 pub mod pns_router;
 pub mod pns_routing_settings;

@@ -20,7 +20,7 @@ use super::pns_mouse_trail_tracer::MouseTrailTracer;
 use super::pns_node::{NodeId, World};
 use super::pns_optimizer::{Optimizer, MERGE_COLINEAR};
 use super::pns_router::commit_routing;
-use super::pns_routing_settings::PnsMode;
+use super::pns_routing_settings::{PnsMode, RoutingSettings};
 use super::pns_segment::Segment;
 use super::pns_shove::Shove;
 use super::pns_sizes_settings::SizesSettings;
@@ -90,6 +90,9 @@ pub struct LinePlacer {
     current_trace: Line,
     start_item: Option<ItemId>,
     end_item: Option<ItemId>,
+    route_start: V2,
+    route_start_item: Option<ItemId>,
+    shaped_trace: Option<(Vec<V2>, Line)>,
     idle: bool,
     chained_placement: bool,
     ortho_mode: bool,
@@ -127,6 +130,9 @@ impl LinePlacer {
             current_trace: Line::default(),
             start_item: None,
             end_item: None,
+            route_start: V2::ZERO,
+            route_start_item: None,
+            shaped_trace: None,
             idle: true,
             chained_placement: false,
             ortho_mode: false,
@@ -209,6 +215,34 @@ impl LinePlacer {
     }
 
     pub fn trace(&self) -> Line {
+        let raw = self.raw_trace();
+        match &self.shaped_trace {
+            Some((key, shaped)) if key.as_slice() == raw.line.cpoints() => shaped.clone(),
+            _ => raw,
+        }
+    }
+
+    fn shaped_trace(&mut self, world: &World<'_>, settings: &RoutingSettings) -> Line {
+        let raw = self.raw_trace();
+        self.shaped_trace = None;
+
+        if !settings.orthogonal_pad_entry {
+            return raw;
+        }
+
+        let mut shaped = raw.clone();
+        let exit_pad = self.ortho_exit_pad(world);
+        let allow_colliding = settings.mode() == PnsMode::MarkObstacles;
+
+        if !self.apply_orthogonal_pad_entry(world, settings, &mut shaped, exit_pad, allow_colliding) {
+            return raw;
+        }
+
+        self.shaped_trace = Some((raw.line.cpoints().to_vec(), shaped.clone()));
+        shaped
+    }
+
+    fn raw_trace(&self) -> Line {
         let mut l = self.tail.line.clone();
         l.append_chain(&self.head.line);
 
@@ -336,6 +370,9 @@ impl LinePlacer {
             None => ctx.world.iface().expect("line placer needs a router interface").get_orphaned_net_handle(),
         };
         self.start_item = start_item;
+        self.route_start = p;
+        self.route_start_item = start_item;
+        self.shaped_trace = None;
         self.placing_via = false;
         self.chained_placement = false;
         self.fixed_tail.clear();
@@ -407,7 +444,7 @@ impl LinePlacer {
             self.head.append_via(&fallback_via);
         }
 
-        let mut current = self.trace();
+        let mut current = self.shaped_trace(ctx.world, ctx.settings);
         let mut split_point = if current.point_count() > 0 { current.line.clast_point() } else { self.p_start };
 
         if let Some(end) = end_item.filter(|_| reaches_end && current.segment_count() > 0) {
@@ -451,7 +488,7 @@ impl LinePlacer {
         let mut fix_all = settings.fix_all_segments;
         let mut real_end = false;
 
-        let mut pl = self.trace();
+        let mut pl = self.shaped_trace(ctx.world, settings);
 
         if settings.mode() == PnsMode::MarkObstacles {
             if let Some(end) = end_item {

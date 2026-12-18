@@ -287,14 +287,14 @@ pub(super) fn routing_settings(mode: PnsMode) -> RoutingSettings {
     settings
 }
 
-fn router_sizes() -> SizesSettings {
+pub(super) fn router_sizes() -> SizesSettings {
     let mut sizes = SizesSettings::default();
     sizes.track_width = WIDTH;
     sizes.board_min_track_width = 100000;
     sizes
 }
 
-fn new_router<'r>(iface: &'r MockIface<'r>, mode: PnsMode) -> Router<'r> {
+pub(super) fn new_router<'r>(iface: &'r MockIface<'r>, mode: PnsMode) -> Router<'r> {
     let mut router = Router::new(iface);
     router.load_settings(routing_settings(mode));
     router.update_sizes(&router_sizes());
@@ -302,7 +302,7 @@ fn new_router<'r>(iface: &'r MockIface<'r>, mode: PnsMode) -> Router<'r> {
     router
 }
 
-fn line_placer<'a>(router: &'a Router<'_>) -> &'a LinePlacer {
+pub(super) fn line_placer<'a>(router: &'a Router<'_>) -> &'a LinePlacer {
     let Some(Placer::Line(placer)) = router.placer() else { panic!("the router is not placing a line") };
     placer
 }

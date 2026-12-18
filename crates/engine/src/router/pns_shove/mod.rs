@@ -15,7 +15,7 @@ use super::pns_line::Line;
 use super::pns_link_holder::LinkHolder;
 use super::pns_linked_item::UniqId;
 use super::pns_node::{NodeId, World};
-use super::pns_optimizer::{Optimizer, LIMIT_CORNER_COUNT, MERGE_OBTUSE, MERGE_SEGMENTS, RESTRICT_AREA, SMART_PADS};
+use super::pns_optimizer::{Optimizer, LIMIT_CORNER_COUNT, MERGE_OBTUSE, MERGE_SEGMENTS, ORTHO_PAD_EXITS, RESTRICT_AREA, SMART_PADS};
 use super::pns_routing_settings::PnsOptimizationEffort;
 use super::pns_utils::{changed_area, changed_area_lines};
 use super::pns_via::ViaHandle;
@@ -389,6 +389,10 @@ impl Shove {
 
         if settings.smart_pads && (corner_mode == CornerMode::Mitered45 || corner_mode == CornerMode::Rounded45) {
             opt_flags |= SMART_PADS;
+
+            if settings.orthogonal_pad_entry {
+                opt_flags |= ORTHO_PAD_EXITS;
+            }
         }
 
         optimizer.set_effort_level(opt_flags & !self.opt_flag_disable_mask);
