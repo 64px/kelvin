@@ -119,6 +119,7 @@ def main():
     parser.add_argument("--project", required=True, help="a .kicad_pro with a routed board; copied before use")
     parser.add_argument("--json", help="write the numbers to this file")
     parser.add_argument("--show", action="store_true", help="print each reply")
+    parser.add_argument("--surface", help="write the local instructions and tool entries to this file")
     options = parser.parse_args()
     env = dict(os.environ, KELVIN_OFFLINE="1")
     env.pop("KELVIN_MCP_TOOLS", None)
@@ -127,6 +128,8 @@ def main():
     init = client.initialize()
     instructions = len((init.get("instructions") or "").encode())
     size, tools = client.list_tools()
+    if options.surface:
+        json.dump({"instructions": init.get("instructions"), "tools": tools}, open(options.surface, "w"), indent=1)
     rows["local instructions"] = instructions
     rows["local tools/list"] = size
     for tool in tools:
