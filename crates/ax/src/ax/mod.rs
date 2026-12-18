@@ -656,20 +656,11 @@ fn exact_entry_for(doc: &Doc, prose: bool) -> Explained {
     if prose || !bulky(doc) {
         return exact_entry(doc);
     }
-    let guide = facade::operation_guide(&doc.name);
     let args = doc.args.iter().map(compact_arg).collect();
-    let returns = guide.as_ref().and_then(|guide| guide.returns).filter(|returns| returns.len() < RETURNS_CHARS && !returns.starts_with(STANDARD_RETURN));
-    Explained {
-        name: doc.name.clone(),
-        via: doc.via,
-        about: format!("{}{}", access_hint(doc), gist(&doc.about)),
-        read: None,
-        example: guide.as_ref().and_then(|guide| guide.example),
-        effect: None,
-        call: guide.as_ref().and_then(|guide| guide.call),
-        returns,
-        args,
-    }
+    let (example, call, returns) = facade::operation_guide(&doc.name).map_or((None, None, None), |guide| {
+        (guide.example, guide.call, guide.returns.filter(|returns| returns.len() < RETURNS_CHARS && !returns.starts_with(STANDARD_RETURN)))
+    });
+    Explained { name: doc.name.clone(), via: doc.via, about: format!("{}{}", access_hint(doc), gist(&doc.about)), read: None, example, effect: None, call, returns, args }
 }
 
 fn exact_entry(doc: &Doc) -> Explained {

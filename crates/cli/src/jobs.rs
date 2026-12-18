@@ -358,6 +358,10 @@ mod tests {
             assert!(!failed, "{cleared}");
             let (left, _) = client.call("do", json!({"code": widths, "verify": "none"}));
             assert!(!left.contains("N0=") && left.contains("N1=0.3"), "{left}");
+            let (drawn, failed) = client.call("do", json!({"dsl": "track layer=F.Cu w=0.2 100,100 100,105", "verify": "none"}));
+            assert!(!failed, "{drawn}");
+            let (again, _) = client.call("do", json!({"code": widths, "verify": "none"}));
+            assert!(again.contains("N0=0.2"), "a track drawn from a pad takes its net: {again}");
         });
     }
 

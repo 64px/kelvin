@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
 
-pub const VERBS: &str = "class, width, ripup, route, pour, place, lock, unlock";
+pub const VERBS: &str = "class, width, ripup, route, pour, place, track, via, lock, unlock";
 
 const HEADER: &str = r##"const out = [];
 const pick = (globs) => { const tests = globs.map(g => new RegExp("^" + g.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*") + "$")); return name => tests.some(t => t.test(name)); };
@@ -29,6 +29,12 @@ const POUR: &str = r##"out.push(kelvin.board.pour(@SPEC@));
 const PLACE: &str = r##"{ const [part] = parts([@REF@]); kelvin.apply("board_item.move_exact", {ids: [part.id], dx: mm(@X@ - part.x), dy: mm(@Y@ - part.y), angle: @TURN@, anchor: "item"}); out.push("place " + @REF@); }
 "##;
 
+const TRACK: &str = r##"{ const pts = @POINTS@; for (let i = 1; i < pts.length; i++) kelvin.apply("board.add_track", {layer: @LAYER@, start: [mm(pts[i - 1][0]), mm(pts[i - 1][1])], end: [mm(pts[i][0]), mm(pts[i][1])], width: @WIDTH@ > 0 ? mm(@WIDTH@) : undefined}); out.push("track " + (pts.length - 1) + " segments"); }
+"##;
+
+const VIA: &str = r##"{ const spec = @SPEC@; kelvin.apply("board.add_via", {at: [mm(spec.at[0]), mm(spec.at[1])], net: spec.net, diameter: spec.size ? mm(spec.size[0]) : undefined, drill: spec.size ? mm(spec.size[1]) : undefined}); out.push("via " + spec.at.join(",")); }
+"##;
+
 const LOCK: &str = r##"kelvin.apply("board_item.lock", {ids: parts(@REFS@).map(part => part.id), mode: @MODE@});
 out.push(@MODE@ + " " + @REFS@.join(","));
 "##;
@@ -41,6 +47,8 @@ fn usage(verb: &str) -> &'static str {
         "route" => "route [NETS|all] [max=seconds]",
         "pour" => "pour NET layers=F.Cu,B.Cu [clr=mm]",
         "place" => "place REF at=X,Y [turn=degrees]",
+        "track" => "track layer=F.Cu [w=mm] X,Y X,Y [X,Y ...]; the net comes from the pad, via or track at the first point",
+        "via" => "via X,Y [net=NAME] [size=DIAMETER/DRILL]",
         _ => "lock REFS, or unlock REFS",
     }
 }
@@ -90,6 +98,12 @@ impl Statement<'_> {
             _ => Err(self.fail(format!("name one {what}"))),
         }
     }
+}
+
+fn point(word: &str) -> Option<[f64; 2]> {
+    let (x, y) = word.split_once(',')?;
+    let (x, y) = (x.parse::<f64>().ok()?, y.parse::<f64>().ok()?);
+    (x.is_finite() && y.is_finite()).then_some([x, y])
 }
 
 fn fill(template: &str, values: &[(&str, Value)]) -> String {
@@ -163,6 +177,29 @@ fn emit(statement: &Statement) -> Result<String, String> {
             };
             Ok(fill(PLACE, &[("REF", json!(reference)), ("X", json!(x)), ("Y", json!(y)), ("TURN", json!(turn))]))
         }
+        "track" => {
+            statement.only(&["layer", "w"])?;
+            let layer = statement.keys.get("layer").ok_or_else(|| statement.fail("give layer=, such as layer=F.Cu"))?;
+            let points: Option<Vec<[f64; 2]>> = statement.words.iter().map(|word| point(word)).collect();
+            let Some(points) = points.filter(|points| points.len() >= 2) else { return Err(statement.fail("give two or more points as X,Y in mm")) };
+            let width = statement.number("w")?.unwrap_or(0.0);
+            Ok(fill(TRACK, &[("POINTS", json!(points)), ("LAYER", json!(layer)), ("WIDTH", json!(width))]))
+        }
+        "via" => {
+            statement.only(&["net", "size"])?;
+            let at = statement.words.as_slice().first().filter(|_| statement.words.len() == 1).and_then(|word| point(word));
+            let Some(at) = at else { return Err(statement.fail("give one point as X,Y in mm")) };
+            let mut spec = json!({"at": at});
+            if let Some(net) = statement.keys.get("net") {
+                spec["net"] = json!(net);
+            }
+            if let Some(size) = statement.keys.get("size") {
+                let sizes = size.split_once('/').and_then(|(diameter, drill)| Some((diameter.parse::<f64>().ok()?, drill.parse::<f64>().ok()?)));
+                let Some((diameter, drill)) = sizes.filter(|(diameter, drill)| *drill > 0.0 && diameter > drill) else { return Err(statement.fail("size= is DIAMETER/DRILL in mm, the drill smaller than the diameter")) };
+                spec["size"] = json!([diameter, drill]);
+            }
+            Ok(fill(VIA, &[("SPEC", spec)]))
+        }
         _ => {
             statement.only(&[])?;
             let refs = statement.one("list of parts, comma separated").map(|refs| statement.list(refs))?;
@@ -216,6 +253,8 @@ mod tests {
             ("class Power w=0.5 w=0.6", "line 1: w= is given twice"),
             ("class Power via=0.3/0.4", "via= is DIAMETER/DRILL in mm, the drill smaller"),
             ("place R1 at=4", "give at=X,Y in mm"),
+            ("track layer=F.Cu w=0.2 5,5", "give two or more points as X,Y in mm"),
+            ("via 1,2 size=0.3/0.6", "size= is DIAMETER/DRILL in mm, the drill smaller than the diameter"),
             ("# only a note\n", "dsl has no statement"),
         ] {
             let error = compile(text).unwrap_err();
