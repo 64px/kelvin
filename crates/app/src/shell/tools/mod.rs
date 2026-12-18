@@ -47,6 +47,7 @@ mod break_card;
 mod inspect_pick;
 mod via_card;
 mod via_net_card;
+mod rotate_card;
 mod size_card;
 mod smart_guides;
 pub mod zone_settings;
@@ -180,6 +181,7 @@ pub struct Tools {
     pub(super) snapped: snap_cache::SnapCache,
     zone_net: Option<i32>,
     sizes: Option<size_card::SizeCard>,
+    rotate: Option<rotate_card::RotateCard>,
     pair_card: bool,
     pair_picker: Option<pair_card::Side>,
     pair_names: Vec<rune::TextEdit>,
@@ -279,6 +281,7 @@ pub fn primary(s: &mut State, d: &Drag, tx: &mut Tx) {
     s.palette.alt_down = None;
     s.finish_edit();
     if matches!(d.phase, Phase::Down) {
+        rotate_card::cancel(s);
         hover::clear(s);
         if s.tools.active.is_some() {
             s.finish_board_rebuild();
@@ -474,6 +477,9 @@ pub fn moving(s: &State) -> bool {
 }
 
 fn on_tool_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if rotate_card::on_key(s, ev, tx) {
+        return true;
+    }
     if size_card::on_key(s, ev, tx) {
         return true;
     }
@@ -1239,6 +1245,7 @@ fn settle_extension_snaps(s: &mut State, tx: &mut Tx) -> bool {
 
 pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     size_card::poll(s, tx);
+    rotate_card::poll(s, tx);
     let routed = route::take_moved(s);
     route::keep_warm(s);
     let accepted = settle_extension_snaps(s, tx);
@@ -1328,6 +1335,7 @@ pub fn layer(s: &State) -> Vec<El> {
     if let Some(card) = &s.tools.sizes {
         out.extend(size_card::view(s, card));
     }
+    out.extend(rotate_card::view(s));
     out.extend(pair_card::view(s));
     out.extend(break_card::view(s));
     out.extend(super::layers_panel::presets::view(s));
@@ -1344,6 +1352,10 @@ mod stage;
 pub use stage::{group_properties_scene, sheet_scene_at, table_properties_scene};
 
 pub use size_card::scene as sizes_scene;
+
+pub use rotate_card::scene as rotate_scene;
+
+pub(crate) use rotate_card::{cancel as cancel_rotate, is_open as rotate_open};
 
 pub use via_net_card::scene as via_nets_scene;
 

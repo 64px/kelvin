@@ -11,6 +11,7 @@ use super::{Modifiers, editor, select, world};
 pub enum Edit {
     RotateCcw,
     RotateCw,
+    RotateByAngle,
     Flip,
     Pack,
     Swap,
@@ -36,12 +37,12 @@ pub(in crate::shell) fn target(s: &mut State) -> bool {
     !s.shown_selection().is_empty()
 }
 
-fn ids(s: &mut State) -> Vec<String> {
+pub(super) fn ids(s: &mut State) -> Vec<String> {
     target(s);
     s.shown_selection().iter().map(Kiid::to_string).collect()
 }
 
-fn center(s: &State, count: usize) -> Option<Value> {
+pub(super) fn center(s: &State, count: usize) -> Option<Value> {
     let (lo, hi) = s.selection_bounds().filter(|_| count > 1)?;
     Some(json!([(i64::from(lo.x) + i64::from(hi.x)) / 2, (i64::from(lo.y) + i64::from(hi.y)) / 2]))
 }
@@ -68,6 +69,7 @@ pub fn of_id(id: &str) -> Option<Edit> {
     Some(match id {
         "pcbnew.InteractiveEdit.rotateCcw" => Edit::RotateCcw,
         "pcbnew.InteractiveEdit.rotateCw" => Edit::RotateCw,
+        "kelvin.Edit.rotateByAngle" => Edit::RotateByAngle,
         "pcbnew.InteractiveEdit.flip" => Edit::Flip,
         "pcbnew.InteractiveEdit.packAndMoveFootprints" => Edit::Pack,
         "pcbnew.InteractiveEdit.swap" => Edit::Swap,
@@ -93,6 +95,9 @@ pub fn run(s: &mut State, edit: Edit) {
         Edit::ZoneFillAll if !footprint_view => return s.fill_all_zones(),
         Edit::ZoneUnfillAll if !footprint_view => return s.engine_call(Call { command: "zone.unfill".into(), args: json!({}) }),
         _ => {}
+    }
+    if edit == Edit::RotateByAngle {
+        return super::rotate_card::open(s);
     }
     let ids = ids(s);
     if ids.is_empty() {

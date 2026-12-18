@@ -1775,6 +1775,7 @@ impl State {
     }
 
     fn engine_command(&mut self, calls: &[Call], append_undo: bool) -> Result<engine_away::EngineCommand, String> {
+        tools::cancel_rotate(self);
         self.finish_edit();
         if let Some(why) = self.board_lock() {
             return Err(why.to_owned());
@@ -1902,6 +1903,7 @@ impl State {
     }
 
     fn history_ready(&mut self) -> Result<(), &'static str> {
+        tools::cancel_rotate(self);
         self.finish_edit();
         if let Some(why) = self.board_lock() {
             return Err(why);
@@ -1974,6 +1976,12 @@ impl State {
     }
 
     fn run_unflashed(&mut self, a: Action) {
+        if tools::rotate_open(self) {
+            tools::cancel_rotate(self);
+            if matches!(a, Action::Undo | Action::Redo | Action::Command("kelvin.Edit.rotateByAngle")) {
+                return;
+            }
+        }
         if self.vcs.compare.is_some() {
             if a != Action::QuitEditor {
                 return;
