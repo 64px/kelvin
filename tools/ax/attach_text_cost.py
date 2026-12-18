@@ -93,13 +93,14 @@ def pick(project):
     return os.path.join(target, os.path.basename(project)), scratch
 
 
-def sequence(project, widen_net):
-    wide = f'const ids = kelvin.find({{kind:"track", net:"{widen_net}"}}).map(t => t.id); kelvin.apply("board_item.set_track_via_properties", {{selection: ids, width: mm(0.4)}}); return {{n: ids.length}}'
-    classes = 'kelvin.apply("net_classes.set", {preserve: true, classes: [{name: "Power", track_width: mm(0.4), clearance: mm(0.2)}], patterns: [{pattern: "' + widen_net + '", netclass: "Power"}]}); return "ok"'
+def sequence(project):
+    wide = 'const ids = kelvin.find({kind:"track"}).slice(0, 20).map(t => t.id); kelvin.apply("board_item.set_track_via_properties", {selection: ids, width: mm(0.4)}); return {n: ids.length}'
+    classes = 'const net = kelvin.find({kind:"track"})[0].net; kelvin.apply("net_classes.set", {preserve: true, classes: [{name: "Power", track_width: mm(0.4), clearance: mm(0.2)}], patterns: [{pattern: net, netclass: "Power"}]}); return net'
     return [
         ("open", "open", {"path": project}),
         ("search exact track props", "search", {"query": "board_item.set_track_via_properties", "detail": True, "limit": 1}),
         ("search exact edit_zone", "search", {"query": "board.edit_zone", "detail": True, "limit": 1}),
+        ("search exact autoroute", "search", {"query": "board.autoroute", "detail": True, "limit": 1}),
         ("search exact net_classes.set", "search", {"query": "net_classes.set", "detail": True, "limit": 1}),
         ("search layout verbs", "search", {"query": "align distribute place footprints"}),
         ("search ripup", "search", {"query": "ripup tracks; assign net to net class; pour ground", "detail": True}),
@@ -116,7 +117,6 @@ def main():
     parser = argparse.ArgumentParser(description="Measure what Kelvin's agent text costs, deterministically (bytes; tokens are bytes/4 as tools/ax/mcp_session.py counts them).")
     parser.add_argument("--kelvin", required=True)
     parser.add_argument("--project", required=True, help="a .kicad_pro with a routed board; copied before use")
-    parser.add_argument("--net", default="GND", help="a net with tracks, widened by the edit calls")
     parser.add_argument("--json", help="write the numbers to this file")
     parser.add_argument("--show", action="store_true", help="print each reply")
     options = parser.parse_args()
@@ -136,7 +136,7 @@ def main():
     rows["attached tools/list"] = attached_size
     project, scratch = pick(options.project)
     try:
-        for label, name, arguments in sequence(project, options.net):
+        for label, name, arguments in sequence(project):
             text, failed = client.call(name, arguments)
             rows[f"reply {label}"] = len(text.encode())
             if failed:
