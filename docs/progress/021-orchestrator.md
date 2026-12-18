@@ -14,7 +14,7 @@ Plan: `docs/plans/2026-12-18-0.2.1.md`. Common lane brief: `~/kelvin-build/brief
 | hairline | seat-eng | d7bb4c97 |
 | autosave | seat-eng | 8b10e628 |
 | manual | seat-app1 | 5a3d8535 |
-| tour | seat-app2 | ca73487d (effort xhigh) |
+| tour | seat-app1 (from 22:13) | ca73487d (effort xhigh) |
 | updater | seat-app1 + Mac lane-cargo for the macOS path | c9001974 (effort xhigh) |
 | attach-live | seat-app2 | ranks 3, 4, 9, 6 of docs/plans/2026-12-18-attach-agent-efficiency.md (effort xhigh) |
 | attach-text | seat-router | ranks 7, 8, 5.3, 5, then 2, 1 (effort xhigh) |
@@ -68,3 +68,4 @@ Merge: each lane head into `main` after `cargo check --workspace --all-targets` 
 - 21:54 Owner: "1 yes" to turning auto-pan on once for 0.2.0 users who have the old false saved. Sent to the autopan thread: one-time flip with a Kelvin-side marker, test, deviation line.
 - 22:04 pns-drag follow-up merged (c784dda49): no bug. The walk around a short obstacle ends AlmostDone (rejoin margins -2/-1 nm from rounding), hits the 40-pass limit, falls back to highlight mode, and fix_route refuses the commit; same for a plain track drag, so it is KiCad's own behaviour. New test pins that nothing commits. Known KiCad limitation, left as an exact port: a short centre-aligned obstacle shows red though a clean path exists.
 - 22:07 Merged 021-autopan-once (c51bbe16e): first start of 0.2.1 flips a saved auto_pan false to true once; marker migrations.auto_pan_on in kelvin.json, never in kicad_common.json; test seen failing with the marker check removed.
+- 22:11 Tour was stuck on seat-app2 behind attach-live's chained runs since 21:28; moved tour to seat-app1 (rotate and autopan are done).
