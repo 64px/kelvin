@@ -47,7 +47,27 @@ A is the real debug build `kelvin.exe` and `kelvin-app.exe` (0.2.0) in a package
 | U1 A updates itself to B with `--install --relaunch` | downloaded, signature and checksum checked, unpacked, A ended, helper: "the new version is in place", "the new version opened; the old one is deleted"; installed `VERSION` 0.2.1, installed `kelvin version` prints 0.2.1, the stage folder and `.Kelvin.previous` are gone, `started-0.2.1` was written by the new app, the new app drew `after.png` from the launch arguments |
 | U2 the new copy checks again | "Kelvin 0.2.1 is up to date." |
 
-Mutation checks (one line changed in the code under test, the test must fail, then the line restored): see the list at the end of this file.
+Mutation checks on the PC (one line changed in the code under test, the named test fails, line restored; patches and script in `~/kelvin-build/021/updater/mutations.sh`):
+
+| Changed line | Test that fails |
+| --- | --- |
+| last digit of the compiled `PUBLIC_KEY` | `a_signature_that_the_owners_vault_key_made_with_openssl_verifies_with_the_compiled_key` |
+| signature check returns `Ok(())` | the same test, `a_signature_of_the_right_key_verifies_and_one_changed_byte_or_a_wrong_key_does_not`, `a_changed_byte_in_the_checksum_list_or_a_signature_of_another_key_is_rejected_before_anything_downloads` |
+| download resumes from byte 0 | `a_partial_file_from_an_earlier_run_is_continued_and_not_started_again` |
+| the `.part` file is created before the request | `offline_mode_never_downloads_and_leaves_no_file` |
+| archive hash check skipped | `an_archive_with_one_changed_byte_is_deleted_and_never_unpacked` |
+| version binding skipped | `a_package_that_says_it_is_another_version_than_the_release_is_rejected_and_its_files_are_deleted` |
+| unsigned-release check skipped | `a_release_without_a_signature_asset_is_left_to_the_release_page` |
+| `writable` always ok (Mac harness; the Windows run asserts the message only on unix) | `a_folder_that_cannot_take_new_files_is_not_writable_and_says_which` |
+| asset host filter removed; asset name filter removed | `the_assets_of_a_real_github_reply_are_read_by_name_and_a_download_from_another_site_or_a_name_with_a_path_is_dropped` (both) |
+| the install switch no longer makes an offer | `a_newer_release_is_downloaded_by_itself_unless_the_install_switch_is_off_and_a_copy_that_cannot_be_replaced_says_why` |
+| a rejected release stays listed | `the_end_of_a_download_readies_the_update_or_drops_it_and_tells_why` |
+| a plain quit request no longer clears "restart" | `restart_now_asks_about_unsaved_work_first_and_a_cancel_stops_the_restart_but_not_the_install_on_quit` (the first version of this test passed with the mutation: it now quits plainly after the cancel and fails) |
+| the confirmed quit no longer relaunches | `a_confirmed_restart_installs_the_update_and_starts_the_new_version_with_the_open_project` |
+
+One mutant stayed alive and is equivalent: ignoring the result of the probe write in `writable` still fails at the probe delete.
+
+Last run of the final tree on the PC: `cargo te update::` 30 pass, `update_check::` 4 pass, app `update_notice` 5, `leaving::` 8 (2 restart tests), `contrast` 2, `program_tests` pass.
 
 Not done on purpose, by the owner's speed rule of 2026-12-18: `cargo check --workspace --all-targets` and the xtask slop checks (the orchestrator runs them once on `main`).
 
