@@ -33,7 +33,7 @@ fn open_schema() -> Value {
     let mut schema = object(
         json!({
             "path": { "type": "string" },
-            "focus": { "type": "string", "description": "One part, pad, net or symbol." },
+            "focus": { "type": "string", "description": "A part, pad, net or symbol." },
             "check": { "type": "boolean" },
             "erc": { "type": "boolean" },
             "discard": { "type": "boolean", "description": "Lose unsaved changes; read files again." },
