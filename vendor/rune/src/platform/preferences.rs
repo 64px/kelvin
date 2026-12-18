@@ -2,28 +2,42 @@
 //! (appearance also on each redraw, which a change asks for).
 //! Headless runtimes use their explicit Env instead.
 
+/// How much motion the system asks apps for. `Reduced` is macOS's Reduce Motion, Windows'
+/// animation switch and the web's `prefers-reduced-motion`: travel jumps, opacity and colour still
+/// fade briefly. `Off` is a desktop whose animations are turned off (GNOME's `enable-animations`
+/// false, KDE's `AnimationDurationFactor` 0), as GTK and Qt then draw no fades either: every change
+/// lands in the frame it is made.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SystemMotion {
+    #[default]
+    Full,
+    Reduced,
+    Off,
+}
+
 #[cfg(target_os = "macos")]
-pub(crate) fn reduced_motion() -> bool {
+pub(crate) fn motion() -> SystemMotion {
     use objc2::{class, msg_send};
     // SAFETY: NSWorkspace's shared instance lives for the process; these selectors return
     // an object pointer and Objective-C BOOL respectively. Native hosts call on the UI thread.
     unsafe {
         let workspace: *mut objc2::runtime::AnyObject = msg_send![class!(NSWorkspace), sharedWorkspace];
         let reduced: objc2::runtime::Bool = msg_send![workspace, accessibilityDisplayShouldReduceMotion];
-        reduced.as_bool()
+        if reduced.as_bool() { SystemMotion::Reduced } else { SystemMotion::Full }
     }
 }
 
 #[cfg(target_os = "windows")]
-pub(crate) fn reduced_motion() -> bool {
+pub(crate) fn motion() -> SystemMotion {
     use windows_sys::Win32::UI::WindowsAndMessaging::{SystemParametersInfoW, SPI_GETCLIENTAREAANIMATION};
     let mut animations: i32 = 1;
     // SAFETY: this SPI writes one BOOL to a valid, aligned local variable.
-    unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, (&mut animations as *mut i32).cast(), 0) != 0 && animations == 0 }
+    let off = unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, (&mut animations as *mut i32).cast(), 0) != 0 && animations == 0 };
+    if off { SystemMotion::Reduced } else { SystemMotion::Full }
 }
 
 #[cfg(target_os = "linux")]
-pub(crate) fn reduced_motion() -> bool {
+pub(crate) fn motion() -> SystemMotion {
     // KDE exposes animation duration in kdeglobals; zero disables animation.
     let config = std::env::var_os("XDG_CONFIG_HOME").map(std::path::PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config")));
@@ -32,10 +46,10 @@ pub(crate) fn reduced_motion() -> bool {
         && let Ok(contents) = std::fs::read_to_string(config.join("kdeglobals"))
         && let Some(factor) = contents.lines().filter_map(|line| line.trim().split_once('='))
             .find_map(|(k, v)| (k.trim() == "AnimationDurationFactor").then(|| v.trim().parse::<f64>().ok()).flatten())
-    { return factor == 0.0; }
+    { return if factor == 0.0 { SystemMotion::Off } else { SystemMotion::Full }; }
     // Optional GNOME GSettings, with schema lookup before constructing settings (missing
     // schemas otherwise abort GLib). No subprocess or required GNOME dependency.
-    unsafe { gnome_animations().is_some_and(|enabled| !enabled) }
+    if unsafe { gnome_animations() } == Some(false) { SystemMotion::Off } else { SystemMotion::Full }
 }
 
 #[cfg(target_os = "linux")]
@@ -70,7 +84,7 @@ unsafe fn gnome_animations() -> Option<bool> {
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
-pub(crate) fn reduced_motion() -> bool { false }
+pub(crate) fn motion() -> SystemMotion { SystemMotion::Full }
 
 /// `RUNE_INCREASE_CONTRAST=1`: [`increased_contrast`] on, for captures and checks.
 pub(crate) fn increased_contrast_preset() -> bool {
@@ -79,7 +93,7 @@ pub(crate) fn increased_contrast_preset() -> bool {
 
 /// Whether the system asks apps for more contrast: macOS's Increase Contrast (Accessibility >
 /// Display), or a Windows contrast theme. `RUNE_INCREASE_CONTRAST=1` reports it on, for captures
-/// and checks, without turning it on for the whole machine. Read as [`reduced_motion`] is, and on
+/// and checks, without turning it on for the whole machine. Read as [`motion`] is, and on
 /// macOS again when the display options change (`a11y/macos.rs`).
 pub(crate) fn increased_contrast() -> bool {
     if increased_contrast_preset() { return true; }

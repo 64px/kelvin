@@ -149,7 +149,7 @@ impl<T: 'static> AnyHost for Overlay<T> {
                 self.dirty |= self.rt.physical_observation(crate::PhysicalInput::Modifiers(crate::window::map_mods(self.mods)));
             }
             WindowEvent::Focused(_) => {
-                self.rt.set_system_reduced_motion(crate::platform::preferences::reduced_motion());
+                self.rt.set_system_motion(crate::platform::preferences::motion());
                 self.scroll_bars_changed(crate::platform::scroll_bars::reread());
                 self.dirty = true;
             }

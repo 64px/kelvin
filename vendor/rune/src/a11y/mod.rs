@@ -160,7 +160,7 @@ impl AccessibilityLink {
         self.adopt(rt);
         let inbox = self.take();
         if inbox.settings {
-            rt.set_system_reduced_motion(crate::platform::preferences::reduced_motion());
+            rt.set_system_motion(crate::platform::preferences::motion());
             rt.set_system_contrast(crate::platform::preferences::contrast());
             rt.set_system_increased_contrast(crate::platform::preferences::increased_contrast());
         }

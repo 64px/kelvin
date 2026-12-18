@@ -642,7 +642,7 @@ impl<S: 'static> Runtime<S> {
                 }
                 if ran || self.dirty {
                     self.capture_flights(&mut tx);
-                    if self.settle { tx.settle(); }
+                    if self.settle || self.system_motion_off { tx.settle(); }
                     self.settled |= tx.commit.lands();
                     #[cfg(debug_assertions)]
                     if ran_other || self.dirty || ran_layout { self.live_check = None; }
@@ -740,7 +740,7 @@ impl<S: 'static> Runtime<S> {
             if self.relayout && !ran && !self.dirty {
                 if self.viewport_stepped { tx.window_step = true } else { tx.relayout = true }
             }
-            if self.settle {
+            if self.settle || self.system_motion_off {
                 tx.commit = Commit::Settle;
             }
             self.settled = tx.commit.lands();
