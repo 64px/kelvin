@@ -37,6 +37,8 @@ struct MDragLine {
     corner_distance: i32,
     leader_seg_distance: i32,
     mdrag_index: i32,
+    loose_start: bool,
+    loose_end: bool,
 }
 
 #[derive(Default)]
@@ -391,6 +393,11 @@ impl MultiDragger {
             }
         }
 
+        for l in &mut self.mdrag_lines {
+            l.loose_start = Self::is_loose_end(ctx.world, self.world, &l.original_line, l.original_line.cpoint(0));
+            l.loose_end = Self::is_loose_end(ctx.world, self.world, &l.original_line, l.original_line.clast_point());
+        }
+
         if any_strict_corners_found || any_strict_mid_segs_found {
             if let Some(l) = self.mdrag_lines.iter_mut().find(|l| l.is_strict) {
                 l.is_primary_line = true;
@@ -460,6 +467,32 @@ impl MultiDragger {
         let policy = policy as usize;
 
         (wr.status[policy] == WalkaroundStatus::Done).then(|| wr.lines[policy].clone())
+    }
+
+    fn is_loose_end(world: &World<'_>, node: NodeId, line: &Line, p: V2) -> bool {
+        let Some(jt) = world.find_joint_for(node, p, &ItemRef::from(line)) else {
+            return false;
+        };
+
+        if !jt.is_trivial_endpoint(world) {
+            return false;
+        }
+
+        for id in world.hit_test(node, p).items.iter().filter_map(|e| e.stored()) {
+            let item = world.item(id);
+
+            if !item.layers().overlaps(&line.base.layers) {
+                continue;
+            }
+
+            if item.of_kind(SEGMENT_T | ARC_T) && line.contains_link(id) {
+                continue;
+            }
+
+            return false;
+        }
+
+        true
     }
 
     fn find_new_leader_segment(&self, l: &MDragLine) -> i32 {
@@ -823,7 +856,8 @@ impl MultiDragger {
 
             st.last_pre_drag = primary_dragged.csegment(leader_seg_index);
             primary_dragged.set_snap_threshhold(snap_threshold);
-            primary_dragged.drag_segment(p, leader_seg_index, false);
+            let (loose_start, loose_end) = (self.mdrag_lines[primary_line].loose_start, self.mdrag_lines[primary_line].loose_end);
+            primary_dragged.drag_segment(p, leader_seg_index, false, loose_start, loose_end);
             st.perp = (mid_seg.b - mid_seg.a).perpendicular();
             self.guide = Seg::new(p, p + st.perp);
         }
@@ -885,7 +919,7 @@ impl MultiDragger {
                                 l.dragged_line = l.pre_drag_line.clone();
                                 l.dragged_line.clear_links();
                                 l.dragged_line.set_snap_threshhold(snap_threshold);
-                                l.dragged_line.drag_segment(projected, l.leader_seg_index, false);
+                                l.dragged_line.drag_segment(projected, l.leader_seg_index, false, l.loose_start, l.loose_end);
                                 st.completed.push(l.clone());
                             }
                         }

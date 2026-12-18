@@ -376,7 +376,7 @@ impl Dragger {
                 dragged.clear_links();
 
                 if self.mode == DM_SEGMENT {
-                    dragged.drag_segment(p, self.dragged_segment_index, false);
+                    dragged.drag_segment(p, self.dragged_segment_index, false, false, false);
                 } else {
                     dragged.drag_corner(p, self.dragged_segment_index, self.free_angle_mode, Direction45::default());
                 }
@@ -595,7 +595,7 @@ impl Dragger {
                     dragged.set_snap_threshhold(thresh);
 
                     if self.mode == DM_SEGMENT {
-                        dragged.drag_segment(p, self.dragged_segment_index, false);
+                        dragged.drag_segment(p, self.dragged_segment_index, false, false, false);
                     } else {
                         dragged.drag_corner(p, self.dragged_segment_index, false, Direction45::default());
                     }
@@ -674,7 +674,7 @@ impl Dragger {
             dragged_pre_shove.set_snap_threshhold(thresh);
 
             if self.mode == DM_SEGMENT {
-                dragged_pre_shove.drag_segment(p, self.dragged_segment_index, false);
+                dragged_pre_shove.drag_segment(p, self.dragged_segment_index, false, false, false);
             } else {
                 dragged_pre_shove.drag_corner(p, self.dragged_segment_index, false, Direction45::default());
             }

@@ -10,7 +10,7 @@ use crate::router::pns_node::{NodeId, World};
 use crate::router::pns_routing_settings::{PnsMode, RoutingSettings};
 use crate::router::pns_router::DM_CORNER;
 
-use super::fixtures::NET;
+use super::fixtures::{self, NET};
 use super::mocks::{MockIface, MockRuleResolver};
 use super::placers::{net_lines, new_world, routing_settings, run, starting_at, track, OBSTACLE_NET, WIDTH};
 
@@ -139,4 +139,49 @@ fn walkaround_multidrag_reports_each_track_s_leader_segment_in_the_order_of_the_
     let nets: Vec<NetHandle> =
         dragger.get_last_committed_leader_segments().into_iter().map(|id| world.item(id).net()).collect();
     assert_eq!(nets, [NET1, NET2]);
+}
+
+#[test]
+fn multidrag_takes_a_loose_track_end_along_and_keeps_the_pad_end_attached() {
+    let pad_end = V2::new(0, 10000000);
+    let loose_end = V2::new(500000, 1000000);
+    let drag_by = -400000;
+
+    for (mode_name, mode) in [("mark obstacles", PnsMode::MarkObstacles), ("walkaround", PnsMode::Walkaround), ("shove", PnsMode::Shove)] {
+        let resolver = MockRuleResolver::default();
+        resolver.default_clearance.set(100000);
+        let iface = MockIface::new(&resolver);
+        let mut world = new_world(&resolver, &iface);
+
+        let mut pad = fixtures::round_pad((pad_end.x, pad_end.y + 300000), 500000, NET1);
+        pad.base.layers = PnsLayerRange::single(F_CU);
+        world.add_raw(World::ROOT, Item::Solid(pad));
+
+        track(&mut world, (5000000, -5000000), (0, 0), NET1);
+        let to_pad = track(&mut world, (0, 0), (pad_end.x, pad_end.y), NET1);
+        track(&mut world, (5500000, -5000000), (500000, 0), NET2);
+        let stub = track(&mut world, (500000, 0), (loose_end.x, loose_end.y), NET2);
+
+        let mut items = ItemSet::new();
+        items.add(to_pad);
+        items.add(stub);
+
+        let settings = routing_settings(mode);
+        let grab = V2::new(0, 5000000);
+        let mut dragger = MultiDragger::new(World::ROOT);
+        assert!(run(&mut world, &settings, |ctx| dragger.start(ctx, grab, &items)));
+        assert!(run(&mut world, &settings, |ctx| dragger.drag(ctx, grab + V2::new(drag_by / 2, 0))), "{mode_name}");
+        assert!(run(&mut world, &settings, |ctx| dragger.drag(ctx, grab + V2::new(drag_by, 0))), "{mode_name}");
+
+        let node = dragger.current_node();
+        assert!(world.find_joint(node, loose_end, F_CU, NET2).is_none_or(|j| j.link_list().is_empty()), "{mode_name}: the loose end stayed behind");
+
+        let moved = world.find_joint(node, loose_end + V2::new(drag_by, 0), F_CU, NET2).expect("the moved end");
+        assert!(moved.is_trivial_endpoint(&world));
+        let line = world.assemble_line(node, moved.link_list()[0]);
+        assert_eq!(line.segment_count(), 2, "{mode_name}: the loose end got a jog back");
+
+        let at_pad = world.find_joint(node, pad_end, F_CU, NET1).expect("the pad end");
+        assert_eq!(at_pad.link_count(&world, SEGMENT_T), 1, "{mode_name}");
+    }
 }
