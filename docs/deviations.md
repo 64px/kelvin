@@ -1351,3 +1351,16 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 - Test: `the_arrow_keys_move_kelvins_cursor_and_never_the_system_pointer` (`crates/app/src/shell/view_control_tests.rs`).
 - Outputs: no file output changes. The default written to `kicad_common.json` for `input.center_on_zoom` and `input.warp_mouse_on_move` changes from true to false; `xtask settings-migrate` lists both in `KELVIN_DEFAULTS_IN_DEVIATIONS`.
 - Decided: owner, 2026-12-18.
+
+### An inductor that no coil can fill is refused
+
+- Lane: 021-microwave-guard
+- Reason class: crashes
+- KiCad source: `pcbnew/microwave/microwave_inductor.cpp`, `BuildCornersList_S_Shape` (`for( segm_count = 0; ; segm_count++ )`) and `createInductorBetween`.
+- KiCad does: with the same start and end point, or two points so close that the coil has no width, and a positive length, the loop adds no length at any `segm_count` and never ends; the counter overflows.
+- Kelvin does: `board.add_microwave_inductor` refuses start equal to end with a positive length ("The inductor's start and end are the same point."), and `build_corners_list_s_shape` (`pcb_microwave.rs`) refuses "Requested length too large" when a pass has no segment length and no radius, since no later pass can add length.
+- Why: the exact port panics on the overflow in a debug build and spins forever in a release build.
+- Cost: none for any input where KiCad finishes; the refusal replaces a hang.
+- Test: `an_inductor_whose_pads_cannot_hold_any_coil_is_refused_where_kicad_loops_until_its_counter_overflows` (`crates/engine/src/core/pcb_microwave_tests.rs`).
+- Outputs: no file format, number or order differs.
+- Decided: approved by the orchestrator on 2026-12-18 for Kelvin 0.2.1.
