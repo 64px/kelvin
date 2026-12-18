@@ -193,7 +193,7 @@ impl Ax<'_> {
                 PartBox {
                     reference: footprint.reference().to_owned(),
                     at_mm: [tenth(mm(footprint.pos.x.into())), tenth(mm(footprint.pos.y.into()))],
-                    rot: footprint.orient.as_degrees().round() as i64,
+                    rot: footprint.orient.degrees().round() as i64,
                     side: if footprint.layer == B_CU { "B" } else { "F" },
                     box_mm: rect_mm(&bounds),
                     pads: pads_by_side(board, footprint, &bounds),
