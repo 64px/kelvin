@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
 
-pub const VERBS: &str = "class, width, ripup, route, pour, place, track, via, zone, fill, lock, unlock";
+pub const VERBS: &str = "class, width, ripup, route, pour, place, autoplace, stitch, check, track, via, zone, fill, lock, unlock";
 
 const HEADER: &str = r##"const out = [];
 const pick = (globs) => { const tests = globs.map(g => new RegExp("^" + g.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*") + "$")); return name => tests.some(t => t.test(name)); };
@@ -24,6 +24,15 @@ const ROUTE: &str = r##"{ const done = kelvin.apply("board.autoroute", @ARGS@); 
 "##;
 
 const POUR: &str = r##"out.push(kelvin.board.pour(@SPEC@));
+"##;
+
+const AUTOPLACE: &str = r##"{ const refs = @REFS@; const done = refs.length ? kelvin.apply("board.autoplace_selected", {ids: parts(refs).map(part => part.id)}) : kelvin.apply("board.autoplace_offboard", {}); out.push(done.output?.[0] ?? "autoplace"); }
+"##;
+
+const STITCH: &str = r##"{ const done = kelvin.apply("board.stitch_vias", @ARGS@); out.push(done.output?.[0] ?? done); }
+"##;
+
+const CHECK: &str = r##"out.push(kelvin.inspect({refill: true, layout: true}));
 "##;
 
 const PLACE: &str = r##"{ const [part] = parts([@REF@]); kelvin.apply("board_item.move_exact", {ids: [part.id], dx: mm(@X@ - part.x), dy: mm(@Y@ - part.y), angle: @TURN@, anchor: "item"}); out.push("place " + @REF@); }
@@ -53,6 +62,9 @@ fn usage(verb: &str) -> &'static str {
         "route" => "route [NETS|all] [max=seconds]",
         "pour" => "pour NET layers=F.Cu,B.Cu [clr=mm]",
         "place" => "place REF at=X,Y [turn=degrees]",
+        "autoplace" => "autoplace [REFS]: the parts named, or the parts off the outline",
+        "stitch" => "stitch NET [along=edge|zone] [spacing=mm]",
+        "check" => "check",
         "track" => "track layer=F.Cu [w=mm] X,Y X,Y [X,Y ...]; the net comes from the pad, via or track at the first point",
         "via" => "via X,Y [net=NAME] [size=DIAMETER/DRILL]",
         "zone" => "zone NET layer=In1.Cu [name=TEXT] [clr=mm] [min=mm] X,Y X,Y (two corners) or three or more points",
@@ -185,6 +197,36 @@ fn emit(statement: &Statement) -> Result<String, String> {
             };
             Ok(fill(PLACE, &[("REF", json!(reference)), ("X", json!(x)), ("Y", json!(y)), ("TURN", json!(turn))]))
         }
+        "autoplace" => {
+            statement.only(&[])?;
+            let refs = match statement.words.as_slice() {
+                [] => Vec::new(),
+                [list] => statement.list(list),
+                _ => return Err(statement.fail("name parts, comma separated, or nothing")),
+            };
+            Ok(fill(AUTOPLACE, &[("REFS", json!(refs))]))
+        }
+        "stitch" => {
+            statement.only(&["along", "spacing"])?;
+            let mut args = json!({"net": statement.one("net")?});
+            if let Some(along) = statement.keys.get("along") {
+                if !matches!(*along, "edge" | "zone") {
+                    return Err(statement.fail("along= is edge or zone"));
+                }
+                args["along"] = json!(along);
+            }
+            if let Some(spacing) = statement.number("spacing")? {
+                args["spacing"] = json!((spacing * 1_000_000.0).round() as i64);
+            }
+            Ok(fill(STITCH, &[("ARGS", args)]))
+        }
+        "check" => {
+            statement.only(&[])?;
+            match statement.words.is_empty() {
+                true => Ok(CHECK.to_owned()),
+                false => Err(statement.fail("check takes nothing")),
+            }
+        }
         "track" => {
             statement.only(&["layer", "w"])?;
             let layer = statement.keys.get("layer").ok_or_else(|| statement.fail("give layer=, such as layer=F.Cu"))?;
@@ -280,6 +322,9 @@ mod tests {
             ("track layer=F.Cu w=0.2 5,5", "give two or more points as X,Y in mm"),
             ("zone GND layer=In1.Cu 5", "name the net, then two corners or three or more points"),
             ("fill now", "fill takes nothing"),
+            ("check all", "check takes nothing"),
+            ("stitch GND along=moon", "along= is edge or zone"),
+            ("autoplace U1 U2", "name parts, comma separated, or nothing"),
             ("via 1,2 size=0.3/0.6", "size= is DIAMETER/DRILL in mm, the drill smaller than the diameter"),
             ("# only a note\n", "dsl has no statement"),
         ] {

@@ -366,6 +366,14 @@ mod tests {
             assert!(!failed, "{poured}");
             let (zones, _) = client.call("do", json!({"code": "return [...kelvin.find({kind: 'zone', fields: ['net', 'layers'], limit: 10})].map(zone => zone.net + '@' + zone.layers).join(' ');", "verify": "none"}));
             assert!(zones.contains("N2@B.Cu"), "{zones}");
+            let (laid, failed) = client.call("do", json!({"dsl": "place P0_1 at=96,104 turn=90\nlock P0_1\nunlock P0_1\nvia 95,95\ntrack layer=F.Cu 96,96 98,96\nautoplace", "verify": "none"}));
+            assert!(!failed, "{laid}");
+            let (spot, _) = client.call("do", json!({"code": "const [part] = kelvin.find({kind: 'part', ref: 'P0_1', fields: ['x', 'y']}); return 'at=' + part.x + ',' + part.y;", "verify": "none"}));
+            assert!(spot.contains("at=96,104"), "{spot}");
+            let (stitched, failed) = client.call("do", json!({"dsl": "pour N2 layers=F.Cu,B.Cu\nstitch N2 spacing=5\ncheck", "verify": "none"}));
+            assert!(!failed, "{stitched}");
+            let (vias, _) = client.call("do", json!({"code": "return 'more than one via: ' + ([...kelvin.find({kind: 'via', limit: 1000})].length > 1);", "verify": "none"}));
+            assert!(vias.contains("more than one via: true"), "stitching adds vias to the one drawn by hand: {vias}");
         });
     }
 
@@ -382,7 +390,7 @@ mod tests {
     fn crossed_board(name: &str, nets: usize) -> PathBuf {
         let dir = crate::replay::scratch(name);
         let pad = |x: f64, y: f64, net: usize, side: usize| {
-            format!("(footprint \"P\" (layer \"F.Cu\") (uuid \"cccccccc-{side:04}-4000-8000-{net:012}\") (at {x} {y}) (pad \"1\" smd circle (at 0 0) (size 0.8 0.8) (layers \"F.Cu\") (net \"N{net}\") (uuid \"dddddddd-{side:04}-4000-8000-{net:012}\")))\n")
+            format!("(footprint \"P\" (layer \"F.Cu\") (uuid \"cccccccc-{side:04}-4000-8000-{net:012}\") (at {x} {y}) (property \"Reference\" \"P{net}_{side}\" (at 0 -1 0) (layer \"F.SilkS\") (effects (font (size 1 1) (thickness 0.15)))) (pad \"1\" smd circle (at 0 0) (size 0.8 0.8) (layers \"F.Cu\") (net \"N{net}\") (uuid \"dddddddd-{side:04}-4000-8000-{net:012}\")))\n")
         };
         let pads: String = (0..nets).map(|net| pad(100.0 + net as f64 * 1.5, 100.0, net, 1) + &pad(100.0 + (nets - 1 - net) as f64 * 1.5, 130.0, net, 2)).collect();
         let board = format!("(kicad_pcb (version 20260206) (generator \"pcbnew\") (generator_version \"10.0\") (general (thickness 1.6)) (paper \"A4\") (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user))\n(gr_rect (start 90 90) (end {} 140) (stroke (width 0.05) (type default)) (fill no) (layer \"Edge.Cuts\") (uuid \"eeeeeeee-0000-4000-8000-000000000001\"))\n{pads})\n", 110.0 + nets as f64 * 1.5);
