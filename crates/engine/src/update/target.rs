@@ -189,6 +189,14 @@ mod tests {
         assert!(error.contains("installed package") || error.contains("other programs"), "{error}");
         std::fs::write(local.join(MARKER), format!("{BUNDLE_ID}\n")).unwrap();
         assert!(validate_root(&local).unwrap_err().contains("other programs"), "even a marked package is refused in a folder named like a shared prefix");
+
+        let plain = parent.join("Kelvin");
+        for program in [app_program(&plain), cli_program(&plain)] {
+            std::fs::create_dir_all(program.parent().unwrap()).unwrap();
+            std::fs::write(program, b"program").unwrap();
+        }
+        std::fs::write(plain.join("VERSION"), "0.2.1\n").unwrap();
+        assert!(validate_root(&plain).unwrap_err().contains("installed package"), "programs and a VERSION file without the marker are not an install");
         let _ = std::fs::remove_dir_all(&parent);
     }
 

@@ -239,7 +239,12 @@ pub(super) fn commit(work: &Work, txn: &Txn) -> Vec<String> {
         carry_over(&txn.previous(), &txn.root, &mut problems);
     }
     match remove(&txn.previous()) {
-        Ok(()) => journal::clear(work, txn),
+        Ok(()) => {
+            journal::clear(work, txn);
+            if let Err(error) = remove(&work.0.join(&txn.version)) {
+                problems.push(error);
+            }
+        }
         Err(error) => problems.push(error),
     }
     problems
@@ -469,7 +474,10 @@ mod tests {
         std::fs::write(previous.join("VERSION"), "an old VERSION file").unwrap();
         let work = Work(parent.join("cache"));
         journal::write(&work, &txn).unwrap();
+        std::fs::create_dir_all(work.0.join(&txn.version)).unwrap();
+        std::fs::write(work.0.join(&txn.version).join("SHA256SUMS"), "kept for the install").unwrap();
         assert!(commit(&work, &txn).is_empty());
+        assert!(!work.0.join(&txn.version).exists(), "the signed download is deleted once the new version has opened");
         if cfg!(target_os = "macos") {
             assert!(!txn.root.join("notes.txt").exists(), "nothing is put into a signed app bundle");
         } else {
