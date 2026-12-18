@@ -1,5 +1,6 @@
 use std::cell::Cell;
 
+use kelvin_engine::geom::V2;
 use serde_json::json;
 
 use super::super::tools::Active;
@@ -20,6 +21,23 @@ pub struct Facts {
     pub check: Check,
     pub armed: bool,
     pub routing: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Note {
+    CheckFirst,
+    StartAtR1,
+    FinishAtD1,
+}
+
+impl Note {
+    pub fn words(self) -> &'static str {
+        match self {
+            Note::CheckFirst => "Check the board first to find the missing connection.",
+            Note::StartAtR1 => "Start at R1, pad 2.",
+            Note::FinishAtD1 => "Finish at D1, pad 2.",
+        }
+    }
 }
 
 #[derive(Default)]
@@ -60,5 +78,37 @@ impl State {
             _ => (false, false),
         };
         Some(Facts { open: tour.edge.open(self), check, armed, routing })
+    }
+}
+
+impl State {
+    pub(in crate::shell) fn tour_note(&mut self, note: Note) {
+        let Some(facts) = self.tour_facts() else { return };
+        if let Some(tour) = self.tour.as_mut() {
+            tour.note = Some((note, facts));
+        }
+    }
+
+    pub(super) fn tour_noted(&self) -> Option<Note> {
+        let (note, at) = self.tour.as_ref()?.note?;
+        (self.tour_facts()? == at).then_some(note)
+    }
+
+    pub(in crate::shell) fn tour_may_route(&mut self) -> bool {
+        if self.tour.is_none() {
+            return true;
+        }
+        let checked = self.tour_facts().is_some_and(|facts| facts.check != Check::Never);
+        if !checked {
+            self.tour_note(Note::CheckFirst);
+        }
+        checked
+    }
+
+    pub(in crate::shell) fn tour_route_goal(&mut self) -> Option<(V2, Note)> {
+        let facts = self.tour_facts()?;
+        let anchors = &self.tour.as_ref()?.anchors;
+        let at = |index: usize| V2::new(anchors.board[index][0] as i32, anchors.board[index][1] as i32);
+        Some(if facts.routing { (at(1), Note::FinishAtD1) } else { (at(0), Note::StartAtR1) })
     }
 }

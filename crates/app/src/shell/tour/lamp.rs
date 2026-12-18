@@ -19,10 +19,6 @@ impl Scratch {
     pub fn project(&self) -> PathBuf {
         self.dir.join("lamp.kicad_pro")
     }
-
-    pub fn dir(&self) -> &Path {
-        &self.dir
-    }
 }
 
 impl Drop for Scratch {

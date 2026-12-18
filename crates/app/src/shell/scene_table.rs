@@ -7,6 +7,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("default", |_| {}),
     ("tour-drawing", tour::scenes::drawing),
     ("tour-board", tour::scenes::board),
+    ("tour-from-tabs", tour::scenes::from_tabs),
     ("window-focus", |s| s.ui.panels = false),
     ("console-open", console::scene),
     ("workspace-tabs", workspace::scenes::tabs),

@@ -27,7 +27,7 @@ pub fn help(s: &State) -> Option<El> {
         row()
             .key("tour-search-help")
             .px(12.0)
-            .pb(8.0)
+            .h(36.0)
             .gap(12.0)
             .items_center()
             .child(text("Search finds commands, parts and nets.").font(ty::LABEL).color(c.ink_muted))

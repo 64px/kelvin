@@ -59,7 +59,7 @@ impl State {
     pub fn board_display_options(&self) -> DisplayOptions {
         let p = &self.ui.pcbnew;
         DisplayOptions {
-            net_names: p.pcb_display_net_names_mode,
+            net_names: if self.tour.is_some() { 0 } else { p.pcb_display_net_names_mode },
             pad_clearance: p.pcb_display_pad_clearance,
             track_clearance: track_clearance(p.pcb_display_track_clearance_mode),
             pad_fill: p.pcb_display_pad_fill,

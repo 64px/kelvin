@@ -2,8 +2,9 @@ use rune::{Cursor, El, Span, col, el, row, text};
 
 use super::super::chrome::{self, Weight};
 use super::super::frame::Frame;
+use super::super::keymap::Action;
 use super::super::{BOARD, SHEET, State, View, stage};
-use super::facts::Check;
+use super::facts::{Check, Note};
 use super::reveal::{self, Reveal};
 use crate::theme::{motion, radius, space, text as ty};
 
@@ -102,19 +103,27 @@ fn action(s: &State, phase: Phase) -> Option<El> {
     }
 }
 
+fn search_button(s: &State) -> El {
+    chrome::button(&s.theme.kit, "tour-search", "Search", Weight::Primary).on_press_tx(|s: &mut State, tx| {
+        tx.instant();
+        s.run(Action::Palette);
+    })
+}
+
 pub fn margin(s: &State, frame: &Frame) -> Option<El> {
     s.tour.as_ref()?;
-    if !matches!(s.ui.view, View::Schematic | View::Board) {
+    if s.ui.palette_open || !matches!(s.ui.view, View::Schematic | View::Board) {
         return None;
     }
     let phase = phase(s);
-    let words = words(phase);
-    let button = action(s, phase);
+    let noted = s.tour_noted();
+    let words = noted.map_or_else(|| words(phase), |note| vec![Piece::Plain(note.words())]);
+    let button = if noted == Some(Note::CheckFirst) { Some(search_button(s)) } else { action(s, phase) };
     let wide = s.ui.window_size[0] >= WIDE;
     let line = if wide {
         row().key(margin_key(s)).gap(12.0).items_center().child(sentence(s, &words)).children(button)
     } else {
-        col().key(margin_key(s)).gap(8.0).child(sentence(s, &words)).children(button)
+        col().key(margin_key(s)).gap(8.0).items_start().child(sentence(s, &words)).children(button)
     };
     Some(frame.pin_in_focus(s, line.transition(motion::at_once()), Some(MARGIN_TOP), None, None, Some(MARGIN_LEFT)))
 }

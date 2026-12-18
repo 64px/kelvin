@@ -1,0 +1,5 @@
+[
+  {"t": 0.5, "key": "search", "type": "tap"},
+  {"t": 1.4, "key": "tour-try-drc", "type": "tap"},
+  {"t": 2.2, "type": "key", "name": "Enter"}
+]

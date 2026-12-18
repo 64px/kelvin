@@ -180,6 +180,9 @@ pub fn start(s: &mut State, diff_pair: bool) {
     if s.refused_while_autorouting() {
         return;
     }
+    if !s.tour_may_route() {
+        return;
+    }
     if !matches!(s.tools.active, Some(Active::Route(_))) {
         super::end_active(s);
         s.tools.select.cancel();
@@ -190,6 +193,9 @@ pub fn start(s: &mut State, diff_pair: bool) {
     }
     if let Some(r) = route(s) {
         r.diff_pair = diff_pair;
+    }
+    if s.tour.is_some() {
+        return;
     }
     if let Some(point) = s.ui.pointer {
         moved(s, point, Mods::default());
@@ -372,6 +378,9 @@ pub fn break_at(s: &mut State, id: Kiid, point: [f32; 2]) {
 }
 
 pub fn drag(s: &mut State, point: [f32; 2], free_angle: bool) -> bool {
+    if s.tour.is_some() {
+        return false;
+    }
     if !matches!(s.ui.view, super::super::View::Board) || s.engine.is_none() || s.tools.active.as_ref().is_some_and(|active| super::same_tool(active, "route")) {
         return false;
     }
@@ -790,6 +799,9 @@ fn begin(s: &mut State) {
 }
 
 pub fn prime(s: &mut State, point: [f32; 2], mods: Mods) {
+    if off_tour_pad(s, point) {
+        return;
+    }
     if lent(s) {
         wait(s, Waiting::Prime(point, mods));
         return;
@@ -853,7 +865,21 @@ pub(super) fn reshade(s: &mut State) {
     refresh_shades(s, cursor);
 }
 
+const TOUR_PAD_REACH: i64 = 800_000;
+
+fn off_tour_pad(s: &mut State, point: [f32; 2]) -> bool {
+    let Some((pad, note)) = s.tour_route_goal() else { return false };
+    let at = editor(s).mirror(s, world(s, point));
+    let (dx, dy) = (i64::from(at.x) - i64::from(pad.x), i64::from(at.y) - i64::from(pad.y));
+    let off = dx * dx + dy * dy > TOUR_PAD_REACH * TOUR_PAD_REACH;
+    if off {
+        s.tour_note(note);
+    }
+    off
+}
+
 pub fn primary(s: &mut State, d: &Drag, mods: Mods) {
+    let clicks = if s.tour.is_some() { 1 } else { d.clicks };
     match d.phase {
         Phase::Down => {}
         Phase::Move => {
@@ -864,8 +890,9 @@ pub fn primary(s: &mut State, d: &Drag, mods: Mods) {
                 cancel(s);
             }
         }
+        Phase::Up if off_tour_pad(s, [d.x, d.y]) => {}
         Phase::Up if lent(s) => wait(s, Waiting::Release(*d, mods)),
-        Phase::Up if fix_lent(s, [d.x, d.y], mods, d.clicks) => {}
+        Phase::Up if fix_lent(s, [d.x, d.y], mods, clicks) => {}
         Phase::Up => {
             moved_to(s, [d.x, d.y], mods, false);
             let Some(r) = route(s) else { return };
@@ -876,7 +903,7 @@ pub fn primary(s: &mut State, d: &Drag, mods: Mods) {
                 }
             } else if !r.routing {
                 begin(s);
-            } else if d.clicks >= 2 {
+            } else if clicks >= 2 {
                 step(s, "route.finish", json!({}));
             } else {
                 step(s, "route.fix", json!({ "at": at(s, cursor) }));

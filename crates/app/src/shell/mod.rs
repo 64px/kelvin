@@ -1966,7 +1966,7 @@ impl State {
     }
 
     pub fn run(&mut self, a: Action) {
-        if !crate::ai_switch::visible(self, a) {
+        if !crate::ai_switch::visible(self, a) || self.tour_refuses(a) {
             return;
         }
         let before = self.ui.common.input_hotkey_feedback.then(|| status_flash::shown(self));

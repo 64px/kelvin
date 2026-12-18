@@ -80,12 +80,14 @@ pub fn fit(anchors: &Anchors, extent: [f64; 4], slot: [f64; 2], docked: [f64; 2]
     Layout { board_per_nm: k, window: [at(anchors.board[0]), at(anchors.board[1])] }
 }
 
+#[cfg(test)]
 pub fn screen_of(canvas: &Canvas, world: [f64; 2]) -> [f64; 2] {
     let flip = if canvas.scene.mirror { -1.0 } else { 1.0 };
     let [width, height] = canvas.viewport();
     [width / 2.0 + flip * (world[0] - canvas.center[0]) * canvas.points_per_nm, height / 2.0 + (world[1] - canvas.center[1]) * canvas.points_per_nm]
 }
 
+#[cfg(test)]
 pub fn drift(anchors: &Anchors, board: &Canvas, sheet: &Canvas, pixels_per_point: f64) -> [f64; 2] {
     let mut worst = [0.0f64; 2];
     for (k, worst) in worst.iter_mut().enumerate() {
