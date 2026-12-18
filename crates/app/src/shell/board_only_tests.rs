@@ -129,6 +129,7 @@ fn no_enabled_action_or_menu_entry_panics_on_a_project_without_a_schematic_issue
             if !done.insert(format!("{action:?}")) {
                 continue;
             }
+            eprintln!("board-only action {view:?} {action:?}");
             let outcome = catch_unwind(AssertUnwindSafe(|| {
                 rt.update(move |s: &mut State, _| {
                     s.set_view(view);
