@@ -238,4 +238,10 @@ Done:
 - From the audit: guide page titles and first lines now answer the questions Claude lost (p23 "faster editor that opens KiCad files", p24 "let Claude Code edit a KiCad board", p08 speed); homepage FAQ adds that question and FAQPage JSON-LD; the Mac app is described as notarized (it is); ngspice ships on Windows and macOS; the stability answer matches the release notes; kelvin.ai disambiguation; "not a KiCad MCP server" reworded to what Kelvin is.
 - Google Search Console: domain property trykelvin.app verified by DNS TXT (Cloudflare Domain Connect), sitemap Success. Bing Webmaster Tools: imported from GSC, sitemap submitted. IndexNow key `public/df10b799619672f42225e38b70387928.txt`; run `pnpm indexnow` after each deploy.
 
-Deployed 2026-12-18 (`71358c2f7`): four pages 200, IndexNow 202 for 4 URLs. Remaining: `../aeo/actions.md` N1–N11 (most need the user's accounts); analytics decision; Core Web Vitals (PageSpeed API quota was exhausted on 2026-12-18).
+Deployed 2026-12-18 (`71358c2f7`): four pages 200, IndexNow 202 for 4 URLs.
+
+Analytics (2026-12-18): PostHog, organization "Kelvin", project "Kelvin site" (id 827910, US cloud), the user's own account. `public/analytics.js` holds PostHog's snippet; every page loads it with `defer`. Cookieless (`cookieless_mode: 'always'`, project setting `cookieless_server_hash_mode` 2, IPs anonymized): no cookies, no storage, no banner, no GeoIP. No autocapture, no replay, no surveys. Events: `$pageview` (with referrer and utm) and `download_clicked` (`file`), on any link to `/releases/download/`. `vercel.json` proxies `/a/*` to PostHog so tracker blockers that block posthog.com hosts don't drop the events (the Aside browser blocked `us-assets.i.posthog.com` in a local test).
+
+Listings (2026-12-18): AlternativeTo "Kelvin PCB" submitted (free queue, 9 alternatives linked, `alternativeto.net/software/kelvin-pcb/`); Brave URL submit Success for 4 URLs; Glama already indexes `glama.ai/mcp/servers/hridaya423/kelvin` (backlink on `/mcp/` for the awesome-mcp-servers PR). mcpservers.org form needs the user's contact email.
+
+Remaining: `../aeo/actions.md` N1–N11; Core Web Vitals (PageSpeed API quota was exhausted on 2026-12-18).

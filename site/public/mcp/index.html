@@ -67,6 +67,7 @@
         "about": { "@id": "https://trykelvin.app/#app" }
       }
     </script>
+    <script src="/analytics.js" defer></script>
   </head>
   <body>
     <header>
@@ -155,6 +156,9 @@
         <li><code>do</code>: applies a batch of commands, a script, a plugin, or an undo step, then automatically runs DRC/ERC and returns the before-and-after diff.</li>
         <li><code>render</code>: captures a PNG of the full board, a schematic sheet, or a zoomed crop around a reference designator (for example <code>look: "R1"</code>) so vision models can visually verify silkscreen and routing.</li>
       </ul>
+      <p>
+        Glama lists the four tools with their schemas on <a href="https://glama.ai/mcp/servers/hridaya423/kelvin">Kelvin's Glama page</a>.
+      </p>
       <p>
         Read-only shell inspection works without MCP too: <code>kelvin ax summary</code>, <code>kelvin ax check</code>, <code>kelvin ax inspect U1</code>, <code>kelvin ax render</code>, and <code>kelvin ax diff</code>.
       </p>
