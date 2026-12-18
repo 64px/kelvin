@@ -239,7 +239,7 @@ pub fn scene(updates: &mut Updates, ready: bool) {
     if ready {
         updates.ready = Some(Ready { version, root: PathBuf::from("Kelvin"), staged: PathBuf::from(".Kelvin-update"), previous: PathBuf::from(".Kelvin.previous") });
     } else {
-        updates.manual = Some("this copy of Kelvin is in a folder that it cannot change".to_owned());
+        updates.manual = Some("the folder C:\\Program Files is not writable".to_owned());
     }
     updates.card = true;
 }

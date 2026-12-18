@@ -24,21 +24,21 @@ pub(super) fn detect(exe: &Path) -> Result<Install, String> {
     let root = if cfg!(target_os = "macos") {
         let root = program_folder.parent().and_then(Path::parent).ok_or("the program is not inside an app bundle")?;
         if !root.extension().is_some_and(|extension| extension == "app") || program_folder.file_name().is_none_or(|name| name != "MacOS") {
-            return Err("this copy of Kelvin does not run from an app bundle".to_owned());
+            return Err("it does not run from an app bundle".to_owned());
         }
         if root.components().any(|part| part.as_os_str() == "AppTranslocation") {
-            return Err("macOS opened this copy of Kelvin from a read-only place; move Kelvin to the Applications folder and open it from there".to_owned());
+            return Err("macOS opened it from a read-only place; move Kelvin to the Applications folder and open it from there".to_owned());
         }
         root
     } else {
         if program_folder.file_name().is_none_or(|name| name != "bin") {
-            return Err("this copy of Kelvin does not run from an installed package".to_owned());
+            return Err("it does not run from an installed package".to_owned());
         }
         program_folder.parent().ok_or("the package has no folder")?
     };
     let install = Install { root: root.to_path_buf() };
     if !app_program(root).is_file() || !cli_program(root).is_file() {
-        return Err("this copy of Kelvin does not run from an installed package".to_owned());
+        return Err("it does not run from an installed package".to_owned());
     }
     Ok(install)
 }
@@ -52,8 +52,9 @@ pub(super) fn sibling(root: &Path, prefix: &str, suffix: &str) -> Result<PathBuf
 pub(super) fn writable(root: &Path) -> Result<(), String> {
     let parent = root.parent().ok_or("the install folder has no parent")?;
     let probe = parent.join(format!(".kelvin-write-test-{}", std::process::id()));
-    std::fs::write(&probe, b"").map_err(|error| format!("{} is not writable ({error})", parent.display()))?;
-    std::fs::remove_file(&probe).map_err(|error| format!("{} is not writable ({error})", parent.display()))
+    let unwritable = |_| format!("the folder {} is not writable", parent.display());
+    std::fs::write(&probe, b"").map_err(unwritable)?;
+    std::fs::remove_file(&probe).map_err(unwritable)
 }
 
 #[cfg(test)]

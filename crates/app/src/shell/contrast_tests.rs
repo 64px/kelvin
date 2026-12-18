@@ -12,7 +12,7 @@ const ICON_FLOOR: f32 = 3.0;
 
 const SKIPPED_COLUMNS: [&str; 1] = ["-4"];
 
-const SCENE_NAMES: [&str; 22] = [
+const SCENE_NAMES: [&str; 23] = [
     "default",
     "workspace-tabs",
     "workspace-split",

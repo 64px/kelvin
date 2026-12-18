@@ -181,6 +181,8 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("layer-presets", |s| layers_panel::presets::scene(s, false)),
     ("update-notice", |s| crate::update_notice::scene(&mut s.updates, true)),
     ("update-available", |s| crate::update_notice::scene(&mut s.updates, false)),
+    ("update-notice-dark", |s| stage::dark(s, |s| crate::update_notice::scene(&mut s.updates, true))),
+    ("update-available-dark", |s| stage::dark(s, |s| crate::update_notice::scene(&mut s.updates, false))),
     ("layer-preset-switcher", |s| layers_panel::presets::scene(s, true)),
     ("layer-viewports", |s| layers_panel::viewports::scene(s, false)),
     ("layer-viewport-switcher", |s| layers_panel::viewports::scene(s, true)),
