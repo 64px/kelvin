@@ -21,6 +21,13 @@ pub fn clearance_layer_for(l: i32) -> i32 {
     LAYER_CLEARANCE_START + l
 }
 
+pub const TRACK_BORDER_START: i32 = LAYER_3D_END;
+pub const TRACK_BORDER_END: i32 = TRACK_BORDER_START + PCB_LAYER_ID_COUNT;
+
+pub fn track_border_layer_for(l: i32) -> i32 {
+    TRACK_BORDER_START + l
+}
+
 pub fn bitmap_layer_for(l: i32) -> i32 {
     LAYER_BITMAP_START + l
 }
@@ -63,6 +70,10 @@ pub fn is_via_copper_layer(l: i32) -> bool {
 
 pub fn is_clearance_layer(l: i32) -> bool {
     (LAYER_CLEARANCE_START..LAYER_CLEARANCE_END).contains(&l)
+}
+
+pub fn is_track_border_layer(l: i32) -> bool {
+    (TRACK_BORDER_START..TRACK_BORDER_END).contains(&l)
 }
 
 pub fn is_points_layer(l: i32) -> bool {
@@ -116,16 +127,16 @@ pub fn gal_layer_order() -> Vec<i32> {
     o.extend([LAYER_FP_TEXT, LAYER_FP_REFERENCES, LAYER_FP_VALUES, LAYER_RATSNEST, LAYER_ANCHOR, LAYER_POINTS, LAYER_LOCKED_ITEM_SHADOW]);
     o.extend([LAYER_VIA_HOLES, LAYER_VIA_HOLEWALLS, LAYER_PAD_PLATEDHOLES, LAYER_PAD_HOLEWALLS, LAYER_NON_PLATEDHOLES]);
     o.extend([LAYER_VIA_THROUGH, LAYER_VIA_BLIND, LAYER_VIA_BURIED, LAYER_VIA_MICROVIA, LAYER_PAD_FR_NETNAMES]);
-    o.extend([netname_layer(F_CU), pad_copper_layer_for(F_CU), via_copper_layer_for(F_CU), clearance_layer_for(F_CU)]);
+    o.extend([netname_layer(F_CU), pad_copper_layer_for(F_CU), via_copper_layer_for(F_CU), clearance_layer_for(F_CU), track_border_layer_for(F_CU)]);
     o.extend([F_CU, zone_layer_for(F_CU)]);
     for l in [F_MASK, F_SILKS, F_PASTE, F_ADHES, F_CRTYD, F_FAB] {
         o.extend([l, zone_layer_for(l)]);
     }
     for l in inner_copper() {
-        o.extend([netname_layer(l), pad_copper_layer_for(l), via_copper_layer_for(l), clearance_layer_for(l), point_layer_for(l), l, zone_layer_for(l)]);
+        o.extend([netname_layer(l), pad_copper_layer_for(l), via_copper_layer_for(l), clearance_layer_for(l), point_layer_for(l), track_border_layer_for(l), l, zone_layer_for(l)]);
     }
     o.push(LAYER_PAD_BK_NETNAMES);
-    o.extend([netname_layer(B_CU), pad_copper_layer_for(B_CU), via_copper_layer_for(B_CU), clearance_layer_for(B_CU), point_layer_for(B_CU)]);
+    o.extend([netname_layer(B_CU), pad_copper_layer_for(B_CU), via_copper_layer_for(B_CU), clearance_layer_for(B_CU), point_layer_for(B_CU), track_border_layer_for(B_CU)]);
     o.extend([B_CU, zone_layer_for(B_CU)]);
     for l in [B_MASK, B_SILKS, B_PASTE, B_ADHES, B_CRTYD, B_FAB] {
         o.extend([l, zone_layer_for(l)]);
@@ -166,7 +177,7 @@ pub fn rendering_order(active: i32) -> HashMap<i32, i32> {
         for l in extra {
             top.push(l);
             if is_pcb_layer(l) {
-                top.extend([zone_layer_for(l), pad_copper_layer_for(l), via_copper_layer_for(l), clearance_layer_for(l), point_layer_for(l)]);
+                top.extend([zone_layer_for(l), pad_copper_layer_for(l), via_copper_layer_for(l), clearance_layer_for(l), track_border_layer_for(l), point_layer_for(l)]);
             }
         }
         if !is_copper_layer(active) {
@@ -178,7 +189,7 @@ pub fn rendering_order(active: i32) -> HashMap<i32, i32> {
         }
     }
     if is_copper_layer(active) {
-        top.extend([zone_layer_for(active), pad_copper_layer_for(active), via_copper_layer_for(active), clearance_layer_for(active)]);
+        top.extend([zone_layer_for(active), pad_copper_layer_for(active), via_copper_layer_for(active), clearance_layer_for(active), track_border_layer_for(active)]);
         top.push(netname_layer(active));
     }
     top.extend([point_layer_for(active), bitmap_layer_for(active)]);
@@ -215,7 +226,7 @@ pub fn high_contrast_layers(active: i32) -> HashSet<i32> {
 }
 
 pub fn required_layer(l: i32) -> Option<i32> {
-    for base in [LAYER_ZONE_START, LAYER_PAD_COPPER_START, LAYER_VIA_COPPER_START, LAYER_CLEARANCE_START, LAYER_POINT_START, LAYER_BITMAP_START] {
+    for base in [LAYER_ZONE_START, LAYER_PAD_COPPER_START, LAYER_VIA_COPPER_START, LAYER_CLEARANCE_START, LAYER_POINT_START, LAYER_BITMAP_START, TRACK_BORDER_START] {
         if (base..base + PCB_LAYER_ID_COUNT).contains(&l) {
             return Some(l - base);
         }

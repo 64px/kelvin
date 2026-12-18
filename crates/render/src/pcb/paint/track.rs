@@ -69,9 +69,12 @@ fn track_mask_expansion(track: &Track, solder_mask_expansion: i32) -> i32 {
 impl Painter<'_> {
     pub fn paint_track(&mut self, track: &Track) {
         self.class = ItemClass::Track;
-        self.deps |= deps::VISIBILITY | deps::ACTIVE_LAYER;
+        self.deps |= deps::VISIBILITY | deps::ACTIVE_LAYER | deps::TRACK_OPACITY;
         let layer = track.layer.0;
         let mut layers = vec![layer, netname_layer(layer), clearance_layer_for(layer)];
+        if self.draws_track_borders() {
+            layers.push(track_border_layer_for(layer));
+        }
         if track.has_solder_mask {
             if track.layer == F_CU {
                 layers.push(F_MASK);
@@ -98,8 +101,15 @@ impl Painter<'_> {
         }
     }
 
+    fn draws_track_borders(&self) -> bool {
+        self.st.translucent_tracks && self.st.display.track_fill && !self.st.display.printing && !self.st.display.plotting
+    }
+
     fn track_lod(&mut self, track: &Track, view_layer: i32) -> f64 {
         let primary = self.st.active_layer;
+        if is_track_border_layer(view_layer) {
+            return lod_scale_for_threshold(i64::from(track.width), i64::from(mm(1.0)));
+        }
         if is_netname_layer(view_layer) {
             if track.net <= 0 || (self.high_contrast() && track.layer.0 != primary) {
                 return LOD_HIDE;
@@ -144,6 +154,11 @@ impl Painter<'_> {
             if layer == LAYER_LOCKED_ITEM_SHADOW {
                 width += self.locked_shadow_margin;
             }
+            self.gal.draw_segment(track.start, track.end, f64::from(width));
+        }
+        if is_track_border_layer(layer) {
+            self.set_fill(false, true);
+            self.gal.line_width = gal_outline();
             self.gal.draw_segment(track.start, track.end, f64::from(width));
         }
         if is_clearance_layer(layer) && self.show_track_clearance() {
@@ -202,6 +217,11 @@ impl Painter<'_> {
             if layer == LAYER_LOCKED_ITEM_SHADOW {
                 width += self.locked_shadow_margin;
             }
+            self.gal.draw_arc_segment(center, radius, start, sweep, f64::from(width));
+        }
+        if is_track_border_layer(layer) {
+            self.set_fill(false, true);
+            self.gal.line_width = gal_outline();
             self.gal.draw_arc_segment(center, radius, start, sweep, f64::from(width));
         }
         if is_clearance_layer(layer) && self.show_track_clearance() {
