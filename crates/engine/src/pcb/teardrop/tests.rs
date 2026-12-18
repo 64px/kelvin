@@ -128,3 +128,52 @@ fn a_teardrop_is_narrowed_until_it_keeps_the_copper_to_edge_clearance() {
     assert!(free[0].bottom() > mm_to_iu(10.4), "the unclipped teardrop reaches {}", free[0].bottom());
     assert!(near[0].bottom() <= mm_to_iu(10.9 - 0.05 - 0.5), "the clipped teardrop reaches {}", near[0].bottom());
 }
+
+fn t_junction_board(project: &str, extra: &str) -> crate::pcb::board::Board {
+    let text = format!(
+        "(kicad_pcb (version 20241229) (generator \"pcbnew\") (generator_version \"9.0\") (general (thickness 1.6)) (paper \"A4\")
+  (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user))
+  (setup (pad_to_mask_clearance 0))
+  (net 0 \"\") (net 1 \"N1\")
+  (segment (start 5 10) (end 15 10) (width 0.4) (layer \"F.Cu\") (net 1) (uuid \"dddddddd-0000-4000-8000-000000000001\"))
+  (segment (start 10 6) (end 10 10) (width 0.2) (layer \"F.Cu\") (net 1) (uuid \"dddddddd-0000-4000-8000-000000000002\"))
+{extra})"
+    );
+    let mut board = crate::pcb::parse_board(&text).expect("the board parses");
+    let project = ProjectFile::parse(project).unwrap();
+    crate::pcb::zone_fill::update_board_teardrops(&mut board, std::path::Path::new("none.kicad_pcb"), &project);
+    board
+}
+
+const STRAIGHT_T_JUNCTION: &str = r#"{ "board": { "design_settings": { "teardrop_parameters": [
+    { "td_target_name": "td_t_junction", "td_enabled": true, "td_curve_segcount": 0 } ] } } }"#;
+
+fn sorted_boxes(board: &crate::pcb::board::Board) -> Vec<[i32; 4]> {
+    let mut boxes: Vec<[i32; 4]> = teardrop_boxes(board).iter().map(|b| [b.left(), b.top(), b.right(), b.bottom()]).collect();
+    boxes.sort();
+    boxes
+}
+
+fn mm4(left: f64, top: f64, right: f64, bottom: f64) -> [i32; 4] {
+    [mm_to_iu(left), mm_to_iu(top), mm_to_iu(right), mm_to_iu(bottom)]
+}
+
+#[test]
+fn a_stem_ending_on_a_track_gets_a_fillet_in_each_inside_corner_of_the_hand_computed_size() {
+    let board = t_junction_board(STRAIGHT_T_JUNCTION, "");
+    assert_eq!(sorted_boxes(&board), vec![mm4(9.4, 9.4, 10.0, 10.0), mm4(10.0, 9.4, 10.6, 10.0)]);
+}
+
+#[test]
+fn t_junction_fillets_are_off_until_the_target_is_enabled() {
+    assert!(teardrop_boxes(&t_junction_board("{}", "")).is_empty());
+}
+
+#[test]
+fn a_t_junction_fillet_shrinks_to_stay_out_of_a_keepout_for_tracks() {
+    let keepout = "(zone (net 0) (net_name \"\") (layers \"F.Cu\") (uuid \"cccccccc-0000-4000-8000-000000000001\") (hatch edge 0.5) (keepout (tracks not_allowed) (vias allowed) (pads allowed) (copperpour allowed) (footprints allowed)) (polygon (pts (xy 10.3 8) (xy 12 8) (xy 12 12) (xy 10.3 12))))";
+    let boxes = sorted_boxes(&t_junction_board(STRAIGHT_T_JUNCTION, keepout));
+    assert_eq!(boxes.len(), 2);
+    assert_eq!(boxes[0], mm4(9.4, 9.4, 10.0, 10.0));
+    assert!(boxes[1][2] > mm_to_iu(10.2) && boxes[1][2] <= mm_to_iu(10.3), "the right fillet reaches {}", boxes[1][2]);
+}
