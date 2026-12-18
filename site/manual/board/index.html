@@ -5,105 +5,95 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Board layout and routing | Kelvin</title>
-    <meta name="description" content="Open the Board view of a project to edit its .kicad_pcb. The sidebar holds the appearance panel (Layers, Objects, Nets), the tool strip sits at the bottom..." />
+    <meta name="description" content="This page walks through laying out and routing a .kicad_pcb board in Kelvin: bringing in footprints from the schematic, setting up the stack-up and design..." />
     <style>html { background: #ededee; }</style>
     <script type="module" src="/src/docs/main.ts"></script>
   </head>
   <body>
     <main id="doc" class="doc">
 <h1>Board layout and routing</h1>
-<p class="doc-lead">Open the <strong>Board</strong> view of a project to edit its <code>.kicad_pcb</code>. The sidebar holds the appearance panel (<strong>Layers</strong>, <strong>Objects</strong>, <strong>Nets</strong>), the tool strip sits at the bottom of the canvas, and Checks opens on the right. The editor has KiCad&#39;s board menus (<strong>File</strong>, <strong>Edit</strong>, <strong>View</strong>, <strong>Place</strong>, <strong>Route</strong>, <strong>Inspect</strong>, <strong>Tools</strong>, <strong>Preferences</strong>), so every command here is also in the <a href="/manual/window/#search-and-the-command-palette">command palette</a>.</p>
+<p class="doc-lead">This page walks through laying out and routing a <code>.kicad_pcb</code> board in Kelvin: bringing in footprints from the schematic, setting up the stack-up and design rules, placing and orienting parts, routing tracks and vias, tuning lengths or autorouting, pouring zones, managing layers, and inspecting the finished board.</p>
+<p>Open the <strong>Board</strong> view to edit a project&#39;s <code>.kicad_pcb</code>. The left sidebar holds the appearance panel (<strong>Layers</strong>, <strong>Objects</strong>, and <strong>Nets</strong>), the tool strip sits at the bottom of the canvas, and <strong>Checks</strong> opens on the right. All of KiCad&#39;s board menus (<strong>File</strong>, <strong>Edit</strong>, <strong>View</strong>, <strong>Place</strong>, <strong>Route</strong>, <strong>Inspect</strong>, <strong>Tools</strong>, and <strong>Preferences</strong>) are present, and every command named here can be run from the <a href="/manual/window/#search-and-the-command-palette">command palette</a>.</p>
 <h2 id="get-the-netlist-onto-the-board">Get the netlist onto the board</h2>
-<p>Run <strong>Update PCB from Schematic...</strong> (<code>F8</code>) after you change the schematic. New footprints arrive beside the board, unrouted. Existing placement and routing stay. See <a href="/manual/schematic/#send-the-schematic-to-the-board">Schematic editing</a>.</p>
+<p>Run <strong>Update PCB from Schematic...</strong> (<code>F8</code>) whenever you change the schematic. New footprints arrive beside the board, unrouted, while existing placement and routing stay in place. See <a href="/manual/schematic/#send-the-schematic-to-the-board">Schematic editing</a>.</p>
+<h2 id="board-setup">Board setup</h2>
+<p>Open <strong>File &gt; Board Setup...</strong> to configure the board stack-up, net classes, design rule constraints, pre-defined track and via sizes, and the severity of each DRC rule. Kelvin saves this setup in the project files so KiCad 10 reads it directly. For board-house stack-ups and the track widths that hit a target impedance, see <code>kelvin pcb stackup</code> in <a href="/manual/command-line/">Command line</a>.</p>
 <h2 id="place-footprints">Place footprints</h2>
-<div class="table-wrap"><table class="dt dt--wide"><thead><tr><th scope="col">To</th><th scope="col">Do this</th></tr></thead><tbody>
-<tr><th scope="row">Place a footprint</th><td><strong>Place</strong> in the tool strip, or <code>A</code>. The chooser searches the footprint libraries</td></tr>
-<tr><th scope="row">Move the selection</th><td><code>M</code></td></tr>
-<tr><th scope="row">Find a footprint and pick it up</th><td><code>T</code> (<strong>Get and Move Footprint</strong>)</td></tr>
-<tr><th scope="row">Select every unconnected footprint, or grab the nearest</th><td><code>O</code> (<strong>Select All Unconnected Footprints</strong>), <code>Shift+O</code> (<strong>Grab Nearest Unconnected Footprints</strong>)</td></tr>
-<tr><th scope="row">Pack and move footprints</th><td><code>P</code> (<strong>Pack and Move Footprints</strong>)</td></tr>
-<tr><th scope="row">Create an array</th><td><code>Ctrl+T</code> (<strong>Create Array...</strong>)</td></tr>
-<tr><th scope="row">Duplicate, or duplicate and increment the pad numbers</th><td><code>Ctrl+D</code>, <code>Ctrl+Shift+D</code></td></tr>
-<tr><th scope="row">Lock or unlock the selection</th><td><code>L</code> (<strong>Toggle Lock</strong>)</td></tr>
-<tr><th scope="row">Measure between two points</th><td><strong>Measure</strong> in the tool strip, or <code>Ctrl+Shift+M</code></td></tr>
-</tbody></table></div>
+<ul class="dots">
+<li>To place a footprint from a library, choose <strong>Place</strong> in the tool strip or press <code>A</code>, then search the footprint libraries in the chooser.</li>
+<li>To find a footprint on the board and pick it up, press <code>T</code> (<strong>Get and Move Footprint</strong>).</li>
+<li>To move the selection, press <code>M</code>.</li>
+<li>To select every unconnected footprint, press <code>O</code> (<strong>Select All Unconnected Footprints</strong>), or press <code>Shift+O</code> (<strong>Grab Nearest Unconnected Footprints</strong>) to grab the nearest ones.</li>
+<li>To pack selected footprints together and move them, press <code>P</code> (<strong>Pack and Move Footprints</strong>).</li>
+<li>To duplicate the selection, press <code>Ctrl+D</code>, or press <code>Ctrl+Shift+D</code> to duplicate and increment pad numbers. To arrange copies in a pattern, run <strong>Create Array...</strong> (<code>Ctrl+T</code>).</li>
+<li>To lock or unlock the selection, press <code>L</code> (<strong>Toggle Lock</strong>).</li>
+<li>To measure between two points, choose <strong>Measure</strong> in the tool strip or press <code>Ctrl+Shift+M</code>.</li>
+</ul>
 <h3 id="move-rotate-and-flip">Move, rotate and flip</h3>
-<div class="table-wrap"><table class="dt dt--wide"><thead><tr><th scope="col">To</th><th scope="col">Do this</th></tr></thead><tbody>
-<tr><th scope="row">Rotate 90 degrees counterclockwise</th><td><code>R</code></td></tr>
-<tr><th scope="row">Rotate 90 degrees clockwise</th><td><code>Shift+R</code></td></tr>
-<tr><th scope="row">Rotate by an exact angle</th><td><strong>Move Exactly...</strong> (<code>Shift+M</code>). The <strong>Move Item</strong> dialog has a <strong>Rotate</strong> field and a <strong>Rotate around</strong> choice: <strong>Item anchor</strong>, <strong>Selection center</strong>, <strong>Drill/place origin</strong> or <strong>Local coordinates origin</strong></td></tr>
-<tr><th scope="row">Change the angle of each <code>R</code> press</th><td><strong>Preferences &gt; PCB Editor &gt; Editing Options &gt; Step for rotate commands</strong>. The default is 90 degrees</td></tr>
-<tr><th scope="row">Flip to the other side of the board</th><td><code>F</code> (<strong>Change Side / Flip</strong>)</td></tr>
-<tr><th scope="row">Move by a distance or to coordinates</th><td><strong>Move Exactly...</strong> (<code>Shift+M</code>) or <strong>Position Relative To...</strong> (<code>Shift+P</code>)</td></tr>
-<tr><th scope="row">Move each selected item one at a time</th><td><strong>Move Individually</strong> (<code>Ctrl+M</code>)</td></tr>
-<tr><th scope="row">Constrain moves to horizontal, vertical and 45 degrees</th><td><strong>Preferences &gt; PCB Editor &gt; Editing Options &gt; Constrain actions to H, V, 45 degrees</strong>. <code>Shift+Space</code> cycles the line mode while drawing</td></tr>
-</tbody></table></div>
-<p>Items snap to the grid. <code>N</code> and <code>Shift+N</code> switch to the next and previous grid, and <code>Ctrl+U</code> switches units.</p>
+<p>Items snap to the active grid. Press <code>N</code> and <code>Shift+N</code> to switch to the next and previous grid, and press <code>Ctrl+U</code> to switch units.</p>
+<ul class="dots">
+<li><strong>Rotate by 90 degrees:</strong> Press <code>R</code> to rotate counterclockwise and <code>Shift+R</code> to rotate clockwise. To change the step angle for each <code>R</code> press (default: 90 degrees), open <strong>Preferences &gt; PCB Editor &gt; Editing Options &gt; Step for rotate commands</strong>.</li>
+<li><strong>Rotate by an exact angle or move to coordinates:</strong> Run <strong>Move Exactly...</strong> (<code>Shift+M</code>). The <strong>Move Item</strong> dialog includes a <strong>Rotate</strong> field and a <strong>Rotate around</strong> choice: <strong>Item anchor</strong>, <strong>Selection center</strong>, <strong>Drill/place origin</strong>, or <strong>Local coordinates origin</strong>. To position relative to another object, run <strong>Position Relative To...</strong> (<code>Shift+P</code>). To move each selected item one at a time, run <strong>Move Individually</strong> (<code>Ctrl+M</code>).</li>
+<li><strong>Flip sides:</strong> Press <code>F</code> (<strong>Change Side / Flip</strong>) to move the selection to the opposite side of the board.</li>
+<li><strong>Constrain angles:</strong> Turn on <strong>Preferences &gt; PCB Editor &gt; Editing Options &gt; Constrain actions to H, V, 45 degrees</strong> to constrain moves. While drawing, press <code>Shift+Space</code> to cycle the line mode.</li>
+</ul>
 <h2 id="route">Route</h2>
-<p>Select <strong>Route</strong> in the tool strip, or press <code>X</code> for a single track and <code>6</code> for a differential pair, then click a pad or a track end to start and click to place corners. Kelvin runs KiCad&#39;s push-and-shove router.</p>
-<p>A readout beside the track shows the length of the segment, the length of the whole net, the width, and an estimated impedance with the stack-up it assumes, for example <strong>Microstrip over bottom_layer</strong>. The sidebar shows the layer, width, corner mode and router mode of the current route.</p>
-<div class="table-wrap"><table class="dt dt--wide"><thead><tr><th scope="col">To</th><th scope="col">Do this</th></tr></thead><tbody>
-<tr><th scope="row">Place a via and switch layers while routing</th><td><code>V</code></td></tr>
+<p>Choose <strong>Route</strong> in the tool strip, or press <code>X</code> for a single track or <code>6</code> for a differential pair. Click a pad or track end to start, click to place corners, and press <code>End</code> to finish. Kelvin runs KiCad&#39;s push-and-shove router.</p>
+<p>While you route, a readout beside the track shows the segment length, total net length, width, and an estimated impedance with the stack-up it assumes (for example, <strong>Microstrip over bottom_layer</strong>). The sidebar displays the current route&#39;s layer, width, corner mode, and router mode.</p>
+<p>Track widths and via sizes come from each net&#39;s net class and the pre-defined sizes in <strong>File &gt; Board Setup...</strong>. Run <strong>Differential Pair Dimensions...</strong> to set a differential pair&#39;s width, gap, and via gap.</p>
+<div class="table-wrap"><table class="dt dt--wide"><thead><tr><th scope="col">Action while routing</th><th scope="col">Key or command</th></tr></thead><tbody>
+<tr><th scope="row">Place a via and switch layers</th><td><code>V</code></td></tr>
 <tr><th scope="row">Place a blind or buried via, or a microvia</th><td><code>Alt+Shift+V</code>, <code>Ctrl+V</code></td></tr>
 <tr><th scope="row">Pick the via layer from a list</th><td><code>Shift+,</code></td></tr>
 <tr><th scope="row">Remove the last segment</th><td><code>Backspace</code></td></tr>
-<tr><th scope="row">Finish the route</th><td><code>End</code>. <strong>Attempt Finish</strong> (<code>F</code>) tries to complete the route to the target</td></tr>
+<tr><th scope="row">Finish the route</th><td><code>End</code></td></tr>
+<tr><th scope="row">Attempt to finish the route to the target</th><td><code>F</code> (<strong>Attempt Finish</strong>)</td></tr>
 <tr><th scope="row">Continue from the other end of a track</th><td><code>Ctrl+E</code></td></tr>
 <tr><th scope="row">Switch the bend direction</th><td><code>/</code></td></tr>
-<tr><th scope="row">Change the corner style: 45 degrees, 90 degrees, arcs</th><td><code>Ctrl+W</code>, <code>Ctrl+Alt+W</code>, <code>Ctrl+Shift+W</code>, <code>Alt+W</code>. <code>Ctrl+/</code> cycles them</td></tr>
+<tr><th scope="row">Set corner style (45 degrees, 90 degrees, arcs)</th><td><code>Ctrl+W</code>, <code>Ctrl+Alt+W</code>, <code>Ctrl+Shift+W</code>, <code>Alt+W</code> (<code>Ctrl+/</code> cycles them)</td></tr>
 <tr><th scope="row">Pick the next or previous track width</th><td><code>W</code>, <code>Shift+W</code></td></tr>
 <tr><th scope="row">Increase or decrease the via size</th><td><code>&#39;</code> and <code>\</code></td></tr>
 <tr><th scope="row">Enter a custom track and via size</th><td><code>Q</code></td></tr>
-<tr><th scope="row">Cycle the router mode: shove, walkaround, highlight collisions</th><td><code>Shift+R</code></td></tr>
+<tr><th scope="row">Cycle the router mode (shove, walkaround, highlight collisions)</th><td><code>Shift+R</code></td></tr>
 <tr><th scope="row">Open the router settings</th><td><strong>Interactive Router Settings...</strong> (<code>Ctrl+Shift+,</code>)</td></tr>
 </tbody></table></div>
-<p>Track widths and via sizes come from the net class of the net and the pre-defined sizes in <strong>File &gt; Board Setup...</strong>. <strong>Router Shove Mode</strong>, <strong>Router Walkaround Mode</strong> and <strong>Router Highlight Mode</strong> set the mode directly. <strong>Differential Pair Dimensions...</strong> sets the width, gap and via gap of a pair.</p>
-<p>To drag a track, select it and press <code>D</code> (<strong>Drag 45 Degree Mode</strong>) or <code>G</code> (<strong>Drag Free Angle</strong>). <strong>Unroute Segment</strong> (<code>Backspace</code>) and <strong>Delete Full Track</strong> (<code>Shift+Delete</code>) remove copper from a selected track.</p>
-<p><strong>Route Selected</strong> (<code>Shift+X</code>) routes the selected connection, and <code>Shift+E</code> routes it from the other end.</p>
+<p>You can also switch router modes directly with <strong>Router Shove Mode</strong>, <strong>Router Walkaround Mode</strong>, and <strong>Router Highlight Mode</strong>.</p>
+<p>To route a selected connection directly, press <code>Shift+X</code> (<strong>Route Selected</strong>), or press <code>Shift+E</code> to route it from the other end. To adjust an existing track, select it and press <code>D</code> (<strong>Drag 45 Degree Mode</strong>) or <code>G</code> (<strong>Drag Free Angle</strong>). To remove copper from a selected track, press <code>Backspace</code> (<strong>Unroute Segment</strong>) or <code>Shift+Delete</code> (<strong>Delete Full Track</strong>).</p>
 <h3 id="tune-length">Tune length</h3>
-<p><strong>Route &gt; Tune Length of a Single Track</strong> (<code>7</code>), <strong>Tune Length of a Differential Pair</strong> (<code>8</code>) and <strong>Tune Skew of a Differential Pair</strong> (<code>9</code>) add a meander to a track. <code>1</code> and <code>2</code> increase and decrease the spacing, and <code>3</code> and <code>4</code> increase and decrease the amplitude. <strong>Length Tuning Settings</strong> (<code>Ctrl+L</code>) opens the tuner&#39;s settings.</p>
+<p>Run <strong>Route &gt; Tune Length of a Single Track</strong> (<code>7</code>), <strong>Tune Length of a Differential Pair</strong> (<code>8</code>), or <strong>Tune Skew of a Differential Pair</strong> (<code>9</code>) to add meanders to a track. Press <code>1</code> and <code>2</code> to increase and decrease meander spacing, and <code>3</code> and <code>4</code> to increase and decrease amplitude. Run <strong>Length Tuning Settings</strong> (<code>Ctrl+L</code>) to open the tuner settings.</p>
 <h3 id="autoroute">Autoroute</h3>
-<p>Run <strong>Attempt Finish Selected (Autoroute)</strong> (<code>Shift+F</code>) to open the <strong>Autoroute</strong> tab of the bottom panel. It routes the whole board, the selected items or a list of nets in the background. You can stop it, see the routed and failed connections, choose which nets to keep, and press <strong>Keep</strong> (<code>Ctrl+Enter</code>) or <strong>Discard</strong> (<code>Ctrl+Backspace</code>). One undo removes everything the run added. Existing tracks and vias stay unless you allow Kelvin to move them.</p>
-<p>The autorouter uses through vias, and it targets small and medium two-layer boards and selected nets. Dense or multilayer boards can leave connections open, and Kelvin does not plan BGA escapes. Check its report, refill the zones and run DRC before you fabricate. The <a href="https://github.com/hridaya423/kelvin/blob/main/docs/release/0.2.0-router.md" rel="noopener">router guide</a> lists the checks and the limits.</p>
+<p>Run <strong>Attempt Finish Selected (Autoroute)</strong> (<code>Shift+F</code>) to open the <strong>Autoroute</strong> tab in the bottom panel. It routes the whole board, the selected items, or a list of nets in the background. You can stop a run while it is working, inspect routed and failed connections, choose which nets to keep, and press <strong>Keep</strong> (<code>Ctrl+Enter</code>) or <strong>Discard</strong> (<code>Ctrl+Backspace</code>). One undo removes everything the run added. Existing tracks and vias stay in place unless you allow Kelvin to move them.</p>
+<p>The autorouter uses through vias and targets small and medium two-layer boards and selected nets. Dense or multilayer boards can leave connections open, and Kelvin does not plan BGA escapes. Check its report, refill zones, and run DRC before fabrication. See the <a href="https://github.com/hridaya423/kelvin/blob/main/docs/release/0.2.0-router.md" rel="noopener">router guide</a> for the full checks and limits.</p>
 <h2 id="zones">Zones</h2>
-<div class="table-wrap"><table class="dt dt--wide"><thead><tr><th scope="col">To</th><th scope="col">Do this</th></tr></thead><tbody>
-<tr><th scope="row">Draw a filled zone</th><td><strong>Zone</strong> in the tool strip, or <code>Alt+Z</code></td></tr>
-<tr><th scope="row">Draw a rule area</th><td><strong>Draw Rule Areas</strong> (<code>Ctrl+Shift+K</code>), or the second command under <strong>Zone</strong></td></tr>
-<tr><th scope="row">Cut a hole in a zone</th><td><strong>Add a Zone Cutout</strong> (<code>Shift+C</code>)</td></tr>
-<tr><th scope="row">Manage the zones of the board</th><td><strong>Tools &gt; Zone Manager...</strong></td></tr>
-<tr><th scope="row">Fill all zones</th><td><code>B</code> (<strong>Fill All Zones</strong>)</td></tr>
-<tr><th scope="row">Unfill all zones</th><td><code>Ctrl+B</code> (<strong>Unfill All Zones</strong>)</td></tr>
-</tbody></table></div>
-<p>Filling runs beside the window, shows its progress and can be cancelled. <strong>Tools &gt; Cleanup Tracks &amp; Vias...</strong>, <strong>Tools &gt; Remove Unused Pads...</strong> and <strong>Edit Teardrops...</strong> change copper in bulk.</p>
+<ul class="dots">
+<li>To draw a filled zone, choose <strong>Zone</strong> in the tool strip or press <code>Alt+Z</code>.</li>
+<li>To draw a rule area, run <strong>Draw Rule Areas</strong> (<code>Ctrl+Shift+K</code>) or pick the second command under <strong>Zone</strong> in the tool strip.</li>
+<li>To cut a hole in a zone, run <strong>Add a Zone Cutout</strong> (<code>Shift+C</code>).</li>
+<li>To manage all zones on the board, open <strong>Tools &gt; Zone Manager...</strong>.</li>
+<li>Press <code>B</code> (<strong>Fill All Zones</strong>) to fill every zone, and <code>Ctrl+B</code> (<strong>Unfill All Zones</strong>) to unfill them. Filling runs in the background, shows progress, and can be cancelled.</li>
+</ul>
+<p>For bulk copper cleanup, use <strong>Tools &gt; Cleanup Tracks &amp; Vias...</strong>, <strong>Tools &gt; Remove Unused Pads...</strong>, and <strong>Edit Teardrops...</strong>.</p>
 <h2 id="layers">Layers</h2>
-<p>The <strong>Layers</strong> tab of the appearance panel (<code>Alt+L</code>) lists the layers with their visibility, opacity and color. Click a layer to make it active.</p>
-<div class="table-wrap"><table class="dt dt--wide"><thead><tr><th scope="col">To</th><th scope="col">Do this</th></tr></thead><tbody>
+<p>Open the <strong>Layers</strong> tab of the appearance panel (<code>Alt+L</code>) in the left sidebar to control each layer&#39;s visibility, opacity, and color. Click a layer to make it active.</p>
+<div class="table-wrap"><table class="dt dt--wide"><thead><tr><th scope="col">Display or layer action</th><th scope="col">Key</th></tr></thead><tbody>
 <tr><th scope="row">Switch to the next or previous layer</th><td><code>+</code>, <code>-</code></td></tr>
 <tr><th scope="row">Switch to the front or back copper layer</th><td><code>Page Up</code> (<code>F.Cu</code>), <code>Page Down</code> (<code>B.Cu</code>)</td></tr>
 <tr><th scope="row">Switch layers and place a via while routing</th><td><code>V</code></td></tr>
 <tr><th scope="row">Raise or lower the opacity of the layer</th><td><code>Shift+]</code>, <code>Shift+[</code></td></tr>
-<tr><th scope="row">Cycle how inactive layers show: normal, dimmed or hidden</th><td><code>H</code> (<strong>Inactive Layer View Mode</strong>)</td></tr>
+<tr><th scope="row">Cycle inactive layer display (normal, dimmed, hidden)</th><td><code>H</code> (<strong>Inactive Layer View Mode</strong>)</td></tr>
 <tr><th scope="row">Sketch tracks as outlines</th><td><code>K</code></td></tr>
 <tr><th scope="row">Switch to a layer preset</th><td><code>Ctrl+Tab</code></td></tr>
 <tr><th scope="row">Switch to a viewport</th><td><code>Shift+Tab</code></td></tr>
-<tr><th scope="row">Highlight a net</th><td><code>`</code> (backquote), over a track or pad. <code>Shift+</code> clears it</td></tr>
+<tr><th scope="row">Highlight a net under the cursor</th><td><code>`</code> (backquote) over a track or pad (<code>Shift+</code> clears it)</td></tr>
 </tbody></table></div>
-<p><strong>Layer Presets</strong> and <strong>Viewports</strong> at the bottom of the sidebar store sets of visible layers and views. The <strong>Objects</strong> tab shows and hides item types such as tracks, vias, pads, zones and the ratsnest, and the <strong>Nets</strong> tab lists the nets and sets their colors.</p>
+<p><strong>Layer Presets</strong> and <strong>Viewports</strong> at the bottom of the sidebar store reusable layer visibility sets and camera views. The <strong>Objects</strong> tab shows and hides item types such as tracks, vias, pads, zones, and the ratsnest. The <strong>Nets</strong> tab lists every net and sets net colors.</p>
 <h2 id="inspect">Inspect</h2>
-<div class="table-wrap"><table class="dt dt--wide"><thead><tr><th scope="col">To</th><th scope="col">Do this</th></tr></thead><tbody>
-<tr><th scope="row">Run design rule checks</th><td><strong>Run DRC</strong> in the Checks panel. See <a href="/manual/checks/">Checks</a></td></tr>
-<tr><th scope="row">Explain the clearance between two items</th><td><strong>Inspect &gt; Clearance Resolution</strong></td></tr>
-<tr><th scope="row">Explain which constraints apply to an item</th><td><strong>Inspect &gt; Constraints Resolution</strong></td></tr>
-<tr><th scope="row">List board statistics</th><td><strong>Inspect &gt; Show Board Statistics</strong></td></tr>
-<tr><th scope="row">Edit custom design rules</th><td><strong>Tools &gt; DRC Rule Editor</strong></td></tr>
-<tr><th scope="row">Compare a footprint with its library</th><td><strong>Inspect &gt; Compare Footprint with Library</strong></td></tr>
-<tr><th scope="row">Update footprints from the library</th><td><strong>Tools &gt; Update Footprints from Library...</strong></td></tr>
-<tr><th scope="row">Hide a net&#39;s ratsnest lines</th><td><strong>Hide Net in Ratsnest</strong>, and <strong>Show Net in Ratsnest</strong> shows it again</td></tr>
-<tr><th scope="row">Open the selected footprint in the footprint editor</th><td><code>Ctrl+E</code> (<strong>Open in Footprint Editor</strong>)</td></tr>
-</tbody></table></div>
-<p>The ratsnest shows unrouted connections as thin lines. <strong>Show Ratsnest</strong> and <strong>Curved Ratsnest Lines</strong> control it, and <strong>Local Ratsnest</strong> shows the lines of one footprint.</p>
-<h2 id="board-setup">Board setup</h2>
-<p><strong>File &gt; Board Setup...</strong> holds the board stack-up, the net classes, the design rule constraints, the pre-defined track and via sizes and the severity of each DRC rule. The setup is saved in the project files, and KiCad 10 reads it. For house stack-ups and the track width that gives a target impedance, see <code>kelvin pcb stackup</code> in the <a href="/manual/command-line/">command line</a>.</p>
+<ul class="dots">
+<li><strong>Design rule checks:</strong> Run <strong>Run DRC</strong> in the <strong>Checks</strong> panel. See <a href="/manual/checks/">Checks</a>.</li>
+<li><strong>Clearances, constraints, and counts:</strong> Open <strong>Inspect &gt; Clearance Resolution</strong> to see why two items have a given clearance, <strong>Inspect &gt; Constraints Resolution</strong> to see which constraints apply to an item, and <strong>Inspect &gt; Show Board Statistics</strong> to count board items. Edit custom rules in <strong>Tools &gt; DRC Rule Editor</strong>.</li>
+<li><strong>Footprints and libraries:</strong> Run <strong>Inspect &gt; Compare Footprint with Library</strong> to check a placed footprint against its library, or <strong>Tools &gt; Update Footprints from Library...</strong> to refresh footprints. Press <code>Ctrl+E</code> (<strong>Open in Footprint Editor</strong>) to open the selected footprint in the footprint editor.</li>
+<li><strong>Ratsnest:</strong> The ratsnest shows unrouted connections as thin lines. Control it with <strong>Show Ratsnest</strong>, <strong>Curved Ratsnest Lines</strong>, and <strong>Local Ratsnest</strong> (for one footprint). Run <strong>Hide Net in Ratsnest</strong> and <strong>Show Net in Ratsnest</strong> to hide or restore one net&#39;s lines.</li>
+</ul>
     </main>
   </body>
 </html>
