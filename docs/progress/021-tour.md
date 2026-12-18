@@ -76,14 +76,14 @@ The same holds for every demo I tried, with refill on: pic_programmer (Edited, 0
 
 **2b. Which board.** Findings by board, refill on and off, from the same runs:
 
-| board | footprints | DRC (refill on) | refill off | schematic loads | packaged today | size |
+| board | footprints | DRC (refill on) | refill off | schematic loads (pill shows it) | packaged today | size |
 | --- | --- | --- | --- | --- | --- | --- |
-| pic_programmer | 38 | 0 / 0 | 0 / 0 | yes | yes | 1.3 MB |
+| pic_programmer | 63 | 0 / 0 | 0 / 0 | not read (0 updates, so no pill) | yes | 1.3 MB |
 | stickhub | 94 | 0 / 0 | 0 / 0 | yes (196 updates after refill) | yes | 2.9 MB |
-| video | | 0 / 0 | 0 / 0 | | no | |
-| ecc83 | 12 | 0 errors, 2 warnings | same | yes (40 updates) | no | 876 KB |
-| sonde xilinx | | 0 errors, 1 warning | same | yes (75) | no | 688 KB |
-| interf_u | | 2 errors | 3 errors (stale fills) | yes (90) | no | 1.5 MB |
+| video | 189 | 0 / 0 | 0 / 0 | not read (0 updates) | no | not measured |
+| ecc83 | 15 | 0 errors, 2 warnings | same | yes (40 updates) | no | 876 KB |
+| sonde xilinx | 25 | 0 errors, 1 warning | same | yes (75) | no | 688 KB |
+| interf_u | 25 | 2 errors | 3 errors (stale fills) | yes (90) | no | 1.5 MB |
 
 Findings in words. ecc83: two warnings on P4, "Segment on" at (142.9220, 136.5250) and (153.1620, 136.5250) mm, silkscreen cut by the board edge. Easy to explain, easy to see, and fixing it is a nudge. sonde xilinx: "Footprint doesn't match copy in library: J2", a library parity warning, not geometry. interf_u: zone errors ("Zone [GND] · U5: 1 of 2 minimum", "U9: Thermal relief connection to zone incomplete"), real but they need zone vocabulary. The shipped pair has no finding to explain: a tour that shows a finding on pic_programmer or stickhub must make the finding itself (the `checks-drc` scene deletes four tracks of pic_programmer in memory; that is a fixture, not content). Cross-probe on ecc83 is real (selecting U1 on the board puts the schematic on U1C, seen in the 0.2.0 renders of checkpoint 1).
 
