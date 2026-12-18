@@ -23,13 +23,14 @@ The scenario `pic_programmer` (63 parts, 370 tracks, one GND pour): `summary`, `
 
 Conditions: debug build (the only profile the lane may use), the Windows PC while other lanes built on it (so absolute times swing by up to 2x), `pic_programmer`, the benchmark host (`kelvin-app --bench-agent-host`, 5 ms event loop, no window, software rendering). Before = `02e4e5aa5` (the driver commit; nothing else of this lane), after = this branch. Three runs of each, interleaved (before, after, before, after, ...), the tables give the minimum and the median of the three. The same scenario file drives both (`--steps`), so the before binary answers an unknown `look` argument with an error on `look-text`.
 
-What the table says:
+What the tables say (final build; two earlier A/B runs of builds with the 4 ms wire wait are described under decision 8 and are not used):
 
-- A `do` that edits and checks (default verify) takes 22 to 37 % less. `move-drc` (DRC only) shows the saved-baseline cache alone: 1677 to 880 ms (-47 %).
+- A `do` that edits and checks (default verify) takes 15 to 33 % less: `move-1` 2047 to 1703 ms (the first edit of a session still pays the one saved-file read), later moves 1968 to 1371 ms, `place-4` 2015 to 1380 ms, `route` 3462 to 2855 ms, `save` 2288 to 1864 ms (review mode, minimum of three). `move-drc` (DRC only) shows the saved-baseline cache alone: 1616 to 926 ms (-43 %).
+- Reads are unchanged (`focus-u1` 15 ms before and after; `summary` within noise).
 - The floor of a `do` is now about 1.0 s: `move-none` (`verify: "none"`) costs the same before and after, 1.0 s, and is the zone refill of the one GND pour (`zone fill: refilled 1 in this step (GND)`). The refill runs because DRC reads zones as filled. A lazy refill would only help `verify: "none"` bursts; see "Not done".
 - An edit reply is 17 to 25 tokens shorter (148 to 123 for a move) because the ERC block is gone. The DRC block and its delta are identical (see below).
-- CPU of the process tree: 37.3 s before, 29.2 s after (-22 %); peak working set 539 MiB before, 540 MiB after.
-- `look: "text"` for U1: 1159 bytes, 290 tokens, 35 ms. The picture of the same focus is 541 tokens (38 KB PNG), 141 ms once the renderer is warm. The first picture of a session costs 9 to 12 s here (device and renderer creation in a headless session 0, software adapter) and is unchanged.
+- CPU of the process tree: 38.1 s before, 30.5 s after in review mode (-20 %), 37.1 to 30.0 s in auto (-19 %); peak working set 546 MiB before, 539 MiB after. The CPU comes from the review strip (1440 px diff picture per revision) that is now drawn once after 1.5 s of quiet, from the ghost diff that auto-apply threw away, and from the saved check that ran four times per edit.
+- `look: "text"` for U1: 1159 bytes, 290 tokens, 4 to 18 ms. The picture of the same focus is 541 tokens (38 KB PNG), 142 to 181 ms once the renderer is warm. The first picture of a session costs 3 to 12 s here depending on the load of the PC (device and renderer creation in a headless session 0, software adapter) and is unchanged.
 - `tools/list` is 25 bytes longer (`look` enum in the `render` schema); `initialize` and the instructions are unchanged.
 
 
@@ -37,66 +38,66 @@ What the table says:
 
 | step | before min | before med | after min | after med | change (min) | bytes before | bytes after |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| summary | 5 | 15 | 3 | 5 | -31% | 682 | 682 |
-| focus-u1 | 15 | 15 | 30 | 31 | +103% | 1153 | 1153 |
-| move-1 | 2183 | 2353 | 1652 | 1719 | -24% | 590 | 491 |
-| move-2 | 2100 | 2162 | 1373 | 1390 | -35% | 587 | 493 |
-| noop | 7 | 13 | 4 | 5 | -50% | 9 | 9 |
-| move-none | 1018 | 1052 | 1015 | 1030 | -0% | 238 | 238 |
-| move-drc | 1677 | 2033 | 880 | 916 | -47% | 495 | 495 |
-| place-4 | 2055 | 2180 | 1286 | 1336 | -37% | 591 | 495 |
-| route | 3564 | 3787 | 2776 | 2785 | -22% | 1029 | 925 |
-| verify | 141 | 148 | 136 | 187 | -4% | 958 | 958 |
-| render | 8978 | 9719 | 5525 | 9484 | -38% | 113 | 113 |
-| render-2 | 142 | 143 | 141 | 220 | -1% | 135 | 135 |
-| look-text | - | - | 32 | 35 | new | - | 1159 |
-| save | 2246 | 2434 | 2056 | 2113 | -8% | 459 | 459 |
+| summary | 9 | 17 | 6 | 9 | -32% | 682 | 682 |
+| focus-u1 | 15 | 15 | 15 | 15 | -1% | 1153 | 1153 |
+| move-1 | 2047 | 2085 | 1703 | 1719 | -17% | 589 | 493 |
+| move-2 | 1968 | 2132 | 1371 | 1443 | -30% | 589 | 493 |
+| noop | 10 | 12 | 8 | 17 | -20% | 9 | 9 |
+| move-none | 1035 | 1082 | 1068 | 1097 | +3% | 238 | 238 |
+| move-drc | 1616 | 1680 | 926 | 939 | -43% | 495 | 495 |
+| place-4 | 2015 | 2085 | 1380 | 1422 | -32% | 591 | 497 |
+| route | 3462 | 3582 | 2855 | 2886 | -18% | 1027 | 925 |
+| verify | 144 | 145 | 144 | 150 | -0% | 958 | 958 |
+| render | 3721 | 4241 | 3317 | 4489 | -11% | 113 | 113 |
+| render-2 | 142 | 203 | 181 | 184 | +28% | 135 | 135 |
+| look-text | - | - | 18 | 19 | new | - | 1159 |
+| save | 2288 | 2364 | 1864 | 1975 | -19% | 459 | 459 |
 
-Steps both runs have, without the first render: before min 16131 / median 16339 ms, after min 11511 / median 12325 ms.
-Process tree CPU seconds: before min 37.3, after min 29.2. Peak working set MiB: before max 539, after max 540.
+Steps both runs have, without the first render: before min 15377 / median 15417 ms, after min 11672 / median 11784 ms.
+Process tree CPU seconds: before min 38.1, after min 30.5. Peak working set MiB: before max 546, after max 539.
 Saved board sha256 values over all runs: 5b906f903abd
 
 ### mode auto: 3 runs before, 3 runs after (ms, min / median)
 
 | step | before min | before med | after min | after med | change (min) | bytes before | bytes after |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| summary | 8 | 12 | 25 | 26 | +222% | 682 | 682 |
-| focus-u1 | 14 | 15 | 31 | 33 | +123% | 1153 | 1153 |
-| move-1 | 2034 | 2113 | 1709 | 1924 | -16% | 589 | 493 |
-| move-2 | 1927 | 2036 | 1349 | 1537 | -30% | 589 | 493 |
-| noop | 8 | 14 | 26 | 26 | +222% | 9 | 9 |
-| move-none | 987 | 1015 | 953 | 1204 | -3% | 238 | 238 |
-| move-drc | 1608 | 1617 | 887 | 1025 | -45% | 493 | 495 |
-| place-4 | 1962 | 2022 | 1262 | 1538 | -36% | 593 | 495 |
-| route | 3388 | 4039 | 2877 | 2990 | -15% | 1030 | 925 |
-| verify | 140 | 147 | 137 | 156 | -2% | 958 | 958 |
-| render | 9115 | 10384 | 9516 | 9770 | +4% | 113 | 113 |
-| render-2 | 142 | 154 | 138 | 165 | -3% | 135 | 135 |
-| look-text | - | - | 6 | 9 | new | - | 1159 |
-| save | 2214 | 2614 | 2023 | 2038 | -9% | 459 | 459 |
+| summary | 10 | 12 | 16 | 18 | +63% | 682 | 682 |
+| focus-u1 | 15 | 16 | 15 | 16 | +2% | 1153 | 1153 |
+| move-1 | 1951 | 2159 | 1656 | 1671 | -15% | 589 | 493 |
+| move-2 | 1996 | 2058 | 1428 | 1635 | -28% | 587 | 493 |
+| noop | 12 | 15 | 5 | 11 | -57% | 9 | 9 |
+| move-none | 987 | 1058 | 1092 | 1100 | +11% | 238 | 238 |
+| move-drc | 1642 | 1674 | 906 | 950 | -45% | 495 | 493 |
+| place-4 | 1986 | 2008 | 1322 | 1368 | -33% | 593 | 497 |
+| route | 3453 | 3485 | 2796 | 3005 | -19% | 1029 | 933 |
+| verify | 130 | 140 | 139 | 146 | +6% | 958 | 958 |
+| render | 3421 | 3445 | 3684 | 4368 | +8% | 113 | 113 |
+| render-2 | 143 | 171 | 156 | 181 | +9% | 135 | 135 |
+| look-text | - | - | 5 | 8 | new | - | 1159 |
+| save | 2345 | 2547 | 1605 | 1914 | -32% | 459 | 459 |
 
-Steps both runs have, without the first render: before min 14847 / median 15582 ms, after min 11476 / median 13148 ms.
-Process tree CPU seconds: before min 36.4, after min 30.0. Peak working set MiB: before max 538, after max 540.
+Steps both runs have, without the first render: before min 15046 / median 15864 ms, after min 11197 / median 12171 ms.
+Process tree CPU seconds: before min 37.1, after min 30.0. Peak working set MiB: before max 557, after max 540.
 Saved board sha256 values over all runs: 5b906f903abd
 
 ### mode trusted (after only, ms, min / median)
 
 | step | min | median |
 | --- | ---: | ---: |
-| summary | 6 | 23 |
-| focus-u1 | 31 | 33 |
-| move-1 | 1754 | 1764 |
-| move-2 | 1350 | 1442 |
-| noop | 28 | 32 |
-| move-none | 1048 | 1101 |
-| move-drc | 926 | 981 |
-| place-4 | 1325 | 1410 |
-| route | 2877 | 3056 |
-| verify | 155 | 160 |
-| render | 9447 | 10155 |
-| render-2 | 132 | 190 |
-| look-text | 27 | 29 |
-| save | 2100 | 2130 |
+| summary | 5 | 12 |
+| focus-u1 | 15 | 15 |
+| move-1 | 1680 | 1691 |
+| move-2 | 1365 | 1375 |
+| noop | 7 | 16 |
+| move-none | 1022 | 1099 |
+| move-drc | 910 | 913 |
+| place-4 | 1355 | 1441 |
+| route | 2739 | 2857 |
+| verify | 136 | 139 |
+| render | 3538 | 4957 |
+| render-2 | 182 | 186 |
+| look-text | 4 | 7 |
+| save | 1821 | 1862 |
 
 
 ### Equality of the checks and of the files
