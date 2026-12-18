@@ -15,10 +15,24 @@ Ports three router fixes from robbederks/kicad-source: #4 (walkaround i32 overfl
 - Tests (`crates/engine/src/router/tests/pns_fork_fixes.rs`): the break step is the run on the unfixed code (the same code with the fix reverted); the expectations are the ones of the fork PRs' own qa tests.
 - `docs/deviations.md`: section "Lane 021-pns-fix (0.2.1)" with three entries.
 
+## Gates (2026-12-18, seat-router)
+
+- `cargo te router`: 112 passed, 0 failed, 1 ignored (3076 filtered out).
+- `cargo check --workspace --all-targets`: finished, exit 0.
+- `cargo xtask comments` 0 forbidden; `file-size` 0; `dead-pub` 0; `dup-fn` 0; `swallow` 0; `test-bar` 0.
+- `cargo xtask roundtrip` not run: no saved-data code is touched.
+
 ## Remaining
 
-- `cargo te router` (whole router suite) and the gates: `cargo check --workspace --all-targets`, `cargo xtask comments`, `file-size`, `dead-pub`, `dup-fn`, `swallow`.
+- Nothing for this lane. Not tried in the GUI (no UI change; the fork PRs did not either).
 
-## Blocked: disk floor
+## Decisions
 
-2026-12-18: `pc-sh` exit 75, "disk floor (C 7969 MB of 10000)". Builds stopped. `df` on the PC shows C: with 7538 MB free.
+- The three tests keep the fork PRs' expectations (cursor sweeps, clearance sets, hull-to-arc distance), computed from geometry and not from the code under test.
+- Fix 3 mirrors the fork's C++ and has no `has_hole` branch beyond the via's own `has_hole` (a virtual via has no hole to push).
+- Deviation reason class "none of the three" with the owner's approval of 2026-12-18, as other approved entries do.
+- PR #9 is still open upstream; #4 and #8 are merged in the fork.
+
+## Disk floor
+
+2026-12-18 19:10: `pc-sh` exit 75 (C 7969 MB of 10000). I stopped building, polled free space with `--peek` and resumed when C was back at 22 GB.
