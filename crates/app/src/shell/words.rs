@@ -7,12 +7,13 @@ use super::model::ComponentEntry;
 
 pub(crate) const NOTHING_CHANGED: &str = "Nothing changed: the design was already up to date.";
 
-const REPORTS_NO_OP: [&str; 8] = [
+const REPORTS_NO_OP: [&str; 9] = [
     "schematic.annotate",
     "board.update_from_schematic",
     "schematic.update_from_board",
     "zone.fill",
     "board.cleanup_tracks_and_vias",
+    "board.optimize_tracks",
     "board.cleanup_graphics",
     "footprint.cleanup_graphics",
     "sheet.cleanup_pins",

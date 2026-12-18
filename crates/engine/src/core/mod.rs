@@ -210,6 +210,8 @@ mod pcb_multichannel_copy;
 mod pcb_multichannel_generate;
 mod pcb_multichannel_sheet;
 mod pcb_cleanup_tracks;
+mod zone_merge;
+mod pcb_optimize_tracks;
 mod pcb_associations;
 mod pcb_reannotate;
 mod pcb_position_relative;
@@ -388,6 +390,8 @@ mod embedded_sheets_tests;
 mod sch_embedded_tests;
 #[cfg(test)]
 mod pcb_cleanup_tracks_tests;
+#[cfg(test)]
+mod pcb_optimize_tracks_tests;
 #[cfg(test)]
 mod pcb_clipboard_tests;
 #[cfg(test)]

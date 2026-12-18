@@ -36,11 +36,13 @@ use super::pns_via::ViaType;
 mod events;
 mod field;
 mod meter;
+mod optimize;
 
 use events::{idle_layer_event, prepare_interactive, update_end_item, on_track_via_size_changed, switch_layer_on_via_placement, update_sizes_after_router_event, handle_layer_switch, blocking_item};
 
 pub use field::FieldProbe;
 pub use meter::{RouteMeter, RouteNear, RouteNet};
+pub use optimize::{OptimizeEffort, OptimizeOptions, OptimizeReport};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct RouteFailure {
