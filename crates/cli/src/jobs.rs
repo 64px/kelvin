@@ -362,6 +362,10 @@ mod tests {
             assert!(!failed, "{drawn}");
             let (again, _) = client.call("do", json!({"code": widths, "verify": "none"}));
             assert!(again.contains("N0=0.2"), "a track drawn from a pad takes its net: {again}");
+            let (poured, failed) = client.call("do", json!({"dsl": "zone N2 layer=B.Cu clr=0.2 92,92 108,138\nfill", "verify": "none"}));
+            assert!(!failed, "{poured}");
+            let (zones, _) = client.call("do", json!({"code": "return [...kelvin.find({kind: 'zone', fields: ['net', 'layers'], limit: 10})].map(zone => zone.net + '@' + zone.layers).join(' ');", "verify": "none"}));
+            assert!(zones.contains("N2@B.Cu"), "{zones}");
         });
     }
 

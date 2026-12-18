@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
 
-pub const VERBS: &str = "class, width, ripup, route, pour, place, track, via, lock, unlock";
+pub const VERBS: &str = "class, width, ripup, route, pour, place, track, via, zone, fill, lock, unlock";
 
 const HEADER: &str = r##"const out = [];
 const pick = (globs) => { const tests = globs.map(g => new RegExp("^" + g.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*") + "$")); return name => tests.some(t => t.test(name)); };
@@ -35,6 +35,12 @@ const TRACK: &str = r##"{ const pts = @POINTS@; for (let i = 1; i < pts.length; 
 const VIA: &str = r##"{ const spec = @SPEC@; kelvin.apply("board.add_via", {at: [mm(spec.at[0]), mm(spec.at[1])], net: spec.net, diameter: spec.size ? mm(spec.size[0]) : undefined, drill: spec.size ? mm(spec.size[1]) : undefined}); out.push("via " + spec.at.join(",")); }
 "##;
 
+const ZONE: &str = r##"{ const pts = @POINTS@; const corners = pts.length === 2 ? [[pts[0][0], pts[0][1]], [pts[1][0], pts[0][1]], [pts[1][0], pts[1][1]], [pts[0][0], pts[1][1]]] : pts; const settings = {}; if (@CLR@ > 0) settings.clearance = mm(@CLR@); if (@MIN@ > 0) settings.min_width = mm(@MIN@); kelvin.apply("board.add_zone", {net: @NET@, layer: @LAYER@, name: @NAME@ || undefined, points: corners.map(([x, y]) => [mm(x), mm(y)]), settings: Object.keys(settings).length ? settings : undefined}); out.push("zone " + @NET@ + " " + @LAYER@); }
+"##;
+
+const FILL: &str = r##"{ const done = kelvin.apply("zone.fill", {}).output?.[0]; out.push(done ? {filled: done.zones, refused: done.refused?.length ?? 0, converged: done.refill_converged} : "fill"); }
+"##;
+
 const LOCK: &str = r##"kelvin.apply("board_item.lock", {ids: parts(@REFS@).map(part => part.id), mode: @MODE@});
 out.push(@MODE@ + " " + @REFS@.join(","));
 "##;
@@ -49,6 +55,8 @@ fn usage(verb: &str) -> &'static str {
         "place" => "place REF at=X,Y [turn=degrees]",
         "track" => "track layer=F.Cu [w=mm] X,Y X,Y [X,Y ...]; the net comes from the pad, via or track at the first point",
         "via" => "via X,Y [net=NAME] [size=DIAMETER/DRILL]",
+        "zone" => "zone NET layer=In1.Cu [name=TEXT] [clr=mm] [min=mm] X,Y X,Y (two corners) or three or more points",
+        "fill" => "fill",
         _ => "lock REFS, or unlock REFS",
     }
 }
@@ -200,6 +208,22 @@ fn emit(statement: &Statement) -> Result<String, String> {
             }
             Ok(fill(VIA, &[("SPEC", spec)]))
         }
+        "zone" => {
+            statement.only(&["layer", "name", "clr", "min"])?;
+            let rest = statement.words.get(1..).unwrap_or_default();
+            let points: Option<Vec<[f64; 2]>> = rest.iter().map(|word| point(word)).collect();
+            let (Some(net), Some(points)) = (statement.words.first(), points.filter(|points| points.len() >= 2)) else { return Err(statement.fail("name the net, then two corners or three or more points as X,Y in mm")) };
+            let layer = statement.keys.get("layer").ok_or_else(|| statement.fail("give layer=, such as layer=In1.Cu"))?;
+            let spec = [("POINTS", json!(points)), ("NET", json!(net)), ("LAYER", json!(layer)), ("NAME", json!(statement.keys.get("name").unwrap_or(&""))), ("CLR", json!(statement.number("clr")?.unwrap_or(0.0))), ("MIN", json!(statement.number("min")?.unwrap_or(0.0)))];
+            Ok(fill(ZONE, &spec))
+        }
+        "fill" => {
+            statement.only(&[])?;
+            match statement.words.is_empty() {
+                true => Ok(FILL.to_owned()),
+                false => Err(statement.fail("fill takes nothing")),
+            }
+        }
         _ => {
             statement.only(&[])?;
             let refs = statement.one("list of parts, comma separated").map(|refs| statement.list(refs))?;
@@ -254,6 +278,8 @@ mod tests {
             ("class Power via=0.3/0.4", "via= is DIAMETER/DRILL in mm, the drill smaller"),
             ("place R1 at=4", "give at=X,Y in mm"),
             ("track layer=F.Cu w=0.2 5,5", "give two or more points as X,Y in mm"),
+            ("zone GND layer=In1.Cu 5", "name the net, then two corners or three or more points"),
+            ("fill now", "fill takes nothing"),
             ("via 1,2 size=0.3/0.6", "size= is DIAMETER/DRILL in mm, the drill smaller than the diameter"),
             ("# only a note\n", "dsl has no statement"),
         ] {
