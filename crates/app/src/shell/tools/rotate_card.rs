@@ -276,8 +276,8 @@ pub fn view(s: &State) -> Option<rune::El> {
         .items_center()
         .fill(c.hover)
         .radius(radius::ROW)
-        .border(0.5, if card.invalid { c.error } else { Color::TRANSPARENT })
-        .focus_within_ring(1.0, -1.0, c.accent)
+        .border(if card.invalid { 1.0 } else { 0.5 }, if card.invalid { c.error } else { Color::TRANSPARENT })
+        .focus_within_ring(1.0, -1.0, if card.invalid { c.error } else { c.accent })
         .child(input)
         .child(text("\u{b0}").font(ty::LABEL).color(c.ink_muted));
     let enter = chrome::keycaps(c, &["\u{21b5}".to_owned()], c.ink_muted, Color::TRANSPARENT);
