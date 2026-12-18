@@ -10,7 +10,7 @@ use crate::router::pns_node::{NodeId, World};
 use crate::router::pns_routing_settings::{PnsMode, RoutingSettings};
 use crate::router::pns_router::{DM_ANY, DM_CORNER};
 
-use super::fixtures::{self, points, NET};
+use super::fixtures::{self, NET};
 use super::mocks::{MockIface, MockRuleResolver};
 use super::placers::{assert_drc_clean, net_lines, new_world, rect_solid, routing_settings, run, starting_at, track, OBSTACLE_NET, WIDTH};
 
