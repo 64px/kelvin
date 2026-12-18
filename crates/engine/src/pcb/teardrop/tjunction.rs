@@ -22,7 +22,7 @@ const BISECTIONS: i32 = 5;
 
 fn unit(vector: V2D) -> V2D {
     let length = vector.euclidean_norm();
-    if length > 0.0 { vector / length } else { V2D::new(0.0, 0.0) }
+    if length > 0.0 { vector / length } else { V2D { x: 0.0, y: 0.0 } }
 }
 
 fn to_int(point: V2D) -> V2 {
@@ -213,7 +213,7 @@ impl TeardropManager<'_> {
     fn fit_t_junction_fillet(&mut self, board: &Board, params: &Teardrop, corner: &Corner, stem: u32, exempt: &[ItemId]) -> Option<Vec<V2>> {
         let max_error = self.max_error;
         let expr = self.expr(board);
-        let mut fits = |manager: &mut Self, scale: f64| -> Option<Vec<V2>> {
+        let fits = |manager: &mut Self, scale: f64| -> Option<Vec<V2>> {
             let points = compute_t_junction_fillet(params, corner, scale, max_error)?;
             let anchors = || exempt.iter().map(|&item| expr.effective_shape(item, track_at(board, stem).layer)).collect();
             (!manager.collides_exempt(&expr, &points, stem, exempt, anchors)).then_some(points)
