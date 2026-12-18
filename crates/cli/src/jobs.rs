@@ -370,7 +370,7 @@ mod tests {
             assert!(!failed, "{laid}");
             let (spot, _) = client.call("do", json!({"code": "const [part] = kelvin.find({kind: 'part', ref: 'P0_1', fields: ['x', 'y']}); return 'at=' + part.x + ',' + part.y;", "verify": "none"}));
             assert!(spot.contains("at=96,104"), "{spot}");
-            let (stitched, failed) = client.call("do", json!({"dsl": "pour N2 layers=F.Cu,B.Cu\nstitch N2 spacing=5\ncheck", "verify": "none"}));
+            let (stitched, failed) = client.call("do", json!({"dsl": "pour N1 layers=F.Cu,B.Cu\nstitch N1 spacing=5\ncheck", "verify": "none"}));
             assert!(!failed, "{stitched}");
             let (vias, _) = client.call("do", json!({"code": "return 'more than one via: ' + ([...kelvin.find({kind: 'via', limit: 1000})].length > 1);", "verify": "none"}));
             assert!(vias.contains("more than one via: true"), "stitching adds vias to the one drawn by hand: {vias}");

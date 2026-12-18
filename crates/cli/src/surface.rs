@@ -53,6 +53,8 @@ fn do_schema(takes_path: bool) -> Value {
             "code": { "type": "string" },
             "dsl": { "type": "string" },
             "save": { "type": "boolean" },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 900 },
+            "wait": { "type": "integer", "minimum": 1 },
             "look": { "type": ["boolean", "string"] },
             "undo": { "type": "string" },
             "setup": { "type": "object" },
