@@ -34,6 +34,22 @@ Who: a person placing parts, several times an hour, who wants a part at 45, 30 o
 - Chord: the owner approved `Cmd+R` and `Ctrl+R` (orchestrator message, 2026-12-18).
 - Disk floor: pc-sh exited 75 twice (C at 5.6 GB, then 8.0 GB of 10); I waited and reran when it cleared.
 
+## Snapshots (judged by eye against `docs/screen-grades.md`)
+
+Scenes `rotate-angle` (U1 of `pic_programmer`, 45 degrees typed) and `rotate-angle-invalid` (`4x`), rendered by `cargo xtask scenes --only rotate-angle`, copied to `~/kelvin-build/021/rotate/snaps/`:
+
+- `rotate-angle.png`, 1440 x 900 light: U1 stands at 45 degrees on the real board (copper, silk and courtyard all turned), the inspector reads Orientation 45.000, the card reads "Rotate U1", the field "45 °" with the accent ring and caret, and the Enter key cap. It sits under the part, above the tool strip, clear of the pointer path. Grade A.
+- `rotate-angle-dark.png`, 1440 x 900 dark: same, tokens only. Grade A.
+- `rotate-angle-small.png`, 960 x 640 light: the card moves above the tool strip, nothing clipped. Grade A.
+- `rotate-angle-invalid.png`, light: the field ring and border turn to the error colour. Fault found in the first picture (the accent focus ring hid the error border) and corrected. Grade B: the state shows by colour only, with no words; the field has `invalid` for assistive tech.
+- Crops: `*-crop.png` in the same folder.
+
+## Not proved
+
+- The keystroke path through the real window (`Cmd+R` delivery, focus returning to the canvas after Enter and Esc, a pointer press on the canvas cancelling the card) was not run in a desktop session; the pieces are covered only by the state-level tests above and by reading the code.
+- The preview rebuilds the board scene through the normal refresh after each keystroke. On a very large board each keystroke costs one scene rebuild; no timing was taken.
+- Pressing `Cmd+R` again while the card is open closes it (cancel), by design.
+
 ## Remaining
 
-Snapshots (`rotate-angle`, `rotate-angle-invalid`, light, dark, small) judged by eye: see the end of this file.
+Nothing in the lane's row. The orchestrator runs the workspace check and the slop checks on `main`.
