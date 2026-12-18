@@ -409,6 +409,7 @@ fn ask_next(s: &mut State, quit: Box<dyn FnOnce(&mut State)>) {
             let name = tabs(s).get(index).map(|tab| tab.title.clone()).unwrap_or_default();
             let why = why_busy(s).unwrap_or_default();
             super::bell::ring();
+            super::leaving::cancel(s);
             s.say(Kind::Refusal { near: None }, "Kelvin did not quit", format!("{name} has unsaved changes. {why}"));
         }
         None => quit(s),

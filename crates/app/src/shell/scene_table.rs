@@ -179,7 +179,10 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("move-free-pad", tools::free_pad_scene),
     ("move-reference", |s| tools::reference_scene(s)),
     ("layer-presets", |s| layers_panel::presets::scene(s, false)),
-    ("update-notice", crate::update_notice::ready_scene), ("update-available", crate::update_notice::manual_scene), ("update-notice-dark", |s| stage::dark(s, crate::update_notice::ready_scene)), ("update-available-dark", |s| stage::dark(s, crate::update_notice::manual_scene)),
+    ("update-notice", crate::update_notice::ready_scene),
+    ("update-available", crate::update_notice::manual_scene),
+    ("update-notice-dark", |s| stage::dark(s, crate::update_notice::ready_scene)),
+    ("update-available-dark", |s| stage::dark(s, crate::update_notice::manual_scene)),
     ("layer-preset-switcher", |s| layers_panel::presets::scene(s, true)),
     ("layer-viewports", |s| layers_panel::viewports::scene(s, false)),
     ("layer-viewport-switcher", |s| layers_panel::viewports::scene(s, true)),
@@ -223,10 +226,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         }
         s.migrate_3d_external_file("D:/models/my_led.step");
     }),
-    ("update-footprints-report", |s| {
-        dialog_scene(s, Action::UpdateFootprints, &[], &[]);
-        palette::form::apply(s);
-    }),
+    ("update-footprints-report", stage::update_footprints_report),
     ("cleanup-graphics", |s| {
         for _ in 0..2 {
             s.engine_call(Call { command: "board.add_line".into(), args: json!({ "start": [100_000_000, 90_000_000], "end": [105_000_000, 90_000_000], "layer": "F.Silkscreen" }) });
@@ -396,15 +396,8 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         }
         palette::form::check(s);
     }),
-    ("update-pcb", |s| {
-        s.set_view(View::Board);
-        crate::dialogs::open(s, &crate::dialogs::pcb::UPDATE_PCB);
-    }),
-    ("update-pcb-report", |s| {
-        s.set_view(View::Board);
-        crate::dialogs::open(s, &crate::dialogs::pcb::UPDATE_PCB);
-        (crate::dialogs::pcb::UPDATE_PCB.buttons[0].press)(s);
-    }),
+    ("update-pcb", stage::update_pcb),
+    ("update-pcb-report", stage::update_pcb_report),
     ("annotate", |s| sch_dialog_scene(s, Action::Annotate, &[], &[])),
     ("sch-edit-text-graphics", |s| sch_dialog_scene(s, Action::SchEditTextAndGraphics, &[("filter_reference", "R*"), ("text_size", "1.5")], &[])),
     ("update-symbols", |s| sch_dialog_scene(s, Action::UpdateSymbols, &[], &[])),

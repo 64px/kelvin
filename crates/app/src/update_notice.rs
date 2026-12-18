@@ -28,6 +28,7 @@ pub struct Updates {
     pub found: Option<Release>,
     pub card: bool,
     pub ready: Option<Ready>,
+    asked_for_it: bool,
     offer: bool,
     manual: Option<String>,
     news: Option<(String, String)>,
@@ -217,9 +218,13 @@ fn poll_work(updates: &mut Updates) -> bool {
         Err(mpsc::TryRecvError::Empty) => return false,
         Err(mpsc::TryRecvError::Disconnected) => Err(Failure::Interrupted("the download thread ended".to_owned())),
     };
+    let by_user = work.by_user;
     updates.work = None;
     match result {
-        Ok(ready) => updates.ready = Some(ready),
+        Ok(ready) => {
+            updates.asked_for_it |= by_user;
+            updates.ready = Some(ready);
+        }
         Err(Failure::Manual(reason)) => updates.manual = Some(reason),
         Err(Failure::Rejected(reason)) => {
             let version = updates.found.take().map_or_else(String::new, |release| release.version);
@@ -254,7 +259,7 @@ fn scene(updates: &mut Updates, ready: bool) {
         version: version.clone(),
     });
     if ready {
-        updates.ready = Some(Ready { version, root: PathBuf::from("Kelvin"), staged: PathBuf::from(".Kelvin-update"), previous: PathBuf::from(".Kelvin.previous") });
+        updates.ready = Some(Ready { version, root: PathBuf::from("Kelvin") });
     } else {
         updates.manual = Some("the folder C:\\Program Files is not writable".to_owned());
     }
@@ -288,11 +293,15 @@ fn restart_now(s: &mut State) {
     crate::shell::leaving::restart(s);
 }
 
-pub fn plan(s: &State, relaunch: bool) -> Option<(Ready, Option<Vec<String>>)> {
-    if rune::is_headless() {
+fn consents(dir: Option<&Path>, relaunch: bool, asked_for_it: bool) -> bool {
+    relaunch || dir.is_none_or(|dir| allowed(dir) && (installs_by_itself(dir) || asked_for_it))
+}
+
+pub fn plan(s: &mut State, relaunch: bool) -> Option<(Ready, Option<Vec<String>>)> {
+    if rune::is_headless() || !consents(kelvin_engine::project::user_settings_dir().as_deref(), relaunch, s.updates.asked_for_it) {
         return None;
     }
-    let ready = s.updates.ready.clone()?;
+    let ready = s.updates.ready.take()?;
     let reopen = s.manager.project().filter(|project| project.is_file()).map(|project| vec![project.to_string_lossy().into_owned()]);
     Some((ready, relaunch.then(|| reopen.unwrap_or_default())))
 }
@@ -327,7 +336,7 @@ pub(crate) fn installed() -> Vec<(String, Option<Vec<String>>)> {
 
 #[cfg(test)]
 pub(crate) fn ready_for_tests(version: &str) -> Ready {
-    Ready { version: version.to_owned(), root: PathBuf::from("Kelvin"), staged: PathBuf::from(".Kelvin-update").join("Kelvin"), previous: PathBuf::from(".Kelvin.previous") }
+    Ready { version: version.to_owned(), root: PathBuf::from("Kelvin") }
 }
 
 enum Mode {
@@ -337,11 +346,13 @@ enum Mode {
     Offer,
 }
 
-fn mode(updates: &Updates) -> Option<(&Release, Mode)> {
-    let release = updates.found.as_ref()?;
-    let mode = if updates.ready.is_some() {
-        Mode::Ready
-    } else if let Some(work) = &updates.work {
+fn mode(updates: &Updates) -> Option<(Release, Mode)> {
+    if let Some(ready) = &updates.ready {
+        let release = updates.found.clone().filter(|found| found.version == ready.version).unwrap_or_else(|| Release { version: ready.version.clone(), page: String::new(), notes: Vec::new(), assets: Vec::new() });
+        return Some((release, Mode::Ready));
+    }
+    let release = updates.found.clone()?;
+    let mode = if let Some(work) = &updates.work {
         if !work.by_user {
             return None;
         }
@@ -590,5 +601,37 @@ mod tests {
         send.send(Err(Failure::Manual("the folder is not writable".to_owned()))).unwrap();
         poll(&mut updates);
         assert!(matches!(mode(&updates), Some((_, Mode::Manual(reason))) if reason == "the folder is not writable"));
+    }
+
+    #[test]
+    fn a_ready_update_installs_on_a_plain_quit_only_while_the_user_still_agrees_to_it() {
+        let dir = crate::test_ref::scratch("update-consent");
+        assert!(consents(Some(&dir), false, false), "a fresh settings folder: updates and the install switch are on");
+        set_installs_by_itself(&dir, false);
+        assert!(!consents(Some(&dir), false, false), "the install switch was turned off after the download");
+        assert!(consents(Some(&dir), false, true), "the user pressed Download update");
+        assert!(consents(Some(&dir), true, false), "Restart now is the answer of the moment");
+        set_answer(&dir, false);
+        assert!(!consents(Some(&dir), false, true), "the user switched the updates off");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_card_shows_the_update_that_is_ready_and_not_a_newer_release_that_was_only_found() {
+        let updates = Updates { found: Some(release("99.1.0")), ready: Some(ready_for_tests("99.0.0")), ..Updates::default() };
+        let (shown, mode) = mode(&updates).unwrap();
+        assert!(shown.version == "99.0.0" && matches!(mode, Mode::Ready), "{}", shown.version);
+        assert_eq!(updates.ready.map(|ready| ready.version), Some("99.0.0".to_owned()), "the install takes the same release");
+    }
+
+    #[test]
+    fn only_a_download_that_the_user_asked_for_counts_as_agreement_to_install_it() {
+        for (by_user, agreed) in [(false, false), (true, true)] {
+            let (send, receive) = mpsc::channel();
+            let mut updates = Updates { found: Some(release("99.0.0")), work: Some(Work { receive, by_user }), ..Updates::default() };
+            send.send(Ok(ready_for_tests("99.0.0"))).unwrap();
+            assert!(poll(&mut updates));
+            assert_eq!((updates.ready.is_some(), updates.asked_for_it), (true, agreed), "by_user {by_user}");
+        }
     }
 }

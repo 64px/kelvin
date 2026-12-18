@@ -2,6 +2,8 @@ use std::cmp::Ordering;
 
 use serde_json::Value;
 
+use crate::update::valid_version;
+
 const LATEST: &str = "https://api.github.com/repos/hridaya423/kelvin/releases/latest";
 const PAGES: &str = "https://github.com/hridaya423/kelvin/";
 pub const DOWNLOADS: &str = "https://github.com/hridaya423/kelvin/releases/download/";
@@ -44,7 +46,10 @@ struct Version {
 
 impl Version {
     fn parse(text: &str) -> Option<Version> {
-        let text = text.strip_prefix('v').unwrap_or(text).split('+').next()?;
+        let text = text.strip_prefix('v').unwrap_or(text);
+        if !valid_version(text) {
+            return None;
+        }
         let (release, preview) = match text.split_once('-') {
             Some((release, preview)) => (release, preview.split('.').map(|part| part.parse().map_or_else(|_| Part::Word(part.to_owned()), Part::Number)).collect()),
             None => (text, Vec::new()),
@@ -105,7 +110,11 @@ pub(crate) fn release_of(reply: &[u8]) -> Result<Release, String> {
     let (Some(tag), Some(page)) = (reply["tag_name"].as_str(), reply["html_url"].as_str()) else {
         return Err("the reply names no release".to_owned());
     };
-    Ok(Release { version: tag.strip_prefix('v').unwrap_or(tag).to_owned(), page: page.to_owned(), notes: reply["body"].as_str().map_or_else(Vec::new, notes_of), assets: assets_of(&reply) })
+    let version = tag.strip_prefix('v').unwrap_or(tag);
+    if !valid_version(version) {
+        return Err(format!("the release tag {tag:?} is not a version"));
+    }
+    Ok(Release { version: version.to_owned(), page: page.to_owned(), notes: reply["body"].as_str().map_or_else(Vec::new, notes_of), assets: assets_of(&reply) })
 }
 
 pub fn latest_release() -> Result<Release, String> {
@@ -141,6 +150,7 @@ mod tests {
             ("0.2.0-preview.10", "0.2.0-preview.9", true),
             ("0.2.0-preview.1", "0.2.0", false),
             ("nightly", "0.2.0", false),
+            ("0.2.1+build", "0.2.0", false),
         ] {
             assert_eq!(is_newer(&release(found), running), newer, "{found} against {running}");
         }
@@ -166,6 +176,16 @@ mod tests {
                 ("SHA256SUMS", "https://github.com/hridaya423/kelvin/releases/download/v0.2.0/SHA256SUMS"),
             ]
         );
+    }
+
+    #[test]
+    fn a_tag_that_is_not_a_plain_version_is_not_a_release_so_its_text_never_becomes_a_path() {
+        for tag in ["v1.2.3+build", "v1.2", "v../../x", "vnightly", "v1.2.3-a/b", "v01.2.3", "1.2.3\\n"] {
+            let reply = format!(r#"{{"tag_name":{tag:?},"html_url":"{PAGES}releases/tag/x"}}"#);
+            assert!(release_of(reply.as_bytes()).is_err(), "{tag}");
+        }
+        let reply = format!(r#"{{"tag_name":"v1.2.3-rc.1","html_url":"{PAGES}releases/tag/v1.2.3-rc.1"}}"#);
+        assert_eq!(release_of(reply.as_bytes()).unwrap().version, "1.2.3-rc.1");
     }
 
     #[test]

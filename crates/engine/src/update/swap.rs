@@ -1,89 +1,22 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
+use super::journal::{self, Lock, Phase, Txn, Work};
 use super::target::{app_program, cli_program};
 
-const EXIT_LIMIT: Duration = Duration::from_secs(60);
 const RENAME_LIMIT: Duration = Duration::from_secs(90);
 const SMOKE_LIMIT: Duration = Duration::from_secs(60);
 const POLL: Duration = Duration::from_millis(100);
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct Job {
-    pub root: PathBuf,
-    pub staged: PathBuf,
-    pub previous: PathBuf,
-    pub version: String,
-    pub pid: Option<u32>,
-    pub relaunch: Option<Vec<String>>,
-    pub marker: PathBuf,
-    pub refused: PathBuf,
-    pub installed: PathBuf,
-    pub log: PathBuf,
-    pub start_limit: Duration,
+pub(super) struct Limits {
+    pub exit: Duration,
+    pub start: Duration,
 }
 
-pub(super) fn arguments(job: &Job) -> Vec<String> {
-    let path = |path: &Path| path.to_string_lossy().into_owned();
-    let mut arguments: Vec<String> = [
-        ("--root", path(&job.root)),
-        ("--staged", path(&job.staged)),
-        ("--previous", path(&job.previous)),
-        ("--version", job.version.clone()),
-        ("--marker", path(&job.marker)),
-        ("--refused", path(&job.refused)),
-        ("--installed", path(&job.installed)),
-        ("--log", path(&job.log)),
-        ("--start-limit", job.start_limit.as_secs().to_string()),
-    ]
-    .into_iter()
-    .flat_map(|(flag, value)| [flag.to_owned(), value])
-    .collect();
-    if let Some(pid) = job.pid {
-        arguments.extend(["--pid".to_owned(), pid.to_string()]);
-    }
-    if let Some(launch) = &job.relaunch {
-        arguments.push("--relaunch".to_owned());
-        for argument in launch {
-            arguments.extend(["--launch-arg".to_owned(), argument.clone()]);
-        }
-    }
-    arguments
-}
+pub(super) const LIMITS: Limits = Limits { exit: Duration::from_secs(60), start: Duration::from_secs(120) };
 
-pub(super) fn parse(arguments: &[String]) -> Result<Job, String> {
-    let mut values = std::collections::BTreeMap::new();
-    let mut relaunch = false;
-    let mut launch = Vec::new();
-    let mut rest = arguments.iter();
-    while let Some(flag) = rest.next() {
-        match flag.as_str() {
-            "--relaunch" => relaunch = true,
-            "--launch-arg" => launch.push(rest.next().ok_or("--launch-arg takes a value")?.clone()),
-            name if name.starts_with("--") => {
-                values.insert(name.to_owned(), rest.next().ok_or_else(|| format!("{name} takes a value"))?.clone());
-            }
-            other => return Err(format!("unknown argument {other}")),
-        }
-    }
-    let take = |name: &str| values.get(name).cloned().ok_or_else(|| format!("{name} is missing"));
-    Ok(Job {
-        root: take("--root")?.into(),
-        staged: take("--staged")?.into(),
-        previous: take("--previous")?.into(),
-        version: take("--version")?,
-        pid: values.get("--pid").map(|pid| pid.parse().map_err(|_| "--pid is not a number".to_owned())).transpose()?,
-        relaunch: relaunch.then_some(launch),
-        marker: take("--marker")?.into(),
-        refused: take("--refused")?.into(),
-        installed: take("--installed")?.into(),
-        log: take("--log")?.into(),
-        start_limit: Duration::from_secs(take("--start-limit")?.parse().map_err(|_| "--start-limit is not a number".to_owned())?),
-    })
-}
-
-fn note(log: &Path, message: &str) {
+pub(super) fn note(log: &Path, message: &str) {
     use std::io::Write;
     let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |since| since.as_secs());
     if let Some(parent) = log.parent() {
@@ -117,7 +50,7 @@ pub(super) fn alive(pid: u32) -> bool {
     }
 }
 
-fn wait_for_exit(pid: u32, limit: Duration) -> bool {
+pub(super) fn wait_for_exit(pid: u32, limit: Duration) -> bool {
     let started = Instant::now();
     while alive(pid) {
         if started.elapsed() >= limit {
@@ -155,19 +88,66 @@ pub(super) fn remove(path: &Path) -> Result<(), String> {
     }
 }
 
-fn rename(from: &Path, to: &Path) -> Result<(), String> {
+pub(super) fn rename(from: &Path, to: &Path) -> Result<(), String> {
     retry(RENAME_LIMIT, || std::fs::rename(from, to)).map_err(|error| format!("could not move {} to {}: {error}", from.display(), to.display()))
 }
 
-fn exchange(root: &Path, staged: &Path, previous: &Path) -> Result<(), String> {
-    exchange_through(root, staged, previous, rename)
+#[cfg(unix)]
+fn exchange_atomically(a: &Path, b: &Path) -> std::io::Result<bool> {
+    use std::ffi::{CString, c_char, c_int, c_uint};
+    use std::os::unix::ffi::OsStrExt;
+    let (a, b) = (CString::new(a.as_os_str().as_bytes())?, CString::new(b.as_os_str().as_bytes())?);
+    #[cfg(target_os = "macos")]
+    let status = {
+        unsafe extern "C" {
+            fn renamex_np(from: *const c_char, to: *const c_char, flags: c_uint) -> c_int;
+        }
+        unsafe { renamex_np(a.as_ptr(), b.as_ptr(), 2) }
+    };
+    #[cfg(target_os = "linux")]
+    let status = {
+        unsafe extern "C" {
+            fn renameat2(old_directory: c_int, old: *const c_char, new_directory: c_int, new: *const c_char, flags: c_uint) -> c_int;
+        }
+        unsafe { renameat2(-100, a.as_ptr(), -100, b.as_ptr(), 2) }
+    };
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    let status: c_int = {
+        let _ = (&a, &b, std::mem::size_of::<*const c_char>(), std::mem::size_of::<c_uint>());
+        return Ok(false);
+    };
+    if status == 0 {
+        return Ok(true);
+    }
+    let error = std::io::Error::last_os_error();
+    let unsupported: [i32; 3] = if cfg!(target_os = "macos") { [45, 22, 78] } else { [95, 22, 38] };
+    match error.raw_os_error() {
+        Some(code) if unsupported.contains(&code) => Ok(false),
+        _ => Err(error),
+    }
 }
 
-fn exchange_through(root: &Path, staged: &Path, previous: &Path, mut mv: impl FnMut(&Path, &Path) -> Result<(), String>) -> Result<(), String> {
+#[cfg(windows)]
+fn exchange_atomically(_a: &Path, _b: &Path) -> std::io::Result<bool> {
+    Ok(false)
+}
+
+fn exchange(txn: &Txn) -> Result<(), String> {
+    exchange_through(&txn.root, &txn.staged(), &txn.previous(), &txn.stage(), exchange_atomically, rename)
+}
+
+fn exchange_through(root: &Path, staged: &Path, previous: &Path, stage: &Path, atomic: impl FnOnce(&Path, &Path) -> std::io::Result<bool>, mut mv: impl FnMut(&Path, &Path) -> Result<(), String>) -> Result<(), String> {
     if !staged.exists() {
         return Err(format!("the new version is missing: {}", staged.display()));
     }
-    remove(previous)?;
+    if previous.exists() {
+        return Err(format!("{} is in the way", previous.display()));
+    }
+    if atomic(root, staged).unwrap_or(false) {
+        mv(staged, previous)?;
+        let _ = std::fs::remove_dir(stage);
+        return Ok(());
+    }
     mv(root, previous)?;
     if let Err(error) = mv(staged, root) {
         return Err(match mv(previous, root) {
@@ -175,17 +155,7 @@ fn exchange_through(root: &Path, staged: &Path, previous: &Path, mut mv: impl Fn
             Err(restore) => format!("{error}; and the old version could not be put back: {restore}"),
         });
     }
-    Ok(())
-}
-
-fn roll_back(root: &Path, previous: &Path) -> Result<(), String> {
-    let failed = super::target::sibling(root, ".", ".failed")?;
-    remove(&failed)?;
-    if root.exists() {
-        rename(root, &failed)?;
-    }
-    rename(previous, root)?;
-    let _ = remove(&failed);
+    let _ = std::fs::remove_dir(stage);
     Ok(())
 }
 
@@ -247,89 +217,168 @@ pub(super) fn refuse(refused: &Path, version: &str, reason: &str) {
     }
 }
 
-pub(super) fn commit(previous: &Path, installed: &Path) {
-    let _ = remove(previous);
-    let _ = std::fs::remove_file(installed);
-}
-
-fn undo(job: &Job, reason: &str) {
-    note(&job.log, &format!("rolling back: {reason}"));
-    match roll_back(&job.root, &job.previous) {
-        Ok(()) => note(&job.log, "the old version is back"),
-        Err(error) => note(&job.log, &format!("the old version could not be put back: {error}")),
-    }
-    refuse(&job.refused, &job.version, reason);
-    let _ = std::fs::remove_file(&job.installed);
-    if let Some(arguments) = &job.relaunch {
-        if let Err(error) = launch(&job.root, arguments) {
-            note(&job.log, &format!("the old version did not start: {error}"));
+fn carry_over(from: &Path, to: &Path, problems: &mut Vec<String>) {
+    let Ok(entries) = std::fs::read_dir(from) else { return };
+    for entry in entries.flatten() {
+        let (source, target) = (entry.path(), to.join(entry.file_name()));
+        match (std::fs::symlink_metadata(&target), entry.file_type()) {
+            (Err(_), _) => {
+                if let Err(error) = rename(&source, &target) {
+                    problems.push(error);
+                }
+            }
+            (Ok(there), Ok(kind)) if there.is_dir() && kind.is_dir() => carry_over(&source, &target, problems),
+            _ => {}
         }
     }
 }
 
-fn supervise(job: &Job, arguments: &[String]) -> Result<(), String> {
-    let _ = std::fs::remove_file(&job.marker);
-    let mut child = launch(&job.root, arguments).map_err(|error| format!("the new version did not start: {error}"))?;
+pub(super) fn commit(work: &Work, txn: &Txn) -> Vec<String> {
+    let mut problems = Vec::new();
+    if !cfg!(target_os = "macos") {
+        carry_over(&txn.previous(), &txn.root, &mut problems);
+    }
+    match remove(&txn.previous()) {
+        Ok(()) => journal::clear(work, txn),
+        Err(error) => problems.push(error),
+    }
+    problems
+}
+
+fn advance(work: &Work, txn: &mut Txn, phase: Phase) -> Result<(), String> {
+    txn.phase = phase;
+    journal::write(work, txn)
+}
+
+fn launch_old(txn: &Txn, log: &Path) {
+    if let Some(arguments) = &txn.relaunch
+        && let Err(error) = launch(&txn.root, arguments)
+    {
+        note(log, &format!("the old version did not start: {error}"));
+    }
+}
+
+fn give_back(work: &Work, txn: &mut Txn, reason: &str) -> Result<(), String> {
+    let log = work.log();
+    note(&log, &format!("rolling back: {reason}"));
+    txn.phase = Phase::RollingBack;
+    if let Err(error) = journal::write(work, txn) {
+        note(&log, &format!("the record of the rollback could not be written: {error}"));
+    }
+    match journal::revert(work, txn) {
+        Ok(()) => {
+            note(&log, "the old version is back");
+            refuse(&work.refused(), &txn.version, reason);
+            launch_old(txn, &log);
+            Ok(())
+        }
+        Err(error) => {
+            note(&log, &format!("the old version could not be put back, the next start tries again: {error}"));
+            Err(format!("{reason}; and the old version could not be put back: {error}"))
+        }
+    }
+}
+
+enum Watched {
+    Opened,
+    Stopped(String),
+    Unconfirmed,
+}
+
+fn supervise(work: &Work, txn: &Txn, arguments: &[String], limit: Duration) -> Watched {
+    let acknowledged = work.ack(txn);
+    let _ = std::fs::remove_file(&acknowledged);
+    let mut child = match launch(&txn.root, arguments) {
+        Ok(child) => child,
+        Err(error) => return Watched::Stopped(format!("the new version did not start: {error}")),
+    };
     let started = Instant::now();
     loop {
-        if job.marker.exists() {
-            return Ok(());
+        if acknowledged.exists() {
+            return Watched::Opened;
         }
         match child.try_wait() {
-            Ok(Some(status)) if status.success() || job.marker.exists() => return Ok(()),
-            Ok(Some(status)) => return Err(format!("the new version stopped before it opened ({status})")),
-            Ok(None) if started.elapsed() >= job.start_limit => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(format!("the new version did not open within {} seconds", job.start_limit.as_secs()));
-            }
+            Ok(Some(_)) if acknowledged.exists() => return Watched::Opened,
+            Ok(Some(status)) => return Watched::Stopped(format!("the new version stopped before it opened ({status})")),
+            Ok(None) if started.elapsed() >= limit => return Watched::Unconfirmed,
             Ok(None) => std::thread::sleep(POLL),
-            Err(error) => return Err(format!("the new version cannot be watched: {error}")),
+            Err(error) => return Watched::Stopped(format!("the new version cannot be watched: {error}")),
         }
     }
 }
 
-pub(super) fn run(job: &Job) -> Result<(), String> {
-    note(&job.log, &format!("installing {} over {}", job.version, job.root.display()));
-    if let Some(pid) = job.pid
-        && !wait_for_exit(pid, EXIT_LIMIT)
-    {
-        note(&job.log, "Kelvin did not close; nothing was changed");
-        return Err("Kelvin did not close".to_owned());
-    }
-    if let Err(error) = exchange(&job.root, &job.staged, &job.previous) {
-        note(&job.log, &format!("nothing was changed: {error}"));
-        if let Some(arguments) = &job.relaunch {
-            let _ = launch(&job.root, arguments);
+pub(super) fn run(work: &Work, mut txn: Txn, limits: &Limits, stage: impl FnOnce(&Txn) -> Result<(), (bool, String)>) -> Result<(), String> {
+    let log = work.log();
+    let Some(_lock) = Lock::take(&work.lock()) else { return Err("another update is running".to_owned()) };
+    note(&log, &format!("installing {} over {}", txn.version, txn.root.display()));
+    if txn.phase == Phase::RollingBack {
+        if let Some(pid) = txn.pid
+            && !wait_for_exit(pid, limits.exit)
+        {
+            return Err("Kelvin did not close".to_owned());
         }
-        return Err(error);
+        return give_back(work, &mut txn, "the new version did not open when it was started");
     }
-    note(&job.log, "the new version is in place");
-    if let Err(reason) = smoke(&job.root) {
-        undo(job, &reason);
+    advance(work, &mut txn, Phase::Staging)?;
+    if let Err((refused, reason)) = stage(&txn) {
+        note(&log, &format!("nothing was changed: {reason}"));
+        let _ = journal::revert(work, &txn);
+        if refused {
+            refuse(&work.refused(), &txn.version, &reason);
+        }
+        launch_old(&txn, &log);
         return Err(reason);
     }
-    if let Some(stage) = job.staged.parent() {
-        let _ = std::fs::remove_dir(stage);
+    if let Some(pid) = txn.pid
+        && !wait_for_exit(pid, limits.exit)
+    {
+        note(&log, "Kelvin did not close; nothing was changed");
+        let _ = journal::revert(work, &txn);
+        return Err("Kelvin did not close".to_owned());
     }
-    let supervised = if job.relaunch.is_some() { "supervised" } else { "unsupervised" };
-    let _ = std::fs::write(&job.installed, format!("{}\n{}\n{supervised}\n", job.version, job.previous.display()));
-    if let Some(arguments) = &job.relaunch {
-        if let Err(reason) = supervise(job, arguments) {
-            undo(job, &reason);
-            return Err(reason);
+    if let Err(error) = advance(work, &mut txn, Phase::Swapping).and_then(|()| exchange(&txn)) {
+        note(&log, &format!("nothing was changed: {error}"));
+        let _ = journal::revert(work, &txn);
+        launch_old(&txn, &log);
+        return Err(error);
+    }
+    if let Err(error) = advance(work, &mut txn, Phase::Swapped) {
+        return give_back(work, &mut txn, &format!("the update could not be recorded: {error}")).and(Err(error));
+    }
+    note(&log, "the new version is in place");
+    if let Err(reason) = smoke(&txn.root) {
+        return give_back(work, &mut txn, &reason).and(Err(reason));
+    }
+    let Some(arguments) = txn.relaunch.clone() else {
+        note(&log, "the new version is installed; the old one stays until it opens once");
+        return Ok(());
+    };
+    match supervise(work, &txn, &arguments, limits.start) {
+        Watched::Opened => {
+            for problem in commit(work, &txn) {
+                note(&log, &format!("cleaning up: {problem}"));
+            }
+            note(&log, "the new version opened; the old one is deleted");
+            Ok(())
         }
-        commit(&job.previous, &job.installed);
-        note(&job.log, "the new version opened; the old one is deleted");
-    } else {
-        note(&job.log, "the new version is installed; the old one stays until it opens once");
+        Watched::Stopped(reason) => give_back(work, &mut txn, &reason).and(Err(reason)),
+        Watched::Unconfirmed => {
+            note(&log, "the new version runs but has not confirmed that it opened; it stays and the old one is kept until it does");
+            Ok(())
+        }
     }
-    Ok(())
+}
+
+pub(super) fn spawn_helper(helper: &Path, folder: &Path) -> Result<(), String> {
+    spawn_detached(helper, &["update".to_owned(), "--swap".to_owned()], Some(folder)).map(|_| ()).map_err(|error| format!("{}: {error}", helper.display()))
 }
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::*;
+    use crate::update::target::fake_package;
 
     fn folder(name: &str) -> PathBuf {
         let folder = std::env::temp_dir().join(format!("kelvin-swap-{name}-{}", std::process::id()));
@@ -338,78 +387,98 @@ mod tests {
         folder
     }
 
-    fn version(root: &Path, text: &str) {
-        std::fs::create_dir_all(root).unwrap();
-        std::fs::write(root.join("VERSION"), text).unwrap();
+    fn root_of(parent: &Path) -> PathBuf {
+        parent.join("apps").join(if cfg!(target_os = "macos") { "Kelvin.app" } else { "Kelvin" })
     }
 
-    fn read(root: &Path) -> String {
-        std::fs::read_to_string(root.join("VERSION")).unwrap_or_default()
+    fn seen(root: &Path) -> String {
+        crate::update::target::installed_version(root).unwrap_or_else(|_| "nothing".to_owned())
+    }
+
+    fn fixture(name: &str) -> (PathBuf, Txn) {
+        let parent = folder(name);
+        let txn = Txn::new("0.3.0", &root_of(&parent), None, None);
+        fake_package(&txn.root, "0.2.1");
+        fake_package(&txn.staged(), "0.3.0");
+        (parent, txn)
     }
 
     #[test]
-    fn the_staged_version_takes_the_place_of_the_install_and_the_old_one_is_kept_beside_it() {
-        let parent = folder("exchange");
-        let (root, staged, previous) = (parent.join("Kelvin"), parent.join(".stage").join("Kelvin"), parent.join(".Kelvin.previous"));
-        version(&root, "old");
-        version(&staged, "new");
-        version(&previous, "leftover of an earlier update");
-        exchange(&root, &staged, &previous).unwrap();
-        assert_eq!((read(&root), read(&previous), staged.exists()), ("new".to_owned(), "old".to_owned(), false));
+    fn the_staged_version_takes_the_place_of_the_install_and_the_old_one_is_kept_beside_it_by_an_atomic_exchange_where_the_system_has_one() {
+        let (parent, txn) = fixture("exchange");
+        exchange(&txn).unwrap();
+        assert_eq!((seen(&txn.root), seen(&txn.previous()), txn.stage().exists()), ("0.3.0".to_owned(), "0.2.1".to_owned(), false));
         let _ = std::fs::remove_dir_all(&parent);
     }
 
     #[test]
-    fn a_missing_new_version_leaves_the_install_as_it_was() {
-        let parent = folder("missing");
-        let (root, staged, previous) = (parent.join("Kelvin"), parent.join(".stage").join("Kelvin"), parent.join(".Kelvin.previous"));
-        version(&root, "old");
-        assert!(exchange(&root, &staged, &previous).unwrap_err().contains("missing"));
-        assert_eq!((read(&root), previous.exists()), ("old".to_owned(), false));
+    fn without_an_atomic_exchange_two_renames_do_the_same() {
+        let (parent, txn) = fixture("renames");
+        exchange_through(&txn.root, &txn.staged(), &txn.previous(), &txn.stage(), |_, _| Ok(false), rename).unwrap();
+        assert_eq!((seen(&txn.root), seen(&txn.previous()), txn.stage().exists()), ("0.3.0".to_owned(), "0.2.1".to_owned(), false));
+        let _ = std::fs::remove_dir_all(&parent);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn two_folders_change_places_in_one_step_and_the_old_one_is_never_missing() {
+        let parent = folder("atomic");
+        let (one, two) = (parent.join("one"), parent.join("two"));
+        std::fs::create_dir_all(&one).unwrap();
+        std::fs::create_dir_all(&two).unwrap();
+        std::fs::write(one.join("name"), "one").unwrap();
+        std::fs::write(two.join("name"), "two").unwrap();
+        match exchange_atomically(&one, &two) {
+            Ok(true) => assert_eq!((std::fs::read_to_string(one.join("name")).unwrap(), std::fs::read_to_string(two.join("name")).unwrap()), ("two".to_owned(), "one".to_owned())),
+            other => panic!("this system has no atomic exchange for folders: {other:?}"),
+        }
+        let _ = std::fs::remove_dir_all(&parent);
+    }
+
+    #[test]
+    fn a_missing_new_version_or_a_previous_folder_in_the_way_leaves_the_install_as_it_was() {
+        let (parent, txn) = fixture("absent");
+        std::fs::remove_dir_all(txn.stage()).unwrap();
+        assert!(exchange(&txn).unwrap_err().contains("missing"));
+        fake_package(&txn.staged(), "0.3.0");
+        std::fs::create_dir_all(txn.previous()).unwrap();
+        std::fs::write(txn.previous().join("mine"), "x").unwrap();
+        assert!(exchange(&txn).unwrap_err().contains("in the way"));
+        assert_eq!((seen(&txn.root), txn.previous().join("mine").exists()), ("0.2.1".to_owned(), true));
         let _ = std::fs::remove_dir_all(&parent);
     }
 
     #[test]
     fn a_swap_that_fails_after_the_old_version_moved_aside_puts_it_back() {
-        let parent = folder("half");
-        let (root, staged, previous) = (parent.join("Kelvin"), parent.join(".stage").join("Kelvin"), parent.join(".Kelvin.previous"));
-        version(&root, "old");
-        version(&staged, "new");
-        let refused = exchange_through(&root, &staged, &previous, |from, to| if from == staged && to == root { Err("the disk said no".to_owned()) } else { rename(from, to) });
+        let (parent, txn) = fixture("half");
+        let (root, staged) = (txn.root.clone(), txn.staged());
+        let refused = exchange_through(&txn.root, &txn.staged(), &txn.previous(), &txn.stage(), |_, _| Ok(false), |from, to| if from == staged && to == root { Err("the disk said no".to_owned()) } else { rename(from, to) });
         assert_eq!(refused.unwrap_err(), "the disk said no");
-        assert_eq!((read(&root), read(&staged), previous.exists()), ("old".to_owned(), "new".to_owned(), false));
+        assert_eq!((seen(&txn.root), seen(&txn.staged()), txn.previous().exists()), ("0.2.1".to_owned(), "0.3.0".to_owned(), false));
         let _ = std::fs::remove_dir_all(&parent);
     }
 
     #[test]
-    fn rolling_back_restores_the_old_version_and_drops_the_failed_one() {
-        let parent = folder("rollback");
-        let (root, previous) = (parent.join("Kelvin"), parent.join(".Kelvin.previous"));
-        version(&root, "new, broken");
-        version(&previous, "old");
-        roll_back(&root, &previous).unwrap();
-        assert_eq!((read(&root), previous.exists(), parent.join(".Kelvin.failed").exists()), ("old".to_owned(), false, false));
+    fn what_the_old_package_held_and_the_new_one_does_not_is_carried_into_the_install_and_nothing_is_overwritten() {
+        let (parent, txn) = fixture("carry");
+        exchange(&txn).unwrap();
+        let previous = txn.previous();
+        std::fs::write(previous.join("notes.txt"), "a user's file").unwrap();
+        std::fs::create_dir_all(previous.join("projects")).unwrap();
+        std::fs::write(previous.join("projects").join("board.txt"), "a board").unwrap();
+        std::fs::write(previous.join("VERSION"), "an old VERSION file").unwrap();
+        let work = Work(parent.join("cache"));
+        journal::write(&work, &txn).unwrap();
+        assert!(commit(&work, &txn).is_empty());
+        if cfg!(target_os = "macos") {
+            assert!(!txn.root.join("notes.txt").exists(), "nothing is put into a signed app bundle");
+        } else {
+            assert_eq!(std::fs::read_to_string(txn.root.join("notes.txt")).unwrap(), "a user's file");
+            assert_eq!(std::fs::read_to_string(txn.root.join("projects").join("board.txt")).unwrap(), "a board");
+            assert_eq!(seen(&txn.root), "0.3.0", "the new VERSION file is kept");
+        }
+        assert!(!previous.exists() && !work.journal().exists());
         let _ = std::fs::remove_dir_all(&parent);
-    }
-
-    #[test]
-    fn the_helper_reads_back_exactly_the_job_it_was_given() {
-        let job = Job {
-            root: "/a/Kelvin".into(),
-            staged: "/a/.s/Kelvin".into(),
-            previous: "/a/.Kelvin.previous".into(),
-            version: "0.3.0".to_owned(),
-            pid: Some(4242),
-            relaunch: Some(vec!["--flag".to_owned(), "/my projects/board.kicad_pro".to_owned()]),
-            marker: "/c/started".into(),
-            refused: "/c/refused.txt".into(),
-            installed: "/c/installed.txt".into(),
-            log: "/c/helper.log".into(),
-            start_limit: Duration::from_secs(90),
-        };
-        assert_eq!(parse(&arguments(&job)).unwrap(), job);
-        let quiet = Job { pid: None, relaunch: None, ..job };
-        assert_eq!(parse(&arguments(&quiet)).unwrap(), quiet);
     }
 
     #[test]
@@ -429,110 +498,119 @@ mod tests {
     }
 
     #[cfg(unix)]
-    fn program(root: &Path, which: &str, script: &str) {
+    mod scripted {
+        use super::*;
         use std::os::unix::fs::PermissionsExt;
-        let path = if which == "cli" { cli_program(root) } else { app_program(root) };
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-    }
 
-    #[cfg(unix)]
-    struct Install {
-        parent: PathBuf,
-        job: Job,
-    }
+        const LIMITS: Limits = Limits { exit: Duration::from_secs(5), start: Duration::from_secs(3) };
 
-    #[cfg(unix)]
-    fn install(name: &str, new_cli: &str, new_app: &str, relaunch: bool) -> Install {
-        let parent = folder(name);
-        let (root, staged) = (parent.join("Kelvin"), parent.join(".Kelvin-update").join("Kelvin"));
-        let (marker, old_started) = (parent.join("started"), parent.join("old-started"));
-        program(&root, "cli", "exit 0");
-        program(&root, "app", &format!("touch '{}'", old_started.display()));
-        std::fs::write(root.join("VERSION"), "old").unwrap();
-        program(&staged, "cli", new_cli);
-        program(&staged, "app", &new_app.replace("MARKER", &marker.display().to_string()));
-        std::fs::write(staged.join("VERSION"), "new").unwrap();
-        let job = Job {
-            root,
-            staged,
-            previous: parent.join(".Kelvin.previous"),
-            version: "9.9.9".to_owned(),
-            pid: None,
-            relaunch: relaunch.then(Vec::new),
-            marker,
-            refused: parent.join("refused.txt"),
-            installed: parent.join("installed.txt"),
-            log: parent.join("helper.log"),
-            start_limit: Duration::from_secs(3),
-        };
-        Install { parent, job }
-    }
-
-    #[cfg(unix)]
-    fn wait_for(path: &Path) -> bool {
-        let started = Instant::now();
-        while !path.exists() && started.elapsed() < Duration::from_secs(5) {
-            std::thread::sleep(Duration::from_millis(20));
+        fn program(root: &Path, which: &str, script: &str) {
+            let path = if which == "cli" { cli_program(root) } else { app_program(root) };
+            std::fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
-        path.exists()
-    }
 
-    #[cfg(unix)]
-    #[test]
-    fn a_new_version_that_runs_and_opens_replaces_the_old_one_and_the_old_one_is_deleted() {
-        let Install { parent, job } = install("opens", "exit 0", "touch 'MARKER'", true);
-        run(&job).unwrap();
-        assert_eq!((read(&job.root), job.previous.exists(), job.installed.exists(), job.refused.exists()), ("new".to_owned(), false, false, false));
-        let _ = std::fs::remove_dir_all(&parent);
-    }
+        struct Setup {
+            parent: PathBuf,
+            work: Work,
+            txn: Txn,
+        }
 
-    #[cfg(unix)]
-    #[test]
-    fn a_new_version_that_does_not_even_answer_is_rolled_back_and_its_number_is_refused() {
-        let Install { parent, job } = install("silent", "exit 3", "touch 'MARKER'", false);
-        let error = run(&job).unwrap_err();
-        assert!(error.contains("stopped at once"), "{error}");
-        assert_eq!((read(&job.root), job.previous.exists(), job.installed.exists()), ("old".to_owned(), false, false));
-        assert!(std::fs::read_to_string(&job.refused).unwrap().starts_with("9.9.9\t"));
-        assert!(!parent.join("old-started").exists(), "a plain quit does not start Kelvin again");
-        let _ = std::fs::remove_dir_all(&parent);
-    }
+        fn setup(name: &str, new_cli: &str, new_app: &str, relaunch: bool) -> Setup {
+            let (parent, mut txn) = fixture(name);
+            let work = Work(parent.join("cache"));
+            let ack = work.ack(&txn);
+            program(&txn.root, "cli", "exit 0");
+            program(&txn.root, "app", &format!("touch '{}'", parent.join("old-started").display()));
+            program(&txn.staged(), "cli", new_cli);
+            program(&txn.staged(), "app", &new_app.replace("ACK", &ack.display().to_string()));
+            txn.relaunch = relaunch.then(Vec::new);
+            Setup { parent, work, txn }
+        }
 
-    #[cfg(unix)]
-    #[test]
-    fn a_new_version_that_stops_before_it_opens_is_rolled_back_and_the_old_one_is_started_again() {
-        let Install { parent, job } = install("crashes", "exit 0", "exit 9", true);
-        let error = run(&job).unwrap_err();
-        assert!(error.contains("stopped before it opened"), "{error}");
-        assert_eq!((read(&job.root), job.previous.exists()), ("old".to_owned(), false));
-        assert!(wait_for(&parent.join("old-started")), "the old version is started again");
-        assert!(std::fs::read_to_string(&job.refused).unwrap().starts_with("9.9.9\t"));
-        let _ = std::fs::remove_dir_all(&parent);
-    }
+        fn wait_for(path: &Path) -> bool {
+            let started = Instant::now();
+            while !path.exists() && started.elapsed() < Duration::from_secs(5) {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            path.exists()
+        }
 
-    #[cfg(unix)]
-    #[test]
-    fn a_new_version_that_never_opens_is_given_up_after_the_limit() {
-        let Install { parent, mut job } = install("hangs", "exit 0", "sleep 20", true);
-        job.start_limit = Duration::from_secs(1);
-        let started = Instant::now();
-        let error = run(&job).unwrap_err();
-        assert!(error.contains("did not open within 1 seconds"), "{error}");
-        assert!(started.elapsed() < Duration::from_secs(10));
-        assert_eq!(read(&job.root), "old");
-        let _ = std::fs::remove_dir_all(&parent);
-    }
+        fn staged_already(_: &Txn) -> Result<(), (bool, String)> {
+            Ok(())
+        }
 
-    #[cfg(unix)]
-    #[test]
-    fn a_plain_quit_installs_without_starting_anything_and_keeps_the_old_version_until_the_new_one_opened() {
-        let Install { parent, job } = install("quiet", "exit 0", "touch 'MARKER'", false);
-        run(&job).unwrap();
-        assert_eq!((read(&job.root), read(&job.previous)), ("new".to_owned(), "old".to_owned()));
-        assert!(std::fs::read_to_string(&job.installed).unwrap().ends_with("unsupervised\n"));
-        assert!(!job.marker.exists() && !parent.join("old-started").exists());
-        let _ = std::fs::remove_dir_all(&parent);
+        #[test]
+        fn a_new_version_that_runs_and_confirms_the_first_frame_replaces_the_old_one_and_the_old_one_is_deleted() {
+            let Setup { parent, work, txn } = setup("opens", "exit 0", "touch 'ACK'", true);
+            run(&work, txn.clone(), &LIMITS, staged_already).unwrap();
+            assert_eq!((seen(&txn.root), txn.previous().exists(), work.journal().exists(), work.refused().exists()), ("0.3.0".to_owned(), false, false, false));
+            let _ = std::fs::remove_dir_all(&parent);
+        }
+
+        #[test]
+        fn a_new_version_that_does_not_even_answer_is_rolled_back_and_its_number_is_refused() {
+            let Setup { parent, work, txn } = setup("silent", "exit 3", "touch 'ACK'", false);
+            let error = run(&work, txn.clone(), &LIMITS, staged_already).unwrap_err();
+            assert!(error.contains("stopped at once"), "{error}");
+            assert_eq!((seen(&txn.root), txn.previous().exists(), work.journal().exists()), ("0.2.1".to_owned(), false, false));
+            assert!(std::fs::read_to_string(work.refused()).unwrap().starts_with("0.3.0\t"));
+            assert!(!parent.join("old-started").exists(), "a plain quit does not start Kelvin again");
+            let _ = std::fs::remove_dir_all(&parent);
+        }
+
+        #[test]
+        fn a_new_version_that_stops_before_the_first_frame_even_with_exit_code_zero_is_rolled_back_and_the_old_one_is_started_again() {
+            let Setup { parent, work, txn } = setup("crashes", "exit 0", "exit 0", true);
+            let error = run(&work, txn.clone(), &LIMITS, staged_already).unwrap_err();
+            assert!(error.contains("stopped before it opened"), "{error}");
+            assert_eq!((seen(&txn.root), txn.previous().exists()), ("0.2.1".to_owned(), false));
+            assert!(wait_for(&parent.join("old-started")), "the old version is started again");
+            assert!(std::fs::read_to_string(work.refused()).unwrap().starts_with("0.3.0\t"));
+            let _ = std::fs::remove_dir_all(&parent);
+        }
+
+        #[test]
+        fn a_new_version_that_runs_but_never_confirms_is_not_killed_and_the_old_one_is_kept_until_it_does() {
+            let Setup { parent, work, txn } = setup("hangs", "exit 0", "sleep 6", true);
+            let started = Instant::now();
+            run(&work, txn.clone(), &Limits { exit: Duration::from_secs(5), start: Duration::from_secs(1) }, staged_already).unwrap();
+            assert!(started.elapsed() < Duration::from_secs(5), "the helper gives up watching");
+            assert_eq!((seen(&txn.root), seen(&txn.previous()), work.journal().exists()), ("0.3.0".to_owned(), "0.2.1".to_owned(), true));
+            let _ = std::fs::remove_dir_all(&parent);
+        }
+
+        #[test]
+        fn a_plain_quit_installs_without_starting_anything_and_keeps_the_old_version_until_the_new_one_opened() {
+            let Setup { parent, work, txn } = setup("quiet", "exit 0", "touch 'ACK'", false);
+            run(&work, txn.clone(), &LIMITS, staged_already).unwrap();
+            assert_eq!((seen(&txn.root), seen(&txn.previous())), ("0.3.0".to_owned(), "0.2.1".to_owned()));
+            assert_eq!(journal::read(&work).unwrap().unwrap().phase, Phase::Swapped);
+            assert!(!work.ack(&txn).exists() && !parent.join("old-started").exists());
+            let _ = std::fs::remove_dir_all(&parent);
+        }
+
+        #[test]
+        fn a_stage_that_fails_changes_nothing_records_a_permanent_refusal_and_leaves_no_folder() {
+            let Setup { parent, work, txn } = setup("rejected", "exit 0", "touch 'ACK'", false);
+            let error = run(&work, txn.clone(), &LIMITS, |_| Err((true, "the archive was changed".to_owned()))).unwrap_err();
+            assert_eq!(error, "the archive was changed");
+            assert_eq!((seen(&txn.root), txn.stage().exists(), work.journal().exists()), ("0.2.1".to_owned(), false, false));
+            assert!(std::fs::read_to_string(work.refused()).unwrap().starts_with("0.3.0\t"));
+            let _ = std::fs::remove_dir_all(&parent);
+        }
+
+        #[test]
+        fn a_second_helper_while_one_runs_does_nothing() {
+            let Setup { parent, work, txn } = setup("twice", "exit 0", "touch 'ACK'", false);
+            let mut running = Command::new("sleep").arg("5").spawn().unwrap();
+            std::fs::create_dir_all(&work.0).unwrap();
+            std::fs::write(work.lock(), running.id().to_string()).unwrap();
+            assert_eq!(run(&work, txn.clone(), &LIMITS, staged_already).unwrap_err(), "another update is running");
+            assert_eq!((seen(&txn.root), work.journal().exists()), ("0.2.1".to_owned(), false));
+            let _ = running.kill();
+            let _ = running.wait();
+            let _ = std::fs::remove_dir_all(&parent);
+        }
     }
 }

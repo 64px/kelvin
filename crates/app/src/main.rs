@@ -74,6 +74,7 @@ struct ShellCompositor {
     canvas: CanvasCompositor<State>,
     viewer3d: Viewer3dGpu,
     drawn: bool,
+    updating: bool,
     launch: Option<shell::launch::Probe>,
     smoke: Option<smoke::Smoke>,
     adapter: Option<(DeviceKey, u64)>,
@@ -104,7 +105,9 @@ impl Compositor<State> for ShellCompositor {
         });
         if !self.drawn {
             self.drawn = true;
-            kelvin_engine::update::started(&kelvin_engine::update_check::running());
+            if self.updating {
+                kelvin_engine::update::started(&kelvin_engine::update_check::running());
+            }
             if let Some(started) = shell::STARTED.get() {
                 eprintln!("kelvin: first frame {:.0} ms after start", started.elapsed().as_secs_f64() * 1000.0);
                 kelvin_engine::trace::mark("first frame");
@@ -175,6 +178,8 @@ fn main() {
     } else if std::env::args().any(|argument| argument == "--snap") {
         kelvin_engine::cache::turn_off();
     }
+    let scripted = smoke.is_some() || std::env::args().any(|argument| argument == "--scene" || argument == "--snap");
+    let updating = !scripted || kelvin_engine::update::local_source().is_ok_and(|source| source.is_some());
     #[cfg(any(target_os = "windows", target_os = "linux"))]
     {
         let arguments: Vec<String> = std::env::args().collect();
@@ -183,6 +188,9 @@ fn main() {
         if !helper && !rune::single_instance("dev.kelvin.Kelvin") {
             return;
         }
+    }
+    if updating && kelvin_engine::update::begin_launch(&kelvin_engine::update_check::running()) == kelvin_engine::update::Launch::Left {
+        return;
     }
     let saved = shell::frame::load();
     let spec = AppSpec {
@@ -210,6 +218,6 @@ fn main() {
         let handle = app.handle();
         app.on_window(shell::frame::window_hook(handle))
     };
-    let app = app.compositor(ShellCompositor { canvas: CanvasCompositor::new(shell::canvases, shell::workspace::parked_scenes), viewer3d: Viewer3dGpu::default(), drawn: false, launch: shell::launch::Probe::start(), smoke, adapter: None });
+    let app = app.compositor(ShellCompositor { canvas: CanvasCompositor::new(shell::canvases, shell::workspace::parked_scenes), viewer3d: Viewer3dGpu::default(), drawn: false, updating, launch: shell::launch::Probe::start(), smoke, adapter: None });
     rune::run_windows(move |displays| [rune::WindowSpec::from_app("main", shell::frame::placed(app, saved, displays))]);
 }

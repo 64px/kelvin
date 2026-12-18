@@ -20,6 +20,7 @@ pub struct Leaving {
 impl Leaving {
     pub(super) fn hand_to(&mut self, next: &mut Leaving) {
         next.quit = self.quit.take();
+        next.restart = std::mem::take(&mut self.restart);
     }
 }
 
@@ -47,6 +48,10 @@ pub fn holds(s: &State) -> bool {
 pub fn asked(s: &mut State, _: &mut Tx) {
     s.leaving.restart = false;
     ask(s);
+}
+
+pub fn cancel(s: &mut State) {
+    s.leaving.restart = false;
 }
 
 pub fn restart(s: &mut State) {
@@ -160,7 +165,8 @@ fn ask(s: &mut State) {
 }
 
 pub fn left(s: &mut State, _: &mut Tx) {
-    let update = crate::update_notice::plan(s, s.leaving.relaunch);
+    let relaunch = s.leaving.relaunch;
+    let update = crate::update_notice::plan(s, relaunch);
     super::frame::save_current(s);
     s.shutdown_plugin_processes();
     if s.away.is_some() {
@@ -178,7 +184,7 @@ pub fn left(s: &mut State, _: &mut Tx) {
     if let Some(token) = &s.agents.token {
         token.remove();
     }
-    crate::update_notice::finish(update);
+    crate::update_notice::finish(update.filter(|_| !keep));
 }
 
 fn library_unsaved(engine: &Engine) -> bool {
@@ -377,6 +383,44 @@ mod tests {
         let _ = std::fs::remove_dir_all(directory);
     }
 
+    #[test]
+    fn a_quit_that_moves_to_another_tab_keeps_the_restart_and_a_cancel_clears_it() {
+        let (mut from, mut to) = (Leaving { restart: true, ..Leaving::default() }, Leaving::default());
+        from.hand_to(&mut to);
+        assert!(to.restart && !from.restart, "the restart goes with the quit");
+
+        let (directory, mut s) = board_copy("rv-restart-flag");
+        retitle(&mut s);
+        ready_update(&mut s);
+        restart(&mut s);
+        assert!(s.leaving.restart && s.confirm.is_open());
+        confirm::answer(&mut s, confirm::Reply::Cancel);
+        assert!(!s.leaving.restart, "a cancelled quit is not a restart");
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[test]
+    fn a_window_that_is_left_twice_installs_once_and_one_that_is_forced_with_unsaved_work_installs_nothing() {
+        let (directory, mut s) = board_copy("rv-left-twice");
+        ready_update(&mut s);
+        let quits = counted(&mut s);
+        asked(&mut s, &mut Tx::default());
+        assert_eq!(quits.get(), 1);
+        left(&mut s, &mut Tx::default());
+        left(&mut s, &mut Tx::default());
+        assert_eq!(crate::update_notice::installed(), [("99.0.0".to_owned(), None)]);
+        let _ = std::fs::remove_dir_all(directory);
+
+        let (directory, mut s) = board_copy("rv-left-forced");
+        retitle(&mut s);
+        ready_update(&mut s);
+        left(&mut s, &mut Tx::default());
+        assert!(s.unsaved_work());
+        assert_eq!(crate::update_notice::installed(), [("99.0.0".to_owned(), None)], "the forced shutdown installed nothing more");
+        assert!(s.updates.ready.is_none(), "the update is spent");
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
     fn ready_update(s: &mut State) {
         s.updates.found = Some(kelvin_engine::update_check::Release { version: "99.0.0".to_owned(), page: "https://github.com/hridaya423/kelvin/releases/tag/v99.0.0".to_owned(), notes: Vec::new(), assets: Vec::new() });
         s.updates.ready = Some(crate::update_notice::ready_for_tests("99.0.0"));
@@ -406,7 +450,9 @@ mod tests {
         let (directory, mut s) = board_copy("rv-restart-confirmed");
         retitle(&mut s);
         ready_update(&mut s);
-        let project: Vec<String> = s.manager.project().filter(|project| project.is_file()).map(|project| vec![project.to_string_lossy().into_owned()]).unwrap_or_default();
+        let file = s.engine.as_ref().unwrap().project.as_ref().unwrap().path.clone();
+        assert!(crate::project_manager::claim_at_launch(&mut s, &file));
+        let project = vec![std::path::absolute(&file).unwrap().to_string_lossy().into_owned()];
         let quits = counted(&mut s);
         restart(&mut s);
         confirm::answer(&mut s, confirm::Reply::No);

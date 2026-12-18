@@ -7,19 +7,69 @@ use crate::http_lib::transport;
 use crate::update_check::Asset;
 
 pub(super) const CHUNK: u64 = 8 << 20;
+pub(super) const MAX_ARCHIVE: u64 = 2 << 30;
 const SMALL_LIMIT: usize = 1 << 20;
+const MAX_HOPS: usize = 5;
+const MAX_RESTARTS: u32 = 2;
 pub(super) const PAUSES: [Duration; 3] = [Duration::from_secs(2), Duration::from_secs(8), Duration::from_secs(30)];
+const HOSTS: [&str; 3] = ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"];
 
 fn local_path(url: &str) -> Option<PathBuf> {
     url.strip_prefix("file:").map(PathBuf::from)
 }
 
+fn host_of(url: &str) -> Option<&str> {
+    let rest = url.strip_prefix("https://")?;
+    let authority = rest.split(['/', '?', '#']).next()?;
+    (!authority.is_empty() && !authority.contains(['@', ':', '\\'])).then_some(authority)
+}
+
+fn loopback(url: &str) -> bool {
+    cfg!(test) && url.starts_with("http://127.0.0.1:")
+}
+
+pub(super) fn allowed(url: &str) -> bool {
+    host_of(url).is_some_and(|host| HOSTS.contains(&host)) || loopback(url)
+}
+
+fn resolve(base: &str, location: &str) -> Result<String, String> {
+    if location.starts_with("https://") || location.starts_with("http://") {
+        return Ok(location.to_owned());
+    }
+    let scheme_end = base.find("://").ok_or("the download address is not a web address")? + 3;
+    let authority_end = base[scheme_end..].find(['/', '?', '#']).map_or(base.len(), |at| scheme_end + at);
+    match location.strip_prefix('/') {
+        Some(path) if !location.starts_with("//") => Ok(format!("{}/{path}", &base[..authority_end])),
+        _ => Err("the server sent the download to an address that is not allowed".to_owned()),
+    }
+}
+
+type Answer = (u16, Vec<(String, String)>, Option<Vec<u8>>);
+
+fn get(url: &str, headers: &[(String, String)], limit: u64) -> Result<Answer, String> {
+    let mut current = url.to_owned();
+    for _ in 0..=MAX_HOPS {
+        if !allowed(&current) {
+            return Err(format!("the download was sent to an address that is not GitHub's: {}", current.split(['?', '#']).next().unwrap_or("")));
+        }
+        if crate::offline::network_is_forbidden() && !loopback(&current) {
+            return Err(crate::offline::REFUSAL.to_owned());
+        }
+        let (status, received, body) = transport::get_with_headers(&current, headers, false, limit)?;
+        match (matches!(status, 301 | 302 | 303 | 307 | 308), received.iter().find(|(name, _)| name == "location")) {
+            (true, Some((_, location))) => current = resolve(&current, location)?,
+            _ => return Ok((status, received, body)),
+        }
+    }
+    Err("the download was passed on too many times".to_owned())
+}
+
 pub(super) fn small(asset: &Asset) -> Result<Vec<u8>, String> {
     let bytes = match local_path(&asset.url) {
         Some(path) => std::fs::read(&path).map_err(|error| format!("{}: {error}", path.display()))?,
-        None => match transport::get_bytes(&asset.url, &[])? {
-            (200, bytes) => bytes,
-            (status, _) => return Err(format!("{} answered {status}", asset.name)),
+        None => match get(&asset.url, &[], SMALL_LIMIT as u64 + 1)? {
+            (200, _, Some(bytes)) => bytes,
+            (status, ..) => return Err(format!("{} answered {status}", asset.name)),
         },
     };
     if bytes.len() > SMALL_LIMIT {
@@ -44,25 +94,25 @@ fn sleep_unless_stopped(pause: Duration, stop: &AtomicBool) -> Result<(), String
 }
 
 enum Reply {
-    Part { from: u64, total: u64, body: Vec<u8> },
+    Part { from: u64, to: u64, total: u64, body: Vec<u8> },
     Whole(Vec<u8>),
     Beyond { total: u64 },
 }
 
-fn content_range(headers: &[(String, String)]) -> Option<(u64, u64)> {
+fn content_range(headers: &[(String, String)]) -> Option<(u64, u64, u64)> {
     let value = &headers.iter().find(|(name, _)| name == "content-range")?.1;
     let (range, total) = value.strip_prefix("bytes ")?.split_once('/')?;
-    let from = range.split_once('-').map_or(0, |(from, _)| from.parse().unwrap_or(0));
-    Some((from, total.parse().ok()?))
+    let (from, to) = range.split_once('-')?;
+    Some((from.parse().ok()?, to.parse().ok()?, total.parse().ok()?))
 }
 
 fn ask(url: &str, from: u64, chunk: u64) -> Result<Reply, (bool, String)> {
     let headers = [("Range".to_owned(), format!("bytes={from}-{}", from + chunk - 1))];
-    let (status, received, body) = transport::get_with_headers(url, &headers, true, chunk + 65_536).map_err(|error| (!error.contains(crate::offline::REFUSAL), error))?;
+    let (status, received, body) = get(url, &headers, chunk + 65_536).map_err(|error| (!error.contains(crate::offline::REFUSAL) && !error.contains("not GitHub's"), error))?;
     match (status, body) {
         (206, Some(body)) => {
-            let (start, total) = content_range(&received).ok_or((false, "the server answered a range request without its range".to_owned()))?;
-            Ok(Reply::Part { from: start, total, body })
+            let (start, to, total) = content_range(&received).ok_or((false, "the server answered a range request without its range".to_owned()))?;
+            Ok(Reply::Part { from: start, to, total, body })
         }
         (200, Some(body)) if from == 0 => Ok(Reply::Whole(body)),
         (200, _) => Err((false, "the server does not serve partial downloads".to_owned())),
@@ -96,6 +146,10 @@ fn write_at(part: &Path, from: u64, bytes: &[u8]) -> Result<(), String> {
 }
 
 pub(super) fn download(asset: &Asset, target: &Path, stop: &AtomicBool, chunk: u64, pauses: &[Duration]) -> Result<(), String> {
+    download_up_to(asset, target, stop, chunk, pauses, MAX_ARCHIVE)
+}
+
+fn download_up_to(asset: &Asset, target: &Path, stop: &AtomicBool, chunk: u64, pauses: &[Duration], max: u64) -> Result<(), String> {
     let mut part_name = target.file_name().ok_or("the download has no file name")?.to_os_string();
     part_name.push(".part");
     let part = target.with_file_name(part_name);
@@ -106,29 +160,48 @@ pub(super) fn download(asset: &Asset, target: &Path, stop: &AtomicBool, chunk: u
         std::fs::copy(&source, &part).map_err(|error| format!("{}: {error}", source.display()))?;
         return std::fs::rename(&part, target).map_err(|error| format!("{}: {error}", target.display()));
     }
+    if crate::offline::network_is_forbidden() && !loopback(&asset.url) {
+        return Err(crate::offline::REFUSAL.to_owned());
+    }
     let mut have = std::fs::metadata(&part).map_or(0, |meta| meta.len());
-    let mut total = None;
+    if have > max {
+        let _ = std::fs::remove_file(&part);
+        have = 0;
+    }
+    let (mut total, mut restarts, mut requests) = (None, 0, 0u64);
     while total != Some(have) {
+        requests += 1;
+        if requests > max / chunk.max(1) + u64::from(MAX_RESTARTS) * 2 + 8 {
+            return Err("the download does not come to an end".to_owned());
+        }
         match ask_again(&asset.url, have, chunk, pauses, stop)? {
-            Reply::Part { from, total: size, body } if from == have => {
+            Reply::Part { from, to, total: size, body } => {
+                let held = total.is_none_or(|known| known == size);
+                if from != have || body.is_empty() || to != from + body.len() as u64 - 1 || to >= size || size > max || !held {
+                    return Err("the server's answer does not fit the file that was asked for".to_owned());
+                }
                 write_at(&part, have, &body)?;
                 have += body.len() as u64;
                 total = Some(size);
-                if have > size || body.is_empty() {
-                    return Err("the server sent more than the file holds".to_owned());
-                }
             }
-            Reply::Part { from, .. } => return Err(format!("the server answered from byte {from} instead of {have}")),
             Reply::Whole(body) => {
+                if body.len() as u64 > max {
+                    return Err("the file is larger than a Kelvin package can be".to_owned());
+                }
                 write_at(&part, 0, &body)?;
                 have = body.len() as u64;
                 total = Some(have);
             }
-            Reply::Beyond { total: size } if size == have => total = Some(size),
+            Reply::Beyond { total: size } if size == have && size <= max => total = Some(size),
             Reply::Beyond { .. } => {
+                restarts += 1;
+                if restarts > MAX_RESTARTS {
+                    return Err("the server keeps answering that the file changed".to_owned());
+                }
                 let _ = std::fs::remove_file(&part);
                 have = 0;
                 total = None;
+                sleep_unless_stopped(pauses.get(restarts as usize - 1).copied().unwrap_or_default(), stop)?;
             }
         }
     }
@@ -148,44 +221,56 @@ mod tests {
         requests: Arc<Mutex<Vec<String>>>,
     }
 
-    fn serve(file: Vec<u8>, fail_first_of_each: bool) -> Server {
+    type Handler = Box<dyn Fn(&str, Option<(usize, usize)>, usize) -> Vec<u8> + Send>;
+
+    fn serve_with(handler: Handler) -> Server {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         let requests = Arc::new(Mutex::new(Vec::new()));
         let log = requests.clone();
         std::thread::spawn(move || {
-            let mut failed = std::collections::HashSet::new();
-            for mut stream in listener.incoming().flatten() {
+            for (count, mut stream) in listener.incoming().flatten().enumerate() {
                 let mut head = Vec::new();
                 let mut chunk = [0u8; 1024];
                 while !head.windows(4).any(|window| window == b"\r\n\r\n") {
                     match stream.read(&mut chunk) {
                         Ok(0) | Err(_) => break,
-                        Ok(count) => head.extend_from_slice(&chunk[..count]),
+                        Ok(read) => head.extend_from_slice(&chunk[..read]),
                     }
                 }
                 let head = String::from_utf8_lossy(&head).into_owned();
+                let path = head.lines().next().and_then(|line| line.split(' ').nth(1)).unwrap_or("/").to_owned();
                 let range = head.lines().find_map(|line| line.strip_prefix("Range: bytes=")).unwrap_or("").to_owned();
                 log.lock().unwrap().push(range.clone());
-                let reply = match range.split_once('-') {
-                    _ if fail_first_of_each && failed.insert(range.clone()) => b"HTTP/1.1 503 Busy\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec(),
-                    Some((from, to)) => {
-                        let from: usize = from.parse().unwrap();
-                        let to: usize = to.parse::<usize>().unwrap().min(file.len() - 1);
-                        if from >= file.len() {
-                            format!("HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */{}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", file.len()).into_bytes()
-                        } else {
-                            let mut reply = format!("HTTP/1.1 206 Partial Content\r\nContent-Range: bytes {from}-{to}/{}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", file.len(), to - from + 1).into_bytes();
-                            reply.extend_from_slice(&file[from..=to]);
-                            reply
-                        }
-                    }
-                    None => b"HTTP/1.1 400 Bad\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec(),
-                };
-                let _ = stream.write_all(&reply);
+                let parsed = range.split_once('-').and_then(|(from, to)| Some((from.parse().ok()?, to.parse().ok()?)));
+                let _ = stream.write_all(&handler(&path, parsed, count));
             }
         });
         Server { port, requests }
+    }
+
+    fn answer(file: &[u8], range: Option<(usize, usize)>) -> Vec<u8> {
+        match range {
+            Some((from, _)) if from >= file.len() => format!("HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */{}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", file.len()).into_bytes(),
+            Some((from, to)) => {
+                let to = to.min(file.len() - 1);
+                let mut reply = format!("HTTP/1.1 206 Partial Content\r\nContent-Range: bytes {from}-{to}/{}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", file.len(), to - from + 1).into_bytes();
+                reply.extend_from_slice(&file[from..=to]);
+                reply
+            }
+            None => b"HTTP/1.1 400 Bad\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec(),
+        }
+    }
+
+    fn bare(status: &str) -> Vec<u8> {
+        format!("HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").into_bytes()
+    }
+
+    fn serve(file: Vec<u8>, fail_first_of_each: bool) -> Server {
+        let failed = Mutex::new(std::collections::HashSet::new());
+        serve_with(Box::new(move |_, range, _| {
+            if fail_first_of_each && failed.lock().unwrap().insert(range) { bare("503 Busy") } else { answer(&file, range) }
+        }))
     }
 
     fn folder(name: &str) -> PathBuf {
@@ -201,6 +286,10 @@ mod tests {
 
     fn asset(server: &Server) -> Asset {
         Asset { name: "Kelvin-test.bin".to_owned(), url: format!("http://127.0.0.1:{}/Kelvin-test.bin", server.port) }
+    }
+
+    fn fetch(server: &Server, directory: &Path, stop: &AtomicBool, max: u64) -> Result<(), String> {
+        download_up_to(&asset(server), &directory.join("Kelvin-test.bin"), stop, 1_000, &[], max)
     }
 
     #[test]
@@ -236,39 +325,128 @@ mod tests {
     }
 
     #[test]
-    fn a_busy_server_is_asked_again_and_a_missing_file_is_not() {
+    fn a_busy_server_is_asked_again_and_a_missing_file_is_asked_for_only_once() {
         let (directory, file) = (folder("busy"), bytes(2_300));
         let server = serve(file.clone(), true);
         download(&asset(&server), &directory.join("Kelvin-test.bin"), &AtomicBool::new(false), 1_000, &[Duration::ZERO; 2]).unwrap();
         assert_eq!(std::fs::read(directory.join("Kelvin-test.bin")).unwrap(), file);
-        let requests = server.requests.lock().unwrap().clone();
-        assert_eq!(requests, ["0-999", "0-999", "1000-1999", "1000-1999", "2000-2999", "2000-2999"]);
+        assert_eq!(*server.requests.lock().unwrap(), ["0-999", "0-999", "1000-1999", "1000-1999", "2000-2999", "2000-2999"]);
 
-        let busy = serve(bytes(10), true);
-        let error = download(&asset(&busy), &directory.join("never.bin"), &AtomicBool::new(false), 1_000, &[]).unwrap_err();
-        assert!(error.contains("503"), "{error}");
+        let missing = serve_with(Box::new(|_, _, _| bare("404 Not Found")));
+        let error = download(&asset(&missing), &directory.join("never.bin"), &AtomicBool::new(false), 1_000, &[Duration::ZERO; 2]).unwrap_err();
+        assert!(error.contains("404"), "{error}");
+        assert_eq!(missing.requests.lock().unwrap().len(), 1, "a missing file is not asked for again");
         assert!(!directory.join("never.bin").exists());
         let _ = std::fs::remove_dir_all(&directory);
     }
 
     #[test]
-    fn a_stopped_download_ends_between_requests_and_keeps_what_it_has_for_the_next_run() {
+    fn a_download_stopped_after_one_saved_chunk_keeps_it_and_the_next_run_continues_from_there() {
         let (directory, file) = (folder("stopped"), bytes(3_500));
-        let server = serve(file, false);
-        let stop = AtomicBool::new(true);
-        assert!(download(&asset(&server), &directory.join("Kelvin-test.bin"), &stop, 1_000, &[]).unwrap_err().contains("stopped"));
-        assert!(server.requests.lock().unwrap().is_empty());
+        let stop = Arc::new(AtomicBool::new(false));
+        let raise = stop.clone();
+        let content = file.clone();
+        let server = serve_with(Box::new(move |_, range, _| {
+            raise.store(true, Ordering::Relaxed);
+            answer(&content, range)
+        }));
+        assert!(fetch(&server, &directory, &stop, MAX_ARCHIVE).unwrap_err().contains("stopped"));
+        assert_eq!(std::fs::read(directory.join("Kelvin-test.bin.part")).unwrap(), &file[..1_000]);
+        assert!(!directory.join("Kelvin-test.bin").exists());
+        let before = server.requests.lock().unwrap().len();
+        stop.store(false, Ordering::Relaxed);
+        assert!(fetch(&server, &directory, &stop, MAX_ARCHIVE).unwrap_err().contains("stopped"));
+        assert_eq!(server.requests.lock().unwrap()[before], "1000-1999");
+        assert_eq!(std::fs::read(directory.join("Kelvin-test.bin.part")).unwrap(), &file[..2_000]);
         let _ = std::fs::remove_dir_all(&directory);
     }
 
     #[test]
-    fn offline_mode_never_downloads_and_leaves_no_file() {
+    fn a_file_larger_than_the_limit_is_refused_at_its_first_reply_and_nothing_is_kept() {
+        let (directory, file) = (folder("big"), bytes(5_500));
+        let server = serve(file, false);
+        let error = fetch(&server, &directory, &AtomicBool::new(false), 4_000).unwrap_err();
+        assert!(error.contains("does not fit"), "{error}");
+        assert_eq!(std::fs::read_dir(&directory).unwrap().count(), 0);
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn a_total_that_grows_between_replies_or_a_range_that_is_not_the_one_asked_for_is_refused() {
+        let directory = folder("lies");
+        let file = bytes(3_000);
+        let growing = serve_with(Box::new(move |_, range, count| {
+            let reply = answer(&file, range);
+            if count == 0 {
+                return reply;
+            }
+            let end = reply.windows(4).position(|window| window == b"\r\n\r\n").unwrap();
+            let mut grown = String::from_utf8_lossy(&reply[..end]).replace("/3000", "/4000").into_bytes();
+            grown.extend_from_slice(&reply[end..]);
+            grown
+        }));
+        assert!(fetch(&growing, &directory, &AtomicBool::new(false), MAX_ARCHIVE).unwrap_err().contains("does not fit"));
+
+        let other = bytes(3_000);
+        let wrong = serve_with(Box::new(move |_, _, _| answer(&other, Some((0, 999)))));
+        let error = fetch(&wrong, &directory, &AtomicBool::new(false), MAX_ARCHIVE).unwrap_err();
+        assert!(error.contains("does not fit"), "{error}");
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn a_server_that_keeps_saying_the_file_changed_is_asked_a_bounded_number_of_times() {
+        let directory = folder("loop");
+        let server = serve_with(Box::new(|_, _, _| b"HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */5000\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec()));
+        let error = fetch(&server, &directory, &AtomicBool::new(false), MAX_ARCHIVE).unwrap_err();
+        assert!(error.contains("keeps answering"), "{error}");
+        assert_eq!(server.requests.lock().unwrap().len(), usize::try_from(MAX_RESTARTS).unwrap() + 1);
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn a_redirect_is_followed_inside_the_server_and_refused_towards_any_other_host() {
+        let file = bytes(300);
+        let server = serve_with(Box::new(move |path, range, _| match path {
+            "/start" => b"HTTP/1.1 302 Found\r\nLocation: /final\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec(),
+            "/away" => b"HTTP/1.1 302 Found\r\nLocation: https://evil.example/Kelvin-test.bin\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec(),
+            "/plain" => b"HTTP/1.1 302 Found\r\nLocation: http://github.com/Kelvin-test.bin\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec(),
+            "/scheme-relative" => b"HTTP/1.1 302 Found\r\nLocation: //evil.example/x\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec(),
+            _ => answer(&file, range),
+        }));
+        let url = |path: &str| format!("http://127.0.0.1:{}{path}", server.port);
+        let headers = [("Range".to_owned(), "bytes=0-999".to_owned())];
+        assert_eq!(get(&url("/start"), &headers, 4_096).unwrap().0, 206);
+        for path in ["/away", "/plain", "/scheme-relative"] {
+            let error = get(&url(path), &headers, 4_096).unwrap_err();
+            assert!(error.contains("not GitHub's") || error.contains("not allowed"), "{path}: {error}");
+        }
+    }
+
+    #[test]
+    fn only_https_addresses_on_githubs_download_hosts_are_allowed() {
+        for allowed_url in ["https://github.com/hridaya423/kelvin/releases/download/v1/x", "https://release-assets.githubusercontent.com/a?b=c", "https://objects.githubusercontent.com/x"] {
+            assert!(allowed(allowed_url), "{allowed_url}");
+        }
+        for refused in ["http://github.com/x", "https://github.com.evil.example/x", "https://evil.example/github.com", "https://user@github.com/x", "https://github.com:8443/x", "https://github.com@evil.example/x", "ftp://github.com/x", "file:/etc/passwd", "https://github.com\\@evil.example/", "https://"] {
+            assert!(!allowed(refused), "{refused}");
+        }
+    }
+
+    #[test]
+    fn offline_mode_never_downloads_leaves_no_file_and_records_no_attempt() {
         crate::offline::forbid_network();
+        let log = std::env::temp_dir().join(crate::offline::LOG_NAME);
+        let mine = format!("thread {}", std::thread::current().name().unwrap_or("unnamed"));
+        let attempts = || std::fs::read_to_string(&log).unwrap_or_default().lines().filter(|line| line.contains(&mine)).count();
+        let before = attempts();
         let directory = folder("offline");
         let asset = Asset { name: "Kelvin-test.bin".to_owned(), url: "https://github.com/hridaya423/kelvin/releases/download/v9.9.9/Kelvin-test.bin".to_owned() };
         let error = download(&asset, &directory.join("Kelvin-test.bin"), &AtomicBool::new(false), 1_000, &[]).unwrap_err();
         assert!(error.contains(crate::offline::REFUSAL), "{error}");
+        assert!(small(&asset).unwrap_err().contains(crate::offline::REFUSAL));
         assert_eq!(std::fs::read_dir(&directory).unwrap().count(), 0);
+        assert_eq!(attempts(), before, "a refusal before the transport is not a recorded attempt");
         let _ = std::fs::remove_dir_all(&directory);
     }
 

@@ -10,7 +10,19 @@ From 0.2.1 on, Kelvin downloads, checks and installs updates (`crates/engine/src
 | `SHA256SUMS` | One line per archive, as `shasum -a 256` writes it. |
 | `SHA256SUMS.sig` | The Ed25519 signature of `SHA256SUMS`, 64 bytes as 128 hex characters and a newline. |
 
-A release without `SHA256SUMS.sig` is not installed by Kelvin; the card says so and opens the release page. The tag must be `v<version>` and the package must say the same version (`Kelvin/VERSION` on Windows and Linux, written by `xtask package`; `CFBundleShortVersionString` on macOS), or Kelvin deletes the download.
+A release without `SHA256SUMS.sig` is not installed by Kelvin; the card says so and opens the release page. The tag must be `v<version>` with three plain numbers and an optional `-preview` part (`v0.2.1`, `v0.3.0-rc.1`; no `+build` text), and the package must say the same version (`Kelvin/VERSION` on Windows and Linux, written by `xtask package`; `CFBundleShortVersionString` on macOS), or Kelvin deletes the download.
+
+A Windows or Linux package also holds the file `Kelvin/KELVIN-PACKAGE` with the line `dev.kelvin.Kelvin`, written by `xtask package`. Kelvin replaces a folder only when it holds that file, a regular `VERSION` file and both programs; a macOS bundle needs the identifier `dev.kelvin.Kelvin`. A package folder that is a shared prefix (`~/.local`, `/usr`, `/usr/local`, `/opt`, a home folder, `Program Files`, and the like) is never replaced, marker or not, so a person who unpacks Kelvin into `~/.local` is told to update by hand.
+
+## How an update is installed
+
+1. The running Kelvin downloads the three files into its own folder `<cache>/kelvin/updates/<install>/<version>/` (`SHA256SUMS`, `SHA256SUMS.sig`, the package for this computer), checks the signature and the hash, and reads the version out of the package without unpacking it. The signed package stays there until the install.
+2. At "Restart now" or at a quit that the user has agreed to (the install switch is on, or the user pressed "Download update"), Kelvin writes a transaction record (`transaction`) and starts a copy of its command line program from the folder `helper-<pid>`. The helper takes no path arguments: it reads everything from the record and refuses a record that does not belong to its install folder.
+3. The helper checks the signature and the hash again, checks that the package is newer than the installed version, unpacks it into a fresh folder beside the install (`.Kelvin-update-<id>`, names with a random id), rejects links, absolute paths and `..` at any depth, and checks the programs and `VERSION` are regular files (macOS: also `codesign` with the team requirement).
+4. After Kelvin has exited, the helper swaps the folders with one atomic exchange (`renameat2` on Linux, `renamex_np` on macOS; two renames on Windows), runs `kelvin version` of the new copy, and on a restart starts the new app and waits for it to confirm that it drew its first frame. Exit 0 without that confirmation is a failure.
+5. Any failure puts the old version back. The record stays until the old version is back, so a crash between the two renames is repaired by the next start of Kelvin (`kelvin update` repairs it too). A new version that opens and confirms deletes the old one and the record; a start that dies before it confirms is rolled back by the next start. A new version that runs for two minutes without confirming is never killed: the old version waits until it confirms.
+
+Kelvin deletes only what the transaction created: the folders named by the random id of the record, and the download folder of a version.
 
 ## Sign `SHA256SUMS`
 
@@ -34,7 +46,11 @@ openssl pkeyutl -verify -pubin -inkey update-key.pem -rawin -in SHA256SUMS -sigf
 
 It must print `Signature Verified Successfully`. Delete `update-key.pem` and `SHA256SUMS.sig.bin` after.
 
-Never print the seed, never write it to a file, never pass it on a command line. If the seed is lost or leaks: generate a new pair (`openssl genpkey -algorithm ED25519`), replace the vault entry and `PUBLIC_KEY`, and ship that as a release that 0.2.1 installs, signed with the old key. Every copy that is older than that release then cannot update past it until it is installed by hand.
+Never print the seed, never write it to a file, never pass it on a command line.
+
+Planned rotation: generate a new pair (`openssl genpkey -algorithm ED25519`), put the new public key into `PUBLIC_KEY`, and sign that one release with the old seed. The signing step refuses a seed that does not match `PUBLIC_KEY`, so build `xtask` from the commit before the `PUBLIC_KEY` change for that one signature. Copies of 0.2.x trust the old key and install the rotation release; it carries the new key, and every later release is signed with the new seed (keep the old vault entry until the rotation release is out, then replace it).
+
+Lost or leaked seed: the old key cannot sign safely any more, and a copy that trusts only the old key refuses a release that the new key signed. Publish the new version with the new `PUBLIC_KEY`, mark the release page "download this one by hand", and tell people to replace their copy from the release page. Do not try to push it through the updater.
 
 ## Try an update without publishing
 
@@ -42,6 +58,6 @@ Debug builds read a folder instead of GitHub when `KELVIN_UPDATE_SOURCE=<folder>
 
 ```sh
 kelvin update --check            # is there a newer release
-kelvin update                    # download, check and unpack it beside this install
+kelvin update                    # download and check it
 kelvin update --install --relaunch   # replace this install and start the new version
 ```

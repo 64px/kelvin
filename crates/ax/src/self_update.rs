@@ -20,9 +20,13 @@ fn said(code: i32, stdout: String, stderr: String) -> Outcome {
 }
 
 pub fn run(args: &[String]) -> Outcome {
-    if args.first().is_some_and(|word| word == "--swap") {
-        return said(update::run_helper(&args[1..]), String::new(), String::new());
+    if args.iter().any(|word| word == "--swap") {
+        return match args {
+            [only] if only == "--swap" => said(update::run_helper(), String::new(), String::new()),
+            _ => said(2, String::new(), format!("--swap takes no arguments\n{USAGE}\n")),
+        };
     }
+    update::recover();
     let (mut check, mut install, mut relaunch, mut launch) = (false, false, false, Vec::new());
     let mut rest = args.iter();
     while let Some(word) = rest.next() {
@@ -56,7 +60,7 @@ pub fn run(args: &[String]) -> Outcome {
         Err(Failure::Manual(reason)) => return said(3, String::new(), format!("Kelvin cannot update this copy by itself: {reason}.\nThe release page is {}\n", release.page)),
         Err(failure) => return said(1, String::new(), format!("kelvin update: {failure}\n")),
     };
-    let mut out = format!("Kelvin {} is downloaded, checked and ready at {}.\n", ready.version, ready.staged.display());
+    let mut out = format!("Kelvin {} is downloaded and checked.\n", ready.version);
     if install {
         if let Err(error) = update::install(&ready, relaunch.then_some(launch)) {
             return said(1, out, format!("kelvin update: {error}\n"));

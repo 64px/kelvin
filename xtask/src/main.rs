@@ -164,6 +164,12 @@ fn network_check() -> ExitCode {
 }
 
 fn main() -> ExitCode {
+    let args: Vec<String> = env::args().skip(1).collect();
+    if let [command, file] = args.as_slice()
+        && command == "sign-update"
+    {
+        return update_sign::run(file);
+    }
     keep_kicad_cli_out_of_the_user_settings();
     zones::memo_from_env();
     let code = run();
@@ -289,7 +295,6 @@ fn run() -> ExitCode {
         ["words", rest @ ..] => words::run(rest),
         ["agent-text", rest @ ..] => agent_text::run(rest),
         ["package", rest @ ..] => package::run(rest),
-        ["sign-update", file] => update_sign::run(file),
         ["package-check", folder] => package::check(folder, None),
         ["package-check", folder, "--archives", archives] => package::check(folder, Some(archives)),
         ["journey-oracle", kind @ ("drc" | "drc-saved" | "erc" | "sym" | "fp" | "gerbers" | "drills" | "drills-separate"), input, output] => kicad_cli::journey(kind, input, output),

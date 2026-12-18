@@ -119,6 +119,7 @@ fn stage(options: &Options) -> Result<(), String> {
     }
     if !cfg!(target_os = "macos") {
         fs::write(options.folder.join("VERSION"), format!("{}\n", env!("CARGO_PKG_VERSION"))).map_err(io("write VERSION"))?;
+        fs::write(options.folder.join(kelvin_engine::update::PACKAGE_MARKER), format!("{}\n", kelvin_engine::update::BUNDLE_ID)).map_err(io("write the package marker"))?;
     }
     let share = stock_folder(&options.folder);
     let mut missing = Vec::new();
