@@ -88,7 +88,7 @@ impl State {
             panel.said = None;
             panel.listing = None;
         }
-        if matches!(origin, Origin::Agent { .. }) && self.doc.agent.mode == super::super::model::AgentMode::ApplyThenReview {
+        if matches!(origin, Origin::Agent { .. }) && self.doc.agent.mode.applies_at_once() && !self.doc.agent.mode.saves_unasked() {
             session.review_file_writes();
         }
         let stop = session.stop_handle();
@@ -176,18 +176,19 @@ impl State {
 
     fn finish_plugin_run(&mut self) {
         let away = self.may_go_away();
+        let commits = self.native.run.as_ref().is_some_and(|run| matches!(&run.origin, Origin::Agent { session, preview: false, reach: false, .. } if self.auto_review(*session)));
         let Some(run) = self.native.run.as_mut() else { return };
         let cancel = run.cancel;
         let Some(session) = run.session.take() else { return };
         if away {
             self.send_away(Preview::None, None, move |engine| {
-                let (ran, seen) = ended(engine, *session, cancel);
+                let (ran, seen) = ended(engine, *session, cancel, commits);
                 Returned::ScriptEnded(Box::new(ran), seen)
             });
             return;
         }
         let Some(engine) = self.engine.as_mut() else { return };
-        let (ran, seen) = ended(engine, *session, cancel);
+        let (ran, seen) = ended(engine, *session, cancel, commits);
         self.plugin_ended(ran, seen);
     }
 
@@ -255,8 +256,8 @@ impl State {
     }
 }
 
-fn ended(engine: &mut kelvin_engine::core::Engine, session: Session, cancel: bool) -> (Outcome, Option<Seen>) {
+fn ended(engine: &mut kelvin_engine::core::Engine, session: Session, cancel: bool, commits: bool) -> (Outcome, Option<Seen>) {
     let mut ran = if cancel { session.cancel(engine) } else { session.finish(engine) };
-    let seen = ran.parked.as_mut().and_then(|parked| inspect(engine, parked));
+    let seen = if commits && ran.outputs.files.is_empty() { None } else { ran.parked.as_mut().and_then(|parked| inspect(engine, parked)) };
     (ran, seen)
 }

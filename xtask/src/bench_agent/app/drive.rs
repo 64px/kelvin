@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use super::host::Host;
 use crate::proc_stats::Sampler;
 
-const USAGE: &str = "usage: cargo xtask bench-attach [--board NAME] [--mode review|auto] [--kelvin BIN] [--steps FILE] [--label TEXT] [--out FILE]
+const USAGE: &str = "usage: cargo xtask bench-attach [--board NAME] [--mode review|auto|trusted] [--kelvin BIN] [--steps FILE] [--label TEXT] [--out FILE]
   Runs a fixed sequence of calls through `kelvin mcp --attach` against a kelvin-app benchmark host on a copy of a corpus board.
   Writes a table to stdout and, with --out, the JSON (and FILE.replies.json with every reply text). Tokens are an estimate: 4 bytes a token for text, width x height / 750 for a PNG.";
 const STEP_LIMIT: Duration = Duration::from_secs(300);
@@ -66,8 +66,8 @@ fn flags(args: &[&str]) -> Result<Flags, String> {
             _ => return Err(USAGE.into()),
         }
     }
-    if !matches!(flags.mode.as_str(), "review" | "auto") {
-        return Err(format!("--mode is review or auto, not {}", flags.mode));
+    if !matches!(flags.mode.as_str(), "review" | "auto" | "trusted") {
+        return Err(format!("--mode is review, auto or trusted, not {}", flags.mode));
     }
     Ok(flags)
 }

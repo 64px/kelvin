@@ -18,6 +18,8 @@ const MAX_CONNECTIONS: usize = 16;
 const MAX_UNAUTHENTICATED: usize = 8;
 const OUTDATED: &str = "this MCP client is older than the Kelvin app: it sent no attach token. Use the kelvin binary that ships with this app";
 const HANDSHAKE_TIME: Duration = Duration::from_secs(5);
+const ANSWER_WAIT: Duration = Duration::from_millis(4);
+const CANCEL_POLL: Duration = Duration::from_millis(1);
 const BUSY: &str = "a call is already waiting; cancel it first";
 const HELLO_FIELDS: [&str; 4] = ["hello", "token", "run", "level"];
 const CALL_FIELDS: [&str; 2] = ["tool", "args"];
@@ -343,11 +345,11 @@ fn serve(session: u64, stream: TcpStream, expected: &str, (waiting, open): (&Wai
         waker();
         let mut closed = false;
         let response = loop {
-            match answer.recv_timeout(Duration::from_millis(100)) {
+            match answer.recv_timeout(ANSWER_WAIT) {
                 Ok(Ok(value)) => break json!({ "ok": value }),
                 Ok(Err(message)) => break json!({ "error": message }),
                 Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break json!({ "error": "the app closed" }),
-                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => match poll_line(&mut reader, &mut partial, Some(Duration::from_millis(20))) {
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => match poll_line(&mut reader, &mut partial, Some(CANCEL_POLL)) {
                     Poll::Waiting => continue,
                     Poll::Closed => {
                         closed = true;

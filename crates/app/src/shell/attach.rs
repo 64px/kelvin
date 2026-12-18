@@ -453,10 +453,11 @@ impl State {
             let _ = reply.send(Err(refusal));
             return;
         }
-        if self.doc.agent.mode == AgentMode::ApplyThenReview {
+        if self.doc.agent.mode.applies_at_once() {
+            let trusted = self.doc.agent.mode.saves_unasked();
             let hold = match tool {
-                "render" => args["save"].is_string(),
-                "plugin" if args["action"] == "scaffold" => self.level_of(session) >= Level::Project,
+                "render" => args["save"].is_string() && !trusted,
+                "plugin" if args["action"] == "scaffold" => self.level_of(session) >= Level::Project && !trusted,
                 "plugin" if matches!(args["action"].as_str(), Some("run" | "test")) && self.level_of(session) == Level::All => {
                     self.python_plugin(&args)
                 }
@@ -558,7 +559,7 @@ impl State {
                     }
                 }
             }
-            "save" if self.doc.agent.mode == AgentMode::ApplyThenReview => return self.propose_file_call(session, "save", args, reply),
+            "save" if self.doc.agent.mode.applies_at_once() && !self.doc.agent.mode.saves_unasked() => return self.propose_file_call(session, "save", args, reply),
             "save" => return self.agent_save_now(session, args, reply),
             "summary" if args["of"].is_null() => self.digest_seen(args).map(reply_value),
             _ => return self.agent_start(session, tool, args, reply),
@@ -780,7 +781,7 @@ impl State {
                     let _ = reply.send(Err(outside::said(&failure, named)));
                     return;
                 }
-                if diff.is_empty() && !(self.doc.agent.mode == AgentMode::ApplyThenReview && kelvin_plugins::runs_alone(&calls)) {
+                if diff.is_empty() && !(self.doc.agent.mode.applies_at_once() && kelvin_plugins::runs_alone(&calls)) {
                     return self.nothing_to_review(session, calls, named, reply, diff);
                 }
                 (diff, seen)

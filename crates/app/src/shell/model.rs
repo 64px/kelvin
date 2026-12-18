@@ -251,6 +251,17 @@ pub enum AgentMode {
     #[default]
     Review,
     ApplyThenReview,
+    TrustedLive,
+}
+
+impl AgentMode {
+    pub fn applies_at_once(self) -> bool {
+        self != AgentMode::Review
+    }
+
+    pub fn saves_unasked(self) -> bool {
+        self == AgentMode::TrustedLive
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Hash, Default)]
