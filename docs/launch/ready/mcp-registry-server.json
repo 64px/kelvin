@@ -1,0 +1,32 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.hridaya423/kelvin",
+  "title": "Kelvin",
+  "description": "MCP server for KiCad 10 files: open, edit, check and render schematics and PCBs, on disk or live.",
+  "version": "0.2.1",
+  "websiteUrl": "https://github.com/hridaya423/kelvin#agents",
+  "repository": {
+    "url": "https://github.com/hridaya423/kelvin",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "mcpb",
+      "identifier": "https://github.com/hridaya423/kelvin/releases/download/v0.2.0/Kelvin-macos-arm64.mcpb",
+      "fileSha256": "b70c9efc3add3e98e6868180fd2feb76b335eee415708d09a4235fc96c7a7b8e",
+      "transport": { "type": "stdio" }
+    },
+    {
+      "registryType": "mcpb",
+      "identifier": "https://github.com/hridaya423/kelvin/releases/download/v0.2.0/Kelvin-linux-x86_64.mcpb",
+      "fileSha256": "1583c345c8c3b4f42a0738ee4cfc02aebc5f253a4ca410b46ff94932d5d65501",
+      "transport": { "type": "stdio" }
+    },
+    {
+      "registryType": "mcpb",
+      "identifier": "https://github.com/hridaya423/kelvin/releases/download/v0.2.0/Kelvin-windows-x64.mcpb",
+      "fileSha256": "d4889baad86f90f035882de8e08c2168a10a4e54a20b03e624de75ac393aa47b",
+      "transport": { "type": "stdio" }
+    }
+  ]
+}
