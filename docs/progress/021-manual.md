@@ -13,7 +13,7 @@ Lane `manual` of Kelvin 0.2.1. Branch `021-manual`, PC seat `seat-app1` (shared 
 ## Decisions
 
 - Domain: `site/.env` and `docs-chrome.ts` say `trykelvin.app`. The orchestrator's memory notes say `trykelvin.dev`. The manual, the llms files and the in-app links use `trykelvin.app`, the value in the site configuration. Check that before release.
-- The Help menu label stays "Getting Started with KiCad" (the action's label in KiCad's table, and the palette parity test requires the menu and palette labels to match). `window.md` says so.
+- The Help menu entry and its palette command read "Kelvin Manual" (a label override in the keymap row and the menu item, so the palette parity test still matches).
 - No screenshots in the pages except the ones listed under Evidence. A page without a picture is better than one with a mocked picture.
 - `F8` is bound twice in the keymap (Update PCB from Schematic in the board and schematic scopes, Next Marker in Everywhere); `Ctrl+G` is Search in the board and schematic scopes and something else in others. The manual does not teach `F8` for markers. Listed here so the keymap owner can decide.
 

@@ -1234,5 +1234,5 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 - Kelvin does: `address` (`crates/app/src/shell/web_help.rs`) opens `https://trykelvin.app/manual/` for Getting Started, and for Help the page of the open view: `board/` for the board, footprint and 3D views, `schematic/` for the schematic and symbol views, `fabrication/` for the Gerber viewer. Get Involved and Donate still open KiCad's pages, and the About dialog keeps its credit to KiCad.
 - Why: the KiCad pages teach KiCad's key bindings and menus, which differ from Kelvin's, and say nothing of the agent bar, the Checks panel or the `kelvin` commands.
 - Test: `help_and_getting_started_open_the_manual_page_of_the_open_editor_and_the_help_menu_runs_them` (`crates/app/src/shell/view_action_tests.rs`).
-- Outputs: no file, number or order. The menu label of Getting Started is unchanged.
+- Outputs: no file, number or order. The Help menu entry and its palette command read "Kelvin Manual" instead of "Getting Started with KiCad".
 - Decided: approved by the owner on 2026-12-18 for Kelvin 0.2.1.
