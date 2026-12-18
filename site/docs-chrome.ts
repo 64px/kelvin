@@ -7,11 +7,16 @@ const REPO = 'https://github.com/hridaya423/kelvin';
 const TODAY = new Date().toISOString().slice(0, 10);
 const SPONSOR = 'https://github.com/sponsors/hridaya423';
 
-export const DOCS = [
-  { href: '/mcp/', label: 'MCP server', sub: 'Claude Code, Codex, Cursor' },
-  { href: '/kicad/', label: 'Kelvin vs KiCad', sub: 'Files, parity, limits' },
-  { href: '/speed/', label: 'Speed benchmarks', sub: '138 timed jobs' },
-  { href: '/ci/', label: 'GitHub Actions', sub: 'DRC and fab on each push' },
+type Doc = { href: string; label: string; sub: string; group: 'Manual' | 'Guides' };
+
+const MANUAL: Doc[] = (JSON.parse(readFileSync('src/content/manual.json', 'utf8')) as Omit<Doc, 'group'>[]).map((d) => ({ ...d, group: 'Manual' }));
+
+export const DOCS: Doc[] = [
+  ...MANUAL,
+  { href: '/mcp/', label: 'MCP server', sub: 'Claude Code, Codex, Cursor', group: 'Guides' },
+  { href: '/kicad/', label: 'Kelvin vs KiCad', sub: 'Files, parity, limits', group: 'Guides' },
+  { href: '/speed/', label: 'Speed benchmarks', sub: '138 timed jobs', group: 'Guides' },
+  { href: '/ci/', label: 'GitHub Actions', sub: 'DRC and fab on each push', group: 'Guides' },
 ];
 
 const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -57,11 +62,14 @@ function header(nav: { links: string[]; targets: string[]; cta: string; github: 
 }
 
 function sidebar(path: string): string {
-  const items = DOCS.map(
-    (d) =>
-      `<li><a href="${d.href}"${d.href === path ? ' aria-current="page"' : ''}><span class="doc-side-t">${esc(d.label)}</span><span class="doc-side-s">${esc(d.sub)}</span></a></li>`,
-  ).join('');
-  return `<nav class="doc-side" aria-label="Docs"><p class="doc-side-h">Docs</p><ol>${items}</ol></nav>`;
+  const list = (group: Doc['group']) =>
+    DOCS.filter((d) => d.group === group)
+      .map(
+        (d) =>
+          `<li><a href="${d.href}"${d.href === path ? ' aria-current="page"' : ''}><span class="doc-side-t">${esc(d.label)}</span><span class="doc-side-s">${esc(d.sub)}</span></a></li>`,
+      )
+      .join('');
+  return `<nav class="doc-side" aria-label="Docs"><p class="doc-side-h">Manual</p><ol>${list('Manual')}</ol><p class="doc-side-h doc-side-h--next">Guides</p><ol>${list('Guides')}</ol></nav>`;
 }
 
 function toc(main: string): string {
@@ -72,10 +80,12 @@ function toc(main: string): string {
 }
 
 function pager(path: string): string {
-  const at = DOCS.findIndex((d) => d.href === path);
-  const prev = DOCS[at - 1];
-  const next = DOCS[at + 1];
-  const cell = (d: (typeof DOCS)[number] | undefined, dir: 'prev' | 'next') =>
+  const here = DOCS.find((d) => d.href === path)!;
+  const same = DOCS.filter((d) => d.group === here.group);
+  const at = same.indexOf(here);
+  const prev = same[at - 1];
+  const next = same[at + 1];
+  const cell = (d: Doc | undefined, dir: 'prev' | 'next') =>
     d
       ? `<a class="doc-pager-${dir}" href="${d.href}"><span>${dir === 'prev' ? 'Previous' : 'Next'}</span><strong>${esc(d.label)}</strong></a>`
       : '<span></span>';
@@ -91,7 +101,7 @@ function anchors(main: string): string {
 }
 
 function footer(note: string, legal: string): string {
-  const links = [...DOCS.map((d) => `<a href="${d.href}">${esc(d.label)}</a>`), '<a href="/llms.txt">llms.txt</a>', `<a href="${REPO}">GitHub</a>`].join('');
+  const links = [...DOCS.filter((d) => d.group === 'Guides' || d.href === '/manual/').map((d) => `<a href="${d.href}">${esc(d.group === 'Manual' ? 'Manual' : d.label)}</a>`), '<a href="/llms.txt">llms.txt</a>', `<a href="${REPO}">GitHub</a>`].join('');
   return `<footer class="legal doc-foot"><nav class="legal-guides" aria-label="Guides">${links}</nav><p>${esc(note)}</p><p>${esc(legal)}</p></footer>`;
 }
 
@@ -100,7 +110,8 @@ function head(path: string, html: string): HtmlTagDescriptor[] {
   const description = strip(html.match(/<meta name="description" content="([^"]*)"/)?.[1] ?? '');
   const h1 = strip(html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)?.[1] ?? title);
   const url = `${SITE}${path}`;
-  const label = DOCS.find((d) => d.href === path)!.label;
+  const doc = DOCS.find((d) => d.href === path)!;
+  const trail = doc.group === 'Manual' && doc.href !== '/manual/' ? [{ name: 'Manual', item: `${SITE}/manual/` }] : [];
   const meta = (key: 'name' | 'property', id: string, content: string): HtmlTagDescriptor => ({
     tag: 'meta',
     attrs: { [key]: id, content },
@@ -123,9 +134,10 @@ function head(path: string, html: string): HtmlTagDescriptor[] {
       {
         '@type': 'BreadcrumbList',
         itemListElement: [
-          { '@type': 'ListItem', position: 1, name: 'Kelvin', item: `${SITE}/` },
-          { '@type': 'ListItem', position: 2, name: label, item: url },
-        ],
+          { name: 'Kelvin', item: `${SITE}/` },
+          ...trail,
+          { name: doc.href === '/manual/' ? 'Manual' : doc.label, item: url },
+        ].map((entry, i) => ({ '@type': 'ListItem', position: i + 1, ...entry })),
       },
     ],
   };

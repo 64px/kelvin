@@ -1,0 +1,52 @@
+[
+  {
+    "href": "/manual/",
+    "label": "Overview",
+    "sub": "Index and quick answers"
+  },
+  {
+    "href": "/manual/window/",
+    "label": "The window",
+    "sub": "Views, split view, search"
+  },
+  {
+    "href": "/manual/schematic/",
+    "label": "Schematic editing",
+    "sub": "Place, wire, annotate"
+  },
+  {
+    "href": "/manual/board/",
+    "label": "Board and routing",
+    "sub": "Place, route, fill, tune"
+  },
+  {
+    "href": "/manual/checks/",
+    "label": "Checks",
+    "sub": "DRC, ERC and parity"
+  },
+  {
+    "href": "/manual/fabrication/",
+    "label": "Fabrication output",
+    "sub": "Gerbers, fab bundle, 3D"
+  },
+  {
+    "href": "/manual/ai/",
+    "label": "Working with AI",
+    "sub": "Agent bar, MCP, command line"
+  },
+  {
+    "href": "/manual/from-kicad-and-altium/",
+    "label": "From KiCad and Altium",
+    "sub": "Terms and shortcuts"
+  },
+  {
+    "href": "/manual/keyboard-shortcuts/",
+    "label": "Keyboard shortcuts",
+    "sub": "Every default key"
+  },
+  {
+    "href": "/manual/command-line/",
+    "label": "Command line",
+    "sub": "kelvin commands and flags"
+  }
+]
