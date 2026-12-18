@@ -1096,6 +1096,44 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 - Kelvin keeps its existing exclusive `.history/.repo.lock` marker open on Windows. Windows removes it when the last handle closes, including at process exit. A second writer cannot open or delete the active marker. A pre-existing marker still follows the existing stale-lock policy. Other platforms are unchanged.
 - This covers recovery of an interrupted agent job, which runs outside KiCad. Project files, snapshots and generated outputs are unchanged. The regression is `an_interrupted_checkpoint_releases_the_history_lock_on_process_exit`. The MCP workflow also kills a live route, refuses a generic save and loads the draft into memory without writing the board.
 
+## Lane 021-attach-live (0.2.1): the attached agent loop
+
+### An attached edit that leaves only the board unsaved runs no ERC
+
+- Lane: 021-attach-live
+- Reason class: none of the three; the owner's order of 2026-12-18 for 0.2.1, to make the live attach loop faster than KiCad's.
+- KiCad source: none. The `do` tool and its `verify` block are Kelvin features with no KiCad counterpart.
+- KiCad does: nothing, because the feature does not exist in KiCad.
+- Kelvin does: a `do` call whose `verify` is the default or `"both"` runs DRC and also ERC. When the unsaved files are only `.kicad_pcb` or `.kicad_dru` files, and the call does not save, the ERC is not run, and the reply has no `erc` block (`only_the_board_is_unsaved` in `crates/ax/src/do_tool.rs`; the attach side asks the app for no ERC checks in `Observations::erc_follows`, `crates/cli/src/session/remote.rs`). A `save`, `verify: "erc"`, and any edit that leaves a schematic or project file unsaved run ERC as before.
+- Why: an ERC reads the schematic and the project, which such an edit did not change, so its result is the one of the last check; running it twice (saved and live) cost about 0.6 s of each call on `pic_programmer`.
+- Test: `an_edit_that_leaves_only_the_board_unsaved_runs_no_erc_and_one_that_touches_the_schematic_does` (`crates/ax/src/do_tool/feedback.rs`), `contract_an_edit_that_leaves_only_the_board_unsaved_asks_for_no_erc` (`crates/cli/src/session/remote.rs`).
+- Outputs: no file Kelvin writes differs. The DRC block and its delta equal those of a full check (the numbers are in `docs/progress/021-attach-live.md`). Only the `erc` block of the reply is absent for these edits.
+- Decided: owner's order of 2026-12-18, "we'll do AS MANY IMPROVEMENTS AS POSSIBLE".
+
+### A third agent mode, Trusted, applies and saves without asking
+
+- Lane: 021-attach-live
+- Reason class: none of the three; the owner's order of 2026-12-18 for 0.2.1 ("no approval stall per edit once the user chose to trust the session").
+- KiCad source: none. The agent bar and its modes are Kelvin features.
+- KiCad does: nothing, because the feature does not exist in KiCad.
+- Kelvin does: `AgentMode` has a third value, `TrustedLive` ("Trusted" in the mode menu, `trusted_live` in the saved conversation). It applies edits at once like Auto-apply and, in addition, runs the agent's `save`, `render` with `save`, plugin scaffold and a script's file writes inside the project without a proposal. The version control and project-file writes of an attached agent and the run of a Python plugin stay held, as in Auto-apply. The run card still offers undo of the whole run. Review stays the default and Auto-apply keeps its meaning.
+- Why: Auto-apply still stopped at the first `save`, so a person who had decided to trust the session clicked once per save.
+- Test: `a_trusted_run_saves_without_a_proposal_and_the_person_can_still_undo_it`, `a_trusted_execute_that_writes_a_file_runs_without_a_proposal` (`crates/app/src/shell/attach/tests.rs`).
+- Outputs: no file format differs. The files that a trusted save writes are those of the same save in the other modes.
+- Decided: owner's order of 2026-12-18.
+
+### `render` takes `look: "text"`
+
+- Lane: 021-attach-live
+- Reason class: none of the three; the owner's order of 2026-12-18 for 0.2.1 (text-first inspection).
+- KiCad source: none. The `render` tool is a Kelvin feature.
+- KiCad does: nothing, because the feature does not exist in KiCad.
+- Kelvin does: `render {look: "text"}` answers with text only: the window, the outline, the nearest parts with their boxes and the nets on each side of their pads, and the free rectangles that no part covers (`Ax::spatial`, `crates/engine/src/ax/spatial.rs`). No picture is drawn.
+- Why: a model that reads a picture pays about 300 tokens and 8 to 16 s of rendering for what a few lines of numbers say exactly.
+- Test: `the_text_view_names_the_part_first_and_offers_only_space_that_no_part_covers` (`crates/engine/src/ax/tests/spatial.rs`).
+- Outputs: no file differs; the pictures that other `render` calls draw are unchanged.
+- Decided: owner's order of 2026-12-18.
+
 ## IPC clients
 
 ### An open commit belongs to one connection
