@@ -1,6 +1,6 @@
 # 0.2.1 orchestrator
 
-Plan: `docs/plans/2026-12-18-0.2.1.md`. Common lane brief: `~/kelvin-build/briefs/021-common.md`. Started 2026-12-18 18:55 GMT, 11 lanes on claude-sonnet-5-5, worktrees under `~/.t3/worktrees/kelvin/`, linked as `~/Honey/kelvin-wt/021-<lane>`, builds on the PC through `PC_SEAT=<seat> ~/kelvin-build/pc-sh` (MacBook at 7 GB free, under the 12 GB floor).
+Plan: `docs/plans/2026-12-18-0.2.1.md`. Common lane brief: `~/kelvin-build/briefs/021-common.md`. Started 2026-12-18 18:55 GMT, 12 lanes (updater added 19:05 on the owner's order: "make sure that there is auto updates, not just checks") on claude-sonnet-5-5, worktrees under `~/.t3/worktrees/kelvin/`, linked as `~/Honey/kelvin-wt/021-<lane>`, builds on the PC through `PC_SEAT=<seat> ~/kelvin-build/pc-sh` (MacBook at 7 GB free, under the 12 GB floor).
 
 | Lane | PC seat | T3 task id suffix |
 | --- | --- | --- |
@@ -15,6 +15,7 @@ Plan: `docs/plans/2026-12-18-0.2.1.md`. Common lane brief: `~/kelvin-build/brief
 | autosave | seat-eng | 8b10e628 |
 | manual | seat-app1 | 5a3d8535 |
 | tour | seat-app2 | ca73487d (effort xhigh) |
+| updater | seat-app1 + Mac lane-cargo for the macOS path | c9001974 (effort xhigh) |
 
 Task ids are `node:delegated-task:command%3Amcp%3A8a048e25-a809-423c-9295-05324d0a6ef8%3Adelegate-task%3A<uuid>`.
 
