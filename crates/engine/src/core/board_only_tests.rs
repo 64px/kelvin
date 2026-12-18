@@ -21,7 +21,7 @@ const ISSUE_9_PROJECT: &str = r#"{"meta":{"filename":"boardonly.kicad_pro","vers
 
 const CORPUS_BOARDS: &[&str] = &["kicad/demos/pic_programmer/pic_programmer.kicad_pcb", "kicad/demos/microwave/microwave.kicad_pcb"];
 
-fn filler(def: &ArgDef, id: &str, scratch: &Path) -> Value {
+fn filler(def: &ArgDef, place: i64, id: &str, scratch: &Path) -> Value {
     if def.file.is_some() {
         return json!(scratch.join("out.txt").to_string_lossy());
     }
@@ -33,7 +33,7 @@ fn filler(def: &ArgDef, id: &str, scratch: &Path) -> Value {
         ArgKind::Json => json!({}),
         ArgKind::Box => json!([0, 0, 1_000_000, 1_000_000]),
         ArgKind::Bool => json!(true),
-        ArgKind::Point => json!([0, 0]),
+        ArgKind::Point => json!([place * 1_000_000, 0]),
         ArgKind::Points => json!([[0, 0], [1_000_000, 1_000_000]]),
         ArgKind::Anchor => json!([0, 0]),
         ArgKind::Anchors => json!([[0, 0]]),
@@ -45,7 +45,7 @@ fn filler(def: &ArgDef, id: &str, scratch: &Path) -> Value {
 
 fn argument_sets(defs: &[ArgDef], id: &str, scratch: &Path) -> Vec<Value> {
     let build = |keep: &dyn Fn(&ArgDef) -> bool| {
-        let object: serde_json::Map<String, Value> = defs.iter().filter(|def| keep(def)).map(|def| (def.name.to_string(), filler(def, id, scratch))).collect();
+        let object: serde_json::Map<String, Value> = defs.iter().enumerate().filter(|(_, def)| keep(def)).map(|(place, def)| (def.name.to_string(), filler(def, place as i64, id, scratch))).collect();
         Value::Object(object)
     };
     vec![json!({}), build(&|def| def.required), build(&|_| true)]
