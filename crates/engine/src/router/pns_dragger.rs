@@ -280,6 +280,14 @@ impl Dragger {
         p + self.initial_vias[index].pos - self.initial_vias[0].pos
     }
 
+    fn start_at_via(mut line: Line, handle: &ViaHandle, vias: usize) -> Line {
+        if vias > 1 && line.cpoint(0) != handle.pos && line.clast_point() == handle.pos {
+            line.reverse();
+        }
+
+        line
+    }
+
     fn find_via_at_line_end(handles: &[ViaHandle], index: usize, line: &Line) -> Option<usize> {
         handles.iter().enumerate().find_map(|(i, handle)| {
             (i != index
@@ -477,6 +485,7 @@ impl Dragger {
                 match entry {
                     SetEntry::Owned(item) => {
                         let Item::Line(l) = *item else { continue };
+                        let l = Dragger::start_at_via(l, &handles[i], handles.len());
                         let other = Dragger::find_via_at_line_end(handles, i, &l);
 
                         if other.is_some_and(|other| other < i) {
@@ -541,6 +550,7 @@ impl Dragger {
                 match entry {
                     SetEntry::Owned(item) => {
                         let Item::Line(l) = *item else { continue };
+                        let l = Dragger::start_at_via(l, handle, handles.len());
                         let other_via = Dragger::find_via_at_line_end(handles, i, &l);
 
                         if other_via.is_none_or(|other| other > i) {
@@ -603,6 +613,7 @@ impl Dragger {
 
             dragged_line.clear_links();
 
+            eprintln!("DBG collides {:?} pts {:?}", ctx.world.check_colliding(last, ItemRef::from(&dragged_line), ANY_T).is_some(), dragged_line.line.cpoints());
             if ctx.world.check_colliding(last, ItemRef::from(&dragged_line), ANY_T).is_some() {
                 let Some(mut walk_line) = Dragger::try_walkaround(ctx, last, &dragged_line) else {
                     return false;
