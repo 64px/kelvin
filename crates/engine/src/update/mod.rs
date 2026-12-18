@@ -19,7 +19,7 @@ use journal::{Lock, Phase, Start, Txn, Work};
 
 pub use target::{BUNDLE_ID, MARKER as PACKAGE_MARKER};
 pub use trust::sign_sums;
-pub use version::valid_version;
+pub(crate) use version::valid_version;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Ready {
