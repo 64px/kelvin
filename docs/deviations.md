@@ -1135,3 +1135,15 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 - Tests: `restore_brings_back_what_a_client_s_revert_discarded_and_the_reply_is_unchanged` and `restore_brings_back_the_text_variables_that_a_client_replaced` (`crates/app/src/shell/api_host.rs`).
 - Outputs: no file format, number or order differs.
 - Decided: approved on 2026-12-16 for Kelvin 0.2.0.
+
+### Translucent tracks get a 1 px outline
+
+- Lane: 021-hairline (Kelvin 0.2.1)
+- Reason class: owner's decision for 0.2.1 (a drawing aid that KiCad 10.0.8 does not have; no saved or exported file differs)
+- KiCad source: none. The idea is Robbe Derks's pull request 7 to `robbederks/kicad-source` (`pcbnew/pcb_painter.cpp`, `PCB_TRACK::ViewGetLOD`, `GAL_LAYER_ORDER`).
+- KiCad does: with a track opacity below 100 %, overlapping and joined tracks of one layer blend into one flat shape.
+- Kelvin does: while the track opacity is below 100 %, each straight and arc track also draws a one pixel hairline along both edges and around both ends, in the copper layer's colour at the square root of the track opacity. The hairlines live on a virtual view layer above each copper layer (`track_border_layer_for` in `crates/render/src/pcb/layers.rs`, ids after `LAYER_3D_END`, so no KiCad id moves), follow that copper layer's visibility, and are drawn by `Painter::paint_track` only when `PaintState::translucent_tracks` holds, the tracks are filled (not sketch mode), and the view is neither printing nor plotting. A track under 1 mm wide at the KiCad view scale of 91 dpi (about 3 px) draws none (`track_lod`). Vias, pads, zones and the router's preview have no outline. `BoardScene::set_opacity` repaints the tracks only when the opacity crosses 100 %.
+- Why: overlapping tracks on different layers stay readable at the opacity people use to see through a dense board.
+- Tests: `a_translucent_segment_gets_two_hairline_edges_and_two_hairline_caps_that_hide_under_1_mm_wide_on_screen`, `a_translucent_arc_track_gets_hairline_edges`, `no_border_when_opaque_in_sketch_mode_when_printing_or_when_plotting`, `the_border_is_more_opaque_than_the_track_by_the_square_root_of_the_opacity` and `crossing_full_opacity_adds_and_removes_the_borders_and_equals_a_fresh_build` (`crates/render/src/pcb/track_border_tests.rs`).
+- Outputs: no `.kicad_pcb`, `.kicad_pro` or plot file differs. The plotters, `kelvin pcb export` and the project plate run at full track opacity or with `printing` set, so they draw no outline.
+- Decided: approved by the owner on 2026-12-18 for Kelvin 0.2.1.

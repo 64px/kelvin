@@ -659,7 +659,7 @@ impl Pcb {
             b.set_visibility(board, inputs, visibility);
             b.set_active_layer(board, inputs, b.view().active_layer, mode);
             if b.view().opacity != opacity {
-                b.set_opacity(opacity);
+                b.set_opacity(board, inputs, opacity);
             }
             if b.view().hi_contrast_factor != hi_contrast_factor {
                 b.set_hi_contrast_factor(hi_contrast_factor);
