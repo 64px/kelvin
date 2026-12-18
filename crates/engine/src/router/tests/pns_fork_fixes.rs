@@ -1,10 +1,8 @@
 use crate::geom::eda_angle::EdaAngle;
-use crate::geom::seg::Seg;
 use crate::geom::shape_arc::ShapeArc;
 use crate::geom::trigo::rotate_point_d_around;
 use crate::geom::V2;
 use crate::router::pns_algo_base::AlgoCtx;
-use crate::router::pns_arc::Arc;
 use crate::router::pns_dragger::Dragger;
 use crate::router::pns_item::{Item, NetHandle, VIA_T};
 use crate::router::pns_itemset::ItemSet;
