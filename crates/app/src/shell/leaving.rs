@@ -393,6 +393,9 @@ mod tests {
         assert_eq!((quits.get(), crate::update_notice::installed()), (0, Vec::new()), "nothing is installed while the question is open");
         confirm::answer(&mut s, confirm::Reply::Cancel);
         assert_eq!((quits.get(), crate::update_notice::installed()), (0, Vec::new()), "Cancel stops the restart");
+        asked(&mut s, &mut Tx::default());
+        confirm::answer(&mut s, confirm::Reply::No);
+        assert_eq!(quits.get(), 1);
         left(&mut s, &mut Tx::default());
         assert_eq!(crate::update_notice::installed(), [("99.0.0".to_owned(), None)], "a later plain quit installs the update and does not start Kelvin again");
         let _ = std::fs::remove_dir_all(directory);
