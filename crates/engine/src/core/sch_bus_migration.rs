@@ -104,7 +104,9 @@ fn proposals(labels: &[(Kiid, String)]) -> Vec<String> {
 }
 
 fn listing(design: &super::design::Design) -> Vec<Value> {
-    let schematic = design.schematic();
+    let Some(schematic) = design.schematic.as_ref() else {
+        return Vec::new();
+    };
     let resolver = Resolver::new(schematic, Vec::new(), design.text_vars.clone());
     let graph = recalculate(design, &resolver);
     entries(&graph, &resolver)

@@ -76,3 +76,14 @@ fn saving_an_edited_kicad_10_board_without_a_project_creates_default_project_fil
     assert!(engine.save().unwrap().contains(&dir.join("modern.kicad_pro")), "the variable goes into the project file");
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_project_without_a_schematic_lists_no_bus_migrations_instead_of_panicking_when_the_editor_checks_after_load() {
+    let dir = work_dir("no-schematic");
+    fs::copy(fixture("modern.kicad_pcb"), dir.join("modern.kicad_pcb")).unwrap();
+    let engine = Engine::open(&dir.join("modern.kicad_pcb")).unwrap();
+    assert!(engine.design().schematic.is_none(), "the fixture is a board on its own");
+    let listed = engine.query("schematic.bus_migrations", &serde_json::json!({})).unwrap();
+    assert_eq!(listed, serde_json::json!({ "migrations": [] }), "the app asks this after every load, board-only projects included");
+    let _ = fs::remove_dir_all(&dir);
+}
