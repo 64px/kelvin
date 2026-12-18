@@ -1135,3 +1135,16 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 - Tests: `restore_brings_back_what_a_client_s_revert_discarded_and_the_reply_is_unchanged` and `restore_brings_back_the_text_variables_that_a_client_replaced` (`crates/app/src/shell/api_host.rs`).
 - Outputs: no file format, number or order differs.
 - Decided: approved on 2026-12-16 for Kelvin 0.2.0.
+
+### Rotate by Angle on the canvas
+
+- Lane: 0.2.1 `rotate`
+- Reason class: cannot exist outside KiCad
+- KiCad source: `pcbnew/tools/edit_tool.cpp`, `EDIT_TOOL::Rotate`, and `common/tool/actions.cpp` (`rotateCcw` `R`, `rotateCw` `Shift+R`).
+- KiCad does: `R` and `Shift+R` turn the selection by `editing_rotation_angle` (90 degrees). Any other angle needs the properties dialog of each item.
+- Kelvin does: the same for `R` and `Shift+R`. A new command `kelvin.Edit.rotateByAngle` (palette "Rotate by Angle", `Ctrl+R` or `Cmd+R`) opens a one-field angle input under the selection in the board and footprint editors. Typing previews the rotation in an engine draft; `Enter` aborts the draft and runs `board_item.rotate` or `footprint_item.rotate` with the typed angle once, as one undo step; `Esc` aborts the draft. `crates/app/src/shell/tools/rotate_card.rs`.
+- Why: the owner approved arbitrary-angle rotation on 2026-12-18 (issue 5: "how do I rotate a component by 45 degrees?"). `Shift+R` is KiCad's rotate clockwise in the board, footprint and schematic keymaps and the router's mode cycle, so the new command takes the nearest free chord, `Mod+R`.
+- Schematic and symbol editors: not offered. KiCad rotates schematic items in 90 degree steps only, and the command says so.
+- Tests: `enter_turns_the_footprint_by_exactly_the_typed_angle_in_one_undo_step`, `escape_leaves_the_footprint_and_the_history_exactly_as_they_were`, `any_other_engine_command_ends_the_preview_instead_of_failing_busy`, `the_schematic_does_not_offer_an_arbitrary_angle` (`crates/app/src/shell/tools/rotate_card_tests.rs`).
+- Outputs: the saved `.kicad_pcb` differs from KiCad's only by the orientation and position that the typed angle gives. No new token.
+- Decided: approved on 2026-12-18 for Kelvin 0.2.1.
