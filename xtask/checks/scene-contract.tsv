@@ -75,6 +75,10 @@ nets	extra	small
 plugin-panel-scored	extra	small	
 workspace-split-model	extra	wide	
 route-sizes	extra	x2	
+rotate-angle	extra	dark	
+rotate-angle	extra	small	
+rotate-angle	shows	Rotate U1	
+rotate-angle-invalid	shows	Rotate U1	
 generators	extra	dark	
 layer-pair	extra	dark	
 long-command-form	extra	dark	
