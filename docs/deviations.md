@@ -1135,3 +1135,17 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 - Tests: `restore_brings_back_what_a_client_s_revert_discarded_and_the_reply_is_unchanged` and `restore_brings_back_the_text_variables_that_a_client_replaced` (`crates/app/src/shell/api_host.rs`).
 - Outputs: no file format, number or order differs.
 - Decided: approved on 2026-12-16 for Kelvin 0.2.0.
+
+## Lane 021-manual (0.2.1)
+
+### Help and Getting Started open the Kelvin manual
+
+- Lane: 021-manual
+- Reason class: cannot exist outside KiCad (KiCad's pages describe KiCad's menus and keys; Kelvin's keys, tools and agent features are not in them)
+- KiCad source: `common/tool/common_control.cpp`, `COMMON_CONTROL::ShowHelp` and `COMMON_CONTROL::GetInvolved`; `URL_DOCUMENTATION`.
+- KiCad does: Help opens `https://go.kicad.org/docs/<version>/<language>/<editor>/` and Getting Started opens the `getting_started_in_kicad` guide of the same site.
+- Kelvin does: `address` (`crates/app/src/shell/web_help.rs`) opens `https://trykelvin.app/manual/` for Getting Started, and for Help the page of the open view: `board/` for the board, footprint and 3D views, `schematic/` for the schematic and symbol views, `fabrication/` for the Gerber viewer. Get Involved and Donate still open KiCad's pages, and the About dialog keeps its credit to KiCad.
+- Why: the KiCad pages teach KiCad's key bindings and menus, which differ from Kelvin's, and say nothing of the agent bar, the Checks panel or the `kelvin` commands.
+- Test: `help_and_getting_started_open_the_manual_page_of_the_open_editor_and_the_help_menu_runs_them` (`crates/app/src/shell/view_action_tests.rs`).
+- Outputs: no file, number or order. The menu label of Getting Started is unchanged.
+- Decided: approved by the owner on 2026-12-18 for Kelvin 0.2.1.

@@ -56,7 +56,7 @@ fn tables() -> String {
         if rows.is_empty() {
             continue;
         }
-        let _ = write!(out, "### {title}\n\n| Action | Windows and Linux | macOS |\n| --- | --- | --- |\n{}\n", rows.concat());
+        let _ = write!(out, "## {title}\n\n| Action | Windows and Linux | macOS |\n| --- | --- | --- |\n{}\n", rows.concat());
     }
     let mut seen = std::collections::HashSet::new();
     let differing: Vec<String> = keymap
@@ -71,7 +71,7 @@ fn tables() -> String {
             Some(format!("| {} | {} | {} |\n", name.replace('|', "\\|"), code_span(&kicad.label_on(windows)), own))
         })
         .collect();
-    let _ = write!(out, "### Where Kelvin keys differ from KiCad 10 keys\n\n| Action | KiCad 10 | Kelvin |\n| --- | --- | --- |\n{}", differing.concat());
+    let _ = write!(out, "## Where Kelvin keys differ from KiCad 10 keys\n\n| Action | KiCad 10 | Kelvin |\n| --- | --- | --- |\n{}", differing.concat());
     out
 }
 

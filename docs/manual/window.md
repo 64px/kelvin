@@ -81,7 +81,7 @@ With no prefix the box searches commands, parts, nets and check findings togethe
 
 KiCad's menus are all there. On macOS they are in the system menu bar. On Windows and Linux they open from the **Menu** button in the title bar. Each editor has its own set: **File**, **Edit**, **View**, **Place**, **Route** (board only), **Inspect**, **Tools** and **Preferences**, and **Help** in all of them.
 
-**Help > Getting Started** and **Help > Help** open this manual. **Help > Coming from KiCad** explains the differences for KiCad users, **Help > List Hotkeys** shows the shortcuts, and **Help > Report Bug** opens a new issue on GitHub with the version text filled in.
+**Help > Getting Started with KiCad** opens the manual's first page, and **Help > Help** opens the page for the editor you are in: Board, Schematic, or Fabrication for the Gerber viewer. Both need an internet connection. **Help > Coming from KiCad** explains the differences for KiCad users, **Help > List Hotkeys** shows the shortcuts, and **Help > Report Bug** opens a new issue on GitHub with the version text filled in.
 
 ## View controls
 

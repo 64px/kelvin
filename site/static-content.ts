@@ -98,6 +98,7 @@ export function render(c: any, version: string): string {
     c.download &&
       section('download', tag('h2', c.download.h2), downloads, ...Object.values(c.download.notes ?? {}).map((n) => tag('p', n))),
     `<footer><nav aria-label="Guides">${[
+      a('/manual/', 'Manual'),
       a('/mcp/', 'MCP server'),
       a('/kicad/', 'Kelvin vs KiCad'),
       a('/speed/', 'Speed benchmarks'),
