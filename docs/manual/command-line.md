@@ -1,14 +1,14 @@
 # Command line
 
-`kelvin` is the command-line program that ships with the app. It takes KiCad's `kicad-cli` commands (`fp`, `jobset`, `pcb`, `sch`, `sym`, `version`) with the same arguments, and adds commands of its own. Run `kelvin --help` to list them and `kelvin COMMAND --help` for the flags of one. The commands in this page are the ones in that help.
+This page is the reference for `kelvin`, the command-line program bundled with Kelvin. Use it to run DRC, ERC, diffs, simulations, exports, autorouting, plugins, and AI agent sessions from a terminal or CI without opening the desktop app.
 
-The program is `/Applications/Kelvin.app/Contents/MacOS/kelvin` on macOS, `Kelvin\bin\kelvin.exe` in the Windows folder and `Kelvin/bin/kelvin` on Linux. The installer does not put it on your `PATH`.
+`kelvin` accepts KiCad's `kicad-cli` commands (`fp`, `jobset`, `pcb`, `sch`, `sym`, and `version`) with the same arguments, and adds Kelvin's own commands. Run `kelvin --help` to list all commands, and `kelvin COMMAND --help` for the flags of a single command.
 
-`kelvin version` prints the version. `--format commit` and `--format about` print more.
+The binary is at `/Applications/Kelvin.app/Contents/MacOS/kelvin` on macOS, `Kelvin\bin\kelvin.exe` inside the Windows folder, and `Kelvin/bin/kelvin` on Linux. The installer does not add it to your `PATH`. Run `kelvin version` to print the version, or pass `--format commit` or `--format about` for additional build details.
 
 ## Run checks and exports without the app
 
-Every command here reads files and writes files. None of them needs the app to be open.
+Every command in this section reads and writes files directly without needing the app open.
 
 | Task | Command |
 | --- | --- |
@@ -21,11 +21,9 @@ Every command here reads files and writes files. None of them needs the app to b
 | Run a jobset | `kelvin jobset run -f outputs.kicad_jobset project.kicad_pro` |
 | Import a board from another tool | `kelvin pcb import --format altium -o board.kicad_pcb input.PcbDoc` |
 
-The `--format` of `kelvin pcb import` is one of `auto`, `pads`, `altium`, `eagle`, `cadstar`, `fabmaster`, `pcad` and `solidworks`. `--report-format json|text` writes an import report.
-
-`kelvin pcb drc` and `kelvin sch erc` take `--severity-error`, `--severity-warning`, `--severity-exclusions` and `--severity-all`, and `--units in|mm|mils`. `--refill-zones` refills the zones before the check, and with `--save-board` saves the result. `-D KEY=VALUE` overrides a project variable.
-
-`kelvin pcb update` does not save the board when a row of its report is an error or when Kelvin's checks hold the change back. `--dry-run` only reports, and `--force` saves anyway. The other flags are `--relink-footprints`, `--no-replace-footprints`, `--delete-extra-footprints`, `--override-locks`, `--no-update-fields`, `--remove-extra-fields` and `--transfer-groups`.
+- **DRC and ERC options:** Both `kelvin pcb drc` and `kelvin sch erc` accept `--severity-error`, `--severity-warning`, `--severity-exclusions`, `--severity-all`, `--units in|mm|mils`, and `-D KEY=VALUE` (to override a project variable). Pass `--refill-zones` to refill zones before checking, and add `--save-board` to write the refilled board back.
+- **Updating a board:** `kelvin pcb update` refuses to save when a row of its report is an error or when Kelvin's checks hold the change back. Pass `--dry-run` to report without saving, or `--force` to save anyway. Other flags: `--relink-footprints`, `--no-replace-footprints`, `--delete-extra-footprints`, `--override-locks`, `--no-update-fields`, `--remove-extra-fields`, and `--transfer-groups`.
+- **Importing a board:** `kelvin pcb import --format` accepts `auto`, `pads`, `altium`, `eagle`, `cadstar`, `fabmaster`, `pcad`, and `solidworks`. Pass `--report-format json|text` to write an import report.
 
 ### Compare two versions
 
@@ -35,7 +33,7 @@ kelvin pcb diff main board.kicad_pcb --format markdown
 kelvin sch diff v1.0 v1.1 schematic.kicad_sch -o changes.png
 ```
 
-`FILE` alone compares `HEAD` with the saved file. `REV FILE` compares a commit, branch or tag with the saved file, and `REV1 REV2 FILE` compares two revisions. `-o OUT.png` also draws the document and a before and after crop of each changed area. `--format` is `text`, `markdown` (for a pull request comment) or `json`. `--exit-code` exits with 1 when the versions differ.
+Pass `FILE` alone to compare `HEAD` with the saved file, `REV FILE` to compare a commit, branch, or tag with the saved file, or `REV1 REV2 FILE` to compare two revisions. Pass `-o OUT.png` to draw the document along with before-and-after crops of each changed area. Set `--format` to `text`, `markdown` (for pull request comments), or `json`. Pass `--exit-code` to exit with `1` when the versions differ.
 
 ### Simulate
 
@@ -44,13 +42,13 @@ kelvin sch sim schematic.kicad_sch --signal 'V(/out)' --brief
 kelvin sim netlist filter.cir --signal 'V(out)' --analysis '.ac dec 100 10 1Meg' --brief
 ```
 
-`kelvin sch sim` runs the schematic's simulation with ngspice. `--command` replaces the analysis, `--tune R1=4.7k` changes a value for the run, `--multi-run R1=1k:10k:4` sweeps a value, `--fourier 'V(/out)' 1k` adds a Fourier analysis, and `--at` and `--cross` read values at a point or at a threshold. `--brief` prints min, max and final values, or the peak and half-power points of an AC sweep. `--json` prints one JSON object. `--signal` alone writes the plot as CSV. Without `--signal`, each analysis tab of the project's workbook runs.
+`kelvin sch sim` runs a schematic's simulation with ngspice. Pass `--command` to replace the analysis, `--tune R1=4.7k` to change a value for the run, `--multi-run R1=1k:10k:4` to sweep a value, `--fourier 'V(/out)' 1k` to add a Fourier analysis, and `--at` or `--cross` to read values at a point or threshold. Pass `--brief` to print min, max, and final values (or peak and half-power points for an AC sweep), or `--json` for one JSON object. Passing `--signal` alone writes the plot as CSV; omitting `--signal` runs each analysis tab in the project's workbook.
 
-`kelvin sim netlist` measures a standalone SPICE file made of `R`, `C`, `L`, `V` and `I` elements. Its help lists the lines it accepts. It writes no file.
+`kelvin sim netlist` measures a standalone SPICE file made of `R`, `C`, `L`, `V`, and `I` elements without writing any files. Its `--help` output lists the lines it accepts.
 
 ## Fabrication files
 
-All of these take the board as the last argument. [Fabrication output](fabrication.md) explains what each file is for.
+Every board command takes the board path as its last argument. See [Fabrication output](fabrication.md) for what each file is for.
 
 | Output | Command |
 | --- | --- |
@@ -72,7 +70,7 @@ All of these take the board as the last argument. [Fabrication output](fabricati
 | Schematic BOM, netlist, PDF, SVG | `kelvin sch export bom`, `netlist`, `pdf`, `svg`, `dxf`, `ps` |
 | Symbol or footprint picture | `kelvin render --symbol LIB_ID --snap out.png`, `kelvin render --footprint LIB_ID --snap out.png` |
 
-`kelvin pcb export hpgl` is listed for compatibility only. KiCad 10 no longer supports HPGL for boards.
+`kelvin pcb export hpgl` is listed for compatibility only; KiCad 10 no longer supports HPGL for boards.
 
 ## Edit a board from the shell
 
@@ -81,17 +79,17 @@ kelvin pcb autoroute board.kicad_pcb --require-complete
 kelvin pcb stitch board.kicad_pcb --net GND --along edge --spacing 2
 ```
 
-- `kelvin pcb autoroute BOARD` routes the open connections and saves the board in place, or to `-o FILE`. `--net NAME` (repeatable) limits it, `--dry-run` writes nothing, `--max-seconds N` sets a time limit, `--retry` tries checked alternatives within it, and `--json` prints the full result. With `--require-complete` it exits with 2 when a connection stays open. Ctrl-C ends the run and leaves the file untouched.
-- `kelvin pcb stitch BOARD --net NAME` places stitching vias along the board edge or a zone (`--along edge|zone`), 2 mm apart by default (`--spacing MM`). A via that would break a design rule is skipped.
+- `kelvin pcb autoroute BOARD` routes open connections and saves the board in place, or to `-o FILE`. Pass `--net NAME` (repeatable) to restrict nets, `--dry-run` to write nothing, `--max-seconds N` to set a time limit, `--retry` to try checked alternatives within that limit, and `--json` to print the full result. With `--require-complete`, it exits with `2` if any connection stays open. Pressing Ctrl-C ends the run and leaves the file untouched.
+- `kelvin pcb stitch BOARD --net NAME` places stitching vias along the board edge or a zone (`--along edge|zone`), spaced 2 mm apart by default (`--spacing MM`). Any via that would break a design rule is skipped.
 
-Both commands refuse to save when Kelvin's checks hold the change back (new DRC or ERC errors, changed rules, pads off their nets) and exit with 1. `--force` saves anyway.
+Both commands exit with `1` without saving if Kelvin's checks hold the change back (new DRC or ERC errors, changed rules, or pads off their nets). Pass `--force` to save anyway.
 
 ## Libraries and parts
 
 - `kelvin parts search KEYWORDS` searches LCSC parts.
-- `kelvin parts import C12345` imports a part into the project library `kelvin-parts`. `--project DIR`, `--replace` and `--refresh` adjust it.
-- `kelvin parts create-part --spec part.json` makes a part from dimensions.
-- `kelvin parts check [LIBRARY.kicad_sym] [FOOTPRINT.kicad_mod]` checks local files and compares pin and pad numbers. It exits with 0 for clean checks, 5 for findings, 3 for unreadable input and 1 for bad usage.
+- `kelvin parts import C12345` imports a part into the project library `kelvin-parts`. Adjust behavior with `--project DIR`, `--replace`, and `--refresh`.
+- `kelvin parts create-part --spec part.json` builds a part from dimensions.
+- `kelvin parts check [LIBRARY.kicad_sym] [FOOTPRINT.kicad_mod]` checks local files and compares pin and pad numbers. It exits with `0` for clean checks, `5` for findings, `3` for unreadable input, and `1` for bad usage.
 - `kelvin lib` is a deprecated alias for `kelvin parts`.
 
 ## Plugins
@@ -103,50 +101,50 @@ kelvin plugin test fab-bundle --board board.kicad_pcb --png before-after.png
 kelvin plugin run via-stitch --board board.kicad_pcb --param net=GND --param spacing_mm=2
 ```
 
-`kelvin plugin test` runs a plugin on a copy of the board and reports errors, the change in DRC results and a before and after picture. It exits with 3 when the change adds DRC or ERC errors. `kelvin plugin run` saves only after the design checks pass. `trust DIR` lets a project's plugin run and `untrust DIR` takes that back. `kelvin plugin api` prints the script API.
+`kelvin plugin test` runs a plugin on a copy of the board, reports errors and DRC changes, draws a before-and-after image, and exits with `3` if the change adds DRC or ERC errors. `kelvin plugin run` saves only after design checks pass. Run `trust DIR` to allow a project's plugin to run, `untrust DIR` to revoke it, and `kelvin plugin api` to print the scripting API.
 
 ## Agents
 
 | Command | What it does |
 | --- | --- |
-| `kelvin mcp [PROJECT]` | An MCP server over stdio for one project on disk |
-| `kelvin mcp --attach [PORT]` | An MCP server that talks to the design open in the app |
-| `kelvin do PROJECT CODE` | One script on one project, without MCP |
-| `kelvin ax` | Commands that print the state of the project in this folder |
+| `kelvin mcp [PROJECT]` | Starts an MCP server over stdio for one project on disk |
+| `kelvin mcp --attach [PORT]` | Starts an MCP server connected to the design open in the app |
+| `kelvin do PROJECT CODE` | Runs one JavaScript snippet on one project without MCP |
+| `kelvin ax` | Prints project state for the project in the current folder |
 | `kelvin ax setup --print` | Prints a `SKILL.md` and the MCP registration |
-| `kelvin ax setup --install CLIENT` | Writes the registration into an agent's own configuration |
-| `kelvin api serve FILE` | KiCad's IPC API for one project |
+| `kelvin ax setup --install CLIENT` | Writes the MCP registration into an agent's configuration file |
+| `kelvin api serve FILE` | Serves KiCad's IPC API for one project |
 
-`kelvin mcp` takes `--level read|design|project|all` and `--full-tools`. The stricter of `--level` and the `KELVIN_LEVEL` environment variable wins, and a `.kelvin/agent-level` file in the project can only lower it. [Working with AI](ai.md#an-outside-agent-over-mcp) explains how to connect an agent.
+`kelvin mcp` accepts `--level read|design|project|all` and `--full-tools`. The stricter of `--level` and the `KELVIN_LEVEL` environment variable wins, and a `.kelvin/agent-level` file in the project can only lower the level. See [An outside agent over MCP](ai.md#an-outside-agent-over-mcp) for setup steps.
 
-`kelvin do PROJECT CODE [--save] [--json] [--level LEVEL]` runs the script, the body of a JavaScript function, with `kelvin.*` available as in the `do` tool of `kelvin mcp`. `CODE` of `-` reads the script from standard input. Without `--save` the script is a preview and nothing is written. A script runs at most 120 seconds. The exit code is 0 when done, 1 when it failed, 2 for a bad command line and 3 when `--save` did not save. A save that Kelvin's checks hold back is refused, and `kelvin do` has no way to accept the findings. Use `kelvin mcp` for that.
+`kelvin do PROJECT CODE [--save] [--json] [--level LEVEL]` runs `CODE` as the body of a JavaScript function with `kelvin.*` available, matching the `do` tool of `kelvin mcp`. Pass `-` as `CODE` to read the script from standard input. Without `--save`, the script runs as a preview and writes nothing. Scripts run for at most 120 seconds. Exit codes are `0` (done), `1` (failed), `2` (bad command line), and `3` (`--save` did not save). Kelvin refuses a save held back by checks, and `kelvin do` cannot accept findings; use `kelvin mcp` for that.
 
-`kelvin ax` has these subcommands, and `--project PATH` and `--json` apply to all of them:
+`kelvin ax` provides the following subcommands, all of which accept `--project PATH` and `--json`:
 
 | Subcommand | What it prints |
 | --- | --- |
-| `kelvin ax search QUERY` | The API calls for a task, without opening a project |
-| `kelvin ax summary` | Board size, layers, counts, unrouted connections, DRC and ERC totals and sheets |
-| `kelvin ax inspect NAME` | One part (`U1`), pad (`U1.3`), net (`GND`) or symbol in detail |
-| `kelvin ax find` | Items filtered by kind, field, text, net or position |
+| `kelvin ax search QUERY` | API calls matching a task, without opening a project |
+| `kelvin ax summary` | Board size, layers, counts, unrouted connections, DRC and ERC totals, and sheets |
+| `kelvin ax inspect NAME` | Details for one part (`U1`), pad (`U1.3`), net (`GND`), or symbol |
+| `kelvin ax find` | Items filtered by kind, field, text, net, or position |
 | `kelvin ax query NAME` | Design data, for example `setup --args '{"page":"constraints"}'` |
-| `kelvin ax check` | DRC on the board, a box, an area or named parts, or ERC with `--erc` |
-| `kelvin ax review` | A design review: power rails, decoupling, crystals, differential pairs, thermal reliefs |
-| `kelvin ax render` | A PNG of the board or a sheet, with `--out` naming the file |
-| `kelvin ax diff [REV[..REV]] [FILE]` | What changed since `HEAD`, or between revisions or files |
+| `kelvin ax check` | DRC on the board, a box, an area, or named parts, or ERC with `--erc` |
+| `kelvin ax review` | Design review of power rails, decoupling, crystals, differential pairs, and thermal reliefs |
+| `kelvin ax render` | A PNG of the board or a sheet, written to `--out` |
+| `kelvin ax diff [REV[..REV]] [FILE]` | Changes since `HEAD`, or between revisions or files |
 
-`kelvin api serve FILE [--socket PATH]` serves KiCad's IPC API for one project, so that KiCad-compatible plugins and Python action plugins can connect. It prints `KICAD_API_SOCKET=`, `KICAD_API_TOKEN=` and `KELVIN_API_READY=1` once it listens. Save your changes before you stop it.
+`kelvin api serve FILE [--socket PATH]` serves KiCad's IPC API for one project so KiCad-compatible plugins and Python action plugins can connect. Once listening, it prints `KICAD_API_SOCKET=`, `KICAD_API_TOKEN=`, and `KELVIN_API_READY=1`. Save your changes before stopping it.
 
-For long jobs and the tool arguments, see the [MCP reference](https://github.com/hridaya423/kelvin/blob/main/docs/ax/mcp.md) and [long jobs](https://github.com/hridaya423/kelvin/blob/main/docs/ax/long-jobs.md).
+For long jobs and full tool arguments, see the [MCP reference](https://github.com/hridaya423/kelvin/blob/main/docs/ax/mcp.md) and [long jobs](https://github.com/hridaya423/kelvin/blob/main/docs/ax/long-jobs.md).
 
 ## Exit codes
 
 | Code | Meaning |
 | --- | --- |
-| 0 | The command finished and found nothing to report |
-| 1 | The command failed or was used wrongly, or a save was held back by the checks |
-| 2 | A bad command line for `kelvin do`, or an incomplete autoroute with `--require-complete` |
-| 3 | A project or folder could not be read, or `--save` did not save |
-| 5 | The command wrote its output and found problems: failed rows of `kelvin pcb fab`, problems from `kelvin fab check`, findings from `kelvin parts check` |
+| `0` | The command finished and found nothing to report |
+| `1` | The command failed, was used wrongly, or had its save held back by checks |
+| `2` | A bad command line for `kelvin do`, or an incomplete autoroute with `--require-complete` |
+| `3` | A project or folder could not be read, `--save` did not save, or `kelvin plugin test` found new DRC or ERC errors |
+| `5` | Output was written and problems were found: failed rows in `kelvin pcb fab`, problems in `kelvin fab check`, or findings in `kelvin parts check` |
 
-The meaning of 1, 2 and 3 depends on the command. Each command's `--help` says which codes it uses. The commands that take `--exit-code-violations` or `--exit-code` return a nonzero code when they find violations or differences.
+The exact meaning of `1`, `2`, and `3` depends on the command; check each command's `--help` output. Commands that accept `--exit-code-violations` or `--exit-code` return a nonzero code when they find violations or differences.

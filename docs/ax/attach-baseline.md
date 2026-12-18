@@ -65,3 +65,16 @@ Same method: a pcbnew script with literal coordinates (`layout.py`, line 57), th
 - Token and time per step: Codex reports usage only at the end of the turn, so per-step token numbers are estimates from call counts and output sizes. Wall time per step is exact (`times.tsv`).
 - "Geometry write" is a regex over the command and over the script files it names: pcbnew plus `SaveBoard`, `PCB_TRACK`, `PCB_VIA`, `ZONE(`, `.Add(`, `SetPosition`, or `sed -i` on a `.kicad_pcb`. The 19 / 20 counts include re-runs of the build scripts. The agent deleted its scratch folder at the end of A, so scripts are read from the heredocs in the transcript.
 - The user's own `kicad-cli` on PATH is `/opt/homebrew/bin/kicad-cli`, a symlink to the `/Applications` one.
+
+## Follow-up runs (2026-12-18), same kit and model
+
+| Run | Task change | Time | Cost | Input / output tokens | Peak RSS | CPU s | Kelvin calls | Judge |
+|---|---|---:|---:|---|---:|---:|---:|---|
+| B | plain KiCad | 507 s | $2.79 | 3.28M / 19.5k | 418 MB | 15.2 | n/a | pass |
+| C (blocked) | "use the Kelvin MCP tools" | 522 s | $2.99 | 3.96M / 19.2k | 442 MB | 20.1 | 10 (edits refused by Codex) | pass |
+| C | same, Kelvin tools pre-approved in Codex | 455 s | $2.50 | 3.17M / 17.3k | 540 MB | 18.6 | 52 | pass |
+| D | C + "Kelvin places and routes for you: autoroute, don't type tracks" | 346 s | $2.45 | 3.34M / 12.8k | 422 MB | 25.6 | 62 | pass |
+
+- Codex in `approval_policy = "never"` refuses every Kelvin tool that is not read-only. The blocked C run wrote its own stdio client to reach `kelvin mcp`. Fix: `default_tools_approval_mode = "approve"` under `[mcp_servers.kelvin]` (the harness sets it).
+- Unblocked C still typed every track and via; `search` for "place; route" answered "no exact match" and pointed at `board.add_track`.
+- D placed by hand, routed the gate drives by hand, then used `board.autoroute`, pours and `board.stitch_vias`: 32 % faster than plain KiCad, 35 % fewer output tokens, but only 12 % cheaper, because cost is cached input re-read every turn (3.3M tokens for ~60 turns).

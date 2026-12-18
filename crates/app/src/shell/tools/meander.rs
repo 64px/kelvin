@@ -83,6 +83,12 @@ pub struct Meander {
     masked: Option<Stroke>,
 }
 
+impl Meander {
+    pub fn picked(&self) -> bool {
+        self.picked.is_some()
+    }
+}
+
 fn state_of(s: &mut State) -> Option<&mut Meander> {
     match &mut s.tools.active {
         Some(Active::Meander(m)) => Some(m),

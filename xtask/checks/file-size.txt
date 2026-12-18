@@ -4,9 +4,9 @@ crates/app/src/shell/mod.rs	3448
 crates/app/src/shell/palette/form.rs	1636
 crates/app/src/shell/palette/menu.rs	1296
 crates/app/src/shell/palette/menubar.rs	1067
-crates/app/src/shell/scene_table.rs	2134
+crates/app/src/shell/scene_table.rs	2128
 crates/app/src/shell/tools/draw.rs	1046
-crates/app/src/shell/tools/mod.rs	1454
+crates/app/src/shell/tools/mod.rs	1404
 crates/app/src/shell/tools/sheet_draw.rs	2000
 crates/engine/src/core/pcb_select_point.rs	1056
 crates/engine/src/core/pcb_tests.rs	2318

@@ -1,53 +1,61 @@
 # Coming from KiCad and Altium
 
+This page maps familiar KiCad 10 and Altium Designer workflows onto Kelvin. Use it to find where panels and tools live, switch to KiCad's shortcuts and mouse behavior, import Altium designs, and see how project files move between Kelvin and KiCad.
+
 ## From KiCad
 
-Kelvin opens the project files of KiCad 10 as they are (`.kicad_pro`, `.kicad_sch`, `.kicad_pcb`, `.kicad_sym`, `.kicad_mod`) and saves them in the same format, so a project moves between Kelvin and KiCad 10 with no export step. Kelvin ports KiCad 10.0.8 and keeps KiCad's names for commands, so the menus, dialogs and the router are the ones you know. The differences are in the window, the default keys and the navigation.
+Kelvin opens KiCad 10 files as they are (`.kicad_pro`, `.kicad_sch`, `.kicad_pcb`, `.kicad_sym`, and `.kicad_mod`) and saves them in the same format, so a project moves between Kelvin and KiCad 10 with no export step. Kelvin ports KiCad 10.0.8 and keeps KiCad's command names, menus, dialogs, and push-and-shove router. The differences are the single-window layout, a few default shortcuts, and default canvas navigation.
 
 ### What is where
 
 | In KiCad | In Kelvin |
 | --- | --- |
-| Project Manager | The start screen, and the project menu in the title bar. **Switch to Project Manager** (`Alt+M`) returns to it |
-| Schematic Editor, PCB Editor, Footprint Editor, Symbol Editor, Gerber Viewer, 3D Viewer | The **Schematic**, **Board**, **Footprint**, **Symbol**, **Gerber** and **3D** views of one window. Open several in a [split view](window.md#split-view) |
-| Toolbars at the left, right and top | The tool strip at the bottom of the canvas. Each editor's **Toolbars** page in **Preferences** still edits it |
-| Appearance panel (layers, objects, nets) | The left sidebar of the board view. `Alt+L` shows or hides it |
-| Properties panel | **Properties** (`Alt+I`). `E` on a selection opens its dialog |
+| Project Manager | The start screen and the project menu in the title bar. Run **Switch to Project Manager** (`Alt+M`) to return to it |
+| Schematic Editor, PCB Editor, Footprint Editor, Symbol Editor, Gerber Viewer, 3D Viewer | The **Schematic**, **Board**, **Footprint**, **Symbol**, **Gerber**, and **3D** views inside one window. Open two side by side with [split view](window.md#split-view) |
+| Toolbars at the left, right, and top | The tool strip at the bottom of the canvas. Each editor's **Toolbars** page in **Preferences** customizes it |
+| Appearance panel (layers, objects, nets) | The left sidebar of the **Board** view (`Alt+L` shows or hides it) |
+| Properties panel | **Properties** (`Alt+I`), or press `E` on a selection for its properties dialog |
 | DRC and ERC dialogs | The **Checks** panel on the right (`Alt+C`). See [Checks](checks.md) |
-| Python scripting console | **Console** in the bottom panel of the board view, and **Tools > Scripting Console** |
-| Plugin and Content Manager | Run **Plugin and Content Manager** from the command palette. Kelvin also has built-in plugins in the palette: Part Import, Fab Bundle, Interactive Assembly BOM, Panelizer, Via Stitching and Open in Blender |
-| `kicad-cli` | `kelvin`, which takes the same `pcb`, `sch`, `fp`, `sym`, `jobset` and `version` commands. See [Command line](command-line.md) |
+| Python scripting console | **Console** in the bottom panel of the **Board** view, and **Tools > Scripting Console** |
+| Plugin and Content Manager | Run **Plugin and Content Manager** from the command palette. Built-in plugins in the palette include Part Import, Fab Bundle, Interactive Assembly BOM, Panelizer, Via Stitching, and Open in Blender |
+| `kicad-cli` | `kelvin`, which takes the same `pcb`, `sch`, `fp`, `sym`, `jobset`, and `version` commands. See [Command line](command-line.md) |
 | KiCad IPC API and Python action plugins | Supported. Existing action plugins appear in the board toolbar and under **Tools > External Plugins** |
 
-All of KiCad's menus are present: **File**, **Edit**, **View**, **Place**, **Route**, **Inspect**, **Tools**, **Preferences** and **Help**. Every command is also in the command palette (`Ctrl+K`), which searches by name, and `Ctrl+K` followed by `/` searches menu paths.
+All of KiCad's menus are present: **File**, **Edit**, **View**, **Place**, **Route**, **Inspect**, **Tools**, **Preferences**, and **Help**. Every command is also in the command palette (`Ctrl+K`), where typing `/` searches menu paths.
 
 ### Use KiCad's shortcuts
 
-Kelvin ships two key sets. **Kelvin keys** are the default and follow KiCad's keys for almost everything. The few differences are listed in [Keyboard shortcuts](keyboard-shortcuts.md#where-kelvin-keys-differ-from-kicad-10-keys), and **Help > Coming from KiCad** lists them for your system. To switch:
+Kelvin ships two key sets. **Kelvin keys** is the default and matches KiCad 10 for almost everything. See [Keyboard shortcuts](keyboard-shortcuts.md#where-kelvin-keys-differ-from-kicad-10-keys) or open **Help > Coming from KiCad** for the exact differences on your platform.
 
-- `Alt+K` (**Switch between Kelvin and KiCad keys**) toggles the key set.
-- **Work like KiCad** (command palette) changes three things together: the keys, how the scroll wheel and trackpad behave, and the smooth motion of the canvas. **Work like Kelvin** undoes it.
-- **Preferences > Common > Hotkeys** edits single shortcuts and can import a hotkeys file. The first run brings your KiCad `user.hotkeys` across with the rest of your settings.
+- Press `Alt+K` (**Switch between Kelvin and KiCad keys**) to switch key sets.
+- Run **Work like KiCad** from the command palette to change three behaviors at once: the key set, scroll-wheel and trackpad navigation, and smooth canvas motion. Run **Work like Kelvin** to revert them.
+- Open **Preferences > Common > Hotkeys** to rebind individual shortcuts or import a hotkeys file. First-run setup imports your KiCad `user.hotkeys` along with your other settings.
 
-Kelvin's default navigation differs from KiCad's in three ways, which **Work like KiCad** turns off: a two-finger drag on a trackpad pans instead of zooming, the canvas pans and zooms with a short animation, and the same scroll distance always gives the same zoom. **Preferences > Common > Mouse and Touchpad** has the full set of options.
+Kelvin's default navigation differs from KiCad's in three ways, all of which **Work like KiCad** turns off: a two-finger trackpad drag pans instead of zooming, the canvas pans and zooms with a short animation, and the same scroll distance always produces the same zoom. Open **Preferences > Common > Mouse and Touchpad** for all options.
 
 ### Settings and libraries
 
-The first run finds the KiCad installations on the computer and offers to bring their settings, keys, colors and libraries across. Your KiCad folders are only read. Kelvin keeps its own settings in its own folder: `~/Library/Preferences/kelvin/10.0` on macOS, `%APPDATA%\kelvin\10.0` on Windows and `~/.config/kelvin/10.0` on Linux. **Preferences > Program > Maintenance** has **Bring in KiCad settings again**, **Remove what was brought over**, **Show the first run screen** and **Save my setup report**.
+On first run, Kelvin detects existing KiCad installations and offers to import their settings, keys, colors, and libraries. Kelvin only reads your KiCad folders and keeps its own configuration in `~/Library/Preferences/kelvin/10.0` on macOS, `%APPDATA%\kelvin\10.0` on Windows, and `~/.config/kelvin/10.0` on Linux. Open **Preferences > Program > Maintenance** for **Bring in KiCad settings again**, **Remove what was brought over**, **Show the first run screen**, and **Save my setup report**.
 
-Kelvin includes KiCad's stock symbol and footprint libraries and project templates. It leaves out the 3D models: install KiCad's to see exact part shapes, or let the **3D** view fetch what a board needs and draw stand-in bodies for the rest.
+Kelvin bundles KiCad's stock symbol libraries, footprint libraries, and project templates. It leaves out the 3D models: install KiCad's models to see exact part shapes, or let the **3D** view fetch what a board needs and draw stand-in bodies for the rest.
 
 ### Files and going back
 
-Kelvin keeps KiCad's formatting, field order and rounding. KiCad 10 files of the test corpus re-save byte-identical, so a git diff holds only your edits. A project from an older KiCad opens and is saved in the KiCad 10 format, which older KiCad versions cannot open. With backups on, Kelvin keeps a copy before the first save. Go back by opening the same project in KiCad 10. Each place where Kelvin's behavior differs from KiCad 10.0.8 on purpose is listed in [deviations.md](https://github.com/hridaya423/kelvin/blob/main/docs/deviations.md). Kelvin and KiCad can flag different items on the same design, so run both checks before fabrication on an important board.
+Kelvin preserves KiCad's formatting, field order, and rounding. KiCad 10 files from the test corpus re-save byte-identical, so git diffs contain only your edits.
+
+A project from an older KiCad version opens in Kelvin and saves in the KiCad 10 format, which older KiCad versions cannot open. With backups enabled, Kelvin saves a copy before the first write.
+
+To go back to KiCad 10, open the same project files in KiCad 10. Every intentional difference from KiCad 10.0.8 is listed in [deviations.md](https://github.com/hridaya423/kelvin/blob/main/docs/deviations.md). Because Kelvin and KiCad can flag different items on the same design, run checks in both before fabricating an important board.
 
 ## From Altium Designer
 
-Kelvin imports Altium projects, and the vocabulary maps closely.
+Kelvin imports Altium schematics and boards, and the terminology maps closely.
 
 ### Open an Altium design
 
-In the schematic editor choose **File > Import > Non-KiCad Schematic...**, and in the board editor choose **File > Import > Import Non-KiCad Board File...**. From the shell, `kelvin pcb import` converts a board. Kelvin also imports Allegro, CADSTAR, Eagle, EasyEDA, EasyEDA Pro, Fabmaster, gEDA, LTspice, PADS and P-CAD files. Check an imported design: the import maps Altium's objects and rules to KiCad's, and some rules have no KiCad equivalent.
+In the schematic editor, choose **File > Import > Non-KiCad Schematic...**. In the board editor, choose **File > Import > Import Non-KiCad Board File...**. From a shell, run `kelvin pcb import` to convert a board file.
+
+Kelvin also imports Allegro, CADSTAR, Eagle, EasyEDA, EasyEDA Pro, Fabmaster, gEDA, LTspice, PADS, and P-CAD files. Inspect every imported design carefully: the importer maps Altium objects and rules to KiCad's model, and some rules have no KiCad equivalent.
 
 ### Terms
 
@@ -62,15 +70,15 @@ In the schematic editor choose **File > Import > Non-KiCad Schematic...**, and i
 | Room | Rule area |
 | Net class, differential pair | Net class, differential pair |
 | Design rules | Constraints and custom rules in **Board Setup**, edited in the **DRC Rule Editor** |
-| Design Rule Check | DRC in the Checks panel |
+| Design Rule Check | DRC in the **Checks** panel |
 | Layer Stack Manager | **File > Board Setup... > Board Stackup** |
 | Interactive routing | Push-and-shove routing |
-| Output job (`.OutJob`) | Fabrication outputs, the fab bundle and jobsets. See [Fabrication output](fabrication.md) |
-| Cross probe | Select in one view and it is selected in the other when the selection is linked |
+| Output job (`.OutJob`) | Fabrication outputs, the fab bundle, and jobsets. See [Fabrication output](fabrication.md) |
+| Cross probe | Select in one view and it is selected in the other when selection is linked |
 
 ### Shortcuts
 
-Altium's key sequences such as `P` then `T` have no equivalent. Press a single key or use the palette.
+Altium's multi-key sequences such as `P` then `T` have no equivalent in Kelvin. Press a single shortcut key or run the command from the command palette.
 
 | In Altium | In Kelvin |
 | --- | --- |
@@ -89,4 +97,4 @@ Altium's key sequences such as `P` then `T` have no equivalent. Press a single k
 | Repour all polygons | `B` (**Fill All Zones**) |
 | Highlight a net (`Ctrl` and click) | `` ` `` (backquote) over a pad or track |
 
-Altium's keys come from its default setup, and Kelvin's from the [shortcut list](keyboard-shortcuts.md). **Preferences > Common > Hotkeys** rebinds any Kelvin command to the key you are used to.
+Altium shortcuts reflect Altium's default setup, and Kelvin shortcuts come from the [shortcut list](keyboard-shortcuts.md). Open **Preferences > Common > Hotkeys** to rebind any Kelvin command.

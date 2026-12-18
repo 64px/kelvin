@@ -27,7 +27,7 @@ settings_struct! {
         param auto_backup_limit_total_size: u64 = Param::new("auto_backup.limit_total_size", 104857600),
         param environment_vars: Value = lambda_json("environment.vars", serde_json::json!({})),
         param input_focus_follow_sch_pcb: bool = Param::new("input.focus_follow_sch_pcb", false),
-        param input_auto_pan: bool = Param::new("input.auto_pan", false),
+        param input_auto_pan: bool = Param::new("input.auto_pan", true),
         param input_auto_pan_acceleration: i32 = Param::new("input.auto_pan_acceleration", 5),
         param input_center_on_zoom: bool = Param::new("input.center_on_zoom", true),
         param input_immediate_actions: bool = Param::new("input.immediate_actions", true),

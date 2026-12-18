@@ -500,13 +500,26 @@ impl State {
 }
 
 pub(super) fn auto_pan_wanted(s: &State) -> bool {
-    s.ui.common.input_auto_pan && tools::any_active(s)
+    s.ui.common.input_auto_pan && s.ui.focused && tools::gesture_active(s)
 }
 
-pub(super) fn stop_idle_auto_pan(s: &mut State) {
+pub(super) fn step_auto_pan(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     if !auto_pan_wanted(s) {
+        s.ui.pan_pointer = None;
         s.canvases.iter_mut().for_each(|canvas| canvas.set_auto_pan([0.0; 2], 0));
     }
+    let mut panned = false;
+    for canvas in &mut s.canvases {
+        panned |= canvas.auto_pan_step(now);
+    }
+    if !panned {
+        return false;
+    }
+    if let Some(point) = s.ui.pan_pointer {
+        tools::follow_pan(s, point, tx);
+    }
+    tx.wake_after(std::time::Duration::ZERO);
+    true
 }
 
 pub(super) fn auto_pan(s: &mut State, index: usize, point: [f32; 2]) {
@@ -515,6 +528,22 @@ pub(super) fn auto_pan(s: &mut State, index: usize, point: [f32; 2]) {
     let canvas = &mut s.canvases[index];
     let direction = if panning { canvas::auto_pan_vector([f64::from(point[0]), f64::from(point[1])], canvas.viewport()) } else { [0.0; 2] };
     canvas.set_auto_pan(direction, acceleration);
+    s.ui.pan_pointer = panning.then_some(point);
+}
+
+pub(super) fn hold_at_edge(s: &mut State, index: usize) -> bool {
+    let Some(last) = s.ui.pan_pointer.filter(|_| auto_pan_wanted(s)) else { return false };
+    let Some(edge) = canvas::edge_hold([f64::from(last[0]), f64::from(last[1])], s.canvases[index].viewport()) else { return false };
+    auto_pan(s, index, [edge[0] as f32, edge[1] as f32]);
+    true
+}
+
+pub(super) fn window_focus(s: &mut State, focused: bool, _: &mut Tx) {
+    s.ui.focused = focused;
+    if !focused {
+        s.ui.pan_pointer = None;
+        s.canvases.iter_mut().for_each(|canvas| canvas.set_auto_pan([0.0; 2], 0));
+    }
 }
 
 pub(super) fn wheel_under_dialog(s: &mut State, e: &rune::WheelEvent, tx: &mut Tx) -> bool {
@@ -599,7 +628,10 @@ fn slot_with_cursor(index: usize, cursor: Cursor) -> El {
                 tools::hover::clear(s);
                 s.ui.pointer = None;
                 s.ui.pointer_window = None;
-                s.canvases[index].set_auto_pan([0.0; 2], 0);
+                if !hold_at_edge(s, index) {
+                    s.canvases[index].set_auto_pan([0.0; 2], 0);
+                    s.ui.pan_pointer = None;
+                }
             }
             tx.live_only();
         })

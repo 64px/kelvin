@@ -112,6 +112,7 @@ pub struct Select {
     press: Option<Press>,
     cells: Option<CellDrag>,
     area: Option<Modifiers>,
+    area_origin: Option<V2>,
     pub lasso: Option<Lasso>,
     pub clarify: Option<clarify::Menu>,
     pub filter: filter::Filters,
@@ -130,8 +131,13 @@ impl Select {
         self.pending = None;
         self.cells = None;
         self.area = None;
+        self.area_origin = None;
         self.lasso = None;
         self.clarify = None;
+    }
+
+    pub fn gesturing(&self) -> bool {
+        self.area.is_some() || self.lasso.is_some() || self.cells.is_some()
     }
 
     pub fn at_rest(&self) -> bool {
@@ -182,7 +188,10 @@ pub fn primary(s: &mut State, d: &Drag, tx: &mut rune::Tx) {
             tx.live_only();
         }
         Phase::Move if s.tools.select.cells.is_some() => update_cells(s, world(s, [d.x, d.y])),
-        Phase::Move if s.ui.marquee.is_some() => s.ui.marquee = Some([d.start_x, d.start_y, d.x, d.y]),
+        Phase::Move if s.ui.marquee.is_some() => {
+            let [x, y] = marquee_start(s, d);
+            s.ui.marquee = Some([x, y, d.x, d.y]);
+        }
         Phase::Move if s.tools.select.clarify.is_some() => tx.live_only(),
         Phase::Move if d.dx.hypot(d.dy) > DRAG_SLOP && s.tools.select.press.take().is_some() => {
             s.finish_board_rebuild();
@@ -205,6 +214,7 @@ pub fn primary(s: &mut State, d: &Drag, tx: &mut rune::Tx) {
         Phase::Up => {
             let marquee = s.ui.marquee.take();
             let area = s.tools.select.area.take();
+            s.tools.select.area_origin = None;
             let pressed = s.tools.select.press.take().filter(|p| !p.fired);
             if d.cancelled() {
                 return;
@@ -309,12 +319,32 @@ fn start_area(s: &mut State, d: &Drag, mods: Modifiers) {
     match s.tools.select.mode {
         Mode::Rect => {
             s.tools.select.area = Some(mods);
+            s.tools.select.area_origin = Some(world(s, [d.start_x, d.start_y]));
             s.ui.marquee = Some([d.start_x, d.start_y, d.x, d.y]);
         }
         Mode::Lasso => {
             let points = vec![world(s, [d.start_x, d.start_y]), world(s, [d.x, d.y])];
             s.tools.select.lasso = Some(Lasso { points, pointer: None, mods });
         }
+    }
+}
+
+fn origin_on_screen(s: &State) -> Option<[f32; 2]> {
+    let origin = s.tools.select.area_origin?;
+    let [x, y] = super::canvas(s).screen_at([f64::from(origin.x), f64::from(origin.y)]);
+    Some([x as f32, y as f32])
+}
+
+fn marquee_start(s: &State, d: &Drag) -> [f32; 2] {
+    origin_on_screen(s).unwrap_or([d.start_x, d.start_y])
+}
+
+pub(super) fn follow_pan(s: &mut State, point: [f32; 2]) {
+    if s.ui.marquee.is_some() && let Some([x, y]) = origin_on_screen(s) {
+        s.ui.marquee = Some([x, y, point[0], point[1]]);
+    }
+    if s.tools.select.cells.is_some() {
+        update_cells(s, world(s, point));
     }
 }
 

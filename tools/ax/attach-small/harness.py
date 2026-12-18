@@ -24,6 +24,17 @@ KELVIN_BULLET = (
 )
 
 
+EXPLICIT = (
+    "- Use the Kelvin MCP tools for this job: placement, routing, pours, checks and the save. Do not write pcbnew\n"
+    "  scripts or edit the board file by hand.\n"
+)
+
+AUTOHINT = (
+    "- Kelvin places and routes for you. `board.autoplace_selected` arranges chosen parts; `board.autoroute` (MCP) or\n"
+    "  `kelvin pcb autoroute buck.kicad_pcb` routes every open connection. Place the critical parts, autoroute, then fix\n"
+    "  what is left. Do not type tracks and vias by hand.\n"
+)
+
 def ps_tree(root):
     out = subprocess.run(["ps", "-axo", "pid=,ppid=,rss=,time="], capture_output=True, text=True).stdout
     rows, kids = {}, {}
@@ -64,7 +75,8 @@ def kill_tree(root):
 
 def main():
     which = sys.argv[1].upper()
-    assert which in ("A", "B")
+    assert which in ("A", "B", "C", "D")
+    kelvin = which in ("A", "C", "D")
     base = os.path.join(SMALL, which)
     if os.path.exists(base):
         os.rename(base, base + ".old-" + time.strftime("%Y%m%d-%H%M%S"))
@@ -85,16 +97,16 @@ def main():
 
     tp = os.path.join(work, "TASK.md")
     task = open(tp).read().replace("(10.0.5)", "(10.0.7)")
-    if which == "A":
+    if kelvin:
         marker = "- KiCad's own check:"
         assert marker in task
-        task = task.replace(marker, KELVIN_BULLET + marker)
+        task = task.replace(marker, KELVIN_BULLET + (EXPLICIT if which in ("C", "D") else "") + (AUTOHINT if which == "D" else "") + marker)
     open(tp, "w").write(task)
 
     env = dict(os.environ)
     env.update(CODEX_HOME=codex_home, KICAD_CONFIG_HOME=os.path.join(kh, "config"),
                KICAD_CACHE_HOME=os.path.join(kh, "cache"))
-    if which == "A":
+    if kelvin:
         subprocess.run(["codex", "mcp", "add", "kelvin", "--env", "KICAD_CONFIG_HOME=" + env["KICAD_CONFIG_HOME"],
                         "--env", "KICAD_CACHE_HOME=" + env["KICAD_CACHE_HOME"], "--", KELVIN, "mcp"],
                        env=env, check=True, capture_output=True)
