@@ -2,9 +2,9 @@
 
 Lane `tour` of Kelvin 0.2.1. Branch `021-tour`. PC seat `seat-app2`. Review packages: `~/kelvin-build/021/tour/review-<N>/`.
 
-## Status (2026-12-18, 19:45 GMT)
+## Status (2026-12-18, 20:05 GMT)
 
-Checkpoint 1 (ring and card tour) failed the bar and is dropped. The owner asked for a first-principles concept; Astra writes it to `~/kelvin-build/021/tour/concept/concept.md`. While it is pending this lane did the prep below (motion capture tool, facts, Rune note). No tour code yet.
+Checkpoint 1 (ring and card tour) failed the bar and is dropped. Approved direction: "The last trace" (`~/kelvin-build/021/tour/concept/concept.md`, 51 KB version of 19:52). Build order is its section "Build it in this order", 1 to 4. Checkpoint 2 = aligned drawing-to-board reveal (strip of every frame 0 to 320 ms, plus the reduced-motion cut), Search, drc, finding, route R1.2 to D1.2, stale result, Run DRC, zero (strip of snapshots), Leave back to a real origin tab; 1440x900 light and dark, 960x640 light; endpoint drift measured to one physical pixel. Isolation may be partial at checkpoint 2 and the README must say what is and is not isolated.
 
 ## Done
 
@@ -121,3 +121,15 @@ Cannot do, or traps to design around:
 ### 4. Lamp check (2026-12-18, 19:48 GMT)
 
 Astra's concept (`~/kelvin-build/021/tour/concept/concept.md`, "The last trace") arrived at 19:47. A private copy of `concept/lamp` run through the same script (tap Checks, Run DRC) on the installed 0.2.0 app: 1 error, 0 warnings, "Missing connection between items: R1 · D1", with refill on and with refill off. The title stays clean and no update pill appears either way (no zones, so no refill merge). Lamp is 36 KB, three files, KiCad 10 format (`version 20260206`), so the old-format prompt does not apply. Not packaged: it would join `DEMO_BOARDS` (section 2c). Not read in this run: the "5 ignored" count and the ratsnest-only top edge.
+
+## Build plan (2026-12-18, 20:05 GMT)
+
+Where the code goes: `crates/app/src/shell/tour/{mod,lamp,align,reveal,view,scenes}.rs`, assets in `crates/app/assets/tour/lamp/`.
+
+Decisions taken from reading the code (not in the concept):
+- The Rune canvases already render as separate effect slots (`CANVAS_MARK + index`, `canvas/compositor.rs`); `stage::view` shows one per view, `workspace/split.rs` shows two side by side. The reveal mounts the `SHEET` slot full size and the `BOARD` slot above it inside a width-limited clip, both with explicit full size. No renderer change.
+- Sheet canvas world units are schematic internal units (100 nm), board canvas units are nm. Equal physical scale means `points_per_nm(sheet) = 100 * points_per_nm(board)`. The sheet is shifted by the measured difference at R1 pad 2 and the D1 residual is checked to be zero before the reveal is enabled.
+- Start and leave reuse the tab swap machinery (`workspace::hand_tab_to`, which moves the Tab fields and leaves Window and Carried fields with the window) but never add a workspace tab: the origin `Box<State>` is held by the tour owner (`State.tour`, a Window field) and swapped back by identity. `park_and_add`, `remove_active` and the neighbour rule are not used.
+- Sheet pin lookup is `State::pin_of("R1", "2")` and `focus_position`; board pad lookup is `board.footprints[].pads[]` by reference and number, as `tools/route.rs::route_from_pad` does. Route starts through `route_from_pad` with the real pad id.
+
+Order: (1) Lamp assets, extraction, fixture check; (2) `tour-drawing` scene, aligned cameras, instruction line, Leave; (3) reveal composition and tween, reduced-motion cut; (4) Search to drc to finding to route to stale to DRC zero with the existing tools, guarded; (5) isolation gaps and Leave; (6) checkpoint 2 captures. Entry points (invitation, Help item) stay scene-only until after checkpoint 2.
