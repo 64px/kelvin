@@ -13,4 +13,13 @@ Branch `021-autopan`, PC seat `seat-app1`.
 
 ## Done / remaining / evidence
 
-(filled in as the run goes)
+Done (head of branch `021-autopan`):
+- Engine: `input.auto_pan` defaults to true.
+- App: `canvas/auto_pan.rs` (6 % zone clamped 32..72 points, speed 800 points/s x (0.5 + setting/5) x depth squared, `edge_hold`), `stage::step_auto_pan` in the shell poll (camera step, then `tools::follow_pan` re-dispatches the pointer), `tools::gesture_active`, focus gate (`Ui::focused`), hold on the edge when the pointer leaves the canvas, `tools::primary` Phase::Move feeds `stage::auto_pan` for held drags, world-anchored box select.
+- Deviation entry written in `docs/deviations.md`.
+- Tests on the PC (seat-app1): `cargo test -p kelvin-app auto_pan`: 3 (canvas) + 1 (route head, `shell/tools/auto_pan_tests.rs`) pass.
+- Broken-then-restored (one changed line each): removing the `follow_pan` call fails the route test at the head assertion (auto_pan_tests.rs:44); making `Route::gesturing` return true fails it at the armed-tool assertion (:28); `powi(2)` to `powi(1)` fails the curve test (canvas/auto_pan_tests.rs:10). All restored.
+
+Remaining: slop gates, `cargo check --workspace --all-targets`, `cargo xtask settings` (default change), real-app scene snapshots.
+
+Logs: `~/kelvin-build/021/autopan/*.log`.
