@@ -4,13 +4,30 @@ use serde_json::Value;
 
 const LATEST: &str = "https://api.github.com/repos/hridaya423/kelvin/releases/latest";
 const PAGES: &str = "https://github.com/hridaya423/kelvin/";
+const DOWNLOADS: &str = "https://github.com/hridaya423/kelvin/releases/download/";
 const DAY: u64 = 24 * 60 * 60;
+
+pub const RUNNING: &str = env!("CARGO_PKG_VERSION");
+
+pub fn running() -> String {
+    match (crate::update::local_source(), std::env::var("KELVIN_UPDATE_RUNNING_VERSION")) {
+        (Ok(Some(_)), Ok(version)) => version,
+        _ => RUNNING.to_owned(),
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Asset {
+    pub name: String,
+    pub url: String,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Release {
     pub version: String,
     pub page: String,
     pub notes: Vec<String>,
+    pub assets: Vec<Asset>,
 }
 
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -70,15 +87,27 @@ fn notes_of(body: &str) -> Vec<String> {
         .collect()
 }
 
-fn release_of(reply: &[u8]) -> Result<Release, String> {
+fn assets_of(reply: &Value) -> Vec<Asset> {
+    let Some(listed) = reply["assets"].as_array() else { return Vec::new() };
+    listed
+        .iter()
+        .filter_map(|asset| Some(Asset { name: asset["name"].as_str()?.to_owned(), url: asset["browser_download_url"].as_str().filter(|url| url.starts_with(DOWNLOADS))?.to_owned() }))
+        .filter(|asset| !asset.name.is_empty() && !asset.name.contains(['/', '\\']))
+        .collect()
+}
+
+pub(crate) fn release_of(reply: &[u8]) -> Result<Release, String> {
     let reply: Value = serde_json::from_slice(reply).map_err(|error| error.to_string())?;
     let (Some(tag), Some(page)) = (reply["tag_name"].as_str(), reply["html_url"].as_str()) else {
         return Err("the reply names no release".to_owned());
     };
-    Ok(Release { version: tag.strip_prefix('v').unwrap_or(tag).to_owned(), page: page.to_owned(), notes: reply["body"].as_str().map_or_else(Vec::new, notes_of) })
+    Ok(Release { version: tag.strip_prefix('v').unwrap_or(tag).to_owned(), page: page.to_owned(), notes: reply["body"].as_str().map_or_else(Vec::new, notes_of), assets: assets_of(&reply) })
 }
 
 pub fn latest_release() -> Result<Release, String> {
+    if let Some(folder) = crate::update::local_source()? {
+        return crate::update::local_release(&folder);
+    }
     if crate::offline::network_is_forbidden() {
         return Err(crate::offline::REFUSAL.to_owned());
     }
@@ -94,7 +123,7 @@ mod tests {
     use super::*;
 
     fn release(version: &str) -> Release {
-        Release { version: version.to_owned(), page: format!("{PAGES}releases/tag/v{version}"), notes: Vec::new() }
+        Release { version: version.to_owned(), page: format!("{PAGES}releases/tag/v{version}"), notes: Vec::new(), assets: Vec::new() }
     }
 
     #[test]
@@ -111,7 +140,7 @@ mod tests {
         ] {
             assert_eq!(is_newer(&release(found), running), newer, "{found} against {running}");
         }
-        assert!(!is_newer(&Release { version: "9.0.0".to_owned(), page: "https://example.org/kelvin".to_owned(), notes: Vec::new() }, "0.2.0"));
+        assert!(!is_newer(&Release { version: "9.0.0".to_owned(), page: "https://example.org/kelvin".to_owned(), notes: Vec::new(), assets: Vec::new() }, "0.2.0"));
     }
 
     #[test]

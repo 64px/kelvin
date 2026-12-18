@@ -35,6 +35,8 @@ rayon.workspace = true
 pdf-extract = "0.12.1"
 rustc-hash.workspace = true
 blake3 = { version = "1.8.7", features = ["rayon"] }
+ed25519-compact = { version = "2", default-features = false }
+sha2 = "0.10"
 
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true

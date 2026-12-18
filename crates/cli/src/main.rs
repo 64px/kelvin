@@ -139,6 +139,8 @@ fn main() {
         kelvin_ax::diff::run(kelvin_engine::vcs::diff::DocKind::Schematic, &argv[3..])
     } else if argv.get(1).is_some_and(|command| command == "pcb") && argv.get(2).is_some_and(|command| command == "update") {
         kelvin_ax::update::run(&argv[3..])
+    } else if argv.get(1).is_some_and(|command| command == "update") {
+        kelvin_ax::self_update::run(&argv[2..])
     } else {
         kelvin_ax::cli::execute(&argv)
     };

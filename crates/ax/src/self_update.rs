@@ -1,0 +1,67 @@
+use std::sync::atomic::AtomicBool;
+
+use kelvin_engine::update::{self, Failure};
+use kelvin_engine::update_check;
+
+use crate::cli::Outcome;
+
+pub const USAGE: &str = "usage: kelvin update [--check] [--install] [--relaunch] [--launch-arg ARG]...\n\
+\n\
+Looks for a newer Kelvin on GitHub, downloads it, checks its signature and checksum, and unpacks it next to this install.\n\
+  --check        only look for a newer release\n\
+  --install      replace this install with the downloaded version when this command ends\n\
+  --relaunch     start the new version after --install\n\
+  --launch-arg   an argument for the new version, such as a project to open (repeatable)\n\
+\n\
+Exit code 0: up to date, or the update is ready or installing. 1: the update failed. 3: Kelvin cannot update this copy by itself.";
+
+fn said(code: i32, stdout: String, stderr: String) -> Outcome {
+    Outcome { code, stdout, stderr, ..Outcome::default() }
+}
+
+pub fn run(args: &[String]) -> Outcome {
+    if args.first().is_some_and(|word| word == "--swap") {
+        return said(update::run_helper(&args[1..]), String::new(), String::new());
+    }
+    let (mut check, mut install, mut relaunch, mut launch) = (false, false, false, Vec::new());
+    let mut rest = args.iter();
+    while let Some(word) = rest.next() {
+        match word.as_str() {
+            "--check" => check = true,
+            "--install" => install = true,
+            "--relaunch" => relaunch = true,
+            "--launch-arg" => match rest.next() {
+                Some(value) => launch.push(value.clone()),
+                None => return said(2, String::new(), format!("--launch-arg takes a value\n{USAGE}\n")),
+            },
+            other => return said(2, String::new(), format!("unknown argument {other}\n{USAGE}\n")),
+        }
+    }
+    if (check && install) || (relaunch && !install) || (!launch.is_empty() && !relaunch) {
+        return said(2, String::new(), format!("{USAGE}\n"));
+    }
+    let release = match update_check::latest_release() {
+        Ok(release) => release,
+        Err(error) => return said(1, String::new(), format!("kelvin update: {error}\n")),
+    };
+    let running = update_check::running();
+    if !update_check::is_newer(&release, &running) {
+        return said(0, format!("Kelvin {running} is up to date.\n"), String::new());
+    }
+    if check {
+        return said(0, format!("Kelvin {} is available (this copy is {running}): {}\n", release.version, release.page), String::new());
+    }
+    let ready = match update::prepare(&release, &AtomicBool::new(false)) {
+        Ok(ready) => ready,
+        Err(Failure::Manual(reason)) => return said(3, String::new(), format!("Kelvin cannot update this copy by itself: {reason}.\nThe release page is {}\n", release.page)),
+        Err(failure) => return said(1, String::new(), format!("kelvin update: {failure}\n")),
+    };
+    let mut out = format!("Kelvin {} is downloaded, checked and ready at {}.\n", ready.version, ready.staged.display());
+    if install {
+        if let Err(error) = update::install(&ready, relaunch.then_some(launch)) {
+            return said(1, out, format!("kelvin update: {error}\n"));
+        }
+        out.push_str("Installing now. This command ends, and the new version replaces this one.\n");
+    }
+    said(0, out, String::new())
+}
