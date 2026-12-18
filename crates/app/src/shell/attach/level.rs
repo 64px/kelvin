@@ -97,7 +97,7 @@ impl State {
             "vcs" => kelvin_plugins::operation(&name).is_some_and(|op| op.command),
             _ => !matches!(name.as_str(), "project.templates" | "project.import_board_layers" | "project.tree" | "project.recent" | "project.lock" | "pcm.repositories" | "pcm.packages" | "pcm.installed"),
         };
-        if writes && !reviewed && self.doc.agent.mode == super::AgentMode::ApplyThenReview {
+        if writes && !reviewed && self.doc.agent.mode.applies_at_once() {
             return self.propose_file_call(session, tool, args.clone(), reply);
         }
         let answer = {

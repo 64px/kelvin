@@ -203,6 +203,7 @@ How to read the tables:
 | Toggle Snapping Between Active and All Layers | `Shift+S` | `⇧S` |
 | Rotate Counterclockwise | `R` | `R` |
 | Rotate Clockwise | `Shift+R` | `⇧R` |
+| Rotate by Angle | `Ctrl+R` | `⌘R` |
 | Change Side / Flip | `F` | `F` |
 | Toggle Lock | `L` | `L` |
 | Delete Full Track | `Shift+Delete` | `⇧⌦` |

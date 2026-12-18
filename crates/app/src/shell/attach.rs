@@ -453,10 +453,11 @@ impl State {
             let _ = reply.send(Err(refusal));
             return;
         }
-        if self.doc.agent.mode == AgentMode::ApplyThenReview {
+        if self.doc.agent.mode.applies_at_once() {
+            let trusted = self.doc.agent.mode.saves_unasked();
             let hold = match tool {
-                "render" => args["save"].is_string(),
-                "plugin" if args["action"] == "scaffold" => self.level_of(session) >= Level::Project,
+                "render" => args["save"].is_string() && !trusted,
+                "plugin" if args["action"] == "scaffold" => self.level_of(session) >= Level::Project && !trusted,
                 "plugin" if matches!(args["action"].as_str(), Some("run" | "test")) && self.level_of(session) == Level::All => {
                     self.python_plugin(&args)
                 }
@@ -558,7 +559,7 @@ impl State {
                     }
                 }
             }
-            "save" if self.doc.agent.mode == AgentMode::ApplyThenReview => return self.propose_file_call(session, "save", args, reply),
+            "save" if self.doc.agent.mode.applies_at_once() && !self.doc.agent.mode.saves_unasked() => return self.propose_file_call(session, "save", args, reply),
             "save" => return self.agent_save_now(session, args, reply),
             "summary" if args["of"].is_null() => self.digest_seen(args).map(reply_value),
             _ => return self.agent_start(session, tool, args, reply),
@@ -647,10 +648,12 @@ impl State {
     fn apply_agent_now(&mut self, session: u64, calls: Vec<Call>, named: Option<Out>, reply: Sender<Result<Value, String>>) {
         let author = self.agent_name(session);
         self.start_run_step(session);
+        let described = describe(&calls);
         let engine = self.engine.as_mut().expect("calls arrive only with a project open");
         match outside::apply_for_agent(engine, calls, Author::Agent { name: author.clone() }, named) {
             Ok((answer, applied)) => {
                 let board = self.board_change(&applied.diff);
+                let answer = if applied.diff.is_empty() { outside::unchanged_reply(applied.revision, described, named, applied.diff.clone()) } else { answer };
                 let _ = reply.send(Ok(answer));
                 self.record_run_step(session, &author, &applied.description, &applied.diff);
                 self.refresh(board);
@@ -729,6 +732,9 @@ impl State {
             let _ = reply.send(Err(outside::said(&failure, named)));
             return;
         }
+        if self.auto_review(session) && in_memory_only(&calls) {
+            return self.apply_agent_now(session, calls, named, reply);
+        }
         let (mut aside, revision, previewed) = (engine.aside(), engine.revision(), calls.clone());
         let waker = self.waker.clone().or_else(|| self.agents.wake_window.clone());
         let preview = std::thread::Builder::new()
@@ -780,7 +786,7 @@ impl State {
                     let _ = reply.send(Err(outside::said(&failure, named)));
                     return;
                 }
-                if diff.is_empty() && !(self.doc.agent.mode == AgentMode::ApplyThenReview && kelvin_plugins::runs_alone(&calls)) {
+                if diff.is_empty() && !(self.doc.agent.mode.applies_at_once() && kelvin_plugins::runs_alone(&calls)) {
                     return self.nothing_to_review(session, calls, named, reply, diff);
                 }
                 (diff, seen)
@@ -794,9 +800,6 @@ impl State {
             }
         };
         let revision = engine.revision();
-        if self.auto_review(session) && in_memory_only(&calls) {
-            return self.apply_agent_now(session, calls, named, reply);
-        }
         let asked = asked.unwrap_or_else(|| calls.clone());
         let author = self.agent_name(session);
         let (commands, files) = outside::card_lines(self, &calls, &asked, SUMMARY_COMMANDS);

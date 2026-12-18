@@ -73,7 +73,7 @@ impl Default for Opacities {
 }
 
 pub fn takes_net_color(layer: i32) -> bool {
-    is_copper_layer(layer) || is_pad_copper_layer(layer) || is_via_copper_layer(layer) || is_clearance_layer(layer) || is_zone_fill_layer(layer)
+    is_copper_layer(layer) || is_pad_copper_layer(layer) || is_via_copper_layer(layer) || is_clearance_layer(layer) || is_track_border_layer(layer) || is_zone_fill_layer(layer)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -194,6 +194,8 @@ impl RenderSettings {
             layer -= LAYER_VIA_COPPER_START;
         } else if is_clearance_layer(layer) {
             layer -= LAYER_CLEARANCE_START;
+        } else if is_track_border_layer(layer) {
+            layer -= TRACK_BORDER_START;
         } else if layer == LAYER_PAD_HOLEWALLS {
             layer = LAYER_VIA_HOLES;
         }
@@ -237,6 +239,7 @@ impl RenderSettings {
             }
         }
         color.a *= match paint.class {
+            ItemClass::Track if is_track_border_layer(original) => self.opacity.track.sqrt(),
             ItemClass::Track | ItemClass::Teardrop | ItemClass::CopperShape => self.opacity.track,
             ItemClass::Via => self.opacity.via,
             ItemClass::Pad => self.opacity.pad,

@@ -586,6 +586,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("route-drag", |s| tools::route_scene(s, "drag")),
     ("route-drag-free", |s| tools::route_scene(s, "drag-free")),
     ("route-drag-footprint", |s| tools::route_scene(s, "drag-footprint")),
+    ("route-pad-exit", |s| tools::route_scene(s, "pad-exit")),
     ("draw-idle", |s| tools::draw_scene(s, "line", "idle")),
     ("draw-line", |s| tools::draw_scene(s, "line", "started")),
     ("draw-snap-line", |s| tools::draw_scene(s, "line", "snap-line")),

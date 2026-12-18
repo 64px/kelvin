@@ -78,12 +78,14 @@ fn saving_an_edited_kicad_10_board_without_a_project_creates_default_project_fil
 }
 
 #[test]
-fn a_project_without_a_schematic_lists_no_bus_migrations_instead_of_panicking_when_the_editor_checks_after_load() {
+fn listing_bus_migrations_on_a_board_without_a_schematic_refuses_instead_of_panicking_as_the_app_did_after_opening_one() {
     let dir = work_dir("no-schematic");
     fs::copy(fixture("modern.kicad_pcb"), dir.join("modern.kicad_pcb")).unwrap();
     let engine = Engine::open(&dir.join("modern.kicad_pcb")).unwrap();
-    assert!(engine.design().schematic.is_none(), "the fixture is a board on its own");
-    let listed = engine.query("schematic.bus_migrations", &serde_json::json!({})).unwrap();
-    assert_eq!(listed, serde_json::json!({ "migrations": [] }), "the app asks this after every load, board-only projects included");
+    assert!(engine.design().schematic.is_none());
+    match engine.query("schematic.bus_migrations", &serde_json::json!({})) {
+        Err(super::CommandError::Refused(reason)) => assert_eq!(reason, "the project has no schematic"),
+        other => panic!("expected a refusal, got {other:?}"),
+    }
     let _ = fs::remove_dir_all(&dir);
 }

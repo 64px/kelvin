@@ -79,6 +79,25 @@ fn an_edit_is_written_as_an_autosave_file_and_the_next_open_offers_it_and_restor
 }
 
 #[test]
+fn enter_on_the_auto_saved_files_dialog_keeps_the_current_files() {
+    let directory = copied_pic("enter-keeps");
+    let mut s = opened(&directory);
+    retitle(&mut s, "Edited before the crash");
+    let config = HistoryConfig::from_settings(true, 1, 0, directory.join("settings"));
+    assert!(s.run_autosave(&config));
+    let autosave = directory.join("_autosave-pic_programmer.kicad_sch");
+    assert!(autosave.is_file());
+    drop(s);
+    let saved = schematic(&directory);
+    let (mut s, ended) = asked_on_open(&directory);
+    let shown = crate::shell::confirm::shown_texts(&s).expect("the auto-saved file is offered");
+    assert_eq!(shown.buttons, ["Restore Auto-saved", "Keep Current", "Keep Both", "Cancel Open"]);
+    press_enter(&mut s);
+    assert_eq!((schematic(&directory), autosave.exists(), ended.get()), (saved, false, Some(false)));
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[test]
 fn a_half_loaded_sheet_gets_no_recovery_copy_and_the_app_save_leaves_its_file_and_says_so() {
     let head = "(kicad_sch (version 20250114) (generator \"eeschema\") (uuid \"11111111-1111-4111-8111-111111111111\") (paper \"A4\") (lib_symbols)\n";
     let sheet = "(sheet (at 127 76.2) (size 12.7 12.7) (uuid \"55555555-5555-4555-8555-555555555555\") (property \"Sheetname\" \"SUB\" (at 127 75 0)) (property \"Sheetfile\" \"sub.kicad_sch\" (at 127 90 0)))\n";

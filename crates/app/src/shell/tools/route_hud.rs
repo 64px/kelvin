@@ -228,6 +228,7 @@ pub struct Lines {
     pub size: String,
     pub impedance: Option<String>,
     pub model: String,
+    pub pad_exits: &'static str,
     pub total: Option<String>,
     pub pair: Option<PairLines>,
 }
@@ -276,7 +277,8 @@ pub fn lines(s: &State, hud: &Hud) -> Option<Lines> {
         }
         nets => (nets.first().filter(|net| (net.length - meter.length).abs() > SAME_LENGTH_NM).map(|net| format!("Whole net {}", length(net.length))), None),
     };
-    Some(Lines { layer: board.layer_name(meter.layer).to_string(), length: length(meter.length), size, impedance, model, total, pair })
+    let pad_exits = if meter.pad_entry { "Straight pad exits" } else { "Free pad exits" };
+    Some(Lines { layer: board.layer_name(meter.layer).to_string(), length: length(meter.length), size, impedance, model, pad_exits, total, pair })
 }
 
 fn highlighted(s: &State) -> Vec<El> {
@@ -333,6 +335,7 @@ pub fn card(s: &State, hud: &Hud, cursor: V2, items: &[PreviewItem]) -> Option<E
         }
     }
     rows.push((SMALL_ROW, one_line(lines.model, ty::MICRO, c.ink_muted)));
+    rows.push((SMALL_ROW, one_line(lines.pad_exits.to_owned(), ty::MICRO, c.ink_muted)));
     let height = 2.0 * PAD_Y + rows.iter().map(|(h, _)| h).sum::<f32>() + GAP * rows.len().saturating_sub(1) as f32;
     let Some((spot, at)) = place(&around(s, hud, meter, cursor, items), [WIDTH, height], hud.spot.get()) else {
         hud.spot.set(None);

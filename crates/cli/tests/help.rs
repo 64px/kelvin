@@ -46,7 +46,7 @@ parts; parts import; parts search; parts create-part; parts check; lib; lib impo
 plugin; plugin list; plugin scaffold; plugin test; plugin run; plugin preview; plugin trust; plugin untrust; plugin api
 ax search; ax query; ax summary; ax inspect; ax find; ax check; ax review; ax render; ax diff; ax setup
 fab; fab check; sim; sim netlist; sch sim; sch diff
-pcb fab; pcb ibom; pcb stitch; pcb autoroute; pcb update; pcb diff; pcb place; pcb plot; pcb models; pcb stackup
+pcb fab; pcb ibom; pcb stitch; pcb optimize-tracks; pcb autoroute; pcb update; pcb diff; pcb place; pcb plot; pcb models; pcb stackup
 pcb vrml; pcb jobfile; pcb drill; pcb export pcb3d; pcb export glb --studio; pcb render --studio";
 
 fn paths(list: &str) -> impl Iterator<Item = &str> {

@@ -7,6 +7,7 @@ mod coverage;
 mod library;
 mod paging;
 mod saved;
+mod spatial;
 mod narrow;
 mod scoped;
 mod wires;

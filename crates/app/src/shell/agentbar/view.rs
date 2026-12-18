@@ -93,6 +93,7 @@ pub(super) fn mode_name(mode: AgentMode) -> &'static str {
     match mode {
         AgentMode::Review => "Review",
         AgentMode::ApplyThenReview => "Auto-apply",
+        AgentMode::TrustedLive => "Trusted",
     }
 }
 

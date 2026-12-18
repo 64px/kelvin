@@ -26,7 +26,7 @@ pub const TOOLS: [ToolDef; 10] = [
     },
     ToolDef {
         name: "render",
-        description: "PNG. Crop with focus (part, pad, net, symbol), box or violation. Also: finding, sheet, side, layers, of, changes, save (.png path; overwrite, show, save_size).",
+        description: "PNG, or look:\"text\" for what is there as text. Crop with focus (part, pad, net, symbol), box or violation. Also: finding, sheet, side, layers, of, changes, save (.png path; overwrite, show, save_size).",
         schema: render_schema,
     },
     ToolDef {
@@ -132,6 +132,7 @@ fn render_schema() -> Value {
             "annotate": { "type": "array", "items": { "enum": ["refs", "nets", "drc", "ratsnest", "pads"] } },
             "size": { "type": "integer" },
             "marks": marks_schema(),
+            "look": { "enum": ["text"] },
         }),
         &[],
     )

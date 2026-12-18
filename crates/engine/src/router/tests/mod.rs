@@ -5,6 +5,7 @@ mod kicad_tuning;
 mod meander;
 mod mocks;
 mod optimizer;
+mod pad_entry;
 mod placers;
 mod pns_basics;
 mod pns_fork_fixes;

@@ -530,6 +530,56 @@ message KelvinFillZones
   repeated kiapi.common.types.KIID zones = 2;
 }
 
+// Kelvin extension, not in KiCad: the router's optimizer on routed copper, headless, after kiapi.backplane.OptimizeTracks
+// of BackplaneWorks/Backplane_KiCad (pull request 50). Each requested track stands for its whole line, the chain of
+// tracks between pads, vias and junctions. Lines of differential pairs and with arcs stay as they
+// are, so does a locked track (a line is cut at each one), and a line whose optimized form would collide stays too. One undo step; zones are not refilled. With neither
+// items nor nets every track of the board is a target; give one of them, not both. Returns KelvinOptimizeTracksResponse.
+message KelvinOptimizeTracks
+{
+  kiapi.common.types.ItemHeader header = 1;
+
+  // Tracks or arcs whose lines to optimize; other kinds of item are ignored, an id that is not on the board is a bad request.
+  repeated kiapi.common.types.KIID items = 2;
+
+  // Optimize the tracks of these nets.
+  repeated string nets = 3;
+
+  // "low", "medium" or "full"; empty means "medium".
+  string effort = 4;
+
+  // Also remove other lines of the same net between the same two joints as an optimized line, unless one is locked.
+  bool remove_loops = 5;
+}
+
+message KelvinOptimizeTracksResponse
+{
+  // Lines found among the requested tracks; a line asked for through several tracks counts once.
+  int32 considered = 1;
+
+  // Lines rewritten.
+  int32 optimized = 2;
+
+  // Lines left alone because they are differential pair members, contain arcs or are locked.
+  int32 skipped_diff_pair = 3;
+
+  int32 skipped_arcs = 4;
+
+  int32 skipped_locked = 5;
+
+  // Lines removed by remove_loops.
+  int32 loops_removed = 6;
+
+  // Tracks created in place of the old ones.
+  repeated kiapi.common.types.KIID changed = 7;
+
+  // Tracks taken off the board.
+  repeated kiapi.common.types.KIID removed = 8;
+
+  // Copper length saved, in nanometres.
+  int64 length_saved = 9;
+}
+
 // Kelvin extension, not in KiCad: the stored centre of every arc shape of the board, including the arcs inside
 // footprints.  The ArcShape message of the API carries three points, and the centre that a client computes from
 // them can differ by a nanometre from the centre that the file stores.  Returns KelvinArcCentersResponse.

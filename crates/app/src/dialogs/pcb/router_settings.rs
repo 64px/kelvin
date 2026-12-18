@@ -7,7 +7,7 @@ use serde_json::Value;
 use crate::dialogs::{Control, Dialog, Values, no_check, no_close, no_load, title_key, unchanged};
 use crate::shell::palette::form::Form;
 
-const OPTIONS: [&str; 11] = [
+const OPTIONS: [&str; 12] = [
     "mode",
     "shove_vias",
     "jump_over_obstacles",
@@ -17,6 +17,7 @@ const OPTIONS: [&str; 11] = [
     "optimize_entire_dragged_track",
     "auto_posture",
     "fix_all_segments",
+    "orthogonal_pad_entry",
     "allow_drc_violations",
     "free_angle_mode",
 ];
@@ -25,7 +26,7 @@ const fn switch(name: &'static str, on: bool, label: &'static str, section: &'st
     Control::new(ArgDef::new(name, ArgKind::Bool, "").default(if on { "true" } else { "false" }), label, section)
 }
 
-static CONTROLS: [Control; 11] = [
+static CONTROLS: [Control; 12] = [
     Control::new(ArgDef::new("mode", ArgKind::Text, "").values(&["mark_obstacles", "shove", "walkaround"]).default("\"walkaround\""), "Mode", "")
         .choices(&["Highlight collisions", "Shove", "Walk around"])
         .help("Shove pushes the tracks that are in the way. Walk around routes past them. Highlight collisions routes through them and marks the conflicts."),
@@ -39,6 +40,8 @@ static CONTROLS: [Control; 11] = [
     switch("optimize_entire_dragged_track", false, "Optimize entire track being dragged", "Routing"),
     switch("auto_posture", true, "Pick the corner posture from the mouse", "Routing"),
     switch("fix_all_segments", true, "Fix all segments when routing", "Routing"),
+    switch("orthogonal_pad_entry", true, "Leave and enter pads straight", "Routing")
+        .help("A track leaves a pad along one of the pad's axes and runs a track width past its edge before it bends. The same holds for the pad it ends on. An exit that would collide is not taken."),
 ];
 
 pub static ROUTER_SETTINGS: Dialog = Dialog {

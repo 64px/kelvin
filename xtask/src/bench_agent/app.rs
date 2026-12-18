@@ -12,6 +12,7 @@ use super::spec::{Draft, Expect, Job};
 use super::{change, review};
 use crate::bench_ax::Verdict;
 
+pub(super) mod drive;
 mod host;
 #[cfg(test)]
 mod transport;

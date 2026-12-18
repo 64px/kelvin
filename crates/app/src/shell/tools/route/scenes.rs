@@ -85,6 +85,7 @@ pub fn scene(s: &mut State, kind: &str) {
         "pair" => scene_pair(s, &layer, mode),
         "drag" | "drag-free" => scene_drag(s, kind == "drag-free", mode),
         "drag-footprint" => scene_drag_footprint(s, &layer, mode),
+        "pad-exit" => scene_pad_exit(s, &layer, mode),
         _ => {
             let pairs = scene_pairs(s, kind == "highlight");
             let chosen = if kind == "shove" { pairs.iter().position(|&(a, b)| scene_shoves(s, a, b, &layer)) } else { Some(0).filter(|_| !pairs.is_empty()) };
@@ -405,6 +406,29 @@ fn scene_pairs(s: &State, across: bool) -> Vec<(V2, V2)> {
     }
     out.sort_by_key(|&(not_p1, distance, ..)| (not_p1, distance));
     out.into_iter().take(60).map(|(_, _, a, b)| (a, b)).collect()
+}
+
+fn scene_pad_exit(s: &mut State, layer: &str, mode: &str) {
+    let Some(&(start, head)) = scene_pairs(s, false).first() else {
+        eprintln!("kelvin: scene set-up route pad-exit: no pad pair");
+        return;
+    };
+    let found = s.engine.as_ref().and_then(|e| e.design().board.as_ref()).and_then(|(_, board)| {
+        board.footprints.iter().find_map(|f| f.pads.iter().find(|p| p.pos == start).map(|p| (f.uuid, p.uuid)))
+    });
+    let Some((footprint, pad)) = found else { return };
+    scene_edit(s, "board_item.rotate", json!({ "ids": [footprint.to_string()], "angle": 30 }));
+    let turned = s.engine.as_ref().and_then(|e| e.design().board.as_ref()).and_then(|(_, board)| {
+        board.footprints.iter().flat_map(|f| f.pads.iter()).find(|p| p.uuid == pad).map(|p| p.pos)
+    });
+    let Some(start) = turned else { return };
+    if step(s, "route.start", json!({ "at": [start.x, start.y], "layer": layer, "mode": mode })) {
+        step(s, "route.move", json!({ "at": [head.x, head.y] }));
+        if let Some(r) = route(s) {
+            r.cursor = Some((head, None));
+            r.start = Some(start);
+        }
+    }
 }
 
 fn scene_pair(s: &mut State, layer: &str, mode: &str) {

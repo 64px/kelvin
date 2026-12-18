@@ -16,11 +16,14 @@ mod saving;
 mod receipt;
 mod setup;
 mod text;
+mod unsaved;
 use feedback::{compact, next_hints, rank};
 pub use dsl::LAYOUT_EXAMPLE;
 pub use parse::{WHY_MAX, refuse_misplaced_flags, renamed_flag, validate_create};
 use parse::{Request, Verify, parse};
 use saving::{Held, Holds, gate_holds, refusal};
+pub use unsaved::only_the_board_is_unsaved;
+use unsaved::unchecked_files;
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Answer {
@@ -33,7 +36,6 @@ pub fn instructions(attached: bool) -> String {
 }
 
 const LISTED: usize = 1_000;
-const CHECKED_FILES: [&str; 4] = [".kicad_pcb", ".kicad_sch", ".kicad_pro", ".kicad_dru"];
 const SAME_PLACE_MM: f64 = 1.0;
 
 pub type Inner<S> = fn(&mut S, &str, Value) -> Result<Answer, String>;
@@ -102,10 +104,6 @@ struct Facts {
     schematic: bool,
     unsaved: Vec<String>,
     checked_library_additions: Vec<String>,
-}
-
-fn unchecked_files(unsaved: &[String]) -> Vec<&str> {
-    unsaved.iter().map(String::as_str).filter(|file| !CHECKED_FILES.iter().any(|kind| file.ends_with(kind))).collect()
 }
 
 fn facts_of<S>(state: &mut S, inner: Inner<S>) -> Result<Facts, String> {
@@ -365,7 +363,7 @@ fn run_request<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value, 
         Some(Ok(facts)) if applied || !facts.unsaved.is_empty() => {
             for (name, erc, present, asked) in [("drc", false, facts.board, Verify::Drc), ("erc", true, facts.schematic, Verify::Erc)] {
                 let gated = save && present;
-                if !gated && !(verify == asked || (verify == Verify::All && present)) {
+                if !gated && (!(verify == asked || (verify == Verify::All && present)) || erc && verify == Verify::All && only_the_board_is_unsaved(&facts.unsaved)) {
                     continue;
                 }
                 let before = check(state, inner, erc, true).and_then(|report| match report["unread"].as_str() {

@@ -9,6 +9,7 @@ mod info;
 mod item_settings;
 mod items;
 mod move_items;
+mod optimize_tracks;
 mod app_actions;
 mod arc_centers;
 mod checked_save;
@@ -127,6 +128,7 @@ impl PcbHandler {
             "kiapi.board.commands.FlipItems" => run(request, |client, request| self.handle_flip_items(engine, connection, client, &request)),
             "kiapi.board.commands.KelvinMoveItems" => run(request, |client, request| self.handle_move_items(engine, connection, client, &request)),
             "kiapi.board.commands.KelvinFillZones" => run(request, |client, request: bc::KelvinFillZones| self.handle_fill_zones(engine, client, &request)),
+            "kiapi.board.commands.KelvinOptimizeTracks" => run(request, |client, request: bc::KelvinOptimizeTracks| self.handle_optimize_tracks(engine, client, &request)),
             "kiapi.board.commands.KelvinSetItemSettings" => run(request, |_, request: bc::KelvinSetItemSettings| self.handle_set_item_settings(engine, &request)),
             "kiapi.board.commands.KelvinExportSpecctraDsn" => run(request, |_, request: bc::KelvinExportSpecctraDsn| self.handle_export_specctra_dsn(engine, &request)),
             "kiapi.board.commands.KelvinImportSpecctraSession" => run(request, |client, request: bc::KelvinImportSpecctraSession| self.handle_import_specctra_session(engine, client, &request)),

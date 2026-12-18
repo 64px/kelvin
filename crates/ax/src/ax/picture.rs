@@ -1,11 +1,13 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+mod look;
 mod save;
 #[cfg(test)]
 mod view_tests;
 mod views;
 
+use look::Look;
 use views::{Side, render_3d, render_library};
 
 pub use save::SavedPicture;
@@ -132,6 +134,8 @@ pub struct RenderArgs {
     layers: Vec<String>,
     #[serde(default)]
     of: Option<String>,
+    #[serde(default)]
+    look: Option<Look>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]

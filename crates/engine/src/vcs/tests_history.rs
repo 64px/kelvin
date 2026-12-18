@@ -310,3 +310,62 @@ fn restore_and_rollback_refuse_a_link_to_an_unrelated_directory() {
     assert!(error.contains("rollback failed") && error.contains("Restore path is a link"), "{error}");
     assert_eq!(std::fs::read_to_string(outside.join("other.kicad_sch")).unwrap(), "keep");
 }
+
+fn modified_at(dir: &Path, name: &str, offset_seconds: i64) {
+    let now = std::time::SystemTime::now();
+    let at = if offset_seconds < 0 { now - Duration::from_secs(offset_seconds.unsigned_abs()) } else { now + Duration::from_secs(offset_seconds.unsigned_abs()) };
+    std::fs::File::options().write(true).open(dir.join(name)).unwrap().set_modified(at).unwrap();
+}
+
+fn an_autosave_over_a_saved_board(dir: &Path) -> LocalHistory {
+    let history = LocalHistory::new(dir);
+    write(dir, "board.kicad_sch", "saved");
+    assert!(snapshot_of(dir, "saved"));
+    assert!(history.tag_save("project"));
+    write(dir, "board.kicad_sch", "autosaved");
+    assert!(snapshot_of(dir, "Autosave"));
+    history
+}
+
+#[test]
+fn an_autosave_is_offered_after_a_crash_and_with_a_warning_after_a_save_outside_but_not_when_the_files_match_it() {
+    let temp = Temp::new();
+    let dir = project(&temp);
+    let history = an_autosave_over_a_saved_board(&dir);
+    assert!(history.recovery_offer().is_none(), "the files on disk are the autosave");
+
+    write(&dir, "board.kicad_sch", "saved headless");
+    modified_at(&dir, "board.kicad_sch", 3600);
+    let offer = history.recovery_offer().expect("the autosave still holds work that the files do not");
+    assert_eq!(offer.changed_since.iter().map(|(file, _)| file.as_str()).collect::<Vec<_>>(), ["board.kicad_sch"]);
+
+    write(&dir, "board.kicad_sch", "saved");
+    modified_at(&dir, "board.kicad_sch", -3600);
+    let offer = history.recovery_offer().expect("a crash leaves the saved files older than the autosave");
+    assert!(offer.changed_since.is_empty() && offer.saved < offer.autosaved);
+}
+
+#[test]
+fn a_project_file_that_only_moved_in_time_after_the_autosave_stays_offered_without_a_later_saved_time() {
+    let temp = Temp::new();
+    let dir = project(&temp);
+    let history = an_autosave_over_a_saved_board(&dir);
+    write(&dir, "board.kicad_sch", "saved");
+    modified_at(&dir, "board.kicad_sch", 3600);
+    let offer = history.recovery_offer().expect("a sync that moves times is not a save");
+    assert!(offer.changed_since.is_empty() && offer.saved <= offer.autosaved, "{offer:?}");
+}
+
+#[test]
+fn a_view_state_file_rewritten_at_close_does_not_date_the_last_save_of_the_project_files() {
+    let temp = Temp::new();
+    let dir = project(&temp);
+    write(&dir, "board.kicad_prl", "{}");
+    let history = an_autosave_over_a_saved_board(&dir);
+    write(&dir, "board.kicad_sch", "saved");
+    modified_at(&dir, "board.kicad_sch", -3600);
+    write(&dir, "board.kicad_prl", "{\"closed\":true}");
+    modified_at(&dir, "board.kicad_prl", -60);
+    let offer = history.recovery_offer().expect("the autosave is the newer work");
+    assert!(offer.saved + Duration::from_secs(1800) < offer.autosaved, "{offer:?}");
+}

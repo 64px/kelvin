@@ -94,7 +94,11 @@ pub fn open_remap(s: &mut State) {
 }
 
 pub fn open_rescue(s: &mut State) {
-    let Some(answer) = s.engine.as_ref().and_then(|engine| engine.query("project.rescue_candidates", &Value::Null).ok()) else { return };
+    let Some(engine) = s.engine.as_ref() else { return };
+    let answer = match engine.query("project.rescue_candidates", &Value::Null) {
+        Ok(answer) => answer,
+        Err(error) => return s.say(Kind::Refusal { near: None }, "Rescue Symbols", error.to_string()),
+    };
     let candidates = answer["candidates"].as_array().cloned().unwrap_or_default();
     s.set_view(crate::shell::View::Schematic);
     if candidates.is_empty() {

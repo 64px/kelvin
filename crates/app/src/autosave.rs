@@ -691,7 +691,7 @@ impl State {
             then(s, answer.reply == Reply::Cancel);
         })
         .icon(Icon::Question)
-        .buttons(&[(Reply::Yes, "Restore Auto-saved"), (Reply::No, "Keep Current"), (Reply::Ok, "Keep Both"), (Reply::Cancel, "Cancel Open")], Some(Reply::Yes))
+        .buttons(&[(Reply::Yes, "Restore Auto-saved"), (Reply::No, "Keep Current"), (Reply::Ok, "Keep Both"), (Reply::Cancel, "Cancel Open")], Some(Reply::No))
         .destructive(Reply::Yes)
         .checklist(rows)
         .cancel_means_cancel(true);

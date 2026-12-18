@@ -41,6 +41,7 @@ pub struct RouteMeter {
     pub clearance: i32,
     pub near: Vec<RouteNear>,
     pub near_reach: i32,
+    pub pad_entry: bool,
 }
 
 impl RouterTool {
@@ -99,6 +100,7 @@ impl RouterTool {
                 clearance,
                 near,
                 near_reach: near_reach(clearance),
+                pad_entry: router.settings().orthogonal_pad_entry,
             })
         })
     }

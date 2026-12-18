@@ -830,7 +830,7 @@ kelvin sch export bom -o bom.csv top.kicad_sch
 
 `kelvin pcb autoroute BOARD --retry --require-complete` tries checked alternatives and holds the file if any requested connection stays open. Add `--net NAME` to limit the work to one net, or `--dry-run` to inspect the result without saving.
 
-`kelvin pcb update`, `pcb autoroute` and `pcb stitch` write only when the save checks pass, and an autoroute that stopped early writes nothing. `--force` writes anyway, so use it only when the user asks.
+`kelvin pcb update`, `pcb autoroute`, `pcb optimize-tracks` and `pcb stitch` write only when the save checks pass, and an autoroute that stopped early writes nothing. `--force` writes anyway, so use it only when the user asks.
 
 For a one-off change pipe JS to `kelvin do PROJECT - --save`. Omit `--save` to preview. Exit 3 means the save checks held the edit and the shell dropped the draft.
 

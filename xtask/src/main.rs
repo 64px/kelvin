@@ -73,6 +73,7 @@ mod plot;
 mod plot_order;
 mod netlist;
 mod oracle_run;
+mod proc_stats;
 mod fs_util;
 mod netlist_read;
 mod parity;
@@ -217,6 +218,7 @@ fn run() -> ExitCode {
         ["frame-times", rest @ ..] => frame_times::run(rest),
         ["bench-app", rest @ ..] => bench_app::run(rest),
         ["bench-agent", rest @ ..] => bench_agent::run(rest),
+        ["bench-attach", rest @ ..] => bench_agent::attach(rest),
         ["bench-ax", rest @ ..] => bench_ax::run(rest),
         ["bench", rest @ ..] => bench::run(rest),
         ["bench-phases", rest @ ..] => bench::phases(rest),

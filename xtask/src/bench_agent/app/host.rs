@@ -53,6 +53,10 @@ impl Host {
         Ok((host, endpoint))
     }
 
+    pub(super) fn pid(&self) -> u32 {
+        self.child.id()
+    }
+
     pub(crate) fn finish(mut self) -> Result<Value, String> {
         drop(self.child.stdin.take());
         let line = self.lines.recv_timeout(Duration::from_secs(10)).map_err(|e| format!("benchmark host failed before shutdown: {e}"))?;
