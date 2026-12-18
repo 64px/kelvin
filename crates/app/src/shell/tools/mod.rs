@@ -72,6 +72,8 @@ mod paste_tests;
 #[cfg(test)]
 mod carry_tests;
 #[cfg(test)]
+mod rotate_card_tests;
+#[cfg(test)]
 mod lifecycle_tests;
 mod lifecycle;
 #[cfg(test)]
