@@ -4,7 +4,7 @@ use crate::router::pns_item::{Item, ItemId};
 use crate::router::pns_itemset::ItemSet;
 use crate::router::pns_node::{NodeId, World};
 use crate::router::pns_routing_settings::{PnsMode, RoutingSettings};
-use crate::router::pns_router::{DM_ANY, DM_CORNER};
+use crate::router::pns_router::DM_CORNER;
 
 use super::fixtures::NET;
 use super::mocks::{MockIface, MockRuleResolver};
