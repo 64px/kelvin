@@ -3,6 +3,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineConfig, loadEnv, type Plugin, type Rollup } from 'vite';
 import { DOCS, docsChrome } from './docs-chrome';
+
+const manualPages = (): { href: string; label: string; sub: string }[] => JSON.parse(readFileSync('src/content/manual.json', 'utf8'));
 import { staticContent } from './static-content';
 
 const TODAY = new Date().toISOString().slice(0, 10);
@@ -59,6 +61,8 @@ function crawlFiles(): Plugin {
     generateBundle() {
       for (const fileName of ['robots.txt', 'sitemap.xml', 'llms.txt', 'llms-full.txt']) {
         const source = readFileSync(`seo/${fileName}`, 'utf8')
+          .replaceAll('{{MANUAL_LINKS}}', manualPages().map((d) => `- [${d.label}]({{SITE_URL}}${d.href}): ${d.sub}`).join('\n'))
+          .replaceAll('{{MANUAL_URLS}}', manualPages().map((d) => `  <url>\n    <loc>{{SITE_URL}}${d.href}</loc>\n    <lastmod>{{LASTMOD ${d.href.slice(1)} src/styles/docs.css docs-chrome.ts}}</lastmod>\n  </url>`).join('\n'))
           .replace(/\{\{LASTMOD ([^}]+)\}\}/g, (_, paths: string) => lastChanged(paths.split(' ')))
           .replaceAll('{{SITE_URL}}', env.VITE_SITE_URL)
           .replaceAll('{{VERSION}}', env.VITE_KELVIN_VERSION)
