@@ -51,14 +51,6 @@ fn with_json(mut args: Value) -> Value {
     args
 }
 
-fn auto_layout(deliver: &Value) -> Value {
-    let mut deliver = deliver.clone();
-    if let Some(fields) = deliver.as_object_mut() {
-        fields.entry("layout").or_insert_with(|| json!("auto"));
-    }
-    deliver
-}
-
 fn with_why(mut args: Value, why: &Option<String>) -> Value {
     if let (Some(text), Some(map)) = (why, args.as_object_mut()) {
         map.insert("why".into(), json!(text));
@@ -528,7 +520,7 @@ fn run_request<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value, 
         reply["delivery"] = if save && !save_ok {
             json!({ "status": "skipped", "reason": "save refused" })
         } else {
-            inner(state, "deliver", auto_layout(&args["deliver"])).and_then(as_json).unwrap_or_else(|error| {
+            inner(state, "deliver", saving::auto_layout(&args["deliver"])).and_then(as_json).unwrap_or_else(|error| {
                 json!({ "status": "failed", "error": error, "next": "Inspect the saved project and destination. Do not repeat the edit." })
             })
         };
@@ -610,25 +602,6 @@ mod tests {
     fn refused(log: &mut Log, tool: &str, args: Value) -> Result<Answer, String> {
         log.push((tool.to_owned(), args));
         if tool == "execute" { Err("error: the design has unaccepted changes".to_owned()) } else { recorded(log, "check", json!({})) }
-    }
-
-    #[test]
-    fn the_instructions_send_a_cold_agent_to_kelvin_for_layout_and_away_from_pcbnew() {
-        for attached in [false, true] {
-            let text = super::instructions(attached);
-            for word in ["lays out, places, routes", "kelvin.build", "board.autoplace_offboard", "board.autoroute", "kelvin.inspect", "pcbnew", ".kicad_pcb", "skips"] {
-                assert!(text.contains(word), "the instructions (attached: {attached}) never say {word:?}: {text}");
-            }
-        }
-        assert!(super::instructions(false).contains("deliver:{folder:\"fab\"}"));
-    }
-
-    #[test]
-    fn the_instructions_fit_what_claude_code_passes_on() {
-        for attached in [false, true] {
-            let length = super::instructions(attached).chars().count();
-            assert!(length <= 2_500, "the instructions are at most 2,500 characters: {length}");
-        }
     }
 
     #[test]

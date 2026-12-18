@@ -342,3 +342,11 @@ mod tests {
         assert_eq!(session.writes, ["deliver"]);
     }
 }
+
+pub(super) fn auto_layout(deliver: &Value) -> Value {
+    let mut deliver = deliver.clone();
+    if let Some(fields) = deliver.as_object_mut() {
+        fields.entry("layout").or_insert_with(|| json!("auto"));
+    }
+    deliver
+}

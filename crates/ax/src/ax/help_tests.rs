@@ -503,6 +503,8 @@ fn the_words_place_route_and_layout_lead_to_the_auto_placer_and_the_autorouter_b
         ("routing", "board.autoroute"),
         ("autoroute", "board.autoroute"),
         ("finish routing", "board.autoroute"),
+        ("pour", "kelvin.board.pour"),
+        ("stitching", "board.stitch_vias"),
     ] {
         let found = ranked_names(&replied(&docs, query, 5));
         assert_eq!(found[0], first, "{query}: {found:?}");
@@ -510,6 +512,8 @@ fn the_words_place_route_and_layout_lead_to_the_auto_placer_and_the_autorouter_b
     let asked = replied(&docs, "place; route; autoroute", 5);
     let needs: Vec<&str> = asked["needs"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
     assert!(needs[0].starts_with("place: board.autoplace_offboard") && needs[1].starts_with("route: board.autoroute") && needs[2].starts_with("autoroute: board.autoroute"), "{asked}");
+    let after_route = ranked_names(&replied(&docs, "route", 5));
+    assert_eq!(after_route[..3], ["board.autoroute", "board.stitch_vias", "kelvin.board.pour"], "{after_route:?}");
 }
 
 #[test]
