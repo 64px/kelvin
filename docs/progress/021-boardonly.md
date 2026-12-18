@@ -42,6 +42,8 @@ CLI/MCP harness: 0 panics (the tools reach the engine through the same registry,
 
 ## For the orchestrator
 
+- 2026-12-18 22:40: drive C fell to 5 GB free during my run on seat-eng2 (a build failed with "not enough space on the disk" at 22:30, pc-sh exits 75 now). Retrying every 10 minutes.
+
 - `board.add_microwave_inductor` with start equal to end and `length` above 0 never leaves the loop in `build_corners_list_s_shape` (`pcb_microwave.rs`, KiCad `MICROWAVE_TOOL::createInductorBetween` has the same `do ... while (full_len < length)`), so it panics on `segment_count` overflow in a debug build and spins in a release build. Not a board-only bug. Exact port kept; a deviation (refuse when the pads cannot hold the length) needs your decision. The harness avoids it by giving each point argument its own place.
 
 - 2026-12-18 20:15: the first build on seat-eng stopped at the build guard: drive C has 9.2 GB free (floor 10 GB, lane rule 27). Work that needs no build goes on; the build is retried every 10 minutes.
