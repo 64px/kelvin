@@ -98,9 +98,10 @@ export function render(c: any, version: string): string {
     c.download &&
       section('download', tag('h2', c.download.h2), downloads, ...Object.values(c.download.notes ?? {}).map((n) => tag('p', n))),
     `<footer><nav aria-label="Guides">${[
-      a('/mcp/', 'MCP guide'),
-      a('/kicad/', 'Kelvin & KiCad'),
+      a('/mcp/', 'MCP server'),
+      a('/kicad/', 'Kelvin vs KiCad'),
       a('/speed/', 'Speed benchmarks'),
+      a('/ci/', 'GitHub Actions'),
       a('/llms.txt', 'llms.txt'),
     ].join(' · ')}</nav>${tag('p', c.legal)}</footer>`,
   ]
@@ -116,7 +117,8 @@ export function staticContent(copyPath = 'src/content/copy.json'): Plugin {
       version = loadEnv(config.mode, config.root, 'VITE_').VITE_KELVIN_VERSION;
       if (!version) throw new Error('static content: VITE_KELVIN_VERSION is not set');
     },
-    transformIndexHtml(html) {
+    transformIndexHtml(html, ctx) {
+      if (ctx.path !== '/index.html') return html;
       const copy = JSON.parse(readFileSync(copyPath, 'utf8'));
       const marker = '<div id="app"></div>';
       if (!html.includes(marker)) throw new Error(`static content: ${marker} not found in index.html`);

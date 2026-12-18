@@ -6,14 +6,18 @@
   </url>
   <url>
     <loc>{{SITE_URL}}/mcp/</loc>
-    <lastmod>{{LASTMOD public/mcp}}</lastmod>
+    <lastmod>{{LASTMOD mcp src/styles/docs.css docs-chrome.ts}}</lastmod>
   </url>
   <url>
     <loc>{{SITE_URL}}/kicad/</loc>
-    <lastmod>{{LASTMOD public/kicad}}</lastmod>
+    <lastmod>{{LASTMOD kicad src/styles/docs.css docs-chrome.ts}}</lastmod>
   </url>
   <url>
     <loc>{{SITE_URL}}/speed/</loc>
-    <lastmod>{{LASTMOD public/speed}}</lastmod>
+    <lastmod>{{LASTMOD speed src/styles/docs.css docs-chrome.ts}}</lastmod>
+  </url>
+  <url>
+    <loc>{{SITE_URL}}/ci/</loc>
+    <lastmod>{{LASTMOD ci src/styles/docs.css docs-chrome.ts}}</lastmod>
   </url>
 </urlset>

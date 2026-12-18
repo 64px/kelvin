@@ -1,0 +1,184 @@
+import { readFileSync } from 'node:fs';
+import type { HtmlTagDescriptor, Plugin } from 'vite';
+import { ICONS } from './src/ui/os-icons';
+
+const SITE = 'https://trykelvin.app';
+const REPO = 'https://github.com/hridaya423/kelvin';
+const TODAY = new Date().toISOString().slice(0, 10);
+const SPONSOR = 'https://github.com/sponsors/hridaya423';
+
+export const DOCS = [
+  { href: '/mcp/', label: 'MCP server', sub: 'Claude Code, Codex, Cursor' },
+  { href: '/kicad/', label: 'Kelvin vs KiCad', sub: 'Files, parity, limits' },
+  { href: '/speed/', label: 'Speed benchmarks', sub: '138 timed jobs' },
+  { href: '/ci/', label: 'GitHub Actions', sub: 'DRC and fab on each push' },
+];
+
+const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const strip = (v: string) =>
+  v
+    .replace(/<[^>]+>/g, '')
+    .replace(/\s+/g, ' ')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&')
+    .trim();
+const line = (d: string) =>
+  `<svg class="ico ico--line" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${d}"/></svg>`;
+
+function wordmark(): string {
+  const raw = readFileSync('public/brand/wordmark-banner.svg', 'utf8');
+  const path = raw.match(/<path\b[^>]*>/)?.[0] ?? '';
+  const d = path.match(/\sd="([^"]+)"/)?.[1] ?? '';
+  const transform = path.match(/transform="([^"]+)"/)?.[1] ?? '';
+  return `<svg viewBox="360 72 560 116" height="26" width="126" aria-hidden="true" focusable="false"><path transform="${transform}" fill="#c9744a" fill-rule="evenodd" d="${d}"/></svg>`;
+}
+
+function header(nav: { links: string[]; targets: string[]; cta: string; github: string; sponsor: string }): string {
+  const links = nav.links
+    .map((name, i) => {
+      const target = nav.targets[i];
+      const href = target.startsWith('/') ? target : `/#${target}`;
+      return `<a href="${href}"${target.startsWith('/') ? ' aria-current="page"' : ''}>${esc(name)}</a>`;
+    })
+    .join('');
+  return `<header id="nav">
+<a class="sr-only" href="#doc">Skip to content</a>
+<a class="nav-mark" id="nav-mark" href="/" aria-label="Kelvin home">${wordmark()}</a>
+<nav class="nav-links" aria-label="Site">${links}</nav>
+<div class="nav-actions">
+<a class="nav-pill nav-star" href="${REPO}">${line(ICONS.star)}<span class="nav-pill-name">${esc(nav.github)}</span><span class="nav-count"><span></span></span></a>
+<a class="nav-pill nav-heart" href="${SPONSOR}">${line(ICONS.heart)}<span class="nav-pill-name">${esc(nav.sponsor)}</span></a>
+<a class="btn btn--primary btn--sm" href="/#download">${esc(nav.cta)}</a>
+</div>
+</header>`;
+}
+
+function sidebar(path: string): string {
+  const items = DOCS.map(
+    (d) =>
+      `<li><a href="${d.href}"${d.href === path ? ' aria-current="page"' : ''}><span class="doc-side-t">${esc(d.label)}</span><span class="doc-side-s">${esc(d.sub)}</span></a></li>`,
+  ).join('');
+  return `<nav class="doc-side" aria-label="Docs"><p class="doc-side-h">Docs</p><ol>${items}</ol></nav>`;
+}
+
+function toc(main: string): string {
+  const items = [...main.matchAll(/<h2 id="([^"]+)"[^>]*>([\s\S]*?)<\/h2>/g)]
+    .map(([, id, inner]) => `<li><a href="#${id}">${esc(strip(inner))}</a></li>`)
+    .join('');
+  return `<aside class="doc-toc" aria-label="On this page"><p class="doc-toc-h">On this page</p><div class="doc-toc-rail"><ol>${items}</ol><i class="doc-toc-via" aria-hidden="true"></i></div></aside>`;
+}
+
+function pager(path: string): string {
+  const at = DOCS.findIndex((d) => d.href === path);
+  const prev = DOCS[at - 1];
+  const next = DOCS[at + 1];
+  const cell = (d: (typeof DOCS)[number] | undefined, dir: 'prev' | 'next') =>
+    d
+      ? `<a class="doc-pager-${dir}" href="${d.href}"><span>${dir === 'prev' ? 'Previous' : 'Next'}</span><strong>${esc(d.label)}</strong></a>`
+      : '<span></span>';
+  return `<nav class="doc-pager" aria-label="More docs">${cell(prev, 'prev')}${cell(next, 'next')}</nav>`;
+}
+
+function anchors(main: string): string {
+  return main.replace(
+    /<h2 id="([^"]+)"([^>]*)>([\s\S]*?)<\/h2>/g,
+    (_, id, attrs, inner) =>
+      `<h2 id="${id}"${attrs}><a class="h-anchor" href="#${id}" aria-hidden="true" tabindex="-1">#</a>${inner}</h2>`,
+  );
+}
+
+function footer(note: string, legal: string): string {
+  const links = [...DOCS.map((d) => `<a href="${d.href}">${esc(d.label)}</a>`), '<a href="/llms.txt">llms.txt</a>', `<a href="${REPO}">GitHub</a>`].join('');
+  return `<footer class="legal doc-foot"><nav class="legal-guides" aria-label="Guides">${links}</nav><p>${esc(note)}</p><p>${esc(legal)}</p></footer>`;
+}
+
+function head(path: string, html: string): HtmlTagDescriptor[] {
+  const title = strip(html.match(/<title>([\s\S]*?)<\/title>/)?.[1] ?? '');
+  const description = strip(html.match(/<meta name="description" content="([^"]*)"/)?.[1] ?? '');
+  const h1 = strip(html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)?.[1] ?? title);
+  const url = `${SITE}${path}`;
+  const label = DOCS.find((d) => d.href === path)!.label;
+  const meta = (key: 'name' | 'property', id: string, content: string): HtmlTagDescriptor => ({
+    tag: 'meta',
+    attrs: { [key]: id, content },
+    injectTo: 'head',
+  });
+  const linkTag = (attrs: Record<string, string>): HtmlTagDescriptor => ({ tag: 'link', attrs, injectTo: 'head' });
+  const graph = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'TechArticle',
+        headline: h1,
+        description,
+        url,
+        dateModified: TODAY,
+        author: { '@type': 'Person', name: 'hridaya423', url: 'https://github.com/hridaya423' },
+        about: { '@id': `${SITE}/#app` },
+        isPartOf: { '@id': `${SITE}/#website` },
+      },
+      {
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Kelvin', item: `${SITE}/` },
+          { '@type': 'ListItem', position: 2, name: label, item: url },
+        ],
+      },
+    ],
+  };
+  return [
+    linkTag({ rel: 'canonical', href: url }),
+    meta('name', 'robots', 'index, follow, max-snippet:-1, max-image-preview:large'),
+    meta('name', 'theme-color', '#ebebec'),
+    meta('name', 'color-scheme', 'light'),
+    meta('property', 'og:type', 'article'),
+    meta('property', 'og:site_name', 'Kelvin'),
+    meta('property', 'og:url', url),
+    meta('property', 'og:title', title),
+    meta('property', 'og:description', description),
+    meta('property', 'og:image', `${SITE}/og.png`),
+    meta('name', 'twitter:card', 'summary_large_image'),
+    linkTag({ rel: 'icon', href: '/favicon.ico', sizes: '32x32' }),
+    linkTag({ rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }),
+    linkTag({ rel: 'apple-touch-icon', href: '/apple-touch-icon.png' }),
+    linkTag({ rel: 'alternate', type: 'text/markdown', href: '/llms.txt', title: 'Kelvin for language models' }),
+    { tag: 'script', attrs: { type: 'application/ld+json' }, children: JSON.stringify(graph), injectTo: 'head' },
+    { tag: 'script', attrs: { src: '/analytics.js', defer: true }, injectTo: 'head' },
+  ];
+}
+
+export function docsChrome(copyPath = 'src/content/copy.json'): Plugin {
+  return {
+    name: 'kelvin-docs-chrome',
+    transformIndexHtml(html, ctx) {
+      const open = html.indexOf('<main id="doc"');
+      if (open < 0) return html;
+      const close = html.indexOf('</main>', open) + '</main>'.length;
+      const path = ctx.path.replace(/index\.html$/, '');
+      if (!DOCS.some((d) => d.href === path)) throw new Error(`docs chrome: ${ctx.path} is not in DOCS`);
+      const copy = JSON.parse(readFileSync(copyPath, 'utf8'));
+      const raw = html.slice(open, close);
+      const main = anchors(raw)
+        .replace(/<code>([^<]{28,})<\/code>/g, '<code class="long">$1</code>')
+        .replace('</main>', `${pager(path)}</main>`);
+      const body =
+        `${header(copy.nav)}<div class="doc-shell">${sidebar(path)}${main}${toc(raw)}</div>` +
+        footer('Kelvin is free software under GPL-3.0-or-later, made by hridaya423.', copy.legal);
+      return {
+        html: html.slice(0, open) + body + html.slice(close),
+        tags: [
+          ...head(path, html),
+          {
+            tag: 'script',
+            children:
+              "document.documentElement.classList.add('js');setTimeout(function(){if(!document.documentElement.dataset.ready)document.documentElement.classList.remove('js')},4000)",
+            injectTo: 'head-prepend',
+          },
+        ],
+      };
+    },
+  };
+}

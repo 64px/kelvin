@@ -4,11 +4,51 @@ posthog.init('phc_BNpKqnRcAsJXBKbVVfUocCVage35dpRp2L5VF6SUBkjc', {
   ui_host: 'https://us.posthog.com',
   defaults: '2026-08-30',
   cookieless_mode: 'always',
-  autocapture: false,
+  person_profiles: 'never',
+  autocapture: {
+    dom_event_allowlist: ['click'],
+    element_allowlist: ['a', 'button'],
+    css_selector_ignorelist: ['.ph-no-capture'],
+  },
+  capture_heatmaps: true,
+  capture_dead_clicks: true,
+  capture_exceptions: true,
+  capture_performance: { web_vitals: true, web_vitals_allowed_metrics: ['LCP', 'CLS', 'FCP', 'INP'] },
   disable_session_recording: true,
   disable_surveys: true,
 });
-document.addEventListener('click', (event) => {
-  const link = event.target instanceof Element && event.target.closest('a[href*="/releases/download/"]');
-  if (link) posthog.capture('download_clicked', { file: link.href.split('/').pop() });
-});
+(function () {
+  var send = function (name, props) {
+    posthog.capture(name, props, { send_instantly: true });
+  };
+  var where = function (el) {
+    var tagged = el.closest('[data-ph-location]');
+    if (tagged) return tagged.getAttribute('data-ph-location');
+    if (el.closest('#nav')) return 'nav';
+    if (el.closest('footer')) return 'footer';
+    if (el.closest('main#doc')) return 'docs-body';
+    var section = el.closest('section[id]');
+    return section ? section.id : undefined;
+  };
+  var platformOf = function (file) {
+    if (/macos|\.dmg/i.test(file)) return 'macos';
+    if (/windows|\.exe|\.msi/i.test(file)) return 'windows';
+    if (/linux|\.tar|\.appimage|\.deb|\.rpm/i.test(file)) return 'linux';
+    return 'other';
+  };
+  var onLink = function (event) {
+    if (event.type === 'auxclick' && event.button !== 1) return;
+    var a = event.target instanceof Element ? event.target.closest('a[href]') : null;
+    if (!a) return;
+    var url = new URL(a.href, location.href);
+    if (url.protocol.indexOf('http') !== 0) return;
+    var dl = url.pathname.match(/\/releases\/download\/([^/]+)\/([^/]+)$/);
+    if (dl) {
+      send('download_clicked', { file: dl[2], version: dl[1], platform: platformOf(dl[2]), location: where(a), href: url.href });
+    } else if (url.host !== location.host) {
+      send('outbound_click', { href: url.origin + url.pathname, host: url.host, label: a.textContent.trim().slice(0, 60), location: where(a) });
+    }
+  };
+  document.addEventListener('click', onLink);
+  document.addEventListener('auxclick', onLink);
+})();

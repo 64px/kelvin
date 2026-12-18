@@ -4,7 +4,7 @@
 
 Version described: {{VERSION}}. Last updated: {{DATE}}. Source: https://github.com/hridaya423/kelvin. Licence: GPL-3.0-or-later.
 
-[Kelvin website]({{SITE_URL}}/) · [MCP guide]({{SITE_URL}}/mcp/) · [Kelvin and KiCad]({{SITE_URL}}/kicad/) · [Speed benchmarks]({{SITE_URL}}/speed/)
+[Kelvin website]({{SITE_URL}}/) · [MCP server]({{SITE_URL}}/mcp/) · [Kelvin vs KiCad]({{SITE_URL}}/kicad/) · [Speed benchmarks]({{SITE_URL}}/speed/) · [GitHub Actions]({{SITE_URL}}/ci/)
 
 ## What it is
 
@@ -25,6 +25,7 @@ Kelvin is not KiCad, not a KiCad plugin, and not endorsed by the KiCad project. 
 - The Windows package holds KiCad 10's symbol and footprint libraries and ngspice for the simulator, and no 3D models. The macOS package also includes ngspice.
 - A build from source reads the stock libraries from a KiCad 10 installation.
 - The Linux package holds no ngspice; the simulator needs `libngspice` from the system.
+- In 0.2.0, `kelvin pcb fab` stalls during zone refill on a machine with two CPUs or fewer, such as a hosted GitHub Actions runner. Set `RAYON_NUM_THREADS=4` on that command, or pass `--no-refill`. The [GitHub Actions guide]({{SITE_URL}}/ci/) has a tested workflow.
 
 ## Install
 

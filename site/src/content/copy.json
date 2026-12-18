@@ -8,13 +8,15 @@
     "links": [
       "Speed",
       "Agents",
-      "Features"
+      "Features",
+      "Docs"
     ],
     "cta": "Download",
     "targets": [
       "speed",
       "agents",
-      "views"
+      "views",
+      "/mcp/"
     ],
     "github": "Star",
     "sponsor": "Sponsor"

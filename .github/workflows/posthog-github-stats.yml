@@ -1,0 +1,118 @@
+name: GitHub stats to PostHog
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: posthog-github-stats
+  cancel-in-progress: false
+
+jobs:
+  send:
+    if: github.repository == 'hridaya423/kelvin'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TRAFFIC_TOKEN: ${{ secrets.GH_TRAFFIC_TOKEN }}
+      REPO: ${{ github.repository }}
+      POSTHOG_KEY: phc_BNpKqnRcAsJXBKbVVfUocCVage35dpRp2L5VF6SUBkjc
+      POSTHOG_URL: https://us.i.posthog.com/batch/
+    steps:
+      - name: Read public stats and send them to PostHog
+        run: |
+          set -euo pipefail
+          day=$(date -u +%F)
+          now=$(date -u +%FT%TZ)
+
+          repo=$(gh api "repos/$REPO")
+          open_prs=$(gh api -X GET search/issues -f q="repo:$REPO type:pr state:open" -f per_page=1 --jq .total_count)
+          releases=$(gh api "repos/$REPO/releases" --paginate | jq -s 'add // []')
+
+          stats=$(jq -n --argjson repo "$repo" --argjson releases "$releases" \
+            --argjson open_prs "$open_prs" --arg day "$day" --arg now "$now" '
+            ([$releases[] | .assets[] | select(.name != "SHA256SUMS") | .download_count] | add // 0) as $dl
+            | {
+              event: "github_stats",
+              distinct_id: "github:\($repo.full_name)",
+              timestamp: $now,
+              properties: {
+                "$process_person_profile": false,
+                "$lib": "github-actions",
+                "$insert_id": "github_stats-\($day)",
+                repo: $repo.full_name,
+                stars: $repo.stargazers_count,
+                forks: $repo.forks_count,
+                watchers: $repo.subscribers_count,
+                open_issues: ($repo.open_issues_count - $open_prs),
+                open_prs: $open_prs,
+                network: $repo.network_count,
+                size_kb: $repo.size,
+                releases: ($releases | length),
+                latest_release: ($releases | map(select(.prerelease | not)) | .[0].tag_name // null),
+                release_downloads_total: $dl,
+                pushed_at: $repo.pushed_at
+              }
+            }')
+
+          assets=$(jq -n --argjson releases "$releases" --arg day "$day" --arg now "$now" --arg repo "$REPO" '
+            [ $releases[] as $r | $r.assets[] | select(.name != "SHA256SUMS") | {
+              event: "github_release_asset",
+              distinct_id: "github:\($repo)",
+              timestamp: $now,
+              properties: {
+                "$process_person_profile": false,
+                "$lib": "github-actions",
+                "$insert_id": "github_release_asset-\($day)-\($r.tag_name)-\(.name)",
+                repo: $repo,
+                tag: $r.tag_name,
+                prerelease: $r.prerelease,
+                asset: .name,
+                platform: (if (.name | test("macos|\\.dmg"; "i")) then "macos"
+                           elif (.name | test("windows|\\.exe|\\.msi"; "i")) then "windows"
+                           elif (.name | test("linux|\\.tar|\\.AppImage|\\.deb|\\.rpm"; "i")) then "linux"
+                           else "other" end),
+                downloads: .download_count,
+                published_at: $r.published_at
+              }
+            } ]')
+
+          traffic='[]'
+          if [ -n "${TRAFFIC_TOKEN:-}" ]; then
+            views=$(GH_TOKEN="$TRAFFIC_TOKEN" gh api "repos/$REPO/traffic/views")
+            clones=$(GH_TOKEN="$TRAFFIC_TOKEN" gh api "repos/$REPO/traffic/clones")
+            refs=$(GH_TOKEN="$TRAFFIC_TOKEN" gh api "repos/$REPO/traffic/popular/referrers")
+            traffic=$(jq -n --argjson v "$views" --argjson c "$clones" --argjson r "$refs" \
+              --arg repo "$REPO" --arg day "$day" --arg now "$now" '
+              [ {
+                event: "github_traffic",
+                distinct_id: "github:\($repo)",
+                timestamp: $now,
+                properties: {
+                  "$process_person_profile": false,
+                  "$lib": "github-actions",
+                  "$insert_id": "github_traffic-\($day)",
+                  repo: $repo,
+                  views_14d: $v.count,
+                  unique_visitors_14d: $v.uniques,
+                  clones_14d: $c.count,
+                  unique_cloners_14d: $c.uniques,
+                  referrers: $r
+                }
+              } ]')
+          fi
+
+          jq -n --arg key "$POSTHOG_KEY" --argjson s "$stats" --argjson a "$assets" --argjson t "$traffic" \
+            '{api_key: $key, batch: ([$s] + $a + $t)}' > payload.json
+
+          status=$(curl -sS -o response.json -w '%{http_code}' -X POST \
+            -H 'Content-Type: application/json' --data-binary @payload.json "$POSTHOG_URL")
+          cat response.json; echo
+          test "$status" = 200
+          jq -e '.status == "Ok" or .status == 1' response.json > /dev/null
+          echo "Sent $(jq '.batch | length' payload.json) events"

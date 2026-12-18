@@ -1,6 +1,8 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { defineConfig, loadEnv, type Plugin, type Rollup } from 'vite';
+import { DOCS, docsChrome } from './docs-chrome';
 import { staticContent } from './static-content';
 
 const TODAY = new Date().toISOString().slice(0, 10);
@@ -22,7 +24,7 @@ function copyMeta(): Plugin {
           .replaceAll('{{date}}', TODAY),
         tags: [
           ...(display ? [{ tag: 'link', attrs: { rel: 'preload', as: 'font', type: 'font/woff2', href: `/${display}`, crossorigin: '' }, injectTo: 'head' as const }] : []),
-          ...introChunks(ctx.bundle).map((href) => ({ tag: 'link', attrs: { rel: 'modulepreload', href: `/${href}` }, injectTo: 'head' as const })),
+          ...(ctx.path === '/index.html' ? introChunks(ctx.bundle) : []).map((href) => ({ tag: 'link', attrs: { rel: 'modulepreload', href: `/${href}` }, injectTo: 'head' as const })),
         ],
       };
     },
@@ -67,7 +69,13 @@ function crawlFiles(): Plugin {
   };
 }
 
+const pages = Object.fromEntries(
+  [['main', 'index.html'], ...DOCS.map((d) => [d.href.slice(1, -1), `${d.href.slice(1)}index.html`])]
+    .filter(([, file]) => existsSync(file))
+    .map(([name, file]) => [name, resolve(__dirname, file)]),
+);
+
 export default defineConfig({
-  plugins: [copyMeta(), staticContent(), crawlFiles()],
-  build: { target: 'es2022' },
+  plugins: [copyMeta(), docsChrome(), staticContent(), crawlFiles()],
+  build: { target: 'es2022', rollupOptions: { input: pages } },
 });

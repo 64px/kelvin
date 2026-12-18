@@ -22,6 +22,7 @@ import { buildPalette } from './ui/palette';
 import { buildOpen } from './ui/open';
 import { buildFaq } from './ui/faq';
 import { buildDownload } from './ui/download';
+import { trackSections } from './ui/seen';
 
 document.title = copy.meta.title;
 
@@ -48,9 +49,10 @@ const guideNav = document.createElement('nav');
 guideNav.className = 'legal-guides';
 guideNav.setAttribute('aria-label', 'Guides');
 for (const [href, label] of [
-  ['/mcp/', 'MCP guide'],
-  ['/kicad/', 'Kelvin & KiCad'],
+  ['/mcp/', 'MCP server'],
+  ['/kicad/', 'Kelvin vs KiCad'],
   ['/speed/', 'Speed benchmarks'],
+  ['/ci/', 'GitHub Actions'],
   ['/llms.txt', 'llms.txt'],
 ]) {
   const link = document.createElement('a');
@@ -63,6 +65,7 @@ legalText.textContent = copy.legal;
 legal.append(guideNav, legalText);
 app.replaceChildren(buildIntro(), buildNav(), main, legal, vignette);
 watchSections();
+trackSections(main.querySelectorAll(':scope > section[id]'));
 const views = main.querySelector<HTMLElement>('#views')!;
 
 initIntro();

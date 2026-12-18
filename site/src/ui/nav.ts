@@ -31,18 +31,23 @@ const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFracti
 const line = (d: string): string =>
   `<svg class="ico ico--line" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${d}"/></svg>`;
 
-function star(): HTMLAnchorElement {
-  const a = link('nav-pill nav-star', REPO, '');
-  const count = el('span', '', '');
-  const stars = el('span', 'nav-count');
-  stars.append(count);
-  a.append(svg(line(ICONS.star)), el('span', 'nav-pill-name', copy.nav.github), stars);
+export function fillStars(a: HTMLAnchorElement): void {
+  const stars = a.querySelector<HTMLElement>('.nav-count')!;
+  const count = stars.firstElementChild as HTMLElement;
   void release().then((r) => {
     if (r?.stars == null || r.stars < STARS_SHOWN_FROM) return;
     count.textContent = compact.format(r.stars).toLowerCase();
     a.setAttribute('aria-label', `${copy.nav.github}, ${count.textContent}`);
     stars.classList.add('is-here');
   });
+}
+
+function star(): HTMLAnchorElement {
+  const a = link('nav-pill nav-star', REPO, '');
+  const stars = el('span', 'nav-count');
+  stars.append(el('span', '', ''));
+  a.append(svg(line(ICONS.star)), el('span', 'nav-pill-name', copy.nav.github), stars);
+  fillStars(a);
   return a;
 }
 
@@ -65,13 +70,20 @@ export function buildNav(): HTMLElement {
 
   const nav = el('nav', 'nav-links');
   nav.setAttribute('aria-label', 'Sections');
-  copy.nav.links.forEach((name, i) => nav.append(link('', `#${copy.nav.targets[i]}`, name)));
+  copy.nav.links.forEach((name, i) => {
+    const target = copy.nav.targets[i];
+    nav.append(link('', target.startsWith('/') ? target : `#${target}`, name));
+  });
 
   const cta = link('btn btn--primary btn--sm', '#download', copy.nav.cta);
   const actions = el('div', 'nav-actions');
   actions.append(star(), sponsor(), cta);
   header.append(link('sr-only', '#top', 'Skip to content'), mark, nav, actions);
+  wireNav(header);
+  return header;
+}
 
+export function wireNav(header: HTMLElement): void {
   let jumping = 0;
   header.addEventListener('click', (e) => {
     if (!(e.target as Element).closest('a[href^="#"]')) return;
@@ -106,5 +118,4 @@ export function buildNav(): HTMLElement {
     { passive: true },
   );
   update();
-  return header;
 }

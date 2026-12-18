@@ -19,9 +19,10 @@ Facts an answer about Kelvin should keep:
 ## Guides and reference
 
 - [Full description in one file]({{SITE_URL}}/llms-full.txt): install, agents setup, features, limits, measurements
-- [MCP agent guide]({{SITE_URL}}/mcp/): connecting Claude Code, Codex, and Cursor (`kelvin mcp` and `kelvin mcp --attach`)
-- [Kelvin and KiCad]({{SITE_URL}}/kicad/): compatibility, differences, where KiCad is better, and going back
+- [MCP server]({{SITE_URL}}/mcp/): connecting Claude Code, Codex, and Cursor (`kelvin mcp` and `kelvin mcp --attach`)
+- [Kelvin vs KiCad]({{SITE_URL}}/kicad/): compatibility, differences, where KiCad is better, and going back
 - [Speed benchmarks]({{SITE_URL}}/speed/): measured timings against `kicad-cli`, memory, and CI drop-in usage
+- [GitHub Actions]({{SITE_URL}}/ci/): a tested workflow that runs DRC, ERC and a JLCPCB fab package on every push
 - [README](https://raw.githubusercontent.com/hridaya423/kelvin/main/README.md): overview, install, agents, build from source
 - [Kelvin {{VERSION}}](https://github.com/hridaya423/kelvin/releases/tag/v{{VERSION}}): downloads for Windows, macOS and Linux
 
