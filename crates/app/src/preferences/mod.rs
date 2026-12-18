@@ -627,8 +627,7 @@ impl State {
             adapter: adapter.clone(),
             adapter_before: adapter,
             updates,
-            installs,
-            installs_before: installs,
+            installs, installs_before: installs,
             hints_on: self.ui.hints_on,
             can_remove_import: !session_only() && user_settings_dir().is_some_and(|dir| dir.join("carry-over.json").is_file()),
             updates_before: updates,
@@ -912,12 +911,7 @@ impl State {
             if preferences.save_adapter(dir).is_err() {
                 self.say(Kind::Info, "Preferences", "The graphics adapter could not be saved to kelvin.json.");
             }
-            if preferences.updates != preferences.updates_before {
-                crate::update_notice::set_answer(dir, preferences.updates);
-            }
-            if preferences.installs != preferences.installs_before {
-                crate::update_notice::set_installs_by_itself(dir, preferences.installs);
-            }
+            crate::update_notice::save_choices(dir, (preferences.updates, preferences.updates_before), (preferences.installs, preferences.installs_before));
             if self.appearance_choice() != preferences.appearance_before && appearance::save_choice(dir, self.appearance_choice()).is_err() {
                 self.say(Kind::Info, "Preferences", "The appearance could not be saved to kelvin.json.");
             }

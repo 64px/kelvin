@@ -83,7 +83,7 @@ pub fn allowed(dir: &Path) -> bool {
     answer(dir) != Some(false)
 }
 
-pub fn set_answer(dir: &Path, allowed: bool) {
+fn set_answer(dir: &Path, allowed: bool) {
     remember(dir, "enabled", json!(allowed));
 }
 
@@ -91,8 +91,17 @@ pub fn installs_by_itself(dir: &Path) -> bool {
     read(dir).pointer("/update/install").and_then(Value::as_bool) != Some(false)
 }
 
-pub fn set_installs_by_itself(dir: &Path, on: bool) {
+fn set_installs_by_itself(dir: &Path, on: bool) {
     remember(dir, "install", json!(on));
+}
+
+pub fn save_choices(dir: &Path, updates: (bool, bool), installs: (bool, bool)) {
+    if updates.0 != updates.1 {
+        set_answer(dir, updates.0);
+    }
+    if installs.0 != installs.1 {
+        set_installs_by_itself(dir, installs.0);
+    }
 }
 
 pub fn start(updates: &mut Updates, waker: Waker) {
@@ -228,7 +237,15 @@ pub fn announce(s: &mut State) -> bool {
     true
 }
 
-pub fn scene(updates: &mut Updates, ready: bool) {
+pub fn ready_scene(s: &mut State) {
+    scene(&mut s.updates, true);
+}
+
+pub fn manual_scene(s: &mut State) {
+    scene(&mut s.updates, false);
+}
+
+fn scene(updates: &mut Updates, ready: bool) {
     let version = "0.3.0".to_owned();
     updates.found = Some(Release {
         page: format!("https://github.com/hridaya423/kelvin/releases/tag/v{version}"),
