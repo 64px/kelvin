@@ -54,7 +54,7 @@ pub fn plugin_schema() -> Value {
     })
 }
 
-const SYNONYMS: [(&str, &str); 32] = [
+const SYNONYMS: [(&str, &str); 19] = [
     ("board.place_footprint", "add put place part component capacitor resistor decoupling bypass flip bottom back side"),
     ("board.route", "route connect wire trace track pad to pad"),
     ("board.route_diff_pair", "route differential pair usb diff pair length match"),
@@ -74,19 +74,6 @@ const SYNONYMS: [(&str, &str); 32] = [
     ("kelvin.export.fab", "gerber gerbers drill excellon bom cpl position placement fabrication package jlcpcb pcbway manufacturing export"),
     ("kelvin.export.model", "3d model glb"),
     ("kelvin.drc.local", "check drc region touched part new violations after a change"),
-    ("board_item.align", "align line up left right top bottom centre center flush edge parts footprints"),
-    ("board_item.distribute", "distribute space evenly equal spacing gap row column horizontal vertical"),
-    ("board_item.position_relative", "place near next to beside relative offset north south east west anchor"),
-    ("board_item.pack_footprints", "pack compact tight cluster block group together floorplan courtyard"),
-    ("board_item.move_exact", "move exact coordinates position shift translate mm"),
-    ("board_item.rotate", "rotate turn angle degrees orientation"),
-    ("board_item.flip", "flip mirror other side front back layer"),
-    ("board.autoplace_selected", "autoplace automatic arrange selected parts optimize placement"),
-    ("board.place_footprints", "place footprints several many parts positions batch layout"),
-    ("board.unroute_selected", "ripup rip up unroute remove tracks vias selected net clear routing delete tracks"),
-    ("netclass.assign", "assign net class nets patterns power class"),
-    ("net_classes.merge", "net class width clearance power nets add change class track width"),
-    ("board.autoroute", "autoroute route all unrouted open connections reroute"),
 ];
 
 pub fn external_docs() -> Vec<Doc> {

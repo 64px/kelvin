@@ -92,6 +92,12 @@ const TERMS: &[(&str, &str)] = &[
     ("kelvin.layers", "show layer"),
     ("kelvin.fab.check", "check fab"),
     ("kelvin.rules", "show rule|show minimum|show minimum track|show minimum via|show minimum drill|show constraint|show clearance rule|show net class|show class"),
+    ("board_item.align", "align part|align footprint|align component|line up part|line up footprint"),
+    ("board_item.distribute", "distribute part|distribute footprint|distribute component|space part evenly|space footprint evenly"),
+    ("board_item.position_relative", "place near|place beside|place next|put near|put beside|position relative"),
+    ("board_item.pack_footprints", "pack part|pack footprint|pack component|cluster part|cluster footprint|floorplan block"),
+    ("board.unroute_selected", "rip up|ripup|unroute track|unroute net|clear routing"),
+    ("board.autoplace_selected", "autoplace part|autoplace footprint|autoplace selected|auto place part"),
 ];
 
 pub(super) type Choices = &'static [(&'static str, &'static str)];

@@ -583,6 +583,10 @@ fn ranked<'d>(docs: &[Indexed<'d, '_>], vocabulary: &Vocabulary, asked: &Asked, 
         })
         .collect();
     scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.name.len().cmp(&b.1.name.len())).then(a.1.name.cmp(&b.1.name)));
+    if led {
+        let intent_score = |doc: &Doc| guide.get(doc.name.as_str()).copied().filter(|&score| score >= guidance::INTENT_SCORE - 8).unwrap_or_default();
+        scored.sort_by_key(|(_, doc)| std::cmp::Reverse(intent_score(doc)));
+    }
     if asked.access == Some(Access::Reads)
         && scored.first().is_some_and(|((exact, ..), doc)| !exact && access(&doc.name) == Some(Access::Changes))
         && let Some(first) = scored.iter().position(|(_, doc)| access(&doc.name) != Some(Access::Changes))

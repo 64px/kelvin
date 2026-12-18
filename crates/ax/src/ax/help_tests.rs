@@ -49,9 +49,9 @@ fn an_exact_name_gives_the_whole_text_of_the_build_example_and_of_every_argument
     let about = build["about"].as_str().unwrap();
     assert!(about.contains(example) && about.ends_with("fix: string }[] };"), "{build}");
 
-    let fields = looked_up("board.edit_footprint_fields");
+    let fields = looked_up_in_prose("board.edit_footprint_fields");
     assert!(fields["about"].as_str().unwrap().ends_with("`knockout` and `mirrored`."), "{fields}");
-    let route = looked_up("board.route_diff_pair");
+    let route = looked_up_in_prose("board.route_diff_pair");
     let args = route["args"].as_array().unwrap();
     assert_eq!(args.len(), 9, "{route}");
     assert_eq!(args[2], "waypoints?: anchor[]. Points the pair passes on the way, in order: each [x, y] in nanometres or REF:PIN. Omit to go straight from `from` to `to`; an empty list is refused.");
