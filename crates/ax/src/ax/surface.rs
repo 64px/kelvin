@@ -170,7 +170,7 @@ fn undo_schema() -> Value {
     object(json!({ "redo": { "type": "boolean" } }), &[])
 }
 
-const ATTACHED_DO_ARGS: [&str; 20] = ["code", "look", "plan", "setup", "plugin", "undo", "checkpoint", "preview", "verify", "save", "accept", "key", "limit", "wait", "job", "from", "why", "expected_rules", "select", "snapshot"];
+const ATTACHED_DO_ARGS: [&str; 21] = ["code", "dsl", "look", "plan", "setup", "plugin", "undo", "checkpoint", "preview", "verify", "save", "accept", "key", "limit", "wait", "job", "from", "why", "expected_rules", "select", "snapshot"];
 const STANDALONE_DO_ARGS: [&str; 5] = ["deliver", "replace_missing", "drop_copper", "stop", "discard"];
 const ATTACHED_OPEN_ARGS: [&str; 3] = ["focus", "check", "erc"];
 const APP_HOLDS: &str = "this server is attached to the app, which holds the design";

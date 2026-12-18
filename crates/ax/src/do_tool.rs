@@ -6,6 +6,7 @@ use serde_json::{Map, Value, json};
 use crate::ax::{Format, Out, Syntax};
 use crate::do_keys::{Keys, take_kept};
 
+mod dsl;
 mod feedback;
 mod long;
 mod oneshot;

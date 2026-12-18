@@ -16,10 +16,10 @@ type Inner<S> = fn(&mut S, &str, Value) -> Result<ToolOutput, String>;
 
 const OPEN: &str = "Design summary (mm). Optional.";
 
-const DO_HEAD: &str = "Run JS (code) or a plan. Place, route and check with Kelvin's own commands (board.autoroute); never write a router or import pcbnew. ";
+const DO_HEAD: &str = "Run JS (code), board lines (dsl) or a plan. Place, route and check with Kelvin's own commands (board.autoroute); never write a router or import pcbnew. ";
 const DO_PATH: &str = "path opens a project or file; create:true makes one. save:true runs the checked save; deliver:{folder} then writes the fab package there. setup: settings patch. To check Gerbers and drills, return kelvin.fab.check({folder:\"fab\"}). ";
 const DO_ATTACHED: &str = "The app holds the design. The user reviews proposals or the run. Run saves need approval. Stop in the app. setup: settings patch. ";
-const DO_TAIL: &str = "undo: undo|redo|all|to:NAME. Also verify drc|erc|both|none, preview, plan, plugin, checkpoint, accept, expected_rules, key, snapshot, job+from+select (page a kept result), wait 1–300s (defaults to limit clamped to 45–300), limit seconds. why: activity, 80 chars.";
+const DO_TAIL: &str = "dsl: one line each, mm: class Power w=0.5 nets=VM,OUT*; width VM w=0.6; ripup VM|all; route [NETS|all] max=60; pour GND layers=F.Cu,B.Cu; place U1 at=20,15; lock|unlock U1,J1. undo: undo|redo|all|to:NAME. Also verify drc|erc|both|none, preview, plan, plugin, checkpoint, accept, expected_rules, key, snapshot, job+from+select (page a kept result), wait 1–300s (defaults to limit clamped to 45–300), limit seconds. why: activity, 80 chars.";
 
 fn object(properties: Value, required: &[&str]) -> Value {
     let mut schema = json!({ "type": "object", "properties": properties });
@@ -48,6 +48,7 @@ fn do_schema(takes_path: bool) -> Value {
     let mut schema = object(
         json!({
             "code": { "type": "string" },
+            "dsl": { "type": "string" },
             "save": { "type": "boolean" },
             "look": { "type": ["boolean", "string"] },
             "undo": { "type": "string" },
