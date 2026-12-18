@@ -136,7 +136,20 @@ Seen failing: the spatial test failed on the first run (`left: "P3" right: "U1"`
 
 ## Mutation proofs
 
-(see the end of this file)
+Each new test was run on the PC against the code with one changed line, and failed; the line was then restored (the checkout stayed clean).
+
+| Changed line | Test that failed |
+| --- | --- |
+| `saved.rs`: a hit needs `false` in place of the content equality of the asked files | `ax::tests::saved::unchanged_saved_files_are_checked_once_and_a_changed_file_is_read_again` |
+| `saved.rs`: a hit always (`true` in place of both content equalities) | the same test (a rewritten board must be checked again) |
+| `spatial.rs`: a cell is free even when a part covers it | `ax::spatial::tests::open_rectangles_avoid_every_taken_box_and_stay_inside_the_outline` and `ax::tests::spatial::the_text_view_names_the_part_first_and_offers_only_space_that_no_part_covers` |
+| `do_tool.rs`: the board-only ERC skip never applies | `do_tool::feedback::tests::an_edit_that_leaves_only_the_board_unsaved_runs_no_erc_and_one_that_touches_the_schematic_does` |
+| `remote.rs`: the attach side asks for ERC after a board-only edit | `session::remote::tests::contract_an_edit_that_leaves_only_the_board_unsaved_asks_for_no_erc` |
+| `attach.rs`: a trusted `save` is a proposal again | `shell::attach::tests::a_trusted_run_saves_without_a_proposal_and_the_person_can_still_undo_it` |
+| `plugins/run.rs`: a trusted script's file writes are held again | `shell::attach::tests::a_trusted_execute_that_writes_a_file_runs_without_a_proposal` |
+| `attach.rs`: `propose` always previews first | `shell::attach::tests::an_edit_in_auto_apply_runs_once_with_no_preview_and_a_no_op_still_says_nothing_changed` |
+
+`the_largest_free_rectangle_is_found_in_a_known_layout` pins the histogram method with a hand-computed answer and was not mutated.
 
 ## How to rerun
 
