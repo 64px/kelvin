@@ -104,7 +104,7 @@ fn proposals(labels: &[(Kiid, String)]) -> Vec<String> {
 }
 
 fn listing(design: &super::design::Design) -> Result<Vec<Value>, CommandError> {
-    let schematic = design.schematic.as_ref().ok_or_else(|| CommandError::Refused("the project has no schematic".to_owned()))?;
+    let schematic = design.loaded_schematic()?;
     let resolver = Resolver::new(schematic, Vec::new(), design.text_vars.clone());
     let graph = recalculate(design, &resolver);
     Ok(entries(&graph, &resolver)

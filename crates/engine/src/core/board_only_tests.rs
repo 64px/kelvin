@@ -22,7 +22,7 @@ const ISSUE_9_PROJECT: &str = r#"{"meta":{"filename":"boardonly.kicad_pro","vers
 const CORPUS_BOARDS: &[&str] = &[
     "kicad/demos/pic_programmer/pic_programmer.kicad_pcb",
     "kicad/demos/ecc83/ecc83-pp_v2.kicad_pcb",
-    "kicad/demos/royalblue54L_feather/royalblue54L_feather.kicad_pcb",
+    "kicad/demos/microwave/microwave.kicad_pcb",
 ];
 
 fn filler(def: &ArgDef, id: &str, scratch: &Path) -> Value {
@@ -102,15 +102,12 @@ fn panicked_query(engine: &Engine, name: &str, args: &Value) -> Option<String> {
     }
 }
 
-fn panicked_command(engine: &mut Engine, name: &str, args: &Value) -> Option<String> {
+fn panicked_command(engine: &mut Engine, name: &str, args: &Value) -> (Option<String>, bool) {
     let call = Call { command: name.to_string(), args: args.clone() };
     match catch_unwind(AssertUnwindSafe(|| engine.apply_batch(&[call]))) {
-        Ok(Err(error)) => match error.error {
-            CommandError::Internal(text) => Some(text),
-            _ => None,
-        },
-        Ok(Ok(_)) => None,
-        Err(panic) => Some(crate::threads::panic_message(&panic)),
+        Ok(Err(error)) => (if let CommandError::Internal(text) = error.error { Some(text) } else { None }, false),
+        Ok(Ok(_)) => (None, true),
+        Err(panic) => (Some(crate::threads::panic_message(&panic)), true),
     }
 }
 
@@ -133,13 +130,17 @@ fn no_query_or_command_panics_on_a_project_without_a_schematic_issue_9() {
                 }
             }
         }
+        let mut engine = open(&fixture);
         for def in COMMANDS {
             if leaves_the_machine(def.effects) {
                 continue;
             }
             for args in argument_sets(def.args, &id, &scratch) {
-                let mut engine = open(&fixture);
-                if let Some(text) = panicked_command(&mut engine, def.name, &args) {
+                let (panicked, changed) = panicked_command(&mut engine, def.name, &args);
+                if changed {
+                    engine = open(&fixture);
+                }
+                if let Some(text) = panicked {
                     panics.push(format!("command {} on {}: {}", def.name, fixture.name, first_line(&text)));
                     break;
                 }
