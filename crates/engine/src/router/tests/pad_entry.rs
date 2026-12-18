@@ -1,7 +1,6 @@
 use crate::geom::direction45::{AngleType, CornerMode, Direction45};
 use crate::geom::eda_angle::EdaAngle;
 use crate::geom::shape::Shape;
-use crate::geom::shape_line_chain::ShapeLineChain;
 use crate::geom::shape_rect::ShapeRect;
 use crate::geom::shape_simple::ShapeSimple;
 use crate::geom::trigo::rotate_point;
@@ -37,7 +36,7 @@ fn rotated_pad(center: V2, size: V2, degrees: f64, net: NetHandle) -> Solid {
             rotate_point(&mut c, angle);
             polygon.append(center + c);
         }
-        solid.set_shape(Shape::Simple(polygon));
+        solid.set_shape(Shape::Simple(Box::new(polygon)));
     }
     solid.orientation = angle;
     solid.base.layers = PnsLayerRange::single(F_CU);
