@@ -264,7 +264,7 @@ impl<'r> Router<'r> {
         }
         let (state, mut dragger) = if start_items.count(&self.world, SOLID_T) == start_items.size() {
             (RouterState::DragComponent, DragAlgo::Component(ComponentDragger::new(World::ROOT)))
-        } else if via_group || start_items.count(&self.world, SEGMENT_T | ARC_T) > 1 {
+        } else if (via_group && !MultiDragger::vias_walk(&self.world, &start_items, self.settings.mode())) || start_items.count(&self.world, SEGMENT_T | ARC_T) > 1 {
             (RouterState::DragSegment, DragAlgo::Multi(MultiDragger::new(World::ROOT)))
         } else {
             (RouterState::DragSegment, DragAlgo::Dragger(Dragger::new(World::ROOT)))

@@ -9,7 +9,7 @@ use crate::geom::util::sign;
 use crate::geom::V2;
 
 use super::pns_algo_base::AlgoCtx;
-use super::pns_item::{ItemId, ItemRef, NetHandle, ANY_T, ARC_T, MK_LOCKED, SEGMENT_T, VIA_T};
+use super::pns_item::{ItemId, ItemRef, NetHandle, ANY_T, ARC_T, SEGMENT_T, VIA_T};
 use super::pns_itemset::ItemSet;
 use super::pns_line::Line;
 use super::pns_link_holder::LinkHolder;
@@ -17,7 +17,7 @@ use super::pns_node::{CollisionSearchContext, CollisionSearchOptions, NodeId, Wo
 use super::pns_router::{commit_routing, DM_CORNER, DM_SEGMENT};
 use super::pns_routing_settings::{PnsMode, RoutingSettings};
 use super::pns_shove::{Shove, ShoveStatus, SHP_DONT_LOCK_ENDPOINTS, SHP_DONT_OPTIMIZE, SHP_SHOVE};
-use super::pns_via::ViaHandle;
+use super::pns_via_group::ViaGroup;
 use super::pns_walkaround::{WalkPolicy, Walkaround, WalkaroundStatus};
 
 #[derive(Clone, Default)]
@@ -37,6 +37,8 @@ struct MDragLine {
     corner_distance: i32,
     leader_seg_distance: i32,
     mdrag_index: i32,
+    loose_start: bool,
+    loose_end: bool,
 }
 
 #[derive(Default)]
@@ -53,102 +55,9 @@ struct PostureState {
 struct WalkState {
     node: NodeId,
     total_length: i32,
+    splits: usize,
     post_walk_lines: Vec<Line>,
     fail: bool,
-}
-
-struct ViaGroup {
-    vias: Vec<(ItemId, ViaHandle)>,
-    fanout: Vec<(Line, bool)>,
-}
-
-impl ViaGroup {
-    fn collect(world: &World<'_>, node: NodeId, primitives: &ItemSet) -> Option<Self> {
-        let mut vias = Vec::new();
-        for entry in &primitives.items {
-            let id = entry.stored()?;
-            let item = world.item(id);
-            if item.marker() & MK_LOCKED != 0 || item.is_virtual() {
-                return None;
-            }
-            vias.push((id, item.as_via()?.make_handle()));
-        }
-        vias.sort_by_key(|&(id, _)| id);
-        let mut seen = BTreeSet::new();
-        let mut fanout = Vec::new();
-        for &(via, handle) in &vias {
-            let joint = world.find_joint(node, handle.pos, handle.layers.start(), handle.net)?;
-            for &id in joint.link_list() {
-                if id == via || seen.contains(&id) {
-                    continue;
-                }
-                let item = world.item(id);
-                if !item.of_kind(SEGMENT_T | ARC_T) || item.marker() & MK_LOCKED != 0 {
-                    return None;
-                }
-                let mut line = world.assemble_line_ex(node, id, None, true, false, false);
-                if line.point_count() < 2 || line.links().iter().any(|&link| !seen.insert(link)) {
-                    return None;
-                }
-                if line.cpoint(0) != handle.pos {
-                    line.reverse();
-                }
-                if line.cpoint(0) != handle.pos {
-                    return None;
-                }
-                let shared = vias.iter().any(|(_, other)| {
-                    other.pos == line.clast_point() && other.net == handle.net && other.layers.overlaps(&line.base.layers)
-                });
-                if !shared && !line.line.carcs().is_empty() {
-                    return None;
-                }
-                fanout.push((line, shared));
-            }
-        }
-        Some(Self { vias, fanout })
-    }
-
-    fn place(&self, world: &mut World<'_>, node: NodeId, delta: V2) -> Option<ItemSet> {
-        let mut moved = ItemSet::new();
-        for &(id, _) in &self.vias {
-            world.remove(node, id);
-        }
-        for (line, _) in &self.fanout {
-            for &id in line.links() {
-                world.remove(node, id);
-            }
-        }
-        for &(id, handle) in &self.vias {
-            let mut via = world.item(id).as_via()?.clone_item();
-            via.set_pos(handle.pos + delta);
-            moved.add(world.add_via(node, via));
-        }
-        for (original, shared) in &self.fanout {
-            let mut line = original.clone();
-            line.clear_links();
-            let target = original.cpoint(0) + delta;
-            if *shared {
-                line.line.move_by(delta);
-            } else {
-                line.drag_corner(target, 0, false, Direction45::default());
-            }
-            let far = if *shared { original.clast_point() + delta } else { original.clast_point() };
-            if line.point_count() < 2 || line.cpoint(0) != target || line.clast_point() != far {
-                return None;
-            }
-            world.add_line(node, &mut line, false);
-            if !line.is_linked() {
-                return None;
-            }
-            for &id in line.links() {
-                if !world.belongs_to(id, node) || moved.contains(id) {
-                    return None;
-                }
-                moved.add(id);
-            }
-        }
-        world.check_colliding_set(node, &moved, ANY_T).is_none().then_some(moved)
-    }
 }
 
 pub struct MultiDragger {
@@ -212,6 +121,10 @@ fn clip_to_other_line(world: &World<'_>, node: NodeId, reference: &Line, clipped
 }
 
 impl MultiDragger {
+    pub fn vias_walk(world: &World<'_>, primitives: &ItemSet, mode: PnsMode) -> bool {
+        mode != PnsMode::MarkObstacles && ViaGroup::collect(world, World::ROOT, primitives).is_some()
+    }
+
     pub fn new(world: NodeId) -> MultiDragger {
         MultiDragger {
             world,
@@ -390,6 +303,11 @@ impl MultiDragger {
             }
         }
 
+        for l in &mut self.mdrag_lines {
+            l.loose_start = Self::is_loose_end(ctx.world, self.world, &l.original_line, l.original_line.cpoint(0));
+            l.loose_end = Self::is_loose_end(ctx.world, self.world, &l.original_line, l.original_line.clast_point());
+        }
+
         if any_strict_corners_found || any_strict_mid_segs_found {
             if let Some(l) = self.mdrag_lines.iter_mut().find(|l| l.is_strict) {
                 l.is_primary_line = true;
@@ -448,17 +366,43 @@ impl MultiDragger {
         true
     }
 
-    fn try_walkaround(ctx: &AlgoCtx<'_, '_>, node: NodeId, orig: &Line) -> Option<Line> {
+    fn try_walkaround(ctx: &AlgoCtx<'_, '_>, node: NodeId, orig: &Line, policy: WalkPolicy) -> Option<Line> {
         let mut walkaround = Walkaround::new(node, ctx.settings);
         walkaround.set_solids_only(false);
         walkaround.set_iteration_limit(ctx.settings.walkaround_iteration_limit);
         walkaround.set_length_limit(true, 3.0);
-        walkaround.set_allowed_policies(&[WalkPolicy::Shortest]);
+        walkaround.set_allowed_policies(&[policy]);
 
         let wr = walkaround.route(ctx.world, ctx.settings, orig);
-        let shortest = WalkPolicy::Shortest as usize;
+        let policy = policy as usize;
 
-        (wr.status[shortest] == WalkaroundStatus::Done).then(|| wr.lines[shortest].clone())
+        (wr.status[policy] == WalkaroundStatus::Done).then(|| wr.lines[policy].clone())
+    }
+
+    fn is_loose_end(world: &World<'_>, node: NodeId, line: &Line, p: V2) -> bool {
+        let Some(jt) = world.find_joint_for(node, p, &ItemRef::from(line)) else {
+            return false;
+        };
+
+        if !jt.is_trivial_endpoint(world) {
+            return false;
+        }
+
+        for id in world.hit_test(node, p).items.iter().filter_map(|e| e.stored()) {
+            let item = world.item(id);
+
+            if !item.layers().overlaps(&line.base.layers) {
+                continue;
+            }
+
+            if item.of_kind(SEGMENT_T | ARC_T) && line.contains_link(id) {
+                continue;
+            }
+
+            return false;
+        }
+
+        true
     }
 
     fn find_new_leader_segment(&self, l: &MDragLine) -> i32 {
@@ -497,6 +441,126 @@ impl MultiDragger {
         }
     }
 
+    fn runs_backwards(completed: &[MDragLine], drag_mode: i32, idx: usize) -> bool {
+        let direction = |l: &MDragLine| -> V2 {
+            let chain = &l.pre_drag_line.line;
+            let seg = if drag_mode == DM_CORNER { chain.segment_count() - 1 } else { l.leader_seg_index };
+
+            if seg < 0 || seg >= chain.segment_count() {
+                return chain.clast_point() - chain.cpoint(0);
+            }
+
+            let seg = chain.csegment(seg);
+
+            seg.b - seg.a
+        };
+
+        let a = direction(&completed[idx]);
+        let b = direction(&completed[0]);
+
+        let dot = a.x as i64 * b.x as i64 + a.y as i64 * b.y as i64;
+
+        dot < 0
+    }
+
+    fn items_between(
+        world: &World<'_>,
+        node: NodeId,
+        completed: &[MDragLine],
+        drag_mode: i32,
+        first: &Line,
+        second: &Line,
+    ) -> BTreeSet<(i32, i32)> {
+        let mut area = first.line.clone();
+
+        if Self::runs_backwards(completed, drag_mode, 1) {
+            area.append_chain(&second.line);
+        } else {
+            area.append_chain(&second.line.reverse());
+        }
+
+        area.set_closed(true);
+
+        let net_first = first.base.net;
+        let net_second = second.base.net;
+
+        world
+            .query_joints(node, &area.bbox(0), first.base.layers, ANY_T)
+            .into_iter()
+            .filter(|jt| jt.net() != net_first && jt.net() != net_second)
+            .filter(|jt| area.point_inside(jt.pos(), 0, false) && !area.point_on_edge(jt.pos(), 1))
+            .map(|jt| (jt.pos().x, jt.pos().y))
+            .collect()
+    }
+
+    fn consider(ctx: &mut AlgoCtx<'_, '_>, best: &mut Option<WalkState>, state: WalkState) {
+        let better =
+            !state.fail && best.as_ref().is_none_or(|b| (state.splits, state.total_length) < (b.splits, b.total_length));
+
+        if better {
+            if let Some(previous) = best.replace(state) {
+                ctx.world.delete_node(previous.node);
+            }
+        } else {
+            ctx.world.delete_node(state.node);
+        }
+    }
+
+    fn walk_all(
+        ctx: &mut AlgoCtx<'_, '_>,
+        pre_walk_node: NodeId,
+        completed: &[MDragLine],
+        drag_mode: i32,
+        between_before: Option<&BTreeSet<(i32, i32)>>,
+        reverse_order: bool,
+        same_side: i32,
+    ) -> WalkState {
+        let n = completed.len();
+        let mut state = WalkState {
+            node: ctx.world.branch(pre_walk_node),
+            total_length: 0,
+            splits: 0,
+            post_walk_lines: vec![Line::default(); n],
+            fail: false,
+        };
+
+        for i in 0..n {
+            let lidx = if reverse_order { n - 1 - i } else { i };
+            let l = &completed[lidx];
+
+            let mut policy = WalkPolicy::Shortest;
+
+            if same_side != 0 {
+                let cw = (same_side > 0) != Self::runs_backwards(completed, drag_mode, lidx);
+                policy = if cw { WalkPolicy::Cw } else { WalkPolicy::Ccw };
+            }
+
+            let Some(mut walk) = MultiDragger::try_walkaround(ctx, state.node, &l.dragged_line, policy) else {
+                state.fail = true;
+                return state;
+            };
+
+            ctx.world.add_line(state.node, &mut walk, false);
+            state.total_length = (state.total_length as i64 + walk.line.length() - l.dragged_line.line.length()) as i32;
+            state.post_walk_lines[lidx] = walk;
+        }
+
+        if let Some(before) = between_before {
+            let now = Self::items_between(
+                ctx.world,
+                state.node,
+                completed,
+                drag_mode,
+                &state.post_walk_lines[0],
+                &state.post_walk_lines[1],
+            );
+
+            state.splits = now.iter().filter(|pos| !before.contains(*pos)).count();
+        }
+
+        state
+    }
+
     fn multidrag_walkaround(&mut self, ctx: &mut AlgoCtx<'_, '_>, completed: &mut [MDragLine]) -> bool {
         if let Some(last) = self.last_node.take() {
             ctx.world.delete_node(last);
@@ -510,53 +574,51 @@ impl MultiDragger {
             ctx.world.remove_line(pre_walk_node, &mut l.original_line);
         }
 
-        let n = completed.len();
-        let mut walk_state = Vec::with_capacity(2);
+        let is_diff_pair = completed.len() == 2
+            && !completed[0].dragged_line.base.net.is_null()
+            && ctx
+                .world
+                .get_rule_resolver()
+                .is_some_and(|resolver| resolver.dp_coupled_net(completed[0].dragged_line.base.net) == completed[1].dragged_line.base.net);
 
-        for attempt in 0..2 {
-            let mut state = WalkState {
-                node: ctx.world.branch(pre_walk_node),
-                total_length: 0,
-                post_walk_lines: vec![Line::default(); n],
-                fail: false,
-            };
+        let between_before = is_diff_pair.then(|| {
+            Self::items_between(
+                ctx.world,
+                self.world,
+                completed,
+                self.drag_mode,
+                &completed[0].original_line,
+                &completed[1].original_line,
+            )
+        });
 
-            for lidx in 0..n {
-                let l = &completed[if attempt == 1 { n - 1 - lidx } else { lidx }];
+        let mut best: Option<WalkState> = None;
 
-                let Some(mut walk) = MultiDragger::try_walkaround(ctx, state.node, &l.dragged_line) else {
-                    state.fail = true;
-                    break;
-                };
-
-                ctx.world.add_line(state.node, &mut walk, false);
-                state.total_length =
-                    (state.total_length as i64 + walk.line.length() - l.dragged_line.line.length()) as i32;
-                state.post_walk_lines[lidx] = walk;
+        if is_diff_pair {
+            for side in [1, -1] {
+                for reverse_order in [false, true] {
+                    let state = Self::walk_all(ctx, pre_walk_node, completed, self.drag_mode, between_before.as_ref(), reverse_order, side);
+                    Self::consider(ctx, &mut best, state);
+                }
             }
-
-            walk_state.push(state);
         }
 
-        let best_attempt = match (walk_state[0].fail, walk_state[1].fail) {
-            (false, false) => Some(if walk_state[0].total_length < walk_state[1].total_length { 0 } else { 1 }),
-            (false, true) => Some(0),
-            (true, false) => Some(1),
-            (true, true) => None,
-        };
+        if best.as_ref().is_none_or(|b| b.splits > 0) {
+            for reverse_order in [true, false] {
+                let state = Self::walk_all(ctx, pre_walk_node, completed, self.drag_mode, between_before.as_ref(), reverse_order, 0);
+                Self::consider(ctx, &mut best, state);
+            }
+        }
 
-        let Some(best) = best_attempt else {
-            ctx.world.delete_node(walk_state[0].node);
-            ctx.world.delete_node(walk_state[1].node);
+        let Some(mut best) = best else {
             return false;
         };
 
-        for (l, walk) in completed.iter_mut().zip(walk_state[best].post_walk_lines.drain(..)) {
+        for (l, walk) in completed.iter_mut().zip(best.post_walk_lines.drain(..)) {
             l.dragged_line = walk;
         }
 
-        self.last_node = Some(walk_state[best].node);
-        ctx.world.delete_node(walk_state[1 - best].node);
+        self.last_node = Some(best.node);
 
         self.restore_leader_segments(completed);
 
@@ -706,7 +768,8 @@ impl MultiDragger {
 
             st.last_pre_drag = primary_dragged.csegment(leader_seg_index);
             primary_dragged.set_snap_threshhold(snap_threshold);
-            primary_dragged.drag_segment(p, leader_seg_index, false);
+            let (loose_start, loose_end) = (self.mdrag_lines[primary_line].loose_start, self.mdrag_lines[primary_line].loose_end);
+            primary_dragged.drag_segment(p, leader_seg_index, false, loose_start, loose_end);
             st.perp = (mid_seg.b - mid_seg.a).perpendicular();
             self.guide = Seg::new(p, p + st.perp);
         }
@@ -768,7 +831,7 @@ impl MultiDragger {
                                 l.dragged_line = l.pre_drag_line.clone();
                                 l.dragged_line.clear_links();
                                 l.dragged_line.set_snap_threshhold(snap_threshold);
-                                l.dragged_line.drag_segment(projected, l.leader_seg_index, false);
+                                l.dragged_line.drag_segment(projected, l.leader_seg_index, false, l.loose_start, l.loose_end);
                                 st.completed.push(l.clone());
                             }
                         }

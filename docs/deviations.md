@@ -1172,4 +1172,53 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 - Why: a dragged via sticks and a via placed at the end of a track does not follow the cursor, with free space beside the track.
 - Tests: `dragged_via_slides_along_neighbours_at_hole_clearance` and `placed_via_slides_along_the_track_at_hole_clearance` (`crates/engine/src/router/tests/pns_fork_fixes.rs`), the clearance sets of robbederks/kicad-source#9. Without the fix the drag finds no position at the sets where the hole decides (copper 0.09 mm, hole to copper 0.2 mm).
 - Outputs: no file format differs. A via is pushed out where KiCad left it stuck. A cursor far into the clearance can jump the via to the other side of the track, which KiCad does already when the copper clearance is the larger one.
+
+## Kelvin 0.2.1: router drag
+
+### A walkaround drag that cannot be solved at the cursor stays at the nearest valid point
+
+- Lane: 021-pns-drag, Robbe Derks PR #1 (`robbederks/kicad-source`, "keep dragged track at the nearest valid position in walkaround")
+- Reason class: loses or corrupts work
+- KiCad source: `pcbnew/router/pns_dragger.cpp`, `DRAGGER::Drag`
+- KiCad does: when walkaround has no solution at the cursor, the preview falls back to the undragged track, while `FixRoute` commits the last position that did solve. The track snaps back on screen and the committed result differs from what was shown.
+- Kelvin does: `Dragger::drag_walkaround_nearest` (`crates/engine/src/router/pns_dragger.rs`) halves the distance between the last reachable point and the cursor up to 8 times, keeps the furthest point that solves and leaves that solution in the drag node, so the preview and the commit agree.
+- Why: the board changes to something other than what the person was shown.
+- Test: `walkaround_drag_stops_at_the_nearest_valid_point_instead_of_snapping_back` (`crates/engine/src/router/tests/drag.rs`).
+- Outputs: no file format, number or order differs; only a drag that KiCad would have shown snapped back is affected.
+- Decided: approved on 2026-12-18 for Kelvin 0.2.1.
+
+### A dragged differential pair walks round obstacles on one side, and walked lines keep their own track
+
+- Lane: 021-pns-drag, Robbe Derks PR #6 (`robbederks/kicad-source`, "keep a dragged differential pair together when walking around obstacles")
+- Reason class: loses or corrupts work
+- KiCad source: `pcbnew/router/pns_multi_dragger.cpp`, `MULTI_DRAGGER::multidragWalkaround` and `tryWalkaround`
+- KiCad does: walks each dragged track round the obstacles on its own with the shortest-way policy, so one track of a pair can pass a via on the left and the other on the right and the pair wraps the via. When the tracks are walked in reverse order, `postWalkLines` is written at the loop index instead of the index of the track that was walked, so the walked lines are stored under the wrong track and the leader segments follow the wrong tracks.
+- Kelvin does: `MultiDragger::multidrag_walkaround` (`crates/engine/src/router/pns_multi_dragger.rs`). For two tracks whose nets are a coupled differential pair it first walks both clockwise and both counter-clockwise, in both orders, counts the vias, pads and track ends that came to lie between the tracks and were not there before, and keeps the result with nothing new in between, then the shortest. If the pair cannot stay together, or the tracks are not a pair, each track takes the shortest way as before. Walked lines are stored under the index of the track that was walked.
+- Why: the pair is torn apart round an obstacle, and a reversed walk reports the leader segment of the other track.
+- Tests: `walkaround_multidrag_keeps_a_diff_pair_on_one_side_of_a_via` and `walkaround_multidrag_reports_the_leader_segments_in_the_order_of_the_drag_distance` (`crates/engine/src/router/tests/drag.rs`).
+- Outputs: no file format, number or order differs; only the geometry of a multi-track walkaround drag of a pair is affected.
+- Decided: approved on 2026-12-18 for Kelvin 0.2.1.
+
+### A track end with nothing attached moves with a segment dragged by the multi-drag
+
+- Lane: 021-pns-drag, Robbe Derks PR #5 (`robbederks/kicad-source`, "take a track's loose end along when dragging several tracks")
+- Reason class: loses or corrupts work
+- KiCad source: `pcbnew/router/pns_line.cpp`, `LINE::DragSegment` and `LINE::dragSegment45`; `pcbnew/router/pns_multi_dragger.cpp`
+- KiCad does: `dragSegment45` keeps the ends of a line in place and adds a 45 degree jog back to the old end point. The multi-drag uses it for ends that are attached to nothing, so a track that ends in the open folds into a hook while the rest of it follows the drag.
+- Kelvin does: `Line::drag_segment` (`crates/engine/src/router/pns_line/drag.rs`) takes `loose_start` and `loose_end`; a loose end moves with the dragged segment, perpendicular to it, and no jog is added. `MultiDragger::start` marks an end loose when it is the end of a single track and nothing else on its layers lies under that point (`is_loose_end`), so a track that ends inside a pad still stays attached. Dragging a single track is unchanged.
+- Why: the drag leaves a hook of copper in the open.
+- Test: `multidrag_takes_a_loose_track_end_along_and_keeps_the_pad_end_attached` (`crates/engine/src/router/tests/drag.rs`).
+- Outputs: no file format, number or order differs.
+- Decided: approved on 2026-12-18 for Kelvin 0.2.1.
+
+### Several selected vias are dragged together in walkaround and shove
+
+- Lane: 021-pns-drag, Robbe Derks PR #2 (`robbederks/kicad-source`, "drag several selected vias at once")
+- Reason class: loses or corrupts work (`optimize_and_update_dragged_line` dropped the dragged vias and lines already collected); the rest is an owner-approved feature of the 0.2.1 plan
+- KiCad source: `pcbnew/router/pns_dragger.cpp`, `DRAGGER::startDragVia`, `dragViaMarkObstacles`, `dragViaWalkaround`, `dragShove`, `optimizeAndUpdateDraggedLine`; `pcbnew/router/router_tool.cpp`, `ROUTER_TOOL::CanInlineDrag`
+- KiCad does: drags one via. `CanInlineDrag` refuses a selection of several vias. `optimizeAndUpdateDraggedLine` clears the list of dragged items before it adds the optimized line, so a via or line that was added earlier in the same step is forgotten by the collision check and the preview.
+- Kelvin does: `Dragger` (`crates/engine/src/router/pns_dragger.rs`) keeps `initial_vias` and `dragged_vias`. The via nearest to the cursor leads and the others keep their offsets. Fanout lines between two dragged vias keep their shape, the others are dragged by the corner, walked round obstacles in walkaround and shove, and the shove heads keep one order from step to step. In walkaround and shove the router (`Router::start_dragging_set`) hands a selection of only vias to this dragger after the same checks as before (`MultiDragger::vias_can_move_together`); mark obstacles keeps the rigid group move of 0.2.0. The app accepts a selection of only vias as a drag (`routable`, `crates/app/src/shell/tools/route.rs`). `optimize_and_update_dragged_line` no longer clears the dragged items; its callers do, where KiCad did. In a multi-via drag a fanout line is turned to start at its via by position; `findViaFanoutByHandle` turns it by the index of the dragged segment, which leaves a one-segment track from via A to via B running A to B at both vias, so the track between two dragged vias would have been dragged twice.
+- Why: the selected vias could only be moved rigidly, and in a drag a via or line that was collected earlier in the step was dropped from the check.
+- Tests: `walkaround_and_shove_drag_several_vias_and_their_fanout_together`, `drag_moves_all_selected_vias_and_both_exits_in_either_order_with_one_undo` (`crates/engine/src/core/route_drag_tests.rs`), `only_one_item_plain_tracks_or_only_vias_can_be_dragged_as_can_inline_drag_decides` (`crates/app/src/shell/tools/route/settings_tests.rs`).
+- Outputs: no file format, number or order differs.
 - Decided: approved on 2026-12-18 for Kelvin 0.2.1.

@@ -41,6 +41,7 @@ pub mod pns_tool_base;
 pub mod pns_topology_dp;
 pub mod pns_utils;
 pub mod pns_via;
+mod pns_via_group;
 pub mod pns_walkaround;
 pub mod pcb_tuning_pattern;
 pub mod router_tool;

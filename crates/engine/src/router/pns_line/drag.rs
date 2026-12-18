@@ -155,9 +155,9 @@ impl Line {
         }
     }
 
-    pub fn drag_segment(&mut self, p: V2, index: i32, free_angle: bool) {
+    pub fn drag_segment(&mut self, p: V2, index: i32, free_angle: bool, loose_start: bool, loose_end: bool) {
         if !free_angle {
-            self.drag_segment45(p, index);
+            self.drag_segment45(p, index, loose_start, loose_end);
         }
     }
 
@@ -414,7 +414,9 @@ impl Line {
         best
     }
 
-    fn drag_segment45(&mut self, p: V2, index_in: i32) {
+    fn drag_segment45(&mut self, p: V2, index_in: i32, loose_start: bool, loose_end: bool) {
+        let loose_a = loose_start && index_in == 0;
+        let loose_b = loose_end && index_in == self.line.segment_count() - 1;
         let mut path = self.line.clone();
         let mut guide_a = [Seg::default(); 2];
         let mut guide_b = [Seg::default(); 2];
@@ -468,7 +470,12 @@ impl Line {
 
         let obtuse_or_half_full = AngleType::Obtuse as i32 | AngleType::HalfFull as i32;
 
-        if index_in == 0 {
+        let drag_perp = (dragged.b - dragged.a).perpendicular();
+
+        if loose_a {
+            guide_a[0] = Seg::new(dragged.a, dragged.a + drag_perp);
+            guide_a[1] = guide_a[0];
+        } else if index_in == 0 {
             guide_a[0] = Seg::new(dragged.a, dragged.a + drag_dir.right().to_vector());
             guide_a[1] = Seg::new(dragged.a, dragged.a + drag_dir.left().to_vector());
         } else if angle_in(dir_prev.angle(&drag_dir), obtuse_or_half_full) {
@@ -479,7 +486,10 @@ impl Line {
             guide_a[1] = guide_a[0];
         }
 
-        if index_in == self.line.segment_count() - 1 {
+        if loose_b {
+            guide_b[0] = Seg::new(dragged.b, dragged.b + drag_perp);
+            guide_b[1] = guide_b[0];
+        } else if index_in == self.line.segment_count() - 1 {
             guide_b[0] = Seg::new(dragged.b, dragged.b + drag_dir.right().to_vector());
             guide_b[1] = Seg::new(dragged.b, dragged.b + drag_dir.left().to_vector());
         } else if angle_in(dir_next.angle(&drag_dir), obtuse_or_half_full) {
@@ -502,6 +512,26 @@ impl Line {
                 let mut np = ShapeLineChain::new();
 
                 let (Some(ip1), Some(ip2)) = (ip1, ip2) else { continue };
+
+                if loose_a || loose_b {
+                    if !loose_a {
+                        np.append(s_prev.a, false);
+                    }
+
+                    np.append(ip1, false);
+                    np.append(ip2, false);
+
+                    if !loose_b {
+                        np.append(s_next.b, false);
+                    }
+
+                    if np.length() < best_len as i64 {
+                        best_len = np.length() as i32;
+                        best = np;
+                    }
+
+                    continue;
+                }
 
                 let s1 = Seg::new(s_prev.a, ip1);
                 let s3 = Seg::new(ip2, s_next.b);
