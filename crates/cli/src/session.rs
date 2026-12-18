@@ -917,7 +917,7 @@ mod tests {
         for (tools, is_attached) in [(local, false), (attached, true)] {
             assert_eq!(tools.iter().map(|tool| tool.0).collect::<Vec<_>>(), ["open", "do", "render", "search"]);
             let bytes = serde_json::to_vec(&json!({ "tools": tools.iter().map(|tool| &tool.1).collect::<Vec<_>>() })).unwrap().len();
-            assert!(bytes <= 3_400, "tools/list is {bytes} B");
+            assert!(bytes <= 3_450, "tools/list is {bytes} B");
             let instructions = kelvin_ax::do_tool::instructions(is_attached).len();
             assert!(bytes + instructions <= 4_700, "surface tools/list {bytes} B + instructions {instructions} B");
         }

@@ -53,18 +53,18 @@ What the runs show:
 
 ### Rank 7: the startup tax and the exact `search` replies
 
-Bytes from `tools/ax/attach_text_cost.py` on the PC (seat-ax), both columns measured the same way on the same machine state: baseline = binary of `c9e26b319`, now = this branch (`fa790fdf`); tokens = bytes / 4. The pin in `xtask/checks/agent-text-hash.txt` (xtask counts 44 B less per tools/list than the harness): tools/list 3,355 B, instructions 1,339 B, ceilings 3,400 and 4,700.
+Bytes from `tools/ax/attach_text_cost.py` on the PC (seat-ax), both columns measured the same way on the same machine state: baseline = binary of `c9e26b319`, now = this branch (`4351c892`); tokens = bytes / 4. The pin in `xtask/checks/agent-text-hash.txt` (xtask counts 44 B less per tools/list than the harness): tools/list 3,424 B, instructions 1,206 B, ceilings 3,450 (main's is 3,800) and 4,700 (main's).
 
 | Item | Baseline | Now | Change |
 |---|---:|---:|---:|
-| local instructions | 892 | 1,339 | +447 (the layout steer) |
-| local tools/list | 3,824 | 3,399 | -425 |
-| startup, local | 4,716 | 4,738 | +22 (+0.5 %) |
-| attached instructions | 799 | 1,193 | +394 |
-| attached tools/list | 3,565 | 3,211 | -354 |
-| startup, attached | 4,364 | 4,404 | +40 (+0.9 %) |
+| local instructions | 892 | 1,206 | +314 (the layout steer) |
+| local tools/list | 3,824 | 3,468 | -356 |
+| startup, local | 4,716 | 4,674 | -42 (-0.9 %) |
+| attached instructions | 799 | 1,060 | +261 |
+| attached tools/list | 3,565 | 3,280 | -285 |
+| startup, attached | 4,364 | 4,340 | -24 (-0.6 %) |
 | `do` tool entry | 1,760 | 1,551 | -209 (and it now carries the dsl) |
-| `render` tool entry | 1,156 | 843 | -313 |
+| `render` tool entry | 1,156 | 912 | -244 (and it now names `look:"text"`) |
 | exact search: track props | 5,979 | 1,961 | -67 % |
 | exact search: `board.edit_zone` | 4,955 | 1,390 | -72 % |
 | exact search: `board.autoroute` | 9,065 | 1,283 | -86 % |
@@ -72,7 +72,7 @@ Bytes from `tools/ax/attach_text_cost.py` on the PC (seat-ax), both columns meas
 | `guide:design` | 6,230 | 5,721 | -8 % |
 | `guide:settings` | 5,539 | 4,989 | -10 % |
 
-Not reached: a smaller startup text (the plan wanted tools/list near 2,700 B). The layout steer, the dsl and the annotations cost what the cuts to the tool schemas and descriptions saved, so the startup text is the same size as before (+0.5 %). That is the right trade: a Codex agent sees only 250 characters of it until it loads a tool, and run 3 shows that the number of calls drives the cost, not these 4.7 KB. The exact-search replies did shrink by two thirds or more. An exact lookup of a wide command (an edit or query with more than 8 arguments or 700 characters of text) lists each argument by name and type and keeps `read`, `example`, `effect` and `call`; `prose: true` returns the old text, and an argument error still shows the old text. The `do` schema keeps `limit` and `wait` with their bounds (an existing contract test pins them); the other `do` arguments (`plan`, `plugin`, `preview`, `verify`, `accept`, `job`, `select` and so on) are named in the description and no longer in the schema. Kelvin's server never checked arguments against the schema (only `parse.rs` decides), so every call that worked still works; whether a client or model that reads only the schema still finds them is unmeasured (the Astra runs went through the 0.2.0 schema). To undo it, restore the properties that `git diff c9e26b319 -- crates/cli/src/surface.rs` removes from `do_schema`, and re-pin.
+Not reached: the plan's smaller startup text (tools/list near 2,700 B). The layout steer, the dsl and the annotations cost about what the cuts to the tool schemas and descriptions saved, so the startup text is 1 % smaller than before, not 40 % smaller. That is the right trade: a Codex agent sees only 250 characters of it until it loads a tool, and run 3 shows that the number of calls drives the cost, not these 4.7 KB. The exact-search replies did shrink by two thirds or more. An exact lookup of a wide command (an edit or query with more than 8 arguments or 700 characters of text) lists each argument by name and type and keeps `read`, `example`, `effect` and `call`; `prose: true` returns the old text, and an argument error still shows the old text. The `do` schema keeps `limit` and `wait` with their bounds (an existing contract test pins them); the other `do` arguments (`plan`, `plugin`, `preview`, `verify`, `accept`, `job`, `select` and so on) are named in the description and no longer in the schema. Kelvin's server never checked arguments against the schema (only `parse.rs` decides), so every call that worked still works; whether a client or model that reads only the schema still finds them is unmeasured (the Astra runs went through the 0.2.0 schema). To undo it, restore the properties that `git diff c9e26b319 -- crates/cli/src/surface.rs` removes from `do_schema`, and re-pin.
 
 ### Rank 8: the rule-approval, `net_classes` and deliver traps
 
