@@ -1997,10 +1997,7 @@ impl State {
         if self.ui.view == View::Footprint && (tools::pad_action(self, a) || tools::draw_action(self, a)) {
             return;
         }
-        if self.ui.view == View::Board && (tools::draw_action(self, a) || tools::route_action(self, a)) {
-            return;
-        }
-        if self.ui.view == View::Schematic && tools::sheet_draw_action(self, a) {
+        if (self.ui.view == View::Board && (tools::draw_action(self, a) || tools::route_action(self, a))) || (self.ui.view == View::Schematic && tools::sheet_draw_action(self, a)) {
             return;
         }
         if (self.ui.view == View::Gerber && self.gerbview_takes(a)) || (self.ui.view == View::Board3d && self.run_3d(a)) {
