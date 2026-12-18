@@ -244,7 +244,6 @@ crates/engine/src/router/pns_kicad_iface/length.rs::get_length_calculation_item	
 crates/engine/src/router/pns_logger.rs::format_log_file_as_string	unwired KiCad port: router_tool.cpp:755
 crates/engine/src/router/pns_logger.rs::get_events	unwired KiCad port: router_tool.cpp:697-711,757 (saveRouterDebugLog, key 0)
 crates/engine/src/router/pns_node/edit.rs::add_raw	no caller outside test code today; kept (the checks lane removes no code)
-crates/engine/src/router/pns_node/mod.rs::index_items	no caller outside test code today; kept (the checks lane removes no code)
 crates/engine/src/router/pns_node/mod.rs::index_size	no caller outside test code today; kept (the checks lane removes no code)
 crates/engine/src/router/pns_node/mod.rs::joint_count	no caller outside test code today; kept (the checks lane removes no code)
 crates/engine/src/router/pns_node/mod.rs::node_exists	no caller outside test code today; kept (the checks lane removes no code)

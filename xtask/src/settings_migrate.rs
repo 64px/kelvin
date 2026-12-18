@@ -356,6 +356,12 @@ fn read_json(path: &Path) -> Result<Value, String> {
 
 const RUN_TIME_VALUES: [&str; 1] = ["/system/working_dir"];
 
+const KELVIN_DEFAULTS_IN_DEVIATIONS: [(&str, &str, &str); 1] = [("/input/auto_pan", "false", "true")];
+
+fn kelvin_default(path: &str, kicad: &Value, kelvin: &Value) -> bool {
+    KELVIN_DEFAULTS_IN_DEVIATIONS.iter().any(|(known, from, to)| *known == path && kicad.to_string() == *from && kelvin.to_string() == *to)
+}
+
 fn compare(case: &Case, expected: &Value, actual: &Value) -> Vec<String> {
     let (mut want, mut got) = (BTreeMap::new(), BTreeMap::new());
     crate::settings::leaves(expected, "", &mut want);
@@ -368,7 +374,7 @@ fn compare(case: &Case, expected: &Value, actual: &Value) -> Vec<String> {
     for (path, value) in &want {
         match got.get(path) {
             None => differences.push(format!("{}: {path} is {value} in KiCad and missing in Kelvin", case.name)),
-            Some(other) if other != value => differences.push(format!("{}: {path} is {value} in KiCad and {other} in Kelvin", case.name)),
+            Some(other) if other != value && !kelvin_default(path, value, other) => differences.push(format!("{}: {path} is {value} in KiCad and {other} in Kelvin", case.name)),
             Some(_) => {}
         }
     }
