@@ -302,3 +302,34 @@ fn a_walkaround_via_drag_keeps_the_via_in_the_dragged_items_when_its_fanout_walk
     assert!(traces.size() >= 2, "the walked fanout line is a dragged item too");
     assert_drc_clean(&world, dragger.current_node(), &[]);
 }
+
+#[test]
+fn explore_short_obstacles() {
+    for (label, len) in [("1000", 1000), ("100000", 100000), ("1000000", 1000000), ("2000000", 2000000)] {
+        for via_mode in [true, false] {
+            let resolver = MockRuleResolver::default();
+            let iface = MockIface::new(&resolver);
+            let mut world = new_world(&resolver, &iface);
+            let via = world.add_raw(World::ROOT, Item::Via(fixtures::through_via((0, 0), NET)));
+            let dragged = track(&mut world, (-5000000, 0), (0, 0), NET);
+            track(&mut world, (-2500000, 2500000), (-2500000, 2500000 + len), OBSTACLE_NET);
+            let settings = routing_settings(PnsMode::Walkaround);
+            let (mut dragger, to) = if via_mode {
+                (start(&mut world, &settings, DM_ANY, V2::ZERO, via), V2::new(0, 5000000))
+            } else {
+                (start(&mut world, &settings, DM_CORNER, V2::new(0, 0), dragged), V2::new(0, 5000000))
+            };
+            let ret = run(&mut world, &settings, |ctx| dragger.drag(ctx, to));
+            let node = dragger.current_node();
+            let mut status = false;
+            let forced = dragger.get_force_mark_obstacles_mode(&mut status);
+            let mut bad = 0;
+            for id in super::placers::visible_items(&world, node) {
+                if world.check_colliding(node, world.item(id), crate::router::pns_item::ANY_T).is_some() {
+                    bad += 1;
+                }
+            }
+            eprintln!("EXPLORE len {label} via {via_mode} ret {ret} status {status} forced {forced} bad {bad} lines {:?}", net_lines(&world, node, NET));
+        }
+    }
+}
