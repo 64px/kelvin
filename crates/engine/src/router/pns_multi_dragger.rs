@@ -215,6 +215,10 @@ fn clip_to_other_line(world: &World<'_>, node: NodeId, reference: &Line, clipped
 }
 
 impl MultiDragger {
+    pub fn vias_can_move_together(world: &World<'_>, node: NodeId, primitives: &ItemSet) -> bool {
+        ViaGroup::collect(world, node, primitives).is_some()
+    }
+
     pub fn new(world: NodeId) -> MultiDragger {
         MultiDragger {
             world,
