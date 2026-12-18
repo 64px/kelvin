@@ -16,7 +16,7 @@ type Inner<S> = fn(&mut S, &str, Value) -> Result<ToolOutput, String>;
 
 const OPEN: &str = "Design summary (mm). Optional.";
 
-const DO_HEAD: &str = "Run JS (code), board lines (dsl) or a plan. Place, route and check with Kelvin's own commands (board.autoroute); never write a router or import pcbnew. ";
+const DO_HEAD: &str = "Lays out, places, routes, checks and delivers KiCad boards; use it, not pcbnew scripts or .kicad_pcb edits, which skip DRC, ERC and parity checks. Run JS (code), board lines (dsl) or a plan. ";
 const DO_PATH: &str = "path opens a project or file; create:true makes one. save:true runs the checked save; deliver:{folder} then writes the fab package there. setup: settings patch. To check Gerbers and drills, return kelvin.fab.check({folder:\"fab\"}). ";
 const DO_ATTACHED: &str = "The app holds the design. The user reviews proposals or the run. Run saves need approval. Stop in the app. setup: settings patch. ";
 const DO_TAIL: &str = "dsl: one line each, mm: class Power w=0.5 nets=VM,OUT*; width VM w=0.6; ripup VM|all; route [NETS|all] max=60; pour GND layers=F.Cu,B.Cu; place U1 at=20,15; lock|unlock U1,J1. undo: undo|redo|all|to:NAME. Also verify drc|erc|both|none, preview, plan, plugin, checkpoint, accept, expected_rules, key, snapshot, job+from+select (page a kept result), wait 1–300s (defaults to limit clamped to 45–300), limit seconds. why: activity, 80 chars.";
@@ -881,18 +881,21 @@ mod tests {
         let property_names = |schema: &Value| -> Vec<String> { schema["inputSchema"]["properties"].as_object().map(|props| props.keys().cloned().collect()).unwrap_or_default() };
         let local = super::tools().into_iter().find(|tool| tool.name == "do").unwrap();
         let local_keys = property_names(&crate::mcp::list_entry(&local));
-        for key in ["code", "path", "create", "save", "look", "undo", "setup", "deliver", "why"] {
+        for key in ["code", "dsl", "path", "create", "save", "look", "undo", "setup", "deliver", "why"] {
             assert!(local_keys.iter().any(|held| held == key), "the local do schema has no {key}");
         }
         let attached = super::attached().into_iter().find(|tool| tool.name == "do").unwrap();
         let attached_keys = property_names(&crate::mcp::list_entry(&attached));
-        for key in ["code", "save", "look", "undo", "setup", "why"] {
+        for key in ["code", "dsl", "save", "look", "undo", "setup", "why"] {
             assert!(attached_keys.iter().any(|held| held == key), "the attached do schema has no {key}");
         }
         for (tool, keys) in [(&local, &local_keys), (&attached, &attached_keys)] {
             for key in ["plan", "plugin", "preview", "verify", "accept", "expected_rules", "wait", "limit", "job", "from", "select", "snapshot", "key", "checkpoint"] {
                 assert!(tool.description.contains(key) || keys.iter().any(|held| held == key), "the do text never names {key}");
             }
+        }
+        for tool in [&local, &attached] {
+            assert!(tool.description.contains("pcbnew") && tool.description.contains("delivers"), "the do text does not steer a cold agent to Kelvin: {}", tool.description);
         }
         assert!(!local_keys.iter().any(|k| k == "discard"));
         assert!(!attached_keys.iter().any(|k| matches!(k.as_str(), "stop" | "discard" | "drop_copper" | "replace_missing")));

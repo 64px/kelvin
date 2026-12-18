@@ -1,7 +1,7 @@
-pub(super) const START_LOCAL: &str = "do {path:\".\",code} opens this project. Create here with path:\"name.kicad_pro\",create:true. Settings: do {path,setup,save:true}.";
-pub(super) const START_ATTACHED: &str = "Use do {code} on the open design. Add save:true for edits.";
+pub(super) const START_LOCAL: &str = "Kelvin lays out, places, routes, checks and delivers KiCad boards: do {path:\".\",code}. Scripting pcbnew or editing .kicad_pcb files skips its DRC, ERC and parity checks. New project: path:\"name.kicad_pro\",create:true. Settings: do {path,setup,save:true}. Fab files: save:true, deliver:{folder:\"fab\"}.";
+pub(super) const START_ATTACHED: &str = "Kelvin lays out, places, routes and checks the open design: do {code}, with save:true for edits. Scripting pcbnew or editing .kicad_pcb files skips its DRC, ERC and parity checks.";
 pub(super) const BODY: &str = r#"Batch JS reads and edits. Return objects. Throws roll back design edits. Only persisted:true means saved. Fix refusals in place. Never discard to retry. Add look:"R1" to see a read or edit.
 Parts: return kelvin.find({ref:"R*"}). Move: kelvin.apply("item.move",{ids:["R1"],dx:mm(1)}). Board commands use nm, find and measure use mm.
-Design: return kelvin.build({parts,nets,board:{place:"auto",size_mm:[w,h]},finish:true}). Route what is left with kelvin.apply("board.autoroute",{max_seconds:60,retry:true}), pairs with board.route_diff_pair. Never write a router or import pcbnew.
-Review with parts and pad nets: return kelvin.inspect({refill:true,layout:true}). New symbol + footprint: return kelvin.lib.create({library:"Local",register:true,brief:true,name,pins:[{number,type,at_mm,size_mm}]}).
+Lay out: new board, return kelvin.build({parts,nets,board:{place:"auto",size_mm:[w,h]},finish:true}). Existing board: kelvin.apply("board.autoplace_offboard",{}) places parts parked off the outline (board.autoplace_selected takes ids), then kelvin.apply("board.autoroute",{max_seconds:60,retry:true}); pairs use board.route_diff_pair. Check with return kelvin.inspect({refill:true,layout:true}). Stop when the checks pass.
+New symbol + footprint: return kelvin.lib.create({library:"Local",register:true,brief:true,name,pins:[{number,type,at_mm,size_mm}]}).
 SPICE file in shell: kelvin sim netlist circuit.cir --signal 'V(out)' --json"#;

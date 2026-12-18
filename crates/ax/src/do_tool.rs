@@ -613,6 +613,17 @@ mod tests {
     }
 
     #[test]
+    fn the_instructions_send_a_cold_agent_to_kelvin_for_layout_and_away_from_pcbnew() {
+        for attached in [false, true] {
+            let text = super::instructions(attached);
+            for word in ["lays out, places, routes", "kelvin.build", "board.autoplace_offboard", "board.autoroute", "kelvin.inspect", "pcbnew", ".kicad_pcb", "skips"] {
+                assert!(text.contains(word), "the instructions (attached: {attached}) never say {word:?}: {text}");
+            }
+        }
+        assert!(super::instructions(false).contains("deliver:{folder:\"fab\"}"));
+    }
+
+    #[test]
     fn the_instructions_fit_what_claude_code_passes_on() {
         for attached in [false, true] {
             let length = super::instructions(attached).chars().count();

@@ -9,7 +9,7 @@ HOME = os.path.expanduser("~")
 BENCH = os.path.join(HOME, "kelvin-bench")
 SMALL = os.path.join(BENCH, "small")
 KIT = os.path.join(BENCH, "repo", "buck", "start")
-KELVIN = "/Applications/Kelvin.app/Contents/MacOS/kelvin"
+KELVIN = os.environ.get("KELVIN_BIN", "/Applications/Kelvin.app/Contents/MacOS/kelvin")
 CAP = int(os.environ.get("CAP_SECONDS", "1200"))
 MODEL = os.environ.get("MODEL", "gpt-6.3-astra")
 
@@ -150,7 +150,7 @@ def main():
                "cpu_sampled_sum_s": sum(cpu_last.values()), "cpu_peak_live_s": peak_cpu_live},
               open(os.path.join(base, "harness.json"), "w"), indent=1)
 
-    subprocess.run([sys.executable, os.path.join(SMALL, "analyze.py"), which], env=env)
+    subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "analyze.py"), which], env=dict(env, KELVIN_SMALL=SMALL))
 
 
 if __name__ == "__main__":
