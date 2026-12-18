@@ -2,37 +2,34 @@
 
 Lane `tour` of Kelvin 0.2.1. Branch `021-tour`. PC seat `seat-app2`. Review packages: `~/kelvin-build/021/tour/review-<N>/`.
 
-## Status (2026-12-18, 19:56 GMT)
+## Status (2026-12-18, 20:18 GMT)
 
-Checkpoint 1 (ring and card tour) failed the bar and is dropped. Approved direction: "The last trace" (`~/kelvin-build/021/tour/concept/concept.md`, 51 KB version of 19:52). Build order is its section "Build it in this order", 1 to 4. Checkpoint 2 = aligned drawing-to-board reveal (strip of every frame 0 to 320 ms, plus the reduced-motion cut), Search, drc, finding, route R1.2 to D1.2, stale result, Run DRC, zero (strip of snapshots), Leave back to a real origin tab; 1440x900 light and dark, 960x640 light; endpoint drift measured to one physical pixel. Isolation may be partial at checkpoint 2 and the README must say what is and is not isolated.
+Building "The last trace" (`~/kelvin-build/021/tour/concept/concept.md`), order of its section "Build it in this order", 1 to 4. Checkpoint 2 = aligned drawing-to-board reveal (strip of frames 0 to 320 ms plus settled, and the reduced-motion cut), Search, drc, finding, route R1.2 to D1.2, stale result, Run DRC, zero (strip of snapshots), Leave back to a real origin tab; 1440x900 light and dark, 960x640 light; endpoint drift measured to one physical pixel. Isolation may be partial at checkpoint 2 and the README must say what is and is not isolated.
+
+Code state: committed `0ecdc5bb e` (Lamp package, aligned drawing and board scenes `tour-drawing` and `tour-board`, reveal edge, tour title, Leave tour). Uncommitted and not yet compiled: phase-driven margin sentence and actions (`tour/view.rs`), board facts (`tour/facts.rs`), practice Search (`tour/search.rs`, `palette.rs`). The ring-and-card tour of checkpoint 1 is dropped.
 
 ## Done
 
-- Read the brief, plan, design bar, screen grades, first-run code, theme tokens, Rune tooling (`--script`, `--at`, `--strip`, `--crop`, `--tree`).
-- Baseline build of `kelvin-app` on seat-app2 (6 min, cold incremental). Baseline PC renders of pic_programmer scenes: `~/kelvin-build/021/tour/base/`.
-- Demo scan with scene `drc` (light, 1440 x 900): pic_programmer 0/0, stickhub 0/0, video 0/0, ecc83 0 errors 2 warnings, interf_u 2/0, sonde xilinx 0/1, microwave 8/16, multichannel 12/91, cm5_minima 2/169, tiny_tapeout 21/721, vme-wren 41/405, openair-max 226/253, royalblue54L_feather 237/46. Only an in-memory fixture gives pic_programmer findings (it deletes four tracks), so it is not used.
-- Headless snapshots of the installed Kelvin 0.2.0 app (`/Applications/Kelvin.app/Contents/MacOS/kelvin-app`, no window, no cargo) on a private copy of ecc83 served as backgrounds for the storyboard.
+- Prep: motion capture tool, facts, Rune note, Lamp check (sections below).
+- Lamp embedded under `crates/app/assets/tour/lamp/`, extracted per run to an owner-only temp folder, opened as a real project.
+- One camera pose for Board and Schematic (`shell/tour/align.rs`, `Canvas::pin_to`): endpoints share one screen position, the pin follows viewport changes in the same frame.
+- Reveal: one moving clip edge, 320 ms `TOUR_REVEAL`, cut when keys or reduced motion drive it.
+- Title bar in tour: "Tour . Lamp", "Temporary copy", Search with key caps, Leave tour at the trailing edge.
 
 ## Decisions
 
-- Tour board: ecc83 (small, schematic, two real DRC warnings), always a scratch copy in a parked tab, so the user's board is never touched and replay works with any project open.
-- The tour starts on the live shell after the first board opens (`receipt::installed`), not inside the first-run panel. The receipt toast is held until the tour ends.
-- Teaching steps use a ring and a card, no scrim, so the board stays lit and usable. A 10 percent veil only behind the centred cards (welcome, connect, done).
-- The palette demo is a non-modal replica built from the real palette view, because the real palette is a modal and would make the tour card inert.
-- Agent steps are removed when AI is off. The agent demo proposal is a real `propose` of a 1 mm move of R2, labelled Example; Accept and Reject are disabled during the tour.
-- Key caps come from `s.keymap.caps(action)`; defaults checked in `keymap.rs`: Mod+K search, Mod+J agent bar, X route, Alt+C Checks, Mod+Shift+\ split.
+- Isolation reuses the tab-swap machinery without adding a workspace tab: `State.tour: Option<Box<Tour>>`, the origin `State` is held by the tour, `workspace::park_for_tour` and `unpark_from_tour`. Leave takes `self.tour` before swapping back.
+- Key caps come from `s.keymap.caps(action)`.
+- Practice Search lists only `RunDrc`, `ViewBoard`, `ViewSchematic`, `ToggleChecks`, `RouteSingleTrack`, `Undo`, `Redo`; the palette runnables are filtered while a tour runs.
 
-## Blocked and resolved
+## Blocked
 
-- 19:10 GMT: `pc-sh` exit 75 (drive C 5.5 GB free, floor 10 GB). No build was run. At 19:23 drive C showed 26.8 GB free. Storyboard work did not need the PC.
+- 19:10 GMT: `pc-sh` exit 75 (drive C 5.5 GB free, floor 10 GB). At 19:23 GMT drive C showed 26.8 GB free.
+- 20:14 GMT: `pc-sh` exit 75 again (C 9.5 GB, then 9.1 GB; at 20:18 GMT 6.2 GB). The other seats hold 17.8, 14.0 and 13.7 GB of target folders; mine holds 7.0 GB (incremental 2.9, deps 1.8). No build runs until C is above 10 GB. Code work that needs no build goes on.
 
 ## Remaining
 
-Rune tour module (`crates/app/src/tour/`), step table, placement solver, scenes, `Action::TakeTour`, Help and palette entries, ledger event, `receipt::installed` hook, light and dark captures of every step, frame strips of every transition, frame-time probe, the four tests of the verification bar (each broken once), gates (`cargo check --workspace --all-targets`, comments, file-size, dead-pub, dup-fn, swallow).
-
-## Open (from the checkpoint 1 README)
-
-Ring without scrim; card placement vs a fixed station; step 3 has no demo; connect step is words only; ecc83 shows "40 board updates from the schematic" and "Edited" after DRC; generic centred cards; Rune pin-spring glide is unproven (fallback: per-frame interpolation in `poll`).
+Build and verify the uncommitted code, route gating (pad-first start, wrong start and premature finish messages), stale and zero states, isolation guards (agent events, disallowed actions, native menus, autosave, recents, ledger), Escape, a11y names, quiet display settings, measured drift test and its break check, entry and replay, review-2 package, gates (`cargo check --workspace --all-targets`, comments, file-size, dead-pub, dup-fn, swallow).
 
 ## Prep for the new concept (2026-12-18, 19:45 GMT)
 

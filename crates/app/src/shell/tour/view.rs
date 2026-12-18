@@ -3,6 +3,7 @@ use rune::{Cursor, El, Span, col, el, row, text};
 use super::super::chrome::{self, Weight};
 use super::super::frame::Frame;
 use super::super::{BOARD, SHEET, State, View, stage};
+use super::facts::Check;
 use super::reveal::{self, Reveal};
 use crate::theme::{motion, radius, space, text as ty};
 
@@ -31,21 +32,84 @@ fn sentence(s: &State, pieces: &[Piece]) -> El {
     rune::rich(words, spans).font(ty::ONBOARD_LEAD).color(s.theme.c.ink).max_w(SENTENCE_W)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Phase {
+    Drawing,
+    Search,
+    Gap,
+    Locate,
+    Armed,
+    Routing,
+    Prove,
+    Remaining,
+    Done,
+}
+
+fn phase(s: &State) -> Phase {
+    let Some(facts) = s.tour_facts().filter(|_| s.ui.view == View::Board) else { return Phase::Drawing };
+    match (facts.routing, facts.armed, facts.open, facts.check) {
+        (true, ..) => Phase::Routing,
+        (_, true, ..) => Phase::Armed,
+        (_, _, false, Check::Fresh { errors: 0, warnings: 0 }) => Phase::Done,
+        (_, _, false, Check::Fresh { .. }) => Phase::Remaining,
+        (_, _, false, _) => Phase::Prove,
+        (_, _, true, Check::Never) => Phase::Search,
+        (_, _, true, Check::Stale) => Phase::Gap,
+        (_, _, true, Check::Fresh { .. }) => Phase::Locate,
+    }
+}
+
 fn margin_key(s: &State) -> String {
-    format!("tour-margin-{:?}", s.ui.view)
+    format!("tour-margin-{:?}", phase(s))
+}
+
+fn words(phase: Phase) -> Vec<Piece> {
+    match phase {
+        Phase::Drawing => vec![Piece::Plain("This wire connects the resistor R1 to the LED D1.")],
+        Phase::Search => vec![Piece::Plain("The thin line still needs copper. Search for "), Piece::Command("drc"), Piece::Plain(" to check the board.")],
+        Phase::Gap => vec![Piece::Plain("The gap is open. Search for "), Piece::Command("drc"), Piece::Plain(" to check the board again.")],
+        Phase::Locate => vec![Piece::Plain("Right-click pad 2 of R1 and choose Route.")],
+        Phase::Armed => vec![Piece::Plain("Click pad 2 of R1 to start.")],
+        Phase::Routing => vec![Piece::Plain("Move to pad 2 of D1. Click to connect.")],
+        Phase::Prove => vec![Piece::Plain("The track is in place. Run DRC again.")],
+        Phase::Remaining => vec![Piece::Plain("Select the finding to see what remains.")],
+        Phase::Done => vec![Piece::Plain("R1 and D1 are connected.")],
+    }
+}
+
+fn action(s: &State, phase: Phase) -> Option<El> {
+    let k = &s.theme.kit;
+    match phase {
+        Phase::Drawing => Some(
+            chrome::button(k, "tour-show-board", "Show on board", Weight::Primary).on_press_tx(|s: &mut State, tx| {
+                tx.instant();
+                s.tour_show_board(tx.by_keys());
+            }),
+        ),
+        Phase::Locate => Some(chrome::button(k, "tour-route-from", "Route from R1", Weight::Secondary).on_press_tx(|s: &mut State, tx| {
+            tx.instant();
+            s.tour_route_from_r1();
+        })),
+        Phase::Armed | Phase::Routing => Some(chrome::button(k, "tour-cancel-route", "Cancel route", Weight::Secondary).on_press_tx(|s: &mut State, tx| {
+            tx.instant();
+            super::super::tools::selection_tool(s);
+        })),
+        Phase::Done => Some(chrome::button(k, "tour-back", &s.tour_back_label(), Weight::Primary).on_press_tx(|s: &mut State, tx| {
+            tx.instant();
+            s.leave_tour();
+        })),
+        _ => None,
+    }
 }
 
 pub fn margin(s: &State, frame: &Frame) -> Option<El> {
     s.tour.as_ref()?;
-    let (words, action) = match s.ui.view {
-        View::Schematic => (vec![Piece::Plain("This wire connects the resistor R1 to the LED D1.")], Some(("tour-show-board", "Show on board"))),
-        View::Board => (vec![Piece::Plain("The thin line still needs copper. Search for "), Piece::Command("drc"), Piece::Plain(" to check the board.")], None),
-        _ => return None,
-    };
-    let button = action.map(|(key, label)| chrome::button(&s.theme.kit, key, label, Weight::Primary).on_press_tx(|s: &mut State, tx| {
-        tx.instant();
-        s.tour_show_board(tx.by_keys());
-    }));
+    if !matches!(s.ui.view, View::Schematic | View::Board) {
+        return None;
+    }
+    let phase = phase(s);
+    let words = words(phase);
+    let button = action(s, phase);
     let wide = s.ui.window_size[0] >= WIDE;
     let line = if wide {
         row().key(margin_key(s)).gap(12.0).items_center().child(sentence(s, &words)).children(button)
@@ -113,6 +177,18 @@ impl State {
         let middle = (tour.layout.window[0][0] + tour.layout.window[1][0]) as f32 / 2.0;
         if from == View::Schematic && !by_keys && !crate::theme::motion::reduced() && reveal::middle_is_safe(middle, width) {
             tour.reveal = Some(Reveal::new(middle));
+        }
+    }
+
+    pub(super) fn tour_route_from_r1(&mut self) {
+        let Some(pad) = self.tour.as_ref().map(|tour| tour.anchors.pads[0]) else { return };
+        super::super::tools::route::route_from_pad(self, pad);
+    }
+
+    pub(super) fn tour_back_label(&self) -> String {
+        match self.tour.as_ref().map(|tour| tour.origin.doc.project.as_str()) {
+            Some(project) if !project.is_empty() => format!("Back to {project}"),
+            _ => "Back to projects".to_owned(),
         }
     }
 }

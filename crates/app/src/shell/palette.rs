@@ -148,7 +148,11 @@ fn runnables(s: &State, in_view: impl Fn(Scope) -> bool) -> Vec<Runnable> {
         aliases: aliases::words(s, &Target::Engine(def.name)),
         meta: ENGINE_META.to_owned(),
     });
-    actions.chain(commands).chain(natives(s)).collect()
+    let mut all: Vec<Runnable> = actions.chain(commands).chain(natives(s)).collect();
+    if s.tour.is_some() {
+        all.retain(|r| super::tour::search::allows(&r.target));
+    }
+    all
 }
 
 fn natives(s: &State) -> Vec<Runnable> {
@@ -416,6 +420,10 @@ pub fn search(s: &State) -> Vec<Group> {
         let hits = all.into_iter().filter(|r| r.target == Target::Command(Action::TurnAiOn)).map(|r| hit(s, r, 0, Vec::new())).collect();
         return vec![Group { title: "Commands".to_owned(), hits }];
     }
+    if q.is_empty() && prefix.is_none() && s.tour.is_some() {
+        let hits = super::tour::search::listed().iter().filter_map(|t| all.iter().find(|r| r.target == *t)).map(|r| hit(s, r.clone(), 0, Vec::new())).collect();
+        return vec![Group { title: super::tour::search::GROUP.to_owned(), hits }];
+    }
     if q.is_empty() && prefix.is_none() {
         let pick = |targets: &[Target]| -> Vec<Hit> {
             targets.iter().filter_map(|t| all.iter().find(|r| r.target == *t)).map(|r| hit(s, r.clone(), 0, Vec::new())).collect()
@@ -432,7 +440,8 @@ pub fn search(s: &State) -> Vec<Group> {
     }
     if wants('>') {
         let limit = if prefix.is_some() { 12 } else { 4 };
-        groups.push(Group { title: "Commands".to_owned(), hits: aliases::command_hits(s, all, &pq, q, limit) });
+        let title = if s.tour.is_some() { super::tour::search::GROUP } else { "Commands" };
+        groups.push(Group { title: title.to_owned(), hits: aliases::command_hits(s, all, &pq, q, limit) });
     }
     if wants('@') {
         let mut found = Vec::new();
@@ -841,6 +850,7 @@ fn frame(s: &State, results: El, empty: Option<El>, selected: Option<&Hit>) -> E
         .w_full()
         .child(row().h(44.0).px(12.0).gap(12.0).items_center().child(icon(&rune_kit::glyphs::SEARCH, 16.0).color(c.ink_muted)).child(mode::mode_pill(s, c)).child(query).child(caps(c, &["Esc".into()])))
         .child(el().h(0.5).fill(c.rule).my(crate::theme::step::HALF))
+        .children(super::tour::search::help(s))
         .child(results)
         .children(empty)
         .child(footer(s, selected, c).mt(crate::theme::step::HALF))

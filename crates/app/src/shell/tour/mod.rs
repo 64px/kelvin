@@ -1,6 +1,8 @@
 mod align;
+mod facts;
 mod lamp;
 mod reveal;
+pub(super) mod search;
 pub(super) mod scenes;
 mod view;
 
@@ -26,6 +28,7 @@ pub struct Tour {
     anchors: align::Anchors,
     layout: align::Layout,
     reveal: Option<reveal::Reveal>,
+    edge: facts::Edge,
 }
 
 impl State {
@@ -39,7 +42,7 @@ impl State {
         match self.tour_posed() {
             Ok((anchors, layout)) => {
                 self.apply_layout(&anchors, &layout);
-                self.tour = Some(Box::new(Tour { run: RUNS.fetch_add(1, Ordering::Relaxed), origin, scratch, anchors, layout, reveal: None }));
+                self.tour = Some(Box::new(Tour { run: RUNS.fetch_add(1, Ordering::Relaxed), origin, scratch, anchors, layout, reveal: None, edge: facts::Edge::default() }));
                 Ok(())
             }
             Err(error) => {
