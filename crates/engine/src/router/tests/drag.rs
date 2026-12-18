@@ -330,3 +330,29 @@ fn a_walk_that_cannot_clear_a_short_obstacle_is_shown_as_a_violation_and_not_com
         assert_eq!(via_positions(&world, World::ROOT, NET), [V2::ZERO], "via drag {via_drag}");
     }
 }
+
+#[test]
+fn explore_margin() {
+    use crate::geom::seg::Seg;
+    use crate::router::pns_walkaround::{WalkPolicy, Walkaround};
+    for (label, ox) in [("centre", -2500000), ("offset", -2400000)] {
+        let resolver = MockRuleResolver::default();
+        let iface = MockIface::new(&resolver);
+        let mut world = new_world(&resolver, &iface);
+        track(&mut world, (ox, 2500000), (ox, 2501000), OBSTACLE_NET);
+        let obstacle = Seg::new(V2::new(ox, 2500000), V2::new(ox, 2501000));
+        let settings = routing_settings(PnsMode::Walkaround);
+        let line = fixtures::line(&[(-5000000, 0), (0, 5000000)], WIDTH);
+        let mut w = Walkaround::new(World::ROOT, &settings);
+        w.set_solids_only(false);
+        w.set_iteration_limit(settings.walkaround_iteration_limit);
+        w.set_length_limit(true, 30.0);
+        w.set_allowed_policies(&[WalkPolicy::Cw, WalkPolicy::Ccw]);
+        let r = w.route(&world, &settings, &line);
+        for (name, pol) in [("cw", WalkPolicy::Cw), ("ccw", WalkPolicy::Ccw)] {
+            let l = &r.lines[pol as usize].line;
+            let margins: Vec<i32> = (0..l.segment_count()).map(|i| l.csegment(i).distance_seg(&obstacle) - 400000).collect();
+            eprintln!("EXPLORE {label} {name} {:?} iterations_limit {} margins {:?}", r.status[pol as usize], settings.walkaround_iteration_limit, margins);
+        }
+    }
+}
