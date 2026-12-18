@@ -108,7 +108,7 @@ pub(super) fn push_hook(commit: &mut Commit) -> Result<(), CommandError> {
     }
     let project = commit.project_file().ok();
     let settings = BoardDesignSettings::load(project, board);
-    if !teardrops_possible(board, !anchors.is_empty(), settings.teardrop_track.enabled) {
+    if !teardrops_possible(board, !anchors.is_empty(), settings.track_teardrops_enabled()) {
         return Ok(());
     }
     let edit = collect(commit, board, settings.max_error);

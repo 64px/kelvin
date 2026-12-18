@@ -52,9 +52,14 @@ pub struct BoardDesignSettings {
     pub drc_exclusions: BTreeSet<String>,
     pub drc_exclusion_comments: BTreeMap<String, String>,
     pub teardrop_track: Teardrop,
+    pub teardrop_t_junction: Teardrop,
 }
 
 impl BoardDesignSettings {
+    pub fn track_teardrops_enabled(&self) -> bool {
+        self.teardrop_track.enabled || self.teardrop_t_junction.enabled
+    }
+
     pub(crate) fn from_board(board: &Board) -> BoardDesignSettings {
         let mut drc_severities: BTreeMap<DrcCode, Severity> = DrcCode::ALL.into_iter().map(|c| (c, Severity::Error)).collect();
         use DrcCode::*;
@@ -125,6 +130,7 @@ impl BoardDesignSettings {
             drc_exclusions: BTreeSet::new(),
             drc_exclusion_comments: BTreeMap::new(),
             teardrop_track: Teardrop::default(),
+            teardrop_t_junction: Teardrop::t_junction(),
         }
     }
 
@@ -264,7 +270,6 @@ impl BoardDesignSettings {
     }
 
     fn read_teardrop_settings(&mut self, json: &Map<String, Value>) {
-        let td = &mut self.teardrop_track;
         let entries = |key: &str| -> Vec<&Map<String, Value>> {
             match json.get(key) {
                 Some(Value::Array(list)) => list.iter().filter_map(Value::as_object).filter(|entry| !entry.is_empty()).collect(),
@@ -274,6 +279,7 @@ impl BoardDesignSettings {
         let flag = |entry: &Map<String, Value>, key: &str| entry.get(key).and_then(Value::as_bool);
         let curved = |entry: &Map<String, Value>| entry.get("td_curve_segcount").and_then(Value::as_f64).map(|count| count as i64 > 0);
         for entry in entries("teardrop_options") {
+            let td = &mut self.teardrop_track;
             if let Some(value) = flag(entry, "td_allow_use_two_tracks") {
                 td.allow_two_tracks = value;
             }
@@ -285,9 +291,11 @@ impl BoardDesignSettings {
             }
         }
         for entry in entries("teardrop_parameters") {
-            if entry.get("td_target_name").and_then(Value::as_str) != Some("td_track_end") {
-                continue;
-            }
+            let td = match entry.get("td_target_name").and_then(Value::as_str) {
+                Some("td_track_end") => &mut self.teardrop_track,
+                Some("td_t_junction") => &mut self.teardrop_t_junction,
+                _ => continue,
+            };
             if let Some(value) = flag(entry, "td_enabled") {
                 td.enabled = value;
             }

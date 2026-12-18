@@ -75,7 +75,7 @@ pub fn push(board: &mut Board, path: &Path, project: &ProjectFile, removed: &[Ki
         return;
     }
     let settings = BoardDesignSettings::load(Some(project), board);
-    if !teardrops_possible(board, !anchors.is_empty(), settings.teardrop_track.enabled) {
+    if !teardrops_possible(board, !anchors.is_empty(), settings.track_teardrops_enabled()) {
         return;
     }
     let touched: Vec<BoardRef> = touched.iter().map(BoardItem::as_ref).collect();

@@ -272,6 +272,18 @@ fn complete_teardrop_targets(document: &mut Value) {
     let Some(slot) = document.pointer_mut("/board/design_settings/teardrop_parameters") else { return };
     let present = slot.as_array().cloned().unwrap_or_default();
     let Value::Array(targets) = teardrop_parameters() else { return };
+    let t_junction = present.iter().find(|entry| entry["td_target_name"] == "td_t_junction").cloned().map(|mut entry| {
+        let mut defaults = targets[0].clone();
+        defaults["td_target_name"] = json!("td_t_junction");
+        defaults["td_maxlen"] = json!(2.0);
+        defaults["td_maxheight"] = json!(6.0);
+        defaults["td_length_ratio"] = json!(1.0);
+        defaults["td_height_ratio"] = json!(3.0);
+        defaults["td_curve_segcount"] = json!(1);
+        defaults["td_width_to_size_filter_ratio"] = json!(1.0);
+        merge_missing(&mut entry, defaults);
+        entry
+    });
     let complete = targets.into_iter().map(|default| match present.iter().find(|entry| entry["td_target_name"] == default["td_target_name"]) {
         Some(entry) => {
             let mut entry = entry.clone();
@@ -280,7 +292,7 @@ fn complete_teardrop_targets(document: &mut Value) {
         }
         None => default,
     });
-    *slot = Value::Array(complete.collect());
+    *slot = Value::Array(complete.chain(t_junction).collect());
 }
 
 const STROKE: (f64, f64) = (1e-6, 100.0);
@@ -368,7 +380,10 @@ impl ProjectFile {
                 }
             }
         }
-        let normalized: serde_json::Map<String, Value> = targets.iter().map(|(name, value)| (name.to_string(), json!(value))).collect();
+        let mut normalized: serde_json::Map<String, Value> = targets.iter().map(|(name, value)| (name.to_string(), json!(value))).collect();
+        if let Some(value) = entries.iter().rev().find_map(|entry| entry.get("td_ontjunction").and_then(Value::as_bool)) {
+            normalized.insert("td_ontjunction".to_string(), json!(value));
+        }
         self.set("board.design_settings.teardrop_options", json!([normalized]));
     }
 

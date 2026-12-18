@@ -26,9 +26,9 @@ pub(super) const EDIT_TEARDROPS: CommandDef = CommandDef {
     description: "Adds, removes or changes teardrops on the vias and pads of the board in one step, as KiCad's Set Teardrops \
                   dialog does. The action is add (the default values of the shape of each item), specified (the values given, \
                   which turns a teardrop on unless existing_only is set), remove (the filtered items) or remove_all. The target \
-                  options (vias, pth_pads, smd_pads, track_to_track) are stored in the board setup. The filters are the net, the \
+                  options (vias, pth_pads, smd_pads, track_to_track, t_junctions) are stored in the board setup. The filters are the net, the \
                   net class, the copper layer of the item, round shapes only, existing teardrops only and the selection. \
-                  Track-to-track teardrops always follow the default values of the board setup. The teardrop zones are rebuilt \
+                  Track-to-track and T-junction teardrops always follow the default values of the board setup. The teardrop zones are rebuilt \
                   at the end. Not ported: a board with legacy teardrop zones is refused, and the selection filter does not look at groups.",
     args: &[
         ArgDef::new("action", ArgKind::Text, "add turns on teardrops with the board setup values, specified applies the given values, remove turns off the filtered ones, remove_all ignores the filters. Omit for add.").values(&["add", "specified", "remove", "remove_all"]),
@@ -36,6 +36,7 @@ pub(super) const EDIT_TEARDROPS: CommandDef = CommandDef {
         ArgDef::new("pth_pads", ArgKind::Bool, "Teardrops on through hole pads. Omit to use the board setup value."),
         ArgDef::new("smd_pads", ArgKind::Bool, "Teardrops on SMD and connector pads. Omit to use the board setup value."),
         ArgDef::new("track_to_track", ArgKind::Bool, "Teardrops between tracks of different widths; must be false for action specified. Omit to use the board setup value."),
+        ArgDef::new("t_junctions", ArgKind::Bool, "Fillets in the inside corners of T-junctions of tracks; must be false for action specified. Omit to use the board setup value."),
         ArgDef::new("net", ArgKind::Text, "Filter: only items of this net name. Omit for every net."),
         ArgDef::new("netclass", ArgKind::Text, "Filter: only items whose net class has this name. Omit for every class."),
         ArgDef::new("layer", ArgKind::Text, "Filter: only items on this copper layer, such as F.Cu. Omit for every layer."),
@@ -193,6 +194,7 @@ fn edit_teardrops(commit: &mut Commit, args: &Args) -> Result<(), CommandError> 
         smd_pads: args.opt_bool("smd_pads").unwrap_or(saved.smd_pads),
         track_to_track: args.opt_bool("track_to_track").unwrap_or(saved.track_to_track),
         round_shapes_only: args.opt_bool("round_pads_only").unwrap_or(saved.round_shapes_only),
+        t_junction: args.opt_bool("t_junctions").unwrap_or(saved.t_junction),
     };
     let action = match args.opt_text("action").unwrap_or("add") {
         "add" => Action::Add,
@@ -203,6 +205,9 @@ fn edit_teardrops(commit: &mut Commit, args: &Args) -> Result<(), CommandError> 
     let existing = args.opt_bool("existing_only").unwrap_or(false);
     if action == Action::Specified && targets.track_to_track {
         return Err(bad("track_to_track", "track-to-track teardrops follow the board setup, so they take no specified values"));
+    }
+    if action == Action::Specified && targets.t_junction {
+        return Err(bad("t_junctions", "T-junction fillets follow the board setup, so they take no specified values"));
     }
     let net = match args.opt_text("net").filter(|name| !name.is_empty()) {
         None => None,
@@ -264,9 +269,10 @@ fn edit_teardrops(commit: &mut Commit, args: &Args) -> Result<(), CommandError> 
         Action::Add => Some(true),
         Action::Specified => None,
     };
+    let t_junction_enabled = (targets.t_junction || remove_all).then_some(track_enabled).flatten();
     let track_enabled = (targets.track_to_track || remove_all).then_some(track_enabled).flatten();
     commit.edit_project(|file| {
-        set_global_targets(file, &targets, track_enabled);
+        set_global_targets(file, &targets, track_enabled, t_junction_enabled);
         Ok(())
     })?;
     crate::pcb::zone_fill::update_board_teardrops(&mut filled, &path, commit.project_file()?);

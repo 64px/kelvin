@@ -4,6 +4,7 @@ mod edit;
 mod polygon;
 #[cfg(test)]
 mod tests;
+mod tjunction;
 mod utils;
 
 pub use edit::{teardrop_anchors, track_links, update_teardrops_after_edit, DirtyCopper, TeardropEdit, ZoneAnchors};
@@ -129,6 +130,9 @@ pub(super) fn rebuild(board: &mut Board, rules: &FillRules, dirty: Option<&Teard
     }
     if rules.design.teardrop_track.enabled && dirty.is_none_or(|dirty| !dirty.tracks.is_empty()) {
         manager.add_teardrops_on_tracks(board, dirty.map(|dirty| &dirty.tracks));
+    }
+    if rules.design.teardrop_t_junction.enabled && dirty.is_none_or(|dirty| !dirty.tracks.is_empty()) {
+        manager.add_teardrops_on_t_junctions(board, dirty.map(|dirty| &dirty.tracks));
     }
     manager.set_teardrop_priorities(board);
     let created = !manager.created_td_list.is_empty();
@@ -414,7 +418,7 @@ impl<'r> TeardropManager<'r> {
     fn add_teardrops_on_tracks(&mut self, board: &mut Board, dirty_tracks: Option<&BTreeSet<Kiid>>) {
         let mut params = self.rules.design.teardrop_track;
         let width = |board: &Board, t: u32| track_at(board, t).width;
-        let groups: Vec<Vec<u32>> = std::mem::take(&mut self.track_lookup_list).into_values().collect();
+        let groups: Vec<Vec<u32>> = self.track_lookup_list.values().cloned().collect();
         for mut sublist in groups {
             if sublist.len() <= 1 {
                 continue;

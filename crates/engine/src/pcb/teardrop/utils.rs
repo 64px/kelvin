@@ -253,6 +253,27 @@ impl TeardropManager<'_> {
     }
 
     fn collides_with_other_nets(&mut self, expr: &ExprBoard, points: &[V2], source: u32, other: ItemId, track: &TdTrack) -> bool {
+        let layer = track_at(expr.board, source).layer;
+        let exempt: Vec<ItemId> = [Some(other), Some(ItemId::Track(source)), track.index.map(ItemId::Track)].into_iter().flatten().collect();
+        let anchors = || {
+            let mut shapes = vec![expr.effective_shape(other, layer), expr.effective_shape(ItemId::Track(source), layer)];
+            shapes.push(match track.index {
+                Some(index) => expr.effective_shape(ItemId::Track(index), layer),
+                None => track.track.effective_shape(layer, expr.board),
+            });
+            shapes
+        };
+        self.collides_exempt(expr, points, source, &exempt, anchors)
+    }
+
+    pub(super) fn collides_exempt(
+        &mut self,
+        expr: &ExprBoard,
+        points: &[V2],
+        source: u32,
+        exempt: &[ItemId],
+        anchors: impl FnOnce() -> Vec<Shape>,
+    ) -> bool {
         if points.len() < 3 {
             return false;
         }
@@ -263,23 +284,13 @@ impl TeardropManager<'_> {
         }
         teardrop.cache_triangulation(false, false);
         self.ensure_copper_index(expr);
-        if self.violates_keepout_or_edge(expr, &teardrop, source, track_at(expr.board, source).layer) {
-            return true;
-        }
         let board = expr.board;
         let source_track = track_at(board, source);
         let (layer, netcode) = (source_track.layer, source_track.net);
-        let exempt: Vec<ItemId> = [Some(other), Some(ItemId::Track(source)), track.index.map(ItemId::Track)].into_iter().flatten().collect();
-        let anchor_shapes: Vec<Shape> = if netcode <= 0 {
-            let mut shapes = vec![expr.effective_shape(other, layer), expr.effective_shape(ItemId::Track(source), layer)];
-            shapes.push(match track.index {
-                Some(index) => expr.effective_shape(ItemId::Track(index), layer),
-                None => track.track.effective_shape(layer, board),
-            });
-            shapes
-        } else {
-            Vec::new()
-        };
+        if self.violates_keepout_or_edge(expr, &teardrop, source, layer) {
+            return true;
+        }
+        let anchor_shapes: Vec<Shape> = if netcode <= 0 { anchors() } else { Vec::new() };
         let mut touches_anchor: HashMap<ItemId, bool> = HashMap::new();
         let mut is_same_conductor = |item: ItemId| -> bool {
             let item_net = copper_netcode(board, item);
