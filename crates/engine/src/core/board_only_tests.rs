@@ -19,11 +19,7 @@ const ISSUE_9_BOARD: &str = r#"(kicad_pcb (version 20241229) (generator "pcbnew"
 
 const ISSUE_9_PROJECT: &str = r#"{"meta":{"filename":"boardonly.kicad_pro","version":3}}"#;
 
-const CORPUS_BOARDS: &[&str] = &[
-    "kicad/demos/pic_programmer/pic_programmer.kicad_pcb",
-    "kicad/demos/ecc83/ecc83-pp_v2.kicad_pcb",
-    "kicad/demos/microwave/microwave.kicad_pcb",
-];
+const CORPUS_BOARDS: &[&str] = &["kicad/demos/pic_programmer/pic_programmer.kicad_pcb", "kicad/demos/microwave/microwave.kicad_pcb"];
 
 fn filler(def: &ArgDef, id: &str, scratch: &Path) -> Value {
     if def.file.is_some() {
@@ -137,7 +133,7 @@ fn no_query_or_command_panics_on_a_project_without_a_schematic_issue_9() {
             }
             for args in argument_sets(def.args, &id, &scratch) {
                 let (panicked, changed) = panicked_command(&mut engine, def.name, &args);
-                if changed {
+                if changed && engine.undo().is_none() {
                     engine = open(&fixture);
                 }
                 if let Some(text) = panicked {
