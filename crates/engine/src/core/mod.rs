@@ -72,6 +72,8 @@ mod sch_symbol_editor;
 #[cfg(test)]
 mod board_project_tests;
 #[cfg(test)]
+mod board_only_tests;
+#[cfg(test)]
 mod save_tests;
 #[cfg(test)]
 mod incomplete_sheet_tests;
