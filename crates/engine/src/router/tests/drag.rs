@@ -283,3 +283,22 @@ fn a_row_of_dragged_vias_lands_on_its_neighbours_without_colliding_with_them() {
         }
     }
 }
+
+#[test]
+fn a_walkaround_via_drag_keeps_the_via_in_the_dragged_items_when_its_fanout_walks_round_an_obstacle() {
+    let resolver = MockRuleResolver::default();
+    let iface = MockIface::new(&resolver);
+    let mut world = new_world(&resolver, &iface);
+    let via = world.add_raw(World::ROOT, Item::Via(fixtures::through_via((0, 0), NET)));
+    track(&mut world, (-5000000, 0), (0, 0), NET);
+    track(&mut world, (-2500000, 2500000), (-2500000, 2501000), OBSTACLE_NET);
+
+    let settings = routing_settings(PnsMode::Walkaround);
+    let mut dragger = start(&mut world, &settings, DM_ANY, V2::ZERO, via);
+    assert!(run(&mut world, &settings, |ctx| dragger.drag(ctx, V2::new(0, 5000000))));
+
+    let traces = dragger.traces();
+    assert_eq!(traces.count(&world, VIA_T), 1);
+    assert!(traces.size() >= 2, "the walked fanout line is a dragged item too");
+    assert_drc_clean(&world, dragger.current_node(), &[]);
+}
