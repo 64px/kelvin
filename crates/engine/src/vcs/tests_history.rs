@@ -328,45 +328,43 @@ fn an_autosave_over_a_saved_board(dir: &Path) -> LocalHistory {
 }
 
 #[test]
-fn probe_crash_files_older_than_the_autosave() {
+fn an_autosave_is_offered_after_a_crash_and_with_a_warning_after_a_save_outside_but_not_when_the_files_match_it() {
     let temp = Temp::new();
     let dir = project(&temp);
     let history = an_autosave_over_a_saved_board(&dir);
-    write(&dir, "board.kicad_sch", "saved");
-    modified_at(&dir, "board.kicad_sch", -3600);
-    let offer = history.recovery_offer();
-    eprintln!("PROBE crash: {offer:?}");
-}
+    assert!(history.recovery_offer().is_none(), "the files on disk are the autosave");
 
-#[test]
-fn probe_saved_outside_after_the_autosave() {
-    let temp = Temp::new();
-    let dir = project(&temp);
-    let history = an_autosave_over_a_saved_board(&dir);
     write(&dir, "board.kicad_sch", "saved headless");
     modified_at(&dir, "board.kicad_sch", 3600);
-    eprintln!("PROBE outside: {:?}", history.recovery_offer());
+    let offer = history.recovery_offer().expect("the autosave still holds work that the files do not");
+    assert_eq!(offer.changed_since.iter().map(|(file, _)| file.as_str()).collect::<Vec<_>>(), ["board.kicad_sch"]);
+
+    write(&dir, "board.kicad_sch", "saved");
+    modified_at(&dir, "board.kicad_sch", -3600);
+    let offer = history.recovery_offer().expect("a crash leaves the saved files older than the autosave");
+    assert!(offer.changed_since.is_empty() && offer.saved < offer.autosaved);
 }
 
 #[test]
-fn probe_touched_after_the_autosave() {
+fn an_autosave_older_than_a_rewritten_project_file_is_not_offered_as_newer_than_the_saved_files() {
     let temp = Temp::new();
     let dir = project(&temp);
     let history = an_autosave_over_a_saved_board(&dir);
     write(&dir, "board.kicad_sch", "saved");
     modified_at(&dir, "board.kicad_sch", 3600);
-    eprintln!("PROBE touched: {:?}", history.recovery_offer());
+    assert!(history.recovery_offer().is_none());
 }
 
 #[test]
-fn probe_view_state_only() {
+fn a_view_state_file_rewritten_after_the_autosave_does_not_date_the_saved_files() {
     let temp = Temp::new();
     let dir = project(&temp);
     write(&dir, "board.kicad_prl", "{}");
     let history = an_autosave_over_a_saved_board(&dir);
     write(&dir, "board.kicad_sch", "saved");
     modified_at(&dir, "board.kicad_sch", -3600);
-    write(&dir, "board.kicad_prl", "{\"changed\":1}");
+    write(&dir, "board.kicad_prl", "{\"closed\":true}");
     modified_at(&dir, "board.kicad_prl", 3600);
-    eprintln!("PROBE prl: {:?}", history.recovery_offer());
+    let offer = history.recovery_offer().expect("the autosave is the newer work");
+    assert!(offer.saved < offer.autosaved, "{offer:?}");
 }
