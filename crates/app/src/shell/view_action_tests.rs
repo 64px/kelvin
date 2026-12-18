@@ -30,7 +30,7 @@ A&B~c"), Some("https://github.com/o/r/issues/new?title=Bug%20report&body=%60%60%
         let hits: Vec<_> = super::palette::menubar::groups(&s, found).into_iter().flat_map(|group| group.hits).collect();
         assert!(hits.iter().any(|hit| matches!(hit.target, Target::Command(Action::GetInvolved | Action::Donate)) && hit.disabled.is_none()), "the Help menu entry {found} runs its command: {hits:?}");
     }
-    let hits: Vec<_> = super::palette::menubar::groups(&s, "Getting Started").into_iter().flat_map(|group| group.hits).collect();
+    let hits: Vec<_> = super::palette::menubar::groups(&s, "Kelvin Manual").into_iter().flat_map(|group| group.hits).collect();
     assert!(hits.iter().any(|hit| hit.target == Target::Command(Action::GettingStarted) && hit.disabled.is_none()), "the Help menu entry runs the command: {hits:?}");
 }
 

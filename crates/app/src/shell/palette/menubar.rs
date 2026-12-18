@@ -32,7 +32,7 @@ const HELP: Menu = Menu(
     "Help",
     &[
         A("common.SuiteControl.help"),
-        A("common.SuiteControl.gettingStarted"),
+        L("common.SuiteControl.gettingStarted", "Kelvin Manual"),
         A("common.SuiteControl.listHotKeys"),
         A("common.SuiteControl.getInvolved"),
         A("common.SuiteControl.donate"),
