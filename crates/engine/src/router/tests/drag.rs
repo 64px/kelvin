@@ -48,7 +48,6 @@ fn walkaround_drag_stops_at_the_nearest_valid_point_instead_of_snapping_back() {
 
     for overshoot in [100000, 400000] {
         let r = run(&mut world, &settings, |ctx| dragger.drag(ctx, V2::new(limit + overshoot, 0)));
-        eprintln!("DBG overshoot {overshoot} ret {r} limit {limit} lines {:?}", net_lines(&world, dragger.current_node(), NET));
         let mut status = false;
         assert!(!dragger.get_force_mark_obstacles_mode(&mut status));
         assert!(status, "overshoot {overshoot}: the committed drag is not the shown one");
@@ -59,6 +58,12 @@ fn walkaround_drag_stops_at_the_nearest_valid_point_instead_of_snapping_back() {
 
     assert!(run(&mut world, &settings, |ctx| dragger.drag(ctx, reachable)));
     assert_eq!(dragged_end(&world, dragger.current_node(), (0, 0)), (reachable.x, 0));
+
+    let mut jumper = start(&mut world, &settings, DM_CORNER, V2::new(5000000, 0), dragged);
+    assert!(run(&mut world, &settings, |ctx| jumper.drag(ctx, V2::new(5100000, 0))));
+    assert!(!run(&mut world, &settings, |ctx| jumper.drag(ctx, V2::new(8000000, 0))));
+    let end = dragged_end(&world, jumper.current_node(), (0, 0));
+    assert!(end.0 <= limit && end.0 >= limit - 10000, "the jump ends at {end:?}, limit {limit}");
 }
 
 const NET1: NetHandle = NetHandle(1);
@@ -125,7 +130,7 @@ fn walkaround_multidrag_keeps_a_diff_pair_on_one_side_of_a_via() {
 }
 
 #[test]
-fn walkaround_multidrag_reports_each_track_s_leader_segment_in_the_order_of_the_tracks() {
+fn walkaround_multidrag_reports_the_leader_segments_in_the_order_of_the_drag_distance() {
     let resolver = MockRuleResolver::default();
     let iface = MockIface::new(&resolver);
     let mut world = new_world(&resolver, &iface);
@@ -139,7 +144,7 @@ fn walkaround_multidrag_reports_each_track_s_leader_segment_in_the_order_of_the_
 
     let nets: Vec<NetHandle> =
         dragger.get_last_committed_leader_segments().into_iter().map(|id| world.item(id).net()).collect();
-    assert_eq!(nets, [NET1, NET2]);
+    assert_eq!(nets, [NET2, NET1]);
 }
 
 #[test]
@@ -154,8 +159,8 @@ fn multidrag_takes_a_loose_track_end_along_and_keeps_the_pad_end_attached() {
         let iface = MockIface::new(&resolver);
         let mut world = new_world(&resolver, &iface);
 
-        let mut pad = fixtures::round_pad((pad_end.x, pad_end.y + 300000), 500000, NET1);
-        pad.base.layers = PnsLayerRange::single(F_CU);
+        let mut pad = fixtures::round_pad((0, 0), 500000, NET1);
+        pad.set_pos(V2::new(pad_end.x, pad_end.y + 300000));
         world.add_raw(World::ROOT, Item::Solid(pad));
 
         track(&mut world, (5000000, -5000000), (0, 0), NET1);
@@ -182,7 +187,6 @@ fn multidrag_takes_a_loose_track_end_along_and_keeps_the_pad_end_attached() {
         let line = world.assemble_line(node, moved.link_list()[0]);
         assert_eq!(line.segment_count(), 2, "{mode_name}: the loose end got a jog back");
 
-        eprintln!("DBG {mode_name} net1 {:?} net2 {:?}", net_lines(&world, node, NET1), net_lines(&world, node, NET2));
         let at_pad = world.find_joint(node, pad_end, F_CU, NET1).expect("the pad end");
         assert_eq!(at_pad.link_count(&world, SEGMENT_T), 1, "{mode_name}");
     }

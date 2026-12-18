@@ -400,7 +400,6 @@ impl MultiDragger {
         for l in &mut self.mdrag_lines {
             l.loose_start = Self::is_loose_end(ctx.world, self.world, &l.original_line, l.original_line.cpoint(0));
             l.loose_end = Self::is_loose_end(ctx.world, self.world, &l.original_line, l.original_line.clast_point());
-            eprintln!("DBG loose {} {} pts {:?} hits {}", l.loose_start, l.loose_end, (l.original_line.cpoint(0), l.original_line.clast_point()), ctx.world.hit_test(self.world, l.original_line.clast_point()).items.len());
         }
 
         if any_strict_corners_found || any_strict_mid_segs_found {
