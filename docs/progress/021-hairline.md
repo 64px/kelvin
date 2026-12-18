@@ -36,4 +36,6 @@ PC seat `seat-eng`, debug tests. The two examples for the snapshots and the fram
 
 ## Not done
 
-- Mutation checks of the five tests, `cargo check --workspace --all-targets`, and the xtask gates `comments`, `file-size`, `dead-pub`, `dup-fn`, `swallow`, `test-bar`: the PC refused to start them (exit 75, drive C at 5.6 to 7.3 GB of the 10 GB floor, several times between 19:15 and 20:35). The script is `~/kelvin-build/021/hairline/jobA.sh`; run it with `PC_SEAT=seat-eng pc-sh 021-hairline "$(cat jobA.sh)"` when drive C is above the floor.
+- Mutation checks of the five tests (AGENTS.md "Verification"): queued on seat-eng, not yet run when the lane was closed at the orchestrator's request. Script `~/kelvin-build/021/hairline/jobM.sh` (five one-line breaks: no repaint on crossing 100 %, no sqrt, draw when printing, draw in sketch mode, lod threshold 2 mm; each must fail `cargo test -p kelvin-render track_border`; then one `cargo build --bin kelvin-app`); result goes to `~/kelvin-build/021/hairline/jobM.log`.
+- `cargo build --bin kelvin-app`: the one app edit (`shell/pcb.rs`: `b.set_opacity(board, inputs, opacity)`) has not been compiled; it is in the same queued job.
+- `cargo check --workspace --all-targets` and the xtask checks: skipped under the owner's speed rule of 2026-12-18; the orchestrator runs them on main.
