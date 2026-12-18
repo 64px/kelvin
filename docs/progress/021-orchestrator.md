@@ -27,7 +27,7 @@ Merge: each lane head into `main` after `cargo check --workspace --all-targets` 
 ## Quality gate before each merge (owner, 2026-12-18: "orchestrate all of them and make sure its all GOOD high quality implementation")
 
 1. Read the lane's full diff against main myself: port fidelity (the PR's C++ against the Rust), no slop, no test that restates code, deviation entries present, no new tokens in saved files.
-2. Check the evidence the lane reports by rerunning the key test or gate on its seat, not by trusting the summary.
+2. Owner's speed rule (2026-12-18, "no excessive repeated tests ... speedran"): no re-run of a lane's tests. Lanes prove their change with targeted tests (each new test seen failing once). After every 3 or 4 merges I run the big set once on main: `cargo check --workspace --all-targets`, the xtask slop checks, `cargo te`, roundtrip when an engine lane touched saved data. A failure goes back to the lane that caused it.
 3. UI lanes (autopan, rotate, pad-entry HUD, hairline, updater card, tour): open the snapshots myself. Tour passes Astra first.
 4. Independent GPT-6.3 Astra code review for the risky lanes: updater (security and the user's install), pns-drag, teardrop (saved files), autosave (the user's files).
 5. Send findings back to the lane's thread; merge only when clean and `cargo check --workspace --all-targets` passes on the PC.
@@ -43,3 +43,4 @@ Merge: each lane head into `main` after `cargo check --workspace --all-targets` 
 - Tour checkpoint 1 (ring and card storyboard): Astra "DOES NOT MEET BAR" (`~/kelvin-build/021/tour/review-1/critique.md`). The owner then asked for a first-principles rethink, "doesnt need to be card slop", "AMAZINGLY simple to understand", "very very good and pleasant". Astra writes the new concept at `~/kelvin-build/021/tour/concept/concept.md`; the tour lane builds capture tooling and demo facts meanwhile.
 - 19:55 Astra's new concept "The last trace" (`~/kelvin-build/021/tour/concept/concept.md`, Lamp board in `concept/lamp/`): a three-part LED circuit with one missing track; the schematic wipes into the board with the missing wire landing on the gap; the person runs DRC from Search, routes the one track, reruns DRC, one error becomes zero, then returns to their own project. No cards, rings or Next buttons. Tour lane told to build it; checkpoint 2 brings real frame strips.
 - 20:00 Owner: "merge it" for PR #10 (Ivshti, fixes issue #9, board-only projects crashed on open). Rebase-merged on GitHub as 2c975dd0f; local main rebased onto origin/main. `Design::schematic()` still panics without a schematic at ~163 call sites, so lane `boardonly` sweeps every path.
+- 20:35 Merged `021-pns-fix` (160272673) after reviewing the diff against robbederks PRs #4, #8, #9. Batch gate pending.
