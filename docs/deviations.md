@@ -1135,3 +1135,15 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 - Tests: `restore_brings_back_what_a_client_s_revert_discarded_and_the_reply_is_unchanged` and `restore_brings_back_the_text_variables_that_a_client_replaced` (`crates/app/src/shell/api_host.rs`).
 - Outputs: no file format, number or order differs.
 - Decided: approved on 2026-12-16 for Kelvin 0.2.0.
+
+### Edge auto-pan is on by default, wider, and keeps running while a gesture holds the pointer at the edge
+
+- Lane: 0.2.1 autopan (issue #7)
+- Reason class: cannot exist outside KiCad
+- KiCad source: `common/view/wx_view_controls.cpp`, `WX_VIEW_CONTROLS::handleAutoPanning` and `onTimer`, and the `input.auto_pan` default of `common/settings/common_settings.cpp`.
+- KiCad does: leaves `input.auto_pan` off, starts the pan in a margin of 2 % of the view, steps the view by a fixed number of points per 20 ms timer tick, stops when the pointer leaves the canvas, and pans while any tool is armed.
+- Kelvin does: `input.auto_pan` defaults to true (`crates/engine/src/settings/common_settings.rs`); the Preferences toggle and the speed setting stay. The zone is 6 % of the shorter side of the canvas, clamped to 32 to 72 points, and the speed rises with the square of the depth from 0 at the inner edge to full at the border, 800 points per second times the speed setting factor (`crates/app/src/canvas/auto_pan.rs`). The view steps from the frame clock. It pans only while a gesture runs: a route with its start placed, a route drag, a move, a drawing with its first point set, a measure, a point drag, a box, lasso or table-cell selection. When the pointer leaves the canvas within two zones of an edge during a gesture, the pointer counts as held on that edge and the view keeps panning at full speed until the pointer returns, the gesture ends, Esc is pressed or the window loses focus. After each step the active tool receives a pointer move at the same screen point, so the route head, the moving items and the box follow the pointer (`crates/app/src/shell/stage.rs`, `crates/app/src/shell/tools/mod.rs`). The box-select corner is anchored in world coordinates while the view pans.
+- Why: KiCad's margin is about 16 points on a 800 point view and the setting is off, so routing to the edge of the view needed a manual pan (issue #7). The head did not follow the pointer while the view moved.
+- Test: `edge_auto_pan_waits_for_a_started_route_and_the_head_stays_under_the_pointer_while_the_view_pans` (`crates/app/src/shell/tools/auto_pan_tests.rs`), and the three tests of `crates/app/src/canvas/auto_pan_tests.rs`.
+- Outputs: no file format, number or order differs. A user whose `kicad_common.json` already holds `"auto_pan": false` keeps that value.
+- Decided: approved on 2026-12-18 for Kelvin 0.2.1.

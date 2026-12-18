@@ -10,7 +10,7 @@ use kelvin_render::{Camera, Renderer, Scene, Stager, fit_margin_px};
 use rune::compose::DeviceKey;
 use rune::{Curve, Drag, El, GesturePhase, MagnifyEvent, Phase, PointerButton, Tx, WheelEvent};
 
-pub use auto_pan::auto_pan_vector;
+pub use auto_pan::{auto_pan_vector, edge_hold};
 pub use compositor::{CanvasCompositor, slot_rect};
 pub use wheel::{DragAction, Gesture, NEUTRAL_ZOOM_SPEED, STEP_POINTS, Scroll, ZoomController, modifier_held, steady_factor};
 
@@ -168,6 +168,13 @@ impl Canvas {
         [
             self.center[0] + self.mirror_x() * (point[0] - self.viewport[0] / 2.0) / self.points_per_nm,
             self.center[1] + (point[1] - self.viewport[1] / 2.0) / self.points_per_nm,
+        ]
+    }
+
+    pub fn screen_at(&self, world: [f64; 2]) -> [f64; 2] {
+        [
+            self.viewport[0] / 2.0 + self.mirror_x() * (world[0] - self.center[0]) * self.points_per_nm,
+            self.viewport[1] / 2.0 + (world[1] - self.center[1]) * self.points_per_nm,
         ]
     }
 
@@ -360,8 +367,7 @@ impl Canvas {
 
     pub fn step(&mut self, clock: f64) -> bool {
         let flying = self.fly(clock);
-        let panning = self.auto_pan_step(clock);
-        self.coast(clock) || flying || panning
+        self.coast(clock) || flying
     }
 
     fn fly(&mut self, clock: f64) -> bool {
@@ -481,3 +487,5 @@ pub fn slot_scrolling<S: 'static>(index: usize, access: fn(&mut S) -> &mut [Canv
 
 #[cfg(test)]
 mod physics_tests;
+#[cfg(test)]
+mod auto_pan_tests;

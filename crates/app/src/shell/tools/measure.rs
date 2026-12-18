@@ -46,6 +46,10 @@ impl Measure {
         Measure { offset: Some(Offset::default()), ..Measure::default() }
     }
 
+    pub fn started(&self) -> bool {
+        self.origin_set
+    }
+
     pub fn is_offset(&self) -> bool {
         self.offset.is_some()
     }

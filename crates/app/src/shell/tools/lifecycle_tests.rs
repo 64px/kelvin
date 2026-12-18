@@ -17,7 +17,7 @@ use super::super::right_drag_tests::board as running_board;
 use super::super::{BOARD, State, View, open, select_footprints};
 use super::{Active, edit, route};
 
-fn board() -> State {
+pub(super) fn board() -> State {
     let path = Path::new(crate::test_ref::demo("pic_programmer/pic_programmer.kicad_pro"));
     let mut s = State::blank();
     s.install(open::open(path, s.look(), None).unwrap());
@@ -37,7 +37,7 @@ fn tracks(s: &State) -> Vec<(Kiid, V2, V2)> {
     s.engine.as_ref().unwrap().design().pcb().tracks.iter().filter_map(|t| if let BoardTrack::Track(t) = t { Some((t.uuid, t.start, t.end)) } else { None }).collect()
 }
 
-fn long_track(s: &State) -> (Kiid, V2, V2) {
+pub(super) fn long_track(s: &State) -> (Kiid, V2, V2) {
     let id = route::first_long_track(s).expect("the board has a long horizontal track");
     tracks(s).into_iter().find(|(uuid, ..)| *uuid == id).unwrap()
 }

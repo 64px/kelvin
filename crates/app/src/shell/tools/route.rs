@@ -135,6 +135,10 @@ impl Route {
         self.routing
     }
 
+    pub fn gesturing(&self) -> bool {
+        self.routing || self.dragging || self.starting.is_some()
+    }
+
     pub fn placing_via(&self) -> bool {
         self.placing_via
     }
