@@ -21,3 +21,7 @@ Four drag improvements of Robbe Derks' fork, ported in this order. The PR texts 
 ## Remaining
 
 Everything is written; the PC runs decide the results.
+
+## Blockers
+
+- 2026-12-18 19:10 GMT: `pc-sh` exit 75, `disk floor (C 8981 MB of 10000, D 19038 MB of 5000)`. Drive C had 8.2 GB free by `df`. No build was started. The lane waits and retries; nothing was deleted by this lane.
