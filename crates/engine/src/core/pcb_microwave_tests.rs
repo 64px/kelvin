@@ -144,6 +144,13 @@ fn an_inductor_is_an_s_shaped_coil_of_the_requested_length_between_two_pads_and_
 }
 
 #[test]
+fn an_inductor_whose_pads_cannot_hold_any_coil_is_refused_where_kicad_loops_until_its_counter_overflows() {
+    let mut engine = board("microwave-inductor-degenerate", "");
+    assert!(refused(&mut engine, "board.add_microwave_inductor", json!({ "start": [0, 0], "end": [0, 0], "length": 1_000_000, "name": "L1" })).contains("start and end are the same point"));
+    assert!(refused(&mut engine, "board.add_microwave_inductor", json!({ "start": [0, 0], "end": [0, 1], "length": 1_000_000, "name": "L1" })).contains("Requested length too large"));
+}
+
+#[test]
 fn the_board_with_every_microwave_footprint_saves_and_loads_back_to_the_same_text() {
     let mut engine = board("microwave-save", "");
     let file = shape_file("save", SHAPE_FILE);
