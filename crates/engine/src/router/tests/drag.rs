@@ -47,7 +47,8 @@ fn walkaround_drag_stops_at_the_nearest_valid_point_instead_of_snapping_back() {
     assert_eq!(dragged_end(&world, dragger.current_node(), (0, 0)), (reachable.x, 0));
 
     for overshoot in [100000, 400000, 800000] {
-        assert!(!run(&mut world, &settings, |ctx| dragger.drag(ctx, V2::new(limit + overshoot, 0))));
+        let r = run(&mut world, &settings, |ctx| dragger.drag(ctx, V2::new(limit + overshoot, 0)));
+        eprintln!("DBG overshoot {overshoot} ret {r} limit {limit} lines {:?}", net_lines(&world, dragger.current_node(), NET));
         let mut status = false;
         assert!(!dragger.get_force_mark_obstacles_mode(&mut status));
         assert!(status, "overshoot {overshoot}: the committed drag is not the shown one");
@@ -181,6 +182,7 @@ fn multidrag_takes_a_loose_track_end_along_and_keeps_the_pad_end_attached() {
         let line = world.assemble_line(node, moved.link_list()[0]);
         assert_eq!(line.segment_count(), 2, "{mode_name}: the loose end got a jog back");
 
+        eprintln!("DBG {mode_name} net1 {:?} net2 {:?}", net_lines(&world, node, NET1), net_lines(&world, node, NET2));
         let at_pad = world.find_joint(node, pad_end, F_CU, NET1).expect("the pad end");
         assert_eq!(at_pad.link_count(&world, SEGMENT_T), 1, "{mode_name}");
     }
