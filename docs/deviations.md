@@ -1301,3 +1301,15 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 - Outputs: the setting is router session state. It is written to no board, project or settings file, so saved `.kicad_pcb`, `.kicad_sch` and `.kicad_pro` files carry no new token and stay readable by KiCad 10. Only the tracks that the router places differ.
 - Tests: the `pad_entry_*` tests of `crates/engine/src/router/tests/pad_entry.rs`.
 - Decided: approved on 2026-12-18 for Kelvin 0.2.1.
+
+### The pointer is never moved by default: no warp on zoom or move, and no warp from the arrow keys
+
+- Lane: 0.2.1 nowarp
+- Reason class: cannot exist outside KiCad
+- KiCad source: `common/settings/common_settings.cpp` (`input.center_on_zoom` and `input.warp_mouse_on_move`, both true), and `common/tool/common_tools.cpp`, `COMMON_TOOLS::CursorControl`, which warps the system pointer.
+- KiCad does: centres the view and warps the pointer on zoom, warps the pointer to the anchor of a moved item, and moves the system pointer with the arrow keys.
+- Kelvin does: both settings default to false (`crates/engine/src/settings/common_settings.rs`); they stay in Preferences, and a saved value is kept. The arrow keys (`Action::CursorStep`, `crates/app/src/shell/mod.rs`) move Kelvin's own cursor and crosshair and pan the view at the edge, but never warp the system pointer. The two settings are the only remaining routes to a warp (`zoom_by_step` for `input.center_on_zoom`, the footprint drag start for `input.warp_mouse_on_move`).
+- Why: owner decision of 2026-12-18; users asked that no trace of mouse warping remain.
+- Test: `the_arrow_keys_move_kelvins_cursor_and_never_the_system_pointer` (`crates/app/src/shell/view_control_tests.rs`).
+- Outputs: no file output changes. The default written to `kicad_common.json` for `input.center_on_zoom` and `input.warp_mouse_on_move` changes from true to false; `xtask settings-migrate` lists both in `KELVIN_DEFAULTS_IN_DEVIATIONS`.
+- Decided: owner, 2026-12-18.

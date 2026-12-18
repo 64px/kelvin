@@ -37,3 +37,15 @@ fn zoom_in_keeps_the_point_under_the_pointer_and_with_the_center_on_zoom_setting
     s.run(Action::ZoomOut);
     assert_eq!(s.pointer_warp, Some([width as f32 / 2.0 + 60.0, height as f32 / 2.0 + 40.0]), "the warp is in window points: the canvas stands at an offset from the window");
 }
+
+#[test]
+fn the_arrow_keys_move_kelvins_cursor_and_never_the_system_pointer() {
+    let mut s = board_state();
+    s.ui.pointer = Some([200.0, 150.0]);
+    s.ui.common.input_warp_mouse_on_move = true;
+    s.ui.common.input_center_on_zoom = true;
+    s.run(Action::CursorStep(1, 0, false));
+    s.run(Action::CursorStep(0, 1, true));
+    assert_ne!(s.ui.pointer, Some([200.0, 150.0]), "Kelvin's cursor moved");
+    assert_eq!(s.pointer_warp, None, "the system pointer did not");
+}
