@@ -117,6 +117,9 @@ fn stage(options: &Options) -> Result<(), String> {
         fs::copy(&source, bin.join(program_name(name))).map_err(|error| format!("{}: {error}; build the program first", source.display()))?;
         println!("program {}", program_name(name));
     }
+    if !cfg!(target_os = "macos") {
+        fs::write(options.folder.join("VERSION"), format!("{}\n", env!("CARGO_PKG_VERSION"))).map_err(io("write VERSION"))?;
+    }
     let share = stock_folder(&options.folder);
     let mut missing = Vec::new();
     let wanted = STOCK_FOLDERS.iter().chain(OPTIONAL_STOCK_FOLDERS.iter().filter(|name| **name != "3dmodels" || options.with_3dmodels));

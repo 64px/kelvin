@@ -25,6 +25,7 @@ use kelvin_engine::sexpr::{self, FormatMode};
 
 mod board_plot;
 mod package;
+mod update_sign;
 mod comments;
 mod feedback;
 mod release_tests;
@@ -288,6 +289,7 @@ fn run() -> ExitCode {
         ["words", rest @ ..] => words::run(rest),
         ["agent-text", rest @ ..] => agent_text::run(rest),
         ["package", rest @ ..] => package::run(rest),
+        ["sign-update", file] => update_sign::run(file),
         ["package-check", folder] => package::check(folder, None),
         ["package-check", folder, "--archives", archives] => package::check(folder, Some(archives)),
         ["journey-oracle", kind @ ("drc" | "drc-saved" | "erc" | "sym" | "fp" | "gerbers" | "drills" | "drills-separate"), input, output] => kicad_cli::journey(kind, input, output),

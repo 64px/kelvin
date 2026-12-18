@@ -1,8 +1,10 @@
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 use std::sync::mpsc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use kelvin_engine::update_check::{self, Release};
+use kelvin_engine::update::{self, Failure, Ready};
+use kelvin_engine::update_check::{self, Asset, DOWNLOADS, Release};
 use rune::{Align, Cursor, El, Side, Waker, el, row, spacer, text};
 use rune_kit::glyphs;
 use serde_json::{Value, json};
@@ -16,11 +18,22 @@ const FILE: &str = "kelvin.json";
 const RUNNING: &str = env!("CARGO_PKG_VERSION");
 const CARD_W: f32 = 320.0;
 
+struct Work {
+    receive: mpsc::Receiver<Result<Ready, Failure>>,
+    by_user: bool,
+}
+
 #[derive(Default)]
 pub struct Updates {
     pub found: Option<Release>,
     pub card: bool,
+    pub ready: Option<Ready>,
+    offer: bool,
+    manual: Option<String>,
+    news: Option<(String, String)>,
     asked: Option<(mpsc::Receiver<Release>, PathBuf)>,
+    work: Option<Work>,
+    waker: Option<Waker>,
 }
 
 fn read(dir: &Path) -> Value {
@@ -50,7 +63,16 @@ fn remember(dir: &Path, key: &str, value: Value) {
 fn remembered(settings: &Value) -> Option<Release> {
     let release = settings.pointer("/update/release")?;
     let notes = release["notes"].as_array().map(|notes| notes.iter().filter_map(Value::as_str).map(str::to_owned).collect()).unwrap_or_default();
-    Some(Release { version: release["version"].as_str()?.to_owned(), page: release["page"].as_str()?.to_owned(), notes })
+    let assets = release["assets"]
+        .as_array()
+        .map(|assets| assets.iter().filter_map(|asset| Some(Asset { name: asset["name"].as_str()?.to_owned(), url: asset["url"].as_str().filter(|url| url.starts_with(DOWNLOADS))?.to_owned() })).collect())
+        .unwrap_or_default();
+    Some(Release { version: release["version"].as_str()?.to_owned(), page: release["page"].as_str()?.to_owned(), notes, assets })
+}
+
+fn remembered_json(release: &Release) -> Value {
+    let assets: Vec<Value> = release.assets.iter().map(|asset| json!({ "name": asset.name, "url": asset.url })).collect();
+    json!({ "version": release.version, "page": release.page, "notes": release.notes, "assets": assets })
 }
 
 pub fn answer(dir: &Path) -> Option<bool> {
@@ -65,13 +87,37 @@ pub fn set_answer(dir: &Path, allowed: bool) {
     remember(dir, "enabled", json!(allowed));
 }
 
+pub fn installs_by_itself(dir: &Path) -> bool {
+    read(dir).pointer("/update/install").and_then(Value::as_bool) != Some(false)
+}
+
+pub fn set_installs_by_itself(dir: &Path, on: bool) {
+    remember(dir, "install", json!(on));
+}
+
 pub fn start(updates: &mut Updates, waker: Waker) {
     if crate::dialogs::session_only() || kelvin_engine::offline::network_is_forbidden() {
         return;
     }
     let Some(dir) = kelvin_engine::project::user_settings_dir() else { return };
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_secs());
+    if allowed(&dir) {
+        updates.ready = update::remembered(&update_check::running());
+        updates.news = news(&dir);
+        std::thread::Builder::new().name("kelvin-update-tidy".into()).spawn(|| update::tidy(&update_check::running())).ok();
+    }
     check(updates, &dir, now, waker, update_check::latest_release);
+}
+
+fn news(dir: &Path) -> Option<(String, String)> {
+    let running = update_check::running();
+    let (version, reason) = update::refusals().into_iter().last()?;
+    let told = read(dir).pointer("/update/told").and_then(Value::as_str).map(str::to_owned);
+    if told.as_deref() == Some(version.as_str()) || !update_check::version_is_newer(&version, &running) {
+        return None;
+    }
+    remember(dir, "told", json!(version));
+    Some(("Kelvin did not update".to_owned(), format!("Kelvin {version} was not installed: {reason}. This copy stays on version {running}.")))
 }
 
 fn check(updates: &mut Updates, dir: &Path, now: u64, waker: Waker, ask: impl FnOnce() -> Result<Release, String> + Send + 'static) {
@@ -79,7 +125,13 @@ fn check(updates: &mut Updates, dir: &Path, now: u64, waker: Waker, ask: impl Fn
         return;
     }
     let settings = read(dir);
-    updates.found = remembered(&settings).filter(|release| update_check::is_newer(release, RUNNING));
+    let running = update_check::running();
+    updates.waker = Some(waker.clone());
+    updates.offer = !installs_by_itself(dir);
+    updates.found = remembered(&settings).filter(|release| update_check::is_newer(release, &running));
+    if updates.found.is_some() {
+        decide(updates);
+    }
     if !update_check::due(settings.pointer("/update/checked").and_then(Value::as_u64), now) {
         return;
     }
@@ -99,7 +151,40 @@ fn check(updates: &mut Updates, dir: &Path, now: u64, waker: Waker, ask: impl Fn
     }
 }
 
+fn decide(updates: &mut Updates) {
+    let Some(release) = updates.found.clone() else { return };
+    if updates.offer || updates.ready.as_ref().is_some_and(|ready| ready.version == release.version) || update::refusals().iter().any(|(version, _)| *version == release.version) {
+        return;
+    }
+    begin_download(updates, release, false);
+}
+
+fn begin_download(updates: &mut Updates, release: Release, by_user: bool) {
+    if let Some(work) = updates.work.as_mut() {
+        work.by_user |= by_user;
+        return;
+    }
+    let (send, receive) = mpsc::channel();
+    let waker = updates.waker.clone();
+    let started = std::thread::Builder::new().name("kelvin-update-download".into()).spawn(move || {
+        let result = update::prepare(&release, &AtomicBool::new(false));
+        if send.send(result).is_ok()
+            && let Some(waker) = waker
+        {
+            waker();
+        }
+    });
+    match started {
+        Ok(_) => updates.work = Some(Work { receive, by_user }),
+        Err(error) => eprintln!("kelvin: the update download did not start: {error}"),
+    }
+}
+
 pub fn poll(updates: &mut Updates) -> bool {
+    poll_check(updates) | poll_work(updates)
+}
+
+fn poll_check(updates: &mut Updates) -> bool {
     let Some((receive, dir)) = &updates.asked else { return false };
     let release = match receive.try_recv() {
         Ok(release) => release,
@@ -109,24 +194,64 @@ pub fn poll(updates: &mut Updates) -> bool {
             return false;
         }
     };
-    remember(dir, "release", json!({ "version": release.version, "page": release.page, "notes": release.notes }));
+    remember(dir, "release", remembered_json(&release));
     updates.asked = None;
-    updates.found = Some(release).filter(|release| update_check::is_newer(release, RUNNING));
+    updates.found = Some(release).filter(|release| update_check::is_newer(release, &update_check::running()));
+    decide(updates);
     updates.found.is_some()
 }
 
-pub fn scene(updates: &mut Updates) {
+fn poll_work(updates: &mut Updates) -> bool {
+    let Some(work) = &updates.work else { return false };
+    let result = match work.receive.try_recv() {
+        Ok(result) => result,
+        Err(mpsc::TryRecvError::Empty) => return false,
+        Err(mpsc::TryRecvError::Disconnected) => Err(Failure::Interrupted("the download thread ended".to_owned())),
+    };
+    updates.work = None;
+    match result {
+        Ok(ready) => updates.ready = Some(ready),
+        Err(Failure::Manual(reason)) => updates.manual = Some(reason),
+        Err(Failure::Rejected(reason)) => {
+            let version = updates.found.take().map_or_else(String::new, |release| release.version);
+            updates.card = false;
+            updates.news = Some(("Kelvin did not update".to_owned(), format!("Kelvin {version} was not installed: {reason}. The download was deleted and this copy stays on version {RUNNING}.")));
+        }
+        Err(Failure::Interrupted(reason)) => eprintln!("kelvin: the update download stopped: {reason}"),
+    }
+    true
+}
+
+pub fn announce(s: &mut State) -> bool {
+    let Some((title, detail)) = s.updates.news.take() else { return false };
+    s.say(Kind::Refusal { near: None }, title, detail);
+    true
+}
+
+pub fn scene(updates: &mut Updates, ready: bool) {
     let version = "0.3.0".to_owned();
-    updates.found = Some(Release { page: format!("https://github.com/hridaya423/kelvin/releases/tag/v{version}"), version, notes: vec!["What changed is listed on the release page.".to_owned(), "The installer downloads from the same page.".to_owned()] });
+    updates.found = Some(Release {
+        page: format!("https://github.com/hridaya423/kelvin/releases/tag/v{version}"),
+        notes: vec!["What changed is listed on the release page.".to_owned(), "The update installs when Kelvin restarts.".to_owned()],
+        assets: Vec::new(),
+        version: version.clone(),
+    });
+    if ready {
+        updates.ready = Some(Ready { version, root: PathBuf::from("Kelvin"), staged: PathBuf::from(".Kelvin-update"), previous: PathBuf::from(".Kelvin.previous") });
+    } else {
+        updates.manual = Some("this copy of Kelvin is in a folder that it cannot change".to_owned());
+    }
     updates.card = true;
 }
 
 fn remind_later(s: &mut State) {
     s.updates.card = false;
-    s.updates.found = None;
+    if s.updates.ready.is_none() && s.updates.work.is_none() {
+        s.updates.found = None;
+    }
 }
 
-fn install(s: &mut State) {
+fn open_release_page(s: &mut State) {
     s.updates.card = false;
     let Some(release) = &s.updates.found else { return };
     let page = release.page.clone();
@@ -135,8 +260,77 @@ fn install(s: &mut State) {
     }
 }
 
+fn download_now(s: &mut State) {
+    if let Some(release) = s.updates.found.clone() {
+        begin_download(&mut s.updates, release, true);
+    }
+}
+
+fn restart_now(s: &mut State) {
+    s.updates.card = false;
+    crate::shell::leaving::restart(s);
+}
+
+pub fn plan(s: &State, relaunch: bool) -> Option<(Ready, Option<Vec<String>>)> {
+    if rune::is_headless() {
+        return None;
+    }
+    let ready = s.updates.ready.clone()?;
+    let reopen = s.manager.project().filter(|project| project.is_file()).map(|project| vec![project.to_string_lossy().into_owned()]);
+    Some((ready, relaunch.then(|| reopen.unwrap_or_default())))
+}
+
+pub fn finish(plan: Option<(Ready, Option<Vec<String>>)>) {
+    let Some((ready, relaunch)) = plan else { return };
+    if let Err(error) = install(&ready, relaunch) {
+        eprintln!("kelvin: the update could not be installed: {error}");
+    }
+}
+
+#[cfg(not(test))]
+fn install(ready: &Ready, relaunch: Option<Vec<String>>) -> Result<(), String> {
+    update::install(ready, relaunch)
+}
+
+#[cfg(test)]
+thread_local! {
+    static INSTALLED: std::cell::RefCell<Vec<(String, Option<Vec<String>>)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+#[cfg(test)]
+fn install(ready: &Ready, relaunch: Option<Vec<String>>) -> Result<(), String> {
+    INSTALLED.with(|installed| installed.borrow_mut().push((ready.version.clone(), relaunch)));
+    Ok(())
+}
+
+enum Mode {
+    Ready,
+    Downloading,
+    Manual(String),
+    Offer,
+}
+
+fn mode(updates: &Updates) -> Option<(&Release, Mode)> {
+    let release = updates.found.as_ref()?;
+    let mode = if updates.ready.is_some() {
+        Mode::Ready
+    } else if let Some(work) = &updates.work {
+        if !work.by_user {
+            return None;
+        }
+        Mode::Downloading
+    } else if let Some(reason) = &updates.manual {
+        Mode::Manual(reason.clone())
+    } else if updates.offer {
+        Mode::Offer
+    } else {
+        return None;
+    };
+    Some((release, mode))
+}
+
 pub fn card(s: &State) -> Option<El> {
-    let release = s.updates.found.as_ref()?;
+    let (release, mode) = mode(&s.updates)?;
     if !s.updates.card {
         return None;
     }
@@ -144,12 +338,24 @@ pub fn card(s: &State) -> Option<El> {
     let k = &s.theme.kit;
     let close = icon_button(c, "update-close".to_owned(), &glyphs::CLOSE, space::ICON_BUTTON, false)
         .label("Close")
-        .help("Remind me later")
+        .help(if matches!(mode, Mode::Ready) { "Later" } else { "Remind me later" })
         .on_press(|s: &mut State| remind_later(s));
     let notes: Vec<El> = if release.notes.is_empty() {
         vec![text("The release page lists what changed in this version.").font(ty::LABEL).color(c.ink).wrap()]
     } else {
         release.notes.iter().map(|line| text(line.clone()).font(ty::LABEL).color(c.ink).wrap()).collect()
+    };
+    let (title, line) = match &mode {
+        Mode::Ready => (format!("Kelvin {} is ready", release.version), "Restart to finish the update. Unsaved changes get the usual save prompt first.".to_owned()),
+        Mode::Downloading => (format!("Downloading Kelvin {}", release.version), "Kelvin installs it when you restart.".to_owned()),
+        Mode::Manual(reason) => (format!("Kelvin {} is available", release.version), format!("Kelvin cannot update this copy by itself: {reason}. This copy is version {RUNNING}.")),
+        Mode::Offer => (format!("Kelvin {} is available", release.version), format!("This copy is version {RUNNING}. Kelvin downloads the update in the background and installs it when you restart.")),
+    };
+    let buttons = match &mode {
+        Mode::Ready => row().gap(step::S2).pt(step::S1).child(button(k, "update-later", "Later", Weight::Secondary).on_press(remind_later)).child(button(k, "update-install", "Restart now", Weight::Primary).on_press(restart_now)),
+        Mode::Downloading => row().gap(step::S2).pt(step::S1).child(button(k, "update-later", "Close", Weight::Secondary).on_press(remind_later)),
+        Mode::Manual(_) => row().gap(step::S2).pt(step::S1).child(button(k, "update-later", "Remind me later", Weight::Secondary).on_press(remind_later)).child(button(k, "update-install", "Open release page", Weight::Primary).on_press(open_release_page)),
+        Mode::Offer => row().gap(step::S2).pt(step::S1).child(button(k, "update-later", "Remind me later", Weight::Secondary).on_press(remind_later)).child(button(k, "update-install", "Download update", Weight::Primary).on_press(download_now)),
     };
     Some(
         surface(c)
@@ -159,27 +365,25 @@ pub fn card(s: &State) -> Option<El> {
             .py(step::S3)
             .gap(step::S2)
             .role("dialog")
-            .label(format!("Kelvin {} is available", release.version))
+            .label(title.clone())
             .transition(motion::rise(motion::MODERATE, motion::MODERATE_EXIT, size::DOT))
-            .child(row().gap(step::S2).items_center().child(text(format!("Kelvin {} is available", release.version)).font(ty::BODY_STRONG).color(c.ink)).child(spacer()).child(close))
+            .child(row().gap(step::S2).items_center().child(text(title).font(ty::BODY_STRONG).color(c.ink)).child(spacer()).child(close))
             .children(notes)
-            .child(text(format!("This copy is version {RUNNING}. Kelvin does not install updates itself.")).font(ty::LABEL).color(c.ink))
-            .child(
-                row()
-                    .gap(step::S2)
-                    .pt(step::S1)
-                    .child(button(k, "update-later", "Remind me later", Weight::Secondary).on_press(remind_later))
-                    .child(button(k, "update-install", "Open release page", Weight::Primary).on_press(install)),
-            )
+            .child(text(line).font(ty::LABEL).color(c.ink).wrap())
+            .child(buttons)
             .anchored_fit("status-update", Side::Top, Align::End, step::S1H)
             .modal_tx(true, |s: &mut State, _tx| s.updates.card = false),
     )
 }
 
 pub fn notice(s: &State) -> Option<El> {
-    let release = s.updates.found.as_ref()?;
+    let (release, mode) = mode(&s.updates)?;
     let c = &s.theme.c;
-    let words = format!("Kelvin {} is available", release.version);
+    let words = match mode {
+        Mode::Ready => format!("Restart to update to Kelvin {}", release.version),
+        Mode::Downloading => format!("Downloading Kelvin {}", release.version),
+        Mode::Manual(_) | Mode::Offer => format!("Kelvin {} is available", release.version),
+    };
     Some(
         row().key("status-update")
             .px(step::S1H)
@@ -207,7 +411,7 @@ mod tests {
     use super::*;
 
     fn release(version: &str) -> Release {
-        Release { version: version.to_owned(), page: format!("https://github.com/hridaya423/kelvin/releases/tag/v{version}"), notes: Vec::new() }
+        Release { version: version.to_owned(), page: format!("https://github.com/hridaya423/kelvin/releases/tag/v{version}"), notes: Vec::new(), assets: Vec::new() }
     }
 
     fn settle(updates: &mut Updates) {

@@ -86,6 +86,8 @@ pub struct Preferences {
     pub can_remove_import: bool,
     pub updates: bool,
     pub updates_before: bool,
+    pub installs: bool,
+    pub installs_before: bool,
     pub stock_models: u64,
     pub stock_absent: usize,
     pub appearance_before: appearance::Choice,
@@ -447,6 +449,7 @@ impl Preferences {
             Row::Text(_, plugin_status::PATH) | Row::Button(_, pages::Maintenance::BrowsePython | pages::Maintenance::DetectPython) => !self.common.values.api_enable_server,
             Row::Number { path: "input.zoom_speed", .. } => self.number_of(file, "input.zoom_speed_auto") != 0,
             Row::Check(_, "input.zoom_acceleration") => self.habits.steady_zoom,
+            Row::KelvinInstall => !self.updates,
             Row::Number { path: "git.updatInterval", .. } | Row::Check(_, "git.useDefaultAuthor") => self.number_of(file, "git.enableGit") == 0,
             Row::Text(_, "git.authorName" | "git.authorEmail") => self.number_of(file, "git.enableGit") == 0 || self.number_of(file, "git.useDefaultAuthor") != 0,
             _ => false,
@@ -605,6 +608,7 @@ impl State {
         self.refresh_theme_files();
         let (adapter, adapters) = adapter::open_state();
         let updates = !session_only() && user_settings_dir().is_some_and(|dir| crate::update_notice::allowed(&dir));
+        let installs = !session_only() && user_settings_dir().is_some_and(|dir| crate::update_notice::installs_by_itself(&dir));
         let mut preferences = Preferences {
             page: 0,
             reveal: false,
@@ -623,6 +627,8 @@ impl State {
             adapter: adapter.clone(),
             adapter_before: adapter,
             updates,
+            installs,
+            installs_before: installs,
             hints_on: self.ui.hints_on,
             can_remove_import: !session_only() && user_settings_dir().is_some_and(|dir| dir.join("carry-over.json").is_file()),
             updates_before: updates,
@@ -767,6 +773,7 @@ impl State {
             }
             Row::PointerHints => preferences.hints_on = !preferences.hints_on,
             Row::KelvinUpdates => preferences.updates = !preferences.updates,
+            Row::KelvinInstall => preferences.installs = !preferences.installs,
             Row::Habit(_, key) => {
                 let on = !preferences.flag(item, file);
                 preferences.habits.set_value(*key, on);
@@ -907,6 +914,9 @@ impl State {
             }
             if preferences.updates != preferences.updates_before {
                 crate::update_notice::set_answer(dir, preferences.updates);
+            }
+            if preferences.installs != preferences.installs_before {
+                crate::update_notice::set_installs_by_itself(dir, preferences.installs);
             }
             if self.appearance_choice() != preferences.appearance_before && appearance::save_choice(dir, self.appearance_choice()).is_err() {
                 self.say(Kind::Info, "Preferences", "The appearance could not be saved to kelvin.json.");

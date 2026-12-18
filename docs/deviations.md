@@ -470,6 +470,18 @@ The owner lanes complete this table (source lines, the name of each proof) in th
 - Outputs: `kicad.json` and `kicad_common.json` keep their values for these keys.
 - Decided: 2026-12-04, the v0.2 ship brief and its critic.
 
+### Kelvin installs its own updates
+
+- Lane: updater (0.2.1)
+- Reason class: cannot exist outside KiCad's own program (KiCad leaves updating to its installers and to the package managers of each system; Kelvin ships archives, with no installer).
+- KiCad source: `common/dialogs/dialog_update_check.cpp`, `common/update_manager.cpp` (the check reads the version list and opens the download page; nothing is downloaded or installed).
+- KiCad does: shows that a newer version exists and opens its download page.
+- Kelvin does: when `update.enabled` is on, it also downloads the package of this platform in the background (8 MiB `Range` requests, resumed after a failure), checks that `SHA256SUMS` carries a valid Ed25519 signature (`SHA256SUMS.sig`) of the update key compiled into Kelvin, that the package matches its line, that it says it is the release's version, and on macOS that the app is signed by Kelvin's developer team (`DV6NC6KRYL`). The unpacked version waits beside the install. "Restart now" goes through the normal quit path (unsaved changes get the usual save prompt, and Cancel stops the update); a plain quit also installs. A helper copy of `kelvin update` swaps the folders, runs the new `kelvin version`, starts the new app on a restart and keeps the old version until the new one has drawn its first frame; a failure at any step puts the old version back. `update.install` (default on) in `kelvin.json` turns off the download; the card then offers it. A copy that cannot be replaced (folder not writable, translocated app, not a package) says why and opens the release page.
+- Why: the owner's order of 2026-12-18, "make sure that there is auto updates, not just checks".
+- Test: `update::tests::*`, `update::fetch::tests::*`, `update::swap::tests::*`, `update_notice::tests::*`; end to end in `docs/progress/021-updater.md`.
+- Outputs: no design file differs. Kelvin writes under `<cache>/kelvin/updates` and beside its own install folder (`.<name>-update`, `.<name>.previous`), and nothing in a project.
+- Decided: 2026-12-18, the owner.
+
 ### A history restore refuses a lock file of another user
 
 - Lane: ship

@@ -104,6 +104,7 @@ impl Compositor<State> for ShellCompositor {
         });
         if !self.drawn {
             self.drawn = true;
+            kelvin_engine::update::started(&kelvin_engine::update_check::running());
             if let Some(started) = shell::STARTED.get() {
                 eprintln!("kelvin: first frame {:.0} ms after start", started.elapsed().as_secs_f64() * 1000.0);
                 kelvin_engine::trace::mark("first frame");

@@ -165,8 +165,7 @@ pub fn remembered(running: &str) -> Option<Ready> {
     let work = updates_dir()?;
     let ready: Ready = serde_json::from_slice(&std::fs::read(work.join("ready.json")).ok()?).ok()?;
     let install = target::detect(&std::env::current_exe().ok()?).ok()?;
-    let newer = Release { version: ready.version.clone(), page: format!("https://github.com/hridaya423/kelvin/releases/tag/v{}", ready.version), notes: Vec::new(), assets: Vec::new() };
-    (ready.root == install.root && ready.staged.is_dir() && update_check::is_newer(&newer, running)).then_some(ready)
+    (ready.root == install.root && ready.staged.is_dir() && update_check::version_is_newer(&ready.version, running)).then_some(ready)
 }
 
 pub fn refusals() -> Vec<(String, String)> {
@@ -244,7 +243,7 @@ pub fn tidy(running: &str) {
             if pid != std::process::id() && !swap::alive(pid) {
                 forget(&entry.path());
             }
-        } else if name.starts_with(|first: char| first.is_ascii_digit()) && entry.path().is_dir() && !newer_than(&name, running) {
+        } else if name.starts_with(|first: char| first.is_ascii_digit()) && entry.path().is_dir() && !update_check::version_is_newer(&name, running) {
             forget(&entry.path());
         }
     }
@@ -257,11 +256,6 @@ pub fn tidy(running: &str) {
     {
         forget(&previous);
     }
-}
-
-fn newer_than(version: &str, running: &str) -> bool {
-    let release = Release { version: version.to_owned(), page: "https://github.com/hridaya423/kelvin/".to_owned(), notes: Vec::new(), assets: Vec::new() };
-    update_check::is_newer(&release, running)
 }
 
 #[cfg(all(test, not(target_os = "macos")))]

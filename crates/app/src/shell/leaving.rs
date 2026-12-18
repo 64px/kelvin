@@ -13,6 +13,8 @@ pub struct Leaving {
     discarded: bool,
     after_exports: bool,
     after_command: bool,
+    restart: bool,
+    relaunch: bool,
 }
 
 impl Leaving {
@@ -43,6 +45,12 @@ pub fn holds(s: &State) -> bool {
 }
 
 pub fn asked(s: &mut State, _: &mut Tx) {
+    s.leaving.restart = false;
+    ask(s);
+}
+
+pub fn restart(s: &mut State) {
+    s.leaving.restart = true;
     ask(s);
 }
 
@@ -144,6 +152,7 @@ fn ask(s: &mut State) {
     s.manager.shown = false;
     super::workspace::ask_before_quit(s, |s| {
         s.leaving.discarded = true;
+        s.leaving.relaunch = std::mem::take(&mut s.leaving.restart);
         if let Some(quit) = s.leaving.quit.clone() {
             quit();
         }
@@ -151,6 +160,7 @@ fn ask(s: &mut State) {
 }
 
 pub fn left(s: &mut State, _: &mut Tx) {
+    let update = crate::update_notice::plan(s, s.leaving.relaunch);
     super::frame::save_current(s);
     s.shutdown_plugin_processes();
     if s.away.is_some() {
@@ -168,6 +178,7 @@ pub fn left(s: &mut State, _: &mut Tx) {
     if let Some(token) = &s.agents.token {
         token.remove();
     }
+    crate::update_notice::finish(update);
 }
 
 fn library_unsaved(engine: &Engine) -> bool {

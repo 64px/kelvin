@@ -4,7 +4,7 @@ use serde_json::Value;
 
 const LATEST: &str = "https://api.github.com/repos/hridaya423/kelvin/releases/latest";
 const PAGES: &str = "https://github.com/hridaya423/kelvin/";
-const DOWNLOADS: &str = "https://github.com/hridaya423/kelvin/releases/download/";
+pub const DOWNLOADS: &str = "https://github.com/hridaya423/kelvin/releases/download/";
 const DAY: u64 = 24 * 60 * 60;
 
 pub const RUNNING: &str = env!("CARGO_PKG_VERSION");
@@ -75,8 +75,12 @@ pub fn due(last: Option<u64>, now: u64) -> bool {
     last.is_none_or(|last| now < last || now - last >= DAY)
 }
 
+pub fn version_is_newer(found: &str, current: &str) -> bool {
+    matches!((Version::parse(found), Version::parse(current)), (Some(found), Some(running)) if found > running)
+}
+
 pub fn is_newer(release: &Release, current: &str) -> bool {
-    release.page.starts_with(PAGES) && matches!((Version::parse(&release.version), Version::parse(current)), (Some(found), Some(running)) if found > running)
+    release.page.starts_with(PAGES) && version_is_newer(&release.version, current)
 }
 
 fn notes_of(body: &str) -> Vec<String> {
