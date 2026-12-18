@@ -303,6 +303,16 @@ fn install(ready: &Ready, relaunch: Option<Vec<String>>) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(test)]
+pub(crate) fn installed() -> Vec<(String, Option<Vec<String>>)> {
+    INSTALLED.with(|installed| installed.borrow().clone())
+}
+
+#[cfg(test)]
+pub(crate) fn ready_for_tests(version: &str) -> Ready {
+    Ready { version: version.to_owned(), root: PathBuf::from("Kelvin"), staged: PathBuf::from(".Kelvin-update").join("Kelvin"), previous: PathBuf::from(".Kelvin.previous") }
+}
+
 enum Mode {
     Ready,
     Downloading,
@@ -416,7 +426,7 @@ mod tests {
 
     fn settle(updates: &mut Updates) {
         let started = Instant::now();
-        while updates.asked.is_some() {
+        while updates.asked.is_some() || updates.work.is_some() {
             poll(updates);
             assert!(started.elapsed() < Duration::from_secs(10), "the check did not end");
             std::thread::sleep(Duration::from_millis(1));
@@ -507,5 +517,61 @@ mod tests {
         settle(&mut off);
         assert_eq!((asked.load(Ordering::SeqCst), off.found), (2, None), "switched off: no request and no notice");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_newer_release_is_downloaded_by_itself_unless_the_install_switch_is_off_and_a_copy_that_cannot_be_replaced_says_why() {
+        let dir = crate::test_ref::scratch("update-install");
+        set_answer(&dir, true);
+        assert!(installs_by_itself(&dir), "an update installs by itself until the user says no");
+        let waker: Waker = Arc::new(|| {});
+
+        let mut automatic = Updates::default();
+        check(&mut automatic, &dir, 1_000_000, waker.clone(), || Ok(release("99.0.0")));
+        settle(&mut automatic);
+        let why = automatic.manual.clone().expect("a test program is not an installed package, so Kelvin cannot replace it");
+        assert!(why.contains("installed package") || why.contains("app bundle"), "{why}");
+        assert!(matches!(mode(&automatic), Some((_, Mode::Manual(_)))));
+
+        set_installs_by_itself(&dir, false);
+        assert!(!installs_by_itself(&dir));
+        let mut asking = Updates::default();
+        check(&mut asking, &dir, 1_000_000 + 90_000, waker, || Ok(release("99.0.0")));
+        settle(&mut asking);
+        assert!(asking.work.is_none() && asking.manual.is_none(), "nothing is downloaded before the user asks for it");
+        assert!(matches!(mode(&asking), Some((_, Mode::Offer))));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_end_of_a_download_readies_the_update_or_drops_it_and_tells_why() {
+        let start = |found: &str| {
+            let (send, receive) = mpsc::channel();
+            (send, Updates { found: Some(release(found)), work: Some(Work { receive, by_user: false }), ..Updates::default() })
+        };
+        let (send, mut updates) = start("99.0.0");
+        assert!(!poll(&mut updates), "a download that goes on changes nothing");
+        assert!(mode(&updates).is_none(), "a quiet download shows nothing");
+        send.send(Ok(ready_for_tests("99.0.0"))).unwrap();
+        assert!(poll(&mut updates));
+        assert!(matches!(mode(&updates), Some((_, Mode::Ready))));
+
+        let (send, mut updates) = start("99.0.0");
+        send.send(Err(Failure::Rejected("the signature of SHA256SUMS does not match Kelvin's update key".to_owned()))).unwrap();
+        assert!(poll(&mut updates));
+        assert!(updates.found.is_none() && updates.ready.is_none() && mode(&updates).is_none(), "a rejected update leaves no notice");
+        let (title, detail) = updates.news.clone().expect("the user is told once");
+        assert_eq!(title, "Kelvin did not update");
+        assert!(detail.contains("99.0.0") && detail.contains("signature") && detail.contains("deleted"), "{detail}");
+
+        let (send, mut updates) = start("99.0.0");
+        send.send(Err(Failure::Interrupted("the connection ended".to_owned()))).unwrap();
+        assert!(poll(&mut updates));
+        assert!(updates.news.is_none() && mode(&updates).is_none(), "a download that was only interrupted is tried again later and shows nothing");
+
+        let (send, mut updates) = start("99.0.0");
+        send.send(Err(Failure::Manual("the folder is not writable".to_owned()))).unwrap();
+        poll(&mut updates);
+        assert!(matches!(mode(&updates), Some((_, Mode::Manual(reason))) if reason == "the folder is not writable"));
     }
 }

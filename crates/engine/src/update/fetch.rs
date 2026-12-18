@@ -6,15 +6,15 @@ use std::time::Duration;
 use crate::http_lib::transport;
 use crate::update_check::Asset;
 
-pub const CHUNK: u64 = 8 << 20;
+pub(super) const CHUNK: u64 = 8 << 20;
 const SMALL_LIMIT: usize = 1 << 20;
-pub const PAUSES: [Duration; 3] = [Duration::from_secs(2), Duration::from_secs(8), Duration::from_secs(30)];
+pub(super) const PAUSES: [Duration; 3] = [Duration::from_secs(2), Duration::from_secs(8), Duration::from_secs(30)];
 
-pub fn local_path(url: &str) -> Option<PathBuf> {
+fn local_path(url: &str) -> Option<PathBuf> {
     url.strip_prefix("file:").map(PathBuf::from)
 }
 
-pub fn small(asset: &Asset) -> Result<Vec<u8>, String> {
+pub(super) fn small(asset: &Asset) -> Result<Vec<u8>, String> {
     let bytes = match local_path(&asset.url) {
         Some(path) => std::fs::read(&path).map_err(|error| format!("{}: {error}", path.display()))?,
         None => match transport::get_bytes(&asset.url, &[])? {
@@ -95,7 +95,7 @@ fn write_at(part: &Path, from: u64, bytes: &[u8]) -> Result<(), String> {
     file.set_len(from).and_then(|()| file.seek(SeekFrom::Start(from))).and_then(|_| file.write_all(bytes)).and_then(|()| file.flush()).map_err(|error| format!("{}: {error}", part.display()))
 }
 
-pub fn download(asset: &Asset, target: &Path, stop: &AtomicBool, chunk: u64, pauses: &[Duration]) -> Result<(), String> {
+pub(super) fn download(asset: &Asset, target: &Path, stop: &AtomicBool, chunk: u64, pauses: &[Duration]) -> Result<(), String> {
     let mut part_name = target.file_name().ok_or("the download has no file name")?.to_os_string();
     part_name.push(".part");
     let part = target.with_file_name(part_name);

@@ -16,6 +16,16 @@ Branch `021-updater`, PC seat `seat-app1`.
 - Not writable (read-only folder, translocated macOS app, no package layout): `prepare` returns `Failure::Manual(reason)` and the card keeps the old behaviour: it says why and opens the release page.
 - Test seam: `KELVIN_UPDATE_SOURCE=<folder>` (a `release.json` in GitHub's shape and the assets as files), `KELVIN_UPDATE_PUBLIC_KEY` (hex) and `KELVIN_UPDATE_RUNNING_VERSION`. All three only work together with the folder, which a release build refuses unless `KELVIN_ALLOW_UPDATE_SOURCE=1`.
 
+## Evidence so far
+
+macOS, this MacBook, no cargo (the std-only modules `target.rs`, `swap.rs`, `unpack.rs` compiled with plain `rustc --test` through a harness that `#[path]`-includes the real files):
+
+- 18 tests pass, 1 ignored (`the_signed_and_notarized_disk_image_of_a_release_passes_the_team_check`, run by hand below).
+- Real signed 0.2.0 `Kelvin-macos-arm64.dmg` (SHA-256 from the release `SHA256SUMS`): attached in 0.8 s, `ditto` 8 s, `codesign --verify --deep --strict` passes, the requirement "anchor apple generic, Developer ID CA, Developer ID Application leaf, OU = DV6NC6KRYL" passes, `Info.plist` says `dev.kelvin.Kelvin` 0.2.0.
+- An ad-hoc signed copy of the same app passes `--deep --strict` (integrity alone is not identity) and fails the team requirement with exit 3: the second check is what refuses it. Unit test `an_app_of_another_identity_has_no_version_and_an_ad_hoc_signed_app_is_refused`.
+- Real install in a scratch folder (`~/kelvin-build/021/updater/mac-e2e.log`, never `/Applications`): a fake older `Kelvin.app` (OLD-VERSION 0.1.9) replaced by the unpacked real 0.2.0 app through `swap::run`: team check ok, version 0.2.0, swap ok, `kelvin version` of the new bundle ran as the smoke test, the old version kept in `.Kelvin.app.previous`, stage folder gone, then `commit` removed the previous version and the marker. No window was opened.
+- Mutation checks (one changed line, test fails, line restored), 13 of 13 caught: no put-back after a failed second rename, leftover `previous` kept, `roll_back` not restoring, early exit counted as success, smoke test always ok, no undo after a failed smoke test, start limit ignored, job arguments crossed, any folder counted as an install, translocation allowed, no team requirement, bundle identity unchecked, process wait returning at once.
+
 ## State
 
-Written, not yet built: engine modules, ax command. Remaining: app (state, notice, card, preference, quit and first-frame hooks), xtask `sign-update`, `xtask package` VERSION file, docs/release, deviations entry, tests on the PC, end to end on the PC, Mac check, snapshots.
+Written: engine modules, `kelvin update`, app (state machine, notice, card, preference, restart and quit hooks), `xtask sign-update`, `xtask package` writes `VERSION`, `docs/release/updates.md`, deviations entry. Not yet built or tested on the PC; remaining after that: end to end on Windows with real builds A and B, snapshots, gates.

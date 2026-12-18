@@ -377,6 +377,42 @@ mod tests {
         let _ = std::fs::remove_dir_all(directory);
     }
 
+    fn ready_update(s: &mut State) {
+        s.updates.found = Some(kelvin_engine::update_check::Release { version: "99.0.0".to_owned(), page: "https://github.com/hridaya423/kelvin/releases/tag/v99.0.0".to_owned(), notes: Vec::new(), assets: Vec::new() });
+        s.updates.ready = Some(crate::update_notice::ready_for_tests("99.0.0"));
+    }
+
+    #[test]
+    fn restart_now_asks_about_unsaved_work_first_and_a_cancel_stops_the_restart_but_not_the_install_on_quit() {
+        let (directory, mut s) = board_copy("rv-restart-cancel");
+        retitle(&mut s);
+        ready_update(&mut s);
+        let quits = counted(&mut s);
+        restart(&mut s);
+        assert!(s.confirm.is_open(), "the usual save prompt comes first");
+        assert_eq!((quits.get(), crate::update_notice::installed()), (0, Vec::new()), "nothing is installed while the question is open");
+        confirm::answer(&mut s, confirm::Reply::Cancel);
+        assert_eq!((quits.get(), crate::update_notice::installed()), (0, Vec::new()), "Cancel stops the restart");
+        left(&mut s, &mut Tx::default());
+        assert_eq!(crate::update_notice::installed(), [("99.0.0".to_owned(), None)], "a later plain quit installs the update and does not start Kelvin again");
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[test]
+    fn a_confirmed_restart_installs_the_update_and_starts_the_new_version_with_the_open_project() {
+        let (directory, mut s) = board_copy("rv-restart-confirmed");
+        retitle(&mut s);
+        ready_update(&mut s);
+        let project: Vec<String> = s.manager.project().filter(|project| project.is_file()).map(|project| vec![project.to_string_lossy().into_owned()]).unwrap_or_default();
+        let quits = counted(&mut s);
+        restart(&mut s);
+        confirm::answer(&mut s, confirm::Reply::No);
+        assert_eq!(quits.get(), 1, "leaving without saving is the user's answer");
+        left(&mut s, &mut Tx::default());
+        assert_eq!(crate::update_notice::installed(), [("99.0.0".to_owned(), Some(project))]);
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
     #[test]
     fn a_lingering_plugin_process_is_gone_after_the_window_is_left() {
         let (directory, mut s) = board_copy("window-plugin-left");

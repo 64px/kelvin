@@ -1,14 +1,14 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-pub const TEAM: &str = "DV6NC6KRYL";
+const TEAM: &str = "DV6NC6KRYL";
 
 #[cfg(target_os = "macos")]
-pub const ASSET: Option<&str> = if cfg!(target_arch = "aarch64") { Some("Kelvin-macos-arm64.dmg") } else { None };
+pub(super) const ASSET: Option<&str> = if cfg!(target_arch = "aarch64") { Some("Kelvin-macos-arm64.dmg") } else { None };
 #[cfg(target_os = "windows")]
-pub const ASSET: Option<&str> = if cfg!(target_arch = "x86_64") { Some("Kelvin-windows-x64.exe") } else { None };
+pub(super) const ASSET: Option<&str> = if cfg!(target_arch = "x86_64") { Some("Kelvin-windows-x64.exe") } else { None };
 #[cfg(target_os = "linux")]
-pub const ASSET: Option<&str> = if cfg!(target_arch = "x86_64") { Some("Kelvin-linux-x86_64.tar.xz") } else { None };
+pub(super) const ASSET: Option<&str> = if cfg!(target_arch = "x86_64") { Some("Kelvin-linux-x86_64.tar.xz") } else { None };
 
 fn run(command: &mut Command, what: &str) -> Result<String, String> {
     let output = command.stdin(Stdio::null()).output().map_err(|error| format!("{what} could not start: {error}"))?;
@@ -39,7 +39,7 @@ fn top_folder(stage: &Path) -> Result<PathBuf, String> {
 }
 
 #[cfg(target_os = "macos")]
-pub fn unpack(archive: &Path, stage: &Path, scratch: &Path) -> Result<PathBuf, String> {
+pub(super) fn unpack(archive: &Path, stage: &Path, scratch: &Path) -> Result<PathBuf, String> {
     let mount = scratch.join(format!("mount-{}", std::process::id()));
     std::fs::create_dir_all(&mount).map_err(|error| format!("{}: {error}", mount.display()))?;
     std::fs::create_dir_all(stage).map_err(|error| format!("{}: {error}", stage.display()))?;
@@ -62,7 +62,7 @@ fn copy_app(mount: &Path, stage: &Path) -> Result<PathBuf, String> {
 }
 
 #[cfg(target_os = "windows")]
-pub fn unpack(archive: &Path, stage: &Path, _scratch: &Path) -> Result<PathBuf, String> {
+pub(super) fn unpack(archive: &Path, stage: &Path, _scratch: &Path) -> Result<PathBuf, String> {
     std::fs::create_dir_all(stage).map_err(|error| format!("{}: {error}", stage.display()))?;
     let system = std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from("C:\\Windows"), PathBuf::from);
     run(Command::new(system.join("System32").join("tar.exe")).arg("-xf").arg(archive).arg("-C").arg(stage), "unpacking the archive")?;
@@ -70,14 +70,14 @@ pub fn unpack(archive: &Path, stage: &Path, _scratch: &Path) -> Result<PathBuf, 
 }
 
 #[cfg(target_os = "linux")]
-pub fn unpack(archive: &Path, stage: &Path, _scratch: &Path) -> Result<PathBuf, String> {
+pub(super) fn unpack(archive: &Path, stage: &Path, _scratch: &Path) -> Result<PathBuf, String> {
     std::fs::create_dir_all(stage).map_err(|error| format!("{}: {error}", stage.display()))?;
     run(Command::new("tar").arg("-xJf").arg(archive).arg("-C").arg(stage), "unpacking the archive")?;
     top_folder(stage)
 }
 
 #[cfg(target_os = "macos")]
-pub fn staged_version(app: &Path) -> Result<String, String> {
+pub(super) fn staged_version(app: &Path) -> Result<String, String> {
     let plist = app.join("Contents").join("Info.plist");
     let read = |key: &str| run(Command::new("/usr/libexec/PlistBuddy").arg("-c").arg(format!("Print :{key}")).arg(&plist), "reading Info.plist").map(|text| text.trim().to_owned());
     let identifier = read("CFBundleIdentifier")?;
@@ -88,16 +88,16 @@ pub fn staged_version(app: &Path) -> Result<String, String> {
 }
 
 #[cfg(not(target_os = "macos"))]
-pub fn staged_version(root: &Path) -> Result<String, String> {
+pub(super) fn staged_version(root: &Path) -> Result<String, String> {
     std::fs::read_to_string(root.join("VERSION")).map(|text| text.trim().to_owned()).map_err(|_| "the package does not say which version it is".to_owned())
 }
 
-pub fn requirement() -> String {
+fn requirement() -> String {
     format!("anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and certificate leaf[subject.OU] = \"{TEAM}\"")
 }
 
 #[cfg(target_os = "macos")]
-pub fn check_signature(app: &Path) -> Result<(), String> {
+pub(super) fn check_signature(app: &Path) -> Result<(), String> {
     run(Command::new("codesign").args(["--verify", "--deep", "--strict"]).arg(app), "the code signature check")?;
     run(Command::new("codesign").args(["--verify", "--strict"]).arg(format!("-R={}", requirement())).arg(app), "the check for Kelvin's team")
         .map(|_| ())
@@ -105,7 +105,7 @@ pub fn check_signature(app: &Path) -> Result<(), String> {
 }
 
 #[cfg(not(target_os = "macos"))]
-pub fn check_signature(_root: &Path) -> Result<(), String> {
+pub(super) fn check_signature(_root: &Path) -> Result<(), String> {
     Ok(())
 }
 

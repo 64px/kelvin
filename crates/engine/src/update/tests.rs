@@ -27,7 +27,7 @@ fn tar() -> PathBuf {
     if cfg!(windows) { PathBuf::from(std::env::var_os("SystemRoot").unwrap_or("C:\\Windows".into())).join("System32").join("tar.exe") } else { PathBuf::from("tar") }
 }
 
-fn fixture(name: &str, package_version: &str) -> Fixture {
+fn build(name: &str, package_version: &str) -> Fixture {
     let directory = std::env::temp_dir().join(format!("kelvin-update-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&directory);
     let package = directory.join("package").join("Kelvin");
@@ -70,7 +70,7 @@ impl Fixture {
 
 #[test]
 fn a_signed_release_is_downloaded_checked_unpacked_and_readied_beside_the_install() {
-    let fixture = fixture("ready", NEW);
+    let fixture = build("ready", NEW);
     let ready = fixture.prepare(&fixture.key).unwrap();
     assert_eq!(ready.version, NEW);
     assert_eq!(ready.root, fixture.install.root);
@@ -85,7 +85,7 @@ fn a_signed_release_is_downloaded_checked_unpacked_and_readied_beside_the_instal
 
 #[test]
 fn a_changed_byte_in_the_checksum_list_or_a_signature_of_another_key_is_rejected_before_anything_downloads() {
-    let fixture = fixture("sums", NEW);
+    let fixture = build("sums", NEW);
     let sums = fixture.asset("SHA256SUMS");
     let mut bytes = std::fs::read(&sums).unwrap();
     bytes[0] = if bytes[0] == b'a' { b'b' } else { b'a' };
@@ -94,7 +94,7 @@ fn a_changed_byte_in_the_checksum_list_or_a_signature_of_another_key_is_rejected
     assert!(reason.contains("signature"), "{reason}");
     assert!(!fixture.work.exists(), "nothing was downloaded");
 
-    let other = fixture("other-key", NEW);
+    let other = build("other-key", NEW);
     let Failure::Rejected(reason) = other.prepare(&pair(6).pk).unwrap_err() else { panic!("another key is rejected") };
     assert!(reason.contains("signature"), "{reason}");
     assert!(!other.install.root.with_file_name(".Kelvin-update").exists());
@@ -104,7 +104,7 @@ fn a_changed_byte_in_the_checksum_list_or_a_signature_of_another_key_is_rejected
 
 #[test]
 fn an_archive_with_one_changed_byte_is_deleted_and_never_unpacked() {
-    let fixture = fixture("archive", NEW);
+    let fixture = build("archive", NEW);
     let asset = fixture.asset(unpack::ASSET.unwrap());
     let mut bytes = std::fs::read(&asset).unwrap();
     let middle = bytes.len() / 2;
@@ -120,7 +120,7 @@ fn an_archive_with_one_changed_byte_is_deleted_and_never_unpacked() {
 
 #[test]
 fn a_package_that_says_it_is_another_version_than_the_release_is_rejected_and_its_files_are_deleted() {
-    let fixture = fixture("replay", "0.2.5");
+    let fixture = build("replay", "0.2.5");
     let Failure::Rejected(reason) = fixture.prepare(&fixture.key).unwrap_err() else { panic!("an old package under a new tag is rejected") };
     assert!(reason.contains("0.2.5") && reason.contains(NEW), "{reason}");
     assert!(!fixture.directory.join("installed").join(".Kelvin-update").exists());
@@ -130,7 +130,7 @@ fn a_package_that_says_it_is_another_version_than_the_release_is_rejected_and_it
 
 #[test]
 fn a_release_without_a_signature_asset_is_left_to_the_release_page() {
-    let mut fixture = fixture("unsigned", NEW);
+    let mut fixture = build("unsigned", NEW);
     std::fs::remove_file(fixture.asset("SHA256SUMS.sig")).unwrap();
     fixture.reload();
     let Failure::Manual(reason) = fixture.prepare(&fixture.key).unwrap_err() else { panic!("an unsigned release is not installed") };
@@ -141,7 +141,7 @@ fn a_release_without_a_signature_asset_is_left_to_the_release_page() {
 
 #[test]
 fn a_release_that_is_not_newer_is_not_prepared() {
-    let fixture = fixture("same", NEW);
+    let fixture = build("same", NEW);
     let context = Context { running: NEW, install: &fixture.install, work: &fixture.work, key: &fixture.key, stop: &AtomicBool::new(false), chunk: fetch::CHUNK, pauses: &[] };
     assert!(matches!(prepare_in(&fixture.release, &context), Err(Failure::Interrupted(_))));
     let _ = std::fs::remove_dir_all(&fixture.directory);

@@ -1,17 +1,17 @@
 use std::path::{Path, PathBuf};
 
-pub const BUNDLE_ID: &str = "dev.kelvin.Kelvin";
+pub(super) const BUNDLE_ID: &str = "dev.kelvin.Kelvin";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Install {
+pub(super) struct Install {
     pub root: PathBuf,
 }
 
-pub fn app_program(root: &Path) -> PathBuf {
+pub(super) fn app_program(root: &Path) -> PathBuf {
     program_folder(root).join(if cfg!(windows) { "kelvin-app.exe" } else { "kelvin-app" })
 }
 
-pub fn cli_program(root: &Path) -> PathBuf {
+pub(super) fn cli_program(root: &Path) -> PathBuf {
     program_folder(root).join(if cfg!(windows) { "kelvin.exe" } else { "kelvin" })
 }
 
@@ -19,7 +19,7 @@ fn program_folder(root: &Path) -> PathBuf {
     if cfg!(target_os = "macos") { root.join("Contents").join("MacOS") } else { root.join("bin") }
 }
 
-pub fn detect(exe: &Path) -> Result<Install, String> {
+pub(super) fn detect(exe: &Path) -> Result<Install, String> {
     let program_folder = exe.parent().ok_or("the program has no folder")?;
     let root = if cfg!(target_os = "macos") {
         let root = program_folder.parent().and_then(Path::parent).ok_or("the program is not inside an app bundle")?;
@@ -43,13 +43,13 @@ pub fn detect(exe: &Path) -> Result<Install, String> {
     Ok(install)
 }
 
-pub fn sibling(root: &Path, prefix: &str, suffix: &str) -> Result<PathBuf, String> {
+pub(super) fn sibling(root: &Path, prefix: &str, suffix: &str) -> Result<PathBuf, String> {
     let parent = root.parent().ok_or("the install folder has no parent")?;
     let name = root.file_name().ok_or("the install folder has no name")?.to_string_lossy();
     Ok(parent.join(format!("{prefix}{name}{suffix}")))
 }
 
-pub fn writable(root: &Path) -> Result<(), String> {
+pub(super) fn writable(root: &Path) -> Result<(), String> {
     let parent = root.parent().ok_or("the install folder has no parent")?;
     let probe = parent.join(format!(".kelvin-write-test-{}", std::process::id()));
     std::fs::write(&probe, b"").map_err(|error| format!("{} is not writable ({error})", parent.display()))?;
@@ -81,6 +81,12 @@ mod tests {
         std::fs::create_dir_all(&build).unwrap();
         std::fs::write(build.join(if cfg!(windows) { "kelvin-app.exe" } else { "kelvin-app" }), b"app").unwrap();
         assert!(detect(&build.join(if cfg!(windows) { "kelvin-app.exe" } else { "kelvin-app" })).is_err());
+
+        let decoy_folder = if cfg!(target_os = "macos") { root.join("Contents").join("Frameworks") } else { root.join("tools") };
+        std::fs::create_dir_all(&decoy_folder).unwrap();
+        let decoy = decoy_folder.join(if cfg!(windows) { "kelvin-app.exe" } else { "kelvin-app" });
+        std::fs::write(&decoy, b"app").unwrap();
+        assert!(detect(&decoy).is_err(), "a program that is not in the program folder of a package does not update that package");
 
         std::fs::remove_file(cli_program(&root)).unwrap();
         assert!(detect(&app_program(&root)).is_err(), "a package without its command line program is not an install");

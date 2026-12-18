@@ -4,9 +4,9 @@ use std::path::Path;
 use ed25519_compact::{KeyPair, PublicKey, Seed, Signature};
 use sha2::{Digest, Sha256};
 
-pub const PUBLIC_KEY: &str = "b02910e854247bc4f03bff3b89c7d3badef37402326c8836818777f56233f670";
-pub const SUMS: &str = "SHA256SUMS";
-pub const SIGNATURE: &str = "SHA256SUMS.sig";
+pub(super) const PUBLIC_KEY: &str = "b02910e854247bc4f03bff3b89c7d3badef37402326c8836818777f56233f670";
+pub(super) const SUMS: &str = "SHA256SUMS";
+pub(super) const SIGNATURE: &str = "SHA256SUMS.sig";
 
 fn from_hex(text: &str) -> Option<Vec<u8>> {
     let text = text.trim();
@@ -20,16 +20,16 @@ fn to_hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-pub fn public_key(hex: &str) -> Result<PublicKey, String> {
+pub(super) fn public_key(hex: &str) -> Result<PublicKey, String> {
     let bytes = from_hex(hex).ok_or("the update key is not hexadecimal")?;
     PublicKey::from_slice(&bytes).map_err(|_| "the update key has the wrong length".to_owned())
 }
 
-pub fn compiled_key() -> PublicKey {
+pub(super) fn compiled_key() -> PublicKey {
     public_key(PUBLIC_KEY).expect("the compiled update key is valid")
 }
 
-pub fn verify_sums(sums: &[u8], signature: &[u8], key: &PublicKey) -> Result<(), String> {
+pub(super) fn verify_sums(sums: &[u8], signature: &[u8], key: &PublicKey) -> Result<(), String> {
     let text = std::str::from_utf8(signature).map_err(|_| "the signature file is not text".to_owned())?;
     let bytes = from_hex(text).ok_or("the signature file is not hexadecimal")?;
     let signature = Signature::from_slice(&bytes).map_err(|_| "the signature file has the wrong length".to_owned())?;
@@ -45,7 +45,7 @@ pub fn sign_sums(sums: &[u8], seed_hex: &str) -> Result<String, String> {
     Ok(format!("{}\n", to_hex(&pair.sk.sign(sums, None)[..])))
 }
 
-pub fn expected_hash(sums: &str, name: &str) -> Result<String, String> {
+pub(super) fn expected_hash(sums: &str, name: &str) -> Result<String, String> {
     sums.lines()
         .filter_map(|line| {
             let (hash, file) = line.split_once(char::is_whitespace)?;
@@ -56,7 +56,7 @@ pub fn expected_hash(sums: &str, name: &str) -> Result<String, String> {
         .ok_or_else(|| format!("SHA256SUMS does not list {name}"))
 }
 
-pub fn hash_of(path: &Path) -> Result<String, String> {
+pub(super) fn hash_of(path: &Path) -> Result<String, String> {
     let mut file = std::fs::File::open(path).map_err(|error| format!("{}: {error}", path.display()))?;
     let mut hasher = Sha256::new();
     let mut chunk = vec![0u8; 1 << 20];

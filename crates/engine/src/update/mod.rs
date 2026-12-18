@@ -173,11 +173,6 @@ pub fn refusals() -> Vec<(String, String)> {
     text.lines().filter_map(|line| line.split_once('\t')).map(|(version, reason)| (version.to_owned(), reason.to_owned())).collect()
 }
 
-pub fn can_install_here() -> Result<(), String> {
-    let install = target::detect(&std::env::current_exe().map_err(|error| error.to_string())?)?;
-    target::writable(&install.root)
-}
-
 pub fn install(ready: &Ready, relaunch: Option<Vec<String>>) -> Result<(), String> {
     let install = target::detect(&std::env::current_exe().map_err(|error| error.to_string())?)?;
     if install.root != ready.root || !ready.staged.is_dir() {
