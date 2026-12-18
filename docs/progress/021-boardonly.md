@@ -21,3 +21,7 @@ Branch `021-boardonly`, PC seat `seat-eng`.
 ## Decisions
 
 ## Evidence
+
+## For the orchestrator
+
+- 2026-12-18 20:15: the first build on seat-eng stopped at the build guard: drive C has 9.2 GB free (floor 10 GB, lane rule 27). Work that needs no build goes on; the build is retried every 10 minutes.
