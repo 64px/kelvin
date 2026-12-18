@@ -2,9 +2,9 @@
 
 Lane `tour` of Kelvin 0.2.1. Branch `021-tour`. PC seat `seat-app2`. Review packages: `~/kelvin-build/021/tour/review-<N>/`.
 
-## Status (2026-12-18, 19:25 GMT)
+## Status (2026-12-18, 19:45 GMT)
 
-Checkpoint 1 written: `~/kelvin-build/021/tour/review-1/` (storyboard of ten screens on real renders, exact copy, motion spec, entry point, chrome spec, open questions). No tour code yet.
+Checkpoint 1 (ring and card tour) failed the bar and is dropped. The owner asked for a first-principles concept; Astra writes it to `~/kelvin-build/021/tour/concept/concept.md`. While it is pending this lane did the prep below (motion capture tool, facts, Rune note). No tour code yet.
 
 ## Done
 
@@ -33,3 +33,87 @@ Rune tour module (`crates/app/src/tour/`), step table, placement solver, scenes,
 ## Open (from the checkpoint 1 README)
 
 Ring without scrim; card placement vs a fixed station; step 3 has no demo; connect step is words only; ecc83 shows "40 board updates from the schematic" and "Edited" after DRC; generic centred cards; Rune pin-spring glide is unproven (fallback: per-frame interpolation in `poll`).
+
+## Prep for the new concept (2026-12-18, 19:45 GMT)
+
+Evidence files: `~/kelvin-build/021/tour/prep/` (strips, reports, scripts). All runs use the installed Kelvin 0.2.0 app headless on the Mac (`KELVIN_OFFLINE=1`, ecc83 private copy, 1440x900 at 1x, light). No `cargo` ran on the Mac. The branch build on seat-app2 was not needed for any of this.
+
+### 1. Deterministic motion capture
+
+`tools/motion/capture.py` (commit `b60778a4b`). It copies the project to a scratch folder, runs `kelvin-app --scene S --script J --start T --frames N --fps F --every K --cols C --strip PNG --trace JSONL` twice, requires the two strips to be byte-identical, writes `LABEL.png` (the filmstrip), `LABEL.json` (the report) and the run logs. Window and tile count are given as `--start`, `--duration`, `--tiles`; `--fps 120` is the default; `--crop KEY|x,y,w,h` crops every tile.
+
+```
+python3 tools/motion/capture.py --app /Applications/Kelvin.app/Contents/MacOS/kelvin-app \
+  --project ecc83-pp.kicad_pro --scene default --script dock.json \
+  --start 0.45 --duration 0.8 --tiles 12 --out OUT --label dock-open
+```
+
+The scripted input is Rune's script JSON (`{"t":0.5,"key":"checks","type":"tap"}` taps an element by key; `x`/`y`, `type: key|shortcut|drag|wheel` also work). The clock is virtual, so the same scene, script and window give the same pixels: two runs gave the same strip SHA-256 in all three proofs.
+
+Timing is the per-frame `cpu_ms` of the trace, run through a model of a display that shows a frame on the first vblank after its CPU work ends (drawing starts at the later of the vblank and the end of the previous frame). It reports CPU p50, p95 and max, missed deadlines (frames over 8.333 ms at 120 Hz), the worst gap between modelled presents, gaps over one vblank, and the three slowest frames.
+
+| transition (ecc83, 0.8 s window, 120 Hz) | frames | cpu p50 | cpu p95 | cpu max | missed 8.33 ms | worst modelled gap | strip |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Checks dock opens (tap `checks`) | 96 | 0.42 ms | 0.82 ms | 2.91 ms | 0 | 8.33 ms | `prep/dock-open.png` |
+| Search palette opens (tap `search`) | 96 | 0.66 ms | 1.37 ms | 6.98 ms | 0 | 8.33 ms | `prep/palette-open.png` |
+| Split view toggled (tap `view-split-toggle`) | 96 | 0.56 ms | 0.92 ms | 5.32 ms | 0 | 8.33 ms | `prep/split-open.png` |
+
+What it does not measure. Headless frame cost is CPU only; the GPU side shows in the run log (`canvas: scene gpu` p95 0.95 ms in the dock run). Real presented-frame intervals need a window: `kelvin-app --native --trace` records `present_dt_ms` from the macOS present-time source (`vendor/rune/src/tooling/trace.rs:70`, `record_presents`). That needs the Mac mini screen, not this MacBook, and was not run. The dock strip also shows the first tile before the tap, so a strip starts a little before the input: use `--start` just under the script time.
+
+### 2. Facts for the concept
+
+**2a. Why ecc83 shows "Edited" and "40 board updates from the schematic".** Separate copies of each demo, one run each, `default` scene plus a script (tap Checks, tap Run DRC), read from the accessibility tree at 4 s and 9 s:
+
+| action | title | update pill | DRC result |
+| --- | --- | --- | --- |
+| open, idle (0.5 s and 4 s) | clean | none | not run |
+| DRC with "Refill all zones before performing DRC" on (the default) | Edited at once | "40 board updates from the schematic" after the 0.35 s settle | 0 errors, 2 warnings |
+| the same with the option off (Checks, options menu) | clean | none | 0 errors, 2 warnings |
+
+Cause. `run_drc` refills the zones by default (`shell/checks/run.rs:487-519`); `keep_filled_zones` (`shell/zone_fill.rs:105`) hands the filled board to the engine and sends `zone.merge_filled`, which is a real edit: the revision moves and the title says Edited. The board-versus-schematic check (`shell/workspace/sync.rs:234`, `poll`) runs again whenever the revision moves and `baseline` (212) only covers the open itself, so the first refill makes the pill appear. The 40 is real, not a bug in the check: `kelvin pcb update ecc83-pp.kicad_pcb --dry-run` lists 46 rows (15 unit metadata, 15 sheet name, 6 footprint changes to library footprints, 6 fabrication attributes added, 4 removed) that the app groups to 40. The ecc83 board was last saved by KiCad 9.0 and its metadata is behind its schematic.
+
+The same holds for every demo I tried, with refill on: pic_programmer (Edited, 0 updates, no pill), stickhub (Edited, 196), video (Edited, 0), interf_u (Edited, 90), sonde xilinx (Edited, 75), ecc83 (Edited, 40). With refill off none is Edited and none shows a pill. A tour that runs the check on a scratch tab must turn refill off on that tab (`State.checks.refill_zones`, `Checks::default` has it on) or it will show Edited and a pill for every board. Not measured: revision and undo depth (no readout in a headless run on the Mac; needs a probe on the PC).
+
+**2b. Which board.** Findings by board, refill on and off, from the same runs:
+
+| board | footprints | DRC (refill on) | refill off | schematic loads | packaged today | size |
+| --- | --- | --- | --- | --- | --- | --- |
+| pic_programmer | 38 | 0 / 0 | 0 / 0 | yes | yes | 1.3 MB |
+| stickhub | 94 | 0 / 0 | 0 / 0 | yes (196 updates after refill) | yes | 2.9 MB |
+| video | | 0 / 0 | 0 / 0 | | no | |
+| ecc83 | 12 | 0 errors, 2 warnings | same | yes (40 updates) | no | 876 KB |
+| sonde xilinx | | 0 errors, 1 warning | same | yes (75) | no | 688 KB |
+| interf_u | | 2 errors | 3 errors (stale fills) | yes (90) | no | 1.5 MB |
+
+Findings in words. ecc83: two warnings on P4, "Segment on" at (142.9220, 136.5250) and (153.1620, 136.5250) mm, silkscreen cut by the board edge. Easy to explain, easy to see, and fixing it is a nudge. sonde xilinx: "Footprint doesn't match copy in library: J2", a library parity warning, not geometry. interf_u: zone errors ("Zone [GND] · U5: 1 of 2 minimum", "U9: Thermal relief connection to zone incomplete"), real but they need zone vocabulary. The shipped pair has no finding to explain: a tour that shows a finding on pic_programmer or stickhub must make the finding itself (the `checks-drc` scene deletes four tracks of pic_programmer in memory; that is a fixture, not content). Cross-probe on ecc83 is real (selecting U1 on the board puts the schematic on U1C, seen in the 0.2.0 renders of checkpoint 1).
+
+**2c. What packaging ecc83 as a third demo takes.** `xtask/src/package.rs`: `DEMO_BOARDS` (line 11, `[&str; 2]`) becomes three; `stage_demos` (192) copies the folder minus `.history`, caches and locks (876 KB); `demos_run` (552-568) loops the names through `demo_project_in`, then opens the packaged pic_programmer and prints "both demo boards found". `docs/credits/kicad-demos.md` says "two unmodified projects" and lists the authors; ecc83 needs a line (KiCad's `LICENSE.README` covers the demos under CC BY-SA 4.0, the packaged `LICENSE.CC-BY-SA-4.0` already ships). Surprise: ecc83 holds two projects (`ecc83-pp.kicad_pro` and `ecc83-pp_v2.kicad_pro`, each with a board and schematic) and `demo_project_in` (`crates/engine/src/project/paths.rs:153`) takes the first one `read_dir` returns, so the tour must name `ecc83-pp.kicad_pro` itself. The first-run board list (`first_run/mod.rs:247`) and the welcome demo list (`project_manager/welcome.rs:32`) are separate and need no change for a tour-only board. The cost is about ten lines plus a package run on the PC; no engine change.
+
+**2d. A clean scratch copy and the way back (`shell/workspace`).**
+- Opening goes through `workspace::open_project` (`mod.rs:330`): it refuses while the origin tab is busy (`why_busy`, 225-245: plugin, running command, saving, zone fill, running check, autoplace, library load, opening, an open dialog or confirm, the Python console) with a bell and a "Not now" toast, and `tab_of` dedups by path. A tour that starts while a check runs, or whose tab is busy when it ends, cannot open or close the scratch tab. The tour has to test `workspace::busy` before it starts and decide what to do on the way out.
+- `park_and_add` (305) appends the new tab at the end. `remove_active` (365) returns to `closing + 1`, else `closing - 1`. Tabs A, B, C with the tour started from A: closing the tour tab lands on C. The way back must be `activate(origin)` by identity (the origin `engine_nonce` or path), then close the scratch tab; tab indices can move if the user closes tabs during the tour, so close of other tabs must be refused or tracked.
+- `open_in_place` (`project_manager/mod.rs:305`) claims a lock file in the project folder, adds the file to the recents (`remember`, 269) and, when the tab closes, `close_current` writes a local-history backup. A scratch copy in a temp folder pollutes the recent list unless the tour opens it by another path.
+- `receipt::installed` (`receipt.rs:68`, called from `shell/mod.rs:1303`) runs on every open: it writes ledger `FirstBoard` with `own: !demo::is_copy(project)`; `is_copy` only knows the "Kelvin demos" folder (`project_manager/demo.rs:15`), so a scratch copy elsewhere counts as the person's own board, arms the agent offer (90 s, when AI is on and no offer was made yet) and shows the old-format prompt (ecc83 is a KiCad 9 file, `version 20241229`, so `major_of` says "KiCad 9"). A tour tab must be exempt from all three. `check_finished` only writes `FirstCheck` and the toast when the first-open timer is set, so it stays quiet for a later open.
+- A dirty scratch tab: `workspace::holds` and `ask_before_quit` ask to save parked unsaved tabs when the app quits; autosave (`autosave.rs`) snapshots dirty documents for the recovery offer. Keeping the tab clean (refill off, no edits) avoids both; the person trying a tool on the scratch board (route, move) makes it dirty, so the tour needs an exempt flag on the tab or a discard on leave. Not verified in code: what autosave does for a tab with a scratch path.
+
+### 3. What Rune animates today
+
+Source: `vendor/rune/src/el/motion.rs`, `el/visuals.rs`, `flight.rs`, `el/tx.rs`; app side `theme/motion.rs`, `canvas/mod.rs`, `shell/stage.rs`, `shell/ghost_diff.rs`. Measured rows come from the table in section 1.
+
+Can do, and how:
+- **Layout position and size on a spring.** `El::motion(Spring)` (inherited) springs layout and colour changes caused by an input (`motion.rs:89`). Pin and size changes of keyed, laid-out elements glide with no per-frame code. The dock opening and the split toggle are this (rows above: 0.8 ms and 0.9 ms CPU p95, no layout jump). `hold_landing_width` (`motion.rs`, end) lays text out once at the landing width so a panel that widens does not rewrap on each frame. `lead`/`width_leads` make the leading edge move first.
+- **Opacity.** Enter and exit run on `Transition` (default 0.2 s in, 0.15 s out); `opacity_motion` sets a curve and a delay on the element's own opacity. Theme helpers: `fade`, `enter_only`, `drawer_aside`, `rise`, `flip`, `hand_over` in `theme/motion.rs`.
+- **Transforms.** `offset`, `scale` and `rotate`, each with its own `*_motion` curve (`motion.rs:113`, `visuals.rs:364`, `:381`). Layout keeps the unscaled box, hit testing follows the transform, text re-rasterizes at rest. `live_offset`/`live_scale` bind to a live value for gesture-following motion.
+- **Shared-element flights.** `El::matched(id)` moves an element that disappears in one place and appears in another along one straight path with its velocity, radius, fill and opacity, drawn above the window (`Tx::unclipped_flights` lifts the clip); `Tx::fly_text` and `Tx::launch` fly text from one keyed field to another (`flight.rs`). The sent-message and tab-to-sidebar cases are the model.
+- **Blur, backdrop blur, cutouts, soft clips, shadows.** `blur_motion`, `backdrop_blur`, `cutout_circle` (a round hole punched through a subtree, such as a spotlight), `clip_fade` (`visuals.rs:248`, `:477`; `el/backdrop.rs:34`). Each draws an isolated layer, so measure before using on a large subtree.
+- **Canvas camera moves.** `Canvas::fly_to((center, points_per_nm), Curve)` flies on a spring or tween with centre linear and zoom in log space, and settles exactly (`canvas/mod.rs:213`, `fly` at 358). `State::fit`, `probe_to`, `go_to` call it with `motion::SLOW`; `panel_insets` keeps the target clear of docks (`shell/stage.rs:391-500`). A user drag, wheel or key cancels the flight. The `calm` and `smooth` flags fall back to a jump.
+- **Overlays on the canvas.** Two routes. (1) A Rune `Shape` (lines, dashed lines, circles) built in `view()` from board coordinates through `ghost_diff::to_screen` (`shell/ghost_diff.rs:372`), which reads the current camera every frame; this is how the agent's ghost and the DRC markers sit on the board and it follows a camera flight exactly. (2) A keyed `El` over the canvas, positioned from `Cx::layout(key)` of a real element (`runtime/layout_read.rs:239`, `rune::memo::layout`) and `.inert()` so it never takes input. Route 1 is the one for anything that must stick to a footprint during a pan or fly.
+- **Input and timing hooks.** `Tx::wake_at(t)` schedules a wake; `Tx::animated()` makes a commit play its motion; `Tx::instant()` and `settle()` land it at once (`el/tx.rs:380`, `:702`, `:713`, `:741`). `Cx::is_reduced_motion()` (`runtime/cx.rs:298`) and `theme::motion::reduced()` give the reduced path.
+
+Cannot do, or traps to design around:
+- **Motion needs a cause.** An entrance, exit or layout spring plays only in a commit an input in the window caused. A timer or poll commit (a tour step that advances itself, a result from a thread) lands at once, with text whole and no fade, unless the handler calls `tx.animated()` (`motion.rs`, `transition` doc). Any self-advancing step must go through `Tx::animated`.
+- **Reduced motion.** `offset`, `scale`, `rotate` land at once, `matched` flights do not run (old exits, new enters, in place), the canvas `fly_to` jumps. The reduced path of any concept is a crossfade by construction; test it with `--script` under the reduced setting.
+- **No spring on a world-anchored overlay.** A ring or label tied to a footprint cannot "glide" with the layout spring while the camera also flies: the target moves every frame. Draw it as a `Shape` from board coordinates (route 1) or accept a separate gliding element and measure the lag; checkpoint 1's pin-spring plan was never measured and stays dropped.
+- **Layer cost.** Rotate, blur, cutout, backdrop blur and partial group opacity render the subtree in its own layer. Fine for a card, expensive for the whole canvas.
+- **The canvas is one surface.** Elements cannot be inserted between board items; everything the tour adds sits over the board or in the Rune chrome, with `raise()` or `paint_order` for stacking.
+- **120 Hz is a target, not a measurement here.** Headless gives CPU per frame only (above). `Spring::new(duration, bounce)` is critically damped at bounce 0 and about 98.6 % settled at `duration`; theme `SLOW` is 0.17 s, `MODERATE` 0.16 s, `FAST` 0.08 s (`theme/motion.rs:6-19`). A tour move longer than that needs its own authored spring, and the design bar's rule for frequency applies: first-time, rare motion may be slower, keyboard-started actions have none.
