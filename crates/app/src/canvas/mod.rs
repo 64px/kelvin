@@ -90,6 +90,7 @@ pub struct Canvas {
     coasted_at: f64,
     flight: Option<Flight>,
     fit: Option<(V2, V2, Insets)>,
+    pin: Option<([f64; 2], [f64; 2])>,
     wheel: Option<(f64, bool)>,
     scrolling: Option<bool>,
     zoom_drag: Option<f64>,
@@ -129,6 +130,7 @@ impl Canvas {
             coasted_at: 0.0,
             flight: None,
             fit: None,
+            pin: None,
             wheel: None,
             scrolling: None,
             zoom_drag: None,
@@ -154,6 +156,7 @@ impl Canvas {
 
     pub fn set_viewport(&mut self, viewport: [f64; 2]) {
         self.viewport = viewport;
+        self.recentre();
         if viewport[0] > 0.0
             && let Some((min, max, insets)) = self.fit.take() {
             self.jump_to(self.framing(min, max, insets));
@@ -186,9 +189,25 @@ impl Canvas {
         ]
     }
 
+    pub fn pin_to(&mut self, world: [f64; 2], at: [f64; 2], points_per_nm: f64) {
+        self.jump_to((self.center, points_per_nm));
+        self.pin = Some((world, at));
+        self.recentre();
+    }
+
+    pub fn pinned(&self) -> bool {
+        self.pin.is_some()
+    }
+
+    fn recentre(&mut self) {
+        let Some((world, at)) = self.pin else { return };
+        self.center = [world[0] - self.mirror_x() * (at[0] - self.viewport[0] / 2.0) / self.points_per_nm, world[1] - (at[1] - self.viewport[1] / 2.0) / self.points_per_nm];
+    }
+
     pub fn jump_to(&mut self, (center, points_per_nm): ([f64; 2], f64)) {
         self.scrolling = None;
         self.fit = None;
+        self.pin = None;
         self.flight = None;
         self.velocity = [0.0; 2];
         self.center = center;
@@ -213,6 +232,7 @@ impl Canvas {
     pub fn fly_to(&mut self, (center, points_per_nm): ([f64; 2], f64), curve: Curve) {
         self.scrolling = None;
         self.fit = None;
+        self.pin = None;
         if !self.smooth {
             self.jump_to((center, points_per_nm));
             return;
@@ -236,6 +256,7 @@ impl Canvas {
     pub fn zoom_about(&mut self, point: [f64; 2], factor: f64) {
         self.fitted = false;
         self.fit = None;
+        self.pin = None;
         self.halt();
         self.flight = None;
         let fixed = self.world_at(point);
@@ -303,6 +324,7 @@ impl Canvas {
     pub fn pan_by(&mut self, dx: f64, dy: f64) {
         self.fitted = false;
         self.fit = None;
+        self.pin = None;
         self.halt();
         self.flight = None;
         self.center = [self.center[0] - self.mirror_x() * dx / self.points_per_nm, self.center[1] - dy / self.points_per_nm];
@@ -313,6 +335,7 @@ impl Canvas {
             Phase::Down => {
                 self.fitted = false;
                 self.fit = None;
+                self.pin = None;
                 self.flight = None;
                 self.zoom_drag = Some(1.0);
             }
@@ -331,6 +354,7 @@ impl Canvas {
             Phase::Down => {
                 self.fitted = false;
                 self.fit = None;
+                self.pin = None;
                 self.flight = None;
                 self.grab = Some(self.center);
                 self.velocity = [0.0; 2];

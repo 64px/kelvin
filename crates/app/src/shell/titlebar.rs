@@ -261,16 +261,18 @@ fn split_control(s: &State, frame: &Frame) -> Option<El> {
 }
 
 fn right_cluster(s: &State, window_w: f32, editing: bool, frame: &Frame) -> El {
-    let presence = s.doc.agent.session.as_ref().filter(|_| editing && !super::agentbar::occupies_palette(s) && window_w >= NARROW).map(|session| agent::presence(s, session));
+    let touring = s.tour.is_some();
+    let presence = s.doc.agent.session.as_ref().filter(|_| editing && !touring && !super::agentbar::occupies_palette(s) && window_w >= NARROW).map(|session| agent::presence(s, session));
     stop(row().key("bar-right"), 3)
         .pin(None, Some(ITEM_Y), Some(space::EDGE), None)
         .h(space::ROW_H)
         .gap(4.0)
         .items_center()
         .children(presence)
-        .children(split_control(s, frame))
+        .children(split_control(s, frame).filter(|_| !touring))
         .child(hud::search_trigger(s).mr(4.0))
         .children(editing.then(|| checks_button(s, window_w)))
+        .children(super::tour::leave_button(s))
 }
 
 pub fn view(s: &State, cx: &Cx<State>, frame: &Frame) -> El {
@@ -289,8 +291,9 @@ pub fn view(s: &State, cx: &Cx<State>, frame: &Frame) -> El {
     let switch_w = if centred_room >= full { full } else { hud::collapsed_w() };
     let switch_x = ((window_w - switch_w) / 2.0).clamp(switch_start, (switch_end - switch_w).max(switch_start));
     let room = if home { switch_end - title_x } else { switch_x - GAP - title_x };
-    let title = if home { home_button(c) } else { title_button(s, room) };
-    let menu = (!cfg!(target_os = "macos") && !home).then(|| {
+    let touring = s.tour.is_some();
+    let title = if home { home_button(c) } else if touring { super::tour::title(s, room) } else { title_button(s, room) };
+    let menu = (!cfg!(target_os = "macos") && !home && !touring).then(|| {
         let open = s.palette.menu.as_ref().is_some_and(|menu| menu.anchor == Some(super::palette::menubar::BUTTON));
         let button = row()
             .key(super::palette::menubar::BUTTON)

@@ -315,6 +315,24 @@ pub(super) fn park_and_add(s: &mut State) {
     s.ui.view = View::Board;
 }
 
+pub(in crate::shell) fn park_for_tour(s: &mut State) -> Box<State> {
+    s.workspace.ensure_first();
+    settle(s);
+    let mut fresh = Box::new(State::blank());
+    hand_tab_to(s, &mut fresh);
+    std::mem::swap(s, &mut *fresh);
+    s.ui.view = View::Board;
+    fresh
+}
+
+pub(in crate::shell) fn unpark_from_tour(s: &mut State, mut origin: Box<State>) -> Box<State> {
+    settle(s);
+    hand_tab_to(s, &mut origin);
+    std::mem::swap(s, &mut *origin);
+    s.emphasize();
+    origin
+}
+
 pub fn new_tab(s: &mut State) {
     if refuse_if_busy(s) {
         return;

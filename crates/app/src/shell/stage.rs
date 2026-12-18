@@ -343,6 +343,9 @@ impl State {
     }
 
     fn reveal_location(&mut self, at: [f64; 2], margin: f64) {
+        if self.canvases[self.ui.view.canvas()].pinned() {
+            return;
+        }
         let [left, top, right, bottom] = self.panel_insets(self.ui.view);
         let dialog = self.dialog_rect();
         let canvas = &mut self.canvases[self.ui.view.canvas()];
@@ -397,7 +400,7 @@ impl State {
     }
 
     pub(super) fn probe_in(&mut self, view: View, lo: V2, hi: V2, animate: bool, zoom: bool) {
-        if hi.x <= lo.x || hi.y <= lo.y {
+        if hi.x <= lo.x || hi.y <= lo.y || self.canvases[view.canvas()].pinned() {
             return;
         }
         let insets = self.panel_insets(view);
@@ -412,7 +415,7 @@ impl State {
     }
 
     pub fn go_to(&mut self, lo: V2, hi: V2, animate: bool) {
-        if hi.x < lo.x || hi.y < lo.y {
+        if hi.x < lo.x || hi.y < lo.y || self.canvases[self.ui.view.canvas()].pinned() {
             return;
         }
         let insets = self.panel_insets(self.ui.view);
@@ -488,6 +491,9 @@ impl State {
     }
 
     fn frame(&mut self, index: usize, lo: V2, hi: V2, animate: bool) {
+        if self.canvases[index].pinned() {
+            return;
+        }
         let insets = self.panel_insets([View::Board, View::Schematic, View::Gerber, View::Footprint, View::Symbol][index]);
         let canvas = &mut self.canvases[index];
         if animate && canvas.viewport()[0] > 0.0 {
@@ -707,7 +713,9 @@ pub fn view(s: &State, frame: &Frame, scale: f32) -> El {
         .pin(Some(free_x), Some(free_y), Some(frame.inspector), Some(frame.dock + frame.rail))
         .fill(s.theme.c.ground)
         .clip_rounded(0.0);
+    let revealing = super::tour::reveal_stage(s, frame, scale);
     let content = match (&s.opening, s.ui.view) {
+        (Opening::Ready, View::Board | View::Schematic) if revealing.is_some() => revealing.expect("checked in the guard"),
         (_, View::Gerber) => gerbview::stage(s),
         (Opening::Ready, View::Board | View::Schematic | View::Board3d) if super::workspace::split::active(s) => super::workspace::split::view(s, frame),
         (Opening::Ready, View::Board3d) => viewer3d::stage(s),
