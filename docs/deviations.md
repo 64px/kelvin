@@ -1135,3 +1135,41 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 - Tests: `restore_brings_back_what_a_client_s_revert_discarded_and_the_reply_is_unchanged` and `restore_brings_back_the_text_variables_that_a_client_replaced` (`crates/app/src/shell/api_host.rs`).
 - Outputs: no file format, number or order differs.
 - Decided: approved on 2026-12-16 for Kelvin 0.2.0.
+
+## Lane teardrop (0.2.1): ports of Backplane's teardrop work (pull request 47)
+
+### `td_curve_segcount` of 0 loads as straight edges
+
+- Lane: 021-teardrop
+- Reason class: loses or corrupts work
+- KiCad source: `pcbnew/board_design_settings.cpp`, the `teardrop_options` and `teardrop_parameters` loaders (`if( entry["td_curve_segcount"].get<int>() > 0 ) td_prm->m_CurvedEdges = true;`).
+- KiCad does: a saved `td_curve_segcount` of 0 never turns curved edges off. Only a value above 0 is read, so a default that curves (the T-junction target below) comes back curved after the person saved it straight.
+- Kelvin does: `read_teardrop_settings` of `crates/engine/src/pcb/design_settings.rs` and `load_teardrops` of `crates/engine/src/core/setup/board_rules.rs` set `curved_edges` to `count > 0` whenever the key is present.
+- Why: a saved "straight" setting would reload as curved and change the teardrops the next time they are rebuilt.
+- Tests: `zero_curve_segcount_loads_as_straight_edges_after_a_curved_legacy_option` (`crates/engine/src/pcb/teardrop/tests.rs` and `crates/engine/src/core/setup/tests.rs`).
+- Outputs: a file in which every target has a `td_curve_segcount` entry loads and saves as before. A legacy `teardrop_options` entry with a count above 0 followed by a `teardrop_parameters` entry with 0 now loads straight, where KiCad loads curved.
+- Decided: approved on 2026-12-18 for Kelvin 0.2.1.
+
+### Teardrops keep out of keepouts for tracks and the copper-to-edge clearance
+
+- Lane: 021-teardrop
+- Reason class: loses or corrupts work
+- KiCad source: `pcbnew/teardrop/teardrop_utils.cpp`, `TEARDROP_MANAGER::collidesWithOtherNets` (checks copper of other nets only).
+- KiCad does: a teardrop that reaches into a rule area that bars tracks, or comes closer to the board edge than the copper-to-edge clearance, is kept. The DRC then reports a keepout or edge violation that the person did not draw.
+- Kelvin does: `violates_keepout_or_edge` of `crates/engine/src/pcb/teardrop/utils.rs`, called by `collides_exempt` for every generated teardrop (pad, via, neckdown and T-junction), treats a keepout overlap or an edge closer than the `EdgeClearance` constraint (less the DRC epsilon) as a collision. The existing fitting then narrows the teardrop (pads and vias) or shrinks it (T-junctions), or leaves it out.
+- Why: the person would get teardrops that break their own keepouts and the manufacturer's edge limit.
+- Tests: `a_teardrop_that_would_reach_a_keepout_for_tracks_is_left_out` and `a_teardrop_is_narrowed_until_it_keeps_the_copper_to_edge_clearance` (`crates/engine/src/pcb/teardrop/tests.rs`).
+- Outputs: a board whose teardrops are not rebuilt saves byte for byte as before. A rebuilt teardrop that KiCad would keep inside a keepout or inside the edge clearance is narrower, or absent. The saved zones are standard `teardrop` zones.
+- Decided: approved on 2026-12-18 for Kelvin 0.2.1.
+
+### T-junction teardrops
+
+- Lane: 021-teardrop
+- Reason class: cannot exist outside KiCad (a feature of the Backplane fork of KiCad that KiCad 10.0.8 does not have)
+- KiCad source: none in 10.0.8; the port of `pcbnew/teardrop/teardrop_tjunction.cpp` of Backplane_KiCad pull request 47.
+- KiCad does: no fillets where a track ends on another track of its net.
+- Kelvin does: `add_teardrops_on_t_junctions` of `crates/engine/src/pcb/teardrop/tjunction.rs` adds a fillet in each inside corner of a T (a stem ending on a straight track of the same net and layer away from the ends of that track, or on two tracks in line at a junction), 100 % of the crossing width up the stem and a 300 % span along the crossing track by default. The target is off by default. It is switched on by `teardrops.set` (`t_junction.enabled`) or `board.edit_teardrops` (`t_junctions`), and saved in the project as a fourth `teardrop_parameters` entry `td_t_junction` and the option `td_ontjunction`, written only when set or already present.
+- Why: the person asked for the fillets; the copper at a T is the weak spot of a thin stem.
+- Tests: `a_stem_ending_on_a_track_gets_a_fillet_in_each_inside_corner_of_the_hand_computed_size`, `t_junction_fillets_are_off_until_the_target_is_enabled` and `a_t_junction_fillet_shrinks_to_stay_out_of_a_keepout_for_tracks` (`crates/engine/src/pcb/teardrop/tests.rs`).
+- Outputs: the fillets are `teardrop` zones of type `track_end`, as a track-to-track teardrop is, so a `.kicad_pcb` with them opens in KiCad 10. The project file of a board that never uses the target is unchanged; KiCad 10 skips the `td_t_junction` entry it does not know.
+- Decided: approved on 2026-12-18 for Kelvin 0.2.1.
