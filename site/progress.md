@@ -250,5 +250,6 @@ Remaining: `../aeo/actions.md` N1–N11; Core Web Vitals (PageSpeed API quota wa
 
 - Live Lighthouse before (mobile, slow 4G, 4x CPU): score 59, LCP 4.2 s, TBT 810 ms, 751 KiB; desktop 98. The hero is a 2560 px, 300 KB screenshot sent to phones; the crawler copy in `#app` also fetched it before JS replaced it.
 - Fix: `pnpm shots` writes 800/1280/1920 px copies of each screenshot (`scripts/shot-sizes.mjs`, cwebp q85 sharp_yuv); hero, views, preload and the crawler `<img>` use `srcset`/`sizes`. `/assets/*` (hashed) now `immutable` for a year (`vercel.json`; was 4 h).
-- Local static server, before → after, 3 runs each: mobile score 75 → 79, LCP 5.6 → 4.6 s, 807 → 563 KiB; desktop 1,435 → 1,249 KiB. An iPhone (390 px, 3x) gets the 1280 copy; crop at device pixels matches the 2560 original by eye. Not deployed yet.
+- Local static server, before → after, 3 runs each: mobile score 75 → 79, LCP 5.6 → 4.6 s, 807 → 563 KiB; desktop 1,435 → 1,249 KiB. An iPhone (390 px, 3x) gets the 1280 copy; crop at device pixels matches the 2560 original by eye.
+- Deployed 2026-12-18 (`d06ceed55`). Live mobile, 3 runs: score 89/94/93, LCP 3.3/2.7/2.8 s, TBT 20–40 ms, 504 KiB (hero 53 KB). TBT was 810 ms in the single run before; the change does not explain that drop, so read the earlier figure as noise. IndexNow 200 for 4 URLs.
 - Left: LCP waits for the intro (plays on every load, by decision) and JS-built hero. TBT in Lighthouse is mostly WebGL texture upload under software GL; a real-phone trace is needed before acting on it. 105 KiB unused JS is GSAP/ScrollTrigger.
