@@ -42,6 +42,10 @@ KiCad 10.0.8 DRC (`kcli pcb drc --severity-all`, through the xtask wrapper) on b
 
 Not run, by the speed rule: `roundtrip`, the slop checks, `cargo check --workspace --all-targets`.
 
+## Waiting on the PC (2026-12-18 22:39)
+
+`pc-sh` exit 75: drive C had 4956 MB free (floor 10000). No build runs until it recovers. Still to run when it does (one call): the full `cargo te teardrop` filter without a mutant (the hand-computed fillet, keepout and edge tests were only seen failing, and passing inside the `t_junction` and DRC-board runs), the `until_the_target` test against `if !params.enabled {` replaced by `if false {`, and zoomed snapshots of the five boards.
+
 ## Gate numbers
 
 (unchanged boards: no teardrop is regenerated except on command; the `.kicad_pro` gets `td_t_junction` and `td_ontjunction` only when set or already present)
