@@ -96,6 +96,14 @@ const TERMS: &[(&str, &str)] = &[
 
 pub(super) type Choices = &'static [(&'static str, &'static str)];
 
+pub(super) const INTENT_SCORE: usize = 5000;
+
+const INTENTS: [(&str, &[&str]); 3] = [
+    ("place|placement|autoplace|auto place|autoplacement|auto placement|place parts|place components|place footprints|arrange parts|arrange footprints|floorplan", &["board.autoplace_offboard", "board.autoplace_selected", "kelvin.build", "board.place_footprints"]),
+    ("layout|lay out|board layout|layout board|layout the board|lay out the board", &["kelvin.build", "board.autoplace_offboard", "board.autoroute"]),
+    ("route|routing|autoroute|auto route|autorouter|route board|route all|route nets|route traces|finish routing|finish route|complete routing", &["board.autoroute", "board.route_diff_pair", "board.unroute_selected"]),
+];
+
 const CHOICES: [(&str, &str, Choices); 5] = [
     ("change drill|drill size|drill diameter", "pad via class minimum mounting export fab", &[("constraints.set", "board minimum drill, a rule; no hole changes"), ("net_classes.merge", "via drill of one net class; placed vias keep theirs"), ("board.set_pad_properties", "the hole of one pad")]),
     ("change track width|track width", "class minimum default rule show", &[("board_item.change_track_width", "placed tracks"), ("board_item.set_track_via_properties", "placed tracks and vias with exact sizes"), ("net_classes.merge", "one net class, for later routing"), ("constraints.set", "board minimum, a rule")]),
@@ -147,6 +155,11 @@ fn specific_query(asked: &Asked) -> Option<&'static str> {
 
 pub(super) fn guide_scores(asked: &Asked) -> Suggestions {
     let mut scores = std::collections::HashMap::new();
+    if let Some((_, names)) = INTENTS.iter().find(|(words, _)| words.split('|').any(|word| word == asked.whole)) {
+        for (index, name) in names.iter().enumerate() {
+            scores.insert(*name, INTENT_SCORE - index);
+        }
+    }
     for Guide { name: op, patterns } in GUIDES.iter() {
         let best = patterns.iter().filter(|pattern| !pattern.is_empty() && pattern.iter().all(|word| asked.canonical.contains(word))).map(Vec::len).max();
         if let Some(words) = best {

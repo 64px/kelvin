@@ -492,6 +492,27 @@ fn a_shortened_contract_keeps_its_call_line_return_and_effect() {
 }
 
 #[test]
+fn the_words_place_route_and_layout_lead_to_the_auto_placer_and_the_autorouter_before_the_single_item_commands() {
+    let docs = crate::codemode::docs();
+    for (query, first) in [
+        ("place", "board.autoplace_offboard"),
+        ("placement", "board.autoplace_offboard"),
+        ("autoplace", "board.autoplace_offboard"),
+        ("layout", "kelvin.build"),
+        ("route", "board.autoroute"),
+        ("routing", "board.autoroute"),
+        ("autoroute", "board.autoroute"),
+        ("finish routing", "board.autoroute"),
+    ] {
+        let found = ranked_names(&replied(&docs, query, 5));
+        assert_eq!(found[0], first, "{query}: {found:?}");
+    }
+    let asked = replied(&docs, "place; route; autoroute", 5);
+    let needs: Vec<&str> = asked["needs"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+    assert!(needs[0].starts_with("place: board.autoplace_offboard") && needs[1].starts_with("route: board.autoroute") && needs[2].starts_with("autoroute: board.autoroute"), "{asked}");
+}
+
+#[test]
 fn a_wide_command_lookup_lists_each_argument_without_the_dialog_prose_unless_asked() {
     let docs = crate::codemode::docs();
     let name = "board_item.set_track_via_properties";

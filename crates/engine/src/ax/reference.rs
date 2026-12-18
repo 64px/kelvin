@@ -546,6 +546,7 @@ fn ranked<'d>(docs: &[Indexed<'d, '_>], vocabulary: &Vocabulary, asked: &Asked, 
     let guide = &suggestions.scores;
     let choices = suggestions.choices;
     let lexical = vocabulary.lexical(docs, &asked.words);
+    let led = guide.values().any(|&score| score >= guidance::INTENT_SCORE - 8);
     let wrong_direction = asked.canonical.iter().find_map(|word| match word.as_str() {
         "import" => Some("export"),
         "export" | "write" | "save" => Some("import"),
@@ -555,7 +556,7 @@ fn ranked<'d>(docs: &[Indexed<'d, '_>], vocabulary: &Vocabulary, asked: &Asked, 
         .iter()
         .zip(lexical)
         .filter_map(|(&(doc, terms), (matched, mut score))| {
-            let exact = asked.names(&terms.lower);
+            let exact = asked.names(&terms.lower) && !(led && doc.name.starts_with(char::is_uppercase));
             let guided = guide.get(doc.name.as_str()).copied().unwrap_or_default();
             let fits = match (asked.access, terms.access) {
                 (Some(Access::Changes), Some(Access::Reads)) if guided != 0 && wrong_direction == Some("import") && terms.lower.contains(".export") => true,
