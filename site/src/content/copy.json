@@ -1,8 +1,8 @@
 {
   "meta": {
-    "title": "Kelvin: PCB design in Rust, compatible with KiCad 10",
-    "description": "Free, open-source PCB design tool in Rust. Opens and saves KiCad 10 projects, with an MCP server for AI agents. Windows, macOS and Linux.",
-    "og_description": "Free and open source. Opens and saves KiCad 10 projects, and an AI agent can edit the board with you."
+    "title": "Kelvin: PCB design, reimagined. Rust, KiCad 10 compatible",
+    "description": "PCB design, reimagined. A free, open-source PCB design tool in Rust that opens and saves KiCad 10 projects, with an MCP server for AI agents.",
+    "og_description": "PCB design, reimagined. Free and open source. Opens and saves KiCad 10 projects, and an AI agent can edit the board with you."
   },
   "nav": {
     "links": [
@@ -342,6 +342,22 @@
       {
         "q": "Which platforms are supported?",
         "a": "Prebuilt releases target Windows x64, macOS on Apple silicon (arm64), and Linux x86_64 with glibc 2.35 or later. You can also build from source with Rust edition 2024."
+      },
+      {
+        "q": "Is Kelvin a KiCad MCP server?",
+        "a": "No. Kelvin is a standalone PCB design tool with its own Rust engine and built-in MCP server (kelvin mcp and kelvin mcp --attach). It reads and writes KiCad 10 project files directly without requiring KiCad to be installed or running."
+      },
+      {
+        "q": "Can I use Kelvin without any AI?",
+        "a": "Yes. Kelvin is a complete PCB editor and command line without AI. Agents connect only when you press Cmd+J (Ctrl+J on Windows and Linux) or run kelvin mcp. Designing, checking and exporting a board need no account and no internet connection."
+      },
+      {
+        "q": "Does Kelvin have a built-in autorouter?",
+        "a": "Yes. Alongside KiCad’s interactive push-and-shove router, Kelvin includes a built-in native Rust autorouter with background execution, live preview, per-net Keep/Discard, and one-click undo. It is aimed at small-to-medium 2-layer boards and selected nets; use push-and-shove for dense multilayer BGA escapes."
+      },
+      {
+        "q": "How do I connect Claude Code, Codex, or Cursor?",
+        "a": "Run kelvin ax setup --install claude-code (or codex, cursor, droid), or register /full/path/to/kelvin mcp in your client config. Use kelvin mcp --attach (or press Cmd+J inside Kelvin) so edits preview live on your open board with DRC diffs and one-click undo."
       },
       {
         "q": "Why is it called Kelvin?",

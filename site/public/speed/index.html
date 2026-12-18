@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kelvin against kicad-cli: Measured Speed and Memory Benchmarks</title>
+    <meta
+      name="description"
+      content="Measured December 17, 2026 benchmarks of Kelvin vs kicad-cli 10.0.8 on KiCad demo boards: faster on 138/138 comparable jobs, 9.3x median speedup, 81% less peak RAM, and CI examples."
+    />
+    <link rel="canonical" href="https://trykelvin.app/speed/" />
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large" />
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="Kelvin" />
+    <meta property="og:url" content="https://trykelvin.app/speed/" />
+    <meta property="og:title" content="Kelvin against kicad-cli: Measured Speed and Memory Benchmarks" />
+    <meta
+      property="og:description"
+      content="Faster on all 138 measured jobs against kicad-cli 10.0.8: Jetson Thor DRC 29.0s to 1.39s, VME-Wren DRC+refill 2m 16s to 8.3s, 59% less idle RAM."
+    />
+    <meta property="og:image" content="https://trykelvin.app/og.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="alternate" type="text/markdown" href="/llms.txt" title="Kelvin for language models" />
+    <style>
+      :root { color-scheme: light; --bg: #f6f5f2; --surface: #ffffff; --ink: #141414; --muted: #525252; --border: #e2e0da; --accent: #c84b1f; --code-bg: #eceae4; }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.65 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+      header, main, footer { max-width: 48rem; margin: 0 auto; padding: 0 20px; }
+      header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-top: 24px; padding-bottom: 18px; border-bottom: 1px solid var(--border); }
+      .brand { font-weight: 800; font-size: 18px; letter-spacing: -0.02em; color: var(--ink); text-decoration: none; }
+      nav { display: flex; flex-wrap: wrap; gap: 16px; font-size: 14px; }
+      nav a { color: var(--muted); text-decoration: none; }
+      nav a:hover, nav a[aria-current="page"] { color: var(--ink); font-weight: 600; }
+      main { padding-top: 36px; padding-bottom: 56px; }
+      h1 { font-size: clamp(28px, 5vw, 40px); line-height: 1.15; letter-spacing: -0.03em; margin: 0 0 16px; }
+      h2 { font-size: 22px; letter-spacing: -0.02em; margin: 40px 0 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+      p { margin: 0 0 14px; }
+      .lead { font-size: 18px; color: #262626; }
+      .note { background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--accent); padding: 14px 16px; border-radius: 6px; margin: 20px 0; font-size: 15px; }
+      pre { background: #18181b; color: #f4f4f5; padding: 14px 16px; border-radius: 8px; overflow-x: auto; font: 13.5px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; margin: 12px 0 18px; }
+      code { font: 0.9em ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--code-bg); padding: 2px 5px; border-radius: 4px; }
+      pre code { background: none; padding: 0; font-size: inherit; }
+      table { width: 100%; border-collapse: collapse; margin: 16px 0 22px; background: var(--surface); border: 1px solid var(--border); font-size: 14.5px; }
+      th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+      th { background: #f1efe9; font-weight: 600; }
+      td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+      ul { padding-left: 20px; margin: 0 0 16px; }
+      li { margin-bottom: 6px; }
+      a { color: var(--accent); text-underline-offset: 2px; }
+      .cta-row { display: flex; flex-wrap: wrap; gap: 12px; margin: 24px 0; }
+      .btn { display: inline-block; padding: 10px 18px; border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 15px; }
+      .btn-primary { background: var(--ink); color: #fff; }
+      .btn-secondary { background: var(--surface); color: var(--ink); border: 1px solid var(--border); }
+      footer { border-top: 1px solid var(--border); padding-top: 20px; padding-bottom: 36px; font-size: 13px; color: var(--muted); }
+    </style>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "headline": "Kelvin against kicad-cli: Measured Speed and Memory Benchmarks",
+        "url": "https://trykelvin.app/speed/",
+        "dateModified": "2026-12-18",
+        "author": { "@type": "Person", "name": "hridaya423", "url": "https://github.com/hridaya423" },
+        "about": { "@id": "https://trykelvin.app/#app" }
+      }
+    </script>
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="/">kelvin</a>
+      <nav aria-label="Site guides">
+        <a href="/">Home</a>
+        <a href="/mcp/">MCP guide</a>
+        <a href="/kicad/">Kelvin &amp; KiCad</a>
+        <a href="/speed/" aria-current="page">Speed benchmarks</a>
+        <a href="https://github.com/hridaya423/kelvin">GitHub</a>
+      </nav>
+    </header>
+
+    <main>
+      <h1>Kelvin against kicad-cli: measured speed and memory</h1>
+      <p class="lead">
+        On December 17, 2026, Kelvin's <code>perf</code> build beat <code>kicad-cli</code> 10.0.8 on <strong>all 138 comparable jobs</strong> across KiCad's own demo boards, finishing <strong>9.3x faster</strong> at the median across 106 whole CLI processes while using <strong>81% less peak memory</strong>.
+      </p>
+
+      <div class="note">
+        <strong>Method &amp; scope:</strong> Measured on an Intel Core i9-13900K running Windows, commit <code>94b3c4699</code>, median of 3 timed runs per job after warm-up, with no compiler running at the start. Every comparable DRC, ERC, and export row matched KiCad's item and violation counts. These 138 rows measure command-line and in-process phases, not interactive GUI panel DRC.
+      </div>
+
+      <h2>Headline board timings</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Board &amp; job</th>
+            <th class="num">KiCad 10.0.8</th>
+            <th class="num">Kelvin</th>
+            <th class="num">Speedup</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Jetson AGX Thor: Design rule check (DRC)</td>
+            <td class="num">29.0 s</td>
+            <td class="num">1.39 s</td>
+            <td class="num"><strong>21x</strong></td>
+          </tr>
+          <tr>
+            <td>Jetson AGX Thor: Electrical rule check (ERC)</td>
+            <td class="num">5.83 s</td>
+            <td class="num">0.32 s</td>
+            <td class="num"><strong>18x</strong></td>
+          </tr>
+          <tr>
+            <td>VME-Wren: DRC with zone refill</td>
+            <td class="num">136.32 s</td>
+            <td class="num">8.34 s</td>
+            <td class="num"><strong>16x</strong></td>
+          </tr>
+          <tr>
+            <td>Jetson AGX Thor: Load board (in-process timer)</td>
+            <td class="num">5.36 s</td>
+            <td class="num">0.37 s</td>
+            <td class="num"><strong>15x</strong></td>
+          </tr>
+          <tr>
+            <td>Jetson AGX Thor: Gerber export</td>
+            <td class="num">11.6 s</td>
+            <td class="num">0.91 s</td>
+            <td class="num"><strong>13x</strong></td>
+          </tr>
+          <tr>
+            <td>Jetson AGX Thor: DRC with zone refill</td>
+            <td class="num">53.2 s</td>
+            <td class="num">4.80 s</td>
+            <td class="num"><strong>11x</strong></td>
+          </tr>
+          <tr>
+            <td>Jetson AGX Thor: Zone fill (in-process timer)</td>
+            <td class="num">11.3 s</td>
+            <td class="num">3.03 s</td>
+            <td class="num"><strong>4x</strong></td>
+          </tr>
+          <tr>
+            <td>ColdFire + Xilinx 5213: Zone fill (closest race of all 138)</td>
+            <td class="num">0.73 s</td>
+            <td class="num">0.31 s</td>
+            <td class="num"><strong>2.3x</strong></td>
+          </tr>
+          <tr>
+            <td>Jetson AGX Thor: IPC-2581 export</td>
+            <td class="num">600 s timeout</td>
+            <td class="num">2.98 s</td>
+            <td class="num">finished</td>
+          </tr>
+          <tr>
+            <td>Video board: STEP export</td>
+            <td class="num">exit 2 error</td>
+            <td class="num">1.35 s</td>
+            <td class="num">finished</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2>Memory &amp; GPU frame times</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Measurement</th>
+            <th class="num">KiCad 10.0.8</th>
+            <th class="num">Kelvin</th>
+            <th class="num">Reduction</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Idle Jetson AGX Thor board open (median of 3 runs)</td>
+            <td class="num">587 MB</td>
+            <td class="num">242 MB</td>
+            <td class="num"><strong>59% less</strong></td>
+          </tr>
+          <tr>
+            <td>Jetson AGX Thor DRC peak RAM</td>
+            <td class="num">2,493 MiB</td>
+            <td class="num">399 MiB</td>
+            <td class="num"><strong>84% less</strong></td>
+          </tr>
+          <tr>
+            <td>Jetson AGX Thor ERC peak RAM</td>
+            <td class="num">2,267 MiB</td>
+            <td class="num">93 MiB</td>
+            <td class="num"><strong>96% less</strong></td>
+          </tr>
+          <tr>
+            <td>Jetson AGX Thor netlist export peak RAM</td>
+            <td class="num">717 MiB</td>
+            <td class="num">97 MiB</td>
+            <td class="num"><strong>86% less</strong></td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        On the interactive GPU canvas (<code>wgpu</code>), scripted pan-and-zoom of the Jetson AGX Thor baseboard on a Mac mini M4 (2880x1800, 504 frames, 3 runs) measured <strong>0.515 ms median CPU frame time</strong> and <strong>144.1 ms at the 95th percentile</strong> (GPU render time not included in that CPU timer).
+      </p>
+
+      <h2 id="cli">Drop-in faster kicad-cli for CI</h2>
+      <p>
+        Even if your team stays in KiCad for desktop layout, <code>kelvin</code> accepts the same subcommands and flags as <code>kicad-cli</code> (<code>pcb</code>, <code>sch</code>, <code>fp</code>, <code>sym</code>, <code>jobset</code>), plus <code>kelvin pcb fab</code> for turnkey JLCPCB, PCBWay, and OSH Park packages.
+      </p>
+      <pre><code># Same flags as kicad-cli:
+kelvin pcb drc --exit-code-violations board.kicad_pcb
+kelvin sch erc --exit-code-violations board.kicad_sch
+kelvin pcb export gerbers --output fab/gerbers board.kicad_pcb
+
+# Or bundle Gerbers, drills, BOM, CPL, and a preflight report in one step:
+kelvin pcb fab board.kicad_pcb --preset jlcpcb --output fab/jlcpcb</code></pre>
+
+      <div class="cta-row">
+        <a class="btn btn-primary" href="https://github.com/hridaya423/kelvin/blob/main/docs/speed/scoreboard.md">Inspect all 140 raw rows</a>
+        <a class="btn btn-secondary" href="https://github.com/hridaya423/kelvin/blob/main/docs/speed/README.md">Reproduce the benchmark</a>
+        <a class="btn btn-secondary" href="/#download">Download Kelvin</a>
+      </div>
+    </main>
+
+    <footer>
+      <p>Last updated: 2026-12-18. Benchmark commit: <code>94b3c4699</code> (17 December 2026). Kelvin v0.2.0 (GPL-3.0-or-later).</p>
+      <p>KiCad® is a registered trademark of LF Projects, LLC. Kelvin is an independent project and is not affiliated with or endorsed by the KiCad project or LF Projects.</p>
+    </footer>
+  </body>
+</html>

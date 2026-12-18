@@ -139,3 +139,21 @@ test('contract: only a new, whole, signed-off run with fresh manual values passe
   refused((a) => (a.markdown += '- Cut: job `drc`, board `all`\n'), /cut/);
   refused((a) => a.scoreboard.rows.pop(), /lacks published rows/);
 });
+
+test('guide pages repeat the measured figures that copy.json and llms-full.txt publish', () => {
+  const llms = published.llms;
+  const copy = published.copy;
+  const [, jobs] = llms.match(/Of \d+ rows, (\d+) had comparable times/);
+  const [, processes, speedup] = llms.match(/median speedup across (\d+) whole processes was ([\d.]+)×/);
+  const drc = copy.speed.rows.find((r) => r.job === 'Design rule check');
+  const tokens = copy.agents.stats.find((s) => s.label.includes('tokens')).value;
+  const expected = {
+    'public/speed/index.html': [`all ${jobs} comparable jobs`, `${speedup}x faster`, `across ${processes} whole`, `${drc.kicad.toFixed(1)} s`, `${drc.kelvin} s`, `${copy.memory.pair.kicad_mb} MB`, `${copy.memory.pair.kelvin_mb} MB`],
+    'public/kicad/index.html': [`${jobs}/${jobs} comparable jobs`, `${speedup}x faster`, `${drc.kicad.toFixed(1)} s to ${drc.kelvin} s`, `${copy.memory.pair.kicad_mb} MB to ${copy.memory.pair.kelvin_mb} MB`],
+    'public/mcp/index.html': [`${tokens}% fewer`, Number(json('measured.json').agent_tokens.kelvin).toLocaleString('en-US'), Number(json('measured.json').agent_tokens.kicad).toLocaleString('en-US')],
+  };
+  for (const [page, figures] of Object.entries(expected)) {
+    const html = read(page);
+    for (const figure of figures) assert.ok(html.includes(figure), `${page} lacks "${figure}"; update it from the latest measured run`);
+  }
+});

@@ -73,3 +73,21 @@
   text-align: center;
   text-wrap: balance;
 }
+
+.legal-guides {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 18px;
+  margin-bottom: 10px;
+}
+
+.legal-guides a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.legal p {
+  margin: 0;
+}

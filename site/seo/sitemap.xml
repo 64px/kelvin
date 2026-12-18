@@ -2,9 +2,18 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>{{SITE_URL}}/</loc>
-    <lastmod>{{DATE}}</lastmod>
+    <lastmod>{{LASTMOD index.html src static-content.ts}}</lastmod>
   </url>
-  <!-- Add a <url> only after the page answers 200:
-       {{SITE_URL}}/mcp/  {{SITE_URL}}/kicad/  {{SITE_URL}}/speed/  {{SITE_URL}}/zh/  {{SITE_URL}}/ja/
-       Google ignores priority and changefreq. lastmod must be the real date of the last change. -->
+  <url>
+    <loc>{{SITE_URL}}/mcp/</loc>
+    <lastmod>{{LASTMOD public/mcp}}</lastmod>
+  </url>
+  <url>
+    <loc>{{SITE_URL}}/kicad/</loc>
+    <lastmod>{{LASTMOD public/kicad}}</lastmod>
+  </url>
+  <url>
+    <loc>{{SITE_URL}}/speed/</loc>
+    <lastmod>{{LASTMOD public/speed}}</lastmod>
+  </url>
 </urlset>

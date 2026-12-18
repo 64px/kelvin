@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { staticContent } from './static-content';
@@ -27,6 +28,18 @@ function copyMeta(): Plugin {
   };
 }
 
+function lastChanged(paths: string[]): string {
+  const git = (args: string[]) => {
+    try {
+      return execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    } catch {
+      return '';
+    }
+  };
+  if (git(['status', '--porcelain', '--', ...paths])) return TODAY;
+  return git(['log', '-1', '--format=%cs', '--', ...paths]) || TODAY;
+}
+
 function crawlFiles(): Plugin {
   let env: Record<string, string> = {};
   return {
@@ -38,6 +51,7 @@ function crawlFiles(): Plugin {
     generateBundle() {
       for (const fileName of ['robots.txt', 'sitemap.xml', 'llms.txt', 'llms-full.txt']) {
         const source = readFileSync(`seo/${fileName}`, 'utf8')
+          .replace(/\{\{LASTMOD ([^}]+)\}\}/g, (_, paths: string) => lastChanged(paths.split(' ')))
           .replaceAll('{{SITE_URL}}', env.VITE_SITE_URL)
           .replaceAll('{{VERSION}}', env.VITE_KELVIN_VERSION)
           .replaceAll('{{DATE}}', TODAY);

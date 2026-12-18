@@ -1,17 +1,18 @@
-# Kelvin: PCB design in Rust, compatible with KiCad 10
+# Kelvin: PCB design, reimagined
 
-> Kelvin is a free, open-source PCB design tool written in Rust. It is an independent port of KiCad 10: it opens KiCad 10 projects, saves them in KiCad's format, and includes an MCP server so that AI agents can edit a board.
+> PCB design, reimagined. Kelvin is a free, open-source PCB design tool written in Rust. It is an independent port of KiCad 10: it opens KiCad 10 projects, saves them in KiCad's format, and includes an MCP server so that AI agents can edit a board.
 
 Version described: {{VERSION}}. Last updated: {{DATE}}. Source: https://github.com/hridaya423/kelvin. Licence: GPL-3.0-or-later.
 
-[Kelvin website]({{SITE_URL}}/)
+[Kelvin website]({{SITE_URL}}/) · [MCP guide]({{SITE_URL}}/mcp/) · [Kelvin and KiCad]({{SITE_URL}}/kicad/) · [Speed benchmarks]({{SITE_URL}}/speed/)
 
 ## What it is
 
 - A file-by-file port of KiCad 10.0.8 to Rust, with KiCad's rounding and order.
 - One window. Board, Schematic, Gerber, 3D, Footprint and Symbol are views of that window.
 - A GPU canvas (wgpu) and a command palette that searches every command and every part on the board.
-- Push-and-shove router, zone fill, DRC and ERC, SPICE simulation with ngspice, 3D viewer, symbol and footprint editors, Gerber viewer, jobsets, Plugin and Content Manager, built-in git.
+- Push-and-shove router, built-in native Rust autorouter (background preview, per-net Keep/Discard, one-click undo; aimed at 2-layer boards and selected nets), zone fill, DRC and ERC, SPICE simulation with ngspice, 3D viewer, symbol and footprint editors, Gerber viewer, jobsets, Plugin and Content Manager, built-in git.
+- AI is optional. Designing, checking and exporting a board need no AI, no account and no internet connection; only features that fetch content (the Plugin and Content Manager, HTTP libraries, remote part search, git remotes) go online.
 - Importers for Altium, Allegro, CADSTAR, Eagle, EasyEDA, EasyEDA Pro, Fabmaster, gEDA, LTspice, PADS and P-CAD.
 - The `kelvin` command accepts the command line of `kicad-cli`: `fp`, `jobset`, `pcb`, `sch`, `sym` and `version`.
 
@@ -98,6 +99,10 @@ On the Jetson AGX Thor baseboard:
 **Can I move a project back to KiCad?** Yes. Kelvin opens KiCad 10 projects and saves in KiCad's format. Every intentional difference is listed in docs/deviations.md. Kelvin keeps its settings in its own folder and leaves KiCad's settings folder untouched.
 
 **Does Kelvin need KiCad installed?** The Windows package holds KiCad 10's symbol and footprint libraries. A build from source reads them from a KiCad 10 installation.
+
+**Can I use Kelvin without any AI?** Yes. Kelvin is a complete PCB editor and command line without AI. Agents connect only when you press Cmd+J (Ctrl+J on Windows and Linux) or run `kelvin mcp`. Designing, checking and exporting a board need no account and no internet connection.
+
+**Does Kelvin have a built-in autorouter?** Yes. Alongside KiCad's ported interactive push-and-shove router, Kelvin includes a built-in background Rust autorouter with live preview, per-net Keep/Discard, and one-click undo, aimed at small-to-medium 2-layer boards and selected nets (use push-and-shove for dense multilayer BGA escapes).
 
 **Which AI agents work with Kelvin?** Claude Code, Codex, Cursor, or any client that speaks MCP.
 

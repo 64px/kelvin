@@ -45,7 +45,23 @@ vignette.className = 'vignette';
 vignette.setAttribute('aria-hidden', 'true');
 const legal = document.createElement('footer');
 legal.className = 'legal';
-legal.textContent = copy.legal;
+const guideNav = document.createElement('nav');
+guideNav.className = 'legal-guides';
+guideNav.setAttribute('aria-label', 'Guides');
+for (const [href, label] of [
+  ['/mcp/', 'MCP guide'],
+  ['/kicad/', 'Kelvin & KiCad'],
+  ['/speed/', 'Speed benchmarks'],
+  ['/llms.txt', 'llms.txt'],
+]) {
+  const link = document.createElement('a');
+  link.href = href;
+  link.textContent = label;
+  guideNav.append(link);
+}
+const legalText = document.createElement('p');
+legalText.textContent = copy.legal;
+legal.append(guideNav, legalText);
 app.replaceChildren(buildIntro(), buildNav(), main, legal, vignette);
 watchSections();
 pinViews(main.querySelector<HTMLElement>('#views')!);

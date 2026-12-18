@@ -97,7 +97,12 @@ export function render(c: any, version: string): string {
     ),
     c.download &&
       section('download', tag('h2', c.download.h2), downloads, ...Object.values(c.download.notes ?? {}).map((n) => tag('p', n))),
-    tag('footer', c.legal),
+    `<footer><nav aria-label="Guides">${[
+      a('/mcp/', 'MCP guide'),
+      a('/kicad/', 'Kelvin & KiCad'),
+      a('/speed/', 'Speed benchmarks'),
+      a('/llms.txt', 'llms.txt'),
+    ].join(' · ')}</nav>${tag('p', c.legal)}</footer>`,
   ]
     .filter(Boolean)
     .join('')}</main>`;

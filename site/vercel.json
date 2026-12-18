@@ -1,0 +1,10 @@
+{
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "kelvin-five.vercel.app" }],
+      "destination": "https://trykelvin.app/:path*",
+      "permanent": true
+    }
+  ]
+}

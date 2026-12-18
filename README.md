@@ -7,7 +7,7 @@
   </a>
 </p>
 
-<h3 align="center">PCB design, built around you.</h3>
+<h3 align="center">PCB design, reimagined.</h3>
 
 <p align="center">An open-source editor for KiCad 10 projects.<br>Six views, one window. Built in Rust.</p>
 
