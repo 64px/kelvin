@@ -1,4 +1,5 @@
 use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
 use kelvin_engine::ax::{Compared, changes};
 use kelvin_engine::core::{Author, Diff, Engine};
@@ -19,11 +20,11 @@ pub(in crate::shell) struct RunCard {
     pub review: Option<Result<Review, String>>,
     requested: Option<(u64, bool, bool)>,
     worker: Option<JoinHandle<Result<Review, String>>>,
-    stepped_at: f64,
-    wake_at: Option<f64>,
+    stepped_at: Instant,
+    wake_at: Option<Instant>,
 }
 
-const QUIET: f64 = 1.5;
+const QUIET: Duration = Duration::from_millis(1500);
 
 #[derive(Default)]
 pub(in crate::shell) struct Review {
@@ -99,7 +100,7 @@ impl State {
         }
         let engine = self.engine.as_ref().expect("an applied change has an engine");
         let run = engine.agent_run().expect("an applied step has a run");
-        let now = self.ui.now;
+        let now = Instant::now();
         let card = self.agents.run_card.get_or_insert_with(|| Box::new(RunCard {
             run, session, author: author.to_owned(), steps: 0, person_changed: false, latest: String::new(), review: None, requested: None, worker: None, stepped_at: now, wake_at: None,
         }));
@@ -147,13 +148,12 @@ impl State {
         }
         card.review = None;
         let working = self.agents.running.is_some() || !self.agents.queued.is_empty() || self.agents.proposing.is_some() || self.native.running();
-        let now = self.ui.now;
-        if working || now - card.stepped_at < QUIET {
-            if !card.wake_at.is_some_and(|at| at > now) {
-                card.wake_at = Some(now + QUIET);
+        if working || card.stepped_at.elapsed() < QUIET {
+            if !card.wake_at.is_some_and(|at| at > Instant::now()) {
+                card.wake_at = Some(Instant::now() + QUIET);
                 if let Some(wake) = self.waker.clone().or_else(|| self.agents.wake_window.clone()) {
                     std::thread::spawn(move || {
-                        std::thread::sleep(std::time::Duration::from_secs_f64(QUIET + 0.1));
+                        std::thread::sleep(QUIET + Duration::from_millis(100));
                         wake();
                     });
                 }

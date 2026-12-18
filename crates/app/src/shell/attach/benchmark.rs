@@ -74,9 +74,7 @@ pub(crate) fn serve() -> Result<(), String> {
     io::stdout().flush().map_err(|e| e.to_string())?;
     let mut proposals = 0;
     let mut calls = 0;
-    let started = std::time::Instant::now();
     while let Err(mpsc::RecvTimeoutError::Timeout) = stopped.recv_timeout(Duration::from_millis(5)) {
-        state.ui.now = started.elapsed().as_secs_f64();
         for event in listener.events.try_iter() {
             if let Event::Call { tool, reply, .. } = &event {
                 if let Err(error) = allowed(&state, tool) {
