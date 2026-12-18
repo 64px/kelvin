@@ -1,6 +1,6 @@
 # Kelvin MCP server: cancel, progress, annotations
 
-The `kelvin mcp` server speaks MCP 2025-06-18 over stdio. One call runs at a time. Up to 16 requests can wait in arrival order. The server handles `ping`, `tools/list` and cancellation immediately. An overflow returns `-32000` and the request does no work.
+The `kelvin mcp` server speaks MCP 2025-06-18 over stdio: JSON-RPC 2.0 messages, one JSON object per line, ended by a line feed, on stdin and stdout. Start it in the project folder: `do {path:"."}` opens the project there. One call runs at a time. Up to 16 requests can wait in arrival order. The server handles `ping`, `tools/list` and cancellation immediately. An overflow returns `-32000` and the request does no work.
 
 Send independent reads together. For edits that depend on earlier results, batch them in one script or wait for each result. A failed edit can leave a queued save pending. Cancelling a waiting request removes it. Cancelling an active edit also refuses queued calls that could write. When a call returns a running job, poll or stop that job before sending more edits.
 
@@ -117,8 +117,8 @@ A call that carries `params._meta.progressToken` gets `notifications/progress` a
 | Tool | readOnlyHint | destructiveHint | idempotentHint | openWorldHint | Why |
 | --- | --- | --- | --- | --- | --- |
 | `open` | false | true | true | false | `discard: true` throws away unsaved work; the digest alone changes nothing |
-| `do` | false | false | false | false | edits the design; the save gate refuses writes that lose work |
-| `render` | false | false | true | false | with `save` it writes a PNG inside the project |
+| `do` | false | true | false | true | runs commands, scripts and plugins; it carries no hints, so the MCP defaults apply |
+| `render` | false | true | false | false | with `save` it writes a PNG inside the project |
 | `search` | true | false | true | false | reads the API reference |
 
 The attached surface marks its `open` read-only instead: it only reads the digest of the design the app has open, and has no `discard`. The legacy surface carries titles. In `--full-tools`, queries with no declared effects or output paths have a read-only hint. Clients should treat annotations as untrusted.

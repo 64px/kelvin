@@ -113,7 +113,7 @@ Run Kelvin as a local [MCP server](docs/ax/mcp.md) to let an agent edit a projec
 <details>
 <summary><strong>Connect Claude Code, Codex, Cursor or another MCP client</strong></summary>
 
-Find the bundled CLI. The installer leaves your `PATH` unchanged.
+Find the bundled CLI. The installer leaves your `PATH` unchanged. Check it with `kelvin version`, which prints `0.2.0`.
 
 | Platform | Executable |
 | --- | --- |
@@ -136,6 +136,8 @@ For Codex, Cursor or Droid, replace `claude-code` with `codex`, `cursor` or `dro
   }
 }
 ```
+
+The server speaks MCP 2025-06-18 over stdio, one JSON-RPC message per line. Start it in the project folder: `do {path:"."}` opens that project.
 
 Use `kelvin mcp` for project files. Use `kelvin mcp --attach` for the design open in the app on local port 47913. The default tools are `open`, `search`, `do`, and `render`. Use `kelvin mcp --full-tools` to list all 686 tools individually.
 
@@ -173,7 +175,7 @@ We compared a Kelvin performance build with KiCad 10.0.8 on Windows using an Int
 
 ## Development
 
-Kelvin ports KiCad 10.0.8 to Rust and uses wgpu for the canvas. The CLI accepts the `fp`, `jobset`, `pcb`, `sch`, `sym`, and `version` command families.
+Kelvin ports KiCad 10.0.8 to Rust and uses wgpu for the canvas. The CLI accepts KiCad's `fp`, `jobset`, `pcb`, `sch`, `sym`, and `version` command families, plus `mcp` for agents and `ax` for read-only inspection.
 
 [Contribute](CONTRIBUTING.md) · [Build and test](docs/development.md) · [Architecture](docs/plans/2026-11-16-agent-native-eda.md) · [Sponsor Kelvin](https://github.com/sponsors/hridaya423)
 

@@ -19,19 +19,33 @@ A source build uses the stock libraries from a KiCad 10 installation. Set `KICAD
 
 ## Run a design rule check
 
-With the bundled CLI on your `PATH`, run this in a writable copy of the PIC programmer demo directory.
+The installer leaves your `PATH` unchanged, so call the bundled CLI by its full path. Each release ships KiCad's demo projects.
+
+| Platform | CLI | Demo projects |
+| --- | --- | --- |
+| macOS | `/Applications/Kelvin.app/Contents/MacOS/kelvin` | `/Applications/Kelvin.app/Contents/SharedSupport/demos` |
+| Windows | `Kelvin\bin\kelvin.exe` | `Kelvin\share\kicad\demos` |
+| Linux | `Kelvin/bin/kelvin` | `Kelvin/share/kicad/demos` |
+
+The app bundle and the Linux folder run from any location. Copy the PIC programmer demo to a writable folder and run the check there. On macOS:
 
 ```sh
-kelvin pcb drc -o report.txt pic_programmer.kicad_pcb
+KELVIN=/Applications/Kelvin.app/Contents/MacOS/kelvin
+cp -R /Applications/Kelvin.app/Contents/SharedSupport/demos/pic_programmer .
+cd pic_programmer
+"$KELVIN" version
+"$KELVIN" pcb drc -o report.txt pic_programmer.kicad_pcb
 ```
 
-Kelvin 0.2.0 prints the following result for the unmodified demo.
+`version` prints `0.2.0`. The check prints the following result for the unmodified demo.
 
 ```text
 Found 0 violations
 Found 0 unconnected items
 Saved DRC Report to report.txt
 ```
+
+Kelvin keeps its settings apart from KiCad's: `~/Library/Preferences/kelvin/10.0` on macOS, `%APPDATA%\kelvin\10.0` on Windows and `~/.config/kelvin/10.0` on Linux. Caches go under `~/Library/Caches`, `%LOCALAPPDATA%` or `~/.cache`.
 
 ## Capture a window without opening it
 
