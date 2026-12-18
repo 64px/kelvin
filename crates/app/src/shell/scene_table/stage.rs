@@ -1,5 +1,11 @@
 use super::*;
 
+pub fn bounding_boxes(s: &mut State, view: View) {
+    s.set_view(view);
+    s.ui.advanced.draw_bounding_boxes = true;
+    s.run(Action::ToggleBoundingBoxes);
+}
+
 pub fn pad(s: &mut State, state: &str) {
     footprint_editor::scene(s, "open");
     tools::pad_scene(s, state);

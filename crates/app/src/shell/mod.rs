@@ -1976,11 +1976,8 @@ impl State {
     }
 
     fn run_unflashed(&mut self, a: Action) {
-        if tools::rotate_open(self) {
-            tools::cancel_rotate(self);
-            if matches!(a, Action::Undo | Action::Redo | Action::Command("kelvin.Edit.rotateByAngle")) {
-                return;
-            }
+        if tools::rotate_swallows(self, a) {
+            return;
         }
         if self.vcs.compare.is_some() {
             if a != Action::QuitEditor {
@@ -1993,22 +1990,16 @@ impl State {
         }
         if a == Action::RouteAutoroute { workspace::split::focus(self, View::Board); }
         let view = self.ui.view.canvas();
-        if self.ui.view == View::Footprint && tools::pad_action(self, a) {
+        if self.ui.view == View::Footprint && (tools::pad_action(self, a) || tools::draw_action(self, a)) {
             return;
         }
         if self.ui.view == View::Board && (tools::draw_action(self, a) || tools::route_action(self, a)) {
             return;
         }
-        if self.ui.view == View::Footprint && tools::draw_action(self, a) {
-            return;
-        }
         if self.ui.view == View::Schematic && tools::sheet_draw_action(self, a) {
             return;
         }
-        if self.ui.view == View::Gerber && self.gerbview_takes(a) {
-            return;
-        }
-        if self.ui.view == View::Board3d && self.run_3d(a) {
+        if (self.ui.view == View::Gerber && self.gerbview_takes(a)) || (self.ui.view == View::Board3d && self.run_3d(a)) {
             return;
         }
         if self.toggle_appearance(a) {

@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 
 use super::super::chrome::{self, Cut, surface};
 use super::super::feedback::Kind;
+use super::super::keymap::Action;
 use super::super::{State, View, bell, frame};
 use super::edit_keys;
 use crate::theme::{motion, radius, space, text as ty};
@@ -70,8 +71,12 @@ fn label_for(s: &State, ids: &[String]) -> String {
     }
 }
 
-pub fn is_open(s: &State) -> bool {
-    s.tools.rotate.is_some()
+pub fn swallows(s: &mut State, action: Action) -> bool {
+    if s.tools.rotate.is_none() {
+        return false;
+    }
+    cancel(s);
+    matches!(action, Action::Undo | Action::Redo | Action::Command("kelvin.Edit.rotateByAngle"))
 }
 
 pub fn open(s: &mut State) {

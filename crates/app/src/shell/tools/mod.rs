@@ -479,10 +479,7 @@ pub fn moving(s: &State) -> bool {
 }
 
 fn on_tool_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    if rotate_card::on_key(s, ev, tx) {
-        return true;
-    }
-    if size_card::on_key(s, ev, tx) {
+    if rotate_card::on_key(s, ev, tx) || size_card::on_key(s, ev, tx) {
         return true;
     }
     if pair_card::on_key(s, ev, tx) {
@@ -1346,29 +1343,18 @@ pub fn layer(s: &State) -> Vec<El> {
     out
 }
 
-pub use smart_guides::alignment_scene as guides_scene;
-
-pub use smart_guides::gap_scene as gap_guides_scene;
+pub use smart_guides::{alignment_scene as guides_scene, gap_scene as gap_guides_scene};
 
 mod stage;
 pub use stage::{group_properties_scene, sheet_scene_at, table_properties_scene};
 
-pub use size_card::scene as sizes_scene;
-
-pub use rotate_card::scene as rotate_scene;
-
-pub(crate) use rotate_card::{cancel as cancel_rotate, is_open as rotate_open};
-
-pub use via_net_card::scene as via_nets_scene;
+pub use {break_card::scene as break_scene, pair_card::scene as pair_scene, rotate_card::scene as rotate_scene, size_card::scene as sizes_scene, via_net_card::scene as via_nets_scene};
+pub(crate) use rotate_card::{cancel as cancel_rotate, swallows as rotate_swallows};
 
 pub fn via_scene(s: &mut State) {
     route_scene(s, "head");
     via_card::open(s, "through");
 }
-
-pub use break_card::scene as break_scene;
-
-pub use pair_card::scene as pair_scene;
 
 pub fn status(s: &State) -> Option<String> {
     if let Some(Active::Draw(d)) = &s.tools.active {

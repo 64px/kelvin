@@ -2,7 +2,7 @@ use super::*;
 use crate::shell::feedback::Kind;
 
 mod stage;
-use stage::{close_up_3d, turned_3d};
+use stage::{bounding_boxes, close_up_3d, turned_3d};
 pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("default", |_| {}),
     ("window-focus", |s| s.ui.panels = false),
@@ -140,20 +140,12 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("schematic-selection-filter", tools::filter::schematic_scene),
     ("selection-filter-docked", tools::filter::docked_scene),
     ("selection-filter-collapsed", tools::filter::collapsed_scene),
-    ("board-bounding-boxes", |s| {
-        s.set_view(View::Board);
-        s.ui.advanced.draw_bounding_boxes = true;
-        s.run(Action::ToggleBoundingBoxes);
-    }),
+    ("board-bounding-boxes", |s| bounding_boxes(s, View::Board)),
     ("hierarchy-collapsed", |s| {
         s.set_view(View::Schematic);
         s.run(Action::CollapseAll);
     }),
-    ("sheet-bounding-boxes", |s| {
-        s.set_view(View::Schematic);
-        s.ui.advanced.draw_bounding_boxes = true;
-        s.run(Action::ToggleBoundingBoxes);
-    }),
+    ("sheet-bounding-boxes", |s| bounding_boxes(s, View::Schematic)),
     ("board-tools-flyout", board_tools_flyout_scene),
     ("schematic-tools-flyout", sheet_tools_flyout_scene),
     ("rule-area-properties", |s| rule_area_scene(s, false)),
