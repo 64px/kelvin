@@ -345,6 +345,23 @@ mod tests {
     }
 
     #[test]
+    fn dsl_lines_set_a_class_route_widen_and_rip_up_in_one_call_each() {
+        let path = crossed_board("mcp-dsl-lines", 3);
+        against(&mut crate::session::Session::new(None), &crate::surface::tools(), |client| {
+            opened(client, &path);
+            let widths = "const w = {}; for (const t of kelvin.find({kind: 'track', fields: ['net', 'width'], limit: 1000})) (w[t.net] ??= new Set()).add(t.width); return Object.entries(w).map(([net, set]) => net + '=' + [...set].join('/')).sort().join(' ');";
+            let (routed, failed) = client.call("do", json!({"dsl": "class Power w=0.4 nets=N0\nroute all max=30\nwidth N1 w=0.3", "verify": "none", "wait": 120}));
+            assert!(!failed, "{routed}");
+            let (seen, failed) = client.call("do", json!({"code": widths, "verify": "none"}));
+            assert!(!failed && seen.contains("N0=0.4") && seen.contains("N1=0.3"), "{seen}");
+            let (cleared, failed) = client.call("do", json!({"dsl": "ripup N0", "verify": "none"}));
+            assert!(!failed, "{cleared}");
+            let (left, _) = client.call("do", json!({"code": widths, "verify": "none"}));
+            assert!(!left.contains("N0=") && left.contains("N1=0.3"), "{left}");
+        });
+    }
+
+    #[test]
     fn a_quick_call_has_no_job_line() {
         let (_release, released) = std::sync::mpsc::channel();
         against(&mut Held { release: released }, &held_tools(), |client| {
