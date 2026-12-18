@@ -209,6 +209,9 @@ fn add_inductor(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     if length < min_length {
         return Err(CommandError::Refused("Requested length < minimum length".to_string()));
     }
+    if start == end && length > 0 {
+        return Err(CommandError::Refused("The inductor's start and end are the same point.".to_string()));
+    }
     let corners = match build_corners_list_s_shape(start, end, length, width) {
         Ok(corners) => corners,
         Err(SShapeFailure::TooLong) => return Err(CommandError::Refused("Requested length too large".to_string())),
@@ -441,6 +444,9 @@ fn build_corners_list_s_shape(start: V2, end: V2, length: i32, width: i32) -> Re
         full_len += segment_len - 2 * radius;
         if full_len >= length {
             break;
+        }
+        if segment_len <= 0 && radius <= 0 {
+            return Err(SShapeFailure::TooLong);
         }
         segment_count += 1;
     }
