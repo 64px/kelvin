@@ -155,6 +155,20 @@ mod tests {
     }
 
     #[test]
+    fn the_assets_of_a_real_github_reply_are_read_by_name_and_a_download_from_another_site_or_a_name_with_a_path_is_dropped() {
+        let reply = br#"{"tag_name":"v0.2.0","html_url":"https://github.com/hridaya423/kelvin/releases/tag/v0.2.0","draft":false,"assets":[{"url":"https://api.github.com/repos/hridaya423/kelvin/releases/assets/898237595","id":898237595,"name":"Kelvin-macos-arm64.dmg","label":"","content_type":"application/x-apple-diskimage","state":"uploaded","size":139488891,"digest":"sha256:0eba7a82a9e953b2b187a92b816e0aa2a885a8a40968aca479646bbe37731e5f","download_count":151,"browser_download_url":"https://github.com/hridaya423/kelvin/releases/download/v0.2.0/Kelvin-macos-arm64.dmg"},{"url":"https://api.github.com/repos/hridaya423/kelvin/releases/assets/898237594","id":898237594,"name":"SHA256SUMS","label":"","content_type":"application/octet-stream","state":"uploaded","size":271,"digest":"sha256:c3344c4994a0baaee6380e96aeb047c56a3f4c31ce6f27da6b9d357184ae2b9d","download_count":64,"browser_download_url":"https://github.com/hridaya423/kelvin/releases/download/v0.2.0/SHA256SUMS"},{"name":"Kelvin-windows-x64.exe","browser_download_url":"https://downloads.example/Kelvin-windows-x64.exe"},{"name":"..\\Kelvin.dmg","browser_download_url":"https://github.com/hridaya423/kelvin/releases/download/v0.2.0/SHA256SUMS"}],"body":""}"#;
+        let release = release_of(reply).unwrap();
+        let listed: Vec<(&str, &str)> = release.assets.iter().map(|asset| (asset.name.as_str(), asset.url.as_str())).collect();
+        assert_eq!(
+            listed,
+            [
+                ("Kelvin-macos-arm64.dmg", "https://github.com/hridaya423/kelvin/releases/download/v0.2.0/Kelvin-macos-arm64.dmg"),
+                ("SHA256SUMS", "https://github.com/hridaya423/kelvin/releases/download/v0.2.0/SHA256SUMS"),
+            ]
+        );
+    }
+
+    #[test]
     fn one_check_a_day_and_again_when_the_clock_went_back() {
         assert!(due(None, 5));
         assert!(!due(Some(1_000), 1_000 + DAY - 1));
