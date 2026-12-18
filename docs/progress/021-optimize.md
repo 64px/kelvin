@@ -25,8 +25,17 @@ Backplane_KiCad PR 50 (`kiapi.backplane.OptimizeTracks`, `OptimizeTracksOnBoard`
 
 ## Gate log
 
-- 2026-12-18 19:15 GMT: `pc-sh` exit 75, drive C at 5.6 GB free (floor 10 GB). At 19:03 it had 27 GB. Other lanes' build directories (seat-eng 12 GB, seat-app1 7.9 GB, seat-app2 6.5 GB, seat-router 5.6 GB) are on drive C. Nothing of this lane's has been compiled yet; the code is written and committed but unverified.
+- 2026-12-18 19:15 GMT: `pc-sh` exit 75 once (drive C at 5.6 GB, floor 10 GB; other lanes' builds); free space recovered within minutes and the run went through.
+- Seats: started on seat-eng, moved to seat-ax on the orchestrator's order (seat-eng was shared by four lanes). Debug profile only.
+- 2026-12-18 19:52 GMT, seat-eng: `cargo test -p kelvin-ax optimize`: 2 passed. `cargo test -p kelvin-api kelvin_optimize_tracks`: 1 passed. Engine tests compiled; two failed on fixture mistakes (the foreign pad sat on a staircase corner; a locked staircase counts as eight lines because `assemble_line` stops at locked segments, as KiCad's does). Fixed.
+- 2026-12-18 20:35 GMT, seat-eng, each new test broken with one changed line and seen failing, then restored:
+  - ax `a_zigzag_board_is_saved_with_fewer_segments_and_a_dry_run_leaves_the_file_as_it_was`: fails when a dry run saves (`else if !options.dry_run` to `else if true`).
+  - ax `nets_and_tracks_repeat_and_the_effort_and_loop_flags_reach_the_command`: fails when `--net` keeps only the last name.
+  - api `kelvin_optimize_tracks_shortens_the_named_net_and_names_the_tracks_that_it_took_and_made`: fails when `changed` answers the removed ids; passes unbroken.
+  - engine `locked_tracks_stay_and_lines_of_other_nets_stay_...`: fails without the locked-line skip.
+  - engine `items_and_nets_together_are_refused_and_an_unknown_net_is_named`: fails when items with nets is accepted.
+  - engine zigzag test: see below.
 
 ## Remaining
 
-Everything is unverified until a build runs: `cargo te pcb_optimize_tracks`, `cargo test -p kelvin-ax optimize`, the api test, `cargo check --workspace --all-targets`, the xtask gates, the break-and-restore of each test.
+Engine zigzag test broken-and-restored (collision check removed; original line left in place) and the agent-text hash check, both queued on seat-ax.
