@@ -892,13 +892,11 @@ mod tests {
         for key in ["code", "dsl", "save", "look", "undo", "setup", "why"] {
             assert!(attached_keys.iter().any(|held| held == key), "the attached do schema has no {key}");
         }
-        for (tool, keys) in [(&local, &local_keys), (&attached, &attached_keys)] {
+        for (description, keys) in [(&local.description, &local_keys), (&attached.description, &attached_keys)] {
             for key in ["plan", "plugin", "preview", "verify", "accept", "expected_rules", "wait", "limit", "job", "from", "select", "snapshot", "key", "checkpoint"] {
-                assert!(tool.description.contains(key) || keys.iter().any(|held| held == key), "the do text never names {key}");
+                assert!(description.contains(key) || keys.iter().any(|held| held == key), "the do text never names {key}");
             }
-        }
-        for tool in [&local, &attached] {
-            assert!(tool.description.contains("pcbnew") && tool.description.contains("delivers"), "the do text does not steer a cold agent to Kelvin: {}", tool.description);
+            assert!(description.contains("pcbnew") && description.contains("delivers"), "the do text does not steer a cold agent to Kelvin: {description}");
         }
         assert!(!local_keys.iter().any(|k| k == "discard"));
         assert!(!attached_keys.iter().any(|k| matches!(k.as_str(), "stop" | "discard" | "drop_copper" | "replace_missing")));
