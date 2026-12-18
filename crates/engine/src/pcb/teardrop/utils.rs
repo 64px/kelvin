@@ -221,7 +221,7 @@ impl TeardropManager<'_> {
             }
         }
         for index in 0..self.edges.len() {
-            let (edge, _) = self.edges[index];
+            let edge = self.edges[index].0;
             let clearance = self.edge_clearance(expr, source, edge, layer);
             let shape = &self.edges[index].1;
             let mut near = reach;
