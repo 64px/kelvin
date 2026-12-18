@@ -97,6 +97,16 @@ pub(super) fn apply_for_agent(engine: &mut Engine, calls: Vec<Call>, agent: Auth
     }
 }
 
+pub(super) fn unchanged_reply(revision: u64, description: String, named: Option<Out>, diff: Diff) -> Value {
+    match named {
+        Some(out) => {
+            let unchanged = Edited { revision, applied: false, description, warnings: Vec::new(), added: 0, changed: 0, removed: 0, steps: None, stopped_at: None, unrouted: None, items: Vec::new(), output: Vec::new(), next: Vec::new() };
+            serde_json::json!({ "text": out.text(&unchanged, &[]) })
+        }
+        None => serde_json::json!({ "diff": diff }),
+    }
+}
+
 impl State {
     pub(super) fn nothing_to_review(&mut self, session: u64, calls: Vec<Call>, named: Option<Out>, reply: Sender<Result<Value, String>>, diff: Diff) {
         if kelvin_plugins::runs_alone(&calls) {
@@ -104,13 +114,7 @@ impl State {
             return self.run_alone(calls, author, named, reply);
         }
         let revision = self.engine.as_ref().map_or(0, Engine::revision);
-        let _ = reply.send(Ok(match named {
-            Some(out) => {
-                let unchanged = Edited { revision, applied: false, description: describe(&calls), warnings: Vec::new(), added: 0, changed: 0, removed: 0, steps: None, stopped_at: None, unrouted: None, items: Vec::new(), output: Vec::new(), next: Vec::new() };
-                serde_json::json!({ "text": out.text(&unchanged, &[]) })
-            }
-            None => serde_json::json!({ "diff": diff }),
-        }));
+        let _ = reply.send(Ok(unchanged_reply(revision, describe(&calls), named, diff)));
     }
 
     fn run_alone(&mut self, calls: Vec<Call>, author: String, named: Option<Out>, reply: Sender<Result<Value, String>>) {

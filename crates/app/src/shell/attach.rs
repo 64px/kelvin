@@ -648,10 +648,12 @@ impl State {
     fn apply_agent_now(&mut self, session: u64, calls: Vec<Call>, named: Option<Out>, reply: Sender<Result<Value, String>>) {
         let author = self.agent_name(session);
         self.start_run_step(session);
+        let described = describe(&calls);
         let engine = self.engine.as_mut().expect("calls arrive only with a project open");
         match outside::apply_for_agent(engine, calls, Author::Agent { name: author.clone() }, named) {
             Ok((answer, applied)) => {
                 let board = self.board_change(&applied.diff);
+                let answer = if applied.diff.is_empty() { outside::unchanged_reply(applied.revision, described, named, applied.diff.clone()) } else { answer };
                 let _ = reply.send(Ok(answer));
                 self.record_run_step(session, &author, &applied.description, &applied.diff);
                 self.refresh(board);
@@ -730,6 +732,9 @@ impl State {
             let _ = reply.send(Err(outside::said(&failure, named)));
             return;
         }
+        if self.auto_review(session) && in_memory_only(&calls) {
+            return self.apply_agent_now(session, calls, named, reply);
+        }
         let (mut aside, revision, previewed) = (engine.aside(), engine.revision(), calls.clone());
         let waker = self.waker.clone().or_else(|| self.agents.wake_window.clone());
         let preview = std::thread::Builder::new()
@@ -795,9 +800,6 @@ impl State {
             }
         };
         let revision = engine.revision();
-        if self.auto_review(session) && in_memory_only(&calls) {
-            return self.apply_agent_now(session, calls, named, reply);
-        }
         let asked = asked.unwrap_or_else(|| calls.clone());
         let author = self.agent_name(session);
         let (commands, files) = outside::card_lines(self, &calls, &asked, SUMMARY_COMMANDS);
