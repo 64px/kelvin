@@ -23,8 +23,12 @@ const SCOPES: &[(Scope, &str)] = &[
     (Scope::Viewer3d, "3D viewer"),
 ];
 
+fn code_span(text: &str) -> String {
+    if text.contains('`') { format!("`` {text} ``") } else { format!("`{text}`") }
+}
+
 fn labels(chords: &[Chord], platform: KeyPlatform) -> String {
-    chords.iter().map(|chord| format!("`{}`", chord.label_on(platform))).collect::<Vec<_>>().join(" or ")
+    chords.iter().map(|chord| code_span(&chord.label_on(platform))).collect::<Vec<_>>().join(" or ")
 }
 
 fn kicad_key(id: &str, platform: KeyPlatform) -> Option<Chord> {
@@ -64,7 +68,7 @@ fn tables() -> String {
             let name = if bind.name.is_empty() { bind.id } else { bind.name.as_str() };
             let own: Vec<Chord> = keymap.binds.iter().filter(|other| other.id == bind.id).flat_map(|other| other.keys.chords_on(windows).iter().copied()).collect();
             let own = if own.is_empty() { "none".to_owned() } else { labels(&own, windows) };
-            Some(format!("| {} | `{}` | {} |\n", name.replace('|', "\\|"), kicad.label_on(windows), own))
+            Some(format!("| {} | {} | {} |\n", name.replace('|', "\\|"), code_span(&kicad.label_on(windows)), own))
         })
         .collect();
     let _ = write!(out, "### Where Kelvin keys differ from KiCad 10 keys\n\n| Action | KiCad 10 | Kelvin |\n| --- | --- | --- |\n{}", differing.concat());
