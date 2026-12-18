@@ -10,8 +10,10 @@ pub use edit::{teardrop_anchors, track_links, update_teardrops_after_edit, Dirty
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use crate::geom::box2::Box2I;
 use crate::geom::corner_strategy::CornerStrategy;
 use crate::geom::seg::Seg;
+use crate::geom::shape::Shape;
 use crate::geom::shape_arc::ShapeArc;
 use crate::geom::shape_poly_set::ShapePolySet;
 use crate::geom::stl_sort;
@@ -60,6 +62,9 @@ struct TeardropManager<'r> {
     copper_rtree: Option<DrcRtree>,
     zone_connection_cache: HashMap<(u32, PcbLayerId), Vec<BTreeSet<ItemRef>>>,
     pair_clearance_cache: HashMap<(u32, ItemId, PcbLayerId), i32>,
+    track_keepouts: Vec<(Lset, Box2I, ShapePolySet)>,
+    edges: Vec<(ItemId, Shape)>,
+    edge_clearance_cache: HashMap<(u32, ItemId, PcbLayerId), i32>,
     caches: Option<ExprState>,
 }
 
@@ -94,6 +99,9 @@ pub(super) fn rebuild(board: &mut Board, rules: &FillRules, dirty: Option<&Teard
         copper_rtree: None,
         zone_connection_cache: HashMap::new(),
         pair_clearance_cache: HashMap::new(),
+        track_keepouts: Vec::new(),
+        edges: Vec::new(),
+        edge_clearance_cache: HashMap::new(),
         caches: Some(caches),
     };
     manager.build_track_caches(board);

@@ -16,11 +16,12 @@ use super::super::board::Board;
 use super::super::board_connected_item::ItemRef;
 use super::super::drc::describe::track_length;
 use super::super::drc::engine::DrcEngine;
+use super::super::drc::geometry::zone_outline_poly_set;
 use super::super::drc::rtree::DrcRtree;
 use super::super::expr::item::ItemId;
 use super::super::expr::ExprBoard;
 use super::super::item::Drawing;
-use super::super::layer::PcbLayerId;
+use super::super::layer::{Lset, PcbLayerId, EDGE_CUTS};
 use super::super::pad::Pad;
 use super::super::padstack::{PadShape, Teardrop};
 use super::super::table::Table;
@@ -173,6 +174,63 @@ impl TeardropManager<'_> {
             }
         }
         self.copper_rtree = Some(tree);
+        self.gather_keepouts_and_edges(board, expr);
+    }
+
+    fn gather_keepouts_and_edges(&mut self, board: &Board, expr: &ExprBoard) {
+        let mut gather_keepout = |zone: &super::super::zone::Zone| {
+            if zone.is_rule_area && zone.do_not_allow_tracks && !zone.is_teardrop_area() {
+                let outline = zone_outline_poly_set(zone);
+                self.track_keepouts.push((zone.layers, outline.bbox(0), outline));
+            }
+        };
+        board.zones.iter().for_each(&mut gather_keepout);
+        board.footprints.iter().flat_map(|footprint| &footprint.zones).for_each(&mut gather_keepout);
+        let drawings = (0..board.drawings.len() as u32).map(ItemId::Drawing);
+        let footprint_drawings = board
+            .footprints
+            .iter()
+            .enumerate()
+            .flat_map(|(f, footprint)| (0..footprint.drawings.len() as u32).map(move |drawing| ItemId::FpDrawing { footprint: f as u32, drawing }));
+        for item in drawings.chain(footprint_drawings) {
+            if matches!(item.view(board), crate::properties::ItemRef::PcbShape(_)) && item.is_on_layer(board, EDGE_CUTS) {
+                self.edges.push((item, expr.effective_shape(item, EDGE_CUTS)));
+            }
+        }
+    }
+
+    fn edge_clearance(&mut self, expr: &ExprBoard, source: u32, edge: ItemId, layer: PcbLayerId) -> i32 {
+        let (engine, cache) = (self.engine, &mut self.edge_clearance_cache);
+        *cache.entry((source, edge, layer)).or_insert_with(|| {
+            let constraint = engine.eval_rules(expr, DrcConstraintType::EdgeClearance, Some(ItemId::Track(source)), Some(edge), layer);
+            let clearance = if constraint.value.has_min() { constraint.value.min() } else { expr.design.copper_edge_clearance };
+            0.max(clearance - expr.drc_epsilon())
+        })
+    }
+
+    fn violates_keepout_or_edge(&mut self, expr: &ExprBoard, teardrop: &ShapePolySet, source: u32, layer: PcbLayerId) -> bool {
+        let reach = teardrop.bbox(0);
+        for (layers, bbox, outline) in &self.track_keepouts {
+            if !layers.contains(layer) || !bbox.intersects(&reach) {
+                continue;
+            }
+            let mut overlap = teardrop.clone();
+            overlap.boolean_intersection(outline);
+            if overlap.outline_count() > 0 && overlap.area() > 0.0 {
+                return true;
+            }
+        }
+        for index in 0..self.edges.len() {
+            let (edge, _) = self.edges[index];
+            let clearance = self.edge_clearance(expr, source, edge, layer);
+            let shape = &self.edges[index].1;
+            let mut near = reach;
+            near.inflate_by(clearance + 1);
+            if near.intersects(&Shape::as_ref(shape).bbox(0)) && ShapeRef::PolySet(teardrop).collide(&Shape::as_ref(shape), clearance, None, None) {
+                return true;
+            }
+        }
+        false
     }
 
     fn zone_connections(&mut self, zone: u32, layer: PcbLayerId) -> &Vec<BTreeSet<ItemRef>> {
@@ -205,6 +263,9 @@ impl TeardropManager<'_> {
         }
         teardrop.cache_triangulation(false, false);
         self.ensure_copper_index(expr);
+        if self.violates_keepout_or_edge(expr, &teardrop, source, track_at(expr.board, source).layer) {
+            return true;
+        }
         let board = expr.board;
         let source_track = track_at(board, source);
         let (layer, netcode) = (source_track.layer, source_track.net);

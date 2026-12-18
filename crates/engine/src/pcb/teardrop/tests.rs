@@ -89,3 +89,42 @@ fn zero_curve_segcount_loads_as_straight_edges_after_a_curved_legacy_option() {
     let settings = BoardDesignSettings::load(Some(&file), &crate::pcb::board::Board::default());
     assert!(!settings.teardrop_track.curved_edges);
 }
+
+const TEARDROP_PARAMETERS: &str = "(teardrops (best_length_ratio 0.5) (max_length 1) (best_width_ratio 1) (max_width 2) (curved_edges no) (filter_ratio 0.9) (enabled yes) (allow_two_segments yes) (prefer_zone_connections yes))";
+
+fn via_and_track_board(extra: &str) -> crate::pcb::board::Board {
+    let text = format!(
+        "(kicad_pcb (version 20241229) (generator \"pcbnew\") (generator_version \"9.0\") (general (thickness 1.6)) (paper \"A4\")
+  (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user))
+  (setup (pad_to_mask_clearance 0))
+  (net 0 \"\") (net 1 \"N1\")
+  (via (at 10 10) (size 1) (drill 0.3) (layers \"F.Cu\" \"B.Cu\") (net 1) {TEARDROP_PARAMETERS} (uuid \"dddddddd-0000-4000-8000-000000000001\"))
+  (segment (start 10 10) (end 15 10) (width 0.2) (layer \"F.Cu\") (net 1) (uuid \"dddddddd-0000-4000-8000-000000000002\"))
+{extra})"
+    );
+    let mut board = crate::pcb::parse_board(&text).expect("the board parses");
+    let project = ProjectFile::parse("{}").unwrap();
+    crate::pcb::zone_fill::update_board_teardrops(&mut board, std::path::Path::new("none.kicad_pcb"), &project);
+    board
+}
+
+fn teardrop_boxes(board: &crate::pcb::board::Board) -> Vec<crate::geom::box2::Box2I> {
+    board.zones.iter().filter(|zone| zone.is_teardrop_area() && zone.is_on_copper_layer()).map(|zone| zone_outline_poly_set(zone).bbox(0)).collect()
+}
+
+#[test]
+fn a_teardrop_that_would_reach_a_keepout_for_tracks_is_left_out() {
+    let keepout = "(zone (net 0) (net_name \"\") (layers \"F.Cu\") (uuid \"cccccccc-0000-4000-8000-000000000001\") (hatch edge 0.5) (keepout (tracks not_allowed) (vias allowed) (pads allowed) (copperpour allowed) (footprints allowed)) (polygon (pts (xy 10.7 8) (xy 13 8) (xy 13 12) (xy 10.7 12))))";
+    assert_eq!(teardrop_boxes(&via_and_track_board("")).len(), 1);
+    assert_eq!(teardrop_boxes(&via_and_track_board(keepout)).len(), 0);
+}
+
+#[test]
+fn a_teardrop_is_narrowed_until_it_keeps_the_copper_to_edge_clearance() {
+    let edge = |y: f64| format!("(gr_line (start 5 {y}) (end 20 {y}) (stroke (width 0.1) (type default)) (layer \"Edge.Cuts\") (uuid \"cccccccc-0000-4000-8000-000000000002\"))");
+    let free = teardrop_boxes(&via_and_track_board(&edge(40.0)));
+    let near = teardrop_boxes(&via_and_track_board(&edge(10.9)));
+    assert_eq!((free.len(), near.len()), (1, 1));
+    assert!(free[0].bottom() > mm_to_iu(10.4), "the unclipped teardrop reaches {}", free[0].bottom());
+    assert!(near[0].bottom() <= mm_to_iu(10.9 - 0.05 - 0.5), "the clipped teardrop reaches {}", near[0].bottom());
+}
