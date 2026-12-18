@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use super::{Event, State, about_to_write, listen};
+use super::{AgentMode, Event, State, about_to_write, listen};
 use crate::shell::open;
 
 fn fixture() -> Result<(State, bool), String> {
@@ -29,6 +29,11 @@ fn fixture() -> Result<(State, bool), String> {
         return Err(format!("expected an isolated project copy at {}", project.display()));
     }
     let mut state = State::blank();
+    state.doc.agent.mode = match job["mode"].as_str() {
+        None | Some("review") => AgentMode::Review,
+        Some("auto") => AgentMode::ApplyThenReview,
+        Some(other) => return Err(format!("unknown agent mode {other}")),
+    };
     let opened = open::open(&project, state.look(), None)?;
     if opened.engine.design().dir != work {
         return Err("benchmark design is outside work".into());

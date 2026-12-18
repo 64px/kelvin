@@ -194,6 +194,10 @@ fn execute(args: &[&str]) -> Result<ExitCode, String> {
     }
 }
 
+pub fn attach(args: &[&str]) -> ExitCode {
+    app::drive::run(args)
+}
+
 pub fn run(args: &[&str]) -> ExitCode {
     match execute(args) {
         Ok(code) => code,
