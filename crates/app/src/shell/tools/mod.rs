@@ -347,6 +347,7 @@ fn on_primary(s: &mut State, d: &Drag, tx: &mut Tx) {
         Some(Active::PointEdit(_)) => point_edit::primary(s, d, tx.mods()),
         Some(Active::LocalRatsnest) => local_ratsnest::primary(s, d),
         Some(Active::InspectPick(_)) => inspect_pick::primary(s, d),
+        None if s.tour.is_some() && d.dx.hypot(d.dy) > select::DRAG_SLOP => {}
         None => select::primary(s, d, tx),
     }
 }

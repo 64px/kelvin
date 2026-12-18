@@ -154,11 +154,17 @@ pub fn margin(s: &State, frame: &Frame) -> Option<El> {
 }
 
 pub fn reveal_stage(s: &State, frame: &Frame, scale: f32) -> Option<El> {
-    let reveal = s.tour.as_ref()?.reveal?;
+    let reveal = s.tour.as_ref()?.reveal;
+    let warm = reveal.is_none();
+    if warm && s.ui.view != View::Schematic {
+        return None;
+    }
     let [_, _, width, height] = frame.free();
-    let edge = (reveal.edge(s.ui.now, width) * scale).round() / scale;
-    let under = stage::slot(s, SHEET).inert().pin(Some(0.0), Some(0.0), None, None).size(width, height);
-    let over = stage::slot(s, BOARD).secondary_on_down(stage::menu_on_press(s)).pin(Some(0.0), Some(0.0), None, None).size(width, height);
+    let edge = reveal.map_or(1.0 / scale, |reveal| (reveal.edge(s.ui.now, width) * scale).round() / scale);
+    let under = stage::slot(s, SHEET).pin(Some(0.0), Some(0.0), None, None).size(width, height);
+    let under = if warm { under.secondary_on_down(stage::menu_on_press(s)) } else { under.inert() };
+    let over = stage::slot(s, BOARD).pin(Some(0.0), Some(0.0), None, None).size(width, height);
+    let over = if warm { over.inert() } else { over.secondary_on_down(stage::menu_on_press(s)) };
     let clip = el().key("tour-reveal").pin(Some(0.0), Some(0.0), None, Some(0.0)).w(edge).clip_rounded(0.0).transition(motion::at_once()).child(over);
     Some(el().key("tour-stage").w_full().h_full().transition(motion::at_once()).child(under).child(clip))
 }

@@ -297,6 +297,14 @@ pub fn resolved(s: &State, window: [f32; 2], rail: f32) -> Resolved {
     resolve(layout_of(s), window, rail, want_of(s), content_of(s, s.ui.view), !s.ui.panels, min_canvas_w(s))
 }
 
+pub(crate) fn free_with_checks(s: &State, window: [f32; 2], checks: bool) -> [f32; 2] {
+    let rail = rail_of(s);
+    let mut layout = *layout_of(s);
+    layout.checks = checks;
+    let r = resolve(&layout, window, rail, want_of(s), content_of(s, s.ui.view), !s.ui.panels, min_canvas_w(s));
+    [(window[0] - r.sidebar - r.inspector).max(0.0), (window[1] - super::frame::BAR_H - r.dock - rail).max(0.0)]
+}
+
 pub(super) fn board_resolved(s: &State, window: [f32; 2], rail: f32) -> Resolved {
     let layout = &s.ui.docks[kind_of(View::Board)];
     let right = layout.checks || s.native.panel.is_some() || s.native.assembly.is_some();

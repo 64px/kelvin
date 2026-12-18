@@ -1,6 +1,7 @@
 use kelvin_engine::geom::V2;
 use kelvin_engine::kiid::Kiid;
 
+#[cfg(test)]
 use kelvin_app::canvas::Canvas;
 use crate::shell::{BOARD, SHEET, State};
 

@@ -9,24 +9,26 @@ mod view;
 #[cfg(test)]
 mod tests;
 
-use std::sync::atomic::{AtomicU64, Ordering};
-
-use super::frame::{self, Frame};
+use super::frame;
 use kelvin_engine::threads::drop_later;
 
-use super::{BOARD, SHEET, State, View, workspace};
+use super::{State, View, dock, workspace};
 
 pub(super) use view::{leave_button, margin, reveal_stage, title};
 
 const TOP_ROOM: f64 = 64.0;
 const SIDE_ROOM: f64 = 24.0;
-const CHECKS_W: f64 = 320.0;
 
-static RUNS: AtomicU64 = AtomicU64::new(1);
+struct Restore {
+    view: View,
+    docks: [dock::Layout; 6],
+    manager_shown: bool,
+    panels: bool,
+}
 
 pub struct Tour {
-    pub(super) run: u64,
     origin: Box<State>,
+    restore: Restore,
     scratch: lamp::Scratch,
     anchors: align::Anchors,
     layout: align::Layout,
@@ -41,6 +43,7 @@ impl State {
     pub(super) fn begin_tour(&mut self) -> Result<(), String> {
         let scratch = lamp::extract().map_err(|error| format!("Couldn't open the practice board. {error}"))?;
         let opened = super::open::open(&scratch.project(), self.look(), None).map_err(|error| format!("Couldn't open the practice board. {error}"))?;
+        let restore = Restore { view: self.ui.view, docks: *self.ui.docks, manager_shown: self.manager.shown, panels: self.ui.panels };
         let origin = workspace::park_for_tour(self);
         self.manager.shown = false;
         self.install(opened);
@@ -49,12 +52,12 @@ impl State {
         match self.tour_posed() {
             Ok((anchors, layout)) => {
                 self.apply_layout(&anchors, &layout);
-                self.tour = Some(Box::new(Tour { run: RUNS.fetch_add(1, Ordering::Relaxed), origin, scratch, anchors, layout, sized: self.ui.window_size, reveal: None, edge: facts::Edge::default(), note: None, keys: None }));
+                self.tour = Some(Box::new(Tour { origin, restore, scratch, anchors, layout, sized: self.ui.window_size, reveal: None, edge: facts::Edge::default(), note: None, keys: None }));
                 self.apply_board_display();
                 Ok(())
             }
             Err(error) => {
-                self.give_back(origin, scratch);
+                self.give_back(origin, scratch, restore);
                 Err(format!("Couldn't open the practice board. {error}"))
             }
         }
@@ -79,21 +82,32 @@ impl State {
 
     pub(super) fn leave_tour(&mut self) {
         let Some(tour) = self.tour.take() else { return };
-        let Tour { origin, scratch, .. } = *tour;
-        self.give_back(origin, scratch);
+        let Tour { origin, scratch, restore, .. } = *tour;
+        self.give_back(origin, scratch, restore);
     }
 
-    fn give_back(&mut self, origin: Box<State>, scratch: lamp::Scratch) {
+    fn give_back(&mut self, origin: Box<State>, scratch: lamp::Scratch, restore: Restore) {
         let mut gone = workspace::unpark_from_tour(self, origin);
+        *self.ui.docks = restore.docks;
+        self.manager.shown = restore.manager_shown;
+        self.ui.panels = restore.panels;
+        self.set_view(restore.view);
         let (engine, pcb) = (gone.engine.take(), gone.pcb.take());
         drop(gone);
         drop_later((engine, pcb, scratch));
     }
 
+    fn tour_slots(&self) -> ([f64; 2], [f64; 2]) {
+        let size = |checks| {
+            let [width, height] = super::dock::free_with_checks(self, self.ui.window_size, checks);
+            [f64::from(width), f64::from(height)]
+        };
+        let (closed, open) = (size(false), size(true));
+        (closed, [open[0].min(closed[0]), open[1].min(closed[1])])
+    }
+
     fn tour_layout(&self, anchors: &align::Anchors, extent: [f64; 4]) -> align::Layout {
-        let [_, _, width, height] = Frame::of(self, self.ui.window_size).free();
-        let slot = [f64::from(width), f64::from(height)];
-        let docked = [(slot[0] - CHECKS_W).max(slot[0] / 2.0), slot[1]];
+        let (slot, docked) = self.tour_slots();
         let compact = self.ui.window_size[0] < 1100.0;
         let top = if compact { TOP_ROOM + 32.0 } else { TOP_ROOM };
         let side = if compact { 16.0 } else { SIDE_ROOM };
@@ -114,6 +128,7 @@ impl State {
 
     #[cfg(test)]
     pub(super) fn tour_drift(&self) -> Option<[f64; 2]> {
+        use super::{BOARD, SHEET};
         let tour = self.tour.as_ref()?;
         Some(align::drift(&tour.anchors, &self.canvases[BOARD], &self.canvases[SHEET], self.canvases[BOARD].pixels_per_point))
     }
