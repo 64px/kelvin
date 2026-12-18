@@ -1,4 +1,5 @@
 mod diff_pair;
+mod drag;
 mod fixtures;
 mod kicad_tuning;
 mod meander;

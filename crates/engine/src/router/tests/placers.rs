@@ -24,10 +24,10 @@ use crate::settings::layer_ids::F_CU;
 use super::fixtures::{self, points, NET};
 use super::mocks::{MockIface, MockRuleResolver};
 
-const OBSTACLE_NET: NetHandle = NetHandle(2);
-const WIDTH: i32 = 200000;
+pub(super) const OBSTACLE_NET: NetHandle = NetHandle(2);
+pub(super) const WIDTH: i32 = 200000;
 
-fn new_world<'r>(resolver: &'r MockRuleResolver, iface: &'r MockIface<'r>) -> World<'r> {
+pub(super) fn new_world<'r>(resolver: &'r MockRuleResolver, iface: &'r MockIface<'r>) -> World<'r> {
     let mut world = fixtures::world(resolver);
     world.set_iface(iface);
     world
@@ -42,11 +42,11 @@ fn rect_solid(x0: i32, y0: i32, w: i32, h: i32, net: NetHandle) -> Solid {
     s
 }
 
-fn track(world: &mut World<'_>, a: (i32, i32), b: (i32, i32), net: NetHandle) -> ItemId {
+pub(super) fn track(world: &mut World<'_>, a: (i32, i32), b: (i32, i32), net: NetHandle) -> ItemId {
     world.add_raw(World::ROOT, Item::Segment(fixtures::segment(a, b, F_CU, net, WIDTH)))
 }
 
-fn run<R>(world: &mut World<'_>, settings: &RoutingSettings, f: impl FnOnce(&mut AlgoCtx<'_, '_>) -> R) -> R {
+pub(super) fn run<R>(world: &mut World<'_>, settings: &RoutingSettings, f: impl FnOnce(&mut AlgoCtx<'_, '_>) -> R) -> R {
     let mut failure_reason = String::new();
     let mut ctx = AlgoCtx { world, settings, visible_view_area: Box2I::default(), failure_reason: &mut failure_reason };
     f(&mut ctx)
@@ -71,7 +71,7 @@ fn assert_drc_clean(world: &World<'_>, node: NodeId, extra: &[&Line]) {
     }
 }
 
-fn net_lines(world: &World<'_>, node: NodeId, net: NetHandle) -> Vec<Vec<(i32, i32)>> {
+pub(super) fn net_lines(world: &World<'_>, node: NodeId, net: NetHandle) -> Vec<Vec<(i32, i32)>> {
     let mut seen = Vec::new();
     let mut lines = Vec::new();
     for seg in world.all_items_in_net(node, net, SEGMENT_T) {
@@ -85,7 +85,7 @@ fn net_lines(world: &World<'_>, node: NodeId, net: NetHandle) -> Vec<Vec<(i32, i
     lines
 }
 
-fn starting_at(mut pts: Vec<(i32, i32)>, start: (i32, i32)) -> Vec<(i32, i32)> {
+pub(super) fn starting_at(mut pts: Vec<(i32, i32)>, start: (i32, i32)) -> Vec<(i32, i32)> {
     if pts.first() != Some(&start) {
         pts.reverse();
     }
@@ -281,7 +281,7 @@ fn shove_reduce_springback_restores_on_retreat() {
     assert_drc_clean(&world, retreat_node, &[&short_head]);
 }
 
-fn routing_settings(mode: PnsMode) -> RoutingSettings {
+pub(super) fn routing_settings(mode: PnsMode) -> RoutingSettings {
     let mut settings = RoutingSettings::default();
     settings.set_mode(mode);
     settings
