@@ -552,7 +552,9 @@ impl MultiDragger {
         let a = direction(&completed[idx]);
         let b = direction(&completed[0]);
 
-        a.x as i64 * b.x as i64 + a.y as i64 * b.y as i64 < 0
+        let dot = a.x as i64 * b.x as i64 + a.y as i64 * b.y as i64;
+
+        dot < 0
     }
 
     fn items_between(
