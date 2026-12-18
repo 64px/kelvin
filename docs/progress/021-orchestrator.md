@@ -16,6 +16,8 @@ Plan: `docs/plans/2026-12-18-0.2.1.md`. Common lane brief: `~/kelvin-build/brief
 | manual | seat-app1 | 5a3d8535 |
 | tour | seat-app2 | ca73487d (effort xhigh) |
 | updater | seat-app1 + Mac lane-cargo for the macOS path | c9001974 (effort xhigh) |
+| attach-live | seat-app2 | ranks 3, 4, 9, 6 of docs/plans/2026-12-18-attach-agent-efficiency.md (effort xhigh) |
+| attach-text | seat-router | ranks 7, 8, 5.3, 5, then 2, 1 (effort xhigh) |
 | boardonly | seat-eng | started 20:00: no panic anywhere in a board-only project (after PR #10) |
 
 Task ids are `node:delegated-task:command%3Amcp%3A8a048e25-a809-423c-9295-05324d0a6ef8%3Adelegate-task%3A<uuid>`.
@@ -45,3 +47,4 @@ Merge: each lane head into `main` after `cargo check --workspace --all-targets` 
 - 20:00 Owner: "merge it" for PR #10 (Ivshti, fixes issue #9, board-only projects crashed on open). Rebase-merged on GitHub as 2c975dd0f; local main rebased onto origin/main. `Design::schematic()` still panics without a schematic at ~163 call sites, so lane `boardonly` sweeps every path.
 - 20:35 Merged `021-pns-fix` (160272673) after reviewing the diff against robbederks PRs #4, #8, #9. Batch gate pending.
 - 20:45 Owner decisions: rotate by angle stays on Cmd+R / Ctrl+R (Shift+R is KiCad's rotate clockwise); 0.2.1 waits for the tour. Owner: "i need you to genuinely hurry up ASAP". Lane `optimize` moved from seat-eng to seat-router to balance the seats; retry wait on a disk stop cut to 3 minutes.
+- 20:55 Thread eb53567d relayed the owner's order for an attach-efficiency lane ("AS MANY IMPROVEMENTS AS POSSIBLE, WE WILL OBLITERATE KICAD"); 0.2.1 also waits for it. Split into `attach-live` and `attach-text`. Model baseline and harness come from thread eb53567d (`docs/ax/attach-baseline.md`).
