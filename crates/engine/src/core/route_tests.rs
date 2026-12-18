@@ -941,7 +941,7 @@ pub(super) fn a_route_leaves_a_turned_pad_along_the_pad_axis_and_a_free_route_do
         let (dx, dy) = first_direction(&mut engine);
         let on_axis = [0.0f64, 90.0, 180.0, 270.0].iter().any(|turn| {
             let angle = (30.0 + turn).to_radians();
-            (dx * angle.sin() - dy * angle.cos()).abs() < 1e-3 && dx * angle.cos() + dy * angle.sin() > 0.0
+            (-dx * angle.sin() - dy * angle.cos()).abs() < 1e-3 && dx * angle.cos() - dy * angle.sin() > 0.0
         });
         assert!(on_axis, "the first segment leaves along ({dx:.3}, {dy:.3}) and not along an axis of the pad turned by 30 degrees");
 
