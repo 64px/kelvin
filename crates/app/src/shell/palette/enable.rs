@@ -49,7 +49,7 @@ pub fn disabled(s: &State, target: &Target) -> Option<&'static str> {
         Action::Redo if !engine.is_some_and(|e| e.can_redo()) => Some("Nothing to redo."),
         Action::SelectAll | Action::Delete if !has_elements(s) => Some("The document has no items."),
         Action::RunErc if engine.is_none_or(|e| e.design().schematic.is_none()) => Some("The project has no schematic."),
-        Action::RescueSymbols | Action::RemapSymbols if sheets.is_none() => Some("The project has no schematic."),
+        Action::RescueSymbols | Action::RemapSymbols | Action::UpdateSymbols | Action::ChangeSymbols if sheets.is_none() => Some("The project has no schematic."),
         Action::RunDrc if engine.is_none_or(|e| e.design().board.is_none()) => Some("The project has no board."),
         Action::RunErc | Action::RunDrc if s.checks.running.is_some() => Some("A check is running. Cancel it or wait for it."),
         Action::CancelCheck if s.checks.running.is_none() && s.checks.fill.is_none() => Some("No check or zone fill is running."),
