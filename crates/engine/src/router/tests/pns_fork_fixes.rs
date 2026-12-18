@@ -186,8 +186,9 @@ fn dragged_via_slides_along_neighbours_at_hole_clearance() {
         assert!(dragger.start(&mut ctx, V2::ZERO, &items));
         assert!(dragger.drag(&mut ctx, V2::ZERO));
 
+        let copper = cl.copper;
         let mut drag_to = |cursor: V2, ctx: &mut AlgoCtx<'_, '_>| {
-            assert!(dragger.drag(ctx, cursor));
+            assert!(dragger.drag(ctx, cursor), "{copper}: the drag to {cursor:?} found no position");
             let id = *ctx.world.all_items_in_net(dragger.current_node(), NetHandle(1), VIA_T).iter().next().expect("the dragged via");
             ctx.world.item(id).anchor(0)
         };
