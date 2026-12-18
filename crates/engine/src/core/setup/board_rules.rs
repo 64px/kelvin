@@ -76,8 +76,8 @@ fn load_teardrops(file: &ProjectFile) -> Teardrops {
             if let Some(value) = entry.get("td_allow_use_two_tracks").and_then(Value::as_bool) {
                 target.allow_two_tracks = value;
             }
-            if entry.get("td_curve_segcount").and_then(Value::as_i64).is_some_and(|count| count > 0) {
-                target.curved_edges = true;
+            if let Some(count) = entry.get("td_curve_segcount").and_then(Value::as_i64) {
+                target.curved_edges = count > 0;
             }
             if let Some(value) = entry.get("td_on_pad_in_zone").and_then(Value::as_bool) {
                 target.on_pads_in_zones = value;
@@ -103,8 +103,8 @@ fn load_teardrops(file: &ProjectFile) -> Teardrops {
         if let Some(value) = entry.get("td_height_ratio").and_then(Value::as_f64) {
             target.width_ratio = value;
         }
-        if entry.get("td_curve_segcount").and_then(Value::as_i64).is_some_and(|count| count > 0) {
-            target.curved_edges = true;
+        if let Some(count) = entry.get("td_curve_segcount").and_then(Value::as_i64) {
+            target.curved_edges = count > 0;
         }
         if let Some(value) = entry.get("td_width_to_size_filter_ratio").and_then(Value::as_f64) {
             target.filter_ratio = value;

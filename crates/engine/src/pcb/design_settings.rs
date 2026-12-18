@@ -272,13 +272,13 @@ impl BoardDesignSettings {
             }
         };
         let flag = |entry: &Map<String, Value>, key: &str| entry.get(key).and_then(Value::as_bool);
-        let curved = |entry: &Map<String, Value>| entry.get("td_curve_segcount").and_then(Value::as_f64).is_some_and(|count| count as i64 > 0);
+        let curved = |entry: &Map<String, Value>| entry.get("td_curve_segcount").and_then(Value::as_f64).map(|count| count as i64 > 0);
         for entry in entries("teardrop_options") {
             if let Some(value) = flag(entry, "td_allow_use_two_tracks") {
                 td.allow_two_tracks = value;
             }
-            if curved(entry) {
-                td.curved_edges = true;
+            if let Some(value) = curved(entry) {
+                td.curved_edges = value;
             }
             if let Some(value) = flag(entry, "td_on_pad_in_zone") {
                 td.on_pads_in_zones = value;
@@ -303,8 +303,8 @@ impl BoardDesignSettings {
             if let Some(value) = entry.get("td_height_ratio").and_then(Value::as_f64) {
                 td.best_width_ratio = value;
             }
-            if curved(entry) {
-                td.curved_edges = true;
+            if let Some(value) = curved(entry) {
+                td.curved_edges = value;
             }
             if let Some(value) = entry.get("td_width_to_size_filter_ratio").and_then(Value::as_f64) {
                 td.filter_ratio = value;

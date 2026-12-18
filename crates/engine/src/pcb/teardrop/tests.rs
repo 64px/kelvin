@@ -78,3 +78,14 @@ fn no_teardrop_on_zone_connected_thermal_pad() {
         .count();
     assert_eq!(on_pad, 0);
 }
+
+#[test]
+fn zero_curve_segcount_loads_as_straight_edges_after_a_curved_legacy_option() {
+    let text = r#"{ "board": { "design_settings": {
+        "teardrop_options": [{ "td_curve_segcount": 1 }],
+        "teardrop_parameters": [{ "td_target_name": "td_track_end", "td_curve_segcount": 0 }]
+    } } }"#;
+    let file = ProjectFile::parse(text).expect("the project parses");
+    let settings = BoardDesignSettings::load(Some(&file), &crate::pcb::board::Board::default());
+    assert!(!settings.teardrop_track.curved_edges);
+}
