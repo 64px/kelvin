@@ -16,6 +16,7 @@ Plan: `docs/plans/2026-12-18-0.2.1.md`. Common lane brief: `~/kelvin-build/brief
 | manual | seat-app1 | 5a3d8535 |
 | tour | seat-app2 | ca73487d (effort xhigh) |
 | updater | seat-app1 + Mac lane-cargo for the macOS path | c9001974 (effort xhigh) |
+| boardonly | seat-eng | started 20:00: no panic anywhere in a board-only project (after PR #10) |
 
 Task ids are `node:delegated-task:command%3Amcp%3A8a048e25-a809-423c-9295-05324d0a6ef8%3Adelegate-task%3A<uuid>`.
 
@@ -41,3 +42,4 @@ Merge: each lane head into `main` after `cargo check --workspace --all-targets` 
 - 19:10 PC drive C fell to 6 GB (the owner's `C:\pd-v2` 22.8 GB and `vrf-cache` 13.4 GB in Temp). Deleted 30 old v0.2 checkouts under `C:/kelvin-build/wt`. Owner then said "vrf-cache can go, delete it": deleted, drive C at 38.9 GB free.
 - Tour checkpoint 1 (ring and card storyboard): Astra "DOES NOT MEET BAR" (`~/kelvin-build/021/tour/review-1/critique.md`). The owner then asked for a first-principles rethink, "doesnt need to be card slop", "AMAZINGLY simple to understand", "very very good and pleasant". Astra writes the new concept at `~/kelvin-build/021/tour/concept/concept.md`; the tour lane builds capture tooling and demo facts meanwhile.
 - 19:55 Astra's new concept "The last trace" (`~/kelvin-build/021/tour/concept/concept.md`, Lamp board in `concept/lamp/`): a three-part LED circuit with one missing track; the schematic wipes into the board with the missing wire landing on the gap; the person runs DRC from Search, routes the one track, reruns DRC, one error becomes zero, then returns to their own project. No cards, rings or Next buttons. Tour lane told to build it; checkpoint 2 brings real frame strips.
+- 20:00 Owner: "merge it" for PR #10 (Ivshti, fixes issue #9, board-only projects crashed on open). Rebase-merged on GitHub as 2c975dd0f; local main rebased onto origin/main. `Design::schematic()` still panics without a schematic at ~163 call sites, so lane `boardonly` sweeps every path.
