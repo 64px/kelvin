@@ -2,6 +2,8 @@ use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
 
+pub const LAYOUT_EXAMPLE: &str = "autoplace; route all max=60; pour GND layers=F.Cu,B.Cu; stitch GND; check";
+
 pub const VERBS: &str = "class, width, ripup, route, pour, place, autoplace, stitch, check, track, via, zone, fill, lock, unlock";
 
 const HEADER: &str = r##"const out = [];
@@ -308,7 +310,15 @@ pub fn compile(text: &str) -> Result<String, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::compile;
+    use super::{LAYOUT_EXAMPLE, compile};
+
+    #[test]
+    fn the_layout_line_of_the_do_description_compiles_into_one_pass() {
+        let code = compile(LAYOUT_EXAMPLE).unwrap();
+        for call in ["board.autoplace_offboard", "board.autoroute", "kelvin.board.pour", "board.stitch_vias", "kelvin.inspect"] {
+            assert!(code.contains(call), "{call}: {code}");
+        }
+    }
 
     #[test]
     fn an_error_names_the_line_and_the_form_to_use() {

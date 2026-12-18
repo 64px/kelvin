@@ -51,7 +51,55 @@ What the runs show:
 - **What run 3 still did by hand.** It placed with `board.place_footprints` (6 `do` calls), added 8 ground vias by hand, used `board.autoroute` in 4 `do` calls, and filled zones 5 times; it never called `board.autoplace_offboard`, `kelvin.build` or the DSL (not in 0.2.0). Its first searches asked for argument shapes (`board.place_footprints`, `board.add_zone`, `board.edit_zone`, `board.add_via`, `board.edit_footprint_fields`, `board.route`), which the DSL line and the compact lookup answer in one reply.
 - **Not measured.** No Astra run exists for the real 0.2.1 surface (DSL, intent search, compact lookups, annotations): the Mac cannot build Kelvin and the PC cannot run the harness. The next paid run needs a Mac binary of this branch (`KELVIN_BIN=... tools/ax/attach-small/run.sh A`).
 
+### Rank 7: the startup tax and the exact `search` replies
+
+Bytes from `tools/ax/attach_text_cost.py` on the PC (seat-ax), baseline binary = `c9e26b319`, new = this branch; tokens = bytes / 4. `docs/ax/text-budget.md` and `xtask/checks/agent-text-hash.txt` carry the new pin (limits lowered from 3,800 and 4,700 to 3,300 and 4,600).
+
+| Item | Baseline | Now | Change |
+|---|---:|---:|---:|
+| local instructions | 892 | 1,339 | +447 (the layout steer) |
+| local tools/list | 3,824 | 3,197 | -627 |
+| startup, local | 4,716 | 4,536 | -180 (-3.8 %) |
+| attached instructions | 799 | 1,193 | +394 |
+| attached tools/list | 3,565 | 3,053 | -512 |
+| startup, attached | 4,364 | 4,246 | -118 (-2.7 %) |
+| `do` tool entry | 1,760 | 1,393 | -367 |
+| `render` tool entry | 1,156 | 843 | -313 |
+| exact search: track props | 5,979 | 1,961 | -67 % |
+| exact search: `board.edit_zone` | 4,955 | 1,390 | -72 % |
+| exact search: `board.autoroute` | 9,065 | 1,283 | -86 % |
+| exact search: `net_classes.set` | 2,341 | 667 | -72 % |
+| `guide:design` | 6,230 | 5,721 | -8 % |
+| `guide:settings` | 5,539 | 4,989 | -10 % |
+
+Not reached: the plan's tools/list target of about 2,700 B (it is 3,197 B). The startup text matters little for a Codex agent, which sees only 250 characters of it until it loads a tool; the reply sizes and the number of calls matter more. An exact lookup of a wide command (an edit or query with more than 8 arguments or 700 characters of text) now lists each argument by name and type and keeps `read`, `example`, `effect` and `call`; `prose: true` returns the old text, and an argument error still shows the old text.
+
+### Rank 8: the rule-approval, `net_classes` and deliver traps
+
+- `net_classes.set` with `preserve: true` keeps the classes and patterns it leaves out; the Default error names `net_classes.merge` and `preserve`. `kelvin.setup({net_classes: {replace: true}})` adds Default itself and keeps the patterns when they are left out.
+- `kelvin.board.pour` is an upsert: a layer that already has a zone of the net keeps it (given sizes are applied to it), only missing layers get new zones; the reply says `added` and `kept`.
+- `deliver` with `layout: "auto"` (what `do` sends) writes flat into a folder that is absent, empty or holds a Kelvin flat package, and stamps a subfolder otherwise; `"stamped"` and `"auto"` are new accepted values and the refusal names `layout: "stamped"`.
+- `rule_source` is no longer in `do` replies; `rule_id` is `rules-` plus 8 hex; a hint that an earlier reply offered is not offered again (twelve remembered per project).
+
+### Rank 2: a board DSL in `do`
+
+`do {dsl: "..."}` takes one statement per line (or after `;`), in mm: `class`, `width`, `ripup`, `route`, `pour`, `place`, `autoplace`, `stitch`, `check`, `track`, `via`, `zone`, `fill`, `lock`, `unlock`. `crates/ax/src/do_tool/dsl.rs` turns it into the same `kelvin.*` script that `code` takes, so it works in the local and the attached session with no app change, and a net name stays data (never script text). A mistake reads `do: dsl line N: <problem>. Use: <form>`. A layout that took Astra's 7,419 B `layout.js` (97 statements) is 4,059 B of DSL (loop forms not counted), and a whole pass is `autoplace`, `route all max=60`, `pour GND layers=F.Cu,B.Cu`, `stitch GND`, `check` in one call.
+
+### Rank 5: partly
+
+Done: compact lookups, no repeated hints, no `rule_source`. Not done: content-addressed state handles and a warm Agent Bar session (app code in `agentbar/` and `attach.rs`; the Mac cannot build it and the PC lane is busy). The measured run says the wins there are small: a `do` reply is about 600 B, of which the `verify` block is 340 B, and the text replies of a whole run carry about 14 % of the cached re-reads (a rough estimate).
+
+### Compatibility notes (MCP, CLI and plugin contracts)
+
+- New `do` argument `dsl`; `kelvin.board.pour` can now return `added` and `kept` and `zones[].layer` lists the layers of a reused zone; `deliver.layout` accepts `"stamped"` and `"auto"`; `net_classes.set` accepts `preserve`.
+- Removed from `do` replies: `rule_source`. Changed: `rule_id` format.
+- Exact `search` of a wide command gives the compact form unless `prose: true`.
+- Tool annotations: `open`, `do` and `render` are `destructiveHint:false`, `openWorldHint:false` (`open` also `idempotentHint:true`); only `search` is read-only.
+- No ported KiCad behaviour changed (everything is in Kelvin's agent surface), so no `docs/deviations.md` entry.
+
 ## Remaining
 
-- Rank 5: content-addressed state handles and a warm Agent Bar session (needs app code in `agentbar/`, `attach.rs`).
-- Ranks 2 and 1 (board DSL, intent-level layout, converge loop).
+- Rank 5: content-addressed state handles and a warm Agent Bar session (app code).
+- Rank 1: an intent-level placement op and a converge loop. `board.autoplace_offboard` is KiCad's grid placer ("a 1 mm grid of cells inside the board edges"), so Astra rightly places the switching loop by hand; a placer that respects a hot loop is new engine work, and a loop that places, routes, checks and repairs needs real boards to tune. The DSL's `autoplace`, `route`, `pour`, `stitch` and `check` are the call-count part of it.
+- A paid Astra run on a Mac binary of this branch (the DSL and the intent search could not be on the proxy).
+- The render images (19 calls, 2.4 MB of base64 in run 3) are rank 6, the attach-live lane's.

@@ -21,9 +21,9 @@ def texts():
     surface = open(os.path.join(REPO, "crates/cli/src/surface.rs")).read()
     body = const(text, "BODY")
     instructions = const(text, "START_LOCAL") + " " + body
-    description = const(surface, "DO_HEAD") + const(surface, "DO_PATH") + const(surface, "DO_TAIL")
+    tail = re.sub(r"^\. Also class.*?lock\|unlock U1,J1\. ", "", const(surface, "DO_TAIL"))
+    description = const(surface, "DO_HEAD") + const(surface, "DO_PATH") + tail
     description = description.replace("(code), board lines (dsl) or a plan", "(code) or a plan")
-    description = re.sub(r"dsl: one line each.*?lock\|unlock U1,J1\. ", "", description)
     return instructions, description
 
 

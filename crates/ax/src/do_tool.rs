@@ -17,6 +17,7 @@ mod receipt;
 mod setup;
 mod text;
 use feedback::{compact, next_hints, rank};
+pub use dsl::LAYOUT_EXAMPLE;
 pub use parse::{WHY_MAX, refuse_misplaced_flags, renamed_flag, validate_create};
 use parse::{Request, Verify, parse};
 use saving::{Held, Holds, gate_holds, refusal};
