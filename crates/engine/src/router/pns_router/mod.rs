@@ -30,7 +30,7 @@ use super::pns_meander_skew_placer::MeanderSkewPlacer;
 use super::pns_multi_dragger::MultiDragger;
 use super::pns_node::{CollisionSearchOptions, NodeId, RuleResolver, World};
 use super::pns_placement_algo::Placer;
-use super::pns_routing_settings::{PnsMode, RoutingSettings};
+use super::pns_routing_settings::RoutingSettings;
 use super::pns_segment::Segment;
 use super::pns_sizes_settings::SizesSettings;
 use super::pns_topology::Topology;
@@ -264,12 +264,7 @@ impl<'r> Router<'r> {
         }
         let (state, mut dragger) = if start_items.count(&self.world, SOLID_T) == start_items.size() {
             (RouterState::DragComponent, DragAlgo::Component(ComponentDragger::new(World::ROOT)))
-        } else if via_group
-            && self.settings.mode() != PnsMode::MarkObstacles
-            && MultiDragger::vias_can_move_together(&self.world, World::ROOT, &start_items)
-        {
-            (RouterState::DragSegment, DragAlgo::Dragger(Dragger::new(World::ROOT)))
-        } else if via_group || start_items.count(&self.world, SEGMENT_T | ARC_T) > 1 {
+        } else if (via_group && !MultiDragger::vias_walk(&self.world, &start_items, self.settings.mode())) || start_items.count(&self.world, SEGMENT_T | ARC_T) > 1 {
             (RouterState::DragSegment, DragAlgo::Multi(MultiDragger::new(World::ROOT)))
         } else {
             (RouterState::DragSegment, DragAlgo::Dragger(Dragger::new(World::ROOT)))
