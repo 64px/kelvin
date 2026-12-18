@@ -24,6 +24,21 @@ Remaining: real-app scene snapshots. Not run, by the owner's speed rule of 2026-
 
 Logs: `~/kelvin-build/021/autopan/*.log`.
 
-## Blockers
+## Real-app check (debug build of head, headless, 1440x900 at scale 1, seat-app1)
 
-- 2026-12-18 20:16 UTC: `pc-sh` exit 75 (drive C 7240 MB free of the 10000 MB floor). Retrying every 10 minutes. Gates, workspace check, settings gate and the real-app snapshots wait for it.
+Script `edge.json`: `[{"t":0.5,"type":"move","x":700,"y":450},{"t":1.0,"type":"move","x":1425,"y":450}]`. Command: `kelvin-app --scene route-highlight --size 1440x900 --scale 1 --script edge.json --at <t> --snap hl-<t>.png pic_programmer.kicad_pro` (a started route in Highlight collisions mode on the pic_programmer board; the pointer enters the right edge zone at t = 1.0, 15 points from the border).
+
+Images in `~/kelvin-build/021/autopan/`, judged by eye:
+- `hl-1.0.png`: view unmoved, route head at the pointer, track 173.4 mm.
+- `hl-1.4.png`: the board moved about 230 points left (575 points/s, quadratic curve at depth 0.72 gives 626), head still at the pointer, track 208.4 mm.
+- `hl-2.0.png`: the board moved about 590 points since t = 1.0, head still at the pointer, track 263.4 mm.
+The Walk around mode run (`edge-*.png`, scene `route-tool`) shows the same pan; the preview there stops at the router's last legal point, as before.
+
+## Not run (owner's speed rule of 2026-12-18; the orchestrator runs them on main)
+
+`cargo check --workspace --all-targets`, `cargo xtask comments|file-size|dead-pub|dup-fn|swallow|test-bar`. Also `cargo xtask settings` and `settings-migrate`: `input.auto_pan` now defaults to true, so a corpus `kicad_common.json` without the key may show an added key.
+
+## Notes for the owner
+
+- A user whose `kicad_common.json` already holds `"auto_pan": false` keeps it off (no migration).
+- Moving the pointer onto a panel in the middle of a gesture does not pan (the hold needs the pointer to leave within two zones of a canvas edge); leaving at the window edge does.
