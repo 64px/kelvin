@@ -6,6 +6,7 @@ mod mocks;
 mod optimizer;
 mod placers;
 mod pns_basics;
+mod pns_fork_fixes;
 mod snap;
 mod sync_drawings;
 mod topology;
