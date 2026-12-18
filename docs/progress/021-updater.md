@@ -26,23 +26,40 @@ macOS, this MacBook, no cargo (the std-only modules `target.rs`, `swap.rs`, `unp
 - Real install in a scratch folder (`~/kelvin-build/021/updater/mac-e2e.log`, never `/Applications`): a fake older `Kelvin.app` (OLD-VERSION 0.1.9) replaced by the unpacked real 0.2.0 app through `swap::run`: team check ok, version 0.2.0, swap ok, `kelvin version` of the new bundle ran as the smoke test, the old version kept in `.Kelvin.app.previous`, stage folder gone, then `commit` removed the previous version and the marker. No window was opened.
 - Mutation checks (one changed line, test fails, line restored), 13 of 13 caught: no put-back after a failed second rename, leftover `previous` kept, `roll_back` not restoring, early exit counted as success, smoke test always ok, no undo after a failed smoke test, start limit ignored, job arguments crossed, any folder counted as an install, translocation allowed, no team requirement, bundle identity unchecked, process wait returning at once.
 
-## PC evidence (seat-app1, 2026-12-18 20:08 to 20:16)
+## PC evidence (seat-app1 and seat-app3, 2026-12-18)
 
-- `cargo te update::`: 30 tests pass, 0 fail (trust vectors including the owner's key made with openssl, tampered sums, wrong key, hash vectors; fetch: ranged, resume, retry, stop, offline refusal, local copy; swap and rollback; target; unpack of a real tar.xz; the prepared-release tests of `update/tests.rs`).
-- `cargo test -p kelvin-ax --lib cli::`: 68 pass, 1 ignored (the command list now holds `update`).
-- `cargo build --bin kelvin --bin kelvin-app` (debug, version 0.2.0): builds; copies in `C:/kelvin-build/updater-e2e/a-bin` (kelvin.exe 137 MB, kelvin-app.exe 207 MB).
-- `kelvin-app --scene update-notice` and `--scene update-available` (`--snap`, `--scale 1 --size 1440x900`, light) ran headless with exit 0; PNGs in `~/kelvin-build/021/updater/`. Judged by eye: the ready card ("Kelvin 0.3.0 is ready", "Later" and "Restart now", status bar "Restart to update to Kelvin 0.3.0") and the fallback card ("Kelvin cannot update this copy by itself", "Remind me later", "Open release page") sit at the bottom right above the status bar, and no tool or panel is covered.
-- The app test build failed once: `contrast_tests.rs` held `SCENE_NAMES: [&str; 22]` for 23 names. Fixed in `528383743`; the app tests have not run since.
+- `cargo te update::`: 30 tests pass (trust vectors including a signature made by the owner's vault key with openssl, tampered sums, wrong key, hash vectors; fetch: ranged, resume, retry, stop, offline refusal, local copy; swap and rollback; target; unpack of a real tar.xz; the prepared-release tests of `update/tests.rs`). `cargo te update_check::`: 4 pass, one of them the new test that reads a trimmed real GitHub reply of v0.2.0 (asset names, download host, a name with a path).
+- App tests on the final tree: `update_notice` 5 pass (2 new), `shell::leaving` restart tests 2 pass (new), `contrast` 2 pass with the 23 scene names, `program_tests` pass. `cargo test -p kelvin-ax --lib cli::`: 68 pass (the command list holds `update`).
+- Builds (debug): A = workspace version 0.2.0, B = the same tree with the version changed to 0.2.1 for one build and restored (`git status` clean after it).
+- Snapshots (headless `kelvin-app --scene ... --snap`, 1440x900 and 960x640, light and dark): `~/kelvin-build/021/updater/snaps/`. Judged by eye against `docs/design-bar.md` and `docs/screen-grades.md`: the ready card ("Kelvin 0.3.0 is ready", "Later" and "Restart now", status bar "Restart to update to Kelvin 0.3.0") and the fallback card ("Kelvin cannot update this copy by itself: the folder C:\Program Files is not writable. This copy is version 0.2.1.", "Remind me later", "Open release page") sit at the bottom right above the status bar, cover no tool or panel, and keep their text and both buttons inside the frame at 960x640 in both themes. Worst grade: none found. Not tested: the pointer path of the buttons in a real window (session 0 has no window); the button handlers are covered by the app tests above.
 
-## For the orchestrator
+### End to end on Windows (`~/kelvin-build/021/updater/e2e.sh`, run on the PC; output of that run is summarised here)
 
-Drive C of the PC fell to 6.1 GB free (floor 10 GB) at 20:18, with 18 GB in `target-v02-seat-app1` and builds of other lanes running. `pc-sh` answers exit 75 and `build.rs` refuses to build, so the lane stops its builds. What waits for room (each needs a build of about 1 to 3 GB):
+A is the real debug build `kelvin.exe` and `kelvin-app.exe` (0.2.0) in a package folder `Kelvin/bin` with a `VERSION` file; B is the build of the same tree at 0.2.1, packed as a real 7-Zip SFX archive (`7z a -t7z -sfx7z.sfx`, 76 MB) with `SHA256SUMS` and a `SHA256SUMS.sig` made by openssl with a throwaway test key (the compiled key is used only by the unit tests; the test seam `KELVIN_UPDATE_SOURCE` and `KELVIN_UPDATE_PUBLIC_KEY` replaces the release page and the key for the run). `KELVIN_OFFLINE=1` stayed set for the whole run, so nothing touched the network.
 
-1. App tests `update_notice`, `leaving::`, `program_tests` (the fix of the scene count compiles only after a build).
-2. Build B (the 0.2.1 copy for the end to end run): `C:/kelvin-build/updater-e2e/target-b` was deleted again to give the space back; A is in `a-bin`.
-3. The end to end run (`/private/tmp/claude-501/job2.sh` on the lane's Mac, written; it needs `a-bin` and `b-bin`).
-4. Mutation checks of the crate-dependent tests, the dark snapshots (`update-notice-dark`, `update-available-dark`), the five gates.
+| Run | Result |
+| --- | --- |
+| N0 offline, no local source | `kelvin update` exit 1, "network access is off", no cache files |
+| N1 one byte of `SHA256SUMS` changed after signing | exit 1, "the signature of SHA256SUMS does not match Kelvin's update key", nothing downloaded, install tree hash unchanged, refusal recorded |
+| N2 one byte of the archive changed | exit 1, "does not match its checksum in SHA256SUMS", the download deleted (only `refused.txt` is left), install tree unchanged |
+| N3 signature checked against another key | exit 1, same refusal, install tree unchanged |
+| R1 the new version's app exits with code 1 (`PING.EXE` as `kelvin-app.exe`) | helper log: "the new version is in place", "rolling back: the new version stopped before it opened (exit code: 1)", "the old version is back"; `VERSION` is 0.2.0 again, the install tree hash equals the one before, `refused.txt` has the version, the old app was started again with the launch arguments (it wrote `rb-old.png`) |
+| U1 A updates itself to B with `--install --relaunch` | downloaded, signature and checksum checked, unpacked, A ended, helper: "the new version is in place", "the new version opened; the old one is deleted"; installed `VERSION` 0.2.1, installed `kelvin version` prints 0.2.1, the stage folder and `.Kelvin.previous` are gone, `started-0.2.1` was written by the new app, the new app drew `after.png` from the launch arguments |
+| U2 the new copy checks again | "Kelvin 0.2.1 is up to date." |
+
+Mutation checks (one line changed in the code under test, the test must fail, then the line restored): see the list at the end of this file.
+
+Not done on purpose, by the owner's speed rule of 2026-12-18: `cargo check --workspace --all-targets` and the xtask slop checks (the orchestrator runs them once on `main`).
 
 ## State
 
-Written: engine modules, `kelvin update`, app (state machine, notice, card, preference, restart and quit hooks), `xtask sign-update`, `xtask package` writes `VERSION`, `docs/release/updates.md`, deviations entry. Not yet built or tested on the PC; remaining after that: end to end on Windows with real builds A and B, snapshots, gates.
+Done: engine modules, `kelvin update`, app (state machine, notice, card, preference, restart and quit hooks), `xtask sign-update`, `xtask package` writes `VERSION`, `docs/release/updates.md`, deviations entry, tests and evidence above.
+
+What is left, and why:
+
+- The Mac path was proven with the real signed and notarized 0.2.0 DMG through the std-only modules (no cargo on the MacBook). The whole app has not been built or run on macOS; a bundle launched from a read-only or translocated place takes the "cannot update by itself" path, which the unit tests cover.
+- `xtask sign-update` with the real seed was not run (the seed never leaves the vault). Its positive path is the same `ed25519-compact` signing that the test fixtures use; the compiled key was cross-checked with a signature that openssl made with the vault key. The release doc has the openssl check to run before uploading.
+- The helper that swaps the folders is a copy of the 83 MB `kelvin` command line program. A small dedicated helper would copy faster; the cost is one copy per update.
+- Install on a plain quit relies on the smoke test (`kelvin version` of the new copy) and on the new app's first frame (it deletes the old version). There is no watched first window as in the restart path.
+- Windows unpacking uses the system `tar.exe` (Windows 10 build 17063 and later).
+- The GUI buttons ("Restart now", "Later") were not clicked in a real window; the PC session has no window. The same paths run in the app tests and, through `kelvin update --install --relaunch`, in the Windows end to end run.

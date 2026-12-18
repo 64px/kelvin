@@ -24,6 +24,16 @@ KELVIN_UPDATE_SIGNING_KEY=$(envsync get KELVIN_UPDATE_SIGNING_KEY) ~/kelvin-buil
 cat SHA256SUMS.sig
 ```
 
+Check the signature with a second program before uploading (Homebrew's `openssl`; the macOS `/usr/bin/openssl` cannot verify Ed25519):
+
+```sh
+(printf '\x30\x2a\x30\x05\x06\x03\x2b\x65\x70\x03\x21\x00'; printf '%s' b02910e854247bc4f03bff3b89c7d3badef37402326c8836818777f56233f670 | xxd -r -p) | openssl pkey -pubin -inform DER -out update-key.pem
+tr -d '\n' < SHA256SUMS.sig | xxd -r -p > SHA256SUMS.sig.bin
+openssl pkeyutl -verify -pubin -inkey update-key.pem -rawin -in SHA256SUMS -sigfile SHA256SUMS.sig.bin
+```
+
+It must print `Signature Verified Successfully`. Delete `update-key.pem` and `SHA256SUMS.sig.bin` after.
+
 Never print the seed, never write it to a file, never pass it on a command line. If the seed is lost or leaks: generate a new pair (`openssl genpkey -algorithm ED25519`), replace the vault entry and `PUBLIC_KEY`, and ship that as a release that 0.2.1 installs, signed with the old key. Every copy that is older than that release then cannot update past it until it is installed by hand.
 
 ## Try an update without publishing
