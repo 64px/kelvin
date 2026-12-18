@@ -117,3 +117,7 @@ Cannot do, or traps to design around:
 - **Layer cost.** Rotate, blur, cutout, backdrop blur and partial group opacity render the subtree in its own layer. Fine for a card, expensive for the whole canvas.
 - **The canvas is one surface.** Elements cannot be inserted between board items; everything the tour adds sits over the board or in the Rune chrome, with `raise()` or `paint_order` for stacking.
 - **120 Hz is a target, not a measurement here.** Headless gives CPU per frame only (above). `Spring::new(duration, bounce)` is critically damped at bounce 0 and about 98.6 % settled at `duration`; theme `SLOW` is 0.17 s, `MODERATE` 0.16 s, `FAST` 0.08 s (`theme/motion.rs:6-19`). A tour move longer than that needs its own authored spring, and the design bar's rule for frequency applies: first-time, rare motion may be slower, keyboard-started actions have none.
+
+### 4. Lamp check (2026-12-18, 19:48 GMT)
+
+Astra's concept (`~/kelvin-build/021/tour/concept/concept.md`, "The last trace") arrived at 19:47. A private copy of `concept/lamp` run through the same script (tap Checks, Run DRC) on the installed 0.2.0 app: 1 error, 0 warnings, "Missing connection between items: R1 · D1", with refill on and with refill off. The title stays clean and no update pill appears either way (no zones, so no refill merge). Lamp is 36 KB, three files, KiCad 10 format (`version 20260206`), so the old-format prompt does not apply. Not packaged: it would join `DEMO_BOARDS` (section 2c). Not read in this run: the "5 ignored" count and the ratsnest-only top edge.
