@@ -192,6 +192,7 @@ fn drag_translates_a_shared_inner_trace_once_and_cancel_discards_the_branch() {
     }
     engine.save().unwrap();
     let saved = Engine::open(&file).unwrap();
+    eprintln!("DBG {:?}", segments(&saved));
     assert_eq!(tracks(&saved), (1, 2));
     let mut ends = Vec::new();
     for track in copper(&saved) {
