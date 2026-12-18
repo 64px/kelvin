@@ -347,8 +347,7 @@ fn on_primary(s: &mut State, d: &Drag, tx: &mut Tx) {
         Some(Active::PointEdit(_)) => point_edit::primary(s, d, tx.mods()),
         Some(Active::LocalRatsnest) => local_ratsnest::primary(s, d),
         Some(Active::InspectPick(_)) => inspect_pick::primary(s, d),
-        None if s.tour.is_some() && d.dx.hypot(d.dy) > select::DRAG_SLOP => {}
-        None => select::primary(s, d, tx),
+        None => if s.tour.is_none() || d.dx.hypot(d.dy) <= select::DRAG_SLOP { select::primary(s, d, tx) },
     }
 }
 
@@ -378,7 +377,7 @@ fn secondary_at(s: &mut State, local: [f32; 2], window: [f32; 2], tx: &mut Tx) {
         return;
     }
     tx.instant();
-    if s.tools.active.is_none() && let Some(id) = marker_at(s, local) {
+    if s.tools.active.is_none() && s.tour.is_none() && let Some(id) = marker_at(s, local) {
         super::checks::edit::marker_menu(s, id, [window[0], window[1], window[0], window[1]]);
         return;
     }

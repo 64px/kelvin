@@ -106,11 +106,18 @@ impl State {
         (closed, [open[0].min(closed[0]), open[1].min(closed[1])])
     }
 
+    fn tour_top(&self) -> f64 {
+        if self.ui.window_size[0] < 1100.0 { TOP_ROOM + 32.0 } else { TOP_ROOM }
+    }
+
+    pub(in crate::shell) fn tour_over_margin(&self, local: [f32; 2]) -> bool {
+        self.tour.is_some() && f64::from(local[1]) < self.tour_top()
+    }
+
     fn tour_layout(&self, anchors: &align::Anchors, extent: [f64; 4]) -> align::Layout {
         let (slot, docked) = self.tour_slots();
-        let compact = self.ui.window_size[0] < 1100.0;
-        let top = if compact { TOP_ROOM + 32.0 } else { TOP_ROOM };
-        let side = if compact { 16.0 } else { SIDE_ROOM };
+        let side = if self.ui.window_size[0] < 1100.0 { 16.0 } else { SIDE_ROOM };
+        let top = self.tour_top();
         let bottom = f64::from(frame::fit_margins()[3]);
         align::fit(anchors, extent, slot, docked, align::Insets { left: side, top: top + side, right: side, bottom })
     }

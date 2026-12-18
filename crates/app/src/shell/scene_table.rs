@@ -4,10 +4,7 @@ use crate::shell::feedback::Kind;
 mod stage;
 use stage::{close_up_3d, turned_3d};
 pub const SCENES: &[(&str, fn(&mut State))] = &[
-    ("default", |_| {}),
-    ("tour-drawing", tour::scenes::drawing),
-    ("tour-board", tour::scenes::board),
-    ("tour-from-tabs", tour::scenes::from_tabs),
+    ("default", |_| {}), ("tour-drawing", tour::scenes::drawing), ("tour-board", tour::scenes::board), ("tour-from-tabs", tour::scenes::from_tabs),
     ("window-focus", |s| s.ui.panels = false),
     ("console-open", console::scene),
     ("workspace-tabs", workspace::scenes::tabs),

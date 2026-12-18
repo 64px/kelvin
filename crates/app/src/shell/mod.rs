@@ -69,8 +69,7 @@ pub(crate) mod engine_away;
 pub(crate) mod words;
 pub(crate) mod names;
 pub(crate) mod explain;
-pub(crate) mod workspace;
-mod tour;
+pub(crate) mod workspace; mod tour;
 pub use engine_away::{holds, holds_input};
 mod history;
 mod hud; mod rail;
@@ -672,8 +671,7 @@ pub struct State {
     Tab pub remote_symbols: Option<Box<crate::remote_symbols::RemoteSymbols>>,
     Tab pub remote_panel: Option<Box<crate::remote_panel::RemotePanel>>,
     Tab pub connect_agents: Option<Box<crate::connect_agents::ConnectAgents>>,
-    Window pub first_run: Option<Box<crate::first_run::FirstRun>>,
-    Window pub tour: Option<Box<tour::Tour>>,
+    Window pub first_run: Option<Box<crate::first_run::FirstRun>>, Window pub tour: Option<Box<tour::Tour>>,
     Window pub retiring_listener: Option<std::sync::Weak<std::sync::atomic::AtomicBool>>,
     Window pub follow_system: bool,
     Window pub system_dark: std::cell::Cell<Option<bool>>,
@@ -989,8 +987,7 @@ impl State {
             remote_symbols: None,
             remote_panel: None,
             connect_agents: None,
-            first_run: None,
-            tour: None,
+            first_run: None, tour: None,
             retiring_listener: None,
             follow_system: false,
             system_dark: std::cell::Cell::new(None),
@@ -2864,7 +2861,7 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if !modal_open(s) && !s.confirm.is_open() && let Some(taken) = crate::vcs::compare::on_key(s, ev, tx) {
         return taken;
     }
-    if palette::menu::bar_key(s, ev, tx) { return true; }
+    if palette::menu::bar_key(s, ev, tx) || s.tour_escapes(ev, tx) { return true; }
     s.finish_edit();
     if !key_beside_rebuild(s, ev, tx) {
         s.finish_board_rebuild();
@@ -2896,12 +2893,8 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         s.cancel_plugin_run();
         return true;
     }
-    if ev.key == rune::Key::Escape && !modal && !s.ui.palette_open && tx.focused().is_some_and(|key| !key.starts_with("canvas")) && let Some(canvas) = canvas_key(s) {
+    if ev.key == rune::Key::Escape && !modal && !s.ui.palette_open && tx.focused().is_some_and(|key| !key.starts_with("canvas") && !(s.tour.is_some() && key.starts_with("tour-"))) && let Some(canvas) = canvas_key(s) {
         tx.focus(canvas, tx.focus_visible());
-        return true;
-    }
-    if ev.key == rune::Key::Escape && !modal && !s.ui.palette_open && s.tour.is_some() && s.tools.active.is_none() && s.selected.is_empty() {
-        s.leave_tour();
         return true;
     }
     let plain_tab = ev.key == rune::Key::Tab && !ev.mods.ctrl && !ev.mods.alt && !ev.mods.cmd;
@@ -3196,8 +3189,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .children(strips.then(|| board_strip::row_of(s, &frame)).flatten().map(|strip| chrome_stop(strip, 2)))
         .children(strips.then(|| gerbview::strip::row_of(s, &frame)).flatten().map(|strip| chrome_stop(strip, 2)))
         .children(strips.then(|| viewer3d::strip::row_of(s, &frame)).flatten().map(|strip| chrome_stop(strip, 2)))
-        .children(has_notice.then(|| frame.pin_in_focus(s, free_notices, Some(workspace::split::pane_top(s)), Some(0.0), None, Some(0.0))))
-        .children(tour::margin(s, &frame))
+        .children(has_notice.then(|| frame.pin_in_focus(s, free_notices, Some(workspace::split::pane_top(s)), Some(0.0), None, Some(0.0)))).children(tour::margin(s, &frame))
         .children(agentbar::layer(s, &frame, cx.layout_size("free-notices").filter(|_| has_notice)))
         .children(history::popover(s, &frame).map(|p| chrome_stop(p, 7)))
         .child(frame.pin_in_free(col().key("notices").gap(8.0).items_end().children(crate::support::card(s)).child(toasts::view(s)), None, Some(e), Some(frame::ABOVE_PALETTE), None))

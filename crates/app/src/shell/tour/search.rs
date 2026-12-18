@@ -1,9 +1,13 @@
 use rune::{El, TextEdit, row, text};
 
+use kelvin_engine::kiid::Kiid;
+
 use super::super::chrome::{self, Weight};
 use super::super::keymap::Action;
+use super::super::palette::menu::{Pick, Row};
 use super::super::palette::Target;
 use super::super::State;
+use super::facts::{Check, Note};
 use crate::theme::text as ty;
 
 const ALLOWED: [Action; 7] = [Action::RunDrc, Action::ViewBoard, Action::ViewSchematic, Action::ToggleChecks, Action::RouteSingleTrack, Action::Undo, Action::Redo];
@@ -40,4 +44,17 @@ pub fn help(s: &State) -> Option<El> {
                 })
             })),
     )
+}
+
+pub fn pad_menu(s: &State, pad: Option<Kiid>) -> Vec<Row> {
+    let (Some(pad), Some(tour)) = (pad, s.tour.as_ref()) else { return Vec::new() };
+    let checked = s.tour_facts().is_some_and(|facts| facts.check != Check::Never);
+    let refused = if pad != tour.anchors.pads[0] {
+        Some(Note::StartAtR1)
+    } else if !checked {
+        Some(Note::CheckFirst)
+    } else {
+        None
+    };
+    vec![Row::Item { label: s.tr("Route").to_owned(), keys: s.keymap.caps(Action::RouteSingleTrack), pick: Pick::RoutePad(pad), disabled: refused.map(Note::words), checked: None }]
 }

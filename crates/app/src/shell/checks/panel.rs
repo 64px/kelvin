@@ -354,13 +354,13 @@ fn run_bar(s: &State, k: &Kit, c: &Colors) -> El {
         .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
         .child(run)
         .child(spacer())
-        .child(
+        .children(s.tour.is_none().then(|| {
             icon_button(c, "checks-more".into(), &OPTIONS, space::ICON_BUTTON, s.checks.more_open)
                 .role("button")
                 .label("Check options")
                 .help("Options, reports, rules and markers")
-                .on_press(|s: &mut State| s.checks.more_open = !s.checks.more_open),
-        )
+                .on_press(|s: &mut State| s.checks.more_open = !s.checks.more_open)
+        }))
 }
 
 pub fn overlay(s: &State) -> Option<El> {
@@ -449,7 +449,7 @@ fn finding_page(s: &State, k: &Kit, c: &Colors, width: f32, height: f32) -> El {
         .pt(step::S3)
         .pb(step::S2)
         .gap(step::S2)
-        .child(segments(s, k))
+        .children(s.tour.is_none().then(|| segments(s, k)))
         .children(problem.is_none().then(|| filters(s, c)).flatten());
     let detail = selected.map(|v| {
         scrolled(

@@ -1,6 +1,8 @@
 use super::super::feedback::Kind;
 use super::super::keymap::Action;
-use super::super::State;
+use rune::{Key, KeyEvent, Tx};
+
+use super::super::{State, modal_open};
 
 fn permits(a: Action) -> bool {
     matches!(
@@ -62,5 +64,23 @@ impl State {
         };
         self.say(Kind::Info, "Practice board", words);
         true
+    }
+}
+
+impl State {
+    pub(in crate::shell) fn tour_escapes(&mut self, ev: &KeyEvent, tx: &Tx) -> bool {
+        let at_root = ev.key == Key::Escape
+            && self.tour.is_some()
+            && !modal_open(self)
+            && !self.confirm.is_open()
+            && !self.ui.palette_open
+            && !self.ui.feedback.history_open
+            && self.tools.active.is_none()
+            && self.selected.is_empty()
+            && tx.focused().is_none_or(|key| key.starts_with("canvas") || key.starts_with("tour-"));
+        if at_root {
+            self.leave_tour();
+        }
+        at_root
     }
 }

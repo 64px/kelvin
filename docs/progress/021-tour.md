@@ -1,12 +1,17 @@
 # 021 tour: guided tour inside onboarding
 
-Lane `tour` of Kelvin 0.2.1. Branch `021-tour`. PC seat `seat-app2`. Review packages: `~/kelvin-build/021/tour/review-<N>/`.
+Lane `tour` of Kelvin 0.2.1. Branch `021-tour`. PC seat `seat-app1` since 22:12 GMT (`seat-app2` belongs to `021-attach-live`). Review packages: `~/kelvin-build/021/tour/review-<N>/`.
 
-## Status (2026-12-18, 20:50 GMT)
+## Status (2026-12-18, 23:00 GMT)
 
-Building "The last trace" (`~/kelvin-build/021/tour/concept/concept.md`), order of its section "Build it in this order", 1 to 4. Checkpoint 2 = aligned drawing-to-board reveal (strip of frames 0 to 320 ms plus settled, and the reduced-motion cut), Search, drc, finding, route R1.2 to D1.2, stale result, Run DRC, zero (strip of snapshots), Leave back to a real origin tab; 1440x900 light and dark, 960x640 light; endpoint drift measured to one physical pixel. Isolation may be partial at checkpoint 2 and the README must say what is and is not isolated.
+Checkpoint 2 is packaged at `~/kelvin-build/021/tour/review-2/` (README there). Every frame and snapshot was judged on seat-app1 at 1440x900 light and dark and 960x640 light.
 
-The whole manual path runs on the practice board and was captured on seat-app2: Search, `drc`, finding, Route from R1, preview 12.7000 mm, connect, "Board changed since the last DRC.", Run DRC, "No errors or warnings." Wrong start and premature finish are refused with the margin sentences.
+Found and fixed while judging the checkpoint:
+- `dock::free_with_checks(.., true)` ignored the Checks dock (the inspector content flag read the stored layout), so the fit targeted the closed slot and D1 slid under Checks. Fixed in `dock.rs`; the new test measures the extent inside the open slot.
+- `dock/viewport.rs::preserve` re-anchored the pinned practice canvases in window space and dropped their pin, so at 960 wide the board kept its window position while the navigator closed and half of it landed under Checks. Pinned canvases now only take the new viewport (the pin keeps pad positions slot-relative). The test `opening_checks_through_the_dock_keeps_the_extent_in_the_free_slot_and_at_1440_the_pads_in_place` failed before this change (extent 338..866 outside slot 0..640 at 960) and passes after.
+- The pad right-click menu was KiCad's full footprint menu (Cut, Delete, Properties). In the tour it is one row, "Route" (disabled with its reason on any other pad or before the first check); no other board context menu opens.
+- Footprint property fields in the navigator (typing into the practice board) are not shown in the tour; Checks marker menus and the Checks options button are off.
+- Escape leaves the tour from a focused tour button; the route crosshair is not drawn over the margin.
 
 ## Done
 
@@ -22,7 +27,7 @@ The whole manual path runs on the practice board and was captured on seat-app2: 
 - Quiet board: fabrication and courtyard layers hidden, pad net text off, for the tour board only.
 - Agent requests get a busy reply while the tour runs; autosave and recovery are off; Escape at the tour root leaves; Lamp is exempt from FirstBoard, FirstCheck, the old-format prompt and the 90 s agent offer (the practice board is installed without `receipt::installed`).
 - Route inspector in the navigator got its missing horizontal padding (`tools/route/inspector.rs`; it clipped its labels at the sidebar edge in every route).
-- Tests (`shell/tour/tests.rs`, each seen failing once against a broken line): endpoint drift at 1, 1.5 and 2 times scale, docked and undocked, at 1440x900 and 960x640; opening Checks does not move the pads; Leave returns the open board.
+- Tests (`shell/tour/tests.rs`, each seen failing once against a broken line): endpoint drift at 1, 1.5 and 2 times scale, docked and undocked, at 1440x900 and 960x640 (worst 0.000000000 physical pixels over the 12 poses); opening Checks through the real dock keeps the extent inside the free slot and, at 1440, the pads in place; Leave returns the open board, view and docks.
 
 ## Decisions
 
@@ -36,10 +41,12 @@ The whole manual path runs on the practice board and was captured on seat-app2: 
 - 19:10 GMT: `pc-sh` exit 75 (drive C 5.5 GB free, floor 10 GB). At 19:23 GMT drive C showed 26.8 GB free.
 - 20:14 GMT: `pc-sh` exit 75 again (C 9.5 GB, then 9.1 GB; at 20:18 GMT 6.2 GB). At 20:22 GMT C showed 31 GB and builds went on.
 - 20:41 GMT on: `pc-sh` exit 76, lane `021-attach-live` holds seat-app2 with a cargo build in the same checkout and target folder; I retry in the background and write code meanwhile.
+- 21:28 to 22:12 GMT: seat-app2 starved by `021-attach-live` chaining calls; the orchestrator moved me to seat-app1 (builds 16 on, tests green, drift 0.000000000 px).
+- 22:28 GMT: `pc-sh` exit 75 on seat-app1 (drive C 2.9 GB free of 975 GB, floor 10 GB; the seat's target folder is 8.7 GB). The batch written after 22:25 (tour pad menu, hidden selection details in tour, marker menus off in tour, Escape from a focused tour button, an extent-in-open-slot test) is written and not built; I retry every few minutes.
 
 ## Remaining
 
-Capture package (review-2), then: select-tool drags and other pointer edits are still allowed on the practice board (the guard covers `run` only), native menu items and file drops, plugin, console and IPC entry points, entry (invitation), Help and Search "Take the tour", ledger outcome, asynchronous preparation ("Opening the practice board..."), run-id stamping of async results, Checks tabs ERC and Parity are shown in the dock, `Review an example` fork, a11y names for the two pads, decision table of the error-recovery rows.
+Capture package (review-2), then: native menu items and file drops outside `run`, plugin, console and IPC entry points, clipboard, entry (invitation), Help and Search "Take the tour", ledger outcome, asynchronous preparation ("Opening the practice board..."), run-id stamping of async results (a DRC that ends after Leave), `Review an example` fork, a11y names for the two pads, focus on Run DRC at the last step, cancel during DRC and Leave during a route captures, a window run for real frame timing, a release-build timing on a clean machine.
 
 ## Prep for the new concept (2026-12-18, 19:45 GMT)
 

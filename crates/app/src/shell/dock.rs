@@ -301,7 +301,11 @@ pub(crate) fn free_with_checks(s: &State, window: [f32; 2], checks: bool) -> [f3
     let rail = rail_of(s);
     let mut layout = *layout_of(s);
     layout.checks = checks;
-    let r = resolve(&layout, window, rail, want_of(s), content_of(s, s.ui.view), !s.ui.panels, min_canvas_w(s));
+    let mut content = content_of(s, s.ui.view);
+    if matches!(s.ui.view, View::Board | View::Schematic) {
+        content[1] = matches!(s.opening, Opening::Ready) && checks;
+    }
+    let r = resolve(&layout, window, rail, want_of(s), content, !s.ui.panels, min_canvas_w(s));
     [(window[0] - r.sidebar - r.inspector).max(0.0), (window[1] - super::frame::BAR_H - r.dock - rail).max(0.0)]
 }
 

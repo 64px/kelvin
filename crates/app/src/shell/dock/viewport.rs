@@ -86,6 +86,10 @@ pub(super) fn preserve(s: &mut State, previous: Frame) {
         if canvas.viewport()[0] <= 0.0 {
             continue;
         }
+        if canvas.pinned() {
+            canvas.set_viewport([f64::from(next[2]), f64::from(next[3])]);
+            continue;
+        }
         let zoom = canvas.points_per_nm;
         let sign = [if canvas.scene.mirror { -1.0 } else { 1.0 }, 1.0];
         let previous = s.ui.dock_offsets[index].take().filter(|last| last.center == canvas.center && last.zoom == zoom);
