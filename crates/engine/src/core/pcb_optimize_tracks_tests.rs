@@ -63,7 +63,7 @@ fn zigzag_board(name: &str, locked: bool) -> Engine {
 fn a_zigzag_track_becomes_shorter_with_fewer_segments_around_a_foreign_pad_and_one_undo_restores_it() {
     let mut engine = zigzag_board("optimize-zigzag", false);
     let before = engine.design().render(DocId::Board);
-    let markers = engine.query("drc.markers", &json!({ "include_excluded": true })).unwrap();
+    let markers = engine.query("drc.markers", &json!({ "severities": ["error", "warning", "exclusion"] })).unwrap();
     let (tracks, length) = (track_count(&engine), copper_length(&engine));
 
     let report = optimize(&mut engine, json!({ "nets": ["N1"] }));
@@ -74,7 +74,7 @@ fn a_zigzag_track_becomes_shorter_with_fewer_segments_around_a_foreign_pad_and_o
     assert!(saved > 0 && (length - copper_length(&engine) - saved as f64).abs() < 2.0, "saved {saved} of {length}");
     assert_eq!(report["tracks_before"].as_u64().unwrap() as usize, tracks);
     assert_eq!(report["tracks_after"].as_u64().unwrap() as usize, track_count(&engine));
-    assert_eq!(engine.query("drc.markers", &json!({ "include_excluded": true })).unwrap(), markers, "the shorter route adds no violation next to the foreign pad");
+    assert_eq!(engine.query("drc.markers", &json!({ "severities": ["error", "warning", "exclusion"] })).unwrap(), markers, "the shorter route adds no violation next to the foreign pad");
 
     engine.undo().unwrap();
     assert_eq!(engine.design().render(DocId::Board), before, "one undo step");
