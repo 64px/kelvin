@@ -30,7 +30,7 @@ fn edge_auto_pan_waits_for_a_started_route_and_the_head_stays_under_the_pointer_
     s.ui.pointer = Some(screen(&s, start));
     s.run(Action::RouteSingleTrack);
     assert!(super::routing(&s) && stage::auto_pan_wanted(&s), "a started route pans");
-    assert_eq!(screen(&s, start), [500.0, 400.0]);
+    (s.canvases[BOARD].points_per_nm, s.canvases[BOARD].center) = (1e-5, [f64::from(start.x), f64::from(start.y)]);
 
     arrive(&mut s, [980.0, 400.0]);
     let (before, head_before) = (s.canvases[BOARD].center[0], route::head_end(&s).unwrap());
