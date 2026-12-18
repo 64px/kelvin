@@ -52,7 +52,7 @@ pub(super) fn run<R>(world: &mut World<'_>, settings: &RoutingSettings, f: impl 
     f(&mut ctx)
 }
 
-fn visible_items(world: &World<'_>, node: NodeId) -> Vec<ItemId> {
+pub(super) fn visible_items(world: &World<'_>, node: NodeId) -> Vec<ItemId> {
     let mut items: Vec<ItemId> = world.index_items(node).collect();
     if node != World::ROOT {
         items.extend(world.index_items(World::ROOT).filter(|id| !world.overrides(node, *id)));
@@ -60,7 +60,7 @@ fn visible_items(world: &World<'_>, node: NodeId) -> Vec<ItemId> {
     items
 }
 
-fn assert_drc_clean(world: &World<'_>, node: NodeId, extra: &[&Line]) {
+pub(super) fn assert_drc_clean(world: &World<'_>, node: NodeId, extra: &[&Line]) {
     for id in visible_items(world, node) {
         let obstacle = world.check_colliding(node, world.item(id), ANY_T);
         assert!(obstacle.is_none(), "item {id:?} violates clearance against {:?}", obstacle.map(|o| o.item));

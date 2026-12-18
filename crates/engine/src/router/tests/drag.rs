@@ -4,15 +4,15 @@ use crate::router::pns_layerset::PnsLayerRange;
 use crate::router::pns_multi_dragger::MultiDragger;
 use crate::router::pns_via::{Via, ViaType};
 use crate::settings::layer_ids::{B_CU, F_CU};
-use crate::router::pns_item::{Item, ItemId, NetHandle, SEGMENT_T};
+use crate::router::pns_item::{Item, ItemId, NetHandle, SEGMENT_T, VIA_T};
 use crate::router::pns_itemset::ItemSet;
 use crate::router::pns_node::{NodeId, World};
 use crate::router::pns_routing_settings::{PnsMode, RoutingSettings};
-use crate::router::pns_router::DM_CORNER;
+use crate::router::pns_router::{DM_ANY, DM_CORNER};
 
 use super::fixtures::{self, NET};
 use super::mocks::{MockIface, MockRuleResolver};
-use super::placers::{net_lines, new_world, routing_settings, run, starting_at, track, OBSTACLE_NET, WIDTH};
+use super::placers::{assert_drc_clean, net_lines, new_world, routing_settings, run, starting_at, track, OBSTACLE_NET, WIDTH};
 
 fn start(world: &mut World<'_>, settings: &RoutingSettings, mode: i32, at: V2, item: ItemId) -> Dragger {
     let mut dragger = Dragger::new(World::ROOT);
@@ -183,5 +183,97 @@ fn multidrag_takes_a_loose_track_end_along_and_keeps_the_pad_end_attached() {
 
         let at_pad = world.find_joint(node, pad_end, F_CU, NET1).expect("the pad end");
         assert_eq!(at_pad.link_count(&world, SEGMENT_T), 1, "{mode_name}");
+    }
+}
+
+fn via_positions(world: &World<'_>, node: NodeId, net: NetHandle) -> Vec<V2> {
+    let mut positions: Vec<V2> =
+        world.all_items_in_net(node, net, VIA_T).into_iter().map(|id| world.item(id).as_via().expect("via").pos).collect();
+    positions.sort_by_key(|p| (p.x, p.y));
+    positions
+}
+
+fn track_between(world: &World<'_>, node: NodeId, from: V2, to: V2, net: NetHandle) -> Option<usize> {
+    let joint = world.find_joint(node, from, F_CU, net)?;
+    joint.link_list().iter().filter(|id| world.item(**id).of_kind(SEGMENT_T)).find_map(|id| {
+        let line = world.assemble_line(node, *id);
+        (line.cpoint(0) == to || line.clast_point() == to).then(|| line.segment_count() as usize)
+    })
+}
+
+#[test]
+fn walkaround_and_shove_drag_several_vias_and_their_fanout_together() {
+    let (via_a, via_b, via_c) = (V2::new(0, 0), V2::new(0, 2000000), V2::new(2000000, 0));
+    let stub_a = V2::new(-5000000, 0);
+    let stub_c = V2::new(2000000, -5000000);
+    let delta = V2::new(1000000, 500000);
+
+    for (name, mode) in [("mark obstacles", PnsMode::MarkObstacles), ("walkaround", PnsMode::Walkaround), ("shove", PnsMode::Shove)] {
+        let resolver = MockRuleResolver::default();
+        let iface = MockIface::new(&resolver);
+        let mut world = new_world(&resolver, &iface);
+        let mut items = ItemSet::new();
+        for (pos, net) in [(via_b, NET), (via_c, OBSTACLE_NET), (via_a, NET)] {
+            items.add(world.add_raw(World::ROOT, Item::Via(fixtures::through_via((pos.x, pos.y), net))));
+        }
+        track(&mut world, (via_a.x, via_a.y), (via_b.x, via_b.y), NET);
+        track(&mut world, (via_a.x, via_a.y), (stub_a.x, stub_a.y), NET);
+        track(&mut world, (via_c.x, via_c.y), (stub_c.x, stub_c.y), OBSTACLE_NET);
+
+        let settings = routing_settings(mode);
+        let mut dragger = Dragger::new(World::ROOT);
+        dragger.set_world(World::ROOT);
+        dragger.set_mode(DM_ANY);
+        assert!(run(&mut world, &settings, |ctx| dragger.start(ctx, via_a, &items)), "{name}");
+        assert!(run(&mut world, &settings, |ctx| dragger.drag(ctx, via_a + delta)), "{name}");
+
+        let mut status = false;
+        assert!(!dragger.get_force_mark_obstacles_mode(&mut status), "{name}");
+        assert!(status, "{name}");
+
+        let node = dragger.current_node();
+        assert_eq!(via_positions(&world, node, NET), [via_a + delta, via_b + delta], "{name}");
+        assert_eq!(via_positions(&world, node, OBSTACLE_NET), [via_c + delta], "{name}");
+        assert!(track_between(&world, node, stub_a, via_a + delta, NET).is_some(), "{name}: the fanout of via A");
+        assert!(track_between(&world, node, stub_c, via_c + delta, OBSTACLE_NET).is_some(), "{name}: the fanout of via C");
+        assert_eq!(track_between(&world, node, via_a + delta, via_b + delta, NET), Some(1), "{name}: the track between the vias");
+        assert_drc_clean(&world, node, &[]);
+    }
+}
+
+#[test]
+fn a_row_of_dragged_vias_lands_on_its_neighbours_without_colliding_with_them() {
+    let pitch = V2::new(1500000, 0);
+
+    for (name, mode) in [("mark obstacles", PnsMode::MarkObstacles), ("walkaround", PnsMode::Walkaround), ("shove", PnsMode::Shove)] {
+        let resolver = MockRuleResolver::default();
+        let iface = MockIface::new(&resolver);
+        let mut world = new_world(&resolver, &iface);
+        let mut items = ItemSet::new();
+        for i in 0..3_i32 {
+            let net = NetHandle(i as usize + 1);
+            let pos = V2::new(pitch.x * i, 0);
+            items.add(world.add_raw(World::ROOT, Item::Via(fixtures::through_via((pos.x, pos.y), net))));
+            track(&mut world, (pos.x, pos.y), (pos.x, 5000000), net);
+        }
+
+        let settings = routing_settings(mode);
+        let mut dragger = Dragger::new(World::ROOT);
+        dragger.set_world(World::ROOT);
+        dragger.set_mode(DM_ANY);
+        assert!(run(&mut world, &settings, |ctx| dragger.start(ctx, V2::ZERO, &items)), "{name}");
+
+        for step in [V2::new(750000, 0), pitch, V2::new(-1500000, 0)] {
+            assert!(run(&mut world, &settings, |ctx| dragger.drag(ctx, step)), "{name} {step:?}");
+            let mut status = false;
+            assert!(!dragger.get_force_mark_obstacles_mode(&mut status), "{name} {step:?}");
+            assert!(status, "{name} {step:?}");
+            let node = dragger.current_node();
+            for i in 0..3_i32 {
+                let net = NetHandle(i as usize + 1);
+                assert_eq!(via_positions(&world, node, net), [V2::new(pitch.x * i, 0) + step], "{name} {step:?}");
+            }
+            assert_drc_clean(&world, node, &[]);
+        }
     }
 }
