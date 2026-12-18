@@ -95,7 +95,7 @@ Open the **Layers** tab of the appearance panel (`Alt+L`) in the left sidebar to
 | Sketch tracks as outlines | `K` |
 | Switch to a layer preset | `Ctrl+Tab` |
 | Switch to a viewport | `Shift+Tab` |
-| Highlight a net under the cursor | `` ` `` (backquote) over a track or pad (`Shift+` clears it) |
+| Highlight a net under the cursor | `` ` `` (backquote) over a track or pad (``Shift+` `` clears it) |
 
 **Layer Presets** and **Viewports** at the bottom of the sidebar store reusable layer visibility sets and camera views. The **Objects** tab shows and hides item types such as tracks, vias, pads, zones, and the ratsnest. The **Nets** tab lists every net and sets net colors.
 

@@ -61,7 +61,7 @@ For each request, Kelvin starts the agent with Kelvin's tools only, so the agent
 
 Use the mode button on the right of the bar to choose how edits apply:
 
-- **Review** ("Accept or reject each proposal before it applies."): Each proposal appears as a card above the bar titled **Proposal from Claude**. The card shows how many items were added, changed, and removed, whether DRC found anything new near the change (**DRC near the change**), and each field change as old value and new value. Kelvin previews the change on the canvas before you accept it; click the eye button to hide the preview.
+- **Review** ("Accept or reject each proposal before it applies."): Each proposal appears as a card above the bar titled with the agent's name, for example **Proposal from Claude**. The card shows how many items were added, changed, and removed, whether DRC found anything new near the change (**DRC near the change**), and each field change as old value and new value. Kelvin previews the change on the canvas before you accept it; click the eye button to hide the preview.
   - To apply the proposal, click **Accept** or press `Ctrl+Enter`.
   - To discard it, click **Reject** or press `Ctrl+Backspace`.
   - To step through the edits inside a proposal, click the arrows on the card.
