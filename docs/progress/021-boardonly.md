@@ -43,9 +43,26 @@ CLI/MCP harness: 0 panics (the tools reach the engine through the same registry,
 - Copy: the no-schematic, no-board and no-3D-board notices said "the switch at the top left"; the switch is at the top centre. Now "Switch to Board at the top." and "Switch to Schematic at the top."
 - Snapshots (before the copy fix): `~/kelvin-build/021/boardonly/board-issue9.png`, `board-pic.png`, `sheet-plain-issue9.png`, `sheet-plain-pic.png`.
 
+## Break and restore (seat-eng2, 2026-12-18 23:10 to 23:25)
+
+| Break (one changed line, restored after) | Harness | Result |
+| --- | --- | --- |
+| `schematic.find` removed from the guard list | engine | FAILED, 4 panics: `query schematic.find` on the four fixtures |
+| `check {erc: true}` guard in `ax/check.rs` replaced by the old panic | CLI | FAILED, 1 panic: `legacy check {"erc":true}` |
+| `schematic.update_symbol_fields` removed from the guard list | app | FAILED, 2 panics: `ChangeSymbols` and `UpdateSymbols` in the Board view |
+
+First tries that did not fail the harness, and why: a break in `ax/find_sch.rs` (the `find` tool refuses earlier, so the line is unreachable on a board-only project) and `symbol.library_links` (the dialogs read the update fields; the library links dialog guards itself).
+
+## Snapshots (after the copy fix), judged by eye
+
+- `~/kelvin-build/021/boardonly/board-issue9.png`: 20 by 10 mm board, Board view, calm; layers panel, tool strip, the Board / Schematic / 3D switch. Grade B (nothing misleads; the empty board has no hint of what to do, which is the same for any empty board).
+- `~/kelvin-build/021/boardonly/board-pic.png`: the PIC programmer board with its schematic removed, Board view; identical to a project with a schematic except the Schematic tab.
+- `~/kelvin-build/021/boardonly/sheet-plain-issue9.png` and `sheet-plain-pic.png`: Schematic tab: "This project has no schematic" and "Switch to Board at the top." (the old text said "the switch at the top left"; the switch is at the top centre). Grade A for the state: the title says what is true, the line says what to do, the switch is where the line points.
+- Untested: split view with a schematic partner (the split action is disabled without a schematic, "This project has no schematic."; the harness runs it), dark mode (no change).
+
 ## Remaining
 
-- Break-and-restore evidence; snapshots after the copy fix.
+- Nothing for the lane. Out of scope and open: the microwave inductor loop (above).
 
 ## Decisions
 
