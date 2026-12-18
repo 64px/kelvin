@@ -23,3 +23,7 @@ Done (head of branch `021-autopan`):
 Remaining: slop gates, `cargo check --workspace --all-targets`, `cargo xtask settings` (default change), real-app scene snapshots.
 
 Logs: `~/kelvin-build/021/autopan/*.log`.
+
+## Blockers
+
+- 2026-12-18 20:16 UTC: `pc-sh` exit 75 (drive C 7240 MB free of the 10000 MB floor). Retrying every 10 minutes. Gates, workspace check, settings gate and the real-app snapshots wait for it.
