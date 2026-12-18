@@ -16,7 +16,6 @@ pub use lookup::pcb_action_named;
 pub(super) use lookup::{KeyHit, KeySource, action_named, differing};
 use super::tools::edit_keys::Edit;
 pub use platform::{MAC_RESERVED, alt_name, kicad_caps, mod_name, needs_fn, session_settings_dir};
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Action {
     Palette,
@@ -1419,6 +1418,7 @@ const ROWS: &[Row] = &[
     Row(Action::GroupLeave, "common.Interactive.groupLeave", "", "Edit", Scope::Everywhere, ""),
     Row(Action::Command("pcbnew.InteractiveEdit.rotateCcw"), "pcbnew.InteractiveEdit.rotateCcw", "", "Edit", Scope::Board, "r"),
     Row(Action::Command("pcbnew.InteractiveEdit.rotateCw"), "pcbnew.InteractiveEdit.rotateCw", "", "Edit", Scope::Board, "shift+r"),
+    Row(Action::Command("kelvin.Edit.rotateByAngle"), "kelvin.Edit.rotateByAngle", "Rotate by Angle", "Edit", Scope::Board, "mod+r"),
     Row(Action::Command("pcbnew.InteractiveEdit.flip"), "pcbnew.InteractiveEdit.flip", "", "Edit", Scope::Board, "f"),
     Row(Action::Command("pcbnew.EditorControl.toggleLock"), "pcbnew.EditorControl.toggleLock", "", "Edit", Scope::Board, "l"),
     Row(Action::Command("pcbnew.InteractiveEdit.deleteFull"), "pcbnew.InteractiveEdit.deleteFull", "", "Edit", Scope::Board, "shift+delete"),

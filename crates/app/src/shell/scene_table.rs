@@ -584,6 +584,8 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("route-sizes-error", |s| tools::sizes_scene(s, "error")),
     ("route-sizes-walk", |s| tools::sizes_scene(s, "walk")),
     ("route-via-layer", tools::via_scene),
+    ("rotate-angle", |s| tools::rotate_scene(s, "U1", "45")),
+    ("rotate-angle-invalid", |s| tools::rotate_scene(s, "U1", "4x")),
     ("break-track-locked", tools::break_scene),
     ("inspect-pick-clearance", tools::inspect_pick_scene),
     ("layer-pair", |s| tools::pair_scene(s, "open")),
