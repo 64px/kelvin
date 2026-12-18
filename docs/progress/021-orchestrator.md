@@ -22,3 +22,16 @@ Task ids are `node:delegated-task:command%3Amcp%3A8a048e25-a809-423c-9295-05324d
 Tour loop: the lane ends its turn with `CRITIQUE CHECKPOINT <N>: ~/kelvin-build/021/tour/review-<N>/`. The orchestrator starts a new delegate_task on codex `gpt-6.3-astra` (reasoningEffort high or above) for a harsh critique, then sends the findings back to the tour thread. The owner sees the tour only after Astra passes it.
 
 Merge: each lane head into `main` after `cargo check --workspace --all-targets` on the PC. After merges, add the 0.2.1 features to `docs/manual/` (list in `docs/progress/021-manual.md`). The website goes out ahead of the release (owner: yes); no version bump, tag or release until the owner says so.
+
+## Quality gate before each merge (owner, 2026-12-18: "orchestrate all of them and make sure its all GOOD high quality implementation")
+
+1. Read the lane's full diff against main myself: port fidelity (the PR's C++ against the Rust), no slop, no test that restates code, deviation entries present, no new tokens in saved files.
+2. Check the evidence the lane reports by rerunning the key test or gate on its seat, not by trusting the summary.
+3. UI lanes (autopan, rotate, pad-entry HUD, hairline, updater card, tour): open the snapshots myself. Tour passes Astra first.
+4. Independent GPT-6.3 Astra code review for the risky lanes: updater (security and the user's install), pns-drag, teardrop (saved files), autosave (the user's files).
+5. Send findings back to the lane's thread; merge only when clean and `cargo check --workspace --all-targets` passes on the PC.
+
+## After every lane is merged
+
+- Add the 0.2.1 features to `docs/manual/`.
+- Draft the 0.2.1 release notes in `docs/release/0.2.1-notes.md` (owner: only when all is finished). The first two non-empty lines of the GitHub release body are what 0.2.0's update card shows: say it is the last manual install and how to replace the app. Top of the page: one download per platform with two steps each. Check that the Windows package unpacks to the same default folder as 0.2.0. Publish nothing until the owner says so.
