@@ -230,7 +230,7 @@ Skill: `~/.agents/skills/seo-aeo` (OpenAEO vendored + Jam's prompts verbatim). A
 Done:
 - Reviewed the earlier agent's uncommitted SEO work (guide pages `public/{mcp,kicad,speed}`, footer guide links, FAQ items, llms.txt). Kept it; fixed its wrong facts: `kelvin pcb fab --house` → `--preset` (`crates/ax/src/fab.rs`); token run was KiCad 10.0.7, not 10.0.8, and non-cache tokens are 131,091 / 350,416 (`docs/audit/2026-12-16/round5/README.md`); "100% offline" claims replaced by what the code supports (HTTP libraries, remote parts, PCM and git remotes use the network); llms.txt lead no longer says "built on KiCad 10's engine".
 - Sitemap `lastmod` per URL from `git log` of its source files (`{{LASTMOD paths}}` in `seo/sitemap.xml`, `lastChanged` in `vite.config.ts`); dirty or untracked paths use the build date.
-- `vercel.json`: 308 from `kelvin-five.vercel.app` to trykelvin.app (the old host served a 200 copy).
+- `kelvin-five.vercel.app` 308s to trykelvin.app through the Vercel project's domain setting (a `vercel.json` host redirect did not fire on that host and was removed).
 - Test `guide pages repeat the measured figures...` in `scripts/measured.test.mjs`: fails when a guide page's figures drift from copy.json / llms-full.txt / measured.json. Seen red with 9.3→9.4, green restored. `pnpm build` passes; 5/5 tests pass.
 - Live checks: all AI crawlers 200, robots open, homepage schema valid, http/www 308 to apex, 404 correct. Guide pages 404 live until deployed.
 
@@ -238,4 +238,4 @@ Done:
 - From the audit: guide page titles and first lines now answer the questions Claude lost (p23 "faster editor that opens KiCad files", p24 "let Claude Code edit a KiCad board", p08 speed); homepage FAQ adds that question and FAQPage JSON-LD; the Mac app is described as notarized (it is); ngspice ships on Windows and macOS; the stability answer matches the release notes; kelvin.ai disambiguation; "not a KiCad MCP server" reworded to what Kelvin is.
 - Google Search Console: domain property trykelvin.app verified by DNS TXT (Cloudflare Domain Connect), sitemap Success. Bing Webmaster Tools: imported from GSC, sitemap submitted. IndexNow key `public/df10b799619672f42225e38b70387928.txt`; run `pnpm indexnow` after each deploy.
 
-Remaining: after deploy, GSC "Request indexing" for the four URLs, `pnpm indexnow`, Bing Site Scan; then `../aeo/actions.md` N1–N11 (most need the user's accounts); analytics decision; Core Web Vitals (PageSpeed API quota was exhausted on 2026-12-18).
+Deployed 2026-12-18 (`71358c2f7`): four pages 200, IndexNow 202 for 4 URLs. Remaining: `../aeo/actions.md` N1–N11 (most need the user's accounts); analytics decision; Core Web Vitals (PageSpeed API quota was exhausted on 2026-12-18).
