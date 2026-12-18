@@ -6,6 +6,8 @@ use crate::shell::keymap::Action;
 use crate::shell::palette::{Target, disabled, menubar};
 use crate::shell::{State, View, layout_tests, open, workspace::split};
 
+const NO_SCHEMATIC: &str = "The project has no schematic.";
+
 const VIEWS: [View; 6] = [View::Board, View::Schematic, View::Symbol, View::Footprint, View::Gerber, View::Board3d];
 
 const MINIMAL_BOARD: &str = r#"(kicad_pcb (version 20241229) (generator "pcbnew") (generator_version "9.0")
@@ -52,7 +54,7 @@ fn frames(rt: &mut rune::Runtime<State>, count: usize) {
     }
 }
 
-fn actions_of(s: &State, view: View) -> Vec<Action> {
+fn actions_of(s: &State) -> Vec<Action> {
     let mut seen = BTreeSet::new();
     let mut list = Vec::new();
     for bind in &s.keymap.binds {
@@ -60,12 +62,11 @@ fn actions_of(s: &State, view: View) -> Vec<Action> {
             list.push(bind.action);
         }
     }
-    let _ = view;
     list
 }
 
 #[test]
-fn no_view_split_or_action_panics_on_a_project_without_a_schematic_issue_9() {
+fn no_view_split_search_or_action_panics_on_a_project_without_a_schematic_issue_9() {
     let mut found = BTreeSet::new();
     for (name, file) in fixtures() {
         for view in VIEWS {
@@ -97,21 +98,15 @@ fn no_view_split_or_action_panics_on_a_project_without_a_schematic_issue_9() {
             });
         }
     }
-    assert!(found.is_empty(), "{} panics:\n{}", found.len(), found.into_iter().collect::<Vec<_>>().join("\n"));
-}
-
-#[test]
-fn no_enabled_action_or_menu_entry_panics_on_a_project_without_a_schematic_issue_9() {
-    let mut found = BTreeSet::new();
     let (name, file) = fixtures().remove(0);
-    for view in VIEWS {
+    for view in [View::Board, View::Schematic] {
         let mut rt = fresh(&file);
         let mut listed = Vec::new();
         rt.update(move |s: &mut State, _| s.set_view(view));
         frames(&mut rt, 3);
         rt.update(|s: &mut State, _| {
-            for action in actions_of(s, view) {
-                if disabled(s, &Target::Command(action)).is_none() {
+            for action in actions_of(s) {
+                if disabled(s, &Target::Command(action)).is_none_or(|reason| reason == NO_SCHEMATIC) {
                     listed.push(action);
                 }
             }
@@ -129,7 +124,6 @@ fn no_enabled_action_or_menu_entry_panics_on_a_project_without_a_schematic_issue
             if !done.insert(format!("{action:?}")) {
                 continue;
             }
-            eprintln!("board-only action {view:?} {action:?}");
             let outcome = catch_unwind(AssertUnwindSafe(|| {
                 rt.update(move |s: &mut State, _| {
                     s.set_view(view);

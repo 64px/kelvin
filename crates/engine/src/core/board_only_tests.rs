@@ -51,8 +51,8 @@ fn argument_sets(defs: &[ArgDef], id: &str, scratch: &Path) -> Vec<Value> {
     vec![json!({}), build(&|def| def.required), build(&|_| true)]
 }
 
-fn leaves_the_machine(effects: &[Effect]) -> bool {
-    effects.iter().any(|effect| matches!(effect, Effect::DownloadsPart | Effect::SearchesParts | Effect::ContactsLibraryServer | Effect::RunsSimulator | Effect::RunsGit))
+fn reaches_the_network(effects: &[Effect]) -> bool {
+    effects.iter().any(|effect| matches!(effect, Effect::DownloadsPart | Effect::SearchesParts))
 }
 
 struct Fixture {
@@ -118,7 +118,7 @@ fn no_query_or_command_panics_on_a_project_without_a_schematic_issue_9() {
         let scratch = fixture.board.parent().unwrap().to_path_buf();
         let engine = open(&fixture);
         let id = some_board_item(&engine);
-        for def in QUERIES.iter().chain(super::vcs::VCS_QUERIES).filter(|def| !leaves_the_machine(def.effects)) {
+        for def in QUERIES.iter().chain(super::vcs::VCS_QUERIES).filter(|def| !reaches_the_network(def.effects)) {
             for args in argument_sets(def.args, &id, &scratch) {
                 if let Some(text) = panicked_query(&engine, def.name, &args) {
                     panics.push(format!("query {} on {}: {}", def.name, fixture.name, first_line(&text)));
@@ -128,7 +128,7 @@ fn no_query_or_command_panics_on_a_project_without_a_schematic_issue_9() {
         }
         let mut engine = open(&fixture);
         for def in COMMANDS {
-            if leaves_the_machine(def.effects) {
+            if reaches_the_network(def.effects) {
                 continue;
             }
             for args in argument_sets(def.args, &id, &scratch) {
