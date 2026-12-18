@@ -1,11 +1,13 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+mod look;
 mod save;
 #[cfg(test)]
 mod view_tests;
 mod views;
 
+use look::Look;
 use views::{Side, render_3d, render_library};
 
 pub use save::SavedPicture;
@@ -134,18 +136,6 @@ pub struct RenderArgs {
     of: Option<String>,
     #[serde(default)]
     look: Option<Look>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-enum Look {
-    Text,
-}
-
-impl RenderArgs {
-    pub(super) fn text_look(&self) -> Option<kelvin_engine::ax::SpatialArgs> {
-        (self.look == Some(Look::Text)).then(|| kelvin_engine::ax::SpatialArgs { area: self.area, focus: self.focus.as_ref().map(|name| kelvin_engine::ax::Place::Name(name.strip_prefix("pcb:").unwrap_or(name).to_owned())) })
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
