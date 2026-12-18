@@ -20,6 +20,7 @@ const MAX_CELLS: f64 = 80.0;
 const MIN_CELL_MM: f64 = 0.5;
 const MIN_OPEN_MM: f64 = 3.0;
 const MAX_OPEN: usize = 5;
+const UNCONNECTED: &str = "unconnected-(";
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Spatial {
@@ -72,14 +73,26 @@ fn side_of(part: &Box2I, at: V2) -> &'static str {
     }
 }
 
+fn gap(part: &Box2I, at: V2) -> i64 {
+    let across = |low: i32, high: i32, point: i32| (i64::from(low) - i64::from(point)).max(i64::from(point) - i64::from(high)).max(0);
+    let (dx, dy) = (across(part.left(), part.right(), at.x), across(part.top(), part.bottom(), at.y));
+    dx * dx + dy * dy
+}
+
 fn pads_by_side(board: &Board, footprint: &crate::pcb::footprint::Footprint, bounds: &Box2I) -> BTreeMap<&'static str, Vec<String>> {
     let mut sides: BTreeMap<&'static str, Vec<String>> = BTreeMap::new();
     for pad in &footprint.pads {
-        let side = side_of(bounds, pad.pos);
         let net = board.net_name(pad.net);
-        let row = sides.entry(side).or_default();
+        if pad.number.is_empty() && net.is_empty() {
+            continue;
+        }
+        let row = sides.entry(side_of(bounds, pad.pos)).or_default();
         if row.len() < MAX_PADS_PER_SIDE {
-            row.push(if net.is_empty() { pad.number.clone() } else { format!("{}:{net}", pad.number) });
+            row.push(match net {
+                "" => pad.number.clone(),
+                net if net.starts_with(UNCONNECTED) => format!("{}:nc", pad.number),
+                net => format!("{}:{net}", pad.number),
+            });
         } else if row.len() == MAX_PADS_PER_SIDE {
             row.push("…".to_owned());
         }
@@ -180,7 +193,7 @@ impl Ax<'_> {
             .enumerate()
             .filter_map(|(index, footprint)| footprint_bbox(board, footprint, false).map(|bounds| (index, bounds)))
             .filter(|(_, bounds)| bounds.intersects(&window))
-            .map(|(index, bounds)| (bounds.squared_distance(centre), index, bounds))
+            .map(|(index, bounds)| (gap(&bounds, centre), index, bounds))
             .collect();
         in_window.sort_by_key(|(distance, index, _)| (*distance, *index));
         let taken: Vec<Box2I> = in_window.iter().map(|(_, _, bounds)| *bounds).collect();
