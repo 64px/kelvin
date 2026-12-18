@@ -58,3 +58,5 @@ One line per pin of `xtask/checks/agent-text-hash.txt`: the new hash, then the r
 - ff2d37a4c60fa09f196c4a275748e4cf1d29a9e78e811f3d773565b5a4ba0471 gives a new design the placement and routing arguments together, shows manual pad coordinates for a linked part, and points fabrication checks to the project folder. The four tools and instructions total 4,679 bytes.
 
 - 0112f82c7fe767afd1a7ef4e9f05974c3dcf449b7aa4deaa6ff93891d900ee87 shows how to include pad nets in a review, request structured SPICE readings and distinguish an explicit wait from the default.
+
+- e8cc53464f71b904b43e6e5e6cb1b4c893200d423db51cc85551d85c76a62263 adds render look "text", a text-only view of the parts, their pads by side and the free space, and shortens three schema descriptions so that tools/list stays at 3797 bytes.
