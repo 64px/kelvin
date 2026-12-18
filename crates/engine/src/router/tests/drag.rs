@@ -10,7 +10,7 @@ use crate::router::pns_node::{NodeId, World};
 use crate::router::pns_routing_settings::{PnsMode, RoutingSettings};
 use crate::router::pns_router::{DM_ANY, DM_CORNER};
 
-use super::fixtures::{self, NET};
+use super::fixtures::{self, points, NET};
 use super::mocks::{MockIface, MockRuleResolver};
 use super::placers::{assert_drc_clean, net_lines, new_world, rect_solid, routing_settings, run, starting_at, track, OBSTACLE_NET, WIDTH};
 
@@ -304,32 +304,34 @@ fn a_walkaround_via_drag_keeps_the_via_in_the_dragged_items_when_its_fanout_walk
 }
 
 #[test]
-fn explore_short_obstacles() {
-    for (label, len) in [("1000", 1000), ("100000", 100000), ("1000000", 1000000), ("2000000", 2000000)] {
-        for via_mode in [true, false] {
-            let resolver = MockRuleResolver::default();
-            let iface = MockIface::new(&resolver);
-            let mut world = new_world(&resolver, &iface);
-            let via = world.add_raw(World::ROOT, Item::Via(fixtures::through_via((0, 0), NET)));
-            let dragged = track(&mut world, (-5000000, 0), (0, 0), NET);
-            track(&mut world, (-2500000, 2500000), (-2500000, 2500000 + len), OBSTACLE_NET);
-            let settings = routing_settings(PnsMode::Walkaround);
-            let (mut dragger, to) = if via_mode {
-                (start(&mut world, &settings, DM_ANY, V2::ZERO, via), V2::new(0, 5000000))
-            } else {
-                (start(&mut world, &settings, DM_CORNER, V2::new(0, 0), dragged), V2::new(0, 5000000))
-            };
-            let ret = run(&mut world, &settings, |ctx| dragger.drag(ctx, to));
-            let node = dragger.current_node();
-            let mut status = false;
-            let forced = dragger.get_force_mark_obstacles_mode(&mut status);
-            let mut bad = 0;
-            for id in super::placers::visible_items(&world, node) {
-                if world.check_colliding(node, world.item(id), crate::router::pns_item::ANY_T).is_some() {
-                    bad += 1;
-                }
-            }
-            eprintln!("EXPLORE len {label} via {via_mode} ret {ret} status {status} forced {forced} bad {bad} lines {:?}", net_lines(&world, node, NET));
+fn explore_walk() {
+    use crate::router::pns_walkaround::{WalkPolicy, Walkaround};
+    let cases: [(&str, (i32, i32), (i32, i32)); 7] = [
+        ("vert 1000 at diag vertex", (-2500000, 2500000), (-2500000, 2501000)),
+        ("vert 1M mid", (-2500000, 2000000), (-2500000, 3000000)),
+        ("vert 1000 offset x", (-2400000, 2500000), (-2400000, 2501000)),
+        ("vert 1000 offset y", (-2500000, 2400000), (-2500000, 2401000)),
+        ("horiz 1000", (-2500000, 2500000), (-2499000, 2500000)),
+        ("point", (-2500000, 2500000), (-2500000, 2500000)),
+        ("vert 100000", (-2500000, 2450000), (-2500000, 2550000)),
+    ];
+    for (label, a, b) in cases {
+        let resolver = MockRuleResolver::default();
+        let iface = MockIface::new(&resolver);
+        let mut world = new_world(&resolver, &iface);
+        track(&mut world, a, b, OBSTACLE_NET);
+        let settings = routing_settings(PnsMode::Walkaround);
+        let line = fixtures::line(&[(-5000000, 0), (0, 5000000)], WIDTH);
+        let mut w = Walkaround::new(World::ROOT, &settings);
+        w.set_solids_only(false);
+        w.set_iteration_limit(settings.walkaround_iteration_limit);
+        w.set_length_limit(true, 30.0);
+        w.set_allowed_policies(&[WalkPolicy::Cw, WalkPolicy::Ccw, WalkPolicy::Shortest]);
+        let r = w.route(&world, &settings, &line);
+        for (name, pol) in [("cw", WalkPolicy::Cw), ("ccw", WalkPolicy::Ccw), ("short", WalkPolicy::Shortest)] {
+            let i = pol as usize;
+            let coll = world.check_colliding(World::ROOT, crate::router::pns_item::ItemRef::from(&r.lines[i]), crate::router::pns_item::ANY_T).is_some();
+            eprintln!("EXPLORE {label} {name} status {:?} coll {coll} line {:?}", r.status[i], points(&r.lines[i].line));
         }
     }
 }
