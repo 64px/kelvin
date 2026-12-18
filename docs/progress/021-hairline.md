@@ -34,8 +34,12 @@ PC seat `seat-eng`, debug tests. The two examples for the snapshots and the fram
 
   At 100 % opacity before and after are equal within noise (zoom 1: 52.20 and 51.93 ms; zoom 8: 19.67 and 19.16 ms), because no border shape exists. At 50 % the scene holds 3,887,480 shapes instead of 3,798,906 (+88,574, +2.3 %); build time 300 ms instead of 280 ms.
 
+## Verified later (2026-12-18)
+
+- Mutation checks, each caught by the named tests: no repaint on crossing 100 % (crossing test), no sqrt (sqrt test), draw when printing and draw in sketch mode (no-border test), lod threshold 2 mm instead of 1 mm (segment and arc tests). Code restored after each.
+- `cargo build --bin kelvin-app`: Finished (dev), 0 errors.
+- `python3 ~/kelvin-build/021-size-check.py`: 0 over.
+
 ## Not done
 
-- Mutation checks of the five tests (AGENTS.md "Verification"): queued on seat-eng, not yet run when the lane was closed at the orchestrator's request. Script `~/kelvin-build/021/hairline/jobM.sh` (five one-line breaks: no repaint on crossing 100 %, no sqrt, draw when printing, draw in sketch mode, lod threshold 2 mm; each must fail `cargo test -p kelvin-render track_border`; then one `cargo build --bin kelvin-app`); result goes to `~/kelvin-build/021/hairline/jobM.log`.
-- `cargo build --bin kelvin-app`: the one app edit (`shell/pcb.rs`: `b.set_opacity(board, inputs, opacity)`) has not been compiled; it is in the same queued job.
-- `cargo check --workspace --all-targets` and the xtask checks: skipped under the owner's speed rule of 2026-12-18; the orchestrator runs them on main.
+- `cargo check --workspace --all-targets` and the xtask checks: skipped under the owner's speed rule; the orchestrator runs them on main.
