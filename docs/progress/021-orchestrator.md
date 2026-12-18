@@ -35,3 +35,8 @@ Merge: each lane head into `main` after `cargo check --workspace --all-targets` 
 
 - Add the 0.2.1 features to `docs/manual/`.
 - Draft the 0.2.1 release notes in `docs/release/0.2.1-notes.md` (owner: only when all is finished). The first two non-empty lines of the GitHub release body are what 0.2.0's update card shows: say it is the last manual install and how to replace the app. Top of the page: one download per platform with two steps each. Check that the Windows package unpacks to the same default folder as 0.2.0. Publish nothing until the owner says so.
+
+## Log
+
+- 19:10 PC drive C fell to 6 GB (the owner's `C:\pd-v2` 22.8 GB and `vrf-cache` 13.4 GB in Temp). Deleted 30 old v0.2 checkouts under `C:/kelvin-build/wt`. Owner then said "vrf-cache can go, delete it": deleted, drive C at 38.9 GB free.
+- Tour checkpoint 1 (ring and card storyboard): Astra "DOES NOT MEET BAR" (`~/kelvin-build/021/tour/review-1/critique.md`). The owner then asked for a first-principles rethink, "doesnt need to be card slop", "AMAZINGLY simple to understand", "very very good and pleasant". Astra writes the new concept at `~/kelvin-build/021/tour/concept/concept.md`; the tour lane builds capture tooling and demo facts meanwhile.
