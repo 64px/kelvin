@@ -1,11 +1,11 @@
 use kelvin_engine::core::Call;
-use rune::{Drag, Mods, Phase, Tx};
+use rune::Tx;
 use serde_json::json;
 
 use super::super::keymap::Action;
 use super::super::{BOARD, State, stage};
 use super::lifecycle_tests::{board, long_track};
-use super::{cancel, moved, route, screen, world};
+use super::{Active, cancel, moved, route, screen, world};
 
 fn arrive(s: &mut State, point: [f32; 2]) {
     moved(s, point, &mut Tx::default());
@@ -23,12 +23,12 @@ fn edge_auto_pan_waits_for_a_started_route_and_the_head_stays_under_the_pointer_
     canvas.set_viewport([1000.0, 800.0]);
     let tx = &mut Tx::default();
 
-    s.ui.pointer = Some([20.0, 20.0]);
-    s.run(Action::RouteSingleTrack);
+    s.tools.active = Some(Active::Route(route::Route::default()));
     assert!(!super::routing(&s) && super::any_active(&s), "the route tool is armed with nothing placed");
     assert!(!stage::auto_pan_wanted(&s), "an armed tool does not pan");
 
-    route::primary(&mut s, &Drag::at_point(Phase::Up, 500.0, 400.0, 0.0, 0.0, 1), Mods::default());
+    s.ui.pointer = Some(screen(&s, start));
+    s.run(Action::RouteSingleTrack);
     assert!(super::routing(&s) && stage::auto_pan_wanted(&s), "a started route pans");
     assert_eq!(screen(&s, start), [500.0, 400.0]);
 
