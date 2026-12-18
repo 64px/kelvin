@@ -3,13 +3,14 @@ use super::{State, View};
 
 
 #[test]
-fn help_and_getting_started_open_the_documentation_page_of_the_open_editor_and_the_help_menu_runs_them() {
+fn help_and_getting_started_open_the_manual_page_of_the_open_editor_and_the_help_menu_runs_them() {
     use super::palette::Target;
     use super::web_help::address;
-    assert_eq!(address(Action::HelpOnline, View::Board).as_deref(), Some("https://go.kicad.org/docs/10.0/en/pcbnew/"));
-    assert_eq!(address(Action::HelpOnline, View::Schematic).as_deref(), Some("https://go.kicad.org/docs/10.0/en/eeschema/"));
-    assert_eq!(address(Action::HelpOnline, View::Gerber).as_deref(), Some("https://go.kicad.org/docs/10.0/en/gerbview/"));
-    assert_eq!(address(Action::GettingStarted, View::Symbol).as_deref(), Some("https://go.kicad.org/docs/10.0/en/getting_started_in_kicad/"));
+    assert_eq!(address(Action::HelpOnline, View::Board).as_deref(), Some("https://trykelvin.app/manual/board/"));
+    assert_eq!(address(Action::HelpOnline, View::Footprint).as_deref(), Some("https://trykelvin.app/manual/board/"));
+    assert_eq!(address(Action::HelpOnline, View::Schematic).as_deref(), Some("https://trykelvin.app/manual/schematic/"));
+    assert_eq!(address(Action::HelpOnline, View::Gerber).as_deref(), Some("https://trykelvin.app/manual/fabrication/"));
+    assert_eq!(address(Action::GettingStarted, View::Symbol).as_deref(), Some("https://trykelvin.app/manual/"));
     assert_eq!(address(Action::GetInvolved, View::Board).as_deref(), Some("https://go.kicad.org/contribute/"));
     assert_eq!(address(Action::Donate, View::Gerber).as_deref(), Some("https://go.kicad.org/app-donate"));
     assert_eq!(address(Action::Copy, View::Board), None);
@@ -29,7 +30,7 @@ A&B~c"), Some("https://github.com/o/r/issues/new?title=Bug%20report&body=%60%60%
         let hits: Vec<_> = super::palette::menubar::groups(&s, found).into_iter().flat_map(|group| group.hits).collect();
         assert!(hits.iter().any(|hit| matches!(hit.target, Target::Command(Action::GetInvolved | Action::Donate)) && hit.disabled.is_none()), "the Help menu entry {found} runs its command: {hits:?}");
     }
-    let hits: Vec<_> = super::palette::menubar::groups(&s, "Getting Started").into_iter().flat_map(|group| group.hits).collect();
+    let hits: Vec<_> = super::palette::menubar::groups(&s, "Kelvin Manual").into_iter().flat_map(|group| group.hits).collect();
     assert!(hits.iter().any(|hit| hit.target == Target::Command(Action::GettingStarted) && hit.disabled.is_none()), "the Help menu entry runs the command: {hits:?}");
 }
 

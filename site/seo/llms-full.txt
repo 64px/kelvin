@@ -4,7 +4,7 @@
 
 Version described: {{VERSION}}. Last updated: {{DATE}}. Source: https://github.com/hridaya423/kelvin. Licence: GPL-3.0-or-later.
 
-[Kelvin website]({{SITE_URL}}/) · [MCP server]({{SITE_URL}}/mcp/) · [Kelvin vs KiCad]({{SITE_URL}}/kicad/) · [Speed benchmarks]({{SITE_URL}}/speed/) · [GitHub Actions]({{SITE_URL}}/ci/)
+[Kelvin website]({{SITE_URL}}/) · [Manual]({{SITE_URL}}/manual/) · [MCP server]({{SITE_URL}}/mcp/) · [Kelvin vs KiCad]({{SITE_URL}}/kicad/) · [Speed benchmarks]({{SITE_URL}}/speed/) · [GitHub Actions]({{SITE_URL}}/ci/)
 
 ## What it is
 

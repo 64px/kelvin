@@ -773,7 +773,7 @@ const ROWS: &[Row] = &[
     Row(Action::GridSetOrigin, "common.Control.gridSetOrigin", "", "Place", Scope::Board, ""),
     Row(Action::GridResetOrigin, "common.Control.gridResetOrigin", "", "Place", Scope::Board, ""),
     Row(Action::HelpOnline, "common.SuiteControl.help", "", "General", Scope::Everywhere, ""),
-    Row(Action::GettingStarted, "common.SuiteControl.gettingStarted", "", "General", Scope::Everywhere, ""),
+    Row(Action::GettingStarted, "common.SuiteControl.gettingStarted", "Kelvin Manual", "General", Scope::Everywhere, ""),
     Row(Action::GetInvolved, "common.SuiteControl.getInvolved", "", "General", Scope::Everywhere, ""),
     Row(Action::Donate, "common.SuiteControl.donate", "", "General", Scope::Everywhere, ""),
     Row(Action::ReportBug, "common.SuiteControl.reportBug", "", "General", Scope::Everywhere, ""),
@@ -1501,3 +1501,5 @@ impl Keymap {
 }
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod manual;

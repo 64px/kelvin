@@ -4,6 +4,7 @@
     <loc>{{SITE_URL}}/</loc>
     <lastmod>{{LASTMOD index.html src static-content.ts}}</lastmod>
   </url>
+{{MANUAL_URLS}}
   <url>
     <loc>{{SITE_URL}}/mcp/</loc>
     <lastmod>{{LASTMOD mcp src/styles/docs.css docs-chrome.ts}}</lastmod>

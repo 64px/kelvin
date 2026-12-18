@@ -23,6 +23,8 @@
 
 .doc-side {
   position: relative;
+  display: flex;
+  gap: 4px;
   margin: 0 -20px 40px;
   padding: 0 20px 12px;
   overflow-x: auto;
@@ -346,7 +348,7 @@
   }
 }
 
-.doc :is(p, li, td, figcaption, dd, .note) code {
+.doc :is(p, li, td, th, figcaption, dd, .note) code {
   padding: 1px 5px;
   border-radius: 5px;
   background: rgba(26, 24, 21, 0.06);
@@ -1038,6 +1040,7 @@
   }
 
   .doc-side {
+    display: block;
     position: sticky;
     top: 104px;
     align-self: start;
@@ -1050,6 +1053,10 @@
   .doc-side-h {
     display: block;
     padding-left: 12px;
+  }
+
+  .doc-side-h--next {
+    margin-top: 28px;
   }
 
   .doc-side ol {

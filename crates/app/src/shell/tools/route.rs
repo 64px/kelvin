@@ -287,7 +287,9 @@ pub fn routable(s: &State, ids: &[Kiid]) -> bool {
     if items.is_empty() || items.len() != ids.len() {
         return false;
     }
-    items.len() == 1 || items.iter().all(|item| matches!(item, BoardTrack::Track(track) if track.mid.is_none()))
+    items.len() == 1
+        || items.iter().all(|item| matches!(item, BoardTrack::Track(track) if track.mid.is_none()))
+        || items.iter().all(|item| matches!(item, BoardTrack::Via(_)))
 }
 
 fn only_footprints(s: &State, ids: &[Kiid]) -> bool {
