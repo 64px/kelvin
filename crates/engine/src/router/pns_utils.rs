@@ -4,7 +4,7 @@ use std::f64::consts::{FRAC_1_SQRT_2, SQRT_2};
 
 use crate::geom::box2::Box2I;
 use crate::geom::seg::Seg;
-use crate::geom::shape::{ShapeRef, ARC_LOW_DEF};
+use crate::geom::shape::ShapeRef;
 use crate::geom::shape_arc::ShapeArc;
 use crate::geom::shape_line_chain::{Intersection, ShapeLineChain};
 use crate::geom::shape_poly_set::ShapePolySet;
@@ -53,9 +53,10 @@ pub fn arc_hull(arc: &ShapeArc, clearance: i32, walkaround_thickness: i32) -> Sh
         );
     }
 
-    let d = arc.width() / 2 + cl + ShapeArc::default_accuracy_for_pcb();
+    let max_error = ShapeArc::default_accuracy_for_pcb();
+    let d = arc.width() / 2 + cl + max_error;
     let x = (2.0 / (1.0 + SQRT_2) * d as f64) as i32 / 2;
-    let line = arc.convert_to_polyline(ARC_LOW_DEF, None);
+    let line = arc.convert_to_polyline(max_error, None);
     let mut s = ShapeLineChain::new();
     s.set_closed(true);
     let mut reverse_line = Vec::new();
