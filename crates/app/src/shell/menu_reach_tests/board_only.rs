@@ -2,9 +2,9 @@ use std::collections::BTreeSet;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 
-use super::keymap::Action;
-use super::palette::{Target, disabled, menubar};
-use super::{State, View, layout_tests, open, workspace::split};
+use crate::shell::keymap::Action;
+use crate::shell::palette::{Target, disabled, menubar};
+use crate::shell::{State, View, layout_tests, open, workspace::split};
 
 const VIEWS: [View; 6] = [View::Board, View::Schematic, View::Symbol, View::Footprint, View::Gerber, View::Board3d];
 
@@ -83,7 +83,7 @@ fn no_view_split_or_action_panics_on_a_project_without_a_schematic_issue_9() {
                         s.set_view(view);
                         s.ui.palette_open = true;
                         s.ui.query.text = query.to_owned();
-                        let _ = super::palette::hits(s);
+                        let _ = crate::shell::palette::hits(s);
                     });
                     frames(&mut rt, 2);
                 });
@@ -133,7 +133,7 @@ fn no_enabled_action_or_menu_entry_panics_on_a_project_without_a_schematic_issue
             let outcome = catch_unwind(AssertUnwindSafe(|| {
                 rt.update(move |s: &mut State, _| {
                     s.set_view(view);
-                    super::dock::run_by_key(s, false, action);
+                    crate::shell::dock::run_by_key(s, false, action);
                 });
                 frames(&mut rt, 3);
             }));
