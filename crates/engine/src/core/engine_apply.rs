@@ -223,7 +223,7 @@ impl Engine {
     pub fn query(&self, name: &str, args: &Value) -> Result<Value, CommandError> {
         crate::frame_guard::touch("query", || name.to_owned());
         let def = find_query(name).ok_or_else(|| CommandError::UnknownCommand(name.to_string()))?;
-        super::schematic_only::query(&self.design, name)?;
+        super::schematic_only::query(self.design(), name)?;
         let mut value = (def.run)(self, &Args::parse(def.args, args)?)?;
         if let Some(key) = super::queries::page_rows(name)
             && let (Some(offset), Some(total), Some(rows)) = (value["offset"].as_u64(), value["total"].as_u64(), value[key].as_array())
