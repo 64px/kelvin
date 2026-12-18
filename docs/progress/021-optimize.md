@@ -34,8 +34,11 @@ Backplane_KiCad PR 50 (`kiapi.backplane.OptimizeTracks`, `OptimizeTracksOnBoard`
   - api `kelvin_optimize_tracks_shortens_the_named_net_and_names_the_tracks_that_it_took_and_made`: fails when `changed` answers the removed ids; passes unbroken.
   - engine `locked_tracks_stay_and_lines_of_other_nets_stay_...`: fails without the locked-line skip.
   - engine `items_and_nets_together_are_refused_and_an_unknown_net_is_named`: fails when items with nets is accepted.
-  - engine zigzag test: see below.
+  - engine zigzag test (a ten-point staircase route past a wall of eight foreign pads): passes unbroken; fails with "Items shorting two nets (nets N1 and N2)" when the optimizer's own collision check is off (`check_colliding_item` returns false), and fails when the original line is left in the world (`remove_line` skipped). Breaking my own explicit collision re-check left the test green, so that re-check was dead code and was removed.
+- 2026-12-18 21:21 GMT, seat-ax: `cargo test -p kelvin-ax kelvin_help_lists_every_command` 1 passed; `cargo test -p kelvin-cli --test help` 6 passed (`pcb optimize-tracks --help` is in its path list).
+- 2026-12-18 21:13 GMT, seat-ax: `cargo xtask agent-text`: ok, hash 0112f82c7fe767afd1a7ef4e9f05974c3dcf449b7aa4deaa6ff93891d900ee87 unchanged (tools/list 3780 B, instructions 892 B).
+- `python3 ~/kelvin-build/021-size-check.py`: `core/commands.rs` went to 1001 lines with the registry row; the zone fill block moved to `core/zone_merge.rs` (885 lines now), check reports 0 over.
 
 ## Remaining
 
-Engine zigzag test broken-and-restored (collision check removed; original line left in place) and the agent-text hash check, both queued on seat-ax.
+Not run, by the owner's speed rule: `cargo check --workspace --all-targets`, the xtask slop checks, roundtrip, whole-suite runs. The orchestrator runs them on main. Not offered: the fork's `require_obtuse_angles`; no app snapshot (no UI of its own: the command rides the palette and the Review flow).
