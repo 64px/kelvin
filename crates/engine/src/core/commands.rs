@@ -560,6 +560,7 @@ pub static COMMANDS: &[CommandDef] = &[
     super::pcb_multichannel_sheet::REPEAT_SHEET,
     super::pcb_multichannel_generate::GENERATE_RULE_AREAS,
     super::pcb_cleanup_tracks::CLEANUP_TRACKS_AND_VIAS,
+    super::pcb_optimize_tracks::OPTIMIZE_TRACKS,
     super::pcb_associations::FOOTPRINT_ASSOCIATIONS,
     super::pcb_reannotate::REANNOTATE,
     super::pcb_position_relative::POSITION_RELATIVE,
