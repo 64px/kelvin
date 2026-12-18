@@ -32,6 +32,19 @@ const SCRIPTS: [&str; 12] = [
     "return kelvin.apply([{command: 'board.update_from_schematic', args: {}}])",
 ];
 
+const SCHEMATIC_JOBS: [&[&str]; 10] = [
+    &["sch", "erc"],
+    &["sch", "upgrade"],
+    &["sch", "export", "bom"],
+    &["sch", "export", "netlist"],
+    &["sch", "export", "python-bom"],
+    &["sch", "export", "pdf"],
+    &["sch", "export", "svg"],
+    &["sch", "export", "dxf"],
+    &["sch", "export", "hpgl"],
+    &["sch", "export", "ps"],
+];
+
 fn describe(panic: &(dyn std::any::Any + Send)) -> String {
     let text = panic.downcast_ref::<&str>().map(|text| (*text).to_owned()).or_else(|| panic.downcast_ref::<String>().cloned()).unwrap_or_else(|| "a panic".to_owned());
     text.lines().next().unwrap_or_default().chars().take(120).collect()
@@ -112,6 +125,16 @@ fn no_tool_or_script_panics_on_a_project_without_a_schematic_issue_9() {
         if let Some(tool) = tools.iter().find(|tool| tool.name == "do") {
             for code in SCRIPTS {
                 run(tool, &mut session, json!({ "code": code }), &format!("{surface} do {code}"), &mut found);
+            }
+        }
+    }
+    for input in [&project, &dir.join("boardonly.kicad_pcb")] {
+        for job in SCHEMATIC_JOBS {
+            let mut argv = vec!["kelvin".to_owned()];
+            argv.extend(job.iter().map(|word| (*word).to_owned()));
+            argv.extend(["-o".to_owned(), dir.join("job-out").to_string_lossy().into_owned(), input.to_string_lossy().into_owned()]);
+            if let Err(panic) = catch_unwind(AssertUnwindSafe(|| kelvin_ax::cli::execute(&argv))) {
+                found.insert(format!("kelvin {} {}: {}", job.join(" "), input.display(), describe(panic.as_ref())));
             }
         }
     }
