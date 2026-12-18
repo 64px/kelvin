@@ -3,17 +3,17 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Kelvin and KiCad 10: Compatibility, Differences, and Going Back</title>
+    <title>Kelvin vs KiCad 10: an editor that opens .kicad_pcb files natively</title>
     <meta
       name="description"
-      content="How Kelvin relates to KiCad 10: native KiCad file compatibility, single GPU window, built-in Rust autorouter, 11 format importers, where KiCad is better, and switching back."
+      content="Kelvin is a free editor that opens and saves KiCad 10 projects natively: one window for all six editors, a built-in autorouter, faster checks and exports, and where KiCad is still better."
     />
     <link rel="canonical" href="https://trykelvin.app/kicad/" />
     <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large" />
     <meta property="og:type" content="article" />
     <meta property="og:site_name" content="Kelvin" />
     <meta property="og:url" content="https://trykelvin.app/kicad/" />
-    <meta property="og:title" content="Kelvin and KiCad 10: Compatibility, Differences, and Going Back" />
+    <meta property="og:title" content="Kelvin vs KiCad 10: an editor that opens .kicad_pcb files natively" />
     <meta
       property="og:description"
       content="Kelvin opens and saves normal KiCad 10 projects in one GPU window with zero file lock-in. See what round-trips byte-identical and where KiCad 10 is still the better choice."
@@ -56,7 +56,7 @@
       {
         "@context": "https://schema.org",
         "@type": "TechArticle",
-        "headline": "Kelvin and KiCad 10: Compatibility, Differences, and Going Back",
+        "headline": "Kelvin vs KiCad 10: an editor that opens .kicad_pcb files natively",
         "url": "https://trykelvin.app/kicad/",
         "dateModified": "2026-12-18",
         "author": { "@type": "Person", "name": "hridaya423", "url": "https://github.com/hridaya423" },
@@ -77,9 +77,9 @@
     </header>
 
     <main>
-      <h1>Kelvin and KiCad 10</h1>
+      <h1>An editor that opens KiCad 10 files: Kelvin vs KiCad</h1>
       <p class="lead">
-        <strong>Kelvin</strong> rewrites PCB design in Rust under the same GPL-3.0-or-later licence as KiCad, starting from a file-by-file port of KiCad 10.0.8's source and rebuilding the entire interface around one GPU window, a built-in native autorouter, and optional live MCP editing. It opens standard KiCad 10 projects straight off disk and writes standard KiCad 10 files back, keeping KiCad's coordinate rounding and file order so you can switch back to KiCad at any time with zero lock-in.
+        Yes, a second editor opens KiCad 10 projects natively. <strong>Kelvin</strong> is a free PCB design tool that opens <code>.kicad_pro</code>, <code>.kicad_sch</code> and <code>.kicad_pcb</code> files as they are and saves them back in KiCad's format, and its command line ran every measured job faster than <code>kicad-cli</code> (<a href="/speed/">benchmarks</a>). It rewrites PCB design in Rust under the same GPL-3.0-or-later licence as KiCad, starting from a file-by-file port of KiCad 10.0.8's source and rebuilding the entire interface around one GPU window, a built-in native autorouter, and optional live MCP editing. It opens standard KiCad 10 projects straight off disk and writes standard KiCad 10 files back, keeping KiCad's coordinate rounding and file order so you can switch back to KiCad at any time with zero lock-in.
       </p>
 
       <div class="note">
@@ -99,7 +99,7 @@
           <tr>
             <td><strong>Language &amp; renderer</strong></td>
             <td>C++ (wxWidgets, OpenGL/Cairo)</td>
-            <td>Rust (~946k LOC, native <code>wgpu</code> GPU canvas)</td>
+            <td>Rust (about 938,000 lines, native <code>wgpu</code> GPU canvas)</td>
           </tr>
           <tr>
             <td><strong>Window layout</strong></td>
@@ -155,7 +155,7 @@
       </p>
       <ul>
         <li><strong>Decades of field stability:</strong> KiCad has hundreds of contributors and years of production sign-off across critical hardware.</li>
-        <li><strong>Signed installers and distro packages:</strong> Kelvin's Windows installer is unsigned and macOS builds are not notarized yet.</li>
+        <li><strong>Signed installers and distro packages:</strong> Kelvin's Windows and Linux packages are unsigned (the macOS app is signed and notarized), and there are no distro packages yet.</li>
         <li><strong>Bundled 3D model libraries:</strong> Kelvin omits KiCad's multi-gigabyte 3D model packs from its release archive to keep downloads small.</li>
         <li><strong>Mature ecosystem &amp; forums:</strong> KiCad's Plugin and Content Manager ecosystem, tutorials, and community support are vastly larger.</li>
         <li><strong>Dense multilayer BGA escapes:</strong> Kelvin's built-in autorouter is for 2-layer boards and selected nets; use push-and-shove (in Kelvin or KiCad) for dense BGA fanout.</li>

@@ -130,6 +130,20 @@ export function staticContent(copyPath = 'src/content/copy.json'): Plugin {
             injectTo: 'head',
           },
           {
+            tag: 'script',
+            attrs: { type: 'application/ld+json' },
+            children: JSON.stringify({
+              '@context': 'https://schema.org',
+              '@type': 'FAQPage',
+              mainEntity: copy.faq.items.map((i: { q: string; a: string }) => ({
+                '@type': 'Question',
+                name: i.q,
+                acceptedAnswer: { '@type': 'Answer', text: i.a },
+              })),
+            }).replace(/</g, '\\u003c'),
+            injectTo: 'head',
+          },
+          {
             tag: 'style',
             children:
               '.js #app>main:only-child{visibility:hidden}#app>main:only-child{max-width:44rem;margin:0 auto;padding:1rem;font:1rem/1.5 system-ui,sans-serif}#app>main:only-child img{max-width:100%;height:auto}',

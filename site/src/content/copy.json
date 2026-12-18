@@ -169,7 +169,7 @@
   },
   "everything": {
     "h2": "A full replacement for KiCad.",
-    "sub": "Kelvin is a file-by-file port of KiCad 10.0.8 that saves in KiCad’s format, so you can switch back anytime. It also has importers for 11 other tools.",
+    "sub": "Kelvin is a file-by-file port of KiCad 10.0.8 that saves in KiCad’s format, so you can switch back anytime. It also carries KiCad’s importers for 11 other tools, ported.",
     "importers": [
       "Altium",
       "Allegro",
@@ -324,12 +324,16 @@
         "a": "Yes. Kelvin opens KiCad 10 projects and saves in KiCad’s own format, keeping KiCad’s rounding and order. Every difference from KiCad is listed in docs/deviations.md, and Kelvin leaves your KiCad settings folder untouched."
       },
       {
+        "q": "Is there a faster editor that opens KiCad files?",
+        "a": "Yes. Kelvin opens KiCad 10 projects (.kicad_pro, .kicad_sch, .kicad_pcb) as they are and saves them in KiCad’s format. Its command line beat kicad-cli on every job measured on KiCad’s own demo boards, and it shows the board, schematic, Gerber, 3D, footprint and symbol editors in one window. See the speed benchmarks at trykelvin.app/speed/."
+      },
+      {
         "q": "Is it stable enough for real work?",
-        "a": "Yes. Every KiCad 10 tool is ported and checked against KiCad’s own files and outputs. It is called a beta because it is early and there is much more to improve. Keep a copy of any design that matters, as with any new tool."
+        "a": "It is an early beta: expect rough edges and the occasional crash. Every KiCad 10 tool is ported and checked against KiCad’s own files and outputs, and Kelvin saves in KiCad’s format, so you can go back to KiCad at any time. Keep your project in git or keep a copy before you open it."
       },
       {
         "q": "Does Kelvin need KiCad installed?",
-        "a": "The Windows package holds KiCad 10’s symbol and footprint libraries, without 3D models. A build from source reads them from a KiCad 10 installation. On Linux the simulator needs libngspice from your system."
+        "a": "No. The Windows package holds KiCad 10’s symbol and footprint libraries and ngspice for the simulator, without 3D models; the macOS package also includes ngspice. A build from source reads the libraries from a KiCad 10 installation. On Linux the simulator needs libngspice from your system."
       },
       {
         "q": "Which AI agents work with Kelvin?",
@@ -344,8 +348,8 @@
         "a": "Prebuilt releases target Windows x64, macOS on Apple silicon (arm64), and Linux x86_64 with glibc 2.35 or later. You can also build from source with Rust edition 2024."
       },
       {
-        "q": "Is Kelvin a KiCad MCP server?",
-        "a": "No. Kelvin is a standalone PCB design tool with its own Rust engine and built-in MCP server (kelvin mcp and kelvin mcp --attach). It reads and writes KiCad 10 project files directly without requiring KiCad to be installed or running."
+        "q": "Is Kelvin an MCP server for KiCad?",
+        "a": "Kelvin has its own MCP server that reads and writes KiCad 10 project files directly, so Claude Code, Codex or Cursor can edit a KiCad board without KiCad installed or running. It is not a KiCad plugin: kelvin mcp runs on Kelvin’s own Rust engine, and kelvin mcp --attach works in a running Kelvin window."
       },
       {
         "q": "Can I use Kelvin without any AI?",

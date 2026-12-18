@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Kelvin MCP Server: Let Claude Code, Codex, or Cursor Edit a PCB</title>
+    <title>MCP server for KiCad files: let Claude Code edit a PCB | Kelvin</title>
     <meta
       name="description"
       content="Connect Claude Code, Codex, Cursor, or any MCP client to Kelvin. Edit KiCad 10 boards directly with live copper preview, DRC diffs, one-click undo, and 56.3% fewer tokens."
@@ -13,7 +13,7 @@
     <meta property="og:type" content="article" />
     <meta property="og:site_name" content="Kelvin" />
     <meta property="og:url" content="https://trykelvin.app/mcp/" />
-    <meta property="og:title" content="Kelvin MCP Server: Let Claude Code, Codex, or Cursor Edit a PCB" />
+    <meta property="og:title" content="MCP server for KiCad files: let Claude Code edit a PCB | Kelvin" />
     <meta
       property="og:description"
       content="Standalone Rust PCB editor with a 4-tool MCP server for KiCad 10 projects. Live copper previews, DRC diffs, and one-click undo."
@@ -60,7 +60,7 @@
       {
         "@context": "https://schema.org",
         "@type": "TechArticle",
-        "headline": "Kelvin MCP Server: Let Claude Code, Codex, or Cursor Edit a PCB",
+        "headline": "MCP server for KiCad files: let Claude Code edit a PCB | Kelvin",
         "url": "https://trykelvin.app/mcp/",
         "dateModified": "2026-12-18",
         "author": { "@type": "Person", "name": "hridaya423", "url": "https://github.com/hridaya423" },
@@ -81,13 +81,13 @@
     </header>
 
     <main>
-      <h1>Let Claude Code, Codex, or Cursor edit a PCB</h1>
+      <h1>An MCP server for KiCad files: let Claude Code, Codex, or Cursor edit a PCB</h1>
       <p class="lead">
-        <strong>Kelvin</strong> is a free, open-source (GPL-3.0) PCB design app written in Rust that opens and saves standard KiCad 10 projects and ships with a built-in Model Context Protocol (MCP) server. Connect Claude Code, Codex, Cursor, or any MCP client so the agent can inspect a board, propose edits on live copper, run DRC and ERC, and render zoomed PNG views without KiCad installed or running.
+        To let Claude Code edit a KiCad board, connect it to Kelvin's built-in MCP server. <strong>Kelvin</strong> is a free, open-source (GPL-3.0) PCB design app written in Rust that opens and saves standard KiCad 10 projects and ships with a built-in Model Context Protocol (MCP) server. Connect Claude Code, Codex, Cursor, or any MCP client so the agent can inspect a board, propose edits on live copper, run DRC and ERC, and render zoomed PNG views without KiCad installed or running.
       </p>
 
       <div class="note">
-        <strong>Not a KiCad plugin:</strong> <code>kelvin mcp</code> runs directly on Kelvin's own Rust engine and reads and writes standard KiCad 10 files (<code>.kicad_pro</code>, <code>.kicad_sch</code>, <code>.kicad_pcb</code>). Prefer no AI near your hardware? Ignore MCP and <code>Cmd+J</code>: designing, checking and exporting a board need no AI, no account and no internet connection.
+        <strong>Not a KiCad plugin:</strong> <code>kelvin mcp</code> runs directly on Kelvin's own Rust engine and reads and writes standard KiCad 10 files (<code>.kicad_pro</code>, <code>.kicad_sch</code>, <code>.kicad_pcb</code>). Prefer no AI near your hardware? Ignore MCP and <code>Cmd+J</code>: designing, checking and exporting a board need no AI, no account and no internet connection. This Kelvin is a PCB design tool, unrelated to the industrial automation platform at kelvin.ai and its MCP server.
       </div>
 
       <div class="cta-row">
@@ -200,13 +200,13 @@
         </tbody>
       </table>
       <p>
-        <strong>Honest caveat:</strong> On the two tiny tasks (a quick project setup and a single fab-check), KiCad used slightly fewer tokens because Kelvin's initial board digest added small overhead. On larger layout, routing, and DRC-fix tasks, Kelvin cut tokens dramatically (for example, Task 02 board layout dropped from 926k tokens and 6 tool errors in KiCad to 131k tokens and 0 errors in Kelvin). Full per-task receipts live in <a href="https://github.com/hridaya423/kelvin/blob/main/docs/ax/agent-tokens.md">docs/ax/agent-tokens.md</a>.
+        <strong>Honest caveat:</strong> On two tasks (checking fabrication files and configuring a board), KiCad used fewer tokens, because Kelvin's opening board digest costs a fixed amount. Cost, time and the token counts without cache reads come from the <a href="https://github.com/hridaya423/kelvin/blob/main/docs/audit/2026-12-16/round5/README.md">round 5 receipts</a>. On larger layout, routing, and DRC-fix tasks, Kelvin cut tokens dramatically (for example, Task 02 board layout dropped from 926k tokens and 6 tool errors in KiCad to 131k tokens and 0 errors in Kelvin). Full per-task receipts live in <a href="https://github.com/hridaya423/kelvin/blob/main/docs/ax/agent-tokens.md">docs/ax/agent-tokens.md</a>.
       </p>
 
       <h2 id="limits">5. Current limits</h2>
       <ul>
         <li>Early beta maintained by one person. Always keep a git copy or backup of any real board.</li>
-        <li>Prebuilt installers are unsigned on Windows and unnotarized on macOS (run <code>xattr -dr com.apple.quarantine /Applications/Kelvin.app</code> once on macOS).</li>
+        <li>The Windows and Linux packages are unsigned (on Windows, choose More info, then Run anyway); the macOS app is signed and notarized.</li>
         <li>An agent can still make bad electrical decisions (wrong decoupling values, poor return paths, unsafe clearances). Use live attach mode and inspect the DRC diff and rendered copper yourself before ordering boards.</li>
       </ul>
     </main>

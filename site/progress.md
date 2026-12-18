@@ -234,4 +234,8 @@ Done:
 - Test `guide pages repeat the measured figures...` in `scripts/measured.test.mjs`: fails when a guide page's figures drift from copy.json / llms-full.txt / measured.json. Seen red with 9.3→9.4, green restored. `pnpm build` passes; 5/5 tests pass.
 - Live checks: all AI crawlers 200, robots open, homepage schema valid, http/www 308 to apex, 404 correct. Guide pages 404 live until deployed.
 
-Remaining: AEO answers and competitor research (Fable delegate), report/actions/60-day plan in `../aeo/`, commit and deploy (needs the user's yes), Search Console / Bing / IndexNow (user's accounts), Core Web Vitals (PageSpeed API quota was exhausted on 2026-12-18).
+- Audit (Claude, 63 runs): Kelvin recommended 0/43; report, findings F1–F28, actions S1–S15 and N1–N11, 60-day plan and three drafted fixes in `../aeo/` (local, not committed: it holds unsent pitches).
+- From the audit: guide page titles and first lines now answer the questions Claude lost (p23 "faster editor that opens KiCad files", p24 "let Claude Code edit a KiCad board", p08 speed); homepage FAQ adds that question and FAQPage JSON-LD; the Mac app is described as notarized (it is); ngspice ships on Windows and macOS; the stability answer matches the release notes; kelvin.ai disambiguation; "not a KiCad MCP server" reworded to what Kelvin is.
+- Google Search Console: domain property trykelvin.app verified by DNS TXT (Cloudflare Domain Connect), sitemap Success. Bing Webmaster Tools: imported from GSC, sitemap submitted. IndexNow key `public/df10b799619672f42225e38b70387928.txt`; run `pnpm indexnow` after each deploy.
+
+Remaining: after deploy, GSC "Request indexing" for the four URLs, `pnpm indexnow`, Bing Site Scan; then `../aeo/actions.md` N1–N11 (most need the user's accounts); analytics decision; Core Web Vitals (PageSpeed API quota was exhausted on 2026-12-18).
