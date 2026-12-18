@@ -23,6 +23,10 @@ Backplane_KiCad PR 50 (`kiapi.backplane.OptimizeTracks`, `OptimizeTracksOnBoard`
 - items and nets together are refused.
 - No deviation entry: KiCad 10.0.8 has no behaviour here to differ from.
 
+## Gate log
+
+- 2026-12-18 19:15 GMT: `pc-sh` exit 75, drive C at 5.6 GB free (floor 10 GB). At 19:03 it had 27 GB. Other lanes' build directories (seat-eng 12 GB, seat-app1 7.9 GB, seat-app2 6.5 GB, seat-router 5.6 GB) are on drive C. Nothing of this lane's has been compiled yet; the code is written and committed but unverified.
+
 ## Remaining
 
-See the end of the file once the gates have run.
+Everything is unverified until a build runs: `cargo te pcb_optimize_tracks`, `cargo test -p kelvin-ax optimize`, the api test, `cargo check --workspace --all-targets`, the xtask gates, the break-and-restore of each test.
