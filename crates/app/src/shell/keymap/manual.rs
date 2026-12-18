@@ -4,8 +4,8 @@ use std::path::PathBuf;
 use kelvin_engine::action::find_action;
 use rune::{Chord, KeyPlatform};
 
-use super::differs::lacks_kicad_key;
-use super::{Keymap, Preset, Scope, kicad_chord};
+use crate::shell::keymap::differs::lacks_kicad_key;
+use crate::shell::keymap::{Keymap, Preset, Scope, kicad_chord};
 
 const START: &str = "<!-- shortcuts:start -->";
 const END: &str = "<!-- shortcuts:end -->";
