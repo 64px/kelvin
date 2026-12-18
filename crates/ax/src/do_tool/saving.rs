@@ -148,7 +148,7 @@ pub(super) fn rule_id(keys: &mut super::Keys, stamp: &super::Stamp, diff: &Value
     {
         return Some(id.clone());
     }
-    let id = format!("rules-{}", kelvin_engine::kiid::Kiid::random());
+    let id = format!("rules-{}", &kelvin_engine::kiid::Kiid::random().to_string()[..8]);
     keys.rule_offer = Some((binding, id.clone()));
     Some(id)
 }
@@ -196,7 +196,7 @@ pub(super) fn validate(args: &Value, create: bool, preview: bool, save: bool) ->
     for (name, value) in deliver.as_object().expect("a folder requires an object") {
         let valid = match name.as_str() {
             "folder" | "house" | "expected_digest" => value.is_string(),
-            "layout" => value == "flat",
+            "layout" => value == "flat" || value == "stamped",
             "bom_fields" => value.as_array().is_some_and(|items| !items.is_empty() && items.iter().all(|field| field.as_str().is_some_and(|s| !s.trim().is_empty()))),
             "view3d" | "smd_only" => value.is_boolean(),
             "layers" => value.as_array().is_some_and(|items| items.iter().all(Value::is_string)),

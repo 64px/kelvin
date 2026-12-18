@@ -49,7 +49,7 @@ pub(super) struct Command {
 }
 
 pub(super) const COMMANDS: [Command; 9] = [
-    Command { name: "search", tool: "search", operand: Operand::Name("query"), flags: &[("detail", Flag::Switch), ("limit", Flag::Integer), ("from", Flag::Integer)], what: "look up a task or semicolon-separated API names without opening a project" },
+    Command { name: "search", tool: "search", operand: Operand::Name("query"), flags: &[("detail", Flag::Switch), ("prose", Flag::Switch), ("limit", Flag::Integer), ("from", Flag::Integer)], what: "look up a task or semicolon-separated API names without opening a project" },
     Command { name: "query", tool: "query", operand: Operand::Name("name"), flags: &[("args", Flag::Object), ("limit", Flag::Integer), ("from", Flag::Integer)], what: "read design data, e.g. setup --args '{\"page\":\"constraints\"}'. Text shows active stackup layers. Use --limit or --json for raw pages." },
     Command { name: "summary", tool: "summary", operand: Operand::None, flags: &[], what: "board size, layers, counts, unrouted connections, DRC and ERC totals, sheets" },
     Command { name: "inspect", tool: "summary", operand: Operand::Name("of"), flags: &[], what: "one part (U1), pad (U1.3), net (GND) or symbol in detail" },
@@ -618,7 +618,7 @@ The list applies as one undo step or not at all, and sending it twice changes no
 
 For manufacturing files in a standalone session, include `deliver` in the final edit or save. For example, `do {save: true, deliver: {folder: "fab", house: "kicad"}}` checks the design, saves it, reopens the files and checks the package before publishing. Use a project-relative folder. Report the actual output folder and warnings only after both `persisted: true` and `delivered: true`.
 
-If files must go directly into a new or empty folder, use `deliver: {folder: "fab", layout: "flat", bom_fields: ["Reference", "Value", "Footprint", "MPN", "${QUANTITY}"]}`. Choose fields that exist in the schematic. Custom columns require the KiCad format and Reference first. Otherwise omit `bom_fields`. Never edit the published package by hand.
+The files go directly into the folder you name (`fab/bom.csv`, `fab/*.gtl`), and a later delivery replaces an earlier one that nobody edited. Add `layout: "stamped"` for a `fab/kicad-<hash>/` subfolder per delivery. To choose BOM columns use `deliver: {folder: "fab", bom_fields: ["Reference", "Value", "Footprint", "MPN", "${QUANTITY}"]}`. Choose fields that exist in the schematic. Custom columns require the KiCad format and Reference first. Otherwise omit `bom_fields`. Never edit the published package by hand.
 
 If the save succeeds but export fails, keep the save. Read the failed preflight rows. If the destination is the problem, fix it and send only the returned `retry` arguments. The digest ties that retry to the saved files. If the files changed, review them first. In an attached session, the owner approves the save in the app.
 

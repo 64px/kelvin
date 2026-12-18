@@ -1,4 +1,4 @@
-use super::{Detailed, Doc, Explained, compact, exact_entry, explained, facade, json, next_from_of};
+use super::{Detailed, Doc, Explained, compact, exact_entry_for, explained, facade, json, next_from_of};
 
 pub(super) fn collection(name: &str) -> Option<facade::Kind> {
     let word = name.strip_prefix("board.").or_else(|| name.strip_prefix("pcb.")).unwrap_or(name);
@@ -26,7 +26,7 @@ pub(super) fn exact<'d>(docs: &'d [Doc], word: &str) -> Option<&'d Doc> {
     docs.iter().find(|doc| doc.name == name)
 }
 
-pub(super) fn batch(docs: &[Doc], query: &str, from: usize, limit: usize) -> Option<Detailed> {
+pub(super) fn batch(docs: &[Doc], query: &str, from: usize, limit: usize, prose: bool) -> Option<Detailed> {
     let compound = query.contains([';', ',', '\n']);
     if !compound && !query.trim().ends_with('s') {
         return None;
@@ -72,7 +72,7 @@ pub(super) fn batch(docs: &[Doc], query: &str, from: usize, limit: usize) -> Opt
     let page: Vec<&Doc> = hits.into_iter().skip(from).take(limit).collect();
     let spent = serde_json::to_vec(&needs).expect("search needs serialize").len();
     let budget = kelvin_plugins::REPLY_RESULT_BYTES.saturating_sub(spent + ENVELOPE_BYTES).max(MIN_BUDGET_BYTES);
-    let (results, squeezed) = within_budget(&page, budget);
+    let (results, squeezed) = within_budget(&page, budget, prose);
     let next_from = next_from_of(matches, from, results.len());
     let paged = next_from.map(|next| format!("{matches} names. Repeat the query with from: {next} for the remaining contracts."));
     let squeezed = squeezed.then(|| "Contracts are shortened to fit: search one name alone for its full contract.".to_owned());
@@ -114,9 +114,9 @@ fn with_guide(mut entry: Explained, doc: &Doc, keep_read: bool) -> Explained {
     entry
 }
 
-fn entry_at(doc: &Doc, tier: usize) -> Explained {
+fn entry_at(doc: &Doc, tier: usize, prose: bool) -> Explained {
     match tier {
-        0 => exact_entry(doc),
+        0 => exact_entry_for(doc, prose),
         1 => with_guide(explained(doc), doc, true),
         2 => with_guide(compact(doc), doc, false),
         _ => {
@@ -128,16 +128,16 @@ fn entry_at(doc: &Doc, tier: usize) -> Explained {
     }
 }
 
-fn within_budget(docs: &[&Doc], budget: usize) -> (Vec<Explained>, bool) {
+fn within_budget(docs: &[&Doc], budget: usize, prose: bool) -> (Vec<Explained>, bool) {
     if let [only] = docs {
-        return (vec![exact_entry(only)], false);
+        return (vec![exact_entry_for(only, prose)], false);
     }
     let mut tiers = vec![0; docs.len()];
-    let mut entries: Vec<Explained> = docs.iter().map(|doc| entry_at(doc, 0)).collect();
+    let mut entries: Vec<Explained> = docs.iter().map(|doc| entry_at(doc, 0, prose)).collect();
     while entries.iter().map(size).sum::<usize>() > budget {
         let Some(largest) = (0..entries.len()).filter(|&at| tiers[at] < LAST_TIER).max_by_key(|&at| size(&entries[at])) else { break };
         tiers[largest] += 1;
-        entries[largest] = entry_at(docs[largest], tiers[largest]);
+        entries[largest] = entry_at(docs[largest], tiers[largest], prose);
     }
     let squeezed = tiers.iter().any(|&tier| tier > 0);
     let mut bytes = 0;

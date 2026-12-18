@@ -50,6 +50,14 @@ fn with_json(mut args: Value) -> Value {
     args
 }
 
+fn flat_by_default(deliver: &Value) -> Value {
+    let mut deliver = deliver.clone();
+    if let Some(fields) = deliver.as_object_mut() {
+        fields.entry("layout").or_insert_with(|| json!("flat"));
+    }
+    deliver
+}
+
 fn with_why(mut args: Value, why: &Option<String>) -> Value {
     if let (Some(text), Some(map)) = (why, args.as_object_mut()) {
         map.insert("why".into(), json!(text));
@@ -452,9 +460,6 @@ fn run_request<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value, 
         !(*held == Held::RulesChanged && approved) && held.accept_word().is_none_or(|word| !accept.iter().any(|accepted| accepted == word))
     });
     if let Some(diff) = rule_diff.filter(Value::is_array) {
-        if let Some((Some(revision), Some(project))) = seen.first() {
-            reply["rule_source"] = json!({"project": project, "revision": revision});
-        }
         if let Some(id) = &offer {
             reply["rule_id"] = json!(id);
         }
@@ -510,7 +515,6 @@ fn run_request<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value, 
     };
     if save_ok {
         if let Some(fields) = reply.as_object_mut() {
-            fields.remove("rule_source");
             fields.remove("rule_id");
             if exact_setup {
                 fields.insert("approval".into(), json!("exact_setup"));
@@ -523,7 +527,7 @@ fn run_request<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value, 
         reply["delivery"] = if save && !save_ok {
             json!({ "status": "skipped", "reason": "save refused" })
         } else {
-            inner(state, "deliver", args["deliver"].clone()).and_then(as_json).unwrap_or_else(|error| {
+            inner(state, "deliver", flat_by_default(&args["deliver"])).and_then(as_json).unwrap_or_else(|error| {
                 json!({ "status": "failed", "error": error, "next": "Inspect the saved project and destination. Do not repeat the edit." })
             })
         };
@@ -534,6 +538,8 @@ fn run_request<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value, 
     compact(&mut verified);
     let rule_review = save && blocked && holds.len() == 1 && holds.contains_key(&Held::RulesChanged);
     let hints = if rule_review || holds.contains_key(&Held::Moved) || !can_read_pages { Vec::new() } else { next_hints(&reply, &verified, applied, save_ok, &action) };
+    let out = Out { format: Format::Toon, syntax: Syntax::Do };
+    let hints: Vec<_> = hints.into_iter().filter(|hint| keys.offer_hint(out.call(hint))).collect();
     long::report(&mut reply, limit, preview);
     take_kept(&mut reply, keys);
     if let Some(paths) = projection { keys.project_reply(&mut reply, &paths); }
@@ -554,7 +560,6 @@ fn run_request<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value, 
             object.insert("unsaved".into(), json!(files.join(", ")));
         }
         if !hints.is_empty() {
-            let out = Out { format: Format::Toon, syntax: Syntax::Do };
             object.insert(
                 "next".into(),
                 json!(hints.iter().map(|hint| json!({ "call": out.call(hint), "why": hint.why })).collect::<Vec<_>>()),

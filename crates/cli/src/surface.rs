@@ -16,10 +16,10 @@ type Inner<S> = fn(&mut S, &str, Value) -> Result<ToolOutput, String>;
 
 const OPEN: &str = "Design summary (mm). Optional.";
 
-const DO_HEAD: &str = "JS code or plan. ";
-const DO_PATH: &str = "path: project or file. To check Gerbers and drills, return kelvin.fab.check({folder:\"fab\"}). ";
-const DO_ATTACHED: &str = "The app holds the design. The user reviews proposals or the run. Run saves need approval. Stop in the app. ";
-const DO_TAIL: &str = "Checked save. wait: 1–300s, defaults to limit clamped to 45–300. why: 80 chars.";
+const DO_HEAD: &str = "Run JS (code) or a plan. Place, route and check with Kelvin's own commands (board.autoroute); never write a router or import pcbnew. ";
+const DO_PATH: &str = "path opens a project or file; create:true makes one. save:true runs the checked save; deliver:{folder} then writes the fab package there. setup: settings patch. To check Gerbers and drills, return kelvin.fab.check({folder:\"fab\"}). ";
+const DO_ATTACHED: &str = "The app holds the design. The user reviews proposals or the run. Run saves need approval. Stop in the app. setup: settings patch. ";
+const DO_TAIL: &str = "undo: undo|redo|all|to:NAME. Also verify drc|erc|both|none, preview, plan, plugin, checkpoint, accept, expected_rules, key, snapshot, job+from+select (page a kept result), wait 1–300s (defaults to limit clamped to 45–300), limit seconds. why: activity, 80 chars.";
 
 fn object(properties: Value, required: &[&str]) -> Value {
     let mut schema = json!({ "type": "object", "properties": properties });
@@ -48,35 +48,18 @@ fn do_schema(takes_path: bool) -> Value {
     let mut schema = object(
         json!({
             "code": { "type": "string" },
-            "plan": { "type": "array", "items": object(json!({ "command": { "type": "string" }, "args": { "type": "object" } }), &["command"]) },
-            "plugin": { "type": "object", "description": "action list/scaffold/test/run/reload, id, params." },
-            "undo": { "type": "string" },
-            "checkpoint": { "type": "string" },
-            "preview": { "type": "boolean" },
-            "look": { "type": ["boolean","string"] },
-            "verify": { "enum": ["drc", "erc", "both", "none"] },
             "save": { "type": "boolean" },
-            "expected_rules": { "type": ["string", "array"], "description": "Reviewed rule_id or rule_diff." },
-            "accept": { "type": "array", "items": { "enum": ["rules", "capped", "no_check"] } },
-            "key": { "type": "string" },
-            "limit": { "type": "integer", "minimum": 1, "maximum": 900, "default": do_tool::LIMIT_SECONDS },
-            "wait": { "type": "integer", "minimum": 1 },
-            "job": { "type": "string" },
-            "snapshot": { "type": "string", "description": "Prior result_id as params.snapshot (historical)." },
-            "from": { "type": "integer" },
-            "select": { "type": ["string", "array"], "items": {"type":"string"}, "minItems": 1, "maxItems": 8, "description": "JSON pointers, e.g. /rows/*/id." },
-            "stop": { "type": "boolean" },
-            "why": { "type": "string", "description": "Activity, up to 80 chars." },
+            "look": { "type": ["boolean", "string"] },
+            "undo": { "type": "string" },
+            "setup": { "type": "object" },
+            "why": { "type": "string" },
         }),
         &[],
     );
-    let settings = if takes_path { "Clean project: kelvin.setup patch." } else { "kelvin.setup patch for app review." };
-    schema["properties"]["setup"] = json!({"type":"object","description":settings});
     if takes_path {
         schema["properties"]["path"] = json!({ "type": "string" });
-        schema["properties"]["deliver"] = json!({ "type": "object", "description": "With save: folder, layout, bom_fields." });
         schema["properties"]["create"] = json!({ "type": "boolean" });
-        schema["properties"]["recover"] = json!({ "enum": ["load", true], "description": "load writes nothing; true also saves" });
+        schema["properties"]["deliver"] = json!({ "type": "object" });
     }
     kelvin_ax::ax::constrain_do(&mut schema);
     schema
@@ -897,13 +880,18 @@ mod tests {
         let property_names = |schema: &Value| -> Vec<String> { schema["inputSchema"]["properties"].as_object().map(|props| props.keys().cloned().collect()).unwrap_or_default() };
         let local = super::tools().into_iter().find(|tool| tool.name == "do").unwrap();
         let local_keys = property_names(&crate::mcp::list_entry(&local));
-        for key in ["code", "plan", "plugin", "undo", "path", "create", "recover", "save", "preview", "verify", "accept", "wait", "limit", "job", "stop", "drop_copper", "replace_missing", "from", "select"] {
+        for key in ["code", "path", "create", "save", "look", "undo", "setup", "deliver", "why"] {
             assert!(local_keys.iter().any(|held| held == key), "the local do schema has no {key}");
         }
         let attached = super::attached().into_iter().find(|tool| tool.name == "do").unwrap();
         let attached_keys = property_names(&crate::mcp::list_entry(&attached));
-        for key in ["code", "plan", "plugin", "undo", "save", "preview", "verify", "accept", "wait", "limit", "job", "from", "select"] {
+        for key in ["code", "save", "look", "undo", "setup", "why"] {
             assert!(attached_keys.iter().any(|held| held == key), "the attached do schema has no {key}");
+        }
+        for (tool, keys) in [(&local, &local_keys), (&attached, &attached_keys)] {
+            for key in ["plan", "plugin", "preview", "verify", "accept", "expected_rules", "wait", "limit", "job", "from", "select", "snapshot", "key", "checkpoint"] {
+                assert!(tool.description.contains(key) || keys.iter().any(|held| held == key), "the do text never names {key}");
+            }
         }
         assert!(!local_keys.iter().any(|k| k == "discard"));
         assert!(!attached_keys.iter().any(|k| matches!(k.as_str(), "stop" | "discard" | "drop_copper" | "replace_missing")));

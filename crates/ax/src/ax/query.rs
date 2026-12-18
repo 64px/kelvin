@@ -61,8 +61,8 @@ pub(super) fn query(engine: &Engine, args: Value, out: Out) -> Result<Reply, AxE
     let resolved = engine.ax().resolve_query(&args.name, &given)?;
     let value = engine.query(&args.name, &resolved).map_err(|error| match error {
         CommandError::UnknownCommand(_) => missing_query(&args.name, &given),
-        CommandError::Argument { name, reason } => AxError::argument(&name, reason, "search lists the arguments").then(Hint::new("search", "the arguments of the query").arg("query", args.name.as_str()).arg("detail", true)),
-        CommandError::Arguments(problems) => AxError::arguments(&args.name, problems, "search lists the arguments").then(Hint::new("search", "the arguments of the query").arg("query", args.name.as_str()).arg("detail", true)),
+        CommandError::Argument { name, reason } => AxError::argument(&name, reason, "search lists the arguments").then(Hint::new("search", "the arguments of the query").arg("query", args.name.as_str()).arg("prose", true)),
+        CommandError::Arguments(problems) => AxError::arguments(&args.name, problems, "search lists the arguments").then(Hint::new("search", "the arguments of the query").arg("query", args.name.as_str()).arg("prose", true)),
         other => AxError::new(Fault::Refused, Some(&args.name), other.to_string(), "fix the arguments and call again"),
     })?;
     let mut value = facade::answer(&args.name, &resolved, value);

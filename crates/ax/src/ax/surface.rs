@@ -26,7 +26,7 @@ pub const TOOLS: [ToolDef; 10] = [
     },
     ToolDef {
         name: "render",
-        description: "PNG. Crop by part, pad, net, symbol, box or last violation.",
+        description: "PNG. Crop with focus (part, pad, net, symbol), box or violation. Also: finding, sheet, side, layers, of, changes, save (.png path; overwrite, show, save_size).",
         schema: render_schema,
     },
     ToolDef {
@@ -37,7 +37,7 @@ pub const TOOLS: [ToolDef; 10] = [
     ToolDef { name: "query", description: "Runs a read-only engine query by name, such as one `search` lists with `via: query`. Ids and lengths in `args` follow `edit`.", schema: query_schema },
     ToolDef {
         name: "search",
-        description: "Find by task, name or guide:design. Separate requests with ;. Use the listed tool prefix.",
+        description: "Find by task, name or guide:design. Separate requests with ;. An exact name gives its call and arguments; prose:true adds what each argument means.",
         schema: search_schema,
     },
     ToolDef {
@@ -125,23 +125,13 @@ fn marks_schema() -> Value {
 fn render_schema() -> Value {
     object(
         json!({
-            "view": { "enum": ["board", "schematic", "3d", "footprint", "symbol"], "default": "board" },
+            "view": { "enum": ["board", "schematic", "3d", "footprint", "symbol"] },
             "focus": { "type": "string" },
             "violation": { "type": "integer" },
-            "finding": { "type": "string" },
             "box": mm_box(),
-            "sheet": { "type": "string", "description": "Page number." },
             "annotate": { "type": "array", "items": { "enum": ["refs", "nets", "drc", "ratsnest", "pads"] } },
-            "size": { "type": "integer", "minimum": 64 },
+            "size": { "type": "integer" },
             "marks": marks_schema(),
-            "save": { "type": "string", "description": ".png path" },
-            "overwrite": { "type": "boolean" },
-            "show": { "type": "boolean" },
-            "save_size": { "type": "integer" },
-            "changes": { "type": "boolean" },
-            "side": { "enum": ["front", "back", "top", "bottom"], "description": "2D not mirrored" },
-            "layers": { "type": "array", "items": { "type": "string" } },
-            "of": { "type": "string" },
         }),
         &[],
     )
@@ -165,7 +155,7 @@ fn query_schema() -> Value {
 }
 
 fn search_schema() -> Value {
-    object(json!({ "query": { "type": "string" }, "detail": { "type": "boolean" }, "limit": { "type": "integer", "default": 5 }, "from": { "type": "integer" } }), &["query"])
+    object(json!({ "query": { "type": "string" }, "detail": { "type": "boolean" }, "prose": { "type": "boolean" }, "limit": { "type": "integer" }, "from": { "type": "integer" } }), &["query"])
 }
 
 fn open_schema() -> Value {
@@ -199,31 +189,12 @@ pub fn constrain_do(schema: &mut Value) {
     let creates = property(schema, "create").is_some();
     if let Some(properties) = schema.get_mut("properties").and_then(Value::as_object_mut) {
         properties.remove("discard");
-        if creates {
-            properties.insert("drop_copper".to_owned(), json!({ "type": "boolean" }));
-            properties.insert("replace_missing".to_owned(), json!({ "type": "boolean" }));
-        } else {
+        if !creates {
             properties.remove("stop");
             properties.remove("drop_copper");
         }
     }
     keyword(schema, "undo", "pattern", json!("^(undo|redo|all|to:.+)$"));
-    keyword(schema, "job", "pattern", json!("^[jr][0-9]+$"));
-    keyword(schema, "from", "minimum", json!(0));
-    for (name, said) in [
-        ("key", "retry key"),
-        ("snapshot", "params.snapshot"),
-        ("select", "JSON pointers"),
-        ("recover", "true also saves"),
-        ("plugin", "action list/scaffold/test/run/reload"),
-        ("expected_rules", "rule_id or rule_diff"),
-        ("deliver", "save: folder, layout, bom_fields"),
-    ] {
-        keyword(schema, name, "description", json!(said));
-    }
-    if let Some(held) = property(schema, "why") {
-        held.remove("description");
-    }
 }
 
 pub fn constrain_open(schema: &mut Value) {
@@ -306,9 +277,6 @@ mod tests {
         for word in ["undo", "redo", "all", "to:v1", "back", "to:", "Undo", "undone", "redo all", ""] {
             let reads = !validate_create(&json!({ "undo": word })).unwrap_err().contains("undo takes");
             assert_eq!(pattern("undo").is_match(word), reads, "{word:?}");
-        }
-        for (id, ok) in [("j1", true), ("r12", true), ("1", false), ("r", false), ("job1", false), ("r1x", false)] {
-            assert_eq!(pattern("job").is_match(id), ok, "{id}");
         }
     }
 

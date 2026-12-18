@@ -78,6 +78,17 @@ fn replied(docs: &[Doc], query: &str, limit: usize) -> Value {
     serde_json::from_str(&reply.text).unwrap()
 }
 
+fn replied_in_prose(docs: &[Doc], query: &str, limit: usize) -> Value {
+    let reply = call(None, &mut Views::default(), docs, "search", json!({ "query": query, "limit": limit, "prose": true, "format": "json" }), Syntax::Mcp).unwrap_or_else(|error| panic!("{query}: {error}"));
+    serde_json::from_str(&reply.text).unwrap()
+}
+
+fn looked_up_in_prose(name: &str) -> Value {
+    let found = replied_in_prose(&crate::codemode::docs(), name, 5);
+    assert_eq!(found["results"].as_array().map(Vec::len), Some(1), "{found}");
+    found["results"][0].clone()
+}
+
 fn ranked_names(reply: &Value) -> Vec<String> {
     let name = |row: &Value| row["name"].as_str().map_or_else(|| row.as_str().unwrap().split('(').next().unwrap().split(" [").next().unwrap().to_owned(), str::to_owned);
     reply["results"].as_array().unwrap().iter().map(name).collect()
@@ -439,7 +450,7 @@ fn reply_bytes(reply: &Value) -> usize {
 fn a_batch_of_exact_names_lists_every_contract_in_one_bounded_reply_even_when_one_is_huge() {
     let docs = crate::codemode::docs();
     let names = ["board_item.set_track_via_properties", "board.autoplace_selected", "board.update_from_schematic"];
-    let reply = replied(&docs, &format!("{}; board.no_such_op", names.join("; ")), 5);
+    let reply = replied_in_prose(&docs, &format!("{}; board.no_such_op", names.join("; ")), 5);
     assert_eq!(ranked_names(&reply), names, "{reply}");
     assert!(reply.get("next_from").is_none(), "{reply}");
     assert_eq!(reply["needs"], json!(["board.no_such_op: no exact match"]));
@@ -447,9 +458,9 @@ fn a_batch_of_exact_names_lists_every_contract_in_one_bounded_reply_even_when_on
     assert!(reply["showing"].as_str().unwrap().contains("search one name alone for its full contract"), "{reply}");
     let huge = &reply["results"][0];
     assert!(huge["args"].as_array().is_some_and(|args| !args.is_empty()), "{huge}");
-    assert_ne!(*huge, looked_up(names[0]));
+    assert_ne!(*huge, looked_up_in_prose(names[0]));
     for (shown, name) in reply["results"].as_array().unwrap().iter().zip(names).skip(1) {
-        assert_eq!(*shown, looked_up(name), "a contract that fits is not shortened: {name}");
+        assert_eq!(*shown, looked_up_in_prose(name), "a contract that fits is not shortened: {name}");
     }
 }
 
@@ -463,7 +474,7 @@ fn a_shortened_contract_keeps_its_call_line_return_and_effect() {
         .collect();
     biggest.sort_unstable_by(|a, b| b.cmp(a));
     let names: Vec<String> = biggest.into_iter().take(5).map(|(_, name)| name).collect();
-    let reply = replied(&docs, &names.join("; "), 5);
+    let reply = replied_in_prose(&docs, &names.join("; "), 5);
     assert_eq!(ranked_names(&reply), names, "{reply}");
     assert!(reply_bytes(&reply) <= kelvin_plugins::REPLY_RESULT_BYTES, "{} bytes", reply_bytes(&reply));
     for shown in reply["results"].as_array().unwrap() {
@@ -471,13 +482,27 @@ fn a_shortened_contract_keeps_its_call_line_return_and_effect() {
         assert_eq!(shown["call"], json!(guide.call), "{shown}");
         if shown["name"] == "setup" {
             assert_eq!(shown["returns"], "without page {pages:string[]}, with page the requested settings. Search setup alone for each page's fields.");
-            assert_eq!(looked_up("setup")["returns"], json!(guide.returns));
+            assert_eq!(looked_up_in_prose("setup")["returns"], json!(guide.returns));
         } else {
             assert_eq!(shown["returns"], json!(guide.returns), "{shown}");
         }
         assert_eq!(shown["effect"], json!(guide.effect), "{shown}");
         assert!(shown["args"].as_array().is_some_and(|args| !args.is_empty()), "{shown}");
     }
+}
+
+#[test]
+fn a_wide_command_lookup_lists_each_argument_without_the_dialog_prose_unless_asked() {
+    let docs = crate::codemode::docs();
+    let name = "board_item.set_track_via_properties";
+    let doc = docs.iter().find(|doc| doc.name == name).unwrap();
+    let (short, full) = (looked_up(name), looked_up_in_prose(name));
+    let size = |entry: &Value| entry.to_string().len();
+    assert!(size(&short) * 3 < size(&full), "{} B against {} B", size(&short), size(&full));
+    let listed = short["args"].as_array().unwrap().iter().filter_map(Value::as_str).map(|row| row.split_once(':').unwrap().0.trim_end_matches('?'));
+    assert!(listed.eq(doc.args.iter().map(|arg| arg.name.as_str())), "{short}");
+    assert!(short["call"].as_str().is_some_and(|call| call.contains(name)), "{short}");
+    assert!(!short.to_string().contains("Omit to leave unchanged") && full.to_string().contains("Omit to leave unchanged"));
 }
 
 #[test]

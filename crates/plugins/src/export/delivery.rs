@@ -128,8 +128,15 @@ fn flat_layout(args: &mut Map<String, Value>) -> Result<bool, Failure> {
     match args.remove("layout") {
         None | Some(Value::Null) => Ok(false),
         Some(layout) if layout == "flat" => Ok(true),
-        Some(layout) => Err(failed(format!("unknown layout {layout}; layout is \"flat\" or left out"))),
+        Some(layout) if layout == "stamped" => Ok(false),
+        Some(layout) => Err(failed(format!("unknown layout {layout}; layout is \"flat\", \"stamped\" or left out"))),
     }
+}
+
+fn unedited_delivery(folder: &Path) -> bool {
+    let Ok(record) = std::fs::read(folder.join(MANIFEST)) else { return false };
+    let Ok(manifest) = serde_json::from_slice::<Value>(&record) else { return false };
+    package(folder).is_ok_and(|files| !files.is_empty() && manifest["readiness"]["status"] == "ready" && manifest["files"] == hashes(&files))
 }
 
 fn chosen_columns(engine: &Engine, args: &mut Map<String, Value>, house: &str) -> Result<Vec<String>, Failure> {
@@ -268,15 +275,21 @@ pub fn publish_package(engine: &Engine, level: Level, args: &Map<String, Value>,
         (format!("{folder}/{house}-{}", &key[..12]), format!("{folder}/{staging_name}"))
     };
     let final_path = outputs::inside(engine, OP, &final_name)?;
+    let mut replacing = false;
     if final_path.symlink_metadata().is_ok() && !(flat && empty_folder(&final_path)) {
         unchanged().map_err(failed)?;
         if flat && final_path.is_symlink() {
             return Err(failed(format!("{final_name} is a link; name a real folder")));
         }
-        let (files, mut manifest) = verified(&final_path, &final_name, source, &options)?;
-        proven(engine, &final_path, &final_name, &mut manifest)?;
-        unchanged().map_err(failed)?;
-        return Ok(published("reused", &final_name, &files, &manifest));
+        match verified(&final_path, &final_name, source, &options) {
+            Ok((files, mut manifest)) => {
+                proven(engine, &final_path, &final_name, &mut manifest)?;
+                unchanged().map_err(failed)?;
+                return Ok(published("reused", &final_name, &files, &manifest));
+            }
+            Err(_) if flat && unedited_delivery(&final_path) => replacing = true,
+            Err(error) => return Err(error),
+        }
     }
 
     let staged = outputs::inside(engine, OP, &staged_name)?;
@@ -333,7 +346,22 @@ pub fn publish_package(engine: &Engine, level: Level, args: &Map<String, Value>,
     if flat && empty_folder(&final_path) {
         std::fs::remove_dir(&final_path).map_err(|error| io_failed(&final_path, error))?;
     }
-    std::fs::rename(&staging.0, &final_path).map_err(|error| io_failed(&final_path, error))?;
+    let displaced = if replacing {
+        let old = final_path.with_file_name(format!(".replaced-{}-{}", std::process::id(), COUNTER.fetch_add(1, Ordering::Relaxed)));
+        std::fs::rename(&final_path, &old).map_err(|error| io_failed(&final_path, error))?;
+        Some(old)
+    } else {
+        None
+    };
+    if let Err(error) = std::fs::rename(&staging.0, &final_path) {
+        if let Some(old) = &displaced {
+            std::fs::rename(old, &final_path).map_err(|restore| io_failed(&final_path, restore))?;
+        }
+        return Err(io_failed(&final_path, error));
+    }
+    if let Some(old) = displaced {
+        std::fs::remove_dir_all(&old).map_err(|error| io_failed(&old, error))?;
+    }
     let (files, manifest) = verified(&final_path, &final_name, source, &options)?;
     Ok(published("published", &final_name, &files, &manifest))
 }
