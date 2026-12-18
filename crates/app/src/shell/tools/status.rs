@@ -71,7 +71,7 @@ pub fn status(s: &State) -> Option<String> {
         Some(Active::SymbolDraw(d)) => format!("{name} · {}", d.hint()),
         Some(Active::SheetDraw(d)) if d.unfold_member().is_some() => d.unfold_status(s).expect("the guard keeps a member"),
         Some(Active::SheetDraw(d)) if d.has_ghost() => name,
-        Some(Active::SheetDraw(d)) => match super::sheet_sync::template(s, true) {
+        Some(Active::SheetDraw(d)) => match super::super::sheet_sync::template(s, true) {
             Some((_, pin, _)) if sheet_drawing_kind(s) == Some(SheetDrawKind::SheetPin) => format!("{name} · click on the edge of the sheet to place {pin}"),
             _ => format!("{name} · {}", d.hint()),
         },
