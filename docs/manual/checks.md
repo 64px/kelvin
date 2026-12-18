@@ -8,6 +8,8 @@ Press `Alt+C`, or choose **Checks** in the title bar. The button shows the numbe
 
 A segmented control at the top of the panel chooses **DRC**, **ERC** or **Parity**. DRC needs a board and ERC needs a schematic; with the wrong view open the panel says so.
 
+![Checks open on the right after a DRC run: the DRC, ERC and Parity tabs, the error and warning counts, the list of violations and the detail of the selected one.](images/checks-drc.png)
+
 ## Run a check
 
 Press **Run DRC** or **Run ERC** at the bottom of the panel. The same commands are **Inspect > Design Rules Checker** in the board editor and **Inspect > Electrical Rules Checker** in the schematic editor, and they are in the command palette. A running check shows its phase and a **Cancel** button. If you edit the design while it runs, Kelvin discards the result and tells you to run it again.

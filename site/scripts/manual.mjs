@@ -62,7 +62,7 @@ function marked() {
       },
       image({ href, text }) {
         const src = href.startsWith('images/') ? `${BASE}${href}` : href;
-        return `<figure class="shot"><img src="${esc(src)}" alt="${esc(text)}" loading="lazy" /></figure>`;
+        return `<figure class="shot"><div class="shot-frame"><img src="${esc(src)}" alt="${esc(text)}" width="1440" height="900" loading="lazy" /></div><figcaption>${esc(text)}</figcaption></figure>`;
       },
       code({ text, lang }) {
         const name = LANGS[lang ?? 'text'] ?? lang ?? 'Output';

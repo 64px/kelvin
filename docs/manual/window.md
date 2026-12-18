@@ -2,6 +2,8 @@
 
 Kelvin has one window. The title bar holds the project name and the view switch, the center is the canvas of the active view, the editing tools sit in a strip at the bottom of the canvas, and Checks opens on the right.
 
+![The Board view of a demo project: the appearance panel at the left, the Board, Schematic and 3D switch in the title bar, the tool strip at the bottom of the canvas and the Checks button at the top right.](images/window-board.png)
+
 ## Projects and tabs
 
 Start Kelvin and the start screen lists **Recent projects**, or **Demo projects** when there are none. **New project** and **Open Project** create or open a `.kicad_pro` file. Each project opens in its own tab. The project name in the title bar opens the project menu, which switches between open projects and holds **Open Recent**, **Open Project...**, **New Project...**, **Editors**, **Show in Finder** (**Show in File Manager** on Windows and Linux) and **Close Project**. It also shows **Edit history** and the current git **Branch** when the project is under version control.

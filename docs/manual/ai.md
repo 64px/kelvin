@@ -21,6 +21,8 @@ The first-run screen asks **Use AI in Kelvin?** with the choices **Use AI agents
 
 Press `Ctrl+J` (`Cmd+J` on macOS) or choose the sparkle button at the right of the tool strip. The bar replaces the tool strip at the bottom of the canvas. Type a request and press `Enter` (`Shift+Enter` starts a new line).
 
+![The agent bar at the bottom of the canvas with a request typed in, the agent picker at its left and the mode, Review, at its right.](images/agent-bar.png)
+
 ### What it needs
 
 The bar does not contain a model. It runs an agent program that is already on your computer and signed in with your own account:
