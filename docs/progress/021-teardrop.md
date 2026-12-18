@@ -42,9 +42,16 @@ KiCad 10.0.8 DRC (`kcli pcb drc --severity-all`, through the xtask wrapper) on b
 
 Not run, by the speed rule: `roundtrip`, the slop checks, `cargo check --workspace --all-targets`.
 
-## Waiting on the PC (2026-12-18 22:39)
+## Final run (PC seat-eng2, debug, 2026-12-18 22:55)
 
-`pc-sh` exit 75: drive C had 4956 MB free (floor 10000). No build runs until it recovers. Still to run when it does (one call): the full `cargo te teardrop` filter without a mutant (the hand-computed fillet, keepout and edge tests were only seen failing, and passing inside the `t_junction` and DRC-board runs), the `until_the_target` test against `if !params.enabled {` replaced by `if false {`, and zoomed snapshots of the five boards.
+- `cargo te teardrop`: 27 passed, 0 failed, with the change (all five new tests, the existing teardrop tests, `edit_teardrops_follows_the_dialog_filters_and_values_in_one_undo_step` and `teardrops_and_tuning_patterns_write_whole_lists_as_kicad_does`). `cargo te curve_segcount`: 2 of 2. `cargo te t_junction`: 3 of 3.
+- `t_junction_fillets_are_off_until_the_target_is_enabled` fails with `if !params.enabled {` replaced by `if false {` (the one guard left).
+- Snapshots (`kelvin-app --scene default --snap`, sheet set to 13 x 11 mm so the fit zooms to the junction), judged by eye, in `~/kelvin-build/021/teardrop/`: `crop-tj-straight.png` (straight chamfer fillet in both inside corners), `crop-tj-curved.png` (the default curved fillets, tangent to both tracks), `crop-tj-keepout.png` (a rule area that bars tracks from x = 10.3 mm: the left fillet has full size, the right one stops before the rule area). The full frames are `tj-*.png`, `via-free.png` and `via-edge.png` in the same folder.
+
+## Left for another lane
+
+- Board Setup and Edit Teardrops of the app have no T-junction control yet (`crates/app/src/setup/teardrops.rs`, `crates/app/src/dialogs/pcb/teardrops.rs`); the target is reachable through `teardrops.set` and `board.edit_teardrops`.
+- Kelvin's DRC is unchanged: PR 47 makes the edge test treat teardrop zones as tracks; Kelvin keeps `kicad-cli`'s behaviour there.
 
 ## Gate numbers
 
