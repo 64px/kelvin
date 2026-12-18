@@ -15,7 +15,7 @@ use super::pns_line::Line;
 use super::pns_link_holder::LinkHolder;
 use super::pns_linked_item::UniqId;
 use super::pns_node::{NodeId, World};
-use super::pns_optimizer::{Optimizer, LIMIT_CORNER_COUNT, MERGE_OBTUSE, MERGE_SEGMENTS, RESTRICT_AREA, SMART_PADS};
+use super::pns_optimizer::{Optimizer, LIMIT_CORNER_COUNT, MERGE_OBTUSE, MERGE_SEGMENTS, ORTHO_PAD_EXITS, RESTRICT_AREA, SMART_PADS};
 use super::pns_routing_settings::PnsOptimizationEffort;
 use super::pns_utils::{changed_area, changed_area_lines};
 use super::pns_via::ViaHandle;
