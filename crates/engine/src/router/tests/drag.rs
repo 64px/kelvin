@@ -81,8 +81,8 @@ fn two_rails(world: &mut World<'_>, pitch: i32) -> ItemSet {
 }
 
 fn side_of_via(world: &World<'_>, node: NodeId, net: NetHandle, via_x: i32) -> i32 {
-    let mut side = 0;
-    let mut crossings = 0;
+    let mut side: i32 = 0;
+    let mut crossings: i32 = 0;
     for id in world.all_items_in_net(node, net, SEGMENT_T) {
         let seg = *world.item(id).as_segment().expect("a segment").seg();
         if seg.a.y.min(seg.b.y) > 0 || seg.a.y.max(seg.b.y) < 0 {
