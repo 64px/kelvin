@@ -15,6 +15,7 @@ mod narrow;
 mod reference;
 pub(crate) mod region;
 mod saved;
+mod spatial;
 pub mod review;
 mod scene;
 mod sought;
@@ -37,6 +38,7 @@ use crate::pcb::expr::item::ItemId;
 
 pub use diff::{Compared, DiffPicture, DiffReport, DocumentDiff, diff_fault, diff_targets};
 pub use saved::{CheckedSave, SaveArgs};
+pub use spatial::{PartBox, Spatial, SpatialArgs};
 pub use check::{CheckArgs, CheckCoverage, CheckJob, Checked, DEFAULT_PER_RULE, Parity, Report, library_line, RuleGroup, Scope, Spot, Spotted, Totals, Violation};
 pub use edit::{Changed, Edited, LISTED_CHANGES, Unrouted, answer, batch_error, named, net_warnings, touched_box, undo, undo_run, undone};
 pub use error::{AxError, Detail, Effects, Fault, Reason, Touch};
@@ -60,6 +62,7 @@ struct Slots {
     committed: Verdicts,
     drafted: Verdicts,
     scenes: scene::Scenes,
+    saved: saved::SavedCache,
 }
 
 #[derive(Debug, Default)]

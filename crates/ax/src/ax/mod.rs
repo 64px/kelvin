@@ -340,6 +340,10 @@ fn render(engine: &Engine, views: &mut Views, args: Value, out: Out) -> Result<S
     if args.changes {
         return render_changes(engine, out, args.long_side()?);
     }
+    if let Some(look) = args.text_look() {
+        let spatial = engine.ax().spatial(&look)?;
+        return Ok(Started::done(Reply::text(out.text(&spatial, &[]))));
+    }
     let reply = move |(picture, png): (Picture, Vec<u8>)| Reply { text: out.text(&picture, &[]), images: if png.is_empty() { Vec::new() } else { vec![png] } };
     Ok(match picture::start(engine, views, args)? {
         Drawing::Done(picture, png) => Started::done(reply((picture, png))),
