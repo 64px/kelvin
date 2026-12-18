@@ -18,6 +18,22 @@ Branch `021-hairline`. Port of Robbe Derks's PR 7 (1 px outline on translucent t
 - The border prims are not emitted at all at 100 % opacity (the PR hides them by LOD); this saves their memory. The price is a repaint of the tracks when the opacity crosses 100 %.
 - Export check: plotters and `kelvin pcb export` do not use `Painter`; every `BoardScene` caller in `ax`, `plugins` and `render/library.rs` leaves `opacity.track` at 1.0, the project plate sets `printing`. Only the app's appearance panel sets a track opacity.
 
-## Remaining / evidence
+## Evidence (2026-12-18)
 
-See the end of this file for gate numbers and snapshot paths once filled.
+PC seat `seat-eng`, debug tests, perf-profile examples. Board for snaps: `kit-dev-coldfire-xilinx_5213` (4 copper layers), bus area near U102, views 130,109 to 150,124 mm (wide, 80 px/mm) and 138,114 to 146,120 mm (close, 200 px/mm). Images are in `~/kelvin-build/021/hairline/png/png2/` (`{wide,close}-{porcelain,kelvin}-{0.5,1.0}-{before,after}.png`; before = `903c10b38` plus the example flag), on the PC in `C:/kelvin-build/hairline-021/png2/`.
+
+- `cargo test -p kelvin-render track_border`: 5 passed, 0 failed.
+- Judged by eye (light = porcelain, dark = kelvin, 50 %): the outline is a 1 px edge in the track colour, crisp and thin, no glow. It separates the F and B bus lines where they overlap, and the round end caps mark where one segment ends and the next starts (as in the PR). At 100 % opacity before and after are byte-identical in all four views (md5 equal).
+- Plots: `pcb_snap --plot --track-opacity 0.5`, before and after, are byte-identical (md5 `44b22c432b244aca124037d736cc965f`). No export path draws the outline: plotters and `kelvin pcb export` do not use `Painter`; the project plate sets `printing`; `ax`, `plugins` and `render/library.rs` leave `opacity.track` at 1.0; `draws_track_borders` also requires `!printing && !plotting`.
+- Frame cost, `pcb_bench` on the largest demo board `jetson-agx-thor-baseboard` (84.8 MB), perf profile, 1440x900, GPU p50, three runs of 30 frames each, track opacity 0.5:
+
+| View | Before | After | Change |
+| --- | --- | --- | --- |
+| Whole board (zoom 1) | 51.67, 51.38, 51.41 ms | 52.51, 52.46, 52.42 ms | +1.0 ms (+2 %) |
+| Zoom 8 | 18.92, 18.95, 18.92 ms | 20.06, 19.91, 19.98 ms | +1.0 ms (+5.5 %) |
+
+  At 100 % opacity before and after are equal within noise (zoom 1: 52.20 and 51.93 ms; zoom 8: 19.67 and 19.16 ms), because no border shape exists. At 50 % the scene holds 3,887,480 shapes instead of 3,798,906 (+88,574, +2.3 %); build time 300 ms instead of 280 ms.
+
+## Not done
+
+- Mutation checks of the five tests, `cargo check --workspace --all-targets`, and the xtask gates `comments`, `file-size`, `dead-pub`, `dup-fn`, `swallow`, `test-bar`: the PC refused to start them (exit 75, drive C at 5.6 to 7.3 GB of the 10 GB floor, several times between 19:15 and 20:35). The script is `~/kelvin-build/021/hairline/jobA.sh`; run it with `PC_SEAT=seat-eng pc-sh 021-hairline "$(cat jobA.sh)"` when drive C is above the floor.
