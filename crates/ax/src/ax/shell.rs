@@ -669,7 +669,7 @@ return kelvin.setup({
 
 ## Replace setup lists
 
-Use `replace: true` only when the request specifies the entire list. A merge keeps existing entries and spelling. A replacement can rename a class by case. Include Default. Use `patterns:"keep"` to keep assignments through case changes. If a pattern loses its class, the call refuses the entire edit. Supply a full pattern list to reassign nets. An empty list removes every assignment. Omitted settings on retained classes stay unchanged. This example replaces the classes and variables and keeps patterns assigned to Default or Clock.
+Use `replace: true` only when the request specifies the entire list. A merge keeps existing entries and spelling. A replacement can rename a class by case. Default stays unless you list it, and the patterns stay unless you list them (`patterns:"keep"` says the same). If a pattern loses its class, the call refuses the entire edit. Supply a full pattern list to reassign nets. An empty list removes every assignment. Omitted settings on retained classes stay unchanged. This example replaces the classes and variables and keeps patterns assigned to Default or Clock.
 
 ```js
 return kelvin.setup({

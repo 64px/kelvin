@@ -508,7 +508,7 @@ declare namespace kelvin {
    * Read enabled layer IDs with setup(["board_layers"]). Add technical layers with setup({board_layers:{enable:["B.SilkS","F.Mask"]}}). This only enables layers. Change the copper count in board_stackup.
    * Or choose board_stackup: {preset: "jlcpcb-4-7628"} and impedance_targets: [{netclass: "Bus", ohms: 50}]. A differential target takes type: "differential" and gap in nm. Check impedance_report.warnings for assumed planes and explicit widths.
    * net_classes: classes are matched by name, a new name adds a class, null unsets a value, mm() or the _mm names of kelvin.rules() give lengths;
-   * patterns replace the assignments of the patterns given. For replace: true include Default. Use patterns:"keep" to retain assignments through case changes or give the full pattern list. Omitted fields on retained classes stay unchanged.
+   * patterns replace the assignments of the patterns given. With replace: true Default and the patterns stay unless you list them; give the full pattern list to reassign nets. Omitted fields on retained classes stay unchanged.
    * To replace all variables use text_variables: {replace: true, variables: {REV: "B"}}.
    * Example: return kelvin.setup({title_block: {revision: "B"}, net_classes: {classes: [{name: "Power", track_mm: 0.5}], patterns: [{pattern: "+5V", netclass: "Power"}]}})
    * For constraint minima, pass constraints as constraints.set arguments. Reads use nm. Without a list or patch, omit board_layers and constraints.

@@ -114,14 +114,13 @@
       return ["board_stackup.set", compact ? compactStackup(patch) : patch];
     },
     net_classes: (patch) => {
-      const { classes = [], patterns = [], replace = false, ...other } = patch;
-      const keep = replace === true && patterns === "keep";
-      if (Object.keys(other).length || !Array.isArray(classes) || (!keep && !Array.isArray(patterns)) || typeof replace !== "boolean") {
+      const { classes: listed = [], patterns: asked, replace = false, ...other } = patch;
+      const keep = replace === true && (asked === undefined || asked === "keep");
+      const patterns = keep || asked === undefined ? [] : asked;
+      if (Object.keys(other).length || !Array.isArray(listed) || (!keep && !Array.isArray(patterns)) || typeof replace !== "boolean") {
         throw refuse("net_classes takes classes and patterns lists and an optional replace boolean", 'kelvin.setup({net_classes: {classes: [{name: "Power", track_mm: 0.5}]}})');
       }
-      if (replace && (!classes.some((entry) => entry?.name === "Default") || (!keep && !Array.isArray(patch.patterns)))) {
-        throw refuse('replacing net classes requires Default and the full pattern list or patterns: "keep"', 'net_classes: {replace: true, classes: [{name: "Default"}], patterns: "keep"}');
-      }
+      const classes = replace && !listed.some((entry) => entry?.name === "Default") ? [...listed, {name: "Default"}] : listed;
       const page = read("net_classes");
       const rows = replace ? [] : page.classes;
       const changed = new Set();
@@ -133,7 +132,7 @@
         if (!row) {
           const old = page.classes.find((one) => one.name === change.name) ?? page.classes.find((one) => caseless(one.name) === caseless(change.name));
           if (!replace && old && old.name !== change.name) {
-            throw refuse(`the net class ${JSON.stringify(old.name)} exists, and ${JSON.stringify(change.name)} differs from it only in case`, `use the name ${JSON.stringify(old.name)} to change it. To replace the entire list, set net_classes.replace:true and include Default with patterns:"keep" or a full list. See guide:settings.`);
+            throw refuse(`the net class ${JSON.stringify(old.name)} exists, and ${JSON.stringify(change.name)} differs from it only in case`, `use the name ${JSON.stringify(old.name)} to change it. To replace the entire list, set net_classes.replace:true: Default and the patterns stay unless you list them. See guide:settings.`);
           }
           rows.push((row = old ?? {}));
         }
