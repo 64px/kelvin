@@ -34,19 +34,25 @@ const UNOBSERVABLE: &str = "unknown tool: observe";
 #[derive(Default)]
 struct Observations {
     erc_asked: bool,
-    erc_if_schematic: bool,
+    gated: bool,
+    erc_when_dirty: bool,
     schematic: bool,
+    unsaved: Vec<String>,
     held: Vec<(Value, Result<ToolOutput, String>)>,
 }
 
 impl Observations {
+    fn erc_follows(&self) -> bool {
+        self.erc_asked || self.schematic && (self.gated || self.erc_when_dirty && !kelvin_ax::do_tool::only_the_board_is_unsaved(&self.unsaved))
+    }
+
     fn checks(&self, first: &Value) -> Vec<Value> {
         let mut live = first.clone();
         if let Some(map) = live.as_object_mut() {
             map.remove("saved");
         }
         let mut asked = vec![first.clone(), live];
-        if first["erc"] != true && (self.erc_asked || self.erc_if_schematic && self.schematic) {
+        if first["erc"] != true && self.erc_follows() {
             for mut args in asked.clone() {
                 args["erc"] = json!(true);
                 asked.push(args);
@@ -72,7 +78,8 @@ impl Remote {
         let verify = args["verify"].as_str();
         self.observed = Observations {
             erc_asked: verify == Some("erc"),
-            erc_if_schematic: args["save"] == true || matches!(verify, None | Some("both")),
+            gated: args["save"] == true,
+            erc_when_dirty: matches!(verify, None | Some("both")),
             ..Default::default()
         };
     }
@@ -160,6 +167,7 @@ pub(crate) fn observed(remote: &mut Remote, tool: &str, args: Value) -> Result<T
     let out = forward(remote, tool, args)?;
     if whole_summary && let Ok(summary) = serde_json::from_str::<Value>(&out.text) {
         remote.observed.schematic = summary.get("schematic").is_some() || summary.get("board").is_none();
+        remote.observed.unsaved = summary["unsaved"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect();
     }
     Ok(out)
 }
@@ -376,6 +384,15 @@ mod tests {
             assert_eq!(tools(&sent), ["execute", "summary", "observe"], "{verify}");
             assert_eq!(asked(&sent[2]), checks, "{verify}");
         }
+    }
+
+    #[test]
+    fn contract_an_edit_that_leaves_only_the_board_unsaved_asks_for_no_erc() {
+        let sent = against(App::Observes, |remote| {
+            surface(remote, "do", json!({ "code": "return 1;" })).unwrap();
+        });
+        assert_eq!(tools(&sent), ["execute", "summary", "observe"]);
+        assert_eq!(asked(&sent[2]), DRC);
     }
 
     #[test]

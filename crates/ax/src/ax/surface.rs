@@ -142,6 +142,7 @@ fn render_schema() -> Value {
             "side": { "enum": ["front", "back", "top", "bottom"], "description": "2D not mirrored" },
             "layers": { "type": "array", "items": { "type": "string" } },
             "of": { "type": "string" },
+            "look": { "enum": ["text"] },
         }),
         &[],
     )
