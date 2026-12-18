@@ -238,7 +238,7 @@ mod tests {
             assert!(taken.iter().all(|part| !part.intersects(open)), "{open:?} overlaps a part");
         }
         for (index, open) in found.iter().enumerate() {
-            assert!(found[index + 1..].iter().all(|other| !other.intersects(open)), "{open:?} overlaps another open rectangle");
+            assert!(found[index + 1..].iter().all(|other| other.right() <= open.left() || open.right() <= other.left() || other.bottom() <= open.top() || open.bottom() <= other.top()), "{open:?} overlaps another open rectangle");
         }
     }
 
