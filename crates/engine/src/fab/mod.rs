@@ -4,6 +4,7 @@ pub mod bundle;
 pub mod canvas;
 pub mod checks;
 pub mod choice;
+pub mod fabrication_md;
 pub mod house;
 pub(crate) mod house_rules;
 pub mod ibom;

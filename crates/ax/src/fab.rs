@@ -8,7 +8,7 @@ use crate::cli::Outcome;
 const USAGE: &str = "usage: kelvin pcb fab BOARD --preset jlcpcb|pcbway|oshpark [-o DIR] [--no-refill] [--smd-only] [--no-drc]\n\
 \n\
 Writes the files a board house asks for: Gerbers and drill files (also zipped), BOM and placement CSV,\n\
-a preflight sheet that renders every produced layer, and a report. The default DIR is fab/<preset> next to the board.\n\
+a FABRICATION.md with the order settings, a preflight sheet that renders every produced layer, and a report. The default DIR is fab/<preset> next to the board.\n\
 Zones are refilled in memory before plotting and checking unless --no-refill is given.\n\
 Each preflight row reads pass, info (a fact, not a check), warn or FAIL. DRC errors under the project's own\n\
 rules and anything under the house's published limits are FAIL.\n\
@@ -63,7 +63,7 @@ pub fn run(args: &[String]) -> Outcome {
     }
     stdout.push_str(&format!("{} ({} lines)\n", bundle.bom.display(), bundle.assembly.bom_lines));
     stdout.push_str(&format!("{} ({} placements)\n", bundle.cpl.display(), bundle.assembly.placements));
-    stdout.push_str(&format!("{}\n{}\n", bundle.preflight.display(), bundle.report.display()));
+    stdout.push_str(&format!("{}\n{}\n{}\n", bundle.fabrication.display(), bundle.preflight.display(), bundle.report.display()));
     for check in &bundle.checks {
         stdout.push_str(&format!("{}  {}: {}\n", check.level.word(), check.title, check.detail));
     }

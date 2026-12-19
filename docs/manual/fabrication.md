@@ -49,7 +49,9 @@ The **Fab Bundle** plugin writes every file a board house asks for into one fold
 2. Select the **Board house**, then set any remaining options: **Output folder** (inside the project; defaults to `fab/<house>` when empty), **SMD parts only**, **Run DRC**, **Check zone fills**, and **3D view on the sheet**.
 3. Run the export.
 
-The output folder contains the Gerbers and drill files (both loose and zipped), a BOM and placement CSV, a preflight sheet drawing every generated layer, and a report. Each preflight row reads `pass`, `info`, `warn`, or `FAIL`. Any DRC error under the project's own rules, or any feature beyond the board house's published limits, marks a row `FAIL`. Advisory rows (reference text, vias in pads, copper balance) report `info` or `warn` and never fail.
+The output folder contains the Gerbers and drill files (both loose and zipped), a BOM and placement CSV, `<board>-<house>-order.txt` with the order form fields, `<board>-<house>-FABRICATION.md`, a preflight sheet drawing every generated layer, and a report. Each preflight row reads `pass`, `info`, `warn`, or `FAIL`. Any DRC error under the project's own rules, or any feature beyond the board house's published limits, marks a row `FAIL`. Advisory rows (reference text, vias in pads, copper balance) report `info` or `warn` and never fail.
+
+`FABRICATION.md` is written from the board and its project only. It lists the files of the run and the PCB order settings with the reason for each (layer count and thickness, the house stackup preset or the layer table, copper weight, impedance targets from the net class tuning profiles, the smallest via and whether vias in pads need filling, surface finish, board size). It adds an order note for what the board forces (removed inner-layer pads, vias in pads), a CAM check list of the features a fab's edit could change, and an assembly table with MPN and LCSC fields when the parts have them. A section with nothing to say is left out.
 
 To build the same bundle from the command line:
 

@@ -111,8 +111,25 @@ pub struct Placement {
     pub bottom: bool,
 }
 
+#[derive(Debug, Clone)]
+pub struct BomRow {
+    pub designators: Vec<String>,
+    pub value: String,
+    pub footprint: String,
+    pub mpn: String,
+    pub lcsc: String,
+}
+
+impl BomRow {
+    fn of(group: &Group) -> BomRow {
+        let part = group.part;
+        BomRow { designators: group.designators.clone(), value: part.value.clone(), footprint: part.footprint.clone(), mpn: part.mpn.clone(), lcsc: part.lcsc.clone() }
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct Assembly {
+    pub rows: Vec<BomRow>,
     pub bom: String,
     pub cpl: String,
     pub bom_lines: usize,
@@ -374,6 +391,7 @@ fn jlc(board_parts: &[Part], smd_only: bool) -> Result<Assembly, String> {
         report.bom.push_str(&super::csv_row(&[&comment, &group.designators.join(","), &jlc_footprint_name(&part.footprint), part.jlc_number()]));
     }
     report.bom_lines = groups.len();
+    report.rows = groups.iter().map(BomRow::of).collect();
     let mut pairs = Vec::new();
     for (first_at, first) in groups.iter().enumerate() {
         for second in &groups[first_at + 1..] {
@@ -438,6 +456,7 @@ fn generic(house: House, board: &Board, board_parts: &[Part], smd_only: bool) ->
         ]));
     }
     report.bom_lines = groups.len();
+    report.rows = groups.iter().map(BomRow::of).collect();
     for (designator, part) in &parts {
         if part.mpn.is_empty() {
             report.missing_part_numbers.push(designator.clone());
