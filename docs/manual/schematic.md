@@ -65,7 +65,7 @@ To reuse a circuit together with its PCB layout, select it in the schematic and 
 
 ## Simulate
 
-Open **Inspect > Simulator** to run SPICE simulations with ngspice. Use **Probe Schematic...** (`Shift+P`) and **Add Tuned Value...** (`Shift+T`) directly on the schematic. Windows and macOS packages include ngspice; on Linux, install `libngspice`.
+Open **Inspect > Simulator** to run SPICE simulations with ngspice. Use **Probe Schematic...** (`Shift+P`) and **Add Tuned Value...** (`Shift+T`) directly on the schematic. The Windows, macOS and Linux packages include ngspice.
 
 ## Bill of materials
 
