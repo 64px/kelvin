@@ -13,10 +13,12 @@ use kelvin_engine::core::Engine;
 use super::common::{ERR_ARGS, ERR_INVALID_INPUT_FILE, ERR_UNKNOWN, EXIT_OK};
 
 pub const USAGE: &str = "usage: kelvin api serve <file.kicad_pro|.kicad_pcb|.kicad_sch> [--socket <path>] [--keep-nets] [--exit-after-idle <seconds> | --exit-on-eof]
+                 [--lock-held-by-parent]
 
 Serves the KiCad IPC API for one project. It runs until stopped. Save changes before stopping the server.
 Once it listens, stdout gets three lines: KICAD_API_SOCKET=, KICAD_API_TOKEN= and KELVIN_API_READY=1.
   --exit-on-eof                stop and release the project lock when the parent closes stdin
+  --lock-held-by-parent        take no project lock: the parent holds it through another server of the same project
   --exit-after-idle <seconds>  stop after 1 to 86400 seconds with no request and no new connection, also when a
                                client is still connected; changes that no client saved are lost";
 
@@ -42,6 +44,7 @@ pub fn run(args: &[String]) -> i32 {
     let mut socket: Option<PathBuf> = None;
     let mut keep_nets = false;
     let mut exit_on_eof = false;
+    let mut lock_held_by_parent = false;
     let mut idle: Option<u64> = None;
     let mut rest = args.iter();
     match rest.next().map(String::as_str) {
@@ -56,6 +59,7 @@ pub fn run(args: &[String]) -> i32 {
             },
             "--keep-nets" => keep_nets = true,
             "--exit-on-eof" => exit_on_eof = true,
+            "--lock-held-by-parent" => lock_held_by_parent = true,
             "--exit-after-idle" => match rest.next().and_then(|seconds| seconds.parse::<u64>().ok()) {
                 Some(seconds @ 1..=MAX_IDLE_SECONDS) => idle = Some(seconds),
                 _ => return usage_error("--exit-after-idle needs a whole number of seconds from 1 to 86400"),
@@ -70,7 +74,7 @@ pub fn run(args: &[String]) -> i32 {
     let Some(file) = file else {
         return usage_error("no project, board or schematic file was given");
     };
-    let _claim = match crate::claim::take(&file) {
+    let _claim = match (!lock_held_by_parent).then(|| crate::claim::take(&file)).transpose() {
         Ok(claim) => claim,
         Err(error) => {
             eprintln!("{error}");
