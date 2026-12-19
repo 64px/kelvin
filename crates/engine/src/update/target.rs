@@ -214,6 +214,14 @@ mod tests {
         let stranger = parent.join("stranger").join(root.file_name().unwrap());
         fake_package_of(&stranger, "0.2.1", "com.example.Other");
         assert!(detect(&app_program(&stranger)).is_err(), "a package that names another program is not Kelvin's install");
+
+        #[cfg(not(target_os = "macos"))]
+        {
+            let unlisted = parent.join("unlisted").join("Kelvin");
+            fake_package(&unlisted, "0.2.1");
+            std::fs::remove_file(unlisted.join(INVENTORY)).unwrap();
+            assert!(detect(&app_program(&unlisted)).is_err(), "a package without its file list cannot tell a user's file from Kelvin's, so it is not an install");
+        }
         let _ = std::fs::remove_dir_all(&parent);
     }
 

@@ -473,6 +473,10 @@ fn helper_work() -> Result<Work, String> {
     Ok(Work(work.to_path_buf()))
 }
 
+fn belongs_here(txn: &Txn, work: &Work) -> bool {
+    work_for(&txn.root).is_some_and(|expected| expected == *work)
+}
+
 pub fn run_helper() -> i32 {
     let outcome = helper_work().and_then(|work| {
         let guard = journal::lock_within(&work, Duration::from_secs(30))?.ok_or("another Kelvin is working on an update")?;
@@ -480,7 +484,7 @@ pub fn run_helper() -> i32 {
             Some(txn) if matches!(txn.phase, Phase::Pending | Phase::RollingBack) => txn,
             _ => return Err("there is no update waiting".to_owned()),
         };
-        if work_for(&txn.root).is_none_or(|expected| expected != work) {
+        if !belongs_here(&txn, &work) {
             return Err("the update record belongs to another install".to_owned());
         }
         let key = trusted_key()?;
