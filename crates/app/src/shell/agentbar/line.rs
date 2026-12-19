@@ -26,7 +26,7 @@ pub(super) struct Facts {
 
 fn facts(s: &State) -> Facts {
     Facts {
-        ai: s.ui.ai,
+        ai: crate::ai_switch::on(s),
         first_run: s.first_run.is_some(),
         proposal: s.doc.agent.proposal.is_some(),
         open: s.agent_bar.open,

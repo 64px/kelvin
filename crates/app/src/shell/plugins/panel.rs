@@ -30,6 +30,9 @@ fn field_key(at: usize) -> String {
 
 impl State {
     pub fn open_plugin(&mut self, id: &str, tx: &mut Tx) {
+        if self.tour_closed() {
+            return;
+        }
         if id == ASSEMBLY && self.native.plugin(id).is_some_and(|plugin| plugin.scope == Scope::BuiltIn) {
             self.open_assembly(tx);
             return;

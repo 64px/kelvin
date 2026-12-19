@@ -2,6 +2,7 @@ mod align;
 mod facts;
 mod guard;
 mod lamp;
+mod pad;
 mod reveal;
 pub(super) mod search;
 pub(super) mod scenes;
@@ -10,14 +11,16 @@ mod view;
 mod tests;
 
 use super::frame;
+use kelvin_engine::geom::V2;
 use kelvin_engine::threads::drop_later;
 
 use super::{State, View, dock, workspace};
 
-pub(super) use view::{leave_button, margin, reveal_stage, title};
+pub(super) use view::{leave_button, leave_over, margin, reveal_stage, title};
 
 const TOP_ROOM: f64 = 64.0;
 const SIDE_ROOM: f64 = 24.0;
+pub(super) const MENU_WIDTH: f32 = 136.0;
 
 struct Restore {
     view: View,
@@ -40,7 +43,26 @@ pub struct Tour {
 }
 
 impl State {
+    fn tour_entry_refusal(&self) -> Option<&'static str> {
+        workspace::why_busy(self).or_else(|| {
+            if self.tools.active.is_some() || self.ui.marquee.is_some() {
+                Some("Finish the tool in use before starting the tour.")
+            } else if self.editing_object().is_some() {
+                Some("Finish the edit in the open dialog before starting the tour.")
+            } else if self.ui.inspect.row.is_some() {
+                Some("Finish the field you are editing before starting the tour.")
+            } else if self.agents.pending.is_some() {
+                Some("Review the agent's proposal before starting the tour.")
+            } else {
+                None
+            }
+        })
+    }
+
     pub(super) fn begin_tour(&mut self) -> Result<(), String> {
+        if let Some(reason) = self.tour_entry_refusal() {
+            return Err(reason.to_owned());
+        }
         let scratch = lamp::extract().map_err(|error| format!("Couldn't open the practice board. {error}"))?;
         let opened = super::open::open(&scratch.project(), self.look(), None).map_err(|error| format!("Couldn't open the practice board. {error}"))?;
         let restore = Restore { view: self.ui.view, docks: *self.ui.docks, manager_shown: self.manager.shown, panels: self.ui.panels };
@@ -54,6 +76,7 @@ impl State {
                 self.apply_layout(&anchors, &layout);
                 self.tour = Some(Box::new(Tour { origin, restore, scratch, anchors, layout, sized: self.ui.window_size, reveal: None, edge: facts::Edge::default(), note: None, keys: None }));
                 self.apply_board_display();
+                self.tour_highlight();
                 Ok(())
             }
             Err(error) => {
@@ -64,6 +87,11 @@ impl State {
     }
 
     fn tour_quiet(&mut self) {
+        if self.ui.window_size[0] < 1100.0 {
+            for view in [View::Board, View::Schematic] {
+                self.ui.docks[dock::kind_of(view)].sidebar = false;
+            }
+        }
         for layer in &mut self.doc.layers {
             if matches!(layer.name.as_str(), "F.Fab" | "B.Fab" | "F.CrtYd" | "B.CrtYd" | "F.Courtyard" | "B.Courtyard") {
                 layer.visible = false;
@@ -92,6 +120,7 @@ impl State {
         self.manager.shown = restore.manager_shown;
         self.ui.panels = restore.panels;
         self.set_view(restore.view);
+        dock::reflect(self);
         let (engine, pcb) = (gone.engine.take(), gone.pcb.take());
         drop(gone);
         drop_later((engine, pcb, scratch));
@@ -108,6 +137,11 @@ impl State {
 
     fn tour_top(&self) -> f64 {
         if self.ui.window_size[0] < 1100.0 { TOP_ROOM + 32.0 } else { TOP_ROOM }
+    }
+
+    pub(in crate::shell) fn tour_pads(&self) -> Option<[V2; 2]> {
+        let anchors = &self.tour.as_ref()?.anchors;
+        Some(anchors.board.map(|at| V2::new(at[0] as i32, at[1] as i32)))
     }
 
     pub(in crate::shell) fn tour_over_margin(&self, local: [f32; 2]) -> bool {
@@ -130,6 +164,7 @@ impl State {
         if let Some(tour) = self.tour.as_mut() {
             tour.layout = layout;
             tour.sized = self.ui.window_size;
+            tour.reveal = None;
         }
     }
 
@@ -142,17 +177,27 @@ impl State {
 }
 
 pub(super) fn poll(s: &mut State, now: f64) -> bool {
+    if s.tour_at.is_some_and(|at| now >= at) {
+        s.tour_at = None;
+        if let Err(reason) = s.begin_tour() {
+            s.say(super::feedback::Kind::Info, "Tour", reason);
+        }
+        return true;
+    }
     if s.tour.as_ref().is_some_and(|tour| tour.sized != s.ui.window_size) {
         s.tour_refit();
     }
-    let connected = s.tour_facts().is_some_and(|facts| facts.armed && !facts.routing && !facts.open);
+    if s.net.is_none() && s.tools.active.is_none() {
+        s.tour_highlight();
+    }
+    let connected = s.tour_facts().is_some_and(|facts| facts.armed && !facts.routing && facts.link == facts::Link::Joined);
     if connected {
         super::tools::selection_tool(s);
     }
     let Some(tour) = s.tour.as_mut() else { return connected };
     let Some(reveal) = tour.reveal.as_mut() else { return connected };
     reveal.started.get_or_insert(now);
-    if reveal.finished(now) || crate::theme::motion::reduced() {
+    if reveal.stalled(now) || reveal.finished(now) || crate::theme::motion::reduced() || s.ui.view != View::Board {
         tour.reveal = None;
     }
     true

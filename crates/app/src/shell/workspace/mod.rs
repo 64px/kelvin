@@ -105,12 +105,16 @@ pub(crate) fn hand_app_to(from: &mut State, to: &mut State) {
     }
 }
 
-fn hand_tab_to(from: &mut State, to: &mut State) {
+fn hand_tab_over(from: &mut State, to: &mut State) {
     hand_app_to(from, to);
     from.manager.swap_fields(&mut to.manager, &[Class::Tab]);
     from.palette.swap_fields(&mut to.palette, &[Class::Tab]);
     from.ui.swap_fields(&mut to.ui, &[Class::Carried]);
     to.palette.menu = None;
+}
+
+fn hand_tab_to(from: &mut State, to: &mut State) {
+    hand_tab_over(from, to);
     if to.split.on || from.split.on {
         super::dock::reflect(to);
         split::settle(to);
@@ -226,7 +230,7 @@ pub fn parked_scenes(s: &State) -> Vec<u64> {
     s.workspace.parked().flat_map(|state| state.canvases.iter().map(|canvas| canvas.scene.id())).collect()
 }
 
-fn why_busy(s: &State) -> Option<&'static str> {
+pub(in crate::shell) fn why_busy(s: &State) -> Option<&'static str> {
     if s.plugin_runs() {
         Some("A plugin runs in this tab. Try again when it ends.")
     } else if s.engine_running() {
@@ -282,7 +286,7 @@ fn settle(s: &mut State) {
 
 pub fn activate(s: &mut State, index: usize) -> bool {
     s.workspace.ensure_first();
-    if index == s.workspace.active || index >= s.workspace.tabs.len() || busy(s) {
+    if s.tour.is_some() || index == s.workspace.active || index >= s.workspace.tabs.len() || busy(s) {
         return false;
     }
     let Some(mut incoming) = s.workspace.tabs[index].parked.take() else { return false };
@@ -308,7 +312,6 @@ pub fn step(s: &mut State, forward: bool) -> bool {
 
 pub(super) fn park_and_add(s: &mut State) {
     s.workspace.ensure_first();
-    settle(s);
     let mut fresh = Box::new(State::blank());
     let left = s.workspace.active;
     hand_tab_to(s, &mut fresh);
@@ -331,13 +334,17 @@ pub(in crate::shell) fn park_for_tour(s: &mut State) -> Box<State> {
 
 pub(in crate::shell) fn unpark_from_tour(s: &mut State, mut origin: Box<State>) -> Box<State> {
     settle(s);
-    hand_tab_to(s, &mut origin);
+    hand_tab_over(s, &mut origin);
+    hand_agents_back(s, &mut origin);
     std::mem::swap(s, &mut *origin);
     s.emphasize();
     origin
 }
 
 pub fn new_tab(s: &mut State) {
+    if s.tour_closed() {
+        return;
+    }
     if refuse_if_busy(s) {
         return;
     }
@@ -350,6 +357,9 @@ pub fn new_tab(s: &mut State) {
 }
 
 pub fn open_project(s: &mut State, file: PathBuf, override_foreign: bool) -> bool {
+    if s.tour_closed() {
+        return false;
+    }
     if let Some(index) = tab_of(s, &file) {
         s.manager.shown = false;
         if index != s.workspace.active() {

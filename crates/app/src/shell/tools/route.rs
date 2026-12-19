@@ -255,6 +255,11 @@ pub fn route_from_pad(s: &mut State, pad: Kiid) {
     advance(s);
 }
 
+pub fn tour_head_at(s: &State, target: V2) -> bool {
+    let Some(Active::Route(r)) = &s.tools.active else { return false };
+    r.routing && r.hud.meter().is_some_and(|meter| (i64::from(meter.head_end.x) - i64::from(target.x)).abs().max((i64::from(meter.head_end.y) - i64::from(target.y)).abs()) < 50_000)
+}
+
 pub fn tour_move_to(s: &mut State, target: V2) -> bool {
     let cursor = editor(s).mirror(s, target);
     let Some(r) = route(s).filter(|r| r.routing) else { return false };

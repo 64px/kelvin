@@ -1,7 +1,7 @@
 use super::{Frame, SPLIT_MIN_CANVAS_W, State, View, split};
 use crate::shell::{frame, tools};
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct Offset {
     center: [f64; 2],
     zoom: f64,

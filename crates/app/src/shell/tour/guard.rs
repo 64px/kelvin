@@ -1,6 +1,6 @@
 use super::super::feedback::Kind;
 use super::super::keymap::Action;
-use rune::{Key, KeyEvent, Tx};
+use rune::{Key, KeyEvent};
 
 use super::super::{State, modal_open};
 
@@ -68,16 +68,26 @@ impl State {
 }
 
 impl State {
-    pub(in crate::shell) fn tour_escapes(&mut self, ev: &KeyEvent, tx: &Tx) -> bool {
+    pub(in crate::shell) fn tour_closed(&mut self) -> bool {
+        if self.tour.is_none() {
+            return false;
+        }
+        self.say(Kind::Info, "Practice board", "Leave the tour to do that.");
+        true
+    }
+
+    pub(in crate::shell) fn tour_escapes(&mut self, ev: &KeyEvent) -> bool {
+        if let Some(tour) = self.tour.as_mut() {
+            tour.reveal = None;
+        }
         let at_root = ev.key == Key::Escape
             && self.tour.is_some()
             && !modal_open(self)
             && !self.confirm.is_open()
             && !self.ui.palette_open
+            && self.palette.menu.is_none()
             && !self.ui.feedback.history_open
-            && self.tools.active.is_none()
-            && self.selected.is_empty()
-            && tx.focused().is_none_or(|key| key.starts_with("canvas") || key.starts_with("tour-"));
+            && self.tools.active.is_none();
         if at_root {
             self.leave_tour();
         }

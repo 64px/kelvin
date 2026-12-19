@@ -18,9 +18,7 @@ const WIDTH: f32 = 280.0;
 const WIDEST: f32 = 440.0;
 const CHAR_W: f32 = 7.4;
 const ROW_H: f32 = space::ROW_H;
-const DENSE_ROW_H: f32 = 24.0;
-const RULE_H: f32 = 9.0;
-const REASON_H: f32 = 16.0;
+const DENSE_ROW_H: f32 = 24.0; const RULE_H: f32 = 9.0; const REASON_H: f32 = 16.0;
 
 pub(super) mod bar;
 mod edit;
@@ -957,6 +955,7 @@ pub fn toggle_flyout_after(s: &mut State, anchor: &'static str, first: &[Action]
 
 pub(crate) fn pick(s: &mut State, choice: &Pick, tx: &mut rune::Tx) {
     s.palette.menu = None;
+    if s.tour.is_some() && !super::super::tour::search::allows_pick(choice) && s.tour_closed() { return; }
     s.symbol_editor.actions_open = false;
     match choice {
         Pick::Run(Target::Command(a)) => super::super::dock::run_by_key(s, tx.by_keys(), *a),
@@ -1115,7 +1114,7 @@ fn row_h(rows: &[Row], room: f32) -> f32 {
 
 fn sheet(s: &State, key: String, rows: &[Row], path: Option<usize>, level: u8, room: Option<f32>) -> El {
     let c = &s.theme.c;
-    let sheet_width = width(rows);
+    let sheet_width = if s.tour.is_some() { super::super::tour::MENU_WIDTH } else { width(rows) };
     let row_h = room.map_or(ROW_H, |room| row_h(rows, room));
     let items = rows.iter().enumerate().map(|(i, r)| match r {
         Row::Separator => el().h(RULE_H).py(4.0).px(crate::theme::step::S1H).child(el().h(0.5).w_full().fill(c.rule)),
@@ -1250,8 +1249,9 @@ pub fn view(s: &State, window: [f32; 2], anchor: Option<[f32; 4]>) -> Option<El>
     let room = window[1] - 2.0 * space::EDGE;
     let main_h = row_h(&menu.rows, room);
     let h = height(&menu.rows, main_h);
-    let menu_width = width(&menu.rows);
+    let menu_width = if s.tour.is_some() { super::super::tour::MENU_WIDTH } else { width(&menu.rows) };
     let at = match anchor.filter(|_| menu.anchor.is_some()) {
+        _ if s.tour.is_some() && let Some(at) = s.tour_menu_at([menu_width, h]) => at,
         Some([left, top, w, h_anchor]) => place_popup([left, top, left + w, top + h_anchor], [menu_width, h], None, window),
         None => {
             let rect = menu.clear.unwrap_or([menu.at[0], menu.at[1], menu.at[0], menu.at[1]]);

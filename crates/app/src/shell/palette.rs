@@ -380,6 +380,10 @@ fn fuzzy_matched(q: &Query, candidate: &str) -> Vec<usize> {
     matched
 }
 
+fn scope(s: &State) -> (Option<char>, &str) {
+    if s.tour.is_some() { (None, s.ui.query.text.trim()) } else { scope_of(&s.ui.query.text) }
+}
+
 fn scope_of(query: &str) -> (Option<char>, &str) {
     match query.chars().next() {
         Some(p @ ('>' | '/' | '#' | '@' | '!')) =>(Some(p), query[1..].trim_start()),
@@ -400,7 +404,7 @@ fn best<T>(mut found: Vec<(i32, usize, T)>, limit: usize) -> Vec<(i32, T)> {
 }
 
 pub fn search(s: &State) -> Vec<Group> {
-    let (prefix, q) = scope_of(&s.ui.query.text);
+    let (prefix, q) = scope(s);
     if prefix == Some('/') {
         let mut groups = menubar::groups(s, q);
         for group in &mut groups {
@@ -416,7 +420,7 @@ pub fn search(s: &State) -> Vec<Group> {
     let mut groups = Vec::new();
     let pq = prepared(q);
     let all = if q.is_empty() || wants('>') { runnables(s, in_view) } else { Vec::new() };
-    if wants('>') && !s.ui.ai && (q.eq_ignore_ascii_case("agent") || q.eq_ignore_ascii_case("ai")) {
+    if wants('>') && !s.ui.ai && s.tour.is_none() && (q.eq_ignore_ascii_case("agent") || q.eq_ignore_ascii_case("ai")) {
         let hits = all.into_iter().filter(|r| r.target == Target::Command(Action::TurnAiOn)).map(|r| hit(s, r, 0, Vec::new())).collect();
         return vec![Group { title: "Commands".to_owned(), hits }];
     }
@@ -443,7 +447,7 @@ pub fn search(s: &State) -> Vec<Group> {
         let title = if s.tour.is_some() { super::tour::search::GROUP } else { "Commands" };
         groups.push(Group { title: title.to_owned(), hits: aliases::command_hits(s, all, &pq, q, limit) });
     }
-    if wants('@') {
+    if wants('@') && s.tour.is_none() {
         let mut found = Vec::new();
         let mut label = String::new();
         for (index, p) in s.doc.components.iter().enumerate().filter(|(_, p)| !schematic || !p.symbols.is_empty()) {
@@ -466,7 +470,7 @@ pub fn search(s: &State) -> Vec<Group> {
             .collect();
         groups.push(Group { title: "Parts".to_owned(), hits });
     }
-    if wants('#') && nets_reachable(s) && (prefix.is_some() || !q.is_empty()) {
+    if wants('#') && s.tour.is_none() && nets_reachable(s) && (prefix.is_some() || !q.is_empty()) {
         let mut found = Vec::new();
         for (at, n) in s.doc.nets.iter().enumerate().filter(|(_, n)| n.code > 0) {
             let label = if n.name.contains('{') { std::borrow::Cow::Owned(n.label()) } else { std::borrow::Cow::Borrowed(n.name.as_str()) };
@@ -485,7 +489,7 @@ pub fn search(s: &State) -> Vec<Group> {
             .collect();
         groups.push(Group { title: "Nets".to_owned(), hits });
     }
-    if wants('!') {
+    if wants('!') && s.tour.is_none() {
         let hits = s
             .doc
             .violations
@@ -638,7 +642,7 @@ fn item(s: &State, hit: &Hit, index: usize, c: &Colors) -> El {
 
 pub fn activate(s: &mut State, tx: &mut Tx) {
     let Some(hit) = hits(s).into_iter().nth(s.ui.palette_index) else { return };
-    if hit.disabled.is_some() {
+    if hit.disabled.is_some() || (s.tour.is_some() && !super::tour::search::allows(&hit.target) && s.tour_closed()) {
         return;
     }
     if let Target::Engine(name) = hit.target {
@@ -687,11 +691,11 @@ fn footer(s: &State, selected: Option<&Hit>, c: &Colors) -> El {
     let hint = |keys: &[&str], words: String| {
         row().gap(crate::theme::step::S1H).items_center().child(caps(c, &keys.iter().map(|k| (*k).to_owned()).collect::<Vec<_>>())).child(Cut::Tail.text(words).font(ty::LABEL).color(c.ink_muted))
     };
-    let reason = selected.and_then(|h| h.disabled).filter(|_| scope_of(&s.ui.query.text).0 == Some('/'));
+    let reason = selected.and_then(|h| h.disabled).filter(|_| scope(s).0 == Some('/'));
     let selected = selected.filter(|h| h.disabled.is_none());
     let nets = if nets_reachable(s) { "   # nets" } else { "" };
     let checks = if s.doc.violations.is_empty() { "" } else { "   ! checks" };
-    let scopes = s.ui.query.text.is_empty().then(|| text(format!("> commands   / menus   @ parts{nets}{checks}")).font(ty::MONO).color(c.ink_muted.alpha(0.8)));
+    let scopes = (s.ui.query.text.is_empty() && s.tour.is_none()).then(|| text(format!("> commands   / menus   @ parts{nets}{checks}")).font(ty::MONO).color(c.ink_muted.alpha(0.8)));
     row().h(ITEM_H)
         .px(12.0)
         .gap(16.0)
@@ -756,7 +760,7 @@ fn list(s: &State, window_h: f32) -> El {
     let groups = search(s);
     let total: usize = groups.iter().map(|g| g.hits.len()).sum();
     let index = s.ui.palette_index.min(total.saturating_sub(1));
-    if scope_of(&s.ui.query.text).0 == Some('/') {
+    if scope(s).0 == Some('/') {
         let (results, selected) = tree(s, groups, index, window_h);
         let results = if s.partly_translated() {
             col().w_full().child(results).child(row().px(12.0).pb(8.0).child(text(super::language::PARTLY_TRANSLATED).font(ty::LABEL).color(c.ink_muted)))
@@ -808,8 +812,11 @@ fn list(s: &State, window_h: f32) -> El {
 }
 
 fn empty(s: &State) -> El {
+    if let Some(row) = super::tour::search::empty(s) {
+        return row;
+    }
     let view = s.ui.view.name();
-    let hint = match scope_of(&s.ui.query.text) {
+    let hint = match scope(s) {
         (Some('>'), q) => format!("No command of the {view} view matches \u{201c}{q}\u{201d}."),
         (Some('/'), q) => format!("No item of the {view} editor\u{2019}s menus matches \u{201c}{q}\u{201d}."),
         (None, _) if !s.doc.components.is_empty() => "No matches. Type a reference such as R1, or > for commands.".to_owned(),
@@ -848,7 +855,7 @@ fn frame(s: &State, results: El, empty: Option<El>, selected: Option<&Hit>) -> E
         });
     col().key("palette-list")
         .w_full()
-        .child(row().h(44.0).px(12.0).gap(12.0).items_center().child(icon(&rune_kit::glyphs::SEARCH, 16.0).color(c.ink_muted)).child(mode::mode_pill(s, c)).child(query).child(caps(c, &["Esc".into()])))
+        .child(row().h(44.0).px(12.0).gap(12.0).items_center().child(icon(&rune_kit::glyphs::SEARCH, 16.0).color(c.ink_muted)).children(s.tour.is_none().then(|| mode::mode_pill(s, c))).child(query).child(caps(c, &["Esc".into()])))
         .child(el().h(0.5).fill(c.rule).my(crate::theme::step::HALF))
         .children(super::tour::search::help(s))
         .child(results)

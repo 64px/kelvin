@@ -2,7 +2,38 @@
 
 Lane `tour` of Kelvin 0.2.1. Branch `021-tour`. PC seat `seat-app1` since 22:12 GMT (`seat-app2` belongs to `021-attach-live`). Review packages: `~/kelvin-build/021/tour/review-<N>/`.
 
-## Status (2026-12-18, 23:00 GMT)
+## Status (2026-12-19, 00:20 GMT): checkpoint 3
+
+Checkpoint 2 was judged "DOES NOT MEET BAR" (11 findings). Checkpoint 3 package: `~/kelvin-build/021/tour/review-3/` (README there has the finding-by-finding table and the grade table at 1440 and 960, light and dark).
+
+Changed for the findings:
+- Agent controls: `ai_switch::on` hides the sparkle and the agent bar in a tour without touching the persisted setting; dispatch guards (`State::tour_closed`) on plugin run and open, drops, paste, project open, new tab, agent toggle; Search keeps no `@ # !` scopes in a tour; palette and menu picks outside the allowlist are refused.
+- Restoration: entry is refused while a tool, an open dialog, a field edit, a pending proposal or any busy reason holds the tab (`tour_entry_refusal`); `park_for_tour` no longer settles the origin; `unpark_from_tour` hands the tab back with `hand_tab_over` (no split refit; `split::settle` refits a fitted canvas and moved the origin's camera) and `dock::reflect` after the docks are restored. Test seen failing against the old path.
+- Facts: `Link{Unknown,Open,Joined}` read by the pure `link_of` (hand-written JSON test); a failed query is Unknown and shows "Try again"; routing is refused unless the gap is open and the last DRC is fresh with errors.
+- Keyboard and exit: autofocus per phase (Show on board, Search, Route from R1, Preview to D1, Connect to D1, Run DRC, Back), Connect enabled only with a snapped preview, pad names on the buttons, Escape closes a context menu or the palette first and then leaves, also during DRC; an overlay copy of Leave sits above the palette.
+- First seconds: the practice net is highlighted with the native net treatment from the first frame (`tour_highlight`), the ratsnest is at least 2 px, Search is the single primary action after the reveal and shows its key cap; the dark plated hole is lighter so pad numerals read.
+- 960: the navigator is collapsed from the first frame, so the free slot's left edge does not move when Checks opens (test asserts it); pads stay in place.
+- Routing HUD: a 136 x 24 card above the segment with layer and length only; the highlight chip is hidden in a tour.
+- Right-click: pads win over tracks; a wrong target keeps the selection and says "Start at R1, pad 2."; the menu is 136 wide, one 28 pt row, placed above R1 with 12 pt clearance; a refused Route says why on the instruction line.
+- Reveal: each grid is clipped with its drawing; the reveal is cut on input, resize, view change, a frame gap over 100 ms and reduced motion.
+- Ending: one primary action per phase, Undo after the commit and after completion, zero counts neutral, "No errors or warnings" on the baseline of the former finding, Checks count width reserved (Search does not move).
+
+Added after the first pass of the round:
+- "Leave tour" has a help text. Without one, Rune recorded no box for it, so the Checks tooltip of the origin popped up under the pointer after the click.
+- Below 1100 wide the action buttons sit side by side in one row (a stacked "Cancel route" touched the board outline at 960).
+- Dark plated holes in `crates/render/src/pcb/kelvin.rs` are lighter (oklch lightness 0.17 to 0.8) so that pad numerals read. This is visible outside the tour: every dark board.
+
+Evidence of this round (README in `~/kelvin-build/021/tour/review-3/`):
+- `cargo test -p kelvin-app tour::tests`: 7 passed. Five one-line breaks applied together made the five targeted tests fail (docks not restored, tool refusal removed, navigator collapse off, a failed ratsnest query read as no gap, reduced motion ignored); the split-restoration test was also seen failing against the old `hand_tab_to` path. The drift test is unrelated and passed.
+- Restoration pixel diff (origin: dirty tab 3 of 3, split view, selection, undo history, Checks open): Escape 0 at 1440 and 960, light and dark. Leave button with the pointer moved to the canvas 0 in all four, against a baseline with the same pointer move. With the pointer left on the Leave spot: 0 at 960; at 1440 3,424 (light) and 3,420 (dark) grid-dot pixels differ (dots 8.5 pt off, board drawing identical) until the pointer moves. Cause not found.
+- Ratsnest contrast 6.38:1 light, 6.55:1 dark; 5 px at 1440 and 4 px at 960 in the 2x image.
+- Grade table: worst grade B (dark pad numerals about 3.3:1; at 960 the board sits left of centre before Checks opens). No C, D or X.
+- `python3 ~/kelvin-build/021-size-check.py`: 0 over.
+- Not run in session 0: the real operating system reduced-motion setting, a native window, release-build timing.
+
+Open: the 1440 grid-dot phase above; entry and invitation, Help and Search "Take the tour", ledger outcome, "Review an example", asynchronous preparation, run-id stamping of a DRC that ends after Leave, native menu items and console or IPC entry points beyond the dispatch guards.
+
+## Status before (2026-12-18, 23:00 GMT)
 
 Checkpoint 2 is packaged at `~/kelvin-build/021/tour/review-2/` (README there). Every frame and snapshot was judged on seat-app1 at 1440x900 light and dark and 960x640 light.
 

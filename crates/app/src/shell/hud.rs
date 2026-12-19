@@ -156,6 +156,12 @@ pub fn search_trigger(s: &State) -> El {
     let c = &s.theme.c;
     let named = s.tour.is_some();
     let caps = s.keymap.caps(Action::Palette);
+    if s.tour_search_primary() {
+        return super::chrome::button_caps(&s.theme.kit, c, "search", "Search", caps, super::chrome::Weight::Primary).help("Search or run a command").on_press_tx(|s: &mut State, tx| {
+            tx.instant();
+            s.run(Action::Palette);
+        });
+    }
     let button = row().key("search").h(space::ROW_H).gap(step::S1H).items_center().justify_center();
     let button = if named { button.px(step::S2) } else { button.w(space::ROW_H) };
     button

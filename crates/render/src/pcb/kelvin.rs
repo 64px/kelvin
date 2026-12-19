@@ -80,7 +80,7 @@ pub fn theme() -> HashMap<i32, Color4d> {
     theme.insert(LAYER_PCB_BACKGROUND, ground());
     theme.insert(LAYER_DRC_ERROR, oklch(0.7, 0.16, 22.0));
     theme.insert(LAYER_DRC_WARNING, oklch(0.82, 0.13, 82.0));
-    theme.insert(LAYER_PAD_PLATEDHOLES, oklch(0.17, 0.012, HUE));
+    theme.insert(LAYER_PAD_PLATEDHOLES, oklch(0.8, 0.012, HUE));
     theme.insert(LAYER_VIA_HOLES, oklch(0.17, 0.012, HUE));
     theme.insert(LAYER_VIA_HOLEWALLS, oklch(0.8, 0.012, HUE));
     theme.insert(LAYER_NON_PLATEDHOLES, oklch(0.62, 0.05, 220.0));

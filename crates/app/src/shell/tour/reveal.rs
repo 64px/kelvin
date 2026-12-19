@@ -2,15 +2,18 @@ use rune::Curve;
 
 use crate::theme::motion;
 
+const MISSED_FRAME: f64 = 0.1;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Reveal {
     pub started: Option<f64>,
+    pub last: Option<f64>,
     pub middle: f32,
 }
 
 impl Reveal {
     pub fn new(middle: f32) -> Reveal {
-        Reveal { started: None, middle }
+        Reveal { started: None, last: None, middle }
     }
 
     pub fn progress(&self, now: f64) -> f32 {
@@ -19,6 +22,10 @@ impl Reveal {
             Curve::Tween { duration, easing } => easing.eval((((now - started) as f32) / duration).clamp(0.0, 1.0)),
             _ => 1.0,
         }
+    }
+
+    pub fn stalled(&mut self, now: f64) -> bool {
+        self.last.replace(now).is_some_and(|last| now - last > MISSED_FRAME)
     }
 
     pub fn finished(&self, now: f64) -> bool {

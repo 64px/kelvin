@@ -11,10 +11,13 @@ use kelvin_engine::settings::pcbnew_settings::new_pcbnew_settings;
 use kelvin_render::pcb::{DisplayOptions, TrackClearanceMode, ZoneDisplayMode};
 
 use super::keymap::Action;
+
 use super::ratsnest;
 use super::{BOARD, FOOTPRINT, State, View};
 use crate::dialogs::save_app_settings;
 use crate::shell::feedback::Kind;
+
+const TOUR_RATSNEST_THICKNESS: f64 = 2.0;
 
 fn track_clearance(mode: i32) -> TrackClearanceMode {
     match mode {
@@ -72,7 +75,7 @@ impl State {
             force_show_fields_when_fp_selected: p.pcb_display_force_show_fields_when_fp_selected,
             zone_display: self.appearance.zone_display,
             show_page_limits: p.pcb_display_show_page_borders,
-            ratsnest_thickness: p.pcb_display_ratsnest_thickness,
+            ratsnest_thickness: if self.tour.is_some() { p.pcb_display_ratsnest_thickness.max(TOUR_RATSNEST_THICKNESS) } else { p.pcb_display_ratsnest_thickness },
             printing: false,
             plotting: false,
         }

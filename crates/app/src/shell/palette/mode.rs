@@ -1,7 +1,7 @@
 use rune::{Cursor, El, TextEdit, el, text};
 
 use super::super::State;
-use super::{nets_reachable, scope_of};
+use super::{nets_reachable, scope, scope_of};
 use crate::theme::{Colors, motion, radius, text as ty};
 
 fn cycle_mode(s: &mut State) {
@@ -26,7 +26,7 @@ fn cycle_mode(s: &mut State) {
 }
 
 pub(super) fn mode_pill(s: &State, c: &Colors) -> El {
-    let (prefix, word) = match scope_of(&s.ui.query.text).0 {
+    let (prefix, word) = match scope(s).0 {
         Some('>') => (Some('>'), "> commands"),
         Some('/') => (Some('/'), "/ menus"),
         Some('@') => (Some('@'), "@ parts"),

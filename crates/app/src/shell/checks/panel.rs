@@ -17,6 +17,7 @@ pub const PANEL_MIN_W: f32 = 280.0;
 const OPTIONS_MENU_W: f32 = 280.0;
 const DETAIL_SHARE: f32 = 0.42;
 const RUN_BAR_H: f32 = 52.0;
+const TOUR_EMPTY_TOP: f32 = 59.0;
 
 static PREVIOUS: Icon = Icon {
     name: "kelvin-marker-previous",
@@ -162,8 +163,9 @@ fn filters(s: &State, c: &Colors) -> Option<El> {
     let (errors, warnings, excluded) = (counts[0], counts[1], counts[2]);
     let ignored = s.checks.ignored().len();
     let ignored_page = s.checks.page() == Section::Ignored;
-    let error_chip = filter_chip("checks-show-errors", "errors", on(RPT_SEVERITY_ERROR), severity_mark(Severity::Error, c), Some(count_text(errors.0, errors.1, "error", "errors")), c, |s| s.toggle_severity(RPT_SEVERITY_ERROR));
-    let warning_chip = filter_chip("checks-show-warnings", "warnings", on(RPT_SEVERITY_WARNING), severity_mark(Severity::Warning, c), Some(count_text(warnings.0, warnings.1, "warning", "warnings")), c, |s| s.toggle_severity(RPT_SEVERITY_WARNING));
+    let mark = |severity, count: usize| if s.tour.is_some() && count == 0 { el().size(8.0, 8.0).radius(radius::FULL).border(1.25, c.ink_muted) } else { severity_mark(severity, c) };
+    let error_chip = filter_chip("checks-show-errors", "errors", on(RPT_SEVERITY_ERROR), mark(Severity::Error, errors.0), Some(count_text(errors.0, errors.1, "error", "errors")), c, |s| s.toggle_severity(RPT_SEVERITY_ERROR));
+    let warning_chip = filter_chip("checks-show-warnings", "warnings", on(RPT_SEVERITY_WARNING), mark(Severity::Warning, warnings.0), Some(count_text(warnings.0, warnings.1, "warning", "warnings")), c, |s| s.toggle_severity(RPT_SEVERITY_WARNING));
     let excluded_chip = (excluded.0 > 0 || on(RPT_SEVERITY_EXCLUSION))
         .then(|| filter_chip("checks-show-excluded", "excluded", on(RPT_SEVERITY_EXCLUSION), severity_mark(Severity::Exclusion, c), Some(format!("{} excluded", excluded.0)), c, |s| s.toggle_severity(RPT_SEVERITY_EXCLUSION)));
     let ignored_chip = (ignored > 0 || ignored_page).then(|| {
@@ -339,7 +341,7 @@ fn run_bar(s: &State, k: &Kit, c: &Colors) -> El {
         let action = run_action(s);
         let why = run_why(s);
         Button::new(format!("Run {}", s.checks.shown.short()))
-            .variant(ButtonVariant::Submit)
+            .variant(if s.tour.is_some() && !s.tour_run_primary() { ButtonVariant::Outline } else { ButtonVariant::Submit })
             .control_size(ControlSize::Regular)
             .disabled(why.is_some())
             .help(why.unwrap_or_else(|| s.action_name(action)))
@@ -468,7 +470,7 @@ fn finding_page(s: &State, k: &Kit, c: &Colors, width: f32, height: f32) -> El {
         .child(controls)
         .children(status(s, k, c, problem))
         .children(show_note.then(|| note_block(shown, available, c)))
-        .children(show_empty.then(|| col().key("checks-empty").px(step::S4).py(step::S2).child(text(empty_page(s)).font(ty::LABEL).color(c.ink_muted).wrap())))
+        .children(show_empty.then(|| col().key("checks-empty").px(step::S4).pt(if s.tour.is_some() { TOUR_EMPTY_TOP } else { step::S2 }).pb(step::S2).child(text(empty_page(s)).font(ty::LABEL).color(c.ink_muted).wrap())))
         .children((!show_note).then(|| step_bar(s, c)).flatten())
         .children((!show_note && !s.checks.rows.is_empty()).then(|| list(s, width)))
         .children((show_note || s.checks.rows.is_empty()).then(|| el().grow(1.0)))

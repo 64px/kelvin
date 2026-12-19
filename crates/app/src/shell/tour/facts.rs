@@ -1,12 +1,12 @@
 use std::cell::Cell;
 
 use kelvin_engine::geom::V2;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::super::tools::Active;
 use super::super::State;
 
-const NET: &str = "Net-(D1-A)";
+pub(super) const NET: &str = "Net-(D1-A)";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Check {
@@ -16,8 +16,15 @@ pub enum Check {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Link {
+    Unknown,
+    Open,
+    Joined,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Facts {
-    pub open: bool,
+    pub link: Link,
     pub check: Check,
     pub armed: bool,
     pub routing: bool,
@@ -26,6 +33,9 @@ pub struct Facts {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Note {
     CheckFirst,
+    CheckAgain,
+    Connected,
+    Unreadable,
     StartAtR1,
     FinishAtD1,
 }
@@ -34,6 +44,9 @@ impl Note {
     pub fn words(self) -> &'static str {
         match self {
             Note::CheckFirst => "Check the board first to find the missing connection.",
+            Note::CheckAgain => "The board changed. Run DRC again first.",
+            Note::Connected => "R1 and D1 are already connected.",
+            Note::Unreadable => "Kelvin could not read this connection.",
             Note::StartAtR1 => "Start at R1, pad 2.",
             Note::FinishAtD1 => "Finish at D1, pad 2.",
         }
@@ -42,26 +55,50 @@ impl Note {
 
 #[derive(Default)]
 pub struct Edge {
-    seen: Cell<Option<(u64, bool)>>,
+    seen: Cell<Option<(u64, Link)>>,
 }
 
 impl Edge {
-    fn open(&self, state: &State) -> bool {
-        let Some(engine) = state.engine.as_ref() else { return false };
+    fn link(&self, state: &State) -> Link {
+        let Some(engine) = state.engine.as_ref() else { return Link::Unknown };
         let revision = engine.revision();
-        if let Some((seen, open)) = self.seen.get()
+        if let Some((seen, link)) = self.seen.get()
             && seen == revision
         {
-            return open;
+            return link;
         }
-        let open = engine
-            .query("board.ratsnest", &json!({ "net": NET }))
-            .ok()
-            .and_then(|answer| answer["edges"].as_array().map(|edges| edges.iter().any(|edge| edge["visible"].as_bool() == Some(true))))
-            .unwrap_or(false);
-        self.seen.set(Some((revision, open)));
-        open
+        let link = Self::read(state, engine);
+        self.seen.set(Some((revision, link)));
+        link
     }
+
+    pub fn retry(&self) {
+        self.seen.set(None);
+    }
+
+    fn read(state: &State, engine: &kelvin_engine::core::Engine) -> Link {
+        let Some(tour) = state.tour.as_ref() else { return Link::Unknown };
+        let ids = tour.anchors.pads.map(|pad| pad.to_string());
+        let ratsnest = engine.query("board.ratsnest", &json!({ "net": NET })).ok();
+        link_of(&ids, ratsnest.as_ref(), || engine.query("board.nets", &json!({})).ok())
+    }
+}
+
+pub(super) fn link_of(ids: &[String; 2], ratsnest: Option<&Value>, nets: impl FnOnce() -> Option<Value>) -> Link {
+    let Some(edges) = ratsnest.and_then(|answer| answer["edges"].as_array()) else { return Link::Unknown };
+    let joins = |edge: &Value| {
+        let ends = [edge["source"]["id"].as_str(), edge["target"]["id"].as_str()];
+        ids.iter().all(|id| ends.contains(&Some(id.as_str())))
+    };
+    if edges.iter().any(joins) {
+        return Link::Open;
+    }
+    if !edges.is_empty() {
+        return Link::Unknown;
+    }
+    let Some(nets) = nets() else { return Link::Unknown };
+    let joined = nets["nets"].as_array().and_then(|list| list.iter().find(|net| net["name"] == NET)).is_some_and(|net| net["pads"].as_u64() >= Some(2) && net["unconnected"].as_u64() == Some(0));
+    if joined { Link::Joined } else { Link::Unknown }
 }
 
 impl State {
@@ -77,7 +114,7 @@ impl State {
             Some(Active::Route(route)) => (true, route.routing()),
             _ => (false, false),
         };
-        Some(Facts { open: tour.edge.open(self), check, armed, routing })
+        Some(Facts { link: tour.edge.link(self), check, armed, routing })
     }
 }
 
@@ -94,15 +131,26 @@ impl State {
         (self.tour_facts()? == at).then_some(note)
     }
 
+    pub(in crate::shell) fn tour_route_refusal(&self) -> Option<Note> {
+        let facts = self.tour_facts()?;
+        match (facts.link, facts.check) {
+            (Link::Open, Check::Fresh { errors, .. }) if errors > 0 => None,
+            (Link::Open, Check::Never) => Some(Note::CheckFirst),
+            (Link::Open, _) => Some(Note::CheckAgain),
+            (Link::Joined, _) => Some(Note::Connected),
+            (Link::Unknown, _) => Some(Note::Unreadable),
+        }
+    }
+
     pub(in crate::shell) fn tour_may_route(&mut self) -> bool {
         if self.tour.is_none() {
             return true;
         }
-        let checked = self.tour_facts().is_some_and(|facts| facts.check != Check::Never);
-        if !checked {
-            self.tour_note(Note::CheckFirst);
+        let refusal = self.tour_route_refusal();
+        if let Some(note) = refusal {
+            self.tour_note(note);
         }
-        checked
+        refusal.is_none()
     }
 
     pub(in crate::shell) fn tour_route_goal(&mut self) -> Option<(V2, Note)> {

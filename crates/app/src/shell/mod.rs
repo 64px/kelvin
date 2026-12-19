@@ -671,7 +671,7 @@ pub struct State {
     Tab pub remote_symbols: Option<Box<crate::remote_symbols::RemoteSymbols>>,
     Tab pub remote_panel: Option<Box<crate::remote_panel::RemotePanel>>,
     Tab pub connect_agents: Option<Box<crate::connect_agents::ConnectAgents>>,
-    Window pub first_run: Option<Box<crate::first_run::FirstRun>>, Window pub tour: Option<Box<tour::Tour>>,
+    Window pub first_run: Option<Box<crate::first_run::FirstRun>>, Window pub tour: Option<Box<tour::Tour>>, Window pub tour_at: Option<f64>,
     Window pub retiring_listener: Option<std::sync::Weak<std::sync::atomic::AtomicBool>>,
     Window pub follow_system: bool,
     Window pub system_dark: std::cell::Cell<Option<bool>>,
@@ -987,7 +987,7 @@ impl State {
             remote_symbols: None,
             remote_panel: None,
             connect_agents: None,
-            first_run: None, tour: None,
+            first_run: None, tour: None, tour_at: None,
             retiring_listener: None,
             follow_system: false,
             system_dark: std::cell::Cell::new(None),
@@ -2861,7 +2861,7 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if !modal_open(s) && !s.confirm.is_open() && let Some(taken) = crate::vcs::compare::on_key(s, ev, tx) {
         return taken;
     }
-    if palette::menu::bar_key(s, ev, tx) || s.tour_escapes(ev, tx) { return true; }
+    if palette::menu::bar_key(s, ev, tx) || s.tour_escapes(ev) { return true; }
     s.finish_edit();
     if !key_beside_rebuild(s, ev, tx) {
         s.finish_board_rebuild();
@@ -2893,7 +2893,7 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         s.cancel_plugin_run();
         return true;
     }
-    if ev.key == rune::Key::Escape && !modal && !s.ui.palette_open && tx.focused().is_some_and(|key| !key.starts_with("canvas") && !(s.tour.is_some() && key.starts_with("tour-"))) && let Some(canvas) = canvas_key(s) {
+    if ev.key == rune::Key::Escape && !modal && !s.ui.palette_open && s.tour.is_none() && tx.focused().is_some_and(|key| !key.starts_with("canvas")) && let Some(canvas) = canvas_key(s) {
         tx.focus(canvas, tx.focus_visible());
         return true;
     }
@@ -3196,7 +3196,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .children((!welcome).then(|| chrome_stop(rail::view(s, &frame), 8)))
         .children(tools::layer(s))
         .children(s.calculator.as_ref().map(|calculator| crate::calculator::view(s, calculator, cx.layout_size("shell").unwrap_or([1280.0, window_h]))))
-        .children(s.ui.palette_open.then(|| palette::view(s, window_h)))
+        .children(s.ui.palette_open.then(|| palette::view(s, window_h))).children(tour::leave_over(s))
         .children(chooser::view(s, window_h))
         .children(sheet_pin::view(s, cx.layout_size("shell").unwrap_or([1440.0, window_h])))
         .children(sheet_sync::view(s, cx.layout_size("shell").unwrap_or([1440.0, window_h])))
