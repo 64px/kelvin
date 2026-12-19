@@ -364,7 +364,6 @@ pub fn poll(s: &mut State) -> bool {
     match filed {
         Some(Ok(outcome)) => {
             report.filing = None;
-            report.checked_github = false;
             report.detached = matches!(outcome, gh::Outcome::Running(_));
             report.stage = match outcome {
                 gh::Outcome::Filed(url) => Stage::Filed(url),
@@ -380,7 +379,6 @@ pub fn poll(s: &mut State) -> bool {
         }
         Some(Err(TryRecvError::Disconnected)) => {
             report.filing = None;
-            report.checked_github = false;
             report.stage = Stage::Unknown("gh stopped before it said whether the issue was filed".to_owned());
             changed = true;
         }

@@ -14,19 +14,33 @@ Branch `021-bugreport`, PC seat `seat-app4`. Pictures: `~/kelvin-build/021/bugre
 - Browser: a review step shows the exact text; "Open on GitHub" opens the page (whole address, title included, capped at 7,000 characters); "Copy report" is the only thing that writes the clipboard; a failed launch says so.
 - Version line uses `CARGO_PKG_VERSION`; KiCad compatibility is its own line.
 
+## Round 3 (after critique-2)
+
+- Document identity: `feedback::identify` keys notices, drafts and consent by the board file (`DocId::File`), or by a number unique to that open when nothing is saved (`DocId::Unsaved(engine_nonce)`). Never the folder. Problems carry stable ids; removal is by id; a repeat gets a new id.
+- Return in the line field is consumed (`on_submit`). The recipient and scope sentence is pinned above the footer (`Body::Pinned`), beside the agent button, visible at 960x640.
+- Consent withdrawal keeps the text. `Report::quarantined` (draft written with board details, box now off, text unchanged) blocks the link, the browser, the clipboard, gh review and filing; an edit, the box ticked again or "Draft again" lifts it. The facts sent to the agent are frozen while it works (toggles and removals do nothing in `Drafting`, the facts are read-only there). A failed redraft never replaces the person's text.
+- gh: never killed (`run` detaches; waiter thread reaps the process). Account from `gh auth status --hostname github.com --active` (exactly one entry, marked active). `gh::file` reads the account again right before `issue create`; a change returns to Confirm with the new login. Nonzero exit after the report was handed over is Unknown unless the output shows a refusal before sending. `Check GitHub` is now "Open issue list": unlocked only when the browser opened, reset at each filing attempt. A detached filing shows "still running" with Open on GitHub. A stopped or late account lookup leaves browser delivery only.
+- Isolation: Claude drafts with `--setting-sources ""`, `--settings {"disableAllHooks":true}`, `--strict-mcp-config`, `--tools ""`, `--no-session-persistence`; Codex adds `--ephemeral` (user config, hooks and tools were already off). Agents from `agents.json` (program and env overrides) never draft. Manual and deviation text say exactly this.
+- Windows: `gh::find` looks for `gh.exe` in each PATH folder in order; shims are never looked at.
+- Escape: the dialog's modal close is the stage-aware `escape` (Back from the review, Stop while drafting or waiting, close on the draft). Close button and the X close/step as before; tested with real Rune key events.
+- Review step: Open on GitHub shows the title and body the address carries (`Link.title`, `Link.body`) and says when it was cut.
+- Redaction: `path=/srv/...` and `file:/...`, `qa@example.invalid.`, and the value after `password:`-style labels.
+- Nits: Unknown no longer repeats "Check GitHub" (button "Open issue list"); the draft fixture no longer mentions board details.
+- Mutation runner `mutate_r3.py` backs up only the mutated file, restores it by copy and checks a hash; no `git checkout`.
+
 ## Evidence (PC seat-app4, debug build)
 
-- `cargo test -p kelvin-app --bin kelvin-app palette::report`: 22 passed. First run after the code compiled: 20 passed, 2 failed, both test faults (a scratch folder name matched my temp-file check; the address is percent-encoded).
-- Mutations: each test seen failing alone with one changed line, 53 isolated mutations, none survived (`mutate_r2.py`, logs `r2-mutations.log`, `r2-mutations-b.log`). First run of the runner stopped on a wrong path (M9), rerun from M9.
-- The end-to-end consent test (`a_real_failure_with_project_data_...`) runs a real `State::say` failure on the pic_programmer demo and follows it to the agent prompt, the address, the copy text and gh's stdin with the box off, on, off; it fails when the note filter (M52), the board rows filter (M53) or the document gate (M7) is removed.
-- Wider filters `shell::agentbar shell::view_action_tests shell::feedback shell::palette shell::keymap shell::web_help shell::workspace::tests shell::menu`: 148 passed, 0 failed, 7 ignored.
+- `cargo test -p kelvin-app --bin kelvin-app palette::report`: 30 passed (`report::tests` 14, `report::flow_tests` 16). First run: 27 passed, 3 failed, all test faults (focus lookup on the wrapper, opener not recording, Escape during the account lookup is a different outcome than during `issue create`).
+- Mutations: 58 isolated, each killed (`r3-mutations.log`, `r3-mutations-b.log`). Survivors found and fixed: G8 (a redundant reset, removed), V3 (the cut hint was not asserted, now it is). G5/G13 first failed to compile and were redone.
+- Wider filters `shell::agentbar shell::view_action_tests shell::feedback shell::palette shell::keymap shell::web_help shell::workspace::tests shell::menu`: 156 passed, 0 failed, 7 ignored.
+- `python3 ~/kelvin-build/021-size-check.py`: 0 over.
 
-## Pictures (round 2, `snaps2/<scene>-<size>-<theme>.png`, 11 scenes x 2 sizes x 2 themes)
+## Pictures (round 3, `snaps3/`, 12 scenes x 2 sizes x 2 themes)
 
-Judged by eye with `docs/screen-grades.md`: form A, facts A, drafting A, draft A (960x640: B, the scope line, title and the primary button stay in view, the facts scroll), draft-manual A, draft-no-gh A, confirm (gh) A, confirm-browser A, unknown A, failed A, filed A. Looked at in full: form, facts, draft, confirm, confirm-browser, unknown, drafting, draft-no-gh, failed at 1440 light; draft 960 light; confirm and facts 960 dark; filed 1440 dark; unknown 960 dark. The others were not opened one by one.
+Opened and judged: form, facts, quarantined, unknown, confirm at 960x640 light; facts and drafting at 960x640 dark; the 1440 set from round 2 (`snaps2/`) is unchanged in layout. At 960x640 the provider sentence sits right above the footer, in view. Quarantined scene shows the block and the reason on the disabled primary.
 
 ## Left
 
-- No pointer or keyboard run through the real window (the PC has no desktop session): tests drive the state functions the buttons call, and the scenes show the stages.
-- A real `gh` and a real Claude or Codex run were not tried (never post a real issue); fakes stand in.
-- Not run by me: the whole-crate suites and the slop checks (`comments`, `dead-pub`, `dup-fn`, `swallow`, `test-bar`, `file-size`) and the scene harness.
+- No click-through of the real window with a real `gh` or a real agent (fakes stand in); never post a real issue.
+- `offered` hiding a configured agent has no test of its own (`launch_text` refusing it is tested).
+- Not run by me: whole-crate suites, xtask slop checks, scene harness.

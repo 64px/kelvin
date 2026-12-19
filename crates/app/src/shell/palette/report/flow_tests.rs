@@ -466,6 +466,7 @@ fn the_review_step_shows_the_exact_payload_the_browser_gets_and_only_copy_report
     assert!(texts.iter().any(|text| *text == link.body), "the preview is the text the address holds");
     assert!(texts.iter().any(|text| *text == link.title), "the title shown is the title that is sent");
     assert!(texts.iter().any(|text| text.contains("cut to fit the address")), "the cut is said");
+    assert!(texts.iter().any(|text| text.contains("Copy report copies all of it")), "and where the rest is");
     click(&mut rt, "report-open");
     assert_eq!(opened(), [link.url.clone()], "the browser got the address that was shown");
     assert_eq!(memory.text().as_deref().map(String::as_str), Some("before"), "opening the browser leaves the clipboard alone");
