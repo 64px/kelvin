@@ -111,13 +111,12 @@ fn first_line(text: &str) -> String {
     text.lines().next().unwrap_or_default().chars().take(110).collect()
 }
 
-#[test]
-fn no_query_or_command_panics_on_a_project_without_a_schematic_issue_9() {
+fn sweep(fixtures: Vec<Fixture>, open: impl Fn(&Fixture) -> Engine, some_item: impl Fn(&Engine) -> String) -> Vec<String> {
     let mut panics = Vec::new();
-    for fixture in fixtures() {
+    for fixture in fixtures {
         let scratch = fixture.board.parent().unwrap().to_path_buf();
         let engine = open(&fixture);
-        let id = some_board_item(&engine);
+        let id = some_item(&engine);
         for def in QUERIES.iter().chain(super::vcs::VCS_QUERIES).filter(|def| !reaches_the_network(def.effects)) {
             for args in argument_sets(def.args, &id, &scratch) {
                 if let Some(text) = panicked_query(&engine, def.name, &args) {
@@ -145,5 +144,60 @@ fn no_query_or_command_panics_on_a_project_without_a_schematic_issue_9() {
     }
     panics.sort();
     panics.dedup();
+    panics
+}
+
+#[test]
+fn no_query_or_command_panics_on_a_project_without_a_schematic_issue_9() {
+    let panics = sweep(fixtures(), open, some_board_item);
     assert!(panics.is_empty(), "{} panics:\n{}", panics.len(), panics.join("\n"));
+}
+
+fn schematic_only_fixtures() -> Vec<Fixture> {
+    let folder = crate::test_ref::scratch("schematic-only-issue-17");
+    let from = crate::test_ref::reference("kicad/demos/pic_programmer");
+    for name in ["pic_programmer.kicad_pro", "pic_programmer.kicad_sch", "pic_sockets.kicad_sch", "sym-lib-table"] {
+        fs::copy(from.join(name), folder.join(name)).unwrap();
+    }
+    let open = folder.join("pic_programmer.kicad_pro");
+    let alone = crate::test_ref::scratch("schematic-only-issue-17-alone");
+    fs::copy(from.join("pic_sockets.kicad_sch"), alone.join("pic_sockets.kicad_sch")).unwrap();
+    vec![
+        Fixture { name: "pic_programmer without its board".to_string(), board: open.clone(), open },
+        Fixture { name: "a schematic file alone".to_string(), board: alone.join("pic_sockets.kicad_sch"), open: alone.join("pic_sockets.kicad_sch") },
+    ]
+}
+
+fn open_schematic_only(fixture: &Fixture) -> Engine {
+    let engine = Engine::open(&fixture.open).unwrap_or_else(|error| panic!("{}: {error:?}", fixture.name));
+    assert!(engine.design().board.is_none(), "{} has no board", fixture.name);
+    engine
+}
+
+fn some_symbol(engine: &Engine) -> String {
+    let items = engine.design().schematic.iter().flat_map(|schematic| &schematic.screens).flat_map(|loaded| &loaded.screen.items);
+    items.filter_map(|item| match item {
+        crate::sch::screen::SchItem::Symbol(symbol) => Some(symbol.uuid.to_string()),
+        _ => None,
+    }).next().unwrap_or_else(|| "cccccccc-0000-4000-8000-000000000099".to_string())
+}
+
+#[test]
+fn no_query_or_command_panics_on_a_project_without_a_board_issue_17() {
+    let panics = sweep(schematic_only_fixtures(), open_schematic_only, some_symbol);
+    assert!(panics.is_empty(), "{} panics:\n{}", panics.len(), panics.join("\n"));
+}
+
+#[test]
+fn a_project_with_no_board_file_opens_in_the_app_with_an_empty_board_written_only_after_an_edit_issue_17() {
+    let fixture = schematic_only_fixtures().remove(0);
+    let board_file = fixture.open.with_extension("kicad_pcb");
+    let (mut engine, _) = Engine::open_with(&fixture.open, |_| ()).unwrap();
+    assert_eq!(engine.design().board.as_ref().map(|(file, _)| file.clone()), Some(board_file.clone()));
+    assert!(engine.design().pcb().footprints.is_empty());
+    engine.save().unwrap();
+    assert!(!board_file.exists(), "a save with no edit to the board writes no board file");
+    engine.apply_batch(&[Call { command: "board.add_text".to_string(), args: json!({ "layer": "F.SilkS", "at": [0, 0], "text": "T" }) }]).unwrap();
+    engine.save().unwrap();
+    assert_eq!(Engine::open(&board_file).unwrap().design().pcb().drawings.len(), 1);
 }

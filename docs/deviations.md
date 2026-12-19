@@ -1432,3 +1432,18 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 - Test: `a_track_past_the_board_range_is_refused_and_one_whose_stroke_reaches_past_the_limit_is_made` and `a_track_beyond_the_32_bit_range_is_refused` (`crates/api/src/tests.rs`), `a_typed_batch_beyond_the_range_is_refused` (`crates/engine/src/core/pcb_range_tests.rs`); the whole-corpus `cargo xtask api-compare` runs both boards.
 - Outputs: no file format, number or order differs for any item that fits.
 - Ruled: 2026-12-19, orchestrator, accepted.
+
+## Lane 021-schonly (0.2.1)
+
+### The app opens a project that has a schematic and no board file on a new empty board
+
+- Lane: 021-schonly (issue #17)
+- Reason class: crashes (Kelvin 0.2.0 closed the window when Board was chosen in such a project)
+- KiCad source: `kicad/kicad_manager_control.cpp` `KICAD_MANAGER_CONTROL::Execute` (the PCB editor is started on the project's `.kicad_pcb` name with `KICTL_CREATE`), `pcbnew/files.cpp` `PCB_EDIT_FRAME::OpenProjectFiles` (a board file that does not exist opens as a new empty board named after the project).
+- KiCad does: creates the empty board when the PCB editor is started, and writes the file on the first save.
+- Kelvin does: `Engine::open_with` (the app's open, `crates/engine/src/core/engine_open.rs`) builds the new board at project open from `project::create::stub_board()`, at `<project>.kicad_pcb`. The project still opens on its schematic. The board is not marked modified, so no file is written until an edit to the board is saved. `Engine::open` (CLI, MCP, tests) is unchanged: a design with no board stays without one. The commands and queries that need a board (`crates/engine/src/core/board_required.rs`) refuse with "the project has no board" when none is loaded, as `schematic_only.rs` does for schematics.
+- Why: the board of such a project could not be shown, and the board queries that the shell runs in the Board view panicked.
+- Cost: the board exists a moment earlier than in KiCad; the in-app agent tools see an empty board where `kelvin do` refuses with "no board".
+- Test: `a_project_with_no_board_file_opens_in_the_app_with_an_empty_board_written_only_after_an_edit_issue_17` and `no_query_or_command_panics_on_a_project_without_a_board_issue_17` (`crates/engine/src/core/board_only_tests.rs`), `board_in_a_project_without_a_board_file_shows_the_projects_empty_board_issue_17` (`crates/app/src/shell/menu_reach_tests/schematic_only.rs`).
+- Outputs: no file format, number or order differs; no `.kicad_pcb` is written unless the user edits the board and saves.
+- Decided: owner, 2026-12-19 (the lane's brief).

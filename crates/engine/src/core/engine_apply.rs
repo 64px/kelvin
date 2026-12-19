@@ -224,6 +224,7 @@ impl Engine {
         crate::frame_guard::touch("query", || name.to_owned());
         let def = find_query(name).ok_or_else(|| CommandError::UnknownCommand(name.to_string()))?;
         super::schematic_only::query(self.design(), name)?;
+        super::board_required::query(self.design(), name)?;
         let mut value = (def.run)(self, &Args::parse(def.args, args)?)?;
         if let Some(key) = super::queries::page_rows(name)
             && let (Some(offset), Some(total), Some(rows)) = (value["offset"].as_u64(), value["total"].as_u64(), value[key].as_array())
@@ -459,7 +460,7 @@ pub(super) fn run_calls(commit: &mut Commit, calls: &[Call], stop: &dyn Fn() -> 
                     } else {
                         Args::parse(def.args, &call.args)
                     };
-                    let ran = super::schematic_only::command(commit.design(), def.name).and_then(|()| parsed).and_then(|args| (def.run)(commit, &args));
+                    let ran = super::schematic_only::command(commit.design(), def.name).and_then(|()| super::board_required::command(commit.design(), def.name)).and_then(|()| parsed).and_then(|args| (def.run)(commit, &args));
                     debug_assert!(commit.staged_files() == staged || def.effects.contains(&Effect::StagesFiles), "{} stages files and does not declare Effect::StagesFiles", def.name);
                     ran
                 }

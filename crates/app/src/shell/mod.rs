@@ -1121,7 +1121,7 @@ impl State {
         if opened.connected {
             self.refresh_net_colors();
         }
-        self.ui.view = if self.sheets.is_some() && (opened.requested_schematic || !self.board_drawn()) { View::Schematic } else { View::Board };
+        self.ui.view = if self.sheets.is_some() && (opened.requested_schematic || !self.board_drawn() || self.engine.as_ref().and_then(|engine| engine.design().board.as_ref()).is_some_and(|(file, _)| !file.exists())) { View::Schematic } else { View::Board };
         if let Some(view) = self.keep_view.take() {
             self.ui.view = view;
         }
