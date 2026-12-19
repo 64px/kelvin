@@ -10,7 +10,7 @@ use rune_kit::{Button, ButtonVariant, ControlSize, TextInput, glyphs};
 
 use super::super::State;
 use super::super::checks::panel_kit;
-use super::super::chrome::{group_label, scrolled_rows, swap, weighted};
+use super::super::chrome::{group_label, rows_height, swap, weighted};
 use super::super::inspector::color::{Host, Picker};
 use super::super::palette::menu::{Menu, Pick, Row};
 use rune::color::srgb_decode;
@@ -292,6 +292,23 @@ fn net_display(s: &State) -> El {
     }))
 }
 
+fn class_height(s: &State) -> f32 {
+    classes(s).len().min(3) as f32 * ROW_H
+}
+
+fn list_height(s: &State, room: f32) -> f32 {
+    let listed = listed_len(s);
+    if listed == 0 {
+        return ROW_H * 2.0;
+    }
+    let list_room = room - TOOLBAR_H - class_height(s) - 2.0 * GROUP_H - net_display_h(s) - 8.0;
+    rows_height(list_room, ROW_H, listed).max(ROW_H * 3.0)
+}
+
+pub fn body_height(s: &State, room: f32) -> f32 {
+    TOOLBAR_H + 2.0 * GROUP_H + class_height(s) + list_height(s, room) + net_display_h(s)
+}
+
 pub fn body(s: &State, room: f32) -> El {
     let c = &s.theme.c;
     let k = panel_kit(c);
@@ -306,14 +323,12 @@ pub fn body(s: &State, room: f32) -> El {
         .children(hidden.then(|| link("nets-show-all", "Show All", "Show the ratsnest of every net", State::show_all_nets)));
     let toolbar = col().key("nets-toolbar").h(TOOLBAR_H).px(4.0).pt(4.0).child(filter);
     let classes = classes(s);
-    let class_h = classes.len().min(3) as f32 * ROW_H;
-    let class_list = crate::shell::chrome::scrolled(col().key("netclasses-list").w(WIDTH - 8.0).h(class_h)).children(classes.iter().map(|(name, count)| class_row(s, name, *count)));
-    let list_room = room - TOOLBAR_H - class_h - 2.0 * GROUP_H - net_display_h(s) - 8.0;
+    let class_list = crate::shell::chrome::scrolled(col().key("netclasses-list").w(WIDTH - 8.0).h(class_height(s))).children(classes.iter().map(|(name, count)| class_row(s, name, *count)));
     let rows = col().key("nets-rows").growth(GrowthSpec::default()).virtual_rows(listed, ROW_H, row_key, net_row);
     let list = if listed == 0 {
         row().h(ROW_H * 2.0).px(8.0).items_center().child(text(if s.doc.nets.is_empty() { "The board has no nets." } else { "No net matches." }).font(ty::LABEL).color(c.ink_muted)).child(spacer())
     } else {
-        scrolled_rows(col().key("nets-list").w(WIDTH - 8.0), list_room, ROW_H, listed).min_h(ROW_H * 3.0).child(rows)
+        crate::shell::chrome::scrolled(col().key("nets-list").w(WIDTH - 8.0).h(list_height(s, room))).child(rows)
     };
     col().child(toolbar).child(group_label(c, s.tr("Net Classes"))).child(class_list).child(heading).child(list).child(net_display(s))
 }

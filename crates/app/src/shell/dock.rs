@@ -713,10 +713,10 @@ pub fn left(s: &State, frame: &Frame) -> Option<El> {
                         .child(header_row(s, "Layers", Action::ToggleDesignBlocks))
                         .child(col().grow(1.0).min_h(96.0).min_w(0.0).child(blocks))
                 } else {
-                    let room = (inspector::navigator_room(s, content_h) - space::CONTROL - 3.0 * space::ROW_H).max(space::ROW_H * 3.0);
+                    let (room, foot) = layers_panel::split(s, inspector::navigator_room(s, content_h));
                     col().grow(1.0).min_h(0.0).min_w(0.0)
                         .child(col().grow(1.0).min_h(96.0).min_w(0.0).child(layers_panel::view(s, room)))
-                        .child(layers_panel::foot(s))
+                        .child(layers_panel::foot(s, foot))
                 }
             }
             View::Schematic => crate::shell::chrome::scrolled(col().key("sidebar-scroll").grow(1.0).min_h(0.0).min_w(0.0)).child(schematic_stack(s, width, inspector::navigator_room(s, content_h))),
