@@ -92,6 +92,14 @@ fn escape_and_an_empty_marks_call_clear_the_overlay_and_the_next_show_replaces_i
     let said = call(&mut rt, json!({ "to": "window", "marks": [] }));
     assert!(said.contains("cleared: 1"), "{said}");
     assert!(element(&rt, "agent-mark-0").is_none(), "an empty marks call clears");
+    call(&mut rt, marked("clicked"));
+    let [left, top, w, h] = element(&rt, "agent-marks-clear").expect("the Clear control is on screen");
+    let (px, py) = (left + w / 2.0, top + h / 2.0);
+    rt.pointer_move(px, py);
+    rt.pointer_down(px, py);
+    rt.pointer_up(px, py);
+    settle(&mut rt);
+    assert!(element(&rt, "agent-mark-0").is_none() && element(&rt, "agent-marks-clear").is_none(), "a press on Clear removes the overlay");
     call(&mut rt, marked("third"));
     let said = call(&mut rt, json!({ "to": "window", "focus": "U1", "marks": [{ "from": [x, y], "to": [x + 3.0, y], "label": "span" }, { "at": [x, y + 3.0], "label": "dot" }] }));
     assert!(said.contains("marks: 2"), "{said}");
