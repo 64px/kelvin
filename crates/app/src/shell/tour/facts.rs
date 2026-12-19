@@ -42,6 +42,7 @@ pub enum Note {
     Connected,
     Unreadable,
     StartAtR1,
+    RightClickR1,
     FinishAtD1,
     Unexpected,
 }
@@ -54,6 +55,7 @@ impl Note {
             Note::Connected => "R1 and D1 are already connected.",
             Note::Unreadable => "Kelvin could not read this connection.",
             Note::StartAtR1 => "Start at R1, pad 2.",
+            Note::RightClickR1 => "Right-click pad 2 of R1 and choose Route.",
             Note::FinishAtD1 => "Finish at D1, pad 2.",
             Note::Unexpected => "DRC found something other than the gap. Run DRC again.",
         }
@@ -175,6 +177,7 @@ impl State {
         let Some(facts) = self.tour_facts() else { return };
         if let Some(tour) = self.tour.as_mut() {
             tour.note = Some((note, facts));
+            tour.slip = None;
         }
     }
 

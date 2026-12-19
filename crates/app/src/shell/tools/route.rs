@@ -896,7 +896,7 @@ fn off_tour_pad(s: &mut State, point: [f32; 2]) -> bool {
     let (dx, dy) = (i64::from(at.x) - i64::from(pad.x), i64::from(at.y) - i64::from(pad.y));
     let off = dx * dx + dy * dy > TOUR_PAD_REACH * TOUR_PAD_REACH;
     if off {
-        s.tour_note(note);
+        s.tour_slip(note, at);
     }
     off
 }
@@ -980,7 +980,7 @@ pub fn board_installed(s: &mut State, settled: bool) {
 }
 
 mod overlay;
-pub use overlay::overlay;
+pub use overlay::{overlay, tour_rim};
 
 #[cfg(test)]
 mod settings_tests;

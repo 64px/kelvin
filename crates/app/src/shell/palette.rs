@@ -429,8 +429,7 @@ pub fn search(s: &State) -> Vec<Group> {
         return vec![Group { title: "Commands".to_owned(), hits }];
     }
     if q.is_empty() && prefix.is_none() && s.tour.is_some() {
-        let hits = super::tour::search::listed().iter().filter_map(|t| all.iter().find(|r| r.target == *t)).map(|r| hit(s, r.clone(), 0, Vec::new())).collect();
-        return vec![Group { title: super::tour::search::GROUP.to_owned(), hits }];
+        return Vec::new();
     }
     if q.is_empty() && prefix.is_none() {
         let pick = |targets: &[Target]| -> Vec<Hit> {
@@ -448,8 +447,7 @@ pub fn search(s: &State) -> Vec<Group> {
     }
     if wants('>') {
         let limit = if prefix.is_some() { 12 } else { 4 };
-        let title = if s.tour.is_some() { super::tour::search::GROUP } else { "Commands" };
-        groups.push(Group { title: title.to_owned(), hits: aliases::command_hits(s, all, &pq, q, limit) });
+        groups.push(Group { title: "Commands".to_owned(), hits: aliases::command_hits(s, all, &pq, q, limit) });
     }
     if wants('@') {
         let mut found = Vec::new();
@@ -839,7 +837,7 @@ fn frame(s: &State, results: El, empty: Option<El>, selected: Option<&Hit>) -> E
         .single_line()
         .autofocus()
         .grow(1.0)
-        .placeholder(if s.tour.is_some() { "Search tour commands" } else { "Search commands and parts" }, c.ink_muted)
+        .placeholder(if s.tour.is_some() { "Search commands, parts and nets" } else { "Search commands and parts" }, c.ink_muted)
         .caret(c.accent, c.accent_wash)
         .on_edit(|s: &mut State| &mut s.ui.query)
         .on_input_change(|s: &mut State, tx| {

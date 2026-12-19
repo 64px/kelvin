@@ -141,9 +141,36 @@ impl Agents {
     pub(crate) fn busy(&mut self, event: Event) {
         match event {
             Event::Call { reply, .. } => {
-                let _ = reply.send(Err("Kelvin is showing a practice board to its user; try again when the tour has ended".into()));
+                let _ = reply.send(Err(wire::PRACTICE.into()));
             }
-            Event::Disconnected { session } => self.denied.retain(|known| *known != session),
+            Event::Disconnected { session } => {
+                self.denied.retain(|known| *known != session);
+                self.token.iter().for_each(|token| token.forget(session));
+            }
+            Event::Connected { session, .. } => self.token.iter().for_each(|token| token.turn_away(session)),
+            Event::Cancel { .. } => {}
+        }
+    }
+
+    pub(crate) fn hold_for_return(&mut self, event: Event) {
+        match event {
+            Event::Call { reply, .. } => {
+                let _ = reply.send(Err(wire::PRACTICE.into()));
+            }
+            other => self.queue(other),
+        }
+    }
+
+    pub(crate) fn unknown(&self, event: &Event) -> bool {
+        self.token.as_ref().zip(event.session()).is_some_and(|(token, session)| token.turned_away(session))
+    }
+
+    pub(crate) fn refuse_unknown(&mut self, event: Event) {
+        match event {
+            Event::Call { reply, .. } => {
+                let _ = reply.send(Err(wire::UNKNOWN.into()));
+            }
+            Event::Disconnected { session } => self.token.iter().for_each(|token| token.forget(session)),
             Event::Connected { .. } | Event::Cancel { .. } => {}
         }
     }
@@ -232,10 +259,17 @@ impl State {
             return;
         }
         match listen(port, dir, waker) {
-            Ok(listening) => self.agents.listening(listening),
+            Ok(listening) => {
+                listening.token.refuse_new(self.tour.is_some());
+                self.agents.listening(listening);
+            }
             Err(error) if !cfg!(test) => eprintln!("kelvin: agents cannot attach on port {port}: {error}"),
             Err(_) => {}
         }
+    }
+
+    pub(crate) fn agents_practice(&self, on: bool) {
+        self.agents.token.iter().for_each(|token| token.refuse_new(on));
     }
 
     pub(crate) fn owns_agent_event(&self, event: &Event) -> bool {
@@ -960,3 +994,5 @@ fn refused(named: Option<Out>, cause: &str, hint: &str) -> String {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod practice_tests;

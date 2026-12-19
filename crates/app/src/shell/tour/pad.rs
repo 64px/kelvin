@@ -4,6 +4,8 @@ use kelvin_engine::geom::V2;
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::pcb::item_bbox::pad_bbox;
 
+use rune::El;
+
 use super::super::tools::{board, screen, world};
 use super::super::{BOARD, frame};
 use super::super::{State, palette};
@@ -13,6 +15,30 @@ impl State {
     fn tour_pad_at(&self, at: V2) -> Option<Kiid> {
         let host = board::host(self)?;
         host.board.footprints.iter().flat_map(|footprint| footprint.pads.iter()).find(|pad| pad_bbox(pad, host.board.design.max_error).contains(at)).map(|pad| pad.uuid)
+    }
+
+    fn tour_pad_name_at(&self, at: V2) -> String {
+        let named = board::host(self).and_then(|host| host.board.footprints.iter().find_map(|footprint| footprint.pads.iter().find(|pad| pad_bbox(pad, host.board.design.max_error).contains(at)).map(|pad| format!("{}, pad {}", footprint.reference(), pad.number))));
+        named.map_or_else(|| "That is not a pad.".to_owned(), |name| format!("That is {name}."))
+    }
+
+    pub(in crate::shell) fn tour_slip(&mut self, note: Note, at: V2) {
+        let said = self.tour_pad_name_at(at);
+        self.tour_note(note);
+        if let Some(tour) = self.tour.as_mut().filter(|tour| tour.note.is_some()) {
+            tour.slip = Some(said);
+        }
+    }
+
+    pub(in crate::shell) fn tour_slip_ring(&self) -> Option<El> {
+        self.tour.as_ref()?.slip.as_ref()?;
+        let index = match self.tour_noted()? {
+            Note::StartAtR1 | Note::RightClickR1 => 0,
+            Note::FinishAtD1 => 1,
+            _ => return None,
+        };
+        let (centre, radius) = *self.tour_pad_discs().get(index)?;
+        Some(super::super::tools::route::tour_rim(self, centre, radius, "tour-slip-ring"))
     }
 
     pub(in crate::shell) fn tour_secondary(&mut self, local: [f32; 2], window: [f32; 2]) {
@@ -29,7 +55,7 @@ impl State {
             tour.anchors.pads[0]
         }) else { return };
         if self.tour_pad_at(world(self, local)) != Some(start) {
-            self.tour_note(Note::StartAtR1);
+            self.tour_slip(Note::RightClickR1, world(self, local));
         } else if let Some(note) = self.tour_route_refusal() {
             self.tour_note(note);
         } else {

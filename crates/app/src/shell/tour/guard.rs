@@ -75,7 +75,7 @@ impl State {
         true
     }
 
-    pub(in crate::shell) fn tour_escapes(&mut self, ev: &KeyEvent) -> bool {
+    pub(in crate::shell) fn tour_escapes(&mut self, ev: &KeyEvent, tx: &mut rune::Tx) -> bool {
         if ev.key == Key::Escape && self.tour_cancel_prep() {
             return true;
         }
@@ -92,7 +92,7 @@ impl State {
             && !self.ui.feedback.history_open
             && self.tools.active.is_none();
         if at_root {
-            self.leave_tour();
+            self.tour_leaves(tx);
         }
         at_root
     }

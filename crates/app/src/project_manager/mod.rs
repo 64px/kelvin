@@ -295,6 +295,9 @@ pub fn open(s: &mut State, path: &Path, override_foreign: bool) {
 }
 
 pub(crate) fn open_prepared(s: &mut State, file: PathBuf, override_foreign: bool) {
+    if s.tour_closed() {
+        return;
+    }
     if s.manager.project() == Some(file.as_path()) {
         s.manager.shown = false;
         return;

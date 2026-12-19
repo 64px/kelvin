@@ -287,6 +287,10 @@ impl Engine {
         }
     }
 
+    pub fn skip_first_save_backup(&mut self) {
+        self.first_save.skip();
+    }
+
     pub fn first_save_backup_running(&self) -> bool {
         self.first_save.running()
     }

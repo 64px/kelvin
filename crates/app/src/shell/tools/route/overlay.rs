@@ -20,6 +20,12 @@ fn circle(center: [f32; 2], radius: f32) -> Vec<[f32; 2]> {
         .collect()
 }
 
+pub fn tour_rim(s: &State, centre: V2, radius: i64, key: &'static str) -> El {
+    let scale = super::super::canvas(s).points_per_nm as f32;
+    let ring = Shape::new().stroke_with(circle(screen(s, editor(s).mirror(s, centre)), radius as f32 * scale + 2.0), true, 2.0, LineCap::Round, s.theme.c.accent);
+    canvas(ring).key(key).pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+}
+
 pub fn overlay(s: &State, r: &Route) -> Vec<El> {
     let c = &s.theme.c;
     let scale = super::super::canvas(s).points_per_nm as f32;
@@ -28,11 +34,9 @@ pub fn overlay(s: &State, r: &Route) -> Vec<El> {
     out.extend(super::super::inline_drag::overlay(s, &r.dynamic_ratsnest));
     out.extend(grid::guides(s, &r.snapper));
     let discs = s.tour_pad_discs();
-    match (r.cursor, s.tools.snapped.pointer(s).and_then(|at| s.tour_disc_at(at))) {
-        (Some(_), Some((centre, radius))) if s.tour.is_some() => {
-            let ring = Shape::new().stroke_with(circle(to_screen(centre), radius as f32 * scale + 2.0), true, 2.0, LineCap::Round, c.accent);
-            out.push(canvas(ring).key("tour-rim").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)));
-        }
+    let disc = r.cursor.filter(|_| s.tour.is_some()).and_then(|(at, _)| s.tour_disc_at(at));
+    match (r.cursor, disc) {
+        (Some(_), Some((centre, radius))) => out.push(tour_rim(s, centre, radius, "tour-rim")),
         (Some((_, Some(anchor))), _) => out.push(grid::marker(s, anchor)),
         _ => {}
     }
@@ -47,8 +51,8 @@ pub fn overlay(s: &State, r: &Route) -> Vec<El> {
         let shows_clearance = item.clearance > 0;
         match &item.shape {
             PreviewShape::Chain { points, width } => {
-                let trimmed = if discs.is_empty() { points.clone() } else { crate::shell::tour::trim_into(points, &discs) };
-                let points: Vec<[f32; 2]> = trimmed.iter().map(|&p| to_screen(p)).collect();
+                let trimmed = (!discs.is_empty()).then(|| crate::shell::tour::trim_into(points, &discs));
+                let points: Vec<[f32; 2]> = trimmed.as_deref().unwrap_or(points).iter().map(|&p| to_screen(p)).collect();
                 if points.len() < 2 {
                     continue;
                 }

@@ -26,7 +26,10 @@ const TOP_ROOM: f64 = 64.0;
 const SIDE_ROOM: f64 = 24.0;
 pub(super) const MENU_WIDTH: f32 = 136.0;
 
+type Disclosed = [bool; 6];
+
 struct Restore {
+    disclosed: Disclosed,
     window: [f32; 2],
     view: View,
     docks: [dock::Layout; 6],
@@ -53,6 +56,9 @@ pub struct Tour {
     revealed: bool,
     completed: bool,
     checks_shown: bool,
+    outcomes: Vec<&'static str>,
+    slip: Option<String>,
+    proving: bool,
 }
 
 impl State {
@@ -76,24 +82,26 @@ impl State {
         if let Some(reason) = self.tour_entry_refusal() {
             return Err(reason.to_owned());
         }
-        let scratch = lamp::extract().map_err(|error| format!("Couldn't open the practice board. {error}"))?;
-        let opened = super::open::open(&scratch.project(), self.look(), None).map_err(|error| format!("Couldn't open the practice board. {error}"))?;
+        let (scratch, opened) = entry::open_scratch(self.look())?;
         self.enter_tour(scratch, opened)
     }
 
     fn enter_tour(&mut self, scratch: lamp::Scratch, opened: super::open::Opened) -> Result<(), String> {
-        let restore = Restore { window: self.ui.window_size, view: self.ui.view, docks: *self.ui.docks, manager_shown: self.manager.shown, panels: self.ui.panels, pcbnew: std::mem::take(&mut self.ui.pcbnew), eeschema: std::mem::take(&mut self.ui.eeschema) };
+        let restore = Restore { disclosed: self.disclosures(), window: self.ui.window_size, view: self.ui.view, docks: *self.ui.docks, manager_shown: self.manager.shown, panels: self.ui.panels, pcbnew: std::mem::take(&mut self.ui.pcbnew), eeschema: std::mem::take(&mut self.ui.eeschema) };
         let origin = workspace::park_for_tour(self);
         crate::dialogs::set_practice(true);
         self.manager.shown = false;
         self.install(opened);
         self.api_practice(true);
+        self.agents_practice(true);
         self.tour_quiet();
         self.set_view(View::Schematic);
         match self.tour_posed() {
             Ok((anchors, layout)) => {
                 self.apply_layout(&anchors, &layout);
-                self.tour = Some(Box::new(Tour { origin, restore, scratch, anchors, layout, sized: self.ui.window_size, reveal: None, edge: facts::Edge::default(), note: None, keys: None, held: None, keyboard: false, found: None, revealed: false, completed: false, checks_shown: false }));
+                self.tour = Some(Box::new(Tour { origin, restore, scratch, anchors, layout, sized: self.ui.window_size, reveal: None, edge: facts::Edge::default(), note: None, keys: None, held: None, keyboard: false, found: None, revealed: false, completed: false, checks_shown: false, outcomes: Vec::new(), slip: None, proving: false }));
+                let discs = self.tour_pad_discs();
+                self.pcb.as_mut().iter_mut().for_each(|pcb| pcb.ratsnest_trim = discs.clone());
                 self.apply_board_display();
                 self.tour_highlight();
                 self.tour_entered();
@@ -104,6 +112,20 @@ impl State {
                 Err(format!("Couldn't open the practice board. {error}"))
             }
         }
+    }
+
+    fn disclosures(&self) -> Disclosed {
+        let ui = &self.ui;
+        [ui.layers_open, ui.inspector_open, ui.show_empty_fields, ui.library_tree_open, ui.hierarchy_open, ui.technical_open]
+    }
+
+    fn disclose(&mut self, [layers, inspector, empty_fields, library_tree, hierarchy, technical]: Disclosed) {
+        let ui = &mut self.ui;
+        (ui.layers_open, ui.inspector_open, ui.show_empty_fields, ui.library_tree_open, ui.hierarchy_open, ui.technical_open) = (layers, inspector, empty_fields, library_tree, hierarchy, technical);
+    }
+
+    pub(in crate::shell) fn tour_origin_agents(&mut self) -> Option<&mut super::attach::Agents> {
+        self.tour.as_mut().map(|tour| &mut *tour.origin.agents)
     }
 
     fn tour_quiet(&mut self) {
@@ -128,15 +150,23 @@ impl State {
         Ok((anchors, layout))
     }
 
+    pub(super) fn tour_leaves(&mut self, tx: &mut rune::Tx) {
+        self.leave_tour();
+        if let Some(canvas) = super::canvas_key(self) {
+            tx.focus_when_shown(canvas, tx.by_keys());
+        }
+    }
+
     pub(super) fn leave_tour(&mut self) {
         let Some(tour) = self.tour.take() else { return };
-        let Tour { origin, scratch, restore, completed, .. } = *tour;
-        self.tour_left(completed);
+        let Tour { origin, scratch, restore, completed, outcomes, .. } = *tour;
         self.give_back(origin, scratch, restore);
+        entry::record_outcomes(&outcomes, completed);
     }
 
     fn give_back(&mut self, origin: Box<State>, scratch: lamp::Scratch, restore: Restore) {
         self.api_practice(false);
+        self.agents_practice(false);
         crate::dialogs::set_practice(false);
         let resized = restore.window != self.ui.window_size;
         let mut gone = workspace::unpark_from_tour(self, origin, resized);
@@ -144,6 +174,7 @@ impl State {
         *self.ui.docks = restore.docks;
         self.manager.shown = restore.manager_shown;
         self.ui.panels = restore.panels;
+        self.disclose(restore.disclosed);
         self.set_view(restore.view);
         dock::reflect(self);
         if resized && self.split.on {
@@ -201,6 +232,14 @@ impl State {
     }
 
     #[cfg(test)]
+    pub(in crate::shell) fn tour_commit_repair(&mut self) {
+        self.tour_observe();
+        self.tour_route_from_r1(true);
+        self.tour_preview_to_d1();
+        self.tour_connect_to_d1();
+    }
+
+    #[cfg(test)]
     pub(super) fn tour_drift(&self) -> Option<[f64; 2]> {
         use super::{BOARD, SHEET};
         let tour = self.tour.as_ref()?;
@@ -208,7 +247,7 @@ impl State {
     }
 }
 
-pub(super) fn poll(s: &mut State, now: f64) -> bool {
+pub(super) fn poll(s: &mut State, now: f64, tx: &mut rune::Tx) -> bool {
     let entered = s.tour_entry_poll(now);
     if s.tour.is_none() {
         return entered;
@@ -226,7 +265,8 @@ pub(super) fn poll(s: &mut State, now: f64) -> bool {
         }
         s.tour_completed();
     }
-    if s.ui.view == View::Board && !s.tour_revealing() && s.tour.as_ref().is_some_and(|tour| !tour.checks_shown) {
+    let playing = s.tour.as_ref().is_some_and(|tour| tour.reveal.as_ref().is_some_and(|reveal| !reveal.finished(now)));
+    if s.ui.view == View::Board && !playing && s.tour.as_ref().is_some_and(|tour| !tour.checks_shown) {
         if let Some(tour) = s.tour.as_mut() {
             tour.checks_shown = true;
         }
@@ -234,13 +274,19 @@ pub(super) fn poll(s: &mut State, now: f64) -> bool {
             dock::toggle_checks(s);
         }
     }
+    let proving = s.ui.view == View::Board && view::phase(s) == view::Phase::Prove;
+    let entering = s.tour.as_mut().is_some_and(|tour| !std::mem::replace(&mut tour.proving, proving) && proving);
+    if entering && !dock::checks_open(s) {
+        dock::toggle_checks(s);
+    }
     let connected = s.tour_facts().is_some_and(|facts| facts.armed && !facts.routing && facts.link == facts::Link::Joined);
     if connected {
         super::tools::selection_tool(s);
     }
     let Some(tour) = s.tour.as_mut() else { return connected | entered };
     let Some(reveal) = tour.reveal.as_mut() else { return connected | entered };
-    reveal.started.get_or_insert(now);
+    let started = *reveal.started.get_or_insert(now);
+    tx.wake_at(started + f64::from(crate::theme::motion::TOUR_REVEAL_SECS) + 0.01);
     if reveal.stalled(now) || reveal.finished(now) || crate::theme::motion::reduced() || s.ui.view != View::Board {
         tour.reveal = None;
     }

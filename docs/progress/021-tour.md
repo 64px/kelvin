@@ -2,7 +2,51 @@
 
 Lane `tour` of Kelvin 0.2.1. Branch `021-tour`. PC seat `seat-app1` since 22:12 GMT (`seat-app2` belongs to `021-attach-live`). Review packages: `~/kelvin-build/021/tour/review-<N>/`.
 
-## Status (2026-12-19, 10:07 GMT): checkpoint 5
+## Handoff to the owner (2026-12-19, 12:30 GMT)
+
+The orchestrator stopped the lane after checkpoint 6 work: the owner takes the tour over and there is no further Astra review. This commit is unfinished and nothing in it is lost. Do not push or merge it as it is without reading this section.
+
+**What checkpoint 6 changed** (details in "Status" below): the practice board makes no first-save backup (`entry::open_scratch`); attach connections are refused and the origin's sessions are held during practice; a refused async open runs no teardown; the invitation, preparation and failure are one unboxed row (`Frame::free` inset `entry::ROW` = 36 pt) with the copy "Route one track on a temporary board. Your project stays open."; outcomes persist after restoration (`Tour.outcomes`, `entry::record_outcomes`); wrong-pad recovery (`Tour.slip`, ring from `tools::route::tour_rim`), Prove reopens Checks (`Tour.proving`), the sidebar cannot hide the teaching line or save a setting (`set_global_ratsnest` inert, six disclosures given back), the teaching ratsnest is trimmed at both rims, the rim follows the route head for pointer and keyboard and the crosshair is hidden over a practice pad, `Origin.nonce`, empty Search teaches "Search finds commands, parts and nets.", the origin witness reads every file of every origin folder. Two defects found by my own checks: keyboard focus after Leave (now the canvas, `State::tour_leaves`) and Checks not opening after the reveal until the next input (`tour::poll` wakes at the end of the reveal; margin of 10 ms because a float edge kept the reveal flag set).
+
+**Critique 5 (`~/kelvin-build/021/tour/review-5/critique.md`) item by item**
+- Blockers 1 to 5: done, each with a real-path test that I saw fail when I broke the line.
+- Scope ("Review an example" deferred, AI off clean): done, see "Deferred".
+- Major display isolation (#3): done (child-process test on the real settings sink, disclosures restored).
+- Major preview precision (#6): done by trimming the line at the rims, a rim for both inputs and no crosshair over a pad; I did not layer labels above all lines.
+- Major reveal strips through the settled dock (#7): done. The dock opens after the reveal without an input (test, plus a before and after frame pair), and the four final reveal strips in `review-6/reveal-*.png` show the reveal and then the dock opening (`reveal-before-fix-*` show the dock never opening).
+- Major nonce (#8): done. Major delayed preview and single-frame responsiveness (#9): half done (the async router tests pass; the cost per frame is not measured).
+- Major empty Search (#11), wrong pad, closing Checks: done.
+- Major restoration evidence: half done. The witness covers schematics and panics on a read error, the close test commits a repair, the native-window tests check practice and foreground (`#[ignore]`, not run in session 0). Not done: drafts, split-pane focus orders, the 684 px crosshair after Back at 1440 (cause not found, not reproduced in a real runtime).
+- Nit 4 (stale Checks tooltip after the Search handover): not started beyond finding that Rune has no call to dismiss a tooltip after a layout change; not fixed. Nit 5 (borrow in `route/overlay.rs`): done.
+
+**Does the tree build, which tests passed last.** It builds on the PC (`cargo build --bin kelvin-app`, exit 0, in the run that started at 12:09 GMT; the final capture run used that build). Last full run on the final tree (seat-app1, same run): `shell::`, `project_manager`, `kelvin_json`, `ledger`, `dialogs::` **1111 passed, 0 failed, 85 ignored**; render keyline test 1 passed; `kelvin-engine first_save` 4 passed; `shell::tour::` plus `shell::leaving` 56 passed. 19 one-line breaks, all caught (two only after I strengthened the test). `python3 ~/kelvin-build/021-size-check.py`: 0 over. Nothing was run on the Mac.
+
+**Where the captures are.** `~/kelvin-build/021/tour/review-6/` (grade, entry, keyboard, restore and reveal sheets, logs; README with the finding table, grade table, mutation table, restoration diffs, keyboard path, not-run and still-open lists), raw frames in `~/kelvin-build/021/tour/raw/cap7` (first full set, build of 11:17), `raw/cap8` (restoration, escape, keyboard and reveal frames and the final test logs from the final tree), `raw/capE` (entry states), `raw/reveal-diag` (dock never opens before the fix). The scene scripts are `tools/motion/tour/*.json`.
+
+**Shared viewport fix of the what's-new lane (021-whatsnew).** The tour's row does not use it yet. When that fix lands, the tour should route its row through it instead of its own inset: `Frame.entry` and `Frame::free` in `shell/frame.rs`, `State::tour_entry_row` and `entry::ROW` in `shell/tour/entry.rs`, and the layout test `the_invitation_is_a_row_of_its_own_between_the_bar_and_the_canvas_and_the_camera_stays_as_it_was` (1440 and 960).
+
+## Status (2026-12-19, 12:30 GMT): checkpoint 6, handed to the owner
+
+Checkpoint 5 was judged "DOES NOT MEET BAR, but close" (5 blockers, majors, 2 nits). Checkpoint 6 package: `~/kelvin-build/021/tour/review-6/` (README there has the finding table, the grade table at 1440 and 960 light and dark, the mutation table, the restoration diffs and the keyboard path).
+
+## Deferred
+
+"Review an example" (a consent-gated review of a practice board by an agent) leaves 0.2.1 by the orchestrator's decision after checkpoint 5. Nothing in the tour claims agent review; with AI off the tour is clean: the sparkle and the agent bar are hidden in practice, the IPC host and the attach listener refuse connections in practice, and the tour copy names no agent.
+
+Blockers:
+1. The practice board is opened through `entry::open_scratch`, which ends the first-save stage (`FirstSave::skip`, `Engine::skip_first_save_backup`) before the tour can install it, so neither backup format (incremental, zip) writes into the person's settings tree. The test runs both formats against a private settings tree in a child process and checks that an ordinary project still makes its backup.
+2. Agent attach: the listener refuses a greeting while `Token::refuse_new` is set (`agents_practice`), the origin's sessions are held (`Agents::hold_for_return`) and answered with a practice message, a session that connected during practice is remembered in `Token::turned_away` and rejected on return (`refuse_unknown`), and a disconnect during practice reaches its owner's cleanup. The test uses the real TCP listener across Leave.
+3. A late async open: `open_prepared` begins with the `tour_closed()` guard again, so no teardown (save prompt, cancel, view settings, autosave) runs. The test completes an open during a running check and after a committed repair.
+4. The invitation, preparation and failure are one unboxed row allocated in the layout (`Frame::free` starts `ROW` = 36 pt lower while it shows, the camera is not touched), copy "Route one track on a temporary board. Your project stays open." with "Finish a circuit" and "Not now"; preparation and failure use the same slot.
+5. Outcomes are carried in `Tour.outcomes` and recorded once after restoration (`entry::record_outcomes`), so `kelvin_json` writes them (the practice flag is off by then). A child-process test reopens the real private settings and checks `invitation_wanted` on the next launch.
+
+Majors: wrong pad (`Tour.slip` names the mistaken pad, a ring marks the right pad through `tour_rim`, `Note::RightClickR1`, the Locate sentence teaches right-click then Route); Prove reopens Checks (`Tour.proving`); `set_global_ratsnest` is inert in a tour and the six window disclosures are given back (`Restore.disclosed`); the teaching ratsnest line is trimmed at both pad rims (`Pcb.ratsnest_trim`), the rim follows the route head for both inputs and the crosshair is hidden over a practice pad; `Origin.nonce`; Search is empty without a preselected answer and teaches "Search finds commands, parts and nets."; restoration witness covers every file of every origin folder (no read error becomes empty bytes); the close test commits a repair; the native-window tests verify practice and foreground before sending keys.
+
+Found by my own checks in this round: (a) after Leave the keyboard focus was lost (a real-runtime test returned no focused element); `State::tour_leaves` now hands it to the board or sheet canvas through `focus_when_shown` from the Leave button, "Back to projects" and Escape (the same landing as Escape from any panel); (b) after "Show on board" with the reveal, Checks did not open until the next input event: the window draws nothing at rest, so no poll ran after the reveal ended (and a float edge kept the reveal flag set); `tour::poll` now asks for a wake at the end of the reveal and the dock opens in the poll that ends it (`the_dock_opens_in_the_poll_that_ends_the_reveal_and_not_while_it_plays`; before and after frames in the review package).
+
+Nits: the borrow in `route/overlay.rs` (no clone outside practice) is done; the Search handover tooltip (rune shows the tooltip of whatever help element the resting pointer lands on after the layout changed; the runtime has no way to dismiss it from the app) is not fixed.
+
+## Status before (2026-12-19, 10:07 GMT): checkpoint 5
 
 Checkpoint 4 was judged "DOES NOT MEET BAR, but closer" (6 blockers, 6 majors, 3 nits). Checkpoint 5 package: `~/kelvin-build/021/tour/review-5/` (README there has the finding table, the grade table at 1440 and 960 light and dark, the mutation table and the restoration diffs).
 

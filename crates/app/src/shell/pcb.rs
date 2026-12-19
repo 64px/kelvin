@@ -64,6 +64,7 @@ pub struct Pcb {
     hidden_nets: HashSet<i32>,
     lit_nets: HashSet<i32>,
     blocked: HashSet<Kiid>,
+    pub ratsnest_trim: Vec<(V2, i64)>,
     edges: Vec<Edge>,
     rules: Rules,
     local: Local,
@@ -118,9 +119,7 @@ impl Pcb {
                         nets.remove(&code);
                     }
                 }
-                if let Some(code) = now {
-                    nets.entry(code).or_default().push(item);
-                }
+                if let Some(code) = now { nets.entry(code).or_default().push(item); }
             }
         }
         for f in footprints {
@@ -234,6 +233,7 @@ impl Pcb {
             hidden_nets: HashSet::new(),
             lit_nets: HashSet::new(),
             blocked: HashSet::new(),
+            ratsnest_trim: Vec::new(),
             edges: Vec::new(),
             rules: Rules { global: true, ..Rules::default() },
             local: Local::new(true),
@@ -283,9 +283,7 @@ impl Pcb {
             }
             let outline: Vec<V2> = MARKER_SHAPE.iter().map(|&(x, y)| side(at + V2::new(x * scale, y * scale))).collect();
             self.marker_shapes.push(scene.insert(shadow, &Shape::Polyline { points: outline.clone(), width: scale }));
-            if let Some(fill) = fill {
-                self.marker_shapes.push(scene.insert(fill, &Shape::Polygon { outline, holes: Vec::new() }));
-            }
+            if let Some(fill) = fill { self.marker_shapes.push(scene.insert(fill, &Shape::Polygon { outline, holes: Vec::new() })); }
         }
         for &handle in &self.marker_shapes {
             scene.set_emphasis(handle, Emphasis::Keep);
@@ -410,6 +408,8 @@ impl Pcb {
         let lines = ratsnest::segments(self.rules, edges, &self.hidden_nets, &self.local, self.visible_copper());
         let width = self.ratsnest_width();
         for (net, [a, b]) in lines {
+            let kept = if self.ratsnest_trim.is_empty() { vec![a, b] } else { super::tour::trim_into(&[a, b], &self.ratsnest_trim) };
+            let (Some(&a), Some(&b)) = (kept.first(), kept.last()) else { continue };
             let layer = self.ratsnest_layer(scene, net);
             let handle = scene.insert(layer, &Shape::Segment { a: side(a), b: side(b), width });
             scene.set_emphasis(handle, Emphasis::Keep);
@@ -450,9 +450,7 @@ impl Pcb {
     }
 
     fn colored_layer(&mut self, scene: &mut Scene, color: [f32; 4]) -> LayerId {
-        if let Some(&(layer, _)) = self.colored.iter().find(|(_, known)| *known == color) {
-            return layer;
-        }
+        if let Some(&(layer, _)) = self.colored.iter().find(|(_, known)| *known == color) { return layer; }
         let visible = self.builder.view().visibility.is_view_layer_visible(LAYER_RATSNEST);
         let layer = scene.add_layer(LayerStyle { color: [color[0], color[1], color[2]], opacity: color[3], visible });
         self.colored.push((layer, color));
@@ -584,7 +582,6 @@ impl Pcb {
             self.draw_ratsnest(scene);
         }
     }
-
 
     fn with(&mut self, scene: &mut Scene, change: impl FnOnce(&mut BoardScene, &Inputs)) {
         std::mem::swap(scene, &mut self.builder.scene);

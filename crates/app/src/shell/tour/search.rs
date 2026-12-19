@@ -1,4 +1,4 @@
-use rune::{El, TextEdit, row, text};
+use rune::{El, TextEdit, el, row, text};
 
 use kelvin_engine::kiid::Kiid;
 
@@ -10,7 +10,6 @@ use super::super::State;
 use crate::theme::text as ty;
 
 const ALLOWED: [Action; 7] = [Action::RunDrc, Action::ViewBoard, Action::ViewSchematic, Action::ToggleChecks, Action::RouteSingleTrack, Action::Undo, Action::Redo];
-const LISTED: [Action; 3] = [Action::RunDrc, Action::ViewBoard, Action::ViewSchematic];
 
 pub fn allows(target: &Target) -> bool {
     matches!(target, Target::Part(_) | Target::Net(_)) || matches!(target, Target::Command(action) if ALLOWED.contains(action))
@@ -19,12 +18,6 @@ pub fn allows(target: &Target) -> bool {
 pub fn allows_pick(pick: &Pick) -> bool {
     matches!(pick, Pick::Run(Target::Command(_)) | Pick::RoutePad(_) | Pick::CancelTool | Pick::ZoomPreset(_) | Pick::View(_) | Pick::Layer(_) | Pick::Net(_))
 }
-
-pub fn listed() -> Vec<Target> {
-    LISTED.into_iter().map(Target::Command).collect()
-}
-
-pub const GROUP: &str = "Tour commands";
 
 pub fn help(s: &State) -> Option<El> {
     s.tour.as_ref()?;
@@ -37,15 +30,18 @@ pub fn help(s: &State) -> Option<El> {
             .h(36.0)
             .gap(12.0)
             .items_center()
-            .child(text("Search runs a few commands on this practice board.").font(ty::LABEL).color(c.ink_muted))
+            .child(text("Search finds commands, parts and nets.").font(ty::LABEL).color(c.ink_muted))
             .children(empty.then(|| try_drc(s))),
     )
 }
 
 pub fn empty(s: &State) -> Option<El> {
     s.tour.as_ref()?;
+    if s.ui.query.text.is_empty() {
+        return Some(el().h(0.0));
+    }
     let c = &s.theme.c;
-    Some(row().h(56.0).px(12.0).gap(12.0).items_center().child(text("No match. Practice search runs a few commands.").font(ty::BODY).color(c.ink_muted)).child(try_drc(s)))
+    Some(row().h(56.0).px(12.0).gap(12.0).items_center().child(text("No match. Try a command, a part such as R1, or a net.").font(ty::BODY).color(c.ink_muted)).child(try_drc(s)))
 }
 
 fn try_drc(s: &State) -> El {

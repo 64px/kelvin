@@ -390,19 +390,28 @@ mod tests {
     #[test]
     fn closing_the_window_during_the_tour_ends_it_first_and_asks_about_every_dirty_tab_before_and_after_practice_edits() {
         use crate::shell::confirm::{Reply, answer};
-        for practiced in [false, true] {
+        for practiced in ["clean", "routing", "committed"] {
             for reply in [Reply::Cancel, Reply::No, Reply::Yes] {
                 let mut s = dirty_tabs(&format!("quit-tour-{practiced}-{reply:?}"));
                 let quits = counted(&mut s);
                 let origin = s.doc.project.clone();
                 s.begin_tour().expect("the practice board opens");
-                if practiced {
+                if practiced != "clean" {
                     s.set_view(crate::shell::View::Board);
                     s.run_drc();
                     s.wait_for_check();
-                    let pad = s.tour_reference_pads()[0];
-                    crate::shell::tools::route_from_pad(&mut s, pad);
-                    assert!(s.tools.active.is_some(), "a route is running on the practice board");
+                }
+                match practiced {
+                    "routing" => {
+                        let pad = s.tour_reference_pads()[0];
+                        crate::shell::tools::route_from_pad(&mut s, pad);
+                        assert!(s.tools.active.is_some(), "a route is running on the practice board");
+                    }
+                    "committed" => {
+                        s.tour_commit_repair();
+                        assert!(s.unsaved_project(), "the practice board holds a committed repair");
+                    }
+                    _ => {}
                 }
                 assert!(holds(&s), "the tour holds the close, practiced: {practiced}");
                 asked(&mut s, &mut Tx::default());

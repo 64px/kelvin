@@ -251,7 +251,21 @@ pub fn remember(s: &mut State) {
 }
 
 pub fn session_only() -> bool {
+    #[cfg(test)]
+    if PERSISTING.with(std::cell::Cell::get) {
+        return false;
+    }
     rune::is_headless() || cfg!(test)
+}
+
+#[cfg(test)]
+thread_local! {
+    static PERSISTING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+pub(crate) fn persist_in_tests() {
+    PERSISTING.with(|persisting| persisting.set(true));
 }
 
 thread_local! {

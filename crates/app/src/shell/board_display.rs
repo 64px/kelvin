@@ -110,14 +110,14 @@ impl State {
     }
 
     pub fn toggle_ratsnest(&mut self) {
-        if self.tour.is_some() {
-            return;
-        }
         let shown = !self.ui.pcbnew.pcb_display_ratsnest_global;
         self.set_global_ratsnest(shown);
     }
 
     pub(crate) fn set_global_ratsnest(&mut self, shown: bool) {
+        if self.tour.is_some() {
+            return;
+        }
         self.ui.pcbnew.pcb_display_ratsnest_global = shown;
         save_app_settings(new_pcbnew_settings, &self.ui.pcbnew);
         self.appearance.set_visible(LAYER_RATSNEST, shown);

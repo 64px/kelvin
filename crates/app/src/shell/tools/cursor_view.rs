@@ -59,31 +59,15 @@ pub fn view(s: &State) -> Option<El> {
         return Some(rune::el().pin(Some(0.0), Some(0.0), None, None).size(w, h).clip_rounded(0.0)
             .inert().child(paint(mode, viewport, p, s.theme.c.ink, tool_runs)));
     }
-    let gap = s.tools.snapped.pointer(s).and_then(|at| s.tour_disc_at(at)).map_or(0.0, |(_, radius)| radius as f32 * s.canvases[frame(s).0].points_per_nm as f32 + 3.0);
-    Some(paint_with_gap(mode, viewport, p, s.theme.c.ink, tool_runs, gap))
+    if s.tools.snapped.pointer(s).is_some_and(|at| s.tour_disc_at(at).is_some()) {
+        return None;
+    }
+    Some(paint(mode, viewport, p, s.theme.c.ink, tool_runs))
 }
 
 pub fn paint(mode: i32, viewport: [f64; 2], p: [f32; 2], ink: Color, tool_runs: bool) -> El {
-    paint_with_gap(mode, viewport, p, ink, tool_runs, 0.0)
-}
-
-fn paint_with_gap(mode: i32, viewport: [f64; 2], p: [f32; 2], ink: Color, tool_runs: bool, gap: f32) -> El {
     let color = if tool_runs { ink } else { ink.alpha(0.5) };
-    let line = |shape: Shape, a: [f32; 2], b: [f32; 2]| {
-        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
-        let length = dx.hypot(dy);
-        if gap <= 0.0 || length == 0.0 {
-            return shape.line(a, b, 1.0, LineCap::Butt, color);
-        }
-        let along = |at: f32| [a[0] + dx / length * at, a[1] + dy / length * at];
-        let middle = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / length;
-        let across = ((p[0] - a[0]) * dy - (p[1] - a[1]) * dx).abs() / length;
-        if across > 0.5 || middle - gap < 0.0 && middle + gap > length {
-            return shape.line(a, b, 1.0, LineCap::Butt, color);
-        }
-        let shape = if middle - gap > 0.0 { shape.line(a, along(middle - gap), 1.0, LineCap::Butt, color) } else { shape };
-        if middle + gap < length { shape.line(along(middle + gap), b, 1.0, LineCap::Butt, color) } else { shape }
-    };
+    let line = |shape: Shape, a: [f32; 2], b: [f32; 2]| shape.line(a, b, 1.0, LineCap::Butt, color);
     let (w, h) = (viewport[0] as f32, viewport[1] as f32);
     let shape = match mode {
         FULLSCREEN_DIAGONAL => {

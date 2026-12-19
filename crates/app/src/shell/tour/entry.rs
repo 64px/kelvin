@@ -3,20 +3,19 @@ use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::Duration;
 
-use rune::{El, row, spacer, text};
+use rune::{El, row, text};
 
 use super::super::chrome::{self, Weight};
 use super::super::feedback::Kind;
-use super::super::frame::Frame;
+use super::super::frame::{BAR_H, Frame};
 use super::super::open::{self, Opened};
 use super::super::State;
 use super::lamp;
 use crate::ledger::{self, Event, Hint, HintCounts};
-use crate::theme::{radius, text as ty};
+use crate::theme::text as ty;
 
 const SHOW_AFTER: f64 = 0.1;
 const SHOWN_LIMIT: u64 = 3;
-const WIDE: f32 = 1100.0;
 pub(super) const HINT: &str = "tour";
 pub(super) const SKIPPED: &str = "tour-skipped";
 pub(super) const COMPLETED: &str = "tour-completed";
@@ -28,6 +27,7 @@ pub struct Origin {
     project: Option<PathBuf>,
     tab: usize,
     revision: u64,
+    nonce: u64,
 }
 
 pub struct Prep {
@@ -61,6 +61,13 @@ fn failed(error: impl std::fmt::Display) -> String {
     format!("Couldn't open the practice board. {error}")
 }
 
+pub(super) fn open_scratch(look: open::Look) -> Made {
+    let scratch = lamp::extract().map_err(failed)?;
+    let mut opened = open::open(&scratch.project(), look, None).map_err(failed)?;
+    opened.engine.skip_first_save_backup();
+    Ok((scratch, opened))
+}
+
 pub(super) fn invitation_wanted(hints: &BTreeMap<String, HintCounts>) -> bool {
     let acted = |id: &str| hints.get(id).is_some_and(|counts| counts.acted > 0);
     !(acted(HINT) || acted(SKIPPED) || acted(COMPLETED)) && hints.get(HINT).map_or(0, |counts| counts.shown) < SHOWN_LIMIT
@@ -70,10 +77,17 @@ fn record(id: &str, what: Hint) {
     ledger::record(Event::Hint { id: id.to_owned(), shown_or_acted: what });
 }
 
+pub(super) fn record_outcomes(outcomes: &[&'static str], completed: bool) {
+    outcomes.iter().for_each(|id| record(id, Hint::Acted));
+    if !completed {
+        record(SKIPPED, Hint::Acted);
+    }
+}
+
 impl State {
     pub(super) fn tour_origin(&self) -> Origin {
         let document = self.engine.as_ref().and_then(|engine| engine.design().board.as_ref().map(|(path, _)| path.clone()));
-        Origin { project: document.or_else(|| self.manager.project().map(std::path::Path::to_path_buf)), tab: self.workspace.active(), revision: self.engine.as_ref().map_or(0, |engine| engine.revision()) }
+        Origin { project: document.or_else(|| self.manager.project().map(std::path::Path::to_path_buf)), tab: self.workspace.active(), revision: self.engine.as_ref().map_or(0, |engine| engine.revision()), nonce: self.engine_nonce }
     }
 
     pub(in crate::shell) fn tour_holds(&self) -> bool {
@@ -117,8 +131,7 @@ impl State {
         let (send, result) = channel();
         let done = waker.clone();
         let spawned = std::thread::Builder::new().name("kelvin-tour-open".into()).spawn(move || {
-            let made = lamp::extract().map_err(failed).and_then(|scratch| open::open(&scratch.project(), look, None).map(|opened| (scratch, opened)).map_err(failed));
-            let _ = send.send(made);
+            let _ = send.send(open_scratch(look));
             done();
         });
         if spawned.is_err() {
@@ -137,18 +150,18 @@ impl State {
         self.tour_entry = Some(Entry::Withdrawn);
     }
 
+    fn tour_outcome(&mut self, id: &'static str) {
+        if let Some(tour) = self.tour.as_mut() {
+            tour.outcomes.push(id);
+        }
+    }
+
     pub(super) fn tour_entered(&mut self) {
-        record(HINT, Hint::Acted);
+        self.tour_outcome(HINT);
     }
 
     pub(super) fn tour_completed(&mut self) {
-        record(COMPLETED, Hint::Acted);
-    }
-
-    pub(super) fn tour_left(&mut self, completed: bool) {
-        if !completed {
-            record(SKIPPED, Hint::Acted);
-        }
+        self.tour_outcome(COMPLETED);
     }
 
     pub(super) fn tour_entry_poll(&mut self, now: f64) -> bool {
@@ -211,28 +224,38 @@ impl State {
     }
 }
 
+pub(super) const ROW: f32 = 36.0;
+
+impl State {
+    pub(in crate::shell) fn tour_entry_row(&self) -> f32 {
+        let showing = match self.tour_entry.as_ref() {
+            Some(Entry::Invite(Invite::Shown(_)) | Entry::Failed(..)) => true,
+            Some(Entry::Preparing(prep)) => prep.shown,
+            _ => false,
+        };
+        if showing && !self.manager.shown { ROW } else { 0.0 }
+    }
+}
+
 pub(super) fn line(s: &State, frame: &Frame) -> Option<El> {
-    if s.ui.palette_open || s.manager.shown && !matches!(s.tour_entry, Some(Entry::Preparing(_) | Entry::Failed(..))) {
+    if s.tour_entry_row() == 0.0 {
         return None;
     }
     let c = &s.theme.c;
-    let go = |key: &str, label: &str| chrome::button(&s.theme.kit, key, label, Weight::Primary).h(32.0);
-    let later = |key: &str, label: &str| chrome::button(&s.theme.kit, key, label, Weight::Secondary).h(32.0);
-    let wide = s.ui.window_size[0] >= WIDE;
-    let (key, lead, detail, buttons): (&str, &str, Option<&str>, Vec<El>) = match s.tour_entry.as_ref()? {
-        Entry::Preparing(prep) if prep.shown => (
+    let go = |key: &str, label: &str| chrome::button(&s.theme.kit, key, label, Weight::Primary).h(28.0);
+    let later = |key: &str, label: &str| chrome::button(&s.theme.kit, key, label, Weight::Secondary).h(28.0);
+    let (key, lead, buttons): (&str, &str, Vec<El>) = match s.tour_entry.as_ref()? {
+        Entry::Preparing(_) => (
             "tour-preparing",
             "Opening the practice board\u{2026}",
-            None,
             vec![later("tour-cancel-prep", "Cancel").on_press_tx(|s: &mut State, tx| {
                 tx.instant();
                 s.tour_cancel_prep();
             })],
         ),
-        Entry::Invite(Invite::Shown(_)) => (
+        Entry::Invite(_) => (
             "tour-invite",
-            "Try Kelvin on a practice board",
-            Some("Route one track on a temporary copy. Your project stays open."),
+            "Route one track on a temporary board. Your project stays open.",
             vec![
                 go("tour-invite-go", "Finish a circuit").on_press_tx(|s: &mut State, tx| {
                     tx.instant();
@@ -247,7 +270,6 @@ pub(super) fn line(s: &State, frame: &Frame) -> Option<El> {
         Entry::Failed(message, _) => (
             "tour-failed",
             message.as_str(),
-            None,
             vec![
                 go("tour-entry-retry", "Try again").on_press_tx(|s: &mut State, tx| {
                     tx.instant();
@@ -262,9 +284,9 @@ pub(super) fn line(s: &State, frame: &Frame) -> Option<El> {
         ),
         _ => return None,
     };
-    let words = row().gap(8.0).items_center().child(text(lead.to_owned()).font(ty::BODY_MEDIUM).color(c.ink)).children(detail.filter(|_| wide).map(|detail| text(detail.to_owned()).font(ty::BODY).color(c.ink_muted)));
-    let strip = row().key(key).gap(16.0).items_center().px(14.0).py(8.0).fill(c.panel).border(0.5, c.edge).radius(radius::CONTROL).child(words).child(spacer()).children(buttons);
-    Some(frame.pin_in_focus(s, strip, Some(super::view::MARGIN_TOP), None, None, Some(super::view::MARGIN_LEFT)))
+    let sentence = text(lead.to_owned()).font(ty::BODY).color(c.ink).min_w(0.0).shrink().truncate().help_when_truncated(lead.to_owned());
+    let strip = row().key(key).h(ROW).gap(12.0).items_center().child(sentence).children(buttons);
+    Some(strip.pin(Some(frame.sidebar + super::view::MARGIN_LEFT), Some(BAR_H), Some(frame.inspector + super::view::MARGIN_LEFT), None))
 }
 
 pub(crate) fn arm_invitation(s: &mut State) {
@@ -354,6 +376,41 @@ mod tests {
     }
 
     #[test]
+    fn the_invitation_is_a_row_of_its_own_between_the_bar_and_the_canvas_and_the_camera_stays_as_it_was() {
+        for (width, height) in [(1440.0, 900.0), (960.0, 640.0)] {
+            let mut rt = crate::shell::layout_tests::runtime(width, height);
+            rt.update(|s: &mut State, _| {
+                s.install(open::open(Path::new(pic_project()), s.look(), None).unwrap());
+                s.manager.shown = false;
+                s.set_view(crate::shell::View::Board);
+            });
+            for _ in 0..3 {
+                rt.frame(0.05);
+            }
+            let canvas_before = crate::shell::layout_tests::rect_of(&rt, "canvas");
+            let camera = std::rc::Rc::new(std::cell::Cell::new((0.0, 0.0)));
+            let seen = camera.clone();
+            rt.update(move |s: &mut State, _| seen.set((s.canvases[crate::shell::BOARD].center[0], s.canvases[crate::shell::BOARD].points_per_nm)));
+            rt.update(|s: &mut State, _| s.tour_entry = Some(Entry::Invite(Invite::Shown(s.tour_origin()))));
+            for _ in 0..3 {
+                rt.frame(0.05);
+            }
+            let (row, go, canvas) = {
+                let rect = |key| crate::shell::layout_tests::rect_of(&rt, key);
+                (rect("tour-invite"), rect("tour-invite-go"), rect("canvas"))
+            };
+            assert_eq!(row[1], crate::shell::frame::BAR_H, "{width}: the row starts under the bar");
+            assert!(row[1] + row[3] <= canvas[1] + 0.5, "{width}: the row ends where the canvas begins: {row:?} {canvas:?}");
+            assert!((canvas[1] - canvas_before[1] - ROW).abs() < 0.5 && (canvas[3] - (canvas_before[3] - ROW)).abs() < 0.5, "{width}: the canvas gave up exactly the row");
+            assert!(go[0] + go[2] <= width, "{width}: the button is not cut off");
+            let after = std::rc::Rc::new(std::cell::Cell::new((0.0, 0.0)));
+            let seen = after.clone();
+            rt.update(move |s: &mut State, _| seen.set((s.canvases[crate::shell::BOARD].center[0], s.canvases[crate::shell::BOARD].points_per_nm)));
+            assert_eq!(after.get(), camera.get(), "{width}: the camera did not move");
+        }
+    }
+
+    #[test]
     fn preparing_holds_the_window_and_a_cancelled_preparation_drops_its_late_result() {
         let mut s = open_board();
         let name = s.doc.project.clone();
@@ -372,7 +429,7 @@ mod tests {
     #[test]
     fn a_preparation_is_withdrawn_when_the_person_switches_tabs_replaces_the_project_or_edits_before_it_finishes() {
         let other = crate::test_ref::demo_for("prep-origin", "ecc83/ecc83-pp.kicad_pro");
-        for what in ["switch", "replace", "edit"] {
+        for what in ["switch", "replace", "reload", "edit"] {
             let mut s = open_board();
             crate::shell::workspace::park_and_add(&mut s);
             s.install(open::open(Path::new(other), s.look(), None).unwrap());
@@ -382,6 +439,13 @@ mod tests {
             match what {
                 "switch" => assert!(crate::shell::workspace::activate(&mut s, 1)),
                 "replace" => s.switch_project(Some(other.into())),
+                "reload" => {
+                    let before = s.tour_origin();
+                    s.install(open::open(Path::new(pic_project()), s.look(), None).unwrap());
+                    let after = s.tour_origin();
+                    assert_eq!((&before.project, before.tab, before.revision), (&after.project, after.tab, after.revision), "only the engine tells the two apart");
+                    assert!(before != after);
+                }
                 _ => s.engine_call(kelvin_engine::core::Call { command: "item.delete".into(), args: serde_json::json!({ "ids": [s.engine.as_ref().unwrap().design().pcb().footprints[0].uuid.to_string()] }) }),
             }
             let here = s.doc.project.clone();
@@ -401,10 +465,10 @@ mod tests {
         s.start_tour();
         pump(&mut s, |s| s.tour.is_some());
         assert!(s.tour_holds() && s.doc.project != name);
-        assert!(recorded().iter().any(|event| event == "tour:Acted"), "entering the tour is the first outcome");
+        assert!(!recorded().iter().any(|event| event.starts_with("tour")), "nothing is recorded while the practice board is open");
         s.tour_give_up();
         assert!(s.tour.is_none() && s.doc.project == name && !s.tour_holds());
-        assert!(recorded().iter().any(|event| event == "tour-skipped:Acted"), "leaving before the end is a skip");
+        assert!(recorded().iter().any(|event| event == "tour:Acted") && recorded().iter().any(|event| event == "tour-skipped:Acted"), "entering is the first outcome and leaving before the end is a skip");
     }
 
     #[test]

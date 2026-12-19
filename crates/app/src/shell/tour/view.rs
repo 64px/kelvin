@@ -15,6 +15,7 @@ const SENTENCE_W: f32 = 560.0;
 const WIDE: f32 = 1100.0;
 
 enum Piece {
+    Said(String),
     Plain(&'static str),
     Command(&'static str),
 }
@@ -24,6 +25,7 @@ fn sentence(s: &State, pieces: &[Piece]) -> El {
     let mut spans = Vec::new();
     for piece in pieces {
         match piece {
+            Piece::Said(said) => words.push_str(said),
             Piece::Plain(plain) => words.push_str(plain),
             Piece::Command(command) => {
                 spans.push(Span::new(words.len(), words.len() + command.len()).mono());
@@ -85,7 +87,7 @@ fn words(phase: Phase) -> Vec<Piece> {
         Phase::Drawing => vec![Piece::Plain("This wire connects the resistor R1 to the LED D1.")],
         Phase::Search => vec![Piece::Plain("This line needs copper. Search for "), Piece::Command("drc"), Piece::Plain(".")],
         Phase::Gap => vec![Piece::Plain("The gap is open. Run DRC again.")],
-        Phase::Locate => vec![Piece::Plain("Start at R1, pad 2.")],
+        Phase::Locate => vec![Piece::Plain("Start at R1, pad 2. Right-click it and choose Route.")],
         Phase::Armed => vec![Piece::Plain("Click pad 2 of R1 to start.")],
         Phase::Routing => vec![Piece::Plain("Move to pad 2 of D1. Click to connect.")],
         Phase::Prove => vec![Piece::Plain("The track is in place. Run DRC again.")],
@@ -164,7 +166,7 @@ fn action(s: &State, phase: Phase) -> Vec<El> {
         (Phase::Done, _) => vec![
             primary(s, "tour-back", &s.tour_back_label()).autofocus().on_press_tx(|s: &mut State, tx| {
                 tx.instant();
-                s.leave_tour();
+                s.tour_leaves(tx);
             }),
             undo(s),
         ],
@@ -185,7 +187,8 @@ pub fn margin(s: &State, frame: &Frame) -> Option<El> {
     }
     let phase = phase(s);
     let noted = s.tour_noted();
-    let words = noted.map_or_else(|| words_of(s, phase), |note| vec![Piece::Plain(note.words())]);
+    let slip = s.tour.as_ref().and_then(|tour| tour.slip.clone()).map(|said| Piece::Said(said + " "));
+    let words = noted.map_or_else(|| words_of(s, phase), |note| slip.into_iter().chain([Piece::Plain(note.words())]).collect());
     let buttons = action(s, phase);
     let wide = s.ui.window_size[0] >= WIDE;
     let line = if wide {
@@ -246,7 +249,7 @@ fn leave_el(s: &State, key: &str) -> El {
         .motion(motion::FAST)
         .on_press_tx(|s: &mut State, tx| {
             tx.instant();
-            s.leave_tour();
+            s.tour_leaves(tx);
         })
         .child(text("Leave tour").font(ty::BODY_MEDIUM).color(c.ink))
 }
