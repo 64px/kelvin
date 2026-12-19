@@ -62,7 +62,7 @@ fn a_show_to_the_window_frames_the_part_draws_its_marks_and_leaves_the_design_un
     let [width, height] = canvas.viewport();
     let (px, py) = (width / 2.0 + (x * 1e6 - center[0]) * scale, height / 2.0 + (y * 1e6 - center[1]) * scale);
     assert!(!canvas.flying(), "the flight ended: {center:?} {scale}");
-    assert!((0.0..width).contains(&px) && (0.0..height).contains(&py), "U1 is on screen at {px},{py}");
+    assert!((0.0..width).contains(&px) && (0.0..height).contains(&py), "U1 is on screen at {px},{py}; {said}; camera {center:?} {scale}; viewport {width}x{height}; u1 {x},{y}");
     for key in ["agent-mark-0", "agent-mark-1", "agent-marks-clear"] {
         let [left, top, w, h] = element(&rt, key).unwrap_or_else(|| panic!("{key} is on screen"));
         assert!(w > 0.0 && h > 0.0 && left >= 0.0 && top >= 0.0 && left + w <= 1440.0 && top + h <= 900.0, "{key} {:?}", [left, top, w, h]);
