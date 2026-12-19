@@ -220,7 +220,7 @@ fn agreed_to_download() -> bool {
 }
 
 pub fn poll(updates: &mut Updates) -> bool {
-    poll_check(updates) | poll_work(updates)
+    poll_check(updates) | poll_work(updates, agreed_to_download)
 }
 
 fn poll_check(updates: &mut Updates) -> bool {
@@ -240,7 +240,7 @@ fn poll_check(updates: &mut Updates) -> bool {
     updates.found.is_some()
 }
 
-fn poll_work(updates: &mut Updates) -> bool {
+fn poll_work(updates: &mut Updates, agreed: impl Fn() -> bool) -> bool {
     let Some(work) = &updates.work else { return false };
     let result = match work.receive.try_recv() {
         Ok(result) => result,
@@ -250,7 +250,7 @@ fn poll_work(updates: &mut Updates) -> bool {
     let by_user = work.by_user;
     updates.work = None;
     match result {
-        Ok(ready) if by_user || agreed_to_download() => {
+        Ok(ready) if by_user || agreed() => {
             updates.asked_for_it |= by_user;
             updates.ready = Some(ready);
         }
@@ -678,6 +678,31 @@ mod tests {
         updates.work = Some(Work::new(asked, true));
         stop_automatic_download(&mut updates);
         assert!(!updates.work.as_ref().unwrap().stop.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn switching_updates_or_installing_by_itself_off_stops_the_download_that_runs_by_itself_and_leaving_them_on_does_not() {
+        let dir = crate::test_ref::scratch("update-switch");
+        std::fs::create_dir_all(&dir).unwrap();
+        for (settings, stopped) in [("{}", false), (r#"{"update":{"enabled":false}}"#, true), (r#"{"update":{"install":false}}"#, true)] {
+            std::fs::write(dir.join(FILE), settings).unwrap();
+            let (_send, receive) = mpsc::channel();
+            let mut updates = Updates { work: Some(Work::new(receive, false)), ..Updates::default() };
+            stop_if_switched_off(&mut updates, &dir);
+            assert_eq!(updates.work.as_ref().unwrap().stop.load(Ordering::SeqCst), stopped, "{settings}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_download_that_finishes_after_the_user_withdrew_consent_is_dropped_and_one_the_user_asked_for_is_kept() {
+        for (by_user, agreed, kept) in [(false, false, false), (false, true, true), (true, false, true)] {
+            let (send, receive) = mpsc::channel();
+            let mut updates = Updates { found: Some(release("99.0.0")), work: Some(Work::new(receive, by_user)), ..Updates::default() };
+            send.send(Ok(ready_for_tests("99.0.0"))).unwrap();
+            poll_work(&mut updates, || agreed);
+            assert_eq!((updates.ready.is_some(), updates.work.is_none()), (kept, true), "by_user {by_user}, agreed {agreed}");
+        }
     }
 
     #[test]
