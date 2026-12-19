@@ -11,7 +11,7 @@ AI is optional. Designing, checking, and exporting a board need no AI, no accoun
 | Where you type | Inside Kelvin (`Ctrl+J`) | In your agent's own terminal or editor (for example, Claude Code, Codex, or Cursor) | In a shell or script |
 | Who starts the agent | Kelvin launches an agent you installed (`claude`, `codex`, or `droid`) | You start it | You, or CI |
 | What it can touch | The design open in Kelvin, through Kelvin's tools only | Project files on disk (`kelvin mcp`) or the design open in the app (`kelvin mcp --attach`) | Project files on disk |
-| Who reviews changes | You, in Kelvin (**Review** or **Auto-apply**) | With `--attach`: you, in Kelvin. With `kelvin mcp`: the checked save, then you in the app or git | The checked save, then you |
+| Who reviews changes | You, in Kelvin (**Review**, **Auto-apply** or **Trusted**) | With `--attach`: you, in Kelvin. With `kelvin mcp`: the checked save, then you in the app or git | The checked save, then you |
 | Needs the app open | Yes | Only for `--attach` | No |
 | Best for | Quick edits to the board in front of you | Long jobs, scripts, and agents that also edit code or other files | CI, batch jobs, and tools without MCP |
 
@@ -69,6 +69,7 @@ Use the mode button on the right of the bar to choose how edits apply:
   - To undo an accepted proposal, press `Ctrl+Z`. A proposal containing several edits undoes in one step.
   - When an agent asks to run a non-edit action (for example, a plugin or an operation), the buttons read **Allow** and **Don't allow**; **Allow** runs the operation once. If you edited the design while a proposal was waiting so it no longer fits, you can only dismiss it.
 - **Auto-apply** ("Apply edits immediately. Keep or undo the whole run at the end."): Edits apply as the agent works, and the run ends with **Keep** (`Ctrl+Shift+Enter`) or **Undo run** (`Ctrl+Shift+Backspace`). **Undo run** reverts every edit made during the run.
+- **Trusted** ("Apply edits and save inside the project without asking. Undo the run any time."): Choose it when you trust the session. Edits apply as in **Auto-apply**, and the agent can also save the project, render with a save, scaffold a plugin, and let a script write files, all inside the project, without a proposal for each step. Writes outside the project folder are refused as in every mode. Version control actions and project-file writes by an attached agent, and runs of Python plugins, still wait for you. The run keeps its **Undo run** button. The mode menu is unavailable while a proposal is waiting for you, while a run is in progress, with AI off, with no agent set up, or with no project open.
 
 ### Access
 

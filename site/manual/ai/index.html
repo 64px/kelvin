@@ -19,7 +19,7 @@
 <tr><th scope="row">Where you type</th><td>Inside Kelvin (<code>Ctrl+J</code>)</td><td>In your agent&#39;s own terminal or editor (for example, Claude Code, Codex, or Cursor)</td><td>In a shell or script</td></tr>
 <tr><th scope="row">Who starts the agent</th><td>Kelvin launches an agent you installed (<code>claude</code>, <code>codex</code>, or <code>droid</code>)</td><td>You start it</td><td>You, or CI</td></tr>
 <tr><th scope="row">What it can touch</th><td>The design open in Kelvin, through Kelvin&#39;s tools only</td><td>Project files on disk (<code>kelvin mcp</code>) or the design open in the app (<code>kelvin mcp --attach</code>)</td><td>Project files on disk</td></tr>
-<tr><th scope="row">Who reviews changes</th><td>You, in Kelvin (<strong>Review</strong> or <strong>Auto-apply</strong>)</td><td>With <code>--attach</code>: you, in Kelvin. With <code>kelvin mcp</code>: the checked save, then you in the app or git</td><td>The checked save, then you</td></tr>
+<tr><th scope="row">Who reviews changes</th><td>You, in Kelvin (<strong>Review</strong>, <strong>Auto-apply</strong> or <strong>Trusted</strong>)</td><td>With <code>--attach</code>: you, in Kelvin. With <code>kelvin mcp</code>: the checked save, then you in the app or git</td><td>The checked save, then you</td></tr>
 <tr><th scope="row">Needs the app open</th><td>Yes</td><td>Only for <code>--attach</code></td><td>No</td></tr>
 <tr><th scope="row">Best for</th><td>Quick edits to the board in front of you</td><td>Long jobs, scripts, and agents that also edit code or other files</td><td>CI, batch jobs, and tools without MCP</td></tr>
 </tbody></table></div>
@@ -63,6 +63,7 @@
 </ul>
 </li>
 <li><strong>Auto-apply</strong> (&quot;Apply edits immediately. Keep or undo the whole run at the end.&quot;): Edits apply as the agent works, and the run ends with <strong>Keep</strong> (<code>Ctrl+Shift+Enter</code>) or <strong>Undo run</strong> (<code>Ctrl+Shift+Backspace</code>). <strong>Undo run</strong> reverts every edit made during the run.</li>
+<li><strong>Trusted</strong> (&quot;Apply edits and save inside the project without asking. Undo the run any time.&quot;): Choose it when you trust the session. Edits apply as in <strong>Auto-apply</strong>, and the agent can also save the project, render with a save, scaffold a plugin, and let a script write files, all inside the project, without a proposal for each step. Writes outside the project folder are refused as in every mode. Version control actions and project-file writes by an attached agent, and runs of Python plugins, still wait for you. The run keeps its <strong>Undo run</strong> button. The mode menu is unavailable while a proposal is waiting for you, while a run is in progress, with AI off, with no agent set up, or with no project open.</li>
 </ul>
 <h3 id="access">Access</h3>
 <p>The access level limits what an agent can do regardless of the review mode. In the mode menu, this appears as <strong>Session access</strong>:</p>
