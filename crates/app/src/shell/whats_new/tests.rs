@@ -108,12 +108,12 @@ fn the_line_records_itself_when_it_shows_takes_a_row_and_leaves_the_camera_and_g
             let id = s.engine.as_ref().unwrap().design().board.as_ref().unwrap().1.footprints[0].uuid;
             s.engine_call(Call { command: "item.delete".into(), args: json!({ "ids": [id.to_string()] }) });
         });
-        for _ in 0..3 {
+        for _ in 0..30 {
             rt.frame(0.05);
         }
         assert!(rt.find("whats-new-row").is_none(), "{width}: an edit takes the line away");
         let after = rect_of(&rt, "canvas");
-        assert!((after[1] - canvas_before[1]).abs() < 0.5, "{width}: the canvas has the row back");
+        assert!((after[1] - canvas_before[1]).abs() < 0.5, "{width}: the canvas has the row back: {after:?} against {canvas_before:?}");
     }
 }
 

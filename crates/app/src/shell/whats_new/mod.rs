@@ -123,7 +123,7 @@ fn begin(dir: &Path, running: &str, sessions: u64) -> Notice {
 }
 
 impl State {
-    pub(super) fn start_whats_new(&mut self) {
+    pub(crate) fn start_whats_new(&mut self) {
         if crate::dialogs::session_only() {
             return;
         }
