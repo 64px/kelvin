@@ -167,3 +167,12 @@ Merge: each lane head into `main` after `cargo check --workspace --all-targets` 
 - 18:01 #17 commits sent to relay (a7a751076 + 43e72867c). Final whole-corpus api-compare on main running on seat-eng2 (log ~/kelvin-build/021-apifinal.log). Attach benchmark asked of thread eb53567d, once, on ecd17cae4.
 - 18:05 Attach benchmark deferred by the owner (Codex limits out). Ready: KELVIN_BIN=~/kelvin-bench/Kelvin-021.app/Contents/MacOS/kelvin tools/ax/attach-small/run.sh A (perf build of b69a8c97b). Version stays 0.2.0 until the owner says to bump.
 - 18:15 Final whole-corpus api-compare on main (ecd17cae4): 175,982 responses, all equal, 0 failures; 3 boards skipped (kicad-cli crash, as before). Note: no KiCad IPC goldens under D:/kelvin/oracle/ipc, so no reply was compared with KiCad directly; release notes reworded.
+- 18:30 Owner: execute docs/plans/2026-12-19-0.2.1-addendum.md first (teardrops and tour stay with the owner and Astra). Five Sonnet 5.5 lanes started, briefs ~/kelvin-build/briefs/021-<lane>.md:
+  | Lane | Seat | Task id suffix |
+  | --- | --- | --- |
+  | linux-ngspice | seat-app3 | 753b45b7 |
+  | attach-sim (Astra review before merge) | seat-app4 | 28b6242c |
+  | smart-guides-45 | seat-app2 | 48f691a1 |
+  | diff-and-step | seat-eng2 | d5f3a70b |
+  | zone-tiling-and-rune | seat-eng (new, cold) | 4c4f0fdd |
+  Task ids: node:delegated-task:command%3Amcp%3Ab215a79d-ee46-4ed8-912e-d7541e55ed3f%3Adelegate-task%3A<uuid>. PC C 54.5 GB free at start.
