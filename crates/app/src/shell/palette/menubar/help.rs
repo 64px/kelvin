@@ -12,7 +12,7 @@ pub(super) const HELP: Menu = Menu(
         A("common.SuiteControl.reportBug"),
         Sep,
         L("kelvin.Shell.comingFromKicad", "Coming from KiCad"),
-        L("kelvin.Shell.whatsNew", "What's New"),
+        L("kelvin.Shell.whatsNew", "What's new"),
         A("common.SuiteControl.about"),
     ],
 );

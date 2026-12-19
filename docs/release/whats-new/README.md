@@ -1,6 +1,6 @@
 # What's new
 
-One file per release, named `<version>.toml`. Kelvin embeds each file when it is built and shows the file for the version that is running: a line in the opening row after an update, the list behind it, Help > What's New, and the command palette ("what's new"). The release notes read the same file.
+One file per release, named `<version>.toml`. Kelvin embeds each file when it is built and shows the file for the version that is running: a line in the opening row after an update, the list behind it, Help > What's new, and the command palette ("what's new"). The release notes read the same file.
 
 ```toml
 version = "0.2.1"
