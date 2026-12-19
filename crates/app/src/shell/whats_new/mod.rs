@@ -7,9 +7,11 @@ use std::sync::OnceLock;
 
 use kelvin_engine::core::find_command;
 use kelvin_engine::update_check::is_later;
+use rune::Tx;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use super::dock::keeping_still;
 use super::keymap::{Action, action_named};
 use super::{State, View, open};
 
@@ -28,6 +30,7 @@ pub struct Item {
     pub title: String,
     pub sentence: String,
     pub action: String,
+    pub focus: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -37,6 +40,7 @@ pub struct Release {
     pub items: Vec<Item>,
 }
 
+#[derive(Debug, PartialEq, Eq)]
 pub(super) enum Resolved {
     Keymap(Action),
     Engine(&'static str),
@@ -62,10 +66,6 @@ fn release_for(version: &str) -> Option<&'static Release> {
     releases().iter().find(|release| release.version == version)
 }
 
-pub(super) fn shown_release() -> &'static Release {
-    release_for(RUNNING).unwrap_or_else(|| releases().last().expect("at least one What's new file is embedded"))
-}
-
 #[derive(PartialEq, Eq, Debug)]
 enum Verdict {
     Show,
@@ -83,7 +83,7 @@ fn decide(seen: Option<&str>, running: &str, sessions: u64, listed: bool) -> Ver
     }
 }
 
-#[derive(PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub(super) struct Origin {
     view: View,
     tab: usize,
@@ -99,14 +99,36 @@ pub(crate) enum Notice {
         release: &'static Release,
         dir: PathBuf,
     },
+    Armed {
+        release: &'static Release,
+        dir: PathBuf,
+        origin: Origin,
+    },
     Shown {
         release: &'static Release,
         origin: Origin,
     },
+    Listed {
+        version: &'static str,
+        release: Option<&'static Release>,
+    },
 }
 
-fn remember(dir: &Path, version: &str) {
-    crate::update_notice::remember_in(dir, SECTION, SEEN, json!(version));
+fn claim(dir: &Path, version: &str) -> bool {
+    let mut won = false;
+    let written = crate::kelvin_json::update(dir, |settings| {
+        let seen = settings.pointer(&format!("/{SECTION}/{SEEN}")).and_then(Value::as_str);
+        if seen.is_none_or(|seen| is_later(version, seen)) {
+            let mut held = settings.get(SECTION).and_then(Value::as_object).cloned().unwrap_or_default();
+            held.insert(SEEN.to_owned(), json!(version));
+            settings[SECTION] = Value::Object(held);
+            won = true;
+        }
+    });
+    if let Err(error) = &written {
+        eprintln!("kelvin: What's new could not be recorded: {error}");
+    }
+    won && written.is_ok()
 }
 
 fn begin(dir: &Path, running: &str, sessions: u64) -> Notice {
@@ -116,10 +138,16 @@ fn begin(dir: &Path, running: &str, sessions: u64) -> Notice {
     match decide(seen, running, sessions, release.is_some()) {
         Verdict::Show => release.map_or(Notice::Idle, |release| Notice::Pending { release, dir: dir.to_path_buf() }),
         Verdict::Record => {
-            remember(dir, running);
+            claim(dir, running);
             Notice::Idle
         }
         Verdict::Nothing => Notice::Idle,
+    }
+}
+
+impl Notice {
+    fn takes_a_row(&self) -> bool {
+        matches!(self, Notice::Shown { .. })
     }
 }
 
@@ -136,16 +164,17 @@ impl State {
         Origin { view: self.ui.view, tab: self.workspace.active(), revision: self.engine.as_ref().map_or(0, |engine| engine.revision()), nonce: self.engine_nonce }
     }
 
-    fn whats_new_quiet(&self) -> bool {
-        self.ui.toasts.is_empty()
+    fn whats_new_editor_ready(&self) -> bool {
+        self.engine.is_some()
             && matches!(self.opening, open::Opening::Ready)
             && !self.manager.shown
             && matches!(self.ui.view, View::Board | View::Schematic)
             && self.first_run.is_none()
             && self.intro.is_none()
-            && !self.ui.palette_open
-            && !super::modal_open(self)
-            && !self.confirm.is_open()
+    }
+
+    fn whats_new_quiet(&self) -> bool {
+        self.ui.toasts.is_empty() && !self.ui.palette_open && !super::modal_open(self) && !self.confirm.is_open()
     }
 
     fn whats_new_work_began(&self, origin: &Origin) -> bool {
@@ -153,49 +182,79 @@ impl State {
     }
 
     pub(super) fn whats_new_row(&self) -> f32 {
-        if matches!(self.whats_new, Notice::Shown { .. }) && !self.manager.shown { ROW } else { 0.0 }
+        if self.whats_new.takes_a_row() && !self.manager.shown { ROW } else { 0.0 }
     }
 }
 
-pub(super) fn poll(s: &mut State) -> bool {
-    match std::mem::take(&mut s.whats_new) {
-        Notice::Pending { release, dir } if s.whats_new_quiet() => {
-            remember(&dir, &release.version);
-            s.whats_new = Notice::Shown { release, origin: s.whats_new_origin() };
-            true
+fn settle(s: &mut State, next: Notice, tx: Option<&mut Tx>) {
+    let row_changes = s.whats_new.takes_a_row() != next.takes_a_row();
+    if row_changes {
+        if let Some(tx) = tx {
+            tx.instant();
         }
-        Notice::Shown { origin, .. } if s.whats_new_work_began(&origin) => true,
-        other => {
-            s.whats_new = other;
-            false
-        }
+        keeping_still(s, |s| s.whats_new = next);
+    } else {
+        s.whats_new = next;
     }
+}
+
+pub(super) fn poll(s: &mut State, tx: &mut Tx) -> bool {
+    let next = match &s.whats_new {
+        Notice::Pending { release, dir } if s.whats_new_editor_ready() => {
+            let origin = s.whats_new_origin();
+            if s.whats_new_work_began(&origin) { Notice::Idle } else { Notice::Armed { release, dir: dir.clone(), origin } }
+        }
+        Notice::Armed { origin, .. } | Notice::Shown { origin, .. } if s.whats_new_work_began(origin) => Notice::Idle,
+        Notice::Armed { release, dir, origin } if s.whats_new_quiet() => {
+            if claim(dir, &release.version) { Notice::Shown { release, origin: origin.clone() } } else { Notice::Idle }
+        }
+        _ => return false,
+    };
+    settle(s, next, Some(tx));
+    true
 }
 
 pub(super) fn open_list(s: &mut State) {
-    s.whats_new = Notice::Idle;
-    s.ui.palette_open = true;
-    s.palette.form = None;
-    s.palette.hotkeys = None;
-    s.palette.about = None;
-    s.palette.whats_new = Some(shown_release());
+    let version = match &s.whats_new {
+        Notice::Pending { release, .. } | Notice::Armed { release, .. } | Notice::Shown { release, .. } => release.version.as_str(),
+        _ => RUNNING,
+    };
+    open_list_of(s, version);
 }
 
-pub(super) fn dismiss_notice(s: &mut State) {
-    s.whats_new = Notice::Idle;
+pub(super) fn open_list_of(s: &mut State, version: &str) {
+    if let Notice::Pending { release, dir } | Notice::Armed { release, dir, .. } = &s.whats_new {
+        claim(dir, &release.version);
+    }
+    let release = release_for(version);
+    let version = release.map_or(RUNNING, |release| release.version.as_str());
+    settle(s, Notice::Listed { version, release }, None);
+}
+
+pub(super) fn close(s: &mut State) {
+    settle(s, Notice::Idle, None);
 }
 
 pub fn scene(s: &mut State) {
-    s.whats_new = Notice::Shown { release: shown_release(), origin: s.whats_new_origin() };
+    let release = release_for("0.2.1").expect("the 0.2.1 list is embedded");
+    let origin = s.whats_new_origin();
+    settle(s, Notice::Shown { release, origin }, None);
 }
 
 pub fn scene_list(s: &mut State) {
-    open_list(s);
+    open_list_of(s, "0.2.1");
+}
+
+pub fn scene_unavailable(s: &mut State) {
+    settle(s, Notice::Listed { version: RUNNING, release: None }, None);
 }
 
 pub fn scene_help(s: &mut State) {
-    s.ui.palette_open = true;
-    s.ui.query = rune::TextEdit::new("/what's new");
+    s.set_view(View::Board);
+    super::palette::menu::toggle_bar(s, None);
+    if let Some(menu) = s.palette.menu.as_mut() {
+        menu.open = menu.rows.iter().position(|row| matches!(row, super::palette::menu::Row::Submenu { title, .. } if *title == "Help"));
+    }
 }
 
 pub fn scene_search(s: &mut State) {

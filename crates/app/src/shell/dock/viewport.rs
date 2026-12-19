@@ -48,6 +48,12 @@ fn fitted_board_shift(s: &State, before: [f32; 4], next: [f32; 4]) -> f64 {
     }
 }
 
+pub(crate) fn keeping_still(s: &mut State, change: impl FnOnce(&mut State)) {
+    let previous = Frame::of(s, s.ui.window_size);
+    change(s);
+    preserve(s, previous);
+}
+
 pub(super) fn preserve(s: &mut State, previous: Frame) {
     let old = previous.free();
     let new = Frame::of(s, s.ui.window_size).free();

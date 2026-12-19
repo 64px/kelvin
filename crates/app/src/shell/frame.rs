@@ -13,7 +13,7 @@ pub const PALETTE_BOTTOM: f32 = 16.0;
 pub const ABOVE_PALETTE: f32 = PALETTE_BOTTOM + space::CONTROL + space::BUTTON_GAP;
 
 pub struct Frame {
-    window: [f32; 2],
+    pub window: [f32; 2],
     pub sidebar: f32,
     pub inspector: f32,
     pub dock: f32,

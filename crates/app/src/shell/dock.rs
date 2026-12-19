@@ -1,5 +1,5 @@
 mod viewport;
-pub(super) use viewport::Offset;
+pub(super) use viewport::Offset; pub(crate) use viewport::keeping_still;
 
 use std::path::Path;
 

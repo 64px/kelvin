@@ -658,6 +658,8 @@ pub enum Action {
     DrawCloseOutline,
     DrawDimensionArrows,
     ComingFromKicad,
+    WhatsNew,
+    AgentMode,
     BringKicadSettingsAgain,
     ShowFirstRun,
     ConnectAgentOutside,
@@ -1430,7 +1432,8 @@ const ROWS: &[Row] = &[
     Row(Action::UseFootprintDefault, "kelvin.Schematic.useFootprintDefault", "Use footprint default", "Edit", Scope::Schematic, ""),
     Row(Action::WorkLikeKicad, "kelvin.Shell.workLikeKicad", "Work like KiCad", "Preferences", Scope::Everywhere, ""),
     Row(Action::WorkLikeKelvin, "kelvin.Shell.workLikeKelvin", "Work like Kelvin", "Preferences", Scope::Everywhere, ""),
-    Row(Action::Command("kelvin.Shell.whatsNew"), "kelvin.Shell.whatsNew", "What's new", "General", Scope::Everywhere, ""),
+    Row(Action::WhatsNew, "kelvin.Shell.whatsNew", "What's new", "General", Scope::Everywhere, ""),
+    Row(Action::AgentMode, "kelvin.Agent.mode", "Choose what the agent may change", "Agent", Scope::Everywhere, ""),
 ];
 
 pub struct Keymap {

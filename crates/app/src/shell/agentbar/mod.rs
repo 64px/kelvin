@@ -266,6 +266,14 @@ pub fn toggle(s: &mut State) {
     s.agent_bar.edit.focused = true;
 }
 
+pub(in crate::shell) fn show_mode_menu(s: &mut State) {
+    if !s.agent_bar.open {
+        toggle(s);
+    }
+    s.agent_bar.menu = Some(Menu::Mode);
+    s.agent_bar.edit.focused = false;
+}
+
 pub fn close(s: &mut State) {
     s.agent_bar.open = false;
     s.agent_bar.menu = None;

@@ -3,41 +3,43 @@ version = "0.2.1"
 [[item]]
 id = "rotate-by-angle"
 title = "Rotate by any angle"
-sentence = "Type an exact angle for the selected parts and watch them turn before you commit."
+sentence = "Preview an exact rotation before applying it to selected board items."
 action = "kelvin.Edit.rotateByAngle"
 
 [[item]]
 id = "auto-pan"
-title = "The view follows your route"
-sentence = "While you route or drag toward the edge of the window, the view pans by itself, faster the closer you get."
+title = "Pan while you route"
+sentence = "Start a track and move toward the canvas edge to pan faster."
 action = "pcbnew.InteractiveRouter.SingleTrack"
 
 [[item]]
 id = "pad-exits"
 title = "Straight pad exits"
-sentence = "Tracks now leave and enter a pad along its own axis, and you can turn that off in Interactive Router Settings."
-action = "pcbnew.InteractiveRouter.SingleTrack"
+sentence = "Tracks leave and enter pads along the pad axis where clearance allows, and you can turn that off with Leave and enter pads straight."
+action = "pcbnew.InteractiveRouter.SettingsDialog"
+focus = "arg-orthogonal_pad_entry"
 
 [[item]]
 id = "optimize-tracks"
 title = "Optimize tracks"
-sentence = "Merge a board's collinear track segments into straight runs, for the whole board or chosen nets, and undo it in one step."
+sentence = "Shorten and straighten tracks across the board or on selected nets, with one undo."
 action = "board.optimize_tracks"
 
 [[item]]
 id = "fabrication-notes"
-title = "A fabrication note in the fab bundle"
-sentence = "The fab bundle now writes FABRICATION.md: the files, the settings to choose when you order, and a check of your board."
+title = "Ordering notes in the fab bundle"
+sentence = "The fab bundle includes ordering settings, a file list and instructions for reviewing production files."
 action = "fab-bundle"
 
 [[item]]
-id = "agent-edits"
-title = "Faster edits from your agent"
-sentence = "An agent connected to the open window applies its edits faster, and Trusted mode lets a session you trust save without asking."
-action = "kelvin.Shell.connectAgentOutside"
+id = "trusted-agent"
+title = "Trusted agent mode"
+sentence = "Trusted mode lets an agent apply edits and save inside your project without asking, and edits from a connected agent apply faster."
+action = "kelvin.Agent.mode"
+focus = "agent-mode-trusted"
 
 [[item]]
 id = "manual"
 title = "The Kelvin manual in Help"
-sentence = "Help now opens the Kelvin manual, with every shortcut, menu and command."
+sentence = "Open the Kelvin manual in your browser to look up commands and shortcuts."
 action = "common.SuiteControl.gettingStarted"

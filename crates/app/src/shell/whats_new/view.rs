@@ -1,17 +1,19 @@
-use rune::{El, Tx, col, row, text};
+use rune::{El, Key, ScrollSpec, Tx, col, row, spacer, text};
 use rune_kit::glyphs;
 
-use super::{Item, Notice, ROW, Release, Resolved, dismiss_notice, open_list, resolve};
-use crate::shell::chrome::{self, Weight, caps, icon_button};
-use crate::shell::dialog_shell::{Body, Footer, Primary, Spec, Width, dialog};
+use super::{Item, Notice, ROW, Resolved, close, open_list, resolve, settle};
+use crate::shell::chrome::{self, Weight, caps, icon_button, surface};
 use crate::shell::feedback::Kind;
-use crate::shell::frame::{BAR_H, Frame};
+use crate::shell::frame::{ABOVE_PALETTE, BAR_H, Frame};
+use crate::shell::keymap::{Scope, command_scope};
 use crate::shell::palette::{self, Target};
 use crate::shell::State;
 use crate::theme::{space, text as ty};
 
-const WIDTH: f32 = 560.0;
+const WIDTH: f32 = 420.0;
 const MARGIN_LEFT: f32 = 24.0;
+const HEADER_H: f32 = 40.0;
+const FADE: f32 = 24.0;
 
 pub(in crate::shell) fn line(s: &State, frame: &Frame) -> Option<El> {
     let Notice::Shown { release, .. } = &s.whats_new else { return None };
@@ -26,75 +28,141 @@ pub(in crate::shell) fn line(s: &State, frame: &Frame) -> Option<El> {
         tx.instant();
         open_list(s);
     });
-    let dismiss = icon_button(c, "whats-new-dismiss".to_owned(), &glyphs::CLOSE, space::ICON_BUTTON, false).label("Dismiss").help("Dismiss").on_press_tx(|s: &mut State, tx: &mut Tx| {
-        tx.instant();
-        dismiss_notice(s);
+    let dismiss = icon_button(c, "whats-new-dismiss".to_owned(), &glyphs::CLOSE, space::ICON_BUTTON, false).label("Dismiss update notice").help("Dismiss").on_press_tx(|s: &mut State, tx: &mut Tx| {
+        settle(s, Notice::Idle, Some(tx));
     });
-    let strip = row().key("whats-new-row").role("status").h(ROW).gap(12.0).items_center().child(sentence).child(see).child(dismiss);
-    Some(strip.pin(Some(frame.sidebar + MARGIN_LEFT), Some(BAR_H), Some(frame.inspector + MARGIN_LEFT), None))
+    let strip = row().key("whats-new-row").role("status").h(ROW).px(MARGIN_LEFT).gap(12.0).items_center().fill(c.ground).child(sentence).child(see).child(dismiss);
+    Some(strip.pin(Some(frame.sidebar), Some(BAR_H), Some(frame.inspector), None))
 }
 
-fn try_it(s: &mut State, action: &str, tx: &mut Tx) {
-    palette::dismiss(s);
-    let target = match resolve(action) {
-        Resolved::Keymap(found) => return s.run(found),
-        Resolved::Engine(name) => Target::Engine(name),
-        Resolved::Plugin(id) => Target::Native(id),
-    };
-    if let Some(reason) = palette::disabled(s, &target) {
+fn scope_words(scope: Scope) -> &'static str {
+    match scope {
+        Scope::Board | Scope::BoardOrGerber => "The board editor does this.",
+        Scope::Schematic | Scope::Sheet | Scope::Symbol => "The schematic editor does this.",
+        _ => "This view does not do this.",
+    }
+}
+
+pub(super) fn unavailable(s: &State, item: &Item) -> Option<String> {
+    match resolve(&item.action) {
+        Resolved::Keymap(action) => {
+            if !crate::ai_switch::visible(s, action) {
+                return Some("AI is off. Turn it on first.".to_owned());
+            }
+            let scope = s.keymap.binding(action).scope;
+            if !scope.applies(s.area()) {
+                return Some(scope_words(scope).to_owned());
+            }
+            palette::disabled(s, &Target::Command(action)).map(str::to_owned)
+        }
+        Resolved::Engine(name) => {
+            let scope = kelvin_engine::core::find_command(name).map(command_scope).filter(|scope| *scope != Scope::Everywhere).or_else(|| name.starts_with("board.").then_some(Scope::Board));
+            if let Some(scope) = scope.filter(|scope| !scope.applies(s.area())) {
+                return Some(scope_words(scope).to_owned());
+            }
+            palette::disabled(s, &Target::Engine(name)).map(str::to_owned)
+        }
+        Resolved::Plugin(id) => {
+            if !matches!(s.ui.view, crate::shell::View::Board | crate::shell::View::Schematic) {
+                return Some("The board and schematic editors do this.".to_owned());
+            }
+            palette::disabled(s, &Target::Native(id)).map(str::to_owned)
+        }
+    }
+}
+
+fn try_it(s: &mut State, item: &'static Item, tx: &mut Tx) {
+    if let Some(reason) = unavailable(s, item) {
         s.say(Kind::Refusal { near: None }, reason, "");
         return;
     }
-    match target {
-        Target::Engine(name) => {
+    close(s);
+    match resolve(&item.action) {
+        Resolved::Keymap(action) => s.run(action),
+        Resolved::Engine(name) => {
             s.ui.palette_open = true;
             palette::open_form(s, name);
-            s.palette.form_from_list = true;
             if let Some(key) = s.palette.form.as_ref().and_then(palette::form::Form::first_focus) {
                 tx.focus_when_shown(key, false);
             }
         }
-        Target::Native(id) => s.open_plugin(&id, tx),
-        _ => {}
+        Resolved::Plugin(id) => s.open_plugin(&id, tx),
+    }
+    if let Some(key) = &item.focus {
+        let by_keys = tx.by_keys();
+        tx.focus_when_shown(key.clone(), by_keys);
     }
 }
 
-fn item_row(s: &State, item: &Item, last: bool) -> El {
+fn item_row(s: &State, item: &'static Item, last: bool) -> El {
     let c = &s.theme.c;
+    let reason = unavailable(s, item);
     let keys = match resolve(&item.action) {
         Resolved::Keymap(found) => Some(s.keymap.caps(found)).filter(|keys| !keys.is_empty()),
         _ => None,
     };
-    let words = col().gap(2.0).grow(1.0).min_w(0.0).child(text(item.title.clone()).font(ty::BODY_STRONG).color(c.ink)).child(text(item.sentence.clone()).font(ty::LABEL).color(c.ink_muted).wrap());
-    let action = item.action.clone();
-    let go = chrome::button(&s.theme.kit, format!("whats-new-try-{}", item.id), "Try it", Weight::Secondary)
-        .label(format!("Try it: {}", item.title))
-        .on_press_tx(move |s: &mut State, tx: &mut Tx| try_it(s, &action, tx));
+    let words = col()
+        .gap(2.0)
+        .grow(1.0)
+        .min_w(0.0)
+        .child(text(item.title.clone()).font(ty::BODY_STRONG).color(c.ink))
+        .child(text(item.sentence.clone()).font(ty::LABEL).color(c.ink_muted).wrap())
+        .children(reason.as_ref().map(|reason| text(reason.clone()).font(ty::LABEL_STRONG).color(c.ink).wrap()));
+    let label = match &reason {
+        Some(reason) => format!("Try it: {}. Unavailable: {reason}", item.title),
+        None => format!("Try it: {}", item.title),
+    };
+    let go = chrome::button_if(&s.theme.kit, format!("whats-new-try-{}", item.id), "Try it", Weight::Secondary, reason.is_none())
+        .label(label)
+        .on_press_tx(move |s: &mut State, tx: &mut Tx| try_it(s, item, tx));
     row().key(format!("whats-new-item-{}", item.id))
-        .gap(16.0)
-        .py(12.0)
+        .gap(12.0)
+        .py(10.0)
         .items_center()
         .border_sides([0.0, 0.0, if last { 0.0 } else { 0.5 }, 0.0], c.rule)
         .child(words)
         .child(row().gap(8.0).items_center().children(keys.map(|keys| caps(c, &keys))).child(go))
 }
 
-pub(in crate::shell) fn list(s: &State, release: &Release, window: [f32; 2]) -> El {
-    let count = release.items.len();
-    let content = col().key("whats-new").w_full().px(space::DIALOG_PAD).pb(8.0).children(release.items.iter().enumerate().map(|(at, item)| item_row(s, item, at + 1 == count)));
-    let spec = Spec {
-        key: "palette",
-        scrim: "palette-scrim",
-        content: "whats-new-dialog",
-        role: "dialog",
-        title: format!("What's new in Kelvin {}", release.version),
-        subject: None,
-        width: Width::Fixed(WIDTH),
-        height_hint: None,
-        top: None,
-        click_outside: true,
-        close: Some(palette::dismiss),
+pub(in crate::shell) fn list(s: &State, frame: &Frame) -> Option<El> {
+    let Notice::Listed { version, release } = &s.whats_new else { return None };
+    let (version, release) = (*version, *release);
+    let c = &s.theme.c;
+    let [window_w, window_h] = frame.window;
+    let left = if s.manager.shown { MARGIN_LEFT } else { frame.sidebar + MARGIN_LEFT };
+    let top = BAR_H + 8.0;
+    let room = (window_h - top - ABOVE_PALETTE - 8.0).max(160.0);
+    let count = release.map_or(0, |release| release.items.len());
+    let heading = row()
+        .h(HEADER_H)
+        .px(16.0)
+        .gap(8.0)
+        .items_center()
+        .child(text(format!("What's new in {version}")).font(ty::BODY_STRONG).color(c.ink))
+        .children(release.map(|_| text(format!("{count} new {}", if count == 1 { "thing" } else { "things" })).font(ty::LABEL).color(c.ink_muted)))
+        .child(spacer())
+        .child(icon_button(c, "whats-new-close".to_owned(), &glyphs::CLOSE, space::ICON_BUTTON, false).label("Close What's new").help("Close").on_press(|s: &mut State| close(s)));
+    let rows = match release {
+        Some(release) => col().px(16.0).pb(6.0).children(release.items.iter().enumerate().map(|(at, item)| item_row(s, item, at + 1 == release.items.len()))),
+        None => col().px(16.0).pb(14.0).child(text(format!("Kelvin {version} has no list of changes.")).font(ty::LABEL).color(c.ink_muted).wrap()),
     };
-    let footer = Footer::Actions { summary: None, error: false, extra: Vec::new(), cancel: None, primary: Primary::Ready { key: "whats-new-close".to_owned(), label: "Close".to_owned(), press: palette::dismiss } };
-    dialog(s, window, spec, Body::Scroll(content), footer)
+    let body = col().key("whats-new-body").w_full().max_h(room - HEADER_H).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(FADE).child(rows);
+    let card = surface(c)
+        .key("whats-new-card")
+        .w(WIDTH)
+        .max_w((window_w - left - MARGIN_LEFT).max(240.0))
+        .role("dialog")
+        .label(format!("What's new in {version}"))
+        .focusable(true)
+        .autofocus()
+        .on_key(|s: &mut State, ev, _| {
+            let escape = ev.key == Key::Escape;
+            if escape {
+                close(s);
+            }
+            escape
+        })
+        .child(heading)
+        .child(body);
+    Some(card.pin(Some(left), Some(top), None, None))
 }
