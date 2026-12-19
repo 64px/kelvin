@@ -83,9 +83,9 @@ fn words_of(s: &State, phase: Phase) -> Vec<Piece> {
 fn words(phase: Phase) -> Vec<Piece> {
     match phase {
         Phase::Drawing => vec![Piece::Plain("This wire connects the resistor R1 to the LED D1.")],
-        Phase::Search => vec![Piece::Plain("The thin line still needs copper. Search for "), Piece::Command("drc"), Piece::Plain(" to check the board.")],
+        Phase::Search => vec![Piece::Plain("This line needs copper. Search for "), Piece::Command("drc"), Piece::Plain(".")],
         Phase::Gap => vec![Piece::Plain("The gap is open. Run DRC again.")],
-        Phase::Locate => vec![Piece::Plain("Right-click pad 2 of R1 and choose Route.")],
+        Phase::Locate => vec![Piece::Plain("Start at R1, pad 2.")],
         Phase::Armed => vec![Piece::Plain("Click pad 2 of R1 to start.")],
         Phase::Routing => vec![Piece::Plain("Move to pad 2 of D1. Click to connect.")],
         Phase::Prove => vec![Piece::Plain("The track is in place. Run DRC again.")],
@@ -304,6 +304,10 @@ impl State {
         }
         self.tour_pointer_takes_over();
         false
+    }
+
+    pub(in crate::shell) fn tour_keyboard_owns(&self) -> bool {
+        self.tour.as_ref().is_some_and(|tour| tour.keys.is_some())
     }
 
     pub(in crate::shell) fn tour_pointer_takes_over(&mut self) {

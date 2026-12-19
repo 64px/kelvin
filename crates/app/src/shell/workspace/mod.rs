@@ -336,8 +336,14 @@ pub(in crate::shell) fn park_for_tour(s: &mut State) -> Box<State> {
     fresh
 }
 
+fn retire(s: &mut State) {
+    s.ui.marquee = None;
+    s.ui.pointer = None;
+    s.ui.pointer_held = None;
+}
+
 pub(in crate::shell) fn unpark_from_tour(s: &mut State, mut origin: Box<State>, resized: bool) -> Box<State> {
-    settle(s);
+    retire(s);
     hand_tab_over(s, &mut origin, resized);
     hand_agents_back(s, &mut origin);
     std::mem::swap(s, &mut *origin);

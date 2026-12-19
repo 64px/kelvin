@@ -13,7 +13,7 @@ const ALLOWED: [Action; 7] = [Action::RunDrc, Action::ViewBoard, Action::ViewSch
 const LISTED: [Action; 3] = [Action::RunDrc, Action::ViewBoard, Action::ViewSchematic];
 
 pub fn allows(target: &Target) -> bool {
-    matches!(target, Target::Command(action) if ALLOWED.contains(action))
+    matches!(target, Target::Part(_) | Target::Net(_)) || matches!(target, Target::Command(action) if ALLOWED.contains(action))
 }
 
 pub fn allows_pick(pick: &Pick) -> bool {

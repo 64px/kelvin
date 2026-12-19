@@ -37,14 +37,20 @@ pub(in crate::shell) fn invite(s: &mut State) {
     workspace::scenes::tabs(s);
     workspace::activate(s, 2);
     s.ui.toasts.clear();
-    let revision = s.engine.as_ref().map_or(0, |engine| engine.revision());
-    s.tour_entry = Some(super::Entry::Invite(super::entry::Invite::Waiting(revision)));
+    let origin = s.tour_origin();
+    s.tour_entry = Some(super::Entry::Invite(super::entry::Invite::Waiting(origin)));
 }
 
 pub(in crate::shell) fn prepare(s: &mut State) {
     workspace::scenes::tabs(s);
     workspace::activate(s, 2);
-    s.tour_entry = Some(super::entry::stalled(s.ui.now));
+    s.tour_entry = Some(super::entry::stalled(s));
+}
+
+pub(in crate::shell) fn failed(s: &mut State) {
+    workspace::scenes::tabs(s);
+    workspace::activate(s, 2);
+    s.tour_entry = Some(super::Entry::Failed("Couldn't open the practice board. The folder is read-only.".to_owned(), s.tour_origin()));
 }
 
 pub(in crate::shell) fn restore(s: &mut State) {

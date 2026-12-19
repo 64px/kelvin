@@ -67,7 +67,7 @@ impl State {
 }
 
 impl State {
-    pub(in crate::shell) fn tour_closed(&mut self) -> bool {
+    pub(crate) fn tour_closed(&mut self) -> bool {
         if self.tour.is_none() {
             return false;
         }

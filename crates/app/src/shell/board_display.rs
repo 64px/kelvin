@@ -110,6 +110,9 @@ impl State {
     }
 
     pub fn toggle_ratsnest(&mut self) {
+        if self.tour.is_some() {
+            return;
+        }
         let shown = !self.ui.pcbnew.pcb_display_ratsnest_global;
         self.set_global_ratsnest(shown);
     }

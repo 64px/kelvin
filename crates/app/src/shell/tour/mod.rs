@@ -20,6 +20,7 @@ use super::{State, View, dock, workspace};
 pub(crate) use entry::arm_invitation;
 pub use entry::Entry;
 pub(super) use view::{leave_button, leave_over, margin, reveal_stage, title};
+pub(super) use pad::trim_into;
 
 const TOP_ROOM: f64 = 64.0;
 const SIDE_ROOM: f64 = 24.0;
@@ -31,6 +32,8 @@ struct Restore {
     docks: [dock::Layout; 6],
     manager_shown: bool,
     panels: bool,
+    pcbnew: Box<kelvin_engine::settings::pcbnew_settings::PcbnewSettings>,
+    eeschema: Box<kelvin_engine::settings::eeschema_settings::EeschemaSettings>,
 }
 
 pub struct Tour {
@@ -48,6 +51,8 @@ pub struct Tour {
     keyboard: bool,
     found: Option<u64>,
     revealed: bool,
+    completed: bool,
+    checks_shown: bool,
 }
 
 impl State {
@@ -77,18 +82,21 @@ impl State {
     }
 
     fn enter_tour(&mut self, scratch: lamp::Scratch, opened: super::open::Opened) -> Result<(), String> {
-        let restore = Restore { window: self.ui.window_size, view: self.ui.view, docks: *self.ui.docks, manager_shown: self.manager.shown, panels: self.ui.panels };
+        let restore = Restore { window: self.ui.window_size, view: self.ui.view, docks: *self.ui.docks, manager_shown: self.manager.shown, panels: self.ui.panels, pcbnew: std::mem::take(&mut self.ui.pcbnew), eeschema: std::mem::take(&mut self.ui.eeschema) };
         let origin = workspace::park_for_tour(self);
+        crate::dialogs::set_practice(true);
         self.manager.shown = false;
         self.install(opened);
+        self.api_practice(true);
         self.tour_quiet();
         self.set_view(View::Schematic);
         match self.tour_posed() {
             Ok((anchors, layout)) => {
                 self.apply_layout(&anchors, &layout);
-                self.tour = Some(Box::new(Tour { origin, restore, scratch, anchors, layout, sized: self.ui.window_size, reveal: None, edge: facts::Edge::default(), note: None, keys: None, held: None, keyboard: false, found: None, revealed: false }));
+                self.tour = Some(Box::new(Tour { origin, restore, scratch, anchors, layout, sized: self.ui.window_size, reveal: None, edge: facts::Edge::default(), note: None, keys: None, held: None, keyboard: false, found: None, revealed: false, completed: false, checks_shown: false }));
                 self.apply_board_display();
                 self.tour_highlight();
+                self.tour_entered();
                 Ok(())
             }
             Err(error) => {
@@ -122,13 +130,17 @@ impl State {
 
     pub(super) fn leave_tour(&mut self) {
         let Some(tour) = self.tour.take() else { return };
-        let Tour { origin, scratch, restore, .. } = *tour;
+        let Tour { origin, scratch, restore, completed, .. } = *tour;
+        self.tour_left(completed);
         self.give_back(origin, scratch, restore);
     }
 
     fn give_back(&mut self, origin: Box<State>, scratch: lamp::Scratch, restore: Restore) {
+        self.api_practice(false);
+        crate::dialogs::set_practice(false);
         let resized = restore.window != self.ui.window_size;
         let mut gone = workspace::unpark_from_tour(self, origin, resized);
+        (self.ui.pcbnew, self.ui.eeschema) = (restore.pcbnew, restore.eeschema);
         *self.ui.docks = restore.docks;
         self.manager.shown = restore.manager_shown;
         self.ui.panels = restore.panels;
@@ -208,6 +220,20 @@ pub(super) fn poll(s: &mut State, now: f64) -> bool {
         s.tour_highlight();
     }
     s.tour_observe();
+    if s.tour.as_ref().is_some_and(|tour| !tour.completed) && view::phase(s) == view::Phase::Done {
+        if let Some(tour) = s.tour.as_mut() {
+            tour.completed = true;
+        }
+        s.tour_completed();
+    }
+    if s.ui.view == View::Board && !s.tour_revealing() && s.tour.as_ref().is_some_and(|tour| !tour.checks_shown) {
+        if let Some(tour) = s.tour.as_mut() {
+            tour.checks_shown = true;
+        }
+        if !dock::checks_open(s) {
+            dock::toggle_checks(s);
+        }
+    }
     let connected = s.tour_facts().is_some_and(|facts| facts.armed && !facts.routing && facts.link == facts::Link::Joined);
     if connected {
         super::tools::selection_tool(s);

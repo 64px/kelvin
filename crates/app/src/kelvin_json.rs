@@ -11,6 +11,9 @@ pub fn read(dir: &Path) -> Value {
 }
 
 pub fn update(dir: &Path, change: impl FnOnce(&mut Value)) -> Result<(), String> {
+    if crate::dialogs::practice() {
+        return Ok(());
+    }
     std::fs::create_dir_all(dir).map_err(|error| format!("{}: {error}", dir.display()))?;
     let lock_path = dir.join(LOCK);
     let lock = OpenOptions::new().create(true).write(true).open(&lock_path).map_err(|error| format!("{}: {error}", lock_path.display()))?;

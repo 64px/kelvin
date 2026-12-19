@@ -424,6 +424,28 @@ mod tests {
     }
 
     #[test]
+    fn an_open_from_the_operating_system_during_the_tour_changes_neither_the_practice_board_nor_the_original_tabs() {
+        let mut s = dirty_tabs("os-open-tour");
+        let other = crate::test_ref::demo_for("os-open-tour-other", "ecc83/ecc83-pp.kicad_pro");
+        let other_file = std::path::PathBuf::from(other);
+        let (origin, tabs) = (s.manager.project().map(std::path::Path::to_path_buf), s.workspace.count());
+        s.begin_tour().expect("the practice board opens");
+        let practice = (s.manager.project().map(std::path::Path::to_path_buf), s.doc.project.clone());
+        crate::shell::os_open::open_from_os(&mut s, std::path::Path::new(other), &mut Tx::default());
+        crate::project_manager::open(&mut s, std::path::Path::new("no-such-folder/no-such-project.kicad_pro"), false);
+        assert!(s.manager.prompt.is_none(), "no question about a missing project opens over the practice");
+        crate::project_manager::open_prepared(&mut s, other_file.clone(), false);
+        crate::project_manager::open_in_place(&mut s, other_file.clone(), true);
+        s.switch_project(Some(other_file));
+        assert!(s.tour.is_some() && !s.confirm.is_open(), "the practice goes on and no question opens");
+        assert_eq!((s.manager.project().map(std::path::Path::to_path_buf), s.doc.project.clone()), practice, "the practice board is still the open project");
+        assert_eq!((s.manager.files.is_none(), s.workspace.count()), (true, tabs), "no file list or tab came from the refused open");
+        s.leave_tour();
+        assert_eq!((s.manager.project().map(std::path::Path::to_path_buf), s.workspace.count()), (origin, tabs), "the original project and its tabs are back");
+        assert!(s.unsaved_work(), "the unsaved work of the original tabs is still there");
+    }
+
+    #[test]
     fn a_quit_that_does_not_ask_still_gives_the_original_project_back_for_its_recovery_copy() {
         let mut s = dirty_tabs("left-tour");
         let origin = s.doc.project.clone();

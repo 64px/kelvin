@@ -174,7 +174,9 @@ fn filters(s: &State, c: &Colors) -> Option<El> {
             s.show_page(back);
         })
     });
-    Some(row().key("checks-filters").flex_wrap().gap(step::HALF).items_center().child(error_chip).child(warning_chip).children(excluded_chip).children(ignored_chip))
+    let chips = row().key("checks-filters").flex_wrap().gap(step::HALF).items_center().child(error_chip).child(warning_chip).children(excluded_chip).children(ignored_chip);
+    let stale = s.tour.is_some() && (*s.checks.ran_at).is_some_and(|ran| s.engine.as_ref().is_some_and(|engine| engine.revision() != ran));
+    Some(if stale { col().key("checks-previous").gap(step::HALF).child(text("Previous check").font(ty::LABEL).color(c.ink_muted)).child(chips) } else { chips })
 }
 
 fn warning_line(c: &Colors, key: &str, words: String) -> El {

@@ -81,7 +81,10 @@ pub struct ApiHost {
     connections: HashMap<u64, PathBuf>,
     waiting: VecDeque<HostMessage>,
     copy: RecoveryCopy,
+    practice: Arc<AtomicBool>,
 }
+
+const PRACTICE_REFUSED: &str = "Kelvin is showing its practice board. Try again when the tour is over";
 
 const SOCKET_TAKEN: &str = "Another Kelvin or KiCad holds its socket. Quit it, then switch the server off and on in Preferences.";
 
@@ -109,12 +112,17 @@ impl ApiHost {
         let (send, requests) = channel::<HostMessage>();
         let enabled = Arc::new(AtomicBool::new(true));
         let on = enabled.clone();
+        let practice = Arc::new(AtomicBool::new(false));
+        let in_practice = practice.clone();
         let token = Kiid::random().to_string();
         let answer_token = token.clone();
         let closed_send = send.clone();
         let callback: Box<Callback> = Box::new(move |connection, bytes| {
             if !on.load(Ordering::Relaxed) {
                 return Vec::new();
+            }
+            if in_practice.load(Ordering::Relaxed) {
+                return failure_bytes(&answer_token, bad_request(PRACTICE_REFUSED));
             }
             let (reply, answer) = channel();
             let abandoned = Arc::new(AtomicBool::new(false));
@@ -135,7 +143,7 @@ impl ApiHost {
             let _ = closed_send.send(HostMessage::Closed(connection));
         });
         std::thread::Builder::new().name("kelvin-api".into()).spawn(move || drop(listener.run(callback, closed)))?;
-        Ok(ApiHost { requests, enabled, stop, socket, token, servers: HashMap::new(), connections: HashMap::new(), waiting: VecDeque::new(), copy: RecoveryCopy::default() })
+        Ok(ApiHost { requests, enabled, stop, socket, token, servers: HashMap::new(), connections: HashMap::new(), waiting: VecDeque::new(), copy: RecoveryCopy::default(), practice })
     }
 
     pub fn running(&self) -> bool {
@@ -211,11 +219,20 @@ impl State {
 
     fn start_api(&mut self, waker: Waker, path: std::io::Result<PathBuf>) {
         match path.and_then(|path| ApiHost::start(waker, &path)) {
-            Ok(host) => self.api = Some(Box::new(host)),
+            Ok(host) => {
+                host.practice.store(self.tour.is_some(), Ordering::Relaxed);
+                self.api = Some(Box::new(host));
+            }
             Err(error) => {
                 eprintln!("kelvin: the API server did not start: {error}");
                 self.say(Kind::Refusal { near: None }, "API server is off", why_off(&error));
             }
+        }
+    }
+
+    pub(super) fn api_practice(&self, on: bool) {
+        if let Some(host) = &self.api {
+            host.practice.store(on, Ordering::Relaxed);
         }
     }
 
@@ -468,6 +485,24 @@ impl State {
         let Some(mut host) = self.api.take() else { return false };
         let held = !host.waiting.is_empty();
         host.waiting.extend(host.requests.try_iter());
+        if self.tour.is_some() {
+            let handled = !host.waiting.is_empty();
+            while let Some(message) = host.waiting.pop_front() {
+                match message {
+                    HostMessage::Closed(connection) => {
+                        for server in host.servers.values_mut() {
+                            server.connection_closed(connection);
+                        }
+                        host.connections.remove(&connection);
+                    }
+                    HostMessage::Request(request) => {
+                        let _ = request.reply.send(failure_bytes(&host.token, bad_request(PRACTICE_REFUSED)));
+                    }
+                }
+            }
+            self.api = Some(host);
+            return handled;
+        }
         if host.waiting.is_empty() || (held && self.away.is_some()) {
             self.api = Some(host);
             return false;
@@ -701,11 +736,11 @@ mod tests {
         let _ = std::fs::remove_dir_all(&directory);
     }
 
-    struct PersistentClient {
-        send: std::sync::mpsc::Sender<(Vec<u8>, std::sync::mpsc::Sender<Vec<u8>>)>,
+    pub(super) struct PersistentClient {
+        pub(super) send: std::sync::mpsc::Sender<(Vec<u8>, std::sync::mpsc::Sender<Vec<u8>>)>,
     }
 
-    fn persistent_client(path: &std::path::Path) -> PersistentClient {
+    pub(super) fn persistent_client(path: &std::path::Path) -> PersistentClient {
         use kelvin_api::nng::RequestClient;
         let (send, recv) = std::sync::mpsc::channel::<(Vec<u8>, std::sync::mpsc::Sender<Vec<u8>>)>();
         let path = path.to_path_buf();
@@ -720,7 +755,7 @@ mod tests {
     }
 
     impl PersistentClient {
-        fn request(&self, s: &mut crate::shell::State, bytes: Vec<u8>) -> Vec<u8> {
+        pub(super) fn request(&self, s: &mut crate::shell::State, bytes: Vec<u8>) -> Vec<u8> {
             let (reply_send, reply_recv) = std::sync::mpsc::channel();
             self.send.send((bytes, reply_send)).expect("the client thread runs");
             loop {
@@ -736,7 +771,7 @@ mod tests {
         }
     }
 
-    fn board_document() -> kelvin_api::kiapi::common::types::DocumentSpecifier {
+    pub(super) fn board_document() -> kelvin_api::kiapi::common::types::DocumentSpecifier {
         use kelvin_api::kiapi::common::types as ct;
         ct::DocumentSpecifier { r#type: ct::DocumentType::DoctypePcb as i32, project: None, identifier: Some(ct::document_specifier::Identifier::BoardFilename("pic_programmer.kicad_pcb".to_owned())) }
     }
@@ -856,7 +891,7 @@ mod tests {
         let _ = std::fs::remove_file(path);
     }
 
-    fn started_api(s: &mut crate::shell::State) -> (String, std::path::PathBuf) {
+    pub(super) fn started_api(s: &mut crate::shell::State) -> (String, std::path::PathBuf) {
         s.waker = Some(std::sync::Arc::new(|| {}));
         s.ui.common.api_enable_server = true;
         s.sync_api_server();
@@ -959,3 +994,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&other_directory);
     }
 }
+
+#[cfg(test)]
+#[path = "api_host_practice_tests.rs"]
+mod practice_tests;

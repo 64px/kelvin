@@ -254,6 +254,18 @@ pub fn session_only() -> bool {
     rune::is_headless() || cfg!(test)
 }
 
+thread_local! {
+    static PRACTICE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub(crate) fn practice() -> bool {
+    PRACTICE.with(std::cell::Cell::get)
+}
+
+pub(crate) fn set_practice(on: bool) {
+    PRACTICE.with(|flag| flag.set(on));
+}
+
 pub fn app_settings<T: Params + Default>(new: fn() -> JsonSettings<T>) -> T {
     if session_only() {
         return new().values;
@@ -276,7 +288,7 @@ pub(crate) fn warn_of_unreadable_settings(s: &mut State, dir: &Path) {
 }
 
 pub fn save_app_settings<T: Params + Default + Clone>(new: fn() -> JsonSettings<T>, values: &T) {
-    if let Some(dir) = user_settings_dir().filter(|_| !session_only()) {
+    if let Some(dir) = user_settings_dir().filter(|_| !session_only() && !practice()) {
         write_app_settings(new, values, &dir);
     }
 }

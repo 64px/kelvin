@@ -27,8 +27,14 @@ pub fn overlay(s: &State, r: &Route) -> Vec<El> {
     let mut out = super::super::courtyard::overlay(s, &r.shades);
     out.extend(super::super::inline_drag::overlay(s, &r.dynamic_ratsnest));
     out.extend(grid::guides(s, &r.snapper));
-    if let Some((_, Some(anchor))) = r.cursor {
-        out.push(grid::marker(s, anchor));
+    let discs = s.tour_pad_discs();
+    match (r.cursor, s.tools.snapped.pointer(s).and_then(|at| s.tour_disc_at(at))) {
+        (Some(_), Some((centre, radius))) if s.tour.is_some() => {
+            let ring = Shape::new().stroke_with(circle(to_screen(centre), radius as f32 * scale + 2.0), true, 2.0, LineCap::Round, c.accent);
+            out.push(canvas(ring).key("tour-rim").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)));
+        }
+        (Some((_, Some(anchor))), _) => out.push(grid::marker(s, anchor)),
+        _ => {}
     }
     if let Some(start) = r.start.filter(|_| r.routing && !r.dragging && s.tour.is_none()) {
         out.push(super::super::draw_marks::start_mark(s, to_screen(start)));
@@ -41,7 +47,11 @@ pub fn overlay(s: &State, r: &Route) -> Vec<El> {
         let shows_clearance = item.clearance > 0;
         match &item.shape {
             PreviewShape::Chain { points, width } => {
-                let points: Vec<[f32; 2]> = points.iter().map(|&p| to_screen(p)).collect();
+                let trimmed = if discs.is_empty() { points.clone() } else { crate::shell::tour::trim_into(points, &discs) };
+                let points: Vec<[f32; 2]> = trimmed.iter().map(|&p| to_screen(p)).collect();
+                if points.len() < 2 {
+                    continue;
+                }
                 let mut shape = Shape::new();
                 if shows_clearance {
                     shape = shape.stroke(points.clone(), (*width + 2 * item.clearance) as f32 * scale, color(s, item, 0.2));

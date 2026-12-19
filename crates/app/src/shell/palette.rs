@@ -381,7 +381,11 @@ fn fuzzy_matched(q: &Query, candidate: &str) -> Vec<usize> {
 }
 
 fn scope(s: &State) -> (Option<char>, &str) {
-    if s.tour.is_some() { (None, s.ui.query.text.trim()) } else { scope_of(&s.ui.query.text) }
+    match scope_of(&s.ui.query.text) {
+        (Some(p @ ('@' | '#')), q) => (Some(p), q),
+        _ if s.tour.is_some() => (None, s.ui.query.text.trim()),
+        scoped => scoped,
+    }
 }
 
 fn scope_of(query: &str) -> (Option<char>, &str) {
@@ -447,7 +451,7 @@ pub fn search(s: &State) -> Vec<Group> {
         let title = if s.tour.is_some() { super::tour::search::GROUP } else { "Commands" };
         groups.push(Group { title: title.to_owned(), hits: aliases::command_hits(s, all, &pq, q, limit) });
     }
-    if wants('@') && s.tour.is_none() {
+    if wants('@') {
         let mut found = Vec::new();
         let mut label = String::new();
         for (index, p) in s.doc.components.iter().enumerate().filter(|(_, p)| !schematic || !p.symbols.is_empty()) {
@@ -470,7 +474,7 @@ pub fn search(s: &State) -> Vec<Group> {
             .collect();
         groups.push(Group { title: "Parts".to_owned(), hits });
     }
-    if wants('#') && s.tour.is_none() && nets_reachable(s) && (prefix.is_some() || !q.is_empty()) {
+    if wants('#') && nets_reachable(s) && (prefix.is_some() || !q.is_empty()) {
         let mut found = Vec::new();
         for (at, n) in s.doc.nets.iter().enumerate().filter(|(_, n)| n.code > 0) {
             let label = if n.name.contains('{') { std::borrow::Cow::Owned(n.label()) } else { std::borrow::Cow::Borrowed(n.name.as_str()) };
@@ -667,6 +671,8 @@ pub fn activate(s: &mut State, tx: &mut Tx) {
             s.open_plugin(&id, tx);
         }
         Target::Engine(_) | Target::Menu(_) => {}
+        Target::Part(index) if s.tour.is_some() => s.tour_inspect_part(index),
+        Target::Net(code) if s.tour.is_some() => s.tour_inspect_net(code),
         Target::Part(index) => s.travel_to_component(index, true),
         Target::Violation(id) => {
             s.travel_to_violation(id);

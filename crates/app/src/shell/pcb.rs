@@ -54,6 +54,7 @@ pub struct Pcb {
     inputs: Inputs,
     highlighted: Vec<(ItemId, Emphasis)>,
     kept: Vec<ItemId>,
+    pub dim_to: f32,
     hidden: Vec<ItemId>,
     ratsnest: LayerId,
     ratsnest_shapes: Vec<(Handle, LayerId)>,
@@ -223,6 +224,7 @@ impl Pcb {
             inputs,
             highlighted: Vec::new(),
             kept: Vec::new(),
+            dim_to: 0.30,
             hidden: Vec::new(),
             ratsnest,
             ratsnest_shapes: Vec::new(),
@@ -875,7 +877,7 @@ impl Pcb {
         let darkened: Vec<(ItemId, Emphasis)> = dark.into_iter().filter(|(item, _)| !still_lit.contains(item)).map(|(item, _)| (item, Emphasis::Normal)).collect();
         self.with(scene, |b, _| b.set_emphasis_all(&darkened));
         scene.dim_normal = any && dim;
-        scene.dim_override = (dim && !nets.is_empty()).then_some(0.30);
+        scene.dim_override = (dim && !nets.is_empty()).then_some(self.dim_to);
         if lit_nets != self.lit_nets {
             let recolor = lit_nets.len() == 2 || self.lit_nets.len() == 2;
             self.lit_nets = lit_nets;

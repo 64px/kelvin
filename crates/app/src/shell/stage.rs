@@ -107,6 +107,7 @@ impl State {
         let kept = self.tour_reference_pads();
         if let Some(pcb) = self.pcb.as_mut() {
             pcb.keep_references_of(&kept);
+            pcb.dim_to = if kept.is_empty() { 0.30 } else { 0.55 };
             pcb.emphasize(&mut self.canvases[BOARD].scene, &emphasis.brightened, &emphasis.nets, emphasis.dim);
         }
         self.sync_marker_path();

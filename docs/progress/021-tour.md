@@ -2,7 +2,29 @@
 
 Lane `tour` of Kelvin 0.2.1. Branch `021-tour`. PC seat `seat-app1` since 22:12 GMT (`seat-app2` belongs to `021-attach-live`). Review packages: `~/kelvin-build/021/tour/review-<N>/`.
 
-## Status (2026-12-19, 08:20 GMT): checkpoint 4
+## Status (2026-12-19, 10:07 GMT): checkpoint 5
+
+Checkpoint 4 was judged "DOES NOT MEET BAR, but closer" (6 blockers, 6 majors, 3 nits). Checkpoint 5 package: `~/kelvin-build/021/tour/review-5/` (README there has the finding table, the grade table at 1440 and 960 light and dark, the mutation table and the restoration diffs).
+
+Blockers:
+1. A refused open leaves the practice and the original tabs alone: `tour_closed()` guards `project_manager::open`, `open_in_place`, `State::switch_project`, `workspace::open_project`. Mutations showed the guards in `os_open::open_from_os` and `open_prepared` were redundant and they were deleted.
+2. IPC: the callback thread of `ApiHost` answers every request with a bad-request reply while `practice` is set (`api_practice(true)` in `enter_tour`, `false` in `give_back`, set again when the server starts inside a tour), and `take_api` answers queued requests without running the server bookkeeping that prunes sessions. The test asks through the origin session and through a new connection while the app does not poll, then drops the connection, leaves, and ends the original commit.
+3. The practice runs on default `pcbnew` and `eeschema` settings (taken in `enter_tour`, put back in `give_back`), `toggle_ratsnest` is inert, and the thread-local `dialogs::practice()` gates `save_app_settings`, `kelvin_json::update` and every colour theme writer. A child-process test proves that the colour theme sink writes nothing in the tour and writes after it.
+4. `tour_finding` reads the unfiltered DRC markers of the check, not the Checks list.
+5. The invitation is an in-flow line (`entry::line`) pinned at the top left of the focused canvas: lead sentence, optional detail from 1100 wide, primary "Finish a circuit", secondary "Not now". Preparation ("Opening the practice board...", Cancel after 100 ms) and failure ("Try again", "Not now") use the same line. Welcome has "Try a practice board".
+6. Preview chains stop at the pad rims (`trim_into`), the snapped pad has an accent rim ring, the crosshair is interrupted inside the target pad and hidden while the keyboard owns the head.
+
+Majors: 7 settled board opens Checks once the reveal ends, Search sentence "This line needs copper. Search for `drc`.", `Pcb.dim_to` keeps copper contrast; 8 `Origin` (document, tab, revision) withdraws a preparation on switch, replace and edit; 9 `workspace::retire` replaces `settle` on leave, so Leave never waits for a router thread; 10 "Start at R1, pad 2." and no idle crosshair while the keyboard owns the head; 11 Search allows `@` parts and `#` nets in the practice (`tour_inspect_part`, `tour_inspect_net`: select only, no flash, no net change); 12 ledger lifecycle (`tour` acted on entry, `tour-skipped` on Not now or an early leave, `tour-completed` once at Done), three sightings at most.
+
+Nits: narrow 136 pt menu and R1 placement only when the menu has the Route pad row (`tour_routes_from_pad`); "Previous check" above the chips when the result is stale in a tour; the mutation count of the README is stated once.
+
+Evidence: 1096 tests of `shell::`, `project_manager`, `kelvin_json`, `ledger` and `dialogs::` pass (85 ignored), 1 render test passes. 37 distinct one-line breaks: 33 caught, 3 of them only after the test was strengthened (part search flash, pad disc radius, missing-project prompt); 3 uncaught breaks showed redundant code that was deleted or reverted (`open_prepared` and `open_from_os` guards, an `open_project` return flip); 1 (origin tab) not caught and kept. The interactive test `tour_window_tests::interactive_closing_the_window_during_the_tour_ends_the_program_and_changes_no_board_or_schematic_file` compiles on the PC and was not run (session 0). `python3 ~/kelvin-build/021-size-check.py`: 0 over.
+
+Restore diffs: Escape, Leave button and pointer moves 0 at 1440 and 960, both themes. After a completed repair and Back the diff is 0 at 960 and 684 pixels at 1440 (the crosshair under the pointer appears one pointer move later; cause not found). Worst grade C: the invitation, preparation and failure line is flush against the board and covers a few pixels of a mounting ring at 960.
+
+Open (last): the board fit does not leave room for the entry line; the crosshair after Back at 1440; "Review an example" (consent-gated local review): it needs the agent session, a consent surface and a fixture, more than a few hours, so everything else was built first; first-run does not offer the tour itself (the invitation waits until first run is closed).
+
+## Status before (2026-12-19, 08:20 GMT): checkpoint 4
 
 Checkpoint 3 was judged "DOES NOT MEET BAR, but much closer" (5 blockers, 5 majors, 1 minor). Checkpoint 4 package: `~/kelvin-build/021/tour/review-4/` (README there has the finding table, the grade table at 1440 and 960 light and dark, the restoration diffs and the mutation table).
 

@@ -158,7 +158,7 @@ impl State {
 
     fn tour_finding(&self) -> bool {
         let Some(tour) = self.tour.as_ref() else { return false };
-        self.doc.violations.iter().any(|found| found.rule == DrcCode::UnconnectedItems.title() && tour.anchors.pads.iter().all(|pad| found.ids.contains(pad)))
+        self.checks.drc.iter().flat_map(|finished| finished.markers.markers.iter()).any(|marker| marker.code == DrcCode::UnconnectedItems && tour.anchors.pads.iter().all(|pad| marker.node.items.iter().any(|(id, _)| id == pad)))
     }
 
     pub(super) fn tour_observe(&mut self) {

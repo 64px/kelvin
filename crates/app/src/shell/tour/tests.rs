@@ -4,6 +4,7 @@ use super::super::frame::Frame;
 use super::super::{BOARD, SHEET, State, View, dock, open};
 use super::align::{screen_of, union_extent};
 use super::facts::{Link, NET, link_of};
+use kelvin_engine::geom::V2;
 use serde_json::json;
 use crate::test_ref::pic_project;
 
@@ -273,6 +274,69 @@ fn a_net_the_engine_calls_joined_is_not_the_repair_unless_the_copper_ends_on_the
 }
 
 #[test]
+fn the_practice_board_has_its_own_display_preferences_and_writes_none_of_them_back() {
+    let folder = crate::test_ref::scratch("tour-prefs");
+    let mut s = State::blank();
+    s.ui.window_size = [1440.0, 900.0];
+    s.ui.pcbnew.pcb_display_ratsnest_global = false;
+    s.ui.pcbnew.pcb_display_pad_numbers = false;
+    s.install(open::open(Path::new(pic_project()), s.look(), None).unwrap());
+    s.begin_tour().expect("the practice board opens");
+    assert!(s.ui.pcbnew.pcb_display_ratsnest_global, "the thin line the lesson is about is shown whatever the person chose");
+    assert!(crate::dialogs::practice());
+    s.toggle_ratsnest();
+    assert!(s.ui.pcbnew.pcb_display_ratsnest_global, "the sidebar cannot hide the teaching geometry");
+    crate::kelvin_json::update(&folder, |settings| settings["practice"] = json!(true)).unwrap();
+    assert!(!folder.join("kelvin.json").exists(), "nothing is saved while the practice board is open");
+    s.leave_tour();
+    assert!(!crate::dialogs::practice());
+    assert!(!s.ui.pcbnew.pcb_display_ratsnest_global && !s.ui.pcbnew.pcb_display_pad_numbers, "the person's own preferences are back");
+    crate::kelvin_json::update(&folder, |settings| settings["practice"] = json!(true)).unwrap();
+    assert!(folder.join("kelvin.json").exists(), "saving works again after the tour");
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+fn files_below(folder: &Path) -> usize {
+    std::fs::read_dir(folder).map_or(0, |entries| entries.flatten().map(|entry| if entry.path().is_dir() { files_below(&entry.path()) } else { 1 }).sum())
+}
+
+#[test]
+fn the_sidebar_cannot_write_a_colour_theme_while_the_practice_board_is_open() {
+    const CHILD: &str = "KELVIN_TOUR_THEME_FOLDER";
+    if let Some(config) = std::env::var_os(CHILD).map(std::path::PathBuf::from) {
+        let mut s = touring([1440.0, 900.0]);
+        s.new_color_theme();
+        assert_eq!(files_below(&config), 0, "no theme file is written in the practice");
+        s.leave_tour();
+        s.new_color_theme();
+        assert!(files_below(&config) > 0, "the same call writes the theme after the tour");
+        return;
+    }
+    let config = crate::test_ref::scratch("tour-theme");
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "shell::tour::tests::the_sidebar_cannot_write_a_colour_theme_while_the_practice_board_is_open"])
+        .env(CHILD, &config)
+        .env("KICAD_CONFIG_HOME", &config)
+        .output()
+        .expect("the child test run starts");
+    let report = String::from_utf8_lossy(&output.stdout).into_owned() + &String::from_utf8_lossy(&output.stderr);
+    let _ = std::fs::remove_dir_all(&config);
+    assert!(output.status.success() && report.contains("1 passed"), "the child run proves it: {report}");
+}
+
+#[test]
+fn hiding_errors_in_the_checks_list_does_not_hide_the_finding_from_the_lesson() {
+    use super::view::{Phase, phase};
+    let mut s = lamp_board([1440.0, 900.0]);
+    s.toggle_severity(kelvin_engine::jobs::RPT_SEVERITY_ERROR);
+    checked(&mut s);
+    assert!(s.doc.violations.is_empty(), "the list shows no error");
+    assert!(s.tour_facts().unwrap().expected, "the finding comes from the whole result of the check");
+    assert_eq!(phase(&s), Phase::Locate);
+    assert_eq!(s.tour_route_refusal(), None);
+}
+
+#[test]
 fn a_check_that_ends_after_leave_changes_nothing_and_a_replayed_tour_starts_unchecked() {
     use super::facts::Check;
     let mut s = lamp_board([1440.0, 900.0]);
@@ -402,4 +466,152 @@ fn the_frame_that_enters_the_tour_asks_for_a_rebuild() {
     s.install(open::open(Path::new(pic_project()), s.look(), None).unwrap());
     s.tour_entry = Some(super::Entry::At(0.0));
     assert!(super::poll(&mut s, 1.0) && s.tour.is_some(), "the chrome of the tour is built in the frame that enters it");
+}
+
+#[test]
+fn a_preview_track_stops_at_the_rim_of_the_pads_it_joins_and_nothing_is_drawn_inside_a_pad() {
+    use super::pad::trim_into;
+    let discs = [(V2::new(0, 0), 1_000_000), (V2::new(10_000_000, 0), 1_000_000)];
+    assert_eq!(trim_into(&[V2::new(0, 0), V2::new(10_000_000, 0)], &discs), vec![V2::new(1_000_000, 0), V2::new(9_000_000, 0)], "both ends stop at the rim");
+    assert_eq!(
+        trim_into(&[V2::new(0, 0), V2::new(5_000_000, 0), V2::new(5_000_000, 3_000_000), V2::new(10_000_000, 0)], &discs[..1]),
+        vec![V2::new(1_000_000, 0), V2::new(5_000_000, 0), V2::new(5_000_000, 3_000_000), V2::new(10_000_000, 0)],
+        "a bend keeps its corner"
+    );
+    assert_eq!(trim_into(&[V2::new(200_000, 0), V2::new(600_000, 100_000)], &discs), Vec::<V2>::new(), "a track that is inside one pad is not drawn");
+    assert_eq!(trim_into(&[V2::new(3_000_000, 0), V2::new(6_000_000, 0)], &discs), vec![V2::new(3_000_000, 0), V2::new(6_000_000, 0)], "a track outside the pads is untouched");
+}
+
+#[test]
+fn the_two_anchor_pads_are_discs_around_their_own_centres_and_the_snapped_pointer_finds_them() {
+    let s = lamp_board([1440.0, 900.0]);
+    let discs = s.tour_pad_discs();
+    let [r1, d1] = s.tour_pads().unwrap();
+    assert_eq!(discs.len(), 2);
+    assert_eq!((discs[0].0, discs[1].0), (r1, d1));
+    let board = &s.engine.as_ref().unwrap().design().board.as_ref().unwrap().1;
+    let half_of_the_narrow_side: Vec<i64> = s
+        .tour
+        .as_ref()
+        .unwrap()
+        .anchors
+        .pads
+        .iter()
+        .map(|id| {
+            let size = board.footprints.iter().flat_map(|footprint| footprint.pads.iter()).find(|pad| pad.uuid == *id).unwrap().size(kelvin_engine::pcb::layer::F_CU);
+            i64::from(size.x.min(size.y)) / 2
+        })
+        .collect();
+    assert_eq!(discs.iter().map(|disc| disc.1).collect::<Vec<_>>(), half_of_the_narrow_side, "a pad disc is as wide as the pad is on its narrow side");
+    assert_eq!(s.tour_disc_at(d1).map(|disc| disc.0), Some(d1));
+    assert_eq!(s.tour_disc_at(V2::new(d1.x + 3_000_000, d1.y + 3_000_000)), None);
+}
+
+#[test]
+fn searching_for_a_part_or_a_net_in_the_practice_board_selects_it_without_moving_the_camera_or_changing_the_task() {
+    use super::view::{Phase, phase};
+    let mut s = lamp_board([1440.0, 900.0]);
+    let camera = (s.canvases[BOARD].center, s.canvases[BOARD].points_per_nm);
+    s.ui.palette_open = true;
+    s.ui.query.text = "R1".into();
+    let parts = crate::shell::palette::search(&s);
+    let hit = parts.iter().find(|group| group.title == "Parts").and_then(|group| group.hits.first()).expect("R1 is found as a part");
+    assert!(hit.label.starts_with("R1"), "{}", hit.label);
+    s.ui.palette_index = crate::shell::palette::hits(&s).iter().position(|candidate| candidate.label == hit.label).expect("the row is listed");
+    crate::shell::palette::activate(&mut s, &mut rune::Tx::default());
+    assert!(s.tour.is_some() && !s.selected.is_empty(), "R1 is selected and the tour goes on");
+    assert_eq!((s.canvases[BOARD].center, s.canvases[BOARD].points_per_nm), camera, "the practice view did not move");
+    assert!(s.cross_flash.is_none() && !s.probe_other, "no cross-probe flash makes the selected part blink in the lesson");
+    assert_eq!(phase(&s), Phase::Search, "the task that was outstanding is still outstanding");
+    s.tour_highlight();
+    let lesson = s.net;
+    s.set_selection(Default::default());
+    let other = s.doc.nets.iter().find(|net| net.code > 0 && Some(net.code) != lesson).map(|net| net.name.clone()).expect("the board has another net");
+    s.ui.palette_open = true;
+    s.ui.query.text = format!("#{other}");
+    let nets = crate::shell::palette::search(&s);
+    let hit = nets.iter().find(|group| group.title == "Nets").and_then(|group| group.hits.first()).expect("the other net is found");
+    s.ui.palette_index = crate::shell::palette::hits(&s).iter().position(|candidate| candidate.label == hit.label).expect("the net row is listed");
+    crate::shell::palette::activate(&mut s, &mut rune::Tx::default());
+    assert!(!s.selected.is_empty() && s.tour.is_some(), "the pads of the net are selected and the tour goes on");
+    assert_eq!(s.net, lesson, "the net the lesson highlights stays highlighted");
+}
+
+#[test]
+fn finishing_is_recorded_as_completed_and_leaving_early_as_skipped_and_never_both() {
+    let mut early = lamp_board([1440.0, 900.0]);
+    early.leave_tour();
+    let log = crate::ledger::RECORDED.with(|log| log.borrow().clone());
+    assert!(log.contains(&"tour:Acted".to_owned()) && log.contains(&"tour-skipped:Acted".to_owned()) && !log.contains(&"tour-completed:Acted".to_owned()), "{log:?}");
+    let mut s = lamp_board([1440.0, 900.0]);
+    crate::ledger::RECORDED.with(|log| log.borrow_mut().clear());
+    checked(&mut s);
+    repaired(&mut s);
+    checked(&mut s);
+    super::poll(&mut s, 3.0);
+    s.leave_tour();
+    let log = crate::ledger::RECORDED.with(|log| log.borrow().clone());
+    assert_eq!(log, vec!["tour-completed:Acted".to_owned()], "finishing is an outcome of its own and leaving afterwards adds no skip");
+}
+
+fn named_origin_files(s: &State) -> Vec<(std::path::PathBuf, Vec<u8>)> {
+    let engines = s.engine.iter().chain(s.workspace.parked().filter_map(|tab| tab.engine.as_ref()));
+    let mut files = Vec::new();
+    for engine in engines {
+        files.extend(engine.design().board.as_ref().map(|(path, _)| path.clone()));
+        files.extend(engine.project.as_ref().map(|project| project.path.clone()));
+    }
+    files.into_iter().map(|path| (path.clone(), std::fs::read(&path).unwrap_or_default())).collect()
+}
+
+fn named_origin_witness(s: &State) -> String {
+    let engine = s.engine.as_ref().unwrap();
+    let mut selected: Vec<String> = s.selected.iter().map(|id| id.to_string()).collect();
+    selected.sort();
+    let parked: Vec<String> = s.workspace.parked().map(|tab| format!("{}:{}:{}", tab.doc.project, tab.unsaved_work(), tab.engine.as_ref().map_or(0, |engine| engine.undo_depth()))).collect();
+    format!(
+        "{} {:?} tab {}/{} dirty {} undo {} redo {} revision {} selected {selected:?} pending {} properties {} focus {:?} board {} parked {parked:?}",
+        s.doc.project,
+        s.manager.project(),
+        s.workspace.active(),
+        s.workspace.count(),
+        s.unsaved_work(),
+        engine.undo_depth(),
+        engine.can_redo(),
+        engine.revision(),
+        s.agents.pending.is_some(),
+        s.ui.focus_properties,
+        s.focus_items,
+        s.ui.view == View::Board,
+    )
+}
+
+#[test]
+fn a_finished_circuit_and_a_second_check_give_a_named_dirty_origin_back_exactly_with_its_history_its_files_and_its_other_tabs() {
+    use super::view::{Phase, phase};
+    let mut s = State::blank();
+    s.ui.window_size = [1440.0, 900.0];
+    s.install(open::open(Path::new(pic_project()), s.look(), None).unwrap());
+    crate::shell::workspace::scenes::tabs(&mut s);
+    assert!(crate::shell::workspace::activate(&mut s, 2));
+    let footprints: Vec<_> = s.engine.as_ref().unwrap().design().pcb().footprints.iter().map(|footprint| footprint.uuid).collect();
+    for id in &footprints[..2] {
+        s.engine_call(kelvin_engine::core::Call { command: "item.delete".into(), args: json!({ "ids": [id.to_string()] }) });
+    }
+    s.engine.as_mut().unwrap().undo().expect("one deletion is undone");
+    s.set_selection(std::collections::HashSet::from([footprints[2]]));
+    assert!(s.unsaved_work() && s.engine.as_ref().unwrap().can_redo());
+    let (before, files) = (named_origin_witness(&s), named_origin_files(&s));
+    let name = s.doc.project.clone();
+    s.begin_tour().expect("the practice board opens");
+    checked(&mut s);
+    repaired(&mut s);
+    checked(&mut s);
+    super::poll(&mut s, 3.0);
+    assert_eq!(phase(&s), Phase::Done);
+    assert_eq!(s.tour_back_label(), format!("Back to {name}"), "the way back names the project");
+    s.leave_tour();
+    assert_eq!(named_origin_witness(&s), before, "identity, dirty flags, undo and redo, selection, focus and the other tabs");
+    assert_eq!(named_origin_files(&s), files, "no byte of any project file changed");
+    s.engine.as_mut().unwrap().redo().expect("the undone deletion can still be redone");
 }

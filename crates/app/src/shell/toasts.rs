@@ -147,7 +147,6 @@ pub fn view(s: &State) -> El {
     }
     card = card.child(text(t.detail.clone()).font(ty::LABEL).color(c.ink_muted).wrap())
         .children(t.details.as_deref().map(|raw| super::explain::details(raw, c)));
-    let invite = matches!(t.action, Some((_, Action::TakeTour)));
     if t.sticky {
         card = card.child(
             row()
@@ -161,7 +160,7 @@ pub fn view(s: &State) -> El {
                 .hover(c.hover)
                 .press(c.pressed)
                 .role("button")
-                .label(if invite { "Not now" } else { "Close" })
+                .label("Close")
                 .cursor(Cursor::Pointer)
                 .focusable(true)
                 .focus_ring(2.0, 2.0, c.accent)
@@ -169,7 +168,7 @@ pub fn view(s: &State) -> El {
                 .on_press(move |s: &mut State| {
                     dismiss(&mut s.ui.toasts, id, s.ui.now);
                 })
-                .child(text(if invite { "Not now" } else { "Close" }).font(ty::LABEL_STRONG).color(c.ink_muted)),
+                .child(text("Close").font(ty::LABEL_STRONG).color(c.ink_muted)),
         );
     }
     if let Some((label, action)) = t.action {
@@ -185,7 +184,7 @@ pub fn view(s: &State) -> El {
                 .hover(c.hover)
                 .press(c.pressed)
                 .role("button")
-                .label(if invite { "Finish a circuit, start the tour" } else { label })
+                .label(label)
                 .cursor(Cursor::Pointer)
                 .focusable(true)
                 .focus_ring(2.0, 2.0, c.accent)
