@@ -92,7 +92,7 @@ fn ask(s: &State, report: &Report) -> El {
 
 fn drafting(s: &State, report: &Report) -> El {
     let c = &s.theme.c;
-    let name = report.run.as_ref().map(|run| run.name.clone()).unwrap_or_default();
+    let name = report.run.as_ref().map(|run| run.name.clone()).or_else(|| report.offer.clone()).unwrap_or_default();
     let reading = if report.board { " It may read the board." } else { "" };
     col().w_full().gap(step::S4).child(text(format!("{name} is writing the report.{reading}")).role("status").font(ty::BODY).color(c.ink).wrap()).child(facts(s, report))
 }
@@ -115,7 +115,7 @@ fn confirm_card(s: &State, report: &Report) -> El {
     let c = &s.theme.c;
     let (title, body) = report.outgoing();
     let repo = draft::repo_of(TRACKER).unwrap_or(TRACKER);
-    let sheet = col().key("report-preview").max_h(LOG_H * 2.0).fill(c.well).radius(radius::ROW).border(0.5, c.rule).padding(step::S3).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(16.0).child(text(body).font(ty::MONO).color(c.ink).wrap_anywhere());
+    let sheet = col().key("report-preview").w_full().fill(c.well).radius(radius::ROW).border(0.5, c.rule).padding(step::S3).child(text(body).font(ty::MONO).color(c.ink).wrap_anywhere());
     col()
         .w_full()
         .gap(step::S4)
