@@ -185,15 +185,19 @@ fn main() {
     let scripted = smoke.is_some() || std::env::args().any(|argument| argument == "--scene" || argument == "--snap");
     let arguments: Vec<String> = std::env::args().collect();
     let paths: Vec<std::path::PathBuf> = arguments.iter().skip(1).filter(|argument| !argument.starts_with('-')).map(std::path::PathBuf::from).collect();
-    let auxiliary = scripted || rune::is_headless() || arguments.iter().any(|argument| matches!(argument.as_str(), "--new-drawing-sheet" | "--calculator")) || shell::gerbview::is_gerber_set(&paths);
+    let auxiliary = shell::launch::auxiliary_mode(&arguments, &paths, scripted, rune::is_headless());
     let seam = kelvin_engine::update::local_source().is_ok_and(|source| source.is_some());
     let updating = seam || !auxiliary;
     #[cfg(any(target_os = "windows", target_os = "linux"))]
     if !auxiliary && !rune::single_instance("dev.kelvin.Kelvin") {
         return;
     }
-    if updating && kelvin_engine::update::begin_launch(&kelvin_engine::update_check::running()) == kelvin_engine::update::Launch::Left {
-        return;
+    if updating {
+        if kelvin_engine::update::begin_launch(&kelvin_engine::update_check::running()) == kelvin_engine::update::Launch::Left {
+            return;
+        }
+    } else if let Err(error) = kelvin_engine::update::present() {
+        eprintln!("kelvin: {error}");
     }
     let saved = shell::frame::load();
     let spec = AppSpec {

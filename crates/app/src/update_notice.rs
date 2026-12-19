@@ -36,6 +36,7 @@ pub struct Updates {
     pub card: bool,
     pub ready: Option<Ready>,
     asked_for_it: bool,
+    choices: Option<(bool, bool)>,
     offer: bool,
     manual: Option<String>,
     news: Option<(String, String)>,
@@ -126,6 +127,9 @@ pub fn start(updates: &mut Updates, waker: Waker) {
         updates.ready = update::remembered(&update_check::running());
         updates.news = news(&dir);
         std::thread::Builder::new().name("kelvin-update-tidy".into()).spawn(|| update::tidy(&update_check::running())).ok();
+        if updates.news.is_none() {
+            updates.news = update::notices().into_iter().next().map(|text| ("Kelvin kept an old folder".to_owned(), text));
+        }
     }
     check(updates, &dir, now, waker, update_check::latest_release);
 }
@@ -209,18 +213,34 @@ pub fn stop_automatic_download(updates: &mut Updates) {
     }
 }
 
+pub fn remember_choices(updates: &mut Updates, enabled: bool, installs: bool) {
+    updates.choices = Some((enabled, installs));
+}
+
+fn wanted(choices: Option<(bool, bool)>, dir: &Path) -> (bool, bool) {
+    choices.unwrap_or_else(|| (allowed(dir), installs_by_itself(dir)))
+}
+
 pub fn stop_if_switched_off(updates: &mut Updates, dir: &Path) {
-    if !allowed(dir) || !installs_by_itself(dir) {
+    let (enabled, installs) = wanted(updates.choices, dir);
+    if !enabled {
+        updates.asked = None;
+    }
+    if !enabled || !installs {
         stop_automatic_download(updates);
     }
 }
 
-fn agreed_to_download() -> bool {
-    kelvin_engine::project::user_settings_dir().is_none_or(|dir| allowed(&dir) && installs_by_itself(&dir))
+fn agreed_to_download(choices: Option<(bool, bool)>) -> bool {
+    kelvin_engine::project::user_settings_dir().is_none_or(|dir| {
+        let (enabled, installs) = wanted(choices, &dir);
+        enabled && installs
+    })
 }
 
 pub fn poll(updates: &mut Updates) -> bool {
-    poll_check(updates) | poll_work(updates, agreed_to_download)
+    let choices = updates.choices;
+    poll_check(updates) | poll_work(updates, move || agreed_to_download(choices))
 }
 
 fn poll_check(updates: &mut Updates) -> bool {
@@ -233,6 +253,10 @@ fn poll_check(updates: &mut Updates) -> bool {
             return false;
         }
     };
+    if !wanted(updates.choices, dir).0 {
+        updates.asked = None;
+        return false;
+    }
     remember(dir, "release", remembered_json(&release));
     updates.asked = None;
     updates.found = Some(release).filter(|release| update_check::is_newer(release, &update_check::running()));
@@ -323,13 +347,17 @@ fn restart_now(s: &mut State) {
     crate::shell::leaving::restart(s);
 }
 
-fn consents(dir: Option<&Path>, relaunch: bool, asked_for_it: bool) -> bool {
-    relaunch || dir.is_none_or(|dir| allowed(dir) && (installs_by_itself(dir) || asked_for_it))
+fn consents(dir: Option<&Path>, relaunch: bool, asked_for_it: bool, choices: Option<(bool, bool)>) -> bool {
+    relaunch
+        || dir.is_none_or(|dir| {
+            let (enabled, installs) = wanted(choices, dir);
+            enabled && (installs || asked_for_it)
+        })
 }
 
 pub fn plan(s: &mut State, accepted: Option<Ready>) -> Option<(Ready, Option<Vec<String>>)> {
     let relaunch = accepted.is_some();
-    if rune::is_headless() || !consents(kelvin_engine::project::user_settings_dir().as_deref(), relaunch, s.updates.asked_for_it) {
+    if rune::is_headless() || !consents(kelvin_engine::project::user_settings_dir().as_deref(), relaunch, s.updates.asked_for_it, s.updates.choices) {
         return None;
     }
     let ready = match accepted {
@@ -645,13 +673,13 @@ mod tests {
     #[test]
     fn a_ready_update_installs_on_a_plain_quit_only_while_the_user_still_agrees_to_it() {
         let dir = crate::test_ref::scratch("update-consent");
-        assert!(consents(Some(&dir), false, false), "a fresh settings folder: updates and the install switch are on");
+        assert!(consents(Some(&dir), false, false, None), "a fresh settings folder: updates and the install switch are on");
         set_installs_by_itself(&dir, false);
-        assert!(!consents(Some(&dir), false, false), "the install switch was turned off after the download");
-        assert!(consents(Some(&dir), false, true), "the user pressed Download update");
-        assert!(consents(Some(&dir), true, false), "Restart now is the answer of the moment");
+        assert!(!consents(Some(&dir), false, false, None), "the install switch was turned off after the download");
+        assert!(consents(Some(&dir), false, true, None), "the user pressed Download update");
+        assert!(consents(Some(&dir), true, false, None), "Restart now is the answer of the moment");
         set_answer(&dir, false);
-        assert!(!consents(Some(&dir), false, true), "the user switched the updates off");
+        assert!(!consents(Some(&dir), false, true, None), "the user switched the updates off");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -661,8 +689,8 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join(FILE), "{ not json").unwrap();
         assert!(!allowed(&dir) && !installs_by_itself(&dir), "the defaults are not assumed when the file cannot be read");
-        assert!(!consents(Some(&dir), false, true), "not even for a download the user asked for");
-        assert!(consents(Some(&dir), true, false), "pressing Restart now is still the answer of the moment");
+        assert!(!consents(Some(&dir), false, true, None), "not even for a download the user asked for");
+        assert!(consents(Some(&dir), true, false, None), "pressing Restart now is still the answer of the moment");
         std::fs::remove_file(dir.join(FILE)).unwrap();
         assert!(allowed(&dir) && installs_by_itself(&dir), "no file at all is a fresh start");
         let _ = std::fs::remove_dir_all(&dir);

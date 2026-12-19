@@ -9,6 +9,7 @@ kernel-oracle = []
 mem-probe = []
 
 [dependencies]
+kelvin-launcher.workspace = true
 serde.workspace = true
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 rustybuzz.workspace = true

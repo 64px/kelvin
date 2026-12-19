@@ -2,8 +2,9 @@ use std::fs::{File, OpenOptions, TryLockError};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use kelvin_launcher::version::valid_version;
+
 use super::target::{shape, sibling};
-use super::version::valid_version;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Phase {
@@ -74,7 +75,7 @@ impl Work {
     }
 }
 
-fn fresh_id() -> String {
+pub(super) fn fresh_id() -> String {
     use std::hash::{BuildHasher, Hasher};
     let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
     hasher.write_u128(SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_nanos()));
@@ -244,15 +245,13 @@ pub(super) fn join(work: &Work, limit: Duration) -> Result<File, String> {
     }
 }
 
-#[cfg(unix)]
-pub(super) fn sync_dir(path: &Path) {
-    if let Ok(directory) = File::open(path) {
-        let _ = directory.sync_all();
-    }
+pub(super) fn sync_dir(path: &Path) -> Result<(), String> {
+    kelvin_launcher::layout::sync_dir(path).map_err(|error| named(path, error))
 }
 
-#[cfg(not(unix))]
-pub(super) fn sync_dir(_path: &Path) {}
+pub(super) fn young(guard: &Guard) -> bool {
+    std::fs::metadata(guard.work.journal()).and_then(|meta| meta.modified()).ok().and_then(|modified| SystemTime::now().duration_since(modified).ok()).is_some_and(|age| age < Duration::from_secs(300))
+}
 
 pub(super) fn write(guard: &Guard, txn: &Txn) -> Result<(), String> {
     use std::io::Write;
@@ -263,8 +262,7 @@ pub(super) fn write(guard: &Guard, txn: &Txn) -> Result<(), String> {
     file.write_all(text.as_bytes()).and_then(|()| file.sync_all()).map_err(|error| named(&temporary, error))?;
     drop(file);
     std::fs::rename(&temporary, work.journal()).map_err(|error| named(&work.journal(), error))?;
-    sync_dir(&work.0);
-    Ok(())
+    sync_dir(&work.0)
 }
 
 pub(super) fn read(guard: &Guard) -> Result<Option<Txn>, String> {
@@ -284,12 +282,15 @@ pub(super) fn read(guard: &Guard) -> Result<Option<Txn>, String> {
     }
 }
 
-pub(super) fn clear(guard: &Guard, txn: &Txn) {
+pub(super) fn clear(guard: &Guard, txn: &Txn) -> Result<(), String> {
     let work = &guard.work;
-    let _ = std::fs::remove_file(work.journal());
-    sync_dir(&work.0);
-    let _ = std::fs::remove_file(work.ack(&txn.id));
-    let _ = std::fs::remove_file(work.launch(&txn.id));
+    for marker in [work.ack(&txn.id), work.launch(&txn.id), work.journal()] {
+        match std::fs::remove_file(&marker) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(named(&marker, error)),
+            _ => {}
+        }
+    }
+    sync_dir(&work.0)
 }
 
 #[cfg(test)]

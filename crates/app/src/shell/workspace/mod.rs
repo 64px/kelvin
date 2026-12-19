@@ -32,7 +32,7 @@ struct Tab {
     parked: Option<Box<State>>,
     memory: Memory,
     asked: bool,
-    resolved: bool,
+    resolved: Option<u64>,
     changed: Vec<shared::ChangedElsewhere>,
     quiet: bool,
     announced: bool,
@@ -392,12 +392,12 @@ pub fn holds(s: &State) -> bool {
 pub fn forget_quit(s: &mut State) {
     for tab in &mut s.workspace.tabs {
         tab.asked = false;
-        tab.resolved = false;
+        tab.resolved = None;
     }
 }
 
 pub fn unresolved(s: &State) -> bool {
-    s.workspace.tabs.iter().any(|tab| !tab.resolved && tab.parked.as_deref().is_some_and(State::unsaved_work))
+    s.workspace.tabs.iter().any(|tab| tab.parked.as_deref().is_some_and(|parked| parked.unsaved_work() && tab.resolved != Some(parked.work_stamp())))
 }
 
 pub fn ask_before_quit(s: &mut State, quit: impl FnOnce(&mut State) + 'static) {
@@ -411,8 +411,9 @@ fn ask_next(s: &mut State, quit: Box<dyn FnOnce(&mut State)>) {
     if !s.workspace.tabs[active].asked {
         s.workspace.tabs[active].asked = true;
         return s.before_quitting_the_tab(move |s| {
+            let stamp = s.work_stamp();
             if let Some(tab) = s.workspace.tabs.get_mut(active) {
-                tab.resolved = true;
+                tab.resolved = Some(stamp);
             }
             ask_next(s, quit)
         });
@@ -427,7 +428,14 @@ fn ask_next(s: &mut State, quit: Box<dyn FnOnce(&mut State)>) {
             super::leaving::cancel(s);
             s.say(Kind::Refusal { near: None }, "Kelvin did not quit", format!("{name} has unsaved changes. {why}"));
         }
-        None => quit(s),
+        None => match s.workspace.tabs.iter().position(|tab| tab.parked.as_deref().is_some_and(|parked| parked.unsaved_work() && tab.resolved != Some(parked.work_stamp()))) {
+            Some(index) => {
+                s.workspace.tabs[index].asked = false;
+                s.workspace.tabs[index].resolved = None;
+                ask_next(s, quit)
+            }
+            None => quit(s),
+        },
     }
 }
 
@@ -437,7 +445,7 @@ pub fn left(s: &mut State) {
         parked.shutdown_plugin_processes();
         parked.finish_saving();
         parked.write_view_settings();
-        let keep = parked.unsaved_work() && !tab.resolved;
+        let keep = parked.unsaved_work() && tab.resolved != Some(parked.work_stamp());
         parked.close_autosave(keep);
         crate::project_manager::release(parked, keep);
     }

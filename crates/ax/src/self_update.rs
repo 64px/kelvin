@@ -9,7 +9,7 @@ pub const USAGE: &str = "usage: kelvin update [--check] [--install] [--relaunch]
 \n\
 Looks for a newer Kelvin on GitHub, downloads it, checks its signature and checksum, and unpacks it next to this install.\n\
   --check        only look for a newer release\n\
-  --install      replace this install with the downloaded version when this command ends\n\
+  --install      install the downloaded version; it opens the next time Kelvin starts\n\
   --relaunch     start the new version after --install\n\
   --launch-arg   an argument for the new version, such as a project to open (repeatable)\n\
 \n\
@@ -20,11 +20,8 @@ fn said(code: i32, stdout: String, stderr: String) -> Outcome {
 }
 
 pub fn run(args: &[String]) -> Outcome {
-    if args.iter().any(|word| word == "--swap") {
-        return match args {
-            [only] if only == "--swap" => said(update::run_helper(), String::new(), String::new()),
-            _ => said(2, String::new(), format!("--swap takes no arguments\n{USAGE}\n")),
-        };
+    if let Some(rest) = args.strip_prefix(&["--swap".to_owned()]) {
+        return said(update::run_helper(rest), String::new(), String::new());
     }
     update::recover();
     let (mut check, mut install, mut relaunch, mut launch) = (false, false, false, Vec::new());
@@ -66,7 +63,8 @@ pub fn run(args: &[String]) -> Outcome {
             return said(1, out, "kelvin update: Kelvin is open in another window. Close it, then run this command again.\n".to_owned());
         }
         match update::install(&ready, relaunch.then_some(launch)) {
-            Ok(()) => out.push_str("Installing now. This command ends, and the new version replaces this one.\n"),
+            Ok(()) if cfg!(target_os = "macos") => out.push_str("Installing now. This command ends, and the new version replaces this one.\n"),
+            Ok(()) => out.push_str(&format!("Kelvin {} is installed next to this version. It opens the next time Kelvin starts.\n", ready.version)),
             Err(Failure::Manual(reason)) => return said(3, out, format!("Kelvin cannot update this copy by itself: {reason}.\nThe release page is {}\n", release.page)),
             Err(failure) => return said(1, out, format!("kelvin update: {failure}\n")),
         }

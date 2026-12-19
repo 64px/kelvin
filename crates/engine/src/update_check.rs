@@ -1,8 +1,6 @@
-use std::cmp::Ordering;
-
 use serde_json::Value;
 
-use crate::update::valid_version;
+use kelvin_launcher::version::{Version, valid_version};
 
 const LATEST: &str = "https://api.github.com/repos/hridaya423/kelvin/releases/latest";
 const PAGES: &str = "https://github.com/hridaya423/kelvin/";
@@ -30,50 +28,6 @@ pub struct Release {
     pub page: String,
     pub notes: Vec<String>,
     pub assets: Vec<Asset>,
-}
-
-#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum Part {
-    Number(u64),
-    Word(String),
-}
-
-#[derive(Debug, PartialEq, Eq)]
-struct Version {
-    numbers: [u64; 3],
-    preview: Vec<Part>,
-}
-
-impl Version {
-    fn parse(text: &str) -> Option<Version> {
-        let text = text.strip_prefix('v').unwrap_or(text);
-        if !valid_version(text) {
-            return None;
-        }
-        let (release, preview) = match text.split_once('-') {
-            Some((release, preview)) => (release, preview.split('.').map(|part| part.parse().map_or_else(|_| Part::Word(part.to_owned()), Part::Number)).collect()),
-            None => (text, Vec::new()),
-        };
-        let numbers = release.split('.').map(str::parse).collect::<Result<Vec<u64>, _>>().ok()?;
-        Some(Version { numbers: numbers.try_into().ok()?, preview })
-    }
-}
-
-impl Ord for Version {
-    fn cmp(&self, other: &Self) -> Ordering {
-        self.numbers.cmp(&other.numbers).then_with(|| match (self.preview.is_empty(), other.preview.is_empty()) {
-            (true, true) => Ordering::Equal,
-            (true, false) => Ordering::Greater,
-            (false, true) => Ordering::Less,
-            (false, false) => self.preview.cmp(&other.preview),
-        })
-    }
-}
-
-impl PartialOrd for Version {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
 }
 
 pub fn due(last: Option<u64>, now: u64) -> bool {

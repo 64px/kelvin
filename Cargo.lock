@@ -2491,6 +2491,7 @@ dependencies = [
  "fontdb",
  "getrandom 0.3.4",
  "image",
+ "kelvin-launcher",
  "libc",
  "libloading",
  "libz-sys",
@@ -2516,6 +2517,10 @@ dependencies = [
  "windows-sys 0.61.2",
  "zstd-safe",
 ]
+
+[[package]]
+name = "kelvin-launcher"
+version = "0.2.0"
 
 [[package]]
 name = "kelvin-plugins"
@@ -7005,6 +7010,7 @@ dependencies = [
  "kelvin-api",
  "kelvin-ax",
  "kelvin-engine",
+ "kelvin-launcher",
  "kelvin-render",
  "miniz_oxide 0.8.9",
  "png 0.18.1",

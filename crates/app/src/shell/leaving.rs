@@ -11,7 +11,7 @@ use crate::shell::feedback::Kind;
 #[derive(Default)]
 pub struct Leaving {
     quit: Option<Rc<dyn Fn()>>,
-    discarded: bool,
+    discarded: Option<u64>,
     after_exports: bool,
     after_command: bool,
     restart: Option<Ready>,
@@ -158,7 +158,7 @@ fn ask(s: &mut State) {
     }
     s.manager.shown = false;
     super::workspace::ask_before_quit(s, |s| {
-        s.leaving.discarded = true;
+        s.leaving.discarded = Some(s.work_stamp());
         s.leaving.relaunch = s.leaving.restart.take();
         if let Some(quit) = s.leaving.quit.clone() {
             quit();
@@ -179,7 +179,7 @@ pub fn left(s: &mut State, _: &mut Tx) {
     }
     super::palette::form_export::finish(s);
     s.finish_saving();
-    let keep = s.unsaved_work() && !s.leaving.discarded;
+    let keep = s.unsaved_work() && s.leaving.discarded != Some(s.work_stamp());
     s.write_view_settings();
     s.close_autosave(keep);
     crate::project_manager::release(s, keep);
@@ -199,6 +199,11 @@ fn library_unsaved(engine: &Engine) -> bool {
 }
 
 impl State {
+    pub(crate) fn work_stamp(&self) -> u64 {
+        let revision = self.engine.as_ref().map_or(0, |engine| engine.revision());
+        revision.wrapping_mul(4) | u64::from(self.unsaved_jobset().is_some()) << 1 | u64::from(self.symbol_editor.edited)
+    }
+
     pub(crate) fn unsaved_work(&self) -> bool {
         self.unsaved_project() || self.unsaved_jobset().is_some()
     }

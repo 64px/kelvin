@@ -1,9 +1,13 @@
 use std::ffi::OsStr;
+use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
-use super::target::{BUNDLE_ID, INVENTORY, MARKER, app_program, cli_program, installed_version};
+use super::target::{BUNDLE_ID, INVENTORY, MARKER, app_program, cli_program, differences, installed_version};
+use kelvin_launcher::layout;
 
+#[cfg(any(target_os = "macos", test))]
 const TEAM: &str = "DV6NC6KRYL";
 const MAX_ENTRIES: usize = 200_000;
 const MAX_DEPTH: usize = 64;
@@ -19,17 +23,26 @@ pub(super) const ASSET: Option<&str> = if cfg!(target_arch = "x86_64") { Some("K
 pub(super) enum Fault {
     Bad(String),
     Io(String),
+    Said(String),
 }
 
 impl Fault {
     pub fn refuses(&self) -> bool {
         matches!(self, Fault::Bad(_))
     }
+
+    #[cfg(target_os = "macos")]
+    fn verdict(self) -> Fault {
+        match self {
+            Fault::Said(text) => Fault::Bad(text),
+            other => other,
+        }
+    }
 }
 
 impl std::fmt::Display for Fault {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let (Fault::Bad(text) | Fault::Io(text)) = self;
+        let (Fault::Bad(text) | Fault::Io(text) | Fault::Said(text)) = self;
         formatter.write_str(text)
     }
 }
@@ -38,13 +51,84 @@ fn bad<T>(text: impl Into<String>) -> Result<T, Fault> {
     Err(Fault::Bad(text.into()))
 }
 
-fn run(command: &mut Command, what: &str) -> Result<String, Fault> {
-    let output = command.stdin(Stdio::null()).output().map_err(|error| Fault::Io(format!("{what} could not start: {error}")))?;
-    if output.status.success() {
-        return Ok(String::from_utf8_lossy(&output.stdout).into_owned());
+pub(super) struct Budget {
+    pub deadline: Duration,
+    pub output: usize,
+    pub grow: Option<(PathBuf, u64)>,
+}
+
+#[cfg(target_os = "macos")]
+const QUICK: Budget = Budget { deadline: Duration::from_secs(120), output: 1 << 20, grow: None };
+const LISTING: Budget = Budget { deadline: Duration::from_secs(300), output: 64 << 20, grow: None };
+const EXPANDED: u64 = 6 << 30;
+
+fn size_of(folder: &Path) -> u64 {
+    let (mut total, mut stack) = (0u64, vec![folder.to_path_buf()]);
+    while let Some(directory) = stack.pop() {
+        for entry in std::fs::read_dir(&directory).into_iter().flatten().flatten() {
+            match entry.metadata() {
+                Ok(meta) if meta.is_dir() => stack.push(entry.path()),
+                Ok(meta) => total += meta.len(),
+                Err(_) => {}
+            }
+        }
     }
-    let said = String::from_utf8_lossy(&output.stderr);
-    Err(Fault::Io(format!("{what} failed ({}): {}", output.status, said.trim().lines().last().unwrap_or(""))))
+    total
+}
+
+fn read_up_to(source: impl Read + Send + 'static, limit: usize) -> std::thread::JoinHandle<(Vec<u8>, bool)> {
+    std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let mut taken = source.take(limit as u64 + 1);
+        let _ = taken.read_to_end(&mut bytes);
+        let over = bytes.len() > limit;
+        bytes.truncate(limit);
+        (bytes, over)
+    })
+}
+
+pub(super) fn run_with(command: &mut Command, what: &str, budget: &Budget) -> Result<String, Fault> {
+    let mut child = command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|error| Fault::Io(format!("{what} could not start: {error}")))?;
+    let out = read_up_to(child.stdout.take().ok_or_else(|| Fault::Io(format!("{what} has no output")))?, budget.output);
+    let err = read_up_to(child.stderr.take().ok_or_else(|| Fault::Io(format!("{what} has no output")))?, 8192);
+    let started = Instant::now();
+    let mut checked = Instant::now();
+    let stopped = |child: &mut std::process::Child, fault: Fault| {
+        let _ = child.kill();
+        let _ = child.wait();
+        fault
+    };
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if started.elapsed() >= budget.deadline => return Err(stopped(&mut child, Fault::Io(format!("{what} did not finish in {} seconds", budget.deadline.as_secs())))),
+            Ok(None) => {}
+            Err(error) => return Err(stopped(&mut child, Fault::Io(format!("{what} cannot be watched: {error}")))),
+        }
+        if let Some((folder, limit)) = &budget.grow
+            && checked.elapsed() >= Duration::from_millis(500)
+        {
+            checked = Instant::now();
+            if size_of(folder) > *limit {
+                return Err(stopped(&mut child, Fault::Bad(format!("{what} would unpack more than {} GiB", limit >> 30))));
+            }
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    let ((bytes, over), (said, _)) = (out.join().map_err(|_| Fault::Io(format!("{what} output was lost")))?, err.join().map_err(|_| Fault::Io(format!("{what} output was lost")))?);
+    if over {
+        return bad(format!("{what} printed more than {} MiB", budget.output >> 20));
+    }
+    if status.success() {
+        return Ok(String::from_utf8_lossy(&bytes).into_owned());
+    }
+    let said = String::from_utf8_lossy(&said);
+    Err(Fault::Said(format!("{what} failed ({status}): {}", said.trim().lines().last().unwrap_or(""))))
+}
+
+#[cfg(target_os = "macos")]
+fn run(command: &mut Command, what: &str) -> Result<String, Fault> {
+    run_with(command, what, &QUICK)
 }
 
 pub(super) fn entry_name_is_safe(name: &str) -> bool {
@@ -172,36 +256,28 @@ fn tar() -> PathBuf {
 
 #[cfg(any(not(target_os = "macos"), test))]
 fn list(archive: &Path) -> Result<String, Fault> {
-    let names = run(Command::new(tar()).arg("-tf").arg(archive), "listing the archive")?;
-    let long = run(Command::new(tar()).arg("-tvf").arg(archive), "listing the archive")?;
+    let names = run_with(Command::new(tar()).arg("-tf").arg(archive), "listing the archive", &LISTING)?;
+    let long = run_with(Command::new(tar()).arg("-tvf").arg(archive), "listing the archive", &LISTING)?;
     check_listing(&names, &long)
 }
 
 #[cfg(not(target_os = "macos"))]
-pub(super) fn inspect(archive: &Path, _scratch: &Path) -> Result<String, Fault> {
+pub(super) fn extract(archive: &Path, container: &Path, _root: &OsStr, version: &str, _scratch: &Path) -> Result<PathBuf, Fault> {
     let top = list(archive)?;
-    let member = |name: &str, what: &str| run(Command::new(tar()).arg("-xOf").arg(archive).arg(format!("{top}/{name}")), what).or_else(|fault| bad(format!("the package lacks {name} ({fault})")));
-    let marker = member(MARKER, "reading the package marker")?;
-    if marker.len() > 64 || marker.trim() != BUNDLE_ID {
-        return bad("the package is not Kelvin's");
-    }
-    let version = member("VERSION", "reading the package version")?;
-    let version = version.trim();
-    if super::version::valid_version(version) { Ok(version.to_owned()) } else { bad("the package does not say which version it is") }
-}
-
-#[cfg(not(target_os = "macos"))]
-pub(super) fn extract(archive: &Path, container: &Path, name: &OsStr, _scratch: &Path) -> Result<PathBuf, Fault> {
-    let top = list(archive)?;
-    run(Command::new(tar()).arg("-xf").arg(archive).arg("-C").arg(container), "unpacking the archive")?;
+    let budget = Budget { deadline: Duration::from_secs(1800), output: 1 << 20, grow: Some((container.to_path_buf(), EXPANDED)) };
+    run_with(Command::new(tar()).arg("-xf").arg(archive).arg("-C").arg(container), "unpacking the archive", &budget)?;
     let unpacked = container.join(&top);
     check_tree(&unpacked, false)?;
-    let staged = container.join(name);
-    if staged != unpacked {
-        std::fs::rename(&unpacked, &staged).map_err(|error| Fault::Io(format!("{}: {error}", staged.display())))?;
+    let unit = unpacked.join(layout::app_folder_name(version));
+    if !std::fs::symlink_metadata(&unit).is_ok_and(|meta| meta.is_dir()) {
+        return bad(format!("the package does not hold {}", layout::app_folder_name(version)));
     }
-    check_package(&staged)?;
-    Ok(staged)
+    check_package(&unit)?;
+    let listed = differences(&unit, true).map_err(Fault::Io)?;
+    if let Some(first) = listed.first() {
+        return bad(format!("the package does not match its own file list ({first})"));
+    }
+    Ok(unit)
 }
 
 #[cfg(target_os = "macos")]
@@ -209,7 +285,7 @@ fn mounted<T>(archive: &Path, scratch: &Path, work: impl FnOnce(&Path) -> Result
     let mount = scratch.join(format!("mount-{}", std::process::id()));
     let _ = std::fs::remove_dir(&mount);
     std::fs::create_dir_all(scratch).and_then(|()| std::fs::create_dir(&mount)).map_err(|error| Fault::Io(format!("{}: {error}", mount.display())))?;
-    let attached = run(Command::new("hdiutil").args(["attach", "-nobrowse", "-readonly", "-noautoopen", "-mountpoint"]).arg(&mount).arg(archive), "attaching the disk image");
+    let attached = run_with(Command::new("hdiutil").args(["attach", "-nobrowse", "-readonly", "-noautoopen", "-mountpoint"]).arg(&mount).arg(archive), "attaching the disk image", &Budget { deadline: Duration::from_secs(300), output: 1 << 20, grow: None });
     let outcome = attached.and_then(|_| work(&mount));
     let detached = run(Command::new("hdiutil").arg("detach").arg(&mount), "detaching the disk image").or_else(|_| run(Command::new("hdiutil").args(["detach", "-force"]).arg(&mount), "detaching the disk image"));
     let _ = std::fs::remove_dir(&mount);
@@ -239,11 +315,11 @@ pub(super) fn inspect(archive: &Path, scratch: &Path) -> Result<String, Fault> {
 }
 
 #[cfg(target_os = "macos")]
-pub(super) fn extract(archive: &Path, container: &Path, name: &OsStr, scratch: &Path) -> Result<PathBuf, Fault> {
+pub(super) fn extract(archive: &Path, container: &Path, name: &OsStr, _version: &str, scratch: &Path) -> Result<PathBuf, Fault> {
     let staged = container.join(name);
     mounted(archive, scratch, |mount| {
         let app = the_app(mount)?;
-        run(Command::new("ditto").arg(&app).arg(&staged), "copying the app").map(|_| ())
+        run_with(Command::new("ditto").arg(&app).arg(&staged), "copying the app", &Budget { deadline: Duration::from_secs(1800), output: 1 << 20, grow: Some((container.to_path_buf(), EXPANDED)) }).map(|_| ())
     })?;
     check_tree(&staged, true)?;
     check_package(&staged)?;
@@ -261,16 +337,21 @@ pub(super) fn staged_version(root: &Path) -> Result<String, Fault> {
     installed_version(root).or_else(|error| bad(error))
 }
 
+#[cfg(any(target_os = "macos", test))]
 fn requirement() -> String {
     format!("anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and certificate leaf[subject.OU] = \"{TEAM}\"")
 }
 
 #[cfg(target_os = "macos")]
 pub(super) fn check_signature(app: &Path) -> Result<(), Fault> {
-    run(Command::new("codesign").args(["--verify", "--deep", "--strict"]).arg(app), "the code signature check").or_else(|error| bad(error.to_string()))?;
-    run(Command::new("codesign").args(["--verify", "--strict"]).arg(format!("-R={}", requirement())).arg(app), "the check for Kelvin's team")
+    let slow = Budget { deadline: Duration::from_secs(300), output: 1 << 20, grow: None };
+    run_with(Command::new("codesign").args(["--verify", "--deep", "--strict"]).arg(app), "the code signature check", &slow).map_err(Fault::verdict)?;
+    run_with(Command::new("codesign").args(["--verify", "--strict"]).arg(format!("-R={}", requirement())).arg(app), "the check for Kelvin's team", &slow)
         .map(|_| ())
-        .or_else(|error| bad(format!("the app is not signed by Kelvin's developer team {TEAM}: {error}")))
+        .map_err(|fault| match fault {
+            Fault::Said(error) => Fault::Bad(format!("the app is not signed by Kelvin's developer team {TEAM}: {error}")),
+            other => other,
+        })
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -278,10 +359,18 @@ pub(super) fn check_signature(_root: &Path) -> Result<(), Fault> {
     Ok(())
 }
 
+pub(super) fn verify_bundle(app: &Path) -> Result<(), Fault> {
+    if !cfg!(target_os = "macos") {
+        return Ok(());
+    }
+    let slow = Budget { deadline: Duration::from_secs(300), output: 1 << 20, grow: None };
+    run_with(Command::new("codesign").args(["--verify", "--deep", "--strict"]).arg(app), "the code signature check", &slow).map(|_| ())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::update::target::fake_package;
+    use crate::update::target::fake_unit;
 
     fn folder(name: &str) -> PathBuf {
         let folder = std::env::temp_dir().join(format!("kelvin-unpack-{name}-{}", std::process::id()));
@@ -351,7 +440,7 @@ mod tests {
     fn a_package_whose_programs_or_marker_are_not_plain_files_is_refused() {
         let directory = folder("package");
         let root = directory.join("Kelvin");
-        fake_package(&root, "0.3.0");
+        fake_unit(&root, "0.3.0");
         check_package(&root).unwrap();
         if !cfg!(target_os = "macos") {
             std::fs::remove_file(root.join(INVENTORY)).unwrap();
@@ -377,34 +466,95 @@ mod tests {
 
     #[cfg(not(target_os = "macos"))]
     #[test]
-    fn an_archive_with_one_program_folder_is_unpacked_to_that_folder_and_one_with_loose_files_or_links_is_refused_before_anything_is_written() {
+    fn an_archive_with_one_program_folder_is_unpacked_to_the_unit_of_its_version_and_loose_files_links_or_a_list_that_differs_are_refused_before_anything_is_trusted() {
         let directory = folder("archive");
         let source = directory.join("source");
-        fake_package(&source.join("Kelvin"), "9.9.9");
+        fake_unit(&source.join("Kelvin").join("app-9.9.9"), "9.9.9");
         std::fs::write(source.join("loose.txt"), b"x").unwrap();
         let good = make(&directory, &[], &["Kelvin"]);
-        assert_eq!(inspect(&good, &directory).unwrap(), "9.9.9");
         std::fs::create_dir(directory.join("stage")).unwrap();
-        let staged = extract(&good, &directory.join("stage"), OsStr::new("Renamed"), &directory).unwrap();
-        assert_eq!(staged, directory.join("stage").join("Renamed"));
-        assert_eq!(std::fs::read(app_program(&staged)).unwrap(), b"app");
-        assert_eq!(staged_version(&staged).unwrap(), "9.9.9");
-        let missing_stage = extract(&good, &directory.join("absent"), OsStr::new("Renamed"), &directory).unwrap_err();
+        let unit = extract(&good, &directory.join("stage"), OsStr::new(""), "9.9.9", &directory).unwrap();
+        assert_eq!(unit, directory.join("stage").join("Kelvin").join("app-9.9.9"));
+        assert_eq!(std::fs::read(app_program(&unit)).unwrap(), b"app 9.9.9");
+        assert_eq!(staged_version(&unit).unwrap(), "9.9.9");
+        let missing_stage = extract(&good, &directory.join("absent"), OsStr::new(""), "9.9.9", &directory).unwrap_err();
         assert!(!missing_stage.refuses() && !directory.join("absent").exists(), "a folder that is not there is the caller's fault and is not made: {missing_stage}");
+
+        std::fs::create_dir(directory.join("stage1")).unwrap();
+        let wrong = extract(&good, &directory.join("stage1"), OsStr::new(""), "9.9.8", &directory).unwrap_err();
+        assert!(wrong.refuses() && wrong.to_string().contains("does not hold app-9.9.8"), "{wrong}");
 
         let loose = make(&directory, &[], &["Kelvin", "loose.txt"]);
         std::fs::create_dir(directory.join("stage2")).unwrap();
-        let refused = extract(&loose, &directory.join("stage2"), OsStr::new("Kelvin"), &directory).unwrap_err();
+        let refused = extract(&loose, &directory.join("stage2"), OsStr::new(""), "9.9.9", &directory).unwrap_err();
         assert!(refused.to_string().contains("one program folder") && refused.refuses());
         assert_eq!(std::fs::read_dir(directory.join("stage2")).unwrap().count(), 0, "nothing was unpacked");
-        let unreadable = extract(&directory.join("missing.tar.xz"), &directory.join("stage2"), OsStr::new("Kelvin"), &directory).unwrap_err();
+        let unreadable = extract(&directory.join("missing.tar.xz"), &directory.join("stage2"), OsStr::new(""), "9.9.9", &directory).unwrap_err();
         assert!(!unreadable.refuses(), "an archive that cannot be read is a passing fault, not a verdict on the release: {unreadable}");
+
+        std::fs::write(source.join("Kelvin").join("app-9.9.9").join("share").join("stock.txt"), b"changed after the list was made").unwrap();
+        let altered = make(&directory, &[], &["Kelvin"]);
+        std::fs::create_dir(directory.join("stage3")).unwrap();
+        let refused = extract(&altered, &directory.join("stage3"), OsStr::new(""), "9.9.9", &directory).unwrap_err();
+        assert!(refused.refuses() && refused.to_string().contains("stock.txt"), "{refused}");
 
         std::fs::write(directory.join("escaped"), b"x").unwrap();
         let outside = make(&directory, &["-P"], &["../escaped"]);
         std::fs::create_dir(directory.join("stage4")).unwrap();
-        assert!(extract(&outside, &directory.join("stage4"), OsStr::new("Kelvin"), &directory).unwrap_err().to_string().contains("leaves its folder"));
+        assert!(extract(&outside, &directory.join("stage4"), OsStr::new(""), "9.9.9", &directory).unwrap_err().to_string().contains("leaves its folder"));
         assert_eq!(std::fs::read_dir(directory.join("stage4")).unwrap().count(), 0);
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn waits() -> Command {
+        if cfg!(windows) {
+            let mut command = Command::new("ping");
+            command.args(["-n", "30", "127.0.0.1"]);
+            command
+        } else {
+            let mut command = Command::new("sleep");
+            command.arg("30");
+            command
+        }
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn a_program_that_hangs_is_stopped_at_its_deadline_and_one_that_prints_too_much_is_stopped_at_its_limit_and_neither_is_a_verdict_on_the_release_except_the_flood() {
+        let started = Instant::now();
+        let hung = run_with(&mut waits(), "a test program", &Budget { deadline: Duration::from_millis(300), output: 1 << 20, grow: None }).unwrap_err();
+        assert!(!hung.refuses() && hung.to_string().contains("did not finish"), "{hung}");
+        assert!(started.elapsed() < Duration::from_secs(10), "the hung program was killed and not waited for");
+
+        let directory = folder("flood");
+        let source = directory.join("source").join("Kelvin");
+        std::fs::create_dir_all(&source).unwrap();
+        for index in 0..300 {
+            std::fs::write(source.join(format!("a-long-name-for-a-file-number-{index}.txt")), b"x").unwrap();
+        }
+        let archive = make(&directory, &[], &["Kelvin"]);
+        let flood = run_with(Command::new(tar()).arg("-tf").arg(&archive), "listing the archive", &Budget { deadline: Duration::from_secs(60), output: 2000, grow: None }).unwrap_err();
+        assert!(flood.refuses() && flood.to_string().contains("printed more than"), "{flood}");
+        let all = run_with(Command::new(tar()).arg("-tf").arg(&archive), "listing the archive", &LISTING).unwrap();
+        assert_eq!(all.lines().count(), 301, "the same listing within its limit is read whole");
+        let failed = run_with(Command::new(tar()).arg("-tf").arg(directory.join("missing")), "listing the archive", &LISTING).unwrap_err();
+        assert!(!failed.refuses() && matches!(failed, Fault::Said(_)), "{failed}");
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_program_that_unpacks_more_than_its_budget_is_stopped_while_it_writes() {
+        let directory = folder("grow");
+        let container = directory.join("out");
+        std::fs::create_dir(&container).unwrap();
+        let mut writer = Command::new("sh");
+        writer.arg("-c").arg(format!("for i in 1 2 3 4 5 6 7 8 9 10; do head -c 5000 /dev/zero > '{}'/f$i; sleep 0.3; done", container.display()));
+        let started = Instant::now();
+        let stopped = run_with(&mut writer, "unpacking the archive", &Budget { deadline: Duration::from_secs(60), output: 1 << 20, grow: Some((container.clone(), 12_000)) }).unwrap_err();
+        assert!(stopped.refuses() && stopped.to_string().contains("would unpack more than"), "{stopped}");
+        assert!(started.elapsed() < Duration::from_millis(2900) && std::fs::read_dir(&container).unwrap().count() < 10, "it was stopped before it finished");
         let _ = std::fs::remove_dir_all(&directory);
     }
 
@@ -413,7 +563,7 @@ mod tests {
     fn the_listing_of_a_real_archive_with_a_symbolic_or_a_hard_link_is_refused() {
         let directory = folder("links");
         let source = directory.join("source");
-        fake_package(&source.join("Kelvin"), "9.9.9");
+        fake_unit(&source.join("Kelvin"), "9.9.9");
         let plain = make(&directory, &[], &["Kelvin"]);
         assert_eq!(list(&plain).unwrap(), "Kelvin");
         std::os::unix::fs::symlink("/etc/passwd", source.join("Kelvin").join("soft")).unwrap();
@@ -429,7 +579,7 @@ mod tests {
     #[cfg(target_os = "macos")]
     fn app(directory: &Path, version: &str, identifier: &str) -> PathBuf {
         let app = directory.join("Kelvin.app");
-        fake_package(&app, version);
+        fake_unit(&app, version);
         for program in [app_program(&app), cli_program(&app)] {
             std::fs::copy("/usr/bin/true", program).unwrap();
         }

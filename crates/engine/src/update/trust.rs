@@ -69,6 +69,24 @@ pub(super) fn hash_of(path: &Path) -> Result<String, String> {
     }
 }
 
+pub(super) fn copy_hashed(from: &Path, to: &Path) -> Result<String, String> {
+    use std::io::Write;
+    let named = |path: &Path, error: std::io::Error| format!("{}: {error}", path.display());
+    let mut input = std::fs::File::open(from).map_err(|error| named(from, error))?;
+    let mut output = std::fs::OpenOptions::new().write(true).create_new(true).open(to).map_err(|error| named(to, error))?;
+    let mut hasher = Sha256::new();
+    let mut chunk = vec![0u8; 1 << 20];
+    loop {
+        let count = input.read(&mut chunk).map_err(|error| named(from, error))?;
+        if count == 0 {
+            output.sync_all().map_err(|error| named(to, error))?;
+            return Ok(to_hex(&hasher.finalize()));
+        }
+        hasher.update(&chunk[..count]);
+        output.write_all(&chunk[..count]).map_err(|error| named(to, error))?;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

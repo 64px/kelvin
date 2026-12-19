@@ -22,6 +22,11 @@ fn open_here(s: &mut State, file: &std::path::Path) {
     s.install(open::open(file, s.look(), None).unwrap());
 }
 
+fn answer(s: &mut State, index: usize) {
+    let stamp = s.workspace.tabs[index].parked.as_deref().unwrap().work_stamp();
+    s.workspace.tabs[index].resolved = Some(stamp);
+}
+
 fn toasts(s: &State) -> Vec<String> {
     s.ui.toasts.iter().map(|toast| format!("{} | {}", toast.title, toast.detail)).collect()
 }
@@ -217,7 +222,7 @@ fn a_quit_refused_because_this_tab_is_busy_says_why() {
     park_and_add(&mut s);
     open_here(&mut s, &copy_demo("video", "quitwhy"));
     s.workspace.tabs[1].asked = true;
-    s.workspace.tabs[1].resolved = true;
+    s.workspace.tabs[1].resolved = Some(0);
     confirm::show(&mut s, confirm::Dialog::new("Busy", "A question", |_: &mut State, _| {}));
     ask_next(&mut s, Box::new(|_: &mut State| panic!("Kelvin quit with an unsaved tab")));
     let last = toasts(&s).last().cloned().unwrap_or_default();
@@ -272,7 +277,7 @@ fn a_forced_shutdown_installs_nothing_while_a_parked_tab_has_unsaved_work_that_w
 
     let mut s = dirty_beside_a_clean_tab("parked-answered");
     s.workspace.tabs[0].asked = true;
-    s.workspace.tabs[0].resolved = true;
+    answer(&mut s, 0);
     assert!(!unresolved(&s));
     crate::shell::leaving::left(&mut s, &mut rune::Tx::default());
     assert_eq!(crate::update_notice::installed().len(), 1, "once the user answered for every tab the update installs");
@@ -284,8 +289,34 @@ fn a_cancelled_quit_forgets_what_it_asked_and_what_the_user_answered() {
     open_here(&mut s, &copy_demo("pic_programmer", "forget-quit"));
     park_and_add(&mut s);
     s.workspace.tabs[0].asked = true;
-    s.workspace.tabs[0].resolved = true;
+    answer(&mut s, 0);
     s.workspace.tabs[1].asked = true;
     crate::shell::leaving::cancel(&mut s);
-    assert!(s.workspace.tabs.iter().all(|tab| !tab.asked && !tab.resolved), "a later quit starts again and an earlier discard does not count");
+    assert!(s.workspace.tabs.iter().all(|tab| !tab.asked && tab.resolved.is_none()), "a later quit starts again and an earlier discard does not count");
+}
+
+#[test]
+fn an_edit_made_after_a_tab_was_answered_makes_it_unresolved_again_keeps_its_recovery_files_and_asks_again_before_the_quit_goes_on() {
+    let mut s = State::blank();
+    open_here(&mut s, &copy_demo("pic_programmer", "after-answer"));
+    set_field(&mut s, "R1", "Value", "first");
+    park_and_add(&mut s);
+    open_here(&mut s, &copy_demo("video", "after-answer"));
+    s.updates.ready = Some(crate::update_notice::ready_for_tests("99.0.0"));
+    s.workspace.tabs[0].asked = true;
+    answer(&mut s, 0);
+    assert!(!unresolved(&s), "the answer covers the edits that were there when it was given");
+    let parked = s.workspace.tabs[0].parked.as_deref_mut().unwrap();
+    set_field(parked, "R2", "Value", "edited after the answer");
+    assert!(unresolved(&s), "an edit after the answer is not covered by it");
+
+    let quit = std::rc::Rc::new(std::cell::Cell::new(false));
+    let went = quit.clone();
+    s.workspace.tabs[1].asked = true;
+    ask_next(&mut s, Box::new(move |_: &mut State| went.set(true)));
+    assert!(!quit.get(), "the quit does not go on past a tab whose work changed after it was answered");
+    assert!(s.workspace.tabs[0].resolved.is_none(), "the tab is asked again");
+
+    crate::shell::leaving::left(&mut s, &mut rune::Tx::default());
+    assert_eq!(crate::update_notice::installed(), Vec::new(), "the edit that nobody answered for keeps the update from installing");
 }

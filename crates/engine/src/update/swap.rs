@@ -3,7 +3,8 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use super::journal::{self, Guard, Phase, Txn, Work};
-use super::target::{app_program, cli_program, foreign, installed_version, validate_root};
+use super::target::{app_program, cli_program, foreign, installed_version, validate_unit};
+use super::unpack;
 
 const RENAME_LIMIT: Duration = Duration::from_secs(90);
 const GAP_LIMIT: Duration = Duration::from_secs(2);
@@ -75,7 +76,7 @@ fn rename_within(from: &Path, to: &Path, limit: Duration) -> Result<(), String> 
     retry(limit, || std::fs::rename(from, to)).map_err(|error| format!("could not move {} to {}: {error}", from.display(), to.display()))?;
     for path in [from, to] {
         if let Some(parent) = path.parent() {
-            journal::sync_dir(parent);
+            journal::sync_dir(parent)?;
         }
     }
     Ok(())
@@ -119,7 +120,7 @@ fn exchange_atomically(a: &Path, b: &Path) -> std::io::Result<bool> {
     }
     for path in [a, b] {
         if let Some(parent) = Path::new(std::ffi::OsStr::from_bytes(path.as_bytes())).parent() {
-            journal::sync_dir(parent);
+            journal::sync_dir(parent).map_err(std::io::Error::other)?;
         }
     }
     Ok(true)
@@ -130,8 +131,15 @@ fn exchange_atomically(_a: &Path, _b: &Path) -> std::io::Result<bool> {
     Ok(false)
 }
 
+fn exchange_or_stop(a: &Path, b: &Path) -> std::io::Result<bool> {
+    match exchange_atomically(a, b)? {
+        false if cfg!(target_os = "macos") => Err(std::io::Error::other("this volume cannot exchange two folders in one step, so Kelvin does not replace the app by itself")),
+        done => Ok(done),
+    }
+}
+
 fn swap_in(txn: &Txn) -> Result<(), String> {
-    swap_through(txn, exchange_atomically, rename_within)
+    swap_through(txn, exchange_or_stop, rename_within)
 }
 
 fn swap_through(txn: &Txn, atomic: impl FnOnce(&Path, &Path) -> std::io::Result<bool>, mut mv: impl FnMut(&Path, &Path, Duration) -> Result<(), String>) -> Result<(), String> {
@@ -163,8 +171,14 @@ enum Seen {
 }
 
 fn seen(path: &Path) -> Seen {
-    if std::fs::symlink_metadata(path).is_err() {
-        return Seen::Missing;
+    match std::fs::symlink_metadata(path) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Seen::Missing,
+        Err(_) => return Seen::Unreadable,
+        Ok(_) => {}
+    }
+    let program = |path: PathBuf| std::fs::symlink_metadata(path).is_ok_and(|meta| meta.is_file());
+    if !(program(app_program(path)) && program(cli_program(path))) {
+        return Seen::Unreadable;
     }
     installed_version(path).map_or(Seen::Unreadable, Seen::Version)
 }
@@ -220,8 +234,7 @@ pub(super) fn restore(guard: &Guard, txn: &Txn) -> Result<(), String> {
         }
         remove(&txn.stage())?;
     }
-    journal::clear(guard, txn);
-    Ok(())
+    journal::clear(guard, txn)
 }
 
 fn finished(child: &mut Child, limit: Duration) -> Option<std::process::ExitStatus> {
@@ -281,18 +294,36 @@ pub(super) fn spawn_detached(program: &Path, arguments: &[String], directory: Op
     command.spawn()
 }
 
+fn intact(backup: &Path) -> Result<(), String> {
+    if cfg!(target_os = "macos") {
+        return unpack::verify_bundle(backup).map_err(|fault| fault.to_string());
+    }
+    match foreign(backup)? {
+        found if found.is_empty() => Ok(()),
+        found => Err(format!("it holds files that are not Kelvin's ({})", found.iter().take(3).cloned().collect::<Vec<_>>().join(", "))),
+    }
+}
+
 pub(super) fn commit(guard: &Guard, txn: &Txn) -> Vec<String> {
+    commit_with(guard, txn, &intact)
+}
+
+fn commit_with(guard: &Guard, txn: &Txn, verify: &dyn Fn(&Path) -> Result<(), String>) -> Vec<String> {
     let work = &guard.work;
     let mut problems = Vec::new();
-    let keep = backup_of(txn).and_then(|backup| match foreign(&backup) {
-        Ok(found) if found.is_empty() => None,
-        Ok(found) => Some(format!("the old install holds files that are not Kelvin's ({}); it stays in {}", found.iter().take(3).cloned().collect::<Vec<_>>().join(", "), txn.stage().display())),
-        Err(error) => Some(format!("the old install could not be checked for a user's files ({error}); it stays in {}", txn.stage().display())),
-    });
+    let stage = txn.stage();
+    let keep = if std::fs::symlink_metadata(&stage).is_err() {
+        None
+    } else {
+        match backup_of(txn) {
+            None => Some(format!("the old version could not be identified; everything stays in {}", stage.display())),
+            Some(backup) => verify(&backup).err().map(|error| format!("the old version could not be checked ({error}); it stays in {}", stage.display())),
+        }
+    };
     match keep {
         Some(reason) => problems.push(reason),
         None => {
-            if let Err(error) = remove(&txn.stage()) {
+            if let Err(error) = remove(&stage) {
                 problems.push(error);
                 return problems;
             }
@@ -301,7 +332,9 @@ pub(super) fn commit(guard: &Guard, txn: &Txn) -> Vec<String> {
     if let Err(error) = remove(&work.0.join(&txn.version)) {
         problems.push(error);
     }
-    journal::clear(guard, txn);
+    if let Err(error) = journal::clear(guard, txn) {
+        problems.push(error);
+    }
     problems
 }
 
@@ -312,7 +345,7 @@ fn advance(guard: &Guard, txn: &mut Txn, phase: Phase) -> Result<(), String> {
 
 fn launch_old(txn: &Txn, log: &Path) {
     if let Some(arguments) = &txn.relaunch {
-        match validate_root(&txn.root) {
+        match validate_unit(&txn.root) {
             Ok(()) => {
                 if let Err(error) = launch(txn, arguments, None) {
                     note(log, &format!("the old version did not start: {error}"));
@@ -323,7 +356,7 @@ fn launch_old(txn: &Txn, log: &Path) {
     }
 }
 
-fn give_back(guard: &Guard, txn: &mut Txn, reason: &str, limits: &Limits) -> Result<(), String> {
+fn give_back(guard: &Guard, txn: &mut Txn, reason: &str, blame: bool, limits: &Limits) -> Result<(), String> {
     let log = guard.work.log();
     note(&log, &format!("rolling back: {reason}"));
     if let Err(error) = advance(guard, txn, Phase::RollingBack) {
@@ -337,7 +370,9 @@ fn give_back(guard: &Guard, txn: &mut Txn, reason: &str, limits: &Limits) -> Res
     match restore(guard, txn) {
         Ok(()) => {
             note(&log, "the old version is back");
-            refuse(&guard.work.refused(), &txn.version, reason);
+            if blame {
+                refuse(&guard.work.refused(), &txn.version, reason);
+            }
             launch_old(txn, &log);
             Ok(())
         }
@@ -351,6 +386,7 @@ fn give_back(guard: &Guard, txn: &mut Txn, reason: &str, limits: &Limits) -> Res
 enum Watched {
     Opened,
     Stopped(String),
+    Environment(String),
     Unconfirmed(&'static str),
 }
 
@@ -359,12 +395,12 @@ fn supervise(work: &Work, txn: &Txn, arguments: &[String], limit: Duration) -> W
     let _ = std::fs::remove_file(&acknowledged);
     if let Err(error) = std::fs::File::create_new(work.launch(&txn.id)) {
         if error.kind() != std::io::ErrorKind::AlreadyExists {
-            return Watched::Stopped(format!("the start could not be recorded: {error}"));
+            return Watched::Environment(format!("the start could not be recorded: {error}"));
         }
     }
     let mut child = match launch(txn, arguments, Some(&txn.id)) {
         Ok(child) => child,
-        Err(error) => return Watched::Stopped(format!("the new version did not start: {error}")),
+        Err(error) => return Watched::Environment(format!("the new version did not start: {error}")),
     };
     let started = Instant::now();
     loop {
@@ -373,11 +409,14 @@ fn supervise(work: &Work, txn: &Txn, arguments: &[String], limit: Duration) -> W
         }
         match child.try_wait() {
             Ok(Some(_)) if acknowledged.exists() => return Watched::Opened,
-            Ok(Some(_)) if journal::others_running(work) => return Watched::Unconfirmed("the new version handed over to a copy of Kelvin that is already open"),
+            Ok(Some(_)) if journal::others_running(work) => {
+                let _ = std::fs::remove_file(work.launch(&txn.id));
+                return Watched::Unconfirmed("the new version handed over to a copy of Kelvin that is already open");
+            }
             Ok(Some(status)) => return Watched::Stopped(format!("the new version stopped before it opened ({status})")),
             Ok(None) if started.elapsed() >= limit => return Watched::Unconfirmed("the new version runs but has not confirmed that it opened"),
             Ok(None) => std::thread::sleep(POLL),
-            Err(error) => return Watched::Stopped(format!("the new version cannot be watched: {error}")),
+            Err(error) => return Watched::Environment(format!("the new version cannot be watched: {error}")),
         }
     }
 }
@@ -386,7 +425,7 @@ pub(super) fn run(guard: &Guard, mut txn: Txn, limits: &Limits, fill: impl FnOnc
     let (work, log) = (&guard.work, guard.work.log());
     note(&log, &format!("installing {} over {}", txn.version, txn.root.display()));
     if txn.phase == Phase::RollingBack {
-        return give_back(guard, &mut txn, WAITING_REASON, limits);
+        return give_back(guard, &mut txn, WAITING_REASON, false, limits);
     }
     if txn.phase != Phase::Pending {
         return Err("there is no update waiting".to_owned());
@@ -418,22 +457,20 @@ pub(super) fn run(guard: &Guard, mut txn: Txn, limits: &Limits, fill: impl FnOnc
     let Some(alone) = journal::wait_alone(work, limits.exit) else {
         return nothing_changed(guard, &txn, "Kelvin is still open, so the update waits".to_owned(), false);
     };
-    match (validate_root(&txn.root), foreign(&txn.root)) {
-        (Ok(()), Ok(found)) if found.is_empty() => {}
-        (Ok(()), Ok(found)) => return nothing_changed(guard, &txn, format!("the install folder holds files that are not Kelvin's ({}); update by hand from the release page", found.iter().take(3).cloned().collect::<Vec<_>>().join(", ")), false),
-        (Err(error), _) | (_, Err(error)) => return nothing_changed(guard, &txn, error, false),
+    if let Err(error) = validate_unit(&txn.root) {
+        return nothing_changed(guard, &txn, error, false);
     }
     if let Err(error) = advance(guard, &mut txn, Phase::Swapping).and_then(|()| swap_in(&txn)) {
         return nothing_changed(guard, &txn, error, false);
     }
     if let Err(error) = advance(guard, &mut txn, Phase::Swapped) {
         drop(alone);
-        return give_back(guard, &mut txn, &format!("the update could not be recorded: {error}"), limits).and(Err(error));
+        return give_back(guard, &mut txn, &format!("the update could not be recorded: {error}"), false, limits).and(Err(error));
     }
     note(&log, "the new version is in place");
     if let Err(reason) = smoke(&txn.root) {
         drop(alone);
-        return give_back(guard, &mut txn, &reason, limits).and(Err(reason));
+        return give_back(guard, &mut txn, &reason, true, limits).and(Err(reason));
     }
     drop(alone);
     let Some(arguments) = txn.relaunch.clone() else {
@@ -448,7 +485,8 @@ pub(super) fn run(guard: &Guard, mut txn: Txn, limits: &Limits, fill: impl FnOnc
             note(&log, "the new version opened; the old one is deleted");
             Ok(())
         }
-        Watched::Stopped(reason) => give_back(guard, &mut txn, &reason, limits).and(Err(reason)),
+        Watched::Stopped(reason) => give_back(guard, &mut txn, &reason, true, limits).and(Err(reason)),
+        Watched::Environment(reason) => give_back(guard, &mut txn, &reason, false, limits).and(Err(reason)),
         Watched::Unconfirmed(why) => {
             note(&log, &format!("{why}; it stays and the old one is kept until it does"));
             Ok(())
@@ -456,14 +494,14 @@ pub(super) fn run(guard: &Guard, mut txn: Txn, limits: &Limits, fill: impl FnOnc
     }
 }
 
-pub(super) fn spawn_helper(helper: &Path, folder: &Path) -> Result<(), String> {
-    spawn_detached(helper, &["update".to_owned(), "--swap".to_owned()], Some(folder), None).map(|_| ()).map_err(|error| format!("{}: {error}", helper.display()))
+pub(super) fn spawn_helper(helper: &Path, folder: &Path, id: &str) -> Result<(), String> {
+    spawn_detached(helper, &["update".to_owned(), "--swap".to_owned(), id.to_owned()], Some(folder), None).map(|_| ()).map_err(|error| format!("{}: {error}", helper.display()))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::update::target::fake_package;
+    use crate::update::target::fake_unit;
 
     fn folder(name: &str) -> PathBuf {
         let folder = std::env::temp_dir().join(format!("kelvin-swap-{name}-{}", std::process::id()));
@@ -492,9 +530,9 @@ mod tests {
     fn fixture(name: &str) -> (PathBuf, Txn) {
         let parent = folder(name);
         let mut txn = Txn::new("0.3.0", "0.2.1", &root_of(&parent), None);
-        fake_package(&txn.root, "0.2.1");
+        fake_unit(&txn.root, "0.2.1");
         made_stage(&txn);
-        fake_package(&txn.staged(), "0.3.0");
+        fake_unit(&txn.staged(), "0.3.0");
         txn.phase = Phase::Staging;
         (parent, txn)
     }
@@ -621,16 +659,16 @@ mod tests {
         assert!(txn.old().exists() && txn.stage().exists() && work.journal().exists(), "an unreadable version of the install deletes nothing");
 
         txn.phase = Phase::Staging;
-        fake_package(&txn.root, "0.2.1");
-        fake_package(&txn.old(), "0.2.1");
-        fake_package(&txn.staged(), "0.3.0");
+        fake_unit(&txn.root, "0.2.1");
+        fake_unit(&txn.old(), "0.2.1");
+        fake_unit(&txn.staged(), "0.3.0");
         let error = restore(&guard, &txn).unwrap_err();
         assert!(error.contains("does not recognise"), "an old version in two places is not a state that Kelvin made: {error}");
         assert!(txn.stage().exists(), "{error}");
         let _ = std::fs::remove_dir_all(&parent);
 
         let (parent, txn) = after_exchange("third-version", Phase::Swapping);
-        fake_package(&txn.staged(), "0.9.9");
+        fake_unit(&txn.staged(), "0.9.9");
         let (_work, guard) = work_of(&parent);
         let error = restore(&guard, &txn).unwrap_err();
         assert!(error.contains("does not recognise"), "{error}");
@@ -642,7 +680,7 @@ mod tests {
     fn a_pending_record_has_nothing_to_undo_and_removing_it_touches_no_folder_beside_the_install() {
         let parent = folder("pending");
         let txn = Txn::new("0.3.0", "0.2.1", &root_of(&parent), None);
-        fake_package(&txn.root, "0.2.1");
+        fake_unit(&txn.root, "0.2.1");
         std::fs::create_dir_all(txn.stage()).unwrap();
         std::fs::write(txn.stage().join("mine"), "not made by this transaction").unwrap();
         let (_work, guard) = work_of(&parent);
@@ -702,7 +740,7 @@ mod tests {
             let parent = folder(name);
             let work = Work(parent.join("cache"));
             let txn = Txn::new("0.3.0", "0.2.1", &root_of(&parent), relaunch.then(Vec::new));
-            fake_package(&txn.root, "0.2.1");
+            fake_unit(&txn.root, "0.2.1");
             program(&txn.root, "cli", "exit 0");
             program(&txn.root, "app", &format!("touch '{}'", parent.join("old-started").display()));
             Setup { parent, work, txn }
@@ -719,7 +757,7 @@ mod tests {
         fn fill(new_cli: &str, new_app: &str, ack: &Path) -> impl FnOnce(&Txn) -> Result<(), Stop> {
             let (cli, app) = (new_cli.to_owned(), new_app.replace("ACK", &ack.display().to_string()));
             move |txn| {
-                fake_package(&txn.staged(), "0.3.0");
+                fake_unit(&txn.staged(), "0.3.0");
                 program(&txn.staged(), "cli", &cli);
                 program(&txn.staged(), "app", &app);
                 Ok(())
