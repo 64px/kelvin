@@ -121,11 +121,11 @@ fn build(bodies: &[Body], origin: V2) -> (Shapes, usize) {
     let mut top = Vec::new();
     for body in bodies {
         for solid in &body.solids {
-            let (specs, flat) = prism_faces(solid, origin);
+            let (specs, flat) = prism_faces(solid, origin, false);
             if specs.is_empty() {
                 continue;
             }
-            let faces: Vec<usize> = specs.iter().map(|spec| shapes.face(&spec.loops, spec.normal, spec.reference)).collect();
+            let faces: Vec<usize> = specs.iter().map(|spec| shapes.face(&spec.point_loops(), spec.normal, spec.reference)).collect();
             if flat {
                 top.extend(faces);
             } else {
@@ -138,7 +138,7 @@ fn build(bodies: &[Body], origin: V2) -> (Shapes, usize) {
             if specs.is_empty() {
                 continue;
             }
-            let faces = specs.iter().map(|spec| shapes.face(&spec.loops, spec.normal, spec.reference)).collect();
+            let faces = specs.iter().map(|spec| shapes.face(&spec.point_loops(), spec.normal, spec.reference)).collect();
             top.push(shapes.container(Kind::Shell, faces, false));
         }
     }
