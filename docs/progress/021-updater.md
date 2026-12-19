@@ -60,7 +60,19 @@ Windows results are from the PC seat `seat-app3` (Windows 11). The macOS flow in
 
 ### Whole test filters
 
-TEST-TABLE
+| Command | Result |
+| --- | --- |
+| PC `cargo te update` | 116 passed, 0 failed, 5 ignored |
+| PC `cargo test -p kelvin-launcher` | 6 passed (the layout and version tests; the supervision tests need a Unix shell) |
+| Mac `rustc --test` of the launcher crate | 17 passed (layout 5, launch 11, version 1) |
+| PC `cargo test -p kelvin-ax --lib` | 279 passed, 0 failed, 1 ignored |
+| PC `cargo test -p xtask` | 140 passed, 0 failed, 5 ignored |
+| PC `cargo test -p kelvin-app -- update_notice leaving shell::workspace shell::launch preferences kelvin_json` | 117 passed, 0 failed, 1 ignored |
+| Mac harness of `target`, `journal`, `swap`, `unpack` (real `hdiutil` and `codesign`) | 45 passed, 0 failed, 1 ignored |
+| `python3 ~/kelvin-build/021-size-check.py` | `size-check: 0 over` (the swap tests moved to `swap_tests.rs`; no allow list raised) |
+| `cargo check` warnings in the updater files of the engine and in the app files this lane touched | none |
+
+The `ax` and `xtask` runs are from before the last edits of this round; none of those edits touch either crate. The ignored tests are the release tests and the tests that need a desktop session.
 
 ### End to end on Windows (A 0.2.0 to B 0.2.1 to C 0.2.2)
 
@@ -84,7 +96,16 @@ Two observations, not failures: `state/launcher.log` is not written in the norma
 
 Each new or rewritten test was seen to fail with one changed line of the code under test; the line was restored and the tree checked clean afterwards. The patterns are in `~/kelvin-build/021/updater/mut4/` (`run4.py` and `run4b.py` for the Mac harness, `runl.py` for the launcher, `gen4.py` and `pcmut4.sh` for the PC); the logs are `r4-mutants-*.log` and `r4-mut-*.log` in `~/kelvin-build/021/updater/`.
 
-MUTATION-TABLE
+| Where | Mutants | Result |
+| --- | --- | --- |
+| Mac harness: `target`, `journal`, `swap`, `unpack` (`JL1` to `JL4`, `JL6` to `JL10`, `SW1` to `SW3`, `SW5` to `SW12`, `SW14`, `SW16`, `SW18` to `SW25`, `SW27`, `SW32`; `JL5c` to `JL5e`, `SW4`, `SW15`, `SW17`, `SW17b`; `U3`) | 40 | 40 caught. The four that Astra named, `JL7`, `SW1`, `SW7`, `SW24`, are among them. Five patterns of the old run did not match the new code and were rewritten (`JL5c` to `JL5e`, `SW4`, `SW15`, `SW17`) |
+| Mac launcher (`LM1` to `LM14`, `LM8b`) | 15 | `LM8` and `LM14` were alive on the first run (the launcher passed its own environment variables on to a child; the presence did not wait for a cleanup that held the version). Two tests were added and both are caught now: `a_version_that_the_launcher_starts_never_inherits_the_watch_or_the_wait_of_the_start_that_made_the_launcher`, `a_presence_waits_for_a_cleanup_that_holds_the_version_for_a_moment_and_gives_up_at_its_limit`. 15 caught |
+| PC engine, first set (`M18`, `F1`, `F3`, `T4`, `S1` to `S16`, `B1` to `B12`, `J1` to `J3`, `SW4`, `SW15`, `SW17`, `SW17b`, `T1n` to `T7n`, `U1` to `U4`) | 51 | 44 caught. Alive or not run: `S14` (a guard in `side::install` that the newest-version check already covers: the guard was deleted, not tested), `S15` (no test of `held`: test added), `B7` (a cargo error, not a result; the code changed, see `B7n`), `SW15`, `SW17`, `SW17b`, `U3` (their tests are Unix-only and were caught on the Mac) |
+| PC engine, second set (`S15`, `B7n`, `B7m`, `S9b`, `B1b`) | 5 | 5 caught. `S9` and `B1` of the first set also removed the copy call; `S9b` and `B1b` change only the comparison. `B7n` and `B7m` are the two halves of the rollback loop fix |
+| PC app, first set (`A1`, `A5`, `A6`, `A8`, `A9`, `A10`, `AB1` to `AB6`, `AC1` to `AC3`, `AC5`, `AC7`, `AL1`) | 18 | 15 caught. Alive: `AB2` and `AB4` (the quit kept the recovery copy only by the test title, not by an assertion) and `AC7` (the preferences window did not pin the in-memory withdrawal). Three tests were added |
+| PC app, third set (`AB2`, `AB4`, `AC7`) | 3 | 3 caught, each by its own new test: `a_parked_tab_that_was_edited_after_its_answer_keeps_its_recovery_copy_when_kelvin_quits`, `an_edit_made_after_the_user_discarded_the_open_document_keeps_its_recovery_copy_when_kelvin_quits`, `switching_updates_off_in_the_preferences_stops_the_running_download_even_when_the_setting_cannot_be_saved` |
+
+The PC tree was identical before and after every mutation run (`pcmut4.sh` compares `git diff` before and after). A restart of the PC at 12:12 interrupted one run in the middle of `S15`; the next run undid that mutant with `git checkout` first and the patch was applied again afterwards.
 
 ## Not done, and limits
 
