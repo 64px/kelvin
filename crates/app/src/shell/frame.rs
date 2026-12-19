@@ -13,18 +13,19 @@ pub const PALETTE_BOTTOM: f32 = 16.0;
 pub const ABOVE_PALETTE: f32 = PALETTE_BOTTOM + space::CONTROL + space::BUTTON_GAP;
 
 pub struct Frame {
-    window: [f32; 2],
+    pub window: [f32; 2],
     pub sidebar: f32,
     pub inspector: f32,
     pub dock: f32,
     pub rail: f32,
+    entry: f32,
 }
 
 impl Frame {
     pub fn of(s: &State, window: [f32; 2]) -> Frame {
         let rail = super::dock::rail_of(s);
         let r = super::dock::resolved(s, window, rail);
-        Frame { window, sidebar: r.sidebar, inspector: r.inspector, dock: r.dock, rail }
+        Frame { window, sidebar: r.sidebar, inspector: r.inspector, dock: r.dock, rail, entry: s.whats_new_row() }
     }
 
     pub fn bar_x(&self) -> f32 {
@@ -33,12 +34,12 @@ impl Frame {
 
     pub fn free(&self) -> [f32; 4] {
         let [width, height] = self.window;
-        [self.sidebar, BAR_H, (width - self.sidebar - self.inspector).max(0.0), (height - BAR_H - self.dock - self.rail).max(0.0)]
+        [self.sidebar, BAR_H + self.entry, (width - self.sidebar - self.inspector).max(0.0), (height - BAR_H - self.entry - self.dock - self.rail).max(0.0)]
     }
 
     pub fn board_slot(&self, s: &State) -> [f32; 4] {
         let r = super::dock::board_resolved(s, self.window, self.rail);
-        Frame { window: self.window, sidebar: r.sidebar, inspector: r.inspector, dock: r.dock, rail: self.rail }.free()
+        Frame { window: self.window, sidebar: r.sidebar, inspector: r.inspector, dock: r.dock, rail: self.rail, entry: self.entry }.free()
     }
 
     pub fn focus_rect(&self, s: &State) -> [f32; 4] {

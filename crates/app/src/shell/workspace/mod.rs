@@ -267,6 +267,7 @@ pub fn show(s: &mut State, index: usize) -> bool {
 }
 
 fn settle(s: &mut State) {
+    super::whats_new::withdraw(s);
     tools::route::give_back_now(s);
     tools::selection_tool(s);
     s.finish_edit();

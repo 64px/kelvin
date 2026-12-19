@@ -72,7 +72,7 @@ pub(crate) mod explain;
 pub(crate) mod workspace;
 pub use engine_away::{holds, holds_input};
 mod history;
-mod hud; mod rail;
+mod hud; mod rail; mod whats_new;
 pub(crate) mod dock;
 pub(crate) mod frame;
 pub(crate) mod titlebar;
@@ -678,7 +678,7 @@ pub struct State {
     Window pub follow_system: bool,
     Window pub system_dark: std::cell::Cell<Option<bool>>,
     Window pub(crate) reduced_motion: std::cell::Cell<bool>,
-    Window pub support: crate::support::Support,
+    Window pub support: crate::support::Support, Window pub whats_new: whats_new::Notice, Window pub whats_new_held: whats_new::Held,
     Tab pub(crate) receipt: Box<crate::receipt::Pending>,
     Tab pub intro: Option<crate::intro::Intro>,
     Tab pub check_job: Option<Box<crate::check_job::CheckJob>>,
@@ -996,7 +996,7 @@ impl State {
             follow_system: false,
             system_dark: std::cell::Cell::new(None),
             reduced_motion: std::cell::Cell::new(false),
-            support: Default::default(),
+            support: Default::default(), whats_new: Default::default(), whats_new_held: Default::default(),
             receipt: Box::default(),
             intro: None,
             check_job: None,
@@ -1725,7 +1725,7 @@ impl State {
         if self.ui.view == view {
             return;
         }
-        let split_open = self.split.on;
+        let split_open = self.split.on; whats_new::withdraw(self);
         workspace::split::on_view_chosen(self, view);
         tools::close_cards(self);
         tools::selection_tool(self);
@@ -2542,7 +2542,7 @@ impl State {
             }
             Action::AcceptProposal if self.proposal_stale() => self.say(feedback::Kind::Refusal { near: None }, "This proposal no longer applies", "Dismiss it, or ask the agent to propose it again."),
             Action::AcceptProposal => self.settle_proposal(true),
-            Action::AgentBar => agentbar::toggle(self),
+            Action::AgentBar => agentbar::toggle(self), Action::AgentMode => agentbar::show_mode_menu(self), Action::WhatsNew => whats_new::open_list(self),
             Action::StopAgent => self.stop_agent(),
             Action::KeepAgentRun => self.keep_agent_run(),
             Action::UndoAgentRun => self.undo_agent_run(),
@@ -3069,7 +3069,7 @@ fn poll_shell(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     let copied = s.take_clipboard(tx) | s.take_footprint_export(tx) | s.take_workbook_save_as(tx) | s.take_symbol_svg(tx) | s.take_symbol_import(tx) | s.take_symbol_view_png(tx) | s.take_footprint_view_png(tx) | s.take_append_board(tx) | s.take_migrate_3d_file(tx) | s.take_datasheet_choice(tx) | s.take_save_board(tx) | tools::take_sheet_file(s, tx) | drawing_sheet_editor::take_save_as(s, tx);
     let checked = s.take_check(tx) | s.take_simulation(tx) | s.take_footprints(tx) | s.take_autoplace(tx);
     let versioned = s.take_saved() | s.poll_backup() | s.vcs_take() | s.vcs_tick() | s.autosave_tick(now) | find_bar::poll(s) | s.take_zone_fill() | s.catch_up_sheet_emphasis() | tools::take_autoroute(s) | s.poll_stand_in_note() | workspace::poll(s, now);
-    let asked = crate::project_manager::poll(s, now, tx) | s.take_python_check() | palette::form_export::poll(s) | print_board::take_printers(s) | crate::pcm_dialog::poll(s) | crate::update_notice::poll(&mut s.updates) | crate::connect_agents::poll(s) | first_run | restyled | crate::remote_symbols::poll(s) | crate::remote_panel::poll(s);
+    let asked = crate::project_manager::poll(s, now, tx) | s.take_python_check() | palette::form_export::poll(s) | print_board::take_printers(s) | crate::pcm_dialog::poll(s) | crate::update_notice::poll(&mut s.updates) | whats_new::poll(s, tx) | crate::connect_agents::poll(s) | first_run | restyled | crate::remote_symbols::poll(s) | crate::remote_panel::poll(s);
     let built = s.take_3d_build(now) | s.take_studio_capture() | s.take_stock_models() | s.take_footprint_3d(now) | s.take_3d_export(tx) | s.take_models_browse(tx) | s.take_3d_scene_aim() | s.take_3d_scene_viewports() | s.step_3d_camera(now, tx);
     let gerbers = s.take_gerbers(tx) | s.track_measure() | crate::navlib::poll(s);
     let called = s.agent_events() | agentbar::poll(s) | s.plugins_poll() | s.take_plugin_run() | s.take_api() | s.take_console_output();
@@ -3103,7 +3103,7 @@ fn poll_shell(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     if toasts_expired || toasts_before != (s.ui.toasts.len(), s.ui.next_toast) || tools::autoroute_running(s) {
         tx.animated();
     }
-    frame::sync_window(s, tx, now);
+    frame::sync_window(s, tx, now); whats_new::finish(s, tx);
     finished || opened || connected || copied || checked || versioned || asked || built || called || ticked || detailed || tooled || flashed || gerbers || toasts_expired || inspected || sliding || panned
 }
 
@@ -3191,7 +3191,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .children(strips.then(|| viewer3d::strip::row_of(s, &frame)).flatten().map(|strip| chrome_stop(strip, 2)))
         .children(has_notice.then(|| frame.pin_in_focus(s, free_notices, Some(workspace::split::pane_top(s)), Some(0.0), None, Some(0.0))))
         .children(agentbar::layer(s, &frame, cx.layout_size("free-notices").filter(|_| has_notice)))
-        .children(history::popover(s, &frame).map(|p| chrome_stop(p, 7)))
+        .children(history::popover(s, &frame).map(|p| chrome_stop(p, 7))).children(whats_new::line(s, &frame)).children(whats_new::list(s, frame.free()))
         .child(frame.pin_in_free(col().key("notices").gap(8.0).items_end().children(crate::support::card(s)).child(toasts::view(s)), None, Some(e), Some(frame::ABOVE_PALETTE), None))
         .children((!welcome).then(|| chrome_stop(rail::view(s, &frame), 8)))
         .children(tools::layer(s))

@@ -18,7 +18,7 @@ pub fn on(s: &State) -> bool {
 pub fn visible(s: &State, action: Action) -> bool {
     match action {
         Action::TurnAiOn => !on(s),
-        Action::TurnAiOff | Action::AgentBar | Action::StopAgent | Action::ConnectAgentOutside | Action::AcceptProposal | Action::RejectProposal => on(s),
+        Action::TurnAiOff | Action::AgentBar | Action::AgentMode | Action::StopAgent | Action::ConnectAgentOutside | Action::AcceptProposal | Action::RejectProposal => on(s),
         _ => true,
     }
 }

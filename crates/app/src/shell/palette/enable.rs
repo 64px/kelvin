@@ -181,7 +181,7 @@ pub fn disabled(s: &State, target: &Target) -> Option<&'static str> {
         Action::AcceptProposal if s.proposal_stale() => Some("The proposal no longer applies."),
         Action::StopAgent if s.agent_bar.running.is_none() && s.agents.sessions.is_empty() => Some("No agent runs."),
         Action::KeepAgentRun | Action::UndoAgentRun if s.agents.run_card.is_none() => Some("No agent run to settle."),
-        Action::AgentBar if s.engine.is_none() => Some("Open a project first."),
+        Action::AgentBar | Action::AgentMode if s.engine.is_none() => Some("Open a project first."),
         Action::ZoomSelection if s.ui.view == View::Board3d => Some("The 3D viewer has no selection."),
         Action::ZoomSelection if s.ui.view == View::Gerber => Some("The Gerber viewer has no selection."),
         Action::FootprintExportView if s.ui.view != View::Footprint => Some("Open a footprint in the footprint editor first."),
