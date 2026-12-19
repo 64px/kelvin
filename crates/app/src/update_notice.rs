@@ -734,6 +734,39 @@ mod tests {
     }
 
     #[test]
+    fn a_withdrawal_that_could_not_be_saved_still_stops_the_download_and_the_pending_check() {
+        let dir = crate::test_ref::scratch("update-unsaved");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(FILE), "{}").unwrap();
+        let (_send, receive) = mpsc::channel();
+        let (_asked_send, asked_receive) = mpsc::channel();
+        let mut updates = Updates { work: Some(Work::new(receive, false)), asked: Some((asked_receive, dir.clone())), ..Updates::default() };
+        remember_choices(&mut updates, false, true);
+        stop_if_switched_off(&mut updates, &dir);
+        assert!(updates.work.as_ref().unwrap().stop.load(Ordering::SeqCst), "the file still says yes, the window says no");
+        assert!(updates.asked.is_none(), "the check that was asked for is not waited for");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_check_that_answers_after_the_user_switched_updates_off_leaves_no_notice_and_no_record() {
+        let dir = crate::test_ref::scratch("update-late-check");
+        std::fs::create_dir_all(&dir).unwrap();
+        for (enabled, noticed) in [(false, false), (true, true)] {
+            let (send, receive) = mpsc::channel();
+            let mut updates = Updates { offer: true, asked: Some((receive, dir.clone())), ..Updates::default() };
+            remember_choices(&mut updates, enabled, true);
+            send.send(release("99.0.0")).unwrap();
+            poll_check(&mut updates);
+            assert_eq!(updates.found.is_some(), noticed, "enabled {enabled}");
+            assert_eq!(remembered(&read(&dir)).is_some(), noticed, "enabled {enabled}");
+            assert!(updates.asked.is_none());
+            let _ = std::fs::remove_file(dir.join(FILE));
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn the_card_shows_the_update_that_is_ready_and_not_a_newer_release_that_was_only_found() {
         let updates = Updates { found: Some(release("99.1.0")), ready: Some(ready_for_tests("99.0.0")), ..Updates::default() };
         let (shown, mode) = mode(&updates).unwrap();

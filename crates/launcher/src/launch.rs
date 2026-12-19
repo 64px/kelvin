@@ -214,6 +214,24 @@ mod tests {
     }
 
     #[test]
+    fn a_version_that_the_launcher_starts_never_inherits_the_watch_or_the_wait_of_the_start_that_made_the_launcher() {
+        let setup = setup("inherit");
+        let echo = format!("echo \"watch=$KELVIN_UPDATE_LAUNCH after=$KELVIN_UPDATE_AFTER\" >> '{}'", setup.report.display());
+        setup.version("0.2.1", None, &echo, "exit 0");
+        unsafe {
+            std::env::set_var(LAUNCH_VARIABLE, "0.2.1");
+            std::env::set_var(AFTER_VARIABLE, "0.2.0");
+        }
+        let code = start(&setup.root, Role::Gui, &[], &QUICK).unwrap();
+        unsafe {
+            std::env::remove_var(LAUNCH_VARIABLE);
+            std::env::remove_var(AFTER_VARIABLE);
+        }
+        assert_eq!((code, setup.started()), (0, "watch= after=\n".to_owned()));
+        let _ = std::fs::remove_dir_all(&setup.root);
+    }
+
+    #[test]
     fn a_pending_version_is_started_under_watch_and_is_confirmed_by_the_first_frame_and_not_by_staying_alive() {
         let setup = setup("confirm");
         let state = setup.root.join(STATE);

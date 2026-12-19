@@ -244,6 +244,23 @@ mod tests {
     }
 
     #[test]
+    fn a_presence_waits_for_a_cleanup_that_holds_the_version_for_a_moment_and_gives_up_at_its_limit() {
+        let root = folder("hold");
+        let state = root.join(STATE);
+        std::fs::create_dir_all(&state).unwrap();
+        let cleanup = OpenOptions::new().create(true).read(true).write(true).open(presence(&state, "0.2.0")).unwrap();
+        cleanup.try_lock().unwrap();
+        assert!(hold(&state, "0.2.0", Duration::from_millis(100)).is_err(), "a version that stays held is not waited for for good");
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(200));
+            drop(cleanup);
+        });
+        assert!(hold(&state, "0.2.0", Duration::from_secs(5)).is_ok(), "a short hold of the cleanup is waited for");
+        release.join().unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn a_running_copy_of_any_version_is_seen_and_a_closed_one_is_not() {
         let root = folder("presence");
         let state = root.join(STATE);
