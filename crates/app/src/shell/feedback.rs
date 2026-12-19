@@ -101,15 +101,31 @@ pub struct Feedback {
     pub problems: std::collections::VecDeque<Problem>,
     pub command: Option<&'static str>,
     pub graphics: Option<String>,
+    pub next_problem: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum DocId {
+    File(std::path::PathBuf),
+    Unsaved(u64),
+}
+
+pub(crate) fn identify(board: Option<&std::path::Path>, dir: &std::path::Path, project: &str, nonce: u64) -> DocId {
+    let file = match board {
+        Some(path) => path.to_path_buf(),
+        None => dir.join(format!("{project}.kicad_pro")),
+    };
+    if file.is_file() { DocId::File(file) } else { DocId::Unsaved(nonce) }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Problem {
+    pub id: u64,
     pub kind: &'static str,
     pub command: Option<&'static str>,
     pub class: &'static str,
     pub count: u32,
-    pub document: Option<std::path::PathBuf>,
+    pub document: Option<DocId>,
     pub note: String,
 }
 
@@ -130,11 +146,12 @@ fn class_of(detail: &str) -> &'static str {
 }
 
 impl Feedback {
-    fn record_problem(&mut self, kind: &'static str, class: &'static str, document: Option<std::path::PathBuf>, note: String) {
+    fn record_problem(&mut self, kind: &'static str, class: &'static str, document: Option<DocId>, note: String) {
         let command = self.command;
         let same = |held: &Problem| held.kind == kind && held.command == command && held.class == class && held.document == document;
         let count = self.problems.iter().position(same).and_then(|at| self.problems.remove(at)).map_or(1, |held| held.count + 1);
-        self.problems.push_back(Problem { kind, command, class, count, document, note });
+        self.next_problem += 1;
+        self.problems.push_back(Problem { id: self.next_problem, kind, command, class, count, document, note });
         while self.problems.len() > PROBLEMS_KEPT {
             self.problems.pop_front();
         }
@@ -171,6 +188,12 @@ fn mode_field(title: &str, detail: &str) -> Option<Field> {
 }
 
 impl State {
+    pub(crate) fn document_id(&self) -> Option<DocId> {
+        let design = self.engine.as_ref()?.design();
+        let project = design.schematic.as_ref().map_or("", |schematic| schematic.project_name.as_str());
+        Some(identify(design.board.as_ref().map(|(path, _)| path.as_path()), &design.dir, project, self.engine_nonce))
+    }
+
     pub(crate) fn say(&mut self, kind: Kind, title: impl Into<String>, detail: impl Into<String>) {
         let title = title.into();
         let detail = detail.into();
@@ -182,7 +205,7 @@ impl State {
             _ => None,
         };
         if let Some(failed) = failed {
-            let document = self.engine.as_ref().map(|engine| engine.design().dir.clone());
+            let document = self.document_id();
             let note = joined(&title, &detail);
             self.ui.feedback.record_problem(failed, class_of(&detail), document, note);
         }

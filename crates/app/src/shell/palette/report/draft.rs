@@ -17,6 +17,8 @@ pub struct Reply {
 pub struct Link {
     pub url: String,
     pub cut: bool,
+    pub title: String,
+    pub body: String,
 }
 
 pub fn prompt(line: &str, facts: &str) -> String {
@@ -81,16 +83,17 @@ pub fn issue_link(tracker: &str, title: &str, body: &str) -> Option<Link> {
     let title: String = title.chars().take(TITLE_MAX).collect();
     let whole = address(tracker, &title, body);
     if whole.len() <= URL_CAP {
-        return Some(Link { url: whole, cut: false });
+        return Some(Link { url: whole, cut: false, title, body: body.to_owned() });
     }
     let chars: Vec<char> = body.chars().collect();
-    let shortened = |kept: usize| address(tracker, &title, &format!("{}{TOO_LONG}", chars[..kept].iter().collect::<String>()));
+    let cut_body = |kept: usize| format!("{}{TOO_LONG}", chars[..kept].iter().collect::<String>());
+    let shortened = |kept: usize| address(tracker, &title, &cut_body(kept));
     let (mut low, mut high) = (0, chars.len());
     while low < high {
         let middle = (low + high).div_ceil(2);
         if shortened(middle).len() <= URL_CAP { low = middle } else { high = middle - 1 }
     }
-    Some(Link { url: shortened(low), cut: true })
+    Some(Link { url: shortened(low), cut: true, body: cut_body(low), title })
 }
 
 pub fn copy_text(title: &str, body: &str) -> String {

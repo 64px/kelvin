@@ -4,7 +4,7 @@ use std::path::Path;
 use kelvin_engine::pcb::board::Board;
 use kelvin_engine::pcb::track::BoardTrack;
 
-use crate::shell::feedback::Problem;
+use crate::shell::feedback::{DocId, Problem};
 
 const SECRET_STARTS: [&str; 10] = ["ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_", "glpat-", "sk-", "xox", "AKIA"];
 const SECRET_NAMES: [&str; 7] = ["token", "key", "secret", "password", "passwd", "auth", "credential"];
@@ -109,9 +109,14 @@ fn secret_run(run: &str, after_bearer: bool) -> Option<String> {
     if let Some(path) = path_run(run) {
         return Some(path);
     }
+    if let Some((name, value)) = run.split_once(['=', ':']).filter(|(name, _)| name.len() > 1)
+        && let Some(path) = path_run(value)
+    {
+        return Some(format!("{}{path}", &run[..name.len() + 1]));
+    }
     if let Some(at) = run.find('@') {
         let (name, host) = (&run[..at], &run[at + 1..]);
-        if !name.is_empty() && host.contains('.') && !host.starts_with('.') && !host.ends_with('.') {
+        if !name.is_empty() && host.contains('.') && !host.starts_with('.') {
             return Some("<email>".to_owned());
         }
     }
@@ -131,15 +136,27 @@ fn scrub_secrets(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut run = String::new();
     let mut bearer = false;
+    let mut labelled = false;
     let mut flush = |run: &mut String, out: &mut String| {
         if run.is_empty() {
             return;
         }
         let after = bearer;
+        let core = run.trim_end_matches(['.', '!', '?']);
+        let tail = &run[core.len()..];
+        let value_follows = labelled;
+        let lower = core.to_ascii_lowercase();
+        labelled = lower.strip_suffix([':', '=']).is_some_and(|name| SECRET_NAMES.iter().any(|secret| name.ends_with(secret)));
         bearer = run.eq_ignore_ascii_case("bearer") || run.eq_ignore_ascii_case("token");
-        match secret_run(run, after) {
-            Some(replacement) => out.push_str(&replacement),
-            None => out.push_str(run),
+        if value_follows && !labelled {
+            out.push_str("<token>");
+            out.push_str(tail);
+        } else {
+            match secret_run(core, after) {
+                Some(replacement) => out.push_str(&replacement),
+                None => out.push_str(core),
+            }
+            out.push_str(tail);
         }
         run.clear();
     };
@@ -163,6 +180,7 @@ pub struct BoardFacts {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProblemFact {
+    pub id: u64,
     pub summary: String,
     pub note: Option<String>,
 }
@@ -181,7 +199,7 @@ pub struct Facts {
 pub struct Choice<'a> {
     pub board: bool,
     pub problems: bool,
-    pub removed: &'a BTreeSet<String>,
+    pub removed: &'a BTreeSet<u64>,
 }
 
 pub struct Gathered<'a> {
@@ -189,7 +207,7 @@ pub struct Gathered<'a> {
     pub kicad: &'a str,
     pub graphics: Option<&'a str>,
     pub problems: &'a VecDeque<Problem>,
-    pub document: Option<&'a Path>,
+    pub document: Option<&'a DocId>,
     pub board: Option<(&'a Path, &'a Board)>,
 }
 
@@ -217,9 +235,9 @@ impl Facts {
             .iter()
             .rev()
             .map(|problem| {
-                let here = from.document.is_some() && problem.document.as_deref() == from.document;
+                let here = from.document.is_some() && problem.document.as_ref() == from.document;
                 let note = here.then(|| redact(problem.note.lines().next().unwrap_or_default()).chars().take(NOTE_CHARS).collect());
-                ProblemFact { summary: summary_of(problem), note }
+                ProblemFact { id: problem.id, summary: summary_of(problem), note }
             })
             .collect();
         Facts {
@@ -241,19 +259,19 @@ impl Facts {
         rows
     }
 
-    pub fn shown_problems(&self, choice: Choice) -> Vec<(String, String)> {
+    pub fn shown_problems(&self, choice: Choice) -> Vec<(u64, String)> {
         if !choice.problems {
             return Vec::new();
         }
         self.problems
             .iter()
-            .filter(|problem| !choice.removed.contains(&problem.summary))
+            .filter(|problem| !choice.removed.contains(&problem.id))
             .map(|problem| {
                 let text = match problem.note.as_ref().filter(|_| choice.board) {
                     Some(note) => format!("{} \u{2014} {note}", problem.summary),
                     None => problem.summary.clone(),
                 };
-                (problem.summary.clone(), text)
+                (problem.id, text)
             })
             .collect()
     }

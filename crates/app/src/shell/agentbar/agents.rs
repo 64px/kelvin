@@ -235,15 +235,17 @@ impl Agent {
     }
 
     pub fn launch_text(&self, prompt: &str, work: &Path, vars: Vec<(String, String)>) -> Option<Launch> {
+        if self.configured {
+            return None;
+        }
         let work = work.to_string_lossy().into_owned();
         let home = vars.iter().find(|(key, _)| key == "HOME" || key == "USERPROFILE").map(|(_, value)| PathBuf::from(value));
-        let mut env = passed_env(self.like, vars);
-        env.retain(|(key, _)| !self.env.iter().any(|(own, _)| own == key));
-        env.extend(self.env.iter().cloned());
+        let env = passed_env(self.like, vars);
         let args = match self.like {
-            Like::Claude => words(&["-p", "--output-format", "stream-json", "--verbose", "--setting-sources", "user", "--strict-mcp-config", "--tools", ""]),
+            Like::Claude => words(&["-p", "--output-format", "stream-json", "--verbose", "--setting-sources", "", "--settings", "{\"disableAllHooks\":true}", "--strict-mcp-config", "--tools", "", "--no-session-persistence"]),
             Like::Codex => {
                 let mut args = codex_head(&work);
+                args.push("--ephemeral".to_owned());
                 for setting in self.codex_settings(&work, home.as_ref()) {
                     args.extend(["-c".to_owned(), setting]);
                 }

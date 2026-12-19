@@ -786,6 +786,7 @@ report-confirm-browser	shows	Copy report
 report-filed	shows	Issue filed.	
 report-failed	shows	refused the issue	
 report-unknown	shows	does not know whether	
+report-quarantined	shows	cannot be sent until you edit it	
 report-draft-manual	absent	Claude	the manual form carries no agent wording
 report-draft-manual	absent	Review and file	gh is not on the path, so gh filing is not offered
 report-draft-no-gh	absent	Review and file	gh is not usable, so gh filing is not offered
@@ -799,5 +800,7 @@ report-draft-manual	extra	small
 report-draft-manual	extra	dark	
 report-confirm	extra	small	
 report-confirm	extra	dark	
+report-quarantined	extra	small	
+report-quarantined	extra	dark	
 report-filed	extra	small	
 report-filed	extra	dark	

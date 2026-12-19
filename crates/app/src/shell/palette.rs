@@ -87,7 +87,7 @@ pub struct Session {
     Window pub hotkeys: Option<super::keymap::editor::Editor>,
     Window pub about: Option<about::About>,
     Window pub report: Option<Box<report::Report>>,
-    Window pub report_drafts: std::collections::HashMap<Option<std::path::PathBuf>, report::Saved>,
+    Window pub report_drafts: std::collections::HashMap<Option<super::feedback::DocId>, report::Saved>,
     Window pub more: bool,
     Window pub menu: Option<menu::Menu>,
     Window pub alt_down: Option<i64>,

@@ -1,11 +1,11 @@
-use rune::{El, ScrollSpec, TextEdit, col, el, row, text};
+use rune::{El, ScrollSpec, TextEdit, Tx, col, el, row, text};
 use rune_kit::glyphs;
 use rune_kit::{Checkbox, TextArea, TextInput};
 
 use super::super::super::State;
 use super::super::super::chrome::{self, Weight};
 use super::super::super::dialog_shell::{Action, Body, Footer, Primary, Spec, Width, dialog};
-use super::{Delivery, Report, Stage, TRACKER, back_to_draft, check_github, copy_link, copy_report, discard, draft, draft_with_agent, file_now, leave, open_browser, open_issue, remove_problem, review_browser, review_file, stop_drafting, stop_job, toggle_board, toggle_problems, write_myself};
+use super::{Delivery, Report, Stage, TRACKER, back_to_draft, leave, check_github, copy_link, copy_report, discard, draft, draft_again, draft_with_agent, escape, file_now, open_browser, open_issue, remove_problem, review_browser, review_file, stop_drafting, stop_job, toggle_board, toggle_problems, write_myself};
 use crate::theme::{Colors, radius, space, step, text as ty};
 
 const WIDTH: f32 = 640.0;
@@ -53,13 +53,16 @@ fn fact(c: &Colors, name: &str, value: &str) -> El {
     row().w_full().gap(step::S3).items_start().child(text(name.to_owned()).font(ty::LABEL).color(c.ink_muted).w(LABEL_W)).child(col().grow(1.0).min_w(0.0).child(text(value.to_owned()).font(ty::MONO).color(c.ink).wrap_anywhere()))
 }
 
-fn problem_row(s: &State, index: usize, summary: String, shown: String) -> El {
+fn problem_row(s: &State, index: usize, id: u64, shown: String, editable: bool) -> El {
     let c = &s.theme.c;
-    let remove = chrome::icon_button(c, format!("report-remove-{index}"), &glyphs::CLOSE, space::FIELD_H, false).label("Leave this problem out").help("Leave this out of the report").on_press(move |s: &mut State| remove_problem(s, summary.clone()));
-    row().w_full().gap(step::S2).items_start().child(col().grow(1.0).min_w(0.0).child(text(shown).font(ty::MONO).color(c.ink).wrap_anywhere())).child(remove)
+    let line = row().w_full().gap(step::S2).items_start().child(col().grow(1.0).min_w(0.0).child(text(shown).font(ty::MONO).color(c.ink).wrap_anywhere()));
+    if !editable {
+        return line;
+    }
+    line.child(chrome::icon_button(c, format!("report-remove-{index}"), &glyphs::CLOSE, space::FIELD_H, false).label("Leave this problem out").help("Leave this out of the report").on_press(move |s: &mut State| remove_problem(s, id)))
 }
 
-fn facts(s: &State, report: &Report) -> El {
+fn facts(s: &State, report: &Report, editable: bool) -> El {
     let c = &s.theme.c;
     let choice = report.choice();
     let mut lines = well(c).key("report-facts");
@@ -71,10 +74,10 @@ fn facts(s: &State, report: &Report) -> El {
     }
     let shown = report.facts.shown_problems(choice);
     let count = if report.problems { format!("Recent problems ({})", shown.len()) } else { "Recent problems".to_owned() };
-    let toggle = Checkbox::new(report.problems).label(count).on_toggle(toggle_problems).build(&s.theme.kit).key("report-problems");
+    let toggle = if editable { Checkbox::new(report.problems).label(count).on_toggle(toggle_problems).build(&s.theme.kit).key("report-problems") } else { text(count).key("report-problems").font(ty::LABEL_STRONG).color(c.ink) };
     let mut list = col().key("report-log").w_full().gap(step::S1);
-    for (index, (summary, text_shown)) in shown.iter().cloned().enumerate() {
-        list = list.child(problem_row(s, index, summary, text_shown));
+    for (index, (id, text_shown)) in shown.iter().cloned().enumerate() {
+        list = list.child(problem_row(s, index, id, text_shown, editable));
     }
     let problems = if !report.problems {
         hint(c, "Left out of the report.")
@@ -97,10 +100,13 @@ fn field(s: &State, name: &str, input: El) -> El {
 }
 
 fn ask(s: &State, report: &Report) -> El {
-    let c = &s.theme.c;
+    let line = TextInput::new(&report.line).width(None).label("What went wrong?").placeholder("One line is enough").text_style(ty::BODY).height(space::ROW_H).on_edit(line_edit).on_submit(|_: &mut State, _: &mut Tx| {}).build(&s.theme.kit).key("report-line").autofocus();
+    col().w_full().gap(step::S4).child(field(s, "What went wrong?", line)).children(board_box(s, report)).child(facts(s, report, true))
+}
+
+fn disclosure(s: &State, report: &Report) -> El {
     let name = report.offer.clone().unwrap_or_default();
-    let line = TextInput::new(&report.line).width(None).label("What went wrong?").placeholder("One line is enough").text_style(ty::BODY).height(space::ROW_H).on_edit(line_edit).build(&s.theme.kit).key("report-line").autofocus();
-    col().w_full().gap(step::S4).child(field(s, "What went wrong?", line)).children(board_box(s, report)).child(facts(s, report)).child(hint(c, format!("Draft with {name} sends your description and the facts above to {name}. Nothing is posted to GitHub.")))
+    el().w_full().px(space::DIALOG_PAD).py(step::S3).border_sides([0.5, 0.0, 0.0, 0.0], s.theme.c.rule).child(hint(&s.theme.c, format!("Draft with {name} sends your description and the facts above to {name}. Nothing is posted to GitHub.")).key("report-disclosure"))
 }
 
 fn drafting(s: &State, report: &Report) -> El {
@@ -111,7 +117,7 @@ fn drafting(s: &State, report: &Report) -> El {
         .gap(step::S4)
         .child(col().w_full().gap(step::S1).child(label(c, "Your description")).child(text(report.line.text.trim().to_owned()).font(ty::BODY).color(c.ink).wrap()))
         .child(text(format!("{name} is writing the report from your description and the facts below.")).role("status").font(ty::BODY).color(c.ink).wrap())
-        .child(facts(s, report))
+        .child(facts(s, report, false))
 }
 
 fn draft_form(s: &State, report: &Report) -> El {
@@ -122,36 +128,46 @@ fn draft_form(s: &State, report: &Report) -> El {
         .w_full()
         .gap(step::S4)
         .child(hint(c, format!("This goes to {} on GitHub, a public tracker. You review the exact text before anything is sent.", repo())))
+        .children(report.quarantined().then(|| hint(c, "This draft was written with your board details and the box is now off. It cannot be sent until you edit it, tick the box again or draft it again.").key("report-quarantine").color(c.error)))
         .child(field(s, "Title", title))
         .child(field(s, "Description", body))
         .children(board_box(s, report))
-        .child(facts(s, report))
+        .child(facts(s, report, true))
 }
 
-fn exact_text(s: &State, report: &Report) -> El {
+fn exact_text(s: &State, body: String, cut: bool) -> El {
     let c = &s.theme.c;
-    let (_, body) = report.outgoing();
-    col().w_full().gap(step::S1).child(label(c, "Exactly this text")).child(well(c).key("report-preview").child(text(body).font(ty::MONO).color(c.ink).wrap_anywhere()))
+    let name = if cut { "Exactly this text, cut to fit the address" } else { "Exactly this text" };
+    col().w_full().gap(step::S1).child(label(c, name)).children(cut.then(|| hint(c, "The address holds only the part below, which ends with a note. Copy report copies all of it."))).child(well(c).key("report-preview").child(text(body).font(ty::MONO).color(c.ink).wrap_anywhere()))
 }
 
 fn confirm_card(s: &State, report: &Report) -> El {
     let c = &s.theme.c;
-    let (title, _) = report.outgoing();
     let line = |name: &str, value: String| col().w_full().gap(step::S1).child(label(c, name)).child(text(value).font(ty::BODY).color(c.ink).wrap());
-    let top = match report.delivery {
-        Delivery::Gh => col()
-            .w_full()
-            .gap(step::S4)
-            .child(line("Repository", format!("{} (public)", repo())))
-            .child(line("Posting as", report.account.clone().unwrap_or_default()))
-            .child(hint(c, "Kelvin files this through gh as that account. It is public as soon as it posts.")),
-        Delivery::Browser => col()
-            .w_full()
-            .gap(step::S4)
-            .child(line("Destination", format!("{}/issues/new, opened in your browser", repo())))
-            .child(hint(c, "Your browser receives this text in the address. A long report is cut to fit; Copy report copies all of it. Nothing is posted until you submit the issue on GitHub.")),
-    };
-    col().w_full().gap(step::S4).child(top).child(line("Title", title)).child(exact_text(s, report))
+    match report.delivery {
+        Delivery::Gh => {
+            let (title, body) = report.outgoing();
+            col()
+                .w_full()
+                .gap(step::S4)
+                .child(line("Repository", format!("{} (public)", repo())))
+                .child(line("Posting as", report.account.clone().unwrap_or_default()))
+                .child(hint(c, "Kelvin files this through gh as that account, after asking gh once more which account is active. It is public as soon as it posts."))
+                .child(line("Title", title))
+                .child(exact_text(s, body, false))
+        }
+        Delivery::Browser => {
+            let link = report.link();
+            let (title, body, cut) = link.map_or_else(|| (String::new(), String::new(), false), |link| (link.title, link.body, link.cut));
+            col()
+                .w_full()
+                .gap(step::S4)
+                .child(line("Destination", format!("{}/issues/new, opened in your browser", repo())))
+                .child(hint(c, "Your browser receives the title and text below in the address. Nothing is posted until you submit the issue on GitHub."))
+                .child(line("Title", title))
+                .child(exact_text(s, body, cut))
+        }
+    }
 }
 
 fn settled(s: &State, words: String, url: Option<&str>, error: bool) -> El {
@@ -165,12 +181,12 @@ fn body(s: &State, report: &Report) -> El {
         Stage::Ask => ask(s, report),
         Stage::Drafting => drafting(s, report),
         Stage::Draft => draft_form(s, report),
-        Stage::Checking => settled(s, "Asking gh which GitHub account is signed in to github.com\u{2026}".to_owned(), None, false),
+        Stage::Checking => settled(s, "Asking gh which GitHub account is active for github.com\u{2026}".to_owned(), None, false),
         Stage::Confirm => confirm_card(s, report),
         Stage::Filing => settled(s, format!("Filing the issue in {} as {}\u{2026}", repo(), report.account.clone().unwrap_or_default()), None, false),
         Stage::Filed(url) => settled(s, "Issue filed.".to_owned(), Some(url), false),
-        Stage::Failed(error) => settled(s, format!("GitHub or gh refused the issue: {error}. Nothing was filed."), None, true),
-        Stage::Unknown(why) => settled(s, format!("Kelvin does not know whether the issue was filed: {why}. Check GitHub before you file it again."), None, true),
+        Stage::Failed(error) => settled(s, format!("GitHub or gh refused the issue: {error}. Nothing was filed. Change the text and try again, or open GitHub in your browser."), None, true),
+        Stage::Unknown(why) => settled(s, format!("Kelvin does not know whether the issue was filed: {why}. Look for it in the issue list before you try again."), None, true),
     };
     col().w_full().gap(step::S4).children(report.notice.clone().map(|notice| text(notice).key("report-notice").role("status").font(ty::LABEL).color(c.ink_muted).wrap())).child(stage)
 }
@@ -180,7 +196,13 @@ fn button(s: &State, key: &str, label: &str, weight: Weight) -> El {
 }
 
 fn footer(s: &State, report: &Report) -> Footer {
-    let reason = if report.titled() { None } else { Some("Add a title first") };
+    let reason = if !report.titled() {
+        Some("Add a title first")
+    } else if report.quarantined() {
+        Some("Edit the draft first")
+    } else {
+        None
+    };
     let blocked = |key: &str, label: &str, reason: &str| Primary::Blocked { key: key.to_owned(), label: label.to_owned(), reason: reason.to_owned() };
     let ready = |key: &str, label: &str, press: fn(&mut State)| Primary::Ready { key: key.to_owned(), label: label.to_owned(), press };
     let gated = |key: &str, label: &str, press: fn(&mut State)| match reason {
@@ -201,7 +223,11 @@ fn footer(s: &State, report: &Report) -> Footer {
             let discard = Action::new("report-discard", "Discard draft", |s, _| discard(s)).danger();
             let primary = if report.gh.is_some() { gated("report-file", "Review and file", review_file) } else { gated("report-github", "Open on GitHub", review_browser) };
             let mut extra = Vec::new();
-            if report.gh.is_some() {
+            if report.quarantined() {
+                if report.offer.is_some() {
+                    extra.push(Action::new("report-again", "Draft again", |s, _| draft_again(s)));
+                }
+            } else if report.gh.is_some() {
                 let github = Action::new("report-github", "Open on GitHub", |s, _| review_browser(s));
                 extra.push(match reason {
                     Some(reason) => github.disabled(reason),
@@ -226,14 +252,25 @@ fn footer(s: &State, report: &Report) -> Footer {
             review_browser(s);
         })], cancel: close, primary: ready("report-back", "Back to draft", back_to_draft) },
         Stage::Unknown(_) => {
-            let primary = if report.checked_github { ready("report-back", "Back to draft", back_to_draft) } else { blocked("report-back", "Back to draft", "Check GitHub first") };
-            Footer::Actions { summary: None, error: true, extra: vec![Action::new("report-check", "Check GitHub", |s, _| check_github(s))], cancel: close, primary }
+            let primary = if report.checked_github { ready("report-back", "Back to draft", back_to_draft) } else { blocked("report-back", "Back to draft", "Look at the list first") };
+            let mut extra = vec![Action::new("report-check", "Open issue list", |s, _| check_github(s))];
+            if report.detached {
+                extra.push(Action::new("report-github", "Open on GitHub", |s, _| {
+                    back_to_draft(s);
+                    review_browser(s);
+                }));
+            }
+            Footer::Actions { summary: None, error: true, extra, cancel: close, primary }
         }
     }
 }
 
 fn leave_fn(s: &mut State) {
     leave(s);
+}
+
+fn escape_fn(s: &mut State) {
+    escape(s);
 }
 
 pub fn view(s: &State, report: &Report, window: [f32; 2]) -> El {
@@ -249,7 +286,8 @@ pub fn view(s: &State, report: &Report, window: [f32; 2]) -> El {
         height_hint: None,
         top: None,
         click_outside: false,
-        close: Some(leave_fn),
+        close: Some(escape_fn),
     };
-    dialog(s, window, spec, Body::Scroll(content), footer(s, report))
+    let body = if report.stage == Stage::Ask { Body::Pinned(content, disclosure(s, report)) } else { Body::Scroll(content) };
+    dialog(s, window, spec, body, footer(s, report))
 }
