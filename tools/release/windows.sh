@@ -5,7 +5,7 @@ export CARGO_INCREMENTAL=0
 export KELVIN_REF=D:/kelvin/ref KELVIN_OFFLINE=1
 export RUSTFLAGS="--remap-path-prefix=$USERPROFILE=~"
 version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
-out=C:/kelvin-build/release-$version
+out=${KELVIN_RELEASE_OUT:-C:/kelvin-build/release-$version}
 scratch=$TMP/release
 exe=Kelvin-windows-x64.exe
 sevenzip="/c/Program Files/7-Zip/7z.exe"

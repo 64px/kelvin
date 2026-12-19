@@ -22,7 +22,7 @@ git checkout -q -f FETCH_HEAD
 git clean -fdq
 git log --oneline -1
 version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
-out=/mnt/c/kelvin-build/release-$version
+out=${KELVIN_RELEASE_OUT:-/mnt/c/kelvin-build/release-$version}
 mkdir -p "$out"
 rm -f "$out/$archive" "$out"/linux-*.png
 t fetch cargo fetch --locked -q
