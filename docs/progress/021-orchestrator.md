@@ -176,3 +176,4 @@ Merge: each lane head into `main` after `cargo check --workspace --all-targets` 
   | diff-and-step | seat-eng2 | d5f3a70b |
   | zone-tiling-and-rune | seat-eng (new, cold) | 4c4f0fdd |
   Task ids: node:delegated-task:command%3Amcp%3Ab215a79d-ee46-4ed8-912e-d7541e55ed3f%3Adelegate-task%3A<uuid>. PC C 54.5 GB free at start.
+- 19:30 smart-guides-45 at 4522f063a: Alt adds 45 degree lines and two-pin midpoint/bisector/axis; 6 geometry + 3 board tests, 7 mutants caught; Jetson debug drag p95 6.8 ms (no Alt) vs 7.2 ms (Alt); release timing not measured. Snaps judged (craft-guides-45 1920, craft-guides-pins 1280). Merged 652a7bf36. Open: no hint that Alt-click pins; pill can touch a neighbour label at 1280x720.
