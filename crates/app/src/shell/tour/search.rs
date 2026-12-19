@@ -17,7 +17,7 @@ pub fn allows(target: &Target) -> bool {
 }
 
 pub fn allows_pick(pick: &Pick) -> bool {
-    matches!(pick, Pick::Run(Target::Command(_)) | Pick::RoutePad(_) | Pick::CancelTool | Pick::ZoomPreset(_) | Pick::Grid(_) | Pick::View(_) | Pick::Layer(_) | Pick::Net(_))
+    matches!(pick, Pick::Run(Target::Command(_)) | Pick::RoutePad(_) | Pick::CancelTool | Pick::ZoomPreset(_) | Pick::View(_) | Pick::Layer(_) | Pick::Net(_))
 }
 
 pub fn listed() -> Vec<Target> {

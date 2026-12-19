@@ -66,6 +66,7 @@ pub struct DisplayOptions {
     pub zone_display: ZoneDisplayMode,
     pub show_page_limits: bool,
     pub ratsnest_thickness: f64,
+    pub pad_keyline: bool,
     pub printing: bool,
     pub plotting: bool,
 }
@@ -87,6 +88,7 @@ impl Default for DisplayOptions {
             zone_display: ZoneDisplayMode::ShowFilled,
             show_page_limits: true,
             ratsnest_thickness: 0.5,
+            pad_keyline: false,
             printing: false,
             plotting: false,
         }

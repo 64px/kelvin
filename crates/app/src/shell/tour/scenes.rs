@@ -33,7 +33,21 @@ pub(in crate::shell) fn origin(s: &mut State) {
     dock::toggle_checks(s);
 }
 
+pub(in crate::shell) fn invite(s: &mut State) {
+    workspace::scenes::tabs(s);
+    workspace::activate(s, 2);
+    s.ui.toasts.clear();
+    let revision = s.engine.as_ref().map_or(0, |engine| engine.revision());
+    s.tour_entry = Some(super::Entry::Invite(super::entry::Invite::Waiting(revision)));
+}
+
+pub(in crate::shell) fn prepare(s: &mut State) {
+    workspace::scenes::tabs(s);
+    workspace::activate(s, 2);
+    s.tour_entry = Some(super::entry::stalled(s.ui.now));
+}
+
 pub(in crate::shell) fn restore(s: &mut State) {
     origin(s);
-    s.tour_at = Some(6.0);
+    s.tour_entry = Some(super::Entry::At(6.0));
 }

@@ -1,6 +1,9 @@
 use std::cell::Cell;
 
 use kelvin_engine::geom::V2;
+use kelvin_engine::kiid::Kiid;
+use kelvin_engine::pcb::drc::code::DrcCode;
+use kelvin_engine::pcb::track::BoardTrack;
 use serde_json::{Value, json};
 
 use super::super::tools::Active;
@@ -28,6 +31,8 @@ pub struct Facts {
     pub check: Check,
     pub armed: bool,
     pub routing: bool,
+    pub expected: bool,
+    pub seen: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,6 +43,7 @@ pub enum Note {
     Unreadable,
     StartAtR1,
     FinishAtD1,
+    Unexpected,
 }
 
 impl Note {
@@ -49,6 +55,7 @@ impl Note {
             Note::Unreadable => "Kelvin could not read this connection.",
             Note::StartAtR1 => "Start at R1, pad 2.",
             Note::FinishAtD1 => "Finish at D1, pad 2.",
+            Note::Unexpected => "DRC found something other than the gap. Run DRC again.",
         }
     }
 }
@@ -80,8 +87,38 @@ impl Edge {
         let Some(tour) = state.tour.as_ref() else { return Link::Unknown };
         let ids = tour.anchors.pads.map(|pad| pad.to_string());
         let ratsnest = engine.query("board.ratsnest", &json!({ "net": NET })).ok();
-        link_of(&ids, ratsnest.as_ref(), || engine.query("board.nets", &json!({})).ok())
+        match link_of(&ids, ratsnest.as_ref(), || engine.query("board.nets", &json!({})).ok()) {
+            Link::Joined if !copper_joins(engine, &tour.anchors.pads) => Link::Unknown,
+            link => link,
+        }
     }
+}
+
+pub(super) fn copper_joins(engine: &kelvin_engine::core::Engine, pads: &[Kiid; 2]) -> bool {
+    let Some((_, board)) = engine.design().board.as_ref() else { return false };
+    let pad = |id: &Kiid| board.footprints.iter().flat_map(|footprint| footprint.pads.iter()).find(|pad| pad.uuid == *id);
+    let (Some(from), Some(to)) = (pad(&pads[0]), pad(&pads[1])) else { return false };
+    if from.net == 0 || from.net != to.net {
+        return false;
+    }
+    let segments: Vec<(V2, V2)> = board.tracks.iter().filter_map(|item| match item {
+        BoardTrack::Track(track) if track.net == from.net => Some((track.start, track.end)),
+        _ => None,
+    }).collect();
+    let mut reached = vec![from.pos];
+    let mut grew = true;
+    while grew {
+        grew = false;
+        for &(a, b) in &segments {
+            for (near, far) in [(a, b), (b, a)] {
+                if reached.contains(&near) && !reached.contains(&far) {
+                    reached.push(far);
+                    grew = true;
+                }
+            }
+        }
+    }
+    reached.contains(&to.pos)
 }
 
 pub(super) fn link_of(ids: &[String; 2], ratsnest: Option<&Value>, nets: impl FnOnce() -> Option<Value>) -> Link {
@@ -114,7 +151,22 @@ impl State {
             Some(Active::Route(route)) => (true, route.routing()),
             _ => (false, false),
         };
-        Some(Facts { link: tour.edge.link(self), check, armed, routing })
+        let expected = matches!(check, Check::Fresh { errors, .. } if errors > 0) && self.tour_finding();
+        let seen = tour.found.is_some_and(|found| found < revision);
+        Some(Facts { link: tour.edge.link(self), check, armed, routing, expected, seen })
+    }
+
+    fn tour_finding(&self) -> bool {
+        let Some(tour) = self.tour.as_ref() else { return false };
+        self.doc.violations.iter().any(|found| found.rule == DrcCode::UnconnectedItems.title() && tour.anchors.pads.iter().all(|pad| found.ids.contains(pad)))
+    }
+
+    pub(super) fn tour_observe(&mut self) {
+        let Some(facts) = self.tour_facts() else { return };
+        let Some(revision) = self.engine.as_ref().map(|engine| engine.revision()) else { return };
+        if let (true, Link::Open, Some(tour)) = (facts.expected, facts.link, self.tour.as_mut()) {
+            tour.found = Some(revision);
+        }
     }
 }
 
@@ -134,7 +186,8 @@ impl State {
     pub(in crate::shell) fn tour_route_refusal(&self) -> Option<Note> {
         let facts = self.tour_facts()?;
         match (facts.link, facts.check) {
-            (Link::Open, Check::Fresh { errors, .. }) if errors > 0 => None,
+            (Link::Open, Check::Fresh { .. }) if facts.expected => None,
+            (Link::Open, Check::Fresh { .. }) => Some(Note::Unexpected),
             (Link::Open, Check::Never) => Some(Note::CheckFirst),
             (Link::Open, _) => Some(Note::CheckAgain),
             (Link::Joined, _) => Some(Note::Connected),

@@ -1,0 +1,12 @@
+[
+  {
+    "t": 0.5,
+    "key": "search",
+    "type": "tap"
+  },
+  {
+    "t": 1.0,
+    "type": "type",
+    "text": "tour"
+  }
+]

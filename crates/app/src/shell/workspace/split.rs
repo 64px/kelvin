@@ -107,11 +107,19 @@ pub fn rects(s: &State, free: [f32; 4]) -> Vec<(View, [f32; 4])> {
 }
 
 pub fn settle(s: &mut State) {
+    sized(s, true);
+}
+
+pub fn pane_viewports(s: &mut State) {
+    sized(s, false);
+}
+
+fn sized(s: &mut State, refit: bool) {
     let free = Frame::of(s, s.ui.window_size).free();
     for (view, [_, _, width, height]) in rects(s, free) {
         if view != View::Board3d && width > 0.0 && height > 0.0 {
             s.canvases[view.canvas()].set_viewport([f64::from(width), f64::from(height)]);
-            if s.canvases[view.canvas()].fitted {
+            if refit && s.canvases[view.canvas()].fitted {
                 s.fit(view, false);
             }
         }

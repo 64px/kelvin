@@ -9,8 +9,8 @@ use super::facts::{self, Check, Link};
 use super::reveal::{self, Reveal};
 use crate::theme::{motion, radius, space, text as ty};
 
-const MARGIN_TOP: f32 = 24.0;
-const MARGIN_LEFT: f32 = 24.0;
+pub(super) const MARGIN_TOP: f32 = 24.0;
+pub(super) const MARGIN_LEFT: f32 = 24.0;
 const SENTENCE_W: f32 = 560.0;
 const WIDE: f32 = 1100.0;
 
@@ -45,6 +45,7 @@ pub(super) enum Phase {
     Prove,
     Remaining,
     Done,
+    Unexpected,
     Unknown,
 }
 
@@ -54,11 +55,13 @@ pub(super) fn phase(s: &State) -> Phase {
         (_, true, ..) => Phase::Routing,
         (_, _, true, ..) => Phase::Armed,
         (Link::Unknown, ..) => Phase::Unknown,
-        (Link::Joined, _, _, Check::Fresh { errors: 0, warnings: 0 }) => Phase::Done,
+        (Link::Joined, _, _, Check::Fresh { errors: 0, warnings: 0 }) if facts.seen => Phase::Done,
+        (Link::Joined, _, _, Check::Fresh { errors: 0, warnings: 0 }) => Phase::Unexpected,
         (Link::Joined, _, _, Check::Fresh { .. }) => Phase::Remaining,
         (Link::Joined, ..) => Phase::Prove,
         (Link::Open, _, _, Check::Never) => Phase::Search,
-        (Link::Open, _, _, Check::Fresh { errors, .. }) if errors > 0 => Phase::Locate,
+        (Link::Open, _, _, Check::Fresh { .. }) if facts.expected => Phase::Locate,
+        (Link::Open, _, _, Check::Fresh { .. }) => Phase::Unexpected,
         (Link::Open, ..) => Phase::Gap,
     }
 }
@@ -69,6 +72,8 @@ fn margin_key(s: &State) -> String {
 
 fn words_of(s: &State, phase: Phase) -> Vec<Piece> {
     match (phase, s.tour_keys()) {
+        (Phase::Unexpected, _) if s.tour_facts().is_some_and(|facts| facts.link == Link::Open) => vec![Piece::Plain("DRC found something other than the gap. Run DRC again.")],
+        (Phase::Locate, _) if s.tour.as_ref().is_some_and(|tour| tour.keyboard) => vec![Piece::Plain("Choose Route from R1 to start at pad 2.")],
         (Phase::Routing, Some(false)) => vec![Piece::Plain("Preview the track to D1 before you connect it.")],
         (Phase::Routing, Some(true)) => vec![Piece::Plain("The track is still a preview.")],
         _ => words(phase),
@@ -86,6 +91,7 @@ fn words(phase: Phase) -> Vec<Piece> {
         Phase::Prove => vec![Piece::Plain("The track is in place. Run DRC again.")],
         Phase::Remaining => vec![Piece::Plain("Select the finding to see what remains.")],
         Phase::Done => vec![Piece::Plain("R1 and D1 are connected.")],
+        Phase::Unexpected => vec![Piece::Plain("Kelvin did not see the gap before it closed. Undo it, then run DRC.")],
         Phase::Unknown => vec![Piece::Plain("Kelvin could not read the connection.")],
     }
 }
@@ -114,7 +120,7 @@ fn undo(s: &State) -> El {
 }
 
 pub(super) fn run_is_primary(s: &State) -> bool {
-    matches!(phase(s), Phase::Gap | Phase::Prove | Phase::Remaining)
+    matches!(phase(s), Phase::Gap | Phase::Prove | Phase::Remaining | Phase::Unexpected)
 }
 
 pub(super) fn search_is_primary(s: &State) -> bool {
@@ -150,6 +156,11 @@ fn action(s: &State, phase: Phase) -> Vec<El> {
         (Phase::Routing, Some(true)) => vec![chrome::button_if(&s.theme.kit, "tour-connect-wait", "Connect to D1", Weight::Primary, false).h(32.0), cancel_route(s)],
         (Phase::Armed | Phase::Routing, _) => vec![cancel_route(s)],
         (Phase::Prove, _) => vec![undo(s)],
+        (Phase::Unexpected, _) if s.tour_facts().is_some_and(|facts| facts.link == Link::Joined) => vec![primary(s, "tour-undo-gap", "Undo").autofocus().on_press_tx(|s: &mut State, tx| {
+            tx.instant();
+            s.run(Action::Undo);
+            tx.focus_when_shown("checks-run", tx.by_keys());
+        })],
         (Phase::Done, _) => vec![
             primary(s, "tour-back", &s.tour_back_label()).autofocus().on_press_tx(|s: &mut State, tx| {
                 tx.instant();
@@ -166,7 +177,9 @@ fn action(s: &State, phase: Phase) -> Vec<El> {
 }
 
 pub fn margin(s: &State, frame: &Frame) -> Option<El> {
-    s.tour.as_ref()?;
+    if s.tour.is_none() {
+        return super::entry::line(s, frame);
+    }
     if s.ui.palette_open || !matches!(s.ui.view, View::Schematic | View::Board) {
         return None;
     }
@@ -254,10 +267,12 @@ impl State {
         self.set_view(View::Board);
         self.tour_highlight();
         let [_, _, width, _] = Frame::of(self, self.ui.window_size).free();
+        let ready = self.ui.habits.smooth_motion && self.canvases[BOARD].drawn_whole;
         let Some(tour) = self.tour.as_mut() else { return };
         let middle = (tour.layout.window[0][0] + tour.layout.window[1][0]) as f32 / 2.0;
-        if from == View::Schematic && !by_keys && !crate::theme::motion::reduced() && reveal::middle_is_safe(middle, width) {
+        if from == View::Schematic && !by_keys && ready && !tour.revealed && !crate::theme::motion::reduced() && reveal::middle_is_safe(middle, width) {
             tour.reveal = Some(Reveal::new(middle));
+            tour.revealed = true;
         }
     }
 
@@ -272,10 +287,29 @@ impl State {
     }
 
     pub(super) fn tour_route_from_r1(&mut self, by_keys: bool) {
+        let held = self.ui.pointer;
         let Some(tour) = self.tour.as_mut() else { return };
+        tour.note = None;
         tour.keys = by_keys.then_some(false);
+        tour.held = held.filter(|_| by_keys);
         let pad = tour.anchors.pads[0];
         super::super::tools::route::route_from_pad(self, pad);
+    }
+
+    pub(in crate::shell) fn tour_keyboard_holds(&mut self, point: [f32; 2]) -> bool {
+        let Some(tour) = self.tour.as_mut().filter(|tour| tour.keys.is_some()) else { return false };
+        let held = *tour.held.get_or_insert(point);
+        if (point[0] - held[0]).hypot(point[1] - held[1]) < 4.0 {
+            return true;
+        }
+        self.tour_pointer_takes_over();
+        false
+    }
+
+    pub(in crate::shell) fn tour_pointer_takes_over(&mut self) {
+        if let Some(tour) = self.tour.as_mut() {
+            (tour.keys, tour.held, tour.keyboard, tour.reveal) = (None, None, false, None);
+        }
     }
 
     pub(super) fn tour_keys(&self) -> Option<bool> {
@@ -307,8 +341,9 @@ impl State {
     }
 
     pub(super) fn tour_retry(&mut self) {
-        if let Some(tour) = self.tour.as_ref() {
+        if let Some(tour) = self.tour.as_mut() {
             tour.edge.retry();
+            tour.note = None;
         }
     }
 

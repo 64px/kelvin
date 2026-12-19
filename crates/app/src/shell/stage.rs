@@ -104,7 +104,9 @@ impl State {
             let board = pcb.board().clone();
             pcb.select_footprints(&mut self.canvases[BOARD].scene, &board, &emphasis.selected);
         }
+        let kept = self.tour_reference_pads();
         if let Some(pcb) = self.pcb.as_mut() {
+            pcb.keep_references_of(&kept);
             pcb.emphasize(&mut self.canvases[BOARD].scene, &emphasis.brightened, &emphasis.nets, emphasis.dim);
         }
         self.sync_marker_path();

@@ -156,7 +156,10 @@ impl Drop for ApiHost {
 }
 
 impl State {
-    fn run_app_request(&mut self, request: AppRequest) {
+    pub(super) fn run_app_request(&mut self, request: AppRequest) {
+        if self.tour_closed() {
+            return;
+        }
         match request {
             AppRequest::RunAction(name) => self.run_pcb_action(&name),
             AppRequest::MoveItems { ids, client, connection } => {
@@ -174,6 +177,9 @@ impl State {
     }
 
     pub(super) fn stage_api_call(&mut self, connection: u64, client: &str, call: kelvin_engine::core::Call) {
+        if self.tour_closed() {
+            return;
+        }
         let mut staged = false;
         if let (Some(host), Some(engine)) = (&mut self.api, self.engine.as_ref()) {
             let key = project_key(engine);

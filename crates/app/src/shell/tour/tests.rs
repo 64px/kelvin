@@ -39,6 +39,10 @@ fn the_wire_ends_and_the_pads_share_one_screen_position_within_a_physical_pixel_
 }
 
 fn settle(s: &mut State) {
+    if s.split.on {
+        crate::shell::workspace::split::pane_viewports(s);
+        return;
+    }
     let [_, _, width, height] = Frame::of(s, s.ui.window_size).free();
     for index in [BOARD, SHEET] {
         s.canvases[index].set_viewport([f64::from(width), f64::from(height)]);
@@ -147,8 +151,9 @@ fn leaving_the_tour_after_practice_restores_the_camera_docks_offsets_and_selecti
         s.set_view(View::Board);
         settle(&mut s);
         s.leave_tour();
-        settle(&mut s);
         assert_eq!(witness(&s), before, "window {window:?}");
+        let [_, _, width, _] = Frame::of(&s, window).free();
+        assert!(!crate::shell::workspace::split::showing_both(&s) || s.canvases[BOARD].viewport()[0] < f64::from(width) * 0.75, "window {window:?}: the board pane is a half of the free slot, not the whole slot of the practice board");
     }
 }
 
@@ -183,15 +188,218 @@ fn starting_the_tour_is_refused_while_a_tool_runs_and_leaves_the_board_untouched
 #[test]
 fn the_reveal_plays_for_a_pointer_start_and_is_cut_for_reduced_motion_and_for_a_keyboard_start() {
     let mut s = touring([1440.0, 900.0]);
-    s.tour_show_board(false);
-    assert!(s.tour.as_ref().unwrap().reveal.is_some());
-    s.tour.as_mut().unwrap().reveal = None;
-    s.set_view(View::Schematic);
+    let shown = |s: &mut State, by_keys: bool| {
+        s.set_view(View::Schematic);
+        s.tour_show_board(by_keys);
+        s.tour.as_mut().unwrap().reveal.take().is_some()
+    };
+    s.canvases[BOARD].drawn_whole = false;
+    assert!(!shown(&mut s, false), "a surface that is not warm cuts");
+    s.canvases[BOARD].drawn_whole = true;
+    s.ui.habits.smooth_motion = false;
+    assert!(!shown(&mut s, false), "disabled smooth navigation cuts");
+    s.ui.habits.smooth_motion = true;
     crate::theme::motion::set_reduced(true);
-    s.tour_show_board(false);
+    assert!(!shown(&mut s, false), "reduced motion cuts");
     crate::theme::motion::set_reduced(false);
-    assert!(s.tour.as_ref().unwrap().reveal.is_none());
-    s.set_view(View::Schematic);
-    s.tour_show_board(true);
-    assert!(s.tour.as_ref().unwrap().reveal.is_none());
+    assert!(!shown(&mut s, true), "a keyboard start cuts");
+    assert!(shown(&mut s, false), "a pointer start on a warm surface plays");
+    assert!(!shown(&mut s, false), "the reveal plays once per run");
+}
+
+fn checked(s: &mut State) {
+    s.run_drc();
+    s.wait_for_check();
+    s.tour_observe();
+}
+
+fn repaired(s: &mut State) {
+    s.tour_route_from_r1(true);
+    s.tour_preview_to_d1();
+    assert!(s.tour_preview_ready(), "the head reached D1, pad 2");
+    s.tour_connect_to_d1();
+    super::poll(s, 2.0);
+}
+
+fn lamp_board(window: [f32; 2]) -> State {
+    let mut s = touring(window);
+    s.set_view(View::Board);
+    s
+}
+
+#[test]
+fn the_tour_is_done_only_after_the_expected_finding_a_repair_at_a_newer_revision_joined_copper_and_a_fresh_zero_check() {
+    use super::facts::{Check, Note};
+    use super::view::{Phase, phase};
+    let mut s = lamp_board([1440.0, 900.0]);
+    assert_eq!(s.tour_route_refusal(), Some(Note::CheckFirst));
+    let pads = s.tour.as_ref().unwrap().anchors.pads;
+    assert!(!super::facts::copper_joins(s.engine.as_ref().unwrap(), &pads), "no copper joins the pads before the repair");
+    checked(&mut s);
+    let facts = s.tour_facts().unwrap();
+    assert!(facts.expected && matches!(facts.check, Check::Fresh { errors: 1, .. }), "the finding between R1 pad 2 and D1 pad 2 is the one that was expected: {facts:?}");
+    assert_eq!(phase(&s), Phase::Locate);
+    assert_eq!(s.tour_route_refusal(), None);
+    repaired(&mut s);
+    let facts = s.tour_facts().unwrap();
+    assert_eq!((facts.link, facts.seen), (Link::Joined, true), "the repair is at a newer revision than the finding");
+    assert!(super::facts::copper_joins(s.engine.as_ref().unwrap(), &pads));
+    assert_eq!(phase(&s), Phase::Prove, "the old result is stale");
+    checked(&mut s);
+    assert_eq!(phase(&s), Phase::Done);
+    s.tour.as_mut().unwrap().found = None;
+    assert_eq!(phase(&s), Phase::Unexpected, "a joined net whose gap was never seen is not done");
+}
+
+#[test]
+fn a_net_the_engine_calls_joined_is_not_the_repair_unless_the_copper_ends_on_the_two_expected_pad_centres() {
+    use super::view::{Phase, phase};
+    let mut s = lamp_board([1440.0, 900.0]);
+    checked(&mut s);
+    let pads = s.tour.as_ref().unwrap().anchors.pads;
+    let (from, to) = {
+        let design = s.engine.as_ref().unwrap().design();
+        let pad = |id| design.pcb().footprints.iter().flat_map(|footprint| footprint.pads.iter()).find(|pad| pad.uuid == id).unwrap().pos;
+        (pad(pads[0]), pad(pads[1]))
+    };
+    s.engine_call(kelvin_engine::core::Call { command: "board.add_track".into(), args: json!({ "layer": "F.Cu", "start": [from.x, from.y], "end": [to.x + 100_000, to.y] }) });
+    let engine = s.engine.as_ref().unwrap();
+    let nets = engine.query("board.nets", &json!({})).unwrap();
+    let net = nets["nets"].as_array().unwrap().iter().find(|net| net["name"] == NET).unwrap();
+    assert_eq!(net["unconnected"].as_u64(), Some(0), "the engine counts a track that ends inside D1 pad 2 as joined: {net}");
+    assert!(!super::facts::copper_joins(engine, &pads));
+    assert_eq!(s.tour_facts().unwrap().link, Link::Unknown);
+    assert_ne!(phase(&s), Phase::Prove);
+}
+
+#[test]
+fn a_check_that_ends_after_leave_changes_nothing_and_a_replayed_tour_starts_unchecked() {
+    use super::facts::Check;
+    let mut s = lamp_board([1440.0, 900.0]);
+    s.waker = Some(std::sync::Arc::new(|| {}));
+    s.run_drc();
+    assert!(s.checks.running.is_some());
+    s.leave_tour();
+    let origin_ran = *s.checks.ran_at;
+    std::thread::sleep(std::time::Duration::from_millis(1500));
+    s.take_check(&mut rune::Tx::default());
+    assert!(s.checks.running.is_none() && s.checks.drc.is_none() && *s.checks.ran_at == origin_ran, "the late result of the practice board did not reach the original project");
+    s.begin_tour().expect("the tour replays");
+    assert_eq!(s.tour_facts().unwrap().check, Check::Never);
+}
+
+#[test]
+fn a_keyboard_start_keeps_the_routing_head_on_r1_until_a_real_pointer_movement() {
+    use crate::shell::tools::route;
+    let mut s = lamp_board([1440.0, 900.0]);
+    s.ui.pointer = Some([10.0, 10.0]);
+    s.tour_route_from_r1(true);
+    let [r1, _] = s.tour_pads().unwrap();
+    assert!(!route::moved(&mut s, [10.0, 10.0], rune::Mods::default()) && !route::moved(&mut s, [12.0, 11.0], rune::Mods::default()), "an idle cursor does not move the head");
+    assert!(route::tour_head_at(&s, r1), "the head stays on R1, pad 2");
+    s.tour_preview_to_d1();
+    assert!(s.tour_preview_ready());
+    route::moved(&mut s, [11.0, 10.0], rune::Mods::default());
+    assert!(s.tour_preview_ready(), "the idle cursor does not take the preview away from D1");
+    assert!(route::moved(&mut s, [300.0, 300.0], rune::Mods::default()), "a real pointer movement takes the head");
+    assert!(s.tour.as_ref().unwrap().keys.is_none());
+}
+
+#[test]
+fn the_practice_board_takes_no_grid_change_and_no_edit_from_outside() {
+    use crate::shell::palette::menu::{Pick, pick};
+    let mut s = lamp_board([1440.0, 900.0]);
+    let slot = crate::shell::grid_slot(View::Board);
+    let (before, count) = (s.ui.grid[slot], s.ui.grids[slot].len());
+    assert!(count > 1);
+    pick(&mut s, &Pick::Grid((before + 1) % count), &mut rune::Tx::default());
+    assert_eq!(s.ui.grid[slot], before, "the grid is the person's, not the practice board's");
+    let revision = s.engine.as_ref().unwrap().revision();
+    let id = s.engine.as_ref().unwrap().design().pcb().footprints[0].uuid;
+    s.stage_api_call(1, "plugin", kelvin_engine::core::Call { command: "item.delete".into(), args: json!({ "ids": [id.to_string()] }) });
+    assert_eq!(s.engine.as_ref().unwrap().revision(), revision, "an outside client cannot edit the practice board");
+    let selected = s.selected.clone();
+    s.run_app_request(kelvin_engine::core::AppRequest::MoveItems { ids: vec![id], client: "plugin".to_owned(), connection: 1 });
+    assert_eq!(s.selected, selected, "an outside client cannot select on the practice board");
+}
+
+#[test]
+fn an_ordinary_project_is_never_highlighted_or_touched_by_the_tour_poll_and_new_tabs_still_settle() {
+    let scratch = super::lamp::extract().unwrap();
+    let mut s = State::blank();
+    s.install(open::open(&scratch.project(), s.look(), None).unwrap());
+    assert!(s.tour.is_none());
+    super::poll(&mut s, 1.0);
+    assert!(s.net.is_none(), "the idle poll highlighted a net of an ordinary project");
+    s.ui.pointer = Some([5.0, 5.0]);
+    crate::shell::workspace::new_tab(&mut s);
+    assert!(s.ui.pointer.is_none(), "a new tab settles the tab that it leaves");
+}
+
+#[test]
+fn both_route_entrances_keep_their_start_while_the_router_loads_and_the_route_begins_when_it_answers() {
+    use crate::shell::palette::menu::{Pick, pick};
+    use crate::shell::tools::route;
+    for by_menu in [false, true] {
+        let mut s = lamp_board([1440.0, 900.0]);
+        checked(&mut s);
+        s.waker = Some(std::sync::Arc::new(|| {}));
+        let [r1, _] = s.tour_pads().unwrap();
+        if by_menu {
+            let pad = s.tour.as_ref().unwrap().anchors.pads[0];
+            pick(&mut s, &Pick::RoutePad(pad), &mut rune::Tx::default());
+        } else {
+            s.tour_route_from_r1(false);
+        }
+        assert!(s.tools.active.is_some(), "the start was kept while the router thread loads, menu: {by_menu}");
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        while !route::tour_head_at(&s, r1) {
+            if !route::take_moved(&mut s) {
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            assert!(std::time::Instant::now() < deadline && s.tools.active.is_some(), "the route begins on R1 when the router answers, menu: {by_menu}");
+        }
+    }
+}
+
+#[test]
+fn the_two_reference_designators_keep_full_emphasis_beside_the_highlighted_net() {
+    let mut s = lamp_board([1440.0, 900.0]);
+    s.emphasize();
+    let count = |s: &State| s.pcb.as_ref().unwrap().highlighted_count();
+    let with = count(&s);
+    let net = s.net.expect("the practice net is highlighted");
+    let scene = &mut s.canvases[BOARD].scene;
+    let pcb = s.pcb.as_mut().unwrap();
+    pcb.keep_references_of(&[]);
+    pcb.emphasize(scene, &std::collections::HashSet::new(), &[net], true);
+    let without = pcb.highlighted_count();
+    assert_eq!(with - without, 2, "R1 and D1 keep their silkscreen reference at full strength");
+}
+
+#[test]
+fn choosing_take_the_tour_in_search_enters_the_tour_with_a_project_and_with_none() {
+    for with_project in [true, false] {
+        let mut s = State::blank();
+        s.ui.window_size = [1440.0, 900.0];
+        if with_project {
+            s.install(open::open(Path::new(pic_project()), s.look(), None).unwrap());
+        }
+        s.ui.palette_open = true;
+        s.ui.query.text = "take the tour".into();
+        s.ui.palette_index = 0;
+        crate::shell::palette::activate(&mut s, &mut rune::Tx::default());
+        assert!(s.tour.is_some(), "with_project: {with_project}");
+        assert_eq!(s.ui.view, View::Schematic);
+        assert!(!s.ui.palette_open);
+    }
+}
+
+#[test]
+fn the_frame_that_enters_the_tour_asks_for_a_rebuild() {
+    let mut s = State::blank();
+    s.ui.window_size = [1440.0, 900.0];
+    s.install(open::open(Path::new(pic_project()), s.look(), None).unwrap());
+    s.tour_entry = Some(super::Entry::At(0.0));
+    assert!(super::poll(&mut s, 1.0) && s.tour.is_some(), "the chrome of the tour is built in the frame that enters it");
 }

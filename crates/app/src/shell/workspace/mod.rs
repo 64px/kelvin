@@ -80,6 +80,10 @@ impl Workspace {
 }
 
 pub(crate) fn hand_app_to(from: &mut State, to: &mut State) {
+    hand_app(from, to, true);
+}
+
+fn hand_app(from: &mut State, to: &mut State, viewports: bool) {
     let kept_by_the_window = [Class::Window, Class::Carried];
     from.swap_fields(to, &kept_by_the_window);
     from.ui.swap_fields(&mut to.ui, &kept_by_the_window);
@@ -100,13 +104,13 @@ pub(crate) fn hand_app_to(from: &mut State, to: &mut State) {
     from.ui.toasts = leaving;
     from.leaving.hand_to(&mut to.leaving);
     to.waker = from.waker.take();
-    for (canvas, old) in to.canvases.iter_mut().zip(&from.canvases) {
+    for (canvas, old) in to.canvases.iter_mut().zip(&from.canvases).filter(|_| viewports) {
         canvas.set_viewport(old.viewport());
     }
 }
 
-fn hand_tab_over(from: &mut State, to: &mut State) {
-    hand_app_to(from, to);
+fn hand_tab_over(from: &mut State, to: &mut State, viewports: bool) {
+    hand_app(from, to, viewports);
     from.manager.swap_fields(&mut to.manager, &[Class::Tab]);
     from.palette.swap_fields(&mut to.palette, &[Class::Tab]);
     from.ui.swap_fields(&mut to.ui, &[Class::Carried]);
@@ -114,7 +118,7 @@ fn hand_tab_over(from: &mut State, to: &mut State) {
 }
 
 fn hand_tab_to(from: &mut State, to: &mut State) {
-    hand_tab_over(from, to);
+    hand_tab_over(from, to, true);
     if to.split.on || from.split.on {
         super::dock::reflect(to);
         split::settle(to);
@@ -312,6 +316,7 @@ pub fn step(s: &mut State, forward: bool) -> bool {
 
 pub(super) fn park_and_add(s: &mut State) {
     s.workspace.ensure_first();
+    settle(s);
     let mut fresh = Box::new(State::blank());
     let left = s.workspace.active;
     hand_tab_to(s, &mut fresh);
@@ -324,7 +329,6 @@ pub(super) fn park_and_add(s: &mut State) {
 
 pub(in crate::shell) fn park_for_tour(s: &mut State) -> Box<State> {
     s.workspace.ensure_first();
-    settle(s);
     let mut fresh = Box::new(State::blank());
     hand_tab_to(s, &mut fresh);
     std::mem::swap(s, &mut *fresh);
@@ -332,9 +336,9 @@ pub(in crate::shell) fn park_for_tour(s: &mut State) -> Box<State> {
     fresh
 }
 
-pub(in crate::shell) fn unpark_from_tour(s: &mut State, mut origin: Box<State>) -> Box<State> {
+pub(in crate::shell) fn unpark_from_tour(s: &mut State, mut origin: Box<State>, resized: bool) -> Box<State> {
     settle(s);
-    hand_tab_over(s, &mut origin);
+    hand_tab_over(s, &mut origin, resized);
     hand_agents_back(s, &mut origin);
     std::mem::swap(s, &mut *origin);
     s.emphasize();

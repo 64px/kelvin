@@ -289,6 +289,9 @@ fn advance(s: &mut State) {
             s.doc.active_layer = layer;
         }
         begin(s);
+        if route(s).is_some_and(|r| r.starting.is_some()) {
+            return;
+        }
         if route(s).is_some_and(|r| r.routing) {
             if from_end {
                 step(s, "route.continue_from_end", json!({}));
@@ -831,6 +834,9 @@ pub fn prime(s: &mut State, point: [f32; 2], mods: Mods) {
 }
 
 pub fn moved(s: &mut State, point: [f32; 2], mods: Mods) -> bool {
+    if s.tour_keyboard_holds(point) {
+        return false;
+    }
     moved_to(s, point, mods, true)
 }
 
@@ -898,7 +904,7 @@ fn off_tour_pad(s: &mut State, point: [f32; 2]) -> bool {
 pub fn primary(s: &mut State, d: &Drag, mods: Mods) {
     let clicks = if s.tour.is_some() { 1 } else { d.clicks };
     match d.phase {
-        Phase::Down => {}
+        Phase::Down => s.tour_pointer_takes_over(),
         Phase::Move => {
             moved(s, [d.x, d.y], mods);
         }

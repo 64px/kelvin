@@ -38,9 +38,13 @@
     "type": "tap"
   },
   {
-    "t": 8.2,
-    "type": "key",
-    "name": "z",
-    "cmd": true
+    "t": 8.0,
+    "key": "checks-run",
+    "type": "tap"
+  },
+  {
+    "t": 11.0,
+    "key": "tour-undo",
+    "type": "tap"
   }
 ]

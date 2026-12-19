@@ -30,7 +30,7 @@ pub fn overlay(s: &State, r: &Route) -> Vec<El> {
     if let Some((_, Some(anchor))) = r.cursor {
         out.push(grid::marker(s, anchor));
     }
-    if let Some(start) = r.start.filter(|_| r.routing && !r.dragging) {
+    if let Some(start) = r.start.filter(|_| r.routing && !r.dragging && s.tour.is_none()) {
         out.push(super::super::draw_marks::start_mark(s, to_screen(start)));
     }
     let routing = r.routing && !r.dragging;

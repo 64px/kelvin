@@ -38,7 +38,7 @@ const HELP: Menu = Menu(
         A("common.SuiteControl.donate"),
         A("common.SuiteControl.reportBug"),
         Sep,
-        L("kelvin.Shell.comingFromKicad", "Coming from KiCad"),
+        L("kelvin.Shell.takeTour", "Take the tour"), L("kelvin.Shell.comingFromKicad", "Coming from KiCad"),
         A("common.SuiteControl.about"),
     ],
 );

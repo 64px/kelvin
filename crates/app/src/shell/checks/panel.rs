@@ -348,6 +348,7 @@ fn run_bar(s: &State, k: &Kit, c: &Colors) -> El {
             .on_press_tx(move |s: &mut State, tx| super::super::dock::run_by_key(s, tx.by_keys(), action))
             .build(k)
             .key("checks-run")
+            .min_h(if s.tour_run_primary() { 32.0 } else { 0.0 })
     };
     row().key("checks-run-bar")
         .h(RUN_BAR_H)

@@ -833,7 +833,7 @@ fn frame(s: &State, results: El, empty: Option<El>, selected: Option<&Hit>) -> E
         .single_line()
         .autofocus()
         .grow(1.0)
-        .placeholder("Search commands and parts", c.ink_muted)
+        .placeholder(if s.tour.is_some() { "Search tour commands" } else { "Search commands and parts" }, c.ink_muted)
         .caret(c.accent, c.accent_wash)
         .on_edit(|s: &mut State| &mut s.ui.query)
         .on_input_change(|s: &mut State, tx| {

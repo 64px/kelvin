@@ -1,4 +1,5 @@
 mod align;
+mod entry;
 mod facts;
 mod guard;
 mod lamp;
@@ -16,6 +17,8 @@ use kelvin_engine::threads::drop_later;
 
 use super::{State, View, dock, workspace};
 
+pub(crate) use entry::arm_invitation;
+pub use entry::Entry;
 pub(super) use view::{leave_button, leave_over, margin, reveal_stage, title};
 
 const TOP_ROOM: f64 = 64.0;
@@ -23,6 +26,7 @@ const SIDE_ROOM: f64 = 24.0;
 pub(super) const MENU_WIDTH: f32 = 136.0;
 
 struct Restore {
+    window: [f32; 2],
     view: View,
     docks: [dock::Layout; 6],
     manager_shown: bool,
@@ -40,6 +44,10 @@ pub struct Tour {
     edge: facts::Edge,
     note: Option<(facts::Note, facts::Facts)>,
     keys: Option<bool>,
+    held: Option<[f32; 2]>,
+    keyboard: bool,
+    found: Option<u64>,
+    revealed: bool,
 }
 
 impl State {
@@ -65,7 +73,11 @@ impl State {
         }
         let scratch = lamp::extract().map_err(|error| format!("Couldn't open the practice board. {error}"))?;
         let opened = super::open::open(&scratch.project(), self.look(), None).map_err(|error| format!("Couldn't open the practice board. {error}"))?;
-        let restore = Restore { view: self.ui.view, docks: *self.ui.docks, manager_shown: self.manager.shown, panels: self.ui.panels };
+        self.enter_tour(scratch, opened)
+    }
+
+    fn enter_tour(&mut self, scratch: lamp::Scratch, opened: super::open::Opened) -> Result<(), String> {
+        let restore = Restore { window: self.ui.window_size, view: self.ui.view, docks: *self.ui.docks, manager_shown: self.manager.shown, panels: self.ui.panels };
         let origin = workspace::park_for_tour(self);
         self.manager.shown = false;
         self.install(opened);
@@ -74,7 +86,7 @@ impl State {
         match self.tour_posed() {
             Ok((anchors, layout)) => {
                 self.apply_layout(&anchors, &layout);
-                self.tour = Some(Box::new(Tour { origin, restore, scratch, anchors, layout, sized: self.ui.window_size, reveal: None, edge: facts::Edge::default(), note: None, keys: None }));
+                self.tour = Some(Box::new(Tour { origin, restore, scratch, anchors, layout, sized: self.ui.window_size, reveal: None, edge: facts::Edge::default(), note: None, keys: None, held: None, keyboard: false, found: None, revealed: false }));
                 self.apply_board_display();
                 self.tour_highlight();
                 Ok(())
@@ -115,12 +127,16 @@ impl State {
     }
 
     fn give_back(&mut self, origin: Box<State>, scratch: lamp::Scratch, restore: Restore) {
-        let mut gone = workspace::unpark_from_tour(self, origin);
+        let resized = restore.window != self.ui.window_size;
+        let mut gone = workspace::unpark_from_tour(self, origin, resized);
         *self.ui.docks = restore.docks;
         self.manager.shown = restore.manager_shown;
         self.ui.panels = restore.panels;
         self.set_view(restore.view);
         dock::reflect(self);
+        if resized && self.split.on {
+            workspace::split::pane_viewports(self);
+        }
         let (engine, pcb) = (gone.engine.take(), gone.pcb.take());
         drop(gone);
         drop_later((engine, pcb, scratch));
@@ -137,6 +153,10 @@ impl State {
 
     fn tour_top(&self) -> f64 {
         if self.ui.window_size[0] < 1100.0 { TOP_ROOM + 32.0 } else { TOP_ROOM }
+    }
+
+    pub(in crate::shell) fn tour_reference_pads(&self) -> Vec<kelvin_engine::kiid::Kiid> {
+        self.tour.as_ref().map(|tour| tour.anchors.pads.to_vec()).unwrap_or_default()
     }
 
     pub(in crate::shell) fn tour_pads(&self) -> Option<[V2; 2]> {
@@ -177,12 +197,9 @@ impl State {
 }
 
 pub(super) fn poll(s: &mut State, now: f64) -> bool {
-    if s.tour_at.is_some_and(|at| now >= at) {
-        s.tour_at = None;
-        if let Err(reason) = s.begin_tour() {
-            s.say(super::feedback::Kind::Info, "Tour", reason);
-        }
-        return true;
+    let entered = s.tour_entry_poll(now);
+    if s.tour.is_none() {
+        return entered;
     }
     if s.tour.as_ref().is_some_and(|tour| tour.sized != s.ui.window_size) {
         s.tour_refit();
@@ -190,12 +207,13 @@ pub(super) fn poll(s: &mut State, now: f64) -> bool {
     if s.net.is_none() && s.tools.active.is_none() {
         s.tour_highlight();
     }
+    s.tour_observe();
     let connected = s.tour_facts().is_some_and(|facts| facts.armed && !facts.routing && facts.link == facts::Link::Joined);
     if connected {
         super::tools::selection_tool(s);
     }
-    let Some(tour) = s.tour.as_mut() else { return connected };
-    let Some(reveal) = tour.reveal.as_mut() else { return connected };
+    let Some(tour) = s.tour.as_mut() else { return connected | entered };
+    let Some(reveal) = tour.reveal.as_mut() else { return connected | entered };
     reveal.started.get_or_insert(now);
     if reveal.stalled(now) || reveal.finished(now) || crate::theme::motion::reduced() || s.ui.view != View::Board {
         tour.reveal = None;

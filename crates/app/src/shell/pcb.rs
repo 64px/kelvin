@@ -19,6 +19,7 @@ use kelvin_engine::pcb::footprint_bbox::BoardVisibility;
 use kelvin_engine::pcb::item::Drawing;
 use kelvin_engine::pcb::item_bbox::footprint_bbox;
 use kelvin_engine::pcb::layer::{B_CU, F_CU, Lset, PcbLayerId};
+use kelvin_engine::pcb::text::FieldId;
 use kelvin_engine::pcb::track::BoardTrack;
 use kelvin_engine::project::drawing_sheet::DrawingSheet;
 use kelvin_engine::project::read_drawing_sheet;
@@ -52,6 +53,7 @@ pub struct Pcb {
     builder: BoardScene,
     inputs: Inputs,
     highlighted: Vec<(ItemId, Emphasis)>,
+    kept: Vec<ItemId>,
     hidden: Vec<ItemId>,
     ratsnest: LayerId,
     ratsnest_shapes: Vec<(Handle, LayerId)>,
@@ -220,6 +222,7 @@ impl Pcb {
             builder,
             inputs,
             highlighted: Vec::new(),
+            kept: Vec::new(),
             hidden: Vec::new(),
             ratsnest,
             ratsnest_shapes: Vec::new(),
@@ -849,8 +852,20 @@ impl Pcb {
         self.highlighted.len()
     }
 
+    pub fn keep_references_of(&mut self, pads: &[Kiid]) {
+        let board = self.board().clone();
+        self.kept = board
+            .footprints
+            .iter()
+            .enumerate()
+            .filter(|(_, footprint)| footprint.pads.iter().any(|pad| pads.contains(&pad.uuid)))
+            .flat_map(|(f, footprint)| footprint.fields.iter().enumerate().filter(|(_, field)| field.id == FieldId::Reference).map(move |(i, _)| ItemId::FpField(f, i)))
+            .collect();
+    }
+
     pub fn emphasize(&mut self, scene: &mut Scene, selected: &HashSet<Kiid>, nets: &[i32], dim: bool) {
-        let on_nets: HashSet<ItemId> = nets.iter().filter_map(|code| self.tables.get().nets.get(code)).flatten().copied().collect();
+        let mut on_nets: HashSet<ItemId> = nets.iter().filter_map(|code| self.tables.get().nets.get(code)).flatten().copied().collect();
+        on_nets.extend(self.kept.iter().copied());
         let mut lit: Vec<_> = self.picked(selected).filter(|item| !on_nets.contains(item)).map(|item| (item, Emphasis::Highlight)).collect();
         lit.extend(on_nets.into_iter().map(|item| (item, Emphasis::Keep)));
         let any = !lit.is_empty();

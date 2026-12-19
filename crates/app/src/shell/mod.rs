@@ -69,7 +69,7 @@ pub(crate) mod engine_away;
 pub(crate) mod words;
 pub(crate) mod names;
 pub(crate) mod explain;
-pub(crate) mod workspace; mod tour;
+pub(crate) mod workspace; pub(crate) mod tour;
 pub use engine_away::{holds, holds_input};
 mod history;
 mod hud; mod rail;
@@ -671,7 +671,7 @@ pub struct State {
     Tab pub remote_symbols: Option<Box<crate::remote_symbols::RemoteSymbols>>,
     Tab pub remote_panel: Option<Box<crate::remote_panel::RemotePanel>>,
     Tab pub connect_agents: Option<Box<crate::connect_agents::ConnectAgents>>,
-    Window pub first_run: Option<Box<crate::first_run::FirstRun>>, Window pub tour: Option<Box<tour::Tour>>, Window pub tour_at: Option<f64>,
+    Window pub first_run: Option<Box<crate::first_run::FirstRun>>, Window pub tour: Option<Box<tour::Tour>>, Window pub tour_entry: Option<tour::Entry>,
     Window pub retiring_listener: Option<std::sync::Weak<std::sync::atomic::AtomicBool>>,
     Window pub follow_system: bool,
     Window pub system_dark: std::cell::Cell<Option<bool>>,
@@ -987,7 +987,7 @@ impl State {
             remote_symbols: None,
             remote_panel: None,
             connect_agents: None,
-            first_run: None, tour: None, tour_at: None,
+            first_run: None, tour: None, tour_entry: None,
             retiring_listener: None,
             follow_system: false,
             system_dark: std::cell::Cell::new(None),
@@ -2617,7 +2617,7 @@ impl State {
             Action::ToggleOverrideItemColors => self.toggle_override_item_colors(),
             Action::RemapSymbols => crate::dialogs::sch::open_remap(self),
             Action::DiffSymbol => self.diff_selected_symbol(),
-            Action::ComingFromKicad => palette::hotkeys::open_differs(self),
+            Action::ComingFromKicad => palette::hotkeys::open_differs(self), Action::TakeTour => self.start_tour(),
             Action::BringKicadSettingsAgain => self.open_first_run_again(),
             Action::KicadImport => self.open_kicad_import(),
             Action::ShowFirstRun => self.show_first_run(),

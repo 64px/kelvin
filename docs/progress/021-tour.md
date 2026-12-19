@@ -2,7 +2,27 @@
 
 Lane `tour` of Kelvin 0.2.1. Branch `021-tour`. PC seat `seat-app1` since 22:12 GMT (`seat-app2` belongs to `021-attach-live`). Review packages: `~/kelvin-build/021/tour/review-<N>/`.
 
-## Status (2026-12-19, 00:20 GMT): checkpoint 3
+## Status (2026-12-19, 08:20 GMT): checkpoint 4
+
+Checkpoint 3 was judged "DOES NOT MEET BAR, but much closer" (5 blockers, 5 majors, 1 minor). Checkpoint 4 package: `~/kelvin-build/021/tour/review-4/` (README there has the finding table, the grade table at 1440 and 960 light and dark, the restoration diffs and the mutation table).
+
+Blockers:
+1. Close and quit during the tour: `leaving::ask` and `leaving::left` start with `tour_give_up()` (origin returned before the unsaved-work question or the recovery copy); `holds` includes `tour_holds()`. Tests loop Cancel, No, Yes over three dirty tabs, with and without a route running on the practice board; a quit that does not ask still returns the original project.
+2. A native async route start is no longer lost: `route::advance` returns after `begin` while `starting` is set, so the start waits for the router's answer. A test with a real waker drives both entrances (menu pick and button).
+3. Practice leaks: no idle highlight (`tour_highlight` needs `tour.is_some()`), `park_for_tour` no longer settles the origin and `park_and_add` settles again, `Pick::Grid` refused in the tour, plugin and IPC dispatch (`run_app_request`, `stage_api_call`) refused through `tour_closed()`. Ordinary-project poll test.
+4. Completion evidence: `expected` (the finding is the unconnected-items rule with both anchor pads in `ids`), `seen` (the repair is at a newer revision than the finding), `copper_joins` (track endpoints reach D1 pad 2 from R1 pad 2 through same-net segments), a fresh zero/zero check, `Phase::Unexpected` with a recovery line, a late DRC after Leave ignored.
+5. Way in (`tour/entry.rs`): Help "Take the tour" and Search "Take the tour" with and without a project; a quiet one-time invitation toast ("Finish a circuit" / "Not now") armed after a project is installed and withdrawn when the person edits or checks; asynchronous preparation on a loader thread with the origin visible, "Opening the practice board..." and Cancel after 100 ms, recoverable failure ("Take the tour again to retry"), a cancelled preparation drops its late result.
+
+Majors: 6 keyboard start owns the head at R1 until a real pointer movement (`tour_keyboard_holds`, `tour_pointer_takes_over`); 7 restored pane viewports (origin viewports kept when the window is unchanged; `Restore.window`), stationary-pointer diff 0 at 1440 and 960, both themes; 8 R1 and D1 reference designators keep full emphasis (`Pcb.kept`, `keep_references_of`), pad numerals get a keyline of the opposite ink (`ItemClass::PadKeyline`, `DisplayOptions.pad_keyline`, only in a tour); 9 the global dark plated-hole colour is reverted; 10 the reveal plays once and only when the board canvas is warm.
+Minor 11: Search placeholder "Search tour commands", 136 pt menu and R1 anchor only for the route action, shared primaries 32 pt, clear corrections.
+
+Found while capturing: `tour::poll` returned `connected` and dropped `entered`, so the frame that entered the tour requested no UI rebuild and the old chrome stayed until the pointer moved; fixed with a test.
+
+Evidence: 35 tour, quit and route-worker tests pass (1 release test ignored), 1 render test passes. Mutations: 13 one-line breaks in batch 1 each failed their test; batch 2 broke the plugin and IPC guards and the rebuild flag (each caught) and the copper-join call (not caught until `a_net_the_engine_calls_joined_is_not_the_repair_...` was added; then caught). `python3 ~/kelvin-build/021-size-check.py`: 0 over.
+
+Open: ledger outcome (done or skipped) after the invitation, "Review an example" (AI), preview track and crosshair still draw over pad numerals, native menu and console entry points beyond the dispatch guards, real operating-system reduced-motion setting, native window, release timing.
+
+## Status before (checkpoint 3, 2026-12-19, 00:20 GMT)
 
 Checkpoint 2 was judged "DOES NOT MEET BAR" (11 findings). Checkpoint 3 package: `~/kelvin-build/021/tour/review-3/` (README there has the finding-by-finding table and the grade table at 1440 and 960, light and dark).
 

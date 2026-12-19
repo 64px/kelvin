@@ -39,7 +39,7 @@ fn a_command_is_not_done(s: &State) -> bool {
 }
 
 pub fn holds(s: &State) -> bool {
-    a_command_is_not_done(s) || !s.palette.exports.is_empty() || s.saving.is_some() || a_dialog_is_open(s) || s.unsaved_work() || s.waits_for_the_backup() || super::workspace::holds(s)
+    s.tour_holds() || a_command_is_not_done(s) || !s.palette.exports.is_empty() || s.saving.is_some() || a_dialog_is_open(s) || s.unsaved_work() || s.waits_for_the_backup() || super::workspace::holds(s)
 }
 
 pub fn asked(s: &mut State, _: &mut Tx) {
@@ -123,6 +123,7 @@ fn ask_about_dialog_edits(s: &mut State) -> Option<&'static str> {
 }
 
 fn ask(s: &mut State) {
+    s.tour_give_up();
     if a_command_is_not_done(s) {
         s.leaving.after_command = true;
         return;
@@ -151,6 +152,7 @@ fn ask(s: &mut State) {
 }
 
 pub fn left(s: &mut State, _: &mut Tx) {
+    s.tour_give_up();
     super::frame::save_current(s);
     s.shutdown_plugin_processes();
     if s.away.is_some() {
@@ -364,6 +366,70 @@ mod tests {
         assert!(s.confirm.is_open(), "the unsaved-work question follows");
         assert_eq!(quits.get(), 0, "the question decides");
         let _ = std::fs::remove_dir_all(directory);
+    }
+
+    fn dirty_tabs(tag: &str) -> State {
+        let mut s = State::blank();
+        s.ui.window_size = [1440.0, 900.0];
+        for (index, file) in ["pic_programmer/pic_programmer.kicad_pro", "ecc83/ecc83-pp.kicad_pro", "pic_programmer/pic_programmer.kicad_pro"].into_iter().enumerate() {
+            if index > 0 {
+                crate::shell::workspace::park_and_add(&mut s);
+            }
+            let project = crate::test_ref::demo_for(&format!("{tag}-{index}"), file);
+            s.install(crate::shell::open::open(std::path::Path::new(project), s.look(), None).unwrap());
+            delete_first_footprint(&mut s);
+        }
+        s
+    }
+
+    fn delete_first_footprint(s: &mut State) {
+        let id = s.engine.as_ref().unwrap().design().pcb().footprints[0].uuid;
+        s.engine_call(kelvin_engine::core::Call { command: "item.delete".into(), args: serde_json::json!({ "ids": [id.to_string()] }) });
+    }
+
+    #[test]
+    fn closing_the_window_during_the_tour_ends_it_first_and_asks_about_every_dirty_tab_before_and_after_practice_edits() {
+        use crate::shell::confirm::{Reply, answer};
+        for practiced in [false, true] {
+            for reply in [Reply::Cancel, Reply::No, Reply::Yes] {
+                let mut s = dirty_tabs(&format!("quit-tour-{practiced}-{reply:?}"));
+                let quits = counted(&mut s);
+                let origin = s.doc.project.clone();
+                s.begin_tour().expect("the practice board opens");
+                if practiced {
+                    s.set_view(crate::shell::View::Board);
+                    s.run_drc();
+                    s.wait_for_check();
+                    let pad = s.tour_reference_pads()[0];
+                    crate::shell::tools::route_from_pad(&mut s, pad);
+                    assert!(s.tools.active.is_some(), "a route is running on the practice board");
+                }
+                assert!(holds(&s), "the tour holds the close, practiced: {practiced}");
+                asked(&mut s, &mut Tx::default());
+                assert!(s.tour.is_none() && s.doc.project == origin, "the original project is back before any question, practiced: {practiced}");
+                assert!(s.confirm.is_open() && quits.get() == 0, "the original project's unsaved work is asked about, practiced: {practiced}");
+                let mut questions = 0;
+                while s.confirm.is_open() && questions < 6 {
+                    questions += 1;
+                    answer(&mut s, reply);
+                    if reply == Reply::Cancel {
+                        break;
+                    }
+                }
+                let quit = if reply == Reply::Cancel { 0 } else { 1 };
+                assert_eq!((quits.get(), questions), (quit, if reply == Reply::Cancel { 1 } else { 3 }), "{reply:?}, practiced: {practiced}: one question for each of the three dirty tabs");
+                assert!(reply != Reply::Cancel || (s.unsaved_work() && holds(&s)), "a cancelled quit keeps every tab as it was");
+            }
+        }
+    }
+
+    #[test]
+    fn a_quit_that_does_not_ask_still_gives_the_original_project_back_for_its_recovery_copy() {
+        let mut s = dirty_tabs("left-tour");
+        let origin = s.doc.project.clone();
+        s.begin_tour().expect("the practice board opens");
+        left(&mut s, &mut Tx::default());
+        assert!(s.tour.is_none() && s.doc.project == origin && s.unsaved_work());
     }
 
     #[test]

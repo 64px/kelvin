@@ -48,9 +48,8 @@ fn permits(a: Action) -> bool {
 
 impl State {
     pub(in crate::shell) fn tour_refuses(&mut self, a: Action) -> bool {
-        if self.tour.is_none() {
-            return false;
-        }
+        let Some(tour) = self.tour.as_mut() else { return false };
+        tour.reveal = None;
         if matches!(a, Action::ZoomFit | Action::ZoomFitObjects) {
             self.tour_refit();
             return true;
@@ -77,8 +76,12 @@ impl State {
     }
 
     pub(in crate::shell) fn tour_escapes(&mut self, ev: &KeyEvent) -> bool {
+        if ev.key == Key::Escape && self.tour_cancel_prep() {
+            return true;
+        }
         if let Some(tour) = self.tour.as_mut() {
             tour.reveal = None;
+            tour.keyboard |= matches!(ev.key, Key::Tab | Key::Enter) && !self.ui.palette_open;
         }
         let at_root = ev.key == Key::Escape
             && self.tour.is_some()
