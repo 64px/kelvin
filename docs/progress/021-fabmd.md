@@ -21,6 +21,9 @@ Branch `021-fabmd`, PC seat `seat-main`. Owner approved 2026-12-19. Reference fo
 - Proof boards (`kelvin pcb fab ... --preset jlcpcb --no-drc`): `~/kelvin-build/021/fabmd/pic_programmer-jlcpcb-FABRICATION.md` (2-layer corpus board, no impedance or via-process lines) and `~/kelvin-build/021/fabmd/video-jlcpcb-FABRICATION.md` (4-layer corpus board `demos/video`, `kelvin pcb stackup --preset jlcpcb-4-7628 --target Default=90d`, impedance flag set: 90 ohm differential on L1/L4, 0.3827 mm width, 0.25 mm gap; 13 vias in pads give the filled and capped row).
 - `python3 ~/kelvin-build/021-size-check.py`: 0 over.
 
+## Review fixes (2026-12-19)
+Copper weight rounds to the nearest half ounce (preset weights when a preset matches), thickness is the house's nominal (preset's when matched), the finish row gives ENIG when fine pitch meets a non-flat finish and names the board's setting in the reason, vias in pads list six and count the rest, file wording fixed. The impedance test pins oz, thickness and finish; each broke once (finish `is_flat` forced true, oz rounding removed) and failed. `cargo te fab::`: 59 passed, 1 ignored on the final tree. A first oz break (rounding step 0.1) did not fail because of the 0.5 clamp; the second break did.
+
 ## Remaining
 - Not run (per the common brief): workspace check, slop gates, app tests. The orchestrator runs them on main.
 - Not covered by a test: the removed-inner-pad note (`remove_unused_layers`), the fine-pitch finish row and the keepout CAM lines; the corpus boards used show fine pitch and via-in-pad only.
