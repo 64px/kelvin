@@ -31,6 +31,7 @@ mod review;
 pub(super) use review::RunCard;
 mod seen;
 pub(super) mod show;
+pub(super) mod show_scenes;
 mod sheet_ghost;
 mod wire;
 pub use sheet_ghost::SheetGhost;

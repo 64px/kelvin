@@ -487,7 +487,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("agent-bar-waiting-stale", agentbar::scenes::waiting_stale),
     ("agent-ghost-added", agentbar::scenes::added),
     ("agent-ghost-removed", agentbar::scenes::removed),
-    ("agent-ghost-stale", agentbar::scenes::stale),
+    ("agent-ghost-stale", agentbar::scenes::stale), ("agent-show-part", attach::show_scenes::part), ("agent-show-net", attach::show_scenes::net), ("agent-show-sheet", attach::show_scenes::sheet), ("agent-show-dismissed", attach::show_scenes::dismissed),
     ("agent-ghost-stale-unplaced", agentbar::scenes::stale_before_the_ghost),
     ("agent-presence", agentbar::scenes::presence_why),
     ("agent-run", agentbar::scenes::run_card),

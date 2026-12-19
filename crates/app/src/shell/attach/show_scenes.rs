@@ -1,0 +1,47 @@
+use std::sync::mpsc::channel;
+
+use serde_json::{Value, json};
+
+use super::{State, View};
+
+fn shown(s: &mut State, args: Value) -> Option<Value> {
+    let (tx, answer) = channel();
+    s.show_in_window(args, tx);
+    answer.recv().ok()?.ok()
+}
+
+fn pads_of(s: &State, part: &str) -> Option<(Vec<[f64; 2]>, String)> {
+    let engine = s.engine.as_ref()?;
+    let board = &engine.design().board.as_ref()?.1;
+    let footprint = &board.footprints[engine.ax().names().part(part).ok()? as usize];
+    let at = |pad: &kelvin_engine::pcb::pad::Pad| [f64::from(pad.pos.x) / 1e6, f64::from(pad.pos.y) / 1e6];
+    let net = footprint.pads.iter().find(|pad| pad.net > 0).map(|pad| board.net_name(pad.net).to_owned())?;
+    Some((footprint.pads.iter().map(at).collect(), net))
+}
+
+pub(in crate::shell) fn part(s: &mut State) {
+    s.set_view(View::Board);
+    let Some((pads, _)) = pads_of(s, "U1") else { return };
+    let (first, second) = (pads[0], pads[pads.len() - 1]);
+    shown(s, json!({ "to": "window", "focus": "U1", "marks": [{ "at": first, "label": "pin 1" }, { "from": first, "to": second, "label": "one side", "color": "cyan" }] }));
+}
+
+pub(in crate::shell) fn net(s: &mut State) {
+    s.set_view(View::Board);
+    let Some((pads, net)) = pads_of(s, "U1") else { return };
+    shown(s, json!({ "to": "window", "focus": net, "marks": [{ "at": pads[0], "label": "start", "color": "green" }] }));
+}
+
+pub(in crate::shell) fn sheet(s: &mut State) {
+    s.set_view(View::Board);
+    let Some(framed) = shown(s, json!({ "to": "window", "view": "schematic", "focus": "U1", "format": "json" })) else { return };
+    let text = framed["text"].as_str().and_then(|text| serde_json::from_str::<Value>(text).ok());
+    let Some([x1, y1, x2, y2]) = text.and_then(|text| serde_json::from_value::<[f64; 4]>(text["box_mm"].clone()).ok()) else { return };
+    let (w, h) = ((x2 - x1) / 8.0, (y2 - y1) / 8.0);
+    shown(s, json!({ "to": "window", "view": "schematic", "focus": "U1", "marks": [{ "box": [x1 + 2.5 * w, y1 + 2.5 * h, x2 - 2.5 * w, y2 - 2.5 * h], "label": "check this part" }] }));
+}
+
+pub(in crate::shell) fn dismissed(s: &mut State) {
+    part(s);
+    s.agents.pointing = None;
+}

@@ -1492,3 +1492,18 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 - Test: `a_round_hole_in_a_slab_is_one_exact_cylinder_between_two_circles` and `an_outline_with_rounded_corners_has_one_cylinder_per_corner` (`crates/engine/src/pcb/export/step/tests.rs`); the gate is `cargo xtask model3d-compare step`, `step-layers`, `step-fixture`, `step-cuts`, `step-fuse`, `step-cut-vias`, `step-net-filter` and `step-origin` (64 of 64 boards equal in area, volume and box to KiCad's STEP). Read back with OpenCascade (`cadquery-ocp`): pic_programmer has 245 cylinders, 490 circles and volume 23542.838 mm3 in both KiCad's and Kelvin's file, and `BRepCheck_Analyzer` calls both valid (Kelvin before: 4713 planes, 14133 lines, volume 23548.369).
 - Outputs: no `.kicad_pcb`, `.kicad_sch` or `.kicad_pro` is written or changed. STL, PLY, GLB, U3D, PDF, BREP and XAO exports are unchanged (they call `prism_faces` with `exact` false or read the polygons).
 - Decided: 2026-12-19, the lane brief (the owner's 0.2.1 addendum, lane 4).
+
+## Lane 021-showlive (0.2.1)
+
+### An attached agent shows things in the person's open window
+
+- Lane: 021-showlive (issue #21)
+- Reason class: Kelvin feature with no KiCad counterpart (the owner approved it for 0.2.1 on 2026-12-19)
+- KiCad source: none. KiCad has no agent, no attach server and no view the agent can move.
+- KiCad does: nothing.
+- Kelvin does: an attached `render` with `to: "window"` (`crates/ax/src/ax/picture/window.rs`, `crates/app/src/shell/attach/show.rs`) switches the window to the board or a schematic sheet, frames the box a picture of the same `focus`, `view`, `sheet`, `box` or `violation` would show, and draws the `marks` of `render` as a temporary overlay on the live canvas. The overlay is not saved, is not in undo, and clears on Esc, on its Clear control, on `render {to: "window", marks: []}`, when the next show replaces it, or when another project opens. It runs at the `read` level with no proposal or review. An unattached `kelvin mcp` refuses `to`. The standalone `tools/list` is unchanged; only the attached list names the argument.
+- Why: a person who reviews a design with an agent needs the agent to point at the part, net or area it means, in the window the person already looks at.
+- Cost: the attached `tools/list` grows by the `to` property of `render`.
+- Test: `a_show_to_the_window_frames_the_part_draws_its_marks_and_leaves_the_design_untouched`, `escape_and_an_empty_marks_call_clear_the_overlay_and_the_next_show_replaces_it` and `a_show_to_a_sub_sheet_switches_the_sheet_and_draws_marks_there` (`crates/app/src/shell/attach/show_tests.rs`); `a_window_show_frames_exactly_what_the_same_picture_frames_and_makes_no_picture`, `a_window_show_names_the_marks_that_fall_outside_the_framed_view` and `a_window_show_outside_an_attached_session_and_with_picture_arguments_is_refused` (`crates/ax/src/ax/picture/view_tests.rs`).
+- Outputs: no `.kicad_pcb`, `.kicad_sch` or `.kicad_pro` is written or changed; a show leaves the revision, the undo history and the unsaved list as they were.
+- Decided: owner, 2026-12-19 (the lane's brief).
