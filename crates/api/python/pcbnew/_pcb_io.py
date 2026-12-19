@@ -142,7 +142,7 @@ class PRETTIFIED_FILE_OUTPUTFORMATTER(OUTPUTFORMATTER):
     def Finish(self):
         if self._pending is not None:
             text = _library_session().query("library.prettify", text="".join(self._pending.parts))["text"]
-            _files.write(self._pending.path, text)
+            self._pending.commit(text)
             self._pending = None
         return True
 

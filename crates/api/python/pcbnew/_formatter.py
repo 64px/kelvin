@@ -1,5 +1,6 @@
+import itertools
 import os
-import tempfile
+import weakref
 
 from . import _files
 from ._maps import wxString
@@ -118,15 +119,42 @@ class STRING_FORMATTER(OUTPUTFORMATTER):
         return f"<pcbnew.STRING_FORMATTER; proxy of <Swig Object of type 'STRING_FORMATTER *' at 0x{id(self):x}> >"
 
 
+_sibling_counter = itertools.count()
+
+
 class _PendingFile:
     def __init__(self, path):
         self.path = os.path.join(os.getcwd(), path)
         _files.allow(self.path)
-        try:
-            tempfile.TemporaryFile(dir=os.path.dirname(os.path.realpath(self.path))).close()
-        except OSError:
-            raise RuntimeError(f"Unable to open {path} for writing.") from None
+        self.temp = None
+        target = os.path.realpath(self.path)
+        for _attempt in range(32):
+            candidate = f"{target}.kicad-save-{os.getpid()}-{next(_sibling_counter)}"
+            try:
+                os.close(os.open(candidate, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666))
+            except FileExistsError:
+                continue
+            except OSError:
+                break
+            self.temp = candidate
+            break
+        if self.temp is None:
+            raise RuntimeError(f"Unable to open {path} for writing.")
+        self._discard = weakref.finalize(self, _remove_if_present, self.temp)
         self.parts = []
+
+    def commit(self, text):
+        try:
+            _files.write(self.path, text)
+        finally:
+            self._discard()
+
+
+def _remove_if_present(path):
+    try:
+        os.remove(path)
+    except FileNotFoundError:
+        pass
 
 
 class FILE_OUTPUTFORMATTER(OUTPUTFORMATTER):
@@ -146,7 +174,7 @@ class FILE_OUTPUTFORMATTER(OUTPUTFORMATTER):
 
     def Finish(self):
         if self._pending is not None:
-            _files.write(self._pending.path, "".join(self._pending.parts))
+            self._pending.commit("".join(self._pending.parts))
             self._pending = None
         return True
 
