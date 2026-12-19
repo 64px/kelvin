@@ -15,9 +15,10 @@ const WAITING_REASON: &str = "the new version did not open when it was started";
 pub(super) struct Limits {
     pub exit: Duration,
     pub start: Duration,
+    pub verify: fn(&Path) -> Result<(), String>,
 }
 
-pub(super) const LIMITS: Limits = Limits { exit: Duration::from_secs(60), start: Duration::from_secs(120) };
+pub(super) const LIMITS: Limits = Limits { exit: Duration::from_secs(60), start: Duration::from_secs(120), verify: intact };
 
 pub(super) struct Stop {
     pub refuse: bool,
@@ -479,7 +480,7 @@ pub(super) fn run(guard: &Guard, mut txn: Txn, limits: &Limits, fill: impl FnOnc
     };
     match supervise(work, &txn, &arguments, limits.start) {
         Watched::Opened => {
-            for problem in commit(guard, &txn) {
+            for problem in commit_with(guard, &txn, &limits.verify) {
                 note(&log, &format!("cleaning up: {problem}"));
             }
             note(&log, "the new version opened; the old one is deleted");
@@ -696,7 +697,7 @@ mod tests {
         std::fs::create_dir_all(work.0.join(&txn.version)).unwrap();
         std::fs::write(work.0.join(&txn.version).join("SHA256SUMS"), "kept for the install").unwrap();
         journal::write(&guard, &txn).unwrap();
-        assert!(commit(&guard, &txn).is_empty());
+        assert!(commit_with(&guard, &txn, &|_| Ok(())).is_empty());
         assert!(!txn.stage().exists() && !work.0.join(&txn.version).exists() && !work.journal().exists());
         assert_eq!(seen_version(&txn.root), "0.3.0");
         let _ = std::fs::remove_dir_all(&parent);
@@ -705,12 +706,57 @@ mod tests {
         let backup = backup_of(&txn).unwrap();
         std::fs::write(backup.join("notes.txt"), "a user's file added after the check").unwrap();
         let (_work, guard) = work_of(&parent);
-        let problems = commit(&guard, &txn);
-        if cfg!(target_os = "macos") {
-            assert!(problems.is_empty());
-        } else {
-            assert!(problems.iter().any(|problem| problem.contains("notes.txt") && problem.contains("stays")), "{problems:?}");
-            assert_eq!(std::fs::read_to_string(backup.join("notes.txt")).unwrap(), "a user's file added after the check", "the file is not lost");
+        let problems = commit_with(&guard, &txn, &|_| Err("it holds a file that is not Kelvin's".to_owned()));
+        assert!(problems.iter().any(|problem| problem.contains("could not be checked") && problem.contains("stays in")), "{problems:?}");
+        assert_eq!(std::fs::read_to_string(backup.join("notes.txt")).unwrap(), "a user's file added after the check", "the file is not lost");
+        assert!(txn.stage().exists());
+        let _ = std::fs::remove_dir_all(&parent);
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn the_check_of_an_old_install_before_it_is_deleted_names_a_users_file_where_there_is_no_signature_to_check() {
+        let (parent, txn) = after_exchange("intact", Phase::Swapped);
+        let backup = backup_of(&txn).unwrap();
+        assert_eq!(intact(&backup), Ok(()));
+        std::fs::write(backup.join("notes.txt"), "a user's file").unwrap();
+        assert!(intact(&backup).unwrap_err().contains("notes.txt"));
+        let _ = std::fs::remove_dir_all(&parent);
+    }
+
+    #[test]
+    fn an_old_version_that_cannot_be_identified_is_kept_with_everything_else_in_its_folder_and_never_deleted_on_a_guess() {
+        let (parent, txn) = after_exchange("unidentified", Phase::Swapped);
+        let (work, guard) = work_of(&parent);
+        std::fs::remove_file(txn.old().join("VERSION")).ok();
+        std::fs::remove_file(app_program(&txn.old())).ok();
+        std::fs::remove_file(app_program(&txn.staged())).ok();
+        let problems = commit_with(&guard, &txn, &|_| Ok(()));
+        assert!(problems.iter().any(|problem| problem.contains("could not be identified")), "{problems:?}");
+        assert!(txn.stage().exists(), "the folder that may hold the old version stays");
+        assert!(!work.journal().exists(), "the record is cleared, and what was kept is named in the message");
+        let _ = std::fs::remove_dir_all(&parent);
+    }
+
+    #[test]
+    fn an_old_folder_without_its_program_is_not_taken_for_the_old_version_and_a_folder_that_cannot_be_read_is_unreadable_and_not_missing() {
+        let parent = folder("seen");
+        let root = root_of(&parent);
+        assert_eq!(seen(&root), Seen::Missing);
+        fake_unit(&root, "0.2.1");
+        assert_eq!(seen(&root), Seen::Version("0.2.1".to_owned()));
+        std::fs::remove_file(app_program(&root)).unwrap();
+        assert_eq!(seen(&root), Seen::Unreadable, "a version file without its program is not a version that can run");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::create_dir_all(parent.join("locked").join("inner")).unwrap();
+            std::fs::set_permissions(parent.join("locked"), std::fs::Permissions::from_mode(0o000)).unwrap();
+            let outcome = seen(&parent.join("locked").join("inner"));
+            std::fs::set_permissions(parent.join("locked"), std::fs::Permissions::from_mode(0o755)).unwrap();
+            if !std::env::var("USER").is_ok_and(|user| user == "root") {
+                assert_eq!(outcome, Seen::Unreadable, "a folder that cannot be read is not a folder that is gone");
+            }
         }
         let _ = std::fs::remove_dir_all(&parent);
     }
@@ -720,7 +766,10 @@ mod tests {
         use super::*;
         use std::os::unix::fs::PermissionsExt;
 
-        const LIMITS: Limits = Limits { exit: Duration::from_secs(2), start: Duration::from_secs(3) };
+        const LIMITS: Limits = Limits { exit: Duration::from_secs(2), start: Duration::from_secs(3), verify: trusting };
+        fn trusting(_: &Path) -> Result<(), String> {
+            Ok(())
+        }
         const NEW_APP_OK: &str = "if [ \"$1\" = --version ]; then exit 0; fi; touch 'ACK'";
         const NEW_APP_QUITS: &str = "exit 0";
 
@@ -860,6 +909,20 @@ mod tests {
             winner.join().unwrap();
             let Setup { parent, work, txn } = setup;
             assert_eq!((phase_of(&work), seen_version(&txn.root), work.refused().exists()), (Some(Phase::Swapped), "0.3.0".to_owned(), false), "the update stays and is not refused; the copy that opened confirms it");
+            assert!(!work.launch(&txn.id).exists(), "a start that was handed over is not a start that failed, so the next launch is not judged by it");
+            let _ = std::fs::remove_dir_all(&parent);
+        }
+
+        #[test]
+        fn a_state_folder_that_cannot_take_the_record_of_the_start_is_the_machines_fault_and_not_the_releases() {
+            let Setup { parent, work, txn } = setup("record-fails", true);
+            std::fs::create_dir_all(&work.0).unwrap();
+            std::fs::set_permissions(&work.0, std::fs::Permissions::from_mode(0o555)).unwrap();
+            let watched = supervise(&work, &txn, &[], Duration::from_secs(1));
+            std::fs::set_permissions(&work.0, std::fs::Permissions::from_mode(0o755)).unwrap();
+            if !std::env::var("USER").is_ok_and(|user| user == "root") {
+                assert!(matches!(watched, Watched::Environment(_)), "a full disk or a locked folder is not a verdict on the version");
+            }
             let _ = std::fs::remove_dir_all(&parent);
         }
 
@@ -867,7 +930,7 @@ mod tests {
         fn an_install_waits_while_a_copy_of_kelvin_runs_and_changes_nothing() {
             let setup = setup("open-copy", true);
             let open_copy = journal::join(&setup.work, Duration::from_millis(100)).unwrap();
-            let error = install(&setup, "exit 0", NEW_APP_OK, &Limits { exit: Duration::from_millis(300), start: Duration::from_secs(3) }).unwrap_err();
+            let error = install(&setup, "exit 0", NEW_APP_OK, &Limits { exit: Duration::from_millis(300), start: Duration::from_secs(3), verify: trusting }).unwrap_err();
             assert!(error.contains("still open"), "{error}");
             let Setup { parent, work, txn } = setup;
             assert_eq!((seen_version(&txn.root), txn.stage().exists(), work.refused().exists(), work.journal().exists()), ("0.2.1".to_owned(), false, false, false), "nothing is left and the release is not refused");
@@ -880,7 +943,7 @@ mod tests {
         fn a_new_version_that_runs_but_never_confirms_is_not_killed_and_the_old_one_is_kept_until_it_does() {
             let setup = setup("hangs", true);
             let started = Instant::now();
-            install(&setup, "exit 0", "if [ \"$1\" = --version ]; then exit 0; fi; sleep 6", &Limits { exit: Duration::from_secs(5), start: Duration::from_secs(1) }).unwrap();
+            install(&setup, "exit 0", "if [ \"$1\" = --version ]; then exit 0; fi; sleep 6", &Limits { exit: Duration::from_secs(5), start: Duration::from_secs(1), verify: trusting }).unwrap();
             assert!(started.elapsed() < Duration::from_secs(5), "the helper gives up watching");
             let Setup { parent, work, txn } = setup;
             assert_eq!((seen_version(&txn.root), phase_of(&work), backup_of(&txn).is_some()), ("0.3.0".to_owned(), Some(Phase::Swapped), true));

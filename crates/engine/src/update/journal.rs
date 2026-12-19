@@ -420,9 +420,26 @@ mod tests {
             std::fs::write(work.ack(id), "").unwrap();
             std::fs::write(work.launch(id), "").unwrap();
         }
-        clear(&guard, &mine);
+        clear(&guard, &mine).unwrap();
         assert_eq!((work.journal().exists(), work.ack(&mine.id).exists(), work.launch(&mine.id).exists()), (false, false, false));
         assert!(work.ack(&other.id).exists() && work.launch(&other.id).exists());
+        let _ = std::fs::remove_dir_all(&parent);
+    }
+
+    #[test]
+    fn a_marker_that_cannot_be_removed_stops_the_clearing_and_leaves_the_record_so_that_nothing_is_forgotten_half_way() {
+        let parent = folder("clear-fails");
+        let work = Work(parent.join("cache"));
+        let guard = held(&work);
+        let txn = Txn::new("0.3.0", "0.2.1", &root_of(&parent), None);
+        write(&guard, &txn).unwrap();
+        std::fs::create_dir_all(work.ack(&txn.id).join("inner")).unwrap();
+        let error = clear(&guard, &txn).unwrap_err();
+        assert!(error.contains("ack-"), "{error}");
+        assert!(work.journal().exists(), "the record stays while a marker of it is still there");
+        std::fs::remove_dir_all(work.ack(&txn.id)).unwrap();
+        clear(&guard, &txn).unwrap();
+        assert!(!work.journal().exists());
         let _ = std::fs::remove_dir_all(&parent);
     }
 }

@@ -606,7 +606,7 @@ mod tests {
         assert!(Command::new("hdiutil").args(["create", "-quiet", "-volname", "Kelvin", "-format", "UDZO", "-srcfolder"]).arg(directory.join("incomplete")).arg(&broken).status().unwrap().success());
         assert!(inspect(&broken, &directory).unwrap_err().to_string().contains("lacks"), "an app without its command line program is refused before the signature is looked at");
         std::fs::create_dir(directory.join("stage")).unwrap();
-        let staged = extract(&image, &directory.join("stage"), OsStr::new("Kelvin.app"), &directory).unwrap();
+        let staged = extract(&image, &directory.join("stage"), OsStr::new("Kelvin.app"), "9.9.9", &directory).unwrap();
         assert_eq!(staged, directory.join("stage").join("Kelvin.app"));
         assert_eq!(staged_version(&staged).unwrap(), "9.9.9");
         assert!(!directory.join(format!("mount-{}", std::process::id())).exists(), "the image is detached and its mount folder removed");

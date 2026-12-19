@@ -277,10 +277,11 @@ pub fn run_helper(args: &[String]) -> i32 {
 }
 
 pub fn recover() {
-    if cfg!(target_os = "macos")
-        && let Some((install, work)) = current()
-    {
+    let Some((install, work)) = current() else { return };
+    if cfg!(target_os = "macos") {
         bundle::recover(&install, &work);
+    } else {
+        side::tidy(&install, &work, &update_check::running());
     }
 }
 

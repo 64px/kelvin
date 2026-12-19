@@ -101,9 +101,10 @@ fn run_gui(state: &Path, all: &[Candidate], args: &[OsString], limits: &Limits) 
     Err(last.unwrap_or_else(|| "no version of Kelvin can be started".to_owned()))
 }
 
-fn run_cli(all: &[Candidate], args: &[OsString]) -> Result<i32, String> {
+fn run_cli(state: &Path, all: &[Candidate], args: &[OsString]) -> Result<i32, String> {
     let chosen = all.iter().find(|candidate| candidate.standing.known_good()).or_else(|| all.iter().find(|candidate| candidate.standing != layout::Standing::Bad));
     let candidate = chosen.ok_or("no version of Kelvin can be started")?;
+    let _present = layout::hold(state, &candidate.version, Duration::from_secs(2));
     let mut child = spawn(&candidate.folder, Role::Cli, args, None).map_err(|error| format!("Kelvin {} did not start: {error}", candidate.version))?;
     let status = child.wait().map_err(|error| error.to_string())?;
     Ok(status.code().unwrap_or(1))
@@ -116,7 +117,7 @@ pub fn start(root: &Path, role: Role, args: &[OsString], limits: &Limits) -> Res
     }
     match role {
         Role::Gui => run_gui(&root.join(STATE), &all, args, limits),
-        Role::Cli => run_cli(&all, args),
+        Role::Cli => run_cli(&root.join(STATE), &all, args),
     }
 }
 
@@ -301,6 +302,21 @@ mod tests {
     fn a_folder_without_any_version_says_so() {
         let setup = setup("empty");
         assert!(start(&setup.root, Role::Gui, &[], &QUICK).unwrap_err().contains("no version of Kelvin"));
+        let _ = std::fs::remove_dir_all(&setup.root);
+    }
+
+    #[test]
+    fn a_command_line_run_holds_the_presence_of_its_version_while_it_runs_so_that_no_cleanup_takes_the_folder_from_under_it() {
+        let setup = setup("cli-presence");
+        let release = setup.root.join("release");
+        setup.version("0.2.1", None, "exit 0", &format!("touch '{}'; while [ ! -e '{}' ]; do sleep 0.05; done", setup.report.display(), release.display()));
+        let (root, state) = (setup.root.clone(), setup.root.join(STATE));
+        let runner = std::thread::spawn(move || start(&root, Role::Cli, &[], &QUICK));
+        setup.started();
+        assert!(layout::in_use(&layout::presence(&state, "0.2.1")), "the version is in use while its command runs");
+        std::fs::write(&release, b"").unwrap();
+        assert_eq!(runner.join().unwrap().unwrap(), 0);
+        assert!(!layout::in_use(&layout::presence(&state, "0.2.1")), "and is free when the command ends");
         let _ = std::fs::remove_dir_all(&setup.root);
     }
 }
