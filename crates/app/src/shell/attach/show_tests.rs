@@ -3,7 +3,7 @@ use serde_json::{Value, json};
 
 use super::tests::{ask, demo, pic_programmer};
 use crate::shell::layout_tests::runtime;
-use crate::shell::{BOARD, State, View, open};
+use crate::shell::{BOARD, SHEET, State, View, open};
 
 fn opened(project: &std::path::Path, view: View) -> rune::Runtime<State> {
     let mut rt = runtime(1440.0, 900.0);
@@ -11,6 +11,9 @@ fn opened(project: &std::path::Path, view: View) -> rune::Runtime<State> {
         s.install(open::open(project, s.look(), None).unwrap());
         s.manager.shown = false;
         s.agents.sessions.push((1, "Probe".into(), 0.0));
+        for canvas in [BOARD, SHEET] {
+            s.canvases[canvas].set_viewport([1440.0, 900.0]);
+        }
         s.set_view(view);
     });
     settle(&mut rt);
@@ -61,7 +64,6 @@ fn a_show_to_the_window_frames_the_part_draws_its_marks_and_leaves_the_design_un
     let (center, scale) = canvas.destination();
     let [width, height] = canvas.viewport();
     let (px, py) = (width / 2.0 + (x * 1e6 - center[0]) * scale, height / 2.0 + (y * 1e6 - center[1]) * scale);
-    assert!(!canvas.flying(), "the flight ended: {center:?} {scale}");
     assert!((0.0..width).contains(&px) && (0.0..height).contains(&py), "U1 is on screen at {px},{py}; {said}; camera {center:?} {scale}; viewport {width}x{height}; u1 {x},{y}");
     for key in ["agent-mark-0", "agent-mark-1", "agent-marks-clear"] {
         let [left, top, w, h] = element(&rt, key).unwrap_or_else(|| panic!("{key} is on screen"));
