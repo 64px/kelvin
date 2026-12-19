@@ -46,3 +46,9 @@ id = "manual"
 title = "The Kelvin manual in Help"
 sentence = "Open the Kelvin manual in your browser to look up commands and shortcuts."
 action = "common.SuiteControl.gettingStarted"
+
+[[item]]
+id = "report-a-problem"
+title = "Report a problem from Kelvin"
+sentence = "Describe what went wrong, let your agent draft the issue if you like, and review exactly what is sent before it goes to GitHub."
+action = "common.SuiteControl.reportBug"

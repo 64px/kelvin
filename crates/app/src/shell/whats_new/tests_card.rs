@@ -60,7 +60,7 @@ fn the_card_is_sized_against_the_free_canvas_above_the_bottom_dock() {
 #[test]
 fn the_card_says_how_many_things_scrolls_to_the_last_one_and_remembers_where_it_was() {
     let mut rt = board_with_the_list((960.0, 640.0));
-    assert!(text_on_screen(&rt, "7 new things"), "the count is on the card");
+    assert!(text_on_screen(&rt, "8 new things"), "the count is on the card");
     rt.update(|s: &mut State, _| {
         assert_eq!(s.whats_new_held.shown.get(), 1.0, "the card overflows, so the indicator shows");
         assert_eq!(s.whats_new_held.thumb.get()[1], 0.0, "at the top the indicator is at the top");
@@ -114,5 +114,5 @@ fn a_version_looked_up_without_a_file_says_so() {
     frames(&mut rt, 2);
     assert!(rt.find("whats-new-card").is_some() && rt.find("whats-new-item-manual").is_none(), "the card lists nothing");
     assert!(text_on_screen(&rt, "Kelvin 0.0.1 has no list of changes."), "and says so");
-    assert!(!text_on_screen(&rt, "7 new things"), "and shows no count of another release");
+    assert!(!text_on_screen(&rt, "8 new things"), "and shows no count of another release");
 }

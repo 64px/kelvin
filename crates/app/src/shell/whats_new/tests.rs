@@ -248,7 +248,7 @@ fn an_item_that_cannot_run_is_greyed_with_its_reason_and_pressing_it_changes_not
 
 #[test]
 fn each_item_points_at_its_own_command() {
-    let expected: [(&str, Resolved, Option<&str>); 7] = [
+    let expected: [(&str, Resolved, Option<&str>); 8] = [
         ("rotate-by-angle", Resolved::Keymap(Action::Command("kelvin.Edit.rotateByAngle")), None),
         ("auto-pan", Resolved::Keymap(Action::RouteSingleTrack), None),
         ("pad-exits", Resolved::Keymap(Action::RouteSettings), Some("arg-orthogonal_pad_entry")),
@@ -256,6 +256,7 @@ fn each_item_points_at_its_own_command() {
         ("fabrication-notes", Resolved::Plugin("fab-bundle".to_owned()), None),
         ("trusted-agent", Resolved::Keymap(Action::AgentMode), Some("agent-mode-trusted")),
         ("manual", Resolved::Keymap(Action::GettingStarted), None),
+        ("report-a-problem", Resolved::Keymap(Action::ReportBug), None),
     ];
     let items = &release_for("0.2.1").unwrap().items;
     assert_eq!(items.len(), expected.len());

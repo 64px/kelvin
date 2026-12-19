@@ -16,7 +16,7 @@ pub use import::command_scope;
 pub(super) use import::kicad_hotkeys_of;
 use import::{UserHotkeys, command_of, frame_of};
 pub use lookup::pcb_action_named;
-pub(super) use lookup::{KeyHit, KeySource, action_named, differing};
+pub(super) use lookup::{KeyHit, KeySource, action_id, action_named, differing};
 use super::tools::edit_keys::Edit;
 pub use platform::{MAC_RESERVED, alt_name, kicad_caps, mod_name, needs_fn, session_settings_dir};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -750,7 +750,7 @@ const ROWS: &[Row] = &[
     Row(Action::GettingStarted, "common.SuiteControl.gettingStarted", "Kelvin Manual", "General", Scope::Everywhere, ""),
     Row(Action::GetInvolved, "common.SuiteControl.getInvolved", "", "General", Scope::Everywhere, ""),
     Row(Action::Donate, "common.SuiteControl.donate", "", "General", Scope::Everywhere, ""),
-    Row(Action::ReportBug, "common.SuiteControl.reportBug", "", "General", Scope::Everywhere, ""),
+    Row(Action::ReportBug, "common.SuiteControl.reportBug", "Report a problem", "General", Scope::Everywhere, ""),
     Row(Action::Copy, "common.Interactive.copy", "", "Edit", Scope::Everywhere, "mod+c"),
     Row(Action::DrawSheetOnClipboard, "eeschema.EditorControl.drawSheetOnClipboard", "", "File", Scope::Sheet, ""),
     Row(Action::DeleteTool, "common.Interactive.deleteTool", "", "Edit", Scope::Schematic, ""),

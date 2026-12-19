@@ -197,9 +197,64 @@ fn words(list: &[&str]) -> Vec<String> {
     list.iter().map(|word| (*word).to_owned()).collect()
 }
 
+fn codex_head(work: &str) -> Vec<String> {
+    let mut args = words(&["exec", "--json", "--ignore-user-config", "--skip-git-repo-check", "--ignore-rules", "-C", work]);
+    for feature in CODEX_OFF {
+        args.extend(words(&["--disable", feature]));
+    }
+    args
+}
+
 impl Agent {
     pub fn key(&self) -> String {
         format!("{}|{}", self.name, self.program.display())
+    }
+
+    fn codex_settings(&self, work: &str, home: Option<&PathBuf>) -> Vec<String> {
+        let mut readable = vec![work.to_owned()];
+        for dir in [self.program.parent().map(Path::to_path_buf), std::fs::canonicalize(&self.program).ok().and_then(|path| path.parent().map(Path::to_path_buf))].into_iter().flatten() {
+            if home == Some(&dir) {
+                continue;
+            }
+            let dir = dir.to_string_lossy().into_owned();
+            if !readable.contains(&dir) {
+                readable.push(dir);
+            }
+        }
+        let mut filesystem: Vec<String> = readable.iter().map(|dir| format!("{}=\"read\"", toml_string(dir))).collect();
+        if cfg!(unix) {
+            filesystem.extend(SHARED_TEMP.iter().map(|dir| format!("{}=\"none\"", toml_string(dir))));
+        }
+        let filesystem = filesystem.join(",");
+        vec![
+            "approval_policy=\"never\"".to_owned(),
+            "web_search=\"disabled\"".to_owned(),
+            "default_permissions=\"kelvin\"".to_owned(),
+            format!("permissions.kelvin.filesystem={{\":minimal\"=\"read\",{filesystem}}}"),
+        ]
+    }
+
+    pub fn launch_text(&self, prompt: &str, work: &Path, vars: Vec<(String, String)>) -> Option<Launch> {
+        if self.configured {
+            return None;
+        }
+        let work = work.to_string_lossy().into_owned();
+        let home = vars.iter().find(|(key, _)| key == "HOME" || key == "USERPROFILE").map(|(_, value)| PathBuf::from(value));
+        let env = passed_env(self.like, vars);
+        let args = match self.like {
+            Like::Claude => words(&["-p", "--output-format", "stream-json", "--verbose", "--setting-sources", "", "--settings", "{\"disableAllHooks\":true}", "--strict-mcp-config", "--tools", "", "--no-session-persistence"]),
+            Like::Codex => {
+                let mut args = codex_head(&work);
+                args.push("--ephemeral".to_owned());
+                for setting in self.codex_settings(&work, home.as_ref()) {
+                    args.extend(["-c".to_owned(), setting]);
+                }
+                args.push("-".to_owned());
+                args
+            }
+            Like::Droid => return None,
+        };
+        Some(Launch { program: self.program.clone(), args, env, stdin: prompt.to_owned(), files: Vec::new() })
     }
 
     pub fn launch(&self, ask: &Ask, vars: Vec<(String, String)>) -> Launch {
@@ -227,36 +282,16 @@ impl Agent {
                 args
             }
             Like::Codex => {
-                let mut readable = vec![work.clone()];
-                for dir in [self.program.parent().map(Path::to_path_buf), std::fs::canonicalize(&self.program).ok().and_then(|path| path.parent().map(Path::to_path_buf))].into_iter().flatten() {
-                    if home.as_ref() == Some(&dir) {
-                        continue;
-                    }
-                    let dir = dir.to_string_lossy().into_owned();
-                    if !readable.contains(&dir) {
-                        readable.push(dir);
-                    }
-                }
-                let mut filesystem: Vec<String> = readable.iter().map(|dir| format!("{}=\"read\"", toml_string(dir))).collect();
-                if cfg!(unix) {
-                    filesystem.extend(SHARED_TEMP.iter().map(|dir| format!("{}=\"none\"", toml_string(dir))));
-                }
-                let filesystem = filesystem.join(",");
-                let mut args = words(&["exec", "--json", "--ignore-user-config", "--skip-git-repo-check", "--ignore-rules", "-C", &work]);
-                for feature in CODEX_OFF {
-                    args.extend(words(&["--disable", feature]));
-                }
-                for setting in [
-                    "approval_policy=\"never\"".to_owned(),
-                    "web_search=\"disabled\"".to_owned(),
-                    "default_permissions=\"kelvin\"".to_owned(),
-                    format!("permissions.kelvin.filesystem={{\":minimal\"=\"read\",{filesystem}}}"),
+                let mut args = codex_head(&work);
+                let mut settings = self.codex_settings(&work, home.as_ref());
+                settings.extend([
                     format!("mcp_servers.kelvin.command={}", toml_string(&kelvin)),
                     format!("mcp_servers.kelvin.args=[\"mcp\",\"--attach\",\"{port}\"]"),
                     format!("mcp_servers.kelvin.env={{KELVIN_AGENT_NAME={},KELVIN_AGENT_RUN={}}}", toml_string(&self.name), toml_string(ask.run)),
                     format!("mcp_servers.kelvin.env_vars=[\"{TOKEN_VAR}\"]"),
                     format!("mcp_servers.kelvin.tool_timeout_sec={CODEX_TOOL_TIMEOUT_SEC}"),
-                ] {
+                ]);
+                for setting in settings {
                     args.extend(["-c".to_owned(), setting]);
                 }
                 if let Some(session) = session {

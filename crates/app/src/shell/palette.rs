@@ -1,5 +1,6 @@
 pub(in crate::shell) mod enable;
 pub mod about;
+pub mod report;
 pub mod form;
 pub(in crate::shell) mod form_footer;
 pub mod form_apply;
@@ -85,6 +86,8 @@ pub struct Session {
     Window pub recent_lengths: std::collections::HashMap<&'static str, Vec<i32>>,
     Window pub hotkeys: Option<super::keymap::editor::Editor>,
     Window pub about: Option<about::About>,
+    Window pub report: Option<Box<report::Report>>,
+    Window pub report_drafts: std::collections::HashMap<Option<super::feedback::DocId>, report::Saved>,
     Window pub more: bool,
     Window pub menu: Option<menu::Menu>,
     Window pub alt_down: Option<i64>,
@@ -863,7 +866,9 @@ pub(super) fn dismiss(s: &mut State) {
         return;
     }
     s.palette.more = false;
-    if s.palette.about.take().is_some() {
+    if s.palette.report.is_some() {
+        report::escape(s);
+    } else if s.palette.about.take().is_some() {
         s.ui.palette_open = false;
     } else if s.palette.hotkeys.take().is_some() {
         s.ui.palette_open = false;
@@ -881,6 +886,9 @@ pub fn view(s: &State, window_h: f32) -> El {
     let top = (window_h * 0.12).max(window_h * 0.5 - 220.0);
     if let Some(about) = &s.palette.about {
         return about::view(s, about, window);
+    }
+    if let Some(report) = &s.palette.report {
+        return report::view(s, report, window);
     }
     if let Some(editor) = &s.palette.hotkeys {
         return hotkeys::view(s, editor, window);

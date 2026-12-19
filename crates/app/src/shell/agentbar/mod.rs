@@ -118,7 +118,7 @@ impl Bar {
         self.conversation.turns.last_mut().filter(|turn| turn.outcome == Outcome::Running)
     }
 
-    fn scan(&mut self) {
+    pub(in crate::shell) fn scan(&mut self) {
         let home = self.home.get_or_insert_with(Home::of_this_computer);
         let found = agents::detect(&home.dirs);
         self.problem = None;

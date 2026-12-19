@@ -781,3 +781,32 @@ whats-new-list	extra	dark
 whats-new-list	extra	small	
 whats-new-help	extra	dark	
 whats-new-help	extra	small	
+report-form	shows	Draft with Claude	
+report-facts	shows	Board items	
+report-drafting	shows	Claude is writing the report	
+report-draft	shows	Review and file	
+report-draft-manual	shows	Open on GitHub	
+report-draft-no-gh	shows	Open on GitHub	
+report-confirm	shows	Posting as	
+report-confirm-browser	shows	Copy report	
+report-filed	shows	Issue filed.	
+report-failed	shows	refused the issue	
+report-unknown	shows	does not know whether	
+report-quarantined	shows	cannot be sent until you edit it	
+report-draft-manual	absent	Claude	the manual form carries no agent wording
+report-draft-manual	absent	Review and file	gh is not on the path, so gh filing is not offered
+report-draft-no-gh	absent	Review and file	gh is not usable, so gh filing is not offered
+report-form	extra	small	
+report-form	extra	dark	
+report-facts	extra	small	
+report-facts	extra	dark	
+report-draft	extra	small	
+report-draft	extra	dark	
+report-draft-manual	extra	small	
+report-draft-manual	extra	dark	
+report-confirm	extra	small	
+report-confirm	extra	dark	
+report-quarantined	extra	small	
+report-quarantined	extra	dark	
+report-filed	extra	small	
+report-filed	extra	dark	

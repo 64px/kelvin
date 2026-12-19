@@ -110,6 +110,9 @@ impl Compositor<State> for ShellCompositor {
             }
         }
         let key = f.device_key();
+        if f.rt.state.ui.feedback.graphics.is_none() {
+            f.rt.state.ui.feedback.graphics = Some(f.device.adapter_info().name);
+        }
         let adapter = match self.adapter {
             Some((held, adapter)) if held == key => adapter,
             _ => {
