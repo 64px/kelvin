@@ -183,13 +183,7 @@ impl PcbHandler {
             };
             return Err(bad_request(format!("the requested document {name} is not open")));
         }
-        match &header.container {
-            None => Ok(None),
-            Some(container) => match Kiid::parse(&container.value) {
-                Some(container) => Ok(Some(container)),
-                None => Err(bad_request(format!("the container id {:?} is not a UUID", container.value))),
-            },
-        }
+        Ok(header.container.map(|container| Kiid::parse(&container.value).unwrap_or_else(Kiid::random)))
     }
 
     fn handle_begin_commit(&mut self, engine: &Engine, connection: u64, client: &str, request: &cmd::BeginCommit) -> Result<cmd::BeginCommitResponse, ApiResponseStatus> {
@@ -236,21 +230,19 @@ impl PcbHandler {
         if Self::validate_item_header_document(engine, request.header.as_ref()).is_err() {
             return Err(unhandled());
         }
-        let wanted: Vec<(String, Option<Kiid>)> = request.item_ids.iter().filter(|id| !id.value.is_empty()).map(|id| (id.value.clone(), Kiid::parse(&id.value))).collect();
-        let mut items_to_delete: BTreeMap<Kiid, cmd::ItemDeletionStatus> = wanted
+        let mut items_to_delete: BTreeMap<Kiid, cmd::ItemDeletionStatus> = request
+            .item_ids
             .iter()
-            .filter_map(|(_, uuid)| uuid.map(|uuid| (uuid, cmd::ItemDeletionStatus::IdsNonexistent)))
+            .filter(|id| !id.value.is_empty())
+            .map(|id| (Kiid::parse(&id.value).unwrap_or_else(Kiid::random), cmd::ItemDeletionStatus::IdsNonexistent))
             .collect();
         if items_to_delete.is_empty() {
             return Err(bad_request("no valid items to delete were given"));
         }
         self.delete_items_internal(engine, connection, client, &mut items_to_delete)?;
-        let deleted_items = wanted
-            .iter()
-            .map(|(text, uuid)| match uuid {
-                Some(uuid) => cmd::ItemDeletionResult { id: Some(ct::Kiid { value: uuid.to_string() }), status: items_to_delete[uuid] as i32 },
-                None => cmd::ItemDeletionResult { id: Some(ct::Kiid { value: text.clone() }), status: cmd::ItemDeletionStatus::IdsNonexistent as i32 },
-            })
+        let deleted_items = items_to_delete
+            .into_iter()
+            .map(|(id, status)| cmd::ItemDeletionResult { id: Some(ct::Kiid { value: id.to_string() }), status: status as i32 })
             .collect();
         Ok(cmd::DeleteItemsResponse { header: None, status: ct::ItemRequestStatus::IrsOk as i32, deleted_items })
     }
