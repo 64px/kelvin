@@ -122,7 +122,7 @@ pub(crate) enum Notice {
 
 pub(crate) struct Held {
     snap: bool,
-    restore: bool,
+    restore: u8,
     offset: Live<f32>,
     thumb: Live<[f32; 2]>,
     shown: Live<f32>,
@@ -130,7 +130,7 @@ pub(crate) struct Held {
 
 impl Default for Held {
     fn default() -> Self {
-        Held { snap: false, restore: false, offset: Live::new(0.0), thumb: Live::new([0.0; 2]), shown: Live::new(0.0) }
+        Held { snap: false, restore: 0, offset: Live::new(0.0), thumb: Live::new([0.0; 2]), shown: Live::new(0.0) }
     }
 }
 
@@ -238,8 +238,8 @@ pub(super) fn withdraw(s: &mut State) {
 }
 
 pub(super) fn poll(s: &mut State, tx: &mut Tx) -> bool {
-    if s.whats_new_held.restore && matches!(s.whats_new, Notice::Listed { .. }) && rune::memo::layout(BODY).is_some() {
-        s.whats_new_held.restore = false;
+    if s.whats_new_held.restore > 0 && matches!(s.whats_new, Notice::Listed { .. }) {
+        s.whats_new_held.restore -= 1;
         tx.scroll_to_instant(BODY, 0.0, s.whats_new_held.offset.get());
     }
     let ready = s.whats_new_editor_ready();
@@ -274,7 +274,7 @@ pub(super) fn open_list(s: &mut State) {
 
 pub(super) fn open_list_of(s: &mut State, version: &'static str) {
     super::agentbar::probe(s);
-    s.whats_new_held.restore = true;
+    s.whats_new_held.restore = 4;
     if let Notice::Pending { release, dir } | Notice::Armed { release, dir, .. } = &s.whats_new {
         claim(dir, &release.version);
     }
@@ -284,7 +284,7 @@ pub(super) fn open_list_of(s: &mut State, version: &'static str) {
 }
 
 pub(super) fn close(s: &mut State) {
-    s.whats_new_held.restore = false;
+    s.whats_new_held.restore = 0;
     settle(s, Notice::Idle, None);
 }
 
