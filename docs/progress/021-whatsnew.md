@@ -1,6 +1,6 @@
 # Lane 021-whatsnew: the in-app What's new
 
-Branch `021-whatsnew`, PC seat `seat-app2`. Owner approved the design on 2026-12-19. Pictures, logs and the critique pack: `~/kelvin-build/021/whatsnew/` (`README.md` there says what to judge). Round 1 head `797cc7953`; round 2 answers `review/critique-1.md` (Astra: does not meet the bar).
+Branch `021-whatsnew`, PC seat `seat-app2`. Owner approved the design on 2026-12-19. Pictures, logs and the critique pack: `~/kelvin-build/021/whatsnew/` (`README.md` there says what to judge). Round 1 head `797cc7953`; round 2 answers `review/critique-1.md`; round 3 (final) answers `review/critique-2.md` (Astra: does not meet the bar, narrower).
 
 ## The user's task, before the code
 
@@ -22,6 +22,19 @@ Who: a person who updates Kelvin and opens it the next day, about once per relea
 - Deviation entry updated: `docs/deviations.md` "Help has a What's New entry...".
 - Version: the workspace is 0.2.0 and this lane does not bump it. The scenes (`whats-new-*`) inject 0.2.1; tests use `begin(.., "0.2.1", ..)` and `open_list_of(.., "0.2.1")`.
 - Size: `keymap.rs` 1446 of 1471; `shell/mod.rs` edits are on existing lines; `python3 ~/kelvin-build/021-size-check.py`: 0 over.
+
+## Round 3 (answers critique-2)
+
+- **Camera.** The line is withdrawn *before* the view changes (`State::set_view` calls `whats_new::withdraw`) and before a tab is parked (`workspace::settle`), so the camera that was on screen is compensated and the hidden one never carries the 18 pt. Every row transition is instant: handlers call `tx.instant()`; every other path (poll, Help menu, `run`) sets `Held.snap`, and `whats_new::finish`, the last call of the shell poll, applies `tx.instant()` after the toast code's `tx.animated()` (which, before, turned an edit's withdrawal into a glide). While the project manager is up, `settle` compensates as if the editor were shown.
+- **Drawing Sheet editor.** Its separate root mounts the card (`State::whats_new_card(free_rect)`); the line is never armed there (`whats_new_editor_ready` needs `ds.is_none()`).
+- **Late arrival.** Box select, lasso, pan and a held press count as work (`whats_new_busy`): they hold the line back and cancel it. `ready` is read again in the same arm that claims. The hidden project manager never claims.
+- **Destinations.** TOML `view = "board"` greys Route, router settings and Optimize outside the board editor (the footprint editor shares the Board scope but cannot route). Trusted agent mode asks `agentbar::mode_menu_blocked` (AI off, no agent, a review waiting, a run in progress, no project). The list probes for agents when it opens, so the answer is known before Try it.
+- **Card.** Sized against `Frame::free()` (above the bottom dock and the tool palette). `scroll_margin(24)` keeps a focused Try it clear of the fade; a thin indicator (`Live` thumb) shows more below; the scroll offset is kept and put back on the frames after the card mounts; Try it is a Ghost button. The dark row takes the canvas scene's background (`#12161c`, measured in the snapshot).
+- **Bug found on the way:** `open_list_of` with a version that has no file named the running version in the card; it now names the version asked.
+
+Tests added (each seen failing by one changed line; log `mut2.log`, `mut3.log`): `tests_camera.rs` (real pad on every frame, edit against a control, Help path, both cameras round trip, parked tab, box/lasso/pan, hidden manager, two windows) and `tests_card.rs` (Search in the Drawing Sheet editor, free canvas with the bottom dock open, count and real scrolling and kept position, focus clear of the fade, release lookup). `agentbar/tests.rs` pins the mode-menu reasons.
+
+Not observable headless: the page `Kelvin Manual` opens in the system browser; the test asserts the address and that Try it closes the card without a refusal.
 
 ## For the merge with the tour (the orchestrator unifies)
 
