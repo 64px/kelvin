@@ -22,7 +22,7 @@ use kelvin_api::server::ApiServer;
 use kelvin_api::utils::{pack_any, pack_vector2, unpack_any};
 use kelvin_engine::core::design::RulesText;
 use kelvin_engine::core::pcb_item::BoardItem;
-use kelvin_engine::core::{DocId, Engine};
+use kelvin_engine::core::{DocId, Engine, free_teardrop_ids};
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::pcb::board::Board;
 use kelvin_engine::pcb::board_connected_item::ItemRef as ConnectedRef;
@@ -32,8 +32,9 @@ use kelvin_engine::pcb::net_settings::NetSettings;
 use kelvin_engine::pcb::netclass::NetClass;
 use kelvin_engine::pcb::track::{BoardTrack, Via};
 use kelvin_engine::pcb::write_board;
-use kelvin_engine::pcb::teardrop::settle_ids;
-use kelvin_engine::pcb::zone_fill::update_board_teardrops;
+use kelvin_engine::pcb::connectivity::ConnectivityData;
+use kelvin_engine::pcb::teardrop::{teardrop_anchors, TeardropEdit};
+use kelvin_engine::pcb::zone_fill::update_board_teardrops_after_edit;
 use kelvin_engine::project::project_file::ProjectFile;
 use prost::Message;
 use prost_types::Any;
@@ -834,13 +835,25 @@ fn run_commit_script(
     let mut rebuilt_board = kept_board.clone();
     let project = std::fs::read_to_string(path.with_extension("kicad_pro")).ok().and_then(|text| ProjectFile::parse(&text).ok()).unwrap_or_else(|| ProjectFile::parse("{}").expect("an empty project parses"));
     if !rebuilt_board.legacy_teardrops {
+        let connectivity = ConnectivityData::build(&mut rebuilt_board);
+        let orphans: BTreeSet<Kiid> = teardrop_anchors(&rebuilt_board, &connectivity)
+            .into_iter()
+            .filter(|(_, anchors)| anchors.pads.is_empty() && anchors.vias.is_empty() && anchors.tracks.is_empty())
+            .map(|(id, _)| id)
+            .collect();
+        rebuilt_board.zones.retain(|zone| !zone.is_teardrop_area() || orphans.contains(&zone.uuid));
+        let all_copper = TeardropEdit {
+            pads_and_vias: rebuilt_board.footprints.iter().flat_map(|footprint| footprint.pads.iter().map(|pad| pad.uuid)).chain(rebuilt_board.tracks.iter().filter_map(|track| match track { BoardTrack::Via(via) => Some(via.uuid), BoardTrack::Track(_) => None })).collect(),
+            tracks: rebuilt_board.tracks.iter().filter_map(|track| match track { BoardTrack::Track(track) => Some(track.uuid), BoardTrack::Via(_) => None }).collect(),
+            copper: Vec::new(),
+        };
         let rules = &snapshot.rules;
-        if let Err(error) = update_board_teardrops(&mut rebuilt_board, path, &project, rules.text.as_deref(), &rules.name) {
+        if let Err(error) = update_board_teardrops_after_edit(&mut rebuilt_board, path, Some(&project), rules.text.as_deref(), &rules.name, &BTreeMap::new(), all_copper, &snapshot.taken_ids) {
             tally.check(name, "the teardrops of the rebuilt board", false, || format!("{}: the custom rules do not compile: {error}", path.display()));
             return;
         }
     }
-    settle_ids(&mut rebuilt_board, &snapshot.taken_ids);
+    free_teardrop_ids(&mut rebuilt_board, snapshot.taken_ids.clone());
     let rebuilt_all = unshared(top_level_items(&rebuilt_board, &ctx));
     let server_items = || -> BTreeMap<Kiid, Any> {
         with_server(shared, |api| {

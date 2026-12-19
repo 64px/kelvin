@@ -448,6 +448,12 @@ pub(super) fn run_calls(commit: &mut Commit, calls: &[Call], stop: &dyn Fn() -> 
         if stop() {
             return Err(BatchError { index, command: call.command.clone(), error: CommandError::Interrupted });
         }
+        if call.command == "zone.unfill" {
+            let flushed = pcb_teardrops::push_hook(commit).map(|()| commit.teardrops_are_current());
+            if let Err(error) = flushed {
+                return Err(BatchError { index, command: call.command.clone(), error });
+            }
+        }
         let result = match typed_items::run(commit, &call.command, &call.args) {
             Some(result) => result,
             None => match find_command(&call.command) {

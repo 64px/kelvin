@@ -107,7 +107,7 @@ const BOARD_HEAD: &str = "(kicad_pcb (version 20241229) (generator \"pcbnew\") (
 fn teardrops_of(items: &str, project: &str, rules: Option<&str>) -> Result<crate::pcb::board::Board, crate::pcb::drc::engine::RulesError> {
     let mut board = crate::pcb::parse_board(&format!("{BOARD_HEAD}\n{items})")).expect("the board parses");
     let project = ProjectFile::parse(project).unwrap();
-    crate::pcb::zone_fill::update_board_teardrops(&mut board, std::path::Path::new("none.kicad_pcb"), &project, rules, "").map(|()| board)
+    crate::pcb::zone_fill::update_board_teardrops(&mut board, std::path::Path::new("none.kicad_pcb"), &project, rules, "", &std::collections::BTreeSet::new()).map(|()| board)
 }
 
 fn via_and_track_board(extra: &str) -> crate::pcb::board::Board {
@@ -215,7 +215,7 @@ fn rules_that_do_not_compile_leave_the_teardrops_as_they_were() {
     let before = board.zones.clone();
     assert!(!before.is_empty());
     let project = ProjectFile::parse("{}").unwrap();
-    let outcome = crate::pcb::zone_fill::update_board_teardrops(&mut board, std::path::Path::new("none.kicad_pcb"), &project, Some("(version 1)\n(rule \"x\" (constraint clearance (min"), "");
+    let outcome = crate::pcb::zone_fill::update_board_teardrops(&mut board, std::path::Path::new("none.kicad_pcb"), &project, Some("(version 1)\n(rule \"x\" (constraint clearance (min"), "", &std::collections::BTreeSet::new());
     assert!(outcome.is_err());
     assert_eq!(board.zones, before);
 }
@@ -230,7 +230,7 @@ fn a_refused_update_leaves_every_net_of_the_board_as_it_was() {
     let mut board = crate::pcb::parse_board(&text).expect("the board parses");
     let before = crate::pcb::write_board(&board);
     let project = ProjectFile::parse("{}").unwrap();
-    let outcome = crate::pcb::zone_fill::update_board_teardrops(&mut board, std::path::Path::new("none.kicad_pcb"), &project, Some("(version 1)\n(rule \"x\" (constraint clearance (min"), "");
+    let outcome = crate::pcb::zone_fill::update_board_teardrops(&mut board, std::path::Path::new("none.kicad_pcb"), &project, Some("(version 1)\n(rule \"x\" (constraint clearance (min"), "", &std::collections::BTreeSet::new());
     assert!(outcome.is_err());
     assert_eq!(crate::pcb::write_board(&board), before, "the track keeps its net 0");
 }
@@ -408,22 +408,6 @@ fn a_table_cell_that_has_the_id_of_a_fillet_makes_the_fillet_take_another_id() {
 }
 
 #[test]
-fn an_id_whose_mask_id_is_taken_moves_on_and_reserves_both_ids() {
-    let id = |low: u8| {
-        let mut bytes = [0xdd; 16];
-        bytes[15] = low;
-        Kiid(bytes)
-    };
-    let foreign: std::collections::HashSet<Kiid> = [id(8)].into_iter().collect();
-    let moved = super::canonical_id(&foreign, id(7), true);
-    assert_ne!(moved, id(7), "7 would give the mask 8, which is taken");
-    assert!(!foreign.contains(&moved) && !foreign.contains(&super::mask_uuid_for(moved)));
-    assert_eq!(moved, super::canonical_id(&foreign, id(7), true), "the same corner always moves to the same id");
-    assert_eq!(super::canonical_id(&foreign, id(7), false), id(7), "a teardrop without a mask needs one id");
-    assert_eq!(super::canonical_id(&std::collections::HashSet::new(), id(7), true), id(7), "with nothing taken the id is the key");
-}
-
-#[test]
 fn a_fillet_that_is_valid_only_at_half_size_is_kept_when_the_full_size_hits_a_keepout() {
     let project = r#"{ "board": { "design_settings": { "teardrop_t_junction": { "td_enabled": true, "td_curve_segcount": 0, "td_maxlen": 0.03 } } } }"#;
     let keepout = "(zone (net 0) (net_name \"\") (layers \"F.Cu\") (uuid \"cccccccc-0000-4000-8000-000000000001\") (hatch edge 0.5) (keepout (tracks not_allowed) (vias allowed) (pads allowed) (copperpour allowed) (footprints allowed)) (polygon (pts (xy 9 8) (xy 9.6 8) (xy 9.6 12) (xy 9 12))))";
@@ -455,27 +439,4 @@ fn a_t_junction_fillet_shrinks_to_stay_out_of_a_keepout_for_tracks() {
         .collect();
     assert!(shoelace_area(&shrunk) > 0);
     assert!(shrunk.iter().all(|point| point.x <= mm_to_iu(10.3)), "no corner of the shrunk fillet is inside the keepout, which starts at x 10.3");
-}
-
-fn reach_board(via_parameters: &str) -> crate::pcb::board::Board {
-    let text = format!(
-        "{BOARD_HEAD}
-  (via (at 10 10) (size 1) (drill 0.3) (layers \"F.Cu\" \"B.Cu\") (net 1) {via_parameters} (uuid \"dddddddd-0000-4000-8000-000000000001\"))
-  (segment (start 10 10) (end 15 10) (width 0.4) (layer \"F.Cu\") (net 1) (uuid \"dddddddd-0000-4000-8000-000000000002\"))
-  (segment (start 60 60) (end 65 60) (width 0.4) (layer \"F.Cu\") (net 1) (uuid \"dddddddd-0000-4000-8000-000000000003\")))"
-    );
-    crate::pcb::parse_board(&text).expect("the board parses")
-}
-
-fn via_parameters(length_ratio: &str, max_length: &str) -> String {
-    format!("(teardrops (best_length_ratio {length_ratio}) (max_length {max_length}) (best_width_ratio 1) (max_width 2) (curved_edges no) (filter_ratio 0.9) (enabled yes) (allow_two_segments yes) (prefer_zone_connections yes))")
-}
-
-#[test]
-fn the_reach_of_a_teardrop_is_the_length_ratio_times_the_size_where_the_length_has_no_cap() {
-    let reach = |board: &crate::pcb::board::Board| super::edit::teardrop_reach(board, &BoardDesignSettings::load(None, board));
-    let near = |reach: Option<i32>, mm: f64| reach.is_some_and(|reach| (mm_to_iu(mm)..mm_to_iu(mm) + 1_000).contains(&reach));
-    assert!(near(reach(&reach_board(&via_parameters("4", "0"))), 4.0), "a via of 1 mm, length ratio 4, no cap");
-    assert!(near(reach(&reach_board(&via_parameters("4", "1.5"))), 1.5), "the cap of 1.5 mm");
-    assert_eq!(reach(&reach_board(&via_parameters("1000000000", "0"))), None, "a reach beyond the board has no bound");
 }

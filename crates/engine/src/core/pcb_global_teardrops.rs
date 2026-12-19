@@ -278,9 +278,9 @@ fn edit_teardrops(commit: &mut Commit, args: &Args) -> Result<(), CommandError> 
         Ok(())
     })?;
     let rules = commit.design().rules_source();
-    crate::pcb::zone_fill::update_board_teardrops(&mut filled, &path, commit.project_file()?, rules.text, &rules.name)
+    let other_ids = super::pcb_teardrops::foreign_ids(commit.design().reader_ids(DocId::Board), commit.design().pcb());
+    crate::pcb::zone_fill::update_board_teardrops(&mut filled, &path, commit.project_file()?, rules.text, &rules.name, &other_ids)
         .map_err(|error| CommandError::Refused(format!("the teardrops were not updated: {}", rules_error_text(error))))?;
-    let extra = super::pcb_teardrops::foreign_ids(commit.design().reader_ids(DocId::Board), commit.design().pcb());
-    crate::pcb::teardrop::settle_ids(&mut filled, &extra);
+    super::pcb_teardrops::free_teardrop_ids(&mut filled, other_ids);
     merge_filled(commit, &filled)
 }

@@ -1,5 +1,44 @@
 # 021 teardrop lane
 
+## Parked for 0.2.2
+
+State (2026-12-19): ordinary teardrops are an exact port of KiCad 10.0.8 again (`board_commit.cpp` Push, `teardrop.cpp` UpdateTeardrops: KiCad's dirty-copper rules, ids by owner XOR plus slot increments, priorities from 30000 in KiCad's order, the saved order is the writer's). The T-junction fillets (off by default, `td_ontjunction`) get a full pass after the ordinary update and after net propagation, on every commit that changed copper, rules, design settings, nets or layers, only when the T target is on: all T fillets are removed and all regenerated through the R-tree, with ids from `fillet_uuid` moved along `t_fillet_id` until free. A T fillet is recognised by its name-based uuid (`Kiid::is_name_based`, version nibble 5); there is no extra field in the file. The code of rounds 4 and 5 is deleted: the regions, the loaded-zone closure, `settle_ids` for ordinary teardrops, `free_ids`, the canonical name-hash ids of ordinary teardrops, the scale test. The sections below the line "Review round 5" describe that older mechanism and are history only.
+
+What is proven (PC seat-eng2, debug):
+- Hand-checked against KiCad: two translated via/track pairs created in one batch get the priorities 30000 and 30001 in the order of their combined ids; a loaded teardrop keeps its bytes when an unrelated drawing is added; the issue24649 board of KiCad keeps its teardrop byte for byte when a Dwgs.User line is added; `delete_items {teardrops:true}` stays deleted until the owner changes.
+- Net propagation runs before the hook (the teardrop takes the net that connectivity gives its via after the edit). A move after the global teardrop command in the same batch is seen. An unfill after the move of its via in the same batch unfills.
+- Property test (`core/pcb_teardrops_property_tests.rs`): seed `0x5eed_2026_1220`, 16 runs of 80 steps, three nets, tracks in four directions, vias, SMD pads, keepouts, Edge and Margin lines, move, delete, lock, fill, unfill, T on and off, rule changes, undo; the saved bytes of the engine equal the bytes of a full rebuild after every step (the filler's outline fills are normalised after fill, unfill and undo).
+- Gates and mutants: see below.
+
+Cost of the T pass (debug, PC, board of 10,000 open-ended tracks, one edit): 1.04 s, 0.96 s, 0.70 s; the global command 1.18 s. Only the first edit is over 1 s; not optimized, as ordered.
+
+Left for 0.2.2:
+- Optimize the T pass (it is a full rebuild of the fillets per qualifying commit).
+- The cases that KiCad itself leaves stale stay stale for ordinary teardrops: an edit of a keepout, an edge, a rule, a zone, or a footprint rotation does not regenerate the teardrop that these decide. Round 5 blockers 5 and 6 are this behaviour; the entry in `docs/deviations.md` states it. A decision of the orchestrator is needed if Kelvin should fix it as a deviation.
+- A lock now regenerates the teardrops of the locked item (the lock no longer skips them): a disclosed deviation.
+- Tests missing: a layer rename and a footprint rotation with a courtyard rule under the T pass; "add a track at an enabled via, fill, move the track" in one batch.
+- The Board Setup panel and the Edit Teardrops dialog of the app have no T control (see "Left for another lane").
+
+Gate numbers (parked; PC seat-eng2, debug, 2026-12-19): `cargo te teardrop` 67 passed; `core::` 1,315 (58 ignored); `pcb::` 1 and 283 (8 ignored); `setup::` 60; `project_file` 20; `fab::` 58 (1 ignored); `kelvin-app zone_fill` 9 (1 ignored); `cargo check --workspace --all-targets` clean; `swallow`, `comments`, `dead-pub`, `dup-fn`, `file-size` (the `pcb_tests.rs` entry is 2304, lowered), `test-bar`: 0 problems. `cargo xtask api-compare` on the corpus: 650 FAIL lines, and the same 650 (422 DeleteItems of ids that are not there, 213 DeleteItems of ungrouped items, 7 footprint round trips, 8 others on issue24525, issue24649, issue25089) on the merge base `903c10b38`, compared line by line after masking ids: no teardrop line differs, so the lane adds no failure; the 650 are not this lane's.
+
+Mutants (one changed line each, seen failing, restored by md5): priority tiebreak reversed (M1) killed by the priorities test; a zone arm that marks every via (M3) killed by 3 tests; no net propagation (M4) by 2; `from` = max (M5) by 3; no unfill flush (M6) by 1; hook ignores unsaved rules (M7) by 2; T pass off (M8) by 9; T fillets not removed (M9) by 9; `is_name_based` false (M10) by 7; table cells not reserved (M11) by 1; unchanged items not skipped (M12) by 2. An unrelated drawing that dirties all copper (M2, M2b) survives, because KiCad's regeneration reproduces the same bytes; the P0 shape (unrelated edit removes anchored teardrops without rebuilding them, M2c) is killed by 12 tests, among them both loaded-bytes tests.
+
+Round 5 blockers (Astra, on be67e3d24):
+
+| # | Blocker | Status | How |
+| --- | --- | --- | --- |
+| 1 | Propagated net changes skipped | fixed | `Commit::propagate_nets` runs before the hook, as KiCad's RecalculateRatsnest before UpdateTeardrops |
+| 2 | Edits after an intermediate regeneration lost | fixed | per-item state snapshot (`teardrops_are_current`, `teardrop_items`) at each fill and before an unfill |
+| 3 | P0: loaded teardrops removed by an unrelated edit | fixed | regions and closure deleted; KiCad's dirty-copper rules; issue24649 test |
+| 4 | Explicit deletion and unfill undone | fixed | the same; delete and unfill tests |
+| 5 | Dependencies outside the edited bounds | open for ordinary teardrops (KiCad's behaviour, documented); fixed for T fillets (full pass on rules, settings, net and layer changes) | layer rename and courtyard cases untested |
+| 6 | Region growth ignores the old clearance | fixed by removal | no regions |
+| 7 | KiCad ordering and priorities lost | fixed | KiCad ids restored; priorities test |
+| Major | Duplicates of surviving generated zones | fixed by removal | no regeneration of ordinary teardrops outside KiCad's dirty set |
+| Major | Property test narrow | fixed | multi-net, same-batch references, undo, raw bytes |
+| Major | Scale (closure quadratic) | fixed by removal | T pass measured above |
+| Nits | deviations text; T flag checked twice | fixed | entry rewritten; one `teardrops_possible` signature |
+
 Branch `021-teardrop`. Port of Backplane_KiCad pull request 47 (teardrops): items in order.
 
 ## Done
@@ -134,7 +173,7 @@ KiCad 10.0.8 DRC (`kcli pcb drc --severity-all`) on seven boards with teardrops 
 
 Decision of the orchestrator: the T fillets stay teardrop zones (deviation entry "T-junction teardrops").
 
-## Review round 5 (Astra round 4 on 66f9afb0b: six failing cases, 2026-12-19)
+## Review round 5 (Astra round 4 on 66f9afb0b: six failing cases, 2026-12-19; superseded by the parked mechanism above)
 
 The orchestrator's decision: stop patching cases; replace the mechanism. The commit, the regions and the ids are described in the deviation entry "Which teardrops an edit rebuilds, and the ids they get".
 

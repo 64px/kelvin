@@ -8,6 +8,7 @@ mod flashing;
 mod hatch;
 mod memo;
 mod report;
+mod teardrops;
 pub(crate) mod items;
 pub(crate) mod spokes;
 #[cfg(test)]
@@ -60,6 +61,7 @@ pub use memo::{enabled as fill_memo_policy, for_board as fill_memo_for_board, Ow
 
 pub use report::FillReport;
 pub(crate) use report::validate_rules;
+pub use teardrops::{update_board_teardrops, update_board_teardrops_after_edit};
 pub use hatch::{is_refused_zone_warning, refused_zone_warning};
 pub use zone_geom::higher_priority;
 
@@ -126,31 +128,6 @@ pub fn fill_board_zones_with_progress(board: &mut Board, path: &Path, project: O
     with_rules_texts(board, path, project, rules_text, rules_name, |board, rules| {
         fill_all_zones(board, &FillRules { progress: Some(progress), ..*rules })
     })
-}
-
-pub fn update_board_teardrops_after_edit(
-    board: &mut Board,
-    path: &Path,
-    project: Option<&ProjectFile>,
-    rules_text: Option<&str>,
-    rules_name: &str,
-    edit: super::teardrop::TeardropEdit,
-) -> Result<(), RulesError> {
-    let mut outcome = Ok(());
-    with_rules_texts(board, path, project, rules_text, rules_name, |board, rules| {
-        outcome = super::teardrop::update_teardrops_after_edit(board, rules, edit);
-        FillReport::done(true, Vec::new())
-    });
-    outcome
-}
-
-pub fn update_board_teardrops(board: &mut Board, path: &Path, project: &ProjectFile, rules_text: Option<&str>, rules_name: &str) -> Result<(), RulesError> {
-    let mut outcome = Ok(());
-    with_rules_texts(board, path, Some(project), rules_text, rules_name, |board, rules| {
-        outcome = update_teardrops(board, rules).map(drop);
-        FillReport::done(true, Vec::new())
-    });
-    outcome
 }
 
 fn project_file_of(path: &Path) -> Option<ProjectFile> {

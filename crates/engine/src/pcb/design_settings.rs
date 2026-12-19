@@ -56,10 +56,6 @@ pub struct BoardDesignSettings {
 }
 
 impl BoardDesignSettings {
-    pub fn track_teardrops_enabled(&self) -> bool {
-        self.teardrop_track.enabled || self.teardrop_t_junction.enabled
-    }
-
     pub(crate) fn from_board(board: &Board) -> BoardDesignSettings {
         let mut drc_severities: BTreeMap<DrcCode, Severity> = DrcCode::ALL.into_iter().map(|c| (c, Severity::Error)).collect();
         use DrcCode::*;
