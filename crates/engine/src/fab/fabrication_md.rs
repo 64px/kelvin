@@ -482,9 +482,10 @@ mod tests {
         let text = render_for(&board, None);
         assert!(text.contains("| Stackup | **jlcpcb-2** |"), "{text}");
         assert!(text.contains("| Smallest via | **0.6 mm pad, 0.3 mm drill** |"), "{text}");
-        for invented in ["Impedance", "ohm", "Via process", "filled and capped", "## Order note", "## CAM check", "## Assembly"] {
+        for invented in ["Impedance", "ohm", "Via process", "filled and capped", "## Order note", "## Assembly"] {
             assert!(!text.contains(invented), "{invented} in\n{text}");
         }
+        assert_eq!(text.matches("- [ ]").count(), 1, "{text}");
     }
 
     #[test]
