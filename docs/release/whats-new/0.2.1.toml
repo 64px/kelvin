@@ -1,0 +1,43 @@
+version = "0.2.1"
+
+[[item]]
+id = "rotate-by-angle"
+title = "Rotate by any angle"
+sentence = "Type an angle for the selected parts and watch them turn before you commit. R still turns by 90 degrees."
+action = "kelvin.Edit.rotateByAngle"
+
+[[item]]
+id = "auto-pan"
+title = "The view follows your route"
+sentence = "While you route or drag toward the edge of the window, the view pans by itself, faster the closer you get."
+action = "pcbnew.InteractiveRouter.SingleTrack"
+
+[[item]]
+id = "pad-exits"
+title = "Straight pad exits"
+sentence = "A track now leaves and enters a pad along the pad's own axis. Turn it off in Interactive Router Settings."
+action = "pcbnew.InteractiveRouter.SingleTrack"
+
+[[item]]
+id = "optimize-tracks"
+title = "Optimize tracks"
+sentence = "Merge collinear segments and remove loops on the whole board or on chosen nets, as one undo step."
+action = "board.optimize_tracks"
+
+[[item]]
+id = "fabrication-notes"
+title = "A fabrication note in the fab bundle"
+sentence = "The fab bundle now writes FABRICATION.md: the files, the settings to choose when you order, and a check of your board."
+action = "fab-bundle"
+
+[[item]]
+id = "agent-edits"
+title = "Faster edits from your agent"
+sentence = "An agent connected to the open window applies its edits faster, and Trusted mode lets a session you trust save without asking."
+action = "kelvin.Shell.connectAgentOutside"
+
+[[item]]
+id = "manual"
+title = "The Kelvin manual in Help"
+sentence = "Help now opens the Kelvin manual, with every shortcut, menu and command."
+action = "common.SuiteControl.gettingStarted"

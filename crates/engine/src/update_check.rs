@@ -58,6 +58,10 @@ pub fn due(last: Option<u64>, now: u64) -> bool {
     last.is_none_or(|last| now < last || now - last >= DAY)
 }
 
+pub fn is_later(version: &str, than: &str) -> bool {
+    matches!((Version::parse(version), Version::parse(than)), (Some(version), Some(than)) if version > than)
+}
+
 pub fn is_newer(release: &Release, current: &str) -> bool {
     release.page.starts_with(PAGES) && matches!((Version::parse(&release.version), Version::parse(current)), (Some(found), Some(running)) if found > running)
 }

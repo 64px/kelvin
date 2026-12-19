@@ -85,6 +85,7 @@ pub struct Session {
     Window pub recent_lengths: std::collections::HashMap<&'static str, Vec<i32>>,
     Window pub hotkeys: Option<super::keymap::editor::Editor>,
     Window pub about: Option<about::About>,
+    Window pub whats_new: Option<&'static super::whats_new::Release>,
     Window pub more: bool,
     Window pub menu: Option<menu::Menu>,
     Window pub alt_down: Option<i64>,
@@ -863,7 +864,7 @@ pub(super) fn dismiss(s: &mut State) {
         return;
     }
     s.palette.more = false;
-    if s.palette.about.take().is_some() {
+    if s.palette.about.take().is_some() || s.palette.whats_new.take().is_some() {
         s.ui.palette_open = false;
     } else if s.palette.hotkeys.take().is_some() {
         s.ui.palette_open = false;
@@ -881,6 +882,9 @@ pub fn view(s: &State, window_h: f32) -> El {
     let top = (window_h * 0.12).max(window_h * 0.5 - 220.0);
     if let Some(about) = &s.palette.about {
         return about::view(s, about, window);
+    }
+    if let Some(release) = s.palette.whats_new {
+        return super::whats_new::list(s, release, window);
     }
     if let Some(editor) = &s.palette.hotkeys {
         return hotkeys::view(s, editor, window);

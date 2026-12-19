@@ -24,24 +24,11 @@ pub enum Item {
 
 use Item::*;
 pub(in crate::shell) mod manager;
+mod help;
+use help::HELP;
 pub struct Menu(pub &'static str, pub &'static [Item]);
 
 pub const STEP: &str = " \u{203a} ";
-
-const HELP: Menu = Menu(
-    "Help",
-    &[
-        A("common.SuiteControl.help"),
-        L("common.SuiteControl.gettingStarted", "Kelvin Manual"),
-        A("common.SuiteControl.listHotKeys"),
-        A("common.SuiteControl.getInvolved"),
-        A("common.SuiteControl.donate"),
-        A("common.SuiteControl.reportBug"),
-        Sep,
-        L("kelvin.Shell.comingFromKicad", "Coming from KiCad"),
-        A("common.SuiteControl.about"),
-    ],
-);
 
 pub const BOARD: &[Menu] = &[
     Menu(

@@ -2443,6 +2443,7 @@ dependencies = [
  "rune-kit",
  "serde",
  "serde_json",
+ "toml",
  "wgpu",
  "windows",
  "windows-sys 0.61.2",

@@ -3,6 +3,7 @@ mod chord;
 mod dispatch;
 mod import;
 mod lookup;
+mod scope;
 pub(super) mod differs;
 mod platform;
 pub mod editor;
@@ -10,6 +11,7 @@ use std::collections::HashMap;
 use kelvin_engine::action::{BoundAction, find_action};
 use rune::{KeyPlatform, Keybind};
 pub use chord::kicad_chord;
+pub use scope::{Area, Preset, Scope};
 pub use import::command_scope;
 pub(super) use import::kicad_hotkeys_of;
 use import::{UserHotkeys, command_of, frame_of};
@@ -666,37 +668,6 @@ pub enum Action {
     WorkLikeKicad,
     WorkLikeKelvin,
     Command(&'static str),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Scope {
-    Everywhere,
-    Board,
-    BoardOrGerber,
-    Schematic,
-    Sheet,
-    Symbol,
-    Manager,
-    Gerber,
-    DrawingSheet,
-    Viewer3d,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Area {
-    Board,
-    Schematic,
-    Symbol,
-    Manager,
-    Gerber,
-    DrawingSheet,
-    Viewer3d,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Preset {
-    Kelvin,
-    KiCad,
 }
 
 pub struct Binding {
@@ -1459,6 +1430,7 @@ const ROWS: &[Row] = &[
     Row(Action::UseFootprintDefault, "kelvin.Schematic.useFootprintDefault", "Use footprint default", "Edit", Scope::Schematic, ""),
     Row(Action::WorkLikeKicad, "kelvin.Shell.workLikeKicad", "Work like KiCad", "Preferences", Scope::Everywhere, ""),
     Row(Action::WorkLikeKelvin, "kelvin.Shell.workLikeKelvin", "Work like Kelvin", "Preferences", Scope::Everywhere, ""),
+    Row(Action::Command("kelvin.Shell.whatsNew"), "kelvin.Shell.whatsNew", "What's new", "General", Scope::Everywhere, ""),
 ];
 
 pub struct Keymap {

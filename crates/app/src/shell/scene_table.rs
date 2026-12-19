@@ -931,7 +931,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("palette-form-failed", palette::scenes::form_failed),
     ("about", palette::about::scene),
     ("about-version", palette::about::scene_version),
-    ("about-license", palette::about::scene_license),
+    ("about-license", palette::about::scene_license), ("whats-new-row", whats_new::scene), ("whats-new-list", whats_new::scene_list), ("whats-new-help", whats_new::scene_help), ("whats-new-search", whats_new::scene_search),
     ("hotkeys", palette::hotkeys::scene),
     ("hotkey-differs", palette::hotkeys::scene_differs),
     ("hotkeys-conflict", palette::hotkeys::scene_conflict),

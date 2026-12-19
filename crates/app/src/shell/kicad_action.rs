@@ -239,6 +239,7 @@ impl State {
             return;
         }
         match id {
+            "kelvin.Shell.whatsNew" => return super::whats_new::open_list(self),
             "common.InteractiveSelection.SelectColumns" | "common.InteractiveSelection.Rows" | "common.InteractiveSelection.SelectTable" => return self.select_table_cells(id),
             "pcbnew.InteractiveSelection.SelectConnection" => return self.select_connection(),
             "pcbnew.InteractiveEdit.editVertices" => return self.toggle_vertex_pane(),
