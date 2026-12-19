@@ -98,3 +98,9 @@ Merge: each lane head into `main` after `cargo check --workspace --all-targets` 
 - 12-19 06:44 Gate 7b: State bound 2/0 (rotate card boxed), rotate_card 6/0, api ipc_docs 5/0, kelvin-ax 288/0; agent-text hash re-pinned after the attach-text merge (b1fec77e, 3,422 B). The engine ax:: and cli runs left no lines (run cut); gate 8 (full) queued on main 8b4414324.
 - 12-19 06:48 GitHub PR #14 (Evan Severson, fixes #13): three-state SystemMotion in vendor/rune; GNOME/KDE animations off land every commit at once; CI green on 3 OS (Vercel fork preview fails, irrelevant). Reviewed, merged on GitHub (e637cfefb), thanked, #13 closed by it; merged origin/main into local main (5f090ee13). Follow-up from the PR: vendor/rune lib tests don't build on main (themes/opencode font path, AppSpec::hold/hold_input, FrameTiming::thread_cpu_ms); needs ~21 GB RAM at -j1; queued as a later lane, not release-blocking.
 - 12-19 06:49 Gate 7b completed after all (I had read it mid-run): engine ax:: 184/0 (36 ignored), kelvin-cli no failures.
+
+## 2026-12-19 07:11 gate 8 (full, main at 8b4414324)
+- CHECK 0; comments, file-size, dead-pub, dup-fn, swallow, test-bar, agent-text, settings, settings-migrate all 0.
+- engine 3088/0 (131 ignored), network-check 0, ax 288/0, cli all ok, api 55/0 + ipc_docs 5/0, plugins 440/0, render 92/0, xtask 140/0.
+- app 1286/1: agentbar app_agents_launch_without_the_legacy_surface. attach-text grew kelvin_ax::attach::BRIEF to about 460 characters, cap 300. Trimmed to 297 (same steering: autoplace, autoroute, stitch, inspect, no hand tracks, no pcbnew). Rerun in 021-gate8b.log.
+- 07:13 gate 8b: agentbar test 1/0, agent-text 0 (hash unchanged b1fec77e). Gate 8 clean.
