@@ -48,7 +48,7 @@ On Arch Linux, you can also install [`kelvin-bin` from the AUR](https://aur.arch
 
 - **Mac** · Drag Kelvin to Applications. Apple has notarized both the signed app and disk image.
 - **Windows** · Extract the files and run `Start Kelvin.cmd`.
-- **Linux** · Extract the archive and run `Kelvin/kelvin.sh`. Install `libngspice` for simulation.
+- **Linux** · Extract the archive and run `Kelvin/kelvin.sh`. Simulation works out of the box: the package carries ngspice.
 
 </details>
 
