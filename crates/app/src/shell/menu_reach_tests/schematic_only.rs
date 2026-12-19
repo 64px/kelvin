@@ -17,10 +17,10 @@ fn probe_board_in_a_schematic_only_project_issue_17() {
     rt.update(|s: &mut State, _| {
         s.install(open::open(&file, s.look(), None).unwrap());
         s.manager.shown = false;
+        s.ui.view = View::Board;
     });
     rt.frame(1.0 / 60.0);
     rt.update(|s: &mut State, _| eprintln!("PROBE view after open {:?}", s.ui.view));
-    rt.update(|s: &mut State, _| s.set_view(View::Board));
     for _ in 0..30 {
         rt.frame(1.0 / 60.0);
     }
