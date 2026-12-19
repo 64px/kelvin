@@ -23,4 +23,6 @@ Siblings of the same S3c decision that the compare does not reach, left as they 
 
 ## Gate numbers
 
-See the end of this file once the whole-corpus run is done.
+Whole corpus, head `fbd9fdfb5` (debug build, seat-eng2, about 40 minutes, log `C:/kelvin-build/tmp-v02-seat-eng2/apifull.log` on the PC): 295 boards (9 over 4 MB, 3 that `kicad-cli pcb upgrade` cannot write, 0 unreadable), 422 schematics, responses 175,982, equal 175,982, failures 0. Round trips: arc 1,339, barcode 3, dimension 97, footprint 3,935, reference image 8, shape 7,325, table 3, text 1,108, textbox 14, track 31,263, via 5,615, zone 2,368, every message and object equal. The three skipped boards are the same three as in `docs/progress/ipc-api.md` (exit code -1073741819 of `kicad-cli`). Before: 650 failures on main `903c10b38`.
+
+Other runs: `cargo test -p kelvin-api --lib` 54 passed; `cargo te pcb_range` 4 passed; both new tests fail on the code of main (seen) and pass on the fix. `python3 ~/kelvin-build/021-size-check.py`: 0 over.
