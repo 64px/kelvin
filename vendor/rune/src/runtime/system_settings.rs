@@ -79,9 +79,26 @@ impl<S: 'static> Runtime<S> {
         }
     }
     pub fn set_system_reduced_motion(&mut self, reduced: bool) {
-        if self.system_reduced_motion != reduced {
+        self.set_system_motion(if reduced { crate::SystemMotion::Reduced } else { crate::SystemMotion::Full });
+    }
+    /// The system's motion preference: native windows set it from the desktop as they open and
+    /// gain focus. Under [`SystemMotion::Off`](crate::SystemMotion::Off) the window reduces motion
+    /// and every commit lands at once, fades included, as [`Tx::settle`](crate::Tx::settle) does.
+    pub fn set_system_motion(&mut self, motion: crate::SystemMotion) {
+        let reduced = motion != crate::SystemMotion::Full;
+        let off = motion == crate::SystemMotion::Off;
+        if self.system_reduced_motion != reduced || self.system_motion_off != off {
             self.system_reduced_motion = reduced;
+            self.system_motion_off = off;
             self.dirty = true;
+        }
+    }
+    /// What [`Self::set_system_motion`] last set.
+    pub fn system_motion(&self) -> crate::SystemMotion {
+        match (self.system_reduced_motion, self.system_motion_off) {
+            (_, true) => crate::SystemMotion::Off,
+            (true, false) => crate::SystemMotion::Reduced,
+            (false, false) => crate::SystemMotion::Full,
         }
     }
     /// Host accessibility preference; false by default in a headless runtime.

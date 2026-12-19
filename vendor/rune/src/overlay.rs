@@ -390,7 +390,7 @@ impl<T: 'static> Overlay<T> {
         let text = TextSystem::for_window(app.fonts, app.families);
         let mut rt = Runtime::with_text(state, spec.view, spec.size, Env::default(), text);
         rt.set_srgb_blend(srgb_blend);
-        rt.set_system_reduced_motion(crate::platform::preferences::reduced_motion());
+        rt.set_system_motion(crate::platform::preferences::motion());
         crate::platform::accent::watch();
         rt.set_system_accent(crate::system_accent());
         crate::platform::scroll_bars::watch();
