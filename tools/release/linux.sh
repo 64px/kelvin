@@ -59,9 +59,10 @@ if [[ $(printf '%s\n' "$newest" GLIBC_2.35 | sort -V | tail -1) != GLIBC_2.35 ]]
 shots/Kelvin/kelvin-cli version
 cp -r "$KELVIN_REF/kicad/demos/pic_programmer" project
 mkdir home
+# The window of a real start needs libxkbcommon-x11 and libxcb-xkb, which this WSL image lacks: they were unpacked from the Ubuntu packages (apt-get download, dpkg -x) into ~/kelvin-sysroot/xkb.
 ack() {
   local marks="$pkg/shots/Kelvin/state/marks" seen=0
-  env -i PATH=/usr/bin:/bin HOME="$pkg/home" KELVIN_OFFLINE=1 KELVIN_UPDATE_LAUNCH="$version" timeout 120 xvfb-run -a "$unit/bin/kelvin-app" > "$pkg/ack.log" 2>&1 &
+  env -i PATH=/usr/bin:/bin HOME="$pkg/home" LD_LIBRARY_PATH="$HOME/kelvin-sysroot/xkb/usr/lib/x86_64-linux-gnu" KELVIN_OFFLINE=1 KELVIN_UPDATE_LAUNCH="$version" timeout 120 xvfb-run -a "$unit/bin/kelvin-app" > "$pkg/ack.log" 2>&1 &
   local pid=$!
   for _ in $(seq 1 90); do [ -f "$marks/$version.ok" ] && { seen=1; break; }; sleep 1; done
   pkill -f "$unit/bin/kelvin-app" || true

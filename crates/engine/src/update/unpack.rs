@@ -523,6 +523,33 @@ mod tests {
         let _ = std::fs::remove_dir_all(&directory);
     }
 
+    #[test]
+    fn a_program_that_unpacks_more_than_its_budget_and_ends_before_the_next_look_is_refused_all_the_same() {
+        let directory = folder("grow-fast");
+        let container = directory.join("out");
+        std::fs::create_dir(&container).unwrap();
+        let mut writer = Command::new("sh");
+        writer.arg("-c").arg(format!("head -c 40000 /dev/zero > '{}'/f", container.display()));
+        let stopped = run_with(&mut writer, "unpacking the archive", &Budget { deadline: Duration::from_secs(60), output: 1 << 20, grow: Some((container.clone(), 12_000)) }).unwrap_err();
+        assert!(stopped.refuses() && stopped.to_string().contains("would unpack more than"), "{stopped}");
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_package_folder_that_cannot_be_read_is_a_fault_of_this_computer_and_not_a_verdict_on_the_release() {
+        use std::os::unix::fs::PermissionsExt;
+        let directory = folder("unreadable-package");
+        let root = directory.join("Kelvin");
+        fake_unit(&root, "0.3.0");
+        let programs = app_program(&root).parent().unwrap().to_path_buf();
+        std::fs::set_permissions(&programs, std::fs::Permissions::from_mode(0)).unwrap();
+        let fault = check_package(&root).unwrap_err();
+        std::fs::set_permissions(&programs, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(!fault.refuses(), "a read error is not a verdict: {fault}");
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
     #[cfg(not(target_os = "macos"))]
     fn waits() -> Command {
         if cfg!(windows) {

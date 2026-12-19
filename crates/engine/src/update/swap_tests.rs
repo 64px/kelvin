@@ -200,6 +200,16 @@ fn an_install_that_is_no_longer_the_version_the_update_was_made_for_is_left_alon
 }
 
 #[test]
+fn a_release_that_is_not_newer_than_the_installed_version_is_left_alone_before_anything_is_built() {
+    let mut setup = setup("not-newer", None);
+    setup.txn = Txn::new("0.2.0", "0.2.1", &root_of(&setup.parent), None);
+    let reason = install(&setup, &setup.parent.join("previous"), &LIMITS, |_| panic!("nothing is unpacked for a release that is not newer")).unwrap_err();
+    assert!(reason.contains("0.2.0 is not newer than the installed 0.2.1"), "{reason}");
+    assert_eq!(seen_version(&setup.txn.root), "0.2.1");
+    let _ = std::fs::remove_dir_all(&setup.parent);
+}
+
+#[test]
 fn an_install_that_another_update_replaced_while_this_one_unpacked_is_not_exchanged() {
     let setup = setup("raced", None);
     let root = setup.txn.root.clone();
