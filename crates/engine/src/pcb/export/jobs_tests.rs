@@ -53,3 +53,14 @@ fn an_ipc2581_export_that_cannot_replace_its_file_keeps_the_old_file_and_says_wh
     }
     let _ = fs::remove_dir_all(&scratch);
 }
+
+#[test]
+fn an_output_path_that_ends_in_a_separator_is_a_folder_that_is_created_like_kicads_wxfilename_get_path() {
+    let scratch = crate::test_ref::scratch("issue20-output-folder");
+    let nested = format!("{}/a/b/", scratch.display());
+    assert!(super::ensure_path_exists(Path::new(&nested), true));
+    assert!(scratch.join("a").join("b").is_dir(), "issue #20: fp export svg -o a/b/ must create a/b");
+    let file = scratch.join("c").join("x.svg");
+    assert!(super::ensure_path_exists(&file, true));
+    assert!(scratch.join("c").is_dir() && !file.exists(), "a path to a file creates its folder only");
+}
