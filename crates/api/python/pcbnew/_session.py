@@ -41,6 +41,7 @@ CACHED_QUERIES = ("pad.", "track.", "item.effective_shape", "item.hit_test", "it
 
 _servers = []
 _folders = []
+_claims = {}
 
 
 def _stop(process):
@@ -66,6 +67,11 @@ def _stop_servers():
 
 
 atexit.register(_stop_servers)
+
+
+def _claim_key(filename):
+    project = os.path.splitext(filename)[0] + ".kicad_pro"
+    return os.path.normcase(os.path.realpath(project if os.path.isfile(project) else filename))
 
 
 def _header_field(tag, payload):
@@ -95,6 +101,7 @@ class Session:
         self.filename = ""
         self.shown_filename = None
         self.socket_folder = None
+        self.claim = None
         self._reads = {}
         if process is not None:
             self._forget_reads_on_write()
@@ -129,9 +136,13 @@ class Session:
         socket_folder = tempfile.mkdtemp(prefix="pcbnew-")
         _folders.append(socket_folder)
         error_log = os.path.join(socket_folder, "stderr.log")
+        claim_key = _claim_key(filename)
+        claim = _claims.get(claim_key)
+        joined = claim is not None and claim["holder"].process.poll() is None
+        arguments = [binary, "api", "serve", filename, "--keep-nets", "--exit-on-eof", "--socket", os.path.join(socket_folder, "api.sock")]
         with open(error_log, "wb") as errors:
             process = subprocess.Popen(
-                [binary, "api", "serve", filename, "--keep-nets", "--exit-on-eof", "--socket", os.path.join(socket_folder, "api.sock")],
+                arguments + ["--lock-held-by-parent"] * joined,
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=errors,
@@ -171,13 +182,30 @@ class Session:
         session = Session(kicad, kicad.get_board(), process)
         session.filename = filename
         session.socket_folder = socket_folder
+        if not joined:
+            claim = _claims[claim_key] = {"key": claim_key, "holder": session, "open": 0}
+        claim["open"] += 1
+        session.claim = claim
         return session
 
     def close(self):
         if self.process is None:
             return
-        _stop(self.process)
         self._reads.clear()
+        claim, self.claim = self.claim, None
+        if claim is None:
+            self._end()
+            return
+        claim["open"] -= 1
+        if claim["open"] == 0:
+            if _claims.get(claim["key"]) is claim:
+                del _claims[claim["key"]]
+            claim["holder"]._end()
+        if claim["holder"] is not self:
+            self._end()
+
+    def _end(self):
+        _stop(self.process)
         if self.process in _servers:
             _servers.remove(self.process)
         if self.socket_folder is not None:
