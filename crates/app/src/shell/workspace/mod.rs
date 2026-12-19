@@ -524,3 +524,6 @@ mod recheck_tests;
 
 #[cfg(test)]
 mod tab_state_tests;
+
+#[cfg(test)]
+mod mouse_orbit_tests;
