@@ -218,6 +218,7 @@ impl State {
         })
     }
 
+    #[cfg(test)]
     pub(crate) fn work_stamp(&self) -> Resolved {
         Resolved { project: self.project_stamp(), jobset: self.jobset_stamp() }
     }

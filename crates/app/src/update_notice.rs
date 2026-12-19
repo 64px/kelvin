@@ -127,7 +127,9 @@ pub fn start(updates: &mut Updates, waker: Waker) {
     if allowed(&dir) {
         updates.ready = update::remembered(&update_check::running());
         updates.news = news(&dir);
-        std::thread::Builder::new().name("kelvin-update-tidy".into()).spawn(|| update::tidy(&update_check::running())).ok();
+        if let Err(error) = std::thread::Builder::new().name("kelvin-update-tidy".into()).spawn(|| update::tidy(&update_check::running())) {
+            eprintln!("kelvin: the cleanup of old versions did not start: {error}");
+        }
         if updates.news.is_none() {
             updates.news = update::notices().into_iter().next().map(|text| ("Kelvin kept an old folder".to_owned(), text));
         }

@@ -409,7 +409,7 @@ mod tests {
         for good in ["Kelvin/", "Kelvin/bin/kelvin", "./Kelvin/VERSION", "Kelvin/a b/c.txt"] {
             assert!(entry_name_is_safe(good), "{good}");
         }
-        for bad in ["", "/etc/passwd", "../x", "Kelvin/../../x", "Kelvin/./x", "Kelvin//x", "\\x", "C:/x", "Kelvin\\..\\x", "Kelvin/x\0"] {
+        for bad in ["", "/etc/passwd", "../x", "Kelvin/../../x", "Kelvin/./x", "Kelvin//x", "\\x", "c:/x", "Kelvin\\..\\x", "Kelvin/x\0"] {
             assert!(!entry_name_is_safe(bad), "{bad:?}");
         }
     }
@@ -693,7 +693,7 @@ mod tests {
         let image = PathBuf::from(std::env::var_os("KELVIN_UPDATE_REAL_DMG").expect("KELVIN_UPDATE_REAL_DMG names the release disk image"));
         let directory = folder("real");
         let version = inspect(&image, &directory).unwrap();
-        eprintln!("version {version}");
+        assert!(kelvin_launcher::version::valid_version(&version), "the image names a release version, got {version:?}");
         let _ = std::fs::remove_dir_all(&directory);
     }
 }
