@@ -187,3 +187,17 @@ fn no_query_or_command_panics_on_a_project_without_a_board_issue_17() {
     let panics = sweep(schematic_only_fixtures(), open_schematic_only, some_symbol);
     assert!(panics.is_empty(), "{} panics:\n{}", panics.len(), panics.join("\n"));
 }
+
+#[test]
+fn a_project_with_no_board_file_opens_in_the_app_with_an_empty_board_written_only_after_an_edit_issue_17() {
+    let fixture = schematic_only_fixtures().remove(0);
+    let board_file = fixture.open.with_extension("kicad_pcb");
+    let (mut engine, _) = Engine::open_with(&fixture.open, |_| ()).unwrap();
+    assert_eq!(engine.design().board.as_ref().map(|(file, _)| file.clone()), Some(board_file.clone()));
+    assert!(engine.design().pcb().footprints.is_empty());
+    engine.save().unwrap();
+    assert!(!board_file.exists(), "a save with no edit to the board writes no board file");
+    engine.apply_batch(&[Call { command: "board.add_text".to_string(), args: json!({ "layer": "F.SilkS", "at": [0, 0], "text": "T" }) }]).unwrap();
+    engine.save().unwrap();
+    assert_eq!(Engine::open(&board_file).unwrap().design().pcb().drawings.len(), 1);
+}

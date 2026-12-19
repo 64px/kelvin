@@ -23,7 +23,7 @@ impl BoardItems {
 
 impl Engine {
     pub fn open_with<T: Send>(path: &Path, early: impl FnOnce(Early<'_>) -> T + Send) -> Result<(Engine, Option<T>), OpenError> {
-        Engine::open_early(path, Some(early), &BTreeMap::new())
+        Engine::open_early(path, Some(early), &BTreeMap::new(), true)
     }
 
     pub fn load_errors(&self) -> Vec<String> {
@@ -32,11 +32,11 @@ impl Engine {
     }
 
     pub fn open(path: &Path) -> Result<Engine, OpenError> {
-        Engine::open_early(path, None::<fn(Early<'_>)>, &BTreeMap::new()).map(|(engine, _)| engine)
+        Engine::open_early(path, None::<fn(Early<'_>)>, &BTreeMap::new(), false).map(|(engine, _)| engine)
     }
 
     pub fn open_draft(path: &Path, draft: &BTreeMap<PathBuf, Vec<u8>>) -> Result<Engine, String> {
-        let (mut engine, _) = Self::open_early(path, None::<fn(Early<'_>)>, draft).map_err(|error| error.to_string())?;
+        let (mut engine, _) = Self::open_early(path, None::<fn(Early<'_>)>, draft, false).map_err(|error| error.to_string())?;
         let design = engine.design();
         let screens = design.schematic.iter().flat_map(|s| (0..s.screens.len()).map(DocId::Screen));
         let docs = screens.chain(design.board.iter().map(|_| DocId::Board));
@@ -50,7 +50,7 @@ impl Engine {
         Ok(engine)
     }
 
-    fn open_early<T: Send>(path: &Path, early: Option<impl FnOnce(Early<'_>) -> T + Send>, draft: &BTreeMap<PathBuf, Vec<u8>>) -> Result<(Engine, Option<T>), OpenError> {
+    fn open_early<T: Send>(path: &Path, early: Option<impl FnOnce(Early<'_>) -> T + Send>, draft: &BTreeMap<PathBuf, Vec<u8>>, new_board: bool) -> Result<(Engine, Option<T>), OpenError> {
         crate::trace::mark("engine open: start");
         let mut load_errors = Vec::new();
         let path = std::path::absolute(path).map_err(|error| OpenError::Io { path: path.to_path_buf(), error })?;
@@ -132,6 +132,9 @@ impl Engine {
             return Err(OpenError::Io { path, error: std::io::Error::from(std::io::ErrorKind::NotFound) });
         };
         let (mut project, mut board) = (project, board);
+        if new_board && board.is_none() && schematic.is_some() {
+            board = project.as_ref().map(|project| project.path.with_extension("kicad_pcb")).map(|file| load_board(file.clone(), Some((file, crate::project::create::stub_board().into_bytes())))).transpose()?;
+        }
         let legacy_view = board.as_ref().is_some_and(|(_, board)| board.legacy.visible_layers.is_some() || board.legacy.visible_items.is_some());
         let board_modified = legacy_view || board.as_ref().is_some_and(|(_, board)| board.legacy.design_settings_loaded);
         let mut settings_moved = false;
