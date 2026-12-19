@@ -20,27 +20,42 @@ const PCBNEW_ENTRIES: [&str; 3] = ["__init__", "_console", "_runner"];
 struct Options {
     folder: PathBuf,
     stock_source: PathBuf,
+    ngspice_from: Option<PathBuf>,
     with_3dmodels: bool,
 }
 
 fn parse(args: &[&str]) -> Result<Options, String> {
     let mut folder = None;
     let mut stock_source = None;
+    let mut ngspice_from = None;
     let mut with_3dmodels = false;
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         match *arg {
             "--stock-from" => stock_source = Some(PathBuf::from(rest.next().ok_or("--stock-from takes a folder")?)),
+            "--ngspice-from" => ngspice_from = Some(PathBuf::from(rest.next().ok_or("--ngspice-from takes a folder")?)),
             "--with-3dmodels" => with_3dmodels = true,
             other if folder.is_none() => folder = Some(PathBuf::from(other)),
             other => return Err(format!("unknown argument {other}")),
         }
     }
     Ok(Options {
-        folder: folder.ok_or("usage: cargo xtask package <folder> [--stock-from <share/kicad folder>] [--with-3dmodels]")?,
+        folder: folder.ok_or("usage: cargo xtask package <folder> [--stock-from <share/kicad folder>] [--ngspice-from <folder of libngspice>] [--with-3dmodels]")?,
         stock_source: stock_source.unwrap_or_else(|| crate::kicad_cli::install().join("share").join("kicad")),
+        ngspice_from,
         with_3dmodels,
     })
+}
+
+const NGSPICE_NAMES: &[&str] = if cfg!(target_os = "macos") { &["libngspice.dylib"] } else if cfg!(windows) { &["ngspice.dll"] } else { &["libngspice.so.0", "libngspice.so"] };
+
+fn ngspice_files(install: &Path, from: Option<&Path>) -> Option<(PathBuf, Option<PathBuf>)> {
+    let own = if cfg!(target_os = "macos") { "lib" } else if cfg!(windows) { "bin" } else { "lib/x86_64-linux-gnu" };
+    let system = if cfg!(target_os = "linux") { ["/usr/lib/x86_64-linux-gnu", "/usr/lib64", "/usr/local/lib", "/usr/lib"].map(PathBuf::from).to_vec() } else { Vec::new() };
+    let folders = from.map(Path::to_path_buf).into_iter().chain([install.join(own), install.join("lib")]).chain(system);
+    let (folder, library) = folders.flat_map(|folder| NGSPICE_NAMES.iter().map(move |name| (folder.clone(), folder.join(name)))).find(|(_, library)| library.is_file())?;
+    let code_models = [folder.join("ngspice"), install.join("lib").join("ngspice")].into_iter().find(|models| models.join("spice2poly.cm").is_file());
+    Some((library, code_models))
 }
 
 fn copy_tree(from: &Path, to: &Path) -> std::io::Result<u64> {
@@ -184,14 +199,20 @@ fn stage_unit(options: &Options) -> Result<(), String> {
         _ => println!("plugins beside the programs: none"),
     }
     let install = options.stock_source.parent().and_then(Path::parent).ok_or("the stock source has no install folder")?;
-    let library = if cfg!(target_os = "macos") { install.join("lib").join("libngspice.dylib") } else { install.join("bin").join(if cfg!(windows) { "ngspice.dll" } else { "libngspice.so" }) };
-    let code_models = install.join("lib").join("ngspice");
-    if library.is_file() {
+    if let Some((library, code_models)) = ngspice_files(install, options.ngspice_from.as_deref()) {
         fs::copy(&library, bin.join(library.file_name().ok_or("no library name")?)).map_err(io("copy ngspice"))?;
-        let bytes = if code_models.is_dir() { copy_tree(&code_models, &bin.parent().ok_or("the program folder has no parent")?.join("lib").join("ngspice")).map_err(io("copy code models"))? } else { 0 };
-        println!("ngspice library and {} KB of code models", bytes / 1000);
+        let bytes = match &code_models {
+            Some(models) => copy_tree(models, &bin.parent().ok_or("the program folder has no parent")?.join("lib").join("ngspice")).map_err(io("copy code models"))?,
+            None => 0,
+        };
+        if cfg!(target_os = "linux") {
+            if let Some(runtime) = library.parent().map(|folder| folder.join("libgomp.so.1")).filter(|file| file.is_file()) {
+                fs::copy(&runtime, bin.join("libgomp.so.1")).map_err(io("copy libgomp"))?;
+            }
+        }
+        println!("ngspice library {} and {} KB of code models", library.display(), bytes / 1000);
     } else {
-        println!("ngspice not packaged: {} is missing", library.display());
+        println!("ngspice not packaged: no {} in the install folder", NGSPICE_NAMES.join(" or "));
     }
     stage_python(install, &bin)?;
     let repository = Path::new(env!("CARGO_MANIFEST_DIR")).parent().ok_or("no repository folder")?;
@@ -614,6 +635,23 @@ fn demos_run(folder: &Path, scratch: &Path) -> Result<String, String> {
     Ok("both demo boards found, packaged pic_programmer opened".into())
 }
 
+fn xspice_run(folder: &Path, scratch: &Path) -> Result<String, String> {
+    let demo = PathBuf::from(env::var("KELVIN_REF").map_err(|_| "KELVIN_REF is not set")?).join("kicad/demos/simulation/up-down-counter");
+    let copy = scratch.join("up-down-counter");
+    copy_tree(&demo, &copy).map_err(io("copy the up-down counter"))?;
+    let library = copy.join("state-machine-3b-count.lib");
+    let text = fs::read_to_string(&library).map_err(io("read the counter library"))?;
+    fs::write(&library, text.replace("state_file = \"", &format!("state_file = \"{}/", copy.to_string_lossy().replace('\\', "/")))).map_err(io("write the counter library"))?;
+    let calls = [("open", json!({"path": copy.join("up-down-c.kicad_pro")})), ("sim_run", json!({"command": ".tran 100n 200u"}))];
+    let answers = query(folder, scratch, &calls)?;
+    let reply = answers[1]["result"]["content"][0]["text"].as_str().unwrap_or("");
+    let log = serde_json::from_str::<Value>(reply).ok().and_then(|value| value["log"].as_str().map(str::to_owned)).unwrap_or_default();
+    if answers[1]["result"]["isError"] == true || !log.contains("xspice") || log.lines().any(|line| line.contains("MIF-ERROR") || line.trim() == "ERROR") {
+        return Err(format!("the digital counter did not run on code models: {reply}"));
+    }
+    Ok(format!("a circuit of d_state, adc_bridge and dac_bridge code models ran ({} bytes of log)", log.len()))
+}
+
 fn archives_match_notes(dir: &Path) -> Result<(), String> {
     let (sizes, notes) = crate::readme_claims::release_documents(Path::new("."))?;
     let sums = fs::read_to_string(dir.join("SHA256SUMS")).map_err(io("read SHA256SUMS"))?;
@@ -693,12 +731,14 @@ pub fn check(folder: &str, archives: Option<&str>) -> ExitCode {
         ("library_list", json!({"kind": "footprint"})),
         ("sim_ngspice", json!({})),
         ("sim_run", json!({})),
+        ("sim_run", json!({"command": ".op"})),
     ];
     let answers = query(&folder, &scratch, &calls);
     #[cfg(windows)]
     let bom = bom_script_run(&folder, &scratch);
     let demos = demos_run(&folder, &scratch);
     let models = model_export_run(&folder, &scratch);
+    let xspice = xspice_run(&folder, &scratch);
     let pcbnew = pcbnew_run(&folder, &scratch);
     let _ = fs::remove_dir_all(&scratch);
     let answers = match answers {
@@ -709,7 +749,7 @@ pub fn check(folder: &str, archives: Option<&str>) -> ExitCode {
         }
     };
     let mut failed = false;
-    for (subject, outcome) in [("system libraries", system_libraries_run(&folder)), ("macOS version", minimum_system_run(&folder)), ("user folder", user_folder_run(&folder)), ("demos", demos), ("pcbnew", pcbnew)] {
+    for (subject, outcome) in [("system libraries", system_libraries_run(&folder)), ("macOS version", minimum_system_run(&folder)), ("user folder", user_folder_run(&folder)), ("demos", demos), ("xspice", xspice), ("pcbnew", pcbnew)] {
         match outcome {
             Ok(text) => println!("{subject}: {text}"),
             Err(message) => {
@@ -724,9 +764,10 @@ pub fn check(folder: &str, archives: Option<&str>) -> ExitCode {
         let (verdict, ok) = match *name {
             "open" => ("opened", true),
             "sim_run" if error => ("failed", false),
+            "sim_run" if text.contains("MIF-ERROR") => ("ran with MIF-ERROR", false),
             "sim_run" => ("ran", true),
             "sim_ngspice" if packaged_ngspice(&folder, text) => ("found in the package", true),
-            "sim_ngspice" => ("not in the package", cfg!(target_os = "linux")),
+            "sim_ngspice" => ("not in the package", false),
             _ if text.replace('\\', "/").replace("//", "/").contains(&folder.to_string_lossy().replace('\\', "/")) => ("libraries in the package", true),
             _ => ("libraries not in the package", false),
         };
@@ -808,5 +849,31 @@ fn contract_a_package_takes_only_the_pcbnew_modules_it_imports() {
         std::os::unix::fs::symlink(source.join("scratch.py"), source.join("_b.py")).unwrap();
         assert!(stage_pcbnew(&source, &target).is_err());
     }
+    fs::remove_dir_all(&root).unwrap();
+}
+
+#[cfg(test)]
+#[test]
+fn contract_the_package_takes_ngspice_from_the_named_folder_before_the_install_and_finds_its_code_models() {
+    let root = env::temp_dir().join(format!("kelvin-ngspice-stage-{}", std::process::id()));
+    let (named, install) = (root.join("named"), root.join("install"));
+    let write = |folder: &Path, models: bool| {
+        fs::create_dir_all(folder).unwrap();
+        fs::write(folder.join(NGSPICE_NAMES[0]), "").unwrap();
+        if models {
+            fs::create_dir_all(folder.join("ngspice")).unwrap();
+            fs::write(folder.join("ngspice").join("spice2poly.cm"), "").unwrap();
+        }
+    };
+    write(&install.join("lib"), true);
+    write(&install.join("bin"), false);
+    write(&install.join("lib/x86_64-linux-gnu"), false);
+    assert_eq!(ngspice_files(&install, None).unwrap().1, Some(install.join("lib").join("ngspice")));
+    write(&named, true);
+    assert_eq!(ngspice_files(&install, Some(&named)), Some((named.join(NGSPICE_NAMES[0]), Some(named.join("ngspice")))));
+    fs::remove_dir_all(named.join("ngspice")).unwrap();
+    assert_eq!(ngspice_files(&install, Some(&named)), Some((named.join(NGSPICE_NAMES[0]), Some(install.join("lib").join("ngspice")))));
+    fs::remove_file(named.join(NGSPICE_NAMES[0])).unwrap();
+    assert_ne!(ngspice_files(&install, Some(&named)).unwrap().0.parent(), Some(named.as_path()));
     fs::remove_dir_all(&root).unwrap();
 }
