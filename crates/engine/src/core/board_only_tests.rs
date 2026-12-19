@@ -177,7 +177,7 @@ fn open_schematic_only(fixture: &Fixture) -> Engine {
 fn some_symbol(engine: &Engine) -> String {
     let items = engine.design().schematic.iter().flat_map(|schematic| &schematic.screens).flat_map(|loaded| &loaded.screen.items);
     items.filter_map(|item| match item {
-        crate::sch::item::SchItem::Symbol(symbol) => Some(symbol.uuid.to_string()),
+        crate::sch::screen::SchItem::Symbol(symbol) => Some(symbol.uuid.to_string()),
         _ => None,
     }).next().unwrap_or_else(|| "cccccccc-0000-4000-8000-000000000099".to_string())
 }
