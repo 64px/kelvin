@@ -205,6 +205,11 @@ fn stage_unit(options: &Options) -> Result<(), String> {
             Some(models) => copy_tree(models, &bin.parent().ok_or("the program folder has no parent")?.join("lib").join("ngspice")).map_err(io("copy code models"))?,
             None => 0,
         };
+        if cfg!(target_os = "linux") {
+            if let Some(runtime) = library.parent().map(|folder| folder.join("libgomp.so.1")).filter(|file| file.is_file()) {
+                fs::copy(&runtime, bin.join("libgomp.so.1")).map_err(io("copy libgomp"))?;
+            }
+        }
         println!("ngspice library {} and {} KB of code models", library.display(), bytes / 1000);
     } else {
         println!("ngspice not packaged: no {} in the install folder", NGSPICE_NAMES.join(" or "));

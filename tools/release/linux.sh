@@ -16,12 +16,14 @@ flags=(--release)
 [ "${KELVIN_REL_PROFILE:-release}" = release ] || flags=()
 t() { local name=$1 s; shift; s=$(date +%s); "$@" || return; echo "== $name: $(($(date +%s) - s)) s"; }
 
-# libngspice0 and ngspice (the code models) come from the Ubuntu packages, unpacked into ~/kelvin-sysroot/ngspice (apt-get download and dpkg -x, no system change). The WSL image has no libngspice of its own.
+# libngspice0, ngspice (the code models) and libgomp1 (libngspice needs it, and a minimal Ubuntu lacks it) come from the Ubuntu packages, unpacked into ~/kelvin-sysroot/ngspice (apt-get download with a private package list, and dpkg -x: no root, no system change). The WSL image has no libngspice of its own.
 ngspice=$HOME/kelvin-sysroot/ngspice
-if [ ! -f "$ngspice/usr/lib/x86_64-linux-gnu/ngspice/spice2poly.cm" ]; then
+if [ ! -f "$ngspice/usr/lib/x86_64-linux-gnu/ngspice/spice2poly.cm" ] || [ ! -f "$ngspice/usr/lib/x86_64-linux-gnu/libgomp.so.1" ]; then
   rm -rf "$ngspice"
-  mkdir -p "$ngspice/debs"
-  (cd "$ngspice/debs" && apt-get download libngspice0 ngspice)
+  mkdir -p "$ngspice/debs" "$ngspice/apt/lists/partial" "$ngspice/apt/cache/archives/partial"
+  apt=(-o Dir::State::Lists="$ngspice/apt/lists" -o Dir::Cache="$ngspice/apt/cache" -o Debug::NoLocking=1)
+  apt-get "${apt[@]}" update -q
+  (cd "$ngspice/debs" && apt-get "${apt[@]}" download libngspice0 ngspice libgomp1)
   for deb in "$ngspice"/debs/*.deb; do dpkg -x "$deb" "$ngspice"; done
 fi
 ls -l "$ngspice"/debs "$ngspice/usr/lib/x86_64-linux-gnu"
