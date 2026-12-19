@@ -149,3 +149,4 @@ Merge: each lane head into `main` after `cargo check --workspace --all-targets` 
   - updater thread: thread:delegated-task:command%3Amcp%3A8a048e25-a809-423c-9295-05324d0a6ef8%3Adelegate-task%3Ac9001974-b9c6-44bc-ac56-b3d5863a29da
   - apicompare task: node:delegated-task:command%3Amcp%3A2253c66d-0967-41d6-b728-f9f2b069cf12%3Athread-send%3A2c91d17a-5643-41fe-b326-8547f5f56a12
   - apicompare thread: thread:delegated-task:command%3Amcp%3Ac1366301-1a55-4c1a-83fa-732c6d937e32%3Adelegate-task%3A32f7c4b5-878b-4a13-b5bf-ee552a8e8ec8
+- 16:21 apicompare follow-up 22c5e42d1: CreateItems/UpdateItems and InjectDrcError now use KiCad's KIID(std::string) (8 hex = legacy timestamp, else parse, else random). Merged as 5b0040414: CHECK 0, swallow 0, dead-pub 0, kelvin-api lib 54/0. Apicompare lane closed.
