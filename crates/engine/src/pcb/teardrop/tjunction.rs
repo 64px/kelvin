@@ -1,6 +1,6 @@
 // Port of Backplane_KiCad pcbnew/teardrop/teardrop_tjunction.cpp (pull request 47, bp.13.7; not in KiCad 10.0.8).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 use crate::geom::seg::Seg;
 use crate::geom::util::ki_round;
@@ -32,6 +32,7 @@ fn to_int(point: V2D) -> V2 {
 #[derive(Clone, Copy)]
 struct Arm {
     track: u32,
+    toward_end: bool,
     dir: V2D,
     reach: i32,
 }
@@ -47,7 +48,21 @@ pub(super) struct Corner {
     pub cross_reach: i32,
 }
 
-pub(super) fn compute_t_junction_fillet(params: &Teardrop, corner: &Corner, scale: f64, max_error: i32) -> Option<Vec<V2>> {
+struct Layout {
+    p: V2D,
+    s: V2D,
+    c: V2D,
+    q: V2D,
+    t: f64,
+    u: f64,
+    length: f64,
+    span: f64,
+    stem_room: f64,
+    cross_room: f64,
+    smallest: f64,
+}
+
+fn layout(params: &Teardrop, corner: &Corner) -> Option<Layout> {
     let s = unit(corner.stem_dir);
     let c = unit(corner.cross_dir);
     let sin_angle = s.cross(c).abs();
@@ -70,7 +85,6 @@ pub(super) fn compute_t_junction_fillet(params: &Teardrop, corner: &Corner, scal
     if t <= 0.0 || u <= 0.0 {
         return None;
     }
-    let q = p + ns * hs + s * t;
     let w = 2.0 * hc;
     let mut length = w * params.best_length_ratio;
     let mut span = w * params.best_width_ratio;
@@ -80,18 +94,42 @@ pub(super) fn compute_t_junction_fillet(params: &Teardrop, corner: &Corner, scal
     if params.max_width > 0 {
         span = span.min(f64::from(params.max_width));
     }
-    let mut along_stem = length * scale;
-    let mut along_cross = (span / 2.0 - u) * scale;
-    along_stem = along_stem.min(f64::from(corner.stem_reach) - t - hs);
-    along_cross = along_cross.min(f64::from(corner.cross_reach) - u - hc);
-    let smallest = (0.1 * hs).max(f64::from(mm_to_iu(0.01)));
-    if along_stem < smallest || along_cross < smallest {
+    Some(Layout {
+        p,
+        s,
+        c,
+        q: p + ns * hs + s * t,
+        t,
+        u,
+        length,
+        span,
+        stem_room: f64::from(corner.stem_reach) - t - hs,
+        cross_room: f64::from(corner.cross_reach) - u - hc,
+        smallest: (0.1 * hs).max(f64::from(mm_to_iu(0.01))),
+    })
+}
+
+fn along(layout: &Layout, scale: f64) -> Option<(f64, f64)> {
+    let along_stem = (layout.length * scale).min(layout.stem_room);
+    let along_cross = ((layout.span / 2.0 - layout.u) * scale).min(layout.cross_room);
+    (along_stem >= layout.smallest && along_cross >= layout.smallest).then_some((along_stem, along_cross))
+}
+
+fn smallest_scale(layout: &Layout) -> Option<f64> {
+    let cross_span = layout.span / 2.0 - layout.u;
+    if layout.length <= 0.0 || cross_span <= 0.0 || layout.stem_room < layout.smallest || layout.cross_room < layout.smallest {
         return None;
     }
+    Some((layout.smallest / layout.length).max(layout.smallest / cross_span) * (1.0 + 1e-6))
+}
+
+fn fillet(layout: &Layout, scale: f64, curved: bool, max_error: i32) -> Option<Vec<V2>> {
+    let (along_stem, along_cross) = along(layout, scale)?;
+    let Layout { p, s, c, q, t, u, .. } = *layout;
     let a = q + s * along_stem;
     let b = q + c * along_cross;
     let mut points = vec![to_int(p), to_int(p + s * (t + along_stem)), to_int(a)];
-    if params.curved_edges {
+    if curved {
         let chord = (b - a).euclidean_norm();
         let segments = ((chord / f64::from(max_error.max(1))).sqrt().ceil() as i32).clamp(4, 32);
         for ii in 1..segments {
@@ -101,7 +139,9 @@ pub(super) fn compute_t_junction_fillet(params: &Teardrop, corner: &Corner, scal
     }
     points.push(to_int(b));
     points.push(to_int(p + c * (u + along_cross)));
-    Some(points)
+    let mut outline = super::outline_of(&points);
+    outline.simplify();
+    (outline.outline_count() == 1 && outline.area() > 0.0 && !outline.is_self_intersecting()).then_some(points)
 }
 
 impl TeardropManager<'_> {
@@ -110,6 +150,7 @@ impl TeardropManager<'_> {
         if !params.enabled {
             return;
         }
+        let mut built: HashSet<((u32, bool), (u32, bool))> = HashSet::new();
         let changed = |track: &crate::pcb::track::Track| dirty_tracks.is_none_or(|dirty| dirty.contains(&track.uuid));
         let groups: Vec<Vec<u32>> = self.track_lookup_list.values().cloned().collect();
         for group in groups {
@@ -139,9 +180,9 @@ impl TeardropManager<'_> {
                         let axis = Seg::new(other.start, other.end);
                         let length = ki_round(other.start.distance(other.end));
                         if (other.start - end).euclidean_norm() <= self.tolerance {
-                            arms.push(Arm { track: other_index, dir: unit(V2D::from(other.end - other.start)), reach: length });
+                            arms.push(Arm { track: other_index, toward_end: true, dir: unit(V2D::from(other.end - other.start)), reach: length });
                         } else if (other.end - end).euclidean_norm() <= self.tolerance {
-                            arms.push(Arm { track: other_index, dir: unit(V2D::from(other.start - other.end)), reach: length });
+                            arms.push(Arm { track: other_index, toward_end: false, dir: unit(V2D::from(other.start - other.end)), reach: length });
                         } else if axis.distance(end) <= other.width / 2 {
                             let Some(meet) = stem_axis.intersect_lines(&axis) else { continue };
                             if axis.distance(meet) > self.tolerance || (meet - end).euclidean_norm() > other.width / 2 + self.tolerance {
@@ -152,8 +193,8 @@ impl TeardropManager<'_> {
                             if to_start.min(to_end) <= other.width / 2 {
                                 continue;
                             }
-                            arms.push(Arm { track: other_index, dir: unit(V2D::from(other.start - meet)), reach: to_start });
-                            arms.push(Arm { track: other_index, dir: unit(V2D::from(other.end - meet)), reach: to_end });
+                            arms.push(Arm { track: other_index, toward_end: false, dir: unit(V2D::from(other.start - meet)), reach: to_start });
+                            arms.push(Arm { track: other_index, toward_end: true, dir: unit(V2D::from(other.end - meet)), reach: to_end });
                             junction = meet;
                             through = true;
                             break;
@@ -189,6 +230,10 @@ impl TeardropManager<'_> {
                         if f64::from(stem.width) > f64::from(cross_track.width) * params.filter_ratio.max(0.1) {
                             continue;
                         }
+                        let (stem_key, arm_key) = ((stem_index, end == stem.start), (arm.track, arm.toward_end));
+                        if !built.insert((stem_key.min(arm_key), stem_key.max(arm_key))) {
+                            continue;
+                        }
                         let corner = Corner {
                             junction,
                             stem_dir,
@@ -212,16 +257,21 @@ impl TeardropManager<'_> {
 
     fn fit_t_junction_fillet(&mut self, board: &Board, params: &Teardrop, corner: &Corner, stem: u32, exempt: &[ItemId]) -> Option<Vec<V2>> {
         let max_error = self.max_error;
+        let layout = layout(params, corner)?;
+        let lowest = smallest_scale(&layout)?.max(MIN_FILLET_SCALE);
+        if lowest > 1.0 {
+            return None;
+        }
         let expr = self.expr(board);
         let fits = |manager: &mut Self, scale: f64| -> Option<Vec<V2>> {
-            let points = compute_t_junction_fillet(params, corner, scale, max_error)?;
+            let points = fillet(&layout, scale, params.curved_edges, max_error)?;
             let anchors = || exempt.iter().map(|&item| expr.effective_shape(item, track_at(board, stem).layer)).collect();
             (!manager.collides_exempt(&expr, &points, stem, exempt, anchors)).then_some(points)
         };
         let fitted = if let Some(full) = fits(self, 1.0) {
             Some(full)
-        } else if let Some(smallest) = fits(self, MIN_FILLET_SCALE) {
-            let (mut lo, mut hi) = (MIN_FILLET_SCALE, 1.0);
+        } else if let Some(smallest) = fits(self, lowest) {
+            let (mut lo, mut hi) = (lowest, 1.0);
             let mut fitted = smallest;
             for _ in 0..BISECTIONS {
                 let mid = (lo + hi) / 2.0;
@@ -238,6 +288,6 @@ impl TeardropManager<'_> {
             None
         };
         self.put_back(expr);
-        fitted.filter(|points| points.len() >= 3)
+        fitted
     }
 }

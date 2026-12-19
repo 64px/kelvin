@@ -15,6 +15,7 @@ use crate::properties::ItemRef;
 
 use super::super::board_outline::board_polygon_outlines;
 use super::super::expr::item::ItemId;
+use super::super::expr::ExprBoard;
 use super::super::item::{
     PCB_ARC_T, PCB_BARCODE_T, PCB_DIMENSION_T, PCB_FIELD_T, PCB_PAD_T, PCB_SHAPE_T, PCB_TABLECELL_T, PCB_TABLE_T, PCB_TARGET_T,
     PCB_TEXTBOX_T, PCB_TEXT_T, PCB_TRACE_T, PCB_VIA_T, PCB_ZONE_T,
@@ -24,6 +25,7 @@ use super::super::pad::{PadAttrib, PadProp};
 use super::super::shape::{EdaShape, ShapeType};
 use super::super::trigo::calc_arc_center;
 use super::code::DrcCode;
+use super::engine::{Constraint, DrcEngine};
 use super::item_props::{has_hole, is_on_copper_layer, pad_of, zone_of};
 use super::phase::phase;
 use super::provider::DrcRun;
@@ -58,9 +60,10 @@ enum SilkDisposition {
     CrossesEdge,
 }
 
-struct Edge {
-    source: ItemId,
-    shape: Shape,
+pub(crate) struct Edge {
+    pub(crate) source: ItemId,
+    pub(crate) shape: Shape,
+    parts: Vec<(Shape, PcbLayerId)>,
 }
 
 struct EdgeTree {
@@ -199,14 +202,6 @@ struct EdgeClearance<'r, 'a> {
 }
 
 impl EdgeClearance<'_, '_> {
-    fn edge_shape(&self, edge: usize) -> Shape {
-        let source = self.tree.edges[edge].source;
-        if source.kicad_type(self.run.board.board) == PCB_PAD_T {
-            return self.run.board.effective_hole_shape(source).map_or(Shape::Null, Shape::Segment);
-        }
-        self.tree.edges[edge].shape.clone()
-    }
-
     fn item_center(&self, item: ItemId) -> V2 {
         let board = self.run.board;
         match item.view(board.board) {
@@ -230,12 +225,7 @@ impl EdgeClearance<'_, '_> {
         let board = self.run.board;
         let pcb = board.board;
         let source = self.tree.edges[edge].source;
-        let shape = self.edge_shape(edge);
-        let constraint = if source.kicad_type(pcb) == PCB_PAD_T {
-            self.run.engine.eval_rules(board, ty, Some(source), Some(item), UNDEFINED_LAYER)
-        } else {
-            self.run.engine.eval_thin_edge_rules(board, ty, source, item, Arc::new(shape.clone()))
-        };
+        let (constraint, shape) = edge_constraint(self.run.engine, board, &self.tree.edges[edge], item, ty);
         let min_clearance = constraint.value.min();
         let is_track = matches!(item.kicad_type(pcb), PCB_TRACE_T | PCB_ARC_T);
         if constraint.severity(self.run.engine) != Severity::Ignore && min_clearance >= 0 {
@@ -410,6 +400,59 @@ fn edge_copies(shape: &EdaShape, on_edge_cuts: bool, max_error: i32) -> Vec<EdaS
     copies
 }
 
+pub(crate) fn collect_edges(board: &ExprBoard, max_error: i32) -> Vec<Edge> {
+    let pcb = board.board;
+    let mut edges = Vec::new();
+    let mut sources = Vec::new();
+    super::provider::for_each_geometry_item(board, &[PCB_SHAPE_T], Lset::of(&[EDGE_CUTS, MARGIN]), &mut |item| {
+        sources.push(item);
+        true
+    });
+    for item in sources {
+        let ItemRef::PcbShape(shape) = item.view(pcb) else { continue };
+        for copy in edge_copies(&shape.base, item.is_on_layer(pcb, EDGE_CUTS), max_error) {
+            let effective = Shape::Compound(ShapeCompound::from_shapes(copy.make_effective_shapes(false, false, max_error)));
+            let mut parts = Vec::new();
+            for layer in [EDGE_CUTS, MARGIN] {
+                if item.is_on_layer(pcb, layer) {
+                    parts.extend(subshapes(&effective).into_iter().map(|subshape| (subshape, layer)));
+                }
+            }
+            edges.push(Edge { source: item, shape: effective, parts });
+        }
+    }
+    for (f, fp) in pcb.footprints.iter().enumerate() {
+        for (p, pad) in fp.pads.iter().enumerate() {
+            let item = ItemId::Pad { footprint: f as u32, pad: p as u32 };
+            if pad.attribute == PadAttrib::Npth && has_hole(pcb, item) && pad.padstack.drill.size.x != pad.padstack.drill.size.y {
+                let mut parts: Vec<(Shape, PcbLayerId)> = subshapes(&board.effective_shape(item, EDGE_CUTS)).into_iter().map(|subshape| (subshape, EDGE_CUTS)).collect();
+                if let Some(hole) = board.effective_hole_shape(item) {
+                    parts.push((Shape::Segment(hole), EDGE_CUTS));
+                }
+                edges.push(Edge { source: item, shape: Shape::Null, parts });
+            }
+        }
+    }
+    edges
+}
+
+pub(crate) fn edge_shape(board: &ExprBoard, edge: &Edge) -> Shape {
+    if edge.source.kicad_type(board.board) == PCB_PAD_T {
+        return board.effective_hole_shape(edge.source).map_or(Shape::Null, Shape::Segment);
+    }
+    edge.shape.clone()
+}
+
+pub(crate) fn edge_constraint(engine: &DrcEngine, board: &ExprBoard, edge: &Edge, item: ItemId, ty: DrcConstraintType) -> (Constraint, Shape) {
+    let shape = edge_shape(board, edge);
+    let constraint = if edge.source.kicad_type(board.board) == PCB_PAD_T {
+        engine.eval_rules(board, ty, Some(edge.source), Some(item), UNDEFINED_LAYER)
+    } else {
+        engine.eval_thin_edge_rules(board, ty, edge.source, item, Arc::new(shape.clone()))
+    };
+    (constraint, shape)
+}
+
 pub fn run(run: &mut DrcRun) -> bool {
     if run.is_error_limit_exceeded(DrcCode::EdgeClearance) && run.is_error_limit_exceeded(DrcCode::SilkEdgeClearance) {
         return true;
@@ -421,47 +464,22 @@ pub fn run(run: &mut DrcRun) -> bool {
         run.engine.query_worst_constraint(DrcConstraintType::EdgeClearance, false).map_or(0, |worst| worst.value.min());
     let building = phase("edge: tree");
     let mut tree = EdgeTree { edges: Vec::new(), entries: Vec::new(), trees: HashMap::new() };
-    let mut sources = Vec::new();
-    run.for_each_geometry_item(&[PCB_SHAPE_T], Lset::of(&[EDGE_CUTS, MARGIN]), |item| {
-        sources.push(item);
-        true
-    });
-    for item in sources {
-        let ItemRef::PcbShape(shape) = item.view(pcb) else { continue };
-        for copy in edge_copies(&shape.base, item.is_on_layer(pcb, EDGE_CUTS), max_error) {
-            let effective = Shape::Compound(ShapeCompound::from_shapes(copy.make_effective_shapes(false, false, max_error)));
-            tree.edges.push(Edge { source: item, shape: effective });
+    for edge in collect_edges(board, max_error) {
+        let index = tree.edges.len();
+        let parts = edge.parts.clone();
+        tree.edges.push(edge);
+        for (shape, layer) in parts {
+            tree.insert(index, shape, layer, largest_edge_clearance);
         }
     }
-    for edge in 0..tree.edges.len() {
-        let source = tree.edges[edge].source;
-        for layer in [EDGE_CUTS, MARGIN] {
-            if source.is_on_layer(pcb, layer) {
-                for subshape in subshapes(&tree.edges[edge].shape) {
-                    tree.insert(edge, subshape, layer, largest_edge_clearance);
-                }
-            }
-        }
-    }
-    let mut castellated_pads = Vec::new();
-    for (f, fp) in pcb.footprints.iter().enumerate() {
-        for (p, pad) in fp.pads.iter().enumerate() {
-            let item = ItemId::Pad { footprint: f as u32, pad: p as u32 };
-            if pad.attribute == PadAttrib::Npth && has_hole(pcb, item) && pad.padstack.drill.size.x != pad.padstack.drill.size.y {
-                tree.edges.push(Edge { source: item, shape: Shape::Null });
-                let edge = tree.edges.len() - 1;
-                for subshape in subshapes(&board.effective_shape(item, EDGE_CUTS)) {
-                    tree.insert(edge, subshape, EDGE_CUTS, largest_edge_clearance);
-                }
-                if let Some(hole) = board.effective_hole_shape(item) {
-                    tree.insert(edge, Shape::Segment(hole), EDGE_CUTS, largest_edge_clearance);
-                }
-            }
-            if pad.property == PadProp::Castellated {
-                castellated_pads.push(item);
-            }
-        }
-    }
+    let castellated_pads: Vec<ItemId> = pcb
+        .footprints
+        .iter()
+        .enumerate()
+        .flat_map(|(f, fp)| fp.pads.iter().enumerate().map(move |(p, pad)| (ItemId::Pad { footprint: f as u32, pad: p as u32 }, pad)))
+        .filter(|(_, pad)| pad.property == PadProp::Castellated)
+        .map(|(item, _)| item)
+        .collect();
     drop(building);
     let outlining = phase("edge: outline");
     let (has_outline, mut outline) = board_polygon_outlines(pcb, false);

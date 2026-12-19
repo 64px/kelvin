@@ -81,13 +81,15 @@ pub fn push(board: &mut Board, path: &Path, project: &ProjectFile, removed: &[Ki
     let touched: Vec<BoardRef> = touched.iter().map(BoardItem::as_ref).collect();
     let pad_boxes = |footprint: &Footprint| Arc::new(footprint.pads.iter().map(|pad| pad_bbox(pad, settings.max_error)).collect());
     let edit = teardrop_edit(board, &touched, |track| links.get(track).map_or_else(Vec::new, |linked| linked.iter().copied().collect()), pad_boxes);
-    if edit.copper.is_empty() && edit.pads_and_vias.is_empty() && edit.tracks.is_empty() {
+    if edit.is_empty() {
         return;
     }
     let mut taken = reader_ids(board);
     for zone in board.zones.iter().filter(|zone| zone.is_teardrop_area()) {
         taken.remove(&zone.uuid);
     }
-    update_board_teardrops_after_edit(board, path, Some(project), &anchors, edit);
+    let rules_name = path.with_extension("kicad_dru");
+    let rules_text = std::fs::read_to_string(&rules_name).ok();
+    update_board_teardrops_after_edit(board, path, Some(project), rules_text.as_deref(), &rules_name.to_string_lossy(), &anchors, edit).expect("the board's custom rules compile");
     free_teardrop_ids(board, taken);
 }

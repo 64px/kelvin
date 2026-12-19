@@ -11,6 +11,7 @@ use crate::pcb::padstack::{PadShape, Teardrop};
 use crate::pcb::track::BoardTrack;
 
 use super::args::{ArgDef, ArgKind, Args};
+use super::checks::rules_error_text;
 use super::commands::{CommandDef, merge_filled};
 use super::commit::Commit;
 use super::pcb_property::layer_by_name;
@@ -206,7 +207,7 @@ fn edit_teardrops(commit: &mut Commit, args: &Args) -> Result<(), CommandError> 
     if action == Action::Specified && targets.track_to_track {
         return Err(bad("track_to_track", "track-to-track teardrops follow the board setup, so they take no specified values"));
     }
-    if action == Action::Specified && targets.t_junction {
+    if action == Action::Specified && args.opt_bool("t_junctions") == Some(true) {
         return Err(bad("t_junctions", "T-junction fillets follow the board setup, so they take no specified values"));
     }
     let net = match args.opt_text("net").filter(|name| !name.is_empty()) {
@@ -275,6 +276,8 @@ fn edit_teardrops(commit: &mut Commit, args: &Args) -> Result<(), CommandError> 
         set_global_targets(file, &targets, track_enabled, t_junction_enabled);
         Ok(())
     })?;
-    crate::pcb::zone_fill::update_board_teardrops(&mut filled, &path, commit.project_file()?);
+    let rules = commit.design().rules_source();
+    crate::pcb::zone_fill::update_board_teardrops(&mut filled, &path, commit.project_file()?, rules.text, &rules.name)
+        .map_err(|error| CommandError::Refused(format!("the teardrops were not updated: {}", rules_error_text(error))))?;
     merge_filled(commit, &filled)
 }

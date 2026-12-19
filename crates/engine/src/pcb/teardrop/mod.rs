@@ -14,7 +14,6 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use crate::geom::box2::Box2I;
 use crate::geom::corner_strategy::CornerStrategy;
 use crate::geom::seg::Seg;
-use crate::geom::shape::Shape;
 use crate::geom::shape_arc::ShapeArc;
 use crate::geom::shape_poly_set::ShapePolySet;
 use crate::geom::stl_sort;
@@ -27,7 +26,8 @@ use super::board_connected_item::ItemRef;
 use super::connectivity::ConnectivityData;
 use super::drc::cache::max_clearance_value;
 use super::drc::describe::track_length;
-use super::drc::engine::DrcEngine;
+use super::drc::edge_clearance::Edge;
+use super::drc::engine::{DrcEngine, RulesError};
 use super::drc::geometry::zone_outline_poly_set;
 use super::drc::rtree::DrcRtree;
 use super::expr::item::ItemId;
@@ -64,26 +64,37 @@ struct TeardropManager<'r> {
     zone_connection_cache: HashMap<(u32, PcbLayerId), Vec<BTreeSet<ItemRef>>>,
     pair_clearance_cache: HashMap<(u32, ItemId, PcbLayerId), i32>,
     track_keepouts: Vec<(Lset, Box2I, ShapePolySet)>,
-    edges: Vec<(ItemId, Shape)>,
-    edge_clearance_cache: HashMap<(u32, ItemId, PcbLayerId), i32>,
+    edges: Vec<Edge>,
+    edge_shapes: Vec<crate::geom::shape::Shape>,
+    edge_clearance_cache: HashMap<(u32, usize), Option<i32>>,
     caches: Option<ExprState>,
 }
 
-pub fn update_teardrops(board: &mut Board, rules: &FillRules) -> Option<ConnectivityData> {
+pub fn update_teardrops(board: &mut Board, rules: &FillRules) -> Result<Option<ConnectivityData>, RulesError> {
     if board.legacy_teardrops {
-        return None;
+        return Ok(None);
     }
+    let before = board.zones.clone();
     let zones = board.zones.len();
     board.zones.retain(|zone| !zone.is_teardrop_area());
     let unchanged = board.zones.len() == zones;
-    rebuild(board, rules, None).filter(|_| unchanged)
+    match rebuild(board, rules, None) {
+        Ok(connectivity) => Ok(connectivity.filter(|_| unchanged)),
+        Err(error) => {
+            board.zones = before;
+            Err(error)
+        }
+    }
 }
 
-pub(super) fn rebuild(board: &mut Board, rules: &FillRules, dirty: Option<&TeardropEdit>) -> Option<ConnectivityData> {
+pub(super) fn rebuild(board: &mut Board, rules: &FillRules, dirty: Option<&TeardropEdit>) -> Result<Option<ConnectivityData>, RulesError> {
     let connectivity = ConnectivityData::build(board);
     let (engine, max_clearance, caches) = {
         let expr = expr_board(board, rules, &connectivity);
-        let engine = DrcEngine::with_rules_text(&expr, rules.rules_text, rules.rules_name).0;
+        let (engine, error) = DrcEngine::with_rules_text(&expr, rules.rules_text, rules.rules_name);
+        if let Some(error) = error {
+            return Err(error);
+        }
         let max_clearance = max_clearance_value(&engine, &expr);
         (engine, max_clearance, expr.into_state())
     };
@@ -102,6 +113,7 @@ pub(super) fn rebuild(board: &mut Board, rules: &FillRules, dirty: Option<&Teard
         pair_clearance_cache: HashMap::new(),
         track_keepouts: Vec::new(),
         edges: Vec::new(),
+        edge_shapes: Vec::new(),
         edge_clearance_cache: HashMap::new(),
         caches: Some(caches),
     };
@@ -136,7 +148,7 @@ pub(super) fn rebuild(board: &mut Board, rules: &FillRules, dirty: Option<&Teard
     }
     manager.set_teardrop_priorities(board);
     let created = !manager.created_td_list.is_empty();
-    (!created).then_some(connectivity)
+    Ok((!created).then_some(connectivity))
 }
 
 fn teardrop_uuid(track: &Track, candidate: Kiid, slot: i32) -> Kiid {

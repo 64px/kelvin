@@ -13,7 +13,7 @@ Branch `021-teardrop`. Port of Backplane_KiCad pull request 47 (teardrops): item
 - The Board Setup panel and Edit Teardrops dialog of the app are not changed (the lane is engine only); the target is set through `teardrops.set` and `board.edit_teardrops`. Remaining item for an app lane: a T-junction section in `crates/app/src/setup/teardrops.rs`.
 - The DRC is not changed (PR 47 makes the edge test treat teardrop zones as tracks): Kelvin's DRC must stay equal to `kicad-cli`.
 - IPC API (`TDT_T_JUNCTION`): not present in Kelvin's api crate for teardrops, so no change.
-- `.kicad_pro` gets `td_t_junction` and `td_ontjunction` only when the target was set or was already in the file.
+- `.kicad_pro` gets the object `board.design_settings.teardrop_t_junction` (with `td_ontjunction` inside it) only when the target was set or was already in the file. It sits outside `teardrop_parameters` and `teardrop_options` because KiCad 10.0.8 drops a fourth entry and `td_ontjunction` from those arrays on save (proved below).
 
 ## Evidence (PC, debug profile, seat-eng, 2026-12-18)
 
@@ -47,6 +47,28 @@ Not run, by the speed rule: `roundtrip`, the slop checks, `cargo check --workspa
 - `cargo te teardrop`: 27 passed, 0 failed, with the change (all five new tests, the existing teardrop tests, `edit_teardrops_follows_the_dialog_filters_and_values_in_one_undo_step` and `teardrops_and_tuning_patterns_write_whole_lists_as_kicad_does`). `cargo te curve_segcount`: 2 of 2. `cargo te t_junction`: 3 of 3.
 - `t_junction_fillets_are_off_until_the_target_is_enabled` fails with `if !params.enabled {` replaced by `if false {` (the one guard left).
 - Snapshots (`kelvin-app --scene default --snap`, sheet set to 13 x 11 mm so the fit zooms to the junction), judged by eye, in `~/kelvin-build/021/teardrop/`: `crop-tj-straight.png` (straight chamfer fillet in both inside corners), `crop-tj-curved.png` (the default curved fillets, tangent to both tracks), `crop-tj-keepout.png` (a rule area that bars tracks from x = 10.3 mm: the left fillet has full size, the right one stops before the rule area). The full frames are `tj-*.png`, `via-free.png` and `via-edge.png` in the same folder.
+
+## Review round 1 (Astra 6.3 on 022fe4ea7): what each finding became
+
+| # | Finding | Result |
+| --- | --- | --- |
+| 1 | `teardrops.set` written back unchanged added the T-junction entry | `teardrops_set` keeps the target absent when it equals the defaults and the file had none; `every_page_written_back_unchanged_keeps_the_bytes` passes (fails with the old line). |
+| 2 | Legacy curved option lost by the save | `inherit_legacy_teardrop_options` (`project_file/defaults.rs`) writes the inherited count, two-tracks and on-pad flags into every standard target before the defaults are filled; `a_curved_legacy_option_stays_curved_for_every_target_after_a_save_and_reload`. |
+| 3 | KiCad interop | Proved with stock KiCad 10.0.8, below. The T-junction settings moved out of KiCad's arrays into `board.design_settings.teardrop_t_junction`. |
+| 4 | Stroked Edge.Cuts shape | The teardrop code uses the DRC's `collect_edges` / `edge_shape` (`drc/edge_clearance.rs`), where the stroke counts as zero; a test changes only the stroke width. The old assert `10.9 - 0.05 - 0.5` is now `10.9 - 0.5`. |
+| 5 | Edge collection and rules differ from the DRC | Same shared functions (`collect_edges`, `edge_constraint`): Margin shapes, slotted NPTH holes, thin-edge rule evaluation, ignored and negative constraints are the DRC's. |
+| 6 | Four-way junctions: eight fillets, repeated ids | Fillets are keyed by the unordered pair of track ends of the corner; four tracks give four fillets with distinct ids. |
+| 7 | A moved keepout or edge left stale copper | `TeardropEdit.obstacles` (keepouts for tracks, Edge.Cuts and Margin shapes, NPTH pads, before and after) invalidate every track within the clearance plus the longest teardrop (`invalidate_near_obstacles`, `teardrop/edit.rs`). |
+| 8 | Rules reread from disk, compile errors dropped | The two entry points take the design's rules text and name (`Design::rules_source()`); `rebuild` returns the rules error before it touches copper, and the zones are restored on an error. Full zone fill keeps its old behaviour. |
+| 9 | Bisection needed the 25 % candidate | The smallest valid scale is derived from the minimum size first (`smallest_scale`), then 1.0, then the bisection from there. |
+| 10 | Saved `td_ontjunction` blocked `specified` | Only an explicit `t_junctions: true` is refused; the saved value stays. |
+| 11 | Bounding-box-only geometry tests | Exact corners (`(10,10) (10,9.4) (10.1,9.4) (10.6,9.8) (10.6,10)` and the mirror), shoelace area 0.26 mm2, the curved area 0.26 - 0.1 * 2/3 mm2, simple outline, keepout test on the vertices; a candidate that simplifies to nothing, to more than one outline, to zero area or to a self-crossing outline is rejected in `fillet`. No test failed first for that last guard. |
+
+KiCad 10.0.8 re-save (`save_board_project.py` through `kcli`, project with distinct values for round, rect and track, and `td_t_junction` + `td_ontjunction` inside the arrays, plus `board.design_settings.teardrop_t_junction` and a top-level `kelvin` object): the three standard entries and five standard options came back with the values written; the fourth `teardrop_parameters` entry and `td_ontjunction` were dropped; both outside objects were kept unchanged.
+
+Mutants of this round, each seen failing and then restored (md5 of the files equal before and after): written-back default entry (`every_page_written_back_unchanged_keeps_the_bytes`), no legacy inheritance, storage key moved, stroked edge shape, no Margin edges, rules text `None`, rule error ignored, no four-way dedupe, 25 % start, stem length x 0.9, no obstacle invalidation (keepout and edge tests), explicit-or-saved `specified` check. The negative-constraint mutant passed the first test (the edge was too far to touch at clearance 0); the test now puts the edge through the teardrop.
+
+Final run (PC seat-eng2, debug): `cargo te teardrop` 41 passed; `cargo te setup::` 57 passed; `cargo te project_file` 20 passed; `cargo te zone_fill` 1 + 46 passed; `cargo te edge_clearance` 6 passed; `cargo te edit_teardrops` 1 passed. KiCad 10.0.8 DRC (`kcli pcb drc --severity-all`) on seven boards with teardrops (tj-straight, tj-curved, tj-keepout, tj-four, via-free, via-edge with a 0.8 mm stroke, via-margin) each next to the same board without the teardrop zones: all fourteen exit 0, violation lists identical per pair. `user-files-check` unchanged. `021-size-check.py`: 0 over.
 
 ## Left for another lane
 

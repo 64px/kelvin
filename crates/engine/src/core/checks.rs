@@ -309,7 +309,7 @@ impl fmt::Display for DrcRefused {
 
 impl std::error::Error for DrcRefused {}
 
-fn rules_error_text(error: RulesError) -> String {
+pub(super) fn rules_error_text(error: RulesError) -> String {
     match error {
         RulesError::Parse(error) => error.to_string(),
         RulesError::Compile { rule, expression } => format!("rule '{rule}': cannot compile '{expression}'"),

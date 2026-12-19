@@ -10,18 +10,19 @@ use crate::geom::shape_line_chain::Intersection;
 use crate::geom::shape_poly_set::ShapePolySet;
 use crate::geom::util::ki_round;
 use crate::geom::{V2, V2D};
-use crate::libeval::drc_rule::DrcConstraintType;
+use crate::libeval::drc_rule::{DrcConstraintType, Severity};
 
 use super::super::board::Board;
 use super::super::board_connected_item::ItemRef;
 use super::super::drc::describe::track_length;
+use super::super::drc::edge_clearance::{collect_edges, edge_constraint, edge_shape};
 use super::super::drc::engine::DrcEngine;
 use super::super::drc::geometry::zone_outline_poly_set;
 use super::super::drc::rtree::DrcRtree;
 use super::super::expr::item::ItemId;
 use super::super::expr::ExprBoard;
 use super::super::item::Drawing;
-use super::super::layer::{Lset, PcbLayerId, EDGE_CUTS};
+use super::super::layer::PcbLayerId;
 use super::super::pad::Pad;
 use super::super::padstack::{PadShape, Teardrop};
 use super::super::table::Table;
@@ -186,26 +187,19 @@ impl TeardropManager<'_> {
         };
         board.zones.iter().for_each(&mut gather_keepout);
         board.footprints.iter().flat_map(|footprint| &footprint.zones).for_each(&mut gather_keepout);
-        let drawings = (0..board.drawings.len() as u32).map(ItemId::Drawing);
-        let footprint_drawings = board
-            .footprints
-            .iter()
-            .enumerate()
-            .flat_map(|(f, footprint)| (0..footprint.drawings.len() as u32).map(move |drawing| ItemId::FpDrawing { footprint: f as u32, drawing }));
-        for item in drawings.chain(footprint_drawings) {
-            if matches!(item.view(board), crate::properties::ItemRef::PcbShape(_)) && item.is_on_layer(board, EDGE_CUTS) {
-                self.edges.push((item, expr.effective_shape(item, EDGE_CUTS)));
-            }
-        }
+        self.edges = collect_edges(expr, self.max_error);
+        self.edge_shapes = self.edges.iter().map(|edge| edge_shape(expr, edge)).collect();
     }
 
-    fn edge_clearance(&mut self, expr: &ExprBoard, source: u32, edge: ItemId, layer: PcbLayerId) -> i32 {
-        let (engine, cache) = (self.engine, &mut self.edge_clearance_cache);
-        *cache.entry((source, edge, layer)).or_insert_with(|| {
-            let constraint = engine.eval_rules(expr, DrcConstraintType::EdgeClearance, Some(ItemId::Track(source)), Some(edge), layer);
-            let clearance = if constraint.value.has_min() { constraint.value.min() } else { expr.design.copper_edge_clearance };
-            0.max(clearance - expr.drc_epsilon())
-        })
+    fn edge_clearance(&mut self, expr: &ExprBoard, source: u32, index: usize) -> Option<i32> {
+        if let Some(&cached) = self.edge_clearance_cache.get(&(source, index)) {
+            return cached;
+        }
+        let (constraint, _) = edge_constraint(self.engine, expr, &self.edges[index], ItemId::Track(source), DrcConstraintType::EdgeClearance);
+        let min = constraint.value.min();
+        let clearance = (constraint.severity(self.engine) != Severity::Ignore && min >= 0).then(|| 0.max(min - expr.drc_epsilon()));
+        self.edge_clearance_cache.insert((source, index), clearance);
+        clearance
     }
 
     fn violates_keepout_or_edge(&mut self, expr: &ExprBoard, teardrop: &ShapePolySet, source: u32, layer: PcbLayerId) -> bool {
@@ -221,9 +215,8 @@ impl TeardropManager<'_> {
             }
         }
         for index in 0..self.edges.len() {
-            let edge = self.edges[index].0;
-            let clearance = self.edge_clearance(expr, source, edge, layer);
-            let shape = &self.edges[index].1;
+            let Some(clearance) = self.edge_clearance(expr, source, index) else { continue };
+            let shape = &self.edge_shapes[index];
             let mut near = reach;
             near.inflate_by(clearance + 1);
             if near.intersects(&Shape::as_ref(shape).bbox(0)) && ShapeRef::PolySet(teardrop).collide(&Shape::as_ref(shape), clearance, None, None) {

@@ -780,4 +780,6 @@ mod integrity_tests;
 #[cfg(test)]
 mod projection_tests;
 #[cfg(test)]
+mod teardrop_tests;
+#[cfg(test)]
 mod tests;

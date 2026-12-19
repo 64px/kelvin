@@ -268,22 +268,51 @@ pub(crate) fn merge_missing(target: &mut Value, defaults: Value) {
     }
 }
 
+const LEGACY_TEARDROP_KEYS: [&str; 3] = ["td_allow_use_two_tracks", "td_curve_segcount", "td_on_pad_in_zone"];
+
+fn inherit_legacy_teardrop_options(document: &mut Value) {
+    let mut inherited = serde_json::Map::new();
+    if let Some(Value::Array(options)) = document.pointer("/board/design_settings/teardrop_options") {
+        for entry in options.iter().filter_map(Value::as_object) {
+            for key in LEGACY_TEARDROP_KEYS {
+                if let Some(value) = entry.get(key) {
+                    inherited.insert(key.to_string(), value.clone());
+                }
+            }
+        }
+    }
+    if inherited.is_empty() {
+        return;
+    }
+    let Some(Value::Object(settings)) = document.pointer_mut("/board/design_settings") else { return };
+    let Value::Array(defaults) = teardrop_parameters() else { return };
+    let present = settings.entry("teardrop_parameters").or_insert_with(|| json!([]));
+    let Some(entries) = present.as_array_mut() else { return };
+    for default in defaults {
+        let position = entries.iter().position(|entry| entry["td_target_name"] == default["td_target_name"]);
+        let entry = match position {
+            Some(position) => &mut entries[position],
+            None => {
+                let mut entry = default;
+                for (key, value) in &inherited {
+                    entry[key] = value.clone();
+                }
+                entries.push(entry);
+                continue;
+            }
+        };
+        if let Value::Object(entry) = entry {
+            for (key, value) in &inherited {
+                entry.entry(key.clone()).or_insert_with(|| value.clone());
+            }
+        }
+    }
+}
+
 fn complete_teardrop_targets(document: &mut Value) {
     let Some(slot) = document.pointer_mut("/board/design_settings/teardrop_parameters") else { return };
     let present = slot.as_array().cloned().unwrap_or_default();
     let Value::Array(targets) = teardrop_parameters() else { return };
-    let t_junction = present.iter().find(|entry| entry["td_target_name"] == "td_t_junction").cloned().map(|mut entry| {
-        let mut defaults = targets[0].clone();
-        defaults["td_target_name"] = json!("td_t_junction");
-        defaults["td_maxlen"] = json!(2.0);
-        defaults["td_maxheight"] = json!(6.0);
-        defaults["td_length_ratio"] = json!(1.0);
-        defaults["td_height_ratio"] = json!(3.0);
-        defaults["td_curve_segcount"] = json!(1);
-        defaults["td_width_to_size_filter_ratio"] = json!(1.0);
-        merge_missing(&mut entry, defaults);
-        entry
-    });
     let complete = targets.into_iter().map(|default| match present.iter().find(|entry| entry["td_target_name"] == default["td_target_name"]) {
         Some(entry) => {
             let mut entry = entry.clone();
@@ -292,7 +321,7 @@ fn complete_teardrop_targets(document: &mut Value) {
         }
         None => default,
     });
-    *slot = Value::Array(complete.chain(t_junction).collect());
+    *slot = Value::Array(complete.collect());
 }
 
 const STROKE: (f64, f64) = (1e-6, 100.0);
@@ -362,6 +391,7 @@ impl ProjectFile {
     pub fn apply_defaults(&mut self, board: bool, schematic: bool) {
         merge_missing(&mut self.document, project());
         if board {
+            inherit_legacy_teardrop_options(&mut self.document);
             merge_missing(&mut self.document, json!({ "board": { "design_settings": board_design_settings() } }));
             complete_teardrop_targets(&mut self.document);
         }
@@ -380,10 +410,7 @@ impl ProjectFile {
                 }
             }
         }
-        let mut normalized: serde_json::Map<String, Value> = targets.iter().map(|(name, value)| (name.to_string(), json!(value))).collect();
-        if let Some(value) = entries.iter().rev().find_map(|entry| entry.get("td_ontjunction").and_then(Value::as_bool)) {
-            normalized.insert("td_ontjunction".to_string(), json!(value));
-        }
+        let normalized: serde_json::Map<String, Value> = targets.iter().map(|(name, value)| (name.to_string(), json!(value))).collect();
         self.set("board.design_settings.teardrop_options", json!([normalized]));
     }
 

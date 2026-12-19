@@ -844,8 +844,11 @@ fn run_commit_script(
             pads_and_vias: rebuilt_board.footprints.iter().flat_map(|footprint| footprint.pads.iter().map(|pad| pad.uuid)).chain(rebuilt_board.tracks.iter().filter_map(|track| match track { BoardTrack::Via(via) => Some(via.uuid), BoardTrack::Track(_) => None })).collect(),
             tracks: rebuilt_board.tracks.iter().filter_map(|track| match track { BoardTrack::Track(track) => Some(track.uuid), BoardTrack::Via(_) => None }).collect(),
             copper: Vec::new(),
+            obstacles: Vec::new(),
         };
-        update_board_teardrops_after_edit(&mut rebuilt_board, path, Some(&project), &BTreeMap::new(), all_copper);
+        let rules_name = path.with_extension("kicad_dru");
+        let rules_text = std::fs::read_to_string(&rules_name).ok();
+        update_board_teardrops_after_edit(&mut rebuilt_board, path, Some(&project), rules_text.as_deref(), &rules_name.to_string_lossy(), &BTreeMap::new(), all_copper).expect("the board's custom rules compile");
     }
     free_teardrop_ids(&mut rebuilt_board, snapshot.taken_ids.clone());
     let rebuilt_all = unshared(top_level_items(&rebuilt_board, &ctx));

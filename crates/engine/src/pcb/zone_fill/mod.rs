@@ -42,7 +42,7 @@ use super::connectivity::algo::IsolatedIslands;
 use super::connectivity::ConnectivityData;
 use super::design_settings::BoardDesignSettings;
 use super::drc::cache::{biggest_clearance_value, max_clearance_value};
-use super::drc::engine::DrcEngine;
+use super::drc::engine::{DrcEngine, RulesError};
 use super::drc::geometry::{zone_bbox, zone_outline_poly_set, Courtyard};
 use super::expr::item::ItemId;
 use super::expr::memo::FunctionMemo;
@@ -88,7 +88,7 @@ pub struct FillReport {
 pub fn fill_all_zones(board: &mut Board, rules: &FillRules) -> FillReport {
     let connectivity = {
         let _scope = op_trace::scope("teardrops");
-        update_teardrops(board, rules)
+        update_teardrops(board, rules).unwrap_or_default()
     };
     let zones: Vec<u32> = (0..board.zones.len() as u32).collect();
     fill_with_connectivity(board, rules, &zones, connectivity)
@@ -132,20 +132,26 @@ pub fn update_board_teardrops_after_edit(
     board: &mut Board,
     path: &Path,
     project: Option<&ProjectFile>,
+    rules_text: Option<&str>,
+    rules_name: &str,
     anchors: &std::collections::BTreeMap<crate::kiid::Kiid, super::teardrop::ZoneAnchors>,
     edit: super::teardrop::TeardropEdit,
-) {
-    with_project_rules(board, path, project.cloned(), |board, rules| {
-        super::teardrop::update_teardrops_after_edit(board, rules, anchors, edit);
+) -> Result<(), RulesError> {
+    let mut outcome = Ok(());
+    with_rules_texts(board, path, project, rules_text, rules_name, |board, rules| {
+        outcome = super::teardrop::update_teardrops_after_edit(board, rules, anchors, edit);
         FillReport { refill_converged: true, refused: Vec::new() }
     });
+    outcome
 }
 
-pub fn update_board_teardrops(board: &mut Board, path: &Path, project: &ProjectFile) {
-    with_project_rules(board, path, Some(project.clone()), |board, rules| {
-        update_teardrops(board, rules);
+pub fn update_board_teardrops(board: &mut Board, path: &Path, project: &ProjectFile, rules_text: Option<&str>, rules_name: &str) -> Result<(), RulesError> {
+    let mut outcome = Ok(());
+    with_rules_texts(board, path, Some(project), rules_text, rules_name, |board, rules| {
+        outcome = update_teardrops(board, rules).map(drop);
         FillReport { refill_converged: true, refused: Vec::new() }
     });
+    outcome
 }
 
 fn project_file_of(path: &Path) -> Option<ProjectFile> {

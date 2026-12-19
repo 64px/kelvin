@@ -9,7 +9,7 @@ use super::super::board::Board;
 use super::super::board_connected_item::ItemRef;
 use super::super::connectivity::ConnectivityData;
 use super::super::drc::cache::max_clearance_value;
-use super::super::drc::engine::DrcEngine;
+use super::super::drc::engine::{DrcEngine, RulesError};
 use super::super::drc::geometry::zone_outline_poly_set;
 use super::super::layer::{PcbLayerId, B_CU, F_CU, F_MASK};
 use super::super::track::BoardTrack;
@@ -36,6 +36,13 @@ pub struct TeardropEdit {
     pub pads_and_vias: BTreeSet<Kiid>,
     pub tracks: BTreeSet<Kiid>,
     pub copper: Vec<DirtyCopper>,
+    pub obstacles: Vec<Box2I>,
+}
+
+impl TeardropEdit {
+    pub fn is_empty(&self) -> bool {
+        self.pads_and_vias.is_empty() && self.tracks.is_empty() && self.copper.is_empty() && self.obstacles.is_empty()
+    }
 }
 
 fn track_uuid(board: &Board, index: u32) -> Kiid {
@@ -100,15 +107,16 @@ pub fn track_links(board: &Board, connectivity: &ConnectivityData) -> BTreeMap<K
     links
 }
 
-pub fn update_teardrops_after_edit(board: &mut Board, rules: &FillRules, anchors: &BTreeMap<Kiid, ZoneAnchors>, mut edit: TeardropEdit) {
+pub fn update_teardrops_after_edit(board: &mut Board, rules: &FillRules, anchors: &BTreeMap<Kiid, ZoneAnchors>, mut edit: TeardropEdit) -> Result<(), RulesError> {
     if board.legacy_teardrops {
-        return;
+        return Ok(());
     }
+    let before = board.zones.clone();
     remove_teardrops(board, rules, anchors, &mut edit);
     if edit.pads_and_vias.is_empty() && edit.tracks.is_empty() {
-        return;
+        return Ok(());
     }
-    let _ = rebuild(board, rules, Some(&edit));
+    rebuild(board, rules, Some(&edit)).map(drop).inspect_err(|_| board.zones = before)
 }
 
 fn max_clearance(board: &mut Board, rules: &FillRules) -> i32 {
@@ -118,8 +126,33 @@ fn max_clearance(board: &mut Board, rules: &FillRules) -> i32 {
     max_clearance_value(&engine, &expr)
 }
 
+fn teardrop_length_reach(board: &Board, rules: &FillRules) -> i32 {
+    let pads = board.footprints.iter().flat_map(|footprint| &footprint.pads).map(|pad| pad.teardrop.max_len);
+    let vias = board.tracks.iter().filter_map(|track| match track {
+        BoardTrack::Via(via) => Some(via.teardrop.max_len),
+        BoardTrack::Track(_) => None,
+    });
+    pads.chain(vias).chain([rules.design.teardrop_track.max_len, rules.design.teardrop_t_junction.max_len]).max().unwrap_or(0)
+}
+
+fn invalidate_near_obstacles(board: &Board, rules: &FillRules, edit: &mut TeardropEdit, clearance: i32) {
+    let reach = clearance.saturating_add(teardrop_length_reach(board, rules));
+    for obstacle in &edit.obstacles {
+        let mut around = *obstacle;
+        around.inflate_by(reach);
+        for track in &board.tracks {
+            if let BoardTrack::Track(track) = track
+                && around.intersects(&track.bounding_box(board))
+            {
+                edit.tracks.insert(track.uuid);
+            }
+        }
+    }
+}
+
 fn remove_teardrops(board: &mut Board, rules: &FillRules, anchors: &BTreeMap<Kiid, ZoneAnchors>, edit: &mut TeardropEdit) {
-    let reach = if edit.copper.is_empty() { 0 } else { max_clearance(board, rules) };
+    let reach = if edit.copper.is_empty() && edit.obstacles.is_empty() { 0 } else { max_clearance(board, rules) };
+    invalidate_near_obstacles(board, rules, edit, reach);
     let mut masks = Vec::new();
     let mut copper_teardrops = Vec::new();
     for (index, zone) in board.zones.iter().enumerate() {

@@ -9,11 +9,14 @@ use crate::pcb::item::Drawing;
 use crate::pcb::dimension_geom::dimension_bbox;
 use crate::pcb::footprint::Footprint;
 use crate::pcb::item_bbox::{drawing_bbox, text_bbox};
-use crate::pcb::layer::{Lset, PcbLayerId};
+use crate::pcb::drc::geometry::zone_bbox;
+use crate::pcb::layer::{Lset, PcbLayerId, EDGE_CUTS, MARGIN};
+use crate::pcb::pad::PadAttrib;
 use crate::pcb::teardrop::{DirtyCopper, TeardropEdit};
 use crate::pcb::track::BoardTrack;
 use crate::pcb::zone::Zone;
 
+use super::checks::rules_error_text;
 use super::commit::{Commit, Seen};
 use super::design::{DocId, Item};
 use super::pcb_item::{BoardItem, BoardRef};
@@ -25,6 +28,12 @@ fn copper_layers(board: &Board, set: Lset) -> Vec<PcbLayerId> {
 }
 
 fn drawing_copper(edit: &mut TeardropEdit, board: &Board, footprint: Option<&Footprint>, drawing: &Drawing) {
+    let layers = drawing.layer_set();
+    if let Drawing::Shape(shape) = drawing
+        && (layers.contains(EDGE_CUTS) || layers.contains(MARGIN))
+    {
+        edit.obstacles.push(shape.base.bounding_box(board.design.max_error));
+    }
     let layers = copper_layers(board, drawing.layer_set());
     if layers.is_empty() {
         return;
@@ -61,6 +70,9 @@ pub fn teardrop_edit(board: &Board, items: &[BoardRef], track_links: impl Fn(&Ki
                     edit.pads_and_vias.insert(pad.uuid);
                     let layers = copper_layers(board, pad.padstack.layer_set);
                     edit.copper.push(DirtyCopper { bbox, net: pad.net, layers });
+                    if pad.attribute == PadAttrib::Npth {
+                        edit.obstacles.push(bbox);
+                    }
                 }
                 for drawing in &footprint.drawings {
                     drawing_copper(&mut edit, board, Some(footprint), drawing);
@@ -84,6 +96,7 @@ pub fn teardrop_edit(board: &Board, items: &[BoardRef], track_links: impl Fn(&Ki
                 edit.copper.push(DirtyCopper { bbox: via.bounding_box(), net: via.net, layers });
             }
             BoardRef::Drawing(drawing) => drawing_copper(&mut edit, board, None, drawing),
+            BoardRef::Zone(zone) if zone.is_rule_area && zone.do_not_allow_tracks && !zone.is_teardrop_area() => edit.obstacles.push(zone_bbox(zone)),
             _ => {}
         }
     }
@@ -112,7 +125,7 @@ pub(super) fn push_hook(commit: &mut Commit) -> Result<(), CommandError> {
         return Ok(());
     }
     let edit = collect(commit, board, settings.max_error);
-    if edit.copper.is_empty() && edit.pads_and_vias.is_empty() && edit.tracks.is_empty() {
+    if edit.is_empty() {
         return Ok(());
     }
     let (path, mut rebuilt) = (path.clone(), (**board).clone());
@@ -120,7 +133,9 @@ pub(super) fn push_hook(commit: &mut Commit) -> Result<(), CommandError> {
     for id in teardrop_zones(board).keys() {
         taken.remove(id);
     }
-    crate::pcb::zone_fill::update_board_teardrops_after_edit(&mut rebuilt, &path, project, &anchors, edit);
+    let rules = commit.design().rules_source();
+    crate::pcb::zone_fill::update_board_teardrops_after_edit(&mut rebuilt, &path, project, rules.text, &rules.name, &anchors, edit)
+        .map_err(|error| CommandError::Refused(format!("the teardrops were not updated: {}", rules_error_text(error))))?;
     free_teardrop_ids(&mut rebuilt, taken);
     merge_teardrops(commit, &rebuilt)
 }
@@ -240,6 +255,60 @@ mod tests {
         assert_eq!(teardrops(&engine).iter().map(|zone| zone.uuid).collect::<Vec<_>>(), vec![made[0].uuid]);
     }
 
+    const KEEPOUT: &str = "dddddddd-0000-4000-8000-0000000000a1";
+    const EDGE: &str = "dddddddd-0000-4000-8000-0000000000a2";
+
+    fn near_the_first_via(engine: &Engine) -> Vec<crate::pcb::zone::Zone> {
+        teardrops(engine).into_iter().filter(|zone| zone.outline[0].points.iter().all(|point| point.x < 30_000_000)).collect()
+    }
+
+    #[test]
+    fn a_keepout_for_tracks_moved_over_a_teardrop_removes_it_and_moved_away_brings_it_back() {
+        let mut engine = two_pairs();
+        let before = near_the_first_via(&engine);
+        let keepout = format!("(zone (net 0) (net_name \"\") (layers \"F.Cu\") (uuid \"{KEEPOUT}\") (hatch edge 0.5) (keepout (tracks not_allowed) (vias allowed) (pads allowed) (copperpour allowed) (footprints allowed)) (polygon (pts (xy 10.7 8) (xy 13 8) (xy 13 12) (xy 10.7 12))))");
+        add(&mut engine, keepout);
+        assert_eq!(teardrops(&engine).len(), 1, "the teardrop that reaches the keepout is gone");
+        assert!(near_the_first_via(&engine).is_empty());
+        engine.apply_batch(&[call("item.move", json!({ "ids": [KEEPOUT], "dx": 20_000_000, "dy": 0 }))]).unwrap();
+        assert_eq!(teardrops(&engine).len(), 2);
+        let restored = near_the_first_via(&engine);
+        assert_eq!(restored.iter().map(|zone| (zone.uuid, &zone.outline)).collect::<Vec<_>>(), before.iter().map(|zone| (zone.uuid, &zone.outline)).collect::<Vec<_>>(), "the keepout no longer reaches the teardrop");
+    }
+
+    #[test]
+    fn an_edge_line_added_near_a_teardrop_narrows_it_and_deleting_the_line_restores_it() {
+        let mut engine = two_pairs();
+        let before = teardrops(&engine);
+        add(&mut engine, format!("(gr_line (start 5 10.9) (end 20 10.9) (stroke (width 0.1) (type default)) (layer \"Edge.Cuts\") (uuid \"{EDGE}\"))"));
+        let narrowed = near_the_first_via(&engine);
+        assert_eq!(narrowed.len(), 1);
+        assert!(crate::pcb::drc::geometry::zone_bbox(&narrowed[0]).bottom() <= 10_400_000, "the teardrop keeps 0.5 mm from the edge");
+        engine.apply_batch(&[call("item.delete", json!({ "ids": [EDGE] }))]).unwrap();
+        assert_eq!(teardrops(&engine), before);
+    }
+
+    #[test]
+    fn custom_rules_that_are_not_saved_yet_decide_the_edge_clearance_of_the_teardrops() {
+        let mut engine = two_pairs();
+        engine.apply_batch(&[call("drc_rules.set", json!({ "text": "(version 1)\n(rule \"wide\" (constraint edge_clearance (min 0.7mm)))\n" }))]).unwrap();
+        add(&mut engine, format!("(gr_line (start 5 10.9) (end 20 10.9) (stroke (width 0.1) (type default)) (layer \"Edge.Cuts\") (uuid \"{EDGE}\"))"));
+        let narrowed = near_the_first_via(&engine);
+        assert_eq!(narrowed.len(), 1);
+        assert!(crate::pcb::drc::geometry::zone_bbox(&narrowed[0]).bottom() <= 10_200_000, "the teardrop keeps 0.7 mm from the edge");
+    }
+
+    #[test]
+    fn a_saved_t_junction_option_does_not_block_the_specified_action_but_an_explicit_one_does() {
+        let mut engine = super::super::pcb_tests::board_with_project("global-t-junction", "");
+        engine.apply_batch(&[call("board.edit_teardrops", json!({ "action": "add", "t_junctions": true }))]).unwrap();
+        engine.apply_batch(&[call("board.edit_teardrops", json!({ "action": "specified", "max_length": 2_500_000 }))]).unwrap();
+        assert!(engine.apply_batch(&[call("board.edit_teardrops", json!({ "action": "specified", "t_junctions": true }))]).is_err());
+        engine.apply_batch(&[call("board.edit_teardrops", json!({ "action": "add" }))]).unwrap();
+        let page = engine.query("setup", &json!({ "page": "teardrops" })).unwrap();
+        assert_eq!(page["t_junction"]["enabled"], json!(true), "the saved option stayed on through the specified action");
+    }
+
     #[test]
     fn locking_a_via_leaves_the_teardrops_alone() {
         let mut engine = two_pairs();
@@ -254,7 +323,7 @@ mod tests {
         engine.apply_batch(&[call("item.move", json!({ "ids": [VIA, FAR_TRACK], "dx": 100_000, "dy": 150_000 }))]).unwrap();
         let mut rebuilt = engine.design().pcb().clone();
         let project = crate::project::project_file::ProjectFile::parse("{}").unwrap();
-        crate::pcb::zone_fill::update_board_teardrops(&mut rebuilt, std::path::Path::new("none.kicad_pcb"), &project);
+        crate::pcb::zone_fill::update_board_teardrops(&mut rebuilt, std::path::Path::new("none.kicad_pcb"), &project, None, "").expect("the rules compile");
         let full: Vec<_> = rebuilt.zones.iter().filter(|zone| zone.is_teardrop_area()).collect();
         let incremental = teardrops(&engine);
         assert_eq!(full.len(), incremental.len());
