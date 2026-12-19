@@ -10,6 +10,7 @@ pub const FILM_VAR: &str = "KELVIN_INTRO_FILM";
 pub const FILM_FOLDER: &str = "intro";
 pub const FILM: &str = "kelvin-intro.mp4";
 const START_LIMIT: f64 = 1.6;
+const GPU_FAILED_MARK: &str = "gpu.window.failed";
 const HINT_EDGE: f32 = 20.0;
 
 pub struct Intro {
@@ -49,19 +50,41 @@ pub fn wake(s: &State, waker: Waker) {
     }
 }
 
+#[derive(Debug, PartialEq)]
+enum Fate {
+    Plays,
+    Finished,
+    Dropped,
+    WaitsUntil(f64),
+}
+
+fn fate(state: &PlayerState, since: f64, now: f64, gpu_failed: bool) -> Fate {
+    match state {
+        PlayerState::Ended | PlayerState::Failed(_) => Fate::Finished,
+        _ if gpu_failed => Fate::Dropped,
+        PlayerState::Loading if now - since >= START_LIMIT => Fate::Dropped,
+        PlayerState::Loading => Fate::WaitsUntil(since + START_LIMIT),
+        _ => Fate::Plays,
+    }
+}
+
+fn gpu_failed() -> bool {
+    rune::marks::marks().iter().any(|(name, _)| *name == GPU_FAILED_MARK)
+}
+
 pub fn poll(s: &mut State, now: f64, tx: &mut Tx) {
     let Some(intro) = s.intro.as_mut() else { return };
     let since = *intro.since.get_or_insert(now);
-    match intro.player.state() {
-        PlayerState::Ended | PlayerState::Failed(_) => {
+    match fate(&intro.player.state(), since, now, gpu_failed()) {
+        Fate::Finished => {
             tx.animated();
             s.end_intro();
         }
-        PlayerState::Loading if now - since >= START_LIMIT => {
+        Fate::Dropped => {
             s.end_intro();
         }
-        PlayerState::Loading => tx.wake_at(since + START_LIMIT),
-        _ => {}
+        Fate::WaitsUntil(at) => tx.wake_at(at),
+        Fate::Plays => {}
     }
 }
 
@@ -86,4 +109,17 @@ pub fn view(s: &State, reduced_motion: bool) -> Option<El> {
             .child(el().key("intro-film").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).video(&intro.player, SurfaceFit::Fill))
             .child(el().key("intro-hint").pin(None, None, Some(HINT_EDGE), Some(HINT_EDGE)).child(hint)),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_film_that_plays_is_dropped_when_the_window_could_not_get_its_gpu_because_the_cpu_cannot_paint_a_video_surface() {
+        assert_eq!(fate(&PlayerState::Playing, 0.0, 30.0, false), Fate::Plays);
+        assert_eq!(fate(&PlayerState::Playing, 0.0, 30.0, true), Fate::Dropped);
+        assert_eq!(fate(&PlayerState::Loading, 0.0, 0.5, true), Fate::Dropped);
+        assert_eq!(fate(&PlayerState::Loading, 0.0, 0.5, false), Fate::WaitsUntil(START_LIMIT));
+    }
 }

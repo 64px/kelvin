@@ -368,7 +368,9 @@ impl<S: 'static> Host<S> {
         let handing = matches!(l.native.mode, SurfaceMode::HandingOver { done: None, .. });
         // A covered window's owed frame (`CoveredDraw`) draws, settled.
         let cover_owed = !l.minimized() && l.covered_draw.drawing();
-        let covered = !owed && !handing && !cover_owed && ((!launcher && !self.life.uncovered()) || l.minimized());
+        // Shown cloaked for a GPU frame that never came, the window is covered in the system's eyes and nothing has painted: it still paints once.
+        let nothing_painted = matches!(&l.native.mode, SurfaceMode::Cpu { cpu, .. } if matches!(cpu.shown, Shown::Nothing));
+        let covered = !owed && !handing && !cover_owed && ((!launcher && !self.life.uncovered() && !nothing_painted) || l.minimized());
         if covered { return self.covered_frame(); }
         if cover_owed {
             self.rt.settle_all();
