@@ -142,7 +142,7 @@ pub fn close(s: &mut State) -> bool {
 }
 
 fn drafted(report: &mut Report, done: Done) {
-    let name = report.run.take().map(|run| run.name).unwrap_or_default();
+    let name = report.run.take().map(|run| run.name).or_else(|| report.offer.clone()).unwrap_or_default();
     let unusable = match done {
         Done::Answer(text) => match draft::parse_reply(&text) {
             Some(reply) => {
