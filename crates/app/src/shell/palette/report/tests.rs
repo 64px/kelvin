@@ -135,6 +135,9 @@ fn a_home_folder_a_user_name_and_other_private_paths_never_reach_the_draft_or_th
 
 #[test]
 fn problems_are_kept_as_allowlisted_summaries_that_count_repeats_and_carry_the_document_and_command() {
+    let mut blank = State::blank();
+    blank.run(crate::shell::keymap::Action::ReportBug);
+    assert_eq!(blank.ui.feedback.command, Some("common.SuiteControl.reportBug"), "the command that ran last is remembered by its id");
     let mut s = crate::test_ref::installed_pic();
     let dir = s.engine.as_ref().unwrap().design().dir.clone();
     s.ui.feedback.command = Some("common.Control.save");
@@ -389,6 +392,7 @@ fn escape_follows_the_stage_and_closing_keeps_the_draft_per_document_until_it_is
     begin(&mut s, setup(facts(false), None, None, Some(dir.clone())));
     discard(&mut s);
     assert_eq!(report(&s).title.text, "");
+    assert!(!s.palette.report_drafts.contains_key(&Some(dir.clone())), "discard removes the kept draft at once");
     leave(&mut s);
     begin(&mut s, setup(facts(false), None, None, Some(dir.clone())));
     assert_eq!(report(&s).title.text, "", "a discarded draft stays gone");
