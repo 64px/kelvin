@@ -82,13 +82,19 @@ fn no_teardrop_on_zone_connected_thermal_pad() {
 
 #[test]
 fn zero_curve_segcount_loads_as_straight_edges_after_a_curved_legacy_option() {
-    let text = r#"{ "board": { "design_settings": {
-        "teardrop_options": [{ "td_curve_segcount": 1 }],
-        "teardrop_parameters": [{ "td_target_name": "td_track_end", "td_curve_segcount": 0 }]
-    } } }"#;
-    let file = ProjectFile::parse(text).expect("the project parses");
-    let settings = BoardDesignSettings::load(Some(&file), &crate::pcb::board::Board::default());
-    assert!(!settings.teardrop_track.curved_edges);
+    let curved_track = |count: &str, entry: &str| {
+        let text = format!(r#"{{ "board": {{ "design_settings": {{ "teardrop_options": [{{ "td_curve_segcount": {count} }}], "teardrop_parameters": [{entry}] }} }} }}"#);
+        let file = ProjectFile::parse(&text).expect("the project parses");
+        let settings = BoardDesignSettings::load(Some(&file), &crate::pcb::board::Board::default());
+        settings.teardrop_track.curved_edges
+    };
+    let target = |count: &str| format!(r#"{{ "td_target_name": "td_track_end", "td_curve_segcount": {count} }}"#);
+    assert!(!curved_track("1", &target("0")), "an explicit 0 wins over the legacy option");
+    assert!(!curved_track("1", &target("0.0")), "an explicit 0.0 reads the same");
+    assert!(curved_track("0", &target("1")), "an explicit 1 wins over a legacy 0");
+    assert!(curved_track("0", &target("1.0")) && curved_track("0", &target("3")));
+    assert!(curved_track("1", r#"{ "td_target_name": "td_track_end" }"#), "a target without a count follows the legacy option");
+    assert!(curved_track("1.0", r#"{ "td_target_name": "td_track_end" }"#), "a legacy option of 1.0 reads as 1");
 }
 
 const TEARDROP_PARAMETERS: &str = "(teardrops (best_length_ratio 0.5) (max_length 1) (best_width_ratio 1) (max_width 2) (curved_edges no) (filter_ratio 0.9) (enabled yes) (allow_two_segments yes) (prefer_zone_connections yes))";
@@ -193,6 +199,17 @@ fn a_rule_that_tests_the_area_a_candidate_reaches_is_evaluated_on_the_candidate_
 }
 
 #[test]
+fn a_rule_that_tests_the_enclosing_area_is_evaluated_on_the_candidate_and_not_on_the_track() {
+    let band = "(zone (net 0) (net_name \"\") (layers \"F.Cu\") (uuid \"cccccccc-0000-4000-8000-000000000003\") (name \"Band\") (hatch edge 0.5) (keepout (tracks allowed) (vias allowed) (pads allowed) (copperpour allowed) (footprints allowed)) (polygon (pts (xy 9 8) (xy 12.5 8) (xy 12.5 12) (xy 9 12))))";
+    let rules = "(version 1)\n(rule \"band\" (constraint edge_clearance (min 0.7mm)) (condition \"B.enclosedByArea('Band')\"))\n";
+    let edge = edge_line("Edge.Cuts", 10.9, 0.1);
+    let board = via_and_track_board_with_rules(&format!("{band}\n{edge}"), Some(rules));
+    assert_sound_below(&board, 10.2);
+    let unruled = via_and_track_board_with_rules(&format!("{band}\n{edge}"), None);
+    assert!(copper_points(&unruled).iter().any(|point| point.y > mm_to_iu(10.2)), "without the rule the teardrop reaches below 10.2");
+}
+
+#[test]
 fn rules_that_do_not_compile_leave_the_teardrops_as_they_were() {
     let mut board = via_and_track_board("");
     let before = board.zones.clone();
@@ -218,18 +235,47 @@ fn a_refused_update_leaves_every_net_of_the_board_as_it_was() {
     assert_eq!(crate::pcb::write_board(&board), before, "the track keeps its net 0");
 }
 
+const PLAIN_ZONE: &str = "(zone (net 1) (net_name \"N1\") (layer \"F.Cu\") (uuid \"cccccccc-0000-4000-8000-0000000000e1\") (hatch edge 0.5) (connect_pads (clearance 0.2)) (min_thickness 0.2) (fill (thermal_gap 0.5) (thermal_bridge_width 0.5)) (polygon (pts (xy 20 20) (xy 30 20) (xy 30 30) (xy 20 30))))";
+const BROKEN_RULES: &str = "(version 1)\n(rule \"tight\" (constraint clearance (min 5mm)))\n(rule \"broken\" (constraint clearance (min";
+
+fn plain_zone_index(board: &crate::pcb::board::Board) -> u32 {
+    board.zones.iter().position(|zone| !zone.is_teardrop_area()).expect("the plain zone") as u32
+}
+
 #[test]
 fn a_fill_with_rules_that_do_not_compile_refuses_and_leaves_the_board_as_it_was() {
-    let mut board = via_and_track_board("");
-    let before = board.zones.clone();
     let project = ProjectFile::parse("{}").unwrap();
-    let rules = "(version 1)\n(rule \"tight\" (constraint clearance (min 5mm)))\n(rule \"broken\" (constraint clearance (min";
-    let report = crate::pcb::zone_fill::fill_board_zones_with_progress(&mut board, std::path::Path::new("none.kicad_pcb"), Some(&project), &crate::progress_reporter::ProgressReporter::new(0), Some(rules), "");
+    let progress = crate::progress_reporter::ProgressReporter::new(0);
+    let path = std::path::Path::new("none.kicad_pcb");
+    let mut board = via_and_track_board(PLAIN_ZONE);
+    let zone = plain_zone_index(&board);
+    assert!(!board.zones[zone as usize].is_filled, "the zone starts unfilled");
+    let mut filled = board.clone();
+    let report = crate::pcb::zone_fill::fill_board_zones_subset_with_progress(&mut filled, path, Some(&project), &[zone], &progress, Some("(version 1)\n"), "");
+    assert!(report.rules_error.is_none() && filled.zones[zone as usize].is_filled, "with rules that compile the fill changes the zone");
+    let before = crate::pcb::write_board(&board);
+    let report = crate::pcb::zone_fill::fill_board_zones_with_progress(&mut board, path, Some(&project), &progress, Some(BROKEN_RULES), "");
     assert!(report.rules_error.is_some());
-    assert_eq!(board.zones, before);
-    let subset = crate::pcb::zone_fill::fill_board_zones_subset_with_progress(&mut board, std::path::Path::new("none.kicad_pcb"), Some(&project), &[], &crate::progress_reporter::ProgressReporter::new(0), Some(rules), "");
+    assert_eq!(crate::pcb::write_board(&board), before);
+    let subset = crate::pcb::zone_fill::fill_board_zones_subset_with_progress(&mut board, path, Some(&project), &[zone], &progress, Some(BROKEN_RULES), "");
     assert!(subset.rules_error.is_some(), "a fill of some zones refuses too");
-    assert_eq!(board.zones, before);
+    assert_eq!(crate::pcb::write_board(&board), before);
+}
+
+#[test]
+fn a_legacy_board_with_rules_that_do_not_compile_keeps_its_bytes_in_a_full_fill() {
+    let text = format!("{}\n{PLAIN_ZONE})", BOARD_HEAD.replace("(general (thickness 1.6))", "(general (thickness 1.6) (legacy_teardrops yes))"));
+    let mut board = crate::pcb::parse_board(&text).expect("the board parses");
+    assert!(board.legacy_teardrops);
+    let before = crate::pcb::write_board(&board);
+    let project = ProjectFile::parse("{}").unwrap();
+    let progress = crate::progress_reporter::ProgressReporter::new(0);
+    let report = crate::pcb::zone_fill::fill_board_zones_with_progress(&mut board, std::path::Path::new("none.kicad_pcb"), Some(&project), &progress, Some(BROKEN_RULES), "");
+    assert!(report.rules_error.is_some());
+    assert_eq!(crate::pcb::write_board(&board), before);
+    let report = crate::pcb::zone_fill::fill_board_zones_with_progress(&mut board, std::path::Path::new("none.kicad_pcb"), Some(&project), &progress, Some("(version 1)\n"), "");
+    assert!(report.rules_error.is_none());
+    assert_ne!(crate::pcb::write_board(&board), before, "with rules that compile the fill changes the zone");
 }
 
 fn t_junction_board(project: &str, extra: &str) -> crate::pcb::board::Board {
@@ -346,6 +392,17 @@ fn the_four_corners_of_a_junction_and_their_masks_get_eight_distinct_ids() {
 }
 
 #[test]
+fn a_table_cell_that_has_the_id_of_a_fillet_makes_the_fillet_take_another_id() {
+    let fillets = |board: &crate::pcb::board::Board| board.zones.iter().filter(|zone| zone.is_teardrop_area() && zone.is_on_copper_layer()).map(|zone| zone.uuid).collect::<Vec<_>>();
+    let plain = fillets(&t_junction_board(STRAIGHT_T_JUNCTION, ""));
+    assert_eq!(plain.len(), 2);
+    let table = format!("(table (column_count 1) (uuid \"dddddddd-0000-4000-8000-0000000000f1\") (layer \"Margin\") (border (external yes) (header yes) (stroke (width 0.15) (type solid))) (separators (rows no) (cols yes) (stroke (width 0.1) (type solid))) (column_widths 8) (row_heights 4) (cells (table_cell \"c\" (start 30 30) (end 38 34) (margins 1 1 1 1) (span 1 1) (layer \"Margin\") (uuid \"{}\") (effects (font (size 1.27 1.27)) (justify left)))))", plain[0]);
+    let with_table = fillets(&t_junction_board(STRAIGHT_T_JUNCTION, &table));
+    assert_eq!(with_table.len(), 2);
+    assert!(!with_table.contains(&plain[0]), "the id of the table cell stays with the cell");
+}
+
+#[test]
 fn an_id_whose_mask_id_is_taken_moves_on_and_reserves_both_ids() {
     let id = |low: u8| {
         let mut bytes = [0xdd; 16];
@@ -372,6 +429,7 @@ fn a_fillet_that_is_valid_only_at_half_size_is_kept_when_the_full_size_hits_a_ke
 #[test]
 fn t_junction_fillets_are_off_until_the_target_is_enabled() {
     assert!(teardrop_boxes(&t_junction_board("{}", "")).is_empty());
+    assert_eq!(teardrop_boxes(&t_junction_board(STRAIGHT_T_JUNCTION, "")).len(), 2, "the same board has its two fillets once the target is on");
 }
 
 #[test]

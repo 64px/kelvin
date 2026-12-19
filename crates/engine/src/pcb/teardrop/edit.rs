@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use crate::geom::box2::Box2I;
 use crate::geom::rtree::RTree;
 use crate::geom::seg::Seg;
-use crate::geom::V2;
+use crate::geom::shape::{Shape, ShapeRef};
 use crate::kiid::Kiid;
 
 use super::super::board::Board;
@@ -44,12 +44,19 @@ pub struct TeardropEdit {
     pub tracks: BTreeSet<Kiid>,
     pub copper: Vec<DirtyCopper>,
     pub obstacles: Vec<Box2I>,
-    pub junctions: Vec<(V2, PcbLayerId)>,
+    pub contacts: Vec<Contact>,
+    pub areas: Vec<Box2I>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Contact {
+    pub area: Box2I,
+    pub layers: Vec<PcbLayerId>,
 }
 
 impl TeardropEdit {
     pub fn is_empty(&self) -> bool {
-        self.pads_and_vias.is_empty() && self.tracks.is_empty() && self.copper.is_empty() && self.obstacles.is_empty()
+        self.pads_and_vias.is_empty() && self.tracks.is_empty() && self.copper.is_empty() && self.obstacles.is_empty() && self.areas.is_empty()
     }
 }
 
@@ -60,33 +67,74 @@ fn track_uuid(board: &Board, index: u32) -> Kiid {
     }
 }
 
-pub fn teardrop_anchors(board: &Board, connectivity: &ConnectivityData) -> BTreeMap<Kiid, ZoneAnchors> {
+pub fn teardrop_anchors(board: &Board) -> BTreeMap<Kiid, ZoneAnchors> {
+    let zones: Vec<&Zone> = board.zones.iter().filter(|zone| zone.is_teardrop_area() && zone.is_on_copper_layer()).collect();
     let mut anchors = BTreeMap::new();
-    for (index, zone) in board.zones.iter().enumerate() {
-        if !zone.is_teardrop_area() || !zone.is_on_copper_layer() {
-            continue;
+    if zones.is_empty() {
+        return anchors;
+    }
+    let tolerance = mm_to_iu(0.01);
+    let max_error = board.design.max_error;
+    let mut tree: RTree<u32, i32> = RTree::new();
+    let mut owners: Vec<Owner> = Vec::new();
+    let mut add = |bbox: Box2I, owner: Owner| {
+        tree.insert([bbox.x(), bbox.y()], [bbox.right(), bbox.bottom()], owners.len() as u32);
+        owners.push(owner);
+    };
+    for (index, item) in board.tracks.iter().enumerate() {
+        match item {
+            BoardTrack::Track(track) => add(track.bounding_box(board), Owner::Track(index as u32)),
+            BoardTrack::Via(via) => add(via.bounding_box(), Owner::Via(index as u32)),
         }
-        let item = ItemRef::Zone(index as u32);
-        let (pads, vias) = connectivity.connected_pads_and_vias(item);
+    }
+    for (footprint, item) in board.footprints.iter().enumerate() {
+        for (pad, found) in item.pads.iter().enumerate() {
+            add(pad_bbox(found, max_error), Owner::Pad(footprint as u32, pad as u32));
+        }
+    }
+    for zone in zones {
+        let layer = zone.first_layer();
+        let outline = zone_outline_poly_set(zone);
+        let mut area = outline.bbox(0);
+        area.inflate_by(tolerance);
         let mut found = ZoneAnchors::default();
-        for pad in pads {
-            if let ItemRef::Pad { footprint, pad } = pad {
-                found.pads.insert(board.footprints[footprint as usize].pads[pad as usize].uuid);
+        tree.search([area.x(), area.y()], [area.right(), area.bottom()], |slot| {
+            match owners[slot as usize] {
+                Owner::Track(index) => {
+                    if let BoardTrack::Track(track) = &board.tracks[index as usize]
+                        && track.layer == layer
+                        && ShapeRef::PolySet(&outline).collide(&Shape::as_ref(&track.effective_shape(layer, board)), tolerance, None, None)
+                    {
+                        found.tracks.insert(track.uuid);
+                    }
+                }
+                Owner::Via(index) => {
+                    if let BoardTrack::Via(via) = &board.tracks[index as usize]
+                        && via.is_on_layer(layer, board)
+                        && ShapeRef::PolySet(&outline).collide(&ShapeRef::Circle(&via.effective_shape(layer, true, board)), tolerance, None, None)
+                    {
+                        found.vias.insert(via.uuid);
+                    }
+                }
+                Owner::Pad(footprint, pad) => {
+                    let pad = &board.footprints[footprint as usize].pads[pad as usize];
+                    if pad.padstack.layer_set.contains(layer) {
+                        found.pads.insert(pad.uuid);
+                    }
+                }
             }
-        }
-        for via in vias {
-            if let ItemRef::Track(via) = via {
-                found.vias.insert(track_uuid(board, via));
-            }
-        }
-        for track in connectivity.connected_tracks(item) {
-            if let ItemRef::Track(track) = track {
-                found.tracks.insert(track_uuid(board, track));
-            }
-        }
+            true
+        });
         anchors.insert(zone.uuid, found);
     }
     anchors
+}
+
+#[derive(Clone, Copy)]
+enum Owner {
+    Track(u32),
+    Via(u32),
+    Pad(u32, u32),
 }
 
 pub fn track_links(board: &Board, connectivity: &ConnectivityData) -> BTreeMap<Kiid, BTreeSet<Kiid>> {
@@ -116,10 +164,10 @@ pub fn track_links(board: &Board, connectivity: &ConnectivityData) -> BTreeMap<K
 }
 
 pub fn update_teardrops_after_edit(board: &mut Board, rules: &FillRules, anchors: &BTreeMap<Kiid, ZoneAnchors>, mut edit: TeardropEdit) -> Result<(), RulesError> {
+    validate_rules(board, rules)?;
     if board.legacy_teardrops {
         return Ok(());
     }
-    validate_rules(board, rules)?;
     remove_teardrops(board, rules, anchors, &mut edit);
     if edit.pads_and_vias.is_empty() && edit.tracks.is_empty() {
         return Ok(());
@@ -128,11 +176,11 @@ pub fn update_teardrops_after_edit(board: &mut Board, rules: &FillRules, anchors
     Ok(())
 }
 
-fn max_clearance(board: &mut Board, rules: &FillRules) -> i32 {
+fn rule_context(board: &mut Board, rules: &FillRules) -> (i32, bool) {
     let connectivity = ConnectivityData::build(board);
     let expr = expr_board(board, rules, &connectivity);
     let engine = DrcEngine::with_rules_text(&expr, rules.rules_text, rules.rules_name).0;
-    max_clearance_value(&engine, &expr)
+    (max_clearance_value(&engine, &expr), engine.has_geometry_dependent_rules)
 }
 
 fn parameter_reach(params: &Teardrop, base: f64) -> f64 {
@@ -215,14 +263,15 @@ pub(super) fn invalidate_near_obstacles(board: &Board, index: &TrackIndex, desig
 
 pub(super) fn invalidate_incident_tracks(board: &Board, index: &TrackIndex, edit: &mut TeardropEdit) {
     let tolerance = mm_to_iu(0.01);
-    for &(point, layer) in &edit.junctions {
-        let mut around = Box2I::by_corners(point, point);
+    for contact in &edit.contacts {
+        let (point, radius) = (contact.area.center(), (contact.area.width().max(contact.area.height()) / 2) as i32);
+        let mut around = contact.area;
         around.inflate_by(tolerance);
         let mut incident = Vec::new();
         index.near(&around, |found| {
             let BoardTrack::Track(track) = &board.tracks[found as usize] else { return };
-            let touches = track.layer == layer
-                && (track.mid.is_some() || Seg::new(track.start, track.end).distance(point) <= track.width / 2 + tolerance);
+            let touches = contact.layers.contains(&track.layer)
+                && (track.mid.is_some() || Seg::new(track.start, track.end).distance(point) <= radius + track.width / 2 + tolerance);
             if touches {
                 incident.push(track.uuid);
             }
@@ -232,8 +281,12 @@ pub(super) fn invalidate_incident_tracks(board: &Board, index: &TrackIndex, edit
 }
 
 fn remove_teardrops(board: &mut Board, rules: &FillRules, anchors: &BTreeMap<Kiid, ZoneAnchors>, edit: &mut TeardropEdit) {
-    let reach = if edit.copper.is_empty() && edit.obstacles.is_empty() { 0 } else { max_clearance(board, rules) };
-    if !edit.obstacles.is_empty() || (rules.design.teardrop_t_junction.enabled && !edit.junctions.is_empty()) {
+    let (reach, by_geometry) = if edit.copper.is_empty() && edit.obstacles.is_empty() && edit.areas.is_empty() { (0, false) } else { rule_context(board, rules) };
+    if by_geometry {
+        let areas = std::mem::take(&mut edit.areas);
+        edit.obstacles.extend(areas);
+    }
+    if !edit.obstacles.is_empty() || (rules.design.teardrop_t_junction.enabled && !edit.contacts.is_empty()) {
         let index = TrackIndex::build(board);
         invalidate_near_obstacles(board, &index, rules.design, edit, reach);
         if rules.design.teardrop_t_junction.enabled {

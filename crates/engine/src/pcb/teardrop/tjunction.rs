@@ -14,7 +14,7 @@ use super::super::padstack::Teardrop;
 use super::super::units::mm_to_iu;
 use super::super::zone::TeardropType;
 use super::utils::idx_from_lay_net;
-use super::{teardrop_uuid, track_at, TeardropManager};
+use super::{track_at, TeardropManager};
 use crate::pcb::track::BoardTrack;
 
 const MIN_SIN_ANGLE: f64 = 0.42;
@@ -168,6 +168,15 @@ fn fillet(layout: &Layout, scale: f64, curved: bool, max_error: i32) -> Option<V
     (outline.outline_count() == 1 && outline.area() > 0.0 && !outline.is_self_intersecting()).then_some(points)
 }
 
+fn fillet_uuid(stem: &crate::pcb::track::Track, stem_at_start: bool, cross: &crate::pcb::track::Track, cross_toward_end: bool) -> Kiid {
+    Kiid::from_name(&format!("kelvin.t-junction.{}.{}.{}.{}", stem.uuid, u8::from(stem_at_start), cross.uuid, u8::from(cross_toward_end)))
+}
+
+#[cfg(test)]
+thread_local! {
+    pub(crate) static VISITS: std::cell::Cell<(usize, usize)> = const { std::cell::Cell::new((0, 0)) };
+}
+
 fn is_straight(board: &Board, index: u32) -> bool {
     matches!(&board.tracks[index as usize], BoardTrack::Track(track) if track.mid.is_none() && track.start != track.end)
 }
@@ -203,7 +212,7 @@ impl TeardropManager<'_> {
         stems
     }
 
-    fn arms_at(&self, board: &Board, stem_index: u32, stem: &crate::pcb::track::Track, end: V2, far_end: V2, search: i32) -> (Vec<Arm>, V2, bool) {
+    fn arms_at(&self, board: &Board, stem_index: u32, stem: &crate::pcb::track::Track, end: V2, far_end: V2, search: i32) -> (Vec<Arm>, V2) {
         let stem_axis = Seg::new(far_end, end);
         let mut around = Box2I::by_corners(end, end);
         around.inflate_by(search);
@@ -219,9 +228,10 @@ impl TeardropManager<'_> {
             .collect();
         near.sort_by_key(|&index| track_at(board, index).uuid);
         near.dedup();
+        #[cfg(test)]
+        VISITS.with(|visits| visits.set((visits.get().0, visits.get().1 + near.len())));
         let mut arms: Vec<Arm> = Vec::new();
         let mut junction = end;
-        let mut through = false;
         for other_index in near {
             let other = track_at(board, other_index);
             let axis = Seg::new(other.start, other.end);
@@ -243,11 +253,10 @@ impl TeardropManager<'_> {
                 arms.push(Arm { track: other_index, toward_end: false, dir: unit(V2D::from(other.start - meet)), reach: to_start });
                 arms.push(Arm { track: other_index, toward_end: true, dir: unit(V2D::from(other.end - meet)), reach: to_end });
                 junction = meet;
-                through = true;
                 break;
             }
         }
-        (arms, junction, through)
+        (arms, junction)
     }
 
     pub(super) fn add_teardrops_on_t_junctions(&mut self, board: &mut Board, dirty_tracks: Option<&BTreeSet<Kiid>>) {
@@ -260,12 +269,14 @@ impl TeardropManager<'_> {
         let widest = board.tracks.iter().filter_map(|item| if let BoardTrack::Track(track) = item { Some(track.width) } else { None }).max().unwrap_or(0);
         let search = widest / 2 + self.tolerance;
         for stem_index in self.t_junction_stems(board, dirty_tracks) {
+            #[cfg(test)]
+            VISITS.with(|visits| visits.set((visits.get().0 + 1, visits.get().1)));
             let stem = track_at(board, stem_index).clone();
             for (end, far_end) in [(stem.start, stem.end), (stem.end, stem.start)] {
                 if self.pad_or_via_at(board, stem_index, end) {
                     continue;
                 }
-                let (arms, junction, through) = self.arms_at(board, stem_index, &stem, end, far_end, search);
+                let (arms, junction) = self.arms_at(board, stem_index, &stem, end, far_end, search);
                 if arms.len() < 2 {
                     continue;
                 }
@@ -309,8 +320,7 @@ impl TeardropManager<'_> {
                         stem_reach: ki_round(far_end.distance(junction)),
                         cross_reach: arm.reach,
                     };
-                    let slot = if through && side == best_a { 2 } else if through { 3 } else { 2 };
-                    let uuid = teardrop_uuid(&stem, cross_track.uuid, slot);
+                    let uuid = fillet_uuid(&stem, end == stem.start, &cross_track, arm.toward_end);
                     let exempt = [ItemId::Track(stem_index), ItemId::Track(arms[best_a].track), ItemId::Track(arms[best_b].track)];
                     if let Some(points) = self.fit_t_junction_fillet(board, &params, &corner, stem_index, &exempt) {
                         self.create_and_add_teardrop_with_mask(board, TeardropType::TrackEnd, &points, stem_index, uuid);

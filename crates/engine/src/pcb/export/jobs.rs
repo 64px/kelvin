@@ -57,10 +57,11 @@ pub fn run(job: &Job) -> Option<JobOutcome> {
     Some(JobOutcome { code, reporter })
 }
 
-pub(crate) fn fill_all_zones(board: &mut Board, path: &Path, reporter: &mut Reporter) -> ConnectivityData {
+pub(crate) fn fill_all_zones(board: &mut Board, path: &Path, reporter: &mut Reporter) -> Result<ConnectivityData, i32> {
     let report = fill_board_zones(board, path);
     if let Some(message) = report.rules_refusal("The zones were not refilled") {
         reporter.report(format!("{message}\n"), Severity::Error);
+        return Err(ERR_UNKNOWN);
     }
     if !report.refill_converged {
         reporter.report(refill_warning(MAX_REFILL_ITERATIONS), Severity::Warning);
@@ -68,7 +69,7 @@ pub(crate) fn fill_all_zones(board: &mut Board, path: &Path, reporter: &mut Repo
     for zone in report.refused {
         reporter.report(refused_zone_warning(zone), Severity::Warning);
     }
-    build_connectivity(board)
+    Ok(build_connectivity(board))
 }
 
 pub fn get_board(path: &str, reporter: &mut Reporter) -> Option<(Board, BoardFile)> {
@@ -329,7 +330,10 @@ fn job_export_odb(job: &ExportPcbOdb, reporter: &mut Reporter) -> i32 {
     }
     let out_path = full_output_path(&base);
     if job.check_zones_before_export {
-        connectivity = DropLater::new(fill_all_zones(&mut board, &board_file.path, reporter));
+        connectivity = match fill_all_zones(&mut board, &board_file.path, reporter) {
+            Ok(filled) => DropLater::new(filled),
+            Err(code) => return code,
+        };
     }
     let single_file = job.compression_mode != OdbCompression::None;
     if !ensure_path_exists(&out_path, single_file) {

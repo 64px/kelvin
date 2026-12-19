@@ -62,7 +62,7 @@ fn add(board: &mut Board, item: BoardItem) {
 
 pub fn push(board: &mut Board, path: &Path, project: &ProjectFile, rules: &RulesText, removed: &[Kiid], created: Vec<BoardItem>) -> Result<(), String> {
     let connectivity = ConnectivityData::build(board);
-    let anchors = teardrop_anchors(board, &connectivity);
+    let anchors = teardrop_anchors(board);
     let links = track_links(board, &connectivity);
     let mut touched: Vec<BoardItem> = removed.iter().filter_map(|id| top_level_item(board, *id)).collect();
     for id in removed {

@@ -184,6 +184,8 @@ pub struct Commit<'a> {
     teardrop_anchors: Option<std::collections::BTreeMap<Kiid, crate::pcb::teardrop::ZoneAnchors>>,
     track_links: std::collections::BTreeMap<Kiid, std::collections::BTreeSet<Kiid>>,
     skip_teardrops: bool,
+    fill_pending: bool,
+    covered: usize,
     records_changes_only: bool,
     autoplace_hooks: super::ar_autoplacer::AutoplaceHooks,
     current_track_width: Option<i32>,
@@ -208,7 +210,7 @@ pub(super) struct Finished {
 impl<'a> Commit<'a> {
     pub(super) fn new(design: &'a mut Design, project: Option<&'a Project>) -> Commit<'a> {
         let skip_teardrops = design.keep_nets_on_commit;
-        Commit { design, project, edited: None, pickers: Vec::new(), outputs: Vec::new(), files: Vec::new(), typed: None, teardrop_anchors: None, track_links: Default::default(), skip_teardrops, records_changes_only: false, autoplace_hooks: Default::default(), current_track_width: None, free_pads: false, pending_fill: None, pending_autoroute: None, route_stamp: None, resume_at: None, route_resumes: Default::default(), route_tool: None, run_job: Arc::new(Job::default()), current_call: 0 }
+        Commit { design, project, edited: None, pickers: Vec::new(), outputs: Vec::new(), files: Vec::new(), typed: None, teardrop_anchors: None, track_links: Default::default(), skip_teardrops, fill_pending: false, covered: 0, records_changes_only: false, autoplace_hooks: Default::default(), current_track_width: None, free_pads: false, pending_fill: None, pending_autoroute: None, route_stamp: None, resume_at: None, route_resumes: Default::default(), route_tool: None, run_job: Arc::new(Job::default()), current_call: 0 }
     }
 
     pub(super) fn with_autoplace_hooks(mut self, hooks: super::ar_autoplacer::AutoplaceHooks) -> Commit<'a> {
@@ -279,7 +281,15 @@ impl<'a> Commit<'a> {
     }
 
     pub(super) fn skip_teardrops(&mut self) {
-        self.skip_teardrops = true;
+        self.fill_pending = true;
+    }
+
+    pub(super) fn cover_filled_teardrops(&mut self) {
+        if std::mem::take(&mut self.fill_pending) {
+            self.covered = self.pickers.len();
+            self.teardrop_anchors = None;
+            self.track_links.clear();
+        }
     }
 
     pub(super) fn record_changes_only(&mut self) {
@@ -303,10 +313,8 @@ impl<'a> Commit<'a> {
             return;
         }
         let Some((_, board)) = &self.design.board else { return };
-        let (anchors, links) = match self.design.connectivity() {
-            Some(connectivity) => (crate::pcb::teardrop::teardrop_anchors(board, connectivity), crate::pcb::teardrop::track_links(board, connectivity)),
-            None => Default::default(),
-        };
+        let anchors = crate::pcb::teardrop::teardrop_anchors(board);
+        let links = self.design.connectivity().map(|connectivity| crate::pcb::teardrop::track_links(board, connectivity)).unwrap_or_default();
         self.teardrop_anchors = Some(anchors);
         self.track_links = links;
     }
@@ -681,9 +689,18 @@ impl<'a> Commit<'a> {
     }
 
     pub(super) fn touched(&self, wanted: impl Fn(DocId) -> bool) -> Vec<(DocId, Option<Seen<'_>>, Option<Seen<'_>>)> {
+        self.touched_from(0, wanted)
+    }
+
+    pub(super) fn touched_after_fills(&self, wanted: impl Fn(DocId) -> bool) -> Vec<(DocId, Option<Seen<'_>>, Option<Seen<'_>>)> {
+        self.touched_from(self.covered, wanted)
+    }
+
+    fn touched_from(&self, start: usize, wanted: impl Fn(DocId) -> bool) -> Vec<(DocId, Option<Seen<'_>>, Option<Seen<'_>>)> {
         let now = |doc: DocId, id: Kiid, at: Slot| self.design.locate_near(doc, id, at).map(|slot| self.design.seen(doc, slot));
         self.pickers
             .iter()
+            .skip(start)
             .filter(|picker| picker.doc().is_some_and(&wanted))
             .filter_map(|picker| match picker {
                 Picker::New { doc, id, slot, .. } => Some((*doc, None, now(*doc, *id, *slot))),

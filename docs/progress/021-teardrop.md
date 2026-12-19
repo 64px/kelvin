@@ -110,3 +110,26 @@ KiCad 10.0.8 DRC (`kcli pcb drc --severity-all`) on seven boards with teardrops 
 | Minor 10: boundary | `search_scales` tries full size first; the 1.000001 factor only lifts the lower bound of the search. |
 | KiCad refill of T copper | Stock KiCad 10.0.8 removes the fillets on a refill. Numbers and the way to prevent it (plain zones, with the price) in the deviation entry "T-junction teardrops". |
 | Other fill callers | Every caller of a fill with an error channel refuses with the reason; the callers without one are shown to run after a refill that refuses. List in the deviation entry "Teardrops keep out of keepouts". |
+
+## Review round 4 (Astra round 3 on b034c8693: 9 blockers and 4 test notes, 2026-12-19)
+
+| Blocker | Fix | Test |
+| --- | --- | --- |
+| 1 Legacy board refilled with broken rules | `update_teardrops` and `update_teardrops_after_edit` (`teardrop/mod.rs`, `teardrop/edit.rs`) validate the rules before the `legacy_teardrops` return, so the fill refuses before it clears anything. | `a_legacy_board_with_rules_that_do_not_compile_keeps_its_bytes_in_a_full_fill` |
+| 2 DRC and fab jobs go on after a refused refill | The DRC job returns at once (before report and saved board). `fill_all_zones` (`pcb/export/jobs.rs`) and `LoadedBoard::fill_all_zones` (`pcb/plot/jobs.rs`) return `Err(code)`; the ODB export and the five plot jobs return it before any output. | `a_drc_job_that_cannot_refill_zones_stops_before_its_report_and_its_saved_board`, `a_plot_job_that_cannot_refill_zones_stops_before_it_plots` (SVG and gerbers), `an_odb_export_that_cannot_refill_zones_stops_before_it_exports` (`pcb/export/refused_fill_tests.rs`) |
+| 3 Panel claims a refused fill succeeded | `fab/panel/build.rs` returns `FabError::Invalid` with the refusal. | `a_panel_whose_zones_cannot_be_refilled_for_rules_that_do_not_compile_is_refused` |
+| 4 Batch add then delete of a stem leaves copper | A command that fills zones now covers the changes before it (`Commit::cover_filled_teardrops`, called after each command in `run_calls`); the changes after it are updated. | `deleting_the_stem_in_the_batch_that_adds_the_fillets_leaves_no_fillet_behind` |
+| 5 Unfilled fillets have no anchors | `teardrop_anchors(board)` (`teardrop/edit.rs`) finds the owners geometrically (outline against track, via and pad boxes), not through the connectivity of the fill. | `fillets_that_are_unfilled_still_follow_a_fourth_arm_and_a_deleted_stem` |
+| 6 Same-net via at a T | `TeardropEdit.contacts` holds the old and new bounds of every pad, via and track end with their layers; `invalidate_incident_tracks` rebuilds the tracks of any net that touch them. | `a_via_of_the_same_net_added_at_a_junction_replaces_its_fillets_and_deleting_it_brings_them_back` |
+| 7 Spatial rules on the original track | `enclosedByArea` and the courtyard search use the candidate; rule areas, footprint rule areas and courtyards are collected as `areas` and invalidate when a rule has a geometry condition. The one predicate that cannot take the replacement (`enclosedByArea` of an edge, a zero-width stroke) is named in the deviation entry. | `a_rule_that_tests_the_enclosing_area_is_evaluated_on_the_candidate_and_not_on_the_track`, `a_rule_area_added_near_a_teardrop_regenerates_it_when_a_rule_tests_the_area` |
+| 8 Ids depend on edit history | `fillet_uuid` (`teardrop/tjunction.rs`) is a name hash of the corner; `board_item_ids` reserves table cell ids. | `the_ids_of_a_fillet_do_not_depend_on_which_junction_was_edited_before`, `a_table_cell_that_has_the_id_of_a_fillet_makes_the_fillet_take_another_id` |
+| 9 Curve count `0.0` | One conversion, `curved_edges_of` (`pcb/design_settings.rs`), used by the generation and the setup page. | `zero_curve_segcount_loads_as_straight_edges_after_a_curved_legacy_option`, `a_numeric_curve_count_reads_the_same_in_the_setup_and_survives_an_unrelated_write_back` |
+
+| Test note | Result |
+| --- | --- |
+| (a) Scale test | Counts the stems and arm candidates one edit visits on a board of 2,500 open-ended tracks (at most 8 and 40) and compares with a full rebuild; no wall-clock bound. |
+| (b) Empty-subset fill | `a_fill_with_rules_that_do_not_compile_refuses_and_leaves_the_board_as_it_was` uses an unfilled plain zone, a positive control with valid rules, and bytes compared after a full and a subset fill with broken rules. |
+| (c) T target and zero count | `t_junction_fillets_are_off_until_the_target_is_enabled` has a positive control; the zero-count test covers 0, 0.0, 1, 1.0, 3 and a target without a count. |
+| (d) `xtask` gate | `xtask/src/zones.rs` (`fill_checked`, `gate_fill`, `filled_digest`) fails a refused fill before it compares or hashes. |
+
+Decision of the orchestrator: the T fillets stay teardrop zones (deviation entry "T-junction teardrops").

@@ -8,11 +8,12 @@ use crate::pcb::design_settings::BoardDesignSettings;
 use crate::pcb::item::Drawing;
 use crate::pcb::dimension_geom::dimension_bbox;
 use crate::pcb::footprint::Footprint;
-use crate::pcb::item_bbox::{drawing_bbox, text_bbox};
+use crate::geom::box2::Box2I;
+use crate::pcb::item_bbox::{drawing_bbox, footprint_bbox, text_bbox};
 use crate::pcb::drc::geometry::zone_bbox;
 use crate::pcb::layer::{Lset, PcbLayerId, EDGE_CUTS, MARGIN};
 use crate::pcb::pad::PadAttrib;
-use crate::pcb::teardrop::{DirtyCopper, TeardropEdit};
+use crate::pcb::teardrop::{Contact, DirtyCopper, TeardropEdit};
 use crate::pcb::track::BoardTrack;
 use crate::pcb::zone::Zone;
 
@@ -51,7 +52,7 @@ fn drawing_copper(edit: &mut TeardropEdit, board: &Board, footprint: Option<&Foo
 
 fn collect(commit: &Commit, board: &Board, max_error: i32) -> TeardropEdit {
     let mut items = Vec::new();
-    for (_, before, after) in commit.touched(|doc| doc == DocId::Board) {
+    for (_, before, after) in commit.touched_after_fills(|doc| doc == DocId::Board) {
         for item in [before, after] {
             if let Some(Seen::Board(item)) = item {
                 items.push(item);
@@ -69,6 +70,7 @@ pub fn teardrop_edit(board: &Board, items: &[BoardRef], track_links: impl Fn(&Ki
                 for (pad, &bbox) in footprint.pads.iter().zip(pad_boxes(footprint).iter()) {
                     edit.pads_and_vias.insert(pad.uuid);
                     let layers = copper_layers(board, pad.padstack.layer_set);
+                    edit.contacts.push(Contact { area: bbox, layers: layers.clone() });
                     edit.copper.push(DirtyCopper { bbox, net: pad.net, layers });
                     if pad.attribute == PadAttrib::Npth {
                         edit.obstacles.push(bbox);
@@ -78,6 +80,8 @@ pub fn teardrop_edit(board: &Board, items: &[BoardRef], track_links: impl Fn(&Ki
                     drawing_copper(&mut edit, board, Some(footprint), drawing);
                 }
                 edit.obstacles.extend(footprint.zones.iter().filter(|zone| zone.is_track_keepout()).map(zone_bbox));
+                edit.areas.extend(footprint.zones.iter().filter(|zone| zone.is_rule_area).map(zone_bbox));
+                edit.areas.extend(footprint_bbox(board, footprint, false));
                 for field in &footprint.fields {
                     let layers = copper_layers(board, Lset::of(&[field.text.layer]));
                     if !layers.is_empty() {
@@ -87,7 +91,9 @@ pub fn teardrop_edit(board: &Board, items: &[BoardRef], track_links: impl Fn(&Ki
             }
             BoardRef::Track(BoardTrack::Track(track)) => {
                 edit.tracks.insert(track.uuid);
-                edit.junctions.extend([(track.start, track.layer), (track.end, track.layer)]);
+                for end in [track.start, track.end] {
+                    edit.contacts.push(Contact { area: Box2I::by_corners(end, end), layers: vec![track.layer] });
+                }
                 edit.copper.push(DirtyCopper { bbox: track.bounding_box(board), net: track.net, layers: vec![track.layer] });
                 edit.pads_and_vias.extend(track_links(&track.uuid));
             }
@@ -95,10 +101,12 @@ pub fn teardrop_edit(board: &Board, items: &[BoardRef], track_links: impl Fn(&Ki
                 edit.pads_and_vias.insert(via.uuid);
                 let board_copper = Lset::all_cu_mask(board.copper_layer_count);
                 let layers: Vec<PcbLayerId> = board_copper.cu_stack().into_iter().filter(|layer| via.is_on_layer(*layer, board)).collect();
+                edit.contacts.push(Contact { area: via.bounding_box(), layers: layers.clone() });
                 edit.copper.push(DirtyCopper { bbox: via.bounding_box(), net: via.net, layers });
             }
             BoardRef::Drawing(drawing) => drawing_copper(&mut edit, board, None, drawing),
             BoardRef::Zone(zone) if zone.is_track_keepout() => edit.obstacles.push(zone_bbox(zone)),
+            BoardRef::Zone(zone) if zone.is_rule_area => edit.areas.push(zone_bbox(zone)),
             _ => {}
         }
     }
@@ -434,6 +442,85 @@ mod tests {
         let mut board = engine.design().pcb().clone();
         let error = super::super::pcb_route_auto::planes::refill(&mut board, &inputs, &super::super::job::Job::default(), false).unwrap_err();
         assert!(error.contains("custom rules do not compile"), "{error}");
+    }
+
+    fn copper_teardrops(engine: &Engine) -> Vec<crate::pcb::zone::Zone> {
+        teardrops(engine).into_iter().filter(|zone| zone.is_on_copper_layer()).collect()
+    }
+
+    #[test]
+    fn deleting_the_stem_in_the_batch_that_adds_the_fillets_leaves_no_fillet_behind() {
+        let mut engine = super::super::pcb_tests::board_with_project("t-batch-delete", "");
+        add(&mut engine, arm(LEFT, (5.0, 10.0), (10.0, 10.0)));
+        add(&mut engine, arm(RIGHT, (10.0, 10.0), (15.0, 10.0)));
+        add(&mut engine, arm(UP, (10.0, 6.0), (10.0, 10.0)));
+        engine
+            .apply_batch(&[call("board.edit_teardrops", json!({ "action": "add", "t_junctions": true })), call("item.delete", json!({ "ids": [UP] }))])
+            .unwrap();
+        assert!(copper_teardrops(&engine).is_empty(), "the fillets of a deleted stem are gone");
+        assert_the_teardrops_of_a_full_rebuild(&engine, None);
+    }
+
+    #[test]
+    fn fillets_that_are_unfilled_still_follow_a_fourth_arm_and_a_deleted_stem() {
+        let mut engine = split_t();
+        assert!(teardrops(&engine).iter().all(|zone| zone.is_filled), "the fillets start filled");
+        engine.apply_batch(&[call("zone.unfill", json!({}))]).unwrap();
+        assert!(teardrops(&engine).iter().all(|zone| !zone.is_filled), "the fillets are unfilled");
+        add(&mut engine, arm(DOWN, (10.0, 10.0), (10.0, 14.0)));
+        assert_eq!(copper_teardrops(&engine).len(), 4, "the fourth arm gives a fillet in each of the four corners");
+        assert_distinct_ids(&engine);
+        assert_the_teardrops_of_a_full_rebuild(&engine, None);
+        engine.apply_batch(&[call("zone.unfill", json!({}))]).unwrap();
+        engine.apply_batch(&[call("item.delete", json!({ "ids": [DOWN, UP] }))]).unwrap();
+        assert!(copper_teardrops(&engine).is_empty(), "no unfilled fillet is left without its stem");
+        assert_the_teardrops_of_a_full_rebuild(&engine, None);
+    }
+
+    #[test]
+    fn a_via_of_the_same_net_added_at_a_junction_replaces_its_fillets_and_deleting_it_brings_them_back() {
+        const PLAIN_VIA: &str = "dddddddd-0000-4000-8000-0000000000c1";
+        let mut engine = split_t();
+        let before: Vec<_> = teardrops(&engine).iter().map(|zone| (zone.uuid, zone.outline.clone())).collect();
+        add(&mut engine, format!("(via (at 10 10) (size 1) (drill 0.3) (layers \"F.Cu\" \"B.Cu\") (net \"N1\") (uuid \"{PLAIN_VIA}\"))"));
+        let with_via: Vec<_> = teardrops(&engine).iter().map(|zone| (zone.uuid, zone.outline.clone())).collect();
+        assert_ne!(with_via, before, "the junction is a via contact now and the fillets of the bare junction are gone");
+        assert_the_teardrops_of_a_full_rebuild(&engine, None);
+        engine.apply_batch(&[call("item.delete", json!({ "ids": [PLAIN_VIA] }))]).unwrap();
+        let restored: Vec<_> = teardrops(&engine).iter().map(|zone| (zone.uuid, zone.outline.clone())).collect();
+        assert_eq!(restored, before);
+    }
+
+    #[test]
+    fn a_rule_area_added_near_a_teardrop_regenerates_it_when_a_rule_tests_the_area() {
+        const BAND: &str = "dddddddd-0000-4000-8000-0000000000c2";
+        let rules = "(version 1)\n(rule \"band\" (constraint edge_clearance (min 0.7mm)) (condition \"B.intersectsArea('Band')\"))\n";
+        let mut engine = two_pairs();
+        engine.apply_batch(&[call("drc_rules.set", json!({ "text": rules }))]).unwrap();
+        add(&mut engine, format!("(gr_line (start 5 10.9) (end 20 10.9) (stroke (width 0.1) (type default)) (layer \"Edge.Cuts\") (uuid \"{EDGE}\"))"));
+        let before = near_the_first_via(&engine);
+        assert!(before[0].outline[0].points.iter().any(|point| point.y > 10_200_000), "without the area the teardrop keeps only 0.5 mm from the edge");
+        add(&mut engine, format!("(zone (net 0) (net_name \"\") (layers \"F.Cu\") (uuid \"{BAND}\") (name \"Band\") (hatch edge 0.5) (keepout (tracks allowed) (vias allowed) (pads allowed) (copperpour allowed) (footprints allowed)) (polygon (pts (xy 10.3 8) (xy 13 8) (xy 13 12) (xy 10.3 12))))"));
+        let after = near_the_first_via(&engine);
+        assert!(after[0].outline[0].points.iter().all(|point| point.y <= 10_200_000), "the area makes the rule apply and the teardrop keeps 0.7 mm from the edge");
+        assert_the_teardrops_of_a_full_rebuild(&engine, Some(rules));
+    }
+
+    #[test]
+    fn the_ids_of_a_fillet_do_not_depend_on_which_junction_was_edited_before() {
+        let (first, second) = ((("dddddddd-0000-4000-8000-000000000110", "dddddddd-0000-4000-8000-000000000111"), "dddddddd-0000-4000-8000-000000000112"), (("dddddddd-0000-4000-8000-000000000120", "dddddddd-0000-4000-8000-000000000121"), "dddddddd-0000-4000-8000-000000000122"));
+        let mut engine = super::super::pcb_tests::board_with_project("t-history-free-ids", "");
+        for (((left, right), up), y) in [(first, 10.0), (second, 30.0)] {
+            add(&mut engine, arm(left, (5.0, y), (10.0, y)));
+            add(&mut engine, arm(right, (10.0, y), (15.0, y)));
+            add(&mut engine, arm(up, (10.0, y - 4.0), (10.0, y)));
+        }
+        engine.apply_batch(&[call("board.edit_teardrops", json!({ "action": "add", "t_junctions": true }))]).unwrap();
+        assert_eq!(copper_teardrops(&engine).len(), 4);
+        assert_distinct_ids(&engine);
+        engine.apply_batch(&[call("item.delete", json!({ "ids": [first.0.0, first.0.1, first.1] }))]).unwrap();
+        assert_eq!(copper_teardrops(&engine).len(), 2, "the second junction keeps its fillets");
+        assert_the_teardrops_of_a_full_rebuild(&engine, None);
     }
 
     #[test]

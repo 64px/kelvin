@@ -5,7 +5,7 @@
 use serde_json::{Map, Value, json};
 
 use crate::pcb::board::Board;
-use crate::pcb::design_settings::{BoardDesignSettings, T_JUNCTION_KEY};
+use crate::pcb::design_settings::{curved_edges_of, BoardDesignSettings, T_JUNCTION_KEY};
 use crate::pcb::units::mm_to_iu;
 use crate::project::project_file::ProjectFile;
 
@@ -88,8 +88,8 @@ fn load_teardrops(file: &ProjectFile) -> Teardrops {
             if let Some(value) = entry.get("td_allow_use_two_tracks").and_then(Value::as_bool) {
                 target.allow_two_tracks = value;
             }
-            if let Some(count) = entry.get("td_curve_segcount").and_then(Value::as_i64) {
-                target.curved_edges = count > 0;
+            if let Some(curved) = entry.get("td_curve_segcount").and_then(curved_edges_of) {
+                target.curved_edges = curved;
             }
             if let Some(value) = entry.get("td_on_pad_in_zone").and_then(Value::as_bool) {
                 target.on_pads_in_zones = value;
@@ -126,8 +126,8 @@ fn read_entry(target: &mut Teardrop, entry: &Map<String, Value>) {
     if let Some(value) = entry.get("td_height_ratio").and_then(Value::as_f64) {
         target.width_ratio = value;
     }
-    if let Some(count) = entry.get("td_curve_segcount").and_then(Value::as_i64) {
-        target.curved_edges = count > 0;
+    if let Some(curved) = entry.get("td_curve_segcount").and_then(curved_edges_of) {
+        target.curved_edges = curved;
     }
     if let Some(value) = entry.get("td_width_to_size_filter_ratio").and_then(Value::as_f64) {
         target.filter_ratio = value;

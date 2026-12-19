@@ -32,7 +32,6 @@ use kelvin_engine::pcb::net_settings::NetSettings;
 use kelvin_engine::pcb::netclass::NetClass;
 use kelvin_engine::pcb::track::{BoardTrack, Via};
 use kelvin_engine::pcb::write_board;
-use kelvin_engine::pcb::connectivity::ConnectivityData;
 use kelvin_engine::pcb::teardrop::{teardrop_anchors, TeardropEdit};
 use kelvin_engine::pcb::zone_fill::update_board_teardrops_after_edit;
 use kelvin_engine::project::project_file::ProjectFile;
@@ -835,8 +834,7 @@ fn run_commit_script(
     let mut rebuilt_board = kept_board.clone();
     let project = std::fs::read_to_string(path.with_extension("kicad_pro")).ok().and_then(|text| ProjectFile::parse(&text).ok()).unwrap_or_else(|| ProjectFile::parse("{}").expect("an empty project parses"));
     if !rebuilt_board.legacy_teardrops {
-        let connectivity = ConnectivityData::build(&mut rebuilt_board);
-        let orphans: BTreeSet<Kiid> = teardrop_anchors(&rebuilt_board, &connectivity)
+        let orphans: BTreeSet<Kiid> = teardrop_anchors(&rebuilt_board)
             .into_iter()
             .filter(|(_, anchors)| anchors.pads.is_empty() && anchors.vias.is_empty() && anchors.tracks.is_empty())
             .map(|(id, _)| id)
@@ -847,7 +845,8 @@ fn run_commit_script(
             tracks: rebuilt_board.tracks.iter().filter_map(|track| match track { BoardTrack::Track(track) => Some(track.uuid), BoardTrack::Via(_) => None }).collect(),
             copper: Vec::new(),
             obstacles: Vec::new(),
-            junctions: Vec::new(),
+            contacts: Vec::new(),
+            areas: Vec::new(),
         };
         let rules = &snapshot.rules;
         if let Err(error) = update_board_teardrops_after_edit(&mut rebuilt_board, path, Some(&project), rules.text.as_deref(), &rules.name, &BTreeMap::new(), all_copper) {

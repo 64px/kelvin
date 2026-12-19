@@ -7,7 +7,7 @@ mod tests;
 mod tjunction;
 mod utils;
 
-pub use edit::{teardrop_anchors, track_links, update_teardrops_after_edit, DirtyCopper, TeardropEdit, ZoneAnchors};
+pub use edit::{teardrop_anchors, track_links, update_teardrops_after_edit, Contact, DirtyCopper, TeardropEdit, ZoneAnchors};
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
@@ -31,6 +31,7 @@ use super::drc::engine::{DrcEngine, RulesError};
 use super::drc::geometry::zone_outline_poly_set;
 use super::drc::rtree::DrcRtree;
 use super::expr::item::ItemId;
+use super::item::Drawing;
 use super::expr::{ExprBoard, ExprState};
 use super::layer::{Lset, PcbLayerId, B_MASK, F_CU, F_MASK};
 use super::padstack::Teardrop;
@@ -39,6 +40,16 @@ use super::track::{BoardTrack, Track};
 use super::units::mm_to_iu;
 use super::zone::{HatchStyle, IslandRemovalMode, TeardropType, Zone, ZoneConnection, ZoneFill};
 use super::zone_fill::{expr_board, validate_rules, FillRules};
+
+#[cfg(test)]
+pub(crate) fn tjunction_visits() -> (usize, usize) {
+    tjunction::VISITS.with(std::cell::Cell::get)
+}
+
+#[cfg(test)]
+pub(crate) fn tjunction_visits_reset() {
+    tjunction::VISITS.with(|visits| visits.set((0, 0)));
+}
 
 const MAGIC_TEARDROP_ZONE_ID: u32 = 30000;
 
@@ -73,10 +84,10 @@ struct TeardropManager<'r> {
 }
 
 pub fn update_teardrops(board: &mut Board, rules: &FillRules) -> Result<Option<ConnectivityData>, RulesError> {
+    validate_rules(board, rules)?;
     if board.legacy_teardrops {
         return Ok(None);
     }
-    validate_rules(board, rules)?;
     let zones = board.zones.len();
     board.zones.retain(|zone| !zone.is_teardrop_area());
     let unchanged = board.zones.len() == zones;
@@ -157,6 +168,13 @@ fn board_item_ids(board: &Board) -> HashSet<Kiid> {
     ids.extend(board.groups.iter().map(|group| group.uuid));
     ids.extend(board.points.iter().map(|point| point.uuid));
     ids.extend(board.generators.iter().map(|generator| generator.uuid));
+    let mut cells = |drawing: &Drawing| {
+        if let Drawing::Table(table) = drawing {
+            ids.extend(table.cells.iter().map(|cell| cell.textbox.uuid));
+        }
+    };
+    board.drawings.iter().for_each(&mut cells);
+    board.footprints.iter().flat_map(|footprint| &footprint.drawings).for_each(&mut cells);
     for footprint in &board.footprints {
         ids.insert(footprint.uuid);
         ids.extend(footprint.pads.iter().map(|pad| pad.uuid));

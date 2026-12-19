@@ -277,7 +277,7 @@ impl BoardDesignSettings {
             }
         };
         let flag = |entry: &Map<String, Value>, key: &str| entry.get(key).and_then(Value::as_bool);
-        let curved = |entry: &Map<String, Value>| entry.get("td_curve_segcount").and_then(Value::as_f64).map(|count| count as i64 > 0);
+        let curved = |entry: &Map<String, Value>| entry.get("td_curve_segcount").and_then(curved_edges_of);
         for entry in entries("teardrop_options") {
             let td = &mut self.teardrop_track;
             if let Some(value) = flag(entry, "td_allow_use_two_tracks") {
@@ -317,6 +317,10 @@ impl BoardDesignSettings {
 
 pub const T_JUNCTION_KEY: &str = "teardrop_t_junction";
 
+pub(crate) fn curved_edges_of(count: &Value) -> Option<bool> {
+    count.as_f64().map(|count| count as i64 > 0)
+}
+
 fn read_teardrop_entry(td: &mut Teardrop, entry: &Map<String, Value>) {
     let flag = |key: &str| entry.get(key).and_then(Value::as_bool);
     if let Some(value) = flag("td_enabled") {
@@ -334,8 +338,8 @@ fn read_teardrop_entry(td: &mut Teardrop, entry: &Map<String, Value>) {
     if let Some(value) = entry.get("td_height_ratio").and_then(Value::as_f64) {
         td.best_width_ratio = value;
     }
-    if let Some(count) = entry.get("td_curve_segcount").and_then(Value::as_f64) {
-        td.curved_edges = count as i64 > 0;
+    if let Some(curved) = entry.get("td_curve_segcount").and_then(curved_edges_of) {
+        td.curved_edges = curved;
     }
     if let Some(value) = entry.get("td_width_to_size_filter_ratio").and_then(Value::as_f64) {
         td.filter_ratio = value;
