@@ -40,7 +40,8 @@ AI is optional. You can design, check, and export a board without an agent, an a
 | Task | Where to go |
 | --- | --- |
 | Rotate a part by 90 degrees | Select it and press `R` (counterclockwise) or `Shift+R` (clockwise). See [Board layout and routing](board.md#move-rotate-and-flip) |
-| Rotate by an exact angle | [Board layout and routing](board.md#move-rotate-and-flip) |
+| Rotate by an exact angle | Select the part, press `Ctrl+R` (`Cmd+R` on macOS), type the angle and press `Enter`. See [Board layout and routing](board.md#move-rotate-and-flip) |
+| Shorten and straighten tracks | [Board layout and routing](board.md#optimize-tracks) |
 | Switch the active layer | [Board layout and routing](board.md#layers) |
 | Fill or unfill zones | Press `B` to fill all zones, or `Ctrl+B` to unfill them. See [Zones](board.md#zones) |
 | Run design rule checks | [Checks](checks.md#run-a-check) |
@@ -56,6 +57,8 @@ AI is optional. You can design, check, and export a board without an agent, an a
 | Run checks and exports in CI | [Command line](command-line.md#run-checks-and-exports-without-the-app) |
 | Use KiCad's shortcuts | [Coming from KiCad and Altium](from-kicad-and-altium.md#use-kicads-shortcuts) |
 | See every shortcut | [Keyboard shortcuts](keyboard-shortcuts.md) |
+| See what changed in this version | [The window](window.md#whats-new), or **Help > What's new** |
+| Update Kelvin, or turn automatic updates off | [The window](window.md#updates) |
 
 ## Conventions
 

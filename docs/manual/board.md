@@ -8,6 +8,8 @@ Open the **Board** view to edit a project's `.kicad_pcb`. The left sidebar holds
 
 Run **Update PCB from Schematic...** (`F8`) whenever you change the schematic. New footprints arrive beside the board, unrouted, while existing placement and routing stay in place. See [Schematic editing](schematic.md#send-the-schematic-to-the-board).
 
+A project that has a schematic and no `.kicad_pcb` opens on its schematic. Choose **Board** and Kelvin shows an empty board named after the project, with a note that it has no footprints yet. Nothing is written to disk until you save the board. Run **Update PCB from Schematic...** to bring the parts in.
+
 ## Board setup
 
 Open **File > Board Setup...** to configure the board stack-up, net classes, design rule constraints, pre-defined track and via sizes, and the severity of each DRC rule. Kelvin saves this setup in the project files so KiCad 10 reads it directly. For board-house stack-ups and the track widths that hit a target impedance, see `kelvin pcb stackup` in [Command line](command-line.md).
@@ -28,7 +30,9 @@ Open **File > Board Setup...** to configure the board stack-up, net classes, des
 Items snap to the active grid. Press `N` and `Shift+N` to switch to the next and previous grid, and press `Ctrl+U` to switch units.
 
 - **Rotate by 90 degrees:** Press `R` to rotate counterclockwise and `Shift+R` to rotate clockwise. To change the step angle for each `R` press (default: 90 degrees), open **Preferences > PCB Editor > Editing Options > Step for rotate commands**.
-- **Rotate by an exact angle or move to coordinates:** Run **Move Exactly...** (`Shift+M`). The **Move Item** dialog includes a **Rotate** field and a **Rotate around** choice: **Item anchor**, **Selection center**, **Drill/place origin**, or **Local coordinates origin**. To position relative to another object, run **Position Relative To...** (`Shift+P`). To move each selected item one at a time, run **Move Individually** (`Ctrl+M`).
+- **Rotate by any angle:** Select the part (or point at it) and press `Ctrl+R` (`Cmd+R` on macOS), or run **Rotate by Angle**. A small card named for the part, for example **Rotate U1**, opens below it with a field in degrees. Type an angle and the part turns on the board as you type. A positive angle turns counterclockwise, like `R`, and a comma works as a decimal mark. Press `Enter` to apply it as one undo step, or `Esc` to put the part back. An empty field or `0` changes nothing. With several items selected they turn around the center of the selection. Any other command, an undo, or a click on the canvas closes the card without applying. It works in the board and footprint editors. The schematic turns items in steps of 90 degrees only, so use `R` there.
+- **Move to coordinates, or rotate around a point:** Run **Move Exactly...** (`Shift+M`). The **Move Item** dialog includes a **Rotate** field and a **Rotate around** choice: **Item anchor**, **Selection center**, **Drill/place origin**, or **Local coordinates origin**. To position relative to another object, run **Position Relative To...** (`Shift+P`). To move each selected item one at a time, run **Move Individually** (`Ctrl+M`).
+- **Pan while you move:** While you hold a move, a route, a drawn shape, a measurement or a selection box, push the pointer to the edge of the canvas and the view pans that way. It pans faster the closer the pointer is to the edge, and it stops when you move back, release, or switch to another window. The view also keeps panning if the pointer leaves the canvas at its edge. Turn it off with **Preferences > Common > Mouse and Touchpad > Automatically pan while moving object**, and set the speed with **Auto pan speed** (1 to 10). It is on by default. If your settings already turned it off, it stays off.
 - **Flip sides:** Press `F` (**Change Side / Flip**) to move the selection to the opposite side of the board.
 - **Constrain angles:** Turn on **Preferences > PCB Editor > Editing Options > Constrain actions to H, V, 45 degrees** to constrain moves. While drawing, press `Shift+Space` to cycle the line mode.
 
@@ -57,6 +61,8 @@ Track widths and via sizes come from each net's net class and the pre-defined si
 | Cycle the router mode (shove, walkaround, highlight collisions) | `Shift+R` |
 | Open the router settings | **Interactive Router Settings...** (`Ctrl+Shift+,`) |
 
+By default a track leaves and enters a pad straight along one of the pad's axes, for one track width past the pad edge, before it bends. For a pad that is turned by an angle that is not a multiple of 45 degrees, the bend after that stub can be shallower than 45 degrees. To turn this off, clear **Leave and enter pads straight** in **Interactive Router Settings...** (`Ctrl+Shift+,`), or run **Straight pad exits** to switch it. The routing readout shows **Straight pad exits** or **Free pad exits**. The setting belongs to the router session: Kelvin writes it to no board, project or settings file, and the command line router and agents start with it on.
+
 You can also switch router modes directly with **Router Shove Mode**, **Router Walkaround Mode**, and **Router Highlight Mode**.
 
 To route a selected connection directly, press `Shift+X` (**Route Selected**), or press `Shift+E` to route it from the other end. To adjust an existing track, select it and press `D` (**Drag 45 Degree Mode**) or `G` (**Drag Free Angle**). To remove copper from a selected track, press `Backspace` (**Unroute Segment**) or `Shift+Delete` (**Delete Full Track**).
@@ -64,6 +70,16 @@ To route a selected connection directly, press `Shift+X` (**Route Selected**), o
 ### Tune length
 
 Run **Route > Tune Length of a Single Track** (`7`), **Tune Length of a Differential Pair** (`8`), or **Tune Skew of a Differential Pair** (`9`) to add meanders to a track. Press `1` and `2` to increase and decrease meander spacing, and `3` and `4` to increase and decrease amplitude. Run **Length Tuning Settings** (`Ctrl+L`) to open the tuner settings.
+
+### Optimize tracks
+
+Run **Optimize tracks** from the command palette to shorten and straighten routed copper. The router's optimizer merges segments, joins colinear and obtuse corners, and cleans up pad entries and fanouts, wherever the result is shorter or has fewer corners and collides with nothing. The form asks for:
+
+- **items** or **nets**: the tracks to optimize, or the nets whose tracks to optimize. Give one of them, not both. With neither, every track of the board is a target.
+- **effort**: `low` merges segments and colinear corners. `medium` adds obtuse corners, pad entries and fanouts. `full` repeats `medium` until nothing improves.
+- **remove_loops**: also remove other lines of the same net that join the same two points as an optimized line.
+
+Differential pair lines, lines with arcs and locked tracks stay as they are. One undo step reverts the whole run. When nothing improves, Kelvin says that nothing changed. An agent runs the same command through the edit tools and its change goes through review like any other edit. The command line version is `kelvin pcb optimize-tracks` in [Command line](command-line.md#edit-a-board-from-the-shell).
 
 ### Autoroute
 

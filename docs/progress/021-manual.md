@@ -41,3 +41,10 @@ Add these to the manual after the merges, then run `KELVIN_WRITE_MANUAL=1 cargo 
 - Site: `pnpm build` ok (10 manual pages, sitemap and `llms.txt` list them). `node --test scripts/manual.test.mjs` passes, and fails when `docs/manual/checks.md` changes without `pnpm manual`. Headless Chrome screenshots of `/manual/board/`, `/manual/keyboard-shortcuts/`, `/manual/checks/` at 1440 px and `/manual/ai/` at 390 px are in `/private/tmp/claude-501/scratch/m-*.png`; the Docs link of the top nav is current on them.
 - Not run, by the speed rule of the common brief: `cargo check --workspace --all-targets`, `cargo xtask comments`, `file-size`, `dead-pub`, `dup-fn`, `swallow`. The orchestrator runs them on `main`.
 - One `pc-sh` attempt ended with exit 75 (C 9733 MB of 10000); the second attempt ran after drive C had 36 GB free.
+
+## Round 2 (2026-12-19, after merging main at 26e2fc35b)
+
+Added to the manual, checked against the code and the lane progress files on main: auto-pan and its two preferences, Rotate by Angle (`Ctrl+R`), straight pad exits, Optimize tracks (palette and `kelvin pcb optimize-tracks`), Trusted agent mode, What's new, automatic updates and `kelvin update`, the empty board of a schematic-only project. Already on main from other lanes: FABRICATION.md (`fabrication.md`), Report a problem (`window.md`). Skipped by order: teardrops, the guided tour.
+
+- `KELVIN_WRITE_MANUAL=1 cargo test -p kelvin-app the_manual_shortcut_tables` on seat-app4: the key tables came out identical to the committed file, and the check run passes.
+- `pnpm manual` and `node --test scripts/manual.test.mjs` in `site/`: pass. The site was not built for deployment or published.

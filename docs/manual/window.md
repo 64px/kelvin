@@ -92,8 +92,39 @@ The **Help** menu gives you direct links and references:
 - **Help > Kelvin Manual** opens the first page of this manual (requires an internet connection).
 - **Help > Help** opens the manual page for the active editor: Board, Schematic, or Fabrication for the Gerber viewer (requires an internet connection).
 - **Help > Coming from KiCad** explains the differences for KiCad users.
+- **Help > What's new** lists what changed in the version you run. See [Updates and what's new](#updates-and-whats-new).
 - **Help > List Hotkeys** shows the keyboard shortcuts.
 - **Help > Report a problem** opens a short form. Type one line about what went wrong. Kelvin lists what it would share: the version, KiCad compatibility, your system, your graphics card and a one-line summary of each recent problem (what failed, after which command, how often). Your home folder shows as `~` and your user name is removed. Remove a problem line, or leave the whole section out, with the controls beside it. The text of a problem, your board's file name and its item counts join the report only when you tick **Include my board details**. With AI on and Claude or Codex set up in the agent bar, **Draft with Claude** sends your line and the facts above to that agent as plain text; the sentence next to the button says so, and nothing is posted to GitHub. Kelvin starts the agent with no tools, no connection to Kelvin and no saved session, with your own settings and hooks for it switched off; agents you configured yourself in `agents.json` are not used for this. Return in the line field does not start it. If you untick the board box after a draft was written with board details, the text stays but cannot be sent until you edit it, tick the box again or draft it again. With AI off the form opens with an empty title and description. Closing the form keeps your draft for this board file until you discard it or file it. Choose **Review and file** to see the exact text. If the `gh` command is installed and signed in, Kelvin names the GitHub account that gh has active, reads it again just before it files, and files the issue only when you confirm; if gh does not answer, Kelvin stops waiting and leaves it running. Otherwise **Open on GitHub** shows the exact title and text the address carries (and says if it was cut to fit), opens a new issue in your browser with it filled in, and **Copy report** puts the full text on your clipboard. Esc goes back one step or stops what is running. Nothing leaves Kelvin until you click.
+
+## Updates and what's new
+
+### Updates
+
+Kelvin can look for a newer release on GitHub and install it for you. The first-run setup asks once whether it may check. Change the answer later in **Preferences**, on the **Packages and Updates** page, under **Updates**:
+
+- **Check for Kelvin updates on startup** turns the check on or off.
+- **Install Kelvin updates automatically** lets Kelvin download a new version in the background and install it when you restart. With it off, Kelvin waits until you press **Download update**.
+
+When a newer version exists, an item in the status bar reads **Kelvin 0.2.1 is available** (your version number will differ). Click it to open a card with the release notes and the choices:
+
+| State | Choices |
+| --- | --- |
+| A version is available | **Download update**, **Remind me later** |
+| Downloading | **Close** (Kelvin installs it when you restart) |
+| Ready | **Restart now**, **Later**. Unsaved changes get the usual save prompt first |
+| Kelvin cannot update this copy, for example because its folder is not writable | **Open release page**, **Remind me later** |
+
+Kelvin installs a release only when its checksums carry a valid signature that the app can verify, and it checks the download against them before it unpacks anything. On Windows and Linux it unpacks the new version into its own folder next to the old one, so the old version stays until the new one has opened. If the new version does not open, the next start uses the previous one. On macOS it keeps the previous app in `~/Library/Application Support/Kelvin/previous` until the next update. Open that app yourself if the new version does not start. Updating a copy of 0.2.0 is not supported, because 0.2.0 has no launcher: the first automatic update starts from 0.2.1.
+
+From a terminal, `kelvin update --check` only looks for a newer release. See [Command line](command-line.md#update-kelvin).
+
+### What's new
+
+After you update, Kelvin shows one quiet line in the row above the canvas, for example **Updated to 0.2.1 · 7 new things**, with **See what's new** and a close button. It appears once, when you have not started working yet, and it leaves by itself on your first edit, tool, check run or change of view. A fresh install shows nothing.
+
+**See what's new** opens a list card, **What's new in 0.2.1**, that does not dim the board. Each item has a sentence and a **Try it** button that runs the feature, for example by opening its command or its settings. When a feature cannot run where you are, for example because it needs the board editor or a selection, the button is greyed out and the card says why. Press `Esc` or the close button to close the card.
+
+To open the list again at any time, choose **Help > What's new** or search for `what's new` in the [command palette](#search-and-the-command-palette).
 
 ## View controls
 

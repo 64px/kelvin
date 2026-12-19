@@ -80,9 +80,20 @@ kelvin pcb stitch board.kicad_pcb --net GND --along edge --spacing 2
 ```
 
 - `kelvin pcb autoroute BOARD` routes open connections and saves the board in place, or to `-o FILE`. Pass `--net NAME` (repeatable) to restrict nets, `--dry-run` to write nothing, `--max-seconds N` to set a time limit, `--retry` to try checked alternatives within that limit, and `--json` to print the full result. With `--require-complete`, it exits with `2` if any connection stays open. Pressing Ctrl-C ends the run and leaves the file untouched.
+- `kelvin pcb optimize-tracks BOARD` shortens and straightens routed copper with the router's optimizer. Pass `--net NAME` (repeatable) or `--track UUID` (repeatable) to choose the tracks. With neither, every track is a target, and you cannot give both. `--effort low|medium|full` sets how much it does, `--remove-loops` also removes other lines between the same two points, `-o FILE.kicad_pcb` writes another file, and `--dry-run` only reports. Differential pairs, lines with arcs and locked tracks stay as they are.
 - `kelvin pcb stitch BOARD --net NAME` places stitching vias along the board edge or a zone (`--along edge|zone`), spaced 2 mm apart by default (`--spacing MM`). Any via that would break a design rule is skipped.
 
-Both commands exit with `1` without saving if Kelvin's checks hold the change back (new DRC or ERC errors, changed rules, or pads off their nets). Pass `--force` to save anyway.
+These commands exit with `1` without saving if Kelvin's checks hold the change back (new DRC or ERC errors, changed rules, or pads off their nets). Pass `--force` to save anyway.
+
+## Update Kelvin
+
+`kelvin update [--check] [--install] [--relaunch] [--launch-arg ARG]...` looks for a newer release on GitHub, downloads it, checks its signature and checksum, and unpacks it next to this install.
+
+- `--check` only looks for a newer release.
+- `--install` installs the downloaded version. It opens the next time Kelvin starts.
+- `--relaunch` starts the new version after `--install`. `--launch-arg ARG` (repeatable, only with `--relaunch`) passes an argument to it, such as a project to open.
+
+It exits with `0` when Kelvin is up to date or the update is ready or installing, `1` when the update failed, and `3` when Kelvin cannot update this copy by itself. See [Updates](window.md#updates) for what the app does.
 
 ## Libraries and parts
 
