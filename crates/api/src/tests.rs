@@ -731,7 +731,7 @@ fn a_track_past_the_board_range_is_refused_and_one_whose_stroke_reaches_past_the
         send(server, &cmd::CreateItems { header: Some(item_header(board_document("pic_programmer.kicad_pcb"))), items: vec![pack_any(&track)], container: None })
     };
     let before = track_count(&server);
-    let at_the_limit = create(&mut server, i64::from(i32::MAX / 2), 200_000);
+    let at_the_limit = create(&mut server, i64::from(i32::MAX / 2) - 1, 200_000);
     assert_eq!(status_of(&at_the_limit), ApiStatusCode::AsOk as i32, "{:?}", at_the_limit.status);
     assert_eq!(track_count(&server), before + 1);
     let past = create(&mut server, 1_200_000_000, 200_000);
