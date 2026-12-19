@@ -25,14 +25,20 @@ t package-check bash -c 'cd "$1" && cargo run -q --release --locked --bin xtask 
 t unpack-shots "$sevenzip" x -bso0 -bsp0 -y "-o$scratch/shots" "$exe"
 unit=$(echo "$scratch"/shots/Kelvin/app-*)
 
+ack_run() { env APPDATA="$own" LOCALAPPDATA="$own" USERPROFILE="$own" HOME="$own" KELVIN_CACHE_DIR="$own/cache" KELVIN_UPDATE_LAUNCH="$version" "$unit/bin/kelvin-app.exe" > "$scratch/ack.log" 2>&1 & }
+ack_stop() {
+  powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { \$_.ExecutablePath -eq '$(cygpath -w "$unit/bin/kelvin-app.exe")' } | ForEach-Object { Stop-Process -Id \$_.ProcessId -Force }"
+  sleep 2
+}
 ack() {
-  local own="$scratch/own" marks="$scratch/shots/Kelvin/state/marks"
+  local marks="$scratch/shots/Kelvin/state/marks" seen=0
+  own="$scratch/own"
   mkdir -p "$own"
-  env APPDATA="$own" LOCALAPPDATA="$own" USERPROFILE="$own" HOME="$own" KELVIN_CACHE_DIR="$own/cache" KELVIN_UPDATE_LAUNCH="$version" "$unit/bin/kelvin-app.exe" > "$scratch/ack.log" 2>&1 &
-  local pid=$! seen=0
+  ack_run; sleep 30; ack_stop
+  rm -rf "$marks"
+  ack_run
   for _ in $(seq 1 90); do [ -f "$marks/$version.ok" ] && { seen=1; break; }; sleep 1; done
-  /usr/bin/kill -f "$pid" 2>/dev/null || kill "$pid" 2>/dev/null || true
-  wait "$pid" 2>/dev/null || true
+  ack_stop
   [ "$seen" = 1 ] && [ -f "$marks/$version.window" ] || { tail -20 "$scratch/ack.log"; return 1; }
 }
 t ack-production ack

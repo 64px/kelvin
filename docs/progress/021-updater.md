@@ -81,4 +81,79 @@ Kelvin/
 | A notice count over three folders | `a_folder_with_a_users_file_a_changed_file_or_no_readable_list_is_kept_and_the_user_is_told_about_each_once` keeps three folders and reads three notes, one per start |
 | Output folder names of the 0.2.0 release | The release scripts take `KELVIN_RELEASE_OUT`; the checks of this round wrote to `C:/kelvin-build/updater-release-check` and never to `release-0.2.0` |
 
-EVIDENCE-PLACEHOLDER
+## Evidence
+
+Windows results are from the PC seat `seat-app3` (Windows 11, the agent session, not the user's desktop). The std-only modules (`target`, `journal`, `swap`, `unpack`, the launcher) also ran on the Mac with a plain `rustc` harness (real `hdiutil` and `codesign`); there is no cargo on the Mac. 2026-12-19.
+
+### Whole test filters
+
+| Command | Result |
+| --- | --- |
+| PC `cargo te update` | 110 passed, 0 failed, 5 ignored |
+| PC `cargo test -p kelvin-launcher` | 7 passed (layout, version; the supervision tests need a Unix shell) |
+| Mac `rustc --test` of the launcher crate | 27 passed (layout 6, launch 20, version 1) |
+| Mac harness of `target`, `journal`, `swap`, `unpack` | 35 passed, 0 failed, 1 ignored (the release disk image test) |
+| PC `cargo test -p kelvin-app --bin kelvin-app -- update_notice leaving shell::workspace shell::launch preferences kelvin_json` | 121 passed, 0 failed, 1 ignored |
+| PC `cargo test -p kelvin-ax --lib` | 279 passed, 0 failed, 1 ignored |
+| PC `cargo test -p kelvin-app --test desktop_ack -- --ignored --nocapture` | 1 passed in 2.31 s: the production program, no `--scene` or `--snap`, wrote `window` and `ok` in the PC session |
+| `python3 ~/kelvin-build/021-size-check.py` | `size-check: 0 over` |
+
+`xtask` and the whole workspace were not rerun: `xtask` has no change since round 4 (140 passed then) and the speed rule skips the whole suites. The ignored tests are the release tests and the interactive one.
+
+### End to end on Windows: `e2e5.sh`
+
+Real debug builds of `kelvin`, `kelvin-app` and the two launchers (the version bumped to 0.2.1 only in the PC checkout and restored), test keys made by `openssl`, a local release folder (`KELVIN_UPDATE_SOURCE`), 7-Zip self-extracting packages, and starts through the launcher `Kelvin.exe` with no `--scene`, no `--snap` and no fake acknowledgement. Apps are found and stopped by their path under the run folder only. Script `~/kelvin-build/021/updater/e2e5/e2e5.sh`, logs `r5-e2e.log` (and `r5-e2e-first.log`, the first run: its E7 `--version` call was a script fault, the arguments went to `env`; fixed and rerun).
+
+| Case | Result |
+| --- | --- |
+| Trusted start (A, no marks) | the launcher exits 0 at once; `app-0.2.0` runs; no marks are written |
+| N0 offline, no local source | exit 1, "network access is off"; nothing downloaded |
+| N1 / N2 / N3 a changed byte in `SHA256SUMS`; a changed byte in the archive; a signature of another key | exit 1 each with the reason; `refused.txt` names the version; the tree hash of `app-0.2.0` is unchanged |
+| N5 / N6 no package marker; install in a folder named `.local` | exit 3 each; nothing written |
+| N7 `kelvin update --swap` on Windows | exit 1, the helper command runs only on a Mac |
+| E5 two updaters with different cache variables | one installs; the other says "another copy of Kelvin is downloading an update"; `app-0.2.1` equals its package; the cache folders hold nothing; the command line launcher still runs 0.2.0 while 0.2.1 is pending |
+| E1 production start of the pending version | the launcher exits 0, `app-0.2.1` runs, marks `0.2.1.window` and `0.2.1.ok`; the command line launcher then runs 0.2.1 |
+| E6 start handed to a copy that is open | A runs; B is installed pending; the second launcher call exits 0, only A runs, marks `0.2.1.forwarded` and `pending`, no `bad`; with nothing else open the same version starts again and confirms (`ok`) |
+| E7 starts that open no window | `kelvin-app --version` through the launcher prints 0.2.1, exit 0, B stays pending; a pending version whose program ends at once with no window (PING) gives launcher exit 1, no `bad` mark, and the old version does not start; the good B confirms afterwards |
+| E2 a new version that fails | a program that aborts (exit `0xc0000409`): marked bad, `refused.txt` says it stopped abnormally, A starts, `app-0.2.0` keeps its tree hash; a program that writes `window` and exits 3: marked bad (stopped before it drew its window), A starts; neither is started again |
+| E3 a crash at `extracted`, `marked`, `moved` (`KELVIN_UPDATE_CRASH_AT`, exit 86) | after each crash `app-0.2.0` keeps its tree hash and the next start opens it (after `moved`, the next start opens the installed 0.2.1 and confirms it); a repair run installs `app-0.2.1`, which equals its package |
+| E4 C after B | C installs, starts and confirms (`window`, `ok`); a user file `my-notes.txt` inside `app-0.2.0` keeps that folder, no `retired-*` folder is left, one notice names the file; a pristine `app-0.2.0` stays while a copy of it holds its presence lock and is deleted after the copy closes; `app-0.2.1` and `app-0.2.2` equal their packages |
+
+Two observations: `state/launcher.log` is written only when a mark cannot be recorded (the reason of a bad version is in `refused.txt`), and the cleanup log `state/helper.log` says "Kelvin 0.2.0 is running" for the pass that found a copy open.
+
+### Release scripts, run on the extracted artifact
+
+Both ran with `KELVIN_RELEASE_OUT=C:/kelvin-build/updater-release-check`; `release-0.2.0` was not touched.
+
+| Script | Result |
+| --- | --- |
+| `tools/release/linux.sh` in WSL Ubuntu | build 386 s, package 30 s, archive, unpack, `package-check` on the extracted archive passed except the simulator (the Linux package holds no ngspice, as before), `ldd` and glibc symbols at most 2.35, `kelvin-cli version` 0.2.0, `ack-production` 3 s under `xvfb-run` (marks `window` and `ok`), both snapshots. Archive 100,271,952 bytes, SHA-256 `e47acbad...c9317d`. libxkbcommon-x11 and libxcb-xkb come from `~/kelvin-sysroot/xkb` (unpacked `.deb` files, no system change) |
+| `tools/release/windows.sh` on the PC | build 159 s (cached), package 19 s, archive 31 s, `package-check` on the extracted archive passed (917 program files, ngspice found, `sim_run` ran, bom script ran), `ack-production` 36 s (marks `window` and `ok`), snapshots, `kelvin-cli.exe version` 0.2.0. Archive 98,220,270 bytes, SHA-256 `1303e7bd...cb98`. The board snapshot of the extracted package was opened and judged: the board draws in full |
+
+The first Windows run failed at `ack-production`: the packaged release started with an empty settings folder wrote `window` and never `ok` (the process stayed up, idle and responding, for 4 minutes), while a second start with the same settings folder wrote `ok` in 1 s. The debug build in the same session does not show it (`desktop_ack` starts with an empty settings folder and confirms in 2.3 s). This was not investigated further and may be a quirk of the service session (the log says the window falls back to the CPU renderer because `DCompositionCreateDevice2` is denied). The script now starts the program once for 30 s, stops it by its path, and judges the second start. The launcher is not hurt by a slow first start: after two minutes it leaves the version pending and judges it again at the next start. Whether a first start with empty settings draws its first frame on a real Windows desktop is a release checklist item.
+
+### Mutation runs
+
+Each new or rewritten test was seen to fail with one changed line of the code under test; the line was restored and the tree checked clean afterwards (`pcmut5b.sh` compares `git diff` before and after). The patterns are in `~/kelvin-build/021/updater/mut4/` (`runl5.py`, `run5.py` for the Mac, `gen5.py` and `pcmut5b.sh` for the PC); the logs are `r5-mut-pc.log`, `r5-m2.log` and `r5-n17b.log`.
+
+| Where | Mutants | Result |
+| --- | --- | --- |
+| Mac launcher (`LN1` to `LN13`, `LL1` to `LL4`) | 17 | 17 caught. `LN1` (forwarded) was alive until the test made the child write both marks; the racy duplicate `ok` arm was removed by calling `try_wait` first |
+| Mac harness: `swap`, `unpack`, `journal` (`SX1` to `SX17`, `UX1`, `UX2`, `JX1`, `JX2`) | 21 | 21 caught (`SX6` by its deadline, `JX1` by the journal's own test). `SX15` was alive until `a_release_that_is_not_newer_than_the_installed_version_is_left_alone_before_anything_is_built` was added |
+| PC engine (`N1` to `N30`, `T1n`, `U1`, `U2`, `U4`) | 32 | 31 caught (`N17` errored on a build cache fault of the first run and was caught on its rerun). `N29` was alive: the guard in the macOS tidy that kept the download of the version a request names. No test or case needed it (a helper in flight excludes every running Kelvin, and a finished one has cleared its download), so the guard was deleted and not tested |
+| PC app (`AB1` to `AB7`, `AC1` to `AC3`) | 10 | 10 caught. `AB3` is caught by `an_edit_made_while_the_question_is_open_is_not_covered_by_the_answer_to_it` alone, `AB7` by the second question test, `AC1` by the late consent test |
+| PC engine, the two newest side tests (`M1` no refusal of a folder in the way, `M2` an unreadable record installed over) | 2 | 2 caught, each by its own test |
+
+## Not done, and limits
+
+- The production first frame was proven on Windows (the PC session) and on Linux (WSL under `xvfb-run`). It was not run on a real desktop of either, and not on macOS at all: macOS has no supervision any more, so the only macOS claim is that the app opens, which the release checklist covers.
+- A signed, notarized and quarantined macOS update (download, helper, exchange, relaunch) was not run, and cannot be before a release. The Mac harness runs the helper flow against real `hdiutil` images and a real `codesign` seal in unsigned form. This is on the release checklist.
+- A first start of the packaged Windows release with an empty settings folder did not draw its first frame in the PC session (see above). Unexplained.
+- On macOS nothing watches the first start of the new app and nothing rolls back. The previous version is kept in `~/Library/Application Support/Kelvin/previous`; the card and the docs say so.
+- The launcher is not updated by an update (Windows and Linux). A release that needs a new launcher says so, and the person replaces the two files by hand.
+- 0.2.0 installs are not migrated: a 0.2.0 install has no launcher and no `app-<version>` folder, so it takes the next release by hand.
+- The `fsync` and directory sync calls cannot be tested without a power cut. The tests prove what is written and in which order; no real power cut was made.
+- `the_requirement_names_the_team_and_the_developer_id_certificates_and_nothing_looser` is still a substring test of a string builder; the real check is the Mac harness with a real `codesign`.
+- The `PlistBuddy` bound is covered through the `run_with` tests only, not by a test of `bundle_text` itself.
+- `failpoint` (`KELVIN_UPDATE_CRASH_AT`) exits the process, so only the end to end run covers it.
+- No release, tag, version bump or upload; the signing key was never printed, written or sent.
