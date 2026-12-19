@@ -18,7 +18,7 @@ fn pads_of(s: &State, part: &str) -> Option<(Vec<[f64; 2]>, String, [f64; 2])> {
     let footprint = &board.footprints[engine.ax().names().part(part).ok()? as usize];
     let at = |pad: &kelvin_engine::pcb::pad::Pad| [f64::from(pad.pos.x) / 1e6, f64::from(pad.pos.y) / 1e6];
     let pads_on = |code: i32| board.footprints.iter().flat_map(|part| &part.pads).filter(|pad| pad.net == code).count();
-    let rarest = footprint.pads.iter().filter(|pad| pad.net > 0).min_by_key(|pad| pads_on(pad.net))?;
+    let rarest = footprint.pads.iter().filter(|pad| pad.net > 0 && pads_on(pad.net) > 1).min_by_key(|pad| pads_on(pad.net))?;
     Some((footprint.pads.iter().map(at).collect(), board.net_name(rarest.net).to_owned(), at(rarest)))
 }
 

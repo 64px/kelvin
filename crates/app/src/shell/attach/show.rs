@@ -16,8 +16,8 @@ use crate::theme::{kit, motion, radius, text as ty};
 
 const FRAMING: [&str; 5] = ["focus", "view", "sheet", "box", "violation"];
 const HALO: f32 = 2.5;
-const LINE: f32 = 2.0;
-const RING: f32 = 12.0;
+const LINE: f32 = 2.5;
+const RING: f32 = 14.0;
 const RING_STEPS: usize = 24;
 const TAG_GAP: f32 = 2.0;
 const TAG_EDGE: f32 = 8.0;
