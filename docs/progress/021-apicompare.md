@@ -17,9 +17,9 @@ Lane `apicompare` of Kelvin 0.2.1. Branch `021-apicompare`, PC seat `seat-eng2`.
 - `delete_items_and_containers_follow_kicads_id_handling_for_a_bad_id` (`crates/api/src/tests.rs`) replaces `delete_items_echoes_a_bad_id_and_keeps_the_count`, `a_bad_container_id_is_named` and `a_bad_schematic_container_or_delete_id_is_not_replaced`, which pinned the deviation. It covers the board and the schematic handler: four ids with one duplicate and one bad give three answers in KIID order, none of them the bad text; a bad container gives "The requested container <id> does not exist in this document".
 - `a_track_past_the_board_range_is_refused_and_one_whose_stroke_reaches_past_the_limit_is_made`: a track to `INT_MAX / 2` with a 0.2 mm stroke is made (refused before), a track to 1,200,000,000 nm is refused.
 
-## For the orchestrator
+## Follow-up (orchestrator ruling 2026-12-19)
 
-Siblings of the same S3c decision that the compare does not reach, left as they are (rule 37 is the orchestrator's): `new_kiid_if_missing` refuses a present, unparseable item id of CreateItems/UpdateItems with IscInvalidData where KiCad gives the item a random id (`crates/api/src/utils.rs`), and InjectDrcError refuses an unparseable item id (`crates/api/src/pcb/document.rs:156`). Neither has a deviation entry. Either restore them to KiCad or write the entries.
+The range guard stands (entry ruled). The two S3c leftovers went back to KiCad 10.0.8: `KIID(std::string)` (`common/kiid.cpp:110`) reads up to eight hex digits as a legacy timestamp, parses anything else with boost's string generator and, when that throws (an empty string too), takes a random id. Both `SetUuidDirect( KIID( x.id().value() ) )` (create and update of every item type) and `InjectDrcError` (`ids.emplace_back( KIID( id.value() ) )`) use it with no check. `utils::new_kiid_if_missing` is now `kiid_or_random` (infallible; `UnpackError::BadId` is gone), and InjectDrcError uses it. Test `an_item_id_that_does_not_parse_is_kept_as_kicads_kiid_makes_it` replaces `a_drc_marker_on_a_bad_item_id_is_refused`.
 
 ## Gate numbers
 

@@ -21,7 +21,7 @@ use crate::kiapi::board::commands as bc;
 use crate::kiapi::common::commands as cmd;
 use crate::kiapi::common::types as ct;
 use crate::kiapi::common::{ApiResponseStatus, ApiStatusCode};
-use crate::utils::unpack_vector2;
+use crate::utils::{kiid_or_random, unpack_vector2};
 use crate::server::{bad_request, status, unhandled};
 
 fn base_directory(engine: &Engine) -> PathBuf {
@@ -150,11 +150,7 @@ impl PcbHandler {
         validate_document(engine, request.board.as_ref())?;
         let severity = if request.severity() == bc::DrcSeverity::DrsWarning { "warning" } else { "error" };
         let position = unpack_vector2(request.position.as_ref(), "position")?;
-        let items = request
-            .items
-            .iter()
-            .map(|id| Kiid::parse(&id.value).map(|item| item.to_string()).ok_or_else(|| bad_request(format!("the item id {:?} is not a UUID", id.value))))
-            .collect::<Result<Vec<String>, _>>()?;
+        let items: Vec<String> = request.items.iter().map(|id| kiid_or_random(Some(id)).to_string()).collect();
         let mut args = serde_json::json!({ "severity": severity, "message": request.message, "point": [position.x, position.y] });
         if !items.is_empty() {
             args["items"] = serde_json::json!(items);

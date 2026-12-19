@@ -665,25 +665,6 @@ fn a_schematic_that_is_not_open_is_a_bad_request() {
     let _ = fs::remove_dir_all(&directory);
 }
 
-#[test]
-fn a_drc_marker_on_a_bad_item_id_is_refused() {
-    let directory = pic_programmer_copy("drc-bad-item");
-    let mut server = ApiServer::new(Engine::open(&directory.join("pic_programmer.kicad_pcb")).expect("the board opens"));
-    let depth = server.engine.undo_depth();
-    let request = bc::InjectDrcError {
-        board: Some(board_document("pic_programmer.kicad_pcb")),
-        severity: bc::DrcSeverity::DrsError as i32,
-        message: "x".to_string(),
-        position: Some(ct::Vector2 { x_nm: 0, y_nm: 0 }),
-        items: vec![ct::Kiid { value: "not-a-uuid".to_string() }],
-    };
-    let response = send(&mut server, &request);
-    assert_eq!(status_of(&response), ApiStatusCode::AsBadRequest as i32, "{:?}", response.status);
-    assert_eq!(response.status.expect("a status").error_message, "the item id \"not-a-uuid\" is not a UUID");
-    assert_eq!(server.engine.undo_depth(), depth, "no marker was made");
-    let _ = fs::remove_dir_all(&directory);
-}
-
 fn item_header(document: ct::DocumentSpecifier) -> ct::ItemHeader {
     ct::ItemHeader { document: Some(document), container: None, field_mask: None }
 }
@@ -776,7 +757,7 @@ fn unpack_distance_accepts_exactly_the_i32_range() {
 #[test]
 fn an_empty_id_makes_a_new_item_each_time() {
     let empty = ct::Kiid { value: String::new() };
-    let made = || crate::utils::new_kiid_if_missing(Some(&empty)).expect("an empty id is a missing id");
+    let made = || crate::utils::kiid_or_random(Some(&empty));
     assert_ne!(made(), made());
 }
 
@@ -833,5 +814,48 @@ fn delete_items_and_containers_follow_kicads_id_handling_for_a_bad_id() {
         let message = refused.status.expect("a status").error_message;
         assert!(message.starts_with("The requested container ") && message.ends_with(" does not exist in this document") && !message.contains("bogus"), "{file}: {message}");
     }
+    let _ = fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn an_item_id_that_does_not_parse_is_kept_as_kicads_kiid_makes_it() {
+    let directory = pic_programmer_copy("bad-item-id");
+    let mut server = ApiServer::new(Engine::open(&directory.join("pic_programmer.kicad_pcb")).expect("the board opens"));
+    let track = |id: &str| {
+        pack_any(&bt::Track {
+            id: Some(ct::Kiid { value: id.to_string() }),
+            start: Some(ct::Vector2 { x_nm: 0, y_nm: 0 }),
+            end: Some(ct::Vector2 { x_nm: 1_000_000, y_nm: 0 }),
+            width: Some(ct::Distance { value_nm: 200_000 }),
+            layer: bt::BoardLayer::BlFCu as i32,
+            ..Default::default()
+        })
+    };
+    let request = cmd::CreateItems { header: Some(item_header(board_document("pic_programmer.kicad_pcb"))), items: vec![track("abcd1234"), track("not-a-uuid")], container: None };
+    let response = send(&mut server, &request);
+    let created = unpack_any::<cmd::CreateItemsResponse>(&response.message.expect("a message")).expect("a create response");
+    let ids: Vec<String> = created
+        .created_items
+        .iter()
+        .map(|result| {
+            assert_eq!(result.status.as_ref().expect("a status").code, cmd::ItemStatusCode::IscOk as i32, "{:?}", result.status);
+            unpack_any::<bt::Track>(result.item.as_ref().expect("an item")).expect("a track").id.expect("an id").value
+        })
+        .collect();
+    assert_eq!(ids[0], "00000000-0000-0000-0000-0000abcd1234", "up to eight hex digits are a legacy timestamp");
+    assert_ne!(ids[1], "not-a-uuid");
+    assert!(kelvin_engine::kiid::Kiid::parse(&ids[1]).is_some(), "{}", ids[1]);
+
+    let depth = server.engine.undo_depth();
+    let marker = bc::InjectDrcError {
+        board: Some(board_document("pic_programmer.kicad_pcb")),
+        severity: bc::DrcSeverity::DrsError as i32,
+        message: "x".to_string(),
+        position: Some(ct::Vector2 { x_nm: 0, y_nm: 0 }),
+        items: vec![ct::Kiid { value: "not-a-uuid".to_string() }],
+    };
+    let response = send(&mut server, &marker);
+    assert_eq!(status_of(&response), ApiStatusCode::AsOk as i32, "{:?}", response.status);
+    assert_eq!(server.engine.undo_depth(), depth + 1, "the marker was made");
     let _ = fs::remove_dir_all(&directory);
 }
