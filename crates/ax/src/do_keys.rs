@@ -102,6 +102,7 @@ pub struct Keys {
     details_only: BTreeSet<String>,
     kept_last: u64,
     created: Option<Created>,
+    hints_offered: VecDeque<String>,
 }
 
 struct Created {
@@ -134,6 +135,8 @@ fn intent(args: &Value) -> String {
     kelvin_engine::vcs::sha256::hash256_hex_string(canonical.to_string().as_bytes())
 }
 
+const HINTS_REMEMBERED: usize = 12;
+
 const CONFLICT: &str = "do: this key was used for a different request or project. Inspect the open design before choosing a new key.";
 const EXPIRED: &str = "do: this key has expired, so its outcome is no longer kept. Nothing ran. Inspect the open design and the files before choosing a new key.";
 
@@ -142,7 +145,19 @@ impl Keys {
         Self { local: true, ..Self::default() }
     }
 
+    pub(crate) fn offer_hint(&mut self, call: String) -> bool {
+        if self.hints_offered.contains(&call) {
+            return false;
+        }
+        if self.hints_offered.len() >= HINTS_REMEMBERED {
+            self.hints_offered.pop_front();
+        }
+        self.hints_offered.push_back(call);
+        true
+    }
+
     pub fn leave_project(&mut self) {
+        self.hints_offered.clear();
         self.rule_offer = None;
         self.rule_details = None;
         self.last_check = [None, None];

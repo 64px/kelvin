@@ -7,7 +7,8 @@ use kelvin_render::model3d::pbr::Preset;
 const MCP: &str = "usage: kelvin mcp [PROJECT] [--level LEVEL] [--full-tools]
        kelvin mcp --attach [PORT] [--level LEVEL]
 The default tools are open, search, do and render. Use --full-tools for the complete list, 32 per page via nextCursor. An attached app uses the default tools.
-The stricter of --level and KELVIN_LEVEL wins.";
+The stricter of --level and KELVIN_LEVEL wins.
+Codex with approval_policy \"never\" blocks MCP tools that are not marked safe. open, do and render are marked non-destructive and closed-world. To approve every Kelvin tool, set default_tools_approval_mode = \"approve\" under [mcp_servers.kelvin] in ~/.codex/config.toml.";
 
 pub fn answer(args: &[String]) -> Option<String> {
     if !args.iter().any(|arg| arg == "--help" || arg == "-h") {

@@ -16,7 +16,7 @@ pub(crate) mod tests;
 
 use std::path::Path;
 
-use kelvin_engine::ax::{self as facade, AxError, CheckArgs, Compared, DEFAULT_RADIUS_MM, Doc, Fault, Hint, Query, Report, ReviewArgs, SaveArgs, mm, sch_mm, Need};
+use kelvin_engine::ax::{self as facade, AxError, CheckArgs, Compared, DEFAULT_RADIUS_MM, Doc, DocArg, Fault, Hint, Query, Report, ReviewArgs, SaveArgs, mm, sch_mm, Need};
 use kelvin_engine::vcs::{HistoryConfig, LocalHistory};
 use kelvin_render::diff::StripOptions;
 use kelvin_engine::core::{Author, CREATE_PROJECT_CALL, Call, CommandError, Engine, project_op};
@@ -93,9 +93,9 @@ pub fn start(engine: Option<&mut Engine>, views: &mut Views, docs: &[Doc], tool:
     answer.unwrap_or_else(|error| Started::Done(Err(out.error(&with_choices(tool, &given, error)))))
 }
 
-const ARG_NAMES: [&str; 42] = [
+const ARG_NAMES: [&str; 43] = [
     "of", "kind", "ref", "value", "net", "layer", "near", "radius", "box", "fields", "limit", "erc", "parts", "per_rule", "view", "focus", "violation", "sheet", "annotate", "size", "calls", "preview", "name", "args",
-    "query", "detail", "redo", "review", "checks", "pin", "marks", "save", "overwrite", "show", "save_size", "changes", "from", "finding", "field", "text", "side", "layers",
+    "query", "detail", "prose", "redo", "review", "checks", "pin", "marks", "save", "overwrite", "show", "save_size", "changes", "from", "finding", "field", "text", "side", "layers",
 ];
 const LISTED_CHOICES: usize = 4;
 
@@ -403,6 +403,8 @@ struct SearchArgs {
     from: Option<usize>,
     #[serde(default)]
     detail: bool,
+    #[serde(default)]
+    prose: bool,
 }
 
 const DETAIL_HITS: usize = 3;
@@ -639,6 +641,32 @@ fn typed_block(doc: &Doc, detail: bool) -> Explained {
     Explained { name: doc.name.clone(), via: doc.via, about: format!("{}{body}", access_hint(doc)), read: None, example: None, effect: None, call: None, returns: None, args: Vec::new() }
 }
 
+const WIDE_ARGS: usize = 8;
+const BULKY_ABOUT_CHARS: usize = 700;
+const RETURNS_CHARS: usize = 300;
+const STANDARD_RETURN: &str = "kelvin.apply: {revision,description,diff:";
+
+fn bulky(doc: &Doc) -> bool {
+    matches!(doc.via, "edit" | "query") && (doc.args.len() > WIDE_ARGS || doc.about.chars().count() > BULKY_ABOUT_CHARS)
+}
+
+fn compact_arg(arg: &DocArg) -> String {
+    let required = arg.need == "required";
+    let line = format!("{}{}: {}", arg.name, if required { "" } else { "?" }, arg.kind);
+    if required || arg.kind == "json" { format!("{line}. {}", gist(&arg.about)) } else { line }
+}
+
+fn exact_entry_for(doc: &Doc, prose: bool) -> Explained {
+    if prose || !bulky(doc) {
+        return exact_entry(doc);
+    }
+    let args = doc.args.iter().map(compact_arg).collect();
+    let (read, example, effect, call, returns) = facade::operation_guide(&doc.name).map_or((None, None, None, None, None), |guide| {
+        (guide.read, guide.example, guide.effect, guide.call, guide.returns.filter(|returns| returns.len() < RETURNS_CHARS && !returns.starts_with(STANDARD_RETURN)))
+    });
+    Explained { name: doc.name.clone(), via: doc.via, about: format!("{}{}", access_hint(doc), gist(&doc.about)), read, example, effect, call, returns, args }
+}
+
 fn exact_entry(doc: &Doc) -> Explained {
     let args = doc.args.iter().map(|arg| format!("{}{}: {}. {}", arg.name, if arg.need == "required" { "" } else { "?" }, arg.kind, arg.about)).collect();
     let (read, example, effect, call, returns) = facade::operation_guide(&doc.name)
@@ -646,7 +674,7 @@ fn exact_entry(doc: &Doc) -> Explained {
     Explained { name: doc.name.clone(), via: doc.via, about: format!("{}{}", access_hint(doc), shown(&doc.about)), read, example, effect, call, returns, args }
 }
 
-fn typed(docs: &[Doc], query: &str, out: Out, from: usize, limit: usize, detail: bool) -> Option<Result<Reply, AxError>> {
+fn typed(docs: &[Doc], query: &str, out: Out, from: usize, limit: usize, detail: bool, prose: bool) -> Option<Result<Reply, AxError>> {
     let name = query.trim().strip_prefix("api:").map_or(query.trim(), str::trim);
     if from > 0 && (!name.starts_with("kelvin.") || search_names::exact(docs, name).is_some()) {
         return None;
@@ -667,7 +695,8 @@ fn typed(docs: &[Doc], query: &str, out: Out, from: usize, limit: usize, detail:
         return Some(Ok(Reply::text(out.text(&Detailed { needs: Vec::new(), recipe: None, matches: found.len(), showing: None, next_from: None, results }, &[]))));
     }
     if let Some(doc) = search_names::exact(docs, name) {
-        return Some(Ok(Reply::text(out.text(&Detailed { needs: Vec::new(), recipe: None, matches: 1, showing: None, next_from: None, results: vec![exact_entry(doc)] }, &[]))));
+        let showing = (!prose && bulky(doc)).then(|| "arguments are listed by name and type; search again with prose: true for the full text".to_owned());
+        return Some(Ok(Reply::text(out.text(&Detailed { needs: Vec::new(), recipe: None, matches: 1, showing, next_from: None, results: vec![exact_entry_for(doc, prose)] }, &[]))));
     }
     if name.starts_with("kelvin.") {
         let prefix = if name.ends_with('.') { name.to_owned() } else { format!("{name}.") };
@@ -748,10 +777,10 @@ fn search(docs: &[Doc], index: &mut facade::SearchIndex, args: Value, out: Out) 
         widened = docs.iter().cloned().chain(python).collect();
         &widened
     };
-    if let Some(batch) = search_names::batch(named, &args.query, from, limit) {
+    if let Some(batch) = search_names::batch(named, &args.query, from, limit, args.prose) {
         return Ok(Reply::text(out.text(&batch, &[])));
     }
-    if let Some(reply) = typed(docs, &args.query, out, from, args.limit.unwrap_or(SEARCH_LIMIT_MOST).min(SEARCH_LIMIT_MOST), args.detail) {
+    if let Some(reply) = typed(docs, &args.query, out, from, args.limit.unwrap_or(SEARCH_LIMIT_MOST).min(SEARCH_LIMIT_MOST), args.detail, args.prose) {
         return reply;
     }
     if let Some(reply) = python_page(docs, &args, out) {

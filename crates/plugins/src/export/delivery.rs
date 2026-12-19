@@ -83,7 +83,7 @@ fn published(status: &str, folder: &str, files: &Files, manifest: &Value) -> Val
 }
 
 fn verified(folder: &Path, shown: &str, source: &str, options: &Value) -> Result<(Files, Value), Failure> {
-    let differs = || failed(format!("{shown} exists and does not match its delivery record; move it away, then retry"));
+    let differs = || failed(format!("{shown} exists and does not match its delivery record; move it away, or pass layout: \"stamped\" to deliver into a new folder inside it, then retry"));
     let record = std::fs::read(folder.join(MANIFEST)).map_err(|_| differs())?;
     let manifest: Value = serde_json::from_slice(&record).map_err(|_| differs())?;
     let files = package(folder)?;
@@ -124,11 +124,20 @@ fn warned(preflight: &[Value]) -> Vec<Value> {
     preflight.iter().filter(|row| row["status"].as_str().is_some_and(|status| status.eq_ignore_ascii_case("warn"))).cloned().collect()
 }
 
-fn flat_layout(args: &mut Map<String, Value>) -> Result<bool, Failure> {
+fn flat_layout(engine: &Engine, args: &mut Map<String, Value>) -> Result<bool, Failure> {
     match args.remove("layout") {
         None | Some(Value::Null) => Ok(false),
         Some(layout) if layout == "flat" => Ok(true),
-        Some(layout) => Err(failed(format!("unknown layout {layout}; layout is \"flat\" or left out"))),
+        Some(layout) if layout == "stamped" => Ok(false),
+        Some(layout) if layout == "auto" => {
+            let asked = args.get("folder").and_then(Value::as_str).unwrap_or_default().trim_end_matches('/');
+            let folder = outputs::inside(engine, OP, if asked.is_empty() { "fab" } else { asked })?;
+            Ok(match folder.symlink_metadata() {
+                Err(_) => true,
+                Ok(_) => empty_folder(&folder) || folder.join(MANIFEST).is_file(),
+            })
+        }
+        Some(layout) => Err(failed(format!("unknown layout {layout}; layout is \"flat\", \"stamped\", \"auto\" or left out"))),
     }
 }
 
@@ -249,7 +258,7 @@ pub fn publish_package(engine: &Engine, level: Level, args: &Map<String, Value>,
     if args.get("drc") == Some(&Value::Bool(false)) {
         return Err(failed("drc: false makes a draft, which is never delivered; use kelvin.export.fab for one"));
     }
-    let flat = flat_layout(&mut args)?;
+    let flat = flat_layout(engine, &mut args)?;
     let chosen = chosen_columns(engine, &mut args, &house)?;
     let flag = |name: &str, unset: bool| args.get(name).and_then(Value::as_bool).unwrap_or(unset);
     let smd_only = flag("smd_only", false);

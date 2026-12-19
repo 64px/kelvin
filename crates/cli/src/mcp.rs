@@ -742,9 +742,9 @@ mod tests {
         let tools = crate::surface::tools();
         let listed = list(&tools);
         let by_name = |name: &str| listed.as_array().unwrap().iter().find(|tool| tool["name"] == name).unwrap().clone();
-        assert_eq!(by_name("open")["annotations"], json!({ "idempotentHint": true, "openWorldHint": false }));
-        assert!(by_name("do").get("annotations").is_none());
-        assert_eq!(by_name("render")["annotations"], json!({ "openWorldHint": false }));
+        assert_eq!(by_name("open")["annotations"], json!({ "destructiveHint": false, "idempotentHint": true, "openWorldHint": false }));
+        assert_eq!(by_name("do")["annotations"], json!({ "destructiveHint": false, "openWorldHint": false }));
+        assert_eq!(by_name("render")["annotations"], json!({ "destructiveHint": false, "openWorldHint": false }));
         assert_eq!(by_name("search")["annotations"], json!({ "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false }));
         for name in ["open", "do", "render", "search"] {
             assert!(!by_name(name)["title"].as_str().unwrap_or_default().is_empty(), "{name} carries a title");

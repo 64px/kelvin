@@ -53,6 +53,7 @@
             <pre><code><span class="p">$ </span><span class="cmd">/Applications/Kelvin.app/Contents/MacOS/kelvin ax setup --install codex</span></code></pre>
           </div>
           <p>Run it once to register Kelvin in Codex. For Droid, use <code>--install droid</code>.</p>
+          <p>With <code>approval_policy = "never"</code>, as in <code>codex exec</code>, Codex refuses every MCP tool it cannot prove safe, and an agent then falls back to scripting the board itself. Kelvin 0.2.1 marks <code>open</code>, <code>do</code> and <code>render</code> as non-destructive and closed-world, so Codex runs them. On 0.2.0, or to approve every Kelvin tool, add this to <code>~/.codex/config.toml</code>: <code>[mcp_servers.kelvin]</code> then <code>default_tools_approval_mode = "approve"</code>.</p>
         </section>
         <section class="tab-panel" id="client-cursor" data-tab="Cursor">
           <h3 class="tab-h">Cursor</h3>

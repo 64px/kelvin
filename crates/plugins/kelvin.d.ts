@@ -508,7 +508,7 @@ declare namespace kelvin {
    * Read enabled layer IDs with setup(["board_layers"]). Add technical layers with setup({board_layers:{enable:["B.SilkS","F.Mask"]}}). This only enables layers. Change the copper count in board_stackup.
    * Or choose board_stackup: {preset: "jlcpcb-4-7628"} and impedance_targets: [{netclass: "Bus", ohms: 50}]. A differential target takes type: "differential" and gap in nm. Check impedance_report.warnings for assumed planes and explicit widths.
    * net_classes: classes are matched by name, a new name adds a class, null unsets a value, mm() or the _mm names of kelvin.rules() give lengths;
-   * patterns replace the assignments of the patterns given. For replace: true include Default. Use patterns:"keep" to retain assignments through case changes or give the full pattern list. Omitted fields on retained classes stay unchanged.
+   * patterns replace the assignments of the patterns given. With replace: true Default and the patterns stay unless you list them; give the full pattern list to reassign nets. Omitted fields on retained classes stay unchanged.
    * To replace all variables use text_variables: {replace: true, variables: {REV: "B"}}.
    * Example: return kelvin.setup({title_block: {revision: "B"}, net_classes: {classes: [{name: "Power", track_mm: 0.5}], patterns: [{pattern: "+5V", netclass: "Power"}]}})
    * For constraint minima, pass constraints as constraints.set arguments. Reads use nm. Without a list or patch, omit board_layers and constraints.
@@ -698,7 +698,7 @@ declare namespace kelvin {
     function outline(): { closed: boolean; polygons: Polygon[] };
 
     /**
-     * Add a ground plane or power pour on each selected copper layer of one closed board and refill all zones. Board cutouts apply during fill. Set thermal_gap_mm and spoke_width_mm to keep fixed relief dimensions. Otherwise the helper can try smaller dimensions for a starved pad and log the change. With bridge:true it may also add checked tracks or vias. This defaults to false for pour and true for build.finish. Refuses existing zones on the requested net and layers. A fill refusal rolls back the whole call. Inspect DRC for islands and open connections.
+     * Add a ground plane or power pour on each selected copper layer of one closed board and refill all zones. Board cutouts apply during fill. Set thermal_gap_mm and spoke_width_mm to keep fixed relief dimensions. Otherwise the helper can try smaller dimensions for a starved pad and log the change. With bridge:true it may also add checked tracks or vias. This defaults to false for pour and true for build.finish. A layer that already has a zone of the net keeps it and takes the sizes given, so a second call is safe; the reply lists `added` and `kept` layers. A fill refusal rolls back the whole call. Inspect DRC for islands and open connections.
      * Example: return kelvin.board.pour({net:"GND",layers:["F.Cu","B.Cu"],clearance_mm:0.2})
      */
     function pour(spec: {bridge?:boolean; net:string; layers:string[]; clearance_mm?:number; min_width_mm?:number; thermal_gap_mm?:number; spoke_width_mm?:number; pad_connection?:"full"|"solid"|"thermal"|"tht_thermal"|"none"}): {net:string; zones:{layer:string;id:string}[]; refilled:number; bridges?: {kind:"track"|"via";pad:string;layer:string}[]; starved_thermal?: {pad:string;layer:string;at_mm:[number,number];cause:string}[]};

@@ -2,7 +2,7 @@
 """Summarise one finished run: python3 analyze.py A|B  -> <A|B>/summary.json and <A|B>/judge.txt"""
 import json, os, re, shutil, subprocess, sys
 
-SMALL = os.path.dirname(os.path.abspath(__file__))
+SMALL = os.environ.get("KELVIN_SMALL") or os.path.dirname(os.path.abspath(__file__))
 which = sys.argv[1].upper()
 base = os.path.join(SMALL, which)
 work = os.path.join(base, "work")
@@ -45,6 +45,9 @@ for n, j in enumerate(lines, 1):
         mcp_calls[key] = mcp_calls.get(key, 0) + 1
     if typ == "command_execution":
         shell_calls += 1
+
+KELVIN_CLI = re.compile(r"(?:^|[\s/;&|])kelvin\s+(?:ax|do|fab|sim|pcb|plugin|mcp|check|render|search|open)\b")
+kelvin_cli_calls = sum(1 for s in steps if s["item"].get("type") == "command_execution" and KELVIN_CLI.search(s["item"].get("command", "")))
 
 PCB_WRITE = re.compile(r"SaveBoard|PCB_TRACK|PCB_VIA|ZONE\(|\.Add\(|SetPosition|SetOrientation|\.Move\(|\(segment|\(via")
 own_router_pat = re.compile(r"astar|a\*|dijkstra|\blee\b|maze|autoroute|router|lattice|grid_route|route_net|\bheap", re.I)
@@ -117,7 +120,8 @@ summary = {
     "tokens": usage, "uncached_input": uncached, "cost_usd": cost,
     "peak_rss_tree_mb": h["peak_rss_kb_tree"] / 1024, "peak_procs": h["peak_procs"],
     "cpu_s_time_l": cpu_time_l, "cpu_s_sampled": h["cpu_sampled_sum_s"], "max_rss_single_mb": maxrss_single,
-    "mcp_calls": mcp_calls, "mcp_total": sum(mcp_calls.values()), "shell_calls": shell_calls,
+    "mcp_calls": mcp_calls, "mcp_total": sum(mcp_calls.values()), "kelvin_cli_calls": kelvin_cli_calls, "shell_calls": shell_calls,
+    "kelvin_audit": ("n/a" if which != "A" else "FAIL: zero Kelvin calls" if not sum(mcp_calls.values()) and not kelvin_cli_calls else "ok: %d MCP + %d CLI Kelvin calls" % (sum(mcp_calls.values()), kelvin_cli_calls)),
     "pcbnew_calls": pcbnew_calls, "geometry_write_calls": geom_calls, "geometry_write_lines": geom_detail,
     "own_files": own_files, "heredoc_files": heredoc_files,
     "referee_pass": jout.split("$ python3 judge/same_rules_drc")[0].rstrip().splitlines()[-1].strip() == "PASS" if jout.strip() else False,
@@ -147,3 +151,6 @@ with open(os.path.join(base, "slow_steps.txt"), "w") as f:
     for g, n in sorted(gaps, reverse=True)[:10]:
         f.write("  %.0fs before line %d\n" % (g, n))
 print(json.dumps(summary, indent=1))
+if which == "A":
+    print("KELVIN AUDIT", summary["kelvin_audit"])
+    sys.exit(0 if summary["kelvin_audit"].startswith("ok") else 3)

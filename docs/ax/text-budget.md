@@ -1,12 +1,12 @@
 # What agents load at startup
 
-The local MCP server sends 4,672 bytes before the first call. The previous build sent 4,679. This measures serialized tool definitions and instructions. It cannot predict the host's token count, cache behavior or the number of calls an agent makes.
+The local MCP server sends 4,630 bytes before the first call. The previous build sent 4,672. This measures serialized tool definitions and instructions. It cannot predict the host's token count, cache behavior or the number of calls an agent makes. Codex 0.177.3 defers MCP tools and shows an agent only the first 247 characters of the instructions until it loads one, so those characters carry the layout steer.
 
 | Text | Previous | Current | Limit |
 | --- | ---: | ---: | ---: |
-| Instructions | 924 B | 892 B | 2,500 characters |
-| Four tool definitions | 3,755 B | 3,780 B | 3,800 B |
-| Combined | 4,679 B | 4,672 B | 4,700 B |
+| Instructions | 892 B | 1,206 B | 2,500 characters |
+| Four tool definitions | 3,780 B | 3,424 B | 3,450 B |
+| Combined | 4,672 B | 4,630 B | 4,700 B |
 
 Keep operation details in search, the installed guide and the API reference. A workflow example belongs at startup only if agents need it before choosing a tool. Verify changes on unseen tasks before claiming lower agent cost.
 
