@@ -159,9 +159,9 @@ fn look_for_a_crash(config: HistoryConfig, directory: &Path) -> Found {
 
 impl Autosave {
     #[cfg(test)]
-    pub(crate) fn enabled_for_tests(&mut self) {
+    pub(crate) fn as_files_for_tests(&mut self) {
         let mut config = HistoryConfig::load();
-        config.enabled = true;
+        config.enabled = false;
         self.settings = Some(Loaded { config, interval: 1 });
     }
 

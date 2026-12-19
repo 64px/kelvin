@@ -338,7 +338,7 @@ fn a_parked_tab_that_was_edited_after_its_answer_keeps_its_recovery_copy_when_ke
     let directory = project.parent().unwrap().to_path_buf();
     let mut s = State::blank();
     open_here(&mut s, &project);
-    s.autosave.enabled_for_tests();
+    s.autosave.as_files_for_tests();
     set_field(&mut s, "R1", "Value", "first");
     park_and_add(&mut s);
     open_here(&mut s, &copy_demo("video", "recovery-parked"));
@@ -354,7 +354,7 @@ fn an_edit_made_after_the_user_discarded_the_open_document_keeps_its_recovery_co
     let directory = project.parent().unwrap().to_path_buf();
     let mut s = State::blank();
     open_here(&mut s, &project);
-    s.autosave.enabled_for_tests();
+    s.autosave.as_files_for_tests();
     set_field(&mut s, "R1", "Value", "discarded");
     s.leaving.discarded = Some(s.work_stamp());
     set_field(&mut s, "R2", "Value", "edited after the answer");
