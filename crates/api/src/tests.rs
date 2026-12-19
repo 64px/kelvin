@@ -735,8 +735,10 @@ fn a_track_whose_stroke_leaves_the_32_bit_range_is_refused_and_one_at_the_limit_
     assert_eq!(status_of(&at_the_limit), ApiStatusCode::AsOk as i32, "{:?}", at_the_limit.status);
     assert_eq!(track_count(&server), before + 1);
     let past = create(&mut server, 2_000_000_000, 400_000_000);
-    assert_eq!(status_of(&past), ApiStatusCode::AsBadRequest as i32, "{:?}", past.status);
-    assert!(past.status.expect("a status").error_message.contains("32-bit coordinate range"));
+    let refused = unpack_any::<cmd::CreateItemsResponse>(&past.message.expect("a message")).expect("a create response");
+    let status = refused.created_items[0].status.as_ref().expect("a status");
+    assert_ne!(status.code, cmd::ItemStatusCode::IscOk as i32);
+    assert!(status.error_message.contains("32-bit coordinate range"), "{}", status.error_message);
     assert_eq!(track_count(&server), before + 1, "the refused track was not made");
     let _ = fs::remove_dir_all(&directory);
 }
