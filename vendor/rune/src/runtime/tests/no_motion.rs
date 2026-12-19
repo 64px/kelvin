@@ -43,6 +43,31 @@ fn a_none_transition_lands_in_the_frame_while_the_rest_animates() {
     assert!(find(&rt, "pill").is_some());
 }
 
+#[test]
+fn with_desktop_animations_off_a_fading_element_lands_where_reduced_motion_still_fades_it() {
+    let short = crate::Spring::new(0.001, 0.0);
+    let fading = Transition::identity().springs(SpringPair::new(short, short));
+    let lingers = |motion: crate::SystemMotion| {
+        let mut rt = Runtime::new((true, fading), pill_view, (200.0, 200.0), Env::new(true, 1.0));
+        rt.set_system_motion(motion);
+        rt.frame(0.0);
+        assert_eq!(rt.system_motion(), motion);
+        assert!(rt.reduced_motion, "{motion:?} reduces motion too");
+        rt.update(|s, _| s.0 = false);
+        rt.frame(0.0);
+        rt.frame(0.0);
+        find(&rt, "pill").is_some()
+    };
+    assert!(lingers(crate::SystemMotion::Reduced), "Reduce Motion keeps its short fade out");
+    assert!(!lingers(crate::SystemMotion::Off), "with animations off the element is gone, with no fade");
+    let mut rt = Runtime::new((false, fading), pill_view, (200.0, 200.0), Env::new(true, 1.0));
+    rt.set_system_motion(crate::SystemMotion::Off);
+    rt.frame(0.0);
+    rt.update(|s, _| s.0 = true);
+    rt.frame(0.0);
+    assert_eq!(find(&rt, "pill").unwrap().opacity, 1.0, "and whole in the frame it mounts");
+}
+
 #[derive(Default)]
 struct Form { open: bool, field: TextEdit, modal: bool, none: bool, instant: bool }
 

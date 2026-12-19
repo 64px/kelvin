@@ -626,7 +626,7 @@ impl<S: 'static> Host<S> {
         rt.app_ime.hook = on_ime;
         rt.set_modifier_keys(modifier_keys);
         rt.set_srgb_blend(srgb_blend); rt.set_font_smoothing(font_smoothing);
-        rt.set_system_reduced_motion(crate::platform::preferences::reduced_motion());
+        rt.set_system_motion(crate::platform::preferences::motion());
         rt.set_system_contrast(crate::platform::preferences::contrast());
         rt.set_system_increased_contrast(crate::platform::preferences::increased_contrast());
         rt.set_full_keyboard_access(crate::platform::preferences::full_keyboard_access());

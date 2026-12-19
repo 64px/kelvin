@@ -466,6 +466,7 @@ pub struct Runtime<S: 'static> {
     pub t: f64,
     pub reduced_motion: bool,
     system_reduced_motion: bool,
+    system_motion_off: bool,
     titlebar_inset: f32,
     system_accent: crate::SystemAccent,
     /// What [`Cx::system_contrast`] reports.
@@ -931,6 +932,7 @@ impl<S: 'static> Runtime<S> {
             t: 0.0,
             reduced_motion: false,
             system_reduced_motion: false,
+            system_motion_off: false,
             titlebar_inset: 0.0,
             system_accent: crate::SystemAccent::DEFAULT,
             system_contrast: None,
