@@ -118,9 +118,9 @@ Two real debug builds of `kelvin` and `kelvin-app` (version bumped only in the P
 
 A copy of the helper (`helper-<pid>/kelvin.exe`) stays in the work folder after R1 and U1, because Windows cannot delete a running program; the next start's `tidy` removes it (`tidying_removes_only_what_the_updater_made_and_no_longer_needs_and_only_under_the_lock`).
 
-### Signing
+### Signing and the package check
 
-Unchanged this round and run in round 2: `xtask sign-update` without `KELVIN_KICAD_CONFIG` and without a seed fails with the instruction and exit 1; with a throwaway seed it refuses ("not the key that Kelvin trusts"); `package-check` refuses a folder without the marker, with another `VERSION`, or with an entry that `KELVIN-FILES` does not list. The vault seed was not used.
+`xtask sign-update` was run in round 2 and is unchanged: without `KELVIN_KICAD_CONFIG` and without a seed it fails with the instruction and exit 1; with a throwaway seed it refuses ("not the key that Kelvin trusts"). The vault seed was not used. `xtask package-check` (new check, run this round on the PC on a folder with the marker and the right `VERSION`): without `KELVIN-FILES` it exits 1 ("the file list that automatic updates need is missing or unreadable"); with a list and one extra file it exits 1 ("holds files that KELVIN-FILES does not list ... notes.txt"). `xtask package` writing `KELVIN-FILES` (it calls the engine's `write_inventory`, which the tests use) was not run end to end; it needs the release build.
 
 ### Not done, and limits
 
