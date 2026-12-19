@@ -11,13 +11,26 @@ export KELVIN_OFFLINE=1 KELVIN_REF=/mnt/d/kelvin/ref KELVIN_KICAD_CONFIG=$HOME/k
 src=$work/src
 pkg=$work/pkg
 archive=Kelvin-linux-x86_64.tar.xz
+ref=${KELVIN_REL_REF:-rel-linux}
+flags=(--release)
+[ "${KELVIN_REL_PROFILE:-release}" = release ] || flags=()
 t() { local name=$1 s; shift; s=$(date +%s); "$@" || return; echo "== $name: $(($(date +%s) - s)) s"; }
+
+# libngspice0 and ngspice (the code models) come from the Ubuntu packages, unpacked into ~/kelvin-sysroot/ngspice (apt-get download and dpkg -x, no system change). The WSL image has no libngspice of its own.
+ngspice=$HOME/kelvin-sysroot/ngspice
+if [ ! -f "$ngspice/usr/lib/x86_64-linux-gnu/ngspice/spice2poly.cm" ]; then
+  rm -rf "$ngspice"
+  mkdir -p "$ngspice/debs"
+  (cd "$ngspice/debs" && apt-get download libngspice0 ngspice)
+  for deb in "$ngspice"/debs/*.deb; do dpkg -x "$deb" "$ngspice"; done
+fi
+ls -l "$ngspice"/debs "$ngspice/usr/lib/x86_64-linux-gnu"
 
 mkdir -p "$work"
 df -h /dev/shm | tail -1
 [ -d "$src/.git" ] || git init -q "$src"
 cd "$src"
-t source git -c safe.directory='*' fetch -q --depth 1 file:///mnt/c/kelvin-build/v02.git refs/snap/rel-linux
+t source git -c safe.directory='*' fetch -q --depth 1 file:///mnt/c/kelvin-build/v02.git refs/snap/$ref
 git checkout -q -f FETCH_HEAD
 git clean -fdq
 git log --oneline -1
@@ -26,26 +39,16 @@ out=${KELVIN_RELEASE_OUT:-/mnt/c/kelvin-build/release-$version}
 mkdir -p "$out"
 rm -f "$out/$archive" "$out"/linux-*.png
 t fetch cargo fetch --locked -q
-t build cargo build --release --locked --bin kelvin-app --bin kelvin --bin kelvin-launcher --bin kelvin-cli-launcher --bin xtask
+t build cargo build "${flags[@]}" --locked --bin kelvin-app --bin kelvin --bin kelvin-launcher --bin kelvin-cli-launcher --bin xtask
 
 rm -rf "$pkg"
 mkdir -p "$pkg" "$out"
-t package cargo run -q --release --locked --bin xtask -- package "$pkg/Kelvin" --stock-from /mnt/c/kelvin-build/kicad-stock/share/kicad
+t package cargo run -q "${flags[@]}" --locked --bin xtask -- package "$pkg/Kelvin" --stock-from /mnt/c/kelvin-build/kicad-stock/share/kicad --ngspice-from "$ngspice/usr/lib/x86_64-linux-gnu"
 cd "$pkg"
 t archive tar -I "xz -T0 -6" -cf "$archive" Kelvin
 mkdir unpacked shots
 t unpack-check tar -xf "$archive" -C unpacked
-if t package-check bash -c 'cd "$1" && cargo run -q --release --locked --bin xtask -- package-check "$2"' _ "$src" "$pkg/unpacked/Kelvin" > "$pkg/check.log"; then
-  cat "$pkg/check.log"
-else
-  status=$?
-  cat "$pkg/check.log"
-  [ "$status" -eq 1 ] || exit "$status"
-  grep -q "^sim_ngspice: not in the package" "$pkg/check.log" || exit 1
-  grep -q "^sim_run: failed.*ngspice, was not found" "$pkg/check.log" || exit 1
-  ! grep -E "failed|not in the package|answers" "$pkg/check.log" | grep -v -E "^sim_ngspice: not in the package|^sim_run: failed.*ngspice, was not found" || exit 1
-  echo "package-check: only the simulator failed, and the Linux package holds no ngspice"
-fi
+t package-check bash -c 'cd "$1" && cargo run -q "${@:3}" --locked --bin xtask -- package-check "$2"' _ "$src" "$pkg/unpacked/Kelvin" "${flags[@]}" | tee "$pkg/check.log"
 
 t unpack-shots tar -xf "$archive" -C shots
 unit=$(echo shots/Kelvin/app-*)
