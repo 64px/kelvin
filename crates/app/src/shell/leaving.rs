@@ -385,9 +385,10 @@ mod tests {
 
     #[test]
     fn a_quit_that_moves_to_another_tab_keeps_the_restart_and_a_cancel_clears_it() {
-        let (mut from, mut to) = (Leaving { restart: true, ..Leaving::default() }, Leaving::default());
+        let (mut from, mut to) = (Leaving { restart: true, quit: Some(Rc::new(|| {})), ..Leaving::default() }, Leaving::default());
         from.hand_to(&mut to);
         assert!(to.restart && !from.restart, "the restart goes with the quit");
+        assert!(to.quit.is_some() && from.quit.is_none(), "so does the way to quit");
 
         let (directory, mut s) = board_copy("rv-restart-flag");
         retitle(&mut s);

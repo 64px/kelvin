@@ -289,7 +289,7 @@ fn tidying_removes_only_what_the_updater_made_and_no_longer_needs() {
     };
     let (old, current, newer, refused, pending) = (version("0.2.0"), version(OLD), version("9.9.8"), version("9.9.7"), version(NEW));
     swap::refuse(&work.refused(), "9.9.7", "it did not open");
-    let txn = fixture.transaction(Phase::Swapped);
+    let txn = Txn { version: OLD.to_owned(), ..fixture.transaction(Phase::Swapped) };
     journal::write(work, &txn).unwrap();
     let (dead, mine) = (version("helper-4294967294"), version(&format!("helper-{}", std::process::id())));
     let (orphan, active) = (work.0.join("ack-0000000000000000"), work.ack(&txn));
@@ -298,10 +298,10 @@ fn tidying_removes_only_what_the_updater_made_and_no_longer_needs() {
     let stranger = work.0.join("notes.txt");
     std::fs::write(&stranger, b"keep").unwrap();
     tidy_in(work, OLD);
-    for gone in [&old, &current, &refused, &dead, &orphan] {
+    for gone in [&old, &refused, &dead, &orphan] {
         assert!(!gone.exists(), "{} is removed", gone.display());
     }
-    for kept in [&newer, &pending, &mine, &active, &stranger, &work.journal()] {
+    for kept in [&current, &newer, &pending, &mine, &active, &stranger, &work.journal()] {
         assert!(kept.exists(), "{} stays", kept.display());
     }
     let _ = std::fs::remove_dir_all(&fixture.directory);

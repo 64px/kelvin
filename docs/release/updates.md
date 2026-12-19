@@ -12,7 +12,7 @@ From 0.2.1 on, Kelvin downloads, checks and installs updates (`crates/engine/src
 
 A release without `SHA256SUMS.sig` is not installed by Kelvin; the card says so and opens the release page. The tag must be `v<version>` with three plain numbers and an optional `-preview` part (`v0.2.1`, `v0.3.0-rc.1`; no `+build` text), and the package must say the same version (`Kelvin/VERSION` on Windows and Linux, written by `xtask package`; `CFBundleShortVersionString` on macOS), or Kelvin deletes the download.
 
-A Windows or Linux package also holds the file `Kelvin/KELVIN-PACKAGE` with the line `dev.kelvin.Kelvin`, written by `xtask package`. Kelvin replaces a folder only when it holds that file, a regular `VERSION` file and both programs; a macOS bundle needs the identifier `dev.kelvin.Kelvin`. A package folder that is a shared prefix (`~/.local`, `/usr`, `/usr/local`, `/opt`, a home folder, `Program Files`, and the like) is never replaced, marker or not, so a person who unpacks Kelvin into `~/.local` is told to update by hand.
+A Windows or Linux package also holds the file `Kelvin/KELVIN-PACKAGE` with the line `dev.kelvin.Kelvin`, written by `xtask package`; `xtask package-check` fails on a Windows or Linux package without it, because such a release could never update itself. Kelvin replaces a folder only when it holds that file, a regular `VERSION` file and both programs; a macOS bundle needs the identifier `dev.kelvin.Kelvin`. A package folder that is a shared prefix (`~/.local`, `/usr`, `/usr/local`, `/opt`, a home folder, `Program Files`, and the like) is never replaced, marker or not, so a person who unpacks Kelvin into `~/.local` is told to update by hand.
 
 ## How an update is installed
 

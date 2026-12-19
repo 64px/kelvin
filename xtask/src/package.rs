@@ -596,6 +596,14 @@ fn archives_match_notes(dir: &Path) -> Result<(), String> {
 
 pub fn check(folder: &str, archives: Option<&str>) -> ExitCode {
     let folder = PathBuf::from(folder);
+    if !cfg!(target_os = "macos") {
+        let marker = fs::read_to_string(folder.join(kelvin_engine::update::PACKAGE_MARKER)).unwrap_or_default();
+        let version = fs::read_to_string(folder.join("VERSION")).unwrap_or_default();
+        if marker.trim() != kelvin_engine::update::BUNDLE_ID || version.trim() != env!("CARGO_PKG_VERSION") {
+            eprintln!("package-check: {} lacks the package marker or the VERSION file that automatic updates need", folder.display());
+            return ExitCode::FAILURE;
+        }
+    }
     let stock = stock_folder(&folder);
     let film = stock.join(INTRO_FILM.0).join(INTRO_FILM.1);
     if !film.metadata().is_ok_and(|m| m.is_file() && m.len() > 0) {

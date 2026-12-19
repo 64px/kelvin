@@ -160,9 +160,6 @@ fn download_up_to(asset: &Asset, target: &Path, stop: &AtomicBool, chunk: u64, p
         std::fs::copy(&source, &part).map_err(|error| format!("{}: {error}", source.display()))?;
         return std::fs::rename(&part, target).map_err(|error| format!("{}: {error}", target.display()));
     }
-    if crate::offline::network_is_forbidden() && !loopback(&asset.url) {
-        return Err(crate::offline::REFUSAL.to_owned());
-    }
     let mut have = std::fs::metadata(&part).map_or(0, |meta| meta.len());
     if have > max {
         let _ = std::fs::remove_file(&part);
