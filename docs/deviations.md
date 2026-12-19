@@ -1392,3 +1392,18 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 - Test: `help_and_search_find_the_command_in_every_editor_and_the_project_manager`, `the_pad_stays_where_it_was_in_the_window_when_the_line_comes_and_goes` and `the_line_is_owed_after_an_update_and_never_on_a_fresh_install_twice_or_after_a_downgrade` (`crates/app/src/shell/whats_new/tests.rs`).
 - Outputs: no file format, number or order differs. `kelvin.json` gains `{"whats_new": {"seen": "<version>"}}`.
 - Decided: owner, 2026-12-19 (the lane's brief).
+
+## Lane 021-apicompare (0.2.1)
+
+### The IPC API refuses a created or replaced board item whose box leaves the 32-bit range
+
+- Lane: 021-apicompare (the guard came with S4a, `docs/plans/2026-12-09-release/S4a-argument-layer-and-coordinate-range.md` step 6; its entry was missing)
+- Reason class: loses or corrupts work
+- KiCad source: `pcbnew/api/api_handler_pcb.cpp` `handleCreateUpdateItemsInternal`, `common/api/api_utils.cpp` `UnpackVector2` (`VECTOR2I( x_nm, y_nm )`: an `int64` narrowed to `int` with no check).
+- KiCad does: stores the item as it unpacks. A coordinate or a stroke that does not fit 32 bits wraps, so a created track or shape lands at a different place than the client asked for.
+- Kelvin does: `Engine::apply_typed` (`crates/engine/src/core/engine_apply.rs`) refuses the whole batch with "the item would leave the 32-bit coordinate range of about 2 m" when the bounding box of a created item, or of the replacement of an item, leaves `[-i32::MAX, i32::MAX]` and the item it replaces (same id) did not. `unpack_distance` and the point unpackers (`crates/api/src/utils.rs`) refuse a single value that does not fit 32 bits.
+- Why: the wrapped item is a silent edit of the user's board at a place nobody asked for.
+- Cost: an item that KiCad itself can hold is never refused: the box of a stroke at `INT_MAX / 2` (the rotated table cells that KiCad's own round trip turns into rectangles, and the circle of `issue25089/odb_circle_edge_cases`) fits 32 bits and passes. Before this lane the guard stopped at `INT_MAX / 2` including the stroke, and refused those two boards (8 `api-compare` failures).
+- Test: `a_track_beyond_the_32_bit_range_is_refused` (`crates/api/src/tests.rs`); the whole-corpus `cargo xtask api-compare` runs both boards.
+- Outputs: no file format, number or order differs for any item that fits.
+- Decided: 2026-12-19, lane 021-apicompare, for the orchestrator's ruling (rule 37). The guard stays until the orchestrator answers.

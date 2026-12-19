@@ -65,8 +65,8 @@ impl Extremes {
         Extremes { min_x: i64::from(at.x), min_y: i64::from(at.y), max_x: i64::from(at.x), max_y: i64::from(at.y) }
     }
 
-    pub(in crate::core) fn outside(&self) -> bool {
-        let limit = i64::from(COORD_LIMIT);
+    pub(in crate::core) fn beyond_i32(&self) -> bool {
+        let limit = i64::from(i32::MAX);
         self.min_x < -limit || self.min_y < -limit || self.max_x > limit || self.max_y > limit
     }
 }

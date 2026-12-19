@@ -55,20 +55,20 @@ impl Engine {
                         .or_else(|| (member == item.as_ref().uuid()).then(|| item.as_ref()))
                 };
                 let Some(extremes) = commit::board_item_extremes(board, item.as_ref(), &lookup) else { continue };
-                if !extremes.outside() {
+                if !extremes.beyond_i32() {
                     continue;
                 }
                 let replaced = self
                     .design
                     .locate(DocId::Board, item.as_ref().uuid())
                     .and_then(|slot| commit::board_item_extremes(board, self.design.board_ref(slot), &lookup));
-                if replaced.is_some_and(|old| old.outside()) {
+                if replaced.is_some_and(|old| old.beyond_i32()) {
                     continue;
                 }
                 return Err(BatchError {
                     index: 0,
                     command: tx.calls.first().map_or_else(|| typed_items::ADD_TYPED.to_string(), |call| call.command.clone()),
-                    error: CommandError::argument("index", "the item would leave the board range of about 1 m".to_string()),
+                    error: CommandError::argument("index", "the item would leave the 32-bit coordinate range of about 2 m".to_string()),
                 });
             }
         }

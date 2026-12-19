@@ -715,6 +715,33 @@ fn a_track_beyond_the_32_bit_range_is_refused() {
 }
 
 #[test]
+fn a_track_whose_stroke_leaves_the_32_bit_range_is_refused_and_one_at_the_limit_is_made() {
+    let directory = pic_programmer_copy("track-stroke-range");
+    let board_file = directory.join("pic_programmer.kicad_pcb");
+    let mut server = ApiServer::new(Engine::open(&board_file).expect("the board opens"));
+    let track_count = |server: &ApiServer| server.engine.design().board.as_ref().expect("a board").1.tracks.len();
+    let create = |server: &mut ApiServer, end_nm: i64, width_nm: i64| {
+        let track = bt::Track {
+            start: Some(ct::Vector2 { x_nm: 0, y_nm: 0 }),
+            end: Some(ct::Vector2 { x_nm: end_nm, y_nm: 0 }),
+            width: Some(ct::Distance { value_nm: width_nm }),
+            layer: bt::BoardLayer::BlFCu as i32,
+            ..Default::default()
+        };
+        send(server, &cmd::CreateItems { header: Some(item_header(board_document("pic_programmer.kicad_pcb"))), items: vec![pack_any(&track)], container: None })
+    };
+    let before = track_count(&server);
+    let at_the_limit = create(&mut server, i64::from(i32::MAX / 2), 200_000);
+    assert_eq!(status_of(&at_the_limit), ApiStatusCode::AsOk as i32, "{:?}", at_the_limit.status);
+    assert_eq!(track_count(&server), before + 1);
+    let past = create(&mut server, 2_000_000_000, 400_000_000);
+    assert_eq!(status_of(&past), ApiStatusCode::AsBadRequest as i32, "{:?}", past.status);
+    assert!(past.status.expect("a status").error_message.contains("32-bit coordinate range"));
+    assert_eq!(track_count(&server), before + 1, "the refused track was not made");
+    let _ = fs::remove_dir_all(&directory);
+}
+
+#[test]
 fn a_move_delta_beyond_the_range_is_a_bad_request() {
     let directory = pic_programmer_copy("move-range");
     let board_file = directory.join("pic_programmer.kicad_pcb");
