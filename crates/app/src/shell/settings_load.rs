@@ -14,26 +14,46 @@ use serde_json::json;
 use super::{State, habits, toolbar_config};
 use crate::dialogs::{app_settings, session_only, write_app_settings};
 
-pub(crate) fn turn_on_auto_pan_once(dir: &Path) {
-    if crate::kelvin_json::read(dir).pointer("/migrations/auto_pan_on").is_some() {
+const AUTO_PAN_ON: &str = "auto_pan_on";
+const WARP_OFF: &str = "warp_off";
+
+pub(crate) fn migrate_once(dir: &Path) {
+    let done = crate::kelvin_json::read(dir);
+    let pending = |marker: &str| done.pointer(&format!("/migrations/{marker}")).is_none();
+    let (auto_pan, warp) = (pending(AUTO_PAN_ON), pending(WARP_OFF));
+    if !auto_pan && !warp {
         return;
     }
     let mut common = new_common_settings();
     match common.load_from_file(Some(dir)) {
-        Ok(()) if !common.values.input_auto_pan => {
-            common.values.input_auto_pan = true;
-            write_app_settings(new_common_settings, &common.values, dir);
+        Ok(()) => {
+            let values = &mut common.values;
+            let flips = (auto_pan && !values.input_auto_pan) | (warp && (values.input_center_on_zoom || values.input_warp_mouse_on_move));
+            if auto_pan {
+                values.input_auto_pan = true;
+            }
+            if warp {
+                values.input_center_on_zoom = false;
+                values.input_warp_mouse_on_move = false;
+            }
+            if flips {
+                write_app_settings(new_common_settings, &common.values, dir);
+            }
         }
-        Ok(()) | Err(SettingsError::Missing(_)) => {}
+        Err(SettingsError::Missing(_)) => {}
         Err(_) => return,
     }
-    crate::update_notice::remember_in(dir, "migrations", "auto_pan_on", json!(true));
+    for (pending, marker) in [(auto_pan, AUTO_PAN_ON), (warp, WARP_OFF)] {
+        if pending {
+            crate::update_notice::remember_in(dir, "migrations", marker, json!(true));
+        }
+    }
 }
 
 impl State {
     pub(crate) fn load_app_settings(&mut self) {
         if !session_only() && let Some(dir) = kelvin_engine::project::user_settings_dir() {
-            turn_on_auto_pan_once(&dir);
+            migrate_once(&dir);
         }
         self.ui.common = Box::new(app_settings(new_common_settings));
         self.ui.habits = habits::Habits::load(kelvin_engine::project::user_settings_dir().as_deref());
@@ -73,14 +93,41 @@ mod tests {
         let dir = crate::test_ref::scratch("auto-pan-once");
         write_auto_pan(&dir, false, 32);
         assert!(!saved_auto_pan(&dir), "0.2.0 wrote auto_pan false");
-        turn_on_auto_pan_once(&dir);
+        migrate_once(&dir);
         assert!(saved_auto_pan(&dir), "the first start turns it on");
         let mut common = new_common_settings();
         common.load_from_file(Some(&dir)).unwrap();
         assert_eq!(common.values.appearance_toolbar_icon_size, 32, "no other value of kicad_common.json changes");
         assert!(!std::fs::read_to_string(dir.join("kicad_common.json")).unwrap().contains("auto_pan_on"), "the marker is not in a file KiCad reads");
         write_auto_pan(&dir, false, 32);
-        turn_on_auto_pan_once(&dir);
+        migrate_once(&dir);
         assert!(!saved_auto_pan(&dir), "a user who turned it off again keeps it off");
+    }
+
+    #[test]
+    fn a_0_2_0_settings_folder_with_both_warps_on_turns_them_off_once_and_the_users_later_choice_holds() {
+        let dir = crate::test_ref::scratch("warp-off-once");
+        let write = |warps: bool| {
+            let mut common = new_common_settings();
+            common.values.input_center_on_zoom = warps;
+            common.values.input_warp_mouse_on_move = warps;
+            common.values.input_auto_pan = true;
+            common.values.appearance_toolbar_icon_size = 32;
+            write_app_settings(new_common_settings, &common.values, &dir);
+        };
+        let saved = || {
+            let mut common = new_common_settings();
+            common.load_from_file(Some(&dir)).unwrap();
+            (common.values.input_center_on_zoom, common.values.input_warp_mouse_on_move, common.values.input_auto_pan, common.values.appearance_toolbar_icon_size)
+        };
+        write(true);
+        assert_eq!(saved(), (true, true, true, 32), "0.2.0 wrote both warps on");
+        migrate_once(&dir);
+        assert_eq!(saved(), (false, false, true, 32), "the first start turns both off and changes nothing else");
+        let text = std::fs::read_to_string(dir.join("kicad_common.json")).unwrap();
+        assert!(!text.contains("warp_off"), "the marker is not in a file KiCad reads");
+        write(true);
+        migrate_once(&dir);
+        assert_eq!(saved(), (true, true, true, 32), "a user who turned them back on keeps them on");
     }
 }
