@@ -1973,7 +1973,7 @@ impl State {
             return;
         }
         let before = self.ui.common.input_hotkey_feedback.then(|| status_flash::shown(self));
-        self.run_unflashed(a);
+        self.ui.feedback.command = keymap::action_id(a); self.run_unflashed(a);
         if let Some(before) = before {
             status_flash::note(self, &before);
         }

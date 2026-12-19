@@ -14,7 +14,7 @@ pub use import::command_scope;
 pub(super) use import::kicad_hotkeys_of;
 use import::{UserHotkeys, command_of, frame_of};
 pub use lookup::pcb_action_named;
-pub(super) use lookup::{KeyHit, KeySource, action_named, differing};
+pub(super) use lookup::{KeyHit, KeySource, action_id, action_named, differing};
 use super::tools::edit_keys::Edit;
 pub use platform::{MAC_RESERVED, alt_name, kicad_caps, mod_name, needs_fn, session_settings_dir};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

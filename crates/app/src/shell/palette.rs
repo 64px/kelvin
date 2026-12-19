@@ -87,6 +87,7 @@ pub struct Session {
     Window pub hotkeys: Option<super::keymap::editor::Editor>,
     Window pub about: Option<about::About>,
     Window pub report: Option<Box<report::Report>>,
+    Window pub report_drafts: std::collections::HashMap<Option<std::path::PathBuf>, report::Saved>,
     Window pub more: bool,
     Window pub menu: Option<menu::Menu>,
     Window pub alt_down: Option<i64>,
@@ -866,7 +867,7 @@ pub(super) fn dismiss(s: &mut State) {
     }
     s.palette.more = false;
     if s.palette.report.is_some() {
-        report::close(s);
+        report::escape(s);
     } else if s.palette.about.take().is_some() {
         s.ui.palette_open = false;
     } else if s.palette.hotkeys.take().is_some() {

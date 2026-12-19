@@ -1,3 +1,7 @@
+use std::collections::BTreeSet;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
 use rune::{TextEdit, Tx};
@@ -7,8 +11,7 @@ use super::super::agentbar::Home;
 use super::super::web_help::TRACKER;
 use agent::Done;
 use draft::Link;
-use facts::{Facts, Gathered, Identity};
-use gh::Gh;
+use facts::{Choice, Facts, Gathered, Identity};
 
 mod agent;
 mod draft;
@@ -21,59 +24,99 @@ mod view;
 
 pub use view::view;
 
+const ISSUES: &str = "https://github.com/hridaya423/kelvin/issues";
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Stage {
     Ask,
     Drafting,
     Draft,
+    Checking,
     Confirm,
     Filing,
     Filed(String),
     Failed(String),
+    Unknown(String),
 }
 
-enum Check {
-    Pending(Receiver<Gh>),
-    Done(Gh),
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Delivery {
+    Browser,
+    Gh,
+}
+
+struct Job<T> {
+    receive: Receiver<T>,
+    cancel: Arc<AtomicBool>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Resume {
+    Ask,
+    Draft,
+    Unknown(String, bool),
+}
+
+pub struct Saved {
+    line: String,
+    title: String,
+    body: String,
+    board: bool,
+    problems: bool,
+    removed: BTreeSet<String>,
+    agent_board: Option<bool>,
+    resume: Resume,
 }
 
 pub struct Report {
     stage: Stage,
+    delivery: Delivery,
     line: TextEdit,
     title: TextEdit,
     body: TextEdit,
     board: bool,
+    problems: bool,
+    removed: BTreeSet<String>,
     facts: Facts,
     identity: Identity,
-    check: Check,
+    document: Option<PathBuf>,
+    gh: Option<PathBuf>,
+    account: Option<String>,
     offer: Option<String>,
     run: Option<agent::Run>,
-    filing: Option<Receiver<Result<String, String>>>,
+    run_board: bool,
+    agent_board: Option<bool>,
+    login: Option<Job<Result<String, String>>>,
+    filing: Option<Job<gh::Outcome>>,
+    checked_github: bool,
     notice: Option<String>,
+    browser: fn(&str) -> bool,
 }
 
 pub struct Setup {
     facts: Facts,
     identity: Identity,
+    document: Option<PathBuf>,
     offer: Option<String>,
-    check: Check,
+    gh: Option<PathBuf>,
+    browser: fn(&str) -> bool,
+}
+
+fn launch_browser(url: &str) -> bool {
+    if rune::is_headless() || cfg!(test) {
+        return true;
+    }
+    crate::project_manager::files::open_in_system(url.as_ref())
 }
 
 impl Report {
-    fn gh(&self) -> Option<&Gh> {
-        match &self.check {
-            Check::Done(found) => Some(found),
-            Check::Pending(_) => None,
-        }
-    }
-
-    fn can_file(&self) -> bool {
-        matches!(self.gh(), Some(Gh::Ready(_)))
+    fn choice(&self) -> Choice<'_> {
+        Choice { board: self.board, problems: self.problems, removed: &self.removed }
     }
 
     fn outgoing(&self) -> (String, String) {
         let title = self.identity.redact(self.title.text.trim());
-        let body = draft::full_body(&self.identity.redact(&self.body.text), &self.facts.text(self.board));
+        let body = draft::full_body(&self.identity.redact(&self.body.text), &self.facts.text(self.choice()));
         (title, body)
     }
 
@@ -81,35 +124,50 @@ impl Report {
         let (title, body) = self.outgoing();
         draft::issue_link(TRACKER, &title, &body)
     }
+
+    fn titled(&self) -> bool {
+        !self.title.text.trim().is_empty()
+    }
+
+    fn has_content(&self) -> bool {
+        !(self.line.text.trim().is_empty() && self.title.text.trim().is_empty() && self.body.text.trim().is_empty())
+    }
+
+    fn saved(&self) -> Option<Saved> {
+        let resume = match &self.stage {
+            Stage::Unknown(why) => Resume::Unknown(why.clone(), self.checked_github),
+            Stage::Ask | Stage::Drafting => Resume::Ask,
+            _ => Resume::Draft,
+        };
+        (self.has_content() || matches!(resume, Resume::Unknown(..))).then(|| Saved {
+            line: self.line.text.clone(),
+            title: self.title.text.clone(),
+            body: self.body.text.clone(),
+            board: self.board,
+            problems: self.problems,
+            removed: self.removed.clone(),
+            agent_board: self.agent_board,
+            resume,
+        })
+    }
+}
+
+fn document_of(s: &State) -> Option<PathBuf> {
+    s.engine.as_ref().map(|engine| engine.design().dir.clone())
 }
 
 fn gather(s: &State, identity: &Identity) -> Facts {
-    let version = format!("Kelvin {} ({} build)", kelvin_engine::pcb::export::BUILD_VERSION, if cfg!(debug_assertions) { "debug" } else { "release" });
+    let version = format!("Kelvin {} ({} build)", env!("CARGO_PKG_VERSION"), if cfg!(debug_assertions) { "debug" } else { "release" });
+    let document = document_of(s);
     let board = s.engine.as_ref().and_then(|engine| engine.design().board.as_ref()).map(|(path, board)| (path.as_path(), board.as_ref()));
-    Facts::gather(identity, Gathered { version: &version, graphics: s.ui.feedback.graphics.as_deref(), problems: &s.ui.feedback.problems, board })
-}
-
-fn start_check(s: &State) -> Check {
-    let (send, receive) = channel();
-    let dirs = Home::of_this_computer().dirs;
-    let waker = s.waker.clone();
-    let started = std::thread::Builder::new().name("kelvin-report-gh".into()).spawn(move || {
-        if send.send(gh::status(&dirs)).is_ok()
-            && let Some(wake) = &waker
-        {
-            wake();
-        }
-    });
-    match started {
-        Ok(_) => Check::Pending(receive),
-        Err(_) => Check::Done(Gh::Missing),
-    }
+    Facts::gather(identity, Gathered { version: &version, kicad: kelvin_engine::pcb::export::MAJOR_MINOR_PATCH_VERSION, graphics: s.ui.feedback.graphics.as_deref(), problems: &s.ui.feedback.problems, document: document.as_deref(), board })
 }
 
 pub fn open(s: &mut State) {
     let real = !rune::is_headless() && !cfg!(test);
     let identity = Identity::of_this_computer();
-    let setup = Setup { facts: gather(s, &identity), offer: agent::offered(s, real), check: if real { start_check(s) } else { Check::Done(Gh::Missing) }, identity };
+    let gh = if real { gh::find(&Home::of_this_computer().dirs, cfg!(windows)) } else { None };
+    let setup = Setup { facts: gather(s, &identity), document: document_of(s), offer: agent::offered(s, real), gh, browser: launch_browser, identity };
     begin(s, setup);
 }
 
@@ -118,8 +176,50 @@ fn begin(s: &mut State, setup: Setup) {
     s.palette.form = None;
     s.palette.hotkeys = None;
     s.palette.about = None;
-    let stage = if setup.offer.is_some() { Stage::Ask } else { Stage::Draft };
-    s.palette.report = Some(Box::new(Report { stage, line: TextEdit::new(""), title: TextEdit::new(""), body: TextEdit::new(""), board: false, facts: setup.facts, identity: setup.identity, check: setup.check, offer: setup.offer, run: None, filing: None, notice: None }));
+    let saved = s.palette.report_drafts.get(&setup.document).map(|saved| (saved.line.clone(), saved.title.clone(), saved.body.clone(), saved.board, saved.problems, saved.removed.clone(), saved.agent_board, saved.resume.clone()));
+    let mut report = Report {
+        stage: if setup.offer.is_some() { Stage::Ask } else { Stage::Draft },
+        delivery: Delivery::Browser,
+        line: TextEdit::new(""),
+        title: TextEdit::new(""),
+        body: TextEdit::new(""),
+        board: false,
+        problems: true,
+        removed: BTreeSet::new(),
+        facts: setup.facts,
+        identity: setup.identity,
+        document: setup.document,
+        gh: setup.gh,
+        account: None,
+        offer: setup.offer,
+        run: None,
+        run_board: false,
+        agent_board: None,
+        login: None,
+        filing: None,
+        checked_github: false,
+        notice: None,
+        browser: setup.browser,
+    };
+    if let Some((line, title, body, board, problems, removed, agent_board, resume)) = saved {
+        report.line = TextEdit::new(&line);
+        report.title = TextEdit::new(&title);
+        report.body = TextEdit::new(&body);
+        report.board = board && report.facts.board.is_some();
+        report.problems = problems;
+        report.removed = removed;
+        report.agent_board = agent_board.filter(|_| report.board);
+        report.stage = match resume {
+            Resume::Ask if report.offer.is_some() => Stage::Ask,
+            Resume::Ask | Resume::Draft => Stage::Draft,
+            Resume::Unknown(why, checked) => {
+                report.checked_github = checked;
+                Stage::Unknown(why)
+            }
+        };
+        report.notice = Some("Your earlier draft is back.".to_owned());
+    }
+    s.palette.report = Some(Box::new(report));
 }
 
 fn with(s: &mut State, change: impl FnOnce(&mut Report)) {
@@ -128,17 +228,46 @@ fn with(s: &mut State, change: impl FnOnce(&mut Report)) {
     }
 }
 
-pub fn close(s: &mut State) -> bool {
-    if s.palette.report.as_ref().is_some_and(|report| report.stage == Stage::Filing) {
+fn busy(report: &Report) -> bool {
+    matches!(report.stage, Stage::Checking | Stage::Filing)
+}
+
+pub fn leave(s: &mut State) -> bool {
+    if s.palette.report.as_ref().is_some_and(|report| busy(report)) {
         return false;
     }
     if let Some(mut report) = s.palette.report.take() {
         if let Some(run) = report.run.as_mut() {
             run.stop();
         }
+        match report.stage {
+            Stage::Filed(_) => {
+                s.palette.report_drafts.remove(&report.document);
+            }
+            _ => match report.saved() {
+                Some(saved) => {
+                    s.palette.report_drafts.insert(report.document.clone(), saved);
+                }
+                None => {
+                    s.palette.report_drafts.remove(&report.document);
+                }
+            },
+        }
         s.ui.palette_open = false;
     }
     true
+}
+
+pub fn escape(s: &mut State) {
+    let Some(stage) = s.palette.report.as_ref().map(|report| report.stage.clone()) else { return };
+    match stage {
+        Stage::Drafting => stop_drafting(s),
+        Stage::Checking | Stage::Filing => stop_job(s),
+        Stage::Confirm | Stage::Failed(_) => back_to_draft(s),
+        Stage::Ask | Stage::Draft | Stage::Filed(_) | Stage::Unknown(_) => {
+            leave(s);
+        }
+    }
 }
 
 fn drafted(report: &mut Report, done: Done) {
@@ -148,6 +277,7 @@ fn drafted(report: &mut Report, done: Done) {
             Some(reply) => {
                 report.title = TextEdit::new(&report.identity.redact(&reply.title));
                 report.body = TextEdit::new(&report.identity.redact(&reply.body));
+                report.agent_board = Some(report.run_board);
                 report.notice = None;
                 None
             }
@@ -167,38 +297,55 @@ pub fn poll(s: &mut State) -> bool {
     let now = s.ui.now;
     let Some(report) = s.palette.report.as_mut() else { return false };
     let mut changed = false;
-    let checked = match &report.check {
-        Check::Pending(receive) => Some(receive.try_recv()),
-        Check::Done(_) => None,
-    };
-    match checked {
-        Some(Ok(found)) => {
-            report.check = Check::Done(found);
-            changed = true;
-        }
-        Some(Err(TryRecvError::Disconnected)) => {
-            report.check = Check::Done(Gh::Missing);
-            changed = true;
-        }
-        Some(Err(TryRecvError::Empty)) | None => {}
-    }
     if let Some(done) = report.run.as_mut().and_then(|run| run.poll(now)) {
         drafted(report, done);
         changed = true;
     }
-    let filed = report.filing.as_ref().map(Receiver::try_recv);
-    match filed {
+    let logged = report.login.as_ref().map(|job| job.receive.try_recv());
+    match logged {
         Some(Ok(result)) => {
+            report.login = None;
+            match result {
+                Ok(login) => {
+                    report.account = Some(login);
+                    report.delivery = Delivery::Gh;
+                    report.stage = Stage::Confirm;
+                }
+                Err(error) if error == "stopped" => {
+                    report.notice = Some("Stopped before gh named an account.".to_owned());
+                    report.stage = Stage::Draft;
+                }
+                Err(error) => {
+                    report.gh = None;
+                    report.notice = Some(report.identity.redact(&format!("Kelvin could not confirm a GitHub account through gh ({error}). You can still open GitHub in your browser.")));
+                    report.stage = Stage::Draft;
+                }
+            }
+            changed = true;
+        }
+        Some(Err(TryRecvError::Disconnected)) => {
+            report.login = None;
+            report.gh = None;
+            report.notice = Some("gh stopped before it named an account. You can still open GitHub in your browser.".to_owned());
+            report.stage = Stage::Draft;
+            changed = true;
+        }
+        Some(Err(TryRecvError::Empty)) | None => {}
+    }
+    let filed = report.filing.as_ref().map(|job| job.receive.try_recv());
+    match filed {
+        Some(Ok(outcome)) => {
             report.filing = None;
-            report.stage = match result {
-                Ok(url) => Stage::Filed(url),
-                Err(error) => Stage::Failed(report.identity.redact(&error)),
+            report.stage = match outcome {
+                gh::Outcome::Filed(url) => Stage::Filed(url),
+                gh::Outcome::Rejected(error) => Stage::Failed(report.identity.redact(&error)),
+                gh::Outcome::Unknown(why) => Stage::Unknown(report.identity.redact(&why)),
             };
             changed = true;
         }
         Some(Err(TryRecvError::Disconnected)) => {
             report.filing = None;
-            report.stage = Stage::Failed("gh stopped before it answered".to_owned());
+            report.stage = Stage::Unknown("gh stopped before it said whether the issue was filed".to_owned());
             changed = true;
         }
         Some(Err(TryRecvError::Empty)) | None => {}
@@ -212,10 +359,11 @@ fn draft_with_agent(s: &mut State) {
     if line.is_empty() || report.stage != Stage::Ask {
         return;
     }
-    let (board, prompt) = (report.board, draft::prompt(&line, &report.facts.text(report.board), report.board));
-    match agent::start(s, &prompt, board) {
+    let (board, prompt) = (report.board, draft::prompt(&line, &report.facts.text(report.choice())));
+    match agent::start(s, &prompt) {
         Ok(run) => with(s, |report| {
             report.run = Some(run);
+            report.run_board = board;
             report.stage = Stage::Drafting;
             report.notice = None;
         }),
@@ -243,49 +391,55 @@ fn stop_drafting(s: &mut State) {
     });
 }
 
-fn toggle_board(s: &mut State) {
-    with(s, |report| report.board = !report.board);
-}
-
-fn open_on_github(s: &mut State, tx: &mut Tx) {
-    let Some(link) = s.palette.report.as_ref().and_then(|report| report.link()) else {
-        s.say(super::super::feedback::Kind::Refusal { near: None }, "Report a problem", "No tracker address.");
-        return;
-    };
-    let copied = link.clipboard.is_some();
-    if let Some(full) = link.clipboard {
-        tx.copy(full);
-    }
-    if !rune::is_headless() && !cfg!(test) {
-        crate::project_manager::files::open_in_system(link.url.as_ref());
-    }
-    with(s, |report| report.notice = Some(if copied { "Opened GitHub. The full report is on your clipboard.".to_owned() } else { "Opened GitHub. Nothing is posted until you submit it there.".to_owned() }));
-}
-
-fn confirm(s: &mut State) {
+fn stop_job(s: &mut State) {
     with(s, |report| {
-        if report.can_file() && !report.title.text.trim().is_empty() {
-            report.stage = Stage::Confirm;
+        for cancel in [report.login.as_ref().map(|job| &job.cancel), report.filing.as_ref().map(|job| &job.cancel)].into_iter().flatten() {
+            cancel.store(true, Ordering::SeqCst);
         }
     });
 }
 
-fn back_to_draft(s: &mut State) {
-    with(s, |report| report.stage = Stage::Draft);
+fn toggle_board(s: &mut State) {
+    with(s, |report| {
+        report.board = !report.board;
+        if report.board {
+            return;
+        }
+        if report.run.is_some() && report.run_board {
+            if let Some(mut run) = report.run.take() {
+                run.stop();
+            }
+            report.stage = Stage::Ask;
+            report.notice = Some("Board details were taken out, so the draft in progress was stopped.".to_owned());
+        } else if report.agent_board == Some(true) {
+            report.title = TextEdit::new("");
+            report.body = TextEdit::new("");
+            report.agent_board = None;
+            report.stage = if report.offer.is_some() { Stage::Ask } else { Stage::Draft };
+            report.notice = Some("Board details were taken out, so the draft written with them was cleared.".to_owned());
+        }
+    });
 }
 
-fn file_now(s: &mut State) {
+fn toggle_problems(s: &mut State) {
+    with(s, |report| report.problems = !report.problems);
+}
+
+fn remove_problem(s: &mut State, summary: String) {
+    with(s, |report| {
+        report.removed.insert(summary);
+    });
+}
+
+fn review_file(s: &mut State) {
     let waker = s.waker.clone();
     let Some(report) = s.palette.report.as_mut() else { return };
-    let (Some(Gh::Ready(program)), Some(repo)) = (report.gh().cloned(), draft::repo_of(TRACKER)) else { return };
-    if report.stage != Stage::Confirm {
-        return;
-    }
-    let (title, body) = report.outgoing();
-    let repo = repo.to_owned();
+    let Some(program) = report.gh.clone().filter(|_| report.titled() && report.stage == Stage::Draft) else { return };
+    let cancel = Arc::new(AtomicBool::new(false));
     let (send, receive) = channel();
-    let started = std::thread::Builder::new().name("kelvin-report-file".into()).spawn(move || {
-        if send.send(gh::create_issue(&program, &repo, &title, &body, gh::CREATE_WAIT)).is_ok()
+    let flag = cancel.clone();
+    let started = std::thread::Builder::new().name("kelvin-report-login".into()).spawn(move || {
+        if send.send(gh::login(&program, &flag, gh::LOGIN_WAIT)).is_ok()
             && let Some(wake) = &waker
         {
             wake();
@@ -293,7 +447,74 @@ fn file_now(s: &mut State) {
     });
     match started {
         Ok(_) => {
-            report.filing = Some(receive);
+            report.login = Some(Job { receive, cancel });
+            report.notice = None;
+            report.stage = Stage::Checking;
+        }
+        Err(error) => report.notice = Some(format!("gh could not be started: {error}")),
+    }
+}
+
+fn review_browser(s: &mut State) {
+    with(s, |report| {
+        if report.titled() && report.stage == Stage::Draft {
+            report.delivery = Delivery::Browser;
+            report.notice = None;
+            report.stage = Stage::Confirm;
+        }
+    });
+}
+
+fn open_browser(s: &mut State) {
+    let Some(report) = s.palette.report.as_ref().filter(|report| report.stage == Stage::Confirm && report.delivery == Delivery::Browser) else { return };
+    let Some(link) = report.link() else { return };
+    let opened = (report.browser)(&link.url);
+    with(s, |report| {
+        report.notice = Some(if opened {
+            "Opened github.com in your browser. Nothing is posted until you submit the issue there.".to_owned()
+        } else {
+            "Kelvin could not open your browser. Choose Copy report and paste it into a new issue at github.com/hridaya423/kelvin/issues/new.".to_owned()
+        });
+    });
+}
+
+fn copy_report(s: &mut State, tx: &mut Tx) {
+    let Some(report) = s.palette.report.as_mut() else { return };
+    let (title, body) = report.outgoing();
+    tx.copy(draft::copy_text(&title, &body));
+    report.notice = Some("The report is on your clipboard.".to_owned());
+}
+
+fn back_to_draft(s: &mut State) {
+    with(s, |report| {
+        if !busy(report) {
+            report.stage = Stage::Draft;
+        }
+    });
+}
+
+fn file_now(s: &mut State) {
+    let waker = s.waker.clone();
+    let Some(report) = s.palette.report.as_mut() else { return };
+    let (Some(program), Some(repo)) = (report.gh.clone(), draft::repo_of(TRACKER)) else { return };
+    if report.stage != Stage::Confirm || report.delivery != Delivery::Gh || report.account.is_none() {
+        return;
+    }
+    let (title, body) = report.outgoing();
+    let repo = repo.to_owned();
+    let cancel = Arc::new(AtomicBool::new(false));
+    let flag = cancel.clone();
+    let (send, receive) = channel();
+    let started = std::thread::Builder::new().name("kelvin-report-file".into()).spawn(move || {
+        if send.send(gh::create_issue(&program, &repo, &title, &body, &flag, gh::CREATE_WAIT)).is_ok()
+            && let Some(wake) = &waker
+        {
+            wake();
+        }
+    });
+    match started {
+        Ok(_) => {
+            report.filing = Some(Job { receive, cancel });
             report.stage = Stage::Filing;
         }
         Err(error) => report.stage = Stage::Failed(format!("gh could not be started: {error}")),
@@ -301,11 +522,8 @@ fn file_now(s: &mut State) {
 }
 
 fn open_issue(s: &mut State) {
-    if let Some(Stage::Filed(url)) = s.palette.report.as_ref().map(|report| report.stage.clone())
-        && !rune::is_headless()
-        && !cfg!(test)
-    {
-        crate::project_manager::files::open_in_system(url.as_ref());
+    if let Some(Stage::Filed(url)) = s.palette.report.as_ref().map(|report| report.stage.clone()) {
+        launch_browser(&url);
     }
 }
 
@@ -313,4 +531,28 @@ fn copy_link(s: &mut State, tx: &mut Tx) {
     if let Some(Stage::Filed(url)) = s.palette.report.as_ref().map(|report| report.stage.clone()) {
         tx.copy(url);
     }
+}
+
+fn check_github(s: &mut State) {
+    let Some(report) = s.palette.report.as_mut() else { return };
+    let opened = (report.browser)(ISSUES);
+    report.checked_github = true;
+    report.notice = Some(if opened { "Look for your report in the issue list, then come back.".to_owned() } else { "Kelvin could not open your browser. Open github.com/hridaya423/kelvin/issues yourself.".to_owned() });
+}
+
+fn discard(s: &mut State) {
+    let document = s.palette.report.as_ref().map(|report| report.document.clone());
+    if let Some(document) = document {
+        s.palette.report_drafts.remove(&document);
+    }
+    with(s, |report| {
+        report.line = TextEdit::new("");
+        report.title = TextEdit::new("");
+        report.body = TextEdit::new("");
+        report.removed.clear();
+        report.board = false;
+        report.agent_board = None;
+        report.notice = Some("The draft was discarded.".to_owned());
+        report.stage = if report.offer.is_some() { Stage::Ask } else { Stage::Draft };
+    });
 }

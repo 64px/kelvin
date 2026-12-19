@@ -68,6 +68,10 @@ pub(in crate::shell) fn action_named(id: &str) -> Option<Action> {
     ROWS.iter().find(|row| !id.is_empty() && row.1 == id).map(|row| row.0)
 }
 
+pub(in crate::shell) fn action_id(action: Action) -> Option<&'static str> {
+    ROWS.iter().find(|row| row.0 == action && !row.1.is_empty()).map(|row| row.1)
+}
+
 pub fn pcb_action_named(id: &str) -> Option<Action> {
     let of_board = id.starts_with("pcbnew.") || id.starts_with("common.");
     ROWS.iter().find(|row| of_board && row.1 == id).map(|row| row.0)

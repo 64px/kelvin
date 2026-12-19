@@ -1,14 +1,15 @@
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
 use std::path::Path;
 
 use kelvin_engine::pcb::board::Board;
 use kelvin_engine::pcb::track::BoardTrack;
 
-use crate::shell::feedback::PROBLEMS_KEPT;
+use crate::shell::feedback::Problem;
 
 const SECRET_STARTS: [&str; 10] = ["ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_", "glpat-", "sk-", "xox", "AKIA"];
 const SECRET_NAMES: [&str; 7] = ["token", "key", "secret", "password", "passwd", "auth", "credential"];
 const RUN_BREAKS: &str = "()[]<>\"',;";
+const NOTE_CHARS: usize = 200;
 
 #[derive(Clone, Debug, Default)]
 pub struct Identity {
@@ -83,7 +84,31 @@ fn is_uuid(run: &str) -> bool {
     parts.len() == 5 && parts.iter().zip([8, 4, 4, 4, 12]).all(|(part, len)| part.len() == len && part.chars().all(|c| c.is_ascii_hexdigit()))
 }
 
+fn path_run(run: &str) -> Option<String> {
+    if run.starts_with("\\\\") && run.len() > 2 {
+        return Some("<network path>".to_owned());
+    }
+    let bytes = run.as_bytes();
+    let drive = bytes.len() > 3 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && (bytes[2] == b'\\' || bytes[2] == b'/');
+    let rooted = bytes.len() > 2 && bytes[0] == b'/' && bytes[1].is_ascii_alphanumeric() && run[1..].contains('/');
+    if !drive && !rooted {
+        return None;
+    }
+    let slashed = run.replace('\\', "/");
+    let below_root = if drive { &slashed[3..] } else { &slashed[1..] };
+    let mut parts = below_root.splitn(3, '/');
+    let first = parts.next().unwrap_or_default().to_ascii_lowercase();
+    let (user, rest) = (parts.next(), parts.next());
+    if (first == "users" || first == "home") && user.is_some() {
+        return Some(rest.map_or_else(|| "~other".to_owned(), |rest| format!("~other/{rest}")));
+    }
+    Some("<path>".to_owned())
+}
+
 fn secret_run(run: &str, after_bearer: bool) -> Option<String> {
+    if let Some(path) = path_run(run) {
+        return Some(path);
+    }
     if let Some(at) = run.find('@') {
         let (name, host) = (&run[..at], &run[at + 1..]);
         if !name.is_empty() && host.contains('.') && !host.starts_with('.') && !host.ends_with('.') {
@@ -137,19 +162,34 @@ pub struct BoardFacts {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProblemFact {
+    pub summary: String,
+    pub note: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Facts {
     pub version: String,
+    pub kicad: String,
     pub system: String,
     pub graphics: String,
-    pub last_refused: Option<String>,
-    pub log: Vec<String>,
+    pub problems: Vec<ProblemFact>,
     pub board: Option<BoardFacts>,
+}
+
+#[derive(Clone, Copy)]
+pub struct Choice<'a> {
+    pub board: bool,
+    pub problems: bool,
+    pub removed: &'a BTreeSet<String>,
 }
 
 pub struct Gathered<'a> {
     pub version: &'a str,
+    pub kicad: &'a str,
     pub graphics: Option<&'a str>,
-    pub problems: &'a VecDeque<String>,
+    pub problems: &'a VecDeque<Problem>,
+    pub document: Option<&'a Path>,
     pub board: Option<(&'a Path, &'a Board)>,
 }
 
@@ -159,6 +199,12 @@ fn items_of(board: &Board) -> String {
     format!("{} footprints, {tracks} tracks, {vias} vias, {} zones, {} nets, {} copper layers", board.footprints.len(), board.zones.len(), board.nets.len().saturating_sub(1), board.copper_layer_count)
 }
 
+fn summary_of(problem: &Problem) -> String {
+    let after = problem.command.map_or_else(String::new, |command| format!(" (after {command})"));
+    let times = if problem.count > 1 { format!(" \u{d7}{}", problem.count) } else { String::new() };
+    format!("{}: {}{after}{times}", problem.kind, problem.class)
+}
+
 impl Facts {
     pub fn gather(identity: &Identity, from: Gathered) -> Facts {
         let redact = |text: &str| identity.redact(text);
@@ -166,36 +212,62 @@ impl Facts {
             "macos" => "macOS",
             other => other,
         };
-        let skip = from.problems.len().saturating_sub(PROBLEMS_KEPT);
-        let log: Vec<String> = from.problems.iter().skip(skip).map(|line| redact(line.lines().next().unwrap_or_default())).collect();
+        let problems = from
+            .problems
+            .iter()
+            .rev()
+            .map(|problem| {
+                let here = from.document.is_some() && problem.document.as_deref() == from.document;
+                let note = here.then(|| redact(problem.note.lines().next().unwrap_or_default()).chars().take(NOTE_CHARS).collect());
+                ProblemFact { summary: summary_of(problem), note }
+            })
+            .collect();
         Facts {
-            version: redact(from.version),
+            version: from.version.to_owned(),
+            kicad: from.kicad.to_owned(),
             system: format!("{os}, {}", std::env::consts::ARCH),
             graphics: from.graphics.map_or_else(|| "unknown".to_owned(), redact),
-            last_refused: log.last().cloned(),
-            log,
+            problems,
             board: from.board.map(|(path, board)| BoardFacts { file: redact(&path.file_name().map_or_else(String::new, |name| name.to_string_lossy().into_owned())), items: items_of(board) }),
         }
     }
 
-    pub fn rows(&self, board: bool) -> Vec<(&'static str, String)> {
-        let mut rows = vec![("Version", self.version.clone()), ("System", self.system.clone()), ("Graphics", self.graphics.clone())];
-        rows.push(("Last problem", self.last_refused.clone().unwrap_or_else(|| "none".to_owned())));
-        rows.push(("Recent problems", if self.log.is_empty() { "none".to_owned() } else { self.log.join("\n") }));
-        if let Some(facts) = self.board.as_ref().filter(|_| board) {
+    pub fn lines(&self, choice: Choice) -> Vec<(&'static str, String)> {
+        let mut rows = vec![("Version", self.version.clone()), ("KiCad compatibility", self.kicad.clone()), ("System", self.system.clone()), ("Graphics", self.graphics.clone())];
+        if let Some(facts) = self.board.as_ref().filter(|_| choice.board) {
             rows.push(("Board file", facts.file.clone()));
             rows.push(("Board items", facts.items.clone()));
         }
         rows
     }
 
-    pub fn text(&self, board: bool) -> String {
+    pub fn shown_problems(&self, choice: Choice) -> Vec<(String, String)> {
+        if !choice.problems {
+            return Vec::new();
+        }
+        self.problems
+            .iter()
+            .filter(|problem| !choice.removed.contains(&problem.summary))
+            .map(|problem| {
+                let text = match problem.note.as_ref().filter(|_| choice.board) {
+                    Some(note) => format!("{} \u{2014} {note}", problem.summary),
+                    None => problem.summary.clone(),
+                };
+                (problem.summary.clone(), text)
+            })
+            .collect()
+    }
+
+    pub fn text(&self, choice: Choice) -> String {
         let mut out = String::from("**Facts**\n");
-        for (label, value) in self.rows(board) {
-            if label == "Recent problems" {
-                out.push_str(&format!("- {label}:\n```\n{value}\n```\n"));
-            } else {
-                out.push_str(&format!("- {label}: {value}\n"));
+        for (label, value) in self.lines(choice) {
+            out.push_str(&format!("- {label}: {value}\n"));
+        }
+        let problems = self.shown_problems(choice);
+        if choice.problems {
+            out.push_str(&format!("- Recent problems ({}):\n", problems.len()));
+            for (_, text) in problems {
+                out.push_str(&format!("  - {text}\n"));
             }
         }
         out.trim_end().to_owned()

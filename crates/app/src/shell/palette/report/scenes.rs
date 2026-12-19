@@ -2,40 +2,34 @@ use std::path::PathBuf;
 
 use rune::TextEdit;
 
-use super::facts::{BoardFacts, Facts, Identity};
-use super::gh::Gh;
-use super::{Check, Setup, Stage, begin, with};
+use super::facts::{BoardFacts, Facts, Identity, ProblemFact};
+use super::{Delivery, Setup, Stage, begin, with};
 use crate::shell::State;
 
 const LINE: &str = "Saving the board freezes the window for a minute";
 
-fn fixture(board: bool) -> Facts {
+fn fixture() -> Facts {
+    let problem = |summary: &str, note: &str| ProblemFact { summary: summary.to_owned(), note: Some(note.to_owned()) };
     Facts {
-        version: "Kelvin 0.2.1 (release build)".to_owned(),
+        version: format!("Kelvin {} (release build)", env!("CARGO_PKG_VERSION")),
+        kicad: "10.0.8".to_owned(),
         system: "Windows, x86_64".to_owned(),
         graphics: "NVIDIA GeForce RTX 4070".to_owned(),
-        last_refused: Some("Save failed: ~/boards/amp/amp.kicad_pcb is read-only".to_owned()),
-        log: [
-            "Library not found: Connector_PinHeader_2.54mm",
-            "Footprint U3 uses a library that is not in the table",
-            "Save failed: ~/boards/amp/amp.kicad_pcb is read-only",
-        ]
-        .map(str::to_owned)
-        .to_vec(),
-        board: board.then(|| BoardFacts { file: "amp.kicad_pcb".to_owned(), items: "62 footprints, 418 tracks, 71 vias, 3 zones, 54 nets, 4 copper layers".to_owned() }),
+        problems: vec![
+            problem("save failed: permission denied (after common.Control.save) \u{d7}2", "Save failed: ~/boards/amp/amp.kicad_pcb is read-only"),
+            problem("load failed: not found (after common.Control.open)", "Library not found: Connector_PinHeader_2.54mm"),
+            problem("refused: other", "Footprint U3 uses a library that is not in the table"),
+        ],
+        board: Some(BoardFacts { file: "amp.kicad_pcb".to_owned(), items: "62 footprints, 418 tracks, 71 vias, 3 zones, 54 nets, 4 copper layers".to_owned() }),
     }
 }
 
-fn open_with(s: &mut State, offer: Option<&str>, gh: Gh) {
-    begin(s, Setup { facts: fixture(true), identity: Identity::default(), offer: offer.map(str::to_owned), check: Check::Done(gh) });
-}
-
-fn ready() -> Gh {
-    Gh::Ready(PathBuf::from("gh"))
+fn open_with(s: &mut State, offer: Option<&str>, gh: bool) {
+    begin(s, Setup { facts: fixture(), identity: Identity::default(), document: None, offer: offer.map(str::to_owned), gh: gh.then(|| PathBuf::from("gh")), browser: |_| true });
 }
 
 pub fn form(s: &mut State) {
-    open_with(s, Some("Claude"), ready());
+    open_with(s, Some("Claude"), true);
     with(s, |report| report.line = TextEdit::new(LINE));
 }
 
@@ -49,7 +43,7 @@ pub fn drafting(s: &mut State) {
     with(s, |report| report.stage = Stage::Drafting);
 }
 
-fn drafted(s: &mut State, offer: Option<&str>, gh: Gh) {
+fn drafted(s: &mut State, offer: Option<&str>, gh: bool) {
     open_with(s, offer, gh);
     with(s, |report| {
         report.stage = Stage::Draft;
@@ -59,28 +53,45 @@ fn drafted(s: &mut State, offer: Option<&str>, gh: Gh) {
 }
 
 pub fn draft(s: &mut State) {
-    drafted(s, Some("Claude"), ready());
+    drafted(s, Some("Claude"), true);
 }
 
 pub fn draft_manual(s: &mut State) {
-    open_with(s, None, Gh::Missing);
+    open_with(s, None, false);
 }
 
-pub fn draft_logged_out(s: &mut State) {
-    drafted(s, None, Gh::LoggedOut);
+pub fn draft_no_gh(s: &mut State) {
+    drafted(s, None, false);
 }
 
 pub fn confirm(s: &mut State) {
     draft(s);
-    with(s, |report| report.stage = Stage::Confirm);
+    with(s, |report| {
+        report.delivery = Delivery::Gh;
+        report.account = Some("hridaya423".to_owned());
+        report.stage = Stage::Confirm;
+    });
+}
+
+pub fn confirm_browser(s: &mut State) {
+    drafted(s, None, false);
+    with(s, |report| {
+        report.delivery = Delivery::Browser;
+        report.stage = Stage::Confirm;
+    });
 }
 
 pub fn filed(s: &mut State) {
-    draft(s);
+    confirm(s);
     with(s, |report| report.stage = Stage::Filed("https://github.com/hridaya423/kelvin/issues/412".to_owned()));
 }
 
 pub fn failed(s: &mut State) {
-    draft(s);
-    with(s, |report| report.stage = Stage::Failed("HTTP 401: Bad credentials. Run gh auth login.".to_owned()));
+    confirm(s);
+    with(s, |report| report.stage = Stage::Failed("HTTP 422: Validation failed".to_owned()));
+}
+
+pub fn unknown(s: &mut State) {
+    confirm(s);
+    with(s, |report| report.stage = Stage::Unknown("gh did not answer within 60s and was stopped".to_owned()));
 }

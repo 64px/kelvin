@@ -778,15 +778,17 @@ point-editor-zone	extra	small
 report-form	shows	Draft with Claude	
 report-facts	shows	Board items	
 report-drafting	shows	Claude is writing the report	
-report-draft	shows	File it now	
+report-draft	shows	Review and file	
 report-draft-manual	shows	Open on GitHub	
-report-draft-logged-out	shows	Open on GitHub	
-report-confirm	shows	Exactly this text	
+report-draft-no-gh	shows	Open on GitHub	
+report-confirm	shows	Posting as	
+report-confirm-browser	shows	Copy report	
 report-filed	shows	Issue filed.	
-report-failed	shows	gh could not file it	
+report-failed	shows	refused the issue	
+report-unknown	shows	does not know whether	
 report-draft-manual	absent	Claude	the manual form carries no agent wording
-report-draft-manual	absent	File it now	gh is missing, so the filing button is hidden
-report-draft-logged-out	absent	File it now	gh is signed out, so the filing button is hidden
+report-draft-manual	absent	Review and file	gh is not on the path, so gh filing is not offered
+report-draft-no-gh	absent	Review and file	gh is not usable, so gh filing is not offered
 report-form	extra	small	
 report-form	extra	dark	
 report-facts	extra	small	

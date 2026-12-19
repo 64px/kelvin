@@ -1,9 +1,10 @@
 use std::sync::mpsc::TryRecvError;
+use std::time::Duration;
 
 use crate::shell::State;
-use crate::shell::agentbar::agents::Ask;
+use crate::shell::agentbar::Home;
+use crate::shell::agentbar::agents::Like;
 use crate::shell::agentbar::run::{Ended, Process, Said};
-use crate::shell::agentbar::{Home, run_id};
 
 pub const WAIT_SECONDS: f64 = 180.0;
 
@@ -28,26 +29,21 @@ pub fn offered(s: &mut State, scan: bool) -> Option<String> {
     if scan && s.agent_bar.running.is_none() {
         s.agent_bar.scan();
     }
-    let ready = s.agents.port.is_some() && s.agents.token.is_some() && s.agent_bar.running.is_none();
-    let kelvin = s.agent_bar.home.get_or_insert_with(Home::of_this_computer).kelvin.is_some();
-    s.agent_bar.agent().filter(|_| ready && kelvin).map(|agent| agent.name.clone())
+    let free = s.agent_bar.running.is_none();
+    s.agent_bar.agent().filter(|agent| free && agent.like != Like::Droid).map(|agent| agent.name.clone())
 }
 
-pub fn start(s: &mut State, prompt: &str, board: bool) -> Result<Run, String> {
+pub fn start(s: &mut State, prompt: &str) -> Result<Run, String> {
     let agent = s.agent_bar.agent().cloned().ok_or("No agent is set up in the agent bar.")?;
-    let (Some(port), Some(token)) = (s.agents.port, s.agents.token.clone()) else {
-        return Err("Kelvin is not listening for agents.".to_owned());
-    };
-    let home = s.agent_bar.home.get_or_insert_with(Home::of_this_computer);
-    let kelvin = home.kelvin.clone().ok_or("The kelvin command is missing beside Kelvin.")?;
-    let work = home.work.join("report");
-    let run = run_id();
-    if !board {
-        s.agents.deny(&run, &[]);
-    }
-    let ask = Ask { prompt, session: None, kelvin: &kelvin, port, token: token.text(), run: &run, work: &work, read_only: true };
-    let launch = agent.launch(&ask, std::env::vars().collect());
+    let work = s.agent_bar.home.get_or_insert_with(Home::of_this_computer).work.join("report");
+    let launch = agent.launch_text(prompt, &work, std::env::vars().collect()).ok_or_else(|| format!("{} cannot draft a report without tools.", agent.name))?;
     let process = Process::start(&launch, &work, s.waker.clone()).map_err(|error| format!("{} did not start: {error}", agent.name))?;
+    if let Some(wake) = s.waker.clone() {
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_secs_f64(WAIT_SECONDS + 1.0));
+            wake();
+        });
+    }
     Ok(Run { process, name: agent.name, started: s.ui.now, reply: String::new(), final_seen: false, reader_done: false })
 }
 

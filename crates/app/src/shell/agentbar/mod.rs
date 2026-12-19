@@ -324,7 +324,7 @@ pub fn new_conversation(s: &mut State) {
     bar.save();
 }
 
-pub(in crate::shell) fn run_id() -> String {
+fn run_id() -> String {
     let half = || std::hash::BuildHasher::hash_one(&std::collections::hash_map::RandomState::new(), std::time::SystemTime::now());
     format!("{:016x}{:016x}", half(), half())
 }
@@ -359,7 +359,7 @@ pub fn submit(s: &mut State) {
     let run = run_id();
     let work = work_base.join(store::key_of(&project));
     let session = s.agent_bar.conversation.sessions.get(&agent.name).cloned();
-    let launch = agent.launch(&Ask { prompt: &prompt, session: session.as_deref(), kelvin: &kelvin, port, token: token.text(), run: &run, work: &work, read_only: false }, vars);
+    let launch = agent.launch(&Ask { prompt: &prompt, session: session.as_deref(), kelvin: &kelvin, port, token: token.text(), run: &run, work: &work }, vars);
     let started = Process::start(&launch, &work, s.waker.clone());
     let now = s.ui.now;
     let bar = &mut s.agent_bar;

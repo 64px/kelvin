@@ -98,8 +98,47 @@ pub struct Feedback {
     pub footprint_project: Option<std::path::PathBuf>,
     pub footprint_offers: Vec<(String, String)>,
     pub footprint_offered: std::collections::HashSet<String>,
-    pub problems: std::collections::VecDeque<String>,
+    pub problems: std::collections::VecDeque<Problem>,
+    pub command: Option<&'static str>,
     pub graphics: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Problem {
+    pub kind: &'static str,
+    pub command: Option<&'static str>,
+    pub class: &'static str,
+    pub count: u32,
+    pub document: Option<std::path::PathBuf>,
+    pub note: String,
+}
+
+fn class_of(detail: &str) -> &'static str {
+    let lower = detail.to_lowercase();
+    let has = |words: &[&str]| words.iter().any(|word| lower.contains(word));
+    if has(&["read-only", "permission denied", "access is denied"]) {
+        "permission denied"
+    } else if has(&["not found", "no such file", "missing", "cannot find"]) {
+        "not found"
+    } else if has(&["network", "offline", "timed out", "connection"]) {
+        "network"
+    } else if has(&["parse", "invalid", "syntax", "unexpected", "malformed"]) {
+        "invalid content"
+    } else {
+        "other"
+    }
+}
+
+impl Feedback {
+    fn record_problem(&mut self, kind: &'static str, class: &'static str, document: Option<std::path::PathBuf>, note: String) {
+        let command = self.command;
+        let same = |held: &Problem| held.kind == kind && held.command == command && held.class == class && held.document == document;
+        let count = self.problems.iter().position(same).and_then(|at| self.problems.remove(at)).map_or(1, |held| held.count + 1);
+        self.problems.push_back(Problem { kind, command, class, count, document, note });
+        while self.problems.len() > PROBLEMS_KEPT {
+            self.problems.pop_front();
+        }
+    }
 }
 
 pub(crate) const PROBLEMS_KEPT: usize = 50;
@@ -136,12 +175,16 @@ impl State {
         let title = title.into();
         let detail = detail.into();
         let now = self.ui.now;
-        if matches!(kind, Kind::Refusal { .. } | Kind::SaveFailed | Kind::LoadFailed) {
-            let feedback = &mut self.ui.feedback;
-            feedback.problems.push_back(joined(&title, &detail));
-            while feedback.problems.len() > PROBLEMS_KEPT {
-                feedback.problems.pop_front();
-            }
+        let failed = match kind {
+            Kind::Refusal { .. } => Some("refused"),
+            Kind::SaveFailed => Some("save failed"),
+            Kind::LoadFailed => Some("load failed"),
+            _ => None,
+        };
+        if let Some(failed) = failed {
+            let document = self.engine.as_ref().map(|engine| engine.design().dir.clone());
+            let note = joined(&title, &detail);
+            self.ui.feedback.record_problem(failed, class_of(&detail), document, note);
         }
         match surface(&kind) {
             Surface::Nowhere | Surface::DialogReport | Surface::StatusChip | Surface::StatusJob | Surface::Hint => {}

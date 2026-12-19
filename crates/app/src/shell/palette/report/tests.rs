@@ -1,15 +1,14 @@
-use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
 use super::draft::{self, URL_CAP};
-use super::facts::{BoardFacts, Facts, Gathered, Identity};
-use super::gh::{self, Gh};
-use super::{Check, Setup, Stage, begin, confirm, draft_with_agent, drafted, file_now, poll, toggle_board, with};
+use super::facts::{BoardFacts, Choice, Facts, Gathered, Identity, ProblemFact};
+use super::{Delivery, Setup, Stage, back_to_draft, begin, check_github, discard, draft_with_agent, escape, file_now, gather, gh, leave, open_browser, poll, remove_problem, review_browser, review_file, stop_job, toggle_board, toggle_problems, with};
 use crate::shell::agentbar::Home;
-use crate::shell::attach::Event;
+use crate::shell::feedback::{Kind, Problem};
 use crate::shell::layout_tests::runtime;
 use crate::shell::{State, palette};
 
@@ -20,19 +19,35 @@ fn owner() -> Identity {
     Identity::new(vec![HOME.to_owned(), r"C:\Users\hridyaagrawal".to_owned()], Some(USER.to_owned()))
 }
 
+fn quiet() -> std::collections::BTreeSet<String> {
+    Default::default()
+}
+
+fn choice(board: bool) -> Choice<'static> {
+    Choice { board, problems: true, removed: Box::leak(Box::new(quiet())) }
+}
+
 fn facts(board: bool) -> Facts {
     Facts {
         version: "Kelvin 0.2.1 (release build)".to_owned(),
+        kicad: "10.0.8".to_owned(),
         system: "macOS, aarch64".to_owned(),
         graphics: "Apple M2".to_owned(),
-        last_refused: Some("Save: read-only".to_owned()),
-        log: vec!["Save: read-only".to_owned()],
+        problems: vec![ProblemFact { summary: "save failed: permission denied".to_owned(), note: Some("Save failed: SecretLib is read-only".to_owned()) }],
         board: board.then(|| BoardFacts { file: "secret-amp.kicad_pcb".to_owned(), items: "977 footprints, 1 tracks".to_owned() }),
     }
 }
 
-fn setup(facts: Facts, offer: Option<&str>, check: Check) -> Setup {
-    Setup { facts, identity: owner(), offer: offer.map(str::to_owned), check }
+fn nobrowser(_: &str) -> bool {
+    false
+}
+
+fn browser(_: &str) -> bool {
+    true
+}
+
+fn setup(facts: Facts, offer: Option<&str>, gh: Option<PathBuf>, document: Option<PathBuf>) -> Setup {
+    Setup { facts, identity: owner(), document, offer: offer.map(str::to_owned), gh, browser }
 }
 
 fn scratch(name: &str) -> PathBuf {
@@ -56,7 +71,7 @@ fn program(dir: &Path, name: &str, script: &str) -> PathBuf {
 fn fake_gh(dir: &Path, mode: &str) -> (PathBuf, PathBuf) {
     let record = dir.join("gh-record.jsonl");
     let script = format!(
-        "import json, sys, time\nargs = sys.argv[1:]\nmode = {mode:?}\nentry = {{'argv': args}}\nif '--body-file' in args:\n    entry['body'] = open(args[args.index('--body-file') + 1], encoding='utf-8').read()\nopen({record:?}, 'a', encoding='utf-8').write(json.dumps(entry) + '\\n')\nif mode == 'ok':\n    if args[:2] != ['auth', 'status']:\n        print('Creating issue in hridaya423/kelvin')\n        print('https://github.com/hridaya423/kelvin/issues/7')\nelif mode == 'out':\n    sys.stderr.write('You are not logged into any GitHub hosts.\\n')\n    sys.exit(1)\nelif mode == 'error':\n    sys.stderr.write('HTTP 401: Bad credentials\\n')\n    sys.exit(1)\nelif mode == 'hang':\n    time.sleep(8)\n",
+        "import json, os, sys, time\nargs = sys.argv[1:]\nmode = {mode:?}\nstdin = ''\nif args[:2] == ['issue', 'create']:\n    stdin = sys.stdin.buffer.read().decode('utf-8')\nopen({record:?}, 'a', encoding='utf-8').write(json.dumps({{'argv': args, 'stdin': stdin, 'host': os.environ.get('GH_HOST')}}) + '\\n')\nif args[:1] == ['api']:\n    if mode == 'nologin':\n        sys.stderr.write('You are not logged in to github.com\\n')\n        sys.exit(1)\n    print('hridaya423')\n    sys.exit(0)\nif mode == 'reject':\n    sys.stderr.write('HTTP 422: Validation failed\\n')\n    sys.exit(1)\nelif mode == 'hang':\n    time.sleep(8)\nelif mode == 'nourl':\n    print('done')\nelif mode == 'otherrepo':\n    print('https://github.com/someone/else/issues/9')\nelif mode == 'otherhost':\n    print('https://evil.example/hridaya423/kelvin/issues/9')\nelse:\n    print('Creating issue in hridaya423/kelvin')\n    print('https://github.com/hridaya423/kelvin/issues/7')\n",
         record = record.display().to_string(),
     );
     (program(dir, "gh", &script), record)
@@ -75,78 +90,95 @@ fn until(s: &mut State, what: &str, done: impl Fn(&State) -> bool) {
     }
 }
 
+fn stage(s: &State) -> Stage {
+    s.palette.report.as_ref().unwrap().stage.clone()
+}
+
+fn report(s: &State) -> &super::Report {
+    s.palette.report.as_ref().unwrap()
+}
+
+fn titled(s: &mut State, title: &str) {
+    with(s, |report| report.title = rune::TextEdit::new(title));
+}
+
+fn through_gh(s: &mut State) {
+    review_file(s);
+    until(s, "the account", |s| stage(s) == Stage::Confirm);
+    file_now(s);
+    until(s, "the new issue", |s| matches!(stage(s), Stage::Filed(_)));
+}
+
 #[test]
-fn a_home_folder_and_a_user_name_never_reach_the_draft_or_the_address() {
+fn a_home_folder_a_user_name_and_other_private_paths_never_reach_the_draft_or_the_address() {
     let who = owner();
-    let spoiled = "Open /Users/hridyaagrawal/boards/amp.kicad_pcb failed, C:\\Users\\Hridyaagrawal\\amp.kicad_pcb and c:/users/hridyaagrawal/x too; mail me@example.com, bearer abcdefgh12345678, token=ghp_abcdefghijklmnop1234567890, owner hridyaagrawal. Item 1d4b0c3e-5a6f-4b7c-8d9e-0a1b2c3d4e5f is hridyaagrawalish.";
+    let spoiled = "Open /Users/hridyaagrawal/boards/amp.kicad_pcb failed, C:\\Users\\Hridyaagrawal\\amp.kicad_pcb and c:/users/hridyaagrawal/x too; also \\\\fileserver\\share\\amp.kicad_pcb, /Users/bob/work/b.kicad_pcb, C:\\Users\\alice\\b.kicad_pcb and /data/clients/acme/c.kicad_pcb; mail me@example.com, bearer abcdefgh12345678, token=ghp_abcdefghijklmnop1234567890, owner hridyaagrawal. Item 1d4b0c3e-5a6f-4b7c-8d9e-0a1b2c3d4e5f is hridyaagrawalish.";
     let clean = who.redact(spoiled);
-    for leak in ["Users/hridyaagrawal", "Users\\Hridyaagrawal", "users/hridyaagrawal", "me@example.com", "abcdefgh12345678", "ghp_abcdef"] {
+    for leak in ["Users/hridyaagrawal", "Users\\Hridyaagrawal", "users/hridyaagrawal", "fileserver", "bob", "alice", "acme", "me@example.com", "abcdefgh12345678", "ghp_abcdef"] {
         assert!(!clean.contains(leak), "{leak} survived: {clean}");
     }
-    assert!(clean.contains("~/boards/amp.kicad_pcb") && clean.contains("1d4b0c3e-5a6f-4b7c-8d9e-0a1b2c3d4e5f") && clean.contains("hridyaagrawalish"), "paths become ~, ids and longer words stay: {clean}");
-    assert!(clean.contains("owner <user>."), "{clean}");
+    assert!(clean.contains("~/boards/amp.kicad_pcb") && clean.contains("<network path>") && clean.contains("~other/work/b.kicad_pcb") && clean.contains("~other/b.kicad_pcb") && clean.contains("<path>"), "{clean}");
+    assert!(clean.contains("1d4b0c3e-5a6f-4b7c-8d9e-0a1b2c3d4e5f") && clean.contains("hridyaagrawalish") && clean.contains("owner <user>."), "{clean}");
 
     let mut s = State::blank();
-    begin(&mut s, setup(facts(false), None, Check::Done(Gh::Missing)));
+    begin(&mut s, setup(facts(false), None, None, None));
     with(&mut s, |report| {
         report.title = rune::TextEdit::new("Crash in /Users/hridyaagrawal/amp");
         report.body = rune::TextEdit::new("hridyaagrawal saw it at C:\\Users\\hridyaagrawal\\amp.kicad_pcb");
     });
-    let report = s.palette.report.as_ref().unwrap();
-    let (title, body) = report.outgoing();
-    let url = report.link().unwrap().url;
+    let (title, body) = report(&s).outgoing();
+    let url = report(&s).link().unwrap().url;
     for text in [title, body, url] {
         assert!(!text.contains(USER) && !text.contains("Users") && !text.contains("Hridyaagrawal"), "{text}");
     }
-    assert!(url_text(report).contains("~"));
-}
-
-fn url_text(report: &super::Report) -> String {
-    report.link().unwrap().url
 }
 
 #[test]
-fn the_facts_gathered_from_the_log_and_the_graphics_name_are_redacted() {
-    let problems: VecDeque<String> = ["Save: /Users/hridyaagrawal/amp.kicad_pcb is read-only\nsecond line".to_owned()].into();
-    let gathered = Facts::gather(&owner(), Gathered { version: "Kelvin 0.2.1 at /Users/hridyaagrawal/k", graphics: Some("GPU of hridyaagrawal"), problems: &problems, board: None });
-    let text = gathered.text(true);
-    assert!(!text.contains(USER) && !text.contains("Users"), "{text}");
-    assert!(text.contains("Save: ~/amp.kicad_pcb is read-only") && !text.contains("second line"), "{text}");
+fn problems_are_kept_as_allowlisted_summaries_that_count_repeats_and_carry_the_document_and_command() {
+    let mut s = crate::test_ref::installed_pic();
+    let dir = s.engine.as_ref().unwrap().design().dir.clone();
+    s.ui.feedback.command = Some("common.Control.save");
+    s.say(Kind::SaveFailed, "Save failed", "/Users/hridyaagrawal/secretproj/pic.kicad_pcb: Permission denied; U3 uses SecretLib:LM7805");
+    s.say(Kind::SaveFailed, "Save failed", "again: Permission denied");
+    s.say(Kind::Info, "Saved", "not a problem");
+    let [problem] = s.ui.feedback.problems.iter().cloned().collect::<Vec<Problem>>().try_into().expect("one row for the repeats");
+    assert_eq!((problem.kind, problem.class, problem.command, problem.count), ("save failed", "permission denied", Some("common.Control.save"), 2));
+    assert_eq!(problem.document, Some(dir.clone()));
+    let facts = gather(&s, &owner());
+    assert_eq!(facts.problems[0].summary, "save failed: permission denied (after common.Control.save) \u{d7}2");
+    assert!(!facts.problems[0].summary.contains("secretproj") && !facts.problems[0].summary.contains("SecretLib"));
+    let elsewhere = Facts::gather(&owner(), Gathered { version: "v", kicad: "k", graphics: None, problems: &s.ui.feedback.problems, document: Some(Path::new("/some/other/project")), board: None });
+    assert_eq!(elsewhere.problems[0].note, None, "the text of a problem from another document is not carried");
+    assert!(facts.problems[0].note.is_some());
 }
 
 #[test]
-fn board_details_stay_out_of_everything_that_leaves_kelvin_until_the_box_is_ticked() {
-    let board = facts(true);
-    for secret in ["secret-amp.kicad_pcb", "977 footprints"] {
-        assert!(!board.text(false).contains(secret), "{secret} is off by default");
-        assert!(board.text(true).contains(secret), "{secret} is in when asked");
-        assert!(!draft::prompt("it froze", &board.text(false), false).contains(secret));
-    }
-    let mut s = State::blank();
-    begin(&mut s, setup(board, None, Check::Done(Gh::Missing)));
-    with(&mut s, |report| report.title = rune::TextEdit::new("It froze"));
-    let report = s.palette.report.as_ref().unwrap();
-    assert!(!report.outgoing().1.contains("secret-amp") && !report.link().unwrap().url.contains("secret-amp"));
-    toggle_board(&mut s);
-    let report = s.palette.report.as_ref().unwrap();
-    assert!(report.outgoing().1.contains("secret-amp.kicad_pcb") && report.link().unwrap().url.contains("secret-amp.kicad_pcb"));
+fn the_version_is_the_package_version_and_kicad_compatibility_is_its_own_line() {
+    let s = State::blank();
+    let found = gather(&s, &owner());
+    assert!(found.version.starts_with(&format!("Kelvin {} (", env!("CARGO_PKG_VERSION"))), "{}", found.version);
+    assert!(!found.version.contains("10.0.8"));
+    assert_eq!(found.kicad, kelvin_engine::pcb::export::MAJOR_MINOR_PATCH_VERSION);
+    let rows = found.lines(choice(false));
+    assert!(rows.iter().any(|(name, value)| *name == "KiCad compatibility" && value == &found.kicad));
 }
 
 #[test]
-fn a_long_report_keeps_the_address_under_the_cap_and_puts_the_whole_text_on_the_clipboard() {
+fn a_long_report_keeps_the_whole_address_under_the_cap_title_included() {
     let tracker = "https://github.com/hridaya423/kelvin";
     let short = draft::issue_link(tracker, "Title", "A short body").unwrap();
-    assert_eq!(short.clipboard, None);
-    assert_eq!(short.url, "https://github.com/hridaya423/kelvin/issues/new?title=Title&body=A%20short%20body");
+    assert_eq!((short.url.as_str(), short.cut), ("https://github.com/hridaya423/kelvin/issues/new?title=Title&body=A%20short%20body", false));
     for length in [2_600, 3_000, 6_999, 20_000] {
-        let body = "é \u{2713} step\n".repeat(length / 10);
+        let body = "\u{e9} \u{2713} step\n".repeat(length / 10);
         let link = draft::issue_link(tracker, "A title that is not short", &body).unwrap();
-        assert!(link.url.len() <= URL_CAP, "{length}: {} bytes", link.url.len());
-        let full = link.clipboard.clone().expect("a body this long goes to the clipboard");
-        assert_eq!(full, format!("A title that is not short\n\n{body}"));
-        assert!(link.url.contains("%0A%0A%28The%20full%20report%20was%20too%20long"), "{length}: the address says where the rest is");
+        assert!(link.url.len() <= URL_CAP && link.cut, "{length}: {} bytes", link.url.len());
+        assert!(link.url.contains("Use%20Copy%20report"), "the address says where the rest is");
         assert!(link.url.len() + 10 > URL_CAP, "{length}: as much of the body as fits is kept: {}", link.url.len());
     }
+    let long_title = "\u{2713}".repeat(5_000);
+    let link = draft::issue_link(tracker, &long_title, "body").unwrap();
+    assert!(link.url.len() <= URL_CAP, "a long title cannot defeat the cap: {}", link.url.len());
+    assert!(link.url.matches("%E2%9C%93").count() == draft::TITLE_MAX);
     assert!(draft::issue_link("", "t", "b").is_none());
 }
 
@@ -164,122 +196,231 @@ fn an_agent_reply_in_the_fixed_form_becomes_the_draft_and_anything_else_falls_ba
     }
 
     let mut s = State::blank();
-    begin(&mut s, setup(facts(false), Some("Claude"), Check::Done(Gh::Missing)));
+    begin(&mut s, setup(facts(false), Some("Claude"), None, None));
     with(&mut s, |report| report.line = rune::TextEdit::new("It froze in /Users/hridyaagrawal/amp"));
     let report = s.palette.report.as_mut().unwrap();
-    drafted(report, super::Done::Answer("I think the board is fine.".to_owned()));
+    super::drafted(report, super::Done::Answer("I think the board is fine.".to_owned()));
     assert_eq!(report.stage, Stage::Draft);
     assert_eq!((report.title.text.as_str(), report.body.text.as_str()), ("It froze in ~/amp", ""), "the person's line is kept for them to edit");
     assert!(report.notice.as_deref().is_some_and(|notice| notice.contains("Claude") && notice.contains("Write the report here")));
-    drafted(report, super::Done::Answer(good.to_owned()));
+    super::drafted(report, super::Done::Answer(good.to_owned()));
     assert_eq!((report.title.text.as_str(), report.notice.clone()), ("Save freezes the window", None));
 }
 
 #[test]
-fn gh_gets_its_arguments_as_a_vector_and_the_report_as_a_file() {
+fn only_a_native_gh_exe_runs_on_windows_and_the_returned_address_must_be_this_repository() {
+    assert!(gh::native(Path::new("C:/Tools/gh.exe"), true) && gh::native(Path::new("C:/Tools/GH.EXE"), true));
+    for shim in ["C:/Tools/gh.cmd", "C:/Tools/gh.bat", "C:/Tools/gh", "C:/Tools/gh.ps1"] {
+        assert!(!gh::native(Path::new(shim), true), "{shim}");
+    }
+    assert!(gh::native(Path::new("/usr/bin/gh"), false));
+    let repo = "github.com/hridaya423/kelvin";
+    assert_eq!(draft::repo_of("https://github.com/hridaya423/kelvin"), Some(repo));
+    assert_eq!(draft::repo_of("https://example.com/hridaya423/kelvin"), None);
+    assert!(draft::issue_number_url("https://github.com/hridaya423/kelvin/issues/412", repo));
+    for wrong in ["https://github.com/someone/else/issues/9", "https://evil.example/hridaya423/kelvin/issues/9", "https://github.com/hridaya423/kelvin/issues/", "https://github.com/hridaya423/kelvin/issues/12/edit", "https://github.com/hridaya423/kelvin/pull/12"] {
+        assert!(!draft::issue_number_url(wrong, repo), "{wrong}");
+    }
+}
+
+#[test]
+fn gh_is_pinned_to_the_host_and_repository_gets_the_report_on_stdin_and_names_the_account_without_a_file() {
     let dir = scratch("report-gh-argv");
     let (program, record) = fake_gh(&dir, "ok");
+    let cancel = AtomicBool::new(false);
+    let before: Vec<_> = std::fs::read_dir(std::env::temp_dir()).unwrap().flatten().map(|entry| entry.file_name()).collect();
+    assert_eq!(gh::login(&program, &cancel, gh::LOGIN_WAIT), Ok("hridaya423".to_owned()));
     let title = "Crash on Save as; $(touch pwned) `x` 'y'";
     let body = "Line one\n\n```\n$(touch pwned)\n```\nUnicode: \u{e9} \u{2713}";
-    let url = gh::create_issue(&program, "hridaya423/kelvin", title, body, gh::CREATE_WAIT).unwrap();
-    assert_eq!(url, "https://github.com/hridaya423/kelvin/issues/7");
+    let outcome = gh::create_issue(&program, "github.com/hridaya423/kelvin", title, body, &cancel, gh::CREATE_WAIT);
+    assert_eq!(outcome, gh::Outcome::Filed("https://github.com/hridaya423/kelvin/issues/7".to_owned()));
     let calls = recorded(&record);
-    let [call] = calls.as_slice() else { panic!("{calls:?}") };
-    let argv: Vec<&str> = call["argv"].as_array().unwrap().iter().map(|word| word.as_str().unwrap()).collect();
-    assert_eq!(&argv[..7], ["issue", "create", "--repo", "hridaya423/kelvin", "--title", title, "--body-file"]);
-    assert_eq!(argv.len(), 8, "{argv:?}");
-    assert_eq!(call["body"], body, "the file holds exactly the report");
-    assert!(!Path::new(argv[7]).exists(), "the report file is removed");
+    assert_eq!(calls[0]["argv"], serde_json::json!(["api", "--hostname", "github.com", "user", "--jq", ".login"]));
+    assert_eq!(calls[1]["argv"], serde_json::json!(["issue", "create", "--repo", "github.com/hridaya423/kelvin", "--title", title, "--body-file", "-"]));
+    assert_eq!(calls[1]["stdin"], body, "the report arrives on stdin, exactly");
     assert!(!Path::new("pwned").exists(), "no shell ran the title");
+    let after: Vec<_> = std::fs::read_dir(std::env::temp_dir()).unwrap().flatten().map(|entry| entry.file_name()).collect();
+    assert!(after.iter().all(|name| before.contains(name) || !(name.to_string_lossy().starts_with("kelvin-report-") && name.to_string_lossy().ends_with(".md"))), "no report file is left in the temp folder");
     std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
-fn a_gh_failure_or_a_gh_that_hangs_comes_back_as_words_not_as_a_hang() {
-    let dir = scratch("report-gh-fail");
-    let (bad, _) = fake_gh(&dir, "error");
-    let error = gh::create_issue(&bad, "hridaya423/kelvin", "t", "b", gh::CREATE_WAIT).unwrap_err();
-    assert!(error.contains("HTTP 401: Bad credentials"), "{error}");
-    let slow = scratch("report-gh-hang");
-    let (hang, _) = fake_gh(&slow, "hang");
-    let started = Instant::now();
-    let error = gh::create_issue(&hang, "hridaya423/kelvin", "t", "b", Duration::from_millis(400)).unwrap_err();
-    assert!(error.contains("did not answer within 400ms") && started.elapsed() < Duration::from_secs(6), "{error} after {:?}", started.elapsed());
-    let missing = gh::create_issue(&dir.join("no-gh"), "hridaya423/kelvin", "t", "b", gh::CREATE_WAIT).unwrap_err();
-    assert!(missing.contains("did not start"), "{missing}");
-    std::fs::remove_dir_all(dir).unwrap();
-    std::fs::remove_dir_all(slow).unwrap();
-}
-
-#[test]
-fn file_it_now_is_offered_only_when_gh_is_on_the_path_and_signed_in() {
-    let dir = scratch("report-gh-status");
-    let (ok, _) = fake_gh(&dir, "ok");
-    assert_eq!(gh::status(std::slice::from_ref(&dir)), Gh::Ready(ok));
-    let signed_out = scratch("report-gh-out");
-    fake_gh(&signed_out, "out");
-    assert_eq!(gh::status(std::slice::from_ref(&signed_out)), Gh::LoggedOut);
-    assert_eq!(gh::status(&[dir.join("empty")]), Gh::Missing);
-
-    let mut rt = runtime(1440.0, 900.0);
-    let shown = |rt: &mut rune::Runtime<State>, check: Gh| {
-        rt.update(|s: &mut State, _| {
-            begin(s, setup(facts(false), None, Check::Done(check)));
-            with(s, |report| report.title = rune::TextEdit::new("It froze"));
-        });
-        rt.frame(1.0 / 60.0);
-        let has = |key: &str| rt.elements().iter().any(|element| element.key.as_deref() == Some(key));
-        (has("report-file"), has("report-github"))
+fn a_rejection_is_told_apart_from_an_unknown_outcome_and_a_wrong_address_is_never_taken_as_filed() {
+    let cancel = AtomicBool::new(false);
+    let run = |mode: &str, wait: Duration| {
+        let dir = scratch("report-gh-outcomes");
+        let (program, _) = fake_gh(&dir, mode);
+        let started = Instant::now();
+        let outcome = gh::create_issue(&program, "github.com/hridaya423/kelvin", "t", "b", &cancel, wait);
+        std::fs::remove_dir_all(dir).unwrap();
+        (outcome, started.elapsed())
     };
-    assert_eq!(shown(&mut rt, Gh::Ready(PathBuf::from("gh"))), (true, true));
-    assert_eq!(shown(&mut rt, Gh::LoggedOut), (false, true));
-    assert_eq!(shown(&mut rt, Gh::Missing), (false, true));
+    let (rejected, _) = run("reject", gh::CREATE_WAIT);
+    assert!(matches!(&rejected, gh::Outcome::Rejected(why) if why.contains("HTTP 422")), "{rejected:?}");
+    for mode in ["nourl", "otherrepo", "otherhost"] {
+        let (outcome, _) = run(mode, gh::CREATE_WAIT);
+        assert!(matches!(outcome, gh::Outcome::Unknown(_)), "{mode}: {outcome:?}");
+    }
+    let (hung, took) = run("hang", Duration::from_millis(400));
+    assert!(matches!(&hung, gh::Outcome::Unknown(why) if why.contains("400ms")) && took < Duration::from_secs(6), "{hung:?} after {took:?}");
+    let dir = scratch("report-gh-missing");
+    let missing = gh::create_issue(&dir.join("no-gh"), "github.com/hridaya423/kelvin", "t", "b", &cancel, gh::CREATE_WAIT);
+    assert!(matches!(&missing, gh::Outcome::Rejected(why) if why.contains("did not start")), "{missing:?}");
+    let (signed_out, _) = fake_gh(&dir, "nologin");
+    assert!(gh::login(&signed_out, &cancel, gh::LOGIN_WAIT).unwrap_err().contains("not logged in"));
     std::fs::remove_dir_all(dir).unwrap();
-    std::fs::remove_dir_all(signed_out).unwrap();
 }
 
 #[test]
-fn filing_asks_first_names_the_repository_and_shows_the_new_link() {
-    let dir = scratch("report-file");
+fn nothing_asks_gh_until_review_and_file_is_pressed_and_nothing_posts_until_the_confirm() {
+    let dir = scratch("report-flow");
     let (program, record) = fake_gh(&dir, "ok");
     let mut s = State::blank();
-    begin(&mut s, setup(facts(false), None, Check::Done(Gh::Ready(program))));
-    with(&mut s, |report| {
-        report.title = rune::TextEdit::new("It froze at /Users/hridyaagrawal/amp");
-        report.body = rune::TextEdit::new("It froze.");
-    });
-    assert!(recorded(&record).is_empty(), "opening the surface posts nothing");
+    begin(&mut s, setup(facts(false), None, Some(program.clone()), None));
+    titled(&mut s, "It froze at /Users/hridyaagrawal/amp");
+    with(&mut s, |report| report.body = rune::TextEdit::new("It froze."));
+    assert!(recorded(&record).is_empty(), "opening the surface runs no gh");
     file_now(&mut s);
-    assert_eq!(s.palette.report.as_ref().unwrap().stage, Stage::Draft, "a click on the draft alone does not file");
-    confirm(&mut s);
-    assert_eq!(s.palette.report.as_ref().unwrap().stage, Stage::Confirm);
-    assert!(recorded(&record).is_empty(), "the confirm step posts nothing");
-    file_now(&mut s);
-    until(&mut s, "the new issue", |s| matches!(s.palette.report.as_ref().unwrap().stage, Stage::Filed(_)));
-    assert_eq!(s.palette.report.as_ref().unwrap().stage, Stage::Filed("https://github.com/hridaya423/kelvin/issues/7".to_owned()));
+    assert_eq!(stage(&s), Stage::Draft, "the draft cannot file");
+    review_file(&mut s);
+    until(&mut s, "the account", |s| stage(s) == Stage::Confirm);
+    assert_eq!((report(&s).account.as_deref(), report(&s).delivery), (Some("hridaya423"), Delivery::Gh));
     let calls = recorded(&record);
-    assert_eq!(calls.len(), 1, "{calls:?}");
-    assert_eq!(calls[0]["argv"][3], "hridaya423/kelvin");
-    assert_eq!(calls[0]["argv"][5], "It froze at ~/amp");
-    assert!(calls[0]["body"].as_str().unwrap().starts_with("It froze.\n\n**Facts**\n- Version: Kelvin 0.2.1"));
+    assert_eq!(calls.len(), 1, "only the account lookup ran: {calls:?}");
+    file_now(&mut s);
+    until(&mut s, "the new issue", |s| matches!(stage(s), Stage::Filed(_)));
+    assert_eq!(stage(&s), Stage::Filed("https://github.com/hridaya423/kelvin/issues/7".to_owned()));
+    let calls = recorded(&record);
+    assert_eq!(calls.len(), 2);
+    assert_eq!(calls[1]["argv"][3], "github.com/hridaya423/kelvin");
+    assert_eq!(calls[1]["argv"][5], "It froze at ~/amp");
+    assert!(calls[1]["stdin"].as_str().unwrap().starts_with("It froze.\n\n**Facts**\n- Version: Kelvin 0.2.1"));
     std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
-fn a_filing_that_fails_shows_gh_s_error_and_closing_waits_for_a_filing_in_flight() {
-    let dir = scratch("report-file-fails");
-    let (program, _) = fake_gh(&dir, "error");
+fn a_gh_that_cannot_name_an_account_leaves_browser_delivery_only() {
+    let dir = scratch("report-nologin");
+    let (program, record) = fake_gh(&dir, "nologin");
     let mut s = State::blank();
-    begin(&mut s, setup(facts(false), None, Check::Done(Gh::Ready(program))));
-    with(&mut s, |report| report.title = rune::TextEdit::new("t"));
-    confirm(&mut s);
-    file_now(&mut s);
-    assert!(!palette::report::close(&mut s), "closing while gh runs would lose the new link");
-    until(&mut s, "gh to fail", |s| matches!(s.palette.report.as_ref().unwrap().stage, Stage::Failed(_)));
-    let Stage::Failed(error) = s.palette.report.as_ref().unwrap().stage.clone() else { unreachable!() };
-    assert!(error.contains("HTTP 401"), "{error}");
-    assert!(palette::report::close(&mut s) && s.palette.report.is_none());
+    begin(&mut s, setup(facts(false), None, Some(program), None));
+    titled(&mut s, "t");
+    review_file(&mut s);
+    until(&mut s, "the answer", |s| stage(s) != Stage::Checking);
+    assert_eq!(stage(&s), Stage::Draft);
+    assert!(report(&s).gh.is_none() && report(&s).notice.as_deref().is_some_and(|notice| notice.contains("not logged in") && notice.contains("browser")));
+    review_file(&mut s);
+    assert_eq!(stage(&s), Stage::Draft, "no second try without gh");
+    assert_eq!(recorded(&record).len(), 1);
+    let mut rt = runtime(1440.0, 900.0);
+    rt.update(|s: &mut State, _| {
+        begin(s, setup(facts(false), None, None, None));
+        titled(s, "t");
+    });
+    rt.frame(1.0 / 60.0);
+    let has = |key: &str| rt.elements().iter().any(|element| element.key.as_deref() == Some(key));
+    assert!(has("report-github") && !has("report-file"));
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn an_unknown_filing_blocks_a_retry_until_github_was_checked_and_a_rejection_asks_gh_again() {
+    let dir = scratch("report-unknown");
+    let (program, record) = fake_gh(&dir, "hang");
+    let mut s = State::blank();
+    begin(&mut s, setup(facts(false), None, Some(program), None));
+    titled(&mut s, "t");
+    review_file(&mut s);
+    until(&mut s, "the account", |s| stage(s) == Stage::Confirm);
+    file_now(&mut s);
+    assert_eq!(stage(&s), Stage::Filing);
+    assert!(!leave(&mut s), "the dialog stays while gh is filing");
+    escape_through_palette(&mut s);
+    until(&mut s, "the stopped filing", |s| matches!(stage(s), Stage::Unknown(_)));
+    let Stage::Unknown(why) = stage(&s) else { unreachable!() };
+    assert!(why.contains("stopped gh"), "{why}");
+    assert!(!report(&s).checked_github);
+    let mut rt = runtime(1440.0, 900.0);
+    let focusable = |rt: &rune::Runtime<State>, key: &str| rt.elements().iter().find(|element| element.key.as_deref() == Some(key)).map(|element| element.focusable);
+    rt.update(|s: &mut State, _| {
+        begin(s, setup(facts(false), None, None, None));
+        with(s, |report| {
+            report.stage = Stage::Unknown("x".to_owned());
+        });
+    });
+    rt.frame(1.0 / 60.0);
+    let blocked = focusable(&rt, "report-back");
+    rt.update(|s: &mut State, _| {
+        check_github(s);
+    });
+    rt.frame(1.0 / 60.0);
+    assert_eq!((blocked, focusable(&rt, "report-back")), (Some(false), Some(true)), "Back to draft waits for Check GitHub");
+    check_github(&mut s);
+    assert!(report(&s).checked_github);
+    back_to_draft(&mut s);
+    review_file(&mut s);
+    until(&mut s, "a fresh account lookup", |s| stage(s) == Stage::Confirm);
+    assert_eq!(recorded(&record).iter().filter(|call| call["argv"][0] == "api").count(), 2, "a retry asks gh for the account again");
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+fn escape_through_palette(s: &mut State) {
+    palette::dismiss(s);
+}
+
+#[test]
+fn escape_follows_the_stage_and_closing_keeps_the_draft_per_document_until_it_is_discarded_or_filed() {
+    let dir = PathBuf::from("/boards/amp");
+    let other = PathBuf::from("/boards/other");
+    let mut s = State::blank();
+    begin(&mut s, setup(facts(false), None, None, Some(dir.clone())));
+    titled(&mut s, "It froze");
+    with(&mut s, |report| report.body = rune::TextEdit::new("Steps follow"));
+    review_browser(&mut s);
+    assert_eq!(stage(&s), Stage::Confirm);
+    escape_through_palette(&mut s);
+    assert_eq!(stage(&s), Stage::Draft, "Esc on the confirm step goes back");
+    escape_through_palette(&mut s);
+    assert!(s.palette.report.is_none() && !s.ui.palette_open, "Esc on the draft closes it");
+    begin(&mut s, setup(facts(false), None, None, Some(dir.clone())));
+    assert_eq!((report(&s).title.text.as_str(), report(&s).body.text.as_str(), report(&s).stage.clone()), ("It froze", "Steps follow", Stage::Draft), "the draft came back");
+    begin(&mut s, setup(facts(false), None, None, Some(other.clone())));
+    assert_eq!(report(&s).title.text, "", "another document has its own draft");
+    begin(&mut s, setup(facts(false), None, None, Some(dir.clone())));
+    discard(&mut s);
+    assert_eq!(report(&s).title.text, "");
+    leave(&mut s);
+    begin(&mut s, setup(facts(false), None, None, Some(dir.clone())));
+    assert_eq!(report(&s).title.text, "", "a discarded draft stays gone");
+    titled(&mut s, "Filed one");
+    with(&mut s, |report| report.stage = Stage::Filed("https://github.com/hridaya423/kelvin/issues/1".to_owned()));
+    leave(&mut s);
+    begin(&mut s, setup(facts(false), None, None, Some(dir)));
+    assert_eq!(report(&s).title.text, "", "a filed report is not offered again");
+}
+
+#[test]
+fn the_browser_step_shows_the_text_tells_when_the_browser_did_not_open_and_never_touches_the_clipboard() {
+    let mut s = State::blank();
+    begin(&mut s, setup(facts(false), None, None, None));
+    titled(&mut s, "It froze");
+    review_browser(&mut s);
+    open_browser(&mut s);
+    assert!(report(&s).notice.as_deref().is_some_and(|notice| notice.contains("Opened github.com")));
+    with(&mut s, |report| report.browser = nobrowser);
+    open_browser(&mut s);
+    assert!(report(&s).notice.as_deref().is_some_and(|notice| notice.contains("could not open your browser") && notice.contains("Copy report")), "{:?}", report(&s).notice);
+    check_github(&mut s);
+    assert!(report(&s).notice.as_deref().is_some_and(|notice| notice.contains("could not open")));
+    let mut rt = runtime(1440.0, 900.0);
+    rt.update(|s: &mut State, _| {
+        begin(s, setup(facts(true), None, None, None));
+        titled(s, "It froze");
+        review_browser(s);
+    });
+    rt.frame(1.0 / 60.0);
+    let has = |key: &str| rt.elements().iter().any(|element| element.key.as_deref() == Some(key));
+    assert!(has("report-preview") && has("report-copy") && has("report-open"));
 }
 
 #[test]
@@ -287,8 +428,8 @@ fn with_ai_off_the_surface_opens_as_an_empty_form_with_no_agent_wording() {
     let mut s = State::blank();
     s.ui.ai = false;
     s.run(crate::shell::keymap::Action::ReportBug);
-    let report = s.palette.report.as_ref().expect("the surface opens");
-    assert_eq!((report.stage.clone(), report.title.text.as_str(), report.body.text.as_str()), (Stage::Draft, "", ""));
+    let found = report(&s);
+    assert_eq!((found.stage.clone(), found.title.text.as_str(), found.body.text.as_str()), (Stage::Draft, "", ""));
     let mut rt = runtime(1440.0, 900.0);
     rt.update(|s: &mut State, _| {
         s.ui.ai = false;
@@ -305,59 +446,193 @@ fn with_ai_off_the_surface_opens_as_an_empty_form_with_no_agent_wording() {
 }
 
 #[test]
-fn the_agent_run_is_read_only_and_may_reach_the_board_only_when_the_box_is_ticked() {
-    let dir = scratch("report-agent");
+fn problems_can_be_left_out_one_by_one_or_as_a_section() {
+    let mut s = State::blank();
+    let mut held = facts(false);
+    held.problems.push(ProblemFact { summary: "refused: other".to_owned(), note: None });
+    begin(&mut s, setup(held, None, None, None));
+    assert!(report(&s).facts.text(report(&s).choice()).contains("Recent problems (2)"));
+    remove_problem(&mut s, "refused: other".to_owned());
+    let text = report(&s).facts.text(report(&s).choice());
+    assert!(text.contains("Recent problems (1)") && !text.contains("refused: other"), "{text}");
+    toggle_problems(&mut s);
+    let text = report(&s).facts.text(report(&s).choice());
+    assert!(!text.contains("Recent problems") && !text.contains("permission denied"), "{text}");
+}
+
+fn fake_claude(dir: &Path) -> PathBuf {
     let bin = dir.join("bin");
     std::fs::create_dir_all(&bin).unwrap();
     let record = dir.join("claude-record.json");
     let reply = "TITLE: Save freezes the window\nSTEPS: 1. Press Save\nEXPECTED: It saves\nACTUAL: It hangs at /Users/hridyaagrawal/amp";
     let script = format!(
-        "import json, os, sys\nprompt = sys.stdin.read()\nopen({record:?}, 'w', encoding='utf-8').write(json.dumps({{'argv': sys.argv[1:], 'run': os.environ.get('KELVIN_AGENT_RUN'), 'prompt': prompt}}))\nprint(json.dumps({{'type': 'result', 'result': {reply:?}}}))\n",
+        "import json, os, sys\nprompt = sys.stdin.buffer.read().decode('utf-8')\nopen({record:?}, 'w', encoding='utf-8').write(json.dumps({{'argv': sys.argv[1:], 'env': sorted(os.environ), 'prompt': prompt}}))\nprint(json.dumps({{'type': 'result', 'result': {reply:?}}}))\n",
         record = record.display().to_string(),
     );
     program(&bin, "claude", &script);
+    record
+}
+
+fn with_claude(dir: &Path) -> State {
+    let mut s = State::blank();
+    s.agent_bar.home = Some(Home::in_folder(dir, vec![dir.join("bin")], None));
+    s.agent_bar.scan();
+    s
+}
+
+#[test]
+fn the_drafting_agent_has_no_tools_no_connection_to_kelvin_and_only_the_text_that_was_ticked() {
+    let dir = scratch("report-agent");
+    let record = fake_claude(&dir);
     let mut seen: Vec<(bool, Value)> = Vec::new();
     for board in [false, true] {
-        let mut s = State::blank();
-        s.agents.listening(crate::shell::attach::listen(0, None, std::sync::Arc::new(|| {})).unwrap());
-        s.agent_bar.home = Some(Home::in_folder(&dir, vec![bin.clone()], Some(dir.join("kelvin"))));
-        s.agent_bar.scan();
+        let mut s = with_claude(&dir);
         let offer = super::agent::offered(&mut s, false);
         assert_eq!(offer.as_deref(), Some("Claude"));
-        begin(&mut s, setup(facts(true), offer.as_deref(), Check::Done(Gh::Missing)));
-        assert_eq!(s.palette.report.as_ref().unwrap().stage, Stage::Ask);
+        begin(&mut s, setup(facts(true), offer.as_deref(), None, None));
         with(&mut s, |report| report.line = rune::TextEdit::new("It froze for hridyaagrawal"));
         if board {
             toggle_board(&mut s);
         }
         draft_with_agent(&mut s);
-        assert_eq!(s.palette.report.as_ref().unwrap().stage, Stage::Drafting);
-        until(&mut s, "the draft", |s| s.palette.report.as_ref().unwrap().stage != Stage::Drafting);
-        let report = s.palette.report.as_ref().unwrap();
-        assert_eq!((report.stage.clone(), report.title.text.as_str()), (Stage::Draft, "Save freezes the window"));
-        assert!(report.body.text.contains("It hangs at ~/amp") && !report.body.text.contains("Users"), "{}", report.body.text);
-        let held: Value = serde_json::from_str(&std::fs::read_to_string(&record).unwrap()).unwrap();
-        let run = held["run"].as_str().unwrap().to_owned();
-        let connected = Event::Connected { session: 1, name: "Claude".to_owned(), run: Some(run), level: None };
-        assert_eq!(s.agents.denies(&connected), !board, "without the box the run's connection is refused");
-        seen.push((board, held));
+        assert_eq!(stage(&s), Stage::Drafting);
+        until(&mut s, "the draft", |s| stage(s) != Stage::Drafting);
+        assert_eq!((stage(&s), report(&s).title.text.as_str()), (Stage::Draft, "Save freezes the window"));
+        assert!(report(&s).body.text.contains("It hangs at ~/amp"), "{}", report(&s).body.text);
+        seen.push((board, serde_json::from_str(&std::fs::read_to_string(&record).unwrap()).unwrap()));
     }
     for (board, held) in &seen {
         let argv = held["argv"].to_string();
-        assert!(argv.contains(r#"\"--level\",\"read\""#), "the run asks for read access only: {argv}");
+        assert!(argv.contains("--strict-mcp-config") && !argv.contains("mcp-config\",\"{") && !argv.contains("--allowedTools") && !argv.contains("attach"), "no MCP server is configured: {argv}");
+        let env: Vec<&str> = held["env"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+        assert!(!env.iter().any(|key| key.starts_with("KELVIN_")), "nothing of Kelvin's reaches the agent: {env:?}");
         let prompt = held["prompt"].as_str().unwrap();
-        assert!(prompt.contains("User's line: It froze for <user>") && !prompt.contains(USER), "{prompt}");
-        assert_eq!(prompt.contains("secret-amp.kicad_pcb"), *board, "{prompt}");
-        assert!(prompt.contains(if *board { "You may read the open board" } else { "Use no tools." }));
+        assert!(prompt.contains("User's line: It froze for <user>") && !prompt.contains(USER) && prompt.contains("You have no tools"), "{prompt}");
+        assert_eq!(prompt.contains("secret-amp.kicad_pcb") && prompt.contains("SecretLib"), *board, "{prompt}");
     }
     std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
-fn the_brief_stays_under_600_characters_with_either_sentence_about_tools() {
-    for board in [true, false] {
-        let brief = draft::prompt("", "", board);
-        let held = brief.split("\n\nUser's line").next().unwrap();
-        assert!(held.chars().count() < 600, "{} characters", held.chars().count());
+fn only_claude_and_codex_draft_without_tools_and_neither_launch_names_kelvin() {
+    let dir = scratch("report-launch");
+    let work = dir.join("work");
+    for (name, drafts) in [("claude", true), ("codex", true), ("droid", false)] {
+        let program = program(&dir, name, "print('x')\n");
+        let found = crate::shell::agentbar::agents::detect(&[dir.clone()]);
+        let agent = found.iter().find(|agent| agent.program == program).expect("detected");
+        let launch = agent.launch_text("hello", &work, vec![("PATH".to_owned(), "/bin".to_owned()), ("KELVIN_ATTACH_TOKEN".to_owned(), "secret".to_owned())]);
+        assert_eq!(launch.is_some(), drafts, "{name}");
+        if let Some(launch) = launch {
+            let all = format!("{:?}{:?}", launch.args, launch.env);
+            assert!(!all.contains("mcp_servers") && !all.contains("--attach") && !all.contains("secret") && !all.contains("KELVIN_"), "{name}: {all}");
+            assert!(launch.files.is_empty() && launch.stdin == "hello");
+        }
     }
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn untick_the_board_box_and_a_draft_written_with_board_details_is_thrown_away() {
+    let dir = scratch("report-invalidate");
+    fake_claude(&dir);
+    let mut s = with_claude(&dir);
+    begin(&mut s, setup(facts(true), Some("Claude"), None, None));
+    with(&mut s, |report| report.line = rune::TextEdit::new("It froze"));
+    toggle_board(&mut s);
+    draft_with_agent(&mut s);
+    until(&mut s, "the draft", |s| stage(s) != Stage::Drafting);
+    assert_eq!(report(&s).agent_board, Some(true));
+    with(&mut s, |report| report.body = rune::TextEdit::new("Edited by hand"));
+    toggle_board(&mut s);
+    assert_eq!((stage(&s), report(&s).title.text.as_str(), report(&s).body.text.as_str()), (Stage::Ask, "", ""), "the board-derived draft is cleared");
+    assert!(report(&s).notice.as_deref().is_some_and(|notice| notice.contains("Board details were taken out")));
+    toggle_board(&mut s);
+    draft_with_agent(&mut s);
+    toggle_board(&mut s);
+    assert_eq!(stage(&s), Stage::Ask, "a run in progress with board details stops when the box is unticked");
+    assert!(report(&s).run.is_none());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn escape_stops_a_drafting_agent_and_returns_to_the_form_with_the_line_kept() {
+    let dir = scratch("report-drafting-escape");
+    fake_claude(&dir);
+    let mut s = with_claude(&dir);
+    begin(&mut s, setup(facts(false), Some("Claude"), None, None));
+    with(&mut s, |report| report.line = rune::TextEdit::new("It froze"));
+    draft_with_agent(&mut s);
+    assert_eq!(stage(&s), Stage::Drafting);
+    escape_through_palette(&mut s);
+    assert_eq!((stage(&s), report(&s).line.text.as_str()), (Stage::Ask, "It froze"));
+    assert!(report(&s).run.is_none());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn the_brief_stays_under_600_characters() {
+    let brief = draft::prompt("", "");
+    let held = brief.split("\n\nUser's line").next().unwrap();
+    assert!(held.chars().count() < 600, "{} characters", held.chars().count());
+}
+
+#[test]
+fn a_real_failure_with_project_data_reaches_the_prompt_the_address_the_clipboard_and_gh_only_while_the_box_is_ticked() {
+    let dir = scratch("report-consent");
+    let (program, record) = fake_gh(&dir, "ok");
+    let mut s = crate::test_ref::installed_pic();
+    let document = s.engine.as_ref().unwrap().design().dir.clone();
+    s.ui.feedback.command = Some("common.Control.save");
+    s.say(Kind::SaveFailed, "Save failed", "/Users/hridyaagrawal/secretproj/amp.kicad_pcb: Permission denied; U3 uses SecretLib:LM7805");
+    let secrets = ["secretproj", "SecretLib", "LM7805", "pic_programmer.kicad_pcb"];
+    let held = gather(&s, &owner());
+    begin(&mut s, setup(held, Some("Claude"), Some(program), Some(document)));
+    assert!(report(&s).facts.board.is_some(), "the project is open, so the box is offered");
+    let outputs = |s: &State| {
+        let report = report(s);
+        let (title, body) = report.outgoing();
+        let prompt = draft::prompt("It froze", &report.facts.text(report.choice()));
+        let url = report.link().unwrap().url;
+        let copy = draft::copy_text(&title, &body);
+        (prompt, url, copy)
+    };
+    let mut filed = 0;
+    for (round, board) in [false, true, false].into_iter().enumerate() {
+        if report(&s).board != board {
+            toggle_board(&mut s);
+        }
+        titled(&mut s, "It froze");
+        with(&mut s, |report| report.stage = Stage::Draft);
+        let (prompt, url, copy) = outputs(&s);
+        for (name, text) in [("prompt", &prompt), ("address", &url), ("clipboard", &copy)] {
+            for secret in secrets {
+                assert_eq!(text.contains(secret), board, "round {round}, {name}, {secret}: {text}");
+            }
+            assert!(text.replace("%20", " ").contains("permission denied") && text.contains("common.Control.save"), "the allowlisted summary stays: {name}");
+        }
+        through_gh(&mut s);
+        let stdin = recorded(&record)[filed * 2 + 1]["stdin"].as_str().unwrap().to_owned();
+        filed += 1;
+        for secret in secrets {
+            assert_eq!(stdin.contains(secret), board, "round {round}, gh stdin, {secret}: {stdin}");
+        }
+        assert!(!stdin.contains("hridyaagrawal"));
+        with(&mut s, |report| report.stage = Stage::Draft);
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn stop_while_asking_gh_for_the_account_returns_to_the_draft() {
+    let dir = scratch("report-stop-login");
+    let (program, _) = fake_gh(&dir, "ok");
+    let mut s = State::blank();
+    begin(&mut s, setup(facts(false), None, Some(program), None));
+    titled(&mut s, "t");
+    review_file(&mut s);
+    stop_job(&mut s);
+    until(&mut s, "the stop", |s| stage(s) != Stage::Checking);
+    assert!(matches!(stage(&s), Stage::Draft | Stage::Confirm));
+    std::fs::remove_dir_all(dir).unwrap();
 }
