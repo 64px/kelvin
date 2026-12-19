@@ -145,7 +145,7 @@ impl Select {
     }
 
     pub fn press_due(&self) -> Option<f64> {
-        self.press.as_ref().filter(|p| !p.fired).map(|p| p.due)
+        self.press.as_ref().filter(|p| !p.fired && p.due.is_finite()).map(|p| p.due)
     }
 
     pub fn busy(&self, now: f64) -> bool {
@@ -183,8 +183,12 @@ pub fn primary(s: &mut State, d: &Drag, tx: &mut rune::Tx) {
                 s.emphasize();
                 return;
             }
-            s.tools.select.press = Some(Press { at: [d.x, d.y], due: tx.clock() + DISAMBIGUATION_DELAY, mods, fired: false });
-            tx.wake_at(tx.clock() + DISAMBIGUATION_DELAY);
+            let on_handle = !mods.any() && super::point_edit::on_handle(s, [d.x, d.y]);
+            let due = if on_handle { f64::INFINITY } else { tx.clock() + DISAMBIGUATION_DELAY };
+            s.tools.select.press = Some(Press { at: [d.x, d.y], due, mods, fired: false });
+            if !on_handle {
+                tx.wake_at(due);
+            }
             tx.live_only();
         }
         Phase::Move if s.tools.select.cells.is_some() => update_cells(s, world(s, [d.x, d.y])),

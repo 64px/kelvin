@@ -1364,3 +1364,16 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 - Test: `an_inductor_whose_pads_cannot_hold_any_coil_is_refused_where_kicad_loops_until_its_counter_overflows` (`crates/engine/src/core/pcb_microwave_tests.rs`).
 - Outputs: no file format, number or order differs.
 - Decided: approved by the orchestrator on 2026-12-18 for Kelvin 0.2.1.
+
+### A dragged edit point keeps the pointer's offset from its handle
+
+- Lane: 021-feedback
+- Reason class: cannot exist outside KiCad's own program
+- KiCad source: `pcbnew/tools/pcb_point_editor.cpp`, `PCB_POINT_EDITOR::setEditedPoint` (`controls->ForceCursorPosition( true, aPoint->GetPosition() )`) and `Main` (the drag).
+- KiCad does: while the pointer is within reach of a handle, the point editor puts KiCad's own cursor exactly on the handle, so the drag starts at the handle's position and the handle follows the cursor from there.
+- Kelvin does: the pointer is the operating system's and stays where it is, up to 12 points from the handle's centre. The handle moves by the distance the pointer travels from the press (`PointEdit::grab`, `point_edit.rs`), snapped as KiCad snaps the cursor.
+- Why: a pointer-to-handle offset would otherwise make the handle jump to the pointer, and to another grid point, on the first move.
+- Cost: none; after the first move the handle sits where KiCad's would for the same pointer travel.
+- Test: `issue_feedback_2_a_zone_corner_pressed_beside_its_handle_moves_by_the_distance_the_pointer_travels` (`crates/app/src/shell/tools/point_edit/drag_tests.rs`).
+- Outputs: no file format, number or order differs.
+- Decided: owner, 2026-12-18 (the 0.2.1 plan), listed in the lane's progress file.
