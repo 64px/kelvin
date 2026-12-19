@@ -415,14 +415,16 @@ fn every_corpus_file_equals_itself() {
                 });
                 match outcome {
                     Ok(Ok((older, entries))) => (extension, Some(older), Ok(entries)),
-                    Ok(Err(error)) => (extension, None, Err(error)),
+                    Ok(Err(error)) => (extension, None, Err(format!("{}: {error}", path.display()))),
                     Err(_) => (extension, None, Err(format!("panic on {}", path.display()))),
                 }
             })
             .collect()
     });
     let mut totals: std::collections::BTreeMap<(String, &str), [usize; 3]> = Default::default();
-    for (extension, older, outcome) in &results {
+    let mut rejected: std::collections::BTreeMap<&str, usize> = Default::default();
+    let mut real_failures = Vec::new();
+    for ((extension, older, outcome), path) in results.iter().zip(&files) {
         let age = match older {
             Some(true) => "older",
             Some(false) => "current",
@@ -433,12 +435,42 @@ fn every_corpus_file_equals_itself() {
         match outcome {
             Ok(0) => total[1] += 1,
             Ok(_) => total[2] += 1,
-            Err(error) if error.starts_with("panic") => eprintln!("{error}"),
-            Err(_) => {}
+            Err(error) => match rejection_class(path, error) {
+                Some(class) => *rejected.entry(class).or_default() += 1,
+                None => real_failures.push(error.clone()),
+            },
         }
     }
     for ((extension, age), [all, equal, different]) in &totals {
         eprintln!("{extension:10} {age:10} {all:5} files, {equal:5} equal to themselves, {different} with differences");
     }
+    let loaded: usize = totals.iter().filter(|((_, age), _)| *age != "not loaded").map(|(_, [all, ..])| all).sum();
+    eprintln!("corpus self-diff: loaded {loaded} / rejected {rejected:?} / real failures {}", real_failures.len());
+    assert!(real_failures.is_empty(), "{real_failures:#?}");
     assert!(results.iter().all(|(_, _, outcome)| !matches!(outcome, Ok(entries) if *entries > 0)));
+}
+
+fn rejection_class(path: &std::path::Path, error: &str) -> Option<&'static str> {
+    use crate::import::schematic_format::{guess_schematic_file_type, SchematicFileType};
+    let name = path.file_name()?.to_str()?;
+    let extension = path.extension()?.to_str()?;
+    if error.contains("newer than KiCad 10") || error.contains("written by a newer KiCad") {
+        return Some("newer than KiCad 10");
+    }
+    let foreign_board = extension == "brd" && (crate::import::allegro::can_read_board(path) || crate::import::eagle::pcb_io_eagle::can_read_board(path));
+    let foreign_schematic = extension == "sch" && guess_schematic_file_type(path).is_some_and(|kind| !matches!(kind, SchematicFileType::Legacy | SchematicFileType::Kicad));
+    if foreign_board || foreign_schematic {
+        return Some("foreign format");
+    }
+    const NEGATIVE_FIXTURES: [&str; 5] = ["fakeboard.brd", "fakeboard.kicad_pcb", "random.sch", "legacy_kicad.sch", "v13_header.brd"];
+    NEGATIVE_FIXTURES.contains(&name).then_some("negative fixture")
+}
+
+#[test]
+fn a_footprint_without_reference_and_value_fields_equals_itself() {
+    let bare = "(footprint \"TestPad\" (layer \"F.Cu\") (at 6.5 5) (pad \"1\" smd rect (at 0 0) (size 1.5 1.5) (layers \"F.Cu\" \"F.Mask\")))";
+    let text = board_text(&[bare]);
+    let (first, second) = (crate::pcb::parse_board(&text).expect("parses"), crate::pcb::parse_board(&text).expect("parses"));
+    let diff = diff_boards(&first, &second);
+    assert!(diff.is_empty(), "{:?}", diff.changes);
 }
