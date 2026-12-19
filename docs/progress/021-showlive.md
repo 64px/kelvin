@@ -31,7 +31,7 @@ Branch `021-showlive`, PC seat `seat-app2`. Builds and tests ran on the PC throu
 
 ## End to end through the real wire
 
-`cargo xtask bench-attach --steps ... --mode review` (the benchmark host plus `kelvin mcp --attach` over TCP; the steps are in `docs/progress/021-showlive.md` below and the log in `~/kelvin-build/021/showlive/bench.log`):
+`cargo xtask bench-attach --steps ... --mode review` (the benchmark host plus `kelvin mcp --attach` over TCP; the log is `~/kelvin-build/021/showlive/bench.log`):
 
 | step | reply |
 | --- | --- |
