@@ -70,6 +70,27 @@ Mutants of this round, each seen failing and then restored (md5 of the files equ
 
 Final run (PC seat-eng2, debug): `cargo te teardrop` 41 passed; `cargo te setup::` 57 passed; `cargo te project_file` 20 passed; `cargo te zone_fill` 1 + 46 passed; `cargo te edge_clearance` 6 passed; `cargo te edit_teardrops` 1 passed. KiCad 10.0.8 DRC (`kcli pcb drc --severity-all`) on seven boards with teardrops (tj-straight, tj-curved, tj-keepout, tj-four, via-free, via-edge with a 0.8 mm stroke, via-margin) each next to the same board without the teardrop zones: all fourteen exit 0, violation lists identical per pair. `user-files-check` unchanged. `021-size-check.py`: 0 over.
 
+## Review round 2 (Astra 6.3 on 2bd33b1b2): items 1 to 8
+
+| # | Item | Result |
+| --- | --- | --- |
+| 1 | Full fill accepted broken rules | `FillReport.rules_error`; `fill` and `fill_all_zones` check the rules before they touch the board (`validate_rules`, `zone_fill/mod.rs`). `zone.fill`, `ZoneFillInput::run` (the app shows the refusal), the DRC refill and the fab check return the error. The test has a syntax error beside a restrictive rule. |
+| 2 | Footprint keepouts missing from the invalidation | `teardrop_edit` collects the keepouts of both snapshots of a footprint with `Zone::is_track_keepout`, the predicate of the fitter. |
+| 3 | Invalidation reach | `teardrop_reach` (`teardrop/edit.rs`): the larger of length and width, ratio times the size of the pad, via or widest track, capped by the maximum when above 0; no bound rebuilds every track. |
+| 4 | Spatial rules on the source track | The candidate polygon replaces the geometry of the track in the rule evaluation (`eval_replaced_shape_rules`); with geometry-dependent rules nothing is cached across candidates. |
+| 5 | No-op write-back expanded defaults | The T-junction object is patched field by field; raw-byte tests for the sparse object with an unknown field. |
+| 6 | xtask callers panicked | The snapshot carries the rules of the loaded design; a refusal is a failure in the tally with the board path. |
+| 7 | Rules validated after the mutable connectivity build | `validate_rules` runs first in both update entry points; a test compares the written board before and after a refusal. |
+| 8 | Tests | Exact outlines for edge, stroke, Margin (its stroke counts, the Edge.Cuts one does not), half size, shrunk right fillet, four corners, incremental edits against a full rebuild; the collapse guard checks the emitted points and a fixture fails without it; the implicit remove follows the selection-flag test. |
+
+Held until the owner decides whether T-junction teardrops ship in 0.2.1: majors 4, 5 and 8, minor 10, and the KiCad refill test of T copper.
+
+Final run (PC seat-eng2, debug, 2026-12-19): `cargo te teardrop` 50 passed; `setup::` 59; `project_file` 20; `core::` 1301 passed, 58 ignored; `pcb::` 277 passed, 8 ignored (it holds the `zone_fill` tests); `cargo test -p kelvin-app zone_fill` 9 passed; `cargo check -p xtask` finished. `021-size-check.py`: 0 over (the fill report moved to `zone_fill/report.rs`).
+
+Mutants (one changed line each, restored by md5 check, each named test fails): no preflight in the teardrop update; no preflight in `fill` (`a_fill_with_rules_that_do_not_compile_refuses_and_leaves_the_board_as_it_was`); `zone.fill` ignoring the rules error; footprint keepouts skipped; length 0 counted as zero; no full-invalidation fallback; rules evaluated on the source track; collapse guard without area check on the emitted points; saved T-junction flag lost; stroked edge shape. One mutant passes by design: writing the whole entry back, in the no-change test (the early return skips it); the changed-field test fails for it.
+
+KiCad 10.0.8 DRC (`kcli pcb drc --severity-all`) on seven boards with teardrops and the same seven without: all fourteen exit 0, violation lists identical per pair; `user-files-check` unchanged.
+
 ## Left for another lane
 
 - Board Setup and Edit Teardrops of the app have no T-junction control yet (`crates/app/src/setup/teardrops.rs`, `crates/app/src/dialogs/pcb/teardrops.rs`); the target is reachable through `teardrops.set` and `board.edit_teardrops`.

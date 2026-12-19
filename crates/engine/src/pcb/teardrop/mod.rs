@@ -38,7 +38,7 @@ use super::polyline::LineChain;
 use super::track::{BoardTrack, Track};
 use super::units::mm_to_iu;
 use super::zone::{HatchStyle, IslandRemovalMode, TeardropType, Zone, ZoneConnection, ZoneFill};
-use super::zone_fill::{expr_board, FillRules};
+use super::zone_fill::{expr_board, validate_rules, FillRules};
 
 const MAGIC_TEARDROP_ZONE_ID: u32 = 30000;
 
@@ -74,27 +74,18 @@ pub fn update_teardrops(board: &mut Board, rules: &FillRules) -> Result<Option<C
     if board.legacy_teardrops {
         return Ok(None);
     }
-    let before = board.zones.clone();
+    validate_rules(board, rules)?;
     let zones = board.zones.len();
     board.zones.retain(|zone| !zone.is_teardrop_area());
     let unchanged = board.zones.len() == zones;
-    match rebuild(board, rules, None) {
-        Ok(connectivity) => Ok(connectivity.filter(|_| unchanged)),
-        Err(error) => {
-            board.zones = before;
-            Err(error)
-        }
-    }
+    Ok(rebuild(board, rules, None).filter(|_| unchanged))
 }
 
-pub(super) fn rebuild(board: &mut Board, rules: &FillRules, dirty: Option<&TeardropEdit>) -> Result<Option<ConnectivityData>, RulesError> {
+pub(super) fn rebuild(board: &mut Board, rules: &FillRules, dirty: Option<&TeardropEdit>) -> Option<ConnectivityData> {
     let connectivity = ConnectivityData::build(board);
     let (engine, max_clearance, caches) = {
         let expr = expr_board(board, rules, &connectivity);
-        let (engine, error) = DrcEngine::with_rules_text(&expr, rules.rules_text, rules.rules_name);
-        if let Some(error) = error {
-            return Err(error);
-        }
+        let engine = DrcEngine::with_rules_text(&expr, rules.rules_text, rules.rules_name).0;
         let max_clearance = max_clearance_value(&engine, &expr);
         (engine, max_clearance, expr.into_state())
     };
@@ -148,7 +139,7 @@ pub(super) fn rebuild(board: &mut Board, rules: &FillRules, dirty: Option<&Teard
     }
     manager.set_teardrop_priorities(board);
     let created = !manager.created_td_list.is_empty();
-    Ok((!created).then_some(connectivity))
+    (!created).then_some(connectivity)
 }
 
 fn teardrop_uuid(track: &Track, candidate: Kiid, slot: i32) -> Kiid {

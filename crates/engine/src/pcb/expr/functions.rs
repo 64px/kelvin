@@ -394,7 +394,10 @@ fn do_intersects_area(ctx: &mut PcbContext, vref: Option<&dyn VarRef<PcbExpr>>, 
             return;
         }
     }
-    let item_bbox = board.bounding_box(item);
+    let mut item_bbox = board.bounding_box(item);
+    if let Some(replaced) = ctx.env.thin_edge(item) {
+        item_bbox.merge(&replaced.as_ref().as_ref().bbox(0));
+    }
     let mut result = false;
     for area in search_areas(board, &selector, ctx).into_iter().flatten() {
         if is_area_of_item(area, item) {

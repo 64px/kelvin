@@ -7,6 +7,7 @@ mod dag;
 mod flashing;
 mod hatch;
 mod memo;
+mod report;
 pub(crate) mod items;
 pub(crate) mod spokes;
 #[cfg(test)]
@@ -57,6 +58,8 @@ use super::zone::{CornerSmoothing, IslandRemovalMode, Zone, ZoneFillMode};
 
 pub use memo::{enabled as fill_memo_policy, for_board as fill_memo_for_board, Owner as FillMemoOwner, owned_stats as fill_memo_stats, release as release_fill_memo, release_all as release_all_fill_memos, release_idle as release_idle_fill_memos, set_enabled as set_fill_memo_enabled, set_min_vertices as set_fill_memo_min_vertices};
 
+pub use report::FillReport;
+pub(crate) use report::validate_rules;
 pub use hatch::{is_refused_zone_warning, refused_zone_warning};
 pub use zone_geom::higher_priority;
 
@@ -79,16 +82,13 @@ pub struct FillRules<'a> {
 
 pub const REFILL_PHASES: i32 = 4;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FillReport {
-    pub refill_converged: bool,
-    pub refused: Vec<Kiid>,
-}
-
 pub fn fill_all_zones(board: &mut Board, rules: &FillRules) -> FillReport {
     let connectivity = {
         let _scope = op_trace::scope("teardrops");
-        update_teardrops(board, rules).unwrap_or_default()
+        match update_teardrops(board, rules) {
+            Ok(connectivity) => connectivity,
+            Err(error) => return FillReport::refusing(&error),
+        }
     };
     let zones: Vec<u32> = (0..board.zones.len() as u32).collect();
     fill_with_connectivity(board, rules, &zones, connectivity)
@@ -140,7 +140,7 @@ pub fn update_board_teardrops_after_edit(
     let mut outcome = Ok(());
     with_rules_texts(board, path, project, rules_text, rules_name, |board, rules| {
         outcome = super::teardrop::update_teardrops_after_edit(board, rules, anchors, edit);
-        FillReport { refill_converged: true, refused: Vec::new() }
+        FillReport::done(true, Vec::new())
     });
     outcome
 }
@@ -149,7 +149,7 @@ pub fn update_board_teardrops(board: &mut Board, path: &Path, project: &ProjectF
     let mut outcome = Ok(());
     with_rules_texts(board, path, Some(project), rules_text, rules_name, |board, rules| {
         outcome = update_teardrops(board, rules).map(drop);
-        FillReport { refill_converged: true, refused: Vec::new() }
+        FillReport::done(true, Vec::new())
     });
     outcome
 }
@@ -573,7 +573,7 @@ fn first_pass(board: &Board, rules: &FillRules, connectivity: &ConnectivityData,
 }
 
 pub fn fill(board: &mut Board, rules: &FillRules, zones: &[u32]) -> FillReport {
-    fill_with_connectivity(board, rules, zones, None)
+    validate_rules(board, rules).map_or_else(|error| FillReport::refusing(&error), |()| fill_with_connectivity(board, rules, zones, None))
 }
 
 fn fill_with_connectivity(board: &mut Board, rules: &FillRules, zones: &[u32], connectivity: Option<ConnectivityData>) -> FillReport {
@@ -589,7 +589,7 @@ fn fill_with_connectivity(board: &mut Board, rules: &FillRules, zones: &[u32], c
             None => eprintln!("TRACE fill memo: off"),
         }
     }
-    FillReport { refill_converged, refused }
+    FillReport::done(refill_converged, refused)
 }
 
 fn fill_traced(board: &mut Board, rules: &FillRules, zones: &[u32], connectivity: Option<ConnectivityData>, refused: &mut Vec<Kiid>) -> bool {

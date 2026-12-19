@@ -205,6 +205,10 @@ impl Zone {
     pub fn is_teardrop_area(&self) -> bool {
         self.teardrop_type != TeardropType::None
     }
+
+    pub fn is_track_keepout(&self) -> bool {
+        self.is_rule_area && self.do_not_allow_tracks && !self.is_teardrop_area()
+    }
 }
 
 pub fn ptr_cmp_zones(a: &&Zone, b: &&Zone) -> bool {

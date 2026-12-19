@@ -903,14 +903,11 @@ pub(super) fn fill_zones(commit: &mut Commit, progress: crate::progress_reporter
     let refused: Vec<String> = report
         .refused
         .iter()
-        .map(|zone| {
-            board
-                .zones
-                .iter()
-                .find(|existing| &existing.uuid == zone)
-                .map_or_else(|| zone.to_string(), |existing| if existing.name.is_empty() { zone.to_string() } else { existing.name.clone() })
-        })
+        .map(|zone| board.zones.iter().find(|existing| &existing.uuid == zone).map_or_else(|| zone.to_string(), |existing| if existing.name.is_empty() { zone.to_string() } else { existing.name.clone() }))
         .collect();
+    if let Some(error) = &report.rules_error {
+        return Err(CommandError::Refused(format!("the zones were not filled, the custom rules do not compile: {error}")));
+    }
     if progress.is_cancelled() {
         return Err(CommandError::Refused("the zone fill was stopped: no zone changed".to_string()));
     }

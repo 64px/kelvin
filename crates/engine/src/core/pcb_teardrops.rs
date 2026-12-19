@@ -77,6 +77,7 @@ pub fn teardrop_edit(board: &Board, items: &[BoardRef], track_links: impl Fn(&Ki
                 for drawing in &footprint.drawings {
                     drawing_copper(&mut edit, board, Some(footprint), drawing);
                 }
+                edit.obstacles.extend(footprint.zones.iter().filter(|zone| zone.is_track_keepout()).map(zone_bbox));
                 for field in &footprint.fields {
                     let layers = copper_layers(board, Lset::of(&[field.text.layer]));
                     if !layers.is_empty() {
@@ -96,7 +97,7 @@ pub fn teardrop_edit(board: &Board, items: &[BoardRef], track_links: impl Fn(&Ki
                 edit.copper.push(DirtyCopper { bbox: via.bounding_box(), net: via.net, layers });
             }
             BoardRef::Drawing(drawing) => drawing_copper(&mut edit, board, None, drawing),
-            BoardRef::Zone(zone) if zone.is_rule_area && zone.do_not_allow_tracks && !zone.is_teardrop_area() => edit.obstacles.push(zone_bbox(zone)),
+            BoardRef::Zone(zone) if zone.is_track_keepout() => edit.obstacles.push(zone_bbox(zone)),
             _ => {}
         }
     }
@@ -258,6 +259,19 @@ mod tests {
     const KEEPOUT: &str = "dddddddd-0000-4000-8000-0000000000a1";
     const EDGE: &str = "dddddddd-0000-4000-8000-0000000000a2";
 
+    fn assert_the_teardrops_of_a_full_rebuild(engine: &Engine, rules: Option<&str>) {
+        let mut rebuilt = engine.design().pcb().clone();
+        let project = crate::project::project_file::ProjectFile::parse("{}").unwrap();
+        crate::pcb::zone_fill::update_board_teardrops(&mut rebuilt, std::path::Path::new("none.kicad_pcb"), &project, rules, "").unwrap();
+        let full: Vec<_> = rebuilt.zones.iter().filter(|zone| zone.is_teardrop_area()).collect();
+        let incremental = teardrops(engine);
+        assert_eq!(full.len(), incremental.len());
+        for zone in full {
+            let found = incremental.iter().find(|other| other.uuid == zone.uuid).expect("the same teardrop ids");
+            assert_eq!(found.outline, zone.outline, "the outline of the incremental teardrop is the one of the full rebuild");
+        }
+    }
+
     fn near_the_first_via(engine: &Engine) -> Vec<crate::pcb::zone::Zone> {
         teardrops(engine).into_iter().filter(|zone| zone.outline[0].points.iter().all(|point| point.x < 30_000_000)).collect()
     }
@@ -277,13 +291,29 @@ mod tests {
     }
 
     #[test]
+    fn a_footprint_with_a_keepout_for_tracks_removes_a_teardrop_it_covers_and_moving_it_away_brings_it_back() {
+        const HOLDER: &str = "dddddddd-0000-4000-8000-0000000000a3";
+        let mut engine = two_pairs();
+        let before = near_the_first_via(&engine);
+        assert_eq!(before.len(), 1);
+        add(&mut engine, format!("(footprint \"K\" (layer \"F.Cu\") (uuid \"{HOLDER}\") (at 0 0) (zone (net 0) (net_name \"\") (layers \"F.Cu\") (uuid \"dddddddd-0000-4000-8000-0000000000a4\") (hatch edge 0.5) (keepout (tracks not_allowed) (vias allowed) (pads allowed) (copperpour allowed) (footprints allowed)) (polygon (pts (xy 10.7 8) (xy 13 8) (xy 13 12) (xy 10.7 12)))))"));
+        assert!(near_the_first_via(&engine).is_empty(), "the keepout of the footprint covers the teardrop");
+        engine.apply_batch(&[call("item.move", json!({ "ids": [HOLDER], "dx": 30_000_000, "dy": 0 }))]).unwrap();
+        let restored = near_the_first_via(&engine);
+        assert_eq!(restored.iter().map(|zone| (zone.uuid, &zone.outline)).collect::<Vec<_>>(), before.iter().map(|zone| (zone.uuid, &zone.outline)).collect::<Vec<_>>());
+    }
+
+    #[test]
     fn an_edge_line_added_near_a_teardrop_narrows_it_and_deleting_the_line_restores_it() {
         let mut engine = two_pairs();
         let before = teardrops(&engine);
+        let before_near = near_the_first_via(&engine);
         add(&mut engine, format!("(gr_line (start 5 10.9) (end 20 10.9) (stroke (width 0.1) (type default)) (layer \"Edge.Cuts\") (uuid \"{EDGE}\"))"));
         let narrowed = near_the_first_via(&engine);
         assert_eq!(narrowed.len(), 1);
-        assert!(crate::pcb::drc::geometry::zone_bbox(&narrowed[0]).bottom() <= 10_400_000, "the teardrop keeps 0.5 mm from the edge");
+        assert!(narrowed[0].outline[0].points.iter().all(|point| point.y <= 10_400_000), "the teardrop keeps 0.5 mm from the edge");
+        assert_ne!(narrowed[0].outline, before_near[0].outline, "the teardrop changed");
+        assert_the_teardrops_of_a_full_rebuild(&engine, None);
         engine.apply_batch(&[call("item.delete", json!({ "ids": [EDGE] }))]).unwrap();
         assert_eq!(teardrops(&engine), before);
     }
@@ -295,7 +325,8 @@ mod tests {
         add(&mut engine, format!("(gr_line (start 5 10.9) (end 20 10.9) (stroke (width 0.1) (type default)) (layer \"Edge.Cuts\") (uuid \"{EDGE}\"))"));
         let narrowed = near_the_first_via(&engine);
         assert_eq!(narrowed.len(), 1);
-        assert!(crate::pcb::drc::geometry::zone_bbox(&narrowed[0]).bottom() <= 10_200_000, "the teardrop keeps 0.7 mm from the edge");
+        assert!(narrowed[0].outline[0].points.iter().all(|point| point.y <= 10_200_000), "the teardrop keeps 0.7 mm from the edge");
+        assert_the_teardrops_of_a_full_rebuild(&engine, Some("(version 1)\n(rule \"wide\" (constraint edge_clearance (min 0.7mm)))\n"));
     }
 
     #[test]
@@ -304,9 +335,28 @@ mod tests {
         engine.apply_batch(&[call("board.edit_teardrops", json!({ "action": "add", "t_junctions": true }))]).unwrap();
         engine.apply_batch(&[call("board.edit_teardrops", json!({ "action": "specified", "max_length": 2_500_000 }))]).unwrap();
         assert!(engine.apply_batch(&[call("board.edit_teardrops", json!({ "action": "specified", "t_junctions": true }))]).is_err());
-        engine.apply_batch(&[call("board.edit_teardrops", json!({ "action": "add" }))]).unwrap();
         let page = engine.query("setup", &json!({ "page": "teardrops" })).unwrap();
-        assert_eq!(page["t_junction"]["enabled"], json!(true), "the saved option stayed on through the specified action");
+        assert_eq!(page["t_junction"]["enabled"], json!(true), "the first add switched the target on");
+        engine.apply_batch(&[call("board.edit_teardrops", json!({ "action": "remove" }))]).unwrap();
+        let page = engine.query("setup", &json!({ "page": "teardrops" })).unwrap();
+        assert_eq!(page["t_junction"]["enabled"], json!(false), "the implicit remove switched the target off through the saved option");
+    }
+
+    #[test]
+    fn a_zone_fill_with_rules_that_do_not_compile_is_refused_and_changes_nothing() {
+        let dir = crate::test_ref::scratch("teardrop-broken-rules");
+        let file = dir.join("b.kicad_pcb");
+        std::fs::write(&file, crate::pcb::write_board(&crate::pcb::board::Board::default())).unwrap();
+        std::fs::write(dir.join("b.kicad_dru"), "(version 1)\n(rule \"tight\" (constraint clearance (min 5mm)))\n(rule \"broken\" (constraint clearance (min").unwrap();
+        let mut engine = Engine::open(&file).unwrap();
+        add(&mut engine, "(segment (start 10 10) (end 15 10) (width 0.2) (layer \"F.Cu\") (net 1) (uuid \"dddddddd-0000-4000-8000-0000000000b1\"))".to_string());
+        let before = engine.design().render(super::DocId::Board);
+        let error = engine.apply_batch(&[call("zone.fill", json!({}))]).unwrap_err().to_string();
+        assert!(error.contains("custom rules do not compile"), "{error}");
+        assert_eq!(engine.design().render(super::DocId::Board), before);
+        let background = engine.zone_fill_input().unwrap().run(&crate::progress_reporter::ProgressReporter::new(0));
+        assert!(background.unwrap_err().contains("custom rules do not compile"), "the background fill refuses too");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

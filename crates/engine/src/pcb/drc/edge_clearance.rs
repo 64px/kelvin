@@ -453,6 +453,14 @@ pub(crate) fn edge_constraint(engine: &DrcEngine, board: &ExprBoard, edge: &Edge
     (constraint, shape)
 }
 
+pub(crate) fn edge_constraint_of_candidate(engine: &DrcEngine, board: &ExprBoard, edge: &Edge, item: ItemId, ty: DrcConstraintType, candidate: Shape) -> Constraint {
+    let mut replaced = vec![(item, Arc::new(candidate))];
+    if edge.source.kicad_type(board.board) != PCB_PAD_T {
+        replaced.push((edge.source, Arc::new(edge_shape(board, edge))));
+    }
+    engine.eval_replaced_shape_rules(board, ty, edge.source, item, replaced)
+}
+
 pub fn run(run: &mut DrcRun) -> bool {
     if run.is_error_limit_exceeded(DrcCode::EdgeClearance) && run.is_error_limit_exceeded(DrcCode::SilkEdgeClearance) {
         return true;

@@ -14,6 +14,7 @@ use kelvin_engine::pcb::footprint::Footprint;
 use kelvin_engine::pcb::item::Drawing;
 use kelvin_engine::pcb::item_bbox::pad_bbox;
 use kelvin_engine::pcb::teardrop::{teardrop_anchors, track_links};
+use kelvin_engine::core::design::RulesText;
 use kelvin_engine::pcb::zone_fill::update_board_teardrops_after_edit;
 use kelvin_engine::project::project_file::ProjectFile;
 
@@ -59,7 +60,7 @@ fn add(board: &mut Board, item: BoardItem) {
     }
 }
 
-pub fn push(board: &mut Board, path: &Path, project: &ProjectFile, removed: &[Kiid], created: Vec<BoardItem>) {
+pub fn push(board: &mut Board, path: &Path, project: &ProjectFile, rules: &RulesText, removed: &[Kiid], created: Vec<BoardItem>) -> Result<(), String> {
     let connectivity = ConnectivityData::build(board);
     let anchors = teardrop_anchors(board, &connectivity);
     let links = track_links(board, &connectivity);
@@ -72,24 +73,24 @@ pub fn push(board: &mut Board, path: &Path, project: &ProjectFile, removed: &[Ki
         add(board, item);
     }
     if board.legacy_teardrops {
-        return;
+        return Ok(());
     }
     let settings = BoardDesignSettings::load(Some(project), board);
     if !teardrops_possible(board, !anchors.is_empty(), settings.track_teardrops_enabled()) {
-        return;
+        return Ok(());
     }
     let touched: Vec<BoardRef> = touched.iter().map(BoardItem::as_ref).collect();
     let pad_boxes = |footprint: &Footprint| Arc::new(footprint.pads.iter().map(|pad| pad_bbox(pad, settings.max_error)).collect());
     let edit = teardrop_edit(board, &touched, |track| links.get(track).map_or_else(Vec::new, |linked| linked.iter().copied().collect()), pad_boxes);
     if edit.is_empty() {
-        return;
+        return Ok(());
     }
     let mut taken = reader_ids(board);
     for zone in board.zones.iter().filter(|zone| zone.is_teardrop_area()) {
         taken.remove(&zone.uuid);
     }
-    let rules_name = path.with_extension("kicad_dru");
-    let rules_text = std::fs::read_to_string(&rules_name).ok();
-    update_board_teardrops_after_edit(board, path, Some(project), rules_text.as_deref(), &rules_name.to_string_lossy(), &anchors, edit).expect("the board's custom rules compile");
+    update_board_teardrops_after_edit(board, path, Some(project), rules.text.as_deref(), &rules.name, &anchors, edit)
+        .map_err(|error| format!("{}: the custom rules do not compile: {error}", path.display()))?;
     free_teardrop_ids(board, taken);
+    Ok(())
 }

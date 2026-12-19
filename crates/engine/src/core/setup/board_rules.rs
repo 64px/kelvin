@@ -283,6 +283,7 @@ fn target_entry(target: &Teardrop) -> Map<String, Value> {
 }
 
 fn store_teardrops(file: &mut ProjectFile, list: &Teardrops) {
+    let original = load_teardrops(file);
     let options: Map<String, Value> = list.options.iter().map(|(key, value)| ((*key).to_string(), json!(value))).collect();
     let parameters: Vec<Value> = TEARDROP_TARGETS
         .iter()
@@ -296,12 +297,24 @@ fn store_teardrops(file: &mut ProjectFile, list: &Teardrops) {
     file.set(&format!("{DESIGN_SETTINGS}.teardrop_options"), json!([options]));
     file.set(&format!("{DESIGN_SETTINGS}.teardrop_parameters"), Value::Array(parameters));
     let t_junction_path = format!("{DESIGN_SETTINGS}.{T_JUNCTION_KEY}");
+    if list.t_junction == original.t_junction && list.t_junction_option == original.t_junction_option {
+        return;
+    }
     if let Some(target) = &list.t_junction {
-        let mut entry = target_entry(target);
-        if let Some(value) = list.t_junction_option {
-            entry.insert(T_JUNCTION_OPTION.to_string(), json!(value));
+        let base = target_entry(&original.t_junction.unwrap_or_else(Teardrop::t_junction));
+        let mut object = match file.get(&t_junction_path) {
+            Some(Value::Object(existing)) => existing.clone(),
+            _ => Map::new(),
+        };
+        for (key, value) in target_entry(target) {
+            if base.get(&key) != Some(&value) {
+                object.insert(key, value);
+            }
         }
-        file.set(&t_junction_path, Value::Object(entry));
+        if let Some(value) = list.t_junction_option.filter(|_| list.t_junction_option != original.t_junction_option) {
+            object.insert(T_JUNCTION_OPTION.to_string(), json!(value));
+        }
+        file.set(&t_junction_path, Value::Object(object));
     }
 }
 

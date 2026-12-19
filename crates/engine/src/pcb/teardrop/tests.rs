@@ -52,7 +52,7 @@ fn no_teardrop_on_zone_connected_thermal_pad() {
     let project = std::fs::read_to_string(path.with_extension("kicad_pro")).ok().and_then(|text| ProjectFile::parse(&text).ok());
     with_board_rules(&mut board, &path, |board, rules| {
         update_teardrops(board, rules).expect("the test rules compile");
-        FillReport { refill_converged: true, refused: Vec::new() }
+        FillReport::done(true, Vec::new())
     });
 
     let max_error = BoardDesignSettings::load(project.as_ref(), &board).max_error;
@@ -132,40 +132,64 @@ fn edge_line(layer: &str, y: f64, width: f64) -> String {
     format!("(gr_line (start 5 {y}) (end 20 {y}) (stroke (width {width}) (type default)) (layer \"{layer}\") (uuid \"cccccccc-0000-4000-8000-000000000002\"))")
 }
 
+fn copper_points(board: &crate::pcb::board::Board) -> Vec<V2> {
+    let zones: Vec<_> = board.zones.iter().filter(|zone| zone.is_teardrop_area() && zone.is_on_copper_layer()).collect();
+    assert_eq!(zones.len(), 1, "one copper teardrop");
+    zones[0].outline.iter().flat_map(|chain| chain.points.iter().copied()).collect()
+}
+
+fn assert_sound_below(board: &crate::pcb::board::Board, limit: f64) {
+    let points = copper_points(board);
+    assert!(points.iter().all(|point| point.y <= mm_to_iu(limit)), "a corner is below y {limit}: {points:?}");
+    assert!(shoelace_area(&points) > 0, "the outline has an area");
+    let zone = board.zones.iter().find(|zone| zone.is_teardrop_area() && zone.is_on_copper_layer()).unwrap();
+    assert!(!zone_outline_poly_set(zone).is_self_intersecting(), "the outline crosses itself");
+}
+
 #[test]
 fn a_teardrop_is_narrowed_until_it_keeps_the_copper_to_edge_clearance() {
-    let free = teardrop_boxes(&via_and_track_board(&edge_line("Edge.Cuts", 40.0, 0.1)));
-    let near = teardrop_boxes(&via_and_track_board(&edge_line("Edge.Cuts", 10.9, 0.1)));
-    assert_eq!((free.len(), near.len()), (1, 1));
-    assert!(free[0].bottom() > mm_to_iu(10.4), "the unclipped teardrop reaches {}", free[0].bottom());
-    assert!(near[0].bottom() <= mm_to_iu(10.9 - 0.5), "the clipped teardrop reaches {}", near[0].bottom());
+    let free = via_and_track_board(&edge_line("Edge.Cuts", 40.0, 0.1));
+    let near = via_and_track_board(&edge_line("Edge.Cuts", 10.9, 0.1));
+    assert!(copper_points(&free).iter().any(|point| point.y > mm_to_iu(10.4)), "the unclipped teardrop reaches below the clearance line");
+    assert_sound_below(&near, 10.9 - 0.5);
+    let (free_area, near_area) = (outline_areas(&free)[0], outline_areas(&near)[0]);
+    assert!(near_area < free_area && near_area * 2 > free_area, "the narrowed teardrop keeps more than half of the free area: {near_area} of {free_area}");
 }
 
 #[test]
 fn the_stroke_width_of_the_edge_line_does_not_change_the_teardrop_the_way_the_drc_sees_no_stroke() {
-    let thin = teardrop_boxes(&via_and_track_board(&edge_line("Edge.Cuts", 10.9, 0.1)));
-    let thick = teardrop_boxes(&via_and_track_board(&edge_line("Edge.Cuts", 10.9, 0.8)));
+    let thin = copper_outlines(&via_and_track_board(&edge_line("Edge.Cuts", 10.9, 0.1)));
+    let thick = copper_outlines(&via_and_track_board(&edge_line("Edge.Cuts", 10.9, 0.8)));
     assert_eq!(thin.len(), 1);
     assert_eq!(thin, thick);
 }
 
 #[test]
-fn a_margin_line_clips_the_teardrop_like_an_edge_line() {
-    let margin = teardrop_boxes(&via_and_track_board(&edge_line("Margin", 10.9, 0.1)));
-    assert_eq!(margin.len(), 1);
-    assert!(margin[0].bottom() <= mm_to_iu(10.9 - 0.5), "the clipped teardrop reaches {}", margin[0].bottom());
+fn a_margin_line_clips_the_teardrop_by_its_stroke_and_the_clearance_where_an_edge_line_counts_no_stroke() {
+    let edge = via_and_track_board(&edge_line("Edge.Cuts", 10.9, 0.1));
+    let margin = via_and_track_board(&edge_line("Margin", 10.9, 0.1));
+    assert_sound_below(&margin, 10.9 - 0.05 - 0.5);
+    assert!(copper_points(&margin).iter().any(|point| point.y == mm_to_iu(10.9 - 0.05 - 0.5)), "the narrowed teardrop touches the limit");
+    assert_ne!(copper_outlines(&margin), copper_outlines(&edge));
 }
 
 #[test]
 fn custom_rules_given_in_memory_decide_the_edge_clearance_of_a_teardrop() {
     let rules = "(version 1)\n(rule \"wide\" (constraint edge_clearance (min 0.7mm)))\n";
-    let strict = teardrop_boxes(&via_and_track_board_with_rules(&edge_line("Edge.Cuts", 10.9, 0.1), Some(rules)));
-    assert_eq!(strict.len(), 1);
-    assert!(strict[0].bottom() <= mm_to_iu(10.9 - 0.7), "the clipped teardrop reaches {}", strict[0].bottom());
+    let strict = via_and_track_board_with_rules(&edge_line("Edge.Cuts", 10.9, 0.1), Some(rules));
+    assert_sound_below(&strict, 10.9 - 0.7);
     let off = "(version 1)\n(rule \"off\" (constraint edge_clearance (min -1mm)))\n";
-    let unclipped = teardrop_boxes(&via_and_track_board_with_rules(&edge_line("Edge.Cuts", 10.3, 0.1), Some(off)));
-    let free = teardrop_boxes(&via_and_track_board(&edge_line("Edge.Cuts", 40.0, 0.1)));
+    let unclipped = copper_outlines(&via_and_track_board_with_rules(&edge_line("Edge.Cuts", 10.3, 0.1), Some(off)));
+    let free = copper_outlines(&via_and_track_board(&edge_line("Edge.Cuts", 40.0, 0.1)));
     assert_eq!(unclipped, free, "a negative constraint is no constraint, as in the DRC");
+}
+
+#[test]
+fn a_rule_that_tests_the_area_a_candidate_reaches_is_evaluated_on_the_candidate_and_not_on_the_track() {
+    let band = "(zone (net 0) (net_name \"\") (layers \"F.Cu\") (uuid \"cccccccc-0000-4000-8000-000000000003\") (name \"Band\") (hatch edge 0.5) (keepout (tracks allowed) (vias allowed) (pads allowed) (copperpour allowed) (footprints allowed)) (polygon (pts (xy 10.3 10.2) (xy 11.5 10.2) (xy 11.5 12) (xy 10.3 12))))";
+    let rules = "(version 1)\n(rule \"band\" (constraint edge_clearance (min 0.7mm)) (condition \"B.intersectsArea('Band')\"))\n";
+    let board = via_and_track_board_with_rules(&format!("{band}\n{}", edge_line("Edge.Cuts", 10.9, 0.1)), Some(rules));
+    assert_sound_below(&board, 10.2);
 }
 
 #[test]
@@ -179,6 +203,35 @@ fn rules_that_do_not_compile_leave_the_teardrops_as_they_were() {
     assert_eq!(board.zones, before);
 }
 
+#[test]
+fn a_refused_update_leaves_every_net_of_the_board_as_it_was() {
+    let text = format!(
+        "{BOARD_HEAD}
+  (via (at 10 10) (size 1) (drill 0.3) (layers \"F.Cu\" \"B.Cu\") (net 1) {TEARDROP_PARAMETERS} (uuid \"dddddddd-0000-4000-8000-000000000001\"))
+  (segment (start 10 10) (end 15 10) (width 0.2) (layer \"F.Cu\") (net 0) (uuid \"dddddddd-0000-4000-8000-000000000002\")))"
+    );
+    let mut board = crate::pcb::parse_board(&text).expect("the board parses");
+    let before = crate::pcb::write_board(&board);
+    let project = ProjectFile::parse("{}").unwrap();
+    let outcome = crate::pcb::zone_fill::update_board_teardrops(&mut board, std::path::Path::new("none.kicad_pcb"), &project, Some("(version 1)\n(rule \"x\" (constraint clearance (min"), "");
+    assert!(outcome.is_err());
+    assert_eq!(crate::pcb::write_board(&board), before, "the track keeps its net 0");
+}
+
+#[test]
+fn a_fill_with_rules_that_do_not_compile_refuses_and_leaves_the_board_as_it_was() {
+    let mut board = via_and_track_board("");
+    let before = board.zones.clone();
+    let project = ProjectFile::parse("{}").unwrap();
+    let rules = "(version 1)\n(rule \"tight\" (constraint clearance (min 5mm)))\n(rule \"broken\" (constraint clearance (min";
+    let report = crate::pcb::zone_fill::fill_board_zones_with_progress(&mut board, std::path::Path::new("none.kicad_pcb"), Some(&project), &crate::progress_reporter::ProgressReporter::new(0), Some(rules), "");
+    assert!(report.rules_error.is_some());
+    assert_eq!(board.zones, before);
+    let subset = crate::pcb::zone_fill::fill_board_zones_subset_with_progress(&mut board, std::path::Path::new("none.kicad_pcb"), Some(&project), &[], &crate::progress_reporter::ProgressReporter::new(0), Some(rules), "");
+    assert!(subset.rules_error.is_some(), "a fill of some zones refuses too");
+    assert_eq!(board.zones, before);
+}
+
 fn t_junction_board(project: &str, extra: &str) -> crate::pcb::board::Board {
     let items = format!(
         "(segment (start 5 10) (end 15 10) (width 0.4) (layer \"F.Cu\") (net 1) (uuid \"dddddddd-0000-4000-8000-000000000001\"))
@@ -189,16 +242,6 @@ fn t_junction_board(project: &str, extra: &str) -> crate::pcb::board::Board {
 }
 
 const STRAIGHT_T_JUNCTION: &str = r#"{ "board": { "design_settings": { "teardrop_t_junction": { "td_enabled": true, "td_curve_segcount": 0 } } } }"#;
-
-fn sorted_boxes(board: &crate::pcb::board::Board) -> Vec<[i32; 4]> {
-    let mut boxes: Vec<[i32; 4]> = teardrop_boxes(board).iter().map(|b| [b.left(), b.top(), b.right(), b.bottom()]).collect();
-    boxes.sort();
-    boxes
-}
-
-fn mm4(left: f64, top: f64, right: f64, bottom: f64) -> [i32; 4] {
-    [mm_to_iu(left), mm_to_iu(top), mm_to_iu(right), mm_to_iu(bottom)]
-}
 
 fn copper_outlines(board: &crate::pcb::board::Board) -> Vec<Vec<(i32, i32)>> {
     let mut outlines: Vec<Vec<(i32, i32)>> = board
@@ -232,10 +275,15 @@ fn mm_points(points: &[(f64, f64)]) -> Vec<(i32, i32)> {
     points
 }
 
-#[test]
-fn a_stem_ending_on_a_track_gets_a_fillet_in_each_inside_corner_of_the_hand_computed_size() {
-    let board = t_junction_board(STRAIGHT_T_JUNCTION, "");
-    assert_eq!(sorted_boxes(&board), vec![mm4(9.4, 9.4, 10.0, 10.0), mm4(10.0, 9.4, 10.6, 10.0)]);
+fn nm(points: &[(i32, i32)]) -> Vec<(i32, i32)> {
+    let mut points = points.to_vec();
+    points.sort();
+    points
+}
+
+fn sorted_outlines(mut outlines: Vec<Vec<(i32, i32)>>) -> Vec<Vec<(i32, i32)>> {
+    outlines.sort();
+    outlines
 }
 
 #[test]
@@ -243,9 +291,7 @@ fn a_straight_t_junction_fillet_has_the_five_hand_computed_corners_and_a_positiv
     let board = t_junction_board(STRAIGHT_T_JUNCTION, "");
     let left = mm_points(&[(10.0, 10.0), (10.0, 9.4), (9.9, 9.4), (9.4, 9.8), (9.4, 10.0)]);
     let right = mm_points(&[(10.0, 10.0), (10.0, 9.4), (10.1, 9.4), (10.6, 9.8), (10.6, 10.0)]);
-    let mut expected = vec![left, right];
-    expected.sort();
-    assert_eq!(copper_outlines(&board), expected);
+    assert_eq!(copper_outlines(&board), sorted_outlines(vec![left, right]));
     assert_eq!(outline_areas(&board), vec![260_000_000_000, 260_000_000_000]);
     for zone in board.zones.iter().filter(|zone| zone.is_teardrop_area() && zone.is_on_copper_layer()) {
         assert!(!zone_outline_poly_set(zone).is_self_intersecting());
@@ -271,7 +317,13 @@ fn four_tracks_meeting_at_a_point_get_one_fillet_in_each_of_the_four_corners() {
   (segment (start 10 6) (end 10 10) (width 0.4) (layer \"F.Cu\") (net 1) (uuid \"dddddddd-0000-4000-8000-000000000013\"))
   (segment (start 10 10) (end 10 14) (width 0.4) (layer \"F.Cu\") (net 1) (uuid \"dddddddd-0000-4000-8000-000000000014\"))";
     let board = teardrops_of(tracks, STRAIGHT_T_JUNCTION, None).expect("the rules compile");
-    assert_eq!(sorted_boxes(&board), vec![mm4(9.4, 9.4, 10.0, 10.0), mm4(9.4, 10.0, 10.0, 10.6), mm4(10.0, 9.4, 10.6, 10.0), mm4(10.0, 10.0, 10.6, 10.6)]);
+    let corners = [
+        [(10.0, 10.0), (10.0, 9.4), (9.8, 9.4), (9.4, 9.8), (9.4, 10.0)],
+        [(10.0, 10.0), (10.0, 9.4), (10.2, 9.4), (10.6, 9.8), (10.6, 10.0)],
+        [(10.0, 10.0), (10.0, 10.6), (9.8, 10.6), (9.4, 10.2), (9.4, 10.0)],
+        [(10.0, 10.0), (10.0, 10.6), (10.2, 10.6), (10.6, 10.2), (10.6, 10.0)],
+    ];
+    assert_eq!(copper_outlines(&board), sorted_outlines(corners.iter().map(|corner| mm_points(corner)).collect()));
     let ids: std::collections::BTreeSet<_> = board.zones.iter().filter(|zone| zone.is_teardrop_area()).map(|zone| zone.uuid).collect();
     assert_eq!(ids.len(), board.zones.iter().filter(|zone| zone.is_teardrop_area()).count(), "no two teardrops share an id");
 }
@@ -280,11 +332,11 @@ fn four_tracks_meeting_at_a_point_get_one_fillet_in_each_of_the_four_corners() {
 fn a_fillet_that_is_valid_only_at_half_size_is_kept_when_the_full_size_hits_a_keepout() {
     let project = r#"{ "board": { "design_settings": { "teardrop_t_junction": { "td_enabled": true, "td_curve_segcount": 0, "td_maxlen": 0.03 } } } }"#;
     let keepout = "(zone (net 0) (net_name \"\") (layers \"F.Cu\") (uuid \"cccccccc-0000-4000-8000-000000000001\") (hatch edge 0.5) (keepout (tracks not_allowed) (vias allowed) (pads allowed) (copperpour allowed) (footprints allowed)) (polygon (pts (xy 9 8) (xy 9.6 8) (xy 9.6 12) (xy 9 12))))";
-    assert_eq!(sorted_boxes(&t_junction_board(project, "")), vec![mm4(9.4, 9.77, 10.0, 10.0), mm4(10.0, 9.77, 10.6, 10.0)]);
-    let boxes = sorted_boxes(&t_junction_board(project, keepout));
-    assert_eq!(boxes.len(), 2, "the left fillet shrinks and stays");
-    assert!(boxes[0][0] > mm_to_iu(9.6) && boxes[0][0] < mm_to_iu(9.7), "the left fillet reaches {}", boxes[0][0]);
-    assert_eq!(boxes[1], mm4(10.0, 9.77, 10.6, 10.0));
+    let full_left = mm_points(&[(10.0, 10.0), (10.0, 9.77), (9.9, 9.77), (9.4, 9.8), (9.4, 10.0)]);
+    let right = mm_points(&[(10.0, 10.0), (10.0, 9.77), (10.1, 9.77), (10.6, 9.8), (10.6, 10.0)]);
+    assert_eq!(copper_outlines(&t_junction_board(project, "")), sorted_outlines(vec![full_left, right.clone()]));
+    let half_left = nm(&[(10_000_000, 10_000_000), (10_000_000, 9_782_500), (9_900_000, 9_782_500), (9_608_333, 9_800_000), (9_608_333, 10_000_000)]);
+    assert_eq!(copper_outlines(&t_junction_board(project, keepout)), sorted_outlines(vec![half_left, right]), "five bisections from the smallest valid size end at 0.5833 of the full size");
 }
 
 #[test]
@@ -296,10 +348,9 @@ fn t_junction_fillets_are_off_until_the_target_is_enabled() {
 fn a_t_junction_fillet_shrinks_to_stay_out_of_a_keepout_for_tracks() {
     let keepout = "(zone (net 0) (net_name \"\") (layers \"F.Cu\") (uuid \"cccccccc-0000-4000-8000-000000000001\") (hatch edge 0.5) (keepout (tracks not_allowed) (vias allowed) (pads allowed) (copperpour allowed) (footprints allowed)) (polygon (pts (xy 10.3 8) (xy 12 8) (xy 12 12) (xy 10.3 12))))";
     let board = t_junction_board(STRAIGHT_T_JUNCTION, keepout);
-    let boxes = sorted_boxes(&board);
-    assert_eq!(boxes.len(), 2);
-    assert_eq!(boxes[0], mm4(9.4, 9.4, 10.0, 10.0));
-    assert!(boxes[1][2] > mm_to_iu(10.2) && boxes[1][2] <= mm_to_iu(10.3), "the right fillet reaches {}", boxes[1][2]);
+    let left = mm_points(&[(10.0, 10.0), (10.0, 9.4), (9.9, 9.4), (9.4, 9.8), (9.4, 10.0)]);
+    let shrunk_right = nm(&[(10_000_000, 10_000_000), (10_000_000, 9_643_750), (10_100_000, 9_643_750), (10_295_313, 9_800_000), (10_295_313, 10_000_000)]);
+    assert_eq!(copper_outlines(&board), sorted_outlines(vec![left, shrunk_right]), "five bisections from a quarter of the full size end at 0.390625");
     let shrunk: Vec<V2> = board
         .zones
         .iter()
@@ -308,4 +359,44 @@ fn a_t_junction_fillet_shrinks_to_stay_out_of_a_keepout_for_tracks() {
         .collect();
     assert!(shoelace_area(&shrunk) > 0);
     assert!(shrunk.iter().all(|point| point.x <= mm_to_iu(10.3)), "no corner of the shrunk fillet is inside the keepout, which starts at x 10.3");
+}
+
+fn reach_board(via_parameters: &str) -> crate::pcb::board::Board {
+    let text = format!(
+        "{BOARD_HEAD}
+  (via (at 10 10) (size 1) (drill 0.3) (layers \"F.Cu\" \"B.Cu\") (net 1) {via_parameters} (uuid \"dddddddd-0000-4000-8000-000000000001\"))
+  (segment (start 10 10) (end 15 10) (width 0.4) (layer \"F.Cu\") (net 1) (uuid \"dddddddd-0000-4000-8000-000000000002\"))
+  (segment (start 60 60) (end 65 60) (width 0.4) (layer \"F.Cu\") (net 1) (uuid \"dddddddd-0000-4000-8000-000000000003\")))"
+    );
+    crate::pcb::parse_board(&text).expect("the board parses")
+}
+
+fn via_parameters(length_ratio: &str, max_length: &str) -> String {
+    format!("(teardrops (best_length_ratio {length_ratio}) (max_length {max_length}) (best_width_ratio 1) (max_width 2) (curved_edges no) (filter_ratio 0.9) (enabled yes) (allow_two_segments yes) (prefer_zone_connections yes))")
+}
+
+#[test]
+fn the_reach_of_a_teardrop_is_the_length_ratio_times_the_size_where_the_length_has_no_cap() {
+    let reach = |board: &crate::pcb::board::Board| super::edit::teardrop_reach(board, &BoardDesignSettings::load(None, board));
+    let near = |reach: Option<i32>, mm: f64| reach.is_some_and(|reach| (mm_to_iu(mm)..mm_to_iu(mm) + 1_000).contains(&reach));
+    assert!(near(reach(&reach_board(&via_parameters("4", "0"))), 4.0), "a via of 1 mm, length ratio 4, no cap");
+    assert!(near(reach(&reach_board(&via_parameters("4", "1.5"))), 1.5), "the cap of 1.5 mm");
+    assert_eq!(reach(&reach_board(&via_parameters("1000000000", "0"))), None, "a reach beyond the board has no bound");
+}
+
+#[test]
+fn an_obstacle_invalidates_the_tracks_within_the_reach_and_all_of_them_when_the_reach_has_no_bound() {
+    let mut obstacle = crate::geom::box2::Box2I::default();
+    obstacle.merge_point(V2::new(mm_to_iu(13.0), mm_to_iu(12.0)));
+    obstacle.merge_point(V2::new(mm_to_iu(14.0), mm_to_iu(13.0)));
+    let invalidated = |parameters: &str| {
+        let board = reach_board(parameters);
+        let design = BoardDesignSettings::load(None, &board);
+        let mut edit = super::TeardropEdit { obstacles: vec![obstacle], ..Default::default() };
+        super::edit::invalidate_near_obstacles(&board, &design, &mut edit, 0);
+        edit.tracks.len()
+    };
+    assert_eq!(invalidated(&via_parameters("0.5", "1")), 0, "the obstacle is 1.8 mm off the track and the reach is 1.2 mm at most");
+    assert_eq!(invalidated(&via_parameters("4", "0")), 1, "with the reach of 4 mm the near track goes and the far one stays");
+    assert_eq!(invalidated(&via_parameters("1000000000", "0")), 2, "without a bound every track goes");
 }

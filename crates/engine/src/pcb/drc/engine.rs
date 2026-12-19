@@ -96,6 +96,15 @@ pub enum RulesError {
     Compile { rule: String, expression: String },
 }
 
+impl std::fmt::Display for RulesError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            RulesError::Parse(error) => write!(f, "{error}"),
+            RulesError::Compile { rule, expression } => write!(f, "rule '{rule}': cannot compile '{expression}'"),
+        }
+    }
+}
+
 pub struct DrcEngine {
     pub rules: Vec<DrcRule<PcbExpr>>,
     constraint_map: Vec<Vec<EngineConstraint>>,

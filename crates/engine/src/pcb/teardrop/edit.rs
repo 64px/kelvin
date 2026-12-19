@@ -12,9 +12,12 @@ use super::super::drc::cache::max_clearance_value;
 use super::super::drc::engine::{DrcEngine, RulesError};
 use super::super::drc::geometry::zone_outline_poly_set;
 use super::super::layer::{PcbLayerId, B_CU, F_CU, F_MASK};
+use super::super::design_settings::BoardDesignSettings;
+use super::super::item_bbox::pad_bbox;
+use super::super::padstack::Teardrop;
 use super::super::track::BoardTrack;
 use super::super::zone::Zone;
-use super::super::zone_fill::{expr_board, FillRules};
+use super::super::zone_fill::{expr_board, validate_rules, FillRules};
 use super::{mask_uuid_for, rebuild};
 
 #[derive(Debug, Clone, Default)]
@@ -111,12 +114,13 @@ pub fn update_teardrops_after_edit(board: &mut Board, rules: &FillRules, anchors
     if board.legacy_teardrops {
         return Ok(());
     }
-    let before = board.zones.clone();
+    validate_rules(board, rules)?;
     remove_teardrops(board, rules, anchors, &mut edit);
     if edit.pads_and_vias.is_empty() && edit.tracks.is_empty() {
         return Ok(());
     }
-    rebuild(board, rules, Some(&edit)).map(drop).inspect_err(|_| board.zones = before)
+    rebuild(board, rules, Some(&edit));
+    Ok(())
 }
 
 fn max_clearance(board: &mut Board, rules: &FillRules) -> i32 {
@@ -126,23 +130,52 @@ fn max_clearance(board: &mut Board, rules: &FillRules) -> i32 {
     max_clearance_value(&engine, &expr)
 }
 
-fn teardrop_length_reach(board: &Board, rules: &FillRules) -> i32 {
-    let pads = board.footprints.iter().flat_map(|footprint| &footprint.pads).map(|pad| pad.teardrop.max_len);
-    let vias = board.tracks.iter().filter_map(|track| match track {
-        BoardTrack::Via(via) => Some(via.teardrop.max_len),
-        BoardTrack::Track(_) => None,
-    });
-    pads.chain(vias).chain([rules.design.teardrop_track.max_len, rules.design.teardrop_t_junction.max_len]).max().unwrap_or(0)
+fn parameter_reach(params: &Teardrop, base: f64) -> f64 {
+    let mut length = base * params.best_length_ratio;
+    let mut width = base * params.best_width_ratio;
+    if params.max_len > 0 {
+        length = length.min(f64::from(params.max_len));
+    }
+    if params.max_width > 0 {
+        width = width.min(f64::from(params.max_width));
+    }
+    length.max(width)
 }
 
-fn invalidate_near_obstacles(board: &Board, rules: &FillRules, edit: &mut TeardropEdit, clearance: i32) {
-    let reach = clearance.saturating_add(teardrop_length_reach(board, rules));
+pub(super) fn teardrop_reach(board: &Board, design: &BoardDesignSettings) -> Option<i32> {
+    let max_error = design.max_error;
+    let widest_track = board.tracks.iter().filter_map(|track| match track {
+        BoardTrack::Track(track) => Some(f64::from(track.width)),
+        BoardTrack::Via(_) => None,
+    });
+    let widest_track = widest_track.fold(0.0, f64::max);
+    let pads = board.footprints.iter().flat_map(|footprint| &footprint.pads).map(|pad| {
+        let bbox = pad_bbox(pad, max_error);
+        parameter_reach(&pad.teardrop, f64::from(bbox.size_max()))
+    });
+    let vias = board.tracks.iter().filter_map(|track| match track {
+        BoardTrack::Via(via) => {
+            let bbox = via.bounding_box();
+            Some(parameter_reach(&via.teardrop, f64::from(bbox.size_max())))
+        }
+        BoardTrack::Track(_) => None,
+    });
+    let tracks = [parameter_reach(&design.teardrop_track, widest_track), parameter_reach(&design.teardrop_t_junction, widest_track)];
+    let reach = pads.chain(vias).chain(tracks).fold(0.0, f64::max);
+    (reach.is_finite() && reach < f64::from(i32::MAX / 4)).then(|| reach.ceil() as i32)
+}
+
+pub(super) fn invalidate_near_obstacles(board: &Board, design: &BoardDesignSettings, edit: &mut TeardropEdit, clearance: i32) {
+    let reach = teardrop_reach(board, design).map(|reach| reach.saturating_add(clearance));
     for obstacle in &edit.obstacles {
-        let mut around = *obstacle;
-        around.inflate_by(reach);
+        let around = reach.map(|reach| {
+            let mut around = *obstacle;
+            around.inflate_by(reach);
+            around
+        });
         for track in &board.tracks {
             if let BoardTrack::Track(track) = track
-                && around.intersects(&track.bounding_box(board))
+                && around.is_none_or(|around| around.intersects(&track.bounding_box(board)))
             {
                 edit.tracks.insert(track.uuid);
             }
@@ -152,7 +185,7 @@ fn invalidate_near_obstacles(board: &Board, rules: &FillRules, edit: &mut Teardr
 
 fn remove_teardrops(board: &mut Board, rules: &FillRules, anchors: &BTreeMap<Kiid, ZoneAnchors>, edit: &mut TeardropEdit) {
     let reach = if edit.copper.is_empty() && edit.obstacles.is_empty() { 0 } else { max_clearance(board, rules) };
-    invalidate_near_obstacles(board, rules, edit, reach);
+    invalidate_near_obstacles(board, rules.design, edit, reach);
     let mut masks = Vec::new();
     let mut copper_teardrops = Vec::new();
     for (index, zone) in board.zones.iter().enumerate() {

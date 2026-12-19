@@ -310,10 +310,7 @@ impl fmt::Display for DrcRefused {
 impl std::error::Error for DrcRefused {}
 
 pub(super) fn rules_error_text(error: RulesError) -> String {
-    match error {
-        RulesError::Parse(error) => error.to_string(),
-        RulesError::Compile { rule, expression } => format!("rule '{rule}': cannot compile '{expression}'"),
-    }
+    error.to_string()
 }
 
 #[derive(Clone)]
@@ -373,7 +370,7 @@ impl DrcInput {
     }
 
     pub fn refill_zones(&mut self, progress: &ProgressReporter) -> Option<(Board, Vec<Kiid>)> {
-        self.refill_zones_reporting(progress).map(|report| ((*self.board).clone(), report.refused))
+        self.refill_zones_reporting(progress).filter(|report| report.rules_error.is_none()).map(|report| ((*self.board).clone(), report.refused))
     }
 
     pub fn refill_zones_reporting(&mut self, progress: &ProgressReporter) -> Option<FillReport> {
@@ -748,6 +745,9 @@ fn drc_markers(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
     let Some(report) = input.refill_zones_reporting(&reporter) else {
         return Err(CommandError::Refused("the zone refill was stopped: no DRC ran".to_string()));
     };
+    if let Some(error) = &report.rules_error {
+        return Err(CommandError::Refused(format!("the zones were not refilled, the custom rules do not compile: {error}")));
+    }
     let zone_fill = zone_fill_json(&input.board, &report);
     let mut listed = input.run(options, progress.as_deref(), |context, checker, violations, parity| drc_lists_json(&drc_lists(context, checker, violations, severities, parity))).map_err(|refused| CommandError::Refused(refused.to_string()))?;
     listed["zone_fill"] = zone_fill;

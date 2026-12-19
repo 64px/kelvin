@@ -15,7 +15,7 @@ use crate::libeval::drc_rule::{DrcConstraintType, Severity};
 use super::super::board::Board;
 use super::super::board_connected_item::ItemRef;
 use super::super::drc::describe::track_length;
-use super::super::drc::edge_clearance::{collect_edges, edge_constraint, edge_shape};
+use super::super::drc::edge_clearance::{collect_edges, edge_constraint, edge_constraint_of_candidate, edge_shape};
 use super::super::drc::engine::DrcEngine;
 use super::super::drc::geometry::zone_outline_poly_set;
 use super::super::drc::rtree::DrcRtree;
@@ -180,7 +180,7 @@ impl TeardropManager<'_> {
 
     fn gather_keepouts_and_edges(&mut self, board: &Board, expr: &ExprBoard) {
         let mut gather_keepout = |zone: &super::super::zone::Zone| {
-            if zone.is_rule_area && zone.do_not_allow_tracks && !zone.is_teardrop_area() {
+            if zone.is_track_keepout() {
                 let outline = zone_outline_poly_set(zone);
                 self.track_keepouts.push((zone.layers, outline.bbox(0), outline));
             }
@@ -191,14 +191,22 @@ impl TeardropManager<'_> {
         self.edge_shapes = self.edges.iter().map(|edge| edge_shape(expr, edge)).collect();
     }
 
-    fn edge_clearance(&mut self, expr: &ExprBoard, source: u32, index: usize) -> Option<i32> {
-        if let Some(&cached) = self.edge_clearance_cache.get(&(source, index)) {
+    fn edge_clearance(&mut self, expr: &ExprBoard, source: u32, index: usize, teardrop: &ShapePolySet) -> Option<i32> {
+        let by_geometry = self.engine.has_geometry_dependent_rules;
+        if !by_geometry && let Some(&cached) = self.edge_clearance_cache.get(&(source, index)) {
             return cached;
         }
-        let (constraint, _) = edge_constraint(self.engine, expr, &self.edges[index], ItemId::Track(source), DrcConstraintType::EdgeClearance);
+        let item = ItemId::Track(source);
+        let constraint = if by_geometry {
+            edge_constraint_of_candidate(self.engine, expr, &self.edges[index], item, DrcConstraintType::EdgeClearance, Shape::PolySet(Box::new(teardrop.clone())))
+        } else {
+            edge_constraint(self.engine, expr, &self.edges[index], item, DrcConstraintType::EdgeClearance).0
+        };
         let min = constraint.value.min();
         let clearance = (constraint.severity(self.engine) != Severity::Ignore && min >= 0).then(|| 0.max(min - expr.drc_epsilon()));
-        self.edge_clearance_cache.insert((source, index), clearance);
+        if !by_geometry {
+            self.edge_clearance_cache.insert((source, index), clearance);
+        }
         clearance
     }
 
@@ -215,7 +223,7 @@ impl TeardropManager<'_> {
             }
         }
         for index in 0..self.edges.len() {
-            let Some(clearance) = self.edge_clearance(expr, source, index) else { continue };
+            let Some(clearance) = self.edge_clearance(expr, source, index, teardrop) else { continue };
             let shape = &self.edge_shapes[index];
             let mut near = reach;
             near.inflate_by(clearance + 1);

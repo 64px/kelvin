@@ -63,7 +63,7 @@ fn update_board_teardrops(drc: &mut DrcBoard) {
     let path = std::path::absolute(&drc.path).expect("a test board path is absolute");
     with_board_rules(&mut drc.board, &path, |board, rules| {
         update_teardrops(board, rules).expect("the test rules compile");
-        FillReport { refill_converged: true, refused: Vec::new() }
+        FillReport::done(true, Vec::new())
     });
 }
 
