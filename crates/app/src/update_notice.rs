@@ -187,9 +187,6 @@ fn decide(updates: &mut Updates) {
 }
 
 fn begin_download(updates: &mut Updates, release: Release, by_user: bool) {
-    if !by_user && !agreed_to_download(updates.choices, updates.settings.as_deref()) {
-        return;
-    }
     if let Some(work) = updates.work.as_mut() {
         work.by_user |= by_user;
         return;

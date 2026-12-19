@@ -523,6 +523,20 @@ mod tests {
         let _ = std::fs::remove_dir_all(&directory);
     }
 
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn a_version_file_that_cannot_be_read_is_a_fault_of_this_computer_and_a_missing_one_is_a_verdict_on_the_package() {
+        let directory = folder("version-file");
+        let root = directory.join("Kelvin");
+        fake_unit(&root, "0.3.0");
+        assert_eq!(staged_version(&root).unwrap(), "0.3.0");
+        std::fs::remove_file(root.join("VERSION")).unwrap();
+        assert!(staged_version(&root).unwrap_err().refuses(), "a package without a VERSION file does not say which version it is");
+        std::fs::create_dir(root.join("VERSION")).unwrap();
+        assert!(!staged_version(&root).unwrap_err().refuses(), "a VERSION that cannot be read is not a verdict on the release");
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
     #[test]
     fn a_program_that_unpacks_more_than_its_budget_and_ends_before_the_next_look_is_refused_all_the_same() {
         let directory = folder("grow-fast");

@@ -101,6 +101,30 @@ fn files_that_changed_after_unpacking_even_by_one_bit_or_a_version_that_was_foun
 }
 
 #[test]
+fn a_folder_that_is_already_in_the_way_of_the_new_version_stops_the_install_and_nothing_in_it_is_touched() {
+    let (fixture, ready) = prepared("side-in-the-way");
+    let target = fixture.install.root.join(layout::app_folder_name(NEW));
+    std::fs::create_dir_all(&target).unwrap();
+    std::fs::write(target.join("mine"), "not Kelvin's").unwrap();
+    let Failure::Interrupted(reason) = install(&fixture.install, &fixture.work, OLD, &ready, None).unwrap_err() else { panic!("a folder in the way stops the install") };
+    assert!(reason.contains("in the way"), "{reason}");
+    assert_eq!(std::fs::read_to_string(target.join("mine")).unwrap(), "not Kelvin's");
+    assert!(!layout::mark(&fixture.install.state, NEW, "pending").exists(), "no marker is written for a version that was not installed");
+    assert!(fixture.downloaded().join("unit").exists(), "the download stays for the next try");
+    let _ = std::fs::remove_dir_all(&fixture.directory);
+}
+
+#[test]
+fn a_version_whose_record_cannot_be_read_is_not_installed_over() {
+    let (fixture, ready) = prepared("side-unreadable-record");
+    std::fs::create_dir_all(layout::mark(&fixture.install.state, NEW, "bad")).unwrap();
+    let Failure::Interrupted(reason) = install(&fixture.install, &fixture.work, OLD, &ready, None).unwrap_err() else { panic!("a record that cannot be read is not a clean slate") };
+    assert!(reason.contains("cannot be read"), "{reason}");
+    assert!(!fixture.install.root.join(layout::app_folder_name(NEW)).exists());
+    let _ = std::fs::remove_dir_all(&fixture.directory);
+}
+
+#[test]
 fn a_crash_between_the_steps_of_an_install_leaves_the_old_version_whole_and_the_next_install_and_tidy_repair_the_rest() {
     let (fixture, ready) = prepared("side-crash");
     layout::write_mark(&fixture.install.state, NEW, "pending", "").unwrap();

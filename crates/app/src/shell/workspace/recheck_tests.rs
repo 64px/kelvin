@@ -401,3 +401,18 @@ fn a_jobset_that_changed_after_its_answer_is_not_covered_by_it() {
     assert!(!s.answered(Some(answer)), "a jobset that changed after the answer is asked about again");
     assert!(!s.answered(None), "no answer covers nothing");
 }
+
+#[test]
+fn an_edit_made_while_the_question_is_open_is_not_covered_by_the_answer_to_it() {
+    let mut s = State::blank();
+    open_here(&mut s, &copy_demo("pic_programmer", "first-question"));
+    set_field(&mut s, "R1", "Value", "unsaved");
+    let quit = std::rc::Rc::new(std::cell::Cell::new(false));
+    let went = quit.clone();
+    ask_before_quit(&mut s, move |_: &mut State| went.set(true));
+    assert!(confirm::shown_texts(&s).is_some(), "the project is asked");
+    set_field(&mut s, "R2", "Value", "an agent edit made while the question is open");
+    confirm::answer(&mut s, Reply::No);
+    assert!(!quit.get(), "the answer was given for what the question showed, and the edit came after it");
+    assert!(confirm::shown_texts(&s).is_some(), "the project is asked again");
+}
