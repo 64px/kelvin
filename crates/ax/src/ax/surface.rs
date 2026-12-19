@@ -198,6 +198,12 @@ pub fn constrain_do(schema: &mut Value) {
     keyword(schema, "undo", "pattern", json!("^(undo|redo|all|to:.+)$"));
 }
 
+pub fn constrain_render(schema: &mut Value) {
+    if let Some(properties) = schema.get_mut("properties").and_then(Value::as_object_mut) {
+        properties.insert("to".to_owned(), json!({ "enum": ["window"], "description": "Show in the user's window; marks [] clears" }));
+    }
+}
+
 pub fn constrain_open(schema: &mut Value) {
     keyword(schema, "check", "description", json!("Add violations"));
     keyword(schema, "discard", "description", json!("Drop unsaved edits"));

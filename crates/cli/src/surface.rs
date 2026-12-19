@@ -100,7 +100,7 @@ pub(crate) fn attached() -> Vec<Tool<Remote>> {
         Tool { name: "open".to_owned(), title: "Open", description: "Current design, selection and view. Use focus for a part, pad, net or symbol. Add check for violations.".to_owned(), input_schema: attach_open, hints: Hints { read_only: true, destructive: false, idempotent: true, open_world: false }, call: open_remote },
         Tool { name: "do".to_owned(), title: "Do", description: do_description(true), input_schema: do_schema(false), hints: EDITS_THE_OPEN_DESIGN, call: do_remote },
     ];
-    tools.extend(agent_tools().into_iter().filter(|tool| matches!(tool.name.as_str(), "render" | "search")).map(|tool| { let hints = default_hints(&tool.name); let title = if tool.name == "search" { "Search" } else { "Render" }; Tool { description: format!("{}{}", tool.description, crate::session::attached_note(&tool.name)), name: tool.name, title, input_schema: tool.input_schema, hints, call: forward_do } }));
+    tools.extend(agent_tools().into_iter().filter(|tool| matches!(tool.name.as_str(), "render" | "search")).map(|tool| { let hints = default_hints(&tool.name); let title = if tool.name == "search" { "Search" } else { "Render" }; let mut input_schema = tool.input_schema; if tool.name == "render" { kelvin_ax::ax::constrain_render(&mut input_schema); } Tool { description: format!("{}{}", tool.description, crate::session::attached_note(&tool.name)), name: tool.name, title, input_schema, hints, call: forward_do } }));
     tools
 }
 

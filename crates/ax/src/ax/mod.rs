@@ -27,11 +27,11 @@ use serde_json::{Value, json};
 
 pub use clients::{Client, Link, Machine, Os, Seen, find_program, search_dirs, survey};
 pub use install::{Preview, connect, disconnect, preview};
-pub use picture::{Drawing, Picture, RenderArgs, Views};
+pub use picture::{Drawing, Framed, MarkDraw, MarkKind, Picture, RenderArgs, Views};
 use reply::trimmed;
 pub use reply::{Format, Out, Syntax, format_of, parse, syntax_of};
 pub use session_help::session_search;
-pub use surface::{SCRIPTED, TOOLS, ToolDef, attached_do_args, attached_open_args, constrain_do, constrain_open};
+pub use surface::{SCRIPTED, TOOLS, ToolDef, attached_do_args, attached_open_args, constrain_do, constrain_open, constrain_render};
 
 const DEFAULT_SEARCH_LIMIT: usize = 5;
 const SEARCH_LIMIT_MOST: usize = 10;
@@ -349,6 +349,14 @@ fn render(engine: &Engine, views: &mut Views, args: Value, out: Out) -> Result<S
         Drawing::Done(picture, png) => Started::done(reply((picture, png))),
         board => Started::Away(Box::new(move |views| board.finish(views).map(reply).map_err(|error| out.error(&error)))),
     })
+}
+
+pub fn show_in_window(engine: &Engine, views: &mut Views, mut args: Value) -> Result<(Framed, Out), String> {
+    let syntax = syntax_of(&mut args, Syntax::Mcp);
+    let format = format_of(&mut args).map_err(|error| Out { format: Format::Toon, syntax }.error(&error))?;
+    let out = Out { format, syntax };
+    let framed = facade::facade_lengths(args).and_then(|args| parse("render", args)).and_then(|args| picture::show(engine, views, args)).map_err(|error| out.error(&error))?;
+    Ok((framed, out))
 }
 
 const CHANGE_CROPS: usize = 6;

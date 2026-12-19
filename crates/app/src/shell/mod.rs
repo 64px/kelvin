@@ -2876,7 +2876,7 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         history::close(s);
         return true;
     }
-    if viewer3d::switcher::on_key(s, ev, tx) || crate::simulator::keys::full_view(s, ev, tx) {
+    if viewer3d::switcher::on_key(s, ev, tx) || crate::simulator::keys::full_view(s, ev, tx) || attach::show::on_key(s, ev, tx) {
         return true;
     }
     if let Some(calculator) = s.calculator.as_mut() {
