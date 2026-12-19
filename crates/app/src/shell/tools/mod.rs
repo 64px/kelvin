@@ -1369,7 +1369,7 @@ pub fn layer(s: &State) -> Vec<El> {
     out
 }
 
-pub use smart_guides::{alignment_scene as guides_scene, gap_scene as gap_guides_scene};
+pub use smart_guides::{alignment_scene as guides_scene, gap_scene as gap_guides_scene, slant_scene as slant_guides_scene};
 
 mod stage;
 pub use stage::{group_properties_scene, sheet_scene_at, table_properties_scene};

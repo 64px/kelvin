@@ -107,6 +107,14 @@ pub fn shown(s: &State) -> V2 {
     }
 }
 
+#[cfg(test)]
+pub fn guided(s: &State) -> Option<(Guided, [Option<V2>; 2])> {
+    match &s.tools.active {
+        Some(Active::Move(m)) => Some((m.guides.shown.clone(), m.guides.smart.as_ref().map_or([None; 2], |smart| smart_guides::pins(smart)))),
+        _ => None,
+    }
+}
+
 pub fn arrow(s: &mut State, dx: i8, dy: i8, fast: bool) {
     if s.ui.view != View::Schematic {
         return;
@@ -558,6 +566,9 @@ fn guide(s: &mut State, point: [f32; 2], mods: Mods, raw: V2, snapped: V2, ancho
     let keyed = s.tools.keyed.is_some_and(|keyed| (keyed[0] - point[0]).abs() < 0.5 && (keyed[1] - point[1]).abs() < 0.5);
     let Some(Active::Move(m)) = &mut s.tools.active else { return (snapped, anchor) };
     m.guides.shown = Guided::default();
+    if !mods.alt && let Some(smart) = &mut m.guides.smart {
+        smart_guides::unpin(smart);
+    }
     if mods.shift || mods.cmd || m.keep_connections {
         return (snapped, anchor);
     }
@@ -567,7 +578,7 @@ fn guide(s: &mut State, point: [f32; 2], mods: Mods, raw: V2, snapped: V2, ancho
     let held_by_kicad = line_snapped || anchor.is_some_and(|anchor| anchor.types & PT_ON_ELEMENT == 0);
     let free = !keyed && !held_by_kicad;
     let magnet = [free && axis != Axis::Vertical, free && axis != Axis::Horizontal];
-    let guided = smart_guides::solve(s, &smart, raw - origin, snapped - origin, magnet);
+    let guided = smart_guides::solve(s, &smart, raw - origin, snapped - origin, magnet, mods.alt);
     let held = guided.held != [false; 2];
     let cursor = origin + guided.by;
     let Some(Active::Move(m)) = &mut s.tools.active else { return (snapped, anchor) };
@@ -621,9 +632,19 @@ pub fn primary(s: &mut State, d: &Drag, mods: Mods) {
                 m.eat_first_up = false;
                 return;
             }
+            if mods.alt && pin_under(s, [d.x, d.y]) {
+                moved(s, [d.x, d.y], mods);
+                return;
+            }
             commit(s);
         }
     }
+}
+
+fn pin_under(s: &mut State, point: [f32; 2]) -> bool {
+    let at = world(s, point);
+    let Some(Active::Move(m)) = &mut s.tools.active else { return false };
+    m.guides.smart.as_mut().is_some_and(|smart| smart_guides::pin(smart, at))
 }
 
 pub(in crate::shell) fn set_api_client(s: &mut State, client: String, connection: u64) {

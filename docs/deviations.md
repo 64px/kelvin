@@ -1447,3 +1447,18 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 - Test: `a_project_with_no_board_file_opens_in_the_app_with_an_empty_board_written_only_after_an_edit_issue_17` and `no_query_or_command_panics_on_a_project_without_a_board_issue_17` (`crates/engine/src/core/board_only_tests.rs`), `board_in_a_project_without_a_board_file_shows_the_projects_empty_board_issue_17` (`crates/app/src/shell/menu_reach_tests/schematic_only.rs`).
 - Outputs: no file format, number or order differs; no `.kicad_pcb` is written unless the user edits the board and saves.
 - Decided: owner, 2026-12-19 (the lane's brief).
+
+## Lane 021-smart-guides-45 (0.2.1)
+
+### Alt during a board move adds 45 degree and two-point guides
+
+- Lane: 021-smart-guides-45
+- Reason class: none of the three; the owner's order of 2026-12-18 for 0.2.1 (smart guides with Alt, the stretch item of i2cjak bp.13.8).
+- KiCad source: `pcbnew/tools/edit_tool.cpp` `EDIT_TOOL::Move` and `common/tool/grid_helper.cpp` `GRID_HELPER::BestSnapAnchor`. KiCad has no alignment guides at all, and the Alt key means nothing during a move.
+- KiCad does: the moved item follows the cursor through the grid and KiCad's own snap anchors and snap lines only.
+- Kelvin does: while Alt is held in a board move or placement, `smart_guides::solve` calls `guides::solve_slanted` (`crates/app/src/canvas/guides.rs`). The item's origin (its centre when it has none) snaps to a line at 45 degrees through the origin or centre of a nearby part or text. Alt and a click on a part pins it; two pins give their midpoint, their perpendicular bisector and their axis. Releasing Alt, the drop, Esc and a tool switch end the pins. Without Alt the code path and its results are those of 0.2.0. A snap that would make two courtyards of one side touch is refused, as for the orthogonal guides. The click that pins does not place the item.
+- Why: placing a part at 45 degrees to its neighbours, or halfway between two connectors, took a ruler and the keyboard.
+- Cost: Alt-click over a part pins it and does not place there; place with Alt released.
+- Test: `holding_alt_puts_the_carried_part_on_a_45_degree_line_of_a_neighbour_and_plain_moves_show_none`, `alt_click_pins_two_parts_and_the_carried_part_lands_on_their_midpoint`, `pins_end_with_alt_the_drop_escape_and_a_tool_switch` (`crates/app/src/shell/tools/smart_guides_tests.rs`) and the pure cases of `crates/app/src/canvas/guides.rs`.
+- Outputs: no file format differs; a saved board holds only the final position.
+- Decided: approved on 2026-12-18 for Kelvin 0.2.1.
