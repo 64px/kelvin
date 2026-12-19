@@ -791,6 +791,14 @@ class BOARD(BOARD_MORE, BOARD_EXTRA, BOARD_READS, BOARD_LAYER_WRITES, BOARD_ITEM
 
     def Add(self, item, *_mode):
         item._board = self
+        if isinstance(item, items.NETINFO_ITEM):
+            nets = self._nets()
+            if item.GetNetname() not in nets:
+                used = {net.GetNetCode() for net in nets.values()}
+                if item._code <= 0 or item._code in used:
+                    item._code = max(used, default=0) + 1
+                nets[item.GetNetname()] = item
+            return
         if hasattr(item._proto, "id") and not item._proto.id.value:
             item._proto.id.value = str(uuid.uuid4())
         self._pool_for(item).append(item)
@@ -973,7 +981,8 @@ class BOARD(BOARD_MORE, BOARD_EXTRA, BOARD_READS, BOARD_LAYER_WRITES, BOARD_ITEM
                 for item in changed:
                     if isinstance(item, items.FOOTPRINT):
                         item._sync_user_fields()
-                session.update_items([_wire(item) for item in changed])
+                changed_ids = {id(item) for item in changed}
+                session.update_items([_wire(item) for item in changed if not (isinstance(getattr(item, "_parent", None), items.FOOTPRINT) and id(item._parent) in changed_ids)])
             if created:
                 response = session.create_items([_wire(item) for item in created])
             if removed:
