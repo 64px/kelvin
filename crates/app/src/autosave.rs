@@ -158,6 +158,13 @@ fn look_for_a_crash(config: HistoryConfig, directory: &Path) -> Found {
 }
 
 impl Autosave {
+    #[cfg(test)]
+    pub(crate) fn enabled_for_tests(&mut self) {
+        let mut config = HistoryConfig::load();
+        config.enabled = true;
+        self.settings = Some(Loaded { config, interval: 1 });
+    }
+
     fn finish(&mut self) {
         if let Some(writing) = self.writing.take() {
             if !writing.is_finished() {
