@@ -11,7 +11,7 @@ use crate::shell::feedback::Kind;
 #[derive(Default)]
 pub struct Leaving {
     quit: Option<Rc<dyn Fn()>>,
-    discarded: Option<u64>,
+    pub(crate) discarded: Option<u64>,
     after_exports: bool,
     after_command: bool,
     restart: Option<Ready>,

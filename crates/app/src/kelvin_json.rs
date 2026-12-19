@@ -45,6 +45,14 @@ pub fn update(dir: &Path, change: impl FnOnce(&mut Value)) -> Result<(), String>
 }
 
 #[cfg(test)]
+pub(crate) fn lock_for_tests(dir: &Path) -> std::fs::File {
+    std::fs::create_dir_all(dir).unwrap();
+    let lock = OpenOptions::new().create(true).write(true).open(dir.join(LOCK)).unwrap();
+    lock.lock().unwrap();
+    lock
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

@@ -406,6 +406,15 @@ pub(crate) fn ready_for_tests(version: &str) -> Ready {
     Ready { version: version.to_owned(), root: PathBuf::from("Kelvin") }
 }
 
+#[cfg(test)]
+pub(crate) fn automatic_download_for_tests(updates: &mut Updates) -> Arc<AtomicBool> {
+    let (_send, receive) = mpsc::channel();
+    let work = Work::new(receive, false);
+    let stop = work.stop.clone();
+    updates.work = Some(work);
+    stop
+}
+
 enum Mode {
     Ready,
     Downloading,

@@ -320,3 +320,42 @@ fn an_edit_made_after_a_tab_was_answered_makes_it_unresolved_again_keeps_its_rec
     crate::shell::leaving::left(&mut s, &mut rune::Tx::default());
     assert_eq!(crate::update_notice::installed(), Vec::new(), "the edit that nobody answered for keeps the update from installing");
 }
+
+fn recovery_copy_appears(directory: &std::path::Path) -> bool {
+    let started = std::time::Instant::now();
+    while started.elapsed() < std::time::Duration::from_secs(10) {
+        if std::fs::read_dir(directory).unwrap().flatten().any(|entry| entry.file_name().to_string_lossy().starts_with("_autosave-")) {
+            return true;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    false
+}
+
+#[test]
+fn a_parked_tab_that_was_edited_after_its_answer_keeps_its_recovery_copy_when_kelvin_quits() {
+    let project = copy_demo("pic_programmer", "recovery-parked");
+    let directory = project.parent().unwrap().to_path_buf();
+    let mut s = State::blank();
+    open_here(&mut s, &project);
+    set_field(&mut s, "R1", "Value", "first");
+    park_and_add(&mut s);
+    open_here(&mut s, &copy_demo("video", "recovery-parked"));
+    answer(&mut s, 0);
+    set_field(s.workspace.tabs[0].parked.as_deref_mut().unwrap(), "R2", "Value", "edited after the answer");
+    crate::shell::leaving::left(&mut s, &mut rune::Tx::default());
+    assert!(recovery_copy_appears(&directory), "the edit that nobody answered for is kept as a recovery copy");
+}
+
+#[test]
+fn an_edit_made_after_the_user_discarded_the_open_document_keeps_its_recovery_copy_when_kelvin_quits() {
+    let project = copy_demo("pic_programmer", "recovery-open");
+    let directory = project.parent().unwrap().to_path_buf();
+    let mut s = State::blank();
+    open_here(&mut s, &project);
+    set_field(&mut s, "R1", "Value", "discarded");
+    s.leaving.discarded = Some(s.work_stamp());
+    set_field(&mut s, "R2", "Value", "edited after the answer");
+    crate::shell::leaving::left(&mut s, &mut rune::Tx::default());
+    assert!(recovery_copy_appears(&directory), "the edit that came after the discard is kept as a recovery copy");
+}
