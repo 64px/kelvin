@@ -1377,3 +1377,18 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 - Test: `issue_feedback_2_a_zone_corner_pressed_beside_its_handle_moves_by_the_distance_the_pointer_travels` (`crates/app/src/shell/tools/point_edit/drag_tests.rs`).
 - Outputs: no file format, number or order differs.
 - Decided: owner, 2026-12-18 (the 0.2.1 plan), listed in the lane's progress file.
+
+## Lane 021-whatsnew (0.2.1)
+
+### Help has a What's New entry and the editor shows a line after an update
+
+- Lane: 021-whatsnew
+- Reason class: cannot exist outside KiCad's own program (KiCad has no list of what a Kelvin release changed)
+- KiCad source: `eeschema/menubar.cpp`, `pcbnew/menubar_pcb_editor.cpp`, `EDA_BASE_FRAME::AddStandardHelpMenu` (the Help menu: Help, Getting Started, List Hotkeys, Get Involved, Donate, Report Bug, About).
+- KiCad does: the Help menu has those seven entries and the window shows nothing after an update.
+- Kelvin does: the Help menu has an eighth entry, What's New (`kelvin.Shell.whatsNew`, also found by Search), which opens the list written in `docs/release/whats-new/<version>.toml`. After an update, and not after a fresh install, a downgrade or a second start of the same version, the editor shows one line under the title bar ("Updated to 0.2.1 · 7 new things · See what's new"). It goes when the person starts work. The last version shown is kept in the `whats_new` section of `kelvin.json`, never in a file that KiCad reads.
+- Why: a person who updates needs one place that says what they can now do, without a dialog on the way.
+- Cost: none for files; the line takes 36 points of the canvas height until work begins.
+- Test: `the_command_is_in_the_help_menu_and_in_search_and_opens_the_list` and `the_line_is_owed_after_an_update_and_never_on_a_fresh_install_twice_or_after_a_downgrade` (`crates/app/src/shell/whats_new/tests.rs`).
+- Outputs: no file format, number or order differs. `kelvin.json` gains `{"whats_new": {"seen": "<version>"}}`.
+- Decided: owner, 2026-12-19 (the lane's brief).

@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use super::*;
 use crate::shell::keymap::Action;
-use crate::shell::layout_tests::{rect_of, runtime};
+use crate::shell::layout_tests::{rect_of, runtime, tab_and_return};
 use crate::shell::palette::{self, Target};
 use crate::shell::{BOARD, open};
 use crate::test_ref::{pic_project, scratch};
@@ -129,6 +129,21 @@ fn see_whats_new_opens_the_list_and_the_line_does_not_come_back() {
     }
     press(&mut rt, "whats-new-close");
     assert!(rt.find("whats-new-dialog").is_none() && rt.find("whats-new-row").is_none(), "closing the list leaves the editor clean");
+}
+
+#[test]
+fn the_row_and_the_list_work_from_the_keyboard_alone() {
+    let dir = scratch("whats-new-keys");
+    let mut rt = board_with_the_line(&dir);
+    tab_and_return(&mut rt, "whats-new-open");
+    assert!(rt.find("whats-new-dialog").is_some(), "Tab reaches See what's new and Enter opens the list");
+    tab_and_return(&mut rt, "whats-new-try-optimize-tracks");
+    rt.update(|s: &mut State, _| assert_eq!(s.palette.form.as_ref().map(|form| form.name), Some("board.optimize_tracks"), "Enter on Try it runs the command"));
+    let mut rt = board_with_the_line(&scratch("whats-new-keys-escape"));
+    press(&mut rt, "whats-new-open");
+    rt.key(rune::KeyEvent { key: rune::Key::Escape, mods: rune::Mods::default() });
+    rt.frame(0.05);
+    assert!(rt.find("whats-new-dialog").is_none(), "Escape closes the list");
 }
 
 #[test]

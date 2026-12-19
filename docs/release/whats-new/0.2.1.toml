@@ -3,7 +3,7 @@ version = "0.2.1"
 [[item]]
 id = "rotate-by-angle"
 title = "Rotate by any angle"
-sentence = "Type an angle for the selected parts and watch them turn before you commit. R still turns by 90 degrees."
+sentence = "Type an exact angle for the selected parts and watch them turn before you commit."
 action = "kelvin.Edit.rotateByAngle"
 
 [[item]]
@@ -15,13 +15,13 @@ action = "pcbnew.InteractiveRouter.SingleTrack"
 [[item]]
 id = "pad-exits"
 title = "Straight pad exits"
-sentence = "A track now leaves and enters a pad along the pad's own axis. Turn it off in Interactive Router Settings."
+sentence = "Tracks now leave and enter a pad along its own axis, and you can turn that off in Interactive Router Settings."
 action = "pcbnew.InteractiveRouter.SingleTrack"
 
 [[item]]
 id = "optimize-tracks"
 title = "Optimize tracks"
-sentence = "Merge collinear segments and remove loops on the whole board or on chosen nets, as one undo step."
+sentence = "Merge a board's collinear track segments into straight runs, for the whole board or chosen nets, and undo it in one step."
 action = "board.optimize_tracks"
 
 [[item]]

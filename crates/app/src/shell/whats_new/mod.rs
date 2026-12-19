@@ -85,6 +85,7 @@ fn decide(seen: Option<&str>, running: &str, sessions: u64, listed: bool) -> Ver
 
 #[derive(PartialEq, Eq)]
 pub(super) struct Origin {
+    view: View,
     tab: usize,
     revision: u64,
     nonce: u64,
@@ -132,7 +133,7 @@ impl State {
     }
 
     fn whats_new_origin(&self) -> Origin {
-        Origin { tab: self.workspace.active(), revision: self.engine.as_ref().map_or(0, |engine| engine.revision()), nonce: self.engine_nonce }
+        Origin { view: self.ui.view, tab: self.workspace.active(), revision: self.engine.as_ref().map_or(0, |engine| engine.revision()), nonce: self.engine_nonce }
     }
 
     fn whats_new_quiet(&self) -> bool {
