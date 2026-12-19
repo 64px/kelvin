@@ -1377,3 +1377,16 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 - Test: `issue_feedback_2_a_zone_corner_pressed_beside_its_handle_moves_by_the_distance_the_pointer_travels` (`crates/app/src/shell/tools/point_edit/drag_tests.rs`).
 - Outputs: no file format, number or order differs.
 - Decided: owner, 2026-12-18 (the 0.2.1 plan), listed in the lane's progress file.
+
+### Report Bug becomes Report a problem, with local facts, an agent draft and a filing through gh
+
+- Lane: 021-bugreport
+- Reason class: cannot exist outside KiCad's own program (KiCad's report page belongs to KiCad's tracker and its own log; Kelvin has its own tracker and no KiCad log to attach)
+- KiCad source: `common/tool/common_control.cpp`, `COMMON_CONTROL::ReportBug`, and `common/dialog_about/dialog_about.cpp`.
+- KiCad does: Help > Report Bug opens the new-issue page of KiCad's tracker with the version text in the body.
+- Kelvin does: the menu entry reads "Report a problem" (action id `common.SuiteControl.reportBug` unchanged) and opens a report surface (`crates/app/src/shell/palette/report.rs`). It lists the version, system, graphics adapter, the last 50 problem notices Kelvin showed and the last refused or failed command, with the home folder as `~` and the user name removed; the board's file name and item counts only when "Include my board details" is ticked. With AI on and an agent set up, an agent run (read-only: `--level read`; refused at connection unless the box is ticked) drafts the title and body, parsed from a fixed form; otherwise the title and body start empty. "Open on GitHub" opens the new-issue page of the tracker in `web_help.rs` (the address is capped at 7,000 characters; a longer report goes to the clipboard in full). "File it now" appears only when `gh` is on the path and `gh auth status` succeeds; after a confirm step Kelvin runs `gh issue create --repo <repo> --title <title> --body-file <file>` without a shell.
+- Why: a bug report that carries the facts a maintainer asks for first, and that the person has seen in full before it leaves Kelvin, replaces a bare form. Kelvin never reads a GitHub token and posts nothing without a click.
+- Cost: none for files or numbers; the report surface is new.
+- Test: `palette::report::tests` (`crates/app/src/shell/palette/report/tests.rs`).
+- Outputs: no file format, number or order differs.
+- Decided: owner, 2026-12-19 ("do both" delivery paths).

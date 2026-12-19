@@ -93,7 +93,7 @@ The **Help** menu gives you direct links and references:
 - **Help > Help** opens the manual page for the active editor: Board, Schematic, or Fabrication for the Gerber viewer (requires an internet connection).
 - **Help > Coming from KiCad** explains the differences for KiCad users.
 - **Help > List Hotkeys** shows the keyboard shortcuts.
-- **Help > Report Bug** opens a new GitHub issue with the version details filled in.
+- **Help > Report a problem** opens a short form. Type one line about what went wrong. Kelvin lists what it would share: the version, your system, your graphics card, the last problems it showed you (50 lines at most) and the last refused or failed command. Your home folder shows as `~` and your user name is removed. Your board's file name and item counts join the report only when you tick **Include my board details**. With AI on and an agent set up in the agent bar, the agent writes a title and a description from your line and these facts, and it reads the board only when that box is ticked. With AI off, the form opens with an empty title and description for you to write. Edit the draft, then choose **Open on GitHub**, which opens a new issue with the text filled in (a very long report goes to your clipboard instead), or, when the `gh` command is installed and signed in, **File it now**. Kelvin then shows the repository and the exact text and files the issue through `gh` only after you confirm. Kelvin never sees your GitHub login, and nothing is sent until you click.
 
 ## View controls
 
