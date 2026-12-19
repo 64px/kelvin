@@ -52,3 +52,9 @@ id = "report-a-problem"
 title = "Report a problem from Kelvin"
 sentence = "Describe what went wrong, let your agent draft the issue if you like, and review exactly what is sent before it goes to GitHub."
 action = "common.SuiteControl.reportBug"
+
+[[item]]
+id = "automatic-updates"
+title = "Kelvin updates itself"
+sentence = "Kelvin checks the signature of each new version and installs it when you restart, never while you work. Choose how in Packages and Updates."
+action = "common.SuiteControl.openPreferences"
