@@ -7,7 +7,7 @@ use super::*;
 use crate::shell::feedback::Kind;
 use crate::shell::keymap::Action;
 use crate::shell::layout_tests::{rect_of, runtime};
-use crate::shell::{BOARD, State, View};
+use crate::shell::{State, View};
 use crate::test_ref::scratch;
 
 const SIZES: [(f32, f32); 2] = [(1440.0, 900.0), (960.0, 640.0)];
@@ -230,5 +230,4 @@ fn two_windows_that_start_together_present_the_line_in_one_of_them() {
     }
     assert_ne!(row_is_up(&first), row_is_up(&second), "exactly one window shows the line");
     assert_eq!(seen(&dir).as_deref(), Some("0.2.1"));
-    let _ = BOARD;
 }
