@@ -11,7 +11,7 @@
         demo("pic_programmer", test)
     }
 
-    fn demo(name: &str, test: &str) -> PathBuf {
+    pub(super) fn demo(name: &str, test: &str) -> PathBuf {
         let source = PathBuf::from(std::env::var("KELVIN_REF").expect("KELVIN_REF is set")).join("kicad/demos").join(name);
         let dir = crate::test_ref::scratch(&format!("attach-{test}-{name}"));
         for entry in std::fs::read_dir(&source).unwrap().flatten().filter(|entry| entry.path().is_file()) {

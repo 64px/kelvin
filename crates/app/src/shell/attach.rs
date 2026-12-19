@@ -22,6 +22,8 @@ use crate::shell::feedback::Kind;
 pub(super) mod benchmark;
 #[cfg(test)]
 mod do_tests;
+#[cfg(test)]
+mod show_tests;
 pub(super) mod level;
 mod observe;
 mod outside;
