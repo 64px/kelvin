@@ -2,7 +2,8 @@ use crate::geom::box2::Box2I;
 use crate::geom::{COORD_LIMIT, V2};
 use crate::kiid::Kiid;
 use crate::pcb::board::Board;
-use crate::pcb::item::{BoardTrack, Drawing};
+use crate::pcb::item::Drawing;
+use crate::pcb::track::BoardTrack;
 
 use super::super::design::DocId;
 use super::super::pcb_item::BoardRef;
