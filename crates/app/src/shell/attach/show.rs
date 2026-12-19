@@ -21,8 +21,8 @@ const RING: f32 = 12.0;
 const RING_STEPS: usize = 24;
 const TAG_GAP: f32 = 2.0;
 const TAG_EDGE: f32 = 8.0;
-const TAG_HEIGHT: f32 = 18.0;
-const TAG_CHAR: f32 = 6.5;
+const TAG_HEIGHT: f32 = 20.0;
+const TAG_CHAR: f32 = 7.0;
 
 pub(in crate::shell) struct Pointing {
     sheet: Option<usize>,
@@ -154,7 +154,7 @@ fn tag(s: &State, placed: &mut Vec<Placed>, key: String, anchor: [f32; 2], away:
         .fill(c.raised)
         .border(1.0, color)
         .transition(motion::at_once())
-        .child(text(label.to_owned()).font(ty::MICRO).color(c.ink))
+        .child(text(label.to_owned()).font(ty::LABEL).color(c.ink))
 }
 
 pub(in crate::shell) fn overlay(s: &State) -> Vec<El> {

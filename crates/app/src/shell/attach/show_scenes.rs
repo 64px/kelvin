@@ -7,29 +7,32 @@ use super::{State, View};
 fn shown(s: &mut State, args: Value) -> Option<Value> {
     let (tx, answer) = channel();
     s.show_in_window(args, tx);
+    let canvas = s.ui.view.canvas();
+    s.canvases[canvas].land();
     answer.recv().ok()?.ok()
 }
 
-fn pads_of(s: &State, part: &str) -> Option<(Vec<[f64; 2]>, String)> {
+fn pads_of(s: &State, part: &str) -> Option<(Vec<[f64; 2]>, String, [f64; 2])> {
     let engine = s.engine.as_ref()?;
     let board = &engine.design().board.as_ref()?.1;
     let footprint = &board.footprints[engine.ax().names().part(part).ok()? as usize];
     let at = |pad: &kelvin_engine::pcb::pad::Pad| [f64::from(pad.pos.x) / 1e6, f64::from(pad.pos.y) / 1e6];
-    let net = footprint.pads.iter().find(|pad| pad.net > 0).map(|pad| board.net_name(pad.net).to_owned())?;
-    Some((footprint.pads.iter().map(at).collect(), net))
+    let pads_on = |code: i32| board.footprints.iter().flat_map(|part| &part.pads).filter(|pad| pad.net == code).count();
+    let rarest = footprint.pads.iter().filter(|pad| pad.net > 0).min_by_key(|pad| pads_on(pad.net))?;
+    Some((footprint.pads.iter().map(at).collect(), board.net_name(rarest.net).to_owned(), at(rarest)))
 }
 
 pub(in crate::shell) fn part(s: &mut State) {
     s.set_view(View::Board);
-    let Some((pads, _)) = pads_of(s, "U1") else { return };
+    let Some((pads, ..)) = pads_of(s, "U1") else { return };
     let (first, second) = (pads[0], pads[pads.len() - 1]);
     shown(s, json!({ "to": "window", "focus": "U1", "marks": [{ "at": first, "label": "pin 1" }, { "from": first, "to": second, "label": "one side", "color": "cyan" }] }));
 }
 
 pub(in crate::shell) fn net(s: &mut State) {
     s.set_view(View::Board);
-    let Some((pads, net)) = pads_of(s, "U1") else { return };
-    shown(s, json!({ "to": "window", "focus": net, "marks": [{ "at": pads[0], "label": "start", "color": "green" }] }));
+    let Some((_, net, pad)) = pads_of(s, "U1") else { return };
+    shown(s, json!({ "to": "window", "focus": net, "marks": [{ "at": pad, "label": "U1 pin", "color": "green" }] }));
 }
 
 pub(in crate::shell) fn sheet(s: &mut State) {
