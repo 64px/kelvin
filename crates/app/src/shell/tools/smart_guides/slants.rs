@@ -5,14 +5,17 @@ use rune::{El, LineCap, Shape, col, text};
 use super::{CASING, LINE, TICK, centred_on, tidy};
 use crate::shell::State;
 use crate::shell::model::length_text;
-use crate::shell::tools::draw_marks::{dashed, markers};
+use crate::shell::tools::draw_marks::{dashed, value_pill};
 use crate::shell::tools::screen;
 use crate::theme::{motion, radius, text as ty};
 
 const MARGIN: f32 = 48.0;
 const PIN_FAINT: f32 = 0.5;
 const BADGE: f32 = 5.0;
+const PIN: f32 = 4.5;
+const NAME_AT: [f32; 2] = [8.0, -22.0];
 const AT_MIDDLE: i64 = 10;
+const ROUND: f64 = 10_000.0;
 
 fn apart(a: V2, b: V2) -> f64 {
     (f64::from(b.x) - f64::from(a.x)).hypot(f64::from(b.y) - f64::from(a.y))
@@ -23,7 +26,7 @@ fn degrees(ray: &Ray) -> f64 {
 }
 
 fn said(s: &State, nm: f64) -> String {
-    tidy(&length_text(nm.round() as i64, s.doc.cursor.units))
+    tidy(&length_text((nm / ROUND).round() as i64 * ROUND as i64, s.doc.cursor.units))
 }
 
 fn words(s: &State, slanted: &Slanted) -> Vec<String> {
@@ -81,14 +84,18 @@ pub(super) fn paint(s: &State, slanted: &Slanted, shape: Shape) -> (Shape, Vec<E
     if let [a, b] = pins[..] {
         shape = dashed(shape, &[a, b], false, LINE, color.alpha(PIN_FAINT));
     }
-    shape = markers(shape, &pins, color, casing);
+    for &[x, y] in &pins {
+        let square = vec![[x - PIN, y - PIN], [x + PIN, y - PIN], [x + PIN, y + PIN], [x - PIN, y + PIN]];
+        shape = shape.fill(square.clone(), color).stroke_with(square, true, 3.0, LineCap::Round, casing);
+    }
+    let names: Vec<El> = pins.iter().zip(["A", "B"]).map(|(&[x, y], name)| value_pill(s, name.to_owned(), [x + NAME_AT[0], y + NAME_AT[1]])).collect();
     if let Some(middle) = slanted.middle.map(|middle| screen(s, middle)) {
         let diamond = vec![[middle[0], middle[1] - BADGE], [middle[0] + BADGE, middle[1]], [middle[0], middle[1] + BADGE], [middle[0] - BADGE, middle[1]]];
         shape = shape.fill(diamond.clone(), color).stroke_with(diamond, true, 3.0, LineCap::Round, casing);
     }
     let lines = words(s, slanted);
     if lines.is_empty() {
-        return (shape, Vec::new());
+        return (shape, names);
     }
     let below = [centre[0], lo[1].max(hi[1])];
     let glyphs = lines.iter().map(|line| line.chars().count()).max().unwrap_or(0);
@@ -102,5 +109,7 @@ pub(super) fn paint(s: &State, slanted: &Slanted, shape: Shape) -> (Shape, Vec<E
         .transition(motion::at_once())
         .instant_changes()
         .children(lines.into_iter().enumerate().map(|(k, line)| text(line).font(ty::BODY_STRONG.features("'tnum' 1")).color(if k == 0 { s.theme.c.ink } else { s.theme.c.ink_muted })));
-    (shape, vec![centred_on(s, below, 0, glyphs, rows).child(pill)])
+    let mut out = names;
+    out.push(centred_on(s, below, 0, glyphs, rows).child(pill));
+    (shape, out)
 }

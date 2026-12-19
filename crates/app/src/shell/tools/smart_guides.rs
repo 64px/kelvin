@@ -358,26 +358,26 @@ pub fn alignment_scene(s: &mut State, at: [f64; 2], points_per_mm: f64) {
     super::edit::moved(s, point, rune::Mods::default());
 }
 
-pub fn slant_scene(s: &mut State, at: [f64; 2], points_per_mm: f64, pinned: bool) {
-    scene(s, at, points_per_mm);
+pub fn slant_scene(s: &mut State, points_per_mm: f64, pinned: bool) {
+    s.set_view(View::Board);
     let Some((_, board)) = s.engine.as_ref().and_then(|e| e.design().board.as_ref()) else { return };
     let part = |name: &str| board.footprints.iter().find(|fp| fp.reference() == name);
-    let (Some(first), Some(second), Some(moving)) = (part("R1"), part("R2"), part("R6")) else { return };
+    let (Some(first), Some(second), Some(moving)) = (part("C2"), part("U2"), part("R6")) else { return };
     let (id, start, [a, b]) = (moving.uuid, moving.pos, [first.pos, second.pos]);
+    let end = if pinned { V2::new((a.x + b.x) / 2 + 120_000, (a.y + b.y) / 2 - 90_000) } else { V2::new(a.x + 9_000_000, a.y + 8_950_000) };
+    let centre = if pinned { end } else { V2::new(a.x + 4_500_000, a.y + 4_500_000) };
+    scene(s, [f64::from(centre.x) / 1e6, f64::from(centre.y) / 1e6], points_per_mm);
     let alt = rune::Mods { alt: true, ..rune::Mods::default() };
     s.set_selection([id].into_iter().collect());
     s.ui.pointer = Some(screen(s, start));
     s.run(super::super::keymap::Action::Move);
     super::edit::moved(s, screen(s, start), alt);
-    let end = if pinned {
+    if pinned {
         for pin in [a, b] {
             let point = screen(s, pin);
             super::edit::primary(s, &rune::Drag::at_point(rune::Phase::Up, point[0], point[1], 0.0, 0.0, 1), alt);
         }
-        V2::new((a.x + b.x) / 2 + 120_000, (a.y + b.y) / 2 - 90_000)
-    } else {
-        V2::new(a.x + 5_000_000, a.y + 4_950_000)
-    };
+    }
     let point = screen(s, end);
     s.ui.pointer = Some(point);
     super::edit::moved(s, point, alt);

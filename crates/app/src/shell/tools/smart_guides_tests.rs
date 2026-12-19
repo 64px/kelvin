@@ -130,7 +130,7 @@ fn crowd(extra: Part) -> Smart {
     let boxed = |x: i32, y: i32| Extent::new(V2::new(x, y), V2::new(x + 1_000_000, y + 1_000_000));
     let close = (0..80).map(|k| Part { target: Target { extent: boxed(2_000_000 + (k % 10) * 1_100_000, 2_000_000 + (k / 10) * 1_100_000), axes: [true; 2], spaced: true, centres_only: false }, back: false });
     let parts: Vec<Part> = close.chain([extra]).collect();
-    Smart { made_for: Seen { revision: 0, layers: Lset::default(), footprints: [true; 2], flipped: false }, moving: boxed(0, 0), bodies: Vec::new(), index: indexed(&parts), parts, outline: Vec::new() }
+    Smart { made_for: Seen { revision: 0, layers: Lset::default(), footprints: [true; 2], flipped: false }, pins: [None; 2], moving: boxed(0, 0), bodies: Vec::new(), index: indexed(&parts), parts, outline: Vec::new() }
 }
 
 #[test]
@@ -164,7 +164,7 @@ fn the_indexed_neighbourhood_is_that_of_a_scan_of_every_part() {
             Part { target: Target { extent, axes: [true; 2], spaced: k % 3 != 0, centres_only: k % 11 == 0 }, back: k % 2 == 0 }
         })
         .collect();
-    let smart = Smart { made_for: Seen { revision: 0, layers: Lset::default(), footprints: [true; 2], flipped: false }, moving: Extent::new(V2::new(0, 0), V2::new(1_000_000, 1_000_000)), bodies: Vec::new(), index: indexed(&parts), parts, outline: Vec::new() };
+    let smart = Smart { made_for: Seen { revision: 0, layers: Lset::default(), footprints: [true; 2], flipped: false }, pins: [None; 2], moving: Extent::new(V2::new(0, 0), V2::new(1_000_000, 1_000_000)), bodies: Vec::new(), index: indexed(&parts), parts, outline: Vec::new() };
     let window = Extent::new(V2::new(-10_000_000, -10_000_000), V2::new(120_000_000, 120_000_000));
     let mut looked_at = 0;
     for (x, y, ppn) in [(2_000_000, 2_000_000, 40e-6), (80_000_000, 48_000_000, 40e-6), (156_000_000, 96_000_000, 40e-6), (80_000_000, 50_000_000, 4e-6), (-60_000_000, -60_000_000, 40e-6)] {

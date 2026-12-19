@@ -535,7 +535,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("craft-guides", |s| tools::guides_scene(s, [95.0, 115.0], 18.0)),
     ("craft-guides-short", |s| tools::gap_guides_scene(s, 1_000_000, 0, 24.0)),
     ("craft-guides-long", |s| tools::gap_guides_scene(s, 100_250_000, 0, 3.0)),
-    ("craft-guides-rows", |s| tools::gap_guides_scene(s, 1_000_000, 1, 24.0)), ("craft-guides-45", |s| tools::slant_guides_scene(s, [95.0, 115.0], 18.0, false)), ("craft-guides-pins", |s| tools::slant_guides_scene(s, [95.0, 115.0], 18.0, true)),
+    ("craft-guides-rows", |s| tools::gap_guides_scene(s, 1_000_000, 1, 24.0)), ("craft-guides-45", |s| tools::slant_guides_scene(s, 18.0, false)), ("craft-guides-pins", |s| tools::slant_guides_scene(s, 18.0, true)),
     ("craft-rubber", |s| tools::sheet_scene_at(s, [129.54, 129.54], 12.0)),
     ("move-ratsnest", stage::move_ratsnest_scene),
     ("move-track-ratsnest", stage::move_track_ratsnest_scene),
