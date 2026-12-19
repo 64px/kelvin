@@ -460,7 +460,7 @@ pub(super) fn run_calls(commit: &mut Commit, calls: &[Call], stop: &dyn Fn() -> 
                     } else {
                         Args::parse(def.args, &call.args)
                     };
-                    let ran = super::schematic_only::command(commit.design(), def.name).and_then(|()| super::board_required::command(commit.design(), def.name)).and_then(|()| parsed).and_then(|args| (def.run)(commit, &args));
+                    let ran = super::schematic_only::command(commit.design(), def.name).and_then(|()| super::board_required::command(commit.design(), def.name, &call.args)).and_then(|()| parsed).and_then(|args| (def.run)(commit, &args));
                     debug_assert!(commit.staged_files() == staged || def.effects.contains(&Effect::StagesFiles), "{} stages files and does not declare Effect::StagesFiles", def.name);
                     ran
                 }

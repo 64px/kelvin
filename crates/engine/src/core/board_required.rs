@@ -120,8 +120,9 @@ const COMMANDS: &[&str] = &[
 
 const QUERIES: &[&str] = &["board.multichannel_areas", "board.netclass_assignment", "board.route_selected_anchors", "board.rule_area_sources", "board.snap", "board.unresolved_wrl_references", "pcb.courtyard_conflicts"];
 
-pub(super) fn command(design: &Design, name: &str) -> Result<(), CommandError> {
-    if COMMANDS.contains(&name) { design.loaded_board().map(drop) } else { Ok(()) }
+pub(super) fn command(design: &Design, name: &str, args: &serde_json::Value) -> Result<(), CommandError> {
+    let on_a_footprint = args.get("document").is_some_and(|document| !document.is_null());
+    if COMMANDS.contains(&name) && !on_a_footprint { design.loaded_board().map(drop) } else { Ok(()) }
 }
 
 pub(super) fn query(design: &Design, name: &str) -> Result<(), CommandError> {
