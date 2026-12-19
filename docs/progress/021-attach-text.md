@@ -97,6 +97,21 @@ Done: compact lookups, no repeated hints, no `rule_source`. Not done: content-ad
 - Tool annotations: `open`, `do` and `render` are `destructiveHint:false`, `openWorldHint:false` (`open` also `idempotentHint:true`); only `search` is read-only.
 - No ported KiCad behaviour changed (everything is in Kelvin's agent surface), so no `docs/deviations.md` entry.
 
+## Verification (PC seat-ax, debug profile; the head of this file's commit)
+
+Last run, snapshot of the head after the second merge of main (`d5d5d221d`):
+
+| Run | Result |
+|---|---|
+| `cargo xtask agent-text` | ok, hash `4351c892`, tools/list 3,424 B, instructions 1,206 B, no denied names |
+| `cargo xtask file-size`, `dead-pub` | 0 problems each (run once by mistake of mine; they are read-only) |
+| `kelvin-ax` lib (all) | 287 passed, 1 failed: `ax::ipc_docs::tests::contract_each_handled_kelvin_message_has_a_doc_with_the_fields_of_the_schema` (main's `KelvinOptimizeTracks` from the optimize lane has no IPC doc; no file of that test is in this branch's diff) |
+| `kelvin-cli` (bin and every `tests/` target) | 141 passed in the bin, every integration target ok |
+| `kelvin-plugins` lib (all) | 440 passed |
+| `kelvin-engine` lib, `ax::`, `setup`, `net_classes` (earlier snapshot, same engine code) | 249 passed, 2 failed: `ax::tests::coverage::every_asked_check_runs_the_engine_and_a_violation_number_runs_none` and `...the_saved_check_sees_a_footprint_library_that_changed_beside_unchanged_design_files`, both in `crates/engine/src/ax/saved.rs` territory that attach-live's rank 4 commit (`3c93a97f3`, "unbuilt") changed; `git diff main HEAD` shows no change of mine in `saved.rs`, `ipc_docs.rs` or the tests of either |
+
+Red/green (one changed line, test fails, line restored), every new test: the steer words and the 247-character window (instructions test), `dsl` error line number, net name as data, layout line compiles, compact lookup, route-intent order, intent score kept against the phrase guide (this was the real bug: a phrase score overwrote the intent score and `board.autoroute` came last), pour upsert, `replace` adds Default, `net_classes.set preserve`, automatic delivery layout, MCP annotations, `dsl_lines` (width, stitch, place and via, each by its own break). Two breaks first passed and were replaced by stronger ones (net name, width: `0.3` is a prefix of `0.300001`).
+
 ## Remaining
 
 - Rank 5: content-addressed state handles and a warm Agent Bar session (app code).
