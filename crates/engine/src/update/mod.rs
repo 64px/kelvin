@@ -368,7 +368,7 @@ fn begin_launch_in(work: &Work, install_root: &Path, running: &str, alive: impl 
 fn roll_back(work: &Work, mut txn: Txn, root: &Path) -> Launch {
     txn.phase = Phase::RollingBack;
     txn.pid = Some(std::process::id());
-    txn.relaunch.get_or_insert_with(Vec::new);
+    txn.relaunch = Some(std::env::args_os().skip(1).map(|argument| argument.to_string_lossy().into_owned()).collect());
     let started = journal::write(work, &txn).and_then(|()| start_helper(work, root));
     match started {
         Ok(()) => Launch::Left,
