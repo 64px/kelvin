@@ -775,3 +775,27 @@ panel-layers-all-open	extra	small
 panel-nets-presets	extra	dark	
 panel-nets-all-open	extra	dark	
 point-editor-zone	extra	small	
+report-form	shows	Draft with Claude	
+report-facts	shows	Board items	
+report-drafting	shows	Claude is writing the report	
+report-draft	shows	File it now	
+report-draft-manual	shows	Open on GitHub	
+report-draft-logged-out	shows	Open on GitHub	
+report-confirm	shows	Exactly this text	
+report-filed	shows	Issue filed.	
+report-failed	shows	gh could not file it	
+report-draft-manual	absent	Claude	the manual form carries no agent wording
+report-draft-manual	absent	File it now	gh is missing, so the filing button is hidden
+report-draft-logged-out	absent	File it now	gh is signed out, so the filing button is hidden
+report-form	extra	small	
+report-form	extra	dark	
+report-facts	extra	small	
+report-facts	extra	dark	
+report-draft	extra	small	
+report-draft	extra	dark	
+report-draft-manual	extra	small	
+report-draft-manual	extra	dark	
+report-confirm	extra	small	
+report-confirm	extra	dark	
+report-filed	extra	small	
+report-filed	extra	dark	

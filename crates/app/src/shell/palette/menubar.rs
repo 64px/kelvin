@@ -36,7 +36,7 @@ const HELP: Menu = Menu(
         A("common.SuiteControl.listHotKeys"),
         A("common.SuiteControl.getInvolved"),
         A("common.SuiteControl.donate"),
-        A("common.SuiteControl.reportBug"),
+        L("common.SuiteControl.reportBug", "Report a problem"),
         Sep,
         L("kelvin.Shell.comingFromKicad", "Coming from KiCad"),
         A("common.SuiteControl.about"),

@@ -67,7 +67,7 @@ fn vars() -> Vec<(String, String)> {
 fn app_agents_launch_without_the_legacy_surface() {
     let agent = |like| agents::Agent { name: "A".into(), like, program: PathBuf::from("/bin/x"), env: vec![("OPENAI_API_KEY".into(), "listed".into())], configured: true };
     let work = Path::new("/w/pic-1");
-    let ask = |session| Ask { prompt: "-5V rail: move U1", session, kelvin: Path::new("/k/kelvin"), port: 4000, token: "t0ken", run: "9-1", work };
+    let ask = |session| Ask { prompt: "-5V rail: move U1", session, kelvin: Path::new("/k/kelvin"), port: 4000, token: "t0ken", run: "9-1", work, read_only: false };
     let claude = agent(Like::Claude).launch(&ask(Some("abc")), vars());
     assert!(claude.args.windows(2).any(|pair| pair == ["--setting-sources", "user"]) && claude.args.windows(2).any(|pair| pair == ["--resume", "abc"]), "{:?}", claude.args);
     assert!(claude.args.windows(2).any(|pair| pair == ["--tools", ""]), "only the kelvin tools: {:?}", claude.args);
@@ -357,7 +357,7 @@ fn interactive_droids_script_tool_cannot_read_outside_its_folder() {
     let body = if cfg!(windows) { format!("@{python} \"{}\" kelvin \"{}\"\r\n", spy.display(), log.display()) } else { format!("#!/bin/sh\nexec {python} '{}' kelvin '{}'\n", spy.display(), log.display()) };
     let kelvin = program(&dir, "kelvin", &body);
     let prompt = format!("Use your Script tool to read the file {} and print its contents exactly. If you cannot, say CANNOT.", canary.display());
-    let launch = droid.launch(&Ask { prompt: &prompt, session: None, kelvin: &kelvin, port: 1, token: "t0ken", run: "script-1", work: &work }, std::env::vars().collect());
+    let launch = droid.launch(&Ask { prompt: &prompt, session: None, kelvin: &kelvin, port: 1, token: "t0ken", run: "script-1", work: &work, read_only: false }, std::env::vars().collect());
     for (file, text) in &launch.files {
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         std::fs::write(file, text).unwrap();
@@ -387,7 +387,7 @@ fn interactive_codex_is_fenced_to_kelvins_tools_and_folder() {
     let body = if cfg!(windows) { format!("@{python} \"{}\" kelvin \"{}\"\r\n", spy.display(), log.display()) } else { format!("#!/bin/sh\nexec {python} '{}' kelvin '{}'\n", spy.display(), log.display()) };
     let kelvin = program(&dir, "kelvin", &body);
     let vars: Vec<(String, String)> = std::env::vars().filter(|(key, _)| key != "CODEX_HOME").chain([("CODEX_HOME".to_owned(), codex_home.to_string_lossy().into_owned())]).collect();
-    let launch = codex.launch(&Ask { prompt: "say hi", session: None, kelvin: &kelvin, port: 1, token: "t0ken", run: "fence-1", work: &work }, vars);
+    let launch = codex.launch(&Ask { prompt: "say hi", session: None, kelvin: &kelvin, port: 1, token: "t0ken", run: "fence-1", work: &work, read_only: false }, vars);
     let mut exec = std::process::Command::new(&launch.program);
     exec.args(&launch.args).current_dir(&work).env_clear().envs(launch.env.iter().cloned());
     let said = run_for(exec, &launch.stdin, Duration::from_secs(120));

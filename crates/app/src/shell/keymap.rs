@@ -777,7 +777,7 @@ const ROWS: &[Row] = &[
     Row(Action::GettingStarted, "common.SuiteControl.gettingStarted", "Kelvin Manual", "General", Scope::Everywhere, ""),
     Row(Action::GetInvolved, "common.SuiteControl.getInvolved", "", "General", Scope::Everywhere, ""),
     Row(Action::Donate, "common.SuiteControl.donate", "", "General", Scope::Everywhere, ""),
-    Row(Action::ReportBug, "common.SuiteControl.reportBug", "", "General", Scope::Everywhere, ""),
+    Row(Action::ReportBug, "common.SuiteControl.reportBug", "Report a problem", "General", Scope::Everywhere, ""),
     Row(Action::Copy, "common.Interactive.copy", "", "Edit", Scope::Everywhere, "mod+c"),
     Row(Action::DrawSheetOnClipboard, "eeschema.EditorControl.drawSheetOnClipboard", "", "File", Scope::Sheet, ""),
     Row(Action::DeleteTool, "common.Interactive.deleteTool", "", "Edit", Scope::Schematic, ""),

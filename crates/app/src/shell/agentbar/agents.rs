@@ -111,6 +111,7 @@ pub struct Ask<'a> {
     pub token: &'a str,
     pub run: &'a str,
     pub work: &'a Path,
+    pub read_only: bool,
 }
 
 pub struct Launch {
@@ -215,7 +216,11 @@ impl Agent {
         env.push(("KELVIN_AGENT_RUN".to_owned(), ask.run.to_owned()));
         env.push((TOKEN_VAR.to_owned(), ask.token.to_owned()));
         let server_env: serde_json::Map<String, serde_json::Value> = [("KELVIN_AGENT_NAME", self.name.as_str()), ("KELVIN_AGENT_RUN", ask.run)].iter().map(|(key, value)| ((*key).to_owned(), json!(value))).collect();
-        let mcp_config = json!({ "mcpServers": { "kelvin": { "type": "stdio", "command": kelvin, "args": ["mcp", "--attach", port], "env": server_env } } }).to_string();
+        let mut attach = words(&["mcp", "--attach", &port]);
+        if ask.read_only {
+            attach.extend(words(&["--level", "read"]));
+        }
+        let mcp_config = json!({ "mcpServers": { "kelvin": { "type": "stdio", "command": kelvin, "args": attach, "env": server_env } } }).to_string();
         let mut files = Vec::new();
         let mut stdin = ask.prompt.to_owned();
         let args = match self.like {
@@ -252,7 +257,7 @@ impl Agent {
                     "default_permissions=\"kelvin\"".to_owned(),
                     format!("permissions.kelvin.filesystem={{\":minimal\"=\"read\",{filesystem}}}"),
                     format!("mcp_servers.kelvin.command={}", toml_string(&kelvin)),
-                    format!("mcp_servers.kelvin.args=[\"mcp\",\"--attach\",\"{port}\"]"),
+                    format!("mcp_servers.kelvin.args={}", json!(attach)),
                     format!("mcp_servers.kelvin.env={{KELVIN_AGENT_NAME={},KELVIN_AGENT_RUN={}}}", toml_string(&self.name), toml_string(ask.run)),
                     format!("mcp_servers.kelvin.env_vars=[\"{TOKEN_VAR}\"]"),
                     format!("mcp_servers.kelvin.tool_timeout_sec={CODEX_TOOL_TIMEOUT_SEC}"),

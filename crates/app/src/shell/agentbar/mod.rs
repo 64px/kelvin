@@ -118,7 +118,7 @@ impl Bar {
         self.conversation.turns.last_mut().filter(|turn| turn.outcome == Outcome::Running)
     }
 
-    fn scan(&mut self) {
+    pub(in crate::shell) fn scan(&mut self) {
         let home = self.home.get_or_insert_with(Home::of_this_computer);
         let found = agents::detect(&home.dirs);
         self.problem = None;
@@ -324,7 +324,7 @@ pub fn new_conversation(s: &mut State) {
     bar.save();
 }
 
-fn run_id() -> String {
+pub(in crate::shell) fn run_id() -> String {
     let half = || std::hash::BuildHasher::hash_one(&std::collections::hash_map::RandomState::new(), std::time::SystemTime::now());
     format!("{:016x}{:016x}", half(), half())
 }
@@ -359,7 +359,7 @@ pub fn submit(s: &mut State) {
     let run = run_id();
     let work = work_base.join(store::key_of(&project));
     let session = s.agent_bar.conversation.sessions.get(&agent.name).cloned();
-    let launch = agent.launch(&Ask { prompt: &prompt, session: session.as_deref(), kelvin: &kelvin, port, token: token.text(), run: &run, work: &work }, vars);
+    let launch = agent.launch(&Ask { prompt: &prompt, session: session.as_deref(), kelvin: &kelvin, port, token: token.text(), run: &run, work: &work, read_only: false }, vars);
     let started = Process::start(&launch, &work, s.waker.clone());
     let now = s.ui.now;
     let bar = &mut s.agent_bar;

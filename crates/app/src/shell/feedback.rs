@@ -98,7 +98,11 @@ pub struct Feedback {
     pub footprint_project: Option<std::path::PathBuf>,
     pub footprint_offers: Vec<(String, String)>,
     pub footprint_offered: std::collections::HashSet<String>,
+    pub problems: std::collections::VecDeque<String>,
+    pub graphics: Option<String>,
 }
+
+pub(crate) const PROBLEMS_KEPT: usize = 50;
 
 fn joined(title: &str, detail: &str) -> String {
     if detail.is_empty() {
@@ -132,6 +136,13 @@ impl State {
         let title = title.into();
         let detail = detail.into();
         let now = self.ui.now;
+        if matches!(kind, Kind::Refusal { .. } | Kind::SaveFailed | Kind::LoadFailed) {
+            let feedback = &mut self.ui.feedback;
+            feedback.problems.push_back(joined(&title, &detail));
+            while feedback.problems.len() > PROBLEMS_KEPT {
+                feedback.problems.pop_front();
+            }
+        }
         match surface(&kind) {
             Surface::Nowhere | Surface::DialogReport | Surface::StatusChip | Surface::StatusJob | Surface::Hint => {}
             Surface::ToastOnce => {
