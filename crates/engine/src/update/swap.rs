@@ -754,6 +754,24 @@ mod tests {
         }
 
         #[test]
+        fn the_old_version_is_started_again_in_the_folder_that_the_failed_start_was_made_in() {
+            let Setup { parent, work, mut txn } = setup("cwd", true);
+            let here = parent.join("project folder");
+            std::fs::create_dir_all(&here).unwrap();
+            txn.cwd = Some(here.clone());
+            let record = parent.join("cwd-record");
+            program(&txn.root, "app", &format!("pwd > '{}'", record.display()));
+            launch_old(&txn, &work.log());
+            let started = Instant::now();
+            while std::fs::read_to_string(&record).unwrap_or_default().trim().is_empty() && started.elapsed() < Duration::from_secs(5) {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            let seen = std::fs::read_to_string(&record).unwrap();
+            assert_eq!(std::fs::canonicalize(seen.trim()).unwrap(), std::fs::canonicalize(&here).unwrap(), "a relative project argument means what it meant when it was typed");
+            let _ = std::fs::remove_dir_all(&parent);
+        }
+
+        #[test]
         fn a_new_version_that_runs_and_confirms_the_first_frame_replaces_the_old_one_and_the_old_one_is_deleted() {
             let setup = setup("opens", true);
             install(&setup, "exit 0", NEW_APP_OK, &LIMITS).unwrap();

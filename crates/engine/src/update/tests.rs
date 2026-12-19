@@ -462,6 +462,14 @@ fn an_install_that_was_replaced_by_hand_drops_the_stale_record_and_keeps_the_old
     let log = std::fs::read_to_string(fixture.work.log()).unwrap();
     assert!(log.contains("no longer the version") && log.contains(&txn.stage().display().to_string()), "{log}");
     let _ = std::fs::remove_dir_all(&fixture.directory);
+
+    let fixture = build("stale-old", NEW);
+    let guard = fixture.lock();
+    let txn = fixture.swapped(&guard, Phase::Swapped);
+    std::fs::write(fixture.install.root.join("VERSION"), format!("{OLD}\n")).unwrap();
+    assert!(matches!(settle(&guard, &fixture.install.root, OLD), Ok(Live::Nothing)), "an install that went back to the old version by hand does not keep the updater blocked");
+    assert!(journal::read(&guard).unwrap().is_none() && txn.old().exists(), "the record is dropped and nothing is deleted");
+    let _ = std::fs::remove_dir_all(&fixture.directory);
 }
 
 #[test]

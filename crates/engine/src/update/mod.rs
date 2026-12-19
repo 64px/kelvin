@@ -347,12 +347,12 @@ fn settle(guard: &Guard, root: &Path, running: &str) -> Result<Live, String> {
         },
         Phase::Swapped => match swap::state_of(&txn) {
             swap::Where::New => Ok(Live::Swapped(txn)),
-            swap::Where::Other => {
-                swap::note(&work.log(), &format!("the install is no longer the version that was installed; the update record is dropped and the old version stays in {}", txn.stage().display()));
+            swap::Where::Old | swap::Where::Other => {
+                swap::note(&work.log(), &format!("the install is no longer the version that was installed; the update record is dropped and what it kept stays in {}", txn.stage().display()));
                 journal::clear(guard, &txn);
                 Ok(Live::Nothing)
             }
-            swap::Where::Old | swap::Where::Unknown => Err(format!("the install is not the version that the update record names; nothing was changed and everything is kept in {}", txn.stage().display())),
+            swap::Where::Unknown => Err(format!("the install is not the version that the update record names; nothing was changed and everything is kept in {}", txn.stage().display())),
         },
     }
 }
