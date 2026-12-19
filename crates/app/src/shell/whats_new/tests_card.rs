@@ -66,13 +66,13 @@ fn the_card_says_how_many_things_scrolls_to_the_last_one_and_remembers_where_it_
         assert_eq!(s.whats_new_held.thumb.get()[1], 0.0, "at the top the indicator is at the top");
     });
     let body = rect_of(&rt, "whats-new-body");
-    let last_before = rect_of(&rt, "whats-new-item-manual");
+    let last_before = rect_of(&rt, "whats-new-item-automatic-updates");
     assert!(last_before[1] + last_before[3] > body[1] + body[3] + 0.5, "the last item starts below the fold");
-    for _ in 0..8 {
+    for _ in 0..16 {
         rt.wheel(body[0] + body[2] * 0.5, body[1] + body[3] * 0.5, -120.0);
         frames(&mut rt, 4);
     }
-    let last_after = rect_of(&rt, "whats-new-item-manual");
+    let last_after = rect_of(&rt, "whats-new-item-automatic-updates");
     assert!(last_after[1] + last_after[3] <= body[1] + body[3] + 0.5, "scrolling brings the last item into the card: {last_after:?} in {body:?}");
     let moved = rt.elements().iter().find(|e| e.key.as_deref() == Some("whats-new-more")).map(|e| e.rect[1]);
     rt.update(|s: &mut State, _| assert!(s.whats_new_held.thumb.get()[1] > 10.0, "the indicator travelled down: {:?}; at {moved:?}", s.whats_new_held.thumb.get()));
@@ -82,10 +82,10 @@ fn the_card_says_how_many_things_scrolls_to_the_last_one_and_remembers_where_it_
     frames(&mut rt, 40);
     rt.update(|s: &mut State, _| open_list_of(s, "0.2.1"));
     frames(&mut rt, 4);
-    let reopened = rect_of(&rt, "whats-new-item-manual");
+    let reopened = rect_of(&rt, "whats-new-item-automatic-updates");
     assert!((reopened[1] - last_after[1]).abs() < 1.0, "reopened where it was left: {reopened:?} against {last_after:?}");
 
-    let big = board_with_the_list((1440.0, 900.0));
+    let big = board_with_the_list((1920.0, 1200.0));
     let mut big = big;
     big.update(|s: &mut State, _| assert_eq!(s.whats_new_held.shown.get(), 0.0, "a card that fits shows no indicator"));
 }
