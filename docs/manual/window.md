@@ -120,7 +120,7 @@ From a terminal, `kelvin update --check` only looks for a newer release. See [Co
 
 ### What's new
 
-After you update, Kelvin shows one quiet line in the row above the canvas, for example **Updated to 0.2.1 · 7 new things**, with **See what's new** and a close button. It appears once, when you have not started working yet, and it leaves by itself on your first edit, tool, check run or change of view. A fresh install shows nothing.
+After you update, Kelvin shows one quiet line in the row above the canvas, for example **Updated to 0.2.1 · 9 new things**, with **See what's new** and a close button. It appears once, when you have not started working yet, and it leaves by itself on your first edit, tool, check run or change of view. A fresh install shows nothing.
 
 **See what's new** opens a list card, **What's new in 0.2.1**, that does not dim the board. Each item has a sentence and a **Try it** button that runs the feature, for example by opening its command or its settings. When a feature cannot run where you are, for example because it needs the board editor or a selection, the button is greyed out and the card says why. Press `Esc` or the close button to close the card.
 
