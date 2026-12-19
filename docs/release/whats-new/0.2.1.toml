@@ -11,12 +11,14 @@ id = "auto-pan"
 title = "Pan while you route"
 sentence = "Start a track and move toward the canvas edge to pan faster."
 action = "pcbnew.InteractiveRouter.SingleTrack"
+view = "board"
 
 [[item]]
 id = "pad-exits"
 title = "Straight pad exits"
 sentence = "Tracks leave and enter pads along the pad axis where clearance allows, and you can turn that off with Leave and enter pads straight."
 action = "pcbnew.InteractiveRouter.SettingsDialog"
+view = "board"
 focus = "arg-orthogonal_pad_entry"
 
 [[item]]
@@ -24,6 +26,7 @@ id = "optimize-tracks"
 title = "Optimize tracks"
 sentence = "Shorten and straighten tracks across the board or on selected nets, with one undo."
 action = "board.optimize_tracks"
+view = "board"
 
 [[item]]
 id = "fabrication-notes"

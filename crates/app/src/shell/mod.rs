@@ -678,7 +678,7 @@ pub struct State {
     Window pub follow_system: bool,
     Window pub system_dark: std::cell::Cell<Option<bool>>,
     Window pub(crate) reduced_motion: std::cell::Cell<bool>,
-    Window pub support: crate::support::Support, Window pub whats_new: whats_new::Notice,
+    Window pub support: crate::support::Support, Window pub whats_new: whats_new::Notice, Window pub whats_new_held: whats_new::Held,
     Tab pub(crate) receipt: Box<crate::receipt::Pending>,
     Tab pub intro: Option<crate::intro::Intro>,
     Tab pub check_job: Option<Box<crate::check_job::CheckJob>>,
@@ -996,7 +996,7 @@ impl State {
             follow_system: false,
             system_dark: std::cell::Cell::new(None),
             reduced_motion: std::cell::Cell::new(false),
-            support: Default::default(), whats_new: Default::default(),
+            support: Default::default(), whats_new: Default::default(), whats_new_held: Default::default(),
             receipt: Box::default(),
             intro: None,
             check_job: None,
@@ -1725,7 +1725,7 @@ impl State {
         if self.ui.view == view {
             return;
         }
-        let split_open = self.split.on;
+        let split_open = self.split.on; whats_new::withdraw(self);
         workspace::split::on_view_chosen(self, view);
         tools::close_cards(self);
         tools::selection_tool(self);
@@ -3103,7 +3103,7 @@ fn poll_shell(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     if toasts_expired || toasts_before != (s.ui.toasts.len(), s.ui.next_toast) || tools::autoroute_running(s) {
         tx.animated();
     }
-    frame::sync_window(s, tx, now);
+    frame::sync_window(s, tx, now); whats_new::finish(s, tx);
     finished || opened || connected || copied || checked || versioned || asked || built || called || ticked || detailed || tooled || flashed || gerbers || toasts_expired || inspected || sliding || panned
 }
 
@@ -3191,7 +3191,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .children(strips.then(|| viewer3d::strip::row_of(s, &frame)).flatten().map(|strip| chrome_stop(strip, 2)))
         .children(has_notice.then(|| frame.pin_in_focus(s, free_notices, Some(workspace::split::pane_top(s)), Some(0.0), None, Some(0.0))))
         .children(agentbar::layer(s, &frame, cx.layout_size("free-notices").filter(|_| has_notice)))
-        .children(history::popover(s, &frame).map(|p| chrome_stop(p, 7))).children(whats_new::line(s, &frame)).children(whats_new::list(s, &frame))
+        .children(history::popover(s, &frame).map(|p| chrome_stop(p, 7))).children(whats_new::line(s, &frame)).children(whats_new::list(s, frame.free()))
         .child(frame.pin_in_free(col().key("notices").gap(8.0).items_end().children(crate::support::card(s)).child(toasts::view(s)), None, Some(e), Some(frame::ABOVE_PALETTE), None))
         .children((!welcome).then(|| chrome_stop(rail::view(s, &frame), 8)))
         .children(tools::layer(s))

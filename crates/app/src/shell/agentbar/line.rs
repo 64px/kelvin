@@ -56,3 +56,14 @@ pub(super) fn line_of(f: Facts) -> Line {
 pub(super) fn of(s: &State) -> Line {
     line_of(facts(s))
 }
+
+pub(super) fn mode_menu_blocked(s: &State) -> Option<&'static str> {
+    match line_of(Facts { open: true, ..facts(s) }) {
+        Line::Ask => None,
+        Line::Review => Some("Finish reviewing the agent's edits first."),
+        Line::Working => Some("Wait for the agent to finish its run."),
+        Line::NoAgent => Some("No agent is connected."),
+        Line::NoProject | Line::Opening => Some("Open a project first."),
+        Line::Off => Some("AI is off. Turn it on first."),
+    }
+}

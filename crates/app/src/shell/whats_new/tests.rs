@@ -12,15 +12,15 @@ use crate::shell::palette::{self, Target};
 use crate::shell::{BOARD, open, select_footprints};
 use crate::test_ref::{pic_project, scratch};
 
-fn seen(dir: &Path) -> Option<String> {
+pub(super) fn seen(dir: &Path) -> Option<String> {
     crate::kelvin_json::read(dir).pointer("/whats_new/seen").and_then(Value::as_str).map(str::to_owned)
 }
 
-fn owed(notice: &Notice) -> bool {
+pub(super) fn owed(notice: &Notice) -> bool {
     matches!(notice, Notice::Pending { .. })
 }
 
-fn press(rt: &mut Runtime<State>, key: &str) {
+pub(super) fn press(rt: &mut Runtime<State>, key: &str) {
     let (x, y) = rt.find(key).unwrap_or_else(|| panic!("{key} is on screen"));
     rt.pointer_move(x, y);
     rt.pointer_down(x, y);
@@ -28,13 +28,13 @@ fn press(rt: &mut Runtime<State>, key: &str) {
     rt.frame(0.05);
 }
 
-fn frames(rt: &mut Runtime<State>, count: usize) {
+pub(super) fn frames(rt: &mut Runtime<State>, count: usize) {
     for _ in 0..count {
         rt.frame(0.05);
     }
 }
 
-fn install_board(rt: &mut Runtime<State>) {
+pub(super) fn install_board(rt: &mut Runtime<State>) {
     rt.update(|s: &mut State, _| {
         s.install(open::open(Path::new(pic_project()), s.look(), None).unwrap());
         s.manager.shown = false;
@@ -46,40 +46,62 @@ fn install_board(rt: &mut Runtime<State>) {
     frames(rt, 3);
 }
 
-fn owe(rt: &mut Runtime<State>, dir: &Path) {
+pub(super) fn owe(rt: &mut Runtime<State>, dir: &Path) {
     let dir = dir.to_path_buf();
     rt.update(move |s: &mut State, _| s.whats_new = begin(&dir, "0.2.1", 5));
     frames(rt, 4);
 }
 
-fn board_with_the_line(dir: &Path) -> Runtime<State> {
+pub(super) fn board_with_the_line(dir: &Path) -> Runtime<State> {
     let mut rt = runtime(1440.0, 900.0);
     install_board(&mut rt);
     owe(&mut rt, dir);
     rt
 }
 
-fn board_with_the_list(rt_size: (f32, f32)) -> Runtime<State> {
+pub(super) fn stand_in_agent(s: &mut State, folder: &str, present: bool) {
+    let base = scratch(folder);
+    let bin = base.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    if present {
+        std::fs::write(bin.join(if cfg!(windows) { "claude.cmd" } else { "claude" }), "").unwrap();
+    }
+    s.agent_bar.home = Some(crate::shell::agentbar::Home::in_folder(&base, vec![bin], None));
+}
+
+pub(super) fn board_with_the_list(rt_size: (f32, f32)) -> Runtime<State> {
     let mut rt = runtime(rt_size.0, rt_size.1);
     install_board(&mut rt);
-    rt.update(|s: &mut State, _| open_list_of(s, "0.2.1"));
+    rt.update(|s: &mut State, _| {
+        stand_in_agent(s, "whats-new-agent-present", true);
+        open_list_of(s, "0.2.1");
+    });
     frames(&mut rt, 2);
     rt
 }
 
-fn pad_in_the_window(rt: &mut Runtime<State>) -> [f64; 2] {
+pub(super) fn world_in_the_window(rt: &mut Runtime<State>, canvas_index: usize, at: [f64; 2]) -> [f64; 2] {
     let canvas = rect_of(rt, "canvas");
     let seen = std::rc::Rc::new(std::cell::Cell::new([0.0; 2]));
     let out = seen.clone();
     rt.update(move |s: &mut State, _| {
-        let at = s.engine.as_ref().unwrap().design().board.as_ref().unwrap().1.footprints[0].pos;
-        let on_canvas = s.canvases[BOARD].screen_at([f64::from(at.x), f64::from(at.y)]);
+        let on_canvas = s.canvases[canvas_index].screen_at(at);
         out.set([f64::from(canvas[0]) + on_canvas[0], f64::from(canvas[1]) + on_canvas[1]]);
     });
     seen.get()
 }
 
-fn assert_still_through(rt: &mut Runtime<State>, home: [f64; 2], frames_to_check: usize, what: &str) {
+pub(super) fn pad_in_the_window(rt: &mut Runtime<State>) -> [f64; 2] {
+    let at = std::rc::Rc::new(std::cell::Cell::new([0.0; 2]));
+    let out = at.clone();
+    rt.update(move |s: &mut State, _| {
+        let pos = s.engine.as_ref().unwrap().design().board.as_ref().unwrap().1.footprints[0].pads[0].pos;
+        out.set([f64::from(pos.x), f64::from(pos.y)]);
+    });
+    world_in_the_window(rt, BOARD, at.get())
+}
+
+pub(super) fn assert_still_through(rt: &mut Runtime<State>, home: [f64; 2], frames_to_check: usize, what: &str) {
     for frame in 0..frames_to_check {
         rt.frame(0.05);
         let now = pad_in_the_window(rt);
@@ -125,61 +147,6 @@ fn two_windows_that_both_owe_the_line_show_it_once() {
     std::fs::create_dir_all(&held).unwrap();
     std::fs::write(held.join("kelvin.json"), "[1]").unwrap();
     assert!(!claim(&held, "0.2.1"), "a record that cannot be written means the line is not shown");
-}
-
-#[test]
-fn the_pad_stays_where_it_was_in_the_window_when_the_line_comes_and_goes() {
-    for (width, height) in [(1440.0, 900.0), (960.0, 640.0)] {
-        let dir = scratch(&format!("whats-new-still-{width}"));
-        let mut rt = runtime(width, height);
-        install_board(&mut rt);
-        frames(&mut rt, 20);
-        let canvas_before = rect_of(&rt, "canvas");
-        let home = pad_in_the_window(&mut rt);
-        owe(&mut rt, &dir);
-        let canvas = rect_of(&rt, "canvas");
-        assert!((canvas[1] - canvas_before[1] - ROW).abs() < 0.5 && (canvas[3] - (canvas_before[3] - ROW)).abs() < 0.5, "{width}: the canvas gave up exactly the row");
-        assert_eq!(rect_of(&rt, "whats-new-row")[1], crate::shell::frame::BAR_H, "{width}: the row starts under the bar");
-        assert_still_through(&mut rt, home, 10, &format!("{width}: with the line"));
-        assert_eq!(seen(&dir).as_deref(), Some("0.2.1"), "{width}: showing the line records the version");
-        assert!(!owed(&begin(&dir, "0.2.1", 6)), "{width}: the next start does not show it again");
-        press(&mut rt, "whats-new-dismiss");
-        assert!(rt.find("whats-new-row").is_none(), "{width}: Dismiss takes the line away");
-        assert_still_through(&mut rt, home, 12, &format!("{width}: after Dismiss by pointer"));
-
-        let mut rt = runtime(width, height);
-        install_board(&mut rt);
-        frames(&mut rt, 20);
-        let home = pad_in_the_window(&mut rt);
-        owe(&mut rt, &scratch(&format!("whats-new-still-keys-{width}")));
-        tab_and_return(&mut rt, "whats-new-dismiss");
-        assert!(rt.find("whats-new-row").is_none(), "{width}: Dismiss works from the keyboard");
-        assert_still_through(&mut rt, home, 12, &format!("{width}: after Dismiss by keyboard"));
-
-        let delete_second = |rt: &mut Runtime<State>| {
-            rt.update(|s: &mut State, _| {
-                let id = s.engine.as_ref().unwrap().design().board.as_ref().unwrap().1.footprints[1].uuid;
-                s.engine_call(Call { command: "item.delete".into(), args: json!({ "ids": [id.to_string()] }) });
-            });
-            frames(rt, 1);
-        };
-        let mut control = runtime(width, height);
-        install_board(&mut control);
-        frames(&mut control, 20);
-        delete_second(&mut control);
-        frames(&mut control, 12);
-        let without_the_line = pad_in_the_window(&mut control);
-
-        let mut rt = runtime(width, height);
-        install_board(&mut rt);
-        frames(&mut rt, 20);
-        owe(&mut rt, &scratch(&format!("whats-new-still-edit-{width}")));
-        delete_second(&mut rt);
-        assert!(rt.find("whats-new-row").is_none(), "{width}: an edit takes the line away");
-        frames(&mut rt, 12);
-        let after = pad_in_the_window(&mut rt);
-        assert!((after[0] - without_the_line[0]).abs() < 0.6 && (after[1] - without_the_line[1]).abs() < 0.6, "{width}: an edit that takes the line away leaves the pad where it is without the line: {without_the_line:?} against {after:?}");
-    }
 }
 
 #[test]
@@ -255,7 +222,18 @@ fn an_item_that_cannot_run_is_greyed_with_its_reason_and_pressing_it_changes_not
     s.ui.ai = false;
     assert_eq!(view::unavailable(s, item("trusted-agent")).as_deref(), Some("AI is off. Turn it on first."));
     s.ui.ai = true;
+    stand_in_agent(s, "whats-new-agent-absent", false);
+    crate::shell::agentbar::probe(s);
+    assert_eq!(view::unavailable(s, item("trusted-agent")).as_deref(), Some("No agent is connected."), "Trusted cannot open with no agent");
+    stand_in_agent(s, "whats-new-agent-present", true);
+    crate::shell::agentbar::probe(s);
     assert_eq!(view::unavailable(s, item("trusted-agent")), None);
+    s.doc.agent.proposal = Some(crate::shell::model::Proposal { title: "t".into(), author: "a".into(), summary: String::new(), commands: Vec::new(), files: 0 });
+    assert_eq!(view::unavailable(s, item("trusted-agent")).as_deref(), Some("Finish reviewing the agent's edits first."), "Trusted cannot open during a review");
+    s.doc.agent.proposal = None;
+    s.set_view(View::Footprint);
+    assert_eq!(view::unavailable(s, item("auto-pan")).as_deref(), Some("The board editor does this."), "the footprint editor shares the board scope but cannot route");
+    assert_eq!(view::unavailable(s, item("pad-exits")).as_deref(), Some("The board editor does this."));
     s.set_view(View::Schematic);
     assert_eq!(view::unavailable(s, item("auto-pan")).as_deref(), Some("The board editor does this."));
     assert_eq!(view::unavailable(s, item("optimize-tracks")).as_deref(), Some("The board editor does this."));
@@ -300,20 +278,24 @@ fn try_it_does_what_the_item_says_for_every_item_and_changes_no_setting_by_itsel
     let mut rt = try_item("rotate-by-angle", |s| select_footprints(s, &["U1"]));
     assert!(rt.find("rotate-card").is_some(), "rotate: the angle input opens over the selection");
     let mut rt = try_item("auto-pan", |_| {});
-    rt.update(|s: &mut State, _| assert!(s.tools.active.is_some(), "auto-pan: the route tool starts"));
+    rt.update(|s: &mut State, _| assert!(matches!(&s.tools.active, Some(crate::shell::tools::Active::Route(route)) if !route.diff_pair()), "auto-pan: the single-track route tool starts"));
     let mut rt = try_item("pad-exits", |_| {});
     rt.update(|s: &mut State, _| assert!(s.palette.form.as_ref().and_then(|form| form.dialog).is_some_and(|dialog| dialog.title == "Interactive Router Settings"), "pad-exits: the router settings open"));
     assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("arg-orthogonal_pad_entry") && e.focused), "pad-exits: the option itself has the focus");
     let mut rt = try_item("optimize-tracks", |_| {});
     rt.update(|s: &mut State, _| assert_eq!(s.palette.form.as_ref().map(|form| form.name), Some("board.optimize_tracks")));
     let mut rt = try_item("fabrication-notes", |_| {});
-    rt.update(|s: &mut State, _| assert!(s.native.panel.is_some(), "fabrication-notes: the Fab Bundle panel opens"));
+    rt.update(|s: &mut State, _| assert_eq!(s.native.panel.as_ref().map(|panel| panel.id.as_str()), Some("fab-bundle"), "fabrication-notes: the Fab Bundle panel opens"));
     let mut rt = try_item("trusted-agent", |_| {});
     assert!(rt.find("agent-mode-menu").is_some(), "trusted-agent: the mode menu is open");
+    rt.update(|s: &mut State, _| assert!(s.agent_bar.open, "trusted-agent: the agent bar is open"));
     assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("agent-mode-trusted") && e.focused), "trusted-agent: Trusted has the focus");
     rt.update(|s: &mut State, _| assert_eq!(s.doc.agent.mode, crate::shell::model::AgentMode::Review, "trusted-agent: nothing was switched on"));
     let mut rt = try_item("manual", |_| {});
-    rt.update(|s: &mut State, _| assert!(s.ui.toasts.is_empty(), "manual: no refusal"));
+    rt.update(|s: &mut State, _| {
+        assert!(s.ui.toasts.is_empty(), "manual: no refusal");
+        assert_eq!(crate::shell::web_help::address(Action::GettingStarted, s.ui.view).as_deref(), Some("https://trykelvin.app/manual/"), "manual: the page it opens");
+    });
 }
 
 #[test]

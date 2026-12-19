@@ -1,13 +1,17 @@
 mod view;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_camera;
+#[cfg(test)]
+mod tests_card;
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use kelvin_engine::core::find_command;
 use kelvin_engine::update_check::is_later;
-use rune::Tx;
+use rune::{Live, Tx};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -19,6 +23,7 @@ pub(super) use view::{line, list};
 
 pub(crate) const RUNNING: &str = env!("CARGO_PKG_VERSION");
 pub(super) const ROW: f32 = 36.0;
+pub(super) const BODY: &str = "whats-new-body";
 const SECTION: &str = "whats_new";
 const SEEN: &str = "seen";
 
@@ -31,6 +36,7 @@ pub struct Item {
     pub sentence: String,
     pub action: String,
     pub focus: Option<String>,
+    pub view: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -114,6 +120,20 @@ pub(crate) enum Notice {
     },
 }
 
+pub(crate) struct Held {
+    snap: bool,
+    restore: bool,
+    offset: Live<f32>,
+    thumb: Live<[f32; 2]>,
+    shown: Live<f32>,
+}
+
+impl Default for Held {
+    fn default() -> Self {
+        Held { snap: false, restore: false, offset: Live::new(0.0), thumb: Live::new([0.0; 2]), shown: Live::new(0.0) }
+    }
+}
+
 fn claim(dir: &Path, version: &str) -> bool {
     let mut won = false;
     let written = crate::kelvin_json::update(dir, |settings| {
@@ -152,6 +172,10 @@ impl Notice {
 }
 
 impl State {
+    pub(crate) fn whats_new_card(&self, free: [f32; 4]) -> Option<rune::El> {
+        view::list(self, free)
+    }
+
     pub(crate) fn start_whats_new(&mut self) {
         if crate::dialogs::session_only() {
             return;
@@ -171,6 +195,12 @@ impl State {
             && matches!(self.ui.view, View::Board | View::Schematic)
             && self.first_run.is_none()
             && self.intro.is_none()
+            && self.ds.is_none()
+    }
+
+    fn whats_new_busy(&self) -> bool {
+        let select = &self.tools.select;
+        self.tools.active.is_some() || super::tools::gesture_active(self) || !select.at_rest() || select.panning || self.ui.marquee.is_some()
     }
 
     fn whats_new_quiet(&self) -> bool {
@@ -178,7 +208,7 @@ impl State {
     }
 
     fn whats_new_work_began(&self, origin: &Origin) -> bool {
-        self.whats_new_origin() != *origin || self.tools.active.is_some() || self.checks.running.is_some() || (*self.checks.ran_at).is_some()
+        self.whats_new_origin() != *origin || self.whats_new_busy() || self.checks.running.is_some() || (*self.checks.ran_at).is_some()
     }
 
     pub(super) fn whats_new_row(&self) -> f32 {
@@ -189,29 +219,49 @@ impl State {
 fn settle(s: &mut State, next: Notice, tx: Option<&mut Tx>) {
     let row_changes = s.whats_new.takes_a_row() != next.takes_a_row();
     if row_changes {
-        if let Some(tx) = tx {
-            tx.instant();
+        match tx {
+            Some(tx) => tx.instant(),
+            None => s.whats_new_held.snap = true,
         }
+        let manager = std::mem::replace(&mut s.manager.shown, false);
         keeping_still(s, |s| s.whats_new = next);
+        s.manager.shown = manager;
     } else {
         s.whats_new = next;
     }
 }
 
+pub(super) fn withdraw(s: &mut State) {
+    if s.whats_new.takes_a_row() {
+        settle(s, Notice::Idle, None);
+    }
+}
+
 pub(super) fn poll(s: &mut State, tx: &mut Tx) -> bool {
+    if s.whats_new_held.restore && matches!(s.whats_new, Notice::Listed { .. }) && rune::memo::layout(BODY).is_some() {
+        s.whats_new_held.restore = false;
+        tx.scroll_to_instant(BODY, 0.0, s.whats_new_held.offset.get());
+    }
+    let ready = s.whats_new_editor_ready();
     let next = match &s.whats_new {
-        Notice::Pending { release, dir } if s.whats_new_editor_ready() => {
+        Notice::Pending { release, dir } if ready => {
             let origin = s.whats_new_origin();
             if s.whats_new_work_began(&origin) { Notice::Idle } else { Notice::Armed { release, dir: dir.clone(), origin } }
         }
         Notice::Armed { origin, .. } | Notice::Shown { origin, .. } if s.whats_new_work_began(origin) => Notice::Idle,
-        Notice::Armed { release, dir, origin } if s.whats_new_quiet() => {
+        Notice::Armed { release, dir, origin } if ready && s.whats_new_quiet() => {
             if claim(dir, &release.version) { Notice::Shown { release, origin: origin.clone() } } else { Notice::Idle }
         }
         _ => return false,
     };
-    settle(s, next, Some(tx));
+    settle(s, next, None);
     true
+}
+
+pub(super) fn finish(s: &mut State, tx: &mut Tx) {
+    if std::mem::take(&mut s.whats_new_held.snap) {
+        tx.instant();
+    }
 }
 
 pub(super) fn open_list(s: &mut State) {
@@ -222,16 +272,19 @@ pub(super) fn open_list(s: &mut State) {
     open_list_of(s, version);
 }
 
-pub(super) fn open_list_of(s: &mut State, version: &str) {
+pub(super) fn open_list_of(s: &mut State, version: &'static str) {
+    super::agentbar::probe(s);
+    s.whats_new_held.restore = true;
     if let Notice::Pending { release, dir } | Notice::Armed { release, dir, .. } = &s.whats_new {
         claim(dir, &release.version);
     }
     let release = release_for(version);
-    let version = release.map_or(RUNNING, |release| release.version.as_str());
+    let version = release.map_or(version, |release| release.version.as_str());
     settle(s, Notice::Listed { version, release }, None);
 }
 
 pub(super) fn close(s: &mut State) {
+    s.whats_new_held.restore = false;
     settle(s, Notice::Idle, None);
 }
 

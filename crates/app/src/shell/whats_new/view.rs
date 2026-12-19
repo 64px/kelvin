@@ -1,11 +1,12 @@
-use rune::{El, Key, ScrollSpec, Tx, col, row, spacer, text};
-use rune_kit::glyphs;
+use rune::{Color, El, Key, ScrollSpec, Tx, col, el, row, spacer, text};
+use rune_kit::{Button, ButtonVariant, glyphs};
 
-use super::{Item, Notice, ROW, Resolved, close, open_list, resolve, settle};
+use super::{BODY, Item, Notice, ROW, Resolved, close, open_list, resolve, settle};
 use crate::shell::chrome::{self, Weight, caps, icon_button, surface};
 use crate::shell::feedback::Kind;
 use crate::shell::frame::{ABOVE_PALETTE, BAR_H, Frame};
-use crate::shell::keymap::{Scope, command_scope};
+use crate::shell::View;
+use crate::shell::keymap::{Action, Scope, command_scope};
 use crate::shell::palette::{self, Target};
 use crate::shell::State;
 use crate::theme::{space, text as ty};
@@ -14,6 +15,7 @@ const WIDTH: f32 = 420.0;
 const MARGIN_LEFT: f32 = 24.0;
 const HEADER_H: f32 = 40.0;
 const FADE: f32 = 24.0;
+const THUMB_H: f32 = 28.0;
 
 pub(in crate::shell) fn line(s: &State, frame: &Frame) -> Option<El> {
     let Notice::Shown { release, .. } = &s.whats_new else { return None };
@@ -31,8 +33,17 @@ pub(in crate::shell) fn line(s: &State, frame: &Frame) -> Option<El> {
     let dismiss = icon_button(c, "whats-new-dismiss".to_owned(), &glyphs::CLOSE, space::ICON_BUTTON, false).label("Dismiss update notice").help("Dismiss").on_press_tx(|s: &mut State, tx: &mut Tx| {
         settle(s, Notice::Idle, Some(tx));
     });
-    let strip = row().key("whats-new-row").role("status").h(ROW).px(MARGIN_LEFT).gap(12.0).items_center().fill(c.ground).child(sentence).child(see).child(dismiss);
+    let strip = row().key("whats-new-row").role("status").h(ROW).px(MARGIN_LEFT).gap(12.0).items_center().fill(canvas_ground(s)).child(sentence).child(see).child(dismiss);
     Some(strip.pin(Some(frame.sidebar), Some(BAR_H), Some(frame.inspector), None))
+}
+
+fn canvas_ground(s: &State) -> Color {
+    if s.ui.view == View::Board3d {
+        return s.theme.c.ground;
+    }
+    let [r, g, b] = s.canvases[s.ui.view.canvas()].scene.background;
+    let decode = rune::color::srgb_decode;
+    Color { r: decode(r), g: decode(g), b: decode(b), a: 1.0 }
 }
 
 fn scope_words(scope: Scope) -> &'static str {
@@ -44,10 +55,16 @@ fn scope_words(scope: Scope) -> &'static str {
 }
 
 pub(super) fn unavailable(s: &State, item: &Item) -> Option<String> {
+    if item.view.as_deref() == Some("board") && (s.ui.view != View::Board || s.manager.shown || s.ds.is_some()) {
+        return Some(scope_words(Scope::Board).to_owned());
+    }
     match resolve(&item.action) {
         Resolved::Keymap(action) => {
             if !crate::ai_switch::visible(s, action) {
                 return Some("AI is off. Turn it on first.".to_owned());
+            }
+            if action == Action::AgentMode && let Some(blocked) = crate::shell::agentbar::mode_menu_blocked(s) {
+                return Some(blocked.to_owned());
             }
             let scope = s.keymap.binding(action).scope;
             if !scope.applies(s.area()) {
@@ -112,7 +129,11 @@ fn item_row(s: &State, item: &'static Item, last: bool) -> El {
         Some(reason) => format!("Try it: {}. Unavailable: {reason}", item.title),
         None => format!("Try it: {}", item.title),
     };
-    let go = chrome::button_if(&s.theme.kit, format!("whats-new-try-{}", item.id), "Try it", Weight::Secondary, reason.is_none())
+    let go = Button::new("Try it")
+        .variant(ButtonVariant::Ghost)
+        .disabled(reason.is_some())
+        .build(&s.theme.kit)
+        .key(format!("whats-new-try-{}", item.id))
         .label(label)
         .on_press_tx(move |s: &mut State, tx: &mut Tx| try_it(s, item, tx));
     row().key(format!("whats-new-item-{}", item.id))
@@ -124,14 +145,14 @@ fn item_row(s: &State, item: &'static Item, last: bool) -> El {
         .child(row().gap(8.0).items_center().children(keys.map(|keys| caps(c, &keys))).child(go))
 }
 
-pub(in crate::shell) fn list(s: &State, frame: &Frame) -> Option<El> {
+pub(in crate::shell) fn list(s: &State, free: [f32; 4]) -> Option<El> {
     let Notice::Listed { version, release } = &s.whats_new else { return None };
     let (version, release) = (*version, *release);
     let c = &s.theme.c;
-    let [window_w, window_h] = frame.window;
-    let left = if s.manager.shown { MARGIN_LEFT } else { frame.sidebar + MARGIN_LEFT };
-    let top = BAR_H + 8.0;
-    let room = (window_h - top - ABOVE_PALETTE - 8.0).max(160.0);
+    let [free_x, free_y, free_w, free_h] = free;
+    let left = free_x + MARGIN_LEFT;
+    let top = free_y + 8.0;
+    let room = (free_y + free_h - top - ABOVE_PALETTE - 8.0).max(160.0);
     let count = release.map_or(0, |release| release.items.len());
     let heading = row()
         .h(HEADER_H)
@@ -146,11 +167,35 @@ pub(in crate::shell) fn list(s: &State, frame: &Frame) -> Option<El> {
         Some(release) => col().px(16.0).pb(6.0).children(release.items.iter().enumerate().map(|(at, item)| item_row(s, item, at + 1 == release.items.len()))),
         None => col().px(16.0).pb(14.0).child(text(format!("Kelvin {version} has no list of changes.")).font(ty::LABEL).color(c.ink_muted).wrap()),
     };
-    let body = col().key("whats-new-body").w_full().max_h(room - HEADER_H).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(FADE).child(rows);
+    let held = &s.whats_new_held;
+    let (offset, thumb, shown) = (held.offset.clone(), held.thumb.clone(), held.shown.clone());
+    let body = col()
+        .key(BODY)
+        .w_full()
+        .max_h(room - HEADER_H)
+        .scroll(ScrollSpec { stick_bottom: false })
+        .scroll_edge_fade(FADE)
+        .scroll_margin(FADE)
+        .on_scroll_offset(move |at| {
+            offset.set(at.offset[1]);
+            let more = at.max[1] > 0.5;
+            shown.set(if more { 1.0 } else { 0.0 });
+            let travel = (at.viewport[1] - THUMB_H).max(0.0);
+            thumb.set([0.0, if at.max[1] > 0.0 { at.offset[1] / at.max[1] * travel } else { 0.0 }]);
+        })
+        .child(rows);
+    let indicator = el()
+        .key("whats-new-more")
+        .pin(None, Some(0.0), Some(3.0), None)
+        .size(3.0, THUMB_H)
+        .radius(1.5)
+        .fill(c.ink_muted.alpha(0.55))
+        .live_offset(&held.thumb)
+        .live_opacity(&held.shown);
     let card = surface(c)
         .key("whats-new-card")
         .w(WIDTH)
-        .max_w((window_w - left - MARGIN_LEFT).max(240.0))
+        .max_w((free_w - MARGIN_LEFT * 2.0).max(240.0))
         .role("dialog")
         .label(format!("What's new in {version}"))
         .focusable(true)
@@ -163,6 +208,6 @@ pub(in crate::shell) fn list(s: &State, frame: &Frame) -> Option<El> {
             escape
         })
         .child(heading)
-        .child(body);
+        .child(el().child(body).child(indicator));
     Some(card.pin(Some(left), Some(top), None, None))
 }
