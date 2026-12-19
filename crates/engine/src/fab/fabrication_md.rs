@@ -11,13 +11,15 @@ use crate::project::project_file::ProjectFile;
 use super::advice::via_pad_hits;
 use super::assembly::Assembly;
 use super::checks::{millimetres, smallest};
-use super::house::House;
+use super::house::{ounces, Copper, House};
 use super::order_sheet::order_sheet;
 use super::stackup::{Preset, PRESETS};
 
 pub const SUFFIX: &str = "-FABRICATION.md";
 const FINE_PITCH: i32 = 500_000;
 const LISTED: usize = 8;
+const NOMINAL: f64 = 0.05;
+const FLAT_FINISH: &str = "ENIG";
 
 pub struct Written {
     pub zip: String,
@@ -207,6 +209,21 @@ fn sheet_value(sheet: &[(&'static str, String)], label: &str) -> Option<String> 
     sheet.iter().find(|(found, _)| *found == label).map(|(_, text)| text.clone()).filter(|text| text != "not set")
 }
 
+fn listed_with_rest(named: &[String], count: usize) -> String {
+    if count > named.len() { format!("{}, and {} more", named.join(", "), count - named.len()) } else { named.join(", ") }
+}
+
+fn preset_copper(preset: &Preset) -> Copper {
+    let outer = preset.copper[0];
+    let inner = if preset.copper.len() > 2 { preset.copper[1..preset.copper.len() - 1].iter().copied().max().unwrap_or(outer) } else { outer };
+    Copper { layers: preset.copper.len() as i32, outer, inner }
+}
+
+fn is_flat(finish: &str) -> bool {
+    let name = finish.to_ascii_uppercase();
+    ["ENIG", "OSP", "ENEPIG", "IMMERSION"].iter().any(|flat| name.contains(flat))
+}
+
 fn listed(items: &[String]) -> String {
     if items.len() > LISTED {
         format!("{} and {} more", items[..LISTED].join(", "), items.len() - LISTED)
@@ -221,18 +238,21 @@ fn settings_rows(input: &Input, sheet: &[(&'static str, String)], via_pads: &(us
     let bold = |text: &str| format!("**{text}**");
     let mut rows: Vec<Vec<String>> = Vec::new();
     let layers = format!("{} layers", board.copper_layer_count);
+    let found = if board.design.has_stackup { PRESETS.iter().find(|preset| same_stackup(preset, board)) } else { None };
     match sheet_value(sheet, "Board thickness") {
-        Some(thickness) => {
-            let (base, why) = match thickness.split_once(" (") {
-                Some((base, rest)) => (base.to_string(), format!("{}: {}", house.name(), rest.trim_end_matches(')'))),
-                None => (thickness, String::new()),
+        Some(_) => {
+            let thickness = f64::from(found.map_or(board.design.board_thickness, |preset| preset.thickness())) / 1e6;
+            let nearest = house.thicknesses_mm().iter().copied().reduce(|best, offered| if (offered - thickness).abs() < (best - thickness).abs() { offered } else { best });
+            let (base, why) = match nearest {
+                Some(offered) if (offered - thickness).abs() < NOMINAL => (trimmed(offered), String::new()),
+                Some(offered) => (trimmed((thickness * 100.0).round() / 100.0), format!("{} does not offer it; nearest is {} mm", house.name(), trimmed(offered))),
+                None => (trimmed((thickness * 100.0).round() / 100.0), String::new()),
             };
-            rows.push(vec!["Layers and thickness".into(), bold(&format!("{layers}, {base}")), why]);
+            rows.push(vec!["Layers and thickness".into(), bold(&format!("{layers}, {base} mm")), why]);
         }
         None => rows.push(vec!["Layers".into(), bold(&layers), String::new()]),
     }
     if board.design.has_stackup {
-        let found = PRESETS.iter().find(|preset| same_stackup(preset, board));
         match found {
             Some(preset) => {
                 let origin = if preset.house == house { String::new() } else { format!("a {} stackup, not {}'s; ", preset.house.name(), house.name()) };
@@ -240,10 +260,11 @@ fn settings_rows(input: &Input, sheet: &[(&'static str, String)], via_pads: &(us
             }
             None => rows.push(vec!["Stackup".into(), bold("custom, as in the table below"), "no house preset has these copper and dielectric thicknesses".into()]),
         }
-        if let Some(copper) = sheet_value(sheet, "Copper weight") {
-            let why = if house.offers_weight(super::house::Copper::of(board)) { String::new() } else { format!("{} does not list this weight", house.name()) };
-            rows.push(vec!["Copper weight".into(), bold(&copper), why]);
-        }
+        let copper = found.map_or_else(|| Copper::of(board), preset_copper);
+        let weight = |thickness: i32| trimmed(((ounces(thickness) * 2.0).round() / 2.0).max(0.5));
+        let value = if copper.layers > 2 { format!("{} oz outer, {} oz inner", weight(copper.outer), weight(copper.inner)) } else { format!("{} oz", weight(copper.outer)) };
+        let why = if house.offers_weight(copper) { String::new() } else { format!("{} does not list this weight", house.name()) };
+        rows.push(vec!["Copper weight".into(), bold(&value), why]);
     }
     if !controls.is_empty() || sheet_value(sheet, "Impedance control").is_some_and(|text| text == "yes") {
         let on = sheet_value(sheet, "Impedance control").is_some_and(|text| text == "yes");
@@ -273,7 +294,7 @@ fn settings_rows(input: &Input, sheet: &[(&'static str, String)], via_pads: &(us
         let (count, named) = via_pads;
         let size = format!("{} mm pad, {} mm drill", millimetres(diameter), millimetres(drill));
         if *count > 0 {
-            let why = format!("{} inside pads ({}); an unfilled via lets solder run down the barrel", counted(*count, "via sits", "vias sit"), named.join(", "));
+            let why = format!("{} inside pads ({}); an unfilled via lets solder run down the barrel", counted(*count, "via sits", "vias sit"), listed_with_rest(named, *count));
             rows.push(vec!["Via process".into(), bold(&format!("{size}, epoxy-filled and capped")), why]);
         } else {
             rows.push(vec!["Smallest via".into(), bold(&size), String::new()]);
@@ -282,11 +303,12 @@ fn settings_rows(input: &Input, sheet: &[(&'static str, String)], via_pads: &(us
     let finish = sheet_value(sheet, "Surface finish").filter(|name| !name.eq_ignore_ascii_case("none"));
     match (fine_pitch(board), finish) {
         (Some(fine), finish) => {
-            let value = finish.clone().unwrap_or_else(|| "a flat finish: ENIG or OSP".to_string());
-            let hasl = finish.as_deref().is_some_and(|name| name.to_ascii_uppercase().split_whitespace().any(|word| word == "HASL" || word == "HAL"));
-            let reason = format!("{} with pads at {} mm pitch or finer (finest {}); ", counted(fine.parts, "part", "parts"), millimetres(fine.pitch), fine.first);
-            let why = if hasl { format!("{reason}hot air leveling leaves those pads uneven, so choose a flat finish") } else { format!("{reason}a flat finish keeps those pads even") };
-            rows.push(vec!["Surface finish".into(), bold(&value), why]);
+            let reason = format!("{} with pads at {} mm pitch or finer (finest {})", counted(fine.parts, "part", "parts"), millimetres(fine.pitch), fine.first);
+            match finish {
+                Some(current) if is_flat(&current) => rows.push(vec!["Surface finish".into(), bold(&current), format!("{reason}; a flat finish keeps those pads even")]),
+                Some(current) => rows.push(vec!["Surface finish".into(), bold(FLAT_FINISH), format!("{reason}; a flat finish keeps those pads even. The board sets {current}, which leaves them uneven")]),
+                None => rows.push(vec!["Surface finish".into(), bold(FLAT_FINISH), format!("{reason}; a flat finish keeps those pads even. The board sets no finish")]),
+            }
         }
         (None, Some(finish)) => rows.push(vec!["Surface finish".into(), bold(&finish), String::new()]),
         (None, None) => {}
@@ -369,7 +391,7 @@ fn file_rows(input: &Input) -> Vec<Vec<String>> {
     let written = &input.written;
     let assembly = input.assembly;
     let mut rows = vec![
-        vec![written.zip.clone(), format!("{} of Gerber and drill files, the upload for {}", counted(written.zipped, "file", "files"), input.house.name())],
+        vec![written.zip.clone(), format!("{} Gerber and drill {}, the upload for {}", written.zipped, if written.zipped == 1 { "file" } else { "files" }, input.house.name())],
         vec!["gerbers/".to_string(), "the same files, loose".to_string()],
         vec![written.bom.clone(), format!("bill of materials, {}", counted(assembly.bom_lines, "line", "lines"))],
         vec![written.cpl.clone(), format!("component placements, {}", counted(assembly.placements, "part", "parts"))],
@@ -490,13 +512,20 @@ mod tests {
 
     #[test]
     fn a_differential_profile_gives_its_target_width_and_gap_on_the_layers_it_names() {
-        let (_, mut board) = board("fabmd-impedance", Some("jlcpcb-4-7628"), &[]);
+        let part = "(footprint \"QFN\" (layer \"F.Cu\") (uuid \"bbbbbbbb-0000-4000-8000-000000000011\") (at 20 15) \
+                    (property \"Reference\" \"U1\" (at 0 -1 0) (layer \"F.SilkS\") (uuid \"bbbbbbbb-0000-4000-8000-000000000012\")) \
+                    (pad \"1\" smd rect (at 0 0) (size 0.2 0.5) (layers \"F.Cu\")) (pad \"2\" smd rect (at 0.5 0) (size 0.2 0.5) (layers \"F.Cu\")))";
+        let (_, mut board) = board("fabmd-impedance", Some("jlcpcb-4-7628"), &[part]);
         board.design.stackup.has_dielectric_constrains = true;
+        board.design.stackup.finish_type = "HAL lead-free".into();
         let project = ProjectFile::load(PROFILE).unwrap();
         let text = render_for(&board, Some(&project));
         let want = "85 ohm differential on L1/L4 (0.1 mm width, 0.15 mm gap)";
         assert!(text.contains(&format!("| Impedance control | **Yes, {want}** | set by the tuning profile of net class USB |")), "{text}");
         assert!(text.contains("- [ ] 85 ohm differential on L1/L4 is still 0.1 mm width, 0.15 mm gap."), "{text}");
         assert!(text.contains("| Stackup | **jlcpcb-4-7628** |"), "{text}");
+        assert!(text.contains("| Layers and thickness | **4 layers, 1.6 mm** |"), "{text}");
+        assert!(text.contains("| Copper weight | **1 oz outer, 0.5 oz inner** |"), "{text}");
+        assert!(text.contains("| Surface finish | **ENIG** | 1 part with pads at 0.5 mm pitch or finer (finest U1); a flat finish keeps those pads even. The board sets HAL lead-free, which leaves them uneven |"), "{text}");
     }
 }
