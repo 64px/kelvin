@@ -38,6 +38,7 @@ pub struct Updates {
     asked_for_it: bool,
     choices: Option<(bool, bool)>,
     offer: bool,
+    settings: Option<PathBuf>,
     manual: Option<String>,
     news: Option<(String, String)>,
     asked: Option<(mpsc::Receiver<Release>, PathBuf)>,
@@ -153,6 +154,7 @@ fn check(updates: &mut Updates, dir: &Path, now: u64, waker: Waker, ask: impl Fn
     let running = update_check::running();
     updates.waker = Some(waker.clone());
     updates.offer = !installs_by_itself(dir);
+    updates.settings = Some(dir.to_path_buf());
     updates.found = remembered(&settings).filter(|release| update_check::is_newer(release, &running));
     if updates.found.is_some() {
         decide(updates);
@@ -178,13 +180,16 @@ fn check(updates: &mut Updates, dir: &Path, now: u64, waker: Waker, ask: impl Fn
 
 fn decide(updates: &mut Updates) {
     let Some(release) = updates.found.clone() else { return };
-    if updates.offer || updates.ready.as_ref().is_some_and(|ready| ready.version == release.version) || update::refusals().iter().any(|(version, _)| *version == release.version) {
+    if !agreed_to_download(updates.choices, updates.settings.as_deref()) || updates.ready.as_ref().is_some_and(|ready| ready.version == release.version) || update::refusals().iter().any(|(version, _)| *version == release.version) {
         return;
     }
     begin_download(updates, release, false);
 }
 
 fn begin_download(updates: &mut Updates, release: Release, by_user: bool) {
+    if !by_user && !agreed_to_download(updates.choices, updates.settings.as_deref()) {
+        return;
+    }
     if let Some(work) = updates.work.as_mut() {
         work.by_user |= by_user;
         return;
@@ -231,16 +236,17 @@ pub fn stop_if_switched_off(updates: &mut Updates, dir: &Path) {
     }
 }
 
-fn agreed_to_download(choices: Option<(bool, bool)>) -> bool {
-    kelvin_engine::project::user_settings_dir().is_none_or(|dir| {
-        let (enabled, installs) = wanted(choices, &dir);
-        enabled && installs
-    })
+fn agreed_to_download(choices: Option<(bool, bool)>, settings: Option<&Path>) -> bool {
+    match (choices, settings) {
+        (Some((enabled, installs)), _) => enabled && installs,
+        (None, Some(dir)) => allowed(dir) && installs_by_itself(dir),
+        (None, None) => kelvin_engine::project::user_settings_dir().is_none_or(|dir| allowed(&dir) && installs_by_itself(&dir)),
+    }
 }
 
 pub fn poll(updates: &mut Updates) -> bool {
-    let choices = updates.choices;
-    poll_check(updates) | poll_work(updates, move || agreed_to_download(choices))
+    let (choices, settings) = (updates.choices, updates.settings.clone());
+    poll_check(updates) | poll_work(updates, move || agreed_to_download(choices, settings.as_deref()))
 }
 
 fn poll_check(updates: &mut Updates) -> bool {
@@ -460,7 +466,7 @@ pub fn card(s: &State) -> Option<El> {
         release.notes.iter().map(|line| text(line.clone()).font(ty::LABEL).color(c.ink).wrap()).collect()
     };
     let (title, line) = match &mode {
-        Mode::Ready => (format!("Kelvin {} is ready", release.version), "Restart to finish the update. Unsaved changes get the usual save prompt first.".to_owned()),
+        Mode::Ready => (format!("Kelvin {} is ready", release.version), if cfg!(target_os = "macos") { "Restart to finish the update. Unsaved changes get the usual save prompt first. Kelvin keeps this version in ~/Library/Application Support/Kelvin/previous until the next update, in case the new one does not open.".to_owned() } else { "Restart to finish the update. Unsaved changes get the usual save prompt first.".to_owned() }),
         Mode::Downloading => (format!("Downloading Kelvin {}", release.version), "Kelvin installs it when you restart.".to_owned()),
         Mode::Manual(reason) => (format!("Kelvin {} is available", release.version), format!("Kelvin cannot update this copy by itself: {reason}. This copy is version {RUNNING}.")),
         Mode::Offer => (format!("Kelvin {} is available", release.version), format!("This copy is version {RUNNING}. Kelvin downloads the update in the background and installs it when you restart.")),
@@ -764,7 +770,7 @@ mod tests {
         for (enabled, noticed) in [(false, false), (true, true)] {
             let (send, receive) = mpsc::channel();
             let mut updates = Updates { offer: true, asked: Some((receive, dir.clone())), ..Updates::default() };
-            remember_choices(&mut updates, enabled, true);
+            remember_choices(&mut updates, enabled, false);
             send.send(release("99.0.0")).unwrap();
             poll_check(&mut updates);
             assert_eq!(updates.found.is_some(), noticed, "enabled {enabled}");
@@ -781,6 +787,16 @@ mod tests {
         let (shown, mode) = mode(&updates).unwrap();
         assert!(shown.version == "99.0.0" && matches!(mode, Mode::Ready), "{}", shown.version);
         assert_eq!(updates.ready.map(|ready| ready.version), Some("99.0.0".to_owned()), "the install takes the same release");
+    }
+
+    #[test]
+    fn an_update_that_is_found_after_the_user_withdrew_the_consent_to_install_it_is_not_downloaded_and_one_found_with_consent_is() {
+        for (choices, downloads) in [((true, false), false), ((false, true), false), ((true, true), true)] {
+            let mut updates = Updates { found: Some(release("99.0.0")), offer: false, ..Updates::default() };
+            remember_choices(&mut updates, choices.0, choices.1);
+            decide(&mut updates);
+            assert_eq!(updates.work.is_some(), downloads, "choices {choices:?}: a window that says no wins over what was read when the check began");
+        }
     }
 
     #[test]

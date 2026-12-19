@@ -62,6 +62,12 @@ fn main() {
         let _ = writeln!(std::io::stdout(), "{text}");
         return;
     }
+    if argv.get(1).is_none_or(|command| command != "update")
+        && let Err(error) = kelvin_engine::update::present()
+    {
+        eprintln!("kelvin: {error}");
+        leave(1);
+    }
     if argv.get(1).is_some_and(|command| command == "do") {
         leave(once::run(&argv[2..]));
     }

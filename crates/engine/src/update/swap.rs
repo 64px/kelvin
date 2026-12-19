@@ -1,24 +1,22 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use super::journal::{self, Guard, Phase, Txn, Work};
-use super::target::{app_program, cli_program, foreign, installed_version, validate_unit};
+use super::journal::{self, Guard, Txn};
+use super::target::{app_program, cli_program, installed_version, lock_beside, validate_unit};
 use super::unpack;
+use crate::update_check;
 
 const RENAME_LIMIT: Duration = Duration::from_secs(90);
-const GAP_LIMIT: Duration = Duration::from_secs(2);
 const SMOKE_LIMIT: Duration = Duration::from_secs(60);
 const POLL: Duration = Duration::from_millis(100);
-const WAITING_REASON: &str = "the new version did not open when it was started";
 
 pub(super) struct Limits {
     pub exit: Duration,
-    pub start: Duration,
     pub verify: fn(&Path) -> Result<(), String>,
 }
 
-pub(super) const LIMITS: Limits = Limits { exit: Duration::from_secs(60), start: Duration::from_secs(120), verify: intact };
+pub(super) const LIMITS: Limits = Limits { exit: Duration::from_secs(60), verify: intact };
 
 pub(super) struct Stop {
     pub refuse: bool,
@@ -73,20 +71,6 @@ pub(super) fn remove(path: &Path) -> Result<(), String> {
     }
 }
 
-fn rename_within(from: &Path, to: &Path, limit: Duration) -> Result<(), String> {
-    retry(limit, || std::fs::rename(from, to)).map_err(|error| format!("could not move {} to {}: {error}", from.display(), to.display()))?;
-    for path in [from, to] {
-        if let Some(parent) = path.parent() {
-            journal::sync_dir(parent)?;
-        }
-    }
-    Ok(())
-}
-
-fn rename(from: &Path, to: &Path) -> Result<(), String> {
-    rename_within(from, to, RENAME_LIMIT)
-}
-
 #[cfg(unix)]
 fn exchange_atomically(a: &Path, b: &Path) -> std::io::Result<bool> {
     use std::ffi::{CString, c_char, c_int, c_uint};
@@ -132,110 +116,9 @@ fn exchange_atomically(_a: &Path, _b: &Path) -> std::io::Result<bool> {
     Ok(false)
 }
 
-fn exchange_or_stop(a: &Path, b: &Path) -> std::io::Result<bool> {
-    match exchange_atomically(a, b)? {
-        false if cfg!(target_os = "macos") => Err(std::io::Error::other("this volume cannot exchange two folders in one step, so Kelvin does not replace the app by itself")),
-        done => Ok(done),
-    }
-}
-
-fn swap_in(txn: &Txn) -> Result<(), String> {
-    swap_through(txn, exchange_or_stop, rename_within)
-}
-
-fn swap_through(txn: &Txn, atomic: impl FnOnce(&Path, &Path) -> std::io::Result<bool>, mut mv: impl FnMut(&Path, &Path, Duration) -> Result<(), String>) -> Result<(), String> {
-    let (root, staged, old) = (&txn.root, txn.staged(), txn.old());
-    if !staged.exists() {
-        return Err(format!("the new version is missing: {}", staged.display()));
-    }
-    if old.exists() {
-        return Err(format!("{} is in the way", old.display()));
-    }
-    if atomic(root, &staged).map_err(|error| format!("could not exchange {} and {}: {error}", root.display(), staged.display()))? {
-        return Ok(());
-    }
-    mv(root, &old, RENAME_LIMIT)?;
-    if let Err(error) = mv(&staged, root, GAP_LIMIT) {
-        return Err(match mv(&old, root, RENAME_LIMIT) {
-            Ok(()) => error,
-            Err(restore) => format!("{error}; and the old version could not be put back: {restore}"),
-        });
-    }
-    Ok(())
-}
-
-#[derive(Debug, PartialEq, Eq)]
-enum Seen {
-    Missing,
-    Version(String),
-    Unreadable,
-}
-
-fn seen(path: &Path) -> Seen {
-    match std::fs::symlink_metadata(path) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Seen::Missing,
-        Err(_) => return Seen::Unreadable,
-        Ok(_) => {}
-    }
-    let program = |path: PathBuf| std::fs::symlink_metadata(path).is_ok_and(|meta| meta.is_file());
-    if !(program(app_program(path)) && program(cli_program(path))) {
-        return Seen::Unreadable;
-    }
-    installed_version(path).map_or(Seen::Unreadable, Seen::Version)
-}
-
-fn is(seen: &Seen, version: &str) -> bool {
-    matches!(seen, Seen::Version(found) if found == version)
-}
-
-pub(super) enum Where {
-    Old,
-    New,
-    Other,
-    Unknown,
-}
-
-pub(super) fn state_of(txn: &Txn) -> Where {
-    match seen(&txn.root) {
-        found if is(&found, &txn.old_version) => Where::Old,
-        found if is(&found, &txn.version) => Where::New,
-        Seen::Version(_) => Where::Other,
-        _ => Where::Unknown,
-    }
-}
-
-pub(super) fn backup_of(txn: &Txn) -> Option<PathBuf> {
-    [txn.old(), txn.staged()].into_iter().find(|path| is(&seen(path), &txn.old_version))
-}
-
-pub(super) fn restore(guard: &Guard, txn: &Txn) -> Result<(), String> {
-    if txn.phase != Phase::Pending {
-        let (root, staged, old) = (&txn.root, txn.staged(), txn.old());
-        let (here, beside, aside) = (seen(root), seen(&staged), seen(&old));
-        let nothing_moved = is(&here, &txn.old_version) && aside == Seen::Missing;
-        let exchanged = is(&here, &txn.version) && aside == Seen::Missing && is(&beside, &txn.old_version);
-        let renamed = is(&here, &txn.version) && beside == Seen::Missing && is(&aside, &txn.old_version);
-        let in_the_gap = here == Seen::Missing && is(&aside, &txn.old_version);
-        if exchanged {
-            if !exchange_atomically(root, &staged).map_err(|error| error.to_string())? {
-                return Err("this system cannot undo the exchange; the old version is kept in the update folder".to_owned());
-            }
-        } else if renamed {
-            rename(root, &txn.failed())?;
-            if let Err(error) = rename(&old, root) {
-                return Err(match rename(&txn.failed(), root) {
-                    Ok(()) => error,
-                    Err(back) => format!("{error}; and the new version could not be put back: {back}"),
-                });
-            }
-        } else if in_the_gap {
-            rename(&old, root)?;
-        } else if !nothing_moved {
-            return Err(format!("the install is in a state that Kelvin does not recognise; nothing was changed and everything is kept in {}", txn.stage().display()));
-        }
-        remove(&txn.stage())?;
-    }
-    journal::clear(guard, txn)
+fn exchange(txn: &Txn) -> Result<(), String> {
+    let done = exchange_atomically(&txn.root, &txn.staged()).map_err(|error| format!("could not exchange {} and {}: {error}", txn.root.display(), txn.staged().display()))?;
+    if done { Ok(()) } else { Err("this volume cannot exchange two folders in one step, so Kelvin does not replace the app by itself".to_owned()) }
 }
 
 fn finished(child: &mut Child, limit: Duration) -> Option<std::process::ExitStatus> {
@@ -254,23 +137,16 @@ fn finished(child: &mut Child, limit: Duration) -> Option<std::process::ExitStat
     }
 }
 
-fn smoke(root: &Path) -> Result<(), String> {
+fn smoke(root: &Path) -> Result<(), Stop> {
     for (program, argument) in [(cli_program(root), "version"), (app_program(root), "--version")] {
-        let mut child = Command::new(&program).arg(argument).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|error| format!("the new version does not start: {error}"))?;
+        let mut child = Command::new(&program).arg(argument).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|error| Stop { refuse: false, reason: format!("{} cannot be started on this computer: {error}", program.display()) })?;
         match finished(&mut child, SMOKE_LIMIT) {
             Some(status) if status.success() => {}
-            Some(status) => return Err(format!("the new version stopped at once ({status})")),
-            None => return Err("the new version did not answer".to_owned()),
+            Some(status) => return Err(Stop { refuse: true, reason: format!("the new version stopped at once ({status})") }),
+            None => return Err(Stop { refuse: false, reason: "the new version did not answer in time".to_owned() }),
         }
     }
     Ok(())
-}
-
-pub(super) const LAUNCH_VARIABLE: &str = "KELVIN_UPDATE_LAUNCH";
-
-fn launch(txn: &Txn, arguments: &[String], id: Option<&str>) -> std::io::Result<Child> {
-    let directory = txn.cwd.as_deref().filter(|directory| directory.is_dir()).or(txn.root.parent());
-    spawn_detached(&app_program(&txn.root), arguments, directory, id.map(|id| (LAUNCH_VARIABLE, id)))
 }
 
 pub(super) fn spawn_detached(program: &Path, arguments: &[String], directory: Option<&Path>, variable: Option<(&str, &str)>) -> std::io::Result<Child> {
@@ -295,204 +171,134 @@ pub(super) fn spawn_detached(program: &Path, arguments: &[String], directory: Op
     command.spawn()
 }
 
-fn intact(backup: &Path) -> Result<(), String> {
-    if cfg!(target_os = "macos") {
-        return unpack::verify_bundle(backup).map_err(|fault| fault.to_string());
-    }
-    match foreign(backup)? {
-        found if found.is_empty() => Ok(()),
-        found => Err(format!("it holds files that are not Kelvin's ({})", found.iter().take(3).cloned().collect::<Vec<_>>().join(", "))),
-    }
+pub(super) fn intact(bundle: &Path) -> Result<(), String> {
+    unpack::verify_bundle(bundle).map_err(|fault| fault.to_string())
 }
 
-pub(super) fn commit(guard: &Guard, txn: &Txn) -> Vec<String> {
-    commit_with(guard, txn, &intact)
-}
-
-fn commit_with(guard: &Guard, txn: &Txn, verify: &dyn Fn(&Path) -> Result<(), String>) -> Vec<String> {
-    let work = &guard.work;
-    let mut problems = Vec::new();
-    let stage = txn.stage();
-    let keep = if std::fs::symlink_metadata(&stage).is_err() {
-        None
-    } else {
-        match backup_of(txn) {
-            None => Some(format!("the old version could not be identified; everything stays in {}", stage.display())),
-            Some(backup) => verify(&backup).err().map(|error| format!("the old version could not be checked ({error}); it stays in {}", stage.display())),
+fn moved(from: &Path, to: &Path) -> Result<(), String> {
+    match std::fs::rename(from, to) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::CrossesDevices => {
+            let status = Command::new("/usr/bin/ditto").arg(from).arg(to).status().map_err(|error| format!("could not copy {} to {}: {error}", from.display(), to.display()))?;
+            if !status.success() {
+                let _ = remove(to);
+                return Err(format!("could not copy {} to {}", from.display(), to.display()));
+            }
+            remove(from)?;
         }
-    };
-    match keep {
-        Some(reason) => problems.push(reason),
-        None => {
-            if let Err(error) = remove(&stage) {
+        Err(error) => return Err(format!("could not move {} to {}: {error}", from.display(), to.display())),
+    }
+    for path in [from, to] {
+        if let Some(parent) = path.parent() {
+            journal::sync_dir(parent)?;
+        }
+    }
+    Ok(())
+}
+
+fn is_previous(name: &str) -> bool {
+    name.starts_with("Kelvin-") && name.ends_with(".app")
+}
+
+pub(super) fn retire(txn: &Txn, previous: &Path, verify: &dyn Fn(&Path) -> Result<(), String>) -> Vec<String> {
+    let mut problems = Vec::new();
+    if let Err(error) = std::fs::create_dir_all(previous) {
+        return vec![format!("{}: {error}; the previous version stays in {}", previous.display(), txn.stage().display())];
+    }
+    for entry in std::fs::read_dir(previous).into_iter().flatten().flatten() {
+        if !is_previous(&entry.file_name().to_string_lossy()) {
+            continue;
+        }
+        match verify(&entry.path()) {
+            Ok(()) => {
+                if let Err(error) = remove(&entry.path()) {
+                    problems.push(error);
+                }
+            }
+            Err(error) => problems.push(format!("{} was kept: {error}", entry.path().display())),
+        }
+    }
+    let mut target = previous.join(format!("Kelvin-{}.app", txn.old_version));
+    for number in 2.. {
+        if std::fs::symlink_metadata(&target).is_err() {
+            break;
+        }
+        target = previous.join(format!("Kelvin-{}-{number}.app", txn.old_version));
+    }
+    match moved(&txn.staged(), &target) {
+        Ok(()) => {
+            if let Err(error) = remove(&txn.stage()) {
                 problems.push(error);
-                return problems;
             }
         }
-    }
-    if let Err(error) = remove(&work.0.join(&txn.version)) {
-        problems.push(error);
-    }
-    if let Err(error) = journal::clear(guard, txn) {
-        problems.push(error);
+        Err(error) => problems.push(format!("{error}; the previous version stays in {}", txn.stage().display())),
     }
     problems
 }
 
-fn advance(guard: &Guard, txn: &mut Txn, phase: Phase) -> Result<(), String> {
-    txn.phase = phase;
-    journal::write(guard, txn)
-}
-
-fn launch_old(txn: &Txn, log: &Path) {
-    if let Some(arguments) = &txn.relaunch {
-        match validate_unit(&txn.root) {
-            Ok(()) => {
-                if let Err(error) = launch(txn, arguments, None) {
-                    note(log, &format!("the old version did not start: {error}"));
-                }
-            }
-            Err(error) => note(log, &format!("the old version was not started again: {error}")),
-        }
+fn recheck(txn: &Txn) -> Result<(), String> {
+    validate_unit(&txn.root)?;
+    let installed = installed_version(&txn.root)?;
+    if installed != txn.old_version {
+        return Err(format!("the install is version {installed} and no longer the {} that the update was made for", txn.old_version));
     }
+    if !update_check::version_is_newer(&txn.version, &installed) {
+        return Err(format!("{} is not newer than the installed {installed}", txn.version));
+    }
+    Ok(())
 }
 
-fn give_back(guard: &Guard, txn: &mut Txn, reason: &str, blame: bool, limits: &Limits) -> Result<(), String> {
+fn give_up(guard: &Guard, txn: &Txn, reason: String, refuse_it: bool) -> Result<(), String> {
     let log = guard.work.log();
-    note(&log, &format!("rolling back: {reason}"));
-    if let Err(error) = advance(guard, txn, Phase::RollingBack) {
-        note(&log, &format!("the record of the rollback could not be written: {error}"));
-    }
-    let Some(_alone) = journal::wait_alone(&guard.work, limits.exit) else {
-        let error = "Kelvin is open, so the old version could not be put back; the next start tries again".to_owned();
+    note(&log, &format!("nothing was changed: {reason}"));
+    if let Err(error) = remove(&txn.stage()) {
         note(&log, &error);
-        return Err(format!("{reason}; {error}"));
-    };
-    match restore(guard, txn) {
-        Ok(()) => {
-            note(&log, "the old version is back");
-            if blame {
-                refuse(&guard.work.refused(), &txn.version, reason);
-            }
-            launch_old(txn, &log);
-            Ok(())
-        }
-        Err(error) => {
-            note(&log, &format!("the old version could not be put back, the next start tries again: {error}"));
-            Err(format!("{reason}; and the old version could not be put back: {error}"))
-        }
     }
+    if refuse_it {
+        refuse(&guard.work.refused(), &txn.version, &reason);
+    }
+    if let Err(error) = journal::clear(guard) {
+        note(&log, &error);
+    }
+    Err(reason)
 }
 
-enum Watched {
-    Opened,
-    Stopped(String),
-    Environment(String),
-    Unconfirmed(&'static str),
-}
-
-fn supervise(work: &Work, txn: &Txn, arguments: &[String], limit: Duration) -> Watched {
-    let acknowledged = work.ack(&txn.id);
-    let _ = std::fs::remove_file(&acknowledged);
-    if let Err(error) = std::fs::File::create_new(work.launch(&txn.id)) {
-        if error.kind() != std::io::ErrorKind::AlreadyExists {
-            return Watched::Environment(format!("the start could not be recorded: {error}"));
-        }
-    }
-    let mut child = match launch(txn, arguments, Some(&txn.id)) {
-        Ok(child) => child,
-        Err(error) => return Watched::Environment(format!("the new version did not start: {error}")),
-    };
-    let started = Instant::now();
-    loop {
-        if acknowledged.exists() {
-            return Watched::Opened;
-        }
-        match child.try_wait() {
-            Ok(Some(_)) if acknowledged.exists() => return Watched::Opened,
-            Ok(Some(_)) if journal::others_running(work) => {
-                let _ = std::fs::remove_file(work.launch(&txn.id));
-                return Watched::Unconfirmed("the new version handed over to a copy of Kelvin that is already open");
-            }
-            Ok(Some(status)) => return Watched::Stopped(format!("the new version stopped before it opened ({status})")),
-            Ok(None) if started.elapsed() >= limit => return Watched::Unconfirmed("the new version runs but has not confirmed that it opened"),
-            Ok(None) => std::thread::sleep(POLL),
-            Err(error) => return Watched::Environment(format!("the new version cannot be watched: {error}")),
-        }
-    }
-}
-
-pub(super) fn run(guard: &Guard, mut txn: Txn, limits: &Limits, fill: impl FnOnce(&Txn) -> Result<(), Stop>) -> Result<(), String> {
+pub(super) fn run(guard: &Guard, txn: Txn, limits: &Limits, previous: &Path, fill: impl FnOnce(&Txn) -> Result<(), Stop>) -> Result<(), String> {
     let (work, log) = (&guard.work, guard.work.log());
     note(&log, &format!("installing {} over {}", txn.version, txn.root.display()));
-    if txn.phase == Phase::RollingBack {
-        return give_back(guard, &mut txn, WAITING_REASON, false, limits);
-    }
-    if txn.phase != Phase::Pending {
-        return Err("there is no update waiting".to_owned());
-    }
-    let nothing_changed = |guard: &Guard, txn: &Txn, reason: String, refuse_it: bool| -> Result<(), String> {
-        note(&guard.work.log(), &format!("nothing was changed: {reason}"));
-        match restore(guard, txn) {
-            Ok(()) => {
-                if refuse_it {
-                    refuse(&guard.work.refused(), &txn.version, &reason);
-                }
-                launch_old(txn, &guard.work.log());
-            }
-            Err(error) => note(&guard.work.log(), &error),
-        }
-        Err(reason)
+    let Some(alone) = journal::wait_alone(&lock_beside(&txn.root), limits.exit) else {
+        return give_up(guard, &txn, "Kelvin is still open, so the update waits".to_owned(), false);
     };
-    if let Err(error) = std::fs::create_dir(txn.stage()) {
-        return nothing_changed(guard, &txn, format!("{}: {error}", txn.stage().display()), false);
+    if let Err(error) = recheck(&txn) {
+        return give_up(guard, &txn, error, false);
     }
-    if let Err(error) = advance(guard, &mut txn, Phase::Staging) {
-        let _ = remove(&txn.stage());
-        txn.phase = Phase::Pending;
-        return nothing_changed(guard, &txn, error, false);
+    if let Err(error) = std::fs::create_dir(txn.stage()) {
+        return give_up(guard, &txn, format!("{}: {error}", txn.stage().display()), false);
     }
     if let Err(Stop { refuse, reason }) = fill(&txn) {
-        return nothing_changed(guard, &txn, reason, refuse);
+        return give_up(guard, &txn, reason, refuse);
     }
-    let Some(alone) = journal::wait_alone(work, limits.exit) else {
-        return nothing_changed(guard, &txn, "Kelvin is still open, so the update waits".to_owned(), false);
-    };
-    if let Err(error) = validate_unit(&txn.root) {
-        return nothing_changed(guard, &txn, error, false);
+    if let Err(Stop { refuse, reason }) = smoke(&txn.staged()) {
+        return give_up(guard, &txn, reason, refuse);
     }
-    if let Err(error) = advance(guard, &mut txn, Phase::Swapping).and_then(|()| swap_in(&txn)) {
-        return nothing_changed(guard, &txn, error, false);
-    }
-    if let Err(error) = advance(guard, &mut txn, Phase::Swapped) {
-        drop(alone);
-        return give_back(guard, &mut txn, &format!("the update could not be recorded: {error}"), false, limits).and(Err(error));
+    if let Err(error) = recheck(&txn).and_then(|()| exchange(&txn)) {
+        return give_up(guard, &txn, error, false);
     }
     note(&log, "the new version is in place");
-    if let Err(reason) = smoke(&txn.root) {
-        drop(alone);
-        return give_back(guard, &mut txn, &reason, true, limits).and(Err(reason));
+    for problem in retire(&txn, previous, &limits.verify) {
+        note(&log, &format!("cleaning up: {problem}"));
+    }
+    if let Err(error) = remove(&work.0.join(&txn.version)).and_then(|()| journal::clear(guard)) {
+        note(&log, &format!("cleaning up: {error}"));
     }
     drop(alone);
-    let Some(arguments) = txn.relaunch.clone() else {
-        note(&log, "the new version is installed; the old one stays until it opens once");
-        return Ok(());
-    };
-    match supervise(work, &txn, &arguments, limits.start) {
-        Watched::Opened => {
-            for problem in commit_with(guard, &txn, &limits.verify) {
-                note(&log, &format!("cleaning up: {problem}"));
-            }
-            note(&log, "the new version opened; the old one is deleted");
-            Ok(())
-        }
-        Watched::Stopped(reason) => give_back(guard, &mut txn, &reason, true, limits).and(Err(reason)),
-        Watched::Environment(reason) => give_back(guard, &mut txn, &reason, false, limits).and(Err(reason)),
-        Watched::Unconfirmed(why) => {
-            note(&log, &format!("{why}; it stays and the old one is kept until it does"));
-            Ok(())
+    if let Some(arguments) = &txn.relaunch {
+        let directory = txn.cwd.as_deref().filter(|directory| directory.is_dir()).or(txn.root.parent());
+        if let Err(error) = spawn_detached(&app_program(&txn.root), arguments, directory, None) {
+            note(&log, &format!("the new version did not start: {error}"));
         }
     }
+    Ok(())
 }
 
 pub(super) fn spawn_helper(helper: &Path, folder: &Path, id: &str) -> Result<(), String> {

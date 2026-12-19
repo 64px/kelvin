@@ -190,12 +190,11 @@ fn main() {
     let updating = seam || !auxiliary;
     #[cfg(any(target_os = "windows", target_os = "linux"))]
     if !auxiliary && !rune::single_instance("dev.kelvin.Kelvin") {
+        kelvin_engine::update::forwarded();
         return;
     }
     if updating {
-        if kelvin_engine::update::begin_launch(&kelvin_engine::update_check::running()) == kelvin_engine::update::Launch::Left {
-            return;
-        }
+        kelvin_engine::update::begin_launch(&kelvin_engine::update_check::running());
     } else if let Err(error) = kelvin_engine::update::present() {
         eprintln!("kelvin: {error}");
     }

@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 
 use super::open::Opening;
 use super::keymap::Action;
+use super::leaving::Resolved;
 use super::{Class, State, View, tools};
 
 pub use memory::resident_bytes;
@@ -32,7 +33,7 @@ struct Tab {
     parked: Option<Box<State>>,
     memory: Memory,
     asked: bool,
-    resolved: Option<u64>,
+    resolved: Option<Resolved>,
     changed: Vec<shared::ChangedElsewhere>,
     quiet: bool,
     announced: bool,
@@ -396,8 +397,12 @@ pub fn forget_quit(s: &mut State) {
     }
 }
 
+pub fn resolved_by_the_user(s: &State) -> Option<Resolved> {
+    s.workspace.tabs.get(s.workspace.active).and_then(|tab| tab.resolved)
+}
+
 pub fn unresolved(s: &State) -> bool {
-    s.workspace.tabs.iter().any(|tab| tab.parked.as_deref().is_some_and(|parked| parked.unsaved_work() && tab.resolved != Some(parked.work_stamp())))
+    s.workspace.tabs.iter().any(|tab| tab.parked.as_deref().is_some_and(|parked| parked.unsaved_work() && !parked.answered(tab.resolved)))
 }
 
 pub fn ask_before_quit(s: &mut State, quit: impl FnOnce(&mut State) + 'static) {
@@ -410,10 +415,9 @@ fn ask_next(s: &mut State, quit: Box<dyn FnOnce(&mut State)>) {
     let active = s.workspace.active;
     if !s.workspace.tabs[active].asked {
         s.workspace.tabs[active].asked = true;
-        return s.before_quitting_the_tab(move |s| {
-            let stamp = s.work_stamp();
+        return s.before_quitting_the_tab(move |s, resolved| {
             if let Some(tab) = s.workspace.tabs.get_mut(active) {
-                tab.resolved = Some(stamp);
+                tab.resolved = Some(resolved);
             }
             ask_next(s, quit)
         });
@@ -428,7 +432,12 @@ fn ask_next(s: &mut State, quit: Box<dyn FnOnce(&mut State)>) {
             super::leaving::cancel(s);
             s.say(Kind::Refusal { near: None }, "Kelvin did not quit", format!("{name} has unsaved changes. {why}"));
         }
-        None => match s.workspace.tabs.iter().position(|tab| tab.parked.as_deref().is_some_and(|parked| parked.unsaved_work() && tab.resolved != Some(parked.work_stamp()))) {
+        None if s.unsaved_work() && !s.answered(s.workspace.tabs[active].resolved) => {
+            s.workspace.tabs[active].asked = false;
+            s.workspace.tabs[active].resolved = None;
+            ask_next(s, quit)
+        }
+        None => match s.workspace.tabs.iter().position(|tab| tab.parked.as_deref().is_some_and(|parked| parked.unsaved_work() && !parked.answered(tab.resolved))) {
             Some(index) => {
                 s.workspace.tabs[index].asked = false;
                 s.workspace.tabs[index].resolved = None;
@@ -445,7 +454,7 @@ pub fn left(s: &mut State) {
         parked.shutdown_plugin_processes();
         parked.finish_saving();
         parked.write_view_settings();
-        let keep = parked.unsaved_work() && tab.resolved != Some(parked.work_stamp());
+        let keep = parked.unsaved_work() && !parked.answered(tab.resolved);
         parked.close_autosave(keep);
         crate::project_manager::release(parked, keep);
     }

@@ -36,6 +36,7 @@ pub enum Standing {
     Confirmed,
     Pending,
     Bad,
+    Unreadable,
 }
 
 impl Standing {
@@ -44,24 +45,33 @@ impl Standing {
     }
 }
 
+pub const MARKS: &str = "marks";
+
 pub fn mark(state: &Path, version: &str, kind: &str) -> PathBuf {
-    state.join(format!("{version}.{kind}"))
+    state.join(MARKS).join(format!("{version}.{kind}"))
 }
 
 pub fn presence(state: &Path, version: &str) -> PathBuf {
     state.join(format!("running-{version}"))
 }
 
+pub fn marked(state: &Path, version: &str, kind: &str) -> Result<bool, std::io::Error> {
+    match std::fs::symlink_metadata(mark(state, version, kind)) {
+        Ok(meta) if meta.is_file() => Ok(true),
+        Ok(_) => Err(std::io::Error::other("it is not a plain file")),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
 pub fn standing(state: &Path, version: &str) -> Standing {
-    let there = |kind: &str| std::fs::symlink_metadata(mark(state, version, kind)).is_ok();
-    if there("bad") {
-        Standing::Bad
-    } else if there("ok") {
-        Standing::Confirmed
-    } else if there("pending") {
-        Standing::Pending
-    } else {
-        Standing::Trusted
+    let there = |kind: &str| marked(state, version, kind);
+    match (there("bad"), there("ok"), there("pending")) {
+        (Err(_), _, _) | (_, Err(_), _) | (_, _, Err(_)) => Standing::Unreadable,
+        (Ok(true), _, _) => Standing::Bad,
+        (_, Ok(true), _) => Standing::Confirmed,
+        (_, _, Ok(true)) => Standing::Pending,
+        _ => Standing::Trusted,
     }
 }
 
@@ -70,6 +80,16 @@ pub struct Candidate {
     pub version: String,
     pub folder: PathBuf,
     pub standing: Standing,
+}
+
+fn regular(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok_and(|meta| meta.is_file())
+}
+
+pub fn runnable(folder: &Path, version: &str) -> bool {
+    std::fs::read_to_string(folder.join("VERSION")).is_ok_and(|text| text.trim() == version)
+        && ["KELVIN-PACKAGE", "KELVIN-FILES"].iter().all(|name| regular(&folder.join(name)))
+        && ["kelvin-app", "kelvin"].iter().all(|name| regular(&folder.join("bin").join(program_name(name))))
 }
 
 pub fn candidates(root: &Path) -> Vec<Candidate> {
@@ -83,6 +103,7 @@ pub fn candidates(root: &Path) -> Vec<Candidate> {
             let version = version_of_folder(&name)?.to_owned();
             entry.file_type().ok()?.is_dir().then_some(())?;
             let ordered = Version::parse(&version)?;
+            runnable(&entry.path(), &version).then_some(())?;
             Some((ordered, Candidate { standing: standing(&state, &version), folder: entry.path(), version }))
         })
         .collect();
@@ -103,13 +124,13 @@ pub fn sync_dir(path: &Path) -> std::io::Result<()> {
 }
 
 pub fn write_mark(state: &Path, version: &str, kind: &str, text: &str) -> std::io::Result<()> {
-    std::fs::create_dir_all(state)?;
     let path = mark(state, version, kind);
+    std::fs::create_dir_all(state.join(MARKS))?;
     let mut file = OpenOptions::new().create(true).truncate(true).write(true).open(&path)?;
     file.write_all(text.as_bytes())?;
     file.sync_all()?;
     drop(file);
-    sync_dir(state)
+    sync_dir(&state.join(MARKS))
 }
 
 pub fn remove_mark(state: &Path, version: &str, kind: &str) -> std::io::Result<()> {
@@ -149,18 +170,6 @@ pub fn hold(state: &Path, version: &str, limit: Duration) -> Result<File, String
     }
 }
 
-pub fn running_versions(state: &Path) -> Vec<String> {
-    let mut running = Vec::new();
-    for entry in std::fs::read_dir(state).into_iter().flatten().flatten() {
-        let name = entry.file_name().to_string_lossy().into_owned();
-        let Some(version) = name.strip_prefix("running-").filter(|version| valid_version(version)) else { continue };
-        if in_use(&entry.path()) {
-            running.push(version.to_owned());
-        }
-    }
-    running
-}
-
 pub fn in_use(presence_file: &Path) -> bool {
     let Ok(file) = OpenOptions::new().read(true).open(presence_file) else { return false };
     match file.try_lock() {
@@ -184,10 +193,6 @@ pub fn wait_gone(state: &Path, version: &str, limit: Duration) -> bool {
     true
 }
 
-pub fn others_running(state: &Path) -> bool {
-    !running_versions(state).is_empty()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -199,15 +204,50 @@ mod tests {
         folder
     }
 
+    pub(crate) fn unit(root: &Path, version: &str) -> PathBuf {
+        let folder = root.join(app_folder_name(version));
+        std::fs::create_dir_all(folder.join("bin")).unwrap();
+        for name in ["kelvin-app", "kelvin"] {
+            std::fs::write(folder.join("bin").join(program_name(name)), "").unwrap();
+        }
+        for (name, text) in [("VERSION", format!("{version}\n")), ("KELVIN-PACKAGE", "dev.kelvin.Kelvin\n".to_owned()), ("KELVIN-FILES", "kelvin-files 2\n".to_owned())] {
+            std::fs::write(folder.join(name), text).unwrap();
+        }
+        folder
+    }
+
     #[test]
     fn versions_are_found_newest_first_by_number_and_only_by_a_plain_folder_name() {
         let root = folder("order");
-        for name in ["app-0.2.1", "app-0.10.0", "app-0.2.0", "app-1.0.0-rc.1", "app-1.0.0", "app-1.2", "app-0.2.1.old", "other"] {
+        for version in ["0.2.1", "0.10.0", "0.2.0", "1.0.0-rc.1", "1.0.0"] {
+            unit(&root, version);
+        }
+        for name in ["app-1.2", "app-0.2.1.old", "other"] {
             std::fs::create_dir_all(root.join(name)).unwrap();
         }
         std::fs::write(root.join("app-9.9.9"), "a file").unwrap();
         let found: Vec<String> = candidates(&root).into_iter().map(|candidate| candidate.version).collect();
         assert_eq!(found, ["1.0.0", "1.0.0-rc.1", "0.10.0", "0.2.1", "0.2.0"]);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_folder_is_trusted_only_when_its_layout_its_version_and_its_programs_check_out() {
+        let root = folder("runnable");
+        unit(&root, "0.2.1");
+        std::fs::create_dir_all(root.join("app-0.2.3")).unwrap();
+        let wrong = unit(&root, "0.2.4");
+        std::fs::write(wrong.join("VERSION"), "0.2.5\n").unwrap();
+        let no_program = unit(&root, "0.2.6");
+        std::fs::remove_file(no_program.join("bin").join(program_name("kelvin-app"))).unwrap();
+        let program_is_a_folder = unit(&root, "0.2.7");
+        std::fs::remove_file(program_is_a_folder.join("bin").join(program_name("kelvin"))).unwrap();
+        std::fs::create_dir_all(program_is_a_folder.join("bin").join(program_name("kelvin"))).unwrap();
+        let no_list = unit(&root, "0.2.8");
+        std::fs::remove_file(no_list.join("KELVIN-FILES")).unwrap();
+        let found: Vec<String> = candidates(&root).into_iter().map(|candidate| candidate.version).collect();
+        assert_eq!(found, ["0.2.1"], "an empty, half written or mislabelled folder is not a version to start");
+        assert!(root.join("app-0.2.3").is_dir() && wrong.is_dir() && no_program.is_dir() && no_list.is_dir(), "and it is left alone");
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -223,7 +263,9 @@ mod tests {
         mark_bad(&state, "0.2.1", "it did not open\nat all").unwrap();
         assert_eq!(standing(&state, "0.2.1"), Standing::Bad);
         assert_eq!(std::fs::read_to_string(state.join("refused.txt")).unwrap(), "0.2.1\tit did not open at all\n");
-        assert!(Standing::Trusted.known_good() && Standing::Confirmed.known_good() && !Standing::Pending.known_good() && !Standing::Bad.known_good());
+        assert!(Standing::Trusted.known_good() && Standing::Confirmed.known_good() && !Standing::Pending.known_good() && !Standing::Bad.known_good() && !Standing::Unreadable.known_good());
+        std::fs::create_dir_all(mark(&state, "0.2.2", "ok")).unwrap();
+        assert_eq!(standing(&state, "0.2.2"), Standing::Unreadable, "a folder where a marker should be is not a confirmation and not an absence");
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -261,18 +303,16 @@ mod tests {
     }
 
     #[test]
-    fn a_running_copy_of_any_version_is_seen_and_a_closed_one_is_not() {
+    fn a_version_is_in_use_while_any_copy_of_it_holds_its_presence() {
         let root = folder("presence");
         let state = root.join(STATE);
-        assert!(!others_running(&state));
         let first = hold(&state, "0.2.0", Duration::from_millis(200)).unwrap();
         let second = hold(&state, "0.2.0", Duration::from_millis(200)).unwrap();
-        assert_eq!(running_versions(&state), ["0.2.0"]);
-        assert!(others_running(&state) && in_use(&presence(&state, "0.2.0")) && !in_use(&presence(&state, "0.2.1")));
+        assert!(in_use(&presence(&state, "0.2.0")) && !in_use(&presence(&state, "0.2.1")));
         drop(first);
-        assert!(others_running(&state), "a second copy of the same version still runs");
+        assert!(in_use(&presence(&state, "0.2.0")), "a second copy of the same version still runs");
         drop(second);
-        assert!(!others_running(&state));
+        assert!(!in_use(&presence(&state, "0.2.0")));
         let _ = std::fs::remove_dir_all(&root);
     }
 }

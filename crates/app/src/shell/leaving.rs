@@ -8,10 +8,15 @@ use super::{State, bell, confirm, modal_open, plot};
 use crate::project_manager::jobset;
 use crate::shell::feedback::Kind;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Resolved {
+    pub(crate) project: u64,
+    pub(crate) jobset: u64,
+}
+
 #[derive(Default)]
 pub struct Leaving {
     quit: Option<Rc<dyn Fn()>>,
-    pub(crate) discarded: Option<u64>,
     after_exports: bool,
     after_command: bool,
     restart: Option<Ready>,
@@ -158,7 +163,6 @@ fn ask(s: &mut State) {
     }
     s.manager.shown = false;
     super::workspace::ask_before_quit(s, |s| {
-        s.leaving.discarded = Some(s.work_stamp());
         s.leaving.relaunch = s.leaving.restart.take();
         if let Some(quit) = s.leaving.quit.clone() {
             quit();
@@ -169,6 +173,7 @@ fn ask(s: &mut State) {
 pub fn left(s: &mut State, _: &mut Tx) {
     let accepted = s.leaving.relaunch.take();
     let update = crate::update_notice::plan(s, accepted);
+    let resolved = super::workspace::resolved_by_the_user(s);
     let parked_work_is_unresolved = super::workspace::unresolved(s);
     super::frame::save_current(s);
     s.shutdown_plugin_processes();
@@ -179,7 +184,7 @@ pub fn left(s: &mut State, _: &mut Tx) {
     }
     super::palette::form_export::finish(s);
     s.finish_saving();
-    let keep = s.unsaved_work() && s.leaving.discarded != Some(s.work_stamp());
+    let keep = s.unsaved_work() && !s.answered(resolved);
     s.write_view_settings();
     s.close_autosave(keep);
     crate::project_manager::release(s, keep);
@@ -199,9 +204,26 @@ fn library_unsaved(engine: &Engine) -> bool {
 }
 
 impl State {
-    pub(crate) fn work_stamp(&self) -> u64 {
+    fn project_stamp(&self) -> u64 {
         let revision = self.engine.as_ref().map_or(0, |engine| engine.revision());
-        revision.wrapping_mul(4) | u64::from(self.unsaved_jobset().is_some()) << 1 | u64::from(self.symbol_editor.edited)
+        revision.wrapping_mul(2) | u64::from(self.symbol_editor.edited)
+    }
+
+    fn jobset_stamp(&self) -> u64 {
+        use std::hash::{Hash, Hasher};
+        self.unsaved_jobset().map_or(0, |editor| {
+            let mut hasher = std::hash::DefaultHasher::new();
+            editor.jobset.to_text().hash(&mut hasher);
+            hasher.finish() | 1
+        })
+    }
+
+    pub(crate) fn work_stamp(&self) -> Resolved {
+        Resolved { project: self.project_stamp(), jobset: self.jobset_stamp() }
+    }
+
+    pub(crate) fn answered(&self, resolved: Option<Resolved>) -> bool {
+        resolved.is_some_and(|answer| (!self.unsaved_project() || answer.project == self.project_stamp()) && (self.unsaved_jobset().is_none() || answer.jobset == self.jobset_stamp()))
     }
 
     pub(crate) fn unsaved_work(&self) -> bool {
@@ -221,7 +243,7 @@ impl State {
     }
 
     pub(crate) fn before_dropping_the_project(&mut self, doing: &'static str, save: impl FnOnce(&mut State) -> bool + 'static, then: impl FnOnce(&mut State) + 'static) {
-        self.ask_to_save(doing, save, move |s| {
+        self.ask_to_save(doing, save, move |s, _| {
             s.manager.editor = None;
             s.forget_work_beside_the_frame();
             s.write_view_settings();
@@ -230,11 +252,11 @@ impl State {
         });
     }
 
-    pub(crate) fn before_quitting_the_tab(&mut self, then: impl FnOnce(&mut State) + 'static) {
+    pub(crate) fn before_quitting_the_tab(&mut self, then: impl FnOnce(&mut State, Resolved) + 'static) {
         self.ask_to_save("closing", |s| s.save_now() && !s.unsaved_project(), then);
     }
 
-    fn ask_to_save(&mut self, doing: &'static str, save: impl FnOnce(&mut State) -> bool + 'static, leave: impl FnOnce(&mut State) + 'static) {
+    fn ask_to_save(&mut self, doing: &'static str, save: impl FnOnce(&mut State) -> bool + 'static, leave: impl FnOnce(&mut State, Resolved) + 'static) {
         if self.waits_for_the_backup() {
             self.after_the_backup("Backup running", "Kelvin goes on as soon as its backup of the project as it was is ready.", move |s| s.ask_to_save(doing, save, leave));
             return;
@@ -243,17 +265,19 @@ impl State {
         if self.symbol_editor.schematic_symbol.is_some() && self.symbol_editor.edited {
             return self.can_close_symbol_from_schematic(move |s| s.ask_to_save(doing, save, leave));
         }
-        let leave = move |s: &mut State| {
-            let Some(editor) = s.unsaved_jobset() else { return leave(s) };
+        let leave = move |s: &mut State, project: u64| {
+            let Some(editor) = s.unsaved_jobset() else { return leave(s, Resolved { project, jobset: 0 }) };
             let name = editor.path.file_name().unwrap_or_default().to_string_lossy();
             let message = format!("Save changes to \"{name}\" before {doing}?");
-            confirm::handle_unsaved_changes(s, &message, jobset::save, leave);
+            let shown = s.jobset_stamp();
+            confirm::handle_unsaved_changes(s, &message, jobset::save, move |s| leave(s, Resolved { project, jobset: shown }));
         };
+        let shown = self.project_stamp();
         if !self.unsaved_project() {
-            return leave(self);
+            return leave(self, shown);
         }
         let name = self.engine.as_ref().and_then(|engine| engine.project.as_ref()?.path.file_name()).map_or_else(|| self.doc.project.clone(), |name| name.to_string_lossy().into_owned());
-        confirm::handle_unsaved_changes(self, &format!("Save changes to \"{name}\" before {doing}?"), save, leave);
+        confirm::handle_unsaved_changes(self, &format!("Save changes to \"{name}\" before {doing}?"), save, move |s| leave(s, shown));
     }
 }
 

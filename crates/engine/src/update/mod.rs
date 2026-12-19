@@ -42,12 +42,6 @@ impl std::fmt::Display for Failure {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Launch {
-    Open,
-    Left,
-}
-
 pub(crate) fn release_reply(url: &str) -> Result<(u16, Vec<u8>), String> {
     fetch::api_reply(url)
 }
@@ -169,7 +163,7 @@ fn prepare_in(release: &Release, context: &Context) -> Result<Ready, Failure> {
     write_file(&folder.join(trust::SUMS), &sums_bytes)?;
     write_file(&folder.join(trust::SIGNATURE), &signature_bytes)?;
     let file = folder.join(name);
-    let staged = !cfg!(target_os = "macos") && target::installed_version(&folder.join("unit")).is_ok_and(|version| version == release.version) && target::differences(&folder.join("unit"), false).is_ok_and(|found| found.is_empty());
+    let staged = !cfg!(target_os = "macos") && side::staged(&folder, &expected, &release.version);
     if !staged && !(file.is_file() && trust::hash_of(&file).is_ok_and(|hash| hash == expected)) {
         forget(&file);
         let incoming = folder.join("incoming");
@@ -251,7 +245,7 @@ pub fn remembered(running: &str) -> Option<Ready> {
 }
 
 pub fn open_elsewhere() -> bool {
-    cfg!(target_os = "macos") && current().is_some_and(|(_, work)| bundle::open_elsewhere(&work))
+    cfg!(target_os = "macos") && current().is_some_and(|(install, _)| bundle::open_elsewhere(&install.root))
 }
 
 pub fn install(ready: &Ready, relaunch: Option<Vec<String>>) -> Result<(), Failure> {
@@ -285,27 +279,28 @@ pub fn recover() {
     }
 }
 
-pub fn begin_launch(running: &str) -> Launch {
-    let Some((install, work)) = current() else { return Launch::Open };
+pub fn begin_launch(running: &str) {
+    let Some((install, work)) = current() else { return };
     if cfg!(target_os = "macos") {
-        return bundle::begin_launch(&install, &work, running);
+        bundle::begin_launch(&install, &work);
+    } else {
+        side::begin(&install, running);
     }
-    if let Err(error) = side::join(&install, running) {
-        eprintln!("kelvin: {error}");
+}
+
+pub fn forwarded() {
+    if let Some((install, _)) = current().filter(|_| !cfg!(target_os = "macos")) {
+        side::forwarded(&install, &update_check::running());
     }
-    Launch::Open
 }
 
 pub fn present() -> Result<(), String> {
-    let Some((install, work)) = current() else { return Ok(()) };
-    if cfg!(target_os = "macos") { bundle::hold(&work) } else { side::join(&install, &update_check::running()) }
+    let Some((install, _)) = current() else { return Ok(()) };
+    if cfg!(target_os = "macos") { bundle::hold(&install.root) } else { side::join(&install, &update_check::running()) }
 }
 
 pub fn started() {
-    let Some((install, work)) = current() else { return };
-    if cfg!(target_os = "macos") {
-        bundle::started(&install, &work);
-    } else {
+    if let Some((install, _)) = current().filter(|_| !cfg!(target_os = "macos")) {
         side::confirm(&install, &update_check::running());
     }
 }

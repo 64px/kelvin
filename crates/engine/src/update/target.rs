@@ -1,5 +1,6 @@
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
+use std::time::Duration;
 
 use kelvin_launcher::layout;
 use kelvin_launcher::version::valid_version;
@@ -10,7 +11,6 @@ pub const BUNDLE_ID: &str = "dev.kelvin.Kelvin";
 pub const MARKER: &str = "KELVIN-PACKAGE";
 pub const INVENTORY: &str = "KELVIN-FILES";
 const SHARED: [&str; 19] = [".local", "usr", "local", "opt", "bin", "sbin", "lib", "etc", "var", "home", "Users", "Applications", "Library", "AppData", "Program Files", "Program Files (x86)", "ProgramData", "Windows", "System32"];
-const RESERVED: [&str; 2] = ["old", "failed"];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Install {
@@ -45,6 +45,15 @@ pub(super) fn bundle_state(root: &Path) -> Result<PathBuf, String> {
     Ok(home.join("Library").join("Caches").join("kelvin").join("updates").join(install_key(root)))
 }
 
+pub(super) fn lock_beside(root: &Path) -> PathBuf {
+    sibling(root, ".", ".lock").unwrap_or_default()
+}
+
+pub(super) fn previous_folder() -> Result<PathBuf, String> {
+    let home = home().ok_or("there is no home folder to keep the previous version in")?;
+    Ok(home.join("Library").join("Application Support").join("Kelvin").join("previous"))
+}
+
 pub(super) fn shape(root: &Path, home: Option<&Path>) -> Result<(), String> {
     if !root.is_absolute() || root.components().count() < 3 || root.components().any(|part| matches!(part, Component::ParentDir | Component::CurDir)) {
         return Err("it does not run from an installed package".to_owned());
@@ -53,19 +62,13 @@ pub(super) fn shape(root: &Path, home: Option<&Path>) -> Result<(), String> {
     if SHARED.iter().any(|shared| shared.eq_ignore_ascii_case(&name)) || home.is_some_and(|home| home.starts_with(root)) {
         return Err(format!("it sits in a folder that other programs use ({})", root.display()));
     }
-    if RESERVED.iter().any(|reserved| reserved.eq_ignore_ascii_case(&name)) {
-        return Err(format!("a folder named {name} is used by an update for its own files, so Kelvin does not install there"));
-    }
     Ok(())
 }
 
 fn bundle_text(root: &Path, key: &str) -> Result<String, String> {
     let plist = root.join("Contents").join("Info.plist");
-    let output = Command::new("/usr/libexec/PlistBuddy").arg("-c").arg(format!("Print :{key}")).arg(&plist).output().map_err(|error| format!("reading Info.plist: {error}"))?;
-    if !output.status.success() {
-        return Err(format!("{} has no {key}", plist.display()));
-    }
-    Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+    let budget = super::unpack::Budget { deadline: Duration::from_secs(20), output: 64 << 10, grow: None };
+    super::unpack::run_with(Command::new("/usr/libexec/PlistBuddy").arg("-c").arg(format!("Print :{key}")).arg(&plist), "reading Info.plist", &budget).map(|text| text.trim().to_owned()).map_err(|fault| format!("{}: {fault}", plist.display()))
 }
 
 pub(super) fn bundle_identifier(root: &Path) -> Result<String, String> {
@@ -135,7 +138,10 @@ pub(super) fn detect(exe: &Path) -> Result<Install, String> {
 }
 
 pub(super) fn writable(install: &Install) -> Result<(), String> {
-    let folder = if cfg!(target_os = "macos") { install.root.parent().ok_or("the install folder has no parent")? } else { install.root.as_path() };
+    writable_in(if cfg!(target_os = "macos") { install.root.parent().ok_or("the install folder has no parent")? } else { install.root.as_path() })
+}
+
+pub(super) fn writable_in(folder: &Path) -> Result<(), String> {
     let unwritable = |_| format!("the folder {} is not writable", folder.display());
     let probe = folder.join(format!(".kelvin-write-test-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |since| since.as_nanos())));
     std::fs::OpenOptions::new().write(true).create_new(true).open(&probe).map_err(unwritable)?;
@@ -380,16 +386,6 @@ mod tests {
         assert!(shape(&home.join("apps").join("Kelvin"), Some(home)).is_ok());
         assert!(shape(&Path::new(base).join("opt").join("kelvin"), Some(home)).is_ok());
         assert!(shape(Path::new("Kelvin"), None).is_err(), "a relative folder is not an install");
-    }
-
-    #[test]
-    fn an_install_folder_named_like_a_name_that_the_update_uses_for_its_backup_is_refused() {
-        let base = if cfg!(windows) { "C:\\Users\\me\\apps" } else { "/home/me/apps" };
-        for reserved in ["old", "Failed", "OLD"] {
-            let error = shape(&Path::new(base).join(reserved), None).unwrap_err();
-            assert!(error.contains("its own files"), "{reserved}: {error}");
-        }
-        assert!(shape(&Path::new(base).join("older"), None).is_ok());
     }
 
     #[cfg(target_os = "macos")]

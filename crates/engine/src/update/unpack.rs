@@ -115,6 +115,11 @@ pub(super) fn run_with(command: &mut Command, what: &str, budget: &Budget) -> Re
         }
         std::thread::sleep(Duration::from_millis(20));
     };
+    if let Some((folder, limit)) = &budget.grow
+        && size_of(folder) > *limit
+    {
+        return Err(Fault::Bad(format!("{what} would unpack more than {} GiB", limit >> 30)));
+    }
     let ((bytes, over), (said, _)) = (out.join().map_err(|_| Fault::Io(format!("{what} output was lost")))?, err.join().map_err(|_| Fault::Io(format!("{what} output was lost")))?);
     if over {
         return bad(format!("{what} printed more than {} MiB", budget.output >> 20));
@@ -225,8 +230,12 @@ pub(super) fn check_tree(root: &Path, links_inside: bool) -> Result<(), Fault> {
     Ok(())
 }
 
-fn is_regular(path: &Path) -> bool {
-    std::fs::symlink_metadata(path).is_ok_and(|meta| meta.is_file())
+fn is_regular(path: &Path) -> Result<bool, Fault> {
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) => Ok(meta.is_file()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(Fault::Io(format!("{}: {error}", path.display()))),
+    }
 }
 
 pub(super) fn check_package(root: &Path) -> Result<(), Fault> {
@@ -236,8 +245,10 @@ pub(super) fn check_package(root: &Path) -> Result<(), Fault> {
     } else {
         needed.extend([root.join("VERSION"), root.join(MARKER), root.join(INVENTORY)]);
     }
-    if let Some(missing) = needed.iter().find(|path| !is_regular(path)) {
-        return bad(format!("the package lacks {}", missing.strip_prefix(root).unwrap_or(missing).display()));
+    for path in &needed {
+        if !is_regular(path)? {
+            return bad(format!("the package lacks {}", path.strip_prefix(root).unwrap_or(path).display()));
+        }
     }
     if !cfg!(target_os = "macos") && std::fs::read_to_string(root.join(MARKER)).is_ok_and(|text| text.trim() != BUNDLE_ID) {
         return bad("the package is not Kelvin's");
@@ -327,6 +338,12 @@ pub(super) fn extract(archive: &Path, container: &Path, name: &OsStr, _version: 
 }
 
 pub(super) fn staged_version(root: &Path) -> Result<String, Fault> {
+    #[cfg(not(target_os = "macos"))]
+    if let Err(error) = std::fs::read(root.join("VERSION"))
+        && error.kind() != std::io::ErrorKind::NotFound
+    {
+        return Err(Fault::Io(format!("{}: {error}", root.join("VERSION").display())));
+    }
     #[cfg(target_os = "macos")]
     {
         let identifier = super::target::bundle_identifier(root).or_else(|error| bad(error))?;

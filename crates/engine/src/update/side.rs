@@ -64,8 +64,16 @@ fn private(folder: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+const STAGED_FROM: &str = "staged-from";
+
+pub(super) fn staged(folder: &Path, expected: &str, version: &str) -> bool {
+    let unit = folder.join("unit");
+    std::fs::read_to_string(folder.join(STAGED_FROM)).is_ok_and(|from| from == expected) && installed_version(&unit).is_ok_and(|found| found == version) && differences(&unit, true).is_ok_and(|found| found.is_empty())
+}
+
 pub(super) fn stage(folder: &Path, archive: &Path, expected: &str, version: &str) -> Result<(), Failure> {
     let (interrupted, unit) = (Failure::Interrupted, folder.join("unit"));
+    super::forget(&folder.join(STAGED_FROM));
     super::forget(&unit);
     for entry in std::fs::read_dir(folder).map_err(|error| interrupted(named(folder, error)))?.flatten() {
         if entry.file_name().to_string_lossy().starts_with("stage-") {
@@ -89,6 +97,7 @@ pub(super) fn stage(folder: &Path, archive: &Path, expected: &str, version: &str
     failpoint("extracted");
     sync_tree(&staged).map_err(interrupted)?;
     std::fs::rename(&staged, &unit).map_err(|error| interrupted(named(&unit, error)))?;
+    super::write_file(&folder.join(STAGED_FROM), expected.as_bytes())?;
     layout::sync_dir(folder).map_err(|error| interrupted(named(folder, error)))?;
     super::forget(&scratch);
     Ok(())
@@ -101,6 +110,29 @@ pub(super) fn join(install: &Install, version: &str) -> Result<(), String> {
     let file = layout::hold(&install.state, version, Duration::from_secs(20)).inspect_err(|error| swap::note(&Work(install.state.clone()).log(), &format!("this copy could not record that it runs: {error}")))?;
     let _ = PRESENT.set(file);
     Ok(())
+}
+
+fn mark_launch(install: &Install, running: &str, kind: &str) {
+    mark_launch_for(install, running, std::env::var(LAUNCH_VARIABLE).ok().as_deref(), kind);
+}
+
+fn mark_launch_for(install: &Install, running: &str, launched: Option<&str>, kind: &str) {
+    if launched == Some(running)
+        && let Err(error) = layout::write_mark(&install.state, running, kind, "")
+    {
+        swap::note(&Work(install.state.clone()).log(), &format!("the new version could not record that it {kind}: {}", named(&install.state, error)));
+    }
+}
+
+pub(super) fn begin(install: &Install, running: &str) {
+    mark_launch(install, running, "window");
+    if let Err(error) = join(install, running) {
+        eprintln!("kelvin: {error}");
+    }
+}
+
+pub(super) fn forwarded(install: &Install, running: &str) {
+    mark_launch(install, running, "forwarded");
 }
 
 fn newest(install: &Install) -> Option<String> {
@@ -123,13 +155,16 @@ pub(super) fn install(install: &Install, work: &Work, running: &str, ready: &Rea
     if let Some(held) = held {
         return Err(interrupted(format!("{} is not newer than the installed {held}", ready.version)));
     }
-    if layout::standing(&install.state, &ready.version) == Standing::Bad {
-        return Err(interrupted(format!("{} did not open on this computer and is not installed again", ready.version)));
+    if matches!(layout::standing(&install.state, &ready.version), Standing::Bad | Standing::Unreadable) {
+        return Err(interrupted(format!("{} did not open on this computer, or its record cannot be read, and it is not installed again", ready.version)));
     }
     let (folder, target) = (work.0.join(&ready.version), install.root.join(layout::app_folder_name(&ready.version)));
+    if std::fs::symlink_metadata(&target).is_ok() {
+        return Err(interrupted(format!("{} is in the way of the new version", target.display())));
+    }
     let unit = folder.join("unit");
     let found = installed_version(&unit).map_err(|error| interrupted(format!("the downloaded version cannot be read: {error}")))?;
-    let changed = differences(&unit, false).map_err(interrupted)?;
+    let changed = differences(&unit, true).map_err(interrupted)?;
     if found != ready.version || !changed.is_empty() {
         super::forget(&folder);
         return Err(interrupted("the downloaded files changed; the update is downloaded again".to_owned()));
@@ -171,57 +206,150 @@ fn confirm_for(install: &Install, running: &str, launched: Option<&str>) -> bool
     false
 }
 
-fn trash(install: &Install, folder: &Path, version: &str) -> Result<(), String> {
+const RETIRED: &str = "retired-";
+const OWNER: &str = "kelvin-retired 1";
+
+fn claim(install: &Install, version: &str) -> Result<File, String> {
     let holder = layout::presence(&install.state, version);
-    let file = std::fs::OpenOptions::new().create(true).read(true).write(true).open(&holder).map_err(|error| named(&holder, error))?;
-    file.try_lock().map_err(|_| format!("{} is running", folder.display()))?;
-    let away = install.state.join(format!("trash-{}", journal::fresh_id()));
-    std::fs::rename(folder, &away).map_err(|error| named(folder, error))?;
-    drop(file);
-    swap::remove(&away)
+    let file = std::fs::OpenOptions::new().create(true).read(true).write(true).truncate(false).open(&holder).map_err(|error| named(&holder, error))?;
+    file.try_lock().map_err(|_| format!("Kelvin {version} is running"))?;
+    Ok(file)
 }
 
-fn keep_note(install: &Install, version: &str, folder: &Path, found: &[String]) {
+fn record(version: &str, id: &str) -> String {
+    format!("{OWNER}\n{version}\n{id}\n")
+}
+
+fn keep_note(install: &Install, version: &str, folder: &Path, reason: &str) {
     let (seen, shown) = (install.state.join(format!("kept-{version}")), install.state.join(format!("kept-{version}.shown")));
     if seen.exists() || shown.exists() {
         return;
     }
-    let names = found.iter().take(3).cloned().collect::<Vec<_>>().join(", ");
-    let text = format!("Kelvin {version} was replaced, and its old folder {} stays because it holds files that are not Kelvin's ({names}).", folder.display());
+    let text = format!("Kelvin {version} was replaced, and its old folder {} stays because {reason}.", folder.display());
     if let Err(error) = std::fs::write(&seen, text) {
         swap::note(&Work(install.state.clone()).log(), &named(&seen, error));
     }
 }
 
-pub(super) fn notices(install: &Install) -> Vec<String> {
-    let mut found = Vec::new();
-    for entry in std::fs::read_dir(&install.state).into_iter().flatten().flatten() {
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with("kept-") && !name.ends_with(".shown") {
-            let shown = install.state.join(format!("{name}.shown"));
-            if let Ok(text) = std::fs::read_to_string(entry.path())
-                && std::fs::rename(entry.path(), shown).is_ok()
-            {
-                found.push(text);
+fn put_back(install: &Install, home: &Path, version: &str, reason: &str) {
+    let (unit, target) = (home.join("unit"), install.root.join(layout::app_folder_name(version)));
+    match std::fs::rename(&unit, &target) {
+        Ok(()) => {
+            keep_note(install, version, &target, reason);
+            if let Err(error) = std::fs::remove_file(home.join("from")).and_then(|()| std::fs::remove_dir(home)) {
+                swap::note(&Work(install.state.clone()).log(), &named(home, error));
             }
         }
+        Err(error) => {
+            keep_note(install, version, &unit, reason);
+            swap::note(&Work(install.state.clone()).log(), &format!("cleaning up: {} is kept where it is: {}", unit.display(), named(&target, error)));
+        }
     }
-    found
+}
+
+fn settle(install: &Install, home: &Path, version: &str) {
+    let unit = home.join("unit");
+    match differences(&unit, true) {
+        Ok(found) if found.is_empty() => {
+            if let Err(error) = swap::remove(home) {
+                swap::note(&Work(install.state.clone()).log(), &format!("cleaning up: {error}"));
+            }
+        }
+        Ok(found) => put_back(install, home, version, &format!("it holds files that are not Kelvin's ({})", found.iter().take(3).cloned().collect::<Vec<_>>().join(", "))),
+        Err(error) => put_back(install, home, version, &format!("its file list cannot be checked ({error})")),
+    }
+}
+
+fn retire(install: &Install, folder: &Path, version: &str) -> Result<(), String> {
+    let holder = claim(install, version)?;
+    let id = journal::fresh_id();
+    let home = install.state.join(format!("{RETIRED}{id}"));
+    std::fs::create_dir(&home).map_err(|error| named(&home, error))?;
+    if let Err(error) = std::fs::write(home.join("from"), record(version, &id)).and_then(|()| std::fs::rename(folder, home.join("unit"))) {
+        let _ = std::fs::remove_file(home.join("from"));
+        let _ = std::fs::remove_dir(&home);
+        return Err(named(folder, error));
+    }
+    layout::sync_dir(&install.root).map_err(|error| named(&install.root, error))?;
+    settle(install, &home, version);
+    drop(holder);
+    Ok(())
+}
+
+fn resume(install: &Install) {
+    let log = Work(install.state.clone()).log();
+    for entry in std::fs::read_dir(&install.state).into_iter().flatten().flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let Some(id) = name.strip_prefix(RETIRED) else { continue };
+        let home = entry.path();
+        if !entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            continue;
+        }
+        let version = std::fs::read_to_string(home.join("from")).ok().and_then(|text| {
+            let mut lines = text.lines();
+            (lines.next() == Some(OWNER)).then_some(())?;
+            let version = lines.next()?.to_owned();
+            (lines.next() == Some(id) && lines.next().is_none() && valid_version(&version)).then_some(version)
+        });
+        let Some(version) = version else {
+            swap::note(&log, &format!("cleaning up: {} is not a folder that Kelvin made and is left alone", home.display()));
+            continue;
+        };
+        let names: Vec<String> = std::fs::read_dir(&home).into_iter().flatten().flatten().map(|inside| inside.file_name().to_string_lossy().into_owned()).collect();
+        if names.iter().any(|inside| inside != "from" && inside != "unit") {
+            swap::note(&log, &format!("cleaning up: {} holds more than Kelvin put there and is left alone", home.display()));
+            continue;
+        }
+        let holder = match claim(install, &version) {
+            Ok(holder) => holder,
+            Err(error) => {
+                swap::note(&log, &format!("cleaning up: {error}"));
+                continue;
+            }
+        };
+        if names.iter().any(|inside| inside == "unit") {
+            settle(install, &home, &version);
+        } else if let Err(error) = std::fs::remove_file(home.join("from")).and_then(|()| std::fs::remove_dir(&home)) {
+            swap::note(&log, &named(&home, error));
+        }
+        drop(holder);
+    }
+}
+
+pub(super) fn notices(install: &Install) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(&install.state).into_iter().flatten().flatten().map(|entry| entry.file_name().to_string_lossy().into_owned()).filter(|name| name.starts_with("kept-") && !name.ends_with(".shown")).collect();
+    names.sort();
+    for name in names {
+        let (path, shown) = (install.state.join(&name), install.state.join(format!("{name}.shown")));
+        if let Ok(text) = std::fs::read_to_string(&path)
+            && std::fs::rename(&path, shown).is_ok()
+        {
+            return vec![text];
+        }
+    }
+    Vec::new()
 }
 
 fn drop_stale(install: &Install, work: &Work, running: &str) {
     let refused = super::refused_versions(work);
     let installed = newest(install).filter(|installed| newer(installed, running)).unwrap_or_else(|| running.to_owned());
+    let log = |error: String| swap::note(&work.log(), &format!("cleaning up: {error}"));
     for entry in std::fs::read_dir(&install.state).into_iter().flatten().flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
-        let is_folder = entry.file_type().is_ok_and(|kind| kind.is_dir());
+        if entry.file_type().is_ok_and(|kind| kind.is_dir()) && valid_version(&name) && (!newer(&name, &installed) || refused.contains(&name)) {
+            if let Err(error) = swap::remove(&entry.path()) {
+                log(error);
+            }
+        }
+    }
+    for entry in std::fs::read_dir(install.state.join(layout::MARKS)).into_iter().flatten().flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
         let stale = match name.rsplit_once('.') {
-            Some((version, "pending" | "ok")) if valid_version(version) => !install.root.join(layout::app_folder_name(version)).is_dir(),
-            _ if is_folder && valid_version(&name) => !newer(&name, &installed) || refused.contains(&name),
-            _ => is_folder && name.starts_with("trash-"),
+            Some((version, "pending" | "ok" | "window" | "forwarded")) if valid_version(version) => !install.root.join(layout::app_folder_name(version)).is_dir(),
+            _ => false,
         };
-        if stale && let Err(error) = swap::remove(&entry.path()) {
-            swap::note(&work.log(), &format!("cleaning up: {error}"));
+        if stale && entry.file_type().is_ok_and(|kind| kind.is_file()) && let Err(error) = std::fs::remove_file(entry.path()) {
+            log(named(&entry.path(), error));
         }
     }
 }
@@ -235,22 +363,14 @@ pub(super) fn tidy(install: &Install, work: &Work, running: &str) {
             return;
         }
     };
+    resume(install);
     drop_stale(install, work, running);
     let all = layout::candidates(&install.root);
     let previous = all.iter().filter(|candidate| candidate.standing.known_good() && newer(running, &candidate.version)).map(|candidate| candidate.version.clone()).next();
     for candidate in &all {
-        let kept = candidate.version == running || candidate.standing == Standing::Pending || (candidate.standing.known_good() && (newer(&candidate.version, running) || Some(&candidate.version) == previous.as_ref()));
-        if kept {
-            continue;
-        }
-        match differences(&candidate.folder, true) {
-            Ok(found) if found.is_empty() => {
-                if let Err(error) = trash(install, &candidate.folder, &candidate.version) {
-                    swap::note(&work.log(), &format!("cleaning up: {error}"));
-                }
-            }
-            Ok(found) => keep_note(install, &candidate.version, &candidate.folder, &found),
-            Err(error) => swap::note(&work.log(), &format!("cleaning up: {} is kept: {error}", candidate.folder.display())),
+        let kept = candidate.version == running || matches!(candidate.standing, Standing::Pending | Standing::Unreadable) || (candidate.standing.known_good() && (newer(&candidate.version, running) || Some(&candidate.version) == previous.as_ref()));
+        if !kept && let Err(error) = retire(install, &candidate.folder, &candidate.version) {
+            swap::note(&work.log(), &format!("cleaning up: {error}"));
         }
     }
     drop(guard);
