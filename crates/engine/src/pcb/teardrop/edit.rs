@@ -3,6 +3,9 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::geom::box2::Box2I;
+use crate::geom::rtree::RTree;
+use crate::geom::seg::Seg;
+use crate::geom::V2;
 use crate::kiid::Kiid;
 
 use super::super::board::Board;
@@ -12,6 +15,7 @@ use super::super::drc::cache::max_clearance_value;
 use super::super::drc::engine::{DrcEngine, RulesError};
 use super::super::drc::geometry::zone_outline_poly_set;
 use super::super::layer::{PcbLayerId, B_CU, F_CU, F_MASK};
+use super::super::units::mm_to_iu;
 use super::super::design_settings::BoardDesignSettings;
 use super::super::item_bbox::pad_bbox;
 use super::super::padstack::Teardrop;
@@ -40,6 +44,7 @@ pub struct TeardropEdit {
     pub tracks: BTreeSet<Kiid>,
     pub copper: Vec<DirtyCopper>,
     pub obstacles: Vec<Box2I>,
+    pub junctions: Vec<(V2, PcbLayerId)>,
 }
 
 impl TeardropEdit {
@@ -165,27 +170,76 @@ pub(super) fn teardrop_reach(board: &Board, design: &BoardDesignSettings) -> Opt
     (reach.is_finite() && reach < f64::from(i32::MAX / 4)).then(|| reach.ceil() as i32)
 }
 
-pub(super) fn invalidate_near_obstacles(board: &Board, design: &BoardDesignSettings, edit: &mut TeardropEdit, clearance: i32) {
-    let reach = teardrop_reach(board, design).map(|reach| reach.saturating_add(clearance));
-    for obstacle in &edit.obstacles {
-        let around = reach.map(|reach| {
-            let mut around = *obstacle;
-            around.inflate_by(reach);
-            around
-        });
-        for track in &board.tracks {
-            if let BoardTrack::Track(track) = track
-                && around.is_none_or(|around| around.intersects(&track.bounding_box(board)))
-            {
-                edit.tracks.insert(track.uuid);
+pub(super) struct TrackIndex {
+    tree: RTree<u32, i32>,
+}
+
+impl TrackIndex {
+    pub(super) fn build(board: &Board) -> TrackIndex {
+        let mut tree = RTree::new();
+        for (index, track) in board.tracks.iter().enumerate() {
+            if let BoardTrack::Track(track) = track {
+                let bbox = track.bounding_box(board);
+                tree.insert([bbox.x(), bbox.y()], [bbox.right(), bbox.bottom()], index as u32);
             }
         }
+        TrackIndex { tree }
+    }
+
+    fn near(&self, area: &Box2I, mut visit: impl FnMut(u32)) {
+        self.tree.search([area.x(), area.y()], [area.right(), area.bottom()], |index| {
+            visit(index);
+            true
+        });
+    }
+}
+
+pub(super) fn invalidate_near_obstacles(board: &Board, index: &TrackIndex, design: &BoardDesignSettings, edit: &mut TeardropEdit, clearance: i32) {
+    let reach = teardrop_reach(board, design).map(|reach| reach.saturating_add(clearance));
+    for obstacle in &edit.obstacles {
+        let Some(reach) = reach else {
+            edit.tracks.extend(board.tracks.iter().filter_map(|track| match track {
+                BoardTrack::Track(track) => Some(track.uuid),
+                BoardTrack::Via(_) => None,
+            }));
+            return;
+        };
+        let around = obstacle.inflated_by(reach);
+        index.near(&around, |found| {
+            if let BoardTrack::Track(track) = &board.tracks[found as usize] {
+                edit.tracks.insert(track.uuid);
+            }
+        });
+    }
+}
+
+pub(super) fn invalidate_incident_tracks(board: &Board, index: &TrackIndex, edit: &mut TeardropEdit) {
+    let tolerance = mm_to_iu(0.01);
+    for &(point, layer) in &edit.junctions {
+        let mut around = Box2I::by_corners(point, point);
+        around.inflate_by(tolerance);
+        let mut incident = Vec::new();
+        index.near(&around, |found| {
+            let BoardTrack::Track(track) = &board.tracks[found as usize] else { return };
+            let touches = track.layer == layer
+                && (track.mid.is_some() || Seg::new(track.start, track.end).distance(point) <= track.width / 2 + tolerance);
+            if touches {
+                incident.push(track.uuid);
+            }
+        });
+        edit.tracks.extend(incident);
     }
 }
 
 fn remove_teardrops(board: &mut Board, rules: &FillRules, anchors: &BTreeMap<Kiid, ZoneAnchors>, edit: &mut TeardropEdit) {
     let reach = if edit.copper.is_empty() && edit.obstacles.is_empty() { 0 } else { max_clearance(board, rules) };
-    invalidate_near_obstacles(board, rules.design, edit, reach);
+    if !edit.obstacles.is_empty() || (rules.design.teardrop_t_junction.enabled && !edit.junctions.is_empty()) {
+        let index = TrackIndex::build(board);
+        invalidate_near_obstacles(board, &index, rules.design, edit, reach);
+        if rules.design.teardrop_t_junction.enabled {
+            invalidate_incident_tracks(board, &index, edit);
+        }
+    }
     let mut masks = Vec::new();
     let mut copper_teardrops = Vec::new();
     for (index, zone) in board.zones.iter().enumerate() {

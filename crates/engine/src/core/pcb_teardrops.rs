@@ -87,6 +87,7 @@ pub fn teardrop_edit(board: &Board, items: &[BoardRef], track_links: impl Fn(&Ki
             }
             BoardRef::Track(BoardTrack::Track(track)) => {
                 edit.tracks.insert(track.uuid);
+                edit.junctions.extend([(track.start, track.layer), (track.end, track.layer)]);
                 edit.copper.push(DirtyCopper { bbox: track.bounding_box(board), net: track.net, layers: vec![track.layer] });
                 edit.pads_and_vias.extend(track_links(&track.uuid));
             }
@@ -261,7 +262,7 @@ mod tests {
 
     fn assert_the_teardrops_of_a_full_rebuild(engine: &Engine, rules: Option<&str>) {
         let mut rebuilt = engine.design().pcb().clone();
-        let project = crate::project::project_file::ProjectFile::parse("{}").unwrap();
+        let project = engine.project.as_ref().map_or_else(|| crate::project::project_file::ProjectFile::parse("{}").unwrap(), |project| project.file.clone());
         crate::pcb::zone_fill::update_board_teardrops(&mut rebuilt, std::path::Path::new("none.kicad_pcb"), &project, rules, "").unwrap();
         let full: Vec<_> = rebuilt.zones.iter().filter(|zone| zone.is_teardrop_area()).collect();
         let incremental = teardrops(engine);
@@ -342,6 +343,62 @@ mod tests {
         assert_eq!(page["t_junction"]["enabled"], json!(false), "the implicit remove switched the target off through the saved option");
     }
 
+    const LEFT: &str = "dddddddd-0000-4000-8000-000000000010";
+    const RIGHT: &str = "dddddddd-0000-4000-8000-000000000011";
+    const UP: &str = "dddddddd-0000-4000-8000-000000000012";
+    const DOWN: &str = "dddddddd-0000-4000-8000-000000000013";
+
+    fn arm(id: &str, from: (f64, f64), to: (f64, f64)) -> String {
+        format!("(segment (start {} {}) (end {} {}) (width 0.4) (layer \"F.Cu\") (net \"N1\") (uuid \"{id}\"))", from.0, from.1, to.0, to.1)
+    }
+
+    fn split_t() -> Engine {
+        let mut engine = super::super::pcb_tests::board_with_project("t-fourth-arm", "");
+        add(&mut engine, arm(LEFT, (5.0, 10.0), (10.0, 10.0)));
+        add(&mut engine, arm(RIGHT, (10.0, 10.0), (15.0, 10.0)));
+        add(&mut engine, arm(UP, (10.0, 6.0), (10.0, 10.0)));
+        engine.apply_batch(&[call("board.edit_teardrops", json!({ "action": "add", "t_junctions": true }))]).unwrap();
+        engine
+    }
+
+    fn assert_distinct_ids(engine: &Engine) {
+        let zones = teardrops(engine);
+        let ids: std::collections::BTreeSet<_> = zones.iter().map(|zone| zone.uuid).collect();
+        assert_eq!(ids.len(), zones.len(), "no two teardrop zones share an id");
+    }
+
+    #[test]
+    fn a_fourth_arm_regenerates_every_fillet_of_the_junction_and_deleting_it_restores_the_three_arm_fillets() {
+        let mut engine = split_t();
+        let copper = |engine: &Engine| teardrops(engine).iter().filter(|zone| zone.is_on_copper_layer()).count();
+        assert_eq!(copper(&engine), 2, "the stem has a fillet in each upper corner");
+        let three_arms: Vec<_> = teardrops(&engine).iter().map(|zone| (zone.uuid, zone.outline.clone())).collect();
+        add(&mut engine, arm(DOWN, (10.0, 10.0), (10.0, 14.0)));
+        assert_eq!(copper(&engine), 4, "one fillet in each of the four corners, none left from the three arms");
+        assert_distinct_ids(&engine);
+        assert_the_teardrops_of_a_full_rebuild(&engine, None);
+        engine.apply_batch(&[call("item.delete", json!({ "ids": [DOWN] }))]).unwrap();
+        assert_eq!(copper(&engine), 2);
+        assert_the_teardrops_of_a_full_rebuild(&engine, None);
+        let restored: Vec<_> = teardrops(&engine).iter().map(|zone| (zone.uuid, zone.outline.clone())).collect();
+        assert_eq!(restored, three_arms, "the fillets of the three arms come back as they were");
+    }
+
+    #[test]
+    fn moving_the_crossing_track_of_a_t_regenerates_the_fillets_of_the_stem_that_stayed() {
+        let mut engine = super::super::pcb_tests::board_with_project("t-crossing-moves", "");
+        add(&mut engine, arm(LEFT, (5.0, 10.0), (15.0, 10.0)));
+        add(&mut engine, arm(UP, (10.0, 6.0), (10.0, 10.0)));
+        engine.apply_batch(&[call("board.edit_teardrops", json!({ "action": "add", "t_junctions": true }))]).unwrap();
+        let before = teardrops(&engine);
+        assert_eq!(before.iter().filter(|zone| zone.is_on_copper_layer()).count(), 2);
+        engine.apply_batch(&[call("item.move", json!({ "ids": [LEFT], "dx": 0, "dy": 100_000 }))]).unwrap();
+        let after = teardrops(&engine);
+        assert_eq!(after.len(), before.len());
+        assert_ne!(after.iter().map(|zone| &zone.outline).collect::<Vec<_>>(), before.iter().map(|zone| &zone.outline).collect::<Vec<_>>(), "the junction moved with the crossing track");
+        assert_the_teardrops_of_a_full_rebuild(&engine, None);
+    }
+
     #[test]
     fn a_zone_fill_with_rules_that_do_not_compile_is_refused_and_changes_nothing() {
         let dir = crate::test_ref::scratch("teardrop-broken-rules");
@@ -357,6 +414,26 @@ mod tests {
         let background = engine.zone_fill_input().unwrap().run(&crate::progress_reporter::ProgressReporter::new(0));
         assert!(background.unwrap_err().contains("custom rules do not compile"), "the background fill refuses too");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_zone_and_route_commands_that_refill_refuse_rules_that_do_not_compile_and_say_why() {
+        let dir = crate::test_ref::scratch("teardrop-broken-rules-callers");
+        let file = dir.join("b.kicad_pcb");
+        std::fs::write(&file, crate::pcb::write_board(&crate::pcb::board::Board::default())).unwrap();
+        std::fs::write(dir.join("b.kicad_dru"), "(version 1)\n(rule \"broken\" (constraint clearance (min").unwrap();
+        let mut engine = Engine::open(&file).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        let zone = "eeeeeeee-0000-4000-8000-0000000000a1";
+        add(&mut engine, format!("(zone (net 0) (net_name \"\") (layer \"F.Cu\") (uuid \"{zone}\") (hatch edge 0.5) (connect_pads (clearance 0.5)) (min_thickness 0.25) (fill yes (thermal_gap 0.5) (thermal_bridge_width 0.5)) (polygon (pts (xy 0 0) (xy 5 0) (xy 5 5) (xy 0 5))))"));
+        let before = engine.design().render(super::DocId::Board);
+        let error = engine.apply_batch(&[call("zone.fill_selected", json!({ "zones": [zone] }))]).unwrap_err().to_string();
+        assert!(error.contains("custom rules do not compile"), "{error}");
+        assert_eq!(engine.design().render(super::DocId::Board), before);
+        let inputs = super::super::pcb_route::RouterInputs::of(engine.design(), engine.project.as_ref(), None, None);
+        let mut board = engine.design().pcb().clone();
+        let error = super::super::pcb_route_auto::planes::refill(&mut board, &inputs, &super::super::job::Job::default(), false).unwrap_err();
+        assert!(error.contains("custom rules do not compile"), "{error}");
     }
 
     #[test]

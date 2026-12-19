@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeSet, HashSet};
 
+use crate::geom::box2::Box2I;
 use crate::geom::seg::Seg;
 use crate::geom::util::ki_round;
 use crate::geom::{V2, V2D};
@@ -12,6 +13,7 @@ use super::super::expr::item::ItemId;
 use super::super::padstack::Teardrop;
 use super::super::units::mm_to_iu;
 use super::super::zone::TeardropType;
+use super::utils::idx_from_lay_net;
 use super::{teardrop_uuid, track_at, TeardropManager};
 use crate::pcb::track::BoardTrack;
 
@@ -115,12 +117,35 @@ fn along(layout: &Layout, scale: f64) -> Option<(f64, f64)> {
     (along_stem >= layout.smallest && along_cross >= layout.smallest).then_some((along_stem, along_cross))
 }
 
-fn smallest_scale(layout: &Layout) -> Option<f64> {
+fn lowest_scale(layout: &Layout) -> Option<f64> {
     let cross_span = layout.span / 2.0 - layout.u;
     if layout.length <= 0.0 || cross_span <= 0.0 || layout.stem_room < layout.smallest || layout.cross_room < layout.smallest {
         return None;
     }
-    Some((layout.smallest / layout.length).max(layout.smallest / cross_span) * (1.0 + 1e-6))
+    let exact = (layout.smallest / layout.length).max(layout.smallest / cross_span);
+    (exact <= 1.0).then(|| (exact * (1.0 + 1e-6)).max(MIN_FILLET_SCALE))
+}
+
+fn search_scales(lowest: f64, mut fits: impl FnMut(f64) -> Option<Vec<V2>>) -> Option<Vec<V2>> {
+    if let Some(full) = fits(1.0) {
+        return Some(full);
+    }
+    if lowest >= 1.0 {
+        return None;
+    }
+    let mut fitted = fits(lowest)?;
+    let (mut lo, mut hi) = (lowest, 1.0);
+    for _ in 0..BISECTIONS {
+        let mid = (lo + hi) / 2.0;
+        match fits(mid) {
+            Some(points) => {
+                lo = mid;
+                fitted = points;
+            }
+            None => hi = mid,
+        }
+    }
+    Some(fitted)
 }
 
 fn fillet(layout: &Layout, scale: f64, curved: bool, max_error: i32) -> Option<Vec<V2>> {
@@ -143,7 +168,88 @@ fn fillet(layout: &Layout, scale: f64, curved: bool, max_error: i32) -> Option<V
     (outline.outline_count() == 1 && outline.area() > 0.0 && !outline.is_self_intersecting()).then_some(points)
 }
 
+fn is_straight(board: &Board, index: u32) -> bool {
+    matches!(&board.tracks[index as usize], BoardTrack::Track(track) if track.mid.is_none() && track.start != track.end)
+}
+
 impl TeardropManager<'_> {
+    fn t_junction_stems(&self, board: &Board, dirty_tracks: Option<&BTreeSet<Kiid>>) -> Vec<u32> {
+        let mut found: BTreeSet<u32> = BTreeSet::new();
+        match dirty_tracks {
+            None => found.extend((0..board.tracks.len() as u32).filter(|&index| is_straight(board, index))),
+            Some(dirty) => {
+                for (index, item) in board.tracks.iter().enumerate() {
+                    let BoardTrack::Track(track) = item else { continue };
+                    if !dirty.contains(&track.uuid) {
+                        continue;
+                    }
+                    found.insert(index as u32);
+                    let mut around = track.bounding_box(board);
+                    around.inflate_by(self.tolerance);
+                    for entry in self.tracks_rtree.overlapping(track.layer, &around) {
+                        if let ItemId::Track(near) = entry.parent {
+                            found.insert(near);
+                        }
+                    }
+                }
+                found.retain(|&index| is_straight(board, index));
+            }
+        }
+        let mut stems: Vec<u32> = found.into_iter().collect();
+        stems.sort_by_key(|&index| {
+            let track = track_at(board, index);
+            (idx_from_lay_net(track.layer, track.net), track.uuid)
+        });
+        stems
+    }
+
+    fn arms_at(&self, board: &Board, stem_index: u32, stem: &crate::pcb::track::Track, end: V2, far_end: V2, search: i32) -> (Vec<Arm>, V2, bool) {
+        let stem_axis = Seg::new(far_end, end);
+        let mut around = Box2I::by_corners(end, end);
+        around.inflate_by(search);
+        let mut near: Vec<u32> = self
+            .tracks_rtree
+            .overlapping(stem.layer, &around)
+            .into_iter()
+            .filter_map(|entry| match entry.parent {
+                ItemId::Track(index) if index != stem_index && is_straight(board, index) => Some(index),
+                _ => None,
+            })
+            .filter(|&index| track_at(board, index).net == stem.net)
+            .collect();
+        near.sort_by_key(|&index| track_at(board, index).uuid);
+        near.dedup();
+        let mut arms: Vec<Arm> = Vec::new();
+        let mut junction = end;
+        let mut through = false;
+        for other_index in near {
+            let other = track_at(board, other_index);
+            let axis = Seg::new(other.start, other.end);
+            let length = ki_round(other.start.distance(other.end));
+            if (other.start - end).euclidean_norm() <= self.tolerance {
+                arms.push(Arm { track: other_index, toward_end: true, dir: unit(V2D::from(other.end - other.start)), reach: length });
+            } else if (other.end - end).euclidean_norm() <= self.tolerance {
+                arms.push(Arm { track: other_index, toward_end: false, dir: unit(V2D::from(other.start - other.end)), reach: length });
+            } else if axis.distance(end) <= other.width / 2 {
+                let Some(meet) = stem_axis.intersect_lines(&axis) else { continue };
+                if axis.distance(meet) > self.tolerance || (meet - end).euclidean_norm() > other.width / 2 + self.tolerance {
+                    continue;
+                }
+                let to_start = ki_round(meet.distance(other.start));
+                let to_end = ki_round(meet.distance(other.end));
+                if to_start.min(to_end) <= other.width / 2 {
+                    continue;
+                }
+                arms.push(Arm { track: other_index, toward_end: false, dir: unit(V2D::from(other.start - meet)), reach: to_start });
+                arms.push(Arm { track: other_index, toward_end: true, dir: unit(V2D::from(other.end - meet)), reach: to_end });
+                junction = meet;
+                through = true;
+                break;
+            }
+        }
+        (arms, junction, through)
+    }
+
     pub(super) fn add_teardrops_on_t_junctions(&mut self, board: &mut Board, dirty_tracks: Option<&BTreeSet<Kiid>>) {
         let params = self.rules.design.teardrop_t_junction;
         if !params.enabled {
@@ -151,103 +257,63 @@ impl TeardropManager<'_> {
         }
         let mut built: HashSet<((u32, bool), (u32, bool))> = HashSet::new();
         let changed = |track: &crate::pcb::track::Track| dirty_tracks.is_none_or(|dirty| dirty.contains(&track.uuid));
-        let groups: Vec<Vec<u32>> = self.track_lookup_list.values().cloned().collect();
-        for group in groups {
-            if group.len() < 2 {
-                continue;
-            }
-            let mut straight: Vec<u32> = group
-                .into_iter()
-                .filter(|&index| matches!(&board.tracks[index as usize], BoardTrack::Track(track) if track.mid.is_none() && track.start != track.end))
-                .collect();
-            straight.sort_by_key(|&index| track_at(board, index).uuid);
-            for &stem_index in &straight {
-                let stem = track_at(board, stem_index).clone();
-                for (end, far_end) in [(stem.start, stem.end), (stem.end, stem.start)] {
-                    if self.pad_or_via_at(board, stem_index, end) {
+        let widest = board.tracks.iter().filter_map(|item| if let BoardTrack::Track(track) = item { Some(track.width) } else { None }).max().unwrap_or(0);
+        let search = widest / 2 + self.tolerance;
+        for stem_index in self.t_junction_stems(board, dirty_tracks) {
+            let stem = track_at(board, stem_index).clone();
+            for (end, far_end) in [(stem.start, stem.end), (stem.end, stem.start)] {
+                if self.pad_or_via_at(board, stem_index, end) {
+                    continue;
+                }
+                let (arms, junction, through) = self.arms_at(board, stem_index, &stem, end, far_end, search);
+                if arms.len() < 2 {
+                    continue;
+                }
+                let (mut best_a, mut best_b, mut best_cos) = (0, 0, 1.0);
+                for ii in 0..arms.len() {
+                    for jj in ii + 1..arms.len() {
+                        let cos_ab = arms[ii].dir.dot(arms[jj].dir);
+                        if cos_ab < best_cos {
+                            best_cos = cos_ab;
+                            best_a = ii;
+                            best_b = jj;
+                        }
+                    }
+                }
+                if best_cos > IN_LINE_COS {
+                    continue;
+                }
+                let stem_dir = unit(V2D::from(far_end - junction));
+                if stem_dir.cross(arms[best_a].dir).abs() < MIN_SIN_ANGLE || stem_dir.cross(arms[best_b].dir).abs() < MIN_SIN_ANGLE {
+                    continue;
+                }
+                if !changed(&stem) && !changed(track_at(board, arms[best_a].track)) && !changed(track_at(board, arms[best_b].track)) {
+                    continue;
+                }
+                for side in [best_a, best_b] {
+                    let arm = arms[side];
+                    let cross_track = track_at(board, arm.track).clone();
+                    if f64::from(stem.width) > f64::from(cross_track.width) * params.filter_ratio.max(0.1) {
                         continue;
                     }
-                    let stem_axis = Seg::new(far_end, end);
-                    let mut arms: Vec<Arm> = Vec::new();
-                    let mut junction = end;
-                    let mut through = false;
-                    for &other_index in &straight {
-                        if other_index == stem_index {
-                            continue;
-                        }
-                        let other = track_at(board, other_index);
-                        let axis = Seg::new(other.start, other.end);
-                        let length = ki_round(other.start.distance(other.end));
-                        if (other.start - end).euclidean_norm() <= self.tolerance {
-                            arms.push(Arm { track: other_index, toward_end: true, dir: unit(V2D::from(other.end - other.start)), reach: length });
-                        } else if (other.end - end).euclidean_norm() <= self.tolerance {
-                            arms.push(Arm { track: other_index, toward_end: false, dir: unit(V2D::from(other.start - other.end)), reach: length });
-                        } else if axis.distance(end) <= other.width / 2 {
-                            let Some(meet) = stem_axis.intersect_lines(&axis) else { continue };
-                            if axis.distance(meet) > self.tolerance || (meet - end).euclidean_norm() > other.width / 2 + self.tolerance {
-                                continue;
-                            }
-                            let to_start = ki_round(meet.distance(other.start));
-                            let to_end = ki_round(meet.distance(other.end));
-                            if to_start.min(to_end) <= other.width / 2 {
-                                continue;
-                            }
-                            arms.push(Arm { track: other_index, toward_end: false, dir: unit(V2D::from(other.start - meet)), reach: to_start });
-                            arms.push(Arm { track: other_index, toward_end: true, dir: unit(V2D::from(other.end - meet)), reach: to_end });
-                            junction = meet;
-                            through = true;
-                            break;
-                        }
-                    }
-                    if arms.len() < 2 {
+                    let (stem_key, arm_key) = ((stem_index, end == stem.start), (arm.track, arm.toward_end));
+                    if !built.insert((stem_key.min(arm_key), stem_key.max(arm_key))) {
                         continue;
                     }
-                    let (mut best_a, mut best_b, mut best_cos) = (0, 0, 1.0);
-                    for ii in 0..arms.len() {
-                        for jj in ii + 1..arms.len() {
-                            let cos_ab = arms[ii].dir.dot(arms[jj].dir);
-                            if cos_ab < best_cos {
-                                best_cos = cos_ab;
-                                best_a = ii;
-                                best_b = jj;
-                            }
-                        }
-                    }
-                    if best_cos > IN_LINE_COS {
-                        continue;
-                    }
-                    let stem_dir = unit(V2D::from(far_end - junction));
-                    if stem_dir.cross(arms[best_a].dir).abs() < MIN_SIN_ANGLE || stem_dir.cross(arms[best_b].dir).abs() < MIN_SIN_ANGLE {
-                        continue;
-                    }
-                    if !changed(&stem) && !changed(track_at(board, arms[best_a].track)) && !changed(track_at(board, arms[best_b].track)) {
-                        continue;
-                    }
-                    for side in [best_a, best_b] {
-                        let arm = arms[side];
-                        let cross_track = track_at(board, arm.track).clone();
-                        if f64::from(stem.width) > f64::from(cross_track.width) * params.filter_ratio.max(0.1) {
-                            continue;
-                        }
-                        let (stem_key, arm_key) = ((stem_index, end == stem.start), (arm.track, arm.toward_end));
-                        if !built.insert((stem_key.min(arm_key), stem_key.max(arm_key))) {
-                            continue;
-                        }
-                        let corner = Corner {
-                            junction,
-                            stem_dir,
-                            cross_dir: arm.dir,
-                            stem_half_width: stem.width / 2,
-                            cross_half_width: cross_track.width / 2,
-                            stem_reach: ki_round(far_end.distance(junction)),
-                            cross_reach: arm.reach,
-                        };
-                        let slot = if through && side == best_a { 2 } else if through { 3 } else { 2 };
-                        let uuid = teardrop_uuid(&stem, cross_track.uuid, slot);
-                        let exempt = [ItemId::Track(stem_index), ItemId::Track(arms[best_a].track), ItemId::Track(arms[best_b].track)];
-                        if let Some(points) = self.fit_t_junction_fillet(board, &params, &corner, stem_index, &exempt) {
-                            self.create_and_add_teardrop_with_mask(board, TeardropType::TrackEnd, &points, stem_index, uuid);
-                        }
+                    let corner = Corner {
+                        junction,
+                        stem_dir,
+                        cross_dir: arm.dir,
+                        stem_half_width: stem.width / 2,
+                        cross_half_width: cross_track.width / 2,
+                        stem_reach: ki_round(far_end.distance(junction)),
+                        cross_reach: arm.reach,
+                    };
+                    let slot = if through && side == best_a { 2 } else if through { 3 } else { 2 };
+                    let uuid = teardrop_uuid(&stem, cross_track.uuid, slot);
+                    let exempt = [ItemId::Track(stem_index), ItemId::Track(arms[best_a].track), ItemId::Track(arms[best_b].track)];
+                    if let Some(points) = self.fit_t_junction_fillet(board, &params, &corner, stem_index, &exempt) {
+                        self.create_and_add_teardrop_with_mask(board, TeardropType::TrackEnd, &points, stem_index, uuid);
                     }
                 }
             }
@@ -257,35 +323,14 @@ impl TeardropManager<'_> {
     fn fit_t_junction_fillet(&mut self, board: &Board, params: &Teardrop, corner: &Corner, stem: u32, exempt: &[ItemId]) -> Option<Vec<V2>> {
         let max_error = self.max_error;
         let layout = layout(params, corner)?;
-        let lowest = smallest_scale(&layout)?.max(MIN_FILLET_SCALE);
-        if lowest > 1.0 {
-            return None;
-        }
+        let lowest = lowest_scale(&layout)?;
         let expr = self.expr(board);
         let fits = |manager: &mut Self, scale: f64| -> Option<Vec<V2>> {
             let points = fillet(&layout, scale, params.curved_edges, max_error)?;
             let anchors = || exempt.iter().map(|&item| expr.effective_shape(item, track_at(board, stem).layer)).collect();
             (!manager.collides_exempt(&expr, &points, stem, exempt, anchors)).then_some(points)
         };
-        let fitted = if let Some(full) = fits(self, 1.0) {
-            Some(full)
-        } else if let Some(smallest) = fits(self, lowest) {
-            let (mut lo, mut hi) = (lowest, 1.0);
-            let mut fitted = smallest;
-            for _ in 0..BISECTIONS {
-                let mid = (lo + hi) / 2.0;
-                match fits(self, mid) {
-                    Some(points) => {
-                        lo = mid;
-                        fitted = points;
-                    }
-                    None => hi = mid,
-                }
-            }
-            Some(fitted)
-        } else {
-            None
-        };
+        let fitted = search_scales(lowest, |scale| fits(self, scale));
         self.put_back(expr);
         fitted
     }
@@ -293,11 +338,25 @@ impl TeardropManager<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::{fillet, Layout};
+    use super::{fillet, lowest_scale, search_scales, Layout};
     use crate::geom::{V2, V2D};
 
     fn layout(s: V2D, c: V2D, q: V2D, offset: f64) -> Layout {
         Layout { p: V2D { x: 0.0, y: 0.0 }, s, c, q, t: offset, u: offset, length: 1_000_000.0, span: 2_000_000.0 + 2.0 * offset, stem_room: 1_000_000.0 + offset, cross_room: 1_000_000.0 + offset, smallest: 10_000.0 }
+    }
+
+    #[test]
+    fn a_fillet_that_fits_only_at_full_size_is_tried_before_the_search_range_is_known_to_be_empty() {
+        let along = V2D { x: 1.0, y: 0.0 };
+        let across = V2D { x: 0.0, y: 1.0 };
+        let mut exact = layout(along, across, V2D { x: 100_000.0, y: 100_000.0 }, 100_000.0);
+        exact.length = exact.smallest;
+        exact.span = 2.0 * (exact.smallest + 100_000.0);
+        let lowest = lowest_scale(&exact).expect("the minimum size equals the available length");
+        assert!(lowest >= 1.0, "the rounding adjustment lifts the lower bound above the full size");
+        let full = fillet(&exact, 1.0, false, 5_000).expect("the full-size candidate is valid");
+        assert_eq!(search_scales(lowest, |scale| (scale == 1.0).then(|| full.clone())), Some(full));
+        assert_eq!(search_scales(lowest, |_| None), None);
     }
 
     #[test]

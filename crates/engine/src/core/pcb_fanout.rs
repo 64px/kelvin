@@ -80,6 +80,9 @@ impl Context {
             fill_board_zones_without_teardrops_with_progress(board, self.inputs.board_file(), self.inputs.project_file(), &progress, text, name)
         };
         self.running()?;
+        if let Some(message) = report.rules_refusal("the zones were not refilled") {
+            return Err(CommandError::Refused(message));
+        }
         Ok(report)
     }
 
@@ -285,8 +288,11 @@ fn probe(context: &Context, base: &Board, nets: &BTreeSet<i32>) -> Result<Board,
         probe.zones[zone as usize].island_removal_mode = IslandRemovalMode::Never;
     }
     let (text, name) = context.rules();
-    fill_board_zones_subset_with_progress(&mut probe, context.inputs.board_file(), context.inputs.project_file(), &zones, &context.progress(), text, name);
+    let report = fill_board_zones_subset_with_progress(&mut probe, context.inputs.board_file(), context.inputs.project_file(), &zones, &context.progress(), text, name);
     context.running()?;
+    if let Some(message) = report.rules_refusal("the zones were not refilled") {
+        return Err(CommandError::Refused(message));
+    }
     Ok(probe)
 }
 

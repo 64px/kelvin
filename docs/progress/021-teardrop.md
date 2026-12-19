@@ -99,3 +99,14 @@ KiCad 10.0.8 DRC (`kcli pcb drc --severity-all`) on seven boards with teardrops 
 ## Gate numbers
 
 (unchanged boards: no teardrop is regenerated except on command; the `.kicad_pro` gets `td_t_junction` and `td_ontjunction` only when set or already present)
+
+## Review round 3 (held items, owner kept T-junctions in 0.2.1, 2026-12-19)
+
+| Item | Result |
+| --- | --- |
+| Major 4: a fourth arm gives six fillets | `TeardropEdit.junctions` records the end points of every touched track (old and new). `invalidate_incident_tracks` (`teardrop/edit.rs`) adds every track of the layer whose axis passes within half its width plus 0.01 mm of such a point, so the fillets anchored to them go stale and the whole junction is rebuilt. `a_fourth_arm_regenerates_every_fillet_of_the_junction_and_deleting_it_restores_the_three_arm_fillets` compares add and delete with a full rebuild and with the three-arm fillets. |
+| Major 5: four corners, two ids | `free_ids` (`teardrop/mod.rs`) gives a teardrop and its mask the next free ids of the board at the single place every generation path goes through (`create_and_add_teardrop_with_mask`). The four-way test uses the suffixes 10 to 13 and checks all zones, masks included. |
+| Major 8: quadratic work | `t_junction_stems` and `arms_at` (`teardrop/tjunction.rs`) use the R-tree of the manager; `TrackIndex` (`teardrop/edit.rs`) serves the obstacle and junction invalidation; the edge test skips edges farther than the largest edge clearance before it evaluates a rule. Debug build, one edit of 10,000 same-net tracks with open ends: 16.88 s before (6f6833892), 1.06 s after. |
+| Minor 10: boundary | `search_scales` tries full size first; the 1.000001 factor only lifts the lower bound of the search. |
+| KiCad refill of T copper | Stock KiCad 10.0.8 removes the fillets on a refill. Numbers and the way to prevent it (plain zones, with the price) in the deviation entry "T-junction teardrops". |
+| Other fill callers | Every caller of a fill with an error channel refuses with the reason; the callers without one are shown to run after a refill that refuses. List in the deviation entry "Teardrops keep out of keepouts". |

@@ -94,7 +94,7 @@ fn zero_curve_segcount_loads_as_straight_edges_after_a_curved_legacy_option() {
 const TEARDROP_PARAMETERS: &str = "(teardrops (best_length_ratio 0.5) (max_length 1) (best_width_ratio 1) (max_width 2) (curved_edges no) (filter_ratio 0.9) (enabled yes) (allow_two_segments yes) (prefer_zone_connections yes))";
 
 const BOARD_HEAD: &str = "(kicad_pcb (version 20241229) (generator \"pcbnew\") (generator_version \"9.0\") (general (thickness 1.6)) (paper \"A4\")
-  (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user) (39 \"Margin\" user))
+  (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (1 \"F.Mask\" user) (3 \"B.Mask\" user) (25 \"Edge.Cuts\" user) (39 \"Margin\" user))
   (setup (pad_to_mask_clearance 0))
   (net 0 \"\") (net 1 \"N1\")";
 
@@ -312,10 +312,10 @@ fn a_curved_t_junction_fillet_has_the_area_of_the_straight_one_minus_the_parabol
 
 #[test]
 fn four_tracks_meeting_at_a_point_get_one_fillet_in_each_of_the_four_corners() {
-    let tracks = "(segment (start 5 10) (end 10 10) (width 0.4) (layer \"F.Cu\") (net 1) (uuid \"dddddddd-0000-4000-8000-000000000011\"))
-  (segment (start 10 10) (end 15 10) (width 0.4) (layer \"F.Cu\") (net 1) (uuid \"dddddddd-0000-4000-8000-000000000012\"))
-  (segment (start 10 6) (end 10 10) (width 0.4) (layer \"F.Cu\") (net 1) (uuid \"dddddddd-0000-4000-8000-000000000013\"))
-  (segment (start 10 10) (end 10 14) (width 0.4) (layer \"F.Cu\") (net 1) (uuid \"dddddddd-0000-4000-8000-000000000014\"))";
+    let tracks = "(segment (start 5 10) (end 10 10) (width 0.4) (layer \"F.Cu\") (net 1) (uuid \"dddddddd-0000-4000-8000-000000000010\"))
+  (segment (start 10 10) (end 15 10) (width 0.4) (layer \"F.Cu\") (net 1) (uuid \"dddddddd-0000-4000-8000-000000000011\"))
+  (segment (start 10 6) (end 10 10) (width 0.4) (layer \"F.Cu\") (net 1) (uuid \"dddddddd-0000-4000-8000-000000000012\"))
+  (segment (start 10 10) (end 10 14) (width 0.4) (layer \"F.Cu\") (net 1) (uuid \"dddddddd-0000-4000-8000-000000000013\"))";
     let board = teardrops_of(tracks, STRAIGHT_T_JUNCTION, None).expect("the rules compile");
     let corners = [
         [(10.0, 10.0), (10.0, 9.4), (9.8, 9.4), (9.4, 9.8), (9.4, 10.0)],
@@ -324,8 +324,38 @@ fn four_tracks_meeting_at_a_point_get_one_fillet_in_each_of_the_four_corners() {
         [(10.0, 10.0), (10.0, 10.6), (10.2, 10.6), (10.6, 10.2), (10.6, 10.0)],
     ];
     assert_eq!(copper_outlines(&board), sorted_outlines(corners.iter().map(|corner| mm_points(corner)).collect()));
-    let ids: std::collections::BTreeSet<_> = board.zones.iter().filter(|zone| zone.is_teardrop_area()).map(|zone| zone.uuid).collect();
-    assert_eq!(ids.len(), board.zones.iter().filter(|zone| zone.is_teardrop_area()).count(), "no two teardrops share an id");
+    let ids: std::collections::BTreeSet<_> = board.zones.iter().map(|zone| zone.uuid).collect();
+    assert_eq!(ids.len(), board.zones.len(), "no two zones, copper or mask, share an id");
+}
+
+#[test]
+fn the_four_corners_of_a_junction_and_their_masks_get_eight_distinct_ids() {
+    let tracks = "(segment (start 5 10) (end 10 10) (width 0.4) (layers \"F.Cu\" \"F.Mask\") (net 1) (uuid \"dddddddd-0000-4000-8000-000000000010\"))
+  (segment (start 10 10) (end 15 10) (width 0.4) (layers \"F.Cu\" \"F.Mask\") (net 1) (uuid \"dddddddd-0000-4000-8000-000000000011\"))
+  (segment (start 10 6) (end 10 10) (width 0.4) (layers \"F.Cu\" \"F.Mask\") (net 1) (uuid \"dddddddd-0000-4000-8000-000000000012\"))
+  (segment (start 10 10) (end 10 14) (width 0.4) (layers \"F.Cu\" \"F.Mask\") (net 1) (uuid \"dddddddd-0000-4000-8000-000000000013\"))";
+    let board = teardrops_of(tracks, STRAIGHT_T_JUNCTION, None).expect("the rules compile");
+    assert_eq!(board.zones.len(), 8, "four copper fillets and four masks");
+    let ids: std::collections::BTreeSet<_> = board.zones.iter().map(|zone| zone.uuid).collect();
+    assert_eq!(ids.len(), 8);
+    for zone in board.zones.iter().filter(|zone| zone.is_on_copper_layer()) {
+        let mut mask = zone.uuid;
+        mask.increment();
+        assert!(board.zones.iter().any(|other| other.uuid == mask && !other.is_on_copper_layer()), "the mask of a fillet has the next id");
+    }
+}
+
+#[test]
+fn an_id_whose_mask_id_is_taken_moves_on_and_reserves_both_ids() {
+    let id = |low: u8| {
+        let mut bytes = [0xdd; 16];
+        bytes[15] = low;
+        Kiid(bytes)
+    };
+    let mut taken: std::collections::HashSet<Kiid> = [id(8)].into_iter().collect();
+    assert_eq!(super::free_ids(&mut taken, id(7), true), id(9), "7 would give the mask 8, which is taken");
+    assert!(taken.contains(&id(9)) && taken.contains(&id(10)));
+    assert_eq!(super::free_ids(&mut taken, id(7), false), id(7), "a teardrop without a mask needs one id");
 }
 
 #[test]
@@ -393,7 +423,7 @@ fn an_obstacle_invalidates_the_tracks_within_the_reach_and_all_of_them_when_the_
         let board = reach_board(parameters);
         let design = BoardDesignSettings::load(None, &board);
         let mut edit = super::TeardropEdit { obstacles: vec![obstacle], ..Default::default() };
-        super::edit::invalidate_near_obstacles(&board, &design, &mut edit, 0);
+        super::edit::invalidate_near_obstacles(&board, &super::edit::TrackIndex::build(&board), &design, &mut edit, 0);
         edit.tracks.len()
     };
     assert_eq!(invalidated(&via_parameters("0.5", "1")), 0, "the obstacle is 1.8 mm off the track and the reach is 1.2 mm at most");

@@ -99,7 +99,10 @@ impl Start {
         apply_to_board(&mut board, changes);
         if board.zones.iter().any(|zone| !zone.is_rule_area) {
             let fill = if self.keeps_nets { fill_board_zones_without_teardrops_with_progress } else { fill_board_zones_with_progress };
-            fill(&mut board, &self.board_file, self.project.as_ref(), progress, self.rules_text.as_deref(), &self.rules_name);
+            let report = fill(&mut board, &self.board_file, self.project.as_ref(), progress, self.rules_text.as_deref(), &self.rules_name);
+            if let Some(message) = report.rules_refusal("the zones were not refilled") {
+                return Err(message);
+            }
             if progress.is_cancelled() {
                 return Err("the zone refill was stopped".to_owned());
             }

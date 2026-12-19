@@ -106,10 +106,9 @@ fn export(options: &Options, board: &Board, stem: &str) -> Result<Exported, FabE
 
 fn design_rules(options: &Options, board: &Board) -> Vec<Check> {
     let mut checked = board.clone();
-    if options.check_zones {
-        crate::pcb::zone_fill::fill_board_zones(&mut checked, &options.board);
-    }
+    let refusal = if options.check_zones { crate::pcb::zone_fill::fill_board_zones(&mut checked, &options.board).rules_refusal("the zones were not refilled") } else { None };
     let mut checks = drc_checks(options.house, &options.board, &checked);
+    checks.extend(refusal.map(|message| Check::new(Level::Fail, "Zone fill", message)));
     checks.extend(super::advice::advice_checks(&checked));
     checks
 }

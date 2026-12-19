@@ -29,7 +29,7 @@ use super::super::table::Table;
 use super::super::track::{BoardTrack, Track};
 use super::{is_point_on_ends, track_at, TdTrack, TeardropManager};
 
-fn idx_from_lay_net(layer: PcbLayerId, netcode: i32) -> i32 {
+pub(super) fn idx_from_lay_net(layer: PcbLayerId, netcode: i32) -> i32 {
     (netcode << 8) + (layer.0 & 0xFF)
 }
 
@@ -189,6 +189,8 @@ impl TeardropManager<'_> {
         board.footprints.iter().flat_map(|footprint| &footprint.zones).for_each(&mut gather_keepout);
         self.edges = collect_edges(expr, self.max_error);
         self.edge_shapes = self.edges.iter().map(|edge| edge_shape(expr, edge)).collect();
+        let worst = self.engine.query_worst_constraint(DrcConstraintType::EdgeClearance, false).map_or(0, |constraint| constraint.value.min());
+        self.edge_bound = worst.max(self.rules.design.copper_edge_clearance);
     }
 
     fn edge_clearance(&mut self, expr: &ExprBoard, source: u32, index: usize, teardrop: &ShapePolySet) -> Option<i32> {
@@ -222,7 +224,12 @@ impl TeardropManager<'_> {
                 return true;
             }
         }
+        let mut within_any_clearance = reach;
+        within_any_clearance.inflate_by(self.edge_bound.saturating_add(1));
         for index in 0..self.edges.len() {
+            if !within_any_clearance.intersects(&Shape::as_ref(&self.edge_shapes[index]).bbox(0)) {
+                continue;
+            }
             let Some(clearance) = self.edge_clearance(expr, source, index, teardrop) else { continue };
             let shape = &self.edge_shapes[index];
             let mut near = reach;

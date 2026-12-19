@@ -51,6 +51,8 @@ mod pcb_edit_attributes;
 mod pcb_increment;
 mod pcb_global_teardrops;
 mod pcb_teardrops;
+#[cfg(test)]
+mod pcb_teardrops_scale_tests;
 mod pcb_group;
 mod pcb_pad_primitives;
 mod pcb_pad_properties;

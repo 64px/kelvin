@@ -847,6 +847,7 @@ fn run_commit_script(
             tracks: rebuilt_board.tracks.iter().filter_map(|track| match track { BoardTrack::Track(track) => Some(track.uuid), BoardTrack::Via(_) => None }).collect(),
             copper: Vec::new(),
             obstacles: Vec::new(),
+            junctions: Vec::new(),
         };
         let rules = &snapshot.rules;
         if let Err(error) = update_board_teardrops_after_edit(&mut rebuilt_board, path, Some(&project), rules.text.as_deref(), &rules.name, &BTreeMap::new(), all_copper) {

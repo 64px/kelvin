@@ -655,6 +655,9 @@ pub(super) fn apply_repair(commit: &mut super::commit::Commit, mut routed: Route
         let rules = commit.design().rules_source();
         let progress = crate::progress_reporter::ProgressReporter::new(1);
         let report = crate::pcb::zone_fill::fill_board_zones_subset_with_progress(&mut filled, &file, commit.project_file().ok(), &zones, &progress, rules.text, &rules.name);
+        if let Some(message) = report.rules_refusal("the repair area was not refilled") {
+            return Err(CommandError::Refused(format!("{message}. The board was left unchanged.")));
+        }
         if !report.refill_converged || !report.refused.is_empty() || progress.is_cancelled() {
             return Err(CommandError::Refused(
                 "Could not refill the repair area. The board was left unchanged.".into(),

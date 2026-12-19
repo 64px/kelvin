@@ -16,6 +16,10 @@ impl FillReport {
         FillReport { refill_converged, refused, rules_error: None }
     }
 
+    pub fn rules_refusal(&self, what: &str) -> Option<String> {
+        self.rules_error.as_ref().map(|error| format!("{what}, the custom rules do not compile: {error}"))
+    }
+
     pub(super) fn refusing(error: &RulesError) -> FillReport {
         FillReport { refill_converged: true, refused: Vec::new(), rules_error: Some(error.to_string()) }
     }

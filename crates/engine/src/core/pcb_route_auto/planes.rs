@@ -248,6 +248,9 @@ pub(in crate::core) fn refill(board: &mut Board, inputs: &RouterInputs, job: &Jo
     } else {
         fill_board_zones_subset_with_progress(board, inputs.board_file(), inputs.project_file(), &indices, &progress, rules.text.as_deref(), &rules.name)
     };
+    if let Some(message) = report.rules_refusal("zone preparation stopped") {
+        return Err(message);
+    }
     if job.cancelled() || progress.is_cancelled() || !report.refill_converged || !report.refused.is_empty()
         || board.zones.iter().any(|zone| needs_fill(zone, board.enabled_layers))
     {

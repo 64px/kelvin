@@ -59,6 +59,9 @@ pub fn run(job: &Job) -> Option<JobOutcome> {
 
 pub(crate) fn fill_all_zones(board: &mut Board, path: &Path, reporter: &mut Reporter) -> ConnectivityData {
     let report = fill_board_zones(board, path);
+    if let Some(message) = report.rules_refusal("The zones were not refilled") {
+        reporter.report(format!("{message}\n"), Severity::Error);
+    }
     if !report.refill_converged {
         reporter.report(refill_warning(MAX_REFILL_ITERATIONS), Severity::Warning);
     }
