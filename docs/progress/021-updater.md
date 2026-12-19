@@ -39,9 +39,74 @@ Branch `021-updater`, PC seat `seat-app3`. Round 1 was reported at `1fa49b03b`. 
 | 14 | Host filter covers only the first URL; redirects can go anywhere, also HTTP | HTTPS and the allow list at every hop, relative redirects only inside the host | `update::fetch::tests::only_https_addresses_on_githubs_download_hosts_are_allowed`, `a_redirect_is_followed_inside_the_server_and_refused_towards_any_other_host` |
 | 15 | Rune can run `on_quit` and `on_close`: two helpers | `plan` takes the pending update once; `left` skips the install on a forced shutdown with unsaved work; the install refuses while a record is live | `shell::leaving::tests::a_window_that_is_left_twice_installs_once_and_one_that_is_forced_with_unsaved_work_installs_nothing` |
 | 16 | `xtask sign-update` panics without `KELVIN_KICAD_CONFIG`; wrong rotation text | Dispatched before the KiCad setup in `xtask/src/main.rs`; `docs/release/updates.md` has a planned rotation (sign the rotation release with the old seed) and a separate manual path for a lost or leaked seed | PC run below |
-| 17 | The offline test goes into the transport and records a refused attempt | Offline is refused before the transport in `get` and `download` | `update::fetch::tests::offline_mode_never_downloads_leaves_no_file_and_records_no_attempt` asserts that the refusal log gains no line of its thread |
+| 17 | The offline test goes into the transport and records a refused attempt | Offline is refused before the transport in `get`, which every download goes through | `update::fetch::tests::offline_mode_never_downloads_leaves_no_file_and_records_no_attempt` asserts that the refusal log gains no line of its thread |
 | 18 | Weak tests | The reopen test claims a project (`claim_at_launch`) and expects its absolute path; the missing-file test uses a real 404 and counts one request; the interrupted download is stopped after one saved chunk and continued | `leaving::tests::a_confirmed_restart_installs_the_update_and_starts_the_new_version_with_the_open_project`, `fetch::tests::a_busy_server_is_asked_again_and_a_missing_file_is_asked_for_only_once`, `a_download_stopped_after_one_saved_chunk_keeps_it_and_the_next_run_continues_from_there` |
 
 ## Evidence
 
-RESULTS-PLACEHOLDER
+Head of this round: `fdaf2a014`. Windows and Linux results are from the PC seat `seat-app3` (Windows 11, WSL2 Ubuntu); the macOS results are from the Mac, with plain `rustc` harnesses of the std-only modules and no cargo there.
+
+### Whole test filters of every module that changed (PC, Windows)
+
+| Command | Result |
+| --- | --- |
+| `cargo te update` (`update::`, `update_check::` and every other test with `update` in its name) | 88 passed, 0 failed, 5 ignored |
+| `cargo test -p kelvin-app -- update_notice leaving shell::workspace shell::confirm scene contrast program_tests` | 88 passed, 0 failed, 7 ignored |
+| `cargo test -p kelvin-ax --lib` | 279 passed, 0 failed, 1 ignored |
+| `cargo test -p xtask` | 140 passed, 0 failed, 5 ignored |
+| `python3 ~/kelvin-build/021-size-check.py` | `size-check: 0 over` (`scene_table.rs` 2127 lines against 2134; no allow list raised) |
+
+The ignored tests are the release tests and the tests that need a desktop session.
+
+### Linux (WSL2 Ubuntu, real `tar`, real `renameat2`)
+
+The std-only modules (`version`, `target`, `journal`, `swap`, `unpack`) as a harness: 38 passed, 0 failed. This includes the refusal of `~/.local/bin` with both programs and no marker, the real `tar` listings with a symbolic and a hard link, and the atomic exchange.
+
+### macOS (Mac, std-only harness, no cargo)
+
+The same five modules: 39 passed, 0 failed, 1 ignored (the ignored test is the one that opens a real release disk image). That test, run by hand on the signed and notarized `Kelvin-macos-arm64.dmg` of 0.2.0 (hash equal to the published `SHA256SUMS`), also passed: `unpack::inspect` accepted it with the team requirement in 4.4 s. `swap::run` then replaced a fake 0.1.9 app in a scratch folder with it: the record read `swapped`, the new app's signature verified, the old version sat in `previous` as 0.1.9, and `commit` removed `previous` and the record. No window opened.
+
+### Mutation runs
+
+Each test of this round was seen to fail with one line of the code under test changed, then the line was restored. The first round of mutations found weak tests (the tidy keep rule, the offline check, the `quit` hand-over, the root names in the journal test, the fixture folder named `missing`, the DMG without its command line program, the `+build` version, the stranger identifier, the `../../etc` version, the marker-less folder); each was strengthened and the mutant killed.
+
+| Where | Mutants | Result |
+| --- | --- | --- |
+| Mac harness, 5 modules | 51 (`J1a` to `V5`) | 50 caught, 1 alive: `J8` (the failure of the second rename cannot be injected without a seam; the case is killed by other mutants of the same function) |
+| Linux, targets the Mac cannot compile | 10 (`T2a`, `T2b`, `T4l`, `T4m`, `T5`, `S6l`, `S8`, `U3b`, `S2`, `S3`) | all caught, on the final tree |
+| PC, engine, ax and app | 38 (`e1` to `e18`, `f1` to `f9` with `f8a` and `f8b`, `c1`, `a1` to `a9`) | the second run caught 35; the three survivors were fixed and re-run on the final tree: `e17` (tidy keep rule) and `a9` (`quit` hand-over) by stronger tests, `f8a`/`f8b` (offline) by a stronger test and by removing the redundant check in `download`; all three caught |
+
+### End to end on Windows (A 0.2.0 to B 0.2.1)
+
+Two real debug builds of `kelvin` and `kelvin-app` (version bumped only in the PC checkout, restored afterwards), a 7-Zip self-extracting package with `KELVIN-PACKAGE`, test keys made by `openssl`, `KELVIN_OFFLINE=1`, the local source seam. The install tree hash is `9c62f45bc1e9a008` before and after every refused case.
+
+| Case | Result |
+| --- | --- |
+| N0 offline, no local source | exit 1, "network access is off", no file |
+| N1 one byte changed in `SHA256SUMS` | exit 1, signature refused, only `refused.txt` left, install unchanged |
+| N2 one byte changed in the archive | exit 1, checksum refused, install unchanged |
+| N3 a signature of another key | exit 1, refused, install unchanged |
+| N5 no `KELVIN-PACKAGE` | exit 3, "does not run from an installed package" |
+| N6 package folder named `.local` | exit 3, "a folder that other programs use", files unchanged |
+| N7 `--swap` from the installed program; `--swap` with paths | exit 1 "runs only from the copy that Kelvin starts"; exit 2 "takes no arguments" |
+| R1 the new app exits with code 1 | `rolling back`, `the old version is back`; `VERSION` 0.2.0, tree hash identical, `refused.txt` written, only `Kelvin` beside the install |
+| R2 plain quit install, then a start that died with no acknowledgement | the next start of the new app rolls back; `VERSION` 0.2.0, tree hash identical, `refused.txt` written; the old version opened again with the launch arguments of that start (`p2-snaps/r2-new.png`) |
+| U1 update with restart | `the new version opened; the old one is deleted`; `VERSION` 0.2.1; `kelvin version` prints 0.2.1; the record, the acknowledgement and the signed download are gone; the new app drew the project (`p2-snaps/after.png`) |
+| U2 `kelvin update` in the new copy | "Kelvin 0.2.1 is up to date." |
+
+A copy of the helper (`helper-<pid>/kelvin.exe`) stays in the work folder after R1 and U1, because Windows cannot delete a running program; the next start's `tidy` removes it (`tidying_removes_only_what_the_updater_made_and_no_longer_needs`).
+
+### Finding 16 on the PC
+
+- `xtask sign-update` with `KELVIN_KICAD_CONFIG` unset and no seed: `KELVIN_UPDATE_SIGNING_KEY is not set. Run: KELVIN_UPDATE_SIGNING_KEY=$(envsync get KELVIN_UPDATE_SIGNING_KEY) xtask sign-update SHA256SUMS`, exit 1, no panic.
+- The same with a throwaway seed from `openssl rand`: "the signing key is not the key that Kelvin trusts", exit 1, no `.sig` written.
+- `cargo xtask package-check` on a folder without `KELVIN-PACKAGE`, and on a folder with the marker but another `VERSION`: "lacks the package marker or the VERSION file that automatic updates need", exit 1.
+
+### Not done
+
+- No cargo on the Mac, by the rule; the macOS code that needs the rest of the crate (`update/mod.rs`, the app) was not compiled on macOS. The std-only modules were, and the disk image path ran on a real release.
+- The vault seed was not used. A signature made with the real key is the release step; the test run used a throwaway key through the seam.
+- The unsupervised crash loop of the real app is covered by R2 (a fake dead launch record) and the unit tests, not by a real crash.
+- The check at each redirect hop against a real non-loopback host was not run: it would reach the network. The table test and the loopback redirect tests cover the rule.
+- `package-check` was run only for its refusals; a full package with the marker passes through `xtask package` on the release machine.
+- `J8` stays alive (see above).
