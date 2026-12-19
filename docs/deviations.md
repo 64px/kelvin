@@ -1447,3 +1447,18 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 - Test: `a_project_with_no_board_file_opens_in_the_app_with_an_empty_board_written_only_after_an_edit_issue_17` and `no_query_or_command_panics_on_a_project_without_a_board_issue_17` (`crates/engine/src/core/board_only_tests.rs`), `board_in_a_project_without_a_board_file_shows_the_projects_empty_board_issue_17` (`crates/app/src/shell/menu_reach_tests/schematic_only.rs`).
 - Outputs: no file format, number or order differs; no `.kicad_pcb` is written unless the user edits the board and saves.
 - Decided: owner, 2026-12-19 (the lane's brief).
+
+## Lane 021-linux-ngspice (0.2.1)
+
+### The Linux package carries ngspice, its code models and the OpenMP runtime
+
+- Lane: 021-linux-ngspice
+- Reason class: cannot exist outside KiCad's own program (KiCad's Linux builds rely on the distribution's `libngspice` and `ngspice` packages; a Kelvin tarball has no package manager behind it)
+- KiCad source: `eeschema/sim/ngspice.cpp` `NGSPICE::init_dll` (it opens the system `libngspice`) and the `spinit` file that the distribution installs.
+- KiCad does: loads `libngspice.so` from the system library path and takes the XSPICE code models (`*.cm`) from the folder that the distribution's `spinit` names.
+- Kelvin does: the Linux package holds `libngspice.so.0` and `libgomp.so.1` in the program folder and the code models in `lib/ngspice` of the version folder (the Windows layout). `Ngspice::locate` finds the bundled library before any system path, `KELVIN_NGSPICE` still wins, and `load_bundled_openmp` (`crates/engine/src/sim/simulator/ngspice.rs`) opens the bundled `libgomp.so.1` first when it sits beside the library, because a minimal Ubuntu has none. The package is built from the Ubuntu 22.04 packages `libngspice0`, `ngspice` and `libgomp1` (`tools/release/linux.sh`, `--ngspice-from`). `package-check` runs `.tran`, `.op` and an XSPICE digital circuit (the up-down counter demo) on every OS and has no Linux exemption.
+- Why: a clean machine without `libngspice` could not run any simulation, and the README told the user to install it.
+- Cost: the package grows by about 7.5 MB for the library, 0.45 MB for the code models and 0.13 MB for libgomp. The bundled ngspice is version 36 (Ubuntu 22.04), older than the 47 that the macOS package carries; a user who wants another build sets `KELVIN_NGSPICE`.
+- Test: `contract_the_package_takes_ngspice_from_the_named_folder_before_the_install_and_finds_its_code_models` (`xtask/src/package.rs`), and the `package-check` gate on the extracted Linux tarball in a container with no system ngspice.
+- Outputs: no saved file or computed number differs; simulation results come from the ngspice that runs.
+- Decided: owner, 2026-12-19 (the lane's addendum).

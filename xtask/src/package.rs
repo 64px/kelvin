@@ -639,13 +639,17 @@ fn xspice_run(folder: &Path, scratch: &Path) -> Result<String, String> {
     let demo = PathBuf::from(env::var("KELVIN_REF").map_err(|_| "KELVIN_REF is not set")?).join("kicad/demos/simulation/up-down-counter");
     let copy = scratch.join("up-down-counter");
     copy_tree(&demo, &copy).map_err(io("copy the up-down counter"))?;
+    let library = copy.join("state-machine-3b-count.lib");
+    let text = fs::read_to_string(&library).map_err(io("read the counter library"))?;
+    fs::write(&library, text.replace("state_file = \"", &format!("state_file = \"{}/", copy.to_string_lossy().replace('\\', "/")))).map_err(io("write the counter library"))?;
     let calls = [("open", json!({"path": copy.join("up-down-c.kicad_pro")})), ("sim_run", json!({"command": ".tran 100n 200u"}))];
     let answers = query(folder, scratch, &calls)?;
-    let text = answers[1]["result"]["content"][0]["text"].as_str().unwrap_or("");
-    if answers[1]["result"]["isError"] == true || text.contains("MIF-ERROR") {
-        return Err(format!("the digital counter did not run: {text}"));
+    let reply = answers[1]["result"]["content"][0]["text"].as_str().unwrap_or("");
+    let log = serde_json::from_str::<Value>(reply).ok().and_then(|value| value["log"].as_str().map(str::to_owned)).unwrap_or_default();
+    if answers[1]["result"]["isError"] == true || !log.contains("xspice") || log.lines().any(|line| line.contains("MIF-ERROR") || line.trim() == "ERROR") {
+        return Err(format!("the digital counter did not run on code models: {reply}"));
     }
-    Ok(format!("a circuit of d_state, adc_bridge and dac_bridge code models ran ({} bytes)", text.len()))
+    Ok(format!("a circuit of d_state, adc_bridge and dac_bridge code models ran ({} bytes of log)", log.len()))
 }
 
 fn archives_match_notes(dir: &Path) -> Result<(), String> {
