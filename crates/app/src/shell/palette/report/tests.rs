@@ -71,7 +71,7 @@ fn program(dir: &Path, name: &str, script: &str) -> PathBuf {
 fn fake_gh(dir: &Path, mode: &str) -> (PathBuf, PathBuf) {
     let record = dir.join("gh-record.jsonl");
     let script = format!(
-        "import json, os, sys, time\nargs = sys.argv[1:]\nmode = {mode:?}\nstdin = ''\nif args[:2] == ['issue', 'create']:\n    stdin = sys.stdin.buffer.read().decode('utf-8')\nopen({record:?}, 'a', encoding='utf-8').write(json.dumps({{'argv': args, 'stdin': stdin, 'host': os.environ.get('GH_HOST')}}) + '\\n')\nif args[:1] == ['api']:\n    if mode == 'nologin':\n        sys.stderr.write('You are not logged in to github.com\\n')\n        sys.exit(1)\n    print('hridaya423')\n    sys.exit(0)\nif mode == 'reject':\n    sys.stderr.write('HTTP 422: Validation failed\\n')\n    sys.exit(1)\nelif mode == 'hang':\n    time.sleep(8)\nelif mode == 'nourl':\n    print('done')\nelif mode == 'otherrepo':\n    print('https://github.com/someone/else/issues/9')\nelif mode == 'otherhost':\n    print('https://evil.example/hridaya423/kelvin/issues/9')\nelse:\n    print('Creating issue in hridaya423/kelvin')\n    print('https://github.com/hridaya423/kelvin/issues/7')\n",
+        "import json, os, sys, time\nargs = sys.argv[1:]\nmode = {mode:?}\nstdin = ''\nif args[:2] == ['issue', 'create']:\n    stdin = sys.stdin.buffer.read().decode('utf-8')\nopen({record:?}, 'a', encoding='utf-8').write(json.dumps({{'argv': args, 'stdin': stdin, 'host': os.environ.get('GH_HOST')}}) + '\\n')\nif args[:1] == ['api']:\n    if mode == 'hanglogin':\n        time.sleep(30)\n    if mode == 'nologin':\n        sys.stderr.write('You are not logged in to github.com\\n')\n        sys.exit(1)\n    print('hridaya423')\n    sys.exit(0)\nif mode == 'reject':\n    sys.stderr.write('HTTP 422: Validation failed\\n')\n    sys.exit(1)\nelif mode == 'hang':\n    time.sleep(8)\nelif mode == 'nourl':\n    print('done')\nelif mode == 'otherrepo':\n    print('https://github.com/someone/else/issues/9')\nelif mode == 'otherhost':\n    print('https://evil.example/hridaya423/kelvin/issues/9')\nelse:\n    print('Creating issue in hridaya423/kelvin')\n    print('https://github.com/hridaya423/kelvin/issues/7')\n",
         record = record.display().to_string(),
     );
     (program(dir, "gh", &script), record)
@@ -400,7 +400,7 @@ fn escape_follows_the_stage_and_closing_keeps_the_draft_per_document_until_it_is
 }
 
 #[test]
-fn the_browser_step_shows_the_text_tells_when_the_browser_did_not_open_and_never_touches_the_clipboard() {
+fn the_browser_step_shows_the_text_and_tells_when_the_browser_did_not_open() {
     let mut s = State::blank();
     begin(&mut s, setup(facts(false), None, None, None));
     titled(&mut s, "It froze");
@@ -424,25 +424,32 @@ fn the_browser_step_shows_the_text_tells_when_the_browser_did_not_open_and_never
 }
 
 #[test]
-fn with_ai_off_the_surface_opens_as_an_empty_form_with_no_agent_wording() {
-    let mut s = State::blank();
+fn with_ai_off_the_surface_opens_as_an_empty_form_with_no_agent_wording_even_when_an_agent_is_installed() {
+    let dir = scratch("report-ai-off");
+    fake_claude(&dir);
+    let mut s = with_claude(&dir);
     s.ui.ai = false;
     s.run(crate::shell::keymap::Action::ReportBug);
     let found = report(&s);
-    assert_eq!((found.stage.clone(), found.title.text.as_str(), found.body.text.as_str()), (Stage::Draft, "", ""));
+    assert_eq!((found.stage.clone(), found.title.text.as_str(), found.body.text.as_str(), found.offer.clone()), (Stage::Draft, "", "", None));
     let mut rt = runtime(1440.0, 900.0);
     rt.update(|s: &mut State, _| {
+        *s = with_claude(&dir);
         s.ui.ai = false;
         s.run(crate::shell::keymap::Action::ReportBug);
     });
     rt.frame(1.0 / 60.0);
-    let [left, top, width, height] = rt.elements().iter().find(|element| element.key.as_deref() == Some("report-dialog")).expect("the dialog is on screen").rect;
-    for element in rt.elements().iter().filter(|element| element.rect[0] >= left && element.rect[1] >= top && element.rect[0] + element.rect[2] <= left + width + 0.5 && element.rect[1] + element.rect[3] <= top + height + 0.5) {
+    let elements = rt.elements();
+    let [left, top, width, height] = elements.iter().find(|element| element.key.as_deref() == Some("report-dialog")).expect("the dialog is on screen").rect;
+    let inside: Vec<_> = elements.iter().filter(|element| element.rect[0] >= left && element.rect[1] >= top && element.rect[0] + element.rect[2] <= left + width + 0.5 && element.rect[1] + element.rect[3] <= top + height + 0.5).collect();
+    assert!(inside.len() > 5);
+    for element in inside {
         for words in [element.text.as_deref(), element.label.as_deref()].into_iter().flatten() {
             let lower = words.to_lowercase();
             assert!(!lower.contains("agent") && !lower.contains("claude") && !lower.contains("codex") && !lower.contains("draft with"), "{words:?}");
         }
     }
+    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
@@ -624,15 +631,19 @@ fn a_real_failure_with_project_data_reaches_the_prompt_the_address_the_clipboard
 }
 
 #[test]
-fn stop_while_asking_gh_for_the_account_returns_to_the_draft() {
+fn stop_while_asking_gh_for_the_account_ends_the_wait_and_keeps_gh_for_another_try() {
     let dir = scratch("report-stop-login");
-    let (program, _) = fake_gh(&dir, "ok");
+    let (program, _) = fake_gh(&dir, "hanglogin");
     let mut s = State::blank();
     begin(&mut s, setup(facts(false), None, Some(program), None));
     titled(&mut s, "t");
     review_file(&mut s);
-    stop_job(&mut s);
+    assert_eq!(stage(&s), Stage::Checking);
+    let started = Instant::now();
+    escape_through_palette(&mut s);
     until(&mut s, "the stop", |s| stage(s) != Stage::Checking);
-    assert!(matches!(stage(&s), Stage::Draft | Stage::Confirm));
+    assert!(started.elapsed() < Duration::from_secs(10), "the stop did not wait for gh");
+    assert_eq!(stage(&s), Stage::Draft);
+    assert!(report(&s).gh.is_some() && report(&s).notice.as_deref().is_some_and(|notice| notice.contains("Stopped before gh named an account")));
     std::fs::remove_dir_all(dir).unwrap();
 }
